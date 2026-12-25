@@ -56,7 +56,16 @@ use crate::diagnostics::{Diagnostic, Span as DiagSpan};
 #[path = "node_children.rs"]
 mod node_children;
 use node_children::extend_children_ref;
+mod calls;
+use calls::{Captured, Written, capture_name_span, rewrite_closure_calls, written_names};
 pub(crate) use node_children::{node_children_mut, node_children_ref};
+
+mod capture_types;
+use capture_types::Declared;
+
+#[path = "closure_rebind.rs"]
+mod closure_rebind;
+pub(crate) use closure_rebind::{one_report, only_rebinds};
 
 /// Desugar every supported closure in `module` in place, appending the
 /// synthesized env structs + closure fns as new top-level items. Returns any
@@ -68,19 +77,25 @@ pub fn desugar_closures(module: &mut Module, source: &str, file: Option<&str>) -
     }
     let mut synthesized: Vec<Node> = Vec::new();
     let mut diags: Vec<Diagnostic> = Vec::new();
+    let written = written_names(&module.spelling);
+    let declared = Declared::of(module);
     for item in module.items.iter_mut() {
         if let Node::FnDef(fd, _) = item {
             // Clone the (always-annotated) params once so the body can be
             // mutated while their declared types seed the capture-type scope
             // map — avoids a Box disjoint-field split-borrow. Cold desugar path.
             let fn_params = fd.params.clone();
+            // A closure body is part of its function: the mark goes with it.
+            let marks = fd.attrs.iter().filter(|a| a.marks_deterministic());
+            let marks: Vec<_> = marks.cloned().collect();
             desugar_fn_body(
                 &mut fd.body,
                 &fn_params,
+                &marks,
                 &mut synthesized,
                 &mut diags,
-                source,
-                file,
+                (&written, &declared),
+                (source, file),
             );
         }
     }
@@ -103,14 +118,16 @@ pub fn desugar_closures(module: &mut Module, source: &str, file: Option<&str>) -
 fn desugar_fn_body(
     body: &mut [Node],
     fn_params: &[Param],
+    marks: &[crate::ast::Attribute],
     synthesized: &mut Vec<Node>,
     diags: &mut Vec<Diagnostic>,
-    source: &str,
-    file: Option<&str>,
+    (written, declared): (&Written, &Declared),
+    (source, file): (&str, Option<&str>),
 ) {
     // let-name -> synthesized `__cl_{span}` fn name, in source order.
     let mut closure_fns: std::collections::BTreeMap<String, String> =
         std::collections::BTreeMap::new();
+    let mut rebinds = closure_rebind::Rebinds::default();
     // name -> declared type, for the BUG7 capture-type reject (corr2). Seeded
     // with the fn's (always-annotated) params and grown at each preceding
     // annotated non-closure `let`. A closure can never capture its own binding,
@@ -119,6 +136,7 @@ fn desugar_fn_body(
         .iter()
         .map(|p| (p.name.clone(), p.ty.clone()))
         .collect();
+    let mut types = scope.clone();
     for stmt in body.iter_mut() {
         // `let f = |caps; params| ...` — the sole Phase-1 binding shape.
         let mut is_closure_let = false;
@@ -127,8 +145,18 @@ fn desugar_fn_body(
         } = stmt
         {
             if let Node::Closure(..) = value.as_ref() {
-                match build_closure_items(value, &scope, synthesized, source, file) {
+                let field = |name: &str| declared.field(&types, name);
+                match build_closure_items(
+                    value,
+                    &scope,
+                    field,
+                    marks,
+                    synthesized,
+                    written,
+                    (source, file),
+                ) {
                     Ok((fn_name, struct_lit)) => {
+                        rebinds.closure_bound(name);
                         closure_fns.insert(name.clone(), fn_name);
                         // Write through the existing box (reuses the allocation).
                         **value = struct_lit;
@@ -145,9 +173,13 @@ fn desugar_fn_body(
         if is_closure_let {
             continue;
         }
+        declared.bind(&mut types, stmt);
+        if let Some((name, sp)) = rebinds.first_call(stmt, &closure_fns, written) {
+            diags.push(closure_rebind::rebind_diag(source, file, &name, sp));
+        }
         // Every other statement: monomorphize any direct call `f(args)` whose
         // callee is a closure-local into `__cl_{span}(f, args)`.
-        rewrite_closure_calls(stmt, &closure_fns);
+        rewrite_closure_calls(stmt, &closure_fns, written);
     }
 }
 
@@ -176,9 +208,11 @@ fn capture_ty_diverges_from_i64(ty: &TypeAnn) -> bool {
 fn build_closure_items(
     closure: &Node,
     scope: &std::collections::HashMap<String, TypeAnn>,
+    field: impl Fn(&str) -> TypeAnn,
+    marks: &[crate::ast::Attribute],
     synthesized: &mut Vec<Node>,
-    source: &str,
-    file: Option<&str>,
+    written: &Written,
+    (source, file): (&str, Option<&str>),
 ) -> Result<(String, Node), Diagnostic> {
     let (captures, params, ret_type, cbody, span) = match closure {
         Node::Closure(data, span) => (
@@ -230,19 +264,17 @@ fn build_closure_items(
         }
     }
 
-    // Env struct fields = captures in SOURCE ORDER, each i64 (Phase 1).
-    // deferred: the capture DType is fixed to i64 (Phase-1 boundary). A non-i64
-    // capture is NOT rejected here because the bare `|k; ...|` capture syntax
-    // carries no type annotation, so the DType is unknown pre-typecheck; the
-    // synthesized `__clenv { k: k }` field is i64 and a genuine i64 capture is
-    // exact. upgrade path (Phase 2): admit `|k: T; ...|` typed captures, set the
-    // env field to T, and reject any T outside the supported set with E2600.
+    // Env struct fields = captures in SOURCE ORDER. An integer has the type of its name, as far
+    // as the text says it (`capture_types`); every other field has 64 bits.
+    // deferred: a name without a type whose value is a field, an element or the result of a
+    // method, because no type is known before the type check. upgrade path (Phase 2): admit
+    // `|k: T; ...|`, or give the field its type behind the type check.
     let fields: Vec<Field> = captures
         .iter()
         .map(|c| Field {
             is_pub: false,
             name: c.clone(),
-            ty: TypeAnn::ScalarI64,
+            ty: field(c),
             span,
         })
         .collect();
@@ -266,8 +298,7 @@ fn build_closure_items(
     // Fn body: closure body with each captured name rewritten to
     // `env.<capture>` (a FieldAccess), and the trailing value wrapped in an
     // explicit `Return`.
-    let capture_set: std::collections::BTreeSet<&str> =
-        captures.iter().map(|s| s.as_str()).collect();
+    let capture_set = Captured::new(captures, written);
     let mut fn_body: Vec<Node> = cbody.clone();
     // The closure body opens a fresh lexical scope in which the captures are
     // free references; the shadow set starts empty.
@@ -285,7 +316,7 @@ fn build_closure_items(
             ret_type: ret_type.clone(),
             body: fn_body,
             reap_threshold: None,
-            attrs: Vec::new(),
+            attrs: marks.to_vec(),
         }),
         span,
     );
@@ -296,11 +327,13 @@ fn build_closure_items(
     // The env struct literal that replaces the closure at its binding site:
     // `__clenv_{s} { cap: cap, ... }` — each field reads the captured variable
     // from the enclosing scope by name.
+    // The read has the span of the name in the capture list, not of the closure.
+    let at = capture_name_span(source, span);
     let lit_fields: Vec<StructLitField> = captures
         .iter()
         .map(|c| StructLitField {
             name: c.clone(),
-            value: Node::Lit(Literal::Ident(c.clone()), span),
+            value: Node::Lit(Literal::Ident(c.clone()), at),
             span,
         })
         .collect();
@@ -321,7 +354,7 @@ fn build_closure_items(
 /// why each statement is rewritten BEFORE its own binding is recorded.
 fn rewrite_seq(
     stmts: &mut [Node],
-    captures: &std::collections::BTreeSet<&str>,
+    captures: &Captured,
     env_param: &str,
     shadowed: &std::collections::BTreeSet<String>,
 ) {
@@ -349,7 +382,7 @@ fn rewrite_seq(
 /// `Literal` bind nothing; every other kind's sub-patterns are walked.
 fn collect_pattern_binds(
     pattern: &Pattern,
-    captures: &std::collections::BTreeSet<&str>,
+    captures: &Captured,
     out: &mut std::collections::BTreeSet<String>,
 ) {
     match pattern {
@@ -388,14 +421,14 @@ fn collect_pattern_binds(
 /// caught by the fail-closed scan / lowering panic).
 fn rewrite_captures(
     node: &mut Node,
-    captures: &std::collections::BTreeSet<&str>,
+    captures: &Captured,
     env_param: &str,
     shadowed: &std::collections::BTreeSet<String>,
 ) {
     // Replace a bare captured ident with `env.field` — unless an inner binder
     // has shadowed that name in the current scope.
     if let Node::Lit(Literal::Ident(name), sp) = node {
-        if captures.contains(name.as_str()) && !shadowed.contains(name.as_str()) {
+        if captures.reads(name, *sp) && !shadowed.contains(name.as_str()) {
             let field = name.clone();
             let span = *sp;
             *node = Node::FieldAccess {
@@ -496,35 +529,6 @@ fn rewrite_captures(
     // job, not this flat walk's.
     for child in node_children_mut(node) {
         rewrite_captures(child, captures, env_param, shadowed);
-    }
-}
-
-/// Rewrite a direct closure-application `f(args)` (callee is a closure-local)
-/// into `__cl_{span}(f, args)`, recursing through expression positions.
-fn rewrite_closure_calls(
-    node: &mut Node,
-    closure_fns: &std::collections::BTreeMap<String, String>,
-) {
-    if let Node::Call { callee, args, span } = node {
-        // Rewrite args first (they may themselves contain closure calls).
-        for a in args.iter_mut() {
-            rewrite_closure_calls(a, closure_fns);
-        }
-        if let Some(fn_name) = closure_fns.get(callee) {
-            let env_ident = Node::Lit(Literal::Ident(callee.clone()), *span);
-            let mut new_args = Vec::with_capacity(args.len() + 1);
-            new_args.push(env_ident);
-            new_args.append(args);
-            *node = Node::Call {
-                callee: fn_name.clone(),
-                args: new_args,
-                span: *span,
-            };
-        }
-        return;
-    }
-    for child in node_children_mut(node) {
-        rewrite_closure_calls(child, closure_fns);
     }
 }
 

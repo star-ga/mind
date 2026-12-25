@@ -51,8 +51,10 @@ fn emit_plain_mic3(dir: &std::path::Path) -> std::path::PathBuf {
     out
 }
 
-/// 32-byte (64 hex char) placeholder pubkey — never signed anything here.
-const PINNED_KEY: &str = "abababababababababababababababababababababababababababababababab";
+/// 64-byte (128 hex char) placeholder pubkey of the SLH-DSA size — never signed
+/// anything here. A pin of no signer key size is refused before the artifact is read.
+const PINNED_KEY: &str = "abababababababababababababababababababababababababababababababab\
+                          abababababababababababababababababababababababababababababababab";
 
 #[test]
 fn pinned_signer_rejects_unattested_artifact() {

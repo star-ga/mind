@@ -5,7 +5,7 @@
 //! A stored image is the build of its source, it can only read, write and exit, and the
 //! documented command makes it.
 
-use super::support::{MINDC, ROOT, alone, build, tool_source};
+use super::support::{MINDC, PT_GNU_STACK, ROOT, alone, build, segments, tool_source};
 #[cfg(feature = "cross-module-imports")]
 use super::support::{build_stored, row};
 use libmind::build::native_bridge::tool::FMT;
@@ -185,14 +185,19 @@ fn only_reads_and_writes(image: &[u8]) -> Result<(), String> {
 
 /// `Err` when `image` has another system call than those of the list. The rule is a list of what
 /// is allowed: each `syscall` follows the load of a number of the list, there is no other way
-/// into the kernel, no dynamic loader, and no memory that is writable and executable.
+/// into the kernel, no dynamic loader, no memory that is writable and executable, and a stack
+/// that is not executable.
 fn calls_only(image: &[u8], list: &[u16]) -> Result<(), String> {
-    let half = |at: usize| usize::from(u16::from_le_bytes([image[at], image[at + 1]]));
-    for header in (0..half(56)).map(|i| 64 + 56 * i) {
-        let (kind, flags) = (half(header), half(header + 4));
-        if !matches!(kind, 1 | 4) || flags & 3 == 3 {
+    let mut stacks = 0;
+    for (_, kind, flags) in segments(image) {
+        let stack = kind == PT_GNU_STACK && flags == 6;
+        if !(stack || matches!(kind, 1 | 4)) || flags & 3 == 3 {
             return Err(format!("segment type {kind}, flags {flags}"));
         }
+        stacks += usize::from(stack);
+    }
+    if stacks != 1 {
+        return Err(format!("{stacks} headers for the stack"));
     }
     let mut found = 0;
     for (at, pair) in image.windows(2).enumerate() {
@@ -240,6 +245,18 @@ fn planted_faults_are_refused() {
         refused(arena[0] + 1, &[7]);
         // `call` over a system call: the bytes `0f 05` at the place of its distance.
         refused(arena[0], &[0xe8, 0, 0x0f, 0x05, 0, 0]);
+        // A stack that may be executed, and no word about the stack.
+        let mark = segments(&image).find(|s| s.1 == PT_GNU_STACK);
+        let mark = mark.expect("the header of the stack").0;
+        for (at, value, why) in [
+            (mark + 4, 7_u32, "segment type"),
+            (mark, 1, "0 headers for the stack"),
+        ] {
+            let mut fault = image.clone();
+            fault[at..at + 4].copy_from_slice(&value.to_le_bytes());
+            let err = calls_only(&fault, &list).expect_err("a planted fault");
+            assert!(err.contains(why), "{file} at {at}: {err}");
+        }
     }
 }
 

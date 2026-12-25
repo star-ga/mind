@@ -1,45 +1,90 @@
 // Copyright 2026 STARGA Inc.
 // Licensed under the Apache License, Version 2.0.
 
-//! Thin lowering entry wrapper used to keep the legacy lowerer under its
-//! established source-size ceiling.
-//!
-//! It also owns the `std.posix` link-name step. That module keeps its source
-//! names (`close`, `open`, ...) but is emitted as `mind_posix_*`, so a program
-//! that also declares the C name in an `extern "C"` block still links to libc.
+//! Lowering entry wrapper (keeps the lowerer under its size ceiling). It owns the `std.posix`
+//! link-name step: that module's `close`, `open`, ... are emitted as `mind_posix_*`, so a
+//! program that declares the C name in an `extern "C"` block still links to libc.
 
 #[cfg(feature = "cross-module-imports")]
 use super::canonical_producers;
 use super::{HashMap, IRModule, Instr, LoweringContext, ValueId, ast};
 use crate::eval::materialization::ConstRefusal;
+#[cfg(feature = "std-surface")]
+use crate::ir::byte_index::ByteIndexRows;
 use crate::opt::fold;
 use crate::types::{DType, ShapeDim};
 
-/// Lower one whole module. Every module lowering enters here, so the
-/// file-local `std.posix` admission matches type-checking: the exports are
-/// registered only when this module imports `std.posix`, and a local
-/// `extern "C"` name is left to its declaration. Installed before
-/// `visible_fns` runs and dropped when lowering returns.
+/// Lower one whole module; every module lowering enters here. The file scope is installed
+/// before `visible_fns` runs, so `std.posix` admission matches type-checking.
 pub(super) fn lower_module(module: &ast::Module, context: &mut LoweringContext) -> IRModule {
+    let read = crate::type_checker::local_qualifier::unfold(module);
+    let module = read.as_ref().unwrap_or(module);
     #[cfg(feature = "cross-module-imports")]
-    let _file_scope = crate::project::active_module_table::FileScopeGuard::install(module);
-    super::lower_to_ir_inner(module, context)
+    let _file_scope = crate::type_checker::cross_module_types::seen::file_scope(module);
+    let _link_names = crate::project::link_names::FileScope::install(module);
+    #[cfg_attr(not(feature = "std-surface"), allow(unused_mut))]
+    let mut ir = super::lower_to_ir_inner(module, context);
+    #[cfg(feature = "cross-module-imports")]
+    super::imported_instances::declare(&mut ir);
+    #[cfg(feature = "std-surface")]
+    {
+        ir.add_byte_index("", std::mem::take(&mut context.byte_index));
+        crate::opt::hidden_names::publish(&mut ir);
+    }
+    ir
 }
 
 /// Refuse the module for `operation` at `span`: the caller discards the empty IR.
-#[cfg(feature = "std-surface")]
 pub(super) fn refuse(
     context: &mut LoweringContext,
     operation: &'static str,
     span: ast::Span,
 ) -> IRModule {
-    use crate::eval::materialization::MaterializationRefusal::UnsupportedLoweringOperation;
-    context.refusal.get_or_insert(UnsupportedLoweringOperation {
-        operation,
-        start: span.start(),
-        end: span.end(),
-    });
+    use crate::eval::materialization::MaterializationRefusal as M;
+    let (start, end) = (span.start(), span.end());
+    #[cfg(feature = "std-surface")]
+    if operation == super::super::int_types::float_payload::WHAT {
+        context
+            .refusal
+            .get_or_insert(M::FloatBesidePayload { start, end });
+        return IRModule::new();
+    }
+    context
+        .refusal
+        .get_or_insert(M::UnsupportedLoweringOperation {
+            operation,
+            start,
+            end,
+        });
     IRModule::new()
+}
+
+#[cfg(feature = "std-surface")]
+pub(super) const ARRAY_STORE: &str = "store in a fixed array inside a loop, a branch, a region or \
+                                      an expression (move it out, into a new array that a loop fills \
+                                      from the elements of the old one)";
+
+/// `base` with `value` at `index`, a new array. Each store in a fixed array that a statement
+/// carries on goes through here, so one from inside a region to an array outside it is refused,
+/// whatever its value and its index hold.
+#[cfg(feature = "std-surface")]
+pub(super) fn array_store(
+    ir: &mut IRModule,
+    context: &mut LoweringContext,
+    store: &ast::Node,
+    [base, index, value]: [ValueId; 3],
+) -> ValueId {
+    if context.region_stores.contains(&store.span()) {
+        refuse(context, ARRAY_STORE, store.span());
+    }
+    let dst = ir.fresh();
+    ir.instrs.push(Instr::ArrayStore {
+        dst,
+        base,
+        index,
+        value,
+    });
+    dst
 }
 
 impl IRModule {
@@ -57,6 +102,24 @@ impl IRModule {
         };
         self.instrs.push(def);
     }
+
+    /// Give the function that was pushed last its `bytes[N]` accesses, and `rows`
+    /// back to the scope around it.
+    #[cfg(feature = "std-surface")]
+    pub(super) fn take_byte_index(&mut self, rows: &mut ByteIndexRows, outer: ByteIndexRows) {
+        let own = std::mem::replace(rows, outer);
+        if let Some(Instr::FnDef { name, .. }) = self.instrs.last() {
+            let name = name.clone();
+            self.add_byte_index(&name, own);
+        }
+    }
+
+    #[cfg(feature = "std-surface")]
+    fn add_byte_index(&mut self, symbol: &str, rows: ByteIndexRows) {
+        if !rows.is_empty() {
+            self.byte_index.insert(symbol.to_string(), rows);
+        }
+    }
 }
 
 /// The callee symbol of a call: the generic instance name when the call
@@ -68,13 +131,16 @@ pub(super) fn call_name(
     args: &[ast::Node],
     span: ast::Span,
 ) -> String {
-    let name =
-        super::try_register_mono_instance(callee, args).unwrap_or_else(|| callee.to_string());
+    #[cfg(feature = "cross-module-imports")]
+    let instance = super::imported_instances::call(callee, args, span);
+    #[cfg(not(feature = "cross-module-imports"))]
+    let instance = super::try_register_mono_instance(callee, args);
+    let name = instance.unwrap_or_else(|| callee.to_string());
     #[cfg(feature = "cross-module-imports")]
     let name = posix::call_symbol(ir, name, callee, span);
     #[cfg(not(feature = "cross-module-imports"))]
-    let _ = (ir, span);
-    name
+    let _ = ir;
+    crate::project::link_names::call(name, callee, span)
 }
 
 #[cfg(feature = "cross-module-imports")]
@@ -349,4 +415,13 @@ pub(super) fn const_fill(
         data,
     });
     Some(dst)
+}
+
+/// The room for the instructions of a module with `items` items. A short script needs few of
+/// them, and a large block has the allocator tidy its lists.
+pub(super) fn instruction_room(items: usize) -> usize {
+    match items {
+        0..=16 => 2 * items + 2,
+        _ => items.saturating_mul(8),
+    }
 }

@@ -12,6 +12,7 @@
 
 // Part of the MIND project (Machine Intelligence Native Design).
 
+#[cfg(feature = "std-surface")]
 use std::collections::BTreeSet;
 
 use crate::ir::{IRModule, Instr, ValueId, instruction_dst};
@@ -19,12 +20,15 @@ use crate::opt::ir_canonical::instruction_operands;
 
 #[path = "verify_ids.rs"]
 mod ids;
+#[path = "verify_scope.rs"]
+mod scope;
+use scope::{DefSink, Scope};
 
 #[cfg(feature = "std-surface")]
 #[path = "verify_while.rs"]
 mod while_backedges;
 #[cfg(feature = "std-surface")]
-use while_backedges::validate_while_backedges;
+use while_backedges::{expose_region, validate_while_backedges};
 
 /// Which SSA rule a [`SsaViolation`] reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,7 +118,7 @@ impl std::fmt::Display for SsaViolation {
 /// Returns `Ok(())` if both properties hold, or the first [`SsaViolation`] in
 /// program order otherwise.
 pub fn check_ssa_well_formed(module: &IRModule) -> Result<(), SsaViolation> {
-    let mut defined: BTreeSet<ValueId> = BTreeSet::new();
+    let mut defined = Scope::new();
     check_ssa_stream(&module.instrs, &mut defined)
 }
 
@@ -140,7 +144,8 @@ pub fn check_ssa_well_formed(module: &IRModule) -> Result<(), SsaViolation> {
 ///   loop analog of `If`'s `then_val`/`else_val`), never visible to post-loop
 ///   code.
 /// * `Region` — its `result` id (the last body value, exposed to the enclosing
-///   scope).
+///   scope), and the merge ids of a region that carries its exits out
+///   (`expose_region`).
 /// * everything else — its plain `dst` if it produces one (the simple
 ///   straight-line value case).
 ///
@@ -195,8 +200,8 @@ fn branch_falls_through(instrs: &[Instr]) -> bool {
 /// diverge. On the first violation it returns `Err(offending_operand)`.
 #[cfg(feature = "std-surface")]
 fn validate_if_merges(
-    then_scope: &BTreeSet<ValueId>,
-    else_scope: &BTreeSet<ValueId>,
+    then_scope: impl Fn(&ValueId) -> bool,
+    else_scope: impl Fn(&ValueId) -> bool,
     then_instrs: &[Instr],
     else_instrs: &[Instr],
     merges: &[(ValueId, ValueId, ValueId)],
@@ -206,24 +211,24 @@ fn validate_if_merges(
     for (_merge_id, then_val, else_val) in merges {
         // then_val is only a real edge value when the then-branch falls through;
         // it must dominate the merge via the then-branch scope alone.
-        if then_ft && !then_scope.contains(then_val) {
+        if then_ft && !then_scope(then_val) {
             return Err(*then_val);
         }
         // else_val symmetrically against the else-branch scope alone.
-        if else_ft && !else_scope.contains(else_val) {
+        if else_ft && !else_scope(else_val) {
             return Err(*else_val);
         }
     }
     Ok(())
 }
 
-pub(super) fn expose_region_definitions(instr: &Instr, scope: &mut BTreeSet<ValueId>) {
+pub(super) fn expose_region_definitions(instr: &Instr, scope: &mut impl DefSink) {
     match instr {
         #[cfg(feature = "std-surface")]
         Instr::If { dst, merges, .. } => {
-            scope.insert(*dst);
+            scope.add(*dst);
             for (merge_id, _then_val, _else_val) in merges {
-                scope.insert(*merge_id);
+                scope.add(*merge_id);
             }
         }
         #[cfg(feature = "std-surface")]
@@ -245,17 +250,15 @@ pub(super) fn expose_region_definitions(instr: &Instr, scope: &mut BTreeSet<Valu
             // are produced (the `While` arms of `check_ssa_stream` / `verify_module`),
             // exactly as `If` validates its `then_val`/`else_val` per-branch.
             for exit_id in exit_ids {
-                scope.insert(*exit_id);
+                scope.add(*exit_id);
             }
         }
         #[cfg(feature = "std-surface")]
-        Instr::Region { result, .. } => {
-            scope.insert(*result);
-        }
+        Instr::Region { .. } => expose_region(instr, scope),
         // Simple-value case: expose the instruction's own result id, if any.
         _ => {
             if let Some(dst) = instruction_dst(instr) {
-                scope.insert(dst);
+                scope.add(dst);
             }
         }
     }
@@ -314,7 +317,7 @@ fn collect_scope_definitions_into(instrs: &[Instr], defs: &mut BTreeSet<ValueId>
 /// `defined` set through nested regions. Operands are checked against
 /// definitions seen *earlier* in the walk; each instruction's result is then
 /// added (rejecting a duplicate).
-fn check_ssa_stream(instrs: &[Instr], defined: &mut BTreeSet<ValueId>) -> Result<(), SsaViolation> {
+fn check_ssa_stream(instrs: &[Instr], defined: &mut Scope<'_>) -> Result<(), SsaViolation> {
     for instr in instrs {
         // Classify region-bearing nodes: their own `dst`/`result` is produced
         // *inside* a sub-stream (e.g. `Region.result` is the last body value,
@@ -399,7 +402,7 @@ fn check_ssa_stream(instrs: &[Instr], defined: &mut BTreeSet<ValueId>) -> Result
                 // (that caused the false single-assignment collision reported by
                 // MIND-Fuzz on `scalar_arith.mind`). A genuine duplicate result
                 // id inside the body still collides within this fresh scope.
-                let mut body_scope: BTreeSet<ValueId> = BTreeSet::new();
+                let mut body_scope = Scope::new();
                 for (_name, pid) in params {
                     // A param id may be repeated across the params list only if
                     // the IR is malformed; reject that as a single-assignment
@@ -425,7 +428,7 @@ fn check_ssa_stream(instrs: &[Instr], defined: &mut BTreeSet<ValueId>) -> Result
                 // Snapshot the enclosing scope BEFORE threading in the loop's own
                 // defs — the back-edge validation below needs the pre-loop state
                 // to tell a genuine BODY definition apart from an enclosing value.
-                let enclosing_before = defined.clone();
+                let enclosing_before = defined.mark();
                 // Walk cond + body for SSA discipline inside the loop's own
                 // namespace (threaded through the enclosing `defined`, as before).
                 check_ssa_stream(cond_instrs, defined)?;
@@ -452,9 +455,13 @@ fn check_ssa_stream(instrs: &[Instr], defined: &mut BTreeSet<ValueId>) -> Result
                 // NOWHERE is a forgery. Validate via the SHARED helper so this
                 // verifier and `verify_module` reject identical loop-carry
                 // forgeries — the loop analog of `validate_if_merges` (issue #24).
-                if let Err(post_id) =
-                    validate_while_backedges(cond_instrs, body, live_vars, &enclosing_before)
-                {
+                if let Err(post_id) = validate_while_backedges(
+                    cond_instrs,
+                    body,
+                    live_vars,
+                    defined,
+                    enclosing_before,
+                ) {
                     return Err(SsaViolation {
                         value: post_id,
                         rule: SsaRule::DefineBeforeUse,
@@ -487,18 +494,12 @@ fn check_ssa_stream(instrs: &[Instr], defined: &mut BTreeSet<ValueId>) -> Result
                     });
                 }
 
-                // SOUNDNESS (issue #24): each branch is walked in its OWN scoped
-                // copy of `defined` so that the then-branch's interior defs are
-                // NOT visible when validating the else-branch's merge operand,
-                // and vice versa. `then_val` is the merged var's value at the
-                // exit of the then-branch and so must dominate via the then-scope
-                // ALONE; `else_val` via the else-scope alone. Validating both
-                // against a single merged (enclosing ∪ then ∪ else) scope would
-                // wrongly accept a tampered artifact whose `then_val` points at an
-                // else-branch-only value — exactly the cross-branch forgery this
-                // consumer verifier exists to catch.
-                let mut then_scope = defined.clone();
-                check_ssa_stream(then_instrs, &mut then_scope)?;
+                // SOUNDNESS (issue #24): each branch is walked in its OWN scope (the
+                // then-defs are rolled back before the else walk, no copy), so
+                // `then_val` must dominate via enclosing ∪ then ALONE and `else_val`
+                // via enclosing ∪ else alone: a forged cross-branch merge is refused.
+                let branch = defined.mark();
+                check_ssa_stream(then_instrs, defined)?;
                 // SOUNDNESS (finding #9): `then_result` is the if-expression's value
                 // on the then path — a BRANCH-INTERNAL region operand (omitted from
                 // `instruction_operands`), always produced inside the then-branch by
@@ -506,25 +507,29 @@ fn check_ssa_stream(instrs: &[Instr], defined: &mut BTreeSet<ValueId>) -> Result
                 // against `then_scope` (enclosing ∪ cond ∪ then) ONLY; a dangling
                 // `then_result` in a crafted artifact is rejected, with no false
                 // positive on the branch-internal value.
-                if !then_scope.contains(then_result) {
+                if !defined.contains(then_result) {
                     return Err(SsaViolation {
                         value: *then_result,
                         rule: SsaRule::DefineBeforeUse,
                     });
                 }
-                let mut else_scope = defined.clone();
-                check_ssa_stream(else_instrs, &mut else_scope)?;
+                let then_defs = defined.rollback(branch);
+                check_ssa_stream(else_instrs, defined)?;
                 // Symmetric to `then_result`: validate `else_result` against
                 // `else_scope` (enclosing ∪ cond ∪ else) alone.
-                if !else_scope.contains(else_result) {
+                if !defined.contains(else_result) {
                     return Err(SsaViolation {
                         value: *else_result,
                         rule: SsaRule::DefineBeforeUse,
                     });
                 }
 
+                let then_scope = |id: &ValueId| {
+                    defined.contains_before(branch, id) || then_defs.binary_search(id).is_ok()
+                };
+                let else_scope = |id: &ValueId| defined.contains(id);
                 if let Err(operand) =
-                    validate_if_merges(&then_scope, &else_scope, then_instrs, else_instrs, merges)
+                    validate_if_merges(then_scope, else_scope, then_instrs, else_instrs, merges)
                 {
                     return Err(SsaViolation {
                         value: operand,
@@ -532,16 +537,11 @@ fn check_ssa_stream(instrs: &[Instr], defined: &mut BTreeSet<ValueId>) -> Result
                     });
                 }
 
-                // Merge both branches' interior defs back into the enclosing
-                // scope so straight-line code AFTER the `If` (which the lowering
-                // only lets reference the dominating merge ids — exposed in
-                // step 4 — but whose ids we keep visible to avoid false
-                // use-before-def on any value the codec preserved) is checked
-                // against the post-`If` program state. This is the same union the
-                // previous threaded walk produced; only the MERGE-operand check
-                // above is now per-branch.
-                defined.extend(then_scope);
-                defined.extend(else_scope);
+                // Both branches' interior defs stay visible after the `If` (the
+                // union the threaded walk always produced; step 4 adds the merges).
+                for id in then_defs {
+                    defined.insert(id);
+                }
             }
             #[cfg(feature = "std-surface")]
             Instr::Region { body, result, .. } => {
@@ -599,10 +599,7 @@ fn check_ssa_stream(instrs: &[Instr], defined: &mut BTreeSet<ValueId>) -> Result
 /// treating a `While`/`If`/`Region` interior as an opaque unit — so a
 /// duplicate-def or undefined operand INSIDE a loop/branch body passed clean
 /// (finding #123, one region deeper).
-fn validate_ssa_stream(
-    instrs: &[Instr],
-    defined: &mut BTreeSet<ValueId>,
-) -> Result<(), IrVerifyError> {
+fn validate_ssa_stream(instrs: &[Instr], defined: &mut Scope<'_>) -> Result<(), IrVerifyError> {
     for (idx, instr) in instrs.iter().enumerate() {
         // Region-bearing nodes produce their own `dst`/`result` INSIDE a
         // sub-stream, so the node-level definition is exposed only after the
@@ -664,7 +661,7 @@ fn validate_ssa_stream(
                 // (param-seeding would newly reject a hand-built body that re-uses a
                 // param id as a straight-line `dst` — a synthetic case `fresh()`
                 // never produces, guarded by tests/verify_audit.rs).
-                let mut body_scope: BTreeSet<ValueId> = BTreeSet::new();
+                let mut body_scope = Scope::new();
                 validate_ssa_stream(body, &mut body_scope)?;
             }
             #[cfg(feature = "std-surface")]
@@ -675,7 +672,7 @@ fn validate_ssa_stream(
                 live_vars,
                 ..
             } => {
-                let enclosing_before = defined.clone();
+                let enclosing_before = defined.mark();
                 validate_ssa_stream(cond_instrs, defined)?;
                 validate_ssa_stream(body, defined)?;
                 // `cond_id` lives in the loop namespace (enclosing ∪ cond ∪ body);
@@ -688,9 +685,13 @@ fn validate_ssa_stream(
                 }
                 // Loop-carry back-edge soundness (the loop analog of the `If`
                 // merge check), via the SHARED helper.
-                if let Err(post_id) =
-                    validate_while_backedges(cond_instrs, body, live_vars, &enclosing_before)
-                {
+                if let Err(post_id) = validate_while_backedges(
+                    cond_instrs,
+                    body,
+                    live_vars,
+                    defined,
+                    enclosing_before,
+                ) {
                     return Err(IrVerifyError::UseBeforeDefinition {
                         value: post_id,
                         instr_index: idx,
@@ -718,24 +719,28 @@ fn validate_ssa_stream(
                 // Per-branch scopes (issue #24): the then-branch's interior defs
                 // must NOT be visible when validating the else-branch merge value,
                 // and vice versa.
-                let mut then_scope = defined.clone();
-                validate_ssa_stream(then_instrs, &mut then_scope)?;
-                if !then_scope.contains(then_result) {
+                let branch = defined.mark();
+                validate_ssa_stream(then_instrs, defined)?;
+                if !defined.contains(then_result) {
                     return Err(IrVerifyError::UseBeforeDefinition {
                         value: *then_result,
                         instr_index: idx,
                     });
                 }
-                let mut else_scope = defined.clone();
-                validate_ssa_stream(else_instrs, &mut else_scope)?;
-                if !else_scope.contains(else_result) {
+                let then_defs = defined.rollback(branch);
+                validate_ssa_stream(else_instrs, defined)?;
+                if !defined.contains(else_result) {
                     return Err(IrVerifyError::UseBeforeDefinition {
                         value: *else_result,
                         instr_index: idx,
                     });
                 }
+                let then_scope = |id: &ValueId| {
+                    defined.contains_before(branch, id) || then_defs.binary_search(id).is_ok()
+                };
+                let else_scope = |id: &ValueId| defined.contains(id);
                 if let Err(operand) =
-                    validate_if_merges(&then_scope, &else_scope, then_instrs, else_instrs, merges)
+                    validate_if_merges(then_scope, else_scope, then_instrs, else_instrs, merges)
                 {
                     return Err(IrVerifyError::UseBeforeDefinition {
                         value: operand,
@@ -745,8 +750,9 @@ fn validate_ssa_stream(
                 // Merge both branches' interior defs back into the enclosing scope
                 // for straight-line code after the `If` (same union the shared
                 // consumer walk produces).
-                defined.extend(then_scope);
-                defined.extend(else_scope);
+                for id in then_defs {
+                    defined.insert(id);
+                }
             }
             #[cfg(feature = "std-surface")]
             Instr::Region { body, result, .. } => {
@@ -1234,7 +1240,7 @@ fn validate_operands(
             // The `FnDef` arm inside `validate_ssa_stream` builds the fresh
             // param-seeded body scope, so the scope passed here is only used for
             // this node's (operand-less, dst-less) top-level slot.
-            let mut scope: BTreeSet<ValueId> = BTreeSet::new();
+            let mut scope = Scope::new();
             validate_ssa_stream(std::slice::from_ref(instr), &mut scope)?;
         }
         Instr::Call { args, .. } => {
@@ -1258,15 +1264,12 @@ fn validate_operands(
         // ids). Delegate to the shared recursive validator so a duplicate-def or
         // undefined operand INSIDE `cond_instrs`/`body` is caught (finding #123,
         // one region deeper), the `cond_id` is validated, and the loop-carry
-        // back-edge ids are checked via `validate_while_backedges`. Seeded from a
-        // clone of the enclosing `defined` (the loop body legitimately reads
-        // pre-loop values); the clone keeps the loop's INTERIOR defs out of the
-        // top-level scope. The node's own region-EXIT ids (`exit_ids`) are
-        // exposed separately by `verify_module` via `expose_region_definitions`,
-        // so post-loop reads of a loop-carried var resolve. Gated.
+        // back-edge ids are checked via `validate_while_backedges`. The scope is
+        // layered over `defined` (never a copy) and dropped, so the loop's INTERIOR
+        // defs stay out of the top-level scope; `verify_module` exposes `exit_ids`.
         #[cfg(feature = "std-surface")]
         Instr::While { .. } => {
-            let mut scope = defined.to_btree_set();
+            let mut scope = Scope::over(defined);
             validate_ssa_stream(std::slice::from_ref(instr), &mut scope)?;
         }
         // Loop control markers: NOT operand-free. Break/Continue snapshot the
@@ -1307,15 +1310,12 @@ fn validate_operands(
         // a branch body — finding #123, one region deeper), validates the
         // `cond_id`, and enforces the issue #24 per-branch `merges` soundness
         // (`then_val` against enclosing ∪ then only, `else_val` against enclosing
-        // ∪ else only) via the shared `validate_if_merges`. Seeded from a clone of
-        // the enclosing `defined`, which keeps the branches' INTERIOR defs out of
-        // the top-level scope. The node's own region-MERGE ids (`merges[i].0`)
-        // are exposed separately by `verify_module` via
-        // `expose_region_definitions`, so post-`if` reads of a merged outer var
-        // resolve. Gated.
+        // ∪ else only) via the shared `validate_if_merges`. A layered scope keeps
+        // the branches' INTERIOR defs out of the top-level scope; `verify_module`
+        // exposes the merge ids (`merges[i].0`). Gated.
         #[cfg(feature = "std-surface")]
         Instr::If { .. } => {
-            let mut scope = defined.to_btree_set();
+            let mut scope = Scope::over(defined);
             validate_ssa_stream(std::slice::from_ref(instr), &mut scope)?;
         }
         // RFC 0006 Track B: SIMD vector primitives. Each operand is an
@@ -1367,11 +1367,10 @@ fn validate_operands(
         // RFC 0010 Phase J-A: region block — body instructions reside in their
         // own sub-stream (still reading enclosing-scope ids). Delegate to the
         // shared recursive validator so a duplicate-def / undefined operand inside
-        // the region body is caught. Seeded from a clone of the enclosing scope.
-        // Gated.
+        // the region body is caught. A layered scope, never a copy. Gated.
         #[cfg(feature = "std-surface")]
         Instr::Region { .. } => {
-            let mut scope = defined.to_btree_set();
+            let mut scope = Scope::over(defined);
             validate_ssa_stream(std::slice::from_ref(instr), &mut scope)?;
         }
     }

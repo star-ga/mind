@@ -107,7 +107,7 @@ fn a_bare_imported_std_world_call_is_resolved_by_name() {
         );
         let (ok, text) = mindc(&["verify", "--require-deterministic", ev.to_str().unwrap()]);
         assert!(
-            ok && text.contains("determinism:      deterministic"),
+            common::label_is_deterministic(ok, &text),
             "a module function shadowing `{call}` was not attested deterministic\n{text}"
         );
     }
@@ -235,7 +235,7 @@ fn an_affinity_call_behind_a_helper_function_is_a_world_call() {
     );
     let (ok, out) = mindc(&["verify", "--require-deterministic", ev.to_str().unwrap()]);
     assert!(
-        ok && out.contains("determinism:      deterministic"),
+        common::label_is_deterministic(ok, &out),
         "a pure std.iouring call behind a helper is not attested deterministic\n{out}"
     );
 }
@@ -261,7 +261,7 @@ fn a_user_function_named_like_an_affinity_name_is_deterministic() {
         assert!(ok, "a module function `{name}` was refused\n{out}");
         let (ok, out) = mindc(&["verify", "--require-deterministic", ev.to_str().unwrap()]);
         assert!(
-            ok && out.contains("determinism:      deterministic"),
+            common::label_is_deterministic(ok, &out),
             "a module function `{name}` was not attested deterministic\n{out}"
         );
     }
@@ -327,7 +327,7 @@ fn a_local_binding_named_like_an_affinity_name_is_deterministic() {
                 } else {
                     (false, String::new())
                 };
-                if !(ok && vok && vout.contains("determinism:      deterministic")) {
+                if !(ok && common::label_is_deterministic(vok, &vout)) {
                     failed.push(format!("{tag}: local `{name}`: {}", first_error(&out)));
                 }
                 // A module `const` is visible to every function, so calling its own

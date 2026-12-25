@@ -92,6 +92,13 @@ pub fn m3r_vectors_rules(t: i64) -> i64 {
     m3r_vector(t, "verify_rules.if_in_fn_after", "4d494333020101661400031500000000050100021c00000101010201010102020203000004050001020101021701050100021300000000", "verify", "single-assignment violated: value %1 is defined more than once");
     m3r_vector(t, "verify_rules.region_result", "4d49433302001400022401010002090506001309000000", "verify", "define-before-use violated: value %9 is used before it is defined");
     m3r_vector(t, "verify_rules.region_old", "4d49433302001400030100022400000506001300000000", "verify", "duplicate definition for value %%0");
+    m3r_vector(t, "verify_rules.region_exit_live", "4d494333020101691400030100021b02010102020124011c050101050201010602060101070207080001090600080b0a00010009010001041304000000", "valid", "");
+    m3r_vector(t, "verify_rules.region_exit_live_unmarked", "4d494333020101691400030100021b02010102020124011c050101050201010602060101070207080001090600080a0b00010009010001041304000000", "verify", "define-before-use violated: value %9 is used before it is defined");
+    m3r_vector(t, "verify_rules.region_exit_live_branch", "4d494333020101691400030100021b02010102020124011c050101050201010602060101070207080001090600080b0a00010006010001041304000000", "verify", "define-before-use violated: value %6 is used before it is defined");
+    m3r_vector(t, "verify_rules.region_exit_top", "4d494333020014000301000224011c050101050201010602060101070207080001090600080b0a001309000000", "valid", "");
+    m3r_vector(t, "verify_rules.region_exit_top_dst", "4d494333020014000301000224011c050101050201010602060101070207080001090600060b0a001308000000", "valid", "");
+    m3r_vector(t, "verify_rules.region_exit_top_old", "4d494333020014000301000224011c050101050201010602060101070207080001000600080b0a001308000000", "verify", "duplicate definition for value %%0");
+    m3r_vector(t, "verify_rules.region_exit_top_unmarked", "4d494333020014000301000224011c050101050201010602060101070207080001090600080a0b001309000000", "verify", "use of undefined value %%9 at instruction 2");
     m3r_vector(t, "verify_rules.break_undef", "4d49433302010169140003010002280100051300000000", "verify", "define-before-use violated: value %5 is used before it is defined");
     m3r_vector(t, "verify_rules.store_undef", "4d49433302001400030100022b010000091300000000", "verify", "define-before-use violated: value %9 is used before it is defined");
     return 0;

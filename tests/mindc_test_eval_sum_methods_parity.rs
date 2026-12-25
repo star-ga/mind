@@ -331,9 +331,10 @@ fn unwrap_on_err_stops_both_legs() {
         "expected the failure to name unwrap on Err:\n{out}"
     );
     if let Some(ran) = run_native("unwrap_err", UNWRAP_ON_ERR) {
-        // The assert trap ends in abort(): a signal, never an exit status.
+        // The defined stop: exit status 77.
         assert!(
-            ran.status.code().is_none() && String::from_utf8_lossy(&ran.stderr).contains("unwrap"),
+            ran.status.code() == Some(77)
+                && String::from_utf8_lossy(&ran.stderr).contains("unwrap"),
             "the compiled unwrap() on Err must trap, got {:?}:\n{}",
             ran.status,
             text(&ran)

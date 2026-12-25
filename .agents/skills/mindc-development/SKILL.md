@@ -9,7 +9,7 @@ tags: [compiler, mind, rust, mlir]
 ## Architecture
 - Language: Rust
 - Pipeline: Source → Lexer → Parser → AST → IR → MLIR → Native (ELF)
-- Targets: CPU (x86, ARM), CUDA (via mind-runtime)
+- Targets: CPU (x86, ARM), CUDA (via the commercial MIND runtime)
 
 ## Current Parser Status
 - Tensor DSL working (matmul, transpose, reshape, etc.)

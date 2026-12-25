@@ -312,13 +312,14 @@ def flat_cases():
         ("40000 heavier straight-line statements (past the 4 MiB code window)",
          flat_program(40000, "assign"), True, True),
         ("30000 statements in one while body", flat_program(30000, "loop"), True, True),
-    ]
+    ] + border_cases()
 
 
 FLAT_POSITIONS = ("body", "then", "else", "while", "vif", "calls", "ifseq", "lets", "shadow", "mixed",
                   "and3", "or3")
-# Tokens one statement of each position costs (the bounded compiler budgets the
-# whole program at 320 B of stack per token, nb_stack_short / nb_stack_budget.mind).
+# Tokens one statement of each position costs (the bounded compiler budgets the tokens of the
+# user text, nb_stack_short / nb_stack_budget.mind), and the most tokens around the list.
+FLAT_FRAME = 96
 FLAT_TOKENS = {"body": 6, "then": 6, "else": 6, "while": 6, "vif": 6, "calls": 7, "ifseq": 12,
                "lets": 9, "shadow": 9, "mixed": 8, "and3": 20, "or3": 20}
 # Mid size per position, and whether a clean rc 3 is accepted there. FLAT_FAR: they read a name past the limit.
@@ -330,15 +331,43 @@ FLAT_FAR = ("lets: ", "mixed: 1")  # all sizes of lets, and the full size of mix
 # Sizes that fit every budget, so they must compile and run: 6000 three-term
 # `&&` / `||` conditions emit ~3.5 MB of code (under the 4 MiB code window).
 # 32766 mixed statements read `s` 16384 names back, the most that the limit admits: 56 CPU seconds.
-FLAT_SMALL = {"and3": 6000, "or3": 6000, "mixed": 32766}
+# 141225 calls stand under the budget of the user text and compile on the bounded arena.
+FLAT_SMALL = {"and3": 6000, "or3": 6000, "mixed": 32766, "calls": 141225}
 FLAT_CPU = 240  # CPU seconds per compile; every other case takes < 30 s
 
 
 def flat_budget_tokens() -> int:
-    """Program tokens the bounded compiler admits (nb_stack_short: 320 B per
-    token plus 64 MiB of its 384 MiB stack), less the seeded std prefix
-    (~57k tokens) and a margin."""
-    return ((BOUNDED[1] - (64 << 20)) // 320) - 60000
+    """User tokens the bounded compiler admits: the user budget while the std text of this tree fits its own
+    budget, else what the std text leaves of the whole-program budget (self_host_bounded_profile_smoke reads
+    the constants of nb_stack_budget.mind)."""
+    from _cf_harness import BLOB
+    from self_host_bounded_profile_smoke import stack_token_limit, std_token_budget
+    std, most = std_token_budget(BLOB)
+    if std <= most:
+        return stack_token_limit()
+    return stack_token_limit(std=False) - std
+
+
+def border_program(tokens: int) -> str:
+    """A program of exactly `tokens` tokens (the end token too) and exit value 7: one long export list."""
+    names, rest = divmod(tokens - 15, 2)
+    return "export { " + "main, " * names + "main }\nfn main() -> i64 { return 7%s }\n" % (";" * rest)
+
+
+def border_cases():
+    """(label, (source, expected), may_refuse, seeded): the last program that the token budget admits, and
+    the same program with one token more, with the std text in front and without it."""
+    from self_host_bounded_profile_smoke import stack_token_limit
+    out = []
+    for seeded, name in ((True, "std text in front"), (False, "no std text in front")):
+        top = stack_token_limit(6, seeded)  # `return` is the longest token
+        out += [(f"{top} user tokens, {name} (the last that the budget admits)", (border_program(top), (7, b"")), False, seeded),
+                (f"{top + 1} user tokens, {name} (one past the budget)",
+                 (border_program(top + 1), ("refused", 3, "too large or nested too deeply")), False, seeded)]
+    # The report lexes the text again in the arena that is left: a stream that stops there is no cut file.
+    out.append(("1048001 user tokens and an item of `;` alone", (border_program(1048000) + ";\n", ("refused", 3, "unsupported construct")),
+                False, True))
+    return out
 
 
 def flat_matrix_program(pos: str, n: int) -> tuple:
@@ -413,7 +442,7 @@ def flat_matrix_cases():
         if pos in FLAT_SMALL:
             out.append((f"{pos}: {FLAT_SMALL[pos]} statements (fits every budget)",
                         flat_matrix_program(pos, FLAT_SMALL[pos]), False))
-        top = flat_budget_tokens() // FLAT_TOKENS[pos]
+        top = (flat_budget_tokens() - FLAT_FRAME) // FLAT_TOKENS[pos]
         out.append((f"{pos}: {top} statements (token-budget boundary)", flat_matrix_program(pos, top), True))
     return [(at, (src, FAR_NAME if at.startswith(FLAT_FAR) else want), may) for at, (src, want), may in out]
 

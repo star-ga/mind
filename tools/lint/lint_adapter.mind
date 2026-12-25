@@ -2,8 +2,8 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// Lint tool: the adapter. Only this file, lint_guard.mind, lint_guard_block.mind and lint_bimap.mind
-// know the parser. It turns the node arena of the shared front (tools/front) into the tree of
+// Lint tool: the adapter. Only this file, lint_guard.mind, lint_guard_block.mind, lint_bimap.mind and
+// lint_prints.mind know the parser. It turns the node arena of the shared front (tools/front) into the tree of
 // lint_tree.mind. It reads no source byte.
 // One parser state serves the whole run. The next file drops its tree and its names, so
 // the tree of the lint keeps nothing of it: a name is a copy.
@@ -17,6 +17,7 @@ import front_state;
 import front_stmt;
 import lint_bimap;
 import lint_bytes;
+import lint_prints;
 import lint_tree;
 
 // The parser state of a run.
@@ -329,6 +330,7 @@ pub fn lint_read_read(st: i64, cx: i64) -> i64 {
     let _m: i64 = lint_cx_put(cx, 2, made);
     let _n: i64 = lint_cx_put(cx, 12, stab_count(st_stab(st)) + 1);
     let _v: i64 = lint_cx_put(cx, 16, lint_read_values(st));
+    let _p: i64 = lint_cx_put(cx, 17, lint_prints_read(st, items));
     lint_cx_put(cx, 8, lint_read_list(st, items))
 }
 

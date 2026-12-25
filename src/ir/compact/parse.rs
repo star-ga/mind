@@ -20,6 +20,7 @@ use crate::ir::{BinOp, IRModule, IndexSpec, Instr, SliceSpec, ValueId};
 use crate::types::intern::try_intern_str;
 use crate::types::{ConvPadding, DType, ShapeDim};
 
+use super::parse_bounds as bounds;
 use super::{MIC_HEADER, MIC_VERSION};
 
 /// Maximum input size in bytes (10 MB).
@@ -305,10 +306,9 @@ impl<'a> MicParser<'a> {
         let kind = parts[1];
         let args = &parts[2..];
 
-        // Allocate ValueId if needed
-        while self.module.next_id <= id {
-            self.module.fresh();
-        }
+        // O(1): `fresh()` only counts, and the id is bounded first.
+        let next = bounds::next_id_after(id).map_err(|m| self.error(m))?;
+        self.module.next_id = self.module.next_id.max(next);
         let value_id = ValueId(id);
 
         let instr = match kind {
@@ -594,7 +594,7 @@ impl<'a> MicParser<'a> {
 
         for arg in &args[2..] {
             if arg.starts_with("s=[") {
-                let strides_str = &arg[3..arg.len() - 1];
+                let strides_str = bounds::list_body(arg, "s=[").map_err(|m| self.error(m))?;
                 let strides = self.parse_usize_list(strides_str)?;
                 if strides.len() >= 2 {
                     stride_h = strides[0];
@@ -633,13 +633,13 @@ impl<'a> MicParser<'a> {
 
         for arg in &args[2..] {
             if arg.starts_with("is=[") {
-                let shape_str = &arg[4..arg.len() - 1];
+                let shape_str = bounds::list_body(arg, "is=[").map_err(|m| self.error(m))?;
                 let shape = self.parse_usize_list(shape_str)?;
                 if shape.len() >= 4 {
                     input_shape = [shape[0], shape[1], shape[2], shape[3]];
                 }
             } else if arg.starts_with("s=[") {
-                let strides_str = &arg[3..arg.len() - 1];
+                let strides_str = bounds::list_body(arg, "s=[").map_err(|m| self.error(m))?;
                 let strides = self.parse_usize_list(strides_str)?;
                 if strides.len() >= 2 {
                     stride_h = strides[0];
@@ -679,13 +679,13 @@ impl<'a> MicParser<'a> {
 
         for arg in &args[2..] {
             if arg.starts_with("fs=[") {
-                let shape_str = &arg[4..arg.len() - 1];
+                let shape_str = bounds::list_body(arg, "fs=[").map_err(|m| self.error(m))?;
                 let shape = self.parse_usize_list(shape_str)?;
                 if shape.len() >= 4 {
                     filter_shape = [shape[0], shape[1], shape[2], shape[3]];
                 }
             } else if arg.starts_with("s=[") {
-                let strides_str = &arg[3..arg.len() - 1];
+                let strides_str = bounds::list_body(arg, "s=[").map_err(|m| self.error(m))?;
                 let strides = self.parse_usize_list(strides_str)?;
                 if strides.len() >= 2 {
                     stride_h = strides[0];
@@ -851,7 +851,7 @@ impl<'a> MicParser<'a> {
     }
 
     fn parse_quoted_string(&self, s: &str) -> Result<String, MicParseError> {
-        if !s.starts_with('"') || !s.ends_with('"') {
+        if s.len() < 2 || !s.starts_with('"') || !s.ends_with('"') {
             return Err(self.error(format!("expected quoted string: {}", s)));
         }
 

@@ -205,8 +205,8 @@ enum Wrapper {
     /// runtime, outside the deterministic-integer VM. Kept for the upgrade path.
     #[allow(dead_code)]
     Block,
-    /// deferred (not generated): `region { … continue … }` leaks a region frame
-    /// on the non-local `continue` exit (real region-lowering bug, handed off).
+    /// deferred (not generated): a `continue` out of a `region` ends the region now
+    /// (`tests/region_frames_run.rs`); the arm is not in the generator yet.
     /// Kept for the upgrade path — the emit + VM arms are ready.
     #[allow(dead_code)]
     Region,
@@ -415,16 +415,10 @@ fn gen_for_cont(g: &mut Lcg, n_lets: usize) -> ForCont {
     // paper over:
     //
     // deferred: `Wrapper::Region` — a `region { … continue … }` whose `continue`
-    //   targets an OUTER loop LEAKS a region frame: lowering emits
-    //   `__mind_region_enter` at the region head but the `continue` jumps to the
-    //   loop header BEFORE `__mind_region_exit`, so `mind_region_depth` (a
-    //   process-global in runtime-support/mind_intrinsics.c, cap 64) climbs until
-    //   `__mind_region_enter` aborts. Single-call NET-verified: a loop that
-    //   `continue`s >64 times through a `region {}` SIGABRTs in the compiled ELF.
-    //   A real region-lowering bug (non-local exit skips the region exit) handed
-    //   to mind-mlir-lowering — NOT a byte-identity defect.
-    //   upgrade path: re-add once region exit runs on the continue/break/return
-    //   path; the `Wrapper::Region` emit + the VM's `Region` arm already exist.
+    //   targets an OUTER loop left its frame open and stopped at the 65th. The
+    //   jump ends the region now (tests/region_frames_run.rs).
+    //   upgrade path: add the arm to the choice below and run this fuzzer once;
+    //   the `Wrapper::Region` emit + the VM's `Region` arm already exist.
     // deferred: `Wrapper::Block` — a bare `{ … }` in statement position parses as
     //   a SET LITERAL (`N::SetLit`), lowering to the `map_new`/set runtime rather
     //   than a pure-integer block; the integer mic@3-VM oracle does not model

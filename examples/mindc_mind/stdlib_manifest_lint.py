@@ -107,7 +107,7 @@ _STD_DIR = _REPO / "std"
 _MIGRATED = {"_stdlib_manifest.py", "stdlib_manifest_lint.py"}
 
 _LIST_RE = re.compile(r"^_?STD(?:LIB)?_MODULES\s*=\s*(\[[^\]]*\])", re.M)
-MAIN_MIND_LINE_PIN = 57401  # exact: new code goes in a part; re-pin DOWN to the new `wc -l` in the commit that shortens main.mind
+MAIN_MIND_LINE_PIN = 56074  # exact: new code goes in a part; re-pin DOWN to the new `wc -l` in the commit that shortens main.mind
 _SEED_PRIVATE_PREFIXES = {"arena": ("arena_",), "async": ("async_", "sched_", "snd_"), "blas": ("blas_",), "cli": ("cli_",),
     "fs": ("fs_",), "io": ("io_",), "io_canon": ("canon_",), "iouring": ("io_", "iouring_", "sys_io_uring_"), "map": ("map_",),
     "json": ("jv_", "jvsb_", "jvstr_", "jvpr_"), "net": ("net_",), "process": ("proc_",), "reactor": ("reactor_",),
@@ -229,12 +229,12 @@ def extern_decls(std_dir):
 
 
 # The parameters (0-based) that the C prototype of each shared extern name takes as pointers,
-# from the Linux manual pages (section 2 and 3). () = no pointer parameter. `ioctl` is variadic:
-# its third argument is the pointer both std callers pass. A name that more than one std module
-# declares needs a row here, so its author states the C prototype once.
+# from the Linux manual pages (section 2 and 3). () = no pointer parameter. Variadic: `ioctl`, whose third
+# argument is the pointer that both std callers pass, and `fcntl`, where both pass an integer. A name that more
+# than one std module declares needs a row here, so its author states the C prototype once.
 _C_POINTER_PARAMS = {
     "__errno_location": (), "_exit": (), "bind": (1,), "clock_gettime": (1,), "close": (),
-    "connect": (1,), "dup2": (), "execvp": (0, 1), "fork": (), "getenv": (0,),
+    "connect": (1,), "dup2": (), "execvp": (0, 1), "fcntl": (), "fork": (), "getenv": (0,),
     "getsockname": (1, 2), "ioctl": (2,), "kill": (), "listen": (), "memcpy": (0, 1),
     "memset": (0,), "open": (0,), "pipe": (0,), "read": (1,), "sched_getaffinity": (2,),
     "sched_setaffinity": (2,), "send": (1,), "setenv": (0, 1), "setsockopt": (3,),

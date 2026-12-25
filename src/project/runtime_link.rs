@@ -192,6 +192,7 @@ pub(super) fn warn_launcher(output: &Path, link_result: Result<()>) {
                 .to_string()
         })
         .unwrap_or_else(|| "native link failed".to_string());
+    crate::diagnostics::build_warnings::note();
     eprintln!(
         "[WARN] {}: native link failed — emitting a launcher script that requires the \
          installed MIND runtime, not a native binary ({link_err})",
@@ -231,11 +232,11 @@ mod tests {
         let entry = root.path().join("src/main.mind");
         assert!(script.contains("# locked v0.1.0"), "{script}");
         assert!(
-            script.contains(&format!("MIND_ROOT=\"{}\"", root.path().display())),
+            script.contains(&format!("MIND_ROOT='{}'", root.path().display())),
             "{script}"
         );
         assert!(
-            script.contains(&format!("MIND_ENTRY=\"{}\"", entry.display())),
+            script.contains(&format!("MIND_ENTRY='{}'", entry.display())),
             "{script}"
         );
     }

@@ -65,6 +65,26 @@ fn assert_no_line(out: &str, needle: &str) {
     );
 }
 
+/// An access out of bounds: how far behind the start of the allocation it begins, its length and
+/// the length of the allocation. Where the arena begins is no part of the report that is pinned.
+fn assert_out_of_bounds(out: &str, past: u64, len: u64, extent: u64) {
+    let found = out.lines().find_map(|line| {
+        let (_, rest) = line.split_once("memory access out of bounds: [")?;
+        let (access, held) = rest.split_once(") outside requested allocation extent [")?;
+        let numbers = |text: &str| -> Vec<u64> {
+            let parts = text.split(|c: char| !c.is_ascii_digit());
+            parts.filter_map(|n| n.parse().ok()).collect()
+        };
+        match (numbers(access)[..].to_vec(), numbers(held)[..].to_vec()) {
+            (a, h) if a.len() == 3 && h.len() >= 2 && a[0] == a[1] => {
+                Some((a[0].checked_sub(h[0])?, a[2], h[1].checked_sub(h[0])?))
+            }
+            _ => None,
+        }
+    });
+    assert_eq!(found, Some((past, len, extent)), "{out}");
+}
+
 // ---------------------------------------------------------------------------
 // #243 — an evaluation error fails the test, whatever a later assert says
 // ---------------------------------------------------------------------------
@@ -135,8 +155,7 @@ fn oob_then_unrelated_pass_must_still_fail() {
     let (code, out) = run_mindc_test("issue243_consumed", src);
     assert_ne!(code, 0, "exit code must be non-zero:\n{out}");
     assert_line(&out, "oob_then_unrelated_pass_must_still_fail ... FAILED");
-    assert_line(&out, "memory access out of bounds: [16, 16+8)");
-    assert_line(&out, "requested allocation extent [8, 16)");
+    assert_out_of_bounds(&out, 8, 8, 8);
     assert_no_line(&out, "unrelated true assertion");
 }
 
@@ -157,8 +176,7 @@ fn unused_oob_load_must_fail() {
     let (code, out) = run_mindc_test("issue243_unused", src);
     assert_ne!(code, 0, "exit code must be non-zero:\n{out}");
     assert_line(&out, "unused_oob_load_must_fail ... FAILED");
-    assert_line(&out, "memory access out of bounds: [16, 16+8)");
-    assert_line(&out, "requested allocation extent [8, 16)");
+    assert_out_of_bounds(&out, 8, 8, 8);
 }
 
 /// The OOB value is USED by the assert. The extent diagnostic must be the
@@ -176,8 +194,7 @@ fn oob_value_used_by_assert_must_fail() {
 "#;
     let (code, out) = run_mindc_test("issue243_used", src);
     assert_ne!(code, 0, "exit code must be non-zero:\n{out}");
-    assert_line(&out, "memory access out of bounds: [9, 9+1)");
-    assert_line(&out, "requested allocation extent [8, 9)");
+    assert_out_of_bounds(&out, 1, 1, 1);
     assert_no_line(&out, "unknown variable");
     assert_no_line(&out, "read past a one-byte allocation");
 }

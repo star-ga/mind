@@ -1,3 +1,3 @@
 // lane.source.block: a block in expression position. The String literal keeps this file out of the
 // literal-free byte proof (tests/mic3_unchanged_proofs.rs), whose 0105 baseline cannot read a block.
-fn main() -> i64 { let b = { 1 + 1 }; let s = "x"; return 0; }
+fn main() -> i64 { let b = { let q = 0; 1 + 1 }; let s = "x"; return 0; }

@@ -20,9 +20,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::module_table::ModuleTable;
 
+mod bare_scope;
+mod bare_select;
 pub(crate) mod owned_consts;
 mod qualified;
-pub(crate) use qualified::{QualifiedFn, exports, lookup_qualified_fn, qualified_owner};
+#[cfg(feature = "std-surface")]
+pub(crate) use qualified::withheld;
+pub(crate) use qualified::{
+    QualifiedFn, exports, lookup_qualified_fn, qualified_owner, taken_word, two_modules,
+};
 
 pub(super) type ResolvedImportMap = BTreeMap<(String, Vec<String>), String>;
 type QualifiedImportMap = BTreeMap<(String, usize, usize, String, bool), String>;
@@ -90,8 +96,8 @@ fn captured_import_targets_from_map(
 ) -> Option<BTreeSet<String>> {
     let owner = owner?;
     Some(
-        map?.iter()
-            .filter(|((importer, _), _)| importer == owner)
+        map?.range((owner.to_string(), Vec::new())..)
+            .take_while(|((importer, _), _)| importer == owner)
             .map(|(_, target)| target.clone())
             .collect(),
     )
@@ -104,18 +110,18 @@ fn captured_import_targets_from_map(
 const IMPORT_SCOPED_MODULE: &str = "std.posix";
 
 thread_local! {
-    /// Modules whose exports the file currently being checked imported by
+    /// `std` modules that the file currently being checked imports by
     /// path. Independent of the captured import map: std imports are dropped
     /// from that map because the seed blob satisfies them.
-    static ADMITTED_IMPORT_SCOPED: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
+    static ADMITTED_IMPORTS: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
     /// `extern "C"` names declared in the file currently being checked.
     /// They hide a same-named import-scoped export for the whole check, so
     /// the call stays on the extern lowering path.
     static LOCAL_EXTERN_NAMES: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
     static QUALIFIED_POSIX_CALLS: RefCell<BTreeSet<(usize, usize)>> = const { RefCell::new(BTreeSet::new()) };
     /// Import path of each desugared `qualifier.name` call, keyed by span.
-    /// `None` means the qualifier is not one imported module.
-    static QUALIFIED_CALL_IMPORTS: RefCell<BTreeMap<(usize, usize), Option<String>>> =
+    /// With the written word and member, to choose among the paths that the word holds.
+    static QUALIFIED_CALL_IMPORTS: RefCell<BTreeMap<(usize, usize), qualified::Written>> =
         const { RefCell::new(BTreeMap::new()) };
 }
 
@@ -123,8 +129,8 @@ pub(crate) fn is_import_scoped_module(module: &str) -> bool {
     module == IMPORT_SCOPED_MODULE
 }
 
-fn admitted_import_scoped(module: &str) -> bool {
-    ADMITTED_IMPORT_SCOPED.with(|cell| cell.borrow().contains(module))
+fn admitted_import(module: &str) -> bool {
+    ADMITTED_IMPORTS.with(|cell| cell.borrow().contains(module))
 }
 
 fn local_extern_hides(name: &str) -> bool {
@@ -145,7 +151,7 @@ fn bare_module_visible(
             || captured
                 .as_ref()
                 .is_some_and(|targets| targets.contains(module))
-            || admitted_import_scoped(module);
+            || admitted_import(module);
     }
     captured
         .as_ref()
@@ -172,7 +178,7 @@ fn collect_file_scope(
                         .or_default()
                         .insert(joined.clone());
                 }
-                if is_import_scoped_module(&joined) {
+                if path.first().is_some_and(|root| root == "std") {
                     admitted.insert(joined);
                 }
             }
@@ -195,7 +201,7 @@ pub(crate) struct FileScopeGuard {
     previous_admitted: BTreeSet<String>,
     previous_externs: BTreeSet<String>,
     previous_qualified: BTreeSet<(usize, usize)>,
-    previous_calls: BTreeMap<(usize, usize), Option<String>>,
+    previous_calls: BTreeMap<(usize, usize), qualified::Written>,
 }
 
 impl FileScopeGuard {
@@ -222,16 +228,14 @@ impl FileScopeGuard {
             .call_qualifiers
             .iter()
             .map(|(span, qualifier)| {
-                let key = qualifier.replace("::", ".");
-                let import = match qualifiers.get(&key) {
-                    Some(targets) if targets.len() == 1 => targets.iter().next().cloned(),
-                    _ => None,
-                };
-                ((span.start(), span.end()), import)
+                let word = qualifier.replace("::", ".");
+                let written = (word, String::new(), Default::default());
+                ((span.start(), span.end()), written)
             })
             .collect();
+        let qualified_calls = qualified::with_members(qualified_calls, module);
         let previous_calls = QUALIFIED_CALL_IMPORTS.with(|cell| cell.replace(qualified_calls));
-        let previous_admitted = ADMITTED_IMPORT_SCOPED.with(|cell| cell.replace(admitted));
+        let previous_admitted = ADMITTED_IMPORTS.with(|cell| cell.replace(admitted));
         let previous_externs = LOCAL_EXTERN_NAMES.with(|cell| cell.replace(externs));
         Self {
             previous_admitted,
@@ -247,7 +251,7 @@ impl Drop for FileScopeGuard {
         QUALIFIED_POSIX_CALLS.with(|cell| {
             *cell.borrow_mut() = std::mem::take(&mut self.previous_qualified);
         });
-        ADMITTED_IMPORT_SCOPED.with(|cell| {
+        ADMITTED_IMPORTS.with(|cell| {
             *cell.borrow_mut() = std::mem::take(&mut self.previous_admitted);
         });
         LOCAL_EXTERN_NAMES.with(|cell| {
@@ -276,7 +280,9 @@ fn resolve_visible(
         ACTIVE.with(|active| {
             let table = active.borrow();
             let table = table.as_ref()?;
-            let candidates = table.exported_fn_candidate_refs(name);
+            let mut candidates = table.exported_fn_candidate_refs(name);
+            let imports = resolved.borrow();
+            bare_select::drop_private(table, owner, name, imports.as_ref(), &mut candidates);
             if let Some(owner) = owner {
                 if let Some((module, function)) =
                     candidates.iter().find(|(module, _)| *module == owner)
@@ -284,9 +290,8 @@ fn resolve_visible(
                     return Some(((*module).to_string(), true, (*function).clone()));
                 }
             }
-            let mut selected = candidates
-                .iter()
-                .filter(|(module, _)| bare_module_visible(module, owner, &captured));
+            let selected = bare_scope::functions(table, &candidates, owner, &captured);
+            let mut selected = selected.iter();
             let first = selected.next()?;
             if selected.next().is_some() {
                 // Explicit multi-file checking historically exposed one
@@ -310,11 +315,23 @@ fn resolve_visible(
 /// `extern "C" { fn close... }`.
 pub(crate) fn link_name(owner: Option<&str>, name: &str) -> String {
     match resolve_visible(owner, name) {
-        Some((module, _, _)) if is_import_scoped_module(&module) => {
+        Some((module, _, _)) if is_import_scoped_module(&module) && !kept_own(owner, name) => {
             format!("mind_posix_{name}")
         }
         _ => name.to_string(),
     }
+}
+
+/// A function that an `export { .. }` list of the project file `owner` leaves out is no candidate
+/// of `resolve_visible`, but it is the file's own: its definition and its bare calls keep the name,
+/// else it takes the link name of `std.posix` and answers the calls that mean std.
+fn kept_own(owner: Option<&str>, name: &str) -> bool {
+    let project = owner.filter(|path| !path.starts_with("std."));
+    ACTIVE.with(|cell| {
+        let table = cell.borrow();
+        let module = project.and_then(|path| table.as_ref()?.get(path));
+        module.is_some_and(|m| m.unexported_fns.iter().any(|f| f == name))
+    })
 }
 
 /// Resolve a bare imported function using the current module's captured
@@ -343,7 +360,8 @@ pub(crate) fn lookup_visible_fn_owned(
 
 /// Return all typed function signatures visible to the current module, each with its owner. This
 /// applies the same owner selection as [`lookup_visible_fn`], omitting
-/// ambiguous names so lowering cannot register an arbitrary ABI.
+/// ambiguous names so lowering cannot register an arbitrary ABI. A std function that no
+/// imported module hides is kept with its types, also without its import (`bare_select`).
 pub(crate) fn visible_fns(owner: Option<&str>) -> Vec<(String, super::module_table::ExportedFn)> {
     ACTIVE_RESOLVED_IMPORTS.with(|resolved| {
         let captured = captured_import_targets_from_map(resolved.borrow().as_ref(), owner);
@@ -352,36 +370,25 @@ pub(crate) fn visible_fns(owner: Option<&str>) -> Vec<(String, super::module_tab
             let Some(table) = table.as_ref() else {
                 return Vec::new();
             };
-            let mut by_name: BTreeMap<String, Vec<(&str, &super::module_table::ExportedFn)>> =
+            let mut by_name: BTreeMap<&str, Vec<(&str, &super::module_table::ExportedFn)>> =
                 BTreeMap::new();
             for (module, function) in table.all_exported_fn_refs() {
                 if local_extern_hides(&function.name) {
                     continue;
                 }
                 by_name
-                    .entry(function.name.clone())
+                    .entry(&function.name)
                     .or_default()
                     .push((module, function));
             }
+            for (name, candidates) in by_name.iter_mut() {
+                let imports = resolved.borrow();
+                bare_select::drop_private(table, owner, name, imports.as_ref(), candidates);
+            }
+            let in_c = bare_select::declared_in_c(owner, &captured, table);
             by_name
                 .into_values()
-                .filter_map(|candidates| {
-                    if let Some(owner) = owner {
-                        if let Some((module, function)) =
-                            candidates.iter().find(|(module, _)| *module == owner)
-                        {
-                            return Some(((*module).to_string(), (*function).clone()));
-                        }
-                    }
-                    let mut selected = candidates
-                        .iter()
-                        .filter(|(module, _)| bare_module_visible(module, owner, &captured));
-                    let first = selected.next()?;
-                    let unique = selected.next().is_none()
-                        || (captured.is_none()
-                            && candidates.iter().all(|(_, function)| *function == first.1));
-                    unique.then(|| (first.0.to_string(), first.1.clone()))
-                })
+                .filter_map(|found| bare_select::select(&found, owner, &captured, &in_c))
                 .collect()
         })
     })
@@ -397,11 +404,11 @@ pub(crate) fn visible_externs(owner: Option<&str>) -> Vec<super::module_table::E
             let Some(table) = table.as_ref() else {
                 return Vec::new();
             };
-            let mut by_name: BTreeMap<String, Vec<(&str, &super::module_table::ExportedExtern)>> =
+            let mut by_name: BTreeMap<&str, Vec<(&str, &super::module_table::ExportedExtern)>> =
                 BTreeMap::new();
             for (module, function) in table.all_exported_extern_refs() {
                 by_name
-                    .entry(function.name.clone())
+                    .entry(&function.name)
                     .or_default()
                     .push((module, function));
             }
@@ -458,6 +465,25 @@ pub(crate) fn symbol_visible(owner: Option<&str>, name: &str) -> bool {
     })
 }
 
+/// Whether `owner` sees `name` only in modules that have it without `pub`.
+pub(crate) fn only_unshown(owner: Option<&str>, name: &str) -> bool {
+    ACTIVE_RESOLVED_IMPORTS.with(|resolved| {
+        let captured = captured_import_targets_from_map(resolved.borrow().as_ref(), owner);
+        ACTIVE.with(|active| {
+            let table = active.borrow();
+            let Some(table) = table.as_ref() else {
+                return false;
+            };
+            let mut seen = table
+                .exported_symbol_candidate_refs(name)
+                .into_iter()
+                .filter(|module| bare_module_visible(module, owner, &captured))
+                .peekable();
+            seen.peek().is_some() && seen.all(|module| table.is_unshown(module, name))
+        })
+    })
+}
+
 /// Resolve a bare symbol for the current owner; empty without project scope.
 pub(crate) fn current_symbol_exported(name: &str) -> bool {
     symbol_visible(
@@ -485,7 +511,7 @@ fn qualified_import_target(span: crate::ast::Span, name: &str, is_call: bool) ->
 
 /// Whether this span is a validated evaluator namespace value reference.
 pub(crate) fn qualified_import_value(span: crate::ast::Span, name: &str) -> bool {
-    qualified_import_target(span, name, false).is_some()
+    qualified_import_target(span, name, false).is_some() || qualified::written_value(span, name)
 }
 
 /// Resolve a validated evaluator namespace call to its defining signature.
@@ -508,6 +534,54 @@ pub(crate) fn qualified_import_fn(
     })
 }
 
+#[path = "unread_calls.rs"]
+mod unread_calls;
+pub(crate) use unread_calls::{any_unread_end, unread_end};
+
+/// True when a module of the program that `items` imports has a `pub` or exported function
+/// `name`.
+pub(crate) fn imported_shows(items: &[crate::ast::Node], name: &str) -> bool {
+    let current = crate::qualified_enums::current_module_path();
+    items.iter().any(|item| match item {
+        crate::ast::Node::Block { stmts, .. } => imported_shows(stmts, name),
+        crate::ast::Node::Import { path, .. } => resolve_import(current.as_deref(), path)
+            .filter(|module| !module.starts_with("std."))
+            .is_some_and(|module| {
+                with(|table| {
+                    let found = table.and_then(|table| table.get(&module));
+                    found.is_some_and(|e| {
+                        e.exported_fns.iter().any(|f| f.name == name)
+                            && !e.unshown.iter().any(|n| n == name)
+                    })
+                })
+            }),
+        _ => false,
+    })
+}
+
+/// For a call of a function of a project module (not `std`): `(written with its
+/// module, the function carries `#[deterministic]`)`. `None` for other calls.
+pub(crate) fn imported_mark(span: crate::ast::Span, name: &str) -> Option<(bool, bool)> {
+    let current = crate::qualified_enums::current_module_path();
+    let (owner, written) = match lookup_qualified_fn(span, name) {
+        QualifiedFn::Found(owner, _) => (Some(owner), true),
+        QualifiedFn::Bare => (lookup_visible_fn_owned(current.as_deref(), name)?.0, false),
+        QualifiedFn::Missing => return None,
+    };
+    with(|table| {
+        let table = table?;
+        // Without one owner (modules share the signature) each needs the mark.
+        let all = table.exported_fn_candidate_refs(name);
+        let mut owners: Vec<&str> = all.iter().map(|(module, _)| *module).collect();
+        owners.retain(|m| !m.starts_with("std.") && owner.as_deref().is_none_or(|o| o == *m));
+        let has = |m: &&str| {
+            let marked = table.get(m).map(|e| &e.marked);
+            marked.is_some_and(|all| all.iter().any(|n| n == name))
+        };
+        (!owners.is_empty()).then(|| (written, owners.iter().all(has)))
+    })
+}
+
 /// Return all bare exported symbols that have exactly one visible owner.
 /// Building this set once lets import injection avoid an all-module scan for
 /// every exported name while retaining the legacy whole-table behavior when
@@ -521,10 +595,10 @@ pub(crate) fn visible_symbols(owner: Option<&str>) -> BTreeSet<String> {
                 return BTreeSet::new();
             };
             let allow = |module: &str| bare_module_visible(module, owner, &captured);
-            let mut function_names = BTreeSet::<String>::new();
+            let mut function_names = BTreeSet::<&str>::new();
             for (module, function) in table.all_exported_fn_refs() {
                 if allow(module) {
-                    function_names.insert(function.name.clone());
+                    function_names.insert(&function.name);
                 }
             }
             let mut counts = BTreeMap::<String, u8>::new();

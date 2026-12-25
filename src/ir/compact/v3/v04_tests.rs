@@ -202,9 +202,8 @@ fn checked_evidence_caps_complete_artifact_before_map_append() {
     mic3_canonical_check(&near_unsigned).expect("near-limit unsigned canonical");
     mic3_canonical_check(&near_signed).expect("near-limit signed canonical");
 
-    // Keep the body itself admitted, then make only the envelope too large. Both
-    // public checked emitters must refuse before returning a partially appended
-    // artifact; legacy wrappers retain their existing infallible contract.
+    // The body itself is admitted, only the envelope is too large: both public checked
+    // emitters must refuse it whole; legacy wrappers keep their infallible contract.
     let (oversized_module, oversized_body) = largest_body_at_most(MAX_MIC3_INPUT - 1);
     assert!(oversized_body.len() < MAX_MIC3_INPUT);
     let unsigned_error = emit_mic3_with_evidence_checked(
@@ -260,6 +259,7 @@ fn checked_evidence_caps_complete_artifact_before_map_append() {
         None,
         &[],
         &[],
+        "",
     )
     .expect_err("oversized receipt envelope must refuse");
     assert!(matches!(

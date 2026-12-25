@@ -22,12 +22,12 @@
 
 pub mod html;
 pub mod markdown;
+mod output;
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command as OsCommand;
 
 use crate::ast::{Node, Param, TypeAnn};
 use crate::parser::expand_bimap::expand_bimap;
@@ -55,7 +55,7 @@ impl Default for DocOptions {
     fn default() -> Self {
         Self {
             paths: Vec::new(),
-            out_dir: PathBuf::from("target/doc"),
+            out_dir: PathBuf::from(output::DEFAULT_OUT),
             no_deps: false,
             open: false,
         }
@@ -147,36 +147,36 @@ pub fn run_doc(opts: &DocOptions) -> i32 {
     // constructing relative output paths.
     let base_dir = common_ancestor(&files);
 
-    // Create the output directory tree.
-    if let Err(e) = fs::create_dir_all(&opts.out_dir) {
-        eprintln!(
-            "error[doc]: cannot create output dir {}: {e}",
-            opts.out_dir.display()
-        );
-        return 1;
-    }
+    // Create the output folder; every write below resolves inside it.
+    let out_dir = match output::prepare_out_dir(&opts.out_dir) {
+        Ok(dir) => dir,
+        Err(e) => {
+            eprintln!("error[doc]: {e}");
+            return 1;
+        }
+    };
 
     // Render HTML for each file.
     for fd in &file_docs {
-        if let Err(e) = render_file_html(fd, &opts.out_dir, &base_dir) {
+        if let Err(e) = render_file_html(fd, &out_dir, &base_dir) {
             eprintln!("error[doc]: render {}: {e}", fd.path.display());
             return 1;
         }
     }
 
     // Render index.
-    if let Err(e) = render_index_html(&file_docs, &opts.out_dir, &base_dir) {
+    if let Err(e) = render_index_html(&file_docs, &out_dir, &base_dir) {
         eprintln!("error[doc]: render index: {e}");
         return 1;
     }
 
     // Emit search index.
-    if let Err(e) = emit_search_index(&file_docs, &opts.out_dir, &base_dir) {
+    if let Err(e) = emit_search_index(&file_docs, &out_dir, &base_dir) {
         eprintln!("error[doc]: search index: {e}");
         return 1;
     }
 
-    let index_path = opts.out_dir.join("index.html");
+    let index_path = out_dir.join("index.html");
     println!(
         "   Generated {} item(s) → {}",
         total_items(&file_docs),
@@ -226,8 +226,11 @@ fn collect_mind_files(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
         .collect();
     children.sort();
     for child in children {
-        if child.is_dir() {
+        let file_type = fs::symlink_metadata(&child)?.file_type();
+        if file_type.is_dir() {
             collect_mind_files(&child, out)?;
+        } else if file_type.is_symlink() && child.is_dir() {
+            continue; // a folder link is not entered: it can lead outside or loop
         } else if child.extension().is_some_and(|ext| ext == "mind") {
             out.push(child);
         }
@@ -458,7 +461,7 @@ pub fn render_type(ty: &TypeAnn) -> String {
                 .map(render_type)
                 .collect::<Vec<_>>()
                 .join(", ");
-            format!("({elems})")
+            format!("({elems}{})", if elements.len() == 1 { "," } else { "" })
         }
         TypeAnn::SparseTensor {
             layout,
@@ -559,12 +562,7 @@ fn offset_to_line(source: &str, offset: usize) -> usize {
 fn render_file_html(fd: &FileDoc, out_dir: &Path, base_dir: &Path) -> Result<(), String> {
     // Compute output path: strip common prefix and turn into an HTML path.
     let rel_stem = file_rel_stem(&fd.path, base_dir);
-    let html_path = out_dir.join(format!("{rel_stem}.html"));
-
-    if let Some(parent) = html_path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("cannot create dir {}: {e}", parent.display()))?;
-    }
+    let html_path = output::page_path(out_dir, &format!("{rel_stem}.html"))?;
 
     let title = rel_stem.replace('/', "::");
     let mut body = String::new();
@@ -586,10 +584,7 @@ fn render_file_html(fd: &FileDoc, out_dir: &Path, base_dir: &Path) -> Result<(),
     let root_prefix = "../".repeat(depth);
     let html = html::page(&title, &body, &root_prefix);
 
-    fs::write(&html_path, html)
-        .map_err(|e| format!("cannot write {}: {e}", html_path.display()))?;
-
-    Ok(())
+    output::write_file(&html_path, html.as_bytes())
 }
 
 /// Render the top-level `index.html` listing all modules.
@@ -634,9 +629,7 @@ fn render_index_html(docs: &[FileDoc], out_dir: &Path, base_dir: &Path) -> Resul
 
     let html = html::page("MIND Documentation", &body, "");
     let index_path = out_dir.join("index.html");
-    fs::write(&index_path, html).map_err(|e| format!("cannot write index.html: {e}"))?;
-
-    Ok(())
+    output::write_file(&index_path, html.as_bytes())
 }
 
 /// Render a single item card to HTML.
@@ -760,9 +753,7 @@ fn emit_search_index(docs: &[FileDoc], out_dir: &Path, base_dir: &Path) -> Resul
         serde_json::to_string_pretty(&entries).map_err(|e| format!("JSON serialisation: {e}"))?;
 
     let path = out_dir.join("search-index.json");
-    fs::write(&path, json).map_err(|e| format!("cannot write search-index.json: {e}"))?;
-
-    Ok(())
+    output::write_file(&path, json.as_bytes())
 }
 
 // ---------------------------------------------------------------------------
@@ -773,7 +764,7 @@ fn open_browser(path: &Path) {
     let path_str = path.to_string_lossy();
     // Try platform openers in order.
     for opener in &["xdg-open", "open", "start"] {
-        if OsCommand::new(opener)
+        if crate::project::child_env::command(opener)
             .arg(path_str.as_ref())
             .spawn()
             .is_ok()

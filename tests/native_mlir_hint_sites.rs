@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The eight native refusal texts that advise `--backend mlir`, through the real `mindc build
+//! The nine native refusal texts that advise `--backend mlir`, through the real `mindc build
 //! --backend native`: one test for each site, run in each build. The exact hint text of each
 //! build is pinned in tests/native_mlir_hint.rs. These tests write a POSIX shell script, so
 //! this file is unix-only at file scope (tests/harness_portability.rs).
@@ -207,6 +207,30 @@ fn the_lane_import_backstop_refuses_with_the_build_advice() {
         "(a reseed event) or rerun with `--backend mlir`. No artifact written. \
          (lane.import.not_seed)\n",
         "(a reseed event). No artifact written. (lane.import.not_seed)\n",
+        None,
+    );
+}
+
+/// float_separator.rs, an `_` behind the point of a float.
+#[test]
+fn a_float_with_a_separator_behind_the_point_refuses_with_the_build_advice() {
+    assert_site(
+        "fn main() -> i64 { let a: f64 = 8.3_05; return a as i64; }\n",
+        "(native.float_digit_separator)",
+        "write `8.305`, or rerun with `--backend mlir`\n",
+        "write `8.305`\n",
+        None,
+    );
+}
+
+/// inclusive_range.rs, `..=`. The MLIR build gives 6 for this program.
+#[test]
+fn an_inclusive_range_refuses_with_the_build_advice() {
+    assert_site(
+        "fn main() -> i64 { let mut s: i64 = 0; for x in 0..=3 { s = s + x; } return s; }\n",
+        "(native.inclusive_range)",
+        "`0..4`, or rerun with `--backend mlir`\n",
+        "`0..4`\n",
         None,
     );
 }

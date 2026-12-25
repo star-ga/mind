@@ -88,7 +88,7 @@ Its arithmetic is *guarded*. `mindc --emit-mlir` on `fn d(a: i64, b: i64) -> i64
 %2     = arith.select %disz2, %ddz2, %ddt2 : i64
 ```
 
-i.e. MIND's defined edges as they stood then (`x/0 = 0`, `INT_MIN/-1 = INT_MIN`); `mindc build` now traps on `x/0` with exit status 79 on both back ends; on `INT_MIN/-1` the MLIR build traps too and the native build gives `INT_MIN` (docs/errors.md, "Integer division trap").
+i.e. MIND's defined edges as they stood then (`x/0 = 0`, `INT_MIN/-1 = INT_MIN`); `mindc build` now stops on `x/0` with exit status 79 and keeps `INT_MIN/-1 = INT_MIN` (docs/errors.md, "Integer division trap").
 
 **Reachability blind spots, all seven checked.**
 
@@ -350,10 +350,9 @@ constant evaluation is a separate engine, `src/opt/comptime.rs`, consumed by
 **Finished and tested — but it disagrees with both code generators on MIND's
 defined arithmetic edges.** When this audit was written both generators
 defined `x/0 = 0` and `INT_MIN/-1 = INT_MIN` (engine 1's guard is quoted in §1).
-That contract is superseded: `mindc build` (MLIR and native) now traps on `x/0`
-and `x%0` with exit status 79, and the MLIR build on i64 `INT_MIN/-1` too, where
-the native build gives `INT_MIN` (docs/errors.md, "Integer division trap"). The
-interpreter does neither:
+The first half is superseded: `mindc build` (MLIR and native) now traps on `x/0`
+and `x%0` with exit status 79; `INT_MIN/-1` is `INT_MIN` (docs/errors.md, "Integer
+division trap"). The interpreter does neither:
 
 ```
 $ mind eval '7 / 0'
@@ -397,8 +396,8 @@ and the surplus walker is deleted
    `src/test/mod.rs::eval_asserts_in_stmts` is retired — a whole surplus
    evaluator removed by *wiring*, the top rung of the ladder.
 2. Route every interpreter `Div`/`Mod` through one shared helper implementing
-   the division trap of docs/errors.md (`x/0`, `x%0`, i64 `INT_MIN/-1` stop the
-   program with exit status 79; the native build does not stop on the last), and add a
+   the division trap of docs/errors.md (`x/0` and `x%0` stop the
+   program with exit status 79), matching both generators, and add a
    conformance cell per edge. This is a capability *gain*: a program on a
    defined edge stops deterministically instead of crashing the process.
 
@@ -512,8 +511,8 @@ definition transcribed twice:
 ```
 
 Note also that this convention is a **third** answer on the defined edges:
-`wrapping_div` gives `INT_MIN/-1 = INT_MIN` (the generators' answer before the
-division trap; they now exit 79) and *panics* on `x/0` (agreeing with neither). The fuzzer never sees it because the
+`wrapping_div` gives `INT_MIN/-1 = INT_MIN` (the generators' answer too) and
+*panics* on `x/0` (the generators exit 79). The fuzzer never sees it because the
 generator forces divisors non-zero with `x | 1` — a scope choice, not agreement.
 
 **Reachability blind spots.**
@@ -657,6 +656,10 @@ Update (closure row 215): engines 6 and 7 now follow the sanctioned pair through
 `src/eval/int_div.rs` (`DivZero` / `DivOverflow`, and exit 79 from `mind eval`);
 `tests/div_trap_engine_parity.rs` runs one table through every engine. The table
 above records the state when the audit was taken.
+
+Update: only a zero divisor traps now. `INT_MIN / -1` is `INT_MIN` and `INT_MIN % -1`
+is `0` in engines 1, 4, 6 and 7, at every signed width, so `DivOverflow` is gone
+(docs/errors.md, "Integer division trap").
 
 That spread is not a set of bugs to be fixed one at a time — it is the predicted
 cost of nine hand-written tables, and it is what the two-engine rule exists to

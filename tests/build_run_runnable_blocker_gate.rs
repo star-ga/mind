@@ -11,7 +11,7 @@
 //! (rc=0) and ran WRONG via the primary commands. The fix consults
 //! `runnable_blockers` in the build/run compile path and fails non-zero.
 //!
-//! The blocker is an enum handle in a scalar return (`Res::Err(0)` where `-> i64` is declared):
+//! The blocker is a `match` arm with a number inside of a variant (`Opt::Some(0)`):
 //! `--emit-shared` rejects it, and `mindc build` and `mindc run` exit non-zero.
 //!
 //! Gate: `cargo test --features "std-surface mlir-build cross-module-imports"
@@ -38,14 +38,13 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
-// Bare-scalar `-> i64` return that yields an enum constructor handle on one path
-// — a `runnable_blocker` (`lower::enum_handle_in_scalar_return`).
-const BLOCKER_MIND: &str = r#"enum Res { Ok(i64), Err(i64) }
-fn divide(a: i64, b: i64) -> i64 {
-    if b == 0 { return Res::Err(0); }
-    return a / b;
+// The check accepts it, and no backend lowers it: a `runnable_blocker`
+// (`lower::enum_match_unsupported_payload`).
+const BLOCKER_MIND: &str = r#"enum Opt { Some(i64), None }
+fn pick(o: Opt) -> i64 {
+    return match o { Opt::Some(0) => 1, Opt::Some(v) => v, Opt::None => 0 };
 }
-fn main() -> i64 { return divide(4, 2); }
+fn main() -> i64 { return pick(Opt::Some(2)); }
 "#;
 
 fn linked_manifest(name: &str) -> String {
@@ -122,8 +121,8 @@ fn build_and_run_reject_runnable_blocker() {
         "--emit-shared must reject the runnable_blocker but exited 0"
     );
     assert!(
-        es_err.contains("enum_handle_in_scalar_return"),
-        "expected the enum-handle-scalar-return diagnostic; got:\n{es_err}"
+        es_err.contains("enum_match_unsupported_payload"),
+        "expected the diagnostic of the payload pattern; got:\n{es_err}"
     );
 
     // (1) `mindc build` must now ALSO reject it (was rc=0 before the fix).

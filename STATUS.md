@@ -34,7 +34,11 @@ MIND is a deterministic AI compiler and statically-typed tensor programming lang
 | **Standalone binary release pipeline** (linux-musl + macos-universal + windows-msvc) | ✅ Complete | **v0.7.0** | `.github/workflows/release.yml` |
 | RFCs 0009/0011 specifications | ✅ Drafted | **v0.7.0** | `docs/rfcs/` |
 
-## Native-ELF backend — Phase-C increments (unreleased, post-0.10.1)
+## Native-ELF backend — Phase-C increments (post-0.10.1)
+
+The `native-lane-v1` subset is shipped: since 0.10.3, `mindc build` on x86-64
+Linux uses the native backend by default and refuses, with no artifact, a
+program outside the subset (`tests/native_bridge_refusals.rs`).
 
 The pure-MIND native-ELF backend (`examples/mindc_mind/main.mind`) is being
 extended toward a full-surface, MLIR/LLVM-free code path (INDEPENDENCE_ROADMAP
@@ -133,7 +137,7 @@ See [docs/roadmap.md](docs/roadmap.md) for full phase descriptions.
 | [Benchmarks](docs/benchmarks.md) | ✅ Complete |
 | [Roadmap](docs/roadmap.md) | ✅ Complete |
 | [Optimization Frontier](docs/optimization-frontier.md) | ✅ Roadmap — Pareto-optimal deterministic compiler |
-| [RUNS Burndown Roadmap](docs/runs-burndown-roadmap.md) | ✅ Roadmap — 62%→100% executable-subset path |
+| [Native program count](docs/runs-burndown-roadmap.md) | ✅ Measured — the count is the table of the [language conformance status](docs/lang-conformance-status.md) |
 | [Migration Roadmap](docs/migration-roadmap.md) | ✅ Roadmap — any language → pure executing byte-identical MIND (symbol-level queue, behavioral referee, gap inventory) |
 | [RFC 0007 Mindcraft](docs/rfcs/0007-mindcraft.md) | ✅ Normative |
 | [RFC 0008 mindc build](docs/rfcs/0008-mindc-build.md) | ✅ Spec complete — impl 7/7 |
@@ -158,7 +162,7 @@ See [GitHub Issues](https://github.com/star-ga/mind/issues) for tracked bugs and
 There are TODO items in `src/exec/cpu.rs`, `src/eval/mod.rs`, and
 `src/exec/conv.rs` relating to runtime stub implementations. These are
 **intentional design markers** indicating functionality provided by the
-proprietary `mind-runtime` backend. They are not missing features but
+commercial MIND runtime. They are not missing features but
 architectural boundary markers.
 
 ## IR Canon
@@ -185,6 +189,7 @@ function-body semantics; mic@3 binary commits the full `IRModule`; supersedes RF
 | RFC 0016 Phase A evidence emit (inert, unsigned) | `src/ir/compact/v2/evidence.rs` | ✅ Shipped (mind@e7c8c28 / cadca87) |
 | RFC 0016 Phase B verifier core | `src/ir/compact/v2/evidence.rs::verify_evidence_chain` | ⚠️ Present, NOT on the CLI path (mind@cadca87) — it verifies a mic@2 Graph chain; `mindc verify` operates on mic@3 and uses `mic3_evidence_report` + `mic3_canonical_check`. No production caller; only a re-export. |
 | `mindc verify` CLI subcommand (RFC 0017) | pending | 🚧 In progress (RFC 0021 step 4) |
+| `mic@2.1` / MIC-B v2 legacy dataflow IR | `src/ir/compact/v2/` | ✅ Shipped, kept for back-compatibility; its rename is the row below |
 | mic@2.x → `mind-model@2` demotion | cross-repo migration | 🚧 In progress (RFC 0021 step 5) |
 | Cross-substrate CI oracle gate | `tests/cross_substrate_identity/` + `oracle.rs` | 🚧 In progress (RFC 0021 step 6, #307) |
 | Post-quantum hybrid signing (`pqc-hybrid-ml-dsa-87-slh-dsa-256s`) on release artifacts (RFC 0016 Phase C; CLI opt-in shipped, Ed25519 retired) | release CI runner | ⏳ Pending |

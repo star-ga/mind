@@ -308,14 +308,14 @@ impl<'a> MicbEncoder<'a> {
 // ─── DoS hardening ───────────────────────────────────────────────────────────
 
 /// Absolute cap on any ULEB128 element count or byte-length read by the
-/// MIC-B parser.  16 million is comfortably above any realistic graph
-/// (the residual-block test uses ~tens of entries) while staying far below
-/// the gigabytes of allocation that a single crafted varint could otherwise
-/// trigger on a stream reader (where there is no known total length to
-/// compare against).  A well-formed artifact always has counts below this
-/// cap, so this limit is never reached on valid input — every existing
-/// round-trip test passes byte-identically.
+/// MIC-B parser.  16 million is far above any realistic graph (the
+/// residual-block test uses ~tens of entries).  A well-formed artifact always
+/// has counts below this cap, so every round-trip test passes byte-identically.
 const MAX_MICB_ELEMENTS: usize = 16_000_000;
+
+/// Cap on what one declared count RESERVES up front (a count is a claim until its
+/// elements arrive: 16M claimed values reserved 896 MB from a 12-byte input).
+const MICB_RESERVE: usize = 1024;
 
 /// Read one ULEB128 value from `r` and reject it if it exceeds
 /// [`MAX_MICB_ELEMENTS`].  Mirrors the `read_count` helper in the mic@3
@@ -503,7 +503,7 @@ impl MicbDecoder {
 
         // String table
         let n_strings = read_bounded_count(r)?;
-        self.strings = Vec::with_capacity(n_strings);
+        self.strings = Vec::with_capacity(n_strings.min(MICB_RESERVE));
         for _ in 0..n_strings {
             let len = read_bounded_count(r)?;
             let mut buf = vec![0u8; len];
@@ -527,7 +527,7 @@ impl MicbDecoder {
 
         // Symbol table
         let n_symbols = read_bounded_count(r)?;
-        let mut symbols = Vec::with_capacity(n_symbols);
+        let mut symbols = Vec::with_capacity(n_symbols.min(MICB_RESERVE));
         for _ in 0..n_symbols {
             let idx = uleb128_read(r)? as usize;
             if idx >= self.strings.len() {
@@ -540,7 +540,7 @@ impl MicbDecoder {
 
         // Type table
         let n_types = read_bounded_count(r)?;
-        let mut types = Vec::with_capacity(n_types);
+        let mut types = Vec::with_capacity(n_types.min(MICB_RESERVE));
         for _ in 0..n_types {
             let mut dtype_byte = [0u8; 1];
             r.read_exact(&mut dtype_byte)?;
@@ -549,7 +549,7 @@ impl MicbDecoder {
             })?;
 
             let rank = read_bounded_count(r)?;
-            let mut shape = Vec::with_capacity(rank);
+            let mut shape = Vec::with_capacity(rank.min(MICB_RESERVE));
             for _ in 0..rank {
                 let idx = uleb128_read(r)? as usize;
                 if idx >= self.strings.len() {
@@ -565,7 +565,7 @@ impl MicbDecoder {
 
         // Value table
         let n_values = read_bounded_count(r)?;
-        let mut values = Vec::with_capacity(n_values);
+        let mut values = Vec::with_capacity(n_values.min(MICB_RESERVE));
         for vid in 0..n_values {
             let value = self.decode_value(r, vid, types.len())?;
             values.push(value);
@@ -629,7 +629,7 @@ impl MicbDecoder {
                 // Node
                 let opcode = self.decode_opcode(r)?;
                 let n_inputs = read_bounded_count(r)?;
-                let mut inputs = Vec::with_capacity(n_inputs);
+                let mut inputs = Vec::with_capacity(n_inputs.min(MICB_RESERVE));
                 for _ in 0..n_inputs {
                     let inp = uleb128_read(r)? as usize;
                     if inp >= current_id {
@@ -783,7 +783,7 @@ impl MicbDecoder {
             10 => Ok(Opcode::LayerNorm),
             11 => {
                 let n = read_bounded_count(r)?;
-                let mut perm = Vec::with_capacity(n);
+                let mut perm = Vec::with_capacity(n.min(MICB_RESERVE));
                 for _ in 0..n {
                     perm.push(sleb128_read(r)?);
                 }
@@ -792,7 +792,7 @@ impl MicbDecoder {
             12 => Ok(Opcode::Reshape),
             13 => {
                 let n = read_bounded_count(r)?;
-                let mut axes = Vec::with_capacity(n);
+                let mut axes = Vec::with_capacity(n.min(MICB_RESERVE));
                 for _ in 0..n {
                     axes.push(sleb128_read(r)?);
                 }
@@ -800,7 +800,7 @@ impl MicbDecoder {
             }
             14 => {
                 let n = read_bounded_count(r)?;
-                let mut axes = Vec::with_capacity(n);
+                let mut axes = Vec::with_capacity(n.min(MICB_RESERVE));
                 for _ in 0..n {
                     axes.push(sleb128_read(r)?);
                 }
@@ -808,7 +808,7 @@ impl MicbDecoder {
             }
             15 => {
                 let n = read_bounded_count(r)?;
-                let mut axes = Vec::with_capacity(n);
+                let mut axes = Vec::with_capacity(n.min(MICB_RESERVE));
                 for _ in 0..n {
                     axes.push(sleb128_read(r)?);
                 }

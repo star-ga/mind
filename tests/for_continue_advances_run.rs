@@ -40,12 +40,12 @@ use std::process::Command;
 //                       plus an outer `continue`: proves the boundary (the outer
 //                       step is NOT grafted onto the inner `continue`, and both
 //                       loops still terminate).
-//  * block_cont       — `continue` nested inside a bare braced block `{ … }` in
-//                       the loop body (a `Node::Block` the walker must descend
-//                       into; NET-verified it hung before the Block arm was
-//                       added). A bare `continue;` as a DIRECT block statement
-//                       does not parse, so the continue is always inside an `if`.
-//  * block_deep       — the same through two nested bare blocks.
+//  * block_cont       — `continue` in an `if` that stands alone in bare braces in
+//                       the loop body (a set literal of one element, which the
+//                       walker must descend into).
+//  * block_deep       — the same through two nested bare blocks `{ … }` (each a
+//                       `Node::Block` the walker must descend into; NET-verified
+//                       it hung before the Block arm was added).
 //
 // Nested-loop `continue` shapes — the MLIR leg of the nested-continue gate whose
 // native-ELF leg is `examples/mindc_mind/self_host_continue_smoke.py` (the native
@@ -222,8 +222,10 @@ fn block_deep(n: i64) -> i64 {
     let mut s = 0;
     for i in 0..n {
         {
+            let two = 2;
             {
-                if i == 2 { continue; }
+                let j = i;
+                if j == two { continue; }
             }
         }
         s = s + i;

@@ -21,16 +21,21 @@
 // compile hot path; produces no values, so emitted artifacts are unaffected.
 #[global_allocator]
 static GLOBAL_SMALL_HEAP: libmind::SmallHeapAlloc = libmind::SmallHeapAlloc;
+#[path = "mindc/artifact_input.rs"]
+mod artifact_input;
 #[path = "mindc/mic3_output.rs"]
 mod mic3_output;
+#[path = "mindc/pins.rs"]
+mod pins;
 #[path = "mindc/signed_profile.rs"]
 mod signed_profile;
+#[path = "mindc/verify_outside.rs"]
+mod verify_outside;
 #[path = "mindc/verify_text.rs"]
 mod verify_text;
 use clap::{ArgAction, Parser, Subcommand};
 use libmind::BackendTarget;
-use libmind::build::native_bridge;
-use libmind::build::{BuildOpts, run_build};
+use libmind::build::{BuildOpts, native_bridge, run_build};
 use libmind::check::{CheckOptions, ReporterKind, run_check};
 use libmind::deps::{CleanOpts, FetchOpts, LockOpts, run_clean, run_fetch, run_lock};
 use libmind::diagnostics::{ColorChoice, DiagnosticEmitter, DiagnosticFormat};
@@ -40,6 +45,7 @@ use libmind::ops::core_v1;
 use libmind::pipeline::{CompileOptions, compile_source_with_name};
 #[cfg(any(feature = "mlir-lowering", feature = "mlir-build"))]
 use libmind::pipeline::{MlirProducts, lower_to_mlir};
+use libmind::project::manifest_keys::test_settings;
 use libmind::project::toolchain_pin::native_command_refusal;
 use libmind::project::{
     Backend, BenchOptions, BuildOptions, EmitKind, OptimizeLevel, bench_project, run_project,
@@ -278,7 +284,7 @@ enum Command {
     /// Regenerate Mind.lock from the current Mind.toml (RFC 0008 Phase E).
     ///
     /// Resolves all path and git dependencies, fetches git deps if needed,
-    /// and writes a fully pinned Mind.lock. Mandatory before `mindc build`.
+    /// and writes a fully pinned Mind.lock. A build with a path dependency checks it.
     Lock {
         /// Only verify — do not write Mind.lock; exit 1 if stale.
         #[arg(long)]
@@ -360,7 +366,8 @@ enum Command {
         /// pass a plain `verify`; a consumer that requires bit-identical floats
         /// opts in. Fail-closed: a `relaxed` mode, an `unknown` mode, AND an
         /// unattested artifact (no evidence_chain, so no trace_hash attesting
-        /// the mode) are all rejected — the flag never silently passes.
+        /// the mode) are all rejected — the flag never silently passes. So is a call of
+        /// code that this mindc can not judge.
         #[arg(long)]
         require_strict_fp: bool,
         /// Trust anchor: pin the expected signer public key(s) as hex (repeatable).
@@ -377,7 +384,9 @@ enum Command {
         #[arg(long = "signer-pubkey", value_name = "HEX", action = ArgAction::Append)]
         signer_pubkey: Vec<String>,
         /// Fail verification (exit 1) unless the artifact is `deterministic` — i.e.
-        /// it calls no PRNG / wall-clock / stdin builtin. The mode is RE-DERIVED
+        /// it reads nothing of the world, shows no memory address, uses raw memory only
+        /// at decided places and calls no code that is outside of the file and not
+        /// judged (docs/determinism.md). The mode is RE-DERIVED
         /// from the hashed mic@3 body (not read from the forgeable MAP field), so
         /// this is fail-closed against a tampered `determinism` label on an
         /// unsigned artifact: a `relaxed`/nondeterministic mode, an unattested
@@ -696,7 +705,7 @@ fn mindc_main() {
             require_deterministic,
             require_signed,
         }) => {
-            let trusted = match collect_trusted_pubkeys(signer_pubkey) {
+            let trusted = match pins::collect_trusted_pubkeys(signer_pubkey) {
                 Ok(t) => t,
                 Err(e) => {
                     eprintln!("error[verify]: {e}");
@@ -794,50 +803,71 @@ fn mindc_main() {
     if cli.compile.verify_only {
         return;
     }
-    // Determinism-by-default gate (Option C): a program that calls a HARD
-    // non-deterministic builtin (PRNG / wall-clock / stdin, e.g. `random()` /
-    // `now()`) is REJECTED fail-loud when producing a runnable (`--emit-obj` /
-    // `--emit-shared`) or attested (`--emit-evidence`) artifact, unless
-    // `--allow-nondeterministic` authorises it. This gates SHIPPING, not
-    // inspecting — `--emit-ir` / `--emit-mlir` / `--emit-mic` / `check` still show
-    // the IR of a non-deterministic program. Non-determinism can never leak
-    // untraced: WITH the flag the artifact compiles AND still attests
-    // `nondeterministic` (the flag authorises the build, never the label). The
-    // check is whole-program (an artifact IS non-deterministic if any part is).
-    let produces_artifact = cli.compile.emit_obj.is_some()
-        || cli.compile.emit_shared.is_some()
-        || cli.compile.emit_evidence.is_some();
-    // The project modules the entry calls are part of the program too: their
-    // calls are followed, transitively, with the same classifier.
+    // Determinism-by-default gate: a program that calls a HARD non-deterministic
+    // builtin (PRNG / wall-clock / stdin) is refused when it produces a runnable or
+    // attested artifact, unless `--allow-nondeterministic` authorises the build
+    // (never the label). Inspection (`--emit-ir`, `check`, ...) stays unaffected.
+    let evidence = cli.compile.emit_evidence.is_some();
+    let produces_artifact =
+        evidence || cli.compile.emit_obj.is_some() || cli.compile.emit_shared.is_some();
+    // The project and std bodies behind the calls, by the same classifier.
     #[cfg(feature = "cross-module-imports")]
-    let (project_hard, mut project_nondeterministic) = match single_file_scope.as_ref() {
-        Some(scope) if produces_artifact => {
-            let reach = libmind::project::single_file_scope::world_reach::sibling_world_reach(
-                scope,
-                &products.ir,
-                opts.target,
+    let (project_hard, mut project_nondeterministic, label_alone, origins) = if evidence
+        || (produces_artifact && single_file_scope.is_some())
+    {
+        use libmind::project::single_file_scope::linked::{Linked, linked};
+        use libmind::project::single_file_scope::world_reach::{follow, untraced_call};
+        let scope = single_file_scope.as_ref().filter(|_| evidence);
+        if let Some(name) = scope.and_then(untraced_call) {
+            eprintln!(
+                "error[emit-evidence]: this program calls `{name}` of an imported module and defines a function with the same lowered name; the artifact would hold no trace of the call. Rename one of the two."
             );
-            (
-                reach.hard.map(|r| (r.offender, r.via)),
-                reach.taint.is_some(),
-            )
+            process::exit(1);
         }
-        _ => (None, false),
+        let linked = match evidence {
+            true => linked(Path::new(&input), &cli.compile.target),
+            false => Ok(Linked::default()),
+        };
+        let linked = linked.unwrap_or_else(|why| {
+            eprintln!("error[emit-evidence]: cannot read what the project links: {why:#}");
+            process::exit(1)
+        });
+        let scope = single_file_scope.as_ref();
+        let program = follow(&products.ir, scope, None, evidence, &linked);
+        // The statement of the producer: each body of the project and of std was followed here.
+        let mut open = program.open.clone();
+        open.extend(program.doubt.clone());
+        let judged = verify_outside::Outside::of(&products.ir, &program.module, open);
+        (
+            program.hard.map(|r| (r.offender, r.via)),
+            !program.open.is_empty()
+                || libmind::ir::ir_first_nondeterministic_call(&program.module).is_some(),
+            !judged.proven(),
+            libmind::ir::origin::origins_text(&program.origins),
+        )
+    } else {
+        (None, false, false, String::new())
     };
     #[cfg(not(feature = "cross-module-imports"))]
-    let (project_hard, mut project_nondeterministic): (Option<(String, String)>, bool) =
-        (None, false);
-    // A call into a world-reading std module (a row of `std_qualified`) is
-    // invisible to the IR classifier: lowering keeps the bare name, and that name
-    // is not itself nondeterministic. The source scan is whole-module, as the IR scan is.
-    let source_world = if produces_artifact {
-        libmind::std_qualified::module_offender(&source)
-    } else {
-        None
-    };
-    if source_world.is_some() {
-        project_nondeterministic = true;
-    }
+    let origins = libmind::ir::origin::bare_origins(&products.ir);
+    #[cfg(not(feature = "cross-module-imports"))]
+    let (project_hard, mut project_nondeterministic, label_alone, origins) = (
+        None::<(String, String)>,
+        libmind::ir::ir_first_nondeterministic_call(&products.ir).is_some(),
+        !verify_outside::Outside::of(
+            &products.ir,
+            &products.ir,
+            libmind::ir::origin::unread(&origins, false),
+        )
+        .proven(),
+        libmind::ir::origin::origins_text(&origins),
+    );
+    // A call into a world-reading std module (a row of `std_qualified`) keeps its bare name in
+    // the IR, which the IR classifier does not know. The source scan is whole-module too.
+    let source_world = produces_artifact
+        .then(|| libmind::std_qualified::module_offender(&source))
+        .flatten();
+    project_nondeterministic |= source_world.is_some();
     if produces_artifact && !cli.compile.allow_nondeterministic {
         // HARD-only: an unclassified `extern "C"` callee is UNKNOWN, not nondeterministic.
         // Attestation stays conservative via ir_first_nondeterministic_call.
@@ -884,7 +914,8 @@ fn mindc_main() {
         process::exit(1);
     }
     mic3_output::emit_mic3_if_requested(&cli.compile, &products);
-    emit_evidence_if_requested(&cli.compile, &products, project_nondeterministic);
+    let labels = (project_nondeterministic, label_alone);
+    emit_evidence_if_requested(&cli.compile, &products, labels, &origins);
     #[cfg(feature = "autodiff")]
     if cli.compile.autodiff && cli.compile.emit_grad_ir {
         match products.grad.as_ref() {
@@ -903,7 +934,12 @@ fn mindc_main() {
     emit_mlir_if_requested(&cli.compile, &products);
     emit_obj_if_requested(&cli.compile, &products);
     #[cfg(feature = "cross-module-imports")]
-    emit_shared_if_requested(&cli.compile, &products, &source, single_file_scope.as_ref());
+    emit_shared_if_requested(
+        &cli.compile,
+        &products,
+        &source,
+        (single_file_scope.as_ref(), &opts),
+    );
     #[cfg(not(feature = "cross-module-imports"))]
     emit_shared_if_requested(&cli.compile, &products, &source);
 }
@@ -1011,9 +1047,10 @@ fn run_mindc_test(
     } else {
         TestReporterKind::Human
     };
+    let (filter, threads) = test_settings(filter, threads);
     let opts = MindTestOptions {
         paths: paths.iter().map(std::path::PathBuf::from).collect(),
-        filter: filter.unwrap_or("").to_string(),
+        filter,
         capture: true,
         threads,
         list,
@@ -1021,12 +1058,8 @@ fn run_mindc_test(
     };
     match run_tests(&opts) {
         Ok(summary) => {
-            // Phase 17.8: fail-loud on a ZERO-test run. `mindc test` on a suite
-            // with no `#[test]` previously printed "running 0 tests / ok" and
-            // exited 0, so any CI gate built on the return code was silently
-            // green (a no-false-green violation). A discovery that finds nothing
-            // to run is a failure, not a pass — exit non-zero. `--list` is
-            // exempt: it deliberately enumerates without running.
+            // A run of zero tests is a failure: with exit 0 a gate on the status was green
+            // though nothing ran. `--list` enumerates without running and is exempt.
             if !list && summary.passed == 0 && summary.failed == 0 {
                 eprintln!(
                     "error[test]: no tests found (0 tests ran); \
@@ -1238,9 +1271,10 @@ fn run_workspace_test(
             any_failed = true;
             continue;
         }
+        let (filter, threads) = test_settings(filter, threads);
         let opts = MindTestOptions {
             paths: vec![],
-            filter: filter.unwrap_or("").to_string(),
+            filter,
             capture: true,
             threads,
             list,
@@ -1520,7 +1554,8 @@ fn emit_mlir_if_requested(cli: &CompileArgs, _products: &libmind::pipeline::Comp
 fn emit_evidence_if_requested(
     cli: &CompileArgs,
     products: &libmind::pipeline::CompileProducts,
-    project_nondeterministic: bool,
+    (nondeterministic, label_alone): (bool, bool),
+    origins: &str,
 ) {
     let path = match &cli.emit_evidence {
         Some(p) => p,
@@ -1534,26 +1569,19 @@ fn emit_evidence_if_requested(
     // one claim `mind verify` reports. Deterministic programs (incl. seeded
     // `randn(shape, seed)`) are unchanged. The `determinism` field lives in the
     // MAP epilogue (not the trace_hash), so this never perturbs byte-identity.
-    // (Phase 2 — determinism-by-default with an explicit `#[nondeterministic]`
-    // opt-in that REJECTS hidden non-determinism — is tracked as the RFC 0012
-    // follow-up, superseding the old TODO(#289).)
-    // A project module the entry calls counts too (`world_reach`); the body
-    // alone cannot show it, so `mindc verify` keeps this stricter label.
-    // When that body itself looks deterministic, the evidence copy below gains
-    // a witness call the verifier re-derives, so a label rewritten to
-    // `deterministic` disagrees with the hashed body. Object code is unstamped.
-    let entry_looks_deterministic = libmind::ir::ir_declares_deterministic(&products.ir);
-    let determinism = if entry_looks_deterministic && !project_nondeterministic {
+    // The project and std bodies behind the calls count too (`world_reach`). When no call
+    // in the body itself is nondeterministic, the evidence copy below gains a witness call
+    // that the verifier re-derives. An address that can be seen, or raw memory at a place that
+    // is not decided, changes the label alone. Object code is unstamped.
+    let hard = libmind::ir::ir_first_hard_nondeterministic_call(&products.ir).is_some();
+    let determinism = if !(nondeterministic || label_alone || hard) {
         libmind::ir::compact::Determinism::Deterministic
     } else {
         libmind::ir::compact::Determinism::Nondeterministic
     };
-    let stamp_world = project_nondeterministic && entry_looks_deterministic;
-    let stamped = if stamp_world {
-        Some(libmind::std_qualified::stamp_unheld_world(&products.ir))
-    } else {
-        None
-    };
+    let stamp_world =
+        nondeterministic && libmind::ir::ir_first_nondeterministic_call(&products.ir).is_none();
+    let stamped = stamp_world.then(|| libmind::std_qualified::stamp_unheld_world(&products.ir));
     let evidence_ir = stamped.as_ref().unwrap_or(&products.ir);
     let toolchain = libmind::version_id::evidence_toolchain();
 
@@ -1677,6 +1705,7 @@ fn emit_evidence_if_requested(
         signing_key.as_ref(),
         &products.collapse_receipts,
         &app_entries,
+        origins,
     ) {
         Ok(b) => b,
         Err(msg) => {
@@ -1861,22 +1890,9 @@ fn resolve_evidence_parent(value: &str) -> Result<[u8; 32], ()> {
             eprintln!("error[emit-evidence]: --evidence-parent hex is invalid: {msg}");
         });
     }
-    // Otherwise treat it as a path to a parent evidence artifact. The parent is
-    // untrusted input; cap it at the 10 MiB mic@3 ceiling BEFORE slurping it into
-    // memory (a FIFO / multi-GB file would otherwise balloon before the parser's
-    // own cap rejects it).
-    if let Ok(meta) = fs::metadata(value) {
-        const MAX_PARENT_ARTIFACT: u64 = 10 * 1024 * 1024;
-        if meta.len() > MAX_PARENT_ARTIFACT {
-            eprintln!(
-                "error[emit-evidence]: --evidence-parent `{value}` is {} bytes, over the \
-                 {MAX_PARENT_ARTIFACT}-byte mic@3 cap",
-                meta.len()
-            );
-            return Err(());
-        }
-    }
-    let bytes = fs::read(value).map_err(|err| {
+    // Otherwise treat it as a path to a parent evidence artifact: untrusted input,
+    // read with the mic@3 cap so a FIFO or a device cannot fill memory.
+    let bytes = artifact_input::read_artifact(value).map_err(|err| {
         eprintln!(
             "error[emit-evidence]: --evidence-parent `{value}` is neither a 64-hex-char \
              trace_hash nor a readable artifact: {err}"
@@ -1923,55 +1939,6 @@ fn hex_encode(bytes: &[u8]) -> String {
     s
 }
 
-/// Decode a hex string (optional `0x` prefix, case-insensitive) into bytes.
-/// Returns `None` on odd length or a non-hex digit.
-fn hex_decode(s: &str) -> Option<Vec<u8>> {
-    let s = s
-        .strip_prefix("0x")
-        .or_else(|| s.strip_prefix("0X"))
-        .unwrap_or(s);
-    if s.is_empty() || s.len() % 2 != 0 {
-        return None;
-    }
-    (0..s.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
-        .collect()
-}
-
-/// Build the signer-key trust allowlist for `mindc verify` from `--signer-pubkey`
-/// flags plus the `MIND_EVIDENCE_VERIFY_PUBKEYS` env var (comma/space-separated
-/// hex). An invalid hex entry is a hard error (fail-closed on operator input),
-/// never silently dropped. Returns decoded key bytes compared verbatim against
-/// the artifact's embedded supported key(s); retired schemes never verify.
-fn collect_trusted_pubkeys(flags: &[String]) -> Result<Vec<Vec<u8>>, String> {
-    let mut out: Vec<Vec<u8>> = Vec::new();
-    let add = |tok: &str, out: &mut Vec<Vec<u8>>| -> Result<(), String> {
-        let tok = tok.trim();
-        if tok.is_empty() {
-            return Ok(());
-        }
-        match hex_decode(tok) {
-            Some(b) => {
-                out.push(b);
-                Ok(())
-            }
-            None => Err(format!(
-                "invalid --signer-pubkey / trusted-pubkey hex: {tok}"
-            )),
-        }
-    };
-    for f in flags {
-        add(f, &mut out)?;
-    }
-    if let Ok(env) = std::env::var("MIND_EVIDENCE_VERIFY_PUBKEYS") {
-        for tok in env.split(|c: char| c == ',' || c.is_whitespace()) {
-            add(tok, &mut out)?;
-        }
-    }
-    Ok(out)
-}
-
 /// `mindc verify <artifact>` — consumer-side static + evidence verification.
 ///
 /// Two independent properties are reported (RFC 0017):
@@ -1993,37 +1960,15 @@ fn run_verify(
     trusted: &[Vec<u8>],
 ) -> i32 {
     use libmind::ir::compact::{
-        CollapseVerifyStatus, Determinism, EvidenceError, MAX_MIC3_INPUT, Mic3NonCanonical,
-        TraceHashKind, mic3_canonical_check, mic3_evidence_report, parse_mic3_envelope,
+        CollapseVerifyStatus, Determinism, EvidenceError, Mic3NonCanonical, TraceHashKind,
+        mic3_canonical_check, mic3_evidence_report, parse_mic3_envelope,
     };
     use libmind::ir::{IrVerifyError, check_ssa_well_formed, verify_module};
 
-    // Stat-before-read DoS guard: `parse_mic3` rejects input over MAX_MIC3_INPUT,
-    // but only AFTER the bytes are in memory. Reading the whole file first means a
-    // crafted `truncate -s 100G evil.mic3` aborts `mindc verify` on an allocation
-    // failure before that cap is ever consulted. Reject on the file's declared
-    // size up front so an oversized artifact fails closed (exit 2) instead of
-    // OOM-killing the process.
-    match fs::metadata(artifact) {
-        Ok(meta) if meta.len() > MAX_MIC3_INPUT as u64 => {
-            eprintln!(
-                "error[verify]: artifact {artifact} is {} bytes, exceeds the mic@3 \
-                 input cap of {MAX_MIC3_INPUT} bytes",
-                meta.len()
-            );
-            return 2;
-        }
-        Ok(_) => {}
-        Err(err) => {
-            eprintln!("error[verify]: cannot stat artifact {artifact}: {err}");
-            return 2;
-        }
-    }
-
-    let bytes = match fs::read(artifact) {
+    let bytes = match artifact_input::read_artifact(artifact) {
         Ok(b) => b,
         Err(err) => {
-            eprintln!("error[verify]: cannot read artifact {artifact}: {err}");
+            eprintln!("error[verify]: {err}");
             return 2;
         }
     };
@@ -2066,52 +2011,38 @@ fn run_verify(
     // define-before-use over the instruction tree. This is independent of the
     // evidence-chain trace_hash check below; `verify` fails if EITHER property
     // fails. A parse failure here is a malformed artifact, not an SSA fault.
-    // Parse the mic@3 body ONCE and derive from it both (a) SSA well-formedness
-    // and (b) the determinism declaration RE-DERIVED from the hashed body. The
-    // re-derivation is the Risk-2 fix: the `evidence_chain.determinism` MAP field
-    // sits OUTSIDE the trace_hash anchor (like every MAP key), so on an unsigned
-    // artifact it is post-hoc forgeable while the trace_hash still matches. By
-    // recomputing `ir_declares_deterministic` from the same body the trace_hash
-    // authenticates — exactly as `fp_mode` is re-derived — the true mode is
-    // authenticated, and a stored MAP field that disagrees is a tamper indicator.
     // Whether the body calls a function it does not hold (`ir::reach`): only
     // then can a stored `nondeterministic` be stricter than the body shows.
     let mut body_calls_outside = false;
-    let (ssa_valid, ssa_reason, rederived_deterministic): (bool, Option<String>, Option<bool>) =
-        match parse_mic3_envelope(&bytes) {
-            Ok(module) => {
-                let det = libmind::ir::ir_declares_deterministic(&module);
-                body_calls_outside = libmind::ir::reach::calls_outside_body(&module);
-                match check_ssa_well_formed(&module) {
-                    Ok(()) => {
-                        // check_ssa_well_formed covers single-assignment +
-                        // define-before-use over the full instruction tree. Also run
-                        // the in-pipeline `verify_module` so the untrusted-artifact
-                        // surface gains its SEMANTIC operand sanity (negative axis /
-                        // zero conv stride — `IrVerifyError::InvalidOperand`), which
-                        // the SSA-only consumer check does not cover. `MissingOutput`
-                        // is NOT a fault at this surface (a decoded fn-only / export
-                        // artifact legitimately lacks a top-level `Output`), so it is
-                        // not treated as a failure. The two verifiers agree on the SSA
-                        // verdict (differential gates in tests/verify_ssa.rs), so this
-                        // never contradicts the check above.
-                        match verify_module(&module) {
-                            Ok(()) | Err(IrVerifyError::MissingOutput) => (true, None, Some(det)),
-                            Err(e) => (false, Some(e.to_string()), Some(det)),
-                        }
+    let (ssa_valid, ssa_reason): (bool, Option<String>) = match parse_mic3_envelope(&bytes) {
+        Ok(module) => {
+            body_calls_outside = libmind::ir::reach::calls_outside_body(&module);
+            match check_ssa_well_formed(&module) {
+                Ok(()) => {
+                    // check_ssa_well_formed covers single-assignment +
+                    // define-before-use over the full instruction tree. Also run
+                    // the in-pipeline `verify_module` so the untrusted-artifact
+                    // surface gains its SEMANTIC operand sanity (negative axis /
+                    // zero conv stride — `IrVerifyError::InvalidOperand`), which
+                    // the SSA-only consumer check does not cover. `MissingOutput`
+                    // is NOT a fault at this surface (a decoded fn-only / export
+                    // artifact legitimately lacks a top-level `Output`), so it is
+                    // not treated as a failure. The two verifiers agree on the SSA
+                    // verdict (differential gates in tests/verify_ssa.rs), so this
+                    // never contradicts the check above.
+                    match verify_module(&module) {
+                        Ok(()) | Err(IrVerifyError::MissingOutput) => (true, None),
+                        Err(e) => (false, Some(e.to_string())),
                     }
-                    Err(v) => (false, Some(v.to_string()), Some(det)),
                 }
+                Err(v) => (false, Some(v.to_string())),
             }
-            // Could not parse the IR body for the SSA check. The evidence path
-            // below produces the authoritative parse-error diagnostic; here we only
-            // record that SSA could not be established.
-            Err(_) => (
-                false,
-                Some("mic@3 body did not parse for SSA check".into()),
-                None,
-            ),
-        };
+        }
+        // Could not parse the IR body for the SSA check. The evidence path
+        // below produces the authoritative parse-error diagnostic; here we only
+        // record that SSA could not be established.
+        Err(_) => (false, Some("mic@3 body did not parse for SSA check".into())),
+    };
 
     // SSA well-formedness is a property of the IR body alone — independent of,
     // and gated BEFORE, the evidence chain (which an artifact may legitimately
@@ -2119,6 +2050,7 @@ fn run_verify(
     // so report it standalone and exit 1 here, *before* the evidence path.
     if !ssa_valid {
         let reason = ssa_reason.as_deref().unwrap_or("malformed IR");
+        let shown = verify_text::printable(reason);
         if json {
             println!(
                 "{{\"artifact\":\"{}\",\"ssa_valid\":false,\"ssa_reason\":\"{}\",\"attested\":false}}",
@@ -2128,9 +2060,9 @@ fn run_verify(
         } else {
             println!("artifact:         {artifact}");
             println!("ssa_valid:        NO");
-            println!("ssa_reason:       {reason}");
+            println!("ssa_reason:       {shown}");
         }
-        eprintln!("error[verify]: SSA well-formedness check FAILED — {reason}");
+        eprintln!("error[verify]: SSA well-formedness check FAILED — {shown}");
         return 1;
     }
 
@@ -2181,25 +2113,25 @@ fn run_verify(
     };
     match mic3_evidence_report(&bytes) {
         Ok(report) => {
-            // Risk-2: REPORT the determinism RE-DERIVED from the hashed body — the
-            // authoritative value the trace_hash covers — not the forgeable
-            // stored MAP field. The evidence path is only reached when the body
-            // parsed (an SSA/parse fault returned 1 earlier), so `rederived_*` is
-            // `Some`. `stored_deterministic` is kept only to detect a tampered MAP
-            // field below.
+            // Risk-2: REPORT the determinism RE-DERIVED from the hashed body, the value that
+            // the trace_hash covers, and not the forgeable stored MAP field. The stored one
+            // is kept only to detect a tampered MAP field below.
             let stored_deterministic = matches!(report.determinism, Determinism::Deterministic);
+            // The code outside of the body: its stated origins, and what the std of this mindc says.
+            let outside = match verify_outside::judge(&bytes, &report) {
+                Ok(outside) => outside,
+                Err(line) => {
+                    eprintln!("{line}");
+                    return 1;
+                }
+            };
             // A stored `nondeterministic` over a body that calls code it does not
             // hold is the producer's classification of that code, and stands.
             let effective_deterministic = libmind::ir::reach::reported_determinism(
                 stored_deterministic,
-                rederived_deterministic,
-                body_calls_outside,
+                Some(outside.clean()),
+                body_calls_outside || outside.unproven("out").is_some(),
             );
-            let determinism = if effective_deterministic {
-                "deterministic"
-            } else {
-                "nondeterministic"
-            };
             let parent = report.parent.map(|p| hex_encode(&p));
             let trace_hash = hex_encode(&report.trace_hash);
             // `mic3-bytes` for every current artifact; a key-less legacy artifact
@@ -2259,18 +2191,30 @@ fn run_verify(
                 let sig_mldsa87_pubkey_field = quoted(&sig_mldsa87_pubkey);
                 let sig_slhdsa_pubkey_field = quoted(&sig_slhdsa_pubkey);
                 println!(
-                    "{{\"artifact\":\"{}\",\"substrate\":\"{}\",\"determinism\":\"{determinism}\",\"toolchain\":\"{}\",\"parent\":{parent_field},\"trace_hash\":\"{trace_hash}\",\"trace_hash_kind\":\"{trace_hash_kind}\",\"trace_hash_valid\":{},\"fp_mode\":\"{fp_mode}\",\"ssa_valid\":{ssa_valid},\"ssa_reason\":{ssa_reason_field},\"signature\":\"{sig_label}\",\"signature_ed25519_pubkey\":{sig_ed_pubkey_field},\"signature_mldsa_pubkey\":{sig_mldsa_pubkey_field},\"signature_mldsa87_pubkey\":{sig_mldsa87_pubkey_field},\"signature_slhdsa_pubkey\":{sig_slhdsa_pubkey_field},\"provenance_authenticated\":{provenance_authenticated}{},\"scope\":\"{scope}\"}}",
+                    "{{\"artifact\":\"{}\",\"substrate\":\"{}\",\"determinism\":{},\"toolchain\":\"{}\",\"parent\":{parent_field},\"trace_hash\":\"{trace_hash}\",\"trace_hash_kind\":\"{trace_hash_kind}\",\"trace_hash_valid\":{},\"fp_mode\":\"{fp_mode}\",\"ssa_valid\":{ssa_valid},\"ssa_reason\":{ssa_reason_field},\"signature\":\"{sig_label}\",\"signature_ed25519_pubkey\":{sig_ed_pubkey_field},\"signature_mldsa_pubkey\":{sig_mldsa_pubkey_field},\"signature_mldsa87_pubkey\":{sig_mldsa87_pubkey_field},\"signature_slhdsa_pubkey\":{sig_slhdsa_pubkey_field},\"provenance_authenticated\":{provenance_authenticated}{}{},\"scope\":\"{scope}\"}}",
                     json_escape(artifact),
                     json_escape(&report.substrate),
+                    outside.word_json(effective_deterministic),
                     json_escape(&report.toolchain),
                     report.trace_hash_valid,
-                    extras.json()
+                    extras.json(),
+                    outside.json()
                 );
             } else {
                 println!("artifact:         {artifact}");
-                println!("substrate:        {}", report.substrate);
-                println!("determinism:      {determinism}");
-                println!("toolchain:        {}", report.toolchain);
+                println!(
+                    "substrate:        {}",
+                    verify_text::printable(&report.substrate)
+                );
+                let word = verify_outside::name(effective_deterministic);
+                match outside.not_proven(effective_deterministic) {
+                    Some(line) => println!("{line}"),
+                    None => println!("determinism:      {word}"),
+                }
+                println!(
+                    "toolchain:        {}",
+                    verify_text::printable(&report.toolchain)
+                );
                 println!(
                     "parent:           {}",
                     parent.as_deref().unwrap_or("(root)")
@@ -2282,9 +2226,10 @@ fn run_verify(
                     if report.trace_hash_valid { "yes" } else { "NO" }
                 );
                 println!("fp_mode:          {fp_mode}");
+                println!("scope:            {scope}");
                 println!("ssa_valid:        {}", if ssa_valid { "yes" } else { "NO" });
                 if let Some(r) = &ssa_reason {
-                    println!("ssa_reason:       {r}");
+                    println!("ssa_reason:       {}", verify_text::printable(r));
                 }
                 println!("signature:        {sig_label}");
                 if let Some(pk) = &sig_ed_pubkey {
@@ -2351,6 +2296,7 @@ fn run_verify(
                     eprintln!(
                         "verified: IR body attested (tamper-evident) — trace_hash matches the re-emitted canonical IR"
                     );
+                    outside.print_limit();
                     verify_text::print_ssa_verified(&bytes);
                     match &sig_status {
                         SignatureStatus::Valid(v) => {
@@ -2377,54 +2323,25 @@ fn run_verify(
                             );
                             // Tier 2: no MAP field is covered by trace_hash, so name every
                             // field an unsigned artifact leaves unauthenticated.
-                            verify_text::print_unsigned_notes(extras.app.len(), &report.toolchain);
+                            outside.print_unsigned_notes(extras.app.len(), &report);
                         }
                         _ => {}
                     }
                     if !effective_deterministic {
-                        let why = if rederived_deterministic == Some(true) {
-                            "labelled so for code this body calls but does not hold"
-                        } else {
-                            "calls a PRNG / wall-clock / stdin builtin"
-                        };
-                        eprintln!(
-                            "note: artifact is nondeterministic ({why}); trace_hash matches but reproducibility is not asserted"
-                        );
+                        outside.print_nondeterministic();
                     }
                 }
-                // Risk-2 fail-closed: the stored `determinism` MAP field sits
-                // OUTSIDE the trace_hash anchor, so on this (trace_hash-VALID)
-                // artifact a field that disagrees with the value RE-DERIVED from
-                // the hashed body has been tampered with — the body genuinely
-                // calls (or does not call) a nondeterministic builtin, but the
-                // label says otherwise. Reject: the attestation cannot lie.
-                if rederived_deterministic.is_some()
-                    && stored_deterministic != effective_deterministic
-                {
-                    eprintln!(
-                        "error[verify]: determinism label TAMPERED — the evidence_chain.determinism field says `{}` but the hashed body is `{}`",
-                        if stored_deterministic {
-                            "deterministic"
-                        } else {
-                            "nondeterministic"
-                        },
-                        if effective_deterministic {
-                            "deterministic"
-                        } else {
-                            "nondeterministic"
-                        },
-                    );
+                // Fail closed on a stored label that the hashed body contradicts. A label
+                // that only the address rule contradicts has a text of its own.
+                if stored_deterministic != effective_deterministic {
+                    outside.print_wrong_label(stored_deterministic);
                     return 1;
                 }
                 // Opt-in strict-FP gate: an untampered artifact still fails
                 // verification if the consumer demanded strict-FP and the
                 // re-derived mode isn't strict (relaxed OR unknown → fail
                 // closed). The trace_hash already attests the mode is genuine.
-                if require_strict_fp && !report.fp_mode.is_strict() {
-                    eprintln!(
-                        "error[verify]: fp_mode is {} — artifact used FMA-contraction / f32 reassociation (or was not scanned); strict-FP required",
-                        report.fp_mode.as_str()
-                    );
+                if require_strict_fp && outside.refuses_strict_fp(report.fp_mode) {
                     return 1;
                 }
                 // Opt-in determinism gate (mirrors --require-strict-fp): a consumer
@@ -2435,6 +2352,9 @@ fn run_verify(
                     eprintln!(
                         "error[verify]: artifact is nondeterministic (re-derived from the hashed body) — deterministic build required"
                     );
+                    return 1;
+                }
+                if require_deterministic && outside.refuses_determinism() {
                     return 1;
                 }
                 // Opt-in signed gate: require a VALID signature (any signer). Weaker
@@ -2511,6 +2431,7 @@ fn run_verify(
             } else {
                 println!("artifact:         {artifact}");
                 println!("ssa_valid:        {}", if ssa_valid { "yes" } else { "NO" });
+                println!("scope:            {scope}");
                 println!("attested:         no");
             }
             verify_text::print_plain(&bytes, artifact);
@@ -2676,29 +2597,32 @@ fn emit_obj_if_requested(cli: &CompileArgs, _products: &libmind::pipeline::Compi
 
 /// Emit `--emit-shared <out.so>`.
 ///
-/// Links the substrate objects for every `std` substrate module the entry
-/// imports (transitively). Without that the emitted `.so` carries the imported
-/// module's symbols as UNDEFINED and `dlopen` fails at load — measured as
-/// `libio_canon.so: undefined symbol: sha256`, because `std/io_canon.mind`
-/// imports `std.sha256` and this flat path (unlike `mindc build --emit=cdylib`)
-/// ran no cross-module link walk at all. The walk is shared with the manifest
-/// cdylib path via `libmind::project::substrate_link`; an entry importing no
-/// substrate module yields an empty object set, leaving the link byte-identical
-/// to the historical single-entry path.
+/// Links the object of each `std` module that the entry imports, transitively, as the manifest
+/// cdylib path does (`libmind::project::substrate_link`): without one `dlopen` fails at load
+/// (`libio_canon.so: undefined symbol: sha256`). With no such import the link has the entry alone.
 #[cfg(feature = "mlir-build")]
 fn emit_shared_if_requested(
     cli: &CompileArgs,
     products: &libmind::pipeline::CompileProducts,
     source: &str,
-    #[cfg(feature = "cross-module-imports")] project_scope: Option<
-        &libmind::project::single_file_scope::ProjectScope,
-    >,
+    #[cfg(feature = "cross-module-imports")] (project_scope, opts): (
+        Option<&libmind::project::single_file_scope::ProjectScope>,
+        &CompileOptions,
+    ),
 ) {
-    let shared_path = match &cli.emit_shared {
-        Some(path) => path,
-        None => return,
+    let Some(shared_path) = &cli.emit_shared else {
+        return;
     };
     let _unit = libmind::project::LinkedUnitScope::open();
+    #[cfg(feature = "cross-module-imports")]
+    let named = libmind::project::substrate_link::shared_entry_products(
+        source,
+        cli.input.as_deref(),
+        project_scope,
+        opts,
+    );
+    #[cfg(feature = "cross-module-imports")]
+    let products = named.as_ref().unwrap_or(products);
     let mlir = match lower_to_mlir_compat(products) {
         Ok(mlir) => mlir,
         Err(err) => {
@@ -2725,12 +2649,8 @@ fn emit_shared_if_requested(
         target_triple: None,
     };
 
-    // The cross-module substrate archive, seeded and planned over the entry
-    // and the project siblings it links (the scope's entry comes first). Held
-    // until the link below is done, and dropped before any failing exit (an
-    // exit skips destructors and would leave its private directory behind).
-    // Fail-loud: a module that will not compile must abort the build, never
-    // yield an `.so` whose symbol is still undefined at `dlopen`.
+    // Planned over the entry (first) and the siblings it links. Held until the link is done, and
+    // dropped before any failing exit, which would leave its directory behind.
     #[cfg(feature = "cross-module-imports")]
     let substrate = {
         let linked_siblings: Vec<(&Path, &str)> = project_scope
@@ -2757,22 +2677,16 @@ fn emit_shared_if_requested(
     };
     // Project sibling objects, with the archive's internal-linkage plan.
     #[cfg(feature = "cross-module-imports")]
-    let mut extra_objects: Vec<std::path::PathBuf> = {
-        let obj_dir = Path::new(shared_path)
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .map(|p| p.to_path_buf())
-            .unwrap_or_else(|| std::path::PathBuf::from("."));
-        let mut objects = Vec::new();
+    let (sibling_dir, mut extra_objects) = {
+        let mut built = (None, Vec::new());
         if let Some(scope) = project_scope {
             match libmind::project::compile_project_sibling_objects(
                 scope,
-                &obj_dir,
                 libmind::runtime::types::BackendTarget::Cpu,
                 &tools,
                 Some(&substrate),
             ) {
-                Ok(mut siblings) => objects.append(&mut siblings),
+                Ok(siblings) => built = siblings,
                 Err(err) => {
                     eprintln!("error[build]: {err}");
                     drop(substrate);
@@ -2780,7 +2694,7 @@ fn emit_shared_if_requested(
                 }
             }
         }
-        objects
+        built
     };
     // The archive goes LAST so a sibling's substrate references pull their
     // members too.
@@ -2788,9 +2702,7 @@ fn emit_shared_if_requested(
     extra_objects.extend(substrate.link_inputs());
     #[cfg(not(feature = "cross-module-imports"))]
     let extra_objects: Vec<std::path::PathBuf> = {
-        // No embedded stdlib without `cross-module-imports`, so no substrate
-        // module can be imported and the object set is necessarily empty —
-        // byte-identical to the historical single-entry link.
+        // No embedded stdlib, so no std module can be imported: nothing to link.
         let _ = source;
         Vec::new()
     };
@@ -2810,10 +2722,10 @@ fn emit_shared_if_requested(
         &opts,
         &extra_objects,
     );
-    // Remove the private substrate directory before a failing exit, which
-    // would otherwise skip its destructor and leave it behind.
+    // Remove the private directories before a failing exit, which would
+    // otherwise skip their destructors and leave them behind.
     #[cfg(feature = "cross-module-imports")]
-    drop(substrate);
+    drop((substrate, sibling_dir));
     match linked {
         Ok(_) => {
             eprintln!("Wrote shared library: {}", shared_path);
@@ -2842,9 +2754,10 @@ fn emit_shared_if_requested(
     cli: &CompileArgs,
     _products: &libmind::pipeline::CompileProducts,
     _source: &str,
-    #[cfg(feature = "cross-module-imports")] _scope: Option<
-        &libmind::project::single_file_scope::ProjectScope,
-    >,
+    #[cfg(feature = "cross-module-imports")] _scope: (
+        Option<&libmind::project::single_file_scope::ProjectScope>,
+        &CompileOptions,
+    ),
 ) {
     if cli.emit_shared.is_some() {
         eprintln!(

@@ -1,0 +1,332 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The steps of a token walk of the checker: over a text, over a group of brackets, to a kind of
+// token, and the questions about one token that the walks share. PART RULE: intrinsics and
+// other parts only.
+
+import std.vec;
+import nb_emit_core;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_parse_for_names;
+import nb_parse_ops;
+
+// ===== Steps =====
+
+// Skip a string/char literal at token level: the lexer emits the quote byte
+// itself as tk_unsupported, so from the token AFTER the opening quote, advance
+// past the next tk_unsupported token whose source byte equals `q`. Returns the
+// index after the closing quote, or n (fail-safe: end of stream).
+//
+// Escape-aware: a backslash (byte 92) escapes the FOLLOWING token, so `\"` /
+// `\'` / `\\` (and `\n`, `\t`, ...) never terminate the literal. This mirrors
+// the live lexer's decode_string_body (parser/mod.rs), which consumes `\` plus
+// the next byte as one unit; without it an escaped quote inside a preceding
+// string desyncs tokenization of the following statement (a fail-CLOSED
+// under-fire). The bootstrap source uses no string-literal escapes (every `\`
+// in main.mind is inside a `//` comment the lexer strips), so this branch is
+// never taken during self-compile and the emit stays byte-identical.
+pub fn tc_dn_skip_str(toks: Vec, n: i64, i: i64, src: i64, q: i64) -> i64 {
+    let mut j: i64 = i;
+    let mut end: i64 = n;
+    while j < n {
+        let step: i64 = tc_dn_str_step(toks, j, src, q);
+        if step == 0 {
+            end = j + 1;
+            j = n;
+        }
+        j = j + step;
+    }
+    end
+}
+
+// 0 at the closing quote, 2 at a backslash and the token that it escapes, else 1.
+pub fn tc_dn_str_step(toks: Vec, i: i64, src: i64, q: i64) -> i64 {
+    if tok_kind(toks, i) != tk_unsupported() {
+        return 1;
+    }
+    let b: i64 = load_byte(src, tok_lo(toks, i));
+    if b == 92 {
+        return 2;
+    }
+    if b == q {
+        return 0;
+    }
+    1
+}
+
+// Skip an OPAQUE balanced-brace region (fn body, struct body, initializer
+// block, ...) starting just after its opening lbrace (depth 1). String-aware:
+// a quote opens a literal whose bytes (incl. `{` / `}`) never count toward
+// depth. Returns the index after the matching rbrace, or n.
+pub fn tc_dn_skip_brace(toks: Vec, n: i64, i: i64, src: i64, depth: i64) -> i64 {
+    // A loop: a call for each token would need stack for each token of the body.
+    let mut j: i64 = i;
+    let mut d: i64 = depth;
+    let mut end: i64 = n;
+    while j < n {
+        d = d + tc_dn_brace_step(tok_kind(toks, j));
+        if d == 0 {
+            end = j + 1;
+            j = n;
+        }
+        j = tc_dn_past(toks, n, j, src);
+    }
+    end
+}
+
+// What a token adds to the depth of the braces.
+pub fn tc_dn_brace_step(k: i64) -> i64 {
+    if k == tk_lbrace() {
+        return 1;
+    }
+    if k == tk_rbrace() {
+        return 0 - 1;
+    }
+    0
+}
+
+// The token behind token i, and behind the literal that a quote opens there.
+pub fn tc_dn_past(toks: Vec, n: i64, i: i64, src: i64) -> i64 {
+    if i >= n {
+        return n;
+    }
+    if tok_kind(toks, i) == tk_unsupported() {
+        return tcx_text_end(toks, n, i, src);
+    }
+    i + 1
+}
+
+// The token behind the text that the quote at token i opens, or i + 1 for another byte with no
+// token of its own.
+pub fn tcx_text_end(toks: Vec, n: i64, i: i64, src: i64) -> i64 {
+    let c: i64 = load_byte(src, tok_lo(toks, i));
+    if c == 34 {
+        return tc_dn_skip_str(toks, n, i + 1, src, 34);
+    }
+    if c == 39 {
+        return tc_dn_skip_str(toks, n, i + 1, src, 39);
+    }
+    i + 1
+}
+
+// The token behind the group that the `(`, `[` or `{` at token i opens, or n.
+pub fn tcx_group(toks: Vec, n: i64, i: i64, src: i64) -> i64 {
+    tcx_group_rest(toks, n, i + 1, src, 1)
+}
+
+pub fn tcx_group_rest(toks: Vec, n: i64, i: i64, src: i64, depth: i64) -> i64 {
+    if i >= n {
+        return n;
+    }
+    if depth == 0 {
+        return i;
+    }
+    let k: i64 = tok_kind(toks, i);
+    if k == tk_unsupported() {
+        return tcx_group_rest(toks, n, tcx_text_end(toks, n, i, src), src, depth);
+    }
+    tcx_group_rest(toks, n, i + 1, src, depth + for_nest(k))
+}
+
+// First token of kind `want` at/after i (or n).
+pub fn tc_sf_find_kind(toks: Vec, n: i64, i: i64, want: i64) -> i64 {
+    if i >= n {
+        return n;
+    }
+    if tok_kind(toks, i) == want {
+        return i;
+    }
+    tc_sf_find_kind(toks, n, i + 1, want)
+}
+
+// Innermost unmatched opening delimiter at-or-before token i (backward scan
+// skipping balanced groups); -1 = none. The enclosing-context primitive.
+pub fn tc_ui_opener(toks: Vec, i: i64, d: i64) -> i64 {
+    if i < 0 {
+        return 0 - 1;
+    }
+    let k: i64 = tok_kind(toks, i);
+    if k == tk_rbrace() {
+        return tc_ui_opener(toks, i - 1, d + 1);
+    }
+    if k == tk_rparen() {
+        return tc_ui_opener(toks, i - 1, d + 1);
+    }
+    if k == tk_rbracket() {
+        return tc_ui_opener(toks, i - 1, d + 1);
+    }
+    if k == tk_lbrace() {
+        if d == 0 {
+            return i;
+        }
+        return tc_ui_opener(toks, i - 1, d - 1);
+    }
+    if k == tk_lparen() {
+        if d == 0 {
+            return i;
+        }
+        return tc_ui_opener(toks, i - 1, d - 1);
+    }
+    if k == tk_lbracket() {
+        if d == 0 {
+            return i;
+        }
+        return tc_ui_opener(toks, i - 1, d - 1);
+    }
+    tc_ui_opener(toks, i - 1, d)
+}
+
+// ===== One token =====
+
+// 1 iff token i exists and has the kind k.
+pub fn tcx_at(toks: Vec, n: i64, i: i64, k: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    if tok_kind(toks, i) == k {
+        return 1;
+    }
+    0
+}
+
+// Any newline byte in src[lo..hi)?
+pub fn tc_sf_has_nl(src: i64, lo: i64, hi: i64) -> i64 {
+    if lo >= hi {
+        return 0;
+    }
+    if load_byte(src, lo) == 10 {
+        return 1;
+    }
+    tc_sf_has_nl(src, lo + 1, hi)
+}
+
+// 1 iff token i (not the first one) stands on a later line than the token in front of it.
+pub fn tcx_new_line(toks: Vec, i: i64, src: i64) -> i64 {
+    tc_sf_has_nl(src, tok_hi(toks, i - 1), tok_lo(toks, i))
+}
+
+// 1 for the kind of a name. A keyword with a kind of its own is a name behind a `.` and where
+// the program binds it (tc_sf_kw_bindable).
+pub fn tcx_is_name(k: i64) -> i64 {
+    if k == tk_ident() {
+        return 1;
+    }
+    tc_sf_kw_bindable(k)
+}
+
+// The folded keyword kinds this lexer emits instead of tk_ident
+// (classify_ident: fn/if/else/let/use[+import]/pub). LIVE mindc treats these
+// words as CONTEXTUAL — `let use = 5` legally binds a variable named `use`
+// (live-probed 2026-07-23) — so the D2 binder must register them too, or a
+// bound-keyword callee (`let use = 5` then `use(1)`, live E2012) is
+// invisible to the frame walk. Inert for tk_ident-position queries
+// (E2002/E2009/E2012): their finders can never produce a query span that
+// spells a folded keyword, so the extra bindings are unreachable there.
+pub fn tc_sf_kw_bindable(k: i64) -> i64 {
+    if k == tk_kw_fn() {
+        return 1;
+    }
+    if k == tk_kw_if() {
+        return 1;
+    }
+    if k == tk_kw_else() {
+        return 1;
+    }
+    if k == tk_kw_let() {
+        return 1;
+    }
+    if k == tk_kw_use() {
+        return 1;
+    }
+    if k == tk_kw_pub() {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the name at token p is a member (`s.p`): a `.` stands in front of it, and not the `..`
+// of a range.
+pub fn tcx_is_field(toks: Vec, p: i64) -> i64 {
+    if p < 2 {
+        return 0;
+    }
+    if tok_kind(toks, p - 1) != tk_dot() {
+        return 0;
+    }
+    if tok_kind(toks, p - 2) == tk_dot() {
+        return 0;
+    }
+    1
+}
+
+// 1 for `)`, `]`, `}`, `;`, `,` and the end of the source.
+pub fn tcx_closes(k: i64) -> i64 {
+    if (k - tk_semi()) * (k - tk_comma()) * (k - tk_eof()) == 0 {
+        return 1;
+    }
+    for_closes(k)
+}
+
+// The operators that a `=` directly behind them makes a compound assignment (`+ - * / % & | ^
+// << >>`; the lexer emits `<<` and `>>` as one token): all but the comparisons, `&&` and `||`.
+pub fn tc_ua_comp_op(k: i64) -> i64 {
+    if infix_prec(k) > 4 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff tokens i and i + 1 are the operator of a compound assignment.
+pub fn tcx_compound(toks: Vec, i: i64) -> i64 {
+    if tc_ua_comp_op(tok_kind(toks, i)) == 0 {
+        return 0;
+    }
+    if tok_kind(toks, i + 1) != tk_eq() {
+        return 0;
+    }
+    if tok_hi(toks, i) == tok_lo(toks, i + 1) {
+        return 1;
+    }
+    0
+}
+
+// Returns 1 iff bytes buf[lo..hi) spell "mut" (109,117,116).
+pub fn tc_dn_is_mut(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 3 {
+        if load_byte(buf, lo) == 109 {
+            if load_byte(buf, lo + 1) == 117 {
+                if load_byte(buf, lo + 2) == 116 {
+                    return 1;
+                }
+            }
+        }
+    }
+    0
+}
+
+// span == "match" (109|97<<8|116<<16|99<<24|104<<32).
+pub fn tc_sf_is_match(src: i64, lo: i64, hi: i64) -> i64 {
+    if tc_sf_word(src, lo, hi) == 448345170285 {
+        return 1;
+    }
+    0
+}
+
+// span == "region" (114|101<<8|103<<16|105<<24|111<<32|110<<40).
+pub fn tc_ui_is_region(src: i64, lo: i64, hi: i64) -> i64 {
+    if tc_sf_word(src, lo, hi) == 121424788809074 {
+        return 1;
+    }
+    0
+}
+
+// span == "loop" (108|111<<8|111<<16|112<<24).
+pub fn tcx_is_loop(src: i64, lo: i64, hi: i64) -> i64 {
+    if tc_sf_word(src, lo, hi) == 1886351212 {
+        return 1;
+    }
+    0
+}

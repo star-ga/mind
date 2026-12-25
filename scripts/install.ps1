@@ -23,7 +23,8 @@
 #                        from the GitHub API)
 #
 # Checksum: a SHA-256 mismatch stops the install and nothing is installed. If the
-# release has no .sha256 file (HTTP 404), the script installs without the check and
+# release has no .sha256 file (HTTP 404), the install stops too, unless the environment
+# variable MIND_ALLOW_UNVERIFIED is 1: then the script installs without the check and
 # prints a warning. Any other failure to fetch that file stops the install.
 #
 # The script creates the install directory if needed (no admin rights needed for the
@@ -76,7 +77,7 @@ function Get-MindcTag {
         Write-Host "Latest release: $tag"
     }
     # The tag goes into a URL path: refuse anything that is not a plain tag name.
-    if ($tag -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') { throw "error: Invalid release tag: $tag" }
+    if ($tag -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*\z') { throw "error: Invalid release tag: $tag" }
     return $tag
 }
 
@@ -149,8 +150,10 @@ function Install-MindcAsset {
         Write-Host "Verifying checksum..."
         if (Save-MindcChecksum -Url $SumUrl -OutFile $sumPath) {
             Assert-MindcSha256 -FilePath $zipPath -SumFile $sumPath -AssetName $AssetName
+        } elseif ($env:MIND_ALLOW_UNVERIFIED -eq '1') {
+            Write-Warning "No $AssetName.sha256 is published for this release; MIND_ALLOW_UNVERIFIED=1 is set, installing without a checksum check."
         } else {
-            Write-Warning "No $AssetName.sha256 is published for this release; installing without a checksum check."
+            throw "error: No $AssetName.sha256 is published for this release; nothing was installed. Set MIND_ALLOW_UNVERIFIED=1 to install without the checksum check."
         }
 
         Expand-Archive -LiteralPath $zipPath -DestinationPath $unpack -Force

@@ -1,0 +1,283 @@
+// tools/mic3_classify/m3c_addr.mind — rule 10 of the label: a memory address that
+// can be seen. An allocation gives another address in each run, so an output
+// that depends on one is not deterministic.
+//
+//   m3c_address(w, hit, alone)   // 1: a record shows an address, and `hit` holds the
+//                          // reason in the form of m3c_hit; else 0. `alone` 1: the
+//                          // module is the whole program, 0: others call into it
+//
+// The sources are the results of the allocators, a text literal and a constant
+// array (their value is their place), and the places that `main` gets. A call of
+// code that the module does not hold is no hit: rule 12 names it. A value is followed along one graph for the whole module, with
+// one node for all of the memory (m3c_addr_flow.mind). It is seen when it is an
+// output, the result of an entry or of the top level, an argument of a callee that
+// shows it (m3c_addr_role.mind), a condition
+// that is more than a test against 0, an index or a divisor. An address that is
+// only used to load and to store is no reason. What can not be decided is
+// a reason too: the label never says more than the body proves.
+//
+// `main` is the entry. A program without a function of that name is a library: each of
+// its functions is an entry, because an artifact does not say which ones are public; a
+// function `<module>/<name>` is none. What
+// a caller gives to such a function is an input, as the count is that `main` gets.
+//
+// The first such record in wire order is the reason. The rule judges the module
+// alone: a parameter is no source, its caller is the one that gives the address.
+// Memory that was never written, and a read outside of its block, are not seen.
+//
+// Work: linear in the size of the module, but for the lookup of ids and names.
+
+import m3r_mem;
+import m3r_shape;
+import m3r_scope;
+import m3c_marks;
+import m3c_names;
+import m3c_addr_role;
+import m3c_addr_flow;
+import m3c_addr_scope;
+import m3c_addr_read;
+
+pub fn m3c_address_rule() -> i64 {
+    return 10;
+}
+
+// How many edges a record that is no call makes, at most, or a little less: a
+// list that is too short grows.
+fn m3c_edge_room(node: i64, op: i64) -> i64 {
+    if op <= 3 || op == 25 || op == 37 || op == 42 || op == 45 {
+        return 0;
+    }
+    if op == 27 {
+        return 2 * m3r_fb(node, 3);
+    }
+    if op == 28 {
+        return 2 + 2 * m3r_fb(node, 8);
+    }
+    if op == 21 {
+        return 1 + m3r_fb(node, 1);
+    }
+    if op == 40 || op == 41 {
+        return m3r_fb(node, 0);
+    }
+    return 2;
+}
+
+// The room for a call. A role has a letter for at most 6 arguments.
+fn m3c_call_room(w: i64, size: i64, node: i64) -> i64 {
+    let rank: i64 = m3r_fa(node, 1);
+    let n: i64 = m3r_fb(node, 2);
+    if n > m3r_g(m3r_g(size, 0), rank) {
+        m3r_s(m3r_g(size, 0), rank, n)
+    }
+    m3r_s(size, 2, m3r_g(size, 2) + n);
+    if n <= 6 {
+        m3r_s(size, 1, m3r_g(size, 1) + 3 * n);
+        m3r_s(size, 3, m3r_g(size, 3) + n)
+    }
+    if (m3c_mark_of(w, rank) & m3c_is_fn()) != 0 {
+        m3r_s(size, 1, m3r_g(size, 1) + n + 1)
+    }
+    return n;
+}
+
+// The pass before the walk. `size`: 0 string rank -> most arguments of a call,
+// 1 room for edges, 2 for uses, 3 for the nodes of loads, 4 number of scopes.
+fn m3c_addr_sizes(w: i64, size: i64, stream: i64) -> i64 {
+    let c: i64 = m3r_g(w, 0);
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        if op == 22 {
+            m3c_call_room(w, size, node)
+        } else {
+            m3r_s(size, 1, m3r_g(size, 1) + m3c_edge_room(node, op));
+            if op != 1 && op != 4 {
+                m3r_s(size, 2, m3r_g(size, 2) + 1)
+            }
+        }
+        if op == 21 {
+            m3r_s(size, 4, m3r_g(size, 4) + 1)
+        }
+        let mut i: i64 = m3c_inner(c, op, 0);
+        while i >= 0 {
+            m3c_addr_sizes(w, size, m3r_fa(node, i));
+            i = m3c_inner(c, op, i + 1);
+        }
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+// Values of the module: no more than the ids that were read, and in each scope
+// no more than there are ids.
+fn m3c_value_room(c: i64, scopes: i64) -> i64 {
+    let read: i64 = m3r_g(c, 21);
+    if m3r_ult(m3r_g(c, 17), read) == 1 {
+        return m3r_min(read, m3r_g(c, 17) * scopes);
+    }
+    return read;
+}
+
+fn m3c_list_room(g: i64, k: i64, width: i64, room: i64) -> i64 {
+    m3r_s(g, k, m3r_alloc(8 * width * (room + 8)));
+    return m3r_s(g, k + 2, room + 8);
+}
+
+// The id record for m3r_slot. Without a sparse id it needs no table.
+pub fn m3c_addr_ids(w: i64) -> i64 {
+    let c: i64 = m3r_g(w, 0);
+    if m3r_g(w, 6) != 0 {
+        return m3r_g(w, 6);
+    }
+    if m3r_g(c, 34) != 0 {
+        return m3r_s(w, 6, m3r_scope_new(c));
+    }
+    let v: i64 = m3c_cells(c, 24);
+    m3r_s(v, 0, c);
+    return v;
+}
+
+// Functions with one name share the node of their result and one node for each
+// parameter that a call gives a value to.
+fn m3c_addr_ports(g: i64, w: i64) -> i64 {
+    let mut rank: i64 = 0;
+    while rank < m3r_g(m3r_g(g, 0), 15) {
+        if (m3c_mark_of(w, rank) & m3c_is_fn()) != 0 {
+            m3r_s(m3r_g(g, 4), rank, m3c_node(g));
+            let mut i: i64 = m3r_g(m3r_g(g, 5), rank);
+            while i > 0 {
+                m3c_node(g);
+                i = i - 1;
+            }
+        }
+        rank = rank + 1;
+    }
+    return rank;
+}
+
+// 1 when no function has the name `main`, at any depth.
+fn m3c_library(w: i64) -> i64 {
+    let c: i64 = m3r_g(w, 0);
+    let mut rank: i64 = 0;
+    while rank < m3r_g(c, 15) {
+        if (m3c_mark_of(w, rank) & m3c_is_fn()) != 0 && m3c_text_is(c, rank, "main") == 1 {
+            return 0;
+        }
+        rank = rank + 1;
+    }
+    return 1;
+}
+
+// The graph of a module with the marks of `w`: the memory and the ports.
+fn m3c_addr_graph(w: i64, alone: i64) -> i64 {
+    let c: i64 = m3r_g(w, 0);
+    let names: i64 = m3r_g(c, 15);
+    let g: i64 = m3r_zeros(32);
+    let size: i64 = m3r_zeros(5);
+    m3r_s(g, 0, c);
+    m3r_s(g, 1, m3c_addr_ids(w));
+    m3r_s(g, 2, m3c_roles());
+    m3r_s(g, 3, m3r_zeros(names));
+    m3r_s(g, 4, m3r_zeros(names));
+    m3r_s(g, 5, m3r_zeros(names));
+    m3r_s(g, 15, m3r_zeros(2 * (m3r_g(c, 35) + m3r_g(m3r_g(g, 1), 8)) + 2));
+    m3r_s(g, 18, m3r_zeros(2 * names));
+    m3r_s(g, 27, 0 - 1);
+    m3r_s(g, 28, 1);
+    m3r_s(g, 29, w);
+    m3r_s(g, 30, alone * m3c_library(w));
+    m3r_s(g, 31, m3c_library(w));
+    m3r_s(size, 0, m3r_g(g, 5));
+    m3r_s(size, 4, 1);
+    m3c_addr_sizes(w, size, m3r_g(c, 20));
+    m3c_list_room(g, 6, 4, m3c_value_room(c, m3r_g(size, 4)) + m3r_g(size, 3));
+    m3c_list_room(g, 9, 2, m3r_g(size, 1));
+    m3c_list_room(g, 12, 2, m3r_g(size, 2));
+    __mind_free(size);
+    m3c_node(g);
+    m3c_addr_ports(g, w);
+    return g;
+}
+
+fn m3c_addr_free(g: i64) -> i64 {
+    m3c_names_free(m3r_g(g, 2));
+    __mind_free(m3r_g(g, 3));
+    __mind_free(m3r_g(g, 4));
+    __mind_free(m3r_g(g, 5));
+    __mind_free(m3r_g(g, 6));
+    __mind_free(m3r_g(g, 9));
+    __mind_free(m3r_g(g, 12));
+    __mind_free(m3r_g(g, 15));
+    __mind_free(m3r_g(g, 18));
+    __mind_free(m3r_g(g, 20));
+    __mind_free(m3r_g(g, 23));
+    __mind_free(g);
+    return 0;
+}
+
+// Fill the reason for record number `want`: its cells 2 and 3 hold the function
+// and the number of its first record while the search runs, cell 4 the number of
+// the next record. Returns 1 when the record was found.
+fn m3c_addr_place(c: i64, hit: i64, stream: i64, want: i64) -> i64 {
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        let at: i64 = m3r_g(hit, 4);
+        if at == want {
+            if op == 22 {
+                m3r_s(hit, 1, m3r_fa(node, 1))
+            }
+            m3r_s(hit, 3, at - m3r_g(hit, 3));
+            // A reason in the record of a function is its result.
+            if op == 21 {
+                m3r_s(hit, 2, m3r_fa(node, 0));
+                m3r_s(hit, 3, 0 - 1)
+            }
+            m3r_s(hit, 7, node);
+            return 1;
+        }
+        m3r_s(hit, 4, at + 1);
+        let rank: i64 = m3r_g(hit, 2);
+        let base: i64 = m3r_g(hit, 3);
+        if op == 21 {
+            m3r_s(hit, 2, m3r_fa(node, 0));
+            m3r_s(hit, 3, at + 1)
+        }
+        let mut i: i64 = m3c_inner(c, op, 0);
+        while i >= 0 {
+            if m3c_addr_place(c, hit, m3r_fa(node, i), want) == 1 {
+                return 1;
+            }
+            i = m3c_inner(c, op, i + 1);
+        }
+        m3r_s(hit, 2, rank);
+        m3r_s(hit, 3, base);
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+// `w` is a work record of m3c_work. The eight cells of `hit` are zero before.
+pub fn m3c_address(w: i64, hit: i64, alone: i64) -> i64 {
+    let c: i64 = m3r_g(w, 0);
+    let g: i64 = m3c_addr_graph(w, alone);
+    let outer: i64 = m3c_scope_enter(g, 0, m3r_g(c, 20));
+    m3c_addr_walk(g, m3r_g(c, 20));
+    m3c_scope_leave(g, outer);
+    m3c_flow(g);
+    let number: i64 = m3c_first_seen(g);
+    m3c_addr_free(g);
+    if number < 0 {
+        return 0;
+    }
+    return m3c_reason_at(c, hit, m3c_address_rule(), number);
+}
+
+// Fill `hit` with the reason `rule` for the record `number` of the module.
+pub fn m3c_reason_at(c: i64, hit: i64, rule: i64, number: i64) -> i64 {
+    m3r_s(hit, 0, rule);
+    m3r_s(hit, 1, 0 - 1);
+    m3r_s(hit, 2, 0 - 1);
+    m3r_s(hit, 5, 0 - 1);
+    return m3c_addr_place(c, hit, m3r_g(c, 20), number);
+}

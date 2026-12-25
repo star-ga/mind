@@ -26,10 +26,17 @@ pub mod gemm_tuning;
 pub mod const_globals;
 mod lowering;
 pub mod nobuiltin;
+#[cfg(feature = "std-surface")]
+mod region_records;
 #[cfg(feature = "mlir-build")]
 pub mod staged_opt;
 #[cfg(feature = "std-surface")]
 pub(crate) mod str_globals;
+#[cfg(feature = "std-surface")]
+mod str_records;
+pub(crate) mod symbol_refs;
+#[cfg(feature = "mlir-build")]
+mod value_copies;
 
 #[cfg(feature = "ffi-c-user")]
 pub mod c_export;

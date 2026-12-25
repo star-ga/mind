@@ -53,14 +53,11 @@ pub(super) fn bound_value(
             exec_threaded_stmt(value, env, tensor_env, mode, &mut saves, &mut names)
         }
         // The integer pass writes a type on such a value (`(match ..) as u8`).
-        Node::As { expr, ty, span } if is_threaded(expr) => {
-            let inner = bound_value(expr, env, tensor_env, mode.clone())?;
+        // All casts stay together on the name: an inner one tells that the value is unsigned.
+        Node::As { .. } if is_threaded(value) => {
+            let (threaded, cast) = over_name(value);
+            let inner = bound_value(threaded, env, tensor_env, mode.clone())?;
             env.insert(CAST.to_string(), inner);
-            let cast = Node::As {
-                expr: Box::new(Node::Lit(Literal::Ident(CAST.to_string()), *span)),
-                ty: ty.clone(),
-                span: *span,
-            };
             let outcome = eval_value_expr_mode(&cast, env, tensor_env, mode);
             env.remove(CAST);
             outcome
@@ -71,6 +68,26 @@ pub(super) fn bound_value(
 
 /// The name of a value while its cast runs.
 const CAST: &str = "__mind_cast";
+
+/// The value under the casts of `value`, and the same casts over its name.
+fn over_name(value: &Node) -> (&Node, Node) {
+    match value {
+        Node::Paren(inner, _) => over_name(inner),
+        Node::As { expr, ty, span } => {
+            let (threaded, cast) = over_name(expr);
+            let over = Node::As {
+                expr: Box::new(cast),
+                ty: ty.clone(),
+                span: *span,
+            };
+            (threaded, over)
+        }
+        _ => {
+            let name = Literal::Ident(CAST.to_string());
+            (value, Node::Lit(name, value.span()))
+        }
+    }
+}
 
 fn is_threaded(value: &Node) -> bool {
     match value {
@@ -185,7 +202,7 @@ pub(super) fn run_range_for(
     })
 }
 
-/// `while cond { body }`: `Value::Int(0)` is false, anything else is true.
+/// `while cond { body }`: the body runs while the condition holds (`truth`).
 #[cfg(feature = "std-surface")]
 pub(super) fn run_while(
     cond: &Node,
@@ -197,10 +214,7 @@ pub(super) fn run_while(
     let mut result = Value::Int(0);
     let mut iters: u64 = 0;
     loop {
-        if matches!(
-            eval_value_expr_mode(cond, env, tensor_env, mode.clone())?,
-            Value::Int(0)
-        ) {
+        if !super::truth::of(cond, env, tensor_env, mode.clone())? {
             return Ok(result);
         }
         iters += 1;
@@ -298,7 +312,7 @@ pub(super) fn run_for_each(
 
 /// Does `node` (or anything nested in it, short of a nested fn) assign the
 /// whole variable `name`?
-fn rebinds(node: &Node, name: &str) -> bool {
+pub(super) fn rebinds(node: &Node, name: &str) -> bool {
     match node {
         Node::Assign { name: target, .. } if target == name => true,
         Node::FnDef(..) => false,

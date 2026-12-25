@@ -1,0 +1,8 @@
+// The severity of the rule for this file is the default: a note, which changes no exit status.
+fn main() -> i64 {
+    let n: i64 = 5;
+    print("n = ");
+    print(n);
+    print(n > 4);
+    0
+}

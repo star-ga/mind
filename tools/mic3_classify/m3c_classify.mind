@@ -1,0 +1,371 @@
+// tools/mic3_classify/m3c_classify.mind — the labels of a decoded mic@3 module,
+// each with its reason: the pure-MIND counterpart of the determinism
+// classifier, the fp_mode scan and the scope of `mindc verify`.
+//
+//   let t: i64 = m3c_names();               // once (m3c_names.mind)
+//   let c: i64 = m3r_open(addr, len);       // the reader; m3r_err(c) must be 0
+//   let r: i64 = m3c_classify(c, t);        // in the arena of c
+//   m3c_deterministic(r)     // 1 or 0: the label that the body proves
+//   m3c_word(r)              // the same, and 2 not_proven: only the rules 12 to 14 hold
+//   m3c_shippable(r)         // 1, or 0: a call is certainly nondeterministic
+//   m3c_fp_mode(r)           // 0 unknown, 1 strict, 2 relaxed
+//   m3c_partial(r)           // 1: a callee has no body and no known class
+//   m3c_reported(stored, m3c_word(r), m3c_partial(r))
+//   m3c_hit(r, which)        // the reason, for m3c_say.mind and for a caller
+//
+// Nothing here prints or exits, except out of memory (status 70). A module
+// that is decoded but not well formed has labels too, as in the host. A body
+// that did not decode has none: `r` is 0 then, fp_mode is unknown and the two
+// labels are -1.
+//
+// 12: a call of code that the module does not hold is never deterministic, because
+// the file does not show what that code does. Which calls are open says m3c_origin.mind.
+// A name that the module declares is the name of the program's own code, whatever
+// it is called, and rule 3 names it. 8: argv needs the constant 0 as its
+// index. 9: a read of a file or a descriptor is never deterministic, whatever
+// its arguments are.
+// 10: a memory address must not be seen. 13: each read and write of memory must be at
+// a place that the module decides (m3c_place.mind).
+//
+// A reason (`which`: 1 label, 2 certain nondeterminism, 3 fp_mode, 4 scope,
+// 5 the label by the rules 1 .. 9 and 11, 6 rule 12, 7 rule 10, 8 rule 13) is eight
+// cells for the first record in wire order that a rule names. Rule 10 is asked when 5
+// is empty, rule 13 when 5, 6 and 7 are.
+//   0 rule, or 0 when no record has one     1 string rank of the callee, or -1
+//   2 rank of the function, or -1 at the top level
+//   3 number of the record in that function, 0 is its first record; -1: it is the
+//     result of that function
+//   4 number of the record in the module     5 proven descriptor, or a dtype
+//   6 value id (rules 4 .. 9 of fp_mode)     7 the decoded record
+// Records count in wire order, each record of an inner stream included.
+//
+// Rules of the label: 1 world intrinsic, 2 bare builtin, 3 unclassified extern,
+// 4 extern bound to an address, 5 read of a standard stream, 6 read of a
+// descriptor that is not proven, 7 call of code outside the body, 8 argv with an
+// index that is not proven, 9 read of a file or a descriptor, 10 a memory address
+// that can be seen (m3c_addr.mind), 11 the result of a write is read
+// (m3c_use.mind), 12 a call of code that the module does not hold, 13 a read or
+// write of memory at a place that is not decided. 3, 4 and 7 .. 13 do not say that the
+// result varies, only that nothing proves the contrary, so they are not among the
+// certain ones.
+// The reason of the label is the first record that a rule of the host names: 1 ..
+// 6, 8, 9, 11, and 7 for a name that nobody supplies. Of these only 1, 2, 5 and 6 are
+// asked for an open call. Else it is that of rule 10, else that of rule 12: the call is
+// open, else that of rule 13. For 12 to 14
+// the word is `not_proven`.
+// 14 the program links files that the artifact does not hold (m3c_origin.mind). It
+// stands before 12 and has no record.
+// Rules of fp_mode: 1 extern with a float result, 2 extern bound to an address,
+// 3 builtin with a loose result, 4 float reduction, 5 reduction of an unknown
+// dtype, 6 float contraction, 7 contraction of unknown dtypes, 8 VecFma,
+// 9 VecReduceAdd.
+//
+// Work: n log n steps for n input bytes, from the lookup of names; memory: a few
+// cells for each string and each value id.
+
+import m3r_mem;
+import m3r_shape;
+import m3r_scope;
+import m3c_names;
+import m3c_marks;
+import m3c_origin;
+import m3c_const;
+import m3c_float;
+import m3c_use;
+import m3c_addr;
+import m3c_place;
+
+pub fn m3c_hit(r: i64, which: i64) -> i64 {
+    return r + 64 * (which - 1);
+}
+
+// 1 when no record has a reason of this kind, else 0; -1 without a body.
+fn m3c_none(r: i64, which: i64) -> i64 {
+    if r == 0 {
+        return 0 - 1;
+    }
+    if m3r_g(m3c_hit(r, which), 0) == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+pub fn m3c_deterministic(r: i64) -> i64 {
+    return m3c_none(r, 1);
+}
+
+// 1 deterministic, 0 nondeterministic, 2 not proven, -1 without a body.
+pub fn m3c_word(r: i64) -> i64 {
+    if r != 0 {
+        if m3r_g(m3c_hit(r, 1), 0) >= 12 {
+            return 2;
+        }
+    }
+    return m3c_deterministic(r);
+}
+
+pub fn m3c_shippable(r: i64) -> i64 {
+    return m3c_none(r, 2);
+}
+
+pub fn m3c_fp_mode(r: i64) -> i64 {
+    if r == 0 {
+        return 0;
+    }
+    return 2 - m3c_none(r, 3);
+}
+
+pub fn m3c_partial(r: i64) -> i64 {
+    if m3c_none(r, 4) == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+// 1 when no rule of the host names a record, 0 or -1. It is no label: a reader of
+// it has to ask rules 10 and 13 and to resolve the callee of m3c_hit(r, 6) as well.
+pub fn m3c_classed(r: i64) -> i64 {
+    return m3c_none(r, 5);
+}
+
+// 1 when each call has a body, a declaration or a place in the compiler, 0 or -1.
+pub fn m3c_all_shown(r: i64) -> i64 {
+    return m3c_none(r, 6);
+}
+
+// The label to report. `stored` is the label of the artifact,
+// `body` the one of m3c_word, or -1 when the body did not decode. A
+// stored `nondeterministic` stands over a body that calls code it does not
+// hold: its producer saw that code. A stored `deterministic` over such a body
+// is not proven by it and is not repeated.
+pub fn m3c_reported(stored: i64, body: i64, partial: i64) -> i64 {
+    if stored == 0 && (partial == 1 || body == 2) {
+        return 0;
+    }
+    if body < 0 {
+        return stored;
+    }
+    return body;
+}
+
+// Keep the first record of each kind. A rule of 0 is no reason.
+fn m3c_keep(w: i64, which: i64, rule: i64, rank: i64, node: i64) -> i64 {
+    let hit: i64 = m3c_hit(m3r_g(w, 17), which);
+    if rule == 0 || m3r_g(hit, 0) != 0 {
+        return 0;
+    }
+    m3r_s(hit, 0, rule);
+    m3r_s(hit, 1, rank);
+    m3r_s(hit, 2, m3r_g(w, 14));
+    m3r_s(hit, 3, m3r_g(w, 16) - m3r_g(w, 15));
+    m3r_s(hit, 4, m3r_g(w, 16));
+    m3r_s(hit, 5, m3r_g(w, 18));
+    m3r_s(hit, 6, m3r_g(w, 19));
+    return m3r_s(hit, 7, node);
+}
+
+// Rules 5 and 6: the call reads descriptor 0, 1 or 2, which its caller opened,
+// or one that is not provably another.
+fn m3c_stream_rule(w: i64, node: i64) -> i64 {
+    if m3r_fb(node, 2) == 0 {
+        return 6;
+    }
+    if m3c_proven(w, m3r_g(m3r_fa(node, 2), 0)) == 0 {
+        return 6;
+    }
+    if m3r_g(w, 18) >= 0 && m3r_g(w, 18) <= 2 {
+        return 5;
+    }
+    return 0;
+}
+
+// The rules 7 .. 9 and 11 as the host has them: a name that nobody supplies, a read,
+// argv, a write whose result is read. Like the host they take a qualified name by its
+// last segment and do not ask for a body, but the call is not open.
+fn m3c_held_rule(w: i64, node: i64, facts: i64) -> i64 {
+    if (facts & m3c_unsupplied()) != 0 {
+        return 7;
+    }
+    if (facts & m3c_files()) != 0 {
+        return 9;
+    }
+    if (facts & m3c_entry()) != 0 && m3c_first_entry(w, node) == 0 {
+        return 8;
+    }
+    if (facts & m3c_writes()) != 0 && m3c_used(w, node) == 1 {
+        // A function that the file holds is judged by its body, not by its name.
+        let rank: i64 = m3r_fa(node, 1);
+        if (m3c_mark_of(w, rank) & m3c_is_fn()) == 0 || m3c_followed(m3r_g(w, 0), rank) == 1 {
+            return 11;
+        }
+    }
+    return 0;
+}
+
+// 1 when argument 0 is the constant 0.
+fn m3c_first_entry(w: i64, node: i64) -> i64 {
+    if m3r_fb(node, 2) == 0 {
+        return 0;
+    }
+    return m3c_zero(w, m3r_g(m3r_fa(node, 2), 0));
+}
+
+// The rules of one call, in the order of the host, then the rest of rule 7.
+fn m3c_call(w: i64, node: i64) -> i64 {
+    let rank: i64 = m3r_fa(node, 1);
+    let facts: i64 = m3c_facts(w, rank);
+    let marks: i64 = m3c_mark_of(w, rank);
+    let open: i64 = marks & m3c_open();
+    m3r_s(w, 18, 0 - 1);
+    m3r_s(w, 19, 0);
+    let mut certain: i64 = 0;
+    if (facts & m3c_world()) != 0 {
+        certain = 1;
+    }
+    if certain == 0 && (facts & m3c_bare()) != 0 {
+        certain = 2;
+    }
+    if certain == 0 && (facts & m3c_reads()) != 0 {
+        certain = m3c_stream_rule(w, node);
+    }
+    let mut rule: i64 = certain;
+    // What is known of a name says nothing of an open call, but that it can vary.
+    if open == 0 && (certain == 0 || certain > 2) {
+        if (marks & m3c_is_extern()) != 0 {
+            rule = 3;
+        }
+        if (marks & m3c_by_address()) != 0 {
+            rule = 4;
+        }
+    }
+    if rule == 0 && open == 0 {
+        rule = m3c_held_rule(w, node, facts);
+    }
+    m3c_keep(w, 2, certain, rank, node);
+    m3c_keep(w, 5, rule, rank, node);
+    if rule == 0 && open != 0 {
+        m3c_keep(w, 6, 12, rank, node)
+    }
+    if (marks & m3c_away()) != 0 {
+        m3c_keep(w, 4, 1, rank, node)
+    }
+    return 0;
+}
+
+// The body of a function: a new scope, a new count.
+fn m3c_function(w: i64, node: i64) -> i64 {
+    let rank: i64 = m3r_g(w, 14);
+    let base: i64 = m3r_g(w, 15);
+    let mark: i64 = m3r_g(w, 12);
+    m3r_s(w, 14, m3r_fa(node, 0));
+    m3r_s(w, 15, m3r_g(w, 16));
+    let outer: i64 = m3c_const_enter(w, m3r_fa(node, 4), node);
+    m3c_walk(w, m3r_fa(node, 4));
+    m3c_const_leave(w, outer, mark);
+    m3r_s(w, 14, rank);
+    return m3r_s(w, 15, base);
+}
+
+pub fn m3c_record(w: i64, node: i64) -> i64 {
+    let c: i64 = m3r_g(w, 0);
+    let op: i64 = m3r_op(node);
+    m3c_note_dtype(w, node);
+    let mut rank: i64 = 0 - 1;
+    if op == 22 {
+        rank = m3r_fa(node, 1);
+        m3c_call(w, node)
+    }
+    m3c_keep(w, 3, m3c_float_rule(w, node), rank, node);
+    m3r_s(w, 16, m3r_g(w, 16) + 1);
+    if op == 21 {
+        return m3c_function(w, node);
+    }
+    let mut i: i64 = m3c_inner(c, op, 0);
+    while i >= 0 {
+        m3c_walk(w, m3r_fa(node, i));
+        i = m3c_inner(c, op, i + 1);
+    }
+    return 0;
+}
+
+fn m3c_walk(w: i64, stream: i64) -> i64 {
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        m3c_record(w, node);
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+// A work record that is ready for m3c_record, with an empty result. A list of origins
+// that is refused has no label: m3c_origins_refused comes first.
+pub fn m3c_start(c: i64, names: i64) -> i64 {
+    let w: i64 = m3c_work(c, names);
+    m3c_open_names(w);
+    // The id record of the verifier gives each id a slot.
+    if m3r_g(w, 4) + m3r_g(w, 5) > 0 {
+        m3r_s(w, 6, m3r_scope_new(c))
+    }
+    m3c_const_new(w);
+    m3c_uses(w);
+    m3c_float_new(w);
+    m3r_s(w, 17, m3c_cells(c, 64));
+    return w;
+}
+
+// Empty the result of the work record and return it.
+pub fn m3c_result_clear(w: i64) -> i64 {
+    let r: i64 = m3r_g(w, 17);
+    let mut i: i64 = 0;
+    while i < 64 {
+        m3r_s(r, i, 0);
+        i = i + 1;
+    }
+    return r;
+}
+
+// The program links files that the artifact does not hold: a reason without a record,
+// with the text of their number in the cells 5 and 6.
+fn m3c_linked(w: i64, hit: i64) -> i64 {
+    m3r_s(hit, 0, 14);
+    m3r_s(hit, 1, 0 - 1);
+    m3r_s(hit, 2, 0 - 1);
+    m3r_s(hit, 3, 0);
+    m3r_s(hit, 4, 0);
+    m3r_s(hit, 5, m3r_g(m3r_g(w, 24), 0));
+    return m3r_s(hit, 6, m3r_g(m3r_g(w, 24), 1));
+}
+
+// The reason of the label: that of the rules that the host has too, else the
+// address, else the linked files, else the call of code outside the body, else the place.
+fn m3c_choose(w: i64, r: i64) -> i64 {
+    let mut which: i64 = 8;
+    if m3c_all_shown(r) == 0 {
+        which = 6;
+    }
+    if m3r_g(m3c_hit(r, 7), 0) != 0 {
+        which = 7;
+    }
+    if m3c_classed(r) == 0 {
+        which = 5;
+    }
+    if m3r_g(w, 24) != 0 && which != 7 && which != 5 {
+        return m3c_linked(w, m3c_hit(r, 1));
+    }
+    return m3r_copy_cells(m3c_hit(r, which), m3c_hit(r, 1), 8);
+}
+
+pub fn m3c_classify(c: i64, names: i64) -> i64 {
+    let w: i64 = m3c_start(c, names);
+    m3c_const_enter(w, m3r_g(c, 20), 0);
+    m3c_walk(w, m3r_g(c, 20));
+    let r: i64 = m3r_g(w, 17);
+    // A later rule is not asked when an earlier one gives the label.
+    if m3c_classed(r) == 1 {
+        if m3c_address(w, m3c_hit(r, 7), 1) == 0 && m3c_all_shown(r) == 1 {
+            m3c_place(w, m3c_hit(r, 8))
+        }
+    }
+    m3c_choose(w, r);
+    return r;
+}

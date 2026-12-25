@@ -6,8 +6,72 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{canonical_module, qualifier_matches};
-use crate::ast::TypeAnn;
+use super::built_in_names::has_built_in_name;
+use super::{canonical_module, last_part, qualifier_matches};
+use crate::ast::{Node, TypeAnn};
+
+/// `owner.T` for each type parameter of a function of each module.
+fn type_params(parsed: &[(String, crate::ast::Module)]) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for (owner, module) in parsed {
+        let mut pending: Vec<&Node> = module.items.iter().collect();
+        while let Some(item) = pending.pop() {
+            match item {
+                Node::Block { stmts, .. } => pending.extend(stmts),
+                Node::ImplBlock { methods, .. } => pending.extend(methods),
+                Node::FnDef(def, _) => {
+                    found.extend(def.type_params.iter().map(|t| format!("{owner}.{t}")));
+                }
+                _ => {}
+            }
+        }
+    }
+    found
+}
+
+/// `owner.T` for each name of a type parameter in `params` and of an alias in `aliases`, both
+/// `module.name`, that the module `owner` writes as a type where it is no type parameter: it
+/// means the alias there. A project without such a pair of names is not walked.
+fn written_types<'a>(
+    parsed: &[(String, crate::ast::Module)],
+    params: &BTreeSet<String>,
+    aliases: impl Iterator<Item = &'a String>,
+) -> BTreeSet<String> {
+    let bare = |key: &String| key.rsplit('.').next().unwrap_or(key).to_string();
+    let aliases: BTreeSet<String> = aliases.map(bare).collect();
+    let names: BTreeSet<String> = params.iter().map(bare).collect();
+    let names: BTreeSet<String> = names.intersection(&aliases).cloned().collect();
+    let mut found = BTreeSet::new();
+    if !names.is_empty() {
+        for (owner, module) in parsed {
+            let written = crate::eval::type_names::written_types(&module.items, &names);
+            found.extend(written.iter().map(|name| format!("{owner}.{name}")));
+        }
+    }
+    found
+}
+
+/// Does the module that is read now write `name` as a type where it is no type parameter?
+pub(crate) fn writes_type(name: &str) -> bool {
+    let written = |module: String| {
+        let key = format!("{module}.{name}");
+        crate::ir::with_global_enums(|global| global.qualified.written_types.contains(&key))
+    };
+    super::current_module_path().is_some_and(written)
+}
+
+/// The result of each C function of `owner`, under a key that no constant has: the test run
+/// calls it from a module that does not hold the declaration.
+pub(super) fn foreign_results<'a>(
+    owner: &'a str,
+    fns: &'a [crate::ast::ExternFn],
+    aliases: &'a crate::eval::type_aliases::LocalTypeAliases,
+) -> impl Iterator<Item = (String, TypeAnn)> + 'a {
+    fns.iter().filter_map(move |function| {
+        let ret = aliases.resolve(function.ret_type.as_ref()?);
+        Some((format!("{owner}.{}()", function.name), ret))
+    })
+}
 
 pub(super) fn resolve_qualified_alias_target(
     target: &TypeAnn,
@@ -51,23 +115,92 @@ pub(super) fn resolve_qualified_alias_target(
 }
 
 impl super::Registry {
+    /// Note the type parameters of the functions of `parsed`, after the aliases.
+    pub(super) fn note_type_params(&mut self, parsed: &[(String, crate::ast::Module)]) {
+        self.type_params = type_params(parsed);
+        let names = self
+            .type_params
+            .iter()
+            .map(|key| last_part(key).to_string());
+        self.param_names = names.collect();
+        self.written_types = written_types(parsed, &self.type_params, self.alias_written.keys());
+    }
+
+    /// Does the module of `source` keep this type to itself (an export list without it)?
+    #[cfg(feature = "std-surface")]
+    pub(crate) fn hides(&self, source: &str) -> bool {
+        !self.exported_types.contains(source)
+    }
+
+    /// The target of an imported alias written by its bare name: `Byte` for `pub type
+    /// Byte = u8` of an imported module. A declaration of the writing module wins, and a
+    /// name that two imports give stays as written.
+    pub(super) fn bare_alias_target(
+        &self,
+        name: &str,
+        imports: &[String],
+        current: Option<&str>,
+    ) -> Option<TypeAnn> {
+        if current.is_some_and(|module| self.declared_types.contains(&format!("{module}.{name}"))) {
+            return None;
+        }
+        if self.is_type_param(name, current, imports) {
+            return None;
+        }
+        let denoted = self.bare_denotations(name, imports);
+        match denoted.first() {
+            Some(source) if denoted.len() == 1 => self.alias_targets.get(source).cloned(),
+            _ => None,
+        }
+    }
+
+    /// Is `name` a type parameter of a function of the module `scope`, or of one that it
+    /// imports, whose signature is read there? A type parameter is a declaration too, but only
+    /// inside its function: a module that writes the name elsewhere means the alias.
+    pub(super) fn is_type_param(
+        &self,
+        name: &str,
+        scope: Option<&str>,
+        imports: &[String],
+    ) -> bool {
+        if !self.param_names.contains(last_part(name))
+            || scope.is_some_and(|module| self.written_types.contains(&format!("{module}.{name}")))
+        {
+            return false;
+        }
+        let imported = imports.iter().map(|import| canonical_module(import));
+        let mut scopes = scope.map(str::to_string).into_iter().chain(imported);
+        scopes.any(|module| self.type_params.contains(&format!("{module}.{name}")))
+    }
+
     /// Distinct types the bare `name` denotes through `imports`. Each import
     /// counts through its direct key or, failing that, the terminal-segment
     /// fallback. An alias that re-exports a type denotes that type, so two
     /// imports that name one type are one name, not an ambiguity.
     pub(super) fn bare_denotations(&self, name: &str, imports: &[String]) -> BTreeSet<String> {
-        imports
+        if !self.exported_types.may_give(name) {
+            return BTreeSet::new();
+        }
+        let found: BTreeSet<String> = imports
             .iter()
             .filter_map(|import| {
-                let direct = format!("{}.{name}", canonical_module(import));
-                if self.exported_types.contains(&direct) {
-                    Some(direct)
-                } else {
-                    self.imported_exported_source(import, name, std::slice::from_ref(import))
+                if name.contains('.') {
+                    let direct = format!("{}.{name}", canonical_module(import));
+                    return self.exported_types.contains(&direct).then_some(direct);
                 }
+                self.exported_types.given_by(import, name).cloned()
             })
             .map(|source| self.denotation(&source))
-            .collect()
+            .collect();
+        if !found.is_empty() || !has_built_in_name(name) {
+            return found;
+        }
+        // `use r.Result` names the enum itself.
+        let named = imports.iter().map(|import| canonical_module(import));
+        let named = named.filter(|source| {
+            source.rsplit('.').next() == Some(name) && self.exported_types.contains(source)
+        });
+        named.map(|source| self.denotation(&source)).collect()
     }
 
     /// What the declared `owner.Name` denotes: an enum its collision-safe key,

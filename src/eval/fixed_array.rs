@@ -68,8 +68,8 @@ fn lower_dense(
 }
 
 fn is_i64_abi_element(element: &TypeAnn, ir: &IRModule) -> bool {
-    match element {
-        TypeAnn::ScalarI64 | TypeAnn::ScalarBool => true,
+    match &crate::eval::type_aliases::resolve_active(element) {
+        TypeAnn::ScalarI64 | TypeAnn::ScalarI32 | TypeAnn::ScalarU32 | TypeAnn::ScalarBool => true,
         TypeAnn::Named(name) => {
             matches!(
                 name.as_str(),
@@ -150,6 +150,20 @@ pub(crate) fn lower_runtime_construction(
         aggregate = next;
     }
     Some(aggregate)
+}
+
+/// A literal argument of a `[T; N]` parameter: the dense float form, or the
+/// ordered stores of computed elements. `None` leaves it to the caller.
+pub(super) fn literal_argument(
+    element: &TypeAnn,
+    length: u32,
+    value: &Node,
+    ir: &mut IRModule,
+    lower_element: impl FnMut(&Node, &mut IRModule, &mut super::LoweringContext) -> ValueId,
+    context: &mut super::LoweringContext,
+) -> Option<ValueId> {
+    lower_dense(element, length, value, ir, context)
+        .or_else(|| lower_runtime_construction(element, length, value, ir, lower_element, context))
 }
 
 /// Lower a typed `[T; N]` binding through its representation-specific path.

@@ -17,6 +17,7 @@
 // Byte-buffer layout: one byte per offset, matching std/sha256.mind.
 // Determinism: pure integer arithmetic, no floats, no clocks, no external calls.
 
+import std.arena;
 import std.sha256;
 
 // SHA-256 constants.
@@ -41,9 +42,12 @@ fn mem_copy(dst: i64, src: i64, len: i64) -> i64 {
 //   HMAC(K, m) = H( (K0 ^ opad) || H( (K0 ^ ipad) || m ) )
 // where K0 is K zero-padded to 64 bytes (or H(K) zero-padded if len(K) > 64),
 // ipad = 0x36 repeated, opad = 0x5c repeated.
+// A key_len or msg_len below 0 or without a hash ends the program.
 // ---------------------------------------------------------------------------
 
 pub fn hmac_sha256(key_addr: i64, key_len: i64, msg_addr: i64, msg_len: i64, out_addr: i64) -> i64 {
+    let _ = std_bounds_count(key_len, 1152921504606846975);
+    let _ = std_bounds_count(msg_len, 1152921504606846911);
     // K0 — 64-byte zero-padded key block.
     let k0: i64 = __mind_alloc(64);
     let mut i: i64 = 0;
@@ -91,6 +95,10 @@ pub fn hmac_sha256(key_addr: i64, key_len: i64, msg_addr: i64, msg_len: i64, out
         d = d + 1;
     }
     sha256(outer_in, 96, out_addr);
+    std_wipe_free(outer_in, 96);
+    std_wipe_free(inner_hash, 32);
+    std_wipe_free(inner_in, 64 + msg_len);
+    std_wipe_free(k0, 64);
     0
 }
 
@@ -114,10 +122,12 @@ pub fn hkdf_extract(salt_addr: i64, salt_len: i64, ikm_addr: i64, ikm_len: i64, 
 //   T(i) = HMAC(PRK, T(i-1) || info || i)   for i = 1..N   (i is one byte)
 //   OKM  = first L bytes of T(1) || T(2) || ... || T(N)
 // prk_len is the PRK length (32 for HKDF-Extract output).  L <= 255*32.
-// Writes L bytes to okm_out.
+// Writes L bytes to okm_out. A length outside 0..=8160 ends the program.
 // ---------------------------------------------------------------------------
 
 pub fn hkdf_expand(prk_addr: i64, prk_len: i64, info_addr: i64, info_len: i64, length: i64, okm_out: i64) -> i64 {
+    let _ = std_bounds_count(info_len, 1152921504606846878);
+    let _ = std_bounds_count(length, 8160);
     let n: i64 = (length + 31) / 32;
 
     // Previous T block (T(i-1)); empty on the first iteration.
@@ -156,5 +166,8 @@ pub fn hkdf_expand(prk_addr: i64, prk_len: i64, info_addr: i64, info_len: i64, l
         tprev_len = 32;
         i = i + 1;
     }
+    std_wipe_free(tcur, 32);
+    std_wipe_free(tin, 32 + info_len + 1);
+    std_wipe_free(tprev, 32);
     0
 }

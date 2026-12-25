@@ -69,15 +69,28 @@ use serde::{Deserialize, Serialize};
 
 use crate::project::{BuildTarget, OptimizeLevel};
 
+mod cache_auth;
 mod cache_integrity;
+mod clean;
 mod compiler_identity;
+mod sha;
 
 #[cfg(test)]
+mod cache_auth_tests;
+#[cfg(test)]
 mod cache_integrity_tests;
+#[cfg(all(test, unix))]
+mod clean_tests;
 
 pub use cache_integrity::{CacheInputInventory, CacheKeyMaterial};
 use cache_integrity::{artifact_matches, encode_sidecar, is_cache_key, parse_sidecar};
+pub use clean::{clean_all_caches, clean_cache};
 pub use compiler_identity::compiler_identity_string;
+pub(crate) use sha::sha256_hex;
+
+/// Cache format version. v3 (CACHE-V3): the key holds the build switches of the
+/// environment, the link driver and the canonical root; each sidecar carries an HMAC.
+pub(crate) const KEY_FORMAT: &str = "mindc-cache-v3";
 
 // ---------------------------------------------------------------------------
 // Cache key derivation
@@ -126,7 +139,8 @@ pub fn module_cache_key_material(
     let mut data: Vec<u8> = Vec::with_capacity(256 + source_bytes.len());
 
     // Format version prefix — bump this string to invalidate all caches.
-    data.extend_from_slice(b"mindc-cache-v2\n");
+    data.extend_from_slice(KEY_FORMAT.as_bytes());
+    data.push(b'\n');
 
     // Compiler version — different mindc releases may produce different objects.
     data.extend_from_slice(format!("compiler={}\n", compiler_version).as_bytes());
@@ -156,7 +170,7 @@ pub fn module_cache_key_material(
     CacheKeyMaterial {
         key: sha256_hex(&data),
         input_inventory: CacheInputInventory {
-            key_format: "mindc-cache-v2".to_string(),
+            key_format: KEY_FORMAT.to_string(),
             compiler_version: compiler_version.to_string(),
             edition,
             target: format!("{target:?}"),
@@ -366,60 +380,6 @@ pub enum BuildDecision {
 }
 
 // ---------------------------------------------------------------------------
-// Clean helpers
-// ---------------------------------------------------------------------------
-
-/// Wipe the `.cache/` subdirectory for one target+optimize profile.
-///
-/// Called by `mindc clean --cache`.  The sibling binary (e.g. `target/cpu/debug/myapp`)
-/// is NOT removed — only the `.cache/` subdirectory is cleared.
-pub fn clean_cache(
-    project_root: &Path,
-    target: BuildTarget,
-    optimize: OptimizeLevel,
-) -> Result<()> {
-    let _lock = crate::project::build_lock::ProjectBuildLock::acquire(project_root)
-        .context("lock project before cache cleanup")?;
-    let root = cache_root(project_root, target, optimize);
-    if root.exists() {
-        fs::remove_dir_all(&root).with_context(|| format!("remove {}", root.display()))?;
-    }
-    Ok(())
-}
-
-/// Wipe ALL `.cache/` subdirectories under `target/` for every target+optimize
-/// combination that exists on disk.
-///
-/// Used by `mindc clean --cache` when invoked without a specific target.
-pub fn clean_all_caches(project_root: &Path) -> Result<()> {
-    let _lock = crate::project::build_lock::ProjectBuildLock::acquire(project_root)
-        .context("lock project before cache cleanup")?;
-    let target_dir = project_root.join("target");
-    if !target_dir.exists() {
-        return Ok(());
-    }
-    // Walk target/<target>/<optimize>/.cache/
-    for target_entry in fs::read_dir(&target_dir)?.flatten() {
-        let target_path = target_entry.path();
-        if !target_path.is_dir() {
-            continue;
-        }
-        for opt_entry in fs::read_dir(&target_path)?.flatten() {
-            let opt_path = opt_entry.path();
-            if !opt_path.is_dir() {
-                continue;
-            }
-            let cache = opt_path.join(".cache");
-            if cache.exists() {
-                fs::remove_dir_all(&cache)
-                    .with_context(|| format!("remove {}", cache.display()))?;
-            }
-        }
-    }
-    Ok(())
-}
-
-// ---------------------------------------------------------------------------
 // Internal: atomic write via temp-then-rename
 // ---------------------------------------------------------------------------
 
@@ -429,94 +389,6 @@ pub fn clean_all_caches(project_root: &Path) -> Result<()> {
 /// reader either sees the old file or the new file — never a half-written one.
 fn atomic_write(dest: &Path, data: &[u8]) -> Result<()> {
     super::atomic_publish::write_atomic(dest, data)
-}
-
-// ---------------------------------------------------------------------------
-// Internal: self-contained SHA-256 (reused from deps::mod — identical impl)
-// ---------------------------------------------------------------------------
-
-/// Return the SHA-256 of `data` as a lowercase hex string.
-pub(crate) fn sha256_hex(data: &[u8]) -> String {
-    mini_sha256(data)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
-const SHA256_K: [u32; 64] = [
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-];
-
-const SHA256_H0: [u32; 8] = [
-    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-];
-
-fn sha256_compress(state: &mut [u32; 8], block: &[u8; 64]) {
-    let mut w = [0u32; 64];
-    for i in 0..16 {
-        w[i] = u32::from_be_bytes(block[i * 4..i * 4 + 4].try_into().unwrap());
-    }
-    for i in 16..64 {
-        let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-        let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-        w[i] = w[i - 16]
-            .wrapping_add(s0)
-            .wrapping_add(w[i - 7])
-            .wrapping_add(s1);
-    }
-    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
-    for i in 0..64 {
-        let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-        let ch = (e & f) ^ (!e & g);
-        let t1 = h
-            .wrapping_add(s1)
-            .wrapping_add(ch)
-            .wrapping_add(SHA256_K[i])
-            .wrapping_add(w[i]);
-        let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-        let maj = (a & b) ^ (a & c) ^ (b & c);
-        let t2 = s0.wrapping_add(maj);
-        h = g;
-        g = f;
-        f = e;
-        e = d.wrapping_add(t1);
-        d = c;
-        c = b;
-        b = a;
-        a = t1.wrapping_add(t2);
-    }
-    for (i, v) in [a, b, c, d, e, f, g, h].iter().enumerate() {
-        state[i] = state[i].wrapping_add(*v);
-    }
-}
-
-fn mini_sha256(data: &[u8]) -> [u8; 32] {
-    let mut state = SHA256_H0;
-    let bit_len = (data.len() as u64) * 8;
-
-    let mut msg: Vec<u8> = data.to_vec();
-    msg.push(0x80);
-    while (msg.len() % 64) != 56 {
-        msg.push(0x00);
-    }
-    msg.extend_from_slice(&bit_len.to_be_bytes());
-
-    for chunk in msg.chunks_exact(64) {
-        sha256_compress(&mut state, chunk.try_into().unwrap());
-    }
-
-    let mut out = [0u8; 32];
-    for (i, &word) in state.iter().enumerate() {
-        out[i * 4..i * 4 + 4].copy_from_slice(&word.to_be_bytes());
-    }
-    out
 }
 
 // ---------------------------------------------------------------------------

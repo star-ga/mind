@@ -9,8 +9,8 @@ use crate::ast::{Literal, Node, Span};
 /// Build `__mind_assert_fail(msg, start, end)` for an `assert` at `span`.
 ///
 /// The runtime intrinsic writes one diagnostic line to stderr and then
-/// `abort()`s deterministically (the same `abort()` path the region/genref
-/// runtime already relies on — see `runtime-support/mind_intrinsics.c`). It is
+/// ends the process with exit status 77, the defined stop (see
+/// `runtime-support/mind_intrinsics.c`). It is
 /// auto-declared as a `func.func private @__mind_assert_fail(i64, i64, i64) ->
 /// i64` extern via the standard `extern_calls` collection, so no new IR
 /// variant, MLIR arm, or wire-format change is introduced.

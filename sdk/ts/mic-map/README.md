@@ -2,8 +2,11 @@
 
 TypeScript SDK for MIC v2, MIC-B, and the Mind Agent Protocol (MAP).
 
+This package is not published to a registry. Install it from a source checkout:
+
 ```sh
-npm install @mind/mic-map
+git clone https://github.com/star-ga/mind
+npm install ./mind/sdk/ts/mic-map
 ```
 
 ```ts

@@ -252,3 +252,69 @@ fn try_operator_in_module_with_colliding_variant_compiles_and_runs() {
         &[("touch_basket", 0), ("run_ok", 42), ("run_err", 7)],
     );
 }
+
+// ── (5) A refusal is a located report, never a panic of the build ────────────
+
+#[test]
+fn ambiguous_bare_variants_are_reported_with_a_place() {
+    for (stem, src, place) in [
+        ("bva_prelude_place", AMBIG_PRELUDE, "5:13"),
+        ("bva_two_user_place", AMBIG_TWO_USER, "6:13"),
+    ] {
+        let Some(res) = compile(stem, src) else {
+            return;
+        };
+        let stderr = res.expect_err("an ambiguous bare variant MUST be refused");
+        assert!(stderr.contains("E2002"), "{stem}: {stderr}");
+        assert!(stderr.contains(place), "{stem}: {stderr}");
+        assert!(!stderr.contains("panicked"), "{stem}: {stderr}");
+    }
+}
+
+// ── (6) A function with the name of a variant is called ──────────────────────
+//        Beside one enum with the name, and beside two.
+
+const FUNCTIONS: &str = r#"
+enum A { X(i64), Y, Z, labs(i64) }
+enum B { X(i64), W }
+
+extern "C" { fn labs(n: i64) -> i64; }
+fn X(n: i64) -> i64 { return n; }
+fn Z(a: i64, b: i64) -> i64 { return a + b; }
+fn W<T>(n: T) -> T { return n; }
+
+pub fn of_two_enums() -> i64 { return X(7); }
+pub fn of_one_enum() -> i64 { return Z(3, 4); }
+pub fn generic() -> i64 { return W(7); }
+pub fn external() -> i64 { return labs(0 - 7); }
+pub fn in_a_branch() -> i64 {
+    if Z(0, 1) > 0 {
+        return X(Z(5, 2));
+    }
+    return 0;
+}
+pub fn variants_stay() -> i64 {
+    let v = B::X(6);
+    return match v {
+        B::X(n) => n + 1,
+        B::W => 0,
+    };
+}
+"#;
+
+#[test]
+fn a_function_with_the_name_of_a_variant_is_called() {
+    let Some(res) = compile("bva_functions", FUNCTIONS) else {
+        return;
+    };
+    let so = res.expect("a function and a variant can have one name");
+    let names = [
+        "of_two_enums",
+        "of_one_enum",
+        "generic",
+        "external",
+        "in_a_branch",
+        "variants_stay",
+    ];
+    assert_runs("bva_functions", &so, &names.map(|name| (name, 7)));
+}

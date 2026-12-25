@@ -13,6 +13,12 @@ use super::{
 use crate::ast::{self, Literal, TypeAnn};
 use crate::ir::{BinOp, IRModule, Instr, ValueId};
 
+#[cfg(feature = "std-surface")]
+#[path = "f64_slot.rs"]
+mod f64_slot;
+#[cfg(feature = "std-surface")]
+pub(super) use f64_slot::{field_float, from_slot, to_slot};
+
 /// The byte width and signedness of a struct field type for the canonical
 /// width-aware struct ABI. Returns `(width_bytes, signed)`:
 ///   * `i64`/`u64`/struct-handle (`Named` non-narrow)/pointer  → 8, signed
@@ -25,7 +31,7 @@ use crate::ir::{BinOp, IRModule, Instr, ValueId};
 /// not a recognised scalar (a nested struct handle, a `Vec`/`String`/`Map`
 /// handle, etc.) is an i64-wide handle.
 #[cfg(feature = "std-surface")]
-pub(super) fn struct_field_width(ty: &TypeAnn) -> (i64, bool) {
+pub(crate) fn struct_field_width(ty: &TypeAnn) -> (i64, bool) {
     match ty {
         // Fixed arrays are stored inline as one canonical 8-byte cell per
         // element.  The aggregate itself is an SSA tensor; the record owns a
@@ -48,8 +54,8 @@ pub(super) fn struct_field_width(ty: &TypeAnn) -> (i64, bool) {
             // Map handle, type alias) is an i64-wide value.
             _ => (8, false),
         },
-        // Floats are handled by the existing loud lowering error, not here;
-        // anything else is treated as an i64-wide handle (8 bytes).
+        // A float fills its slot with its bits as an f64 (`to_slot`). Anything else is an
+        // i64-wide handle (8 bytes).
         _ => (8, false),
     }
 }
@@ -257,11 +263,11 @@ pub(super) fn lower_struct_field_value(
     receiver_types: &HashMap<crate::ast::Span, String>,
     context: &mut super::LoweringContext,
 ) -> ValueId {
-    let field_ty = ir
+    let slot = ir
         .struct_defs
         .get(struct_name)
-        .and_then(|names| names.iter().position(|n| n == field_name))
-        .and_then(|idx| struct_field_type(ir, struct_name, idx));
+        .and_then(|names| names.iter().position(|n| n == field_name));
+    let field_ty = slot.and_then(|idx| struct_field_type(ir, struct_name, idx));
     if let Some((element, length)) = field_ty
         .and_then(fixed_array_cell_type)
         .map(|(element, length)| (element.clone(), length))
@@ -295,7 +301,9 @@ pub(super) fn lower_struct_field_value(
             return lower_array_surface_lit(elements, ir, env, struct_env, receiver_types, context);
         }
     }
-    lower_expr(value, ir, env, struct_env, receiver_types, context)
+    let float = slot.and_then(|idx| field_float(ir, struct_name, idx));
+    let value = lower_expr(value, ir, env, struct_env, receiver_types, context);
+    to_slot(float, value, ir)
 }
 
 /// Store a fixed-array SSA aggregate into the inline cells owned by a struct

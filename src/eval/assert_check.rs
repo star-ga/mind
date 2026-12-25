@@ -75,20 +75,22 @@ pub(super) fn eval(
         return Ok(Value::Int(0));
     }
     let failure = |default: &str| fail(message.clone().unwrap_or_else(|| default.to_string()));
+    let cond = super::truth::written(cond);
+    if super::truth::is_unit(cond) {
+        return Err(failure("assertion failed"));
+    }
     match super::eval_value_expr_mode(cond, env, tensor_env, mode)? {
-        Value::Int(0) => Err(failure("assertion failed")),
         Value::Float(0.0) => Err(failure("assertion failed (float)")),
-        Value::Int(_) | Value::Float(_) => Ok(Value::Int(0)),
-        Value::Tuple(items) => Err(EvalError::UnsupportedMsg(format!(
+        Value::Tuple(items) if items.len() > 1 => Err(EvalError::UnsupportedMsg(format!(
             "assert condition is a {}-tuple, not a boolean: \
              `assert(cond, \"msg\")` parses the parenthesised pair as one \
              tuple expression; write `assert cond, \"msg\"`",
             items.len()
         ))),
-        other => Err(EvalError::UnsupportedMsg(format!(
-            "assert condition must evaluate to a boolean or integer, got {}",
-            value_kind_name(&other)
-        ))),
+        value => match super::truth::holds(value)? {
+            true => Ok(Value::Int(0)),
+            false => Err(failure("assertion failed")),
+        },
     }
 }
 

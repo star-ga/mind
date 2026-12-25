@@ -68,6 +68,7 @@
 // only decides WHEN a stuck wait gives up; it never changes the value or the
 // bytes of an operation that completed.
 
+import std.arena;
 import std.cpu_affinity;
 
 // ── libc / syscall surface ──────────────────────────────────────────────────
@@ -348,6 +349,15 @@ pub fn io_ring_new_iopoll(entries: i64) -> i64 {
     io_ring_new_flags(entries, 1)
 }
 
+// Place of `slot` in the SQE array: the 32-bit tail plus the slot, under the
+// ring mask (a power of two minus 1). It stays inside the array when the tail
+// passes 2^31, where the loaded value is below 0.
+fn io_sq_pos(h: i64, slot: i64) -> i64 {
+    let sring: i64 = __mind_load_i64(h + 8);
+    let tail: i64 = __mind_load_i32(sring + __mind_load_i64(h + 40));
+    (tail + slot) & __mind_load_i64(h + 56)
+}
+
 // Fill SQE `slot` with an operation and point the SQ array entry at it. Caller
 // submits slots 0..n-1 then calls io_ring_publish(h, n). `fd`/`buf`/`len` are
 // ignored by NOP; for SEND/RECV they are the socket fd, buffer addr, byte count.
@@ -377,9 +387,7 @@ pub fn io_ring_submit_raw(h: i64, slot: i64, opcode: i64, fd: i64, off: i64, add
     // itself — so a reused ring (a second batch after the tail has advanced)
     // places its SQEs and SQ-array entries where the kernel actually reads them.
     let sring: i64 = __mind_load_i64(h + 8);
-    let tail: i64 = __mind_load_i32(sring + __mind_load_i64(h + 40));
-    let want: i64 = tail + slot;
-    let pos: i64 = want - (want / entries) * entries;
+    let pos: i64 = io_sq_pos(h, slot);
     let sqes: i64 = __mind_load_i64(h + 16);
     let sqe: i64 = sqes + pos * 64;
     let mut k: i64 = 0;
@@ -403,8 +411,10 @@ pub fn io_ring_submit_op(h: i64, slot: i64, opcode: i64, fd: i64, buf: i64, len:
     io_ring_submit_raw(h, slot, opcode, fd, 0, buf, len, user_data)
 }
 
-// Publish `n` freshly-filled SQEs by advancing the SQ tail.
+// Publish `n` freshly-filled SQEs by advancing the SQ tail. An `n` outside
+// 0..=the entries of the ring ends the program (std_bounds_stop).
 pub fn io_ring_publish(h: i64, n: i64) -> i64 {
+    let _ = std_bounds_count(n, __mind_load_i64(h + 56) + 1);
     let sring: i64 = __mind_load_i64(h + 8);
     let tail_addr: i64 = sring + __mind_load_i64(h + 40);
     let tail: i64 = __mind_load_i32(tail_addr);
@@ -482,19 +492,18 @@ pub fn io_ring_reap(h: i64, out_ud: i64, out_res: i64, max: i64) -> i64 {
     let tail_addr: i64 = cring + __mind_load_i64(h + 72);
     let cqes: i64 = cring + __mind_load_i64(h + 80);
     let cmask: i64 = __mind_load_i64(h + 88);
-    let centries: i64 = cmask + 1;
     let mut head: i64 = __mind_load_i32(head_addr);
     let tail: i64 = __mind_load_i32(tail_addr);
     let mut count: i64 = 0;
     let mut go: i64 = 1;
     while go == 1 {
-        if head >= tail {
+        if ((tail - head) & 4294967295) == 0 {
             go = 0;
         } else {
             if count >= max {
                 go = 0;
             } else {
-                let idx: i64 = head - (head / centries) * centries;
+                let idx: i64 = head & cmask;
                 let cqe: i64 = cqes + idx * 16;
                 __mind_store_i64(out_ud + count * 8, __mind_load_i64(cqe + 0));
                 __mind_store_i64(out_res + count * 8, io_cqe_res(cqe));
@@ -517,19 +526,18 @@ pub fn io_ring_reap_full(h: i64, out_ud: i64, out_res: i64, out_flags: i64, max:
     let tail_addr: i64 = cring + __mind_load_i64(h + 72);
     let cqes: i64 = cring + __mind_load_i64(h + 80);
     let cmask: i64 = __mind_load_i64(h + 88);
-    let centries: i64 = cmask + 1;
     let mut head: i64 = __mind_load_i32(head_addr);
     let tail: i64 = __mind_load_i32(tail_addr);
     let mut count: i64 = 0;
     let mut go: i64 = 1;
     while go == 1 {
-        if head >= tail {
+        if ((tail - head) & 4294967295) == 0 {
             go = 0;
         } else {
             if count >= max {
                 go = 0;
             } else {
-                let idx: i64 = head - (head / centries) * centries;
+                let idx: i64 = head & cmask;
                 let cqe: i64 = cqes + idx * 16;
                 __mind_store_i64(out_ud + count * 8, __mind_load_i64(cqe + 0));
                 __mind_store_i64(out_res + count * 8, io_cqe_res(cqe));
@@ -673,10 +681,25 @@ pub fn io_uring_nop(user_data: i64) -> i64 {
     got
 }
 
+// 1 when a demo can hold `len` bytes in its `cap`-byte buffer, else 0.
+fn io_demo_len_ok(len: i64, cap: i64) -> i64 {
+    if len < 0 {
+        return 0;
+    }
+    if len > cap {
+        return 0;
+    }
+    1
+}
+
 // Send `len` bytes from `msg` on one end of a socketpair and io_uring-RECV them
 // on the other, exercising real socket I/O + a 2-completion reap. Returns 1 if
 // the received bytes match `msg`, or a negative code on any failure.
+// A `len` outside 0..=4294967295 is -EINVAL (-22).
 pub fn io_uring_socketpair_echo(msg: i64, len: i64) -> i64 {
+    if io_demo_len_ok(len, 4294967295) == 0 {
+        return 0 - 22;
+    }
     // socketpair(AF_UNIX=1, SOCK_STREAM=1, 0, sv) -> two connected fds.
     let sv: i64 = __mind_alloc(8);
     if socketpair(1, 1, 0, sv) < 0 {
@@ -745,12 +768,11 @@ pub fn io_ring_register_buffers(h: i64, iovecs: i64, nr: i64) -> i64 {
 // SQE buf_index (u16 @40) selecting which registered buffer to use. Written as
 // two i8 stores so the adjacent personality field (u16 @42) is never touched.
 pub fn io_ring_submit_fixed(h: i64, slot: i64, opcode: i64, fd: i64, addr: i64, len: i64, buf_index: i64, user_data: i64) -> i64 {
-    let _ = io_ring_submit_op(h, slot, opcode, fd, addr, len, user_data);
-    let sring: i64 = __mind_load_i64(h + 8);
-    let tail: i64 = __mind_load_i32(sring + __mind_load_i64(h + 40));
-    let entries: i64 = __mind_load_i64(h + 56) + 1;
-    let want: i64 = tail + slot;
-    let pos: i64 = want - (want / entries) * entries;
+    let r: i64 = io_ring_submit_op(h, slot, opcode, fd, addr, len, user_data);
+    if r < 0 {
+        return r;
+    }
+    let pos: i64 = io_sq_pos(h, slot);
     let sqe: i64 = __mind_load_i64(h + 16) + pos * 64;
     __mind_store_i8(sqe + 40, buf_index);
     __mind_store_i8(sqe + 41, buf_index / 256);
@@ -764,7 +786,11 @@ pub fn io_ring_submit_fixed(h: i64, slot: i64, opcode: i64, fd: i64, addr: i64, 
 // on a byte-identical round-trip, or a negative code (and SKIPS — negative —
 // where the kernel lacks REGISTER_BUFFERS / fixed ops). Proves the zero-copy
 // registered-buffer path preserves the exact bytes the evidence chain anchors.
+// A `len` outside 0..=4096 is -EINVAL (-22).
 pub fn io_uring_fixed_buffer_echo(msg: i64, len: i64) -> i64 {
+    if io_demo_len_ok(len, 4096) == 0 {
+        return 0 - 22;
+    }
     let sv: i64 = __mind_alloc(8);
     if socketpair(1, 1, 0, sv) < 0 {
         let _ = __mind_free(sv);
@@ -878,12 +904,11 @@ pub fn io_ring_register_pbuf_ring(h: i64, ring_addr: i64, entries: i64, bgid: i6
 // provided-buffer ring with group `bgid`. Sets IOSQE_BUFFER_SELECT (32) in the
 // SQE flags (u8 @1) and buf_group (u16 @40); addr is left 0 (kernel fills it).
 pub fn io_ring_submit_recv_provided(h: i64, slot: i64, fd: i64, len: i64, bgid: i64, user_data: i64) -> i64 {
-    let _ = io_ring_submit_op(h, slot, iouring_op_recv(), fd, 0, len, user_data);
-    let sring: i64 = __mind_load_i64(h + 8);
-    let tail: i64 = __mind_load_i32(sring + __mind_load_i64(h + 40));
-    let entries: i64 = __mind_load_i64(h + 56) + 1;
-    let want: i64 = tail + slot;
-    let pos: i64 = want - (want / entries) * entries;
+    let r: i64 = io_ring_submit_op(h, slot, iouring_op_recv(), fd, 0, len, user_data);
+    if r < 0 {
+        return r;
+    }
+    let pos: i64 = io_sq_pos(h, slot);
     let sqe: i64 = __mind_load_i64(h + 16) + pos * 64;
     __mind_store_i8(sqe + 1, 32);
     __mind_store_i8(sqe + 40, bgid);
@@ -897,7 +922,11 @@ pub fn io_ring_submit_recv_provided(h: i64, slot: i64, fd: i64, len: i64, bgid: 
 // Verify they match. Returns 1 on a byte-identical recv, or a negative code
 // (and SKIPS — negative — where the kernel lacks provided-buffer rings). Proves
 // the kernel-selected zero-copy recv path preserves the exact anchored bytes.
+// A `len` outside 0..=4096 is -EINVAL (-22).
 pub fn io_uring_provided_buffer_recv(msg: i64, len: i64) -> i64 {
+    if io_demo_len_ok(len, 4096) == 0 {
+        return 0 - 22;
+    }
     let sv: i64 = __mind_alloc(8);
     if socketpair(1, 1, 0, sv) < 0 {
         let _ = __mind_free(sv);
@@ -1131,11 +1160,7 @@ pub fn io_uring_socket_lifecycle_demo() -> i64 {
 // Set sqe.file_index (u32 @44) on the SQE at `slot` (recomputing its ring
 // position the same way the submit helpers do). `fidx` is the +1-encoded index.
 fn io_ring_set_file_index(h: i64, slot: i64, fidx: i64) -> i64 {
-    let sring: i64 = __mind_load_i64(h + 8);
-    let tail: i64 = __mind_load_i32(sring + __mind_load_i64(h + 40));
-    let entries: i64 = __mind_load_i64(h + 56) + 1;
-    let want: i64 = tail + slot;
-    let pos: i64 = want - (want / entries) * entries;
+    let pos: i64 = io_sq_pos(h, slot);
     let sqe: i64 = __mind_load_i64(h + 16) + pos * 64;
     __mind_store_i32(sqe + 44, fidx);
     0
@@ -1143,8 +1168,15 @@ fn io_ring_set_file_index(h: i64, slot: i64, fidx: i64) -> i64 {
 
 // Register a sparse fixed-file table of `n` empty slots (io_uring_register
 // IORING_REGISTER_FILES=2 with an int array of -1 sentinels). Direct descriptors
-// then fill the slots. Returns 0 or a negative errno.
+// then fill the slots. Returns 0 or a negative errno; an `n` outside
+// 0..=1048576 (the limit of the kernel) is -EINVAL.
 pub fn io_ring_register_files_sparse(h: i64, n: i64) -> i64 {
+    if n < 0 {
+        return 0 - 22;
+    }
+    if n > 1048576 {
+        return 0 - 22;
+    }
     let arr: i64 = __mind_alloc(n * 4);
     let mut i: i64 = 0;
     while i < n {
@@ -1249,11 +1281,7 @@ pub fn io_ring_submit_recv_multishot(h: i64, slot: i64, fd: i64, len: i64, bgid:
     if r < 0 {
         return r;
     }
-    let sring: i64 = __mind_load_i64(h + 8);
-    let tail: i64 = __mind_load_i32(sring + __mind_load_i64(h + 40));
-    let entries: i64 = __mind_load_i64(h + 56) + 1;
-    let want: i64 = tail + slot;
-    let pos: i64 = want - (want / entries) * entries;
+    let pos: i64 = io_sq_pos(h, slot);
     let sqe: i64 = __mind_load_i64(h + 16) + pos * 64;
     __mind_store_i8(sqe + 2, 2);
     0
@@ -1533,7 +1561,11 @@ pub fn io_reactor_pin_demo(core: i64) -> i64 {
 // file at `path` and io_uring-READ it back INTO the dma-buf; verify the dma-buf
 // holds the exact bytes. Returns 1 on a byte-identical landing, or a negative
 // code (and SKIPS — negative — without udmabuf access / on a kernel lacking it).
+// A `len` outside 0..=4096 is -EINVAL (-22).
 pub fn io_uring_dmabuf_io_demo(path: i64, data: i64, len: i64) -> i64 {
+    if io_demo_len_ok(len, 4096) == 0 {
+        return 0 - 22;
+    }
     // memfd_create("mind", MFD_ALLOW_SEALING=2).
     let nm: i64 = __mind_alloc(8);
     __mind_store_i8(nm + 0, 109);
@@ -1714,11 +1746,7 @@ pub fn io_uring_ktls_echo(msg: i64, len: i64) -> i64 {
 // Set sqe.rw_flags (u32 @28) on the SQE at `slot` — used as open_flags for
 // OP_OPENAT. Recomputes the ring position like the other SQE-patch helpers.
 fn io_ring_set_rw_flags(h: i64, slot: i64, flags: i64) -> i64 {
-    let sring: i64 = __mind_load_i64(h + 8);
-    let tail: i64 = __mind_load_i32(sring + __mind_load_i64(h + 40));
-    let entries: i64 = __mind_load_i64(h + 56) + 1;
-    let want: i64 = tail + slot;
-    let pos: i64 = want - (want / entries) * entries;
+    let pos: i64 = io_sq_pos(h, slot);
     let sqe: i64 = __mind_load_i64(h + 16) + pos * 64;
     __mind_store_i32(sqe + 28, flags);
     0
@@ -1806,7 +1834,11 @@ pub fn io_uring_pread(fd: i64, buf: i64, len: i64, offset: i64) -> i64 {
 // code (and SKIPS — negative — where the kernel lacks io_uring file ops). Proves
 // the storage read/write path preserves the exact bytes the evidence chain
 // anchors — the same correctness story the NVMe/SPDK fast path will optimize.
+// A `len` outside 0..=4294967295 is -EINVAL (-22).
 pub fn io_uring_storage_rw_demo(path: i64, data: i64, len: i64) -> i64 {
+    if io_demo_len_ok(len, 4294967295) == 0 {
+        return 0 - 22;
+    }
     let fd: i64 = io_uring_openat(path, 578, 420);
     if fd < 0 {
         return fd;
@@ -1861,7 +1893,11 @@ pub fn io_uring_storage_rw_demo(path: i64, data: i64, len: i64) -> i64 {
 // The path returns a skip (negative) on ext4; the proven deterministic
 // round-trip is `use_iopoll=0`. A read ring the kernel refuses (e.g. it rejects
 // IORING_SETUP_IOPOLL) returns io_uring_setup's -errno as the reason.
+// A `len` outside 0..=4096 is -EINVAL (-22).
 pub fn io_uring_odirect_roundtrip(path: i64, data: i64, len: i64, use_iopoll: i64) -> i64 {
+    if io_demo_len_ok(len, 4096) == 0 {
+        return 0 - 22;
+    }
     // O_CREAT|O_RDWR|O_TRUNC|O_DIRECT = 64|2|512|16384 = 16962, mode 0644 = 420.
     let fd: i64 = io_uring_openat(path, 16962, 420);
     if fd < 0 {
@@ -2070,7 +2106,11 @@ pub fn io_uring_tcp_accept_one() -> i64 {
 }
 
 // One echo round on a reactor connection, reusing its ring. Returns 1 on match.
+// A `len` outside 0..=4294967295 is -EINVAL (-22).
 pub fn io_uring_tcp_echo_round(rh: i64, msg: i64, len: i64) -> i64 {
+    if io_demo_len_ok(len, 4294967295) == 0 {
+        return 0 - 22;
+    }
     io_uring_echo_one(__mind_load_i64(rh + 0), __mind_load_i64(rh + 8), __mind_load_i64(rh + 16), msg, len, __mind_load_i64(rh + 48), __mind_load_i64(rh + 56))
 }
 
@@ -2165,14 +2205,13 @@ fn io_uring_echo_one(h: i64, cfd: i64, connfd: i64, msg: i64, len: i64, ud: i64,
 // IORING_CQE_F_MORE flag until cancelled). IORING_ACCEPT_MULTISHOT=1 lives in
 // the SQE ioprio (u16 @2).
 pub fn io_ring_submit_accept_multishot(h: i64, slot: i64, fd: i64, user_data: i64) -> i64 {
-    let _ = io_ring_submit_op(h, slot, iouring_op_accept(), fd, 0, 0, user_data);
+    let r: i64 = io_ring_submit_op(h, slot, iouring_op_accept(), fd, 0, 0, user_data);
+    if r < 0 {
+        return r;
+    }
     // Set ioprio@2 = IORING_ACCEPT_MULTISHOT on the SQE we just wrote. Recompute
     // its ring position the same way io_ring_submit_raw did.
-    let sring: i64 = __mind_load_i64(h + 8);
-    let tail: i64 = __mind_load_i32(sring + __mind_load_i64(h + 40));
-    let entries: i64 = __mind_load_i64(h + 56) + 1;
-    let want: i64 = tail + slot;
-    let pos: i64 = want - (want / entries) * entries;
+    let pos: i64 = io_sq_pos(h, slot);
     let sqe: i64 = __mind_load_i64(h + 16) + pos * 64;
     __mind_store_i8(sqe + 2, 1);
     0

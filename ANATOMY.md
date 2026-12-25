@@ -2772,6 +2772,8 @@
 - `fixed_array_struct.rs` (~5770 tok, huge) — Copyright 2026 STARGA Inc.
 - `float_ops.rs` (~1055 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `for_hygiene.rs` (~1119 tok, large) — Copyright 2026 STARGA Inc.
+- `loop_start.rs` (~914 tok, large) — Copyright 2026 STARGA Inc.
+- `loop_start_tests.rs` (~1041 tok, large) — Copyright 2026 STARGA Inc.
 - `import_collision_gate.rs` (~939 tok, large) — Copyright 2026 STARGA Inc.
 - `imported_extern_decls.rs` (~1178 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `int_div.rs` (~760 tok, large) — Copyright 2025 STARGA Inc.
@@ -3062,6 +3064,7 @@
 - `extern_narrow_args.rs` (~1841 tok, huge) — Copyright 2026 STARGA Inc.
 - `gemm_tuning.rs` (~6192 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `id_subst.rs` (~747 tok, large) — Copyright 2025 STARGA Inc.
+- `loop_names.rs` (~761 tok, large) — Copyright 2026 STARGA Inc.
 - `memory_address.rs` (~2046 tok, huge) — Copyright 2026 STARGA Inc.
 - `mod.rs` (~682 tok, large) — Copyright 2025 STARGA Inc.
 - `nobuiltin.rs` (~4674 tok, huge) — Copyright 2025 STARGA Inc.
@@ -4482,6 +4485,8 @@
 - `linalg_preview.rs` (~291 tok, medium) — Copyright 2025 STARGA Inc.
 - `lint_infrastructure.rs` (~2539 tok, huge) — Copyright 2025 STARGA Inc.
 - `loop_run.rs` (~705 tok, large) — Copyright 2025 STARGA Inc.
+- `loop_equal_start_run.rs` (~5023 tok, huge) — Copyright 2026 STARGA Inc.
+- `loop_shadow_run.rs` (~1205 tok, huge) — Copyright 2026 STARGA Inc.
 - `loud_fail_non_i64.rs` (~852 tok, large) — Release-readiness P1.1 — the runnable-artifact ABI gate.
 - `lowering_refusal_diagnostics_run.rs` (~6425 tok, huge) — Copyright 2026 STARGA Inc.
 - `manifest_pin_enforcement.rs` (~3112 tok, huge) — The `[mind]` table (`mindc-min` / `mindc-max` / `ir-format` /

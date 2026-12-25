@@ -45,7 +45,7 @@ const ROWS: &[Row] = &[
         "__mind_realloc(0, 0)",
         "__mind_realloc(0, 8)",
     ),
-    row("lane.binop.non_scalar", "h() + h()", "1 + 1"),
+    row("lane.binop.non_scalar", "(5 as u32) + (6 as u32)", "5 + 6"),
     row("lane.bool.width", "let b: bool = 1;", "let b: i64 = 1;"),
     row("lane.call.arity", "__mind_alloc()", "__mind_alloc(8)"),
     row(
@@ -99,7 +99,7 @@ const ROWS: &[Row] = &[
     row("lane.source.array_value", "return a;", "return a[0];"),
     row("lane.source.assert", "assert(x == 1); ", ""),
     row("lane.source.binding_type", "let y = h();", "h();"),
-    row("lane.source.block", "let b = { 1 + 1 }; ", ""),
+    row("lane.source.block", "let b = { let q = 0; 1 + 1 }; ", ""),
     row("lane.source.cast", "1.5 as i32", "1"),
     row(
         "lane.source.closure",
@@ -129,7 +129,7 @@ const ROWS: &[Row] = &[
     row("lane.source.map", "let m = {1: 2}; ", ""),
     row("lane.source.match", "match x { 1 => 2, _ => 3 }", "x"),
     row("lane.source.method_call", "x.abs()", "x"),
-    row("lane.source.neg_type", "let y = -h();", "h();"),
+    row("lane.source.neg_type", "-(5 as u32)", "-5"),
     row(
         "lane.source.nested_function",
         "fn inner() -> i64 { return 1; } ",

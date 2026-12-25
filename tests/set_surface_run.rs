@@ -9,7 +9,7 @@
 //! keyed by its elements, value 1). A `set<T>`-annotated binding carries a set
 //! sentinel so `.contains`/`.has` → map_contains_key (_str for string elements),
 //! `.add`/`.insert` → map_insert(recv, x, 1), and `.len` → map_len. Statement
-//! `s.add(x)` inside a loop rebinds (non-mutating map_insert). Compiles a program
+//! `s.add(x)` inside a loop rebinds the handle that map_insert returns. Compiles a program
 //! exercising the literal + membership + loop-built sets to a `.so`, dlopen-calls
 //! it, and asserts the values.
 //!

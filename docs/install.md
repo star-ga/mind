@@ -34,9 +34,15 @@ Preview the download and the install path. The script writes nothing.
 curl -sSL https://mindlang.dev/install.sh | MIND_DRY_RUN=1 sh
 ```
 
-When the release publishes `<asset>.sha256`, the script checks that file. If
-that file is absent, the script installs the asset without the check. The
-asset names are in the manual table below.
+The script downloads `<asset>.sha256` and checks the asset against it. On a
+mismatch, or when it cannot download that file, it stops and installs nothing.
+To install a release that publishes no `.sha256` file, set
+`MIND_ALLOW_UNVERIFIED=1` on `sh`: when the server answers that the file does
+not exist (HTTP 404), the script then installs without the check and prints a
+warning. A mismatch, a network error and any other answer still stop the install. The asset names are in the manual table below.
+
+The whole script is one function that its last line calls, so a download of
+the script that stops part way runs no command.
 
 The script unpacks the whole archive in a temporary directory, copies only
 `mindc` to the install directory, and removes the temporary directory when it
@@ -70,9 +76,10 @@ page of the tag, and installs to `%USERPROFILE%\.local\bin` unless
 
 1. It compares the SHA-256 of the zip with the first field of the first line
    of the `.sha256` file. On a mismatch it stops and installs nothing. If the
-   release publishes no `.sha256` file (HTTP 404), it installs without the
-   check and prints a warning. Any other error while it downloads that file
-   stops the install.
+   release publishes no `.sha256` file (HTTP 404), it stops too, unless the
+   environment variable `MIND_ALLOW_UNVERIFIED` is `1`: then it installs
+   without the check and prints a warning. Any other error while it downloads
+   that file stops the install.
 2. It unpacks the whole zip in a new temporary directory and requires
    `mindc.exe` in it.
 3. It copies only `mindc.exe` to the install directory and removes the
@@ -194,7 +201,9 @@ sha256sum -c SHA256SUMS
 The `std/` directory is also compiled into the binary. `MINDC_STD_DIR` names a
 directory of `<module>.mind` files that the native backend reads for its seed
 modules (the `seed` rows of `stdlib_manifest.txt`) instead of the copy inside
-the binary: `MINDC_STD_DIR=mindc-dist/std`.
+the binary: `MINDC_STD_DIR=mindc-dist/std`. Each build that uses it prints one
+`warning[backend-native]` line with the directory and the SHA-256 of the std
+seed it supplies.
 
 Each release leg checks its archive before it uploads anything, and the
 `release_profile` job of `ci.yml` runs the same checks on the two Linux legs
@@ -223,6 +232,13 @@ also unpacks the zip that Git Bash's `sha256sum` packed, and requires that
 the zip and verifies with `sha256sum -c`. That is the `SHA256SUMS` part of G-b
 on the Windows runner before a tag; G-a, G-c and G-d need a binary built from
 the tag's tree and run there only at the tag.
+
+`installers-offline.yml` runs `install.sh` with no network against a stub
+archive. It requires an install on a matching checksum, a refusal on a
+mismatch, on a checksum file that is not a SHA-256 hash and on a failed
+checksum download, an install with no checksum file only on HTTP 404 with
+`MIND_ALLOW_UNVERIFIED=1`, a refusal of a tag that is no plain tag name, and no command run by any cut-off copy of the
+script read on standard input.
 
 ## Build from source
 

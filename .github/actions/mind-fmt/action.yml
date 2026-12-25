@@ -16,7 +16,7 @@ runs:
       working-directory: ${{ github.workspace }}
       run: |
         set -euo pipefail
-        CASES=1530; FILES=1600; GOLDEN=24
+        CASES=1585; FILES=1600; GOLDEN=24
         M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mind-fmt"
         rm -rf "$W"; mkdir -p "$W"; cp -r tools/front tools/fmt tools/fmt_check tools/fmt_tool "$W/"
         fail() { echo "::error::mind-fmt: $1"; exit 1; }
@@ -199,6 +199,40 @@ runs:
           printf '// a save by an editor that is much longer than the formatted text of this file is\n' > a.mind; wait "$a" || { cat "$D/err"; fail "a save before the open: status"; }
           cmp a.mind "$D/want" || { cat a.mind; fail "a save before the open: the file is a mix"; }
         fi
+        # Files of another group are written in batches. A run that is killed at any step of a batch loses no text: each file
+        # is old or new, or the complete new text is beside it. The counts show that the kills met each step.
+        batch() { rm -rf -- "$D/own/batch"; mkdir -p "$D/own/batch/s"; for i in $(seq 40); do p="$D/own/batch"; if [ $((i % 2)) = 0 ]; then p="$p/s"; fi; echo "fn  f$i( ){ g( $i ) }" > "$p/f$i.mind"; done; chgrp -R "$other" "$D/own/batch"; }
+        whole() { # every text of the batch is there; counts the old and the new files and the kept texts
+          for i in $(seq 40); do
+            p=.; if [ $((i % 2)) = 0 ]; then p=./s; fi; k="$p/.f$i.mind.fmt-keep"; now=$(cat "$p/f$i.mind"; echo .); new=$(printf 'fn f%s() {\n    g(%s)\n}\n.' "$i" "$i")
+            if [ -e "$k" ]; then left=$((left + 1)); fi
+            if [ "$now" = "$new" ]; then fresh=$((fresh + 1)); elif [ "$now" = "fn  f$i( ){ g( $i ) }"$'\n.' ]; then old=$((old + 1)); elif [ -e "$k" ] && [ "$(cat "$k"; echo .)" = "$new" ]; then cut=$((cut + 1)); else fail "$1: the text of f$i is lost"; fi
+          done
+        }
+        cases=$((cases + 1)); batch; cd batch; "$F" . || fail "a batch: exit $?"; old=0; fresh=0; cut=0; left=0; whole "a batch"
+        [ "$fresh $left $(find . -group "$other" -name 'f*.mind' | wc -l)" = "40 0 40" ] || fail "a batch: $fresh files are new, $left texts are left"
+        # With few open files a batch gets smaller, and each file is written.
+        cases=$((cases + 1)); cd ..; batch; cd batch; ( ulimit -n 12; "$F" . ) || fail "a batch with few open files: exit $?"; old=0; fresh=0; cut=0; left=0; whole "a batch with few open files"
+        [ "$fresh $left" = "40 0" ] || fail "a batch with few open files: $fresh files are new, $left texts are left"
+        if command -v strace > /dev/null; then
+          cases=$((cases + 1)); all_old=0; all_fresh=0; all_cut=0; all_left=0; kills=0
+          for at in fsync:{1,20,33,34,35,50,66,67,75} openat:{90,130,150,190,210,240,270,300,330,370,400,420} write:{5,33,40,50,64,75} unlinkat:{40,41,50,72,73,80} close:{200,260,320,400}; do
+            cd ..; batch; cd batch; r=0; strace -qq -o /dev/null -e trace="${at%:*}" -e inject="${at%:*}:signal=KILL:when=${at#*:}" "$F" . 2> /dev/null || r=$?
+            old=0; fresh=0; cut=0; left=0; whole "a kill at $at"; [ "$r" = 0 ] || kills=$((kills + 1))
+            all_old=$((all_old + old)); all_fresh=$((all_fresh + fresh)); all_cut=$((all_cut + cut)); all_left=$((all_left + left))
+            # The next run names each file with a kept text and formats the others.
+            r=0; "$F" . 2> "$D/err" || r=$?; [ "$(grep -c 'did not end' "$D/err" || true)" = "$left" ] && [ "$r" = "$((left > 0))" ] || { cat "$D/err"; fail "the run after a kill at $at: exit $r"; }
+          done
+          [ "$kills" -ge 25 ] && [ "$all_old" -gt 0 ] && [ "$all_fresh" -gt 0 ] && [ "$all_cut" -gt 0 ] && [ "$all_left" -gt 0 ] || fail "the kills met too few steps: $kills kills, $all_old old, $all_fresh new, $all_cut cut, $all_left kept"
+          echo "mind-fmt files: $kills kills in a batch: $all_old old, $all_fresh new and $all_cut cut texts, $all_left kept"
+          # One wait for each file and each step, and one for each folder of a batch of 32.
+          cases=$((cases + 1)); cd ..; batch; cd batch; strace -qq -o "$D/trace" -e trace=fsync "$F" . || fail "the trace of a batch"
+          [ "$(wc -l < "$D/trace")" = 83 ] || fail "$(wc -l < "$D/trace") syncs for a batch of 32 files in two folders and one of 8 in one folder, want 83"
+          # The word `invariant` needs a question to the tool before the run: one start for all files, not one for each.
+          cases=$((cases + 1)); cd ..; batch; cd batch; for f in f*.mind s/f*.mind; do echo '// invariant' >> "$f"; done; r=0; strace -f -qq -o "$D/trace" -e trace=execve "$M" fmt --check . 2> "$D/err" || r=$?
+          [ "$r $(grep -c 'would reformat' "$D/err") $(grep -c 'execve(.*= 0$' "$D/trace")" = "1 40 3" ] || { cat "$D/trace"; fail "40 files with the word invariant: exit $r, not 3 starts"; }
+        fi
+        cd "$D/own"; rm -rf -- "$D/own/batch"
         # A long name has no room for the name of a kept file, so no write in place is made.
         cases=$((cases + 1)); long=$(printf 'n%.0s' $(seq 244)).mind; big > "$long"; chgrp "$other" "$long"; cp "$long" "$D/before"; r=0; "$F" "$long" > "$D/out" 2> "$D/err" || r=$?
         [ "$r" = 1 ] && grep -qF "a name of at most 245 bytes" "$D/err" && cmp "$long" "$D/before" && [ -z "$(find . -name '.mind-fmt.*' -o -name '*.fmt-keep')" ] || { cat "$D/err"; fail "a long name: exit $r"; }; rm -f -- "$long"

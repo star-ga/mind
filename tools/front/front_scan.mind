@@ -36,14 +36,22 @@ pub fn range_end(a: i64, from: i64, len: i64) -> i64 {
     len
 }
 
-// The offset after the `"` that closes the quote at `from` on the same line, or 0.
+// 1 for a byte that ends the free text of a field: a line end or a `}`.
+fn ends_free_text(b: i64) -> i64 {
+    if b == 10 || b == 125 {
+        return 1;
+    }
+    0
+}
+
+// The offset after the `"` that closes the quote at `from` in the same free text, or 0.
 pub fn quotes_end(a: i64, from: i64, len: i64) -> i64 {
     let mut i: i64 = from + 1;
-    while i < len && __mind_load_i8(a + i) != 10 {
+    while i < len && ends_free_text(__mind_load_i8(a + i)) == 0 {
         if __mind_load_i8(a + i) == 34 {
             return i + 1;
         }
-        if __mind_load_i8(a + i) == 92 && __mind_load_i8(a + i + 1) != 10 {
+        if __mind_load_i8(a + i) == 92 && ends_free_text(__mind_load_i8(a + i + 1)) == 0 {
             i = i + 1;
         }
         i = i + 1;
@@ -82,6 +90,27 @@ pub fn peek(st: i64) -> i64 {
 
 pub fn peek2(st: i64) -> i64 {
     __mind_load_i8(__mind_load_i64(st + 16) + __mind_load_i64(st + 24) + 1)
+}
+
+// A `!` at the cursor with a `(` behind it, blanks between them included.
+pub fn bang_and_paren(st: i64) -> i64 {
+    let p: i64 = st_pos(st);
+    if byte_at(st, p) != 33 {
+        return 0;
+    }
+    if byte_at(st, blanks_end(st, p + 1)) == 40 {
+        return 1;
+    }
+    0
+}
+
+// The first place from `p` on that has no blank and no tab.
+pub fn blanks_end(st: i64, from: i64) -> i64 {
+    let mut p: i64 = from;
+    while byte_at(st, p) == 32 || byte_at(st, p) == 9 {
+        p = p + 1;
+    }
+    p
 }
 
 pub fn class_of(st: i64, b: i64) -> i64 {

@@ -3,20 +3,20 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! W2-trap: the deterministic integer-division trap of the MLIR lowering.
-//! `x / 0`, `x % 0` (every integer width) and i64 `INT_MIN / -1`,
-//! `INT_MIN % -1` exit the process with [`MIND_DIV_TRAP_EXIT_CODE`] through an
-//! internal `@__mind_div_trap` trampoline (docs/errors.md "Integer division
-//! trap"); the pure-MIND native emitter uses the same status. A C call through
+//! `x / 0` and `x % 0` exit the process, at every integer width, with
+//! [`MIND_DIV_TRAP_EXIT_CODE`] through an internal `@__mind_div_trap`
+//! trampoline (docs/errors.md "Integer division trap"); the pure-MIND native
+//! emitter uses the same status. A signed `MIN / -1` is `MIN` and `MIN % -1`
+//! is 0. A C call through
 //! a null address (spec "Extern bindings") exits with
 //! [`MIND_NULL_CALL_EXIT_CODE`] through `@__mind_null_call_trap`, the same way.
 
 use super::{LoweringContext, MlirLowerError, extern_ret_mlir_ty};
 
 /// Process exit status of the integer-division trap (W2-trap, docs/errors.md
-/// "Integer division trap"): i64 `x / 0`, `x % 0`, `INT_MIN / -1` and
-/// `INT_MIN % -1` (and a zero divisor at every narrower or unsigned width)
-/// terminate the process with this status and write nothing further. The
-/// pure-MIND native emitter uses the same value (`nb_div_trap_code` in
+/// "Integer division trap"): a zero divisor, at every width, terminates the
+/// process with this status and writes nothing further. The pure-MIND native
+/// emitter uses the same value (`nb_div_trap_code` in
 /// examples/mindc_mind/main.mind), so both backends agree.
 pub(super) const MIND_DIV_TRAP_EXIT_CODE: i32 = 79;
 
@@ -34,16 +34,69 @@ pub(super) const MIND_NULL_CALL_EXIT_CODE: i32 = 78;
 const NULL_CALL_TRAP_CALL: &str = "llvm.call @__mind_null_call_trap()";
 
 impl LoweringContext {
-    /// W2-trap: emit `scf.if <bad> { __mind_div_trap() }` ahead of a guarded
-    /// division (the trampoline `_exit`s with MIND_DIV_TRAP_EXIT_CODE). `bad` is the
-    /// i1 trap predicate. `_exit` runs no atexit handler and flushes no stdio buffer, so nothing is written after
-    /// the trap (the MIND runtime's writes are unbuffered `write(2)`s already).
-    /// The divisor the caller then feeds the `arith.div*`/`rem*` stays
-    /// substituted, so the division itself is never undefined behaviour.
-    pub(super) fn emit_div_trap_guard(&mut self, bad: &str) {
-        self.emit_line(&format!("    scf.if {bad} {{"));
-        self.emit_line(&format!("      {DIV_TRAP_CALL} : () -> ()"));
-        self.emit_line("    }");
+    /// The one lowering of an integer `/` or `%` (`op`: `arith.divsi`, `divui`, `remsi`, `remui`)
+    /// of `lhs` by `rhs`; `known` is the value of a constant divisor. A zero divisor traps, and
+    /// `_exit` writes nothing after it. The signed quotient of `MIN` and -1 has no value in LLVM
+    /// (x86 `idiv` raises #DE, AArch64 `sdiv` gives `MIN`): its divisor is 1, which gives `MIN`
+    /// and the remainder 0. So the division that stays in the text is defined for all operands.
+    /// A constant divisor that is not 0, nor -1 for a signed type, needs no guard.
+    pub(super) fn emit_int_division(
+        &mut self,
+        n: usize,
+        op: &str,
+        (lhs, rhs, known): (&str, &str, Option<i64>),
+        ity: &str,
+        unsigned: bool,
+    ) {
+        // A `bool` is 0 or 1, and signed `i1` would read 1 as -1, its own least value.
+        let (op, unsigned) = match ity {
+            "i1" => (op.replace("si", "ui"), true),
+            _ => (op.to_string(), unsigned),
+        };
+        let known = known.map(|v| match ity {
+            "i32" => i64::from(v as i32),
+            "i1" => v & 1,
+            _ => v,
+        });
+        if known.is_some_and(|v| v != 0 && (unsigned || v != -1)) {
+            self.emit_line(&format!("    %{n} = {op} {lhs}, {rhs} : {ity}"));
+            return;
+        }
+        let sign = if ity == "i64" { 63 } else { 31 };
+        let (u, one, guard) = if unsigned {
+            let lines = vec![
+                format!("%udzc{n} = arith.constant 0 : {ity}"),
+                format!("%udisz{n} = arith.cmpi \"eq\", {rhs}, %udzc{n} : {ity}"),
+            ];
+            ("u", format!("%udisz{n}"), lines)
+        } else {
+            // MIN is 1 << (width - 1): no literal of the type has its magnitude.
+            let lines = vec![
+                format!("%dsix{n} = arith.constant {sign} : {ity}"),
+                format!("%dmin{n} = arith.shli %done{n}, %dsix{n} : {ity}"),
+                format!("%dn1{n} = arith.constant -1 : {ity}"),
+                format!("%dzc{n} = arith.constant 0 : {ity}"),
+                format!("%dism{n} = arith.cmpi \"eq\", {lhs}, %dmin{n} : {ity}"),
+                format!("%disn{n} = arith.cmpi \"eq\", {rhs}, %dn1{n} : {ity}"),
+                format!("%dovf{n} = arith.andi %dism{n}, %disn{n} : i1"),
+                format!("%disz{n} = arith.cmpi \"eq\", {rhs}, %dzc{n} : {ity}"),
+                format!("%dsub{n} = arith.ori %dovf{n}, %disz{n} : i1"),
+            ];
+            ("", format!("%dsub{n}"), lines)
+        };
+        let tail = [
+            format!("%{u}dsf{n} = arith.select {one}, %{u}done{n}, {rhs} : {ity}"),
+            format!("scf.if %{u}disz{n} {{"),
+            format!("  {DIV_TRAP_CALL} : () -> ()"),
+            "}".to_string(),
+            format!("%ddt{n} = {op} {lhs}, %{u}dsf{n} : {ity}"),
+            format!("%ddz{n} = arith.constant 0 : {ity}"),
+            format!("%{n} = arith.select %{u}disz{n}, %ddz{n}, %ddt{n} : {ity}"),
+        ];
+        self.emit_line(&format!("    %{u}done{n} = arith.constant 1 : {ity}"));
+        for line in guard.iter().chain(&tail) {
+            self.emit_line(&format!("    {line}"));
+        }
     }
 
     /// `scf.if <null> { __mind_null_call_trap() }` ahead of a call through an

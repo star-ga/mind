@@ -30,16 +30,8 @@ fn arm_bindings(
     pattern: &Pattern,
     value: &Value,
 ) -> Result<Option<Vec<(String, Value)>>, EvalError> {
-    if let Pattern::Literal(lit) = pattern {
-        return Ok(super::string_record::literal_matches(lit, value)?.then(Vec::new));
-    }
     let mut out = Vec::new();
-    Ok(super::match_enum_payload(
-        std::slice::from_ref(pattern),
-        std::slice::from_ref(value),
-        &mut out,
-    )
-    .then_some(out))
+    Ok(super::match_arm(pattern, value, &mut out)?.then_some(out))
 }
 
 /// Bind `bindings` for the duration of `run`, then restore what each name
@@ -85,8 +77,7 @@ pub(super) fn exec_match(
         };
         let taken = with_bindings(env, bindings, |env| {
             if let Some(guard) = &arm.guard {
-                let holds = eval_value_expr_mode(guard, env, tensor_env, mode.clone())?;
-                if matches!(holds, Value::Int(0)) {
+                if !super::truth::of(guard, env, tensor_env, mode.clone())? {
                     return Ok(None);
                 }
             }

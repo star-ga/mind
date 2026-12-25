@@ -24,10 +24,8 @@
 //!    walk is only the pool imports resolve against: the source set is the
 //!    entry directory's files plus their import closure (`import_closure`).
 //!
-//! [`resolve_sources`] is the one place that chooses between them; both the
-//! legacy `build_project` compile path and the `run_build` cache key derive
-//! their source set from it, so a build can never be keyed on one source set
-//! and compiled from another.
+//! [`resolve_sources`] is the one place that chooses between them; the legacy `build_project`
+//! path and the `run_build` cache key both use it, so the keyed and the compiled set are one.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -35,10 +33,15 @@ use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Result, anyhow};
 
+pub(super) mod free_names;
 mod import_closure;
-use crate::project::path_deps::dep_roots_locked;
+mod link_modules;
+mod test_modules;
+use crate::project::{artifact::below_target, path_deps::dep_roots_locked};
 use import_closure::import_closure;
+pub(super) use import_closure::imports_from;
 pub use import_closure::resolve_build_sources;
+pub(super) use link_modules::one_unit_a_file;
 
 pub(super) fn canonical_project_root(project_root: &Path) -> Result<PathBuf> {
     // Path::parent("main.mind") is empty; discovery uses it for a manifest in
@@ -56,7 +59,11 @@ pub(super) fn canonical_project_root(project_root: &Path) -> Result<PathBuf> {
     })
 }
 
-fn project_path(project_root: &Path, raw: &str, kind: &str) -> Result<(PathBuf, PathBuf)> {
+pub(super) fn project_path(
+    project_root: &Path,
+    raw: &str,
+    kind: &str,
+) -> Result<(PathBuf, PathBuf)> {
     let root = canonical_project_root(project_root)?;
     let relative = Path::new(raw);
     if relative.is_absolute()
@@ -79,6 +86,28 @@ fn project_path(project_root: &Path, raw: &str, kind: &str) -> Result<(PathBuf, 
         ));
     }
     Ok((root, canonical))
+}
+
+/// The path of a `native_sources` entry of the project that is built, as the manifest writes it:
+/// clang reads a header beside a link from the folder of the link. One that resolves outside the
+/// project root builds with a warning. The list of a path dependency is never read.
+pub(super) fn native_source_path(project_root: &Path, raw: &str) -> Result<PathBuf> {
+    let root = canonical_project_root(project_root)?;
+    let path = root.join(raw);
+    let real = path
+        .canonicalize()
+        .map_err(|e| anyhow!("native_sources entry \"{raw}\" cannot be resolved: {e}"))?;
+    if !real.starts_with(&root) {
+        crate::diagnostics::release_notice::warn(
+            "build",
+            "build.native_source_outside_project",
+            &format!(
+                "native_sources entry \"{raw}\" is outside the project root {}",
+                root.display()
+            ),
+        );
+    }
+    Ok(path)
 }
 
 /// Resolve a manifest entry while enforcing the project-root boundary.
@@ -115,6 +144,7 @@ pub fn collect_sources(project_root: &Path, entry: &str) -> Result<Vec<PathBuf>>
         sources: &mut Vec<PathBuf>,
         visited_dirs: &mut BTreeSet<PathBuf>,
         visited_files: &mut BTreeSet<PathBuf>,
+        links: &mut Vec<(PathBuf, PathBuf)>,
     ) -> Result<()> {
         let canonical_dir = dir
             .canonicalize()
@@ -130,9 +160,8 @@ pub fn collect_sources(project_root: &Path, entry: &str) -> Result<Vec<PathBuf>>
             return Ok(());
         }
 
-        // An unreadable directory remains a non-source subtree, as before. A
-        // path that exists but cannot be canonicalised is an error because it
-        // may be a broken or escaping symlink and must not be silently omitted.
+        // An unreadable directory remains a non-source subtree, as before. A path that cannot be
+        // canonicalised is an error: a broken or escaping link must not be silently omitted.
         let rd = match fs::read_dir(&canonical_dir) {
             Ok(rd) => rd,
             Err(e) => {
@@ -149,16 +178,15 @@ pub fn collect_sources(project_root: &Path, entry: &str) -> Result<Vec<PathBuf>>
         entries.sort_by_key(|entry| entry.file_name());
         for entry in entries {
             let path = entry.path();
+            // No source: a hidden entry that is no module, a link below a nested `target`.
+            if link_modules::hidden_no_module(&entry.file_name(), &path)
+                || (entry.file_type()?.is_symlink() && below_target(&path, root))
+            {
+                continue;
+            }
             let file_type = entry.file_type()?;
             if file_type.is_symlink() {
-                // Preserve the walk's existing pruning contract before following
-                // a directory link. Metadata identifies a directory without
-                // opening it, so a hidden/target link cannot redirect the walk.
-                // Non-source asset links remain outside the source closure.
-                let entry_name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
+                // Metadata names a directory without opening it: a `target` link is not followed.
                 let metadata = match fs::metadata(&path) {
                     Ok(metadata) => metadata,
                     Err(e) => {
@@ -172,19 +200,16 @@ pub fn collect_sources(project_root: &Path, entry: &str) -> Result<Vec<PathBuf>>
                     }
                 };
                 if metadata.is_dir()
-                    && (entry_name == "target"
-                        || is_project_root_tests(&path, root)
-                        || entry_name.starts_with('.'))
+                    && (path.file_name().is_some_and(|n| n == "target")
+                        || is_project_root_tests(&path, root))
                 {
                     continue;
                 }
                 let target = path.canonicalize().map_err(|e| {
                     anyhow!("source symlink {} cannot be resolved: {e}", path.display())
                 })?;
-                // The target, rather than the link spelling, determines whether
-                // a regular file is a source. This preserves `.mind` source
-                // aliases while keeping ordinary asset links outside the
-                // source closure.
+                // The target, not the link spelling, decides whether a regular file
+                // is a source: asset links stay outside the source closure.
                 if metadata.is_file()
                     && !target.extension().map(|ext| ext == "mind").unwrap_or(false)
                 {
@@ -197,8 +222,11 @@ pub fn collect_sources(project_root: &Path, entry: &str) -> Result<Vec<PathBuf>>
                         root.display()
                     ));
                 }
+                if target.is_file() && path.extension().is_some_and(|e| e == "mind") {
+                    links.push((path.clone(), target.clone()));
+                }
                 if target.is_dir() {
-                    collect_recursive(&target, root, sources, visited_dirs, visited_files)?;
+                    collect_recursive(&target, root, sources, visited_dirs, visited_files, links)?;
                 } else if target.is_file()
                     && target.extension().map(|e| e == "mind").unwrap_or(false)
                     && visited_files.insert(target.clone())
@@ -208,19 +236,12 @@ pub fn collect_sources(project_root: &Path, entry: &str) -> Result<Vec<PathBuf>>
                 continue;
             }
             if file_type.is_dir() {
-                let name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                // `<project_root>/tests` is the `mindc test` tree, not a program
-                // translation unit. A nested directory that is also named
-                // `tests` is ordinary program source and stays in the walk.
-                // The walk starts at the entry's parent, so an entry inside
-                // the project-root tests tree still collects that directory.
-                if name == "target" || is_project_root_tests(&path, root) || name.starts_with('.') {
+                // The root `tests` and `target` folders are the test tree and the
+                // build output. A nested folder with such a name is program source.
+                if path == root.join("target") || is_project_root_tests(&path, root) {
                     continue;
                 }
-                collect_recursive(&path, root, sources, visited_dirs, visited_files)?;
+                collect_recursive(&path, root, sources, visited_dirs, visited_files, links)?;
             } else if file_type.is_file()
                 && path.extension().map(|e| e == "mind").unwrap_or(false)
                 && visited_files.insert(path.clone())
@@ -231,13 +252,16 @@ pub fn collect_sources(project_root: &Path, entry: &str) -> Result<Vec<PathBuf>>
         Ok(())
     }
 
+    let mut links = Vec::new();
     collect_recursive(
         src_dir,
         &root,
         &mut sources,
         &mut visited_dirs,
         &mut visited_files,
+        &mut links,
     )?;
+    link_modules::add_unwalked(&mut sources, &links, src_dir, &entry_path);
 
     // Canonicalise the walked order. `fs::read_dir` yields entries in whatever
     // order the filesystem stores them — creation order on tmpfs, name-HASH
@@ -408,8 +432,10 @@ pub(crate) fn resolve_sources_for(
         Some(_) => resolve_sources(project_root, entry, declared, false),
         None => {
             let deps = dep_roots_locked(project_root)?;
-            let roots = [(root, root_imports)];
-            Ok((import_closure(project_root, entry, &roots, &deps)?, false))
+            Ok((
+                test_modules::closure(project_root, entry, root, root_imports, &deps)?,
+                false,
+            ))
         }
     }
 }

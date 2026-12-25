@@ -31,7 +31,7 @@ fn narrow_array_elements_refuse_proven_opaque_handles() {
 
 #[test]
 fn narrow_array_elements_preserve_integer_assignment_semantics() {
-    let source = "type Word = u16\nstruct S { xs: [Word; 2] }\nfn f(s: S, x: i64) -> i64 { s.xs[0] = 65535; s.xs[1] = x + 1; return s.xs[0] }\n";
+    let source = "type Word = u16\nstruct S { xs: [Word; 2] }\nfn f(s: S, x: i64) -> i64 { s.xs[0] = 65535; s.xs[1] = (x + 1) as u16; return s.xs[0] }\n";
     let got = codes(source);
     assert!(
         !got.iter().any(|code| code == "E2036"),

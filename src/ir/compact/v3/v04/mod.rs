@@ -107,6 +107,17 @@ pub(super) fn validate_core_value_ids(module: &IRModule) -> Result<(), String> {
     Ok(())
 }
 
+/// The v0x02/v0x03 alloc-bomb bound on `next_id`: 1,024 ids per input byte. The
+/// value sizes the dense tables of a later canonicalization.
+pub(super) fn bounded_next_id(next_id: usize, input_len: usize) -> Result<usize, String> {
+    if next_id > input_len.saturating_mul(1024) {
+        return Err(format!(
+            "v0x04 next_id {next_id} implausibly exceeds input size {input_len}"
+        ));
+    }
+    Ok(next_id)
+}
+
 fn admit_id(value: ValueId, bound: &mut usize) -> Result<(), String> {
     let exclusive = value
         .0

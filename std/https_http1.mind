@@ -712,12 +712,17 @@ fn hx_step(r: i64) -> i64 {
 // hx_feed — append [data, data+n) (decrypted application bytes) and advance
 // the parser. Returns 1 when the response is complete, 0 when more is needed,
 // or a negative code (also recorded in the response).
+// An `n` below 0 is https_err_io().
 pub fn hx_feed(r: i64, data: i64, n: i64) -> i64 {
     if __mind_load_i64(r) != 0 {
         return __mind_load_i64(r);
     }
     if __mind_load_i64(r + 112) == 1 {
         return 1;
+    }
+    if n < 0 {
+        hx_fail(r, https_err_io());
+        return __mind_load_i64(r);
     }
     if __mind_load_i64(r + 32) == 0 {
         // Header block + body + room for one decrypted record of slack.

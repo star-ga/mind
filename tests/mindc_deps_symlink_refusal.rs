@@ -115,7 +115,7 @@ fn cache_has(name: &str) -> bool {
             is_dir && (e.file_name() == name || walk(&e.path(), name))
         })
     }
-    walk(&mindenv_cache_root().join("git"), name)
+    walk(&mindenv_cache_root().unwrap().join("git"), name)
 }
 
 #[test]

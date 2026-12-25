@@ -15,10 +15,12 @@ pub fn x509_max_anchors() -> i64 {
 }
 
 pub fn der_tlv(buf: i64, pos: i64, limit: i64, out3: i64) -> i64 {
-    if pos < 0 {
+    // pos > limit - 2 and not pos + 2 > limit: the sum has no i64 value at the end
+    // of the range.
+    if pos < 0 || limit < 2 {
         return 1;
     }
-    if pos + 2 > limit {
+    if pos > limit - 2 {
         return 1;
     }
     let tag: i64 = __mind_load_i8(buf + pos) & 255;

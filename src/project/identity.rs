@@ -41,6 +41,9 @@ where
     }
 }
 
+#[cfg(unix)]
+pub(crate) mod doubt;
+
 /// Trusts ONE directory (container builds): an absolute canonical path, no
 /// wildcard, no prefix, no list.
 #[cfg(unix)]
@@ -63,15 +66,20 @@ pub(crate) fn trust_dir_is(canonical: &Path) -> bool {
 
 /// Why `md` is not trusted, or `None`: another owner than the effective uid,
 /// writable by others, or writable by a group that is not private. A link
-/// (always mode 0777) is judged by its owner only.
+/// (always mode 0777) is judged by its owner only. A trusted `path` that another
+/// account may still write by the rules of [`doubt`] gets a warning.
 #[cfg(unix)]
-pub(crate) fn distrust(md: &std::fs::Metadata) -> Option<String> {
-    distrust_as(md, effective_uid())
+pub(crate) fn distrust(path: &Path, md: &std::fs::Metadata) -> Option<String> {
+    let why = distrust_as(md, effective_uid());
+    if why.is_none() {
+        doubt::warn(path, md);
+    }
+    why
 }
 
 /// [`distrust`] for the user `euid`, so a test can name a uid that is not the owner.
 #[cfg(unix)]
-fn distrust_as(md: &std::fs::Metadata, euid: u32) -> Option<String> {
+pub(crate) fn distrust_as(md: &std::fs::Metadata, euid: u32) -> Option<String> {
     use std::os::unix::fs::MetadataExt;
     let mode = md.mode();
     if md.uid() != euid {
@@ -85,35 +93,44 @@ fn distrust_as(md: &std::fs::Metadata, euid: u32) -> Option<String> {
 }
 
 /// A group is private only if it is the primary group of the user, names no
-/// other member, and no other passwd entry that the host lists (`getpwent`; an
-/// account of a source it does not enumerate is not seen) has it. `others` counts
-/// those entries and the read errors.
+/// other member, and no other passwd entry that the host lists (`getpwent`) has
+/// it. An account of a source the host does not enumerate is not seen: for that
+/// [`doubt`] looks at the name of the group. `others` counts those entries and
+/// the read errors.
 // Linux has the one caller. The unit test of the rule runs on each host.
 #[cfg(any(target_os = "linux", test))]
 fn group_is_private(gid: u32, user: &str, primary: u32, members: &[String], others: u32) -> bool {
     gid == primary && others == 0 && members.iter().all(|m| m == user)
 }
 
+/// One lookup at a time: the account functions of libc share their buffers.
+#[cfg(target_os = "linux")]
+static ACCOUNTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The text of a string that libc owns.
+///
+/// # Safety
+/// `p` points at a NUL-terminated string, and [`ACCOUNTS`] is held.
+#[cfg(target_os = "linux")]
+unsafe fn libc_text(p: *const libc::c_char) -> String {
+    let text = unsafe { std::ffi::CStr::from_ptr(p) };
+    text.to_string_lossy().into_owned()
+}
+
 /// [`group_is_private`] over libc lookups; a lookup that fails answers false, so
 /// the caller refuses (as on a unix system other than Linux).
 #[cfg(target_os = "linux")]
 pub(crate) fn private_group(gid: u32, euid: u32) -> bool {
-    static WALK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _walk = WALK.lock();
-    let text = |p: *const libc::c_char| {
-        unsafe { std::ffi::CStr::from_ptr(p) }
-            .to_string_lossy()
-            .into_owned()
-    };
+    let _one = ACCOUNTS.lock();
     unsafe {
         let (pw, gr) = (libc::getpwuid(euid), libc::getgrgid(gid));
         if pw.is_null() || gr.is_null() {
             return false;
         }
         let (user, primary, mut members, mut others) =
-            (text((*pw).pw_name), (*pw).pw_gid, Vec::new(), 0);
+            (libc_text((*pw).pw_name), (*pw).pw_gid, Vec::new(), 0);
         while !(*(*gr).gr_mem.add(members.len())).is_null() {
-            members.push(text(*(*gr).gr_mem.add(members.len())));
+            members.push(libc_text(*(*gr).gr_mem.add(members.len())));
         }
         libc::setpwent();
         loop {
@@ -123,7 +140,7 @@ pub(crate) fn private_group(gid: u32, euid: u32) -> bool {
                 others += u32::from(!matches!(*libc::__errno_location(), 0 | libc::ENOENT));
                 break;
             }
-            others += u32::from((*entry).pw_gid == gid && text((*entry).pw_name) != user);
+            others += u32::from((*entry).pw_gid == gid && libc_text((*entry).pw_name) != user);
         }
         libc::endpwent();
         group_is_private(gid, &user, primary, &members, others)
@@ -157,13 +174,13 @@ pub(crate) fn require_trusted_project_dir(dir: &Path, marker: &str) -> Result<()
         }
         let entry = dir.join(marker);
         let probes = [
-            ("it", std::fs::symlink_metadata(&entry)),
-            ("it", std::fs::metadata(&entry)),
-            ("its directory", std::fs::metadata(dir)),
+            ("it", &entry, std::fs::symlink_metadata(&entry)),
+            ("it", &entry, std::fs::metadata(&entry)),
+            ("its directory", &dir.to_path_buf(), std::fs::metadata(dir)),
         ];
-        for (what, probe) in probes {
+        for (what, path, probe) in probes {
             let why = match &probe {
-                Ok(md) => distrust(md),
+                Ok(md) => distrust(path, md),
                 Err(_) => Some("cannot be inspected".to_string()),
             };
             if let Some(why) = why {

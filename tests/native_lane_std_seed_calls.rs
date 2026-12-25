@@ -159,11 +159,11 @@ fn a_non_seed_std_import_refuses_used_or_not() {
 fn a_reached_seed_body_outside_the_lane_refuses_in_its_own_module() {
     refuses(
         "cli_args_get",
-        &["(lane.type.named) in std/cli.mind fn `args_get` at line 63, column 5 of std/cli.mind"],
+        &["(lane.type.named) in std/cli.mind fn `args_get` at line 65, column 5 of std/cli.mind"],
     );
     refuses(
         "vec_zeroed",
-        &["(lane.call.unknown) in std/vec.mind fn `vec_zeroed` at line 105"],
+        &["(lane.call.unknown) in std/vec.mind fn `vec_zeroed` at line 144"],
     );
 }
 

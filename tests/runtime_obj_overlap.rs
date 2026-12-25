@@ -71,7 +71,11 @@ fn cached_objects(cache_home: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(&dir) else {
         return Vec::new();
     };
-    let mut objs: Vec<PathBuf> = entries.map(|e| e.expect("dir entry").path()).collect();
+    // An entry is the object; its `.o.sha256` digest sidecar belongs to it.
+    let mut objs: Vec<PathBuf> = entries
+        .map(|e| e.expect("dir entry").path())
+        .filter(|p| p.extension().is_some_and(|x| x == "o"))
+        .collect();
     objs.sort();
     objs
 }
@@ -146,7 +150,15 @@ fn cache_switch_is_byte_neutral_and_bypasses_the_cache() {
         .expect("entry under cache home");
     let poisoned = poisoned_home.join(rel);
     std::fs::create_dir_all(poisoned.parent().expect("entry parent")).expect("mkdir");
-    std::fs::write(&poisoned, b"not an object file").expect("write poison");
+    let poison: &[u8] = b"not an object file";
+    std::fs::write(&poisoned, poison).expect("write poison");
+    // The digest sidecar matches the poison, so only the read decides the outcome.
+    use sha2::Digest as _;
+    let digest: String = sha2::Sha256::digest(poison)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    std::fs::write(poisoned.with_extension("o.sha256"), digest).expect("write digest");
 
     let (read_it, _) = case.emit("poisoned-on.so", &poisoned_home, &[]);
     assert!(

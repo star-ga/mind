@@ -19,6 +19,29 @@
 //
 // Default-build hot path is untouched: this module is registered in the
 // stdlib table only under `feature = "std-surface"`.
+//
+// Range rule. Each `*_addr` is a raw address: the function reads (and for `y`
+// writes) the buffer at it, and the caller proves that the buffer holds the
+// elements. Nothing here can check that. Each count is checked: a `len`, `rows`
+// or `cols` below 0, or a count of elements whose buffer has no i64 size in
+// bytes (rows * cols for `w`), ends the program with the exit status 77 before
+// the first load or store. A `len` of 0 gives 0 and reads nothing. `rows` 0
+// writes nothing, and `cols` 0 writes a sum of 0 for each row.
+
+import std.arena;
+
+// blas_matrix_check — end the program unless rows, cols and rows * cols are
+// counts from 0 to `max`. The division cannot overflow, the product could.
+fn blas_matrix_check(rows: i64, cols: i64, max: i64) -> i64 {
+    let _ = std_bounds_count(rows, max);
+    let _ = std_bounds_count(cols, max);
+    if cols > 0 {
+        if rows > max / cols {
+            return std_bounds_stop();
+        }
+    }
+    0
+}
 
 // dot_f32 — f32 dot product of two `len`-element vectors at opaque
 // addresses `a_addr` and `b_addr`.  Returns the result packed in the
@@ -26,6 +49,7 @@
 // today consume the packed bits; the bitcast to a native MIND f32 lands
 // once RFC 0006 Phase B ships scalar f32 in the type system.
 pub fn dot_f32(a_addr: i64, b_addr: i64, len: i64) -> i64 {
+    let _ = std_bounds_count(len, 2305843009213693951);
     __mind_blas_dot_f32(a_addr, b_addr, len)
 }
 
@@ -47,6 +71,7 @@ pub fn dot_f32(a_addr: i64, b_addr: i64, len: i64) -> i64 {
 // on 1M elements; byte-identical to the scalar reference only for
 // lengths below one SIMD lane group (the pure scalar-tail path).
 pub fn dot_f32_v(a_addr: i64, b_addr: i64, len: i64) -> i64 {
+    let _ = std_bounds_count(len, 2305843009213693951);
     __mind_blas_dot_f32_v(a_addr, b_addr, len)
 }
 
@@ -54,6 +79,7 @@ pub fn dot_f32_v(a_addr: i64, b_addr: i64, len: i64) -> i64 {
 // Sqrt-free reduction — the substrate-natural metric on photonic
 // targets and the lowest-Landauer-floor choice on conventional CPUs.
 pub fn dot_l1_f32(a_addr: i64, b_addr: i64, len: i64) -> i64 {
+    let _ = std_bounds_count(len, 2305843009213693951);
     __mind_blas_dot_l1_f32(a_addr, b_addr, len)
 }
 
@@ -66,12 +92,14 @@ pub fn dot_l1_f32(a_addr: i64, b_addr: i64, len: i64) -> i64 {
 // Track A's dot_l1_f32 is unchanged and remains the scalar/AVX2
 // fallback; Track B is strictly additive.
 pub fn dot_l1_f32_v(a_addr: i64, b_addr: i64, len: i64) -> i64 {
+    let _ = std_bounds_count(len, 2305843009213693951);
     __mind_blas_dot_l1_f32_v(a_addr, b_addr, len)
 }
 
 // dot_linf_f32 — f32 Chebyshev distance (max of |a[i] - b[i]|).
 // Same i64-packed-f32 return contract.
 pub fn dot_linf_f32(a_addr: i64, b_addr: i64, len: i64) -> i64 {
+    let _ = std_bounds_count(len, 2305843009213693951);
     __mind_blas_dot_linf_f32(a_addr, b_addr, len)
 }
 
@@ -82,6 +110,7 @@ pub fn dot_linf_f32(a_addr: i64, b_addr: i64, len: i64) -> i64 {
 // but the harness asserts the same ~1e-4 tolerance for uniformity with
 // the L1/L2 vector paths.  Track A's dot_linf_f32 is unchanged.
 pub fn dot_linf_f32_v(a_addr: i64, b_addr: i64, len: i64) -> i64 {
+    let _ = std_bounds_count(len, 2305843009213693951);
     __mind_blas_dot_linf_f32_v(a_addr, b_addr, len)
 }
 
@@ -94,12 +123,14 @@ pub fn dot_linf_f32_v(a_addr: i64, b_addr: i64, len: i64) -> i64 {
 // 8-lane FMA improvement applies row-by-row without duplication on the
 // criterion bench's primary score path (catalog · query).
 pub fn matmul_rmajor_f32(w_addr: i64, x_addr: i64, y_addr: i64, rows: i64, cols: i64) -> i64 {
+    let _ = blas_matrix_check(rows, cols, 2305843009213693951);
     __mind_blas_matmul_rmajor_f32(w_addr, x_addr, y_addr, rows, cols)
 }
 
 // matmul_rmajor_f32_v — RFC 0006 Track B (increment 3b): native MLIR
 // `vector`-dialect row-major y = W·x f32 matmul.  Same ABI / return
-// contract as matmul_rmajor_f32 (0 on success).  Lowers inside mindc to
+// contract as matmul_rmajor_f32 (0 on success), but it does not compare the
+// addresses with null.  Lowers inside mindc to
 // an outer row loop, each row reusing the increment-1 fused 8-lane FMA
 // dot reduction + scalar tail, then storing y[r].  Vector loads carry an
 // explicit 4-byte alignment: row-interior W pointers (W + r·cols·4) are
@@ -112,6 +143,7 @@ pub fn matmul_rmajor_f32(w_addr: i64, x_addr: i64, y_addr: i64, rows: i64, cols:
 // paths).  Track A's matmul_rmajor_f32 is unchanged and remains the
 // scalar/AVX2 fallback.
 pub fn matmul_rmajor_f32_v(w_addr: i64, x_addr: i64, y_addr: i64, rows: i64, cols: i64) -> i64 {
+    let _ = blas_matrix_check(rows, cols, 2305843009213693951);
     __mind_blas_matmul_rmajor_f32_v(w_addr, x_addr, y_addr, rows, cols)
 }
 
@@ -119,6 +151,7 @@ pub fn matmul_rmajor_f32_v(w_addr: i64, x_addr: i64, y_addr: i64, rows: i64, col
 // Returns the Q16.16 result sign-extended into i64 (low 32 bits carry
 // the value).  Bit-identical scalar-vs-AVX2 at every length.
 pub fn dot_q16(a_addr: i64, b_addr: i64, len: i64) -> i64 {
+    let _ = std_bounds_count(len, 2305843009213693951);
     __mind_blas_dot_q16(a_addr, b_addr, len)
 }
 
@@ -134,6 +167,7 @@ pub fn dot_q16(a_addr: i64, b_addr: i64, len: i64) -> i64 {
 // the determinism-critical metric on photonic / fixed-point substrates.
 // Track A's dot_q16 is unchanged and remains the scalar/AVX2 fallback.
 pub fn dot_q16_v(a_addr: i64, b_addr: i64, len: i64) -> i64 {
+    let _ = std_bounds_count(len, 1152921504606846975);
     __mind_blas_dot_q16_v(a_addr, b_addr, len)
 }
 
@@ -141,6 +175,7 @@ pub fn dot_q16_v(a_addr: i64, b_addr: i64, len: i64) -> i64 {
 // Same packed-i64 return contract; same cross-arch bit-identity
 // guarantee as dot_q16.
 pub fn dot_l1_q16(a_addr: i64, b_addr: i64, len: i64) -> i64 {
+    let _ = std_bounds_count(len, 2305843009213693951);
     __mind_blas_dot_l1_q16(a_addr, b_addr, len)
 }
 
@@ -157,38 +192,60 @@ pub fn dot_l1_q16(a_addr: i64, b_addr: i64, len: i64) -> i64 {
 // vector-path metric parity deferred in increment 2 (RFC 0006 §9.3).
 // Track A's dot_l1_q16 is unchanged and remains the scalar/AVX2 fallback.
 pub fn dot_l1_q16_v(a_addr: i64, b_addr: i64, len: i64) -> i64 {
+    let _ = std_bounds_count(len, 2305843009213693951);
     __mind_blas_dot_l1_q16_v(a_addr, b_addr, len)
 }
 
 // matmul_rmajor_q16_v — RFC 0006 Track B (increment 4): pure-MIND
-// row-major y = W·x Q16.16 matrix-vector built directly on dot_q16_v.
-// Same i64 stride-8 ABI as matmul_rmajor_f32_v.  W is (rows × cols)
-// row-major i64-stride-8 Q16.16; x is (cols,) i64-stride-8 Q16.16; y
-// is (rows,) i64-stride-8 Q16.16, overwritten.  No new intrinsic — the
-// outer row loop is open-coded in MIND so this composes existing
-// Track-B primitives, leaving the mindc compiler unchanged.  This is
-// the prerequisite for the thesis-pure encode path (task #233): an
-// encoder linear layer can be expressed as T calls to this with no C
-// shim involvement.
+// row-major y = W·x Q16.16 matrix-vector.  Every element stands in 8
+// bytes: W is (rows × cols), x is (cols,), y is (rows,) and overwritten.
+// An element is a Q16.16 number in the low 32 bits of its 8 bytes; y gets
+// it with its sign in all 8.  dot_q16_v and __mind_blas_matmul_rmajor_q16_v
+// take packed int32 elements of 4 bytes, so packed rows go to them.
 //
-// Cross-arch bit-identity (task #57): each y[r] = dot_q16_v(W[r,:], x)
-// is BYTE-IDENTICAL to the Track A scalar oracle dot_q16(W[r,:], x)
-// (the increment-2 invariant).  The outer loop is deterministic
-// ascending r.  Therefore the full output is byte-identical to a
-// Track-A scalar reference at every (rows, cols) — not merely within
-// a tolerance.  Track A's matmul_q16 in callers' codebases is
-// unchanged and remains the scalar/AVX2 fallback.
-fn blas_matmul_rmajor_q16_v_row(w_addr: i64, x_addr: i64, y_addr: i64, cols: i64, row_bytes: i64, rows: i64, r: i64) -> i64 {
-    if r >= rows {
+// Cross-arch bit-identity (task #57): y[r] is the sum of (a * b) >> 16 over
+// the row, cut to 32 bits with its sign, which is the value of dot_q16 on
+// packed copies of the row and of x at every (rows, cols).  Returns 0; it
+// does not compare the addresses with null.
+// p >> 16: the division rounds to zero, the shift down.
+fn blas_q16_floor(p: i64) -> i64 {
+    if p % 65536 < 0 {
+        return p / 65536 - 1;
+    }
+    p / 65536
+}
+
+// The sum over the elements lo to hi - 1, by halves: a row of n elements needs
+// about log2(n) calls on the stack. __mind_load_i32 gives no sign, `as i32` does.
+fn blas_q16_row_sum(w_row: i64, x_addr: i64, lo: i64, hi: i64) -> i64 {
+    if hi <= lo {
         return 0;
     }
-    let w_row: i64 = w_addr + r * row_bytes;
-    let acc: i64 = dot_q16_v(w_row, x_addr, cols);
-    __mind_store_i64(y_addr + r * 8, acc);
-    blas_matmul_rmajor_q16_v_row(w_addr, x_addr, y_addr, cols, row_bytes, rows, r + 1)
+    if hi - lo == 1 {
+        let a: i64 = (__mind_load_i32(w_row + lo * 8) as i32) as i64;
+        let b: i64 = (__mind_load_i32(x_addr + lo * 8) as i32) as i64;
+        return blas_q16_floor(a * b);
+    }
+    let mid: i64 = lo + (hi - lo) / 2;
+    blas_q16_row_sum(w_row, x_addr, lo, mid) + blas_q16_row_sum(w_row, x_addr, mid, hi)
+}
+
+// The rows lo to hi - 1, by halves too.
+fn blas_q16_rows(w_addr: i64, x_addr: i64, y_addr: i64, cols: i64, lo: i64, hi: i64) -> i64 {
+    if hi <= lo {
+        return 0;
+    }
+    if hi - lo == 1 {
+        let acc: i64 = blas_q16_row_sum(w_addr + lo * cols * 8, x_addr, 0, cols);
+        __mind_store_i64(y_addr + lo * 8, (acc as i32) as i64);
+        return 0;
+    }
+    let mid: i64 = lo + (hi - lo) / 2;
+    let _ = blas_q16_rows(w_addr, x_addr, y_addr, cols, lo, mid);
+    blas_q16_rows(w_addr, x_addr, y_addr, cols, mid, hi)
 }
 
 pub fn matmul_rmajor_q16_v(w_addr: i64, x_addr: i64, y_addr: i64, rows: i64, cols: i64) -> i64 {
-    let row_bytes: i64 = cols * 8;
-    blas_matmul_rmajor_q16_v_row(w_addr, x_addr, y_addr, cols, row_bytes, rows, 0)
+    let _ = blas_matrix_check(rows, cols, 1152921504606846975);
+    blas_q16_rows(w_addr, x_addr, y_addr, cols, 0, rows)
 }

@@ -20,7 +20,7 @@ determinism-by-construction (the native ELF is a pure function of the IR). The
 **MLIR-text backend** is a downstream-interchange and exotic-chip-reach backend,
 demoted from the self-host path but retained for broader chip targets. "Target any
 chip" is implemented via a pluggable `Backend` trait plus commercial backends in
-the private `mind-runtime`.
+the commercial MIND runtime.
 
 ### Stability
 The architecture is stable for v0.10.0.  

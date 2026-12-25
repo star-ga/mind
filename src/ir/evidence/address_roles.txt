@@ -1,0 +1,48 @@
+# The role of each callee that needs no body, in the rule for memory addresses (docs/determinism.md).
+# First the letters, then the names. A first letter for the result: A it is an address, U it comes from outside, - no argument follows.
+# Then one letter for each argument. s: seen. v: it is the result. m: the result is made from it. x: nothing.
+# r: the content at this place goes out. t: a text record whose content is seen. l, L: the result is loaded from here (L: a part of a cell).
+# k, K: the next argument is stored here (K: a part of a cell). c: read and written in place. p: c and v.
+As __mind_alloc __mind_alloc_checked __mind_calloc __mind_vec_zeroed __mind_gen_alloc __mind_argv
+Avs __mind_realloc
+Av __mind_gen_deref __mind_string_record
+v __mind_region_track __mind_bits_to_f64 __mind_f64_to_bits __mind_conv_i64 __mind_conv_u64
+m __mind_conv_f32 __mind_conv_f64 __mind_conv_i32 __mind_conv_u32 __mind_conv_i16 __mind_conv_u16
+m __mind_conv_i8 __mind_conv_u8
+x __mind_gen_free __mind_free
+- __mind_argc __mind_region_enter __mind_region_exit
+l __mind_load_i64
+L __mind_load_i32 __mind_load_i16 __mind_load_i8
+kx __mind_store_i64
+Kx __mind_store_i32 __mind_store_i16 __mind_store_i8
+ss __mind_oob_check
+tss __mind_assert_fail
+tt __mind_string_eq
+r __mind_open
+rs __mind_nerve_rt_write_stderr __mind_nerve_rt_write_stdout
+sxss __mind_read
+Usrss __mind_write
+s __mind_nerve_rt_exit
+Us printI64
+Urs print_bytes
+U- printNewline
+LLs __mind_blas_dot_f32 __mind_blas_dot_f32_v __mind_blas_dot_i16_v __mind_blas_dot_l1_f32
+LLs __mind_blas_dot_l1_f32_v __mind_blas_dot_l1_q16 __mind_blas_dot_l1_q16_v __mind_blas_dot_q16
+LLs __mind_blas_dot_linf_f32 __mind_blas_dot_linf_f32_v __mind_blas_dot_q16_v
+cccss __mind_blas_matmul_rmajor_f32 __mind_blas_matmul_rmajor_f32_v __mind_blas_gemv_q16_mt
+cccss __mind_blas_matmul_rmajor_i16_v __mind_blas_matmul_rmajor_q16_v
+cccsss __mind_blas_matmul_mm_i8_v __mind_blas_matmul_mm_i8_mt_v __mind_group_acc32_i64
+cccsss __mind_blas_matmul_mm_q16_v __mind_blas_matmul_mm_q16_mt_v
+ccsss __mind_group_bank_i64
+c __mind_group_accrows_i64
+pc __mind_vpaddd_i32x8 __mind_vpsubd_i32x8 __mind_vpaddb_i8x32 __mind_vpaddq_i64x4
+pc __mind_vpsubq_i64x4 __mind_vmovdqu_i32x8
+pcc __mind_vpshufb_i8x32
+scs __mind_ymm_vmovdqu_ld __mind_ymm_vmovdqu_st __mind_ymm_vpaddd_i32x8_m
+scs __mind_ymm_vpsubd_i32x8_m __mind_ymm_vpaddb_i8x32_m __mind_ymm_vpaddq_i64x4_m
+scs __mind_ymm_vpsubq_i64x4_m
+sscs __mind_ymm_vpshufb_i8x32_m
+sss __mind_ymm_vpaddd_i32x8_r __mind_ymm_vpsubd_i32x8_r __mind_ymm_vpaddb_i8x32_r
+sss __mind_ymm_vpshufb_i8x32_r __mind_ymm_vpaddq_i64x4_r __mind_ymm_vpsubq_i64x4_r
+sss __mind_ymm_vpmuludq_i64x4_r __mind_ymm_vpand_i64x4_r __mind_ymm_vpor_i64x4_r
+sss __mind_ymm_vpcmpgtq_i64x4_r __mind_ymm_vpsrlq_i64x4_r __mind_ymm_vpsllq_i64x4_r

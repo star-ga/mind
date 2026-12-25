@@ -33,9 +33,10 @@ pub fn m3r_check_ssa(v: i64) -> i64 {
     return rc;
 }
 
-// Define the exit and merge ids of a top-level While or If. Each must be new;
+// Define the exit ids of a top-level While, or the merge ids and the value of
+// an If. Each must be new, but for `own`, the value of the top-level record;
 // the lowest id that is not is reported. One id twice in the list is one id.
-fn m3r_expose(v: i64, node: i64) -> i64 {
+fn m3r_expose(v: i64, node: i64, own: i64) -> i64 {
     let op: i64 = m3r_op(node);
     let mut field: i64 = 5;
     let mut w: i64 = 1;
@@ -45,12 +46,18 @@ fn m3r_expose(v: i64, node: i64) -> i64 {
     }
     let mark: i64 = m3r_mark(v);
     let ids: i64 = m3r_fa(node, field);
+    let n: i64 = m3r_fb(node, field);
     let mut found: i64 = 0;
     let mut low: i64 = 0;
     let mut i: i64 = 0;
-    while i < m3r_fb(node, field) {
-        let id: i64 = m3r_g(ids, w * i);
-        if op == 27 || id != m3r_fa(node, 6) {
+    while i < n || (i == n && op == 28) {
+        let mut id: i64 = own;
+        if i < n {
+            id = m3r_g(ids, w * i);
+        } else {
+            id = m3r_fa(node, 6);
+        }
+        if op == 27 || id != own {
             if m3r_had(v, id, mark) == 1 {
                 if found == 0 || m3r_ult(id, low) == 1 {
                     low = id;
@@ -92,8 +99,12 @@ fn m3r_top_record(v: i64, node: i64, idx: i64) -> i64 {
             return m3r_bad(v, 111, m3r_fa(node, d), idx, 0);
         }
     }
-    if op == 27 || op == 28 {
-        return m3r_expose(v, node);
+    if op == 27 {
+        return m3r_expose(v, node, 0);
+    }
+    let from: i64 = m3r_giver(node);
+    if m3r_op(from) == 28 {
+        return m3r_expose(v, from, m3r_fa(node, d));
     }
     return 0;
 }

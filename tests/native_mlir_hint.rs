@@ -8,7 +8,7 @@
 //! checks that the `mindc` binary prints this same constant, and the unit test
 //! `native_request_refusals_are_named` checks which of the two it is.
 //!
-//! The eight refusal texts that advise `--backend mlir` take that advice from the
+//! The nine refusal texts that advise `--backend mlir` take that advice from the
 //! same hint path of `toolchain_pin` (`mlir_only` and the `MLIR_*` consts). A binary
 //! built without `mlir-build` prints no `--backend mlir` advice in any of them; a
 //! binary with it prints today's text byte for byte (tests/native_mlir_hint_sites.rs).

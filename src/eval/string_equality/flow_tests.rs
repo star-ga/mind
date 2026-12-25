@@ -368,7 +368,7 @@ fn stores_from_another_project_module_are_not_trusted() {
     // refuses the call of the refused function.
     assert_eq!(
         project_refusals(&param, "crate.main"),
-        vec![RefusedKind::Callee]
+        vec![RefusedKind::Callee("E2038")]
     );
     let result = [
         ("crate.provider", provider.as_str()),

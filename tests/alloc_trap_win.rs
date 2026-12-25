@@ -74,6 +74,9 @@ fn the_windows_binary_mode_call_stands_before_the_write() {
         );
     }
 }
+/// The bounds trap stands in front of the header in the runtime, and its checks call it.
+const BOUNDS_TRAP: &str =
+    "\n__attribute__((noreturn)) static void __mind_oob_trap(void) { _Exit(77); }";
 const EXPORT_DEFINE: &str = "define MIND_EXPORT";
 const GUARD_INCLUDE: &str = "#include \"mind_alloc_guard.h\"";
 /// Why `MIND_EXPORT` is not defined before the header include, or Ok. The header is
@@ -107,20 +110,21 @@ fn win_write_define() -> String {
     line.to_string()
 }
 /// Compile the `_WIN32` branch of the trap with clang `-fsyntax-only` against stub
-/// `<io.h>` and `<fcntl.h>`; the `MIND_WRITE` line is the runtime's own.
+/// `<io.h>`, `<fcntl.h>` and `<malloc.h>`; the `MIND_WRITE` line is the runtime's own.
 fn compile_win_branch(dir: &Path, header: &str) -> Result<(), String> {
     let stubs = dir.join("stubs");
     std::fs::create_dir_all(&stubs).unwrap();
     let io = "int _setmode(int, int);\nint _write(int, const void *, unsigned);\n";
     std::fs::write(stubs.join("io.h"), io).unwrap();
+    std::fs::write(stubs.join("malloc.h"), "size_t _msize(void *);\n").unwrap();
     std::fs::write(stubs.join("fcntl.h"), "#define _O_BINARY 0x8000\n").unwrap();
     std::fs::write(dir.join("mind_alloc_guard.h"), header).unwrap();
     // MIND_EXPORT is empty: the host clang has no dllexport for an ELF target, and the export attribute is not the branch under test.
     let tu = format!(
-        "#include <stdint.h>\n#include <stdlib.h>\n#include <io.h>\n#include <fcntl.h>\n{}\n\
+        "#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n#include <io.h>\n#include <fcntl.h>\n{}\n\
          #define MIND_EXPORT\n\
-         static int64_t __mind_alloc(int64_t b) {{ return b > 0; }}\n#include \"mind_alloc_guard.h\"\n",
-        win_write_define()
+         #include \"mind_alloc_guard.h\"\n",
+        win_write_define() + BOUNDS_TRAP
     );
     let src = dir.join("win.c");
     std::fs::write(&src, tu).unwrap();

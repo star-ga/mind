@@ -11,15 +11,19 @@
 //     the same CONST mask + AND (unsigned) or CONST shift + SHL + SHR (signed).
 //   - An assignment to a narrow local or parameter wraps the new value at the
 //     declared width (a tagged paren, see nrb_wrap).
+//   - The start of a name that a loop changes is carried in 64 bits: a 32-bit value
+//     of the back end gets an identity `__mind_conv_i64` (nrb_widen).
 //   - A u64 binding carries its unsignedness as an identity `__mind_conv_u64`
 //     conversion on each let initializer and assignment (a cast to the declared
 //     u64 type), so later signed-sensitive ops read it as unsigned.
 // The pass runs on the twin's own parse only; native code never sees it.
 // PART RULE: intrinsics and other parts only.
 
+import nb_arr_fold;
 import nb_ast;
 import nb_prim_desc;
 import nb_opt_licm_facts;
+import nb_walk_writes;
 
 // Marker in the aux word of a width-wrap paren (a parser paren has aux 0).
 pub fn nrb_wrap_tag() -> i64 {
@@ -31,8 +35,14 @@ pub fn nrb_u64_code() -> i64 {
     164
 }
 
+// Env code of a usize binding: the reference gives it the conversion of u64, whose name
+// does not stand in the source text; a function that binds a value to one is refused.
+pub fn nrb_usize_code() -> i64 {
+    165
+}
+
 // Width code of a type leaf: 8/16/32 signed, -8/-16/-32 unsigned, nrb_u64_code()
-// for u64, 64 for i64, usize, bool, every other type and no annotation.
+// for u64, nrb_usize_code() for usize, 64 for i64, bool, every other type and no annotation.
 pub fn nrb_type_code(buf: i64, ty: i64) -> i64 {
     if ty == 0 {
         return 64;
@@ -54,9 +64,11 @@ pub fn nrb_type_code(buf: i64, ty: i64) -> i64 {
         }
         return 0 - bits;
     }
-    // Only the name u64 is tagged unsigned; usize keeps the plain 64 code.
     if c == 7 {
         return nrb_u64_code();
+    }
+    if c == 9 {
+        return nrb_usize_code();
     }
     64
 }
@@ -166,13 +178,18 @@ pub fn nrb_wrap(e: i64, code: i64) -> i64 {
 
 // `e as u64` (kind 25) spelled by the declared type leaf `ty`.
 pub fn nrb_tag_u64(e: i64, ty: i64) -> i64 {
+    nrb_cast(e, ast_span_lo(ty), ast_span_hi(ty))
+}
+
+// `e as T` (kind 25) for a 64-bit type T that stands in the source at [lo, hi).
+pub fn nrb_cast(e: i64, lo: i64, hi: i64) -> i64 {
     let n: i64 = __mind_alloc(64);
     __mind_store_i64(n, 25);
     __mind_store_i64(n + 8, ast_span_lo(e));
     __mind_store_i64(n + 16, ast_span_hi(e));
     __mind_store_i64(n + 24, e);
-    __mind_store_i64(n + 32, ast_span_lo(ty));
-    __mind_store_i64(n + 40, ast_span_hi(ty));
+    __mind_store_i64(n + 32, lo);
+    __mind_store_i64(n + 40, hi);
     __mind_store_i64(n + 48, 64);
     __mind_store_i64(n + 56, 0);
     n
@@ -196,6 +213,9 @@ pub fn nrb_value(fnn: i64, f: i64, v: i64) -> i64 {
     }
     if code == nrb_u64_code() {
         return nrb_tag_u64(v, __mind_load_i64(f + 32));
+    }
+    if code == nrb_usize_code() {
+        return nrb_refuse_if(fnn, 1, v);
     }
     v
 }
@@ -239,9 +259,336 @@ pub fn nrb_twin_refuses(fn_node: i64, nidx: i64) -> i64 {
     0
 }
 
-// Env frame [parent, name lo, name hi, code, type leaf]; the latest bind wins.
+// ===== The start of a name that a loop changes =====
+// The reference widens it when it is a 32-bit value of the back end: numbers, parameters and
+// own calls of the types i32 and u32, and an operator on two of these. A start that its
+// evaluator of constants reads as one number stays as it is (`+ - * / %` on numbers).
+
+// 1 iff the reference reads `v` as one number.
+pub fn nrb_is_number(buf: i64, v: i64) -> i64 {
+    let k: i64 = ast_kind(v);
+    if k == 1 {
+        return 1;
+    }
+    if k == 12 {
+        return nrb_is_number(buf, ast_child0(v));
+    }
+    if k == 14 {
+        return nrb_is_number(buf, ast_child0(v));
+    }
+    if k != 3 {
+        return 0;
+    }
+    if nrb_is_number(buf, ast_child0(v)) * nrb_is_number(buf, ast_child1(v)) == 0 {
+        return 0;
+    }
+    let op: i64 = ast_aux(v);
+    if op == op_div() {
+        return nrb_divides(nrb_number(buf, ast_child0(v)), nrb_number(buf, ast_child1(v)));
+    }
+    if op == op_mod() {
+        return nrb_divides(nrb_number(buf, ast_child0(v)), nrb_number(buf, ast_child1(v)));
+    }
+    if op <= op_mul() {
+        return 1;
+    }
+    0
+}
+
+// 1 iff `a / b` has a value of 64 bits.
+pub fn nrb_divides(a: i64, b: i64) -> i64 {
+    if b == 0 {
+        return 0;
+    }
+    if b != 0 - 1 {
+        return 1;
+    }
+    if a == arr_fold_min() {
+        return 0;
+    }
+    1
+}
+
+// The number of `v`, for which nrb_is_number is 1.
+pub fn nrb_number(buf: i64, v: i64) -> i64 {
+    let k: i64 = ast_kind(v);
+    if k == 1 {
+        return arr_elem_int(buf, v);
+    }
+    if k == 12 {
+        return nrb_number(buf, ast_child0(v));
+    }
+    if k == 14 {
+        return 0 - nrb_number(buf, ast_child0(v));
+    }
+    let a: i64 = nrb_number(buf, ast_child0(v));
+    let b: i64 = nrb_number(buf, ast_child1(v));
+    let op: i64 = ast_aux(v);
+    if op == op_add() {
+        return a + b;
+    }
+    if op == op_sub() {
+        return a - b;
+    }
+    if op == op_mul() {
+        return a * b;
+    }
+    if op == op_div() {
+        return a / b;
+    }
+    a % b
+}
+
+// What `v` is for the back end: 0 a 64-bit value, 1 numbers only, 2 a 32-bit value with a
+// parameter or a call in it. The minus of a number is no operator on two values.
+pub fn nrb_half(buf: i64, env: i64, v: i64) -> i64 {
+    let k: i64 = ast_kind(v);
+    if k == 1 {
+        return nrb_half_literal(v);
+    }
+    if k == 2 {
+        return nrb_half_name(nrb_find(buf, env, v));
+    }
+    if k == 4 {
+        return nrb_half_call(buf, nrb_root(env), ast_child0(v));
+    }
+    if k == 12 {
+        return nrb_half(buf, env, ast_child0(v));
+    }
+    if k != 3 {
+        return 0;
+    }
+    if nrb_is_minus(ast_child0(v)) == 1 {
+        return 0;
+    }
+    let a: i64 = nrb_half(buf, env, ast_child0(v));
+    let b: i64 = nrb_half(buf, env, ast_child1(v));
+    if a * b > 1 {
+        return 2;
+    }
+    a * b
+}
+
+// 1 for digits of the source. `-2`, `true` and the name of a constant are values that the
+// source spells in another way (syn_intlit_at), and no 32-bit number for the reference.
+pub fn nrb_half_literal(v: i64) -> i64 {
+    if ast_child1(v) != 1 {
+        return 1 - ast_lit_named(v);
+    }
+    if ast_span_hi(v) == 0 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff `left` is the number 0 that the parser puts in front of a minus sign.
+pub fn nrb_is_minus(left: i64) -> i64 {
+    if ast_kind(left) != 1 {
+        return 0;
+    }
+    if ast_child1(left) != 1 {
+        return 0;
+    }
+    if ast_child0(left) == 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn nrb_half_code(code: i64) -> i64 {
+    if code == 32 {
+        return 2;
+    }
+    if code == 0 - 32 {
+        return 2;
+    }
+    0
+}
+
+// Only a parameter: any other 32-bit name lives in 64 bits.
+pub fn nrb_half_name(f: i64) -> i64 {
+    if f == 0 {
+        return 0;
+    }
+    __mind_load_i64(f + 40) * nrb_half_code(__mind_load_i64(f + 24))
+}
+
+// The frame below the parameters: it has the items of the module.
+pub fn nrb_root(env: i64) -> i64 {
+    let mut f: i64 = env;
+    while __mind_load_i64(f) != 0 {
+        f = __mind_load_i64(f);
+    }
+    f
+}
+
+pub fn nrb_half_call(buf: i64, root: i64, callee: i64) -> i64 {
+    let items: i64 = __mind_load_i64(root + 24);
+    let n: i64 = __mind_load_i64(root + 32);
+    nrb_half_item(buf, items, n, 0, callee)
+}
+
+pub fn nrb_half_item(buf: i64, items: i64, n: i64, i: i64, callee: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let it: i64 = __mind_load_i64(items + i * 8);
+    if ast_kind(it) != 5 {
+        return nrb_half_item(buf, items, n, i + 1, callee);
+    }
+    let name: i64 = ast_child0(it);
+    if nbl_span_eq(buf, ast_span_lo(callee), ast_span_hi(callee), ast_span_lo(name), ast_span_hi(name)) == 0 {
+        return nrb_half_item(buf, items, n, i + 1, callee);
+    }
+    nrb_half_code(nrb_result_code(buf, ast_span_lo(ast_child2(it))))
+}
+
+// The width code of the word in front of the body that begins at `at`: the type of the result.
+pub fn nrb_result_code(buf: i64, at: i64) -> i64 {
+    let hi: i64 = nrb_back(buf, at, 0);
+    let lo: i64 = nrb_back(buf, hi, 1);
+    let c: i64 = prim_code_of(buf, lo, hi);
+    if c < 0 {
+        return 64;
+    }
+    if prim_code_is_float(c) == 1 {
+        return 64;
+    }
+    prim_code_narrow_bits(c)
+}
+
+// The first of the bytes in front of `at` that are all blanks (word 0) or all of a word (1).
+pub fn nrb_back(buf: i64, at: i64, word: i64) -> i64 {
+    let mut p: i64 = at;
+    while nrb_byte_is(buf, p - 1, word) == 1 {
+        p = p - 1;
+    }
+    p
+}
+
+// 1 iff the byte at `p` is a blank (word 0), or a letter or a digit (word 1).
+pub fn nrb_byte_is(buf: i64, p: i64, word: i64) -> i64 {
+    if p < 0 {
+        return 0;
+    }
+    let c: i64 = __mind_load_i8(buf + p);
+    if c <= 32 {
+        return 1 - word;
+    }
+    if c < 48 {
+        return 0;
+    }
+    if c <= 57 {
+        return word;
+    }
+    if c < 97 {
+        return 0;
+    }
+    if c <= 122 {
+        return word;
+    }
+    0
+}
+
+// The first place in [lo, hi) where the source has the bytes `i64`, or -1.
+pub fn nrb_word_i64(buf: i64, lo: i64, hi: i64) -> i64 {
+    let mut p: i64 = lo;
+    let mut at: i64 = 0 - 1;
+    while p + 3 <= hi {
+        if at < 0 {
+            at = nrb_i64_at(buf, p);
+        }
+        p = p + 1;
+    }
+    at
+}
+
+// `p` when the bytes there are `i64`, else -1.
+pub fn nrb_i64_at(buf: i64, p: i64) -> i64 {
+    if __mind_load_i8(buf + p) != 105 {
+        return 0 - 1;
+    }
+    if __mind_load_i8(buf + p + 1) != 54 {
+        return 0 - 1;
+    }
+    if __mind_load_i8(buf + p + 2) != 52 {
+        return 0 - 1;
+    }
+    p
+}
+
+// Widen the start that the statement sa[i] gives a name, when a loop behind it in the list
+// changes that name. A form that this pass cannot write refuses the function.
+pub fn nrb_widen(buf: i64, fnn: i64, sa: i64, n: i64, i: i64, env: i64, cell: i64) -> i64 {
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    let k: i64 = ast_kind(s);
+    if k == 6 {
+        return nrb_widen_value(buf, fnn, sa, n, i, env, cell, nrb_type_code(buf, ast_child1(s)));
+    }
+    if k == 21 {
+        return nrb_widen_value(buf, fnn, sa, n, i, env, cell, nrb_frame_code(nrb_find(buf, env, ast_child0(s))));
+    }
+    0
+}
+
+pub fn nrb_frame_code(f: i64) -> i64 {
+    if f == 0 {
+        return 64;
+    }
+    __mind_load_i64(f + 24)
+}
+
+// The same for a `let` or an assignment to a name of the width code `code`.
+pub fn nrb_widen_value(buf: i64, fnn: i64, sa: i64, n: i64, i: i64, env: i64, cell: i64, code: i64) -> i64 {
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    let v: i64 = ast_child2(s);
+    if v == 0 {
+        return 0;
+    }
+    let half: i64 = nrb_half(buf, env, v);
+    if half == 0 {
+        return 0;
+    }
+    if nrb_is_number(buf, v) == 1 {
+        return 0;
+    }
+    let name: i64 = ast_child0(s);
+    let p: i64 = nw_loops_behind(sa, n, i, cell);
+    if nw_loop_assigns(buf, __mind_load_i64(cell) + p * 8, __mind_load_i64(cell + 8) - p, ast_span_lo(name), ast_span_hi(name)) == 0 {
+        return 0;
+    }
+    // A `let` with no written type has the 32-bit type of its value.
+    let open: i64 = nrb_no_type(s) * (half - 1);
+    let at: i64 = nrb_word_i64(buf, ast_span_lo(fnn), ast_span_hi(fnn));
+    if code != 64 {
+        return nrb_refuse_if(fnn, 1, 0);
+    }
+    if at < 0 {
+        return nrb_refuse_if(fnn, 1, 0);
+    }
+    if open > 0 {
+        return nrb_refuse_if(fnn, 1, 0);
+    }
+    __mind_store_i64(s + 40, nrb_cast(v, at, at + 3));
+    0
+}
+
+// 1 iff `s` is a `let` with no written type.
+pub fn nrb_no_type(s: i64) -> i64 {
+    if ast_kind(s) != 6 {
+        return 0;
+    }
+    if ast_child1(s) == 0 {
+        return 1;
+    }
+    0
+}
+
+// Env frame [parent, name lo, name hi, code, type leaf, 1 for a parameter]; the latest bind
+// wins. The root frame has no name and holds [0, 0, 0, items, count of the items, 0].
 pub fn nrb_bind(env: i64, name: i64, code: i64, ty: i64) -> i64 {
-    let f: i64 = __mind_alloc(40);
+    let f: i64 = __mind_alloc(48);
+    __mind_store_i64(f + 40, 0);
     __mind_store_i64(f, env);
     __mind_store_i64(f + 8, ast_span_lo(name));
     __mind_store_i64(f + 16, ast_span_hi(name));
@@ -262,9 +609,13 @@ pub fn nrb_find(buf: i64, env: i64, name: i64) -> i64 {
 
 // Rewrite one statement list in place; returns the env after it.
 pub fn nrb_stmts(buf: i64, fnn: i64, sa: i64, n: i64, env0: i64) -> i64 {
+    // The loops of the list: 0 until a start asks for them (nw_loops_behind).
+    let cell: i64 = __mind_alloc(24);
+    __mind_store_i64(cell, 0);
     let mut env: i64 = env0;
     let mut i: i64 = 0;
     while i < n {
+        let _w: i64 = nrb_widen(buf, fnn, sa, n, i, env, cell);
         env = nrb_stmt(buf, fnn, __mind_load_i64(sa + i * 8), env);
         i = i + 1;
     }
@@ -295,6 +646,9 @@ pub fn nrb_stmt(buf: i64, fnn: i64, s: i64, env: i64) -> i64 {
                 __mind_store_i64(s + 40, nrb_tag_u64(ast_child2(s), ty))
             }
             let _r: i64 = nrb_refuse_if(fnn, nrb_is_if(ast_child2(s)), 0);
+        }
+        if code == nrb_usize_code() {
+            let _z: i64 = nrb_refuse_if(fnn, 1, 0);
         }
         return nrb_bind(env, ast_child0(s), code, ty);
     }
@@ -333,14 +687,14 @@ pub fn nrb_entry_wrap(code: i64) -> i64 {
 // shortcut: an i32/u32 parameter gets no entry wrap, as in the reference; a MIND
 // caller always passes a value in range (the type check), and a C caller value
 // is wrapped by every narrow use (let, assign, arithmetic) in the twin.
-pub fn nrb_fn(buf: i64, f: i64) -> i64 {
+pub fn nrb_fn(buf: i64, f: i64, root: i64) -> i64 {
     let body: i64 = ast_child2(f);
     if ast_kind(body) != 10 {
         return 0;
     }
     let pa: i64 = ast_child1(f);
     let np: i64 = ast_aux(f) / 2;
-    let env: i64 = nrb_param_env(buf, pa, np, 0, 0);
+    let env: i64 = nrb_param_env(buf, pa, np, 0, root);
     let n0: i64 = ast_aux(body);
     let nw: i64 = nrb_param_count(buf, pa, np, 0);
     if nw == 0 {
@@ -363,7 +717,9 @@ pub fn nrb_param_env(buf: i64, pa: i64, np: i64, i: i64, env: i64) -> i64 {
         return env;
     }
     let p: i64 = __mind_load_i64(pa + i * 8);
-    nrb_param_env(buf, pa, np, i + 1, nrb_bind(env, ast_child0(p), nrb_type_code(buf, ast_child1(p)), ast_child1(p)))
+    let f: i64 = nrb_bind(env, ast_child0(p), nrb_type_code(buf, ast_child1(p)), ast_child1(p));
+    __mind_store_i64(f + 40, 1);
+    nrb_param_env(buf, pa, np, i + 1, f)
 }
 
 // The number of parameters in pa[i..np) wrapped at entry.
@@ -418,16 +774,24 @@ pub fn nrb_param_let(p: i64, code: i64) -> i64 {
 
 // Apply nrb_fn to every function item (kind 5).
 pub fn nrb_rewrite_module(buf: i64, items: i64, n: i64, i: i64) -> i64 {
-    if i >= n {
-        return 0;
+    let root: i64 = __mind_alloc(48);
+    __mind_store_i64(root, 0);
+    __mind_store_i64(root + 8, 0);
+    __mind_store_i64(root + 16, 0);
+    __mind_store_i64(root + 24, items);
+    __mind_store_i64(root + 32, n);
+    __mind_store_i64(root + 40, 0);
+    let mut k: i64 = i;
+    while k < n {
+        let _f: i64 = nrb_fn_item(buf, __mind_load_i64(items + k * 8), root);
+        k = k + 1;
     }
-    let _f: i64 = nrb_fn_item(buf, __mind_load_i64(items + i * 8));
-    nrb_rewrite_module(buf, items, n, i + 1)
+    0
 }
 
-pub fn nrb_fn_item(buf: i64, it: i64) -> i64 {
+pub fn nrb_fn_item(buf: i64, it: i64, root: i64) -> i64 {
     if ast_kind(it) != 5 {
         return 0;
     }
-    nrb_fn(buf, it)
+    nrb_fn(buf, it, root)
 }

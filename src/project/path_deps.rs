@@ -16,22 +16,32 @@
 //! - its folder passes the owner rule of a project boundary
 //!   (`identity::require_trusted_project_dir`): a folder of another user, or one
 //!   that others can write, does not supply sources;
-//! - its `Mind.toml` must load and its entry must stay inside the folder;
+//! - its `Mind.toml` must load, its `[mind]` pin must admit this compiler and its
+//!   entry must stay inside the folder;
 //! - then `Mind.lock` must match the manifest and the tree of each dependency
 //!   (`dep_roots_locked`), so a source that changed after `mindc lock` is not built.
 
+use std::borrow::Cow;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, anyhow};
 
-use super::DependencySpec;
+use super::{DependencySpec, ProjectManifest};
+
+mod c_code;
+mod native;
+pub(crate) use native::{after_link, linked_c, uncompiled_c};
+#[cfg(feature = "mlir-build")]
+pub(crate) use native::{defined_in_text, mind_functions};
 
 /// One path dependency, resolved.
 #[derive(Debug, Clone)]
 pub(crate) struct DepRoot {
     /// The key in `[dependencies]`.
     pub(crate) name: String,
+    /// Canonical folder of the dependency: the one with its `Mind.toml`.
+    pub(crate) dir: PathBuf,
     /// Canonical source root: the directory of the dependency entry.
     pub(crate) root: PathBuf,
     /// Every `.mind` file below `root`, in byte order.
@@ -47,6 +57,7 @@ pub(crate) fn dep_roots(project_root: &Path) -> Result<Vec<DepRoot>> {
         return Ok(Vec::new());
     }
     let (manifest, _) = parse(project_root)?;
+    let manifest = as_read(project_root, &manifest);
     let mut declared: Vec<(&String, &String)> = manifest
         .dependencies
         .iter()
@@ -61,6 +72,40 @@ pub(crate) fn dep_roots(project_root: &Path) -> Result<Vec<DepRoot>> {
         .into_iter()
         .map(|(name, raw)| resolve_dep(&base, name, raw))
         .collect()
+}
+
+/// `manifest` as its dependencies are read. `git` beside `path` stays the `git` dependency, and an
+/// absent folder or lock stops nothing, unless the folder is a package and the program imports a
+/// module that only this folder gives: then it is the `path` dependency.
+pub(crate) fn as_read<'a>(
+    project_root: &Path,
+    manifest: &'a ProjectManifest,
+) -> Cow<'a, ProjectManifest> {
+    let mut read = Cow::Borrowed(manifest);
+    for (name, spec) in &manifest.dependencies {
+        let beside_git = match spec {
+            DependencySpec::Git { path, .. } => path.as_ref(),
+            _ => None,
+        };
+        let needed = beside_git.filter(|path| only_path_gives(project_root, name, path));
+        if let Some(path) = needed {
+            let (path, features) = (path.clone(), Vec::new());
+            let spec = DependencySpec::Path { path, features };
+            read.to_mut().dependencies.insert(name.clone(), spec);
+        }
+    }
+    read
+}
+
+fn only_path_gives(project_root: &Path, name: &str, raw: &str) -> bool {
+    let Ok(base) = super::sources::canonical_project_root(project_root) else {
+        return false;
+    };
+    // A project that does not load or resolve is reported by the build itself.
+    let (Ok((manifest, _)), Ok(dep)) = (parse(&base), resolve_dep(&base, name, raw)) else {
+        return false;
+    };
+    super::sources::imports_from(&base, &manifest.build.entry, &dep).unwrap_or(false)
 }
 
 /// `dep_roots` for a caller that is about to READ the dependency sources. With
@@ -78,7 +123,7 @@ pub(crate) fn dep_roots_locked(project_root: &Path) -> Result<Vec<DepRoot>> {
 
 /// The manifest of `dir` with the bytes it was parsed from. The build already
 /// loaded and reported the root manifest, so this read adds no second report.
-fn parse(dir: &Path) -> Result<(super::ProjectManifest, Vec<u8>)> {
+fn parse(dir: &Path) -> Result<(ProjectManifest, Vec<u8>)> {
     let path = dir.join("Mind.toml");
     let bytes = fs::read(&path).map_err(|e| anyhow!("cannot read {}: {e}", path.display()))?;
     let text = std::str::from_utf8(&bytes).map_err(|e| anyhow!("{}: {e}", path.display()))?;
@@ -86,7 +131,15 @@ fn parse(dir: &Path) -> Result<(super::ProjectManifest, Vec<u8>)> {
     Ok((manifest, bytes))
 }
 
-fn resolve_dep(base: &Path, name: &str, raw: &str) -> Result<DepRoot> {
+/// The entry of the package at `dir` as its manifest writes it, and every `.mind` file that a user
+/// of the package can import, as canonical paths.
+pub(crate) fn package_sources(dir: &Path) -> Result<(String, Vec<PathBuf>)> {
+    let entry = parse(dir)?.0.build.entry;
+    let sources = super::sources::collect_sources(dir, &entry)?;
+    Ok((entry, sources))
+}
+
+pub(crate) fn resolve_dep(base: &Path, name: &str, raw: &str) -> Result<DepRoot> {
     let fail = |why: String| anyhow!("path dependency `{name}` (path = \"{raw}\"): {why}");
     let dir = base
         .join(raw)
@@ -98,6 +151,16 @@ fn resolve_dep(base: &Path, name: &str, raw: &str) -> Result<DepRoot> {
     super::identity::require_trusted_project_dir(&dir, "Mind.toml")
         .map_err(|e| fail(e.to_string()))?;
     let (package, manifest) = parse(&dir).map_err(|e| fail(e.to_string()))?;
+    let running = super::toolchain_pin::RUNNING_TOOLCHAIN_VERSION;
+    let file = dir.join("Mind.toml");
+    if let Err(e) = super::toolchain_pin::enforce(&package.mind, running, &file) {
+        // deferred: a refusal, as for the project itself. A dependency was built with its window
+        // unread, and a patch release stops no such program: return the error in 0.11.
+        let text = fail(e.to_string()).to_string();
+        let said = text.split(" Build refused:").next().unwrap_or(&text);
+        let message = format!("{said} The build goes on; release 0.11 refuses it.");
+        super::manifest_keys::warn(&file, message);
+    }
     let entry = &package.build.entry;
     let entry_path =
         super::sources::resolve_project_entry(&dir, entry).map_err(|e| fail(e.to_string()))?;
@@ -105,10 +168,16 @@ fn resolve_dep(base: &Path, name: &str, raw: &str) -> Result<DepRoot> {
     let files = super::sources::collect_sources(&dir, entry).map_err(|e| fail(e.to_string()))?;
     Ok(DepRoot {
         name: name.to_string(),
+        dir,
         root,
         files,
         manifest,
     })
+}
+
+/// The manifest of a resolved dependency, from the bytes that placed its root.
+pub(crate) fn manifest_of(dep: &DepRoot) -> Result<super::ProjectManifest> {
+    Ok(toml::from_str(std::str::from_utf8(&dep.manifest)?)?)
 }
 
 /// The source roots of one build: the root package's and its dependencies'.

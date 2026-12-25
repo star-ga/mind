@@ -1,6 +1,6 @@
 # FFI & Runtime Integration
 
-The open-core repository exposes the surface needed to embed compiled MIND modules from a host application. The actual execution engines live in proprietary backends (for example, the private `mind-runtime` repository), while this crate focuses on stable interfaces and data types.
+The open-core repository exposes the surface needed to embed compiled MIND modules from a host application. The actual execution engines live in separate backends (for example, the commercial MIND runtime), while this crate focuses on stable interfaces and data types.
 
 ## Runtime Interface
 

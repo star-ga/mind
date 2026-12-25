@@ -1,0 +1,223 @@
+// tools/mic3_classify/m3c_addr_flow.mind — the graph of the address rule: nodes
+// with flags, edges that hand flags on, and the places where a node is seen.
+//
+// The graph record (`g`, 32 cells; m3c_addr.mind makes it):
+//   0 module             1 id record of m3r_slot      2 role table
+//   3 string rank -> role + 1, or -1 for none (0: not asked yet)
+//   4 string rank -> node of the result of the functions with this name
+//   5 string rank -> most arguments of a call of this name
+//   6 nodes [ flags | first edge + 1 | constant state | constant ]
+//   7 their count        8 their room
+//   9 edges [ 8 * target + kind | next edge + 1 ]  10 count  11 room
+//  12 uses [ 8 * node + mask | number of the record ]  13 count  14 room
+//  15 slot -> [ scope | node ]             16 scope of the walk
+//  17 last scope or loop number
+//  18 string rank -> [ loop | node ]       19 innermost loop, 0 for none
+//  20 entries of 15 to put back [ address | scope | node ]  21 count  22 room
+//  23 entries of 18 to put back, the same  24 count  25 room
+//  26 number of the next record
+//  27 rank of the function, or -1
+//  28 1 in `main` and at the top level, 2 in another entry: its result is seen
+//  29 work record of m3c_marks.mind        30 1: each function is an entry
+// Node 0 is the memory: one for the whole module. The flags of a node only
+// grow, so the order of the work does not change the answer, and an edge is
+// used once for each flag its node gets: the work is linear.
+
+import m3r_mem;
+
+// An address as it was given.
+pub fn m3c_f_address() -> i64 {
+    return 1;
+}
+
+// A value made from an address.
+pub fn m3c_f_made() -> i64 {
+    return 2;
+}
+
+// A value from code that the module does not hold.
+pub fn m3c_f_outside() -> i64 {
+    return 4;
+}
+
+// It may be the record of a text literal: [ address | length | room ].
+pub fn m3c_f_text() -> i64 {
+    return 8;
+}
+
+// It may be the place of the length or of the room in such a record.
+pub fn m3c_f_length() -> i64 {
+    return 16;
+}
+
+// The kinds of an edge. All flags go on.
+pub fn m3c_e_copy() -> i64 {
+    return 0;
+}
+
+// The target is computed from the value.
+pub fn m3c_e_mix() -> i64 {
+    return 1;
+}
+
+// The value plus 8 or 16: the next fields of a record.
+pub fn m3c_e_field() -> i64 {
+    return 2;
+}
+
+// The value is compared with 0.
+pub fn m3c_e_zero() -> i64 {
+    return 3;
+}
+
+// The target is loaded from the place.
+pub fn m3c_e_load() -> i64 {
+    return 4;
+}
+
+// What an edge hands on, for the flags `f` of its node. The numbers are those of
+// the functions above: it is asked once for each edge and flag.
+fn m3c_through(kind: i64, f: i64) -> i64 {
+    if kind == 0 {
+        return f;
+    }
+    if kind == 3 {
+        return f & 6;
+    }
+    if kind == 4 {
+        return (f & 4) | ((f >> 3) & 1);
+    }
+    let mut out: i64 = f & 4;
+    if (f & 3) != 0 {
+        out = out | 2;
+    }
+    if kind == 1 {
+        if (f & 24) != 0 {
+            out = out | 8;
+        }
+        return out;
+    }
+    if (f & 8) != 0 {
+        out = out | 16;
+    }
+    if (f & 16) != 0 || (f & 10) == 10 {
+        out = out | 8;
+    }
+    return out;
+}
+
+// The index of a new entry of `width` cells in the list at cells k, k + 1 and
+// k + 2 of the graph. A full list doubles.
+pub fn m3c_push(g: i64, k: i64, width: i64) -> i64 {
+    let n: i64 = m3r_g(g, k + 1);
+    if n == m3r_g(g, k + 2) {
+        let room: i64 = 2 * n + 64;
+        let more: i64 = m3r_alloc(8 * width * room);
+        m3r_copy_cells(m3r_g(g, k), more, width * n);
+        __mind_free(m3r_g(g, k));
+        m3r_s(g, k, more);
+        m3r_s(g, k + 2, room)
+    }
+    m3r_s(g, k + 1, n + 1);
+    return n;
+}
+
+pub fn m3c_node(g: i64) -> i64 {
+    let v: i64 = m3c_push(g, 6, 4);
+    let p: i64 = m3r_g(g, 6) + 32 * v;
+    m3r_s(p, 0, 0);
+    m3r_s(p, 1, 0);
+    m3r_s(p, 2, 0);
+    m3r_s(p, 3, 0);
+    return v;
+}
+
+pub fn m3c_flag_node(g: i64, v: i64, flags: i64) -> i64 {
+    let p: i64 = m3r_g(g, 6) + 32 * v;
+    return m3r_s(p, 0, m3r_g(p, 0) | flags);
+}
+
+pub fn m3c_edge(g: i64, from: i64, to: i64, kind: i64) -> i64 {
+    let e: i64 = m3c_push(g, 9, 2);
+    let p: i64 = m3r_g(g, 9) + 16 * e;
+    let q: i64 = m3r_g(g, 6) + 32 * from;
+    m3r_s(p, 0, 8 * to + kind);
+    m3r_s(p, 1, m3r_g(q, 1));
+    return m3r_s(q, 1, e + 1);
+}
+
+// The record that is being read shows the node when it gets a flag of `mask`,
+// which holds no flag but address, made and outside.
+pub fn m3c_see(g: i64, v: i64, mask: i64) -> i64 {
+    let u: i64 = m3c_push(g, 12, 2);
+    let p: i64 = m3r_g(g, 12) + 16 * u;
+    m3r_s(p, 0, 8 * v + mask);
+    return m3r_s(p, 1, m3r_g(g, 26) - 1);
+}
+
+// Hand the flags of node `v` on; every node that gets a new flag goes on the
+// stack, unless it is there (flag 32). Returns the new height.
+fn m3c_hand_on(g: i64, v: i64, stack: i64, height: i64) -> i64 {
+    let nodes: i64 = m3r_g(g, 6);
+    let edges: i64 = m3r_g(g, 9);
+    let flags: i64 = m3r_g(nodes + 32 * v, 0);
+    let mut top: i64 = height;
+    let mut e: i64 = m3r_g(nodes + 32 * v, 1);
+    while e != 0 {
+        let p: i64 = edges + 16 * (e - 1);
+        let word: i64 = m3r_g(p, 0);
+        let q: i64 = nodes + 32 * (word >> 3);
+        let old: i64 = m3r_g(q, 0);
+        let new: i64 = old | m3c_through(word & 7, flags);
+        if new != old {
+            m3r_s(q, 0, new | 32);
+            if (old & 32) == 0 {
+                m3r_s(stack, top, word >> 3);
+                top = top + 1;
+            }
+        }
+        e = m3r_g(p, 1);
+    }
+    return top;
+}
+
+// Hand the flags on until nothing changes.
+pub fn m3c_flow(g: i64) -> i64 {
+    let n: i64 = m3r_g(g, 7);
+    let stack: i64 = m3r_alloc(8 * n + 8);
+    let mut top: i64 = 0;
+    let mut v: i64 = 0;
+    while v < n {
+        let p: i64 = m3r_g(g, 6) + 32 * v;
+        if m3r_g(p, 0) != 0 {
+            m3r_s(p, 0, m3r_g(p, 0) | 32);
+            m3r_s(stack, top, v);
+            top = top + 1;
+        }
+        v = v + 1;
+    }
+    while top > 0 {
+        top = top - 1;
+        let at: i64 = m3r_g(stack, top);
+        let q: i64 = m3r_g(g, 6) + 32 * at;
+        m3r_s(q, 0, m3r_g(q, 0) & 31);
+        top = m3c_hand_on(g, at, stack, top);
+    }
+    __mind_free(stack);
+    return n;
+}
+
+// The number of the first record that shows a node with a flag of its mask, or
+// -1. The uses are in the order of the records.
+pub fn m3c_first_seen(g: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < m3r_g(g, 13) {
+        let p: i64 = m3r_g(g, 12) + 16 * i;
+        let word: i64 = m3r_g(p, 0);
+        if (m3r_g(m3r_g(g, 6) + 32 * (word >> 3), 0) & word & 7) != 0 {
+            return m3r_g(p, 1);
+        }
+        i = i + 1;
+    }
+    return 0 - 1;
+}

@@ -1,0 +1,386 @@
+// tools/three_way/tw_run.mind — runs the programs on the three routes, some at one time.
+//
+// A job is one group of rows on one route: 0 first row, 1 number of rows, 2 route,
+// 3 child, 4 folder. Routes: 0 interpreter (`mindc test`;
+// for a refused row `mindc check`), 1 native, 2 MLIR.
+// When a compiler refuses a program of many rows, the group is halved until the row that is
+// refused is alone, so that every other row still gives its answer. A group that runs out of time
+// is halved too: a slow machine is no fault of the rows.
+// The context is a record: 0 rows, 1 compiler path, 2 work folder, 3 jobs at one time,
+// 4 the job list, 5 its length, 6 the next job to start, 7 programs compiled,
+// 8 commands that did not end by themselves (NOT_RUN), 9 rows in one program,
+// 10 seconds that one compiler command may need, 11 groups that were halved for the time.
+// Part of the three-way check; main.mind is the entry.
+
+import tw_mem;
+import tw_shell;
+import tw_table;
+import tw_value;
+import tw_emit;
+import tw_parse;
+
+fn tw_max_jobs() -> i64 {
+    return 200000;
+}
+
+// Groups that may be halved for the time in one run; behind them a time-out is final, so that a
+// compiler that never ends cannot hold the run for hours.
+fn tw_max_late() -> i64 {
+    return 16;
+}
+
+pub fn tw_ctx_new(rows: i64, mindc: i64, work: i64, jobs: i64) -> i64 {
+    let x: i64 = tw_words(12);
+    tw_sw(x, 0, rows);
+    tw_sw(x, 1, mindc);
+    tw_sw(x, 2, work);
+    tw_sw(x, 3, jobs);
+    tw_sw(x, 4, tw_words(tw_max_jobs()));
+    tw_sw(x, 9, 40);
+    tw_sw(x, 10, 100);
+    return x;
+}
+
+pub fn tw_job(x: i64, first: i64, count: i64, route: i64) -> i64 {
+    let n: i64 = tw_w(x, 5);
+    if n >= tw_max_jobs() {
+        tw_say("three_way: too many jobs\n");
+        return 1;
+    }
+    let j: i64 = tw_words(5);
+    tw_sw(j, 0, first);
+    tw_sw(j, 1, count);
+    tw_sw(j, 2, route);
+    tw_sw(tw_w(x, 4), n, j);
+    tw_sw(x, 5, n + 1);
+    return 0;
+}
+
+// Makes the folder of a file that lies below the work folder; `top` is the length of that one.
+fn tw_make_dir(path: i64, top: i64) -> i64 {
+    let mut k: i64 = tw_w(path, 1) - 1;
+    while k > top {
+        if tw_b(tw_w(path, 0), k) == 47 {
+            return mkdir_p(tw_z(tw_of(tw_w(path, 0), k)), 493);
+        }
+        k = k - 1;
+    }
+    return 0;
+}
+
+// Writes the other files of the rows; their names are different because they carry the id.
+fn tw_write_files(x: i64, j: i64, folder: i64) -> i64 {
+    let mut r: i64 = tw_w(j, 0);
+    while r < tw_w(j, 0) + tw_w(j, 1) {
+        let row: i64 = tw_row(tw_w(x, 0), r);
+        let mut k: i64 = 1;
+        while tw_file_name(row, k) != 0 {
+            let path: i64 = tw_of(tw_w(folder, 0), tw_w(folder, 1));
+            tw_put(path, "/");
+            tw_putb(path, tw_file_name(row, k));
+            tw_make_dir(path, tw_w(folder, 1));
+            if tw_save(path, tw_file_text(row, k)) != 1 {
+                tw_say("three_way: a file of the work folder cannot be written\n")
+            }
+            k = k + 1;
+        }
+        r = r + 1;
+    }
+    return 0;
+}
+
+// Writes the program of the job and starts its compiler (or the interpreter).
+fn tw_launch(x: i64, j: i64) -> i64 {
+    let route: i64 = tw_w(j, 2);
+    let folder: i64 = tw_of(tw_w(tw_w(x, 2), 0), tw_w(tw_w(x, 2), 1));
+    tw_put(folder, "/j");
+    tw_putn(folder, tw_w(x, 6));
+    tw_sw(j, 4, folder);
+    mkdir_p(tw_z(folder), 493);
+    let mut tests: i64 = 0;
+    if route == 0 {
+        tests = 1;
+    }
+    tw_write_files(x, j, folder);
+    let program: i64 = tw_program(tw_w(x, 0), tw_w(j, 0), tw_w(j, 1), tests);
+    if tests == 1 {
+        // `mindc test` writes what a test prints to both output streams: read both.
+        tw_write(folder, "rows.mind", program);
+        tw_write(folder, "Mind.toml", tw_manifest("rows.mind"))
+    } else {
+        tw_write(folder, "main.mind", program);
+        tw_write(folder, "Mind.toml", tw_manifest("main.mind"))
+    }
+    tw_drop(program);
+    let c: i64 = tw_in(folder, tw_w(x, 10));
+    tw_putb(c, tw_w(x, 1));
+    if route == 0 {
+        if tw_refused_on(tw_row(tw_w(x, 0), tw_w(j, 0)), 0) == 1 {
+            // The interpreter does not check types itself; `mindc check` stands before it.
+            tw_put(c, " check --no-fmt --no-lint rows.mind >log 2>&1 </dev/null")
+        } else {
+            tw_put(c, " test --no-capture --threads 1 rows.mind >out 2>&1 </dev/null")
+        }
+    } else {
+        if route == 1 {
+            tw_put(c, " build --backend native")
+        } else {
+            tw_put(c, " build --backend mlir")
+        }
+        tw_put(c, " --release --emit=binary --no-cache --out=./program >log 2>&1 </dev/null");
+        tw_sw(x, 7, tw_w(x, 7) + 1)
+    }
+    tw_sw(j, 3, tw_start(c));
+    return 0;
+}
+
+fn tw_give(x: i64, r: i64, route: i64, answer: i64) -> i64 {
+    return tw_sw(tw_row(tw_w(x, 0), r), 17 + route, answer);
+}
+
+fn tw_give_all(x: i64, j: i64, answer: i64) -> i64 {
+    let mut r: i64 = tw_w(j, 0);
+    while r < tw_w(j, 0) + tw_w(j, 1) {
+        tw_give(x, r, tw_w(j, 2), answer);
+        r = r + 1;
+    }
+    return 0;
+}
+
+// `status S`, or NOT_RUN for a status that says nothing.
+fn tw_status(x: i64, status: i64) -> i64 {
+    if tw_not_run(status) == 1 {
+        tw_sw(x, 8, tw_w(x, 8) + 1);
+        return tw_putn(tw_lit("NOT_RUN "), status);
+    }
+    let trap: i64 = tw_putn(tw_lit("trap "), status);
+    if tw_trap_ok(tw_w(trap, 0), tw_w(trap, 1)) == 1 {
+        return trap;
+    }
+    return tw_putn(tw_lit("status "), status);
+}
+
+// The words of the compiler, or of the tests when there was no compiler.
+fn tw_words_of(j: i64) -> i64 {
+    let log: i64 = tw_load(tw_file(tw_w(j, 4), "log"));
+    if log == 0 {
+        return tw_load(tw_file(tw_w(j, 4), "out"));
+    }
+    return log;
+}
+
+fn tw_job_of_some(x: i64, first: i64, count: i64, route: i64) -> i64 {
+    if count < 1 {
+        return 0;
+    }
+    return tw_job(x, first, count, route);
+}
+
+fn tw_halve(x: i64, j: i64) -> i64 {
+    let half: i64 = tw_w(j, 1) / 2;
+    tw_job(x, tw_w(j, 0), half, tw_w(j, 2));
+    return tw_job(x, tw_w(j, 0) + half, tw_w(j, 1) - half, tw_w(j, 2));
+}
+
+// The program was refused: a row that is alone, or whose function the compiler names, gets the
+// code and the others are tried again; else the group is halved. A compiler that refuses ends
+// with 1, 2 or 3; another status is a fault of the compiler, whatever it wrote.
+fn tw_was_refused(x: i64, j: i64, status: i64) -> i64 {
+    let first: i64 = tw_w(j, 0);
+    let count: i64 = tw_w(j, 1);
+    let route: i64 = tw_w(j, 2);
+    if status > 3 {
+        if count > 1 {
+            return tw_halve(x, j);
+        }
+        return tw_give(x, first, route, tw_putn(tw_lit("status "), status));
+    }
+    if count > 1 {
+        let named: i64 = tw_named_row(tw_w(x, 0), first, first + count, tw_words_of(j));
+        if named >= 0 {
+            tw_give(x, named, route, tw_refusal(tw_words_of(j)));
+            tw_job_of_some(x, first, named - first, route);
+            return tw_job_of_some(x, named + 1, first + count - named - 1, route);
+        }
+        return tw_halve(x, j);
+    }
+    tw_give(x, first, route, tw_refusal(tw_words_of(j)));
+    return 0;
+}
+
+// Runs the compiled program, again behind each row that ends it.
+fn tw_run_program(x: i64, j: i64) -> i64 {
+    let last: i64 = tw_w(j, 0) + tw_w(j, 1);
+    let route: i64 = tw_w(j, 2);
+    let folder: i64 = tw_w(j, 4);
+    let mut from: i64 = tw_w(j, 0);
+    while from < last {
+        let c: i64 = tw_lit("cd '");
+        tw_putb(c, folder);
+        tw_put(c, "' && echo ");
+        tw_putn(c, from);
+        tw_put(c, " | timeout -k 3 20 ./program >out 2>err");
+        let status: i64 = tw_sh(c);
+        let seen: i64 = tw_take(tw_w(x, 0), route, from, last, tw_load(tw_file(folder, "out")), 0);
+        if seen >= last {
+            // The end line was printed. Another status than 0 is a fault of the last row, and
+            // never the stop that a row may ask for.
+            if status != 0 {
+                tw_give(x, last - 1, route, tw_put(tw_status(x, status), " behind the end"))
+            }
+            from = last;
+        } else {
+            if seen < from {
+                // Not one row was shown: no answer for the rest.
+                if tw_not_run(status) == 1 {
+                    let answer: i64 = tw_status(x, status);
+                    while from < last {
+                        tw_give(x, from, route, answer);
+                        from = from + 1;
+                    }
+                }
+                from = last;
+            } else {
+                tw_ended(tw_row(tw_w(x, 0), seen), route, tw_status(x, status));
+                from = seen + 1;
+            }
+        }
+    }
+    return 0;
+}
+
+// A row that `mindc test` refused beside others is tried again alone: another row of the file
+// may be the reason.
+fn tw_alone(x: i64, first: i64, last: i64) -> i64 {
+    let mut r: i64 = first;
+    while r < last {
+        let got: i64 = tw_w(tw_row(tw_w(x, 0), r), 17);
+        if got != 0 {
+            if tw_starts(tw_w(got, 0), tw_w(got, 1), "refused ") == 1 {
+                tw_give(x, r, 0, 0);
+                tw_job(x, r, 1, 0)
+            }
+        }
+        r = r + 1;
+    }
+    return 0;
+}
+
+fn tw_finish(x: i64, j: i64) -> i64 {
+    let status: i64 = tw_end(tw_w(j, 3));
+    if tw_not_run(status) == 1 {
+        if tw_w(j, 1) > 1 && tw_w(x, 11) < tw_max_late() {
+            tw_sw(x, 11, tw_w(x, 11) + 1);
+            return tw_halve(x, j);
+        }
+        return tw_give_all(x, j, tw_status(x, status));
+    }
+    let route: i64 = tw_w(j, 2);
+    if route != 0 {
+        if status == 0 {
+            return tw_run_program(x, j);
+        }
+        return tw_was_refused(x, j, status);
+    }
+    let first: i64 = tw_w(j, 0);
+    let last: i64 = first + tw_w(j, 1);
+    if tw_refused_on(tw_row(tw_w(x, 0), first), 0) == 1 {
+        if status == 0 {
+            return tw_give(x, first, 0, tw_lit("accepted"));
+        }
+        return tw_was_refused(x, j, status);
+    }
+    let out: i64 = tw_load(tw_file(tw_w(j, 4), "out"));
+    if out == 0 {
+        return tw_was_refused(x, j, status);
+    }
+    if tw_find_lit(tw_w(out, 0), tw_w(out, 1), 0, "running 0 tests") >= 0 {
+        return tw_was_refused(x, j, status);
+    }
+    let mut seen: i64 = tw_take(tw_w(x, 0), 0, first, last, out, 1);
+    let failed: i64 = tw_failures(tw_w(x, 0), first, last, out);
+    if tw_tests_ended(tw_w(x, 0), first, last, out, failed, status) == 0 {
+        // The interpreter itself ended wrongly: that is the answer of the row that it showed last.
+        if seen >= last {
+            seen = last - 1;
+        }
+        if seen < first {
+            seen = first;
+        }
+        return tw_give(x, seen, 0, tw_put(tw_putn(tw_lit("status "), status), " at the end of the tests"));
+    }
+    if last - first > 1 {
+        tw_alone(x, first, last)
+    }
+    return 0;
+}
+
+// Runs every job; jobs that a refusal adds are run too.
+pub fn tw_run_all(x: i64) -> i64 {
+    let mut oldest: i64 = 0;
+    let mut go: i64 = 1;
+    while go == 1 {
+        while tw_room(x, oldest) == 1 {
+            tw_launch(x, tw_w(tw_w(x, 4), tw_w(x, 6)));
+            tw_sw(x, 6, tw_w(x, 6) + 1)
+        }
+        if oldest < tw_w(x, 6) {
+            tw_finish(x, tw_w(tw_w(x, 4), oldest));
+            oldest = oldest + 1;
+        } else {
+            go = 0;
+        }
+    }
+    return 0;
+}
+
+// 1 when a job waits and fewer than the allowed number run.
+fn tw_room(x: i64, oldest: i64) -> i64 {
+    if tw_w(x, 6) >= tw_w(x, 5) {
+        return 0;
+    }
+    if tw_w(x, 6) - oldest >= tw_w(x, 3) {
+        return 0;
+    }
+    return 1;
+}
+
+// The groups of each route: up to 40 rows that this route answers, or one that it refuses.
+pub fn tw_plan(x: i64) -> i64 {
+    let mut route: i64 = 0;
+    while route < 3 {
+        tw_plan_route(x, route);
+        route = route + 1;
+    }
+    return 0;
+}
+
+fn tw_plan_route(x: i64, route: i64) -> i64 {
+    let l: i64 = tw_w(x, 0);
+    let most: i64 = tw_w(x, 9);
+    let mut r: i64 = 0;
+    while r < tw_w(l, 1) {
+        let mut n: i64 = 1;
+        if tw_refused_on(tw_row(l, r), route) + tw_by_itself(tw_row(l, r)) == 0 {
+            while tw_joins(l, r + n, n, most, route) == 1 {
+                n = n + 1;
+            }
+        }
+        tw_job(x, r, n, route);
+        r = r + n;
+    }
+    return 0;
+}
+
+fn tw_joins(l: i64, r: i64, n: i64, most: i64, route: i64) -> i64 {
+    if n >= most {
+        return 0;
+    }
+    if r >= tw_w(l, 1) {
+        return 0;
+    }
+    if tw_by_itself(tw_row(l, r)) == 1 {
+        return 0;
+    }
+    return 1 - tw_refused_on(tw_row(l, r), route);
+}

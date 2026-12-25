@@ -100,6 +100,13 @@ const BIMAP_ATTR: &str = "bimap";
 /// expansion skip the enum before validation, silently suppressing the derive.
 const GENERATED_MARKER: &str = "__bimap_generated";
 
+mod items;
+
+/// Is `attr` the stamp of a function that the derive made?
+pub(crate) fn is_made(attr: &Attribute) -> bool {
+    attr.name == GENERATED_MARKER
+}
+
 /// Expand every `#[bimap]` enum in `module` in place, appending the three
 /// derived functions per enum. Returns the collected validation diagnostics
 /// (empty ⇒ success). An enum with ANY violation does not expand (fail-closed).
@@ -118,7 +125,8 @@ pub(crate) fn expand_bimap(
     // only this scan (the same cost class as the shipped per-fn `is_test`
     // scan). No allocation, no synthesis, byte-identical emission for every
     // non-user.
-    if !module.items.iter().any(|it| {
+    let items = items::flat(&module.items);
+    if !items.iter().any(|it| {
         matches!(it, Node::EnumDef { attrs, .. } if has_attr(attrs, BIMAP_ATTR))
             || matches!(it, Node::Const { attrs, .. } if has_attr(attrs, BIMAP_ATTR))
     }) {
@@ -140,7 +148,7 @@ pub(crate) fn expand_bimap(
     // E2017–E2021 validation, silently suppressing the whole derive. Reject it
     // fail-loud rather than route it into `generated_fn_names`.
     let mut forged: Vec<(String, Span)> = Vec::new();
-    for it in &module.items {
+    for it in &items {
         if let Node::FnDef(fd, span) = it {
             if has_attr(&fd.attrs, GENERATED_MARKER) {
                 forged.push((fd.name.clone(), *span));
@@ -173,14 +181,14 @@ pub(crate) fn expand_bimap(
 
     let mut diags: Vec<PrettyDiagnostic> = Vec::new();
     let mut synthesized: Vec<Node> = Vec::new();
-    // Item indices of successfully-expanded `#[bimap]` consts. A validated
+    // Where each successfully-expanded `#[bimap]` const starts. A validated
     // const pair-table is CONSUMED by the expansion (its only purpose is to
     // feed the derive; an array-of-tuples const has no independent lowering).
     // A table that fails validation is kept — the returned diagnostics abort
     // the compile before lowering ever sees it (fail-closed).
-    let mut expanded_const_idx: Vec<usize> = Vec::new();
+    let mut consumed = std::collections::BTreeSet::new();
 
-    for (item_idx, item) in module.items.iter().enumerate() {
+    for &item in &items {
         // Phase 3 — `#[bimap]` const pair-table (string↔string / number↔string).
         if let Node::Const {
             name,
@@ -205,7 +213,7 @@ pub(crate) fn expand_bimap(
             ) {
                 Ok(mut fns) => {
                     synthesized.append(&mut fns);
-                    expanded_const_idx.push(item_idx);
+                    consumed.insert(span.start());
                 }
                 Err(mut ds) => diags.append(&mut ds),
             }
@@ -406,15 +414,7 @@ pub(crate) fn expand_bimap(
 
     // Consume the successfully-expanded const tables (declaration order is a
     // pure function of the source, so the retained item order is too).
-    if !expanded_const_idx.is_empty() {
-        let mut idx = 0usize;
-        module.items.retain(|_| {
-            let keep = !expanded_const_idx.contains(&idx);
-            idx += 1;
-            keep
-        });
-    }
-
+    items::remove(&mut module.items, &consumed);
     module.items.append(&mut synthesized);
 
     // Deterministic emission: all violations across the module sorted by span

@@ -19,12 +19,12 @@
 //! - this file: the printer state, the comments, the module.
 //! - `items`: declarations. `stmts`: blocks and control flow. `exprs`: expressions.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use super::guard::Parsed;
 use crate::ast::{Module, Node};
 use crate::parser::directives::{active_set, directive_of};
-use crate::parser::{TriviaKind, TriviaStream};
+use crate::parser::{TriviaKind, TriviaStream, is_part};
 use crate::project::MindcraftFormatConfig;
 use crate::type_checker::nerve_walk::any;
 
@@ -104,6 +104,10 @@ struct Printer<'a> {
     trivia: TriviaMap,
     /// Last trivia line we've already consumed, to avoid double-emit.
     last_trivia_line: usize,
+    /// The parts of the place of the next compound assignment that the parser gave a name.
+    parts: BTreeMap<String, Node>,
+    /// The next node is a statement: nothing reads its value. `exprs::emit` takes it.
+    is_statement: bool,
 }
 
 impl Printer<'_> {
@@ -166,11 +170,20 @@ pub(super) fn print_module(parsed: &Parsed, cfg: &MindcraftFormatConfig, src: &s
         trivia: TriviaMap::build(trivia, &lines),
         lines,
         last_trivia_line: 0,
+        parts: BTreeMap::new(),
+        is_statement: false,
     };
     for (idx, item) in module.items.iter().enumerate() {
+        if p.keeps_part(item) {
+            continue;
+        }
         p.emit_trivia_before(item.span_start());
+        p.is_statement = true;
         exprs::emit(&mut p, item);
-        p.end_without_separator(item, module.items.get(idx + 1));
+        p.end_without_separator(
+            item,
+            module.items[idx + 1..].iter().find(|next| !is_part(next)),
+        );
     }
     // Comments after the last item, or those of a file with no item.
     p.emit_trivia_to_line(src.lines().count());
@@ -184,6 +197,19 @@ pub(super) fn print_module(parsed: &Parsed, cfg: &MindcraftFormatConfig, src: &s
 }
 
 impl Printer<'_> {
+    /// Is `stmt` a `let` that the parser made? It holds a part of the place of the next
+    /// statement, and the part prints where its name stands.
+    fn keeps_part(&mut self, stmt: &Node) -> bool {
+        let Node::Let { name, value, .. } = stmt else {
+            return false;
+        };
+        let part = is_part(stmt);
+        if part {
+            self.parts.insert(name.clone(), (**value).clone());
+        }
+        part
+    }
+
     /// End `node`, a statement or an item that is printed with no `;`. The `;` comes when the
     /// next one starts with a mark that would continue it: `a` and `-b` are not `a - b`.
     fn end_without_separator(&mut self, node: &Node, next: Option<&Node>) {
@@ -199,7 +225,13 @@ impl Printer<'_> {
             let next = &self.code[self.start(n)..];
             // `module m` with no braces, and then a block.
             let opens = text.starts_with("module") && !text.ends_with('}') && next.starts_with('{');
-            opens || is_open && next.starts_with(['-', '&', '|'])
+            // `if a { }; { … }` keeps its `;`: without it `a { }` may be a record (`parser::head`).
+            let body = text.strip_suffix('}').unwrap_or_default();
+            let empty = body.trim_end().ends_with('{');
+            let goes_on = next.starts_with(['{', '-', '&', '[']);
+            opens
+                || is_open && next.starts_with(['-', '&', '|'])
+                || empty && goes_on && self.ends_with_separator(node)
         });
         self.push(if continues { ";\n" } else { "\n" });
     }

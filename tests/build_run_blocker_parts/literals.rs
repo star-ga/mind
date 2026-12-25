@@ -69,12 +69,11 @@ fn lit_write_faults_mlir() {
 }
 
 // ---------------------------------------------------------------------------
-// STRLIT-RODATA (C6, header) — the HEADER of a literal is read-only too. The
-// store goes through a pointer LLVM cannot prove points at the header (the
-// callee takes the address from a runtime `pick`), so it cannot delete the
-// store as dead; with a writable header global this program would exit 7. The
-// control picks an OWNED String: the same store is legal and the program exits 7
-// (its `cap` is the stored word) after printing the marker.
+// STRLIT-RODATA (C6, header) — a store that can reach the header of a literal
+// goes into a new record of that evaluation (memory.md: each evaluation of a
+// literal makes a new record), so the program exits with the stored word and an
+// equal literal keeps its own. The bytes stay read-only (`lit_write_faults_mlir`).
+// The control picks an OWNED String: the same store, the same exit.
 // ---------------------------------------------------------------------------
 
 #[cfg(unix)]
@@ -85,14 +84,13 @@ fn header_poke_program(pick_literal: bool) -> String {
         ("s", "o", "o")
     };
     format!(
-        "import std.string;\n\nfn pick(a: i64, b: i64, c: i64) -> i64 {{\n    if c > 5 {{\n        return a;\n    }}\n    return b;\n}}\n\nfn poke(h: i64) -> i64 {{\n    __mind_store_i64(h + 16, 7);\n    return 0;\n}}\n\nfn main() -> i64 {{\n    let s: String = \"hdr\";\n    let o: String = string_push_byte(string_new(), 97);\n    print(\"marker\");\n    poke(pick({a}, {b}, __mind_argc()));\n    return string_cap({ret});\n}}\n"
+        "import std.string;\n\nfn pick(a: i64, b: i64, c: i64) -> i64 {{\n    if c > 5 {{\n        return a;\n    }}\n    return b;\n}}\n\nfn poke(h: i64) -> i64 {{\n    __mind_store_i64(h + 16, 7);\n    return 0;\n}}\n\nfn main() -> i64 {{\n    let s: String = \"hdr\";\n    let o: String = string_push_byte(string_new(), 97);\n    print(\"marker\");\n    poke(pick({a}, {b}, __mind_argc()));\n    let t: String = \"hdr\";\n    return string_cap({ret}) + string_cap(t);\n}}\n"
     )
 }
 
 #[cfg(unix)]
 #[test]
-fn lit_header_write_faults_mlir() {
-    use std::os::unix::process::ExitStatusExt;
+fn lit_header_write_goes_into_a_record_of_its_own_mlir() {
     let (build, _td, artifact) = build_project(&header_poke_program(true), "hdr_store");
     assert!(build.status.success(), "{}", output_text(&build));
     let run = Command::new(&artifact).output().expect("run");
@@ -102,13 +100,7 @@ fn lit_header_write_faults_mlir() {
         "the store must be reached: {}",
         output_text(&run)
     );
-    assert_eq!(
-        run.status.signal(),
-        Some(11),
-        "a store into a literal's header must die by SIGSEGV (exit code {:?}): {}",
-        run.status.code(),
-        output_text(&run)
-    );
+    assert_eq!(run.status.code(), Some(7), "{}", output_text(&run));
     // Control: the same store through an owned String's header is legal.
     let (cb, _td2, ctl) = build_project(&header_poke_program(false), "hdr_store_owned");
     assert!(cb.status.success(), "{}", output_text(&cb));
@@ -119,7 +111,7 @@ fn lit_header_write_faults_mlir() {
 
 // ---------------------------------------------------------------------------
 // STRLIT-RODATA (C5) — an empty literal at run time: len 0, cap 0, a 0-byte read,
-// and a push onto it grows into an owned copy. A non-empty literal is the control
+// and a push onto it gives the record a buffer of its own. A non-empty literal is the control
 // (len 2, cap 0, first byte 'a').
 // ---------------------------------------------------------------------------
 
@@ -130,8 +122,9 @@ fn lit_empty_runtime_mlir() {
     let (build, _td, artifact) = build_project(src, "empty_lit");
     assert!(build.status.success(), "{}", output_text(&build));
     let run = Command::new(&artifact).output().expect("run");
-    // 7 + 0 (len) + 0 (cap) + 0 (no byte read) + 10 (pushed copy len 1) + 2 + 0 + 0
-    assert_eq!(run.status.code(), Some(19), "{}", output_text(&run));
+    // The push changes the record of `e`, and `g` is that record:
+    // 7 + 1 (len) + 16 (cap of the new buffer) + 0 (no byte read) + 10 + 2 + 0 + 0
+    assert_eq!(run.status.code(), Some(36), "{}", output_text(&run));
 }
 
 // ---------------------------------------------------------------------------
@@ -229,14 +222,17 @@ fn arg_loop_program(alloc_each_turn: bool) -> String {
     )
 }
 
-/// The `func.call @<callee>` lines whose callee name holds `alloc`.
+/// The `func.call @<callee>` lines whose callee name holds `alloc`, and those
+/// that make a record for a literal (`__mind_string_record`).
 #[cfg(target_os = "linux")]
 fn allocator_call_lines(mlir: &str) -> Vec<&str> {
     mlir.lines()
         .filter(|l| {
-            l.split("func.call @")
-                .nth(1)
-                .is_some_and(|rest| rest.split('(').next().is_some_and(|c| c.contains("alloc")))
+            l.split("func.call @").nth(1).is_some_and(|rest| {
+                rest.split('(')
+                    .next()
+                    .is_some_and(|c| c.contains("alloc") || c == "__mind_string_record")
+            })
         })
         .collect()
 }

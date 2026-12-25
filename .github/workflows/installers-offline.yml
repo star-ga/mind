@@ -1,0 +1,119 @@
+name: Installers (offline)
+
+# Runs scripts/install.sh against a stub archive with no network: a stand-in curl
+# first on PATH serves the archive and a checksum file that each case chooses, or
+# fails the checksum request with a curl exit code. It checks that the installer
+# installs only on a matching SHA-256, stops on a checksum file it cannot fetch
+# (MIND_ALLOW_UNVERIFIED=1 passes only a 404) and on a bad tag, and runs no command when the script it reads on
+# standard input is cut off at any line (the `curl ... | sh` form).
+#
+# installers.yml tests the published release; this workflow needs no release.
+# It is not in .github/required-ci-jobs.tsv, like installers.yml.
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'scripts/install.sh'
+      - '.github/workflows/installers-offline.yml'
+  pull_request:
+    paths:
+      - 'scripts/install.sh'
+      - '.github/workflows/installers-offline.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    name: install.sh offline (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # No run history yet. The cap only ends a hung step; nothing here downloads.
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-24.04, macos-15 ]
+    env:
+      # neutralize proxies
+      http_proxy: ""
+      https_proxy: ""
+      no_proxy: ""
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # run_gate-exempt: scripts/install.sh - the installer is the product under test, not a gate; it prints no asserted=N line and the cases of this step decide the verdict
+      - name: install.sh installs only a verified archive and runs nothing when cut off
+        # The first case (a matching checksum) is the positive control of every
+        # refusal, and the full script on standard input is the positive control of
+        # the cut-off cases: both must install and call curl.
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/offline"
+          mkdir -p "$t/src" "$t/stub"
+          printf '#!/bin/sh\necho "mind 0.0.0"\n' > "$t/src/mindc"
+          chmod +x "$t/src/mindc"
+          tar -czf "$t/asset.tar.gz" -C "$t/src" mindc
+          if command -v sha256sum >/dev/null 2>&1; then good=$(sha256sum "$t/asset.tar.gz"); else good=$(shasum -a 256 "$t/asset.tar.gz"); fi
+          good="${good%% *}  asset.tar.gz"
+          cat > "$t/stub/curl" <<'STUB'
+          #!/bin/sh
+          out=""; url=""; form=""
+          while [ "$#" -gt 0 ]; do
+            case "$1" in -o) out="$2"; shift 2 ;; -w) form="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac
+          done
+          printf '%s\n' "$url" >> "$T/curl.log"
+          case "$url" in
+            *.sha256) code=200; case "$SUM" in fail*) exit "${SUM#fail}" ;; http*) code="${SUM#http}" ;; esac
+              printf '%s\n' "$SUM" > "$out"; [ -z "$form" ] || printf '%s' "$code" ;;
+            *) cp "$T/asset.tar.gz" "$out" ;;
+          esac
+          STUB
+          chmod +x "$t/stub/curl"
+          n=0; fails=0
+          # check <ok|refuse> <checksum file text, httpN for a status, or failN for an exit code of curl> [VAR=value ...]
+          check() {
+            want=$1; sum=$2; shift 2; n=$((n + 1)); dir="$t/inst-$n"
+            if env PATH="$t/stub:$PATH" T="$t" SUM="$sum" MIND_VERSION=v0.0.0 MIND_INSTALL_DIR="$dir" "$@" \
+                sh scripts/install.sh > "$t/out-$n" 2>&1; then rc=0; else rc=$?; fi
+            got=refuse; [ "$rc" -eq 0 ] && [ -x "$dir/mindc" ] && got=ok
+            if [ "$got" = "$want" ]; then echo "PASS case $n: $want (SUM=$sum $*)"; else
+              cat "$t/out-$n"; echo "FAIL case $n: wanted $want, got rc=$rc (SUM=$sum $*)"; fails=$((fails + 1)); fi
+          }
+          zeros=0000000000000000000000000000000000000000000000000000000000000000
+          check ok "$good"
+          check refuse "$zeros  asset.tar.gz"
+          check refuse ""
+          check refuse "not-a-hash  asset.tar.gz"
+          check refuse http404
+          check refuse http500
+          check refuse fail7
+          check ok http404 MIND_ALLOW_UNVERIFIED=1
+          check refuse http500 MIND_ALLOW_UNVERIFIED=1
+          check refuse fail7 MIND_ALLOW_UNVERIFIED=1
+          check refuse "$good" MIND_VERSION=../../other/releases/download/v1
+          check refuse "$good" "MIND_VERSION=v1 x"
+          check refuse "$zeros  asset.tar.gz" MIND_ALLOW_UNVERIFIED=1
+          # Cut-off script on standard input: no prefix of whole lines may call curl.
+          total=$(($(wc -l < scripts/install.sh)))
+          k=1
+          while [ "$k" -le "$total" ]; do
+            : > "$t/curl.log"; dir="$t/cut-$k"
+            head -n "$k" scripts/install.sh > "$t/cut.sh"
+            env PATH="$t/stub:$PATH" T="$t" SUM="$good" MIND_VERSION=v0.0.0 MIND_INSTALL_DIR="$dir" \
+              sh < "$t/cut.sh" > /dev/null 2>&1 || true
+            ran=no; [ -s "$t/curl.log" ] && ran=yes
+            if [ "$k" -lt "$total" ] && [ "$ran" = yes ]; then
+              echo "FAIL: the first $k of $total lines on standard input called curl"; fails=$((fails + 1)); break
+            fi
+            if [ "$k" -eq "$total" ] && { [ "$ran" = no ] || [ ! -x "$dir/mindc" ]; }; then
+              echo "FAIL: the whole script on standard input did not install (control)"; fails=$((fails + 1))
+            fi
+            k=$((k + 1))
+          done
+          [ "$fails" -eq 0 ] || { echo "FAIL: $fails check(s) failed"; exit 1; }
+          echo "PASS: $n install cases and $total cut-off prefixes"

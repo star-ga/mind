@@ -7,10 +7,12 @@
 //! A parameter of type `T`, `array<T>` or `Option<T>` gives `T`. An argument that is a plain
 //! literal gives it only when no other argument does.
 
-use super::ty::{HOLE, OPEN, Ty};
+pub(crate) use super::ty::HOLE;
+use super::ty::{OPEN, Ty};
 use crate::ast::TypeAnn;
+use crate::eval::lower::generic_instance::substitute;
 
-pub(super) type Given<'a> = Vec<(&'a String, TypeAnn)>;
+pub(crate) type Given<'a> = Vec<(&'a String, TypeAnn)>;
 
 pub(super) fn given<'a>(names: &'a [String], params: &[TypeAnn], types: &[Ty]) -> Given<'a> {
     let mut found = Vec::new();
@@ -24,17 +26,24 @@ pub(super) fn given<'a>(names: &'a [String], params: &[TypeAnn], types: &[Ty]) -
     found
 }
 
-fn meet<'a>(param: &TypeAnn, ty: &TypeAnn, names: &'a [String], found: &mut Given<'a>) {
+/// Each name of `names` in `param` gets the part of `ty` that stands there.
+pub(crate) fn meet<'a>(param: &TypeAnn, ty: &TypeAnn, names: &'a [String], found: &mut Given<'a>) {
     match (param, ty) {
         (_, TypeAnn::Named(part)) if part == HOLE || part == OPEN => {}
         (TypeAnn::Named(name), _) => {
-            if let Some(name) = names.iter().find(|known| *known == name)
-                && found.iter().all(|(known, _)| *known != name)
-            {
-                found.push((name, ty.clone()));
+            if let Some(name) = names.iter().find(|known| *known == name) {
+                if found.iter().all(|(known, _)| *known != name) {
+                    found.push((name, ty.clone()));
+                }
             }
         }
         (TypeAnn::Ref { target, .. }, _) => meet(target, ty, names, found),
+        // An array literal has the type `array<T>` where a `[T; N]` is wanted.
+        (TypeAnn::Array { element, .. }, TypeAnn::Generic { name, args }) if name == "array" => {
+            if let [of] = args.as_slice() {
+                meet(element, of, names, found);
+            }
+        }
         (_, TypeAnn::Ref { target, .. }) => meet(param, target, names, found),
         (
             TypeAnn::Array { element, .. } | TypeAnn::Slice { element, .. },
@@ -62,21 +71,10 @@ fn meet<'a>(param: &TypeAnn, ty: &TypeAnn, names: &'a [String], found: &mut Give
 }
 
 /// `ty` with each type parameter of `names` replaced by its type, or by a hole without one.
-pub(super) fn replace(ty: &TypeAnn, names: &[String], given: &Given) -> TypeAnn {
-    let of = |ty: &TypeAnn| replace(ty, names, given);
-    let mut out = ty.clone();
-    match &mut out {
-        TypeAnn::Named(name) if names.contains(name) => {
-            let found = given.iter().find(|(known, _)| *known == name);
-            out = found.map_or_else(|| TypeAnn::Named(HOLE.to_string()), |(_, ty)| ty.clone());
-        }
-        TypeAnn::Array { element: part, .. }
-        | TypeAnn::Slice { element: part, .. }
-        | TypeAnn::Ref { target: part, .. } => **part = of(part),
-        TypeAnn::Generic { args: parts, .. } | TypeAnn::Tuple { elements: parts } => {
-            parts.iter_mut().for_each(|part| *part = of(part));
-        }
-        _ => {}
-    }
-    out
+pub(crate) fn replace(ty: &TypeAnn, names: &[String], given: &Given) -> TypeAnn {
+    substitute(ty, &|name| {
+        let hole = names.iter().any(|known| known == name);
+        let found = given.iter().find(|(known, _)| *known == name);
+        hole.then(|| found.map_or_else(|| TypeAnn::Named(HOLE.to_string()), |(_, ty)| ty.clone()))
+    })
 }

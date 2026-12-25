@@ -295,11 +295,11 @@ pub fn const_find_from(toks: Vec, buf: i64, pos: i64, nlo: i64, nhi: i64) -> i64
 """
 
 
-def stack_consts() -> tuple[int, int, int]:
-    """(bytes per token, bytes per longest-token unit, base) of nb_stack_short."""
+def stack_consts() -> dict[str, int]:
+    """The constants of the token budget (nb_stack_budget.mind) by name."""
     text = STACK_PART.read_text()
-    return tuple(int(re.search(rf"pub fn {name}\(\) -> i64 \{{\n +(\d+)\n\}}", text).group(1))
-                 for name in ("nb_stack_tok_bytes", "nb_stack_len_bytes", "nb_stack_base"))
+    return {name: int(re.search(rf"pub fn nb_{name}\(\) -> i64 \{{\n +(\d+)\n\}}", text).group(1))
+            for name in ("stack_tok_bytes", "stack_len_bytes", "stack_base", "user_tok_bytes", "std_tok_bytes")}
 
 
 def token_stats(src: bytes) -> tuple[int, int]:
@@ -313,17 +313,34 @@ def token_stats(src: bytes) -> tuple[int, int]:
     return count, longest
 
 
-def stack_budget(src: bytes) -> tuple[int, int]:
-    """(tokens, stack bytes nb_stack_short budgets for `src`): the bound a row measures against."""
-    per_tok, per_len, base = stack_consts()
-    count, longest = token_stats(src)
-    return count, count * per_tok + longest * per_len + base
+def std_share() -> int:
+    """Stack bytes that the bounded compiler keeps for the std text in front (nb_std_stack_share)."""
+    return (BOUNDED[1] - stack_consts()["stack_base"]) // 20
 
 
-def stack_token_limit(longest: int = 8) -> int:
-    """Most tokens the per-token rule admits on the bounded stack."""
-    per_tok, per_len, base = stack_consts()
-    return (BOUNDED[1] - base - longest * per_len) // per_tok
+def std_token_budget(std: bytes) -> tuple[int, int]:
+    """(tokens of the std text, the most tokens that its own part of the bounded stack holds)."""
+    c = stack_consts()
+    count, longest = token_stats(std)
+    return count - 1, (std_share() - longest * c["stack_len_bytes"]) // c["std_tok_bytes"]
+
+
+def stack_budget(src: bytes, lo: int) -> tuple[int, int]:
+    """(tokens, stack bytes nb_stack_short budgets for the std text src[:lo] and the user text src[lo:]):
+    the bound a row measures against."""
+    c = stack_consts()
+    count, longest = token_stats(src[lo:])
+    return token_stats(src)[0], (c["stack_base"] + std_share() + count * c["user_tok_bytes"]
+                                 + longest * c["stack_len_bytes"])
+
+
+def stack_token_limit(longest: int = 8, std: bool = True) -> int:
+    """Most user tokens (incl. EOF) that the bounded stack admits; std False: with no std text in front."""
+    c = stack_consts()
+    room = BOUNDED[1] - c["stack_base"] - longest * c["stack_len_bytes"]
+    if std:
+        return (room - std_share()) // c["user_tok_bytes"]
+    return room // c["stack_tok_bytes"]
 
 
 def traced(compiler: pathlib.Path, image: bytes, td: pathlib.Path, name: str):
@@ -445,18 +462,19 @@ def stack_rows(argv: list[str]) -> int:
       unknown-item  one unrecognized top-level item as long as the limit allows
       inert-attrs   stacked `#[inline]` lines on one fn, as many as the limit allows
       semis         top-level `;` items, as many as the limit allows
-    must be > 0 and <= the budget nb_stack_short gives that program (tokens x
-    per-token bytes + longest token x per-unit bytes + base, constants read from
-    nb_stack_budget.mind); and two mutants of the compiler source must each turn
+    must be > 0 and <= the budget nb_stack_short gives that program (base + the part of the
+    std text + user tokens x per-token bytes + longest user token x per-unit bytes, constants
+    read from nb_stack_budget.mind); the std text in front must fit its own part (std-text); and two mutants of the compiler source must each turn
     a row red: `recursive-walk` (growth25 passes its budget or dies) and
     `no-precheck` (the 4 MB identifier dies by a signal, not rc 3)."""
     from _cf_giant import long_token_program
     combined, stdin_v1, user_lo = build_seed()
     std = combined[:user_lo]
-    std_tokens = token_stats(std)[0] - 1
+    std_tokens, std_most = std_token_budget(std)
     limit = stack_token_limit()
-    print(f"stack-budget rows (stack={BOUNDED[1]} B, constants {stack_consts()}, per-token limit {limit} tokens, "
-          f"std seed {std_tokens} tokens)")
+    print(f"stack-budget rows (stack={BOUNDED[1]} B, constants {stack_consts()}, limit {limit} user tokens, "
+          f"std text {std_tokens} of {std_most} tokens)")
+    report(std_tokens <= std_most, "stack/std-text", f"{std_tokens} tokens <= its own budget {std_most}")
     with tempfile.TemporaryDirectory() as tdn:
         td = pathlib.Path(tdn)
         if "--compiler" in argv:
@@ -468,7 +486,7 @@ def stack_rows(argv: list[str]) -> int:
             return v2_header() + struct.pack("<qq", lo, len(src)) + src
 
         def row(name: str, src: bytes, lo: int, want_rc: int | None, exe=compiler, run_to: int | None = None) -> tuple:
-            tokens, budget = stack_budget(src)
+            tokens, budget = stack_budget(src, lo)
             rc, out, err, hw = traced(exe, compiler_feed(image(src, lo), exe), td, name.replace("/", "_"))
             ok = rc >= 0 and 0 < hw <= budget and (want_rc is None or rc == want_rc)
             ran = None
@@ -491,9 +509,9 @@ def stack_rows(argv: list[str]) -> int:
         def fns(count: int) -> bytes:
             return "".join(f"fn zq{k}() -> i64 {{ 0 }}\n" for k in range(count)).encode() + b"fn main() -> i64 { 7 }\n"
 
-        room = limit - STACK_SLACK - std_tokens - 16
+        room = limit - STACK_SLACK - 16
         row("stack/limit-user", std + fns(room // 9), user_lo, 0, run_to=7)
-        over = std + fns((limit + STACK_SLACK - std_tokens) // 9 + 1)
+        over = std + fns((limit + STACK_SLACK) // 9 + 1)
         rc, out, err, hw = traced(compiler, image(over, user_lo), td, "beyond")
         report(rc == 3 and out == b"" and b"stack budget" in err, "stack/beyond",
                f"{token_stats(over)[0]} tokens: rc={rc} out={len(out)} B stderr={err[:80]!r}")
@@ -515,7 +533,7 @@ def stack_rows(argv: list[str]) -> int:
                 continue
             bad = write_exec(td, f"mutant_{kind}.elf", out)
             if kind == "recursive-walk":
-                tokens, budget = stack_budget(grown)
+                tokens, budget = stack_budget(grown, user_lo)
                 rc, out, err, hw = traced(bad, compiler_feed(image(grown, user_lo), bad), td, "mutant_walk_run")
                 report(rc < 0 or hw > budget, f"stack/mutant-{kind}",
                        f"KILLED iff growth25 leaves its budget: rc={rc} high-water={hw} B, budget {budget} B")

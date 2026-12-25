@@ -6,7 +6,7 @@
 //! line and exits 70.
 //!
 //! For each trap cause the runtime has (an allocator NULL at a runtime caller, a
-//! forged record with len > cap, a size overflow in a growth and in
+//! growth or a copy that no memory can hold, a size overflow in
 //! `__mind_vec_zeroed`) the harness checks, over three runs of one binary:
 //!  - the exit status is exactly 70 (a signal is a failure, not a status),
 //!  - stderr is exactly `error: runtime allocation trap` and one newline
@@ -16,7 +16,8 @@
 //!
 //! Each mutant of the trap (the write dropped, one byte of the line changed, the
 //! line sent to stdout, the exit code changed) turns the sweep red on every case.
-//! The direct contract of `__mind_alloc` (0, no output) is checked beside it.
+//! The direct contract of `__mind_alloc` (0, no output) is checked beside it, and
+//! that a record that cannot be real ends with 77 and no output (BOUNDS).
 //! A case that requests more than the address-space cap first proves the cap: a
 //! probe above it must fail. A host where the probe gets memory gives status
 //! `NO_CAP` with a proof and no request above the cap: a failure on Linux, a lost
@@ -81,7 +82,7 @@ int main(int argc, char **argv) {
     setrlimit(RLIMIT_CORE, &nocore);
     if (argc < 2) return 2;
     const char *m = argv[1];
-    int64_t h = ((int64_t)1 << 60) + 1, big = ((int64_t)1 << 62) + 1;
+    int64_t h = ((int64_t)1 << 60) + 1, big = ((int64_t)1 << 62) + 1, top = INT64_MAX / 16;
     volatile int64_t r = 0;
     if (IS("quiet")) {
         int64_t v = vec_new();
@@ -108,9 +109,15 @@ int main(int argc, char **argv) {
     else if (IS("vp_len_neg")) vec_push(r3(B(), -1, 4), 7);
     else if (IS("mi_len_gt_cap")) map_insert(r4(B(), B(), 5, 4), 1, 2);
     else if (IS("ps_len_gt_cap")) string_push_str(r3(B(), 100, 16), r3(B(), 0, 0));
-    else if (IS("vp_cap_huge")) vec_push(r3(0, h, h), 7);
-    else if (IS("mi_cap_huge")) map_insert(r4(0, 0, h, h), 1, 2);
+    else if (IS("vp_cap_huge")) vec_push(r3(B(), h, h), 7);
+    else if (IS("mi_cap_huge")) map_insert(r4(B(), B(), h, h), 1, 2);
     else if (IS("ps_sum_wrap")) string_push_str(r3(B(), (int64_t)1 << 62, 0), r3(B(), big + 7, big + 7));
+    else if (IS("vg_end")) r = vec_get(r3(B(), 1, 8), 1);
+    else if (IS("vp_grow_top")) vec_push(r3(B(), top, top), 7);
+    else if (IS("mi_grow_top")) map_insert(r4(B(), B(), top, top), 1, 2);
+    else if (IS("sb_grow_top")) string_push_byte(r3(B(), big, big), 'x');
+    else if (IS("ps_grow_top")) string_push_str(r3(B(), big, big), r3(B(), 16, 16));
+    else if (IS("split_len")) string_split(r3(B(), INT64_MAX, 0), r3(0, 0, 0));
 #ifdef NULLINJ
     else if (IS("vec_new")) { ARM(); r = __mind_load_i64(vec_new() + 8); }
     else if (IS("vec_push_grow")) { int64_t v = vec_new(); for (int i = 0; i < 4; i++) vec_push(v, i); ARM(); vec_push(v, 5); }
@@ -126,13 +133,20 @@ int main(int argc, char **argv) {
 /// (cause, harness args) of the cases that need no allocator injection.
 #[rustfmt::skip]
 const PORTABLE: &[(&str, &[&str])] = &[
-    ("len > cap (vec)", &["vp_len_gt_cap"]), ("len < 0 (vec)", &["vp_len_neg"]),
-    ("len > cap (map)", &["mi_len_gt_cap"]), ("len > cap (string)", &["ps_len_gt_cap"]),
-    ("grow cap overflow (vec)", &["vp_cap_huge"]), ("grow cap overflow (map)", &["mi_cap_huge"]),
-    ("grow sum overflow (string)", &["ps_sum_wrap"]),
+    ("growth above all memory (vec)", &["vp_grow_top"]), ("growth above all memory (map)", &["mi_grow_top"]),
+    ("growth above all memory (string byte)", &["sb_grow_top"]), ("growth above all memory (string)", &["ps_grow_top"]),
+    ("copy above all memory (split)", &["split_len"]),
     ("vec_zeroed size overflow 2^60+1", &["vec_zeroed", "0x1000000000000001"]),
     ("vec_zeroed size overflow 2^61+1", &["vec_zeroed", "0x2000000000000001"]),
+    ("vec_zeroed size overflow 2^62+1", &["vec_zeroed", "0x4000000000000001"]),
+    ("vec_zeroed size overflow 3*2^61+1", &["vec_zeroed", "0x6000000000000001"]),
     ("vec_zeroed over the address cap", ABOVE_CAP),
+];
+
+/// Harness args of the bounds trap: an index, a record or a size sum outside its range.
+#[rustfmt::skip]
+const BOUNDS: &[&str] = &[
+    "vg_end", "vp_len_gt_cap", "vp_len_neg", "mi_len_gt_cap", "ps_len_gt_cap", "vp_cap_huge", "mi_cap_huge", "ps_sum_wrap",
 ];
 
 /// The cases where the first allocator call returns NULL (Linux, `--wrap`).
@@ -276,6 +290,19 @@ fn the_trap_prints_one_fixed_line_and_exits_70_on_every_cause() {
     let (red, lost) = sweep(&bin, cfg!(target_os = "linux"));
     assert_eq!(red, Vec::<String>::new(), "ran={}", case_count() - lost);
     assert!(lost <= 1, "only the case above the cap can be lost: {lost}");
+    // The bounds trap: status 77, only the marker on stdout; an index has its line
+    // on stderr, a record that cannot be real has none.
+    for case in BOUNDS {
+        let bounds = Seen {
+            code: Some(77),
+            out: MARKER.to_vec(),
+            err: match *case {
+                "vg_end" => b"error[E6001]: index out of bounds\n".to_vec(),
+                _ => vec![],
+            },
+        };
+        assert_eq!(once(&bin, &[case]), bounds, "{case}");
+    }
 }
 
 #[test]
@@ -359,7 +386,7 @@ fn status_no_cap_counts_only_from_the_row_above_the_cap_with_its_proof() {
     // One point off each: no proof (a runtime `_Exit(5)`), a stderr line, a run that differs.
     let differs = [run(NO_CAP_OUT, b""), run(NO_CAP_OUT, b""), run(MARKER, b"")];
     let off = [three(MARKER, b""), three(NO_CAP_OUT, LINE), differs];
-    let rows: [&[&str]; 2] = [&["ps_sum_wrap"], &["vec_zeroed", "0x1000000000000001"]];
+    let rows: [&[&str]; 2] = [&["ps_grow_top"], &["vec_zeroed", "0x1000000000000001"]];
     let cases = rows.map(|a| (&proof, a)).into_iter();
     let cases = cases.chain(off.iter().map(|r| (r, ABOVE_CAP)));
     for linux in [false, true] {

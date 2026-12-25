@@ -26,14 +26,42 @@ pub fn parse_expr(st: i64) -> i64 {
 
 // The expression after `if`, `while`, `match` or `in`: a name before `{` opens the body.
 pub fn parse_head(st: i64) -> i64 {
-    let old: i64 = st_swap_head(st, 1);
+    head_of(st, 1)
+}
+
+// The value of a `match`. Arms follow it, so in `Name { } {` the first braces are a record.
+pub fn parse_match_head(st: i64) -> i64 {
+    head_of(st, 2)
+}
+
+// An expression inside brackets: the head around them does not reach in.
+pub fn parse_inner(st: i64) -> i64 {
+    head_of(st, 0)
+}
+
+fn head_of(st: i64, kind: i64) -> i64 {
+    let old: i64 = st_swap_head(st, kind);
     let n: i64 = parse_expr(st);
     st_swap_head(st, old);
     n
 }
 
-// The operator at the cursor or on the next line. The cursor stays when there is none.
-fn next_operator(st: i64) -> i64 {
+// Does the operator `op` at the cursor, on a line after `left`, begin the next statement? A
+// `match` or a brace form that is a statement ends at its `}`, as an `if` does, so `-a` and `&a`
+// on the next line are values of their own. No value begins with another operator.
+fn begins_statement(st: i64, left: i64, op: i64) -> i64 {
+    let kind: i64 = node_kind(st, left);
+    if node_start(st, left) != st_stmt(st) || kind != nk_match() && kind != nk_block() && kind != nk_map_lit() && kind != nk_set_lit() && kind != nk_if() && kind != nk_region() {
+        return 0;
+    }
+    if peek(st) == 45 || peek(st) == 38 && (op & 3) == 1 {
+        return 1;
+    }
+    0
+}
+
+// The operator after `left`, at the cursor or on the next line. The cursor stays when there is none.
+fn next_operator(st: i64, left: i64) -> i64 {
     skip_blanks(st);
     let here: i64 = operator_at(st);
     if here != 0 || peek(st) != 10 {
@@ -42,8 +70,9 @@ fn next_operator(st: i64) -> i64 {
     let back: i64 = st_pos(st);
     skip_lines(st);
     let there: i64 = operator_at(st);
-    if there == 0 {
-        st_set_pos(st, back)
+    if there == 0 || begins_statement(st, left, there) == 1 {
+        st_set_pos(st, back);
+        return 0;
     }
     there
 }
@@ -54,7 +83,7 @@ fn operators(st: i64, tight: i64) -> i64 {
     if left < 0 {
         return 0 - 1;
     }
-    let mut found: i64 = next_operator(st);
+    let mut found: i64 = next_operator(st, left);
     while found != 0 && op_level(found >> 2) >= tight {
         let op: i64 = found >> 2;
         st_skip(st, found & 3);
@@ -80,7 +109,7 @@ fn operators(st: i64, tight: i64) -> i64 {
             }
             left = node_new(st, nk_binary(), node_start(st, left), node_end(st, right), op, left, right);
         }
-        found = next_operator(st);
+        found = next_operator(st, left);
     }
     left
 }
@@ -255,19 +284,19 @@ pub fn joined_name(st: i64, a: i64, b: i64) -> i64 {
 fn after_bracket(st: i64, left: i64) -> i64 {
     let start: i64 = node_start(st, left);
     st_skip(st, 1);
-    skip_blanks(st);
-    let index: i64 = parse_expr(st);
+    skip_lines(st);
+    let index: i64 = parse_inner(st);
     if index < 0 {
         return 0 - 1;
     }
-    skip_blanks(st);
+    skip_lines(st);
     if eat2(st, 46, 46) == 1 {
-        skip_blanks(st);
-        let end: i64 = parse_expr(st);
+        skip_lines(st);
+        let end: i64 = parse_inner(st);
         if end < 0 {
             return 0 - 1;
         }
-        skip_blanks(st);
+        skip_lines(st);
         if eat(st, 93) == 0 {
             return st_fail(st, "expected `]` to close range-slice `[start..end]`");
         }

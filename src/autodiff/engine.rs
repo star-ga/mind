@@ -142,7 +142,7 @@ impl<'a> GradientBuilder<'a> {
     fn refuse_opaque(&self, output: ValueId) -> Result<(), AutodiffError> {
         let mut on_path = BTreeSet::from([output]);
         for instr in self.primal.instrs.iter().rev() {
-            match instruction_dst(instr) {
+            match instruction_dst(instr, &self.types) {
                 None => opaque::refuse_if_on_path(instr, &on_path)?,
                 Some(dst) if on_path.contains(&dst) => {
                     on_path.extend(shapes::differentiable_operands(instr));
@@ -174,7 +174,7 @@ impl<'a> GradientBuilder<'a> {
 
     fn propagate_gradients(&mut self) -> Result<(), AutodiffError> {
         for instr in self.primal.instrs.iter().rev() {
-            let Some(dst) = instruction_dst(instr) else {
+            let Some(dst) = instruction_dst(instr, &self.types) else {
                 continue;
             };
             let Some(&upstream) = self.grads.get(&dst) else {
@@ -202,7 +202,7 @@ impl<'a> GradientBuilder<'a> {
     }
 }
 
-fn instruction_dst(instr: &Instr) -> Option<ValueId> {
+fn instruction_dst(instr: &Instr, types: &Types) -> Option<ValueId> {
     match instr {
         Instr::ConstI64(dst, ..)
         | Instr::ConstTensor(dst, ..)
@@ -217,6 +217,10 @@ fn instruction_dst(instr: &Instr) -> Option<ValueId> {
         | Instr::Dot { dst, .. }
         | Instr::MatMul { dst, .. }
         | Instr::Conv2d { dst, .. } => Some(*dst),
+        // A part of a tensor has no type (see `shapes`): it is not walked, but refused.
+        Instr::Index { dst, .. } | Instr::Slice { dst, .. } => {
+            types.get(dst).is_some_and(Result::is_ok).then_some(*dst)
+        }
         _ => None,
     }
 }

@@ -4,10 +4,10 @@
 //! Allow-lists of the bare (no `std-surface`) formatter idempotence run:
 //! the example files that the bare parser refuses, by cause. Included by
 //! `tests/fmt_idempotence.rs`, whose `idempotence_examples` test reads them in the
-//! bare build; under `std-surface` the test below formats the 10 rows of `STD_SURFACE_FORMATS`.
+//! bare build; under `std-surface` the test below formats the 12 rows of `STD_SURFACE_FORMATS`.
 
-// Measured at 68d8e172. These are an allow-list, not a skip target: any entry
-// may start passing, while a new skip or a changed cause fails at that fixture.
+// Measured at 68d8e172. An entry ends by itself: a file that the bare parser reads
+// now, an entry without a file, a new skip and a changed cause each fail by name.
 pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/dottie_collapse.mind",
     "examples/emit_ir/main.mind",
@@ -15,7 +15,6 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     // load_byte and the other `& 255` emitter helpers live in this part, so the
     // bare bitwise refusal lands here and in main.mind, whose first refused form is a mask too.
     "examples/mindc_mind/nb_emit_core.mind",
-    "examples/mindc_mind/main.mind",
     // Moved from main.mind: SHA-256 word ops and big-number shifts use bitwise operators.
     "examples/mindc_mind/nb_float_lit.mind",
     "examples/mindc_mind/nb_float_lit2.mind",
@@ -32,6 +31,8 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/mindc_mind/nb_prim_desc.mind",
     // Token scans of the std trim: the name key masks its words before the first loop.
     "examples/mindc_mind/nb_std_trim_scan.mind",
+    // Its wanted values use `<<` and `>>`.
+    "examples/mindc_mind/testdata/native_libc_rows/c_result_width.mind",
     "examples/mindc_mind/nb_synth_sha.mind",
     "examples/mindc_mind/nb_synth_sha2.mind",
     // The codec mirror uses bitwise masking/shifts; the bare parser must
@@ -71,7 +72,6 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     // Numeric policy attributes: their `|` flags reach the bare refusal.
     "examples/mindc_mind/nb_parse_policy.mind",
     // Recursive parser core, `match`: a `<<` reaches the bare refusal.
-    "examples/mindc_mind/nb_parse_match.mind",
     // Parts in modules of their own: a mask, a flag union or a shift is their first refused form.
     "examples/mindc_mind/nb_exit.mind",
     "examples/mindc_mind/nb_number.mind",
@@ -99,31 +99,75 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/mindc_mind/testdata/native_avx2/t3_trap_sweep.mind",
     // The packed-name equality of `tc_shoc_eq` is one `^` and `|` test, which reaches the bare refusal.
     "examples/mindc_mind/tc_std_surface_table.mind",
+    // The low-level parser reads the statements of a block before it refuses the block, so a
+    // bitwise operator in the body of a `while` is the first report now.
+    "examples/fft_q16.mind",
+    "examples/grammar_mask/main.mind",
+    "examples/halbach_q16/main.mind",
+    "examples/halbach_q16.mind",
+    "examples/lorenz_q16.mind",
+    "examples/mindc_mind/nb_branch_walk.mind",
+    "examples/mindc_mind/nb_code_window.mind",
+    "examples/mindc_mind/nb_exit_carry.mind",
+    "examples/mindc_mind/nb_lane_str2.mind",
+    "examples/mindc_mind/testdata/guard_run_rows/guard_run_bind_d1.mind",
+    "examples/mindc_mind/testdata/guard_run_rows/guard_run_bind_d2.mind",
+    "examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d1.mind",
+    "examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d2.mind",
+    "examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d3.mind",
+    "examples/mindc_mind/testdata/mindfuzz_regress/rv3_rt_dtk_letcopy_gen1234_p144.mind",
+    "examples/mindc_mind/testdata/mindfuzz_regress/rv3_rt_shadow_nested_carry_s1234_p0105.mind",
+    "examples/mindc_mind/testdata/native_avx2/bank_epi_forms.mind",
+    "examples/mindc_mind/testdata/native_avx2/bank_epi_scalar.mind",
+    "examples/mindc_mind/testdata/native_avx2/bank_forms.mind",
+    "examples/mindc_mind/testdata/native_avx2/bank_perf.mind",
+    "examples/mindc_mind/testdata/native_avx2/bank_perf_layer_a.mind",
+    "examples/mindc_mind/testdata/native_lane_values/licm_basic.mind",
+    "examples/mindc_mind/testdata/native_lane_values/licm_chain.mind",
+    "examples/mindc_mind/testdata/native_lane_values/licm_narrow.mind",
+    "examples/mindc_mind/testdata/native_lane_values/licm_shl_u16.mind",
+    "examples/mindc_mind/testdata/native_lane_values/licm_shl_u8.mind",
+    "examples/mindc_mind/testdata/native_lane_values/licm_shr_i8.mind",
+    "examples/mindc_mind/testdata/native_trap/sha256_fips.mind",
 ];
 
 /// The bare legacy-parse skips: one path per line of
 /// `fmt_idempotence_bare_legacy_parse_skips.tsv` and of its parser group,
 /// `..._skips_parser.tsv`. A line that is empty or starts with `#` is no path.
-pub fn bare_legacy_parse_skip(label: &str) -> bool {
+fn bare_legacy_parse_skips() -> impl Iterator<Item = &'static str> {
     [
         include_str!("fmt_idempotence_bare_legacy_parse_skips.tsv"),
         include_str!("fmt_idempotence_bare_legacy_parse_skips_parser.tsv"),
     ]
-    .iter()
-    .flat_map(|table| table.lines())
+    .into_iter()
+    .flat_map(str::lines)
     .filter(|line| !line.is_empty() && !line.starts_with('#'))
-    .any(|path| path == label)
+}
+
+pub fn bare_legacy_parse_skip(label: &str) -> bool {
+    bare_legacy_parse_skips().any(|path| path == label)
+}
+
+/// Every entry of both lists, one time for each line that names it.
+#[cfg(not(feature = "std-surface"))]
+pub fn bare_entries() -> impl Iterator<Item = &'static str> {
+    BARE_E1042_REFUSALS
+        .iter()
+        .copied()
+        .chain(bare_legacy_parse_skips())
 }
 
 /// Files that the bare grammar refuses by design (a `while` loop or a bitwise operator,
 /// each a row above) and that the std-surface formatter must format and keep idempotent.
 #[cfg(feature = "std-surface")]
-const STD_SURFACE_FORMATS: [&str; 10] = [
+const STD_SURFACE_FORMATS: [&str; 12] = [
+    "examples/mindc_mind/main.mind",
     "examples/mindc_mind/nb_strlit.mind",
     "examples/mindc_mind/nb_strlit_cover.mind",
     "examples/mindc_mind/nb_strlit_gate.mind",
     "examples/mindc_mind/nb_strlit_pre.mind",
     "examples/mindc_mind/tc_std_surface_table.mind",
+    "examples/mindc_mind/tc_tok_steps.mind",
     "examples/mindc_mind/testdata/guard_run_rows/guard_run_bind_d1.mind",
     "examples/mindc_mind/testdata/guard_run_rows/guard_run_bind_d2.mind",
     "examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d1.mind",
@@ -131,11 +175,11 @@ const STD_SURFACE_FORMATS: [&str; 10] = [
     "examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d3.mind",
 ];
 
-/// Each of the 10 paths is a row of the bare lists, and the std-surface formatter
+/// Each of the 12 paths is a row of the bare lists, and the std-surface formatter
 /// formats it with pass 2 equal to pass 1. No test asserts that for the other rows of the lists.
 #[cfg(feature = "std-surface")]
 #[test]
-fn std_surface_formats_ten_rows_of_the_bare_lists() {
+fn std_surface_formats_twelve_rows_of_the_bare_lists() {
     let cfg = super::default_cfg();
     for path in STD_SURFACE_FORMATS {
         assert!(
@@ -149,5 +193,6 @@ fn std_surface_formats_ten_rows_of_the_bare_lists() {
             super::check_idempotence(path, &src, &cfg),
             "the std-surface formatter refuses {path}"
         );
+        eprintln!("std-surface formats {path}");
     }
 }

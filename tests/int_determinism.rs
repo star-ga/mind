@@ -9,14 +9,12 @@
 //!
 //!   1. `INT_MIN / -1` (and `INT_MIN % -1`) and `x / 0` (and `x % 0`): x86
 //!      `idiv` raises `#DE` (SIGFPE) while AArch64 `sdiv` returns a value.
-//!      MIND pins both (W2-trap, docs/errors.md "Integer division trap"): for
-//!      i64 every one of the four cases terminates the process with exit
-//!      status 79 on EVERY substrate, never a signal and never a made-up value.
-//!      For the narrow signed widths (i32 here) a zero divisor traps the same
-//!      way, while `MIN / -1` wraps to `MIN` (remainder 0), which is what the
-//!      native backend computes too. A trapping call ends the process, so each
-//!      trap case runs in its own child Python process and the test asserts
-//!      that child's exit status (79) and that nothing after the call ran.
+//!      MIND pins both (docs/errors.md "Integer division trap"): a zero
+//!      divisor ends the process with exit status 79 on EVERY substrate, never
+//!      a signal and never a made-up value, and `MIN / -1` wraps to `MIN`
+//!      (remainder 0), at every signed width. A trapping call ends the process,
+//!      so each trap case runs in its own child Python process and the test
+//!      asserts that child's exit status (79) and that nothing after it ran.
 //!   2. A shift count `>= bit-width`: poison in MLIR/LLVM, lowered as x86
 //!      mask-mod-width vs AArch64 zero. The lowering masks the count to
 //!      `width-1` so every count is in-range and identical everywhere.
@@ -98,12 +96,14 @@ fn int_min_div_and_oversized_shift_are_deterministic() {
          assert lib.idiv(20, 3) == 6, lib.idiv(20, 3)\n\
          assert lib.imod(20, 3) == 2, lib.imod(20, 3)\n\
          assert lib.ishl(5, 1) == 10, lib.ishl(5, 1)\n\
-         # neighbours of the trap edge are ordinary divisions\n\
+         # MIN / -1 wraps to MIN (remainder 0); its neighbours are ordinary\n\
+         assert lib.idiv(MIN, -1) == MIN, lib.idiv(MIN, -1)\n\
+         assert lib.imod(MIN, -1) == 0, lib.imod(MIN, -1)\n\
          assert lib.idiv(MIN, -2) == 2**62, lib.idiv(MIN, -2)\n\
          assert lib.imod(MIN, 1) == 0, lib.imod(MIN, 1)\n\
          assert lib.idiv(-7, 2) == -3, lib.idiv(-7, 2)\n\
          assert lib.imod(-7, 2) == -1, lib.imod(-7, 2)\n\
-         # narrow i32: MIN / -1 wraps to MIN (remainder 0), no trap\n\
+         # narrow i32: the same rule\n\
          assert lib.idiv32(20, 3) == 6, lib.idiv32(20, 3)\n\
          assert lib.idiv32(MIN32, -1) == MIN32, lib.idiv32(MIN32, -1)\n\
          assert lib.imod32(MIN32, -1) == 0, lib.imod32(MIN32, -1)\n\
@@ -128,8 +128,6 @@ fn int_min_div_and_oversized_shift_are_deterministic() {
     // W2-trap: each trapping call runs in its own child process, which must
     // exit with status 79 right at the call (the line after it never prints).
     let traps = [
-        "lib.idiv(MIN, -1)",
-        "lib.imod(MIN, -1)",
         "lib.idiv(7, 0)",
         "lib.imod(7, 0)",
         "lib.idiv(MIN, 0)",

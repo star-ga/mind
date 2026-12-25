@@ -252,6 +252,7 @@ fn checked_body_hash_and_evidence_seams_carry_v04_metadata() {
             None,
             &[],
             &[],
+            "",
         )
         .expect("v0x04 evidence with receipts"),
     ];
@@ -274,6 +275,7 @@ fn checked_body_hash_and_evidence_seams_carry_v04_metadata() {
             None,
             &[],
             &[],
+            "",
         )
         .expect("v0x04 evidence with receipts"),
     ];

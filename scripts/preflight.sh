@@ -143,6 +143,17 @@ for feats in "" "std-surface" "cross-module-imports" "std-surface,cross-module-i
 done
 [ "$nf_ok" = 1 ] && echo "ok (all CI feature combos compile)"
 
+step "rust-version of Cargo.toml compiles the source  [ci.yml 'Check compiles (rust-version of Cargo.toml)']"
+min_rust=$(sed -n 's/^rust-version = "\([0-9.]*\)"$/\1/p' Cargo.toml)
+if ! cargo "+${min_rust:-none}" --version >/dev/null 2>&1; then
+  bad "Rust ${min_rust:-(no rust-version in Cargo.toml)} is not installed — run: rustup toolchain install $min_rust --profile minimal"
+elif CARGO_TARGET_DIR="$PF_TARGET/min-rust" cargo "+$min_rust" check --all-features --all-targets --locked --quiet 2>/tmp/preflight-min.err; then
+  echo "ok (Rust $min_rust)"
+else
+  bad "Rust $min_rust can not compile the source; write it without the newer form, the number stays:"
+  red_lines "$(cat /tmp/preflight-min.err)" '^error|^ *--> '
+fi
+
 step "cfg-gate wiring contract  [ci.yml executable_semantics_tier first step]"
 # Fast path on purpose (pure text analysis): docs/gates/preflight-rationale.md, section 3.
 if [ -f scripts/cfg_gate_wiring_lint.py ]; then

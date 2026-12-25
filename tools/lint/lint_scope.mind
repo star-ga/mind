@@ -56,7 +56,7 @@ pub fn lint_set_cx(r: i64) -> i64 {
 }
 
 pub fn lint_set_is_std(one: i64) -> i64 {
-    lint_is(0, lint_at(lint_node_list(one), 0), lint_at(lint_node_list(one), 1), "std")
+    lint_rule_import_std(one)
 }
 
 // The dotted path of an import.

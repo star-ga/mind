@@ -19,6 +19,8 @@ alone no longer runs the gate).
    line that run_verify prints (its print templates, read from the source).
 6. ed25519-sentence: a sentence that names Ed25519 also says that it is retired,
    refused, historical or verify-only.
+7. ci-tool: a sentence that says CI enforces, runs or checks `cargo-<tool>` names a
+   tool that a non-comment line of .github/**/*.yml runs as `cargo <tool>`.
 Rules 5 and 6 run on the mind tree only (it holds src/bin/mindc.rs): a sibling
 repo uses Ed25519 for its own products and has no verifier source.
 The planted cases of these rules are test data in tests/check_claims_plants.toml.
@@ -338,6 +340,33 @@ def check_ed25519_sentences(root: Path, files: list[Path]) -> list[str]:
     return drift
 
 
+_CI_CLAIM_RX = re.compile(r"\bCI\s+(?:enforces|runs|checks|gates)\b")
+_CARGO_TOOL_RX = re.compile(r"(?<![\w-])cargo-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)")
+CI_WORKFLOW_GLOBS = (".github/**/*.yml", ".github/**/*.yaml")
+
+
+def check_ci_tool_claims(root: Path, files: list[Path]) -> list[str]:
+    """A tool that a doc says CI runs is run by a workflow step (a comment or an install is not a run)."""
+    wf = sorted({p for g in CI_WORKFLOW_GLOBS for p in root.glob(g) if p.is_file()})
+    runs = "\n".join(ln for p in wf for ln in p.read_text(encoding="utf-8", errors="replace").splitlines()
+                     if not ln.lstrip().startswith("#"))
+    drift, named = [], 0
+    for f in sorted({*files, *(p for p in root.glob("*.md") if p.is_file())}):
+        rel = f.relative_to(root).as_posix()
+        for n, s in sentences(f.read_text(encoding="utf-8", errors="replace")):
+            if not _CI_CLAIM_RX.search(s):
+                continue
+            for tool in dict.fromkeys(_CARGO_TOOL_RX.findall(s)):
+                named += 1
+                if not re.search(rf"\bcargo[ \t]+(?:\+\S+[ \t]+)?{re.escape(tool)}(?![\w-])", runs):
+                    drift.append(f"DRIFT [ci-tool] {rel}:{n}: says CI runs cargo-{tool}, but no step of "
+                                 f"the {len(wf)} workflow files runs `cargo {tool}`")
+    if named:
+        print(f"[{'FAIL' if drift else 'PASS'}] ci-tool: {named} CI tool claims, {len(wf)} workflow files")
+    return drift
+
+
 def check_all(root: Path, phrases: list[tuple[str, str]], files: list[Path]) -> list[str]:
     return (check_code_surfaces(root, phrases) + check_pass_prints(root) + check_verify_labels(root)
-            + check_verify_samples(root, files) + check_ed25519_sentences(root, files))
+            + check_verify_samples(root, files) + check_ed25519_sentences(root, files)
+            + check_ci_tool_claims(root, files))

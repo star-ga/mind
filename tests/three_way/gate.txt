@@ -1,0 +1,10 @@
+jobs=4
+table=tests/three_way/set_1.tsv
+table=tests/three_way/set_2.tsv
+table=tests/three_way/set_3.tsv
+table=tests/three_way/conformance_1.tsv
+table=tests/three_way/conformance_2.tsv
+table=tests/three_way/base.tsv
+generated=1
+rows=1698
+content=1500471062

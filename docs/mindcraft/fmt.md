@@ -12,8 +12,9 @@ every machine, every run, forever. `mindc fmt --check` is the CI gate: exit 1
 if any file deviates from the canonical form, zero writes.
 
 On x86-64 Linux, `mindc fmt` runs the formatter written in MIND (`tools/fmt`, on the parser in `tools/front`). Its
-native image is part of `mindc` (`docs/mind-tools.md`). On the other systems it runs the formatter in Rust, which reads
-the source with the parser that `mindc build` and `mindc check` use. `MINDC_MIND_TOOLS=compare` runs both and gives an
+native image is part of `mindc` (`docs/mind-tools.md`). On the other systems, and when that image cannot start or a
+signal of the system ends it, it runs the formatter in Rust, which reads the source with the parser that `mindc build` and
+`mindc check` use. `MINDC_MIND_TOOLS=compare` runs both and gives an
 error when they differ. `mindc check` uses the formatter in Rust on each system; on x86-64 Linux it
 also asks the one in MIND about a file that the first would change, so that it names no `mindc fmt` that would refuse it. **Note:** this is *not* the
 same thing as RFC 0007 §7's separately-tracked "self-hosted pure-MIND
@@ -52,8 +53,6 @@ first file, because another `indent_width` would change each file.
 The formatter written in MIND never writes a file when it is not sure that the program stays the same. It refuses
 these files, which the formatter in Rust takes, and each file stays as it was:
 
-- a field value of an `invariant` block that is not in quotes and has a `"` with a `}` or a `//` behind it on the same
-  line
 - the word `invariant` before a name and a `{` where no block can stand, as in `return invariant x { d: 1 }`
   (`mindc check` reports such a file as `fmt::unformattable`, not as `fmt::drift`)
 - a file that another program changed after it was read
@@ -101,6 +100,16 @@ mindc fmt [PATHS...] [--check] [--diff] [--stdin]
 | 0 | All files are already canonical (or `--check`/`--diff` found no drift). |
 | 1 | One or more files would change (`--check`/`--diff` mode), a file could not be read or written, another program saved a file during the run, a parse error was encountered, or the output would not be the same program (the file is unchanged). |
 | 2 | Invalid usage (e.g. `--stdin` combined with path arguments). |
+
+### Write safety
+
+These rules apply to `mindc fmt` and to `mindc check --fix`:
+
+- Each in-place write goes to a new exclusive temporary file in the same folder,
+  then a rename puts it at the `.mind` path. A file or link at an older fixed
+  temporary name (`a.mind.tmp`, `a.mind.fix.tmp`) is not written through.
+- A `.mind` path that is a link to a file stays a link: its target gets the new
+  text, in one step.
 
 ---
 

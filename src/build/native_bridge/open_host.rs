@@ -182,6 +182,36 @@ mod tests {
     }
 
     #[test]
+    fn a_string_literal_and_a_comment_keep_their_bytes() {
+        let src = b"// see __mind_open(p)\nfn main() -> i64 {\n    let s: String = \"a\\\"__mind_open(\";\n    return __mind_open(p);\n}\n";
+        let mut sources = vec![src.to_vec()];
+        host_open_errors(&mut sources);
+        let text = String::from_utf8(sources[0].clone()).unwrap();
+        assert!(text.contains("// see __mind_open(p)\n"));
+        assert!(text.contains("let s: String = \"a\\\"__mind_open(\";"));
+        assert!(text.contains("return lane_open_hosted(p);"));
+    }
+
+    #[test]
+    fn a_literal_alone_leaves_the_source_byte_identical() {
+        let src = b"fn main() -> i64 {\n    let s: String = \"__mind_open(\";\n    return 0;\n}\n"
+            .to_vec();
+        let mut sources = vec![src.clone()];
+        host_open_errors(&mut sources);
+        assert_eq!(sources, vec![src]);
+    }
+
+    #[test]
+    fn a_quote_in_a_char_literal_does_not_hide_the_next_call() {
+        let src = b"fn main() -> i64 {\n    let q: i64 = '\"' as i64;\n    let e: i64 = '\\'' as i64;\n    return __mind_open(p);\n}\n";
+        let mut sources = vec![src.to_vec()];
+        host_open_errors(&mut sources);
+        let text = String::from_utf8(sources[0].clone()).unwrap();
+        assert!(text.contains("return lane_open_hosted(p);"));
+        assert!(text.contains("return 0 - 1;"));
+    }
+
+    #[test]
     fn whitespace_before_the_paren_is_still_a_call() {
         let mut sources = vec![b"fn main() -> i64 { return __mind_open\n(p); }\n".to_vec()];
         host_open_errors(&mut sources);

@@ -9,7 +9,10 @@
 
 import nb_ast;
 import nb_narrow_code;
+import nb_parse_payload;
+import nb_value_elem;
 import nb_value_width;
+import nb_width_env;
 
 // The wrap of the result of a binop: its type when it is narrow, else 0. A comparison
 // and `& | ^ >>` of values in range stay in range.
@@ -120,4 +123,39 @@ pub fn vw_count_width(node: i64, op: i64) -> i64 {
         return 64;
     }
     vw_bits(vw_narrow_or_0(__mind_load_i64(node + 56)))
+}
+
+// ---- The argument of a constructor (vw_payload_fits in main.mind) ----
+
+// 1 iff `st`, an answer of vw_struct_of or vw_plain, is that of a number or a truth value.
+pub fn vw_is_number(st: i64) -> i64 {
+    if st == vw_no_parts() {
+        return 1;
+    }
+    0
+}
+
+// The last statement of the block `blk`, or 0.
+pub fn vw_tail_of(blk: i64) -> i64 {
+    if blk == 0 {
+        return 0;
+    }
+    if ast_aux(blk) == 0 {
+        return 0;
+    }
+    __mind_load_i64(ast_child0(blk) + (ast_aux(blk) - 1) * 8)
+}
+
+// 1 iff the constructor `node` has an argument and names a variant of a declared enum, whose payload is an
+// i64 (pnt_variant_shape takes no other). `Some`, `Ok` and `Err` take a value of each type, and no pattern
+// of the native parser reads it.
+pub fn vw_payload_checked(src: i64, node: i64) -> i64 {
+    if ast_child1(node) == 0 {
+        return 0;
+    }
+    let lo: i64 = ast_span_lo(node);
+    if bic_kind(src, lo, vw_word_end(src, lo, ast_span_hi(node))) >= 0 {
+        return 0;
+    }
+    1
 }

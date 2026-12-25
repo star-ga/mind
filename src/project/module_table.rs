@@ -15,35 +15,34 @@
 //! Cross-module import resolution — module table (Phase 10.6 item 9 /
 //! Phase 15 self-hosting prerequisite).
 //!
-//! `use crate::foo::bar` parses today into `Node::Import { path }` and is
-//! then discarded (eval returns `Int(0)`, the type-checker returns a
-//! placeholder) — identical to the state `Node::Export` was in before
-//! RFC 0002 D1. A multi-file MIND program (a compiler is many files)
-//! cannot resolve a symbol declared in another file.
+//! `use crate::foo::bar` parses into `Node::Import { path }`; without this
+//! table a multi-file MIND program (a compiler is many files) cannot resolve
+//! a symbol declared in another file.
 //!
-//! This module is **deliverable 1 of the cross-module work**: the
-//! `ModuleTable` data structure plus its population from parsed project
-//! sources. It is intentionally *not yet wired* into the type-checker —
-//! exactly how RFC 0002 landed `IRModule.exports` as an inert field
-//! before the codegen pass consumed it. Landing the structure first,
-//! gated and behavior-neutral, keeps the change reviewable and the
-//! compile-speed moat provably untouched.
+//! This module is the `ModuleTable` and its population from parsed sources.
 //!
 //! A module's public surface is its `export { ... }` block names
 //! (parser treats bare `pub` as a no-op; module visibility is the
 //! export block — see `src/parser/mod.rs`), consistent with RFC 0002.
 //!
-//! Gated entirely behind `feature = "cross-module-imports"`. The
-//! default build never compiles this file; default-build MLIR / IR /
-//! frontend timings are byte-identical and the headline criterion
-//! benches are unaffected (module-level gate, no per-statement cfg).
+//! Gated entirely behind `feature = "cross-module-imports"`: the default
+//! build never compiles this file.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
-use crate::ast::{Module, Node, TypeAnn};
+use crate::ast::{FnDefData, Module, Node, TypeAnn};
+use crate::eval::type_aliases::LocalTypeAliases;
 
 #[path = "exported_extern.rs"]
 mod exported_extern;
+pub(crate) mod foreign_aliases;
+#[path = "module_table_index.rs"]
+mod index;
+#[path = "members.rs"]
+pub(crate) mod members;
+pub(crate) mod same_path;
+#[path = "module_table_units.rs"]
+mod units;
 pub use exported_extern::ExportedExtern;
 
 /// Per-fn signature carried alongside the exported name list — RFC
@@ -67,6 +66,13 @@ pub struct ExportedFn {
     pub type_params: Vec<String>,
     pub param_types: Vec<TypeAnn>,
     pub ret_type: Option<TypeAnn>,
+    /// For each parameter: whether the body only reads a string given there
+    /// (`string_reads`). A missing entry is no promise.
+    #[cfg_attr(
+        not(any(feature = "mlir-lowering", feature = "mlir-build")),
+        allow(dead_code)
+    )]
+    pub(crate) read_only_params: Vec<bool>,
 }
 
 /// Type-only metadata for an enum exported by a module. Enum definitions do
@@ -83,6 +89,8 @@ pub struct ExportedEnumVariant {
     pub name: String,
     pub payload: Vec<TypeAnn>,
     pub field_names: Vec<String>,
+    /// See [`crate::ast::EnumVariant::number`].
+    pub number: i64,
 }
 
 /// The public symbols a single module exports.
@@ -90,6 +98,9 @@ pub struct ExportedEnumVariant {
 pub struct ModuleExports {
     /// Dotted module path, e.g. `crate.lexer.token`.
     pub module_path: String,
+    /// Exported names that [`ModuleTable::prune_exported`] took off `exported`. They are public,
+    /// so a reference that is written with its module still has a declared type.
+    pub withheld: Vec<String>,
     /// Names declared in this module's `export { ... }` block(s),
     /// sorted + deduplicated for deterministic resolution.
     pub exported: Vec<String>,
@@ -105,19 +116,42 @@ pub struct ModuleExports {
     /// Type-only enum metadata. Kept separate from `exported` so enum types
     /// never become callable/runtime values merely because they are public.
     pub exported_enums: Vec<ExportedEnum>,
+    /// The names of the module, for a name that is written behind it.
+    pub(crate) names: members::Names,
+    /// The functions that give no value and the parts whose type is unit: `unit_values::units`.
+    pub units: Vec<(String, String)>,
+    /// Functions that an `export { ... }` block leaves out. No import sees
+    /// them, but each one is a symbol of the linked program.
+    pub unexported_fns: Vec<String>,
+    /// Functions without `pub` on the auto-export path; only the four io calls read it.
+    pub unshown: Vec<String>,
+    /// Each function and method of an `impl`, with its number of parameters and the type that
+    /// its `impl` names, also where the export list leaves it out: `value.name()` reaches it.
+    pub fn_params: BTreeMap<String, (usize, Option<String>)>,
+    /// Functions that carry `#[deterministic]` or `#[q16]` (RFC 0012 §5.1).
+    pub marked: Vec<String>,
+    /// Each name that the module declares, with each variant of its enums, also one that no
+    /// import gets: a local with the module's name may not take such a member.
+    pub(crate) declared: Vec<String>,
 }
 
 /// Maps dotted module path -> its exported surface.
 #[derive(Debug, Clone, Default)]
 pub struct ModuleTable {
-    modules: HashMap<String, ModuleExports>,
+    modules: index::Modules,
 }
 
 impl ModuleTable {
     pub fn new() -> Self {
         Self {
-            modules: HashMap::new(),
+            modules: index::Modules::default(),
         }
+    }
+
+    /// Whether `module` has `name` as a function without `pub`.
+    pub(crate) fn is_unshown(&self, module: &str, name: &str) -> bool {
+        let has = |m: &ModuleExports| m.unshown.iter().any(|n| n == name);
+        self.modules.get(module).is_some_and(has)
     }
 
     pub fn len(&self) -> usize {
@@ -162,7 +196,8 @@ impl ModuleTable {
             return;
         }
         for m in self.modules.values_mut() {
-            m.exported.retain(|e| !names.contains(e));
+            let all = std::mem::take(&mut m.exported).into_iter();
+            (m.withheld, m.exported) = all.partition(|e| names.contains(e));
         }
     }
 
@@ -261,24 +296,48 @@ impl ModuleTable {
         out
     }
 
+    /// Has a file of the program a function `name` with `params` parameters, public or not?
+    #[cfg(feature = "std-surface")]
+    pub(crate) fn program_has(&self, name: &str, params: usize) -> bool {
+        let std = |path: &str| path.trim_start_matches("crate.").starts_with("std.");
+        let mut files = self.modules.values().filter(|m| !std(&m.module_path));
+        files.any(|m| m.fn_params.get(name).is_some_and(|found| found.0 == params))
+    }
+
+    /// The number of parameters of the function `name`, and whether an `impl` gives it. `None`
+    /// when no module has it; no number when two modules give it other counts (the build
+    /// refuses two functions of one name).
+    pub(crate) fn fn_params(&self, name: &str) -> Option<(Option<usize>, bool)> {
+        let mut all = self.modules.values().filter_map(|m| m.fn_params.get(name));
+        let (first, of_impl) = all.next()?;
+        let start = (Some(*first), of_impl.is_some());
+        Some(all.fold(start, |(count, any), (other, one)| {
+            (count.filter(|c| c == other), any || one.is_some())
+        }))
+    }
+
     /// Borrow every typed function candidate with its defining owner.  The
     /// active project resolver uses this form while the table is installed;
     /// cloning a whole `ModuleTable` or each candidate would make every
     /// visible-signature query scale with the complete project payload.
     pub(crate) fn exported_fn_candidate_refs(&self, name: &str) -> Vec<(&str, &ExportedFn)> {
-        let mut keys: Vec<&String> = self.modules.keys().collect();
-        keys.sort();
-        keys.into_iter()
-            .filter_map(|key| {
-                self.modules.get(key).and_then(|module| {
-                    module
-                        .exported_fns
-                        .iter()
-                        .find(|function| function.name == name)
-                        .map(|function| (key.as_str(), function))
-                })
+        let owners = self.modules.defining(name).iter();
+        owners
+            .filter_map(|(key, at)| {
+                let function = self.modules.get(key)?.exported_fns.get(*at)?;
+                Some((key.as_str(), function))
             })
             .collect()
+    }
+
+    /// Whether a module of the project defines the function `name`, exported
+    /// or not.
+    pub(crate) fn project_defines_fn(&self, name: &str) -> bool {
+        let project = |module: &&ModuleExports| !module.module_path.starts_with("std.");
+        self.modules.values().filter(project).any(|module| {
+            module.exported_fns.iter().any(|f| f.name == name)
+                || module.unexported_fns.iter().any(|f| f == name)
+        })
     }
 
     /// Borrow all typed functions in deterministic owner/declaration order.
@@ -339,6 +398,17 @@ impl ModuleTable {
 // import closure over these keys, so it must exist without this feature.
 pub use super::sources::{RESERVED_ROOT_STEMS, is_reserved_root_stem, module_path_of};
 
+/// The declared types of `fd`, under the name `name`.
+fn signature(name: String, fd: &FnDefData, aliases: &LocalTypeAliases) -> ExportedFn {
+    ExportedFn {
+        name,
+        type_params: fd.type_params.clone(),
+        param_types: fd.params.iter().map(|p| aliases.resolve(&p.ty)).collect(),
+        ret_type: fd.ret_type.as_ref().map(|ty| aliases.resolve(ty)),
+        read_only_params: crate::string_reads::read_only_params(fd),
+    }
+}
+
 /// Collect a module's exported names from its parsed AST.
 ///
 /// Resolution order (RFC 0005 Phase 2 ergonomics):
@@ -375,11 +445,13 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
     // Exported signatures retain the defining module's structural types.
     // Resolve aliases here, while their owner scope is available, so a
     // consumer cannot mistake `Items` for an unknown scalar annotation.
-    let aliases = crate::eval::type_aliases::LocalTypeAliases::new(&ast.items);
+    let aliases = LocalTypeAliases::new(&ast.items);
 
     let mut exported: Vec<String> = Vec::new();
     let mut exported_externs: Vec<ExportedExtern> = Vec::new();
     let mut exported_fns: Vec<ExportedFn> = Vec::new();
+    let mut unexported_fns: Vec<String> = Vec::new();
+    let mut unshown: Vec<String> = Vec::new();
     let mut has_explicit_export = false;
     for item in &items {
         if let Node::Export { names, .. } = item {
@@ -391,22 +463,15 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
         // An `export { ... }` block declares NAMES only. Capture the full
         // signature for every exported name that resolves to a module-local
         // `fn` so `cm_lookup_fn` (call-site arity/type check + resolver
-        // `call_resolvable`) sees explicitly-exported fns, exactly as the
-        // auto-export path below already does for `pub fn`. Without this, a
-        // `module NAME { export fn f  fn f() {} }` file exported the NAME `f`
-        // but no signature, so a sibling's `f(...)` call stayed unresolved.
+        // `call_resolvable`) sees it, as the auto-export path below does.
         let exported_set: std::collections::BTreeSet<&String> = exported.iter().collect();
         for item in &items {
             match item {
                 Node::FnDef(fd, _) => {
-                    let (name, params, ret_type) = (&fd.name, &fd.params, &fd.ret_type);
-                    if exported_set.contains(name) {
-                        exported_fns.push(ExportedFn {
-                            name: name.clone(),
-                            type_params: fd.type_params.clone(),
-                            param_types: params.iter().map(|p| aliases.resolve(&p.ty)).collect(),
-                            ret_type: ret_type.as_ref().map(|ty| aliases.resolve(ty)),
-                        });
+                    if exported_set.contains(&fd.name) {
+                        exported_fns.push(signature(fd.name.clone(), fd, &aliases));
+                    } else {
+                        unexported_fns.push(fd.name.clone());
                     }
                 }
                 Node::ExternBlock {
@@ -432,36 +497,20 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
     } else {
         for item in &items {
             match item {
-                // Phase B: capture the full signature alongside the
-                // name.  `params` is `Vec<Param>` and each `Param`
-                // already carries its declared `ty: TypeAnn` (or a
-                // synthesized one for untyped params).
                 Node::FnDef(fd, _) => {
-                    let (name, params, ret_type) = (&fd.name, &fd.params, &fd.ret_type);
-                    exported.push(name.clone());
-                    exported_fns.push(ExportedFn {
-                        name: name.clone(),
-                        type_params: fd.type_params.clone(),
-                        param_types: params.iter().map(|p| aliases.resolve(&p.ty)).collect(),
-                        ret_type: ret_type.as_ref().map(|ty| aliases.resolve(ty)),
-                    });
+                    if !fd.is_pub {
+                        unshown.push(fd.name.clone());
+                    }
+                    exported.push(fd.name.clone());
+                    exported_fns.push(signature(fd.name.clone(), fd, &aliases));
                 }
                 Node::StructDef { name, .. } => exported.push(name.clone()),
-                // A cross-module `pub const` is referenced BARE at a sibling use
-                // site — e.g. mind-nerve's `MAX_REQUEST_TOKENS` (defined in
-                // `src.lib`, used bare in `src.tokenizer`) — so it must be in the
-                // exported surface, or `cm_symbol_exported` reports it as a
-                // genuinely-undefined identifier (E2002) and lowering hits the
-                // fail-closed panic. ONLY `Node::Const` is exported for
-                // value-position resolution: its VALUE is carried by the project
-                // const table (`build_project_consts`). ExternConst / TypeAlias /
-                // EnumDef are deliberately NOT exported here — a bare value-use of
-                // them has NO value backing in that table, so accepting the name
-                // would merely move the fail-closed panic onto the native compile
-                // path with no diagnostic. Enum variants
-                // already resolve via the global-enums registry; a type-position
-                // use of a sibling type/alias goes through type resolution, not
-                // this value-ident surface.
+                // A sibling reads a constant by its BARE name, so the name must be exported, or
+                // `cm_symbol_exported` calls it undefined (E2002). Its VALUE is in the project
+                // const table (`build_project_consts`). ExternConst / TypeAlias / EnumDef have
+                // no value there: exporting them would only move the refusal to the native
+                // compile path, without a diagnostic. Enum variants resolve through the
+                // global-enums registry, a sibling type through type resolution.
                 Node::Const { name, .. } => exported.push(name.clone()),
                 Node::ExternBlock {
                     callconv,
@@ -485,6 +534,37 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
             }
         }
     }
+    let mut fn_params = BTreeMap::new();
+    for item in &items {
+        if let Node::FnDef(fd, _) = item {
+            fn_params.insert(fd.name.clone(), (fd.params.len(), None));
+        }
+    }
+    // A method of an impl is the function that `desugar_traits` makes of it.
+    for item in &items {
+        if let Node::ImplBlock {
+            type_name, methods, ..
+        } = item
+        {
+            // The list names what this file declares: it says nothing about the methods that an
+            // `impl` gives to a type of std or of another file.
+            let declared = items.iter().any(|item| match item {
+                Node::StructDef { name, .. } | Node::EnumDef { name, .. } => name == type_name,
+                _ => false,
+            });
+            let given = !has_explicit_export || !declared || exported.contains(type_name);
+            for method in methods {
+                if let Node::FnDef(fd, _) = method {
+                    let name = format!("{}_{}", type_name.to_lowercase(), fd.name);
+                    let of = Some(type_name.clone());
+                    fn_params.insert(name.clone(), (fd.params.len(), of));
+                    if given {
+                        exported_fns.push(signature(name, fd, &aliases));
+                    }
+                }
+            }
+        }
+    }
     exported.sort();
     exported.dedup();
     // Sort exported_fns by name so resolution is deterministic across
@@ -500,13 +580,54 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
     if has_explicit_export {
         exported_enums.retain(|decl| exported.iter().any(|name| name == &decl.name));
     }
+    let list = has_explicit_export.then_some(exported.as_slice());
+    let marked = items.iter().filter_map(|item| match item {
+        Node::FnDef(fd, _) if fd.attrs.iter().any(|a| a.marks_deterministic()) => {
+            Some(fd.name.clone())
+        }
+        _ => None,
+    });
     ModuleExports {
+        declared: declared_names(&items),
+        marked: marked.collect(),
         module_path: module_path.to_string(),
+        names: members::Names::of(module_path, &items, list),
         exported,
         exported_fns,
         exported_externs,
+        withheld: Vec::new(),
         exported_enums,
+        #[cfg(feature = "std-surface")]
+        units: units::of(module_path, ast),
+        #[cfg(not(feature = "std-surface"))]
+        units: Vec::new(),
+        unexported_fns,
+        unshown,
+        fn_params,
     }
+}
+
+/// The names of [`ModuleExports::declared`].
+fn declared_names(items: &[&Node]) -> Vec<String> {
+    let mut out = Vec::new();
+    for item in items {
+        match item {
+            Node::FnDef(fd, _) => out.push(fd.name.clone()),
+            Node::Const { name, .. }
+            | Node::ExternConst { name, .. }
+            | Node::Let { name, .. }
+            | Node::StructDef { name, .. }
+            | Node::TypeAlias { name, .. }
+            | Node::TraitDef { name, .. } => out.push(name.clone()),
+            Node::EnumDef { name, variants, .. } => {
+                out.push(name.clone());
+                out.extend(variants.iter().map(|variant| variant.name.clone()));
+            }
+            Node::ExternBlock { fns, .. } => out.extend(fns.iter().map(|f| f.name.clone())),
+            _ => {}
+        }
+    }
+    out
 }
 
 /// Collect all module-level enum declarations as type-only export metadata.
@@ -526,6 +647,7 @@ pub fn collect_module_enums(ast: &Module) -> Vec<ExportedEnum> {
                         name: v.name.clone(),
                         payload: v.payload.clone(),
                         field_names: v.field_names.clone(),
+                        number: v.number,
                     })
                     .collect(),
             }),
@@ -544,223 +666,11 @@ pub fn build_module_table(parsed: &[(String, &Module)]) -> ModuleTable {
     for (path, ast) in parsed {
         table.insert(collect_module_exports(path, ast));
     }
+    foreign_aliases::resolve(&mut table, parsed);
+    #[cfg(feature = "std-surface")]
+    units::close(&mut table, parsed);
     table
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::parser::parse;
-    use std::path::PathBuf;
-
-    #[test]
-    fn empty_program_yields_no_exports() {
-        let m = parse("1 + 2").expect("parse");
-        let ex = collect_module_exports("crate.x", &m);
-        assert_eq!(ex.module_path, "crate.x");
-        assert!(ex.exported.is_empty());
-    }
-
-    #[test]
-    fn export_block_names_are_collected_sorted() {
-        let m = parse("export { zeta, alpha, mid }").expect("parse");
-        let ex = collect_module_exports("crate.lex", &m);
-        assert_eq!(ex.exported, vec!["alpha", "mid", "zeta"]);
-    }
-
-    #[test]
-    fn table_resolves_exact_path_and_symbol() {
-        let a = parse("export { tokenize }").expect("parse");
-        let b = parse("export { parse_expr }").expect("parse");
-        let table = build_module_table(&[
-            ("crate.lexer".to_string(), &a),
-            ("crate.parser".to_string(), &b),
-        ]);
-        assert_eq!(table.len(), 2);
-        assert!(table.resolves(&["crate".into(), "lexer".into()], "tokenize"));
-        assert!(table.resolves(&["crate".into(), "parser".into()], "parse_expr"));
-        // wrong module
-        assert!(!table.resolves(&["crate".into(), "lexer".into()], "parse_expr"));
-        // unknown module
-        assert!(!table.resolves(&["crate".into(), "nope".into()], "tokenize"));
-    }
-
-    #[test]
-    fn module_path_derivation() {
-        let root = PathBuf::from("/p/src");
-        assert_eq!(
-            module_path_of(&PathBuf::from("/p/src/lexer/token.mind"), &root),
-            "crate.lexer.token"
-        );
-        assert_eq!(
-            module_path_of(&PathBuf::from("/p/src/main.mind"), &root),
-            "crate"
-        );
-        assert_eq!(
-            module_path_of(&PathBuf::from("/p/src/lib.mind"), &root),
-            "crate"
-        );
-        assert_eq!(
-            module_path_of(&PathBuf::from("/p/src/util.mind"), &root),
-            "crate.util"
-        );
-    }
-
-    // Phase 17.8: `lib` (and `main`/`mod`) is a RESERVED crate-root stem, not an
-    // importable module name. `src/lib.mind` collapses to `crate` — so `use lib;`
-    // can never resolve to a `crate.lib` module; the byte-identical file under any
-    // other name (`mylib.mind`) becomes `crate.mylib` and resolves. This
-    // documents the collision by name so the driver can diagnose it.
-    #[test]
-    fn lib_is_a_reserved_root_stem_not_an_importable_module() {
-        let root = PathBuf::from("/p/src");
-        // Reserved: collapses to the crate root.
-        assert_eq!(
-            module_path_of(&PathBuf::from("/p/src/lib.mind"), &root),
-            "crate"
-        );
-        assert!(is_reserved_root_stem("lib"));
-        assert!(is_reserved_root_stem("main"));
-        assert!(is_reserved_root_stem("mod"));
-        // NOT reserved: resolves as a named module.
-        assert_eq!(
-            module_path_of(&PathBuf::from("/p/src/mylib.mind"), &root),
-            "crate.mylib"
-        );
-        assert!(!is_reserved_root_stem("mylib"));
-    }
-
-    #[test]
-    fn auto_export_path_captures_fn_signatures() {
-        // RFC 0005 Phase B — when no `export { ... }` block is present,
-        // every top-level `pub fn` is auto-exported AND its full
-        // signature lands in `exported_fns`.
-        let src = "pub fn vec_get(v: i64, i: i64) -> i64 { v }\n\
-                   pub fn vec_new() -> i64 { 0 }\n";
-        let ast = parse(src).expect("parse");
-        let ex = collect_module_exports("std.vec", &ast);
-        assert_eq!(ex.exported, vec!["vec_get", "vec_new"]);
-        assert_eq!(ex.exported_fns.len(), 2);
-        // Sorted by name.
-        assert_eq!(ex.exported_fns[0].name, "vec_get");
-        assert_eq!(ex.exported_fns[0].param_types.len(), 2);
-        assert_eq!(ex.exported_fns[1].name, "vec_new");
-        assert!(ex.exported_fns[1].param_types.is_empty());
-        assert!(ex.exported_fns[1].ret_type.is_some());
-    }
-
-    #[test]
-    fn exported_fn_signatures_resolve_owner_aliases() {
-        let src = "struct Item { value: i64 }\n\
-                   type Items = [Item; 2]\n\
-                   pub fn make() -> Items { [Item { value: 7 }, Item { value: 9 }] }\n";
-        let ast = parse(src).expect("parse");
-        let ex = collect_module_exports("crate.items", &ast);
-        let make = ex
-            .exported_fns
-            .iter()
-            .find(|f| f.name == "make")
-            .expect("make signature");
-        assert_eq!(
-            make.ret_type,
-            Some(TypeAnn::Array {
-                element: Box::new(TypeAnn::Named("Item".to_string())),
-                length: 2,
-            })
-        );
-    }
-
-    #[test]
-    fn explicit_export_block_captures_local_fn_signatures() {
-        // An `export { ... }` block declares names; when an exported name
-        // resolves to a module-LOCAL `fn`, its signature is captured in
-        // `exported_fns` too — so a sibling module's call to that fn resolves
-        // (with arity/type info) instead of staying undefined (E2003). An
-        // exported name with no local `fn` (a re-exported symbol / const)
-        // contributes a NAME only, no signature.
-        let src = "export { foo, bar, aconst }\nfn foo() {}\nfn bar(x: i64) {}\n";
-        let ast = parse(src).expect("parse");
-        let ex = collect_module_exports("crate.x", &ast);
-        assert_eq!(ex.exported, vec!["aconst", "bar", "foo"]);
-        // Both local fns get signatures; `aconst` (no local fn) does not.
-        assert_eq!(ex.exported_fns.len(), 2);
-        assert_eq!(ex.exported_fns[0].name, "bar");
-        assert_eq!(ex.exported_fns[0].param_types.len(), 1);
-        assert_eq!(ex.exported_fns[1].name, "foo");
-        assert!(ex.exported_fns[1].param_types.is_empty());
-    }
-
-    #[test]
-    fn explicit_exports_do_not_publish_unlisted_enum_types() {
-        let ast = parse(
-            "export { make }\nenum Color { Red(i64), Blue }\nfn make() -> Color { Color.Red(1) }\n",
-        )
-        .expect("parse");
-        let ex = collect_module_exports("crate.defs", &ast);
-        assert!(ex.exported_enums.is_empty());
-
-        let public = parse("enum Color { Red(i64), Blue }\n").expect("parse");
-        let ex = collect_module_exports("crate.defs", &public);
-        assert_eq!(ex.exported_enums.len(), 1);
-        assert_eq!(ex.exported_enums[0].name, "Color");
-    }
-
-    #[test]
-    fn module_block_form_exports_are_collected() {
-        // A `module NAME { export fn f  fn f() {} }` block parses to a
-        // transparent top-level `Node::Block`; its nested exports must be
-        // collected (previously dropped, leaving the surface empty → every
-        // cross-module call to `f` unresolved).
-        let src = "module m {\n  export fn f\n  fn f(x: i64) -> i64 { x }\n}\n";
-        let ast = parse(src).expect("parse");
-        let ex = collect_module_exports("crate.m", &ast);
-        assert_eq!(ex.exported, vec!["f"]);
-        assert_eq!(ex.exported_fns.len(), 1);
-        assert_eq!(ex.exported_fns[0].name, "f");
-    }
-
-    #[test]
-    fn lookup_imported_fn_searches_every_module() {
-        // The cross-module Phase-B resolver needs to find `vec_new` by
-        // name from any consumer file that issued `use std.vec`.  The
-        // lookup walks every module in deterministic order.
-        let vec_ast = parse("pub fn vec_new() -> i64 { 0 }").expect("parse");
-        let io_ast = parse("pub fn stdout() -> i64 { 1 }").expect("parse");
-        let table = build_module_table(&[
-            ("std.vec".to_string(), &vec_ast),
-            ("std.io".to_string(), &io_ast),
-        ]);
-        assert!(table.lookup_imported_fn("vec_new").is_some());
-        assert!(table.lookup_imported_fn("stdout").is_some());
-        assert!(table.lookup_imported_fn("not_a_fn").is_none());
-    }
-
-    #[test]
-    fn lookup_imported_fn_refuses_same_name_from_multiple_owners() {
-        let a = parse("fn f(x: i64) -> i64 { x }").expect("parse");
-        let b = parse("fn f(x: f64) -> f64 { x }").expect("parse");
-        let table = build_module_table(&[("crate.a".into(), &a), ("crate.b".into(), &b)]);
-        assert!(table.lookup_imported_fn("f").is_none());
-    }
-
-    #[test]
-    fn reinsert_is_last_write_wins() {
-        let mut t = ModuleTable::new();
-        t.insert(ModuleExports {
-            module_path: "crate.a".into(),
-            exported: vec!["old".into()],
-            exported_fns: vec![],
-            exported_externs: vec![],
-            exported_enums: vec![],
-        });
-        t.insert(ModuleExports {
-            module_path: "crate.a".into(),
-            exported: vec!["new".into()],
-            exported_fns: vec![],
-            exported_externs: vec![],
-            exported_enums: vec![],
-        });
-        assert!(t.resolves(&["crate".into(), "a".into()], "new"));
-        assert!(!t.resolves(&["crate".into(), "a".into()], "old"));
-    }
-}
+mod tests;

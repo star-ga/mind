@@ -37,6 +37,12 @@ STACK_BYTES = 1073741824
 MEM_BYTES = 12884901888  # an oracle call that needs more fails (a 30000-deep if took 37 GB, a 100000-deep one over 150 GB)
 PINNED_MIN_LIT_COMPARED = 40
 
+# The verdicts of one comparison of the i64 leg.
+MATCH = "match"
+MISMATCH = "mismatch"
+SKIP_SELFHOST = "skip-selfhost-closed"
+SKIP_RUST = "skip-rust-rejected"
+
 _P = ctypes.POINTER(ctypes.c_int64)
 _WORDS = ["a", "", "ab", "hello", "x y", "k", "café", "fn", "let", "//", "probe", "g", "if", "0", "A_b"]
 _PROBE = "pub fn probe() -> i64 { %s return %d; }\n"
@@ -238,3 +244,43 @@ def run_literal_leg(so, mindc, seed: int) -> int:
           f"byte-identical to mindc --emit-mic3, {refused} refused (fail-closed), "
           f"compared floor {PINNED_MIN_LIT_COMPARED}  [seed={seed}]")
     return 0
+
+
+# The exit of the loop leaves while a `let` of its body hides the carried `x`.
+HIDDEN_CARRIED = """fn main() -> i64 {
+    let mut x: i64 = 5;
+    let mut i: i64 = 0;
+    while i < 4 {
+        i = i + 1;
+        x = x + 1;
+        let x: i64 = 50;
+        if i == 3 {
+            break;
+        }
+    }
+    return x;
+}
+"""
+
+
+def check_fixed(harness, rt, label: str, name: str, src: str, wanted: tuple) -> bool:
+    """Compare one fixed program both ways: its status must be in `wanted`, and
+    whenever the self-host emits it, both runs must end with the same exit code."""
+    st, shn, rn = harness.check_source(src)
+    if st not in wanted:
+        lines = [f"FAIL  [{label}] {name}: status={st}, want {' or '.join(wanted)} "
+                 f"selfhost={shn.hex() if shn else '-'} rust={rn.hex() if rn else '-'}"]
+        if st == MISMATCH:
+            harness.diagnose(src, lines)
+        print("\n".join(lines))
+        return False
+    if st == SKIP_SELFHOST:
+        print(f"  PASS  [{label}] {name} refused (fail-closed)")
+        return True
+    why = rt.check(src, harness.seeded_elf(src))
+    if why:
+        print(f"FAIL  [{label}] {name}: {why}")
+        return False
+    verdict = "identical" if st == MATCH else "differs as listed"
+    print(f"  PASS  [{label}] {name} note {shn.hex()[:12]}... {verdict}, runtime exit equal")
+    return True

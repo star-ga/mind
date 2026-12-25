@@ -1,0 +1,386 @@
+# Programs and the label that the rule for memory addresses gives (docs/determinism.md). `== name | label`, then the files.
+# A program with the label nondeterministic shows an address, or holds one in a way that the rule cannot decide.
+== n001 direct, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    print(p);
+    return 0;
+}
+== n002 direct, result of main | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    return p;
+}
+== n003 arithmetic, result of main | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    return (p >> 12) & 255;
+}
+== n016 result, print | nondeterministic
+-- main.mind
+fn main() -> i64 {
+    let mut v: Vec<i64> = vec_new(); v = vec_push(v, 1); v = vec_push(v, 2);
+    print(vec_addr(v));
+    return 0;
+}
+== n019 parameter, print | nondeterministic
+-- main.mind
+fn show(x: i64) -> i64 { print(x); return 0; }
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    show(__mind_alloc(8));
+    return 0;
+}
+== n021 parameter, if | nondeterministic
+-- main.mind
+fn f(x: i64) -> i64 { if (x >> 12) % 2 == 0 { return 1; } return 2; }
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let r = f(__mind_alloc(8));
+    print(r);
+    return 0;
+}
+== n024 struct field, print | nondeterministic
+-- main.mind
+struct H { a: i64, k: i64 }
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(8);
+    let h: H = H { a: p, k: 3 };
+    print(h.a);
+    return 0;
+}
+== n027 array, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(8);
+    let a: [i64; 3] = [1, p, 3];
+    let q1: i64 = a[1]; print(q1);
+    return 0;
+}
+== n029 Vec element, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(8);
+    let mut v: Vec<i64> = vec_new(); v = vec_push(v, 1);
+    let w = vec_push(v, p);
+    print(vec_get(w, 1));
+    return 0;
+}
+== n034 Map value, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let mut mp: Map<i64, i64> = map_new();
+    mp = map_insert(mp, 1, __mind_alloc(8));
+    print(map_get(mp, 1));
+    return 0;
+}
+== n035 Map key, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let mut mp: Map<i64, i64> = map_new();
+    mp = map_insert(mp, __mind_alloc(8), 1);
+    print(map_key_at(mp, 0));
+    return 0;
+}
+== n036 enum payload, print | nondeterministic
+-- main.mind
+enum E { A(i64), B }
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let e: E = E::A(__mind_alloc(8));
+    let x: i64 = match e { E::A(v) => v, E::B => 0, };
+    print(x);
+    return 0;
+}
+== n038 memory at offset, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let buf: i64 = __mind_alloc(32);
+    let p: i64 = __mind_alloc(8);
+    __mind_store_i64(buf + 8, p);
+    print(__mind_load_i64(buf + 8));
+    return 0;
+}
+== n043 loop variable, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(8);
+    let mut i: i64 = p;
+    while i < p + 3 { print(i); i = i + 1; }
+    return 0;
+}
+== n046 if value, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(8);
+    let c: i64 = 1;
+    let x: i64 = if c == 1 { p } else { 0 };
+    print(x);
+    return 0;
+}
+== n047 arithmetic p + 8, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    print(p + 8);
+    return 0;
+}
+== n048 arithmetic p % 16, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    print(p % 16);
+    return 0;
+}
+== n049 arithmetic p % n, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    print((p >> 12) % 1000);
+    return 0;
+}
+== n050 arithmetic q - p, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    let q: i64 = __mind_alloc(16);
+    print(q - p);
+    return 0;
+}
+== n051 arithmetic mix, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    print(p * 31 + 7);
+    return 0;
+}
+== n052 f64 and back, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    let f: f64 = p as f64;
+    print(f as i64);
+    return 0;
+}
+== n053 f64 and back, if | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    let f: f64 = (p >> 12) as f64;
+    let h: f64 = f / 2.0;
+    if (h as i64) * 2 == p >> 12 { print(1); } else { print(2); }
+    return 0;
+}
+== n054 f64 bits, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    let f: f64 = __mind_bits_to_f64(p);
+    print(__mind_f64_to_bits(f));
+    return 0;
+}
+== n055 narrower integer u32, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    let x: u32 = p as u32;
+    print(x as i64);
+    return 0;
+}
+== n056 narrower integer u8, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    let x: u8 = (p >> 16) as u8;
+    print(x as i64);
+    return 0;
+}
+== n057 narrower integer i32, result of main | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    let x: i32 = p as i32;
+    return ((x as i64) >> 12) & 127;
+}
+== n058 narrower integer u16, print | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    let x: u16 = (p >> 12) as u16;
+    print(x as i64);
+    return 0;
+}
+== n059 direct, if | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    if (p >> 12) % 2 == 0 { print(1); } else { print(2); }
+    return 0;
+}
+== n060 comparison p == q, if | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    let q: i64 = __mind_alloc(16);
+    if p == q { print(1); } else { print(2); }
+    return 0;
+}
+== n061 comparison p < q, if | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    let q: i64 = __mind_alloc(16);
+    if p < q { print(1); } else { print(2); }
+    return 0;
+}
+== n062 comparison with a constant, if | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    if p > 4096 { print(1); } else { print(2); }
+    return 0;
+}
+== n063 comparison a == b, if | nondeterministic
+-- main.mind
+fn main() -> i64 {
+    let s: String = "a";
+    let t: String = "b";
+    if (s as i64) == (t as i64) { print(1); } else { print(2); }
+    return 0;
+}
+== n065 direct, while bound | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    let k: i64 = (p >> 12) & 15;
+    let mut i: i64 = 0;
+    while i < k { print(i); i = i + 1; }
+    return 0;
+}
+== n067 loop variable, while bound | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    let mut a: i64 = p >> 12;
+    let mut c: i64 = 0;
+    while a % 64 != 0 { a = a + 1; c = c + 1; }
+    print(c);
+    return 0;
+}
+== n068 Vec element, while bound | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    let mut v: Vec<i64> = vec_new(); v = vec_push(v, 0);
+    let mut w = v;
+    let mut i: i64 = 0;
+    while i < ((p >> 12) % 13) { w = vec_push(w, i); i = i + 1; }
+    print(vec_len(w));
+    return 0;
+}
+== n069 direct, match | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    let r: i64 = match (p >> 12) % 3 { 0 => 10, 1 => 20, _ => 30, };
+    print(r);
+    return 0;
+}
+== n070 parameter, match | nondeterministic
+-- main.mind
+fn f(x: i64) -> i64 { match x % 2 { 0 => return 5, _ => return 5, } }
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    print(f(__mind_alloc(8)));
+    return 0;
+}
+== n071 memory at offset, file write content | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let buf: i64 = __mind_alloc(8);
+    __mind_store_i64(buf, __mind_alloc(8));
+    __mind_write(1, buf, 8, 0 - 1);
+    return 0;
+}
+== n073 struct field, file write content | nondeterministic
+-- main.mind
+struct S { name: String, k: i64 }
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let s: S = S { name: "ab", k: 1 };
+    __mind_write(1, s as i64, 8, 0 - 1);
+    return 0;
+}
+== n074 Vec element, file write content | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let mut v: Vec<String> = vec_new(); v = vec_push(v, "aa"); v = vec_push(v, "bb");
+    __mind_write(1, vec_addr(v), 16, 0 - 1);
+    return 0;
+}
+== n077 direct, file write value | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let buf: i64 = __mind_alloc(16);
+    let p: i64 = __mind_alloc(8);
+    let mut i: i64 = 0;
+    while i < 16 { __mind_store_i8(buf + i, 65 + i); i = i + 1; }
+    __mind_write(1, buf, (p >> 12) % 16 + 1, 0 - 1);
+    return 0;
+}
+== n079 narrower integer, file write value | nondeterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(8);
+    let e: String = "v";
+    let s = string_push_byte(e, 65 + ((p >> 12) % 26));
+    __mind_write(1, string_addr(s), string_len(s), 0 - 1);
+    return 0;
+}
+== d001 direct, print | deterministic
+-- main.mind
+#[raw_memory(sealed)]
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    __mind_store_i64(p, 7);
+    print(__mind_load_i64(p));
+    return 0;
+}

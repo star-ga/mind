@@ -35,7 +35,8 @@ pub(super) fn render_dense_elem(bits: u64, dtype: &DType) -> String {
 }
 
 /// A constant of element type `dtype`. A NaN has one form, the canonical bits
-/// of its type: a decoded module can carry any payload.
+/// of its type: a decoded module can carry any payload. An infinite value is
+/// written by its bits: the back end reads no other text of it.
 pub(super) fn float_text(n: f64, dtype: &DType) -> String {
     if n.is_nan() {
         return match dtype {
@@ -46,13 +47,22 @@ pub(super) fn float_text(n: f64, dtype: &DType) -> String {
         }
         .to_string();
     }
+    if n.is_infinite() {
+        let (positive, negative) = match dtype {
+            DType::F16 => ("0x7C00", "0xFC00"),
+            DType::BF16 => ("0x7F80", "0xFF80"),
+            DType::F32 => ("0x7F800000", "0xFF800000"),
+            _ => ("0x7FF0000000000000", "0xFFF0000000000000"),
+        };
+        return if n > 0.0 { positive } else { negative }.to_string();
+    }
     // Issue #231: an integer-valued finite f64 (e.g. 5.0) is printed WITH a decimal
     // point (via `{:.1}`) so it never reads as an int; every OTHER value — including
     // sub-EPSILON magnitudes (1e-16) and subnormals — uses Rust's shortest-round-trip
     // Display, which reproduces the exact IEEE-754 bits. The old
     // `(n.fract()).abs() < f64::EPSILON` test misclassified any |v| < f64::EPSILON as
     // integer-valued and destroyed it to `0.0` (silent-miscompile).
-    if n.is_finite() && n.fract() == 0.0 {
+    if n.fract() == 0.0 {
         format!("{:.1}", n)
     } else {
         n.to_string()

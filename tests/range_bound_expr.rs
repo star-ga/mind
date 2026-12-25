@@ -251,6 +251,55 @@ fn inclusive_range_at_the_largest_value_is_refused() {
     );
 }
 
+/// `for x in a..=end` that counts its turns, from `a` with the type `ty`.
+fn turns(ty: &str, a: &str, end: &str) -> String {
+    format!(
+        "    let a: {ty} = {a};\n    let mut s: i64 = 0;\n    for x in a..={end} {{\n        s = s + 1;\n    }}\n    return s;\n"
+    )
+}
+
+#[test]
+fn inclusive_range_at_the_largest_unsigned_value_is_refused() {
+    // 18446744073709551615 + 1 wraps to 0: the loop ran 0 times, right is 6
+    let body = turns("u64", "18446744073709551610", "18446744073709551615");
+    refused("incl_max_u64", &body, "inclusive");
+    let hex = turns("u64", "18446744073709551610", "0xFFFFFFFFFFFFFFFF");
+    refused("incl_max_hex", &hex, "inclusive");
+}
+
+#[test]
+fn inclusive_range_whose_end_is_no_number_of_a_type_is_refused() {
+    // the word of 18446744073709551615 is -1, so the end was read as 1
+    let body = turns("i64", "-3", "-18446744073709551615");
+    refused("incl_below_i64", &body, "inclusive");
+}
+
+#[test]
+fn inclusive_range_up_to_the_smallest_value_has_one_turn() {
+    let lowest = "-9223372036854775808";
+    row("incl_min", &turns("i64", lowest, lowest), 1, "failed");
+}
+
+#[test]
+fn inclusive_range_beside_the_largest_values_keeps_its_count() {
+    let unsigned = "refused:lane.type.int_width";
+    let below = turns("u64", "18446744073709551605", "18446744073709551610");
+    row("incl_u64", &below, 6, unsigned);
+    let across = turns("u64", "9223372036854775800", "9223372036854775808");
+    row("incl_u64_across", &across, 9, unsigned);
+    row("incl_minus_one", &turns("i64", "-5", "-1"), 5, "failed");
+}
+
+#[test]
+fn inclusive_range_at_the_largest_u64_value_is_refused() {
+    // this literal is kept as -1: one past it would be 0, a loop that runs no time
+    refused(
+        "incl_max_u64",
+        "    let a: u64 = 18446744073709551610;\n    let mut s: i64 = 0;\n    for x in a..=18446744073709551615 {\n        s = s + 1;\n    }\n    return s;\n",
+        "inclusive",
+    );
+}
+
 #[test]
 fn a_range_is_not_a_value() {
     refused(

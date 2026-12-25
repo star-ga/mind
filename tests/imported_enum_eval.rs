@@ -216,7 +216,7 @@ fn equality_on_an_imported_boxed_enum_is_refused() {
         !ok,
         "a compiled program compares these by heap record:\n{text}"
     );
-    assert!(text.contains("heap record"), "{text}");
+    assert!(text.contains("[E2005]"), "{text}");
 }
 
 #[test]
@@ -236,5 +236,5 @@ fn single_file_enum_equality_follows_the_declaration() {
     assert!(ok, "a unit-only enum compares by variant:\n{text}");
     let (ok, text) = run(temp.path(), &["test", "boxed.mind"]);
     assert!(!ok, "a boxed enum is not compared:\n{text}");
-    assert!(text.contains("heap record"), "{text}");
+    assert!(text.contains("[E2005]"), "{text}");
 }

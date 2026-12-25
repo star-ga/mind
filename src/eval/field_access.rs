@@ -6,10 +6,10 @@
 //! context owned by [`super`]; they do not introduce an independent resolver.
 
 use super::fixed_array_struct::{
-    fixed_array_cell_bits_ty, fixed_array_cell_supported_in, fixed_array_cell_type,
-    load_helper_for_width, lower_struct_field_value, refuse_invalid_field_receiver,
+    field_float, fixed_array_cell_bits_ty, fixed_array_cell_supported_in, fixed_array_cell_type,
+    from_slot, load_helper_for_width, lower_struct_field_value, refuse_invalid_field_receiver,
     refuse_unrepresentable_field, store_fixed_array_field, store_helper_for_width,
-    struct_field_type, struct_field_width, struct_layout,
+    struct_field_type, struct_field_width, struct_layout, to_slot,
 };
 use super::{
     HashMap, LoweringContext, MAP_SENTINEL, MAP_STR_SENTINEL, SET_SENTINEL, SET_STR_SENTINEL,
@@ -184,6 +184,9 @@ pub(super) fn lower_field_access(
                 load_helper_for_width(width).to_string(),
                 vec![field_addr],
             ));
+            if let Some(number) = from_slot(field_float(ir, &struct_name, idx), loaded, ir) {
+                return number;
+            }
             // The typed load zero-extends; a SIGNED narrow field needs a
             // sign-extend (shl then arithmetic shr by 64-bits). i64 and
             // unsigned/bool fields use the zero-extended value directly,
@@ -286,6 +289,7 @@ pub(super) fn lower_field_assign(
                 return unit;
             }
             let rhs = lower_expr(value, ir, env, struct_env, receiver_types, context);
+            let rhs = to_slot(field_float(ir, &struct_name, idx), rhs, ir);
             let store_ret = ir.fresh();
             ir.instrs.push(Instr::legacy_call(
                 store_ret,
@@ -442,9 +446,83 @@ pub(super) fn literal_field_order(
 #[cfg(feature = "std-surface")]
 pub(super) fn string_type_name(ty: &TypeAnn) -> Option<&str> {
     match ty {
-        TypeAnn::Named(n) if n == "string" || n == STD_STRING => Some(n),
+        // An enum `String` of the program is no text.
+        TypeAnn::Named(n) if n == "string" || n == STD_STRING => {
+            (!crate::eval::callees::is_no_text(n)).then_some(n)
+        }
         TypeAnn::Ref { target, .. } => string_type_name(target),
         _ => None,
+    }
+}
+
+/// The word that `struct_env` keeps for a text: `String`, and `string` where the file sees a type
+/// `String` of the program, whose values have that word. No type has the name `string`.
+#[cfg(feature = "std-surface")]
+pub(super) fn text_word() -> String {
+    let word = match crate::eval::callees::has_own_text() {
+        true => "string",
+        false => STD_STRING,
+    };
+    word.to_string()
+}
+
+/// The word for a value of the type `ty`, one that [`string_type_name`] takes: `String` that the
+/// program declares stays that type.
+#[cfg(feature = "std-surface")]
+pub(super) fn word_for(ty: &TypeAnn) -> Option<String> {
+    Some(match string_type_name(ty)? {
+        "string" => text_word(),
+        _ => STD_STRING.to_string(),
+    })
+}
+
+/// Is `value` a text for sure, also beside a type `String` of the program: a literal, or a value
+/// whose type is written `string`?
+#[cfg(feature = "std-surface")]
+pub(super) fn is_text(
+    value: &ast::Node,
+    ir: &IRModule,
+    struct_env: &HashMap<String, String>,
+    receiver_types: &HashMap<crate::ast::Span, String>,
+) -> bool {
+    let written = |ty: &TypeAnn| string_type_name(ty) == Some("string");
+    match value {
+        ast::Node::Lit(Literal::Str(_), _) => true,
+        ast::Node::Lit(Literal::Ident(v), _) => struct_env.get(v).is_some_and(|s| s == "string"),
+        ast::Node::Paren(inner, _) | ast::Node::Ref { inner, .. } => {
+            is_text(inner, ir, struct_env, receiver_types)
+        }
+        ast::Node::FieldAccess {
+            receiver,
+            field,
+            span,
+        } => super::sum_types::declared_field_type(
+            receiver,
+            field,
+            span,
+            ir,
+            struct_env,
+            receiver_types,
+        )
+        .is_some_and(written),
+        ast::Node::Call { callee, span, .. } => {
+            crate::eval::callees::returns(callee, *span).is_some_and(|ty| written(&ty))
+        }
+        _ => false,
+    }
+}
+
+/// The word for `value`, which [`receiver_is_string`] takes.
+#[cfg(feature = "std-surface")]
+pub(super) fn word_at(
+    value: &ast::Node,
+    ir: &IRModule,
+    struct_env: &HashMap<String, String>,
+    receiver_types: &HashMap<crate::ast::Span, String>,
+) -> String {
+    match is_text(value, ir, struct_env, receiver_types) {
+        true => text_word(),
+        false => STD_STRING.to_string(),
     }
 }
 
@@ -520,7 +598,7 @@ pub(super) fn receiver_is_string(
         ast::Node::Lit(Literal::Str(_), _) => true,
         ast::Node::Lit(Literal::Ident(v), _) => struct_env
             .get(v)
-            .map(|s| s == "String" || s == "string")
+            .map(|s| (s == "String" || s == "string") && !crate::eval::callees::is_no_text(s))
             .unwrap_or(false),
         ast::Node::StructLit { name, .. } => name == STD_STRING,
         ast::Node::Paren(inner, _) | ast::Node::Ref { inner, .. } => {
@@ -536,6 +614,6 @@ pub(super) fn receiver_is_string(
         }
         ast::Node::Call { callee, span, .. } => crate::eval::callees::returns(callee, *span)
             .is_some_and(|ty| string_type_name(&ty).is_some()),
-        _ => false,
+        call => super::program_method::gives_text(call, ir, struct_env, receiver_types),
     }
 }

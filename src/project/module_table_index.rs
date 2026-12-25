@@ -1,0 +1,78 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! The modules of a table, with an index from a function name to the modules that give it.
+
+use std::collections::HashMap;
+use std::ops::{Deref, DerefMut};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use super::ModuleExports;
+
+/// Name of a function -> (module path, position in its `exported_fns`), in the order of the paths.
+type ByName = HashMap<String, Vec<(String, usize)>>;
+
+/// The fields are private: each change of a module goes through `deref_mut`, which drops the
+/// index, so that the next question builds it anew.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Modules {
+    map: HashMap<String, ModuleExports>,
+    by_name: OnceLock<ByName>,
+    /// Two tables with one number have the same modules: each change takes a new one, a copy
+    /// keeps it.
+    id: u64,
+}
+
+impl Deref for Modules {
+    type Target = HashMap<String, ModuleExports>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.map
+    }
+}
+
+impl DerefMut for Modules {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        self.id = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+        self.by_name.take();
+        &mut self.map
+    }
+}
+
+impl Modules {
+    /// The first function `name` of each module that has one, the modules in the order of their
+    /// paths.
+    pub(super) fn defining(&self, name: &str) -> &[(String, usize)] {
+        let by_name = self.by_name.get_or_init(|| index(&self.map));
+        by_name.get(name).map_or(&[][..], Vec::as_slice)
+    }
+}
+
+impl super::ModuleTable {
+    /// See [`Modules::id`].
+    pub(crate) fn id(&self) -> u64 {
+        self.modules.id
+    }
+}
+
+fn index(map: &HashMap<String, ModuleExports>) -> ByName {
+    let mut keys: Vec<&String> = map.keys().collect();
+    keys.sort();
+    let mut by_name = ByName::new();
+    for key in keys {
+        for (at, function) in map[key].exported_fns.iter().enumerate() {
+            let owners = by_name.entry(function.name.clone()).or_default();
+            if owners.last().is_none_or(|(last, _)| last != key) {
+                owners.push((key.clone(), at));
+            }
+        }
+    }
+    by_name
+}
+
+#[cfg(test)]
+#[path = "module_table_index_tests.rs"]
+mod tests;

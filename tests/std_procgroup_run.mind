@@ -19,6 +19,7 @@ extern "C" {
     unsafe fn signal(signum: i32, handler: i64) -> i64;
     unsafe fn fork() -> i32;
     safe fn _exit(status: i32);
+    safe fn abort();
 }
 
 fn cstr(s: String) -> i64 {
@@ -120,7 +121,7 @@ fn child_main(c: i64, idx: i64) -> i64 {
             return 3;
         }
         if idx == 5 {
-            assert idx == 0, "child 5 aborts";
+            abort();
         }
         print(idx);
         return 0;

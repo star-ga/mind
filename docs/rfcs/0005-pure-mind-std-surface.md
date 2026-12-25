@@ -236,6 +236,10 @@ __mind_realloc(addr: i64, n: i64)     -> i64
 __mind_free(addr: i64)                -> i64   // 0 == ok
 ```
 
+New memory is zero: every byte of a block from `__mind_alloc`, and every byte
+that `__mind_realloc` adds to a block. After a block was made smaller, the MLIR
+runtime gives zero again for the part that comes back.
+
 `std` wraps a raw `addr` in a pure-MIND newtype
 `struct Ptr<T> { addr: i64 }` for type distinction at the library
 level; the compiler only ever sees `i64`. Everything above the five

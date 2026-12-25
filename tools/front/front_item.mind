@@ -287,6 +287,8 @@ pub fn parse_type_alias(st: i64, attrs: i64, public: i64) -> i64 {
     if t < 0 {
         return 0 - 1;
     }
+    // The marks 32 and 64: the name stands for a `Result` or an `Option`.
+    st_mark(st, name, try_family(st, t) << 5);
     skip_blanks(st);
     eat(st, 59);
     node_more(st, node_to(st, nk_type_alias(), start, name, t, 0), attrs, public, 0, 0)

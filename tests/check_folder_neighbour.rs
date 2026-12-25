@@ -1,0 +1,149 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! `mindc check <folder>` finds a function that a file beside gives without an `import`, also in a
+//! file that has an error of its own.
+//!
+//! A file with a type error is checked a second time alone, for a good call to a path dependency
+//! is an error in the table of the folder. Alone it does not see the files beside it, so each call
+//! to one of their functions was one more error.
+
+#![cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+const MANIFEST: &str =
+    "[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"src/main.mind\"\n";
+const HELP: &str = "pub fn help(x: i64) -> i64 {\n    return x + 1;\n}\n";
+const THIRD: &str = "pub fn third() -> i64 {\n    return help(1);\n}\n";
+const MAIN: &str = "fn main() -> i64 {\n    return help(4) + help(5);\n}\n";
+
+fn project(root: &Path, files: &[(&str, &str)]) {
+    fs::create_dir_all(root.join("src")).expect("a folder");
+    fs::write(root.join("Mind.toml"), MANIFEST).expect("the manifest");
+    for (name, text) in files {
+        fs::write(root.join("src").join(name), text).expect("a source");
+    }
+}
+
+/// The lines of the check of a project with `files`, by the folder and by the manifest.
+fn check(files: &[(&str, &str)]) -> Vec<String> {
+    let dir = tempfile::tempdir().expect("a folder");
+    project(dir.path(), files);
+    let run = |args: &[&str]| {
+        let mindc = env!("CARGO_BIN_EXE_mindc");
+        let all = [&["check", "--no-fmt", "--no-lint"], args].concat();
+        let out = Command::new(mindc)
+            .args(all)
+            .current_dir(dir.path())
+            .output();
+        let out = out.expect("mindc runs");
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let lines: Vec<String> = text.lines().map(str::to_string).collect();
+        assert_eq!(out.status.success(), lines.is_empty(), "{lines:?}");
+        lines
+    };
+    let folder = run(&["src"]);
+    assert_eq!(folder.len(), run(&[]).len(), "the project form differs");
+    folder
+}
+
+#[test]
+fn files_without_imports_are_clean() {
+    let lines = check(&[
+        ("help.mind", HELP),
+        ("third.mind", THIRD),
+        ("main.mind", MAIN),
+    ]);
+    assert_eq!(lines, Vec::<String>::new());
+}
+
+#[test]
+fn an_error_of_a_file_makes_no_second_one_of_its_calls_to_a_neighbour() {
+    for (body, code) in [
+        ("return help(4) + help(5) + nowhere(5);", "E2003"),
+        ("let a: u8 = help(4);\n    return help(5);", "E2001"),
+        ("return help(4, 5) + help(6);", "E2005"),
+    ] {
+        let main = format!("fn main() -> i64 {{\n    {body}\n}}\n");
+        let lines = check(&[
+            ("help.mind", HELP),
+            ("third.mind", THIRD),
+            ("main.mind", &main),
+        ]);
+        // Two messages can stand at one place.
+        let place = |line: &String| line.split(": error").next().map(str::to_string);
+        let places: BTreeSet<_> = lines.iter().map(place).collect();
+        assert_eq!(places.len(), 1, "{body}: {lines:?}");
+        let first = &lines[0];
+        assert!(
+            first.contains("main.mind:2:") && first.contains(code),
+            "{lines:?}"
+        );
+    }
+}
+
+#[test]
+fn an_error_in_the_neighbour_stays_there() {
+    let help = HELP.replace("x + 1", "nowhere(x)");
+    let lines = check(&[
+        ("help.mind", &help),
+        ("third.mind", THIRD),
+        ("main.mind", MAIN),
+    ]);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains("help.mind:2:"), "{lines:?}");
+}
+
+/// Two numbers from memory. Where a text can stand in memory the comparison is refused, for it would
+/// compare addresses; no text does here.
+const READS: &str = "fn read(p: i64, q: i64) -> i64 {\n    let a = __mind_load_i64(p);\n    \
+     let b = __mind_load_i64(q);\n    if a == b {\n        return 1;\n    }\n    return 0;\n}\n";
+
+#[test]
+fn a_program_that_keeps_a_text_is_no_doubt_about_the_numbers_of_another() {
+    let tensor = "fn layer(x: tensor<f32[1, 1, 4, 4]>, w: tensor<f32[1, 1, 3, 3]>) -> \
+                  tensor<f32[1, 1, 2, 2]> {\n    return conv2d(x, w, [1, 1], \"valid\");\n}\n";
+    let keeps =
+        "fn keep(p: i64, s: String) -> i64 {\n    __mind_store_i64(p, s);\n    return 0;\n}\n";
+    for other in [tensor, keeps] {
+        let lines = check(&[("main.mind", READS), ("other.mind", other)]);
+        assert_eq!(lines, Vec::<String>::new(), "{other}");
+    }
+    // The doubt is a fact inside of one file.
+    let lines = check(&[
+        ("main.mind", &format!("{READS}\n{keeps}")),
+        ("help.mind", HELP),
+    ]);
+    assert!(lines.len() == 1 && lines[0].contains("E2038"), "{lines:?}");
+}
+
+#[cfg(all(unix, feature = "mlir-build"))]
+#[test]
+fn the_build_of_the_entry_runs() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let files = [
+        ("help.mind", HELP),
+        ("third.mind", THIRD),
+        ("main.mind", MAIN),
+    ];
+    project(dir.path(), &files);
+    let program = dir.path().join("program");
+    let out = Command::new(env!("CARGO_BIN_EXE_mindc"))
+        .args(["build", "--backend", "mlir", "--release", "--emit=binary"])
+        .arg(format!("--out={}", program.display()))
+        .current_dir(dir.path())
+        .output()
+        .expect("mindc runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let ran = Command::new(&program).status().expect("the program runs");
+    assert_eq!(ran.code(), Some(11));
+}

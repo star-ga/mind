@@ -35,8 +35,8 @@
 > 3. **The external hardware standard is a boundary codec, never an internal representation.**
 >    The Summary below calls it "an external compatibility surface, while Device IR is the
 >    canonical internal representation". RFC 0027 §0.3 inverts that: the standard is a wire
->    encoding spoken by **exactly one component** — the gateway edge codec in the private
->    `mind-runtime` — and it never leaks inward as a type. Conformance to an unpublished
+>    encoding spoken by **exactly one component** — the gateway edge codec in the commercial
+>    MIND runtime — and it never leaks inward as a type. Conformance to an unpublished
 >    external specification is **not claimed**; the correct public statement is that we speak
 >    *a* device codec at the edge, not that we conform to any named standard. RFC 0027
 >    accordingly names no external vendor and no standard.
@@ -57,8 +57,8 @@
 >
 > 6. **Three repos, not a public device stack.** `mind` **defines** (schema + verifier — a
 >    verifier that needs a private repo to know what it is verifying is not a verifier),
->    `mind-law` **governs** (admissibility), `mind-runtime` **performs** (actuation + edge
->    codec). Every other repo is a consumer (RFC 0027 §0.1, §0.6). Actuation must not be coupled
+>    MIND-Law **governs** (admissibility), the commercial MIND runtime **performs**
+>    (actuation + edge codec). Every other repo is a consumer (RFC 0027 §0.1, §0.6). Actuation must not be coupled
 >    to the intent, nerve, flow, or agent components: coupling a physical actuator to a skeleton
 >    component puts a motor behind a build failure (§0.4).
 
@@ -107,7 +107,7 @@ MCP invocation MUST NOT be able to masquerade as an unclassified physical effect
 > **SUPERSEDED (RFC 0027 §0.2, §0.4, §0.6) —** Goals 1 and 3 are rejected: there is no "one
 > typed representation" for devices, and no physical-effect class is carried through the
 > compiler IR. Goal 4's governance hook survives in shape only — admissibility is issued by
-> `mind-law`, and the gateway accepts a command from **any** producer that carries a valid
+> MIND-Law, and the gateway accepts a command from **any** producer that carries a valid
 > admissibility proof, so the actuation path must not depend on which planner produced the
 > command. Goal 5's "first-class adapter" is narrowed to a single edge codec in the private
 > runtime.
@@ -322,7 +322,7 @@ This is an architectural invariant, not a style preference.
 
 > **SUPERSEDED (RFC 0027 §0.3) —** The external hardware standard is a boundary **codec**, not
 > a representation, and it is spoken by exactly one component: the gateway edge codec in the
-> private `mind-runtime`. There is no public compatibility adapter translating it into a Device
+> commercial MIND runtime. There is no public compatibility adapter translating it into a Device
 > IR, because there is no Device IR. Conformance to an unpublished external specification is not
 > claimed — the correct public statement is that we speak *a* device codec at the edge, not that
 > we conform to any named standard. RFC 0027 deliberately names no external vendor and no

@@ -20,15 +20,12 @@ main.mind	emit_mic3_tree_range	bound	256	1	walk	a range longer than this is spli
 main.mind	emit_mic3_while_general_k_run	block	2056	2	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
 main.mind	emit_mic3_while_general_k_run	block	8200	2	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
 main.mind	emit_stmt_seq	block	2056	7	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
-main.mind	emit_while_if_assign	block	10240	1	sink	names of one `if` in a loop: ab_collect_node and the node table stop the twin at 256
-main.mind	emit_while_if_assign	block	2056	3	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
 main.mind	find_alloc_name_span	bound	4096	1	walk	a range longer than this is split in halves
 main.mind	find_load_name_span	bound	4096	1	walk	a range longer than this is split in halves
 main.mind	find_store_name_span	bound	4096	1	walk	a range longer than this is split in halves
 main.mind	flatten_stmt_seq	block	2056	11	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
 main.mind	hm_fn_over_stmt_cap	cap	hm_fn_over_stmt_cap	1	sink	statements of one function: past it the function takes the HOME path under a source note
 main.mind	letchain_vid_base	block	2056	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
-main.mind	nb_arena_tok_cap	cap	nb_arena_tok_cap	1	named	tokens that the stack or the arena of the running compiler can hold: refused as a capacity limit
 main.mind	nb_cabi_cc_row	bound	4096	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
 main.mind	nb_cabi_decl	block	6144	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
 main.mind	nb_cabi_decl	bound	4096	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
@@ -42,6 +39,7 @@ main.mind	nb_dtk_plan	bound	64	1	bounded	the plan is made only for a function wi
 main.mind	nb_dynamic_extern_item	block	32768	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
 main.mind	nb_fc_stage	bound	256	1	unnamed	imported C symbols, or patches, of one image
 main.mind	nb_fn_stmt_cap	cap	nb_fn_stmt_cap	1	sink	statements of one function: past it the function takes the HOME path under a source note
+main.mind	nb_lex_cap	cap	nb_lex_cap	1	named	tokens that the stack and the arena of the running compiler can hold: refused as a capacity limit
 main.mind	nb_loops_push	bound	256	1	bounded	open loops: a function with more than 200 loops takes the HOME path
 main.mind	nb_lower_fn_ctx	block	16432	1	sound	address-taken names of one function: one more sets the flag that every name is in the table
 main.mind	nb_lower_fn_ctx	block	20480	2	bounded	bindings, or open loops, of one function: the router sends a function with more than 400 to the HOME path, and a full count pass does the same
@@ -54,7 +52,6 @@ main.mind	nb_narrowadd8_wrap	bound	128	1	code	a constant of an algorithm or of a
 main.mind	nb_patch_jmps	bound	64	1	walk	a range longer than this is split in halves
 main.mind	nb_rfl_find	bound	64	1	code	a constant of an algorithm or of a fixed text
 main.mind	nb_rfl_purge	bound	64	1	code	a constant of an algorithm or of a fixed text
-main.mind	nb_stack_tok_cap	cap	nb_stack_tok_cap	1	named	tokens that the stack or the arena of the running compiler can hold: refused as a capacity limit
 main.mind	nb_stream_decl_list	bound	256	1	unnamed	depth of an expression with stream use
 main.mind	nb_stream_decl_node	bound	256	1	unnamed	depth of an expression with stream use
 main.mind	nb_stream_expr_signed	bound	256	1	unnamed	depth of an expression with stream use
@@ -121,8 +118,6 @@ main.mind	selftest_native_elf_tensor_transpose_i64	bound	4096	3	code	extent argu
 main.mind	seq_fix_deltas	block	2056	7	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
 main.mind	srt_native_array_cap	cap	srt_native_array_cap	1	unnamed	elements of a fixed array in a struct
 main.mind	while_alias_break_count	block	2056	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
-main.mind	while_body_measure	block	10240	1	sink	names of one `if` in a loop: ab_collect_node and the node table stop the twin at 256
-main.mind	while_if_layout	block	2056	2	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
 main.mind	while_nested_layout	block	2056	2	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
 main.mind	while_nested_layout	block	8200	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
 main.mind	while_nested_layout	bound	64	1	sink	carried names of one loop: one more and the twin gives up on the function, which takes the HOME path under a source note
@@ -132,6 +127,9 @@ nb_float_lit2.mind	nb_d2f_round	bound	1023	1	code	a constant of an algorithm or 
 nb_lane_keys.mind	nb_lane_dump	block	2048	1	code	a constant of an algorithm or of a fixed text
 nb_lane_report.mind	nblr_char	bound	128	1	code	a constant of an algorithm or of a fixed text
 nb_opt_licm.mind	nbl_depth_cap	cap	nbl_depth_cap	1	sound	nested loops: deeper ones are not optimised
+nb_parse_const.mind	const_fits	bound	63	1	fits	the bits of an integer type: one of 64 bits holds every value of the compiler
+nb_stack_budget.mind	nb_arena_tok_cap	cap	nb_arena_tok_cap	1	named	tokens that the stack or the arena of the running compiler can hold: refused as a capacity limit
+nb_stack_budget.mind	nb_stack_tok_cap	cap	nb_stack_tok_cap	1	named	tokens that the stack or the arena of the running compiler can hold: refused as a capacity limit
 nb_strlit_pre.mind	slp_bal	block	528	1	sink	brackets round, or length of, a string literal: past it the twin leaves the module and the image has a source note
 nb_strlit_pre.mind	slp_bal_tok	bound	64	1	sink	brackets round, or length of, a string literal: past it the twin leaves the module and the image has a source note
 nb_strlit_pre.mind	slp_pad	bound	65536	1	sink	brackets round, or length of, a string literal: past it the twin leaves the module and the image has a source note

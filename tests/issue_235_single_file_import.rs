@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const HELPER: &str = "pub fn graph_anchor(x: i64) -> i64 {\n    return x + 1;\n}\n";
-const MAIN: &str = "import helper;\n\npub fn entry(x: i64) -> i64 {\n    return graph_anchor(x);\n}\n\nfn main() -> i32 {\n    return entry(1);\n}\n";
+const MAIN: &str = "import helper;\n\npub fn entry(x: i64) -> i64 {\n    return graph_anchor(x);\n}\n\nfn main() -> i32 {\n    return entry(1) as i32;\n}\n";
 
 fn project(name: &str) -> PathBuf {
     let root = common::scratch_dir("issue-235-single-file").join(name);
@@ -154,7 +154,7 @@ fn manifest_build_remains_the_positive_control() {
 fn nested_qualified_import_emits_a_usable_native_library() {
     let main = "import crate.modules.math.helper;\n\
                 pub fn entry(x: i64) -> i64 { return graph_anchor(x); }\n\
-                fn main() -> i32 { return entry(1); }\n";
+                fn main() -> i32 { return entry(1) as i32; }\n";
     let root = project_with_sources(
         "issue235_nested_qualified",
         "main.mind",
@@ -175,7 +175,7 @@ fn explicit_src_scope_mixes_std_and_qualified_local_imports() {
                     let values: Vec = vec_new();\n\
                     return graph_anchor(vec_len(values));\n\
                 }\n\
-                fn main() -> i32 { return entry(); }\n";
+                fn main() -> i32 { return entry() as i32; }\n";
     let root = project_with_sources(
         "issue235_src_mixed",
         "src/main.mind",
@@ -193,7 +193,7 @@ fn duplicate_basenames_link_distinct_objects_and_execute() {
     let main = "import crate.a.util;\n\
                 import crate.b.util;\n\
                 pub fn entry() -> i64 { return from_a() + from_b(); }\n\
-                fn main() -> i32 { return entry(); }\n";
+                fn main() -> i32 { return entry() as i32; }\n";
     let root = project_with_sources(
         "issue235_duplicate_basenames",
         "main.mind",
@@ -220,8 +220,12 @@ fn duplicate_basenames_link_distinct_objects_and_execute() {
     );
     assert_success(&output, "duplicate-basename manifest build");
     assert_eq!(unsafe { call_entry0(&artifact) }, 42);
-    assert!(root.join("__mod_5_crate_1_a_4_util.o").is_file());
-    assert!(root.join("__mod_5_crate_1_b_4_util.o").is_file());
+    let names = fs::read_dir(&root).expect("read the project folder");
+    let names = names.map(|entry| entry.expect("an entry").file_name());
+    let objects: Vec<_> = names
+        .filter(|name| name.to_string_lossy().ends_with(".o"))
+        .collect();
+    assert!(objects.is_empty(), "no object stays: {objects:?}");
 }
 
 #[test]
@@ -296,5 +300,52 @@ fn each_file_of_an_import_cycle_checks_alone() {
         assert_success(&output, file);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(!stderr.contains("unused import"), "{file}: {stderr}");
+    }
+}
+
+/// Two projects have a module `util` and write into one folder. The linker of the first one runs
+/// the whole build of the second one before its own link: no clock decides what it links.
+#[test]
+fn a_build_beside_another_one_links_its_own_modules() {
+    use std::os::unix::fs::PermissionsExt;
+    let clang = std::env::var("CLANG").unwrap_or_default();
+    let clang = if clang.is_empty() { "clang" } else { &clang };
+    let flat: &[&str] = &["main.mind", "--emit-shared"];
+    let declared = "build --backend=mlir main.mind --emit cdylib --no-cache --out";
+    let declared: Vec<&str> = declared.split(' ').collect();
+    for (way, args) in [("flat", flat), ("build", declared.as_slice())] {
+        let out = common::scratch_dir("issue-235-single-file").join(format!("beside-{way}"));
+        fs::create_dir_all(&out).expect("create the common folder");
+        let project = |name: &str, value: i64| {
+            let util = format!("pub fn of() -> i64 {{ return {value}; }}\n");
+            let main = "import util;\n\npub fn entry() -> i64 { return of(); }\n\
+                        fn main() -> i32 { return entry() as i32; }\n";
+            let files = [("main.mind", main), ("util.mind", util.as_str())];
+            let sources = ["main.mind", "util.mind"];
+            project_with_sources(&format!("{way}-{name}"), "main.mind", &sources, &files)
+        };
+        let (a, b) = (project("a", 1), project("b", 2));
+        let library = |name: &str| out.join(name).to_string_lossy().into_owned();
+        let linker = out.join("linker.sh");
+        let script = format!(
+            "#!/bin/sh\nexport CLANG='{clang}'\ncase \" $* \" in *\" -shared \"*)\n\
+             (cd '{}' && '{}' {} '{}') || exit 9;;\nesac\nexec \"$CLANG\" \"$@\"\n",
+            b.display(),
+            common::mindc_bin().display(),
+            args.join(" "),
+            library("b.so"),
+        );
+        fs::write(&linker, script).expect("write the linker");
+        fs::set_permissions(&linker, fs::Permissions::from_mode(0o755)).expect("make it run");
+        let output = Command::new(common::mindc_bin())
+            .args(args)
+            .arg(library("a.so"))
+            .env("CLANG", &linker)
+            .current_dir(&a)
+            .output()
+            .expect("spawn mindc");
+        assert_success(&output, way);
+        let values = ["a.so", "b.so"].map(|name| unsafe { call_entry0(&out.join(name)) });
+        assert_eq!(values, [1, 2], "{way}: each library has its own `util`");
     }
 }

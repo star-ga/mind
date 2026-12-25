@@ -71,7 +71,7 @@ This security policy covers:
 Out of scope:
 
 - Third-party dependencies (report to upstream)
-- The proprietary `mind-runtime` (separate policy)
+- The commercial MIND runtime (separate policy)
 - Example code and documentation
 
 ## Threat Model

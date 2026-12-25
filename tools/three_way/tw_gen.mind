@@ -1,0 +1,381 @@
+// tools/three_way/tw_gen.mind — the generated table of numbers.
+//
+// The same rows on each run: a fixed first number, no clock and no other input. For each
+// type i8 .. u64 and each operator there are two pairs of operands, one with an edge of the type
+// and one with random bits; for each pair of types, usize too, there are two conversions. The expected
+// values come from tw_bits.
+// Part of the three-way check; main.mind is the entry.
+
+import tw_mem;
+import tw_bits;
+
+// State of the generator: 0 the last number, 1 the number of rows, 2 the table text.
+fn tw_random(g: i64) -> i64 {
+    let mut v: i64 = tw_w(g, 0);
+    v = v ^ (v << 13);
+    v = v ^ ((v >> 7) & 144115188075855871);
+    v = v ^ (v << 17);
+    return tw_sw(g, 0, v);
+}
+
+// A random number 0 .. n-1.
+fn tw_pick(g: i64, n: i64) -> i64 {
+    return ((tw_random(g) >> 20) & 1048575) % n;
+}
+
+// Types 0..8: i8 i16 i32 i64 u8 u16 u32 u64 usize.
+fn tw_width(t: i64) -> i64 {
+    if t % 4 == 0 {
+        if t == 8 {
+            return 64;
+        }
+        return 8;
+    }
+    if t % 4 == 1 {
+        return 16;
+    }
+    if t % 4 == 2 {
+        return 32;
+    }
+    return 64;
+}
+
+fn tw_sign(t: i64) -> i64 {
+    if t < 4 {
+        return 1;
+    }
+    return 0;
+}
+
+fn tw_put_type(b: i64, t: i64) -> i64 {
+    if t == 8 {
+        return tw_put(b, "usize");
+    }
+    if t < 4 {
+        tw_put(b, "i")
+    } else {
+        tw_put(b, "u")
+    }
+    return tw_putn(b, tw_width(t));
+}
+
+// Operators 0..15: + - * / % & | ^ << >> == != < <= > >=
+fn tw_put_op(b: i64, op: i64) -> i64 {
+    let all: String = "+ - * / % & | ^ <<>>==!=< <=> >=";
+    tw_putc(b, tw_b(all.addr, 2 * op));
+    if tw_b(all.addr, 2 * op + 1) != 32 {
+        tw_putc(b, tw_b(all.addr, 2 * op + 1))
+    }
+    return b;
+}
+
+// An edge of the type: 0, 1, the lowest, the highest, all ones, one single bit or its neighbour.
+fn tw_edge(g: i64, t: i64) -> i64 {
+    let w: i64 = tw_width(t);
+    let k: i64 = tw_pick(g, 7);
+    let one: i64 = tw_bits(1);
+    let mut p: i64 = tw_bits(0);
+    if k == 1 {
+        p = one;
+    }
+    if k == 2 {
+        p = tw_moved(one, w - 1, 0);
+    }
+    if k == 3 {
+        p = tw_minus(tw_moved(one, w - 1, 0), one);
+    }
+    if k == 4 {
+        p = tw_minus(p, one);
+    }
+    if k == 5 {
+        p = tw_moved(one, tw_pick(g, w), 0);
+    }
+    if k == 6 {
+        p = tw_minus(tw_moved(one, tw_pick(g, w), 0), one);
+    }
+    return tw_kept(p, w, tw_sign(t));
+}
+
+// Random bits; half of the time only a few of them, so that small numbers come too.
+fn tw_any(g: i64, t: i64) -> i64 {
+    let w: i64 = tw_width(t);
+    let mut used: i64 = w;
+    if tw_pick(g, 2) == 1 {
+        used = 1 + tw_pick(g, w);
+    }
+    return tw_kept(tw_bits(tw_random(g)), used, tw_sign(t));
+}
+
+// The operand as the program writes it: a negative number is `0 - N`.
+fn tw_put_operand(b: i64, p: i64, t: i64) -> i64 {
+    if tw_sign(t) == 1 {
+        if tw_w(p, 63) == 1 {
+            let below: i64 = tw_plus(p, tw_bits(1));
+            tw_put(b, "0 - ");
+            tw_putbits(b, tw_negated(below), 1);
+            return tw_put(b, " - 1");
+        }
+    }
+    return tw_putbits(b, p, tw_sign(t));
+}
+
+fn tw_row_head(g: i64) -> i64 {
+    let b: i64 = tw_w(g, 2);
+    tw_sw(g, 1, tw_w(g, 1) + 1);
+    tw_put(b, "gen_");
+    tw_putn(b, tw_w(g, 1));
+    tw_put(b, "\tvalue\tfn gen_");
+    tw_putn(b, tw_w(g, 1));
+    tw_put(b, "_f(a: ");
+    return b;
+}
+
+// The answer of `a op b`, or `trap 79`.
+fn tw_put_result(b: i64, t: i64, op: i64, x: i64, y: i64) -> i64 {
+    let s: i64 = tw_sign(t);
+    if op >= 10 {
+        let less: i64 = tw_less(x, y, s);
+        let more: i64 = tw_less(y, x, s);
+        let mut yes: i64 = 0;
+        if op == 10 {
+            yes = 1 - less - more;
+        }
+        if op == 11 {
+            yes = less + more;
+        }
+        if op == 12 {
+            yes = less;
+        }
+        if op == 13 {
+            yes = 1 - more;
+        }
+        if op == 14 {
+            yes = more;
+        }
+        if op == 15 {
+            yes = 1 - less;
+        }
+        if yes == 1 {
+            return tw_put(b, "true");
+        }
+        return tw_put(b, "false");
+    }
+    let mut p: i64 = x;
+    if op == 0 {
+        p = tw_plus(x, y);
+    }
+    if op == 1 {
+        p = tw_minus(x, y);
+    }
+    if op == 2 {
+        p = tw_product(x, y);
+    }
+    if op == 3 {
+        if tw_is_zero(y) == 1 {
+            return tw_put(b, "trap 79");
+        }
+        p = tw_divided(x, y, s, 0);
+    }
+    if op == 4 {
+        if tw_is_zero(y) == 1 {
+            return tw_put(b, "trap 79");
+        }
+        p = tw_divided(x, y, s, 1);
+    }
+    if op >= 5 {
+        if op <= 7 {
+            p = tw_logic(x, y, op - 5);
+        }
+    }
+    if op == 8 {
+        p = tw_moved(x, tw_unbits(y), 0);
+    }
+    if op == 9 {
+        p = tw_moved(x, 0 - tw_unbits(y), tw_w(x, 63));
+        if s == 0 {
+            p = tw_moved(x, 0 - tw_unbits(y), 0);
+        }
+    }
+    return tw_putbits(b, tw_kept(p, tw_width(t), s), s);
+}
+
+// 1 when every bit of the type is set: -1 for a signed type.
+fn tw_all_ones(p: i64) -> i64 {
+    return tw_is_zero(tw_plus(p, tw_bits(1)));
+}
+
+// 1 when a compiler can give the answer without the operation, because an operand is 0 or 1,
+// or both are the same, or all bits are set. Such a pair shows nothing here: the operands are
+// written in the program. A zero divisor is no such pair, and no comparison is.
+fn tw_plain(t: i64, op: i64, x: i64, y: i64) -> i64 {
+    if op >= 10 {
+        return 0;
+    }
+    if op == 3 || op == 4 {
+        if tw_is_zero(y) == 1 {
+            return 0;
+        }
+        if tw_sign(t) == 1 && tw_all_ones(y) == 1 {
+            return 1;
+        }
+    }
+    if tw_is_zero(x) + tw_is_zero(y) > 0 {
+        return 1;
+    }
+    let one: i64 = tw_bits(1);
+    if op != 8 && op != 9 {
+        if tw_is_zero(tw_minus(x, one)) + tw_is_zero(tw_minus(y, one)) > 0 {
+            return 1;
+        }
+    }
+    if op >= 5 && op <= 7 {
+        if tw_all_ones(tw_kept(x, tw_width(t), 1)) + tw_all_ones(tw_kept(y, tw_width(t), 1)) > 0 {
+            return 1;
+        }
+    }
+    if op != 0 && op != 2 && op != 8 && op != 9 {
+        return tw_is_zero(tw_minus(x, y));
+    }
+    return 0;
+}
+
+// The native lane holds only i64 of the integer types: it has to refuse every other row by name.
+fn tw_outside(b: i64) -> i64 {
+    return tw_put(b, ";native=refused lane.type.int_width");
+}
+
+// The section that gives the value of the operator.
+fn tw_op_source(b: i64, op: i64) -> i64 {
+    if op <= 2 {
+        return tw_put(b, "\tdocs/determinism.md 1. Integer semantics: integer overflow wraps\n");
+    }
+    if op <= 4 {
+        return tw_put(b, "\tdocs/errors.md Integer division trap\n");
+    }
+    if op <= 7 {
+        return tw_put(b, "\tmind-spec spec/v1.0/language.md: Bitwise and shift operators\n");
+    }
+    if op <= 9 {
+        return tw_put(b, "\tdocs/errors.md Integer division trap: shift counts and >>\n");
+    }
+    return tw_put(b, "\tdocs/lang-conformance.md: Values: comparison of integers\n");
+}
+
+fn tw_gen_op(g: i64, t: i64, op: i64, edge: i64) -> i64 {
+    let mut x: i64 = 0;
+    let mut y: i64 = 0;
+    let mut again: i64 = 1;
+    while again == 1 {
+        x = tw_any(g, t);
+        y = tw_any(g, t);
+        if edge == 1 {
+            x = tw_edge(g, t);
+            if tw_pick(g, 2) == 1 {
+                y = tw_edge(g, t);
+            }
+        }
+        if op == 8 || op == 9 {
+            y = tw_bits(tw_pick(g, tw_width(t)));
+        }
+        again = tw_plain(t, op, x, y);
+    }
+    let b: i64 = tw_row_head(g);
+    tw_put_type(b, t);
+    tw_put(b, ", b: ");
+    tw_put_type(b, t);
+    tw_put(b, ") -> ");
+    if op >= 10 {
+        tw_put(b, "bool {\\n    a ")
+    } else {
+        tw_put_type(b, t);
+        tw_put(b, " {\\n    let r: ");
+        tw_put_type(b, t);
+        tw_put(b, " = a ")
+    }
+    tw_put_op(b, op);
+    if op >= 10 {
+        tw_put(b, " b\\n}\tgen_")
+    } else {
+        tw_put(b, " b;\\n    r\\n}\tgen_")
+    }
+    tw_putn(b, tw_w(g, 1));
+    tw_put(b, "_f(");
+    tw_put_operand(b, x, t);
+    tw_put(b, ", ");
+    tw_put_operand(b, y, t);
+    tw_put(b, ")\t");
+    if op >= 10 {
+        tw_put(b, "bool")
+    } else {
+        tw_put_type(b, t)
+    }
+    tw_put(b, "\t");
+    tw_put_result(b, t, op, x, y);
+    if t != 3 {
+        tw_outside(b)
+    }
+    return tw_op_source(b, op);
+}
+
+fn tw_gen_cast(g: i64, t: i64, u: i64, edge: i64) -> i64 {
+    let mut x: i64 = tw_any(g, t);
+    if edge == 1 {
+        x = tw_edge(g, t);
+    }
+    let b: i64 = tw_row_head(g);
+    tw_put_type(b, t);
+    tw_put(b, ") -> ");
+    tw_put_type(b, u);
+    tw_put(b, " {\\n    a as ");
+    tw_put_type(b, u);
+    tw_put(b, "\\n}\tgen_");
+    tw_putn(b, tw_w(g, 1));
+    tw_put(b, "_f(");
+    tw_put_operand(b, x, t);
+    tw_put(b, ")\t");
+    tw_put_type(b, u);
+    tw_put(b, "\t");
+    tw_putbits(b, tw_kept(x, tw_width(u), tw_sign(u)), tw_sign(u));
+    tw_outside(b);
+    return tw_put(b, "\tmind-spec spec/v1.0/language.md: Casts\n");
+}
+
+// The operators are generated for the eight types with a width in their name.
+fn tw_has_op(t: i64, k: i64) -> i64 {
+    if t == 8 {
+        return 0;
+    }
+    if k >= 16 {
+        return 0;
+    }
+    return 1;
+}
+
+// The table: `rounds` times two operand pairs for each case.
+pub fn tw_generated(rounds: i64) -> i64 {
+    let g: i64 = tw_words(3);
+    tw_sw(g, 0, 20261223);
+    tw_sw(g, 2, tw_lit("id\tkind\titems\tbody\ttype\texpect\tsource\n"));
+    let mut round: i64 = 0;
+    while round < 2 * rounds {
+        let edge: i64 = 1 - round % 2;
+        let mut t: i64 = 0;
+        while t < 9 {
+            let mut k: i64 = 0;
+            while tw_has_op(t, k) == 1 {
+                tw_gen_op(g, t, k, edge);
+                k = k + 1;
+            }
+            k = 0;
+            while k < 9 {
+                if k != t {
+                    tw_gen_cast(g, t, k, edge)
+                }
+                k = k + 1;
+            }
+            t = t + 1;
+        }
+        round = round + 1;
+    }
+    return tw_w(g, 2);
+}

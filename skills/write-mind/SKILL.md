@@ -1,813 +1,532 @@
+---
+name: write-mind
+description: Write, port or repair MIND (.mind) programs that build and run with mindc. Load it before you write MIND code.
+---
+
+
 # Write MIND Code
 
-Write correct `.mind` source files for the MIND programming language — a statically typed, tensor-oriented language that compiles to LLVM IR via MLIR.
+For mindc 0.10.7. Each program here runs as it stands, and the block under it is its exact output. Use these forms, not those of another language.
 
-## When to Use
-
-Activate when the user asks to:
-- Write, generate, or create `.mind` files
-- Implement algorithms, models, or solvers in MIND
-- Port code from Python/Rust/C to MIND
-- Explain MIND syntax or semantics
-
-## Language Overview
-
-MIND is a Rust-inspired language designed for numerical computing, ML, and scientific applications. It compiles through MLIR to native code with full autodiff support.
-
-Key characteristics:
-- Statically typed with type inference
-- First-class tensor types with compile-time shape checking
-- Reverse-mode automatic differentiation via `diff` types and `backward()`
-- Rust-like syntax: `fn`, `let`, `struct`, `enum`, `trait`, `match`
-- No garbage collector — deterministic memory
-
-## Keywords
-
-```
-fn  let  type  struct  trait  if  else  match  while  for
-return  defer  import  export  where  true  false
-```
-
-## Primitive Types
-
-| Type | Description |
-|------|-------------|
-| `i32` | 32-bit signed integer |
-| `i64` | 64-bit signed integer |
-| `f32` | 32-bit IEEE 754 float |
-| `f64` | 64-bit IEEE 754 float |
-| `bool` | Boolean (`true` / `false`) |
-| `unit` | Unit type (void equivalent) |
-
-## Tensor Types
-
-Tensors are the core primitive. Shape is part of the type:
+## A program that runs
 
 ```mind
-let x: tensor<f32[3, 224, 224]>;        // 3D tensor
-let scalar: tensor<f64[]>;               // Rank-0 scalar
-let batch: tensor<f32[batch, 1, 28, 28]>; // Symbolic batch dim
-```
+const LIMIT: i64 = 5;
 
-Function signatures:
-```mind
-fn layer(x: diff tensor<f32[batch, 16, 13, 13]>) -> diff tensor<f32[batch, 32, 5, 5]>
-```
-
-> **Note:** The EBNF grammar uses `Tensor<dtype, [dims]>` (uppercase, comma-separated). Surface `.mind` files use the shorthand `tensor<dtype[dims]>` (lowercase, bracket dims). Both are accepted; prefer the lowercase form.
-
-## Differentiable Types
-
-Prefix `diff` marks tensors that participate in automatic differentiation:
-
-```mind
-let x: diff tensor<f32> = 3.0;
-let y = x * x;
-let grad = backward(y, x);  // dy/dx = 2x = 6.0
-```
-
-The `backward(loss, parameter)` intrinsic computes gradients via reverse-mode autodiff.
-
-## Composite Types
-
-### Structs
-```mind
-struct Model {
-    layers: i32,
-    learning_rate: f32,
+fn square(x: i64) -> i64 {
+    return x * x;
 }
-```
 
-### Enums
-```mind
-enum Action {
-    Read,
-    Write,
-    Delete,
-    Execute,
-}
-```
-
-Enums can have explicit discriminants:
-```mind
-enum DenyCode {
-    InvalidInput = 1,
-    SuspiciousJustification = 2,
-    DefaultDeny = 255,
-}
-```
-
-### Traits
-```mind
-trait Solver {
-    fn solve(self, x: tensor<f64[N]>) -> tensor<f64[N]>;
-}
-```
-
-## Type Aliases and Generics
-
-```mind
-type Matrix<T> = Tensor<T, [N, M]>;
-type Vector = Tensor<f64, [N]>;
-```
-
-## Functions
-
-```mind
-fn add(a: i32, b: i32) -> i32 {
-    return a + b;
-}
-```
-
-Implicit return (last expression without semicolon):
-```mind
-fn square(x: i32) -> i32 {
-    x * x
-}
-```
-
-Anonymous functions:
-```mind
-fn(x: f64) -> f64 { x * x }
-```
-
-## Control Flow
-
-### If expressions (return values)
-```mind
-let y = if x > 0 { 1 } else { -1 };
-```
-
-### While loops
-```mind
-let mut i = 0;
-while i < n {
-    // ...
-    i += 1;
-}
-```
-
-### For loops
-```mind
-for i in 0..n {
-    grid[i] = start + (i as f64) * step;
-}
-```
-
-### Match (exhaustive pattern matching)
-```mind
-match action {
-    Action::Read => Effect { tag: EffectTag::Allow, code: 0 },
-    Action::Write => check_write_permission(req),
-    _ => Effect { tag: EffectTag::Deny, code: DenyCode::DefaultDeny as u32 },
-}
-```
-
-## Statements
-
-### Let bindings
-```mind
-let x = 42;                    // Type inferred
-let y: f64 = 3.14;            // Explicit type
-let (a, b) = (1, 2);          // Destructuring
-let _ = unused_result();       // Wildcard
-```
-
-### Return
-```mind
-return Effect { tag: EffectTag::Deny, code: 1 };
-```
-
-### Defer
-```mind
-defer { cleanup_resources(); }
-```
-
-## Operators
-
-### Precedence (highest to lowest)
-
-| Prec | Operators | Description |
-|------|-----------|-------------|
-| 1 | `()` `[]` `.` | Grouping, indexing, field access |
-| 2 | `-` `!` | Unary negation, logical NOT |
-| 3 | `*` `/` `%` | Multiplication, division, modulo |
-| 4 | `+` `-` | Addition, subtraction |
-| 5 | `==` `!=` `<` `>` `<=` `>=` | Comparison |
-| 6 | `&&` | Logical AND |
-| 7 | `\|\|` | Logical OR |
-| 8 | `=` `+=` `-=` `*=` `/=` `:=` | Assignment (right-to-left) |
-
-### Other operators
-- `->` return type annotation
-- `=>` match arm
-- `::` path separator (imports, enum variants)
-- `@` attribute/annotation
-- `^` differentiable literal suffix
-- `as` type cast
-
-## Imports and Exports
-
-```mind
-import std.tensor;
-import std.math;
-
-export my_function;
-```
-
-Path syntax uses `::` for nested modules:
-```mind
-import std::tensor::zeros;
-```
-
-## Standard Library
-
-### std.tensor
-- `tensor.zeros[dtype, shape]` — zero-filled tensor
-- `tensor.ones[dtype, shape]` — one-filled tensor
-- `reshape(x, shape)` — reshape tensor
-- `matmul(a, b)` — matrix multiplication
-- `conv2d(x, w, stride, padding)` — 2D convolution
-- `maxpool2d(x, kernel, stride)` — max pooling
-- `sum(x)` / `sum(x, axis=N)` — reduction
-- `mean(x)` / `mean(x, axis=N)` — mean reduction
-- `transpose(x, perm)` — transpose
-- `expand_dims(x, axis)` / `squeeze(x, axis)` — shape ops
-- `gather(x, indices, axis)` — gather elements
-- `random_normal(shape, stddev)` — random initialization
-
-### std.math
-- `sqrt(x)`, `exp(x)`, `log(x)`, `abs(x)`
-- `sin(x)`, `cos(x)`, `tanh(x)`
-- Constants: `PI`, `E`
-
-### Activation functions
-- `relu(x)` — max(0, x)
-- `sigmoid(x)` — 1/(1+e^(-x))
-- `log_softmax(x, axis)` — numerically stable log-softmax
-- `softmax(x, axis)` — softmax
-
-### Core
-- `print(args...)` — stdout output
-- `panic!(msg)` — terminate
-
-## Tensor Operations on Types
-
-All arithmetic operators work elementwise on tensors with broadcasting:
-```mind
-let result = alpha * X + beta * Y;  // Broadcasts scalar to tensor shape
-```
-
-Matrix multiplication uses function syntax (not operator):
-```mind
-let y = matmul(W, x);  // NOT W @ x
-```
-
-## Device Placement
-
-```mind
-on(gpu0) {
-    let result = matmul(A, B);
-}
-```
-
-## Comments
-
-```mind
-// Single-line comment
-/* Block comment (nestable) */
-```
-
-## Integer Literals
-
-```mind
-let dec = 1_000_000;    // Decimal with separators
-let bin = 0b1010_1100;  // Binary
-let oct = 0o777;        // Octal
-let hex = 0xFF_AA;      // Hexadecimal
-```
-
-## Full EBNF Grammar — Lexical
-
-Source: `star-ga/mind-spec/spec/v1.0/grammar-lexical.ebnf` (Apache 2.0, STARGA Inc.)
-
-```ebnf
-(* Source text structure *)
-SourceFile = [ ByteOrderMark ] , { Token | Whitespace | Comment } ;
-
-(* Tokens *)
-Token = Identifier | Keyword | Literal | Operator | Punctuation ;
-
-(* Identifiers *)
-Identifier = IdentifierStart , { IdentifierContinue } ;
-IdentifierStart = Letter | "_" ;
-IdentifierContinue = Letter | Digit | "_" ;
-Letter = ? Unicode XID_Start ? ;
-Digit = ? Unicode XID_Continue & Nd ? | "0"-"9" ;
-
-(* Keywords *)
-Keyword = "fn" | "let" | "type" | "struct" | "trait"
-        | "if" | "else" | "match" | "while" | "for"
-        | "return" | "defer" | "import" | "export" | "where" ;
-
-(* Literals *)
-Literal = IntegerLiteral | FloatingPointLiteral | StringLiteral
-        | BooleanLiteral | DifferentiableLiteral ;
-
-(* Integer literals *)
-IntegerLiteral = [ Sign ] , ( DecimalInteger | BinaryInteger | OctalInteger | HexInteger ) ;
-Sign = "+" | "-" ;
-DecimalInteger = DecimalDigit , { DecimalDigit | "_" } ;
-BinaryInteger = "0b" , BinaryDigit , { BinaryDigit | "_" } ;
-OctalInteger = "0o" , OctalDigit , { OctalDigit | "_" } ;
-HexInteger = "0x" , HexDigit , { HexDigit | "_" } ;
-
-DecimalDigit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
-BinaryDigit = "0" | "1" ;
-OctalDigit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" ;
-HexDigit = DecimalDigit | "a"-"f" | "A"-"F" ;
-
-(* Floating-point literals *)
-FloatingPointLiteral = [ Sign ] , DecimalDigits , "." , DecimalDigits , [ Exponent ] ;
-DecimalDigits = DecimalDigit , { DecimalDigit | "_" } ;
-Exponent = ( "e" | "E" ) , [ Sign ] , DecimalDigits ;
-
-(* String literals *)
-StringLiteral = '"' , { StringCharacter | EscapeSequence } , '"' ;
-StringCharacter = ? any Unicode scalar value except '"', '\', newline ? ;
-EscapeSequence = "\" , ( "n" | "r" | "t" | "\" | '"' | "0" | UnicodeEscape ) ;
-UnicodeEscape = "u" , "{" , HexDigit , { HexDigit } , "}" ;
-
-(* Boolean literals *)
-BooleanLiteral = "true" | "false" ;
-
-(* Differentiable literals *)
-DifferentiableLiteral = Literal , "^" ;
-
-(* Operators *)
-Operator = "+" | "-" | "*" | "/" | "%"
-         | "==" | "!=" | "<" | ">" | "<=" | ">="
-         | "&&" | "||" | "!"
-         | "=" | "+=" | "-=" | "*=" | "/="
-         | "->" | "=>" | ":="
-         | "." | "::" | "@"
-         | "^" ;
-
-(* Punctuation *)
-Punctuation = "(" | ")" | "{" | "}" | "[" | "]" | "," | ";" | ":" ;
-
-(* Comments *)
-Comment = LineComment | BlockComment ;
-LineComment = "//" , { ? any character except newline ? } , LineTerminator ;
-BlockComment = "/*" , { ? any character ? | BlockComment } , "*/" ;
-
-(* Whitespace *)
-Whitespace = Space | Tab | LineTerminator ;
-Space = " " ;
-Tab = ? U+0009 ? ;
-LineTerminator = LineFeed | CarriageReturn | CarriageReturnLineFeed ;
-LineFeed = ? U+000A ? ;
-CarriageReturn = ? U+000D ? ;
-CarriageReturnLineFeed = CarriageReturn , LineFeed ;
-ByteOrderMark = ? U+FEFF ? ;
-```
-
-## Full EBNF Grammar — Surface Syntax
-
-Source: `star-ga/mind-spec/spec/v1.0/grammar-syntax.ebnf` (Apache 2.0, STARGA Inc.)
-
-```ebnf
-(* Module structure *)
-Module = { ModuleItem } ;
-
-ModuleItem = FunctionDeclaration
-           | TypeDeclaration
-           | StructDeclaration
-           | TraitDeclaration
-           | ImportDeclaration
-           | ExportDeclaration ;
-
-(* Function declarations *)
-FunctionDeclaration = "fn" , Identifier , "(" , [ ParameterList ] , ")" ,
-                      [ "->" , Type ] , Block ;
-
-ParameterList = Parameter , { "," , Parameter } , [ "," ] ;
-Parameter = Identifier , ":" , Type ;
-
-(* Type declarations *)
-TypeDeclaration = "type" , Identifier , [ TypeParameters ] , "=" , Type , ";" ;
-
-TypeParameters = "<" , TypeParameter , { "," , TypeParameter } , [ "," ] , ">" ;
-TypeParameter = Identifier , [ ":" , TraitBounds ] ;
-
-TraitBounds = TraitBound , { "+" , TraitBound } ;
-TraitBound = Identifier ;
-
-(* Struct declarations *)
-StructDeclaration = "struct" , Identifier , [ TypeParameters ] ,
-                    "{" , [ FieldList ] , "}" ;
-
-FieldList = Field , { "," , Field } , [ "," ] ;
-Field = Identifier , ":" , Type ;
-
-(* Trait declarations *)
-TraitDeclaration = "trait" , Identifier , [ TypeParameters ] ,
-                   [ ":" , TraitBounds ] , "{" , { TraitItem } , "}" ;
-
-TraitItem = FunctionSignature ;
-FunctionSignature = "fn" , Identifier , "(" , [ ParameterList ] , ")" ,
-                    [ "->" , Type ] , ";" ;
-
-(* Import/Export *)
-ImportDeclaration = "import" , ImportPath , ";" ;
-ExportDeclaration = "export" , Identifier , ";" ;
-ImportPath = Identifier , { "::" , Identifier } ;
-
-(* Types *)
-Type = PrimitiveType
-     | TensorType
-     | TupleType
-     | ArrayType
-     | FunctionType
-     | DifferentiableType
-     | TraitObjectType
-     | IdentifierType ;
-
-PrimitiveType = "i32" | "i64" | "f32" | "f64" | "bool" | "unit" ;
-
-TensorType = "Tensor" , "<" , DType , "," , Shape , ">" ;
-DType = "i32" | "i64" | "f32" | "f64" ;
-Shape = "[" , [ DimensionList ] , "]" ;
-DimensionList = Dimension , { "," , Dimension } , [ "," ] ;
-Dimension = IntegerLiteral | Identifier ;
-
-TupleType = "(" , [ TypeList ] , ")" ;
-TypeList = Type , { "," , Type } , [ "," ] ;
-
-ArrayType = "[" , Type , ";" , IntegerLiteral , "]" ;
-
-FunctionType = "(" , [ TypeList ] , ")" , "->" , Type ;
-
-DifferentiableType = "diff" , Type ;
-
-TraitObjectType = "dyn" , Identifier ;
-
-IdentifierType = Identifier , [ "<" , TypeList , ">" ] ;
-
-(* Statements and blocks *)
-Block = "{" , { Statement } , [ Expression ] , "}" ;
-
-Statement = LetStatement
-          | ExpressionStatement
-          | ReturnStatement
-          | DeferStatement ;
-
-LetStatement = "let" , Pattern , [ ":" , Type ] , "=" , Expression , ";" ;
-
-Pattern = IdentifierPattern | TuplePattern | WildcardPattern ;
-IdentifierPattern = Identifier ;
-TuplePattern = "(" , [ PatternList ] , ")" ;
-PatternList = Pattern , { "," , Pattern } , [ "," ] ;
-WildcardPattern = "_" ;
-
-ExpressionStatement = Expression , ";" ;
-ReturnStatement = "return" , [ Expression ] , ";" ;
-DeferStatement = "defer" , Block ;
-
-(* Expressions — precedence encoded in production hierarchy *)
-Expression = AssignmentExpression ;
-
-AssignmentExpression = LogicalOrExpression ,
-                       [ AssignmentOperator , AssignmentExpression ] ;
-AssignmentOperator = "=" | "+=" | "-=" | "*=" | "/=" | ":=" ;
-
-LogicalOrExpression = LogicalAndExpression , { "||" , LogicalAndExpression } ;
-
-LogicalAndExpression = ComparisonExpression , { "&&" , ComparisonExpression } ;
-
-ComparisonExpression = AdditiveExpression ,
-                       { ComparisonOperator , AdditiveExpression } ;
-ComparisonOperator = "==" | "!=" | "<" | ">" | "<=" | ">=" ;
-
-AdditiveExpression = MultiplicativeExpression ,
-                     { AdditiveOperator , MultiplicativeExpression } ;
-AdditiveOperator = "+" | "-" ;
-
-MultiplicativeExpression = UnaryExpression ,
-                           { MultiplicativeOperator , UnaryExpression } ;
-MultiplicativeOperator = "*" | "/" | "%" ;
-
-UnaryExpression = [ UnaryOperator ] , PostfixExpression ;
-UnaryOperator = "-" | "!" ;
-
-PostfixExpression = PrimaryExpression , { PostfixOperator } ;
-
-PostfixOperator = CallOperator
-                | IndexOperator
-                | FieldAccessOperator
-                | MethodCallOperator ;
-
-CallOperator = "(" , [ ArgumentList ] , ")" ;
-ArgumentList = Expression , { "," , Expression } , [ "," ] ;
-
-IndexOperator = "[" , IndexExpression , "]" ;
-IndexExpression = Expression | SliceExpression ;
-SliceExpression = [ Expression ] , ":" , [ Expression ] , [ ":" , [ Expression ] ] ;
-
-FieldAccessOperator = "." , Identifier ;
-MethodCallOperator = "." , Identifier , "(" , [ ArgumentList ] , ")" ;
-
-(* Primary expressions *)
-PrimaryExpression = Literal
-                  | Identifier
-                  | ParenthesizedExpression
-                  | TupleExpression
-                  | ArrayExpression
-                  | TensorConstructor
-                  | BlockExpression
-                  | IfExpression
-                  | MatchExpression
-                  | WhileExpression
-                  | ForExpression
-                  | FunctionExpression ;
-
-ParenthesizedExpression = "(" , Expression , ")" ;
-
-TupleExpression = "(" , Expression , "," , [ ExpressionList ] , ")" ;
-ExpressionList = Expression , { "," , Expression } , [ "," ] ;
-
-ArrayExpression = "[" , [ ArrayElements ] , "]" ;
-ArrayElements = Expression , { "," , Expression } , [ "," ] ;
-
-TensorConstructor = "tensor" , "(" , Expression ,
-                    [ "," , "dtype" , ":" , DType ] , ")" ;
-
-BlockExpression = Block ;
-
-IfExpression = "if" , Expression , Block , [ "else" , ( IfExpression | Block ) ] ;
-
-MatchExpression = "match" , Expression , "{" , { MatchArm } , "}" ;
-MatchArm = Pattern , "=>" , ( Expression , "," | Block ) ;
-
-WhileExpression = "while" , Expression , Block ;
-
-ForExpression = "for" , Pattern , "in" , Expression , Block ;
-
-FunctionExpression = "fn" , "(" , [ ParameterList ] , ")" ,
-                     [ "->" , Type ] , Block ;
-
-(* Tensor operations — Core v1 intrinsics *)
-(* Called as functions: sum(x, axes, keepdims) *)
-(* Function call syntax is covered by CallOperator above *)
-```
-
-## Full EBNF Grammar — Core IR
-
-Source: `star-ga/mind-spec/spec/v1.0/grammar-ir.ebnf` (Apache 2.0, STARGA Inc.)
-
-The Core IR is the compiler's internal SSA representation. Agents write surface syntax, not IR directly. Included here for completeness.
-
-```ebnf
-(* IR Module *)
-IRModule = { Instruction } , OutputDeclaration ;
-
-(* Instructions *)
-Instruction = ValueId , "=" , Operation , [ AttributeList ] , ":" , TensorType ;
-ValueId = "%" , Identifier | Integer ;
-
-(* Operations *)
-Operation = InputOperation
-          | ConstOperation
-          | BinaryOperation
-          | ReductionOperation
-          | ShapeOperation
-          | IndexOperation
-          | LinearAlgebraOperation
-          | ActivationOperation ;
-
-(* Input operation *)
-InputOperation = "Input" , "(" , ")" ;
-
-(* Constant operations *)
-ConstOperation = ConstI64Operation | ConstTensorOperation ;
-ConstI64Operation = "ConstI64" , "(" , Integer , ")" ;
-ConstTensorOperation = "ConstTensor" , "(" , TensorLiteral , ")" ;
-
-TensorLiteral = "[" , [ TensorElements ] , "]" ;
-TensorElements = TensorElement , { "," , TensorElement } , [ "," ] ;
-TensorElement = Number | TensorLiteral ;
-
-(* Binary operations *)
-BinaryOperation = "BinOp" , "(" , BinaryOperator , "," , Operand , "," , Operand , ")" ;
-BinaryOperator = "Add" | "Sub" | "Mul" ;
-Operand = ValueId ;
-
-(* Reduction operations *)
-ReductionOperation = SumOperation | MeanOperation ;
-SumOperation = "Sum" , "(" , Operand , "," , AxisList , "," , KeepDims , ")" ;
-MeanOperation = "Mean" , "(" , Operand , "," , AxisList , "," , KeepDims , ")" ;
-
-AxisList = "[" , [ Integers ] , "]" ;
-Integers = Integer , { "," , Integer } , [ "," ] ;
-KeepDims = "true" | "false" ;
-
-(* Shape operations *)
-ShapeOperation = ReshapeOperation | TransposeOperation
-               | ExpandDimsOperation | SqueezeOperation ;
-
-ReshapeOperation = "Reshape" , "(" , Operand , "," , Shape , ")" ;
-TransposeOperation = "Transpose" , "(" , Operand , "," , Permutation , ")" ;
-Permutation = "[" , [ Integers ] , "]" ;
-ExpandDimsOperation = "ExpandDims" , "(" , Operand , "," , AxisList , ")" ;
-SqueezeOperation = "Squeeze" , "(" , Operand , "," , AxisList , ")" ;
-
-(* Indexing operations *)
-IndexOperation = IndexOp | SliceOp | GatherOp ;
-IndexOp = "Index" , "(" , Operand , "," , IndexList , ")" ;
-IndexList = "[" , [ Integers ] , "]" ;
-SliceOp = "Slice" , "(" , Operand , "," , SliceRanges , ")" ;
-SliceRanges = "[" , [ SliceRange , { "," , SliceRange } , [ "," ] ] , "]" ;
-SliceRange = Integer , ":" , Integer , [ ":" , Integer ] ;
-GatherOp = "Gather" , "(" , Operand , "," , Operand , ")" ;
-
-(* Linear algebra operations *)
-LinearAlgebraOperation = DotOperation | MatMulOperation | Conv2dOperation ;
-DotOperation = "Dot" , "(" , Operand , "," , Operand , ")" ;
-MatMulOperation = "MatMul" , "(" , Operand , "," , Operand , ")" ;
-Conv2dOperation = "Conv2d" , "(" , Operand , "," , Operand , "," ,
-                  Strides , "," , Padding , ")" ;
-Strides = "[" , Integer , "," , Integer , "]" ;
-Padding = "Same" | "Valid" | CustomPadding ;
-CustomPadding = "Custom" , "(" , PaddingValues , ")" ;
-PaddingValues = "[" , [ PaddingPair , { "," , PaddingPair } , [ "," ] ] , "]" ;
-PaddingPair = "[" , Integer , "," , Integer , "]" ;
-
-(* Activation operations *)
-ActivationOperation = ReluOperation ;
-ReluOperation = "Relu" , "(" , Operand , ")" ;
-
-(* Attributes *)
-AttributeList = "{" , [ Attributes ] , "}" ;
-Attributes = Attribute , { "," , Attribute } , [ "," ] ;
-Attribute = Identifier , ":" , AttributeValue ;
-AttributeValue = String | Integer | Number | Boolean | AxisList | Shape ;
-Boolean = "true" | "false" ;
-
-(* Types *)
-TensorType = "Tensor" , "<" , DType , "," , Shape , ">" ;
-DType = "i32" | "i64" | "f32" | "f64" ;
-Shape = "[" , [ Dimensions ] , "]" ;
-Dimensions = Dimension , { "," , Dimension } , [ "," ] ;
-Dimension = Integer | "?" ;
-
-(* Output declaration *)
-OutputDeclaration = "outputs" , ":" , OutputList ;
-OutputList = ValueId , { "," , ValueId } , [ "," ] ;
-
-(* Primitives *)
-Integer = [ "-" ] , Digit , { Digit } ;
-Number = [ "-" ] , Digit , { Digit } , [ "." , { Digit } ] , [ Exponent ] ;
-Exponent = ( "e" | "E" ) , [ "+" | "-" ] , Digit , { Digit } ;
-Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
-String = '"' , { StringCharacter } , '"' ;
-StringCharacter = ? any character except '"' and '\' ? | EscapeSequence ;
-EscapeSequence = "\" , ( "n" | "r" | "t" | "\" | '"' ) ;
-Identifier = IdentifierStart , { IdentifierContinue } ;
-IdentifierStart = Letter | "_" ;
-IdentifierContinue = Letter | Digit | "_" ;
-Letter = ? Unicode XID_Start ? ;
-```
-
-## Example: Hello Tensor
-
-```mind
-import std.tensor;
-
-fn main() {
-    let x = tensor.zeros[f32, (2, 3)];
-    let y = x + 1.0;
-    on(gpu0) {
-        print(y.sum());  // 6.0
+fn main() -> i64 {
+    let mut total: i64 = 0;
+    for i in 0..LIMIT {
+        total += square(i);
     }
-    let z = y.reshape((3, 2));
-    let result = z * 2.0;
-    print("Shape: ", result.shape());
-    print("Mean: ", result.mean());
+    print("total ", total);
+    return 0;
 }
 ```
+```output
+total 30
+```
 
-## Example: Policy Kernel
+Save it as `main.mind`. Check, build and run it:
 
-```mind
-enum Action { Read, Write, Delete, Execute }
-enum EffectTag { Allow, Deny, RequireConfirmation }
-enum DenyCode { InvalidInput = 1, DefaultDeny = 255 }
+```bash
+mindc check --no-fmt main.mind
+mindc build main.mind --backend mlir --out main
+./main
+```
 
-struct Effect { tag: EffectTag, code: u32 }
-struct Request { env: Env, action: Action, resource: Resource, target: Target }
+- `main` returns the exit status of the program.
+- Give each parameter, result and constant its type. A function without a result has no `->` and never `return;`.
+- A function with a result ends each path with `return`, or with its value as the last expression.
+- `let mut` makes a name that can change. End each statement with `;`.
+- Do not write closures, function values, `impl` blocks, macros or exceptions.
 
-fn evaluate(req: &Request) -> Effect {
-    if !validate(req) {
-        return Effect { tag: EffectTag::Deny, code: DenyCode::SuspiciousJustification as u32 }
+## Types and texts
+
+`i64` (the integer to use, signed), `f64`, `bool` (`true`, `false`), `String` (a row of bytes), `(i64, i64)` (a tuple, for two results), and your structs and enums. `u8`, `i32`, `u32` and `u64` are for storage: cast to `i64` before you compute or print.
+
+No conversion between an integer and a float is implicit: write `n as f64`, `x as i64`. `as i64` and `/` on integers cut toward zero; `%` has the sign of the left operand. Integer `+` and `*` wrap. Operators: `+ - * / %`, `== != < > <= >=`, `&& || !`, `& | ^ << >>`. They take numbers. Compare texts only with `==` and `!=`.
+
+```mind mlir
+fn divide(a: i64, b: i64) -> (i64, i64) {
+    return (a / b, a % b);
+}
+
+fn main() -> i64 {
+    let (q, r) = divide(-17, 5);
+    print(q);
+    print(r);
+    let mean: f64 = (q + 10) as f64 / 2.0;
+    print((mean * 1000.0) as i64);
+    print((sqrt(2.0) * 1000.0) as i64);
+    return 0;
+}
+```
+```output
+-3
+-2
+3500
+1414
+```
+
+A function that gets a struct gets the same struct: a change of a field there shows to the caller. To keep the old value, return a new struct:
+
+```mind mlir
+struct Point {
+    x: i64,
+    y: i64,
+}
+
+fn shift(p: Point, d: i64) -> Point {
+    return Point { x: p.x + d, y: p.y };
+}
+
+fn main() -> i64 {
+    let mut p: Point = Point { x: 1, y: 2 };
+    p.y = 7;
+    p = shift(p, 5);
+    print(p.x + p.y);
+    return 0;
+}
+```
+```output
+13
+```
+
+For work on texts, start with `import std.string;`:
+
+- `string_len(s)`, `string_get_byte(s, i)`: numbers. `'a'` is a number too, its byte.
+- `string_slice(s, start, end)`: the bytes from `start` to `end - 1`.
+- `string_push_str(s, t)`, `string_push_byte(s, b)`, `string_push_i64(s, n)`: a longer text. Store it back in `s`.
+
+A push changes the text itself, the result is the same text. Write `s = string_push_byte(s, b);` and read only `s`. `string_slice` gives a copy:
+
+```mind mlir
+import std.string;
+
+fn main() -> i64 {
+    let mut base: String = "";
+    base = string_push_byte(base, 'a');
+    let same = string_push_byte(base, 'b'); // warned: `same` and `base` are one text
+    let copy = string_slice(base, 0, string_len(base));
+    string_push_byte(copy, 'c'); // changes `copy` alone
+    print(string_len(base) * 10 + string_len(copy));
+    return 0;
+}
+```
+```output
+23
+```
+
+```mind mlir
+import std.string;
+
+fn number(s: String) -> i64 {
+    let mut value: i64 = 0;
+    for i in 0..string_len(s) {
+        value = value * 10 + (string_get_byte(s, i) - '0');
     }
-    match req.action {
-        Action::Read => Effect { tag: EffectTag::Allow, code: 0 },
-        Action::Write => check_write(req),
-        _ => Effect { tag: EffectTag::Deny, code: DenyCode::DefaultDeny as u32 },
+    return value;
+}
+
+fn main() -> i64 {
+    let mut line: String = "";
+    for b in 'a'..'d' {
+        line = string_push_byte(line, b);
+    }
+    line = string_push_str(line, " = ");
+    line = string_push_i64(line, number("41") + 1);
+    print(line, "\n");
+    if string_slice(line, 0, 3) == "abc" {
+        print(string_len(line));
+    }
+    return 0;
+}
+```
+```output
+abc = 42
+8
+```
+
+## Collections
+
+Use `array<T>` for data that changes, with `i64`, `String`, a struct or an enum as `T`. Scale floats to `i64` first. Make it with `array<i64>.new()` or `[3, 1, 2]`. `v.push(x);` is a statement of its own; `v.pop()` takes the last element. A function that gets an array changes the same array, and `let w = v;` is a second name, not a copy. Test each index against `v.len()` or `string_len(s)` first.
+
+`let w = vec_push(v, x)` can give one list two names. Write `v = vec_push(v, x);` and read only `v`: `mindc check` warns (`push_alias`) where `v` is read beside `w`.
+
+
+```mind mlir
+fn squares(n: i64) -> array<i64> {
+    let mut v: array<i64> = array<i64>.new();
+    for i in 0..(n + 1) {
+        v.push(i * i);
+    }
+    return v;
+}
+
+fn sort(v: array<i64>) {
+    for i in 1..v.len() {
+        let x: i64 = v[i];
+        let mut j: i64 = i;
+        while j > 0 && v[j - 1] > x {
+            v[j] = v[j - 1];
+            j -= 1;
+        }
+        v[j] = x;
     }
 }
-```
 
-## Example: Neural Network Layer with Autodiff
-
-```mind
-fn conv_layer(x: diff tensor<f32[batch, 1, 28, 28]>,
-              w: diff tensor<f32[16, 1, 3, 3]>,
-              b: diff tensor<f32[16]>) -> diff tensor<f32[batch, 16, 13, 13]> {
-    let conv = conv2d(x, w, stride=[1,1], padding="valid");
-    let biased = conv + b;
-    let activated = relu(biased);
-    return maxpool2d(activated, kernel=[2,2], stride=[2,2]);
-}
-
-fn train_step(x: diff tensor<f32[batch, 1, 28, 28]>,
-              labels: tensor<i32[batch]>,
-              w: diff tensor<f32[16, 1, 3, 3]>,
-              b: diff tensor<f32[16]>,
-              lr: f32) -> (diff tensor<f32[16, 1, 3, 3]>, diff tensor<f32[16]>) {
-    let logits = forward(x, w, b);
-    let loss = cross_entropy(logits, labels);
-    let grad_w = backward(loss, w);
-    let grad_b = backward(loss, b);
-    return (w - lr * grad_w, b - lr * grad_b);
-}
-```
-
-## Example: ODE Solver (Scientific Computing)
-
-```mind
-import std.math;
-import std.tensor;
-
-fn linspace(start: f64, end: f64, n: i32) -> tensor<f64[N]> {
-    let step = (end - start) / (n - 1) as f64;
-    let grid: tensor<f64[N]> = tensor.zeros[f64, (n,)];
-    for i in 0..n {
-        grid[i] = start + (i as f64) * step;
+fn main() -> i64 {
+    let mut v: array<i64> = squares(3);
+    v.push(2);
+    sort(v);
+    for x in v {
+        print(x);
     }
-    return grid;
-}
-
-fn interp_linear(x_grid: tensor<f64[N]>, y_grid: tensor<f64[N]>,
-                 n: i32, x_query: f64) -> f64 {
-    if x_query <= x_grid[0] { return y_grid[0]; }
-    if x_query >= x_grid[n - 1] { return y_grid[n - 1]; }
-    let step = (x_grid[n-1] - x_grid[0]) / (n - 1) as f64;
-    let idx = ((x_query - x_grid[0]) / step) as i32;
-    let t = (x_query - x_grid[0]) / step - (idx as f64);
-    return y_grid[idx] * (1.0 - t) + y_grid[idx + 1] * t;
-}
-
-fn solve(a: fn(f64) -> f64, g: fn(f64) -> f64,
-         lambda: f64, x_min: f64, x_max: f64,
-         n_grid: i32) -> (tensor<f64[N]>, tensor<f64[N]>) {
-    let x = linspace(x_min, x_max, n_grid);
-    // ... solver implementation
-    return (x, solution);
+    let last: i64 = v.pop();
+    print("sum ", last + v.len());
+    return 0;
 }
 ```
+```output
+0
+1
+2
+4
+9
+sum 13
+```
 
-## Common Patterns
+Read and store a field of an element in one step: `items[1].price`. Write a matrix as one flat array, with the index `row * columns + column`.
 
-### Byte-level string operations (no allocator needed)
-```mind
-fn starts_with(slice: &[u8], prefix: &[u8]) -> bool {
-    if prefix.len() > slice.len() { return false }
-    let mut i = 0;
-    while i < prefix.len() {
-        if slice[i] != prefix[i] { return false }
-        i += 1;
+```mind mlir
+struct Item {
+    price: i64,
+}
+
+fn main() -> i64 {
+    let mut items: array<Item> = [Item { price: 30 }, Item { price: 45 }];
+    items[1].price = 50;
+    let mut total: i64 = 0;
+    for item in items {
+        total += item.price;
     }
-    true
+    print(total);
+    print(items[1].price);
+    let grid: array<i64> = [1, 2, 3, 4, 5, 6];
+    print(grid[1 * 3 + 2]);
+    return 0;
 }
 ```
+```output
+80
+50
+6
+```
 
-### Quantization-aware inference
+The keys of a `map` are `i64` or `String`; texts compare by their bytes. `insert` of a key that is there replaces its value. A function that gets a map changes the same map. `for k in m` gives the keys in the order of their first `insert`. Test `contains_key` before `get`: `get` of a missing key gives 0, without a message.
+
+```mind mlir
+fn set_age(ages: map<String, i64>, name: String, years: i64) {
+    ages.insert(name, years);
+}
+
+fn main() -> i64 {
+    let mut ages: map<String, i64> = map_new();
+    set_age(ages, "ann", 31);
+    set_age(ages, "bob", 29);
+    set_age(ages, "ann", 32);
+    if ages.contains_key("ann") {
+        print(ages.get("ann"));
+    }
+    for name in ages {
+        print(ages.get(name));
+    }
+    return 0;
+}
+```
+```output
+32
+32
+29
+```
+
+## Loops and errors
+
 ```mind
-fn quantize_weights(w: tensor<f32>, scale: f32) -> tensor<f32> {
-    return round(w / scale) * scale;
+fn main() -> i64 {
+    let mut n: i64 = 0;
+    let mut odd: i64 = 0;
+    while n < 30 {
+        n += 1;
+        if n % 2 == 0 {
+            continue;
+        } else if n > 9 {
+            break;
+        }
+        odd += n;
+    }
+    let sign: i64 = if odd > 20 { 1 } else { -1 };
+    print(odd * sign);
+    return 0;
 }
 ```
+```output
+25
+```
 
-### Function pointers as parameters
+- `a..b` stops before `b`. Count down with `while`.
+- `if` and `while` take a `bool`: `while go`.
+- `-x` negates an integer or a float.
+- A fixed array `[i64; 3]` or `[f64; 3]` keeps its length; write the length as a number. With `let mut`, you can store into it.
+
+An error is an `Option` or a `Result`. A `match` names every variant or has an arm `_`. On numbers, give it `_`: a `match` that gives a value is refused without it.
+
+```mind mlir
+enum Shape {
+    Rect(i64, i64),
+    Empty,
+}
+
+fn area(s: Shape) -> i64 {
+    match s {
+        Shape::Rect(a, b) => a * b,
+        Shape::Empty => 0,
+    }
+}
+
+fn find(v: array<i64>, wanted: i64) -> Option<i64> {
+    for i in 0..v.len() {
+        if v[i] == wanted {
+            return Some(i);
+        }
+    }
+    return None;
+}
+
+fn divide(a: i64, b: i64) -> Result<i64, String> {
+    if b == 0 {
+        return Err("no quotient");
+    }
+    return Ok(a / b);
+}
+
+fn main() -> i64 {
+    print(area(Shape::Rect(2, 5)));
+    let at: i64 = match find([4, 9], 9) {
+        Some(i) => i,
+        None => -1,
+    };
+    print("at ", at);
+    match divide(1, 0) {
+        Ok(q) => {
+            print(q);
+        }
+        Err(e) => {
+            print(e, "\n");
+        }
+    }
+    return 0;
+}
+```
+```output
+10
+at 1
+no quotient
+```
+
+An integer division by zero stops the program without a text; its status is not 0.
+
+## Print
+
+Each number and each `bool` (1 or 0) ends its line, also in the middle of a call. A text does not end its line: write `"\n"`. `println(x)` writes one value, a text or an `i64`, and ends the line. `eprint(t)` and `eprintln(t)` write a text to stderr. There is no `{}` in a text.
+
 ```mind
-fn solve(coeff: fn(f64) -> f64, source: fn(f64) -> f64, lambda: f64) -> tensor<f64[N]> {
-    // Accepts coefficient functions as arguments
+fn main() -> i64 {
+    let n: i64 = 42;
+    print("n = ", n);
+    print(n, " is n\n");
+    print(n > 3);
+    return 0;
 }
 ```
+```output
+n = 42
+42
+ is n
+1
+```
 
-## What This Skill Does NOT Cover
+For more numbers on one line, build a text with `string_push_i64`. To print a float, scale it and cast it to `i64`.
 
-- `[protection]` attributes and runtime transforms (private, not in the public compiler)
-- Core IR authoring (compiler internal — agents write surface syntax, not IR)
-- MLIR lowering details (handled by the compiler automatically)
+## Check, build, run
+
+- `mindc check --no-fmt main.mind` finds errors of form and type, but not all. Build, run, and compare the output. Without `--no-fmt` it also refuses a layout that `mindc fmt` would change.
+- `mindc test` does not run `vec_push` or the `insert` of a map yet. `v.push(x);` runs.
+- `--backend mlir` builds every program here. It needs `mlir-opt`, `mlir-translate` and `clang` of LLVM 20 or later on `PATH`.
+- Without the flag, x86-64 Linux uses the native back end. It needs no tools and takes only `i64`, `f64`, `bool`, constants, functions with a result, `if`, loops, fixed tables and `print`. For it, name the result of a call before you print it after a text. Blocks marked `mind mlir` need the flag.
+
+## Short forms
+
+An arm of a `match` may be a call, a field of an element is read at once, and the end of a range may be a sum.
+
+```mind mlir
+fn main() -> i64 {
+    match 3 {
+        3 => print("three\n"),
+        _ => {}
+    }
+    return 0;
+}
+```
+```output
+three
+```
+
+```mind mlir
+struct Item {
+    price: i64,
+}
+
+fn main() -> i64 {
+    let items: array<Item> = [Item { price: 30 }];
+    print(items[0].price);
+    return 0;
+}
+```
+```output
+30
+```
+
+```mind
+fn main() -> i64 {
+    let n: i64 = 2;
+    for i in 0..n + 1 {
+        print(i);
+    }
+    return 0;
+}
+```
+```output
+0
+1
+2
+```
+
+## Seven refusals
+
+Each program gets the refusal under it. With the text after `// repair:` in place of its line, it gives the last output.
+
+```mind mlir
+fn main() -> i64 {
+    let v: array<i64> = [3, 4];
+    print(v); // repair: for x in v { print(x); }
+    return 0;
+}
+```
+```refusal mlir
+error[lower][lower.print_operand]: `print` of an array, slice, set or tensor
+```
+```output
+3
+4
+```
+
+The native back end refuses this one; repair: `--backend mlir`.
+
+```mind mlir
+fn main() -> i64 {
+    let v: array<i64> = array<i64>.new();
+    print(v.len());
+    return 0;
+}
+```
+```refusal native
+is outside candidate native-lane-v1 (lane.call.unknown)
+```
+```output
+0
+```
+
+```mind mlir
+fn main() -> i64 {
+    let mut a = tensor.zeros[i64, (3,)]; // repair: let mut a: array<i64> = [0, 0, 0];
+    a[1] = 4;
+    print(a[1]);
+    return 0;
+}
+```
+```refusal check
+main.mind:2:33: error: expected `]` to close index expression [type_check::E1001]
+```
+```output
+4
+```
+
+```mind
+fn main() -> i64 {
+    let a: [i64; 3] = [7; 3]; // repair: let a: [i64; 3] = [7, 7, 7];
+    print(a[2]);
+    return 0;
+}
+```
+```refusal check
+main.mind:2:25: error: expected ']', found Some(';') [type_check::E1001]
+```
+```output
+7
+```
+
+```mind mlir
+import std.string;
+
+fn first(s: &[u8]) -> i64 { // repair: fn first(s: String) -> i64 {
+    return string_get_byte(s, 0);
+}
+
+fn main() -> i64 {
+    print(first("abc"));
+    return 0;
+}
+```
+```refusal check
+the argument is not a proven compatible `array<T>`/slice Vec-layout handle; pass an `array<T>` with the same element type [type_check::E2032]
+```
+```output
+97
+```
+
+```mind mlir
+import std.string;
+
+fn main() -> i64 {
+    let s: String = "abc";
+    print(s[1]); // repair: print(string_get_byte(s, 1));
+    return 0;
+}
+```
+```refusal mlir
+error[build]: MLIR lowering failed: missing type information for value ValueId(0) while lowering array load base
+```
+```output
+98
+```
+
+```mind
+fn main() -> i64 {
+    let n: i64 = 3;
+    let x: f64 = n * 1.5; // repair: let x: f64 = n as f64 * 1.5;
+    print((x * 10.0) as i64);
+    return 0;
+}
+```
+```refusal check
+this operator mixes an integer and a float operand; convert one side with an explicit `as` cast [type_check::E2013]
+```
+```output
+45
+```
+

@@ -125,15 +125,35 @@ fn m3r_fn(v: i64, node: i64, idx: i64, mode: i64) -> i64 {
     return 0;
 }
 
+// The record whose merge ids leave `node`. A Region whose exit id is below its
+// enter id carries out those of the If that is its last record.
+pub fn m3r_giver(node: i64) -> i64 {
+    if m3r_op(node) != 36 {
+        return node;
+    }
+    let last: i64 = m3r_g(m3r_fa(node, 0), 1);
+    if last == 0 || m3r_ult(m3r_fa(node, 3), m3r_fa(node, 2)) == 0 {
+        return node;
+    }
+    if m3r_op(last) != 28 {
+        return node;
+    }
+    return last;
+}
+
 // Stamp what each record of the stream exposes to the stream itself.
 fn m3r_stamp_stream(v: i64, stream: i64, s: i64) -> i64 {
     let c: i64 = m3r_g(v, 0);
     let mut node: i64 = m3r_g(stream, 0);
     while node != 0 {
-        let op: i64 = m3r_op(node);
+        if m3r_op(node) == 36 {
+            m3r_stamp(v, m3r_fa(node, 1), s)
+        }
+        let from: i64 = m3r_giver(node);
+        let op: i64 = m3r_op(from);
         let d: i64 = m3r_dst_field(c, op);
         if d >= 0 {
-            m3r_stamp(v, m3r_fa(node, d), s)
+            m3r_stamp(v, m3r_fa(from, d), s)
         }
         let mut field: i64 = 0 - 1;
         let mut w: i64 = 1;
@@ -146,8 +166,8 @@ fn m3r_stamp_stream(v: i64, stream: i64, s: i64) -> i64 {
         }
         if field >= 0 {
             let mut i: i64 = 0;
-            while i < m3r_fb(node, field) {
-                m3r_stamp(v, m3r_g(m3r_fa(node, field), w * i), s);
+            while i < m3r_fb(from, field) {
+                m3r_stamp(v, m3r_g(m3r_fa(from, field), w * i), s);
                 i = i + 1;
             }
         }

@@ -16,7 +16,15 @@ use crate::types::{
 use super::{IRModule, Instr, ValueId};
 
 impl Instr {
+    /// A call that the compiler makes itself: a std or runtime `name` means that function, also
+    /// in a program that defines a function of the same name (`project::link_names`).
     pub(crate) fn legacy_call(dst: ValueId, name: impl Into<String>, args: Vec<ValueId>) -> Self {
+        let name = crate::project::link_names::runtime_call(name.into());
+        Self::written_call(dst, name, args)
+    }
+
+    /// A call whose callee symbol is already decided.
+    pub(crate) fn written_call(dst: ValueId, name: impl Into<String>, args: Vec<ValueId>) -> Self {
         Self::Call {
             dst,
             name: name.into(),

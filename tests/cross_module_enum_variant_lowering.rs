@@ -259,7 +259,7 @@ fn unresolvable_bare_variants_are_refused_with_a_located_diagnostic() {
         "not_imported",
         "fn main() -> i64 {\n    let t = Table::RawResponses\n    return 0\n}\n",
         "E2002",
-        "enum `Table` in `Table::RawResponses` is not visible in this module",
+        "`Table::RawResponses`",
         "main.mind:2:13",
     );
     // Two imported modules export an enum named `Table`: the bare head cannot
@@ -296,6 +296,19 @@ fn unresolvable_bare_variants_are_refused_with_a_located_diagnostic() {
         "unknown variant `Missing` of imported enum `Table`",
         "main.mind:3:13",
     );
+    // A bare name that variants of several enums have, one of them imported: no owner either.
+    for (case, value) in [("bare_unit", "Other"), ("bare_list", "Other(1)")] {
+        assert_refused(
+            &root,
+            case,
+            &format!(
+                "import table\nenum Own {{ Other(i64), Rest }}\nfn main() -> i64 {{\n    let t = {value}\n    return 0\n}}\n"
+            ),
+            "E2002",
+            "ambiguous bare enum variant `Other`; write the enum: `Own::Other` or `table.Table::Other`",
+            "main.mind:4:13",
+        );
+    }
     // `null` is std.json's constructor FUNCTION; MIND has no null literal and
     // no first-class functions, so it has no value to lower. The project
     // builder must refuse it outright rather than embed it as a runtime

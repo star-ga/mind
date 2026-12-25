@@ -20,3 +20,11 @@ allow = [
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+
+[sources]
+# A dependency from a git repository or from any registry other than crates.io
+# fails the check (the cargo-deny default only warns, and a warning passes CI).
+# allow-registry keeps its default: crates.io only. The step "Self-test the
+# sources policy" in .github/workflows/cargo-deny.yml proves both denials.
+unknown-registry = "deny"
+unknown-git = "deny"

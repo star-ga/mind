@@ -27,10 +27,17 @@ mod admission;
 mod alloc_guard;
 #[cfg(feature = "std-surface")]
 mod child;
+pub mod elf_note;
 #[cfg(feature = "std-surface")]
 mod entry;
 #[cfg(feature = "std-surface")]
+pub mod oracle_note;
+#[cfg(feature = "std-surface")]
 use entry::{check_entry_binds_main_params, check_entry_is_not_no_main_stub};
+#[cfg(feature = "std-surface")]
+mod float_separator;
+#[cfg(feature = "std-surface")]
+mod inclusive_range;
 #[cfg(feature = "std-surface")]
 mod namespace;
 #[cfg(feature = "std-surface")]
@@ -135,6 +142,8 @@ pub fn run_native_build(req: &NativeRequest<'_>) {
         refuse_native(&msg);
     }
     if let Some((root, manifest)) = governed.as_ref() {
+        crate::project::host_only::refuse_block(manifest, None)
+            .unwrap_or_else(|e| refuse_native(&format!("{e:#} (backend.native_target)")));
         if let Err(refusal) =
             super::artifact::refuse_unconfined_manifest(root, manifest, req.paths.is_empty())
         {
@@ -226,18 +235,14 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
         }
     }
 
-    // EXECUTABLE TARGETS ONLY: `run_native_build` refused `--emit cdylib|object`
-    // (before that guard, `--emit=cdylib` wrote a 397-byte ET_EXEC to `o.so`).
-
+    // EXECUTABLE TARGETS ONLY: `run_native_build` refused `--emit cdylib|object`.
     // EXACTLY ONE argv path, and it is the ENTRY. Siblings are never taken from
     // argv: the image's module order is a wire contract (the frozen compiler
     // resolves duplicate bare names last-definition-wins, so order decides which
     // program runs), and argv order is whatever a caller happened to type.
     // Siblings come from the project resolver instead.
-    // NO PATH: `run_native_build` passes the entry the manifest declares, the same
-    // way an ordinary `mindc build` in a project does. Previously this exited with
-    // "got 0", so a bare `mindc build --backend native` inside a project could not
-    // build at all even though the manifest names its entry. Empty here: no project.
+    // NO PATH: `run_native_build` passes the entry the manifest declares, as an ordinary
+    // `mindc build` in a project does. Empty here means no project.
     let resolved_entry: String = if paths.is_empty() {
         eprintln!(
             "error[backend-native]: no source given and no project entry could be \
@@ -296,19 +301,11 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
 
     // Compose the std blob exactly as the pure-MIND compiler expects: the seed std
     // modules in the manifest's fixed order, '\n'-joined with a trailing '\n'.
-    //
-    // enforced-by: STDLIB-MANIFEST
-    //
-    // This list used to be a hand-copied literal twin of
-    // self_host_standalone_driver_smoke.py::_STDLIB_MODULES (and, it turned out, of
-    // fifteen more copies across examples/mindc_mind/*.py), with nothing asserting
-    // they agreed. Both readers now consume the ONE committed manifest, and
-    // examples/mindc_mind/stdlib_manifest_lint.py fails on drift in both directions.
+    // enforced-by: STDLIB-MANIFEST (one committed manifest for this reader and the Python
+    // smokes; examples/mindc_mind/stdlib_manifest_lint.py fails on drift in both directions).
     let std_modules = frozen_std_seed_modules();
-    // The frozen stage1.elf was minted from EXACTLY this many modules in EXACTLY
-    // this order. Changing the seed set changes the compiled bytes of every native
-    // build — a whole-corpus RESEED event, never a routine edit — so it must not be
-    // able to arrive as a quiet one-line manifest change. Refuse instead.
+    // The frozen stage1.elf was minted from EXACTLY this many modules in EXACTLY this
+    // order. A changed seed set is a whole-corpus RESEED event, never a quiet edit: refuse.
     const FROZEN_STD_SEED_COUNT: usize = 21;
     if std_modules.len() != FROZEN_STD_SEED_COUNT {
         eprintln!(
@@ -455,7 +452,6 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     };
     // A nested binding that re-declares an enclosing name would be merged into
     // the outer binding by the frozen compiler: refuse, never miscompile.
-    // `admit_merged_program` already proved the image is UTF-8, so this is exact.
     let fence_text = String::from_utf8_lossy(&fence_source);
     let origins = shadow::origins(&source_set, &paths[0]);
     // A compiler carrying the scoped-nested-bindings mark gives each nested
@@ -465,6 +461,12 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     if let Err(msg) =
         admission::refuse_shadowing(&merged_ast, &fence_text, &origins, &compiler_scopes)
     {
+        refuse_native(&msg);
+    }
+    if let Err(msg) = float_separator::refuse(&merged_ast, &fence_text, &origins) {
+        refuse_native(&msg);
+    }
+    if let Err(msg) = inclusive_range::refuse(&merged_ast, &fence_text, &origins) {
         refuse_native(&msg);
     }
     // Compose only after namespace and type admission. A closed private-helper
@@ -511,15 +513,15 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     }
     // W4b: `main(argc: i64, argv: i64)` was admitted on condition that the
     // compiler binds both parameters; a seed without the binding is refused here.
-    if main_params == admission::MainParams::ArgcArgv
-        && let Err(why) = check_entry_binds_main_params(&elf_bytes, layout.as_ref())
-    {
-        refuse_native(&format!(
-            "`{}`: the entry `fn main` declares parameter(s) [\"argc\", \"argv\"], but {why} (a \
-             silent miscompile). Use a compiler seed that binds `main(argc, argv)`, declare \
-             `fn main()`{MLIR_OR}. No artifact written. (native.entry_main_has_params)",
-            paths[0]
-        ));
+    if main_params == admission::MainParams::ArgcArgv {
+        if let Err(why) = check_entry_binds_main_params(&elf_bytes, layout.as_ref()) {
+            refuse_native(&format!(
+                "`{}`: the entry `fn main` declares parameter(s) [\"argc\", \"argv\"], but {why} (a \
+                 silent miscompile). Use a compiler seed that binds `main(argc, argv)`, declare \
+                 `fn main()`{MLIR_OR}. No artifact written. (native.entry_main_has_params)",
+                paths[0]
+            ));
+        }
     }
 
     // The artifact must carry exactly the requested layout. A seed that predates
@@ -541,6 +543,16 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
         }
     }
 
+    // ORACLE-NOTE: the provenance note must equal its oracle; admission's lowering scope ends first.
+    #[cfg(feature = "cross-module-imports")]
+    drop(_scope_guard);
+    let std_texts: &[Vec<u8>] = if omit_seed { &[] } else { &std_sources };
+    let source = (selected_std.as_bytes(), &fence_source[..]);
+    if let Err(msg) =
+        oracle_note::check_trace_note(&elf_bytes, std_texts, source, &merged_ast, &paths[0])
+    {
+        refuse_native(&msg);
+    }
     let _ = std::path::Path::new(out_path)
         .parent()
         .map(std::fs::create_dir_all);
@@ -649,8 +661,16 @@ fn admit_merged_program(
     // The name checks the MLIR path runs before lowering, plus symbolic
     // dimensions read as values: each used to reach a lowering `panic!` (exit
     // 101). Lowering then runs behind a panic boundary for anything else.
-    admission::refuse_unresolved_names(&ast, text, path)?;
+    admission::refuse_checked(&ast, text, path)?;
     admission::refuse_symbolic_dims_read_as_values(&ast, text, path)?;
+    // A struct pattern is read as field reads, as in the MLIR route: the lowering then knows
+    // each name, and the lane fence names what it does not take, with its place.
+    #[cfg(feature = "std-surface")]
+    let ast = {
+        let mut ast = ast;
+        crate::eval::struct_patterns::desugar(&mut ast);
+        ast
+    };
     let lane_error = |r: crate::ir::native_lane_profile::LaneProfileRejection| {
         let seed_text = r.seed_module.as_deref().and_then(|m| seed.text(m));
         format!(

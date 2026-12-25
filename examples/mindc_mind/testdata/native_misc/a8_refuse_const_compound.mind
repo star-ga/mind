@@ -1,5 +1,5 @@
-// A8 refusal: compound assignment to a top-level const. MLIR: K += 2 on the
-// per-function copy -> 7, r = 1 -> 8. Native must fail closed, not drop it.
+// A8 refusal: compound assignment to a top-level const. A constant does not
+// change: mindc-Rust refuses it (E2009). Native must fail closed, not drop it.
 fn main() -> i64 {
     let r: i64 = 1;
     K += 2;

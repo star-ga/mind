@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// The recursive core, part 5: `while` and the range `for`.
+// The recursive core, part 5: `while`, `loop` and the range `for`.
 
 import std.vec;
 import nb_emit_core;
@@ -35,6 +35,35 @@ pub fn parse_while(toks: Vec, pos: i64, buf: i64) -> ParseResult {
         return pr_new(after_body + 1, w);
     }
     pr_new(after_body, w)
+}
+
+// 1 when `loop {` stands at `pos`.
+pub fn loop_at(toks: Vec, pos: i64, buf: i64) -> i64 {
+    if tok_kind(toks, pos + 1) != tk_lbrace() {
+        return 0;
+    }
+    let lo: i64 = tok_lo(toks, pos);
+    if tok_hi(toks, pos) - lo != 4 {
+        return 0;
+    }
+    // "loop" as a little-endian word
+    if load_byte(buf, lo) + load_byte(buf, lo + 1) * 256 + load_byte(buf, lo + 2) * 65536 + load_byte(buf, lo + 3) * 16777216 != 1886351212 {
+        return 0;
+    }
+    1
+}
+
+// `loop { BODY }` is `while 1 { BODY }`, as in the reference parser: only a `break` or a `return`
+// ends it. The number stands at the word `loop`, so the program is outside of the class of trace notes.
+pub fn parse_loop(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let lo: i64 = tok_lo(toks, pos);
+    let body: ParseResult = parse_block(toks, pos + 1, buf);
+    let after: i64 = pr_pos(body);
+    let w: i64 = ast_new_while(lo, ast_span_hi(pr_node(body)), syn_intlit_at(1, lo, lo + 4), pr_node(body));
+    if tok_kind(toks, after) == tk_semi() {
+        return pr_new(after + 1, w);
+    }
+    pr_new(after, w)
 }
 
 // 1 when the words of the header `for NAME in LO..HI {` stand at their places: the lower
@@ -200,9 +229,10 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     // `continue` (for_inject_step); a branch `let VAR` before it would take that
     // step instead of the counter, so any if-branch `let VAR` at this loop level
     // takes the hidden-counter form too.
-    // The reference asks no such question, so the tree of the trace does not.
+    // The reference takes it only for a statement that has both the `let VAR` and a
+    // `continue`, so the tree of the trace asks that.
     let branch_decl: i64 = if traced == 1 {
-        0
+        for_hides_at_continue(sa, sl, buf, var_lo, var_hi)
     } else {
         for_branch_declares_var(sa, sl, buf, var_lo, var_hi)
     };

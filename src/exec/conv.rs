@@ -15,7 +15,7 @@
 //! Convolution execution stubs.
 //!
 //! These are intentional placeholder stubs that return `ExecError::Unsupported`.
-//! Real implementations are provided by the proprietary `mind-runtime` backend.
+//! Real implementations are provided by the commercial MIND runtime.
 //! The TODOs in this file are architectural boundary markers, not missing features.
 
 use crate::eval::value::TensorVal;
@@ -38,7 +38,7 @@ pub fn exec_conv2d(
     _stride_w: usize,
     _padding: ConvPadding,
 ) -> Result<TensorVal, ExecError> {
-    // TODO(runtime): implement in proprietary `mind-runtime` backend.
+    // TODO(runtime): implement in the commercial MIND runtime.
     Err(ExecError::Unsupported(
         "Conv2d execution is provided by the proprietary MIND runtime backend".into(),
     ))

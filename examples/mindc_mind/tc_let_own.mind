@@ -1,0 +1,699 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+// The module `let`s that a function makes its own, for the name rules of the checker: a function
+// that assigns such a name on every path before it reads it has a local of that name
+// (docs/errors.md; the reference is src/parser/unit_variants/own_lets.rs with own_lets/certain.rs).
+// One walk over the body for one name, with "certainly assigned" as its state: two branches meet
+// by AND; `return`, `break` and `continue` end a path. A loop body counts as not run, except in
+// `while true`, in `loop` and in a `for` with two literal bounds that runs at least once.
+// PART RULE: intrinsics and other parts only.
+
+import std.vec;
+import nb_float_lit;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_parse_for_names;
+import nb_parse_words;
+import tc_expr_end;
+import tc_match_arms;
+import tc_module_lets;
+import tc_tok_steps;
+
+// ===== The question =====
+
+// 1 iff exactly one `let NAME` at the level of the declarations of toks[a..b) binds the name, and
+// no tuple and no other declaration there does. A block in the region has a level of its own.
+pub fn tclo_single(toks: Vec, b: i64, a: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    let mut i: i64 = a;
+    let mut lets: i64 = 0;
+    let mut data: i64 = 0;
+    while i < b {
+        lets = lets + tcml_let_at(toks, b, i, src, lo, hi);
+        data = data + tcml_data_at(toks, b, i, src, lo, hi);
+        i = tclo_beside(toks, b, i, src);
+    }
+    if (lets - 1) * (lets - 1) + (data - 1) * (data - 1) == 0 {
+        return 1;
+    }
+    0
+}
+
+// The next token at this level: behind a block.
+pub fn tclo_beside(toks: Vec, b: i64, i: i64, src: i64) -> i64 {
+    let at: i64 = tcml_opens(toks, b, i, src);
+    if at > 0 {
+        return tc_dn_skip_brace(toks, b, at, src, 1);
+    }
+    tcml_next(toks, b, i, src)
+}
+
+// 1 iff the function of toks[a..b) that holds token p has a local for the `let` src[lo..hi).
+pub fn tclo_owns(toks: Vec, b: i64, a: i64, src: i64, p: i64, lo: i64, hi: i64) -> i64 {
+    let c: i64 = tclo_body(toks, b, a, src, p);
+    if c < 0 {
+        return 0;
+    }
+    tclo_owned(toks, b, c, src, p, lo, hi)
+}
+
+// The same for the body that the `{` at token c opens.
+pub fn tclo_owned(toks: Vec, b: i64, c: i64, src: i64, p: i64, lo: i64, hi: i64) -> i64 {
+    let w: i64 = __mind_alloc(72);
+    __mind_store_i64(w + 0, lo);
+    __mind_store_i64(w + 8, hi);
+    __mind_store_i64(w + 16, 0);
+    __mind_store_i64(w + 24, 0);
+    __mind_store_i64(w + 32, 0);
+    __mind_store_i64(w + 40, 1);
+    __mind_store_i64(w + 48, 1);
+    __mind_store_i64(w + 56, p);
+    __mind_store_i64(w + 64, tok_count(toks));
+    tclo_answer(w, tclo_list(w, toks, tcx_group(toks, b, c, src) - 1, c + 1, src, 0))
+}
+
+// The cells: 0 and 8 the name, 16 the code binds the name itself here, 24 the name is assigned,
+// 32 a read can come first (or p stands in a function inside), 40 and 48 the state at every
+// `break` and at every `continue` of the loop, 56 the token p, 64 the tokens of the file.
+pub fn tclo_answer(w: i64, end: i64) -> i64 {
+    if end < 0 {
+        return 0;
+    }
+    __mind_load_i64(w + 24) * (1 - __mind_load_i64(w + 32))
+}
+
+// The `{` of the function at the level of the declarations of toks[a..b) that holds p, or -1.
+pub fn tclo_body(toks: Vec, b: i64, a: i64, src: i64, p: i64) -> i64 {
+    let mut i: i64 = a;
+    let mut r: i64 = 0 - 1;
+    while i < b {
+        r = tclo_body_at(toks, b, i, src, p, r);
+        i = tcml_next(toks, b, i, src);
+    }
+    r
+}
+
+pub fn tclo_body_at(toks: Vec, b: i64, i: i64, src: i64, p: i64, r: i64) -> i64 {
+    if tcml_is_fn(toks, b, i) == 0 {
+        return r;
+    }
+    let c: i64 = tcml_body_of(toks, b, i + 2, 0);
+    if c < 0 {
+        return r;
+    }
+    if tcml_holds(c, tcx_group(toks, b, c, src), p) == 1 {
+        return c;
+    }
+    r
+}
+
+// ===== The forms =====
+
+pub fn tclo_is_text() -> i64 {
+    1
+}
+
+pub fn tclo_is_group() -> i64 {
+    2
+}
+
+pub fn tclo_is_if() -> i64 {
+    3
+}
+
+pub fn tclo_is_let() -> i64 {
+    4
+}
+
+pub fn tclo_is_match() -> i64 {
+    5
+}
+
+pub fn tclo_is_while() -> i64 {
+    6
+}
+
+pub fn tclo_is_for() -> i64 {
+    7
+}
+
+pub fn tclo_is_loop() -> i64 {
+    8
+}
+
+pub fn tclo_is_return() -> i64 {
+    9
+}
+
+pub fn tclo_is_break() -> i64 {
+    10
+}
+
+pub fn tclo_is_continue() -> i64 {
+    11
+}
+
+pub fn tclo_is_assign() -> i64 {
+    12
+}
+
+pub fn tclo_is_logical() -> i64 {
+    13
+}
+
+pub fn tclo_is_closure() -> i64 {
+    14
+}
+
+pub fn tclo_is_fn() -> i64 {
+    15
+}
+
+pub fn tclo_is_cast() -> i64 {
+    16
+}
+
+pub fn tclo_is_read() -> i64 {
+    17
+}
+
+// The form that starts at token i, or 0 for a token that says nothing about the name.
+pub fn tclo_form(w: i64, toks: Vec, e: i64, i: i64, src: i64) -> i64 {
+    let k: i64 = tok_kind(toks, i);
+    if k == tk_unsupported() {
+        return tclo_is_text();
+    }
+    if tcma_names(toks, e, i, src) == 1 {
+        return tclo_name(w, toks, e, i, src);
+    }
+    if for_nest(k) == 1 {
+        return tclo_is_group();
+    }
+    if (k - tk_andand()) * (k - tk_oror()) == 0 {
+        return tclo_is_logical();
+    }
+    if k == tk_pipe() {
+        return tclo_is_closure() * tcma_goes_on(toks, i - 1, src);
+    }
+    if tcx_is_name(k) == 0 {
+        return 0;
+    }
+    if tcx_is_field(toks, i) == 1 {
+        return 0;
+    }
+    if k == tk_kw_if() {
+        return tclo_is_if();
+    }
+    if k == tk_kw_let() {
+        return tclo_is_let();
+    }
+    if tcml_is_fn(toks, e, i) == 1 {
+        return tclo_is_fn();
+    }
+    let f: i64 = tclo_word(toks, e, i, src);
+    if f > 0 {
+        return f;
+    }
+    tclo_name(w, toks, e, i, src)
+}
+
+// The form that the word at token i opens, or 0.
+pub fn tclo_word(toks: Vec, e: i64, i: i64, src: i64) -> i64 {
+    let lo: i64 = tok_lo(toks, i);
+    let hi: i64 = tok_hi(toks, i);
+    if tcx_has_body(toks, e, i, src, 0) == 1 {
+        if tc_sf_is_match(src, lo, hi) == 1 {
+            return tclo_is_match();
+        }
+        return tc_ui_is_while(src, lo, hi) * tclo_is_while() + tc_sf_is_for(src, lo, hi) * tclo_is_for() + tcx_is_loop(src, lo, hi) * tclo_is_loop();
+    }
+    if tcx_is_as(toks, i, src) == 1 {
+        return tclo_is_cast();
+    }
+    if tc_ua_stmt_start(toks, i, src) == 0 {
+        return 0;
+    }
+    is_ident_return(src, lo, hi) * tclo_is_return() + is_ident_break(src, lo, hi) * tclo_is_break() + is_ident_continue(src, lo, hi) * tclo_is_continue()
+}
+
+// An assignment of the name or a read of it at token i, else 0: no member, no part of a path and
+// no label of a field (`S { g: 1 }`).
+pub fn tclo_name(w: i64, toks: Vec, e: i64, i: i64, src: i64) -> i64 {
+    if tcml_named(toks, e, i, src, __mind_load_i64(w + 0), __mind_load_i64(w + 8)) == 0 {
+        return 0;
+    }
+    if tcx_is_field(toks, i) + tcx_at(toks, e, i + 1, tk_colon()) > 0 {
+        return 0;
+    }
+    if i > 2 {
+        if tcml_colons(toks, e, i - 3) == 1 {
+            return 0;
+        }
+    }
+    if tcx_at(toks, e, i + 1, tk_eq()) > tcx_at(toks, e, i + 2, tk_gt()) {
+        return tclo_is_assign();
+    }
+    tclo_is_read()
+}
+
+// The token behind the form f at token i.
+pub fn tclo_end(toks: Vec, e: i64, i: i64, src: i64, f: i64) -> i64 {
+    if f == tclo_is_text() {
+        return tcx_text_end(toks, e, i, src);
+    }
+    if f == tclo_is_group() {
+        return tcx_group(toks, e, i, src);
+    }
+    if f == tclo_is_if() {
+        return tcx_if(toks, e, i, src);
+    }
+    if f == tclo_is_let() {
+        return tcx_expr_end(toks, e, tc_sf_find_kind(toks, e, i, tk_eq()) + 1, src, 0);
+    }
+    if (f - tclo_is_match()) * (f - tclo_is_while()) * (f - tclo_is_for()) * (f - tclo_is_loop()) == 0 {
+        return tcx_group(toks, e, tcx_head_end(toks, e, i, src), src);
+    }
+    if f == tclo_is_return() {
+        return tclo_value_end(toks, e, i + 1, src);
+    }
+    if f == tclo_is_assign() {
+        return tcx_expr_end(toks, e, i + 2, src, 0);
+    }
+    if f == tclo_is_logical() {
+        return tcx_expr_end(toks, e, i + 1, src, 0);
+    }
+    if f == tclo_is_closure() {
+        return tcx_group(toks, e, tcx_closure_body(toks, e, i), src);
+    }
+    if f == tclo_is_fn() {
+        let c: i64 = tcml_body_of(toks, e, i + 2, 0);
+        if c > i {
+            return tcx_group(toks, e, c, src);
+        }
+        return i + 2;
+    }
+    if f == tclo_is_cast() {
+        return tcx_type_end(toks, e, i + 1, src);
+    }
+    i + 1
+}
+
+// The token behind the value of a `return`, which stands on its line.
+pub fn tclo_value_end(toks: Vec, e: i64, i: i64, src: i64) -> i64 {
+    if i >= e {
+        return e;
+    }
+    if tcx_new_line(toks, i, src) == 1 {
+        return i;
+    }
+    tcx_expr_end(toks, e, i, src, 0)
+}
+
+// ===== The walk: it takes the state in front of the code and gives the one behind it =====
+
+// The tokens toks[i0..e) as the code of one scope.
+pub fn tclo_list(w: i64, toks: Vec, e: i64, i0: i64, src: i64, set0: i64) -> i64 {
+    let outer: i64 = __mind_load_i64(w + 16);
+    let mut i: i64 = i0;
+    let mut set: i64 = set0;
+    while i < e {
+        let f: i64 = tclo_form(w, toks, e, i, src);
+        let end: i64 = tclo_end(toks, e, i, src, f);
+        set = tclo_step(w, toks, end, i, src, f, set);
+        i = tclo_later(i, end);
+    }
+    __mind_store_i64(w + 16, outer);
+    set
+}
+
+// The walk goes on by one token at least.
+pub fn tclo_later(i: i64, end: i64) -> i64 {
+    if end > i {
+        return end;
+    }
+    i + 1
+}
+
+// The form f in toks[i..e).
+pub fn tclo_step(w: i64, toks: Vec, e: i64, i: i64, src: i64, f: i64, set: i64) -> i64 {
+    if f == tclo_is_group() {
+        return tclo_list(w, toks, e - 1, i + 1, src, set);
+    }
+    if f == tclo_is_if() {
+        return tclo_if(w, toks, e, i, src, set);
+    }
+    if f == tclo_is_let() {
+        return tclo_let(w, toks, e, i, src, set);
+    }
+    if f == tclo_is_match() {
+        let lb: i64 = tcx_head_end(toks, e, i, src);
+        return tclo_arms(w, toks, e - 1, lb + 1, lb + 1, src, tclo_list(w, toks, lb, i + 1, src, set), 1, 0);
+    }
+    if (f - tclo_is_while()) * (f - tclo_is_for()) * (f - tclo_is_loop()) == 0 {
+        return tclo_loop(w, toks, e, i, src, f, set);
+    }
+    if f == tclo_is_return() {
+        return tclo_ended(tclo_list(w, toks, e, i + 1, src, set));
+    }
+    if f == tclo_is_break() {
+        __mind_store_i64(w + 40, __mind_load_i64(w + 40) * set);
+        return 1;
+    }
+    if f == tclo_is_continue() {
+        __mind_store_i64(w + 48, __mind_load_i64(w + 48) * set);
+        return 1;
+    }
+    if f == tclo_is_assign() {
+        return tclo_assign(w, tclo_list(w, toks, e, i + 2, src, set));
+    }
+    if f == tclo_is_logical() {
+        // The right side may not run.
+        return tclo_first(set, tclo_list(w, toks, e, i + 1, src, set));
+    }
+    if f == tclo_is_closure() {
+        // The captures are names of the function, the body has names of its own.
+        return tclo_list(w, toks, tc_sf_find_kind(toks, tcx_closure_body(toks, e, i), i, tk_semi()), i + 1, src, set);
+    }
+    if f == tclo_is_fn() {
+        if tcml_holds(i, e, __mind_load_i64(w + 56)) == 1 {
+            __mind_store_i64(w + 32, 1)
+        }
+        return set;
+    }
+    if f == tclo_is_read() {
+        if tcx_compound(toks, i + 1) == 1 {
+            // `g += 1` reads the name and assigns it.
+            return tclo_assign(w, tclo_read(w, set));
+        }
+        return tclo_read(w, set);
+    }
+    set
+}
+
+pub fn tclo_ended(set: i64) -> i64 {
+    if set < 0 {
+        return set;
+    }
+    1
+}
+
+pub fn tclo_first(a: i64, b: i64) -> i64 {
+    if b < 0 {
+        return b;
+    }
+    a
+}
+
+pub fn tclo_read(w: i64, set: i64) -> i64 {
+    if set + __mind_load_i64(w + 16) == 0 {
+        __mind_store_i64(w + 32, 1)
+    }
+    set
+}
+
+pub fn tclo_assign(w: i64, set: i64) -> i64 {
+    if __mind_load_i64(w + 16) == 1 {
+        return set;
+    }
+    __mind_store_i64(w + 24, 1);
+    1
+}
+
+pub fn tclo_let(w: i64, toks: Vec, e: i64, i: i64, src: i64, set: i64) -> i64 {
+    let eq: i64 = tc_sf_find_kind(toks, e, i, tk_eq());
+    let r: i64 = tclo_list(w, toks, e, eq + 1, src, set);
+    let s: i64 = tc_sf_let_skip_mut(toks, e, i + 1, src);
+    if tcx_at(toks, e, s, tk_lparen()) == 1 {
+        tclo_bind(w, tclo_binds(w, toks, tcx_group(toks, e, s, src), s + 1, src));
+        return r;
+    }
+    tclo_bind(w, tclo_binds(w, toks, s + 1, s, src));
+    r
+}
+
+pub fn tclo_bind(w: i64, binds: i64) -> i64 {
+    if binds == 1 {
+        __mind_store_i64(w + 16, 1)
+    }
+    binds
+}
+
+// 1 iff the name stands in the names or the pattern toks[a..g) and is no label of a field there.
+pub fn tclo_binds(w: i64, toks: Vec, g: i64, a: i64, src: i64) -> i64 {
+    let mut i: i64 = a;
+    let mut r: i64 = 0;
+    while i < g {
+        r = r + tcml_named(toks, g, i, src, __mind_load_i64(w + 0), __mind_load_i64(w + 8)) * (1 - tcx_at(toks, g, i + 1, tk_colon()));
+        i = i + 1;
+    }
+    if r > 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn tclo_if(w: i64, toks: Vec, e: i64, i: i64, src: i64, set0: i64) -> i64 {
+    let lb: i64 = tcx_expr_end(toks, e, i + 1, src, 1);
+    let set: i64 = tclo_list(w, toks, lb, i + 1, src, set0);
+    if tcx_at(toks, e, lb, tk_lbrace()) == 0 {
+        return set;
+    }
+    let t: i64 = tcx_group(toks, e, lb, src);
+    let then: i64 = tclo_list(w, toks, t - 1, lb + 1, src, set);
+    if tcx_at(toks, e, t, tk_kw_else()) == 0 {
+        return then * set;
+    }
+    then * tclo_list(w, toks, e, t + 1, src, set)
+}
+
+// ===== The loops =====
+
+pub fn tclo_loop(w: i64, toks: Vec, e: i64, i: i64, src: i64, f: i64, set0: i64) -> i64 {
+    let lb: i64 = tcx_head_end(toks, e, i, src);
+    let from: i64 = i + 1 + 2 * (1 - (f - tclo_is_for()) * (f - tclo_is_for()));
+    let set: i64 = if f == tclo_is_for() {
+        tclo_list(w, toks, lb, i + 3, src, set0)
+    } else {
+        tclo_list(w, toks, lb, i + 1, src, set0)
+    };
+    let hidden: i64 = __mind_load_i64(w + 16);
+    let breaks: i64 = __mind_load_i64(w + 40);
+    let continues: i64 = __mind_load_i64(w + 48);
+    __mind_store_i64(w + 40, 1);
+    __mind_store_i64(w + 48, 1);
+    if f == tclo_is_for() {
+        tclo_bind(w, tclo_binds(w, toks, i + 2, i + 1, src))
+    }
+    let last: i64 = tclo_list(w, toks, e - 1, lb + 1, src, set);
+    let at_breaks: i64 = __mind_load_i64(w + 40);
+    let at_continues: i64 = __mind_load_i64(w + 48);
+    __mind_store_i64(w + 16, hidden);
+    __mind_store_i64(w + 40, breaks);
+    __mind_store_i64(w + 48, continues);
+    if tclo_runs(toks, lb, from, src, f) == 0 {
+        return set;
+    }
+    if f == tclo_is_for() {
+        return last * at_breaks * at_continues;
+    }
+    at_breaks
+}
+
+// 1 iff the body of the loop with the head toks[i..lb) runs in each case: `loop`, `while true`,
+// `while 1`, and a `for` over two literals with a value between them.
+pub fn tclo_runs(toks: Vec, lb: i64, i: i64, src: i64, f: i64) -> i64 {
+    if f == tclo_is_loop() {
+        return 1;
+    }
+    if f == tclo_is_while() {
+        if i + 1 != lb {
+            return 0;
+        }
+        if tok_kind(toks, i) == tk_int() {
+            return tclo_below(0, tclo_int(toks, i, src));
+        }
+        return tclo_is_true(src, tok_lo(toks, i), tok_hi(toks, i));
+    }
+    let up: i64 = tcx_at(toks, lb, i + 3, tk_eq());
+    if i + 4 + up != lb {
+        return 0;
+    }
+    if tcx_at(toks, lb, i, tk_int()) * tcx_at(toks, lb, i + 3 + up, tk_int()) == 0 {
+        return 0;
+    }
+    tclo_below(tclo_int(toks, i, src), tclo_int(toks, i + 3 + up, src) + up)
+}
+
+pub fn tclo_int(toks: Vec, i: i64, src: i64) -> i64 {
+    parse_int_span(src, tok_lo(toks, i), tok_hi(toks, i), 0)
+}
+
+pub fn tclo_below(a: i64, b: i64) -> i64 {
+    if a < b {
+        return 1;
+    }
+    0
+}
+
+// span == "true" (116|114<<8|117<<16|101<<24).
+pub fn tclo_is_true(src: i64, lo: i64, hi: i64) -> i64 {
+    if tc_sf_word(src, lo, hi) == 1702195828 {
+        return 1;
+    }
+    0
+}
+
+// span == "false" (102|97<<8|108<<16|115<<24|101<<32).
+pub fn tclo_is_false(src: i64, lo: i64, hi: i64) -> i64 {
+    if tc_sf_word(src, lo, hi) == 435728179558 {
+        return 1;
+    }
+    0
+}
+
+// ===== The arms of a `match` =====
+
+// The arms toks[a..e), the first one at `from`. `every` = 1 while each arm up to here ends with
+// the name assigned, `taken` = the marks of tclo_pattern so far, one decimal digit each.
+pub fn tclo_arms(w: i64, toks: Vec, e: i64, from: i64, a: i64, src: i64, set: i64, every: i64, taken: i64) -> i64 {
+    let fa: i64 = tc_sf_find_fat(toks, e, a, src);
+    if a >= e {
+        return every * tclo_most(set, tclo_covers(taken));
+    }
+    if tcx_at(toks, e, fa, tk_eq()) == 0 {
+        return every * tclo_most(set, tclo_covers(taken));
+    }
+    let g: i64 = tc_sf_find_guard(toks, fa, a);
+    let hidden: i64 = __mind_load_i64(w + 16);
+    tclo_bind(w, tclo_binds(w, toks, g, a, src));
+    let s: i64 = tclo_list(w, toks, fa, g + 1, src, set);
+    let end: i64 = tcma_body_end(toks, e, fa + 2, src);
+    let r: i64 = tclo_list(w, toks, end, fa + 2, src, s);
+    __mind_store_i64(w + 16, hidden);
+    let mark: i64 = tclo_pattern(w, toks, e, from, a, g, fa, src);
+    tclo_arms(w, toks, e, from, tc_sf_skip_comma(toks, e, end), src, set, every * r, tclo_marked(taken, mark))
+}
+
+pub fn tclo_most(a: i64, b: i64) -> i64 {
+    if a + b > 0 {
+        return 1;
+    }
+    0
+}
+
+// The marks of an arm: 0 it says nothing, 1 it takes each value, 10 `true`, 100 `false`, 1000 it
+// takes a variant, 10000 it takes a part of a variant that no other arm takes whole.
+pub fn tclo_pattern(w: i64, toks: Vec, e: i64, from: i64, a: i64, g: i64, fa: i64, src: i64) -> i64 {
+    if tcx_is_name(tok_kind(toks, a)) == 0 {
+        return 0;
+    }
+    let lo: i64 = tok_lo(toks, a);
+    let hi: i64 = tok_hi(toks, a);
+    let whole: i64 = tclo_whole(w, toks, a, g, fa, src);
+    if a + 1 == g {
+        if tclo_is_true(src, lo, hi) + tclo_is_false(src, lo, hi) > 0 {
+            return whole * (10 * tclo_is_true(src, lo, hi) + 100 * tclo_is_false(src, lo, hi));
+        }
+        if tclo_variant(w, toks, a, src) == 0 {
+            return whole;
+        }
+    }
+    if whole == 1 {
+        return 1000;
+    }
+    let n: i64 = tclo_head(toks, a, g);
+    if tclo_other(w, toks, e, from, src, tok_lo(toks, n), tok_hi(toks, n)) == 1 {
+        return 0;
+    }
+    10000
+}
+
+pub fn tclo_digit(marks: i64, d: i64) -> i64 {
+    marks / d % 10
+}
+
+pub fn tclo_marked(taken: i64, mark: i64) -> i64 {
+    if mark == 0 {
+        return taken;
+    }
+    taken + mark * (1 - tclo_digit(taken, mark))
+}
+
+// One arm surely runs: an arm for each value, both truth values, or the variants, of which the
+// parser asks for all.
+pub fn tclo_covers(taken: i64) -> i64 {
+    let bools: i64 = tclo_digit(taken, 10) * tclo_digit(taken, 100);
+    let variants: i64 = tclo_digit(taken, 1000) * (1 - tclo_digit(taken, 10000));
+    tclo_most(tclo_digit(taken, 1), bools + variants)
+}
+
+// 1 iff the arm has no guard and the pattern toks[a..g) takes each value of its form: behind its
+// head stand only names that are no variants.
+pub fn tclo_whole(w: i64, toks: Vec, a: i64, g: i64, fa: i64, src: i64) -> i64 {
+    let mut i: i64 = tclo_head(toks, a, g) + 1;
+    let mut parts: i64 = fa - g;
+    while i < g {
+        parts = parts + tclo_part(w, toks, i, src);
+        i = i + 1;
+    }
+    if parts == 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn tclo_part(w: i64, toks: Vec, i: i64, src: i64) -> i64 {
+    let k: i64 = tok_kind(toks, i);
+    if tcx_is_name(k) == 1 {
+        return tclo_variant(w, toks, i, src) + tclo_is_true(src, tok_lo(toks, i), tok_hi(toks, i)) + tclo_is_false(src, tok_lo(toks, i), tok_hi(toks, i));
+    }
+    if (k - tk_lparen()) * (k - tk_rparen()) * (k - tk_lbrace()) * (k - tk_rbrace()) == 0 {
+        return 0;
+    }
+    if (k - tk_comma()) * (k - tk_colon()) == 0 {
+        return 0;
+    }
+    1
+}
+
+// 1 iff the name at token i is a variant of an enum of the file, `Some`, `None`, `Ok` or `Err`.
+pub fn tclo_variant(w: i64, toks: Vec, i: i64, src: i64) -> i64 {
+    let lo: i64 = tok_lo(toks, i);
+    let hi: i64 = tok_hi(toks, i);
+    let v: i64 = tc_sf_word(src, lo, hi);
+    if (v - 1701670739) * (v - 1701736270) == 0 {
+        return 1;
+    }
+    if (v - 27471) * (v - 7500357) == 0 {
+        return 1;
+    }
+    tc_is_variant(toks, __mind_load_i64(w + 64), 0, src, lo, hi)
+}
+
+// The last name of the path at the start of the pattern toks[a..g).
+pub fn tclo_head(toks: Vec, a: i64, g: i64) -> i64 {
+    if tcml_colons(toks, g, a) == 1 {
+        return tclo_head(toks, a + 3, g);
+    }
+    if tcx_at(toks, g, a + 1, tk_dot()) == 1 {
+        return tclo_head(toks, a + 2, g);
+    }
+    a
+}
+
+// 1 iff an arm from token a on takes the variant src[lo..hi) whole.
+pub fn tclo_other(w: i64, toks: Vec, e: i64, a: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    let fa: i64 = tc_sf_find_fat(toks, e, a, src);
+    if a >= e {
+        return 0;
+    }
+    if tcx_at(toks, e, fa, tk_eq()) == 0 {
+        return 0;
+    }
+    let g: i64 = tc_sf_find_guard(toks, fa, a);
+    if tcml_named(toks, g, tclo_head(toks, a, g), src, lo, hi) * tclo_whole(w, toks, a, g, fa, src) == 1 {
+        return 1;
+    }
+    tclo_other(w, toks, e, tc_sf_skip_comma(toks, e, tcma_body_end(toks, e, fa + 2, src)), src, lo, hi)
+}

@@ -346,13 +346,15 @@ fn sibling_struct_owner_type_is_enforced_by_project_check_and_build() {
         "struct Holder { xs: array<i64> }\n",
     )
     .expect("write owner module");
-    std::fs::write(
-        project.join("src/main.mind"),
-        "pub fn run(h: Holder) -> i64 { h.xs = 7; return 0 }\n",
-    )
-    .expect("write consumer module");
-
-    for command in ["check", "build"] {
+    let consumer = "pub fn run(h: Holder) -> i64 { h.xs = 7; return 0 }\n";
+    let imported = format!("import types;\n{consumer}");
+    // The check knows a type of a file only where it is imported.
+    for (source, command) in [
+        (imported.as_str(), "check"),
+        (imported.as_str(), "build"),
+        (consumer, "build"),
+    ] {
+        std::fs::write(project.join("src/main.mind"), source).expect("write consumer module");
         let mut invocation = Command::new(common::mindc_bin());
         invocation.arg(command).current_dir(&project);
         if command == "check" {

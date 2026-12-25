@@ -13,20 +13,22 @@ use super::{COLLECTION_OWNER_ASSIGN_CODE, Env, provenance, report};
 
 pub(crate) type StructFieldTypes = BTreeMap<(String, String), TypeAnn>;
 
+/// The field types that the registry of the program keeps.
 fn global_struct_field_types() -> StructFieldTypes {
-    let mut table = StructFieldTypes::new();
     crate::ir::with_global_enums(|global| {
-        for (owner, (names, types)) in &global.structs {
-            for (name, ty) in names.iter().zip(types) {
-                table.insert((owner.clone(), name.clone()), ty.clone());
-            }
+        let table = global.field_types.get_or_init(|| read_field_types(global));
+        debug_assert!(*table == read_field_types(global), "stale field types");
+        table.clone()
+    })
+}
+
+fn read_field_types(global: &crate::ir::GlobalEnums) -> StructFieldTypes {
+    let mut table = StructFieldTypes::new();
+    for (owner, (names, types)) in global.structs.iter().chain(&global.qualified_structs) {
+        for (name, ty) in names.iter().zip(types) {
+            table.insert((owner.clone(), name.clone()), ty.clone());
         }
-        for (owner, (names, types)) in &global.qualified_structs {
-            for (name, ty) in names.iter().zip(types) {
-                table.insert((owner.clone(), name.clone()), ty.clone());
-            }
-        }
-    });
+    }
     table
 }
 

@@ -13,6 +13,7 @@ import nb_parse_result;
 import nb_parse_words;
 import nb_parse_for_step;
 import nb_parse_expr;
+import nb_parse_arm;
 import nb_parse_form;
 import nb_parse_stmt;
 import nb_parse_let;
@@ -168,6 +169,7 @@ pub fn parse_block_one(toks: Vec, pos: i64, buf: i64, acc: Vec, is_fn_body: i64,
                                 // An operator behind the match goes on with the value: parse_let.
                                 if hoist * (lend + 1) * (1 - form_goes_on(toks, buf, lend)) != 0 {
                                     let chain: i64 = pr_node(lres);
+                                    let _tl: i64 = form_tail_loop(toks, chain);
                                     let lname: i64 = ast_new_leaf(ast_ident(), tok_lo(toks, lmp + 1), tok_hi(toks, lmp + 1));
                                     let lty: i64 = if linit == lmp + 5 {
                                         ast_new_leaf(ast_ident(), tok_lo(toks, lmp + 3), tok_hi(toks, lmp + 3))

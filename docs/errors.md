@@ -61,6 +61,36 @@ Every diagnostic carries a stable code for the Core v1 pipeline phase:
 - MLIR lowering: `E5xxx`
 - Runtime and artifact production: `E6xxx`
 
+`E1105` refuses a form that MIND writes another way. Today it is one form: `assert!(c)`, a `!` that touches
+the word `assert` and has a `(` behind it. Before, it was read as `assert !(c)`, so an assert of a false
+condition passed. Write `assert c` or `assert(c, "message")`. `assert !(c)`, with a blank, asserts the opposite.
+
+`E1103` refuses a struct literal behind `break` or `continue` on the same line, as in `break P { a: 1 }`. Neither
+word takes a value. Before, the literal was a statement of its own that no program reaches, so its value was lost
+without a word. Put `;` or a new line behind the word.
+
+The length of a fixed buffer is part of its type. A `bytes[N]` where a `bytes[M]` with
+another length is wanted is `E2001`: an argument, a `let` with a written type, an
+assignment, a `return`, a field, an element, a payload, and the values of one `if` or
+`match`. `for x in b` over a `bytes[N]` buffer is `E2005`; write the index loop
+`for i in 0..N { let x = b[i]; }`.
+
+A signature in a `trait` ends with `;`: `trait T { fn get(p: P) -> i64; }`. Four codes stand
+beside this form:
+
+- `E1103`: one signature of the `trait` has the `;` and another one has none. The place is the
+  end of the signature without it. `mindc fmt` keeps a `trait` with no `;` at all as written.
+- `E1105`: the signature has no parameter. Write the receiver as the first parameter,
+  `fn get(p: P) -> i64`, or a function at module level.
+- `E2720`: the `trait` declares one name twice. The place is the second name.
+- `E2001`: a function of an `impl` has another count or type of parameters, or another result
+  type, than its signature. The first parameter is the receiver: it has the type of the `impl`,
+  whatever type the signature names there. An alias, `Self` for the type of the `impl`, the name
+  of a constant for its value and `Tensor<f64, []>` for `f64` are the same type.
+
+A call of a method of an `impl` with another number of arguments has the code of a function call
+(`E2005`).
+
 `E1108` ("Nesting too deep", in force in the spec catalog) refuses source that
 nests deeper than 256 levels (rule R-DEPTH). A level is one open form: the body
 block of an item, a `{ }` block, a parenthesis, a brace expression, the argument
@@ -115,9 +145,332 @@ Slice call validation with `std-surface` reports:
 These are type-checking refusals before artifact emission. See
 [slice calls](type-system.md#slice-calls) for the supported boundary.
 
+`E2007` refuses a call that gives an enum variant another number of parts than it
+declares: with `enum S { A, B(i64, i64), }` the calls `S::B(1)`, `S::B(1, 2, 3)` and
+`S::A(1)`. A `match` pattern that names another number of parts, such as `S::B(x)`, is
+`E2001`. The position is the first letter of the call or of the pattern.
+
+A pattern or a value that names no part of its enum, or two enums, is `E2008`:
+write the variant with its enum, `E::A`. A bare name in a pattern binds every
+value, so the name of a variant or of a constant there is `E2301`: write `E::A`,
+or `x if x == LIMIT`. A guard that assigns a name of its own pattern which the arm
+reads is `E2320`: bind a new `let` in the guard (a guard that only computes and assigns
+names of its pattern is not refused). An `enum` that is declared inside a function and used
+there, and a `struct` inside a function beside another type with its name, are `E2330`: declare
+the type at the top level of the module. A change of a collection used as a
+value (`let n = v.push(1);`), an insert in a variable as the last expression of a
+function with a result, and the read of a function with a number as its result that
+ends in such a change are `E2300`: write the change as a statement of its own, then
+the value.
+
+A record literal names every field of its struct one time: `P { a: 1, b: 2 }`. One that leaves
+out a field (also the last one), names a field that the struct does not have, or names a field
+twice is `E2001`. `*` does not take a `String` operand (`E2005`); `for c in s` over a `String`
+gives its bytes.
+
+Two forms stop a build, while `mindc check` accepts them: `print` of an enum value with a
+payload (`lower.print_operand`), and a function with a scalar result that returns an enum
+value, written as a constructor, a name or a call (`lower::enum_handle_in_scalar_return`).
+Both wrote the address of the value. Where `mindc check` knows that the returned value is an
+enum, it refuses the function itself with `E2001`.
+
 `E2035` rejects duplicate struct declarations in one source module. Inline
 `module { ... }` blocks are transparent declaration lists and share that
-namespace. Separate project files may declare structs with the same name.
+namespace. Separate project files may declare structs with the same name. It
+also rejects two `const` declarations of one name with different values in that
+namespace when a block reads the value that the last declaration replaces, and
+two `enum` declarations of one name with different variants when a block casts
+a value of the one that the last declaration replaces.
+
+A `match` on a struct reads the fields by the names in its pattern:
+`P { y, x: w } => w * 10 + y`. The pattern names a field at most one time, with a
+new name, `_`, the pattern of the struct in the field, or a literal of its integer,
+`bool` or `String` type; a field that it does not name is not read, and a guard
+tests every other value. Every other form is refused at its arm: `..`, a field
+that is unknown or named two times, an arm of another form (`match::struct_pattern`);
+a `match` in which each arm has a guard or a literal (`match::non_exhaustive`). A
+matched value of another type is refused in the build (`E6009`) and in
+`mindc test`.
+
+A `match` on numbers or `bool`s whose value is read has an arm that is sure to run:
+an open arm without a guard, or both `true` and `false`. Without one it is refused
+(`match::non_exhaustive`), and so is a `match` with a guard on each arm: add a `_`
+arm. A `match` that stands as a statement needs none.
+
+`E2036` rejects a value that is no integer (a text, a struct, an enum with a
+payload, a list, a tuple, a float) in an `i8`, `u8`, `i16`, or `u16` element of an
+array, a slice or a `Vec`: in an assignment, in a literal and in `push`. This
+prevents an opaque handle from being silently truncated to the destination cell
+width. For an element of 32 or 64 bits the code is `E2001`.
+
+`E2001` also refuses an integer in a place whose written type does not hold each
+value of its type. The places are a variable, an argument, a result, a field, an
+element, a tuple part, the payload of a variant, a key or a value of a map, and a
+constant. A `u32` fits an `i64` and a `u64`. An `i64` does not fit an `i32`, and
+an `i32` does not fit a `u64`. Write the cast: `a = (a + x) as i8`. A length
+(`v.len()`, `vec_len(v)`) is never below zero and fits a `u64` without a cast.
+
+At the same places `E2001` refuses a list (`array<T>`, `[T; N]`, `Vec<T>`, a literal
+`[a, b]`) for a `map<K, V>` or a `set<T>`, and a map or a set for a list. They are
+stored in different ways, so one of them read as the other gives wrong lengths and
+entries. Write `{}` and `insert` (for a set `add`) each entry, or `[]` and `push` each
+one: `for k in m { v.push(k); }`. An empty `{}` and `map<K, V>.new()` stand for an
+empty list, and a set and a map stand for each other. An assignment to a field or an
+element is `E2034`.
+
+A value of the same width and the other sign is not refused in this release: a
+`u64` into an `i64`, an `i64` into a `u64` or a `usize`, an `i32` into a `u32`,
+and so on for 16 and 8 bits. It gets the warning `sign_change`, which names the
+cast, and the place reads its bits with its own sign. Release 0.11 refuses it,
+so write the cast: `return x as i64`. A warning does not change the exit
+status, and a place that has an error gets no warning.
+
+The named parameters of an `extern "C"` function are such places, with one
+difference: a value of any other integer type that is computed while the
+program runs is not refused in this release. The function gets its low bits, and
+the warning `value_change` (or `sign_change` for the same width) names the cast.
+Release 0.11 refuses it. A constant (a literal, a constant, an immutable `let` of
+one) that the width of the parameter cannot hold is refused.
+One narrower place is also not refused in this release: an integer of a `let`
+without a written type, as in `let mut x = 0`, or of the counter of a `for` range
+with no written bound. It gets the warning `narrowing`, which names the cast, and
+a value that the place cannot hold is cut. Arithmetic on such values keeps this
+rule until an operand with a written type is as wide as the result: `x + 1` does,
+`x + n` with `n: i64` is refused. A part of a tuple, a list or a struct is
+refused as before. Release 0.11 refuses these forms too.
+A calculation on integers of less than 64 bits has the width of its operands, also
+where the result goes into 64 bits: with `a` and `b` of the type `u8`,
+`let n: i64 = a + b` holds the low 8 bits of the sum. The warning `value_change`
+names each such calculation; `(a as i64) + b` keeps the whole number.
+
+A text where a list or a map holds `u64`, `usize` or `isize`, or holds `i64` in
+a part or through `vec_push`, `vec_set` or `map_insert`, gets the warning
+`narrowing`: read it back with `x as string`. It is `E2001` where the list or
+map begins empty and a next line prints it.
+
+`narrowing` also marks a value that can be read wrongly: other field types, an
+enum with parts for another one, a tuple or record for an `Option`, `Result` or
+such an enum (or the reverse), and in a collection another kind of one layout
+class (number or plain enum; float; text; tuple of one; tuple or record; tagged;
+list; map). There `E2001` refuses another class, such as `Some(43)` for a tuple;
+a field of another class is refused only where a next line reads it.
+
+The named parameters of an `extern "C"` function are such places. A number
+written with literals also has to fit the width of the parameter.
+
+The result of a call of an `extern "C"` function has its declared type, as the
+result of a function of the program has.
+
+A push changes the text itself, the result is the same text; `string_slice` gives
+a copy. The same holds for the list of `vec_push` and the map of `map_insert`.
+Where another variable, field or element takes the result of `string_push_byte`,
+`string_push_str`, `string_push_i64`, `vec_push` or `map_insert`, and the first
+argument is read again, both names mean one value: `let t = string_push_byte(s, b)`.
+It gets the warning `push_alias`, which does not change the exit status.
+`s = string_push_byte(s, b)` gets none, unless another name of the same text or map
+is read behind it: after `let before = s;` the push changes what `before` reads. A
+push that is an operand or an argument, and the call of a function of the file that
+pushes into its text parameter and gives a text back, are judged in the same way.
+A function of another file, and a text that a list holds, are not seen.
+
+A `&mut` parameter of a number type that gets a new value, or one of a record or
+list type that gets a literal or a computed value, changes only the name in the
+function: `n = n + 1` or `n += 1` in `fn bump(n: &mut i64)`. The caller sees
+nothing of it. The first such assignment of each parameter gets the warning
+`lost_change`: if the caller needs the value, return it and assign it at the call.
+A function that returns the parameter gets none. A store into a field or an element
+reaches the caller and gets none.
+
+A float literal above the largest `f64` value (about 1.8e308), as `1e999`, is
+infinite. It gets the warning `infinite_float`.
+
+An attribute whose name is one letter away from a known one, as `#[tests]`, has no
+effect. It gets the warning `unknown_attribute`, which names the known one.
+
+`print(..)` and `assert(..)` as a statement are the statements of the language, also
+beside a function `print` of an import. With arguments that fit that function it is
+refused (`E2001`). With others it gets the warning `statement_word`.
+
+A record of the file and one of an import with the same name, that both have a function
+for the same method (`List` with `list_add`, twice), get the warning `two_records`:
+`value.add(..)` can call the wrong one. Rename one of the two records.
+
+`{ a }` in a `let` or a constant without a written type, an argument or a `return` is a
+set of one element where
+its type or its uses say so, else the value `a`. There it gets the warning `one_value`:
+write `{ a, }` for the set, or `a` for the value.
+
+A constant of an imported module as a bare name in a pattern binds each value and
+compares nothing. Where a binding can be meant, it gets the warning
+`pattern_binds`; where the name is the whole pattern, the arm does not use it and
+a later arm can never run, it is refused (`E2301`). To compare, write
+`x if x == LIMIT`.
+
+The result of an operator has the type of the side that holds each value of the
+other side. A shift has the type of its left side. When no side holds the other
+one, their signs differ:
+
+- One side has 64 bits: the result is unsigned, a `u64`.
+- `+`, `-`, `*`, `/` and `%` wrap at the wider side, and at the left side of two
+  equally wide types of 8 or 16 bits.
+- Every other result is an `i64`: `&`, `|` and `^`, and an `i32` beside a `u32`.
+
+An integer literal, and a constant without a written type, takes the type of its
+place. A literal above 9223372036854775807 gives the type `u64` to a variable, a
+loop variable or a tuple part without a written type. The result of a generic
+function or of a method, and the payload that `unwrap` gives, are checked as the
+result of a plain function.
+
+A decimal literal above 9223372036854775807 in a place with a written integer type (a binding, a
+constant, an argument, a result, an element, a field, a payload, an assignment) keeps the low bits
+of the place, with a warning at the literal: 18446744073709551615 in an `i64` is -1. So does such
+a literal as an operand of `==`, `!=`, `+`, `-`, `*`, `&`, `|` or `^` beside a signed or a narrower
+value: these give the same low bits for both readings. `E2408` refuses it under `<`, `<=`, `>`,
+`>=`, `/` and `%` beside such a value or another literal, in a pattern, as a loop bound, under
+`print`, and in a value without a written type that is more than the literal itself
+(`let a = 9223372036854775808 / 2`). Such a program computed with a negative number. Write
+`9223372036854775808u64`, or `9223372036854775808u64 as i64` for the `i64` with the same 64 bits.
+A cast, a hexadecimal, octal or binary literal, `& | ^`, `-9223372036854775808` and
+`0 - 9223372036854775808` stay as they are. An array element without a written type keeps the
+64 bits of its literal: read it into a `u64`. A list or a map of `u64` or `usize`, and one whose
+type no declaration says, takes such a literal without a word.
+
+A value that goes into or comes out of a variant with named fields, or of an
+enum of another module, is not checked yet: it goes into the place as by a cast.
+`mindc check` and `mindc build` refuse; `mindc test` does not refuse yet and cuts
+the value as by a cast.
+
+`E2005` refuses, at the operator, an operator that would compare or add the addresses of two
+records: `+ - * / % == != < <= > >= & | ^ << >>` with a struct, an enum with a value in a
+variant, a tuple, an array, a map, a `Vec`, an `Option` or a `Result` on both sides, and the
+unary `-` and `~` on one of them. For `==` and `!=` on a tuple, an array, an `Option` and a
+`Result` the text says `is not built yet`: compare the parts, or use a `match`; compare the
+elements of two arrays in a loop. To ask whether two names are the same record, write
+`a as i64 == b as i64`.
+
+These forms keep their operators: a record without fields beside one of its type or a number,
+since each of its values is 0; a record beside an integer and under `!`, where it is its
+address (`p == 0`, `!p`, `p + 8`, `p & 7`); two arrays under `+ - * / % & | ^ << >>`
+(element by element for two `[T; n]`); a field, an enum without values and a tensor.
+Two strings have `==` and `!=` only: `< <= > >=` and `+` on two strings are `E2005` too, since
+they used their addresses. Join them with `string_push_str(a, b)` from std.string.
+
+A text beside a number is `E2005` under `* / % & | ^ << >>`, under `< <= > >=` and under the unary
+`-` and `~`: a string runs as the address of its record. `-` on two strings is refused too. Keep the
+value as a number, or read it out of the text: `big_to_i64(big_parse(s).value)` from std.bignum and
+std.bignum_text. `s + 8` and `s - 8` stay, for a function that loads from the address. Where `main`
+surely prints one or gives it back, it is refused (`E2001`), and a build can also refuse a print of
+one (`lower.print_operand`). `s > 0` stays too: it asks for the null. To order the address itself,
+write `s as i64`.
+
+`std.bignum.BigInt` and `std.rational.Rat` take no operator, also beside an integer: use their
+functions. The compiler uses `E2005` for a call with a wrong number of arguments too.
+
+`E2037` refuses a function name or the name of a closure at a place where a
+value must stand. They can only be called (the native back end refuses each closure):
+
+    `f` is a closure, not a value: call it, `f(..)`, or write a function
+
+This holds for every place, also `let g = f`, an assignment to `f` and the
+capture list of another closure. A parameter, a `let`, a loop variable or a name
+in a pattern hides the closure of that name and is a value as usual.
+
+An enum, a struct, a tuple, an `Option` and a `Result` are no number types. A value of one
+of them runs as the place of a variant or as the address of a record, so four codes refuse a
+number made from it:
+
+- `E2005`, at the operator: every operator (`+ - * / % == != < <= > >= & | ^ << >> && ||`
+  and the unary `-`, `!` and `~`) on a struct, an enum with a value in a variant, a tuple, an
+  array, a map, a `Vec`, an `Option` or a `Result`, and every operator but `==` and `!=` on an
+  enum without values that is not plain. A plain enum is a number in 0.10: no variant holds a value,
+  and the number of each one is its place, as in `enum E { X, Y }`. Another enum without values
+  runs as the place, so an operator on it stays only where the places give the answer of the
+  numbers for each value: `<`, `<=`, `>` and `>=` of two values where the numbers rise in the list
+  (`Low = 1, Mid = 5`), `e == 0`, `!e` and `if e` where only the first variant has the number 0,
+  and `a - b` where the numbers rise by 1. `c != 0` and `!c` on a struct, a
+  `Vec`, a map, an `Option` or a `Result` ask for a null and stay. `==` and `!=` of a struct or a
+  `Vec` and any number stay too, and so does an order with 0, as in `0 < p`. The address of a
+  struct or a `Vec` is a number in 0.10: `p + 8`, `p - 8` and `q - p` for such a `q` stay, and an operator on
+  two structs does not, apart from `==` and `!=` of two values of one struct without fields. Two
+  values that `E { }` made are equal, and a number that a cast made such a value stays that
+  number. `==` and `!=` on a tuple, an `Option` and a `Result` compare by parts, and
+  a part that has no `==` is named: a struct, an enum with a value in a variant, a `Vec`, a map
+  or unit. Two written units, `() == ()`, are equal in the MLIR build, and `mindc test` stops at a
+  written `()` in a comparison with a message. A unit, and the result of a function that gives no
+  value on any path, are refused beside a value of another type, as in `u() == 0`; two such results
+  are `E2038`. Beside a written `()` such a result stays accepted, but not when the function ends in
+  an `if`, a `match` or a block with a statement in an arm, or in an `if` without `else`. Not covered
+  by this refusal: such a function that declares `-> ()`, a place declared `()` that takes such a
+  result, and the units inside of two `Ok(w(n))`. A tuple, an `Option` or a `Result` that a function
+  gives on one path only does not compare as a whole; read its parts. A reference to such a value and a
+  reference as a part of one are refused too, and so are two values of a type parameter to which
+  the calls of the module give two types, and a value at a place that declares another shape, as
+  `a` in `let a: Option<i64> = Ok(2);`. Where the text says `is not built yet` (an array, and a float
+  inside of such a value), compare the parts, or use a `match`. An enum that is not plain is
+  `E2005` as an index too. An operator on a value whose type the compiler cannot find is not refused. Only `==` and `!=`
+  of a tuple, an `Option` or a `Result` are, when the type of one side or of a part is not known:
+  the text says so, and the value needs a declared type. A part beside a number is compared as that
+  number, and a name with itself (`a == a`) is one value. A string and a tensor keep their
+  operators, and so do two arrays of literals: `[4, 5, 6] + [1, 2, 3]`, also under a name, works by
+  elements. The compiler uses `E2005` for a call with a wrong number of arguments too.
+- `E2016`: a cast from one of these types, but for an enum without a value in any variant to an
+  integer type, and each cast to an enum. A plain enum has a cast to `f32` and `f64` too, and a
+  number has a cast to it, but for a constant that is the number of no variant (`7 as E`). The address
+  of a record has a cast to an integer of 64 bits (`p as i64`), but for an enum with a value in a
+  variant, and an `i64` has one to a struct, but for a constant that is not 0. For
+  another enum `-E::A as i64` is a minus on an enum (`E2005`): write `-(E::A as i64)`.
+- `E2001`: a value of one of these types where a number is expected, and a number or another
+  enum where an enum is expected (a `let`, an argument, a field, an element, a result, a
+  condition, a pattern). For an enum without values write the number: `E::B as i64`. A plain enum
+  stands where a number is expected, but for a `bool` or an integer type that is too narrow for the
+  number of its last variant: for a `bool` write `e == E::X` or a `match`. In a `match` on an
+  integer the pattern `E::B` is the written number of `B`, where the type of the integer holds it.
+  A list or a map of std keeps a value of the enum as an integer, and what `vec_get` and `map_get`
+  give is that value again: `vec_get(v, 0) == E::B`, `let e: E = vec_get(v, 0);` and a pattern take
+  it. A program with such a list matches on the enum: a pattern on another integer is `E2001`
+  there, and so is one on `vec_get(v, 0)` where the program also casts a value of `E` to a number,
+  for a list can hold both. Then read the element as `v[0]`. A number, and a plain enum with no
+  more variants, stands where a plain enum is expected, but for a constant that is the number of no
+  variant (`let e: E = 7;`), and a variant in a pattern stands for its number. The address of a
+  struct stands where an integer of 64 bits is expected. Where `main` surely prints it or gives it
+  back, it is refused (`E2001`); any other way out is a warning (`value_change`). It is not stored in
+  the name of the struct itself (`p = p + 8`).
+- `E2004`: `==` and `!=` of an enum and a value of another type (a plain enum takes a number and another plain enum), and of two tuples,
+  `Option` or `Result` values whose types differ in a part or in the number of parts.
+- `E2003`: `==` and `!=` of two `Option` or `Result` values of which none gives the type of a
+  payload, as in `None == None`: declare the type of one value.
+
+`E1101` refuses the number of an enum variant that is no integer literal: `enum E { A = 1.5 }`,
+a name, `1 + 2` and `(5)`. `E2408` refuses a number outside of the range of `i64`:
+`enum E { A = 18446744073709551615 }`, and the variant after one with the largest `i64`.
+`E2720` refuses two variants with one number, at the second one: ``enum `E`: `B` has the
+number 1 of `A` ``. A variant without a number goes on from the one before, and the first one
+has 0. The cast `E::A as T` gives the number by the rules of a cast from `i64`, so 300 `as u8`
+is 44. `match` and `==` read the variant and not its number.
+
+`E2001` is the code of a constant whose value reads the constant itself, also through other
+constants. The order of two constants in a file has no meaning.
+
+`E2620` refuses a tuple that is taken apart into more names than it has elements:
+`let (a, b, c) = two();` with `fn two() -> (i64, i64)`. The type of the value comes from a
+literal, a declared result, also of an imported function, a parameter, a field, or a name of one
+of these, and a tuple in a pattern (`Ok((a, b))`) counts too. A value whose type is not known is
+accepted. A tuple literal needs one name for each element, no fewer.
+
+`E2730` rejects a binding with the name of an import when a dotted path in its scope
+reads the module and not the binding. With `import defs;` and `let defs = S { K: 7 };`
+the path `defs.K` is the `K` of the module, so the binding is refused at its name. Where
+the module is known and declares no `K`, public or private, the path reads the local: its
+field, or its method. It is refused where the module has the member and the value may have
+it too (a string or an array: its length and its methods; a type that is not known: any
+struct of the program), and where neither has it. Three forms stay refused also where the
+module lacks the member: a `std` module, a store that is the body of a `match` arm, and
+`sum()` or `mean()`, which are tensor reductions on a local. Give the binding another name,
+or import the module with another one (`import defs as d;`). A binding with such a name
+that no path reads like that stays accepted: `let io = 5; return io;`. A local with the
+name of an enum or of an `invariant` block is not refused: `E.B` is the field of the local.
+The tests are in `tests/local_binding_named_as_import.rs`, `tests/local_beside_module.rs`
+and `tests/local_wins_run.rs`.
 
 `E2036` rejects a proven non-integer or opaque-handle right-hand side assigned
 to an `i8`, `u8`, `i16`, or `u16` array element. This prevents an opaque handle
@@ -134,7 +487,11 @@ at compile time use that sentence with "two operands whose types are not known
 at compile time, so both may be strings". A string-literal `match` pattern on
 a scrutinee not known to be a string says to use `string_eq(s, "...")`.
 Give the operand a declared `string` type, or compare bytes with `string_eq`
-from `std.string`.
+from `std.string`. `E2038` refuses two results of functions without a value too,
+as in `w(1) == w(2)` for `fn w(n: i64) { let x: i64 = n; }`, also when only some
+path of a function gives none and the other function declares no result: declare a
+result and return a value on every path. Two blocks that end in such a call, `{ w(1); }
+== { w(2); }`, are two units and equal.
 
 `E2039` refuses an `extern` calling convention that has no lowering row on
 the compile target: `callconv(.aapcs)` on x86-64, `callconv(.win64)` with
@@ -153,8 +510,9 @@ a native-backend row, such as the AVX2 `__mind_ymm_*` and `__mind_vp*` rows,
 MLIR build (`mindc build`, `--emit-obj`, `--emit-shared`) refuses it before it
 lowers or links, with no artifact. `mindc check`, `--emit-mic3` and
 `--emit-evidence` accept the call, because the native backend lowers it. Build
-with `--backend native`, or remove the call. `__mind_argc` and `__mind_argv`
-lower on the MLIR backend. On the native backend only the self-host compiler
+with `--backend native`, or remove the call. `__mind_argv(i)` ends the program
+with the status 77 for an `i` below 0 or from `__mind_argc()` on, on every
+backend. `__mind_argc` and `__mind_argv` lower on the MLIR backend. On the native backend only the self-host compiler
 lowers them today: `mindc build --backend native` does not admit them yet.
 
 `E2042` refuses a file that imports a local, non-`std` module when no
@@ -196,10 +554,35 @@ An unimported sibling cannot supply the signature or symbol for an imported
 call. Legacy explicit multi-file checks retain their implicit project metadata
 when no manifest-captured import scope is available.
 
+A word before a member, as `codec` in `codec.f()`, means one imported module. It is `E2002`
+"`codec` names two modules, write the whole path" when two of the modules that hold the word
+declare the member and no rule singles one out. It is `E2002` "`codec` is a name of this file,
+write the name that `as` gave the import" when only an import that `as` renamed declares the
+member and a type, a constant, a module-level `let` or a `module` block of the file has the word.
+
 A function does not see a `let` outside of it, which belongs to the statements of a
-script. A read of such a name in a function, and an assignment to it, is `E2002` at the
-name, for `mindc check`, `mindc test` and every build. Write `const g`, or give
-the value as a parameter.
+script. A function that assigns such a name on every path before it reads it has a local
+of that name. In a function that can read the name before an assignment, each read and
+assignment is `E2002` at the name, for `mindc check` and every build. `mindc test` still
+runs such a function and warns: a later release refuses it there too. A loop body counts
+as not run, except in `while true` and in a `for` with two literal bounds that runs at
+least once. Write `const g`, or give the value as a parameter and a new value back as the
+result.
+
+`E5001` refuses a `grad(...)` when an operation between the loss and a wanted name
+has no gradient that this compiler provides. The message names the operation and
+stands at its place, for `mindc check`, `mindc test`, `mind eval` and every build.
+[`docs/autodiff.md`](./autodiff.md) lists these operations.
+
+The value of a constant is worked out where the constant is read. A call in it to a
+function that is one expression over `i64` is computed in the constant's module, with
+each argument and the result converted to `i64` as the call converts them. Any other
+call is bound from the reading module. A build refuses
+(`lower::imported_constant_call`) the read when that can reach a function other than
+the one the constant's module means: a function of that name that the reading module
+declares, or one of a third module that the build would call, also through further
+constants. Write the value in the constant, or give one of the two functions another
+name. `mindc test` keeps the functions apart.
 
 The E6xxx assignments distinguish host capability from compiler lowering:
 
@@ -210,6 +593,41 @@ The E6xxx assignments distinguish host capability from compiler lowering:
   do not yet have a runnable representation, while a declared fixed-array
   return may be indexed for a record field on the supported Rust/MLIR path and
   fixed-array struct fields with `i64` or `f64` scalar cells do.
+  A written `lib.K` beside two imported paths that end in `lib` is the `K` of the
+  module that declares it, of two the one whose whole path is `lib`, and is else
+  refused (`E2002`).
+  An assignment in a `region` to a variable outside it reaches the code after the
+  region. The region is refused, with the names, when several of the variables
+  that it assigns are read again (after it, in the next turn of a loop around it,
+  by a closure or as the value of the function), or one of them and the region
+  has a value of its own: keep one such name for each region. An insert in a map
+  or a set, or an append of std, in the region lifts this limit. A record, a
+  tuple or a sum type with a payload that is made in the region and leaves it is
+  refused with `safety::region_escape`: give numbers out of the region, and make
+  the value after it.
+  A store in a fixed array (`a[i] = v`, `a[i] += v`) inside a `region`, at every
+  depth, is refused at the place of the store when the array is from outside the
+  region and code after the region may read it: that code would get the old
+  elements. A store in a branch or a loop of the region stays valid when the text
+  shows that no code can read the stored value. All of this holds then: a `let`
+  or a parameter (not a reference) binds the array; nothing borrows it or takes
+  it in a closure; a loop around the region holds that `let`, unless code around
+  the region always returns; and each use of the name behind the region stands
+  after a statement of the function that writes the whole array, behind that
+  returning code, or in another branch of an `if` or another arm of a `match`
+  than the region. Another binding of the same name (a loop variable, a name in a
+  pattern, a `let` of another block) is another variable. A later store in one
+  element and a later read of another element still count. A store in code of the region that ends with `return`, with no
+  `break` or `continue` in it, stays valid too.
+  An array that the region declares and a fixed
+  array in a struct field are stored in a branch or a loop of the region; a store
+  that stands directly in the region is refused for them too. An `array<T>` of
+  integers from outside the region is stored at every depth. What to write
+  instead: fill a new array in a loop from the elements of the old one,
+  `let mut w: [i64; 2] = [0, 0]; for i in 0..2 { w[i] = a[i]; }`, store in it
+  outside of the region, and read it where the new elements are needed. The region
+  may give the value: `let x: i64 = region { 5 }; w[0] = x;`. For a long array of
+  integers: `let mut w: array<i64> = [a[0]]; for i in 1..65 { w.push(a[i]); }`.
 - `E2045`: the compiler refuses an extern binding (see "Extern bindings" in
   the language spec). The cases are: a bad library name, a library name in the
   base set, two bindings for one name, a target with no link row for a library,
@@ -242,6 +660,25 @@ The E6xxx assignments distinguish host capability from compiler lowering:
 Every refusal above exits nonzero. `E6009` is emitted before a runnable artifact
 is published and is not a type error.
 
+## Forms that release 0.11 refuses
+
+These forms build in 0.10. Each one gives one line on stderr, once in a run, and no change of the exit status:
+`warning[AREA]: WHAT AND WHERE; release 0.11 refuses it (CODE)`.
+
+| Code | Form | What to do |
+|---|---|---|
+| `native.trace_note_unverifiable` | A native image whose trace note the reference cannot recompute. A note that differs from the recomputed one is refused now. | Report the program. |
+| `workspace.member_outside_root` | A `[workspace]` member that resolves outside the workspace root. | Move the member into the root, or make it a path dependency. |
+| `deps.key_characters` | A `[dependencies]` key that does not match `[a-zA-Z][a-zA-Z0-9_-]*`. A key with a slash, a backslash or a control character, `.` and `..` are refused now. | Rename the key. |
+| `deps.unchecked_transport` | A git address with `http://` or `git://`. Transports other than these two, `https`, `ssh` and `file` are refused now. | Use `https://` or `ssh`. |
+| `deps.address_user_info` | A git address with a user name or a password in it. No message shows them. | Use a git credential helper. |
+| `build.native_source_outside_project` | A `native_sources` entry of the project that resolves outside its root. The list of a dependency is not read. | Copy the source into the project. |
+| `build.folder_access_list` | A project or build folder that an access list lets another account write. | Remove the entry (`setfacl -b`), or name the project folder in `MINDC_TRUST_DIR`. |
+| `build.folder_group_name` | A project or build folder that a group can write whose name is not the name of the account. | `chmod g-w`, or name the project folder in `MINDC_TRUST_DIR`. |
+
+A link to a folder in a path dependency is followed when it stays inside the dependency, and refused when it leads
+outside.
+
 ## Runtime trap exit codes
 
 A compiled MIND program that hits one of these runtime traps terminates at once
@@ -250,36 +687,35 @@ with a fixed exit status. Where both backends (`--backend native` and
 
 | Exit | Event |
 |------|-------|
-| 70 | Allocation trap. Native backend, explicit layout: arena exhausted at a library site or a literal site; the program writes `error: native arena exhausted` to stderr first. MLIR backend and `--emit-shared` library: the runtime gets 0 from the allocator in a vec, map, string, region or file-reader caller, a vec, map or string record cannot be real (negative length, length above capacity), or `__mind_vec_zeroed` gets a count whose byte size overflows; the process writes the fixed line `error: runtime allocation trap` and one newline (31 bytes) to stderr in one write call, then exits at once with status 70. The line is the same bytes on every run, and the trap writes nothing to stdout. An allocation call written in user code (`__mind_alloc`, `__mind_calloc`) returns 0 instead on the MLIR backend and in a shared library. On the native backend the allocation calls of user code are `__mind_alloc` and `__mind_realloc`: each returns 0 only in a source whose leading comment block holds the opt-in line `// mind: native_alloc = ret0` (and no `// mind: native_alloc = bump` line); without that line it stops like a library site. |
-| 77 | Array index out of bounds (see [array semantics](ARRAY_SEMANTICS.md)). |
+| 70 | Allocation trap. Native backend, explicit layout: arena exhausted at a library site or a literal site; the program writes `error: native arena exhausted` to stderr first. MLIR backend and `--emit-shared` library: the runtime gets 0 from the allocator in a vec, map, string, region or file-reader caller, or `__mind_vec_zeroed` gets a count whose byte size overflows; the process writes the fixed line `error: runtime allocation trap` and one newline (31 bytes) to stderr in one write call, then exits at once with status 70. The line is the same bytes on every run, and the trap writes nothing to stdout. An allocation call written in user code (`__mind_alloc`, `__mind_calloc`) returns 0 instead on the MLIR backend and in a shared library. On the native backend the allocation calls of user code are `__mind_alloc` and `__mind_realloc`: each returns 0 only in a source whose leading comment block holds the opt-in line `// mind: native_alloc = ret0` (and no `// mind: native_alloc = bump` line); without that line it stops like a library site. |
+| 77 | Array index out of bounds (see [array semantics](ARRAY_SEMANTICS.md)). In the standard library: an index outside its container, a vec, map or string record that cannot be real (a length below 0 or above the capacity, bytes or a capacity at the address 0), or a length or count outside its range where the description of the function names no result. The process exits at once. MLIR backend: an index outside its container writes the line `error[E6001]: index out of bounds` to stderr first, every other stop named so far writes nothing. Also a false `assert`, `unwrap()` on `None` or `Err`, and `__mind_assert_fail`; the program writes one line to stderr first. |
 | 78 | C call through a null address (`bind(.address)`, MLIR backend). The process exits at once and writes nothing. |
 | 79 | Integer division trap (below). |
-| 134 | Assert trap (`__mind_assert_fail`, one argument). The process exits at once and writes nothing. Same status as the MLIR runtime SIGABRT path. |
+| 134 | Assert trap (`__mind_assert_fail`, one argument). Native backend. The process exits at once and writes nothing. |
 
 ### Integer division trap
 
-For `i64` operands, `x / 0` and `x % 0` are
-a deterministic trap: the process performs no further action (in particular it
-writes nothing more to any file descriptor) and exits with status **79**. A
-native build gives the wrapped result for the other edge: `INT_MIN / -1` is
-`INT_MIN` and `INT_MIN % -1` is `0`. An MLIR build still traps there with
-status 79 (open defect: the language defines the wrapped result). For
-`i8`/`i16`/`i32` operands a zero divisor traps the same way; the narrow
-`MIN / -1` pair does not trap and gives `MIN` (remainder `0`), the result of
-dividing the sign-extended values as `i64` and narrowing.
+An integer `x / 0` and `x % 0` are a deterministic trap at every width: the
+process performs no further action (in particular it writes nothing more to any
+file descriptor) and exits with status **79**. `INT_MIN / -1` does not trap: it
+is `INT_MIN`, and `INT_MIN % -1` is `0`, at every signed width. An unsigned
+type has no such pair: its greatest value is an ordinary divisor.
+
+A stop does not depend on who reads the value. `0 * (x / 0)`, `(x / 0) - (x / 0)`,
+`0 / (x / 0)` and an unused `let q = x / 0` end with status 79 at every level of
+`MIND_NATIVE_OPT`, and an index outside of its array ends with status 77.
 
 The in-process engines do the same as the MLIR build. The tree evaluator (`mindc test`,
 `mind eval`) and the IR interpreter (`eval_ir`) have no process to end, so the
-trap is a typed evaluation error: `EvalError::DivZero` for a zero divisor and
-`EvalError::DivOverflow` for `INT_MIN / -1` and `INT_MIN % -1`. Under
-`mindc test` the test fails with that message. `mind eval` prints the message
-on stderr, prints nothing on stdout, and exits with status **79**.
-`tests/div_trap_engine_parity.rs` runs one table of cases through all of these
-engines and both compiled builds.
+trap is a typed evaluation error, `EvalError::DivZero`, also in the initializer
+of a constant. Under `mindc test` the test fails with that message. `mind eval`
+prints the message on stderr, prints nothing on stdout, and exits with status
+**79**. `tests/div_trap_engine_parity.rs` runs one table of cases through all of
+these engines and both compiled builds.
 
 Unsigned operands divide as unsigned values and trap only on a zero divisor:
 
-- MLIR backend: `u8`/`u16`/`u32`/`u64` locals, parameters, return values,
+- MLIR backend: `u8`/`u16`/`u32`/`u64`/`usize` locals, parameters, return values,
   const items, struct fields, elements and payloads use unsigned division (`divui`/`remui`), and a
   zero divisor traps with status 79 (`const BIG: u64 = 18446744073709551615;` then `BIG / 2` gives
   `9223372036854775807`; `tests/int_types_run.rs`).
@@ -310,9 +746,8 @@ Unsigned operands divide as unsigned values and trap only on a zero divisor:
 
 The declared width governs the value at the binding site, for floats as for
 integers. A `let` declared `f32` converts an `f64` value to `f32` (IEEE round to
-nearest even, the conversion `x as f32` emits), the same way an `i64` value bound
-to an `i8` let wraps: `let c = 1.5; let a: f32 = c` and `let a: f32 = 0.1` both
-hold the `f32` nearest the value. On the MLIR backend in 0.10.3 the rule applies
+nearest even, the conversion `x as f32` emits): `let c = 1.5; let a: f32 = c` and
+`let a: f32 = 0.1` both hold the `f32` nearest the value. On the MLIR backend in 0.10.3 the rule applies
 at a `return` in a `-> f32` fn and at an argument to an `f32` parameter. It also
 applies at an `extern "C"` `f32` argument, a `let` and an assignment. A `let` or
 an assignment converts only a proven `f64` value. The compiler proves a literal,
@@ -323,12 +758,14 @@ a wrong value. A top-level `let` declared `f32` converts the same way. `mindc
 test` rounds at a `let`, a parameter and a return. It does not round an
 assignment yet.
 
-On the MLIR backend and in `mindc test` an `i32`/`u32` result of `+`, `-`, `*`, `/` or `<<`
+On every backend and in `mindc test` an `i32`/`u32` result of `+`, `-`, `*`, `/` or `<<`
 wraps at 32 bits, for a parameter and for a local variable (with `a: u32 = 0` and `b: u32 = 1`,
-`let q: u32 = (a - b) / 2;` gives `2147483647`, and an `i32` `MIN / -1` is `MIN`). The native
-backend wraps such a result only when it is bound (a `let`, an assignment, an argument, a
-return value or a struct field). So the native backend refuses (builds nothing) a `/` or `%`
-when:
+`let q: u32 = a - b;` gives `4294967295`, and an `i32` `MIN / -1` is `MIN`). The native
+backend wraps it at the operation, with or without a name. The result of a C function has its
+declared type there too: `close` gives an `i32`, so `(close(-1) - 2147483647 - 2) as i64` is
+`2147483646` in a native build. The MLIR backend still computes arithmetic on the result of a
+C function at 64 bits. With the cast first, `close(-1) as i64 - 2147483647 - 2`, every backend
+keeps 64 bits. The native backend refuses (builds nothing) a `/` or `%` when:
 
 - an operand is an unbound `i32`/`u32` arithmetic result (`let d: u32 = a - b;
   d / 2` is `2147483647` on both backends), including arithmetic that reaches
@@ -360,7 +797,12 @@ has the sign of the dividend (`-7 / 2 == -3`, `-7 % 2 == -1`, `7 % -2 == 1`).
 Shift counts are taken modulo 64 for `i64`: `x << n` and `x >> n` use
 `n & 63`, so a count of 64 shifts by 0, 65 by 1, and -1 by 63. `>>` is
 arithmetic for signed operands. An 8- or 16-bit left operand takes its count
-modulo its width on both backends (`n & 7`, `n & 15`). **Open defects (shifts
+modulo its width on both backends (`n & 7`, `n & 15`). An integer literal that is
+shifted has the type of its place: with `c = 9`, `let m: u8 = 1 << c` is 2, and so
+is `1 << c` beside a `u8` operand; with no place it is an `i64`. So
+`let m: u8 = (1 << 8) - 1` is 0, and `((1 << 8) - 1) as u8` is 255; `mindc check`
+and `mindc build` give the warning `wide_shift_count` when a constant count is not
+below the width of the place. **Open defects (shifts
 outside a division):** the native backend applies that narrow count rule only
 when its lattice types the left operand (a variable, parameter, cast, call or
 arithmetic result), so a shift of an 8- or 16-bit struct field or array
@@ -378,11 +820,11 @@ declares that libc symbol (`extern` `_exit` or `_Exit`), the MLIR backend calls
 the program's declaration, and refuses a program that divides when that
 declaration does not take exactly one integer parameter.
 
-Scope: the trap is implemented by `mindc build` with the MLIR and native
-backends. Three other evaluators do not implement it yet: the tree-walking
-interpreter, the `--emit-mlir` text export (`src/eval/mlir_export.rs`, a bare
-`arith.divsi`), and compile-time constant evaluation (`src/opt/comptime.rs`,
-which refuses a zero divisor and folds `INT_MIN / -1` to `INT_MIN`). The
+Scope: `mindc build` with the MLIR and native backends and the interpreters
+implement the trap. The `--emit-mlir` text export (`src/eval/mlir_export.rs`, a
+bare `arith.divsi`) does not. Compile-time constant evaluation
+(`src/opt/comptime.rs`) refuses a zero divisor and folds `INT_MIN / -1` to
+`INT_MIN`. The
 pure-MIND compiler's IR-text path (`mindc_compile` in
 `examples/mindc_mind/main.mind`, which folds a bare top-level constant
 expression) refuses a module whose fold would divide by zero or divide

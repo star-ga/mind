@@ -25,6 +25,7 @@ use crate::eval;
 use crate::ir;
 use crate::opt;
 use crate::parser;
+use crate::parser::forms::Forms;
 use crate::runtime::types::BackendTarget;
 use crate::type_checker;
 
@@ -137,6 +138,9 @@ pub enum CompileError {
     /// Compiler-side aggregate materialisation exceeded a deterministic budget.
     #[error("materialization refused: {0}")]
     Materialization(#[from] crate::eval::materialization::MaterializationRefusal),
+    /// A fail-closed lowering guard refused a construct the type check admitted.
+    #[error("{0}")]
+    LoweringRefused(String),
     /// Autodiff requested without specifying a function.
     #[error("autodiff requested but no function was provided")]
     MissingFunctionName,
@@ -175,6 +179,11 @@ impl CompileError {
                     e.to_string(),
                 )]
             }
+            CompileError::LoweringRefused(why) => vec![Diagnostic::error(
+                "lower",
+                "lower.refused_construct",
+                format!("{why} No artifact written."),
+            )],
             CompileError::MissingFunctionName => vec![Diagnostic::error(
                 "autodiff",
                 "E4002",
@@ -324,7 +333,8 @@ pub fn compile_source_to_canonical_ir(
             .join("; "),
     })?;
     let parsed_snapshot = module.clone();
-    let (collapse_diags, _) = opt::collapse::collapse_module(&mut module, source, source_name);
+    let (mut collapse_diags, _) = opt::collapse::collapse_module(&mut module, source, source_name);
+    collapse_diags.retain(|found| found.severity == crate::diagnostics::Severity::Error);
     if !collapse_diags.is_empty() {
         return Err(CanonicalBindingError::Binding {
             span: crate::ast::Span::new(0, source.len()),
@@ -360,6 +370,7 @@ pub fn compile_source_to_canonical_ir(
         &crate::type_checker::TypeEnv::default(),
     );
     let checked_facts = fact_guard.finish();
+    let type_diags = crate::diagnostics::report_sign_changes(type_diags, source);
     if !type_diags.is_empty() {
         return Err(CanonicalBindingError::Binding {
             span: crate::ast::Span::new(0, source.len()),
@@ -392,7 +403,7 @@ fn compile_source_with_name_and_limits(
 ) -> Result<CompileProducts, CompileError> {
     // Non-CPU targets (Gpu, Cerebras, etc.) lower in this crate to the
     // shared canonical IR, but final code emission requires the matching
-    // `mind-runtime` backend library. mindc surfaces the target as
+    // commercial MIND runtime library. mindc surfaces the target as
     // unavailable here so callers can branch on `BackendUnavailable`
     // and route to the runtime crate instead of attempting in-tree
     // emission.
@@ -405,18 +416,21 @@ fn compile_source_with_name_and_limits(
     #[cfg(feature = "compile-timings")]
     let mut _tm = timings::Timings::start();
 
-    let mut module = parser::parse_with_diagnostics_in_file(source, source_name)
-        .map_err(CompileError::ParseError)?;
+    let (mut module, mut forms) =
+        parser::forms::parse_with_forms(source, source_name).map_err(CompileError::ParseError)?;
     #[cfg(feature = "compile-timings")]
     _tm.mark("parse");
+    // A path that a local wins reads the local, for each pass from here on.
+    if let Some(read) = type_checker::local_qualifier::unfold(&module) {
+        module = read;
+    }
 
-    // Salov loop-collapse S1: rewrite `#[collapse]` affine `for` loops to their
-    // O(1) closed form BEFORE lowering. Opt-in only (fires on the annotation
-    // alone), so unannotated sources lower byte-identically and the keystone /
-    // cross-substrate canaries are unmoved. An annotated-but-unprovable loop
-    // fails here with a specific `E2201` (surfaced as a type-error diagnostic).
-    let (collapse_diags, collapse_receipts) =
+    // Salov loop-collapse: rewrite `#[collapse]` `for` loops to their O(1) closed
+    // form BEFORE lowering. Opt-in only, so unannotated sources lower byte-identically
+    // and the canaries are unmoved. A loop of no supported shape fails here (`E2201`).
+    let (mut collapse_diags, collapse_receipts) =
         opt::collapse::collapse_module(&mut module, source, source_name);
+    collapse_diags.retain(|found| found.severity == crate::diagnostics::Severity::Error);
     if !collapse_diags.is_empty() {
         return Err(CompileError::TypeError(collapse_diags));
     }
@@ -433,28 +447,35 @@ fn compile_source_with_name_and_limits(
         return Err(CompileError::TypeError(trait_diags));
     }
 
-    // #267 Phase 1: desugar closures into env struct + top-level fn + struct
-    // literal BEFORE type-check and lowering, so only ordinary fns/structs/calls
-    // are seen downstream (no mic@3 wire change). A closure-free module (the
-    // keystone `main.mind`, all of std/) is left byte-identical (early no-op).
-    let closure_diags = eval::desugar_closures(&mut module, source, source_name);
-    if !closure_diags.is_empty() {
+    // #267 Phase 1: desugar closures into env struct + top-level fn + struct literal
+    // BEFORE type-check and lowering (no mic@3 wire change); a no-op without a closure.
+    let mut closure_diags = Vec::new();
+    if forms.closures {
+        closure_diags = eval::desugar_closures(&mut module, source, source_name);
+        forms = Forms::of(&module);
+    }
+    if !eval::closures::only_rebinds(&closure_diags) {
         return Err(CompileError::TypeError(closure_diags));
     }
 
-    let type_diags = type_checker::check_module_types_in_file(
+    let type_diags = type_checker::check_module_types_by(
+        forms,
         &module,
         source,
         source_name,
         &crate::type_checker::TypeEnv::default(),
     );
+    let type_diags = crate::diagnostics::report_sign_changes(type_diags, source);
+    let type_diags = eval::closures::one_report(closure_diags, type_diags);
     if !type_diags.is_empty() {
         return Err(CompileError::TypeError(type_diags));
     }
+    #[cfg(feature = "std-surface")]
+    eval::struct_patterns::desugar(&mut module);
     #[cfg(feature = "compile-timings")]
     _tm.mark("typecheck");
 
-    let mut ir = eval::lower_to_ir_with_limits(&module, limits)?;
+    let mut ir = eval::lower_to_ir_guarded(&module, limits)?;
     // RFC 0002 D3: merge manifest-declared exports into the IR set so
     // both `export { ... }` source blocks and `Mind.toml [exports]
     // c_abi` reach the same codegen pass. Empty in the default code
@@ -527,8 +548,11 @@ fn compile_source_with_name_and_limits(
     // Pure read-only walk; empty for an all-i64 program, so the mic@3 self-host
     // fixed point and the keystone stay byte-identical. Enforced only by the
     // `--emit-obj` / `--emit-shared` paths; inspection surfaces ignore it.
-    let mut runnable_blockers =
-        crate::eval::abi_gate::check_runnable_lowerable(&module, &ir, source, source_name);
+    let mut runnable_blockers = Vec::new();
+    if forms.functions || cfg!(feature = "std-surface") {
+        let gate = crate::eval::abi_gate::check_runnable_lowerable;
+        runnable_blockers = gate(&module, &ir, source, source_name);
+    }
     // E2041: a native-only intrinsic is refused by name before MLIR lowering or
     // the link (one rule, read off the registry profiles). MLIR route only.
     #[cfg(all(feature = "std-surface", feature = "mlir-build"))]
@@ -551,41 +575,49 @@ fn compile_source_with_name_and_limits(
     // lowering would otherwise leave a dangling bare-template reference, writing
     // an EXIT=0 `.so` with an undefined symbol (a silent miscompile). Inert
     // (empty) for any module with no generic templates, so byte-identity holds.
-    runnable_blockers.extend(crate::eval::abi_gate::check_generic_resolvable(
-        &module,
-        source,
-        source_name,
-    ));
+    if forms.functions {
+        runnable_blockers.extend(crate::eval::abi_gate::check_generic_resolvable(
+            &module,
+            source,
+            source_name,
+        ));
+    }
     // Fail-closed on a function with a bare-scalar return that returns a payload-
     // carrying enum constructor (a heap handle) on some path — otherwise it leaks
     // a raw pointer as the i64 result. Inert (empty) for any module with no `enum`
     // declaration, so byte-identity holds (the keystone has none).
-    runnable_blockers.extend(crate::eval::abi_gate::check_enum_handle_scalar_return(
-        &module,
-        source,
-        source_name,
-    ));
+    if forms.enums {
+        runnable_blockers.extend(crate::eval::abi_gate::check_enum_handle_scalar_return(
+            &module,
+            source,
+            source_name,
+        ));
+    }
     // Fail-closed on an enum match sub-pattern v1 cannot lower: a nested or
     // literal payload sub-pattern (`Some(0)`, `Some(Some(x))`) bails the desugar
     // to a sequential fallback that returns the wrong arm — a SILENT miscompile.
     // Field bindings and wildcards (incl. multi-field) DO lower. Inert for a
     // module with no payload enum.
-    runnable_blockers.extend(crate::eval::abi_gate::check_match_runnable(
-        &module,
-        source,
-        source_name,
-    ));
+    if forms.matches {
+        runnable_blockers.extend(crate::eval::abi_gate::check_match_runnable(
+            &module,
+            source,
+            source_name,
+        ));
+    }
 
     // Fail-closed on an ambiguous BARE payload constructor: when the same variant
     // name carries a payload in >=2 enums, a bare `V(x)` resolves to the first
     // enum's discriminant tag (deterministic map order) and then matches the WRONG
     // arm in a later `match` — a SILENT miscompile. Require qualification
     // (`Enum::V(x)`). Inert unless a payload variant name collides across enums.
-    runnable_blockers.extend(crate::eval::abi_gate::check_ambiguous_bare_ctor(
-        &module,
-        source,
-        source_name,
-    ));
+    if forms.enums {
+        runnable_blockers.extend(crate::eval::abi_gate::check_ambiguous_bare_ctor(
+            &module,
+            source,
+            source_name,
+        ));
+    }
     // Fail-closed on a `print` operand written as a handle: an aggregate, or a
     // value of unknown type that may be a string. Inert without a `print`.
     #[cfg(feature = "std-surface")]
@@ -608,7 +640,7 @@ fn compile_source_with_name_and_limits(
 /// consumption.
 ///
 /// This is the AOT pipeline used to break the runtime-parser coupling
-/// historically present in `mind-runtime/src/eval_entry.rs`: emit MIC at
+/// historically present in the commercial MIND runtime's evaluation entry: emit MIC at
 /// build time, then have the runtime call [`crate::ir::load`] instead of
 /// re-running [`parser::parse`] per inference.
 ///

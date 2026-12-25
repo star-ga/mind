@@ -6,6 +6,7 @@
 
 import std.vec;
 import nb_ast;
+import nb_const_names;
 import nb_lex_kinds;
 import nb_parse_node;
 import nb_parse_result;
@@ -247,7 +248,7 @@ pub fn parse_postfix_one(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResul
         return pr_new(after_idx + 1, ix);
     }
     if tok_kind(toks, pos) != tk_dot() {
-        return pr_new(pos, recv);
+        return parse_postfix_end(toks, pos, buf, recv);
     }
     // `.name` goes on over each line end, `.N` as a bracket does (nb_line_end.mind).
     if tok_kind(toks, pos + 1) != tk_ident() {
@@ -315,6 +316,16 @@ pub fn parse_postfix_one(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResul
     let recv_lo: i64 = ast_span_lo(recv);
     let fa: i64 = ast_new_field(recv_lo, field_hi, recv, field_lo, field_hi);
     pr_new(pos + 2, fa)
+}
+
+// The end of the value `recv`: no postfix stands at `pos`. A call follows a name only, so a `(` on the
+// line of any other value, as in `(5)(1)` and `f(1)(2)`, is refused at its place (E1101).
+pub fn parse_postfix_end(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResult {
+    if tok_follows(toks, buf, pos - 1, tk_lparen()) == 0 {
+        return pr_new(pos, recv);
+    }
+    let _r: i64 = cn_refuse_put(toks, 133, tok_lo(toks, pos));
+    pr_new(pos + 1, ast_new_leaf(ast_unsupported(), ast_span_lo(recv), tok_hi(toks, pos)))
 }
 
 pub fn parse_pratt(toks: Vec, pos: i64, buf: i64, lhs: i64, min_prec: i64) -> ParseResult {

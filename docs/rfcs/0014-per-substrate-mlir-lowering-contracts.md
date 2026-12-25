@@ -80,7 +80,7 @@ naming convention).
 - **Backend plugin ABI** — out-of-tree substrate registration is RFC 0015's
   scope (deferred). This RFC assumes in-tree substrate definitions.
 - **Cross-substrate bit-identity proof obligation** — RFC 0015 (pair RFC).
-- **Runtime backend implementation** — `mind-runtime` is a separate crate.
+- **Runtime backend implementation** — the commercial MIND runtime is separate.
   This RFC scopes only the compiler-side contract.
 - **Fusion × target interaction** — Phase D fusion's per-target capabilities
   are RFC 0017's scope (deferred).
@@ -126,7 +126,7 @@ test. Cerebras is **Tier 1 today**.
 - Tier 2 conditions plus:
 - Bit-identity matrix coverage per RFC 0015 (cross-substrate hash identity
   against ≥2 other Stable targets).
-- Production runtime backend exists in `mind-runtime` and is tested in CI
+- Production runtime backend exists in the commercial MIND runtime and is tested in CI
   end-to-end.
 - Documented in `docs/backends/<target>.md`.
 
@@ -145,8 +145,8 @@ graduation work (per §11 naming convention).
 
 ### 3.5.1 GPU
 
-`BackendTarget::Gpu` is a single variant but the runtime
-(`mind-runtime/src/backend/{cuda,rocm,metal,webgpu}/`) is **four
+`BackendTarget::Gpu` is a single variant but the commercial MIND runtime
+has, for CUDA, ROCm, Metal and WebGPU, **four
 incompatible paths**. The compiler today treats them as one and defers
 selection to runtime; that choice deserves explicit scoping.
 
@@ -321,7 +321,7 @@ Promoting a substrate one tier requires:
 ### Tier 2 → Tier 3
 1. RFC 0015 cross-substrate hash identity matrix coverage (≥2 other Tier 2+
    targets).
-2. End-to-end `mind-runtime` backend test in CI.
+2. End-to-end backend test of the commercial MIND runtime in CI.
 3. Production warranty review.
 
 ## 6. Substrate Naming Correction: `Dpu` → `Pim`
@@ -363,7 +363,7 @@ This is a Tier 0 cleanup, can land independent of the rest of this RFC.
    Open: whether this is worth a tier before any consumer asks for it.
 
 2. **`BackendTarget::Gpu` granularity**: today `Gpu` is a single variant but
-   the runtime backends (`mind-runtime/src/backend/{cuda,rocm,metal,webgpu}/`)
+   the backends of the commercial MIND runtime (CUDA, ROCm, Metal, WebGPU)
    are 4 different paths. Does the compiler enum need
    `Gpu { kind: GpuKind }`, or does the runtime resolve it?
 
@@ -408,7 +408,7 @@ creating permanent architectural debt that survives every future release.
   changes any MLIR output bytes for the CPU path, the bootstrap fixed-point
   breaks. The refactor MUST preserve byte-identical CPU output (this is
   testable: existing fixed-point test must pass before/after).
-- **`mind-runtime` coupling**: capability descriptors (§4.3) overlap with
+- **Commercial runtime coupling**: capability descriptors (§4.3) overlap with
   runtime concerns. Need to decide whether descriptors live in the compiler
   crate, the runtime crate, or a shared types crate.
 - **Cerebras docstring vs reality**: `BackendTarget::Cerebras` docstring

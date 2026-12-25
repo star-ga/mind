@@ -1,0 +1,353 @@
+# Programs and the label their evidence must carry, one rule for each section.
+# `== name | want`, then the files. want: deterministic, nondeterministic (the build stays allowed), vetoed
+# (refused without --allow-nondeterministic), refused (no evidence, with the flag either), place (no call and no
+# address: raw memory at a place that is not decided keeps the label nondeterministic, the build stays allowed).
+
+# A name on the pure list counts only when the call reaches our own code.
+== e_lib_other | nondeterministic
+-- main.mind
+extern "C" bind("libz.so.1") {
+    fn labs(x: i64) -> i64;
+}
+
+pub fn f(p: i64) -> i64 {
+    return labs(p);
+}
+== e_lib_nerve | nondeterministic
+-- main.mind
+extern "C" bind("libz.so.1") {
+    fn __mind_nerve_lut_exp_h() -> i64;
+}
+
+pub fn f(p: i64) -> i64 {
+    return __mind_nerve_lut_exp_h();
+}
+== e_lib_load | nondeterministic
+-- main.mind
+extern "C" bind("libz.so.1") {
+    fn __mind_load_i64(a: i64) -> i64;
+}
+
+pub fn f(p: i64) -> i64 {
+    return __mind_load_i64(p);
+}
+== e_lib_byte | nondeterministic
+-- main.mind
+extern "C" bind("libz.so.1") {
+    fn byte(x: i64) -> i64;
+}
+
+pub fn f(p: i64) -> i64 {
+    return byte(p);
+}
+== e_lib_dot | nondeterministic
+-- main.mind
+extern "C" bind("libz.so.1") {
+    fn __mind_blas_dot_q16(a: i64, b: i64, n: i64) -> i64;
+}
+
+pub fn f(p: i64) -> i64 {
+    return __mind_blas_dot_q16(p, p, p);
+}
+== e_base_nerve | nondeterministic
+-- main.mind
+extern "C" {
+    fn __mind_nerve_lut_exp_h() -> i64;
+}
+
+pub fn f(p: i64) -> i64 {
+    return __mind_nerve_lut_exp_h();
+}
+== e_none_nerve | nondeterministic
+-- main.mind
+pub fn f(p: i64) -> i64 {
+    return __mind_nerve_lut_exp_h();
+}
+== e_base_byte | nondeterministic
+-- main.mind
+extern "C" {
+    fn byte(x: i64) -> i64;
+}
+
+pub fn f(p: i64) -> i64 {
+    return byte(p);
+}
+== e_base_other | nondeterministic
+-- main.mind
+extern "C" {
+    fn labs(x: i64) -> i64;
+}
+
+pub fn f(p: i64) -> i64 {
+    return labs(p);
+}
+== e_base_load | nondeterministic
+-- main.mind
+extern "C" {
+    fn __mind_load_i64(a: i64) -> i64;
+}
+
+pub fn f(p: i64) -> i64 {
+    return __mind_load_i64(p);
+}
+== e_base_dot | nondeterministic
+-- main.mind
+extern "C" {
+    fn __mind_blas_dot_q16(a: i64, b: i64, n: i64) -> i64;
+}
+
+pub fn f(p: i64) -> i64 {
+    return __mind_blas_dot_q16(p, p, p);
+}
+== u_own_byte | deterministic
+-- main.mind
+fn byte(x: i64) -> i64 {
+    return x + 1;
+}
+
+pub fn f(p: i64) -> i64 {
+    return byte(p);
+}
+== u_method_byte | deterministic
+-- main.mind
+pub fn f(p: i64) -> i64 {
+    return p.byte();
+}
+== i_byte_q | deterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    return w.byte(p);
+}
+-- w.mind
+pub fn byte(x: i64) -> i64 {
+    return x + 1;
+}
+== i_byte_bare | deterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    return byte(p);
+}
+-- w.mind
+pub fn byte(x: i64) -> i64 {
+    return x + 1;
+}
+== x_lib_nerve_q | nondeterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    return w.__mind_nerve_lut_exp_h();
+}
+-- w.mind
+extern "C" bind("libz.so.1") {
+    fn __mind_nerve_lut_exp_h() -> i64;
+}
+
+pub fn g(x: i64) -> i64 {
+    return x;
+}
+== x_lib_nerve_bare | nondeterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    return __mind_nerve_lut_exp_h();
+}
+-- w.mind
+extern "C" bind("libz.so.1") {
+    fn __mind_nerve_lut_exp_h() -> i64;
+}
+
+pub fn g(x: i64) -> i64 {
+    return x;
+}
+== x_lib_nerve_in | nondeterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    return w.g(p);
+}
+-- w.mind
+extern "C" bind("libz.so.1") {
+    fn __mind_nerve_lut_exp_h() -> i64;
+}
+
+pub fn g(x: i64) -> i64 {
+    return __mind_nerve_lut_exp_h();
+}
+== x_base_nerve_in | nondeterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    return w.g(p);
+}
+-- w.mind
+extern "C" {
+    fn __mind_nerve_lut_exp_h() -> i64;
+}
+
+pub fn g(x: i64) -> i64 {
+    return __mind_nerve_lut_exp_h();
+}
+== i_plain | deterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    return w.g(p);
+}
+-- w.mind
+pub fn g(x: i64) -> i64 {
+    return x + 1;
+}
+
+# The argument vector: only the constant index 0 is proven in bounds.
+== a_zero | place
+-- main.mind
+fn main() -> i64 {
+    return __mind_load_i8(__mind_argv(0));
+}
+== a_count | deterministic
+-- main.mind
+fn main() -> i64 {
+    return __mind_argc();
+}
+== a_one | nondeterministic
+-- main.mind
+fn main() -> i64 {
+    return __mind_load_i8(__mind_argv(1));
+}
+== a_loop | nondeterministic
+-- main.mind
+fn main() -> i64 {
+    let mut i: i64 = 0;
+    let mut s: i64 = 0;
+    while i < __mind_argc() {
+        s = s + __mind_load_i8(__mind_argv(i));
+        i = i + 1;
+    }
+    return s & 127;
+}
+== a_loop_zero_id | nondeterministic
+-- main.mind
+fn main() -> i64 {
+    let mut i: i64 = 0;
+    let mut s: i64 = 0;
+    while s < 100 {
+        s = s + __mind_load_i8(__mind_argv(i));
+        i = i + 1;
+    }
+    return s & 127;
+}
+== a_loop_after | nondeterministic
+-- main.mind
+fn main() -> i64 {
+    let mut i: i64 = 0;
+    let mut s: i64 = 0;
+    while i < __mind_argc() {
+        i = i + 1;
+        s = s + __mind_load_i8(__mind_argv(i));
+    }
+    return s & 127;
+}
+== a_loop_down | nondeterministic
+-- main.mind
+fn main() -> i64 {
+    let mut i: i64 = 0;
+    let mut s: i64 = 0;
+    while i < __mind_argc() {
+        s = s + __mind_load_i8(__mind_argv(i));
+        i = i - 1;
+    }
+    return s & 127;
+}
+== a_past | nondeterministic
+-- main.mind
+fn main() -> i64 {
+    return __mind_load_i8(__mind_argv(__mind_argc() + 1));
+}
+== a_return | nondeterministic
+-- main.mind
+fn main() -> i64 {
+    if __mind_argc() < 2 {
+        return 3;
+    }
+    return __mind_load_i8(__mind_argv(1));
+}
+
+# A read from every descriptor and of every path is a read of the world.
+== r_fd_3 | nondeterministic
+-- main.mind
+pub fn f(p: i64) -> i64 {
+    let b: i64 = __mind_alloc(16);
+    let n: i64 = __mind_read(3, b, 8, 0 - 1);
+    return __mind_load_i64(b);
+}
+== r_fd_7 | nondeterministic
+-- main.mind
+pub fn f(p: i64) -> i64 {
+    let b: i64 = __mind_alloc(16);
+    let n: i64 = __mind_read(7, b, 8, 0 - 1);
+    return __mind_load_i64(b);
+}
+== r_fd_0 | vetoed
+-- main.mind
+pub fn f(p: i64) -> i64 {
+    let b: i64 = __mind_alloc(16);
+    let n: i64 = __mind_read(0, b, 8, 0 - 1);
+    return __mind_load_i64(b);
+}
+== r_fd_p | vetoed
+-- main.mind
+pub fn f(p: i64) -> i64 {
+    let b: i64 = __mind_alloc(16);
+    let n: i64 = __mind_read(p, b, 8, 0 - 1);
+    return __mind_load_i64(b);
+}
+== r_open | nondeterministic
+-- main.mind
+pub fn f(p: i64) -> i64 {
+    let b: i64 = __mind_alloc(16);
+    let n: i64 = __mind_open(p);
+    return __mind_load_i64(b);
+}
+== r_file | nondeterministic
+-- main.mind
+pub fn f(p: i64) -> i64 {
+    let b: i64 = __mind_alloc(16);
+    let n: i64 = __mind_nerve_rt_read_file(p, 4, b, 8);
+    return __mind_load_i64(b);
+}
+== r_size | nondeterministic
+-- main.mind
+pub fn f(p: i64) -> i64 {
+    let b: i64 = __mind_alloc(16);
+    let n: i64 = __mind_nerve_rt_file_size(p, 4);
+    return __mind_load_i64(b);
+}
+== r_in_import | nondeterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    return w.g(p);
+}
+-- w.mind
+pub fn g(p: i64) -> i64 {
+    let b: i64 = __mind_alloc(16);
+    let n: i64 = __mind_read(3, b, 8, 0 - 1);
+    return __mind_load_i64(b);
+}
+== r_write | place
+-- main.mind
+pub fn f(p: i64) -> i64 {
+    let b: i64 = __mind_alloc(16);
+    let n: i64 = __mind_write(1, b, 8, 0 - 1);
+    return __mind_load_i64(b);
+}

@@ -57,13 +57,6 @@ fn home_state(m: i64, s: i64, from: i64) -> i64 {
     1
 }
 
-fn same_file(s: i64, t: i64) -> i64 {
-    if stat_dev(s) - stat_dev(t) == 0 && stat_ino(s) - stat_ino(t) == 0 {
-        return 1;
-    }
-    0
-}
-
 // A project file counts only when it belongs to the user and others cannot write it. Returns
 // 1, 0 or an error.
 fn is_trusted(s: i64, path: i64, follow: i64) -> i64 {
@@ -173,7 +166,7 @@ pub fn project_width(m: i64, from: i64) -> i64 {
         if e < 0 {
             return e;
         }
-        if has_home == 0 && same_file(s, home) == 1 || same_file(s, t) == 1 || stat_dev(s) - stat_dev(t) != 0 {
+        if has_home == 0 && is_same_file(s, home) == 1 || is_same_file(s, t) == 1 || stat_dev(s) - stat_dev(t) != 0 {
             return 4;
         }
         depth = depth + 1;
@@ -267,7 +260,7 @@ pub fn link_target(m: i64, path: i64, out: i64) -> i64 {
         return e;
     }
     find_map_path(out, b, at);
-    if stat_path(t, buf_to_cstr(out), 0) < 0 || same_file(s, t) == 0 {
+    if stat_path(t, buf_to_cstr(out), 0) < 0 || is_same_file(s, t) == 0 {
         return err_link();
     }
     0

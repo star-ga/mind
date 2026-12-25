@@ -1,0 +1,32 @@
+// tools/mic3_classify/m3c_test.mind — the vectors under `mindc test`, in a
+// folder that also holds the modules of tools/mic3_reader:
+//   mindc test .
+// A built program runs the same ones with `mic3_classify --selftest`.
+
+import m3r_mem;
+import m3r_say;
+import m3c_self;
+import m3c_vec;
+
+// See m3r_test.mind for the block that comes first.
+fn m3c_begin(fd: i64) -> i64 {
+    m3r_alloc(16777216);
+    return m3c_tally(fd);
+}
+
+#[test]
+fn every_label_and_reason_is_the_expected_one() {
+    let t: i64 = m3c_begin(m3r_writer(1, 4096));
+    m3c_all_vectors(t);
+    m3r_finish(m3r_g(t, 2));
+    assert (m3r_g(t, 0) == m3c_vectors(), "every vector ran");
+    assert (m3r_g(t, 1) == 0, "a vector differs");
+}
+
+#[test]
+fn a_wrong_label_is_a_failure() {
+    let t: i64 = m3c_begin(m3r_writer(0 - 1, 1));
+    m3c_vector(t, "empty module", "4d49433302000000000000000000", "nondeterministic strict whole_program - - - -");
+    m3c_vector(t, "not a module", "4d49433302", "deterministic strict whole_program - - - -");
+    assert (m3r_g(t, 1) == 2, "both wrong expectations are counted");
+}

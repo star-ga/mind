@@ -21,6 +21,8 @@
 mod early_failure;
 mod fmt_pass;
 pub mod gitignore;
+#[cfg(feature = "cross-module-imports")]
+mod own_scope;
 pub mod reporter;
 
 use std::fs;
@@ -33,6 +35,8 @@ use crate::project::{
     MindcraftConfig, ProjectManifest, RuleSeverity, governing_project_root, load_manifest,
 };
 use crate::type_checker::check_module_types_in_file;
+#[cfg(feature = "std-surface")]
+use crate::type_checker::const_values::cycles;
 
 use gitignore::{
     build_gitignore_filter_from, collect_mind_files, find_git_root, find_git_root_from, project_set,
@@ -223,7 +227,7 @@ pub fn run_check(opts: &CheckOptions) -> i32 {
     };
 
     #[cfg(feature = "cross-module-imports")]
-    let _project_guard = match crate::project::single_file_scope::install_for_check(&captured) {
+    let shared = match crate::project::single_file_scope::install_for_check(&captured) {
         Ok(guard) => guard,
         Err(err) => {
             let first = captured.first().map(|(path, _)| path.as_path());
@@ -231,13 +235,10 @@ pub fn run_check(opts: &CheckOptions) -> i32 {
         }
     };
 
-    let mut all_diags: Vec<CheckDiagnostic> = Vec::new();
-
-    for (path, source) in &captured {
-        let mut file_diags = check_file(path, source, &config, &registry, opts);
-        file_diags.sort_by_key(|d| (d.line, d.col));
-        all_diags.extend(file_diags);
-    }
+    let found = check_files(&captured, &config, &registry, opts);
+    #[cfg(feature = "cross-module-imports")]
+    let found = own_scope::check_again(shared, &captured, found, &config, &registry, opts);
+    let mut all_diags: Vec<CheckDiagnostic> = found.into_iter().flatten().collect();
 
     // Sort globally by (file, line, col) for deterministic multi-file output.
     all_diags.sort_by(|a, b| {
@@ -319,7 +320,7 @@ fn run_check_fix(opts: &CheckOptions) -> i32 {
     };
 
     #[cfg(feature = "cross-module-imports")]
-    let _project_guard = match crate::project::single_file_scope::install_for_check(&captured) {
+    let shared = match crate::project::single_file_scope::install_for_check(&captured) {
         Ok(guard) => guard,
         Err(err) => {
             eprintln!("{err}");
@@ -350,19 +351,18 @@ fn run_check_fix(opts: &CheckOptions) -> i32 {
     }
 
     // Final pass: collect remaining unfixable diagnostics.
-    let mut remaining = 0usize;
-    for path in &files {
-        let Ok(source) = fs::read_to_string(path) else {
-            continue;
-        };
-        let diags = check_file(path, &source, &config, &registry, opts);
-        remaining += diags
-            .iter()
-            .filter(|d| d.auto_fix.is_none() && d.phase != CheckPhase::Fmt)
-            // A `// mind:` line with no effect is no fault of the program: no exit status.
-            .filter(|d| d.rule_id != "type_check::inactive_directive")
-            .count();
-    }
+    let read = |path: &PathBuf| Some((path.clone(), fs::read_to_string(path).ok()?));
+    let written: Vec<(PathBuf, String)> = files.iter().filter_map(read).collect();
+    let found = check_files(&written, &config, &registry, opts);
+    #[cfg(feature = "cross-module-imports")]
+    let found = own_scope::check_again(shared, &written, found, &config, &registry, opts);
+    let remaining = found
+        .iter()
+        .flatten()
+        .filter(|d| d.auto_fix.is_none() && d.phase != CheckPhase::Fmt)
+        // A `// mind:` line with no effect is no fault of the program: no exit status.
+        .filter(|d| d.rule_id != "type_check::inactive_directive")
+        .count();
 
     println!(
         "Fixed {total_fixed_files} file{}, {remaining} unfixable diagnostic{} remaining.",
@@ -601,6 +601,24 @@ fn resolve_paths(
 // Per-file check
 // ---------------------------------------------------------------------------
 
+/// The findings of each of `files`. Of several files each one has its name in their shared table,
+/// as in a check of it alone: a rule that asks what the file imports finds its imports by that name.
+fn check_files(
+    files: &[(PathBuf, String)],
+    config: &MindcraftConfig,
+    registry: &RuleRegistry,
+    opts: &CheckOptions,
+) -> Vec<Vec<CheckDiagnostic>> {
+    #[cfg(feature = "cross-module-imports")]
+    let names = crate::project::single_file_scope::shared_names(files);
+    let check = |(path, source): &(PathBuf, String)| {
+        #[cfg(feature = "cross-module-imports")]
+        let _name = names(path);
+        check_file(path, source, config, registry, opts)
+    };
+    files.iter().map(check).collect()
+}
+
 fn check_file(
     path: &Path,
     source: &str,
@@ -689,6 +707,11 @@ fn check_types(path: &Path, source: &str, out: &mut Vec<CheckDiagnostic>) {
         }
     };
 
+    // A path that a local wins reads the local, as on the build path.
+    if let Some(read) = crate::type_checker::local_qualifier::unfold(&module) {
+        module = read;
+    }
+
     // Salov loop-collapse S1: run the `#[collapse]` rewrite on the check path
     // too, so an annotated-but-unprovable affine loop surfaces its `E2201`
     // during `mindc check` (not only at build time).
@@ -709,18 +732,13 @@ fn check_types(path: &Path, source: &str, out: &mut Vec<CheckDiagnostic>) {
     let traits = crate::eval::desugar_traits(&mut module, source, file_name);
     let closures = crate::eval::desugar_closures(&mut module, source, file_name);
     push_compiler_diags(path, traits, out);
-    push_compiler_diags(path, closures, out);
 
-    push_compiler_diags(
-        path,
-        check_module_types_in_file(
-            &module,
-            source,
-            file_name,
-            &crate::type_checker::TypeEnv::default(),
-        ),
-        out,
-    );
+    let env = crate::type_checker::TypeEnv::default();
+    let types = check_module_types_in_file(&module, source, file_name, &env);
+    #[cfg(feature = "std-surface")]
+    let types = cycles::with_unread(types, &module, source, file_name);
+    let types = crate::eval::closures::one_report(closures, types);
+    push_compiler_diags(path, types, out);
 }
 
 /// Re-emit compiler `Diagnostic`s as `check`-schema diagnostics.

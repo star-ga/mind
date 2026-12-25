@@ -223,7 +223,7 @@ The T1 MIND measurements in this document must not be divided by external T2 mea
 
 ### What We Don't Measure (Open-Core)
 - MLIR lowering (requires `mlir-lowering` feature)
-- Execution time (requires proprietary `mind-runtime`)
+- Execution time (requires the commercial MIND runtime)
 - LLVM codegen
 - GPU kernels
 
@@ -271,7 +271,7 @@ The T1 MIND measurements in this document must not be divided by external T2 mea
 
 ### Long-Term (Phase 3)
 - [ ] End-to-end model compilation (ResNet-50, GPT-2)
-- [ ] Runtime execution benchmarks (requires `mind-runtime`)
+- [ ] Runtime execution benchmarks (requires the commercial MIND runtime)
 - [ ] GPU compilation pipeline
 - [ ] Comparison vs TensorFlow Lite, ONNX Runtime
 

@@ -189,7 +189,7 @@ fn a_range_with_u64_bounds_counts_unsigned() {
 }
 
 /// The type parameter of a generic function has its type in an array and an `Option` too. The
-/// build refuses these calls.
+/// build refuses these calls, but not one with a literal beside a value of the type.
 #[test]
 fn a_type_parameter_in_a_container_keeps_its_type() {
     let array = "let a: array<u64> = [18446744073709551610, 1];";
@@ -231,13 +231,6 @@ fn a_type_parameter_in_a_container_keeps_its_type() {
             key,
         ),
         (
-            "given_literal_first",
-            "fn add<T>(x: T, y: T) -> T { return x + y; }",
-            "let a: u8 = 200; return (add(100, a) / 4) as i64;",
-            11,
-            key,
-        ),
-        (
             "vector",
             "",
             "let xs: Vec<u64> = [18446744073709551610, 9]; let mut n: i64 = 0; \
@@ -246,6 +239,12 @@ fn a_type_parameter_in_a_container_keeps_its_type() {
             "vec_len",
         ),
     ]);
+    both(&[(
+        "given_literal_first",
+        "fn add<T>(x: T, y: T) -> T { return x + y; }",
+        "let a: u8 = 200; return (add(100, a) / 4) as i64;",
+        11,
+    )]);
 }
 
 /// The count of a 32-bit shift is taken modulo 32, and an `i32` with a `u32` has 64 bits.

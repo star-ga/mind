@@ -6,6 +6,7 @@
 
 import front_buf;
 import front_names;
+import front_words;
 import front_state;
 import front_scan;
 
@@ -46,6 +47,35 @@ pub fn take_word(st: i64) -> i64 {
         __mind_store_i64(st + 24, __mind_load_i64(st + 176))
     }
     id
+}
+
+// 1 when a name and a `{` stand behind the cursor on its line: the cursor goes to the name.
+// `loop`, `region` and `else` open a block there and name no struct.
+pub fn literal_behind(st: i64) -> i64 {
+    let from: i64 = st_pos(st);
+    let name: i64 = blanks_end(st, from);
+    let mut p: i64 = name;
+    while (class_of(st, byte_at(st, p)) & 2) == 2 || byte_at(st, p) == 46 || byte_at(st, p) == 58 {
+        p = p + 1;
+    }
+    if byte_at(st, blanks_end(st, p)) != 123 {
+        return 0;
+    }
+    st_set_pos(st, name);
+    let w: i64 = cur_word(st);
+    if w == 0 || w - w_loop() == 0 || w - w_region() == 0 || w - w_else() == 0 {
+        st_set_pos(st, from);
+        return 0;
+    }
+    1
+}
+
+// `break` or `continue` with a struct literal on its line. The literal was lost without a word.
+pub fn no_value(st: i64, w: i64) -> i64 {
+    if w - w_break() == 0 {
+        return st_fail_kind(st, 6, "`break` takes no value: the literal behind it on the same line would be lost; put `;` or a new line behind the word");
+    }
+    st_fail_kind(st, 6, "`continue` takes no value: the literal behind it on the same line would be lost; put `;` or a new line behind the word")
 }
 
 pub fn eat_word(st: i64, w: i64) -> i64 {

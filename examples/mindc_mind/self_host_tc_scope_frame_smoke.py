@@ -348,7 +348,8 @@ CASES = [
     (S_ELSE, "f", 0, True, "then-branch binding dead in else"),
     (S_SEMI, "f", 0, True, "semicolon-terminated statements"),
     (S_STRUCT_PAT_HEAD, "Point", 0, False, "struct-pattern HEAD binds nothing"),
-    (S_STRUCT_PAT_BIND, "px", 0, True, "struct-pattern field sub-pattern binds"),
+    # No live leg: the language has no struct pattern, and the live parser refuses it (E2301).
+    (S_STRUCT_PAT_BIND, "px", 0, False, "struct-pattern field sub-pattern binds"),
     (S_NL_TRAIL_OP, "f", 0, True, "trailing-op newline-continued own initializer"),
     (S_NL_LEAD_OP, "f", 0, True, "leading-op newline-continued own initializer"),
 ]

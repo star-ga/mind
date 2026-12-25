@@ -19,7 +19,7 @@
 #![cfg(all(unix, feature = "mlir-build", feature = "std-surface"))]
 
 mod common;
-use common::mindc_bin;
+use common::{legs, mindc_bin};
 
 use std::process::Command;
 
@@ -112,7 +112,7 @@ fn enum_struct_variant_runs() {
         );
         return;
     }
-    let dir = std::env::temp_dir();
+    let dir = crate::common::scratch_dir("enum_struct_variant_run");
     let src = dir.join("mind_enum_struct_variant_run.mind");
     let so = dir.join("mind_enum_struct_variant_run.so");
     std::fs::write(&src, SRC).expect("write src");
@@ -150,4 +150,213 @@ fn enum_struct_variant_runs() {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr),
     );
+}
+
+const BRACES: &str = "enum C { Red, Green, Blue }\n\
+    fn rank(c: C) -> i64 {\n    match c { C::Red => 1, C::Green => 2, C::Blue => 3 }\n}\n\
+    struct P { c: C }\n";
+
+/// `C::Blue { }` of a variant without a value is the variant. It was a record with no field, so
+/// the value was not the variant and nothing said so.
+#[test]
+fn empty_braces_on_a_variant_without_a_value_are_the_variant() {
+    let t = "enum_empty_braces";
+    for (case, value, body) in [
+        ("bound", 3, "let c: C = C::Blue { }; return rank(c);"),
+        ("dotted", 3, "let c: C = C.Blue { }; return rank(c);"),
+        ("argument", 3, "return rank(C::Blue { });"),
+        (
+            "field",
+            3,
+            "let p = P { c: C::Blue { } }; return rank(p.c);",
+        ),
+        (
+            "equal",
+            5,
+            "let c: C = C::Blue; let same = c == C::Blue { }; if same { return 5; } return 6;",
+        ),
+        (
+            "arm",
+            3,
+            "let c: C = match 1 { 1 => C::Blue { }, _ => C::Red }; return rank(c);",
+        ),
+    ] {
+        let source = format!(
+            "{BRACES}fn f() -> i64 {{\n    {body}\n}}\nfn main() -> i64 {{\n    return f();\n}}\n\
+             #[test]\nfn t() {{\n    assert f() == {value}, \"v\";\n}}\n"
+        );
+        if let Some(status) = legs::mlir_exit(t, &format!("{case}_mlir"), &source) {
+            assert_eq!(status, value, "{case}");
+        }
+        let (status, text) = legs::eval_test(t, &format!("{case}_test"), &source);
+        assert_eq!(status, 0, "{case}: {text}");
+    }
+    // The MLIR build refuses an array of variants, also without braces: the evaluator only.
+    let element = format!(
+        "{BRACES}#[test]\nfn t() {{\n    let a = [C::Red, C::Blue {{ }}];\n    \
+         assert rank(a[1]) == 3, \"v\";\n}}\n"
+    );
+    let (status, text) = legs::eval_test(t, "element_test", &element);
+    assert_eq!(status, 0, "{text}");
+    let none = "let o: Option<i64> = @; return match o { Some(v) => v, None => 9, };";
+    for (case, value, decls, body) in [
+        ("built_in", 9, "", none.replace('@', "None { }")),
+        (
+            "built_in_path",
+            9,
+            "",
+            none.replace('@', "Option::None { }"),
+        ),
+        (
+            "alias",
+            3,
+            "type X = C;\n",
+            "return rank(X::Blue { });".to_string(),
+        ),
+        (
+            "block",
+            3,
+            "module m {\n    enum D { A, B }\n}\n",
+            "let d = m::D::B { }; return match d { D::A => 1, D::B => 3, };".to_string(),
+        ),
+    ] {
+        let source = format!(
+            "{BRACES}{decls}fn f() -> i64 {{\n    {body}\n}}\nfn main() -> i64 {{\n    return f();\n}}\n"
+        );
+        if let Some(status) = legs::mlir_exit(t, case, &source) {
+            assert_eq!(status, value, "{case}");
+        }
+    }
+    let native = format!("{BRACES}fn main() -> i64 {{\n    return rank(C::Blue {{ }});\n}}\n");
+    let refused = legs::Native::Refused("lane.type.named".to_string());
+    assert_eq!(legs::native(t, "native", &native), refused);
+    // A record of a module path stays a record.
+    let record = "module m {\n    struct S {}\n}\nfn main() -> i64 {\n    let s = m::S { };\n    return 4;\n}\n";
+    if let Some(status) = legs::mlir_exit(t, "record_mlir", record) {
+        assert_eq!(status, 4);
+    }
+}
+
+/// A literal with braces that names a variant gives what the variant takes, or it is refused.
+#[test]
+fn braces_that_do_not_fit_the_variant_are_refused() {
+    let t = "enum_wrong_braces";
+    let head = "enum E { A, T(i64), N { x: i64 } }\nmodule m {\n    enum D { A }\n}\n";
+    for (case, value, code, way) in [
+        ("no_value", "E::T { }", "E2005", "write `E::T(value)`"),
+        (
+            "named_on_tuple",
+            "E::T { x: 8 }",
+            "E2005",
+            "write `E::T(value)`",
+        ),
+        ("built_in", "Some { }", "E2005", "write `Some(value)`"),
+        (
+            "built_in_path",
+            "Option::Some { }",
+            "E2005",
+            "write `Option::Some(value)`",
+        ),
+        (
+            "built_in_result",
+            "Result::Ok { }",
+            "E2005",
+            "write `Result::Ok(value)`",
+        ),
+        (
+            "block",
+            "m::D::Pink { }",
+            "E2008",
+            "unknown variant `Pink` of enum `m::D`",
+        ),
+        ("field_on_unit", "E::A { x: 1 }", "E2005", "write `E::A`"),
+        (
+            "no_variant",
+            "E::Pink { }",
+            "E2008",
+            "unknown variant `Pink` of enum `E`",
+        ),
+        (
+            "no_variant_dotted",
+            "E.Pink { }",
+            "E2008",
+            "unknown variant `Pink` of enum `E`",
+        ),
+        // The field that is not there read as 0, and the unknown one was dropped.
+        (
+            "no_field",
+            "E::N { }",
+            "E2005",
+            "misses the field(s) x; write `E::N { x }`",
+        ),
+        (
+            "unknown_field",
+            "E::N { z: 1 }",
+            "E2005",
+            "has no field `z`; write `E::N { x }`",
+        ),
+    ] {
+        let source =
+            format!("{head}fn main() -> i64 {{\n    let e = {value};\n    return 0;\n}}\n");
+        let (status, text) = legs::check(t, case, &source);
+        assert_ne!(status, 0, "{case}: {text}");
+        assert!(text.contains(code), "{case}: no {code} in {text}");
+        assert!(text.contains(way), "{case}: no {way} in {text}");
+        let native = legs::native(t, case, &source);
+        assert!(
+            !matches!(native, legs::Native::Ran(_)),
+            "{case}: {native:?}"
+        );
+    }
+    // The control: the same enum, written as it is meant.
+    let right = format!(
+        "{head}fn main() -> i64 {{\n    let e = E::N {{ x: 7 }};\n    match e {{ E::N {{ x }} => x, E::T(v) => v, E::A => 1 }}\n}}\n"
+    );
+    let (status, text) = legs::check(t, "right", &right);
+    assert_eq!(status, 0, "{text}");
+}
+
+/// The same with an enum of another module: its variant, and a name that is none.
+#[cfg(feature = "cross-module-imports")]
+#[test]
+fn braces_on_an_imported_enum() {
+    let t = "enum_imported_braces";
+    let build = |case: &str, body: &str| {
+        let dir = crate::common::scratch_dir(t).join(case);
+        std::fs::create_dir_all(dir.join("src")).expect("make the project");
+        let main = format!(
+            "import lib_a;\n\nfn f(c: C) -> i64 {{\n    match c {{ C::Red => 1, C::Blue => 3 }}\n}}\n\nfn main() -> i64 {{\n    {body}\n}}\n"
+        );
+        for (name, text) in [
+            (
+                "Mind.toml",
+                "[package]\nname = \"p\"\nversion = \"0.1.0\"\n",
+            ),
+            ("src/lib_a.mind", "pub enum C { Red, Blue }\n"),
+            ("src/main.mind", &main),
+        ] {
+            std::fs::write(dir.join(name), text).expect("write the project");
+        }
+        let out = dir.join("program");
+        let _ = std::fs::remove_file(&out);
+        let run = Command::new(mindc_bin())
+            .args(["build", "--backend", "mlir", "--no-cache"])
+            .arg(format!("--out={}", out.display()))
+            .current_dir(&dir)
+            .output()
+            .expect("start mindc");
+        (run, out)
+    };
+    let (right, out) = build("right", "return f(C::Blue { }) * 10 + f(lib_a.C.Blue { });");
+    if crate::common::gate::compiled(t, &right) {
+        let run = Command::new(&out).status().expect("start the program");
+        assert_eq!(run.code(), Some(33));
+    }
+    for (case, value) in [("path", "C::Pink { }"), ("dotted", "lib_a.C.Pink { }")] {
+        let (run, _) = build(case, &format!("return f({value});"));
+        assert!(!run.status.success(), "{case} was accepted");
+        let text = [run.stdout, run.stderr].concat();
+        let text = String::from_utf8_lossy(&text);
+        assert!(text.contains("E2008"), "{case}: {text}");
+    }
 }

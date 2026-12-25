@@ -1,4 +1,4 @@
-# name	want: the exit value of the image, the refusal key, or REFUSED (the compiler refuses it with no key)	program (\n is a line break)
+# name	want: the exit value of the image, the refusal key, an error code of the type check, or REFUSED (the compiler refuses it with no key)	program (\n is a line break)
 items/enum_empty	0	enum E { } fn main() -> i64 { 0 }
 items/enum_empty_payload	0	enum E { A() } fn main() -> i64 { 0 }
 items/enum_payload	0	enum E { B(i64), C(i64, i64) } fn main() -> i64 { 0 }
@@ -133,12 +133,12 @@ enum/value_cast	lane.source.unbound	enum E { A = 5, B = 9 } fn main() -> i64 { r
 enum/while_cmp	lane.source.unbound	enum E { A, B } fn main() -> i64 { let mut i = 0; while i < E::B { i = i + 1; } return i; }
 enum/bare_variant	lane.source.unbound	enum E { A, B } fn main() -> i64 { return B; }
 enum/ctor	lane.call.unknown	enum E { A(i64) } fn main() -> i64 { let e = E::A(3); return 3; }
-enum/dyn_ctor_arg	lane.call.unknown	enum E { A(i64) } fn f(x: i64) -> i64 { return x; } fn main() -> i64 { return f(E::A(3)); }
-enum/ctor_local_shadow	lane.call.unknown	enum E { A(i64) } fn A(x: i64) -> i64 { return x * 2; } fn main() -> i64 { return E::A(3); }
+enum/dyn_ctor_arg	E2001	enum E { A(i64) } fn f(x: i64) -> i64 { return x; } fn main() -> i64 { return f(E::A(3)); }
+enum/ctor_local_shadow	E2001	enum E { A(i64) } fn A(x: i64) -> i64 { return x * 2; } fn main() -> i64 { return E::A(3); }
 enum/match_int	lane.source.match	enum E { A, B } fn main() -> i64 { let x = 1; return match x { 1 => 1, _ => 3, }; }
 enum/match	lane.source.match	enum E { A, B } fn main() -> i64 { return match E::B { E::A => 1, _ => 3, }; }
-enum/fn_payload_seed	lane.call.unknown	enum E { B(i64), C } fn B(x: i64) -> i64 { return x + 1; } fn main() -> i64 { let y = B(9); return y; }
-enum/variant_builtin	lane.call.unknown	enum E { __mind_alloc(i64), A } fn main() -> i64 { let p = __mind_alloc(8); __mind_store_i64(p, 8); return __mind_load_i64(p); }
+enum/fn_payload_seed	10	enum E { B(i64), C } fn B(x: i64) -> i64 { return x + 1; } fn main() -> i64 { let y = B(9); return y; }
+enum/variant_builtin	8	enum E { __mind_alloc(i64), A } fn main() -> i64 { let p = __mind_alloc(8); __mind_store_i64(p, 8); return __mind_load_i64(p); }
 enum/param_call_int	lane.type.named	enum E { A, B } fn f(e: E) -> i64 { return 3; } fn main() -> i64 { return f(1); }
 enum/let_ann	lane.type.named	enum E { A, B } fn main() -> i64 { let e: E = 1; return 3; }
 enum/dup	lane.source.top_level	enum E { A } enum E { B } fn main() -> i64 { return 3; }
@@ -164,18 +164,18 @@ module/import_alias	lane.source.top_level	module m { import std.vec as v; } fn m
 module/iconst	lane.source.top_level	module m { import std.vec; const K: i64 = 5; } fn main() -> i64 { return K; }
 module/ifn_call	lane.source.top_level	module m { import std.vec; fn h() -> i64 { return 1; } } fn main() -> i64 { return h(); }
 module/nested	lane.source.top_level	module a { module b { } } fn main() -> i64 { return 3; }
-unit/as_i64	lane.type.mismatch	fn f() -> unit { } fn main() -> i64 { let v: i64 = f(); return v; }
-unit/ret_unit	lane.type.mismatch	fn f() -> unit { } fn main() -> i64 { return f(); }
-unit/arith	lane.type.mismatch	fn f() -> unit { } fn main() -> i64 { return f() + 1; }
+unit/as_i64	E2001	fn f() -> unit { } fn main() -> i64 { let v: i64 = f(); return v; }
+unit/ret_unit	E2001	fn f() -> unit { } fn main() -> i64 { return f(); }
+unit/arith	E2001	fn f() -> unit { } fn main() -> i64 { return f() + 1; }
 unit/cond	lane.type.mismatch	fn f() -> unit { } fn main() -> i64 { if f() { return 1; } return 2; }
 unit/cast	lane.source.cast	fn f() -> unit { } fn main() -> i64 { return f() as i64; }
-unit/not	lane.type.mismatch	fn u() -> unit { } fn main() -> i64 { return !u(); }
-unit/neg	lane.source.neg_type	fn u() -> unit { } fn main() -> i64 { return -u(); }
-effect/add_units	lane.binop.non_scalar	fn u() -> unit { } fn main() -> i64 { return u() + u(); }
-unit/arg_i64	lane.type.mismatch	fn u() -> unit { } fn f(a: i64) -> i64 { return a; } fn main() -> i64 { return f(u()); }
+unit/not	E2001	fn u() -> unit { } fn main() -> i64 { return !u(); }
+unit/neg	E2001	fn u() -> unit { } fn main() -> i64 { return -u(); }
+effect/add_units	E2001	fn u() -> unit { } fn main() -> i64 { return u() + u(); }
+unit/arg_i64	E2001	fn u() -> unit { } fn f(a: i64) -> i64 { return a; } fn main() -> i64 { return f(u()); }
 unit/param_int	lane.type.mismatch	fn f(x: unit) -> i64 { return 5; } fn main() -> i64 { return f(3); }
 unit/param_float	lane.type.mismatch	fn f(x: unit) -> i64 { return 5; } fn main() -> i64 { return f(3.0); }
-unit/param_read	lane.type.mismatch	fn g() -> unit { } fn f(x: unit) -> i64 { return x; } fn main() -> i64 { return f(g()); }
+unit/param_read	E2001	fn g() -> unit { } fn f(x: unit) -> i64 { return x; } fn main() -> i64 { return f(g()); }
 unit/ret_value	lane.type.mismatch	fn f() -> unit { return 5; } fn main() -> i64 { f(); return 1; }
 unit/tail_value	lane.type.mismatch	fn f() -> unit { 5 } fn main() -> i64 { f(); return 1; }
 unit/mixed_if	lane.type.mismatch	fn u() -> unit { } fn f(c: i64) -> i64 { if c { u() } else { 5 } } fn main() -> i64 { return f(1); }

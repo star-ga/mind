@@ -126,6 +126,28 @@ pub fn nb_oob_trap_code() -> i64 {
     77
 }
 
+// The guard in front of __mind_argv(i): an index below 0 or above argc ends the process with
+// the bounds trap; argv[argc] is the 0 at the end of the list, which a program may read. One
+// unsigned compare asks both ends, and exit_group ends every thread.
+//   48 B8 <argc_addr>  movabs rax    48 8B 00           mov rax, [rax]
+//   48 8B 8D <idx>     mov rcx, [rbp+idx]
+//   48 39 C1           cmp rcx, rax  76 0C              jbe over the trap (12 bytes)
+//   BF <77>            mov edi       B8 <231>  mov eax  0F 05  syscall
+pub fn nbe_argv_guard(code: String, argc_addr: i64, idx_disp: i64) -> String {
+    let a1: String = nb_le(code, 47176, 2);
+    let a2: String = nb_le(a1, argc_addr, 8);
+    let a3: String = nb_le(a2, 35656, 3);
+    let a4: String = nb_le(a3, 9276232, 3);
+    let a5: String = nb_i32le_signed(a4, idx_disp);
+    let a6: String = nb_le(a5, 12663112, 3);
+    let a7: String = nb_le(a6, 3190, 2);
+    let a8: String = nb_push(a7, 191);
+    let a9: String = nb_le(a8, nb_oob_trap_code(), 4);
+    let a10: String = nb_push(a9, 184);
+    let a11: String = nb_le(a10, 231, 4);
+    nb_le(a11, 1295, 2)
+}
+
 // The process exit status of __mind_assert_fail. One number on every backend.
 // 134 is the shell-visible status of the MLIR runtime SIGABRT path.
 pub fn nbe_assert_trap_code() -> i64 {

@@ -82,7 +82,7 @@ import stat
 from _selfhost_sources import core_limit_argv  # noqa: E402
 
 # stdlib blob in the FIXED self-host module order — the native-ELF entry expects
-# `combined = std_blob ++ user_src` with user_lo = len(std_blob) (mind-runtime NOT
+# `combined = std_blob ++ user_src` with user_lo = len(std_blob) (commercial MIND runtime NOT
 # required: selftest_native_elf_u emits a standalone ELF, unlike `mindc build`).
 STD_MODULES = [
     "arena", "async", "blas", "cli", "fs", "io", "io_canon", "iouring", "json", "map",
@@ -104,7 +104,7 @@ if _LIB is not None:
 
 def run_native(prog: str, run_timeout: int = 8):
     """Emit a standalone native ELF via the pure-MIND selftest_native_elf_u (zero
-    mind-runtime, zero MLIR) over std_blob++prog, run it, return the exit code.
+    commercial MIND runtime, zero MLIR) over std_blob++prog, run it, return the exit code.
     None on fail-closed (empty ELF)."""
     combined = std_blob() + prog.encode()
     user_lo = len(std_blob())
@@ -286,6 +286,9 @@ LOCAL_ALIAS_RETURN_FIXTURES = [
 
 # Preserve call width through enclosing arithmetic, while a declared wide
 # identifier widens the expression exactly as Rust's narrow lattice does.
+# A type through itself: the host refuses it, and the compiler in MIND has to come to an end.
+HOST_REFUSES = {"local_alias_cycle_opaque"}
+
 LOCAL_ALIAS_EXPR_FIXTURES = [
     (
         "local_alias_call_under_i64_cast",
@@ -452,7 +455,7 @@ def main():
         m = nfn_mic3(fn_src + main_src)
         ol = len(o) if o else -1
         ml = len(m) if m else 0
-        byte_ok = (m == o and o is not None)
+        byte_ok = o is None if name in HOST_REFUSES else (m == o and o is not None)
         rc = run_native(fn_src + main_src)
         exec_ok = (rc == (want & 0xFF))
         ok = byte_ok and exec_ok

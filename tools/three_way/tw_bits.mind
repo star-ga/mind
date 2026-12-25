@@ -1,0 +1,239 @@
+// tools/three_way/tw_bits.mind — integers as 64 single bits, for the expected values.
+//
+// The generator must not calculate an expected value with the operator that the row tests.
+// So a number is a record of 64 words, each 0 or 1 (word 0 is the lowest bit), and the
+// operators are the rules of paper arithmetic: ripple carry, shift and add, long division.
+// Part of the three-way check; main.mind is the entry.
+
+import tw_mem;
+import tw_answer;
+
+// The bits of v.
+pub fn tw_bits(v: i64) -> i64 {
+    let p: i64 = tw_words(64);
+    let mut k: i64 = 0;
+    while k < 64 {
+        tw_sw(p, k, (v >> k) & 1);
+        k = k + 1;
+    }
+    return p;
+}
+
+// The number with these bits.
+pub fn tw_unbits(p: i64) -> i64 {
+    let mut v: i64 = 0;
+    let mut k: i64 = 64;
+    while k > 0 {
+        k = k - 1;
+        v = (v << 1) | tw_w(p, k);
+    }
+    return v;
+}
+
+pub fn tw_is_zero(p: i64) -> i64 {
+    let mut k: i64 = 0;
+    while k < 64 {
+        if tw_w(p, k) != 0 {
+            return 0;
+        }
+        k = k + 1;
+    }
+    return 1;
+}
+
+// a + b + carry, 64 bits.
+fn tw_sum(a: i64, b: i64, flip: i64) -> i64 {
+    let p: i64 = tw_words(64);
+    let mut carry: i64 = flip;
+    let mut k: i64 = 0;
+    while k < 64 {
+        let mut bit: i64 = tw_w(b, k);
+        if flip == 1 {
+            bit = 1 - bit;
+        }
+        let mut s: i64 = tw_w(a, k) + bit + carry;
+        carry = 0;
+        if s >= 2 {
+            s = s - 2;
+            carry = 1;
+        }
+        tw_sw(p, k, s);
+        k = k + 1;
+    }
+    return p;
+}
+
+pub fn tw_plus(a: i64, b: i64) -> i64 {
+    return tw_sum(a, b, 0);
+}
+
+pub fn tw_minus(a: i64, b: i64) -> i64 {
+    return tw_sum(a, b, 1);
+}
+
+pub fn tw_negated(a: i64) -> i64 {
+    return tw_minus(tw_words(64), a);
+}
+
+// The bits moved up by n places (down for a negative n); empty places get `fill`.
+pub fn tw_moved(a: i64, n: i64, fill: i64) -> i64 {
+    let p: i64 = tw_words(64);
+    let mut k: i64 = 0;
+    while k < 64 {
+        let from: i64 = k - n;
+        let mut bit: i64 = fill;
+        if from >= 0 {
+            if from < 64 {
+                bit = tw_w(a, from);
+            }
+        }
+        tw_sw(p, k, bit);
+        k = k + 1;
+    }
+    return p;
+}
+
+pub fn tw_product(a: i64, b: i64) -> i64 {
+    let mut p: i64 = tw_words(64);
+    let mut k: i64 = 0;
+    while k < 64 {
+        if tw_w(b, k) == 1 {
+            p = tw_plus(p, tw_moved(a, k, 0));
+        }
+        k = k + 1;
+    }
+    return p;
+}
+
+// 1 when a < b as numbers without a sign.
+pub fn tw_below(a: i64, b: i64) -> i64 {
+    let mut k: i64 = 64;
+    while k > 0 {
+        k = k - 1;
+        if tw_w(a, k) != tw_w(b, k) {
+            return tw_w(b, k);
+        }
+    }
+    return 0;
+}
+
+// 1 when a < b; the highest bit is the sign when `signed` is 1.
+pub fn tw_less(a: i64, b: i64, signed: i64) -> i64 {
+    if signed == 1 {
+        if tw_w(a, 63) != tw_w(b, 63) {
+            return tw_w(a, 63);
+        }
+    }
+    return tw_below(a, b);
+}
+
+// Long division without a sign, b != 0: the quotient, or the remainder when `rest` is 1.
+fn tw_long(a: i64, b: i64, rest: i64) -> i64 {
+    let q: i64 = tw_words(64);
+    let mut r: i64 = tw_words(64);
+    let mut k: i64 = 64;
+    while k > 0 {
+        k = k - 1;
+        // The bit that leaves the top stands for a remainder that is over every divisor.
+        let over: i64 = tw_w(r, 63);
+        r = tw_moved(r, 1, 0);
+        tw_sw(r, 0, tw_w(a, k));
+        if over + (1 - tw_below(r, b)) > 0 {
+            r = tw_minus(r, b);
+            tw_sw(q, k, 1)
+        }
+    }
+    if rest == 1 {
+        return r;
+    }
+    return q;
+}
+
+// a / b or a % b (b != 0). With a sign: toward zero, the remainder has the sign of a.
+pub fn tw_divided(a: i64, b: i64, signed: i64, rest: i64) -> i64 {
+    let mut sa: i64 = 0;
+    let mut sb: i64 = 0;
+    let mut x: i64 = a;
+    let mut y: i64 = b;
+    if signed == 1 {
+        sa = tw_w(a, 63);
+        sb = tw_w(b, 63);
+        if sa == 1 {
+            x = tw_negated(a);
+        }
+        if sb == 1 {
+            y = tw_negated(b);
+        }
+    }
+    let p: i64 = tw_long(x, y, rest);
+    let mut neg: i64 = sa;
+    if rest == 0 {
+        if sa == sb {
+            neg = 0;
+        } else {
+            neg = 1;
+        }
+    }
+    if neg == 1 {
+        return tw_negated(p);
+    }
+    return p;
+}
+
+// kind 0: and, 1: or, 2: exclusive or.
+pub fn tw_logic(a: i64, b: i64, kind: i64) -> i64 {
+    let p: i64 = tw_words(64);
+    let mut k: i64 = 0;
+    while k < 64 {
+        let ones: i64 = tw_w(a, k) + tw_w(b, k);
+        let mut bit: i64 = 0;
+        if kind == 0 {
+            if ones == 2 {
+                bit = 1;
+            }
+        }
+        if kind == 1 {
+            if ones > 0 {
+                bit = 1;
+            }
+        }
+        if kind == 2 {
+            if ones == 1 {
+                bit = 1;
+            }
+        }
+        tw_sw(p, k, bit);
+        k = k + 1;
+    }
+    return p;
+}
+
+// The value that a type of `width` bits keeps, widened to 64 bits again.
+pub fn tw_kept(a: i64, width: i64, signed: i64) -> i64 {
+    let p: i64 = tw_words(64);
+    let mut top: i64 = 0;
+    if signed == 1 {
+        top = tw_w(a, width - 1);
+    }
+    let mut k: i64 = 0;
+    while k < 64 {
+        if k < width {
+            tw_sw(p, k, tw_w(a, k))
+        } else {
+            tw_sw(p, k, top)
+        }
+        k = k + 1;
+    }
+    return p;
+}
+
+// The decimal digits of the number.
+pub fn tw_putbits(b: i64, p: i64, signed: i64) -> i64 {
+    if signed == 1 {
+        if tw_w(p, 63) == 1 {
+            tw_putc(b, 45);
+            return tw_putu(b, tw_unbits(tw_negated(p)));
+        }
+    }
+    return tw_putu(b, tw_unbits(p));
+}

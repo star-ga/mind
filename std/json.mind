@@ -58,6 +58,8 @@
 
 // --- Kind constants ---
 
+import std.arena;
+
 // Maximum recursive-descent nesting depth for untrusted input. The parser
 // fails closed (returns handle 0) once nesting exceeds this cap, bounding
 // native stack growth so a hostile deeply-nested document ([[[[... or
@@ -409,7 +411,7 @@ fn jv_arr_push(h: i64, elem: i64) -> i64 {
 }
 
 pub fn jv_arr_get(h: i64, i: i64) -> i64 {
-    __mind_load_i64(__mind_load_i64(h + 80) + i * 8)
+    __mind_load_i64(__mind_load_i64(h + 80) + std_bounds_index(i, jv_arr_len(h)) * 8)
 }
 
 // --- Object insert/lookup ---
@@ -489,11 +491,11 @@ fn jv_tbl_get_raw(h: i64, key_addr: i64, key_len: i64) -> i64 {
 }
 
 pub fn jv_tbl_key(h: i64, i: i64) -> i64 {
-    __mind_load_i64(__mind_load_i64(h + 104) + i * 8)
+    __mind_load_i64(__mind_load_i64(h + 104) + std_bounds_index(i, jv_tbl_len(h)) * 8)
 }
 
 pub fn jv_tbl_val(h: i64, i: i64) -> i64 {
-    __mind_load_i64(__mind_load_i64(h + 112) + i * 8)
+    __mind_load_i64(__mind_load_i64(h + 112) + std_bounds_index(i, jv_tbl_len(h)) * 8)
 }
 
 // --- Skip whitespace ---
@@ -1705,8 +1707,8 @@ pub fn insert(v: Value, key: string, value: Value) -> Value {
     Value { h: obj }
 }
 
-// index — bounds-checked array element access (jv_arr_get itself is an
-// unchecked raw load). Out-of-range / non-array yields the error Value.
+// index — array element access with an error Value (jv_arr_get ends the
+// program for an index outside the array). Out-of-range / non-array yields the error Value.
 pub fn index(v: Value, i: i64) -> Value {
     if v.h == 0 {
         return Value { h: 0 };

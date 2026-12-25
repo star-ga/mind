@@ -19,6 +19,8 @@ use crate::types::{CanonicalModuleTypes, FunctionIdentity, FunctionSemanticTypes
 
 use std::fmt;
 
+#[cfg(feature = "std-surface")]
+pub mod byte_index;
 pub(crate) mod canonical_verify;
 #[cfg(test)]
 mod canonical_verify_tests;
@@ -36,12 +38,13 @@ mod print;
 pub mod project_consts;
 mod verify;
 mod verify_calls;
+mod wire_version;
 
 pub use crate::opt::ir_canonical::canonicalize_module;
 pub use canonical_verify::{CanonicalMetadataError, verify_canonical_metadata};
 pub use evidence::{
     ir_declares_deterministic, ir_first_hard_nondeterministic_call, ir_first_nondeterministic_call,
-    ir_trace_hash, reach,
+    ir_trace_hash, origin, reach,
 };
 pub use fp_mode::{FpMode, fp_contract_mode};
 pub use mic_load::{LoadError, load, save};
@@ -75,10 +78,9 @@ pub fn with_global_enums<R>(f: impl FnOnce(&GlobalEnums) -> R) -> R {
 }
 
 mod module_consts;
-use module_consts::PROJECT_CONSTS;
 pub use module_consts::{
     begin_resolving_const, clear_module_consts, clear_project_consts, end_resolving_const,
-    is_own_const, map_project_consts, module_const_type, module_const_value,
+    is_own_const, map_project_consts, module_const_type, module_const_value, resolving_depth,
     set_module_const_types, set_module_consts, set_project_consts,
 };
 
@@ -637,9 +639,9 @@ pub enum Instr {
     /// Encapsulates the lowered body of a `region { ... }` block. The MLIR
     /// backend emits:
     ///   1. `func.call @__mind_region_enter()` — push a new tracking frame.
-    ///   2. Each body instruction in sequence. Every `Instr::Call { name:
-    ///      "__mind_alloc" }` in the body is followed immediately by a
-    ///      `func.call @__mind_region_track(ptr)` to record the allocation.
+    ///   2. Each body instruction in sequence. An `Instr::Call { name:
+    ///      "__mind_alloc" }` is followed by a `func.call
+    ///      @__mind_region_track(ptr)` when no allocation leaves the body.
     ///   3. `func.call @__mind_region_exit()` — free the frame's allocations.
     ///
     /// `result` is the SSA id of the value produced by the last body
@@ -1009,29 +1011,6 @@ pub(crate) fn instr_bodies(instr: &Instr) -> [&[Instr]; 3] {
     }
 }
 
-/// Step D (S2b) — does any SSA scope reachable from `instrs` carry a non-empty
-/// aggregate `value_types` table? Recurses THROUGH every body-carrying variant
-/// (via [`instr_bodies`]), including `FnDef` boundaries, checking each `FnDef`'s
-/// own table. Drives the mic@3 wire-version derivation in `emit_mic3`: a module
-/// with every table empty stays byte-for-byte v0x02, so pipeline-produced
-/// modules (which never populate a table until the S3 slice) are unaffected.
-#[cfg(feature = "std-surface")]
-fn instrs_have_scoped_value_types(instrs: &[Instr]) -> bool {
-    for i in instrs {
-        if let Instr::FnDef { value_types, .. } = i {
-            if !value_types.is_empty() {
-                return true;
-            }
-        }
-        for body in instr_bodies(i) {
-            if instrs_have_scoped_value_types(body) {
-                return true;
-            }
-        }
-    }
-    false
-}
-
 #[derive(Debug, Clone)]
 pub struct IRModule {
     pub instrs: Vec<Instr>,
@@ -1182,6 +1161,9 @@ pub struct IRModule {
     /// export must not treat these as this module's own foreign symbols.
     #[cfg(feature = "std-surface")]
     pub imported_extern_names: Option<std::collections::BTreeSet<String>>,
+    /// The length of each `bytes[N]` buffer at its accesses (not serialised).
+    #[cfg(feature = "std-surface")]
+    pub byte_index: byte_index::ByteIndexTable,
 }
 
 impl IRModule {
@@ -1217,6 +1199,8 @@ impl IRModule {
             struct_field_types: std::collections::BTreeMap::new(),
             #[cfg(feature = "std-surface")]
             imported_extern_names: Some(std::collections::BTreeSet::new()),
+            #[cfg(feature = "std-surface")]
+            byte_index: byte_index::ByteIndexTable::new(),
         }
     }
 
@@ -1256,27 +1240,6 @@ impl IRModule {
         // `FnDef.value_types`) via `canonical_array_type_in`, never here.
         canonical_array_type_in(&self.instrs, &self.value_types, vid)
     }
-
-    /// Step D (S2b) — the mic@3 wire-version predicate. Does ANY SSA scope in
-    /// this module carry a non-empty aggregate `value_types` table (the module
-    /// table or any `FnDef`'s, at any nesting depth)? `emit_mic3` calls this
-    /// ONCE before writing the header: `true` selects the v0x03 layout (which
-    /// serializes the tables in co-located sections), `false` keeps the
-    /// byte-for-byte legacy v0x02 layout. The signature is unconditional so the
-    /// wire path compiles in every feature configuration; under
-    /// `not(feature = "std-surface")` there is no `value_types` field to carry a
-    /// type at all, so the answer is trivially `false` and every module emits
-    /// v0x02 exactly as before.
-    pub(crate) fn has_scoped_value_types(&self) -> bool {
-        #[cfg(feature = "std-surface")]
-        {
-            !self.value_types.is_empty() || instrs_have_scoped_value_types(&self.instrs)
-        }
-        #[cfg(not(feature = "std-surface"))]
-        {
-            false
-        }
-    }
 }
 
 impl Default for IRModule {
@@ -1306,7 +1269,7 @@ pub fn prepare_ir_for_backend(module: &mut IRModule) -> Result<(), IrVerifyError
 /// Placeholder MLIR lowering stub for testing.
 ///
 /// This is a stub that produces a minimal MLIR module skeleton. Real MLIR
-/// lowering is provided by the `mlir-lowering` feature and `mind-runtime`.
+/// lowering is provided by the `mlir-lowering` feature and the commercial MIND runtime.
 #[cfg(feature = "mlir")]
 pub fn lower_placeholder(input: &str) -> String {
     format!(

@@ -226,19 +226,6 @@ fn good() -> i64 {
 "#,
         ),
         (
-            "nested function capture",
-            r#"
-struct R { xs: [i64; 1] }
-fn outer(x: i64) -> i64 {
-    fn inner() -> i64 {
-        let r: R = R { xs: [x] };
-        return r.xs[0];
-    }
-    return inner();
-}
-"#,
-        ),
-        (
             "foreach integer fact",
             r#"
 struct R { xs: [i64; 1] }
@@ -279,6 +266,25 @@ fn good() -> i64 {
         let errors = array_field_errors(source);
         assert!(errors.is_empty(), "{label} was falsely refused: {errors:?}");
     }
+
+    // A function inside a function does not see the names of the one around it: refused.
+    let capture = r#"
+struct R { xs: [i64; 1] }
+fn outer(x: i64) -> i64 {
+    fn inner() -> i64 {
+        let r: R = R { xs: [x] };
+        return r.xs[0];
+    }
+    return inner();
+}
+"#;
+    let refused = parser::parse(capture).expect_err("the capture is refused");
+    assert!(
+        refused.iter().any(|error| error
+            .message
+            .contains("a function inside a function does not see")),
+        "nested function capture: {refused:?}"
+    );
 }
 
 #[test]

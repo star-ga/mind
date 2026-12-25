@@ -192,7 +192,10 @@ uses one reading for all rows:
   A block has the value of its final expression. A function returns the value of `return` or of the final expression
   of its body, and a call has the value that the called function returns; a function expression is a function that
   a call of its value runs. A `let` binds its pattern to the value, and a `const` name denotes the value of its
-  initializer. Arguments are evaluated in the caller, then bound to the parameters (`conformance.md`). `abs` is the
+  initializer. Constants stand in any order. A constant that is defined through itself, directly or through other
+  constants of its file, has no value: a file with code that reads it is refused (E2001). When no code of the file
+  reads it, `mindc check` refuses some forms (E2001), such as `const A: i64 = A + 1`, and gives a warning for the
+  others. Arguments are evaluated in the caller, then bound to the parameters (`conformance.md`). `abs` is the
   absolute value and `assert` aborts only on `false` (`stdlib.md`).
 - Values that the text does not give, so every row that needs one has `-` in `exit`: the value of an `as` cast; a `bool`
   as an integer; a literal with `_` in its digits (the grammar allows `_`, no sentence gives its value); the element

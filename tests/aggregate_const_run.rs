@@ -120,7 +120,7 @@ fn set99(x: Item) -> i64 {
 // Copying the fixed-array container preserves the identity of its record
 // elements. The mutation is observed through the original container.
 fn record_alias_identity() -> i64 {
-    let original = Item { value: 42 };
+    let original = Item { value: 42, tag: 0 };
     let a: [Item; 1] = [original];
     let b = a;
     set99(b[0]);
@@ -139,10 +139,10 @@ fn bag_alias_identity() -> i64 {
 // Replacing an element changes the copied container only; it does not mutate
 // the original record reference stored at the same position.
 fn array_container_copy() -> i64 {
-    let original = Item { value: 42 };
+    let original = Item { value: 42, tag: 0 };
     let a: [Item; 1] = [original];
     let mut b = a;
-    b[0] = Item { value: 99 };
+    b[0] = Item { value: 99, tag: 0 };
     return a[0].value;
 }
 "#;

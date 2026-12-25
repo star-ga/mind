@@ -1,0 +1,217 @@
+// Author: STARGA Inc.
+// New memory is zero: each way to get a block or to make one larger. A case fills
+// and frees blocks of the same size first, then takes a block and counts the bytes
+// that are not zero. main prints one line for each case: 1000 x the number of the
+// case + the count (999 at most). The control writes 7 into one new byte and must
+// count 1.
+
+// Six blocks of n bytes are full of 90 when they go back to the allocator. The list
+// of their addresses has a size of its own, so that no case takes its block.
+fn leave_full_blocks(n: i64) -> i64 {
+    let slots: i64 = __mind_alloc(2048);
+    let mut k: i64 = 0;
+    while k < 6 {
+        let p: i64 = __mind_alloc(n);
+        fill(p, 0, n);
+        __mind_store_i64(slots + k * 8, p);
+        k = k + 1;
+    }
+    k = 0;
+    while k < 6 {
+        let q: i64 = __mind_load_i64(slots + k * 8);
+        let freed: i64 = __mind_free(q);
+        k = k + 1;
+    }
+    return __mind_free(slots);
+}
+
+fn fill(p: i64, from: i64, to: i64) -> i64 {
+    let mut i: i64 = from;
+    while i < to {
+        __mind_store_i8(p + i, 90);
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn count(p: i64, from: i64, to: i64) -> i64 {
+    let mut n: i64 = 0;
+    let mut i: i64 = from;
+    while i < to {
+        if __mind_load_i8(p + i) != 0 {
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    return n;
+}
+
+fn new_block(n: i64) -> i64 {
+    leave_full_blocks(n);
+    let p: i64 = __mind_alloc(n);
+    let bad: i64 = count(p, 0, n);
+    fill(p, 0, n);
+    __mind_free(p);
+    return bad;
+}
+
+// A block grows step by step; every new part is zero, and the old part stays.
+fn grown(start: i64, step: i64, last: i64) -> i64 {
+    leave_full_blocks(start);
+    leave_full_blocks(last);
+    let mut p: i64 = __mind_realloc(0, start);
+    let mut bad: i64 = count(p, 0, start);
+    let mut have: i64 = start;
+    while have < last {
+        fill(p, 0, have);
+        let next: i64 = have + step;
+        p = __mind_realloc(p, next);
+        bad = bad + count(p, have, next) + have - count(p, 0, have);
+        have = next;
+    }
+    __mind_free(p);
+    return bad;
+}
+
+// A block becomes smaller and then larger again: the part between is new.
+fn shrunk(full: i64, small: i64, again: i64) -> i64 {
+    let mut p: i64 = __mind_alloc(full);
+    fill(p, 0, full);
+    p = __mind_realloc(p, small);
+    p = __mind_realloc(p, again);
+    let bad: i64 = count(p, small, again) + small - count(p, 0, small);
+    __mind_free(p);
+    return bad;
+}
+
+fn zero_bytes_small() -> i64 {
+    leave_full_blocks(24);
+    let p = bytes[24].zero();
+    return count(p, 0, 24);
+}
+
+fn zero_bytes_large() -> i64 {
+    leave_full_blocks(4096);
+    let p = bytes[4096].zero();
+    return count(p, 0, 4096);
+}
+
+fn map_spare() -> i64 {
+    leave_full_blocks(64);
+    let mut m: map<i64, i64> = {};
+    let mut i: i64 = 0;
+    while i < 5 {
+        m.insert(i + 1, 1);
+        i = i + 1;
+    }
+    let record: i64 = m;
+    let keys: i64 = __mind_load_i64(record);
+    let vals: i64 = __mind_load_i64(record + 8);
+    let cap: i64 = __mind_load_i64(record + 24);
+    return count(keys, 40, cap * 8) + count(vals, 40, cap * 8) + (cap - 8) * 100;
+}
+
+fn array_spare() -> i64 {
+    leave_full_blocks(32);
+    leave_full_blocks(64);
+    leave_full_blocks(128);
+    let xs: array<i64> = [];
+    let mut i: i64 = 0;
+    while i < 9 {
+        xs.push(1);
+        i = i + 1;
+    }
+    let record: i64 = xs;
+    let cap: i64 = __mind_load_i64(record + 16);
+    return count(__mind_load_i64(record), 72, cap * 8) + (cap - 16) * 100;
+}
+
+fn text_spare() -> i64 {
+    leave_full_blocks(16);
+    leave_full_blocks(32);
+    leave_full_blocks(39);
+    let mut s: string = "";
+    let mut i: i64 = 0;
+    while i < 17 {
+        s = string_push_byte(s, 65);
+        i = i + 1;
+    }
+    let bytes: i64 = count(string_addr(s), 17, string_cap(s));
+    let t: string = string_push_str(s, "0123456789abcdef");
+    return bytes + count(string_addr(t), 33, string_cap(t)) + (string_cap(t) - 64) * 100;
+}
+
+fn counted(n: i64) -> i64 {
+    leave_full_blocks(n * 8);
+    let p: i64 = __mind_vec_zeroed(n);
+    let bad: i64 = count(p, 0, n * 8);
+    __mind_free(p);
+    return bad;
+}
+
+fn region_leaves_full_block() -> i64 {
+    return region {
+        let p: i64 = __mind_alloc(72);
+        fill(p, 0, 72);
+        count(p, 0, 72) - 72
+    };
+}
+
+fn region_new_block() -> i64 {
+    return region {
+        let q: i64 = __mind_alloc(72);
+        count(q, 0, 72)
+    };
+}
+
+// The room of a block of 50 bytes can hold 56: the bytes after the 50 are new too.
+fn small_rest() -> i64 {
+    leave_full_blocks(56);
+    let mut p: i64 = __mind_alloc(50);
+    p = __mind_realloc(p, 56);
+    return count(p, 0, 56);
+}
+
+fn show(case: i64, bad: i64) -> i64 {
+    let shown: i64 = if bad > 999 {
+        999
+    } else {
+        bad
+    };
+    print(case * 1000 + shown);
+    return 0;
+}
+
+fn control() -> i64 {
+    let p: i64 = __mind_alloc(40);
+    __mind_store_i8(p + 39, 7);
+    return count(p, 0, 40);
+}
+
+fn main() -> i64 {
+    show(1, control());
+    show(2, new_block(24));
+    show(3, new_block(200));
+    show(4, new_block(1024));
+    show(5, new_block(1025));
+    show(6, new_block(4096));
+    show(7, new_block(1048576));
+    show(8, grown(5, 3, 65));
+    show(9, grown(24, 40, 1504));
+    show(10, grown(1000, 3000, 40000));
+    show(11, grown(100000, 300000, 1000000));
+    show(12, shrunk(4000, 100, 3000));
+    show(13, shrunk(56, 50, 56));
+    show(14, shrunk(1000000, 300001, 900000));
+    show(15, shrunk(3000, 2000, 2005));
+    show(16, zero_bytes_small());
+    show(17, zero_bytes_large());
+    show(18, array_spare());
+    show(19, text_spare());
+    show(20, counted(6));
+    show(21, counted(1000));
+    show(22, region_leaves_full_block() + region_new_block());
+    show(23, map_spare());
+    show(24, small_rest());
+    return 0;
+}

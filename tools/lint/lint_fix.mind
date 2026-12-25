@@ -141,7 +141,7 @@ fn lint_fix_file(w: i64, i: i64) -> i64 {
     1
 }
 
-// The findings that stay, over the files as they are now.
+// The findings that stay, over the files as they are now. A note is none of them.
 fn lint_fix_remaining(w: i64) -> i64 {
     let mut i: i64 = 0;
     let mut n: i64 = 0;
@@ -160,7 +160,10 @@ fn lint_fix_no_fix(w: i64, i: i64, found: i64) -> i64 {
     let mut k: i64 = 0;
     let mut n: i64 = 0;
     while k < lint_len(found) {
-        n = n + 1 - lint_rule_can_fix(cx, lint_at(found, k));
+        let d: i64 = lint_at(found, k);
+        if lint_rule_can_fix(cx, d) == 0 && lint_find_is_note(d) == 0 {
+            n = n + 1;
+        }
         k = k + 1;
     }
     n

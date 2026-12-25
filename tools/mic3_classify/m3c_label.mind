@@ -1,0 +1,68 @@
+// tools/mic3_classify/m3c_label.mind — a text of the MAP epilogue of an artifact, and
+// the determinism label among them. It is a claim: this module reads it and checks
+// nothing. The framing of the MAP was checked by m3r_tail (cell 36 of the
+// module), so the walk here cannot leave it.
+
+import m3r_mem;
+import m3r_wire;
+import m3r_text;
+
+fn m3c_same(p: i64, n: i64, lit: String) -> i64 {
+    if m3r_cmp(p, n, lit.addr, lit.len) == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+// Address of the length-prefixed bytes at the cursor; `out` gets their length.
+fn m3c_span(c: i64, out: i64) -> i64 {
+    let n: i64 = m3r_uleb(c);
+    let at: i64 = m3r_g(c, 0) + m3r_g(c, 2);
+    m3r_s(c, 2, m3r_g(c, 2) + n);
+    m3r_s(out, 0, n);
+    return at;
+}
+
+// The text of `key` in the MAP: 1 and [ address | length ] in `out`, or 0 when the
+// artifact has no text under it.
+pub fn m3c_map_text(c: i64, key: String, out: i64) -> i64 {
+    if m3r_g(c, 36) < 0 || m3r_err(c) != 0 {
+        return 0;
+    }
+    let size: i64 = m3r_cells(c, 1);
+    let end: i64 = m3r_g(c, 2);
+    let mut found: i64 = 0;
+    m3r_s(c, 2, m3r_g(c, 32) + 1);
+    let n: i64 = m3r_uleb(c);
+    let mut i: i64 = 0;
+    while i < n {
+        let name: i64 = m3c_span(c, size);
+        let hit: i64 = m3c_same(name, m3r_g(size, 0), key);
+        let tag: i64 = m3r_u8(c);
+        if tag == 1 {
+            m3r_uleb(c)
+        } else {
+            let p: i64 = m3c_span(c, size);
+            if hit == 1 && tag == 0 {
+                m3r_s(out, 0, p);
+                m3r_s(out, 1, m3r_g(size, 0));
+                found = 1;
+            }
+        }
+        i = i + 1;
+    }
+    m3r_s(c, 2, end);
+    return found;
+}
+
+// 1 deterministic, 0 nondeterministic, -1 no such label or another value.
+pub fn m3c_stored(c: i64) -> i64 {
+    let text: i64 = m3r_cells(c, 2);
+    if m3c_map_text(c, "evidence_chain.determinism", text) == 0 {
+        return 0 - 1;
+    }
+    if m3c_same(m3r_g(text, 0), m3r_g(text, 1), "deterministic") == 1 {
+        return 1;
+    }
+    return m3c_same(m3r_g(text, 0), m3r_g(text, 1), "nondeterministic") - 1;
+}

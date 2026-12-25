@@ -4,7 +4,11 @@
 //
 // What the front must read, one group for each fault that a reading of it found.
 
+import front_buf;
+import front_state;
+import front_nodes;
 import front_kinds;
+import front_stmt;
 import front_case;
 
 // A bare value of a field is text up to the line end or the `}`: a quote or `/*` in it opens
@@ -30,9 +34,33 @@ fn field_cases(t: i64) -> i64 {
     says(t, "invariant i { d: 5\" // }\n", "offset 25: unterminated invariant block")
 }
 
+// The parse of the loop `a` gives it the exclusive end `want`; no comparison of trees reads that node.
+pub fn range_end_is(t: i64, a: String, want: i64) -> i64 {
+    let x: i64 = __mind_load_i64(t);
+    st_open(x, a.addr, a.len);
+    let items: i64 = parse_source(x);
+    let mut good: i64 = 0;
+    if st_err(x) == 0 {
+        let end: i64 = node_c(x, ivec_get(items, 0));
+        let mut value: i64 = node_a(x, end);
+        if node_is(x, end, nk_neg()) == 1 {
+            value = 0 - node_a(x, value);
+        }
+        if value - want == 0 {
+            good = 1;
+        }
+    }
+    let other: String = "another end";
+    case_result(t, good, a.addr, a.len, other.addr, other.len)
+}
+
 fn range_cases(t: i64) -> i64 {
     says(t, "for i in 0..=..3 {}", "offset 13: unexpected `.`, expected an expression");
     says(t, "for i in a..=..-1 {}", "offset 13: unexpected `.`, expected an expression");
+    range_end_is(t, "for i in 0..=3 {}", 4);
+    range_end_is(t, "for i in 0..=9223372036854775808 {}", 0 - 9223372036854775807);
+    range_end_is(t, "for i in 0..=18446744073709551614 {}", 0 - 1);
+    range_end_is(t, "for i in 0..=-9223372036854775808 {}", 0 - 9223372036854775807);
     same_tree(t, "for i in 0..=3 {}", "for i in 0 ..= 3 {}");
     other_tree(t, "for i in 0..=3 {}", "for i in 0..3 {}")
 }
@@ -66,16 +94,17 @@ fn limit_cases(t: i64) -> i64 {
     limit_at(t, "const C:   i64 = 1", 11);
     limit_at(t, "extern const C:   i64", 18);
     at_most(t, "let y = ", "(", "1", ")", 256);
+    at_most(t, "let y = ", "{ ", "1", " }", 256);
     at_most(t, "let a: ", "&", "i64 = 1", "", 256);
-    at_most(t, "", "{\n", "g()", "}", 127);
+    at_most(t, "", "{\ng();", "g()", "}", 127);
     at_most(t, "", "if a { g() } else ", "{ g() }", "", 255);
     at_most(t, "let y = a", " + a", "", "", 200);
     at_most(t, "let y = a", ".b()", "", "", 201);
     at_most(t, "match x {", "1 => 1, ", "}", "", 201);
-    deep_equal(t, "a[{ ", " }] = 1", 40);
-    deep_equal(t, "a[{ ", " }] += 1", 40);
-    deep_equal(t, "a({ ", " }).b *= 1", 40);
-    deep_equal(t, "for i in 0..{ ", " } { }", 40);
+    deep_equal(t, "a[{ g(); ", " }] = 1", 40);
+    deep_equal(t, "a[{ g(); ", " }] += 1", 40);
+    deep_equal(t, "a({ g(); ", " }).b *= 1", 40);
+    deep_equal(t, "for i in 0..{ g(); ", " } { }", 40);
     wrong_calls(t);
     many_parts(t, "", "a /* b;\n", "", 1);
     many_parts(t, "invariant i {\n", "d: x /* b\n", "}\n", 0);
@@ -107,6 +136,16 @@ fn part_cases(t: i64) -> i64 {
     other_tree(t, "assert(a, b\"key\")", "assert(a, b\"kez\")");
     other_tree(t, "assert(a, b\"key\")", "assert(a, b\"xey\")");
     same_tree(t, "fn f(a: (T,)) { }", "fn f(a: (T)) { }");
+    same_tree(t, "fn f() { match k { 1 => { a = 2 }, _ => { } }\n -r }", "fn f() { match k { 1 => { a = 2 }, _ => { } }; -r }");
+    // A line end in an index is a blank.
+    same_tree(t, "fn f() { a[\n 1\n ] }", "fn f() { a[1] }");
+    same_tree(t, "let a = { c; b(); }", "let a = { c; b() }");
+    // A `match` or a block that is a statement ends at its `}`: `-a` on the next line is a value.
+    same_tree(t, "match a { b => 1 }\n-a", "match a { b => 1 };\n-a");
+    same_tree(t, "{ b }\n&a", "{ b };\n&a");
+    other_tree(t, "match a { b => 1 }\n-a", "match a { b => 1 } -a");
+    same_tree(t, "match a { b => 1 }\n+ a", "match a { b => 1 } + a");
+    same_tree(t, "let c = match a { b => 1 }\n-a", "let c = match a { b => 1 } - a");
     other_tree(t, "match a { (b,) => 1 }", "match a { (b) => 1 }");
     other_tree(t, "match a { -5 => 1 }", "match a { 18446744073709551611 => 1 }");
     other_tree(t, "invariant A { }\ninvariant A_b { }\nlet v = A.b_c(1)", "invariant A { }\ninvariant A_b { }\nlet v = A_b.c(1)");
@@ -150,8 +189,8 @@ fn name_cases(t: i64) -> i64 {
 
 // A pair of quotes of one line hides `//` in a bare value, as in the host. A lone quote does not.
 fn quote_cases(t: i64) -> i64 {
-    // Only `//` is hidden: the `}` between the quotes still ends the value, as in the host.
-    says(t, "invariant I {\n a: x\"//}\"\n }", "offset 27: expected '\"', found None");
+    // The text ends at its `}`, so the quote before it is a lone one and `//` is a comment, as in the host.
+    same_tree(t, "invariant I {\n a: x\"//}\"\n }", "invariant I {\n a: x\"\n }");
     kind_count(t, "invariant I {\n a: x \"//\" } invariant J {\n chk(x: i64) { x }\n }", nk_invariant_block(), 2);
     kind_count(t, "invariant I {\n a: x \"\\\" //\" } invariant J { }", nk_invariant_block(), 2);
     kind_count(t, "invariant I {\n a: x \" // } invariant J {\n }", nk_invariant_block(), 1);
@@ -160,7 +199,71 @@ fn quote_cases(t: i64) -> i64 {
     same_tree(t, "invariant I { a: x \"y\" \"z // c\n }", "invariant I { a: x \"y\" \"z\n }")
 }
 
+// `let P { x, y } = p;` takes the fields of a record.
+fn record_cases(t: i64) -> i64 {
+    kind_count(t, "let P { x, y: _ } = p;", nk_match(), 1);
+    kind_count(t, "let mut a.P { x: Q { y } } = f(1)", nk_match(), 1);
+    kind_count(t, "let p: i64 = { a; 1 }", nk_match(), 0);
+    same_tree(t, "let P{x,}=p", "let P { x } = p;");
+    other_tree(t, "let P { x } = p", "let P { x: y } = p");
+    other_tree(t, "let P { x } = p", "let Q { x } = p");
+    says(t, "let P { x } p", "offset 12: expected '=', found Some('p')");
+    says(t, "let P { 1 } = p", "offset 8: expected field name in struct-variant pattern")
+}
+
+// The lines behind an `if` with no `else` are no part of it.
+fn end_of_if_cases(t: i64) -> i64 {
+    same_tree(t, "let b = {\n if c { a = 4; }\n -a\n}", "let b = {\n if c { a = 4; };\n -a\n}");
+    same_tree(t, "let b = {\n if c { a = 4; }\n else { a = 5; }\n -a\n}", "let b = {\n if c { a = 4; } else { a = 5; }\n -a\n}")
+}
+
+// `assert!(c)` was read as `assert !(c)`, so an assert of a false condition passed.
+fn assert_cases(t: i64) -> i64 {
+    says(t, "assert!(a)", "offset 6: `assert!(..)` is not an assert of MIND: write `assert cond` or `assert(cond, \"message\")`, and `assert !(cond)` for the opposite");
+    says(t, "assert! \t(a, \"m\")", "offset 6: `assert!(..)` is not an assert of MIND: write `assert cond` or `assert(cond, \"message\")`, and `assert !(cond)` for the opposite");
+    says(t, "fn f(a: bool) { assert!(a); }", "offset 22: `assert!(..)` is not an assert of MIND: write `assert cond` or `assert(cond, \"message\")`, and `assert !(cond)` for the opposite");
+    says(t, "assert !(a)", "ok");
+    says(t, "assert !a", "ok");
+    says(t, "assert!a", "ok");
+    says(t, "assert(!(a))", "ok");
+    says(t, "assert a, m", "offset 10: an assert's second operand must be a string message: `assert(cond, \"message\")`; a failed assert always aborts");
+    says(t, "assert a, 1;", "offset 10: an assert's second operand must be a string message: `assert(cond, \"message\")`; a failed assert always aborts");
+    says(t, "assert a,\n  m", "offset 12: an assert's second operand must be a string message: `assert(cond, \"message\")`; a failed assert always aborts");
+    says(t, "assert a,", "ok");
+    says(t, "assert a, ;", "ok");
+    says(t, "fn f(a: bool) { assert a, }", "ok");
+    same_tree(t, "assert !(a)", "assert  ! (a)")
+}
+
+// `break P { .. }` was `break` and a literal that no program reaches.
+fn jump_cases(t: i64) -> i64 {
+    says(t, "while a { break P { b: 1 } }", "offset 16: `break` takes no value: the literal behind it on the same line would be lost; put `;` or a new line behind the word");
+    says(t, "while a { continue m.P { } }", "offset 19: `continue` takes no value: the literal behind it on the same line would be lost; put `;` or a new line behind the word");
+    says(t, "match a { 1 => break E::V { b: 1 }, _ => 2 }", "offset 21: `break` takes no value: the literal behind it on the same line would be lost; put `;` or a new line behind the word");
+    says(t, "while a { break; P { b: 1 } }", "ok");
+    says(t, "while a { break\n P { b: 1 } }", "ok");
+    says(t, "while a { if b { break } else { c } }", "ok");
+    says(t, "while a { break loop { b } }", "ok");
+    says(t, "while a { break region { b } }", "ok");
+    says(t, "while a { break }\nP { b: 1 }", "ok");
+    same_tree(t, "while a { break; b }", "while a { break\n b }")
+}
+
+// The `;` after a signature of a trait. Once one signature has it, each of them needs it.
+fn trait_cases(t: i64) -> i64 {
+    same_tree(t, "trait T { fn m(a: i64) -> i64; fn n(a: i64) // c\n ; }", "trait T { fn m(a: i64) -> i64 fn n(a: i64) }");
+    says(t, "trait T { fn m(a: i64) -> i64 // c\n fn n(a: i64); }", "offset 29: insert `;` after the signature of `m`; found `fn`");
+    says(t, "trait T { fn m(a: i64); fn n(a: i64) }", "offset 36: insert `;` after the signature of `n`; found `}`");
+    says(t, "trait T { fn m(a: i64);; }", "offset 23: expected `fn` method signature in trait body");
+    says(t, "fn f() { trait T { fn m(a: i64); } }", "offset 31: expected `fn` method signature in trait body")
+}
+
 pub fn front_cases(t: i64) -> i64 {
+    assert_cases(t);
+    record_cases(t);
+    end_of_if_cases(t);
+    jump_cases(t);
+    trait_cases(t);
     quote_cases(t);
     field_cases(t);
     range_cases(t);

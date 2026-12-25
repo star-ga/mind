@@ -1,0 +1,213 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! The fact of a method call, a field and a `?`.
+
+use crate::ast::{Literal, Node};
+
+use super::facts::{Decls, Env, Fact, join};
+use super::kinds::Num;
+use super::slots::holds_local;
+
+/// Collection methods whose result is one element (a map's value).
+const ELEMENT_METHODS: &[&str] = &["get", "get_str", "last", "pop"];
+
+/// Collection methods whose result is a count, a flag, an address or the
+/// collection handle: never one element.
+const SCALAR_COLLECTION_METHODS: &[&str] = &[
+    "len",
+    "length",
+    "cap",
+    "addr",
+    "is_empty",
+    "contains",
+    "contains_key",
+    "contains_key_str",
+    "has",
+    "push",
+    "set",
+    "add",
+    "insert",
+    "free",
+];
+
+/// Collection methods whose result is a count or a flag, never a handle:
+/// the result of one on a parameter declared a collection, whatever a call
+/// stores into it.
+const COUNT_METHODS: &[&str] = &[
+    "len",
+    "length",
+    "cap",
+    "is_empty",
+    "contains",
+    "contains_key",
+    "contains_key_str",
+    "has",
+];
+
+/// Fields of the std `String` record, all `i64`.
+const STRING_RECORD_FIELDS: &[&str] = &["addr", "len", "cap", "length"];
+
+impl Decls {
+    pub(super) fn method_fact(
+        &self,
+        receiver: &Node,
+        method: &str,
+        args: &[Node],
+        env: &Env,
+        depth: usize,
+    ) -> Fact {
+        // Lowering resolves the method by the parameter's declared type, so a
+        // value stored into the parameter that its type does not hold does
+        // not change what a count or a flag of the collection is.
+        if let Node::Lit(Literal::Ident(name), span) = receiver {
+            let shape = self.local(name, *span, env).and_then(|b| b.shape.as_ref());
+            if matches!(shape, Some(Fact::Elems(_) | Fact::Map(..)))
+                && COUNT_METHODS.contains(&method)
+                && shape.is_none_or(|of| self.impl_of_list(of, method).is_none())
+            {
+                return count(method);
+            }
+        }
+        let receiver_fact = self.fact_at(receiver, env, depth);
+        if let Some(own) = self.impl_of_list(&receiver_fact, method) {
+            return self.call_fact(&own, &|| vec![receiver_fact.clone()], env);
+        }
+        if let Some(own) = self.own_of_other_number(&receiver_fact, method, args) {
+            let given = || {
+                let args = args.iter().map(|a| self.fact_at(a, env, depth));
+                std::iter::once(receiver_fact.clone()).chain(args).collect()
+            };
+            return self.call_fact(&own, &given, env);
+        }
+        match &receiver_fact {
+            Fact::Vec(element) if ELEMENT_METHODS.contains(&method) => {
+                return self.contradicted.element((**element).clone());
+            }
+            // A tensor, whose methods give a number or a tensor.
+            Fact::Elems(element) if **element == Fact::Never => return Fact::NUMBER,
+            Fact::Elems(element) | Fact::Map(element, _) if method != "clone" => {
+                return if ELEMENT_METHODS.contains(&method) {
+                    self.contradicted.element((**element).clone())
+                } else if SCALAR_COLLECTION_METHODS.contains(&method) {
+                    // The handle of a collection that some call gives a string is one too.
+                    match **element == Fact::MaybeStr && !COUNT_METHODS.contains(&method) {
+                        true => Fact::MaybeStr,
+                        false => count(method),
+                    }
+                } else {
+                    Fact::Unknown
+                };
+            }
+            Fact::Sum(ok, err, _) => match method {
+                "unwrap" | "expect" => return (**ok).clone(),
+                "unwrap_or" => {
+                    let other = args.first().map(|a| self.fact_at(a, env, depth));
+                    return join((**ok).clone(), other.unwrap_or(Fact::Unknown));
+                }
+                "unwrap_err" => return (**err).clone(),
+                "is_some" | "is_none" | "is_ok" | "is_err" => return count(method),
+                _ => {}
+            },
+            // A zero-argument accessor named like a field reads it, without such a method.
+            Fact::Record(owner)
+                if args.is_empty() && !self.has_method_over_field(owner, method) =>
+            {
+                if let Some(fact) = self.declared_field_fact(owner, method) {
+                    return fact;
+                }
+            }
+            _ => {}
+        }
+        if let Some(fact) = self.std_method_fact(receiver, &receiver_fact, method, env) {
+            return fact;
+        }
+        match self.method_callee(receiver, &receiver_fact, method, env) {
+            Some(callee) if self.call_ret(&callee).is_some() => {
+                let args = || {
+                    let args = args.iter().map(|a| self.fact_at(a, env, depth));
+                    // The name of a type is no argument.
+                    let of_type = matches!(receiver_fact, Fact::Unknown | Fact::Any);
+                    let first = (!of_type).then(|| receiver_fact.clone());
+                    first.into_iter().chain(args).collect()
+                };
+                self.call_fact(&callee, &args, env)
+            }
+            // No function has this name: a copy has the type of the value.
+            _ if method == "clone" => receiver_fact,
+            None if matches!(receiver_fact, Fact::NotStr(_) | Fact::MaybeStr | Fact::Any) => {
+                receiver_fact
+            }
+            // The runtime library supplies `trim`; the build refuses any other name.
+            Some(_) if receiver_fact == Fact::STR && method == "trim" => Fact::STR,
+            _ => Fact::Unknown,
+        }
+    }
+
+    pub(super) fn field_fact(&self, receiver: &Node, field: &str, env: &Env, depth: usize) -> Fact {
+        // `Enum.Variant` (a dotted variant access) is an enum value.
+        if let Node::Lit(Literal::Ident(name), _) = receiver {
+            if !env.contains_key(name) && self.knows_enum(name) {
+                return self.enum_fact(name).unwrap_or(Fact::Unknown);
+            }
+        }
+        match self.fact_at(receiver, env, depth) {
+            Fact::Record(owner) => self
+                .declared_field_fact(&owner, field)
+                .unwrap_or(Fact::Unknown),
+            Fact::Vec(_) => (self.declared_field_fact("Vec", field)).unwrap_or(Fact::Unknown),
+            Fact::Str(_) if STRING_RECORD_FIELDS.contains(&field) => count(field),
+            Fact::Elems(_) | Fact::Map(..) if field == "length" || field == "len" => count(field),
+            Fact::Tuple(facts, _) => field
+                .parse::<usize>()
+                .ok()
+                .and_then(|i| facts.get(i).cloned())
+                .unwrap_or(Fact::Unknown),
+            fact @ (Fact::MaybeStr | Fact::Any) => fact,
+            _ => Fact::Unknown,
+        }
+    }
+
+    /// The fact of `inner?`: the payload of the `Result<T, E>` / `Option<T>`.
+    pub(super) fn try_fact(&self, inner: &Node, env: &Env, depth: usize) -> Fact {
+        let payload = match self.fact_at(inner, env, depth) {
+            Fact::Sum(ok, ..) => *ok,
+            _ => Fact::Unknown,
+        };
+        if payload != Fact::NUMBER {
+            return payload;
+        }
+        let escaped = match inner {
+            Node::Call { callee, .. } if !holds_local(env, callee) => {
+                self.returns_escaped(callee, env)
+            }
+            Node::MethodCall {
+                receiver, method, ..
+            } => {
+                let fact = self.fact_at(receiver, env, depth);
+                match self.std_beside_own(receiver, &fact, method, env) {
+                    Some(function) => self.std_returns_escaped(&function),
+                    None => self
+                        .method_callee(receiver, &fact, method, env)
+                        .is_some_and(|c| self.returns_escaped(&c, env)),
+                }
+            }
+            _ => false,
+        };
+        match escaped {
+            true => Fact::MaybeStr,
+            false => payload,
+        }
+    }
+}
+
+/// The number that the method or the field `name` of a value of the language gives.
+fn count(name: &str) -> Fact {
+    Fact::number(match name {
+        "len" | "length" | "cap" | "addr" => Num::Is("i64"),
+        "is_empty" | "contains" | "contains_key" | "contains_key_str" | "has" | "is_some"
+        | "is_none" | "is_ok" | "is_err" => Num::Is("bool"),
+        _ => Num::Open,
+    })
+}

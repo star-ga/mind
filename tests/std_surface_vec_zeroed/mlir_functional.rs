@@ -206,3 +206,46 @@ int main(int argc, char **argv) {
         );
     }
 }
+
+/// Build and run `tests/cleared_memory_kat.mind`: every way to get a new block
+/// gives zeroed memory. On glibc a second run fills each block with a nonzero
+/// byte inside malloc and free, so an uncleared one cannot be zero by chance.
+/// The second build has the buffer checks of a hardened clang: they stop the
+/// program when the runtime clears more than the size that it asked for.
+#[test]
+fn new_memory_is_zero_for_every_allocator() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let src = tmp.path().join("kat.mind");
+    let kat = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cleared_memory_kat.mind");
+    std::fs::copy(&kat, &src).expect("copy cleared_memory_kat.mind");
+    // Case 1 is the control: it finds the one byte that it wrote.
+    let want: String = (1..=24)
+        .map(|case| format!("{}\n", case * 1000 + i64::from(case == 1)))
+        .collect();
+    for (name, clang_adds) in [("plain", ""), ("hardened", "#+-D_FORTIFY_SOURCE=3")] {
+        let bin = tmp.path().join(format!("{name}.bin"));
+        let out = Command::new(mindc_bin())
+            .env("CCC_OVERRIDE_OPTIONS", clang_adds)
+            .env("MINDC_RUNTIME_OBJ_CACHE", "0")
+            .args(["build", "--backend", "mlir", "--out"])
+            .arg(&bin)
+            .arg(&src)
+            .output()
+            .expect("build cleared_memory_kat");
+        if !crate::common::gate::compiled("std_surface_vec_zeroed", &out) {
+            return;
+        }
+        for tunables in ["", "glibc.malloc.perturb=170"] {
+            let run = Command::new(&bin)
+                .env("GLIBC_TUNABLES", tunables)
+                .output()
+                .expect("run cleared_memory_kat");
+            assert_eq!(run.status.code(), Some(0), "{name}, `{tunables}`: exit");
+            assert_eq!(
+                String::from_utf8_lossy(&run.stdout),
+                want,
+                "{name}, `{tunables}`: 1000 x case + count of nonzero bytes"
+            );
+        }
+    }
+}

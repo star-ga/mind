@@ -22,7 +22,7 @@ The architecture diagram in [`../assets/diagrams/architecture.svg`](../assets/di
 | `mind-ir`           | Core SSA structures, pattern-matching utilities, graph rewrites |
 | `mind-lowering`     | High-level → mid-level lowering, canonicalization passes        |
 | `mind-mlir`         | Emission of MLIR dialects, translation to LLVM                  |
-| `mind-runtime`      | Tensor buffer management, host/device executors                 |
+| Commercial MIND runtime | Tensor buffer management, host/device executors             |
 | `mind-cli`          | Command-line interface, REPL, and package tooling               |
 
 The root crate enables features to bring specific components into the final binary. For example `--features cpu-exec,mlir-exec` compiles both the native interpreter and MLIR JIT.
@@ -48,7 +48,7 @@ Key invariants:
 ## Backend Architecture
 
 The **NATIVE-ELF backend** (`src/native`) is the normative self-host target.
-It is determinism-by-construction: the native ELF is a pure function of the IR,
+It is determinism-by-construction: the native ELF is a pure function of the sources and the compiler,
 with no MLIR-text intermediate required on the self-host path. The pure-MIND
 front-end emits the full seeded module (21 stdlib modules + main.mind, 1 055 777 B)
 byte-identically against the Rust reference — the native-ELF self-host fixed point
@@ -58,6 +58,6 @@ The **MLIR-text backend** (`src/mlir/`) is a downstream-interchange and
 exotic-chip-reach backend. It is demoted from the self-host path but retained for
 debugging, inspection, and future pluggable commercial backends targeting exotic
 chips. "Target any chip" is implemented via a pluggable `Backend` trait; production
-GPU and accelerator backends live in the private `mind-runtime`.
+GPU and accelerator backends live in the commercial MIND runtime.
 
 For detailed discussions of the intermediate representation see [`ir-mlir.md`](ir-mlir.md); for runtime integration details refer to [`ffi-runtime.md`](ffi-runtime.md).

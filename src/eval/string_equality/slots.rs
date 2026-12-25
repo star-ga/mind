@@ -21,7 +21,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{Literal, Node};
 
-use super::facts::Fact;
+use super::facts::{CLOSURE_RECORD, Env, Fact};
+use super::kinds::Num;
+use super::parts::is_unit;
 
 /// Every declared slot of one module that a store contradicts.
 #[derive(Clone, Debug, Default)]
@@ -55,6 +57,29 @@ pub(super) struct Contradicted {
     /// for a declared binding an assignment contradicts). Sites are AST
     /// addresses of one module, so these never leave the module's analysis.
     pub(super) locals: BTreeMap<usize, Fact>,
+    /// Local binding sites that get another array than one of literals; as `locals`.
+    pub(super) moved: BTreeSet<usize>,
+    /// Sites of locals without a written type that start as a collection of one; as `locals`.
+    pub(super) typed_starts: BTreeSet<usize>,
+    /// Sites of locals without a written type that start as the number 0; as `locals`.
+    pub(super) zero_starts: BTreeSet<usize>,
+    /// Sites whose type is written only for what they are a part of: a store there only warns.
+    pub(super) derived_starts: BTreeSet<usize>,
+    /// What the walks see where no declaration gives the type, joined over the module: the result
+    /// of a function without a declared one (`f()`), also that it has no value, a name that a closure
+    /// keeps (`record.name`), and a record or an enum that a call gives a type parameter (`f<T>`).
+    pub(super) learned: BTreeMap<String, Fact>,
+    /// The types (`an `Option``, `a tuple of 2`) that a place declares and that got a value of
+    /// another shape there: no value that is declared so is proven to be one.
+    pub(super) unfit: BTreeSet<String>,
+    /// The enums with written numbers whose values a list or a map of std keeps as integers; `true`
+    /// for the number of a value (see [`super::written_numbers`]).
+    pub(super) kept: BTreeSet<(String, bool)>,
+    /// The local bindings with an integer out of a list that get another integer too, by site.
+    pub(super) mixed: BTreeSet<usize>,
+    /// The operands of `==` and `!=` that are built, by address and kind: the mark of `unfit` does
+    /// not reach them. Set for the statements of one walk; no other module reads it.
+    pub(super) built: BTreeSet<(usize, super::parts::built::Kind)>,
 }
 
 impl Contradicted {
@@ -82,12 +107,22 @@ impl Contradicted {
         grew |= absorb_map(&mut self.payloads, other.payloads);
         grew |= absorb_set(&mut self.returns, other.returns);
         grew |= absorb_set(&mut self.globals, other.globals);
+        grew |= absorb_set(&mut self.unfit, other.unfit);
+        grew |= absorb_set(&mut self.kept, other.kept);
+        grew |= absorb_set(&mut self.mixed, other.mixed);
+        grew |= absorb_set(&mut self.moved, other.moved);
+        grew |= absorb_set(&mut self.typed_starts, other.typed_starts);
+        grew |= absorb_set(&mut self.zero_starts, other.zero_starts);
+        grew |= absorb_set(&mut self.derived_starts, other.derived_starts);
         grew |= absorb_set(&mut self.escaped_records, other.escaped_records);
         for element in other.elements {
             grew |= self.add_element(element);
         }
         for (site, fact) in other.locals {
             grew |= self.add_local(site, fact);
+        }
+        for (key, fact) in other.learned {
+            grew |= self.learn(key, fact);
         }
         grew |= other.escaped_raw && !std::mem::replace(&mut self.escaped_raw, true);
         grew
@@ -101,9 +136,18 @@ impl Contradicted {
     /// gives them only to the modules that can exchange a collection with it
     /// (see `project::Summary::seed`).
     #[cfg(feature = "cross-module-imports")]
-    pub(super) fn shared(&self) -> Contradicted {
+    pub(super) fn shared(&self, pin: impl Fn(Fact) -> Option<Fact>) -> Contradicted {
+        let learned = self.learned.iter();
         Contradicted {
+            learned: learned
+                .map(|(key, fact)| (key.clone(), pin(fact.clone()).unwrap_or(Fact::Unknown)))
+                .collect(),
             locals: BTreeMap::new(),
+            mixed: BTreeSet::new(),
+            moved: BTreeSet::new(),
+            typed_starts: BTreeSet::new(),
+            zero_starts: BTreeSet::new(),
+            derived_starts: BTreeSet::new(),
             globals: BTreeSet::new(),
             elements: Vec::new(),
             ..self.clone()
@@ -116,7 +160,7 @@ impl Contradicted {
         match self.locals.get_mut(&site) {
             Some(at) => {
                 let joined = super::facts::join(at.clone(), fact);
-                let grew = joined != *at;
+                let grew = !joined.is_exactly(at);
                 *at = joined;
                 grew
             }
@@ -125,6 +169,24 @@ impl Contradicted {
                 true
             }
         }
+    }
+
+    /// Join `fact` to what is known under `key`; whether that changed.
+    pub(super) fn learn(&mut self, key: String, fact: Fact) -> bool {
+        let before = self.learned.get(&key).cloned();
+        let after = super::facts::join(before.clone().unwrap_or(Fact::Never), fact);
+        let grew = !before.is_some_and(|before| before.is_exactly(&after));
+        self.learned.insert(key, after);
+        grew
+    }
+
+    /// A string was handed to a callee that can keep it in one of `records`; with no record
+    /// type, in raw memory.
+    pub(super) fn escaped(&mut self, records: BTreeSet<String>) {
+        if records.is_empty() {
+            self.escaped_raw = true;
+        }
+        self.escaped_records.extend(records);
     }
 
     /// Record an element fact; whether it was new.
@@ -139,8 +201,8 @@ impl Contradicted {
     /// The fact of one element of a collection whose elements have `element`.
     pub(super) fn element(&self, element: Fact) -> Fact {
         let stored = self.elements.contains(&element) || self.elements.contains(&Fact::Unknown);
-        if stored && !matches!(element, Fact::MaybeStr | Fact::Never | Fact::Any) {
-            Fact::MaybeStr
+        if stored && !matches!(element, Fact::Unknown | Fact::Never | Fact::Any) {
+            element.maybe()
         } else {
             element
         }
@@ -153,12 +215,30 @@ impl Contradicted {
 /// establish ([`Fact::Unknown`]). A value is taken to hold no string only
 /// when its type is known to hold none.
 pub(super) fn holds_str(fact: &Fact) -> bool {
+    holds(fact, &|fact| {
+        matches!(
+            fact,
+            Fact::Str(_) | Fact::MaybeStr | Fact::Any | Fact::Unknown
+        )
+    })
+}
+
+/// As [`holds_str`], and some store or declaration says so: a value of a type that the pass did
+/// not establish is no reason.
+pub(super) fn may_be_str(fact: &Fact) -> bool {
+    holds(fact, &|fact| {
+        matches!(fact, Fact::Str(_) | Fact::MaybeStr | Fact::Any)
+    })
+}
+
+/// Whether `fact` or a part of it is `wanted`.
+pub(super) fn holds(fact: &Fact, wanted: &dyn Fn(&Fact) -> bool) -> bool {
     match fact {
-        Fact::Str | Fact::MaybeStr | Fact::Any | Fact::Unknown => true,
-        Fact::Elems(part) | Fact::Map(part) => holds_str(part),
-        Fact::Sum(ok, err) => holds_str(ok) || holds_str(err),
-        Fact::Tuple(parts) => parts.iter().any(holds_str),
-        Fact::Record(_) | Fact::NotStr | Fact::Never => false,
+        fact if wanted(fact) => true,
+        Fact::Elems(part) | Fact::Map(part, _) => holds(part, wanted),
+        Fact::Sum(ok, err, _) => holds(ok, wanted) || holds(err, wanted),
+        Fact::Tuple(parts, _) => parts.iter().any(|part| holds(part, wanted)),
+        _ => false,
     }
 }
 
@@ -169,14 +249,52 @@ pub(super) fn holds_str(fact: &Fact) -> bool {
 /// proven a string where a string is declared. A slot whose type is not
 /// known or not visible proves nothing, so no store contradicts it.
 pub(super) fn contradicts(declared: &Fact, value: &Fact) -> bool {
+    let part = |d: &Fact, v: &Fact| !is_unit(d) && contradicts(d, v);
     match (declared, value) {
         (Fact::Unknown | Fact::MaybeStr | Fact::Any, _) | (_, Fact::Never) => false,
-        (Fact::Str, value) => *value != Fact::Str,
-        (Fact::Elems(d), Fact::Elems(v)) | (Fact::Map(d), Fact::Map(v)) => contradicts(d, v),
-        (Fact::Tuple(ds), Fact::Tuple(vs)) => ds.iter().zip(vs).any(|(d, v)| contradicts(d, v)),
-        (Fact::Sum(d, e), Fact::Sum(v, f)) => contradicts(d, v) || contradicts(e, f),
+        // A declared unit that is no written one; as a part it says nothing about the others.
+        (Fact::Tuple(parts, _), Fact::NotStr(kind)) if parts.is_empty() => {
+            matches!(kind.0.0, Num::NoValue(_))
+        }
+        (_, value) if value.is_elsewhere() => false,
+        // A record is no string, whatever is stored there.
+        (Fact::Record(_) | Fact::Boxed(_) | Fact::Enum(..), _) => false,
+        (Fact::Vec(_) | Fact::Pointer(_) | Fact::Enums | Fact::Mixed, _) => false,
+        (Fact::Str(_), value) => *value != Fact::STR,
+        (Fact::Elems(d), Fact::Elems(v)) | (Fact::Map(d, _), Fact::Map(v, _)) => contradicts(d, v),
+        (Fact::Tuple(ds, _), Fact::Tuple(vs, _)) => ds.iter().zip(vs).any(|(d, v)| part(d, v)),
+        (Fact::Sum(d, e, _), Fact::Sum(v, f, _)) => part(d, v) || part(e, f),
         (_, value) => holds_str(value),
     }
+}
+
+/// Whether `value` is a list or a map literal without entries where `declared` is a list or a map.
+/// It stores nothing there, as `array<T>.new()` does not, so the declaration still proves the
+/// type of each entry. `{}` is an empty set or list too. An element of a tensor and of `bytes` has
+/// no type ([`Fact::Never`]) that a later store could take away, so those are left out.
+pub(super) fn stores_nothing(declared: &Fact, value: &Node) -> bool {
+    match (declared, value) {
+        (_, Node::Paren(inner, _)) => stores_nothing(declared, inner),
+        (Fact::Elems(of), _) if **of == Fact::Never => false,
+        (Fact::Elems(_), Node::ArrayLit { elements, .. }) => elements.is_empty(),
+        (Fact::Elems(_) | Fact::Map(..), Node::MapLit { entries, .. }) => entries.is_empty(),
+        _ => false,
+    }
+}
+
+/// Whether a value with `fact` is the address of a record, whose numbers are its parts.
+pub(super) fn is_record(fact: &Fact) -> bool {
+    matches!(
+        fact,
+        Fact::Record(_)
+            | Fact::Boxed(_)
+            | Fact::Vec(_)
+            | Fact::Tuple(..)
+            | Fact::Sum(..)
+            | Fact::Map(..)
+            | Fact::Enums
+            | Fact::Mixed
+    ) || matches!(fact, Fact::Elems(element) if **element != Fact::Never)
 }
 
 /// The key of struct `owner` in [`Contradicted::fields`]: its bare name, so a
@@ -194,4 +312,13 @@ pub(super) fn is_null(node: &Node) -> bool {
         Node::Paren(inner, _) => is_null(inner),
         _ => false,
     }
+}
+
+/// Is `callee` a local value that a call of this name would call? A closure is
+/// not one: its call is rewritten before this pass, so a call that still has the
+/// name of a closure is written with its module (`limits.g(1)`).
+pub(super) fn holds_local(env: &Env, callee: &str) -> bool {
+    env.get(callee).is_some_and(
+        |bound| !matches!(&bound.fact, Fact::Record(name) if name.starts_with(CLOSURE_RECORD)),
+    )
 }

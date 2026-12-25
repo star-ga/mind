@@ -61,88 +61,66 @@ pub(super) fn hides_constant(var: &str, end: &ast::Node, ir: &crate::ir::IRModul
         || crate::type_checker::nerve_walk::any(end, &reads)
 }
 
-/// Does expression `node` contain a function/method call (or any tensor
-/// builtin call) anywhere?
+/// Does `body` re-declare `var` where the step of the counter would read it?
 ///
-/// Used by the range-`for` hygiene gate: the interpreter oracle evaluates the
-/// loop's `END` bound EXACTLY ONCE (`eval` For arm, `src/eval/mod.rs`), while
-/// the byte-neutral desugar re-lowers `END` into the `while` condition
-/// submodule and therefore re-evaluates it EVERY iteration. When `END` is a
-/// pure arithmetic expression over consts/idents that are not written in the
-/// body, once-vs-per-iteration are observationally identical and the old
-/// desugar is kept verbatim. A CALL in `END` breaks that equivalence (a side
-/// effect, or a counter/observable that differs between evaluations), so the
-/// presence of a call forces the hygienic form that pre-lowers `END` once.
-///
-/// The match mirrors `lower::ast_reads_ident`'s traversal so a call buried under any
-/// expression wrapper is still detected; only genuine leaves / declarations
-/// (which cannot host a range-endpoint call) fall through to `false`.
-pub(super) fn expr_contains_call(node: &ast::Node) -> bool {
-    use ast::Node as N;
-    match node {
-        // Any call-like node: this is exactly what breaks once-vs-per-iter.
-        N::Call { .. }
-        | N::MethodCall { .. }
-        | N::CallGrad { .. }
-        | N::CallTensorSum { .. }
-        | N::CallTensorMean { .. }
-        | N::CallReshape { .. }
-        | N::CallExpandDims { .. }
-        | N::CallSqueeze { .. }
-        | N::CallTranspose { .. }
-        | N::CallIndex { .. }
-        | N::CallSlice { .. }
-        | N::CallSliceStride { .. }
-        | N::CallGather { .. }
-        | N::CallDot { .. }
-        | N::CallMatMul { .. }
-        | N::CallTensorRelu { .. }
-        | N::CallTensorRand { .. }
-        | N::CallTensorConv2d { .. }
-        | N::TensorMatmul { .. }
-        | N::TensorElemwise { .. } => true,
-        N::Lit(..) => false,
-        N::Binary { left, right, .. } | N::Logical { left, right, .. } => {
-            expr_contains_call(left) || expr_contains_call(right)
-        }
-        #[cfg(feature = "std-surface")]
-        N::Bitwise { left, right, .. } => expr_contains_call(left) || expr_contains_call(right),
-        N::Paren(inner, _)
-        | N::Neg { operand: inner, .. }
-        | N::Not { operand: inner, .. }
-        | N::Ref { inner, .. }
-        | N::As { expr: inner, .. } => expr_contains_call(inner),
-        N::Tuple { elements, .. } | N::ArrayLit { elements, .. } | N::SetLit { elements, .. } => {
-            elements.iter().any(expr_contains_call)
-        }
-        N::FieldAccess { receiver, .. } => expr_contains_call(receiver),
-        N::IndexAccess {
-            receiver, index, ..
-        } => expr_contains_call(receiver) || expr_contains_call(index),
-        N::StructLit { fields, .. } => fields.iter().any(|f| expr_contains_call(&f.value)),
-        N::MapLit { entries, .. } => entries
-            .iter()
-            .any(|(k, v)| expr_contains_call(k) || expr_contains_call(v)),
-        // Leaves / declarations / statements that cannot appear as a range
-        // endpoint expression carry no relevant call.
+/// The step `VAR = VAR + 1` runs at the end of the body, and before each `continue`. A `let` of
+/// the body itself hides the counter from the first one. A binding of a nested block, branch or
+/// arm hides it from a `continue` only where it is in scope there: the loop would step the
+/// shadow and never end.
+pub(super) fn body_redeclares(body: &[ast::Node], var: &str) -> bool {
+    body.iter().any(|stmt| lets(stmt, var)) || hidden_in_list(body, var, false)
+}
+
+fn lets(stmt: &ast::Node, var: &str) -> bool {
+    match stmt {
+        ast::Node::Let { name, .. } => name == var,
+        ast::Node::LetTuple { names, .. } => names.iter().any(|n| n == var),
         _ => false,
     }
 }
 
-/// Does a top-level statement of `body` re-declare `var`, by `let` or by a
-/// tuple `let` naming it?
-///
-/// Such a binding shadows the loop counter for the rest of the iteration, so
-/// the desugar's trailing `VAR = VAR + 1` would step the SHADOW and the counter
-/// would never advance: the loop never terminates. A `let` in a nested block,
-/// branch or loop is scoped to it (the `Block`, `Region`, `If` and `While`
-/// arms lower against a cloned env), so only the body's own statements count.
-pub(super) fn body_redeclares(body: &[ast::Node], var: &str) -> bool {
-    body.iter().any(|stmt| match stmt {
-        ast::Node::Let { name, .. } => name == var,
-        ast::Node::LetTuple { names, .. } => names.iter().any(|n| n == var),
-        _ => false,
+/// Is a `continue` of this loop in `stmts` reached while a binding hides `var`?
+fn hidden_in_list(stmts: &[ast::Node], var: &str, mut hidden: bool) -> bool {
+    stmts.iter().any(|stmt| {
+        let found = hidden_at_continue(stmt, var, hidden);
+        hidden |= lets(stmt, var);
+        found
     })
+}
+
+fn hidden_at_continue(node: &ast::Node, var: &str, hidden: bool) -> bool {
+    use ast::Node as N;
+    let at = |part: &ast::Node| hidden_at_continue(part, var, hidden);
+    let list = |stmts: &[ast::Node]| hidden_in_list(stmts, var, hidden);
+    match node {
+        N::Continue { .. } => hidden,
+        N::Block { stmts, .. } | N::Region { body: stmts, .. } => list(stmts),
+        N::If {
+            cond,
+            then_branch,
+            else_branch,
+            ..
+        } => at(cond) || list(then_branch) || else_branch.as_deref().is_some_and(list),
+        N::Match {
+            scrutinee, arms, ..
+        } => {
+            at(scrutinee)
+                || arms.iter().any(|arm| {
+                    let mut names = Vec::new();
+                    super::collect_pattern_bindings(&arm.pattern, &mut names);
+                    let hidden = hidden || names.iter().any(|name| name == var);
+                    let mut parts = arm.guard.iter().chain([&arm.body]);
+                    parts.any(|part| hidden_at_continue(part, var, hidden))
+                })
+        }
+        // The body of a nested loop belongs to that loop; its header does not.
+        N::While { cond, .. } => at(cond),
+        N::For { start, end, .. } => at(start) || at(end),
+        N::ForEach { collection, .. } => at(collection),
+        _ => crate::eval::closures::node_children_ref(node)
+            .into_iter()
+            .any(at),
+    }
 }
 
 #[cfg(all(test, feature = "std-surface"))]

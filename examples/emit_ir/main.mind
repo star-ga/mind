@@ -203,8 +203,8 @@ pub fn es_last_id(s: EmitState) -> i64 {
 // ===== Byte writers =====
 //
 // Append a single byte to the EmitState's buffer.  Returns a fresh
-// EmitState (string_push_byte is non-mutating, same shape as
-// vec_push).  Tail-recursive byte-array writers live below.
+// EmitState over the same buffer record (string_push_byte changes it
+// in place).  Tail-recursive byte-array writers live below.
 
 pub fn es_push(s: EmitState, b: i64) -> EmitState {
     EmitState { buf: string_push_byte(s.buf, b), next_id: s.next_id, last_id: s.last_id }

@@ -43,8 +43,8 @@ the strict path (no FMA-contraction, no `f32` reduction reassociation). Because
 the mode is a pure function of bytes the `trace_hash` already attests, this is
 build-host-independent and adds no wire-format surface. The gate fails closed on
 `relaxed`, on an `unknown` mode, AND on an **unattested** artifact (no
-evidence_chain, hence no `trace_hash` attesting the mode) — it never silently
-passes. ✅
+evidence_chain, hence no `trace_hash` attesting the mode), AND when the body calls
+code that this `mindc` can not judge — it never silently passes. ✅
 
 ---
 
@@ -55,8 +55,8 @@ Integer arithmetic is fully deterministic and byte-identical across substrates.
 | Case | Rule |
 |------|------|
 | `x / 0`, `x % 0` | deterministic trap: the process exits with status 79 and writes nothing more ([`docs/errors.md`](errors.md#integer-division-trap)) |
-| `INT_MIN / -1`, `INT_MIN % -1` (`i64`) | `INT_MIN` and `0` in a native build; the MLIR build, `mindc test` and `mind eval` still stop with the trap, exit status 79 (open defect); narrow `i8`/`i16`/`i32` `MIN / -1` gives `MIN` (remainder `0`) |
-| unsigned division | unsigned result, trap only on a zero divisor, for `u8`/`u16`/`u32` on both backends and for `u64` locals, parameters and returns on MLIR; the native backend refuses `u64`/`usize` division, and MLIR still divides a `u64` const item or struct field as signed (open defect, see [`docs/errors.md`](errors.md#integer-division-trap)) |
+| `INT_MIN / -1`, `INT_MIN % -1` | `INT_MIN` and `0`, at every signed width: the quotient wraps like every other integer result, and nothing traps |
+| unsigned division | unsigned result, trap only on a zero divisor, for `u8`/`u16`/`u32` on both backends and for `u64` and `usize` (one type without a sign) on MLIR, where the result of a C function takes its sign from the name of a declared type that holds it; the native backend refuses `u64`/`usize` division ([`docs/errors.md`](errors.md#integer-division-trap)) |
 | Integer overflow | wraps two's-complement (defined; identical on x86 and ARM, CPU measured; GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026)) |
 | Oversized shift (`count ≥ bit-width`) | given a defined result (never UB) |
 | Condition truthiness (`if c`) | tests `c != 0` — the whole value, not the low bit |
@@ -101,9 +101,10 @@ values.
 | NaN comparisons | all comparisons `false` except `!=`; `min`/`max`/`sort` use a defined total order (NaN sorts last) so results are deterministic | 📋 |
 | Rounding | round-to-nearest-even (IEEE default), fixed | 📋 |
 | Scalar `f64`/`f32` arithmetic (`+ − × ÷`, fixed source order, no FMA-contraction) | strict path — run-to-run bit-identical; **CI-gated** bit-identical across x86 (`avx2`) and ARM64 (`neon`) on real hardware (the `cross_substrate_identity` gate). GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026). A single `f64` workload was additionally verified bit-identical against an NVIDIA GPU (CUDA, `sm_86`) under the no-FMA-contraction contract (`-ffp-contract=off` ≡ `--fmad=false`) — a one-off demonstration, **not** CI-gated; general GPU float determinism is roadmap. | ✅ CPU (x86+ARM); GPU one-off/roadmap |
-| Vector `f32` BLAS reductions (`dot` / `L1` / `matmul`, the `*_v` kernels) | strict tier — FMA unfused to separate `mulf`+`addf`, horizontal sum a pinned fixed-order fold, so bit-exact (no `vector.fma` / `vector.reduction <add>`); run-to-run bit-identical, verified `objdump`-clean (0 fused FMA) on x86 | ✅ (x86; ARM re-verify pending) |
-| Other vector `f32`/`f64` reductions (tensor `sum`, GPU, `f64`) | ordered reduction trees / superaccumulators — still a documented ~1e-4 relative tolerance, not yet bit-identity | 📋 |
-| Transcendentals (`sin`, `exp`, …) | vendored correctly-rounded libm (not host libm) | 📋 |
+| Vector `f32` BLAS reductions (`dot` / `L1` / `matmul`, the `*_v` kernels) | strict tier — FMA unfused to separate `mulf`+`addf`, horizontal sum a pinned fixed-order fold, so bit-exact (no `vector.fma` / `vector.reduction <add>`); run-to-run bit-identical, verified `objdump`-clean (0 fused FMA) on x86 | ✅ `dot`, `matmul` (x86 == ARM, `cross_substrate` canaries); `L1` has no canary |
+| Tensor `sum` and `mean` in `f32` and `f64` | one order, the one of the language ("Order of a sum"): blocks of 4096 elements, 8 lanes in a block, a fixed tree over the blocks; compared with a reference bit for bit on x86 and ARM64 (`tests/order_of_sum.rs`) | ✅ CPU |
+| Sums on a GPU | reductions in a fixed tree | 📋 |
+| Transcendentals (`sin`, `exp`, …) | the builtins call the host libm, and evidence labels them relaxed; a vendored correctly-rounded libm is planned. `std.detmath` gives `exp`, `log`, `pow`, `sin` and `cos` from strict scalar operations alone | 📋 builtins, ✅ `std.detmath` |
 | Q16.16 fixed-point | fully deterministic, byte-identical x86 == ARM (CPU measured); GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026) | ✅ |
 
 ### `0^0` — worked example
@@ -156,16 +157,15 @@ Two execution tiers; the contract is **bit-identity**, never "within tolerance"
   unfused to separate `mulf`+`addf` and the horizontal sum is a pinned
   fixed-order fold, so they emit no `vector.fma` / `vector.reduction <add>` and
   are bit-exact (run-to-run bit-identical, `objdump`-verified free of fused FMA
-  on x86; ARM re-verification pending). ✅ What is **not yet** bit-identical:
-  broader vector reductions (tensor `sum`, `f64`, GPU) still carry a documented
-  ~1e-4 relative tolerance pending canonical reduction trees / superaccumulators,
-  and **transcendentals** (`sin`/`exp`/…) await a vendored correctly-rounded
-  libm. 📋
+  on x86; the `dot` and `matmul` canaries match on x86 and ARM64, `L1` has none). ✅ What is **not yet** bit-identical:
+  sums on a GPU, and the **transcendental** builtins (`sin`/`exp`/…), which await
+  a vendored correctly-rounded libm (`std.detmath` has strict forms). 📋 Tensor
+  `sum` and `mean` in `f32` and `f64` add in the one order of the language. ✅
 - **Fast tier (opt-in).** Explicitly labelled non-deterministic; results may differ
   by substrate. You opt **into** it — you never get it by accident.
 
 GPU and accelerator execution (CUDA, Metal, ROCm, WebGPU) ships in the commercial
-`mind-runtime`; bit-identical determinism across those substrates is on the roadmap.
+MIND runtime; bit-identical determinism across those substrates is on the roadmap.
 The open-source `mindc` in this repo emits for the CPU.
 
 ---
@@ -199,7 +199,7 @@ MIND separates two math modes:
 - **`fast_math` (opt-in).** Permits those rewrites; the spec labels the result
   non-deterministic.
 
-The native-ELF backend emits an image that is a **pure function of the IR** — there
+The native-ELF backend emits an image that is a **pure function of the sources and the compiler** — there
 is no external toolchain whose `-ffast-math` can leak in. ✅ The scalar float path
 already realises `strict_math` end-to-end: `arith.mulf`/`arith.addf` lower with
 **no `fmuladd`-contraction and no `fastmath` flag**, so a loop-carried `f64`
@@ -212,8 +212,10 @@ The sharpest form of "an optimization cannot change observable behaviour" is one
 that carries its own proof. A `#[collapse]` annotation on a counted `for` loop
 replaces the whole loop with its exact closed form *at compile time* — O(n) becomes
 O(1) — and the result is **bit-identical to running the loop** (RFC 0024). It is a
-**prove-or-fail** contract: a loop the compiler cannot prove collapsible is a
-compile error (`E2201`–`E2215`), **never** a silent constant.
+**prove-or-fail** contract: a loop without a closed form is a compile error
+(`E2201`–`E2215`), **never** a silent constant. Where the source does not show if the closed
+form has the value of the loop (RFC 0024, §5.3), the loop runs as written and `mindc check`
+gives a warning with the code.
 
 - **`acc = acc + (A*i + B)`** → the ring-exact Gauss sum in `Z/2^64` (S1). ✅
 - **`acc = acc * R`** → `acc * Rⁿ` via a fixed 64-step square-and-multiply (S2). ✅
@@ -260,8 +262,10 @@ non-determinism is a **traced, attested opt-in** across three layers:
    non-determinism cannot slip into a shipped artifact by accident.
 2. **Honest attestation.** With `--allow-nondeterministic` the program compiles,
    and its `evidence_chain.determinism` field — *derived from the IR* — declares
-   `nondeterministic`. Every other module (including seeded `randn(shape, seed)`)
-   declares `deterministic`. The flag authorises the *build*, never the *label*.
+   `nondeterministic`. So does a module that reads a file or a descriptor, links C code
+   or a library, shows a memory address or uses raw memory at a place that is not decided
+   ("Memory addresses" and "Raw memory" below). Seeded `randn(shape, seed)` takes nothing
+   from the word. The flag authorises the *build*, never the *label*.
    For the entry of a `Mind.toml` project, the program includes the project
    modules the entry calls: the build follows those calls, transitively and
    function by function, and classifies each body it reaches the same way, so
@@ -281,13 +285,123 @@ non-determinism is a **traced, attested opt-in** across three layers:
    name), it cannot show that function's determinism, so a stored
    `nondeterministic` label stands and is reported. A stored `deterministic` that
    the body contradicts, and any label a self-contained body contradicts, are
-   refused as tampered. When the hashed body does not itself show the world
+   refused as tampered (for a memory address alone, as not proven; a file without
+   `evidence_chain.origins` is not refused for that alone, see "Memory addresses"). When the hashed body does not itself show the world
    read (a sibling call, or a qualified `std.dns` / `std.entropy` call, which
    lowers to the bare name), the evidence body carries a witness call the
    verifier re-derives, so rewriting only the label cannot make
    `--require-deterministic` pass.
    `mindc verify --require-deterministic` fails closed for a
    consumer that requires reproducibility.
+4. **Code outside of the body is named.** The artifact holds the bodies of the entry
+   and only the names of the std and project functions that it calls. The key
+   `evidence_chain.origins` names each of them with its origin, and `mindc verify`
+   prints the word `deterministic` alone only when it judged all of them itself. The
+   stored label is the statement of the producer, who followed each body of the project and
+   of std that a call reaches: a program that calls a clean function of another project
+   module keeps `deterministic`, and `mindc verify` adds `not proven, outside` to it. A
+   program that links C files (`native_sources`) or a library (`bind`), or that calls a
+   function which was not followed to one body, is labelled `nondeterministic`. A build
+   links each source of the project, imported or not: a function there with the name of a
+   runtime or std function takes its place, so the word is lost and the key names it
+   ([RFC 0017 §4.10](rfcs/0017-mindc-verify.md)).
+
+**Memory addresses.** The place where the allocator puts a block is not the same in
+two runs, so a program that shows an address is `nondeterministic`. The rule
+changes the label only: the build needs no flag, and the program, the mic@3 body
+and the `trace_hash` stay as they are. The same function gives the label at
+emission and in `mindc verify`.
+
+* *Where an address comes from:* the result of `__mind_alloc` and of every other
+  allocation, and the handle of a string, array, struct, `Vec`, `Map` or closure
+  read as an integer. Also `__mind_argv(i)`, and the second parameter of
+  `main`: what is loaded from there has no proven index and comes from outside.
+* *What shows it:* `print` and written bytes, the exit status, the size, count or
+  index of an operation, and a branch or a loop that depends on it. A comparison of two
+  addresses that decides a branch shows them. A test whether an address is 0 (`==`, `!=`) does
+  not; an order test against 0 does, as it can read the sign bit of a part of the address.
+* *What does not:* an address that is only used to load and store.
+* *Without `main`:* each function of the file counts as an entry, also one without `pub`, since the
+  stored body does not say which one is `pub`: the result of each is shown.
+
+The rule reads the entry together with the bodies of the project and of `std` that it
+reaches, as one completed module, at emission and in `mindc verify`. It has one memory for
+that module and follows each value from record to record. What it cannot decide is not
+`deterministic`. So a program can carry `nondeterministic` although all of its runs agree:
+it prints a number that it loaded from a block that lies beside an address in memory, or it
+adds an element to a `Vec`, where a branch reads the capacity from such a block. A program
+that uses `vec_push`, `sha256`, the growing functions of `std.map` and `std.string`, or a file handle
+of `std.io` carries `nondeterministic` for this reason today.
+
+**Four answers.** An address that the completed module shows: `nondeterministic`, with
+the reason `address`, the place and the function. Only a function that the artifact does not
+hold stands between the program and the word: `not proven, outside: NAME`, with the name of
+that function (JSON: `not_proven`). Only raw memory does (see below): `not proven, reads or
+writes memory at a place that is not decided` (JSON: `not_proven`, without `outside`). None
+of the three: `deterministic`. When several hold, the first of them is given.
+`--require-deterministic` refuses all three, except when each such function is one of the project:
+the emitter followed it and wrote its origin (`project:MODULE`), so the file passes with a note
+that names each function and says that this is the word of the producer. The emitter has
+two words for the stored label, so it writes `nondeterministic` for each of them.
+A project module that calls a function of the entry is not followed, so such a program is
+labelled `nondeterministic`.
+
+`mindc verify` says `it can show a memory address, in function NAME` for such an artifact.
+When another rule of the label counts a call too, the text names that rule. In a file that
+holds `evidence_chain.origins`, a stored label `deterministic` that this rule alone
+contradicts is refused (exit 1) with
+``the label `deterministic` is not proven: the body can show a memory address (reason: address), in function NAME``,
+and every other contradiction with `determinism label TAMPERED`.
+
+**A file of an earlier release.** A file without `evidence_chain.origins` was made without
+this rule, or its body calls nothing outside of it and links nothing. A stored
+`deterministic` that this rule alone contradicts is then not called wrong: `mindc verify`
+answers `not proven` with the reason `address` and the function, prints a note and keeps exit
+status 0. The JSON report has `"determinism":"not_proven"` and
+`"determinism_reason":"address"`. `--require-deterministic` refuses the file. This
+`mindc` writes `nondeterministic` for such a body, so only a label that was changed after
+emission reaches this answer in a new file; a signature covers the label.
+
+**Raw memory.** What a program reads behind a block, in a block that was given back, or at
+a number that is no block depends on the allocator and on the back end. So the word
+`deterministic` needs that every read and write of raw memory goes to a place that is
+decided. The rule reads the completed module once, in the order of the artifact, and changes
+the label only. It keeps what it knows of a value inside of one function:
+
+* *A block:* the result of `__mind_alloc` or `__mind_alloc_checked` with a constant size, or
+  a product of constants, from 1 to 2^30 - 1 bytes. New memory is 0.
+* *A decided place:* a load or a store at a block, or at a block plus a constant, inside of
+  it and at a multiple of its own width. A cell of 8 bytes is written as a whole or in parts,
+  not both, and in parts only below byte 504. A field of a struct, of an enum or of an
+  `Option` that the same function made is such a place. The rows of 32 bytes
+  (`__mind_vpaddd_i32x8` and its neighbours without `ymm` in the name, `__mind_vmovdqu_i32x8`)
+  take a decided place for each address, at a multiple of 32; they write at the first one, in
+  parts, and give it back.
+* *A text literal:* its record can be read, and `print` of it is decided.
+* *A field read of std:* a function of std with one parameter whose body only loads one word
+  of it, at a constant 0, 8 or 16, and gives that word back (`string_len`, `vec_len`,
+  `map_len` and their neighbours) is judged at each call as that load. So
+  `string_len("hello")` is decided, and the same call with a record that the calling
+  function did not make is not. The body decides this, not the name: a body of another form is
+  read like any other body.
+* *An element access:* its base is an array. A number, a text literal or a block of raw memory
+  as the base is not decided.
+* *Not decided:* every other address, also a parameter, a loaded value, a value that a branch
+  or a loop chose, and a block plus a variable; `__mind_free`, `__mind_realloc`,
+  `__mind_calloc` and the other makers of memory; an allocation in a `region`; the vector
+  loads and stores; and each other intrinsic that reads or writes through an address.
+* An element of an `array<T>` or `[T; n]` is no raw memory: its index is checked.
+* Memory that is handed to a function is not followed, but for a field read of std.
+
+So a program can lose the word although all of its runs agree: a struct or a `String` that is
+passed to a function (but for a field read of std), a `Vec` that a function of std made, and
+a buffer that a loop fills are not decided today.
+`mindc verify` says `labelled so because it reads or writes memory at a place that is not
+decided` for such an artifact.
+
+**Limits of the machine.** The word says nothing of a run that a limit of the machine ends,
+for example a memory limit. A body with a witness call has another `trace_hash` than the
+file that `--emit-mic3` writes for the same program.
 
 **Scope of the classifier — what "such a builtin" means.** The set is not a prose
 list that can drift away from the compiler. Every `__mind_*` primitive carries its
@@ -296,20 +410,47 @@ determinism class on the same registry row as its name and i64 arity
 error; one classifier serves both the build gate and the `#[deterministic]`
 call-graph check, so the two layers cannot disagree; and a test fails until every
 intrinsic the C runtime exports is explicitly classified, so a newly added clock
-or entropy primitive cannot be admitted as deterministic by omission. Two
-non-taints are deliberate, argued in that file, and stated here rather than left
-for a reader to discover:
+or entropy primitive cannot be admitted as deterministic by omission.
 
-* the raw-memory intrinsics (`__mind_load_i*` / `__mind_store_i*`), which the
-  compiler only ever generates against an `__mind_alloc` arena base; and
-* **file reads by path or fd**, whose content is treated as a *declared program
-  input* — so a program that reads a file whose bytes change between runs is still
-  attested `deterministic` today. Closing that gap means hashing declared file
-  inputs into the evidence chain as input links (RFC 0016 §4).
+**The label is stricter than the build gate.** Some calls label the evidence
+`nondeterministic` and leave the build alone, because the artifact cannot vouch
+for their result:
 
-Tainting either would attest every std-surface program — mindc's own self-hosted
-build included — as `nondeterministic`, which tells a consumer nothing:
-over-tainting is as dishonest as under-tainting.
+* **Code from outside.** A name counts as pure only when the call reaches the code
+  of the compiler or of its runtime. An `extern "C"` declaration names code of the
+  program, with or without a `bind` clause, whatever the function is called. A registered
+  `__mind_*` name that neither the compiler nor its runtime supplies is code from
+  outside too.
+* **Reads of files and descriptors.** `__mind_read` with any descriptor, and
+  `__mind_open`, `__mind_nerve_rt_read_file` and `__mind_nerve_rt_file_size`: the
+  bytes, and whether the file exists, are not in the artifact. Hashing declared
+  file inputs into the evidence chain as input links (RFC 0016 §4) could admit
+  them later.
+* **A std function is judged by its body**, at emission: `fs.read_file_native`,
+  `io.read_stdin_bytes`, `cli.args_from_os` and each caller of them read the world;
+  `Vec`, `String`, `sha256` and `print` do not. A push to a `Vec`, a `Map`, the growth
+  of a `String` and `sha256` still lose the word by the rule for memory addresses, because
+  they keep addresses beside their counts, and by the rule for raw memory, as each std
+  function that loads through its parameter does, but for a field read. `mindc verify` judges each body again from
+  the std of its own release.
+* **A call that can not be followed.** A method of an imported type, a name that no
+  module supplies and a std module that does not lower alone (`std.time`) are code from
+  outside.
+* **The result of a write.** `__mind_write`, `print_bytes`, `io.eprint_bytes` and
+  `io.file_write` give the number of bytes that were taken, or an error. A program
+  that reads this result (a condition, an operand, an argument, a returned value)
+  can differ between two runs. A write whose result nothing reads keeps the label.
+* **The argument vector.** `__mind_argv(i)` counts only with an index that the
+  module proves to be inside of the vector, whatever the back end checks at run
+  time. Only the constant index `0` is proven. `__mind_argc()` is a declared input.
+
+`mindc <entry> --emit-evidence` writes no artifact when the entry calls a method
+or a function of an imported module and defines a function with the same lowered
+name (`{lowercase type}_{method}` for a method): the body would hold the entry's
+own function at that call and no trace of the other one. Rename one of the two.
+
+The raw-memory intrinsics (`__mind_load_i*` / `__mind_store_i*`) are no taint by their
+name: the place that they read or write decides ("Raw memory" above).
 
 The result: non-determinism is always **opt-in and labelled, never by accident**,
 and the attestation cannot lie about any channel the classifier covers — with that

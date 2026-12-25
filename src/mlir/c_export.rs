@@ -90,7 +90,8 @@ pub fn emit_c_export_wrappers(out: &mut String, module: &IRModule) -> Result<(),
         .instrs
         .iter()
         .filter_map(|instr| match instr {
-            Instr::FnDef { name, .. } => Some(name.as_str()),
+            // A name can stand behind its module path.
+            Instr::FnDef { name, .. } => name.rsplit('.').next(),
             _ => None,
         })
         .collect();
@@ -219,6 +220,14 @@ mod tests {
             out.contains("llvm.mlir.constant(38 : i32)"),
             "stub wrapper must return ENOSYS (38), not MIND_OK (0), while dispatch is deferred"
         );
+    }
+
+    #[test]
+    fn a_function_behind_its_module_is_exported_by_its_name() {
+        let m = module_with(&["vec_len"], &["crate.vec_len"]);
+        let mut out = String::new();
+        emit_c_export_wrappers(&mut out, &m).unwrap();
+        assert!(out.contains("llvm.func @mind_fn_vec_len_v1_invoke("));
     }
 
     #[test]

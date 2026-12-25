@@ -1,0 +1,83 @@
+// The result of a C function has its declared type in the operation around the call. close(-1)
+// gives -1 (POSIX) and is an i32, so the arithmetic on it wraps at 32 bits. `as i64` before the
+// arithmetic keeps 64 bits, and an i64 result (lseek) never wraps at 32. The wanted values come
+// from the two's complement of 32 bits, worked out by hand:
+//   -1 - 2147483647 - 2 is -2147483650, in 32 bits 2147483646
+//   -1 * 2147483647 * 2 is -4294967294, in 32 bits 2
+//   2147483647 - (-1) is 2147483648, in 32 bits -2147483648
+//   (-1 - 1) << 31 is -4294967296, in 32 bits 0
+// Gives 42. Another status is the number of the first check that failed.
+extern "C" {
+    unsafe fn close(fd: i32) -> i32;
+    unsafe fn lseek(fd: i32, offset: i64, whence: i32) -> i64;
+}
+
+fn given_back() -> i32 {
+    return close(-1) - 2147483647 - 2;
+}
+
+fn widened(v: i32) -> i64 {
+    return v as i64;
+}
+
+fn main() -> i64 {
+    if (close(-1) - 2147483647 - 2) as i64 != 2147483646 {
+        return 1;
+    }
+    if (close(-1) * 2147483647 * 2) as i64 != 2 {
+        return 2;
+    }
+    if (2147483647 - close(-1)) as i64 != 0 - 2147483648 {
+        return 3;
+    }
+    if ((close(-1) - 1) << 31) as i64 != 0 {
+        return 4;
+    }
+    // The sum is positive in 32 bits.
+    if close(-1) - 2147483647 - 2 < 0 {
+        return 5;
+    }
+    // A name with no type has the type of the call.
+    let r = close(-1);
+    if (r - 2147483647 - 2) as i64 != 2147483646 {
+        return 6;
+    }
+    let mut m = close(-1);
+    m = m - 2147483647;
+    m = m - 2;
+    if m as i64 != 2147483646 {
+        return 7;
+    }
+    let c = if r < 0 {
+        close(-1)
+    } else {
+        0
+    };
+    if (c - 2147483647 - 2) as i64 != 2147483646 {
+        return 8;
+    }
+    if (close(close(-1)) - 2147483647 - 2) as i64 != 2147483646 {
+        return 9;
+    }
+    if given_back() as i64 != 2147483646 {
+        return 10;
+    }
+    if widened(close(-1) - 2147483647 - 2) != 2147483646 {
+        return 11;
+    }
+    // 64 bits where the program asks for them.
+    let first: i64 = close(-1) as i64 - 2147483647 - 2;
+    if first != 0 - 2147483650 {
+        return 12;
+    }
+    let far: i64 = lseek(-1, 0, 0) - 2147483647 - 2;
+    if far != 0 - 2147483650 {
+        return 13;
+    }
+    // The value itself does not change.
+    let same: i64 = close(-1) as i64;
+    if same != 0 - 1 {
+        return 14;
+    }
+    return 42;
+}

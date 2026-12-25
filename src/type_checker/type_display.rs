@@ -68,7 +68,7 @@ pub(super) fn dim_display(dim: &ShapeDim) -> String {
     }
 }
 
-pub(super) fn binop_display(op: &BinOp) -> &'static str {
+pub(crate) fn binop_display(op: &BinOp) -> &'static str {
     match op {
         BinOp::Add => "+",
         BinOp::Sub => "-",

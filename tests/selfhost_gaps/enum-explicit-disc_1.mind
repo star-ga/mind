@@ -1,2 +1,2 @@
 enum E { A = 5, B }
-fn f() -> i64 { E::A }
+fn f() -> E { E::A }

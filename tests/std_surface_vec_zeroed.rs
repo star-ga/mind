@@ -13,9 +13,10 @@
 //!     and a non-positive count returns the addr-0 (no-alloc) handle. The
 //!     six overflow and over-cap counts trap with exit 70 on both the
 //!     `--emit-shared` path and the MLIR build path.
-//!  3. The runtime C (Unix, no feature needed): forged records trap with
-//!     exit 70, and on Linux an allocator that returns NULL at each caller
-//!     site traps with exit 70. Each check has a mutant that turns a leg red.
+//!  3. The runtime C (Unix, no feature needed): forged records and indexes
+//!     outside their container trap with exit 77, and on Linux an allocator
+//!     that returns NULL at each caller site traps with exit 70. Each check
+//!     has a mutant that turns a leg red.
 //!
 //! Gate: `cargo test --features "std-surface cross-module-imports mlir-build"
 //!                   --test std_surface_vec_zeroed`

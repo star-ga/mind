@@ -1,5 +1,6 @@
 # Programs that the file ends in: an item, a block, a statement or a value with its last words missing, native back end. All of
-# them are refused, also `if c }` and a `T<` that nothing closes. The rows `whole` and `.last` are finished and have their value.
+# them are refused, also `if c }` and a `T<` that nothing closes. The rows `whole` and `.last` are finished and have their value,
+# also `const.last.no.semi`: the formatter writes a last const without its `;`.
 # One row: id, exit status (REFUSED: no image), program. Read by self_host_native_shadow_scope_smoke.py.
 fn.word	REFUSED	fn
 fn.name	REFUSED	fn main

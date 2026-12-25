@@ -19,8 +19,7 @@ pure-MIND Map/env) EXECUTE correctly through the native-ELF runtime — not just
 the self-compile emitter path the loop gate exercises. Execution-correctness
 gated (no frozen byte-oracle; a dummy PT_NOTE is fed, loader-ignored).
 
-Source is read from stdin (not the path args) this slice — reading by path needs
-__mind_open (task #228). The path/flag args are still parsed by the driver.
+A path is read by __mind_open; with no path the driver reads stdin.
 
 Run:  MINDC_SO=<self-host .so> python3 examples/mindc_mind/self_host_check_driver_smoke.py
 """
@@ -28,6 +27,7 @@ Run:  MINDC_SO=<self-host .so> python3 examples/mindc_mind/self_host_check_drive
 import ctypes
 import json
 import pathlib
+import re
 import stat
 import subprocess
 import sys
@@ -36,7 +36,7 @@ import tempfile
 _HERE = pathlib.Path(__file__).parent
 _REPO = _HERE.parent.parent
 sys.path.insert(0, str(_HERE))
-from _selfhost_so import resolve_so  # noqa: E402
+from _selfhost_so import resolve_mindc, resolve_so  # noqa: E402
 from _selfhost_sources import compiler_library, start_child  # noqa: E402
 
 SO = resolve_so()
@@ -113,6 +113,105 @@ RESULT_TYPE_ROWS = (
      'fn f() -> i64 {\n    return 1;\n}\nfn g() -> String {\n    return f() + 1;\n}\n', 1),
 )
 
+# (label, source, code, the span of its line, counted by hand): a bracket with no partner at its own place (E1101 for a closing
+# one, E1102 for an open one), and a file that ends in the middle of an item: at its last token, or behind it for a missing `;`.
+SYNTAX_ROWS = (
+    ("cut in a body", "fn f() -> i64 {\n    return 5;\n", 1102, (28, 29)),
+    ("cut behind a head", "fn f() -> i64", 1101, (10, 13)),
+    ("cut in a const", "const K: i64 = (7", 1102, (16, 17)),
+    ("cut behind the value of a type", "type T = i64\n", 1103, (12, 12)),
+    ("cut behind an operator", "const K: i64 = 7 +\n", 1101, (17, 18)),
+    ("cut behind the name of a const", "const K", 1101, (6, 7)),
+    ("cut behind an import", "import std", 1103, (10, 10)),
+    ("cut behind an operator word", "const K: i64 = if", 1101, (15, 17)),
+    ("cut behind a stray brace", "fn f() -> i64 { return 5; }\n}\nfn g() -> i64 {", 1101, (28, 29)),
+    ("a stray brace behind an attribute", "#[inline]\nfn f() -> i64 { return 5; }\n}\n", 1101, (38, 39)),
+    ("a bracket of another kind", "fn f() -> i64 { return (5]; }\n", 1102, (25, 26)),
+    ("open parameter list", "fn f( -> i64 { return 0; }\n", 1102, (13, 14)),
+)
+
+
+# The marks of MODULE_LETS.tsv, the codes of the four rule cores and the ones that the driver asks for.
+LET_MARKS = {"@": "E2002", "$": "E2003", "%": "E2009", "~": "E2012"}
+# The name that a report spans: the target of an assignment has its path (`tensor.x`, `A::B`).
+LET_NAME = dict.fromkeys("@$~", r"\w+") | {"%": r"\w+(?:(?:::|\.)\w+)*"}
+LET_CODES = ("E2002", "E2003", "E2009", "E2012")
+DRIVER_CODES = ("E2002", "E2009")
+# What `mindc check` has for a program that it does not parse, wherever it stops.
+PARSE_ERROR = ("E1001", 0)
+# The one std name that the rows use: a core lexes the std text again for each question.
+LET_STD = b"pub fn string_len(s: i64) -> i64 { return s; }\n"
+
+
+def module_let_rows() -> list[tuple[str, str, dict[tuple[str, int], int], set[tuple[str, int]], int]]:
+    """(name, program, {(code, start): end} of its reports, the reports of `mindc check`, 1 for a `?`) of
+    testdata/native_names/MODULE_LETS.tsv. The two differ only where a `^` or a `!` names a known difference. A sign behind
+    a backslash is no mark, it is the sign of the program."""
+    text = (_HERE / "testdata" / "native_names" / "MODULE_LETS.tsv").read_text(encoding="utf-8")
+    rows = []
+    for name, marked in (ln.split("\t") for ln in text.splitlines() if ln and ln[0] != "#"):
+        parts = re.split(r"(?<!\\)([@$%~^])", marked.lstrip("!?").replace("\\n", "\n") + "\n")
+        parts = [re.sub(r"\\([@$%~^])", r"\1", part) for part in parts]
+        src, want, host, pattern = parts[0], {}, set(), None
+        for mark, part in zip(parts[1::2], parts[2::2]):
+            if mark == "^":
+                pattern = len(src)
+            else:
+                want[(LET_MARKS[mark], len(src))] = len(src) + len(re.match(LET_NAME[mark], part)[0])
+                host.add((LET_MARKS[mark], len(src) if pattern is None else pattern))
+                pattern = None
+            src += part
+        lead = marked[:len(marked) - len(marked.lstrip("!?"))]
+        rows.append((name, src, want, {PARSE_ERROR} if "!" in lead else host, int("?" in lead)))
+    return rows
+
+
+def core_reports(lib, src: str) -> set[tuple[str, int]]:
+    """(code, start) that the four rule cores report, asked at each word of the program."""
+    text = ctypes.create_string_buffer(src.encode(), len(src))
+    std = ctypes.create_string_buffer(LET_STD, len(LET_STD))
+    found = set()
+    cores = (lib.selftest_tc_unknown_ident, lib.selftest_tc_unknown_call,
+             lib.selftest_tc_undeclared_assign, lib.selftest_tc_fn_value_call)
+    for code, core in zip(LET_CODES, cores):
+        core.restype, core.argtypes = ctypes.c_int64, [ctypes.c_int64] * 5
+        for at in (m.start() for m in re.finditer(r"\w+", src)):
+            if core(ctypes.addressof(text), len(src), at, ctypes.addressof(std), len(LET_STD)) == 1:
+                found.add((code, at))
+    return found
+
+def host_reports(row_f: pathlib.Path, src: str) -> set[tuple[str, int]]:
+    """(code, start) that `mindc check` reports, for the codes of the four cores, or PARSE_ERROR."""
+    proc = start_child([resolve_mindc(), "check", str(row_f)], b"", capture_output=True)
+    starts = [0, *(m.end() for m in re.finditer("\n", src))]
+    lines = re.findall(r":(\d+):(\d+): error: .*\[type_check::(E\d+)\]", (proc.stdout + proc.stderr).decode())
+    if any(code == PARSE_ERROR[0] for _, _, code in lines):
+        return {PARSE_ERROR}
+    return {(code, starts[int(ln) - 1] + int(col) - 1) for ln, col, code in lines if code in LET_CODES}
+
+
+def check_module_lets(lib, elf_path: pathlib.Path, td: pathlib.Path) -> bool:
+    """A function does not see a `let` of the module: each row in the driver (E2002 and E2009, with the std
+    text), in the rule cores and in `mindc check`, at each marked place and at no other one."""
+    std_f, row_f = td / "std.mind", td / "module_let.mind"
+    std_f.write_bytes(b"\n".join((_REPO / "std" / f"{m}.mind").read_bytes() for m in _STDLIB_MODULES))
+    rows = module_let_rows()
+    ok = len(rows) >= 250
+    for name, src, want, want_host, mistyped in rows:
+        row_f.write_text(src)
+        code, out = run_check_path(elf_path, row_f, [f"--std-src={std_f}"])
+        reports = re.findall(r"ERROR: (E\d+) at span \[(\d+), ?(\d+)\)", out)
+        got = sorted((int(a), int(b), c) for c, a, b in reports if c in DRIVER_CODES)
+        # The driver gives no verdict on names in a file with a `fn (` type, a `trait` or an `impl`.
+        spans = [] if re.search(r"\bfn\(|\b(trait|impl)\b", src) else sorted((at, end, c) for (c, at), end in want.items() if c in DRIVER_CODES)
+        cores, host = core_reports(lib, src), host_reports(row_f, src)
+        good = got == spans and code == int(bool(spans or mistyped)) and cores == set(want) and host == want_host
+        ok = ok and good
+        print(f"  {'PASS' if good else 'FAIL'}  module let: {name} -> driver {got}, exit {code}")
+        if not good:
+            print(f"          want {want}, cores {sorted(cores)}, mindc check {sorted(host)} (want {sorted(want_host)}), stdout: {out.strip()!r}")
+    return ok
+
 
 def main() -> int:
     if not SO.exists():
@@ -161,8 +260,7 @@ def main() -> int:
         ok = ok and good
         print(f"  {'PASS' if good else 'FAIL'}  --no-typecheck BY-PATH error file -> exit {code} (expected 0)")
 
-        # (4) --reporter json on a CLEAN source -> empty JSON array, exit 0, no
-        # stray "note:" (machine output is not polluted with the --fix stub note).
+        # (4) --reporter json on a CLEAN source -> empty JSON array, exit 0, no stray "note:" of the --fix stub.
         code, out = run_check_path(p, clean_f, ["--fix", "--reporter", "json"])
         good = code == 0 and out.strip() == "[]" and "note:" not in out
         ok = ok and good
@@ -184,9 +282,7 @@ def main() -> int:
                 and d["severity"] == "error"
                 and d["message"] == "return type mismatch"
                 and d["code"] == "type_check"
-                and d["line"] == 2
-                and d["col"] == 5
-                and d["file"] == str(bad_f)
+                and (d["line"], d["col"], d["file"]) == (2, 5, str(bad_f))
             )
         except Exception as e:  # noqa: BLE001
             print(f"          json.loads/field error: {e}")
@@ -205,13 +301,10 @@ def main() -> int:
             lgood = (
                 code == 1
                 and len(items) == 1
-                and it["severity"] == 1
-                and it["source"] == "mindc"
+                and (it["severity"], it["source"], it["code"]) == (1, "mindc", "type_check")
                 and it["message"] == "return type mismatch"
-                and it["code"] == "type_check"
                 and it["uri"] == f"file://{bad_f}"
-                and it["range"]["start"] == {"line": 1, "character": 4}
-                and it["range"]["end"] == {"line": 1, "character": 4}
+                and it["range"] == {"start": {"line": 1, "character": 4}, "end": {"line": 1, "character": 4}}
             )
         except Exception as e:  # noqa: BLE001
             print(f"          json.loads/field error: {e}")
@@ -280,6 +373,24 @@ def main() -> int:
             good = code == want and (want == 0 or "ERROR:" in out)
             ok = ok and good
             print(f"  {'PASS' if good else 'FAIL'}  result type: {label} -> exit {code} (expected {want})")
+            if not good:
+                print(f"          stdout: {out.strip()!r}")
+
+        # (10) A function does not see a `let` of the module.
+        ok = check_module_lets(lib, p, pathlib.Path(td)) and ok
+
+        # (11) E1101, E1102 and E1103 have the place of the fault; the clean program has no such line.
+        code, out = run_check_path(p, clean_f, [])
+        good = code == 0 and "E110" not in out
+        ok &= good
+        print(f"  {'PASS' if good else 'FAIL'}  syntax: a whole program has no E110x -> exit {code} (expected 0)")
+        for label, src, want, (lo, hi) in SYNTAX_ROWS:
+            row_f = pathlib.Path(td) / "cut.mind"
+            row_f.write_text(src)
+            code, out = run_check_path(p, row_f, [])
+            good = code == 1 and f"ERROR: E{want} at span [{lo}, {hi})" in out
+            ok = ok and good
+            print(f"  {'PASS' if good else 'FAIL'}  syntax: {label} -> exit {code} (expected 1), E{want} at [{lo}, {hi})")
             if not good:
                 print(f"          stdout: {out.strip()!r}")
 

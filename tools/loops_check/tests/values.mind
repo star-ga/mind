@@ -217,6 +217,24 @@ fn map_write_goes_out(n: i64) -> i64 {
     return s;
 }
 
+// Each loop ends its branch: mindc puts an empty loop behind the closed form there, so the module of
+// this function is not that of mindc, and its value is compared here.
+fn loop_ends_a_branch(n: i64) -> i64 {
+    let mut s: i64 = 3;
+    if n > 1 {
+        #[collapse]
+        for i in 0..5 {
+            s = s + i;
+        }
+    } else {
+        #[collapse]
+        for i in 0..5 {
+            s = s * 2;
+        }
+    }
+    return s;
+}
+
 pub fn main() -> i64 {
     print(sum_to(0));
     print(sum_to(1));
@@ -304,5 +322,7 @@ pub fn main() -> i64 {
     print(map_inner_name(3));
     print(map_write_goes_out(0));
     print(map_write_goes_out(3));
+    print(loop_ends_a_branch(5));
+    print(loop_ends_a_branch(1));
     0
 }

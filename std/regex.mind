@@ -117,7 +117,9 @@ fn rx_class_table(rx: i64) -> i64 {
 // --- Class table (Vec of class record handles) ---
 // A class table is a 3-field heap record [addr | len | cap] of i64 handles.
 
-fn rx_cls_tbl_new() -> i64 {
+// rx_list_new — the empty record [addr | len | cap] of every growable list of
+// this module: class handles, range pairs, queued states and bytes.
+fn rx_list_new() -> i64 {
     let h: i64 = __mind_alloc(24);
     __mind_store_i64(h + 0, 0);
     __mind_store_i64(h + 8, 0);
@@ -213,15 +215,6 @@ fn rx_cls_matches(cls: i64, c: i64) -> i64 {
 }
 
 // --- Range-pair builder (dynamic array of i64 pairs) ---
-
-fn rx_ranges_new() -> i64 {
-    // Returns [addr | len | cap] of i64 pairs (each pair = 2 * i64 = 16 bytes).
-    let h: i64 = __mind_alloc(24);
-    __mind_store_i64(h + 0, 0);
-    __mind_store_i64(h + 8, 0);
-    __mind_store_i64(h + 16, 0);
-    h
-}
 
 fn rx_ranges_push(h: i64, lo: i64, hi: i64) -> i64 {
     let old_len: i64 = __mind_load_i64(h + 8);
@@ -387,7 +380,7 @@ fn rx_frag_merge_patches(a: i64, b: i64) -> i64 {
 // Returns [pos_after_close, class_record_handle] as a 2-i64 block.
 
 fn rx_parse_class(pat: i64, i: i64, len: i64, cls_tbl: i64) -> i64 {
-    let ranges: i64 = rx_ranges_new();
+    let ranges: i64 = rx_list_new();
     let mut pos: i64 = i;
     let negated: i64 = if pos < len {
         if rx_load_byte(pat, pos) == 94 {
@@ -557,7 +550,7 @@ fn rx_compile_atom(pat: i64, pat_len: i64, cs: i64) -> i64 {
         let cls_tbl: i64 = rx_cs_cls_tbl(cs);
         if e == 100 {
             // \d
-            let ranges: i64 = rx_ranges_new();
+            let ranges: i64 = rx_list_new();
             let _ = rx_ranges_push(ranges, 48, 57);
             let rlen: i64 = __mind_load_i64(ranges + 8);
             let raddr: i64 = __mind_load_i64(ranges + 0);
@@ -571,7 +564,7 @@ fn rx_compile_atom(pat: i64, pat_len: i64, cs: i64) -> i64 {
         }
         if e == 119 {
             // \w
-            let ranges: i64 = rx_ranges_new();
+            let ranges: i64 = rx_list_new();
             let _ = rx_ranges_push(ranges, 97, 122);
             let _ = rx_ranges_push(ranges, 65, 90);
             let _ = rx_ranges_push(ranges, 48, 57);
@@ -588,7 +581,7 @@ fn rx_compile_atom(pat: i64, pat_len: i64, cs: i64) -> i64 {
         }
         if e == 115 {
             // \s
-            let ranges: i64 = rx_ranges_new();
+            let ranges: i64 = rx_list_new();
             let _ = rx_ranges_push(ranges, 32, 32);
             let _ = rx_ranges_push(ranges, 9, 9);
             let _ = rx_ranges_push(ranges, 10, 10);
@@ -780,7 +773,7 @@ fn rx_compile_alternation(pat: i64, pat_len: i64, cs: i64) -> i64 {
 // pat_addr: i64 address of UTF-8 pattern bytes; pat_len: byte count.
 // Returns Regex handle [nfa_start | capture_count | class_table] or 0 on error.
 pub fn rx_compile(pat_addr: i64, pat_len: i64) -> i64 {
-    let cls_tbl: i64 = rx_cls_tbl_new();
+    let cls_tbl: i64 = rx_list_new();
     let cs: i64 = rx_cs_new(cls_tbl);
     let frag: i64 = rx_compile_alternation(pat_addr, pat_len, cs);
     if frag == 0 {
@@ -817,14 +810,6 @@ pub fn rx_try_compile(pat_addr: i64, pat_len: i64) -> i64 {
 // we track visited states by pointer equality in a linear array.
 
 // State queue: [addr | len | cap] of i64 handles.
-fn rx_sq_new() -> i64 {
-    let h: i64 = __mind_alloc(24);
-    __mind_store_i64(h + 0, 0);
-    __mind_store_i64(h + 8, 0);
-    __mind_store_i64(h + 16, 0);
-    h
-}
-
 fn rx_sq_len(q: i64) -> i64 {
     __mind_load_i64(q + 8)
 }
@@ -993,8 +978,8 @@ fn rx_is_match_state(q: i64) -> i64 {
 fn rx_run(rx_h: i64, inp_addr: i64, inp_len: i64, start: i64) -> i64 {
     let nfa: i64 = rx_nfa_start(rx_h);
     let cls_tbl: i64 = rx_class_table(rx_h);
-    let cur: i64 = rx_sq_new();
-    let next: i64 = rx_sq_new();
+    let cur: i64 = rx_list_new();
+    let next: i64 = rx_list_new();
     let _ = rx_sq_add_eps(cur, nfa);
     // Fire zero-width anchors valid at the initial position `start`. `^` fires
     // only at offset 0; `$` fires only when `start` is already at end of input
@@ -1082,7 +1067,7 @@ pub fn rx_find(rx_h: i64, inp_addr: i64, inp_len: i64) -> i64 {
 // rx_find_all -- return all match start offsets as an i64 array Vec record.
 // Returns a String-builder-shaped heap record [addr | len | cap] of i64 offsets.
 pub fn rx_find_all(rx_h: i64, inp_addr: i64, inp_len: i64) -> i64 {
-    let out: i64 = rx_sq_new();
+    let out: i64 = rx_list_new();
     let mut start: i64 = 0;
     let mut end: i64 = 0;
     while start <= inp_len {
@@ -1109,7 +1094,7 @@ pub fn rx_capture(rx_h: i64, inp_addr: i64, inp_len: i64, group: i64) -> i64 {
     // For group=0: find the first match and return the matched bytes.
     // Capture groups > 0: not fully implemented in Phase 1 NFA sim without
     // sub-match tracking; return empty string for group > 0.
-    let sb: i64 = rx_sb_new();
+    let sb: i64 = rx_list_new();
     if group != 0 {
         return sb;
     }
@@ -1137,14 +1122,6 @@ pub fn rx_capture(rx_h: i64, inp_addr: i64, inp_len: i64, group: i64) -> i64 {
 }
 
 // Minimal string builder for rx_capture (duplicated to avoid cross-module dep).
-fn rx_sb_new() -> i64 {
-    let h: i64 = __mind_alloc(24);
-    __mind_store_i64(h + 0, 0);
-    __mind_store_i64(h + 8, 0);
-    __mind_store_i64(h + 16, 0);
-    h
-}
-
 fn rx_sb_push(h: i64, b: i64) -> i64 {
     let old_len: i64 = __mind_load_i64(h + 8);
     let old_cap: i64 = __mind_load_i64(h + 16);

@@ -31,6 +31,9 @@ use super::autodiff::TensorEnvEntry;
 use super::value::{ArrayBuf, Record};
 use super::{EvalError, ExecMode, Value, declared_width, eval_value_expr_mode, zeroed_array};
 
+mod words;
+pub(crate) use words::raw_field_access;
+
 type Env = HashMap<String, Value>;
 type TensorEnv = HashMap<String, TensorEnvEntry>;
 
@@ -56,11 +59,14 @@ thread_local! {
 
 /// Restores the enclosing eval's dynamic-array-field schema on every exit
 /// path.
-pub(crate) struct DynamicArrayFieldsGuard(HashMap<String, HashMap<String, bool>>);
+pub(crate) struct DynamicArrayFieldsGuard {
+    previous: HashMap<String, HashMap<String, bool>>,
+    _words: words::DeclaredWordsGuard,
+}
 
 impl Drop for DynamicArrayFieldsGuard {
     fn drop(&mut self) {
-        DYNAMIC_ARRAY_FIELDS.with(|m| *m.borrow_mut() = std::mem::take(&mut self.0));
+        DYNAMIC_ARRAY_FIELDS.with(|m| *m.borrow_mut() = std::mem::take(&mut self.previous));
     }
 }
 
@@ -77,14 +83,19 @@ pub(crate) fn install_dynamic_array_fields(items: &[Node]) -> DynamicArrayFields
                 .filter(|f| is_dynamic_array_ann(&f.ty))
                 .map(|f| (f.name.clone(), zeroed_array::has_float_elements(&f.ty)))
                 .collect();
-            if !dynamic.is_empty() {
-                schema.entry(name.clone()).or_default().extend(dynamic);
+            if dynamic.is_empty() {
+                schema.remove(name);
+            } else {
+                schema.insert(name.clone(), dynamic);
             }
         }
     }
     DYNAMIC_ARRAY_FIELDS.with(|m| {
         let previous = std::mem::replace(&mut *m.borrow_mut(), schema);
-        DynamicArrayFieldsGuard(previous)
+        DynamicArrayFieldsGuard {
+            previous,
+            _words: words::install(items),
+        }
     })
 }
 
@@ -175,13 +186,33 @@ pub(super) fn assign_field(
     store(&name, &record, field, value)
 }
 
-/// `owner.field[index] = value`, with `value` already evaluated (the indexed
-/// store keeps its established right-hand-side-first order).
+/// Evaluate the index of an element store.
+pub(super) fn element_index(
+    index: &Node,
+    env: &Env,
+    tensor_env: &TensorEnv,
+    mode: ExecMode,
+) -> Result<i64, EvalError> {
+    match eval_value_expr_mode(index, env, tensor_env, mode)? {
+        Value::Int(i) => Ok(i),
+        other => Err(EvalError::UnsupportedMsg(format!(
+            "array index must be an integer, got {other:?}"
+        ))),
+    }
+}
+
+/// The trap of a store at `idx` in an array of `len` elements.
+pub(super) fn outside(idx: i64, len: usize) -> EvalError {
+    EvalError::BoundsTrap(format!("array index {idx} out of bounds (len {len})"))
+}
+
+/// `owner.field[index] = value`: the owner, the index, then the value, one time each, as the
+/// compiled store evaluates them.
 pub(super) fn assign_field_element(
     owner: &Node,
     field: &str,
     index: &Node,
-    value: Value,
+    value: &Node,
     env: &Env,
     tensor_env: &TensorEnv,
     mode: ExecMode,
@@ -190,42 +221,31 @@ pub(super) fn assign_field_element(
     // A field holding a shared element run (`array<T>`, see
     // `wrap_struct_field`) stores THROUGH the run: the compiled build calls
     // vec_set on the field's handle, so an alias copied out before the store
-    // — or a for-each walking the same field — sees the new element.
-    if let Some(Value::Array(run)) = record.get(field) {
-        let idx = match eval_value_expr_mode(index, env, tensor_env, mode)? {
-            Value::Int(i) => i,
-            other => {
-                return Err(EvalError::UnsupportedMsg(format!(
-                    "array index must be an integer, got {other:?}"
-                )));
-            }
-        };
-        let len = run.len();
-        if usize::try_from(idx).is_ok_and(|i| run.set(i, value.clone())) {
+    // — or a for-each walking the same field — sees the new element. The handle
+    // is read with the owner: a value that gives the field a new array stores in the old one.
+    let handle = match record.get(field) {
+        Some(Value::Array(run)) => Some(run),
+        _ => None,
+    };
+    let idx = element_index(index, env, tensor_env, mode.clone())?;
+    let value = eval_value_expr_mode(value, env, tensor_env, mode)?;
+    if let Some(run) = handle {
+        let held = zeroed_array::like(run.get(0).as_ref(), value.clone());
+        if usize::try_from(idx).is_ok_and(|i| run.set(i, held)) {
             return Ok(value);
         }
-        return Err(EvalError::BoundsTrap(format!(
-            "array index {idx} out of bounds (len {len})"
-        )));
+        return Err(outside(idx, run.len()));
     }
+    // A fixed array stands in the record itself: its elements are read at the store, after
+    // the value, which may have changed another one.
     let Some(Value::Tuple(mut items)) = record.get(field) else {
         return Err(EvalError::UnsupportedMsg(format!(
             "indexed assignment receiver `.{field}` of struct `{name}` must be an array field"
         )));
     };
-    let idx = match eval_value_expr_mode(index, env, tensor_env, mode)? {
-        Value::Int(i) => i,
-        other => {
-            return Err(EvalError::UnsupportedMsg(format!(
-                "array index must be an integer, got {other:?}"
-            )));
-        }
-    };
     let len = items.len();
     let Some(slot) = usize::try_from(idx).ok().and_then(|i| items.get_mut(i)) else {
-        return Err(EvalError::BoundsTrap(format!(
-            "array index {idx} out of bounds (len {len})"
-        )));
+        return Err(outside(idx, len));
     };
     *slot = value.clone();
     store(&name, &record, field, Value::Tuple(items))?;

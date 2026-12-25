@@ -1,0 +1,349 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Where an expression ends, for the token walks of the checker in main.mind. All walks ask
+// here, and the rule is the one of the reference parser (parse_pratt, parse_atom_inner,
+// parse_if_expr). Behind a complete operand an infix operator, `as` and
+// `.name` go on over a line end, and so does the `else` of an `if`. A `(`, `[`, `{` or `?` goes
+// on only on its own line. Each other token starts the next form, also on the same line.
+// PART RULE: intrinsics and other parts only.
+
+import std.vec;
+import nb_emit_core;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_parse_for_names;
+import nb_parse_ops;
+import nb_parse_skip;
+import nb_parse_words;
+import tc_tok_steps;
+
+// ===== The end of an expression =====
+
+// The token behind the expression that starts at token i. `head` = 1 in the head of an `if`,
+// `while`, `for` or `match`: an empty `{ }` behind a name is the body there.
+pub fn tcx_expr_end(toks: Vec, n: i64, i: i64, src: i64, head: i64) -> i64 {
+    let a: i64 = tcx_atom(toks, n, i, src, head);
+    tcx_infix(toks, n, tcx_trail(toks, n, a, src, head), src, head)
+}
+
+// The same behind an operand that ends in front of token i.
+pub fn tcx_infix(toks: Vec, n: i64, i: i64, src: i64, head: i64) -> i64 {
+    if i >= n {
+        return n;
+    }
+    let op: i64 = tcx_operator(toks, n, i, src);
+    if op > 0 {
+        return tcx_expr_end(toks, n, i + op, src, head);
+    }
+    if tcx_is_as(toks, i, src) == 1 {
+        return tcx_infix(toks, n, tcx_type_end(toks, n, i + 1, src), src, head);
+    }
+    i
+}
+
+// How many tokens the infix operator at token i has, or 0. The operator of `x += 1` is none.
+pub fn tcx_operator(toks: Vec, n: i64, i: i64, src: i64) -> i64 {
+    if i + 1 >= n {
+        return 0;
+    }
+    if tcx_compound(toks, i) == 1 {
+        return 0;
+    }
+    let k: i64 = tok_kind(toks, i);
+    if infix_prec(k) > 0 {
+        return 1;
+    }
+    if k == tk_dot() {
+        // `.+`, `.-`, `.*`, `./`
+        if (infix_prec(tok_kind(toks, i + 1)) - 5) * (infix_prec(tok_kind(toks, i + 1)) - 7) == 0 {
+            return 2;
+        }
+    }
+    if k == tk_unsupported() {
+        // `@`, the matrix product
+        if load_byte(src, tok_lo(toks, i)) == 64 {
+            return 1;
+        }
+    }
+    0
+}
+
+// 1 iff token i, behind a `}`, goes on with the head that holds the block: an infix operator, `.`,
+// `as`, `else` or the `{` of the body (`if if a { b } else { c } {`).
+pub fn tcx_links(toks: Vec, i: i64, src: i64) -> i64 {
+    let k: i64 = tok_kind(toks, i);
+    if infix_prec(k) > 0 {
+        return 1;
+    }
+    if (k - tk_dot()) * (k - tk_kw_else()) * (k - tk_lbrace()) == 0 {
+        return 1;
+    }
+    tcx_is_as(toks, i, src)
+}
+
+pub fn tcx_is_as(toks: Vec, i: i64, src: i64) -> i64 {
+    if tok_kind(toks, i) != tk_ident() {
+        return 0;
+    }
+    is_ident_as(src, tok_lo(toks, i), tok_hi(toks, i))
+}
+
+// The token behind the type of a cast that starts at token i: a name or a path.
+pub fn tcx_type_end(toks: Vec, n: i64, i: i64, src: i64) -> i64 {
+    if i + 2 >= n {
+        return i + 1;
+    }
+    if for_nest(tok_kind(toks, i)) == 1 {
+        return tcx_group(toks, n, i, src);
+    }
+    if tcx_at(toks, n, i + 1, tk_dot()) * tcx_is_name(tok_kind(toks, i + 2)) == 1 {
+        return tcx_type_end(toks, n, i + 2, src);
+    }
+    if tcx_at(toks, n, i + 1, tk_colon()) * tcx_at(toks, n, i + 2, tk_colon()) == 1 {
+        return tcx_type_end(toks, n, i + 3, src);
+    }
+    i + 1
+}
+
+// ===== The operand =====
+
+// The token behind the operand that starts at token i, with its prefix operators and without
+// its trailers; i when a closing token stands there.
+pub fn tcx_atom(toks: Vec, n: i64, i: i64, src: i64, head: i64) -> i64 {
+    if i >= n {
+        return n;
+    }
+    let k: i64 = tok_kind(toks, i);
+    if tcx_is_prefix(toks, i, src) == 1 {
+        return tcx_atom(toks, n, i + 1, src, head);
+    }
+    if for_nest(k) == 1 {
+        return tcx_group(toks, n, i, src);
+    }
+    if tcx_closes(k) == 1 {
+        return i;
+    }
+    if k == tk_kw_if() {
+        return tcx_if(toks, n, i, src);
+    }
+    if k == tk_pipe() {
+        return tcx_group(toks, n, tcx_closure_body(toks, n, i), src);
+    }
+    if k == tk_ident() {
+        return tcx_word(toks, n, i, src, head);
+    }
+    if k == tk_unsupported() {
+        return tcx_text_end(toks, n, i, src);
+    }
+    i + 1
+}
+
+// 1 for `-`, `!`, `&`, `*`, `~` and the `mut` of `&mut`, where an operand has to start.
+pub fn tcx_is_prefix(toks: Vec, i: i64, src: i64) -> i64 {
+    let k: i64 = tok_kind(toks, i);
+    if k == tk_ident() {
+        if tok_kind(toks, i - 1) == tk_amp() {
+            return is_ident_mut(src, tok_lo(toks, i), tok_hi(toks, i));
+        }
+        return 0;
+    }
+    if k == tk_unsupported() {
+        if load_byte(src, tok_lo(toks, i)) == 126 {
+            return 1;
+        }
+        return 0;
+    }
+    if (k - tk_minus()) * (k - tk_bang()) * (k - tk_amp()) * (k - tk_star()) == 0 {
+        return 1;
+    }
+    0
+}
+
+// A name, a text `b".."`, or a form with a body.
+pub fn tcx_word(toks: Vec, n: i64, i: i64, src: i64, head: i64) -> i64 {
+    if tcx_has_body(toks, n, i, src, head) == 1 {
+        let lb: i64 = tcx_head_end(toks, n, i, src);
+        if tcx_at(toks, n, lb, tk_lbrace()) == 0 {
+            return lb;
+        }
+        return tcx_group(toks, n, lb, src);
+    }
+    if tcx_at(toks, n, i + 1, tk_str()) == 1 {
+        if tok_hi(toks, i) == tok_lo(toks, i + 1) {
+            return i + 2;
+        }
+    }
+    i + 1
+}
+
+// 1 iff the word at token i opens a form with a body: `match`, `region`, and outside of a head
+// `while`, `for`, `loop` when an operand or a `{` follows on the line. Else these three are names.
+pub fn tcx_has_body(toks: Vec, n: i64, i: i64, src: i64, head: i64) -> i64 {
+    let lo: i64 = tok_lo(toks, i);
+    let hi: i64 = tok_hi(toks, i);
+    if tc_sf_is_match(src, lo, hi) + tc_ui_is_region(src, lo, hi) > 0 {
+        return 1;
+    }
+    if tc_ui_is_while(src, lo, hi) + tc_sf_is_for(src, lo, hi) + tcx_is_loop(src, lo, hi) == 0 {
+        return 0;
+    }
+    if head + tcx_new_line(toks, i + 1, src) > 0 {
+        return 0;
+    }
+    tcx_starts(tok_kind(toks, i + 1))
+}
+
+// 1 for a kind that can start an operand and that no name has behind it as its trailer or operator.
+pub fn tcx_starts(k: i64) -> i64 {
+    if (k - tk_ident()) * (k - tk_int()) * (k - tk_float()) * (k - tk_str()) == 0 {
+        return 1;
+    }
+    if (k - tk_lparen()) * (k - tk_lbrace()) * (k - tk_bang()) * (k - tk_kw_if()) == 0 {
+        return 1;
+    }
+    0
+}
+
+// The `{` of the body of the `match`, `while`, `for`, `loop` or `region` at token i.
+pub fn tcx_head_end(toks: Vec, n: i64, i: i64, src: i64) -> i64 {
+    let lo: i64 = tok_lo(toks, i);
+    let hi: i64 = tok_hi(toks, i);
+    if tc_ui_is_region(src, lo, hi) + tcx_is_loop(src, lo, hi) > 0 {
+        return i + 1;
+    }
+    if tc_sf_is_for(src, lo, hi) == 0 {
+        return tcx_expr_end(toks, n, i + 1, src, 1);
+    }
+    let e: i64 = tcx_expr_end(toks, n, i + 3, src, 1);
+    if tcx_at(toks, n, e, tk_dot()) * tcx_at(toks, n, e + 1, tk_dot()) == 0 {
+        return e;
+    }
+    tcx_expr_end(toks, n, e + 2 + tcx_at(toks, n, e + 2, tk_eq()), src, 1)
+}
+
+// The token behind the `if` at token i and its `else`, which can stand on a later line.
+pub fn tcx_if(toks: Vec, n: i64, i: i64, src: i64) -> i64 {
+    let lb: i64 = tcx_expr_end(toks, n, i + 1, src, 1);
+    if tcx_at(toks, n, lb, tk_lbrace()) == 0 {
+        return lb;
+    }
+    let e: i64 = tcx_group(toks, n, lb, src);
+    if tcx_at(toks, n, e, tk_kw_else()) == 0 {
+        return e;
+    }
+    tcx_atom(toks, n, e + 1, src, 0)
+}
+
+// The `{` of the body of the closure `|a; b: T| -> R { .. }` at token i, or n.
+pub fn tcx_closure_body(toks: Vec, n: i64, i: i64) -> i64 {
+    tc_sf_find_kind(toks, n, tc_sf_find_kind(toks, n, i + 1, tk_pipe()), tk_lbrace())
+}
+
+// ===== The trailers of an operand =====
+
+pub fn tcx_trail(toks: Vec, n: i64, i: i64, src: i64, head: i64) -> i64 {
+    if i + 1 >= n {
+        return i;
+    }
+    let e: i64 = tcx_trailer(toks, n, i, src, head);
+    if e == i {
+        return i;
+    }
+    tcx_trail(toks, n, e, src, head)
+}
+
+// The token behind the trailer at token i: `.name`, `.0`, `::name`, `(..)`, `[..]`, `{ a: .. }`
+// or `?`; i when none stands there.
+pub fn tcx_trailer(toks: Vec, n: i64, i: i64, src: i64, head: i64) -> i64 {
+    let k: i64 = tok_kind(toks, i);
+    if k == tk_dot() {
+        return i + 2 * tcx_is_member(toks, i, src);
+    }
+    if tcx_new_line(toks, i, src) == 1 {
+        return i;
+    }
+    if k == tk_lbracket() {
+        return tcx_group(toks, n, i, src);
+    }
+    if k == tk_unsupported() {
+        if load_byte(src, tok_lo(toks, i)) == 63 {
+            return i + 1;
+        }
+        return i;
+    }
+    if tcx_is_name(tok_kind(toks, i - 1)) == 0 {
+        return i;
+    }
+    if k == tk_lparen() {
+        return tcx_group(toks, n, i, src);
+    }
+    if k == tk_colon() {
+        return i + 3 * tcx_at(toks, n, i + 1, tk_colon());
+    }
+    if k == tk_lbrace() {
+        if tcx_is_record(toks, n, i, head) == 1 {
+            return tcx_group(toks, n, i, src);
+        }
+    }
+    if k == tk_lt() {
+        return tcx_constructor(toks, n, i, src);
+    }
+    i
+}
+
+// 1 iff the `.` at token i takes a member: a name, or on its own line a number (`t.0`, `t.0.1`).
+pub fn tcx_is_member(toks: Vec, i: i64, src: i64) -> i64 {
+    let k: i64 = tok_kind(toks, i + 1);
+    if tcx_is_name(k) == 1 {
+        return 1;
+    }
+    if tcx_new_line(toks, i, src) == 1 {
+        return 0;
+    }
+    if (k - tk_int()) * (k - tk_float()) == 0 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the `{` at token i behind a name opens a record literal: `{ a: ..`, or `{ }` outside of a head.
+pub fn tcx_is_record(toks: Vec, n: i64, i: i64, head: i64) -> i64 {
+    if tcx_at(toks, n, i + 1, tk_rbrace()) == 1 {
+        return 1 - head;
+    }
+    if i + 3 >= n {
+        return 0;
+    }
+    if tcx_is_name(tok_kind(toks, i + 1)) == 0 {
+        return 0;
+    }
+    tcx_at(toks, n, i + 2, tk_colon()) * (1 - tcx_at(toks, n, i + 3, tk_colon()))
+}
+
+// `map<K, V>.new(..)`: the `.` behind the type arguments at token i, or i for a comparison.
+pub fn tcx_constructor(toks: Vec, n: i64, i: i64, src: i64) -> i64 {
+    if tcx_is_collection(tc_sf_word(src, tok_lo(toks, i - 1), tok_hi(toks, i - 1))) == 0 {
+        return i;
+    }
+    let e: i64 = skip_generic_args(toks, i + 1, 1);
+    if tcx_at(toks, n, e, tk_dot()) == 1 {
+        return e;
+    }
+    i
+}
+
+// The packed words "map", "set" and "array".
+pub fn tcx_is_collection(w: i64) -> i64 {
+    if w == 7364973 {
+        return 1;
+    }
+    if w == 7628147 {
+        return 1;
+    }
+    if w == 521325933153 {
+        return 1;
+    }
+    0
+}

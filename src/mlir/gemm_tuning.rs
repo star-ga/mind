@@ -288,10 +288,7 @@ pub fn vpdpbusd_512_lines(
 /// search of `PATH`. A missing binary or a version line the parser cannot
 /// read is `None`, which keeps the LLVM 20 operand declaration.
 pub fn llvm_major_of_tool(path: &str) -> Option<u32> {
-    let out = std::process::Command::new(path)
-        .arg("--version")
-        .output()
-        .ok()?;
+    let out = crate::project::child_env::version_output(path).ok()?;
     if !out.status.success() {
         return None;
     }

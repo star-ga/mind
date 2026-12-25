@@ -17,7 +17,7 @@ mod harness_c;
 #[path = "tables.rs"]
 mod tables;
 use harness_c::HARNESS_C;
-use tables::{CHECKS, FORGED, INJECT, NULL_CHECKS, REDUNDANT};
+use tables::{CHECKS, FORGED, INJECT, NO_MEMORY, NULL_CHECKS, REDUNDANT, ZERO_LEGS};
 
 #[derive(Debug, PartialEq)]
 pub(super) enum Ended {
@@ -138,8 +138,13 @@ fn parallel<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
     v.into_iter().map(|p| p.1).collect()
 }
 
+/// The exit status of a leg: 77 for each leg of FORGED, else 70.
+fn trap_of(leg: &str) -> Ended {
+    Ended::Code(if FORGED.contains(&leg) { 77 } else { 70 })
+}
+
 #[test]
-fn c_runtime_vec_zeroed_and_caller_guards_give_fixed_trap_70() {
+fn c_runtime_vec_zeroed_and_caller_guards_give_their_fixed_trap() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let rt = runtime_copy(tmp.path(), "rt", "mind_intrinsics.c", &|s| s.to_string());
     let bin = build(tmp.path(), &rt, "good", false);
@@ -148,8 +153,8 @@ fn c_runtime_vec_zeroed_and_caller_guards_give_fixed_trap_70() {
         let got = run(&bin, &["vec_zeroed", &n.to_string()]);
         assert_eq!(got, Ended::Code(70), "__mind_vec_zeroed({label})");
     }
-    for leg in FORGED {
-        assert_eq!(run(&bin, &[leg]), Ended::Code(70), "forged leg {leg}");
+    for leg in FORGED.iter().chain(NO_MEMORY) {
+        assert_eq!(run(&bin, &[leg]), trap_of(leg), "leg {leg}");
     }
 }
 
@@ -170,7 +175,7 @@ fn removed_forged_record_checks_turn_their_legs_red() {
     for (leg, text, ended) in got {
         assert_ne!(
             ended,
-            Ended::Code(70),
+            trap_of(leg[0]),
             "without `{text}` the leg {leg:?} must go red"
         );
     }
@@ -219,6 +224,23 @@ fn null_injection_gives_fixed_trap_70() {
     assert_eq!(inject_break(&bin), None);
 }
 
+/// Two places that `tests/cleared_memory_kat.mind` cannot reach: the block of a
+/// generation handle, and the room after a large block when calloc leaves it
+/// dirty (a later `__mind_realloc` takes that room as cleared).
+#[cfg(target_os = "linux")]
+#[test]
+fn new_memory_is_zero_by_handle_and_after_a_large_block() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let rt = runtime_copy(tmp.path(), "rt", "mind_intrinsics.c", &|s| s.to_string());
+    let bin = build(tmp.path(), &rt, "zero", true);
+    for &(leg, file, text, repl) in ZERO_LEGS {
+        assert_eq!(run(&bin, &[leg]), Ended::Code(0), "{leg}");
+        let rt = runtime_copy(tmp.path(), leg, file, &remove(file, text, repl));
+        let mutant = build(tmp.path(), &rt, &format!("{leg}_mutant"), true);
+        assert_eq!(run(&mutant, &[leg]), Ended::Code(1), "mutant of {leg}");
+    }
+}
+
 /// Byte offsets of the `mind_alloc_checked(` calls of `src`: not the
 /// definition, not a comment line.
 #[cfg(target_os = "linux")]
@@ -261,8 +283,10 @@ fn removed_caller_null_checks_turn_null_injection_red() {
         }
     }
     let sites = mutants.len();
+    // A push onto a string and an insert into a map change the record in place, so the
+    // functions that made a new record for each call have no record to allocate.
     assert!(
-        sites >= 19,
+        sites >= 16,
         "found only {sites} mind_alloc_checked call sites"
     );
     for &(file, text) in NULL_CHECKS {

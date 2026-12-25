@@ -1,0 +1,67 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The `;` that ends a signature in a trait.
+//
+// seen: [0] 1 when a signature of the trait has a `;`  [8] end of the first one with none, or 0
+//     [16] its name
+
+import front_words;
+import front_mem;
+import front_state;
+import front_scan;
+import front_lex;
+
+pub fn seen_new(st: i64) -> i64 {
+    mem_zeroed(st_mem(st), 24)
+}
+
+// The end of the last token before the cursor. A comment is blank in the text.
+fn end_before(st: i64) -> i64 {
+    let a: i64 = st_text(st);
+    let mut p: i64 = st_pos(st);
+    while p > 0 && blank(__mind_load_i8(a + p - 1)) == 1 {
+        p = p - 1;
+    }
+    p
+}
+
+fn blank(c: i64) -> i64 {
+    if c == 32 || c == 10 || c == 9 || c == 13 {
+        return 1;
+    }
+    0
+}
+
+// Read the `;` after the signature of `name`, which ends before the cursor. A trait with no `;`
+// at all is still read. Where one signature has it, one without it is refused with error 6.
+pub fn end_signature(st: i64, name: i64, seen: i64) -> i64 {
+    let end: i64 = end_before(st);
+    skip_lines(st);
+    if peek(st) == 59 {
+        // Level 1 is an item of the file. A trait in a body is none, and its `;` stays refused.
+        if st_levels(st) == 1 {
+            st_skip(st, 1);
+            __mind_store_i64(seen, 1)
+        }
+    } else {
+        if __mind_load_i64(seen + 8) == 0 && (peek(st) == 125 || cur_word(st) - w_fn() == 0) {
+            __mind_store_i64(seen + 8, end);
+            __mind_store_i64(seen + 16, name)
+        }
+    }
+    if __mind_load_i64(seen) == 0 || __mind_load_i64(seen + 8) == 0 {
+        return 0;
+    }
+    st_set_pos(st, __mind_load_i64(seen + 8));
+    skip_lines(st);
+    let closed: i64 = peek(st);
+    st_set_pos(st, __mind_load_i64(seen + 8));
+    if closed == 125 {
+        st_fail_name(st, "insert `;` after the signature of `", __mind_load_i64(seen + 16), "`; found `}`")
+    } else {
+        st_fail_name(st, "insert `;` after the signature of `", __mind_load_i64(seen + 16), "`; found `fn`")
+    }
+    st_err_is(st, 6)
+}

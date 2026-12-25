@@ -26,3 +26,5 @@ mod limits;
 mod rule;
 #[path = "mind_tool_seam/support.rs"]
 mod support;
+#[path = "mind_tool_seam/tables.rs"]
+mod tables;

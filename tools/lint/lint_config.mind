@@ -3,10 +3,10 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // Lint tool: the severity of a rule for one file.
-// Configuration words: 0 to 4 the base severity of each rule (-1 = not named), 5 the list
-// of overrides, 6 is 1 when some rule or override is named. Override words: 0 to 4 as
-// above, 5 the includes, 6 the excludes (lists of patterns, one buffer each). A later
-// override wins over an earlier one. lint_manifest.mind fills it from `Mind.toml`.
+// Configuration words: 0 to 5 the base severity of each rule (-1 = not named), 6 the list
+// of overrides. Override words: 0 to 5 as above, 6 the includes, 7 the excludes (lists of
+// patterns, one buffer each). A later override wins over an earlier one. lint_manifest.mind
+// fills it from `Mind.toml`.
 
 import lint_bytes;
 import lint_frame;
@@ -17,19 +17,19 @@ import lint_tree;
 pub fn lint_config_new() -> i64 {
     let c: i64 = __mind_alloc(64);
     let mut i: i64 = 0;
-    while i < 5 {
+    while i < lint_find_rules() {
         __mind_store_i64(c + i * 8, 0 - 1);
         i = i + 1;
     }
-    __mind_store_i64(c + 40, lint_new());
     __mind_store_i64(c + 48, lint_new());
+    __mind_store_i64(c + 56, lint_new());
     c
 }
 pub fn lint_config_first(c: i64) -> i64 {
-    __mind_load_i64(c + 40)
+    __mind_load_i64(c + 48)
 }
 pub fn lint_config_second(c: i64) -> i64 {
-    __mind_load_i64(c + 48)
+    __mind_load_i64(c + 56)
 }
 
 fn lint_config_any(list: i64, path: i64, plen: i64) -> i64 {

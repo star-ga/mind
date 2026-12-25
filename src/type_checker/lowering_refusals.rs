@@ -34,15 +34,24 @@
 //! `mindc check` and `mindc build` reach this gate through one function — they
 //! cannot disagree — and a refused build exits 1 having written no artifact.
 
+#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+pub(crate) use super::return_checks::unit_values::units;
+mod local_enum_refusal;
+mod number_warnings;
+
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use super::Pretty;
 use crate::ast::{Literal, MatchArm, Module, Node, Pattern, Span as AstSpan, TypeAnn};
-use crate::diagnostics::{Severity, Span};
+use crate::diagnostics::{BELOW_ZERO_CODE, Span, severity_of};
 use crate::eval::lower;
 use crate::ir::IRModule;
+
+mod statement_words;
+#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+mod two_records;
 
 /// A collection mutating method used where its realloc'd handle cannot be
 /// rebound, so the mutation would be silently lost (#306 / #237 CASE 2).
@@ -51,6 +60,10 @@ pub(crate) const E_COLLECTION_MUTATION_IN_EXPR: &str = "E2300";
 /// A non-final unguarded bare-identifier arm whose name is a registered enum
 /// variant: neither a discriminant test nor a catch-all (#237 CASE 3).
 pub(crate) const E_NON_FINAL_VARIANT_BINDING: &str = "E2301";
+pub(crate) const E_GUARD_ASSIGNS_BINDING: &str = "E2320";
+
+/// An `enum` declared inside a function and used there.
+pub(crate) const E_LOCAL_ENUM: &str = "E2330";
 
 /// `==`/`!=` that would compare string handles, not bytes: a string against an
 /// operand whose type is not a string, or two operands of unknown type (see
@@ -66,8 +79,8 @@ pub(crate) const E_STRING_MEMBER: &str = "E6009";
 /// Dotted key until the release assigns its E-code.
 pub(crate) const E_PRINT_OPERAND: &str = "lower.print_operand";
 
-/// The collection mutating-method names whose std implementation returns a
-/// FRESH handle on realloc (`vec_push`, `map_insert`, …).
+/// The collection mutating-method names that a bare statement rebinds: the
+/// `vec_push` of std.vec returns another handle on realloc.
 ///
 /// ONE list, read by both the statement-rebind matcher in
 /// `lower::rewrite_collection_mutations` and the refusal walk below, so a
@@ -84,23 +97,25 @@ pub(crate) const COLLECTION_MUTATORS: &[&str] = &["insert", "push", "add"];
 
 /// One refused construct, recorded by lowering instead of aborting it.
 pub(crate) struct Refusal {
-    code: &'static str,
-    message: String,
-    help: &'static str,
-    span: AstSpan,
+    pub(crate) code: &'static str,
+    pub(crate) message: String,
+    pub(crate) help: &'static str,
+    pub(crate) span: AstSpan,
+}
+
+impl Refusal {
+    pub(crate) fn warns(&self) -> bool {
+        crate::diagnostics::only_warns(self.code)
+    }
 }
 
 thread_local! {
     static SINK: RefCell<Option<Vec<Refusal>>> = const { RefCell::new(None) };
 }
 
-/// Disarms the sink on drop.
-///
-/// Not housekeeping: if an unwind escaped a collection run with the sink still
-/// armed, the NEXT real lowering on this thread would RECORD its refusal and
-/// carry on instead of panicking — turning the fail-closed backstop into the
-/// silent miscompile it exists to prevent. This is cleanup on the way out, not
-/// a caught panic.
+/// Disarms the sink on drop. Not housekeeping: an unwind that left the sink armed would make the
+/// NEXT real lowering on this thread RECORD its refusal and carry on instead of panicking, the
+/// silent miscompile the backstop exists to prevent. Cleanup on the way out, not a caught panic.
 struct SinkGuard;
 
 impl Drop for SinkGuard {
@@ -121,17 +136,16 @@ pub(crate) fn collect_with<R>(f: impl FnOnce() -> R) -> Vec<Refusal> {
 
 /// Is a refusal-collection run in progress on this thread?
 ///
-/// Read by the one lowering site whose refusal is owned elsewhere (the dangling
-/// variant tag of #237 CASE 1), so that running the match desugar at check time
-/// cannot make `mindc check` start aborting on a diagnostic this gate does not
-/// own.
+/// Read by the one lowering site whose refusal is owned elsewhere (the dangling variant tag of
+/// #237 CASE 1), so that running the match desugar at check time cannot make `mindc check`
+/// start aborting on a diagnostic this gate does not own.
 pub(crate) fn is_collecting() -> bool {
     SINK.with(|s| s.borrow().is_some())
 }
 
 /// Record `refusal` when collecting; otherwise panic, exactly as lowering did
 /// before this gate existed.
-fn report(refusal: Refusal) {
+pub(crate) fn report(refusal: Refusal) {
     let message = refusal.message.clone();
     let help = refusal.help;
     let code = refusal.code;
@@ -192,6 +206,34 @@ fn collection_mutation_in_expr(receiver: &str, method: &str, span: AstSpan) {
     });
 }
 
+/// A mutator that is the last statement of a function with a result: the statement writes its
+/// receiver back, so the function gave no value at all.
+pub(crate) fn collection_mutation_as_result(receiver: &str, method: &str, span: AstSpan) {
+    report(Refusal {
+        code: E_COLLECTION_MUTATION_IN_EXPR,
+        message: format!(
+            "collection mutation `{receiver}.{method}(...)` as the value of a function is not \
+             supported: the statement writes the handle back to `{receiver}` and gives no value"
+        ),
+        help: "write the value of the function on a line of its own after it",
+        span,
+    });
+}
+
+/// The value of the call `name(...)` is read, and the function ends with a mutator: its result is
+/// no collection, so no line of it gives one.
+pub(crate) fn read_of_no_value(name: &str, span: AstSpan) {
+    report(Refusal {
+        code: E_COLLECTION_MUTATION_IN_EXPR,
+        message: format!(
+            "collection mutation as the value of a function is not supported: `{name}(...)` ends \
+             with one, which is not its declared result, and no line gives the value read here"
+        ),
+        help: "write the value of the function on a line of its own after the mutation",
+        span,
+    });
+}
+
 // ---------------------------------------------------------------------------
 // CASE 2 — collection mutators in unrebindable positions
 // ---------------------------------------------------------------------------
@@ -219,7 +261,7 @@ pub(crate) struct CollectionScope<'a> {
 /// statement-position rebinding handles. The test is the receiver's TYPE, never
 /// the method's spelling: a user-defined `.add` on a non-collection receiver is
 /// not a tracked-collection mutator and passes through untouched.
-fn receiver_is_tracked_collection(receiver: &Node, ctx: &CollectionScope<'_>) -> bool {
+pub(crate) fn receiver_is_tracked_collection(receiver: &Node, ctx: &CollectionScope<'_>) -> bool {
     match receiver {
         Node::Lit(Literal::Ident(v), _) => ctx.scope.contains(v),
         Node::FieldAccess {
@@ -242,11 +284,18 @@ fn receiver_is_tracked_collection(receiver: &Node, ctx: &CollectionScope<'_>) ->
     }
 }
 
+/// Is `call` a mutator of a tracked collection?
+pub(crate) fn is_tracked_mutator(call: &Node, ctx: &CollectionScope<'_>) -> bool {
+    matches!(call, Node::MethodCall { receiver, method, .. }
+        if COLLECTION_MUTATORS.contains(&method.as_str())
+            && receiver_is_tracked_collection(receiver, ctx))
+}
+
 /// Is `value` a SAME-BINDING functional update of `name` (`m = m.insert(k, v)` /
 /// `let m = m.insert(k, v)`)?
 ///
-/// The one shape that rebinds the fresh handle back onto the receiver itself, so
-/// the old handle becomes unreachable and nothing is lost. It is also, for the
+/// The one shape that rebinds the returned handle onto the receiver itself, so
+/// no other handle is left and nothing is lost. It is also, for the
 /// assignment form, byte-for-byte the node `rewrite_collection_mutations`
 /// synthesises for a bare `m.insert(k, v)` statement — the compiler emitted it
 /// while refusing to accept it written by hand, which is what made
@@ -297,6 +346,24 @@ pub(crate) fn shadow_tuple_bindings(
         scope.remove(name);
         vtypes.remove(name);
     }
+}
+
+/// The facts inside the body of a `for .. in` or of a match arm for its new name.
+/// A name that is known to be a struct now is no collection and has that type. Of
+/// any other value nothing is known here, so the older facts stay.
+#[cfg(feature = "std-surface")]
+pub(crate) fn facts_in_binder(
+    name: &str,
+    owner: Option<&String>,
+    scope: &HashSet<String>,
+    vtypes: &HashMap<String, String>,
+) -> (HashSet<String>, HashMap<String, String>) {
+    let (mut scope, mut vtypes) = (scope.clone(), vtypes.clone());
+    if let Some(owner) = owner {
+        scope.remove(name);
+        vtypes.insert(name.to_string(), owner.clone());
+    }
+    (scope, vtypes)
 }
 
 /// Reject inside a call whose TOP node is an ALLOWED mutation — a bare
@@ -403,9 +470,7 @@ fn reject_collection_mutations(roots: Vec<&Node>, ctx: &CollectionScope<'_>) {
             receiver, method, ..
         } = node
         {
-            if COLLECTION_MUTATORS.contains(&method.as_str())
-                && receiver_is_tracked_collection(receiver, &local)
-            {
+            if is_tracked_mutator(node, &local) {
                 collection_mutation_in_expr(
                     &lower::describe_receiver(receiver),
                     method,
@@ -506,34 +571,87 @@ fn reject_collection_mutations(roots: Vec<&Node>, ctx: &CollectionScope<'_>) {
 // Entry point
 // ---------------------------------------------------------------------------
 
-/// Append every #237 CASE 2 / CASE 3 refusal in `module` to `errors`.
+/// Append every #237 CASE 2 / CASE 3 refusal and every form with no value to `errors`.
 ///
-/// Called by the type check and by the native backend bridge, which lowers
-/// its merged image without the type check.
+/// Called by the type check, and by the native backend bridge, which lowers without that check.
 pub(crate) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut Vec<Pretty>) {
+    let valueless = super::return_checks::check_forms(module, src, file, errors);
+    // A call of a name that two modules give means the same function here as in the lowering.
+    let _link_names = crate::project::link_names::FileScope::install(module);
     let mut found = collect_collection_mutations(module);
     found.extend(collect_match_refusals(module));
-    // Deterministic order whatever the walk order: source position, then code
-    // (the only way two refusals can share a span is across the two rules).
+    found.extend(guard_assigns(module));
+    found.extend(local_enums(module, src));
+    found.extend(number_warnings::below_zero(module));
+    found.extend(number_warnings::cut_numbers(module));
+    found.extend(number_warnings::kept_signs(module));
+    found.extend(number_warnings::one_value(module, src));
+    found.extend(statement_words::refusals(module, src));
+    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+    found.extend(two_records::refusals(module));
+    // Deterministic order whatever the walk order: source position, then code.
     found.sort_by_key(|r| (r.span.start(), r.span.end(), r.code));
     for r in found {
+        // A side without a value is named at that side: the operator beside it, whose place ends
+        // or starts there, is no second fault.
+        let beside = |side: &AstSpan| side.end() == r.span.start() || side.start() == r.span.end();
+        if r.code == BELOW_ZERO_CODE && valueless.iter().any(beside) {
+            continue;
+        }
+        // The class check has the same words for a tuple literal: one report for one place.
+        let place = Span::from_offsets(src, r.span.start(), r.span.end(), file);
+        let known = |e: &Pretty| e.code == r.code && e.span.as_ref() == Some(&place);
+        if errors.iter().any(known) {
+            continue;
+        }
+        let text = src.get(r.span.start()..r.span.end()).unwrap_or_default();
+        let start = r.span.end() - text.trim_start().len();
         errors.push(Pretty {
             phase: "type-check",
             code: r.code,
-            severity: Severity::Error,
+            severity: severity_of(r.code),
             message: r.message,
-            span: Some(Span::from_offsets(src, r.span.start(), r.span.end(), file)),
+            span: Some(Span::from_offsets(src, start, r.span.end(), file)),
             notes: Vec::new(),
             help: Some(r.help.to_string()),
         });
     }
 }
 
+fn local_enums(module: &Module, src: &str) -> Vec<Refusal> {
+    local_enum_refusal::refused(module, src)
+        .into_iter()
+        .map(|(message, span)| Refusal {
+            code: E_LOCAL_ENUM,
+            message,
+            help: "declare the type at the top level of the module, with a name of its own",
+            span,
+        })
+        .collect()
+}
+
+/// A guard that assigns a name of its pattern which the arm reads: the arm would read the
+/// value from before the guard.
+fn guard_assigns(module: &Module) -> Vec<Refusal> {
+    lower::guard_bindings::assigned_and_read(module)
+        .into_iter()
+        .map(|(name, span)| Refusal {
+            code: E_GUARD_ASSIGNS_BINDING,
+            message: format!(
+                "match guard assigns `{name}`, a name that its own pattern binds, and the arm \
+                 reads `{name}`"
+            ),
+            help: "bind a new local in the guard (`let next = ...;`) and compute the value \
+                   again in the arm body",
+            span,
+        })
+        .collect()
+}
+
 /// CASE 2: run the real statement-rewrite pass under the sink.
 ///
-/// `preprocess_collection_mutations` returns early for a module that declares no
-/// collection, so a collection-free source — the keystone, the frontend
-/// benchmark fixtures — pays that existing pre-scan and nothing else.
+/// `preprocess_collection_mutations` returns early for a module that declares no collection, so
+/// such a source (the keystone, the frontend benchmarks) pays that pre-scan and nothing else.
 fn collect_collection_mutations(module: &Module) -> Vec<Refusal> {
     collect_with(|| lower::preprocess_collection_mutations(module))
 }
@@ -560,6 +678,9 @@ fn collect_match_refusals(module: &Module) -> Vec<Refusal> {
     }) {
         return Vec::new();
     }
+    // Lowering reads a `None` arm on an `Option` as the variant.
+    let typed = crate::eval::int_types::none_arm::with_none_variants(module);
+    let module = typed.as_ref().unwrap_or(module);
 
     let mut ir = IRModule::new();
     lower::install_enum_prelude_and_globals(&mut ir, module);

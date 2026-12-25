@@ -315,14 +315,14 @@ pub struct EvidenceReport {
     /// `evidence_chain.trace_hash_kind` key (required on the mic@3 reader; the
     /// mic@2.1 graph path, which never wrote it, uses [`TraceHashKind::default`]).
     pub trace_hash_kind: TraceHashKind,
-    /// `true` iff a §3.2 recomputation reproduces `trace_hash` (i.e. the
-    /// artifact has not been tampered with). The whole point of the chain.
+    /// `true` iff a §3.2 recomputation reproduces `trace_hash` (no tampering).
     pub trace_hash_valid: bool,
     /// Strict-FP contract mode, re-derived from the re-parsed body next to
     /// `trace_hash_valid` (so it is bound to the same bytes the hash attests).
-    /// `Unknown` on a MAP-only decode path that never re-parsed the body — we
-    /// never claim strict without scanning. See [`crate::ir::FpMode`].
+    /// `Unknown` when the body was not re-parsed. See [`crate::ir::FpMode`].
     pub fp_mode: crate::ir::FpMode,
+    /// The text of `evidence_chain.origins` ([`crate::ir::origin`]), if any.
+    pub origins: Option<String>,
 }
 
 impl EvidenceReport {
@@ -448,9 +448,9 @@ pub fn verify_evidence_chain(graph: &Graph) -> Result<EvidenceReport, EvidenceEr
         trace_hash,
         trace_hash_kind,
         trace_hash_valid,
-        // MAP-only decode: no re-parsed IRModule here, so the strict-FP property
-        // cannot be checked. Report Unknown (fail-closed) rather than assume it.
+        // MAP-only decode has no IRModule: Unknown (fail-closed), never assumed.
         fp_mode: crate::ir::FpMode::Unknown,
+        origins: None,
     })
 }
 

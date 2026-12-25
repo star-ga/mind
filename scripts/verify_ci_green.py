@@ -36,12 +36,21 @@ WHAT COUNTS AS A QUALIFYING RUN
     is a different tree than the commit itself once the base has moved — green
     there does not mean this commit's own tree is green;
   * `status` is `completed` and `conclusion` is `success`. In flight is not
-    green.
+    green;
+  * it is the NEWEST push or dispatch run of that workflow for this commit. An
+    older green run does not stand against a newer run that is red or still in
+    flight.
+
+Only push and workflow_dispatch runs of this repository are fetched at all
+(server-side `event=` filter, every page read): any account can open a pull
+request whose head is the release commit, and its runs must neither hide the
+green run nor count as a red one.
 
 Every workflow the manifest names is checked this way, not just ci.yml: a row
 may read `<workflow file>:<job id>`. Additionally, every OTHER first-party
-workflow (bench gate, crypto vectors, cargo-deny, mindcraft) that has a
-*completed* run for this SHA must not have failed.  Those workflows are path-filtered, so requiring them
+workflow (bench gate, crypto vectors, mindcraft) that has a
+*completed* push or dispatch run for this SHA must not have failed.  Those
+workflows are path-filtered, so requiring them
 unconditionally would block legitimate releases; requiring that they are not RED
 when they did run costs nothing and closes "release from a SHA whose bench gate
 is red".
@@ -75,6 +84,8 @@ REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 ACCEPTED_EVENTS = ("push", "workflow_dispatch")
 # Conclusions that mean "this workflow ran and did not pass".
 RED = ("failure", "cancelled", "timed_out", "action_required", "startup_failure")
+# The API serves at most 1000 runs per filtered query: 10 pages of 100.
+MAX_PAGES = 10
 
 
 class Blocked(Exception):
@@ -148,11 +159,50 @@ def resolve_ref(repo: str, ref: str) -> tuple[str, str]:
     return node["sha"], tag
 
 
+def _read_event(query: str, event: str, what: str) -> list[dict]:
+    """Every run of one event that `query` matches; a list not read in full blocks."""
+    got: dict[int, dict] = {}
+    for page in range(1, MAX_PAGES + 1):
+        data = gh_api(f"{query}&event={event}&per_page=100&page={page}")
+        batch = list(data["workflow_runs"])  # type: ignore[index]
+        total = data.get("total_count")  # type: ignore[union-attr]
+        if not isinstance(total, int):
+            raise Blocked(f"the run list for {what} carries no total_count.")
+        got.update((r["id"], r) for r in batch)
+        if not batch or len(got) >= total:
+            break
+    # Truncation fails OPEN in the sibling check (an unread page could hold the
+    # red run) and in the newest-run rule, so a short read is refused outright.
+    if len(got) < total:
+        raise Blocked(
+            f"{total} {event} runs exist for {what} but only {len(got)} could be "
+            "read; a run on an unread page could change the verdict."
+        )
+    return list(got.values())
+
+
+def list_runs(repo: str, query: str, what: str) -> list[dict]:
+    """This repository's push and dispatch runs that `query` matches, all pages.
+
+    The event filter is server-side: a pull_request run is never evidence about
+    this tree (see the module docstring), and any account can add one to a
+    commit by opening a pull request whose head it is.
+    """
+    runs = [r for e in ACCEPTED_EVENTS for r in _read_event(query, e, what)]
+    return [
+        r
+        for r in runs
+        if (r.get("head_repository") or {}).get("full_name") == repo
+        and r.get("event") in ACCEPTED_EVENTS
+    ]
+
+
 def ci_runs(repo: str, workflow: str, sha: str) -> list[dict]:
-    data = gh_api(
-        f"repos/{repo}/actions/workflows/{workflow}/runs?head_sha={sha}&per_page=100"
+    return list_runs(
+        repo,
+        f"repos/{repo}/actions/workflows/{workflow}/runs?head_sha={sha}",
+        f"{workflow} at {sha}",
     )
-    return list(data["workflow_runs"])  # type: ignore[index]
 
 
 def pick_qualifying_run(runs: list[dict], repo: str, workflow: str, sha: str) -> dict:
@@ -188,7 +238,16 @@ def pick_qualifying_run(runs: list[dict], repo: str, workflow: str, sha: str) ->
             f"{workflow} has run(s) for {sha} but none qualifies as green:\n"
             f"    {detail}"
         )
-    return max(qualifying, key=lambda r: r["id"])
+    best = max(qualifying, key=lambda r: r["id"])
+    newest = max(runs, key=lambda r: r["id"])
+    if newest["id"] != best["id"]:
+        raise Blocked(
+            f"the newest {workflow} run for {sha} is run {newest['id']} "
+            f"(status={newest.get('status')!r}, conclusion={newest.get('conclusion')!r}), "
+            f"newer than the green run {best['id']}. An older green run does not "
+            "stand against a newer run of the same commit that is not green."
+        )
+    return best
 
 
 def check_required_jobs(repo: str, run: dict, rows: list[tuple[str, str]]) -> None:
@@ -226,16 +285,8 @@ def check_required_jobs(repo: str, run: dict, rows: list[tuple[str, str]]) -> No
 
 
 def check_no_red_sibling_workflows(repo: str, sha: str, gated: set[str]) -> None:
-    data = gh_api(f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100")
-    runs = list(data["workflow_runs"])  # type: ignore[index]
-    total = data.get("total_count", len(runs))  # type: ignore[union-attr]
-    if total > len(runs):
-        # Unlike the green-run search, truncation here would fail OPEN: an
-        # unseen page could hold the red run. So it is refused outright.
-        raise Blocked(
-            f"{total} workflow runs exist for {sha} but only {len(runs)} were "
-            "fetched; a red sibling workflow could be on an unread page."
-        )
+    # Push and dispatch runs of this repository only, every page (list_runs).
+    runs = list_runs(repo, f"repos/{repo}/actions/runs?head_sha={sha}", f"commit {sha}")
     reds: list[str] = []
     for run in runs:
         path = run.get("path") or ""

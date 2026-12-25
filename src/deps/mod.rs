@@ -23,15 +23,19 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 
-use crate::project::ProjectManifest;
+use crate::project::{ProjectManifest, path_deps::as_read};
 
+mod address;
+mod git_cmd;
 mod guard;
-use guard::{copy_dir_all, refuse_dash_ref};
+mod tree_hash;
+use git_cmd::run_git;
+use guard::{added_file_note, check_keys, copy_dir_all, path_dep_tree, refuse_dash_ref};
+pub use tree_hash::compute_tree_sha256;
 
 // ---------------------------------------------------------------------------
 // Public option types
@@ -92,7 +96,8 @@ impl Default for MindLock {
     }
 }
 
-/// A single resolved dependency entry in `Mind.lock`.
+/// A single resolved dependency entry in `Mind.lock`: a tracked file, so it names no folder of
+/// this machine. The field `source_resolved` of older locks did; it is read over.
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
 pub struct LockEntry {
     /// The dep key name from `[dependencies]`.
@@ -106,9 +111,6 @@ pub struct LockEntry {
     pub rev: String,
     /// SHA-256 of the canonical directory tree (both path and git deps).
     pub tree_sha256: String,
-    /// Absolute resolved path on this machine.
-    #[serde(default)]
-    pub source_resolved: String,
 }
 
 // ---------------------------------------------------------------------------
@@ -170,12 +172,11 @@ pub fn resolve_and_verify_deps(
     project_root: &Path,
     manifest: &ProjectManifest,
 ) -> Result<ResolvedDeps, DepError> {
-    let relevant = collect_relevant_deps(manifest);
+    let relevant = collect_relevant_deps(&as_read(project_root, manifest))?;
     if relevant.is_empty() {
         return Ok(ResolvedDeps::default());
     }
 
-    // AP-2: lockfile MUST exist.
     let lock_path = project_root.join("Mind.lock");
     if !lock_path.exists() {
         return Err(DepError::LockMissing(
@@ -190,7 +191,7 @@ pub fn resolve_and_verify_deps(
 
     let mut entries: Vec<LockEntry> = Vec::new();
     for entry in &lock.dependencies {
-        verify_entry(project_root, entry)?;
+        verify_entry(project_root, entry, manifest)?;
         entries.push(entry.clone());
     }
 
@@ -203,7 +204,7 @@ pub fn run_lock(
     manifest: &ProjectManifest,
     opts: &LockOpts,
 ) -> Result<(), DepError> {
-    let relevant = collect_relevant_deps(manifest);
+    let relevant = collect_relevant_deps(&as_read(project_root, manifest))?;
     let lock_path = project_root.join("Mind.lock");
 
     if relevant.is_empty() && !opts.check {
@@ -213,7 +214,8 @@ pub fn run_lock(
         return Ok(());
     }
 
-    let existing_lock: Option<MindLock> = if opts.update_pkg.is_some() && lock_path.exists() {
+    let reads_lock = opts.check || opts.update_pkg.is_some();
+    let existing_lock: Option<MindLock> = if reads_lock && lock_path.exists() {
         load_lockfile(&lock_path).ok()
     } else {
         None
@@ -222,18 +224,21 @@ pub fn run_lock(
     let mut new_entries: Vec<LockEntry> = Vec::new();
 
     for (name, kind) in &relevant {
+        let existing = existing_lock
+            .as_ref()
+            .and_then(|l| l.dependencies.iter().find(|e| &e.name == name));
         if let Some(update_name) = &opts.update_pkg {
             if name != update_name {
-                if let Some(e) = existing_lock
-                    .as_ref()
-                    .and_then(|l| l.dependencies.iter().find(|e| &e.name == name))
-                {
+                if let Some(e) = existing {
                     new_entries.push(e.clone());
                     continue;
                 }
             }
         }
-        let entry = resolve_dep_to_lock_entry(project_root, name, kind)?;
+        let locked = existing
+            .filter(|_| opts.check)
+            .map(|e| e.tree_sha256.as_str());
+        let entry = resolve_dep_to_lock_entry(project_root, name, kind, manifest, locked)?;
         new_entries.push(entry);
     }
 
@@ -302,8 +307,8 @@ pub fn run_fetch(project_root: &Path, opts: &FetchOpts) -> Result<(), DepError> 
 pub fn run_clean(project_root: &Path, opts: &CleanOpts) -> Result<(), DepError> {
     let _lock = crate::project::build_lock::ProjectBuildLock::acquire(project_root)
         .map_err(|e| DepError::Io(format!("cannot lock project before cleanup: {e}")))?;
-    let mindenv_cache = mindenv_cache_root();
     if opts.all {
+        let mindenv_cache = mindenv_cache_root().map_err(|e| DepError::Io(e.to_string()))?;
         let target_dir = project_root.join("target");
         if target_dir.exists() {
             fs::remove_dir_all(&target_dir)
@@ -323,36 +328,14 @@ pub fn run_clean(project_root: &Path, opts: &CleanOpts) -> Result<(), DepError> 
     }
     if opts.cache {
         let lock_path = project_root.join("Mind.lock");
-        if lock_path.exists() {
-            if let Ok(lock) = load_lockfile(&lock_path) {
-                for entry in &lock.dependencies {
-                    if entry.source.starts_with("git+") {
-                        if let Ok(cache_dir) = git_cache_dir(entry) {
-                            // H1 fail-closed: `cache_dir` is derived from
-                            // attacker-controlled lockfile fields. Even with the
-                            // component sanitisation in `git_cache_dir`,
-                            // canonicalize the target and REQUIRE it to live
-                            // strictly under the cache root before a recursive
-                            // delete — a crafted `Mind.lock` must never make
-                            // `mindc clean --cache` remove a directory outside
-                            // `~/.mindenv/cache` (e.g. `~/.ssh`).
-                            if cache_dir.exists() {
-                                let root = mindenv_cache_root();
-                                match (cache_dir.canonicalize(), root.canonicalize()) {
-                                    (Ok(cd), Ok(r)) if cd.starts_with(&r) && cd != r => {
-                                        let _ = fs::remove_dir_all(&cd);
-                                        println!("   Removed cache for {}", entry.name);
-                                    }
-                                    _ => eprintln!(
-                                        "warning[clean]: refusing to remove out-of-cache path for `{}` — lockfile entry resolves outside {}",
-                                        entry.name,
-                                        root.display()
-                                    ),
-                                }
-                            }
-                        }
-                    }
-                }
+        if let Ok(lock) = load_lockfile(&lock_path) {
+            let root = mindenv_cache_root().map_err(|e| DepError::Io(e.to_string()))?;
+            for entry in lock
+                .dependencies
+                .iter()
+                .filter(|e| e.source.starts_with("git+"))
+            {
+                clean_entry_cache(entry, &root);
             }
         }
         return Ok(());
@@ -370,13 +353,45 @@ pub fn run_clean(project_root: &Path, opts: &CleanOpts) -> Result<(), DepError> 
     Ok(())
 }
 
+/// Remove the cache folder of one `Mind.lock` entry. H1 fail-closed: the folder comes from
+/// untrusted lock fields, so it must canonicalize to a full `git/<host>/<path>/<rev>` below
+/// `root` (at least 4 parts) before the recursive delete.
+fn clean_entry_cache(entry: &LockEntry, root: &Path) {
+    let refuse = |why: &str| {
+        eprintln!(
+            "warning[clean]: not removing cache for {:?}: {why}",
+            entry.name
+        )
+    };
+    let cache_dir = match git_cache_dir(entry) {
+        Ok(d) if d.exists() => d,
+        Ok(_) => return,
+        Err(e) => return refuse(&e.to_string()),
+    };
+    match (cache_dir.canonicalize(), root.canonicalize()) {
+        (Ok(cd), Ok(r))
+            if cd
+                .strip_prefix(&r)
+                .is_ok_and(|p| p.components().count() >= 4) =>
+        {
+            let _ = fs::remove_dir_all(&cd);
+            println!("   Removed cache for {}", entry.name);
+        }
+        _ => refuse(&format!(
+            "it resolves outside a dependency folder of {}",
+            root.display()
+        )),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Internal helpers — dep collection
 // ---------------------------------------------------------------------------
 
-fn collect_relevant_deps(manifest: &ProjectManifest) -> Vec<(String, DepKind)> {
+/// A key becomes a `name = "…"` line of `Mind.lock`: path text is refused.
+fn collect_relevant_deps(manifest: &ProjectManifest) -> Result<Vec<(String, DepKind)>, DepError> {
     use crate::project::DependencySpec;
-
+    check_keys(manifest.dependencies.keys()).map_err(|e| DepError::Invalid(e.to_string()))?;
     let mut out: Vec<(String, DepKind)> = manifest
         .dependencies
         .iter()
@@ -401,7 +416,12 @@ fn collect_relevant_deps(manifest: &ProjectManifest) -> Vec<(String, DepKind)> {
         })
         .collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
-    out
+    for (name, kind) in &out {
+        if let DepKind::Git { url, .. } = kind {
+            address::warn(name, url);
+        }
+    }
+    Ok(out)
 }
 
 // ---------------------------------------------------------------------------
@@ -421,7 +441,9 @@ fn write_lockfile(path: &Path, lock: &MindLock) -> Result<(), DepError> {
     let body = toml::to_string_pretty(lock)
         .map_err(|e| DepError::Io(format!("cannot serialise lockfile: {e}")))?;
     let full = format!("{header}{body}");
-    fs::write(path, full).map_err(|e| DepError::Io(format!("cannot write {}: {e}", path.display())))
+    // A new file and a rename: a link at `Mind.lock` is replaced, never written through.
+    crate::build::atomic_publish::publish_bytes(path, full.as_bytes(), None, true)
+        .map_err(|e| DepError::Io(format!("cannot write {}: {e:#}", path.display())))
 }
 
 // ---------------------------------------------------------------------------
@@ -474,7 +496,9 @@ fn check_lockfile_staleness(
                 return Err(DepError::LockStale(format!(
                     "Mind.lock entry for '{}' has source '{}' but Mind.toml names '{}'. \
                      Run 'mindc lock' to update.",
-                    name, entry.source, expected
+                    name,
+                    address::hide(&entry.source, &entry.source),
+                    address::hide(&expected, &expected)
                 )));
             }
         }
@@ -482,7 +506,11 @@ fn check_lockfile_staleness(
     Ok(())
 }
 
-fn verify_entry(project_root: &Path, entry: &LockEntry) -> Result<(), DepError> {
+fn verify_entry(
+    project_root: &Path,
+    entry: &LockEntry,
+    manifest: &ProjectManifest,
+) -> Result<(), DepError> {
     if entry.source.starts_with("path:") {
         let path_spec = entry.source.strip_prefix("path:").unwrap_or("");
         let dep_path = if Path::new(path_spec).is_absolute() {
@@ -499,15 +527,19 @@ fn verify_entry(project_root: &Path, entry: &LockEntry) -> Result<(), DepError> 
             )));
         }
 
-        let actual = compute_tree_sha256(&dep_path)
-            .map_err(|e| DepError::Io(format!("hash tree '{}': {e}", entry.name)))?;
+        let (files, actual) =
+            path_dep_tree(manifest, project_root, &dep_path, Some(&entry.tree_sha256))
+                .map_err(|e| DepError::Io(format!("hash tree '{}': {e}", entry.name)))?;
 
         if actual != entry.tree_sha256 {
             return Err(DepError::TreeDrifted(format!(
                 "dependency '{}' has drifted from Mind.lock (tree_sha256 mismatch).\n  \
-                 expected: {}\n  actual:   {}\n\
+                 expected: {}\n  actual:   {}\n{}\
                  Run 'mindc lock' to update.",
-                entry.name, entry.tree_sha256, actual
+                entry.name,
+                entry.tree_sha256,
+                actual,
+                added_file_note(&files, &entry.tree_sha256)
             )));
         }
     } else if entry.source.starts_with("git+") {
@@ -518,12 +550,14 @@ fn verify_entry(project_root: &Path, entry: &LockEntry) -> Result<(), DepError> 
             return Err(DepError::FetchFailed(format!(
                 "dependency '{}' not in cache ({}). Run 'mindc fetch' first.",
                 entry.name,
-                cache_dir.display()
+                address::hide(&entry.source, &cache_dir.to_string_lossy())
             )));
         }
 
-        let actual = compute_tree_sha256(&cache_dir)
-            .map_err(|e| DepError::Io(format!("hash tree '{}': {e}", entry.name)))?;
+        let actual = compute_tree_sha256(&cache_dir).map_err(|e| {
+            let why = address::hide(&entry.source, &e.to_string());
+            DepError::Io(format!("hash tree '{}': {why}", entry.name))
+        })?;
 
         if actual != entry.tree_sha256 {
             return Err(DepError::TreeDrifted(format!(
@@ -545,6 +579,8 @@ fn resolve_dep_to_lock_entry(
     project_root: &Path,
     name: &str,
     kind: &DepKind,
+    manifest: &ProjectManifest,
+    locked: Option<&str>,
 ) -> Result<LockEntry, DepError> {
     match kind {
         DepKind::Path(path_spec) => {
@@ -562,21 +598,14 @@ fn resolve_dep_to_lock_entry(
                 )));
             }
 
-            let tree_sha256 = compute_tree_sha256(&dep_path)
+            let (_, tree_sha256) = path_dep_tree(manifest, project_root, &dep_path, locked)
                 .map_err(|e| DepError::Io(format!("hash tree '{name}': {e}")))?;
-
-            let source_resolved = dep_path
-                .canonicalize()
-                .unwrap_or_else(|_| dep_path.clone())
-                .to_string_lossy()
-                .to_string();
 
             Ok(LockEntry {
                 name: name.to_string(),
                 source: format!("path:{path_spec}"),
                 rev: String::new(),
                 tree_sha256,
-                source_resolved,
             })
         }
         DepKind::Git {
@@ -613,12 +642,12 @@ fn resolve_git_dep(
     let tmp = tempfile::tempdir().map_err(|e| DepError::Io(format!("temp dir: {e}")))?;
     let clone_dir = tmp.path().join("repo");
 
-    let ok = shallow_clone(url, &fetch_ref, &clone_dir).is_ok();
-    if !ok {
+    if shallow_clone(url, &fetch_ref, &clone_dir).is_err() {
         full_clone_and_checkout(url, &fetch_ref, &clone_dir).map_err(|e| {
             DepError::FetchFailed(format!(
-                "cannot fetch git dep '{}' ({}@{}): {e}",
-                name, url, fetch_ref
+                "cannot fetch git dep '{name}' ({}@{fetch_ref}): {}",
+                address::hide(url, url),
+                address::git_error(url, &e)
             ))
         })?;
     }
@@ -634,44 +663,38 @@ fn resolve_git_dep(
         .map_err(|e| DepError::Io(format!("hash tree '{name}': {e}")))?;
 
     // Stage into permanent cache.
-    let provisional_entry = LockEntry {
+    let entry = LockEntry {
         name: name.to_string(),
         source: format!("git+{url}"),
-        rev: full_sha.clone(),
-        tree_sha256: tree_sha256.clone(),
-        source_resolved: String::new(),
+        rev: full_sha,
+        tree_sha256,
     };
-    let cache_dir =
-        git_cache_dir(&provisional_entry).map_err(|e| DepError::Io(format!("cache dir: {e}")))?;
+    let cache_dir = git_cache_dir(&entry).map_err(|e| DepError::Io(format!("cache dir: {e}")))?;
 
     if !cache_dir.exists() {
         fs::create_dir_all(&cache_dir)
             .map_err(|e| DepError::Io(format!("create cache dir: {e}")))?;
         copy_dir_all(&clone_dir, &cache_dir)
             .map_err(|e| DepError::Io(format!("copy to cache: {e}")))?;
-        fs::write(cache_dir.join(".mind_tree_sha256"), &tree_sha256)
+        fs::write(cache_dir.join(".mind_tree_sha256"), &entry.tree_sha256)
             .map_err(|e| DepError::Io(format!("write sentinel: {e}")))?;
     }
 
-    Ok(LockEntry {
-        name: name.to_string(),
-        source: format!("git+{url}"),
-        rev: full_sha,
-        tree_sha256,
-        source_resolved: cache_dir.to_string_lossy().to_string(),
-    })
+    Ok(entry)
 }
 
 fn fetch_git_dep_into(entry: &LockEntry, cache_dir: &Path) -> Result<(), DepError> {
     let url = entry.source.strip_prefix("git+").unwrap_or(&entry.source);
+    address::warn(&entry.name, url);
 
     let tmp = tempfile::tempdir().map_err(|e| DepError::Io(format!("temp dir: {e}")))?;
     let clone_dir = tmp.path().join("repo");
 
-    let ok = shallow_clone(url, &entry.rev, &clone_dir).is_ok();
-    if !ok {
-        full_clone_and_checkout(url, &entry.rev, &clone_dir)
-            .map_err(|e| DepError::FetchFailed(format!("cannot fetch '{}': {e}", entry.name)))?;
+    if shallow_clone(url, &entry.rev, &clone_dir).is_err() {
+        full_clone_and_checkout(url, &entry.rev, &clone_dir).map_err(|e| {
+            let why = address::git_error(url, &e);
+            DepError::FetchFailed(format!("cannot fetch '{}': {why}", entry.name))
+        })?;
     }
 
     // Refuse a symlink before the old cache is removed or a new one is created.
@@ -691,78 +714,46 @@ fn fetch_git_dep_into(entry: &LockEntry, cache_dir: &Path) -> Result<(), DepErro
 
 fn shallow_clone(url: &str, git_ref: &str, dest: &Path) -> Result<()> {
     refuse_dash_ref(git_ref)?;
-    let out = Command::new("git")
-        .args([
-            "clone",
-            "--depth=1",
-            "--branch",
-            git_ref,
-            "--",
-            url,
-            &dest.to_string_lossy(),
-        ])
-        .output()
-        .context("git clone")?;
-    if !out.status.success() {
-        return Err(anyhow!(
-            "git clone --depth=1 failed: {}",
-            String::from_utf8_lossy(&out.stderr)
-        ));
-    }
-    Ok(())
+    let dest = dest.to_string_lossy();
+    let args = ["clone", "--depth=1", "--branch", git_ref, "--", url, &dest];
+    git_ok(url, &args, None)
 }
 
 fn full_clone_and_checkout(url: &str, sha: &str, dest: &Path) -> Result<()> {
     refuse_dash_ref(sha)?;
-    let out = Command::new("git")
-        .args(["clone", "--", url, &dest.to_string_lossy()])
-        .output()
-        .context("git clone")?;
-    if !out.status.success() {
-        return Err(anyhow!(
-            "git clone failed: {}",
-            String::from_utf8_lossy(&out.stderr)
-        ));
-    }
-    let out = Command::new("git")
-        .args(["checkout", sha])
-        .current_dir(dest)
-        .output()
-        .context("git checkout")?;
-    if !out.status.success() {
-        return Err(anyhow!(
-            "git checkout failed: {}",
-            String::from_utf8_lossy(&out.stderr)
-        ));
-    }
-    Ok(())
+    git_ok(url, &["clone", "--", url, &dest.to_string_lossy()], None)?;
+    git_ok(url, &["checkout", sha], Some(dest))
 }
 
 fn git_rev_parse(repo_dir: &Path, rev: &str) -> Result<String> {
-    let out = Command::new("git")
-        .args(["rev-parse", rev])
-        .current_dir(repo_dir)
-        .output()
-        .context("git rev-parse")?;
+    let out = run_git("", &["rev-parse", rev], Some(repo_dir))?;
     if !out.status.success() {
-        return Err(anyhow!(
-            "git rev-parse failed: {}",
-            String::from_utf8_lossy(&out.stderr)
-        ));
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(anyhow!("git rev-parse failed: {err}"));
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// Run git for `url` and turn a non-zero exit into an error that carries its stderr.
+fn git_ok(url: &str, args: &[&str], cwd: Option<&Path>) -> Result<()> {
+    let out = run_git(url, args, cwd)?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(anyhow!("git {} failed: {err}", args[0]));
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
 // Cache path helpers
 // ---------------------------------------------------------------------------
 
-/// Root of the MIND environment cache: `~/.mindenv/cache/`.
-pub fn mindenv_cache_root() -> PathBuf {
-    dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
-        .join(".mindenv")
-        .join("cache")
+/// Root of the MIND environment cache: `~/.mindenv/cache/`. With no home folder this is an
+/// error: a shared fallback such as `/tmp` would let another user plant or remove the cache.
+pub fn mindenv_cache_root() -> Result<PathBuf> {
+    let home =
+        dirs::home_dir().ok_or_else(|| anyhow!("no home folder: cannot place ~/.mindenv/cache"))?;
+    Ok(home.join(".mindenv").join("cache"))
 }
 
 /// `~/.mindenv/cache/git/<hostname>/<owner>/<repo>/<rev>/`
@@ -783,31 +774,27 @@ fn git_cache_dir(entry: &LockEntry) -> Result<PathBuf> {
     } else {
         &entry.rev
     };
-    // H1: `hostname` / `path_part` / `rev` come verbatim from an untrusted
-    // `Mind.lock`. Reject any component that could escape the cache root BEFORE
-    // it is joined into a `remove_dir_all` target: `..` traversal, an embedded
-    // NUL, or an absolute path — the last is critical because `PathBuf::join`
-    // silently DISCARDS the accumulated prefix when the joined component is
-    // absolute (so `rev = "/home/<op>/.ssh"` would make the target that path
-    // verbatim). The sink in `run_clean` also canonicalizes-and-contains.
-    for comp in [hostname.as_str(), path_part, rev] {
-        // `is_absolute()` is platform-specific: on Windows a Unix-style
-        // "/home/…" is NOT absolute (no drive letter), yet `PathBuf::join` still
-        // lets a leading "/" or "\\" REPLACE the accumulated prefix. Reject a
-        // leading separator explicitly so a `/`-rooted `rev` is caught on every
-        // host — not only where `is_absolute()` happens to flag it.
-        if comp.contains("..")
-            || comp.contains('\0')
-            || comp.starts_with('/')
-            || comp.starts_with('\\')
-            || std::path::Path::new(comp).is_absolute()
-        {
-            return Err(anyhow!(
-                "illegal path component in Mind.lock entry (possible cache-path traversal): {comp:?}"
-            ));
-        }
+    // H1: the parts come verbatim from an untrusted `Mind.lock` and name a `remove_dir_all`
+    // target. Each must be non-empty plain names: no `..`, `.`, root or prefix (a joined
+    // absolute part DISCARDS the cache root), no NUL or `\\` (a leading one replaces the prefix
+    // on Windows), so the folder never collapses to a parent. Host and rev are one name each.
+    let plain = |c: &str| {
+        !c.is_empty()
+            && !c.contains(['\0', '\\'])
+            && !c.contains("..")
+            && !c.starts_with('/')
+            && Path::new(c)
+                .components()
+                .all(|p| matches!(p, std::path::Component::Normal(_)))
+    };
+    let single = |c: &str| plain(c) && !c.contains('/');
+    if !single(&hostname) || !plain(path_part) || !single(rev) {
+        return Err(anyhow!(
+            "illegal path component in Mind.lock entry (possible cache-path traversal): {:?}",
+            [&address::hide(url, &hostname), path_part, rev]
+        ));
     }
-    Ok(mindenv_cache_root()
+    Ok(mindenv_cache_root()?
         .join("git")
         .join(hostname)
         .join(path_part)
@@ -823,85 +810,13 @@ fn parse_git_url(url: &str) -> Result<(String, String)> {
         return Ok((rest[..slash].to_string(), rest[slash..].to_string()));
     }
     if let Some(rest) = url.strip_prefix("git@") {
-        let colon = rest.find(':').unwrap_or(rest.len());
-        return Ok((rest[..colon].to_string(), rest[colon + 1..].to_string()));
+        let (host, path) = rest
+            .split_once(':')
+            .ok_or_else(|| anyhow!("git@ source has no ':' before its path: {url:?}"))?;
+        return Ok((host.to_string(), path.to_string()));
     }
     // Local paths (bare repos in tests, file:// URLs).
     Ok(("localhost".to_string(), url.to_string()))
-}
-
-// ---------------------------------------------------------------------------
-// Tree SHA-256 computation
-// ---------------------------------------------------------------------------
-
-/// Compute a canonical SHA-256 of a directory tree.
-///
-/// Algorithm:
-///   1. Walk the tree in sorted order (by relative POSIX path).
-///   2. Skip `.git/` and `.mind_tree_sha256`.
-///   3. For each file: `file_sha256 = SHA256(file_bytes)`.
-///   4. Accumulate `"<rel_path>\0<file_sha256_hex>\0"` into outer hasher.
-///   5. Return lower-hex of the outer digest.
-pub fn compute_tree_sha256(dir: &Path) -> Result<String> {
-    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
-    collect_files(dir, dir, &mut files)?;
-    files.sort_by(|a, b| a.0.cmp(&b.0));
-
-    let mut outer_data: Vec<u8> = Vec::new();
-    for (rel, contents) in &files {
-        let file_hash = sha256_bytes(contents);
-        outer_data.extend_from_slice(rel.as_bytes());
-        outer_data.push(b'\0');
-        outer_data.extend_from_slice(file_hash.as_bytes());
-        outer_data.push(b'\0');
-    }
-    Ok(sha256_bytes(&outer_data))
-}
-
-fn collect_files(base: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) -> Result<()> {
-    let mut entries: Vec<_> = fs::read_dir(dir)
-        .with_context(|| format!("read dir {}", dir.display()))?
-        .flatten()
-        .collect();
-    entries.sort_by_key(|e| e.file_name());
-
-    for entry in entries {
-        let path = entry.path();
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-
-        if name == ".git" || name == ".mind_tree_sha256" {
-            continue;
-        }
-
-        let rel = path
-            .strip_prefix(base)
-            .unwrap_or(&path)
-            .to_string_lossy()
-            .replace('\\', "/");
-
-        if path.is_dir() {
-            // Skip a subdir we cannot read (e.g. a root-owned `/tmp/systemd-private-*`
-            // sibling of a source file compiled from `/tmp`) instead of failing the
-            // whole build with EACCES — an unreadable sibling directory is never part
-            // of the MIND module tree, so silently excluding it is correct and keeps
-            // `mindc` usable from any working directory.
-            if let Err(e) = collect_files(base, &path, out) {
-                eprintln!("mindc: skipping unreadable dir {}: {e}", path.display());
-            }
-        } else if path.is_file() {
-            let bytes = fs::read(&path).with_context(|| format!("read {}", path.display()))?;
-            out.push((rel, bytes));
-        }
-    }
-    Ok(())
-}
-
-/// SHA-256 of raw bytes, returned as a lower-hex string.
-fn sha256_bytes(data: &[u8]) -> String {
-    mini_sha256(data)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -1001,7 +916,6 @@ mod h1_cache_traversal_tests {
             source: source.into(),
             rev: rev.into(),
             tree_sha256: String::new(),
-            source_resolved: String::new(),
         }
     }
 
@@ -1044,7 +958,7 @@ mod h1_cache_traversal_tests {
         );
         let p = git_cache_dir(&e).expect("benign entry must resolve");
         assert!(
-            p.starts_with(mindenv_cache_root()),
+            p.starts_with(mindenv_cache_root().unwrap()),
             "benign cache dir must live under the cache root"
         );
     }

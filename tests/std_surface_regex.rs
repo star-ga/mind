@@ -10,7 +10,7 @@
 //! 2. NFA state kind constants are distinct.
 //! 3. `rx_compile` calls `rx_compile_alternation` (the compile entry-point).
 //! 4. `rx_is_match` calls `rx_run`.
-//! 5. `rx_find_all` calls `rx_sq_new`.
+//! 5. `rx_find_all` calls `rx_list_new`.
 //! 6. std.regex auto-exports all public symbols.
 //! 7. Bundled stdlib resolves `use std.regex`.
 //! 8. MLIR functional test: compile + is_match + find against a battery of fixtures
@@ -166,16 +166,16 @@ fn rx_is_match_calls_rx_run() {
     );
 }
 
-// ─── Test 5: rx_find_all calls rx_sq_new ─────────────────────────────────────
+// ─── Test 5: rx_find_all calls rx_list_new ─────────────────────────────────────
 
 #[test]
-fn rx_find_all_calls_rx_sq_new() {
+fn rx_find_all_calls_rx_list_new() {
     let ir = lower_regex_mind();
     let body = fn_body(&ir, "rx_find_all");
-    let calls = count_calls_recursive(body, "rx_sq_new");
+    let calls = count_calls_recursive(body, "rx_list_new");
     assert!(
         calls >= 1,
-        "rx_find_all must call rx_sq_new at least once; got {calls}"
+        "rx_find_all must call rx_list_new at least once; got {calls}"
     );
 }
 

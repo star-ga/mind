@@ -11,7 +11,7 @@ use libmind::parser::parse;
 const PROGRAM: &str = r#"#[bimap]
 enum E { A = "a//b", B, }
 struct S { a: i64, pub b: [i64; 2], }
-trait T { fn m(self) -> i64 }
+trait T { fn m(self) -> i64; }
 impl T for S { fn m(self) -> i64 { self.a } }
 extern "C" { fn puts(s: *const u8) -> i32; safe fn g(a: i64, ...); }
 module inner { const C: i64 = 1; fn h() { } }
@@ -98,7 +98,7 @@ enum E {
 
 trait T {
     // 6
-    fn m(self)
+    fn m(self);
     // 7
 }
 

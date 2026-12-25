@@ -5,6 +5,8 @@ description: "Build the lint written in MIND, run its cases on both back ends, a
 # The lint (tools/lint) against `mindc check --no-fmt --no-typecheck`: texts, status and files. LINT, RUNS, KINDS and OPEN are
 # exact counts: rows of cases.tsv, rows of runs.tsv, runs on kinds of files, and files of the repository that do not parse. Such
 # a file has no verdict (status 3), where mindc says nothing. FILES is a floor on the rest. A run that does not end is red.
+# mindc does not have the rule lint::print_line_end: its notes are taken out before the files of the repository are compared, NOTES
+# is a floor on them, and a mindc that has the rule is red. The cases and the runs say where a note stands.
 # A manifest of the fixtures has the name Mind.toml.case in the tree and its own name in the copy: some are broken on purpose,
 # and each Mind.toml of the tree must load.
 runs:
@@ -14,7 +16,7 @@ runs:
       working-directory: ${{ github.workspace }}
       run: |
         set -euo pipefail
-        LINT=209; RUNS=100; KINDS=25; FILES=1800; OPEN=71
+        LINT=236; RUNS=112; KINDS=25; FILES=1800; OPEN=69; NOTES=50
         M="$PWD/target/release/mindc"; STD="$PWD/std"; W="$RUNNER_TEMP/mind-lint"; F="$W/tools/lint_check/fixtures"
         fail() { echo "::error::mind-lint: $1"; exit 1; }
         [ "$(id -u)" != 0 ] || fail "root can read each file, so the runs on files with no right to read prove nothing"
@@ -33,6 +35,11 @@ runs:
         host() { local d=$1; shift; out host "$d" "$M" check --no-fmt --no-typecheck "$@"; h=$s; }
         lint() { local d=$1; shift; out lint "$d" "$W/lint.native" "--std-dir=$STD" --no-fmt --no-typecheck "$@"; }
         same() { [ "$h" = "$s" ] && cmp "$W/host.out" "$W/lint.out" && cmp "$W/host.err" "$W/lint.err" || fail "not equal to mindc check, status $h and $s: $1"; }
+        notes() { # the notes of the rule that mindc does not have go out of the text
+          if grep -q 'lint::print_line_end' "$W/host.out"; then fail "mindc has the rule lint::print_line_end now: compare it here too, and delete this function"; fi
+          n="$(grep -c ': info: .* \[lint::print_line_end\]$' "$W/lint.out")" || true; [ "$n" -ge "$NOTES" ] || fail "$1: $n notes, want at least $NOTES"
+          sed -i '/: info: .* \[lint::print_line_end\]$/d' "$W/lint.out"
+        }
         row() { # one row of runs.tsv, for both programs in a folder with one name
           local a f x; read -ra a <<< "$2"; [ -d "$F/$1" ] || fail "no folder $1"
           rm -rf "$W/t" "$W/a"; cp -r "$F" "$W/t"; host "$W/t/$1" "${a[@]}"; mv "$W/t" "$W/a"; cp -r "$F" "$W/t"; lint "$W/t/$1" "${a[@]}"
@@ -41,6 +48,8 @@ runs:
             host) same "$1: $2"; diff -r "$W/a" "$W/t" || fail "$1: $2: other files than mindc check --fix";;
             left) cmp "$W/host.out" "$W/lint.out" && sed "s|$W/t/||" "$W/lint.err" > "$W/text" && cmp "$W/text" <(printf '%b' "$5") && diff -r "$W/a" "$W/t" || fail "$1: $2: not as mindc check with a text on each file that has no verdict";;
             own) cat "$W/lint.out" "$W/lint.err" | sed "s|$W/t/||" > "$W/text"; cmp "$W/text" <(printf '%b' "$5") || fail "$1: $2: another text";;
+            # A wrong table of an imported file: the tool knows no place and no words of that error, so the text of mindc counts up to `does not parse`.
+            table) [ "$h" = "$s" ] && cmp "$W/host.out" "$W/lint.out" && grep -qE ' does not parse \(line [0-9]+, column [0-9]+: error\[bimap\]\[E[0-9]+\]: .*\)$' "$W/host.err" && sed 's/ does not parse (line .*$/ does not parse/' "$W/host.err" > "$W/text" && cmp "$W/text" "$W/lint.err" && diff -r "$W/a" "$W/t" || fail "$1: $2: not as mindc check up to the words of a wrong table";;
             status) [ "$h" = "$s" ] || fail "$1: $2: mindc has the status $h";;
             *) fail "a row with the word $4";;
           esac
@@ -48,7 +57,7 @@ runs:
             x="$W/t/$1/${f%.mind}.fixed"
             if [ "${a[0]}" = --fix ] && [ -f "$x" ]; then cmp "$W/t/$1/$f" "$x" || fail "$1: $2: not the stored text"; cp "$F/$1/$f" "$W/t/$1/$f"; fi
           done
-          [ "$4" = host ] || [ "$4" = left ] || diff -r "$F" "$W/t" || fail "$1: $2: a file was changed"
+          [ "$4" = host ] || [ "$4" = left ] || [ "$4" = table ] || diff -r "$F" "$W/t" || fail "$1: $2: a file was changed"
         }
         T='fn f() -> i64 {  \n    0\n}\n'; U='fn Bad() -> i64 {\n    0\n}\n'; P='[package]\nname = "p"\nversion = "1"\n'
         state() { ( cd "$1"; find . -printf '%P %y %m %l\n' | sort; find . -type f -readable -exec sha256sum {} + | sort ); }
@@ -120,7 +129,7 @@ runs:
         [ "$open" = "$(wc -l < "$W/lint.err")" ] && [ "$open" = "$OPEN" ] || { cat "$W/lint.err"; fail "$open files with no verdict, want $OPEN"; }
         mapfile -t rest < <(printf '%s\n' "${files[@]}" | grep -vxFf "$W/open")
         [ "${#rest[@]}" -ge "$FILES" ] && [ $((${#rest[@]} + open)) = "${#files[@]}" ] || fail "only ${#rest[@]} files, want at least $FILES"
-        rest_all=("${rest[@]}"); host "$PWD" "${rest[@]}"; lint "$PWD" "${rest[@]}"; same "all files"; found="$(wc -l < "$W/lint.out")"
+        rest_all=("${rest[@]}"); host "$PWD" "${rest[@]}"; lint "$PWD" "${rest[@]}"; notes "all files"; same "all files"; found="$(wc -l < "$W/lint.out")"
         # The same files with blanks after each `;`, `{` and `}` at a line end, or at each 50th line of a file over 300,000 bytes.
         # Two files are left out: directive.mind, its blanks stay here and mindc deletes them, and turn.mind, no program changes it but the texts differ.
         mapfile -t rest < <(printf '%s\n' "${rest[@]}" | grep -vxE 'tools/lint_check/fixtures/fix/(directive|turn)\.mind'); rm -rf "$W/t" "$W/a"; mkdir "$W/t"; cp --parents Mind.toml "${rest[@]}" "$W/t"
@@ -130,9 +139,9 @@ runs:
         # The image for mindc has the request form only: one request with all files that parse, local imports too. It holds no `openat` (system call 257).
         "$W/cases.native" request "${rest_all[@]}" > "$W/request"; env -i timeout 120 "$W/request.native" < "$W/request" > "$W/answer" || fail "the request form gave no answer"
         "$W/cases.native" answer "$W/request" "$W/answer" "${rest_all[@]}" > "$W/lint.out" || fail "the answer to the request is wrong"
-        host "$PWD" "${rest_all[@]}"; [ "$h" = 0 ] && cmp "$W/host.out" "$W/lint.out" || fail "the request form is not equal to mindc check"
+        host "$PWD" "${rest_all[@]}"; notes "the request form"; [ "$h" = 0 ] && cmp "$W/host.out" "$W/lint.out" || fail "the request form is not equal to mindc check"
         opens() { LC_ALL=C grep -qaP '\xb8\x01\x01\x00\x00\x0f\x05' "$1"; }
         opens "$W/lint.native" || fail "the search for openat finds nothing in the command line image"
         if opens "$W/request.native"; then fail "the request image can open a file"; fi
         if head -c -1 "$W/request" | env -i "$W/request.native" > "$W/answer" 2> /dev/null || [ -s "$W/answer" ]; then fail "a cut request got an answer"; fi
-        echo "mind-lint: $LINT cases on native and MLIR, $RUNS runs and $KINDS kinds of files; ${#files[@]} files, $open of them with no verdict; $found findings equal to mindc check; one request with all files"
+        echo "mind-lint: $LINT cases on native and MLIR, $RUNS runs and $KINDS kinds of files; ${#files[@]} files, $open of them with no verdict; $found findings equal to mindc check, and $n notes; one request with all files"

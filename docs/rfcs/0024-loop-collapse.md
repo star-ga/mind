@@ -308,8 +308,24 @@ Collapse proof failures live in the type-check code space (`E2xxx`; `docs/errors
 | `E2205` | Closed form would require arbitrary-precision / >64-bit intermediate values — **permanently rejected**; MIND has no bignum tier (§4.3). |
 | `E2206` | Accumulator/operand type is not a ring-exact tier (e.g. a strict-FP `f32` accumulator) — collapse would require forbidden float reassociation. |
 
-Every code fails the compile. There is no warning-only or best-effort tier: an
-un-provable `#[collapse]` is an error, by design.
+A loop without a closed form fails the compile: there is no best-effort tier. A loop runs as
+written, and `mindc check` reports it as a warning with its code, only where the source does
+not show if the closed form has the value of the loop:
+
+- a name in the loop has no known type of 64 bits, or one bound is signed and the other one
+  is not;
+- the loop, or a function of its map, reads a name of another module;
+- the start value of a map is borrowed in front of the loop, or its computation stops;
+- a function of the map has a type of another width, or no value;
+- the accumulator has the name of the loop variable;
+- the loop stands in a place that the rewrite does not reach: a method, a closure, an arm of a
+  `match`, or a block that is a value.
+
+The start value of a map may be a constant that a branch, a loop or a block in front of the
+loop changes. The loop is replaced when the map ends at one value from each constant that the
+start may have, else it is `E2215`. A branch with a constant condition is known.
+
+An annotated loop always has the value of the plain loop, replaced or not.
 
 ### 5.4 Cross-substrate byte-identity (why collapse preserves the wedge)
 

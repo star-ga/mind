@@ -5,7 +5,7 @@
 - **Status**: Draft
 - **Target Release**: v0.4.0 (post self-hosting prerequisites)
 - **Normative reference**: `mind-spec` RFC-0007 (FFI/ABI) for symbol
-  interaction; `mind-law` governance model for the invariant identifier
+  interaction; the MIND-Law governance model for the invariant identifier
   namespace.
 
 ## Summary
@@ -133,7 +133,7 @@ of functions) this is sub-microsecond.
 
 - A third feature gate to maintain alongside `ffi-c-user` and
   `mlir-build`.
-- The invariant-key namespace must be agreed with `mind-law`;
+- The invariant-key namespace must be agreed with MIND-Law;
   divergence there is a cross-repo coordination cost.
 - Over-use could push users toward "evidence-type soup" in
   non-governance code; the sugar form is deliberately the only
@@ -165,7 +165,7 @@ of functions) this is sub-microsecond.
    the return type.
 4. MIND-Law publishes the canonical invariant-key namespace; mindc
    consumes it as nominal identifiers only.
-5. mind-runtime / mind-agents / MIND-Law governed paths adopt the
+5. The governed paths of the commercial MIND runtime and of MIND-Law adopt the
    typed form; runtime emit stays for the evidence *chain*, now
    provably non-omittable.
 

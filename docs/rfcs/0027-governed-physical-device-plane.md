@@ -7,7 +7,7 @@
 | Status | **Draft — Architecture Decided** (D0). The load-bearing architecture (§0) was decided against the live codebase by the architecture decision authority; §4–§6 record those decisions. **No implementation has shipped.** |
 | Authors | STARGA Inc. |
 | Created | 2026-08-28 |
-| Repo | `mind` (public) defines the schema and the verifier; `mind-law` governs admissibility; `mind-runtime` (private) performs actuation and speaks the external codec |
+| Repo | `mind` (public) defines the schema and the verifier; MIND-Law governs admissibility; the commercial MIND runtime performs actuation and speaks the external codec |
 | Depends | RFC 0015 (cross-substrate bit-identity), RFC 0016 (evidence-chain emission), RFC 0017 (`mindc verify`), RFC 0021 (canonical mic@3 IR + MAP epilogue), RFC 0024 (the collapse-receipt carrier pattern this reuses verbatim) |
 
 > **Supersedes** `docs/rfcs/DRAFT-governed-device-io-mhs.md` and `docs/MHS_ROADMAP.md`. Both were
@@ -81,8 +81,8 @@ The distinction is enforced by §7's gate, not by documentation.
 
 ### 0.6 Three repos, not seventeen
 
-`mind` **defines** (schema + verifier). `mind-law` **governs** (admissibility). `mind-runtime`
-**performs** (actuation + edge codec). Every other repo is a consumer.
+`mind` **defines** (schema + verifier). MIND-Law **governs** (admissibility). The
+commercial MIND runtime **performs** (actuation + edge codec). Every other repo is a consumer.
 
 ### 0.7 A device is a stochastic island — use the determinism vocabulary we already have
 
@@ -133,7 +133,7 @@ A governed device action has four parties and one rule.
 
 1. A **producer** proposes a command. Any producer; the gateway does not privilege one (§0.4).
 2. **MIND-Law** issues an *admissibility proof* — this command, from this state, is permitted.
-3. The **gateway** in `mind-runtime` validates the proof, encodes the command through the edge codec
+3. The **gateway** in the commercial MIND runtime validates the proof, encodes the command through the edge codec
    (§0.3), actuates, and observes.
 4. The gateway emits a **`DeviceActionReceipt`** into `evidence_chain.device_receipts`.
 

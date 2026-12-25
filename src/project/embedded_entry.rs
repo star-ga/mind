@@ -44,12 +44,25 @@ fn require_supported_on_host(
 /// Pass 1 records a refusal (no panic text) and drops its IR; pass 2 is the
 /// unchanged lowering, so no emitted byte moves. The sink needs `std-surface`.
 pub(super) fn lower_unless_refused(module: &crate::ast::Module) -> Option<crate::ir::IRModule> {
+    // This path does not write out a `trait`, an `impl` or a closure, and lowering has no arm for
+    // one: it would stop with a panic message after the refusal that was reported.
+    use crate::ast::Node;
+    let raw = |n: &Node| {
+        matches!(
+            n,
+            Node::TraitDef { .. } | Node::ImplBlock { .. } | Node::Closure(..)
+        )
+    };
+    let any = |item| crate::type_checker::nerve_walk::any(item, &raw);
+    if module.items.iter().any(any) {
+        return None;
+    }
     #[cfg(feature = "std-surface")]
     {
         let probe = crate::type_checker::lowering_refusals::collect_with(|| {
             let _ = crate::eval::lower_to_ir(module);
         });
-        if !probe.is_empty() {
+        if probe.iter().any(|r| !r.warns()) {
             return None;
         }
     }
@@ -90,12 +103,13 @@ mod tests {
     /// feature, the hint for a missing tool, or nothing for a source failure.
     fn cause_of(reason: FallbackReason) -> String {
         #[cfg(feature = "mlir-build")]
-        if reason == FallbackReason::NativeToolchainAbsent
-            && let Err(crate::eval::mlir_build::BuildError::ToolMissing(tool)) =
+        if reason == FallbackReason::NativeToolchainAbsent {
+            if let Err(crate::eval::mlir_build::BuildError::ToolMissing(tool)) =
                 crate::eval::mlir_build::resolve_tools()
-        {
-            let hint = crate::diagnostics::toolchain::missing_tool_hint(tool);
-            return format!(" ({hint})");
+            {
+                let hint = crate::diagnostics::toolchain::missing_tool_hint(tool);
+                return format!(" ({hint})");
+            }
         }
         match reason {
             FallbackReason::NoNativeBackend => {

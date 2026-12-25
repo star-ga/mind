@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use anyhow::{Context, Result, anyhow};
 
@@ -35,6 +35,10 @@ pub mod canonical_bridge;
 /// land-the-field-first sequencing). Default build never compiles it.
 #[cfg(feature = "cross-module-imports")]
 pub mod module_table;
+#[cfg(feature = "cross-module-imports")]
+mod project_consts;
+#[cfg(feature = "cross-module-imports")]
+use project_consts::build_project_consts;
 
 pub(crate) mod build_input_snapshot;
 pub(crate) mod identity;
@@ -45,19 +49,33 @@ pub(crate) use identity::{canonical_dir, find_project_root_for_file_checked};
 pub use identity::{find_project_root_for_file, governing_project_root};
 
 pub(crate) mod build_lock;
-mod build_refusals;
+pub(crate) mod build_refusals;
+pub(crate) mod child_env;
 mod compiled_sources;
 mod embedded_entry;
+#[cfg(test)]
+mod hardening_tests;
+pub(crate) mod host_only;
 mod host_triple;
 /// Per-target executable link driver (ELF / PE-COFF / Mach-O dispatch). Only the
 /// host ELF arm is wired today; the others fail loud until their slice lands.
 pub(crate) mod link;
 mod link_binary;
+#[cfg_attr(
+    not(all(feature = "cross-module-imports", feature = "mlir-build")),
+    path = "link_names/off.rs"
+)]
+pub(crate) mod link_names;
 pub use link::LinkedUnitScope;
 #[cfg(feature = "mlir-build")]
 mod native_sources;
+mod object_names;
 #[cfg_attr(not(feature = "mlir-build"), allow(dead_code))]
 mod private_linkage;
+#[cfg(feature = "cross-module-imports")]
+pub(crate) mod program_names;
+#[cfg(feature = "cross-module-imports")]
+mod resolution_guards;
 mod runtime_link;
 #[cfg(feature = "cross-module-imports")]
 pub mod single_file_scope;
@@ -69,6 +87,8 @@ pub(crate) mod source_snapshot;
 mod artifact;
 
 pub(crate) mod path_deps;
+/// What `mindc test`, `bench` and `run` need beyond a build of the program itself.
+mod side_programs;
 /// Project source-set resolution — the single owner of WHICH `.mind` files are
 /// translation units of a build and in what ORDER (the walked set is sorted on
 /// path bytes so the emitted artifact never depends on filesystem layout).
@@ -77,8 +97,12 @@ mod sources;
 pub use artifact::{
     DEFAULT_TARGET_BLOCK, artifact_dir, artifact_stem, checked_artifact_stem, profile_name,
 };
+#[cfg(not(feature = "cross-module-imports"))]
+pub use sources::default_source_set;
 pub(crate) use sources::resolve_project_entry;
-pub use sources::{collect_sources, default_source_set, resolve_build_sources, resolve_sources};
+pub use sources::{collect_sources, resolve_build_sources, resolve_sources};
+#[cfg(feature = "cross-module-imports")]
+pub use unreached::default_source_set;
 
 /// RFC 0005 Phase C — std/*.mind sources baked into the binary at
 /// compile time. The project loader prepends these to the module
@@ -92,6 +116,11 @@ pub mod stdlib;
 /// a single translation unit that has none.
 #[cfg(feature = "std-surface")]
 pub(crate) mod std_struct_schema;
+
+#[cfg(all(feature = "cross-module-imports", feature = "mlir-build"))]
+mod cdylib_scope;
+mod link_output;
+pub mod manifest_keys;
 
 /// Native cross-module substrate linking (`std.sha256`, `std.io_canon`, …)
 /// for shared-library emission. Shared by the manifest cdylib path below and
@@ -157,14 +186,12 @@ pub struct WorkspaceConfig {
 
 /// Project manifest from Mind.toml
 ///
-/// Top-level keys the compiler does not model are CAPTURED (see
-/// [`ProjectManifest::unrecognized`]) rather than dropped, so `load_manifest`
-/// can report them instead of accepting them in silence. They are captured and
-/// not refused on purpose: `Mind.toml` is also read by downstream tooling
-/// (`[determinism]`, `[bit-identity]`, `[protection]` tables live in shipped
-/// ecosystem manifests), so a hard refusal here would stop builds over
-/// declarations that are unknown to the compiler but not wrong. The one table
-/// the compiler OWNS — `[mind]`, the toolchain pin — is strict: see
+/// Top-level keys the compiler does not model are CAPTURED (see [`ProjectManifest::unrecognized`])
+/// rather than dropped, so `load_manifest` can report them instead of accepting them in silence.
+/// They are captured and not refused on purpose: `Mind.toml` is also read by downstream tooling
+/// (`[determinism]`, `[bit-identity]`, `[protection]` tables live in shipped ecosystem manifests),
+/// so a hard refusal here would stop builds over declarations that are unknown to the compiler but
+/// not wrong. The one table the compiler OWNS — `[mind]`, the toolchain pin — is strict: see
 /// [`toolchain_pin::MindSection`].
 #[derive(Debug, Deserialize, Clone)]
 pub struct ProjectManifest {
@@ -614,8 +641,7 @@ pub struct TargetConfig {
 pub enum DependencySpec {
     /// Simple version string: `foo = "1.0"`.
     Simple(String),
-    /// Inline table with a `git` field (Phase E):
-    /// `foo = { git = "https://...", rev = "abc123" }`.
+    /// Inline table with a `git` field (Phase E): `{ git = "https://...", rev = "abc123" }`.
     Git {
         git: String,
         #[serde(default)]
@@ -626,9 +652,10 @@ pub enum DependencySpec {
         branch: Option<String>,
         #[serde(default)]
         features: Vec<String>,
+        /// A local folder beside `git`: `path_deps::as_read` says when it is read.
+        path: Option<String>,
     },
-    /// Inline table with a `path` field (Phase C / Phase D):
-    /// `foo = { path = "../foo" }`.
+    /// Inline table with a `path` field (Phase C / Phase D): `{ path = "../foo" }`.
     Path {
         path: String,
         #[serde(default)]
@@ -755,14 +782,12 @@ pub fn load_manifest(project_root: &Path) -> Result<ProjectManifest> {
     let content = fs::read_to_string(&manifest_path)
         .with_context(|| format!("Failed to read {}", manifest_path.display()))?;
 
-    // Flatten the TOML error into the message rather than hanging it off the
-    // context chain: `mindc build` renders only the OUTERMOST error, so a
-    // `with_context` wrapper here would show an operator "Failed to parse
-    // Mind.toml" and hide the one fact they need — WHICH key the compiler did
-    // not recognise.
+    // The TOML error is in the message, not on the context chain: `mindc build` renders only
+    // the outermost error, which would hide which key was not recognised.
     let manifest: ProjectManifest = toml::from_str(&content)
         .map_err(|e| anyhow!("Failed to parse {}: {e}", manifest_path.display()))?;
     build_refusals::check_build_keys(&content, &manifest_path)?;
+    manifest_keys::check(&content, &manifest_path);
 
     // Enforce the declared `[mind]` window HERE, at the single point every
     // build path loads a manifest through, rather than at each call site — a
@@ -785,10 +810,8 @@ pub fn load_manifest(project_root: &Path) -> Result<ProjectManifest> {
 
 /// Build a MIND project
 pub fn build_project(opts: &BuildOptions) -> Result<BuildResult> {
-    // Prefer the orchestrator's pre-resolved (bounded) root; only fall back to
-    // the unbounded ancestor scan when a direct caller supplied none. This keeps
-    // the manifest-write root and the source-collection root identical, so an
-    // explicit-file build can never re-ascend to a stray ancestor `Mind.toml`.
+    // The pre-resolved (bounded) root first, the ancestor scan only for a direct caller: an
+    // explicit-file build never re-ascends to a stray ancestor `Mind.toml`.
     let lock = match &opts.project_root {
         Some(root) => build_lock::ProjectBuildLock::acquire(root)?,
         None => build_lock::lock_cwd_project()?,
@@ -803,7 +826,7 @@ pub(crate) fn build_project_locked(
     opts: &BuildOptions,
     lock: &build_lock::ProjectBuildLock,
 ) -> Result<BuildResult> {
-    build_project_locked_inner(opts, lock, None, None)
+    build_project_locked_inner(opts, lock, None, None, None)
 }
 
 /// Compile from source and manifest inputs captured before cache lookup.
@@ -813,7 +836,8 @@ pub(crate) fn build_project_locked_with_snapshot(
     source_snapshot: &source_snapshot::SourceSnapshot,
     build_inputs: &build_input_snapshot::BuildInputSnapshot,
 ) -> Result<BuildResult> {
-    build_project_locked_inner(opts, lock, Some(source_snapshot), Some(build_inputs))
+    let inputs = Some(build_inputs);
+    build_project_locked_inner(opts, lock, Some(source_snapshot), inputs, None)
 }
 
 fn build_project_locked_inner(
@@ -821,12 +845,13 @@ fn build_project_locked_inner(
     lock: &build_lock::ProjectBuildLock,
     supplied_snapshot: Option<&source_snapshot::SourceSnapshot>,
     supplied_build_inputs: Option<&build_input_snapshot::BuildInputSnapshot>,
+    // A test or bench file, built as its own program in the place of the entry of the manifest.
+    side_entry: Option<&str>,
 ) -> Result<BuildResult> {
     let _unit = link::LinkedUnitScope::open(); // the `bind` clauses of this linked unit
     let project_root = lock.root().to_path_buf();
     let manifest = load_manifest(&project_root)?;
 
-    // Determine target
     let target_name = opts
         .target
         .clone()
@@ -841,46 +866,28 @@ fn build_project_locked_inner(
     }
     let target_config = manifest.targets.get(&target_name);
 
-    // Bind manifest exports to the same capture used by the cache key. Direct
-    // project API callers use the manifest loaded once above.
+    // The exports of the capture that keys the cache, else of the manifest read above.
     let mut effective_opts = opts.clone();
     if let Some(inputs) = supplied_build_inputs {
         effective_opts.manifest_exports = inputs.exports().to_vec();
     } else if effective_opts.manifest_exports.is_empty() {
         effective_opts.manifest_exports = manifest.exports.c_abi.clone();
     }
+    effective_opts.project_root = Some(project_root.clone());
     let opts = &effective_opts;
 
-    // Cross-compilation seam (RFC: multi-target native codegen). A target block
-    // MAY declare a canonical LLVM triple via `[targets.<name>].target`. Validate
-    // it here so the field is never a silent no-op: an unknown triple fails loud
-    // through `Target::from_triple`, and a triple that is not the compile host is
-    // rejected with an explicit "not yet wired" error rather than quietly
-    // producing a host binary mislabeled as the requested target. When the field
-    // is absent, or names the host, the build proceeds on the identical host path
-    // below — byte-for-byte unchanged (the cross-substrate bit-identity gate is
-    // untouched).
+    // Cross-compilation seam (RFC: multi-target native codegen). A target block MAY declare an
+    // LLVM triple via `[targets.<name>].target`; a triple that is not the compile host is refused
+    // (`host_only`), never built as a host binary with the requested name.
     //
-    // deferred: cross-target linking (windows-gnu PE / darwin Mach-O / linux
-    // -aarch64 ELF) lands with the LinkDriver + per-OS sysroot slices — upgrade
-    // path: thread `Target` into codegen/link and drop this guard target-by-target
-    // as each one's byte-identity gate goes green.
+    // deferred: cross-target linking (windows-gnu PE / darwin Mach-O / linux-aarch64 ELF) lands
+    // with the LinkDriver + per-OS sysroot slices — upgrade path: thread `Target` into
+    // codegen/link and drop that guard target-by-target as each one's byte-identity gate is green.
     let requested_triple = match supplied_build_inputs {
         Some(inputs) => inputs.target_triple(),
         None => target_config.and_then(|cfg| cfg.target.as_deref()),
     };
-    if let Some(triple) = requested_triple {
-        let requested = crate::target::Target::from_triple(triple)?;
-        let host = crate::target::Target::host();
-        if requested != host {
-            return Err(anyhow!(
-                "target `{target_name}` requests cross-compilation to `{triple}`, \
-                 but only the host target (`{}`) is wired today; cross-target \
-                 native codegen is landing per {{arch}}×{{os}} incrementally",
-                host.llvm_triple()
-            ));
-        }
-    }
+    host_only::refuse(&target_name, requested_triple)?;
 
     // Resolved build target for codegen + link. The cross-compile guard above
     // still rejects any non-host triple, so this is the host today and
@@ -892,14 +899,14 @@ fn build_project_locked_inner(
     let build_target = crate::target::Target::host();
     let cc_target_triple: Option<&str> = None;
 
-    // Name AND directory come from the single owner, so the path this function
-    // WRITES is the path `build::run_build` REPORTS by construction.
+    // One owner of name and directory: the path written here is the one `build::run_build` reports.
     let output_name = checked_artifact_stem(&manifest, Some(&target_name))
         .map_err(|msg| anyhow!(msg))?
         .to_string();
     let target_dir = artifact_dir(&project_root, opts.release);
+    let (target_dir, output_name) = side_programs::placement(target_dir, output_name, side_entry);
     let target_dir = crate::build::atomic_publish::confine_dir(&project_root, &target_dir, true)?;
-    let output_path = target_dir.join(&output_name);
+    let output_path = link_output::of(&project_root, &target_dir, &output_name, opts)?;
 
     // Collect sources. A target that DECLARES `sources = [...]` gets exactly
     // that list (resolved against the project root, declared order preserved,
@@ -910,16 +917,21 @@ fn build_project_locked_inner(
     // incremental cache key fingerprints, so the set this build COMPILES and the
     // set it is KEYED on are the same list in the same order by construction, not
     // by two call sites agreeing.
-    let entry_rel = supplied_build_inputs
-        .map(build_input_snapshot::BuildInputSnapshot::entry)
-        .unwrap_or(&manifest.build.entry);
+    let entry_rel = side_entry.unwrap_or_else(|| {
+        supplied_build_inputs
+            .map(build_input_snapshot::BuildInputSnapshot::entry)
+            .unwrap_or(&manifest.build.entry)
+    });
     let declared_sources = match supplied_build_inputs {
         Some(inputs) => inputs.sources(),
         None => target_config.and_then(|cfg| cfg.sources.as_deref()),
     };
-    let (sources, explicit_sources) =
+    let (mut sources, explicit_sources) =
         resolve_build_sources(&project_root, entry_rel, declared_sources, opts.single_file)?;
     let entry_path = project_root.join(entry_rel);
+    if side_entry.is_some() {
+        sources = side_programs::without_other_programs(sources, &entry_path);
+    }
     let owned_snapshot;
     let snapshot = match supplied_snapshot {
         Some(snapshot) => {
@@ -942,7 +954,6 @@ fn build_project_locked_inner(
         println!("  Sources: {} files", sources.len());
     }
 
-    // Resolve backend from target config
     let backend = supplied_build_inputs
         .map(|inputs| inputs.backend().to_string())
         .unwrap_or_else(|| {
@@ -952,23 +963,25 @@ fn build_project_locked_inner(
         });
     toolchain_pin::admit_mlir_route(manifest.build.backend, &target_name, &backend)?;
 
-    // A cdylib has a single defined export surface (the `[exports] c_abi`
-    // symbols of the manifest entry); sibling `.mind` files are not
-    // translation units of one shared object. Building one cdylib out of
-    // every `.mind` in the entry directory pulls in each file's `main`
-    // wrapper, which collides at link time (`multiple definition of main`)
-    // and forces the launcher-stub fallback. Route the cdylib emit through
-    // the same shared-library link path the standalone `--emit-shared` flag
-    // uses (`mlir_build::build_all` with `emit_shared`), compiling only the
-    // entry — this links the bundled runtime-support shim so `printI64`,
-    // `__mind_store_i8`, and the vec/string/map intrinsics resolve, and
-    // yields the real, byte-identical ELF the Phase G keystone oracle
-    // expects. The executable link path below is unchanged for
-    // binary/object emits.
+    // Manifest-declared native C-ABI runtime sources, compiled BEFORE the
+    // `.mind` sources: the names they call feed the internal-linkage plan.
+    #[cfg(feature = "mlir-build")]
+    let native_objects = native_sources::compile(
+        &project_root,
+        supplied_build_inputs,
+        target_config,
+        opts.emit,
+        entry_rel,
+    )?;
+    #[cfg(not(feature = "mlir-build"))]
+    let native_objects: Vec<PathBuf> = Vec::new();
+
+    // A cdylib has one export surface, the `[exports] c_abi` names of the manifest entry: siblings
+    // are no translation units of it (their `main`s would collide). It takes the shared-library
+    // link of `--emit-shared`, with the runtime support; the path below is for binary and object.
     if opts.emit == EmitKind::Cdylib {
-        // Link straight to the caller's `--out` when given, so concurrent
-        // cdylib builds don't race on the shared `target/<profile>/<name>`
-        // intermediary (and `run_build` needs no follow-up rename).
+        // Link straight to the caller's `--out`: concurrent cdylib builds then do not race on the
+        // shared `target/<profile>/<name>` intermediary, and `run_build` needs no rename.
         let cdylib_out = opts.out_path.clone().unwrap_or_else(|| output_path.clone());
         if let Some(parent) = cdylib_out.parent() {
             fs::create_dir_all(parent)?;
@@ -985,6 +998,7 @@ fn build_project_locked_inner(
             &cdylib_out,
             &backend,
             opts,
+            &native_objects,
         )?;
 
         if opts.verbose {
@@ -1004,13 +1018,8 @@ fn build_project_locked_inner(
         });
     }
 
-    // Manifest-declared native C-ABI runtime sources, compiled BEFORE the
-    // `.mind` sources: the names they call feed the internal-linkage plan.
-    #[cfg(feature = "mlir-build")]
-    let native_objects =
-        native_sources::compile(&project_root, supplied_build_inputs, target_config)?;
-    #[cfg(not(feature = "mlir-build"))]
-    let native_objects: Vec<PathBuf> = Vec::new();
+    // A C source that a dependency declares is not compiled: the link shows who needs one.
+    let uncompiled = path_deps::uncompiled_c(&manifest, &project_root, &sources, opts.emit)?;
 
     // Build each source file and link
     let CompiledSources {
@@ -1048,7 +1057,7 @@ fn build_project_locked_inner(
     // failed to parse on a host with no runtime library reports a PURE capability
     // gap (the link refuses first, and the fallback facts below are never
     // reached), and a consumer grades a program that does not compile as a SKIP.
-    link_binary::link_binary(
+    let linked = link_binary::link_binary(
         &compiled,
         &output_path,
         &project_root,
@@ -1056,11 +1065,13 @@ fn build_project_locked_inner(
         opts,
         &build_target,
         fallback_reason,
-    )
-    .map_err(|e| outranked_by_compile(e, fallback_reason))?;
+    );
+    let linked = linked.map_err(|e| outranked_by_compile(e, fallback_reason));
+    path_deps::after_link(linked, uncompiled)?;
 
     if opts.verbose {
-        println!("  Output: {}", output_path.display());
+        let shown = opts.out_path.as_deref().unwrap_or(&output_path);
+        println!("  Output: {}", shown.display());
     }
 
     Ok(BuildResult {
@@ -1100,6 +1111,7 @@ fn build_cdylib_from_entry(
     output: &Path,
     backend: &str,
     opts: &BuildOptions,
+    native_objects: &[PathBuf],
 ) -> Result<()> {
     use crate::eval::mlir_build;
     use crate::pipeline::{CompileOptions, compile_source_with_name, lower_to_mlir};
@@ -1111,18 +1123,17 @@ fn build_cdylib_from_entry(
     let source_code = snapshot.source(entry_path)?;
 
     #[cfg(feature = "cross-module-imports")]
-    let project_scope = single_file_scope::capture_project_scope_from_texts(
+    let project_scope = cdylib_scope::capture(
+        opts.project_root.as_deref(),
         entry_path,
         source_code,
-        snapshot.iter(),
+        snapshot,
         source_root,
+        opts.target.as_deref().unwrap_or(DEFAULT_TARGET_BLOCK),
     )?;
 
-    // Use the same immutable source snapshot for the module table, enum
-    // metadata, entry type-check, sibling compilation, and final link. This
-    // keeps a source mutation between discovery and emission from producing a
-    // mixed artifact. The scoped guard clears the global enum registry on every
-    // return path while restoring the caller's module table.
+    // One immutable snapshot feeds the module table, the enum registry, the type check, the
+    // siblings and the link. The scoped guard clears the registry on every return path.
     #[cfg(feature = "cross-module-imports")]
     let _resolution_guard = {
         let parsed = project_scope
@@ -1131,7 +1142,7 @@ fn build_cdylib_from_entry(
             .map(|source| (source.module_path().to_string(), source.module().clone()))
             .collect::<Vec<_>>();
         crate::ir::set_global_enums(build_global_enums(&parsed));
-        CdylibResolutionGuard {
+        resolution_guards::CdylibResolutionGuard {
             _table_guard: project_scope.install(),
         }
     };
@@ -1187,6 +1198,8 @@ fn build_cdylib_from_entry(
     // `cross-module-imports`
     // there is nothing to seed and the call is a no-op, so the link stays
     // byte-identical to the historical single-entry path.
+    #[cfg(feature = "cross-module-imports")]
+    substrate_link::open_link_names(&project_scope);
     let compile_result = compile_source_with_name(
         source_code,
         Some(&entry_path.to_string_lossy()),
@@ -1198,7 +1211,7 @@ fn build_cdylib_from_entry(
         // context) instead of the bare Display ("parse error"), so `build` reports the
         // same precise errors `check` does — never an opaque failure.
         let src_name = entry_path.to_string_lossy().into_owned();
-        let diags = e.into_diagnostics(Some(&src_name));
+        let diags = build_refusals::diagnostics_of(e, source_code, &src_name);
         let rendered = diags
             .iter()
             .map(|d| crate::diagnostics::render(source_code, d))
@@ -1252,44 +1265,41 @@ fn build_cdylib_from_entry(
         target_triple: None,
     };
 
-    // Native cross-module linking: compile every imported `std` substrate
-    // module into one archive so the consumer's external symbols (canon_*,
-    // ring_*, arena_*, reactor_*, …) resolve natively in the .so rather than
-    // staying unresolved. The walk lives in `project::substrate_link`, shared
-    // with the flat `mindc <file> --emit-shared` emitter, and is seeded from
-    // the entry and every project sibling it links: a linked non-entry module
-    // importing a substrate module needs it linked even when the entry never
-    // imports it, while a source the entry does not import is not in the `.so`
-    // and concerns neither the closure nor the linkage plan. The archive is
-    // held here until the link below is done. Empty closure ⇒ byte-identical
-    // single-entry link (keystone-safe). The embedded stdlib exists only under
+    // Native cross-module linking: compile every imported `std` substrate module into one archive
+    // so the consumer's external symbols (canon_*, ring_*, arena_*, reactor_*, …) resolve natively
+    // in the .so rather than staying unresolved. The walk lives in `project::substrate_link`,
+    // shared with the flat `mindc <file> --emit-shared` emitter, and is seeded from the entry and
+    // every project sibling it links: a linked non-entry module importing a substrate module needs
+    // it linked even when the entry never imports it, while a source the entry does not import is
+    // not in the `.so` and concerns neither the closure nor the linkage plan. The archive is held
+    // here until the link below is done. Empty closure ⇒ byte-identical single-entry link
+    // (keystone-safe). The embedded stdlib exists only under
     // `cross-module-imports`; without it nothing can import a substrate module.
     #[cfg(feature = "cross-module-imports")]
     let substrate = {
-        // A project-supplied `std/<m>.mind` does NOT replace the bundled module
-        // here: siblings are linked by import from the entry, and a `std.*`
-        // import never names a project sibling, so the project's copy would
-        // not be linked and the symbol would stay undefined at `dlopen`.
+        // A project `std/<m>.mind` that takes the place of the bundled module is a captured
+        // sibling: its object comes before this archive, which gives only what is undefined.
         let linked: Vec<&single_file_scope::CapturedSource> =
             project_scope.linked_sources().collect();
-        let closure = substrate_link::substrate_closure(linked.iter().map(|s| s.source()));
+        let closure = cdylib_scope::std_closure(&project_scope);
         let c_abi: std::collections::BTreeSet<String> =
             opts.manifest_exports.iter().cloned().collect();
+        let native_refs = private_linkage::native_undefined(native_objects);
         substrate_link::compile_substrate_objects(
             &closure,
             linked.iter().map(|s| (s.path(), s.source())),
-            &private_linkage::LinkSurface::shared_library(&c_abi),
+            &private_linkage::LinkSurface {
+                shared_exports: Some(&c_abi),
+                native_refs: native_refs.as_ref(), // a name the C code calls stays global
+            },
             target,
             &tools,
         )?
     };
-    let extra_objects: Vec<PathBuf> = {
+    // The folder of the sibling objects goes away when the link is done.
+    let (_sibling_dir, extra_objects) = {
         #[cfg(feature = "cross-module-imports")]
         {
-            let obj_dir = output
-                .parent()
-                .map(|p| p.to_path_buf())
-                .unwrap_or_else(|| PathBuf::from("."));
             // #302 layer 2 (sibling body linking): compile every NON-entry
             // project sibling module the entry imports (transitively) to its own
             // LIBRARY object (`@main` suppressed) and link it, so a
@@ -1297,24 +1307,19 @@ fn build_cdylib_from_entry(
             // an undefined symbol at `dlopen`. Import-scoped: a build whose entry
             // imports no project sibling (the self-host `.so`) yields an empty
             // set → byte-identical link.
-            let mut objs = compile_project_sibling_objects(
-                &project_scope,
-                &obj_dir,
-                target,
-                &tools,
-                Some(&substrate),
-            )?;
-            // The archive goes LAST so a sibling's substrate references pull
-            // their members too.
+            let (dir, mut objs) =
+                compile_project_sibling_objects(&project_scope, target, &tools, Some(&substrate))?;
+            // The archive goes LAST: a sibling's or C object's references pull members too.
+            objs.extend_from_slice(native_objects);
             objs.extend(substrate.link_inputs());
-            objs
+            (dir, objs)
         }
         #[cfg(not(feature = "cross-module-imports"))]
         {
             // No substrate imports are possible without the embedded stdlib,
             // so there is nothing extra to link — keystone-safe (byte-identical).
             let _ = source_code;
-            Vec::<PathBuf>::new()
+            ((), native_objects.to_vec())
         }
     };
 
@@ -1324,6 +1329,7 @@ fn build_cdylib_from_entry(
     let entry_mlir = substrate.apply_linkage(project_scope.entry(), &mlir.primal_mlir);
     #[cfg(not(feature = "cross-module-imports"))]
     let entry_mlir = mlir.primal_mlir.clone();
+    let _c_names = link::c_names::keep_open(native_objects)?;
     mlir_build::build_all_with_objects(&entry_mlir, &tools, &build_opts, &extra_objects)
         .map_err(|e| anyhow!("cdylib link failed: {e}"))?;
     #[cfg(feature = "compile-timings")]
@@ -1339,6 +1345,10 @@ fn build_cdylib_from_entry(
 /// imports (transitively) to its own native LIBRARY object (`@main` suppressed),
 /// returning the object paths to link into the shared object.
 ///
+/// The objects lie in a private folder of this build, never beside the artifact: a
+/// module of another project may have the same name, and its build may write next to
+/// this one. Keep the folder, the first value, until the link is done.
+///
 /// Import-scoped by design: the walk starts from the entry's `use` / `import`
 /// statements and follows only leading segments that resolve to a project source
 /// (by `file_stem`), never the whole source directory. A `std.*` import's
@@ -1352,16 +1362,19 @@ fn build_cdylib_from_entry(
 #[cfg(all(feature = "cross-module-imports", feature = "mlir-build"))]
 pub fn compile_project_sibling_objects(
     scope: &single_file_scope::ProjectScope,
-    obj_dir: &Path,
     target: crate::runtime::types::BackendTarget,
     tools: &crate::eval::mlir_build::BuildTools,
     linkage: Option<&substrate_link::SubstrateArchive>,
-) -> Result<Vec<PathBuf>> {
+) -> Result<(Option<tempfile::TempDir>, Vec<PathBuf>)> {
     use crate::eval::mlir_build;
     use crate::pipeline::{CompileOptions, lower_to_mlir_with_entry};
     if !scope.has_linked_siblings() {
-        return Ok(Vec::new());
+        return Ok((None, Vec::new()));
     }
+    let dir = tempfile::Builder::new()
+        .prefix("mind-sibling-")
+        .tempdir()
+        .map_err(|e| anyhow!("cannot create the sibling build directory: {e}"))?;
     let _table_guard = scope.install();
 
     let sub_opts = CompileOptions {
@@ -1400,7 +1413,7 @@ pub fn compile_project_sibling_objects(
                 encoded
             },
         );
-        let obj_path = obj_dir.join(format!("{object_key}.o"));
+        let obj_path = dir.path().join(format!("{object_key}.o"));
         // The sibling's non-`pub` fns that collide with (or are referenced by)
         // a linked std module get internal linkage, as the entry's do.
         let mlir = match linkage {
@@ -1420,7 +1433,7 @@ pub fn compile_project_sibling_objects(
             .map_err(|e| anyhow!("sibling object build for {}: {e}", source.module_path()))?;
         objs.push(obj_path);
     }
-    Ok(objs)
+    Ok((Some(dir), objs))
 }
 
 /// `mlir-build` feature disabled: a `cdylib` cannot be emitted because the
@@ -1436,6 +1449,7 @@ fn build_cdylib_from_entry(
     _output: &Path,
     _backend: &str,
     _opts: &BuildOptions,
+    _native_objects: &[PathBuf],
 ) -> Result<()> {
     Err(anyhow!(
         "{}",
@@ -1481,57 +1495,46 @@ fn compile_sources(
     // RFC 0002 D3: `build_project_locked_inner` captured Mind.toml [exports]
     // once and placed it in `opts`, including the meaningful empty-list case.
 
-    // Phase 17.8 — a non-entry source named `lib`, `main` or `mod` at the source root is the
-    // crate root itself, so `use lib;` cannot reach it: name the collision. The entry is exempt,
-    // and so is a `mod.mind` in a subdirectory, which is the module of that directory.
     #[cfg(feature = "cross-module-imports")]
     {
-        let src_root: &Path = if explicit_sources {
-            project_root
-        } else {
-            entry_canonical.parent().unwrap_or(project_root)
-        };
-        for (source, _) in snapshot.iter() {
-            let source_canonical = source
-                .canonicalize()
-                .unwrap_or_else(|_| source.to_path_buf());
-            if source_canonical == entry_canonical {
-                continue;
-            }
-            let stem = source
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or_default();
-            if crate::project::module_table::is_reserved_root_stem(stem)
-                && crate::project::module_table::module_path_of(source, src_root) == "crate"
-            {
-                return Err(anyhow!(
-                    "module file `{}` uses the reserved crate-root name `{stem}`: it collapses \
-                     to the crate root and cannot be imported as a module (`use {stem};` will \
-                     not resolve). Rename it to a descriptive module name (e.g. `{stem}_impl.mind`) \
-                     to import it, or make it the crate entry in Mind.toml.",
-                    source.display()
-                ));
-            }
+        let beside = entry_canonical.parent().filter(|_| !explicit_sources);
+        let sources = snapshot.iter().map(|(source, _)| source);
+        let root = beside.unwrap_or(project_root);
+        if let Some(why) = build_refusals::reserved_root_name(sources, &entry_canonical, root) {
+            return Err(anyhow!(why));
         }
     }
 
     build_refusals::reject_second_program_entry(snapshot.iter(), entry_path)?;
     // A declared source list is the program; a file that only lies beside the entry may not be.
+    #[cfg(feature = "mlir-build")]
+    let native_refs = private_linkage::native_undefined(native_objects);
+    #[cfg(not(feature = "mlir-build"))]
+    let native_refs = {
+        // Native objects are only compiled under `mlir-build`.
+        let _ = native_objects;
+        Some(std::collections::BTreeSet::new())
+    };
+    // The C code of the build may call a function of any file, and so may the host of an object.
     #[cfg(feature = "cross-module-imports")]
-    let source_root = entry_path.parent().filter(|_| !explicit_sources);
+    let source_root = (entry_path.parent())
+        .filter(|_| !explicit_sources && opts.emit != EmitKind::Object)
+        .zip(native_refs.as_ref());
     #[cfg(feature = "cross-module-imports")]
-    let kept =
-        source_root.and_then(|root| unreached::leave_out(snapshot, entry_path, root, &dep_roots));
+    let kept = source_root.and_then(|(root, called)| {
+        unreached::leave_out(snapshot, entry_path, root, &dep_roots, called)
+    });
     #[cfg(feature = "cross-module-imports")]
     let snapshot = kept.as_ref().unwrap_or(snapshot);
+    #[cfg(feature = "cross-module-imports")]
+    module_table::same_path::refuse(snapshot.iter())?;
     // Cross-module imports D3: build the whole-project module table
     // once, before the per-file compile loop, and set it at project
     // scope so each file's existing single-file pipeline resolves
     // symbols declared in sibling files. Gated; restores after the loop.
     // The per-file compile signature is unchanged (moat held).
     #[cfg(feature = "cross-module-imports")]
-    let project_table_guard = {
+    let (project_table_guard, _instances) = {
         // Module-key root: an explicit-sources set can span subtrees OUTSIDE
         // the entry's parent (entry-parent keying would fail `strip_prefix`
         // for those files and fall back to keying off the ABSOLUTE path —
@@ -1543,16 +1546,12 @@ fn compile_sources(
         } else {
             entry_path.parent().unwrap_or(project_root)
         };
-        // RFC 0005 Phase C — the bundled std modules the project loads (implicit set + its imports)
-        // come first in the parsed-modules list, ahead of the project's own src tree. This
-        // is what makes `use std.vec` work in a downstream `mind
-        // build` without the user vendoring std/*.mind themselves.
-        // The bundle is i64-ABI and uses only the seven `__mind_*`
-        // intrinsics, so it parses identically to a user module.
-        // User modules that happen to shadow a `std.*` name overwrite
-        // the bundled entry via the last-write-wins contract on
-        // `ModuleTable::insert` — same behaviour as Rust's
-        // user-crate-wins-over-stdlib for `std::` shadowing.
+        // RFC 0005 Phase C — the bundled std modules the project loads (implicit set + its
+        // imports) come first in the parsed-modules list, ahead of the project's own src tree,
+        // so `use std.vec` works without vendored std/*.mind files. The bundle is i64-ABI and
+        // uses only the seven `__mind_*` intrinsics, so it parses like a user module. A user
+        // module that shadows a `std.*` name overwrites the bundled entry: `ModuleTable::insert`
+        // is last-write-wins.
         let mut own: Vec<(String, crate::ast::Module)> = Vec::new();
         for (source, text) in snapshot.iter() {
             if let Ok(m) = crate::parser::parse(text) {
@@ -1560,6 +1559,7 @@ fn compile_sources(
             }
         }
         let mut parsed = stdlib::parsed_stdlib_modules_for(own.iter().map(|o| &o.1));
+        let std_count = parsed.len();
         parsed.extend(own);
         let refs: Vec<(String, &crate::ast::Module)> =
             parsed.iter().map(|(p, m)| (p.clone(), m)).collect();
@@ -1575,17 +1575,14 @@ fn compile_sources(
         let (project_consts, poisoned_consts) = build_project_consts(&parsed);
         table.prune_exported(&poisoned_consts);
         let table_guard = single_file_scope::ProjectTableGuard::install_executable(table, &parsed);
-        // Cross-module ENUM propagation: collect every enum DECLARED in any
-        // parsed source into one whole-project registry, set at project scope
-        // before the per-file compile loop (mirroring the project table). This
-        // lets a module use a sibling module's enum via the dot form
-        // (`TokKind.Eof` → `TokKind::Eof`) in BOTH the parser (name set) and the
-        // lowering (variant tags / payload records). Cleared after the loop so a
-        // later single-file compile sees an empty registry and stays
-        // byte-identical.
+        // Every enum declared in any source, set at project scope so that a sibling's enum
+        // resolves in the parser and the lowering; cleared after the loop.
         crate::ir::set_global_enums(build_global_enums(&parsed));
         crate::ir::set_project_consts(project_consts);
-        table_guard
+        let executable = opts.emit == EmitKind::Binary;
+        let program = &parsed[std_count..];
+        let instances = crate::eval::lower::imported_instances::install(program, executable);
+        (table_guard, instances)
     };
 
     // RAII teardown: restores the prior module table and clears the other
@@ -1597,7 +1594,7 @@ fn compile_sources(
     // stale-state byte-identity hazard for same-thread reuse (the cargo test
     // harness, a future daemon/LSP).
     #[cfg(feature = "cross-module-imports")]
-    let _project_guard = ProjectResolutionGuard {
+    let _project_guard = resolution_guards::ProjectResolutionGuard {
         _table_guard: project_table_guard,
     };
 
@@ -1618,6 +1615,8 @@ fn compile_sources(
             .map(|(p, _)| path_deps::module_key(p, module_root, &dep_roots))
             .collect();
         substrate_link::drop_project_supplied(&mut closure, own.iter().map(String::as_str));
+        let texts = snapshot.iter().map(|(_, text)| text);
+        link_names::open(own.iter().cloned().zip(texts), &closure);
         closure
     };
     // Non-`pub` fns whose names collide across modules get internal linkage
@@ -1626,14 +1625,6 @@ fn compile_sources(
     // name the native objects call stays global. An executable exports nothing,
     // so `[exports]` and `export { … }` lists play no part. Empty for every
     // project that links today.
-    #[cfg(feature = "mlir-build")]
-    let native_refs = private_linkage::native_undefined(native_objects);
-    #[cfg(not(feature = "mlir-build"))]
-    let native_refs = {
-        // Native objects are only compiled under `mlir-build`.
-        let _ = native_objects;
-        Some(std::collections::BTreeSet::new())
-    };
     let (link, _ns) = private_linkage::LinkSurface::linked(native_refs.as_ref(), opts.emit);
     #[cfg(all(feature = "cross-module-imports", feature = "mlir-build"))]
     let linkage_plan = substrate_link::linkage_plan(snapshot.iter(), &substrate_closure, &link);
@@ -1654,29 +1645,11 @@ fn compile_sources(
     // only site that knows the answer, and threaded out — never re-derived at
     // the refusal, which would be a second implementation of the same rule.
     let mut fallback_reason: Option<FallbackReason> = None;
+    let mut object_names = object_names::ObjectNames::default();
 
-    for (source, source_code) in snapshot.iter() {
-        // Object filename. The walk/default case keeps the historical
-        // stem-only name (byte-identical for self-host + std). An
-        // explicit-sources set can hold same-stem files in different subdirs
-        // (`src/util.mind` + `bridge/util.mind`), where stem-only names would
-        // silently overwrite one object with the other — derive the name from
-        // the project-root-relative path instead (separators flattened to
-        // `_`), which is stable and collision-free by construction.
-        let source_name: String = if explicit_sources {
-            let rel = source.strip_prefix(project_root).unwrap_or(source);
-            rel.with_extension("")
-                .components()
-                .filter_map(|c| c.as_os_str().to_str().map(str::to_owned))
-                .collect::<Vec<_>>()
-                .join("_")
-        } else {
-            source
-                .file_stem()
-                .ok_or_else(|| anyhow!("Invalid source file: {}", source.display()))?
-                .to_string_lossy()
-                .into_owned()
-        };
+    let (units, linkage_plan) = sources::one_unit_a_file(snapshot.iter(), linkage_plan);
+    for (source, source_code) in units {
+        let source_name = object_names.claim_source(source, project_root, explicit_sources);
         if source_name.is_empty() {
             return Err(anyhow!("Invalid source file: {}", source.display()));
         }
@@ -1877,136 +1850,6 @@ pub(crate) fn build_global_enums(
     crate::eval::string_equality::ProjectModules::attach(parsed, enums)
 }
 
-/// Resolution state installed for one manifest cdylib build. The module-table
-/// guard restores any outer table; the enum registry has no nested restore API,
-/// so the cdylib path follows the whole-project compiler's clear-on-drop rule.
-#[cfg(all(feature = "cross-module-imports", feature = "mlir-build"))]
-struct CdylibResolutionGuard {
-    _table_guard: single_file_scope::ProjectTableGuard,
-}
-
-#[cfg(all(feature = "cross-module-imports", feature = "mlir-build"))]
-impl Drop for CdylibResolutionGuard {
-    fn drop(&mut self) {
-        crate::ir::clear_global_enums();
-    }
-}
-
-/// Collect every module-level `const NAME = value` across the whole project into
-/// one name→value map for cross-module const inlining at lowering — the VALUE
-/// side of the cross-module `pub const` surface (the NAME side is the module
-/// table's exported set). Descends into `module { … }` blocks (parsed to a
-/// transparent `Node::Block`), mirroring `build_global_enums`. Seeded once before
-/// the per-file compile loop and cleared after, so the single-file /
-/// default-feature path (never seeded) stays byte-identical.
-///
-/// Returns `(values, poisoned)`: the value table, and the set of const names
-/// DROPPED from it because two modules defined the same name with conflicting
-/// values. The caller prunes `poisoned` from the module export surface so a
-/// cross-module reference to an ambiguous const fails closed with a clean
-/// diagnostic instead of resolving to a value-less name.
-#[cfg(feature = "cross-module-imports")]
-fn build_project_consts(
-    parsed: &[(String, crate::ast::Module)],
-) -> (
-    std::collections::BTreeMap<String, crate::ast::Node>,
-    std::collections::BTreeSet<String>,
-) {
-    // Two same-named cross-module consts CONFLICT (⇒ poison) only when their
-    // inlined values are PROVABLY different. `ast::Node` carries source spans, so
-    // a whole-node `!=` treats a const defined identically in two modules as a
-    // conflict (its literal `1` has a different span in each file). Compare the
-    // span-free `Literal` instead. A non-literal const value (a const-expr) can't
-    // be cheaply proven different, so it is treated as non-conflicting: first-wins,
-    // the pre-hardening baseline for that rare case — never a FALSE poison.
-    fn const_values_conflict(a: &crate::ast::Node, b: &crate::ast::Node) -> bool {
-        match (a, b) {
-            (crate::ast::Node::Lit(la, _), crate::ast::Node::Lit(lb, _)) => la != lb,
-            _ => false,
-        }
-    }
-    fn walk(
-        items: &[crate::ast::Node],
-        out: &mut std::collections::BTreeMap<String, crate::ast::Node>,
-        poisoned: &mut std::collections::BTreeSet<String>,
-    ) {
-        for item in items {
-            match item {
-                crate::ast::Node::Const { name, value, .. } => {
-                    if poisoned.contains(name) {
-                        continue;
-                    }
-                    let v = (**value).clone();
-                    match out.get(name) {
-                        // Same name + DIFFERENT value across modules: POISON the
-                        // name instead of picking a path-arbitrary first-wins
-                        // winner (unqualified first-wins was a silent wrong-value
-                        // hazard). A poisoned name is dropped
-                        // from the cross-module table, so a genuine cross-module
-                        // reference to it resolves to None and fails closed
-                        // (undefined) rather than inlining one module's value into
-                        // another. A module's OWN use is unaffected — the per-module
-                        // MODULE_CONSTS table (with Block descent, see
-                        // `lower_to_ir`) always shadows first, so this only bites a
-                        // name a module references WITHOUT defining locally.
-                        //
-                        // Poison (not a hard build error) because collection is
-                        // visibility-blind by construction (Node::Const carries no
-                        // pub flag, finding 6): two modules sharing a PRIVATE const
-                        // name at different values — e.g. std's per-module
-                        // `MAX_DEPTH` — is legitimate and must not fail the build.
-                        //
-                        // Conflict is compared on the span-free LITERAL, not the
-                        // whole `Node` — `ast::Node::Lit(lit, Span)` carries a source
-                        // span, so a const defined IDENTICALLY in two modules
-                        // (`ARCH: i64 = 1` in one, `ARCH: u8 = 1` in another; value 1
-                        // in both) has different spans and a whole-node `!=` would
-                        // falsely poison it. Poison only when the values are PROVABLY
-                        // different (both literals, different literal value).
-                        Some(existing) if const_values_conflict(existing, &v) => {
-                            out.remove(name);
-                            poisoned.insert(name.clone());
-                        }
-                        // Same value (or not provably different) across modules is
-                        // harmless; keep first.
-                        Some(_) => {}
-                        None => {
-                            out.insert(name.clone(), v);
-                        }
-                    }
-                }
-                crate::ast::Node::Block { stmts, .. } => walk(stmts, out, poisoned),
-                _ => {}
-            }
-        }
-    }
-    let (mut out, mut poisoned) = Default::default();
-    for (_path, module) in parsed {
-        walk(&module.items, &mut out, &mut poisoned);
-    }
-    active_module_table::owned_consts::add(parsed, &mut out);
-    (out, poisoned)
-}
-
-/// RAII teardown for the whole-project resolution state (the `cm` project table,
-/// global enums, and PROJECT_CONSTS) seeded before the per-file compile loop.
-/// Scoped restoration on `Drop` makes teardown unconditional on every return path —
-/// including the early `Err` the E2002 fail-closed in `compile_single_source`
-/// makes common — so a failed project build cannot leak seeded state onto the
-/// thread and perturb a subsequent same-thread compile.
-#[cfg(feature = "cross-module-imports")]
-struct ProjectResolutionGuard {
-    _table_guard: single_file_scope::ProjectTableGuard,
-}
-
-#[cfg(feature = "cross-module-imports")]
-impl Drop for ProjectResolutionGuard {
-    fn drop(&mut self) {
-        crate::ir::clear_global_enums();
-        crate::ir::clear_project_consts();
-    }
-}
-
 /// Record one top-level item's enum / struct / fn-return metadata into the
 /// whole-project [`crate::ir::GlobalEnums`] registry, descending into
 /// `module { … }` blocks (task #271: a module-wrapped `enum` is parsed to a
@@ -2077,13 +1920,12 @@ fn collect_global_enum_item(
 /// falls back to the embedded-source (runtime-JIT) path. Without this, a module
 /// that fails to parse or type-check is silently dropped to the fallback and the
 /// overall `mindc build` still exits 0 — making "builds clean" hide a degraded
-/// module. The one-line warning always prints; `--verbose` adds the rendered
-/// first diagnostic (file:line:col + message + source context).
+/// module. The one-line warning always prints, then every diagnostic of the
+/// module (file:line:col + message + source context).
 fn warn_embedded_fallback(
     source: &Path,
     source_code: &str,
     diags: &[crate::diagnostics::Diagnostic],
-    verbose: bool,
 ) {
     let first = diags
         .first()
@@ -2094,13 +1936,15 @@ fn warn_embedded_fallback(
         .find(|l| !l.trim().is_empty())
         .unwrap_or("not natively compilable")
         .trim();
+    let at = first
+        .lines()
+        .find_map(|l| l.trim_start().strip_prefix("--> "))
+        .map_or_else(String::new, |place| format!(" at {place}"));
     eprintln!(
-        "[WARN] {}: not natively compiled — embedded as runtime-JIT fallback ({summary})",
+        "[WARN] {}: not natively compiled — embedded as runtime-JIT fallback ({summary}{at})",
         source.display()
     );
-    if verbose && !first.trim().is_empty() {
-        eprintln!("{}", first.trim_end());
-    }
+    build_refusals::print_cause(diags, source_code);
 }
 
 /// Fail loud on runnable-artifact ABI blockers before lowering to a native
@@ -2195,8 +2039,9 @@ fn compile_single_source(
         {
             Ok(p) => p,
             Err(e) => {
+                let keep_ir = !build_refusals::program_refused(&e);
                 let src_name = source.to_string_lossy().into_owned();
-                let diags = e.into_diagnostics(Some(&src_name));
+                let diags = build_refusals::diagnostics_of(e, source_code, &src_name);
                 // Blocker-2b fail-closed: a genuinely-undefined identifier (E2002 =
                 // resolve::UNKNOWN_IDENT_CODE) is a REAL name-resolution error, not a
                 // valid-but-natively-unsupported construct the runtime JIT can execute.
@@ -2204,9 +2049,8 @@ fn compile_single_source(
                 // IR (`compile_embedded_source`), where the undefined name reaches
                 // `lower_expr` and trips the fail-closed `undefined identifier reached
                 // lowering` panic at src/eval/lower.rs — a CRASH instead of a
-                // diagnostic. Fail CLOSED here with the rendered diagnostic (same
-                // discipline as `reject_runnable_blockers`), so an unresolved name is a
-                // clean non-zero build, never a panic. Legitimately-unsupported
+                // diagnostic. Fail CLOSED here, as `reject_runnable_blockers` does: an
+                // unresolved name is a clean non-zero build. Legitimately-unsupported
                 // constructs (E2024 self-host-only, parse-only forms) still fall through
                 // to the JIT embed below — only a genuine undefined-reference is fatal,
                 // and so is a function name used as a value (FN_AS_VALUE_CODE): it has
@@ -2225,13 +2069,13 @@ fn compile_single_source(
                 // an embedded module is not natively compiled, so it sits outside the
                 // byte-identity guarantee — surfacing the real diagnostic keeps a
                 // "build succeeded" from masking a degraded/unparseable module.
-                warn_embedded_fallback(source, source_code, &diags, opts.verbose);
+                warn_embedded_fallback(source, source_code, &diags);
                 compile_embedded_source(
                     source,
                     source_code,
                     output,
                     backend,
-                    opts,
+                    keep_ir,
                     is_entry,
                     FallbackReason::SourceNotNativelyCompilable,
                 )?;
@@ -2278,7 +2122,7 @@ fn compile_single_source(
                 #[cfg(not(feature = "autodiff"))]
                 let mlir_products = crate::pipeline::lower_to_mlir_with_entry(&products.ir, unit)
                     .map_err(|e| anyhow!("MLIR lowering failed: {e}"))?;
-                let mlir = private_linkage::apply(&mlir_products.primal_mlir);
+                let mlir = private_linkage::apply(&link_binary::status(&mlir_products.primal_mlir));
 
                 let build_opts = mlir_build::BuildOptions {
                     preset: mlir_build::preset_for_mlir(&mlir),
@@ -2311,7 +2155,7 @@ fn compile_single_source(
                     source_code,
                     output,
                     backend,
-                    opts,
+                    true,
                     is_entry,
                     FallbackReason::NativeToolchainAbsent,
                 )?;
@@ -2330,7 +2174,7 @@ fn compile_single_source(
             source_code,
             output,
             backend,
-            opts,
+            true,
             is_entry,
             FallbackReason::NoNativeBackend,
         )?;
@@ -2349,7 +2193,7 @@ fn compile_embedded_source(
     source_code: &str,
     output: &Path,
     backend: &str,
-    _opts: &BuildOptions,
+    keep_ir: bool,
     is_entry: bool,
     fallback_reason: FallbackReason,
 ) -> Result<()> {
@@ -2362,7 +2206,7 @@ fn compile_embedded_source(
         .replace('-', "_");
 
     // Try to produce MIC IR (preferred: smaller, pre-parsed, no source exposure)
-    let mic_ir = try_emit_mic(source_code);
+    let mic_ir = keep_ir.then(|| try_emit_mic(source_code)).flatten();
     let escaped_ir = mic_ir.as_ref().map(|ir| {
         ir.replace('\\', "\\\\")
             .replace('"', "\\\"")
@@ -2485,7 +2329,7 @@ const char* mind_module_{module}_get_source(void) {{
     let c_path = output.with_extension("c");
     crate::build::atomic_publish::publish_bytes(&c_path, c_code.as_bytes(), None, true)?;
     crate::build::atomic_publish::clear_link(output)?;
-    let status = Command::new("cc")
+    let status = child_env::command("cc")
         .args(["-c", "-fPIC", "-O2"])
         .arg(&c_path)
         .arg("-o")
@@ -2639,7 +2483,7 @@ pub fn run_project(args: &[String], opts: &BuildOptions) -> Result<i32> {
     }
 
     // Then run
-    let status = Command::new(&result.output_path)
+    let status = child_env::command(&result.output_path)
         .args(args)
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
@@ -2647,7 +2491,7 @@ pub fn run_project(args: &[String], opts: &BuildOptions) -> Result<i32> {
         .status()
         .with_context(|| format!("Failed to execute {}", result.output_path.display()))?;
 
-    Ok(status.code().unwrap_or(1))
+    Ok(side_programs::exit_code(status))
 }
 
 /// Test options
@@ -2678,20 +2522,7 @@ pub fn test_project(opts: &TestOptions) -> Result<i32> {
         return Ok(0);
     }
 
-    let test_files: Vec<PathBuf> = fs::read_dir(&tests_dir)?
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .filter(|p| p.extension().map(|ext| ext == "mind").unwrap_or(false))
-        .filter(|p| {
-            if let Some(ref filter) = opts.filter {
-                p.file_stem()
-                    .map(|s| s.to_string_lossy().contains(filter.as_str()))
-                    .unwrap_or(false)
-            } else {
-                true
-            }
-        })
-        .collect();
+    let test_files = side_programs::find(&tests_dir, opts.filter.as_deref())?;
 
     if test_files.is_empty() {
         println!("No test files found.");
@@ -2724,48 +2555,16 @@ pub fn test_project(opts: &TestOptions) -> Result<i32> {
             ..Default::default()
         };
 
-        // Use the test file as entry point
-        let test_manifest_path = project_root.join("Mind.toml");
         let lock = build_lock::ProjectBuildLock::acquire(&project_root)?;
-        let orig_manifest = fs::read_to_string(&test_manifest_path)?;
-
-        // Temporarily patch entry to test file
-        let test_entry = format!("tests/{}", test_file.file_name().unwrap().to_string_lossy());
-        let patched = orig_manifest.replace(
-            &format!("entry = \"{}\"", manifest.build.entry),
-            &format!("entry = \"{}\"", test_entry),
-        );
-        // An exact-string replace that matches NOTHING leaves the manifest at its
-        // original entry, so the build silently compiles the APP entry and the
-        // result is reported under this test's name. Formatting drift in
-        // Mind.toml (no spaces around `=`, a different quote style) is enough to
-        // trigger it. Prove the swap took effect rather than assuming it.
-        if patched == orig_manifest {
-            return Err(anyhow!(
-                "Mind.toml entry swap did not apply: no `entry = \"{}\"` line found \
-                 to redirect to `{}`. Refusing to run a test against the \
-                 unmodified project entry, which would report the wrong program's \
-                 result under this test's name.",
-                manifest.build.entry,
-                test_entry
-            ));
-        }
-        let manifest_edit = build_lock::ManifestEdit::replace(
-            &test_manifest_path,
-            Some(orig_manifest.into_bytes()),
-            patched.as_bytes(),
-        )?;
-
-        let result = build_project_locked(&build_opts, &lock);
-
-        manifest_edit.restore()?;
+        let entry = side_programs::entry_of("tests", test_file);
+        let result = build_project_locked_inner(&build_opts, &lock, None, None, Some(&entry));
         // User test code may recursively invoke the compiler. Release the
         // project transaction before executing it.
         drop(lock);
 
         match result {
-            Ok(build_result) if build_result.success => {
-                let run_status = Command::new(&build_result.output_path)
+            Ok(build_result) if build_result.success && build_result.runnable() => {
+                let run_status = child_env::command(&build_result.output_path)
                     .stdin(Stdio::null())
                     .stdout(if opts.verbose {
                         Stdio::inherit()
@@ -2823,25 +2622,13 @@ pub fn bench_project(opts: &BenchOptions) -> Result<i32> {
     let manifest = load_manifest(&project_root)?;
     let bench_dir = project_root.join("bench");
 
-    if !bench_dir.exists() {
+    // A filter that names no benchmark is an error below, with or without the folder.
+    if !bench_dir.exists() && opts.filter.is_none() {
         println!("No bench directory found.");
         return Ok(0);
     }
 
-    let bench_files: Vec<PathBuf> = fs::read_dir(&bench_dir)?
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .filter(|p| p.extension().map(|ext| ext == "mind").unwrap_or(false))
-        .filter(|p| {
-            if let Some(ref filter) = opts.filter {
-                p.file_stem()
-                    .map(|s| s.to_string_lossy().contains(filter.as_str()))
-                    .unwrap_or(false)
-            } else {
-                true
-            }
-        })
-        .collect();
+    let bench_files = side_programs::find(&bench_dir, opts.filter.as_deref())?;
 
     if bench_files.is_empty() {
         // A project with no benchmarks is fine. A FILTER that matched nothing is
@@ -2886,42 +2673,9 @@ pub fn bench_project(opts: &BenchOptions) -> Result<i32> {
             ..Default::default()
         };
 
-        let test_manifest_path = project_root.join("Mind.toml");
         let lock = build_lock::ProjectBuildLock::acquire(&project_root)?;
-        let orig_manifest = fs::read_to_string(&test_manifest_path)?;
-
-        let bench_entry = format!(
-            "bench/{}",
-            bench_file.file_name().unwrap().to_string_lossy()
-        );
-        let patched = orig_manifest.replace(
-            &format!("entry = \"{}\"", manifest.build.entry),
-            &format!("entry = \"{}\"", bench_entry),
-        );
-        // An exact-string replace that matches NOTHING leaves the manifest at its
-        // original entry, so the build silently compiles the APP entry and the
-        // result is reported under this bench's name. Formatting drift in
-        // Mind.toml (no spaces around `=`, a different quote style) is enough to
-        // trigger it. Prove the swap took effect rather than assuming it.
-        if patched == orig_manifest {
-            return Err(anyhow!(
-                "Mind.toml entry swap did not apply: no `entry = \"{}\"` line found \
-                 to redirect to `{}`. Refusing to run a bench against the \
-                 unmodified project entry, which would report the wrong program's \
-                 result under this bench's name.",
-                manifest.build.entry,
-                bench_entry
-            ));
-        }
-        let manifest_edit = build_lock::ManifestEdit::replace(
-            &test_manifest_path,
-            Some(orig_manifest.into_bytes()),
-            patched.as_bytes(),
-        )?;
-
-        let result = build_project_locked(&build_opts, &lock);
-
-        manifest_edit.restore()?;
+        let entry = side_programs::entry_of("bench", bench_file);
+        let result = build_project_locked_inner(&build_opts, &lock, None, None, Some(&entry));
         // A benchmark may recursively invoke the compiler. Do not hold the
         // transaction while user code executes.
         drop(lock);
@@ -2969,7 +2723,7 @@ pub fn bench_project(opts: &BenchOptions) -> Result<i32> {
                     any_fail = true;
                     continue;
                 }
-                let mut cmd = Command::new(&build_result.output_path);
+                let mut cmd = child_env::command(&build_result.output_path);
                 if let Some(iters) = opts.iterations {
                     cmd.arg(format!("--iterations={}", iters));
                 }

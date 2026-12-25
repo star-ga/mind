@@ -18,7 +18,11 @@
 
 #![cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
 
+#[path = "verify_scope/address.rs"]
+mod address;
 mod common;
+#[path = "verify_scope/place.rs"]
+mod place;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -229,37 +233,35 @@ fn an_intrinsic_and_a_declared_extern_are_whole_program() {
     assert_eq!(printed, "whole_program");
 }
 
-/// A project whose entry calls `w.<callee>(p)` and whose `w.mind` defines `callee`;
-/// the attested artifact of the entry. The body of `callee` is not in that unit.
-fn project_artifact(tag: &str, callee: &str, extra: &[&str]) -> PathBuf {
-    let dir = common::scratch_dir("verify_scope_project").join(tag);
+/// A project of `files` in `dir`, and the attested artifact of its `main.mind`.
+fn emit_project(dir: &Path, files: &[(&str, &str)], extra: &[&str]) -> PathBuf {
     std::fs::create_dir_all(dir.join(".git")).expect("create project boundary");
-    let manifest = "[package]\nname = \"pw\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"main.mind\"\n\
-         output = \"pw\"\ntarget = \"cpu\"\n\n[targets.cpu]\nbackend = \"cpu\"\n\
-         sources = [\"main.mind\", \"w.mind\"]\n";
-    common::scratch_src_in(&dir, "Mind.toml", manifest);
-    common::scratch_src_in(
-        &dir,
-        "main.mind",
-        &format!("import w;\n\npub fn f(p: i64) -> i64 {{\n    w.{callee}(p)\n}}\n"),
+    let sources: Vec<String> = files.iter().map(|(n, _)| format!("\"{n}\"")).collect();
+    let manifest = format!(
+        "[package]\nname = \"pw\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"main.mind\"\n\
+         output = \"pw\"\ntarget = \"cpu\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [{}]\n",
+        sources.join(", ")
     );
-    common::scratch_src_in(
-        &dir,
-        "w.mind",
-        &format!("pub fn {callee}(p: i64) -> i64 {{\n    p + 1\n}}\n"),
-    );
+    common::scratch_src_in(dir, "Mind.toml", &manifest);
+    for (name, text) in files {
+        common::scratch_src_in(dir, name, text);
+    }
     let out = Command::new(common::mindc_bin())
         .args(["main.mind", "--emit-evidence", "x.ev"])
         .args(extra)
-        .current_dir(&dir)
+        .current_dir(dir)
         .output()
         .expect("spawn mindc");
-    assert!(
-        out.status.success(),
-        "project emit failed\n{}",
-        output_text(&out)
-    );
+    assert!(out.status.success(), "{dir:?}: {}", output_text(&out));
     dir.join("x.ev")
+}
+
+/// The artifact of an entry that calls `w.<callee>(p)`: the body of `callee` is in another unit.
+fn project_artifact(tag: &str, callee: &str, extra: &[&str]) -> PathBuf {
+    let dir = common::scratch_dir("verify_scope_project").join(tag);
+    let main = format!("import w;\n\npub fn f(p: i64) -> i64 {{\n    w.{callee}(p)\n}}\n");
+    let w = format!("pub fn {callee}(p: i64) -> i64 {{\n    p + 1\n}}\n");
+    emit_project(&dir, &[("main.mind", &main), ("w.mind", &w)], extra)
 }
 
 #[test]
@@ -411,7 +413,7 @@ fn both_reports_carry_exactly_the_documented_keys() {
 }
 
 #[test]
-fn the_human_readable_report_does_not_print_scope() {
+fn the_human_readable_report_prints_scope() {
     let dir = common::scratch_dir("verify_scope");
     for (kind, art, marker) in [
         (
@@ -432,11 +434,14 @@ fn the_human_readable_report_does_not_print_scope() {
             stdout.contains(marker),
             "{kind}: positive control, the report is the expected kind: {stdout}"
         );
-        assert!(
-            !stdout
-                .lines()
-                .any(|line| line.trim_start().starts_with("scope")),
-            "{kind}: the human-readable report has a scope line: {stdout}"
+        let scope: Vec<&str> = stdout
+            .lines()
+            .filter(|line| line.trim_start().starts_with("scope"))
+            .collect();
+        assert_eq!(
+            scope,
+            ["scope:            partial"],
+            "{kind}: the human-readable report names the scope once: {stdout}"
         );
     }
 }

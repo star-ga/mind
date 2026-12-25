@@ -1,0 +1,133 @@
+// tools/mic3_classify/m3c_reach.mind — what each top-level function of a
+// module reaches: its first nondeterministic callee and every name it calls.
+// A build that follows calls from module to module joins these records.
+//
+// m3c_reach(c, names) gives nine cells in the arena of c:
+//   0 number of functions, one for each name      1 their string ranks, sorted
+//   2 string rank -> first certain callee + 1
+//   3 the same for all rules of the label that the host has (m3c_classify.mind)
+//   4 pairs 2^32 * function + callee, sorted       5 number of pairs
+//   6 string rank -> first callee without a body and without a declaration + 1
+//     (the rest of rule 7)
+//   7 the reason of rule 10 for the module (m3c_addr.mind), or 0
+//   8 string rank -> 1 when a function has the name of a callee that the address
+//     rule knows (m3c_addr_role.mind)
+// A function with a callee in 6 is deterministic only when the build finds a
+// body for each such callee and that body is; else it counts as nondeterministic.
+// The result of a function goes to its caller here and is no output, unless it is `main`.
+// Rule 10 follows a value through the memory of the whole module, so it has one
+// answer for the module, whatever the other rules say: a build that reaches the
+// module and finds a reason in 7 is not deterministic. Nor is one that reaches a
+// function of 8 from another module: its call has the bare name, so the caller
+// was judged by the role of the other callee.
+// Rule 13 (m3c_place.mind) is not in this record: a build asks it for each module that
+// it reaches, and one reason makes the label `not_proven`.
+// Ranks follow the byte order of the names. Two definitions of one name are one
+// function: the first callee of the first definition that has one, all calls.
+// The extern declarations of the whole module count for each function.
+
+import m3r_mem;
+import m3r_shape;
+import m3r_wire;
+import m3c_marks;
+import m3c_names;
+import m3c_classify;
+import m3c_addr;
+import m3c_addr_role;
+
+// Store the calls of a stream, at any depth, as pairs from `at` on and return
+// the next place. `out` is 0 to count them only.
+fn m3c_pairs(c: i64, stream: i64, owner: i64, out: i64, at: i64) -> i64 {
+    let mut k: i64 = at;
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        if op == 22 {
+            if out != 0 {
+                m3r_s(out, k, owner * 4294967296 + m3r_fa(node, 1))
+            }
+            k = k + 1;
+        }
+        let mut i: i64 = m3c_inner(c, op, 0);
+        while i >= 0 {
+            k = m3c_pairs(c, m3r_fa(node, i), owner, out, k);
+            i = m3c_inner(c, op, i + 1);
+        }
+        node = m3r_next(node);
+    }
+    return k;
+}
+
+// One pass over the functions of the top level; the results have their room.
+fn m3c_functions(w: i64, v: i64, store: i64) -> i64 {
+    let c: i64 = m3r_g(w, 0);
+    let mut calls: i64 = 0;
+    let mut count: i64 = 0;
+    let mut node: i64 = m3r_g(m3r_g(c, 20), 0);
+    while node != 0 {
+        if m3r_op(node) == 21 {
+            let rank: i64 = m3r_fa(node, 0);
+            calls = m3c_pairs(c, m3r_fa(node, 4), rank, m3r_g(v, 4), calls);
+            if store == 1 {
+                m3r_s(m3r_g(v, 1), count, rank);
+                m3c_first(w, v, node, rank)
+            }
+            count = count + 1;
+        }
+        node = m3r_next(node);
+    }
+    m3r_s(v, 0, count);
+    return m3r_s(v, 5, calls);
+}
+
+fn m3c_first(w: i64, v: i64, node: i64, rank: i64) -> i64 {
+    let r: i64 = m3c_result_clear(w);
+    m3c_record(w, node);
+    if m3c_shippable(r) == 0 && m3r_g(m3r_g(v, 2), rank) == 0 {
+        m3r_s(m3r_g(v, 2), rank, m3r_g(m3c_hit(r, 2), 1) + 1)
+    }
+    if m3c_classed(r) == 0 && m3r_g(m3r_g(v, 3), rank) == 0 {
+        m3r_s(m3r_g(v, 3), rank, m3r_g(m3c_hit(r, 5), 1) + 1)
+    }
+    if m3c_all_shown(r) == 0 && m3r_g(m3r_g(v, 6), rank) == 0 {
+        m3r_s(m3r_g(v, 6), rank, m3r_g(m3c_hit(r, 6), 1) + 1)
+    }
+    return 0;
+}
+
+fn m3c_known_names(c: i64, v: i64) -> i64 {
+    let known: i64 = m3c_cells(c, m3r_g(c, 15));
+    let roles: i64 = m3c_roles();
+    let mut i: i64 = 0;
+    while i < m3r_g(v, 0) {
+        let rank: i64 = m3r_g(m3r_g(v, 1), i);
+        if m3c_lookup(roles, m3r_rank_addr(c, rank), m3r_rank_len(c, rank)) != 0 {
+            m3r_s(known, rank, 1)
+        }
+        i = i + 1;
+    }
+    m3c_names_free(roles);
+    return m3r_s(v, 8, known);
+}
+
+pub fn m3c_reach(c: i64, names: i64) -> i64 {
+    let w: i64 = m3c_start(c, names);
+    let v: i64 = m3c_cells(c, 9);
+    m3c_functions(w, v, 0);
+    m3r_s(v, 1, m3c_cells(c, m3r_g(v, 0)));
+    m3r_s(v, 2, m3c_cells(c, m3r_g(c, 15)));
+    m3r_s(v, 3, m3c_cells(c, m3r_g(c, 15)));
+    m3r_s(v, 4, m3c_cells(c, m3r_g(v, 5)));
+    m3r_s(v, 6, m3c_cells(c, m3r_g(c, 15)));
+    m3c_functions(w, v, 1);
+    let hit: i64 = m3c_cells(c, 8);
+    if m3c_address(w, hit, 0) == 1 {
+        m3r_s(v, 7, hit)
+    }
+    m3c_known_names(c, v);
+    m3r_sort(m3r_g(v, 1), m3r_g(v, 0));
+    m3r_s(v, 0, m3r_unique(m3r_g(v, 1), m3r_g(v, 0)));
+    m3r_sort(m3r_g(v, 4), m3r_g(v, 5));
+    m3r_s(v, 5, m3r_unique(m3r_g(v, 4), m3r_g(v, 5)));
+    return v;
+}

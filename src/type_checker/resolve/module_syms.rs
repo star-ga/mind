@@ -1,0 +1,207 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! The module-level names that a function body is resolved against.
+
+use std::collections::BTreeSet;
+use std::rc::Rc;
+
+use super::{FxMap, FxSet, bare_variants, collect_decl_names_into, fn_values};
+use super::{module_lets, std_names};
+use crate::ast::{Module, Node};
+
+/// The module-level resolution context, built once per module.
+pub(super) struct ModuleSyms<'a> {
+    /// All names resolvable without a local binding: module fns/consts, struct/enum/type-alias names
+    /// and in-file extern fn names.
+    names: FxSet,
+    /// The names of the type env; with a populated project table the imported symbols too. Not
+    /// copied: they are the names of the whole program, and this is made for each function.
+    injected: &'a BTreeSet<String>,
+    /// Names of a module `let`: no function sees them (see `module_lets`).
+    pub(super) lets: FxSet,
+    /// Locally-declared enums: enum name -> its declared variant-name set. Used
+    /// ONLY to validate a qualified `Enum::Variant` value/constructor path whose
+    /// head is one of THESE enums; a head not in this map (imported enum,
+    /// associated fn on a struct, cross-module type) is deferred as before.
+    pub(super) enums: FxMap<FxSet>,
+    /// Module-level declaration names that are NOT functions and NOT callable
+    /// constructors — const / extern-const / module-`let` / struct / enum-TYPE /
+    /// type-alias names, minus any name that also has a function definition.
+    /// A call whose callee resolves only to one of these targets a data/global
+    /// symbol; see `is_module_non_fn_call`.
+    ///
+    /// Membership-only (`contains` / `retain`), never iterated in a way that
+    /// reaches emitted output or diagnostic order, so an `FxSet` (matching the
+    /// `names`/`enums` siblings) is byte-neutral and drops the per-`contains`
+    /// O(log n) BTree string-compare to O(1).
+    pub(super) non_fn_decls: FxSet,
+    /// Module-level names declared ONLY as functions (see `fn_values`).
+    pub(super) fns: FxSet,
+    /// Function-only names, and value names, of the non-implicit std modules
+    /// this module imports (see `std_names`); a value there hides an implicit
+    /// std function of the same name.
+    pub(super) std_fns: FxSet,
+    pub(super) std_values: FxSet,
+    /// The variant names that the file sees (see `bare_variants`).
+    pub(super) variants: Rc<bare_variants::Variants>,
+}
+
+impl ModuleSyms<'_> {
+    /// Is `name` one of the module or of the type env?
+    pub(super) fn knows(&self, name: &str) -> bool {
+        self.names.contains(name) || self.injected.contains(name)
+    }
+
+    pub(super) fn known(&self) -> impl Iterator<Item = &str> {
+        self.names.iter().chain(self.injected).map(String::as_str)
+    }
+
+    /// A name is module-resolvable iff it is a per-module declaration/import name
+    /// OR a std-surface export. The std set is checked separately (not copied
+    /// into `names`) so building `ModuleSyms` stays O(module decls), not
+    /// O(module decls + whole std surface), on every recursive check call.
+    pub(super) fn name_resolvable(&self, name: &str) -> bool {
+        !self.lets.contains(name)
+            && !self.variants.undecided(name)
+            && (self.knows(name) || std_names::implicit().names.names.contains(name))
+    }
+}
+
+/// Collect every locally-declared enum's variant-name set, recursing into the
+/// `Block` that a `module NAME { ... }` body unwraps into. Mirrors
+/// `collect_decl_names`'s recursion so an enum declared inside a `module { }`
+/// block is registered too. Pure metadata — never resolves imports.
+pub(super) fn collect_enum_variants(module: &Module, out: &mut FxMap<FxSet>) {
+    for item in &module.items {
+        match item {
+            Node::EnumDef { name, variants, .. } => {
+                let set = out.entry(name.clone()).or_default();
+                for v in variants {
+                    set.insert(v.name.clone());
+                }
+            }
+            Node::Block { stmts, .. } => {
+                let inner = Module {
+                    items: stmts.clone(),
+                    spelling: Default::default(),
+                };
+                collect_enum_variants(&inner, out);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Collect the module-level declaration names that are NOT functions and NOT
+/// callable constructors — const / extern-const / module-`let` / struct /
+/// enum-TYPE / type-alias names. A call whose callee resolves ONLY to one of
+/// these (and to nothing emittable as a function) targets a data/global symbol;
+/// the lowerer would synthesise `func.call @<name>` against a non-callable
+/// global, and `--emit-shared` then yields an undefined/non-callable `.so` —
+/// the exact E2012 broken-artifact class. Enum VARIANT names (bare + qualified)
+/// are deliberately EXCLUDED: they are valid unit/payload constructors
+/// (`Some(x)`, `Ok(v)`, `Color::Red`). Function and extern-function names are
+/// recorded in `fns` so a name that also has a function definition is never
+/// treated as a non-function (defensive against a same-name redeclaration).
+/// Recurses into `module { }` blocks exactly like `collect_decl_names`.
+pub(super) fn collect_non_fn_decl_names(module: &Module, out: &mut FxSet, fns: &mut FxSet) {
+    for item in &module.items {
+        match item {
+            Node::FnDef(fd, _) => {
+                fns.insert(fd.name.clone());
+            }
+            Node::ExternBlock { fns: efns, .. } => {
+                for efn in efns {
+                    fns.insert(efn.name.clone());
+                }
+            }
+            Node::Const { name, .. }
+            | Node::ExternConst { name, .. }
+            | Node::Let { name, .. }
+            | Node::StructDef { name, .. }
+            | Node::TypeAlias { name, .. }
+            | Node::EnumDef { name, .. } => {
+                out.insert(name.clone());
+            }
+            Node::Block { stmts, .. } => {
+                let inner = Module {
+                    items: stmts.clone(),
+                    spelling: Default::default(),
+                };
+                collect_non_fn_decl_names(&inner, out, fns);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Collect the module-level resolvable-name set. `injected` carries any symbol
+/// names the cross-module resolver already merged into the type env (so a
+/// populated project table resolves imports precisely). On top of that we
+/// resolve `import std.X` against the bundled stdlib registry so the single-file
+/// path knows the std-surface API; a non-std import whose symbols cannot be
+/// enumerated here suppresses undefined-CALL reports only — bare undefined
+/// variables are still reported, since imports bring fns/types, never vars.
+pub(super) fn collect_module_syms<'a>(
+    module: &Module,
+    injected: &'a BTreeSet<String>,
+) -> ModuleSyms<'a> {
+    let mut names = FxSet::default();
+    collect_decl_names_into(module, &mut names);
+    // Built-in Result/Option prelude: the bare variant names are always
+    // resolvable (the compiler registers the enums in the lowering side-tables;
+    // they have no source-level `EnumDef` to feed `collect_decl_names`). A user
+    // module that defines its own `Result`/`Option` already adds these via
+    // `collect_decl_names` — this only ever ADDS names, never removes.
+    for v in ["Result", "Option", "Ok", "Err", "Some", "None"] {
+        names.insert(v.to_string());
+    }
+    // The implicit std surface is the language standard library: its public
+    // names are always resolvable. Those std modules reference each other
+    // WITHOUT explicit imports (e.g. std/io.mind calls std.string's
+    // `string_push_byte` with no import line), and such a std-surface function
+    // is never a *genuinely-undefined* reference. (Whether a user module should
+    // be forced to `import std.X` before calling it is a separate "missing
+    // import" lint, not the undefined-reference question issue #23 owns.) Any
+    // other bundled module's names come in through its import (`std_names`).
+    //
+    // The implicit name set is CONSTANT across the compile, so it is NOT copied
+    // into this per-module `names` — that copy was O(items x std_names), the
+    // dominant cost of `mindc check main.mind`. It is checked separately via
+    // `std_names::implicit()` in `name_resolvable` and the `suggest` chain.
+    let mut enums: FxMap<FxSet> = FxMap::default();
+    collect_enum_variants(module, &mut enums);
+    // Module-level non-function decls, used to reject a call whose callee names a
+    // data/global symbol (const/let/struct/enum-type/type-alias) rather than a
+    // function. Function names are collected alongside and subtracted so a name
+    // that also has a `fn` definition is never treated as a non-function.
+    let mut non_fn_decls: FxSet = FxSet::default();
+    let mut fn_decls: FxSet = FxSet::default();
+    collect_non_fn_decl_names(module, &mut non_fn_decls, &mut fn_decls);
+    let fns = fn_values::only_fns(&fn_decls, &non_fn_decls);
+    non_fn_decls.retain(|n| !fn_decls.contains(n));
+    // A non-implicit std module this file imports adds its names here; it
+    // is small, unlike the implicit surface, which is checked in place.
+    let (std_fns, std_values) = match &*std_names::visible(module) {
+        Some(std) => {
+            names.extend(std.names.iter().cloned());
+            std.fns_and_values()
+        }
+        None => Default::default(),
+    };
+    let mut lets = module_lets::current();
+    lets.retain(|n| !fn_decls.contains(n));
+    ModuleSyms {
+        names,
+        injected,
+        lets,
+        enums,
+        non_fn_decls,
+        fns,
+        std_fns,
+        std_values,
+        variants: bare_variants::current(),
+    }
+}

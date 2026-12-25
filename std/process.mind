@@ -8,7 +8,7 @@
 //   offset  8: stdin       (i64) — write-end of the stdin pipe, or -1
 //   offset 16: stdout      (i64) — read-end of the stdout pipe, or -1
 //   offset 24: stderr      (i64) — read-end of the stderr pipe, or -1
-//   offset 32: flags       (i64) — bit 0 = capture mode
+//   offset 32: flags       (i64) — bit 0 = capture mode, bit 1 = collected
 //   offset 40: exec_errno  (i64) — 0 if exec succeeded; else the errno
 //                                  written by the child (ENOENT = 2)
 //   offset 48: spawn_errno (i64) — 0 if fork created a child; else errno
@@ -26,7 +26,8 @@
 //                              waitpid failed, or WNOHANG saw no status
 //   offset  8: signal  (i64) — WTERMSIG, or WSTOPSIG when stopped, else 0
 //   offset 16: error   (i64) — 0 if a status was collected; positive errno
-//                              if waitpid failed (ECHILD = 10); -1 if
+//                              if waitpid failed (ECHILD = 10) or if the
+//                              options were refused (EINVAL = 22); -1 if
 //                              WNOHANG returned 0 (child still running).
 //                              EINTR (4) is retried and not returned.
 //   offset 24: core    (i64) — 1 if the core-dump bit (0x80) is set
@@ -43,8 +44,9 @@ extern "C" {
     unsafe fn fork() -> i32;
     unsafe fn execvp(file: *const u8, argv: *const *const u8) -> i32;
     unsafe fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
+    unsafe fn waitid(idtype: i32, id: i32, infop: *mut u8, options: i32) -> i32;
     unsafe fn kill(pid: i32, sig: i32) -> i32;
-    unsafe fn pipe(pipefd: *mut i32) -> i32;
+    unsafe fn fcntl(fd: i32, cmd: i32, arg: i64) -> i32;
     unsafe fn pipe2(pipefd: *mut i32, flags: i32) -> i32;
     unsafe fn dup2(oldfd: i32, newfd: i32) -> i32;
     unsafe fn close(fd: i32) -> i32;
@@ -198,6 +200,17 @@ fn proc_build_argv(prog_addr: i64, argv_vec_addr: i64, argv_vec_len: i64) -> i64
     arr
 }
 
+// The errno that refuses an argument count, or 0.
+fn proc_argv_errno(argv_vec_len: i64) -> i64 {
+    if argv_vec_len < 0 {
+        return 22;
+    }
+    if argv_vec_len > 2147483645 {
+        return 7;
+    }
+    0
+}
+
 fn proc_child_new(flags: i64) -> i64 {
     let child: i64 = __mind_alloc(56);
     __mind_store_i64(child + 0, 0 - 1);
@@ -246,18 +259,27 @@ fn proc_child_exec(prog: i64, argv: i64, er: i64, ew: i64, ebuf: i64) {
     proc_child_fail(ew, ebuf, exec_err)
 }
 
+// Child side: make src the descriptor dst. The capture pipes are O_CLOEXEC,
+// and dup2 onto itself keeps that flag, so clear it (2 = F_SETFD).
+fn proc_dup_to(src: i64, dst: i64) -> i64 {
+    if src == dst {
+        return fcntl(dst as i32, 2, 0) as i64;
+    }
+    dup2(src as i32, dst as i32) as i64
+}
+
 fn proc_child_capture_exec(prog: i64, argv: i64, er: i64, ew: i64, ebuf: i64, pin_r: i64, pin_w: i64, pout_r: i64, pout_w: i64, perr_r: i64, perr_w: i64) {
-    let d0: i64 = dup2(pin_r as i32, 0) as i64;
+    let d0: i64 = proc_dup_to(pin_r, 0);
     if d0 < 0 {
         let d0err: i64 = proc_errno();
         proc_child_fail(ew, ebuf, d0err)
     }
-    let d1: i64 = dup2(pout_w as i32, 1) as i64;
+    let d1: i64 = proc_dup_to(pout_w, 1);
     if d1 < 0 {
         let d1err: i64 = proc_errno();
         proc_child_fail(ew, ebuf, d1err)
     }
-    let d2: i64 = dup2(perr_w as i32, 2) as i64;
+    let d2: i64 = proc_dup_to(perr_w, 2);
     if d2 < 0 {
         let d2err: i64 = proc_errno();
         proc_child_fail(ew, ebuf, d2err)
@@ -416,8 +438,15 @@ pub fn child_spawn_errno(c: i64) -> i64 {
 // argv_vec_len: number of extra args (not counting prog).
 // Returns a Child heap record. On fork or pipe failure, pid = -1 and
 // spawn_errno is set. On exec failure, pid > 0 and exec_errno is set.
+// An argv_vec_len below 0 (EINVAL) or above 2147483645 (E2BIG, the limit of the
+// kernel) starts nothing: pid = -1 and spawn_errno is set.
 pub fn spawn(prog_addr: i64, argv_vec_addr: i64, argv_vec_len: i64) -> i64 {
     let child: i64 = proc_child_new(0);
+    let refused: i64 = proc_argv_errno(argv_vec_len);
+    if refused != 0 {
+        __mind_store_i64(child + 48, refused);
+        return child;
+    }
     let slot: i64 = __mind_alloc(24);
     let opened: i64 = proc_open_exec_pipe(slot);
     if opened != 0 {
@@ -468,8 +497,14 @@ fn proc_close_capture(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
 // On success the three parent ends are stored. On pipe, fork, or exec
 // failure those ends are closed and left at -1, so a failed spawn does not
 // look like an empty successful capture. pid = -1 only when no child exists.
+// The pipes are O_CLOEXEC, so a later child does not inherit the parent ends.
 pub fn spawn_capture(prog_addr: i64, argv_vec_addr: i64, argv_vec_len: i64) -> i64 {
     let child: i64 = proc_child_new(1);
+    let refused: i64 = proc_argv_errno(argv_vec_len);
+    if refused != 0 {
+        __mind_store_i64(child + 48, refused);
+        return child;
+    }
     let p_in: i64 = __mind_alloc(8);
     let p_out: i64 = __mind_alloc(8);
     let p_err: i64 = __mind_alloc(8);
@@ -479,7 +514,7 @@ pub fn spawn_capture(prog_addr: i64, argv_vec_addr: i64, argv_vec_len: i64) -> i
     __mind_store_i32(p_out + 4, 0);
     __mind_store_i32(p_err, 0);
     __mind_store_i32(p_err + 4, 0);
-    let r1: i64 = pipe(p_in as *mut i32) as i64;
+    let r1: i64 = pipe2(p_in as *mut i32, 524288) as i64;
     if r1 != 0 {
         let e1: i64 = proc_errno();
         __mind_store_i64(child + 48, e1);
@@ -490,7 +525,7 @@ pub fn spawn_capture(prog_addr: i64, argv_vec_addr: i64, argv_vec_len: i64) -> i
     }
     let pin_r: i64 = proc_load_fd(p_in);
     let pin_w: i64 = proc_load_fd(p_in + 4);
-    let r2: i64 = pipe(p_out as *mut i32) as i64;
+    let r2: i64 = pipe2(p_out as *mut i32, 524288) as i64;
     if r2 != 0 {
         let e2: i64 = proc_errno();
         let _ = proc_close_capture(pin_r, pin_w, 0 - 1, 0 - 1, 0 - 1, 0 - 1);
@@ -502,7 +537,7 @@ pub fn spawn_capture(prog_addr: i64, argv_vec_addr: i64, argv_vec_len: i64) -> i
     }
     let pout_r: i64 = proc_load_fd(p_out);
     let pout_w: i64 = proc_load_fd(p_out + 4);
-    let r3: i64 = pipe(p_err as *mut i32) as i64;
+    let r3: i64 = pipe2(p_err as *mut i32, 524288) as i64;
     if r3 != 0 {
         let e3: i64 = proc_errno();
         let _ = proc_close_capture(pin_r, pin_w, pout_r, pout_w, 0 - 1, 0 - 1);
@@ -568,50 +603,103 @@ pub fn spawn_capture(prog_addr: i64, argv_vec_addr: i64, argv_vec_len: i64) -> i
     child
 }
 
-// wait_flags — waitpid with explicit options. Retries EINTR. A failure is
-// an error record (exit_error != 0), never a decoded zero status.
-// options: 0 blocks; 1 is WNOHANG; 2 is WUNTRACED. Values are Linux's.
-pub fn wait_flags(c: i64, options: i64) -> i64 {
+// The pid of the record when it can name one child, or 0. Not a pid <= 0, which
+// names no single process, and not the pid of a collected child. pid_t has 32
+// bits: a larger number is no pid.
+fn proc_live_pid(c: i64) -> i64 {
     let pid: i64 = child_pid(c);
-    // pid -1 is the spawn-failure sentinel. waitpid(-1) would collect an
-    // unrelated child, and waitpid(0) waits for the process group.
+    let flags: i64 = __mind_load_i64(c + 32);
+    if (flags & 2) != 0 {
+        return 0;
+    }
     if pid <= 0 {
+        return 0;
+    }
+    if pid > 2147483647 {
+        return 0;
+    }
+    pid
+}
+
+fn proc_mark_collected(c: i64) -> i64 {
+    let flags: i64 = __mind_load_i64(c + 32);
+    __mind_store_i64(c + 32, flags | 2);
+    0
+}
+
+// Ask the kernel: 1 when pid, the pid of c, is a child of this process that
+// nothing has collected (running, stopped or ended), else 0. The question does
+// not block and does not collect the child.
+fn proc_is_child(c: i64, pid: i64) -> i64 {
+    let info: i64 = __mind_alloc(128);
+    // 1 = P_PID; 16777221 = WEXITED | WNOHANG | WNOWAIT.
+    let rc: i64 = waitid(1, pid as i32, info as *mut u8, 16777221) as i64;
+    let err: i64 = proc_errno();
+    let _ = __mind_free(info);
+    if rc == 0 {
+        return 1;
+    }
+    // ECHILD: the pid is not a child of this process, or not any more.
+    if err == 10 {
+        let _ = proc_mark_collected(c);
+    }
+    0
+}
+
+// One waitpid call: the pid, 0 when WNOHANG saw no change, or a negative errno.
+fn proc_waitpid_once(pid: i64, status_buf: i64, options: i64) -> i64 {
+    let rc: i64 = waitpid(pid as i32, status_buf as *mut i32, options as i32) as i64;
+    if rc < 0 {
+        return 0 - proc_errno();
+    }
+    rc
+}
+
+// waitpid, called again after EINTR (4): the status word is then not a result.
+fn proc_waitpid(pid: i64, status_buf: i64, options: i64) -> i64 {
+    let mut rc: i64 = proc_waitpid_once(pid, status_buf, options);
+    while rc == 0 - 4 {
+        rc = proc_waitpid_once(pid, status_buf, options);
+    }
+    rc
+}
+
+// wait_flags — waitpid with explicit options. Retries EINTR. A failure is
+// an error record (exit_error != 0), never a decoded zero status. A child
+// that is already collected gives ECHILD (10).
+// options: 0 blocks; 1 is WNOHANG; 2 is WUNTRACED; 3 is both. Values are Linux's.
+// Each other number gives EINVAL (22) with no waitpid call: an ExitStatus has no
+// word for a continued child, and other options choose other children.
+pub fn wait_flags(c: i64, options: i64) -> i64 {
+    if options < 0 {
+        return proc_status_fail(22);
+    }
+    if options > 3 {
+        return proc_status_fail(22);
+    }
+    let pid: i64 = proc_live_pid(c);
+    if pid == 0 {
         return proc_status_fail(10);
     }
     let status_buf: i64 = __mind_alloc(4);
     __mind_store_i32(status_buf, 0);
-    let mut pending: i64 = 1;
-    let mut failed: i64 = 0;
-    let mut fail_err: i64 = 0;
-    while pending == 1 {
-        let rc: i64 = waitpid(pid as i32, status_buf as *mut i32, options as i32) as i64;
-        if rc > 0 {
-            pending = 0;
-        } else {
-            if rc == 0 {
-                pending = 0;
-                failed = 2;
-            } else {
-                let werr: i64 = proc_errno();
-                // 4 = EINTR. Keep waiting; the status word is not a result.
-                if werr != 4 {
-                    pending = 0;
-                    failed = 1;
-                    fail_err = werr;
-                }
-            }
-        }
-    }
-    if failed == 1 {
-        let _ = __mind_free(status_buf);
-        return proc_status_fail(fail_err);
-    }
-    if failed == 2 {
-        let _ = __mind_free(status_buf);
-        return proc_status_pending();
-    }
+    let rc: i64 = proc_waitpid(pid, status_buf, options);
     let raw: i64 = __mind_load_i32(status_buf) as i64;
     let _ = __mind_free(status_buf);
+    if rc == 0 {
+        return proc_status_pending();
+    }
+    if rc == 0 - 10 {
+        // ECHILD: the pid is not a child of this process, or not any more.
+        let _ = proc_mark_collected(c);
+    }
+    if rc < 0 {
+        return proc_status_fail(0 - rc);
+    }
+    // 127 in the low bits is a stopped child, which is not collected.
+    if (raw & 127) != 127 {
+        let _ = proc_mark_collected(c);
+    }
     proc_decode_status(raw)
 }
 
@@ -620,9 +708,24 @@ pub fn wait(c: i64) -> i64 {
     wait_flags(c, 0)
 }
 
-// proc_kill — send signal sig to child process. Returns 1 on success.
+// proc_kill — send signal sig (0 to 64; 0 only checks) to the child process.
+// Returns 1 on success. Returns 0 and sends no signal for another number, and
+// when no child was made, the child is collected, or the pid of the record is
+// not a child of this process: the kernel is asked before each signal.
 pub fn proc_kill(c: i64, sig: i64) -> i64 {
-    let pid: i64 = child_pid(c);
+    if sig < 0 {
+        return 0;
+    }
+    if sig > 64 {
+        return 0;
+    }
+    let pid: i64 = proc_live_pid(c);
+    if pid == 0 {
+        return 0;
+    }
+    if proc_is_child(c, pid) == 0 {
+        return 0;
+    }
     let r: i64 = kill(pid as i32, sig as i32) as i64;
     if r == 0 {
         1

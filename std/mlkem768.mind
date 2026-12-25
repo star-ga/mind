@@ -29,8 +29,10 @@
 //     polys (6144 bytes); the matrix A-hat is 9 polys row-major (A[i][j] at
 //     offset (i*3+j)*2048).
 //
-// NEGATIVE-% FOOTGUN: MIND `%` semantics on negative i64 are not relied on —
-// every reduction operand is kept non-negative (subtractions add q first).
+// Secret-independent shape: values mod q go through mlkem_divq (multiply-
+// shift, no divide instruction, whose time can depend on its operand); the
+// secret paths carry no `if`; every scratch buffer is wiped and freed.
+// Reduction operands stay non-negative (subtractions add q first).
 //
 // Input validation (FIPS 203 §7.2/§7.3 encaps ek modulus check, decaps
 // length checks) is the CALLER's job at the byte-string boundary:
@@ -65,6 +67,12 @@ fn mlkem_mem_zero(dst: i64, len: i64) -> i64 {
     0
 }
 
+// mlkem_wipe — zero a scratch buffer, then release it.
+fn mlkem_wipe(p: i64, len: i64) -> i64 {
+    mlkem_mem_zero(p, len);
+    __mind_free(p)
+}
+
 // ---------------------------------------------------------------------------
 // Coefficient accessors — coefficient i of poly p lives at p + i*8.
 // ---------------------------------------------------------------------------
@@ -78,20 +86,29 @@ fn mlkem_cset(p: i64, i: i64, v: i64) -> i64 {
 }
 
 // ---------------------------------------------------------------------------
-// Arithmetic mod q = 3329.  Inputs canonical in [0, q); products <= 3328^2
-// (~11.1M) fit i64 with 40+ bits to spare.
+// Arithmetic mod q = 3329.  Inputs canonical in [0, q); every operand of
+// mlkem_modq is in [0, 2*3328^2] < 2^25.  mlkem_divq(n) = floor(n / q) for
+// 0 <= n < 2^25 exactly (20642679 = ceil(2^36 / q); checked for every n).
 // ---------------------------------------------------------------------------
 
+fn mlkem_divq(n: i64) -> i64 {
+    (n * 20642679) >> 36
+}
+
+fn mlkem_modq(n: i64) -> i64 {
+    n - mlkem_divq(n) * 3329
+}
+
 fn mlkem_addq(a: i64, b: i64) -> i64 {
-    (a + b) % 3329
+    mlkem_modq(a + b)
 }
 
 fn mlkem_subq(a: i64, b: i64) -> i64 {
-    (a - b + 3329) % 3329
+    mlkem_modq(a - b + 3329)
 }
 
 fn mlkem_mulq(a: i64, b: i64) -> i64 {
-    (a * b) % 3329
+    mlkem_modq(a * b)
 }
 
 // ---------------------------------------------------------------------------
@@ -119,7 +136,7 @@ fn mlkem_build_tables(zt: i64, gt: i64) -> i64 {
     let mut cur: i64 = 1;
     while j < 128 {
         mlkem_cset(pows, j, cur);
-        cur = (cur * 17) % 3329;
+        cur = mlkem_mulq(cur, 17);
         j = j + 1;
     }
     let mut i: i64 = 0;
@@ -135,9 +152,10 @@ fn mlkem_build_tables(zt: i64, gt: i64) -> i64 {
     let mut i2: i64 = 0;
     while i2 < 64 {
         let p: i64 = mlkem_cget(pows, mlkem_bitrev7(i2) / 2);
-        mlkem_cset(gt, i2, (((p * p) % 3329) * 17) % 3329);
+        mlkem_cset(gt, i2, mlkem_mulq(mlkem_mulq(p, p), 17));
         i2 = i2 + 1;
     }
+    mlkem_wipe(pows, 1024);
     0
 }
 
@@ -160,7 +178,7 @@ fn mlkem_ntt_layer(f: i64, zt: i64, len: i64, idx0: i64) -> i64 {
         let stop: i64 = start + len;
         let mut j: i64 = start;
         while j < stop {
-            let t: i64 = (zeta * mlkem_cget(f, j + len)) % 3329;
+            let t: i64 = mlkem_mulq(zeta, mlkem_cget(f, j + len));
             let fj: i64 = mlkem_cget(f, j);
             mlkem_cset(f, j + len, mlkem_subq(fj, t));
             mlkem_cset(f, j, mlkem_addq(fj, t));
@@ -198,7 +216,7 @@ fn mlkem_intt_layer(f: i64, zt: i64, len: i64, idx0: i64) -> i64 {
             let t: i64 = mlkem_cget(f, j);
             let fl: i64 = mlkem_cget(f, j + len);
             mlkem_cset(f, j, mlkem_addq(t, fl));
-            mlkem_cset(f, j + len, (zeta * mlkem_subq(fl, t)) % 3329);
+            mlkem_cset(f, j + len, mlkem_mulq(zeta, mlkem_subq(fl, t)));
             j = j + 1;
         }
         start = start + 2 * len;
@@ -215,7 +233,7 @@ fn mlkem_intt(f: i64, zt: i64) -> i64 {
     }
     let mut i: i64 = 0;
     while i < 256 {
-        mlkem_cset(f, i, (mlkem_cget(f, i) * 3303) % 3329);
+        mlkem_cset(f, i, mlkem_mulq(mlkem_cget(f, i), 3303));
         i = i + 1;
     }
     0
@@ -237,8 +255,8 @@ fn mlkem_basemul_acc(h: i64, f: i64, g: i64, gt: i64) -> i64 {
         let a1: i64 = mlkem_cget(f, 4 * i + 1);
         let b0: i64 = mlkem_cget(g, 4 * i);
         let b1: i64 = mlkem_cget(g, 4 * i + 1);
-        let c0: i64 = (a0 * b0 + ((a1 * b1) % 3329) * gamma) % 3329;
-        let c1: i64 = (a0 * b1 + a1 * b0) % 3329;
+        let c0: i64 = mlkem_modq(a0 * b0 + mlkem_mulq(a1, b1) * gamma);
+        let c1: i64 = mlkem_modq(a0 * b1 + a1 * b0);
         mlkem_cset(h, 4 * i, mlkem_addq(mlkem_cget(h, 4 * i), c0));
         mlkem_cset(h, 4 * i + 1, mlkem_addq(mlkem_cget(h, 4 * i + 1), c1));
 
@@ -247,8 +265,8 @@ fn mlkem_basemul_acc(h: i64, f: i64, g: i64, gt: i64) -> i64 {
         let a3: i64 = mlkem_cget(f, 4 * i + 3);
         let b2: i64 = mlkem_cget(g, 4 * i + 2);
         let b3: i64 = mlkem_cget(g, 4 * i + 3);
-        let c2: i64 = (a2 * b2 + ((a3 * b3) % 3329) * gamma2) % 3329;
-        let c3: i64 = (a2 * b3 + a3 * b2) % 3329;
+        let c2: i64 = mlkem_modq(a2 * b2 + mlkem_mulq(a3, b3) * gamma2);
+        let c3: i64 = mlkem_modq(a2 * b3 + a3 * b2);
         mlkem_cset(h, 4 * i + 2, mlkem_addq(mlkem_cget(h, 4 * i + 2), c2));
         mlkem_cset(h, 4 * i + 3, mlkem_addq(mlkem_cget(h, 4 * i + 3), c3));
         i = i + 1;
@@ -338,7 +356,8 @@ fn mlkem_sample_ntt(rho: i64, jj: i64, ii: i64, f: i64) -> i64 {
         keccak_shake128(seed, 34, buf, outlen);
         count = mlkem_parse_ntt(buf, outlen, f);
     }
-    0
+    mlkem_wipe(seed, 34);
+    mlkem_wipe(buf, 3360)
 }
 
 // ---------------------------------------------------------------------------
@@ -353,7 +372,7 @@ fn mlkem_cbd2(buf: i64, f: i64) -> i64 {
         let nib: i64 = (__mind_load_i8(buf + i / 2) >> ((i % 2) * 4)) & 15;
         let x: i64 = (nib & 1) + ((nib >> 1) & 1);
         let y: i64 = ((nib >> 2) & 1) + ((nib >> 3) & 1);
-        mlkem_cset(f, i, (x - y + 3329) % 3329);
+        mlkem_cset(f, i, mlkem_subq(x, y));
         i = i + 1;
     }
     0
@@ -364,7 +383,8 @@ fn mlkem_prf2(s32: i64, b: i64, out128: i64) -> i64 {
     let msg: i64 = __mind_alloc(33);
     mlkem_mem_copy(msg, s32, 32);
     __mind_store_i8(msg + 32, b);
-    keccak_shake256(msg, 33, out128, 128)
+    keccak_shake256(msg, 33, out128, 128);
+    mlkem_wipe(msg, 33)
 }
 
 // ---------------------------------------------------------------------------
@@ -380,10 +400,8 @@ fn mlkem_encode_poly(f: i64, d: i64, out: i64) -> i64 {
         let v: i64 = mlkem_cget(f, i);
         let mut b: i64 = 0;
         while b < d {
-            if ((v >> b) & 1) == 1 {
-                let bit: i64 = i * d + b;
-                __mind_store_i8(out + bit / 8, __mind_load_i8(out + bit / 8) | (1 << (bit % 8)))
-            }
+            let bit: i64 = i * d + b;
+            __mind_store_i8(out + bit / 8, __mind_load_i8(out + bit / 8) | (((v >> b) & 1) << (bit % 8)));
             b = b + 1;
         }
         i = i + 1;
@@ -402,7 +420,7 @@ fn mlkem_decode_poly(inp: i64, d: i64, f: i64) -> i64 {
             b = b + 1;
         }
         if d == 12 {
-            v = v % 3329;
+            v = mlkem_modq(v);
         }
         mlkem_cset(f, i, v);
         i = i + 1;
@@ -412,7 +430,7 @@ fn mlkem_decode_poly(inp: i64, d: i64, f: i64) -> i64 {
 
 // ---------------------------------------------------------------------------
 // Compress_d / Decompress_d (FIPS 203 §4.2.1 eq 4.7/4.8), in place.
-//   Compress_d(x)   = round(2^d/q * x) mod 2^d = floor((x<<d) + 1664)/q) mod 2^d
+//   Compress_d(x)   = round(2^d/q * x) mod 2^d = divq((x<<d) + 1664) & (2^d - 1)
 //   Decompress_d(y) = round(q/2^d * y)         = (y*q + 2^(d-1)) >> d
 // (round = half away from zero; operands non-negative so half-up.)
 // ---------------------------------------------------------------------------
@@ -420,7 +438,7 @@ fn mlkem_decode_poly(inp: i64, d: i64, f: i64) -> i64 {
 fn mlkem_compress_poly(f: i64, d: i64) -> i64 {
     let mut i: i64 = 0;
     while i < 256 {
-        mlkem_cset(f, i, (((mlkem_cget(f, i) << d) + 1664) / 3329) % (1 << d));
+        mlkem_cset(f, i, mlkem_divq((mlkem_cget(f, i) << d) + 1664) & ((1 << d) - 1));
         i = i + 1;
     }
     0
@@ -464,7 +482,7 @@ fn mlkem_sample_cbd_vec(seed32: i64, n0: i64, out: i64) -> i64 {
         mlkem_cbd2(prfbuf, out + i * 2048);
         i = i + 1;
     }
-    0
+    mlkem_wipe(prfbuf, 128)
 }
 
 fn mlkem_ntt_vec(v: i64, zt: i64) -> i64 {
@@ -553,7 +571,13 @@ fn mlkem_kpke_keygen(d32: i64, ek: i64, dk: i64) -> i64 {
         i = i + 1;
     }
     mlkem_mem_copy(ek + 1152, rho, 32);
-    0
+    mlkem_wipe(gin, 33);
+    mlkem_wipe(gout, 64);
+    mlkem_wipe(zt, 1024);
+    mlkem_wipe(gt, 512);
+    mlkem_wipe(ahat, 18432);
+    mlkem_wipe(shat, 6144);
+    mlkem_wipe(ehat, 6144)
 }
 
 // ---------------------------------------------------------------------------
@@ -620,7 +644,17 @@ fn mlkem_kpke_encrypt(ek: i64, m32: i64, r32: i64, ct: i64) -> i64 {
     }
     mlkem_compress_poly(v, 4);
     mlkem_encode_poly(v, 4, ct + 960);
-    0
+    mlkem_wipe(zt, 1024);
+    mlkem_wipe(gt, 512);
+    mlkem_wipe(that, 6144);
+    mlkem_wipe(ahat, 18432);
+    mlkem_wipe(yhat, 6144);
+    mlkem_wipe(e1, 6144);
+    mlkem_wipe(e2, 2048);
+    mlkem_wipe(prfbuf, 128);
+    mlkem_wipe(u, 6144);
+    mlkem_wipe(v, 2048);
+    mlkem_wipe(mu, 2048)
 }
 
 // ---------------------------------------------------------------------------
@@ -660,7 +694,13 @@ fn mlkem_kpke_decrypt(dkpke: i64, ct: i64, m_out: i64) -> i64 {
     mlkem_intt(acc, zt);
     mlkem_poly_sub(v, v, acc);
     mlkem_compress_poly(v, 1);
-    mlkem_encode_poly(v, 1, m_out)
+    mlkem_encode_poly(v, 1, m_out);
+    mlkem_wipe(zt, 1024);
+    mlkem_wipe(gt, 512);
+    mlkem_wipe(u, 6144);
+    mlkem_wipe(v, 2048);
+    mlkem_wipe(shat, 6144);
+    mlkem_wipe(acc, 2048)
 }
 
 // ---------------------------------------------------------------------------
@@ -696,7 +736,8 @@ pub fn mlkem768_encaps(ek: i64, rand32: i64, out_ct: i64, out_ss: i64) -> i64 {
     keccak_sha3_512(gin, 64, gout);
     mlkem_mem_copy(out_ss, gout, 32);
     mlkem_kpke_encrypt(ek, rand32, gout + 32, out_ct);
-    0
+    mlkem_wipe(gin, 64);
+    mlkem_wipe(gout, 64)
 }
 
 pub fn mlkem768_decaps(dk: i64, ct: i64, out_ss: i64) -> i64 {
@@ -717,8 +758,8 @@ pub fn mlkem768_decaps(dk: i64, ct: i64, out_ss: i64) -> i64 {
     let kbar: i64 = __mind_alloc(32);
     keccak_shake256(jin, 1120, kbar, 32);
 
-    // Re-encrypt with r' and compare (FO check).  The diff is accumulated
-    // over ALL bytes before branching (no early exit on first mismatch).
+    // Re-encrypt with r' and compare (FO check) over ALL bytes, then pick K'
+    // or Kbar by a mask (pick = -1 iff diff != 0), never by a branch.
     let cprime: i64 = __mind_alloc(1088);
     mlkem_kpke_encrypt(dk + 1152, mprime, gout + 32, cprime);
     let mut diff: i64 = 0;
@@ -727,11 +768,17 @@ pub fn mlkem768_decaps(dk: i64, ct: i64, out_ss: i64) -> i64 {
         diff = diff | (__mind_load_i8(ct + i) ^ __mind_load_i8(cprime + i));
         i = i + 1;
     }
-    if diff == 0 {
-        mlkem_mem_copy(out_ss, gout, 32)
+    let pick: i64 = 0 - (((diff | (0 - diff)) >> 63) & 1);
+    let mut k: i64 = 0;
+    while k < 32 {
+        let a: i64 = __mind_load_i8(gout + k);
+        __mind_store_i8(out_ss + k, a ^ ((a ^ __mind_load_i8(kbar + k)) & pick & 255));
+        k = k + 1;
     }
-    if diff != 0 {
-        mlkem_mem_copy(out_ss, kbar, 32)
-    }
-    0
+    mlkem_wipe(mprime, 32);
+    mlkem_wipe(gin, 64);
+    mlkem_wipe(gout, 64);
+    mlkem_wipe(jin, 1120);
+    mlkem_wipe(kbar, 32);
+    mlkem_wipe(cprime, 1088)
 }

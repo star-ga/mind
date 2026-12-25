@@ -23,25 +23,47 @@ use crate::ast::{
     BinOp, CallConv, ExternBinding, ExternFn, Literal, MatchArm, Module, Node, Param, Pattern,
     Span, TensorElemOp, TypeAnn,
 };
-use crate::diagnostics::{Diagnostic as PrettyDiagnostic, Span as DiagnosticSpan};
-use crate::types::ConvPadding;
+use crate::diagnostics::Diagnostic as PrettyDiagnostic;
 
+mod aggregate_lit;
 mod assert;
 mod block_expr;
+mod compound;
+mod direction;
+pub(crate) use compound::{is_part, is_part_name};
 pub(crate) mod directives;
 mod dotted_field;
+mod enum_numbers;
 mod eval_imports;
+pub(crate) mod forms;
 mod head;
 mod invariant;
+#[cfg(feature = "std-surface")]
+mod jump;
+mod late_names;
 mod lexeme;
+mod line_forms;
+mod local_heads;
+mod local_inits;
+mod local_kinds;
 pub(crate) use lexeme::INT_SUFFIXES;
 pub mod limits;
+pub(crate) mod lost;
+mod method_params;
 mod paths;
-pub(crate) use eval_imports::parse_with_imports;
+pub(crate) use eval_imports::{import_words, parse_with_imports};
 pub(crate) mod expand_bimap;
+mod export_block;
 pub(crate) mod source_scan;
+mod sparse_type;
 mod spelling;
-mod trivia;
+mod tensor_calls;
+mod tensor_ops;
+mod trait_items;
+mod transpose_field;
+pub(crate) mod trivia;
+mod try_family;
+pub(crate) mod unit_variants;
 pub(crate) use eval_imports::{EvalImportRef, EvalImportRefKind, EvalParsedModule};
 pub(crate) use source_scan::{Region, char_literal_end, scan_regions, string_literal_end};
 use trivia::Code;
@@ -99,6 +121,8 @@ pub(crate) struct P<'a> {
     src: &'a str,
     b: &'a [u8],
     pos: usize,
+    /// Where the statement begins that is an expression or an assignment.
+    statement: usize,
     /// Surface spellings the desugars drop, handed to the formatter via `Module::spelling`.
     spelling: crate::ast::SourceSpelling,
     /// Last segments imported as module qualifiers. Kept linear because import
@@ -121,13 +145,17 @@ pub(crate) struct P<'a> {
     /// pattern (`Color.Red => …`). A receiver that is NOT a declared enum stays a
     /// struct field access. Enum declarations precede the fn bodies that use
     /// them, so the set is complete in time.
-    enum_names: Vec<String>,
+    enum_names: std::collections::HashSet<String>,
     /// Immutable enum metadata captured when this parser is created. Qualified
     /// lookup is additionally constrained by `import_paths` below.
     enum_scope: crate::qualified_enums::ParseScope,
     /// Declared return type of the current function. The postfix `?` desugar
     /// uses it to select Result versus Option and reject `?` outside either.
     current_fn_ret: Option<TypeAnn>,
+    /// Offsets of the dotted heads that name a local binding (`local_heads.rs`).
+    local_heads: std::collections::BTreeSet<usize>,
+    /// The type aliases read so far that name `Result` (`false`) or `Option` (`true`).
+    try_aliases: std::collections::BTreeMap<String, bool>,
     /// `None` on the ordinary parser path; populated only for test evaluation.
     eval_import_refs: Option<Vec<EvalImportRef>>,
     /// Open nesting levels, counted by `nest` against `MAX_PARSE_DEPTH`.
@@ -135,9 +163,16 @@ pub(crate) struct P<'a> {
     /// Height bound of the subtree being parsed, counted by `bump`.
     height: usize,
     /// In the head of `for`, `if`, `while` or `match` (`head.rs`): a name before `{` opens the block.
-    head: bool,
-    /// Offsets of `tensor.*` calls whose dedicated form failed to parse.
+    head: head::Head,
+    /// The starts of the braces `{ a }`: one expression and no comma (`unit_variants/one_element.rs`).
+    one_elements: std::collections::BTreeSet<usize>,
+    /// Offsets of `tensor.*` calls whose dedicated form failed to parse, and of blocks.
     form_failed: std::collections::BTreeSet<usize>,
+    /// The parts of the place of a store that run code (`compound.rs`).
+    places: compound::Places,
+    /// Did an `x.T` stand in the text (`transpose_field.rs`)?
+    transposed: bool,
+    links: std::collections::BTreeMap<(String, String), String>,
 }
 
 /// Operator-token kind used by the Pratt expression parser
@@ -160,18 +195,6 @@ enum PrattOp {
     /// RFC 0012 Phase B: `A .+ B`, `A .- B`, `A .* B`, `A ./ B`
     /// elementwise tensor operators.
     TensorElem(TensorElemOp),
-}
-
-/// A compound-assignment operator (`+= -= *= /= %= &= |= ^= <<= >>=`). These
-/// are NOT infix binary operators: `peek_binop` refuses to bind an `OP=` shape
-/// so the Pratt parse stops at the LHS, and `parse_stmt` desugars
-/// `lhs OP= rhs` -> `lhs = lhs OP rhs` (zero new IR — mirrors how match and the
-/// tensor operators desugar at parse time). Arithmetic ops build a
-/// `Node::Binary`, bitwise ops a `Node::Bitwise`.
-#[derive(Debug, Clone, Copy)]
-enum CompoundOp {
-    Arith(BinOp),
-    Bit(BitToken),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -322,18 +345,25 @@ impl<'a> P<'a> {
             src,
             b: src.as_bytes(),
             pos: 0,
+            statement: usize::MAX,
             imports: Vec::new(),
             import_paths: Vec::new(),
             invariants: Vec::new(),
             field_values: Default::default(),
-            enum_names: Vec::new(),
+            enum_names: std::collections::HashSet::new(),
             enum_scope: crate::qualified_enums::ParseScope::capture(),
             current_fn_ret: None,
+            local_heads: Default::default(),
+            try_aliases: Default::default(),
             eval_import_refs: None,
             depth: 0,
             height: 0,
-            head: false,
+            head: head::Head::Outside,
+            one_elements: Default::default(),
             form_failed: std::collections::BTreeSet::new(),
+            places: compound::Places::default(),
+            transposed: false,
+            links: Default::default(),
         }
     }
 
@@ -362,7 +392,7 @@ impl<'a> P<'a> {
     /// stay byte-identical.
     #[inline]
     fn is_enum_name(&self, name: &str) -> bool {
-        if self.enum_names.iter().any(|n| n == name) {
+        if self.enum_names.contains(name) {
             return true;
         }
         self.enum_scope.is_enum_name(name, &self.import_paths)
@@ -869,23 +899,19 @@ impl<'a> P<'a> {
             self.expect(b'(')?;
             self.skip_ws_and_newlines();
             let mut elements: Vec<TypeAnn> = Vec::new();
-            if !self.at(b')') {
+            let mut comma = false;
+            while !self.at(b')') && (comma || elements.is_empty()) {
                 elements.push(self.type_ann()?);
-                loop {
-                    self.skip_ws_and_newlines();
-                    if !self.eat(b',') {
-                        break;
-                    }
-                    self.skip_ws_and_newlines();
-                    if self.at(b')') {
-                        break;
-                    }
-                    elements.push(self.type_ann()?);
-                }
+                self.skip_ws_and_newlines();
+                comma = self.eat(b',');
+                self.skip_ws_and_newlines();
             }
-            self.skip_ws_and_newlines();
             if !self.eat(b')') {
                 return Err(self.err("expected `)` to close tuple type".into()));
+            }
+            // A type in brackets is that type: a comma makes the tuple of one, as in a value.
+            if elements.len() == 1 && !comma {
+                return Ok(elements.remove(0));
             }
             return Ok(TypeAnn::Tuple { elements });
         }
@@ -1180,7 +1206,7 @@ impl<'a> P<'a> {
         let mut items = Vec::new();
         self.skip_ws_and_newlines();
         while !self.at_end() {
-            items.push(self.parse_stmt()?);
+            self.parse_stmt_into(&mut items)?;
             // Skip statement separators
             self.skip_ws();
             while self.pos < self.b.len() && (self.b[self.pos] == b';' || self.b[self.pos] == b'\n')
@@ -1195,21 +1221,6 @@ impl<'a> P<'a> {
 
     fn parse_fn_body_stmts(&mut self) -> Result<Vec<Node>, ParseError> {
         self.ungrouped(Self::fn_body_stmts)
-    }
-
-    fn fn_body_stmts(&mut self) -> Result<Vec<Node>, ParseError> {
-        let mut stmts = Vec::new();
-        self.skip_ws_and_newlines();
-        while !self.at_end() && !self.at(b'}') {
-            stmts.push(self.parse_stmt()?);
-            self.skip_ws();
-            while self.pos < self.b.len() && (self.b[self.pos] == b';' || self.b[self.pos] == b'\n')
-            {
-                self.pos += 1;
-                self.skip_ws();
-            }
-        }
-        Ok(stmts)
     }
 
     fn parse_stmt(&mut self) -> Result<Node, ParseError> {
@@ -1305,21 +1316,9 @@ impl<'a> P<'a> {
             // Loop control: `break` / `continue`. Intercepted here, before the
             // expr/assign fallthrough, so they do not parse as `Node::Lit(Ident)`.
             #[cfg(feature = "std-surface")]
-            Some(StmtKw::Break) => {
-                let start = self.pos;
-                self.pos += 5; // "break"
-                return Ok(Node::Break {
-                    span: Span::new(start, self.pos),
-                });
-            }
+            Some(StmtKw::Break) => return self.parse_break(),
             #[cfg(feature = "std-surface")]
-            Some(StmtKw::Continue) => {
-                let start = self.pos;
-                self.pos += 8; // "continue"
-                return Ok(Node::Continue {
-                    span: Span::new(start, self.pos),
-                });
-            }
+            Some(StmtKw::Continue) => return self.parse_continue(),
             // `pub` has no arm here by design: the modifier was consumed above and
             // any real item keyword after it was already dispatched. A degenerate
             // second `pub` (`pub pub …`) does re-recognise as `Some(StmtKw::Pub)` and
@@ -1332,95 +1331,13 @@ impl<'a> P<'a> {
         }
         // Expression or assignment
         let start = self.pos;
-        let expr = self.parse_expr()?;
+        let outer = std::mem::replace(&mut self.statement, start);
+        let expr = self.parse_expr();
+        self.statement = outer;
+        let expr = expr?;
         self.skip_ws();
-        // Compound assignment: `lhs OP= rhs` desugars to `lhs = lhs OP rhs`.
-        // The Pratt parse stopped at the LHS (peek_binop refused the `OP=`
-        // shape), so the cursor is on the operator. Same three LHS shapes as
-        // plain `=`; the LHS expression is cloned to become the binop's left
-        // operand. Zero new IR — the desugared node lowers like any assignment.
-        if let Some((cop, width)) = self.compound_assign_op(self.pos) {
-            // Same subset boundary as the Pratt arm above; checked before the
-            // cursor advances so the offset points at the operator itself.
-            #[cfg(not(feature = "std-surface"))]
-            if let CompoundOp::Bit(op) = cop {
-                return Err(bitwise_parse_error(self, op, true));
-            }
-            self.pos += width;
-            self.skip_ws_and_newlines();
-            let rhs = self.parse_expr()?;
-            let span = Span::new(start, self.pos);
-            let combine = |cop: CompoundOp, left: Node, right: Node| -> Node {
-                match cop {
-                    CompoundOp::Arith(op) => Node::Binary {
-                        op,
-                        left: Box::new(left),
-                        right: Box::new(right),
-                        span,
-                    },
-                    #[cfg(feature = "std-surface")]
-                    CompoundOp::Bit(op) => Node::Bitwise {
-                        op: op.into(),
-                        left: Box::new(left),
-                        right: Box::new(right),
-                        span,
-                    },
-                    #[cfg(not(feature = "std-surface"))]
-                    CompoundOp::Bit(_) => {
-                        unreachable!("bitwise compound assignment was refused above")
-                    }
-                }
-            };
-            match expr {
-                Node::Lit(Literal::Ident(name), lspan) => {
-                    let left = Node::Lit(Literal::Ident(name.clone()), lspan);
-                    return Ok(Node::Assign {
-                        name,
-                        value: Box::new(combine(cop, left, rhs)),
-                        span,
-                    });
-                }
-                Node::IndexAccess {
-                    receiver,
-                    index,
-                    span: lspan,
-                } => {
-                    let left = Node::IndexAccess {
-                        receiver: receiver.clone(),
-                        index: index.clone(),
-                        span: lspan,
-                    };
-                    return Ok(Node::IndexAssign {
-                        receiver,
-                        index,
-                        value: Box::new(combine(cop, left, rhs)),
-                        span,
-                    });
-                }
-                Node::FieldAccess {
-                    receiver,
-                    field,
-                    span: lspan,
-                } => {
-                    let left = Node::FieldAccess {
-                        receiver: receiver.clone(),
-                        field: field.clone(),
-                        span: lspan,
-                    };
-                    return Ok(Node::FieldAssign {
-                        receiver,
-                        field,
-                        value: Box::new(combine(cop, left, rhs)),
-                        span,
-                    });
-                }
-                _ => {
-                    return Err(self.err(
-                        "invalid compound-assignment target (expected a variable, index, or field)"
-                            .to_string(),
-                    ));
-                }
-            }
+        if self.compound_assign_op(self.pos).is_some() {
+            return self.parse_compound_assign(expr, start);
         }
         // Check for assignment. Three LHS shapes accepted:
         //   1) bare ident:  `x = expr`           -> Node::Assign
@@ -1690,6 +1607,9 @@ impl<'a> P<'a> {
         }
         self.skip_ws();
         let target = self.type_ann()?;
+        if let Some(is_option) = self.family(&target) {
+            self.try_aliases.insert(name.clone(), is_option);
+        }
         self.skip_ws();
         self.eat(b';');
         let span = Span::new(start, self.pos);
@@ -1746,7 +1666,7 @@ impl<'a> P<'a> {
         let mut stmts = Vec::new();
         self.skip_ws_and_newlines();
         while !self.at_end() && !self.at(b'}') {
-            stmts.push(self.parse_stmt()?);
+            self.parse_stmt_into(&mut stmts)?;
             self.skip_ws();
             while self.pos < self.b.len() && (self.b[self.pos] == b';' || self.b[self.pos] == b'\n')
             {
@@ -1762,68 +1682,6 @@ impl<'a> P<'a> {
         // Wrap the items in a Block node; downstream module walker treats
         // a top-level Block as transparent (a do-nothing item list).
         Ok(Node::Block { stmts, span })
-    }
-
-    /// Parse export forms:
-    ///   - `export { name1, name2 }` (block list)
-    ///   - `export name1, name2` (bare list)
-    ///   - `export const NAME1, NAME2, ...` (category + names)
-    ///   - `export fn f1, f2`, `export type T1`, `export struct S`,
-    ///     `export enum E` (category + names)
-    fn parse_export_block(&mut self) -> Result<Node, ParseError> {
-        let start = self.pos;
-        self.pos += 6; // "export"
-        self.skip_ws();
-        let mut names = Vec::new();
-        let mut category: Option<String> = None;
-        if self.eat(b'{') {
-            self.skip_ws_and_newlines();
-            while !self.at(b'}') && !self.at_end() {
-                if let Some(n) = self.word() {
-                    names.push(n.to_string());
-                } else {
-                    return Err(self.err("expected export name".into()));
-                }
-                self.skip_ws();
-                if self.eat(b',') {
-                    self.skip_ws_and_newlines();
-                } else {
-                    break;
-                }
-            }
-            self.skip_ws_and_newlines();
-            if !self.eat(b'}') {
-                return Err(self.err("expected `}` to close export list".into()));
-            }
-        } else {
-            // Optional category keyword: const | type | fn | struct | enum, kept for the printer.
-            for kw in ["const", "type", "fn", "struct", "enum"] {
-                if self.at_keyword(kw.as_bytes()) {
-                    self.pos += kw.len();
-                    category = Some((*kw).to_string());
-                    self.skip_ws();
-                    break;
-                }
-            }
-            // Comma-separated bare list
-            while let Some(n) = self.word() {
-                names.push(n.to_string());
-                self.skip_ws();
-                if self.eat(b',') {
-                    self.skip_ws_and_newlines();
-                } else {
-                    break;
-                }
-            }
-        }
-        self.skip_ws();
-        self.eat(b';');
-        let span = Span::new(start, self.pos);
-        Ok(Node::Export {
-            names,
-            category,
-            span,
-        })
     }
 
     /// Parse `struct NAME { field: T, field: T }`.
@@ -1924,7 +1782,8 @@ impl<'a> P<'a> {
         if !self.eat(b'{') {
             return Err(self.err("expected `{` after enum name".into()));
         }
-        let mut variants = Vec::new();
+        let is_bimap = attrs.iter().any(|attr| attr.name == "bimap");
+        let (mut variants, mut numbers) = (Vec::new(), enum_numbers::Numbers::default());
         self.skip_ws_and_newlines();
         while !self.at(b'}') && !self.at_end() {
             let v_start = self.pos;
@@ -1982,25 +1841,19 @@ impl<'a> P<'a> {
                 }
                 self.skip_ws();
             }
-            // Optional `= discriminant`. Historically parsed-and-discarded. Now
-            // additively CAPTURED: a string literal becomes `paired` (the
-            // `#[bimap]` derive's single-source pair value); any other expression
-            // is preserved VERBATIM in `paired_raw` (the E2020 trigger under
-            // `#[bimap]`, and re-emitted by the formatter so `mindc fmt`
-            // round-trips it — dropping it would launder an invalid table into a
-            // valid one). Behaviour for ordinary enums is unchanged: both fields
-            // are ignored when the enum carries no `bimap` attr. A consumed `=`
-            // whose expression fails to parse is a hard error (was silently
-            // swallowed), so `A = ,` no longer parses as a bare `A`.
+            // Optional `= value`: a string literal is the pair value of `#[bimap]`, an integer
+            // literal the number of the variant. The formatter prints the text of the value again,
+            // and under `#[bimap]` a value that is no string is E2020.
             let mut paired: Option<String> = None;
             let mut paired_raw: Option<String> = None;
+            let mut written = None;
             if self.eat(b'=') {
                 self.skip_ws();
                 let raw_start = self.pos;
                 let discr = self.parse_expr()?;
-                match discr {
+                match &discr {
                     crate::ast::Node::Lit(crate::ast::Literal::Str(s), _) => {
-                        paired = Some(s);
+                        paired = Some(s.clone());
                     }
                     _ => {
                         paired_raw = Some(
@@ -2008,10 +1861,12 @@ impl<'a> P<'a> {
                                 .trim()
                                 .to_string(),
                         );
+                        written = (!is_bimap).then_some(discr);
                     }
                 }
                 self.skip_ws();
             }
+            let number = numbers.next(&name, &v_name, v_start, written, &variants)?;
             let v_span = Span::new(v_start, self.pos);
             variants.push(crate::ast::EnumVariant {
                 name: v_name,
@@ -2019,6 +1874,7 @@ impl<'a> P<'a> {
                 field_names,
                 paired,
                 paired_raw,
+                number,
                 span: v_span,
             });
             if self.eat(b',') {
@@ -2035,16 +1891,13 @@ impl<'a> P<'a> {
         // `BTreeSet`, which would SILENTLY absorb a duplicate — leaving the enum
         // with fewer distinct tags than written and deferring the error to a
         // runtime non-dense-keys failure (a fail-open). Fail loud at parse.
-        for (i, v) in variants.iter().enumerate() {
-            if variants[..i].iter().any(|prev| prev.name == v.name) {
-                return Err(self.err(format!("duplicate enum variant `{}`", v.name)));
-            }
+        let mut seen = std::collections::HashSet::with_capacity(variants.len());
+        if let Some(v) = variants.iter().find(|v| !seen.insert(v.name.as_str())) {
+            return Err(self.err(format!("duplicate enum variant `{}`", v.name)));
         }
         // Record the enum name so a later `Name.Variant` reference normalises to
         // `Name::Variant` instead of parsing as a struct field access.
-        if !self.enum_names.iter().any(|n| n == &name) {
-            self.enum_names.push(name.clone());
-        }
+        self.enum_names.insert(name.clone());
         let span = Span::new(start, self.pos);
         Ok(Node::EnumDef {
             is_pub,
@@ -2053,100 +1906,6 @@ impl<'a> P<'a> {
             attrs,
             span,
         })
-    }
-
-    /// Parse `sparse[layout], element_type[shape]>` after the cursor sits just
-    /// past the `tensor<` prefix.  The `<` has already been consumed.
-    ///
-    /// Grammar (inside the outer `< >`):
-    ///   `sparse` `[` layout_name `]` `,` type_ann ( dim_list_brackets )? `>`
-    ///
-    /// `layout_name` is one of: `csr`, `csc`, `coo`, `bsr`.
-    fn parse_sparse_tensor_type(&mut self) -> Result<TypeAnn, ParseError> {
-        // "sparse" keyword already confirmed by lookahead; consume it.
-        self.pos += 6; // "sparse"
-        self.skip_ws();
-        self.expect(b'[')?;
-        self.skip_ws();
-        let layout_name = self
-            .word()
-            .ok_or_else(|| self.err("expected sparse layout name (csr, csc, coo, bsr)".into()))?;
-        let layout = match layout_name {
-            "csr" => crate::ast::SparseLayout::Csr,
-            "csc" => crate::ast::SparseLayout::Csc,
-            "coo" => crate::ast::SparseLayout::Coo,
-            "bsr" => crate::ast::SparseLayout::Bsr,
-            other => {
-                return Err(self.err(format!(
-                    "unknown sparse layout `{other}` — expected one of: csr, csc, coo, bsr"
-                )));
-            }
-        };
-        self.skip_ws();
-        self.expect(b']')?;
-        self.skip_ws();
-        self.expect(b',')?;
-        self.skip_ws();
-        // Element type — can be any valid type annotation.
-        let element = self.type_ann()?;
-        self.skip_ws();
-        // Optional shape `[d0, d1, ...]` expressed as ShapeDim strings and
-        // then parsed into the ShapeDim vector via the existing dim_list logic.
-        let shape = if self.at(b'[') {
-            self.parse_sparse_shape()?
-        } else {
-            Vec::new()
-        };
-        self.skip_ws();
-        self.expect(b'>')?;
-        Ok(TypeAnn::SparseTensor {
-            layout,
-            element: Box::new(element),
-            shape,
-        })
-    }
-
-    /// Parse a shape list `[d0, d1, ...]` for a sparse tensor type, returning
-    /// `Vec<ShapeDim>`.  Dimension tokens are either decimal integers (Known)
-    /// or identifiers (Sym via a leaked `&'static str` — same convention as
-    /// the rest of mindc's type system).
-    fn parse_sparse_shape(&mut self) -> Result<Vec<crate::types::ShapeDim>, ParseError> {
-        self.expect(b'[')?;
-        let mut dims = Vec::new();
-        self.skip_ws();
-        if self.at(b']') {
-            self.pos += 1;
-            return Ok(dims);
-        }
-        loop {
-            self.skip_ws();
-            let dim = self.parse_one_shape_dim()?;
-            dims.push(dim);
-            self.skip_ws();
-            if !self.eat(b',') {
-                break;
-            }
-        }
-        self.skip_ws();
-        self.expect(b']')?;
-        Ok(dims)
-    }
-
-    /// Parse one shape dimension: a decimal integer → `Known(n)`, or an
-    /// identifier → `Sym` (leaked to `'static`; matches existing convention).
-    fn parse_one_shape_dim(&mut self) -> Result<crate::types::ShapeDim, ParseError> {
-        if let Some(d) = self.digits() {
-            let n: usize = d
-                .parse()
-                .map_err(|_| self.err("shape dim overflow".into()))?;
-            return Ok(crate::types::ShapeDim::Known(n));
-        }
-        if let Some(name) = self.word() {
-            // Leak to 'static — same pattern as the rest of mindc's ShapeDim::Sym usage.
-            let leaked: &'static str = Box::leak(name.to_string().into_boxed_str());
-            return Ok(crate::types::ShapeDim::Sym(leaked));
-        }
-        Err(self.err("expected shape dimension (integer or identifier)".into()))
     }
 
     fn parse_fn_def(&mut self, is_pub: bool) -> Result<Node, ParseError> {
@@ -2277,71 +2036,7 @@ impl<'a> P<'a> {
         ))
     }
 
-    /// Kept for back-compat with call sites that do not pass `is_test`.
-    #[allow(dead_code)]
-    fn parse_fn_def_with_reap(
-        &mut self,
-        reap_threshold: Option<f64>,
-        is_pub: bool,
-    ) -> Result<Node, ParseError> {
-        self.parse_fn_def_with_attrs(reap_threshold, false, is_pub, Vec::new())
-    }
-
-    /// Parse a method parameter list `( self, p: T, ... )` (#268 Phase 1).
-    ///
-    /// The FIRST parameter may be a bare `self` receiver (no `: T`); its type is
-    /// synthesized as `Named(self_ty)` — `"Self"` for a trait signature, the impl
-    /// type for an `impl` block. Every other parameter is a normal `name: T`.
-    fn parse_method_params(&mut self, self_ty: &str) -> Result<Vec<Param>, ParseError> {
-        self.expect(b'(')?;
-        let mut params = Vec::new();
-        self.skip_ws_and_newlines();
-        if !self.at(b')') {
-            params.push(self.parse_method_param(self_ty, params.is_empty())?);
-            loop {
-                self.skip_ws_and_newlines();
-                if !self.eat(b',') {
-                    break;
-                }
-                self.skip_ws_and_newlines();
-                if self.at(b')') {
-                    break;
-                }
-                let first = params.is_empty();
-                params.push(self.parse_method_param(self_ty, first)?);
-            }
-        }
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        Ok(params)
-    }
-
-    /// Parse one method parameter. When `first` and the word is exactly `self`
-    /// (not followed by `:`), it is the receiver — typed to `Named(self_ty)`.
-    fn parse_method_param(&mut self, self_ty: &str, first: bool) -> Result<Param, ParseError> {
-        self.skip_ws_and_newlines();
-        let start = self.pos;
-        if first && self.cur_word() == b"self" {
-            // Peek past `self` to see if a `: T` annotation follows.
-            let after = start + 4;
-            let mut j = after;
-            while j < self.b.len() && (self.b[j] == b' ' || self.b[j] == b'\t') {
-                j += 1;
-            }
-            if j >= self.b.len() || self.b[j] != b':' {
-                self.pos = after;
-                let span = Span::new(start, self.pos);
-                return Ok(Param {
-                    name: "self".to_string(),
-                    ty: TypeAnn::Named(self_ty.to_string()),
-                    span,
-                });
-            }
-        }
-        self.parse_param()
-    }
-
-    /// Parse a `trait Name { fn m(self, ...) -> R ... }` declaration (#268 Phase 1).
+    /// Parse a `trait Name { fn m(self, ...) -> R; ... }` declaration (#268 Phase 1).
     ///
     /// Method BODIES are absent (signature only). The trait is a static contract:
     /// `eval::desugar_traits` checks each `impl` covers it, then drops it before
@@ -2357,6 +2052,7 @@ impl<'a> P<'a> {
         self.skip_ws_and_newlines();
         self.expect(b'{')?;
         let mut methods = Vec::new();
+        let mut ends = trait_items::SignatureEnds::default();
         loop {
             self.skip_ws_and_newlines();
             if self.at(b'}') {
@@ -2382,11 +2078,13 @@ impl<'a> P<'a> {
             } else {
                 None
             };
+            let span = Span::new(m_start, self.pos);
+            self.end_trait_signature(&m_name, &mut ends)?;
             methods.push(crate::ast::TraitMethodSig {
                 name: m_name,
                 params,
                 ret_type,
-                span: Span::new(m_start, self.pos),
+                span,
             });
         }
         self.skip_ws_and_newlines();
@@ -2568,7 +2266,7 @@ impl<'a> P<'a> {
         // except the pretty-printer, so neither `safe fn` nor `unsafe fn`
         // changes what the compiler accepts. Enforcing it needs an `unsafe`
         // block construct that does not exist yet; see the `deferred:` note
-        // on `ExternFn::is_unsafe` in `src/ast/mod.rs`.
+        // on `ExternFn::is_unsafe` in `src/ast/extern_decl.rs`.
         let is_unsafe = if self.at_keyword(b"safe") {
             self.pos += 4;
             self.skip_ws();
@@ -2735,7 +2433,8 @@ impl<'a> P<'a> {
         self.pos += 6; // "return"
         self.skip_ws();
         // Check if there's a value expression
-        let value = if !self.at_end() && !self.at(b'}') && !self.at(b';') && !self.at(b'\n') {
+        let here = !self.at_end() && !self.at(b'}') && !self.at(b';') && !self.at(b'\n');
+        let value = if here || self.value_below() {
             Some(Box::new(self.parse_expr()?))
         } else {
             None
@@ -2744,8 +2443,6 @@ impl<'a> P<'a> {
         Ok(Node::Return { value, span })
     }
 
-    /// Parse `assert <expr>[, "message"]`.
-    /// Phase 10.5 stretch.
     fn parse_let(&mut self) -> Result<Node, ParseError> {
         let start = self.pos;
         self.pos += 3; // "let"
@@ -2762,13 +2459,23 @@ impl<'a> P<'a> {
         } else {
             false
         };
+        let name = self.pos;
+        let word = self.word();
+        #[rustfmt::skip] // behind the name of a plain `let`; any other space can end at a `{`
+        let plain = matches!(self.b.get(self.pos..), Some([b':', b' ', ..] | [b' ', b'=', ..]));
+        if !plain {
+            self.pos = name;
+            if self.at_record_pattern() {
+                return self.parse_record_let(start);
+            }
+        }
         // Tuple-destructuring binding: `let (a, b, ...) = expr`. Each name binds
-        // the corresponding tuple element. A single-name `(a)` collapses to a
-        // plain `Let` on `a` (grouping parens), mirroring the 1-tuple collapse in
-        // expression and pattern position.
+        // the corresponding tuple element. `(a)` without a comma is a plain `Let` on
+        // `a` (grouping parens), as in expression and pattern position.
         if self.at(b'(') {
             self.nest(|p| p.expect(b'('))?;
             let mut names = Vec::new();
+            let mut comma = false;
             self.skip_ws_and_newlines();
             while !self.at(b')') && !self.at_end() {
                 let nm = self
@@ -2780,6 +2487,7 @@ impl<'a> P<'a> {
                 if !self.eat(b',') {
                     break;
                 }
+                comma = true;
                 self.skip_ws_and_newlines();
             }
             self.expect(b')')?;
@@ -2788,7 +2496,7 @@ impl<'a> P<'a> {
             self.skip_ws_and_newlines();
             let value = self.parse_expr()?;
             let span = Span::new(start, self.pos);
-            if names.len() == 1 {
+            if names.len() == 1 && !comma {
                 return Ok(Node::Let {
                     name: names.into_iter().next().unwrap(),
                     mutable,
@@ -2804,8 +2512,8 @@ impl<'a> P<'a> {
                 span,
             });
         }
-        let name = self
-            .word()
+        let word = if plain { word } else { self.word() };
+        let name = word
             .ok_or_else(|| self.err("expected variable name".into()))?
             .to_string();
         self.skip_ws_and_newlines();
@@ -2867,8 +2575,10 @@ impl<'a> P<'a> {
                 span,
             });
         };
+        self.refuse_literal_bound(&start_expr)?;
         self.skip_ws_and_newlines();
         let end_expr = self.bound_expr()?;
+        self.refuse_literal_bound(&end_expr)?;
         let end_expr = if inclusive {
             self.exclusive_end(end_expr)?
         } else {
@@ -2927,6 +2637,7 @@ impl<'a> P<'a> {
         let then_branch = self.parse_fn_body_stmts()?;
         self.skip_ws_and_newlines();
         self.expect(b'}')?;
+        let brace = self.pos;
         self.skip_ws_and_newlines();
         let else_branch = if self.eat_keyword("else") {
             self.skip_ws_and_newlines();
@@ -2944,6 +2655,9 @@ impl<'a> P<'a> {
             None
         };
         let span = Span::new(start, self.pos);
+        if else_branch.is_none() {
+            self.pos = brace; // the lines behind `}` belong to what follows the `if`
+        }
         Ok(Node::If {
             cond: Box::new(cond),
             then_branch,
@@ -3070,8 +2784,8 @@ impl<'a> P<'a> {
                     let saved_pos = self.pos;
                     self.skip_ws_and_newlines();
                     match self.peek_binop() {
-                        Some(o) => o,
-                        None => {
+                        Some(o) if !self.begins_statement(&left) => o,
+                        _ => {
                             // Restore position so the outer loop's
                             // separator handling sees the newlines.
                             self.pos = saved_pos;
@@ -3172,40 +2886,6 @@ impl<'a> P<'a> {
     /// `(op, left_bp, right_bp, byte_advance)` or `None` if the next token
     /// is not a recognised binary operator.
     #[inline]
-    /// Detect a compound-assignment operator at byte offset `p`. Returns the
-    /// underlying binary op and the operator's byte width. Excludes the
-    /// comparison/logical/shift shapes (`== != <= >= && || << >>`): only a
-    /// single-char arith/bit op (or `<<`/`>>`) immediately followed by `=`
-    /// qualifies. Shared by `peek_binop` (returns None so the Pratt parse stops
-    /// at the LHS) and `parse_stmt` (desugars `lhs OP= rhs`).
-    fn compound_assign_op(&self, p: usize) -> Option<(CompoundOp, usize)> {
-        let b0 = *self.b.get(p)?;
-        let b1 = self.b.get(p + 1).copied().unwrap_or(0);
-        let b2 = self.b.get(p + 2).copied().unwrap_or(0);
-        // Three-char shift-assign (checked before the `<<`/`>>` infix shapes).
-        match (b0, b1, b2) {
-            (b'<', b'<', b'=') => return Some((CompoundOp::Bit(BitToken::Shl), 3)),
-            (b'>', b'>', b'=') => return Some((CompoundOp::Bit(BitToken::Shr), 3)),
-            _ => {}
-        }
-        if b1 != b'=' {
-            return None;
-        }
-        // `<=`/`>=` are comparisons (b0 not in this set), so they never match.
-        let op = match b0 {
-            b'+' => CompoundOp::Arith(BinOp::Add),
-            b'-' => CompoundOp::Arith(BinOp::Sub),
-            b'*' => CompoundOp::Arith(BinOp::Mul),
-            b'/' => CompoundOp::Arith(BinOp::Div),
-            b'%' => CompoundOp::Arith(BinOp::Mod),
-            b'&' => CompoundOp::Bit(BitToken::And),
-            b'|' => CompoundOp::Bit(BitToken::Or),
-            b'^' => CompoundOp::Bit(BitToken::Xor),
-            _ => return None,
-        };
-        Some((op, 2))
-    }
-
     fn peek_binop(&self) -> Option<(PrattOp, u8, u8, usize)> {
         let p = self.pos;
         if p >= self.b.len() {
@@ -3317,10 +2997,13 @@ impl<'a> P<'a> {
                 }
             }
         } else {
-            // Decode one UTF-8 scalar from the source so a non-ASCII char literal
-            // carries its full codepoint (ASCII is the single-byte fast path).
-            let rest = std::str::from_utf8(&self.b[self.pos..])
-                .map_err(|_| self.err("invalid UTF-8 in character literal".into()))?;
+            // Decode one UTF-8 scalar so a non-ASCII char literal carries its full
+            // codepoint. `src` is already a `&str` and the cursor follows an ASCII
+            // `'`, so this is O(1): no re-validation of the rest of the file.
+            let rest = self
+                .src
+                .get(self.pos..)
+                .ok_or_else(|| self.err("invalid UTF-8 in character literal".into()))?;
             let ch = rest
                 .chars()
                 .next()
@@ -3424,7 +3107,7 @@ impl<'a> P<'a> {
         let mut elements = Vec::new();
         self.skip_ws_and_newlines();
         if !self.at(b']') {
-            elements.push(self.parse_expr()?);
+            elements.push(self.inner_expr()?);
             loop {
                 self.skip_ws_and_newlines();
                 if !self.eat(b',') {
@@ -3434,7 +3117,7 @@ impl<'a> P<'a> {
                 if self.at(b']') {
                     break;
                 }
-                elements.push(self.parse_expr()?);
+                elements.push(self.inner_expr()?);
             }
         }
         self.skip_ws_and_newlines();
@@ -3565,9 +3248,11 @@ impl<'a> P<'a> {
                             // `inv` names an invariant block resolves to the free
                             // function `<inv>_check(args)` that parse_invariant_block
                             // emits for each `check(...)` predicate.
-                            if self.invariants.iter().any(|s| s == recv_name) {
+                            if self.invariants.iter().any(|s| s == recv_name)
+                                && !self.local_heads.contains(&span.start())
+                            {
                                 node = Node::Call {
-                                    callee: format!("{recv_name}_{method}"),
+                                    callee: self.link_name(recv_name, &method),
                                     args,
                                     span,
                                 };
@@ -3578,7 +3263,7 @@ impl<'a> P<'a> {
                             && matches!(&node, Node::FieldAccess { .. })
                         {
                             if let Some(dotted) = ident_chain_dotted(&node) {
-                                if self.import_paths.iter().any(|s| s == &dotted) {
+                                if self.names_import(&dotted, span.start()) {
                                     if self.eval_import_refs.is_some() {
                                         self.record_eval_import_ref(
                                             span,
@@ -3610,6 +3295,7 @@ impl<'a> P<'a> {
                         // already type-checks and lowers to Instr::Transpose).
                         // `T` is reserved as a postfix op, not a field name.
                         let span = Span::new(node.span_start(), self.pos);
+                        self.transposed = true;
                         node = Node::CallTranspose {
                             x: Box::new(node),
                             axes: None,
@@ -3657,9 +3343,10 @@ impl<'a> P<'a> {
             // newlines).
             if self.at(b'[') {
                 self.pos += 1;
-                self.skip_ws();
-                let index = self.parse_expr()?;
-                self.skip_ws();
+                // Inside the brackets a line end is a blank.
+                self.skip_ws_and_newlines();
+                let index = self.inner_expr()?;
+                self.skip_ws_and_newlines();
                 // #263 surface 1: range-slice `receiver[start..end]`. A `..`
                 // after the first index expression makes this a slice over the
                 // half-open range `[start, end)` rather than a single-element
@@ -3672,9 +3359,9 @@ impl<'a> P<'a> {
                 // both parse correctly here.
                 if self.at(b'.') && self.b.get(self.pos + 1) == Some(&b'.') {
                     self.pos += 2;
-                    self.skip_ws();
-                    let end = self.parse_expr()?;
-                    self.skip_ws();
+                    self.skip_ws_and_newlines();
+                    let end = self.inner_expr()?;
+                    self.skip_ws_and_newlines();
                     if !self.eat(b']') {
                         return Err(
                             self.err("expected `]` to close range-slice `[start..end]`".into())
@@ -3747,106 +3434,6 @@ impl<'a> P<'a> {
             break;
         }
         Ok(node)
-    }
-
-    /// Resolve the desugar family of a postfix `?` from the enclosing fn's
-    /// declared return type (W1.5f), or reject it. Returns `Ok(true)` for an
-    /// `Option<..>`-returning fn (`Some`/`None` family), `Ok(false)` for a
-    /// `Result<..>`-returning fn (`Ok`/`Err` family), and a parse error for any
-    /// other return type (including a fn with no `-> T`). Runs BEFORE the `?`
-    /// byte is consumed so the diagnostic points at the operator.
-    fn try_family(&self) -> Result<bool, ParseError> {
-        match &self.current_fn_ret {
-            Some(TypeAnn::Generic { name, .. }) if name == "Result" => Ok(false),
-            Some(TypeAnn::Generic { name, .. }) if name == "Option" => Ok(true),
-            _ => Err(self.err(
-                "the `?` operator can only be used inside a function whose return \
-                 type is `Result<T, E>` or `Option<T>`"
-                    .into(),
-            )),
-        }
-    }
-
-    /// Parse a generic-type STATIC CONSTRUCTOR `Type<args>.method(args)` after the
-    /// `Type` name (`map`/`set`/`array`) has been read and the cursor is at `<`.
-    /// Returns `Some(Call)` mapping to the runtime constructor (`map_new` for
-    /// map/set, `vec_new` for array) — or `None` (cursor fully restored) when it
-    /// is NOT actually a `<…>.method(…)` form, so a real `map < x` comparison or
-    /// any other use parses normally.
-    fn try_parse_collection_ctor(
-        &mut self,
-        type_name: &str,
-        start: usize,
-    ) -> Result<Option<Node>, ParseError> {
-        let saved = self.pos;
-        // Consume a balanced `<…>` (handles nested generics like
-        // `map<string, array<string>>`).
-        debug_assert!(self.at(b'<'));
-        let mut depth: i32 = 0;
-        loop {
-            if self.at_end() {
-                self.pos = saved;
-                return Ok(None);
-            }
-            let c = self.b[self.pos];
-            self.pos += 1;
-            if c == b'<' {
-                depth += 1;
-            } else if c == b'>' {
-                depth -= 1;
-                if depth == 0 {
-                    break;
-                }
-            }
-        }
-        self.skip_ws();
-        if !self.eat(b'.') {
-            self.pos = saved;
-            return Ok(None);
-        }
-        let method = match self.word() {
-            Some(w) => w.to_string(),
-            None => {
-                self.pos = saved;
-                return Ok(None);
-            }
-        };
-        self.skip_ws();
-        if !self.eat(b'(') {
-            self.pos = saved;
-            return Ok(None);
-        }
-        let mut args = Vec::new();
-        self.skip_ws_and_newlines();
-        if !self.at(b')') {
-            args.push(self.parse_call_arg()?);
-            loop {
-                self.skip_ws_and_newlines();
-                if !self.eat(b',') {
-                    break;
-                }
-                self.skip_ws_and_newlines();
-                if self.at(b')') {
-                    break;
-                }
-                args.push(self.parse_call_arg()?);
-            }
-        }
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        // map/set are both the std.map runtime; array is std.vec.
-        let prefix = if type_name == "array" {
-            "vec"
-        } else {
-            type_name
-        };
-        let callee = if method == "new" && type_name == "set" {
-            "map_new".to_string()
-        } else {
-            format!("{prefix}_{method}")
-        };
-        Ok(Some(Node::Call { callee, args, span }))
     }
 
     fn parse_primary(&mut self) -> Result<Node, ParseError> {
@@ -4024,7 +3611,7 @@ impl<'a> P<'a> {
             }
         }
         match ident.as_str() {
-            "grad" if self.at(b'(') => self.parse_grad_call(start),
+            "grad" if self.at(b'(') && !self.own_function("grad") => self.parse_grad_call(start),
             "tensor.sum" if self.at(b'(') => {
                 self.tensor_or_call("tensor.sum", start, Self::parse_tensor_sum)
             }
@@ -4080,6 +3667,7 @@ impl<'a> P<'a> {
                     let v = if ident == "true" { 1 } else { 0 };
                     return Ok(Node::Lit(Literal::Int(v), span));
                 }
+                self.name_in_head(start)?;
                 // `::` paths (an enum variant, or an imported module's member):
                 // `paths.rs`. Before the dot backtrack below, which would slice off
                 // everything after the first `.`.
@@ -4098,7 +3686,7 @@ impl<'a> P<'a> {
                     // receiver falls through to the struct-field / module-call
                     // handling below. A cross-module enum (defined in a sibling
                     // source file) resolves via the project-wide registry too.
-                    if self.is_enum_name(first) {
+                    if self.is_enum_name(first) && !self.local_heads.contains(&start) {
                         let qualified = format!("{}::{}", first, &ident[dot_idx + 1..]);
                         self.skip_ws();
                         if self.at(b'(') {
@@ -4110,7 +3698,7 @@ impl<'a> P<'a> {
                             return Ok(Node::Lit(Literal::Ident(qualified), span));
                         }
                     }
-                    if first != "tensor" {
+                    if first != "tensor" || !(self.at(b'(') || self.at(b'[')) {
                         // A dot-qualified name immediately followed by a
                         // `{ field: value }` body is a QUALIFIED struct/enum-variant
                         // literal — e.g. `Expr.StringLit { value: .. }` (a struct
@@ -4201,43 +3789,23 @@ impl<'a> P<'a> {
             let span = Span::new(start, self.pos);
             return Ok(Node::Lit(Literal::Int(val), span));
         }
-        // Borrowed until a separator, fraction or exponent needs a spliced copy:
-        // a plain integer literal parses straight from the source.
-        let mut d = std::borrow::Cow::Borrowed(
-            self.digits()
-                .ok_or_else(|| self.err("expected number".into()))?,
-        );
-        // Digit separators in DECIMAL literals: `120_000`, `1_000_000`. An `_` is
-        // part of the literal ONLY between two digits (`d _ d`); a trailing `_` or
-        // an `_` before a non-digit is left for the surrounding parse. The `_`s are
-        // dropped, so the value is `120000`. The radix path (above) already does
-        // this; the decimal path was missing it, breaking `const X: u64 = 120_000`.
-        // The keystone source uses no separators, so its emit stays byte-identical.
-        while self.pos + 1 < self.b.len()
-            && self.b[self.pos] == b'_'
-            && self.b[self.pos + 1].is_ascii_digit()
-        {
-            self.pos += 1; // consume the `_`
-            if let Some(more) = self.digits() {
-                d.to_mut().push_str(more);
-            }
-        }
+        let d = self
+            .digit_groups()
+            .ok_or_else(|| self.err("expected number".into()))?;
         // Check for decimal point → float literal. A `.` is a decimal point ONLY
         // when a DIGIT follows it (`1.0`). `1..10` (range) and `1.method()` /
         // `1.field` (a non-digit after `.`, e.g. a method call on an integer
         // literal) are NOT floats — they fall through to the integer literal so
-        // the range/postfix machinery handles the `.`/`..`. Without the
-        // digit-after-`.` guard, `48.byte()` mis-parsed as the float `48.` + a
-        // dangling `byte`.
+        // the range/postfix machinery handles the `.`/`..`.
         if self.pos + 1 < self.b.len()
             && self.b[self.pos] == b'.'
             && self.b[self.pos + 1].is_ascii_digit()
         {
             self.pos += 1; // skip '.'
-            let frac = self.digits().unwrap_or_default();
+            let frac = self.digit_groups().unwrap_or_default();
             let mut num_str = d.into_owned();
             num_str.push('.');
-            num_str.push_str(frac);
+            num_str.push_str(&frac);
             // Optional exponent: 1.0e-5
             if self.pos < self.b.len() && (self.b[self.pos] == b'e' || self.b[self.pos] == b'E') {
                 num_str.push('e');
@@ -4248,9 +3816,9 @@ impl<'a> P<'a> {
                     self.pos += 1;
                 }
                 let exp = self
-                    .digits()
+                    .digit_groups()
                     .ok_or_else(|| self.err("expected exponent digits".into()))?;
-                num_str.push_str(exp);
+                num_str.push_str(&exp);
             }
             // Cross-substrate byte-identity (THE WEDGE): `str::parse::<f64>()`
             // is std's `FromStr for f64`, which is spec'd to round to the
@@ -4268,6 +3836,9 @@ impl<'a> P<'a> {
             let span = Span::new(start, self.pos);
             return Ok(Node::Lit(Literal::Float(val), span));
         }
+        if let Some(float) = self.beside_a_float(&d, start)? {
+            return Ok(float);
+        }
         // Optional exponent without decimal: 1e5
         if self.pos < self.b.len() && (self.b[self.pos] == b'e' || self.b[self.pos] == b'E') {
             let mut num_str = d.into_owned();
@@ -4278,9 +3849,9 @@ impl<'a> P<'a> {
                 self.pos += 1;
             }
             let exp = self
-                .digits()
+                .digit_groups()
                 .ok_or_else(|| self.err("expected exponent digits".into()))?;
-            num_str.push_str(exp);
+            num_str.push_str(&exp);
             // Deterministic across substrates for the same reason as the
             // decimal-point case above: std's correctly-rounded, locale-free
             // `f64::from_str`. See the note at the `1.0` site.
@@ -4307,128 +3878,7 @@ impl<'a> P<'a> {
         Ok(Node::Lit(Literal::Int(val), span))
     }
 
-    fn parse_tuple_or_paren(&mut self) -> Result<Node, ParseError> {
-        self.ungrouped(Self::tuple_or_paren)
-    }
-
-    fn tuple_or_paren(&mut self) -> Result<Node, ParseError> {
-        let start = self.pos;
-        self.expect(b'(')?;
-        let mut items = Vec::new();
-        self.skip_ws_and_newlines();
-        if !self.at(b')') {
-            items.push(self.parse_expr()?);
-            loop {
-                self.skip_ws_and_newlines();
-                if !self.eat(b',') {
-                    break;
-                }
-                self.skip_ws_and_newlines();
-                if self.at(b')') {
-                    break;
-                }
-                items.push(self.parse_expr()?);
-            }
-        }
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        if items.len() == 1 {
-            Ok(Node::Paren(
-                Box::new(items.into_iter().next().unwrap()),
-                span,
-            ))
-        } else {
-            Ok(Node::Tuple {
-                elements: items,
-                span,
-            })
-        }
-    }
-
-    /// Phase 10.6 lookahead: from a position right at `{`, decide whether
-    /// the brace opens a struct-literal body (`{ ident : ...` or `{}`) or
-    /// some other construct that happens to follow an identifier. Pure
-    /// lookahead — does not consume input. Returns false on shapes that
-    /// look like blocks of statements rather than `field: value` pairs.
-    fn struct_lit_body_ahead(&self) -> bool {
-        let mut i = self.pos;
-        if i >= self.b.len() || self.b[i] != b'{' {
-            return false;
-        }
-        i += 1;
-        // Skip whitespace and newlines.
-        while i < self.b.len()
-            && (self.b[i] == b' ' || self.b[i] == b'\t' || self.b[i] == b'\n' || self.b[i] == b'\r')
-        {
-            i += 1;
-        }
-        // Empty body `{ }` is a valid (zero-field) struct literal, except in a head.
-        if i < self.b.len() && self.b[i] == b'}' {
-            return self.empty_brace_is_record();
-        }
-        // First non-whitespace token must be an identifier.
-        let id_start = i;
-        while i < self.b.len() && (self.b[i].is_ascii_alphanumeric() || self.b[i] == b'_') {
-            i += 1;
-        }
-        if i == id_start {
-            return false;
-        }
-        // After the identifier, skip whitespace and look for `:` that is NOT
-        // followed by another `:` (which would be `::`, a path separator, not
-        // a struct-field colon).
-        while i < self.b.len() && (self.b[i] == b' ' || self.b[i] == b'\t') {
-            i += 1;
-        }
-        i < self.b.len() && self.b[i] == b':' && self.b.get(i + 1).copied() != Some(b':')
-    }
-
-    /// Phase 10.6: parse `Name { field: value, field: value, ... }` after
-    /// the name identifier has already been consumed by the caller.
-    fn parse_struct_literal(&mut self, name: String, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'{')?;
-        let mut fields: Vec<crate::ast::StructLitField> = Vec::new();
-        self.skip_ws_and_newlines();
-        self.refuse_record_in_head()?;
-        while !self.at(b'}') && !self.at_end() {
-            let f_start = self.pos;
-            let f_name = self
-                .word()
-                .ok_or_else(|| self.err("expected struct field name".into()))?
-                .to_string();
-            self.skip_ws();
-            if !self.eat(b':') {
-                return Err(self.err("expected `:` after struct field name".into()));
-            }
-            self.skip_ws_and_newlines();
-            let value = self.parse_expr()?;
-            let f_span = Span::new(f_start, self.pos);
-            fields.push(crate::ast::StructLitField {
-                name: f_name,
-                value,
-                span: f_span,
-            });
-            self.skip_ws_and_newlines();
-            if self.eat(b',') {
-                self.skip_ws_and_newlines();
-            } else {
-                break;
-            }
-        }
-        self.skip_ws_and_newlines();
-        if !self.eat(b'}') {
-            return Err(self.err("expected `}` to close struct literal".into()));
-        }
-        let span = Span::new(start, self.pos);
-        Ok(Node::StructLit { name, fields, span })
-    }
-
     fn parse_generic_call(&mut self, callee: String, start: usize) -> Result<Node, ParseError> {
-        self.ungrouped(|p| p.generic_call(callee, start))
-    }
-
-    fn generic_call(&mut self, callee: String, start: usize) -> Result<Node, ParseError> {
         self.expect(b'(')?;
         let mut args = Vec::new();
         self.skip_ws_and_newlines();
@@ -4487,12 +3937,12 @@ impl<'a> P<'a> {
                 self.pos += 1; // skip '='
                 self.skip_ws();
                 let _ = name; // drop the keyword name
-                return self.parse_expr();
+                return self.inner_expr();
             }
             // Not a keyword arg — restore position
             self.pos = saved;
         }
-        self.parse_expr()
+        self.inner_expr()
     }
 
     fn try_ident(&mut self) -> Option<String> {
@@ -4510,532 +3960,6 @@ impl<'a> P<'a> {
         Some(String::from_utf8_lossy(&self.b[start..self.pos]).to_string())
     }
 
-    fn parse_grad_call(&mut self, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'(')?;
-        self.skip_ws_and_newlines();
-        let loss = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        // Optional wrt=[...]
-        let wrt = if self.eat(b',') {
-            self.skip_ws_and_newlines();
-            if self.eat_keyword("wrt") {
-                self.skip_ws();
-                self.expect(b'=')?;
-                self.skip_ws();
-                self.expect(b'[')?;
-                let mut vars = Vec::new();
-                self.skip_ws();
-                if !self.at(b']') {
-                    let w = self
-                        .word()
-                        .ok_or_else(|| self.err("expected variable name".into()))?;
-                    vars.push(w.to_string());
-                    loop {
-                        self.skip_ws();
-                        if !self.eat(b',') {
-                            break;
-                        }
-                        self.skip_ws();
-                        if self.at(b']') {
-                            break;
-                        }
-                        let w = self
-                            .word()
-                            .ok_or_else(|| self.err("expected variable name".into()))?;
-                        vars.push(w.to_string());
-                    }
-                }
-                self.skip_ws();
-                self.expect(b']')?;
-                vars
-            } else {
-                Vec::new()
-            }
-        } else {
-            Vec::new()
-        };
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallGrad {
-            loss: Box::new(loss),
-            wrt,
-            span,
-        })
-    }
-
-    fn parse_reduce_args(&mut self) -> Result<(Vec<i32>, bool), ParseError> {
-        let mut axes = Vec::new();
-        let mut keepdims = false;
-        while self.eat(b',') {
-            self.skip_ws_and_newlines();
-            if self.at_keyword(b"axes") {
-                self.pos += 4;
-                self.skip_ws();
-                self.expect(b'=')?;
-                self.skip_ws();
-                axes = self.axes_list()?;
-            } else if self.at_keyword(b"keepdims") {
-                self.pos += 8;
-                self.skip_ws();
-                self.expect(b'=')?;
-                self.skip_ws();
-                if self.eat_keyword("true") {
-                    keepdims = true;
-                } else if self.eat_keyword("false") {
-                    keepdims = false;
-                } else {
-                    return Err(self.err("expected 'true' or 'false'".into()));
-                }
-            } else {
-                break;
-            }
-            self.skip_ws_and_newlines();
-        }
-        Ok((axes, keepdims))
-    }
-
-    fn parse_tensor_sum(&mut self, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'(')?;
-        self.skip_ws_and_newlines();
-        let x = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        let (axes, keepdims) = self.parse_reduce_args()?;
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallTensorSum {
-            x: Box::new(x),
-            axes,
-            keepdims,
-            span,
-        })
-    }
-
-    fn parse_tensor_mean(&mut self, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'(')?;
-        self.skip_ws_and_newlines();
-        let x = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        let (axes, keepdims) = self.parse_reduce_args()?;
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallTensorMean {
-            x: Box::new(x),
-            axes,
-            keepdims,
-            span,
-        })
-    }
-
-    fn parse_tensor_reshape(&mut self, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'(')?;
-        self.skip_ws_and_newlines();
-        let x = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        let dims = self.dim_list_parens()?;
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallReshape {
-            x: Box::new(x),
-            dims,
-            span,
-        })
-    }
-
-    fn parse_tensor_expand_dims(&mut self, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'(')?;
-        self.skip_ws_and_newlines();
-        let x = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        if !self.eat_keyword("axis") {
-            return Err(self.err("expected 'axis='".into()));
-        }
-        self.skip_ws();
-        self.expect(b'=')?;
-        let axis = self.signed_int()?;
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallExpandDims {
-            x: Box::new(x),
-            axis,
-            span,
-        })
-    }
-
-    fn parse_tensor_squeeze(&mut self, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'(')?;
-        self.skip_ws_and_newlines();
-        let x = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        let axes = if self.eat(b',') {
-            self.skip_ws_and_newlines();
-            if self.eat_keyword("axes") {
-                self.skip_ws();
-                self.expect(b'=')?;
-                self.skip_ws();
-                self.axes_list()?
-            } else {
-                Vec::new()
-            }
-        } else {
-            Vec::new()
-        };
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallSqueeze {
-            x: Box::new(x),
-            axes,
-            span,
-        })
-    }
-
-    fn parse_tensor_transpose(&mut self, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'(')?;
-        self.skip_ws_and_newlines();
-        let x = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        let axes = if self.eat(b',') {
-            self.skip_ws_and_newlines();
-            if self.eat_keyword("axes") {
-                self.skip_ws();
-                self.expect(b'=')?;
-                self.skip_ws();
-                Some(self.axes_list()?)
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallTranspose {
-            x: Box::new(x),
-            axes,
-            span,
-        })
-    }
-
-    fn parse_tensor_index(&mut self, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'(')?;
-        self.skip_ws_and_newlines();
-        let x = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        if !self.eat_keyword("axis") {
-            return Err(self.err("expected 'axis='".into()));
-        }
-        self.skip_ws();
-        self.expect(b'=')?;
-        let axis = self.signed_int()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        if !self.eat_keyword("i") {
-            return Err(self.err("expected 'i='".into()));
-        }
-        self.skip_ws();
-        self.expect(b'=')?;
-        let i = self.signed_int()?;
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallIndex {
-            x: Box::new(x),
-            axis,
-            i,
-            span,
-        })
-    }
-
-    fn parse_tensor_slice(&mut self, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'(')?;
-        self.skip_ws_and_newlines();
-        let x = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        if !self.eat_keyword("axis") {
-            return Err(self.err("expected 'axis='".into()));
-        }
-        self.skip_ws();
-        self.expect(b'=')?;
-        let axis = self.signed_int()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        if !self.eat_keyword("start") {
-            return Err(self.err("expected 'start='".into()));
-        }
-        self.skip_ws();
-        self.expect(b'=')?;
-        let s = self.signed_int()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        if !self.eat_keyword("end") {
-            return Err(self.err("expected 'end='".into()));
-        }
-        self.skip_ws();
-        self.expect(b'=')?;
-        let e = self.signed_int()?;
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallSlice {
-            x: Box::new(x),
-            axis,
-            start: s,
-            end: e,
-            span,
-        })
-    }
-
-    fn parse_tensor_slice_stride(&mut self, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'(')?;
-        self.skip_ws_and_newlines();
-        let x = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        if !self.eat_keyword("axis") {
-            return Err(self.err("expected 'axis='".into()));
-        }
-        self.skip_ws();
-        self.expect(b'=')?;
-        let axis = self.signed_int()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        if !self.eat_keyword("start") {
-            return Err(self.err("expected 'start='".into()));
-        }
-        self.skip_ws();
-        self.expect(b'=')?;
-        let s = self.signed_int()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        if !self.eat_keyword("end") {
-            return Err(self.err("expected 'end='".into()));
-        }
-        self.skip_ws();
-        self.expect(b'=')?;
-        let e = self.signed_int()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        if !self.eat_keyword("step") {
-            return Err(self.err("expected 'step='".into()));
-        }
-        self.skip_ws();
-        self.expect(b'=')?;
-        let step = self.signed_int()?;
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallSliceStride {
-            x: Box::new(x),
-            axis,
-            start: s,
-            end: e,
-            step,
-            span,
-        })
-    }
-
-    fn parse_tensor_gather(&mut self, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'(')?;
-        self.skip_ws_and_newlines();
-        let x = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        if !self.eat_keyword("axis") {
-            return Err(self.err("expected 'axis='".into()));
-        }
-        self.skip_ws();
-        self.expect(b'=')?;
-        let axis = self.signed_int()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        // Optional "idx=" prefix — only consume if '=' follows
-        if self.at_keyword(b"idx") {
-            let saved = self.pos;
-            self.pos += 3;
-            self.skip_ws();
-            if self.eat(b'=') {
-                self.skip_ws_and_newlines();
-            } else {
-                self.pos = saved; // not a keyword arg, restore
-            }
-        }
-        let idx = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallGather {
-            x: Box::new(x),
-            axis,
-            idx: Box::new(idx),
-            span,
-        })
-    }
-
-    fn parse_tensor_dot(&mut self, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'(')?;
-        self.skip_ws_and_newlines();
-        let a = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        let b = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallDot {
-            a: Box::new(a),
-            b: Box::new(b),
-            span,
-        })
-    }
-
-    fn parse_tensor_rand(&mut self, start: usize) -> Result<Node, ParseError> {
-        // tensor.rand(d0, d1, ...) → random-filled f32 tensor
-        self.expect(b'(')?;
-        let mut dims = Vec::new();
-        self.skip_ws_and_newlines();
-        let d = self
-            .digits()
-            .ok_or_else(|| self.err("expected dimension".into()))?;
-        dims.push(
-            d.parse::<usize>()
-                .map_err(|_| self.err("invalid dimension".into()))?,
-        );
-        loop {
-            self.skip_ws_and_newlines();
-            if !self.at(b',') {
-                break;
-            }
-            self.advance(); // consume the comma
-            self.skip_ws_and_newlines();
-            let d = self
-                .digits()
-                .ok_or_else(|| self.err("expected dimension".into()))?;
-            dims.push(
-                d.parse::<usize>()
-                    .map_err(|_| self.err("invalid dimension".into()))?,
-            );
-        }
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallTensorRand { shape: dims, span })
-    }
-
-    fn parse_tensor_matmul(&mut self, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'(')?;
-        self.skip_ws_and_newlines();
-        let a = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        let b = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallMatMul {
-            a: Box::new(a),
-            b: Box::new(b),
-            span,
-        })
-    }
-
-    fn parse_tensor_relu(&mut self, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'(')?;
-        self.skip_ws_and_newlines();
-        let x = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallTensorRelu {
-            x: Box::new(x),
-            span,
-        })
-    }
-
-    fn parse_tensor_conv2d(&mut self, start: usize) -> Result<Node, ParseError> {
-        self.expect(b'(')?;
-        self.skip_ws_and_newlines();
-        let x = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        self.expect(b',')?;
-        self.skip_ws_and_newlines();
-        let w = self.parse_expr()?;
-        self.skip_ws_and_newlines();
-        // Optional keyword args
-        let mut stride_h = 1usize;
-        let mut stride_w = 1usize;
-        let mut padding = ConvPadding::Valid;
-        while self.eat(b',') {
-            self.skip_ws_and_newlines();
-            if self.eat_keyword("stride_h") {
-                self.skip_ws();
-                self.expect(b'=')?;
-                self.skip_ws();
-                let v = self.signed_int()?;
-                if v <= 0 {
-                    return Err(self.err("stride must be positive".into()));
-                }
-                stride_h = v as usize;
-            } else if self.eat_keyword("stride_w") {
-                self.skip_ws();
-                self.expect(b'=')?;
-                self.skip_ws();
-                let v = self.signed_int()?;
-                if v <= 0 {
-                    return Err(self.err("stride must be positive".into()));
-                }
-                stride_w = v as usize;
-            } else if self.eat_keyword("padding") {
-                self.skip_ws();
-                self.expect(b'=')?;
-                self.skip_ws();
-                self.expect(b'"')?;
-                let pval = self.string_body();
-                padding = ConvPadding::parse(pval)
-                    .ok_or_else(|| self.err("padding must be \"valid\" or \"same\"".into()))?;
-                self.expect(b'"')?;
-            } else {
-                break;
-            }
-            self.skip_ws_and_newlines();
-        }
-        self.skip_ws_and_newlines();
-        self.expect(b')')?;
-        let span = Span::new(start, self.pos);
-        Ok(Node::CallTensorConv2d {
-            x: Box::new(x),
-            w: Box::new(w),
-            stride_h,
-            stride_w,
-            padding,
-            span,
-        })
-    }
-
     // ── Phase 10.7: match expressions ─────────────────────────────────
 
     /// Parse `match <scrutinee> { arm, ... }`.
@@ -5046,7 +3970,7 @@ impl<'a> P<'a> {
         let start = self.pos;
         self.pos += 5; // "match"
         self.skip_ws_and_newlines();
-        let scrutinee = self.head_expr()?;
+        let scrutinee = self.match_head()?;
         self.skip_ws_and_newlines();
         self.expect(b'{')?;
         let mut arms = Vec::new();
@@ -5054,7 +3978,7 @@ impl<'a> P<'a> {
         while !self.at(b'}') && !self.at_end() {
             // Lowering nests the arms into an `else` chain: arm `i` sits `i` levels
             // under the first, so its own height counts on top of its index.
-            let (arm, height) = self.measured(Self::parse_match_arm);
+            let (arm, height) = self.measured(|p| p.ungrouped(Self::parse_match_arm));
             arms.push(arm?);
             self.reach(arms.len() - 1 + height)?;
             self.skip_ws_and_newlines();
@@ -5129,22 +4053,15 @@ impl<'a> P<'a> {
         }
         #[cfg(feature = "std-surface")]
         if self.at_keyword(b"break") {
-            let s = self.pos;
-            self.pos += 5;
-            return Ok(Node::Break {
-                span: Span::new(s, self.pos),
-            });
+            return self.parse_break();
         }
         #[cfg(feature = "std-surface")]
         if self.at_keyword(b"continue") {
-            let s = self.pos;
-            self.pos += 8;
-            return Ok(Node::Continue {
-                span: Span::new(s, self.pos),
-            });
+            return self.parse_continue();
         }
         let expr = self.parse_expr()?;
         self.skip_ws();
+        let expr = self.local_head_store(expr, arm_start)?;
         // `=> lhs = rhs` — a bare assignment as the arm body. parse_expr stops
         // at `=`, so detect an `ident =` (not `==`) and parse the assignment.
         if self.at(b'=') && !self.starts_with(b"==") {
@@ -5250,9 +4167,7 @@ impl<'a> P<'a> {
                 self.pos += 1;
                 let frac = self.digits().unwrap_or_default();
                 let s = format!("{d}.{frac}");
-                let f: f64 = s
-                    .parse()
-                    .map_err(|_| self.err("float parse error in pattern".into()))?;
+                let f: f64 = s.parse().map_err(|_| self.err("invalid float".into()))?;
                 return Ok(Pattern::Literal(Literal::Float(f)));
             }
             let v = self.parse_i64_pattern(d)?;
@@ -5261,11 +4176,12 @@ impl<'a> P<'a> {
         }
         // A leading `(` with no preceding name is a tuple pattern:
         // `(a, b)`, or nested inside a variant payload `Ok((p1, decorators))`
-        // (enum_match #9). A single `(p)` collapses to its inner pattern
-        // (grouping parens), matching how a 1-element tuple is just the value.
+        // (enum_match #9). `(p)` without a comma is its inner pattern (grouping
+        // parens); `(p,)` matches a tuple of one element.
         if self.at(b'(') {
             self.expect(b'(')?;
             let mut elems = Vec::new();
+            let mut comma = false;
             self.skip_ws_and_newlines();
             while !self.at(b')') && !self.at_end() {
                 elems.push(self.parse_pattern()?);
@@ -5273,10 +4189,11 @@ impl<'a> P<'a> {
                 if !self.eat(b',') {
                     break;
                 }
+                comma = true;
                 self.skip_ws_and_newlines();
             }
             self.expect(b')')?;
-            if elems.len() == 1 {
+            if elems.len() == 1 && !comma {
                 return Ok(elems.into_iter().next().unwrap());
             }
             return Ok(Pattern::Tuple(elems));
@@ -5445,14 +4362,14 @@ fn parse_internal(
         // Shared raw-error expansion chokepoint; trivia parsing opts out so
         // generated bimap functions are never emitted back into user source.
         Ok(mut module) => {
-            let diags = expand_bimap::expand_bimap(&mut module, src, None);
+            let diags = unit_variants::desugar(&mut module, &p, src, None);
             if diags.is_empty() {
                 Ok(EvalParsedModule::take_from(module, &mut p))
             } else {
                 Err(diags
                     .into_iter()
                     .map(|d| ParseError {
-                        offset: 0,
+                        offset: d.span.as_ref().map_or(0, |at| at.start_in(src)),
                         message: format!("{}: {}", d.code, d.message),
                         cause_code: None,
                     })
@@ -5485,41 +4402,7 @@ pub fn parse_with_diagnostics_in_file(
     input: &str,
     file: Option<&str>,
 ) -> Result<Module, Vec<PrettyDiagnostic>> {
-    let code = Code::new(input);
-    let src: &str = &code.text;
-    let mut p = P::new(src);
-    match p.parse_code(&code) {
-        // Single expansion chokepoint (pretty-diagnostic adapter). Every
-        // module-CONSUMING front-end that takes `PrettyDiagnostic`s — the build
-        // pipeline, `run_eval_once`, the REPL, and the project single-module
-        // load path — parses here. Shares the SAME `expand_bimap`
-        // implementation as the raw-error adapter `parse`; `parse_with_trivia`
-        // opts OUT (fmt/doc/lint). The E2017-E2020 bijectivity diagnostics carry
-        // their real E-code + span here (the raw adapter folds the code into the
-        // message string, `ParseError` having no code field).
-        Ok(mut m) => {
-            let diags = expand_bimap::expand_bimap(&mut m, src, file);
-            if diags.is_empty() { Ok(m) } else { Err(diags) }
-        }
-        Err(e) => {
-            let code = e.cause_code.unwrap_or("E1001");
-            let diag = PrettyDiagnostic {
-                phase: "parse",
-                code,
-                severity: crate::diagnostics::Severity::Error,
-                message: e.message,
-                span: Some(DiagnosticSpan::from_offsets(
-                    src,
-                    e.offset,
-                    e.offset + 1,
-                    file,
-                )),
-                notes: Vec::new(),
-                help: None,
-            };
-            Err(vec![diag])
-        }
-    }
+    forms::parse_with_forms(input, file).map(|(module, _)| module)
 }
 
 /// Parse `input`, collecting trivia (comments and blank lines) in addition to

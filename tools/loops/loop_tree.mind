@@ -33,9 +33,14 @@ pub fn loop_assign(p: i64, name: i64, value: i64) -> i64 {
     node_more(loop_st(p), loop_node(p, nk_assign(), name, value, 0), place, 0, 0, 0)
 }
 
+// `value as T`, where `name` is the name of the type T.
+pub fn loop_cast(p: i64, value: i64, name: i64) -> i64 {
+    loop_node(p, nk_as(), value, loop_node(p, tk_named(), name, 0, 0), 0)
+}
+
 // `value as i64`
 pub fn loop_widen(p: i64, value: i64) -> i64 {
-    loop_node(p, nk_as(), value, loop_node(p, tk_named(), loop_word(p, "i64", 0 - 1), 0, 0), 0)
+    loop_cast(p, value, loop_word(p, "i64", 0 - 1))
 }
 
 // `name = name op value`

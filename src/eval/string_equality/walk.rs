@@ -19,13 +19,13 @@
 
 use std::rc::Rc;
 
-use crate::ast::{BinOp, FnDefData, Literal, Module, Node, Pattern};
+use crate::ast::{BinOp, FnDefData, Literal, Module, Node, Pattern, Span};
 
-use super::facts::{Bound, Class, Decls, Env, Fact, tuple_parts};
+use super::facts::{Class, Decls, Env, Fact, tuple_parts};
 use super::slots::Contradicted;
-use super::{
-    MethodTargets, Ordinals, Refused, RefusedKind, Targets, assigned_in, decide, decide_print,
-};
+use super::written_numbers::Numbers;
+use super::{MethodTargets, Ordinals, Refused, RefusedKind, Targets, decide_print};
+use crate::type_checker::nerve_walk;
 
 /// What a statement list belongs to: the function whose `return` it holds
 /// (`None` at module level and in a closure).
@@ -35,7 +35,7 @@ struct Scope<'a> {
 
 /// A local binding made by a statement: its name, the fact of its initial
 /// value, and whether its type is declared.
-type Binding<'a> = (&'a String, Fact, bool);
+type Binding<'a> = (&'a String, Fact, bool, Option<Fact>);
 
 enum Task<'a> {
     Stmts {
@@ -67,15 +67,17 @@ struct Walk<'a> {
 
 /// Record equality nodes with two string operands, and every comparison that
 /// would compare string handles. Since assigned names are excluded for their
-/// whole declaration, branch-local facts never need an optimistic join.
+/// whole declaration, branch-local facts never need an optimistic join. Beside
+/// them the numbers that the build writes into patterns.
 pub(super) fn collect_targets(
     module: &Module,
     ordinals: &Ordinals,
-) -> (Targets, MethodTargets, Vec<Refused>) {
+) -> (Targets, MethodTargets, Vec<Refused>, Numbers) {
     let items: Vec<&Node> = module.items.iter().collect();
-    let decls = Decls::new(module, &items);
-    let (targets, methods, refused, _) = fixpoint(decls, ordinals, &[module.items.as_slice()]);
-    (targets, methods, refused)
+    let mut decls = Decls::new(module, &items);
+    decls.impls.extend(crate::eval::callees::far_impl_names());
+    let (targets, methods, refused, decls) = fixpoint(decls, ordinals, &[module.items.as_slice()]);
+    (targets, methods, refused, decls.pattern_numbers.take())
 }
 
 /// Walk `runs` (statement lists of one module, each walked in order) until a
@@ -98,11 +100,11 @@ pub(super) fn fixpoint_with_elements<'a>(
     ordinals: &'a Ordinals,
     runs: &[&'a [Node]],
 ) -> (Targets, MethodTargets, Vec<Refused>, Decls, Vec<Fact>) {
-    // shortcut: one whole-module walk per round of newly recorded slots; a
-    // chain of stores through N slots costs N walks. Upgrade to a worklist
-    // over the recorded slots if a module ever needs many rounds.
+    // shortcut: one whole-module walk per round of newly recorded slots, so N stores in a chain
+    // cost N walks. Upgrade to a worklist over the slots if a module ever needs many rounds.
+    let mut proven = false;
     loop {
-        let walk = Walk::run(decls, ordinals, runs);
+        proven = proven || decls.prove_built(runs);
         let Walk {
             decls: mut walked,
             targets,
@@ -110,7 +112,7 @@ pub(super) fn fixpoint_with_elements<'a>(
             refused,
             flows,
             ..
-        } = walk;
+        } = Walk::run(decls, ordinals, runs);
         let own = flows.elements.clone();
         if !walked.contradicted.absorb(flows) {
             return (targets, methods, refused, walked, own);
@@ -133,6 +135,10 @@ impl<'a> Walk<'a> {
         for run in runs.iter().rev() {
             walk.push_stmts(run, Env::default(), None);
         }
+        walk.decls.misplaced.take();
+        walk.decls.unfit.take();
+        walk.decls.kept.take();
+        walk.decls.pattern_numbers.take();
         while let Some(task) = walk.pending.pop() {
             match task {
                 Task::Stmts {
@@ -142,28 +148,33 @@ impl<'a> Walk<'a> {
                     scope,
                     bind,
                 } => {
-                    for (name, fact, declared) in bind {
-                        walk.decls.bind_local(&mut env, name, fact, declared);
+                    for (name, fact, declared, says) in bind {
+                        walk.decls.bind_site(&mut env, name, fact, declared, says);
                     }
                     if let Some(stmt) = stmts.get(index) {
+                        let owner = scope.owner;
+                        walk.decls.judge_reads(stmts, index, &env);
                         walk.stmt(stmts, index, stmt, env, scope);
+                        walk.decls.own_misplaced(owner);
                     }
                 }
-                Task::Node { node, env, scope } => walk.node(node, env, scope),
+                Task::Node { node, env, scope } => {
+                    let owner = scope.owner;
+                    walk.node(node, env, scope);
+                    walk.decls.own_misplaced(owner);
+                }
             }
         }
+        walk.flows.unfit = walk.decls.unfit.take();
+        walk.flows.kept = walk.decls.kept.take();
+        walk.decls.settle_handed(runs);
+        let misplaced = walk.decls.misplaced.take();
+        walk.refused.extend(misplaced.into_values());
         walk
     }
 
     fn push_stmts(&mut self, stmts: &'a [Node], env: Env, owner: Option<&'a str>) {
-        let scope = Scope { owner };
-        self.pending.push(Task::Stmts {
-            stmts,
-            index: 0,
-            env,
-            scope: Rc::new(scope),
-            bind: Vec::new(),
-        });
+        self.push_block(stmts, env, &Rc::new(Scope { owner }));
     }
 
     fn push_block(&mut self, stmts: &'a [Node], env: Env, scope: &Rc<Scope<'a>>) {
@@ -215,16 +226,24 @@ impl<'a> Walk<'a> {
                 name, ann, value, ..
             } => {
                 let fact = self.decls.let_fact(ann.as_ref(), value, &env);
-                let bind = vec![(name, fact, ann.is_some())];
+                self.decls.begins(name, ann, value, &env, &mut self.flows);
+                let says = self.decls.let_says(ann.as_ref(), value, &env);
+                let bind = vec![(name, fact, ann.is_some(), says)];
                 self.push_next(stmts, index, env.clone(), &scope, bind);
                 self.push_node(value, env, &scope);
             }
-            Node::LetTuple { names, value, .. } => {
-                let facts = tuple_parts(self.decls.value_fact(value, &env), names.len());
+            Node::LetTuple {
+                names, value, span, ..
+            } => {
+                let fact = self.decls.value_fact(value, &env);
+                self.decls.count_names(&fact, names.len(), *span);
+                self.decls.takes_apart(names, value, &env, &mut self.flows);
+                let says = fact.is_read_back().then(|| fact.clone());
+                let facts = tuple_parts(fact, names.len());
                 let bind = names
                     .iter()
                     .zip(facts)
-                    .map(|(name, fact)| (name, fact, false))
+                    .map(|(name, fact)| (name, fact, false, says.clone()))
                     .collect();
                 self.push_next(stmts, index, env.clone(), &scope, bind);
                 self.push_node(value, env, &scope);
@@ -232,6 +251,13 @@ impl<'a> Walk<'a> {
             Node::FnDef(fd, _) => {
                 self.push_next(stmts, index, env, &scope, Vec::new());
                 self.enter_fn(fd);
+            }
+            // Nobody reads the number again: the name keeps its type for the code beside this.
+            Node::Assign { name, value, .. }
+                if is_plain_number(&env, name) && returns_without(name, stmts.get(index + 1)) =>
+            {
+                self.push_next(stmts, index, env.clone(), &scope, Vec::new());
+                self.push_node(value, env, &scope);
             }
             _ => {
                 self.push_next(stmts, index, env.clone(), &scope, Vec::new());
@@ -243,6 +269,13 @@ impl<'a> Walk<'a> {
     fn node(&mut self, node: &'a Node, env: Env, scope: Rc<Scope<'a>>) {
         self.decls
             .record_flows(node, &env, scope.owner, &mut self.flows);
+        if let Some(mut refused) = self.decls.border(node, &env) {
+            refused.function = scope.owner.map(str::to_string);
+            self.refused.push(refused);
+            if super::borders::is_operator(node) {
+                return self.push_children(node, &env, &scope);
+            }
+        }
         match node {
             // A store into a binding: a local one in scope (`local_fact`), or
             // a module-level one.
@@ -251,6 +284,7 @@ impl<'a> Walk<'a> {
                     .record_local_assign(name, value, &env, &mut self.flows);
                 self.decls
                     .record_global_assign(name, value, &env, &mut self.flows);
+                self.decls.move_table(name, value, &env, &mut self.flows);
                 self.push_node(value, env, &scope);
             }
             Node::Block { stmts, .. } => self.push_block(stmts, env, &scope),
@@ -275,7 +309,9 @@ impl<'a> Walk<'a> {
                 body,
                 ..
             } => {
-                self.loop_body(body, var, Fact::NotStr, &env, &scope);
+                let bounds = [start, end].map(|bound| self.decls.value_fact(bound, &env).num());
+                let count = Fact::number(bounds[0].join(bounds[1]));
+                self.loop_body(body, var, (count, None), &env, &scope);
                 self.push_node(end, env.clone(), &scope);
                 self.push_node(start, env, &scope);
             }
@@ -285,8 +321,9 @@ impl<'a> Walk<'a> {
                 body,
                 ..
             } => {
-                let fact = self.decls.element_fact(collection, &env);
-                self.loop_body(body, var, fact, &env, &scope);
+                let fact = self.decls.row_fact(var, collection, &env, &mut self.flows);
+                let says = self.decls.element_says(collection, &env);
+                self.loop_body(body, var, (fact, says), &env, &scope);
                 self.push_node(collection, env, &scope);
             }
             Node::While { cond, body, .. } => {
@@ -304,16 +341,13 @@ impl<'a> Walk<'a> {
                     .iter()
                     .any(|arm| matches!(arm.pattern, Pattern::Literal(Literal::Str(_))));
                 if literal_arm && self.decls.classify(scrutinee, &env) != Class::Str {
-                    self.refused.push(Refused {
-                        op: BinOp::Eq,
-                        kind: RefusedKind::Pattern,
-                        span: *span,
-                        function: scope.owner.map(str::to_string),
-                    });
+                    self.refuse(BinOp::Eq, RefusedKind::Pattern, *span, &scope);
                 }
                 let scrutinee_fact = self.decls.value_fact(scrutinee, &env);
                 for arm in arms.iter().rev() {
                     let mut arm_env = env.clone();
+                    let (pattern, flows) = (&arm.pattern, &mut self.flows);
+                    self.decls.matched(pattern, scrutinee, &env, flows);
                     self.decls
                         .bind_pattern(&arm.pattern, scrutinee_fact.clone(), &mut arm_env);
                     self.push_node(&arm.body, arm_env.clone(), &scope);
@@ -330,43 +364,20 @@ impl<'a> Walk<'a> {
                 span,
             } => {
                 if matches!(op, BinOp::Eq | BinOp::Ne) {
-                    let classes = (
-                        self.decls.classify(left, &env),
-                        self.decls.classify(right, &env),
-                    );
-                    match decide(classes.0, classes.1) {
-                        Ok(true) => {
+                    match self.decls.rewritten(left, right, &env) {
+                        Ok(Some(by)) => {
                             let at = node as *const Node as usize;
-                            self.targets.insert(self.ordinals.equalities[&at]);
+                            self.targets.insert(self.ordinals.equalities[&at], by);
                         }
-                        Ok(false) => {}
-                        Err(kind) => self.refused.push(Refused {
-                            op: *op,
-                            kind,
-                            span: *span,
-                            function: scope.owner.map(str::to_string),
-                        }),
+                        Ok(None) => {}
+                        Err(kind) => self.refuse(*op, kind, *span, &scope),
                     }
                 }
                 self.push_children(node, &env, &scope);
             }
             Node::Closure(data, _) => {
                 let closure_scope = Scope { owner: None };
-                // A capture keeps its fact unless the closure assigns it; it
-                // is the closure's own copy, so no store reaches its binding.
-                let assigned = assigned_in(&data.body);
-                let captured: Env = Rc::new(
-                    data.captures
-                        .iter()
-                        .filter(|name| !assigned.contains(*name))
-                        .filter_map(|name| {
-                            let fact = env.get(name)?.fact.clone();
-                            let (site, shape) = (None, None);
-                            Some((name.clone(), Bound { fact, site, shape }))
-                        })
-                        .collect(),
-                );
-                let closure_env = self.decls.param_env(captured, &data.params, None, &[]);
+                let closure_env = self.decls.closure_env(data, &env);
                 self.pending.push(Task::Stmts {
                     stmts: &data.body,
                     index: 0,
@@ -376,6 +387,18 @@ impl<'a> Walk<'a> {
                 });
             }
             Node::FnDef(fd, _) => self.enter_fn(fd),
+            Node::SetLit { .. } | Node::MapLit { .. } => {
+                for key in super::text_keys::keys(node) {
+                    let at = key as *const Node as usize;
+                    let Some(&ordinal) = self.ordinals.print_args.get(&at) else {
+                        continue;
+                    };
+                    if matches!(self.decls.value_fact(key, &env), Fact::Str(_)) {
+                        self.targets.insert(ordinal, None);
+                    }
+                }
+                self.push_children(node, &env, &scope);
+            }
             Node::Print { args, .. } => {
                 for arg in args {
                     let at = arg as *const Node as usize;
@@ -384,26 +407,22 @@ impl<'a> Walk<'a> {
                     };
                     match decide_print(self.decls.value_fact(arg, &env)) {
                         Ok(true) => {
-                            self.targets.insert(ordinal);
+                            self.targets.insert(ordinal, None);
                         }
-                        Ok(false) => {}
+                        Ok(false) => self.targets.extend(self.decls.i64_mark(ordinal, arg, &env)),
                         Err(kind) => self.refused.push(Refused {
                             op: BinOp::Eq,
                             kind,
                             span: arg.span(),
                             function: scope.owner.map(str::to_string),
+                            what: String::new(),
                         }),
                     }
                 }
                 self.push_children(node, &env, &scope);
             }
             Node::As { expr, ty, span } if self.decls.refused_cast(expr, ty, &env) => {
-                self.refused.push(Refused {
-                    op: BinOp::Eq,
-                    kind: RefusedKind::Cast,
-                    span: *span,
-                    function: scope.owner.map(str::to_string),
-                });
+                self.refuse(BinOp::Eq, RefusedKind::Cast, *span, &scope);
                 self.push_children(node, &env, &scope);
             }
             Node::FieldAccess {
@@ -411,21 +430,20 @@ impl<'a> Walk<'a> {
                 field,
                 span,
             } if field == "length" && self.decls.classify(receiver, &env) == Class::Str => {
-                self.refused.push(Refused {
-                    op: BinOp::Eq,
-                    kind: RefusedKind::Member,
-                    span: *span,
-                    function: scope.owner.map(str::to_string),
-                });
+                self.refuse(BinOp::Eq, RefusedKind::Member, *span, &scope);
                 self.push_children(node, &env, &scope);
             }
-            Node::Call { callee, span, .. } => {
-                if let Some(name) = self.decls.refusing_project_fn(callee, &env) {
+            Node::Call {
+                callee, args, span, ..
+            } => {
+                self.decls.note_address(callee, args);
+                if let Some((name, code)) = self.decls.refusing_project_fn(callee, &env) {
                     self.refused.push(Refused {
                         op: BinOp::Eq,
-                        kind: RefusedKind::Callee,
+                        kind: RefusedKind::Callee(code),
                         span: *span,
                         function: Some(name.to_string()),
+                        what: String::new(),
                     });
                 }
                 self.push_children(node, &env, &scope);
@@ -443,23 +461,36 @@ impl<'a> Walk<'a> {
         }
     }
 
+    fn refuse(&mut self, op: BinOp, kind: RefusedKind, span: Span, scope: &Scope<'a>) {
+        let function = scope.owner.map(str::to_string);
+        self.refused.push(Refused {
+            op,
+            kind,
+            span,
+            function,
+            what: String::new(),
+        });
+    }
+
     /// Walk a function body with its parameters bound.
     fn enter_fn(&mut self, fd: &'a FnDefData) {
         let fn_env = self.decls.fn_env(fd);
         self.decls.record_tail_flow(fd, &fn_env, &mut self.flows);
-        self.push_stmts(&fd.body, fn_env, Some(super::facts::fn_key(&fd.name)));
+        let owner = Some(super::facts::fn_key(&fd.name));
+        self.decls.own_misplaced(owner);
+        self.push_stmts(&fd.body, fn_env, owner);
     }
 
     fn loop_body(
         &mut self,
         body: &'a [Node],
         var: &String,
-        fact: Fact,
+        (fact, says): (Fact, Option<Fact>),
         env: &Env,
         scope: &Rc<Scope<'a>>,
     ) {
         let mut body_env = env.clone();
-        self.decls.bind_local(&mut body_env, var, fact, false);
+        self.decls.bind_site(&mut body_env, var, fact, false, says);
         self.push_block(body, body_env, scope);
     }
 
@@ -469,4 +500,26 @@ impl<'a> Walk<'a> {
             self.push_node(child, env.clone(), scope);
         }
     }
+}
+
+/// Whether `name` is a local number without a written type.
+fn is_plain_number(env: &Env, name: &str) -> bool {
+    let bound = env.get(name);
+    bound.is_some_and(|b| b.fact.is_number() && matches!(b.site, Some((_, false))))
+}
+
+/// Whether `next` is a `return` that does not read `name`.
+fn returns_without(name: &str, next: Option<&Node>) -> bool {
+    let Some(node @ Node::Return { .. }) = next else {
+        return false;
+    };
+    let mut read = false;
+    nerve_walk::walk(node, &mut |node| {
+        read |= match node {
+            Node::Lit(Literal::Ident(read), _) => read == name,
+            Node::Call { callee, .. } => callee == name,
+            _ => false,
+        }
+    });
+    !read
 }

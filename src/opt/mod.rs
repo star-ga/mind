@@ -15,6 +15,7 @@
 pub mod collapse;
 pub mod comptime;
 pub mod fold;
+pub(crate) mod hidden_names;
 pub mod ir_canonical;
 pub mod memory_layout;
 pub mod native_opt;

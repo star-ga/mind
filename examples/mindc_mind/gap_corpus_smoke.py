@@ -401,9 +401,10 @@ def main():
     # 143 -> 145: the AST-node-kind coverage batch added `use_item_1` (ast_use)
     # and `while_counter_1` (ast_while), both byte-exact. The floor ratchets with
     # them so neither can silently regress to fail-closed.
-    # 145 -> 149: canonical typed-cast lowering. 149 -> 150: `#[inline]` is
-    # parsed as an exact, byte-neutral item prefix instead of swallowing `g`.
-    FLOOR = 150
+    # 145 -> 149: canonical typed-cast lowering. 149 -> 150: `#[inline]` is a byte-neutral item prefix.
+    # 150 -> 160: 156 were byte-exact already, and the four 0x/0o/0b literals leave never_wrong/ byte-exact.
+    # 160 -> 170: six forms of rows (an array of arrays) and four modules with a `let` beside a function.
+    FLOOR = 170
     ok = True
     if wrong:
         print("FAIL: WRONG-BYTES (silent miscompile) — the cardinal invariant is violated:")

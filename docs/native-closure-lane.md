@@ -2,6 +2,10 @@
 
 Author: STARGA Inc.
 
+Status: shipped since 0.10.3. On x86-64 Linux, `mindc build` uses the native
+backend by default for the `native-lane-v1` subset. A program outside the subset
+is refused and no artifact is written (`tests/native_bridge_refusals.rs`).
+
 The historical native profile rejects unresolved runtime calls and every
 collision with its standard-library prefix, except a user function that is an
 exact private copy of a private seed helper (see
@@ -158,8 +162,11 @@ composed source alone (no environment variable, no mode word). RECLAIM is
 chosen when a `__mind_free` call stands at a loop position: the condition or the
 body of a `while`, or the body of a `for`. The call may be direct or reached
 through calls, over every function of the image (the user functions and the
-standard-library functions they reach). A `for` bound that is evaluated before
-the loop is not a loop position. Recursion without a loop is not counted.
+standard-library functions they reach). So a loop that calls `tcp_listen_port`,
+`udp_send_to` or another `std.net` function that releases its blocks chooses
+RECLAIM (rows `std_net_loop` and `std_net_loop_no_block`). A `for` bound that is
+evaluated before the loop is not a loop position. Recursion without a loop is not
+counted.
 
 A line of the leading `//` block of the user region (its first lines that begin
 with `//`) that reads exactly `// mind: native_alloc = bump` keeps BUMP. The

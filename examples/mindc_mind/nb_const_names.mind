@@ -14,10 +14,12 @@
 // [0] and [1] its span. The first extra word of the handle is the index of the rows: [0] its
 // slots, then for each slot the row + 1, or 0. The second one is the place of the first
 // type mismatch that the parser sees, or 0: a form whose value nobody takes (form_taken in
-// nb_parse_form.mind) or an array literal with another count than its type (parse_let). The
+// nb_parse_form.mind), an array literal with another count than its type (parse_let), or a refusal
+// with a key of its own (cn_refuse_put). The
 // third one is 1 when the reference parser reads the program in another way (line_joins).
 
 import std.vec;
+import nb_lane_keys;
 import nb_lastdef;
 import nb_lex_kinds;
 import nb_lex_words;
@@ -160,6 +162,19 @@ pub fn cn_untaken_put(toks: Vec, at: i64) -> i64 {
         return 0;
     }
     __mind_store_i64(h + nbtb_head() + 8, at)
+}
+
+// Keep a refusal with the key `key` at `at`, in the same word: the first one of the parse stands.
+pub fn cn_refuse_put(toks: Vec, key: i64, at: i64) -> i64 {
+    cn_untaken_put(toks, nb_lane_pack(key, at))
+}
+
+// The reason word of the place that the parser kept: with its own key, else a type mismatch (17).
+pub fn cn_word(w: i64) -> i64 {
+    if w >= nb_lane_floor() {
+        return w;
+    }
+    nb_lane_pack(17, w)
 }
 
 pub fn cn_untaken(toks: Vec) -> i64 {

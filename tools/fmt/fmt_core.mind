@@ -75,6 +75,7 @@ fn print_module(f: i64, st: i64, items: i64) -> i64 {
         }
         notes_before(p, node_start(st, id));
         end_lead(p);
+        __mind_store_i64(p + 128, 1);
         emit(p, id);
         end_open(p, id, next);
         i = i + 1;
@@ -91,8 +92,10 @@ fn print_module(f: i64, st: i64, items: i64) -> i64 {
 fn say_parse_error(f: i64, st: i64) -> i64 {
     let b: i64 = fm_message(f);
     buf_push_str(b, "parse error(s): ");
-    if st_err(st) == 2 {
-        buf_push_str(b, "[E1108] ")
+    if st_err_code(st) != 1001 {
+        buf_push_str(b, "[E");
+        buf_push_i64(b, st_err_code(st));
+        buf_push_str(b, "] ")
     }
     buf_push_str(b, "at offset ");
     buf_push_i64(b, st_err_pos(st));
@@ -129,10 +132,6 @@ pub fn format_source(f: i64, src: i64, len: i64) -> i64 {
     }
     if st_err(a) != 0 {
         return say_parse_error(f, a);
-    }
-    let field: i64 = unsure_field(a);
-    if field > 0 {
-        return say_unsure(fm_message(f), a, field);
     }
     let loose: i64 = loose_block(guard_reader(g), a);
     if loose >= 0 {

@@ -106,11 +106,9 @@ annotation.
 > Today two checks of the mindc type checker cover a part of them. Each
 > refuses some forms and not every form, so a program must not rely on them:
 >
-> - The region escape check (`safety::region_escape`, §3.2) refuses some region
->   results: for example a `region` block whose result is a call of
->   `__mind_alloc` or of a function whose name ends in `_new` (such as
->   `vec_new`, `string_new` or `map_new`). §3.2 gives examples of region
->   results that it does not refuse.
+> - The region escape check (`safety::region_escape`, §3.2) refuses a `region`
+>   block that gives out a record, a tuple, an enum value with a payload or the
+>   result of an allocating call. §3.2 names what it does not follow.
 > - The GenRef check (`safety::genref_unchecked_deref`, §3.3) refuses some uses
 >   of a `gen_deref` result that no `if` or `match` guards: for example, in a
 >   `region` block that stands as a statement, a `let` binding of the result
@@ -155,9 +153,10 @@ Aliasing within a region is unrestricted: multiple bindings may reference the
 same region-interior allocation simultaneously. The design aim is that no
 use-after-free can happen for region-interior allocations: references are
 formed only inside the region block, and the region owns the lifetime. Today
-the escape check below is partial: a handle or a raw address that leaves the
-region block can read freed memory after the exit, and a raw address that a
-program keeps across an array growth inside the region can read freed memory.
+the escape check below is partial, so the exit of a region frees its
+allocations only when none of them can leave the region (§3.2). A raw address
+that a program keeps across an array growth inside the region can read freed
+memory.
 
 ```mind
 region {
@@ -177,19 +176,23 @@ A reference to a region-interior allocation **MUST NOT** escape the region
 block. In the design the mindc type-checker enforces this: if a region-interior
 reference is returned from the region block, or stored in a location that
 outlives the region, a compile-time error is emitted. Today the check is
-partial. It refuses (`safety::region_escape`) a region block whose result is a
-call of `__mind_alloc` or of a function whose name ends in `_new` (for example
-`vec_new`, `string_new` or `map_new`), or a name that a `let` statement of the
-block binds to such a call. The test is the name only: a user function whose
-name ends in `_new` is refused too, whatever it returns. Among the region
-results that the check does not refuse are: a string literal or a name bound
-to one, a struct record (for example `P { a: 11, b: 22 }`) or a name bound to
-one, a copy of a refused name (`let w = v; w`), and the result of another
-function (for example `string_push_byte`, `string_slice` or a user function).
-It does not see a store into a variable outside the block, or a region block
-in a `return` statement or in the body of an `if` or a `while`. A string
-literal, a slice of one, or a struct record that leaves a region block can
-read freed memory after the exit.
+partial. It refuses (`safety::region_escape`) a region block that gives out
+memory made in it: a struct record, a tuple, an enum value with a payload, or
+the result of `__mind_alloc` or of a function named `new` or with a name that
+ends in `_new` (for example `vec_new`, `string_new` or `map_new`). The test is
+the name only: a user function whose name ends in `_new` counts too, whatever
+it returns. Each of these is a way out: the value of the region (also through a
+copy of a name, an `if`, a `match`, a call, a field with a record type or a
+tuple element), an assignment or a store outside of the block, an array that
+holds such a value and leaves, and a `return`. A region in an `if`, a loop, a
+`return` or an argument is checked too. The check does not follow a string
+literal, a raw address that goes through memory, through a field of a number
+type or through a function that returns a number, and it knows the types and the
+functions of the checked file only. For all of
+these the exit of the region frees nothing: it frees the allocations of the
+block only when each of them is read, compared or filled in place, or stored in
+another allocation of the same block. An allocation that a region does not free
+stays until the program ends.
 
 ### 3.3 Region-exterior heap — generation-checked references (Tier 3)
 

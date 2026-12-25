@@ -1,6 +1,6 @@
-// A2 fail-closed: a pointer cast whose source is not PROVEN to be a 64-bit
-// signed integer (unannotated) must refuse natively (0 bytes), never extend,
-// convert or re-interpret it.
+// A2: a pointer cast of a name with no type annotation. Its value is an integer
+// literal, so the name is an i64 by its own text and the cast keeps the 64 bits.
+// A source that is not PROVEN to be a 64-bit signed integer refuses natively.
 fn main() -> i64 {
     let x = 300;
     let q: i64 = (x as *const u8) as i64;

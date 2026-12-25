@@ -22,7 +22,7 @@
 //!
 //! `mindc` parses and type-checks this op, then emits an opaque
 //! `mind.cerebras.stencil_tile` IR node in textual MLIR form. The
-//! private `mind-runtime/src/backend/cerebras/` backend consumes that
+//! commercial MIND runtime's Cerebras backend consumes that
 //! node and lowers it to Cerebras Software Language (CSL). This crate
 //! never emits CSL directly.
 //!
@@ -208,7 +208,7 @@ impl StencilTileOp {
 
     /// Emit the canonical `mind.cerebras.stencil_tile` MLIR text for this op.
     ///
-    /// The output is consumed by `mind-runtime/src/backend/cerebras/` which
+    /// The output is consumed by the commercial MIND runtime's Cerebras backend, which
     /// lowers it to CSL. It is intentionally textual and deterministic.
     pub fn to_mlir_text(&self) -> String {
         // tensor<{rows}x{cols}x{mlir_elem_type}>

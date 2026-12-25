@@ -4,8 +4,7 @@
 
 //! Statement-position collection mutation RUNTIME gate.
 //!
-//! std.map's `map_insert` and (on realloc) std.vec's `vec_push` return a FRESH
-//! handle — so a bare `m.insert(k,v)` / `v.push(x)` STATEMENT (result discarded)
+//! On realloc std.vec's `vec_push` returns another handle — so a bare `m.insert(k,v)` / `v.push(x)` STATEMENT (result discarded)
 //! would silently lose the change. A lowering pre-pass rewrites such statements
 //! into `m = m.insert(k,v)` / `v = v.push(x)` so the handle rebinds. Emitting a
 //! real assignment (not an SSA-env rebind) keeps loop-carried-SSA detection

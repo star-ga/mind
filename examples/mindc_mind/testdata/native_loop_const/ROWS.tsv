@@ -148,11 +148,11 @@ x.bool.false	REFUSED	const K: bool = false; fn main() -> i64 { for K in 0..3 {} 
 x.f64	REFUSED	const K: f64 = 7.5; fn main() -> i64 { for K in 0..3 {} return K as i64; }
 x.expression	REFUSED	const K: i64 = 3 + 4; fn main() -> i64 { for K in 0..3 {} return K; }
 x.group	7	const K: i64 = (7); fn main() -> i64 { for K in 0..3 {} return K; }
-x.negative	REFUSED	const K: i64 = -7; fn main() -> i64 { for K in 0..3 {} return K; }
+x.negative	249	const K: i64 = -7; fn main() -> i64 { for K in 0..3 {} return K; }
 x.of.const	REFUSED	const A: i64 = 7; const K: i64 = A; fn main() -> i64 { for K in 0..3 {} return K; }
-x.small.name	REFUSED	const k: i64 = 7; fn main() -> i64 { for k in 0..3 {} return k; }
+x.small.name	7	const k: i64 = 7; fn main() -> i64 { for k in 0..3 {} return k; }
 x.small.name.body	10	const k: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for k in 0..5 { s = s + k; } return s; }
-x.under.name	REFUSED	const _K: i64 = 7; fn main() -> i64 { for _K in 0..3 {} return _K; }
+x.under.name	7	const _K: i64 = 7; fn main() -> i64 { for _K in 0..3 {} return _K; }
 x.body.write	10	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { K = K + 5; s = s + 1; } return K + s; }
 x.body.write.read	25	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { K = K + 5; s = s + K; } return K + s; }
 x.body.compound	10	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { K += 5; s = s + 1; } return K + s; }
@@ -204,3 +204,19 @@ head.start.call	127	const K: i64 = 7; fn idf(x: i64) -> i64 { return x; } fn mai
 head.end.compare	37	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..if if c == 1 { 2 } else { 0 } == 2 { 3 } else { 9 } { s = s + K; } return s * 10 + K; }
 head.start.compare	127	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in if if c == 1 { 2 } else { 0 } == 2 { 3 } else { 9 }..6 { s = s + K; } return s * 10 + K; }
 head.nested.loop	67	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for j in 0..2 { for K in 0..if if c == 1 { true } else { false } { 3 } else { 9 } { s = s + K; } } return s * 10 + K; }
+low.plain	50	const k: i64 = 50; fn main() -> i64 { return k; }
+low.for	50	const k: i64 = 50; fn main() -> i64 { for k in 0..3 {} return k; }
+low.for.reads	80	const k: i64 = 50; fn main() -> i64 { let mut s: i64 = 0; for k in 0..3 { s = s + k; } return s * 10 + k; }
+low.nest	215	const k: i64 = 5; fn main() -> i64 { let mut s: i64 = 0; for k in 0..3 { for k in 0..4 { s = s + k; } s = s + k; } return s * 10 + k; }
+low.two.loops	145	const k: i64 = 5; fn main() -> i64 { let mut s: i64 = 0; for k in 0..3 { s = s + k; } s = s + k; for k in 0..4 { s = s + k; } return s * 10 + k; }
+low.own.end	105	const k: i64 = 5; fn main() -> i64 { let mut s: i64 = 0; for k in 0..k { s = s + k; } return s * 10 + k; }
+low.own.start	92	const k: i64 = 2; fn main() -> i64 { let mut s: i64 = 0; for k in k..5 { s = s + k; } return s * 10 + k; }
+low.param	42	const k: i64 = 5; fn f(k: i64) -> i64 { let mut s: i64 = 0; for k in 0..3 { s = s + k; } return s * 10 + k; } fn main() -> i64 { return f(7) + k; }
+low.let	39	const k: i64 = 5; fn main() -> i64 { let k: i64 = 9; let mut s: i64 = 0; for k in 0..3 { s = s + k; } return s * 10 + k; }
+low.let.in.block	5	const k: i64 = 5; fn main() -> i64 { if k == 5 { let k: i64 = 9; if k != 9 { return 1; } } return k; }
+low.break	50	const k: i64 = 50; fn main() -> i64 { for k in 0..9 { if k == 3 { break; } } return k; }
+low.in.while	124	const k: i64 = 4; fn main() -> i64 { let mut s: i64 = 0; let mut j: i64 = 0; while j < 2 { for k in 0..k { s = s + k; } j = j + 1; } return s * 10 + k; }
+low.below	50	fn main() -> i64 { for k in 0..3 {} return k; } const k: i64 = 50;
+low.field	35	const k: i64 = 5; struct P { k: i64 } fn main() -> i64 { let p: P = P { k: 3 }; return p.k * 10 + k; }
+low.store	REFUSED	const k: i64 = 5; fn main() -> i64 { k = 6; return k; }
+low.twice	REFUSED	const k: i64 = 5; const k: i64 = 6; fn main() -> i64 { return k; }

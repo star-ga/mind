@@ -599,74 +599,9 @@ def has_branch_assign(prog) -> bool:
     return any(_stmts_branch_assign(body) for _, _, body in prog[0])
 
 
-def _let_walk(stmts, seen, depth, hits):
-    """Record in `hits` every `let` (statement or value-if branch) that reuses a
-    name already bound earlier in the function while inside a `while` body."""
-    for st in stmts:
-        k = st[0]
-        if k == "let":
-            _let_walk_expr(st[2], seen, depth, hits)
-            if st[1] in seen and depth > 0:
-                hits.append(st[1])
-            seen.add(st[1])
-        elif k in ("set",):
-            _let_walk_expr(st[2], seen, depth, hits)
-        elif k in ("out", "ret"):
-            _let_walk_expr(st[1], seen, depth, hits)
-        elif k == "if":
-            _let_walk_if(st, seen, depth, hits)
-        elif k == "while":
-            _let_walk(st[4], seen, depth + 1, hits)
-
-
-def _let_walk_if(st, seen, depth, hits):
-    _let_walk(st[2], seen, depth, hits)
-    els = st[3]
-    if els is None:
-        return
-    if els[0] == "elif":
-        _let_walk_if(els[1], seen, depth, hits)
-    else:
-        _let_walk(els, seen, depth, hits)
-
-
-def _let_walk_expr(e, seen, depth, hits):
-    k = e[0]
-    if k == "bin":
-        _let_walk_expr(e[2], seen, depth, hits)
-        _let_walk_expr(e[3], seen, depth, hits)
-    elif k == "call":
-        for x in e[2]:
-            _let_walk_expr(x, seen, depth, hits)
-    elif k == "vif":
-        _let_walk(e[2], seen, depth, hits)
-        _let_walk(e[4], seen, depth, hits)
-    elif k == "vifd":
-        _let_walk(e[4], seen, depth, hits)
-
-
-def has_loop_shadow(prog) -> bool:
-    """True when a `let` inside a loop body re-binds a name bound before it in
-    the same function (a parameter or an earlier `let`) - an over-approximation
-    of "shadows an outer variable inside a loop".
-
-    The MLIR backend carries the SHADOWING binding, not the outer variable, out
-    of a block that holds the shadow and leaves the loop iteration through
-    `continue` or `break` (pinned by mlir_shadow_exit_carry.mind). MIND scopes
-    the shadow to its block: the interpreter and the native backend agree. The
-    smoke gates such programs on native == Python and reports MLIR separately."""
-    for _, params, body in prog[0]:
-        hits = []
-        _let_walk(body, set(params), 0, hits)
-        if hits:
-            return True
-    return False
-
-
 def corpus(seed: int, count: int, profile: str = "mix"):
     """`count` (name, source, expected, mlir_pinned) tuples; expected =
-    (exit, stdout); mlir_pinned = has_branch_assign(program), or, in the
-    "shadow" profile, has_loop_shadow(program)."""
+    (exit, stdout); mlir_pinned = has_branch_assign(program)."""
     out = []
     i = 0
     tag = "cf" if profile == "mix" else f"cf{profile}"
@@ -677,6 +612,6 @@ def corpus(seed: int, count: int, profile: str = "mix"):
         exp = run_program(prog)
         if exp is None or len(exp[1]) > 4000:
             continue
-        pinned = has_branch_assign(prog) or (profile == "shadow" and has_loop_shadow(prog))
+        pinned = has_branch_assign(prog)
         out.append((f"{tag}_{seed}_{i - 1}", render(prog), exp, pinned))
     return out

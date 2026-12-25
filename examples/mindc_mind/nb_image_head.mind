@@ -1,0 +1,34 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The program headers of an image. A static image (nb_write_elf_rod of main.mind) has, in this order, the code,
+// the note, the arena, the stack, the literals if the program has any, and the mark of the stack. The writer of
+// an image with imports (nbx_write_elf) has more headers of its own and the same mark.
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+import nb_emit_core;
+
+// The bytes in front of the code of a static image: the ELF header (64) and its program headers (56 each). The one
+// source of each offset and of e_phnum: a header more or less is changed here and in nb_write_elf_rod, together.
+pub fn nb_hdrs(rod_len: i64) -> i64 {
+    if rod_len > 0 {
+        return 64 + 6 * 56;
+    }
+    64 + 5 * 56
+}
+
+// One Elf64_Phdr (56 bytes). The physical address is the virtual one.
+pub fn nbx_ph(out: String, typ: i64, flags: i64, off: i64, va: i64, filesz: i64, memsz: i64, align: i64) -> String {
+    let a: String = nb_le(nb_le(out, typ, 4), flags, 4);
+    let b: String = nb_le(nb_le(a, off, 8), va, 8);
+    let c: String = nb_le(nb_le(b, va, 8), filesz, 8);
+    nb_le(nb_le(c, memsz, 8), align, 8)
+}
+
+// PT_GNU_STACK (0x6474E551) with flags 6: the stack is read and written, never executed. Without this header the
+// kernel decides.
+pub fn nbih_stack(out: String) -> String {
+    nbx_ph(out, 1685382481, 6, 0, 0, 0, 0, 16)
+}

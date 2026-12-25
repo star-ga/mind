@@ -69,10 +69,15 @@ meets. An input that the result does not depend on has the gradient zero.
   Each source element gets the gradient of the result that it went into; for
   mean, divided by the number of averaged elements. Mean is refused when that
   number is not statically known, and when the elements are not floating point.
-- `tensor.index`, `tensor.slice` and `tensor.gather` are refused with
+- `tensor.index`, `tensor.slice` and `tensor.slice_stride` pass the gradient on
+  where they read every element: a slice from 0 to the length of its axis with
+  step 1, and an index into an axis of length 1. The length has to be a number in
+  the type. The gradient has the shape of the source.
+- Every other index or slice, and every `tensor.gather`, is refused with
   `AutodiffError::UnsupportedConstruct`. Their gradient is zero at each element
   that was not read, and the IR has no instruction that writes a part of a
-  tensor.
+  tensor. The positions of a gather are a value and not a part of the
+  instruction, so a gather of all positions in order is refused too.
 
 A `while`/`for` loop, an `if`, a call, or a backward step such as `ReluGrad` on the
 path from an input to the output is refused with `AutodiffError::UnsupportedConstruct` (never an empty or partial
@@ -102,3 +107,13 @@ second `let`, an assignment, a loop or a branch, is refused. A tensor that comes
 from a function of the program is refused too, and so is one that is read out of
 a tuple, an array or a struct: write the expression in its place. A division of
 tensors of integers, a mean over them, modulo and comparisons are refused.
+
+An operation on the path from the loss to a wanted name whose gradient is not
+provided is refused with `E5001`, by its name and at its place, by `mindc check`,
+`mindc test`, `mind eval` and every build: `tensor.index`, a `tensor.slice` that
+is not the whole axis, `tensor.slice_stride`, `tensor.gather`, `tensor.conv2d`,
+`tensor.dot` and `tensor.matmul` for an operand that was broadcast over the batch
+axes, and `tensor.mean` or a broadcast over an axis whose size is a name. The same
+operation beside the path, on a tensor that leads to no wanted name, is accepted.
+A gradient whose value is not known while the program runs, such as one behind a
+division by zero, is an error of the evaluator, not an entry without a value.

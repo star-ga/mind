@@ -21,33 +21,56 @@
 # workflow_dispatch: HEAD^1, the tip commit only. A base that is not a proper
 # ancestor of HEAD (forced push, new branch, no `before`) fails the job, with
 # no fallback. MIND-CI (mindci.toml) names origin/main.
-# Prints asserted=<rules enforced>.
-# --self-test: the same gate on two planted changes of this tree. A new file with no evidence call passes. A lost
-# evidence call beside a new file is red, on EVIDENCE_FLOOR.
+# Prints asserted=<rules enforced>. --self-test: the gate on planted changes of this tree, each with the wanted status and line.
 set -uo pipefail
 
 ARCH_MIND_PIN="c12d08b31a166b774abb775a4b1974dbe2b8b6e0"
 CLI_SHA256="bffd3bc841817978de80ac24e81c04c7a119ab823a3c1e31bae618a0c1579660"
 REFLECT_SHA256="980ad5c540067c7f98c7ef7e2b519b39836125d7e5d1b2f4c63159bc2cadbf79"
 ENGINE_SHA256="910ed02c361d08d774c50168722ee0f121121939e83626701607cce01e2ad153"
+LOOK_TOOLS="sibling_loader.py scan_scope.py mind_lex.py mind_parse.py mind_calls.py mind_effects.py summary.py" # the third look reads with them
+LOOK_SHA256="ec607c2bd7c53a6e8bb3e8a79f58c52064e074b603d180268d47d8a0bf4d5c69" LOOK_TAG="v0.10.6" # the hash of these files, one after the other; the release to compare with
 
 ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 cd "$ROOT" || exit 1
 
 if [ "${1:-}" = "--self-test" ]; then
-  T="$(mktemp -d "${TMPDIR:-/tmp}/arch-self.XXXXXX")" || exit 1; trap 'rm -rf "$T"' EXIT; bad=0
+  T="$(mktemp -d "${TMPDIR:-/tmp}/arch-self.XXXXXX")" || exit 1; trap 'rm -rf "$T"' EXIT; bad=0; ran=0
+  E="$T/tree/std/os_evidence.mind"; S="$T/tree/std/string.mind"; N="$T/tree/std/arch_self_new.mind"; F=fs_read_dir_checked_ev; L="lost against"
+  g() { git -C "$T/tree" -c user.name=self-test -c user.email=self@test.invalid "$@"; }; release() { g tag -f "$LOOK_TAG" "$1" > /dev/null; }
+  commit() { g add -A && g commit -q --no-verify -m "$1" || { echo "::error::self-test: $1: nothing was planted"; bad=1; }; }
   planted() { # planted NAME WANTED-STATUS WANTED-TEXT: commits what the caller planted in $T/tree and runs the gate on it
-    git -C "$T/tree" add -A && git -C "$T/tree" -c user.name=self-test -c user.email=self@test.invalid commit -q --no-verify -m "$1" || return 1
-    ARCH_BASE_REF=HEAD^1 bash "$T/tree/scripts/arch_gate.sh" > "$T/log" 2>&1; local got=$?
+    commit "$1"; [ -z "${TAG_HEAD:-}" ] || release HEAD
+    ARCH_BASE_REF=HEAD^1 bash "$T/tree/scripts/arch_gate.sh" > "$T/log" 2>&1; local got=$?; ran=$((ran + 1))
     if [ "$got" = "$2" ] && grep -q "$3" "$T/log"; then echo "self-test: $1: status $got, as wanted"; else
-      tail -n 14 "$T/log"; echo "::error::self-test: $1: status $got, want $2 with '$3'"; bad=1; fi
-    git -C "$T/tree" reset -q --hard HEAD^1; }
-  git clone -q --shared --no-hardlinks . "$T/tree" && git -C "$T/tree" checkout -q --detach "$(git rev-parse HEAD)" || exit 1
-  NEW='pub fn arch_self_test_sign(a: i64) -> i64 {\n    if a < 0 { return 0 - 1; }\n    if a > 0 { return 1; }\n    return 0;\n}\n'
-  printf "$NEW" > "$T/tree/std/arch_self_test.mind"; planted "a new file with no evidence call" 0 "OK: all"
-  printf "$NEW" > "$T/tree/std/arch_self_test.mind"; sed -i '0,/\bevidence_[a-z_]*(/s/\bevidence_\([a-z_]*\)(/lost_\1(/' "$T/tree/std/os_evidence.mind"
-  planted "a lost evidence call beside a new file" 1 "FAIL\] EVIDENCE_FLOOR"
-  [ "$bad" = 0 ] && echo "asserted=2"; exit "$bad"
+      tail -n 14 "$T/log"; echo "::error::self-test: $1: status $got, want $2 with '$3'"; bad=1; fi; g reset -q --hard "$START"; release "$START"; }
+  # E holds evidence calls, the first one in F; S holds none. add FILE LINE: at the top of its first function. check FILE: two branch
+  # words there, so the first two looks are red. gone NAME: a check in S, the first evidence call has another name. MANY: for a tenth call.
+  add() { sed -i '0,/^pub fn .* -> i64 {$/s//&\n    '"$2"'/' "$1"; }; check() { add "$1" 'if 1 > 2 { return 0; }'; }
+  gone() { check "$S"; sed -i '0,/\bevidence_record(/s//'"$1"'(/' "$E"; }; MANY="$(printf 'if a > %d { return 0; } ' $(seq 400))"
+  git clone -q --shared --no-hardlinks . "$T/tree" && g checkout -q --detach "$(git rev-parse HEAD)" && g rm -rq . ':!std' ':!scripts' ':!.arch-mind' || exit 1
+  commit "std alone, for speed"; START="$(g rev-parse HEAD)"; g update-ref refs/remotes/origin/main "$START"; release "$START"
+  NEW="$(for n in $(seq 20); do printf 'pub fn arch_new_%d(a: i64) -> i64 {\n' "$n"; printf '    if a > %d { return 1; }\n' $(seq "$n"); printf '    a\n}\n'; done)"
+  echo "$NEW" > "$N"; planted "a new file with no evidence call (the second look)" 0 "^OK: all .* HEAD^1\.$"
+  echo "$NEW" > "$N"; sed -i '0,/\bevidence_record(/s//lost_record(/' "$E"; planted "a lost evidence call beside a new file" 1 "FAIL\] EVIDENCE_FLOOR"
+  check "$S"; planted "a new check in a module without evidence" 0 "third look: no loss"; gone lost_record; planted "a lost call" 1 "$L"
+  gone audit_record; planted "another callee for a lost call" 1 "$L"; gone '\/\/ evidence_record'; planted "a comment for a lost call" 1 "$L"
+  gone noop.evidence_record; planted "a path before the name of a lost call" 1 "$L"
+  gone lost_record; echo "enum $F { evidence_record(i64) }" >> "$E"; planted "an enum with the name of the function for a lost call" 1 "$L"
+  gone lost_record; echo "const $F: i64 = evidence_record(0, 0, 0, 0, 0, 0);" >> "$E"; planted "a constant with the name of the function" 1 "$F stands for two things"
+  gone lost_record; echo "module m { fn $F(a: i64) -> i64 { evidence_record(a, 0, 0, 0, 0, 0) } }" >> "$E"; planted "a function of that name in a block" 1 "$L"
+  gone lost_record; add "$E" 'enum K { evidence_record(i64) }'; planted "an enum in the function for a lost call" 1 "evidence_record stands for two things"
+  gone lost_record; add "$E" '#[evidence_record(1)]\n    const G: i64 = 1;'; planted "an attribute for a lost call" 1 "evidence_record stands for two things"
+  check "$S"; calls=($(grep -n '\bevidence_record(' "$E" | cut -d: -f1)); sed -i "${calls[0]}{h;d};${calls[-1]}G" "$E"; planted "a call moved out of its function" 1 "$L"
+  check "$E"; planted "a new branch in a module with evidence and no call beside it" 1 "third look: std/os_evidence.mind: .* LOWER"
+  check "$E"; add "$S" "$MANY"; echo "enum K { evidence_record(i64) }" >> "$E"; planted "a new branch beside an enum variant" 1 "std/os_evidence.mind: .* LOWER"
+  check "$E"; add "$S" "$MANY"; add "$E" 'audit_none(1);'; planted "a new branch beside a call that the base does not know" 1 "std/os_evidence.mind: .* LOWER"
+  add "$S" '\/\/ evidence (x)'; commit "a comment"; release HEAD; sed -i '/evidence (x)/d' "$S"; planted "the comment goes away" 0 "third look: no loss"
+  add "$S" 'evidence_record(0);'; commit "a younger call"; sed -i '/evidence_record(0)/d' "$S"; planted "a call younger than the release is lost" 1 "$L HEAD^1"
+  check "$S"; g tag -d "$LOOK_TAG" > /dev/null; planted "no tag" 0 "third look: no loss against the merge base with origin/main"
+  g update-ref -d refs/remotes/origin/main; check "$S"; g tag -d "$LOOK_TAG" > /dev/null; planted "no tag and no main" 1 "third look: NOT_RUN"
+  check "$S"; TAG_HEAD=1 planted "the tag stands on the change itself" 1 "third look: NOT_RUN"
+  [ "$bad" = 0 ] && echo "asserted=$ran"; exit "$bad"
 fi
 
 AM="${ARCH_MIND:-}"
@@ -82,7 +105,8 @@ fi
 printf '%s  %s\n%s  %s\n%s  %s\n' \
   "$CLI_SHA256" "$AM_ROOT/tools/arch_mind_cli.py" \
   "$REFLECT_SHA256" "$AM_ROOT/tools/mind_reflect.py" \
-  "$ENGINE_SHA256" "$AM_ROOT/tools/rules_engine.py" | sha256sum -c - >/dev/null 2>&1 || {
+  "$ENGINE_SHA256" "$AM_ROOT/tools/rules_engine.py" | sha256sum -c - >/dev/null 2>&1 \
+  && [ "$(cd "$AM_ROOT/tools" && cat $LOOK_TOOLS | sha256sum)" = "$LOOK_SHA256  -" ] || {
   echo "::error::arch-mind tool sha256 mismatch against pinned commit ${ARCH_MIND_PIN:0:8}"
   exit 1
 }
@@ -213,14 +237,61 @@ PY
   fi
 fi
 
-python3 - "$AM_ROOT/tools" "$BASE_DIR/.arch-mind/rules.mind" ".arch-mind/rules.mind" "$BASE_SCAN" "$HEAD_SCAN" "$BASE_REF" "$OLD_SCAN" "$BASE_FIX" "$FIX" <<'PY'
+# The third look, for EVIDENCE_FLOOR alone when the two above are red, counts calls in functions (tokens: no comment, no declaration).
+# No loss: (1) each call of the base is there, by module, function and callee, and both names stand for one thing; (2) in the modules
+# that hold a call on the base the calls to its callees for each branch word are not fewer, in each and in all. Its base: where HEAD left
+# the release LOOK_TAG, or else main, never HEAD; without one it is NOT_RUN and red. BASE_REF has to hold too, for younger calls.
+LOOK_DIR=""; LOOK_NAME="HEAD has no older merge base with $LOOK_TAG or main"
+for name in "refs/tags/$LOOK_TAG" refs/remotes/origin/main refs/heads/main; do
+  look="$(git merge-base HEAD "$name" 2>/dev/null)"; [ -n "$look" ] && [ "$look" != "$(git rev-parse HEAD)" ] || continue
+  LOOK_NAME="the merge base with ${name#refs/*/} (${look:0:12})"; LOOK_DIR="$WORK/look"
+  mkdir -p "$LOOK_DIR" && git archive "$look" | tar -x -C "$LOOK_DIR" || { echo "::error::failed to archive $look"; exit 1; }; break
+done
+
+python3 - "$AM_ROOT/tools" "$BASE_DIR/.arch-mind/rules.mind" ".arch-mind/rules.mind" "$BASE_SCAN" "$HEAD_SCAN" "$BASE_REF" "$OLD_SCAN" "$BASE_FIX" "$FIX" "$LOOK_DIR" "$LOOK_NAME" <<'PY'
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
-tools_dir, base_rules_path, head_rules_path, base_scan_path, head_scan_path, base_ref, old_scan_path, base_fix, head_fix = sys.argv[1:]
+tools_dir, base_rules_path, head_rules_path, base_scan_path, head_scan_path, base_ref, old_scan_path, base_fix, head_fix, look_dir, look_name = sys.argv[1:]
 sys.path.insert(0, tools_dir)
 import rules_engine as eng  # noqa: E402
+
+def evidence(tree, only=None):  # evidence calls (module, function, callee), branch words, and names where they are no call
+    import mind_reflect as mr, summary  # noqa: E401
+    calls, words, names, call_at = Counter(), Counter(), Counter(), mr._fx._calls.call_at
+    for rel in mr.select_files(Path(tree), mr._scope.Scope.from_entries(eng.load_scope(Path(tree, ".arch-mind/rules.mind")))):
+        if (only is None or rel in only) and summary._is_architectural(mr.module_name_for_rel(rel)[0]):
+            tokens = mr._lex.lex(text := Path(tree, rel).read_text(encoding="utf-8", errors="replace"))
+            words[rel] = sum(t.kind in ("id", "op") and mr.RE_DECISION.fullmatch(t.text) is not None for t in tokens)
+            enums = {j for i, t in enumerate(tokens) if t.text == "enum" for j in range(i, mr._lex.matching_brace(tokens, i))}
+            names.update((rel, t.text) for i, t in enumerate(tokens) if t.kind == "id" and (i in enums or not call_at(tokens, i) or tokens[i - 2].text == "#"))
+            calls.update((rel, it.name + " in a block" * (sum((t.text == "{") - (t.text == "}") for t in tokens[:it.head] if t.kind == "op") > 0),
+                          f"{c.qualifier}.{c.name}".lstrip(".")) for it in mr._parse.scan(tokens, text) if it.kind == "fn"
+                         for c in mr._fx.decl_facts(tokens, it.kw, it.last, it.name, text, bodiless=it.bodiless).calls
+                         if mr.RE_EVIDENCE_CALL.fullmatch(c.name + "("))
+    return calls, words, names
+
+def third_look(tree, name):
+    old, old_words, old_names = evidence(tree) if tree else (Counter(),) * 3
+    if not old:
+        print(f"  third look: NOT_RUN: {name}{' holds no evidence call' if tree else ''}")
+        return False
+    mods, known = sorted({m for m, _, _ in old}), {c for _, _, c in old}
+    new, new_words, new_names = evidence(".", mods)
+    bad = [f"lost against {name}: {n} x {callee} in {fn} of {mod}" for (mod, fn, callee), n in sorted((old - new).items())]
+    bad += sorted({f"the name {w} stands for two things in {m}" for m, fn, callee in old
+                   for w, most in ((fn.split()[0], 1), (callee, old_names[m, callee])) if new_names[m, w] > most})
+    for label, group in [(m, [m]) for m in mods] + [("these modules together", mods)]:
+        (oc, ow), (nc, nw) = ((sum(n for (m, _, c), n in calls.items() if m in group and c in known), sum(w[m] for m in group))
+                              for calls, w in ((old, old_words), (new, new_words)))
+        bad += [f"the quotient of {label}"] * (nc * ow < oc * nw)
+        print(f"  third look: {label}: evidence calls for 10000 branch words {10000 * oc / (ow or 1):.2f} ({oc}/{ow}) -> "
+              f"{10000 * nc / (nw or 1):.2f} ({nc}/{nw}) {'LOWER' if nc * ow < oc * nw else 'not lower'}")
+    print("".join(f"  third look: LOSS: {b}\n" for b in bad) + f"  third look: {'LOSS' if bad else 'no loss'} against {name}; it counts calls "
+          "by name, no comment and no declaration, and does not ask whether a call is reached")
+    return not bad
 
 base_rules = eng.load_rules(Path(base_rules_path))
 head_rules = eng.load_rules(Path(head_rules_path))
@@ -267,7 +338,7 @@ base_sum, head_sum = (json.loads(Path(p).read_text(encoding="utf-8"))["_aggregat
 DENSITY = {"evidence_chain_density": "sum_evidence_calls", "governance_kernel_coverage": "sum_protected_decls"}
 
 print(f"arch-mind baseline comparison against {base_ref} (pin={eng.__file__}):")
-regressions = []
+regressions, third = [], ""
 for rule in head_rules:
     if rule.metric not in base_scan or rule.metric not in head_scan:
         print(f"::error::metric {rule.metric!r} missing from scan output", file=sys.stderr)
@@ -299,6 +370,9 @@ for rule in head_rules:
         oq, bn, hn = int(old_scan[rule.metric]), int(base_sum[DENSITY[rule.metric]]), int(head_sum[DENSITY[rule.metric]])
         dir_ok = (dir_ok or (oq >= bq and head_abs_ok)) and hn >= bn
         note = f" count {bn} -> {hn}, files of the base alone q16={oq}"
+        if not dir_ok and head_abs_ok and rule.metric == "evidence_chain_density":
+            dir_ok = third_look(look_dir, look_name) and third_look(Path(base_rules_path).parents[1], base_ref)
+            note += (third := f" ({rule.name} by the third look alone)" if dir_ok else "")
 
     # Any rule that passed its absolute floor on base must still pass its
     # absolute floor on head AND not get worse than base. Rules whose absolute
@@ -319,7 +393,7 @@ if regressions:
         file=sys.stderr,
     )
     sys.exit(1)
-print(f"OK: all {len(head_rules)} rules no worse than {base_ref}.")
+print(f"OK: all {len(head_rules)} rules no worse than {base_ref}{third}.")
 PY
 cmp_rc=$?
 [ "$cmp_rc" -eq 0 ] || exit "$cmp_rc"

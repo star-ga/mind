@@ -149,7 +149,10 @@ fn named_alias_shape_param_resolves() {
 
 /// `code: message` of each report about a name.
 fn name_reports(src: &str) -> Vec<String> {
-    let module = parse(src).expect("parse");
+    let mut module = parse(src).expect("parse");
+    // As in the build and in `mindc check`: a closure is a function before the names are read.
+    let closures = libmind::eval::desugar_closures(&mut module, src, Some("t.mind"));
+    assert!(closures.is_empty(), "{src}{closures:?}");
     check_module_types_in_file(&module, src, Some("t.mind"), &Default::default())
         .into_iter()
         .filter(|d| ["E2002", "E2009", "E2012"].contains(&d.code))
@@ -183,10 +186,6 @@ fn a_function_does_not_see_a_module_let() {
             "let g = 4;\nfn f() -> i64 { let k = g; let g = 1; return g + k; }\n",
             read,
         ),
-        (
-            "let mut g = 4;\nfn f() -> i64 { g = 5; return 1; }\n",
-            "E2002: assignment to undeclared variable `g`",
-        ),
     ] {
         let got = name_reports(src);
         let message = got.first().unwrap_or_else(|| panic!("accepted: {src}"));
@@ -196,6 +195,82 @@ fn a_function_does_not_see_a_module_let() {
             ": a function does not see a `let` outside of it; write `const g`, or give it as a parameter"
         ), "{message}");
     }
+}
+
+/// A read can come before the assignment on some path: each use of the name is refused.
+#[test]
+fn a_read_that_can_come_first_is_refused() {
+    for body in [
+        "if k == 0 { g = 5; } return g;",
+        "if k == 0 { } else { g = 6; } return g;",
+        "match k { 0 => { g = 5; } _ => { } } return g;",
+        "let mut i = 0; while i < k { g = i; i = i + 1; } return g;",
+        "for i in 0..k { g = i; } return g;",
+        "if k == 1 { return g; } g = 5; return g;",
+        "while k < 3 { if k == 1 { break; } g = k; } return g;",
+        "g += 1; return g;",
+        "g = g + 1; return g;",
+        "let a = g; g = 5; return a;",
+        "if k == 0 { let g = 1; } else { g = 2; } return g;",
+        "let h = |g; x: i64| -> i64 { return x + g; }; g = 5; return h(1);",
+        "region { if k == 0 { g = 5; } } return g;",
+        "let b = k == 0 && (if true { g = 5; 1 } else { g = 6; 1 }) == 1; return g;",
+    ] {
+        let src = format!("let mut g = 4;\nfn f(k: i64) -> i64 {{ {body} }}\n");
+        let got = name_reports(&src);
+        assert!(!got.is_empty(), "accepted: {src}");
+        for message in got {
+            assert!(message.starts_with("E2002: "), "{src}{message}");
+            assert!(message.ends_with("as a parameter"), "{message}");
+        }
+    }
+}
+
+/// Each read comes behind an assignment: the name is a local of the function.
+#[test]
+fn a_name_that_is_assigned_before_each_read_is_a_local() {
+    for body in [
+        "g = 5; return g;",
+        "g = 5; return 1;",
+        "if k == 0 { g = 5; } return 1;",
+        "if k == 0 { g = 5; } else { g = 6; } return g;",
+        "if k == 0 { return 9; } g = 5; return g;",
+        "if k != 0 { g = 5; } else { return 9; } return g;",
+        "match k { 0 => { g = 5; } _ => { g = 6; } } return g;",
+        "g = 0; let mut i = 0; while i < k { g = g + 1; i = i + 1; } return g;",
+        "let mut s = 0; for i in 0..k { g = i; s = s + g; } return s;",
+        "while true { g = 5; break; } return g;",
+        "let x = if k == 0 { g = 5; g } else { g = 6; g }; return x + g;",
+        "if k == 0 { let g = 1; return g; } g = 5; return g;",
+        "g = 5; let h = |g; x: i64| -> i64 { return x + g; }; return h(1);",
+        "region { g = 5; } return g;",
+        "g = 5; g",
+    ] {
+        let src = format!("let mut g = 4;\nfn f(k: i64) -> i64 {{ {body} }}\n");
+        assert_eq!(name_reports(&src), [""; 0], "{src}");
+    }
+    for src in [
+        "enum E { A, B }\nlet mut g = 4;\nfn f(e: E) -> i64 { match e { E::A => { g = 5; } E::B => { g = 7; } } return g; }\n",
+        "let mut g = 4;\nfn f(o: Option<i64>) -> i64 { match o { Some(v) => { g = v; } None => { g = 0; } } return g; }\n",
+        "module m { let mut g = 4; fn f() -> i64 { g = 5; return g; } }\n",
+    ] {
+        assert_eq!(name_reports(src), [""; 0], "{src}");
+    }
+}
+
+/// An arm that names one variant takes no other value: the read behind the match can come first.
+#[test]
+fn a_match_that_can_take_no_arm_does_not_assign() {
+    let src = "let mut g = 4;\nfn f(k: i64) -> i64 { match k { 0 => { g = 5; } } return g; }\n";
+    assert!(!name_reports(src).is_empty(), "accepted: {src}");
+    // One variant of an enum: the parser refuses the match itself.
+    let src = "let mut g = 4;\nfn f(o: Option<i64>) -> i64 { match o { None => { g = 5; } } return g; }\n";
+    let refused = parse(src).expect_err("a match without `Some`");
+    assert!(
+        refused[0].message.starts_with("match::non_exhaustive"),
+        "{}",
+        refused[0].message
+    );
 }
 
 #[test]

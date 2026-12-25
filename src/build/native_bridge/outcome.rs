@@ -43,9 +43,8 @@ pub(super) fn run_compiler(image: &[u8], bounded: bool) -> (child::ChildRun, Str
     // `MINDC_NATIVE_ELF` when set, otherwise the embedded seed of the profile,
     // verified against its MANIFEST pin when mindc is built (`build.rs`).
     // The committed seed is an x86-64 Linux ELF: on any other host, refuse before
-    // it starts. `MINDC_NATIVE_ELF` is a test-only substitution hook (not the seed).
-    let substituted = std::env::var_os("MINDC_NATIVE_ELF").is_some();
-    if let Some(msg) = crate::project::toolchain_pin::native_host_gate(ARCH, OS, substituted) {
+    // it starts. A substitute (`MINDC_NATIVE_ELF`) does not skip the check.
+    if let Some(msg) = crate::project::toolchain_pin::native_host_gate(ARCH, OS) {
         refuse_native(&msg);
     }
     let compiler = seed::compiler_elf(bounded).unwrap_or_else(|e| {
@@ -54,7 +53,8 @@ pub(super) fn run_compiler(image: &[u8], bounded: bool) -> (child::ChildRun, Str
     });
     let elf = compiler.path.display().to_string();
 
-    let run = match run_piped(Command::new(&elf), image, u64::MAX, None) {
+    let command = crate::project::child_env::command(&elf);
+    let run = match run_piped(command, image, u64::MAX, None) {
         Ok(run) => run,
         Err(e) => {
             // execve failing before its point of no return (ENOMEM, EACCES,

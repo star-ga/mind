@@ -11,7 +11,11 @@
 use super::Pretty;
 
 #[path = "array_control_flow.rs"]
-mod array_control_flow;
+pub(super) mod array_control_flow;
+use array_control_flow::{is_exact_i64, unwrap_parens};
+
+#[path = "bytes_length.rs"]
+mod bytes_length;
 
 use crate::ast::{Literal, Module, Node, TypeAnn};
 use std::collections::BTreeMap;
@@ -53,6 +57,7 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
     };
     let mut env = BTreeMap::new();
     fields.visit_sequence(&module.items, &mut env);
+    bytes_length::check(module, src, file, errors);
 }
 
 type StructSchema = BTreeMap<String, TypeAnn>;
@@ -160,11 +165,7 @@ impl StructFieldChecker<'_> {
             }
             Node::Assign { name, value, .. } => {
                 self.visit_expr(value, env);
-                if let Some(ty) = self.expr_type(value, env) {
-                    env.insert(name.clone(), ty);
-                } else {
-                    env.remove(name);
-                }
+                self.assigned(name, value, env);
             }
             Node::LetTuple { names, value, .. } => {
                 self.visit_expr(value, env);
@@ -234,6 +235,7 @@ impl StructFieldChecker<'_> {
                 self.visit_expr(scrutinee, env);
                 for arm in arms {
                     let mut arm_env = env.clone();
+                    array_control_flow::unbind(&arm.pattern, &mut arm_env);
                     if let Some(guard) = &arm.guard {
                         self.visit_expr(guard, &mut arm_env);
                     }
@@ -298,14 +300,23 @@ impl StructFieldChecker<'_> {
                 continue;
             };
             let expected = self.aliases.resolve(expected);
-            let TypeAnn::Array { element, length } = expected else {
+            let TypeAnn::Array { element, length } = &expected else {
                 continue;
             };
-            let element = self.aliases.resolve(&element);
-            if !is_exact_i64(&element) {
-                continue;
+            if is_exact_i64(&self.aliases.resolve(element)) {
+                self.check_i64_array_field(name, &field.name, &field.value, *length, env, span);
+            } else {
+                // The length is part of the type for every element type.
+                let place = format!("{name}.{}", field.name);
+                check_literal(
+                    &place,
+                    &expected,
+                    &field.value,
+                    self.src,
+                    self.file,
+                    self.errors,
+                );
             }
-            self.check_i64_array_field(name, &field.name, &field.value, length, env, span);
         }
     }
 
@@ -475,17 +486,6 @@ impl StructFieldChecker<'_> {
     }
 }
 
-fn unwrap_parens(mut node: &Node) -> &Node {
-    while let Node::Paren(inner, _) = node {
-        node = inner;
-    }
-    node
-}
-
-fn is_exact_i64(ty: &TypeAnn) -> bool {
-    matches!(ty, TypeAnn::ScalarI64) || matches!(ty, TypeAnn::Named(name) if name == "i64")
-}
-
 /// Check only functions whose resolved return annotation is a fixed array.
 /// Scalar functions stay on the existing type-check path. The surrounding
 /// nerve walk invokes this independently for nested function declarations.
@@ -641,6 +641,9 @@ fn check_literal(
     file: Option<&str>,
     errors: &mut Vec<Pretty>,
 ) {
+    if let TypeAnn::Tensor { dtype, dims, .. } = annotation {
+        super::operand_refusals::tensor_literal(name, dtype, dims, value, src, file, errors);
+    }
     let TypeAnn::Array { element, length } = annotation else {
         return;
     };

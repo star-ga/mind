@@ -77,7 +77,7 @@ _DUMMY_HASH = bytes(range(32))
 # (name, source, expected_exit, expected_phdrs). Each binds a string literal and
 # returns an observable i64 (exit code = low 8 bits of the returned value).
 # expected_phdrs: every literal site puts a 24-byte handle in the rodata segment, so
-# any program with a literal (an empty one too) has the 5th, rodata phdr.
+# any program with a literal (an empty one too) has the 5th, rodata phdr (and PT_GNU_STACK last).
 FIXTURES = [
     # len field of the borrowed handle: s.len via __mind_load_i64(s + 8). "hello"
     # -> 5. Proves the ast_str_lit arm ran, the accumulator bumped, and the handle
@@ -91,7 +91,7 @@ FIXTURES = [
             "}\n"
         ),
         5,
-        5,
+        6,
     ),
     # first literal byte via a DOUBLE dereference: addr field (s+0) -> rodata
     # vaddr, then the first 8 bytes at that vaddr. "hi" -> 0x6968; exit = 0x68 =
@@ -106,7 +106,7 @@ FIXTURES = [
             "}\n"
         ),
         104,
-        5,
+        6,
     ),
     # EDGE: an all-EMPTY-literal program has a handle {0x800000, 0, 0} in the rodata
     # segment, so the segment is emitted; s.len (s + 8) == 0, exit 0.
@@ -119,7 +119,7 @@ FIXTURES = [
             "}\n"
         ),
         0,
-        5,
+        6,
     ),
     # EDGE: a "" beside a non-empty literal. Each has its own handle.
     # exit = a.len + b.len = 0 + 2 = 2.
@@ -133,7 +133,7 @@ FIXTURES = [
             "}\n"
         ),
         2,
-        5,
+        6,
     ),
 ]
 
@@ -193,7 +193,7 @@ def so_section() -> tuple[int, int] | None:
                 continue
             ph = _phdrs(elf)
             ok = len(ph) == expected_phdrs
-            if len(ph) == 5:
+            if len(ph) == 6:
                 p_type, p_flags, p_off, p_vaddr, _pp, _fsz, _msz, p_align = ph[4]
                 # R only (never RW/RX), at 0x800000, file offset congruent to the vaddr
                 ok = ok and p_type == 1 and p_flags == 4 and p_vaddr == 0x800000 and p_off % p_align == p_vaddr % p_align

@@ -51,13 +51,23 @@ pub fn run_fmt(paths: &[String], check: bool, diff: bool, stdin: bool, fix: bool
         }
     };
 
-    // x86-64 Linux stops here: the formatter written in MIND does the whole command.
-    if let Some(code) = mind_tool::run(paths, [check, diff, stdin, fix], &cfg) {
+    let mut text = Vec::new();
+    if stdin {
+        if let Err(e) = io::stdin().read_to_end(&mut text) {
+            eprintln!("error[fmt]: failed to read stdin: {e}");
+            return 1;
+        }
+    }
+
+    // x86-64 Linux stops here: the formatter written in MIND does the whole command. When it
+    // cannot, the code below does.
+    let given = stdin.then_some(&text[..]);
+    if let Some(code) = mind_tool::run(paths, [check, diff, stdin, fix], &cfg, given) {
         return code;
     }
 
     if stdin {
-        return run_stdin_mode(&cfg);
+        return run_stdin_mode(text, &cfg);
     }
 
     let files = match resolve_paths(paths) {
@@ -179,6 +189,7 @@ fn process_file(
     cfg: &MindcraftFormatConfig,
 ) -> Result<FileResult, String> {
     let src = fs::read_to_string(path).map_err(|e| format!("cannot read: {e}"))?;
+    mind_tool::check_kept(path)?;
 
     let formatted = format_source(&src, cfg).map_err(|e| format!("format error: {e}"))?;
 
@@ -204,12 +215,11 @@ fn process_file(
     Ok(FileResult::Written)
 }
 
-fn run_stdin_mode(cfg: &MindcraftFormatConfig) -> i32 {
-    let mut src = String::new();
-    if let Err(e) = io::stdin().read_to_string(&mut src) {
-        eprintln!("error[fmt]: failed to read stdin: {e}");
+fn run_stdin_mode(text: Vec<u8>, cfg: &MindcraftFormatConfig) -> i32 {
+    let Ok(src) = String::from_utf8(text) else {
+        eprintln!("error[fmt]: failed to read stdin: stream did not contain valid UTF-8");
         return 1;
-    }
+    };
 
     match format_source(&src, cfg) {
         Ok(formatted) => {

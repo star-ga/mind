@@ -27,7 +27,7 @@
 //! reaches std only through forwarders under the bare names it may call.
 
 #[path = "../project/std_link_set.rs"]
-mod std_link_set;
+pub(crate) mod std_link_set;
 
 use std::collections::{BTreeMap, BTreeSet};
 

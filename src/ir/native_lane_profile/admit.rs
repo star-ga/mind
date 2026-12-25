@@ -35,7 +35,13 @@ impl Source<'_> {
         if !self.callees.print {
             return reject("lane.source.print");
         }
-        let helpers = ["print", "printI64", "printNewline", "print_bytes"];
+        let helpers = [
+            "print",
+            "printI64",
+            "printU64",
+            "printNewline",
+            "print_bytes",
+        ];
         if helpers
             .iter()
             .any(|n| self.callees.user.contains_key(*n) || self.callees.externs.contains_key(*n))

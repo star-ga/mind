@@ -7,6 +7,8 @@ use crate::diagnostics::Diagnostic;
 use crate::eval::type_aliases::LocalTypeAliases;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod call_arity;
+
 type Signature = (CallConv, bool, Vec<TypeAnn>, Option<TypeAnn>);
 
 /// A source module owns one extern namespace: lowering hoists declarations
@@ -111,6 +113,10 @@ pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, errs: &mut Ve
     }
     refuse_by_value_structs(items, &aliases, (src, file), errs);
     check_bindings(items, (src, file), errs);
+    for (msg, span) in call_arity::wrong_calls(items, src) {
+        let code = super::CALL_ARITY_CODE;
+        errs.push(diag_from_span(src, file, msg, span, code));
+    }
     #[cfg(feature = "cross-module-imports")]
     refuse_non_primitive_imports(src, file, errs, &seen);
 }
@@ -173,12 +179,14 @@ fn refuse_by_value_structs(
     let mut repr_c = BTreeSet::new();
     for item in items {
         nerve_walk::walk(item, &mut |node| {
-            if let Node::StructDef { name, attrs, .. } = node
-                && attrs
+            if let Node::StructDef { name, attrs, .. } = node {
+                let is_c = |arg: &String| arg == "C";
+                if attrs
                     .iter()
-                    .any(|a| a.name == "repr" && a.args.iter().any(|arg| arg == "C"))
-            {
-                repr_c.insert(name.clone());
+                    .any(|a| a.name == "repr" && a.args.iter().any(is_c))
+                {
+                    repr_c.insert(name.clone());
+                }
             }
         });
     }
@@ -282,10 +290,10 @@ fn check_bindings(items: &[Node], (src, file): (&str, Option<&str>), errs: &mut 
             else {
                 return;
             };
-            if let ExternBinding::Library(name) = binding
-                && let Some(msg) = library_name_refusal(name)
-            {
-                refuse(msg, *span, EXTERN_BINDING_CODE);
+            if let ExternBinding::Library(name) = binding {
+                if let Some(msg) = library_name_refusal(name) {
+                    refuse(msg, *span, EXTERN_BINDING_CODE);
+                }
             }
             for f in fns {
                 if *binding == ExternBinding::Address && f.is_varargs {
@@ -307,16 +315,16 @@ fn check_bindings(items: &[Node], (src, file): (&str, Option<&str>), errs: &mut 
     }
     for item in items {
         nerve_walk::walk(item, &mut |node| {
-            if let Node::Call { callee, args, span } = node
-                && let Some(n) = address_arity.get(callee.as_str())
-                && args.len() != n + 1
-            {
-                let msg = format!(
-                    "`{callee}` is bound by address: a call passes the code address, then {n} \
-                     argument(s); got {} operand(s)",
-                    args.len()
-                );
-                refuse(msg, *span, super::CALL_ARITY_CODE);
+            if let Node::Call { callee, args, span } = node {
+                let arity = address_arity.get(callee.as_str());
+                if let Some(n) = arity.filter(|n| args.len() != **n + 1) {
+                    let msg = format!(
+                        "`{callee}` is bound by address: a call passes the code address, then {n} \
+                         argument(s); got {} operand(s)",
+                        args.len()
+                    );
+                    refuse(msg, *span, super::CALL_ARITY_CODE);
+                }
             }
         });
     }

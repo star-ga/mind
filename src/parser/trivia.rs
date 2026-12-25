@@ -20,6 +20,7 @@
 
 use std::borrow::Cow;
 
+use super::direction::refuse_controls;
 use super::source_scan::{Region, scan_regions};
 
 /// Classification of a trivia record.
@@ -81,17 +82,19 @@ pub(super) struct Code<'a> {
     /// bare text with a quote or a `/*`, or a `'` in braces. Empty in a source with no `//`. The
     /// parser must meet each one in such a field: see `P::parse_code`.
     pub(super) field_marks: Vec<usize>,
+    /// The refusal of a control character of the text direction (`direction.rs`).
+    pub(super) direction: Result<(), super::ParseError>,
 }
 
 impl<'a> Code<'a> {
     pub(super) fn new(input: &'a str) -> Self {
-        if input.contains("//") {
-            Self::scan(input, None)
-        } else {
-            Self {
-                text: Cow::Borrowed(input),
-                field_marks: Vec::new(),
-            }
+        if input.as_bytes().contains(&b'/') && input.contains("//") {
+            return Self::scan(input, None);
+        }
+        Self {
+            text: Cow::Borrowed(input),
+            field_marks: Vec::new(),
+            direction: refuse_controls(input),
         }
     }
 
@@ -137,6 +140,7 @@ impl<'a> Code<'a> {
         Self {
             text: Cow::Owned(text),
             field_marks,
+            direction: refuse_controls(input),
         }
     }
 }

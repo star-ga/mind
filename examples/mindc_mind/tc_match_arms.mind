@@ -1,0 +1,238 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The arms of a `match` and the start of a statement, for the token walks of the checker in
+// main.mind. PART RULE: intrinsics and other parts only.
+
+import std.vec;
+import nb_lex_kinds;
+import nb_parse_for_names;
+import nb_parse_ops;
+import nb_parse_words;
+import tc_expr_end;
+import tc_tok_steps;
+
+// ===== The arms of a `match` =====
+
+// The `=>` of the arm that starts at token i, or the `}` of the `match` when no arm starts
+// there: a walk never leaves the `match` in front of its end.
+pub fn tc_sf_find_fat(toks: Vec, n: i64, i: i64, src: i64) -> i64 {
+    if i + 1 >= n {
+        return n;
+    }
+    let k: i64 = tok_kind(toks, i);
+    if k == tk_eq() {
+        if tok_kind(toks, i + 1) == tk_gt() {
+            return i;
+        }
+    }
+    if for_closes(k) == 1 {
+        return i;
+    }
+    if for_nest(k) == 1 {
+        return tc_sf_find_fat(toks, n, tcx_group(toks, n, i, src), src);
+    }
+    if k == tk_unsupported() {
+        return tc_sf_find_fat(toks, n, tcx_text_end(toks, n, i, src), src);
+    }
+    tc_sf_find_fat(toks, n, i + 1, src)
+}
+
+// First guard `if` in the pattern region [i, fa), else fa (no guard).
+pub fn tc_sf_find_guard(toks: Vec, fa: i64, i: i64) -> i64 {
+    if i >= fa {
+        return fa;
+    }
+    if tok_kind(toks, i) == tk_kw_if() {
+        return i;
+    }
+    tc_sf_find_guard(toks, fa, i + 1)
+}
+
+// Optional arm-separating comma.
+pub fn tc_sf_skip_comma(toks: Vec, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return n;
+    }
+    if tok_kind(toks, i) == tk_comma() {
+        return i + 1;
+    }
+    i
+}
+
+// The token behind the body of a match arm that starts at token i: a block, `break`, `continue`,
+// `return` with its value, an assignment or an expression.
+pub fn tcma_body_end(toks: Vec, n: i64, i: i64, src: i64) -> i64 {
+    if tcx_at(toks, n, i, tk_lbrace()) == 1 {
+        return tcma_block_end(toks, n, tcx_group(toks, n, i, src), src);
+    }
+    if tcx_at(toks, n, i, tk_ident()) == 1 {
+        let lo: i64 = tok_lo(toks, i);
+        let hi: i64 = tok_hi(toks, i);
+        if is_ident_break(src, lo, hi) + is_ident_continue(src, lo, hi) > 0 {
+            return i + 1;
+        }
+        if is_ident_return(src, lo, hi) == 1 {
+            if tcx_new_line(toks, i + 1, src) == 1 {
+                return i + 1;
+            }
+            return tcx_expr_end(toks, n, i + 1, src, 0);
+        }
+    }
+    let e: i64 = tcx_expr_end(toks, n, i, src, 0);
+    let v: i64 = tcma_assigned(toks, n, e, src);
+    if v == e {
+        return e;
+    }
+    tcx_expr_end(toks, n, v, src, 0)
+}
+
+// The same for a body that starts with a block, which ends in front of token e. `0 => { 1 } - 1,`
+// goes on with the operator, and `-1 =>` or `-1 if` is the pattern of the next arm (the
+// reference takes an arm with no `,`).
+pub fn tcma_block_end(toks: Vec, n: i64, e: i64, src: i64) -> i64 {
+    if tcx_at(toks, n, e, tk_minus()) * tcx_at(toks, n, e + 1, tk_int()) == 1 {
+        if tcx_at(toks, n, e + 2, tk_kw_if()) == 1 {
+            return e;
+        }
+        if tcx_at(toks, n, e + 2, tk_eq()) * tcx_at(toks, n, e + 3, tk_gt()) == 1 {
+            return e;
+        }
+    }
+    tcx_infix(toks, n, tcx_trail(toks, n, e, src, 0), src, 0)
+}
+
+// The value behind the `=` or the `+=` at token e, or e when no assignment stands there.
+pub fn tcma_assigned(toks: Vec, n: i64, e: i64, src: i64) -> i64 {
+    if e + 2 >= n {
+        return e;
+    }
+    if tcx_new_line(toks, e, src) == 1 {
+        return e;
+    }
+    if tcx_compound(toks, e) == 1 {
+        return e + 2;
+    }
+    if tok_kind(toks, e) != tk_eq() {
+        return e;
+    }
+    if tok_kind(toks, e + 1) == tk_gt() {
+        return e;
+    }
+    e + 1
+}
+
+// ===== A word as the body of an arm =====
+
+// 1 iff token p is the first one of the body of an arm: the `=>` stands in front of it. The lexer
+// gives `=` and `>`; a comparison (`a > b`) and the arrow of a result type have no `=` there.
+pub fn tc_ui_is_arm_body(toks: Vec, p: i64) -> i64 {
+    if p < 2 {
+        return 0;
+    }
+    if tok_kind(toks, p - 1) != tk_gt() {
+        return 0;
+    }
+    if tok_kind(toks, p - 2) != tk_eq() {
+        return 0;
+    }
+    if tok_hi(toks, p - 2) == tok_lo(toks, p - 1) {
+        return 1;
+    }
+    0
+}
+
+// 1 for `break`, `continue` and `return`: they open a statement also as the body of an arm. In
+// each other place of an operand they are names.
+pub fn tc_ui_is_divergent_kw(src: i64, lo: i64, hi: i64) -> i64 {
+    is_ident_break(src, lo, hi) + is_ident_continue(src, lo, hi) + is_ident_return(src, lo, hi)
+}
+
+// 1 iff the word at token p is a plain name because the body of an arm starts there. An arm has no
+// statement keywords but the three above (parse_match_arm_body): `if`, `match`, `region` and a
+// loop with its body open a form, and `_ => loop = 5` or `_ => use = 5` writes a name.
+pub fn tcma_names(toks: Vec, n: i64, p: i64, src: i64) -> i64 {
+    if tc_ui_is_arm_body(toks, p) == 0 {
+        return 0;
+    }
+    let k: i64 = tok_kind(toks, p);
+    if k == tk_kw_if() {
+        return 0;
+    }
+    if tcx_is_name(k) == 0 {
+        return 0;
+    }
+    if tc_ui_is_divergent_kw(src, tok_lo(toks, p), tok_hi(toks, p)) == 1 {
+        return 0;
+    }
+    1 - tcx_has_body(toks, n, p, src, 0)
+}
+
+// ===== The start of a statement =====
+
+// 1 iff token p starts a statement: behind `{`, `}` or `;`, behind the `=>` of an arm, or on a
+// new line behind a token that can end one. In front of a `,`, a `(` or an operator the line
+// end is no end: `f(x,` with `g = 2)` on the next line has a named argument there.
+pub fn tc_ua_stmt_start(toks: Vec, p: i64, src: i64) -> i64 {
+    let pk: i64 = tok_kind(toks, p - 1);
+    if (pk - tk_lbrace()) * (pk - tk_rbrace()) * (pk - tk_semi()) == 0 {
+        return 1;
+    }
+    if pk == tk_gt() {
+        if p >= 2 {
+            if tok_kind(toks, p - 2) == tk_eq() {
+                return 1;
+            }
+        }
+    }
+    tcx_new_line(toks, p, src) * (1 - tcma_goes_on(toks, p - 1, src))
+}
+
+// 1 iff the form that holds token i goes on behind it in each case.
+pub fn tcma_goes_on(toks: Vec, i: i64, src: i64) -> i64 {
+    let k: i64 = tok_kind(toks, i);
+    if infix_prec(k) > 0 {
+        return 1;
+    }
+    if for_nest(k) == 1 {
+        return 1;
+    }
+    if (k - tk_eq()) * (k - tk_comma()) * (k - tk_colon()) * (k - tk_dot()) == 0 {
+        return 1;
+    }
+    if (k - tk_arrow()) * (k - tk_bang()) * (k - tk_kw_let()) == 0 {
+        return 1;
+    }
+    if k != tk_ident() {
+        return 0;
+    }
+    if i == 0 {
+        return 0;
+    }
+    if tok_kind(toks, i - 1) != tk_kw_let() {
+        return 0;
+    }
+    is_ident_mut(src, tok_lo(toks, i), tok_hi(toks, i))
+}
+
+// `let [mut]` — index of the bound-name region start (D1 tc_dn_let_arm rule).
+pub fn tc_sf_let_skip_mut(toks: Vec, n: i64, s: i64, src: i64) -> i64 {
+    if s + 1 < n {
+        if tok_kind(toks, s) == tk_ident() {
+            if tok_kind(toks, s + 1) == tk_ident() {
+                if tc_dn_is_mut(src, tok_lo(toks, s), tok_hi(toks, s)) == 1 {
+                    return s + 1;
+                }
+            }
+            if tc_sf_kw_bindable(tok_kind(toks, s + 1)) == 1 {
+                // `let mut use = 5` — the bound name is a folded keyword
+                // token, so `mut` must still be skipped, not bound.
+                if tc_dn_is_mut(src, tok_lo(toks, s), tok_hi(toks, s)) == 1 {
+                    return s + 1;
+                }
+            }
+        }
+    }
+    s
+}

@@ -109,7 +109,7 @@ use std::collections::HashMap;
 
 use crate::ast::{Node, TypeAnn};
 
-use super::{EvalError, Value};
+use super::{EvalError, Value, float_ops::declared_f32, float_ops::holds_f32};
 
 // ---------------------------------------------------------------------------
 // The evaluator's ONE narrow-width table, and the materialisation it drives.
@@ -216,9 +216,8 @@ pub(crate) fn narrow_kind(ty: &TypeAnn) -> Option<NarrowScalar> {
     resolve_named_alias(ty)
 }
 
-/// A `Named` annotation may be a module-local `type` alias OF a narrow scalar,
-/// so resolve it before giving up. `lower.rs::collect_signatures` resolves
-/// aliases the same way before a signature reaches the ABI mapper.
+/// A `Named` annotation may be a `type` alias OF a narrow scalar, so resolve it before giving
+/// up, as `lower.rs::collect_signatures` does before a signature reaches the ABI mapper.
 #[cfg(feature = "std-surface")]
 fn resolve_named_alias(ty: &TypeAnn) -> Option<NarrowScalar> {
     match ty {
@@ -278,7 +277,7 @@ pub(crate) fn narrow(
     name: &str,
 ) -> Result<Value, EvalError> {
     let Some(kind) = narrow_kind(ty) else {
-        return Ok(super::float_ops::declared_f32(ty, value));
+        return super::enum_cmp::in_place(ty, declared_f32(ty, value));
     };
     narrow_with(kind, value, what, name)
 }
@@ -494,13 +493,13 @@ pub(crate) fn install_struct_defs(items: &[Node]) -> StructDefsGuard {
         if let Node::StructDef { name, fields, .. } = item {
             let mut narrow_fields: HashMap<String, TypeAnn> = HashMap::new();
             for f in fields {
-                if type_needs_narrowing(&f.ty) {
+                if type_needs_narrowing(&f.ty) || holds_f32(&f.ty) {
                     narrow_fields.insert(f.name.clone(), f.ty.clone());
                 }
             }
-            if !narrow_fields.is_empty() {
-                // Last definition wins, matching the fn table; a module's own
-                // duplicate `StructDef` is a checker concern, not this layer's.
+            if narrow_fields.is_empty() {
+                schema.remove(name);
+            } else {
                 schema.insert(name.clone(), narrow_fields);
             }
         }
@@ -543,7 +542,7 @@ pub(crate) fn narrow_struct_field(
             return Ok(value);
         }
         match schema.get(struct_name).and_then(|f| f.get(field)) {
-            Some(ty) => narrow_field_value(ty, value, struct_name, field),
+            Some(t) => narrow_field_value(t, declared_f32(t, value), struct_name, field),
             None => Ok(value),
         }
     })

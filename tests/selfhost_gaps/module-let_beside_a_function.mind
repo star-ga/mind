@@ -1,0 +1,4 @@
+let g = 4
+fn f(k: i64) -> i64 {
+    return k;
+}

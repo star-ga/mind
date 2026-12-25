@@ -12,7 +12,8 @@
 //! names. This file holds what they do not: the three emit routes (`--emit-obj`,
 //! `--emit-shared`, `--emit-evidence`) for each name, a call through a sibling
 //! project module, and the entry compile of `std/cpu_affinity.mind`, whose calls
-//! into the wrapper module no longer sit beside an `extern` block.
+//! into the wrapper module no longer sit beside an `extern` block. The last test
+//! holds the call rules of the evidence label, one program for each form.
 //!
 //! The veto runs on the lowered entry before any emission backend is consulted,
 //! so this gate needs no MLIR tool. With the flag the object and shared-library
@@ -148,7 +149,7 @@ fn a_local_binding_named_like_a_wrapper_is_still_deterministic() {
         assert!(ok, "a local `{name}` was refused\n{text}");
         let (ok, text) = mindc_in(&dir, &["verify", "--require-deterministic", &ev]);
         assert!(
-            ok && text.contains("determinism:      deterministic"),
+            common::label_is_deterministic(ok, &text),
             "the evidence of a local `{name}` is not deterministic\n{text}"
         );
     }
@@ -297,4 +298,80 @@ fn the_mask_module_entry_is_refused_through_its_wrappers() {
         !text.contains("error[determinism]"),
         "--allow-nondeterministic did not authorise std/cpu_affinity.mind\n{text}"
     );
+}
+
+/// The call rules of the evidence label, one program for each form
+/// (`fixtures/evidence_call_rules*.txt`, a section for each rule): whose code a call
+/// reaches, the index of an argument read, a read of a file or a descriptor, an
+/// imported function that the body holds no trace of, and the body of a std function. A label that is stricter than
+/// the veto leaves the build alone: no route but the evidence says a word about it.
+#[test]
+fn every_call_rule_gives_its_label_and_leaves_the_build_alone() {
+    let mut ran = std::collections::BTreeMap::<&str, usize>::new();
+    let mut wrong = Vec::new();
+    let texts = [
+        include_str!("fixtures/evidence_call_rules.txt"),
+        include_str!("fixtures/evidence_call_rules_imports.txt"),
+        include_str!("fixtures/evidence_call_rules_std.txt"),
+    ];
+    let cases = texts.iter().flat_map(|text| text.split("\n== ").skip(1));
+    for case in cases {
+        let mut parts = case.split("\n-- ");
+        let (tag, want) = parts.next().unwrap().trim().split_once(" | ").unwrap();
+        let files: Vec<(&str, String)> = parts
+            .map(|file| {
+                let (name, text) = file.split_once('\n').unwrap();
+                let lines = text.lines().filter(|line| !line.starts_with("# "));
+                (name, lines.map(|line| format!("{line}\n")).collect())
+            })
+            .collect();
+        let files: Vec<(&str, &str)> = files.iter().map(|(n, t)| (*n, t.as_str())).collect();
+        let dir = sibling_project(&format!("rule_{tag}"), &files[1..]);
+        common::scratch_src_in(&dir, files[0].0, files[0].1);
+        let emit = ["main.mind", "--emit-evidence", "x.ev"];
+        let (mut ok, mut out) = mindc_in(&dir, &emit);
+        if want == "vetoed" {
+            assert!(!ok && out.contains("error[determinism]"), "{tag}\n{out}");
+        } else {
+            assert!(!out.contains("error[determinism]"), "{tag}\n{out}");
+        }
+        if want == "vetoed" || want == "refused" {
+            assert!(!dir.join("x.ev").exists(), "{tag}: a file was written");
+            let args = [emit[0], emit[1], emit[2], "--allow-nondeterministic"];
+            (ok, out) = mindc_in(&dir, &args);
+        }
+        if want == "refused" {
+            assert!(!ok && out.contains("error[emit-evidence]"), "{tag}\n{out}");
+            assert!(!dir.join("x.ev").exists(), "{tag}: a file was written");
+        } else {
+            assert!(ok, "{tag}: no evidence\n{out}");
+            let (ok, out) = mindc_in(&dir, &["verify", "--require-deterministic", "x.ev"]);
+            let as_wanted = match want {
+                "deterministic" => common::label_is_deterministic(ok, &out),
+                "place" => common::only_a_place_is_open(ok, &out),
+                _ => !ok && out.contains("determinism:      nondeterministic\n"),
+            };
+            if !as_wanted {
+                wrong.push(format!("{tag}: want {want}\n{out}"));
+            }
+        }
+        if want == "nondeterministic" {
+            let (_, out) = mindc_in(&dir, &["main.mind", "--emit-obj", "x.o"]);
+            assert!(
+                !out.contains("error[determinism]"),
+                "{tag}: the build\n{out}"
+            );
+        }
+        *ran.entry(want).or_default() += 1;
+    }
+    println!("evidence call rules: {ran:?}");
+    assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    let want = [
+        ("deterministic", 13),
+        ("nondeterministic", 57),
+        ("place", 12),
+        ("refused", 4),
+        ("vetoed", 4),
+    ];
+    assert_eq!(ran.into_iter().collect::<Vec<_>>(), want);
 }

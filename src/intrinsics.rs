@@ -4,26 +4,9 @@
 //! with a canonical contract additionally own the logical spelling, result
 //! policy, effect, offset policy, and backend profiles used for admission.
 //!
-//! ## Why the determinism verdict lives HERE, beside the arity
-//!
-//! It used to live in two hand-maintained parallel arrays — one in
-//! `crate::ir::evidence` (the IR-side classifier that decides what the
-//! RFC 0016 evidence chain ATTESTS) and one in [`crate::type_checker`] (the
-//! AST-side classifier behind the `#[deterministic]` call-graph check) — each
-//! carrying a comment asking the next author to keep it in sync with the other.
-//! They drifted identically: the whole `__mind_nerve_rt_*` host surface (clock /
-//! stdin / file / entropy / getenv), registered for emission in this very table,
-//! was added to the registry and to NEITHER classifier. A three-line program
-//! whose `main` returned `__mind_nerve_rt_monotonic_ns()` therefore compiled
-//! with the determinism-by-default gate silent, emitted an evidence artifact
-//! attesting `determinism: deterministic`, and PASSED
-//! `mindc verify --require-deterministic` — the one consumer gate documented as
-//! fail-closed. An attestation that can be made to lie is worse than none.
-//!
-//! Re-deriving the label from the hashed mic@3 body (the Risk-2 fix in
-//! `mindc verify`) does not help when the classifier the derivation runs is
-//! itself incomplete. So the classification is now data on the registry row,
-//! with two structural consequences, both deliberate:
+//! The determinism verdict is data on the same row, and both classifiers read it: the
+//! IR side (what the RFC 0016 evidence chain attests) and the AST side (the
+//! `#[deterministic]` call-graph check). Two consequences, both deliberate:
 //!
 //! 1. Adding a registry entry is a COMPILE ERROR until its [`Det`] is supplied.
 //!    There is no default and no blanket `__mind_*` rule ahead of the table, so
@@ -41,11 +24,10 @@
 /// artifact for it unless `--allow-nondeterministic` authorises the build (the
 /// flag authorises the build, never the label).
 ///
-/// The line is drawn at *can two runs of this program, on the same declared
-/// inputs, disagree?* — NOT at *does this touch the OS*. Over-tainting is as
-/// dishonest as under-tainting: taint `__mind_alloc` or `__mind_read` and every
-/// std-surface program — mindc's own self-hosted build included — is attested
-/// `nondeterministic`, which tells a consumer nothing.
+/// The line is drawn at *can two runs of this program, with the same arguments,
+/// disagree?* — NOT at *does this touch the OS*: taint `__mind_alloc` and every
+/// std-surface program is attested `nondeterministic`, which tells a consumer
+/// nothing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Det {
     /// Pure with respect to declared inputs: same program, same inputs, same
@@ -56,6 +38,20 @@ pub(crate) enum Det {
     /// or monotonic clock, OS entropy, the environment block, the stdin stream,
     /// host CPU-feature state.
     World,
+    /// The result depends on something the artifact does not hold: the bytes behind
+    /// a path or a descriptor, a slot outside of the argument vector, or code that
+    /// neither the compiler nor its runtime supplies. The evidence says
+    /// `nondeterministic`; the build veto ([`callee_is_nondeterministic`]) does not name it.
+    Open,
+}
+impl IntrinsicEffect {
+    /// The class of a frozen contract row, read off its effect.
+    pub(crate) const fn det(self) -> Det {
+        match self {
+            Self::Argv | Self::OpenReadOnly | Self::FdRead => Det::Open,
+            _ => Det::Pure,
+        }
+    }
 }
 pub(crate) use crate::intrinsic_contract::{
     FIVE_I64, FOUR_I64, IntrinsicContract, IntrinsicEffect, IntrinsicImplementation,
@@ -86,28 +82,28 @@ pub(crate) const STD_SURFACE_INTRINSICS: &[IntrinsicSpec] = &[
     IntrinsicSpec::legacy("__mind_blas_matmul_rmajor_i16_v", 5, Det::Pure),
     IntrinsicSpec::legacy("__mind_blas_matmul_rmajor_q16_v", 5, Det::Pure),
     IntrinsicSpec::legacy("__mind_blas_matmul_mm_i8_v", 6, Det::Pure),
-    IntrinsicSpec::legacy("__mind_blas_matmul_mm_i8_mt_v", 6, Det::Pure),
+    IntrinsicSpec::legacy("__mind_blas_matmul_mm_i8_mt_v", 6, Det::Open),
     IntrinsicSpec::legacy("__mind_blas_matmul_mm_q16_v", 6, Det::Pure),
     IntrinsicSpec::legacy("__mind_blas_matmul_mm_q16_mt_v", 6, Det::Pure),
     IntrinsicSpec::legacy("__mind_blas_gemv_q16_mt", 5, Det::Pure),
-    IntrinsicSpec::legacy("__mind_nerve_blas_attnv_q16_i64", 6, Det::Pure),
-    IntrinsicSpec::legacy("__mind_nerve_blas_dot_q16_i64", 3, Det::Pure),
-    IntrinsicSpec::legacy("__mind_nerve_blas_matmul_q16_i64", 6, Det::Pure),
-    IntrinsicSpec::legacy("__mind_nerve_blas_matmul_score_q16_i64", 5, Det::Pure),
-    IntrinsicSpec::legacy("__mind_nerve_blas_qkt_q16_i64", 6, Det::Pure),
-    IntrinsicSpec::legacy("__mind_nerve_lut_exp_h", 0, Det::Pure),
-    IntrinsicSpec::legacy("__mind_nerve_lut_recip_h", 0, Det::Pure),
-    IntrinsicSpec::legacy("__mind_nerve_lut_rsqrt_h", 0, Det::Pure),
-    IntrinsicSpec::legacy("__mind_nerve_lut_tanh_h", 0, Det::Pure),
-    IntrinsicSpec::legacy("__mind_nerve_rt_exit", 1, Det::Pure),
-    IntrinsicSpec::legacy("__mind_nerve_rt_file_size", 2, Det::Pure),
+    IntrinsicSpec::legacy("__mind_nerve_blas_attnv_q16_i64", 6, Det::Open),
+    IntrinsicSpec::legacy("__mind_nerve_blas_dot_q16_i64", 3, Det::Open),
+    IntrinsicSpec::legacy("__mind_nerve_blas_matmul_q16_i64", 6, Det::Open),
+    IntrinsicSpec::legacy("__mind_nerve_blas_matmul_score_q16_i64", 5, Det::Open),
+    IntrinsicSpec::legacy("__mind_nerve_blas_qkt_q16_i64", 6, Det::Open),
+    IntrinsicSpec::legacy("__mind_nerve_lut_exp_h", 0, Det::Open),
+    IntrinsicSpec::legacy("__mind_nerve_lut_recip_h", 0, Det::Open),
+    IntrinsicSpec::legacy("__mind_nerve_lut_rsqrt_h", 0, Det::Open),
+    IntrinsicSpec::legacy("__mind_nerve_lut_tanh_h", 0, Det::Open),
+    IntrinsicSpec::legacy("__mind_nerve_rt_exit", 1, Det::Open),
+    IntrinsicSpec::legacy("__mind_nerve_rt_file_size", 2, Det::Open),
     IntrinsicSpec::legacy("__mind_nerve_rt_getenv", 4, Det::World),
     IntrinsicSpec::legacy("__mind_nerve_rt_monotonic_ns", 0, Det::World),
     IntrinsicSpec::legacy("__mind_nerve_rt_os_entropy", 2, Det::World),
-    IntrinsicSpec::legacy("__mind_nerve_rt_read_file", 4, Det::Pure),
+    IntrinsicSpec::legacy("__mind_nerve_rt_read_file", 4, Det::Open),
     IntrinsicSpec::legacy("__mind_nerve_rt_read_stdin", 2, Det::World),
-    IntrinsicSpec::legacy("__mind_nerve_rt_write_stderr", 2, Det::Pure),
-    IntrinsicSpec::legacy("__mind_nerve_rt_write_stdout", 2, Det::Pure),
+    IntrinsicSpec::legacy("__mind_nerve_rt_write_stderr", 2, Det::Open),
+    IntrinsicSpec::legacy("__mind_nerve_rt_write_stdout", 2, Det::Open),
     IntrinsicSpec::legacy("__mind_bits_to_f64", 1, Det::Pure),
     IntrinsicSpec::legacy("__mind_conv_f64", 1, Det::Pure),
     IntrinsicSpec::legacy("__mind_f64_to_bits", 1, Det::Pure),
@@ -462,10 +458,9 @@ pub(crate) const STD_SURFACE_INTRINSICS: &[IntrinsicSpec] = &[
     IntrinsicSpec::frozen_native_only("__mind_ymm_vpsrlq_i64x4_r", "ymm_vpsrlq_i64x4_r", THREE_I64, IntrinsicResult::DiscardOnly, IntrinsicEffect::YmmMemory { reads: 0, writes: 0 }, IntrinsicOffsetPolicy::Any, 98),
     IntrinsicSpec::frozen_native_only("__mind_ymm_vpsllq_i64x4_r", "ymm_vpsllq_i64x4_r", THREE_I64, IntrinsicResult::DiscardOnly, IntrinsicEffect::YmmMemory { reads: 0, writes: 0 }, IntrinsicOffsetPolicy::Any, 99),
     // --- end rows: ymm_bank ---
-    // `c.byte()` — the byte (low 8 bits) of a char/int receiver. The method-call
-    // type-check validates it as a 1-arg call `byte(recv)`; lowering desugars it
-    // to `recv & 0xFF` (see the MethodCall arm in eval/lower.rs). mind-flow's
-    // lexer relies on it (`'0'.byte()`).
+    // `c.byte()` — the byte (low 8 bits) of a char/int receiver, desugared to
+    // `recv & 0xFF`. A row for the type check only: no call of it stays in the IR,
+    // so `intrinsic_determinism` reads a call named `byte` as an ordinary function.
     IntrinsicSpec::legacy("byte", 1, Det::Pure),
 ];
 // deferred: the raw-memory intrinsics `__mind_load_i{8,16,32,64}` /
@@ -490,33 +485,12 @@ pub(crate) const STD_SURFACE_INTRINSICS: &[IntrinsicSpec] = &[
 // (The argument carried a third reason while the verdict lived in two arrays:
 // that tainting here would contradict the AST-side classifier and diverge the
 // layers. It is moot now that both layers read this one row.)
-// deferred: FILE reads — `__mind_read` (name-level row; its per-call-site
-// descriptor rule is below), `__mind_nerve_rt_read_file`,
-// `__mind_nerve_rt_file_size` — are classified `Det::Pure` while the STDIN read
-// `__mind_nerve_rt_read_stdin` is `Det::World`. The line is drawn where the
-// classifier can name the input: a file read takes a path/fd the program itself
-// supplies, so the content is in principle a DECLARED input the evidence chain
-// could bind (content-hash it as an input link, RFC 0016 §4); a stdin stream is
-// unnamed and unaddressable, which is why the pre-existing `read_line` /
-// `read_input` source-level builtins were already tainted and why this keeps
-// them so. The consequence of the other choice decided it: `__mind_read` is what
-// `examples/mindc_mind/main.mind` (the self-hosted compiler) and `std.fs` /
-// `std.io` use to read source files, so tainting it attests mindc's own output —
-// and every file-processing program — as `nondeterministic`, the over-taint
-// failure mode described on `Det`. Residual risk, stated plainly: a program that
-// reads a file whose content changes between runs is attested `deterministic`
-// today. Upgrade path: hash declared file inputs into the evidence chain as
-// input links and taint only reads that cannot be bound to one.
-//
-// UPDATE — the STDIN half of that line is no longer left to the name. `__mind_read`
-// is the same symbol for both channels, so `Det::Pure` on the row let
-// `__mind_read(0, …)` (a raw stdin read, and what `std.io`'s
-// `read_stdin_bytes` / `file_read(stdin(), …)` lower to) attest
-// `determinism: deterministic`. The descriptor is an IR operand, so the verdict is
-// now taken at the CALL SITE — `fd_dependent_read_arg` / `read_fd_is_world` here,
-// the proof that `args[0]` is a known constant in `crate::ir::evidence`. What is
-// still deferred is only the FILE half quoted above: a read from a proven
-// non-standard descriptor stays `Pure`.
+// A read is `Det::Open` for every path and descriptor: the bytes are not in the
+// artifact, so two runs can disagree. The build veto is narrower and is taken at the
+// call site (`fd_dependent_read_arg` / `read_fd_is_world`): it names a read from a
+// standard stream or from a descriptor that is not proven constant.
+// deferred: a read whose bytes the evidence chain binds as an input link (content
+// hash, RFC 0016 §4) could be deterministic; no such link exists yet.
 /// Non-registry symbols that read the world: `__mind_*` exports of the runtime
 /// shim (E2024 stops a source call today only by accident, so the verdict is
 /// argued here before one is registered), the libc/POSIX symbols the shipped std
@@ -577,7 +551,7 @@ const UNREGISTERED_WORLD_INTRINSICS: &[&str] = &[
     "stat",
     "lstat",
     // Kernel-assigned identifiers handed back through an out-buffer. The dead
-    // return is a trap: `let _ = getsockname(...)` at std/net.mind:105-117 still
+    // return is a trap: `let _ = getsockname(...)` in std/net.mind net_getsockname_port still
     // yields a kernel-chosen ephemeral port via the buffer.
     "getsockname",
     "socket",
@@ -586,18 +560,18 @@ const UNREGISTERED_WORLD_INTRINSICS: &[&str] = &[
     "ioctl",   // device state
     "fork",    // returns a pid, and diverges the process
     "waitpid", // child scheduling outcome
+    "waitid",  // the same, without collecting the child (std.process)
 ];
 /// Non-registry `__mind_*` symbols that are pure with respect to declared inputs.
 /// Enumerated rather than covered by a blanket `__mind_*` rule: the blanket rule
 /// is exactly what admitted the `__mind_nerve_rt_*` clock and entropy calls as
 /// deterministic (see the module docs).
 const UNREGISTERED_PURE_INTRINSICS: &[&str] = &[
-    // `__mind_argc` and `__mind_argv` have exact contract rows above in both
-    // profiles: the MLIR path calls the runtime-support pair, which keeps the
-    // native semantics (argv[i] read without a bounds check).
-    // Aborts, bounds traps, allocator, generation-checked handles, region
-    // bookkeeping: effects and arena addresses, not varying results — the `__mind_load/store` `deferred:` above carries the
-    // full argument for the allocator family.
+    // `__mind_argc` and `__mind_argv` have exact contract rows above in both profiles: the MLIR
+    // path calls the runtime-support pair, which keeps the native argv[i] read with no bounds check.
+    // Aborts, bounds traps, allocator, generation-checked handles, region bookkeeping and
+    // `__mind_string_record` (a new record with the fields of its argument): effects and arena
+    // addresses, not varying results; the `__mind_load/store` `deferred:` above has the argument.
     "__mind_calloc",
     "__mind_gen_alloc",
     "__mind_gen_deref",
@@ -606,6 +580,7 @@ const UNREGISTERED_PURE_INTRINSICS: &[&str] = &[
     "__mind_region_enter",
     "__mind_region_exit",
     "__mind_region_track",
+    "__mind_string_record",
 ];
 /// Bare non-deterministic SOURCE-level builtin names — PRNG draws that read
 /// hidden generator state, and wall-clock / stdin reads. A compiled module that
@@ -676,7 +651,7 @@ pub(crate) const NONDETERMINISTIC_BUILTINS: &[&str] = &[
 pub(crate) fn intrinsic_determinism(name: &str) -> Option<Det> {
     if let Some(spec) = STD_SURFACE_INTRINSICS
         .iter()
-        .find(|spec| spec.physical_name == name)
+        .find(|spec| spec.physical_name == name && name != "byte")
     {
         return Some(spec.det);
     }
@@ -711,19 +686,10 @@ pub(crate) fn callee_is_nondeterministic(callee: &str) -> bool {
 // CALL-SITE classification: intrinsics whose determinism depends on an ARGUMENT
 // ---------------------------------------------------------------------------
 //
-// `callee_is_nondeterministic` above answers by NAME. For `__mind_read` the name
-// is not enough: the SAME symbol reads a file the program opened (a declared
-// input) and reads the stdin stream (world input). Classifying it by name alone
-// was a hole in the attestation — `fn main() -> i64 { __mind_read(0, buf, 1, -1) }`
-// (or, identically, `std.io`'s `file_read(stdin(), …)`) piped its stdin byte into
-// the process exit code and STILL emitted an artifact attesting
-// `determinism: deterministic` that passed `mindc verify --require-deterministic`.
-//
-// The descriptor is statically visible at the call site — it is `args[0]` of the
-// `Instr::Call` — so the verdict is decided there, by the IR-side classifier in
-// `crate::ir::evidence`, using the two predicates below. This module owns the
-// POLICY (which intrinsic, which argument, which descriptors are world); the IR
-// module owns the ANALYSIS (proving what `args[0]` holds).
+// `callee_is_nondeterministic` above answers by NAME. For `__mind_read` the build
+// veto needs the descriptor, `args[0]` of the call: this module owns the POLICY
+// (which intrinsic, which argument, which descriptors), `crate::ir::evidence` owns
+// the ANALYSIS (proving what `args[0]` holds).
 /// The POSIX standard-stream descriptors. These three are supplied by whoever
 /// INVOKES the artifact — the artifact neither names nor opens them — so their
 /// contents are not a declared input and two runs can disagree. `0` is the case
@@ -745,24 +711,11 @@ pub(crate) fn fd_dependent_read_arg(callee: &str) -> Option<usize> {
     // that makes the RESULT vary (the line `Det` draws).
     (tail == "__mind_read").then_some(0)
 }
-/// Whether a read from the descriptor `fd` is a world-input.
+/// Whether the build veto names a read from the descriptor `fd`.
 ///
-/// `fd` is the value the call site was PROVEN to pass. An UNPROVEN descriptor is
-/// not this function's business — the IR-side classifier fails closed on it
-/// (an unprovable descriptor can be `0`, so it may not be attested
-/// deterministic); this predicate only decides the proven case.
-///
-/// deferred: a proven non-standard descriptor (`__mind_read(3, …)`) is admitted
-/// as deterministic here, and it is NOT strictly a declared input — a hardcoded
-/// `3` names an inherited slot in the process descriptor table just as `0` does,
-/// it is merely one no runtime in this tree ever hands a program. Admitting it
-/// keeps the line where the file-read `deferred:` block above draws it (a
-/// descriptor the program itself supplies is in principle bindable as an input
-/// link) instead of collapsing `__mind_read` to unconditional `World`, which is
-/// the over-taint failure mode `Det` documents. Upgrade path: descriptor
-/// PROVENANCE — prove the descriptor is the result of a `__mind_open` on a path
-/// that the evidence chain content-hashes as an input link (RFC 0016 §4), and
-/// admit only that case, tainting every other proven constant too.
+/// `fd` is the value the call site was PROVEN to pass; an unproven descriptor can
+/// be `0` and fails closed in the IR-side classifier. This is the VETO's question:
+/// the evidence says `nondeterministic` for a read from any descriptor.
 pub(crate) fn read_fd_is_world(fd: i64) -> bool {
     INHERITED_STREAM_FDS.contains(&fd)
 }

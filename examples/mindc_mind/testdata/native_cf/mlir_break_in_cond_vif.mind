@@ -1,10 +1,8 @@
-// A `break` inside a value-if that sits in an if condition inside a loop. The
-// native backend lowers it; the MLIR backend refuses to build it ("break/
-// continue outside a loop"), so this fixture is native-only.
+// A `break` inside a value-if that sits in an if condition inside a loop. Both
+// backends build it and must give the same value and bytes on stdout.
 // expect: exit=8
 // stdout: BCD
 // note: 2
-// mlir: nobuild
 fn out(v: i64) -> i64 {
     let p: i64 = __mind_alloc(8);
     __mind_store_i8(p, 65 + (v % 26 + 26) % 26);

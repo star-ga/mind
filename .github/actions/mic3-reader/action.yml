@@ -14,7 +14,7 @@ runs:
       working-directory: ${{ github.workspace }}
       run: |
         set -euo pipefail
-        VECTORS=613; FLOOR=600; REFUSED=300
+        VECTORS=621; FLOOR=600; REFUSED=300
         M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mic3-reader"
         rm -rf "$W"; mkdir -p "$W"; cp -r tools/mic3_reader "$W/src"
         for b in native mlir; do

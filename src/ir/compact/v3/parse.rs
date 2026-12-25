@@ -18,7 +18,7 @@ use std::io::{Cursor, Read};
 
 use crate::ir::{IRModule, IndexSpec, Instr, SliceSpec, ValueId};
 use crate::types::ShapeDim;
-use crate::types::intern::intern_str;
+use crate::types::intern::try_intern_str;
 
 #[cfg(feature = "std-surface")]
 use super::MIC3_VERSION_CONST_STR;
@@ -108,17 +108,11 @@ fn bounded_cap(n: usize, limit: usize) -> usize {
 /// one load-bearing way: the `Vec::with_capacity` reservation is held **live**
 /// across the recursive `decode_instr` calls that fill it. A per-frame
 /// reservation of `bounded_cap(_, limit)` (up to the whole 10 MiB input) held
-/// across up to `MAX_MIC3_DEPTH` (256) nested frames is an allocation-
-/// amplification bomb: a ~KB crafted nest of empty-but-hugely-declared bodies
-/// drives 256 × `limit` × `size_of::<Instr>()` of `Vec<Instr>` reservations —
-/// hundreds of GB, a SIGABRT on an untrusted artifact. `decode_instr` is
-/// generic over `R: Read`, so the Cursor-`position()` remaining-bytes bound used
-/// in the MAP parser is unavailable here; instead we cap the *reservation* (not
-/// the loop, which still validates every element against the wire and errors
-/// when bytes run out). The loop pushes element-by-element, so under-reserving
-/// is free — a genuinely large body just reallocates geometrically as it
-/// decodes. Byte-neutral: the parsed `IRModule` and its re-emission are
-/// identical.
+/// across up to `MAX_MIC3_DEPTH` (256) nested frames is an allocation bomb
+/// (hundreds of GB, a SIGABRT). The recursive TypeAnn containers use it too.
+/// It caps the *reservation*, not the loop, which validates every element and
+/// errors when bytes run out; a large body reallocates geometrically.
+/// Byte-neutral: the parsed `IRModule` and its re-emission are identical.
 const RECURSIVE_BODY_RESERVE_CAP: usize = 64;
 
 #[inline]
@@ -189,20 +183,24 @@ fn read_string<R: Read>(r: &mut R, strings: &[String]) -> Result<String, Mic3Err
             strings.len()
         )
     })?;
-    // H2: charge the clone against this parse's decode budget. A crafted
-    // artifact that references a large table entry many times is rejected here
-    // before it can amplify a bounded input into unbounded retained heap.
-    DECODE_BUDGET.with(|b| match b.get().checked_sub(s.len()) {
+    // H2: charge the clone, so a table entry referenced many times cannot
+    // amplify a bounded input into unbounded retained heap.
+    charge_decode(s.len())?;
+    Ok(s)
+}
+
+/// Charge `bytes` of decoded output against this parse's budget (H2): string
+/// clones and, per record, one `Instr` (a 2-byte record is a 152-byte node).
+fn charge_decode(bytes: usize) -> Result<(), Mic3Error> {
+    DECODE_BUDGET.with(|b| match b.get().checked_sub(bytes) {
         Some(rem) => {
             b.set(rem);
             Ok(())
         }
         None => Err(err!(
-            "decoded string output exceeds the amplification budget \
-             (possible mic@3 string-reference decompression bomb)"
+            "decoded output exceeds the amplification budget (possible mic@3 decompression bomb)"
         )),
-    })?;
-    Ok(s)
+    })
 }
 
 fn read_opt_vid<R: Read>(r: &mut R) -> Result<Option<ValueId>, Mic3Error> {
@@ -302,7 +300,8 @@ fn read_shape_dim<R: Read>(r: &mut R, strings: &[String]) -> Result<ShapeDim, Mi
         }
         1 => {
             let s = read_string(r, strings)?;
-            Ok(ShapeDim::Sym(intern_str(&s)))
+            let sym = try_intern_str(&s).ok_or_else(|| err!("symbol table full at `{}`", s))?;
+            Ok(ShapeDim::Sym(sym))
         }
         tag => Err(err!("unknown shape-dim tag: {}", tag)),
     }
@@ -344,6 +343,7 @@ fn decode_stream<R: Read>(
             super::format::bind_last_decl(&mut out, name, binding, || read_string(r, strings))?;
             continue;
         }
+        charge_decode(std::mem::size_of::<Instr>())?;
         out.push(decode_instr(r, op, strings, depth, limit, version)?);
     }
     Ok(out)
@@ -1013,13 +1013,9 @@ pub fn parse_mic3_prefix(data: &[u8]) -> Result<ParsedMic3Prefix, Mic3Error> {
         strings.push(s);
     }
 
-    // next_id. Bound it against the input size like every count above: it sizes
-    // the `vec![_; next_id]` dense side tables in ir_canonical (prune_dead's
-    // `used`, constant_fold's constants), so an unbounded wire value is an
-    // allocation bomb (~30-byte file, next_id = 2^40 → multi-TB abort) the day
-    // any tool parses then re-canonicalizes an untrusted artifact. 1024 ids per
-    // input byte is absurdly generous — no real module approaches 1 id/byte
-    // after uleb encoding — so this false-rejects nothing legitimate.
+    // next_id sizes the `vec![_; next_id]` tables of ir_canonical (prune_dead,
+    // constant_fold): an unbounded wire value is an allocation bomb (~30 bytes,
+    // 2^40 ids). 1024 ids per input byte false-rejects nothing legitimate.
     let next_id = read_uleb(&mut r)? as usize;
     if next_id > limit.saturating_mul(1024) {
         return Err(err!(
@@ -1042,7 +1038,6 @@ pub fn parse_mic3_prefix(data: &[u8]) -> Result<ParsedMic3Prefix, Mic3Error> {
 
     #[allow(unused_mut)]
     let mut module = IRModule {
-        canonical_types: None,
         instrs,
         next_id,
         exports,
@@ -1082,19 +1077,12 @@ pub fn parse_mic3_prefix(data: &[u8]) -> Result<ParsedMic3Prefix, Mic3Error> {
         // Struct-variant field-name table — lowering-only, never serialised.
         #[cfg(feature = "std-surface")]
         enum_struct_field_names: std::collections::BTreeMap::new(),
-        // The fn-signature ABI table is a lowering-only side-table; like
-        // `enum_variant_tags` it is never serialised into mic@3, so the parse
-        // path leaves it empty (no wire-format change, no version bump).
-        #[cfg(feature = "std-surface")]
-        fn_signatures: std::collections::BTreeMap::new(),
-        // The struct-field-type table is a lowering-only side-table; like
-        // `fn_signatures` / `enum_variant_tags` it is never serialised into
-        // mic@3, so the parse path leaves it empty (no wire-format change).
-        #[cfg(feature = "std-surface")]
-        struct_field_types: std::collections::BTreeMap::new(),
         // Imported-extern names are lowering-only. mic@3 does not carry them: unknown, not empty.
         #[cfg(feature = "std-surface")]
         imported_extern_names: None,
+        // The other lowering-only side-tables (signatures, struct field types, the accesses
+        // to `bytes[N]` buffers) are never serialised either: a parsed module has them empty.
+        ..IRModule::new()
     };
 
     // std-surface registries
@@ -1129,7 +1117,7 @@ pub fn parse_mic3_prefix(data: &[u8]) -> Result<ParsedMic3Prefix, Mic3Error> {
         for _ in 0..n_rcs {
             let name = read_string(&mut r, &strings)?;
             let nf = read_count(&mut r, limit)?;
-            let mut fields = Vec::with_capacity(bounded_cap(nf, limit));
+            let mut fields = Vec::with_capacity(body_cap(nf));
             for _ in 0..nf {
                 fields.push(read_type_ann(&mut r, &strings, 0, limit)?);
             }
@@ -1148,19 +1136,13 @@ pub fn parse_mic3_prefix(data: &[u8]) -> Result<ParsedMic3Prefix, Mic3Error> {
         }
     }
 
-    // Reconcile `next_id` against the ids actually present in the decoded
-    // top-level stream. mic@3 stores `next_id` verbatim, so an understated wire
-    // value (a hand-crafted/malicious artifact, or one whose emitter lowered
-    // `next_id` below a live control-flow id) would size the `vec![_; next_id]`
-    // dense tables in `canonicalize_module` (`prune_dead`'s `used`,
-    // `constant_fold`'s `constants`) TOO SMALL, silently deleting every top-level
-    // instruction whose `dst.0 >= next_id`. Grow `next_id` to cover every id the
-    // top-level stream carries — the same `instruction_id_bound` fold
-    // `next_sequential_id` uses — mirroring the mic@1 text parser, which grows
-    // `next_id` per node id (`compact/parse.rs`). SCOPE: top-level only (a
-    // `FnDef` body is its own reset namespace), so on a well-formed artifact whose
-    // emitter already set `next_id` correctly this is a no-op and the mic@3
-    // round-trip stays byte-identical.
+    // Reconcile `next_id` with the ids in the decoded top-level stream (the
+    // `instruction_id_bound` fold `next_sequential_id` uses): an understated wire
+    // value would size the dense tables of `canonicalize_module` too small and
+    // silently delete every instruction with `dst.0 >= next_id`. Top-level only (a
+    // `FnDef` body is its own namespace); a no-op on a well-formed artifact. The
+    // grown value takes the header's alloc-bomb bound again, so one huge ValueId
+    // (2^40, or usize::MAX, which the fold saturates) is refused, never wrapped.
     let top_level_bound = module
         .instrs
         .iter()
@@ -1168,6 +1150,13 @@ pub fn parse_mic3_prefix(data: &[u8]) -> Result<ParsedMic3Prefix, Mic3Error> {
         .max()
         .unwrap_or(0);
     module.next_id = module.next_id.max(top_level_bound);
+    if module.next_id > limit.saturating_mul(1024) {
+        return Err(err!(
+            "ValueId bound {} exceeds input size {}",
+            module.next_id,
+            limit
+        ));
+    }
 
     let consumed = usize::try_from(r.position())
         .map_err(|_| err!("decoded body position does not fit usize"))?;

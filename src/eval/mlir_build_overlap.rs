@@ -11,6 +11,13 @@ use super::{
     compile_runtime_support_obj, run_clang_codegen, run_mlir_translate, write_text_file,
 };
 
+#[cfg(feature = "cross-module-imports")]
+pub(crate) use crate::project::link_names::runtime_defines;
+#[cfg(not(feature = "cross-module-imports"))]
+pub(crate) fn runtime_defines() -> Vec<String> {
+    Vec::new()
+}
+
 /// Like [`super::build_all`], but links additional caller-provided object files into
 /// the `emit_shared` output (after the runtime-support stub). Used for native
 /// cross-module linking: a consumer cdylib that imports a self-contained `std`
@@ -24,18 +31,13 @@ pub fn build_all_with_objects(
     extra_objects: &[std::path::PathBuf],
 ) -> Result<BuildProducts, BuildError> {
     // The define check is local, so the runtime object still overlaps the
-    // MLIR leg and is joined before the shared link. A linked object that
-    // names `__mind_sys_` counts the same as the entry MLIR naming it.
-    let sys_text: &str = if mlir_src.contains("__mind_sys_")
-        || !extra_objects.iter().any(linked_object_names_sys_twin)
-    {
-        mlir_src
-    } else {
-        "__mind_sys_"
-    };
+    // MLIR leg and is joined before the shared link.
+    let parts = runtime_part_names(mlir_src, extra_objects);
+    // Read on this thread: the names belong to the linked unit that is open here.
+    let defines = runtime_defines();
     std::thread::scope(|scope| {
         let runtime_job = opts.emit_shared.map(|_| {
-            scope.spawn(|| compile_runtime_support_obj(tools, opts.target_triple, sys_text))
+            scope.spawn(|| compile_runtime_support_obj(tools, opts.target_triple, &parts, &defines))
         });
 
         let preset_name = opts.preset;
@@ -91,12 +93,20 @@ pub fn build_all_with_objects(
     })
 }
 
-/// True when the object at `path` names a `__mind_sys_` symbol. An unreadable
-/// object counts as named, so a failed read does not drop a twin the module may need.
-pub fn linked_object_names_sys_twin(path: impl AsRef<std::path::Path>) -> bool {
-    const NEEDLE: &[u8] = b"__mind_sys_";
-    let Ok(bytes) = std::fs::read(path.as_ref()) else {
-        return true;
-    };
-    bytes.windows(NEEDLE.len()).any(|window| window == NEEDLE)
+/// The parts of the runtime object that a program selects by a name, with their define: the raw
+/// syscall twins. Any other program keeps its object bytes.
+pub(super) const RUNTIME_PARTS: [(&str, &str); 1] = [("__mind_sys_", "-DMIND_RAW_SYSCALLS=1")];
+
+/// The names of `RUNTIME_PARTS` that the MLIR `text` or a linked object holds.
+pub fn runtime_part_names(text: &str, objects: &[std::path::PathBuf]) -> String {
+    let held = |n: &&str| text.contains(*n) || objects.iter().any(|o| linked_object_names(o, n));
+    let names = RUNTIME_PARTS.map(|p| p.0).into_iter();
+    names.filter(held).collect()
+}
+
+/// True when the object at `path` holds `name`. An unreadable object counts as
+/// named, so a failed read does not drop a part the module may need.
+pub fn linked_object_names(path: impl AsRef<std::path::Path>, name: &str) -> bool {
+    let (n, bytes) = (name.as_bytes(), std::fs::read(path));
+    bytes.map_or(true, |b| b.windows(n.len()).any(|w| w == n))
 }

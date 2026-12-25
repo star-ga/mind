@@ -38,6 +38,21 @@ fn reject_codes(src: &str) -> Vec<String> {
     }
 }
 
+/// `parse` gives the place that `parse_with_diagnostics` gives, also behind a letter of two bytes.
+#[test]
+fn both_parses_give_one_place() {
+    let src = "// é\n#[bimap]\nenum E { A = \"é\", B = \"é\" }\n";
+    let raw = parse(src).expect_err("one text for two variants");
+    let pretty = parse_with_diagnostics(src).expect_err("one text for two variants");
+    let at = |offset| libmind::diagnostics::Span::from_offsets(src, offset, offset + 1, None);
+    let raw: Vec<_> = raw.iter().map(|e| at(e.offset)).collect();
+    let raw: Vec<_> = raw.iter().map(|at| (at.line, at.column)).collect();
+    let pretty: Vec<_> = pretty.iter().filter_map(|d| d.span.as_ref()).collect();
+    let pretty: Vec<_> = pretty.iter().map(|at| (at.line, at.column)).collect();
+    assert_eq!(raw, pretty);
+    assert!(pretty.iter().any(|at| *at > (1, 1)), "{pretty:?}");
+}
+
 // ── Positive ──────────────────────────────────────────────────────────────
 
 #[test]

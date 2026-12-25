@@ -12,6 +12,9 @@
 //! formatter keeps printing the form as `assert (cond, "msg")`, as it always did.
 //!
 //! The form without parentheses has the same rule for its second operand: `"msg"` or `b"msg"`.
+//!
+//! A false `assert`, and `unwrap()` on `None` or `Err`, make the defined stop: exit status 77.
+//! Output written before stays, and nothing after the check runs.
 
 mod common;
 
@@ -169,9 +172,8 @@ fn the_formatter_keeps_the_parenthesised_spelling() {
 
 #[cfg(all(unix, feature = "mlir-build", feature = "std-surface"))]
 #[test]
-fn a_native_build_aborts_on_a_false_parenthesised_assert() {
-    use std::os::unix::process::ExitStatusExt;
-    for (target, cond, aborts) in [
+fn a_native_build_stops_at_a_false_parenthesised_assert() {
+    for (target, cond, stops) in [
         ("assert_paren_native_false", "x == 2", true),
         ("assert_paren_native_true", "x == 3", false),
     ] {
@@ -197,12 +199,8 @@ fn a_native_build_aborts_on_a_false_parenthesised_assert() {
         let run = Command::new(dir.join("target").join("debug").join("ap"))
             .output()
             .expect("run the built executable");
-        if aborts {
-            assert!(
-                run.status.signal() == Some(6) || run.status.code() == Some(134),
-                "{target}: a false assert must abort, got {:?}",
-                run.status
-            );
+        if stops {
+            assert_eq!(run.status.code(), Some(77), "{target}: {:?}", run.status);
         } else {
             assert_eq!(run.status.code(), Some(5), "{target}");
         }
@@ -210,12 +208,11 @@ fn a_native_build_aborts_on_a_false_parenthesised_assert() {
 }
 
 /// A failing native `assert` names its source span and message on stderr
-/// before it aborts, so the failure is diagnosable without a debugger; a
+/// before it stops, so the failure is diagnosable without a debugger; a
 /// passing assert prints nothing.
 #[cfg(all(unix, feature = "mlir-build", feature = "std-surface"))]
 #[test]
 fn a_failing_native_assert_reports_its_span_and_message() {
-    use std::os::unix::process::ExitStatusExt;
     let message_assert = "assert x == 2, \"x must be 2\";";
     let bare_assert = "assert x == 4;";
     for (target, body, expect) in [
@@ -250,11 +247,7 @@ fn a_failing_native_assert_reports_its_span_and_message() {
         let stderr = String::from_utf8_lossy(&run.stderr).into_owned();
         match expect {
             Some(tail) => {
-                assert!(
-                    run.status.signal() == Some(6) || run.status.code() == Some(134),
-                    "{target}: a false assert must abort, got {:?}",
-                    run.status
-                );
+                assert_eq!(run.status.code(), Some(77), "{target}: {:?}", run.status);
                 let start = source.find("assert").expect("assert offset");
                 let head = format!("mind: assertion failed at source span {start}..");
                 assert!(stderr.starts_with(&head), "{target}: stderr {stderr:?}");
@@ -266,5 +259,120 @@ fn a_failing_native_assert_reports_its_span_and_message() {
                 assert!(stderr.is_empty(), "{target}: stderr {stderr:?}");
             }
         }
+    }
+}
+
+/// Build `main` (and `other`, when it is not empty) as a project and run it.
+#[cfg(all(unix, feature = "mlir-build", feature = "std-surface"))]
+fn build_and_run(target: &str, main: &str, other: &str) -> Option<std::process::Output> {
+    let dir = common::scratch_dir(target);
+    std::fs::write(
+        dir.join("Mind.toml"),
+        "[package]\nname = \"ds\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"main.mind\"\noutput = \"ds\"\n",
+    )
+    .expect("write Mind.toml");
+    std::fs::write(dir.join("main.mind"), main).expect("write main.mind");
+    if !other.is_empty() {
+        std::fs::write(dir.join("other.mind"), other).expect("write other.mind");
+    }
+    let out = Command::new(common::mindc_bin())
+        .args(["build", "--backend", "mlir"])
+        .current_dir(&dir)
+        .output()
+        .expect("run mindc build");
+    if !common::gate::compiled(target, &out) {
+        return None;
+    }
+    let exe = dir.join("target").join("debug").join("ds");
+    Some(Command::new(exe).output().expect("run the executable"))
+}
+
+#[cfg(all(unix, feature = "mlir-build", feature = "std-surface"))]
+#[test]
+fn each_way_into_the_stop_ends_with_77() {
+    let cases = [
+        (
+            "assert",
+            "fn main() -> i64 {\n    print(\"before\");\n    assert false;\n    print(\"after\");\n    return 5;\n}\n",
+            "",
+            "before",
+        ),
+        (
+            "block",
+            "fn main() -> i64 {\n    let a = true;\n    if a && { assert false; true } { return 6; }\n    return 5;\n}\n",
+            "",
+            "",
+        ),
+        (
+            "loop",
+            "fn main() -> i64 {\n    let mut i = 0;\n    while i < 9 {\n        assert i < 3, \"low\";\n        i += 1;\n    }\n    return 5;\n}\n",
+            "",
+            "",
+        ),
+        (
+            "method",
+            "struct S { v: i64 }\ntrait T { fn get(s: S) -> i64 }\nimpl T for S {\n    fn get(s: S) -> i64 {\n        assert s.v > 5;\n        return s.v;\n    }\n}\nfn main() -> i64 {\n    let s = S { v: 1 };\n    return s.get();\n}\n",
+            "",
+            "",
+        ),
+        (
+            "module",
+            "import other;\nfn main() -> i64 {\n    return other.need(1);\n}\n",
+            "pub fn need(x: i64) -> i64 {\n    assert x > 5;\n    return x;\n}\n",
+            "",
+        ),
+        (
+            "none",
+            "fn none() -> Option<i64> {\n    return Option::None;\n}\nfn main() -> i64 {\n    return none().unwrap();\n}\n",
+            "",
+            "",
+        ),
+        (
+            "err",
+            "fn bad() -> Result<i64, i64> {\n    return Result::Err(4);\n}\nfn main() -> i64 {\n    return bad().unwrap();\n}\n",
+            "",
+            "",
+        ),
+        (
+            "sha256",
+            "import std.sha256;\nfn main() -> i64 {\n    let out = __mind_alloc(32);\n    print(\"before\");\n    let r = sha256(0, -1, out);\n    return 5;\n}\n",
+            "",
+            "before",
+        ),
+    ];
+    for (name, main, other, stdout) in cases {
+        let Some(run) = build_and_run(&format!("defined_stop_{name}"), main, other) else {
+            return;
+        };
+        assert_eq!(run.status.code(), Some(77), "{name}: {:?}", run.status);
+        assert_eq!(String::from_utf8_lossy(&run.stdout), stdout, "{name}");
+    }
+}
+
+#[cfg(all(unix, feature = "mlir-build", feature = "std-surface"))]
+#[test]
+fn a_program_that_does_not_reach_the_stop_keeps_its_status() {
+    for (name, main, want) in [
+        (
+            "untaken",
+            "fn main() -> i64 {\n    let x = 1;\n    if x == 2 { assert false; }\n    return 5;\n}\n",
+            5,
+        ),
+        (
+            "short",
+            "fn main() -> i64 {\n    let a = false;\n    if a && { assert false; true } { return 6; }\n    return 5;\n}\n",
+            5,
+        ),
+        ("own_134", "fn main() -> i64 { return 134; }\n", 134),
+        (
+            "division",
+            "fn d(a: i64, b: i64) -> i64 { return a / b; }\nfn main() -> i64 { return d(1, 0); }\n",
+            79,
+        ),
+    ] {
+        let Some(run) = build_and_run(&format!("defined_stop_{name}"), main, "") else {
+            return;
+        };
+        assert_eq!(run.status.code(), Some(want), "{name}: {:?}", run.status);
     }
 }

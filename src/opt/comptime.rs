@@ -29,12 +29,14 @@
 //! saturation and NO float, ever, so a const-folded bound is byte-identical to
 //! the value the same expression would produce at runtime.
 //!
-//! `Div`/`Mod` by a zero literal returns `None` (the loop is left intact / the
-//! collapse refuses) rather than trapping at compile time.
+//! A `Div`/`Mod` that traps at run time (by zero, `i64::MIN / -1`) returns `None`:
+//! the division stays in the program and traps there.
 
 use crate::ast::BinOp;
 use crate::ast::Literal;
 use crate::ast::Node;
+
+use super::collapse::is_word;
 
 /// Fold `node` to an `i64` iff it is a fully-constant integer expression under
 /// wrapping (`Z/2^64`) semantics. Returns `None` for any non-constant or
@@ -53,24 +55,8 @@ pub fn eval_const_i64(node: &Node) -> Option<i64> {
                 BinOp::Add => Some(a.wrapping_add(b)),
                 BinOp::Sub => Some(a.wrapping_sub(b)),
                 BinOp::Mul => Some(a.wrapping_mul(b)),
-                // `wrapping_div`/`wrapping_rem` are exact for every operand pair
-                // except division by zero (returns None) and i64::MIN / -1 (whose
-                // wrapping result is i64::MIN — the defined-wrap answer). Both
-                // mirror `arith.divsi`/`arith.remsi` at runtime.
-                BinOp::Div => {
-                    if b == 0 {
-                        None
-                    } else {
-                        Some(a.wrapping_div(b))
-                    }
-                }
-                BinOp::Mod => {
-                    if b == 0 {
-                        None
-                    } else {
-                        Some(a.wrapping_rem(b))
-                    }
-                }
+                BinOp::Div => a.checked_div(b),
+                BinOp::Mod => a.checked_rem(b),
                 // Comparisons/other ops are not part of an affine bound.
                 _ => None,
             }
@@ -126,14 +112,18 @@ enum CtErr {
     /// An unsupported construct, an unresolved variable/function, or a recursion
     /// past `CT_MAX_DEPTH`.
     NotComptime,
-    /// Division / remainder by zero.
-    DivByZero,
+    /// A division or a remainder by zero.
+    DivTrap,
+    /// A type of another width, or a body without a value: the run has a value, and it is not
+    /// known here.
+    Unheld,
 }
 
 /// Control-flow result of evaluating a function body: a value that fell out of
 /// the last statement, or a value produced by an early `return`.
 enum CtFlow {
-    Fell(i64),
+    /// `None`: the last statement has no value.
+    Fell(Option<i64>),
     Returned(i64),
 }
 
@@ -166,20 +156,9 @@ fn eval_ct_expr(
                 BinOp::Add => Ok(a.wrapping_add(b)),
                 BinOp::Sub => Ok(a.wrapping_sub(b)),
                 BinOp::Mul => Ok(a.wrapping_mul(b)),
-                BinOp::Div => {
-                    if b == 0 {
-                        Err(CtErr::DivByZero)
-                    } else {
-                        Ok(a.wrapping_div(b))
-                    }
-                }
-                BinOp::Mod => {
-                    if b == 0 {
-                        Err(CtErr::DivByZero)
-                    } else {
-                        Ok(a.wrapping_rem(b))
-                    }
-                }
+                BinOp::Div if b != 0 => Ok(a.wrapping_div(b)),
+                BinOp::Mod if b != 0 => Ok(a.wrapping_rem(b)),
+                BinOp::Div | BinOp::Mod => Err(CtErr::DivTrap),
                 BinOp::Lt => Ok((a < b) as i64),
                 BinOp::Le => Ok((a <= b) as i64),
                 BinOp::Gt => Ok((a > b) as i64),
@@ -242,16 +221,17 @@ fn eval_ct_expr(
                 call_env.insert(p.clone(), v);
             }
             match eval_ct_body(body, &mut call_env, fns, depth + 1)? {
-                CtFlow::Fell(v) | CtFlow::Returned(v) => Ok(v),
+                CtFlow::Fell(v) => v.ok_or(CtErr::Unheld),
+                CtFlow::Returned(v) => Ok(v),
             }
         }
         _ => Err(CtErr::NotComptime),
     }
 }
 
-/// Evaluate a straight-line-plus-`if` function/branch body. `env` is threaded
-/// in place so `let`/assignments (including those inside an `if`) are visible to
-/// later statements. An early `return` (directly or bubbled up from an `if`)
+/// Evaluate a straight-line-plus-`if` function/branch body. An assignment is
+/// visible after the body, a `let` ends with it and shows the outer value of the
+/// name again. An early `return` (directly or bubbled up from an `if`)
 /// short-circuits as `CtFlow::Returned`; otherwise the last statement's value
 /// is `CtFlow::Fell`. A loop or any other unsupported statement ⇒ `NotComptime`.
 fn eval_ct_body(
@@ -260,20 +240,29 @@ fn eval_ct_body(
     fns: &CtFnTable,
     depth: usize,
 ) -> Result<CtFlow, CtErr> {
-    let mut last = 0i64;
+    let mut hidden: Vec<(&String, Option<i64>)> = Vec::new();
+    let mut last = None;
     for stmt in body {
         match stmt {
-            Node::Let { name, value, .. } | Node::Assign { name, value, .. } => {
+            Node::Let {
+                name, ann, value, ..
+            } => {
                 let v = eval_ct_expr(value, env, fns, depth)?;
-                env.insert(name.clone(), v);
-                last = v;
+                // Another type has another width: the evaluator holds 64 bits.
+                if !ann.as_ref().is_none_or(is_word) {
+                    return Err(CtErr::Unheld);
+                }
+                hidden.push((name, env.insert(name.clone(), v)));
+                last = None;
+            }
+            Node::Assign { name, value, .. } => {
+                let v = eval_ct_expr(value, env, fns, depth)?;
+                *env.get_mut(name).ok_or(CtErr::Unheld)? = v;
+                last = None;
             }
             Node::Return { value, .. } => {
-                let v = match value {
-                    Some(e) => eval_ct_expr(e, env, fns, depth)?,
-                    None => 0,
-                };
-                return Ok(CtFlow::Returned(v));
+                let value = value.as_ref().ok_or(CtErr::Unheld)?;
+                return Ok(CtFlow::Returned(eval_ct_expr(value, env, fns, depth)?));
             }
             Node::If {
                 cond,
@@ -281,27 +270,26 @@ fn eval_ct_body(
                 else_branch,
                 ..
             } => {
-                let c = eval_ct_expr(cond, env, fns, depth)?;
-                let branch: &[Node] = if c != 0 {
-                    then_branch
-                } else {
-                    match else_branch {
-                        Some(eb) => eb,
-                        None => &[],
-                    }
+                let taken = match eval_ct_expr(cond, env, fns, depth)? {
+                    0 => else_branch.as_deref().unwrap_or_default(),
+                    _ => then_branch,
                 };
-                match eval_ct_body(branch, env, fns, depth)? {
+                last = match eval_ct_body(taken, env, fns, depth)? {
                     CtFlow::Returned(v) => return Ok(CtFlow::Returned(v)),
-                    CtFlow::Fell(v) => last = v,
-                }
+                    CtFlow::Fell(v) => v.filter(|_| else_branch.is_some()),
+                };
             }
-            other => {
-                // A bare expression statement (e.g. a trailing `acc`) is the
-                // body's value; anything else (a loop, a tensor op, …) is not
-                // comptime-evaluable here.
-                last = eval_ct_expr(other, env, fns, depth)?;
-            }
+            // A bare expression statement (e.g. a trailing `acc`) is the
+            // body's value; anything else (a loop, a tensor op, …) is not
+            // comptime-evaluable here.
+            other => last = Some(eval_ct_expr(other, env, fns, depth)?),
         }
+    }
+    for (name, outer) in hidden.into_iter().rev() {
+        match outer {
+            Some(v) => env.insert(name.clone(), v),
+            None => env.remove(name),
+        };
     }
     Ok(CtFlow::Fell(last))
 }
@@ -324,6 +312,8 @@ pub enum Q16Outcome {
     /// The map is not purely comptime-evaluable (unresolved call / unsupported
     /// construct / division by zero) → `E2214`.
     NonComptime,
+    /// The evaluator does not hold a value of the map: another width, or no value → the loop runs.
+    Unheld,
 }
 
 /// Iterate `x = f(x)` from `seed` for `min(trip, FUEL)` steps, evaluating the
@@ -335,6 +325,7 @@ pub enum Q16Outcome {
 /// - a revisited value (cycle `k >= 2`) → [`Q16Outcome::Cycle`].
 /// - `|x| > 2^30` → [`Q16Outcome::Diverged`] (reject, never saturate).
 /// - a non-comptime subtree / division by zero → [`Q16Outcome::NonComptime`].
+/// - a value that the evaluator does not hold → [`Q16Outcome::Unheld`].
 /// - all `trip` steps done with no fixed point (`trip <= FUEL`) →
 ///   [`Q16Outcome::DependsOnN`]; fuel exhausted (`trip > FUEL`) →
 ///   [`Q16Outcome::NoFixedPoint`].
@@ -367,8 +358,13 @@ pub fn iterate_user_fixed_point(
         env.insert(acc.to_string(), x);
         let y = match eval_ct_expr(rhs, &env, fns, 0) {
             Ok(v) => v,
+            Err(CtErr::Unheld) => return Q16Outcome::Unheld,
             Err(_) => return Q16Outcome::NonComptime,
         };
+        // The least number has no absolute value in an i64, and the loop has a value there.
+        if y == i64::MIN {
+            return Q16Outcome::Unheld;
+        }
         if y.abs() > Q16_DIVERGE {
             return Q16Outcome::Diverged;
         }

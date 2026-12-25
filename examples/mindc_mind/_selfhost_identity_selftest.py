@@ -66,6 +66,7 @@ def _row_shape_ok() -> bool:
 
 def _merged_selftest() -> bool:
     """A clean set passes, and removing any class guard makes one planted case fail."""
+    from _frozen_native_oracle import stack_mark_controls
     from _selfhost_identity import _merged_partition
     elf = lambda tag: b"\x7fELF" + bytes(0x100) + tag
     pro, ok = _prologue_elf(), lambda b: (0, b, b"")
@@ -222,7 +223,7 @@ def _merged_selftest() -> bool:
         ("cc", plain, ok(elf(b"a")), ok(elf(b"c")), code_row(b"c"), 1), ("cc", plain, ok(elf(b"a")), ok(elf(b"z3")), code_row(b"z3", 3), 0),
         ("cc", plain, ok(elf(b"a")), ok(elf(b"z3")), code_row(b"z3", 4), 1), ("cd", plain, ok(elf(b"a")), ok(elf(b"b")), code_row(b"b"), 1),
     ]
-    return (good and _row_shape_ok() and all(v(*c[:5]) == c[5] for c in cases)
+    return (good and _row_shape_ok() and not stack_mark_controls() and all(v(*c[:5]) == c[5] for c in cases)
             and died({"al": (33, ())}) == 0 and died({"al": (2, ("a", "b"))}) == 0
             and died({"al": (34, ())}) == 1 and died({}) == 1 and _literal_partition_selftest())
 

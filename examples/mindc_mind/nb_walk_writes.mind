@@ -34,7 +34,7 @@ pub fn nw_has_while(sa: i64, sl: i64) -> i64 {
     nw_stmts(0, sa, sl, nw_ask(4, 0, 0, 0, 0), 1, 0) & 1
 }
 
-// Not 0 iff the body of a `while` of the list assigns the name.
+// Not 0 iff the body of a `while` of the list assigns the name of the code around it.
 pub fn nw_loop_assigns(buf: i64, sa: i64, sl: i64, lo: i64, hi: i64) -> i64 {
     nw_stmts(buf, sa, sl, nw_ask(9, lo, hi, 0, 0), 1, 0)
 }
@@ -50,15 +50,82 @@ pub fn nw_acts_outside(buf: i64, sa: i64, sl: i64) -> i64 {
     0
 }
 
-// 1 iff the value in the `let` may not be computed two times: it has a call, or an
-// expression in it acts outside of itself.
-pub fn nw_repeats_badly(buf: i64, bind: i64) -> i64 {
-    if nw_walk(buf, bind, nw_ask(10, 0, 0, 0, 0), 1, 0) != 0 {
+// 1 iff a second run of the expression could give another state: it has a call or a store
+// into an element or a field, or a part of it acts outside of the expression.
+pub fn nw_acts(buf: i64, node: i64) -> i64 {
+    let calls: i64 = nw_walk(buf, node, nw_ask(10, 0, 0, 0, 0), 2, 0);
+    let stores: i64 = nw_walk(buf, node, nw_ask(11, 0, 0, 0, 0), 2, 0);
+    let outside: i64 = nw_walk(buf, node, nw_ask(7, 0, 0, 0, 0), 2, 0);
+    if calls + stores + outside == 0 {
+        return 0;
+    }
+    1
+}
+
+// 1 iff a `break` in the list belongs to the loop around it.
+pub fn nw_breaks(sa: i64, sl: i64) -> i64 {
+    if nw_stmts(0, sa, sl, nw_ask(13, 0, 0, 0, 0), 1, 0) != 0 {
         return 1;
     }
-    let list: i64 = __mind_alloc(8);
-    __mind_store_i64(list, bind);
-    nw_acts_outside(buf, list, 1)
+    0
+}
+
+// What `after` (an index, or the value of a store) does to `base`, which stands in front of it.
+// The language text fixes the place first, then runs the index, then reads the element of that place:
+//   a name with index steps   the array of the name can be bound again or get a new row: 1, the slot of
+//                             the row that was read first is old (nb_place_read reads the place again)
+//   a field                   0: the record is the one that the name had, a name or a field that denotes
+//                             another record behind it moves nothing, and no store goes into an array of
+//                             a field (nb_record_index_assign_stmt and nb_record_field_assign_stmt refuse it)
+//   any other value           it is no place: its value was taken first. It can be the array of a name,
+//                             so with a store into an element it is 2, refused by name
+pub fn nw_moves(buf: i64, base: i64, after: i64) -> i64 {
+    if nw_row(ast_kind(after)) == 0 {
+        return 0;
+    }
+    let root: i64 = nw_array_root(base);
+    if ast_kind(root) == ast_field() {
+        return 0;
+    }
+    if ast_kind(root) != ast_ident() {
+        if nw_walk(buf, after, nw_ask(11, 0, 0, 0, 0), 2, 0) == 0 {
+            return 0;
+        }
+        return 2;
+    }
+    let lo: i64 = ast_span_lo(root);
+    let hi: i64 = ast_span_hi(root);
+    let named: i64 = nw_walk(buf, after, nw_ask(12, lo, hi, 0, 0), 2, 0);
+    let parts: i64 = nw_walk(buf, after, nw_ask(11, lo, hi, base, 0), 2, 0);
+    if named + parts == 0 {
+        return 0;
+    }
+    1
+}
+
+// The slot that the index of the index read `node` was put into, kept for a second read of the place:
+// a list of [next, node, slot] in word 8 of the context hc of the fn, the newest first.
+pub fn nw_keep(hc: i64, node: i64, slot: i64) -> i64 {
+    if hc == 0 {
+        return 0;
+    }
+    let r: i64 = __mind_alloc(24);
+    __mind_store_i64(r, __mind_load_i64(hc + 64));
+    __mind_store_i64(r + 8, node);
+    __mind_store_i64(r + 16, slot);
+    __mind_store_i64(hc + 64, r);
+    0
+}
+
+// The slot that the list `r` of nw_keep has for `node`, or -1.
+pub fn nw_kept(r: i64, node: i64) -> i64 {
+    if r == 0 {
+        return 0 - 1;
+    }
+    if __mind_load_i64(r + 8) == node {
+        return __mind_load_i64(r + 16);
+    }
+    nw_kept(__mind_load_i64(r), node)
 }
 
 // The table of the names that the fn assigns (layout: nb_at_add). An overflow
@@ -170,4 +237,50 @@ pub fn nb_branch_defines(buf: i64, sa: i64, sl: i64, lo: i64, hi: i64, wm: i64) 
     let seen: i64 = nb_name_seen(buf, tmp, nb_branch_writes(buf, sa, sl, 0, tmp, 0, wm), lo, hi, 0);
     let _g: i64 = nbwm_give(wm, tmp);
     seen
+}
+
+// The place of the first loop behind the statement `i` in the table of the loops of the list.
+// The table [statements, their count, place of the last answer] is made once for a list, and the
+// place only grows, so a long list costs one walk and not one for each start.
+pub fn nw_loops_behind(sa: i64, n: i64, i: i64, cell: i64) -> i64 {
+    if __mind_load_i64(cell) == 0 {
+        nw_find_loops(sa, n, cell)
+    }
+    let index: i64 = __mind_load_i64(cell) + n * 8;
+    let count: i64 = __mind_load_i64(cell + 8);
+    let mut p: i64 = __mind_load_i64(cell + 16);
+    while nw_not_behind(index, count, p, i) == 1 {
+        p = p + 1;
+    }
+    __mind_store_i64(cell + 16, p);
+    p
+}
+
+pub fn nw_not_behind(index: i64, count: i64, p: i64, i: i64) -> i64 {
+    if p >= count {
+        return 0;
+    }
+    if __mind_load_i64(index + p * 8) <= i {
+        return 1;
+    }
+    0
+}
+
+// Fill the table: each statement of the list that has a loop in it, and its index.
+pub fn nw_find_loops(sa: i64, n: i64, cell: i64) -> i64 {
+    let loops: i64 = __mind_alloc(n * 16 + 16);
+    let mut count: i64 = 0;
+    let mut j: i64 = 0;
+    while j < n {
+        if nw_has_while(sa + j * 8, 1) == 1 {
+            __mind_store_i64(loops + count * 8, __mind_load_i64(sa + j * 8));
+            __mind_store_i64(loops + n * 8 + count * 8, j);
+            count = count + 1;
+        }
+        j = j + 1;
+    }
+    __mind_store_i64(cell, loops);
+    __mind_store_i64(cell + 8, count);
+    __mind_store_i64(cell + 16, 0);
+    count
 }

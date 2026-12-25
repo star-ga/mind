@@ -303,7 +303,7 @@ pub(crate) fn pack_archive(objs: &[PathBuf], archive: &Path, tools: &BuildTools)
     let candidates = [llvm_ar.as_os_str(), std::ffi::OsStr::new("ar")];
     let mut last_err = String::new();
     for ar in candidates {
-        match std::process::Command::new(ar)
+        match super::child_env::command(ar)
             .arg("rcsD")
             .arg(archive)
             .args(objs)
@@ -350,15 +350,52 @@ pub(crate) fn linkage_plan<'a>(
 /// with E2005.
 pub(crate) fn std_only_scope(
     closure: &BTreeSet<&'static str>,
-) -> super::single_file_scope::ProjectTableGuard {
+) -> (
+    super::single_file_scope::ProjectTableGuard,
+    super::link_names::StdObjects,
+) {
     let parsed = crate::project::stdlib::parsed_std_modules(closure.iter().map(|m| m.to_string()));
     let refs: Vec<(String, &crate::ast::Module)> =
         parsed.iter().map(|(p, m)| (p.clone(), m)).collect();
     let table = super::module_table::build_module_table(&refs);
-    super::single_file_scope::ProjectTableGuard::install_with_enums(
+    let table = super::single_file_scope::ProjectTableGuard::install_with_enums(
         table,
         super::build_global_enums(&parsed),
-    )
+    );
+    (table, super::link_names::StdObjects::enter())
+}
+
+/// The products of the entry `source` of a flat `--emit-shared`, compiled again with the link
+/// names of the library, or `None` when it has no contested name (`link_names`). The first
+/// products keep the source names: `--emit-mic3` and `--emit-evidence` show those.
+pub fn shared_entry_products(
+    source: &str,
+    name: Option<&str>,
+    scope: Option<&super::single_file_scope::ProjectScope>,
+    opts: &crate::pipeline::CompileOptions,
+) -> Option<crate::pipeline::CompileProducts> {
+    match scope {
+        Some(scope) => open_link_names(scope),
+        None => {
+            let closure = substrate_closure(std::iter::once(source));
+            super::link_names::open([(String::new(), source)], &closure);
+        }
+    }
+    if !super::link_names::contested_unit() {
+        return None;
+    }
+    // The same source compiled once without these names; only symbols differ.
+    crate::pipeline::compile_source_with_name(source, name, opts).ok()
+}
+
+/// Find the contested names (`link_names`) of a shared library that links the
+/// sources of `scope`; call it in the library's linked unit, before its entry
+/// is compiled.
+pub(crate) fn open_link_names(scope: &super::single_file_scope::ProjectScope) {
+    let linked = || scope.linked_sources();
+    let sources = linked().map(|s| (s.module_path().to_string(), s.source()));
+    let closure = super::cdylib_scope::std_closure(scope);
+    super::link_names::open(sources, &closure);
 }
 
 /// Remove from `closure` every std module the build supplies itself: a project
@@ -449,7 +486,7 @@ pub(crate) fn compile_substrate_objects<'a>(
         };
         mlir_build::build_all(&mlir, tools, &sub_bo)
             .map_err(|e| anyhow!("substrate object build for {modname}: {e}"))?;
-        let st = std::process::Command::new("objcopy")
+        let st = super::child_env::command("objcopy")
             .arg("--localize-symbol=main")
             .arg(&obj_path)
             .status()

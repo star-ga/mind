@@ -49,14 +49,37 @@
 //! may legitimately come from the import). Bare-variable references are still
 //! reported even then — imports bring functions/types, never loose variables.
 
+mod codes;
+mod file_names;
+pub(super) mod float_args;
+mod module_syms;
+pub(crate) mod name_rules;
+mod shape_vars;
+
+pub use codes::{
+    FN_VALUE_CALL_CODE, SELF_HOST_ONLY_CALL_CODE, UNDECLARED_ASSIGN_CODE, UNKNOWN_CALL_CODE,
+    UNKNOWN_IDENT_CODE, UNKNOWN_VARIANT_CODE,
+};
+use module_syms::{ModuleSyms, collect_module_syms};
+use module_syms::{collect_enum_variants, collect_non_fn_decl_names};
+pub use shape_vars::collect_shape_vars;
+use shape_vars::is_dtype_literal_builtin;
+
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::qualified_imports::{call as qcall, current_symbol as cse, value as qvalue};
-use crate::ast::{Literal, Module, Node, Pattern, TypeAnn};
+use crate::ast::{Literal, Module, Node, Pattern, Span};
 
+pub(super) mod bare_variants;
+pub(crate) use bare_variants::{is_builtin_fn, is_fn_without_import};
+pub(super) mod closure_names;
 mod fn_values;
+pub(crate) mod io_calls;
 pub(crate) mod module_lets;
-pub(super) mod std_names;
+mod scopes;
+pub(crate) mod std_names;
+use name_rules::Fault;
+use scopes::{Binding, Scopes};
 
 /// Deterministic FxHash-backed tables for the lookup-only symbol sets built
 /// per `resolve_fn_body` call (the type checker's `FxBuild` — the same
@@ -124,42 +147,6 @@ pub(crate) const BARE_BUILTINS: &[&str] = &[
     "sum",
 ];
 
-/// Undefined-variable diagnostic code (issue #23). A bare identifier that
-/// resolves to nothing in any scope frame or module-level symbol source.
-pub const UNKNOWN_IDENT_CODE: &str = "E2002";
-/// Undefined-call diagnostic code (issue #23): the callee is no local, module fn, intrinsic or import.
-pub const UNKNOWN_CALL_CODE: &str = "E2003";
-/// Unknown-enum-variant diagnostic code. A qualified `Enum::Variant` path whose
-/// HEAD names a locally-declared enum but whose variant is not one of that
-/// enum's declared variants — a silent-miscompile typo (the lowerer would fold
-/// the unknown variant to discriminant tag 0). Deferred for non-local /
-/// cross-module / associated-fn heads (those are a separate resolution concern).
-pub const UNKNOWN_VARIANT_CODE: &str = "E2008";
-/// Undeclared-assignment-target diagnostic code. An assignment whose l-value name is bound NOWHERE:
-/// not in an active local scope frame, and not a module-level name that a function sees. The loose
-/// lowerer would silently make a fresh variable: `conter = counter + 1` gave wrong output.
-pub const UNDECLARED_ASSIGN_CODE: &str = "E2009";
-/// Function-value-call diagnostic code. A call whose callee resolves ONLY as a
-/// local lexical binding (`let f = add1` / a value param) and to NOTHING
-/// emittable — not a module fn, intrinsic (`__mind_*`), tensor.* builtin,
-/// BARE_BUILTIN, std-surface intrinsic, cross-module import, or `::`-qualified
-/// path. First-class functions do not exist yet: the front-end used to ACCEPT
-/// such a call and the backend then synthesised a call to an undefined
-/// `func.func private @<name>`, so `--emit-shared` produced an .so with an
-/// UNDEFINED symbol (`nm -D` shows `U f`) that fails at dlopen. Fail loud at
-/// COMPILE instead of at link.
-pub const FN_VALUE_CALL_CODE: &str = "E2012";
-
-/// Self-host-only-intrinsic diagnostic code. A call whose callee resolves (via `call_resolvable`'s
-/// blanket `__mind_*` acceptance) but is NOT one of the arity-checked, cross-backend
-/// `STD_SURFACE_INTRINSICS` entries. Advisory only — `mindc check` still passes (this is a Warning,
-/// not an Error), but it tells the user `mindc build`'s Rust/MLIR backends cannot emit this call.
-/// Before this code existed, such a call was silently accepted with zero
-/// diagnostic at check-time, then either failed to link or (via the
-/// launcher-script fallback in `src/project/mod.rs`) produced a script instead
-/// of a native binary while `mindc build` still reported "Finished" exit 0.
-pub const SELF_HOST_ONLY_CALL_CODE: &str = "E2024";
-
 /// An unresolved reference found by the pass, with the kind that selects the
 /// diagnostic code/message. Spans are AST byte-offset spans; the caller renders
 /// them through the same `diag_from_span` localization as every other code.
@@ -186,6 +173,8 @@ pub struct Unresolved {
     /// of `fn_value_call`. Selects the `FN_VALUE_CALL_CODE` diagnostic (same
     /// broken-artifact class) with an "`X` is not a function" message.
     pub non_fn_call: bool,
+    /// `true` iff the name of a CLOSURE is used as a value (`closure_names`).
+    pub closure: bool,
 }
 
 /// A call that resolves (never blocks `mindc check`) but whose callee is only
@@ -197,49 +186,6 @@ pub struct Unresolved {
 pub struct SelfHostOnlyCall {
     pub name: String,
     pub span: crate::ast::Span,
-}
-
-/// The module-level resolution context, built once per module.
-struct ModuleSyms {
-    /// All names resolvable without a local binding: module fns/consts, struct/enum/type-alias names,
-    /// in-file extern fn names, and (when the project table is populated) imported symbols.
-    names: FxSet,
-    /// Names of a module `let`: no function sees them (see `module_lets`).
-    lets: FxSet,
-    /// Locally-declared enums: enum name -> its declared variant-name set. Used
-    /// ONLY to validate a qualified `Enum::Variant` value/constructor path whose
-    /// head is one of THESE enums; a head not in this map (imported enum,
-    /// associated fn on a struct, cross-module type) is deferred as before.
-    enums: FxMap<FxSet>,
-    /// Module-level declaration names that are NOT functions and NOT callable
-    /// constructors — const / extern-const / module-`let` / struct / enum-TYPE /
-    /// type-alias names, minus any name that also has a function definition.
-    /// A call whose callee resolves only to one of these targets a data/global
-    /// symbol; see `is_module_non_fn_call`.
-    ///
-    /// Membership-only (`contains` / `retain`), never iterated in a way that
-    /// reaches emitted output or diagnostic order, so an `FxSet` (matching the
-    /// `names`/`enums` siblings) is byte-neutral and drops the per-`contains`
-    /// O(log n) BTree string-compare to O(1).
-    non_fn_decls: FxSet,
-    /// Module-level names declared ONLY as functions (see `fn_values`).
-    fns: FxSet,
-    /// Function-only names, and value names, of the non-implicit std modules
-    /// this module imports (see `std_names`); a value there hides an implicit
-    /// std function of the same name.
-    std_fns: FxSet,
-    std_values: FxSet,
-}
-
-impl ModuleSyms {
-    /// A name is module-resolvable iff it is a per-module declaration/import name
-    /// OR a std-surface export. The std set is checked separately (not copied
-    /// into `names`) so building `ModuleSyms` stays O(module decls), not
-    /// O(module decls + whole std surface), on every recursive check call.
-    fn name_resolvable(&self, name: &str) -> bool {
-        !self.lets.contains(name)
-            && (self.names.contains(name) || std_names::implicit().names.names.contains(name))
-    }
 }
 
 /// Collect the top-level declaration names a module defines (fn / const / let /
@@ -301,306 +247,25 @@ fn collect_decl_names_into<S: Extend<String>>(module: &Module, out: &mut S) {
     }
 }
 
-/// Collect every locally-declared enum's variant-name set, recursing into the
-/// `Block` that a `module NAME { ... }` body unwraps into. Mirrors
-/// `collect_decl_names`'s recursion so an enum declared inside a `module { }`
-/// block is registered too. Pure metadata — never resolves imports.
-fn collect_enum_variants(module: &Module, out: &mut FxMap<FxSet>) {
-    for item in &module.items {
-        match item {
-            Node::EnumDef { name, variants, .. } => {
-                let set = out.entry(name.clone()).or_default();
-                for v in variants {
-                    set.insert(v.name.clone());
-                }
-            }
-            Node::Block { stmts, .. } => {
-                let inner = Module {
-                    items: stmts.clone(),
-                    spelling: Default::default(),
-                };
-                collect_enum_variants(&inner, out);
-            }
-            _ => {}
-        }
-    }
-}
-
-/// Collect the module-level declaration names that are NOT functions and NOT
-/// callable constructors — const / extern-const / module-`let` / struct /
-/// enum-TYPE / type-alias names. A call whose callee resolves ONLY to one of
-/// these (and to nothing emittable as a function) targets a data/global symbol;
-/// the lowerer would synthesise `func.call @<name>` against a non-callable
-/// global, and `--emit-shared` then yields an undefined/non-callable `.so` —
-/// the exact E2012 broken-artifact class. Enum VARIANT names (bare + qualified)
-/// are deliberately EXCLUDED: they are valid unit/payload constructors
-/// (`Some(x)`, `Ok(v)`, `Color::Red`). Function and extern-function names are
-/// recorded in `fns` so a name that also has a function definition is never
-/// treated as a non-function (defensive against a same-name redeclaration).
-/// Recurses into `module { }` blocks exactly like `collect_decl_names`.
-fn collect_non_fn_decl_names(module: &Module, out: &mut FxSet, fns: &mut FxSet) {
-    for item in &module.items {
-        match item {
-            Node::FnDef(fd, _) => {
-                fns.insert(fd.name.clone());
-            }
-            Node::ExternBlock { fns: efns, .. } => {
-                for efn in efns {
-                    fns.insert(efn.name.clone());
-                }
-            }
-            Node::Const { name, .. }
-            | Node::ExternConst { name, .. }
-            | Node::Let { name, .. }
-            | Node::StructDef { name, .. }
-            | Node::TypeAlias { name, .. }
-            | Node::EnumDef { name, .. } => {
-                out.insert(name.clone());
-            }
-            Node::Block { stmts, .. } => {
-                let inner = Module {
-                    items: stmts.clone(),
-                    spelling: Default::default(),
-                };
-                collect_non_fn_decl_names(&inner, out, fns);
-            }
-            _ => {}
-        }
-    }
-}
-
-/// Collect the module-level resolvable-name set. `injected` carries any symbol
-/// names the cross-module resolver already merged into the type env (so a
-/// populated project table resolves imports precisely). On top of that we
-/// resolve `import std.X` against the bundled stdlib registry so the single-file
-/// path knows the std-surface API; a non-std import whose symbols cannot be
-/// enumerated here suppresses undefined-CALL reports only — bare undefined
-/// variables are still reported, since imports bring fns/types, never vars.
-fn collect_module_syms(module: &Module, injected: &BTreeSet<String>) -> ModuleSyms {
-    let mut names: FxSet = injected.iter().cloned().collect();
-    collect_decl_names_into(module, &mut names);
-    // Built-in Result/Option prelude: the bare variant names are always
-    // resolvable (the compiler registers the enums in the lowering side-tables;
-    // they have no source-level `EnumDef` to feed `collect_decl_names`). A user
-    // module that defines its own `Result`/`Option` already adds these via
-    // `collect_decl_names` — this only ever ADDS names, never removes.
-    for v in ["Result", "Option", "Ok", "Err", "Some", "None"] {
-        names.insert(v.to_string());
-    }
-    // The implicit std surface is the language standard library: its public
-    // names are always resolvable. Those std modules reference each other
-    // WITHOUT explicit imports (e.g. std/io.mind calls std.string's
-    // `string_push_byte` with no import line), and such a std-surface function
-    // is never a *genuinely-undefined* reference. (Whether a user module should
-    // be forced to `import std.X` before calling it is a separate "missing
-    // import" lint, not the undefined-reference question issue #23 owns.) Any
-    // other bundled module's names come in through its import (`std_names`).
-    //
-    // The implicit name set is CONSTANT across the compile, so it is NOT copied
-    // into this per-module `names` — that copy was O(items x std_names), the
-    // dominant cost of `mindc check main.mind`. It is checked separately via
-    // `std_names::implicit()` in `name_resolvable` and the `suggest` chain.
-    let mut enums: FxMap<FxSet> = FxMap::default();
-    collect_enum_variants(module, &mut enums);
-    // Module-level non-function decls, used to reject a call whose callee names a
-    // data/global symbol (const/let/struct/enum-type/type-alias) rather than a
-    // function. Function names are collected alongside and subtracted so a name
-    // that also has a `fn` definition is never treated as a non-function.
-    let mut non_fn_decls: FxSet = FxSet::default();
-    let mut fn_decls: FxSet = FxSet::default();
-    collect_non_fn_decl_names(module, &mut non_fn_decls, &mut fn_decls);
-    let fns = fn_values::only_fns(&fn_decls, &non_fn_decls);
-    non_fn_decls.retain(|n| !fn_decls.contains(n));
-    // A non-implicit std module this file imports adds its names here; it
-    // is small, unlike the implicit surface, which is checked in place.
-    let (std_fns, std_values) = match &*std_names::visible(module) {
-        Some(std) => {
-            names.extend(std.names.iter().cloned());
-            std.fns_and_values()
-        }
-        None => Default::default(),
-    };
-    let mut lets = module_lets::current();
-    lets.retain(|n| !fn_decls.contains(n));
-    ModuleSyms {
-        names,
-        lets,
-        enums,
-        non_fn_decls,
-        fns,
-        std_fns,
-        std_values,
-    }
-}
-
-/// Collect the symbolic shape-dimension identifiers declared in a type
-/// annotation into `out`. A tensor type's `dims` are raw strings: a numeric
-/// dim (`32`, `800`, `[]`) is a literal, while a non-numeric dim (`batch`,
-/// `N`) is a symbolic shape variable that is in scope throughout the function
-/// body wherever that shape is referenced (e.g. `reshape(x, [batch, 800])`).
-/// We recurse through compound annotations (`Slice`/`Ref`/`Array`/`Tuple`/
-/// `Generic`/`FnPtr`/`RawPtr`/`SparseTensor`) so a shape var nested inside,
-/// say, a `Vec<tensor<f32[N]>>` parameter is also pre-bound. This only ever
-/// ADDS resolvable names, so it can never produce a false positive.
-pub fn collect_shape_vars(ty: &TypeAnn, out: &mut BTreeSet<String>) {
-    match ty {
-        TypeAnn::Tensor { dims, .. } | TypeAnn::DiffTensor { dims, .. } => {
-            for d in dims {
-                add_shape_dim_str(d, out);
-            }
-        }
-        TypeAnn::SparseTensor { element, shape, .. } => {
-            collect_shape_vars(element, out);
-            for sd in shape {
-                if let crate::types::ShapeDim::Sym(s) = sd {
-                    out.insert((*s).to_string());
-                }
-            }
-        }
-        TypeAnn::Slice { element, .. } => collect_shape_vars(element, out),
-        TypeAnn::Array { element, .. } => collect_shape_vars(element, out),
-        TypeAnn::Ref { target, .. } => collect_shape_vars(target, out),
-        TypeAnn::RawPtr { pointee, .. } => collect_shape_vars(pointee, out),
-        TypeAnn::Tuple { elements } => {
-            for e in elements {
-                collect_shape_vars(e, out);
-            }
-        }
-        TypeAnn::Generic { args, .. } => {
-            for a in args {
-                collect_shape_vars(a, out);
-            }
-        }
-        TypeAnn::FnPtr { params, ret } => {
-            for p in params {
-                collect_shape_vars(p, out);
-            }
-            if let Some(r) = ret {
-                collect_shape_vars(r, out);
-            }
-        }
-        // A user-named annotation can be a *type alias for a shape variable*:
-        // `type N = u32` then `fn f(x: [i64; N]) -> i64 { reshape(x, [N]) }`
-        // parses the dim/extent `N` as `Named("N")`, and that same `N` is read
-        // in the body. Pre-bind the name so the body reference resolves instead
-        // of false-positiving E2002. This only ADDS a resolvable name: when the
-        // name is instead a real struct/enum/alias type it is ALREADY a module
-        // decl-name (so the union is unchanged), and a never-referenced type
-        // name in the set is harmless — so this can never produce a false
-        // positive, matching the rest of this collector's contract.
-        TypeAnn::Named(name) => {
-            out.insert(name.clone());
-        }
-        // Scalars carry no shape dimensions.
-        TypeAnn::ScalarI32
-        | TypeAnn::ScalarI64
-        | TypeAnn::ScalarF32
-        | TypeAnn::ScalarF64
-        | TypeAnn::ScalarBool
-        | TypeAnn::ScalarU32 => {}
-    }
-}
-
-/// Insert a tensor dim string into `out` iff it is a symbolic identifier (not a
-/// numeric literal and not the empty scalar-shape marker).
-fn add_shape_dim_str(dim: &str, out: &mut BTreeSet<String>) {
-    let d = dim.trim();
-    if d.is_empty() {
-        return;
-    }
-    // A numeric dim is a literal extent, not an identifier.
-    if d.bytes().all(|b| b.is_ascii_digit()) {
-        return;
-    }
-    out.insert(d.to_string());
-}
-
-/// A stack of lexical scope frames. Frame 0 holds the fn parameters; nested
-/// blocks push a fresh frame on entry and pop it on exit.
-struct Scopes {
-    frames: Vec<FxSet>,
-}
-
-impl Scopes {
-    fn new() -> Self {
-        Scopes {
-            frames: vec![FxSet::default()],
-        }
-    }
-    fn push(&mut self) {
-        self.frames.push(FxSet::default());
-    }
-    fn pop(&mut self) {
-        self.frames.pop();
-    }
-    fn bind(&mut self, name: &str) {
-        if let Some(top) = self.frames.last_mut() {
-            top.insert(name.to_string());
-        }
-    }
-    fn contains(&self, name: &str) -> bool {
-        self.frames.iter().any(|f| f.contains(name))
-    }
-}
-
-/// True ONLY for the dtype/shape-LITERAL tensor builtins — those whose leading
-/// `Node::Call` argument is a bare dtype identifier (`f32`, `f64`, …) rather
-/// than a value expression (`tensor.zeros(f32, (..))`). We must not descend into
-/// these args as references: `f32` is not a resolvable variable, so walking it
-/// would false-positive E2002.
-///
-/// CRIT — missed diagnostic: this used to return `true` for ALL `tensor.*`
-/// callees, so the resolver skipped the value arguments of *every* tensor
-/// builtin (e.g. `tensor.sum(x, undefined_var)`) and an undefined identifier
-/// inside them was never reported. The skip is now scoped to exactly the
-/// dtype-literal constructors; all other `tensor.*` generic calls have their
-/// value arguments walked, so undefined idents are caught (E2002).
-///
-/// `tensor.rand` parses to a dedicated `Node::CallTensorRand` leaf and never
-/// reaches this generic-call path, but it is listed for documentation /
-/// forward-compatibility (if it ever falls back to a generic call its first
-/// arg is still a dtype literal). Likewise `tensor.full` is reserved for the
-/// same `(dtype, shape, fill)` constructor shape.
-fn is_dtype_literal_builtin(callee: &str) -> bool {
-    matches!(
-        callee,
-        "tensor.zeros" | "tensor.ones" | "tensor.full" | "tensor.rand"
-    )
-}
-
 /// Did-you-mean suggestion drawn from the in-scope names + module symbols.
 fn suggest(name: &str, scopes: &Scopes, syms: &ModuleSyms) -> Option<String> {
-    let max_dist = (name.chars().count() / 2).clamp(1, 2);
-    let mut best: Option<(usize, &str)> = None;
     let candidates = scopes
-        .frames
-        .iter()
-        .flat_map(|f| f.iter())
-        .map(String::as_str)
-        .chain(syms.names.iter().map(String::as_str))
+        .names()
+        .chain(syms.known())
         .chain(std_names::implicit().names.names.iter().map(String::as_str));
-    for known in candidates {
-        let d = super::levenshtein(name, known);
-        if d == 0 || d > max_dist {
-            continue;
-        }
-        let better = match &best {
-            None => true,
-            Some((bd, bk)) => d < *bd || (d == *bd && known < *bk),
-        };
-        if better {
-            best = Some((d, known));
-        }
-    }
-    best.map(|(_, k)| k.to_string())
+    super::near_names::nearest(name, candidates).map(str::to_string)
 }
 
 /// Resolver state threaded through the body walk.
 struct Resolver<'a> {
-    syms: &'a ModuleSyms,
+    module: &'a Module,
+    syms: &'a ModuleSyms<'a>,
     scopes: Scopes,
     out: Vec<Unresolved>,
     self_host_only: Vec<SelfHostOnlyCall>,
+    io_calls: HashSet<Span>,
+    /// The calls written behind a module name: none of them is one of the four.
+    qualified: &'a [(Span, String)],
 }
 
 impl<'a> Resolver<'a> {
@@ -622,7 +287,7 @@ impl<'a> Resolver<'a> {
             // Covers module-qualified consts the parser normalised to bare names
             // (`fixed_point.Q16_ONE` → `Q16_ONE`) and any other exported value.
             // Empty (false) on the single-file / default path (no project table).
-            || (cse(name) && !self.syms.lets.contains(name))
+            || (cse(name) && !self.syms.lets.contains(name) && !self.syms.variants.undecided(name))
     }
 
     fn call_resolvable(&self, name: &str) -> bool {
@@ -660,17 +325,7 @@ impl<'a> Resolver<'a> {
         if name.contains("::") {
             return true;
         }
-        if name.starts_with("__mind_") || name.starts_with("tensor.") {
-            return true;
-        }
-        if name == "gen_deref" {
-            return true;
-        }
-        if BARE_BUILTINS.binary_search(&name).is_ok() {
-            return true;
-        }
-        #[cfg(feature = "std-surface")]
-        if super::std_surface_intrinsic_arity(name).is_some() {
+        if is_builtin_fn(name) || name.starts_with("tensor.") || name == "gen_deref" {
             return true;
         }
         #[cfg(feature = "cross-module-imports")]
@@ -689,92 +344,6 @@ impl<'a> Resolver<'a> {
         false
     }
 
-    /// A CALL whose callee resolves ONLY as a local lexical binding (a
-    /// `let f = ...` name or a value param — a *function value*) and to nothing
-    /// the backend can emit a direct call to. First-class functions do not
-    /// exist yet: `call_resolvable` accepts such a callee (item 1 of its union,
-    /// anticipating closures/fn-ptrs), and the lowerer then synthesises a call
-    /// to an undefined `func.func private @<name>`, so `--emit-shared` yields an
-    /// .so with an UNDEFINED symbol. We reject it at compile (E2012) instead.
-    ///
-    /// Sound-condition only — mirrors the E2008/E2009 discipline. Returns true
-    /// iff the callee is a local binding AND is NOT resolvable through ANY
-    /// emittable source (module fn/const/struct/extern/cross-module-injected +
-    /// std surface, a `::`-qualified associated path, the `bytes` value-type,
-    /// `__mind_*` / `tensor.*` / `gen_deref` builtins, BARE_BUILTINS, the
-    /// std-surface intrinsic table, or the cross-module imported-fn table). If
-    /// it ALSO resolves as any of those, we defer to the emittable meaning and
-    /// never reject — so this can only fire on a genuine function-value call.
-    /// The extern-C fn-ptr PARAM path (RFC 0010 Phase B) declares/type-checks
-    /// `fn(T)->R`-typed params but never calls through the value, so this never
-    /// fires there.
-    fn is_fn_value_call(&self, name: &str) -> bool {
-        if !self.scopes.contains(name) {
-            return false;
-        }
-        if self.syms.name_resolvable(name)
-            || name.contains("::")
-            || name == "bytes"
-            || name.starts_with("__mind_")
-            || name.starts_with("tensor.")
-            || name == "gen_deref"
-            || BARE_BUILTINS.binary_search(&name).is_ok()
-        {
-            return false;
-        }
-        #[cfg(feature = "std-surface")]
-        if super::std_surface_intrinsic_arity(name).is_some() {
-            return false;
-        }
-        #[cfg(feature = "cross-module-imports")]
-        if super::cm_lookup_fn(name).is_some() {
-            return false;
-        }
-        true
-    }
-
-    /// A CALL whose callee is a MODULE-LEVEL NON-FUNCTION declaration (const /
-    /// extern-const / module-`let` / struct / enum-TYPE / type-alias name) and
-    /// resolves to nothing emittable as a function. The module-scope twin of
-    /// `is_fn_value_call`: that guard only inspects LOCAL `scopes`, so a call to
-    /// a module-level const/struct/enum name slips through — the name is in
-    /// `syms.names` (so `call_resolvable` accepts it → no E2003), yet it is not a
-    /// function, so the lowerer synthesises `func.call @<name>` to a data/global
-    /// symbol and `--emit-shared` yields an undefined/non-callable `.so`. Reject
-    /// at compile (E2012) instead of at link.
-    ///
-    /// Fail-CLOSED sound condition: fires ONLY when the callee is a known non-fn
-    /// module decl AND resolves through NO emittable function source (a
-    /// `::`-qualified associated path, `bytes`, `__mind_*` / `tensor.*` /
-    /// `gen_deref` builtins, `BARE_BUILTINS`, the std-surface intrinsic table, or
-    /// the cross-module imported-fn table). Enum VARIANT constructors are never
-    /// in `non_fn_decls`, so `Some(x)` / `Ok(v)` / `Color::Red` never fire here.
-    /// `name_resolvable` is intentionally NOT consulted — a non-fn module decl
-    /// IS name-resolvable (that is exactly the leak this closes).
-    fn is_module_non_fn_call(&self, name: &str) -> bool {
-        if !self.syms.non_fn_decls.contains(name) {
-            return false;
-        }
-        if name.contains("::")
-            || name == "bytes"
-            || name.starts_with("__mind_")
-            || name.starts_with("tensor.")
-            || name == "gen_deref"
-            || BARE_BUILTINS.binary_search(&name).is_ok()
-        {
-            return false;
-        }
-        #[cfg(feature = "std-surface")]
-        if super::std_surface_intrinsic_arity(name).is_some() {
-            return false;
-        }
-        #[cfg(feature = "cross-module-imports")]
-        if super::cm_lookup_fn(name).is_some() {
-            return false;
-        }
-        true
-    }
-
     /// The E2009 (`UNDECLARED_ASSIGN`) predicate: an assignment target name that is PROVABLY neither
     /// (i) bound in any active local scope frame NOR (ii) a known module-level name that a function
     /// sees (fn/const/struct/enum/type-alias/extern + injected cross-module symbols). The loose
@@ -785,7 +354,8 @@ impl<'a> Resolver<'a> {
     /// Pure sibling of `ident_resolvable`/`call_resolvable`/`is_fn_value_call`: no I/O and no
     /// diagnostic emission; the caller owns the `Unresolved` push.
     fn is_undeclared_assign(&self, name: &str) -> bool {
-        !self.scopes.contains(name) && !self.syms.name_resolvable(name)
+        let bound = self.scopes.binding(name);
+        matches!(bound, None | Some(Binding::Function)) && !self.syms.name_resolvable(name)
     }
 
     /// Classify a qualified `Enum::Variant` value/constructor path. Returns
@@ -840,6 +410,7 @@ impl<'a> Resolver<'a> {
     /// statements), then pop.
     fn walk_block(&mut self, stmts: &[Node]) {
         self.scopes.push();
+        self.own_functions(stmts);
         for s in stmts {
             self.walk(s);
         }
@@ -849,12 +420,24 @@ impl<'a> Resolver<'a> {
     /// Resolve one bare identifier. `value` is false for a member-access
     /// receiver, which may name a module (`sha256.hash(..)`) instead of a value.
     fn check_ident(&mut self, name: &str, span: crate::ast::Span, value: bool) {
+        if self.closure_as_value(name, span) {
+            return;
+        }
         // A qualified `Enum::Variant` value whose head is a local enum
         // but whose variant is unknown is a silent-miscompile typo
         // (folds to tag 0) — flag it before the generic resolvability
         // check, which `::` otherwise makes pass unconditionally.
         let variant_of = self.unknown_variant(name);
-        if variant_of.is_some() || (!self.ident_resolvable(name) && !qvalue(span, name)) {
+        let judged = variant_of.is_none() && !qvalue(span, name);
+        if let Some(fault) = judged.then(|| self.path_fault(name, true)).flatten() {
+            return self.report(name, span, false, fault);
+        }
+        if value && self.type_as_value(name, span) {
+            return self.report(name, span, false, Fault::Nothing);
+        }
+        let known = self.ident_resolvable(name)
+            && !(value && self.syms.variants.undecided_value(name) && !self.scopes.contains(name));
+        if variant_of.is_some() || (!known && !qvalue(span, name)) {
             let suggestion = suggest(name, &self.scopes, self.syms);
             self.out.push(Unresolved {
                 name: name.to_string(),
@@ -865,6 +448,7 @@ impl<'a> Resolver<'a> {
                 undeclared_assign: false,
                 fn_value_call: false,
                 non_fn_call: false,
+                closure: false,
             });
         } else if value && self.fn_used_as_value(name, span) {
             self.push_fn_as_value(name, span);
@@ -880,7 +464,7 @@ impl<'a> Resolver<'a> {
             Node::Lit(Literal::Ident(name), span) => self.check_ident(name, *span, true),
             Node::Lit(_, _) => {}
             Node::Call { callee, args, span } => {
-                let qualified_call = qcall(*span, callee);
+                let qualified_call = self.module_wins(callee, *span) || qcall(*span, callee);
                 // Advisory, orthogonal to the resolvable/unresolved decision
                 // below: a callee that resolves ONLY through the blanket
                 // `__mind_*` acceptance in `call_resolvable` (registered in no
@@ -913,7 +497,12 @@ impl<'a> Resolver<'a> {
                         undeclared_assign: false,
                         fn_value_call: false,
                         non_fn_call: false,
+                        closure: false,
                     });
+                } else if let (false, Some(fault)) =
+                    (qualified_call, self.path_fault(callee, false))
+                {
+                    self.report(callee, *span, true, fault);
                 } else if !qualified_call && self.is_fn_value_call(callee) {
                     // Calling a function value (`let f = add1  f(41)`): the
                     // callee resolves only as a local binding and to nothing
@@ -928,6 +517,7 @@ impl<'a> Resolver<'a> {
                         undeclared_assign: false,
                         fn_value_call: true,
                         non_fn_call: false,
+                        closure: false,
                     });
                 } else if !qualified_call && self.is_module_non_fn_call(callee) {
                     // Calling a module-level NON-function (`const ADD: i64 = 1
@@ -944,18 +534,29 @@ impl<'a> Resolver<'a> {
                         undeclared_assign: false,
                         fn_value_call: false,
                         non_fn_call: true,
+                        closure: false,
                     });
+                } else if io_calls::is_name(callee)
+                    && !qualified_call
+                    && !self.qualified.iter().any(|(at, _)| at == span)
+                    && (!self.call_resolvable(callee)
+                        || (!self.scopes.contains(callee)
+                            && !self.syms.fns.contains(callee)
+                            && io_calls::only_unshown(callee)))
+                {
+                    self.io_calls.insert(*span);
                 } else if !self.call_resolvable(callee) && !qualified_call {
                     let suggestion = suggest(callee, &self.scopes, self.syms);
                     self.out.push(Unresolved {
                         name: callee.clone(),
                         span: *span,
-                        is_call: true,
+                        is_call: !self.syms.variants.undecided(callee),
                         suggestion,
                         variant_of: None,
                         undeclared_assign: false,
                         fn_value_call: false,
                         non_fn_call: false,
+                        closure: false,
                     });
                 }
                 // Skip arg descent ONLY for the dtype-literal tensor
@@ -963,35 +564,40 @@ impl<'a> Resolver<'a> {
                 // (`f32`) — not a variable. Every other call (including all
                 // other `tensor.*` builtins) has its value args walked so an
                 // undefined ident inside them is reported (E2002).
-                if !is_dtype_literal_builtin(callee) {
-                    for a in args {
-                        self.walk(a);
+                if is_dtype_literal_builtin(callee) {
+                    self.walk_closure_names(args.get(1..).unwrap_or_default());
+                    if let Some(shape) = args.get(1) {
+                        self.check_shape(shape);
                     }
+                    args.iter().skip(2).for_each(|a| self.walk(a));
+                } else {
+                    self.walk_args(callee, args, *span);
                 }
             }
 
             // ── Binding sites (register into the current frame) ───────────
             Node::Let { name, value, .. } => {
                 // RHS is evaluated before the name is in scope.
+                let reported = self.out.len();
                 self.walk(value);
-                self.scopes.bind(name);
+                self.bind_let(name, value, reported);
             }
             Node::LetTuple { names, value, .. } => {
-                // RHS (the tuple) is evaluated before any name is in scope; then
-                // every destructured name binds.
+                // The tuple is evaluated before any name is in scope.
+                let reported = self.out.len();
                 self.walk(value);
-                for nm in names {
-                    self.scopes.bind(nm);
-                }
+                self.bind_let_tuple(names, reported);
             }
             Node::Assign { name, value, span } => {
                 // `name` is an l-value. Resolve the RHS first.
+                let reported = self.out.len();
                 self.walk(value);
+                self.assign_to_closure(name, *span, reported);
                 // Silent-miscompile guard (see `is_undeclared_assign`): the loose
                 // lowerer auto-creates a fresh variable for an assignment to an
                 // unbound name, turning a typo (`conter = counter + 1`) into wrong
                 // runtime output with no diagnostic. Flag the undeclared target.
-                if self.is_undeclared_assign(name) {
+                if self.is_undeclared_assign(name) || self.constant_place(name) {
                     let suggestion = suggest(name, &self.scopes, self.syms);
                     self.out.push(Unresolved {
                         name: name.clone(),
@@ -1002,6 +608,7 @@ impl<'a> Resolver<'a> {
                         undeclared_assign: true,
                         fn_value_call: false,
                         non_fn_call: false,
+                        closure: false,
                     });
                 }
             }
@@ -1040,6 +647,7 @@ impl<'a> Resolver<'a> {
             } => {
                 self.walk(scrutinee);
                 for arm in arms {
+                    self.check_pattern_paths(&arm.pattern, arm.span);
                     self.scopes.push();
                     self.bind_pattern(&arm.pattern);
                     // A guard resolves names with the pattern bindings in scope.
@@ -1175,7 +783,8 @@ impl<'a> Resolver<'a> {
                 self.walk(index);
                 self.walk(value);
             }
-            Node::StructLit { fields, .. } => {
+            Node::StructLit { name, fields, span } => {
+                self.check_record_name(name, *span);
                 // Field names are members; only the field VALUES are exprs.
                 for f in fields {
                     self.walk(&f.value);
@@ -1220,17 +829,18 @@ impl<'a> Resolver<'a> {
                 self.walk(w);
             }
 
+            Node::Const { value, .. } => self.walk_closure_names(std::slice::from_ref(value)),
+
+            Node::FnDef(function, _) => self.inner_function(function),
             // ── Leaf / non-reference nodes ────────────────────────────────
             // Declarations and constructs that introduce no resolvable
             // references inside a fn body (or are handled at module level).
-            Node::FnDef(..)
             // #267: closures are desugared before the resolver runs.
-            | Node::Closure(..)
+            Node::Closure(..)
             // #268: trait/impl are desugared (impls to free fns, traits dropped)
             // before the resolver runs.
             | Node::TraitDef { .. }
             | Node::ImplBlock { .. }
-            | Node::Const { .. }
             | Node::ExternConst { .. }
             | Node::TypeAlias { .. }
             | Node::Export { .. }
@@ -1247,13 +857,14 @@ impl<'a> Resolver<'a> {
 /// the base frame; `injected` is the set of cross-module symbol names already
 /// merged into the type env (empty in the single-file check path). Returns the
 /// genuinely-unresolved references alongside advisory self-host-only-intrinsic
-/// call sites (see `SelfHostOnlyCall`) — the latter never blocks `mindc check`.
+/// call sites (see `SelfHostOnlyCall`) — the latter never blocks `mindc check` — and the
+/// positions of the calls of the io functions (see `io_calls`).
 pub fn resolve_fn_body(
     body: &[Node],
     param_names: &[String],
     module: &Module,
     injected: &BTreeSet<String>,
-) -> (Vec<Unresolved>, Vec<SelfHostOnlyCall>) {
+) -> (Vec<Unresolved>, Vec<SelfHostOnlyCall>, HashSet<Span>) {
     debug_assert!(
         BARE_BUILTINS.windows(2).all(|w| w[0] < w[1]),
         "BARE_BUILTINS must be sorted ascending and unique for binary_search"
@@ -1263,14 +874,18 @@ pub fn resolve_fn_body(
     for p in param_names {
         scopes.bind(p);
     }
+    for name in closure_names::refused_captures(module, param_names) {
+        scopes.bind_as(name, Binding::Refused);
+    }
     let mut resolver = Resolver {
+        module,
         syms: &syms,
         scopes,
         out: Vec::new(),
         self_host_only: Vec::new(),
+        io_calls: HashSet::new(),
+        qualified: &module.spelling.call_qualifiers,
     };
-    for stmt in body {
-        resolver.walk(stmt);
-    }
-    (resolver.out, resolver.self_host_only)
+    resolver.walk_block(body);
+    (resolver.out, resolver.self_host_only, resolver.io_calls)
 }

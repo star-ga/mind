@@ -57,8 +57,11 @@ def ann_class(name):
 
 
 def leg2_rust(ann_name, rhs_kind):
-    """E2015 fires iff both classes are scalar (Int/Float) and DIFFER."""
+    """E2015 fires iff both classes are scalar (Int/Float) and DIFFER, but a float
+    takes a whole number."""
     ac = ann_class(ann_name)
+    if ac == "Float" and rhs_kind == "int":
+        return 0
     rc = _RHS_CLASS[rhs_kind]
     if ac in ("Int", "Float") and rc in ("Int", "Float") and ac != rc:
         return 1
@@ -79,6 +82,11 @@ RHS = [("int", "42"), ("float", "3.5"), ("str", '"hi"'),
        # matched one). Previously the deferred no-over-fire block; now full cases.
        ("float", "1e5"), ("float", "2E3"), ("float", "1_000.0"),
        ("int", "1_000")]
+
+# The cases that mindc takes and the port refuses: by name, with no other value.
+# The list is exact: a listed case that is no difference any more is red too.
+PORT_REFUSES = [f"{ann}={text}" for ann in ("f32", "f64")
+                for text in ("42", "1_000")]
 
 # Shapes infer_expr_tag CANNOT yet confidently classify — the invariant is that
 # it must NEVER over-fire (emit a false E2015 on valid code). Only Neg / Paren
@@ -154,7 +162,9 @@ def main():
             pfire = 1 if praw == 1 else 0
             l2 = leg2_rust(ann, kind)
             l3 = leg3_live(MINDC, workdir, src, pos)
-            if pfire == l2 == l3:
+            if label in PORT_REFUSES and pfire == 1 and l2 == l3 == 0:
+                print(f"PASS  {label:16s} listed refusal of the port (live={l3})")
+            elif label not in PORT_REFUSES and pfire == l2 == l3:
                 verd = "fire " if l3 else "clean"
                 print(f"PASS  {label:16s} {verd} (port_raw={praw} leg2={l2} live={l3})")
             else:
@@ -184,7 +194,7 @@ def main():
     if fails:
         print(f"\n{fails}/{n} FAILED — three-leg divergence / over-fire (SEV-1)")
         sys.exit(1)
-    print(f"\nALL PASS ({n}/{n}) — port == rust-truth-table == live mindc; "
+    print(f"\nALL PASS ({n}/{n}) — port == rust-truth-table == live mindc but for the listed refusals; "
           f"no over-fire on {len(DEFERRED_NO_OVERFIRE)} deferred shapes")
 
 

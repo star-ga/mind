@@ -13,7 +13,7 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 // Stub FFI header for open-core build.
-// Full implementation is provided by the proprietary mind-runtime backend.
+// Full implementation is provided by the commercial MIND runtime.
 
 #ifndef MIND_H
 #define MIND_H

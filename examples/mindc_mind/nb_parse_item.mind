@@ -14,6 +14,7 @@ import nb_parse_skip;
 import nb_parse_type_end;
 import nb_type_alias;
 import nb_parse_block;
+import nb_parse_arm;
 
 // The leaf of a braced item from lo to the token before `after`: a declaration, or a node
 // that no back end takes when the file ends before the `}`.
@@ -188,6 +189,9 @@ pub fn parse_fn_def(toks: Vec, pos: i64, buf: i64, is_pub: i64) -> ParseResult {
     // No `-> TYPE`: the lowering reads this at the entry (nbe_ret_width).
     if after_ret == after_rparen {
         __mind_store_i64(fn_node + 56, ast_no_result())
+    }
+    if form_has_result(toks, buf, after_rparen) == 1 {
+        let _t: i64 = form_tail_loop(toks, pr_node(body_res));
     }
     pr_new(pr_pos(body_res), fn_node)
 }

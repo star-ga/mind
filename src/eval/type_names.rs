@@ -8,8 +8,13 @@
 //! `type W = u64` in another, or a struct `A` that two modules declare with other field orders.
 //! These walks replace such a name by what it means there, before the name leaves its module.
 
+#[cfg(feature = "cross-module-imports")]
+use std::{cell::RefCell, collections::BTreeSet};
+
 use crate::ast::{Module, Node, TypeAnn};
 use crate::eval::closures::node_children_mut;
+#[cfg(feature = "cross-module-imports")]
+use crate::eval::type_aliases::each_name;
 
 /// Replace each type written in `node` by `f` of it, and so the name of each struct literal.
 pub(crate) fn each_type(node: &mut Node, f: &dyn Fn(&TypeAnn) -> TypeAnn) {
@@ -30,6 +35,8 @@ pub(crate) fn each_type(node: &mut Node, f: &dyn Fn(&TypeAnn) -> TypeAnn) {
             payloads.for_each(one);
         }
         Node::FnDef(fd, _) => {
+            // `T` of the function is no alias `T` of the file.
+            let _open = super::open_params::enter(&fd.type_params);
             fd.params.iter_mut().for_each(|param| one(&mut param.ty));
             fd.ret_type.iter_mut().for_each(one);
             fd.body.iter_mut().for_each(|stmt| each_type(stmt, f));
@@ -39,6 +46,32 @@ pub(crate) fn each_type(node: &mut Node, f: &dyn Fn(&TypeAnn) -> TypeAnn) {
     for child in node_children_mut(node) {
         each_type(child, f);
     }
+}
+
+/// The names of `names` that `items` write as a type outside of the functions that have a type
+/// parameter of that name.
+#[cfg(feature = "cross-module-imports")]
+pub(crate) fn written_types(items: &[Node], names: &BTreeSet<String>) -> BTreeSet<String> {
+    let found = RefCell::new(BTreeSet::new());
+    let note = |ty: &TypeAnn, params: &[String]| {
+        each_name(ty.clone(), &|name| {
+            if names.contains(name) && !params.iter().any(|param| param == name) {
+                found.borrow_mut().insert(name.to_string());
+            }
+            None
+        })
+    };
+    let mut pending: Vec<&Node> = items.iter().collect();
+    while let Some(item) = pending.pop() {
+        match item {
+            Node::Block { stmts, .. } => pending.extend(stmts),
+            Node::ImplBlock { methods, .. } => pending.extend(methods),
+            Node::TypeAlias { target, .. } => drop(note(target, &[])),
+            Node::FnDef(def, _) => each_type(&mut item.clone(), &|ty| note(ty, &def.type_params)),
+            _ => each_type(&mut item.clone(), &|ty| note(ty, &[])),
+        }
+    }
+    found.into_inner()
 }
 
 /// Replace the aliases of `module` by their targets, so its items keep their types in a module

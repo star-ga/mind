@@ -7,6 +7,9 @@
 // With numbers only it is one statement with one constant. With names it is
 //     if LO < HI { .. }
 // so a loop with no turn changes nothing. Both are exact modulo 2^64.
+//
+// The new value has the cast of the loop. When the loop has none, the count can make the new value
+// wider than each turn was, and then the pass writes the cast to the type of the accumulator.
 
 import front_buf;
 import front_kinds;
@@ -116,6 +119,29 @@ fn loop_turn_sum(p: i64) -> i64 {
     loop_two(p, 9, first, below)
 }
 
+// `acc = acc op value`, with the cast of the loop around the value.
+fn loop_step_cast(p: i64, op: i64, value: i64) -> i64 {
+    let acc: i64 = loop_part(p, 0);
+    if loop_part(p, 5) == 0 {
+        return loop_update(p, acc, op, value);
+    }
+    let all: i64 = loop_two(p, op, loop_name(p, acc), value);
+    loop_assign(p, acc, loop_cast(p, all, node_a(loop_st(p), loop_part(p, 5))))
+}
+
+// The same for a value of the type `ty`, which has 64 bits. A u64 takes each value of 64 bits. The
+// pass writes a cast only when each turn fits with none: a store that the type check refuses in the
+// loop is refused in the closed form too.
+fn loop_store(p: i64, op: i64, value: i64, ty: i64) -> i64 {
+    let acc: i64 = loop_part(p, 0);
+    let own: i64 = loop_type_name(p, acc);
+    if loop_part(p, 5) != 0 || loop_part(p, 6) == 0 || own == 65 || own - ty == 0 {
+        return loop_step_cast(p, op, value);
+    }
+    let all: i64 = loop_two(p, op, loop_name(p, acc), value);
+    loop_assign(p, acc, loop_cast(p, all, loop_word(p, loop_type_text(own), 0 - 1)))
+}
+
 fn loop_one(p: i64, id: i64) -> i64 {
     let st: i64 = loop_st(p);
     let from: i64 = list_begin(st);
@@ -138,7 +164,7 @@ fn loop_sum_const(p: i64, id: i64) -> i64 {
     }
     let all: i64 = loop_sum(a, b, from, to);
     loop_receipt(p, 0, a, b, from, to, all);
-    loop_update(p, loop_part(p, 0), 9, loop_int(p, all))
+    loop_step_cast(p, 9, loop_int(p, all))
 }
 
 // A sum or a product of floats is not the sum or the product of its count: each turn rounds. The
@@ -161,7 +187,11 @@ pub fn loop_close_sum(p: i64, id: i64) -> i64 {
     }
     let first: i64 = loop_two(p, 19, loop_copy(p, loop_part(p, 1)), loop_turn_sum(p));
     let second: i64 = loop_two(p, 19, loop_copy(p, loop_part(p, 2)), loop_count(p));
-    let step: i64 = loop_update(p, loop_part(p, 0), 9, loop_two(p, 9, first, second));
+    let mut ty: i64 = 64;
+    if loop_type_of(p, second) == 65 {
+        ty = 65;
+    }
+    let step: i64 = loop_store(p, 9, loop_two(p, 9, first, second), ty);
     loop_guard(p, loop_one(p, step))
 }
 
@@ -177,7 +207,7 @@ fn loop_power_const(p: i64, id: i64) -> i64 {
     }
     let all: i64 = loop_power(r, from, to);
     loop_receipt(p, 1, r, from, to, all, 0);
-    loop_update(p, loop_part(p, 0), 19, loop_int(p, all))
+    loop_step_cast(p, 19, loop_int(p, all))
 }
 
 // 64 steps of squares, with no branch on a value:
@@ -212,8 +242,12 @@ pub fn loop_close_power(p: i64, id: i64) -> i64 {
         return loop_unknown_name(p);
     }
     let mut factor: i64 = loop_copy(p, loop_part(p, 1));
-    if ty >= 8 && ty < 64 {
+    if ty >= 8 && ty != 64 {
         factor = loop_widen(p, factor);
+    }
+    let mut turns: i64 = loop_count(p);
+    if loop_type_of(p, turns) == 65 {
+        turns = loop_widen(p, turns);
     }
     let st: i64 = loop_st(p);
     let at: i64 = node_start(st, id);
@@ -223,9 +257,9 @@ pub fn loop_close_power(p: i64, id: i64) -> i64 {
     let step: i64 = loop_fresh(p, "__mind_collapse_k_", at);
     let from: i64 = list_begin(st);
     list_push(st, loop_let(p, base, factor));
-    list_push(st, loop_let(p, exp, loop_count(p)));
+    list_push(st, loop_let(p, exp, turns));
     list_push(st, loop_let(p, pow, loop_int(p, 1)));
     list_push(st, loop_ladder(p, base, exp, pow, step));
-    list_push(st, loop_update(p, loop_part(p, 0), 19, loop_name(p, pow)));
+    list_push(st, loop_store(p, 19, loop_name(p, pow), 64));
     loop_guard(p, list_end(st, from))
 }

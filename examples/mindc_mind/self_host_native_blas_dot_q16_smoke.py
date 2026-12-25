@@ -10,8 +10,8 @@ Q16.16 MAC loop (nb_emit_blas_dot_q16) instead of emitting a `call` to an
 unresolved external symbol. The inlined reduction is byte-identical to the
 frozen nb_q16dot_body encoder: per product `sext32(a[i]) * sext32(b[i])`, then
 arithmetic `>> 16`, i64 accumulate, final narrow ONCE to i32 (`acc as i32`).
-Array element stride is 8 bytes with the value in the low i32 (movsxd-loaded),
-matching the dot-l2-q16 canary layout.
+The elements are packed int32, 4 bytes each (movsxd-loaded), as in the MLIR
+lowering of the same call.
 
 Gate (BYTE-EXACT — Q16 is bit-exact): for several known Q16 arrays we build a
 tiny fixture whose `main` calls `dot_q16_v`, compile it through the pure-MIND
@@ -69,8 +69,8 @@ def scalar_q16_dot(a: list[int], b: list[int]) -> int:
 
 
 def fixture_source(a: list[int], b: list[int]) -> str:
-    """A user fixture whose `main` fills two Q16 arrays (i32 in the low 32 bits of
-    8-byte cells, stride 8 — the canary layout) and calls the std wrapper
+    """A user fixture whose `main` fills two Q16 arrays (packed int32,
+    4 bytes each) and calls the std wrapper
     `dot_q16_v`, then writes the 8-byte LE result to stdout. Uses only the
     bundled stdlib surface (dot_q16_v + the __mind_* arena/io externs)."""
     n = len(a)
@@ -82,13 +82,12 @@ def fixture_source(a: list[int], b: list[int]) -> str:
         return f"{v}" if v >= 0 else f"0 - {-v}"
 
     lines = ["fn main() -> i64 {"]
-    lines.append(f"    let a: i64 = __mind_alloc({n} * 8);")
+    lines.append(f"    let a: i64 = __mind_alloc({n} * 4);")
     for i, v in enumerate(a):
-        # Store the raw i32 value (as an i64); the inline reads the low i32 sx.
-        lines.append(f"    __mind_store_i64(a + {i} * 8, {lit(v)});")
-    lines.append(f"    let b: i64 = __mind_alloc({n} * 8);")
+        lines.append(f"    __mind_store_i32(a + {i} * 4, {lit(v)});")
+    lines.append(f"    let b: i64 = __mind_alloc({n} * 4);")
     for i, v in enumerate(b):
-        lines.append(f"    __mind_store_i64(b + {i} * 8, {lit(v)});")
+        lines.append(f"    __mind_store_i32(b + {i} * 4, {lit(v)});")
     lines.append(f"    let r: i64 = dot_q16_v(a, b, {n});")
     lines.append("    let rbuf: i64 = __mind_alloc(8);")
     lines.append("    __mind_store_i64(rbuf, r);")

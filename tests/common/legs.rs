@@ -67,6 +67,39 @@ pub fn sum_file(rel: &str) -> bool {
     std::fs::read_to_string(path).is_ok_and(|src| calls_sum_method(&src))
 }
 
+/// The errors that refuse a program of the tables by name: a part of the text and its code. Another
+/// error is no reason for a refusal.
+const REFUSALS: [(&str, &str); 6] = [
+    (" cannot hold this value ", "E2001"),
+    (" cannot hold this value ", "E2036"),
+    (
+        "expected a number of at most 255, and this is a value of the type ",
+        "E2001",
+    ),
+    (" here, and this is the type `", "E2001"),
+    (" is a constant, and a constant does not change", "E2009"),
+    (": write one argument for each declared parameter", "E2005"),
+];
+
+/// `mindc check` refuses the file of the repository, and each error is one of [`REFUSALS`].
+#[allow(dead_code)]
+pub fn refused_by_name(rel: &str) -> bool {
+    let out = Command::new(mindc_bin())
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["check", "--no-fmt", "--no-lint", rel])
+        .output()
+        .expect("spawn mindc check");
+    let said = text(&out);
+    let mut errors = said.lines().filter(|l| l.contains(": error: ")).peekable();
+    let listed = |l: &str| {
+        let ends = |code: &str| l.ends_with(&format!("::{code}]"));
+        REFUSALS
+            .iter()
+            .any(|(part, code)| l.contains(part) && ends(code))
+    };
+    out.status.code() == Some(1) && errors.peek().is_some() && errors.all(listed)
+}
+
 /// `mindc check --no-fmt`: the exit status and the combined output.
 #[allow(dead_code)]
 pub fn check(target: &str, stem: &str, src: &str) -> (i32, String) {

@@ -1,11 +1,14 @@
 # Copyright 2026 STARGA Inc.
 # Licensed under the Apache License, Version 2.0.
 name: std-example-programs
-description: "Run the std example programs halbach_q16, bimap_pairs and detmath_kat, check that every example builds or says that it does not, then the checks of the tools written in MIND."
+description: "Run the three-way check of values and the std example programs halbach_q16, bimap_pairs and detmath_kat, check that every example builds or says that it does not, then the checks of the tools written in MIND."
 # Moved verbatim from the ci.yml step "std example programs (halbach_q16, bimap_pairs, detmath_kat)" (no-god-files order: the workflow file must not grow).
 runs:
   using: composite
   steps:
+    # The three-way check of values stands here because the workflow file must not grow. It needs
+    # the same compiler: the release mindc with both back ends.
+    - uses: ./.github/actions/three-way-check
     - shell: bash -e {0}
       working-directory: ${{ github.workspace }}
       run: |
@@ -70,6 +73,7 @@ runs:
     # its line limit and its text is pinned.
     - uses: ./.github/actions/mind-front
     - uses: ./.github/actions/mic3-reader
+    - uses: ./.github/actions/mic3-classify
     - uses: ./.github/actions/mind-modules
     - uses: ./.github/actions/mind-diag
     - uses: ./.github/actions/mind-lint

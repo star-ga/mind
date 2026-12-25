@@ -91,7 +91,7 @@ core it can isolate, plus relaxations the human may choose.
 
 The computational contract surface is **`intent.compute.*`**. It is distinct from the
 existing economic-commitment layer **`intent.commit.*`**
-(`mind-agents/src/intent_commit.mind`: agent, action, target, risk tier, stake, governance
+(`intent_commit.mind` of an agent component: agent, action, target, risk tier, stake, governance
 checks, deadline, lifecycle). **This RFC does not modify `intent_commit.mind` semantics.**
 The economic layer *consumes* a `contract_id` hash from the computational side; it is never
 repurposed as the computational intent language. Any change that would require editing
@@ -153,7 +153,7 @@ determinism numerical {
   tolerance absolute = 1e-6
   target          = cuda.sm90
   compiler        = mindc@0.10.1
-  runtime         = mind-runtime@<artifact-hash>
+  runtime         = commercial-runtime@<artifact-hash>
   backend         = tensorrt@10.x
   tactic_cache    = <hash>
   random_sources  = [key("augmentation", 982145)]

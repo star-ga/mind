@@ -1,0 +1,161 @@
+// tools/mic3_classify/main.mind — the determinism label, the fp_mode and the
+// scope of one mic@3 artifact, each with its reason.
+//
+//   mic3_classify <artifact>    the labels on stdout (m3c_say.mind)
+//   mic3_classify <artifact> --reach   each top-level function: its first
+//                               nondeterministic callees, its first callee
+//                               without a body and all it calls
+//   mic3_classify --names       the name table: name, facts, declared count
+//   mic3_classify --roles       the callees that the address rule knows: name and
+//                               letters (m3c_addr_role.mind)
+//   mic3_classify --selftest    check the built-in vectors
+//
+// The artifact is judged first (m3r_judge.mind). One that is refused has no
+// label: its verdict is printed instead. The label is worked out from the body
+// alone: a memory address that can be seen makes it nondeterministic (rule 10,
+// m3c_addr.mind), and with a call of code that the module does not hold it is
+// `not_proven`, whatever the artifact says of that code (rule 12 in m3c_classify.mind).
+// It is `not_proven` too when the module reads or writes memory at a place that is not
+// decided (rule 13, m3c_place.mind).
+// The label that the artifact carries is printed next to it. The key
+// `evidence_chain.origins` must fit the calls of the body (m3c_origin.mind), else the
+// artifact is refused. Neither a trace hash nor a signature is checked.
+//
+// Exit: 0 labels printed, 1 the artifact is refused, 2 usage, input or output
+// error, 4 layout not supported, 70 out of memory.
+//
+// Build (outside the repository tree; both back ends take this source):
+//   cp tools/mic3_reader/* $D && cp tools/mic3_classify/* $D && cd $D
+//   mindc build --backend native --release --emit=binary --out=<bin>
+//   mindc build --backend mlir --release --emit=binary --out=<bin>
+
+import m3r_mem;
+import m3r_text;
+import m3r_read;
+import m3r_say;
+import m3r_judge;
+import m3r_file;
+import m3c_names;
+import m3c_addr_role;
+import m3c_origin;
+import m3c_reach;
+import m3c_say;
+import m3c_self;
+import m3c_vec;
+
+fn m3c_flag(p: i64, lit: String) -> i64 {
+    let mut n: i64 = 0;
+    while m3r_b(p, n) != 0 {
+        n = n + 1;
+    }
+    if m3r_cmp(p, n, lit.addr, lit.len) == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+fn m3c_usage() -> i64 {
+    m3r_t(2, "usage: mic3_classify <artifact> [--reach]\n       mic3_classify --names\n       mic3_classify --roles\n       mic3_classify --selftest\n");
+    return 2;
+}
+
+// Judge the module, then write the labels, or the verdict when it is refused
+// (its first 65536 bytes).
+fn m3c_answer(c: i64, reach: i64) -> i64 {
+    let verdict: i64 = m3r_writer(0 - 1, 65536);
+    let w: i64 = m3r_writer(1, 4096);
+    let mut rc: i64 = m3r_judge(c, verdict);
+    if rc == 0 || rc == 3 {
+        let names: i64 = m3c_names();
+        if reach == 1 {
+            rc = m3c_origins_refused(c, names, w);
+            if rc == 0 {
+                m3c_say_reach(c, w, m3c_reach(c, names))
+            }
+        } else {
+            rc = m3c_say_artifact(c, w, names);
+        }
+        m3c_names_free(names)
+    } else {
+        m3r_bytes(w, m3r_g(verdict, 0), m3r_g(verdict, 2))
+    }
+    if m3r_finish(w) != 0 {
+        rc = 2;
+    }
+    m3r_writer_free(w);
+    m3r_writer_free(verdict);
+    return rc;
+}
+
+// 0 when every built-in vector passes and the counts are written.
+fn m3c_selftest() -> i64 {
+    let w: i64 = m3r_writer(1, 4096);
+    let t: i64 = m3c_tally(w);
+    m3c_all_vectors(t);
+    m3r_t(w, "vectors: ");
+    m3r_dec(w, m3r_g(t, 0));
+    m3r_t(w, "\nfailed: ");
+    m3r_dec(w, m3r_g(t, 1));
+    m3r_t(w, "\n");
+    if m3r_finish(w) != 0 || m3r_g(t, 0) == 0 || m3r_g(t, 1) != 0 {
+        return 1;
+    }
+    return 0;
+}
+
+fn m3c_list_names() -> i64 {
+    let w: i64 = m3r_writer(1, 4096);
+    m3c_say_names(w, m3c_names());
+    if m3r_finish(w) != 0 {
+        return 2;
+    }
+    return 0;
+}
+
+fn m3c_list_roles() -> i64 {
+    let w: i64 = m3r_writer(1, 4096);
+    m3c_say_roles(w, m3c_roles());
+    if m3r_finish(w) != 0 {
+        return 2;
+    }
+    return 0;
+}
+
+fn main() -> i64 {
+    let argc: i64 = __mind_argc();
+    if argc < 2 || argc > 3 {
+        return m3c_usage();
+    }
+    let path: i64 = __mind_argv(1);
+    let mut reach: i64 = 0;
+    if argc == 3 {
+        reach = m3c_flag(__mind_argv(2), "--reach");
+        if reach == 0 {
+            return m3c_usage();
+        }
+    }
+    if argc == 2 && m3c_flag(path, "--selftest") == 1 {
+        return m3c_selftest();
+    }
+    if argc == 2 && m3c_flag(path, "--names") == 1 {
+        return m3c_list_names();
+    }
+    if argc == 2 && m3c_flag(path, "--roles") == 1 {
+        return m3c_list_roles();
+    }
+    let fd: i64 = __mind_open(path);
+    let file: i64 = m3r_alloc(16);
+    if fd < 0 || m3r_slurp(fd, file) != 0 {
+        m3r_t(2, "error: cannot read the artifact\n");
+        return 2;
+    }
+    let c: i64 = m3r_open(m3r_g(file, 0), m3r_g(file, 1));
+    if m3r_err(c) == 1 {
+        m3r_t(2, "error: the artifact exceeds the mic@3 input cap of 10485760 bytes\n");
+        return 2;
+    }
+    let rc: i64 = m3c_answer(c, reach);
+    m3r_free(c);
+    __mind_free(m3r_g(file, 0));
+    return rc;
+}

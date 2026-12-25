@@ -10,13 +10,13 @@ int16 MAC loop (nb_emit_blas_dot_i16) instead of emitting a `call` to an
 unresolved external symbol. The inlined reduction is byte-identical to the frozen
 nb_i16dot_body encoder: per element `sext16(a[i]) * sext16(b[i])` (movsx WORD
 load), i64 accumulate, final narrow ONCE to i32 (`acc as i32`), NO Q16 rescale.
-Array element stride is 8 bytes with the value in the low i16 (movsx-word loaded),
-matching the dot-i16 canary layout.
+The elements are packed int16, 2 bytes each (movsx-word loaded), as in the MLIR
+lowering of the same call.
 
 Two gates:
   (1) BYTE-EXACT small-vector cross-check — for several signed/zero vectors we
-      build a tiny fixture whose `main` fills two int16 arrays (i16 in the low
-      16 bits of 8-byte cells, stride 8), calls `__mind_blas_dot_i16_v`, and
+      build a tiny fixture whose `main` fills two int16 arrays (packed,
+      2 bytes each), calls `__mind_blas_dot_i16_v`, and
       writes the 8-byte LE result to stdout; assert it equals the scalar int16
       reference (ref_dot_i16_scalar: i64 MAC, narrow once to i32).
   (2) CANARY af0fc3cf — a fixture generates the EXACT dot-i16-4096 input at
@@ -108,17 +108,17 @@ def _lit(v: int) -> str:
 
 
 def fixture_source_explicit(a: list[int], b: list[int]) -> str:
-    """A user fixture whose `main` fills two int16 arrays (i16 in the low 16 bits
-    of 8-byte cells, stride 8 — the canary layout) and calls the BLAS extern
+    """A user fixture whose `main` fills two int16 arrays (packed, 2 bytes
+    each) and calls the BLAS extern
     `__mind_blas_dot_i16_v` directly, then writes the 8-byte LE result to stdout."""
     n = len(a)
     lines = ["fn main() -> i64 {"]
-    lines.append(f"    let a: i64 = __mind_alloc({n} * 8);")
+    lines.append(f"    let a: i64 = __mind_alloc({n} * 2);")
     for i, v in enumerate(a):
-        lines.append(f"    __mind_store_i64(a + {i} * 8, {_lit(v)});")
-    lines.append(f"    let b: i64 = __mind_alloc({n} * 8);")
+        lines.append(f"    __mind_store_i16(a + {i} * 2, {_lit(v)});")
+    lines.append(f"    let b: i64 = __mind_alloc({n} * 2);")
     for i, v in enumerate(b):
-        lines.append(f"    __mind_store_i64(b + {i} * 8, {_lit(v)});")
+        lines.append(f"    __mind_store_i16(b + {i} * 2, {_lit(v)});")
     lines.append(f"    let r: i64 = __mind_blas_dot_i16_v(a, b, {n});")
     lines.append("    let rbuf: i64 = __mind_alloc(8);")
     lines.append("    __mind_store_i64(rbuf, r);")
@@ -136,8 +136,8 @@ def fixture_source_lcg(n: int, seed: int) -> str:
     source, no 8192-store blowup."""
     lines = ["fn main() -> i64 {"]
     lines.append(f"    let n: i64 = {n};")
-    lines.append("    let a: i64 = __mind_alloc(n * 8);")
-    lines.append("    let b: i64 = __mind_alloc(n * 8);")
+    lines.append("    let a: i64 = __mind_alloc(n * 2);")
+    lines.append("    let b: i64 = __mind_alloc(n * 2);")
     lines.append(f"    let state: i64 = {seed};")
     # Distinct index vars per loop (i then j): the native front-end mis-lowers a
     # single index var RESET and reused across two while loops (empty-ELF fail-closed
@@ -146,13 +146,13 @@ def fixture_source_lcg(n: int, seed: int) -> str:
     lines.append("    let i: i64 = 0;")
     lines.append("    while i < n {")
     lines.append("        state = state * 1664525 + 1013904223;")
-    lines.append("        __mind_store_i64(a + i * 8, state >> 32);")
+    lines.append("        __mind_store_i16(a + i * 2, state >> 32);")
     lines.append("        i = i + 1;")
     lines.append("    }")
     lines.append("    let j: i64 = 0;")
     lines.append("    while j < n {")
     lines.append("        state = state * 1664525 + 1013904223;")
-    lines.append("        __mind_store_i64(b + j * 8, state >> 32);")
+    lines.append("        __mind_store_i16(b + j * 2, state >> 32);")
     lines.append("        j = j + 1;")
     lines.append("    }")
     lines.append("    let r: i64 = __mind_blas_dot_i16_v(a, b, n);")

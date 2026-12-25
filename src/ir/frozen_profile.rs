@@ -162,11 +162,11 @@ fn keep_refusal(
 /// before the flip.
 ///
 /// Ecosystem fitment (audit directive 2026-08-21): rejecting Shr KEEPS the Q16.16
-/// fixed-point tier — arch-mind metrics, mind-nerve routing, mind-runtime, MIND-Law
+/// fixed-point tier — arch-mind metrics, mind-nerve routing, the commercial MIND runtime, MIND-Law
 /// money-path — OUT of the frozen profile, because Q16.16 multiply is `(a*b) >> 16`
 /// (needs Shr). That exclusion is CORRECT: those consumers are not yet native-byte-
 /// identity-proven, so they must stay on the MLIR backend until Shr is corpus-proven
-/// AND operand-type-keyed. Tensor/GPU consumers (mind-runtime kernels, mind-inference)
+/// AND operand-type-keyed. Tensor/GPU consumers (commercial runtime kernels, inference servers)
 /// are already excluded via the tensor rejections above.
 ///
 /// FLOAT COMPARISON — admitted, native == MLIR proven for IEEE NaN / +-0.0 / +-inf

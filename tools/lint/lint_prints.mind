@@ -1,0 +1,366 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: the statements `print(v)` whose one value is a number, a bool or a tensor for sure.
+// The lint has no types. The text of this file alone makes a value known: a literal, a name with a
+// written type or a known value, a call of a function of this file with a written result, a cast, a
+// comparison, and arithmetic on known values. Each other value is open and gets no finding.
+// This file knows the parser (tools/front), as lint_adapter.mind does.
+// Words of a reading: 0 the parser state, 1 a table with two words for each name, 2 the bindings to
+// put back, 3 the start and the end of each statement found, 4 is 1 when the file declares a function
+// `print`, or a type with the name of a scalar type. The words of a name: what its value is now, and what a call of it gives. Each is 0 for a
+// name that nothing binds, 1 for a number, a bool or a tensor, 2 for an open one.
+
+import front_buf;
+import front_kinds;
+import front_names;
+import front_nodes;
+import front_ops;
+import front_shape;
+import front_state;
+import lint_bytes;
+
+fn lint_prints_new(st: i64) -> i64 {
+    let words: i64 = stab_count(st_stab(st)) * 2 + 2;
+    let table: i64 = __mind_alloc(words * 8);
+    let mut i: i64 = 0;
+    while i < words {
+        __mind_store_i64(table + i * 8, 0);
+        i = i + 1;
+    }
+    let w: i64 = __mind_alloc(40);
+    __mind_store_i64(w, st);
+    __mind_store_i64(w + 8, table);
+    __mind_store_i64(w + 16, lint_new());
+    __mind_store_i64(w + 24, lint_new());
+    __mind_store_i64(w + 32, 0);
+    w
+}
+
+// The place of a word of a name: `call` is 0 for its value and 1 for a call of it.
+fn lint_prints_place(w: i64, name: i64, call: i64) -> i64 {
+    __mind_load_i64(w + 8) + name * 16 + call * 8
+}
+
+// 1 when a declaration with this name lets the file mean something else by `print` or by the name of a
+// scalar type: a function (`call`), or a type.
+fn lint_prints_taken(st: i64, name: i64, call: i64) -> i64 {
+    let at: i64 = stab_addr(st_stab(st), name);
+    let n: i64 = stab_len(st_stab(st), name);
+    if call == 1 {
+        return lint_is(at, 0, n, "print");
+    }
+    lint_prints_scalar(at, n)
+}
+
+// 1 when the `n` bytes at `at` are the name of a scalar type.
+pub fn lint_prints_scalar(at: i64, n: i64) -> i64 {
+    // Four bytes for each name.
+    let all: String = "boolf32 f64 i8  i16 i32 i64 u8  u16 u32 u64 ";
+    let mut i: i64 = 0;
+    while i < all.len && n >= 2 && n <= 4 {
+        if lint_same(all.addr + i, at, n) == 1 && (n == 4 || __mind_load_i8(all.addr + i + n) == 32) {
+            return 1;
+        }
+        i = i + 4;
+    }
+    0
+}
+
+// What a value of the written type `t` is.
+fn lint_prints_type(st: i64, t: i64) -> i64 {
+    if t <= 0 {
+        return 2;
+    }
+    let k: i64 = node_kind(st, t);
+    if k == tk_tensor() || k == tk_diff_tensor() {
+        return 1;
+    }
+    if k == tk_named() && lint_prints_scalar(stab_addr(st_stab(st), node_a(st, t)), stab_len(st_stab(st), node_a(st, t))) == 1 {
+        return 1;
+    }
+    2
+}
+
+// Name something of the whole file. A name that is there twice, with another kind, is open.
+fn lint_prints_declare(w: i64, name: i64, call: i64, what: i64) -> i64 {
+    let place: i64 = lint_prints_place(w, name, call);
+    __mind_store_i64(place, __mind_load_i64(place) | what);
+    if __mind_load_i64(place) == 3 {
+        __mind_store_i64(place, 2)
+    }
+    place
+}
+
+// The functions, constants and variables of a list of items. In a module block (`deep`) they are open.
+fn lint_prints_declared(w: i64, items: i64, deep: i64) -> i64 {
+    let st: i64 = __mind_load_i64(w);
+    let mut i: i64 = 0;
+    while i < ivec_len(items) {
+        let n: i64 = ivec_get(items, i);
+        let k: i64 = node_kind(st, n);
+        let call: i64 = if k == nk_fn_def() || k == part_extern_fn() {
+            1
+        } else {
+            0
+        };
+        if call == 1 || k == nk_struct_def() || k == nk_enum_def() || k == nk_type_alias() {
+            __mind_store_i64(w + 32, __mind_load_i64(w + 32) | lint_prints_taken(st, node_a(st, n), call))
+        }
+        if call == 1 {
+            lint_prints_declare(w, node_a(st, n), 1, lint_prints_type(st, node_d(st, n)) | deep)
+        }
+        if k == nk_const() || k == nk_extern_const() {
+            lint_prints_declare(w, node_a(st, n), 0, lint_prints_type(st, node_b(st, n)) | deep)
+        }
+        if k == nk_let() {
+            lint_prints_declare(w, node_a(st, n), 0, lint_prints_type(st, node_c(st, n)) | deep)
+        }
+        if k == nk_module_block() {
+            lint_prints_declared(w, node_b(st, n), 2)
+        }
+        if k == nk_extern_block() {
+            lint_prints_declared(w, node_d(st, n), deep)
+        }
+        i = i + 1;
+    }
+    i
+}
+
+// Bind a variable. An open one hides a function of its name too, so its word is never 0.
+fn lint_prints_bind(w: i64, name: i64, what: i64) -> i64 {
+    let place: i64 = lint_prints_place(w, name, 0);
+    lint_push(__mind_load_i64(w + 16), place);
+    lint_push(__mind_load_i64(w + 16), __mind_load_i64(place));
+    __mind_store_i64(place, if what == 1 {
+        1
+    } else {
+        2
+    });
+    place
+}
+
+// Put back each binding after the first `mark` words of the list.
+fn lint_prints_unbind(w: i64, mark: i64) -> i64 {
+    let bound: i64 = __mind_load_i64(w + 16);
+    let mut n: i64 = lint_len(bound);
+    while n > mark {
+        n = n - 2;
+        __mind_store_i64(lint_at(bound, n), lint_at(bound, n + 1))
+    }
+    __mind_store_i64(bound + 8, mark);
+    mark
+}
+
+// What a binary form gives: a comparison and a logical form always give a bool.
+fn lint_prints_binary(w: i64, n: i64) -> i64 {
+    let st: i64 = __mind_load_i64(w);
+    if op_level(node_a(st, n)) <= 5 {
+        return 1;
+    }
+    if lint_prints_value(w, node_b(st, n)) == 1 && lint_prints_value(w, node_c(st, n)) == 1 {
+        return 1;
+    }
+    2
+}
+
+// A call by the plain name of a function, when no variable has this name.
+fn lint_prints_call(w: i64, n: i64) -> i64 {
+    let st: i64 = __mind_load_i64(w);
+    let name: i64 = node_a(st, n);
+    if node_d(st, n) != 0 || __mind_load_i64(lint_prints_place(w, name, 0)) != 0 {
+        return 2;
+    }
+    __mind_load_i64(lint_prints_place(w, name, 1))
+}
+
+// 1 when the value `n` is a number, a bool or a tensor. Each other number says that it is open.
+fn lint_prints_value(w: i64, n: i64) -> i64 {
+    let st: i64 = __mind_load_i64(w);
+    let k: i64 = node_kind(st, n);
+    if k == nk_lit_int() || k == nk_lit_float() || k == nk_lit_bool() || k == nk_not() {
+        return 1;
+    }
+    if k == nk_lit_ident() {
+        return __mind_load_i64(lint_prints_place(w, node_a(st, n), 0));
+    }
+    // `(v,)` is no pair of parentheses round a value.
+    if k == nk_paren() && node_b(st, n) == 0 || k == nk_neg() || k == nk_bitnot() {
+        return lint_prints_value(w, node_a(st, n));
+    }
+    if k == nk_as() {
+        return lint_prints_type(st, node_b(st, n));
+    }
+    if k == nk_binary() {
+        return lint_prints_binary(w, n);
+    }
+    if k == nk_call() {
+        return lint_prints_call(w, n);
+    }
+    2
+}
+
+// The names of a pattern are open. A name that binds nothing is open too: better no finding.
+fn lint_prints_pattern(w: i64, p: i64) -> i64 {
+    let st: i64 = __mind_load_i64(w);
+    let mut shape: i64 = shape_of(st, node_kind(st, p));
+    let mut slot: i64 = 0;
+    while shape != 0 {
+        let v: i64 = node_slot(st, p, slot);
+        if (shape & 15) == 2 && v > 0 {
+            lint_prints_bind(w, v, 2)
+        }
+        if (shape & 15) == 3 && v > 0 {
+            lint_prints_pattern(w, v)
+        }
+        let mut i: i64 = 0;
+        while (shape & 15) == 4 && i < ivec_len(v) {
+            lint_prints_pattern(w, ivec_get(v, i));
+            i = i + 1;
+        }
+        shape = shape >> 4;
+        slot = slot + 1;
+    }
+    0
+}
+
+fn lint_prints_params(w: i64, params: i64) -> i64 {
+    let st: i64 = __mind_load_i64(w);
+    let mut i: i64 = 0;
+    while i < ivec_len(params) {
+        let p: i64 = ivec_get(params, i);
+        lint_prints_bind(w, node_a(st, p), lint_prints_type(st, node_b(st, p)));
+        i = i + 1;
+    }
+    i
+}
+
+// A binding counts from its end to the end of the list that holds it.
+fn lint_prints_let(w: i64, n: i64) -> i64 {
+    let st: i64 = __mind_load_i64(w);
+    let k: i64 = node_kind(st, n);
+    let value: i64 = if k == nk_let() {
+        node_d(st, n)
+    } else {
+        node_c(st, n)
+    };
+    lint_prints_walk(w, value);
+    if k == nk_let_tuple() {
+        let mut i: i64 = 0;
+        while i < ivec_len(node_a(st, n)) {
+            lint_prints_bind(w, ivec_get(node_a(st, n), i), 2);
+            i = i + 1;
+        }
+        return 0;
+    }
+    let t: i64 = if k == nk_let() {
+        node_c(st, n)
+    } else {
+        node_b(st, n)
+    };
+    lint_prints_bind(w, node_a(st, n), if t > 0 || value <= 0 {
+        lint_prints_type(st, t)
+    } else {
+        lint_prints_value(w, value)
+    })
+}
+
+// Take a statement `print` with one known value. The tree can hold a part twice, for `x += e`: a
+// statement that was seen has a mark in a slot that it does not use.
+fn lint_prints_take(w: i64, n: i64) -> i64 {
+    let st: i64 = __mind_load_i64(w);
+    let args: i64 = node_a(st, n);
+    if ivec_len(args) != 1 || node_c(st, n) != 0 {
+        return 0;
+    }
+    node_set_c(st, n, 1);
+    if lint_prints_value(w, ivec_get(args, 0)) != 1 {
+        return 0;
+    }
+    lint_push(__mind_load_i64(w + 24), node_start(st, n));
+    lint_push(__mind_load_i64(w + 24), node_end(st, n))
+}
+
+// What a form binds for its own lists.
+fn lint_prints_own(w: i64, n: i64, k: i64) -> i64 {
+    let st: i64 = __mind_load_i64(w);
+    if k == nk_fn_def() {
+        return lint_prints_params(w, node_c(st, n));
+    }
+    if k == nk_closure() {
+        return lint_prints_params(w, node_b(st, n));
+    }
+    // The variable of a range is a number.
+    if k == nk_for() {
+        return lint_prints_bind(w, node_a(st, n), 1);
+    }
+    if k == nk_foreach() {
+        return lint_prints_bind(w, node_a(st, n), 2);
+    }
+    if k == nk_print() {
+        return lint_prints_take(w, n);
+    }
+    0
+}
+
+fn lint_prints_walk(w: i64, n: i64) -> i64 {
+    if n <= 0 {
+        return 0;
+    }
+    let st: i64 = __mind_load_i64(w);
+    let k: i64 = node_kind(st, n);
+    if (k - nk_let()) * (k - nk_let_tuple()) * (k - nk_const()) == 0 {
+        return lint_prints_let(w, n);
+    }
+    if k >= tk_named() && k <= tk_fn_ptr() {
+        return 0;
+    }
+    if k >= pk_wildcard() && k <= pk_lit_bool() {
+        return lint_prints_pattern(w, n);
+    }
+    let mark: i64 = lint_len(__mind_load_i64(w + 16));
+    lint_prints_own(w, n, k);
+    lint_prints_parts(w, n, k);
+    lint_prints_unbind(w, mark)
+}
+
+// The parts of a form. Each list is a scope of its own.
+fn lint_prints_parts(w: i64, n: i64, k: i64) -> i64 {
+    let st: i64 = __mind_load_i64(w);
+    let mark: i64 = lint_len(__mind_load_i64(w + 16));
+    let mut shape: i64 = shape_of(st, k);
+    let mut slot: i64 = 0;
+    while shape != 0 {
+        let v: i64 = node_slot(st, n, slot);
+        if (shape & 15) == 3 {
+            lint_prints_walk(w, v)
+        }
+        if (shape & 15) == 4 {
+            lint_prints_each(w, v);
+            lint_prints_unbind(w, mark)
+        }
+        shape = shape >> 4;
+        slot = slot + 1;
+    }
+    slot
+}
+
+fn lint_prints_each(w: i64, list: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < ivec_len(list) {
+        lint_prints_walk(w, ivec_get(list, i));
+        i = i + 1;
+    }
+    i
+}
+
+// The start and the end of each statement found in the items of a file, in the order of the text.
+pub fn lint_prints_read(st: i64, items: i64) -> i64 {
+    let w: i64 = lint_prints_new(st);
+    lint_prints_declared(w, items, 0);
+    if __mind_load_i64(w + 32) == 0 {
+        lint_prints_each(w, items)
+    }
+    __mind_load_i64(w + 24)
+}

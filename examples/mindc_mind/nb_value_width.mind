@@ -22,6 +22,7 @@ import nb_parse_words;
 import nb_prim_desc;
 import nb_type_alias;
 import nb_width_env;
+import nbx_result_type;
 
 pub fn vw_unknown() -> i64 {
     1
@@ -314,8 +315,10 @@ pub fn vw_let_code(aliases: i64, code: i64) -> i64 {
 }
 
 // Write the type of a binding on its type leaf, where every reader of the width of a
-// binding looks (nb_width_of_ann). A narrow binding without a leaf gets an empty one.
+// binding looks (nb_width_of_ann). A narrow binding without a leaf gets an empty one. The
+// name of a C result that is not mutable needs none: its value is in range.
 pub fn vw_let_put(src: i64, aliases: i64, stmt: i64, ty: i64, code: i64) -> i64 {
+    let _m: i64 = vw_i64_let(src, aliases, stmt, code);
     if alias_is_narrow_code(code) == 0 {
         return vw_leaf_wide(src, ty, code);
     }
@@ -324,6 +327,9 @@ pub fn vw_let_put(src: i64, aliases: i64, stmt: i64, ty: i64, code: i64) -> i64 
         return 0;
     }
     if alias_srt(aliases) == 0 {
+        return 0;
+    }
+    if nbxr_names_call(alias_extern(aliases), src, stmt) == 1 {
         return 0;
     }
     let leaf: i64 = ast_new_leaf(ast_ident(), ast_span_lo(stmt), ast_span_lo(stmt));

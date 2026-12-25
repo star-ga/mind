@@ -300,11 +300,91 @@ fn counts_of_a_collection_parameter_stay_integers() {
         let src = with(&format!("if {count} {{ return 1 }}"));
         assert_eq!(refusals(&src), vec![], "{count}");
     }
-    for value in ["p == q", "p[0] == q[0]", "p.push(1) == q.push(1)"] {
+    for value in ["p[0] == q[0]", "p.push(1) == q.push(1)"] {
         let src = with(&format!("if {value} {{ return 1 }}"));
         assert_eq!(refusals(&src), vec![UNTYPED], "{value}");
     }
+    let src = with("if p == q { return 1 }");
+    // `Same`: two lists, so the refusal names the loop over the elements.
+    assert_eq!(refusals(&src), vec![RefusedKind::Same("==", true)]);
     // A shadowing binding of unknown type is not the parameter.
     let shadowed = with("let p = g(1)\nlet q = g(2)\nif p.len() == q.len() { return 1 }");
     assert_eq!(refusals(&shadowed), vec![UNTYPED]);
+}
+
+const PRINT: RefusedKind = RefusedKind::PrintUntyped;
+
+/// `[]` and `{}` store nothing, so the declared type of the place holds until a string is stored.
+/// It was not trusted before, and a `print` of an `i64` element was refused.
+#[test]
+fn an_empty_literal_keeps_the_declared_type() {
+    let rows: &[(&str, &[RefusedKind])] = &[
+        ("let v: array<i64> = []\nprint(v[0])", &[]),
+        ("let v: array<i64> = ([])\nprint(v[0])", &[]),
+        (
+            "let mut v: array<i64> = [1]\nv = []\nlet n: i64 = v[v.len() - 1]\nprint(n)",
+            &[],
+        ),
+        ("print(show([]))", &[]),
+        (
+            "let s = S { xs: [], m: {} }\nprint(s.xs[0])\nprint(s.m.get(1))",
+            &[],
+        ),
+        (
+            "let mut s = S { xs: [1], m: {} }\ns.xs = []\nprint(s.xs[0])",
+            &[],
+        ),
+        ("for x in list(1) { print(x) }", &[]),
+        ("print(KS[0])", &[]),
+        ("let m: map<i64, i64> = {}\nprint(m.get(1))", &[]),
+        ("let s: set<i64> = {}\nfor k in s { print(k) }", &[]),
+        (
+            "let mut v: array<array<i64>> = [[1]]\nv.push([])\nlet w = v[1]\nprint(w[0])",
+            &[],
+        ),
+        (
+            "let mut v: array<i64> = []\nv.push(\"ab\")\nprint(v[0])\nlet n: i64 = v[0]\nprint(n)",
+            // The number place that takes the element is named too.
+            &[PRINT, PRINT, PRINT, RefusedKind::Place(false)],
+        ),
+        (
+            "let mut v: array<i64> = []\nv[0] = \"ab\"\nif v[0] == v[1] { return 1 }",
+            &[PRINT, UNTYPED],
+        ),
+        (
+            "let mut m: map<i64, i64> = {}\nm.insert(1, \"ab\")\nprint(m.get(1))",
+            &[PRINT, PRINT, RefusedKind::Place(false)],
+        ),
+        ("print(show([]))\nprint(show([\"ab\"]))", &[PRINT]),
+    ];
+    // The check refuses a text stored in a number first: these are the lowering on its own.
+    for (body, want) in rows {
+        let src = format!(
+            "struct S {{ xs: array<i64>, m: map<i64, i64> }}
+            const KS: array<i64> = []
+            fn show(a: array<i64>) -> i64 {{ print(a[0])\nreturn 0 }}
+            fn list(n: i64) -> array<i64> {{ if n > 0 {{ return [] }}\nreturn [n] }}
+            fn p() -> i64 {{\n{body}\nreturn 0 }}"
+        );
+        assert_eq!(&refusals(&src), want, "{src}");
+    }
+}
+
+/// Only a literal without entries at a place of its kind stores nothing: these stay as they were.
+#[test]
+fn another_literal_or_place_does_not_keep_the_type() {
+    for body in [
+        "let v: array<i64> = [\"ab\"]\nprint(v[0])",
+        "let m: map<i64, i64> = { 1: \"ab\" }\nprint(m.get(1))",
+        "let v: array<i64> = if 1 == 1 { [] } else { [1] }\nprint(v[0])",
+        "let v: array<array<i64>> = [[], [1]]\nlet w = v[1]\nprint(w[0])",
+        "let m: map<i64, i64> = []\nprint(m.get(1))",
+        "let n: i64 = []\nprint(n)",
+        "let s: string = []\nprint(s)",
+        "let b: bytes = []\nprint(b[0])",
+        "let v = []\nprint(v[0])",
+    ] {
+        let src = format!("fn p() -> i64 {{\n{body}\nreturn 0 }}");
+        assert_eq!(refusals(&src), vec![PRINT], "{src}");
+    }
 }

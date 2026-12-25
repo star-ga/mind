@@ -444,20 +444,22 @@ mod live_standalone_build {
     use libmind::build::{BuildOpts, run_build, temporary_manifest};
     use libmind::project::EmitKind;
     use std::fs::{self, File, OpenOptions};
-    use std::os::unix::fs::MetadataExt;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     use std::os::unix::process::ExitStatusExt;
     use std::path::Path;
     use std::process::{Command, ExitStatus, Output, Stdio};
     use std::thread;
     use std::time::{Duration, Instant};
 
-    /// Take `root`'s project build lock the way a build takes it.
+    /// Take `root`'s project build lock the way a build takes it (mode 0600: a
+    /// wider file is one that a build replaces, not one that it waits on).
     fn hold_build_lock(root: &Path) -> File {
         let file = OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
+            .mode(0o600)
             .open(root.join(".mind-build.lock"))
             .unwrap();
         fs2::FileExt::lock_exclusive(&file).unwrap();

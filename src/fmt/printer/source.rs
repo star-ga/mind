@@ -71,6 +71,12 @@ impl<'a> Printer<'a> {
         self.text(from, to).ends_with(';') || self.code[to..].trim_start().starts_with(';')
     }
 
+    /// Is `node` a `let` of a struct pattern? The parser keeps it as a `match` of one arm.
+    pub(super) fn is_record_let(&self, node: &Node) -> bool {
+        matches!(node, Node::Match { span, .. }
+            if self.text(span.start(), span.end()).starts_with("let"))
+    }
+
     /// Did the source write a blank between `node` and a `.`, where the blank counts?
     /// `a::b .c` is a field of `a::b`, and `a::b.c` is one path. So it is for `tensor .sum()`,
     /// for the name of an enum, and for `5 .0`, which is no float. The enums of other files are

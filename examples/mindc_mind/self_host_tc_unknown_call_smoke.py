@@ -166,15 +166,23 @@ def call_arm_source_guard():
     for needle in (
         "self.ident_resolvable(name)",
         'name.contains("::")',
-        'name.starts_with("__mind_")',
+        "is_builtin_fn(name)",
         'name.starts_with("tensor.")',
         'name == "gen_deref"',
-        "BARE_BUILTINS.binary_search(&name)",
-        "std_surface_intrinsic_arity(name)",
         "cm_lookup_fn(name)",
     ):
         if needle not in body:
             print(f"FAIL: call_resolvable lost `{needle}` — re-ground the port")
+            sys.exit(1)
+    with open(os.path.join(os.path.dirname(RESOLVE_RS), "resolve", "bare_variants.rs")) as f:
+        m = re.search(r"fn is_builtin_fn\(name: &str\) -> bool \{(.*?)\n\}", f.read(), re.S)
+    for needle in (
+        'name.starts_with("__mind_")',
+        "BARE_BUILTINS.binary_search(&name)",
+        "std_surface_intrinsic_arity(name)",
+    ):
+        if not m or needle not in m.group(1):
+            print(f"FAIL: is_builtin_fn lost `{needle}` — re-ground the port")
             sys.exit(1)
 
 
@@ -234,17 +242,6 @@ fn main() -> i64 {
 }
 """
 
-S_ARM_BODY = """\
-fn main() -> i64 {
-    let v = 1
-    match v {
-        1 => zork(1),
-        _ => 0,
-    }
-    return 0
-}
-"""
-
 S_CLOSED = """\
 fn main() -> i64 {
     if 1 == 1 {
@@ -262,12 +259,7 @@ fn main() -> i64 {
 }
 """
 
-S_KW_RETURN = """\
-fn main() -> i64 {
-    let z = return(1)
-    return 0
-}
-"""
+S_KW_RETURN = "fn main() -> i64 {\n    let z = return(1)\n    return 0\n}\n"
 
 S_KW_LOOP = """\
 fn main() -> i64 {
@@ -501,17 +493,6 @@ fn main() -> i64 {
 }
 """
 
-S_MATCH_HDR = """\
-fn main() -> i64 {
-    let v = 1
-    match (v) {
-        1 => 2,
-        _ => 0,
-    }
-    return 0
-}
-"""
-
 S_RETURN_HDR = """\
 fn main() -> i64 {
     return (3)
@@ -687,6 +668,8 @@ fn main() -> i64 {
 }
 """
 
+S_KW_BOUND_PUB = "fn main() -> i64 {\n    let pub = 5\n    let z = pub(1)\n    return 0\n}\n"
+
 S_KW_BOUND_MUT = """\
 fn main() -> i64 {
     let mut use = 5
@@ -714,7 +697,6 @@ CASES = [
     ("classify", S_UNDEF_WHILE, "zork", 0, "undefined callee, while-cond -> E2003"),
     ("classify", S_UNDEF_ARG, "zork", 0, "undefined callee, arg position -> E2003"),
     ("classify", S_SPACED, "zork", 0, "spaced `zork (1)` is still a call -> E2003"),
-    ("classify", S_ARM_BODY, "zork", 0, "match-arm body callee -> E2003"),
     ("classify", S_CLOSED, "g(2", 0, "closed inner-scope binding -> E2003"),
     ("classify", S_TYPO, "vec_neww", 0, "near-std typo -> E2003"),
     ("classify", S_KW_RETURN, "return(1", 0, "`return(1)` expr pos -> E2003"),
@@ -747,7 +729,8 @@ CASES = [
     ("classify", S_STRUCT_CTOR, "P(1", 0, "struct decl-name callee -> no (D1)"),
     ("classify", S_EXTERN, "getpid()", 1, "extern-block fn callee -> no (D1)"),
     # never — structural never-fire shapes; got == 0 AND live-E2003 == 0:
-    ("never", S_QUAL, "Foo", 0, "qualified `Foo::bar()` head (`::` accept)"),
+    # the path of a call: its head names nothing, or it is declared, imported or built in
+    ("kwfire", S_QUAL, "Foo", 0, "`Foo::bar()`, nothing has the name Foo -> E2003"),
     ("never", S_ENUM_BADVAR, "Mode::Zap", 0,
      "variant-typo head fires E2008, never E2003 (precedence)"),
     ("never", S_DOTTED, "undefmod", 0,
@@ -786,18 +769,19 @@ CASES = [
     ("decline", S_KW_USE_TOPLEVEL, "use(1", 0, "top-level `use(1)` (E2001 domain)"),
     ("decline", S_KW_BOUND, "use(1", 0,
      "BOUND keyword callee (`let use = 5`) -> live E2012, not E2003"),
+    ("decline", S_KW_BOUND_PUB, "pub(1", 0,
+     "BOUND keyword callee (`let pub = 5`) -> live E2012, not E2003"),
     ("decline", S_KW_BOUND_MUT, "use(1", 0,
      "mut-BOUND keyword callee -> live E2012, not E2003"),
     # decline — out of E2003's domain; got == -3 AND live-E2003 == 0:
     ("decline", S_METHOD, "zork", 0, "method NAME after `.`"),
     ("decline", S_FNDECL, "zork", 0, "fn DECLARATION name before `(`"),
     ("decline", S_WHILE_HDR, "while (", 0, "`while (` header keyword"),
-    ("decline", S_MATCH_HDR, "match (", 0, "`match (` header keyword"),
     ("decline", S_RETURN_HDR, "return (", 0, "`return (3)` stmt keyword"),
     ("decline", S_TRUE_CALL, "true(1", 0, "bool-literal head (parse shape)"),
     ("decline", S_NONCALL, "zz", 0, "non-callee ident (E2002 domain)"),
     ("decline", S_TOPLEVEL, "zork", 0, "module-level call (E2001 domain)"),
-]
+] + e2002.table_cases("unknown_call")
 
 
 # ── leg 2: the E2003 RESOLUTION UNION, recomputed independently ─────────────

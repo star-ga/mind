@@ -17,8 +17,8 @@ This lint fails if that drift is reintroduced. It checks six things:
   2. no push/pull_request paths filter excludes any path class they scan;
   3. every row of .github/required-ci-jobs.tsv resolves to a real job, with a
      matching check-run name prefix and a non-empty step list, in the workflow
-     it names -- and the workflow carrying these gates HAS a row, so a release
-     cannot be cut from a commit where they never ran;
+     it names, which takes a dispatch -- and each workflow carrying release gates
+     HAS a row, so a release cannot be cut from a commit where they never ran;
   4. the tracked hooks directory runs them too (local defence-in-depth);
   5. that directory carries every hook a maintainer needs, because
      core.hooksPath selects ONE directory and silently drops the rest;
@@ -241,7 +241,7 @@ RELEASE_WORKFLOW = "release.yml"  # the reader of the manifest, started for a ta
 # +8, 345 -> 353 on the join (2026-12-05, the harness close-out; a later release removes it): six parts of three gates over 400 lines, moved unchanged
 # (five examples/mindc_mind/_lang_conformance_*.py, _native_canary_table.py), and scripts/check_gate_wiring_release.py, scripts/test_release_limits.py.
 # history-lines: examples/mindc_mind/_selfhost_identity.py=731 examples/mindc_mind/_selfhost_string_rows.py=721 examples/mindc_mind/_selfhost_sources.py=727 examples/mindc_mind/native_lane_value_shapes_smoke.py=692
-HARNESS_CEILING = 362  # Exact inventory, no spare; the check compares with `==`. 2026-12-05, 344 -> 345: scripts/test_identity_exact.py (the identity gate); a debt that a later release removes. 2026-12-08, 353 -> 354: examples/mindc_mind/_mindfuzz_strlit.py (the String-literal leg of mindfuzz_self_host); a debt that a later release removes. 2026-12-11, 354 -> 355: scripts/gate_split_wiring.py, the split-gate rules of R-GATE-BUDGET, moved out of scripts/gate_runner_wiring_lint.py (stays at 699 lines or fewer); a debt that a later release removes. 2026-12-23, 355 -> 356: scripts/ci_parts.py, the parts of the long ci.yml jobs and the shards of the exec tier with their self-test (in scripts/gate_split_wiring.py they would end near 590 lines, over the 400-line rule); glue of the CI, its replacement in MIND is mind-ci (mindgate). 2026-12-23, 356 -> 357: scripts/ci_prior_run.py, the proof that a commit on main has a green run of the same tree, with its self-test (scripts/ci_parts.py would end over 400 lines); glue of the CI, its replacement in MIND is mind-ci (mindgate). 357 -> 359: scripts/check_no_binaries.py (the tree holds source only, self-test inside) and scripts/native_code.py, its one rule for a compiled file or an archive. 359 -> 360: scripts/check_version_alignment.py, the version check across the repositories, its self-test inside. 360 -> 362: scripts/semantic_profile.py, the list construct x target x profile in docs/ with its freshness check and its self-test, and scripts/semantic_profile_sources.py, its readers (one file would end near 800 lines, over the 400-line rule); both import the parsers of the test tables; glue of the CI, their replacement is a tool in MIND, when tools/front reads the test tables.
+HARNESS_CEILING = 364  # Exact inventory, no spare; the check compares with `==`. 2026-12-05, 344 -> 345: scripts/test_identity_exact.py (the identity gate); a debt that a later release removes. 2026-12-08, 353 -> 354: examples/mindc_mind/_mindfuzz_strlit.py (the String-literal leg of mindfuzz_self_host); a debt that a later release removes. 2026-12-11, 354 -> 355: scripts/gate_split_wiring.py, the split-gate rules of R-GATE-BUDGET, moved out of scripts/gate_runner_wiring_lint.py (stays at 699 lines or fewer); a debt that a later release removes. 2026-12-23, 355 -> 356: scripts/ci_parts.py, the parts of the long ci.yml jobs and the shards of the exec tier with their self-test (in scripts/gate_split_wiring.py they would end near 590 lines, over the 400-line rule); glue of the CI, its replacement in MIND is mind-ci (mindgate). 2026-12-23, 356 -> 357: scripts/ci_prior_run.py, the proof that a commit on main has a green run of the same tree, with its self-test (scripts/ci_parts.py would end over 400 lines); glue of the CI, its replacement in MIND is mind-ci (mindgate). 357 -> 359: scripts/check_no_binaries.py (the tree holds source only, self-test inside) and scripts/native_code.py, its one rule for a compiled file or an archive. 359 -> 360: scripts/check_version_alignment.py, the version check across the repositories, its self-test inside. 360 -> 362: scripts/semantic_profile.py, the list construct x target x profile in docs/ with its freshness check and its self-test, and scripts/semantic_profile_sources.py, its readers (one file would end near 800 lines, over the 400-line rule); both import the parsers of the test tables; glue of the CI, their replacement is a tool in MIND, when tools/front reads the test tables. 2026-12-23, 362 -> 364: scripts/check_workflow_hardening.py (action pins, pull-request secret scope, release inputs; its mutation proof is its own --self-test) and scripts/test_verify_ci_green.py, the canned-API self-test of the release gate.
 # Read as a git PATHSPEC against the index: the tree on disk carries untracked
 # scratch files whose count is nobody's contract, and a working-tree glob would
 # make this gate's verdict depend on what happens to be lying around.
@@ -362,9 +362,9 @@ REQUIRED_STEPS: dict[tuple[str, str], tuple[str, ...]] = {
         # a message cannot be corrected without rewriting every descendant, so
         # its step is the one whose deletion costs the most and shows the least.
         "scripts/check_commit_messages.sh",
-        "scripts/check_release_gating.py", "scripts/check_no_binaries.py --tree", "scripts/check_no_binaries.py --self-test", "scripts/check_version_alignment.py --self-test\n", "scripts/check_version_alignment.py --local\n", "scripts/semantic_profile.py --check\n", "scripts/semantic_profile.py --self-test\n",
+        "scripts/check_release_gating.py", "scripts/check_workflow_hardening.py", "scripts/check_no_binaries.py --tree", "scripts/check_no_binaries.py --self-test", "scripts/check_version_alignment.py --self-test\n", "scripts/check_version_alignment.py --local\n", "scripts/semantic_profile.py --check\n", "scripts/semantic_profile.py --self-test\n",
     ), ("ci.yml", "arch_mind"): ("scripts/arch_gate.sh",), (RELEASE_WORKFLOW, "gate"): ("scripts/check_version_alignment.py\n",),  # "\n": the line ends there, so no --local
-    ("map-sdk.yml", "map_sdk"): ("npm run typecheck", "check_package.mjs --self-test", "check_package.mjs --check"),
+    ("map-sdk.yml", "map_sdk"): ("npm run typecheck", "check_package.mjs --self-test", "check_package.mjs --check"), ("cargo-deny.yml", "deny"): ("cargo deny --all-features --locked check",),
 }
 
 # core.hooksPath points at exactly ONE directory, and git reports nothing when a
@@ -604,7 +604,7 @@ def check_required_steps(root: Path, failures: list[str]) -> None:
             continue
         events = parse_on_block(wf_path.read_text(encoding="utf-8"))
         failures.extend(f"{workflow}: `on.{event}` is absent - the gate cannot run for it"
-                        for event in GATED_EVENTS if event not in events and (workflow, event) != (RELEASE_WORKFLOW, "pull_request"))
+                        for event in (*GATED_EVENTS, "workflow_dispatch") if event not in events and (workflow != RELEASE_WORKFLOW or event == "push"))  # a commit that missed its push run gets a dispatch run
         jobs = workflow_jobs(wf_path)
         if jid not in jobs:
             failures.append(f"{workflow} has no job {jid!r} to carry its gate steps")

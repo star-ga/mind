@@ -37,7 +37,7 @@ const BARE_MANIFEST: &str =
 const HELPER: &str = "pub fn graph_anchor(x: i64) -> i64 {\n    return x + 1;\n}\n";
 const IMPORTING_MAIN: &str = "import helper;\n\npub fn entry(x: i64) -> i64 {\n    \
                               return graph_anchor(x);\n}\n\nfn main() -> i32 {\n    \
-                              return entry(1);\n}\n";
+                              return entry(1) as i32;\n}\n";
 
 /// One directory reachable under two spellings: the canonical `real/` and the
 /// directory symlink `link/`.

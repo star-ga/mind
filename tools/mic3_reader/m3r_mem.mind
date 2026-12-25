@@ -20,6 +20,7 @@
 //  33 sparse id list   34 sparse id count   35 dense id bound
 //  36 MAP entry count (-1: no MAP)          37 key of a MAP error [addr | len]
 //  38 1: the MAP holds an evidence or a signature key
+//  39 1: the MAP holds `evidence_chain.origins`, whose text is not checked
 // Two strings with equal bytes have one rank, and ranks follow byte order, so
 // a node holds ranks and never compares bytes.
 

@@ -44,7 +44,7 @@ fn narrow_sum(n: i32) -> i32 {
     let mut s: i32 = 0;
     #[collapse]
     for i in 0..70000 {
-        s = s + i;
+        s = (s + i) as i32;
     }
     return s;
 }
@@ -63,7 +63,7 @@ fn sum_i8(n: i64, r: i64) -> i64 {
     let mut s: i8 = 5;
     #[collapse]
     for i in 3..n {
-        s = s + (r * i + n);
+        s = (s + (r * i + n)) as i8;
     }
     return s as i64;
 }
@@ -90,7 +90,7 @@ fn sum_u8(n: i64, r: i64) -> i64 {
     let mut s: u8 = 5;
     #[collapse]
     for i in 3..n {
-        s = s + (r * i + n);
+        s = (s + (r * i + n)) as u8;
     }
     return s as i64;
 }
@@ -117,7 +117,7 @@ fn sum_i16(n: i64, r: i64) -> i64 {
     let mut s: i16 = 5;
     #[collapse]
     for i in 3..n {
-        s = s + (r * i + n);
+        s = (s + (r * i + n)) as i16;
     }
     return s as i64;
 }
@@ -144,7 +144,7 @@ fn sum_u16(n: i64, r: i64) -> i64 {
     let mut s: u16 = 5;
     #[collapse]
     for i in 3..n {
-        s = s + (r * i + n);
+        s = (s + (r * i + n)) as u16;
     }
     return s as i64;
 }
@@ -171,7 +171,7 @@ fn sum_i32(n: i64, r: i64) -> i64 {
     let mut s: i32 = 5;
     #[collapse]
     for i in 3..n {
-        s = s + (r * i + n);
+        s = (s + (r * i + n)) as i32;
     }
     return s as i64;
 }
@@ -198,7 +198,7 @@ fn sum_u32(n: i64, r: i64) -> i64 {
     let mut s: u32 = 5;
     #[collapse]
     for i in 3..n {
-        s = s + (r * i + n);
+        s = (s + (r * i + n)) as u32;
     }
     return s as i64;
 }
@@ -221,10 +221,28 @@ fn factor_u32(n: i64, r: u32) -> i64 {
     return s;
 }
 
-fn taken_name(__mind_collapse_base_3814: i64, r: i64) -> i64 {
+fn ends_sum(n: u64) -> i64 {
+    let mut s: i64 = 5;
+    #[collapse]
+    for i in 3..n {
+        s = s + 7;
+    }
+    return s;
+}
+
+fn ends_power(n: u64) -> i64 {
+    let mut s: i64 = 5;
+    #[collapse]
+    for i in 3..n {
+        s = s * 7;
+    }
+    return s;
+}
+
+fn taken_name(__mind_collapse_base_4139: i64, r: i64) -> i64 {
     let mut a: i64 = 1;
     #[collapse]
-    for i in 0..__mind_collapse_base_3814 {
+    for i in 0..__mind_collapse_base_4139 {
         a = a * r;
     }
     return a;
@@ -238,6 +256,7 @@ fn places(n: i64) -> i64 {
             for i in 0..n {
                 a = a + i;
             }
+            0
         },
         _ => {
             9
@@ -323,5 +342,7 @@ pub fn main() -> i64 {
     print(taken_name(5, 3));
     print(places(3));
     print(places(4));
+    print(ends_sum(1000));
+    print(ends_power(30));
     0
 }

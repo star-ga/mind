@@ -1,0 +1,69 @@
+# The order of the parts of a form, native back end. The wanted status follows from the text of the language (Evaluation order) and
+# not from a compiler. An index whose base is a place (a name, a field, an element of one) fixes the place first, then runs the
+# index, then reads the element of that place: the array of a name is read as it is then, also when it was bound again, and the row
+# is the one that the first index named (`m[i][..]` with `i = 1` in the second index keeps the old `i`). A record has identity
+# (Record identity): the place `p.xs` is the field of the record that `p` had in front of the index, so `p = q` in the index moves
+# nothing. A store takes the parts of its place from left to right, then the value, then it stores. A record literal runs its
+# fields in the order of the source, and the head of a `match` runs one time, before the first arm. 79 = a division by zero.
+# REFUSED:lane.source.index = the native compiler has no store into an array of a record, so no index changes one in silence; and an
+# index that stores into an array, on a base that is no place. One row: id, exit status, program. Read by
+# self_host_native_shadow_scope_smoke.py.
+head.store.element	71	fn main() -> i64 { let mut a: [i64; 1] = [0]; let r: i64 = match (if 1 == 1 { a[0] = a[0] + 1; a[0] } else { 0 }) { 5 => 100, 2 => 200, _ => 7, }; return r * 10 + a[0]; }
+head.store.element.statement	11	fn main() -> i64 { let mut a: [i64; 1] = [0]; let mut r: i64 = 0; match (if 1 == 1 { a[0] = a[0] + 1; a[0] } else { 0 }) { 3 => { r = 3; }, 2 => { r = 2; }, _ => { r = 1; }, } return r * 10 + a[0]; }
+head.store.field	41	struct P { x: i64, y: i64 } fn main() -> i64 { let mut p: P = P { x: 0, y: 0 }; match (if 1 == 1 { p.x = p.x + 1; p.x } else { 0 }) { 3 => { return 3; }, 2 => { return 2; }, _ => { return 40 + p.x; }, } }
+head.assign	11	fn main() -> i64 { let mut n: i64 = 0; let r: i64 = match (if n < 9 { n = n + 1; n } else { 0 }) { 3 => 30, 2 => 20, _ => 1, }; return r * 10 + n; }
+head.name.arm.assigns	12	fn main() -> i64 { let mut n: i64 = 1; let mut s: i64 = 0; match n { 1 => { n = 2; s = s + 1; }, 2 => { s = s + 10; }, _ => { s = 9; }, } return s * 10 + n; }
+head.element.arm.stores	12	fn main() -> i64 { let mut a: [i64; 1] = [1]; let mut s: i64 = 0; match a[0] { 1 => { a[0] = 2; s = s + 1; }, 2 => { s = s + 10; }, _ => { s = 9; }, } return s * 10 + a[0]; }
+index.stores.element	9	fn f(n: i64) -> i64 { let mut a: [i64; 4] = [1, 2, 3, 4]; let v: i64 = a[if n == 1 { a[1] = 9; 1 } else { 0 }]; return v; } fn main() -> i64 { return f(1); }
+index.stores.other.branch	1	fn f(n: i64) -> i64 { let mut a: [i64; 4] = [1, 2, 3, 4]; let v: i64 = a[if n == 1 { a[1] = 9; 1 } else { 0 }]; return v; } fn main() -> i64 { return f(2); }
+index.stores.match	9	fn main() -> i64 { let mut a: [i64; 2] = [1, 2]; let n: i64 = 1; let v: i64 = a[match n { 1 => { a[1] = 9; 1 }, _ => 0, }]; return v; }
+index.assigns.name	8	fn main() -> i64 { let mut a: [i64; 2] = [1, 2]; let b: [i64; 2] = [8, 9]; let v: i64 = a[if 1 == 1 { a = b; 0 } else { 1 }]; return v; }
+index.assigns.record	2	struct Q { xs: [i64; 2] } fn main() -> i64 { let mut p: Q = Q { xs: [1, 2] }; let v: i64 = p.xs[if 1 == 1 { p = Q { xs: [8, 9] }; 1 } else { 0 }]; return v; }
+index.assigns.record.u8	2	struct Q { xs: [u8; 2] } fn main() -> i64 { let mut p: Q = Q { xs: [1, 2] }; let v: u8 = p.xs[if 1 == 1 { p = Q { xs: [8, 9] }; 1 } else { 0 }]; return v as i64; }
+index.stores.row	8	fn main() -> i64 { let mut m: [[i64; 2]; 2] = [[1, 2], [3, 4]]; let v: i64 = m[0][if 1 == 1 { m[0] = [7, 8]; 1 } else { 0 }]; return v; }
+index.stores.other.row	2	fn main() -> i64 { let mut m: [[i64; 2]; 2] = [[1, 2], [3, 4]]; let v: i64 = m[0][if 1 == 1 { m[1] = [7, 8]; 1 } else { 0 }]; return v; }
+index.stores.row.base.calls	8	fn z() -> i64 { return 0; } fn main() -> i64 { let mut m: [[i64; 2]; 2] = [[1, 2], [3, 4]]; let v: i64 = m[z()][if 1 == 1 { m[0] = [7, 8]; 1 } else { 0 }]; return v; }
+base.index.assigned	8	fn main() -> i64 { let mut m: [[i64; 2]; 2] = [[1, 2], [3, 4]]; let n: [[i64; 2]; 2] = [[7, 8], [5, 6]]; let mut i: i64 = 0; let v: i64 = m[i][if 1 == 1 { m = n; i = 1; 1 } else { 0 }]; return v; }
+base.index.element	8	fn main() -> i64 { let mut m: [[i64; 2]; 2] = [[1, 2], [3, 4]]; let n: [[i64; 2]; 2] = [[7, 8], [5, 6]]; let mut i: i64 = 0; let mut a: [i64; 1] = [0]; let v: i64 = m[a[0]][if 1 == 1 { m = n; a[0] = 1; 1 } else { 0 }]; return v; }
+base.index.kept	8	fn main() -> i64 { let mut m: [[i64; 2]; 2] = [[1, 2], [3, 4]]; let n: [[i64; 2]; 2] = [[7, 8], [5, 6]]; let mut i: i64 = 0; let v: i64 = m[i][if 1 == 1 { m = n; 1 } else { 0 }]; return v; }
+base.index.only	2	fn main() -> i64 { let mut m: [[i64; 2]; 2] = [[1, 2], [3, 4]]; let n: [[i64; 2]; 2] = [[7, 8], [5, 6]]; let mut i: i64 = 0; let v: i64 = m[i][if 1 == 1 { i = 1; 1 } else { 0 }]; return v; }
+base.other.row.assigned	2	fn main() -> i64 { let mut m: [[i64; 2]; 2] = [[1, 2], [3, 4]]; let mut i: i64 = 0; let v: i64 = m[i][if 1 == 1 { m[1] = [7, 8]; i = 1; 1 } else { 0 }]; return v; }
+base.other.row.element	2	fn main() -> i64 { let mut m: [[i64; 2]; 2] = [[1, 2], [3, 4]]; let a: [i64; 1] = [0]; let v: i64 = m[a[0]][if 1 == 1 { m[1] = [7, 8]; 1 } else { 0 }]; return v; }
+base.three.levels	REFUSED	fn main() -> i64 { let mut m: [[[i64; 2]; 2]; 2] = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; let n: [[[i64; 2]; 2]; 2] = [[[11, 12], [13, 14]], [[15, 16], [17, 18]]]; let mut i: i64 = 1; let mut j: i64 = 0; let v: i64 = m[i][j][if 1 == 1 { m = n; i = 0; j = 1; 1 } else { 0 }]; return v; }
+base.no.place	REFUSED	fn same(x: [i64; 2]) -> [i64; 2] { return x; } fn main() -> i64 { let mut a: [i64; 2] = [1, 2]; return same(a)[if 1 == 1 { a[0] = 9; 0 } else { 1 }]; }
+base.store.index.assigned	58	fn main() -> i64 { let mut m: [[i64; 2]; 2] = [[1, 2], [3, 4]]; let n: [[i64; 2]; 2] = [[7, 8], [5, 6]]; let mut i: i64 = 0; m[i][0] = if 1 == 1 { m = n; i = 1; 5 } else { 0 }; return m[0][0] * 10 + m[0][1]; }
+base.store.index.kept	58	fn main() -> i64 { let mut m: [[i64; 2]; 2] = [[1, 2], [3, 4]]; let n: [[i64; 2]; 2] = [[7, 8], [5, 6]]; let mut i: i64 = 0; m[i][0] = if 1 == 1 { m = n; 5 } else { 0 }; return m[0][0] * 10 + m[0][1]; }
+base.store.index.only	52	fn main() -> i64 { let mut m: [[i64; 2]; 2] = [[1, 2], [3, 4]]; let n: [[i64; 2]; 2] = [[7, 8], [5, 6]]; let mut i: i64 = 0; m[i][0] = if 1 == 1 { i = 1; 5 } else { 0 }; return m[0][0] * 10 + m[0][1]; }
+base.store.other.row	52	fn main() -> i64 { let mut m: [[i64; 2]; 2] = [[1, 2], [3, 4]]; let mut i: i64 = 0; m[i][0] = if 1 == 1 { m[1] = [7, 8]; i = 1; 5 } else { 0 }; return m[0][0] * 10 + m[0][1]; }
+index.nested.record	1	struct Q { bs: [i64; 2] } struct P { q: Q } fn main() -> i64 { let r: Q = Q { bs: [8, 9] }; let mut p: P = P { q: Q { bs: [1, 2] } }; let v: i64 = p.q.bs[if 1 == 1 { p.q = r; 0 } else { 1 }]; return v; }
+index.nested.record.u8	1	struct Q { bs: [u8; 2] } struct P { q: Q } fn main() -> i64 { let r: Q = Q { bs: [8, 9] }; let mut p: P = P { q: Q { bs: [1, 2] } }; let v: u8 = p.q.bs[if 1 == 1 { p.q = r; 0 } else { 1 }]; return v as i64; }
+index.record.in.call	1	struct Q { bs: [i64; 2] } struct P { q: Q } fn set(t: P, r: Q) -> i64 { let mut w: P = t; w.q = r; return 0; } fn main() -> i64 { let r: Q = Q { bs: [8, 9] }; let p: P = P { q: Q { bs: [1, 2] } }; return p.q.bs[set(p, r)]; }
+index.record.in.call.u8	1	struct Q { bs: [u8; 2] } struct P { q: Q } fn set(t: P, r: Q) -> i64 { let mut w: P = t; w.q = r; return 0; } fn main() -> i64 { let r: Q = Q { bs: [8, 9] }; let p: P = P { q: Q { bs: [1, 2] } }; return p.q.bs[set(p, r)] as i64; }
+index.record.second.name	1	struct Q { bs: [i64; 2] } struct P { q: Q } fn main() -> i64 { let r: Q = Q { bs: [8, 9] }; let p: P = P { q: Q { bs: [1, 2] } }; let mut z: P = p; return p.q.bs[if 1 == 1 { z.q = r; 0 } else { 1 }]; }
+index.record.second.name.u8	1	struct Q { bs: [u8; 2] } struct P { q: Q } fn main() -> i64 { let r: Q = Q { bs: [8, 9] }; let p: P = P { q: Q { bs: [1, 2] } }; let mut z: P = p; return p.q.bs[if 1 == 1 { z.q = r; 0 } else { 1 }] as i64; }
+index.record.behind	8	struct Q { bs: [i64; 2] } struct P { q: Q } fn main() -> i64 { let r: Q = Q { bs: [8, 9] }; let mut p: P = P { q: Q { bs: [1, 2] } }; let k: i64 = if 1 == 1 { p.q = r; 0 } else { 1 }; return p.q.bs[k]; }
+index.field.array.in.call	REFUSED:lane.source.index	struct Q { bs: [i64; 2] } fn set(t: Q) -> i64 { let mut w: Q = t; w.bs = [8, 9]; return 0; } fn main() -> i64 { let q: Q = Q { bs: [1, 2] }; return q.bs[set(q)]; }
+index.field.array.second.name	REFUSED:lane.source.index	struct Q { bs: [i64; 2] } fn main() -> i64 { let q: Q = Q { bs: [1, 2] }; let mut z: Q = q; return q.bs[if 1 == 1 { z.bs = [8, 9]; 0 } else { 1 }]; }
+index.field.element.second.name	REFUSED:lane.source.index	struct Q { bs: [i64; 2] } fn main() -> i64 { let q: Q = Q { bs: [1, 2] }; let mut z: Q = q; return q.bs[if 1 == 1 { z.bs[0] = 9; 0 } else { 1 }]; }
+index.field.element.u8	REFUSED:lane.source.index	struct Q { bs: [u8; 2] } fn main() -> i64 { let mut q: Q = Q { bs: [1, 2] }; return q.bs[if 1 == 1 { q.bs[0] = 9; 0 } else { 1 }] as i64; }
+index.nested.other.field.u8	52	struct Q { bs: [u8; 2] } struct P { n: i64, q: Q } fn main() -> i64 { let mut p: P = P { n: 0, q: Q { bs: [1, 2] } }; let v: u8 = p.q.bs[if 1 == 1 { p.n = 5; 1 } else { 0 }]; return p.n * 10 + (v as i64); }
+index.other.field.u8	52	struct Q { n: i64, xs: [u8; 2] } fn main() -> i64 { let mut p: Q = Q { n: 0, xs: [1, 2] }; let v: u8 = p.xs[if 1 == 1 { p.n = 5; 1 } else { 0 }]; return p.n * 10 + (v as i64); }
+index.shadow	1	fn main() -> i64 { let mut a: [i64; 2] = [1, 3]; let v: i64 = a[if 1 == 1 { let mut a: i64 = 1; a = 0; a } else { 1 }]; return v; }
+index.in.index	6	fn main() -> i64 { let mut a: [i64; 3] = [1, 5, 6]; let v: i64 = a[a[if 1 == 1 { a[0] = 2; 0 } else { 1 }]]; return v; }
+index.behind.a.read	11	fn main() -> i64 { let mut a: [i64; 2] = [1, 2]; return a[1] + a[if 1 == 1 { a[1] = 9; 1 } else { 0 }]; }
+store.index.assigns.name	59	fn main() -> i64 { let mut a: [i64; 2] = [1, 2]; let b: [i64; 2] = [8, 9]; a[if 1 == 1 { a = b; 0 } else { 1 }] = 5; return a[0] * 10 + a[1]; }
+store.value.assigns.name	59	fn main() -> i64 { let mut a: [i64; 2] = [1, 2]; let b: [i64; 2] = [8, 9]; a[0] = if 1 == 1 { a = b; 5 } else { 1 }; return a[0] * 10 + a[1]; }
+store.value.stores.row	75	fn main() -> i64 { let mut m: [[i64; 2]; 2] = [[1, 2], [3, 4]]; m[0][1] = if 1 == 1 { m[0] = [7, 8]; 5 } else { 1 }; return m[0][0] * 10 + m[0][1]; }
+store.value.shadow	23	fn main() -> i64 { let mut a: [i64; 2] = [1, 3]; a[0] = if 1 == 1 { let mut a: i64 = 1; a = 2; a } else { 0 }; return a[0] * 10 + a[1]; }
+store.field.value.assigns.name	13	struct P { x: i64, y: i64 } fn main() -> i64 { let mut p: P = P { x: 1, y: 2 }; p.x = if 1 == 1 { p = P { x: 1, y: 3 }; 5 } else { 1 }; return p.x * 10 + p.y; }
+store.field.old.record	57	struct P { x: i64, y: i64 } fn main() -> i64 { let mut p: P = P { x: 1, y: 2 }; let z: P = p; p.x = if 1 == 1 { p = P { x: 7, y: 3 }; 5 } else { 1 }; return z.x * 10 + p.x; }
+store.field.value.in.call	54	struct P { x: i64, y: i64 } fn set(t: P) -> i64 { let mut w: P = t; w.x = 8; w.y = 4; return 5; } fn main() -> i64 { let mut p: P = P { x: 1, y: 2 }; p.x = set(p); return p.x * 10 + p.y; }
+store.index.before.value	4	fn main() -> i64 { let mut a: [i64; 2] = [0, 0]; let mut n: i64 = 0; a[if 1 == 1 { n = n + 1; n } else { 0 }] = n * 4; return a[1]; }
+record.source.order	52	struct P { x: i64, y: i64 } fn main() -> i64 { let mut n: i64 = 1; let p: P = P { y: if n == 1 { n = 5; 2 } else { 3 }, x: n }; return p.x * 10 + p.y; }
+record.declared.order	25	struct P { x: i64, y: i64 } fn main() -> i64 { let mut n: i64 = 1; let p: P = P { x: if n == 1 { n = 5; 2 } else { 3 }, y: n }; return p.x * 10 + p.y; }
+record.calls	121	struct T { n: i64 } struct P { x: i64, y: i64 } fn t(q: T, d: i64) -> i64 { let mut w: T = q; w.n = w.n * 10 + d; return w.n; } fn main() -> i64 { let q: T = T { n: 0 }; let p: P = P { y: t(q, 1), x: t(q, 2) }; return p.x * 10 + p.y; }
+record.exit.before.stop	7	struct P { x: i64, y: i64 } fn f(n: i64) -> i64 { let p: P = P { y: if n == 1 { return 7; 0 } else { 1 }, x: 1 / (n - 1) }; return p.x; } fn main() -> i64 { return f(1); }
+record.stop.before.exit	79	struct P { x: i64, y: i64 } fn f(n: i64) -> i64 { let p: P = P { y: 1 / (n - 1), x: if n == 1 { return 7; 0 } else { 1 } }; return p.x; } fn main() -> i64 { return f(1); }
+record.pure	21	struct P { x: i64, y: i64 } fn main() -> i64 { let p: P = P { y: 1, x: 2 }; return p.x * 10 + p.y; }
+array.elements	125	fn main() -> i64 { let mut n: i64 = 1; let t: [i64; 3] = [n, if n == 1 { n = 5; 2 } else { 3 }, n]; return t[0] * 100 + t[1] * 10 + t[2]; }
+arguments	125	fn g(a: i64, b: i64, c: i64) -> i64 { return a * 100 + b * 10 + c; } fn main() -> i64 { let mut n: i64 = 1; return g(n, if n == 1 { n = 5; 2 } else { 3 }, n); }

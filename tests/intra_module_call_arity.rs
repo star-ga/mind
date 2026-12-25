@@ -31,8 +31,8 @@
 //! This file also covers match exhaustiveness on sum/enum types
 //! (`match::non_exhaustive`): a match on a known enum that omits a variant with
 //! no wildcard/binding catch-all is an error; an exhaustive match, a match with
-//! a wildcard, and an integer/literal match (which legitimately relies on a `_`
-//! arm) are all accepted.
+//! a wildcard, and an integer/literal match that stands as a statement are all
+//! accepted.
 
 use libmind::parser;
 use libmind::type_checker::check_module_types;
@@ -369,10 +369,10 @@ fn classify(c: Color, flag: i64) -> i64 {
 
 #[test]
 fn integer_match_without_wildcard_is_not_flagged() {
-    // Integer matches cannot be "exhaustive" without a wildcard and must NOT be
-    // flagged — this is exactly the shape main.mind's 51 tag-matches take.
+    // A statement gives no value, so it needs no `_` arm: the shape of the tag-matches in
+    // main.mind. The same arms where the value is read are refused by the parser.
     let src = r#"
-fn classify(x: i64) -> i64 {
+fn classify(x: i64) {
     match x {
         0 => 10,
         1 => 20,
@@ -381,9 +381,12 @@ fn classify(x: i64) -> i64 {
 "#;
     assert!(
         !has_code(src, "match::non_exhaustive"),
-        "an integer/literal match must never be flagged non-exhaustive; got {:?}",
+        "an integer match statement must not be flagged non-exhaustive; got {:?}",
         check_codes(src)
     );
+    let value = src.replace("classify(x: i64)", "classify(x: i64) -> i64");
+    let refused = format!("{:?}", parser::parse(&value).err());
+    assert!(refused.contains("match::non_exhaustive"), "{refused}");
 }
 
 // ── HOLE 3: match arm scalar-class soundness (audit Finding 19) ───────────────

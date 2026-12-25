@@ -21,6 +21,8 @@ import nb_parse_for_names;
 import nb_parse_expr;
 import nb_parse_block;
 import nb_parse_match;
+import nb_parse_arm;
+import tc_tok_steps;
 
 pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseResult {
     let k: i64 = tok_kind(toks, pos);
@@ -28,7 +30,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
     let hi: i64 = tok_hi(toks, pos);
 
     if k == tk_kw_if() {
-        return parse_if(toks, pos, buf);
+        return form_value(toks, parse_if(toks, pos, buf));
     }
 
     // The lexer validates the shared seven-escape table; the native literal
@@ -170,12 +172,14 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
             }
             return pr_new(pos + 1, syn_intlit_at(0, lo, hi));
         }
-        // Match-expression: `match SCRUT { ... }` desugars at parse time to an
-        // ast_if. Detected via is_ident_match (match is a bare ident, not a
-        // keyword token), mirroring the is_struct_kw dispatch. Checked before
-        // the call/struct-lit shapes so `match c { ... }` never misreads.
+        // `match SCRUT { ... }` becomes an ast_if. `match` and `loop` are bare idents, no
+        // keyword tokens: both come before the call and the struct literal.
         if is_ident_match(buf, lo, hi) == 1 {
-            return parse_match(toks, pos, buf);
+            return form_value(toks, parse_match(toks, pos, buf));
+        }
+        let lv: ParseResult = form_loop_value(toks, pos, buf);
+        if pr_node(lv) != 0 {
+            return lv;
         }
         // Built-in Option/Result constructor: bare `Some(e)` / `Ok(e)` /
         // `Err(e)` / `None` (NO `Option::`/`Result::` prefix). Routes to the
@@ -344,6 +348,10 @@ pub fn parse_tuple_lit_rest(toks: Vec, pos: i64, buf: i64, lo: i64, first: i64) 
 // declared field order. PARSE-ONLY: the resulting node is rejected by
 // flatten_ast, so no bytes are emitted yet.
 pub fn parse_struct_lit(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    if tc_ui_is_region(buf, tok_lo(toks, pos), tok_hi(toks, pos)) == 1 {
+        // `region { .. }` is a block and no record: no back end here has it.
+        return pr_new(tcx_group(toks, tok_count(toks), pos + 1, buf), ast_new_leaf(ast_unsupported(), tok_lo(toks, pos), tok_hi(toks, pos)));
+    }
     let name_lo: i64 = tok_lo(toks, pos);
     let name_hi: i64 = tok_hi(toks, pos);
     let open: i64 = pos + 1;

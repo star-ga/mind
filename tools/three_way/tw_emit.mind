@@ -1,0 +1,244 @@
+// tools/three_way/tw_emit.mind — writes many rows into one program.
+//
+// A row ID becomes ID_row, a function whose body is the body of the row, and ID_show, which
+// prints the line `@N` (N: the number of the row) and then the answer. The marker brings its
+// own line ends: a compiled `print` of a text adds none, `mindc test` adds one. The program
+// reads from its input the number of the first row to show, so that it can go on behind a row
+// that ended it. `mindc test` gets the same functions with one test for each row.
+// Part of the three-way check; main.mind is the entry.
+
+import tw_mem;
+import tw_table;
+
+// The place of the mark of the k-th other file in the items: a line `//// NAME`. Mark 0 is the
+// end of the text of the main file. Without such a mark: the end of the items.
+fn tw_part(row: i64, k: i64) -> i64 {
+    let a: i64 = tw_ca(row, 2);
+    let n: i64 = tw_cn(row, 2);
+    let mut at: i64 = 0 - 1;
+    let mut i: i64 = 0;
+    while i <= k {
+        at = tw_find_lit(a, n, at + 1, "\n//// ");
+        if at < 0 {
+            return n;
+        }
+        i = i + 1;
+    }
+    return at;
+}
+
+// The name of the k-th other file (k from 1), or 0 when the row has no such file.
+pub fn tw_file_name(row: i64, k: i64) -> i64 {
+    let at: i64 = tw_part(row, k - 1);
+    if at >= tw_cn(row, 2) {
+        return 0;
+    }
+    let a: i64 = tw_ca(row, 2) + at + 6;
+    return tw_of(a, tw_byte_at(a, tw_cn(row, 2) - at - 6, 0, 10));
+}
+
+pub fn tw_file_text(row: i64, k: i64) -> i64 {
+    let at: i64 = tw_part(row, k - 1);
+    let a: i64 = tw_ca(row, 2);
+    let from: i64 = tw_byte_at(a, tw_cn(row, 2), at + 1, 10) + 1;
+    let b: i64 = tw_of(a + from, tw_part(row, k) - from);
+    return tw_put(b, "\n");
+}
+
+// Moves the import lines of the items to `heads`, each one only once, and the rest to `rest`.
+fn tw_items(row: i64, heads: i64, rest: i64) -> i64 {
+    let a: i64 = tw_ca(row, 2);
+    if tw_is(a, tw_cn(row, 2), "-") == 1 {
+        return 0;
+    }
+    let n: i64 = tw_part(row, 0);
+    let mut k: i64 = 0;
+    let mut go: i64 = 1;
+    while go == 1 {
+        while tw_space(a, n, k) == 1 {
+            k = k + 1;
+        }
+        if tw_starts(a + k, n - k, "use ") + tw_starts(a + k, n - k, "import ") > 0 {
+            // An import ends at its `;`, or at the end of the line when it has none.
+            let mut to: i64 = tw_byte_at(a, n, k, 10);
+            let semi: i64 = tw_byte_at(a, to, k, 59);
+            let head: i64 = tw_of(a + k, semi - k);
+            if semi < to {
+                tw_put(head, ";");
+                to = semi;
+            }
+            tw_put(head, "\n");
+            if tw_find(tw_w(heads, 0), tw_w(heads, 1), 0, tw_w(head, 0), tw_w(head, 1)) < 0 {
+                tw_putb(heads, head)
+            }
+            tw_drop(head);
+            k = to + 1;
+        } else {
+            go = 0;
+        }
+        if k >= n {
+            go = 0;
+        }
+    }
+    if k < n {
+        tw_add(rest, a + k, n - k);
+        tw_put(rest, "\n")
+    }
+    return 0;
+}
+
+fn tw_space(a: i64, n: i64, k: i64) -> i64 {
+    if k >= n {
+        return 0;
+    }
+    let c: i64 = tw_b(a, k);
+    if c == 32 {
+        return 1;
+    }
+    if c == 10 {
+        return 1;
+    }
+    if c == 9 {
+        return 1;
+    }
+    return 0;
+}
+
+fn tw_id(b: i64, row: i64, tail: String) -> i64 {
+    tw_add(b, tw_ca(row, 0), tw_cn(row, 0));
+    return tw_put(b, tail);
+}
+
+// `mindc test` has no copy of the bits of a float, so its programs calculate them.
+fn tw_float_head(b: i64, tests: i64) -> i64 {
+    if tests == 1 {
+        return tw_put(b, "    print(three_way_bits(");
+    }
+    return tw_put(b, "    print(__mind_f64_to_bits(");
+}
+
+// The statement that prints the answer of the row.
+fn tw_show(b: i64, row: i64, t: i64, tests: i64) -> i64 {
+    if t == 10 {
+        tw_put(b, "    if ");
+        tw_id(b, row, "_row() {\n        print(1);\n    } else {\n        print(0);\n    }\n");
+        return b;
+    }
+    if t == 11 {
+        tw_float_head(b, tests);
+        return tw_id(b, row, "_row() as f64));\n");
+    }
+    if t == 12 {
+        tw_float_head(b, tests);
+        return tw_id(b, row, "_row()));\n");
+    }
+    if t == 13 {
+        tw_put(b, "    three_way_text(");
+        return tw_id(b, row, "_row());\n");
+    }
+    tw_put(b, "    print(");
+    return tw_id(b, row, "_row() as i64);\n");
+}
+
+fn tw_function(b: i64, row: i64, number: i64, tests: i64) -> i64 {
+    tw_put(b, "fn ");
+    tw_id(b, row, "_row() -> ");
+    if tw_is(tw_ca(row, 4), tw_cn(row, 4), "-") + tw_is(tw_ca(row, 4), tw_cn(row, 4), "output") > 0 {
+        tw_put(b, "i64")
+    } else {
+        tw_add(b, tw_ca(row, 4), tw_cn(row, 4))
+    }
+    tw_put(b, " {\n");
+    tw_add(b, tw_ca(row, 3), tw_cn(row, 3));
+    tw_put(b, "\n}\n\nfn ");
+    tw_id(b, row, "_show() -> i64 {\n    print(\"\\n@");
+    tw_putn(b, number);
+    tw_put(b, "\\n\");\n");
+    tw_show(b, row, tw_w(row, 16), tests);
+    return tw_put(b, "    return 0;\n}\n\n");
+}
+
+fn tw_text_helper(b: i64) -> i64 {
+    tw_put(b, "fn three_way_text(s: String) -> i64 {\n    let n: i64 = string_len(s);\n    print(n);\n");
+    tw_put(b, "    let mut i: i64 = 0;\n    while i < n {\n        print(string_get_byte(s, i));\n");
+    return tw_put(b, "        i = i + 1;\n    }\n    return 0;\n}\n\n");
+}
+
+// The bits of an f64 by exact steps: doubling and halving lose nothing. No comparison shows
+// the sign of a zero, so a zero is printed as text and followed by the number 0. And none shows
+// the bits of a NaN: here each NaN gives the canonical bits. The compiled programs show them.
+fn tw_bits_helper(b: i64) -> i64 {
+    tw_put(b, "fn three_way_bits(x: f64) -> i64 {\n    if x != x {\n        return 9221120237041090560;\n    }\n");
+    tw_put(b, "    if x == 0.0 {\n        print(x);\n        return 0;\n    }\n");
+    tw_put(b, "    let mut v: f64 = x;\n    let mut s: i64 = 0;\n    if x < 0.0 {\n        v = 0.0 - x;\n        s = 1;\n    }\n");
+    tw_put(b, "    let mut b: i64 = 0;\n    if v > 1.7976931348623157e308 {\n        b = 9218868437227405312;\n    } else {\n");
+    tw_put(b, "        let mut e: i64 = 1075;\n        while v >= 9007199254740992.0 {\n            v = v * 0.5;\n            e = e + 1;\n        }\n");
+    tw_put(b, "        while v < 4503599627370496.0 && e > 1 {\n            v = v * 2.0;\n            e = e - 1;\n        }\n");
+    tw_put(b, "        let m: i64 = v as i64;\n        if m < 4503599627370496 {\n            b = m;\n        } else {\n");
+    tw_put(b, "            b = e * 4503599627370496 + (m - 4503599627370496);\n        }\n    }\n");
+    return tw_put(b, "    if s == 1 {\n        return b - 9223372036854775807 - 1;\n    }\n    return b;\n}\n\n");
+}
+
+fn tw_main_head(b: i64) -> i64 {
+    tw_put(b, "fn three_way_from() -> i64 {\n    let b: i64 = __mind_alloc(32);\n");
+    tw_put(b, "    let n: i64 = __mind_read(0, b, 16, 0 - 1);\n    let mut v: i64 = 0;\n    let mut i: i64 = 0;\n");
+    tw_put(b, "    while i < n {\n        let c: i64 = __mind_load_i8(b + i);\n        if c >= 48 {\n");
+    tw_put(b, "            v = v * 10 + (c - 48);\n        }\n        i = i + 1;\n    }\n    return v;\n}\n\n");
+    return tw_put(b, "fn main() -> i64 {\n    let from: i64 = three_way_from();\n");
+}
+
+// The program of the rows first .. first+count-1: with a main, or with tests.
+pub fn tw_program(l: i64, first: i64, count: i64, tests: i64) -> i64 {
+    let heads: i64 = tw_new();
+    let rest: i64 = tw_new();
+    let tail: i64 = tw_new();
+    let mut text: i64 = 0;
+    let mut float: i64 = 0;
+    if tests == 0 {
+        tw_main_head(tail)
+    }
+    let mut r: i64 = first;
+    while r < first + count {
+        let row: i64 = tw_row(l, r);
+        tw_items(row, heads, rest);
+        tw_function(rest, row, r, tests);
+        if tw_w(row, 16) == 13 {
+            text = 1;
+        }
+        if tw_w(row, 16) == 11 {
+            float = tests;
+        }
+        if tw_w(row, 16) == 12 {
+            float = tests;
+        }
+        if tests == 1 {
+            tw_put(tail, "#[test]\nfn ");
+            tw_id(tail, row, "_test() {\n    ");
+            tw_id(tail, row, "_show();\n}\n\n")
+        } else {
+            tw_put(tail, "    if from <= ");
+            tw_putn(tail, r);
+            tw_put(tail, " {\n        ");
+            tw_id(tail, row, "_show();\n    }\n")
+        }
+        r = r + 1;
+    }
+    if tests == 0 {
+        tw_put(tail, "    print(\"\\n@end\\n\");\n    return 0;\n}\n")
+    }
+    if text == 1 {
+        if tw_find_lit(tw_w(heads, 0), tw_w(heads, 1), 0, "std.string;") < 0 {
+            tw_put(heads, "use std.string;\n")
+        }
+        tw_text_helper(heads)
+    }
+    if float == 1 {
+        tw_bits_helper(heads)
+    }
+    tw_put(heads, "\n");
+    tw_putb(heads, rest);
+    tw_putb(heads, tail);
+    tw_drop(rest);
+    tw_drop(tail);
+    return heads;
+}

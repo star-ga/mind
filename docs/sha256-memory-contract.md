@@ -30,7 +30,8 @@ The legacy entry uses `__mind_assert_fail` directly because callers such as
 `std.io_canon` historically ignore the hash return value. A configurable test
 assertion is insufficient. The existing one-argument runtime intrinsic is
 registered in the std surface, preserving its prior determinism classification.
-The native backend executes the one-argument trap and exits 134. A backend
+The MLIR backend exits 77 at this trap. The native backend executes the
+one-argument trap and exits 134. A backend
 that cannot execute it must refuse the program. This change does not establish
 interpreter or cross-platform execution support.
 
@@ -65,11 +66,11 @@ stdlib; importing `std.sha256` requires rebuilding that compiler.
 | F01–F04 | Forced failure at raw scratch, wrapper input, wrapper output and wrapper inner scratch sites; ordinary checked failure, unchanged guarded output where applicable. |
 | M01–M02 | Removing scratch cleanup or corrupting initial state produces the designated ordinary assertion failure. |
 | L01–L02 | Legacy raw/hash-anchor positive controls return normally. |
-| L03–L04 | Faulted legacy child reaches SIGABRT; its independent parent returns the expected ordinary test verdict. |
+| L03–L04 | Faulted legacy child reaches the defined stop (exit status 77); its independent parent returns the expected ordinary test verdict. |
 | L05–L06 | Removing the trap produces a false success caught by that parent as the designated ordinary failure. |
 
 Unrelated crashes, build failures and timeouts never count as mutation detection.
-The legacy fault controls specifically observe the required child signal;
+The legacy fault controls specifically observe the exit status of the stop;
 they do not turn arbitrary abnormal termination into a passing test.
 
 ## Observed evidence and limits

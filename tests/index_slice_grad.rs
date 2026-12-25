@@ -13,7 +13,7 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 #[test]
-fn grad_through_slice_shapes_ok() {
+fn grad_through_a_partial_slice_is_refused() {
     let src = r#"
         let X: Tensor[f32,(3,6)] = 0;
         let y = tensor.sum(tensor.slice(X, axis=1, start=1, end=4));
@@ -21,7 +21,13 @@ fn grad_through_slice_shapes_ok() {
     "#;
     let m = libmind::parser::parse(src).unwrap();
     let mut env = std::collections::HashMap::new();
-    let v = libmind::eval::eval_module_value_with_env(&m, &mut env, Some(src)).unwrap();
-    let s = libmind::eval::format_value_human(&v);
-    assert!(s.contains("X: Tensor[F32,(3,6)]"));
+    let got = libmind::eval::eval_module_value_with_env(&m, &mut env, Some(src));
+    let error = got
+        .map(|v| libmind::eval::format_value_human(&v))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("E5001") && error.contains("`tensor.slice`"),
+        "{error}"
+    );
 }

@@ -96,20 +96,20 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errs: &mut V
 }
 
 fn check_node(node: &Node, src: &str, file: Option<&str>, errs: &mut Vec<Pretty>) {
-    if let Node::Call { callee, args, span } = node
-        && let Some(arity) = std_surface_intrinsic_arity(callee)
-        && args.len() != arity
-    {
-        errs.push(diag_from_span(
-            src,
-            file,
-            format!(
-                "intrinsic `{callee}` expects {arity} i64 argument(s) (i64 ABI — RFC 0005); got {}",
-                args.len()
-            ),
-            *span,
-            CALL_ARITY_CODE,
-        ));
+    if let Node::Call { callee, args, span } = node {
+        let arity = std_surface_intrinsic_arity(callee);
+        if let Some(arity) = arity.filter(|n| args.len() != *n) {
+            errs.push(diag_from_span(
+                src,
+                file,
+                format!(
+                    "intrinsic `{callee}` expects {arity} i64 argument(s) (i64 ABI — RFC 0005); got {}",
+                    args.len()
+                ),
+                *span,
+                CALL_ARITY_CODE,
+            ));
+        }
     }
     // `node_children_ref`'s exhaustive classification stops at `FnDef` /
     // `Closure` / `ImplBlock` (they open a scope, so the closure rewriter must
@@ -164,19 +164,19 @@ pub(crate) fn mlir_unlowered_intrinsic_calls(
     let mut out = Vec::new();
     for item in &module.items {
         super::nerve_walk::walk(item, &mut |node| {
-            if let Node::Call { callee, span, .. } = node
-                && mlir_has_no_lowering(callee)
-            {
-                out.push(diag_from_span(
-                    src,
-                    file,
-                    format!(
-                        "intrinsic `{callee}` has no MLIR lowering: it is a native-backend row. \
-                         Build with `--backend native`, or remove the call"
-                    ),
-                    *span,
-                    MLIR_UNLOWERED_INTRINSIC_CODE,
-                ));
+            if let Node::Call { callee, span, .. } = node {
+                if mlir_has_no_lowering(callee) {
+                    out.push(diag_from_span(
+                        src,
+                        file,
+                        format!(
+                            "intrinsic `{callee}` has no MLIR lowering: it is a native-backend row. \
+                             Build with `--backend native`, or remove the call"
+                        ),
+                        *span,
+                        MLIR_UNLOWERED_INTRINSIC_CODE,
+                    ));
+                }
             }
         });
     }

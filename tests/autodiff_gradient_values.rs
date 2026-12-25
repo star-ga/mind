@@ -8,6 +8,8 @@
 mod dense;
 #[path = "autodiff_gradient_values/harness.rs"]
 mod harness;
+#[path = "autodiff_gradient_values/whole.rs"]
+mod whole;
 
 use dense::{Values, run};
 use harness::{check, check_source, differentiated, inputs, refusal};

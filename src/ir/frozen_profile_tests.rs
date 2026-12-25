@@ -568,8 +568,11 @@ fn array_param_add_is_refused() {
 #[cfg(feature = "std-surface")]
 fn lowered_construct(src: &str) -> Result<(), &'static str> {
     let module = crate::parser::parse(src).expect("parses");
-    let ir = crate::eval::lower_to_ir(&module).expect("lowers");
-    profile_frozen_admits(&ir).map_err(|r| r.construct)
+    // `mindc check` refuses an operator on an array first (E2005): this is the fence behind it.
+    let mut ir = None;
+    let lower = || ir = Some(crate::eval::lower_to_ir(&module).expect("lowers"));
+    let _ = crate::type_checker::lowering_refusals::collect_with(lower);
+    profile_frozen_admits(&ir.expect("a module")).map_err(|r| r.construct)
 }
 
 /// The probe programs lower to a `ConstArray` binop. Element addition does

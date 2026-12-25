@@ -12,9 +12,17 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Result, anyhow};
 
+use crate::project::artifact::{bare_name, below_target};
 use crate::project::path_deps::{DepRoot, dep_roots_locked};
 
 use super::{collect_sources, module_path_of, resolve_project_entry, resolve_sources};
+
+mod dep_copy;
+mod dep_given;
+mod dep_imports;
+#[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
+mod runtime_std;
+mod std_modules;
 
 /// [`resolve_sources`] for a BUILD: the same set plus the modules of each path
 /// dependency the closure reaches. A build keys its cache on this set and
@@ -57,6 +65,12 @@ fn walked_targets<'a>(
     by_key: &'a BTreeMap<String, Vec<usize>>,
     by_stem: &'a BTreeMap<String, Vec<usize>>,
 ) -> &'a [usize] {
+    // `std.<m>` names a walked file only as the project's own `std/<m>.mind`.
+    if path.first().is_some_and(|first| first == "std") {
+        let name = path.get(1).map(|module| format!("crate.std.{module}"));
+        let own = name.and_then(|key| by_key.get(&key));
+        return own.map(Vec::as_slice).unwrap_or(&[]);
+    }
     let resolved = crate::project::artifact::resolve_import_module(
         path,
         |name| by_key.contains_key(name),
@@ -112,8 +126,13 @@ pub(super) fn import_closure(
             included.insert(index);
         } else if path.parent() == Some(source_root) {
             top_level.push(index);
-        } else if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) {
-            by_stem.entry(stem.to_string()).or_default().push(index);
+        } else {
+            let named = path
+                .file_stem()
+                .filter(|_| !below_target(path, source_root));
+            if let Some(stem) = named.and_then(|stem| stem.to_str()) {
+                by_stem.entry(stem.to_string()).or_default().push(index);
+            }
         }
     }
     let primary_len = walked.len();
@@ -124,6 +143,11 @@ pub(super) fn import_closure(
                 continue;
             }
             let clash = by_key.get(&key).map(|found| &walked[found[0]]);
+            let nested = below_target(file, &dep.root);
+            // Below a nested `target`, the module of this project keeps the name, as before.
+            if nested && clash.is_some() {
+                continue;
+            }
             if let Some(other) = clash.or_else(|| walked[..primary_len].iter().find(|p| *p == file))
             {
                 return Err(anyhow!(
@@ -135,7 +159,8 @@ pub(super) fn import_closure(
                 ));
             }
             by_key.entry(key).or_default().push(walked.len());
-            if let Some(stem) = file.file_stem().and_then(|stem| stem.to_str()) {
+            let named = file.file_stem().filter(|_| !nested);
+            if let Some(stem) = named.and_then(|stem| stem.to_str()) {
                 by_stem
                     .entry(stem.to_string())
                     .or_default()
@@ -154,16 +179,43 @@ pub(super) fn import_closure(
         included.insert(index);
         pending.extend(read_imports(&walked[index])?);
     }
-    while let Some(path) = pending.pop() {
-        if path.is_empty() {
-            continue;
-        }
-        for &index in walked_targets(&path, &by_key, &by_stem) {
-            if included.insert(index) {
-                pending.extend(read_imports(&walked[index])?);
+    // The project files that an import of `std.<m>` names, by walk index.
+    let mut std_files = BTreeMap::<usize, String>::new();
+    loop {
+        while let Some(path) = pending.pop() {
+            if path.is_empty() {
+                continue;
+            }
+            let std_module = path.get(1).filter(|_| path[0] == "std");
+            for &index in walked_targets(&path, &by_key, &by_stem) {
+                if let Some(module) = std_module {
+                    // Only the root package replaces a std module.
+                    if index < primary_len && !included.contains(&index) {
+                        std_files.insert(index, module.clone());
+                    }
+                } else if included.insert(index) {
+                    pending.extend(read_imports(&walked[index])?);
+                }
             }
         }
+        // Decided last: it depends on what the reached files take from the module.
+        let Some((index, module)) = std_files.pop_first() else {
+            break;
+        };
+        let program: Vec<&PathBuf> = included.iter().map(|&at| &walked[at]).collect();
+        if std_modules::takes_the_place(&module, &walked[index], &program)? {
+            included.insert(index);
+            pending.extend(read_imports(&walked[index])?);
+        }
     }
+    dep_imports::check(
+        project_root,
+        deps,
+        &walked,
+        &included,
+        primary_len,
+        |path| walked_targets(path, &by_key, &by_stem),
+    )?;
     // One object file per stem: a dependency file that shares its stem with
     // another member would overwrite that member's object.
     let mut stems = BTreeMap::<&OsStr, usize>::new();
@@ -190,4 +242,41 @@ pub(super) fn import_closure(
         .enumerate()
         .filter_map(|(index, path)| included.contains(&index).then_some(path))
         .collect())
+}
+
+/// Does the program at `entry` import a module that `dep` has and the project itself does not?
+pub(in crate::project) fn imports_from(
+    project_root: &Path,
+    entry: &str,
+    dep: &DepRoot,
+) -> Result<bool> {
+    let entry_path = resolve_project_entry(project_root, entry)?;
+    let source_root = entry_path.parent().unwrap_or(project_root);
+    let own = modules(&collect_sources(project_root, entry)?, source_root);
+    let theirs = modules(&dep.files, &dep.root);
+    for file in import_closure(project_root, entry, &[], &[])? {
+        let text = fs::read_to_string(&file)
+            .map_err(|e| anyhow!("cannot read project source {}: {e}", file.display()))?;
+        for path in declared_imports(&text) {
+            if !gives(&own, &path) && gives(&theirs, &path) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// The module keys of `files` below `root`, without the crate root.
+fn modules(files: &[PathBuf], root: &Path) -> BTreeSet<String> {
+    let keys = files.iter().map(|file| module_path_of(file, root));
+    keys.filter(|key| key != "crate").collect()
+}
+
+fn gives(keys: &BTreeSet<String>, path: &[String]) -> bool {
+    let by_stem = |stem: &str| {
+        let mut found = keys.iter().filter(|key| bare_name(key) == Some(stem));
+        found.next().filter(|_| found.next().is_none()).cloned()
+    };
+    crate::project::artifact::resolve_import_module(path, |key| keys.contains(key), by_stem)
+        .is_some()
 }

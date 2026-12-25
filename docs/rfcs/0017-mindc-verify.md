@@ -66,6 +66,7 @@ trace_hash:       <64 hex chars>
 trace_hash_kind:  mic3-bytes
 trace_hash_valid: yes
 fp_mode:          strict
+scope:            whole_program
 ssa_valid:        yes
 signature:        absent
 ```
@@ -101,8 +102,8 @@ one of these in its place: `absent`, `invalid`, `malformed`, `unsupported`,
 | Flag | Meaning |
 |---|---|
 | `--json` | Emit the report as a JSON object (incl. `trace_hash_valid`, `ssa_valid`, `signature`, `provenance_authenticated`, `signatures_without_types`, `scope`) instead of human-readable text. `provenance_authenticated` is the signer trust verdict (§4.8), not the verdict of the run |
-| `--require-strict-fp` | Fail (exit 1) unless the FP-contract mode is `strict` (no FMA-contraction / f32-reassociation). Fail-closed on `relaxed` / `unknown` / unattested |
-| `--require-deterministic` | Fail (exit 1) unless the artifact is `deterministic`. The mode is RE-DERIVED from the hashed body (not the forgeable MAP field), so this is fail-closed against a tampered `determinism` label |
+| `--require-strict-fp` | Fail (exit 1) unless the FP-contract mode is `strict` (no FMA-contraction / f32-reassociation). Fail-closed on `relaxed` / `unknown` / unattested, and when the body calls code that this `mindc` can not judge (§4.10) |
+| `--require-deterministic` | Fail (exit 1) unless the artifact is `deterministic`. The mode is RE-DERIVED from the hashed body (not the forgeable MAP field), so this is fail-closed against a tampered `determinism` label. A body that can show a memory address is `nondeterministic` (docs/determinism.md, "Memory addresses"). It fails too when the body calls code that this `mindc` can not judge, except functions of the project that the emitter judged (§4.10) |
 | `--signer-pubkey <hex>` | Trust anchor: pin the expected signer key(s) (repeatable; also `MIND_EVIDENCE_VERIFY_PUBKEYS`). Pinning makes a valid signature REQUIRED — an unsigned / signature-stripped artifact fails closed. A trusted signature authenticates every MAP entry except `signature.*` |
 | `--require-signed` | Fail (exit 1) unless the artifact carries a VALID signature in the supported profile, `pqc-hybrid-ml-dsa-87-slh-dsa-256s` (any signer). A valid signature outside that profile, such as standalone ML-DSA-65, fails with `verify.outside_signed_profile`, and so does a pinned `--signer-pubkey` that meets one. Weaker than `--signer-pubkey`, which also requires the signer be pinned/trusted; use this for an "every artifact must be signed" policy without a specific key allowlist |
 
@@ -215,7 +216,7 @@ and the result is embedded for downstream auditors.
 **Shipped** (`mindc verify --help` is authoritative):
 
 | `0` | All checks passed — attested → `trace_hash` valid; or unattested-but-SSA-valid with `attested: false` (attestation is opt-in). |
-| `1` | Verification failed: `trace_hash` mismatch (tampered body), malformed artifact, SSA fault, an unsupported `schema`, a missing or legacy (`mic1-text`) `trace_hash_kind`, a bad application key in an evidence artifact, or a failed `--require-strict-fp` / `--require-deterministic` / pinned-signer gate. |
+| `1` | Verification failed: `trace_hash` mismatch (tampered body), malformed artifact, SSA fault, an unsupported `schema`, a missing or legacy (`mic1-text`) `trace_hash_kind`, a bad application key in an evidence artifact, a stored `determinism` label that the body contradicts, or a failed `--require-strict-fp` / `--require-deterministic` / pinned-signer gate. |
 | `2` | I/O or CLI error (artifact not found, bad flag). |
 
 > Earlier drafts assigned distinct codes (`2` signature, `3` cross-substrate, `4` parse, `5` `--chain` walk). The shipped CLI collapses every verification failure into `1` and reserves `2` for I/O / CLI errors; the distinct codes are deferred together with their (not-yet-shipped) flags.
@@ -249,13 +250,14 @@ Shipped additions to the attested report (before `scope`): `application_keys`, a
 object of the application keys and their string values, and `collapse_receipts`,
 the number of re-derived collapse receipts. The text report prints the same
 fields, and for an unsigned artifact a note list that names every field it does
-not authenticate.
+not authenticate. `determinism_stated`, `outside` and `outside_count` are in §4.10.
 
 ### 4.7 The `scope` key
 
 `mindc verify --json` prints a `scope` key with one of two values. It is in the
 attested report (the one that carries `trace_hash_valid`) and in the unattested
-report (the one that carries `"attested":false`):
+report (the one that carries `"attested":false`). The text report prints the same
+value on its `scope:` line:
 
 | Value | Meaning |
 |---|---|
@@ -303,7 +305,8 @@ Where the value comes from:
   (`artifact`, `ssa_valid`, `ssa_reason`, `attested`), printed both for a body that
   does not decode and for a body that decodes but fails the SSA or operand check. In
   the second case `verify` has computed the fact, and the report still omits it.
-- The human-readable report does not print `scope`.
+- The human-readable report prints `scope` on its own `scope:` line, so a reader
+  who never runs `--json` still sees a `partial` report.
 
 ### 4.8 The `provenance_authenticated` key
 
@@ -367,6 +370,104 @@ note: the types of its signatures are not in the file: 2 function(s) hold a para
 - `tests/mic3_unchanged_proofs.rs` compares, for the modules of this repository, the
   MLIR text made from the decoded bytes with the text made from the live module. The
   modules where they differ are named in `tests/fixtures/mic3_decoded_mlir_known.tsv`.
+
+### 4.10 Code outside of the body
+
+A mic@3 body holds the functions of the entry. Of a std function, or of a function of
+another project module, it holds the name at the call and no code. `trace_hash` covers
+the body, so it does not cover those functions: two programs that differ only in an
+imported function can have the same artifact, byte by byte.
+
+**The key.** `evidence_chain.origins` is a string with one entry `<name> <origin>` for
+each function that the body calls and does not hold, does not declare `extern` and that
+the compiler does not supply itself, for each call of `printI64`, `printNewline` or
+`print_bytes`, because a program can define a function with that name, and one entry for
+linked C files and libraries. The entries are sorted by the bytes of the name and
+joined by one comma. The list holds the direct calls of the body: a function that only an
+imported function calls is not in it. Without such a call the key is absent.
+
+| Origin | Meaning |
+|---|---|
+| `std.<module>` | the std text that is bundled in the compiler named by `toolchain` |
+| `project:<module>` | a module of the project, by its module path |
+| `other:std.<module>` | a std module when the std text is not the bundled one (`MIND_STDLIB_PATH`, or a project that holds modules under `std.`) |
+| `runtime` | the runtime of that compiler; only for the three print names |
+| `linked:<n>` | only for the name `+native_sources`: the program links `n` C files (`native_sources`) and libraries (`bind`) |
+| `unknown` | no module, or more than one, can be named |
+
+**What the origin is worth.** The names are derived from the hashed body: `verify` refuses
+a missing, additional, double, unsorted or malformed entry. The origins are not. They are a
+statement of the producer, like `toolchain`, and only a signature covers them. In an
+unsigned artifact anybody can write `std.sha256` beside a function of a project that has
+the name `sha256`. Pin the signer (`--signer-pubkey`) when the origin matters.
+
+**What `verify` judges.** When `toolchain` is the version and the commit of this `mindc`,
+and that commit was built without changes, `verify` follows the std functions through the
+std text bundled in itself. It never reads `MIND_STDLIB_PATH`. It says so in one line:
+
+```text
+note: the file does not hold the std functions that it calls (4); their bodies were judged from the std of this mindc
+```
+
+A label `deterministic` over a std function that reads the world is refused (exit 1).
+Everything else is outside: a std function of another release or of a build from a changed
+tree, a function of the own project, `other:`, `linked:`, `unknown`, and each name of an
+artifact without the key, the three print names included. The stored label is the statement of the producer, who has the bodies of the project:
+`deterministic` when each body that a call reaches, of the project and of std, was followed and is clean, and
+`nondeterministic` when `other:`, `linked:`, `unknown` or a name that two bodies can have is
+left. So the label of a program that calls a clean function of its own project is
+`deterministic`, and `verify`, which has only the file, says `not proven`.
+The text report names at most 20 of them, behind the line that attests the body:
+
+```text
+determinism:      not proven, outside: k (project:crate.helper); the producer states: deterministic
+verified: IR body attested (tamper-evident) — trace_hash matches the re-emitted canonical IR
+NOT covered: the bodies of 1 functions that this file calls but does not hold: k (project:crate.helper)
+```
+
+The JSON report then has `"determinism":"not_proven"`, `"determinism_stated":"deterministic"`,
+`"outside"` with every entry of the list and `"outside_count"`. The exit status without a
+flag does not change. `--require-strict-fp` gives exit 1 and names the first function.
+`--require-deterministic` does the same, except when the origin of each listed function is
+`project:MODULE`. The emitter writes that origin for a function of the project that it followed,
+and the label `deterministic` only when it judged all of them. The file then passes (exit 0) with
+a note that names each function:
+
+```text
+note: determinism of 1 functions of the project is the word of the producer: this file does not hold them and this mindc did not judge them again: k (project:crate.helper)
+```
+
+The report keeps `not proven`. Only a signature covers the origins, so add `--signer-pubkey` when
+the producer is not you. `unknown`, `other:std.MODULE`, `linked:N`, a `std` function that this
+`mindc` does not judge, and a file without origins give exit 1.
+
+`fp_mode` stays the mode of the hashed body; the gate asks the std
+functions of the own release too.
+The artifact alone does not prove such a program.
+
+**Raw memory.** When all called code was judged and a record of it reads or writes memory at
+a place that is not decided ([docs/determinism.md](../determinism.md), "Raw memory"), a stated
+`deterministic` is not proven either:
+
+```text
+determinism:      not proven, reads or writes memory at a place that is not decided; memory that is handed to a function is not followed; the producer states: deterministic
+```
+
+The JSON report has `"determinism":"not_proven"` and `"determinism_stated":"deterministic"`
+without `"outside"`. The exit status without a flag does not change;
+`--require-deterministic` gives exit 1. `mindc --emit-evidence` stores `nondeterministic` for
+such a program, and that label stands.
+
+**Memory addresses in a file without the key.** A body that can show a memory address
+([docs/determinism.md](../determinism.md), "Memory addresses") under a stated `deterministic`
+is refused (exit 1) when the file holds `evidence_chain.origins`. A file without the key, as
+every release up to 0.10.6 writes it, keeps exit status 0: the answer is `not proven` with a
+note that names the function, the JSON report has `"determinism":"not_proven"` and
+`"determinism_reason":"address"`, and `--require-deterministic` gives exit 1.
+
+**Older versions.** `mindc verify` up to 0.10.6 does not know the key and refuses an
+artifact that has it, with exit 1. This is every artifact whose body calls a std or project
+function. This version reads artifacts without the key.
 
 ## 5. Drawbacks
 

@@ -383,6 +383,7 @@ fn local_candidates(owner: &str, module: &Module, name: &str) -> Vec<Declaration
                         .map(|param| aliases.resolve(&param.ty))
                         .collect(),
                     ret_type: function.ret_type.as_ref().map(|ty| aliases.resolve(ty)),
+                    read_only_params: Vec::new(),
                 },
             )
         })

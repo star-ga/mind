@@ -1,0 +1,400 @@
+// Strings and maps are records with identity (memory.md, "Records and
+// containers"): a push and an insert change the record in place and return it,
+// a slice is a copy, and each evaluation of a String literal is a new record.
+// tests/container_records_run.rs runs every function on MLIR and in the
+// evaluator and reads the wanted value above it.
+import std.string;
+import std.map;
+import std.bignum_text;
+import std.bignum;
+
+// want 10
+fn discarded_map_insert() -> i64 {
+    let a: Map<i64, i64> = map_new();
+    let b: Map<i64, i64> = map_new();
+    let r = map_insert(a, 1, 2);
+    return map_len(a) * 10 + map_len(b);
+}
+// want 10
+fn discarded_push() -> i64 {
+    let a: String = string_new();
+    let b: String = string_new();
+    let r = string_push_byte(a, 97);
+    return string_len(a) * 10 + string_len(b);
+}
+// want 3
+fn map_two_names() -> i64 {
+    let m: Map<i64, i64> = map_new();
+    let r = map_insert(m, 1, 10);
+    let view = m;
+    let s = map_insert(m, 2, 20);
+    let t = map_insert(view, 3, 30);
+    return map_len(m);
+}
+// want 3
+fn string_two_names() -> i64 {
+    let s: String = string_new();
+    let a = string_push_byte(s, 97);
+    let t = s;
+    let b = string_push_byte(s, 98);
+    let c = string_push_byte(t, 99);
+    return string_len(s);
+}
+// want 9
+fn literal_in_loop() -> i64 {
+    let mut i = 0;
+    let mut n = 0;
+    while i < 3 {
+        let s: String = "ab";
+        let r = string_push_byte(s, 99);
+        n = n + string_len(s);
+        i = i + 1;
+    }
+    return n;
+}
+// want 32
+fn equal_literals() -> i64 {
+    let a: String = "ab";
+    let b: String = "ab";
+    let r = string_push_byte(a, 99);
+    return string_len(a) * 10 + string_len(b);
+}
+// want 23
+fn slice_then_push() -> i64 {
+    let s: String = string_new();
+    let a = string_push_byte(s, 97);
+    let b = string_push_byte(s, 98);
+    let p = string_slice_from(s, 1);
+    let c = string_push_byte(p, 99);
+    let d = string_push_byte(s, 100);
+    return string_len(p) * 10 + string_len(s);
+}
+// want 32
+fn push_to_literal_source_of_slice() -> i64 {
+    let s: String = "ab";
+    let p = string_slice_from(s, 0);
+    let c = string_push_byte(s, 99);
+    return string_len(s) * 10 + string_len(p);
+}
+// want 110
+fn first_pair_keeps_its_place() -> i64 {
+    let m: Map<i64, i64> = map_new();
+    let a = map_insert(m, 9, 20);
+    let b = map_insert(m, 4, 30);
+    return map_key_at(m, 0) * 10 + map_value_at(m, 0);
+}
+// want 22
+fn push_through_result() -> i64 {
+    let mut s: String = string_new();
+    let mut t: String = string_push_byte(s, 97);
+    string_push_byte(t, 98);
+    return string_len(s) * 10 + string_len(t);
+}
+// want 9
+fn bytes_above_127() -> i64 {
+    let mut s: String = string_new();
+    string_push_byte(s, 195);
+    string_push_byte(s, 169);
+    return string_get_byte(s, 0) - 186;
+}
+// want 24
+fn push_to_source_of_slice() -> i64 {
+    let mut s: String = "abc";
+    let t: String = string_slice_from(s, 1);
+    string_push_byte(s, 100);
+    return string_len(t) * 10 + string_len(s);
+}
+// want 33
+fn push_to_slice() -> i64 {
+    let s: String = "abc";
+    let mut t: String = string_slice_from(s, 1);
+    string_push_byte(t, 100);
+    return string_len(t) * 10 + string_len(s);
+}
+// want 22
+fn insert_through_result() -> i64 {
+    let mut m: Map<i64, i64> = map_new();
+    let mut n: Map<i64, i64> = map_insert(m, 1, 1);
+    map_insert(n, 2, 2);
+    return map_len(m) * 10 + map_len(n);
+}
+// want 61
+fn negative_key() -> i64 {
+    let mut m: Map<i64, i64> = map_new();
+    map_insert(m, 5, 20);
+    map_insert(m, -5, 61);
+    return map_get(m, -5);
+}
+// want 119
+fn growth_of_a_map() -> i64 {
+    let mut m: Map<i64, i64> = map_new();
+    let mut i: i64 = 0;
+    while i < 20 {
+        map_insert(m, i, i + 100);
+        i = i + 1;
+    }
+    return map_get(m, 19) + map_get(m, 0) - 100;
+}
+// want 7
+fn key_order() -> i64 {
+    let mut m: Map<i64, i64> = map_new();
+    map_insert(m, 9, 40);
+    map_insert(m, 3, 50);
+    map_insert(m, 7, 60);
+    return map_key_at(m, 2);
+}
+// want 46
+fn value_order() -> i64 {
+    let mut m: Map<i64, i64> = map_new();
+    map_insert(m, 9, 40);
+    map_insert(m, 3, 50);
+    map_insert(m, 7, 60);
+    return map_value_at(m, 0) + map_value_at(m, 2) / 10;
+}
+// want 93
+fn second_name_of_a_literal() -> i64 {
+    let mut a: String = "ab";
+    let b: String = a;
+    let r: String = string_push_byte(a, 99);
+    return string_len(a) * 25 + string_len(b) * 5 + string_len(r);
+}
+fn literal_argument_of(s: String) -> i64 {
+    string_push_byte(s, 99);
+    return string_len(s);
+}
+// want 33
+fn literal_argument() -> i64 {
+    let x: i64 = literal_argument_of("ab");
+    return x * 10 + literal_argument_of("ab");
+}
+fn literal_of_a_branch_of(c: i64) -> i64 {
+    let s: String = if c > 0 { "ab" } else { "cde" };
+    string_push_byte(s, 99);
+    return string_len(s);
+}
+// want 34
+fn literal_of_a_branch() -> i64 {
+    let x: i64 = literal_of_a_branch_of(1);
+    return x * 10 + literal_of_a_branch_of(0) + literal_of_a_branch_of(1) - 3;
+}
+struct Named { name: String }
+// want 32
+fn literal_field() -> i64 {
+    let r: Named = Named { name: "ab" };
+    let q: Named = Named { name: "ab" };
+    string_push_byte(r.name, 99);
+    return string_len(r.name) * 10 + string_len(q.name);
+}
+fn field_store_in_a_callee_of(s: String) -> i64 {
+    s.len = 2;
+    return 0;
+}
+// want 23
+fn field_store_in_a_callee() -> i64 {
+    let mut s: String = "abc";
+    field_store_in_a_callee_of(s);
+    let t: String = "abc";
+    return string_len(s) * 10 + string_len(t);
+}
+// want 23
+fn field_store() -> i64 {
+    let mut s: String = "abc";
+    s.len = 2;
+    let t: String = "abc";
+    return s.len * 10 + t.len;
+}
+fn literal_in_recursion_of(n: i64) -> i64 {
+    let mut s: String = "ab";
+    if n > 0 {
+        string_push_byte(s, 99);
+        let inner: i64 = literal_in_recursion_of(n - 1);
+        return string_len(s) * 10 + inner;
+    }
+    return string_len(s);
+}
+// want 32
+fn literal_in_recursion() -> i64 {
+    return literal_in_recursion_of(1);
+}
+fn literal_result_twice_of() -> String {
+    return "ab";
+}
+// want 32
+fn literal_result_twice() -> i64 {
+    let a: String = literal_result_twice_of();
+    string_push_byte(a, 99);
+    return string_len(a) * 10 + string_len(literal_result_twice_of());
+}
+// want 62
+fn push_a_string_to_itself() -> i64 {
+    let mut a: String = "ab";
+    string_push_str(a, a);
+    string_push_i64(a, 17);
+    return string_len(a) * 10 + string_get_byte(a, 3) - 96;
+}
+// The evaluator refuses the free of a Vec in std.bignum_text: MLIR alone.
+// want-mlir 21
+fn literal_of_the_library() -> i64 {
+    let a: String = big_to_string(big_from_i64(0));
+    string_push_byte(a, 99);
+    let b: String = big_to_string(big_from_i64(0));
+    return string_len(a) * 10 + string_len(b);
+}
+// want 31
+fn push_as_a_statement() -> i64 {
+    let mut s: String = "ab";
+    string_push_byte(s, 99);
+    if string_len(s) != 3 { return string_len(s); }
+    return string_len(s) * 10 + string_get_byte(s, 2) - 98;
+}
+// want 38
+fn three_names_of_one_record() -> i64 {
+    let mut a: String = string_new();
+    a = string_push_byte(a, 97);
+    let b: String = string_push_byte(a, 98);
+    let c: String = string_push_byte(a, 99);
+    return string_get_byte(b, 1) - 90 + string_len(c) * 10;
+}
+// want 13
+fn slice_keeps_its_bytes() -> i64 {
+    let mut s: String = string_new();
+    s = string_push_byte(s, 97);
+    s = string_push_byte(s, 98);
+    let v: String = string_slice_from(s, 1);
+    s = string_push_byte(s, 99);
+    return string_len(v) * 10 + string_len(s);
+}
+// want 76
+fn slice_and_a_long_growth() -> i64 {
+    let mut s: String = string_new();
+    let mut i: i64 = 0;
+    while i < 16 {
+        s = string_push_byte(s, 65 + i);
+        i = i + 1;
+    }
+    let v: String = string_slice_from(s, 1);
+    while i < 300 {
+        s = string_push_byte(s, 120);
+        i = i + 1;
+    }
+    return string_len(v) * 5 + string_get_byte(v, 0) - 65;
+}
+// want 65
+fn slice_and_new_strings() -> i64 {
+    let mut s: String = string_new();
+    let mut i: i64 = 0;
+    while i < 16 {
+        s = string_push_byte(s, 65 + i);
+        i = i + 1;
+    }
+    let v: String = string_slice_from(s, 0);
+    s = string_push_byte(s, 120);
+    let mut k: i64 = 0;
+    while k < 40 {
+        let mut o: String = string_new();
+        o = string_push_byte(o, 48);
+        k = k + 1;
+    }
+    return string_get_byte(v, 0);
+}
+// want 41
+fn push_to_slice_of_literal() -> i64 {
+    let v: String = string_slice_from("abcd", 1);
+    string_push_byte(v, 99);
+    return string_len(v) * 10 + string_get_byte(v, 3) - 98;
+}
+// want 87
+fn push_to_both() -> i64 {
+    let mut s: String = string_new();
+    s = string_push_byte(s, 97);
+    s = string_push_byte(s, 98);
+    let v: String = string_slice_from(s, 0);
+    string_push_byte(v, 5);
+    s = string_push_byte(s, 7);
+    return string_len(v) * 25 + string_get_byte(v, 2) + string_get_byte(s, 2);
+}
+// want 52
+fn assigned_push_byte() -> i64 {
+    let mut s: String = "ab";
+    s = string_push_byte(s, 99);
+    return string_len(s) * 10 + 22;
+}
+// want 5
+fn push_str_to_a_literal() -> i64 {
+    let s: String = "ab";
+    string_push_str(s, "cde");
+    return string_len(s);
+}
+fn two_pushes_of(s: string) -> i64 {
+    string_push_byte(s, 99);
+    string_push_byte(s, 100);
+    return string_len(s);
+}
+// want 44
+fn push_to_a_native_parameter() -> i64 {
+    let s: String = string_new();
+    string_push_str(s, "ab");
+    return two_pushes_of(s) * 10 + string_len(s);
+}
+// want 57
+fn push_i64_to_a_literal() -> i64 {
+    let s: String = "ab";
+    string_push_i64(s, 0 - 17);
+    return string_len(s) * 10 + string_get_byte(s, 4) - 48;
+}
+// want 33
+fn literal_rebound() -> i64 {
+    let mut s: String = "xyz";
+    s = "ab";
+    let t: String = s;
+    string_push_byte(s, 99);
+    return string_len(s) * 10 + string_len(t);
+}
+// want 42
+fn literal_of_a_match() -> i64 {
+    let s: String = match string_len("a") {
+        1 => "abc",
+        _ => "",
+    };
+    string_push_byte(s, 99);
+    return string_len(s) * 10 + 2;
+}
+// want 164
+fn names_after_a_growth() -> i64 {
+    let s: String = "0123456789abcdef";
+    let t: String = s;
+    let mut i: i64 = 0;
+    while i < 24 {
+        string_push_byte(t, 65 + i);
+        i = i + 1;
+    }
+    return string_len(s) * 2 + string_get_byte(s, 0) + string_get_byte(s, 39) - 52;
+}
+// want 2071
+fn insert_replaces_the_value() -> i64 {
+    let m: Map<i64, i64> = map_new();
+    map_insert(m, 7, 60);
+    map_insert(m, 3, 50);
+    map_insert(m, 7, 71);
+    return map_len(m) * 1000 + map_value_at(m, 0);
+}
+// want 4400
+fn replace_in_a_full_map() -> i64 {
+    let m: Map<i64, i64> = map_new();
+    let mut i: i64 = 0;
+    while i < 4 {
+        map_insert(m, i, 10);
+        i = i + 1;
+    }
+    map_insert(m, 2, 0);
+    return map_len(m) * 1000 + map_cap(m) * 100 + map_get(m, 2);
+}
+// want 1090
+fn capacity_doubles() -> i64 {
+    let s: String = "ab";
+    let before: i64 = string_cap(s);
+    string_push_byte(s, 99);
+    let first: i64 = string_cap(s);
+    string_push_str(s, "0123456789abcdef");
+    return before + first * 60 + string_cap(s) * 4 + string_len(s) - 17;
+}

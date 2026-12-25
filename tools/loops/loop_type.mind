@@ -107,6 +107,52 @@ pub fn loop_fits(v: i64, ty: i64) -> i64 {
     0
 }
 
+// 1 when `acc op x` has the type `to` of the accumulator, for an `x` of the type `from`: the wider
+// one of two integer types, and the left one of two with 8 or with 16 bits. `left` is 1 when the
+// accumulator stands on the left. A number and a `bool` have no type of their own.
+pub fn loop_type_holds(to: i64, from: i64, left: i64) -> i64 {
+    if from == 1 || from == 2 || from - to == 0 {
+        return 1;
+    }
+    if from < 8 {
+        return 0;
+    }
+    let bits: i64 = loop_bits_of(to);
+    if bits > loop_bits_of(from) {
+        return 1;
+    }
+    if bits == loop_bits_of(from) && bits < 32 {
+        return left;
+    }
+    0
+}
+
+// The name of an integer type.
+pub fn loop_type_text(ty: i64) -> String {
+    if ty == 8 {
+        return "i8";
+    }
+    if ty == 9 {
+        return "u8";
+    }
+    if ty == 16 {
+        return "i16";
+    }
+    if ty == 17 {
+        return "u16";
+    }
+    if ty == 32 {
+        return "i32";
+    }
+    if ty == 33 {
+        return "u32";
+    }
+    if ty == 65 {
+        return "u64";
+    }
+    "i64"
+}
+
 // The type of an operation on two types, or 0. A number of the source takes the type of the
 // other side, and a `bool` counts as an i64. Two integer types have no common type here.
 pub fn loop_join(a: i64, b: i64) -> i64 {

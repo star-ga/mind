@@ -364,3 +364,29 @@ files = []
 surfaces = "README.md:docs/**/*.md"
 surface = "docs/page.md"
 plant = "(Ed25519-only)"
+# ci-tool: a tool that a doc says CI runs is run by a workflow step; a comment, an install or a hint is not.
+[[plant]]
+label = "ci-tool claim names cargo-audit, the workflow runs cargo deny only"
+red = true
+must = "DRIFT [ci-tool] GITHUB_SETUP_INSTRUCTIONS.md:1: says CI runs cargo-audit"
+files = { "GITHUB_SETUP_INSTRUCTIONS.md" = "- CI enforces supply-chain checks (cargo-deny & cargo-audit).\n", ".github/workflows/deny.yml" = "jobs:\n  d:\n    steps:\n      - run: cargo deny --all-features --locked check\n" }
+[[plant]]
+label = "ci-tool cargo audit only in a comment and an install line"
+red = true
+must = "DRIFT [ci-tool] GITHUB_SETUP_INSTRUCTIONS.md:1: says CI runs cargo-audit"
+files = { "GITHUB_SETUP_INSTRUCTIONS.md" = "- CI enforces supply-chain checks (cargo-deny & cargo-audit).\n", ".github/workflows/deny.yml" = "jobs:\n  d:\n    steps:\n      # - run: cargo audit\n      - run: cargo install cargo-audit --locked\n      - run: cargo deny check\n" }
+[[plant]]
+label = "ci-tool claim wrapped over two lines, no workflow"
+red = true
+must = "DRIFT [ci-tool] README.md:3: says CI runs cargo-audit"
+files = { "README.md" = "mic@1 mic@3\n\nCI runs the advisory check\nwith cargo-audit on each push.\n" }
+[[plant]]
+label = "ci-tool both claimed tools run by a step"
+red = false
+must = "[PASS] ci-tool: 2 CI tool claims, 1 workflow files"
+files = { "GITHUB_SETUP_INSTRUCTIONS.md" = "- CI enforces supply-chain checks (cargo-deny & cargo-audit).\n", ".github/workflows/deny.yml" = "jobs:\n  d:\n    steps:\n      - run: cargo deny check\n      - run: cargo +stable audit --deny warnings\n" }
+[[plant]]
+label = "ci-tool a hint to add a tool to CI is no claim"
+red = false
+must = "[PASS] surface README.md"
+files = { "README.md" = "mic@1 mic@3\n\nInstall `cargo-audit` in CI images and wire it into pipelines.\n" }

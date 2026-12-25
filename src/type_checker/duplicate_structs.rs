@@ -6,6 +6,9 @@ use crate::ast::Node;
 use crate::diagnostics::Diagnostic;
 use std::collections::BTreeSet;
 
+#[path = "duplicate_decls.rs"]
+mod decls;
+
 /// Inline `module NAME { ... }` declarations parse as transparent blocks, so
 /// every reachable struct belongs to this source module's single declaration
 /// namespace. Keep this pass at the public checker entry point: recursive
@@ -41,4 +44,5 @@ pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, errs: &mut Ve
         }
     }
     visit(items, &mut seen, src, file, errs);
+    decls::check(items, src, file, errs);
 }

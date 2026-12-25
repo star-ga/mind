@@ -548,7 +548,7 @@ fn a_pure_sibling_call_is_still_attested_deterministic() {
     );
     let (ok, text) = mindc_in(&dir, &["verify", "--require-deterministic", "x.ev"]);
     assert!(
-        ok && text.contains("determinism:      deterministic"),
+        common::label_is_deterministic(ok, &text),
         "the evidence of a pure sibling call is not deterministic\n{text}"
     );
     println!("determinism_veto_control(sibling pure): ran=1 fail=0");
@@ -584,7 +584,7 @@ fn a_user_function_named_like_a_std_world_fn_is_deterministic() {
     assert!(ok, "w.dns_resolve was refused\n{text}");
     let (ok, text) = mindc_in(&dir, &["verify", "--require-deterministic", "x.ev"]);
     assert!(
-        ok && text.contains("determinism:      deterministic"),
+        common::label_is_deterministic(ok, &text),
         "w.dns_resolve was not attested deterministic\n{text}"
     );
 
@@ -613,7 +613,7 @@ fn a_user_function_named_like_a_std_world_fn_is_deterministic() {
     }
     let (ok, text) = mindc_in(&dir, &["verify", "--require-deterministic", "x.ev"]);
     assert!(
-        ok && text.contains("determinism:      deterministic"),
+        common::label_is_deterministic(ok, &text),
         "#[deterministic] w.tcp_connect_host was not attested deterministic\n{text}"
     );
 
@@ -633,7 +633,7 @@ fn a_user_function_named_like_a_std_world_fn_is_deterministic() {
     assert!(ok, "a bare entropy_fill was refused\n{text}");
     let (ok, text) = mindc(&["verify", "--require-deterministic", ev.to_str().unwrap()]);
     assert!(
-        ok && text.contains("determinism:      deterministic"),
+        common::label_is_deterministic(ok, &text),
         "a bare entropy_fill was not attested deterministic\n{text}"
     );
 
@@ -702,12 +702,16 @@ fn an_unlowerable_sibling_world_read_is_refused() {
         "P4b plain verify rejected the honest label\n{text}"
     );
 
-    // P13b as the review wrote it (`import std.ownrng`): `w` does not lower,
-    // so `g` itself is refused. Named without its `std.` prefix the module
-    // resolves, and the call is followed to the world read in `k`.
+    // P13b: a module of the project below `std/`, with its `std.` prefix and without it. The
+    // call is followed to the world read in `k`.
     let mut ran = 1usize;
     let p13b = [
-        ("p13b", "std.ownrng", "`g()`", "::g`, in a project module"),
+        (
+            "p13b",
+            "std.ownrng",
+            "`entropy_fill()`",
+            "ownrng::k`, in a project module",
+        ),
         (
             "p13b_bare",
             "ownrng",

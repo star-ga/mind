@@ -186,8 +186,15 @@ fn strings_stored_in_slots_declared_otherwise_are_refused_by_check_build_and_tes
             !test.status.success(),
             "{case}: mindc test passed:\n{test_text}"
         );
-        assert!(test_text.contains("[E2038]"), "{case}:\n{test_text}");
-        assert!(test_text.contains("string_eq"), "{case}:\n{test_text}");
+        // A text for an element of an integer array is refused where it is stored.
+        let (code, reason) = match *case {
+            "element_index_assign" | "element_push" | "element_set" | "element_of_a_field" => {
+                ("[E2001]", "cannot hold this value")
+            }
+            _ => ("[E2038]", "string_eq"),
+        };
+        assert!(test_text.contains(code), "{case}:\n{test_text}");
+        assert!(test_text.contains(reason), "{case}:\n{test_text}");
     }
 }
 

@@ -2,6 +2,7 @@
 // full certificate record decoding, and x509_verify_server_chain (the
 // authenticated server-chain check at the end of this file).
 
+import std.arena;
 import std.x509_der;
 import std.x509_ext;
 import std.x509_name;
@@ -361,11 +362,11 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
 // ---------------------------------------------------------------------------
 
 pub fn x509_blob_off(blob: i64, i: i64) -> i64 {
-    __mind_load_i64(blob + 8 + i * 16)
+    __mind_load_i64(blob + 8 + std_bounds_index(i, __mind_load_i64(blob)) * 16)
 }
 
 pub fn x509_blob_len(blob: i64, i: i64) -> i64 {
-    __mind_load_i64(blob + 16 + i * 16)
+    __mind_load_i64(blob + 16 + std_bounds_index(i, __mind_load_i64(blob)) * 16)
 }
 
 // Validate the prospective issuer against every subordinate on this path.

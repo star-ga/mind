@@ -1,0 +1,9 @@
+let mut g = -3
+fn f() -> i64 {
+    g = 5;
+    return g;
+}
+fn h(k: i64) -> i64 {
+    g = 7;
+    return g + k;
+}

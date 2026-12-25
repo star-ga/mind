@@ -1,0 +1,214 @@
+// tools/mic3_classify/m3c_use.mind — rule 11 of the label: the result of a write
+// is read. It says how much was taken, less than asked for on a full disk and an
+// error on a closed descriptor, so it is no function of the declared inputs. The
+// write itself is an effect and no reason.
+//
+//   m3c_uses(w)            // once, before the walk
+//   m3c_used(w, node)      // 1: this call is a write whose result is read
+//
+// A result is read in its scope (the top level or one function) when an operand
+// of a record names it, or the result of the function, the condition of a branch
+// or a loop, a value that a loop, a break or a continue hands on, a merge, or the
+// result of a region. The value of a side of an If is read only when the result
+// of that If is, so a write that ends a branch of a statement is not read.
+//
+// Work: linear in the size of the module, but for the lookup of ids, and nothing
+// for a module without a write.
+//
+// The record (`u`, 6 cells): 0 module     1 id record of m3r_slot
+//   2 slot -> last scope that read it      3 number of the scope
+//   4 list of the If records of the scope  5 the last scope number
+
+import m3r_mem;
+import m3r_shape;
+import m3r_scope;
+import m3c_marks;
+import m3c_names;
+
+fn m3c_reads_id(u: i64, id: i64) -> i64 {
+    return m3r_s(m3r_g(u, 2), m3r_slot(m3r_g(u, 1), id), m3r_g(u, 3));
+}
+
+fn m3c_is_read(u: i64, id: i64) -> i64 {
+    if m3r_g(m3r_g(u, 2), m3r_slot(m3r_g(u, 1), id)) == m3r_g(u, 3) {
+        return 1;
+    }
+    return 0;
+}
+
+// Cells `at`, `at + width`, ... of the list in `field` are ids that are read.
+fn m3c_reads_list(u: i64, node: i64, field: i64, width: i64, at: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < m3r_fb(node, field) {
+        m3c_reads_id(u, m3r_g(m3r_fa(node, field), width * i + at));
+        i = i + 1;
+    }
+    return i;
+}
+
+// The records with ids that the letters of the table do not tell apart.
+fn m3c_reads_control(u: i64, node: i64, op: i64) -> i64 {
+    if op == 27 {
+        m3c_reads_id(u, m3r_fa(node, 0));
+        m3c_reads_list(u, node, 3, 2, 1);
+        return m3c_reads_list(u, node, 4, 1, 0);
+    }
+    if op == 28 {
+        m3c_reads_id(u, m3r_fa(node, 0));
+        m3c_reads_list(u, node, 8, 4, 1);
+        return m3c_reads_list(u, node, 8, 4, 2);
+    }
+    if op == 36 {
+        return m3c_reads_id(u, m3r_fa(node, 1));
+    }
+    return 0;
+}
+
+fn m3c_reads_record(u: i64, node: i64, op: i64) -> i64 {
+    if m3r_is_region(op) == 1 {
+        return m3c_reads_control(u, node, op);
+    }
+    let c: i64 = m3r_g(u, 0);
+    let mut i: i64 = 0;
+    while m3r_kind(c, op, i) != 0 {
+        let k: i64 = m3r_kind(c, op, i);
+        if k == 118 {
+            m3c_reads_id(u, m3r_fa(node, i))
+        }
+        if k == 82 && m3r_fa(node, i) == 1 {
+            m3c_reads_id(u, m3r_fb(node, i))
+        }
+        if k == 65 {
+            m3c_reads_list(u, node, i, 1, 0)
+        }
+        if k == 110 {
+            m3c_reads_list(u, node, i, 2, 1)
+        }
+        i = i + 1;
+    }
+    return i;
+}
+
+// One stream of the scope. An If goes on the list behind the ones inside of it,
+// so the list, which is read from its end, has an outer If before an inner one.
+fn m3c_reads_stream(u: i64, stream: i64) -> i64 {
+    let c: i64 = m3r_g(u, 0);
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        m3c_reads_record(u, node, op);
+        if op != 21 {
+            let mut i: i64 = m3c_inner(c, op, 0);
+            while i >= 0 {
+                m3c_reads_stream(u, m3r_fa(node, i));
+                i = m3c_inner(c, op, i + 1);
+            }
+        }
+        if op == 28 {
+            let e: i64 = m3r_cells(c, 2);
+            m3r_s(e, 0, node);
+            m3r_s(e, 1, m3r_g(u, 4));
+            m3r_s(u, 4, e)
+        }
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+// The sides of the If records whose result is read.
+fn m3c_reads_sides(u: i64) -> i64 {
+    let mut e: i64 = m3r_g(u, 4);
+    while e != 0 {
+        let node: i64 = m3r_g(e, 0);
+        if m3c_is_read(u, m3r_fa(node, 6)) == 1 {
+            m3c_reads_id(u, m3r_fa(node, 3));
+            m3c_reads_id(u, m3r_fa(node, 5))
+        }
+        e = m3r_g(e, 1);
+    }
+    return m3r_s(u, 4, 0);
+}
+
+// Put each write of the scope whose result is read on the list of the module,
+// then do the same for the functions in it. The scopes come one after the other.
+fn m3c_uses_find(w: i64, u: i64, stream: i64, inner: i64) -> i64 {
+    let c: i64 = m3r_g(u, 0);
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        if inner == 0 && op == 22 {
+            if (m3c_facts(w, m3r_fa(node, 1)) & m3c_writes()) != 0 && m3c_is_read(u, m3r_fa(node, 0)) == 1 {
+                m3r_s(m3r_g(w, 20), m3r_g(w, 21), node);
+                m3r_s(w, 21, m3r_g(w, 21) + 1)
+            }
+        }
+        if op != 21 {
+            let mut i: i64 = m3c_inner(c, op, 0);
+            while i >= 0 {
+                m3c_uses_find(w, u, m3r_fa(node, i), inner);
+                i = m3c_inner(c, op, i + 1);
+            }
+        }
+        if inner == 1 && op == 21 {
+            m3c_uses_scope(w, u, m3r_fa(node, 4), node)
+        }
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+fn m3c_followed_write(w: i64, rank: i64) -> i64 {
+    let c: i64 = m3r_g(w, 0);
+    if (m3c_facts(w, rank) & m3c_writes()) == 0 {
+        return 0;
+    }
+    return m3c_followed(c, rank);
+}
+
+fn m3c_uses_scope(w: i64, u: i64, stream: i64, fn_node: i64) -> i64 {
+    m3r_s(u, 5, m3r_g(u, 5) + 1);
+    m3r_s(u, 3, m3r_g(u, 5));
+    if fn_node != 0 {
+        // The result of a function `<module>/<write>` is judged where its call reads it.
+        if m3r_fa(fn_node, 2) == 1 && m3c_followed_write(w, m3r_fa(fn_node, 0)) == 0 {
+            m3c_reads_id(u, m3r_fb(fn_node, 2))
+        }
+    }
+    m3c_reads_stream(u, stream);
+    m3c_reads_sides(u);
+    m3c_uses_find(w, u, stream, 0);
+    return m3c_uses_find(w, u, stream, 1);
+}
+
+// Cell 6 of the work record is the id record; cell 22 of the work record counts the calls of a write.
+pub fn m3c_uses(w: i64) -> i64 {
+    if m3r_g(w, 22) == 0 {
+        return 0;
+    }
+    let c: i64 = m3r_g(w, 0);
+    let u: i64 = m3c_cells(c, 6);
+    m3r_s(u, 0, c);
+    m3r_s(u, 1, m3r_g(w, 6));
+    m3r_s(u, 2, m3r_slots(c, m3r_g(w, 6)));
+    m3r_s(w, 20, m3c_cells(c, m3r_g(w, 22)));
+    m3c_uses_scope(w, u, m3r_g(c, 20), 0);
+    return m3r_sort(m3r_g(w, 20), m3r_g(w, 21));
+}
+
+pub fn m3c_used(w: i64, node: i64) -> i64 {
+    let mut lo: i64 = 0;
+    let mut hi: i64 = m3r_g(w, 21);
+    while lo < hi {
+        let mid: i64 = lo + (hi - lo) / 2;
+        let at: i64 = m3r_g(m3r_g(w, 20), mid);
+        if at == node {
+            return 1;
+        }
+        if at < node {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return 0;
+}

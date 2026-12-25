@@ -1,0 +1,240 @@
+# A `continue`, `break` or `return` inside of a value, native back end: each place of a value, in a `for`, a `while` and a `loop`.
+# The value is `if i == 2 { EXIT; 0 } else { i }` for i = 0 to 4. The wanted status follows from the text of the language (Loop
+# exits, Evaluation order): the exit leaves the value, the loop goes on with its next step, ends, or the function returns
+# 90 + s. The head of an inner `while` and the bounds of an inner `for` are no body of that loop, so an exit there belongs to the
+# loop around it. The rows `bare`: no value behind the exit. The rows `one.arm`: a `match` with one arm, as a statement.
+# One row: id, exit status, program. Read by self_host_native_shadow_scope_smoke.py.
+for.let.cont	8	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = if i == 2 { continue; 0 } else { i }; s = s + x; } return s; }
+for.let.brk	1	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = if i == 2 { break; 0 } else { i }; s = s + x; } return s; }
+for.let.ret	91	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = if i == 2 { return 90 + s; 0 } else { i }; s = s + x; } return s; }
+for.assign.cont	8	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let mut x: i64 = 0; x = if i == 2 { continue; 0 } else { i }; s = s + x; } return s; }
+for.assign.brk	1	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let mut x: i64 = 0; x = if i == 2 { break; 0 } else { i }; s = s + x; } return s; }
+for.assign.ret	91	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let mut x: i64 = 0; x = if i == 2 { return 90 + s; 0 } else { i }; s = s + x; } return s; }
+for.compound.cont	8	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { s += if i == 2 { continue; 0 } else { i }; } return s; }
+for.compound.brk	1	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { s += if i == 2 { break; 0 } else { i }; } return s; }
+for.compound.ret	91	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { s += if i == 2 { return 90 + s; 0 } else { i }; } return s; }
+for.argument.cont	48	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { s = s + g(1, if i == 2 { continue; 0 } else { i }); } return s; }
+for.argument.brk	21	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { s = s + g(1, if i == 2 { break; 0 } else { i }); } return s; }
+for.argument.ret	111	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { s = s + g(1, if i == 2 { return 90 + s; 0 } else { i }); } return s; }
+for.argument.first.cont	84	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { s = s + g(if i == 2 { continue; 0 } else { i }, 1); } return s; }
+for.argument.first.brk	12	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { s = s + g(if i == 2 { break; 0 } else { i }, 1); } return s; }
+for.argument.first.ret	102	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { s = s + g(if i == 2 { return 90 + s; 0 } else { i }, 1); } return s; }
+for.operand.left.cont	20	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { s = s + ((if i == 2 { continue; 0 } else { i }) + 3); } return s; }
+for.operand.left.brk	7	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { s = s + ((if i == 2 { break; 0 } else { i }) + 3); } return s; }
+for.operand.left.ret	97	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { s = s + ((if i == 2 { return 90 + s; 0 } else { i }) + 3); } return s; }
+for.operand.right.cont	20	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { s = s + (3 + (if i == 2 { continue; 0 } else { i })); } return s; }
+for.operand.right.brk	7	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { s = s + (3 + (if i == 2 { break; 0 } else { i })); } return s; }
+for.operand.right.ret	97	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { s = s + (3 + (if i == 2 { return 90 + s; 0 } else { i })); } return s; }
+for.index.cont	28	fn main() -> i64 { let mut s: i64 = 0; let a: [i64; 5] = [5, 6, 7, 8, 9]; for i in 0..5 { s = s + a[if i == 2 { continue; 0 } else { i }]; } return s; }
+for.index.brk	11	fn main() -> i64 { let mut s: i64 = 0; let a: [i64; 5] = [5, 6, 7, 8, 9]; for i in 0..5 { s = s + a[if i == 2 { break; 0 } else { i }]; } return s; }
+for.index.ret	101	fn main() -> i64 { let mut s: i64 = 0; let a: [i64; 5] = [5, 6, 7, 8, 9]; for i in 0..5 { s = s + a[if i == 2 { return 90 + s; 0 } else { i }]; } return s; }
+for.store.index.cont	28	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; for i in 0..5 { b[if i == 2 { continue; 0 } else { i }] = 7; s = s + b[i]; } return s; }
+for.store.index.brk	14	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; for i in 0..5 { b[if i == 2 { break; 0 } else { i }] = 7; s = s + b[i]; } return s; }
+for.store.index.ret	104	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; for i in 0..5 { b[if i == 2 { return 90 + s; 0 } else { i }] = 7; s = s + b[i]; } return s; }
+for.store.value.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; for i in 0..5 { b[i] = if i == 2 { continue; 0 } else { i }; s = s + b[i]; } return s; }
+for.store.value.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; for i in 0..5 { b[i] = if i == 2 { break; 0 } else { i }; s = s + b[i]; } return s; }
+for.store.value.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; for i in 0..5 { b[i] = if i == 2 { return 90 + s; 0 } else { i }; s = s + b[i]; } return s; }
+for.array.cont	12	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let t: [i64; 2] = [1, if i == 2 { continue; 0 } else { i }]; s = s + t[0] + t[1]; } return s; }
+for.array.brk	3	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let t: [i64; 2] = [1, if i == 2 { break; 0 } else { i }]; s = s + t[0] + t[1]; } return s; }
+for.array.ret	93	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let t: [i64; 2] = [1, if i == 2 { return 90 + s; 0 } else { i }]; s = s + t[0] + t[1]; } return s; }
+for.tuple.cont	8	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let t = (1, if i == 2 { continue; 0 } else { i }); s = s + t.1; } return s; }
+for.tuple.brk	1	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let t = (1, if i == 2 { break; 0 } else { i }); s = s + t.1; } return s; }
+for.tuple.ret	91	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let t = (1, if i == 2 { return 90 + s; 0 } else { i }); s = s + t.1; } return s; }
+for.record.cont	16	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let p: P = P { x: if i == 2 { continue; 0 } else { i }, y: 2 }; s = s + p.x * p.y; } return s; }
+for.record.brk	2	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let p: P = P { x: if i == 2 { break; 0 } else { i }, y: 2 }; s = s + p.x * p.y; } return s; }
+for.record.ret	92	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let p: P = P { x: if i == 2 { return 90 + s; 0 } else { i }, y: 2 }; s = s + p.x * p.y; } return s; }
+for.record.last.cont	16	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let p: P = P { x: 2, y: if i == 2 { continue; 0 } else { i } }; s = s + p.x * p.y; } return s; }
+for.record.last.brk	2	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let p: P = P { x: 2, y: if i == 2 { break; 0 } else { i } }; s = s + p.x * p.y; } return s; }
+for.record.last.ret	92	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let p: P = P { x: 2, y: if i == 2 { return 90 + s; 0 } else { i } }; s = s + p.x * p.y; } return s; }
+for.field.store.cont	8	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let mut p: P = P { x: 0, y: 0 }; p.x = if i == 2 { continue; 0 } else { i }; s = s + p.x; } return s; }
+for.field.store.brk	1	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let mut p: P = P { x: 0, y: 0 }; p.x = if i == 2 { break; 0 } else { i }; s = s + p.x; } return s; }
+for.field.store.ret	91	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let mut p: P = P { x: 0, y: 0 }; p.x = if i == 2 { return 90 + s; 0 } else { i }; s = s + p.x; } return s; }
+for.condition.cont	3	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { if (if i == 2 { continue; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+for.condition.brk	1	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { if (if i == 2 { break; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+for.condition.ret	91	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { if (if i == 2 { return 90 + s; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+for.condition.and.cont	3	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { if i >= 0 && (if i == 2 { continue; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+for.condition.and.brk	1	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { if i >= 0 && (if i == 2 { break; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+for.condition.and.ret	91	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { if i >= 0 && (if i == 2 { return 90 + s; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+for.while.head.cont	8	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let mut k: i64 = 0; while k < (if i == 2 { continue; 0 } else { i }) { k = k + 1; } s = s + k; } return s; }
+for.while.head.brk	1	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let mut k: i64 = 0; while k < (if i == 2 { break; 0 } else { i }) { k = k + 1; } s = s + k; } return s; }
+for.while.head.ret	91	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let mut k: i64 = 0; while k < (if i == 2 { return 90 + s; 0 } else { i }) { k = k + 1; } s = s + k; } return s; }
+for.for.bound.cont	8	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { for k in 0..(if i == 2 { continue; 0 } else { i }) { s = s + 1; } } return s; }
+for.for.bound.brk	1	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { for k in 0..(if i == 2 { break; 0 } else { i }) { s = s + 1; } } return s; }
+for.for.bound.ret	91	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { for k in 0..(if i == 2 { return 90 + s; 0 } else { i }) { s = s + 1; } } return s; }
+for.match.head.cont	13	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = match (if i == 2 { continue; 0 } else { i }) { 1 => 10, _ => 1, }; s = s + x; } return s; }
+for.match.head.brk	11	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = match (if i == 2 { break; 0 } else { i }) { 1 => 10, _ => 1, }; s = s + x; } return s; }
+for.match.head.ret	101	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = match (if i == 2 { return 90 + s; 0 } else { i }) { 1 => 10, _ => 1, }; s = s + x; } return s; }
+for.match.arm.cont	8	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = match i { 2 => { continue; 0 }, _ => i, }; s = s + x; } return s; }
+for.match.arm.brk	1	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = match i { 2 => { break; 0 }, _ => i, }; s = s + x; } return s; }
+for.match.arm.ret	91	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = match i { 2 => { return 90 + s; 0 }, _ => i, }; s = s + x; } return s; }
+for.minus.cont	8	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = -(if i == 2 { continue; 0 } else { i }); s = s - x; } return s; }
+for.minus.brk	1	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = -(if i == 2 { break; 0 } else { i }); s = s - x; } return s; }
+for.minus.ret	91	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = -(if i == 2 { return 90 + s; 0 } else { i }); s = s - x; } return s; }
+for.cast.cont	8	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: u8 = (if i == 2 { continue; 0 } else { i }) as u8; s = s + (x as i64); } return s; }
+for.cast.brk	1	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: u8 = (if i == 2 { break; 0 } else { i }) as u8; s = s + (x as i64); } return s; }
+for.cast.ret	91	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: u8 = (if i == 2 { return 90 + s; 0 } else { i }) as u8; s = s + (x as i64); } return s; }
+for.nested.cont	8	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = if i >= 0 { let y: i64 = if i == 2 { continue; 0 } else { i }; y } else { 0 }; s = s + x; } return s; }
+for.nested.brk	1	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = if i >= 0 { let y: i64 = if i == 2 { break; 0 } else { i }; y } else { 0 }; s = s + x; } return s; }
+for.nested.ret	91	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = if i >= 0 { let y: i64 = if i == 2 { return 90 + s; 0 } else { i }; y } else { 0 }; s = s + x; } return s; }
+for.bare.cont	8	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = if i == 2 { continue; } else { i }; s = s + x; } return s; }
+for.one.arm.cont	8	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { match i { _ => { if i == 2 { continue; } s = s + i; }, } } return s; }
+for.bare.brk	1	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = if i == 2 { break; } else { i }; s = s + x; } return s; }
+for.one.arm.brk	1	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { match i { _ => { if i == 2 { break; } s = s + i; }, } } return s; }
+for.bare.ret	91	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let x: i64 = if i == 2 { return 90 + s; } else { i }; s = s + x; } return s; }
+for.one.arm.ret	91	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { match i { _ => { if i == 2 { return 90 + s; } s = s + i; }, } } return s; }
+while.let.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = if i == 2 { continue; 0 } else { i }; s = s + x; } return s; }
+while.let.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = if i == 2 { break; 0 } else { i }; s = s + x; } return s; }
+while.let.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = if i == 2 { return 90 + s; 0 } else { i }; s = s + x; } return s; }
+while.assign.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let mut x: i64 = 0; x = if i == 2 { continue; 0 } else { i }; s = s + x; } return s; }
+while.assign.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let mut x: i64 = 0; x = if i == 2 { break; 0 } else { i }; s = s + x; } return s; }
+while.assign.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let mut x: i64 = 0; x = if i == 2 { return 90 + s; 0 } else { i }; s = s + x; } return s; }
+while.compound.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s += if i == 2 { continue; 0 } else { i }; } return s; }
+while.compound.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s += if i == 2 { break; 0 } else { i }; } return s; }
+while.compound.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s += if i == 2 { return 90 + s; 0 } else { i }; } return s; }
+while.argument.cont	48	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s = s + g(1, if i == 2 { continue; 0 } else { i }); } return s; }
+while.argument.brk	21	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s = s + g(1, if i == 2 { break; 0 } else { i }); } return s; }
+while.argument.ret	111	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s = s + g(1, if i == 2 { return 90 + s; 0 } else { i }); } return s; }
+while.argument.first.cont	84	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s = s + g(if i == 2 { continue; 0 } else { i }, 1); } return s; }
+while.argument.first.brk	12	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s = s + g(if i == 2 { break; 0 } else { i }, 1); } return s; }
+while.argument.first.ret	102	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s = s + g(if i == 2 { return 90 + s; 0 } else { i }, 1); } return s; }
+while.operand.left.cont	20	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s = s + ((if i == 2 { continue; 0 } else { i }) + 3); } return s; }
+while.operand.left.brk	7	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s = s + ((if i == 2 { break; 0 } else { i }) + 3); } return s; }
+while.operand.left.ret	97	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s = s + ((if i == 2 { return 90 + s; 0 } else { i }) + 3); } return s; }
+while.operand.right.cont	20	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s = s + (3 + (if i == 2 { continue; 0 } else { i })); } return s; }
+while.operand.right.brk	7	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s = s + (3 + (if i == 2 { break; 0 } else { i })); } return s; }
+while.operand.right.ret	97	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s = s + (3 + (if i == 2 { return 90 + s; 0 } else { i })); } return s; }
+while.index.cont	28	fn main() -> i64 { let mut s: i64 = 0; let a: [i64; 5] = [5, 6, 7, 8, 9]; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s = s + a[if i == 2 { continue; 0 } else { i }]; } return s; }
+while.index.brk	11	fn main() -> i64 { let mut s: i64 = 0; let a: [i64; 5] = [5, 6, 7, 8, 9]; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s = s + a[if i == 2 { break; 0 } else { i }]; } return s; }
+while.index.ret	101	fn main() -> i64 { let mut s: i64 = 0; let a: [i64; 5] = [5, 6, 7, 8, 9]; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; s = s + a[if i == 2 { return 90 + s; 0 } else { i }]; } return s; }
+while.store.index.cont	28	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; b[if i == 2 { continue; 0 } else { i }] = 7; s = s + b[i]; } return s; }
+while.store.index.brk	14	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; b[if i == 2 { break; 0 } else { i }] = 7; s = s + b[i]; } return s; }
+while.store.index.ret	104	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; b[if i == 2 { return 90 + s; 0 } else { i }] = 7; s = s + b[i]; } return s; }
+while.store.value.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; b[i] = if i == 2 { continue; 0 } else { i }; s = s + b[i]; } return s; }
+while.store.value.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; b[i] = if i == 2 { break; 0 } else { i }; s = s + b[i]; } return s; }
+while.store.value.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; b[i] = if i == 2 { return 90 + s; 0 } else { i }; s = s + b[i]; } return s; }
+while.array.cont	12	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let t: [i64; 2] = [1, if i == 2 { continue; 0 } else { i }]; s = s + t[0] + t[1]; } return s; }
+while.array.brk	3	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let t: [i64; 2] = [1, if i == 2 { break; 0 } else { i }]; s = s + t[0] + t[1]; } return s; }
+while.array.ret	93	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let t: [i64; 2] = [1, if i == 2 { return 90 + s; 0 } else { i }]; s = s + t[0] + t[1]; } return s; }
+while.tuple.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let t = (1, if i == 2 { continue; 0 } else { i }); s = s + t.1; } return s; }
+while.tuple.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let t = (1, if i == 2 { break; 0 } else { i }); s = s + t.1; } return s; }
+while.tuple.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let t = (1, if i == 2 { return 90 + s; 0 } else { i }); s = s + t.1; } return s; }
+while.record.cont	16	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let p: P = P { x: if i == 2 { continue; 0 } else { i }, y: 2 }; s = s + p.x * p.y; } return s; }
+while.record.brk	2	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let p: P = P { x: if i == 2 { break; 0 } else { i }, y: 2 }; s = s + p.x * p.y; } return s; }
+while.record.ret	92	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let p: P = P { x: if i == 2 { return 90 + s; 0 } else { i }, y: 2 }; s = s + p.x * p.y; } return s; }
+while.record.last.cont	16	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let p: P = P { x: 2, y: if i == 2 { continue; 0 } else { i } }; s = s + p.x * p.y; } return s; }
+while.record.last.brk	2	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let p: P = P { x: 2, y: if i == 2 { break; 0 } else { i } }; s = s + p.x * p.y; } return s; }
+while.record.last.ret	92	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let p: P = P { x: 2, y: if i == 2 { return 90 + s; 0 } else { i } }; s = s + p.x * p.y; } return s; }
+while.field.store.cont	8	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let mut p: P = P { x: 0, y: 0 }; p.x = if i == 2 { continue; 0 } else { i }; s = s + p.x; } return s; }
+while.field.store.brk	1	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let mut p: P = P { x: 0, y: 0 }; p.x = if i == 2 { break; 0 } else { i }; s = s + p.x; } return s; }
+while.field.store.ret	91	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let mut p: P = P { x: 0, y: 0 }; p.x = if i == 2 { return 90 + s; 0 } else { i }; s = s + p.x; } return s; }
+while.condition.cont	3	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; if (if i == 2 { continue; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+while.condition.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; if (if i == 2 { break; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+while.condition.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; if (if i == 2 { return 90 + s; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+while.condition.and.cont	3	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; if i >= 0 && (if i == 2 { continue; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+while.condition.and.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; if i >= 0 && (if i == 2 { break; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+while.condition.and.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; if i >= 0 && (if i == 2 { return 90 + s; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+while.while.head.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let mut k: i64 = 0; while k < (if i == 2 { continue; 0 } else { i }) { k = k + 1; } s = s + k; } return s; }
+while.while.head.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let mut k: i64 = 0; while k < (if i == 2 { break; 0 } else { i }) { k = k + 1; } s = s + k; } return s; }
+while.while.head.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let mut k: i64 = 0; while k < (if i == 2 { return 90 + s; 0 } else { i }) { k = k + 1; } s = s + k; } return s; }
+while.for.bound.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; for k in 0..(if i == 2 { continue; 0 } else { i }) { s = s + 1; } } return s; }
+while.for.bound.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; for k in 0..(if i == 2 { break; 0 } else { i }) { s = s + 1; } } return s; }
+while.for.bound.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; for k in 0..(if i == 2 { return 90 + s; 0 } else { i }) { s = s + 1; } } return s; }
+while.match.head.cont	13	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = match (if i == 2 { continue; 0 } else { i }) { 1 => 10, _ => 1, }; s = s + x; } return s; }
+while.match.head.brk	11	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = match (if i == 2 { break; 0 } else { i }) { 1 => 10, _ => 1, }; s = s + x; } return s; }
+while.match.head.ret	101	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = match (if i == 2 { return 90 + s; 0 } else { i }) { 1 => 10, _ => 1, }; s = s + x; } return s; }
+while.match.arm.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = match i { 2 => { continue; 0 }, _ => i, }; s = s + x; } return s; }
+while.match.arm.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = match i { 2 => { break; 0 }, _ => i, }; s = s + x; } return s; }
+while.match.arm.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = match i { 2 => { return 90 + s; 0 }, _ => i, }; s = s + x; } return s; }
+while.minus.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = -(if i == 2 { continue; 0 } else { i }); s = s - x; } return s; }
+while.minus.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = -(if i == 2 { break; 0 } else { i }); s = s - x; } return s; }
+while.minus.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = -(if i == 2 { return 90 + s; 0 } else { i }); s = s - x; } return s; }
+while.cast.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: u8 = (if i == 2 { continue; 0 } else { i }) as u8; s = s + (x as i64); } return s; }
+while.cast.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: u8 = (if i == 2 { break; 0 } else { i }) as u8; s = s + (x as i64); } return s; }
+while.cast.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: u8 = (if i == 2 { return 90 + s; 0 } else { i }) as u8; s = s + (x as i64); } return s; }
+while.nested.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = if i >= 0 { let y: i64 = if i == 2 { continue; 0 } else { i }; y } else { 0 }; s = s + x; } return s; }
+while.nested.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = if i >= 0 { let y: i64 = if i == 2 { break; 0 } else { i }; y } else { 0 }; s = s + x; } return s; }
+while.nested.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = if i >= 0 { let y: i64 = if i == 2 { return 90 + s; 0 } else { i }; y } else { 0 }; s = s + x; } return s; }
+while.bare.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = if i == 2 { continue; } else { i }; s = s + x; } return s; }
+while.one.arm.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; match i { _ => { if i == 2 { continue; } s = s + i; }, } } return s; }
+while.bare.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = if i == 2 { break; } else { i }; s = s + x; } return s; }
+while.one.arm.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; match i { _ => { if i == 2 { break; } s = s + i; }, } } return s; }
+while.bare.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; let x: i64 = if i == 2 { return 90 + s; } else { i }; s = s + x; } return s; }
+while.one.arm.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; while i < 4 { i = i + 1; match i { _ => { if i == 2 { return 90 + s; } s = s + i; }, } } return s; }
+loop.let.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = if i == 2 { continue; 0 } else { i }; s = s + x; } return s; }
+loop.let.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = if i == 2 { break; 0 } else { i }; s = s + x; } return s; }
+loop.let.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = if i == 2 { return 90 + s; 0 } else { i }; s = s + x; } return s; }
+loop.assign.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let mut x: i64 = 0; x = if i == 2 { continue; 0 } else { i }; s = s + x; } return s; }
+loop.assign.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let mut x: i64 = 0; x = if i == 2 { break; 0 } else { i }; s = s + x; } return s; }
+loop.assign.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let mut x: i64 = 0; x = if i == 2 { return 90 + s; 0 } else { i }; s = s + x; } return s; }
+loop.compound.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s += if i == 2 { continue; 0 } else { i }; } return s; }
+loop.compound.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s += if i == 2 { break; 0 } else { i }; } return s; }
+loop.compound.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s += if i == 2 { return 90 + s; 0 } else { i }; } return s; }
+loop.argument.cont	48	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s = s + g(1, if i == 2 { continue; 0 } else { i }); } return s; }
+loop.argument.brk	21	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s = s + g(1, if i == 2 { break; 0 } else { i }); } return s; }
+loop.argument.ret	111	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s = s + g(1, if i == 2 { return 90 + s; 0 } else { i }); } return s; }
+loop.argument.first.cont	84	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s = s + g(if i == 2 { continue; 0 } else { i }, 1); } return s; }
+loop.argument.first.brk	12	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s = s + g(if i == 2 { break; 0 } else { i }, 1); } return s; }
+loop.argument.first.ret	102	fn g(a: i64, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s = s + g(if i == 2 { return 90 + s; 0 } else { i }, 1); } return s; }
+loop.operand.left.cont	20	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s = s + ((if i == 2 { continue; 0 } else { i }) + 3); } return s; }
+loop.operand.left.brk	7	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s = s + ((if i == 2 { break; 0 } else { i }) + 3); } return s; }
+loop.operand.left.ret	97	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s = s + ((if i == 2 { return 90 + s; 0 } else { i }) + 3); } return s; }
+loop.operand.right.cont	20	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s = s + (3 + (if i == 2 { continue; 0 } else { i })); } return s; }
+loop.operand.right.brk	7	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s = s + (3 + (if i == 2 { break; 0 } else { i })); } return s; }
+loop.operand.right.ret	97	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s = s + (3 + (if i == 2 { return 90 + s; 0 } else { i })); } return s; }
+loop.index.cont	28	fn main() -> i64 { let mut s: i64 = 0; let a: [i64; 5] = [5, 6, 7, 8, 9]; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s = s + a[if i == 2 { continue; 0 } else { i }]; } return s; }
+loop.index.brk	11	fn main() -> i64 { let mut s: i64 = 0; let a: [i64; 5] = [5, 6, 7, 8, 9]; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s = s + a[if i == 2 { break; 0 } else { i }]; } return s; }
+loop.index.ret	101	fn main() -> i64 { let mut s: i64 = 0; let a: [i64; 5] = [5, 6, 7, 8, 9]; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } s = s + a[if i == 2 { return 90 + s; 0 } else { i }]; } return s; }
+loop.store.index.cont	28	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } b[if i == 2 { continue; 0 } else { i }] = 7; s = s + b[i]; } return s; }
+loop.store.index.brk	14	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } b[if i == 2 { break; 0 } else { i }] = 7; s = s + b[i]; } return s; }
+loop.store.index.ret	104	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } b[if i == 2 { return 90 + s; 0 } else { i }] = 7; s = s + b[i]; } return s; }
+loop.store.value.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } b[i] = if i == 2 { continue; 0 } else { i }; s = s + b[i]; } return s; }
+loop.store.value.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } b[i] = if i == 2 { break; 0 } else { i }; s = s + b[i]; } return s; }
+loop.store.value.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut b: [i64; 5] = [0, 0, 0, 0, 0]; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } b[i] = if i == 2 { return 90 + s; 0 } else { i }; s = s + b[i]; } return s; }
+loop.array.cont	12	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let t: [i64; 2] = [1, if i == 2 { continue; 0 } else { i }]; s = s + t[0] + t[1]; } return s; }
+loop.array.brk	3	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let t: [i64; 2] = [1, if i == 2 { break; 0 } else { i }]; s = s + t[0] + t[1]; } return s; }
+loop.array.ret	93	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let t: [i64; 2] = [1, if i == 2 { return 90 + s; 0 } else { i }]; s = s + t[0] + t[1]; } return s; }
+loop.tuple.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let t = (1, if i == 2 { continue; 0 } else { i }); s = s + t.1; } return s; }
+loop.tuple.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let t = (1, if i == 2 { break; 0 } else { i }); s = s + t.1; } return s; }
+loop.tuple.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let t = (1, if i == 2 { return 90 + s; 0 } else { i }); s = s + t.1; } return s; }
+loop.record.cont	16	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let p: P = P { x: if i == 2 { continue; 0 } else { i }, y: 2 }; s = s + p.x * p.y; } return s; }
+loop.record.brk	2	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let p: P = P { x: if i == 2 { break; 0 } else { i }, y: 2 }; s = s + p.x * p.y; } return s; }
+loop.record.ret	92	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let p: P = P { x: if i == 2 { return 90 + s; 0 } else { i }, y: 2 }; s = s + p.x * p.y; } return s; }
+loop.record.last.cont	16	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let p: P = P { x: 2, y: if i == 2 { continue; 0 } else { i } }; s = s + p.x * p.y; } return s; }
+loop.record.last.brk	2	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let p: P = P { x: 2, y: if i == 2 { break; 0 } else { i } }; s = s + p.x * p.y; } return s; }
+loop.record.last.ret	92	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let p: P = P { x: 2, y: if i == 2 { return 90 + s; 0 } else { i } }; s = s + p.x * p.y; } return s; }
+loop.field.store.cont	8	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let mut p: P = P { x: 0, y: 0 }; p.x = if i == 2 { continue; 0 } else { i }; s = s + p.x; } return s; }
+loop.field.store.brk	1	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let mut p: P = P { x: 0, y: 0 }; p.x = if i == 2 { break; 0 } else { i }; s = s + p.x; } return s; }
+loop.field.store.ret	91	struct P { x: i64, y: i64 } fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let mut p: P = P { x: 0, y: 0 }; p.x = if i == 2 { return 90 + s; 0 } else { i }; s = s + p.x; } return s; }
+loop.condition.cont	3	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } if (if i == 2 { continue; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+loop.condition.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } if (if i == 2 { break; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+loop.condition.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } if (if i == 2 { return 90 + s; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+loop.condition.and.cont	3	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } if i >= 0 && (if i == 2 { continue; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+loop.condition.and.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } if i >= 0 && (if i == 2 { break; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+loop.condition.and.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } if i >= 0 && (if i == 2 { return 90 + s; 0 } else { i }) > 0 { s = s + 1; } } return s; }
+loop.while.head.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let mut k: i64 = 0; while k < (if i == 2 { continue; 0 } else { i }) { k = k + 1; } s = s + k; } return s; }
+loop.while.head.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let mut k: i64 = 0; while k < (if i == 2 { break; 0 } else { i }) { k = k + 1; } s = s + k; } return s; }
+loop.while.head.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let mut k: i64 = 0; while k < (if i == 2 { return 90 + s; 0 } else { i }) { k = k + 1; } s = s + k; } return s; }
+loop.for.bound.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } for k in 0..(if i == 2 { continue; 0 } else { i }) { s = s + 1; } } return s; }
+loop.for.bound.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } for k in 0..(if i == 2 { break; 0 } else { i }) { s = s + 1; } } return s; }
+loop.for.bound.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } for k in 0..(if i == 2 { return 90 + s; 0 } else { i }) { s = s + 1; } } return s; }
+loop.match.head.cont	13	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = match (if i == 2 { continue; 0 } else { i }) { 1 => 10, _ => 1, }; s = s + x; } return s; }
+loop.match.head.brk	11	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = match (if i == 2 { break; 0 } else { i }) { 1 => 10, _ => 1, }; s = s + x; } return s; }
+loop.match.head.ret	101	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = match (if i == 2 { return 90 + s; 0 } else { i }) { 1 => 10, _ => 1, }; s = s + x; } return s; }
+loop.match.arm.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = match i { 2 => { continue; 0 }, _ => i, }; s = s + x; } return s; }
+loop.match.arm.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = match i { 2 => { break; 0 }, _ => i, }; s = s + x; } return s; }
+loop.match.arm.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = match i { 2 => { return 90 + s; 0 }, _ => i, }; s = s + x; } return s; }
+loop.minus.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = -(if i == 2 { continue; 0 } else { i }); s = s - x; } return s; }
+loop.minus.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = -(if i == 2 { break; 0 } else { i }); s = s - x; } return s; }
+loop.minus.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = -(if i == 2 { return 90 + s; 0 } else { i }); s = s - x; } return s; }
+loop.cast.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: u8 = (if i == 2 { continue; 0 } else { i }) as u8; s = s + (x as i64); } return s; }
+loop.cast.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: u8 = (if i == 2 { break; 0 } else { i }) as u8; s = s + (x as i64); } return s; }
+loop.cast.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: u8 = (if i == 2 { return 90 + s; 0 } else { i }) as u8; s = s + (x as i64); } return s; }
+loop.nested.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = if i >= 0 { let y: i64 = if i == 2 { continue; 0 } else { i }; y } else { 0 }; s = s + x; } return s; }
+loop.nested.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = if i >= 0 { let y: i64 = if i == 2 { break; 0 } else { i }; y } else { 0 }; s = s + x; } return s; }
+loop.nested.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = if i >= 0 { let y: i64 = if i == 2 { return 90 + s; 0 } else { i }; y } else { 0 }; s = s + x; } return s; }
+loop.bare.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = if i == 2 { continue; } else { i }; s = s + x; } return s; }
+loop.one.arm.cont	8	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } match i { _ => { if i == 2 { continue; } s = s + i; }, } } return s; }
+loop.bare.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = if i == 2 { break; } else { i }; s = s + x; } return s; }
+loop.one.arm.brk	1	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } match i { _ => { if i == 2 { break; } s = s + i; }, } } return s; }
+loop.bare.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } let x: i64 = if i == 2 { return 90 + s; } else { i }; s = s + x; } return s; }
+loop.one.arm.ret	91	fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0 - 1; loop { i = i + 1; if i > 4 { break; } match i { _ => { if i == 2 { return 90 + s; } s = s + i; }, } } return s; }

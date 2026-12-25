@@ -3,11 +3,63 @@
 
 //! Branch-tail checks for the narrow fixed-array consistency pass.
 
-use super::{Pretty, StructFieldChecker, is_exact_i64, unwrap_parens};
-use crate::ast::{Literal, Node, TypeAnn};
+use super::{Pretty, StructFieldChecker};
+use crate::ast::{Literal, Node, Pattern, TypeAnn};
 use std::collections::BTreeMap;
 
+pub(super) fn unwrap_parens(mut node: &Node) -> &Node {
+    while let Node::Paren(inner, _) = node {
+        node = inner;
+    }
+    node
+}
+
+pub(super) fn is_exact_i64(ty: &TypeAnn) -> bool {
+    matches!(ty, TypeAnn::ScalarI64) || matches!(ty, TypeAnn::Named(name) if name == "i64")
+}
+
+/// The names that `pattern` binds are new ones: no type of an outer name of the same spelling
+/// belongs to them.
+pub(super) fn unbind(pattern: &Pattern, env: &mut BTreeMap<String, TypeAnn>) {
+    match pattern {
+        Pattern::Ident(name) => {
+            env.remove(name);
+        }
+        Pattern::EnumVariant { args, .. } | Pattern::Tuple(args) => {
+            args.iter().for_each(|part| unbind(part, env));
+        }
+        Pattern::EnumStruct { fields, .. } => {
+            fields.iter().for_each(|(_, part)| unbind(part, env));
+        }
+        Pattern::Literal(_) | Pattern::Wildcard => {}
+    }
+}
+
+pub(in crate::type_checker) fn is_integer(ty: &TypeAnn) -> bool {
+    match ty {
+        TypeAnn::ScalarI32 | TypeAnn::ScalarI64 | TypeAnn::ScalarU32 => true,
+        TypeAnn::Named(name) => matches!(
+            name.as_str(),
+            "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32"
+        ),
+        _ => false,
+    }
+}
+
 impl StructFieldChecker<'_> {
+    /// The type of `name` after `name = value`. An `i64` name stays one when the value is a
+    /// narrower integer: the store widens the value. Else the name takes the type of the value.
+    pub(super) fn assigned(&self, name: &str, value: &Node, env: &mut BTreeMap<String, TypeAnn>) {
+        let new = self.expr_type(value, env);
+        if env.get(name).is_some_and(is_exact_i64) && new.as_ref().is_some_and(is_integer) {
+            return;
+        }
+        match new {
+            Some(ty) => env.insert(name.to_string(), ty),
+            None => env.remove(name),
+        };
+    }
+
     /// Check an array element when its enclosing schema proves that i64 is
     /// required. Unsupported expressions remain deferred; this structural
     /// walk only exposes known facts in control-flow tails.

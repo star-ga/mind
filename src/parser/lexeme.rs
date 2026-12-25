@@ -154,6 +154,18 @@ impl<'a> P<'a> {
         Some(self.text(start, self.pos).to_string())
     }
 
+    /// Digits with one `_` between two, given without it. Any other `_` ends the number.
+    pub(super) fn digit_groups(&mut self) -> Option<std::borrow::Cow<'a, str>> {
+        let mut d = std::borrow::Cow::Borrowed(self.digits()?);
+        while self.b.get(self.pos) == Some(&b'_')
+            && self.b.get(self.pos + 1).is_some_and(u8::is_ascii_digit)
+        {
+            self.pos += 1;
+            d.to_mut().push_str(self.digits().unwrap_or_default());
+        }
+        Some(d)
+    }
+
     /// Read a run of ASCII digits, borrowed from the source.
     pub(super) fn digits(&mut self) -> Option<&'a str> {
         let start = self.pos;

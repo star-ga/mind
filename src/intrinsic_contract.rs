@@ -116,7 +116,7 @@ impl IntrinsicSpec {
         Self {
             physical_name,
             arity: parameters.len(),
-            det: Det::Pure,
+            det: effect.det(),
             contract: Some(IntrinsicContract {
                 logical_name,
                 parameters,

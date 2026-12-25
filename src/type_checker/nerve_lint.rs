@@ -295,6 +295,9 @@ pub(super) fn check_nerve_numerics(
     file: Option<&str>,
     errs: &mut Vec<Pretty>,
 ) {
+    if super::resolve::module_lets::without_functions() {
+        return;
+    }
     let fns = collect_fns(module);
     let armed = fns.iter().any(|(fd, _)| {
         has_attr(fd, ATTR_DETERMINISM, ARG_BIT_IDENTICAL)

@@ -57,11 +57,24 @@ fn rows(refused: bool) -> Vec<(&'static str, &'static str, String)> {
         .lines()
         .filter(|line| !line.starts_with('#'))
         .map(|line| line.splitn(3, '\t').collect::<Vec<_>>())
-        .filter(|row| (row[1] == "REFUSED" || row[1].starts_with("lane.")) == refused)
+        .filter(|row| {
+            let code = row[1].starts_with("E2");
+            (row[1] == "REFUSED" || row[1].starts_with("lane.") || code) == refused
+        })
         .map(|row| (row[0], row[1], row[2].replace("\\n", "\n")))
         .collect();
     assert!(rows.len() > 30, "the table holds {} such rows", rows.len());
     rows
+}
+
+/// The text that a refusal with `key` holds. A key that is an error code is a refusal of the
+/// type check, which stops the program before the lane reads it.
+fn named(key: &str) -> String {
+    match key {
+        "REFUSED" => "unsupported construct".to_string(),
+        code if code.starts_with("E2") => format!("error[type-check][{code}]"),
+        _ => format!("outside candidate native-lane-v1 ({key})"),
+    }
 }
 
 #[test]
@@ -83,10 +96,7 @@ fn a_near_shape_is_refused_by_its_key() {
     let mut errors = Vec::new();
     for (name, key, source) in rows(true) {
         let (code, stderr, exit) = build(&source);
-        let exact = match key {
-            "REFUSED" => "unsupported construct".to_string(),
-            _ => format!("outside candidate native-lane-v1 ({key})"),
-        };
+        let exact = named(key);
         if code != Some(3) || exit.is_some() || !stderr.contains(&exact) {
             errors.push(format!(
                 "`{name}`: want exit 3 with `{exact}`, got build {code:?}, image {exit:?}: {stderr}"
@@ -121,7 +131,7 @@ const GROUPS: [(&str, &[(&str, &str)]); 5] = [
         "`==` on structs, enums with a payload, options and tuples",
         &[
             (
-                "lane.type.named",
+                "E2005",
                 "struct P { a: i64 } fn f(p: P, q: P) -> i64 { if p == q { return 1; } return 0; } fn main() -> i64 { return 0; }",
             ),
             (
@@ -183,7 +193,7 @@ fn five_groups_of_programs_stay_refused() {
     for (group, programs) in GROUPS {
         for (key, source) in programs {
             let (code, stderr, exit) = build(source);
-            let exact = format!("outside candidate native-lane-v1 ({key})");
+            let exact = named(key);
             if code != Some(3) || exit.is_some() || !stderr.contains(&exact) {
                 errors.push(format!(
                     "{group}: want exit 3 with `{exact}`, got build {code:?}, image {exit:?}: {stderr}"

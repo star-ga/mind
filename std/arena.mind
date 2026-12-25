@@ -23,6 +23,11 @@
 //
 // Handle layout (32 bytes):
 //   [ base (i64) | cap (i64) | off (i64) | high_water (i64) ]
+//
+// The module also holds the range check of the standard library
+// (std_bounds_stop, std_bounds_index, std_bounds_count, at the end) and the
+// release of a secret buffer (std_wipe_free): it imports nothing, both back
+// ends link it, and every module can import it.
 
 // Round a byte count up to the next multiple of 8 so every returned pointer is
 // i64-aligned (all std record code stores i64s through these pointers). The
@@ -136,5 +141,71 @@ pub fn arena_free(a: i64) -> i64 {
     let base: i64 = __mind_load_i64(a + 0);
     let _ = __mind_free(base);
     let _ = __mind_free(a);
+    0
+}
+
+// ---------------------------------------------------------------------------
+// The range check of the standard library.
+//
+// A std function whose description names no result for an index, a length or a
+// count outside its range ends the program here, before it reads or writes.
+// std.vec, std.string and std.map hold the same check as a private function:
+// the MLIR build links the runtime support in their place, and each of the
+// three files compiles alone.
+// ---------------------------------------------------------------------------
+
+// The slot `past` of a table of three. The language ends the program for an
+// index outside an array: exit status 77 on both back ends, no output.
+fn arena_bounds_past(past: i64) -> i64 {
+    let slots: [i64; 3] = [0, 0, 0];
+    return slots[past];
+}
+
+// std_bounds_stop — end the program with the exit status 77. It does not
+// return.
+pub fn std_bounds_stop() -> i64 {
+    arena_bounds_past(3)
+}
+
+// std_bounds_index — `i` when 0 <= i < len. Every other pair ends the program
+// (std_bounds_stop).
+#[protection]
+pub fn std_bounds_index(i: i64, len: i64) -> i64 {
+    if i < 0 {
+        return std_bounds_stop();
+    }
+    if i >= len {
+        return std_bounds_stop();
+    }
+    i
+}
+
+// std_bounds_count — `n` when 0 <= n <= max. Every other pair ends the program
+// (std_bounds_stop).
+#[protection]
+pub fn std_bounds_count(n: i64, max: i64) -> i64 {
+    if n < 0 {
+        return std_bounds_stop();
+    }
+    if n > max {
+        return std_bounds_stop();
+    }
+    n
+}
+
+// std_wipe_free — zero the n bytes at p, then release p. The crypto and TLS
+// modules release each scratch buffer through it, so no key, schedule, state or
+// plaintext stays in freed memory.
+pub fn std_wipe_free(p: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i + 8 <= n {
+        __mind_store_i64(p + i, 0);
+        i = i + 8;
+    }
+    while i < n {
+        __mind_store_i8(p + i, 0);
+        i = i + 1;
+    }
+    __mind_free(p);
     0
 }

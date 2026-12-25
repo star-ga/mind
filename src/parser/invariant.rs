@@ -19,7 +19,8 @@ impl P<'_> {
     /// of a field has its own rules for quotes. In `x.invariant i { .. }` the parser reads a field and a
     /// record instead. Then the scan may have blanked a part of a string: refuse the text.
     pub(super) fn parse_code(&mut self, code: &Code<'_>) -> Result<Module, ParseError> {
-        let parsed = self.parse_module();
+        code.direction.clone()?;
+        let parsed = self.parse_names();
         let read_to = parsed.as_ref().map_or_else(|e| e.offset, |_| self.pos);
         let misread = |at: &&usize| {
             **at < read_to && {
@@ -121,7 +122,11 @@ impl P<'_> {
                 };
                 self.skip_ws_and_newlines();
                 self.nest(|p| p.expect(b'{'))?;
-                let body = self.parse_fn_body_stmts()?;
+                // `?` in the predicate takes the family of its result, as in a function.
+                let outer = std::mem::replace(&mut self.current_fn_ret, ret_type.clone());
+                let body = self.parse_fn_body_stmts();
+                self.current_fn_ret = outer;
+                let body = body?;
                 self.skip_ws_and_newlines();
                 self.expect(b'}')?;
                 let span = Span::new(field_start, self.pos);
@@ -129,7 +134,7 @@ impl P<'_> {
                     Box::new(crate::ast::FnDefData {
                         is_pub: true,
                         is_test: false,
-                        name: format!("{name}_{ident}"),
+                        name: self.link_name(&name, &ident),
                         type_params: Vec::new(),
                         params,
                         ret_type,

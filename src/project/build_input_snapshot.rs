@@ -19,7 +19,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, anyhow};
 
-use super::{EmitKind, ProjectManifest};
+use super::{EmitKind, ProjectManifest, path_deps::linked_c};
 
 #[derive(Debug, Clone)]
 struct NativeSourceSnapshot {
@@ -63,16 +63,12 @@ impl BuildInputSnapshot {
         super::toolchain_pin::admit_mlir_route(manifest.build.backend, target_name, &backend)?;
         let target_triple = target.and_then(|config| config.target.clone());
         let sources = target.and_then(|config| config.sources.clone());
-        let native_paths = if emit == EmitKind::Cdylib {
-            &[][..]
-        } else {
-            target
-                .and_then(|config| config.native_sources.as_deref())
-                .unwrap_or_default()
-        };
+        let declared = target.and_then(|config| config.native_sources.as_deref());
+        let (kept, listed) = (sources.as_deref(), declared.unwrap_or_default());
+        let native_paths = linked_c(project_root, emit, effective_entry, kept, listed)?;
         let mut native_sources = Vec::with_capacity(native_paths.len());
         for declared_path in native_paths {
-            let absolute_path = project_root.join(declared_path);
+            let absolute_path = super::sources::native_source_path(project_root, declared_path)?;
             let bytes = fs::read(&absolute_path).with_context(|| {
                 format!(
                     "native_sources: cannot read declared C source {}",
@@ -138,9 +134,9 @@ impl BuildInputSnapshot {
     /// Native sources are compiled by clang from filesystem paths. Their
     /// transitive includes and compiler environment are not immutable yet, so
     /// publishing a whole-artifact cache entry would make a stronger claim
-    /// than the compiler can prove. Cdylibs do not consume native_sources.
-    pub(crate) fn cache_eligible(&self, emit: EmitKind) -> bool {
-        emit == EmitKind::Cdylib || self.native_sources.is_empty()
+    /// than the compiler can prove.
+    pub(crate) fn cache_eligible(&self, _emit: EmitKind) -> bool {
+        self.native_sources.is_empty()
     }
 
     /// Canonical, length-delimited bytes for the cache-key dependency set.
@@ -324,7 +320,7 @@ mod tests {
         assert_eq!(first.target_triple(), Some("x86_64-unknown-linux-gnu"));
         assert_eq!(first.exports(), &["export_a"]);
         assert!(!first.cache_eligible(EmitKind::Binary));
-        assert!(first.cache_eligible(EmitKind::Cdylib));
+        assert!(!first.cache_eligible(EmitKind::Cdylib));
     }
 
     #[test]

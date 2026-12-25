@@ -1,0 +1,97 @@
+// Program for tests/std_process_run.rs: a signal goes to a child of this process
+// only, and only while nothing has collected it. The test preloads a `kill` that
+// sends nothing and gives 0, so proc_kill gives 1 exactly when it makes the call.
+// Exit 42 = every check passed; 10 = no child for the controls; 100 + mask = the
+// checks that failed:
+//    1 the pid of this process got a signal
+//    2 a child that this program collected itself got one
+//    4 the child of the parent got one from the new process of a fork
+//    8 a child that ended and is not collected got none (control)
+//   16 that child was lost by the question of proc_kill (control)
+//   32 a running child got none (control)
+//   64 a child that the system collected got one (SIGCHLD is ignored)
+
+import std.process;
+
+extern "C" {
+    unsafe fn fork() -> i32;
+    unsafe fn signal(signum: i32, handler: i64) -> i64;
+    unsafe fn waitid(idtype: i32, id: i32, infop: *mut u8, options: i32) -> i32;
+    unsafe fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
+}
+
+// A NUL-terminated copy of s.
+fn cs(s: String) -> i64 {
+    let n: i64 = s.len;
+    let p: i64 = __mind_alloc(n + 1);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(p + i, __mind_load_i8(s.addr + i));
+        i = i + 1;
+    }
+    __mind_store_i8(p + n, 0);
+    p
+}
+
+// A waitpid of this program, past std.process: the exit code of the child, or -1
+// when the system says that there is no such child.
+fn own_waitpid(pid: i64) -> i64 {
+    let word: i64 = __mind_alloc(4);
+    __mind_store_i32(word, 0);
+    let got: i64 = waitpid(pid as i32, word as *mut i32, 0 as i32) as i64;
+    let status: i64 = __mind_load_i32(word) as i64;
+    let _ = __mind_free(word);
+    if got != pid {
+        return 0 - 1;
+    }
+    (status >> 8) & 255
+}
+
+// bit when proc_kill did not give want, else 0.
+fn wrong(c: i64, sig: i64, want: i64, bit: i64) -> i64 {
+    if proc_kill(c, sig) != want {
+        return bit;
+    }
+    0
+}
+
+fn main() -> i64 {
+    let argv: i64 = __mind_alloc(8);
+    __mind_store_i64(argv, cs("1"));
+    let running: i64 = spawn(cs("sleep"), argv, 1);
+    if child_pid(running) <= 0 {
+        return 10;
+    }
+    let me: i64 = spawn(cs("true"), 0, 0);
+    __mind_store_i64(me, proc_pid());
+    let mut mask: i64 = wrong(me, 0, 0, 1);
+    let own: i64 = spawn(cs("true"), 0, 0);
+    let _ = own_waitpid(child_pid(own));
+    mask = mask + wrong(own, 15, 0, 2);
+    let pid: i64 = fork() as i64;
+    if pid == 0 {
+        proc_exit(3 + proc_kill(running, 15))
+    }
+    if own_waitpid(pid) != 3 {
+        mask = mask + 4;
+    }
+    let done: i64 = spawn(cs("true"), 0, 0);
+    let info: i64 = __mind_alloc(128);
+    // 1 = P_PID; 16777220 = WEXITED | WNOWAIT: wait for the end, do not collect.
+    let _ = waitid(1 as i32, child_pid(done) as i32, info as *mut u8, 16777220 as i32);
+    mask = mask + wrong(done, 15, 1, 8);
+    let st: i64 = wait(done);
+    if exit_error(st) != 0 {
+        mask = mask + 16;
+    }
+    mask = mask + wrong(running, 15, 1, 32);
+    // 17 = SIGCHLD, 1 = SIG_IGN: the system collects each child that ends.
+    let _ = signal(17 as i32, 1);
+    let gone: i64 = spawn(cs("true"), 0, 0);
+    let _ = own_waitpid(child_pid(gone));
+    mask = mask + wrong(gone, 15, 0, 64);
+    if mask != 0 {
+        return 100 + mask;
+    }
+    return 42;
+}

@@ -18,13 +18,13 @@ examples/mindc_mind/testdata/native_lane_values/licm_narrow.mind	the type i32 of
 examples/mindc_mind/testdata/native_lane_values/narrow_wrap_edges.mind	the type i32 of a parameter or a result is not in the bytes
 examples/mindc_mind/testdata/native_libc_binding/abi_sysv_float.mind	the type f32 of a parameter or a result is not in the bytes
 examples/mindc_mind/testdata/native_libc_binding/abi_win64_float.mind	the type f32 of a parameter or a result is not in the bytes
+examples/mindc_mind/testdata/native_libc_rows/c_result_width.mind	the type i32 of a parameter or a result is not in the bytes
 examples/mindc_mind/testdata/native_misc/a2_refuse_src_narrowcall.mind	the type i32 of a parameter or a result is not in the bytes
 examples/mindc_mind/testdata/native_misc/a2_refuse_src_narrowparam.mind	the type i32 of a parameter or a result is not in the bytes
 examples/mindc_mind/testdata/native_scoped_fixed/sources/P09-typed-param-loop-live-values.mind	the type i32 of a parameter or a result is not in the bytes
 examples/mindc_mind/testdata/native_scoped_fixed/sources/P10-nested-argument-once.mind	the type i32 of a parameter or a result is not in the bytes
 examples/mindc_mind/testdata/native_scoped_fixed/sources/R09-typed-bool-shadow.mind	the type i32 of a parameter or a result is not in the bytes
 examples/mindc_mind/testdata/native_scoped_fixed/sources/R11-local-body-and-extern.mind	the type i32 of a parameter or a result is not in the bytes
-examples/mindc_mind/testdata/native_scoped_fixed/sources/R18-foreign-local-name-collision.mind	the type i32 of a parameter or a result is not in the bytes
 examples/mindc_mind/testdata/rh_f64_aggregate_canary.mind	the type f64 of a parameter or a result is not in the bytes
 examples/quant/american_binomial/main.mind	the type f64 of a parameter or a result is not in the bytes
 examples/quant/barrier_analytic/main.mind	the type f64 of a parameter or a result is not in the bytes
@@ -84,6 +84,3 @@ tools/lint_check/fixtures/frame/tests/deep/last.mind	the type i32 of a parameter
 tools/lint_check/fixtures/frame/tests/deep/two.mind	the type i32 of a parameter or a result is not in the bytes
 tools/lint_check/fixtures/frame/tests/one.mind	the type i32 of a parameter or a result is not in the bytes
 tools/lint_check/fixtures/shapes/invariant.mind	the type i32 of a parameter or a result is not in the bytes
-tools/loops_check/tests/equal.mind	the type i32 of a parameter or a result is not in the bytes
-tools/loops_check/tests/narrow.mind	the type i32 of a parameter or a result is not in the bytes
-tools/loops_check/tests/wide.mind	the type u64 of a parameter or a result is not in the bytes

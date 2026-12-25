@@ -7,11 +7,15 @@
 // that the binding holds (nb_width_env.mind).
 // PART RULE: intrinsics and other parts only.
 
+import nb_arr_fold;
 import nb_ast;
 import nb_emit_core;
 import nb_float_lit;
+import nb_lastdef;
 import nb_lex_scan;
+import nb_names;
 import nb_narrow_code;
+import nb_paren;
 import nb_parse_node;
 import nb_parse_words;
 import nb_prim_desc;
@@ -124,9 +128,13 @@ pub fn vw_plain(node: i64) -> i64 {
     0 - 1
 }
 
-// vw_no_parts() for the element `node` of an array of numbers or for a slot of a tuple that is
-// a number, else -1.
+// vw_no_parts() for the element `node` of an array of numbers, for a slot of a tuple that is a
+// number and for a word of an enum value (ast_new_payload_word: the tag and the payload are i64),
+// else -1.
 pub fn vw_plain_elem(src: i64, aliases: i64, arr: i64, node: i64) -> i64 {
+    if ast_child2(node) == 1 {
+        return vw_no_parts();
+    }
     if arr == 0 {
         return 0 - 1;
     }
@@ -353,6 +361,18 @@ pub fn vw_lit_value(src: i64, node: i64) -> i64 {
     parse_int_span(src, ast_span_lo(node), ast_span_hi(node), 0)
 }
 
+// 1 iff the cast is that of a const whose value its type cuts (const_use).
+pub fn vw_const_cut(cast: i64) -> i64 {
+    let v: i64 = ast_child0(cast);
+    if ast_kind(v) != ast_int_lit() {
+        return 0;
+    }
+    if ast_child2(v) == 0 - 1 {
+        return 1;
+    }
+    0
+}
+
 // The type of an integer literal: none (0) for the digits of the source. A const has its
 // declared type (the span in words 5 and 6, const_use) and a variant of an enum is an
 // i64. The reference takes both as wide in the trace.
@@ -368,4 +388,234 @@ pub fn vw_literal(src: i64, aliases: i64, node: i64) -> i64 {
     }
     __mind_store_i64(node + 56, c);
     c
+}
+
+// ===== The index read of an array whose elements are computed =====
+//
+// `[a, b]` is a vector of std.vec, and the reference reads its element with a call of vec_get
+// (src/eval/array_surface.rs); an array of integer literals is one constant with an ArrayLoad.
+// A `let` with the type `[T; N]` keeps the ArrayLoad for computed elements too.
+// The mark of an index node (child2) says which one it is: 2 vector, 0 no vector, 3 the name has
+// several lets, 4 it is assigned again, 5 it has the type `[T; N]`. The emitter knows the slot of
+// the base: a base that is not what the mark says is refused, and so is a vector behind a 3 (its
+// call has no name in the table).
+
+// A `let` of a literal whose elements are all arrays binds rows: `m[i]` is a vector too, and
+// `m[i][j]` and the reads of `let r = m[i];` are calls (is_row there). An index one level deeper
+// keeps the ArrayLoad.
+
+// 1 iff the element is an array literal.
+pub fn arr_is_list(elem: i64) -> i64 {
+    let a: i64 = paren_inner(elem);
+    if ast_kind(a) != ast_array_lit() {
+        return 0;
+    }
+    if ast_child0(a) == 1 {
+        return 0;
+    }
+    1
+}
+
+// 1 iff the value is an array literal of array literals.
+pub fn arr_is_rows(init: i64) -> i64 {
+    if ast_kind(init) != ast_array_lit() {
+        return 0;
+    }
+    if ast_aux(init) == 0 {
+        return 0;
+    }
+    let mut j: i64 = 0;
+    let mut other: i64 = ast_child0(init);
+    while j < ast_aux(init) {
+        other = other + arr_no_list(__mind_load_i64(ast_child1(init) + j * 8));
+        j = j + 1;
+    }
+    (other == 0) as i64
+}
+
+pub fn arr_no_list(elem: i64) -> i64 {
+    if ast_kind(elem) == ast_array_lit() {
+        return 0;
+    }
+    1
+}
+
+// 1 iff the value is `m[i]` where the one `let` of the name m binds rows and has no type.
+pub fn arr_is_row(src: i64, fn_node: i64, node: i64) -> i64 {
+    if ast_kind(node) != ast_index() {
+        return 0;
+    }
+    let m: i64 = ast_child0(node);
+    if ast_kind(m) != ast_ident() {
+        return 0;
+    }
+    let body: i64 = ast_child2(fn_node);
+    if ast_kind(body) != ast_block() {
+        return 0;
+    }
+    let lo: i64 = ast_span_lo(m);
+    let hi: i64 = ast_span_hi(m);
+    if resolve_param(ast_child1(fn_node), ast_aux(fn_node) / 2, src, lo, hi) >= 0 {
+        return 0;
+    }
+    (arr_lets_of(ast_child0(body), ast_aux(body), src, 0, lo, hi, 0) == 1000001001) as i64
+}
+
+// 1 iff the value is an array literal with an element that is no integer literal.
+pub fn arr_is_vec(src: i64, init: i64) -> i64 {
+    let a: i64 = paren_inner(init);
+    if ast_kind(a) != ast_array_lit() {
+        return 0;
+    }
+    if ast_child0(a) == 1 {
+        return 0;
+    }
+    1 - arrlit_all_int(src, ast_child1(a), ast_aux(a), 0)
+}
+
+// Give the index reads of an expression their marks: the read, its base and its index.
+pub fn vec_mark_reads(src: i64, fn_node: i64, node0: i64) -> i64 {
+    let node: i64 = paren_inner(node0);
+    if ast_kind(node) == ast_binop() {
+        let _l: i64 = vec_mark_reads(src, fn_node, ast_child0(node));
+        return vec_mark_reads(src, fn_node, ast_child1(node));
+    }
+    if ast_kind(node) != ast_index() {
+        return 0;
+    }
+    if ast_child2(node) == 0 {
+        __mind_store_i64(node + 40, vec_read_mark(src, fn_node, ast_child0(node)))
+    }
+    let _b: i64 = vec_mark_reads(src, fn_node, ast_child0(node));
+    vec_mark_reads(src, fn_node, ast_child1(node))
+}
+
+pub fn vec_read_mark(src: i64, fn_node: i64, base0: i64) -> i64 {
+    let base: i64 = paren_inner(base0);
+    if arr_is_vec(src, base) == 1 {
+        return 2;
+    }
+    if ast_kind(base) != ast_ident() {
+        return 2 * arr_is_row(src, fn_node, base);
+    }
+    let body: i64 = ast_child2(fn_node);
+    if ast_kind(body) != ast_block() {
+        return 0;
+    }
+    let lo: i64 = ast_span_lo(base);
+    let hi: i64 = ast_span_hi(base);
+    let lets: i64 = arr_lets_of(ast_child0(body), ast_aux(body), src, fn_node, lo, hi, 0);
+    if lets % 1000000000 < 1000 {
+        return 0;
+    }
+    if lets >= 1000000000000 {
+        return 4;
+    }
+    if lets % 1000 != 1 {
+        return 3;
+    }
+    if resolve_param(ast_child1(fn_node), ast_aux(fn_node) / 2, src, lo, hi) >= 0 {
+        return 3;
+    }
+    if lets % 1000000000 == 1001 {
+        return 2;
+    }
+    5
+}
+
+// The lets and the assignments of the name in the statements and in their blocks: 1 for a `let`,
+// 1000 more when it binds a vector, 1000000 more when it does so with the type `[T; N]`,
+// 1000000000 more when it binds rows, and 1000000000000 for an assignment. With no function
+// (fn_node = 0) the row of another name does not count as a vector.
+pub fn arr_lets_of(stmts: i64, n: i64, src: i64, fn_node: i64, lo: i64, hi: i64, i: i64) -> i64 {
+    // A loop: a call for each statement would need stack for each statement of the body.
+    let mut sum: i64 = 0;
+    let mut j: i64 = i;
+    while j < n {
+        sum = sum + arr_lets_at(__mind_load_i64(stmts + j * 8), src, fn_node, lo, hi);
+        j = j + 1;
+    }
+    sum
+}
+
+pub fn arr_lets_at(stmt: i64, src: i64, fn_node: i64, lo: i64, hi: i64) -> i64 {
+    let k: i64 = ast_kind(stmt);
+    if k == ast_let() {
+        let name: i64 = ast_child0(stmt);
+        if span_bytes_equal(src, lo, hi, ast_span_lo(name), ast_span_hi(name)) == 0 {
+            return 0;
+        }
+        let init: i64 = ast_child2(stmt);
+        if arr_is_vec(src, init) == 0 {
+            if fn_node == 0 {
+                return 1;
+            }
+            return 1 + 1000 * arr_is_row(src, fn_node, init);
+        }
+        return 1001 + 1000000 * arr_typed(src, ast_span_hi(name)) + 1000000000 * arr_is_rows(init);
+    }
+    if k == ast_assign() {
+        let name: i64 = ast_child0(stmt);
+        return 1000000000000 * span_bytes_equal(src, lo, hi, ast_span_lo(name), ast_span_hi(name));
+    }
+    if k == ast_while() {
+        return arr_lets_in(ast_child1(stmt), src, fn_node, lo, hi);
+    }
+    if k == ast_if() {
+        return arr_lets_in(ast_child1(stmt), src, fn_node, lo, hi) + arr_lets_in(ast_child2(stmt), src, fn_node, lo, hi);
+    }
+    0
+}
+
+// 1 iff `: [` stands behind the name that ends at src[p].
+pub fn arr_typed(src: i64, p: i64) -> i64 {
+    let mut q: i64 = p;
+    while is_space(load_byte(src, q)) == 1 {
+        q = q + 1;
+    }
+    if load_byte(src, q) != 58 {
+        return 0;
+    }
+    q = q + 1;
+    while is_space(load_byte(src, q)) == 1 {
+        q = q + 1;
+    }
+    if load_byte(src, q) == 91 {
+        return 1;
+    }
+    0
+}
+
+pub fn arr_lets_in(blk: i64, src: i64, fn_node: i64, lo: i64, hi: i64) -> i64 {
+    if blk == 0 {
+        return 0;
+    }
+    if ast_kind(blk) != ast_block() {
+        return 0;
+    }
+    arr_lets_of(ast_child0(blk), ast_aux(blk), src, fn_node, lo, hi, 0)
+}
+
+// 1 iff the slot of a base is what the mark of its index node says: the end of a chain of
+// vec_push (kind 10) or an empty vector (kind 9) for 2. A slot of a loop carries its value from
+// elsewhere (kind 0) and a row is read from its array (kind 8): there the mark decides alone.
+pub fn vec_read_ok(nodes: i64, base_slot: i64, mark: i64) -> i64 {
+    if mark == 5 {
+        return 1;
+    }
+    let kind: i64 = __mind_load_i64(nodes + base_slot * 32 + 0);
+    if (kind - 9) * (kind - 10) == 0 {
+        return (mark == 2) as i64;
+    }
+    if mark == 0 {
+        return 1;
+    }
+    if mark == 3 {
+        // Another `let` of the name: an array of integer literals (kind 7) is known.
+        return (kind == 7) as i64;
+    }
+    if mark == 2 {
+        return (kind * (kind - 8) == 0) as i64;
+    }
+    0
 }

@@ -23,6 +23,7 @@
 // Buffer layout: one byte per offset, matching std/sha256.mind and std/hkdf.mind.
 // Determinism: pure integer arithmetic, no floats, no clocks, no external calls.
 
+import std.arena;
 import std.sha256;
 import std.hkdf;
 
@@ -40,10 +41,15 @@ import std.hkdf;
 //   } HkdfLabel;
 // Builds the HkdfLabel byte buffer exactly, then calls the existing hkdf_expand.
 // `label`/`context` are the RAW label (WITHOUT the "tls13 " prefix) and context;
-// the "tls13 " prefix (6 bytes) is prepended here.
+// the "tls13 " prefix (6 bytes) is prepended here. A label_len outside 0..=249,
+// a context_len outside 0..=255 (one length byte each) or a length outside
+// 0..=8160 ends the program: no length is cut.
 // ---------------------------------------------------------------------------
 
 pub fn tls13_hkdf_expand_label(secret_addr: i64, secret_len: i64, label_addr: i64, label_len: i64, context_addr: i64, context_len: i64, length: i64, out_addr: i64) -> i64 {
+    let _ = std_bounds_count(label_len, 249);
+    let _ = std_bounds_count(context_len, 255);
+    let _ = std_bounds_count(length, 8160);
     // full label = "tls13 " (6 bytes) || Label
     let full_label_len: i64 = 6 + label_len;
     // HkdfLabel = 2 (uint16) + 1 (label len prefix) + full_label_len
@@ -79,6 +85,7 @@ pub fn tls13_hkdf_expand_label(secret_addr: i64, secret_len: i64, label_addr: i6
 
     // HKDF-Expand(Secret, HkdfLabel, Length) — reuse the existing primitive.
     hkdf_expand(secret_addr, secret_len, hl, hl_len, length, out_addr);
+    std_wipe_free(hl, hl_len);
     0
 }
 
@@ -105,6 +112,7 @@ pub fn tls13_derive_secret(secret_addr: i64, secret_len: i64, label_addr: i64, l
     let thash: i64 = __mind_alloc(32);
     sha256(messages_addr, messages_len, thash);
     tls13_derive_secret_hashed(secret_addr, secret_len, label_addr, label_len, thash, out_addr);
+    std_wipe_free(thash, 32);
     0
 }
 
@@ -182,6 +190,7 @@ pub fn tls13_early_secret(out_addr: i64) -> i64 {
         i = i + 1;
     }
     hkdf_extract(psk, 0, psk, 32, out_addr);
+    std_wipe_free(psk, 32);
     0
 }
 
@@ -197,6 +206,9 @@ pub fn tls13_handshake_secret(dhe_addr: i64, out_addr: i64) -> i64 {
     // Derive-Secret(Early, "derived", "") — empty transcript (messages_len 0).
     tls13_derive_secret(early, 32, lbl, n, early, 0, derived);
     hkdf_extract(derived, 32, dhe_addr, 32, out_addr);
+    std_wipe_free(lbl, 16);
+    std_wipe_free(derived, 32);
+    std_wipe_free(early, 32);
     0
 }
 
@@ -207,6 +219,7 @@ pub fn tls13_client_handshake_traffic_secret(hs_secret_addr: i64, hello_hash_add
     let n: i64 = tls13_lbl_traffic(lbl, 99, 104, 115);
     // "c hs traffic"
     tls13_derive_secret_hashed(hs_secret_addr, 32, lbl, n, hello_hash_addr, out_addr);
+    std_wipe_free(lbl, 16);
     0
 }
 
@@ -215,6 +228,7 @@ pub fn tls13_server_handshake_traffic_secret(hs_secret_addr: i64, hello_hash_add
     let n: i64 = tls13_lbl_traffic(lbl, 115, 104, 115);
     // "s hs traffic"
     tls13_derive_secret_hashed(hs_secret_addr, 32, lbl, n, hello_hash_addr, out_addr);
+    std_wipe_free(lbl, 16);
     0
 }
 
@@ -232,6 +246,9 @@ pub fn tls13_master_secret(hs_secret_addr: i64, out_addr: i64) -> i64 {
         i = i + 1;
     }
     hkdf_extract(derived, 32, zeros, 32, out_addr);
+    std_wipe_free(zeros, 32);
+    std_wipe_free(lbl, 16);
+    std_wipe_free(derived, 32);
     0
 }
 
@@ -242,6 +259,7 @@ pub fn tls13_client_application_traffic_secret(master_secret_addr: i64, fin_hash
     let n: i64 = tls13_lbl_traffic(lbl, 99, 97, 112);
     // "c ap traffic"
     tls13_derive_secret_hashed(master_secret_addr, 32, lbl, n, fin_hash_addr, out_addr);
+    std_wipe_free(lbl, 16);
     0
 }
 
@@ -250,6 +268,7 @@ pub fn tls13_server_application_traffic_secret(master_secret_addr: i64, fin_hash
     let n: i64 = tls13_lbl_traffic(lbl, 115, 97, 112);
     // "s ap traffic"
     tls13_derive_secret_hashed(master_secret_addr, 32, lbl, n, fin_hash_addr, out_addr);
+    std_wipe_free(lbl, 16);
     0
 }
 
@@ -270,6 +289,7 @@ pub fn tls13_derive_key(secret_addr: i64, out_addr: i64) -> i64 {
     __mind_store_i8(lbl + 2, 121);
     // 'y'
     tls13_hkdf_expand_label(secret_addr, 32, lbl, 3, secret_addr, 0, 16, out_addr);
+    std_wipe_free(lbl, 16);
     0
 }
 
@@ -280,6 +300,7 @@ pub fn tls13_derive_iv(secret_addr: i64, out_addr: i64) -> i64 {
     __mind_store_i8(lbl + 1, 118);
     // 'v'
     tls13_hkdf_expand_label(secret_addr, 32, lbl, 2, secret_addr, 0, 12, out_addr);
+    std_wipe_free(lbl, 16);
     0
 }
 
@@ -309,5 +330,6 @@ pub fn tls13_finished_key(base_key_addr: i64, out_addr: i64) -> i64 {
     __mind_store_i8(lbl + 7, 100);
     // 'd'
     tls13_hkdf_expand_label(base_key_addr, 32, lbl, 8, base_key_addr, 0, 32, out_addr);
+    std_wipe_free(lbl, 16);
     0
 }

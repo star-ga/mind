@@ -130,6 +130,7 @@ fn std_facts_are_the_full_module_fixpoint() {
             let (_, _, _, decls) = walk::fixpoint(decls, &ordinals, &[ast.items.as_slice()]);
             let mut fresh = decls.contradicted;
             fresh.locals.clear();
+            fresh.moved.clear();
             format!("{fresh:?}")
         };
         let cached = format!("{:?}", segments::std_facts(name).unwrap());
@@ -277,7 +278,7 @@ fn imported_payload_store_is_read_by_the_declaring_module() {
         );
         assert_eq!(
             project_refusals_reparsed(&modules, "crate.main"),
-            vec![RefusedKind::Callee],
+            vec![RefusedKind::Callee("E2038")],
             "shadow={shadow}"
         );
         // Positive control: integers in the payload.

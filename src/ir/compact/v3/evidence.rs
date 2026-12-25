@@ -105,6 +105,7 @@ const TAG_BYTES: u8 = 0x02;
 
 const KEY_COLLAPSE_RECEIPTS: &str = "evidence_chain.collapse_receipts";
 const KEY_DETERMINISM: &str = "evidence_chain.determinism";
+const KEY_ORIGINS: &str = "evidence_chain.origins";
 const KEY_PARENT: &str = "evidence_chain.parent";
 const KEY_SCHEMA: &str = "evidence_chain.schema";
 const KEY_SUBSTRATE: &str = "evidence_chain.substrate";
@@ -130,9 +131,10 @@ const KEY_TRACE_HASH_KIND: &str = "evidence_chain.trace_hash_kind";
 /// which is the loud direction to fail in.
 /// enforced-by: ENUM-DRIFT — every `evidence_chain.*` key const must appear here;
 /// `scripts/enumeration_drift_lint.py` compares the two and fails on either gap.
-const EVIDENCE_CHAIN_KEYS: [&str; 8] = [
+const EVIDENCE_CHAIN_KEYS: [&str; 9] = [
     KEY_COLLAPSE_RECEIPTS,
     KEY_DETERMINISM,
+    KEY_ORIGINS,
     KEY_PARENT,
     KEY_SCHEMA,
     KEY_SUBSTRATE,
@@ -345,12 +347,18 @@ pub fn emit_mic3_with_evidence_and_receipts(
     signing: Option<&SigningKey>,
     receipts: &[CollapseReceipt],
     app_entries: &[(String, String)],
+    origins: &str,
 ) -> Result<Vec<u8>, EvidenceEmitError> {
     // Validate application-namespace entries at the library boundary (not only at
     // the CLI): reserved-prefix / un-namespaced / duplicate / empty keys must never
     // reach the MAP or the signature preimage, or a non-CLI caller could break the
     // canonical "MAP is a set" invariant. Byte-neutral for the empty / valid case.
     validate_app_entries(app_entries).map_err(|_| EvidenceEmitError::InvalidApplicationEntries)?;
+    let mut text_entries = app_entries.to_vec();
+    if !origins.is_empty() {
+        text_entries.push((KEY_ORIGINS.into(), origins.into()));
+    }
+    let app_entries = &text_entries;
     let body = super::emit_mic3_checked(ir)?;
     let trace_hash = mini_sha256(&body);
     // Encode the canonical receipt blob; `None` (omit the key) when there is
@@ -1375,40 +1383,6 @@ fn build_evidence_entries<'a>(
     entries
 }
 
-/// Reserved MAP key prefixes an application namespace may NOT use. `org.example.*`
-/// is fine; `evidence_chain.*` and `signature.*` are the compiler's own.
-const RESERVED_KEY_PREFIXES: [&str; 2] = ["evidence_chain.", "signature."];
-
-/// Validate application-namespace MAP entries (Phase 17.8). Fail-closed: an empty
-/// key, a key colliding with a reserved namespace, or an un-namespaced key (no
-/// `.`) is rejected so an app attribute can never shadow or be mistaken for a
-/// compiler-reserved provenance field. Duplicate keys are also rejected (the MAP
-/// is a set; a duplicate would make the encoding non-injective).
-pub fn validate_app_entries(app_entries: &[(String, String)]) -> Result<(), String> {
-    let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
-    for (k, _) in app_entries {
-        if k.is_empty() {
-            return Err("application evidence key must not be empty".to_string());
-        }
-        for reserved in RESERVED_KEY_PREFIXES {
-            if k.starts_with(reserved) {
-                return Err(format!(
-                    "application evidence key `{k}` uses the reserved `{reserved}` namespace"
-                ));
-            }
-        }
-        if !k.contains('.') {
-            return Err(format!(
-                "application evidence key `{k}` must be namespaced (e.g. `org.example.{k}`)"
-            ));
-        }
-        if !seen.insert(k.as_str()) {
-            return Err(format!("duplicate application evidence key `{k}`"));
-        }
-    }
-    Ok(())
-}
-
 /// Serialize one MAP entry value into `out` using the exact mic@3 MAP wire
 /// encoding (tag + length-prefixed payload). Shared by the MAP emitter and the
 /// signature preimage so both produce byte-identical entry encodings.
@@ -1647,9 +1621,11 @@ pub(crate) fn parse_map_epilogue(bytes: &[u8]) -> Result<Vec<ParsedEntry>, Parse
     if count > remaining(&r) / MIN_ENTRY_BYTES {
         return Err(ParseMapError::Truncated);
     }
+    map_limits::check_count(count)?;
     let mut entries: Vec<ParsedEntry> = Vec::with_capacity(count);
     for _ in 0..count {
         let key_len = uleb128_read_minimal(&mut r).map_err(|_| ParseMapError::Truncated)? as usize;
+        map_limits::check_key_len(key_len)?;
         if key_len > remaining(&r) {
             return Err(ParseMapError::Truncated);
         }
@@ -1658,15 +1634,10 @@ pub(crate) fn parse_map_epilogue(bytes: &[u8]) -> Result<Vec<ParsedEntry>, Parse
             .map_err(|_| ParseMapError::Truncated)?;
         let key = String::from_utf8(key_buf).map_err(|_| ParseMapError::InvalidUtf8)?;
 
-        // The canonical MAP is a SET: emit writes each key exactly once, in sorted
-        // order. A duplicate is off-canon — and because `find_entry` is first-wins
-        // and duplicate copies are filtered out of the signature preimage, an
-        // attacker could append a redundant copy of an already-signed key without
-        // breaking the trace-hash anchor (byte-malleability of an otherwise-Valid
-        // artifact). Reject it fail-closed. (O(n^2), but a MAP has O(10) entries.)
-        if entries.iter().any(|e| e.key == key) {
-            return Err(ParseMapError::DuplicateKey(key));
-        }
+        // The canonical MAP is a SET in ascending key order. A duplicate would let an
+        // attacker append a copy of a signed key (first-wins `find_entry`, filtered
+        // preimage). One compare with the previous key refuses both, in O(n).
+        map_limits::check_order(entries.last().map(|e| e.key.as_str()), &key)?;
 
         let tag_byte = {
             let mut tb = [0u8];
@@ -1716,15 +1687,10 @@ pub(crate) fn parse_map_epilogue(bytes: &[u8]) -> Result<Vec<ParsedEntry>, Parse
     if (r.position() as usize) != total {
         return Err(ParseMapError::TrailingBytes);
     }
-    // Reserved-namespace enforcement lives HERE, in the shared parser, not in any
-    // one consumer. `validate_app_entries` enforces this at EMIT; the read side has
-    // FIVE entry points into these bytes (`mic3_canonical_check`,
-    // `mic3_evidence_report`, `mic3_app_metadata`, `mic3_signature_status`, and the
-    // raw callers), and putting the rule in only one of them left the other four
-    // accepting an injected key — `mic3_signature_status` in particular returned
-    // `Valid` for a 200 KB attacker payload, which is exactly what an out-of-tree
-    // consumer calls.
-    //
+    // Reserved-namespace enforcement lives HERE, in the shared parser: the read side
+    // has FIVE entry points (`mic3_canonical_check`, `mic3_evidence_report`,
+    // `mic3_app_metadata`, `mic3_signature_status`, raw callers); a rule in one of
+    // them left `mic3_signature_status` returning `Valid` for a 200 KB payload.
     // Why nothing else catches it: `build_signature_preimage` deliberately FILTERS
     // every `signature.`-prefixed key (a signature cannot sign itself), the canonical
     // byte-compare re-encodes any entry that legitimately parsed, and `trace_hash`
@@ -1762,11 +1728,21 @@ pub(crate) enum ParseMapError {
     /// defined signature keys. Enforced in the shared parser so all five read
     /// entry points inherit it, not in one consumer.
     ReservedKey(String),
+    /// A key sorts before the key ahead of it (the MAP is written in ascending order).
+    UnsortedKey(String),
+    /// More entries than `map_limits::MAX_MAP_ENTRIES`.
+    TooManyEntries(usize),
+    /// A key longer than `map_limits::MAX_MAP_KEY_BYTES`.
+    KeyTooLong(usize),
 }
 
 // ─── Evidence decode + verify ─────────────────────────────────────────────────
 
+mod app_entries;
+use app_entries::RESERVED_KEY_PREFIXES;
+pub use app_entries::validate_app_entries;
 mod decode;
+mod map_limits;
 use decode::decode_evidence_report;
 
 fn find_entry<'a>(entries: &'a [ParsedEntry], key: &str) -> Option<&'a ParsedValue> {
@@ -2510,6 +2486,7 @@ mod tests {
             None,
             &receipts,
             &[],
+            "",
         )
         .unwrap();
 
@@ -2537,6 +2514,7 @@ mod tests {
             None,
             &[],
             &[],
+            "",
         )
         .unwrap();
         assert_eq!(
@@ -2561,6 +2539,7 @@ mod tests {
             None,
             &[],
             &[],
+            "",
         )
         .unwrap();
         assert_eq!(
@@ -2582,6 +2561,7 @@ mod tests {
             None,
             &[],
             &app,
+            "",
         )
         .unwrap();
         assert_eq!(
@@ -2632,6 +2612,7 @@ mod tests {
             None,
             &receipts,
             &[],
+            "",
         )
         .unwrap();
         assert_eq!(
@@ -2663,6 +2644,7 @@ mod tests {
             None,
             &receipts,
             &[],
+            "",
         )
         .unwrap();
         // trace_hash is still VALID (the epilogue is outside the anchor)...
@@ -2698,6 +2680,7 @@ mod tests {
             None,
             &receipts,
             &[],
+            "",
         )
         .unwrap();
         assert!(receipts[0].is_self_consistent());
@@ -2741,6 +2724,7 @@ mod tests {
             Some(&pqc_hybrid_key()),
             &receipts,
             &[],
+            "",
         )
         .unwrap();
         // Untampered: signature valid.
@@ -3514,14 +3498,15 @@ mod tests {
     fn signature_preimage_excludes_trace_hash_and_signature_keys() {
         let th = [0x42u8; 32];
         let entries: Vec<(&str, MapEntryValue)> = vec![
+            ("evidence_chain.origins", MapEntryValue::Str("k unknown")),
             ("evidence_chain.substrate", MapEntryValue::Str("cpu")),
             ("evidence_chain.trace_hash", MapEntryValue::Bytes(&th)),
             ("signature.scheme", MapEntryValue::Str("ed25519")),
         ];
         let pre = build_signature_preimage(&entries, &th, "ed25519");
         // Leading 32 bytes are the trace_hash; then the length-prefixed scheme tag
-        // ("ed25519", 7 bytes); then ULEB count == 1 (only substrate survives the
-        // filter). trace_hash and signature.* are excluded.
+        // ("ed25519", 7 bytes); then ULEB count == 2 (origins and substrate survive
+        // the filter). trace_hash and signature.* are excluded.
         assert_eq!(&pre[..32], &th, "preimage must lead with the trace_hash");
         assert_eq!(pre[32], 7, "scheme length prefix (ed25519 = 7 bytes)");
         assert_eq!(
@@ -3530,8 +3515,8 @@ mod tests {
             "scheme tag bound into the preimage"
         );
         assert_eq!(
-            pre[40], 1,
-            "only one evidence_chain.* entry (substrate) survives the filter"
+            pre[40], 2,
+            "two evidence_chain.* entries (origins, substrate) survive the filter"
         );
     }
 

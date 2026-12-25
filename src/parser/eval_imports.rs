@@ -19,6 +19,8 @@
 
 use crate::ast::{Module, Node, Span};
 
+pub(crate) mod import_words;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EvalImportRefKind {
     Call,

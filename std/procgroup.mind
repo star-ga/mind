@@ -551,13 +551,14 @@ pub fn procgroup_new(capacity: i64) -> i64 {
 // `argv_vec_len` C-string addresses packed at `argv_vec_addr` after argv[0].
 // Returns the slot index; a failed pipe or fork still takes the slot (state
 // spawn_failed) so procgroup_wait_all counts it. Returns -1, starting
-// nothing, when the group is full, g is 0 or argv_vec_len is negative.
+// nothing, when the group is full, g is 0 or argv_vec_len is not in
+// 0..=2147483645 (the limit of the kernel).
 #[protection]
 pub fn procgroup_spawn(g: i64, prog_addr: i64, argv_vec_addr: i64, argv_vec_len: i64) -> i64 {
     if g == 0 {
         return 0 - 1;
     }
-    if argv_vec_len < 0 {
+    if argv_vec_len < 0 || argv_vec_len > 2147483645 {
         return 0 - 1;
     }
     let i: i64 = __mind_load_i64(g + 8);

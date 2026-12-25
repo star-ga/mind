@@ -16,8 +16,8 @@ fixture's value (add(2,3) = 5).
 
 The 32-byte ir_trace_hash that anchors the ELF's PT_NOTE is not yet ported to
 pure MIND (FOLLOW-ON increment); the harness reads it from the oracle ELF's note
-and passes it in, so the note is byte-identical. The instruction stream, the four
-phdrs, and the ELF skeleton are ALL emitted in pure MIND.
+and passes it in, so the note is byte-identical. The instruction stream, the five
+phdrs (the frozen four + PT_GNU_STACK), and the ELF skeleton are ALL emitted in pure MIND.
 
 Run:  python3 examples/mindc_mind/self_host_native_elf_smoke.py
 """
@@ -52,7 +52,7 @@ _ORACLE_DIR = _HERE / "testdata" / "native_elf_oracle"
 _ORACLE_MANIFEST = _ORACLE_DIR / "MANIFEST.txt"
 
 from _selfhost_sources import compiler_library  # noqa: E402
-from _frozen_native_oracle import load_manifest, read_oracle  # noqa: E402
+from _frozen_native_oracle import load_manifest, read_oracle, with_gnu_stack  # noqa: E402
 
 _ORACLE_MANIFEST_CACHE = load_manifest(_ORACLE_MANIFEST)
 
@@ -157,7 +157,7 @@ FIXTURES = [
 
 
 def oracle_elf(name: str) -> bytes:
-    return read_oracle(name, _ORACLE_DIR, _ORACLE_MANIFEST_CACHE)
+    return with_gnu_stack(read_oracle(name, _ORACLE_DIR, _ORACLE_MANIFEST_CACHE))
 
 # ---------------------------------------------------------------------------
 # A9b — TEST-TIME-DERIVED PT_NOTE trace-hashes (compiler-independence proof).
@@ -380,8 +380,8 @@ _STDLIB_MODULES = [
 # is still byte-identical, now 1055777 B (was 1031503; the delta is the new sha256
 # bodies + their cl-shift sequences). The `got == oracle` branch still fires.
 _SEEDED_CODE_PREFIX_FLOOR = 1092806
-# Where the ELF code image begins: 64-byte ehdr + 4 * 56-byte phdrs.
-_ELF_CODE_START = 0x120
+# Where the ELF code image begins: 64-byte ehdr + 5 * 56-byte phdrs (4 + PT_GNU_STACK).
+_ELF_CODE_START = 0x158
 
 
 def _seeded_buffer() -> tuple[bytes, int]:
@@ -454,7 +454,7 @@ def seeded_main_rung(lib) -> int:
     n = min(len(got), len(oracle))
     # Structural header fields that must stay identical regardless of code size:
     # ELF magic + ident (0..16), type/machine/version/entry/phoff (16..0x40), and
-    # the phdr type/flags/offset/vaddr/align fields (everything in 0x40..0x120
+    # the phdr type/flags/offset/vaddr/align fields (everything in 0x40..0x158
     # except the four size-bearing 0x60/0x68/0x80/0x88-region words, which the
     # diff above shows are the only legitimate size-dependent deltas). We assert
     # the ELF magic + e_machine + e_entry are intact as a cheap seeding sanity

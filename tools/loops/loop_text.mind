@@ -77,9 +77,10 @@ fn loop_push_expr(st: i64, b: i64, id: i64) -> i64 {
         return loop_push_minus(st, b, node_a(st, id));
     }
     if kind - nk_as() == 0 {
-        // The pass makes only the cast to 64 bits.
+        // The pass makes only a cast to a type with a plain name.
         loop_push_operand(st, b, node_a(st, id), 99);
-        return buf_push_str(b, " as i64");
+        buf_push_str(b, " as ");
+        return loop_push_name(st, b, node_a(st, node_b(st, id)));
     }
     let level: i64 = op_level(node_a(st, id));
     loop_push_operand(st, b, node_b(st, id), level);

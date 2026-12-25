@@ -9,6 +9,7 @@ import nb_emit_core;
 import nb_ast;
 import nb_attr_mark;
 import nb_const_names;
+import nb_own_lets;
 import nb_lex_kinds;
 import nb_lex_words;
 import nb_parse_node;
@@ -56,6 +57,9 @@ pub fn parse_item(toks: Vec, pos0: i64, buf: i64) -> ParseResult {
     }
     if k == tk_kw_use() {
         return parse_use(toks, pos, buf);
+    }
+    if k == tk_kw_let() {
+        return own_let_parse(toks, pos, buf);
     }
     if k == tk_kw_pub() {
         // `pub struct T { .. }` is a struct def (skip `pub`, parse from `struct`);
@@ -237,6 +241,7 @@ pub fn parse(toks: Vec, buf: i64) -> i64 {
     let s: i64 = pr_node(res);
     let items_addr: i64 = ast_child0(s);
     let items_len: i64 = ast_aux(s);
+    let _own: i64 = own_lets(named, buf, items_addr, items_len);
     // The end of the span of a program is the place of its first type mismatch, or 0. Its
     // start is 1 when the reference parser reads the program in another way.
     ast_new_program(cn_other(named), cn_untaken(named), items_addr, items_len)

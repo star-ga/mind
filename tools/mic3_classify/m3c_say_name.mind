@@ -1,0 +1,49 @@
+// tools/mic3_classify/m3c_say_name.mind — a name of the artifact as text. It stands
+// between two back quotes. A control byte, a back quote and a backslash in it are
+// written as \xNN, so a name can never look like a line of the answer.
+
+import m3r_mem;
+import m3r_say;
+
+// The first 80 bytes of p[0 .. n), or a little less: no character is cut.
+pub fn m3c_short(p: i64, n: i64) -> i64 {
+    if n <= 80 {
+        return n;
+    }
+    let mut cut: i64 = 80;
+    while cut > 0 && (m3r_b(p, cut) & 192) == 128 {
+        cut = cut - 1;
+    }
+    return cut;
+}
+
+fn m3c_digit(v: i64) -> i64 {
+    if v < 10 {
+        return 48 + v;
+    }
+    return 87 + v;
+}
+
+pub fn m3c_quoted(fd: i64, p: i64, n: i64) -> i64 {
+    let hex: i64 = m3r_alloc(8);
+    __mind_store_i8(hex, 92);
+    __mind_store_i8(hex + 1, 120);
+    m3r_t(fd, "`");
+    let mut from: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let v: i64 = m3r_b(p, i);
+        if v < 32 || v == 127 || v == 96 || v == 92 {
+            m3r_bytes(fd, p + from, i - from);
+            __mind_store_i8(hex + 2, m3c_digit(v / 16));
+            __mind_store_i8(hex + 3, m3c_digit(v % 16));
+            m3r_bytes(fd, hex, 4);
+            from = i + 1;
+        }
+        i = i + 1;
+    }
+    m3r_bytes(fd, p + from, n - from);
+    m3r_t(fd, "`");
+    __mind_free(hex);
+    return n;
+}

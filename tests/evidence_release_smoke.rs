@@ -210,7 +210,7 @@ mod ymm {
 
     pub(super) const YMM_PROGRAM: &str = include_str!("fixtures/evidence/ymm_vpaddd_i32x8.mind");
     /// `trace_hash` of its body, the same in builds with and without signing.
-    const YMM_TRACE_HASH: &str = "41baab4d926e5e10c9b6ee50d1fcbed8a28355ef8d202e63f2c4414e9d67ca93";
+    const YMM_TRACE_HASH: &str = "7cc80fbd881fd51a8838b8417e88cacb1ddbff2e12373d257eb257646e80c455";
     const CPUF_PROGRAM: &str = include_str!("fixtures/evidence/cpu_features_probe.mind");
 
     #[test]

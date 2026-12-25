@@ -1,13 +1,9 @@
-// Known MLIR-backend defect, pinned: a let that shadows an outer variable
-// inside an if block, followed by continue or break out of that block, makes
-// MLIR carry the SHADOW's value into the outer variable (k20 gives 1000, k21
-// 77, k11 51 there; exit (1000 + 77 + 51) & 255 = 104). MIND scopes the
-// shadow to its block: the native backend and the interpreter give k20 9,
-// k21 3, k11 9.
+// A let that shadows an outer variable inside an if block, followed by
+// continue or break out of that block: the shadow ends with its block, and the
+// loop goes on with the outer variable on each backend: k20 9, k21 3, k11 9.
 // expect: exit=21
 // stdout: JDJ
 // note: 2
-// mlir: exit=104
 fn out(v: i64) -> i64 {
     let p: i64 = __mind_alloc(8);
     __mind_store_i8(p, 65 + (v % 26 + 26) % 26);

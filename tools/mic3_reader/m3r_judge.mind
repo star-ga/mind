@@ -28,6 +28,15 @@ pub fn m3r_line_of(fd: i64, label: String, n: i64) -> i64 {
 }
 
 // Every check over the module `c`; writes the verdict to `fd`.
+// `mindc verify` and tools/mic3_classify compare the list of origins with the calls of
+// the body. This reader does not, and its answer says so.
+pub fn m3r_say_origins(c: i64, fd: i64) -> i64 {
+    if m3r_g(c, 39) == 1 {
+        return m3r_t(fd, "NOT checked: origins\n");
+    }
+    return 0;
+}
+
 pub fn m3r_judge(c: i64, fd: i64) -> i64 {
     if m3r_err(c) == 33 {
         m3r_t(fd, "verdict: layout not supported\nreason: ");
@@ -81,5 +90,6 @@ pub fn m3r_judge(c: i64, fd: i64) -> i64 {
     if m3r_g(c, 36) >= 0 {
         m3r_line_of(fd, "map_entries (not checked): ", m3r_g(c, 36))
     }
+    m3r_say_origins(c, fd);
     return 3 * m3r_g(c, 38);
 }

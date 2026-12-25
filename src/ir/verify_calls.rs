@@ -62,18 +62,18 @@ fn arity_admitted(name: &str, declared: usize, got: usize) -> bool {
 
 fn validate_intrinsic_arity(instrs: &[Instr]) -> Result<(), IrVerifyError> {
     for (instr_index, instr) in instrs.iter().enumerate() {
-        if let Instr::Call { name, args, .. } = instr
-            && name.starts_with("__mind_")
-            && let Some(arity) = declared_intrinsic_arity(name)
-            && !arity_admitted(name, arity, args.len())
-        {
-            return Err(IrVerifyError::InvalidOperand {
-                instr_index,
-                message: format!(
-                    "intrinsic `{name}` expects {arity} i64 argument(s) (i64 ABI — RFC 0005); got {}",
-                    args.len()
-                ),
-            });
+        if let Instr::Call { name, args, .. } = instr {
+            let ours = name.starts_with("__mind_");
+            let arity = ours.then(|| declared_intrinsic_arity(name)).flatten();
+            if let Some(arity) = arity.filter(|n| !arity_admitted(name, *n, args.len())) {
+                return Err(IrVerifyError::InvalidOperand {
+                    instr_index,
+                    message: format!(
+                        "intrinsic `{name}` expects {arity} i64 argument(s) (i64 ABI — RFC 0005); got {}",
+                        args.len()
+                    ),
+                });
+            }
         }
         // `instr_bodies` is the one list of body-carrying variants (function
         // bodies, while, if, region), so a new variant cannot be missed here.

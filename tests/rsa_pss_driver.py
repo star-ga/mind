@@ -25,7 +25,7 @@
 # includes both):
 #   cat std/sha256.mind > /tmp/rsa_pss_combined.mind
 #   grep -v '^import ' std/x509_bignum.mind >> /tmp/rsa_pss_combined.mind
-#   grep -v '^import ' std/rsa_pss.mind     >> /tmp/rsa_pss_combined.mind
+#   grep -vE '^import std\.([^a]|a[^r])' std/rsa_pss.mind     >> /tmp/rsa_pss_combined.mind
 #   mindc /tmp/rsa_pss_combined.mind --emit-shared /tmp/rsa_pss.so
 #
 # Usage: python3 rsa_pss_driver.py <rsa_pss.so>

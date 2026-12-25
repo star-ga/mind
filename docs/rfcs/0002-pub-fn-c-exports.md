@@ -22,7 +22,7 @@ int mind_fn_<name>_invoke(const MindIO *inputs, size_t in_count,
                           MindIO *outputs,      size_t out_count);
 ```
 
-Host runtimes (mind-runtime, mind-nerve, mind-mem, MindLLM, rfn-mind) call
+Host runtimes (the commercial MIND runtime, mind-nerve, mind-mem, an inference server, a neural operator application) call
 the wrapper through `dlsym()` and pass the existing `MindIO` calling
 convention. No more "embed source, re-parse on `dlopen`" path.
 
@@ -34,7 +34,7 @@ convention. No more "embed source, re-parse on `dlopen`" path.
 - `Node::Export { names: Vec<String>, span: Span }` is parsed and
   discarded by the AST → IR lowering pass.
 - The .so produced by `mind build` has no AOT symbols for user `pub fn`.
-- Downstream runtimes — `mind-runtime`'s embedded parser, `mind-nerve`'s
+- Downstream runtimes — the commercial MIND runtime's embedded parser, `mind-nerve`'s
   daemon — re-parse MIND source at runtime. This is the largest residual
   drift surface between mindc and the runtimes.
 
@@ -217,7 +217,7 @@ mean regression on the three headline benches (the existing
 
 - Default build (`mindc build` without `--features ffi-c-user`) is bit-
   identical to v0.2.5.
-- mind-nerve, mind-mem, MindLLM, rfn-mind continue to compile as before
+- mind-nerve, mind-mem and other downstream projects continue to compile as before
   until they opt into the export path.
 
 ## Adoption plan

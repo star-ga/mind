@@ -8,8 +8,8 @@
 // screen buffer, cursor visibility, and scroll.
 //
 // Same shape as the rest of the std string-building surface: every
-// function takes a `String`, appends the escape bytes, and returns a
-// fresh `String` (non-mutating). Callers compose a frame as one
+// function takes a `String`, appends the escape bytes to its record, and
+// returns that same `String`. Callers compose a frame as one
 // String value and emit it through `file_write` / `print_bytes` in a
 // single syscall — no per-escape write, so the on-wire byte trace is
 // deterministic and the cursor never tears between escapes.

@@ -62,10 +62,10 @@ fn opaque_defs(instr: &Instr) -> Option<(&'static str, Vec<ValueId>)> {
         #[cfg(feature = "std-surface")]
         Instr::Region { result, .. } => Some(("a region block", vec![*result])),
         Instr::Call { dst, .. } => Some(("a function call", vec![*dst])),
-        // The gradient is zero at each element that these do not read, and the
-        // IR has no instruction that writes a part of a tensor.
-        Instr::Index { dst, .. } => Some(("tensor.index", vec![*dst])),
-        Instr::Slice { dst, .. } => Some(("tensor.slice", vec![*dst])),
+        // The gradient is zero at each element that these do not read, and the IR
+        // has no instruction that writes a part. A whole read does not come here.
+        Instr::Index { dst, .. } => Some(("a tensor.index that may leave a part out", vec![*dst])),
+        Instr::Slice { dst, .. } => Some(("a tensor.slice that may leave a part out", vec![*dst])),
         Instr::Gather { dst, .. } => Some(("tensor.gather", vec![*dst])),
         // The backward steps: there is no second derivative.
         Instr::ReluGrad { dst, .. } => Some(("relu_grad", vec![*dst])),

@@ -8,6 +8,7 @@ never by subtracting a constant from the file length.
 The owner is `MIND` followed by a NUL and three padding bytes. The descriptor
 contains 32 bytes. Type 1 identifies the canonical IR trace-hash route. Type 2
 identifies the exact assembled source SHA-256 used when HOME lowering is needed.
+It is used too for every program with a form that `nb_note_class.mind` does not name.
 These are different claims. Source-note acceptance does not prove that source
 and executable semantics agree, authenticate a signer, or provide a signature.
 

@@ -1,0 +1,342 @@
+// tools/mic3_classify/m3c_origin.mind — the calls of code that an artifact does not
+// hold, and the key `evidence_chain.origins`, which states where that code comes from.
+//
+//   m3c_open_names(w)              // sets the marks; 0, or why the key is refused
+//   m3c_origins_refused(c, t, fd)  // 1 and the verdict on `fd`, or 0
+//
+// A called name is held when the module defines or declares it. It is ours when the
+// compiler or its runtime gives the code: a row of the table, one of the conversions
+// with one value, a print name. A name that is neither is away. A name of ours that does
+// not begin with `__mind_` is shared: a program can define it too, and the linker then
+// takes that function, so only the producer can say which code the call reaches.
+//
+// The text is one entry `<name> <origin>` for each name that is away or shared, sorted by
+// the bytes of the name, with `,` between two of them. An origin is `std.<module>`,
+// `other:std.<module>`, `project:<module>`, `unknown`, or `runtime` for a shared name. A
+// name with `__mind_` can have an entry too: then the call reaches other code. The entry
+// `+native_sources linked:<n>` counts the C files and libraries that the program links.
+// The origins are a statement of the producer. This tool follows none of them, so each
+// name is open whose origin is not `runtime`, and so is each such name without the key.
+//
+// Why the text is refused, in the order of the host: 1 an entry has not this form,
+// 2 it names no call of code outside, 3 a name that needs an entry has none, 4 a name is
+// there twice or the entries are not sorted.
+
+import m3r_mem;
+import m3r_shape;
+import m3r_wire;
+import m3r_say;
+import m3r_text;
+import m3r_calls;
+import m3c_names;
+import m3c_marks;
+import m3c_label;
+import m3c_say_name;
+
+// 1 when each byte of p[0 .. n) can be seen and there is one.
+fn m3c_graphic(p: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        if m3r_b(p, i) < 33 || m3r_b(p, i) > 126 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    if n > 0 {
+        return 1;
+    }
+    return 0;
+}
+
+// 1 for `linked:` and a number without a zero in front.
+fn m3c_is_count(p: i64, n: i64) -> i64 {
+    if m3r_prefixed(p, n, "linked:") == 0 || n == 7 {
+        return 0;
+    }
+    if m3r_b(p, 7) == 48 {
+        return 0;
+    }
+    let mut i: i64 = 7;
+    while i < n {
+        if m3r_b(p, i) < 48 || m3r_b(p, i) > 57 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    return 1;
+}
+
+// The origin p[0 .. n) of a name that is shared or not.
+fn m3c_is_origin(p: i64, n: i64, shared: i64) -> i64 {
+    if n == 7 {
+        if m3r_prefixed(p, n, "unknown") == 1 {
+            return 1;
+        }
+        if m3r_prefixed(p, n, "runtime") == 1 {
+            return shared;
+        }
+    }
+    if m3r_prefixed(p, n, "project:") == 1 {
+        return m3c_graphic(p + 8, n - 8);
+    }
+    let mut from: i64 = 0;
+    if m3r_prefixed(p, n, "other:") == 1 {
+        from = 6;
+    }
+    if m3r_prefixed(p + from, n - from, "std.") == 1 {
+        return m3c_graphic(p + from + 4, n - from - 4);
+    }
+    return 0;
+}
+
+// 1 when the compiler or its runtime gives the code of the called name.
+fn m3c_ours(w: i64, rank: i64) -> i64 {
+    let facts: i64 = m3c_facts(w, rank);
+    if (m3c_mark_of(w, rank) & m3c_miscounted()) != 0 {
+        return 0;
+    }
+    if (facts & m3c_qualified()) == 0 && (facts & (m3c_row() | m3c_pure() | m3c_world() | m3c_converts())) != 0 {
+        return 1;
+    }
+    return m3c_print_name(m3r_rank_addr(m3r_g(w, 0), rank), m3r_rank_len(m3r_g(w, 0), rank));
+}
+
+fn m3c_held(marks: i64) -> i64 {
+    if (marks & (m3c_is_fn() | m3c_is_extern())) != 0 {
+        return 1;
+    }
+    return 0;
+}
+
+// 1 when p[0 .. n) is a name of ours that a program can define.
+fn m3c_shared(w: i64, p: i64, n: i64) -> i64 {
+    if m3r_prefixed(p, n, "__mind_") == 1 {
+        return 0;
+    }
+    if (m3c_lookup(m3r_g(w, 1), p, n) & (m3c_row() | m3c_pure() | m3c_world())) != 0 {
+        return 1;
+    }
+    return m3c_print_name(p, n);
+}
+
+// 1 for a called name that is away or shared.
+fn m3c_needs_entry(w: i64, rank: i64) -> i64 {
+    let marks: i64 = m3c_mark_of(w, rank);
+    if (marks & m3c_called()) == 0 || m3c_held(marks) == 1 {
+        return 0;
+    }
+    if (marks & m3c_away()) != 0 {
+        return 1;
+    }
+    return m3c_shared(w, m3r_rank_addr(m3r_g(w, 0), rank), m3r_rank_len(m3r_g(w, 0), rank));
+}
+
+// Mark the names that are away and, when the artifact states no origins (`stated` 0),
+// each open one.
+fn m3c_away_names(w: i64, stated: i64) -> i64 {
+    let mut rank: i64 = 0;
+    while rank < m3r_g(m3r_g(w, 0), 15) {
+        let marks: i64 = m3c_mark_of(w, rank);
+        if (marks & m3c_called()) != 0 && m3c_held(marks) == 0 {
+            if m3c_ours(w, rank) == 0 {
+                m3c_set_mark(w, rank, m3c_away())
+            }
+            if stated == 0 && m3c_needs_entry(w, rank) == 1 {
+                m3c_set_mark(w, rank, m3c_open())
+            }
+        }
+        rank = rank + 1;
+    }
+    return rank;
+}
+
+fn m3c_until(p: i64, n: i64, byte: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        if m3r_b(p, i) == byte {
+            return i;
+        }
+        i = i + 1;
+    }
+    return n;
+}
+
+fn m3c_because(w: i64, why: i64, p: i64, n: i64) -> i64 {
+    let e: i64 = m3c_cells(m3r_g(w, 0), 3);
+    m3r_s(e, 0, why);
+    m3r_s(e, 1, p);
+    m3r_s(e, 2, n);
+    m3r_s(w, 23, e);
+    return why;
+}
+
+// The entry for C files and libraries. It can stand for a call of that name too.
+fn m3c_origin_linked(w: i64, p: i64, n: i64, seen: i64, rank: i64, marks: i64) -> i64 {
+    let e: i64 = m3c_cells(m3r_g(w, 0), 2);
+    m3r_s(e, 0, p + 23);
+    m3r_s(e, 1, n - 23);
+    m3r_s(w, 24, e);
+    if rank >= 0 {
+        m3r_s(seen, rank, 1);
+        if (marks & m3c_called()) != 0 && m3c_held(marks) == 0 {
+            m3c_set_mark(w, rank, m3c_open())
+        }
+    }
+    return 0;
+}
+
+// The entry p[0 .. n). `seen` gets a 1 for its name.
+fn m3c_origin_entry(w: i64, p: i64, n: i64, seen: i64) -> i64 {
+    let cut: i64 = m3c_until(p, n, 32);
+    let rank: i64 = m3c_rank_of(m3r_g(w, 0), p, cut);
+    let mut marks: i64 = 0;
+    if rank >= 0 {
+        marks = m3c_mark_of(w, rank);
+    }
+    let from: i64 = p + cut + 1;
+    let size: i64 = n - cut - 1;
+    if cut == 15 && m3r_prefixed(p, cut, "+native_sources") == 1 {
+        if m3c_is_count(from, size) == 0 {
+            return m3c_because(w, 1, p, n);
+        }
+        return m3c_origin_linked(w, p, n, seen, rank, marks);
+    }
+    if m3c_is_origin(from, size, m3c_shared(w, p, cut)) == 0 {
+        return m3c_because(w, 1, p, n);
+    }
+    if (marks & m3c_called()) == 0 || m3c_held(marks) == 1 {
+        return m3c_because(w, 2, p, n);
+    }
+    m3r_s(seen, rank, 1);
+    if size != 7 || m3r_prefixed(from, size, "runtime") == 0 {
+        m3c_set_mark(w, rank, m3c_open())
+    }
+    return 0;
+}
+
+// The text against the calls of the module.
+fn m3c_origin_text(w: i64, p: i64, n: i64) -> i64 {
+    let c: i64 = m3r_g(w, 0);
+    let seen: i64 = m3c_cells(c, m3r_g(c, 15));
+    let mut sorted: i64 = 1;
+    let mut last: i64 = 0;
+    let mut at: i64 = 0;
+    while at <= n {
+        let size: i64 = m3c_until(p + at, n - at, 44);
+        if m3c_origin_entry(w, p + at, size, seen) != 0 {
+            return m3r_g(m3r_g(w, 23), 0);
+        }
+        if at > 0 {
+            if m3r_cmp(p + last, m3c_until(p + last, at - last, 32), p + at, m3c_until(p + at, size, 32)) >= 0 {
+                sorted = 0;
+            }
+        }
+        last = at;
+        at = at + size + 1;
+    }
+    let mut rank: i64 = 0;
+    while rank < m3r_g(c, 15) {
+        if m3r_g(seen, rank) == 0 && m3c_needs_entry(w, rank) == 1 {
+            return m3c_because(w, 3, m3r_rank_addr(c, rank), m3r_rank_len(c, rank));
+        }
+        rank = rank + 1;
+    }
+    if sorted == 0 {
+        return m3c_because(w, 4, p, 0);
+    }
+    return 0;
+}
+
+// The libraries that the extern records of a stream and of the streams in it bind,
+// each once: `seen` has a cell for each name.
+fn m3c_bound(c: i64, stream: i64, seen: i64) -> i64 {
+    let mut found: i64 = 0;
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        if op == 37 {
+            if m3r_g(node, 14) == 1 {
+                if m3r_g(seen, m3r_g(node, 15)) == 0 {
+                    found = found + m3r_s(seen, m3r_g(node, 15), 1);
+                }
+            }
+        }
+        let mut i: i64 = m3c_inner(c, op, 0);
+        while i >= 0 {
+            found = found + m3c_bound(c, m3r_fa(node, i), seen);
+            i = m3c_inner(c, op, i + 1);
+        }
+        node = m3r_next(node);
+    }
+    return found;
+}
+
+// Without the key the libraries of the body stand all the same: their number as the
+// text behind `linked:`, in cell 24.
+fn m3c_bound_linked(w: i64, n: i64) -> i64 {
+    let digits: i64 = m3c_cells(m3r_g(w, 0), 4);
+    let mut at: i64 = 32;
+    let mut left: i64 = n;
+    while left > 0 {
+        at = at - 1;
+        __mind_store_i8(digits + at, 48 + left % 10);
+        left = left / 10;
+    }
+    let e: i64 = m3c_cells(m3r_g(w, 0), 2);
+    m3r_s(e, 0, digits + at);
+    m3r_s(e, 1, 32 - at);
+    return m3r_s(w, 24, e);
+}
+
+// Mark the open names of the work record. The MAP was read before (m3r_tail).
+pub fn m3c_open_names(w: i64) -> i64 {
+    let c: i64 = m3r_g(w, 0);
+    let text: i64 = m3c_cells(c, 2);
+    m3c_away_names(w, m3r_g(c, 39));
+    // A library that the body binds is code outside of the file, with the key or not.
+    let bound: i64 = m3c_bound(c, m3r_g(c, 20), m3c_cells(c, m3r_g(c, 15)));
+    if m3r_g(c, 39) == 0 {
+        if bound > 0 {
+            m3c_bound_linked(w, bound)
+        }
+        return 0;
+    }
+    if m3c_map_text(c, "evidence_chain.origins", text) == 0 {
+        return m3c_because(w, 1, 0, 0);
+    }
+    let why: i64 = m3c_origin_text(w, m3r_g(text, 0), m3r_g(text, 1));
+    if why == 0 && bound > 0 && m3r_g(w, 24) == 0 {
+        let entry: String = "+native_sources";
+        return m3c_because(w, 3, entry.addr, entry.len);
+    }
+    return why;
+}
+
+pub fn m3c_origins_refused(c: i64, names: i64, fd: i64) -> i64 {
+    if m3r_g(c, 39) == 0 {
+        return 0;
+    }
+    let w: i64 = m3c_work(c, names);
+    let why: i64 = m3c_open_names(w);
+    if why == 0 {
+        return 0;
+    }
+    m3r_t(fd, "verdict: refused\nstage: origins\nreason: ");
+    let e: i64 = m3r_g(w, 23);
+    if why == 1 {
+        m3r_t(fd, "malformed entry ")
+    }
+    if why == 2 {
+        m3r_t(fd, "no call out of the body: entry ")
+    }
+    if why == 3 {
+        m3r_t(fd, "no entry for the called function ")
+    }
+    if why == 4 {
+        m3r_t(fd, "an entry is double or not sorted\n");
+        return 1;
+    }
+    m3c_quoted(fd, m3r_g(e, 1), m3c_short(m3r_g(e, 1), m3r_g(e, 2)));
+    m3r_t(fd, "\n");
+    return 1;
+}

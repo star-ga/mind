@@ -6,7 +6,7 @@
 //! mlir-opt -> mlir-translate stage (`mlir_build_pipe.rs`): spawn a build tool,
 //! drain its pipes on background threads, wait with a timeout, kill and reap.
 
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus, Stdio};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -20,7 +20,7 @@ pub(super) fn spawn_tool(
     label: &'static str,
 ) -> Result<Child, BuildError> {
     crate::build::atomic_publish::clear_output_links(args)?;
-    let mut cmd = Command::new(program);
+    let mut cmd = crate::project::child_env::command(program);
     cmd.args(args.iter().map(|s| s.as_str()));
     cmd.stdin(stdin);
     cmd.stdout(Stdio::piped());

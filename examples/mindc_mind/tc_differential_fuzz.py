@@ -273,13 +273,8 @@ TEMPLATES = [
     # value-atom classifier (external review finding 2, 2026-07-24): live parses the arm
     # body as Lit(Ident) and fires E2002 on use/pub/else/import/fn/let.
     ("match_arm_val", ["match bnd {", "    _ => @@HOLE@@,", "}"]),
-    # Match-arm BODY assign l-value (`=> x = 5`). A BARE arm body (l-value
-    # directly after `=>`) — live attributes the E2009 diagnostic to the arm-
-    # PATTERN column (`_`), NOT the l-value token, so the port must DECLINE at
-    # the l-value here (external review finding 2, 2026-07-24). Distinct from a BLOCK arm
-    # `_ => { x = 5 }`, where live DOES fire E2009 at the l-value and the port
-    # keeps firing — the two are separated by the l-value's prev token (`=>`
-    # vs `{`).
+    # Match-arm BODY assign l-value (`=> x = 5`), an assignment with no block: the port
+    # reports at the name (docs/errors.md), live at the pattern (`_`). See live_place.
     ("match_arm_assign", ["match bnd {", "    _ => @@HOLE@@ = 5,", "}"]),
     ("method_recv", ["let r = @@HOLE@@.foo(2)"]),
     ("call_arg", ["let a = helper(@@HOLE@@)"]),
@@ -466,6 +461,11 @@ class LiveOracle:
         return codes_all, at
 
 
+def live_place(case):  # where live reports the hole: an assignment with no block in an arm at the pattern
+    arm = case.template == "match_arm_assign"
+    return line_col(case.src, case.src.rindex("_ =>", 0, case.pos) if arm else case.pos)
+
+
 def line_col(src, pos):
     line = src.count("\n", 0, pos) + 1
     col = pos - (src.rfind("\n", 0, pos) + 1) + 1
@@ -559,7 +559,7 @@ def eval_case(case, rule, port, oracle, mutation):
     codes_all, at = oracle.check(case.src)
     if PARSE_ERROR_CODE in codes_all:
         return "unparseable", None
-    lc = line_col(case.src, case.pos)
+    lc = live_place(case)
     live_at = at.get(lc, set())
     live_fires = rule in live_at
     raw = modeled_verdict(port, rule, case.fclass, case.src, case.pos, mutation)
@@ -679,7 +679,7 @@ def mutation_gate(rule, port, oracle, rng):
         codes_all, at = oracle.check(case.src)
         if PARSE_ERROR_CODE in codes_all:
             continue
-        if rule in at.get(line_col(case.src, case.pos), set()):
+        if rule in at.get(live_place(case), set()):
             firing += 1
             state, div = eval_case(case, rule, port, oracle, "suppress")
             if state == "divergent" and caught is None:
@@ -773,25 +773,23 @@ E2015_ANNS = [
 E2015_RHS = [
     ("int_lit", "42"), ("float_lit", "3.5"), ("str_lit", '"hi"'),
     ("bool_lit", "true"), ("bool_lit", "false"),
-    # `1.5e-3` has a dotted mantissa so it lexes as ONE tk_float on both sides
-    # -> Float class -> agrees across the whole ann matrix (fires vs int anns,
-    # clean vs f32/f64).
+    # Each of these forms lexes as ONE tk_float on both sides -> Float class ->
+    # agrees across the whole ann matrix (fires vs int anns, clean vs f32/f64).
     ("float_lit", "1.5e-3"),
-    # Exponent-WITHOUT-dot (`1e5`, `2E3`) and underscore (`1_000.0`) forms now
-    # lex as ONE tk_float via scan_dec_end + scan_float_exp — Float class, so they
-    # AGREE across the whole ann matrix (fire vs int anns, clean vs f32/f64), no
-    # longer the mis-split under-coverage they were.
     ("float_lit", "1e5"), ("float_lit", "2E3"), ("float_lit", "1_000.0"),
 ]
 
+# mindc takes a whole number for a float, and the port refuses it: a refusal by name, no
+# other value. The list is exact: one case more, one less, or a difference in
+# the other direction is red.
+E2015_PORT_REFUSES = sorted(
+    [(ann, tok) for ann in ("f32", "f64") for tok in ("42",)]
+    + [("escaped", "42")] * 2
+)
 
-# ESCAPED-QUOTE-before-let E2015 twin (task #244 regression lock). A defensive
-# lock: the E2015 driver (tc_let_infer_lit) locates the target `let` token by
-# byte position and inspects it locally, so it never runs the tc_dn_skip_str
-# prefix scan the E2004 driver does — a preceding escaped-quote string therefore
-# does NOT desync it (agrees with live both before AND after the #244 fix). Kept
-# so the tc_dn_skip_str change is proven not to perturb the E2015 path either.
-# Each fires E2015 at the RHS `42` (int literal into a float annotation).
+# ESCAPED-QUOTE-before-let E2015 twin (regression lock): the driver locates the
+# target `let` by byte position and inspects it locally, so a string with an
+# escaped quote in front of it does not desync it. The port fires at the `42`.
 E2015_ESCAPE = [
     ("esc_dquote_str",
      'fn main() -> i64 {\n    let s = "a\\"b"\n'
@@ -824,15 +822,15 @@ def e2015_templates():
 
 
 def e2015_sentinel(oracle):
-    fire = "fn main() -> i64 {\n    let z: f64 = 42\n    return 0\n}\n"
+    fire = "fn main() -> i64 {\n    let z: i32 = 3.5\n    return 0\n}\n"
     _, at = oracle.check(fire)
-    if "E2015" not in at.get(line_col(fire, fire.index("42")), set()):
-        fail_infra("E2015 sentinel — not at the RHS literal of `let z: f64 = 42`")
+    if "E2015" not in at.get(line_col(fire, fire.index("3.5")), set()):
+        fail_infra("E2015 sentinel — not at the RHS literal of `let z: i32 = 3.5`")
     clean = "fn main() -> i64 {\n    let z: i32 = 42\n    return 0\n}\n"
     codes, _ = oracle.check(clean)
     if "E2015" in codes:
         fail_infra("E2015 sentinel — spurious fire on clean `let z: i32 = 42`")
-    print("E2015 sentinel: fires at `f64 = 42` RHS + clean at `i32 = 42` (2/2)")
+    print("E2015 sentinel: fires at `i32 = 3.5` RHS + clean at `i32 = 42` (2/2)")
 
 
 def e2015_mutation_gate(port, oracle, cases):
@@ -876,18 +874,19 @@ def run_e2015(args, port, oracle, rng):
         f"parseable={parseable} unparseable={stats['unparseable']} "
         f"scored={stats['scored']} divergences={len(divergences)}"
     )
-    if divergences:
-        print("RESULT: DIVERGENT — the pure-MIND port disagrees with live mindc"
+    seen = sorted((d.case.template, d.case.filler) for d in divergences
+                  if d.kind.startswith("over-fire"))
+    if len(seen) != len(divergences) or seen != E2015_PORT_REFUSES:
+        print("RESULT: DIVERGENT — the differences are not the listed ones"
               + (" (planted mutant caught — the gate works)" if args.mutate else ""))
         return 1
     if args.mutate:
-        print("MUTATION GATE FAILED: planted bug produced ZERO divergences — "
-              "null gate")
+        print("MUTATION GATE FAILED: planted bug changed no difference — null gate")
         return 3
     if not floor_ok:
         return 1
-    print("RESULT: PASS — 0 divergences; the E2015 port agrees with live "
-          "mindc on every parseable ANNxRHS case")
+    print(f"RESULT: PASS — the {len(seen)} listed refusals of the port and no other "
+          "difference on every parseable ANNxRHS case")
     return 0
 
 

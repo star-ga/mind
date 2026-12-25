@@ -16,6 +16,7 @@
 use std::collections::BTreeMap;
 
 use crate::ast::EnumVariant;
+use crate::eval::int_types::owners_types;
 
 use super::{Decls, Fact, Payload};
 
@@ -112,7 +113,7 @@ impl Decls {
             };
             Some(Payload {
                 key: key.clone(),
-                types: types.clone(),
+                types: owners_types(key, types),
                 names: names.cloned().unwrap_or_default(),
             })
         })

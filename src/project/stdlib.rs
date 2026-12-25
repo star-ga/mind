@@ -37,6 +37,7 @@
 use crate::ast::Module;
 
 mod load;
+pub(crate) use load::declared_std_module;
 pub use load::{
     IMPLICIT_STD_MODULES, bundled_module_ast, imported_std_extras, is_loaded, misplaced_std_import,
     misplaced_std_imports, parsed_std_modules, parsed_stdlib_modules_for, std_import_roots,

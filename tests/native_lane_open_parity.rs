@@ -254,12 +254,8 @@ fn wrong_arity_refuses_on_native_lane() {
     );
 }
 
-/// Echo each argument after argv[0] on its own line, then read past the end.
-/// argv[argc] is the NULL terminator (exit 90 if not). The native row reads
-/// with no bounds check, so argv[argc + 1] is envp[0]: the program echoes that
-/// string (exit 91 if it reads 0, as a bounds-checked accessor would), and
-/// argv[argc + 2] is the NULL that ends a one-entry environment (exit 92).
-/// `arg_at` and the entry are spliced in by `argv_echo`.
+/// Echo each argument after argv[0] on its own line. `arg_at`, the entry and
+/// the lines after the loop are spliced in by `argv_echo`.
 const ARGV_ECHO_BODY: &str = r#"
     let nl: i64 = __mind_alloc(8);
     __mind_store_i8(nl, 10);
@@ -270,7 +266,14 @@ const ARGV_ECHO_BODY: &str = r#"
         __mind_write(1, nl, 1, 0 - 1);
         i = i + 1;
     }
-    if arg_at(argv, argc) != 0 {
+"#;
+
+/// The native program reads on past the end of its entry binding, a raw address
+/// with no check: argv[argc] is the NULL terminator (exit 90 if not), and
+/// argv[argc + 1] is envp[0], which it echoes (exit 91 if it reads 0).
+/// argv[argc + 2] is the NULL that ends a one-entry environment (exit 92).
+/// The MLIR `__mind_argv` traps there (tests/argv_index_bound.rs).
+const ARGV_PAST_THE_END: &str = r#"    if arg_at(argv, argc) != 0 {
         return 90;
     }
     let e: i64 = arg_at(argv, argc + 1);
@@ -282,8 +285,6 @@ const ARGV_ECHO_BODY: &str = r#"
     if arg_at(argv, argc + 2) != 0 {
         return 92;
     }
-    return argc;
-}
 "#;
 
 /// The argv echo for one backend. The MLIR program reads the vector through
@@ -292,19 +293,21 @@ const ARGV_ECHO_BODY: &str = r#"
 /// binding `fn main(argc, argv)`, where argv[i] is the word at argv + 8 * i:
 /// the address the native `__mind_argv` row reads.
 fn argv_echo(native: bool) -> String {
-    let (entry, arg_at) = if native {
+    let (entry, arg_at, past) = if native {
         (
             "fn main(argc: i64, argv: i64) -> i64 {",
             "__mind_load_i64(argv + 8 * i)",
+            ARGV_PAST_THE_END,
         )
     } else {
         (
             "fn main() -> i64 {\n    let argc: i64 = __mind_argc();\n    let argv: i64 = 0;",
             "__mind_argv(i) + argv",
+            "",
         )
     };
     format!(
-        "fn arg_len(p: i64) -> i64 {{\n    let mut n: i64 = 0;\n    while __mind_load_i8(p + n) != 0 {{\n        n = n + 1;\n    }}\n    return n;\n}}\n\nfn arg_at(argv: i64, i: i64) -> i64 {{\n    return {arg_at};\n}}\n\n{entry}{ARGV_ECHO_BODY}"
+        "fn arg_len(p: i64) -> i64 {{\n    let mut n: i64 = 0;\n    while __mind_load_i8(p + n) != 0 {{\n        n = n + 1;\n    }}\n    return n;\n}}\n\nfn arg_at(argv: i64, i: i64) -> i64 {{\n    return {arg_at};\n}}\n\n{entry}{ARGV_ECHO_BODY}{past}    return argc;\n}}\n"
     )
 }
 
@@ -334,7 +337,7 @@ fn run_with_args(binary: &Path, args: &[&[u8]]) -> (i32, Vec<u8>) {
 
 /// The MLIR build reads the process arguments as the native build does: the
 /// same bytes for no arguments, for non-ASCII bytes and for an argument with a
-/// space, and the native contract value past the end (NULL, then envp[0]).
+/// space.
 #[test]
 fn argv_echo_is_equal_on_both_backends() {
     let case = Case::new(true);
@@ -351,8 +354,13 @@ fn argv_echo_is_equal_on_both_backends() {
     ];
     let env_line = [ECHO_ENV.0.as_bytes(), &b"="[..], ECHO_ENV.1, &b"\n"[..]].concat();
     for (args, exit, stdout) in cases {
-        let want = (exit, [stdout, &env_line[..]].concat());
-        assert_eq!(run_with_args(&native, args), want, "native, args {args:?}");
+        let with_env = (exit, [stdout, &env_line[..]].concat());
+        assert_eq!(
+            run_with_args(&native, args),
+            with_env,
+            "native, args {args:?}"
+        );
+        let want = (exit, stdout.to_vec());
         assert_eq!(run_with_args(&mlir, args), want, "MLIR, args {args:?}");
     }
 }

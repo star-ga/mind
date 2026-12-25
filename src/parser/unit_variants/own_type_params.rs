@@ -1,0 +1,72 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! A type parameter with the name of a type alias of its file.
+//!
+//! `type R = u8` beside `fn id<R>(x: R) -> R`: inside of the function `R` is its own parameter.
+//! The passes that read an alias by its name do not know the function, so the parameter gets a
+//! name here that no alias has.
+
+use std::collections::BTreeSet;
+
+use super::walk;
+use crate::ast::{Node, TypeAnn};
+use crate::eval::lower::generic_instance::substitute;
+use crate::eval::type_names::each_type;
+
+/// Give each type parameter that an alias of the file hides a name of its own.
+pub(super) fn apply(items: &mut [Node]) {
+    let mut aliases = BTreeSet::new();
+    collect(items, &mut aliases);
+    if !aliases.is_empty() {
+        // The function inside of a function comes first: its own parameter is another one.
+        for item in items {
+            walk(item, &mut |node| rename(node, &aliases));
+        }
+    }
+}
+
+fn collect(items: &[Node], aliases: &mut BTreeSet<String>) {
+    for item in items {
+        match item {
+            Node::TypeAlias { name, .. } => {
+                aliases.insert(name.clone());
+            }
+            Node::Block { stmts, .. } => collect(stmts, aliases),
+            _ => {}
+        }
+    }
+}
+
+fn rename(node: &mut Node, aliases: &BTreeSet<String>) {
+    let Node::FnDef(function, _) = &mut *node else {
+        return;
+    };
+    let own = |name: &str| format!("{name}__type_parameter");
+    let mut hidden = Vec::new();
+    for param in &mut function.type_params {
+        if aliases.contains(param) {
+            hidden.push(std::mem::replace(param, own(param)));
+        }
+    }
+    if hidden.is_empty() {
+        return;
+    }
+    let of = |name: &str| {
+        let is_param = hidden.iter().any(|param| param == name);
+        is_param.then(|| TypeAnn::Named(own(name)))
+    };
+    let at = |ty: &TypeAnn| substitute(ty, &of);
+    each_type(node, &at);
+    walk(node, &mut |inner| {
+        if let Node::Closure(closure, _) = inner {
+            closure.params.iter_mut().for_each(|p| p.ty = at(&p.ty));
+            closure.ret_type.iter_mut().for_each(|ty| *ty = at(ty));
+            closure
+                .body
+                .iter_mut()
+                .for_each(|stmt| each_type(stmt, &at));
+        }
+    });
+}

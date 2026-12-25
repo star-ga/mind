@@ -49,33 +49,39 @@ flat	20000 chained lets in one function
 flat	4000 chained lets in one function
 flat	40000 heavier straight-line statements (past the 4 MiB code window)
 flat	30000 statements in one while body
+flat	1048563 user tokens, std text in front (the last that the budget admits)
+flat	1048564 user tokens, std text in front (one past the budget)
+flat	1048564 user tokens, no std text in front (the last that the budget admits)
+flat	1048565 user tokens, no std text in front (one past the budget)
+flat	1048001 user tokens and an item of `;` alone
 flat.matrix	body: 40000 statements
-flat.matrix	body: 164762 statements (token-budget boundary)
+flat.matrix	body: 174743 statements (token-budget boundary)
 flat.matrix	then: 40000 statements
-flat.matrix	then: 164762 statements (token-budget boundary)
+flat.matrix	then: 174743 statements (token-budget boundary)
 flat.matrix	else: 40000 statements
-flat.matrix	else: 164762 statements (token-budget boundary)
+flat.matrix	else: 174743 statements (token-budget boundary)
 flat.matrix	while: 40000 statements
-flat.matrix	while: 164762 statements (token-budget boundary)
+flat.matrix	while: 174743 statements (token-budget boundary)
 flat.matrix	vif: 40000 statements
-flat.matrix	vif: 164762 statements (token-budget boundary)
+flat.matrix	vif: 174743 statements (token-budget boundary)
 flat.matrix	calls: 40000 statements
-flat.matrix	calls: 141225 statements (token-budget boundary)
+flat.matrix	calls: 141225 statements (fits every budget)
+flat.matrix	calls: 149780 statements (token-budget boundary)
 flat.matrix	ifseq: 20000 statements
-flat.matrix	ifseq: 82381 statements (token-budget boundary)
+flat.matrix	ifseq: 87371 statements (token-budget boundary)
 flat.matrix	lets: 20000 statements
-flat.matrix	lets: 109841 statements (token-budget boundary)
+flat.matrix	lets: 116495 statements (token-budget boundary)
 flat.matrix	shadow: 40000 statements
-flat.matrix	shadow: 109841 statements (token-budget boundary)
+flat.matrix	shadow: 116495 statements (token-budget boundary)
 flat.matrix	mixed: 20000 statements
 flat.matrix	mixed: 32766 statements (fits every budget)
-flat.matrix	mixed: 123572 statements (token-budget boundary)
+flat.matrix	mixed: 131057 statements (token-budget boundary)
 flat.matrix	and3: 25000 statements
 flat.matrix	and3: 6000 statements (fits every budget)
-flat.matrix	and3: 49428 statements (token-budget boundary)
+flat.matrix	and3: 52423 statements (token-budget boundary)
 flat.matrix	or3: 25000 statements
 flat.matrix	or3: 6000 statements (fits every budget)
-flat.matrix	or3: 49428 statements (token-budget boundary)
+flat.matrix	or3: 52423 statements (token-budget boundary)
 deep	40000-term `+` chain in one expression
 deep	40000 nested parentheses
 deep	40000-deep nested calls g(g(...))

@@ -147,7 +147,7 @@ purpose.
 | `mo_in_build(mo, m)` | 1, or 0 for a file that is not a part of the build. Routes 1 and 3: the same as `mo_linked`. Route 2: 0 for "not reached" (section 5) |
 | `mo_linked(mo, m)` | 1 for the entry and each module that it reaches by imports. 0 for all when there is no entry |
 | `mo_dep(mo, m)` | name of the dependency that holds the file, or 0 |
-| `mo_parsed(mo, m)` | 0 parsed, 1 refused, 2 nested too deep, 3 not UTF-8, 4 cannot be read (route 0) |
+| `mo_parsed(mo, m)` | 0 parsed, 1 refused, 2 nested too deep, 3 not UTF-8, 4 cannot be read (route 0), 5 refused for a form that MIND writes another way, 6 refused for a missing separator |
 | `mo_tree(mo, m) -> st` | a state of the front with the tree of this source, or 0 when `mo_parsed` is not 0 |
 | `mo_items(mo, m)` | the list of the items of that tree. Call `mo_tree` first |
 | `mo_tree_drop(mo, m)` | gives the state back (section 6) |
@@ -279,12 +279,14 @@ column "Text" below, *host* means the sentence of the host for the same refusal,
 one line: where the host breaks a line, it has a blank. A fault that has a place in `Mind.toml` or
 `Mind.lock` begins with that place.
 
-**A user that reports the errors of the parser itself** passes over E1001 and E1108: they stand only
+**A user that reports the errors of the parser itself** passes over E1001, E1103, E1105 and E1108: they stand only
 for a file with `mo_parsed` not 0, at the first error of the front.
 
 | Code | Level | When | Text |
 |---|---|---|---|
 | `type_check::E1001` | 1 | a file whose errors count does not parse, or is not UTF-8 (`mo_parsed` 3) | |
+| `type_check::E1103` | 1 | the same, a missing separator, such as `break P { }` | |
+| `type_check::E1105` | 1 | the same, a form that MIND writes another way, such as `assert!(c)` | |
 | `type_check::E1108` | 1 | the same, nested deeper than the front reads | |
 | `type_check::E2002` | 1 | each route: an import that names nothing, used or not; a `std` import in a body. For a set without a project see the next row | |
 | `import::not_in_set` | 0 | route 0, a set without a project (section 2): a local import that names nothing in the set | |

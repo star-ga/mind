@@ -32,26 +32,25 @@
 //! with `n = HI - LO`, `Σi = Σ_{i=LO}^{HI-1} i`.
 //!
 //! ## The `/2` ring hazard — solved by halving the even factor
-//! `Σi = n·p/2` where `p = LO + (HI-1)`. In `Z/2^64` you cannot naively divide
-//! a product by 2: `(n·p mod 2^64)/2 ≠ (n·p/2) mod 2^64` in general (e.g.
-//! `n·p = 2^64 + 2`). Exactly one of `n`, `p` is even (their parities differ
-//! because `n + p = 2·HI - 1` is odd), so we use the sign-robust identity
+//! `Σi = LO·n + Σk`, `Σk = n·m/2` with `m = n - 1`, the sum of `0..n`. In `Z/2^64`
+//! you cannot naively divide a product by 2: `(n·m mod 2^64)/2 ≠ (n·m/2) mod 2^64`
+//! in general (e.g. `n·m = 2^64 + 2`). Exactly one of `n`, `m` is even, so we use
 //!
 //! ```text
-//! Σi = (n / 2) · p + (n % 2) · (p / 2)         // trunc-toward-zero div/rem
+//! Σk = (n / 2) · m + (n % 2) · (m / 2)
 //! ```
 //!
-//! which equals `n·p/2` as an EXACT integer for every signed `n, p` (the two
-//! truncations compensate — verified for n<0, n>0, even/odd in the unit
-//! tests), and therefore equals `(n·p/2) mod 2^64` under wrapping ops. No
-//! float, ring-exact, byte-identical across substrates.
+//! which equals `n·m/2` as an EXACT integer for every `n >= 1`, and therefore
+//! equals `(n·m/2) mod 2^64` under wrapping ops. Only the trip count is halved,
+//! never a bound: `LO + HI` can overflow for a short range near the end of the
+//! type, `n` cannot. No float, ring-exact, byte-identical across substrates.
 //!
 //! Trip-count contract: `closed_form_i64` returns 0 for a reversed/empty range
 //! (`HI <= LO`), and the symbolic emitter in `opt::collapse` guards the update
 //! with `if LO < HI`, so both paths match the zero-iteration loop exactly. The
-//! formula is ring-exact for every FEASIBLE range — `n = HI-LO` in `[1,
-//! i64::MAX]` with `p = LO+(HI-1)` non-overflowing; `opt::collapse` rejects a
-//! const span that overflows (E2201) and documents the symbolic >2^63 boundary.
+//! formula here is ring-exact for `n = HI-LO` in `[1, i64::MAX]`: a loop with
+//! constant bounds further apart runs as written. The symbolic emitter halves `n`
+//! without a sign and is exact for each `n`.
 
 use crate::ast::BinOp;
 use crate::ast::Literal;
@@ -79,8 +78,7 @@ pub struct AffineSum {
 ///
 /// THIS IS THE SINGLE SOURCE OF TRUTH for the collapse formula: the comptime
 /// const-fold path calls it, and the emitted symbolic AST (`build_closed_form`
-/// in `crate::opt::collapse`) mirrors its exact op structure, so the two are
-/// equal by construction (gate #3). Valid for a forward range `lo <= hi`.
+/// in `crate::opt::collapse`) has the same value (its tests compare the two). Valid for a forward range `lo <= hi`.
 #[inline]
 pub fn closed_form_i64(a: i64, b: i64, lo: i64, hi: i64) -> i64 {
     // Trip count MUST equal MIND's `for i in lo..hi` iteration count: a SIGNED
@@ -91,17 +89,15 @@ pub fn closed_form_i64(a: i64, b: i64, lo: i64, hi: i64) -> i64 {
         return 0;
     }
     let n = hi.wrapping_sub(lo);
-    let p = lo.wrapping_add(hi.wrapping_sub(1));
-    // Σi = (n/2)*p + (n%2)*(p/2), ring-exact by halving the EVEN factor first
-    // (exactly one of n, p is even). Signed trunc-toward-zero div/rem; the two
-    // truncations compensate for both signs. Exact for every feasible trip
-    // count n in [1, 2^63); for n >= 2^63 (a non-terminating loop that cannot
-    // run) the signed-div high bit is off by 2^63 — see the module note /
-    // `build_symbolic_sum` deferred marker.
-    let sum_i = n
+    let m = n.wrapping_sub(1);
+    // Σk = (n/2)*m + (n%2)*(m/2), ring-exact by halving the EVEN factor
+    // (exactly one of n, m is even). Exact for every feasible trip count n in
+    // [1, 2^63); a loop with constant bounds further apart is not folded.
+    let sum_k = n
         .wrapping_div(2)
-        .wrapping_mul(p)
-        .wrapping_add(n.wrapping_rem(2).wrapping_mul(p.wrapping_div(2)));
+        .wrapping_mul(m)
+        .wrapping_add(n.wrapping_rem(2).wrapping_mul(m.wrapping_div(2)));
+    let sum_i = lo.wrapping_mul(n).wrapping_add(sum_k);
     a.wrapping_mul(sum_i).wrapping_add(b.wrapping_mul(n))
 }
 
@@ -138,7 +134,7 @@ pub struct GeometricPow {
 /// THIS IS THE SINGLE SOURCE OF TRUTH for the S2 collapse factor: the comptime
 /// const-fold path calls it, and the emitted symbolic ladder (`build_symbolic_pow`
 /// in `crate::opt::collapse`) mirrors its exact op structure (branchless masked
-/// multiply `pow * (1 + bit*(base-1))`, `%2` / `/2`), so the two are equal by
+/// multiply `pow * (1 + bit*(base-1))`), so the two are equal by
 /// construction. Constant iteration count (64) means no
 /// data-dependent branch count → deterministic and constant-time.
 #[inline]
@@ -148,7 +144,7 @@ pub fn geometric_pow_i64(r: i64, lo: i64, hi: i64) -> i64 {
     if hi <= lo {
         return 1;
     }
-    let n = hi.wrapping_sub(lo); // caller (opt::collapse) rejects a const span that overflows.
+    let n = hi.wrapping_sub(lo); // caller (opt::collapse) does not fold a const span that overflows.
     pow_wrap(r, n)
 }
 

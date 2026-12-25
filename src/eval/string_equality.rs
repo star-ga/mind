@@ -16,6 +16,8 @@
 //! answer. The null handle `0` is a `string` value equal only to itself; no
 //! record is read through it.
 //!
+//! Two tuples, `Option` or `Result` values compare by parts (see `parts`).
+//!
 //! Every other comparison that could compare string handles, which is false
 //! for equal text, is refused at check time with `E2038`, never lowered
 //! silently:
@@ -58,22 +60,33 @@
 //! `Decls::local_fact`); facts are never joined across branches of
 //! statements, which avoids branch, loop, and shadowing ambiguity.
 //!
-//! `.length` on a string reads a member no string record has; it is refused
-//! at check time with the code the build gives it (`E6009`). For `mindc test`
-//! a method call on a string becomes the `string_<method>` call the MLIR
-//! lowering makes for it (`analyze_interpreted`).
+//! `.length` on a string reads a member no string record has; it is refused at
+//! check time with the code the build gives it (`E6009`). For `mindc test` a method
+//! call on a string becomes the `string_<method>` call of the MLIR lowering.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::ast::{BinOp, Literal, Module, Node, Span};
+use crate::ast::{BinOp, Literal, Module, Node, Span, TypeAnn};
 
+mod borders;
 mod classify;
+mod elements;
 mod facts;
 #[cfg(test)]
 mod flow_tests;
 mod flows;
+mod forms;
+pub(crate) mod io_calls;
+mod kinds;
+mod members;
+mod methods;
+mod null_test;
+mod opaque;
+mod parts;
+mod patterns;
 #[cfg(feature = "cross-module-imports")]
 mod project;
+mod refusals;
 #[cfg(test)]
 mod segment_tests;
 pub mod segments;
@@ -81,15 +94,30 @@ pub mod segments;
 mod slot_tests;
 mod slots;
 mod sums;
+mod tables;
 #[cfg(test)]
 mod tests;
+mod text_keys;
 mod walk;
+mod written;
+mod written_numbers;
 
 use facts::Class;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use project::ProjectModules;
+pub(crate) use refusals::{refusal_code, refusal_help, refusal_message};
+pub(crate) use text_keys::text_key;
 
-type Targets = BTreeSet<usize>;
+/// Whether `fields` are the ones of the std `String` record. A struct of the program that is
+/// named `String` and has other fields is that struct: not compared and not typed as a string.
+pub(crate) fn std_string_fields<'a>(fields: impl Iterator<Item = (&'a str, &'a TypeAnn)>) -> bool {
+    let fields = fields.map(|(name, ty)| (name, matches!(ty, TypeAnn::ScalarI64)));
+    fields.eq([("addr", true), ("len", true), ("cap", true)])
+}
+
+/// The number of an equality or a `print` operand that is rewritten -> the type of two values that
+/// compare by parts, `None` for strings.
+type Targets = BTreeMap<usize, Option<parts::Shape>>;
 /// Method call ordinal → whether its receiver is passed as the first
 /// argument (a value receiver) or names the type (`string.from(x)`).
 type MethodTargets = BTreeMap<usize, bool>;
@@ -101,8 +129,9 @@ type Assigned = BTreeSet<String>;
 struct Ordinals {
     equalities: BTreeMap<usize, usize>,
     methods: BTreeMap<usize, usize>,
-    /// Lowering only: each `print` operand that is not a string literal. Its
-    /// numbers follow the equalities', so one target set holds both.
+    /// Lowering only: each `print` operand that is not a string literal, and
+    /// each key of a set or map literal. Their numbers follow the equalities',
+    /// so one target set holds all.
     print_args: BTreeMap<usize, usize>,
 }
 
@@ -113,30 +142,64 @@ pub(crate) enum RefusedKind {
     Mixed,
     /// Two operands, neither of a known type.
     Untyped,
-    /// A string literal pattern matched against a scrutinee not known to be
-    /// a string.
+    /// A string literal pattern against a scrutinee not known to be a string.
     Pattern,
-    /// A call of a function of another module of the project that compares
-    /// a value that may be a string there (see `project`).
-    Callee,
-    /// `s.length` on a string: no string record has that member, and no
-    /// backend lowers the read.
+    /// A call of a function that another module refuses with this code (see `project`).
+    Callee(&'static str),
+    /// `s.length` on a string: no record has that member, and no backend lowers the read.
     Member,
-    /// `5 as string`: an integer literal other than the null handle `0` cast
-    /// to `string`; no string record is at that address.
+    /// `5 as string`, or another literal than the null handle `0`: no string record is there.
     Cast,
-    /// A `print` operand that is a value of the named aggregate kind: a
-    /// runnable artifact would write its handle as an integer.
+    /// A `print` operand of the named aggregate kind, written as its handle.
     PrintAggregate(&'static str),
     /// A `print` operand whose type is not known, so it may be a string.
     PrintUntyped,
+    /// This operator on a record, named by `Refused::function`; `true`: no backend builds it yet.
+    Operator(&'static str, bool),
+    /// [`Self::Operator`] for `==` and `!=` on a value whose address a cast to `i64` gives.
+    Same(&'static str, bool),
+    /// An order operator or `+` on two strings: it compared or added their addresses.
+    Strings(&'static str),
+    /// An operator that calculated with the address of a string.
+    Text(&'static str),
+    /// `==` or `!=` by parts where the type of one side or of a part is not known.
+    OperatorUnknown(&'static str),
+    /// `==` or `!=` on an enum and another type, which `Refused::function` names.
+    Compare(&'static str),
+    /// `==` or `!=` on two tuples, `Option` or `Result` values whose types differ.
+    Parts(&'static str),
+    /// `==` or `!=` on `Option` or `Result` values of which none gives the type of a payload.
+    OpenPayload(&'static str),
+    /// `==` or `!=` on two results without a value (see `kinds::Num::NoValue`).
+    NoValue(&'static str),
+    /// A value where another type is expected; `true` for a variant that a cast makes a number.
+    Place(bool),
+    /// A value that may be read wrongly where a type is declared: a warning; `true` for a text.
+    ReadAs(bool),
+    /// An address as a number where it does not surely leave (`certain_address`): a warning.
+    AddressLeaves,
+    /// A call that reads a field, and the function that it does not call: a warning in `what`.
+    FieldCall,
+    /// An index that is no number; `true` as for [`Self::Place`].
+    Index(bool),
+    /// A tuple of the second number of elements, taken apart into the first number of names.
+    Names(usize, usize),
+    /// A cast of a value that is no number, and a cast to an enum.
+    CastFrom,
+    CastTo,
+    /// The value of an io call (`println(x)`) that is no text and not known to be an `i64`,
+    /// or a number for stderr: no backend writes it (see `io_calls`).
+    PrintNumber(&'static str),
 }
 
 impl RefusedKind {
     /// Whether this refuses a `print` operand. Only a runnable artifact
     /// refuses one (see `print_blockers`): the interpreter prints every value.
     pub(crate) fn is_print(self) -> bool {
-        matches!(self, Self::PrintAggregate(_) | Self::PrintUntyped)
+        matches!(
+            self,
+            Self::PrintAggregate(_) | Self::PrintUntyped | Self::PrintNumber(_)
+        )
     }
 }
 
@@ -148,114 +211,8 @@ pub(crate) struct Refused {
     /// The function whose body holds the comparison (`None` at module level
     /// and in a closure); for [`RefusedKind::Callee`], the function called.
     pub(crate) function: Option<String>,
-}
-
-/// The `E2038` message for `refused`, naming the byte-wise std function.
-pub(crate) fn refusal_message(refused: &Refused) -> String {
-    let symbol = if refused.op == BinOp::Eq { "==" } else { "!=" };
-    let operands = match refused.kind {
-        RefusedKind::Mixed => "a string with an operand not known to be a string",
-        RefusedKind::Untyped => {
-            "two operands whose types are not known at compile time, so both may be strings"
-        }
-        RefusedKind::Pattern => {
-            return "a string literal `match` pattern is compared with a scrutinee not known \
-                    to be a string; it would compare a handle or read an integer as a \
-                    string record — use `string_eq(s, \"...\")` for byte-wise equality"
-                .to_string();
-        }
-        RefusedKind::Member => {
-            return "`.length` reads a member of a string, which no string record has, and \
-                    no backend lowers the read — use `string_len(s)` for the byte length"
-                .to_string();
-        }
-        RefusedKind::Cast => {
-            return "`as string` casts an integer other than the null handle `0`; no string \
-                    record is at that address, and `==` or a std.string function would read \
-                    one through it"
-                .to_string();
-        }
-        RefusedKind::PrintAggregate(kind) => {
-            return format!(
-                "`print` of {kind}: a runnable artifact would write its handle as an \
-                 integer, not its contents"
-            );
-        }
-        RefusedKind::PrintUntyped => {
-            return "`print` of a value whose type is not known at compile time: it may be \
-                    a string, and a runnable artifact would write its handle as an integer"
-                .to_string();
-        }
-        RefusedKind::Callee => {
-            let callee = refused.function.as_deref().unwrap_or("?");
-            return format!(
-                "`{callee}`, defined in another module of this project, compares two \
-                 operands that may be strings (refused there with E2038); it would compare \
-                 handles, not bytes — use `string_eq(a, b)` for byte-wise equality"
-            );
-        }
-    };
-    format!(
-        "`{symbol}` compares {operands}; it would compare handles, not bytes, and \
-         report equal text as unequal — use `string_eq(a, b)` for byte-wise equality"
-    )
-}
-
-/// The diagnostic code of `refused`: `E6009` (the code the build gives the
-/// same read) for a string member read, the print key for a `print` operand,
-/// `E2038` for every comparison.
-pub(crate) fn refusal_code(refused: &Refused) -> &'static str {
-    match refused.kind {
-        RefusedKind::Member => crate::type_checker::lowering_refusals::E_STRING_MEMBER,
-        RefusedKind::PrintAggregate(_) | RefusedKind::PrintUntyped => {
-            crate::type_checker::lowering_refusals::E_PRINT_OPERAND
-        }
-        _ => crate::type_checker::lowering_refusals::E_STRING_EQUALITY_OPERAND,
-    }
-}
-
-/// The `E2038` help text for `refused`.
-pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
-    match refused.kind {
-        RefusedKind::Mixed => {
-            "give the other operand a `string` type (parameter, annotated binding, \
-             field or function return) and store only strings (or the null handle \
-             `0`) where `string` is declared, or compare bytes explicitly with \
-             `string_eq(a, b)` from std.string"
-        }
-        RefusedKind::Untyped => {
-            "give an operand a declared type (an annotated binding such as \
-             `let n: i64 = ...`, a parameter, a field or a function return `-> T`) \
-             and store no string where another type is declared, or compare \
-             strings explicitly with `string_eq(a, b)` from std.string"
-        }
-        RefusedKind::Pattern => {
-            "give the scrutinee a `string` type (parameter, annotated binding, \
-             field or function return) and store only strings there, or test \
-             it with `string_eq(s, \"...\")` from std.string"
-        }
-        RefusedKind::Member => {
-            "call `string_len(s)` from std.string; std.string is a set of free \
-             functions, and a string has no `.length` member"
-        }
-        RefusedKind::Cast => {
-            "cast only a string or the null handle `0` to `string`; write text as a \
-             string literal, or build it with the std.string functions"
-        }
-        RefusedKind::PrintAggregate(_) => {
-            "print each scalar or string part on its own (`print(p.x)`), or run the \
-             program with the `mind` interpreter"
-        }
-        RefusedKind::PrintUntyped => {
-            "give the value a declared type (an annotated binding such as \
-             `let n: i64 = ...`, a parameter, a field or a function return `-> T`)"
-        }
-        RefusedKind::Callee => {
-            "declare the compared slots `string` where strings are passed, or \
-             compare bytes there with `string_eq(a, b)` from std.string; \
-             `mindc build` reports the comparison in its own module"
-        }
-    }
+    /// What a refusal of `borders` names: the type of the value, or both types.
+    pub(crate) what: String,
 }
 
 /// Decide one equality from its operand classes: `Ok(true)` rewrites it to the
@@ -277,16 +234,24 @@ fn decide(left: Class, right: Class) -> Result<bool, RefusedKind> {
 fn decide_print(fact: facts::Fact) -> Result<bool, RefusedKind> {
     use facts::Fact;
     match fact {
-        Fact::Str => Ok(true),
-        Fact::NotStr | Fact::Never => Ok(false),
-        Fact::Record(_) => Err(RefusedKind::PrintAggregate("a struct value")),
+        Fact::Str(_) => Ok(true),
+        fact if fact.num() == kinds::Num::Address => {
+            Err(RefusedKind::PrintAggregate(crate::certain_address::PRINTED))
+        }
+        Fact::NotStr(_) | Fact::Enum(..) | Fact::Pointer(_) | Fact::Never => Ok(false),
+        Fact::Boxed(_) => Err(RefusedKind::PrintAggregate("an enum value with a payload")),
+        Fact::Record(_) | Fact::Vec(_) => Err(RefusedKind::PrintAggregate("a struct value")),
         Fact::Elems(_) => Err(RefusedKind::PrintAggregate(
             "an array, slice, set or tensor",
         )),
-        Fact::Map(_) => Err(RefusedKind::PrintAggregate("a map")),
-        Fact::Tuple(_) => Err(RefusedKind::PrintAggregate("a tuple")),
+        Fact::Map(..) => Err(RefusedKind::PrintAggregate("a map")),
+        // One element is the value itself, with no handle to write.
+        Fact::Tuple(mut parts, _) if parts.len() == 1 => decide_print(parts.remove(0)),
+        Fact::Tuple(..) => Err(RefusedKind::PrintAggregate("a tuple")),
         Fact::Sum(..) => Err(RefusedKind::PrintAggregate("an `Option` or `Result` value")),
-        Fact::Unknown | Fact::Any | Fact::MaybeStr => Err(RefusedKind::PrintUntyped),
+        Fact::Unknown | Fact::Any | Fact::MaybeStr | Fact::Enums | Fact::Mixed => {
+            Err(RefusedKind::PrintUntyped)
+        }
     }
 }
 
@@ -305,7 +270,8 @@ pub(crate) fn print_text(arg: &Node) -> Option<&Node> {
 }
 
 /// Number every `print` operand that is not a string literal, in the
-/// preorder `rewrite` visits them, after the equalities.
+/// preorder `rewrite` visits them, after the equalities. A set or map literal's
+/// keys are numbered in the same sequence (see `text_keys`).
 fn number_print_args(module: &Module, ordinals: &mut Ordinals) {
     let mut pending: Vec<&Node> = module.items.iter().rev().collect();
     while let Some(node) = pending.pop() {
@@ -316,6 +282,12 @@ fn number_print_args(module: &Module, ordinals: &mut Ordinals) {
                     .print_args
                     .insert(arg as *const Node as usize, next);
             }
+        }
+        for key in text_keys::keys(node) {
+            let next = ordinals.equalities.len() + ordinals.print_args.len();
+            ordinals
+                .print_args
+                .insert(key as *const Node as usize, next);
         }
         let children = children_ref(node);
         pending.extend(children.into_iter().rev());
@@ -396,9 +368,12 @@ fn calls_may_be_refused() -> bool {
 
 /// Whether `module` has a form the walk decides besides `==` / `!=`: a
 /// `match` with a string literal arm, which compares a string too, a
-/// `.length` member read, which is refused on a string, or a cast to a named
-/// type that may be `string`, refused for an integer literal (see `walk`).
+/// `.length` member read, which is refused on a string, a `let` of the parts of
+/// a tuple, refused for too many names, a cast to a named type that
+/// may be `string`, refused for an integer literal (see `walk`), or a store
+/// into a collection, refused for a value of another kind.
 fn has_other_string_form(module: &Module) -> bool {
+    let hides = methods::hides_std(module);
     let mut pending: Vec<&Node> = module.items.iter().collect();
     while let Some(node) = pending.pop() {
         match node {
@@ -410,11 +385,14 @@ fn has_other_string_form(module: &Module) -> bool {
                     return true;
                 }
             }
+            Node::LetTuple { .. } => return true,
+            Node::MethodCall { .. } if hides => return true,
             Node::FieldAccess { field, .. } if field == "length" => return true,
             Node::As {
                 ty: crate::ast::TypeAnn::Named(name),
                 ..
-            } if !facts::SCALAR_NAMES.contains(&name.as_str()) => return true,
+            } if !kinds::SCALAR_NAMES.contains(&name.as_str()) => return true,
+            node if elements::is_store(node) => return true,
             _ => {}
         }
         pending.extend(children_ref(node));
@@ -435,28 +413,35 @@ fn rewrite(
     let mut next_equality = 0;
     let mut next_method = 0;
     let mut next_print = equalities;
+    let own_string = text_keys::own_string(module);
+    let own = super::string_record::std_method::text_functions(module);
+    let mut helpers = written::Helpers::new();
+    let mut end = 0;
     let mut pending: Vec<&mut Node> = module.items.iter_mut().rev().collect();
     while let Some(node) = pending.pop() {
+        end = end.max(node.span().end());
         if let Node::Print { args, .. } = node {
             for arg in args.iter_mut().filter(|a| print_text(a).is_none()) {
                 let ordinal = next_print;
                 next_print += 1;
-                if targets.remove(&ordinal) {
-                    let span = arg.span();
-                    let text = std::mem::replace(arg, Node::Lit(Literal::Int(0), span));
-                    *arg = Node::Call {
-                        callee: PRINT_TEXT.to_string(),
-                        args: vec![text],
-                        span,
-                    };
+                if let Some(number) = targets.remove(&ordinal) {
+                    patterns::mark_operand(arg, number.is_some());
                 }
+            }
+        }
+        // The keys that `number_print_args` numbered, and no others.
+        for key in text_keys::keys_mut(node) {
+            let ordinal = next_print;
+            next_print += 1;
+            if targets.remove(&ordinal).is_some() {
+                text_keys::mark(key);
             }
         }
         if matches!(node, Node::MethodCall { .. }) {
             let ordinal = next_method;
             next_method += 1;
             if let Some(passes_receiver) = methods.remove(&ordinal) {
-                desugar_string_method(node, passes_receiver);
+                desugar_string_method(node, passes_receiver, own_string, &own);
             }
         }
         let target = if matches!(
@@ -470,44 +455,28 @@ fn rewrite(
             next_equality += 1;
             targets.remove(&ordinal)
         } else {
-            false
+            None
         };
-        if target {
-            let old = std::mem::replace(node, Node::Lit(Literal::Int(0), node.span()));
-            let Node::Binary {
-                op,
-                left,
-                right,
-                span,
-            } = old
-            else {
-                unreachable!("target ordinal did not name an equality node")
-            };
-            let eq = Node::Call {
-                callee: "__mind_string_eq".to_string(),
-                args: vec![*left, *right],
-                span,
-            };
-            *node = if op == BinOp::Eq {
-                eq
-            } else {
-                Node::Binary {
-                    op: BinOp::Eq,
-                    left: Box::new(eq),
-                    right: Box::new(Node::Lit(Literal::Int(0), span)),
-                    span,
-                }
-            };
+        if let Some(shape) = target {
+            helpers.replace(node, shape);
         }
         let children = children_mut(node);
         pending.extend(children.into_iter().rev());
     }
+    // The value of a module is the one of its last item: the call of a test, an expression.
+    let last = module.items.len().saturating_sub(1);
+    module.items.splice(last..last, helpers.items(end));
 }
 
-/// `s.method(args)` on a string `s` → `string_<method>(s, args)` (or, for a
-/// type-name receiver `string.method(args)`, `string_<method>(args)`): the
-/// call the MLIR lowering makes for a string receiver (`receiver_is_string`).
-fn desugar_string_method(node: &mut Node, passes_receiver: bool) {
+/// `s.method(args)` on a string `s` → `string_<method>(s, args)` (a type-name receiver is no
+/// argument): the call the MLIR lowering makes, which means std (`string_record::std_method`), or
+/// the function of `own` that takes this number of values.
+fn desugar_string_method(
+    node: &mut Node,
+    passes_receiver: bool,
+    own_string: bool,
+    own: &std::collections::BTreeSet<(String, usize)>,
+) {
     let old = std::mem::replace(node, Node::Lit(Literal::Int(0), node.span()));
     let Node::MethodCall {
         receiver,
@@ -518,11 +487,21 @@ fn desugar_string_method(node: &mut Node, passes_receiver: bool) {
     else {
         unreachable!("method ordinal did not name a method call")
     };
+    let mut at =
+        super::string_record::std_method::place(&receiver, passes_receiver, own_string, span);
     let receiver = passes_receiver.then_some(*receiver);
+    let function = (
+        format!("string_{method}"),
+        args.len() + usize::from(receiver.is_some()),
+    );
+    // The call means the function of the program.
+    if own.contains(&function) {
+        at = span;
+    }
     *node = Node::Call {
-        callee: format!("string_{method}"),
+        callee: function.0,
         args: receiver.into_iter().chain(args).collect(),
-        span,
+        span: at,
     };
 }
 
@@ -561,6 +540,7 @@ fn analyze_with(module: &Module, desugar_methods: bool) -> Analysis {
         || !ordinals.print_args.is_empty()
         || methods_wanted
         || calls_may_be_refused()
+        || borders::may_have_borders(module)
         || has_other_string_form(module);
     if !decides {
         return Analysis {
@@ -571,23 +551,27 @@ fn analyze_with(module: &Module, desugar_methods: bool) -> Analysis {
     // The interpreter's module merges the std and project modules a test
     // reaches into the test file; each is decided with its own facts, as the
     // build compiles each alone (see `segments`).
-    let (mut targets, methods, refused) = if desugar_methods {
-        segments::collect_targets(module, &ordinals)
+    let (mut targets, methods, mut refused, mut numbers) = if desugar_methods {
+        let (targets, methods, refused) = segments::collect_targets(module, &ordinals);
+        // The evaluator compares a variant with a number itself.
+        (targets, methods, refused, Default::default())
     } else {
         walk::collect_targets(module, &ordinals)
     };
+    crate::certain_address::soften(module, &mut refused);
     let mut methods = if desugar_methods {
         methods
     } else {
         MethodTargets::new()
     };
-    if targets.is_empty() && methods.is_empty() {
+    if targets.is_empty() && methods.is_empty() && numbers.is_empty() {
         return Analysis {
             rewritten: None,
             refused,
         };
     }
     let mut rewritten = module.clone();
+    written_numbers::write(module, &mut rewritten, &mut numbers);
     rewrite(
         &mut rewritten,
         &mut targets,
@@ -595,7 +579,7 @@ fn analyze_with(module: &Module, desugar_methods: bool) -> Analysis {
         ordinals.equalities.len(),
     );
     assert!(
-        targets.is_empty() && methods.is_empty(),
+        targets.is_empty() && methods.is_empty() && numbers.is_empty(),
         "string equality normalization lost an analyzed AST target"
     );
     Analysis {
@@ -608,11 +592,15 @@ fn analyze_with(module: &Module, desugar_methods: bool) -> Analysis {
 /// refusal sink (which `mindc check` and `mindc build` consult before
 /// lowering), then return the rewritten clone.
 pub(crate) fn normalize(module: &Module) -> Option<Module> {
-    let analysis = analyze(module);
+    let marked = io_calls::mark(module);
+    let analysis = analyze(marked.as_ref().map_or(module, |m| &m.module));
     for refused in analysis.refused.iter().filter(|r| !r.kind.is_print()) {
         segments::report_refused(refused);
     }
-    analysis.rewritten
+    match marked {
+        Some(marked) => Some(marked.expand(analysis.rewritten)),
+        None => analysis.rewritten,
+    }
 }
 
 /// The `print` operands of `module` no runnable artifact prints correctly,
@@ -625,13 +613,22 @@ pub(crate) fn print_blockers(
     file: Option<&str>,
 ) -> Vec<crate::diagnostics::Diagnostic> {
     use crate::diagnostics::{Diagnostic, Span as DiagSpan};
+    let marked = io_calls::mark(module);
+    let module = marked.as_ref().map_or(module, |m| &m.module);
     if !module.items.iter().any(|item| {
         crate::type_checker::nerve_walk::any(item, &|n| matches!(n, Node::Print { .. }))
     }) {
         return Vec::new();
     }
-    let refused = analyze(module).refused.into_iter();
+    let analysis = analyze(module);
+    let mut refused = analysis.refused;
+    refused.extend(refusals::float_prints(module));
+    if let Some(marked) = &marked {
+        let normalized = analysis.rewritten.as_ref().unwrap_or(module);
+        refused.extend(marked.refused(normalized, &refused));
+    }
     refused
+        .into_iter()
         .filter(|r| r.kind.is_print())
         .map(|r| {
             let span = DiagSpan::from_offsets(src, r.span.start(), r.span.end(), file);

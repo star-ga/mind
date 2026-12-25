@@ -303,7 +303,7 @@ fn eval_binop(op: BinOp, left: Value, right: Value) -> Result<Value, EvalError> 
         })),
         (Value::Tensor(t), Value::Int(s)) => Ok(tensor_scalar(op, t, s as f64, true)),
         (Value::Int(s), Value::Tensor(t)) => Ok(tensor_scalar(op, t, s as f64, false)),
-        (Value::Tensor(a), Value::Tensor(b)) => Ok(tensor_tensor(op, a, b)),
+        (Value::Tensor(a), Value::Tensor(b)) => tensor_tensor(op, a, b),
         (other, _) => Ok(other),
     }
 }

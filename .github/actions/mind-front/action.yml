@@ -12,7 +12,7 @@ runs:
       working-directory: ${{ github.workspace }}
       run: |
         set -euo pipefail
-        FRONT=399
+        FRONT=635
         M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mind-front"
         rm -rf "$W"; mkdir -p "$W"; cp -r tools/front tools/front_check "$W/"
         fail() { echo "::error::mind-front: $1"; exit 1; }

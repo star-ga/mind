@@ -45,9 +45,7 @@ Steps
                A second, "shadow" profile (default seed 13 x 80) lets half of
                the new bindings re-use a visible name, so lets shadow outer
                variables and parameters inside loop bodies, if branches and
-               value-if branches; native == Python strictly, and MLIR may
-               differ only where a loop body re-binds a name (pinned:
-               mlir_shadow_exit_carry.mind).
+               value-if branches; native == Python == MLIR here too.
   3. capacity  census X1, every case success (== Python) or a clean rc-3
                refusal with a diagnostic and no ELF; never a signal, never the
                arena trap (exit 70); generators in _cf_giant.py. Default
@@ -122,6 +120,7 @@ import _cf_corpus as C  # noqa: E402
 import _cf_oracle as O  # noqa: E402
 from _native_rows import equal_but_note  # noqa: E402
 from _selfhost_sources import compiler_library  # noqa: E402
+from self_host_bounded_profile_smoke import std_token_budget  # noqa: E402
 from _cf_giant import (  # noqa: E402
     FLAT_CPU,
     REFUSE_ADDR,
@@ -319,7 +318,10 @@ def parallel_bounded(rep: Report, stage1b: pathlib.Path, td: pathlib.Path, jobs:
 
 
 def flat_matrix_section(rep: Report, stage1b: pathlib.Path, td: pathlib.Path, jobs: int) -> None:
-    """Giant flat statement lists in every statement position."""
+    """Giant flat statement lists in every statement position. The std text in front has its own token budget,
+    so the sizes at the boundary do not follow the std text."""
+    std, most = std_token_budget(BLOB)
+    rep.check(std <= most, f"std text in front: {std} tokens, its own budget holds {most}")
     cases = [(label, prog, may_refuse, True) for label, prog, may_refuse in SOURCES["flat.matrix"]()]
     parallel_bounded(rep, stage1b, td, jobs, cases, "flat", vacuous_on_budget=True)
 
@@ -434,10 +436,8 @@ def g_corpus(c) -> None:
                     st["native_eq_python_mlir_limit"] += 1
                 continue
             if mres != exp and ba:
-                # pinned MLIR defect families (see _cf_corpus.has_branch_assign
-                # and, for the shadow profile, _cf_corpus.has_loop_shadow)
-                why = ("MLIR loses a value-if branch assignment or carries a loop-body shadow"
-                       if name.startswith("cfshadow_") else "MLIR loses a value-if branch assignment")
+                # the pinned MLIR defect (see _cf_corpus.has_branch_assign)
+                why = "MLIR loses a value-if branch assignment"
                 rep.check(True, f"corpus {name}: native == Python {exp}; MLIR {mres} (pinned: {why})")
                 st["native_eq_python_mlir_defect"] += 1
                 continue
@@ -451,7 +451,7 @@ def g_corpus(c) -> None:
     print(f"  corpus: {st['three_way']} three-way equal (native == MLIR == Python), "
           f"{st['native_eq_python_mlir_limit']} native == Python where MLIR refuses "
           f"'{MLIR_LIMIT}', {st['native_eq_python_mlir_defect']} native == Python where MLIR "
-          f"hits a pinned defect (value-if branch assignment / loop-body shadow), "
+          f"hits a pinned defect (value-if branch assignment), "
           f"{len(cases) - sum(st.values())} divergent")
 
 
@@ -516,7 +516,7 @@ RUN = {"harness": g_harness, "oracle": g_oracle, "fixtures": g_fixtures, "corpus
        "bounded": g_bounded, "flat": g_flat, "deep": g_deep, "deepdefault": g_deepdefault, "capacity": g_capacity,
        "refusal": g_refusal}
 ASSERTED = {"derive": 2, "harness": 13, "oracle": 4, "fixtures": 24, "corpus": 800, "capdefault": 11, "bounded": 6,
-            "flat": 32, "deep": 26, "deepdefault": 25, "capacity": 33, "refusal": 1}  # verdicts of each group, measured
+            "flat": 39, "deep": 26, "deepdefault": 25, "capacity": 33, "refusal": 1}  # verdicts of each group, measured
 NEED_S1 = {"oracle", "fixtures", "corpus", "capdefault", "deepdefault", "refusal"}
 NEED_SB = {"bounded", "flat", "deep", "deepdefault", "capacity"}
 

@@ -48,11 +48,11 @@ pub enum BackendTarget {
     /// Cerebras Wafer-Scale Engine (CS-2 with WSE-2 / CS-3 with WSE-3).
     ///
     /// Distinct from `Gpu` because the runtime backend (in
-    /// `mind-runtime/src/backend/cerebras/`) emits Cerebras Software
+    /// the commercial MIND runtime) emits Cerebras Software
     /// Language (CSL) and reasons about a 2-D fabric mesh of 850k–900k
     /// cores with fabric-resident weights, rather than CUDA-style
     /// streaming-multiprocessor blocks. The wafer generation is selected
-    /// at runtime through the `mind-runtime` capability descriptor, not
+    /// at runtime through the commercial MIND runtime's capability descriptor, not
     /// at the source-level target.
     ///
     /// MIND's three structural fits for the WSE:

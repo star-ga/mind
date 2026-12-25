@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::ir::{self, BinOp, IRModule, Instr, ValueId};
+use crate::ir::{self, BinOp, IRModule, IndexSpec, Instr, SliceSpec, ValueId};
 use crate::linalg;
 use crate::opt::ir_canonical::for_each_operand;
 use crate::shapes;
@@ -119,6 +119,13 @@ fn infer_one(instr: &Instr, known: &Types) -> Result<ValueType, String> {
                 shapes::conv2d_shape(x, w, *stride_h, *stride_w, *padding).map_err(text)?;
             vec![x[0].clone(), h, wd, w[3].clone()]
         }
+        Instr::Slice {
+            src, dims: taken, ..
+        } => {
+            let src = dims(src)?;
+            reads_all(taken, src).then(|| src.to_vec()).ok_or(PART)?
+        }
+        Instr::Index { src, indices, .. } => only_position(indices, dims(src)?).ok_or(PART)?,
         _ => return Err("no type rule for the instruction that defines it".to_string()),
     };
     // Each instruction above has the element type of its first operand.
@@ -145,6 +152,35 @@ fn elementwise(l: &ValueType, r: &ValueType) -> Result<ValueType, String> {
         dims: shapes::broadcast_shapes(&l.dims, &r.dims).map_err(text)?,
         literal: l.literal && r.literal,
     })
+}
+
+/// An index or a slice has a type, and so a gradient, only where it reads every element.
+const PART: &str = "it is not known to read every element of its source";
+
+/// Whether a slice reads every element of `dims`: each axis that it names from 0
+/// to its length, with step 1. The lowering keeps axis, start and step as the
+/// program writes them, so a part cannot look like the whole.
+fn reads_all(taken: &[SliceSpec], dims: &[ShapeDim]) -> bool {
+    taken.iter().all(|spec| {
+        let len = axis_of(spec.axis, dims.len()).map(|axis| &dims[axis]);
+        len.is_some_and(|len| {
+            let to_end = |end| matches!(len, ShapeDim::Known(n) if i64::try_from(*n) == Ok(end));
+            spec.start == 0 && spec.stride == 1 && spec.end.is_none_or(to_end)
+        })
+    })
+}
+
+/// The shape that is left after an index into an axis of the length 1.
+fn only_position(indices: &[IndexSpec], dims: &[ShapeDim]) -> Option<Vec<ShapeDim>> {
+    let [spec] = indices else { return None };
+    let axis = axis_of(spec.axis, dims.len())?;
+    let mut rest = dims.to_vec();
+    (rest.remove(axis) == ShapeDim::Known(1) && spec.index == 0).then_some(rest)
+}
+
+/// An axis of the IR; a negative one counts from the end.
+fn axis_of(axis: i64, rank: usize) -> Option<usize> {
+    linalg::normalize_axis(i32::try_from(axis).ok()?, rank).ok()
 }
 
 pub(super) fn reduced(

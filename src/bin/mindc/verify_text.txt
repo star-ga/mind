@@ -4,6 +4,29 @@ err.malformed	error[{tag}]: evidence chain key '{arg}' is malformed
 err.unknown_determinism	error[{tag}]: evidence chain has unknown determinism value '{arg}'
 err.unverifiable_anchor	error[{tag}]: trace_hash_kind is {arg}, a legacy anchor that this verifier does not recompute; re-emit the artifact with a current toolchain (fail-closed)
 err.bad_application_key	error[{tag}]: {arg}; an evidence artifact carries only the application entries that the emitter writes (fail-closed)
+err.address	error[verify]: the label `deterministic` is not proven: the body can show a memory address (reason: address), in {arg}
+out.address	determinism:      not proven, the body can show a memory address (reason: address), in {arg}; the producer states: deterministic
+note.older_address	note: the label `deterministic` is not proven: the body can show a memory address (reason: address), in {arg}; a file without evidence_chain.origins, as earlier releases wrote it, is not refused for this alone; --require-deterministic refuses it
+err.origins	error[verify]: evidence_chain.origins does not match the hashed body: {arg} (fail-closed)
+err.std_world	error[verify]: the label `deterministic` is not true: a std function that the body calls reads the world or is not deterministic, by the std of this mindc
+err.linked	error[verify]: determinism is not proven: the program links code that this file does not hold ({arg} C files or libraries) - deterministic build required
+err.outside	error[verify]: determinism is not proven: the body calls {arg}, code outside of the artifact that this mindc can not judge - deterministic build required
+err.place	error[verify]: determinism is not proven: the body, or code that it calls, reads or writes memory at a place that is not decided; memory that is handed to a function is not followed - deterministic build required
+err.outside_fp	error[verify]: strict-FP is not proven: the body calls {arg}, code outside of the artifact that this mindc can not judge; strict-FP required
+err.std_fp	error[verify]: fp_mode is {arg} for the std functions that the body calls, by the std of this mindc; strict-FP required
+out.place	determinism:      not proven, reads or writes memory at a place that is not decided; memory that is handed to a function is not followed; the producer states: deterministic
+out.linked	determinism:      not proven, links code that this file does not hold ({arg} C files or libraries); the producer states: deterministic
+out.outside	determinism:      not proven, outside: {arg}; the producer states: deterministic
+why.linked	labelled so for linked code that this file does not hold
+why.world	calls a PRNG / wall-clock / stdin builtin: {arg}
+why.call	calls {arg}: its result can differ between two runs, or it is code that this file does not hold
+why.std	a std function that the body calls reads the world or is not deterministic, by the std of this mindc
+why.place	labelled so because it reads or writes memory at a place that is not decided; memory that is handed to a function is not followed
+note.not_covered	NOT covered: the bodies of {n} functions that this file calls but does not hold: {arg}
+note.own_std	note: the file does not hold the std functions that it calls ({n}); their bodies were judged from the std of this mindc
+note.project	note: determinism of {n} functions of the project is the word of the producer: this file does not hold them and this mindc did not judge them again: {arg}
+note.project_trust	note: that word is worth what the maker of the file is worth: verify a signed file with --signer-pubkey <HEX> for both keys of a producer that you trust
+note.origins	note: the origin of each called function outside of the body is a statement of the producer, not derived from the body; only a signature covers it
 note.unsigned.1	note: this artifact is unsigned, so no field in it is authenticated
 note.unsigned.2	note: trace_hash has no key: it detects a body change only if trace_hash was not also rewritten
 note.unsigned.3	note: checked against the hashed body: determinism, fp_mode

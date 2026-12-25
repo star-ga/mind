@@ -1,3 +1,2 @@
-// lane.binop.non_scalar: a binary operator over two unit values.
-fn h() { }
-fn main() -> i64 { let y = h() + h(); return y; }
+// lane.binop.non_scalar: a binary operator over two values of type u32.
+fn main() -> i64 { let y = (5 as u32) + (6 as u32); return y as i64; }

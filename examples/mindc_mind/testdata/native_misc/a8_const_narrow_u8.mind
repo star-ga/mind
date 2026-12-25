@@ -1,6 +1,6 @@
-// A8: a narrow-typed const inlines exactly like an i64 one. mindc-Rust neither
-// range-checks nor truncates the initializer to the declared u8, so K reads as
-// the plain 300 on both backends: 300 / 2 = 150. The `;`-less form, at EOF.
+// A8: a narrow-typed const inlines as a value of its type. The declared u8 keeps
+// the low 8 bits of 300, so K reads as 44 on both backends: 44 / 2 = 22. The
+// const is the last item, without its `;`.
 fn main() -> i64 {
     K / 2
 }

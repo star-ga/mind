@@ -32,6 +32,11 @@ mod fn_table_sharing_tests;
 #[cfg(feature = "std-surface")]
 #[path = "memory_address.rs"]
 mod memory_address;
+#[path = "shift_count.rs"]
+mod shift_count;
+#[cfg(feature = "std-surface")]
+#[path = "whole_compare.rs"]
+mod whole_compare;
 
 /// RFC 0006 Track B — the statically-known SIMD lane count of the f32
 /// kernels. Eight f32 lanes is the AVX2 / NEON-pair width;
@@ -81,11 +86,19 @@ const VEC_Q16_LANES: usize = 8;
 #[cfg(feature = "std-surface")]
 const MIND_INTRINSIC_PREFIX: &str = "__mind_";
 
+#[cfg(feature = "std-surface")]
+#[path = "byte_index.rs"]
+mod byte_index;
 #[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
 #[path = "canonical_nan.rs"]
 mod canonical_nan;
 #[path = "host_results.rs"]
 mod host_results;
+#[cfg(feature = "std-surface")]
+#[path = "if_value.rs"]
+mod if_value;
+#[path = "script_entry.rs"]
+mod script_entry;
 // W2-trap integer-division trap: exit status, guard emission, trampoline.
 #[path = "div_trap.rs"]
 mod div_trap;
@@ -99,12 +112,24 @@ use float_text::{format_fill, render_dense_elem};
 mod f32_sum;
 #[cfg(feature = "std-surface")]
 use f32_sum::F32Sum;
+#[cfg(feature = "std-surface")]
+#[path = "fn_abi.rs"]
+mod fn_abi;
 
 #[cfg(feature = "std-surface")]
 #[path = "block_args.rs"]
 mod block_args;
 #[cfg(feature = "std-surface")]
+#[path = "narrow_array.rs"]
+mod narrow_array;
+#[cfg(feature = "std-surface")]
+#[path = "region_return.rs"]
+mod region_return;
+#[cfg(feature = "std-surface")]
 use block_args::{fmt_block_args, fmt_block_args_typed};
+#[cfg(feature = "std-surface")]
+#[path = "region_frames.rs"]
+mod region_frames;
 
 /// The closed set of `__mind_*` intrinsics the `Instr::Call` arm lowers inline
 /// (as opposed to emitting a generic `func.call` / `llvm.call` to the
@@ -466,6 +491,8 @@ struct LoweringContext {
     /// constant divisions like `x / 2`. Additive: populated for every program,
     /// only consulted by the div/rem guard, so i64-only lowering is unchanged.
     const_i64_map: std::collections::BTreeMap<ValueId, i64>,
+    /// The constants `-0.0`, for the negation of a float that an integer slot holds.
+    neg_zeros: std::collections::BTreeSet<ValueId>,
     /// Stack of enclosing `while` loops (innermost last). Each frame carries the
     /// loop's block label and its loop-carried `(var_name, init_id)` list, so an
     /// `Instr::Break`/`Instr::Continue` in the body can emit a `cf.br` to the
@@ -473,6 +500,9 @@ struct LoweringContext {
     /// each carried var (looked up by name in the instr's `live` snapshot).
     #[cfg(feature = "std-surface")]
     loop_stack: Vec<LoopFrame>,
+    /// The `region` blocks open around the code (`region_frames`).
+    #[cfg(feature = "std-surface")]
+    open_regions: usize,
     /// Pre-formatted top-level `llvm.func @mind_mt_worker_q16_<id>(...)` worker
     /// bodies emitted by the multithreaded Q16.16 GEMM intrinsic. The module
     /// assembler concatenates these before `@main` (alongside `user_fns`). The
@@ -503,6 +533,8 @@ struct LoweringContext {
     /// Empty for an IR built without signatures. Gated.
     #[cfg(feature = "std-surface")]
     fn_signatures: Rc<BTreeMap<String, AbiSignature>>,
+    #[cfg(feature = "std-surface")]
+    byte_index: byte_index::ByteAccesses,
     /// NARROW-INT ABI — per-fn parameter `ValueKind`s derived from the ORIGINAL
     /// `TypeAnn` list (not the ABI string table above, which is signedness-lossy:
     /// both `i32` and `u32` stringify to `"i32"`). Keyed by fn name, parallel to
@@ -512,6 +544,11 @@ struct LoweringContext {
     /// `fn_signatures`. Empty for modules with no narrow-int / bool params. Gated.
     #[cfg(feature = "std-surface")]
     fn_param_kinds: Rc<BTreeMap<String, Vec<ValueKind>>>,
+    #[cfg(feature = "std-surface")]
+    narrow_arrays: narrow_array::NarrowArrays,
+    /// Functions that no code outside this object can call: none, when not known.
+    #[cfg(feature = "std-surface")]
+    sealed: Rc<std::collections::BTreeSet<String>>,
     /// NARROW-INT CALL ABI — each user fn's declared RETURN `ValueKind`
     /// (signedness-preserving, from its return `TypeAnn`), so a `func.call`
     /// site can type its result at the callee's real return width and track
@@ -536,18 +573,9 @@ struct LoweringContext {
     fn_ret_abi: Option<Rc<str>>,
 }
 
-/// One enclosing `while` loop, for break/continue codegen.
-#[cfg(feature = "std-surface")]
-#[derive(Clone)]
-struct LoopFrame {
-    lbl: usize,
-    /// `(var_name, init_id)` per loop-carried var, in the canonical loop-arg
-    /// order — the order the `^while_header`/`^while_after` block-args expect.
-    carried: Vec<(String, usize)>,
-}
-
 /// True if `i` terminates its MLIR block (no fall-through): `return`, or — under
-/// std-surface — `break`/`continue` (each lowers to a `cf.br`). The If lowering
+/// std-surface — `break`/`continue` (each lowers to a `cf.br`), or a region with
+/// one of them as a statement of its own. The If lowering
 /// uses this so it never appends a second terminator after a self-terminated
 /// branch (mlir-opt rejects an op with successors that is not block-final).
 /// Gated on `std-surface`: only the enhanced value-`if` lowering path (itself
@@ -558,6 +586,8 @@ fn instr_is_block_terminator(i: &Instr) -> bool {
         Instr::Return { .. } => true,
         #[cfg(feature = "std-surface")]
         Instr::Break { .. } | Instr::Continue { .. } => true,
+        #[cfg(feature = "std-surface")]
+        Instr::Region { body, .. } => body.iter().any(instr_is_block_terminator),
         _ => false,
     }
 }
@@ -608,9 +638,12 @@ impl LoweringContext {
             #[cfg(feature = "std-surface")]
             const_i64_values: std::collections::BTreeSet::new(),
             const_i64_map: std::collections::BTreeMap::new(),
+            neg_zeros: std::collections::BTreeSet::new(),
             canonical_floats: std::collections::BTreeSet::new(),
             #[cfg(feature = "std-surface")]
             loop_stack: Vec::new(),
+            #[cfg(feature = "std-surface")]
+            open_regions: 0,
             #[cfg(feature = "std-surface")]
             mt_workers: String::new(),
             #[cfg(feature = "std-surface")]
@@ -620,7 +653,13 @@ impl LoweringContext {
             #[cfg(feature = "std-surface")]
             fn_signatures: Rc::default(),
             #[cfg(feature = "std-surface")]
+            byte_index: byte_index::ByteAccesses::default(),
+            #[cfg(feature = "std-surface")]
             fn_param_kinds: Rc::default(),
+            #[cfg(feature = "std-surface")]
+            narrow_arrays: Default::default(),
+            #[cfg(feature = "std-surface")]
+            sealed: Default::default(),
             #[cfg(feature = "std-surface")]
             fn_ret_kind: Rc::default(),
             #[cfg(feature = "std-surface")]
@@ -1125,34 +1164,6 @@ impl LoweringContext {
         Ok(())
     }
 
-    /// Propagate the ENCLOSING function's ABI context (callee signatures,
-    /// param/return kinds, declared return slot) into a freshly-created
-    /// branch/loop sub-context. Without this a narrow early `return` inside the
-    /// branch emits `return %x : i64` against an `-> i32` fn, and a user-fn call
-    /// inside the branch defaults to the all-i64 call ABI — both mlir-opt type
-    /// mismatches. i64-only fns carry all-`i64`/`ScalarI64` here, so the
-    /// propagation is byte-identical for them.
-    #[cfg(feature = "std-surface")]
-    fn inherit_fn_abi(&self, sub: &mut LoweringContext) {
-        sub.fn_signatures = Rc::clone(&self.fn_signatures);
-        sub.fn_param_kinds = Rc::clone(&self.fn_param_kinds);
-        sub.fn_ret_kind = Rc::clone(&self.fn_ret_kind);
-        sub.fn_ret_abi = self.fn_ret_abi.clone();
-        // BOOL-ABI i1 TRACKING: seed the sub-context with the enclosing
-        // context's physically-i1 set. The sub-contexts inherit `values`
-        // (kinds) from the enclosing scope, but without this an OUTER
-        // let-bound comparison consumed INSIDE the branch/loop/condition
-        // (`let b = x == y; if b != 0 {..}`) loses its i1-ness — the
-        // sub-context then emits an `: i64`-annotated op over the i1 SSA
-        // value, which mlir-opt rejects ("'i64' vs 'i1'"). ADDITIVE: any
-        // program whose sub-context consumed an outer i1 value as i64
-        // previously FAILED verification, so no compiling artifact's bytes
-        // change (keystone/canary unaffected). Sub-context discoveries still
-        // bubble UP via the existing per-arm merge loops.
-        sub.i1_values = self.i1_values.clone();
-        sub.memory_addresses = self.memory_addresses.clone();
-    }
-
     /// NARROW-INT control-flow merge typing. Given the two branch yields of a
     /// single merge column (then-edge / else-edge), return the merge's MLIR
     /// `ValueKind` plus the (possibly rewritten) value strings each `cf.br`
@@ -1465,6 +1476,16 @@ impl LoweringContext {
             _ => {}
         }
 
+        if let Some(column) = if_value::unread(
+            (then_kind, else_kind),
+            (then_val, else_val),
+            (&mut *t_buf, &mut *e_buf),
+            (then_returns, else_returns),
+            (lbl, col),
+        ) {
+            return Ok(column);
+        }
+
         match (int_width(then_kind), int_width(else_kind)) {
             (Some(tw), Some(ew)) if tw != ew => {
                 // Widen the narrower arm to i64.
@@ -1528,6 +1549,8 @@ impl LoweringContext {
     fn emit_instr(&mut self, instr_index: usize, instr: &Instr) -> Result<(), MlirLowerError> {
         #[cfg(feature = "std-surface")]
         self.record_memory_address(instr);
+        #[cfg(feature = "std-surface")]
+        self.emit_byte_index_check(instr);
         match instr {
             Instr::ConstI64(id, value) => {
                 self.emit_line(&format!("    %{} = arith.constant {} : i64", id.0, value));
@@ -1552,6 +1575,9 @@ impl LoweringContext {
             // keystone artifact stays byte-identical.
             #[cfg(feature = "std-surface")]
             Instr::ConstF64(id, value) => {
+                if value.to_bits() == (-0.0f64).to_bits() {
+                    self.neg_zeros.insert(*id);
+                }
                 self.emit_line(&format!(
                     "    %{} = arith.constant {} : f64",
                     id.0,
@@ -1591,22 +1617,20 @@ impl LoweringContext {
                 );
             }
             Instr::BinOp { dst, op, lhs, rhs } => {
-                let lhs_kind = self
-                    .values
-                    .get(lhs)
-                    .ok_or(MlirLowerError::MissingTypeInfo {
-                        value: *lhs,
+                let kind = |id: &ValueId| {
+                    let missing = MlirLowerError::MissingTypeInfo {
+                        value: *id,
                         context: "binop",
-                    })?
-                    .clone();
-                let rhs_kind = self
-                    .values
-                    .get(rhs)
-                    .ok_or(MlirLowerError::MissingTypeInfo {
-                        value: *rhs,
-                        context: "binop",
-                    })?
-                    .clone();
+                    };
+                    self.values.get(id).cloned().ok_or(missing)
+                };
+                let (lhs_kind, rhs_kind) = (kind(lhs)?, kind(rhs)?);
+                #[cfg(feature = "std-surface")]
+                if loop_names::start_copy(self, *op, *dst, *lhs, *rhs)
+                    || self.whole_compare(*op, *dst, *lhs, *rhs)
+                {
+                    return Ok(());
+                }
                 match (&lhs_kind, &rhs_kind) {
                     (
                         ValueKind::Tensor { dtype, shape },
@@ -1846,6 +1870,7 @@ impl LoweringContext {
                         } else {
                             lhs_nonlit_i64 || rhs_nonlit_i64 || both_narrow_diff
                         };
+                        let widen_mode = widen_mode || self.bool_number(*op, *lhs, *rhs);
                         // Signedness of the op in the i64 widen domain. When a
                         // NON-literal i64 operand drove the widen, the i64 side
                         // dominates and the contract is the signed default — this
@@ -2085,9 +2110,6 @@ impl LoweringContext {
                         // byte-identical on every substrate. In-range counts are
                         // unchanged (the mask is a no-op), so results + keystone +
                         // canary bytes are unaffected for them.
-                        // Set by the narrow signed-div guard to the "divisor == 0"
-                        // flag; the common emit then forces the result to 0.
-                        let mut div_zero_guard: Option<String> = None;
                         let rhs_ref = if matches!(op, BinOp::Shl | BinOp::Shr) {
                             let wm = match ity {
                                 "i64" => 63,
@@ -2105,132 +2127,13 @@ impl LoweringContext {
                                 dst.0
                             ));
                             format!("%sha{}", dst.0)
-                        } else if !unsigned
-                            && matches!(op, BinOp::Div | BinOp::Mod)
-                            && ity != "i1"
-                            && !self.const_i64_map.get(rhs).is_some_and(|&v| {
-                                // elide only if the divisor AS `ity` is not -1/0
-                                let n = if ity == "i32" { v as i32 as i64 } else { v };
-                                n != -1 && n != 0
-                            })
-                        {
-                            // Signed narrow div/rem determinism — INT_MIN/-1 AND
-                            // divisor-0, the same two x86-#DE-vs-AArch64 divergences
-                            // closed for i64. Since W2-trap a zero divisor exits
-                            // with MIND_DIV_TRAP_EXIT_CODE; MIN/-1 keeps the
-                            // divisor-1 result (see the guard call below).
-                            // Elided for a constant divisor (as `ity`) not -1 or 0.
-                            // INT_MIN(ity) built as 1<<(w-1). Unsigned narrow div has
-                            // no INT_MIN/-1 case but IS routed (this arm is
-                            // signed-only) — its div-by-zero is the unsigned guard
-                            // branch immediately below.
-                            let wb = match ity {
-                                "i64" => 63,
-                                _ => 31,
-                            };
-                            self.emit_line(&format!(
-                                "    %done{0} = arith.constant 1 : {ity}",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %dsix{0} = arith.constant {wb} : {ity}",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %dmin{0} = arith.shli %done{0}, %dsix{0} : {ity}",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %dn1{0} = arith.constant -1 : {ity}",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %dzc{0} = arith.constant 0 : {ity}",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %dism{0} = arith.cmpi \"eq\", {lhs_ref}, %dmin{0} : {ity}",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %disn{0} = arith.cmpi \"eq\", {rhs_ref}, %dn1{0} : {ity}",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %dovf{0} = arith.andi %dism{0}, %disn{0} : i1",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %disz{0} = arith.cmpi \"eq\", {rhs_ref}, %dzc{0} : {ity}",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %dsub{0} = arith.ori %dovf{0}, %disz{0} : i1",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %dsf{0} = arith.select %dsub{0}, %done{0}, {rhs_ref} : {ity}",
-                                dst.0
-                            ));
-                            // W2-trap: zero traps; narrow MIN/-1 keeps the divisor-1
-                            // result, as the native backend does (div_trap.rs).
-                            self.emit_div_trap_guard(&format!("%disz{}", dst.0));
-                            div_zero_guard = Some(format!("%disz{}", dst.0));
-                            format!("%dsf{}", dst.0)
-                        } else if unsigned
-                            && matches!(op, BinOp::Div | BinOp::Mod)
-                            && ity != "i1"
-                            && self.const_i64_map.get(rhs).is_none_or(|&v| {
-                                (if ity == "i32" { v as i32 as i64 } else { v }) == 0
-                            })
-                        {
-                            // Unsigned narrow div/rem determinism — divisor-0.
-                            // x86 `divl`/`divq` raise #DE on a zero divisor
-                            // (SIGFPE / process crash), while AArch64 `udiv`
-                            // returns 0 with no trap — a cross-substrate
-                            // divergence and a crash where the deterministic
-                            // contract is the W2 division trap (div_trap.rs); the
-                            // divisor is still substituted with 1 (never UB).
-                            // Unsigned division has NO INT_MIN/-1 overflow case,
-                            // so unlike the signed arm this only guards zero.
-                            // Elided for a constant divisor nonzero as an `ity`.
-                            // Gated; an i64-only program never reaches this arm,
-                            // so keystone/canary bytes are unchanged.
-                            self.emit_line(&format!(
-                                "    %udone{0} = arith.constant 1 : {ity}",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %udzc{0} = arith.constant 0 : {ity}",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %udisz{0} = arith.cmpi \"eq\", {rhs_ref}, %udzc{0} : {ity}",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %udsf{0} = arith.select %udisz{0}, %udone{0}, {rhs_ref} : {ity}",
-                                dst.0
-                            ));
-                            self.emit_div_trap_guard(&format!("%udisz{}", dst.0));
-                            div_zero_guard = Some(format!("%udisz{}", dst.0));
-                            format!("%udsf{}", dst.0)
                         } else {
                             rhs_ref
                         };
-                        if let Some(disz) = &div_zero_guard {
-                            self.emit_line(&format!(
-                                "    %ddt{0} = {1} {2}, {3} : {4}",
-                                dst.0, mlir_op, lhs_ref, rhs_ref, ity
-                            ));
-                            self.emit_line(&format!(
-                                "    %ddz{0} = arith.constant 0 : {ity}",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %{0} = arith.select {1}, %ddz{0}, %ddt{0} : {ity}",
-                                dst.0, disz
-                            ));
+                        if matches!(op, BinOp::Div | BinOp::Mod) {
+                            let known = self.const_i64_map.get(rhs).copied();
+                            let sides = (lhs_ref.as_str(), rhs_ref.as_str(), known);
+                            self.emit_int_division(dst.0, &mlir_op, sides, ity, unsigned);
                         } else {
                             self.emit_line(&format!(
                                 "    %{} = {} {}, {} : {}",
@@ -2378,144 +2281,24 @@ impl LoweringContext {
                                 }
                             }
                         };
-                        // Shift-count determinism (pure-i64 arm): a count >= 64 is
-                        // poison in MLIR/LLVM and lowers divergently across substrates
-                        // (x86 masks mod-64, AArch64 zeroes). Mask to 63 so every count
-                        // is in-range and byte-identical everywhere. In-range counts are
-                        // unchanged (mask is a no-op), so the keystone + canary bytes are
-                        // untouched; non-shift i64 ops never enter this branch.
-                        // `BinOp::Shl`/`Shr` are std-surface-gated variants, so the
-                        // shift predicate is const-false without that feature (this
-                        // `_` arm itself is NOT feature-gated — `mlir-lowering` alone
-                        // compiles it, where the variants do not exist).
-                        #[cfg(feature = "std-surface")]
-                        let is_shift = matches!(op, BinOp::Shl | BinOp::Shr);
-                        #[cfg(not(feature = "std-surface"))]
-                        let is_shift = false;
-                        // Set by the div guards to the i1 "divisor == 0" flag
-                        // (that path traps first; see emit_div_trap_guard).
-                        let mut div_zero_guard: Option<String> = None;
-                        let rhs_ref = if is_shift {
+                        let rhs_ref = self.shift_count(*op, *dst, rhs_base);
+                        // `-x` of a float that is still the bits of its slot (the payload
+                        // of an `Option` or a `Result`): change the sign bit. A float use
+                        // of the result stays refused by `mlir-opt`.
+                        let negates = matches!(op, BinOp::Sub) && self.neg_zeros.contains(lhs);
+                        let (mlir_op, lhs_ref) = if negates {
                             self.emit_line(&format!(
-                                "    %shm{0} = arith.constant 63 : i64",
+                                "    %fnm{0} = arith.constant -9223372036854775808 : i64",
                                 dst.0
                             ));
-                            self.emit_line(&format!(
-                                "    %sha{0} = arith.andi {1}, %shm{0} : i64",
-                                dst.0, rhs_base
-                            ));
-                            format!("%sha{}", dst.0)
-                        } else if u64_unsigned
-                            && matches!(op, BinOp::Div | BinOp::Mod)
-                            && self.const_i64_map.get(rhs).is_none_or(|&v| v == 0)
-                        {
-                            // Unsigned i64 (u64) div/rem determinism — divisor-0
-                            // ONLY (issue #99). x86 `divq` raises #DE (SIGFPE) on a
-                            // zero divisor while AArch64 `udiv` returns 0 — a
-                            // cross-substrate divergence + a crash where the
-                            // deterministic contract (matching the signed i64 and
-                            // narrow arms) is the W2 division trap (div_trap.rs);
-                            // divisor 1 is still substituted (never UB). Unsigned
-                            // division has NO INT_MIN/-1 overflow case, so unlike the
-                            // signed arm below this guards zero only. Elided for a
-                            // constant divisor known nonzero. Gated; an i64-only
-                            // program never constructs a `ScalarU64`, so this arm
-                            // never fires and keystone/canary bytes are unchanged.
-                            self.emit_line(&format!(
-                                "    %udone{0} = arith.constant 1 : i64",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %udzc{0} = arith.constant 0 : i64",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %udisz{0} = arith.cmpi \"eq\", {1}, %udzc{0} : i64",
-                                dst.0, rhs_base
-                            ));
-                            self.emit_line(&format!(
-                                "    %udsf{0} = arith.select %udisz{0}, %udone{0}, {1} : i64",
-                                dst.0, rhs_base
-                            ));
-                            self.emit_div_trap_guard(&format!("%udisz{}", dst.0));
-                            div_zero_guard = Some(format!("%udisz{}", dst.0));
-                            format!("%udsf{}", dst.0)
-                        } else if matches!(op, BinOp::Div | BinOp::Mod)
-                            && !self
-                                .const_i64_map
-                                .get(rhs)
-                                .is_some_and(|&v| v != -1 && v != 0)
-                        {
-                            // Signed i64 div/rem determinism — two cross-substrate
-                            // divergences, both closed here, both elided when the
-                            // divisor is a proven constant that is neither -1 nor 0
-                            // (`x / 2` keeps its tight single-op lowering):
-                            //   * INT_MIN / -1: the true quotient INT_MAX+1 is
-                            //     unrepresentable, so x86 `idiv` raises #DE (SIGFPE)
-                            //     while AArch64 `sdiv` returns INT_MIN.
-                            //   * divisor == 0: x86 `idiv` raises #DE while AArch64
-                            //     `sdiv` returns 0.
-                            // W2-trap: EITHER case traps (div_trap.rs) before the
-                            // division; divisor 1 is still substituted (never UB).
-                            // INT_MIN built as 1<<63 (most-negative-literal edge).
-                            self.emit_line(&format!(
-                                "    %done{0} = arith.constant 1 : i64",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %dsix{0} = arith.constant 63 : i64",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %dmin{0} = arith.shli %done{0}, %dsix{0} : i64",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %dn1{0} = arith.constant -1 : i64",
-                                dst.0
-                            ));
-                            self.emit_line(&format!("    %dzc{0} = arith.constant 0 : i64", dst.0));
-                            self.emit_line(&format!(
-                                "    %dism{0} = arith.cmpi \"eq\", {1}, %dmin{0} : i64",
-                                dst.0, lhs_ref
-                            ));
-                            self.emit_line(&format!(
-                                "    %disn{0} = arith.cmpi \"eq\", {1}, %dn1{0} : i64",
-                                dst.0, rhs_base
-                            ));
-                            self.emit_line(&format!(
-                                "    %dovf{0} = arith.andi %dism{0}, %disn{0} : i1",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %disz{0} = arith.cmpi \"eq\", {1}, %dzc{0} : i64",
-                                dst.0, rhs_base
-                            ));
-                            self.emit_line(&format!(
-                                "    %dsub{0} = arith.ori %dovf{0}, %disz{0} : i1",
-                                dst.0
-                            ));
-                            self.emit_line(&format!(
-                                "    %dsf{0} = arith.select %dsub{0}, %done{0}, {1} : i64",
-                                dst.0, rhs_base
-                            ));
-                            self.emit_div_trap_guard(&format!("%dsub{}", dst.0));
-                            div_zero_guard = Some(format!("%disz{}", dst.0));
-                            format!("%dsf{}", dst.0)
+                            ("arith.xori", format!("%fnm{}", dst.0))
                         } else {
-                            rhs_base.clone()
+                            (mlir_op, lhs_ref)
                         };
-                        if let Some(disz) = &div_zero_guard {
-                            // Select 0 for a zero divisor (that path already trapped).
-                            self.emit_line(&format!(
-                                "    %ddt{0} = {1} {2}, {3} : i64",
-                                dst.0, mlir_op, lhs_ref, rhs_ref
-                            ));
-                            self.emit_line(&format!("    %ddz{0} = arith.constant 0 : i64", dst.0));
-                            self.emit_line(&format!(
-                                "    %{0} = arith.select {1}, %ddz{0}, %ddt{0} : i64",
-                                dst.0, disz
-                            ));
+                        if matches!(op, BinOp::Div | BinOp::Mod) {
+                            let known = self.const_i64_map.get(rhs).copied();
+                            let sides = (lhs_ref.as_str(), rhs_ref.as_str(), known);
+                            self.emit_int_division(dst.0, mlir_op, sides, "i64", u64_unsigned);
                         } else {
                             self.emit_line(&format!(
                                 "    %{} = {} {}, {} : i64",
@@ -3276,6 +3059,7 @@ impl LoweringContext {
                                 self.values.insert(*dst, ValueKind::ScalarU64);
                             }
                         }
+                        Some(ValueKind::ScalarBool) => self.bool_as_number(*dst, src, unsigned),
                         // Integer / pointer / unregistered source: IDENTITY. Emit
                         // a same-type `arith.bitcast` (mlir-opt folds it to the
                         // operand). `__mind_conv_i64` carries the SOURCE's exact
@@ -3606,6 +3390,10 @@ impl LoweringContext {
                         .unwrap_or_else(|| "i64".to_string());
                     let mut arg_refs: Vec<String> = Vec::with_capacity(args.len());
                     for (i, a) in args.iter().enumerate() {
+                        if let Some(one) = self.slot_argument(name, *dst, i, *a) {
+                            arg_refs.push(one);
+                            continue;
+                        }
                         let target = param_tys[i].as_str();
                         let phys = if self.i1_values.contains(a) {
                             "i1"
@@ -3634,6 +3422,7 @@ impl LoweringContext {
                             ("i1", _) => "arith.extui",
                             // The declared width governs: an f64 into `f32` is `as f32`.
                             ("f64", "f32") => "arith.truncf",
+                            ("f32", "f64") => "arith.extf",
                             // float<->int or another pairing: loud at mlir-opt.
                             _ => "",
                         };
@@ -3649,7 +3438,7 @@ impl LoweringContext {
                     }
                     self.emit_line(&format!(
                         "    %{} = func.call @{}({}) : ({}) -> {}",
-                        dst.0,
+                        self.call_result_name(name, *dst),
                         name,
                         arg_refs.join(", "),
                         param_tys.join(", "),
@@ -3671,6 +3460,7 @@ impl LoweringContext {
                     // names) today, so no existing `__mind_` call registers a float
                     // here — this only guards future additions.
                     self.register_call_result(name, *dst, ret_kind)?;
+                    self.widen_result(name, *dst);
                     self.extern_calls.insert((name.clone(), args.len()));
                 }
             }
@@ -3688,20 +3478,19 @@ impl LoweringContext {
                 ..
             } => {
                 let mut sub = LoweringContext::new();
-                // RFC 0010 Phase A: inherit extern_c_fns so that any
-                // `llvm.call` emitted inside a user fn body resolves
-                // correctly against the module-level extern declarations.
+                // RFC 0010 Phase A: an `llvm.call` in the body resolves against the
+                // module-level extern declarations.
                 sub.extern_c_fns = self.extern_c_fns.clone();
-                // RFC 0012 §5.1 + NARROW-INT ABI: share the signatures, the
-                // signedness-preserving param kinds and the callee return kinds,
-                // so calls and nested definitions in this body keep their types.
+                // RFC 0012 §5.1 + NARROW-INT ABI: shared tables, so calls and nested
+                // definitions in this body keep their types.
                 sub.fn_signatures = Rc::clone(&self.fn_signatures);
+                sub.byte_index = self.byte_index.of(name);
                 sub.fn_param_kinds = Rc::clone(&self.fn_param_kinds);
                 sub.fn_ret_kind = Rc::clone(&self.fn_ret_kind);
-                // RFC 0012 §5.1 — recover this fn's declared param / return ABI
-                // types. Default to all-i64 (legacy ABI) when no signature was
-                // recorded (e.g. an IR built directly, not via `lower_to_ir`),
-                // so existing i64 functions lower byte-identically.
+                sub.narrow_arrays = self.narrow_arrays.clone();
+                sub.sealed = Rc::clone(&self.sealed);
+                // RFC 0012 §5.1: the declared param / return ABI types, all-i64 when no
+                // signature was recorded (an IR built directly).
                 let sig = self.fn_signatures.get(name);
                 let param_abi: Vec<&str> = match sig {
                     Some((p, _)) => params
@@ -3712,20 +3501,14 @@ impl LoweringContext {
                     None => params.iter().map(|_| "i64").collect(),
                 };
                 let ret_abi: &str = sig.and_then(|(_, r)| r.as_deref()).unwrap_or("i64");
-                // NARROW-INT ABI: record the declared return slot so the
-                // explicit `Instr::Return` arm can reconcile a returned value's
-                // real SSA width with it (trunci an i64 into an `-> i32` result,
-                // extsi/extui a narrow value into an `-> i64` result). No-op for
-                // i64-only fns (`ret_abi == "i64"`), so lowering stays identical.
+                // NARROW-INT ABI: `Instr::Return` reconciles a returned value's real
+                // width with this slot. A no-op for i64-only fns.
                 sub.fn_ret_abi = Some(ret_abi.into());
-                // Seed each parameter's `ValueKind`. Prefer the signedness-
-                // preserving `fn_param_kinds` table (so `u32` seeds `ScalarU32`,
-                // distinct from `i32`/`ScalarI32`, and `bool` seeds `ScalarBool`);
-                // fall back to the ABI-string mapping when no kind table entry
-                // exists (e.g. an IR built directly, not via `lower_to_ir`). The
-                // string fallback only knows f64/f32/i64 — identical to before for
-                // those — so an i64-only module seeds byte-identically either way.
+                // Seed each parameter's `ValueKind` from the signedness-preserving
+                // `fn_param_kinds` (`u32` is `ScalarU32`, `bool` is `ScalarBool`), else
+                // from the ABI string, which knows only f64/f32/i64.
                 let param_kinds = self.fn_param_kinds.get(name);
+                let (sealed, mut sig_args) = (self.sealed.contains(name), Vec::new());
                 for (i, ((_pname, pid), abi)) in params.iter().zip(param_abi.iter()).enumerate() {
                     let kind = match param_kinds.and_then(|pk| pk.get(i)) {
                         Some(k) => k.clone(),
@@ -3735,15 +3518,12 @@ impl LoweringContext {
                             _ => ValueKind::ScalarI64,
                         },
                     };
+                    sig_args.push(sub.entry_param(sealed, *pid, abi, &kind));
                     sub.values.insert(*pid, kind);
                 }
+                sub.array_params(name, params, &mut sig_args);
                 sub.emit_instr_list(body)?;
 
-                let sig_args: Vec<String> = params
-                    .iter()
-                    .zip(param_abi.iter())
-                    .map(|((_, pid), abi)| format!("%{}: {}", pid.0, abi))
-                    .collect();
                 let mut fn_text = String::new();
                 fn_text.push_str(&format!(
                     "  func.func @{}({}) -> {} {{\n",
@@ -3792,6 +3572,9 @@ impl LoweringContext {
                         // from the value kind). Otherwise the value already
                         // matches the declared ABI (`f64`/`f32`/`i64`/`i32`) and
                         // is returned as-is — byte-identical for i64-only fns.
+                        Some(rid) if sub.narrows_result(*rid) => {
+                            fn_text.push_str(&sub.tail_tensor(*rid)?);
+                        }
                         Some(rid) => {
                             let val_ty = match sub.values.get(rid) {
                                 Some(ValueKind::ScalarF64) => "f64",
@@ -3865,75 +3648,17 @@ impl LoweringContext {
                 self.needs_pthread |= sub.needs_pthread;
                 self.needs_malloc |= sub.needs_malloc;
             }
-            // P0d: function parameters bind a ValueId to the i64 ABI; the
-            // value is named in the enclosing `func.func` signature so we
-            // do not emit anything for the Param itself. Gated.
-            //
-            // RFC 0012 §5.1: the FnDef arm pre-seeds each param's `ValueKind`
-            // from its declared ABI type (so an `f64`/`f32` param dispatches to
-            // float arith). Only fall back to the i64 ABI when no kind was
-            // recorded — never clobber a pre-seeded float kind.
+            // P0d: a parameter is named in the `func.func` signature, so nothing is
+            // emitted for it. RFC 0012 §5.1: the FnDef arm pre-seeds its `ValueKind`
+            // from the declared type; the i64 ABI is only the fallback and never
+            // clobbers a float kind.
             #[cfg(feature = "std-surface")]
             Instr::Param { dst, .. } => {
                 self.values.entry(*dst).or_insert(ValueKind::ScalarI64);
             }
             // P0d: explicit `return %v : i64` inside a user fn body.
             #[cfg(feature = "std-surface")]
-            Instr::Return { value } => match value {
-                // A bare comparison result is `i1`; widen to the i64 ABI slot.
-                Some(v) if self.i1_values.contains(v) => {
-                    self.emit_line(&format!("    %bext{0} = arith.extui %{0} : i1 to i64", v.0));
-                    self.emit_line(&format!("    return %bext{} : i64", v.0));
-                }
-                // Tensor return: emit the value's real tensor type (the scalar
-                // narrow-int reconciliation below does not apply). The build
-                // pipeline's one-shot-bufferize{bufferize-function-boundaries}
-                // converts the by-value tensor boundary to a memref out-param at
-                // the C ABI. The fn's declared `-> tensor<..>` slot already matches
-                // (type_ann_to_abi_mlir), so this is well-typed.
-                Some(v) if matches!(self.values.get(v), Some(ValueKind::Tensor { .. })) => {
-                    let ty = mlir_type(self.values.get(v).expect("tensor kind present"))?;
-                    self.emit_line(&format!("    return %{} : {}", v.0, ty));
-                }
-                // RFC 0012 §5.1 + NARROW-INT ABI: return the value at its real
-                // ABI width (`f64`/`f32`, `i32`, else the i64 slot), then reconcile
-                // against the declared return slot (`fn_ret_abi`): the declared
-                // width governs, so an i64 value into `-> i32` is `arith.trunci`
-                // (exactly `as i32`), an f64 value into `-> f32` is `arith.truncf`
-                // (exactly `as f32`), and a narrow value into `-> i64` is
-                // `extsi`/`extui`-widened. i64 fns: the reconcile is a no-op.
-                Some(v) => {
-                    let val_ty = match self.values.get(v) {
-                        Some(ValueKind::ScalarF64) => "f64",
-                        Some(ValueKind::ScalarF32) => "f32",
-                        Some(ValueKind::ScalarI32) | Some(ValueKind::ScalarU32) => "i32",
-                        _ => "i64",
-                    };
-                    let ret = &*self.fn_ret_abi.clone().unwrap_or(val_ty.into());
-                    if (ret, val_ty) == ("i32", "i64") || (ret, val_ty) == ("f32", "f64") {
-                        let op = if ret == "f32" { "truncf" } else { "trunci" };
-                        self.emit_line(&format!(
-                            "    %nret{0} = arith.{op} %{0} : {val_ty} to {ret}",
-                            v.0
-                        ));
-                        self.emit_line(&format!("    return %nret{} : {ret}", v.0));
-                    } else if ret == "i64" && val_ty == "i32" {
-                        let ext = if matches!(self.values.get(v), Some(ValueKind::ScalarU32)) {
-                            "extui"
-                        } else {
-                            "extsi"
-                        };
-                        self.emit_line(&format!(
-                            "    %nret{0} = arith.{1} %{0} : i32 to i64",
-                            v.0, ext
-                        ));
-                        self.emit_line(&format!("    return %nret{} : i64", v.0));
-                    } else {
-                        self.emit_line(&format!("    return %{} : {}", v.0, val_ty));
-                    }
-                }
-                None => self.emit_line("    return"),
-            },
+            Instr::Return { value } => self.emit_return(value)?,
             // RFC 0005 Gap 1: `while cond { body }` — basic-block loop lowering.
             //
             // MLIR structure emitted (cf dialect):
@@ -4037,17 +3762,9 @@ impl LoweringContext {
                     });
                 }
 
-                // Per-slot MLIR type of each loop-carried value, looked up once
-                // from the pre-loop init value's ValueKind (invariant across the
-                // header/body/after blocks — same lookup that types the block-arg
-                // decls). Drives the typed cf.br/cf.cond_br operand lists so an
-                // f64/f32 loop carry emits `: f64`/`: f32` instead of a hardcoded
-                // i64. Narrow ints stay i64 (their ABI is i64-packed) ⇒ for an
-                // all-i64 loop this is byte-identical to the untyped fmt_block_args.
-                let loop_types: Vec<String> = loop_args
-                    .iter()
-                    .map(|a| loop_carry_mlir_type(self.values.get(&ValueId(a.init_id))))
-                    .collect();
+                // The type of each block argument. A carried `bool` is a number here.
+                let (loop_types, bools) =
+                    self.carry_types(loop_args.iter().map(|a| ValueId(a.init_id)));
 
                 // Build arg-triple slices consumed by substitute_ids.
                 let head_args: Vec<(usize, String, usize)> = loop_args
@@ -4085,7 +3802,7 @@ impl LoweringContext {
                             ));
                             format!("%wbw_{lbl}_{k}")
                         } else {
-                            format!("%{}", a.init_id)
+                            current(&self.loop_stack, Some(&a.name), ValueId(a.init_id))
                         };
                         init_items.push((v, (*t).to_string()));
                     }
@@ -4283,10 +4000,15 @@ impl LoweringContext {
                 {
                     body_sub.loop_stack = self.loop_stack.clone();
                     body_sub.loop_stack.push(LoopFrame {
+                        regions: self.open_regions,
                         lbl,
                         carried: loop_args
                             .iter()
-                            .map(|a| (a.name.clone(), a.init_id))
+                            .map(|a| Carried {
+                                name: a.name.clone(),
+                                init: a.init_id,
+                                arg: a.body_name.clone(),
+                            })
                             .collect(),
                     });
                 }
@@ -4304,6 +4026,8 @@ impl LoweringContext {
                 for ec in body_sub.extern_calls {
                     self.extern_calls.insert(ec);
                 }
+                #[cfg(feature = "std-surface")]
+                self.i1_values.extend(body_sub.i1_values);
 
                 // Back-edge: pass post-body values (computed in the body block
                 // using wbod_* args as inputs) back to the header.
@@ -4361,7 +4085,7 @@ impl LoweringContext {
                                     // Fresh computation in the body — pass directly.
                                     format!("%{}", a.post_id)
                                 };
-                                (v, (*t).to_string())
+                                (loop_names::wide(self, v), (*t).to_string())
                             })
                             .collect();
                         let back_pass = fmt_block_args_typed(&post_items);
@@ -4410,6 +4134,8 @@ impl LoweringContext {
                         self.values.insert(ValueId(a.exit_id), kind);
                     }
                 }
+                let bools = bools.into_iter().map(|id| (id, ValueKind::ScalarBool));
+                self.values.extend(bools);
             }
             // RFC 0005 Phase 6.2b Gap 2 — `const NAME: [i64; N] = [...]`
             // lowers to an MLIR `arith.constant` dense attribute that is
@@ -4720,7 +4446,7 @@ impl LoweringContext {
                         let name = format!("%sval{}", dst.0);
                         self.canonical_float(Place::ArrayStore, *value, ty, name)
                     }
-                    None => value.to_string(),
+                    None => self.array_cell(*dst, *value, elem),
                 };
                 self.emit_line(&format!(
                     "  {0} = tensor.insert {1} into {2}[%sidx{3}] : tensor<{4}x{elem}>",
@@ -4963,8 +4689,8 @@ impl LoweringContext {
                 else_instrs,
                 else_result,
                 dst,
+                branch_bindings,
                 merges,
-                ..
             } => {
                 // Use `dst.0` (the unique SSA id of the result value) as the
                 // label suffix instead of `instr_index`.  `instr_index` resets
@@ -4982,6 +4708,7 @@ impl LoweringContext {
                 // declaration of the same symbol (RFC 0010).
                 cond_sub.extern_c_fns = self.extern_c_fns.clone();
                 self.inherit_fn_abi(&mut cond_sub);
+                cond_sub.loop_stack = self.loop_stack.clone();
                 // Thread the function-global while-label counter so any nested
                 // loop in the if-condition gets a unique label.
                 cond_sub.while_label = self.while_label;
@@ -5173,9 +4900,10 @@ impl LoweringContext {
                 let mut col_else: Vec<String> = vec![format!("%{}", else_result.0)];
                 let mut col_kind: Vec<ValueKind> = Vec::new();
                 let mut merge_targets: Vec<ValueId> = vec![*dst];
-                for (merge_id, then_val, else_val) in merges.iter() {
-                    col_then.push(format!("%{}", then_val.0));
-                    col_else.push(format!("%{}", else_val.0));
+                for (at, (merge_id, then_val, else_val)) in merges.iter().enumerate() {
+                    let name = branch_bindings.get(at).map(|(name, _)| name.as_str());
+                    col_then.push(current(&self.loop_stack, name, *then_val));
+                    col_else.push(current(&self.loop_stack, name, *else_val));
                     merge_targets.push(*merge_id);
                 }
                 // Resolve kind for the if-value column.
@@ -5364,9 +5092,9 @@ impl LoweringContext {
             //   <body instructions, with __mind_region_track after each alloc>
             //   func.call @__mind_region_exit()  : () -> i64
             //
-            // Every `func.call @__mind_alloc` in the body is immediately
-            // followed by `func.call @__mind_region_track(%ptr)` to register
-            // the allocation with the active region frame.
+            // An alloc call of the body that `region_records::freed` names is
+            // followed by `func.call @__mind_region_track(%ptr)`, which gives
+            // the allocation to the active region frame.
             //
             // Gated to `std-surface`.
             #[cfg(feature = "std-surface")]
@@ -5397,6 +5125,10 @@ impl LoweringContext {
                 self.values.insert(*enter_id, ValueKind::ScalarI64);
 
                 // Lower body instructions; wrap alloc calls with track.
+                let carried = self.loop_stack.last().into_iter();
+                let carried = carried.flat_map(|frame| &frame.carried);
+                let carried = carried.map(|slot| slot.name.as_str()).collect();
+                let alloc_ids = super::region_records::freed(body, alloc_ids, *result, carried);
                 let mut body_sub = LoweringContext::new();
                 // Inherit extern "C" signatures so calls to them inside this
                 // nested construct emit `llvm.call` consistently (not
@@ -5404,6 +5136,7 @@ impl LoweringContext {
                 // declaration of the same symbol (RFC 0010).
                 body_sub.extern_c_fns = self.extern_c_fns.clone();
                 self.inherit_fn_abi(&mut body_sub);
+                body_sub.open_regions += 1;
                 // Thread the function-global while-label counter into the
                 // region body so nested loops get unique labels.
                 body_sub.while_label = self.while_label;
@@ -5419,8 +5152,10 @@ impl LoweringContext {
                 }
                 for (idx, bi) in body.iter().enumerate() {
                     body_sub.emit_instr(idx, bi)?;
-                    // After an alloc call (`__mind_alloc`, or the checked record
-                    // alloc), emit a track call whose dst is unique per region.
+                    if instr_is_block_terminator(bi) {
+                        break;
+                    }
+                    // After an alloc call, emit a track call of its own.
                     if let Instr::Call {
                         dst: alloc_dst,
                         name,
@@ -5430,17 +5165,11 @@ impl LoweringContext {
                         if (name == "__mind_alloc" || name == "__mind_alloc_checked")
                             && alloc_ids.contains(alloc_dst)
                         {
-                            // Combine alloc_dst and enter_id to get a unique
-                            // key that won't collide with other instructions
-                            // or other region levels.
-                            let track_dst =
-                                ValueId(enter_id.0.wrapping_add(alloc_dst.0).wrapping_add(idx + 1));
+                            // No name for the result: each number is one of the IR.
                             body_sub.emit_line(&format!(
-                                "    %{} = func.call @__mind_region_track(%{}) \
-                                 : (i64) -> i64",
-                                track_dst.0, alloc_dst.0
+                                "    func.call @__mind_region_track(%{}) : (i64) -> i64",
+                                alloc_dst.0
                             ));
-                            body_sub.values.insert(track_dst, ValueKind::ScalarI64);
                         }
                     }
                 }
@@ -5451,6 +5180,11 @@ impl LoweringContext {
                 }
                 for ec in body_sub.extern_calls {
                     self.extern_calls.insert(ec);
+                }
+
+                // A jump ended the frame and the block already (`region_frames`).
+                if instr_is_block_terminator(instr) {
+                    return Ok(());
                 }
 
                 // Exit: free the region frame's allocations. Use the globally
@@ -5465,41 +5199,11 @@ impl LoweringContext {
                 // body sub-context. Ensure the parent sees it.
                 self.values.insert(*result, ValueKind::ScalarI64);
             }
-            // break / continue — branch to the innermost enclosing loop's
-            // ^while_after / ^while_header, forwarding each loop-carried var's
-            // CURRENT value (by name from the `live` snapshot; falling back to
-            // the loop init, which `substitute_ids` maps to the body block-arg =
-            // this iteration's incoming value). cf.br is a terminator; the body
-            // lowering never emits anything after a break/continue statement.
+            // break / continue — see `region_frames`.
             #[cfg(feature = "std-surface")]
-            Instr::Break { live } | Instr::Continue { live } => {
-                let frame = self.loop_stack.last().cloned().ok_or_else(|| {
-                    MlirLowerError::UnsupportedOp {
-                        instr_index,
-                        op: "break/continue outside a loop".to_string(),
-                    }
-                })?;
-                let live_map: std::collections::HashMap<&str, usize> =
-                    live.iter().map(|(n, v)| (n.as_str(), v.0)).collect();
-                let args: Vec<String> = frame
-                    .carried
-                    .iter()
-                    .map(|(name, init_id)| {
-                        let id = live_map.get(name.as_str()).copied().unwrap_or(*init_id);
-                        format!("%{id}")
-                    })
-                    .collect();
-                let arg_pass = fmt_block_args(&args);
-                let target = if matches!(instr, Instr::Break { .. }) {
-                    "after"
-                } else {
-                    "header"
-                };
-                self.emit_line(&format!(
-                    "    cf.br ^while_{target}_{}{arg_pass}",
-                    frame.lbl
-                ));
-            }
+            Instr::Break { live } => self.jump_in_a_loop(instr_index, "after", live)?,
+            #[cfg(feature = "std-surface")]
+            Instr::Continue { live } => self.jump_in_a_loop(instr_index, "header", live)?,
             _ => {
                 return Err(MlirLowerError::UnsupportedOp {
                     instr_index,
@@ -10862,12 +10566,21 @@ pub fn lower_ir_to_mlir_with_entry(
     unit: impl Into<Unit>,
 ) -> Result<MlirModule, MlirLowerError> {
     let unit = unit.into();
+    #[cfg(feature = "std-surface")]
+    let owned = super::str_records::own_records(module);
+    #[cfg(feature = "std-surface")]
+    let module = owned.as_ref();
     let mut ctx = LoweringContext::new();
 
     // RFC 0012 §5.1 — pre-resolve every fn's ABI signature (declared param /
     // return types) to MLIR type strings so the `Instr::FnDef` arm can type the
     // `func.func` slots and seed float param `ValueKind`s. i64-only modules
     // record all-`i64` here, so their lowered text is byte-identical.
+    #[cfg(feature = "std-surface")]
+    {
+        ctx.byte_index = byte_index::ByteAccesses::of_module(module);
+        ctx.narrow_arrays = narrow_array::of_module(module);
+    }
     #[cfg(feature = "std-surface")]
     for (name, (param_types, ret_type)) in &module.fn_signatures {
         let params: Vec<String> = param_types.iter().map(type_ann_to_abi_mlir).collect();
@@ -10891,7 +10604,14 @@ pub fn lower_ir_to_mlir_with_entry(
         Rc::make_mut(&mut ctx.fn_ret_kind).insert(name.clone(), ret_kind);
     }
 
+    #[cfg(feature = "std-surface")]
+    ctx.seal(module, unit);
+
     for (idx, instr) in module.instrs.iter().enumerate() {
+        #[cfg(feature = "std-surface")]
+        if script_entry::unwritten(&mut ctx, module, unit, instr) {
+            continue;
+        }
         ctx.emit_instr(idx, instr)?;
     }
 
@@ -11064,35 +10784,17 @@ pub fn lower_ir_to_mlir_with_entry(
     // hard dup-`@main` error, so nothing relies on it — upgrade path: fail loud on
     // the ambiguous combination rather than silently preferring `fn main`.
     //
-    // deferred: this synthetic entry is named `@main`, so for a script-style
-    // module it IS the C entry point the runtime start-up calls as
-    // `int main(int, char**, char**)` — but `ret_types` carries ONE slot per
-    // top-level statement, and the SysV return classification changes with the
-    // slot count. Measured on a stock `--backend mlir` binary (pristine
-    // f2a2d87d, straight-line `let v1 = 1 / let v2 = 2 / let v3 = 3 / 40`, i.e.
-    // NO control flow involved):
-    //   1 slot  -> rax                                  runs, exit = the value
-    //   2 slots -> rax,rdx        3 slots -> rax,rdx,rcx  runs, exit = FIRST slot
-    //   >=4 slots -> sret: `main` becomes
-    //       `mov %rdi,%rax ; vmovups %ymm0,(%rdi) ; ret`
-    //     and the start-up passes `rdi = argc = 1`, so the entry stores the
-    //     result tuple to address 1 -> SIGSEGV before a single statement is
-    //     observable.
-    // Two defects, both PRE-EXISTING and independent of any one construct: the
-    // program's value is the TRAILING expression but the exit code reports the
-    // FIRST slot, and a 4-statement script cannot run at all. Not fixed here
-    // because collapsing the entry to a single result changes the emitted MLIR
-    // for every script-style module — i.e. artifact bytes — which is a
-    // cross-substrate canary re-bless, not a local fix. Upgrade path: keep the
-    // N-slot tuple as an internal symbol and emit a separate single-result
-    // `@main` shim that returns the LAST slot, so the entry ABI stops depending
-    // on the statement count; land it with the byte-identity canaries re-derived
-    // in the same change.
+    // deferred: with two or three top-level values the exit code is the FIRST
+    // one, not the value of the program; kept, since changing it changes the
+    // bytes of programs that run today. Four or more: see `script_entry`.
     #[cfg(feature = "std-surface")]
     let has_user_main = ctx.defined_fns.contains("main");
     #[cfg(not(feature = "std-surface"))]
     let has_user_main = false;
     if !has_user_main && unit != Unit::Library {
+        if unit == Unit::Executable {
+            script_entry::one_result(&mut ctx.body, &mut ret_types);
+        }
         if ret_types.is_empty() {
             out.push_str("  func.func @main() -> () {\n");
         } else {
@@ -11638,3 +11340,8 @@ fn known_dim(dim: &ShapeDim) -> Option<usize> {
 mod id_subst;
 #[cfg(feature = "std-surface")]
 use id_subst::{substitute_ids, substitute_single_id};
+#[cfg(feature = "std-surface")]
+#[path = "loop_names.rs"]
+mod loop_names;
+#[cfg(feature = "std-surface")]
+use loop_names::{Carried, LoopFrame, current};

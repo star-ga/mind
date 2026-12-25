@@ -24,7 +24,7 @@ control/match_enum_unit	accept	accept	20		-	grammar-syntax.ebnf:203-204 MatchExp
 control/match_int_literal	reject	reject	-	-	-	grammar-syntax.ebnf:114-122,204 (Pattern excludes literals)	match integer literal pattern
 control/match_nested_tuple	accept	accept	6		-	grammar-syntax.ebnf:120-121 (PatternList of Pattern)	nested tuple pattern
 control/match_payload_wild	accept	accept	1		-	grammar-syntax.ebnf:122 WildcardPattern, 203-204 MatchExpression; types.md:279-281 (variant pattern spellings)	enum payload wildcard pattern
-control/match_struct	reject	reject	-	-	-	grammar-syntax.ebnf:114-122 (no struct pattern)	struct pattern in a match arm (not in spec grammar)
+control/match_struct	accept	accept	0	-	-	language.md Patterns and match (RecordPattern)	struct pattern in a match arm
 control/match_tuple	accept	accept	3		-	grammar-syntax.ebnf:120 TuplePattern	tuple pattern
 control/match_wildcard	accept	accept	5		-	grammar-syntax.ebnf:122 WildcardPattern; errors.md:276 (first-match semantics)	match with a wildcard arm
 control/neg_expr_no_semi	reject	reject	-	-	-	grammar-syntax.ebnf:124 (Expression ";")	non-final expression statement without semicolon (negative)
@@ -32,7 +32,7 @@ control/neg_for_no_in	reject	reject	-	-	-	grammar-syntax.ebnf:208 ("in" required
 control/neg_if_no_block	reject	reject	-	-	-	grammar-syntax.ebnf:201 (Block required)	if without block (negative)
 control/neg_let_literal_pat	reject	reject	-	-	-	grammar-syntax.ebnf:114-122 (Pattern is identifier/tuple/wildcard only)	let with literal pattern (negative)
 control/neg_let_no_init	reject	reject	-	-	-	grammar-syntax.ebnf:112 ("=" Expression required)	let without initializer (negative)
-control/neg_let_struct_pat	reject	reject	-	-	-	grammar-syntax.ebnf:114-122 (no struct pattern)	let with struct pattern (negative)
+control/neg_let_struct_pat	accept	accept	0		-	language.md Patterns and match (RecordPattern)	let with a record pattern
 control/neg_match_missing_comma	reject	reject	-	-	-	grammar-syntax.ebnf:204 (Expression "," / Block)	match arm without comma (negative)
 control/neg_while_no_block	reject	reject	-	-	-	grammar-syntax.ebnf:206 (Block required)	while without block (negative)
 control/return_bare	accept	accept	0		-	grammar-syntax.ebnf:126 [Expression] optional	bare return in unit function

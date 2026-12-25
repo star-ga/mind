@@ -38,7 +38,7 @@ For the formatter, edit `tools/fmt` or the parser that it uses, `tools/front`. T
 ```sh
 (
   for tool in front_check fmt fmt_check fmt_tool; do
-    (cd "tools/$tool" && mindc lock && sed -i '/^source_resolved/d' Mind.lock) || exit 1
+    (cd "tools/$tool" && mindc lock) || exit 1
   done
   cd tools/fmt &&
     mindc build --backend native --native-profile bounded --release --emit binary --out ../mind/fmt.elf &&
@@ -47,8 +47,8 @@ For the formatter, edit `tools/fmt` or the parser that it uses, `tools/front`. T
 ```
 
 It writes the hashes of the changed sources into the `Mind.lock` files, writes the image and prints its row. Put the row
-into `tools/mind/MANIFEST.txt` and build `mindc` again. The line `source_resolved` that `mindc lock` adds names a folder
-of your machine, so the command removes it. The hash of a project covers its `Mind.lock`, so the order of the four counts.
+into `tools/mind/MANIFEST.txt` and build `mindc` again. The hash of a project covers its `Mind.lock`, so the order of the
+four counts.
 
 A change of the native compiler that gives other code for a tool needs the same step.
 
@@ -81,21 +81,39 @@ than the tool.
 ## A tool that is a command
 
 `tools/fmt` does all of `mindc fmt`: it finds, reads and writes the files. `mindc` reads the command line and the indent
-width of `Mind.toml`, and starts the tool one time for all files. The tool has the stdout, stderr and current folder of
-`mindc`. It gets the paths on its stdin, each with a 0 byte after it, so their length has no limit of its own. With
-`--stdin` it has the stdin of `mindc`. Its environment is empty. The exit status of `mindc fmt` is the exit status of the tool: 0, 1 or 2.
+width of `Mind.toml`, and starts the tool one time for all files. The tool has the current folder of `mindc`. It gets the
+paths on its stdin, each with a 0 byte after it, so their length has no limit of its own. With `--stdin` it gets the text
+that `mindc` read from its stdin. Its environment is empty. An exit status 0, 1 or 2 of the tool is its answer: `mindc`
+then prints the stdout and the stderr of the tool, and `mindc fmt` ends with that status. An output that cannot be
+written is an error with exit status 1.
 
-- **A start that fails is an error.** `mindc` prints `error[fmt]`, the name of the image and the reason, and the exit
-  status is 1. It never uses the formatter in Rust in its place. No file changes and stdout is empty.
-- **A tool that a signal ends is an error too**, and so is each other exit status. The text says that some files can be
-  not done.
+- **When the tool cannot start, the formatter in Rust does the whole run.** Examples are a system that refuses the
+  memory file with a `TMPDIR` that is missing or does not permit a start, and a memory limit. `mindc` prints one line:
+  `warning[fmt]`, the name of the image and the reason. The exit status and all other output are those of the formatter
+  in Rust.
+- **The same holds when a signal ends the tool or when it ends with another exit status**, as at a memory limit. A file
+  that the tool wrote before stays as it is, because a second format changes nothing. `mindc` drops what the tool
+  printed, so the output is one piece.
+- **When you stop the tool (SIGINT, SIGTERM, SIGHUP or SIGQUIT), the command ends** with `error[fmt]` and exit status 1.
+  Some files can be not done.
+- The formatter in Rust does not touch a file that has a `.NAME.fmt-keep` beside it either. It names both, with exit
+  status 1.
 - **No text is lost**, also when the tool is killed or the disk is full. See "A write of a file".
 - **When `mindc` ends, the tool ends.** The kernel does this, so a killed `mindc fmt` writes nothing more.
-- It has no time limit, because it can wait for a person at stdin.
+- It has no time limit, because it does the work of the whole command.
 - It can use only the system calls that `tests/mind_tool_seam/image.rs` names for it. No call starts a process or opens
   a connection.
 
-The formatter in Rust runs on the other systems, in a `mindc` with no `std-surface` feature, and in the compare mode.
+The formatter in Rust also runs on the other systems, in a `mindc` with no `std-surface` feature, and in the compare
+mode, where a tool that fails is an error. It does a whole run in which one source has a form that the parser in MIND
+does not read yet. There are two:
+
+- `invariant` as a name before a name and a `{`, as in `return invariant x { d: 1 }`. `mindc` asks the tool about the
+  sources with that word before the run, with one start for 100 files. No tracked file has the form, and a test holds
+  that number.
+- `return` with its value on a later line. `mindc` looks for the line itself.
+
+This goes away when the parser reads them.
 
 ## A write of a file
 
@@ -103,12 +121,21 @@ The formatter writes the complete new text to a new file beside the old one, `.m
 exists is stepped over, and before the rename the run checks that the name is still its own file. A run that is killed
 can leave such a file (`.mind-fmt.*.tmp`): no run removes it, and you can delete it when no `mindc fmt` runs. A rename puts it in place when
 that file has the owner and group of the old one. When it cannot (root on the file of another user, a file whose group
-would change), the formatter writes into the old file instead, after it synced the file beside it. Its owner, group, mode, second names (hard links) and
+would change), the formatter writes into the old file instead. Its owner, group, mode, second names (hard links) and
 extended attributes stay. The file beside it is then `.NAME.fmt-keep` and is removed at the end.
 
-A run that is killed during such a write leaves `.NAME.fmt-keep`. Either it or the source has the text in full: the
-source when the run ended before it opened the source, the kept file later. The next run does not format that file. It
-names both and exits with status 1. A write that fails puts the old text back. When the old file is not open for writing
+Such writes go in batches of at most 32 files or 16 MiB of text, because each wait for the disk is slow. A batch has
+five steps, and each step ends for all its files before the next one starts:
+
+1. Write the new texts to the files `.NAME.fmt-keep`.
+2. Sync each folder one time, and then these files.
+3. Write the new texts into the old files.
+4. Sync the old files.
+5. Remove the files `.NAME.fmt-keep`.
+
+A run that is killed during a batch leaves at most 32 files `.NAME.fmt-keep`. For each file, either it or the source has
+the text in full: the source when the run ended before it opened the source, the kept file later. The next run does not
+format a file with a kept text. It names both and exits with status 1. A write that fails puts the old text back. When the old file is not open for writing
 to you, the rename is used, and the file gets your owner and group. A file that would be written in place and has a name of more than 245 bytes is not written: there is no room for the
 name of the kept file, so the command says so and exits with status 1. No run removes a kept file that it did not make,
 also when it is equal to the source: move it or delete it.

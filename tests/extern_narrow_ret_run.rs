@@ -29,7 +29,7 @@
 #![cfg(all(unix, feature = "mlir-build", feature = "std-surface"))]
 
 mod common;
-use common::mindc_bin;
+use common::{legs, mindc_bin};
 
 use std::process::Command;
 
@@ -171,4 +171,21 @@ fn extern_narrow_return_sign_zero_extension() {
         String::from_utf8_lossy(&out.stderr),
     );
     println!("{}", String::from_utf8_lossy(&out.stdout));
+}
+
+/// The parameter of the function behind an `extern "C"` block is a name of that function: the
+/// check accepts the program and it ends with 7. The native back end has no lane for the block.
+#[test]
+fn a_parameter_behind_an_extern_block_resolves() {
+    let t = "extern_then_param";
+    let source = "extern \"C\" { fn r(a: i64) -> i64; }\n\
+        fn g(x: i64) -> i64 { return x; }\n\
+        fn main() -> i64 { return g(7); }\n";
+    let (status, text) = legs::check(t, "checked", source);
+    assert_eq!(status, 0, "{text}");
+    if let Some(status) = legs::mlir_exit(t, "mlir", source) {
+        assert_eq!(status, 7);
+    }
+    let refused = legs::Native::Refused("lane.extern.unknown_symbol".to_string());
+    assert_eq!(legs::native(t, "native", source), refused);
 }

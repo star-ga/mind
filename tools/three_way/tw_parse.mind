@@ -1,0 +1,391 @@
+// tools/three_way/tw_parse.mind — finds the answer of each row in what a program printed.
+//
+// Part of the three-way check; main.mind is the entry.
+
+import tw_mem;
+import tw_table;
+import tw_value;
+import tw_answer;
+
+// The number behind `@` of a marker line; -2 for `@end`, -1 for a line that is no marker.
+fn tw_marker(a: i64, n: i64) -> i64 {
+    if n < 2 {
+        return 0 - 1;
+    }
+    if tw_b(a, 0) != 64 {
+        return 0 - 1;
+    }
+    if tw_is(a, n, "@end") == 1 {
+        return 0 - 2;
+    }
+    if tw_int_ok(4, a + 1, n - 1) == 0 {
+        return 0 - 1;
+    }
+    return tw_num(a + 1, n - 1);
+}
+
+// `test rows::ID_test ... `: with it `mindc test` reports the test of a row.
+fn tw_test_line(b: i64, row: i64) -> i64 {
+    tw_put(b, "test rows::");
+    tw_add(b, tw_ca(row, 0), tw_cn(row, 0));
+    return tw_put(b, "_test ... ");
+}
+
+// 1 when the line is a report of `mindc test`: everything that the tests print is before it.
+fn tw_closing(a: i64, n: i64, tests: i64) -> i64 {
+    if tests == 0 {
+        return 0;
+    }
+    return tw_starts(a, n, "test rows::");
+}
+
+// Keeps what the row printed, byte for byte, and the answer that it is.
+fn tw_keep(row: i64, route: i64, a: i64, n: i64, tests: i64) -> i64 {
+    tw_sw(row, 23 + route, tw_of(a, n));
+    return tw_sw(row, 17 + route, tw_answer(tw_w(row, 16), a, n, tests));
+}
+
+// The status of a row that ended its program, and behind it what the row had printed before.
+pub fn tw_ended(row: i64, route: i64, answer: i64) -> i64 {
+    let text: i64 = tw_w(row, 23 + route);
+    if text != 0 {
+        if tw_w(text, 1) > 0 {
+            tw_put(answer, " after ");
+            let mut k: i64 = 0;
+            while k < tw_w(text, 1) {
+                tw_puttext(answer, tw_b(tw_w(text, 0), k));
+                k = k + 1;
+            }
+        }
+    }
+    return tw_sw(row, 17 + route, answer);
+}
+
+// Stores the answers of the rows from .. last-1 that `out` shows. Returns `last` when the end
+// was reached, else the row that was shown last, or from-1 when no row was shown.
+// A marker is an empty line end, `@N` and a line end, in a compiled program as in `mindc test`.
+// Exactly these bytes are taken away, so an empty line that a row prints is seen. A line that
+// looks like a marker and is not the next one is text of the row.
+pub fn tw_take(l: i64, route: i64, from: i64, last: i64, out: i64, tests: i64) -> i64 {
+    if out == 0 {
+        return from - 1;
+    }
+    let a: i64 = tw_w(out, 0);
+    let n: i64 = tw_w(out, 1);
+    let mut at: i64 = 0;
+    let mut row: i64 = from - 1;
+    let mut begin: i64 = 0;
+    while at < n {
+        let to: i64 = tw_byte_at(a, n, at, 10);
+        if row >= from {
+            if tw_closing(a + at, to - at, tests) == 1 {
+                tw_keep(tw_row(l, row), route, a + begin, at - begin, tests);
+                return tw_end_row(row, last);
+            }
+        }
+        if tw_is_next(a, at, begin, tw_marker(a + at, to - at), row, from, last, tests) == 1 {
+            if row >= from {
+                tw_keep(tw_row(l, row), route, a + begin, at - 1 - begin, tests)
+            }
+            if row + 1 == last {
+                if to + 1 < n {
+                    tw_sw(tw_row(l, row), 17 + route, tw_lit("text behind the end"))
+                }
+                return last;
+            }
+            row = row + 1;
+            begin = to + 1;
+            at = begin - 1;
+        } else {
+            at = to;
+        }
+        at = at + 1;
+    }
+    if row >= from {
+        if begin > n {
+            begin = n;
+        }
+        tw_keep(tw_row(l, row), route, a + begin, n - begin, tests)
+    }
+    return row;
+}
+
+// `last` when the row is the last one, else the row: the ones behind it were not shown.
+fn tw_end_row(row: i64, last: i64) -> i64 {
+    if row + 1 == last {
+        return last;
+    }
+    return row;
+}
+
+// 1 when the line at `at` is the marker of the next row, or `@end` behind the last row of a
+// compiled program. A compiled program prints nothing before its first marker.
+fn tw_is_next(a: i64, at: i64, begin: i64, mark: i64, row: i64, from: i64, last: i64, tests: i64) -> i64 {
+    if mark == 0 - 1 || at < begin + 1 {
+        return 0;
+    }
+    if tw_b(a, at - 1) != 10 {
+        return 0;
+    }
+    if row < from && tests == 0 && at != 1 {
+        return 0;
+    }
+    if row + 1 == last {
+        if mark == 0 - 2 {
+            return 1 - tests;
+        }
+        return 0;
+    }
+    if mark == row + 1 {
+        return 1;
+    }
+    return 0;
+}
+
+// The first `E` with four digits behind the literal and before a `]`, or -1.
+fn tw_code_at(a: i64, n: i64, before: String) -> i64 {
+    let mut k: i64 = tw_find_lit(a, n, 0, before);
+    while k >= 0 {
+        let at: i64 = k + before.len;
+        if at + 6 <= n {
+            if tw_code_ok(a + at, 5) == 1 {
+                if tw_b(a, at + 5) == 93 {
+                    return at;
+                }
+            }
+        }
+        k = tw_find_lit(a, n, k + 1, before);
+    }
+    return 0 - 1;
+}
+
+fn tw_name_end(a: i64, n: i64, from: i64) -> i64 {
+    let round: i64 = tw_byte_at(a, n, from, 41);
+    let square: i64 = tw_byte_at(a, n, from, 93);
+    if round < square {
+        return round;
+    }
+    return square;
+}
+
+// The first name of a rule between the two brackets, or -1.
+fn tw_rule_at(a: i64, n: i64, open: i64, shut: i64) -> i64 {
+    let mut k: i64 = tw_byte_at(a, n, 0, open);
+    while k < n {
+        let to: i64 = tw_name_end(a, n, k);
+        if to < n {
+            if tw_b(a, to) == shut {
+                if tw_name_ok(a + k + 1, to - k - 1) == 1 {
+                    return k + 1;
+                }
+            }
+        }
+        k = tw_byte_at(a, n, k + 1, open);
+    }
+    return 0 - 1;
+}
+
+// The answer for a program that was refused: its code, or the reason when it has no code.
+pub fn tw_refusal(log: i64) -> i64 {
+    if log == 0 {
+        return tw_lit("refused without a word");
+    }
+    let a: i64 = tw_w(log, 0);
+    let n: i64 = tw_w(log, 1);
+    // `build` writes [E2003], `check` writes [type_check::E2003].
+    let mut k: i64 = tw_code_at(a, n, "[");
+    if k < 0 {
+        k = tw_code_at(a, n, "::");
+    }
+    if k >= 0 {
+        return tw_add(tw_lit("refused "), a + k, 5);
+    }
+    // The back ends name the rule in brackets: (lane.type.named), [lower.print_operand].
+    k = tw_rule_at(a, n, 40, 41);
+    if k < 0 {
+        k = tw_rule_at(a, n, 91, 93);
+    }
+    if k >= 0 {
+        return tw_add(tw_lit("refused "), a + k, tw_name_end(a, n, k) - k);
+    }
+    k = tw_find_lit(a, n, 0, "error");
+    if k < 0 {
+        k = 0;
+    }
+    return tw_line_of(tw_lit("refused without a code: "), a, n, k);
+}
+
+fn tw_line_of(b: i64, a: i64, n: i64, from: i64) -> i64 {
+    let mut to: i64 = tw_byte_at(a, n, from, 10);
+    if to - from > 160 {
+        to = from + 160;
+    }
+    return tw_add(b, a + from, to - from);
+}
+
+// The row whose function the native back end names ("in fn `ID_...`"), or -1.
+pub fn tw_named_row(l: i64, first: i64, last: i64, log: i64) -> i64 {
+    if log == 0 {
+        return 0 - 1;
+    }
+    let a: i64 = tw_w(log, 0);
+    let n: i64 = tw_w(log, 1);
+    let at: i64 = tw_find_lit(a, n, 0, ") in fn `");
+    if at < 0 {
+        return 0 - 1;
+    }
+    let mut r: i64 = first;
+    while r < last {
+        let row: i64 = tw_row(l, r);
+        let id: i64 = tw_cn(row, 0);
+        if at + 10 + id < n {
+            if tw_same(a + at + 9, id, tw_ca(row, 0), id) == 1 {
+                if tw_b(a, at + 9 + id) == 95 {
+                    return r;
+                }
+            }
+        }
+        r = r + 1;
+    }
+    return 0 - 1;
+}
+
+// The answer for the message of a test that failed.
+fn tw_failure(a: i64, n: i64, from: i64) -> i64 {
+    let to: i64 = tw_byte_at(a, n, from, 10);
+    if tw_is(a + from, to - from, "division by zero") == 1 {
+        return tw_lit("trap 79");
+    }
+    if tw_is(a + from, to - from, "integer division overflow: INT_MIN / -1") == 1 {
+        return tw_lit("trap 79");
+    }
+    if tw_starts(a + from, to - from, "bounds trap: ") == 1 {
+        return tw_lit("trap 77");
+    }
+    let k: i64 = tw_find_lit(a + from, to - from, 0, "[E");
+    if k >= 0 {
+        return tw_refusal(tw_of(a + from, to - from));
+    }
+    return tw_line_of(tw_lit("stopped: "), a, n, from);
+}
+
+// The tests that failed: `---- rows::ID_test ----` and the message on the next line. Returns
+// their number.
+pub fn tw_failures(l: i64, first: i64, last: i64, out: i64) -> i64 {
+    let a: i64 = tw_w(out, 0);
+    let n: i64 = tw_w(out, 1);
+    let mut failed: i64 = 0;
+    let mut r: i64 = first;
+    while r < last {
+        let row: i64 = tw_row(l, r);
+        let head: i64 = tw_lit("---- rows::");
+        tw_add(head, tw_ca(row, 0), tw_cn(row, 0));
+        tw_put(head, "_test ----\n");
+        let k: i64 = tw_find(a, n, 0, tw_w(head, 0), tw_w(head, 1));
+        if k >= 0 {
+            failed = failed + 1;
+            let answer: i64 = tw_failure(a, n, k + tw_w(head, 1));
+            if tw_trap_ok(tw_w(answer, 0), tw_w(answer, 1)) == 1 {
+                tw_ended(row, 0, answer)
+            } else {
+                tw_sw(row, 17, answer)
+            }
+        }
+        tw_drop(head);
+        r = r + 1;
+    }
+    return failed;
+}
+
+// How many lines in front of the reports are the head `running N tests`: the warnings of the
+// compiler can stand before it.
+fn tw_heads(a: i64, from: i64, head: i64) -> i64 {
+    let mut heads: i64 = 0;
+    let mut at: i64 = 0;
+    while at < from {
+        if from - at >= tw_w(head, 1) {
+            heads = heads + tw_same(a + at, tw_w(head, 1), tw_w(head, 0), tw_w(head, 1));
+        }
+        at = tw_byte_at(a, from, at, 10) + 1;
+    }
+    return heads;
+}
+
+// The place behind the reports of the tests, which stand line by line from `at` on, or -1 when
+// their number does not stand in front of them in exactly one line. Rows may bring tests of their own.
+fn tw_reports_end(a: i64, n: i64, from: i64) -> i64 {
+    let mut at: i64 = from;
+    let mut reports: i64 = 0;
+    while at < n && tw_closing(a + at, n - at, 1) == 1 {
+        reports = reports + 1;
+        at = tw_byte_at(a, n, at, 10) + 1;
+    }
+    let head: i64 = tw_putn(tw_lit("running "), reports);
+    if reports == 1 {
+        tw_put(head, " test\n")
+    } else {
+        tw_put(head, " tests\n")
+    }
+    if at > n || tw_heads(a, from, head) != 1 {
+        return 0 - 1;
+    }
+    return at;
+}
+
+// The last bytes of `mindc test`: the sums.
+fn tw_sums(tests: i64, failed: i64) -> i64 {
+    let sums: i64 = tw_lit("\ntest result: ");
+    if failed == 0 {
+        tw_put(sums, "ok. ")
+    } else {
+        tw_put(sums, "FAILED. ")
+    }
+    tw_putn(sums, tests - failed);
+    tw_put(sums, " passed; ");
+    tw_putn(sums, failed);
+    return tw_put(sums, " failed; 0 ignored; 0 measured; 0 filtered out\n");
+}
+
+// 1 when `mindc test` ended as it has to: status 0, or 1 when a test failed; as many reports as
+// tests, one of them for each row; and the sums as the last bytes.
+pub fn tw_tests_ended(l: i64, first: i64, last: i64, out: i64, failed: i64, status: i64) -> i64 {
+    if failed == 0 && status != 0 {
+        return 0;
+    }
+    if failed > 0 && status != 1 {
+        return 0;
+    }
+    let a: i64 = tw_w(out, 0);
+    let n: i64 = tw_w(out, 1);
+    let from: i64 = tw_find_lit(a, n, 0, "\ntest rows::") + 1;
+    let end: i64 = tw_reports_end(a, n, from);
+    if end < 0 {
+        return 0;
+    }
+    let mut at: i64 = from;
+    let mut r: i64 = first;
+    while r < last {
+        let line: i64 = tw_test_line(tw_new(), tw_row(l, r));
+        at = tw_find(a, end, at, tw_w(line, 0), tw_w(line, 1));
+        tw_drop(line);
+        if at < 0 {
+            return 0;
+        }
+        r = r + 1;
+    }
+    let mut tests: i64 = 0;
+    at = from;
+    while at < end {
+        tests = tests + 1;
+        at = tw_byte_at(a, n, at, 10) + 1;
+    }
+    let sums: i64 = tw_sums(tests, failed);
+    if n - tw_w(sums, 1) < end {
+        return 0;
+    }
+    // Behind the reports stand only the failures and the sums.
+    if failed == 0 && n - tw_w(sums, 1) != end {
+        return 0;
+    }
+    return tw_same(a + n - tw_w(sums, 1), tw_w(sums, 1), tw_w(sums, 0), tw_w(sums, 1));
+}

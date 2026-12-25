@@ -27,7 +27,9 @@
 //       name_len u16 LE, name bytes, value_len u16 LE, value bytes
 //     packed back-to-back at out_addr.  Returns the number of (name,value)
 //     pairs decoded, or -1 on malformed input / output overflow (fail
-//     closed; out contents are unspecified on failure).  The dynamic-table
+//     closed; out contents are unspecified on failure).  A name or value
+//     longer than 65,535 bytes is refused (-1): each record holds its
+//     lengths in 16 bits.  The dynamic-table
 //     state persists across calls: pass the same dyn_table_state_addr for
 //     every header block of a connection.
 //   pub fn hpack_int_decode(buf, len, pos, prefix_bits, out2) -> i64
@@ -441,9 +443,19 @@ fn hpack_fill_static(dst: i64) -> i64 {
 // hpack_int_decode — decode one §5.1 integer starting at buf+pos, where the
 // first byte contributes its low prefix_bits bits.  out2[0] = value,
 // out2[8] = position after the integer.  Returns 0 ok / 1 error (truncated
-// input or a continuation that would overflow i64 — fail closed).
+// input, a pos below 0, a prefix_bits outside 1..8, or a continuation that
+// would overflow i64 — fail closed).
 pub fn hpack_int_decode(buf: i64, len: i64, pos: i64, prefix_bits: i64, out2: i64) -> i64 {
+    if pos < 0 {
+        return 1;
+    }
     if pos >= len {
+        return 1;
+    }
+    if prefix_bits < 1 {
+        return 1;
+    }
+    if prefix_bits > 8 {
         return 1;
     }
     let mask: i64 = (1 << prefix_bits) - 1;
@@ -499,6 +511,12 @@ pub fn hpack_int_decode(buf: i64, len: i64, pos: i64, prefix_bits: i64, out2: i6
 // significant bits of EOS) — anything else, including a full 30-bit EOS,
 // is a decoding error (§5.2).  Returns decoded length or -1.
 pub fn hpack_huff_decode(src: i64, src_len: i64, dst: i64, dst_cap: i64) -> i64 {
+    if src_len < 0 {
+        return 0 - 1;
+    }
+    if src_len > 1152921504606846975 {
+        return 0 - 1;
+    }
     let sym: i64 = __mind_alloc(256);
     let bc: i64 = __mind_alloc(248);
     let bi: i64 = __mind_alloc(248);
@@ -626,7 +644,7 @@ fn hpack_static_get(blob: i64, idx: i64, out4: i64) -> i64 {
 // ---------------------------------------------------------------------------
 
 // hpack_dyn_init — initialize a dynamic-table state buffer (caller allocates
-// >= 32 + max_size bytes).  Returns 0.
+// >= 40 + max_size bytes).  Returns 0.
 pub fn hpack_dyn_init(dyn_table_state_addr: i64, max_size: i64) -> i64 {
     __mind_store_i64(dyn_table_state_addr, max_size);
     __mind_store_i64(dyn_table_state_addr + 8, 0);
@@ -668,6 +686,10 @@ fn hpack_dyn_set_max(state: i64, new_max: i64) -> i64 {
     __mind_store_i64(state, new_max);
     let mut sz: i64 = __mind_load_i64(state + 8);
     while sz > new_max {
+        // A size above the maximum with no entry left is a damaged table.
+        if __mind_load_i64(state + 16) <= 0 {
+            return -1;
+        }
         hpack_dyn_evict_one(state);
         sz = __mind_load_i64(state + 8);
     }
@@ -812,6 +834,18 @@ fn hpack_do_indexed(ctx: i64) -> i64 {
     1
 }
 
+// 1 when both lengths fit the u16 fields of an output record and of a dynamic
+// table entry, else 0. A cut length would move every later record.
+fn hpack_u16_fits(nl: i64, vl: i64) -> i64 {
+    if nl > 65535 {
+        return 0;
+    }
+    if vl > 65535 {
+        return 0;
+    }
+    1
+}
+
 // hpack_do_literal — literal header field:
 //   §6.2.1 incremental indexing (01xxxxxx): prefix_bits=6, add=1
 //   §6.2.2 without indexing      (0000xxxx): prefix_bits=4, add=0
@@ -879,6 +913,11 @@ fn hpack_do_literal(ctx: i64, prefix_bits: i64, add: i64) -> i64 {
     }
     let vl: i64 = __mind_load_i64(out2);
     pos = __mind_load_i64(out2 + 8);
+    if hpack_u16_fits(nl, vl) == 0 {
+        __mind_free(out2);
+        __mind_free(out4);
+        return 2;
+    }
     hpack_u16_store(out + u, nl);
     hpack_u16_store(out + u + 2 + nl, vl);
     __mind_store_i64(ctx + 40, u + 4 + nl + vl);

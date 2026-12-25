@@ -292,6 +292,40 @@ pub fn bundled_module_ast(module: &str) -> Option<&'static Module> {
         .as_ref()
 }
 
+/// The declarations of std module `module`: the signature of each function and the fields of each
+/// struct. Each compile reads them for many modules, so the bodies of the bundled functions are not
+/// parsed. An override is parsed whole: nothing is known about its layout.
+pub(crate) fn declared_std_module(module: &str) -> Option<Module> {
+    let source = std_source(module)?;
+    let bundled = STDLIB_MIND_SOURCES
+        .iter()
+        .any(|(_, text)| std::ptr::eq(*text, source));
+    match bundled {
+        true => crate::parser::parse_with_trivia(&without_bodies(source))
+            .ok()
+            .map(|(m, _)| m),
+        false => crate::parser::parse(source).ok(),
+    }
+}
+
+/// The text of a bundled module without the bodies of its functions. The modules are formatted: a
+/// body opens at the end of a line and closes with a `}` that is a line of its own.
+fn without_bodies(source: &str) -> String {
+    let mut out = String::new();
+    let (mut head, mut body) = (false, false);
+    for line in source.lines() {
+        if body && line != "}" || line.starts_with("//") {
+            continue;
+        }
+        head |= line.starts_with("fn ") || line.starts_with("pub fn ");
+        out.push_str(line);
+        out.push('\n');
+        body = head && line.ends_with('{');
+        head &= !body && !line.ends_with('}');
+    }
+    out
+}
+
 /// The bundled modules `module` loads beyond [`IMPLICIT_STD_MODULES`]: the
 /// non-implicit modules it imports and, transitively, the non-implicit
 /// modules those import. Empty (and nothing parsed) for a program that
@@ -444,7 +478,7 @@ mod tests {
                 .1
         };
         assert!(
-            std::ptr::eq(row(&table), row(STDLIB_MIND_SOURCES)),
+            row(&table) == row(STDLIB_MIND_SOURCES),
             "a module the directory does not supply keeps its bundled text"
         );
 

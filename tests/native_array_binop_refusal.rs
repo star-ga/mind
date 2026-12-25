@@ -19,6 +19,9 @@ use std::process::Command;
 use common::{mindc_bin, scratch_dir};
 
 const REFUSAL: &str = "out-of-profile construct: binop.array_operand";
+/// A comparison, and a number beside an array, have no form in any back end: the check refuses
+/// them before the fence of the native back end (`frozen_profile_tests` holds that fence).
+const EARLIER: &str = "error[type-check][E2005]";
 
 const A1: &str = "\
 fn main() -> i64 {
@@ -169,10 +172,16 @@ fn build(native: bool, src: &str, label: &str) -> Build {
 }
 
 fn assert_named_refusal(label: &str, src: &str) {
+    assert_refusal(label, src, &[REFUSAL]);
+}
+
+fn assert_refusal(label: &str, src: &str, needles: &[&str]) {
     let built = build(true, src, label);
     assert!(
-        built.code != 0 && !built.artifact.exists() && built.blob.contains(REFUSAL),
-        "{label}: native must refuse with `{REFUSAL}` and write no artifact \
+        built.code != 0
+            && !built.artifact.exists()
+            && needles.iter().all(|needle| built.blob.contains(needle)),
+        "{label}: native must refuse with `{needles:?}` and write no artifact \
          (code={} exists={})\n{}",
         built.code,
         built.artifact.exists(),
@@ -218,18 +227,25 @@ fn native_refuses_every_array_binop() {
         assert_named_refusal(&format!("arith{i}"), &arith_src(op));
     }
     for (i, op) in ["<", "<=", ">", ">=", "==", "!="].into_iter().enumerate() {
-        assert_named_refusal(&format!("cmp{i}"), &cmp_src(op));
+        assert_refusal(&format!("cmp{i}"), &cmp_src(op), &[EARLIER, "an array"]);
     }
-    // The array is the right operand. A guard that inspects only the left
-    // operand admits every program in these two loops.
+    // The array is the right operand: a number beside it, at the check.
     for (i, op) in ["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>"]
         .into_iter()
         .enumerate()
     {
-        assert_named_refusal(&format!("rhsarith{i}"), &rhs_arith_src(op));
+        assert_refusal(
+            &format!("rhsarith{i}"),
+            &rhs_arith_src(op),
+            &[EARLIER, "an array"],
+        );
     }
     for (i, op) in ["<", "<=", ">", ">=", "==", "!="].into_iter().enumerate() {
-        assert_named_refusal(&format!("rhscmp{i}"), &rhs_cmp_src(op));
+        assert_refusal(
+            &format!("rhscmp{i}"),
+            &rhs_cmp_src(op),
+            &[EARLIER, "an array"],
+        );
     }
 }
 

@@ -94,13 +94,15 @@ pub(super) fn of_value(
             .get(&key(name))
             .cloned()
             .or_else(|| prelude_variant(name).map(|(f, _)| with_payload(f, None))),
-        Node::Call { callee, args, span } => match prelude_variant(callee) {
-            Some((f, success)) => {
-                let payload = args.first().filter(|_| success).and_then(value);
-                Some(with_payload(f, payload))
+        Node::Call { callee, args, span } => {
+            match prelude_variant(callee).filter(|_| !callees::names_fn(callee, *span)) {
+                Some((f, success)) => {
+                    let payload = args.first().filter(|_| success).and_then(value);
+                    Some(with_payload(f, payload))
+                }
+                None => of_type(&callees::returns(callee, *span)?),
             }
-            None => of_type(&callees::returns(callee, *span)?),
-        },
+        }
         Node::FieldAccess {
             receiver,
             field,
@@ -113,7 +115,7 @@ pub(super) fn of_value(
             receiver,
             method,
             span,
-            ..
+            args,
         } => match value(receiver) {
             Some(code) if method.starts_with("unwrap") => {
                 Some(code[1..].to_string()).filter(|payload| !payload.is_empty())
@@ -125,7 +127,17 @@ pub(super) fn of_value(
                     .rsplit_once('.')
                     .map_or(owner.as_str(), |(_, tail)| tail);
                 let callee = format!("{}_{method}", bare.to_lowercase());
-                of_type(&callees::returns_of(&callee)?)
+                let std = callees::std_result(owner, method);
+                // A call that reads the field of the name has the type of the field.
+                let read = std.is_none() && args.is_empty();
+                let read = read && callees::method_over_field(owner, method).is_none();
+                let field = read.then(|| {
+                    declared_field_type(receiver, method, span, ir, struct_env, receiver_types)
+                });
+                match field.flatten() {
+                    Some(ty) => of_type(ty),
+                    None => of_type(&std.unwrap_or_else(|| callees::returns_of(&callee))?),
+                }
             }
         },
         Node::Block { stmts, .. } => branch(stmts),

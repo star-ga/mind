@@ -1,0 +1,115 @@
+// tools/three_way/tw_check.mind — the check of the plan of the programs and of the reading.
+//
+// It runs before the programs do: a plan that joins the wrong rows, or an answer that is read
+// wrong from the bytes of a program, ends the whole run.
+// Part of the three-way check; main.mind is the entry.
+
+import tw_mem;
+import tw_table;
+import tw_value;
+import tw_answer;
+import tw_parse;
+import tw_run;
+
+// Adds the row `ID KIND` with an answer of its own.
+fn tw_check_row(b: i64, id: String, kind: String) -> i64 {
+    tw_put(b, id);
+    tw_put(b, "\t");
+    tw_put(b, kind);
+    return tw_put(b, "\t-\t1\ti64\t1\tthe check of the plan\n");
+}
+
+// Rows a and b share a program, the row c of the kind `alone` has one of its own, and so has
+// the row d behind it: the groups have 2, 1 and 1 rows on each route. Returns the number of
+// groups that are not so.
+pub fn tw_plan_check() -> i64 {
+    let text: i64 = tw_lit("id\tkind\titems\tbody\ttype\texpect\tsource\n");
+    tw_check_row(text, "row_a", "value");
+    tw_check_row(text, "row_b", "value");
+    tw_check_row(text, "row_c", "alone");
+    tw_check_row(text, "row_d", "value");
+    let l: i64 = tw_list_new();
+    tw_read_table(l, tw_lit("plan"), tw_w(text, 0), tw_w(text, 1));
+    let x: i64 = tw_ctx_new(l, tw_lit("-"), tw_lit("-"), 1);
+    tw_plan(x);
+    if tw_w(x, 5) != 9 {
+        return 9;
+    }
+    let mut missed: i64 = 0;
+    let mut k: i64 = 0;
+    while k < 9 {
+        let mut want: i64 = 1;
+        if k % 3 == 0 {
+            want = 2;
+        }
+        if tw_w(tw_w(tw_w(x, 4), k), 1) != want {
+            missed = missed + 1;
+        }
+        k = k + 1;
+    }
+    return missed;
+}
+
+// 1 when the buffer is not the literal.
+fn tw_not(got: i64, want: String) -> i64 {
+    if got == 0 {
+        return 1;
+    }
+    return 1 - tw_is(tw_w(got, 0), tw_w(got, 1), want);
+}
+
+// Reads what two rows printed. 1 when the place where it ended or an answer is another one.
+fn tw_read_two(l: i64, printed: String, tests: i64, end: i64, one: String, two: String) -> i64 {
+    let first: i64 = tw_row(l, 0);
+    let second: i64 = tw_row(l, 1);
+    tw_sw(first, 17, tw_lit("none"));
+    tw_sw(second, 17, tw_lit("none"));
+    let seen: i64 = tw_take(l, 0, 0, 2, tw_lit(printed), tests);
+    if seen >= 0 && seen < 2 {
+        tw_ended(tw_row(l, seen), 0, tw_lit("trap 79"))
+    }
+    if seen != end {
+        return 1;
+    }
+    return tw_not(tw_w(first, 17), one) + tw_not(tw_w(second, 17), two);
+}
+
+// The number of texts for a zero float that are not read as they have to be. `mindc test` prints
+// its text and then 0; the same two lines of a compiled program are no answer.
+fn tw_zero_check(t: i64, plus: String, minus: String) -> i64 {
+    let zero: i64 = tw_w(tw_lit("0\n0\n"), 0);
+    let less: i64 = tw_w(tw_lit("-0\n0\n"), 0);
+    let mut missed: i64 = tw_not(tw_answer(t, zero, 4, 1), plus) + tw_not(tw_answer(t, less, 5, 1), minus);
+    missed = missed + tw_not(tw_answer(t, zero, 4, 0), "unreadable") + tw_not(tw_answer(t, less, 5, 0), "unreadable");
+    return missed + tw_not(tw_answer(t, zero, 2, 0), plus);
+}
+
+// The number of printed texts that are not read as they have to be: the bits of a NaN, a zero,
+// an empty line, text before a stop, a marker that is not the next one or that has lost its line
+// end, text behind the end.
+pub fn tw_reading_check() -> i64 {
+    let mut missed: i64 = tw_not(tw_answer(12, tw_w(tw_lit("9221120237041090560\n"), 0), 20, 0), "7ff8000000000000");
+    missed = missed + tw_not(tw_answer(12, tw_w(tw_lit("-2251799813685248\n"), 0), 18, 0), "fff8000000000000");
+    missed = missed + tw_not(tw_answer(11, tw_w(tw_lit("9221120237041090560\n"), 0), 20, 0), "7fc00000");
+    missed = missed + tw_not(tw_want(12, 0, tw_w(tw_lit("7ff8000000000000"), 0), 16), "7ff8000000000000");
+    missed = missed + tw_not(tw_want(11, 0, tw_w(tw_lit("7fc00000"), 0), 8), "7fc00000");
+    missed = missed + tw_zero_check(12, "0000000000000000", "8000000000000000");
+    missed = missed + tw_zero_check(11, "00000000", "80000000");
+    if tw_want(12, 0, tw_w(tw_lit("fff8000000000000"), 0), 16) != 0 {
+        missed = missed + 1;
+    }
+    let text: i64 = tw_lit("id\tkind\titems\tbody\ttype\texpect\tsource\n");
+    tw_put(text, "row_a\tvalue\t-\t1\toutput\t1\tthe check of the reading\n");
+    tw_put(text, "row_b\tvalue\t-\t1\toutput\t1\tthe check of the reading\n");
+    let l: i64 = tw_list_new();
+    tw_read_table(l, tw_lit("reading"), tw_w(text, 0), tw_w(text, 1));
+    missed = missed + tw_read_two(l, "\n@0\n7\n\n@1\n8\n\n@end\n", 0, 2, "7", "8");
+    missed = missed + tw_read_two(l, "\n@0\n\n7\n\n\n@1\n8\n\n@end\n", 0, 2, "\\n7\\n", "8");
+    missed = missed + tw_read_two(l, "\n@0\n7\n\n@1\n8\n\n@end\nx", 0, 2, "7", "text behind the end");
+    missed = missed + tw_read_two(l, "\n@0\n7\n\n@1\n", 0, 1, "7", "trap 79");
+    missed = missed + tw_read_two(l, "\n@0\n7\n\n@1\n5\n", 0, 1, "7", "trap 79 after 5\\n");
+    missed = missed + tw_read_two(l, "\n@0\n7\n\n@2\n8\n", 0, 0, "trap 79 after 7\\n\\n@2\\n8\\n", "none");
+    missed = missed + tw_read_two(l, "running 2 tests\n\n@0\n7\n\n@1\n\n8\ntest rows::row_a_test ... ok\n", 1, 2, "7", "\\n8");
+    missed = missed + tw_read_two(l, "running 2 tests\n\n@097\n\n@1\n\n8\ntest rows::row_a_test ... ok\n", 1, 0 - 1, "none", "none");
+    return missed;
+}

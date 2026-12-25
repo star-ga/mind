@@ -14,14 +14,14 @@ import nb_parse_node;
 import nb_parse_result;
 import nb_parse_words;
 
-// 1 iff the scrutinee `head` may run only once: it has a call, or it writes or
-// leaves outside of itself, so a second run could give another state. The parse for
+// 1 iff the scrutinee `head` may run only once: it has a call, it stores into an element or a
+// field, or it writes or leaves outside of itself, so a second run could give another state. The parse for
 // the trace says 0, because the reference repeats the scrutinee there.
 pub fn mt_runs_once(toks: Vec, buf: i64, head: i64) -> i64 {
     if paren_free(toks) == 0 {
         return 0;
     }
-    nw_repeats_badly(buf, ast_new_let(0, 0, head, 0, head))
+    nw_acts(buf, head)
 }
 
 // The match whose scrutinee runs once: `if 1 == 1 { let NAME = head; chain } else { 0 }`.

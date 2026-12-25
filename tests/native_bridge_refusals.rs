@@ -13,7 +13,7 @@
 //!   reached lowering's fail-closed `panic!`, so `mindc build --backend native`
 //!   died with exit 101. Every case of that negative corpus -- reduced from the
 //!   MIND-Mem kernels (abstention, bm25, category, reranker) and the in-tree
-//!   examples that panicked (cnn_classifier, zoo conv/logistic classifiers) --
+//!   examples that panicked (cnn_classifier as a fixture, zoo conv/logistic) --
 //!   must now end in a named refusal (exit 3), never a panic.
 #![cfg(all(feature = "cross-module-imports", feature = "std-surface"))]
 
@@ -163,7 +163,7 @@ fn mind_mem_symbolic_dims_read_as_values_are_refused_not_panics() {
 #[test]
 fn in_tree_examples_that_panicked_are_refused_not_panics() {
     for rel in [
-        "examples/cnn_classifier.mind",
+        "tests/fixtures/native_symbolic_dim/cnn_classifier.mind",
         "examples/zoo/conv_classifier.mind",
         "examples/zoo/logistic_classifier.mind",
     ] {

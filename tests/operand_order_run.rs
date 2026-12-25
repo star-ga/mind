@@ -24,6 +24,12 @@ mod build_once;
 mod common;
 #[path = "operand_order_run/random.rs"]
 mod random;
+#[path = "operand_order_run/region_stores.rs"]
+mod region_stores;
+#[path = "operand_order_run/region_stores_kept.rs"]
+mod region_stores_kept;
+#[path = "operand_order_run/region_stores_near.rs"]
+mod region_stores_near;
 #[path = "operand_order_run/scopes.rs"]
 mod scopes;
 

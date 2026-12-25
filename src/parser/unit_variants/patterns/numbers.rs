@@ -1,0 +1,184 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! A `match` on numbers that gives a value has an arm for every number, and one with a guard on
+//! each arm has a `_` arm too.
+//!
+//! Such a `match` ran no arm and gave 0, without a message. One that stands as a statement, and
+//! one whose arms give no value, are not judged.
+//
+// Rust today; the MIND replacement is the name pass of the self-hosted front end.
+
+mod ends;
+
+use super::super::{Enums, Refusal};
+use crate::ast::{Literal, MatchArm, Node, Pattern, Span, TypeAnn};
+use crate::eval::closures::node_children_ref;
+use ends::{End, Ends};
+
+const NUMBERS: &str =
+    "this `match` gives a value and has no arm for the other numbers; add a `_` arm";
+const GUARDS: &str =
+    "this `match` gives a value and each arm has a guard; add a `_` arm for the other values";
+
+/// Each `match` whose value is read. An item of the file is a statement. `braces` are the lists
+/// that end in `;`.
+pub(in crate::parser::unit_variants) fn check<'e>(
+    items: &'e [Node],
+    enums: &'e Enums<'_, '_>,
+    src: &'e str,
+    braces: &'e [Span],
+    out: &'e mut Vec<Refusal>,
+) {
+    let ends = Ends::of(items, braces);
+    let mut numbers = Numbers {
+        enums,
+        src,
+        ends,
+        out,
+    };
+    numbers.list(items, false);
+}
+
+/// `()` as a result type.
+fn is_unit(ty: &Option<TypeAnn>) -> bool {
+    match ty {
+        Some(TypeAnn::Tuple { elements }) => elements.is_empty(),
+        Some(TypeAnn::Named(name)) => name == "unit",
+        _ => false,
+    }
+}
+
+struct Numbers<'e, 'p, 'a> {
+    enums: &'e Enums<'p, 'a>,
+    src: &'e str,
+    ends: Ends<'e>,
+    out: &'e mut Vec<Refusal>,
+}
+
+impl<'e> Numbers<'e, '_, '_> {
+    /// Statements in order: the value of the last one is the value of the list.
+    fn list(&mut self, statements: &'e [Node], read: bool) {
+        for (i, statement) in statements.iter().enumerate() {
+            self.node(statement, read && i + 1 == statements.len());
+        }
+    }
+
+    /// `read`: is the value of `node` used?
+    fn node(&mut self, node: &'e Node, read: bool) {
+        match node {
+            Node::FnDef(f, _) => {
+                let gives = f.ret_type.is_some() && !is_unit(&f.ret_type);
+                self.list(&f.body, gives);
+            }
+            // A closure without a result type has the value of its body.
+            Node::Closure(c, _) => self.list(&c.body, !is_unit(&c.ret_type)),
+            Node::ImplBlock { methods, .. } => self.list(methods, false),
+            Node::Block { stmts, .. } => self.list(stmts, read),
+            #[cfg(feature = "std-surface")]
+            Node::Region { body, .. } => self.list(body, read),
+            #[cfg(feature = "std-surface")]
+            Node::While { cond, body, .. } => {
+                self.node(cond, true);
+                self.list(body, false);
+            }
+            Node::For {
+                start, end, body, ..
+            } => {
+                self.node(start, true);
+                self.node(end, true);
+                self.list(body, false);
+            }
+            Node::ForEach {
+                collection, body, ..
+            } => {
+                self.node(collection, true);
+                self.list(body, false);
+            }
+            Node::If {
+                cond,
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                self.node(cond, true);
+                self.list(then_branch, read);
+                if let Some(other) = else_branch {
+                    self.list(other, read);
+                }
+            }
+            Node::Paren(inner, _) => self.node(inner, read),
+            // Braces with one statement in them read as a set, and as statements they run it.
+            Node::SetLit { elements, .. } => {
+                for element in elements {
+                    self.node(element, read);
+                }
+            }
+            Node::Match {
+                scrutinee,
+                arms,
+                span,
+            } => {
+                if read {
+                    if let Some(message) = self.left_out(arms) {
+                        if self.ends.arms(arms) != End::Nothing {
+                            let refusal = (*span, "match::non_exhaustive", message.to_string());
+                            self.out.push(refusal);
+                        }
+                    }
+                }
+                self.node(scrutinee, true);
+                for arm in arms {
+                    if let Some(guard) = &arm.guard {
+                        self.node(guard, true);
+                    }
+                    self.node(&arm.body, read);
+                }
+            }
+            _ => {
+                for child in node_children_ref(node) {
+                    self.node(child, true);
+                }
+            }
+        }
+    }
+
+    /// The message for arms that are numbers, `true`, `false` and arms that take any value, when
+    /// no number is sure to have an arm. A guarded arm covers nothing.
+    fn left_out(&self, arms: &[MatchArm]) -> Option<&'static str> {
+        // Unguarded `false`, unguarded `true`.
+        let mut bools = [false; 2];
+        let (mut literal, mut number) = (false, false);
+        for arm in arms {
+            let mut pattern = &arm.pattern;
+            while let Pattern::Tuple(parts) = pattern {
+                let [part] = parts.as_slice() else { break };
+                pattern = part;
+            }
+            let open = match pattern {
+                Pattern::Literal(Literal::Int(_) | Literal::Float(_)) => false,
+                Pattern::Wildcard => true,
+                // A variant name is judged by the rules of the enums.
+                Pattern::Ident(name) if !self.enums.is_variant(name) => true,
+                // Another kind of `match`.
+                _ => return None,
+            };
+            if open {
+                arm.guard.as_ref()?;
+                continue;
+            }
+            literal = true;
+            // `true` and `false` are read as 1 and 0; only the text tells them apart.
+            let text = self.src[arm.span.start()..].trim_start_matches(['(', ' ', '\t', '\n']);
+            match ["false", "true"].iter().position(|w| text.starts_with(w)) {
+                Some(word) => bools[word] |= arm.guard.is_none(),
+                None => number = true,
+            }
+        }
+        if literal {
+            return (number || bools != [true; 2]).then_some(NUMBERS);
+        }
+        (!arms.is_empty()).then_some(GUARDS)
+    }
+}

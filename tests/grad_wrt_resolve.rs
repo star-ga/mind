@@ -12,13 +12,9 @@
 
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! Fleet-audit r1#4 — re-audited as ALREADY HANDLED (characterization lock, not
-//! a fix). The claim was that a bogus `grad(..., wrt=[typo])` target "slips
-//! through" name resolution. It does NOT: type-checking reports it with a
-//! SPECIFIC diagnostic (E2001 "unknown tensor `X` in `wrt`"). A resolve-pass
-//! check would only replace that precise message with a generic E2002. This test
-//! LOCKS the correct behaviour — a bogus wrt is reported exactly once, a valid
-//! wrt is clean — so it can never regress to actually slipping through.
+//! An unknown name in `grad(..., wrt=[typo])` is reported exactly once, with E2001 "unknown
+//! tensor `X` in `wrt`", at the top of a script and in a function; a name that the function or
+//! the module binds is clean.
 
 #![cfg(feature = "std-surface")]
 
@@ -70,4 +66,44 @@ fn grad_wrt_defined_var_is_clean() {
         !has_e2002(&errs),
         "a valid wrt target must not flag E2002; got {errs:?}"
     );
+}
+
+fn unknown(body: &str) -> usize {
+    let errs = diagnostics(body);
+    errs.iter()
+        .filter(|e| e.contains("E2001") && e.contains("unknown tensor `y` in `wrt`"))
+        .count()
+}
+
+#[test]
+fn an_unknown_name_in_a_function_is_reported_once() {
+    let x = "let x: Tensor[f32,(2,3)] = 0;";
+    for source in [
+        format!("fn f() -> i64 {{ {x} let g = grad(tensor.sum(x), wrt=[y]); return 7; }}"),
+        format!("fn f() -> i64 {{ {x} let g = grad(tensor.sum(x), wrt=[x, y]); return 7; }}"),
+        format!("fn f() -> i64 {{ {x} if 1 == 1 {{ grad(tensor.sum(x), wrt=[y]); }} return 7; }}"),
+        format!("{x}\nfn f() -> i64 {{ let g = grad(tensor.sum(x), wrt=[y]); return 7; }}"),
+        // The `y` of another function is not in sight.
+        format!(
+            "fn h(y: i64) -> i64 {{ return y; }}\n\
+             fn f() -> i64 {{ {x} let g = grad(tensor.sum(x), wrt=[y]); return 7; }}"
+        ),
+    ] {
+        assert_eq!(unknown(&source), 1, "{source}: {:?}", diagnostics(&source));
+    }
+}
+
+#[test]
+fn a_name_that_the_function_or_the_module_binds_is_clean() {
+    let grad = "let g = grad(tensor.sum(y), wrt=[y]); return 7;";
+    for source in [
+        format!("fn f(y: Tensor[f32,(2,3)]) -> i64 {{ {grad} }}"),
+        format!("fn f() -> i64 {{ let y: Tensor[f32,(2,3)] = 0; {grad} }}"),
+        format!(
+            "fn f() -> i64 {{ if 1 == 1 {{ let y: Tensor[f32,(2,3)] = 0; {grad} }} return 7; }}"
+        ),
+        format!("let y: Tensor[f32,(2,3)] = 0;\nfn f() -> i64 {{ {grad} }}"),
+    ] {
+        assert_eq!(unknown(&source), 0, "{source}: {:?}", diagnostics(&source));
+    }
 }

@@ -12,6 +12,7 @@
 // Domain parameters: NIST SP 800-186 / SEC2 secp384r1, curve
 // y^2 = x^3 - 3x + b over GF(p).
 
+import std.arena;
 import std.sha512;
 
 // ---------------------------------------------------------------------------
@@ -333,6 +334,7 @@ fn p384_modexp(base: i64, e: i64, m: i64, out: i64) -> i64 {
         }
         bit = bit - 1;
     }
+    std_wipe_free(tmp, 200);
     0
 }
 
@@ -343,7 +345,10 @@ fn p384_mod_inv(a: i64, m: i64, out: i64) -> i64 {
     p384_bn_zero25(two);
     __mind_store_i64(two + 0, 2);
     p384_bn_sub25(e, two);
-    p384_modexp(a, e, m, out)
+    p384_modexp(a, e, m, out);
+    std_wipe_free(two, 200);
+    std_wipe_free(e, 200);
+    0
 }
 
 // ---------------------------------------------------------------------------
@@ -396,6 +401,7 @@ fn p384_point_double(pt: i64, m: i64, out: i64) -> i64 {
     p384_add_mod(t4, t4, m, t5);
     p384_add_mod(t5, t5, m, t1);
     p384_sub_mod(t2, t1, m, out + 200);
+    std_wipe_free(s, 2200);
     0
 }
 
@@ -409,6 +415,14 @@ fn p384_point_add(p1: i64, p2: i64, m: i64, out: i64) -> i64 {
         return 0;
     }
     let s: i64 = __mind_alloc(2600);
+    p384_point_add_s(p1, p2, m, out, s);
+    std_wipe_free(s, 2600);
+    0
+}
+
+// p384_point_add_s — the finite-point body of p384_point_add; s is the
+// caller's 2600-byte scratch (13 temporaries * 200 bytes).
+fn p384_point_add_s(p1: i64, p2: i64, m: i64, out: i64, s: i64) -> i64 {
     let z1z1: i64 = s;
     let z2z2: i64 = s + 200;
     let u1: i64 = s + 400;
@@ -479,6 +493,8 @@ fn p384_scalar_mult(k: i64, pt: i64, m: i64, out: i64) -> i64 {
         p384_pt_copy(cur, tmp);
         bit = bit + 1;
     }
+    std_wipe_free(tmp, 600);
+    std_wipe_free(cur, 600);
     0
 }
 
@@ -494,6 +510,9 @@ fn p384_to_affine(pt: i64, m: i64, out_x: i64, out_y: i64) -> i64 {
     p384_mul_mod(z_inv2, z_inv, m, z_inv3);
     p384_mul_mod(pt + 0, z_inv2, m, out_x);
     p384_mul_mod(pt + 200, z_inv3, m, out_y);
+    std_wipe_free(z_inv3, 200);
+    std_wipe_free(z_inv2, 200);
+    std_wipe_free(z_inv, 200);
     0
 }
 
@@ -512,7 +531,9 @@ fn p384_on_curve(x: i64, y: i64, p: i64, b: i64) -> i64 {
     p384_add_mod(three_x, x, p, three_x);
     p384_sub_mod(x3, three_x, p, rhs1);
     p384_add_mod(rhs1, b, p, rhs);
-    p384_bn_eq25(y2, rhs)
+    let eq: i64 = p384_bn_eq25(y2, rhs);
+    std_wipe_free(s, 1200);
+    eq
 }
 
 // ---------------------------------------------------------------------------
@@ -521,16 +542,30 @@ fn p384_on_curve(x: i64, y: i64, p: i64, b: i64) -> i64 {
 // Returns 1 on valid signature, 0 on invalid/fail-closed.
 // ---------------------------------------------------------------------------
 pub fn ecdsa_p384_verify(qx_addr: i64, qy_addr: i64, r_addr: i64, s_addr: i64, msg_addr: i64, msg_len: i64) -> i64 {
-    let pm: i64 = __mind_alloc(200);
+    // SHA-384 digest of msg
+    let hash48: i64 = __mind_alloc(48);
+    sha384(msg_addr, msg_len, hash48);
+    let ws: i64 = __mind_alloc(5600);
+    let ok: i64 = p384_verify_ws(qx_addr, qy_addr, r_addr, s_addr, hash48, ws);
+    std_wipe_free(ws, 5600);
+    std_wipe_free(hash48, 48);
+    ok
+}
+
+// p384_verify_ws — the body of ecdsa_p384_verify over the digest h48 and the
+// 5600-byte workspace ws: 11 scalars of 200 bytes, 5 Jacobian points of 600,
+// then x and y. The caller zeroes and releases ws on its single exit.
+fn p384_verify_ws(qx_addr: i64, qy_addr: i64, r_addr: i64, s_addr: i64, h48: i64, ws: i64) -> i64 {
+    let pm: i64 = ws;
     p384_load_p(pm);
-    let nm: i64 = __mind_alloc(200);
+    let nm: i64 = ws + 200;
     p384_load_n(nm);
-    let bb: i64 = __mind_alloc(200);
+    let bb: i64 = ws + 400;
     p384_load_b(bb);
 
-    let r: i64 = __mind_alloc(200);
+    let r: i64 = ws + 600;
     p384_bn_from_be48(r_addr, r);
-    let s: i64 = __mind_alloc(200);
+    let s: i64 = ws + 800;
     p384_bn_from_be48(s_addr, s);
 
     if p384_bn_is_zero25(r) == 1 {
@@ -546,9 +581,9 @@ pub fn ecdsa_p384_verify(qx_addr: i64, qy_addr: i64, r_addr: i64, s_addr: i64, m
         return 0;
     }
 
-    let qx: i64 = __mind_alloc(200);
+    let qx: i64 = ws + 1000;
     p384_bn_from_be48(qx_addr, qx);
-    let qy: i64 = __mind_alloc(200);
+    let qy: i64 = ws + 1200;
     p384_bn_from_be48(qy_addr, qy);
 
     if p384_bn_cmp_ge25(qx, pm) == 1 {
@@ -561,42 +596,38 @@ pub fn ecdsa_p384_verify(qx_addr: i64, qy_addr: i64, r_addr: i64, s_addr: i64, m
         return 0;
     }
 
-    // SHA-384 digest of msg
-    let hash48: i64 = __mind_alloc(48);
-    sha384(msg_addr, msg_len, hash48);
+    let e: i64 = ws + 1400;
+    p384_bn_from_be48(h48, e);
 
-    let e: i64 = __mind_alloc(200);
-    p384_bn_from_be48(hash48, e);
-
-    let w: i64 = __mind_alloc(200);
+    let w: i64 = ws + 1600;
     p384_mod_inv(s, nm, w);
 
-    let u1: i64 = __mind_alloc(200);
+    let u1: i64 = ws + 1800;
     p384_mul_mod(e, w, nm, u1);
-    let u2: i64 = __mind_alloc(200);
+    let u2: i64 = ws + 2000;
     p384_mul_mod(r, w, nm, u2);
 
-    let g: i64 = __mind_alloc(600);
+    let g: i64 = ws + 2200;
     p384_load_gx(g + 0);
     p384_load_gy(g + 200);
     p384_bn_zero25(g + 400);
     __mind_store_i64(g + 400, 1);
 
-    let q: i64 = __mind_alloc(600);
+    let q: i64 = ws + 2800;
     p384_bn_copy25(q + 0, qx);
     p384_bn_copy25(q + 200, qy);
     p384_bn_zero25(q + 400);
     __mind_store_i64(q + 400, 1);
 
-    let r1p: i64 = __mind_alloc(600);
+    let r1p: i64 = ws + 3400;
     p384_scalar_mult(u1, g, pm, r1p);
-    let r2p: i64 = __mind_alloc(600);
+    let r2p: i64 = ws + 4000;
     p384_scalar_mult(u2, q, pm, r2p);
-    let rp: i64 = __mind_alloc(600);
+    let rp: i64 = ws + 4600;
     p384_point_add(r1p, r2p, pm, rp);
 
-    let ax: i64 = __mind_alloc(200);
-    let ay: i64 = __mind_alloc(200);
+    let ax: i64 = ws + 5200;
+    let ay: i64 = ws + 5400;
     if p384_to_affine(rp, pm, ax, ay) == 1 {
         return 0;
     }

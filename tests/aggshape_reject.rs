@@ -17,8 +17,8 @@
 //! Load-bearing zero-over-coverage: the shape is dropped on ANY rebind (assign /
 //! let-shadow / let-tuple, nested through branches, loops, blocks, match arms,
 //! and rvalue positions) and the checks fire only on a call-free literal-seeded
-//! fact — so a conditionally-rebound / loop-rebound / call-returned aggregate
-//! must NOT fire. The GREEN controls below pin that no-over-fire boundary; an
+//! fact — so a conditionally-rebound / loop-rebound aggregate must NOT fire. The
+//! declared result of a call is a fact too (`tests/tuple_names_run.rs`). The GREEN controls below pin that no-over-fire boundary; an
 //! element write (`a[i] = v`) does NOT change length, so the shape survives it.
 //!
 //! Both diagnostics are type-checker diagnostics that surface on the compile
@@ -190,9 +190,8 @@ fn element_write_inbounds_not_fired() {
 }
 
 #[test]
-fn call_returned_tuple_not_fired() {
-    // (c) the RHS is a call result, not a literal — the shape is NOT provable, so
-    // even a mismatched-looking destructure must NOT fire E2620.
+fn call_returned_tuple_with_another_count_rejected() {
+    // (c) the callee declares a 2-tuple: the third name read memory behind it.
     let out = build_out(
         "aggshape_call_tuple",
         r#"fn mkpair() -> (i64, i64) {
@@ -206,8 +205,25 @@ pub fn f() -> i64 {
 "#,
     );
     assert!(
-        !out.contains("E2620"),
-        "call-returned tuple falsely fired E2620 (shape not provable): {out}"
+        out.contains("E2620"),
+        "call-returned tuple of another size NOT rejected: {out}"
+    );
+}
+
+#[test]
+fn a_parameter_with_another_count_rejected() {
+    // No operator, no literal and no import: the `let` alone asks for the check.
+    let out = build_out(
+        "aggshape_parameter",
+        r#"pub fn f(t: (i64, i64)) -> i64 {
+    let (a, b, c) = t
+    return c
+}
+"#,
+    );
+    assert!(
+        out.contains("E2620"),
+        "parameter of another size NOT rejected: {out}"
     );
 }
 

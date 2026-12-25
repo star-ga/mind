@@ -139,11 +139,10 @@ impl NativeLayout {
     /// the seed handles): the arena high-water mark is below 537 MiB (the
     /// self-compile succeeds under a 537 MiB arena cap) and the stack peak touch
     /// is 228,597,760 bytes, so 768 MiB arena and 384 MiB stack leave at least
-    /// 30% and 43% headroom. The 1 MiB guard is unmapped (no address-space cost)
-    /// and exceeds the largest frame of the compiler seed (15,216 bytes); a frame
-    /// larger than the guard could still step over it. Reserved load total is
-    /// about 1.15 GiB (measured VmPeak 1,182,300 kB for the self-compile),
-    /// leaving room under the 2 GiB cap for the kernel's initial stack and vDSO.
+    /// 30% and 43% headroom. The 1 MiB guard is unmapped (no address-space cost);
+    /// a function touches each page of a large frame, so no frame steps over it.
+    /// Reserved load total is about 1.15 GiB (measured VmPeak 1,182,300 kB for the
+    /// self-compile), so the kernel's initial stack and vDSO fit under the 2 GiB cap.
     pub const BOUNDED: NativeLayout = NativeLayout {
         arena_bytes: 768 << 20,
         stack_bytes: 384 << 20,

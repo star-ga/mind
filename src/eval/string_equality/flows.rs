@@ -33,28 +33,26 @@
 //! keeps a handle whole, and only `__mind_load_i64` gives one back, from raw
 //! memory or from a collection's storage (`vec_addr(v)`).
 
-use std::collections::BTreeSet;
+use std::rc::Rc;
 
-use crate::ast::{FnDefData, Node, StructLitField, TypeAnn};
+use crate::ast::{ClosureData, FnDefData, Node, StructLitField};
 
-use super::classify::lowered_args;
-use super::facts::{Decls, Env, Fact, Ret, SCALAR_NAMES, join, tail_value};
-use super::slots::{Contradicted, holds_str, struct_key};
+use super::borders::{is_struct, kept_address};
+use super::classify::{OPEN_END, lowered_args};
+use super::facts::typed::{result_key, tail_value};
+use super::facts::{Bound, CLOSURE_RECORD, Decls, Env, Fact, Ret, join};
+use super::kinds::{By, Num};
+use super::parts::is_unit;
+use super::slots::{Contradicted, holds_local, holds_str, is_record, struct_key};
+
+mod result_arms;
 
 /// Collection methods that store their last argument as an element.
-const STORE_METHODS: &[&str] = &["push", "set", "insert", "add"];
-
-/// The prefix of compiler intrinsics.
-pub(super) const INTRINSIC_PREFIX: &str = "__mind_";
-
-/// The intrinsic that stores a 64-bit value, and the one that loads it back.
-const RAW_STORE: &str = "__mind_store_i64";
-pub(super) const RAW_LOAD: &str = "__mind_load_i64";
+pub(super) const STORE_METHODS: &[&str] = &["push", "set", "insert", "add"];
 
 impl Decls {
-    /// Record in `out` every declared slot `node` stores a contradicting
-    /// value into. `owner` is the function whose body holds `node` (`None`
-    /// at module level and in a closure).
+    /// Record in `out` every declared slot that `node` stores a contradicting value into. `owner`
+    /// is the function of `node` (`None` at module level and in a closure).
     pub(super) fn record_flows(
         &self,
         node: &Node,
@@ -63,9 +61,10 @@ impl Decls {
         out: &mut Contradicted,
     ) {
         match node {
-            Node::Call { callee, args, .. } => {
+            Node::Call { callee, args, span } => {
                 let args: Vec<&Node> = args.iter().collect();
-                self.call_flows(callee, &args, env, out);
+                let name = self.called(callee, *span);
+                self.call_flows(name.as_ref().unwrap_or(callee), &args, env, out);
             }
             Node::MethodCall {
                 receiver,
@@ -77,7 +76,12 @@ impl Decls {
                 value: Some(value), ..
             } => {
                 if let Some(owner) = owner {
-                    self.return_flow(owner, value, &self.value_fact(value, env), out);
+                    self.return_flow(owner, value, &self.value_fact(value, env), env, out);
+                }
+            }
+            Node::Return { value: None, .. } => {
+                if let Some(owner) = owner {
+                    out.learn(result_key(&self.keyed(owner)), Fact::NOTHING);
                 }
             }
             Node::StructLit { name, fields, .. } => self.struct_flows(name, fields, env, out),
@@ -88,17 +92,25 @@ impl Decls {
                 ..
             } => self.field_assign_flow(receiver, field, value, env, out),
             Node::IndexAssign {
-                receiver, value, ..
+                receiver,
+                index,
+                value,
+                ..
             } => match self.value_fact(receiver, env) {
                 // A byte stored into a string.
-                Fact::Str => {}
-                Fact::Elems(element) | Fact::Map(element) => {
-                    if self.stores_contradiction(&element, value, env) {
+                Fact::Str(_) => {}
+                of if self.refuses_store(receiver, &of, Some(index), value, env) => {}
+                Fact::Elems(element) | Fact::Map(element, _) => {
+                    if self.stores_beside(receiver, &element, value, env) {
                         out.add_element(*element);
                     }
                 }
-                _ => {
-                    if holds_str(&self.value_fact(value, env)) {
+                of => {
+                    let fact = self.value_fact(value, env);
+                    if let Fact::Vec(element) = of {
+                        self.note_shape(&element, &fact);
+                    }
+                    if holds_str(&fact) {
                         out.add_element(Fact::Unknown);
                     }
                 }
@@ -118,19 +130,42 @@ impl Decls {
         env: &Env,
         out: &mut Contradicted,
     ) {
-        let Some(bound) = env.get(name) else {
+        // A store into the name of a closure is refused (E2037): the name stays what it is.
+        let Some(bound) = env.get(name).filter(|bound| !self.names_closure(bound)) else {
             return;
         };
         let Some((site, declared)) = bound.site else {
             return;
         };
-        if declared {
-            if self.stores_contradiction(&bound.fact, value, env) {
+        let mut assigned = self.value_fact(value, env);
+        if bound.fact.is_read_back() && assigned.by() != bound.fact.by() {
+            out.mixed.insert(site);
+        }
+        if is_struct(&bound.fact) && assigned.num() == Num::Address {
+            let text = "a record, and this is an address in one: give it a name of its own";
+            // The name keeps its type: the next walk refuses the same store.
+            return self.misplace(Some((text.to_string(), false)), value.span());
+        }
+        let contradicts = declared && self.slot_contradiction(&bound.fact, value, env);
+        // An `i64` with an address in it may get another number: it is no address then.
+        let address = bound.fact.num() == Num::Address;
+        if declared && !address {
+            if contradicts {
                 out.add_local(site, Fact::MaybeStr);
             }
         } else {
-            let assigned = self.value_fact(value, env);
-            if join(bound.fact.clone(), assigned.clone()) != bound.fact {
+            // An enum keeps its type for a number that `let e: Z = ..` takes too.
+            if assigned.is_number() && self.keeps(&bound.fact, &assigned, value, env) {
+                return;
+            }
+            if address && is_struct(&assigned) {
+                assigned = bound.fact.clone();
+            }
+            let after = join(bound.fact.clone(), assigned.clone());
+            // `a = Ok(2)` on `Some(1)` and `a = &x` on a number change only what `==` does not see.
+            let told =
+                is_record(&after) || after.by() != By::Itself || is_unit(&bound.fact) || address;
+            if after != bound.fact || told && !after.is_exactly(&bound.fact) {
                 out.add_local(site, assigned);
             }
         }
@@ -150,17 +185,33 @@ impl Decls {
         let Some(declared) = self.global_declared(name) else {
             return;
         };
-        if self.stores_contradiction(&declared, value, env) {
+        if self.slot_contradiction(&declared, value, env) {
             out.globals.insert(name.to_string());
         }
     }
 
-    /// Record a function body's tail expression, which the function returns.
+    /// Record a function body's tail expression, which the function returns, or that it has none.
     pub(super) fn record_tail_flow(&self, fd: &FnDefData, env: &Env, out: &mut Contradicted) {
-        if tail_value(&fd.body) {
-            let tail = self.block_fact(&fd.body, env, 0);
-            if let Some(last) = fd.body.last() {
-                self.return_flow(super::facts::fn_key(&fd.name), last, &tail, out);
+        let name = super::facts::fn_key(&fd.name);
+        let ret = self.declared_ret(name).flatten();
+        if !self.project_fns.is_empty() && ret == Some(Ret::Unit) {
+            let key = result_key(&self.keyed(name));
+            out.learn(key, Fact::UNIT.marked(By::Elsewhere));
+        }
+        let valued = matches!(&ret, Some(Ret::Ty(ty)) if !is_unit(&self.typed_fact(ty)));
+        if !valued || tail_value(&fd.body) {
+            let mut judged = env.clone();
+            if valued {
+                let none = Bound {
+                    fact: Fact::Never,
+                    site: None,
+                    shape: None,
+                };
+                Rc::make_mut(&mut judged).insert(OPEN_END.to_string(), none);
+            }
+            if let Some((last, tail, mut at)) = self.tail_of(&fd.body, &judged) {
+                Rc::make_mut(&mut at).remove(OPEN_END);
+                self.tail_flow(name, (last, &tail), [env, &at], out);
             }
         }
     }
@@ -168,50 +219,93 @@ impl Decls {
     /// Record `value` (with fact `fact`) returned from `owner`. With no
     /// declared result type, a returned string makes the result one on some
     /// path.
-    fn return_flow(&self, owner: &str, value: &Node, fact: &Fact, out: &mut Contradicted) {
-        let declared = match self.returns.get(owner) {
-            Some(Some(Ret::Ty(ty))) => self.typed_fact(ty),
-            Some(Some(Ret::Undeclared)) => Fact::NotStr,
+    pub(super) fn return_flow(
+        &self,
+        owner: &str,
+        value: &Node,
+        fact: &Fact,
+        env: &Env,
+        out: &mut Contradicted,
+    ) {
+        let declared = match self.declared_ret(owner) {
+            Some(Some(Ret::Ty(ty))) => {
+                let declared = self.typed_fact(&ty);
+                self.place_slot(&declared, fact, value, env);
+                self.note_handed((owner, None), &declared, value, env);
+                if declared.is_number() && !is_unit(&declared) {
+                    let mut arms = Vec::new();
+                    self.constructed(value, &mut arms);
+                    for arm in arms.into_iter().filter(|a| !std::ptr::eq(*a, value)) {
+                        self.place(&declared, &self.value_fact(arm, env), arm, env);
+                    }
+                }
+                let given = kept_address(declared.clone(), fact);
+                if owner == "main" && given.num() == Num::Address {
+                    let text = crate::certain_address::EXIT.to_string();
+                    self.misplace(Some((text, false)), value.span());
+                }
+                declared
+            }
+            Some(Some(Ret::Undeclared)) => {
+                out.learn(result_key(&self.keyed(owner)), fact.clone().settled());
+                Fact::NUMBER
+            }
             _ => return,
         };
-        let null = declared == Fact::Str && super::slots::is_null(value);
-        if !null && super::slots::contradicts(&declared, fact) {
+        let null = declared == Fact::STR && super::slots::is_null(value);
+        let empty = super::slots::stores_nothing(&declared, value);
+        let built = self.wanted_variant(&declared, value, env);
+        let built = built.or_else(|| self.new_collection(&declared, value, env));
+        let fact = built.as_ref().unwrap_or(fact);
+        if !null && !empty && super::slots::contradicts(&declared, fact) {
             out.returns.insert(owner.to_string());
         }
     }
 
-    /// Whether `callee` is not a function this module analyses: not a local
-    /// binding (a closure value), not a local function with one declaration,
-    /// not a variant constructor.
-    pub(super) fn is_opaque(&self, callee: &str, env: &Env) -> bool {
-        !env.contains_key(callee)
-            && !matches!(self.params.get(callee), Some(Some(_)))
-            && !self.is_variant(callee)
+    /// The scope of the body of the closure `data` in `env`. A capture keeps its fact unless the
+    /// closure assigns it; it is the closure's own copy, so no store reaches its binding.
+    pub(super) fn closure_env(&self, data: &ClosureData, env: &Env) -> Env {
+        let assigned = super::assigned_in(&data.body);
+        let captured = data
+            .captures
+            .iter()
+            .filter(|name| !assigned.contains(*name));
+        let captured = captured.filter_map(|name| {
+            let fact = env.get(name)?.fact.clone();
+            let (site, shape) = (None, None);
+            Some((name.clone(), Bound { fact, site, shape }))
+        });
+        self.param_env(Rc::new(captured.collect()), &data.params, None, &[])
     }
 
     /// Record the arguments of a call to a local function, a variant
     /// constructor or an opaque callee.
     fn call_flows(&self, callee: &str, args: &[&Node], env: &Env, out: &mut Contradicted) {
-        if env.contains_key(callee) {
+        if holds_local(env, callee) {
             return;
+        }
+        let facts: Vec<Fact> = args.iter().map(|arg| self.value_fact(arg, env)).collect();
+        for (key, fact) in self.parameters_given(callee, &facts) {
+            out.learn(key, fact);
         }
         if let Some(declared) = self.params.get(callee) {
             let Some(types) = declared else {
                 return self.escape_flows(callee, args, env, out);
             };
             for (index, (ty, arg)) in types.iter().zip(args).enumerate() {
-                if self.stores_contradiction(&self.typed_fact(ty), arg, env) {
+                let declared = self.typed_fact(ty);
+                if self.slot_contradiction(&declared, arg, env) {
                     let at = out.params.entry(callee.to_string()).or_default();
                     at.insert(index);
                 }
+                self.note_handed((callee, Some(index)), &declared, arg, env);
             }
         } else if let Some(name) = self.project_fn(callee) {
-            // Its body is analysed in its own module, which reads this store
-            // (see [`super::project`]).
+            // Its own module analyses its body and reads this store (see [`super::project`]).
             let types = self.project_fns.get(name).cloned().flatten();
             for (index, arg) in args.iter().enumerate() {
                 let stored = match types.as_ref().and_then(|t| t.get(index)) {
-                    Some(ty) => self.stores_contradiction(&self.typed_fact(ty), arg, env),
+                    Some(ty) => self.passed_contradiction(&self.typed_fact(ty), arg, env),
                     None => holds_str(&self.value_fact(arg, env)),
                 };
                 if stored {
@@ -222,15 +316,24 @@ impl Decls {
                 }
             }
         } else if self.is_variant(callee) {
-            if let Some(payload) = self.variant_payload(callee) {
+            // A built-in constructor takes no payload of a variant of its name, here or in another
+            // file of the program: a bare name is looked up in all of them.
+            let bare = !callee.contains("::") && self.builtin_variant(callee).is_some();
+            let own = !bare && self.beside_variant(callee).is_none();
+            if let Some(payload) = own.then(|| self.variant_payload(callee)).flatten() {
                 for (index, (ty, arg)) in payload.types.iter().zip(args).enumerate() {
-                    if self.stores_contradiction(&self.typed_fact(ty), arg, env) {
+                    if self.slot_contradiction(&self.typed_fact(ty), arg, env) {
                         let at = out.payloads.entry(payload.key.clone()).or_default();
                         at.insert(index);
                     }
                 }
             }
         } else {
+            let types = self.opaque_types(callee);
+            if types.is_none() {
+                self.note_inner(callee, &facts);
+            }
+            self.place_handed(callee, types.as_deref().unwrap_or(&[]), args, &facts, env);
             self.escape_flows(callee, args, env, out);
         }
     }
@@ -246,18 +349,45 @@ impl Decls {
         out: &mut Contradicted,
     ) {
         let receiver_fact = self.value_fact(receiver, env);
-        if let Fact::Elems(element) | Fact::Map(element) = &receiver_fact {
+        if let Some(own) = self.own_of_other_number(&receiver_fact, method, args) {
+            let given: Vec<&Node> = std::iter::once(receiver).chain(args).collect();
+            return self.call_flows(&own, &given, env, out);
+        }
+        self.warn_std_call(receiver, &receiver_fact, method, args, env);
+        if let Fact::Elems(element) | Fact::Map(element, _) = &receiver_fact {
             if let (true, Some(value)) = (STORE_METHODS.contains(&method), args.last()) {
-                if self.stores_contradiction(element, value, env) {
+                let key = args.first().filter(|_| args.len() == 2);
+                if !self.refuses_store(receiver, &receiver_fact, key, value, env)
+                    && self.stores_beside(receiver, element, value, env)
+                {
                     out.add_element((**element).clone());
                 }
             }
             return;
         }
-        match self.method_callee(receiver, &receiver_fact, method, env) {
+        // The function of std, also where the program has a function of its name.
+        let std = self.std_beside_own(receiver, &receiver_fact, method, env);
+        let of_method = || self.flow_callee(receiver, &receiver_fact, method, args, env);
+        match std.clone().or_else(of_method) {
             Some(callee) => {
                 let lowered = lowered_args(receiver, &receiver_fact, args);
-                self.call_flows(&callee, &lowered, env, out);
+                let opaque = std.is_some() || self.is_opaque(&callee, env);
+                if let (Fact::Vec(element), true) = (&receiver_fact, opaque) {
+                    // `std.vec` declares an element as an `i64`, whatever the type of the `Vec` is.
+                    if let (true, Some(value)) = (STORE_METHODS.contains(&method), args.last()) {
+                        if !self.refuses_store(receiver, &receiver_fact, None, value, env) {
+                            self.place(element, &self.value_fact(value, env), value, env);
+                        }
+                    }
+                    return match std {
+                        Some(function) => self.std_escape_flows(&function, &lowered, env, out),
+                        None => self.escape_flows(&callee, &lowered, env, out),
+                    };
+                }
+                match std {
+                    Some(function) => self.std_call_flows(&function, &lowered, env, out),
+                    None => self.call_flows(&callee, &lowered, env, out),
+                }
             }
             // The callee is not known: whatever it is, it is not analysed.
             None => {
@@ -265,83 +395,6 @@ impl Decls {
                 self.escape_flows("", &args, env, out);
             }
         }
-    }
-
-    /// The declared parameter types of opaque `callee`, when declared.
-    fn opaque_types(&self, callee: &str) -> Option<&Vec<TypeAnn>> {
-        let tail = callee.rsplit_once('.').map_or(callee, |(_, tail)| tail);
-        self.opaque_params
-            .get(callee)
-            .or_else(|| self.opaque_params.get(tail))
-    }
-
-    /// The record types opaque `callee`'s declaration names (parameters and
-    /// result, other than scalars and strings): what it can keep a value in.
-    /// Read off the declaration, not the arguments, so the answer does not
-    /// depend on which records this module's registry knows.
-    pub(super) fn callee_records(&self, callee: &str) -> BTreeSet<String> {
-        let ret = match self.call_ret(callee) {
-            Some(Ret::Ty(ty)) => Some(ty),
-            _ => None,
-        };
-        let params = self.opaque_types(callee).into_iter().flatten();
-        let mut records = BTreeSet::new();
-        for ty in params.chain(ret.as_ref()) {
-            let mut ty = self.resolve(ty);
-            while let TypeAnn::Ref { target, .. } = ty {
-                ty = self.resolve(&target);
-            }
-            if let TypeAnn::Named(name) = ty {
-                let scalar = SCALAR_NAMES.contains(&name.as_str());
-                if !scalar && name != "string" && name != "String" {
-                    records.insert(name);
-                }
-            }
-        }
-        records
-    }
-
-    /// Record a call to an opaque callee (see [`Self::is_opaque`]) that is
-    /// handed a value that may be a string ([`holds_str`], so also a value
-    /// whose type the pass did not establish) through a parameter not
-    /// declared `string`: by the record types its declaration names, or as a
-    /// raw store when it names none. Of the compiler intrinsics only the
-    /// 64-bit store keeps a value whole for a later load to give back.
-    fn escape_flows(&self, callee: &str, args: &[&Node], env: &Env, out: &mut Contradicted) {
-        if callee.starts_with(INTRINSIC_PREFIX) {
-            let value = (callee == RAW_STORE).then(|| args.get(1)).flatten();
-            if value.is_some_and(|v| holds_str(&self.value_fact(v, env))) {
-                out.escaped_raw = true;
-            }
-            return;
-        }
-        let types = self.opaque_types(callee);
-        let escapes = args.iter().enumerate().any(|(index, arg)| {
-            // A string or record parameter (`string_len(s: String)`,
-            // `vec_get(v: Vec, i)`) keeps no handle as an integer.
-            let declared = types.and_then(|types| types.get(index));
-            let kept = declared.is_none_or(|ty| !self.names_record(ty));
-            kept && holds_str(&self.value_fact(arg, env))
-        });
-        if !escapes {
-            return;
-        }
-        let records = self.callee_records(callee);
-        if records.is_empty() {
-            out.escaped_raw = true;
-        }
-        out.escaped_records.extend(records);
-    }
-
-    /// Whether `ty` names a string or a record type (not a scalar, a
-    /// collection, a tensor or a type of unknown shape): a parameter of that
-    /// type does not keep an integer handle.
-    fn names_record(&self, ty: &TypeAnn) -> bool {
-        let mut ty = self.resolve(ty);
-        while let TypeAnn::Ref { target, .. } = ty {
-            ty = self.resolve(&target);
-        }
-        matches!(ty, TypeAnn::Named(name) if !SCALAR_NAMES.contains(&name.as_str()))
     }
 
     /// Record `receiver.field = value`. A receiver whose struct is not known
@@ -355,14 +408,14 @@ impl Decls {
         out: &mut Contradicted,
     ) {
         let owners = match self.value_fact(receiver, env) {
-            Fact::Record(owner) => vec![owner],
+            Fact::Record(owner) | Fact::Boxed(owner) => vec![owner],
             _ => self.structs_with_field(field),
         };
         for owner in owners {
-            let Some(declared) = self.declared_field_fact(&owner, field) else {
+            let Some(declared) = self.written_field_fact(&owner, field) else {
                 continue;
             };
-            if self.stores_contradiction(&declared, value, env) {
+            if self.slot_contradiction(&declared, value, env) {
                 out.fields
                     .entry(struct_key(&owner).to_string())
                     .or_default()
@@ -380,12 +433,17 @@ impl Decls {
         env: &Env,
         out: &mut Contradicted,
     ) {
-        if self.knows_struct(name) {
+        if name.starts_with(CLOSURE_RECORD) {
             for field in fields {
-                let Some(declared) = self.declared_field_fact(name, &field.name) else {
+                let kept = self.value_fact(&field.value, env);
+                out.learn(format!("{name}.{}", field.name), kept);
+            }
+        } else if self.knows_struct(name) {
+            for field in fields {
+                let Some(declared) = self.written_field_fact(name, &field.name) else {
                     continue;
                 };
-                if self.stores_contradiction(&declared, &field.value, env) {
+                if self.slot_contradiction(&declared, &field.value, env) {
                     let at = out.fields.entry(struct_key(name).to_string()).or_default();
                     at.insert(field.name.clone());
                 }
@@ -396,7 +454,7 @@ impl Decls {
                 let Some((index, ty)) = index.and_then(|i| Some((i, payload.types.get(i)?))) else {
                     continue;
                 };
-                if self.stores_contradiction(&self.typed_fact(ty), &field.value, env) {
+                if self.slot_contradiction(&self.typed_fact(ty), &field.value, env) {
                     let at = out.payloads.entry(payload.key.clone()).or_default();
                     at.insert(index);
                 }

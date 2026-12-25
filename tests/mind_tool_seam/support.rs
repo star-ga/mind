@@ -130,3 +130,14 @@ pub fn refuse_memory(cmd: &mut Command) {
         });
     }
 }
+
+/// The header that says how the stack is mapped. An image has it one time, for read and write.
+pub const PT_GNU_STACK: u32 = 0x6474_e551;
+
+/// The type and the flags of each program header, with the place of the header.
+pub fn segments(image: &[u8]) -> impl Iterator<Item = (usize, u32, u32)> + '_ {
+    let word = move |at: usize| u32::from_le_bytes(image[at..at + 4].try_into().expect("4 bytes"));
+    let headers = usize::from(u16::from_le_bytes([image[56], image[57]]));
+    let places = (0..headers).map(|i| 64 + 56 * i);
+    places.map(move |at| (at, word(at), word(at + 4)))
+}

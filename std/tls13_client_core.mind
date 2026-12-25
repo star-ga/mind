@@ -598,7 +598,10 @@ pub fn tls13ci_read_out(state: i64, dst: i64, max_len: i64) -> i64 {
 
 pub fn tls13c_transcript_append(state: i64, msg_addr: i64, msg_len: i64) -> i64 {
     let tlen: i64 = tls13c_load_i64(state + 208);
-    if tlen + msg_len > tls13ci_max_transcript() {
+    if msg_len < 0 {
+        return tls13ci_err_inval();
+    }
+    if msg_len > tls13ci_max_transcript() - tlen {
         return tls13ci_err_ovf();
     }
     tls13c_copy(state + 5240 + tlen, msg_addr, msg_len);

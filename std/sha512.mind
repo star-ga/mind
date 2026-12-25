@@ -470,6 +470,22 @@ fn sha512_hinit(i: i64, is384: i64) -> i64 {
     // 0x5be0cd19137e2179
 }
 
+// sha512_wipe_free — zero n bytes at p, then release p. The message copy, the
+// W schedule and the H state can hold secret input, so none is freed unzeroed.
+fn sha512_wipe_free(p: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i + 8 <= n {
+        __mind_store_i64(p + i, 0);
+        i = i + 8;
+    }
+    while i < n {
+        __mind_store_i8(p + i, 0);
+        i = i + 1;
+    }
+    __mind_free(p);
+    0
+}
+
 // ---------------------------------------------------------------------------
 // W-schedule accessors — 80 words stored stride-8.
 // ---------------------------------------------------------------------------
@@ -550,6 +566,7 @@ fn compress_block512(block_addr: i64, h_addr: i64) -> i64 {
     __mind_store_i64(h_addr + 5 * 8, __mind_load_i64(h_addr + 5 * 8) + wf);
     __mind_store_i64(h_addr + 6 * 8, __mind_load_i64(h_addr + 6 * 8) + wg);
     __mind_store_i64(h_addr + 7 * 8, __mind_load_i64(h_addr + 7 * 8) + wh);
+    sha512_wipe_free(w_addr, 640);
     0
 }
 
@@ -563,6 +580,9 @@ fn compress_block512(block_addr: i64, h_addr: i64) -> i64 {
 // here are < 2^61 bytes, so the top 64 bits of the length field are zero.
 // ---------------------------------------------------------------------------
 fn sha2_64_core(in_addr: i64, in_len: i64, out_addr: i64, out_words: i64, is384: i64) -> i64 {
+    // The one index of the table for a length in 0..2^60-1, else the end of the program.
+    let one: [i64; 1] = [0];
+    let _ = one[in_len >> 60];
     let tail: i64 = in_len % 128;
     let pad_zeros: i64 = if tail < 112 {
         111 - tail
@@ -630,6 +650,8 @@ fn sha2_64_core(in_addr: i64, in_len: i64, out_addr: i64, out_words: i64, is384:
         __mind_store_i8(out_addr + di * 8 + 7, word & 255);
         di = di + 1;
     }
+    sha512_wipe_free(h_addr, 64);
+    sha512_wipe_free(buf, padded_len);
     0
 }
 
@@ -638,12 +660,14 @@ fn sha2_64_core(in_addr: i64, in_len: i64, out_addr: i64, out_words: i64, is384:
 // ---------------------------------------------------------------------------
 
 // sha512 — 64-byte digest.
+// A length outside 0..2^60-1 ends the program with the exit status 77.
 pub fn sha512(in_addr: i64, in_len: i64, out_addr: i64) -> i64 {
     sha2_64_core(in_addr, in_len, out_addr, 8, 0);
     0
 }
 
 // sha384 — 48-byte digest (SHA-512 core, SHA-384 IV, first 6 words emitted).
+// The length rule of sha512 holds.
 pub fn sha384(in_addr: i64, in_len: i64, out_addr: i64) -> i64 {
     sha2_64_core(in_addr, in_len, out_addr, 6, 1);
     0

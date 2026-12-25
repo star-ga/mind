@@ -33,6 +33,10 @@ pub(super) fn real_and_safe(temp: &Path) -> Result<PathBuf, String> {
                 format!("the folder '{at}' in the path of {name} {why}")
             });
         }
+        // Only the owner of an entry moves it in a folder with the sticky bit.
+        if owner == me && state.mode() & 0o1000 == 0 {
+            crate::project::identity::doubt::warn(folder, &state);
+        }
     }
     Ok(real)
 }

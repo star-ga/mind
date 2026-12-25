@@ -219,14 +219,12 @@ const STD_WORLD_CALLERS: &[(&str, &str, &str)] = &[
 /// Pure functions of the same modules: the positive control.
 const STD_PURE_CALLERS: &[(&str, &str)] = &[
     ("entropy", "entropy.entropy_max_len()"),
-    ("dns", "dns.dns_status(p)"),
+    ("dns", "dns.dns_err_name()"),
     ("entropy", "entropy_max_len()"),
-    ("dns", "dns_status(p)"),
+    ("dns", "dns_err_name()"),
     ("https", "https.https_deadline_s()"),
-    ("https_http1", "https_http1.https_error_class(p)"),
     ("https_probe", "https_probe.https_probe_ok()"),
     ("https_io", "https_io.hio_deadline_s()"),
-    ("https_record", "https_record.tls13rl_pend_ready(p)"),
     // A function of std.iouring that reads no World name stays deterministic.
     ("iouring", "iouring.iouring_cqe_f_more()"),
     ("iouring", "iouring_cqe_f_more()"),
@@ -254,7 +252,15 @@ const STD_PURE_CALLERS: &[(&str, &str)] = &[
         "os_evidence",
         "let cpu_affinity_pin_ev: i64 = p;\n    cpu_affinity_pin_ev + 1",
     ),
-    // A function of std.os_evidence that reaches no World row stays deterministic.
+];
+
+/// Functions of the same modules that reach no World row and load from an address that the
+/// caller gives: raw memory alone keeps them from the label.
+const STD_PLACE_CALLERS: &[(&str, &str)] = &[
+    ("dns", "dns.dns_status(p)"),
+    ("dns", "dns_status(p)"),
+    ("https_http1", "https_http1.https_error_class(p)"),
+    ("https_record", "https_record.tls13rl_pend_ready(p)"),
     ("os_evidence", "os_evidence.procgroup_record_verdicts(p, 0)"),
 ];
 
@@ -346,15 +352,26 @@ fn callers_of_std_world_functions_are_refused_and_attested_nondeterministic() {
         assert!(ok, "a caller of the pure `{call}` was refused\n{text}");
         let (ok, text) = mindc(&["verify", "--require-deterministic", &ev]);
         assert!(
-            ok && text.contains("determinism:      deterministic"),
+            common::label_is_deterministic(ok, &text),
             "the evidence for a caller of the pure `{call}` is not deterministic\n{text}"
+        );
+        ran += 1;
+    }
+    for (i, (module, call)) in STD_PLACE_CALLERS.iter().enumerate() {
+        let (src, ev) = std_caller(&dir, &format!("place{i}"), module, call);
+        let (ok, text) = mindc(&[&src, "--emit-evidence", &ev]);
+        assert!(ok, "a caller of `{call}` was refused\n{text}");
+        let (ok, text) = mindc(&["verify", "--require-deterministic", &ev]);
+        assert!(
+            common::only_a_place_is_open(ok, &text),
+            "the evidence for a caller of `{call}` has another reason\n{text}"
         );
         ran += 1;
     }
     println!("determinism_veto_control(std callers): ran={ran} fail=0");
     assert_eq!(
         ran,
-        STD_WORLD_CALLERS.len() + STD_PURE_CALLERS.len(),
+        STD_WORLD_CALLERS.len() + STD_PURE_CALLERS.len() + STD_PLACE_CALLERS.len(),
         "vacuous run: ran={ran}"
     );
 }

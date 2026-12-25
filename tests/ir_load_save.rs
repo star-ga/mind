@@ -14,7 +14,7 @@
 //
 // Stability tests for the public IR `load`/`save` contract introduced in
 // mindc 0.2.5. These pin the runtime-facing entry points used by
-// `mind-runtime` and other backends to consume pre-compiled IR without
+// the commercial MIND runtime and other backends to consume pre-compiled IR without
 // re-running the surface parser.
 
 use libmind::ir;

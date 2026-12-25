@@ -61,7 +61,7 @@ fn without_mlir_the_reproducer_is_refused_by_capability() {
 mod lowered {
     #[allow(unused_imports)]
     use super::common;
-    use super::probes::{CONTROL, OPEN_WHILE_CARRY, PROBES, Probe, REPRO};
+    use super::probes::{CONTROL, PROBES, Probe, REPRO};
     use super::widths::check_ssa_widths;
 
     fn bool_src(p: &Probe) -> String {
@@ -185,21 +185,6 @@ mod lowered {
             bad.len(),
             PROBES.len(),
             bad.join("\n")
-        );
-    }
-
-    // deferred: row I1-WHILE-BOOL-CARRY (release 0.10.7, owner mind-mlir-lowering): this test
-    // pins the open loop back-edge fault; upgrade path: fix the `while` lowering, move the
-    // source into `PROBES` as `while_carry`, delete this test.
-    #[test]
-    fn open_loop_carried_negated_bool_back_edge_is_still_open() {
-        let text = lower(OPEN_WHILE_CARRY);
-        let (checked, faults) = check_ssa_widths(&text);
-        assert!(checked > 5, "only {checked} uses checked:\n{text}");
-        assert!(
-            faults.iter().any(|f| f.contains("cf.br ^while_header")),
-            "the loop back-edge width fault is gone: the row is fixed, move it into PROBES \
-         (`while_carry`) and delete this test. faults: {faults:?}\n{text}"
         );
     }
 

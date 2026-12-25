@@ -13,8 +13,7 @@
 //!
 //! * the module is normalized by the same `string_equality` pass lowering runs,
 //!   so `==`/`!=` on two strings becomes `__mind_string_eq` (byte-wise) here
-//!   too, and a refused comparison fails with the same `E2038` text;
-//! * `__mind_string_eq` compares bytes exactly like the runtime C function;
+//!   too, as the runtime C function does; a refused one has the same `E2038` text;
 //! * a string bound to a `String` parameter becomes the std `String` struct
 //!   value read from its record, so std.string functions (`string_len`,
 //!   `string_slice`, `string_eq`, ...) execute on it as compiled code does.
@@ -25,13 +24,28 @@ use super::autodiff::TensorEnvEntry;
 use super::{EvalError, ExecMode, Value, eval_value_expr_mode, interp_mem};
 use crate::ast::{Literal, Module, Node, TypeAnn};
 
+#[cfg(feature = "std-surface")]
+mod own_literals;
+pub(super) mod std_method;
+
 /// Apply the shared string-equality normalization to a module about to be
 /// interpreted. A refused comparison is an evaluation error carrying the
 /// check-time code, so `mindc test` and `mindc build` refuse the same source.
 #[cfg(feature = "std-surface")]
 pub(crate) fn normalize_module(module: &Module) -> Result<Option<Module>, EvalError> {
-    let analysis = super::string_equality::analyze_interpreted(module);
-    if let Some(refused) = analysis.refused.first() {
+    let owner = |function: &str| super::symbol_owner(function).map(str::to_string);
+    let (written, refused) = super::struct_patterns::rewrite(module, &owner, false);
+    if let Some(refused) = refused.first() {
+        let text = format!("[{}] {}", refused.code, refused.message);
+        return Err(EvalError::UnsupportedMsg(text));
+    }
+    let module = written.as_ref().unwrap_or(module);
+    // An io call becomes the `print` node, which this engine echoes to stderr with a line end:
+    // the output of a test is a report, not the stream of a program.
+    let marked = super::string_equality::io_calls::mark(module);
+    let shown = marked.as_ref().map_or(module, |m| &m.module);
+    let analysis = super::string_equality::analyze_interpreted(shown);
+    if let Some(refused) = analysis.refused.iter().find(|r| !r.warns()) {
         return Err(EvalError::UnsupportedMsg(format!(
             "[{}] {}. {}",
             super::string_equality::refusal_code(refused),
@@ -39,7 +53,16 @@ pub(crate) fn normalize_module(module: &Module) -> Result<Option<Module>, EvalEr
             super::string_equality::refusal_help(refused)
         )));
     }
-    Ok(analysis.rewritten)
+    // Every rewrite stays: the literals take their own record in the module with the io calls marked.
+    let rewritten = analysis
+        .rewritten
+        .or_else(|| marked.as_ref().map(|m| m.module.clone()));
+    let own = own_literals::own_literals(rewritten.as_ref().unwrap_or(module));
+    let mut out = own.or(rewritten).or(written);
+    if let (Some(marked), Some(out)) = (&marked, out.as_mut()) {
+        marked.line_ends(out);
+    }
+    Ok(out)
 }
 
 /// Without the std surface no string comparison is rewritten by lowering
@@ -72,6 +95,108 @@ fn string_struct([addr, len, cap]: [i64; 3]) -> Value {
     }
 }
 
+/// The strings that a call reads in another form than the caller holds: a
+/// native record as a std `String` value, or the other way round. A callee that
+/// changes its parameter changes the record of the caller: the fields go back
+/// when the call ends.
+#[derive(Default)]
+#[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
+pub(crate) struct Lent {
+    as_value: Vec<(i64, Value)>,
+    as_record: Vec<(i64, Value)>,
+}
+
+impl Lent {
+    /// [`bind_param`], and remember an argument that changed its form.
+    pub(crate) fn bind(&mut self, ty: &TypeAnn, value: Value) -> Result<Value, EvalError> {
+        let given = match value {
+            Value::Int(_) | Value::Struct { .. } => value.clone(),
+            _ => return bind_param(ty, value),
+        };
+        let bound = bind_param(ty, value)?;
+        match (&given, &bound) {
+            (Value::Int(rec), Value::Struct { .. }) => self.as_value.push((*rec, bound.clone())),
+            (Value::Struct { .. }, Value::Int(rec)) => self.as_record.push((*rec, given)),
+            _ => {}
+        }
+        Ok(bound)
+    }
+
+    pub(crate) fn give_back(self) -> Result<(), EvalError> {
+        #[cfg(feature = "std-surface")]
+        for (rec, value) in self.as_value {
+            for (at, field) in (rec..)
+                .step_by(8)
+                .zip(struct_fields(&value).into_iter().flatten())
+            {
+                interp_mem::eval_intrinsic("__mind_store_i64", &[at, field])
+                    .map_err(EvalError::UnsupportedMsg)?;
+            }
+        }
+        #[cfg(feature = "std-surface")]
+        for (rec, value) in self.as_record {
+            if let Value::Struct { fields, .. } = value {
+                for (name, field) in ["addr", "len", "cap"].into_iter().zip(record_fields(rec)?) {
+                    fields.set(name, Value::Int(field));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The `[addr, len, cap]` fields of a std `String` value.
+#[cfg(feature = "std-surface")]
+fn struct_fields(value: &Value) -> Option<[i64; 3]> {
+    let Value::Struct { name, fields } = value else {
+        return None;
+    };
+    let field = |wanted: &str| match fields.get(wanted) {
+        Some(Value::Int(n)) => Some(n),
+        _ => None,
+    };
+    let known = name == "String" && fields.fields().len() == 3;
+    known.then_some([field("addr")?, field("len")?, field("cap")?])
+}
+
+/// The length of a std `String` value, the form of a text that was held as an `i64`.
+#[cfg(feature = "std-surface")]
+pub(super) fn length(value: &Value) -> Option<i64> {
+    struct_fields(value).map(|[_, len, _]| len)
+}
+
+#[cfg(not(feature = "std-surface"))]
+pub(super) fn length(_value: &Value) -> Option<i64> {
+    None
+}
+
+/// `__mind_string_record(literal)`: a new std `String` value over the bytes of
+/// the literal (`own_literals`). Any other value passes unchanged.
+#[cfg(feature = "std-surface")]
+pub(crate) fn eval_string_record(
+    arg: &Node,
+    env: &HashMap<String, Value>,
+    tensor_env: &HashMap<String, TensorEnvEntry>,
+    mode: ExecMode,
+) -> Result<Value, EvalError> {
+    let value = eval_value_expr_mode(arg, env, tensor_env, mode)?;
+    bind_param(&TypeAnn::Named("String".to_string()), value)
+}
+
+/// What `print` shows for a value: the text of a std `String`, as the build
+/// prints it; every other value (and bytes that are no UTF-8) as it is.
+#[cfg(feature = "std-surface")]
+pub(crate) fn printed(value: Value) -> Value {
+    let text = |value: &Value| {
+        struct_fields(value)?;
+        String::from_utf8(operand_bytes(value).ok()?).ok()
+    };
+    match text(&value) {
+        Some(text) => Value::Str(text),
+        None => value,
+    }
+}
+
 /// Convert an argument at a parameter declared `string` or `String`.
 ///
 /// A `string` parameter receives a native record, as before. A `String`
@@ -86,6 +211,15 @@ pub(crate) fn bind_param(ty: &TypeAnn, value: Value) -> Result<Value, EvalError>
         ("string", Value::Str(text)) => interp_mem::materialize_str(&text)
             .map(Value::Int)
             .map_err(EvalError::UnsupportedMsg),
+        // A `string` slot is a native record: a std `String` value gets one with
+        // its fields.
+        #[cfg(feature = "std-surface")]
+        ("string", value @ Value::Struct { .. }) => match struct_fields(&value) {
+            Some(fields) => interp_mem::string_record(fields)
+                .map(Value::Int)
+                .map_err(EvalError::UnsupportedMsg),
+            None => Ok(value),
+        },
         #[cfg(feature = "std-surface")]
         ("String", Value::Str(text)) => {
             let rec = interp_mem::materialize_str(&text).map_err(EvalError::UnsupportedMsg)?;
@@ -197,6 +331,8 @@ pub(crate) fn literal_matches(lit: &Literal, value: &Value) -> Result<bool, Eval
     match (lit, value) {
         (Literal::Int(m), Value::Int(n)) => Ok(n == m),
         (Literal::Float(a), Value::Float(b)) => Ok(a == b),
+        // As `x == 2`: the 2 of a float place is held as 2.0.
+        (Literal::Int(m), Value::Float(x)) => Ok(*x == *m as f64),
         (Literal::Str(text), Value::Str(_) | Value::Int(_)) => {
             string_values_equal(value, &Value::Str(text.clone()))
         }

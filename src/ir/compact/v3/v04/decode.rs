@@ -528,7 +528,7 @@ pub(crate) fn parse_v04_prefix(data: &[u8]) -> Result<ParsedMic3Prefix, Mic3Erro
         function_identities.push(identity);
     }
 
-    let next_id = input.usize("next_id")?;
+    let next_id = super::bounded_next_id(input.usize("next_id")?, data.len()).map_err(error)?;
     let export_count = input.count(STRING_SLOT_CHARGE, "exports")?;
     let mut exports = std::collections::HashSet::with_capacity(export_count);
     let mut previous_export = None;

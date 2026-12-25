@@ -57,7 +57,7 @@ def _tls13_client_api():
         parts += [(FIX/'cvsigs.mind').read_text()]
         if not generator:
             parts += [(ROOT/'tests/tls13_client_cases.mind').read_text(), (ROOT/'tests/tls13_client_runner.mind').read_text(), (ROOT/'tests/tls13_client_shipped.mind').read_text()]
-        return '\n'.join('\n'.join(l for l in p.splitlines() if not l.startswith('import ')) for p in parts)
+        return '\n'.join('\n'.join(l for l in p.splitlines() if not l.startswith('import ') or l == 'import std.arena;') for p in parts)
     def frozen_source():
         parts=[stores(f'tls13ct_frozen_{i}',fixture(*m).read_bytes()) for i,m in enumerate(MATRIX)]
         parts.append('fn tls13ct_frozen(i: i64, dst: i64) -> i64 {')

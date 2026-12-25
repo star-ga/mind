@@ -5,8 +5,7 @@
 //! `Mind.lock` guards the path dependencies of a build.
 //!
 //! A build that adds the modules of a path dependency checks `Mind.lock` before
-//! it reads any of them, as `mindc lock` documents ("Mandatory before
-//! `mindc build`"). The native route and the MLIR route resolve their sources
+//! it reads any of them, as the help of `mindc lock` says. The native route and the MLIR route resolve their sources
 //! in two places, so each case runs on both (MLIR when its tools are installed).
 //! Each guard has its own case:
 //!

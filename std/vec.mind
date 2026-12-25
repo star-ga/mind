@@ -19,6 +19,15 @@ struct Vec {
     cap: i64,
 }
 
+// vec_bounds_stop — the end of the program for an argument outside its range:
+// index 3 of a table of three, which is the exit status 77 on both back ends.
+// It is std_bounds_stop of std.arena, private here because this file compiles
+// alone. The caller gives 3.
+fn vec_bounds_stop(past: i64) -> i64 {
+    let slots: [i64; 3] = [0, 0, 0];
+    return slots[past];
+}
+
 // vec_new — empty Vec, zero allocation.
 pub fn vec_new() -> Vec {
     Vec { addr: 0, len: 0, cap: 0 }
@@ -39,15 +48,27 @@ pub fn vec_addr(v: Vec) -> i64 {
     v.addr
 }
 
-// vec_get — load element at logical index `i`.  No bounds-check at
-// this layer; std.option will wrap it once enum payloads are wired.
+// vec_get — load element at logical index `i`.  An `i` below 0 or not below
+// the length ends the program with the exit status 77, before the load.
 pub fn vec_get(v: Vec, i: i64) -> i64 {
+    if i < 0 {
+        return vec_bounds_stop(3);
+    }
+    if i >= v.len {
+        return vec_bounds_stop(3);
+    }
     __mind_load_i64(v.addr + i * 8)
 }
 
-// vec_set — store element at logical index `i`.  Same caveats as
-// vec_get.  Returns 0 on success (the intrinsic's contract).
+// vec_set — store element at logical index `i`.  The index rule of vec_get
+// holds, before the store.  Returns 0 (the intrinsic's contract).
 pub fn vec_set(v: Vec, i: i64, value: i64) -> i64 {
+    if i < 0 {
+        return vec_bounds_stop(3);
+    }
+    if i >= v.len {
+        return vec_bounds_stop(3);
+    }
     __mind_store_i64(v.addr + i * 8, value)
 }
 
@@ -68,7 +89,25 @@ pub fn vec_set(v: Vec, i: i64, value: i64) -> i64 {
 // when the doubling kicked in; for the 4-element-init Vec that happened
 // on the 5th push, silently corrupting every longer sequence.  Fixed
 // alongside the string_push_byte twin.
+//
+// A record with a length below 0 or above its capacity, with a capacity and no
+// store, or whose grown store has no size in bytes, ends the program with the
+// exit status 77.
 pub fn vec_push(v: Vec, value: i64) -> Vec {
+    if v.len < 0 {
+        let _ = vec_bounds_stop(3);
+    }
+    if v.len > v.cap {
+        let _ = vec_bounds_stop(3);
+    }
+    if v.cap > 576460752303423487 {
+        let _ = vec_bounds_stop(3);
+    }
+    if v.addr == 0 {
+        if v.cap > 0 {
+            let _ = vec_bounds_stop(3);
+        }
+    }
     let new_len: i64 = v.len + 1;
     let new_cap: i64 = if v.cap == 0 {
         4

@@ -71,7 +71,8 @@ fn overlapped_shared_build_matches_serial_reference() {
     // object, then the link with that object first in the extra list.
     let ir_only = build_all(ADD_MLIR, &tools, &base).expect("MLIR leg");
     assert_eq!(products.llvm_ir, ir_only.llvm_ir, "MLIR leg diverged");
-    let runtime_obj = compile_runtime_support_obj(&tools, None, ADD_MLIR).expect("runtime object");
+    let runtime_obj =
+        compile_runtime_support_obj(&tools, None, ADD_MLIR, &[]).expect("runtime object");
     let extra = vec![runtime_obj.path().to_path_buf()];
     run_clang_codegen(&ir_only.llvm_ir, &tools, None, &serial, true, &extra).expect("serial link");
 
@@ -98,11 +99,13 @@ fn sys_twin_object_follows_mlir_text() {
     let Some(tools) = tools_or_skip() else {
         return;
     };
-    let without = compile_runtime_support_obj(&tools, None, ADD_MLIR).expect("twin-free object");
+    let without =
+        compile_runtime_support_obj(&tools, None, ADD_MLIR, &[]).expect("twin-free object");
     let with = compile_runtime_support_obj(
         &tools,
         None,
         "func.func private @__mind_sys_getuid() -> i64\n",
+        &[],
     )
     .expect("twin object");
     assert!(
@@ -144,13 +147,16 @@ fn linked_object_scan_matches_the_symbol_exactly() {
     let plain = dir.path().join("plain.o");
     std::fs::write(&named, b"\0__mind_sys_getuid\0").expect("write named");
     std::fs::write(&plain, b"\0__mind_sys\0__mind_load_i64\0").expect("write plain");
-    assert!(linked_object_names_sys_twin(&named), "named object missed");
+    let sys = "__mind_sys_";
+    assert!(linked_object_names(&named, sys), "named object missed");
+    assert!(!linked_object_names(&plain, sys), "plain object matched");
     assert!(
-        !linked_object_names_sys_twin(&plain),
-        "plain object matched"
-    );
-    assert!(
-        linked_object_names_sys_twin(dir.path().join("absent.o")),
+        linked_object_names(dir.path().join("absent.o"), sys),
         "unreadable object must count as named"
+    );
+    assert_eq!(runtime_part_names("", &[named]), "__mind_sys_");
+    assert_eq!(
+        runtime_part_names("__mind_sys_getuid", &[plain]),
+        "__mind_sys_"
     );
 }

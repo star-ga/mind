@@ -167,16 +167,23 @@ fn exact_copy_with_an_undefined_callee_is_refused_as_unresolved() {
     );
 }
 
-/// The compiler has one table of names for all modules, so a `print` statement next to the `print`
-/// function of ANOTHER module would call that function, a private one too. It is refused by name.
+/// The compiler has one table of names for all modules, so a `print` statement next to a `print`
+/// function of the program, of another module and a private one too, would call that function.
+/// The type check refuses each such program by name.
 #[test]
 fn a_print_statement_does_not_call_the_print_of_another_module() {
     let own = "fn print(x: i64) -> i64 {\n    return x;\n}\n";
-    for (name, helper_own, main_own) in [("printhelper", own, ""), ("printmain", "", own)] {
+    let value = "return print(1);";
+    let statement = "print(\"h\");\n    return 1;";
+    for (name, helper_own, helper_body, main_own) in [
+        ("printhelper", own, value, ""),
+        ("printowner", own, statement, ""),
+        ("printmain", "", statement, own),
+    ] {
         let p = Project::new(name);
         p.write(
             "src/helper.mind",
-            &format!("{helper_own}pub fn h() -> i64 {{\n    print(\"h\");\n    return 1;\n}}\n"),
+            &format!("{helper_own}pub fn h() -> i64 {{\n    {helper_body}\n}}\n"),
         );
         p.write(
             "src/main.mind",
@@ -187,9 +194,6 @@ fn a_print_statement_does_not_call_the_print_of_another_module() {
         let (code, err, artifact) = p.build_native("src/main.mind");
         assert_ne!(code, 0, "{name}: {err}");
         assert!(artifact.is_none(), "{name}: a refusal writes no artifact");
-        // The compiler of another host has no `print` statement at all and says so.
-        let lane = cfg!(all(target_os = "linux", target_arch = "x86_64"));
-        let key = ["(lane.source.print)", "(lane.source.print_collision)"][usize::from(lane)];
-        assert!(err.contains(key), "{name}: {err}");
+        assert!(err.contains("rename the function"), "{name}: {err}");
     }
 }

@@ -24,10 +24,14 @@ mod aliases;
 mod borrow_flow;
 mod owner_assignment;
 mod provenance;
-pub(super) use aliases::AliasScope;
+mod stored;
+mod walk;
 #[cfg(feature = "cross-module-imports")]
 use aliases::canonical_in_owner;
-use aliases::{call_signature, canonical, slice_through_alias};
+use aliases::slice_through_alias;
+pub(super) use aliases::{
+    AliasScope, call_signature, canonical, const_record, resolve_fully, std_callee,
+};
 pub(super) use borrow_flow::type_contains_collection_owner;
 use borrow_flow::{
     LoopControl, borrowed_kind, check_call, check_loop_flow, check_while, merge_flow,
@@ -35,7 +39,12 @@ use borrow_flow::{
 };
 pub(super) use borrow_flow::{check_fn, check_struct_fields};
 pub(super) use owner_assignment::{StructFieldTypes, struct_field_types};
-use provenance::{compatible_source, expr_kind, expr_type, same_type, stmt_guarantees_return};
+pub(super) use provenance::declared_field;
+use provenance::{
+    compatible_source, every_way_compatible, expr_kind, expr_type, same_type,
+    stmt_guarantees_return,
+};
+pub(super) use stored::{Captured, check_stored, check_stored_consts};
 
 pub(super) const SLICE_ARG_ABI_CODE: &str = "E2032";
 pub(super) const SLICE_CAPABILITY_CODE: &str = "E2033";
@@ -68,6 +77,8 @@ struct Env {
     binding_handles: BTreeMap<BindingId, HandleKind>,
     binding_borrows: BTreeSet<BindingId>,
     may_borrow: BTreeSet<String>,
+    /// The names that a tuple `let` binds: their list type is read from the value, not written.
+    of_tuple: BTreeSet<BindingId>,
     struct_fields: Rc<StructFieldTypes>,
 }
 
@@ -109,7 +120,7 @@ fn report(
 
 fn check_expr(
     node: &Node,
-    env: &Env,
+    env: &mut Env,
     expected_return: Option<&TypeAnn>,
     src: &str,
     file: Option<&str>,
@@ -118,7 +129,11 @@ fn check_expr(
     match node {
         Node::Call { callee, args, span } => {
             check_call(callee, args, *span, env, src, file, errs);
-            for arg in args.iter().map(|arg| provenance::unborrow(arg, env)) {
+            let args: Vec<&Node> = args
+                .iter()
+                .map(|arg| provenance::unborrow(arg, env))
+                .collect();
+            for arg in args {
                 check_expr(arg, env, expected_return, src, file, errs);
             }
         }
@@ -183,19 +198,6 @@ fn check_expr(
             span,
         } => {
             let target = provenance::indexed_type(receiver, env);
-            if let Some(target) = target.as_ref() {
-                if provenance::narrow_integer_rejects_value(target, value, env) {
-                    report(
-                        errs,
-                        src,
-                        file,
-                        "a narrow integer array element cannot store a proven non-integer or opaque-handle value; use an explicit numeric conversion"
-                            .to_string(),
-                        value.span(),
-                        NARROW_ELEMENT_ASSIGN_CODE,
-                    );
-                }
-            }
             owner_assignment::check(
                 target,
                 value,
@@ -340,10 +342,12 @@ fn check_expr(
                 check_expr(child, env, expected_return, src, file, errs)
             });
         }
-        Node::Block { stmts, .. } => {
-            let mut inner = env.clone();
-            check_stmts(stmts, &mut inner, expected_return, src, file, errs);
+        Node::Block { .. } => walk::check_flow(node, env, expected_return, src, file, errs),
+        Node::If { .. } | Node::Match { .. } => {
+            walk::check_value(node, env, expected_return, src, file, errs)
         }
+        #[cfg(feature = "std-surface")]
+        Node::Region { .. } => walk::check_value(node, env, expected_return, src, file, errs),
         Node::Return {
             value: Some(value),
             span,
@@ -588,8 +592,19 @@ fn check_stmts(
                         SLICE_CAPABILITY_CODE,
                     );
                 }
+                // A value that proves nothing takes the read type away from a name of a tuple
+                // `let`. A borrow and a number stay refused.
+                let of_tuple = env.bindings.get(name).map(|at| env.of_tuple.contains(at));
+                if of_tuple == Some(true)
+                    && !borrowed
+                    && confident_scalar_class(value, &env.classes).is_none()
+                    && !(env.handles.get(name))
+                        .is_some_and(|target| every_way_compatible(target, value, env))
+                {
+                    env.handles.remove(name);
+                }
                 if let Some(target) = env.handles.get(name).cloned() {
-                    if !compatible_source(&target, value, env) {
+                    if !every_way_compatible(&target, value, env) {
                         let borrowed_into_array =
                             matches!(&target, HandleKind::Array(_)) && borrowed;
                         report(
@@ -638,55 +653,14 @@ fn check_stmts(
                     }
                 }
             }
-            Node::If {
-                cond,
-                then_branch,
-                else_branch,
-                ..
+            Node::LetTuple {
+                names, value, span, ..
             } => {
-                reject_borrowed_control(cond, env, "a condition", src, file, errs);
-                check_expr(cond, env, expected_return, src, file, errs);
-                let mut left = env.clone();
-                check_stmts(then_branch, &mut left, expected_return, src, file, errs);
-                let mut right = env.clone();
-                if let Some(branch) = else_branch {
-                    check_stmts(branch, &mut right, expected_return, src, file, errs);
-                }
-                let mut flows = Vec::new();
-                if !then_branch.iter().any(stmt_guarantees_return) {
-                    flows.push(left.clone());
-                }
-                if !else_branch
-                    .as_ref()
-                    .is_some_and(|branch| branch.iter().any(stmt_guarantees_return))
-                {
-                    flows.push(right.clone());
-                }
-                if !flows.is_empty() {
-                    merge_flow(env, &flows);
-                }
-                env.classes.classes.retain(|name, class| {
-                    flows
-                        .iter()
-                        .all(|branch| branch.classes.classes.get(name) == Some(class))
-                });
-                env.types.retain(|name, ty| {
-                    flows
-                        .iter()
-                        .all(|branch| branch.types.get(name) == Some(ty))
-                });
+                check_expr(value, env, expected_return, src, file, errs);
+                walk::bind_tuple(names, value, *span, env);
             }
-            Node::Block { stmts, .. } => {
-                let mut inner = env.clone();
-                check_stmts(stmts, &mut inner, expected_return, src, file, errs);
-                merge_flow(env, &[inner.clone()]);
-                env.handles
-                    .retain(|name, kind| inner.handles.get(name) == Some(kind));
-                env.classes
-                    .classes
-                    .retain(|name, class| inner.classes.classes.get(name) == Some(class));
-                env.types
-                    .retain(|name, ty| inner.types.get(name) == Some(ty));
+            Node::If { .. } | Node::Block { .. } | Node::Match { .. } => {
+                walk::check_flow(stmt, env, expected_return, src, file, errs);
             }
             Node::For {
                 var,
@@ -734,45 +708,8 @@ fn check_stmts(
                 check_while(cond, body, env, expected_return, src, file, errs);
             }
             #[cfg(feature = "std-surface")]
-            Node::Region { body, .. } => {
-                let mut inner = env.clone();
-                check_stmts(body, &mut inner, expected_return, src, file, errs);
-                merge_flow(env, &[inner.clone()]);
-                env.handles
-                    .retain(|name, kind| inner.handles.get(name) == Some(kind));
-                env.classes
-                    .classes
-                    .retain(|name, class| inner.classes.classes.get(name) == Some(class));
-                env.types
-                    .retain(|name, ty| inner.types.get(name) == Some(ty));
-            }
-            Node::Match {
-                scrutinee, arms, ..
-            } => {
-                reject_borrowed_control(scrutinee, env, "a match scrutinee", src, file, errs);
-                check_expr(scrutinee, env, expected_return, src, file, errs);
-                let entry = env.clone();
-                let mut branches = vec![entry.clone()];
-                for arm in arms {
-                    let mut arm_env = entry.clone();
-                    remove_pattern_bindings(&arm.pattern, &mut arm_env, arm.body.span());
-                    if let Some(guard) = &arm.guard {
-                        reject_borrowed_control(guard, &arm_env, "a match guard", src, file, errs);
-                        check_expr(guard, &arm_env, expected_return, src, file, errs);
-                    }
-                    check_stmts(
-                        std::slice::from_ref(&arm.body),
-                        &mut arm_env,
-                        expected_return,
-                        src,
-                        file,
-                        errs,
-                    );
-                    if !stmt_guarantees_return(&arm.body) {
-                        branches.push(arm_env);
-                    }
-                }
-                merge_flow(env, &branches);
+            Node::Region { .. } => {
+                walk::check_flow(stmt, env, expected_return, src, file, errs);
             }
             _ => check_expr(stmt, env, expected_return, src, file, errs),
         }

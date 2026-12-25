@@ -1,0 +1,319 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A file that ends in the middle of an item, and a bracket with no partner. Such a file is no program:
+// it is refused at its first fault, by the check driver (check_rules.mind) and by the native compiler,
+// in front of the parse (selftest_native_elf_stage), so no item parser meets one.
+//
+// THE RULE (language text, Statement separators): an item ends with `;` or with the `}` of its block, and a
+// `const`, a `type` and an `import` end with `;` only. So a file is whole when at its end no bracket is open
+// and no item is begun. The rule reads the tokens and asks no item parser where its item ends.
+// A last `const` with a whole value needs no `;`: `mindc fmt` writes it so.
+// Codes: E1101 a token that does not fit, E1102 a bracket that nothing closes, E1103 a missing `;`.
+// deferred: a missing `;` in front of the next item is not refused here, as before: the sources of the
+// standard library and of the conformance suite have such items.
+// PART RULE: intrinsics and other parts only.
+
+import std.vec;
+import nb_emit_core;
+import nb_lane_keys;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_line_end;
+import nb_parse_for_names;
+import nb_parse_skip;
+import nb_parse_top;
+import nb_parse_words;
+
+// The first fault of the file: nb_lane_pack(code, token), or -1 for a whole file.
+// The state s: +0 the count of the open brackets, +8 the head of a function (cut_head), +16 the item
+// (cut_item), +24 1 behind a refused literal (cut_quote), from +32 on one byte for the kind of each open
+// bracket.
+pub fn cut_fault(toks: Vec, buf: i64) -> i64 {
+    let s: i64 = __mind_alloc(tok_count(toks) + 40);
+    __mind_store_i64(s, 0);
+    __mind_store_i64(s + 8, 0);
+    __mind_store_i64(s + 16, 0);
+    __mind_store_i64(s + 24, 0);
+    let mut n: i64 = 0;
+    let mut bad: i64 = 0 - 1;
+    while at_eof(toks, n) == 0 {
+        bad = cut_first(bad, cut_step(s, toks, buf, n), n);
+        n = n + 1;
+    }
+    if bad >= 0 {
+        return bad;
+    }
+    cut_end(s, toks, buf, n - 1)
+}
+
+// `bad`, or the token n when it is the first with a fault.
+pub fn cut_first(bad: i64, code: i64, n: i64) -> i64 {
+    if bad >= 0 {
+        return bad;
+    }
+    if code != 0 {
+        return nb_lane_pack(code, n);
+    }
+    0 - 1
+}
+
+// One token: the code of its fault, or 0. Behind a refused literal no bracket is judged, because the text
+// of the literal follows as tokens.
+pub fn cut_step(s: i64, toks: Vec, buf: i64, n: i64) -> i64 {
+    let k: i64 = tok_kind(toks, n);
+    let depth: i64 = __mind_load_i64(s);
+    let head: i64 = __mind_load_i64(s + 8);
+    let quote: i64 = __mind_load_i64(s + 24);
+    __mind_store_i64(s + 16, cut_item(toks, buf, n, k, depth, __mind_load_i64(s + 16)));
+    __mind_store_i64(s + 8, cut_head(head, k, depth));
+    __mind_store_i64(s + 24, cut_quote(toks, buf, n, k, quote));
+    cut_bracket(s, k, head) * (1 - quote)
+}
+
+// 1 from the first token on that is the quote of a literal that the lexer refused. The `#` of an attribute
+// is such a token too, and starts no literal.
+pub fn cut_quote(toks: Vec, buf: i64, n: i64, k: i64, quote: i64) -> i64 {
+    if k != tk_unsupported() {
+        return quote;
+    }
+    let b: i64 = load_byte(buf, tok_lo(toks, n));
+    if b == 34 {
+        return 1;
+    }
+    if b == 39 {
+        return 1;
+    }
+    quote
+}
+
+// ===== Brackets =====
+
+// One token of kind k over the open brackets of s. The code when it does not fit: a closing bracket with no
+// open one, or whose partner is not the last open one, or the `{` of a function whose parameter list is
+// open. The kind of a closing bracket is that of its partner + 1.
+pub fn cut_bracket(s: i64, k: i64, head: i64) -> i64 {
+    let nest: i64 = for_nest(k);
+    if nest == 0 {
+        return 0;
+    }
+    let depth: i64 = __mind_load_i64(s);
+    if nest > 0 {
+        __mind_store_i8(s + 32 + depth, k);
+        __mind_store_i64(s, depth + 1);
+        return cut_body_early(k, head, depth);
+    }
+    if depth == 0 {
+        return 1101;
+    }
+    __mind_store_i64(s, depth - 1);
+    if load_byte(s, 31 + depth) + 1 == k {
+        return 0;
+    }
+    1102
+}
+
+// The code for a `{` in the head of a function (cut_head) with more open brackets than at its `fn`, else 0.
+pub fn cut_body_early(k: i64, head: i64, depth: i64) -> i64 {
+    if k != tk_lbrace() {
+        return 0;
+    }
+    if head == 0 {
+        return 0;
+    }
+    if depth >= head {
+        return 1102;
+    }
+    0
+}
+
+// 1 + the count of the open brackets at the word `fn`, from there to the `{` of its body, the `;` of a
+// declaration or the `}` round it, else 0.
+pub fn cut_head(head: i64, k: i64, depth: i64) -> i64 {
+    if k == tk_kw_fn() {
+        return 1 + depth;
+    }
+    if k == tk_lbrace() {
+        return 0;
+    }
+    if k == tk_rbrace() {
+        return 0;
+    }
+    if k == tk_semi() {
+        return 0;
+    }
+    head
+}
+
+// ===== Items =====
+
+// The item that is open behind token n of kind k, with `depth` open brackets in front of it:
+//   0 none, 1 an `import`, or a `type` behind its `=`: only `;` ends it, 2 any other item: `;` or its `}`
+//   ends it, 3 an attribute or `pub`: an item must follow, 4 a `type` in front of its `=`, 5 a `const` in
+//   front of its `=`, 6 a `const` behind it: `;` ends it, and the end of the file when its value is whole
+pub fn cut_item(toks: Vec, buf: i64, n: i64, k: i64, depth: i64, item: i64) -> i64 {
+    if depth > 0 {
+        return cut_item_inside(k, depth, item);
+    }
+    if k == tk_semi() {
+        return 0;
+    }
+    if item == 1 {
+        return cut_item_next(toks, buf, n, k, item);
+    }
+    if item > 3 {
+        return cut_item_value(toks, buf, n, k, item);
+    }
+    if item == 2 {
+        return 2;
+    }
+    if item == 3 {
+        if k == tk_lbracket() {
+            return 3;
+        }
+        if k == tk_bang() {
+            return 3;
+        }
+    }
+    cut_item_kind(toks, buf, n, k)
+}
+
+// Inside of a bracket only the `}` of a block ends an item, and only one that a block can end.
+pub fn cut_item_inside(k: i64, depth: i64, item: i64) -> i64 {
+    if k != tk_rbrace() {
+        return item;
+    }
+    if depth > 1 {
+        return item;
+    }
+    if item == 1 {
+        return 1;
+    }
+    if item > 3 {
+        return item;
+    }
+    0
+}
+
+// A `const` or a `type` (item 4, 5 or 6): its `=` stands in front of its value.
+pub fn cut_item_value(toks: Vec, buf: i64, n: i64, k: i64, item: i64) -> i64 {
+    if k == tk_eq() {
+        if item == 4 {
+            return 1;
+        }
+        return 6;
+    }
+    cut_item_next(toks, buf, n, k, item)
+}
+
+// An item that only `;` ends goes on, but a word that starts an item starts the next one.
+pub fn cut_item_next(toks: Vec, buf: i64, n: i64, k: i64, item: i64) -> i64 {
+    if tok_is_item_start(toks, n, buf) == 1 {
+        return cut_item_kind(toks, buf, n, k);
+    }
+    item
+}
+
+// The item that token n starts.
+pub fn cut_item_kind(toks: Vec, buf: i64, n: i64, k: i64) -> i64 {
+    if k == tk_unsupported() {
+        return 3;
+    }
+    if k == tk_kw_pub() {
+        return 3;
+    }
+    if k == tk_kw_use() {
+        return 1;
+    }
+    if k != tk_ident() {
+        return 2;
+    }
+    if is_const_kw(buf, tok_lo(toks, n), tok_hi(toks, n)) == 1 {
+        return 5;
+    }
+    if is_ident_type(buf, tok_lo(toks, n), tok_hi(toks, n)) == 1 {
+        return 4;
+    }
+    2
+}
+
+// ===== The end of the file =====
+
+// The fault at the last token n: nb_lane_pack(code, n), or -1. A program that is one expression has no item.
+pub fn cut_end(s: i64, toks: Vec, buf: i64, n: i64) -> i64 {
+    if n < 0 {
+        return 0 - 1;
+    }
+    if __mind_load_i64(s + 24) == 1 {
+        return cut_end_quote(tok_kind(toks, n), n);
+    }
+    if __mind_load_i64(s) != 0 {
+        return nb_lane_pack(1102, n);
+    }
+    if tok_kind(toks, n) == tk_colon() {
+        return nb_lane_pack(1101, n);
+    }
+    if line_links(toks, buf, n) == 1 {
+        return nb_lane_pack(1101, n);
+    }
+    let item: i64 = __mind_load_i64(s + 16);
+    if item * (1 - is_bare_expr_program(toks)) == 0 {
+        return 0 - 1;
+    }
+    if item == 1 {
+        return nb_lane_pack(cut_missing(toks, buf, n), n);
+    }
+    if item == 6 {
+        if cut_missing(toks, buf, n) == 1103 {
+            return 0 - 1;
+        }
+    }
+    nb_lane_pack(1101, n)
+}
+
+// Behind a refused literal only the last token is judged.
+pub fn cut_end_quote(k: i64, n: i64) -> i64 {
+    if k == tk_semi() {
+        return 0 - 1;
+    }
+    if k == tk_rbrace() {
+        return 0 - 1;
+    }
+    nb_lane_pack(1101, n)
+}
+
+// The code when no `;` ends an item: E1103 when one `;` behind token n repairs it, else E1101. An operator is
+// no last token here (line_links), so the words of a form that goes on are left.
+pub fn cut_missing(toks: Vec, buf: i64, n: i64) -> i64 {
+    let k: i64 = tok_kind(toks, n);
+    if k == tk_ident() {
+        return 1103 - 2 * is_ident_match(buf, tok_lo(toks, n), tok_hi(toks, n));
+    }
+    if k == tk_kw_if() {
+        return 1101;
+    }
+    if k == tk_kw_use() {
+        return 1101;
+    }
+    if k == tk_bang() {
+        return 1101;
+    }
+    if k == tk_unsupported() {
+        return 1101;
+    }
+    1103
+}
+
+// The reason word of a cut file (lane.source.syntax at its first fault), or 0.
+pub fn cut_word(toks: Vec, buf: i64, user_lo: i64) -> i64 {
+    let f: i64 = cut_fault(toks, buf);
+    if f < 0 {
+        return 0;
+    }
+    let at: i64 = tok_lo(toks, nb_lane_site_of(f));
+    if at < user_lo {
+        return 0;
+    }
+    nb_lane_pack(124, at)
+}

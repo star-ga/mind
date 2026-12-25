@@ -36,6 +36,7 @@
 //
 // A String heap record is 3 x 8 bytes: [addr | len | cap].
 
+import std.arena;
 import std.vec;
 import std.map;
 import std.string;
@@ -220,9 +221,10 @@ fn tv_arr_push(h: i64, elem: i64) -> i64 {
     0
 }
 
-// tv_arr_get -- element at index i.
+// tv_arr_get -- element at index i. An index below 0 or not below tv_arr_len
+// ends the program (std_bounds_stop).
 pub fn tv_arr_get(h: i64, i: i64) -> i64 {
-    __mind_load_i64(__mind_load_i64(h + 48) + i * 8)
+    __mind_load_i64(__mind_load_i64(h + 48) + std_bounds_index(i, tv_arr_len(h)) * 8)
 }
 
 // --- String heap record operations ---

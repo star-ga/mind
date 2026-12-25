@@ -71,7 +71,32 @@ fn walk(node: &mut Node, changed: &mut bool) {
     }
 }
 
-fn names(pattern: &Pattern) -> Vec<String> {
+/// Does an arm give a payload the name of the value that is matched, and is that value read
+/// again afterwards? A later slot is loaded from it, and a false guard goes on to the next
+/// test. The value must then be evaluated once, into a name of its own.
+pub(in crate::eval) fn scrutinee_rebound(scrutinee: &Node, arms: &[MatchArm]) -> bool {
+    arms.iter().enumerate().any(|(at, arm)| {
+        // The slots in the order of the loads; `None` when the pattern does not tell it.
+        let (slots, ordered): (Vec<Vec<String>>, bool) = match &arm.pattern {
+            Pattern::EnumVariant { args, .. } => (args.iter().map(names).collect(), true),
+            Pattern::EnumStruct { fields, .. } => {
+                (fields.iter().map(|(_, p)| names(p)).collect(), false)
+            }
+            _ => return false,
+        };
+        let bound = slots.iter().filter(|slot| !slot.is_empty()).count();
+        let hit = |slot: &Vec<String>| slot.iter().any(|name| mentions(scrutinee, name));
+        let loads_again = slots.iter().enumerate().any(|(i, slot)| {
+            let after = !ordered || slots[i + 1..].iter().any(|next| !next.is_empty());
+            hit(slot) && bound > 1 && after
+        });
+        let mut later = arms[at + 1..].iter();
+        let falls = arm.guard.is_some() && later.any(|a| a.pattern != Pattern::Wildcard);
+        loads_again || (falls && slots.iter().any(hit))
+    })
+}
+
+pub(super) fn names(pattern: &Pattern) -> Vec<String> {
     match pattern {
         Pattern::Ident(name) => vec![name.clone()],
         Pattern::Tuple(parts) | Pattern::EnumVariant { args: parts, .. } => {
@@ -83,7 +108,7 @@ fn names(pattern: &Pattern) -> Vec<String> {
 }
 
 /// Does `node` read or assign a variable called `name`?
-fn mentions(node: &Node, name: &str) -> bool {
+pub(super) fn mentions(node: &Node, name: &str) -> bool {
     match node {
         Node::Lit(Literal::Ident(own), _) if own == name => true,
         Node::Assign { name: own, .. } if own == name => true,

@@ -191,8 +191,12 @@ fn modmul_rsa(a: i64, b: i64, n: i64, out: i64, n_limbs: i64) -> i64 {
     0
 }
 
-// modexp_rsa — out = (base ^ e) mod n for a scalar exponent `e > 0`.
+// modexp_rsa — out = (base ^ e) mod n for a scalar exponent `e > 0`. An n_limbs
+// outside 0..=1048576 ends the program with the exit status 77.
 pub fn modexp_rsa(base: i64, e: i64, n: i64, out: i64, n_limbs: i64) -> i64 {
+    // The one index of the table for a count in the range, else the end of the program.
+    let one: [i64; 1] = [0];
+    let _ = one[(n_limbs >> 63) | (n_limbs / 1048577)];
     let buf_limbs: i64 = n_limbs + 2;
     bn_zero(out, buf_limbs);
     __mind_store_i64(out + 0, 1);

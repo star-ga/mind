@@ -105,8 +105,8 @@ const SCANNED_EXTENSIONS: &[&str] = &["c", "h", "py", "rs", "sh"];
 /// grown count — the first of the three left this table altogether, which is
 /// what a ratchet is FOR.
 const LEGACY_BUDGETS: &[(&str, usize)] = &[
-    ("examples/mindc_mind/mic3_primitives_smoke.py", 1665),
-    ("examples/mindc_mind/mindfuzz_self_host.py", 1022),
+    ("examples/mindc_mind/mic3_primitives_smoke.py", 1661),
+    ("examples/mindc_mind/mindfuzz_self_host.py", 1021),
     ("examples/mindc_mind/self_host_native_elf_smoke.py", 869),
     (
         "examples/mindc_mind/self_host_tc_fn_value_call_smoke.py",
@@ -114,67 +114,66 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ),
     (
         "examples/mindc_mind/self_host_tc_undeclared_assign_smoke.py",
-        851,
+        821,
     ),
     (
         "examples/mindc_mind/self_host_tc_unknown_call_smoke.py",
-        1090,
+        1074,
     ),
     (
         "examples/mindc_mind/self_host_tc_unknown_ident_smoke.py",
-        1413,
+        1392,
     ),
-    ("examples/mindc_mind/tc_differential_fuzz.py", 1203),
+    ("examples/mindc_mind/tc_differential_fuzz.py", 1202),
     // The C rows entered when `.c` / `.h` joined the scan, at the size found.
     (
         "examples/mindc_mind/testdata/native_c_variadic_emit/capture.c",
         919,
     ),
-    ("runtime-support/mind_intrinsics.c", 2146),
+    ("runtime-support/mind_intrinsics.c", 2102),
     // Feature-boundary declarations grow existing AST visitors. The parser also
     // retains fail-closed escapes and adjacent-macro refusal; lowering retains
     // annotated-string environments, and the test runner retains root-cause
     // diagnostics. Pin only this reviewed growth; the 800-line ceiling stays.
     // `ast/mod.rs` also carries `Import::alias` / `Export::category`, which must be
     // node fields (see `ast::SourceSpelling`); the side table lives in `ast/spelling.rs`.
-    ("src/ast/mod.rs", 1168),
-    ("src/bin/mind-ai.rs", 1101),
-    ("src/bin/mindc.rs", 2891), // 2026-12-20: -1, row 235 blocker check; 2026-12-05: -15, the compile thread with a fixed stack; -56, the signing profile moved to mindc/signed_profile.rs; 2026-12-07: -20, the --version change
-    ("src/build/mod.rs", 847),
-    ("src/deps/mod.rs", 1051),
-    ("src/doc/mod.rs", 888),
-    ("src/eval/abi_gate.rs", 985),
-    ("src/eval/autodiff.rs", 1597),
-    ("src/eval/lower.rs", 12095), // 2026-12-23: -21, a function takes no value id of the module; 2026-12-22: the scan of the loop targets moved to src/eval/operand_order/assigned.rs and the tuple index to src/eval/tuple_index.rs; the loop-carry rule moved to src/eval/block_value.rs; the type of a field and the refusal of an unknown receiver are read in src/eval/sum_types.rs; 2026-12-21: -27, the imported and bundled fn signature registration moved to src/eval/type_aliases.rs (row 209 adds its 2-line record call); 2026-12-20: join of rows 192 (-31) and 209 (+6 call site; its desugar fn moved to src/eval/sum_methods.rs)
-    ("src/eval/mlir_build.rs", 906),
+    ("src/ast/mod.rs", 1006), // 2026-12-23: -159, the source positions moved to src/ast/span.rs and the extern declarations to src/ast/extern_decl.rs
+    ("src/bin/mind-ai.rs", 1099),
+    ("src/bin/mindc.rs", 2801), // 2026-12-20: -1, row 235 blocker check; 2026-12-05: -15, the compile thread with a fixed stack; -56, the signing profile moved to mindc/signed_profile.rs; 2026-12-07: -20, the --version change
+    ("src/build/mod.rs", 840),
+    ("src/deps/mod.rs", 965),
+    ("src/doc/mod.rs", 879),
+    ("src/eval/autodiff.rs", 1555),
+    ("src/eval/lower.rs", 11634), // 2026-12-24: +5, the key type of a map and of a set is asked in one function; 2026-12-24: -70, the f64 values of a branch are found in src/eval/block_value.rs; 2026-12-23: -2, the variable of a store in a fixed array is read in src/eval/operand_order.rs; -73, the read and the store of a `bytes[N]` buffer moved to src/eval/byte_index.rs and the arms of a match in order to src/eval/match_fallback.rs; 2026-12-23: -21, a function takes no value id of the module; 2026-12-22: the scan of the loop targets moved to src/eval/operand_order/assigned.rs and the tuple index to src/eval/tuple_index.rs; the loop-carry rule moved to src/eval/block_value.rs; the type of a field and the refusal of an unknown receiver are read in src/eval/sum_types.rs; 2026-12-21: -27, the imported and bundled fn signature registration moved to src/eval/type_aliases.rs (row 209 adds its 2-line record call); 2026-12-20: join of rows 192 (-31) and 209 (+6 call site; its desugar fn moved to src/eval/sum_methods.rs)
+    ("src/eval/mlir_build.rs", 896),
     ("src/eval/mlir_export.rs", 1390),
-    ("src/eval/mod.rs", 3603), // 2026-12-23: -12, the bindings of the tensor names moved to src/eval/grad_env.rs; 2026-12-22: the statement arms of a region moved to one call; 2026-12-20: join of rows 215 (-10) and 209 (+5; its array push moved to src/eval/zeroed_array.rs)
+    ("src/eval/mod.rs", 3465), // 2026-12-24: +6, the record of a text that a call lends, and the one that `print` reads; 2026-12-23: -15, the index of an element store is read in src/eval/record_store.rs; -12, the bindings of the tensor names moved to src/eval/grad_env.rs; 2026-12-22: the statement arms of a region moved to one call; 2026-12-20: join of rows 215 (-10) and 209 (+5; its array push moved to src/eval/zeroed_array.rs)
     ("src/eval/stdlib/tensor.rs", 1097),
     ("src/ir/compact/parse.rs", 967),
     ("src/ir/compact/v2/binary.rs", 960),
     ("src/ir/compact/v2/map_tests.rs", 917),
     ("src/ir/compact/v3/emit.rs", 1255),
-    ("src/ir/compact/v3/evidence.rs", 3922),
+    ("src/ir/compact/v3/evidence.rs", 3907),
     ("src/ir/compact/v3/mod.rs", 1892),
-    ("src/ir/compact/v3/parse.rs", 1175),
-    ("src/ir/evidence.rs", 1104),
+    ("src/ir/compact/v3/parse.rs", 1164),
+    ("src/ir/evidence.rs", 1129), // 2026-12-24: +25, a function of the file with the name of a write is judged by its body
     ("src/ir/fp_mode.rs", 1207),
-    ("src/ir/mod.rs", 1318),
-    ("src/ir/verify.rs", 1813),
-    ("src/mlir/lowering.rs", 11640),
-    ("src/opt/collapse.rs", 1222),
+    ("src/ir/mod.rs", 1281),
+    ("src/ir/verify.rs", 1812),
+    ("src/mlir/lowering.rs", 11347), // 2026-12-24: +5, each text literal in a changed place has a record of its own
+    ("src/opt/collapse.rs", 1196),
     ("src/opt/native_opt.rs", 1126),
-    ("src/opt/scev.rs", 871),
+    ("src/opt/scev.rs", 867),
     ("src/parser/expand_bimap.rs", 1836),
-    ("src/parser/mod.rs", 5541), // 2026-12-23: -279, the invariant block moved to src/parser/invariant.rs, and the comment scan (src/parser/source_scan.rs) is the one reader of comments; 2026-12-19: -46, the brace literal parser moved to src/parser/block_expr.rs; 2026-12-06: -30 on the base 5896, the E1108 limits live in src/parser/limits.rs
-    ("src/project/mod.rs", 3169),
-    ("src/type_checker/mod.rs", 6474),
-    ("src/type_checker/resolve.rs", 1277),
+    ("src/parser/mod.rs", 4423), // 2026-12-23: -123, the compound assignment moved to src/parser/compound.rs; -931, the tensor calls, the tuple and struct literals, the sparse types, the export block and the method parameters moved to files of their own; 2026-12-23: -279, the invariant block moved to src/parser/invariant.rs, and the comment scan (src/parser/source_scan.rs) is the one reader of comments; 2026-12-19: -46, the brace literal parser moved to src/parser/block_expr.rs; 2026-12-06: -30 on the base 5896, the E1108 limits live in src/parser/limits.rs
+    ("src/project/mod.rs", 2922),
+    ("src/type_checker/mod.rs", 5447), // 2026-12-24: -72, the check of a method call moved to src/type_checker/receiver_types.rs; 2026-12-24: +11, the function that each call means, the enum of a bare pattern, and one report for a variant before the braces of a pattern; 2026-12-23: -946, the axis arithmetic, the region checks and the determinism checks moved to files of their own
+    ("src/type_checker/resolve.rs", 891), // 2026-12-23: -267, the codes, the module names and the shape names moved to src/type_checker/resolve/
     ("tests/cross_substrate_identity.rs", 3287),
-    ("tests/g2_differential_mlir.rs", 1006),
+    ("tests/g2_differential_mlir.rs", 1003),
     ("tests/mindc_deps_phase_de.rs", 848),
-    ("tests/mindfuzz_cross_substrate.rs", 1228),
-    ("tests/return_cond_type_reject.rs", 1007),
+    ("tests/mindfuzz_cross_substrate.rs", 1222),
+    ("tests/return_cond_type_reject.rs", 947),
     ("tests/std_surface_net_fs_process.rs", 805),
 ];
 

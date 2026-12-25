@@ -8,12 +8,14 @@
 //
 // cl: [0] options  [8] formatter  [16] memory of one file  [24] line for a stream
 //     [32] files written  [40] files with no change  [48] exit status
+//     [56] files that wait for a write in place
 
 import front_buf;
 import front_mem;
 import fmt_args;
 import fmt_core;
 import fmt_diff;
+import fmt_in_place;
 import fmt_project;
 import fmt_replace;
 import fmt_stream;
@@ -112,6 +114,33 @@ fn write_file(c: i64, m: i64, path: i64, len: i64, src: i64, text: i64) -> i64 {
     if r == 0 {
         r = replace_file(m, to, to_len, buf_addr(src), buf_len(src), buf_addr(text), buf_len(text));
     }
+    if r - err_owner() == 0 {
+        let b: i64 = __mind_load_i64(c + 56);
+        batch_add(b, path, len, to, to_len, buf_addr(src), buf_len(src), buf_addr(text), buf_len(text));
+        if batch_is_full(b) == 1 {
+            return write_batch(c);
+        }
+        return 0;
+    }
+    end_write(c, m, path, len, to, to_len, r)
+}
+
+// Write the files that wait. The errors of these files come here, after those of later files.
+fn write_batch(c: i64) -> i64 {
+    let b: i64 = __mind_load_i64(c + 56);
+    let m: i64 = __mind_load_i64(b);
+    batch_write(b);
+    let mut i: i64 = 0;
+    while i < batch_len(b) {
+        let e: i64 = batch_get(b, i);
+        end_write(c, m, __mind_load_i64(e + 80), __mind_load_i64(e + 88), __mind_load_i64(e), __mind_load_i64(e + 8), entry_result(e));
+        i = i + 1;
+    }
+    batch_clear(b)
+}
+
+// Count the write of the file `path`, or say why it failed. The text went to the file `to`.
+fn end_write(c: i64, m: i64, path: i64, len: i64, to: i64, to_len: i64, r: i64) -> i64 {
     if r - err_kept() == 0 {
         return say_kept(c, m, path, len, kept_name(buf_new(m), to, to_len));
     }
@@ -128,6 +157,10 @@ fn one_file(c: i64, path: i64, len: i64) -> i64 {
     let options: i64 = __mind_load_i64(c);
     let f: i64 = __mind_load_i64(c + 8);
     mem_reset(m);
+    // The same file one more time, or by another name: its new text must be there first.
+    if batch_holds(__mind_load_i64(c + 56), m, path) == 1 {
+        write_batch(c)
+    }
     let src: i64 = buf_new(m);
     let r: i64 = read_file(stat_new(m), path, src);
     if r < 0 {
@@ -264,10 +297,11 @@ pub fn run_command(m: i64) -> i64 {
     if options < 0 {
         return (0 - options - 1) * 2;
     }
-    let c: i64 = mem_zeroed(m, 56);
+    let c: i64 = mem_zeroed(m, 64);
     __mind_store_i64(c, options);
     __mind_store_i64(c + 16, mem_new());
     __mind_store_i64(c + 24, buf_new(m));
+    __mind_store_i64(c + 56, batch_new(m));
     if ar_stdin(options) == 1 && grow_len(ar_paths(options)) > 0 {
         end_error(c, line_begin(c, "error[fmt]: --stdin cannot be combined with positional paths"));
         return 2;
@@ -299,6 +333,7 @@ pub fn run_command(m: i64) -> i64 {
         one_file(c, grow_get(files, i), grow_get(files, i + 1));
         i = i + 2;
     }
+    write_batch(c);
     if ar_fix(options) == 1 {
         say_summary(c)
     }

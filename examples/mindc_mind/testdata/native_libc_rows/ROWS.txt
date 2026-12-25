@@ -25,6 +25,11 @@
 # (`front_rc`) and no image, also for a marked struct that a fn uses. A const with another attribute stays `lane.source.const_attributes`, an
 # unmarked struct or enum with no use builds and an unmarked type alias stays `lane.source.top_level` (rawmem_control_front_*), the word in a comment builds (rawmem_control_comment_word).
 # They run in the default run, and against the stage1 minted from this tree (ci.yml, `--only rawmem`).
+# c_result rows (mark nbcres01, nbx_result_type.mind): the result of a C function has its declared type, so the arithmetic on
+# an i32 result wraps at 32 bits, and `as i64` before the arithmetic keeps 64. Wanted values: the two's complement of 32 bits,
+# worked out by hand in the comments of c_result_width.mind. `--only c_result` runs them on a compiler of this tree; no
+# committed seed has the mark yet (pending_seed): such a compiler gives 21 for cres_subtract, the 64-bit value.
+# cres_divide_unbound: a `/` over i32 arithmetic with no name is refused for a C result too (docs/errors.md), a name is not.
 [
  {"id": "libc3_readlink", "family": "libc_rows", "fixture": "testdata/native_libc_rows/readlink_probe.mind",
   "mark": "nblibc03", "direct_feed": True, "expect_exit": 42,
@@ -190,4 +195,24 @@
  {"id": "rawmem_reject_struct_beside_shadow", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "front_door": True, "front_rc": 3, "refusal": "E2502", "stderr_forbidden": "unsupported construct", "stderr_required": "E2502", "fixture": "#[raw_memory]\nstruct P {\n    a: i64,\n}\nfn main() -> i64 {\n    let x: i64 = 1;\n    {\n        let x: i64 = 2;\n    }\n    return 7;\n}"},
  {"id": "rawmem_control_comment_word", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "front_door": True, "expect_exit": 7, "fixture": "// raw_memory is only a word here\nfn main() -> i64 {\n    return 7;\n}"},
  {"id": "rawmem_control_front_fn_beside_struct", "family": "rawmem", "mark": "nbrawm01", "front_door": True, "expect_exit": 7, "fixture": "struct P {\n    a: i64,\n}\n#[raw_memory]\nfn seven() -> i64 {\n    return 7;\n}\nfn main() -> i64 {\n    return seven();\n}"},
+ {"id": "cres_forms", "family": "c_result", "mark": "nbcres01", "pending_seed": True, "direct_feed": True, "fixture": "testdata/native_libc_rows/c_result_width.mind",
+  "expect_exit": 42},
+ {"id": "cres_compare", "family": "c_result", "mark": "nbcres01", "pending_seed": True, "direct_feed": True, "fixture": 'extern "C" {\n    fn close(fd: i32) -> i32;\n}\nfn main() -> i64 {\n    let r: i64 = close(-1) as i64;\n    if r == -1 {\n        return 41;\n    }\n    return 1;\n}',
+  "expect_exit": 41},
+ {"id": "cres_subtract", "family": "c_result", "mark": "nbcres01", "pending_seed": True, "direct_feed": True, "fixture": 'extern "C" {\n    fn close(fd: i32) -> i32;\n}\nfn main() -> i64 {\n    let s: i64 = (close(-1) - 2147483647 - 2) as i64;\n    if s < -2147483648 {\n        return 21;\n    }\n    if s > 0 {\n        return 20;\n    }\n    return 22;\n}',
+  "expect_exit": 20},
+ {"id": "cres_multiply", "family": "c_result", "mark": "nbcres01", "pending_seed": True, "direct_feed": True, "fixture": 'extern "C" {\n    fn close(fd: i32) -> i32;\n}\nfn main() -> i64 {\n    let s: i64 = (close(-1) * 2147483647 * 2) as i64;\n    if s < -2147483648 {\n        return 21;\n    }\n    if s > 0 {\n        return 20;\n    }\n    return 22;\n}',
+  "expect_exit": 20},
+ {"id": "cres_name_without_type", "family": "c_result", "mark": "nbcres01", "pending_seed": True, "direct_feed": True, "fixture": 'extern "C" {\n    fn close(fd: i32) -> i32;\n}\nfn main() -> i64 {\n    let r = close(-1);\n    let s = r - 2147483647 - 2;\n    if s < 0 {\n        return 21;\n    }\n    return 20;\n}',
+  "expect_exit": 20},
+ {"id": "cres_cast_first", "family": "c_result", "mark": "nbcres01", "pending_seed": True, "direct_feed": True, "fixture": 'extern "C" {\n    fn close(fd: i32) -> i32;\n}\nfn main() -> i64 {\n    let s: i64 = close(-1) as i64 - 2147483647 - 2;\n    if s < -2147483648 {\n        return 21;\n    }\n    if s > 0 {\n        return 20;\n    }\n    return 22;\n}',
+  "expect_exit": 21},
+ {"id": "cres_loop", "family": "c_result", "mark": "nbcres01", "pending_seed": True, "direct_feed": True, "fixture": 'extern "C" {\n    fn close(fd: i32) -> i32;\n}\nfn main() -> i64 {\n    let mut n = close(-1);\n    let mut i: i64 = 0;\n    while i < 3 {\n        n = n * 2147483647;\n        i = i + 1;\n    }\n    if n as i64 == -2147483647 {\n        return 42;\n    }\n    return 1;\n}',
+  "expect_exit": 42},
+ {"id": "cres_element", "family": "c_result", "mark": "nbcres01", "pending_seed": True, "direct_feed": True, "fixture": 'extern "C" {\n    fn close(fd: i32) -> i32;\n}\nfn main() -> i64 {\n    let a = [close(-1), 7];\n    if (a[0] - 2147483647 - 2) as i64 == 2147483646 {\n        return 42;\n    }\n    return 1;\n}',
+  "expect_exit": 42},
+ {"id": "cres_divide", "family": "c_result", "mark": "nbcres01", "pending_seed": True, "direct_feed": True, "fixture": 'extern "C" {\n    fn close(fd: i32) -> i32;\n}\nfn main() -> i64 {\n    let s = close(-1) - 2147483647 - 2;\n    let q = s / 2;\n    if q as i64 == 1073741823 {\n        return 42;\n    }\n    return 1;\n}',
+  "expect_exit": 42},
+ {"id": "cres_divide_unbound", "family": "c_result", "mark": "nbcres01", "pending_seed": True, "direct_feed": True, "fixture": 'extern "C" {\n    fn close(fd: i32) -> i32;\n}\nfn main() -> i64 {\n    let q: i64 = ((close(-1) - 2147483647 - 2) / 2) as i64;\n    return q;\n}',
+  "refusal": "error[backend-native]: unsupported construct"},
 ]

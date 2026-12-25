@@ -69,7 +69,7 @@ fn build_fails_closed_on_unregistered_mind_intrinsic() {
         "build244_nerve_route",
         &[(
             "a4.mind",
-            "fn main() -> i32 {\n    let h: i64 = __mind_nerve_route(1);\n    return h;\n}\n",
+            "fn main() -> i32 {\n    let h: i64 = __mind_nerve_route(1);\n    return h as i32;\n}\n",
         )],
     );
     let src = dir.join("a4.mind");

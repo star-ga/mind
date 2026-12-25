@@ -4,12 +4,16 @@
 // answers 1 (its rule refuses here), 0 (it does not) or -3 (not its position).
 // Each refusal is one report line "ERROR: E#### at span [lo, hi)" with the code
 // of the specification catalog (spec/v1.0/errors.md) for the rule:
+//   E1101 unexpected token    cut_fault: a bracket with no partner, and a file that ends in
+//   E1102 unclosed delimiter  the middle of an item: with an open bracket (E1102), with only
+//   E1103 missing separator   its `;` missing (E1103, behind the last token), or else (E1101)
 //   E2002 unresolved name     tc_is_unknown_ident (needs the std text)
+//   E2009 undeclared target   tc_is_undeclared_assign (needs the std text)
 //   E2001 type mismatch       tc_let_infer_lit (`let x: INT = <float literal>`)
 //                             tc_let_infer_ident (`let b: i32 = <i64 name>`)
 //   E2004 dtype mismatch      tc_is_mixed_binop (<int literal> op <float literal>)
 // The std text is the file of the `--std-src=<path>` argument (the bundled std
-// modules). The E2002 rule gives no verdict with no std text, in a file with a
+// modules). The E2002 and E2009 rules give no verdict with no std text, in a file with a
 // form that the pure-MIND parser does not walk (a `trait` or `impl` item, a
 // `fn (` expression), and on a name glued to a number (a numeric literal form
 // that the pure-MIND lexer splits, `0xFF`, `1.5e`). The E2001 rules run
@@ -26,6 +30,10 @@ pub fn ckr_max_tokens() -> i64 {
 
 // The rule lines for the program `src`; `toks` is its token stream.
 pub fn ckr_pass(a: Args, toks: Vec, src: i64, src_len: i64) -> String {
+    let cut: i64 = cut_fault(toks, src);
+    if cut >= 0 {
+        return ckr_syntax(toks, nb_lane_key_of(cut), nb_lane_site_of(cut));
+    }
     let n: i64 = tok_count(toks);
     if n > ckr_max_tokens() {
         return string_new();
@@ -34,6 +42,14 @@ pub fn ckr_pass(a: Args, toks: Vec, src: i64, src_len: i64) -> String {
     let std: i64 = __mind_alloc(cap + 16);
     let std_len: i64 = ckr_read_std(a, std, cap) * ckr_names_decidable(toks, n, 0, src);
     ckr_walk(toks, n, 0, src, src_len, std, std_len, string_new())
+}
+
+// The line of the syntax fault `code` at token t. A missing `;` belongs behind the token.
+pub fn ckr_syntax(toks: Vec, code: i64, t: i64) -> String {
+    if code == 1103 {
+        return ckr_error(string_new(), code, tok_hi(toks, t), tok_hi(toks, t));
+    }
+    ckr_error(string_new(), code, tok_lo(toks, t), tok_hi(toks, t))
 }
 
 // Bytes of the std text, or 0 when there is none, it cannot be read or it is too large.
@@ -196,27 +212,57 @@ pub fn ckr_walk(toks: Vec, n: i64, i: i64, src: i64, src_len: i64, std: i64, std
     ckr_walk(toks, n, i + 1, src, src_len, std, std_len, o3)
 }
 
-// An identifier: E2002 (unresolved name, with the std text) and E2001 (a narrowing `let`).
+// An identifier: E2009 (an assignment to a name with no declaration), E2002 (unresolved name)
+// and E2001 (a narrowing `let`). The first two need the std text. A keyword with a kind of its
+// own (`use`) is asked where it is the target of an assignment.
 pub fn ckr_at_name(toks: Vec, n: i64, i: i64, src: i64, src_len: i64, std: i64, std_len: i64, out: String) -> String {
-    if tok_kind(toks, i) != tk_ident() {
+    if tcx_is_name(tok_kind(toks, i)) == 0 {
         return out;
+    }
+    if tok_kind(toks, i) != tk_ident() {
+        if ckr_target_end(toks, n, i, src) < 0 {
+            return out;
+        }
     }
     if ckr_glued_to_number(toks, i) == 1 {
         return out;
     }
     let pos: i64 = tok_lo(toks, i);
+    let o1: String = ckr_at_target(toks, n, i, src, src_len, std, std_len, out);
     if std_len > 0 {
         if tc_is_unknown_ident(src, src_len, pos, std, std_len) == 1 {
-            return ckr_error(out, 2002, pos, tok_hi(toks, i));
+            return ckr_error(o1, 2002, pos, tok_hi(toks, i));
         }
     }
     if ckr_semi_at(toks, n, i + 1) == 0 {
-        return out;
+        return o1;
     }
     if tc_let_infer_ident(src, src_len, pos, std, std_len) == 1 {
-        return ckr_error(out, 2001, pos, tok_hi(toks, i));
+        return ckr_error(o1, 2001, pos, tok_hi(toks, i));
     }
-    out
+    o1
+}
+
+// The target of an assignment: E2009 when no declaration has its name. The shape is asked
+// first, on the tokens at hand: the core lexes the source again.
+pub fn ckr_at_target(toks: Vec, n: i64, i: i64, src: i64, src_len: i64, std: i64, std_len: i64, out: String) -> String {
+    let e: i64 = ckr_target_end(toks, n, i, src);
+    if e < 0 {
+        return out;
+    }
+    if std_len == 0 {
+        return out;
+    }
+    let pos: i64 = tok_lo(toks, i);
+    if tc_is_undeclared_assign(src, src_len, pos, std, std_len) != 1 {
+        return out;
+    }
+    ckr_error(out, 2009, pos, tok_hi(toks, e))
+}
+
+// The last token of the assigned name that starts at token i (`x`, `A::B`), or -3.
+pub fn ckr_target_end(toks: Vec, n: i64, i: i64, src: i64) -> i64 {
+    tc_ua_target_end(toks, n, i, src)
 }
 
 // A float literal: E2001 when a `let` with an integer annotation binds it.

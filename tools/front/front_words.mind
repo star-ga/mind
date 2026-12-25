@@ -314,14 +314,6 @@ pub fn words_install(t: i64, m: i64) -> i64 {
     stab_count(t)
 }
 
-// A word that starts a statement in the braces of an expression: assert to continue.
-pub fn w_opens_block(w: i64) -> i64 {
-    if w >= w_assert() && w <= w_continue() {
-        return 1;
-    }
-    0
-}
-
 // A word that cannot be the name of a type.
 pub fn w_not_a_type(w: i64) -> i64 {
     if w < 2 || w > w_diff() {

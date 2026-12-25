@@ -632,7 +632,7 @@ fn cycle_is_not_a_value() {
     let output = run(&root);
     let text = output_text(&output);
     assert!(!output.status.success(), "{text}");
-    assert!(text.contains("not const-evaluable"), "{text}");
+    assert!(text.contains("is defined through itself"), "{text}");
     assert!(text.contains("0 passed; 1 failed"), "{text}");
 }
 

@@ -268,10 +268,7 @@ pub fn reached_offender(source: &str, func: &str) -> Option<String> {
     let mut found = None;
     for item in &module.items {
         nerve_walk::walk(item, &mut |node| {
-            if found.is_none()
-                && let Node::FnDef(fd, _) = node
-                && fd.name == func
-            {
+            if found.is_none() && matches!(node, Node::FnDef(fd, _) if fd.name == func) {
                 found = map.offender_in(node);
             }
         });

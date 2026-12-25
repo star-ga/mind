@@ -29,7 +29,7 @@ use std::process::Command;
 /// Compile `src` single-file and return (success, combined stdout+stderr).
 fn compile(src: &str, tag: &str) -> (bool, String) {
     let mindc = mindc_bin();
-    let dir = std::env::temp_dir();
+    let dir = common::scratch_dir("bytes_fixed_into_vec_run");
     let path = dir.join(format!("mind_bug38_{tag}.mind"));
     let so = dir.join(format!("mind_bug38_{tag}.so"));
     std::fs::write(&path, src).expect("write src");
@@ -173,4 +173,219 @@ fn fixed_bytes_local_into_fixed_param_compiles() {
         "bug38-follow-up: a `bytes[N]` local used AS a `bytes[N]` param must NOT \
          trigger the check:\n{output}"
     );
+}
+
+// The length of a fixed buffer is part of its type, and `for` does not run over a buffer.
+
+const FAR: &str = "fn far(b: bytes[90]) -> i64 { return b[40]; }\n";
+
+/// Code, then the program: each is refused by `check` and by the MLIR build.
+const REFUSED: [(&str, &str); 32] = [
+    (
+        "E2005",
+        "fn g(b: bytes[4]) -> i64 { for x in b { } return 0; }",
+    ),
+    (
+        "E2005",
+        "fn g() -> i64 { let h: bytes[4] = bytes[4].zero(); for x in h { } return 0; }",
+    ),
+    (
+        "E2005",
+        "fn g() -> i64 { let h = bytes[4].zero(); for x in h { } return 0; }",
+    ),
+    (
+        "E2005",
+        "fn g() -> i64 { for x in bytes[4].zero() { } return 0; }",
+    ),
+    (
+        "E2005",
+        "type H = bytes[4];\nfn g(b: H) -> i64 { let c = b; for x in (c) { } return 0; }",
+    ),
+    (
+        "E2005",
+        "struct S { h: bytes[4] }\nfn g(v: S) -> i64 { for x in v.h { } return 0; }",
+    ),
+    (
+        "E2005",
+        "fn g(v: Vec<bytes[4]>) -> i64 { for x in v[0] { } return 0; }",
+    ),
+    (
+        "E2005",
+        "enum E { A(bytes[4]), B }\nfn g(e: E) -> i64 { match e { E::A(b) => { for x in b { } } E::B => { } } return 0; }",
+    ),
+    (
+        "E2001",
+        "FAR fn g() -> i64 { let h: bytes[4] = bytes[4].zero(); return far(h); }",
+    ),
+    (
+        "E2001",
+        "fn g(b: bytes[4]) -> i64 { return 0; }\nfn f() -> i64 { return g(bytes[90].zero()); }",
+    ),
+    (
+        "E2001",
+        "fn g(b: bytes[8]) -> i64 { let c: bytes[4] = b; return 0; }",
+    ),
+    (
+        "E2001",
+        "fn g() -> i64 { let mut c = bytes[90].zero(); c = bytes[4].zero(); return 0; }",
+    ),
+    ("E2001", "fn g() -> bytes[90] { return bytes[4].zero(); }"),
+    ("E2001", "fn g(b: bytes[4]) -> bytes[90] { b }"),
+    (
+        "E2001",
+        "struct S { h: bytes[90] }\nfn g() -> i64 { let v = S { h: bytes[4].zero() }; return 0; }",
+    ),
+    (
+        "E2001",
+        "struct S { h: bytes[90] }\nfn g(v: S) -> i64 { v.h = bytes[4].zero(); return 0; }",
+    ),
+    (
+        "E2001",
+        "fn g() -> i64 { let a: [bytes[90]; 2] = [bytes[90].zero(), bytes[4].zero()]; return 0; }",
+    ),
+    (
+        "E2001",
+        "fn g() -> i64 { let a = [bytes[90].zero(), bytes[4].zero()]; return 0; }",
+    ),
+    (
+        "E2001",
+        "fn g(a: Vec<bytes[90]>) -> i64 { a.push(bytes[4].zero()); return 0; }",
+    ),
+    (
+        "E2001",
+        "enum E { A(bytes[90]), B }\nfn g() -> i64 { let e = E::A(bytes[4].zero()); return 0; }",
+    ),
+    (
+        "E2001",
+        "fn g() -> i64 { let t: (bytes[90], i64) = (bytes[4].zero(), 1); return 0; }",
+    ),
+    (
+        "E2001",
+        "FAR fn g(k: bool) -> i64 { return far(if k { bytes[4].zero() } else { bytes[90].zero() }); }",
+    ),
+    (
+        "E2001",
+        "fn g(k: bool) -> i64 { let c = if k { bytes[4].zero() } else { bytes[90].zero() }; return 0; }",
+    ),
+    (
+        "E2001",
+        "trait T { fn m(self, b: bytes[90]) -> i64 }\nstruct S { a: i64 }\nimpl T for S { fn m(self, b: bytes[90]) -> i64 { return 0; } }\nfn g(s: S) -> i64 { return s.m(bytes[4].zero()); }",
+    ),
+    (
+        "E2001",
+        "fn g(k: bool) -> bytes[90] { while k { return bytes[4].zero(); } return bytes[90].zero(); }",
+    ),
+    (
+        "E2001",
+        "fn g() -> i64 { let r: Result<bytes[90], i64> = Ok(bytes[4].zero()); return 0; }",
+    ),
+    (
+        "E2001",
+        "fn g(k: i64) -> i64 { let c = match k { 1 => bytes[4].zero(), _ => bytes[90].zero() }; return 0; }",
+    ),
+    (
+        "E2001",
+        "FAR struct S { h: bytes[4] }\nfn g(v: S) -> i64 { return far(v.h); }",
+    ),
+    (
+        "E2001",
+        "FAR fn g(a: Vec<bytes[4]>) -> i64 { return far(vec_get(a, 0)); }",
+    ),
+    (
+        "E2001",
+        "FAR fn g() -> i64 { let h = bytes[4].zero(); return h.far(); }",
+    ),
+    (
+        "E2001",
+        "enum E { A { h: bytes[90] }, B }\nfn g() -> i64 { let e = E::A { h: bytes[4].zero() }; return 0; }",
+    ),
+    (
+        "E2005",
+        "enum E { A { h: bytes[4] }, B }\nfn g(e: E) -> i64 { match e { E::A { h } => { for x in h { } } E::B => { } } return 0; }",
+    ),
+];
+
+/// Programs with one length at each place, and loops over values that are no buffer.
+const RIGHT: [&str; 14] = [
+    "fn g(b: bytes[4]) -> i64 { let c: bytes[4] = b; return c[3]; }\nfn f() -> i64 { let h: bytes[4] = bytes[4].zero(); return g(h); }",
+    "const N: i64 = 4;\nfn g(b: bytes[4]) -> i64 { return b[0]; }\nfn f() -> i64 { let h = bytes[N].zero(); return g(h); }",
+    "fn g(b: bytes[10]) -> i64 { return b[9]; }\nfn f() -> i64 { return g(bytes[1_0].zero()); }",
+    "fn g(p: i64) -> i64 { return p; }\nfn f() -> i64 { let h = bytes[4].zero(); return g(h) + g(h + 1); }",
+    "fn g(b: bytes[4]) -> i64 { return b[0]; }\nfn f() -> i64 { let p: i64 = __mind_alloc(4); return g(p); }",
+    "fn f() -> i64 { let h = bytes[4].zero(); let h: Vec<i64> = vec_new(); let mut s: i64 = 0; for x in h { s = s + x; } return s; }",
+    "fn f() -> i64 { let b = bytes[4].zero(); if true { let b: Vec<i64> = vec_new(); for x in b { } } return 0; }",
+    "enum E { A(Vec<i64>), B }\nfn f(e: E, b: bytes[4]) -> i64 { match e { E::A(b) => { for x in b { } } E::B => { } } return 0; }",
+    "fn f(b: bytes[4]) -> i64 { let mut s: i64 = 0; for b in [1, 2, 3] { s = s + b; } return s; }",
+    "fn f(a: Vec<bytes[4]>) -> i64 { let mut n: i64 = 0; for h in a { n = n + h[0]; } return n; }",
+    "fn g(b: bytes[4]) -> i64 { let mut s: i64 = 0; for i in 0..4 { s = s + b[i]; } return s; }",
+    "struct S { h: bytes[4] }\nfn f(v: S) -> bytes[4] { v.h = bytes[4].zero(); let a: [bytes[4]; 2] = [v.h, v.h]; return a[1]; }",
+    "fn f(k: bool) -> i64 { let a: Vec<i64> = vec_new(); while k { let a = bytes[4].zero(); break; } for x in a { } return 0; }",
+    "fn vec_push(v: Vec<bytes[4]>, b: bytes[90]) -> i64 { return 0; }\nfn f(v: Vec<bytes[4]>) -> i64 { return vec_push(v, bytes[90].zero()); }",
+];
+
+fn verdict(args: &[&str], src: &str, tag: &str) -> (bool, String) {
+    let path = common::scratch_dir("bytes_len").join(format!("{tag}.mind"));
+    std::fs::write(&path, src.replace("FAR ", FAR)).expect("write src");
+    let out = Command::new(mindc_bin())
+        .args(args)
+        .arg(&path)
+        .output()
+        .expect("run mindc");
+    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    text.push_str(&String::from_utf8_lossy(&out.stderr));
+    (out.status.success(), text)
+}
+
+const CHECK: [&str; 3] = ["check", "--no-fmt", "--no-lint"];
+
+#[test]
+fn a_loop_over_a_buffer_and_a_second_length_are_refused() {
+    let mut failed = Vec::new();
+    for (i, (code, src)) in REFUSED.iter().enumerate() {
+        let (ok, text) = verdict(&CHECK, src, &format!("refused{i}"));
+        if ok || !text.contains(&format!("::{code}]")) || !text.contains("bytes[") {
+            failed.push(format!("{i} {code}: {src}\n{text}"));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+#[test]
+fn one_length_at_each_place_is_accepted() {
+    let mut failed = Vec::new();
+    for (i, src) in RIGHT.iter().enumerate() {
+        let (ok, text) = verdict(&CHECK, src, &format!("right{i}"));
+        if !ok {
+            failed.push(format!("{i}: {src}\n{text}"));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+/// The MLIR build refuses with the same code, and a right program runs.
+#[cfg(feature = "mlir-build")]
+#[test]
+fn the_mlir_build_agrees() {
+    let out = common::scratch_dir("bytes_len").join("bytes_len.bin");
+    let out_arg = format!("--out={}", out.display());
+    let build = [
+        "build",
+        "--backend",
+        "mlir",
+        "--no-cache",
+        "--emit=binary",
+        &out_arg,
+    ];
+    for (i, (code, src)) in [REFUSED[0], REFUSED[8]].iter().enumerate() {
+        let src = format!("{src}\nfn main() -> i64 {{ return 0; }}");
+        let (ok, text) = verdict(&build, &src, &format!("mlir{i}"));
+        assert!(!ok && text.contains(code), "{src}\n{text}");
+    }
+    let src = "fn g(b: bytes[4]) -> i64 { b[1] = 40; return b[1]; }\n\
+               fn main() -> i64 { let h = bytes[4].zero(); return g(h) + 2; }";
+    let (ok, text) = verdict(&build, src, "mlir_right");
+    assert!(ok, "{text}");
+    let status = Command::new(&out).status().expect("run the program");
+    assert_eq!(status.code(), Some(42));
+    let _ = std::fs::remove_file(&out);
 }

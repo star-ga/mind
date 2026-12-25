@@ -3,20 +3,21 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // Lint tool: findings, the rule table, and the order of the output.
-// A rule has a number, 0 to 4, in the order in which the rules run. That order decides
+// A rule has a number, 0 to 5, in the order in which the rules run. That order decides
 // between two findings that start at the same byte. Severity: 0 off, 1 info, 2 warn,
 // 3 error.
 
 import lint_bytes;
 import lint_rule_import;
 import lint_rule_naming;
+import lint_rule_print;
 import lint_rule_q16;
 import lint_rule_shadowing;
 import lint_rule_whitespace;
 import lint_sort;
 
 pub fn lint_find_rules() -> i64 {
-    5
+    6
 }
 
 pub fn lint_find_rule_id(rule: i64) -> String {
@@ -32,13 +33,19 @@ pub fn lint_find_rule_id(rule: i64) -> String {
     if rule == 3 {
         return "lint::trailing_whitespace";
     }
+    if rule == 5 {
+        return "lint::print_line_end";
+    }
     "lint::unused_import"
 }
 
-// The severity of a rule that no configuration names. Every rule warns.
+// The severity of a rule that no configuration names. Every rule warns, but rule 5 gives a note.
 pub fn lint_find_default(rule: i64) -> i64 {
     if rule < 0 {
         return 0;
+    }
+    if rule == 5 {
+        return 1;
     }
     2
 }
@@ -54,6 +61,15 @@ pub fn lint_find_severity_name(sev: i64) -> String {
         return "info";
     }
     "off"
+}
+
+// 1 for a note of rule 5: the program is right today, so it never changes an exit status. Under a
+// severity that the configuration raises, it counts as a finding of each other rule does.
+pub fn lint_find_is_note(d: i64) -> i64 {
+    if lint_find_rule(d) == 5 && lint_find_severity(d) == 1 {
+        return 1;
+    }
+    0
 }
 
 // Add a finding of `rule` at the byte `start`; the result is its empty message buffer.
@@ -120,6 +136,9 @@ pub fn lint_find_run_rule(cx: i64, rule: i64, out: i64) -> i64 {
     }
     if rule == 3 {
         return lint_check_blanks(cx, out);
+    }
+    if rule == 5 {
+        return lint_check_print(cx, out);
     }
     lint_check_import(cx, out)
 }

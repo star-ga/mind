@@ -436,7 +436,7 @@ fn write_project_files(root: &Path, files: &[(&str, &str)]) -> PathBuf {
     project
 }
 
-fn assert_three_routes_refuse_collision(mindc: &Path, project: &Path) {
+fn assert_three_routes_refuse_collision(mindc: &Path, project: &Path, native_says: &str) {
     let build = common::run_build_captured(mindc, project, &["--no-cache"]);
     let rendered = format!(
         "stdout:\n{}\nstderr:\n{}",
@@ -511,7 +511,7 @@ fn assert_three_routes_refuse_collision(mindc: &Path, project: &Path) {
         "native route accepted the collision:\n{native_text}"
     );
     assert!(
-        native_text.contains("closure.duplicate_definition"),
+        native_text.contains(native_says),
         "native route changed its refusal:\n{native_text}"
     );
     assert!(
@@ -541,7 +541,7 @@ fn item_import_longer_than_one_segment_refuses_local_encode() {
         "encode.encode(0) * 10 + encode(0)",
         "src/encoder.mind",
     );
-    assert_three_routes_refuse_collision(&mindc, &project);
+    assert_three_routes_refuse_collision(&mindc, &project, "closure.duplicate_definition");
 }
 
 #[test]
@@ -554,7 +554,7 @@ fn item_import_alias_refuses_local_encode() {
         "enc.encode(0) * 10 + encode(0)",
         "src/encoder.mind",
     );
-    assert_three_routes_refuse_collision(&mindc, &project);
+    assert_three_routes_refuse_collision(&mindc, &project, "closure.duplicate_definition");
 }
 
 #[test]
@@ -567,7 +567,7 @@ fn nested_item_import_refuses_local_encode() {
         "encode.encode(0) * 10 + encode(0)",
         "src/encoder/codec.mind",
     );
-    assert_three_routes_refuse_collision(&mindc, &project);
+    assert_three_routes_refuse_collision(&mindc, &project, "closure.duplicate_definition");
 }
 
 #[test]
@@ -580,7 +580,7 @@ fn use_colon_item_import_refuses_local_encode() {
         "encode.encode(0) * 10 + encode(0)",
         "src/encoder.mind",
     );
-    assert_three_routes_refuse_collision(&mindc, &project);
+    assert_three_routes_refuse_collision(&mindc, &project, "closure.duplicate_definition");
 }
 
 #[test]
@@ -596,7 +596,8 @@ fn reexport_item_refuses_local_encode() {
             ("src/middle.mind", "pub import encoder.encode;\n"),
         ],
     );
-    assert_three_routes_refuse_collision(&mindc, &project);
+    // The item re-export makes `encode` a module name too: the type check refuses it first.
+    assert_three_routes_refuse_collision(&mindc, &project, "`encode` names two modules");
 }
 
 #[test]
@@ -612,7 +613,7 @@ fn reexport_middle_refuses_local_encode() {
             ("src/middle.mind", "pub import encoder;\n"),
         ],
     );
-    assert_three_routes_refuse_collision(&mindc, &project);
+    assert_three_routes_refuse_collision(&mindc, &project, "closure.duplicate_definition");
 }
 
 const LOCAL_ELEVEN: &str = "fn encode(x: i64) -> i64 {\n    return 11;\n}\n";
@@ -720,7 +721,7 @@ fn length_one_item_import_bare_call_refuses() {
             ("src/encode.mind", IMPORTED_TWENTY_ONE),
         ],
     );
-    assert_three_routes_refuse_collision(&mindc, &project);
+    assert_three_routes_refuse_collision(&mindc, &project, "closure.duplicate_definition");
 }
 
 #[test]
@@ -754,5 +755,5 @@ fn item_import_bare_call_refuses_local_encode() {
             ("src/encoder.mind", IMPORTED_TWENTY_ONE),
         ],
     );
-    assert_three_routes_refuse_collision(&mindc, &project);
+    assert_three_routes_refuse_collision(&mindc, &project, "closure.duplicate_definition");
 }

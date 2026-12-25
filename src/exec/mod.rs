@@ -17,8 +17,8 @@
 //! # Architecture
 //!
 //! This module contains stub implementations that define the execution backend
-//! interface. Real implementations are provided by the proprietary `mind-runtime`
-//! backend (see <https://github.com/star-ga/mind-runtime>).
+//! interface. Real implementations are provided by the commercial MIND
+//! runtime.
 //!
 //! # TODO(runtime) Markers
 //!

@@ -1,0 +1,43 @@
+# Cases of the three checks of names (self_host_tc_CHECK_smoke.py), read by table_cases() of self_host_tc_unknown_ident_smoke.py.
+# program: check, `program`, name, text with \n for a new line.   case: check, mode, name of the program, the place, its count from 0, what it shows.
+unknown_ident	program	types	struct Pt { x: i64 }\nenum Col { Red, Blu }\nenum One { One, Two }\ntype Al = Pt;\ntype Al2 = Al;\ntype Num = i64;\nconst LIM: i64 = 4;\nfn other() -> i64 {\n    let Both = 4;\n    return Both;\n}\nstruct Both { y: i64 }\nfn main() -> i64 {\n    let a = Pt;\n    let b = Col;\n    let c = Al2;\n    let d = other(Al);\n    let e = Pt[0];\n    let f = Pt.x;\n    let g = One;\n    let h = Num;\n    let k = LIM;\n    let m = Both;\n    let Pt = 4;\n    return Pt;\n}\n
+unknown_ident	program	paths	import std.string;\nstruct Pt { x: i64 }\nenum Mode { On, Off }\ntrait Tr {\n    fn area(self) -> i64;\n}\nfn main() -> i64 {\n    let a = Foo::bar();\n    let b = Foo::baz::bar(1);\n    let c = Pt::make();\n    let d = Tr::area();\n    let e = i64::from(1);\n    let f = String::from("a");\n    let g = std::string::nothing();\n    let h = Foo::Bar;\n    let i = Mode::On;\n    let j = Pt::x;\n    let k = i64::MAX;\n    let l = string::nothing;\n    return 0;\n}\n
+unknown_ident	program	nested_ok	fn main() -> i64 {\n    let a = 1\n    if 1 > 0 {\n        if 2 > 1 {\n            return a\n        }\n    }\n    return 0\n}\n
+unknown_ident	program	guard	fn main() -> i64 {\n    let x = 1\n    match x {\n        _ if undef => 1,\n        _ => 2,\n    }\n    return 0\n}\n
+unknown_ident	program	guard_ok	fn main() -> i64 {\n    let x = 1\n    let g = 1\n    match x {\n        _ if g => 1,\n        _ => 2,\n    }\n    return 0\n}\n
+unknown_ident	program	pat_field	struct P { x: i64 }\nfn main() -> i64 {\n    let x = 1\n    let p = P { x: x }\n    match p {\n        P { x: v } => v,\n    }\n    return 0\n}\n
+unknown_ident	classify	nested_ok	a\n	0	outer let, doubly-nested use -> no (D2)
+unknown_ident	fires	paths	Foo::Bar	0	the head of a path names nothing -> E2002
+unknown_ident	fires	paths	Pt::x	0	a struct has no member that is a value -> E2002
+unknown_ident	fires	paths	i64::MAX	0	a number type has no member that is a value -> E2002
+unknown_ident	never	paths	Foo::bar()	0	the path of a call: E2003, not E2002
+unknown_ident	never	paths	Mode::On	0	a variant of an enum
+unknown_ident	classify	types	Pt;\n    let b	0	struct as a value -> E2002
+unknown_ident	classify	types	Col;\n	0	enum as a value -> E2002
+unknown_ident	classify	types	Al2;\n	0	alias of an alias of a struct as a value -> E2002
+unknown_ident	classify	types	Al)	0	alias of a struct as an argument -> E2002
+unknown_ident	classify	types	Pt[0]	0	struct as the base of an index -> E2002
+unknown_ident	classify	types	Pt.x	0	struct as the head of a member -> no
+unknown_ident	classify	types	One;\n	0	variant with the name of its enum -> no
+unknown_ident	classify	types	Num;\n	0	alias of a number type -> no
+unknown_ident	classify	types	LIM;\n	0	constant beside a struct -> no
+unknown_ident	classify	types	Both;\n    let Pt	0	a `let` of another function has the name -> no
+unknown_ident	classify	types	Pt;\n}	0	local with the name of a struct -> no (D2)
+unknown_ident	classify	guard	undef =>	0	match-arm guard tail -> E2002 (div 6)
+unknown_ident	classify	guard_ok	g =>	0	match-arm guard tail bound -> no (div 6)
+unknown_ident	decline	pat_field	v }	0	struct-PATTERN field sub-binder
+unknown_call	program	paths	import std.string;\nstruct Pt { x: i64 }\nenum Mode { On, Off }\ntrait Tr {\n    fn area(self) -> i64;\n}\nfn main() -> i64 {\n    let a = Foo::bar();\n    let b = Foo::baz::bar(1);\n    let c = Pt::make();\n    let d = Tr::area();\n    let e = i64::from(1);\n    let f = String::from("a");\n    let g = std::string::nothing();\n    let h = Foo::Bar;\n    let i = Mode::On;\n    let j = Pt::x;\n    let k = i64::MAX;\n    let l = string::nothing;\n    return 0;\n}\n
+unknown_call	program	arm_body	fn main() -> i64 {\n    let v = 1\n    match v {\n        1 => zork(1),\n        _ => 0,\n    }\n    return 0\n}\n
+unknown_call	program	match_hdr	fn main() -> i64 {\n    let v = 1\n    match (v) {\n        1 => 2,\n        _ => 0,\n    }\n    return 0\n}\n
+unknown_call	classify	arm_body	zork	0	match-arm body callee -> E2003
+unknown_call	kwfire	paths	Foo::bar()	0	the same beside other declarations -> E2003
+unknown_call	kwfire	paths	Foo::baz::bar	0	a path of three names -> E2003
+unknown_call	never	paths	Pt::make	0	a function of a struct
+unknown_call	kwfire	paths	Tr::area	0	a trait has no function without a receiver -> E2003
+unknown_call	never	paths	i64::from	0	a function of a number type
+unknown_call	never	paths	String::from	0	a function of a built-in type
+unknown_call	decline	match_hdr	match (	0	`match (` header keyword
+undeclared_assign	program	arm	fn main() -> i64 {\n    let v = 1\n    match v {\n        n => zz = 5,\n        _ => 0,\n    }\n    return 0\n}\n
+undeclared_assign	program	arm_binder	fn main() -> i64 {\n    let v = 1\n    match v {\n        n => n = 5,\n        _ => 0,\n    }\n    return 0\n}\n
+undeclared_assign	classify	arm	zz	0	arm-body assign, undefined -> E2009 at the name
+undeclared_assign	classify	arm_binder	n = 5	0	arm-body assign of the bound n -> no (D2)

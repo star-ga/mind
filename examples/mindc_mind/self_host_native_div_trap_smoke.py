@@ -515,10 +515,10 @@ NARROW_LEAVES_REFUSED = [
      "fn main() -> i64 {\n    return q(0 - 2147483647 - 1);\n}\n", 0),
     ("u32 remainder by 2^32",
      "fn q(a: u32) -> i64 {\n    let r: u32 = a % 4294967296;\n    return (r as i64) & 255;\n}\n"
-     "fn main() -> i64 {\n    return q(7);\n}\n", TRAP_EXIT),
+     "fn main() -> i64 {\n    return q(7);\n}\n", 7),
     ("u32 call result divided by 2^32",
      "fn compute() -> u32 {\n    return 4294967297;\n}\n"
-     "fn main() -> i64 {\n    return compute() / 4294967296;\n}\n", TRAP_EXIT),
+     "fn main() -> i64 {\n    return compute() / 4294967296;\n}\n", 0),
 ]
 
 

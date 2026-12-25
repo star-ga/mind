@@ -18,11 +18,11 @@ pub struct TensorDesc {
 ///
 /// Implementations bridge the compiler IR and concrete backends
 /// (CPU, GPU, accelerators). The open-core repo only defines this
-/// interface; production backends live in the private `mind-runtime`
-/// repository.
+/// interface; production backends live in the commercial MIND
+/// runtime.
 ///
 /// All fallible operations return `Result<T, RuntimeError>` for
-/// structured error propagation aligned with the mind-runtime crate.
+/// structured error propagation aligned with the commercial MIND runtime.
 pub trait MindRuntime {
     /// Allocate storage for a tensor with the given descriptor.
     ///

@@ -32,13 +32,15 @@
 use std::collections::BTreeSet;
 
 use crate::ast::{Module, Node};
-use crate::diagnostics::{
-    ColorChoice, Diagnostic, DiagnosticEmitter, DiagnosticFormat, Severity, Span,
-};
+use crate::diagnostics::{ColorChoice, Diagnostic, DiagnosticEmitter, DiagnosticFormat, Span};
 use crate::project::toolchain_pin::{MLIR_OR, MLIR_RERUN_SENTENCE};
 use crate::type_checker::resolve;
 
+mod check_refusals;
+pub(super) use check_refusals::refuse_checked;
+
 mod lower_guard;
+pub(super) use lower_guard::empty_trait;
 use lower_guard::lower_without_panicking;
 
 /// What the entry `main`'s parameter list asks of the native compiler.
@@ -188,13 +190,6 @@ pub(super) fn refuse_shadowing(
     ))
 }
 
-/// The type-check codes whose construct lowering cannot materialise.
-const NAME_FATAL_CODES: [&str; 3] = [
-    resolve::UNKNOWN_IDENT_CODE,
-    resolve::UNKNOWN_VARIANT_CODE,
-    crate::type_checker::FN_AS_VALUE_CODE,
-];
-
 /// Render diagnostics against the merged image text, one per line block.
 pub(super) fn render(diags: &[Diagnostic], text: &str) -> String {
     let emitter = DiagnosticEmitter::new(DiagnosticFormat::Human, ColorChoice::Never);
@@ -205,43 +200,31 @@ pub(super) fn render(diags: &[Diagnostic], text: &str) -> String {
         .join("\n")
 }
 
-/// Refuse the check-time lowering refusals (E2038 string equality, E2300,
-/// E2301) BEFORE lowering, as `mindc build` runs them through the type check.
-/// The bridge lowers the merged image directly; without this gate a refused
-/// construct reached lowering's fail-closed backstop, which aborts the process
-/// with a panic (exit 101) instead of refusing the build.
+/// Refuse the check-time lowering refusals (E2038, E2300, E2301) BEFORE lowering, as the type
+/// check of `mindc build` does. The bridge lowers the merged image directly; without this gate a
+/// refused construct reached lowering's backstop, which panics instead of refusing the build.
 pub(super) fn refuse_check_time_lowering(
     ast: &Module,
     text: &str,
     path: &str,
 ) -> Result<(), String> {
+    // As in the type check a method is a function of the program: the one of a `struct vec` has the
+    // name of a function of std. The lane refuses a trait by its own key.
+    let has_methods = |item: &Node| matches!(item, Node::ImplBlock { .. });
+    let functions = ast.items.iter().any(has_methods).then(|| {
+        let mut module = ast.clone();
+        let _ = crate::eval::desugar_traits(&mut module, text, Some(path));
+        module
+    });
+    let ast = functions.as_ref().unwrap_or(ast);
     let mut refusals = Vec::new();
     crate::type_checker::lowering_refusals::check(ast, text, Some(path), &mut refusals);
+    // A warning is printed and refuses nothing.
+    let refusals = crate::diagnostics::report_sign_changes(refusals, text);
     if refusals.is_empty() {
         return Ok(());
     }
     Err(render(&refusals, text))
-}
-
-/// Refuse unresolved names, using the type checker's own diagnostics.
-pub(super) fn refuse_unresolved_names(ast: &Module, text: &str, path: &str) -> Result<(), String> {
-    let fatal: Vec<Diagnostic> = crate::type_checker::check_module_types_in_file(
-        ast,
-        text,
-        Some(path),
-        &crate::type_checker::TypeEnv::default(),
-    )
-    .into_iter()
-    .filter(|d| d.severity == Severity::Error && NAME_FATAL_CODES.contains(&d.code))
-    .collect();
-    if fatal.is_empty() {
-        return Ok(());
-    }
-    Err(format!(
-        "{}\n`{path}`: unresolved name(s) above; the native backend refuses a program it \
-         cannot lower. No artifact written. (native.unresolved_name)",
-        render(&fatal, text)
-    ))
 }
 
 /// Refuse a symbolic tensor dimension that a function body reads as a value.
@@ -269,7 +252,7 @@ pub(super) fn refuse_symbolic_dims_read_as_values(
             // read as a value. Everything else keeps the type checker's verdict.
             let injected: BTreeSet<String> = f.type_params.iter().cloned().collect();
             let params: Vec<String> = f.params.iter().map(|p| p.name.clone()).collect();
-            let (unresolved, _) = resolve::resolve_fn_body(&f.body, &params, ast, &injected);
+            let (unresolved, ..) = resolve::resolve_fn_body(&f.body, &params, ast, &injected);
             for u in unresolved {
                 if u.is_call || u.variant_of.is_some() || u.undeclared_assign {
                     continue;

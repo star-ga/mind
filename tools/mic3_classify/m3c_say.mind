@@ -1,0 +1,276 @@
+// tools/mic3_classify/m3c_say.mind — the labels and their reasons as text, one
+// `key: value` line each. `fd` is a descriptor or a writer (m3r_say.mind).
+
+import m3r_mem;
+import m3r_wire;
+import m3r_say;
+import m3c_say_name;
+import m3c_origin;
+import m3c_label;
+import m3c_classify;
+import m3c_reach;
+
+fn m3c_name(c: i64, fd: i64, rank: i64) -> i64 {
+    return m3c_quoted(fd, m3r_rank_addr(c, rank), m3r_rank_len(c, rank));
+}
+
+fn m3c_dtype_name(fd: i64, dtype: i64) -> i64 {
+    if dtype == 2 {
+        return m3r_t(fd, "f32");
+    }
+    if dtype == 3 {
+        return m3r_t(fd, "f64");
+    }
+    if dtype == 4 {
+        return m3r_t(fd, "bf16");
+    }
+    return m3r_t(fd, "f16");
+}
+
+fn m3c_label_rule(fd: i64, hit: i64) -> i64 {
+    let rule: i64 = m3r_g(hit, 0);
+    if rule == 1 {
+        return m3r_t(fd, "world intrinsic");
+    }
+    if rule == 2 {
+        return m3r_t(fd, "nondeterministic builtin");
+    }
+    if rule == 3 {
+        return m3r_t(fd, "unclassified extern");
+    }
+    if rule == 4 {
+        return m3r_t(fd, "extern bound to an address");
+    }
+    if rule == 5 {
+        m3r_t(fd, "read of standard stream ");
+        return m3r_dec(fd, m3r_g(hit, 5));
+    }
+    if rule == 7 {
+        return m3r_t(fd, "call of code outside the body");
+    }
+    if rule == 8 {
+        return m3r_t(fd, "argv with an index that is not proven");
+    }
+    if rule == 9 {
+        return m3r_t(fd, "read of a file or a descriptor");
+    }
+    if rule == 10 {
+        return m3r_t(fd, "memory address that can be seen");
+    }
+    if rule == 11 {
+        return m3r_t(fd, "result of a write that is read");
+    }
+    if rule == 12 {
+        return m3r_t(fd, "not proven, outside");
+    }
+    if rule == 14 {
+        m3r_t(fd, "not proven, links code that this file does not hold: ");
+        m3r_bytes(fd, m3r_g(hit, 5), m3c_short(m3r_g(hit, 5), m3r_g(hit, 6)));
+        return m3r_t(fd, " C files or libraries");
+    }
+    if rule == 13 {
+        return m3r_t(fd, "not proven, reads or writes memory at a place that is not decided");
+    }
+    return m3r_t(fd, "read of a descriptor that is not proven");
+}
+
+fn m3c_float_text(fd: i64, hit: i64) -> i64 {
+    let rule: i64 = m3r_g(hit, 0);
+    if rule == 1 {
+        return m3r_t(fd, "extern with a float result");
+    }
+    if rule == 2 {
+        return m3r_t(fd, "extern bound to an address");
+    }
+    if rule == 3 {
+        return m3r_t(fd, "builtin without a strict result");
+    }
+    if rule == 8 {
+        return m3r_t(fd, "fused multiply-add");
+    }
+    if rule == 9 {
+        return m3r_t(fd, "vector reduction of f32");
+    }
+    if rule == 4 || rule == 5 {
+        m3r_t(fd, "reduction")
+    } else {
+        m3r_t(fd, "contraction")
+    }
+    m3r_t(fd, " of value %");
+    m3r_dec(fd, m3r_g(hit, 6));
+    if rule == 5 || rule == 7 {
+        return m3r_t(fd, ", dtype not known");
+    }
+    m3r_t(fd, ", dtype ");
+    return m3c_dtype_name(fd, m3r_g(hit, 5));
+}
+
+// "<key>: <rule>, callee `f`, record 3 of function `main`, module record 7".
+fn m3c_reason(c: i64, fd: i64, r: i64, which: i64) -> i64 {
+    let hit: i64 = m3c_hit(r, which);
+    if m3r_g(hit, 0) == 0 {
+        return 0;
+    }
+    if which == 1 {
+        m3r_t(fd, "determinism_reason: ");
+        m3c_label_rule(fd, hit)
+    }
+    if which == 2 {
+        m3r_t(fd, "certain_reason: ");
+        m3c_label_rule(fd, hit)
+    }
+    if which == 3 {
+        m3r_t(fd, "fp_mode_reason: ");
+        m3c_float_text(fd, hit)
+    }
+    if which == 4 {
+        m3r_t(fd, "scope_reason: call of code outside the body")
+    }
+    if which == 1 && m3r_g(hit, 0) == 14 {
+        return m3r_t(fd, "\n");
+    }
+    if m3r_g(hit, 1) >= 0 {
+        if which == 1 && m3r_g(hit, 0) == 12 {
+            m3r_t(fd, ": ")
+        } else {
+            m3r_t(fd, ", callee ")
+        }
+        m3c_name(c, fd, m3r_g(hit, 1))
+    }
+    if m3r_g(hit, 3) < 0 {
+        m3r_t(fd, ", the result")
+    } else {
+        m3r_t(fd, ", record ");
+        m3r_dec(fd, m3r_g(hit, 3))
+    }
+    if m3r_g(hit, 2) >= 0 {
+        m3r_t(fd, " of function ");
+        m3c_name(c, fd, m3r_g(hit, 2))
+    } else {
+        m3r_t(fd, " of the top level")
+    }
+    m3r_t(fd, ", module record ");
+    m3r_dec(fd, m3r_g(hit, 4));
+    m3r_t(fd, "\n");
+    return 1;
+}
+
+// The line of a label: 1 deterministic, 0 nondeterministic, 2 not proven, below 0 none.
+fn m3c_label_line(fd: i64, label: i64) -> i64 {
+    if label == 1 {
+        return m3r_t(fd, "deterministic\n");
+    }
+    if label == 0 {
+        return m3r_t(fd, "nondeterministic\n");
+    }
+    if label == 2 {
+        return m3r_t(fd, "not_proven\n");
+    }
+    return m3r_t(fd, "none\n");
+}
+
+// Every label of the result `r` with its reason.
+pub fn m3c_say(c: i64, fd: i64, r: i64) -> i64 {
+    m3r_t(fd, "determinism: ");
+    m3c_label_line(fd, m3c_word(r));
+    m3c_reason(c, fd, r, 1);
+    if m3c_shippable(r) == 1 {
+        m3r_t(fd, "certain_nondeterminism: no\n")
+    } else {
+        m3r_t(fd, "certain_nondeterminism: yes\n")
+    }
+    m3c_reason(c, fd, r, 2);
+    m3r_t(fd, "fp_mode: ");
+    m3c_mode(fd, m3c_fp_mode(r));
+    m3r_t(fd, "\n");
+    m3c_reason(c, fd, r, 3);
+    if m3c_partial(r) == 1 {
+        m3r_t(fd, "scope: partial\n")
+    } else {
+        m3r_t(fd, "scope: whole_program\n")
+    }
+    m3c_reason(c, fd, r, 4);
+    return 0;
+}
+
+// The word of an fp_mode value.
+pub fn m3c_mode(fd: i64, mode: i64) -> i64 {
+    if mode == 1 {
+        return m3r_t(fd, "strict");
+    }
+    if mode == 2 {
+        return m3r_t(fd, "relaxed");
+    }
+    return m3r_t(fd, "unknown");
+}
+
+// The label that the artifact carries, and the one to report for it
+// (m3c_reported). The stored label is a claim: its signature and hash are not checked here.
+pub fn m3c_say_stored(c: i64, fd: i64, r: i64, stored: i64) -> i64 {
+    if m3r_g(c, 39) == 1 {
+        m3r_t(fd, "origins: checked against the calls of the body\n")
+    }
+    m3r_t(fd, "stored_determinism: ");
+    m3c_label_line(fd, stored);
+    if stored < 0 {
+        return 0;
+    }
+    m3r_t(fd, "reported_determinism: ");
+    // A file with no list of origins, as an earlier release wrote it: `mindc verify` calls the word
+    // `deterministic` not proven when the body can show an address, and does not call it wrong.
+    if stored == 1 && m3c_word(r) == 0 && m3r_g(c, 39) == 0 && m3r_g(m3c_hit(r, 1), 0) == 10 {
+        return m3c_label_line(fd, 2);
+    }
+    return m3c_label_line(fd, m3c_reported(stored, m3c_word(r), m3c_partial(r)));
+}
+
+// All that the command prints for an artifact that is well formed: 0, or 1 when its
+// list of origins is refused. The framing of the MAP was read before (m3r_tail).
+pub fn m3c_say_artifact(c: i64, fd: i64, names: i64) -> i64 {
+    if m3c_origins_refused(c, names, fd) == 1 {
+        return 1;
+    }
+    let r: i64 = m3c_classify(c, names);
+    m3c_say(c, fd, r);
+    m3c_say_stored(c, fd, r, m3c_stored(c));
+    return 0;
+}
+
+fn m3c_say_callee(c: i64, fd: i64, key: String, slot: i64) -> i64 {
+    m3r_t(fd, key);
+    if slot == 0 {
+        return m3r_t(fd, "none");
+    }
+    return m3c_name(c, fd, slot - 1);
+}
+
+// One line for each function of the record of m3c_reach, in name order, and one
+// for the address that the module shows.
+pub fn m3c_say_reach(c: i64, fd: i64, v: i64) -> i64 {
+    let pairs: i64 = m3r_g(v, 4);
+    let mut k: i64 = 0;
+    let mut i: i64 = 0;
+    while i < m3r_g(v, 0) {
+        let rank: i64 = m3r_g(m3r_g(v, 1), i);
+        m3r_t(fd, "function ");
+        m3c_name(c, fd, rank);
+        m3c_say_callee(c, fd, ": certain ", m3r_g(m3r_g(v, 2), rank));
+        m3c_say_callee(c, fd, ", label ", m3r_g(m3r_g(v, 3), rank));
+        m3c_say_callee(c, fd, ", outside ", m3r_g(m3r_g(v, 6), rank));
+        if m3r_g(m3r_g(v, 8), rank) == 1 {
+            m3r_t(fd, ", name of a known callee")
+        }
+        m3r_t(fd, ", calls");
+        while k < m3r_g(v, 5) && m3r_g(pairs, k) / 4294967296 == rank {
+            m3r_t(fd, " ");
+            m3c_name(c, fd, m3r_g(pairs, k) % 4294967296);
+            k = k + 1;
+        }
+        m3r_t(fd, "\n");
+        i = i + 1;
+    }
+    if m3r_g(v, 7) != 0 {
+        m3c_reason(c, fd, m3r_g(v, 7), 1)
+    }
+    return i;
+}

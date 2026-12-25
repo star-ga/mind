@@ -1,0 +1,182 @@
+// tools/mic3_classify/m3c_addr_call.mind — calls, results and parameters in the
+// graph of the address rule (m3c_addr.mind).
+
+import m3r_mem;
+import m3r_wire;
+import m3r_shape;
+import m3c_marks;
+import m3c_names;
+import m3c_addr_role;
+import m3c_addr_flow;
+import m3c_addr_scope;
+
+// The masks of a use: an address or a value made from it; those that decide a
+// branch, where an address as it was given only says that it is not 0; all.
+pub fn m3c_given() -> i64 {
+    return m3c_f_address() | m3c_f_made();
+}
+
+pub fn m3c_decides() -> i64 {
+    return m3c_f_made() | m3c_f_outside();
+}
+
+pub fn m3c_any() -> i64 {
+    return m3c_f_address() | m3c_f_made() | m3c_f_outside();
+}
+
+// Load from the place `p` into a new node, which it returns.
+pub fn m3c_loaded(g: i64, p: i64) -> i64 {
+    let t: i64 = m3c_node(g);
+    m3c_edge(g, p, t, m3c_e_load());
+    m3c_edge(g, 0, t, m3c_e_copy());
+    return t;
+}
+
+pub fn m3c_stored_at(g: i64, p: i64, v: i64, kind: i64) -> i64 {
+    m3c_edge(g, v, 0, kind);
+    return m3c_see(g, p, m3c_f_outside());
+}
+
+// The value `id` leaves the function of the walk.
+pub fn m3c_result(g: i64, id: i64) -> i64 {
+    let v: i64 = m3c_value(g, id);
+    if m3r_g(g, 27) >= 0 {
+        m3c_edge(g, v, m3r_g(m3r_g(g, 4), m3r_g(g, 27)), m3c_e_copy())
+    }
+    if m3r_g(g, 28) != 0 {
+        m3c_see(g, v, m3c_any())
+    }
+    return 0;
+}
+
+// Parameter `i` of the functions with the name of the walk goes to an id. No
+// call gives more than cell 5 says, and what no call gives has no flag. The start
+// of the program gives `main` the count and then places that no record made.
+pub fn m3c_parameter(g: i64, i: i64, id: i64) -> i64 {
+    let rank: i64 = m3r_g(g, 27);
+    if m3r_g(g, 28) == 1 && i != 0 {
+        m3c_flag_node(g, m3c_value(g, id), m3c_f_address() | m3c_f_outside())
+    }
+    if m3r_ult(i, m3r_g(m3r_g(g, 5), rank)) == 1 {
+        m3c_edge(g, m3r_g(m3r_g(g, 4), rank) + 1 + i, m3c_value(g, id), m3c_e_copy())
+    }
+    return 0;
+}
+
+// The role of a callee, or -1.
+fn m3c_role_of(g: i64, rank: i64) -> i64 {
+    let memo: i64 = m3r_g(g, 3);
+    // An open call reaches other code than the name says.
+    if (m3c_mark_of(m3r_g(g, 29), rank) & m3c_open()) != 0 {
+        return 0 - 1;
+    }
+    if m3r_g(memo, rank) == 0 {
+        let c: i64 = m3r_g(g, 0);
+        let role: i64 = m3c_lookup(m3r_g(g, 2), m3r_rank_addr(c, rank), m3r_rank_len(c, rank));
+        if role == 0 {
+            m3r_s(memo, rank, 0 - 1)
+        } else {
+            m3r_s(memo, rank, role)
+        }
+    }
+    return m3r_g(memo, rank);
+}
+
+// One argument `a` of a call with the result `d`. `next` is the argument after
+// it, for the callees that store.
+fn m3c_argument(g: i64, letter: i64, a: i64, next: i64, d: i64) -> i64 {
+    if letter == 115 {
+        return m3c_see(g, a, m3c_any());
+    }
+    if letter == 118 || letter == 112 {
+        m3c_edge(g, a, d, m3c_e_copy())
+    }
+    if letter == 109 {
+        return m3c_edge(g, a, d, m3c_e_mix());
+    }
+    if letter == 114 {
+        return m3c_see(g, m3c_loaded(g, a), m3c_any());
+    }
+    if letter == 99 || letter == 112 {
+        m3c_edge(g, a, 0, m3c_e_load());
+        return m3c_edge(g, 0, 0, m3c_e_mix());
+    }
+    if letter == 116 {
+        m3c_see(g, a, m3c_decides());
+        return m3c_see(g, 0, m3c_any());
+    }
+    if letter == 108 {
+        return m3c_edge(g, m3c_loaded(g, a), d, m3c_e_copy());
+    }
+    if letter == 76 {
+        return m3c_edge(g, m3c_loaded(g, a), d, m3c_e_mix());
+    }
+    if letter == 107 {
+        return m3c_stored_at(g, a, next, m3c_e_copy());
+    }
+    if letter == 75 {
+        return m3c_stored_at(g, a, next, m3c_e_mix());
+    }
+    return 0;
+}
+
+// The node of argument `i`, or the memory when there is none.
+fn m3c_given_at(g: i64, node: i64, i: i64) -> i64 {
+    if i < m3r_fb(node, 2) {
+        return m3c_value(g, m3r_g(m3r_fa(node, 2), i));
+    }
+    return 0;
+}
+
+fn m3c_by_role(g: i64, node: i64, role: i64) -> i64 {
+    let d: i64 = m3c_value(g, m3r_fa(node, 0));
+    let n: i64 = m3r_fb(node, 2);
+    if m3c_role_first(role) == 65 {
+        m3c_flag_node(g, d, m3c_f_address())
+    }
+    if m3c_role_first(role) == 85 {
+        m3c_flag_node(g, d, m3c_f_outside())
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        m3c_argument(g, m3c_role_at(role, n, i), m3c_given_at(g, node, i), m3c_given_at(g, node, i + 1), d);
+        i = i + 1;
+    }
+    return n;
+}
+
+// A callee of the table with another number of arguments can show every
+// argument, and give back anything.
+fn m3c_by_outside(g: i64, node: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < m3r_fb(node, 2) {
+        m3c_see(g, m3c_given_at(g, node, i), m3c_any());
+        i = i + 1;
+    }
+    return m3c_flag_node(g, m3c_value(g, m3r_fa(node, 0)), m3c_f_outside());
+}
+
+pub fn m3c_addr_call(g: i64, node: i64) -> i64 {
+    let rank: i64 = m3r_fa(node, 1);
+    let n: i64 = m3r_fb(node, 2);
+    let port: i64 = m3r_g(m3r_g(g, 4), rank);
+    if port != 0 {
+        let mut i: i64 = 0;
+        while i < n {
+            m3c_edge(g, m3c_given_at(g, node, i), port + 1 + i, m3c_e_copy());
+            i = i + 1;
+        }
+        m3c_edge(g, port, m3c_value(g, m3r_fa(node, 0)), m3c_e_copy())
+    }
+    let role: i64 = m3c_role_of(g, rank);
+    if role > 0 {
+        if m3c_role_count(role) == n {
+            return m3c_by_role(g, node, role);
+        }
+    }
+    // Without a role and a body it is open: rule 12 names it, and it is no hit here.
+    if port == 0 && role > 0 {
+        return m3c_by_outside(g, node);
+    }
+    return 0;
+}

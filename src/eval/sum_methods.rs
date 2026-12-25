@@ -59,7 +59,7 @@ pub(super) fn table_name(method: &str) -> Option<&'static str> {
 
 /// `(family, is the success variant)` of a prelude variant spelling, bare or
 /// qualified; `None` for any other variant (a user enum is never one).
-pub(super) fn prelude_variant(variant: &str) -> Option<(Family, bool)> {
+pub(crate) fn prelude_variant(variant: &str) -> Option<(Family, bool)> {
     match variant {
         "Ok" | "Result::Ok" => Some((Family::Result, true)),
         "Err" | "Result::Err" => Some((Family::Result, false)),

@@ -10,6 +10,8 @@ homepage = "https://mindlang.dev"
 documentation = "https://github.com/star-ga/mind/tree/main/docs"
 readme = "README.md"
 license = "Apache-2.0"
+# Not published: the crates.io name `mind` belongs to another project.
+publish = false
 default-run = "mind"
 keywords = ["ai", "machine-learning", "compiler", "tensor", "autodiff"]
 categories = ["compilers", "science"]

@@ -16,14 +16,19 @@ use std::process::Command;
 
 /// Measured non-test lines. Growth fails. A shrink stays green. Notes of each rise:
 /// tests/non_test_rust_line_notes.tsv.
-const NON_TEST_RUST_LINE_MAX: usize = 157_740;
-/// Measured test lines, the second column. 2026-12-23: +21 and +49 (the note file); -81, the sign fence; +177, tests of the
-/// loop variable and constant scope; +128, tests of the shared function tables; +43, the pinned copies of the intrinsic
-/// table, a module of their own.
+const NON_TEST_RUST_LINE_MAX: usize = 229_019;
+/// Measured test lines, the second column. 2026-12-24: +326, the tests of the evidence label, of the text records and of
+/// the link names. 2026-12-24: the joined tree, with the unit tests of the security repairs
+/// (+1354, measured on the joined tree).
+/// 2026-12-24: joined tree of two cars, both counted on one base.
+/// 2026-12-23: +21 and +49 (the note file); -81, the sign fence; +154, the tests of loop_start.rs; +95, the tests of the region
+/// stores and plain imports; -4, the tests of the names of a module; +1, the E2012 line of build_refusals; +48, the tests of
+/// the closure-name rule; +177, tests of the loop variable and constant scope; +128, tests of the shared function tables; +43,
+/// the pinned copies of the intrinsic table, a module of their own.
 /// 2026-12-22: +1, the registry tests run without the std surface (+3), a loop over one row is gone (-2). 2026-12-21: +161,
 /// profile split, resolver and vanished-manifest tests. 2026-12-19: +130 (35,201 -> 35,331), tests of five modules. 2026-12-14:
 /// +52, refusal text tests of embedded_entry.rs. 2026-12-12: +1, std-surface cfg of if_chain. 2026-12-05: +17, a split.
-const TEST_RUST_LINES: usize = 36_273;
+const TEST_RUST_LINES: usize = 40_124;
 
 fn repo() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -14,38 +14,76 @@
 
 #[macro_use]
 mod canonical_macro;
+pub(crate) mod alias_cycles;
 #[cfg(feature = "std-surface")]
 mod array_lengths;
+mod by_form;
 #[cfg(feature = "std-surface")]
 mod call_arity;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) mod canonical_facts;
+#[cfg(feature = "std-surface")]
+pub(crate) mod const_values;
+pub(crate) mod constant_arms;
 #[cfg(feature = "cross-module-imports")]
-mod cross_module_types;
+pub(crate) mod cross_module_types;
+mod determinism;
 mod duplicate_structs;
 #[cfg(feature = "std-surface")]
 pub(crate) mod extern_declarations;
+pub(crate) mod grad_rules;
+mod infinite_float;
 #[cfg(feature = "std-surface")]
 pub(crate) mod intrinsic_call_arity;
+pub(crate) mod local_qualifier;
+mod lost_change;
+mod near_attribute;
+mod near_names;
 #[cfg(feature = "std-surface")]
 use intrinsic_call_arity::std_surface_intrinsic_arity;
+#[cfg(feature = "std-surface")]
+pub(crate) mod io_calls;
 #[cfg(feature = "std-surface")]
 pub(crate) mod lowering_refusals;
 pub mod nerve_lint;
 pub(crate) mod nerve_walk;
+#[cfg(feature = "std-surface")]
+mod one_tuple;
+pub(crate) mod operand_refusals;
+mod push_alias;
 mod qualified_enums;
-mod qualified_imports;
+pub(crate) mod qualified_imports;
+#[cfg(feature = "std-surface")]
+mod receiver_records;
+#[cfg(feature = "std-surface")]
+mod receiver_types;
+#[cfg(feature = "std-surface")]
+mod region_escapes;
+#[cfg(feature = "std-surface")]
+mod region_genref;
 mod return_checks;
+mod shape_axes;
 mod struct_bindings;
+use determinism::check_determinism_annotations;
+pub(crate) use qualified_enums::validate as validate_type_names;
 use qualified_enums::variant_payload_of;
+#[cfg(feature = "std-surface")]
+use receiver_types::{MethodRecvGuard, check_method_call, method_receiver_type};
+#[cfg(feature = "std-surface")]
+use region_genref::check_genref_unchecked_deref;
+use shape_axes::{
+    compute_squeeze_axes, conv_channels_compatible, conv_output_dim, dim_len, known_product,
+    linalg_type_err, normalize_axis, normalize_expand_axis, normalize_reduce_axes, reduce_shape,
+    slice_len, slice_len_with_step,
+};
 use struct_bindings::{StructNamesGuard, struct_name_in_scope};
 pub(crate) mod resolve;
 mod type_display;
 #[cfg(feature = "cross-module-imports")]
 use cross_module_types::{cm_arg_compatible, cm_typeann_to_valuetype, describe_param_type};
+pub(crate) use type_display::binop_display;
 use type_display::{
-    binop_display, describe_tensor, describe_value_type, dim_display, dtype_name,
-    format_usize_shape,
+    describe_tensor, describe_value_type, dim_display, dtype_name, format_usize_shape,
 };
 #[cfg(feature = "std-surface")]
 mod slice_abi;
@@ -54,7 +92,7 @@ mod std_imports;
 #[cfg(feature = "std-surface")]
 mod stdlib_signatures;
 #[cfg(feature = "std-surface")]
-pub(crate) use stdlib_signatures::bundled_std_fn_signatures;
+pub(crate) use stdlib_signatures::{bundled_std_fn_signatures, std_fn_signatures, std_owner};
 
 use std::collections::BTreeSet;
 use std::collections::HashMap;
@@ -123,8 +161,8 @@ use crate::ast::TypeAnn;
 use crate::diagnostics::{Diagnostic as Pretty, Severity, Span};
 
 use crate::linalg;
+use crate::parser::forms::Forms;
 use crate::shapes::engine;
-use crate::types::ConvPadding;
 use crate::types::DType;
 use crate::types::ShapeDim;
 use crate::types::TensorType;
@@ -170,6 +208,8 @@ struct IntraFnSig {
     /// the RFC 0011 int↔float class checks; a `None`/non-scalar return keeps a
     /// call opaque (class `None`), so untyped callees never false-positive.
     ret_type: Option<TypeAnn>,
+    #[cfg(feature = "std-surface")]
+    type_params: Vec<String>,
 }
 
 /// Maps an intra-module function name to its captured call signature.
@@ -269,9 +309,7 @@ const MIXED_CLASS_BINOP_CODE: &str = "E2013";
 /// successor. (`E2013` mixed-binop keeps its proposed value.)
 const LET_CLASS_MISMATCH_CODE: &str = "E2015";
 
-/// A numeric `as bool` cast (`3 as bool`). Casting a number to `bool` is not a
-/// defined conversion in MIND; the check phase rejected it here instead of
-/// letting the raw integer/float bits pass through unnormalised. Use `x != 0`.
+/// A numeric `as bool` cast (`3 as bool`): the raw bits are no `bool`. Use `x != 0`.
 const AS_BOOL_CODE: &str = "E2016";
 
 /// #230 — a call argument whose confident scalar class (int/float) disagrees
@@ -551,305 +589,6 @@ fn combine_dtypes(lhs: &ValueType, rhs: &ValueType) -> Option<DType> {
     }
 }
 
-fn linalg_type_err(op: &str, span: AstSpan, msg: String) -> TypeErrSpan {
-    TypeErrSpan {
-        msg: format!("`{op}`: {msg}"),
-        span,
-    }
-}
-
-fn normalize_axis(axis: i32, rank: usize, span: AstSpan, op: &str) -> Result<usize, TypeErrSpan> {
-    let rank_i32 = rank as i32;
-    let idx = if axis < 0 { rank_i32 + axis } else { axis };
-    if idx < 0 || idx >= rank_i32 {
-        Err(TypeErrSpan {
-            msg: format!("axis {axis} out of range for `{op}` (rank {rank})"),
-            span,
-        })
-    } else {
-        Ok(idx as usize)
-    }
-}
-
-fn dim_len(dim: &ShapeDim) -> Option<usize> {
-    match dim {
-        ShapeDim::Known(n) => Some(*n),
-        ShapeDim::Sym(_) => None,
-    }
-}
-
-fn slice_len(start: i32, end: i32) -> Option<usize> {
-    if start < 0 || end < start {
-        None
-    } else {
-        Some((end - start) as usize)
-    }
-}
-
-fn slice_len_with_step(len: Option<usize>, start: i32, end: i32, step: i32) -> Option<usize> {
-    if step == 0 {
-        return None;
-    }
-    let len = len?;
-    let len_i = len as i64;
-    let step_i = step as i64;
-
-    let mut start_i = start as i64;
-    let mut end_i = end as i64;
-
-    if step_i > 0 {
-        if start_i < 0 {
-            start_i += len_i;
-        }
-        if start_i < 0 {
-            start_i = 0;
-        }
-        if start_i > len_i {
-            start_i = len_i;
-        }
-
-        if end_i < 0 {
-            end_i += len_i;
-        }
-        if end_i < 0 {
-            end_i = 0;
-        }
-        if end_i > len_i {
-            end_i = len_i;
-        }
-
-        if start_i >= end_i {
-            Some(0)
-        } else {
-            let diff = end_i - start_i;
-            Some(((diff + step_i.abs() - 1) / step_i.abs()) as usize)
-        }
-    } else {
-        if len == 0 {
-            return Some(0);
-        }
-
-        if start_i < 0 {
-            start_i += len_i;
-        }
-        if start_i < -1 {
-            start_i = -1;
-        }
-        if start_i >= len_i {
-            start_i = len_i - 1;
-        }
-
-        if end_i < 0 {
-            end_i += len_i;
-        }
-        if end_i < -1 {
-            end_i = -1;
-        }
-        if end_i >= len_i {
-            end_i = len_i - 1;
-        }
-
-        if start_i <= end_i {
-            Some(0)
-        } else {
-            let diff = start_i - end_i;
-            Some(((diff + (-step_i) - 1) / (-step_i)) as usize)
-        }
-    }
-}
-
-fn conv_channels_compatible(a: &ShapeDim, b: &ShapeDim) -> bool {
-    match (a, b) {
-        (ShapeDim::Known(x), ShapeDim::Known(y)) => x == y,
-        (ShapeDim::Sym(sa), ShapeDim::Sym(sb)) => sa == sb,
-        _ => true,
-    }
-}
-
-fn conv_output_dim(
-    input: &ShapeDim,
-    kernel: Option<&ShapeDim>,
-    stride: usize,
-    padding: ConvPadding,
-    span: AstSpan,
-    axis: &str,
-) -> Result<ShapeDim, TypeErrSpan> {
-    let input_known = dim_len(input);
-    let kernel_known = kernel.and_then(dim_len);
-    let result = match padding {
-        ConvPadding::Valid => linalg::conv_output_dim_valid(input_known, kernel_known, stride),
-        ConvPadding::Same => linalg::conv_output_dim_same(input_known, stride),
-    };
-    match result {
-        Ok(Some(v)) => Ok(ShapeDim::Known(v)),
-        Ok(None) => Ok(ShapeDim::Sym(fresh_symbol(&format!("_conv_{axis}"), span))),
-        Err(msg) => Err(TypeErrSpan {
-            msg: format!("`tensor.conv2d`: {msg} ({axis})"),
-            span,
-        }),
-    }
-}
-
-fn normalize_axes_list(
-    axes: &[i32],
-    rank: usize,
-    span: AstSpan,
-    op: &str,
-) -> Result<Vec<usize>, TypeErrSpan> {
-    let mut seen: BTreeSet<usize> = BTreeSet::new();
-    let mut normalized = Vec::new();
-    for &axis in axes {
-        let idx = normalize_axis(axis, rank, span, op)?;
-        if !seen.insert(idx) {
-            return Err(TypeErrSpan {
-                msg: format!("duplicate axis {axis} in `{op}`"),
-                span,
-            });
-        }
-        normalized.push(idx);
-    }
-    normalized.sort_unstable();
-    Ok(normalized)
-}
-
-fn normalize_reduce_axes(
-    axes: &[i32],
-    rank: usize,
-    span: AstSpan,
-    op: &str,
-) -> Result<Vec<usize>, TypeErrSpan> {
-    if axes.is_empty() {
-        return Ok((0..rank).collect());
-    }
-    normalize_axes_list(axes, rank, span, op)
-}
-
-fn reduce_shape(shape: &[ShapeDim], axes: &[usize], keepdims: bool) -> Vec<ShapeDim> {
-    if keepdims {
-        let mut out = shape.to_vec();
-        for &axis in axes {
-            if axis < out.len() {
-                out[axis] = ShapeDim::Known(1);
-            }
-        }
-        out
-    } else {
-        let axis_set: BTreeSet<usize> = axes.iter().cloned().collect();
-        let mut out = Vec::new();
-        for (idx, dim) in shape.iter().enumerate() {
-            if !axis_set.contains(&idx) {
-                out.push(dim.clone());
-            }
-        }
-        out
-    }
-}
-
-fn known_product(shape: &[ShapeDim]) -> Option<usize> {
-    let mut total = 1usize;
-    for dim in shape {
-        match dim {
-            ShapeDim::Known(n) => {
-                total = total.checked_mul(*n)?;
-            }
-            ShapeDim::Sym(_) => return None,
-        }
-    }
-    Some(total)
-}
-
-fn normalize_expand_axis(axis: i32, rank: usize, span: AstSpan) -> Result<usize, TypeErrSpan> {
-    let extended = rank + 1;
-    let idx = if axis < 0 {
-        (extended as i32) + axis
-    } else {
-        axis
-    };
-    if idx < 0 || idx > extended as i32 - 1 {
-        Err(TypeErrSpan {
-            msg: format!("axis {axis} out of range for `tensor.expand_dims` (rank {rank})"),
-            span,
-        })
-    } else {
-        Ok(idx as usize)
-    }
-}
-
-fn compute_squeeze_axes(
-    shape: &[ShapeDim],
-    axes: &[i32],
-    span: AstSpan,
-) -> Result<Vec<usize>, TypeErrSpan> {
-    if axes.is_empty() {
-        let mut remove = Vec::new();
-        for (idx, dim) in shape.iter().enumerate() {
-            if matches!(dim, ShapeDim::Known(1)) {
-                remove.push(idx);
-            }
-        }
-        return Ok(remove);
-    }
-    let normalized = normalize_axes_list(axes, shape.len(), span, "tensor.squeeze")?;
-    for &axis in &normalized {
-        match shape.get(axis) {
-            Some(ShapeDim::Known(1)) => {}
-            Some(_) => {
-                return Err(TypeErrSpan {
-                    msg: format!("cannot squeeze axis {axis}: dimension is not 1"),
-                    span,
-                });
-            }
-            None => {
-                return Err(TypeErrSpan {
-                    msg: format!("axis {axis} out of range for `tensor.squeeze`"),
-                    span,
-                });
-            }
-        }
-    }
-    Ok(normalized)
-}
-
-/// Levenshtein edit distance between two identifiers (for "did you mean" hints).
-fn levenshtein(a: &str, b: &str) -> usize {
-    let a: Vec<char> = a.chars().collect();
-    let b: Vec<char> = b.chars().collect();
-    let mut prev: Vec<usize> = (0..=b.len()).collect();
-    let mut curr = vec![0usize; b.len() + 1];
-    for i in 1..=a.len() {
-        curr[0] = i;
-        for j in 1..=b.len() {
-            let cost = usize::from(a[i - 1] != b[j - 1]);
-            curr[j] = (prev[j] + 1).min(curr[j - 1] + 1).min(prev[j - 1] + cost);
-        }
-        std::mem::swap(&mut prev, &mut curr);
-    }
-    prev[b.len()]
-}
-
-/// The known identifier closest to `name` within a small edit distance, for a
-/// "did you mean" hint. Deterministic regardless of `env` iteration order: picks the
-/// minimum distance, breaking ties by the lexicographically-smallest name — so the
-/// suggestion never depends on HashMap ordering.
-fn closest_identifier(name: &str, env: &TypeEnv) -> Option<String> {
-    let max_dist = (name.chars().count() / 2).clamp(1, 2);
-    let mut best: Option<(usize, &String)> = None;
-    for known in env.keys() {
-        let d = levenshtein(name, known);
-        if d == 0 || d > max_dist {
-            continue;
-        }
-        let better = match &best {
-            None => true,
-            Some((bd, bk)) => d < *bd || (d == *bd && known < *bk),
-        };
-        if better {
-            best = Some((d, known));
-        }
-    }
-    best.map(|(_, k)| k.clone())
-}
-
 fn infer_expr(node: &Node, env: &TypeEnv) -> Result<(ValueType, AstSpan), TypeErrSpan> {
     let result = infer_expr_inner(node, env);
     mind_cf!(canonical_facts::record(node, &result));
@@ -865,8 +604,8 @@ fn infer_expr_inner(node: &Node, env: &TypeEnv) -> Result<(ValueType, AstSpan), 
         Node::Break { span } | Node::Continue { span } => Ok((ValueType::ScalarI32, *span)),
         Node::Lit(Literal::Ident(name), span) => {
             #[cfg(feature = "cross-module-imports")]
-            if crate::project::active_module_table::qualified_import_value(*span, name) {
-                return Ok((ValueType::ScalarI64, *span));
+            if qualified_imports::is_value(*span, name) {
+                return Ok((ValueType::ScalarI32, *span));
             }
             if let Some(t) = env.get(name).cloned() {
                 Ok((t, *span))
@@ -883,7 +622,7 @@ fn infer_expr_inner(node: &Node, env: &TypeEnv) -> Result<(ValueType, AstSpan), 
                 Ok((ValueType::ScalarI64, *span))
             } else {
                 Err(TypeErrSpan {
-                    msg: match closest_identifier(name, env) {
+                    msg: match near_names::closest_identifier(name, env) {
                         Some(s) => format!("unknown identifier `{name}` — did you mean `{s}`?"),
                         None => format!("unknown identifier `{name}`"),
                     },
@@ -1864,16 +1603,11 @@ fn infer_expr_inner(node: &Node, env: &TypeEnv) -> Result<(ValueType, AstSpan), 
         }),
         // `expr as type` — the cast carries the annotation forward.
         Node::As { expr, ty, span } => {
-            let _ = infer_expr(expr, env)?;
-            // Use the annotated type as the cast result; if it's a Named
-            // alias we don't yet have it resolved (v1 limitation), fall
-            // back to the source expression's type.
-            if let Some(vt) = valuetype_from_ann(ty) {
-                Ok((vt, *span))
-            } else {
-                let (vt, _) = infer_expr(expr, env)?;
-                Ok((vt, *span))
-            }
+            // Infer the operand once: a second call per cast is 2^n work on a cast chain.
+            let (inner, _) = infer_expr(expr, env)?;
+            // The annotated type is the result; an unresolved Named alias (v1
+            // limitation) keeps the source expression's type.
+            Ok((valuetype_from_ann(ty).unwrap_or(inner), *span))
         }
         // `a && b`, `a || b` — boolean. Both sides must be inferable.
         Node::Logical {
@@ -2652,6 +2386,8 @@ fn intra_fn_sig(fd: &FnDefData) -> IntraFnSig {
         param_count: fd.params.len(),
         param_types: fd.params.iter().map(|p| p.ty.clone()).collect(),
         ret_type: fd.ret_type.clone(),
+        #[cfg(feature = "std-surface")]
+        type_params: fd.type_params.clone(),
     }
 }
 
@@ -2843,6 +2579,13 @@ fn confident_scalar_class(node: &Node, ctx: &ClassCtx) -> Option<ScalarClass> {
         }
         Node::Call { callee, .. } => intra_lookup_fn(callee)
             .and_then(|sig| sig.ret_type.as_ref().and_then(scalar_class_of_ann)),
+        // The receiver has the struct that lowering reads. Only a float field is known here.
+        #[cfg(feature = "std-surface")]
+        Node::FieldAccess { field, span, .. } => {
+            struct_bindings::field_of(&method_receiver_type(*span)?, field)
+                .flatten()
+                .filter(|class| *class == ScalarClass::Float)
+        }
         _ => None,
     }
 }
@@ -2857,22 +2600,7 @@ fn confident_scalar_class(node: &Node, ctx: &ClassCtx) -> Option<ScalarClass> {
 enum AggShape {
     Tuple { arity: usize },
     Array { len: u32 },
-}
-
-/// The provable aggregate shape of a `let`/`assign` RHS, or `None` when the RHS
-/// is not a literal aggregate. ONLY a direct tuple / array literal yields a
-/// shape — a call result, ident alias, param, or any other expression stays
-/// `None`, so E2620/E2621 can never fire on a non-provable aggregate.
-fn agg_shape_of(value: &Node) -> Option<AggShape> {
-    match value {
-        Node::Tuple { elements, .. } => Some(AggShape::Tuple {
-            arity: elements.len(),
-        }),
-        Node::ArrayLit { elements, .. } => Some(AggShape::Array {
-            len: elements.len() as u32,
-        }),
-        _ => None,
-    }
+    Number, // no element to read
 }
 
 /// The PROVABLE tuple arity of a `let (..) = <value>` RHS: a direct tuple
@@ -3107,7 +2835,7 @@ fn check_scalar_class_stmt(
             match ann.as_ref().and_then(scalar_class_of_ann) {
                 Some(ann_class) => {
                     if let Some(val_class) = confident_scalar_class(value, ctx) {
-                        if ann_class != val_class {
+                        if struct_bindings::clash(ann_class, val_class, value, src) {
                             errs.push(diag_from_span(
                                 src,
                                 file,
@@ -3133,7 +2861,7 @@ fn check_scalar_class_stmt(
             // NOT done in v1 (over-fire guard 6: an aggregate annotation on
             // a call RHS would fire off a lying annotation) — upgrade path: seed
             // from TypeAnn::Tuple/Array once annotation-vs-RHS is enforced.
-            match agg_shape_of(value) {
+            match operand_refusals::shape_of(ann.as_ref(), value) {
                 Some(shape) => {
                     ctx.aggs.insert(name.clone(), shape);
                 }
@@ -3147,7 +2875,7 @@ fn check_scalar_class_stmt(
             struct_bindings::check_assignment(name, value, ctx, src, file, errs);
             if let Some(&ann_class) = ctx.classes.get(name) {
                 if let Some(val_class) = confident_scalar_class(value, ctx) {
-                    if ann_class != val_class {
+                    if struct_bindings::clash(ann_class, val_class, value, src) {
                         errs.push(diag_from_span(
                             src,
                             file,
@@ -3163,7 +2891,7 @@ fn check_scalar_class_stmt(
             // top-of-fn `collect_rebound_names` drop already removed it, so this is the
             // reseed half). Element writes (`a[i] = v` / `a.0 = v`) are not
             // `Node::Assign`, so a mutated array keeps its shape.
-            match agg_shape_of(value) {
+            match operand_refusals::agg_shape_of(value) {
                 Some(shape) => {
                     ctx.aggs.insert(name.clone(), shape);
                 }
@@ -3177,9 +2905,19 @@ fn check_scalar_class_stmt(
             // E2010, NEW direction: float-declared return + confident-Int value.
             // The existing infer-based pass handles the float-value-into-int-fn
             // direction; the loose-call case stays `None` here and never fires.
-            if ret_class == Some(ScalarClass::Float)
-                && confident_scalar_class(v, ctx) == Some(ScalarClass::Int)
+            if ret_class == Some(ScalarClass::Int)
+                && matches!(v.as_ref(), Node::FieldAccess { .. })
+                && confident_scalar_class(v, ctx) == Some(ScalarClass::Float)
             {
+                errs.push(diag_from_span(
+                    src,
+                    file,
+                    "return type mismatch: function returns an integer but this field is a float; use an explicit `as` cast".to_string(),
+                    v.span(),
+                    RETURN_TYPE_MISMATCH_CODE,
+                ));
+            }
+            if ret_class == Some(ScalarClass::Float) && struct_bindings::int_value(v, ctx, src) {
                 errs.push(diag_from_span(
                     src,
                     file,
@@ -3211,9 +2949,9 @@ fn check_scalar_class_stmt(
         }
         Node::For { var, body, .. } | Node::ForEach { var, body, .. } => {
             let mut inner = ctx.clone();
-            // The loop variable is a fresh scalar that shadows any same-named
-            // aggregate for the loop body: drop its stale shape so an in-body
-            // index/destructure of `var` never fires off the outer literal shape.
+            // The loop variable shadows any same-named binding: drop what is known of
+            // the outer one (its shape, its struct and its class) for the body.
+            inner.classes.remove(var);
             inner.aggs.remove(var);
             inner.structs.remove(var);
             check_scalar_classes(body, ret_class, &mut inner, src, file, errs);
@@ -3230,8 +2968,8 @@ fn check_scalar_class_stmt(
             // (a tuple literal, or a name bound to one earlier). `ValueType`
             // collapses a tuple to its last element, so a wrong-arity destructure
             // through a name reads adjacent stack slots silently.
-            // `provable_tuple_arity` is `Some` only for a literal-seeded shape,
-            // so a call-returned / param / unannotated tuple RHS never fires.
+            // `provable_tuple_arity` is `Some` only for a literal-seeded shape:
+            // the facts of `string_equality` judge a call, a parameter and a field.
             if let Some(arity) = provable_tuple_arity(value, ctx) {
                 if arity != names.len() {
                     errs.push(diag_from_span(
@@ -3246,10 +2984,10 @@ fn check_scalar_class_stmt(
                     ));
                 }
             }
-            // The destructured names are freshly-bound scalars (the i64 tuple
-            // ABI), not aggregates: drop any stale same-named shape (mirror
-            // seed_tail_branch_ctx's LetTuple drop).
+            // The destructured names are new bindings: drop what is known of an
+            // outer one (mirror seed_tail_branch_ctx's LetTuple drop).
             for nm in names {
+                ctx.classes.remove(nm);
                 ctx.aggs.remove(nm);
                 ctx.structs.remove(nm);
             }
@@ -3381,7 +3119,7 @@ fn check_tail_expr_class(
         }
         other => {
             if let Some(tc) = confident_scalar_class(other, ctx) {
-                if tc != ret_class {
+                if struct_bindings::clash(ret_class, tc, other, src) {
                     errs.push(diag_from_span(
                         src,
                         file,
@@ -3408,6 +3146,7 @@ fn walk_expr_class_checks(
     file: Option<&str>,
     errs: &mut Vec<Pretty>,
 ) {
+    operand_refusals::check(node, ctx, src, file, errs);
     match node {
         Node::Binary {
             op: _,
@@ -3415,8 +3154,7 @@ fn walk_expr_class_checks(
             right,
             span,
         } => {
-            let l = confident_scalar_class(left, ctx);
-            let r = confident_scalar_class(right, ctx);
+            let [l, r] = [left, right].map(|side| operand_refusals::operand_class(side, ctx));
             if matches!(
                 (l, r),
                 (Some(ScalarClass::Int), Some(ScalarClass::Float))
@@ -3482,7 +3220,7 @@ fn walk_expr_class_checks(
                     if let (Some(pc), Some(ac)) =
                         (scalar_class_of_ann(param), confident_scalar_class(arg, ctx))
                     {
-                        if pc != ac {
+                        if struct_bindings::clash(pc, ac, arg, src) {
                             errs.push(diag_from_span(
                                 src,
                                 file,
@@ -3498,9 +3236,9 @@ fn walk_expr_class_checks(
                     }
                 }
             }
-            for a in args {
-                walk_expr_class_checks(a, ctx, src, file, errs);
-            }
+            resolve::float_args::check(callee, args, ctx, src, file, errs);
+            args.iter()
+                .for_each(|a| walk_expr_class_checks(a, ctx, src, file, errs));
         }
         Node::MethodCall {
             receiver,
@@ -3508,18 +3246,10 @@ fn walk_expr_class_checks(
             args,
             span,
         } => {
-            // #233 follow-up — the #230 call-argument class check extended to the
-            // method-call position. A `receiver.method(args)` on a struct-typed
-            // receiver lowers (UFCS static dispatch) to the free fn
-            // `{type}_{method}(self, args...)` that `desugar_traits` lifted before
-            // the type-check phase of a compile, so a confident Int/Float argument
-            // flowing into an oppositely-classed declared method parameter is the
-            // same scalar-ABI mismatch `mlir-opt` rejects (`'f64' vs 'i64'`) — now
-            // caught here. The receiver-type resolution needs the `std-surface`-only
-            // `build_field_access_types` map, so the check lives in
-            // `check_method_arg_classes` (a no-op stub without `std-surface`); the
-            // receiver/arg recursion below is unconditional.
-            check_method_arg_classes(*span, method, args, ctx, src, file, errs);
+            #[cfg(feature = "std-surface")]
+            check_method_call(*span, method, args, ctx, src, file, errs);
+            #[cfg(not(feature = "std-surface"))]
+            let _ = (span, method);
             walk_expr_class_checks(receiver, ctx, src, file, errs);
             for a in args {
                 walk_expr_class_checks(a, ctx, src, file, errs);
@@ -3588,6 +3318,18 @@ fn walk_expr_class_checks(
                 }
                 walk_expr_class_checks(&arm.body, &arm_ctx, src, file, errs);
             }
+        }
+        Node::StructLit { .. } | Node::ArrayLit { .. } | Node::Tuple { .. } => {
+            struct_bindings::check_literals(node, ctx, src, file, errs)
+        }
+        #[cfg(feature = "std-surface")]
+        Node::FieldAssign {
+            field, value, span, ..
+        } => {
+            if let Some(of) = method_receiver_type(*span) {
+                struct_bindings::check_field_value((&of, field), value, ctx, src, file, errs);
+            }
+            struct_bindings::check_literals(value, ctx, src, file, errs);
         }
         // E2621 — const-OOB index on a PROVABLE literal-seeded array length.
         // Fires ONLY for a bare-ident receiver with a known `Array { len }` and
@@ -3876,123 +3618,6 @@ fn check_intra_fn_call(
     Ok((ValueType::ScalarI64, span))
 }
 
-// #233 follow-up — receiver-type side-table for the RFC 0011 method-call
-// argument-class check (`walk_expr_class_checks`' `MethodCall` arm). Keyed on
-// each `receiver.method(args)` node's OWN span → the receiver's struct type, and
-// built by the SAME `struct_resolver::build_field_access_types` map lowering
-// uses to resolve a UFCS method to its `{type}_{method}` free fn. Installed for
-// the duration of a `check_module_types_in_file` call; nesting-safe (a
-// sub-module check swaps in its own map and restores the parent on drop, and the
-// two maps are keyed on disjoint spans). `None` for a struct-less module, so the
-// class check is a total no-op there.
-// NB: `struct_resolver` (the `FieldAccessTypes` map + `build_field_access_types`)
-// is itself `#![cfg(feature = "std-surface")]`, so everything that references it
-// — the side-table, the guard, and the resolution helper — is gated the same
-// way. Without `std-surface` there are no structs (and thus no resolvable method
-// calls), so `check_method_arg_classes` is a no-op stub and the arm still recurses
-// into the receiver/args unconditionally.
-#[cfg(feature = "std-surface")]
-thread_local! {
-    static METHOD_RECV_TYPES: std::cell::RefCell<
-        Option<crate::eval::struct_resolver::FieldAccessTypes>,
-    > = const { std::cell::RefCell::new(None) };
-}
-
-/// Struct type of a method-call receiver at the call's own span, or `None` when
-/// the receiver is not a struct-typed value (a static `Type.m()` call, an
-/// unresolved receiver, or a struct-less module — none of which get a map
-/// entry). Mirrors lowering's `receiver_types` lookup so the class check
-/// resolves the SAME `{type}_{method}` callee lowering will.
-#[cfg(feature = "std-surface")]
-fn method_receiver_type(span: crate::ast::Span) -> Option<String> {
-    METHOD_RECV_TYPES.with(|cell| cell.borrow().as_ref().and_then(|m| m.get(&span).cloned()))
-}
-
-#[cfg(feature = "std-surface")]
-struct MethodRecvGuard {
-    prev: Option<crate::eval::struct_resolver::FieldAccessTypes>,
-}
-
-#[cfg(feature = "std-surface")]
-impl MethodRecvGuard {
-    fn install(map: crate::eval::struct_resolver::FieldAccessTypes) -> Self {
-        let prev = METHOD_RECV_TYPES.with(|cell| cell.borrow_mut().replace(map));
-        MethodRecvGuard { prev }
-    }
-}
-
-#[cfg(feature = "std-surface")]
-impl Drop for MethodRecvGuard {
-    fn drop(&mut self) {
-        METHOD_RECV_TYPES.with(|cell| *cell.borrow_mut() = self.prev.take());
-    }
-}
-
-/// RFC 0011 method-call argument-class check (#233 follow-up). Resolves the
-/// receiver's struct type at the call span via the `std-surface`
-/// `build_field_access_types` map (the same one lowering uses), mangles the UFCS
-/// callee `{type}_{method}`, and checks each argument's confident scalar class
-/// against the declared parameter class (param 0 is the synthesized `self`, so
-/// call arg `i` maps to param `i+1`). Three guards keep over-coverage at zero:
-/// `method_receiver_type` is `Some` only for a struct-typed VALUE receiver (a
-/// static `Type.m(..)` has no span entry); the self-inclusive arity gate
-/// `param_types.len() == args.len() + 1` rejects a coincidentally-named free fn
-/// or wrong-arity call and keeps the `skip(1)` self-drop in bounds; and
-/// `confident_scalar_class` stays `Some` only for provable literals / declared
-/// bindings / `as` targets.
-#[cfg(feature = "std-surface")]
-fn check_method_arg_classes(
-    span: crate::ast::Span,
-    method: &str,
-    args: &[Node],
-    ctx: &ClassCtx,
-    src: &str,
-    file: Option<&str>,
-    errs: &mut Vec<Pretty>,
-) {
-    if let Some(t) = method_receiver_type(span) {
-        let mangled = format!("{}_{}", t.to_lowercase(), method);
-        if let Some(sig) = intra_lookup_fn(&mangled) {
-            if sig.param_types.len() == args.len() + 1 {
-                for (param, arg) in sig.param_types.iter().skip(1).zip(args.iter()) {
-                    if let (Some(pc), Some(ac)) =
-                        (scalar_class_of_ann(param), confident_scalar_class(arg, ctx))
-                    {
-                        if pc != ac {
-                            errs.push(diag_from_span(
-                                src,
-                                file,
-                                format!(
-                                    "no implicit int↔float conversion (RFC 0011): argument is {} but the parameter is declared {} — write the value in the parameter's class or use an explicit `as` cast",
-                                    class_noun(ac),
-                                    class_noun(pc),
-                                ),
-                                arg.span(),
-                                ARG_CLASS_MISMATCH_CODE,
-                            ));
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// No-op without `std-surface`: the struct-resolver receiver-type map — and
-/// structs themselves — are `std-surface`-only, so there is no method call to
-/// resolve. Keeps the `Node::MethodCall` arm feature-agnostic.
-#[cfg(not(feature = "std-surface"))]
-fn check_method_arg_classes(
-    _span: crate::ast::Span,
-    _method: &str,
-    _args: &[Node],
-    _ctx: &ClassCtx,
-    _src: &str,
-    _file: Option<&str>,
-    _errs: &mut Vec<Pretty>,
-) {
-}
-
 /// RAII guard that installs an intra-module signature table into the
 /// thread-local for the duration of a `check_module_types_in_file` call and
 /// restores the previous value on drop.
@@ -4176,7 +3801,7 @@ impl Drop for FixedBytesLocalsGuard {
 #[cfg(feature = "cross-module-imports")]
 fn cm_inject_imported_symbols(tenv: &mut TypeEnv, path: &[String]) {
     let owner = crate::qualified_enums::current_module_path();
-    let visible = crate::project::active_module_table::visible_symbols(owner.as_deref());
+    let visible = crate::project::active_module_table::owned_consts::symbols(owner.as_deref());
     crate::project::active_module_table::with(|active| {
         if let Some(table) = active {
             let exports =
@@ -4264,8 +3889,14 @@ pub fn cm_imported_fn_param_types(name: &str) -> Option<Vec<crate::ast::TypeAnn>
 /// `--no-default-features` build has neither path.
 #[cfg(feature = "cross-module-imports")]
 pub fn cm_all_imported_fn_signatures(program: &crate::ast::Module) -> Vec<FnSignature> {
-    let owned = cm_owned_fn_signatures(program).into_iter();
-    owned.map(|(_, signature)| signature).collect()
+    if !crate::project::active_module_table::with(|active| active.is_some()) {
+        return bundled_std_fn_signatures(program).cloned().collect();
+    }
+    let seen = cross_module_types::seen::fns();
+    let signature = |f: &crate::project::module_table::ExportedFn| {
+        (f.name.clone(), f.param_types.clone(), f.ret_type.clone())
+    };
+    seen.iter().map(|(_, f)| signature(f)).collect()
 }
 
 /// A function's name, declared parameter types and declared return type.
@@ -4274,22 +3905,6 @@ pub type FnSignature = (
     Vec<crate::ast::TypeAnn>,
     Option<crate::ast::TypeAnn>,
 );
-
-/// [`cm_all_imported_fn_signatures`] with the module that defines each function.
-#[cfg(feature = "cross-module-imports")]
-pub(crate) fn cm_owned_fn_signatures(
-    program: &crate::ast::Module,
-) -> Vec<(Option<String>, FnSignature)> {
-    use crate::project::active_module_table as table;
-    if !table::with(|active| active.is_some()) {
-        let bundled = bundled_std_fn_signatures(program).cloned();
-        return bundled.map(|signature| (None, signature)).collect();
-    }
-    table::visible_fns(crate::qualified_enums::current_module_path().as_deref())
-        .into_iter()
-        .map(|(owner, f)| (Some(owner), (f.name, f.param_types, f.ret_type)))
-        .collect()
-}
 
 /// RFC 0005 Phase B — validate a call against an imported fn's
 /// signature.  Compares arity then per-arg types against the
@@ -4392,34 +4007,80 @@ pub fn check_module_types_with_modules(
 /// different top-level sources, which can share an address+length after the
 /// first is dropped and freed (especially likely with `mindc`'s pooled
 /// `SmallHeapAlloc`). `check_module_types` / `check_module_types_with_modules`
-/// and every external caller (the CLI `check`/`build` paths, the interpreter)
-/// route through this one function, so resetting here — and NOT in the
-/// recursive `_impl` self-calls below — closes that hole for every caller at
-/// its one true entry point without paying an extra rebuild per recursive step.
+/// and every caller routes through this one function, so resetting here, and not in the
+/// recursive `_impl` self-calls below, closes that hole without a rebuild per recursive step.
 pub fn check_module_types_in_file(
     module: &Module,
     src: &str,
     file: Option<&str>,
     env: &TypeEnv,
 ) -> Vec<Pretty> {
+    check_module_types_by(Forms::of(module), module, src, file, env)
+}
+
+/// `forms` are those of `module`.
+pub(crate) fn check_module_types_by(
+    forms: Forms,
+    module: &Module,
+    src: &str,
+    file: Option<&str>,
+    env: &TypeEnv,
+) -> Vec<Pretty> {
+    let inner = forms.functions || forms.closures;
+    resolve::module_lets::with_names(inner, || check_file(forms, module, src, file, env))
+}
+
+fn check_file(
+    mut forms: Forms,
+    module: &Module,
+    src: &str,
+    file: Option<&str>,
+    env: &TypeEnv,
+) -> Vec<Pretty> {
     crate::diagnostics::reset_line_index_cache();
+    let given = module;
+    let read = local_qualifier::unfold(module);
+    let module = read.as_ref().unwrap_or(module);
     // File-local: std.posix exports enter the visible set only when this
-    // module imports them, and a local extern name never does. Body
-    // recursion goes through `_impl`, so this guard covers the walk.
+    // module imports them, and a local extern name never does.
     #[cfg(feature = "cross-module-imports")]
-    let _file_scope = crate::project::active_module_table::FileScopeGuard::install(module);
+    let _file_scope = cross_module_types::seen::file_scope(module);
+    #[cfg(feature = "cross-module-imports")]
+    let _written = qualified_imports::written::Scope::install(module, file);
+    // Each call has the function that its object calls, so it has one signature in both.
+    let _link_names = crate::project::link_names::FileScope::install(module);
     #[cfg(feature = "std-surface")]
     let _slice_aliases = slice_abi::AliasScope::install(&module.items);
-    let mut errors = qualified_enums::validate(module, src, file);
-    duplicate_structs::check(&module.items, src, file, &mut errors);
-    // The E2005 intrinsic-arity rule, at every expression position (while
-    // bodies and conditions, `else if` branches, calls nested as arguments,
-    // fn/`for` bodies, match arms, `let` initializers, return expressions, …).
-    // Runs here, once per file on the whole tree, not in the fn-body recursion below: a call
-    // in a body is seen exactly once, and without the diagnostic whitelist of the body pass.
-    let _file = resolve::module_lets::enter_file();
+    let mut errors = Vec::new();
+    #[cfg(feature = "std-surface")]
+    let written = crate::eval::struct_patterns::check(module, src, file, &mut errors);
+    #[cfg(feature = "std-surface")]
+    let module = written.as_ref().unwrap_or(module);
+    #[cfg(feature = "std-surface")]
+    let _region_facts = region_escapes::FactsScope::install(&module.items);
+    let _file = resolve::bare_variants::enter_file(module, forms);
+    // Every check below reads the enum of a bare pattern that the matched value decides.
+    #[cfg(feature = "std-surface")]
+    let qualified = resolve::bare_variants::qualified(module);
+    #[cfg(feature = "std-surface")]
+    let module = qualified.as_ref().unwrap_or(module);
+    if !std::ptr::eq(module, given) {
+        forms = Forms::of(module);
+    }
+    let of_enums = qualified_enums::validate(module, src, file);
+    // One report for one place: the name of a variant before the braces of a pattern.
+    #[cfg(feature = "std-surface")]
+    errors.retain(|found| !crate::eval::struct_patterns::told_by(found, &of_enums));
+    errors.extend(of_enums);
+    by_form::declared(forms, module, src, file, &mut errors);
+    local_qualifier::check(module, src, file, &mut errors);
+    // The E2005 intrinsic-arity rule, at every expression position. Runs here, once per file
+    // on the whole tree, not in the fn-body recursion below: a call in a body is seen exactly
+    // once, and without the diagnostic whitelist of the body pass.
     #[cfg(feature = "std-surface")]
     intrinsic_call_arity::check(module, src, file, &mut errors);
+    #[cfg(feature = "std-surface")]
+    receiver_records::check(module, src, file, &mut errors);
     #[cfg(any(feature = "std-surface", feature = "cross-module-imports"))]
     std_imports::check_placement(module, src, file, &mut errors);
     #[cfg(any(feature = "std-surface", feature = "cross-module-imports"))]
@@ -4443,19 +4104,28 @@ pub fn check_module_types_in_file(
         #[cfg(feature = "std-surface")]
         None,
     ));
+    #[cfg(feature = "cross-module-imports")]
+    qualified_imports::written::check(module, src, file, &mut errors);
     #[cfg(feature = "std-surface")]
     {
         array_lengths::check(module, src, file, &mut errors);
-        // #237: refuse the two constructs lowering cannot emit — a collection
-        // mutator whose realloc'd handle cannot be rebound, and a non-final
-        // bare-identifier match arm naming an enum variant. Both used to be a
-        // lowering `panic!` that `mindc check` never anticipated. Running the
-        // gate HERE is what makes check and build agree: the build path reaches
-        // this same function before `lower_to_ir`.
+        slice_abi::check_stored_consts(&module.items, src, file, &mut errors);
+        const_values::cycles::check(&module.items, src, file, &mut errors);
+        // #237: refuse what lowering cannot emit, once a `panic!`: a collection mutator that
+        // cannot be rebound, and a non-final bare-identifier match arm naming a variant.
         lowering_refusals::check(module, src, file, &mut errors);
-        errors
+        push_alias::check(module, src, file, &mut errors);
+        lost_change::check(module, src, file, &mut errors);
+        if one_tuple::applies(&module.items, src) {
+            let fields = slice_abi::struct_field_types(&module.items, None);
+            one_tuple::check(&module.items, src, file, &fields, &mut errors);
+        }
+        resolve::closure_names::one_message(&mut errors);
+        region_escapes::dedupe(&mut errors);
     }
-    #[cfg(not(feature = "std-surface"))]
+    by_form::rest(forms, module, src, file, &mut errors);
+    #[cfg(feature = "std-surface")]
+    crate::diagnostics::settle(&mut errors);
     errors
 }
 
@@ -4545,13 +4215,15 @@ fn check_module_types_in_file_impl(
     // overhead even on a one-item list. Insertion order within each container is
     // identical to the original (module.items order) → byte-identical output.
     let mut repr_c_struct_names = std::collections::BTreeSet::<String>::new();
-    let mut struct_names = BTreeSet::<String>::new();
+    let mut struct_names = struct_bindings::StructFields::new();
     let mut fn_tensor_sigs: FnTensorSigs = FnTensorSigs::default();
     let mut intra_fn_sigs: IntraFnSigs = IntraFnSigs::default();
     let mut has_fn = false;
     let mut has_enum = false;
     #[cfg(feature = "std-surface")]
     let struct_field_types = slice_abi::struct_field_types(&module.items, inherited_struct_fields);
+    #[cfg(feature = "std-surface")]
+    let mut captured = slice_abi::Captured::default();
     #[cfg(feature = "std-surface")]
     let struct_fields_have_owner = struct_field_types
         .values()
@@ -4561,14 +4233,13 @@ fn check_module_types_in_file_impl(
         match item {
             Node::StructDef {
                 name,
-                #[cfg(feature = "std-surface")]
                 fields,
                 attrs,
                 ..
             } => {
                 // Every struct name feeds the E2026 registry; repr(C) names
                 // additionally feed the extern-ABI check below.
-                struct_names.insert(name.clone());
+                struct_bindings::add_struct(name, fields, &mut struct_names);
                 #[cfg(feature = "std-surface")]
                 {
                     slice_abi::check_struct_fields(name, fields, src, file, &mut errs);
@@ -4625,11 +4296,7 @@ fn check_module_types_in_file_impl(
     // build entirely and the class check is a no-op — compile speed on the hot
     // path is byte-for-byte unchanged.
     #[cfg(feature = "std-surface")]
-    let _method_recv_guard = (!struct_names.is_empty()).then(|| {
-        MethodRecvGuard::install(crate::eval::struct_resolver::build_field_access_types(
-            module,
-        ))
-    });
+    let _method_recv_guard = (!struct_names.is_empty()).then(|| MethodRecvGuard::install(module));
 
     // Install the enum-variant registry for match-exhaustiveness checking
     // (same merge-onto-parent discipline, so an enum match inside a fn body
@@ -4644,6 +4311,7 @@ fn check_module_types_in_file_impl(
     let _struct_names_guard =
         (!struct_names.is_empty()).then(|| StructNamesGuard::install(struct_names));
 
+    let mut injected = BTreeSet::new();
     for item in &module.items {
         match item {
             Node::Let {
@@ -4855,53 +4523,47 @@ fn check_module_types_in_file_impl(
                 // re-touching this arm.
                 let _ = (path, span);
             }
-            // Phase 10.5 Tier-1: const introduces a name into the type env.
-            // Phase 10.5 Tier-1: type aliases, exports — recorded but not
-            // type-checked at v1; type-alias resolution is a v1.1 follow-up.
+            // A const introduces a name into the type env.
+            // Type aliases, exports: recorded, not type-checked here.
             // Phase 10.5 Tier-2: struct, enum — recorded; v1 typechecker
             // does not yet resolve named types in field positions, so we
             // intentionally skip rather than error.
             Node::Const {
                 name, ty, value, ..
             } => {
+                let vt_ann = ty.as_ref().and_then(valuetype_from_ann);
+                // An integer widens to its annotation; a Named/Aliased type is not checked.
+                let fits = |vt: &ValueType| match &vt_ann {
+                    Some(ann) if ann != vt => {
+                        int_scalar_bits(ann).is_some()
+                            && int_scalar_bits(vt).is_some()
+                            && !is_implicit_narrowing(ann, vt)
+                    }
+                    _ => true,
+                };
                 let rhs = infer_expr(value, &tenv);
+                #[cfg(feature = "std-surface")]
+                let rhs = match rhs {
+                    Ok(v) if fits(&v.0) => const_values::taken(value, module, v),
+                    rhs => const_values::infer(value, ty.as_ref(), module, &tenv, rhs),
+                };
                 match rhs {
                     Ok((vt_rhs, _)) => {
-                        if let Some(ann) = ty {
-                            if let Some(vt_ann) = valuetype_from_ann(ann) {
-                                // An integer-literal / const-foldable integer RHS
-                                // coerces to an integer annotation as long as it
-                                // WIDENS (or matches) — the same rule a fn-body
-                                // `let x: i64 = 5` already applies (a bare literal
-                                // defaults to i32). A genuine narrowing or a
-                                // non-integer mismatch still errors.
-                                let int_widen = vt_ann != vt_rhs
-                                    && int_scalar_bits(&vt_ann).is_some()
-                                    && int_scalar_bits(&vt_rhs).is_some()
-                                    && !is_implicit_narrowing(&vt_ann, &vt_rhs);
-                                if vt_ann != vt_rhs && !int_widen {
-                                    errs.push(diag_from_span(
-                                        src,
-                                        file,
-                                        format!(
-                                            "const `{}`: expected {} but found {}",
-                                            name,
-                                            describe_value_type(&vt_ann),
-                                            describe_value_type(&vt_rhs)
-                                        ),
-                                        value.span(),
-                                        TYPE_ERR_CODE,
-                                    ));
-                                    continue;
-                                }
-                                tenv.insert(name.clone(), vt_ann);
-                            } else {
-                                // Named/Aliased type: skip ann check, record rhs
-                                tenv.insert(name.clone(), vt_rhs);
-                            }
-                        } else {
-                            tenv.insert(name.clone(), vt_rhs);
+                        if let Some(ann) = vt_ann.as_ref().filter(|_| !fits(&vt_rhs)) {
+                            errs.push(diag_from_span(
+                                src,
+                                file,
+                                format!(
+                                    "const `{name}`: expected {} but found {}",
+                                    describe_value_type(ann),
+                                    describe_value_type(&vt_rhs)
+                                ),
+                                value.span(),
+                                TYPE_ERR_CODE,
+                            ));
+                            continue;
                         }
+                        tenv.insert(name.clone(), vt_ann.unwrap_or(vt_rhs));
                     }
                     Err(e) => errs.push(diag_from_type_err(src, file, e)),
                 }
@@ -5048,7 +4710,7 @@ fn check_module_types_in_file_impl(
             // with the Phase A/B `safety::extern_non_repr_c` pattern).
             #[cfg(feature = "std-surface")]
             Node::Region { .. } => {
-                check_region_escapes_in_node(item, src, file, &mut errs);
+                region_escapes::check(item, src, file, &mut errs);
                 check_genref_unchecked_deref(item, src, file, &mut errs);
             }
             // RFC 0012 Phase A — function definitions: check tensor-param shape
@@ -5205,6 +4867,15 @@ fn check_module_types_in_file_impl(
                 // (which only match `Node::Return`) miss. Runs with the ctx grown
                 // by the body walk so top-level `let` bindings resolve.
                 check_tail_return_class(body, ret_class, &class_ctx, src, file, &mut errs);
+                #[cfg(feature = "std-surface")]
+                slice_abi::check_stored(
+                    fd,
+                    &struct_field_types,
+                    &mut captured,
+                    src,
+                    file,
+                    &mut errs,
+                );
 
                 // Issue #23 — scoped name resolution for the fn body. Replaces the dropped
                 // unknown-identifier / undefined-call diagnostics (the mini-module filter above
@@ -5213,7 +4884,10 @@ fn check_module_types_in_file_impl(
                 // only for genuinely-unresolvable references. The injected set
                 // is the module env's keys (module fns/consts + any cross-module symbols
                 // merged by the import resolver). A module `let` stays unresolved.
-                let mut injected: BTreeSet<String> = tenv.keys().cloned().collect();
+                if injected.len() != tenv.len() {
+                    injected = tenv.keys().cloned().collect();
+                }
+                let mut added = BTreeSet::new();
                 // Symbolic tensor shape-dimension identifiers declared in the
                 // parameter and return types (`fn f(x: tensor<f32[batch, 32]>)
                 // -> tensor<f32[batch, 10]>`) are in scope throughout the body
@@ -5222,10 +4896,10 @@ fn check_module_types_in_file_impl(
                 // literals and are skipped. This only adds names, never removes,
                 // so it cannot turn a genuine undefined ident into a pass.
                 for param in params {
-                    resolve::collect_shape_vars(&param.ty, &mut injected);
+                    resolve::collect_shape_vars(&param.ty, &mut added);
                 }
                 if let Some(rt) = ret_type {
-                    resolve::collect_shape_vars(rt, &mut injected);
+                    resolve::collect_shape_vars(rt, &mut added);
                 }
                 // Generic type-parameter names declared as `fn id<T, U>(...)` are
                 // in scope throughout the body wherever the type is referenced as
@@ -5233,12 +4907,12 @@ fn check_module_types_in_file_impl(
                 // shape var). Without this, a generic body false-positives E2002
                 // on its own type params. Like shape vars, this only ADDS names —
                 // it can never turn a genuine undefined ident into a pass.
-                for tp in type_params {
-                    injected.insert(tp.clone());
-                }
+                added.extend(type_params.iter().cloned());
+                added.retain(|name| injected.insert(name.clone()));
                 let param_names: Vec<String> = params.iter().map(|p| p.name.clone()).collect();
-                let (unresolved, self_host_only_calls) =
+                let (unresolved, self_host_only_calls, _io_calls) =
                     resolve::resolve_fn_body(body, &param_names, module, &injected);
+                added.iter().for_each(|name| _ = injected.remove(name));
                 for u in unresolved {
                     let (msg, code) = if let Some(enum_name) = &u.variant_of {
                         // Unknown variant of a locally-declared enum. `u.name` is
@@ -5271,13 +4945,7 @@ fn check_module_types_in_file_impl(
                             resolve::FN_VALUE_CALL_CODE,
                         )
                     } else if u.fn_value_call && !u.is_call {
-                        (
-                            format!(
-                                "`{}` is a function, not a value: first-class functions are not yet supported",
-                                u.name
-                            ),
-                            FN_AS_VALUE_CODE,
-                        )
+                        (u.value_text(), FN_AS_VALUE_CODE)
                     } else if u.fn_value_call {
                         (
                             format!(
@@ -5301,8 +4969,10 @@ fn check_module_types_in_file_impl(
                         (msg, resolve::UNKNOWN_IDENT_CODE)
                     };
                     let d = diag_from_span(src, file, msg, u.span, code);
-                    errs.push(resolve::module_lets::help(d, &u.name));
+                    errs.push(resolve::bare_variants::explain(d, &u.name));
                 }
+                #[cfg(feature = "std-surface")]
+                io_calls::check(fd, &_io_calls, src, file, &mut errs);
                 for c in self_host_only_calls {
                     let span = Span::from_offsets(src, c.span.start(), c.span.end(), file);
                     errs.push(Pretty {
@@ -5323,7 +4993,7 @@ fn check_module_types_in_file_impl(
 
                 // RFC 0010 Phase J-A/B: safety passes over the fn node.
                 #[cfg(feature = "std-surface")]
-                check_region_escapes_in_node(item, src, file, &mut errs);
+                region_escapes::check(item, src, file, &mut errs);
                 #[cfg(feature = "std-surface")]
                 check_genref_unchecked_deref(item, src, file, &mut errs);
             }
@@ -5336,7 +5006,7 @@ fn check_module_types_in_file_impl(
                 // emit `safety::region_escape` diagnostics for any that
                 // return a region-interior allocation.
                 #[cfg(feature = "std-surface")]
-                check_region_escapes_in_node(other, src, file, &mut errs);
+                region_escapes::check(other, src, file, &mut errs);
                 // RFC 0010 Phase J-B: flag `gen_deref` results used without
                 // a zero-check guard (`safety::genref_unchecked_deref`).
                 #[cfg(feature = "std-surface")]
@@ -5362,273 +5032,6 @@ fn check_module_types_in_file_impl(
     check_determinism_annotations(module, src, file, &mut errs);
 
     errs
-}
-
-/// RFC 0010 Phase J-A — `region { }` escape checker.
-///
-/// Walks `node` recursively to find every `Node::Region` and checks whether
-/// its result expression is a region-interior allocation (a direct call to a
-/// known allocating function, or an identifier bound to such a call).  When
-/// an escape is detected, a `safety::region_escape` diagnostic is appended to
-/// `errs` using the same `diag_from_span` surface as Phase A/B.
-///
-/// Conservative (Phase J-A): only the direct-return and simple-binding cases
-/// are flagged.  Aliasing through struct fields is Phase J-B.  Scalar results
-/// (i64 / f64 / bool literals and arithmetic) are never flagged.
-#[cfg(feature = "std-surface")]
-fn check_region_escapes_in_node(
-    node: &Node,
-    src: &str,
-    file: Option<&str>,
-    errs: &mut Vec<Pretty>,
-) {
-    match node {
-        Node::Region { body, span } => {
-            // Collect names bound to known allocating calls inside the body.
-            // Known allocating functions: __mind_alloc and any *_new constructor.
-            let mut alloc_bound: std::collections::BTreeSet<String> = Default::default();
-            for stmt in body {
-                if let Node::Let { name, value, .. } = stmt {
-                    if is_allocating_call(value) {
-                        alloc_bound.insert(name.clone());
-                    }
-                }
-                // Recurse into nested regions within the body.
-                check_region_escapes_in_node(stmt, src, file, errs);
-            }
-            // Check the result expression (the last item in body).
-            if let Some(last) = body.last() {
-                let escapes = match last {
-                    Node::Lit(Literal::Ident(name), _) => alloc_bound.contains(name.as_str()),
-                    other => is_allocating_call(other),
-                };
-                if escapes {
-                    errs.push(diag_from_span(
-                        src,
-                        file,
-                        "region-interior allocation escapes region block \
-                         (RFC 0010 §3.2); the pointer will be freed at \
-                         region exit — use a scalar result or copy the data \
-                         out before the region closes"
-                            .to_string(),
-                        *span,
-                        "safety::region_escape",
-                    ));
-                }
-            }
-        }
-        // Recurse into fn bodies.
-        Node::FnDef(fd, _) => {
-            let body = &fd.body;
-            for stmt in body {
-                check_region_escapes_in_node(stmt, src, file, errs);
-            }
-        }
-        // Recurse into block nodes (unwrapped module declarations).
-        Node::Block { stmts, .. } => {
-            for stmt in stmts {
-                check_region_escapes_in_node(stmt, src, file, errs);
-            }
-        }
-        // Recurse into let bindings whose RHS might contain a region.
-        Node::Let { value, .. } => {
-            check_region_escapes_in_node(value, src, file, errs);
-        }
-        _ => {}
-    }
-}
-
-/// Return `true` when `node` is a direct call to a known heap-allocating
-/// function.  The set covers `__mind_alloc` and all `*_new` constructors
-/// that return a heap handle (`vec_new`, `string_new`, `map_new`, etc.).
-/// Scalars and arithmetic nodes always return `false`.
-#[cfg(feature = "std-surface")]
-fn is_allocating_call(node: &Node) -> bool {
-    if let Node::Call { callee, .. } = node {
-        callee == "__mind_alloc" || callee.ends_with("_new")
-    } else {
-        false
-    }
-}
-
-/// RFC 0010 Phase J-B — GenRef unchecked-deref checker.
-///
-/// Walks `node` recursively to find every `gen_deref(handle)` call that is
-/// used without a zero-check guard, and emits `safety::genref_unchecked_deref`
-/// through the `diag_from_span` channel (NEVER via `eprintln!`).
-///
-/// The safe patterns are:
-/// ```mind
-/// let p = gen_deref(r)
-/// match p { 0 => { /* dangling */ }, _ => { /* live */ } }
-/// ```
-/// ```mind
-/// let p = gen_deref(r)
-/// if p == 0 { /* dangling */ }
-/// ```
-///
-/// The unsafe pattern — flagged — is a `let name = gen_deref(…)` binding
-/// whose bound name is NOT the direct scrutinee of the immediately following
-/// `match` or `if` in the same statement sequence.  A bare expression-statement
-/// `gen_deref(…)` (not bound to any name) is also always flagged.
-///
-/// Conservative Phase J-B scope:
-///   - `let x = gen_deref(r)` without a guard on `x` in the next stmt → flag.
-///   - `gen_deref(r)` as a bare statement expression → flag.
-///   - Does NOT perform full data-flow analysis across multiple bindings or
-///     function returns.  Full aliasing is Phase J-C.
-///
-/// Emits through `diag_from_span` exactly like `safety::region_escape` and
-/// `safety::extern_non_repr_c`.
-#[cfg(feature = "std-surface")]
-fn check_genref_unchecked_deref(
-    node: &Node,
-    src: &str,
-    file: Option<&str>,
-    errs: &mut Vec<Pretty>,
-) {
-    match node {
-        // Walk function bodies: analyse each statement sequence then recurse.
-        Node::FnDef(fd, _) => {
-            let body = &fd.body;
-            check_genref_in_stmt_seq(body, src, file, errs);
-            for stmt in body {
-                check_genref_unchecked_deref(stmt, src, file, errs);
-            }
-        }
-        Node::Block { stmts, .. } => {
-            check_genref_in_stmt_seq(stmts, src, file, errs);
-            for stmt in stmts {
-                check_genref_unchecked_deref(stmt, src, file, errs);
-            }
-        }
-        Node::Region { body, .. } => {
-            check_genref_in_stmt_seq(body, src, file, errs);
-            for stmt in body {
-                check_genref_unchecked_deref(stmt, src, file, errs);
-            }
-        }
-        // Let bindings are handled by check_genref_in_stmt_seq above; do NOT
-        // recurse here or we would double-count / misattribute the diagnostic.
-        // Recursing into if/match/while bodies for nested fn-level seq checks.
-        Node::If {
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            check_genref_in_stmt_seq(then_branch, src, file, errs);
-            for stmt in then_branch {
-                check_genref_unchecked_deref(stmt, src, file, errs);
-            }
-            if let Some(eb) = else_branch {
-                check_genref_in_stmt_seq(eb, src, file, errs);
-                for stmt in eb {
-                    check_genref_unchecked_deref(stmt, src, file, errs);
-                }
-            }
-        }
-        _ => {}
-    }
-}
-
-/// Check a statement sequence for unguarded `gen_deref` patterns.
-///
-/// Two cases are handled:
-///
-/// 1. `let name = gen_deref(…)` where the next statement is NOT an
-///    `if`/`match` whose scrutinee is `name` → emit diagnostic.
-///
-/// 2. A bare expression-statement that IS a `gen_deref(…)` call (not bound
-///    to any name, so no guard is possible) → emit diagnostic.
-///
-/// Iterates in O(n) — one pass over the statement list.
-#[cfg(feature = "std-surface")]
-fn check_genref_in_stmt_seq(stmts: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Pretty>) {
-    for (i, stmt) in stmts.iter().enumerate() {
-        match stmt {
-            // Case 1: let binding of a gen_deref result.
-            Node::Let {
-                name, value, span, ..
-            } if is_genderef_call(value) => {
-                let next = stmts.get(i + 1);
-                let guarded = next.is_some_and(|n| is_zero_guard_on(n, name));
-                if !guarded {
-                    errs.push(diag_from_span(
-                        src,
-                        file,
-                        format!(
-                            "`{name}` is the result of `gen_deref` and is used without \
-                             a zero-check guard (RFC 0010 §3.3); the allocation may \
-                             have been freed — add `match {name} \
-                             {{ 0 => {{ /* dangling */ }}, _ => {{ /* live */ }} }}`"
-                        ),
-                        *span,
-                        "safety::genref_unchecked_deref",
-                    ));
-                }
-            }
-            // Case 2: bare gen_deref expression statement — no guard possible.
-            Node::Call { callee, span, .. } if callee == "gen_deref" => {
-                errs.push(diag_from_span(
-                    src,
-                    file,
-                    "result of `gen_deref` is used without a zero-check guard \
-                     (RFC 0010 §3.3); the allocation may have been freed — \
-                     bind the result and check for 0: \
-                     `match gen_deref(r) { 0 => { /* dangling */ }, p => { /* live */ } }`"
-                        .to_string(),
-                    *span,
-                    "safety::genref_unchecked_deref",
-                ));
-            }
-            _ => {}
-        }
-    }
-}
-
-/// Return `true` when `node` is a direct `gen_deref(…)` call.
-#[cfg(feature = "std-surface")]
-fn is_genderef_call(node: &Node) -> bool {
-    matches!(node, Node::Call { callee, .. } if callee == "gen_deref")
-}
-
-/// Return `true` when `node` is an `if`/`match` whose scrutinee is `binding`.
-///
-/// Covers:
-///   - `match <binding> { … }` — the scrutinee is `Lit(Ident(binding))`.
-///   - `if <binding> { … }` / `if <binding> == 0 { … }` — the condition
-///     starts with an ident equal to `binding`.
-///
-/// This is a conservative surface-level check: it does not track aliases or
-/// evaluate the condition deeply.  Phase J-C can refine this.
-#[cfg(feature = "std-surface")]
-fn is_zero_guard_on(node: &Node, binding: &str) -> bool {
-    match node {
-        Node::Match { scrutinee, .. } => is_ident_node(scrutinee, binding),
-        Node::If { cond, .. } => is_ident_or_cmp_node(cond, binding),
-        _ => false,
-    }
-}
-
-/// Return `true` when `node` is `Lit(Ident(name))` with the given name.
-#[cfg(feature = "std-surface")]
-fn is_ident_node(node: &Node, name: &str) -> bool {
-    matches!(node, Node::Lit(Literal::Ident(n), _) if n == name)
-}
-
-/// Return `true` when `node` is an identifier or a binary comparison
-/// (`==`, `!=`, `<`, `>`) whose left-hand side is the named identifier.
-/// This covers `if p { }`, `if p == 0 { }`, `if p != 0 { }`.
-#[cfg(feature = "std-surface")]
-fn is_ident_or_cmp_node(node: &Node, name: &str) -> bool {
-    if is_ident_node(node, name) {
-        return true;
-    }
-    // Binary: check whether either operand is the named identifier.
-    if let Node::Binary { left, right, .. } = node {
-        return is_ident_node(left, name) || is_ident_node(right, name);
-    }
-    false
 }
 
 /// RFC 0010 Phase A — verify that a type used in an `extern "C"` signature is
@@ -5926,437 +5329,6 @@ fn walk_calls_for_symbolic_check(
     }
 }
 
-// ── RFC 0012 Phase C.1 — function-annotation checks ───────────────────
-//
-// Reads the attribute list recorded inert on `FnDef` by Phase C.0 and
-// enforces the determinism / target / q16 contracts of RFC 0012 §5.1-5.4.
-// Purely additive: only functions that opt in via `[deterministic]`,
-// `[target(...)]`, or `[q16]` are checked. Un-annotated code and foreign
-// attributes are untouched, so no previously-compiling program can fail.
-
-/// Backend-target vocabulary accepted by `[target(...)]`. Mirrors the
-/// mindc CLI `parse_target` set (canonical names + documented aliases)
-/// plus `q16`, the RFC 0012 §5.3 deterministic fixed-point pseudo-target.
-const VALID_TARGET_NAMES: &[&str] = &[
-    "cpu",
-    "gpu",
-    "cuda",
-    "rocm",
-    "metal",
-    "webgpu",
-    "tpu",
-    "npu",
-    "ane",
-    "hexagon",
-    "lpu",
-    "groq",
-    "dpu",
-    "smartnic",
-    "bluefield",
-    "fpga",
-    "hls",
-    "cerebras",
-    "wse",
-    "wse2",
-    "wse3",
-    "q16",
-];
-
-const DET_NONDET_CODE: &str = "determinism::nondeterministic_in_deterministic";
-const DET_UNKNOWN_TARGET_CODE: &str = "determinism::unknown_target";
-const DET_FLOAT_IN_Q16_CODE: &str = "determinism::float_in_q16_fn";
-
-/// A function's RFC 0012 annotation state, derived from its `attrs`.
-#[derive(Default)]
-struct FnAnnot {
-    deterministic: bool,
-    q16: bool,
-}
-
-/// `[q16]` is shorthand for `[deterministic] [target(q16)]` (§5.3), so a
-/// `[q16]` function is deterministic by construction.
-fn fn_annot(attrs: &[crate::ast::Attribute]) -> FnAnnot {
-    let mut a = FnAnnot::default();
-    for at in attrs {
-        match at.name.as_str() {
-            "deterministic" => a.deterministic = true,
-            "q16" => {
-                a.q16 = true;
-                a.deterministic = true;
-            }
-            _ => {}
-        }
-    }
-    a
-}
-
-/// Collect every `Call` callee name (with its span) reachable in `node`.
-/// Mirrors the arm coverage of `walk_calls_for_symbolic_check` plus the
-/// common expression positions. Under-collection is sound — it can only
-/// miss a violation, never invent one.
-/// Pre-order walk of a function body: invokes `f` on `node` and every node
-/// structurally reachable through the statement/expression positions a fn body
-/// uses. The descent is defined ONCE here; the determinism call-graph and the
-/// `#[q16]` dtype scans are thin closures over it (under-collection of an
-/// unmodelled position is sound — it can only miss a violation, never invent
-/// one). Module-level item collection uses `collect_module_fndefs`, which has a
-/// different scope (top-level items + module blocks, not fn-body internals).
-fn for_each_body_node<'a>(node: &'a Node, f: &mut impl FnMut(&'a Node)) {
-    f(node);
-    match node {
-        Node::Call { args, .. } => {
-            for a in args {
-                for_each_body_node(a, f);
-            }
-        }
-        Node::MethodCall { receiver, args, .. } => {
-            for_each_body_node(receiver, f);
-            for a in args {
-                for_each_body_node(a, f);
-            }
-        }
-        Node::Binary { left, right, .. } => {
-            for_each_body_node(left, f);
-            for_each_body_node(right, f);
-        }
-        Node::Let { value, .. } => for_each_body_node(value, f),
-        Node::Return { value: Some(v), .. } => for_each_body_node(v, f),
-        Node::If {
-            cond,
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            for_each_body_node(cond, f);
-            for s in then_branch {
-                for_each_body_node(s, f);
-            }
-            if let Some(eb) = else_branch {
-                for s in eb {
-                    for_each_body_node(s, f);
-                }
-            }
-        }
-        Node::Block { stmts, .. } => {
-            for s in stmts {
-                for_each_body_node(s, f);
-            }
-        }
-        _ => {}
-    }
-}
-
-/// Collect every `Call` callee name (with its span) reachable in `node`.
-fn collect_call_targets(node: &Node, out: &mut Vec<(String, AstSpan)>) {
-    for_each_body_node(node, &mut |n| {
-        if let Node::Call { callee, span, .. } = n {
-            out.push((callee.clone(), *span));
-        }
-    });
-}
-
-/// RFC 0012 §5.1 pt 3 (Phase C.2) — implicit determinism of a callee that is
-/// NOT a user-defined function in the current module (std / imported /
-/// intrinsic):
-///   `Some(true)`  — implicitly deterministic: an intrinsic the registry
-///                   classifies `Det::Pure`, or the `_q16` byte-identical
-///                   fixed-point path. A `#[deterministic]` caller may use these.
-///   `Some(false)` — implicitly NON-deterministic: an intrinsic the registry
-///                   classifies `Det::World` (clock / entropy / stdin / env), a
-///                   bare PRNG or wall-clock builtin, or an `_f32`/`_f64`
-///                   floating reduction (not order-fixed under SIMD).
-///   `None`        — unknown surface: conservatively NOT flagged.
-///
-/// The nondeterministic verdict comes from `crate::intrinsics`, the SAME
-/// classifier `ir::evidence` uses to decide what the evidence chain attests, so
-/// this check and the attestation cannot disagree. Order matters: the registry
-/// is consulted BEFORE the `__mind_*` prefix rule below, because that blanket
-/// rule is precisely what admitted the registered `__mind_nerve_rt_monotonic_ns`
-/// / `_os_entropy` / `_read_stdin` / `_getenv` calls as deterministic.
-fn implicit_external_determinism(callee: &str, span: AstSpan) -> Option<bool> {
-    // A world-reading intrinsic or bare builtin is flagged regardless of any
-    // dtype suffix or `__mind_` prefix. Matches the bare name or the last
-    // dotted/`::`-qualified path segment, so a qualified call
-    // (`std.rand.random`, `rng::rand_uniform`) is caught too. A `std.dns` /
-    // `std.entropy` world call is flagged by `std_qualified` (qualifier, or bare by import).
-    if crate::std_qualified::call_is_world(span, callee)
-        || crate::intrinsics::callee_is_nondeterministic(callee)
-    {
-        return Some(false);
-    }
-    // deferred: this check is NAME-only, so it does not see the CALL-SITE half of
-    // the classifier — `crate::intrinsics::fd_dependent_read_arg` /
-    // `read_fd_is_world`, which `ir::evidence` applies to `__mind_read`'s
-    // descriptor argument. Consequence, stated plainly: a hand-written
-    // `#[deterministic] fn f() -> i64 { __mind_read(0, buf, 1, -1) }` is admitted
-    // here by the `__mind_` prefix rule below, even though the ARTIFACT it
-    // produces now correctly attests `nondeterministic` (the evidence chain, the
-    // determinism-by-default build gate and `mindc verify --require-deterministic`
-    // all see it). The annotation is therefore weaker than the attestation, never
-    // the reverse — an under-strict annotation cannot forge an artifact label.
-    // Not closed here because `collect_call_targets` records callee NAMES only:
-    // the descriptor is an argument EXPRESSION, so the AST layer would need its
-    // own constant-folding pass rather than a shared one. Upgrade path: have
-    // `collect_call_targets` carry each call's argument expressions, fold the
-    // descriptor position to a literal, and apply the same two predicates —
-    // failing closed on an unfoldable descriptor exactly as the IR side does.
-    if callee.starts_with("__mind_") || callee.contains("_q16") {
-        Some(true)
-    } else if callee.contains("_f32") || callee.contains("_f64") {
-        Some(false)
-    } else {
-        None
-    }
-}
-
-/// Collect every `FnDef` node reachable as a top-level item or nested inside a
-/// `module NAME { ... }` block. Module blocks parse to a transparent
-/// `Node::Block` item (the module name is not a scope for call resolution —
-/// the rest of the compiler treats it as a flat item list), so determinism
-/// checks descend into them. Returns the `FnDef` nodes in source order.
-fn collect_module_fndefs<'a>(items: &'a [Node], out: &mut Vec<&'a Node>) {
-    for item in items {
-        match item {
-            Node::FnDef(..) => out.push(item),
-            Node::Block { stmts, .. } => collect_module_fndefs(stmts, out),
-            _ => {}
-        }
-    }
-}
-
-/// Collect `(name, dtype, span)` for every `let` binding with a tensor type
-/// annotation reachable in `node` (recursing into if/block bodies). Used by the
-/// `#[q16]` dtype check to extend coverage from params/return to body locals.
-fn collect_let_tensor_dtypes<'a>(node: &'a Node, out: &mut Vec<(&'a str, &'a str, AstSpan)>) {
-    for_each_body_node(node, &mut |n| {
-        if let Node::Let {
-            name,
-            ann: Some(TypeAnn::Tensor { dtype, .. } | TypeAnn::DiffTensor { dtype, .. }),
-            span,
-            ..
-        } = n
-        {
-            out.push((name.as_str(), dtype.as_str(), *span));
-        }
-    });
-}
-
-/// RFC 0012 Phase C.1/C.2 — enforce the function-annotation contracts.
-///
-/// Visits every `FnDef` at the top level AND inside `module { }` blocks
-/// (Phase C.2 closed the prior module-block coverage gap). Purely additive:
-/// only functions that opt in via annotations are checked.
-fn check_determinism_annotations(
-    module: &Module,
-    src: &str,
-    file: Option<&str>,
-    errs: &mut Vec<Pretty>,
-) {
-    let _std_world = crate::std_qualified::Guard::install(module);
-    // Flatten all FnDefs (top-level + module-block-nested) once.
-    let mut fndefs: Vec<&Node> = Vec::new();
-    collect_module_fndefs(&module.items, &mut fndefs);
-
-    // Pre-scan: every user-defined function's annotation state, so the
-    // determinism call-graph check can resolve callees within this module.
-    let mut annots: HashMap<&str, FnAnnot, FxBuild> = HashMap::default();
-    for item in &fndefs {
-        if let Node::FnDef(fd, _) = item {
-            let name = &fd.name;
-            let attrs = &fd.attrs;
-            annots.insert(name.as_str(), fn_annot(attrs));
-        }
-    }
-
-    for item in &fndefs {
-        let Node::FnDef(fd, span) = item else {
-            continue;
-        };
-        let FnDefData {
-            name,
-            params,
-            ret_type,
-            body,
-            attrs,
-            ..
-        } = &**fd;
-        let a = fn_annot(attrs);
-
-        // Check 0 — float-bearing tuple return fail-loud. An all-i64 tuple is a
-        // heap aggregate (`__mind_alloc(8*n)` + per-slot `__mind_store_i64`)
-        // returned by its base pointer (i64) — exactly like a `#[repr(C)]` struct
-        // return — and the caller takes it apart with `let (a, b) = …`, so that
-        // case is legal. But the aggregate stores/loads every slot AS i64, so a
-        // FLOAT element (`f32`/`f64`) would have its bits reinterpreted; reject
-        // that case with a clear diagnostic (it otherwise surfaces as a cryptic
-        // `non-i64 argument to __mind_store_i64` at MLIR build). Nested tuples and
-        // struct elements are themselves heap pointers (i64), so they are safe.
-        #[cfg(not(feature = "std-surface-experimental"))]
-        if let Some(TypeAnn::Tuple { elements }) = ret_type {
-            let has_float = elements.iter().any(|e| {
-                matches!(e, TypeAnn::ScalarF32 | TypeAnn::ScalarF64)
-                    || matches!(e, TypeAnn::Named(n) if n == "f32" || n == "f64")
-            });
-            if has_float {
-                errs.push(diag_from_span(
-                    src,
-                    file,
-                    format!(
-                        "`{name}` returns a tuple containing a float element; the \
-                         all-i64 tuple ABI stores every slot as `i64`, which would \
-                         reinterpret the float's bits. Return a `#[repr(C)]` struct \
-                         (passed by address) instead, or build with the \
-                         `std-surface-experimental` feature \
-                         (safety::tuple_return_unsupported)"
-                    ),
-                    *span,
-                    "safety::tuple_return_unsupported",
-                ));
-            }
-        }
-
-        // Check 1 — `[target(...)]` / `[q16]` name validity. Local, no call
-        // graph: a malformed or unknown backend name is unambiguously wrong.
-        for at in attrs {
-            if at.name == "target" {
-                match at.args.first() {
-                    None => errs.push(diag_from_span(
-                        src,
-                        file,
-                        "`[target(...)]` requires a backend name, e.g. `[target(cpu)]`".to_string(),
-                        *span,
-                        DET_UNKNOWN_TARGET_CODE,
-                    )),
-                    Some(t) if !VALID_TARGET_NAMES.contains(&t.as_str()) => {
-                        errs.push(diag_from_span(
-                            src,
-                            file,
-                            format!(
-                                "unknown target `{t}` on `{name}` (expected one of \
-                                 cpu|gpu|tpu|npu|lpu|dpu|fpga|cerebras|q16)"
-                            ),
-                            *span,
-                            DET_UNKNOWN_TARGET_CODE,
-                        ));
-                    }
-                    _ => {}
-                }
-            }
-        }
-
-        // Check 2 — a `[q16]` function may only declare q16 tensors. Checked
-        // on declared parameter and return types (sound: declared types are
-        // unambiguous; expression-level dtype tracking is Phase C.2).
-        if a.q16 {
-            for p in params {
-                if let TypeAnn::Tensor { dtype, .. } | TypeAnn::DiffTensor { dtype, .. } = &p.ty {
-                    if dtype != "q16" {
-                        errs.push(diag_from_span(
-                            src,
-                            file,
-                            format!(
-                                "parameter `{}` of `#[q16]` fn `{name}` is `Tensor<{dtype},..>`; \
-                                 a `#[q16]` function requires q16 tensors",
-                                p.name
-                            ),
-                            p.span,
-                            DET_FLOAT_IN_Q16_CODE,
-                        ));
-                    }
-                }
-            }
-            if let Some(TypeAnn::Tensor { dtype, .. } | TypeAnn::DiffTensor { dtype, .. }) =
-                ret_type
-            {
-                if dtype != "q16" {
-                    errs.push(diag_from_span(
-                        src,
-                        file,
-                        format!(
-                            "`#[q16]` fn `{name}` returns `Tensor<{dtype},..>`; a `#[q16]` \
-                             function requires q16 tensors"
-                        ),
-                        *span,
-                        DET_FLOAT_IN_Q16_CODE,
-                    ));
-                }
-            }
-            // C.2+: body-local `let` bindings with a tensor annotation must also
-            // be q16 (declared types are unambiguous; full expression-level
-            // dtype inference is future work).
-            let mut lets = Vec::new();
-            for stmt in body {
-                collect_let_tensor_dtypes(stmt, &mut lets);
-            }
-            for (lname, dtype, lspan) in lets {
-                if dtype != "q16" {
-                    errs.push(diag_from_span(
-                        src,
-                        file,
-                        format!(
-                            "`let {lname}` in `#[q16]` fn `{name}` is `Tensor<{dtype},..>`; \
-                             a `#[q16]` function requires q16 tensors"
-                        ),
-                        lspan,
-                        DET_FLOAT_IN_Q16_CODE,
-                    ));
-                }
-            }
-        }
-
-        // Check 3 — a `[deterministic]` function may only call functions that
-        // are themselves deterministic. A callee that resolves to a user fn in
-        // THIS module is deterministic iff it is annotated. A callee outside
-        // the module (std / imported / intrinsic) is judged by the implicit
-        // predicate (RFC §5.1 pt 3): `_q16`/`__mind_*` are deterministic;
-        // `_f32`/`_f64` floating reductions are not; anything else is unknown
-        // and conservatively NOT flagged (no false positives).
-        if a.deterministic {
-            let mut calls = Vec::new();
-            for stmt in body {
-                collect_call_targets(stmt, &mut calls);
-            }
-            for (callee, cspan) in calls {
-                let (nondeterministic, hint) = match annots.get(callee.as_str()) {
-                    Some(an) if !an.deterministic => {
-                        (true, "annotate it `#[deterministic]` or remove the call")
-                    }
-                    Some(_) => (false, ""),
-                    None => match implicit_external_determinism(&callee, cspan) {
-                        Some(false) => {
-                            // PRNG / wall-clock / IO builtins get a precise hint;
-                            // float reductions keep the q16-variant guidance.
-                            let hint = if crate::std_qualified::call_is_world(cspan, &callee)
-                                || crate::intrinsics::callee_is_nondeterministic(callee.as_str())
-                            {
-                                "it is nondeterministic (PRNG / wall-clock / IO) — \
-                                 a `#[deterministic]` fn cannot draw entropy or read the world"
-                            } else {
-                                "its floating-point reductions are not deterministic — \
-                                 use the q16 variant or remove the call"
-                            };
-                            (true, hint)
-                        }
-                        _ => (false, ""),
-                    },
-                };
-                if nondeterministic {
-                    errs.push(diag_from_span(
-                        src,
-                        file,
-                        format!(
-                            "`{name}` is `#[deterministic]` but calls non-deterministic \
-                             `{callee}`; {hint}"
-                        ),
-                        cspan,
-                        DET_NONDET_CODE,
-                    ));
-                }
-            }
-        }
-    }
-}
-
 /// RFC 0012 Phase A — check that symbolic dim names are used consistently
 /// across a function's parameter list.
 ///
@@ -6446,6 +5418,7 @@ fn classify_error_code(msg: &str) -> &'static str {
 
 #[cfg(test)]
 mod did_you_mean_tests {
+    use super::near_names::closest_identifier;
     use super::*;
 
     #[test]

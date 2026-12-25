@@ -1,0 +1,300 @@
+// tools/mic3_classify/m3c_names.mind — the one table of callee names. Every rule
+// of the classifier asks this table and nothing else.
+//
+//   let t: i64 = m3c_names();        // build it once, for any number of modules
+//   m3c_lookup(t, addr, len)         // the facts of a name, 0 when it has none
+//   m3c_names_free(t);
+//
+// The names are those of the host compiler: the rows of the intrinsic table,
+// the lists of names without a row (src/intrinsics.rs) and the lists of
+// src/ir/fp_mode.rs. The CI step of this tool compares them with those files
+// in both directions. m3r_calls.mind holds the argument counts of the same
+// rows; the self-test compares the two tables.
+//
+// No name holds a `.` or a `:`, so a qualified spelling can match only by its
+// last segment (m3c_marks.mind).
+//
+// The table (`t`): 0 names in byte order, [addr | len] each   1 their facts
+//                  2 name count   3 room
+
+import m3r_mem;
+import m3r_text;
+
+// The facts of a name, one bit each.
+// A row of the intrinsic table.
+pub fn m3c_row() -> i64 {
+    return 1;
+}
+
+// The result is a function of the declared inputs.
+pub fn m3c_pure() -> i64 {
+    return 2;
+}
+
+// The callee reads the world: a clock, entropy, the environment, the kernel.
+pub fn m3c_world() -> i64 {
+    return 4;
+}
+
+// A source-level builtin that draws random numbers or reads a clock or stdin.
+pub fn m3c_bare() -> i64 {
+    return 8;
+}
+
+// The callee reads the descriptor in argument 0: the call decides.
+pub fn m3c_reads() -> i64 {
+    return 16;
+}
+
+// The float result differs between math libraries: never strict.
+pub fn m3c_loose() -> i64 {
+    return 32;
+}
+
+// The callee returns an f32 or an f64 value.
+pub fn m3c_gives_f32() -> i64 {
+    return 64;
+}
+
+pub fn m3c_gives_f64() -> i64 {
+    return 128;
+}
+
+// The compiler itself gives the body of this name, on each back end that takes
+// the call, and no program can define a function of that name (`__mind_` is
+// reserved). A callee needs no body in the module only when it has this fact or
+// is a conversion. (256 is m3c_qualified in m3c_marks.mind.)
+pub fn m3c_closed() -> i64 {
+    return 512;
+}
+
+// A conversion of one scalar, `x as i64` and its like. The compiler expands
+// the call in place (classify_intrinsic in src/mlir/lowering.rs), so nothing
+// is called. The host has no class for these names. `sqrt` is not one of them:
+// only the root of a float is expanded, the root of a whole number is a call that
+// needs a body, and a module does not show the type of a parameter.
+pub fn m3c_converts() -> i64 {
+    return 1024;
+}
+
+// The row reads a file or a descriptor, or tells whether a path can be opened.
+// Its table entry is pure; the answer still differs with the files and with the
+// descriptors that the process was started with.
+pub fn m3c_files() -> i64 {
+    return 2048;
+}
+
+// argv: the entry in argument 0 is read without a check of the count. Entry 0 is
+// always there: the first argument, or the end of the list.
+pub fn m3c_entry() -> i64 {
+    return 4096;
+}
+
+// A row that neither the compiler nor its runtime supplies, or does not vouch for:
+// a call of it is a call of code outside.
+pub fn m3c_unsupplied() -> i64 {
+    return 16384;
+}
+
+// The result tells how much a write took. It is no row for a call of the three
+// names without `__mind_`; a function of the program with such a name counts too.
+pub fn m3c_writes() -> i64 {
+    return 8192;
+}
+
+// Add each name of `names` (one space between) with the facts `facts`.
+pub fn m3c_add(t: i64, facts: i64, names: String) -> i64 {
+    let mut at: i64 = 0;
+    while at < names.len {
+        let mut end: i64 = at;
+        while end < names.len && m3r_b(names.addr, end) != 32 {
+            end = end + 1;
+        }
+        let n: i64 = m3r_g(t, 2);
+        if n == m3r_g(t, 3) {
+            __mind_sys_exit_group(70)
+        }
+        m3r_s(m3r_g(t, 0), 2 * n, names.addr + at);
+        m3r_s(m3r_g(t, 0), 2 * n + 1, end - at);
+        m3r_s(m3r_g(t, 1), n, facts);
+        m3r_s(t, 2, n + 1);
+        at = end + 1;
+    }
+    return at;
+}
+
+// Rows of the intrinsic table with a result that does not vary (Det::Pure in
+// STD_SURFACE_INTRINSICS). The closed ones are in three groups, by the place of
+// their body in the compiler; the CI step looks each name up there.
+fn m3c_pure_rows(t: i64) -> i64 {
+    let row: i64 = m3c_row() | m3c_pure();
+    let closed: i64 = row | m3c_closed();
+    // Expanded in place: classify_intrinsic in src/mlir/lowering.rs.
+    m3c_add(t, closed, "__mind_bits_to_f64 __mind_blas_dot_f32_v __mind_blas_dot_i16_v");
+    m3c_add(t, closed, "__mind_blas_dot_l1_f32_v __mind_blas_dot_l1_q16_v __mind_blas_dot_linf_f32_v");
+    m3c_add(t, closed, "__mind_blas_dot_q16_v __mind_blas_gemv_q16_mt");
+    m3c_add(t, closed, "__mind_blas_matmul_mm_i8_v __mind_blas_matmul_mm_q16_mt_v");
+    m3c_add(t, closed, "__mind_blas_matmul_mm_q16_v __mind_blas_matmul_rmajor_f32_v");
+    m3c_add(t, closed, "__mind_blas_matmul_rmajor_i16_v __mind_blas_matmul_rmajor_q16_v __mind_conv_f64");
+    m3c_add(t, closed, "__mind_f64_to_bits __mind_load_i16 __mind_load_i32 __mind_load_i64 __mind_load_i8");
+    m3c_add(t, closed, "__mind_store_i16 __mind_store_i32 __mind_store_i64 __mind_store_i8");
+    // Defined in the runtime that each program holds: runtime-support/.
+    m3c_add(t, closed, "__mind_alloc __mind_alloc_checked __mind_argc __mind_assert_fail");
+    m3c_add(t, closed, "__mind_blas_dot_f32 __mind_blas_dot_l1_f32 __mind_blas_dot_l1_q16");
+    m3c_add(t, closed, "__mind_blas_dot_linf_f32 __mind_blas_dot_q16 __mind_blas_matmul_rmajor_f32");
+    m3c_add(t, closed, "__mind_free __mind_realloc __mind_string_eq __mind_vec_zeroed __mind_write");
+    // Instructions of the native back end (src/ir/native_lane_profile/types.rs);
+    // the MLIR back end refuses the call.
+    m3c_add(t, closed, "__mind_group_acc32_i64 __mind_group_accrows_i64 __mind_group_bank_i64");
+    m3c_add(t, closed, "__mind_vmovdqu_i32x8 __mind_vpaddb_i8x32 __mind_vpaddd_i32x8 __mind_vpaddq_i64x4");
+    m3c_add(t, closed, "__mind_vpshufb_i8x32 __mind_vpsubd_i32x8 __mind_vpsubq_i64x4");
+    m3c_add(t, closed, "__mind_ymm_vmovdqu_ld __mind_ymm_vmovdqu_st __mind_ymm_vpaddb_i8x32_m");
+    m3c_add(t, closed, "__mind_ymm_vpaddb_i8x32_r __mind_ymm_vpaddd_i32x8_m __mind_ymm_vpaddd_i32x8_r");
+    m3c_add(t, closed, "__mind_ymm_vpaddq_i64x4_m __mind_ymm_vpaddq_i64x4_r __mind_ymm_vpand_i64x4_r");
+    m3c_add(t, closed, "__mind_ymm_vpcmpgtq_i64x4_r __mind_ymm_vpmuludq_i64x4_r __mind_ymm_vpor_i64x4_r");
+    m3c_add(t, closed, "__mind_ymm_vpshufb_i8x32_m __mind_ymm_vpshufb_i8x32_r __mind_ymm_vpsllq_i64x4_r");
+    m3c_add(t, closed, "__mind_ymm_vpsrlq_i64x4_r __mind_ymm_vpsubd_i32x8_m __mind_ymm_vpsubd_i32x8_r");
+    m3c_add(t, closed, "__mind_ymm_vpsubq_i64x4_m __mind_ymm_vpsubq_i64x4_r");
+    m3c_add(t, row | m3c_entry(), "__mind_argv");
+    m3c_add(t, row | m3c_files(), "__mind_nerve_rt_file_size __mind_nerve_rt_read_file __mind_open __mind_read");
+    // The compiler has no body for these. The product of the last one can come from
+    // a thread that did not start.
+    let away: i64 = row | m3c_unsupplied();
+    m3c_add(t, away, "__mind_nerve_blas_attnv_q16_i64 __mind_nerve_blas_dot_q16_i64");
+    m3c_add(t, away, "__mind_nerve_blas_matmul_q16_i64 __mind_nerve_blas_matmul_score_q16_i64");
+    m3c_add(t, away, "__mind_nerve_blas_qkt_q16_i64 __mind_nerve_lut_exp_h __mind_nerve_lut_recip_h");
+    m3c_add(t, away, "__mind_nerve_lut_rsqrt_h __mind_nerve_lut_tanh_h __mind_nerve_rt_exit");
+    m3c_add(t, away, "__mind_nerve_rt_write_stderr __mind_nerve_rt_write_stdout");
+    m3c_add(t, away, "__mind_blas_matmul_mm_i8_mt_v");
+    return 0;
+}
+
+// Rows of the intrinsic table that read the world.
+fn m3c_world_rows(t: i64) -> i64 {
+    let row: i64 = m3c_row() | m3c_world();
+    m3c_add(t, row, "__mind_atomic_load_acquire_i64 __mind_atomic_store_release_i64 __mind_cpu_features_v1");
+    m3c_add(t, row, "__mind_cpu_relax __mind_lfence_v1 __mind_nerve_rt_getenv __mind_nerve_rt_monotonic_ns");
+    m3c_add(t, row, "__mind_nerve_rt_os_entropy __mind_nerve_rt_read_stdin __mind_rdtscp_v1");
+    m3c_add(t, row, "__mind_sys_clock_gettime __mind_sys_close __mind_sys_close_range __mind_sys_dup2");
+    m3c_add(t, row, "__mind_sys_execveat __mind_sys_exit_group __mind_sys_fchdir __mind_sys_fcntl");
+    m3c_add(t, row, "__mind_sys_flock __mind_sys_fork __mind_sys_fstat __mind_sys_fsync __mind_sys_getdents64");
+    m3c_add(t, row, "__mind_sys_getpgid __mind_sys_getrlimit __mind_sys_getuid __mind_sys_kill");
+    m3c_add(t, row, "__mind_sys_lseek __mind_sys_memfd_create __mind_sys_mmap __mind_sys_munmap");
+    m3c_add(t, row, "__mind_sys_nanosleep __mind_sys_newfstatat __mind_sys_openat __mind_sys_perf_event_open");
+    m3c_add(t, row, "__mind_sys_pipe2 __mind_sys_prctl __mind_sys_renameat __mind_sys_rt_sigaction");
+    m3c_add(t, row, "__mind_sys_sched_setaffinity __mind_sys_setpgid __mind_sys_setrlimit __mind_sys_umask");
+    m3c_add(t, row, "__mind_sys_unlinkat __mind_sys_wait4 __mind_sys_waitid");
+    return 0;
+}
+
+// Names without a row.
+fn m3c_other_names(t: i64) -> i64 {
+    let world: i64 = m3c_world();
+    m3c_add(t, world, "__mind_blas_get_use_avx2 __mind_blas_set_use_avx2 __mind_now_ns accept bind");
+    m3c_add(t, world, "clock_gettime connect dlclose dlerror dlopen dlsym fork getaddrinfo getcwd getenv");
+    m3c_add(t, world, "getpid getrandom getsockname ioctl isatty listen lstat mmap read readdir recv recvfrom");
+    m3c_add(t, world, "sched_getaffinity sched_setaffinity socket stat syscall waitid waitpid");
+    // Defined in runtime-support/ too.
+    let pure: i64 = m3c_pure() | m3c_closed();
+    m3c_add(t, pure, "__mind_calloc __mind_gen_alloc __mind_gen_deref __mind_gen_free __mind_oob_check");
+    m3c_add(t, pure, "__mind_region_enter __mind_region_exit __mind_region_track __mind_string_record");
+    let bare: i64 = m3c_bare();
+    m3c_add(t, bare, "monotonic_now now now_ns procgroup_spawn procgroup_sys_clock procgroup_sys_env_read");
+    m3c_add(t, bare, "procgroup_sys_fork procgroup_sys_read procgroup_sys_wait procgroup_task_index");
+    m3c_add(t, bare, "procgroup_wait_all rand rand_bytes rand_int rand_normal rand_range rand_seed");
+    m3c_add(t, bare, "rand_uniform randn random read_input read_line shuffle system_time time_now");
+    let loose: i64 = m3c_loose();
+    m3c_add(t, loose, "cos exp fft fft2d ifft log log10 log2 log_softmax pow rand_normal rand_uniform random");
+    m3c_add(t, loose, "random_normal sigmoid sin");
+    m3c_add(t, m3c_reads(), "__mind_read");
+    m3c_add(t, m3c_writes(), "__mind_write eprint_bytes file_write print_bytes");
+    m3c_add(t, m3c_converts(), "__mind_conv_f32 __mind_conv_f64 __mind_conv_i16 __mind_conv_i32");
+    m3c_add(t, m3c_converts(), "__mind_conv_i64 __mind_conv_i8 __mind_conv_u16 __mind_conv_u32");
+    m3c_add(t, m3c_converts(), "__mind_conv_u64 __mind_conv_u8");
+    m3c_add(t, m3c_gives_f32(), "__mind_conv_f32");
+    m3c_add(t, m3c_gives_f64(), "__mind_conv_f64 __mind_bits_to_f64");
+    return 0;
+}
+
+// Sort the names; a name of several lists is one entry with all its facts.
+pub fn m3c_merge(t: i64) -> i64 {
+    let n: i64 = m3r_g(t, 2);
+    let from: i64 = m3r_g(t, 0);
+    let order: i64 = m3r_zeros(n);
+    m3r_order(from, n, order);
+    let names: i64 = m3r_zeros(2 * n);
+    let facts: i64 = m3r_zeros(n);
+    let mut out: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let e: i64 = m3r_g(order, i);
+        let p: i64 = m3r_g(from, 2 * e);
+        let size: i64 = m3r_g(from, 2 * e + 1);
+        let mut twin: i64 = 0;
+        if out > 0 {
+            if m3r_cmp(m3r_g(names, 2 * out - 2), m3r_g(names, 2 * out - 1), p, size) == 0 {
+                twin = 1;
+            }
+        }
+        out = out + 1 - twin;
+        m3r_s(names, 2 * out - 2, p);
+        m3r_s(names, 2 * out - 1, size);
+        m3r_s(facts, out - 1, m3r_g(facts, out - 1) | m3r_g(m3r_g(t, 1), e));
+        i = i + 1;
+    }
+    __mind_free(order);
+    m3c_names_drop(t);
+    m3r_s(t, 0, names);
+    m3r_s(t, 1, facts);
+    return m3r_s(t, 2, out);
+}
+
+fn m3c_names_drop(t: i64) -> i64 {
+    __mind_free(m3r_g(t, 0));
+    __mind_free(m3r_g(t, 1));
+    return 0;
+}
+
+// A table without a name; m3c_merge ends the filling.
+pub fn m3c_names_empty(room: i64) -> i64 {
+    let t: i64 = m3r_zeros(4);
+    m3r_s(t, 0, m3r_zeros(2 * room));
+    m3r_s(t, 1, m3r_zeros(room));
+    m3r_s(t, 3, room);
+    return t;
+}
+
+pub fn m3c_names() -> i64 {
+    let t: i64 = m3c_names_empty(512);
+    m3c_pure_rows(t);
+    m3c_world_rows(t);
+    m3c_other_names(t);
+    m3c_merge(t);
+    return t;
+}
+
+pub fn m3c_names_free(t: i64) -> i64 {
+    m3c_names_drop(t);
+    __mind_free(t);
+    return 0;
+}
+
+// The facts of the name p[0 .. n), or 0.
+pub fn m3c_lookup(t: i64, p: i64, n: i64) -> i64 {
+    let names: i64 = m3r_g(t, 0);
+    let mut lo: i64 = 0;
+    let mut hi: i64 = m3r_g(t, 2);
+    while lo < hi {
+        let mid: i64 = lo + (hi - lo) / 2;
+        let d: i64 = m3r_cmp(p, n, m3r_g(names, 2 * mid), m3r_g(names, 2 * mid + 1));
+        if d == 0 {
+            return m3r_g(m3r_g(t, 1), mid);
+        }
+        if d < 0 {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    return 0;
+}

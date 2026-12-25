@@ -1,0 +1,30 @@
+struct P { x: i64, y: i64 }
+fn one() -> i64 { return 1 }
+fn fill() -> i64 {
+ let mut i: i64 = 0
+ let mut s: i64 = 0
+ while i < 100 {
+  let mut t: String = string_new()
+  t = string_push_byte(t, 88)
+  t = string_push_byte(t, 89)
+  s = s + string_len(t) - 2
+  i = i + 1
+ }
+ return s
+}
+fn score() -> i64 {
+ let mut o: map<i64, String> = {}
+ region {
+  let mut a: String = string_new()
+  a = string_push_byte(a, 65)
+  a = string_push_byte(a, 66)
+  o.insert(1, a)
+ }
+ let z: i64 = fill()
+ let v: String = o.get(1)
+ return string_len(v) * 10000 + string_get_byte(v, 0) * 100 + string_get_byte(v, 1) + z
+}
+fn main() -> i64 {
+    print(score())
+    return 0
+}

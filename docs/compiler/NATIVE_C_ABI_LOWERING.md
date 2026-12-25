@@ -25,6 +25,14 @@ mark keeps refusing extern declarations.
   extern call of that type. No row returns `u32`, so a `u32` argument is always
   `EXPR as u32`, which keeps the low 32 bits of an integer (`nb_mask_rax_w`;
   MLIR masks the same bits). A float source refuses.
+- Results in arithmetic: a result has its declared type in the operation around the call, as the
+  result of a function of the program has (`examples/mindc_mind/nbx_result_type.mind`, capability
+  mark `nbcres01`). Arithmetic on an `i32` result wraps at 32 bits: `(close(-1) - 2147483647 - 2)
+  as i64` is 2147483646. `as i64` before the arithmetic keeps 64 bits, and an `i64` result never
+  wraps at 32. A `/` or `%` over such arithmetic with no name is refused, as for every `i32`
+  (`docs/errors.md`). A `let` with no type gives its name the type of the call. An image that
+  only compares, casts or passes a result, or names it in a `let` without `mut`, has the bytes
+  that it had before this rule. The MLIR back end does not have the rule yet.
 - Symbols: the table rows, each with a fixed glibc version and the source
   signature the declaration must spell exactly. This revision binds
   `close@GLIBC_2.2.5 (i32) -> i32`, `fstat@GLIBC_2.33 (i32, *mut u8) -> i32`,

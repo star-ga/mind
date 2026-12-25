@@ -19,7 +19,6 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
-use fs2::FileExt;
 
 #[cfg(test)]
 thread_local! {
@@ -27,8 +26,31 @@ thread_local! {
     static SYNCS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
-/// Write `data` to `dest` through a new exclusive temporary file and a rename; `mode` (unix
-/// permission bits) is applied when given. `sync` flushes first (the native artifact skips it).
+/// Refuse an output that is a folder, a device, a pipe or a socket, also behind a link. A finished
+/// file is renamed onto its name, which would take `/dev/null` from every program of the machine.
+pub(crate) fn refuse_special(dest: &Path) -> Result<()> {
+    if fs::metadata(dest).is_ok_and(|md| !md.is_file()) {
+        return Err(anyhow!(
+            "the output `{}` is no ordinary file, and the finished file would take its place: name \
+             a file (`mindc check` builds nothing)",
+            dest.display()
+        ));
+    }
+    Ok(())
+}
+
+/// The output `dest` that the caller wrote, with its folder made; no device is one.
+pub(crate) fn written_output(folder: &Path, dest: &Path) -> Result<PathBuf> {
+    refuse_special(dest)?;
+    fs::create_dir_all(folder)
+        .with_context(|| format!("create output dir {}", folder.display()))?;
+    Ok(dest.to_path_buf())
+}
+
+/// Write `data` to `dest` through a new exclusive temporary file and a rename.
+/// A requested `mode` (unix permission bits) is the creation mode, so the
+/// umask applies; with none, a replaced file keeps its exact mode. `sync`
+/// flushes first (the native artifact skips it).
 pub(crate) fn publish_bytes(dest: &Path, data: &[u8], mode: Option<u32>, sync: bool) -> Result<()> {
     publish_if(dest, data, mode, sync, || Ok(()))
 }
@@ -41,6 +63,7 @@ pub(crate) fn publish_if(
     sync: bool,
     check: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
+    refuse_special(dest)?;
     let dir = dest.parent().filter(|p| !p.as_os_str().is_empty());
     let dir = dir.unwrap_or(Path::new("."));
     let mut refusal = None;
@@ -54,6 +77,10 @@ pub(crate) fn publish_if(
             options.write(true).create_new(true);
             #[cfg(unix)]
             std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NOFOLLOW);
+            #[cfg(unix)]
+            if let Some(bits) = mode {
+                std::os::unix::fs::OpenOptionsExt::mode(&mut options, bits);
+            }
             let opened = options.open(&tmp).map(|f| (f, tmp));
             opened.map_err(|e| refusal = Some(e)).ok()
         })
@@ -64,16 +91,17 @@ pub(crate) fn publish_if(
                 dest.display()
             )
         })?;
-    #[cfg(unix)] // a replaced file keeps its mode
-    let mode = mode.or_else(|| {
+    #[cfg(unix)] // a replaced file keeps its exact mode
+    let keep = mode.is_none().then(|| fs::metadata(dest).ok()).flatten();
+    #[cfg(unix)]
+    let keep = keep.filter(fs::Metadata::is_file).map(|md| {
         use std::os::unix::fs::PermissionsExt;
-        let md = fs::metadata(dest).ok()?;
-        md.is_file().then(|| md.permissions().mode() & 0o777)
+        md.permissions().mode() & 0o777
     });
     let staged = (|| -> Result<()> {
         file.write_all(data)?;
         #[cfg(unix)]
-        if let Some(bits) = mode {
+        if let Some(bits) = keep {
             use std::os::unix::fs::PermissionsExt;
             file.set_permissions(fs::Permissions::from_mode(bits))?;
         }
@@ -82,7 +110,7 @@ pub(crate) fn publish_if(
         #[cfg(test)]
         SYNCS.with(|c| c.set(c.get() + u64::from(sync)));
         sync.then(|| file.sync_all()).transpose()?;
-        file.lock_exclusive()?;
+        lock_briefly(&file)?;
         Ok(())
     })()
     .with_context(|| format!("write tmp {}", tmp.display()))
@@ -100,10 +128,19 @@ pub(crate) fn publish_if(
         .read(true)
         .open(dest)
         .with_context(|| format!("reopen {}", dest.display()))?;
-    reader
-        .lock_exclusive()
-        .with_context(|| format!("lock {}", dest.display()))?;
+    lock_briefly(&reader).with_context(|| format!("lock {}", dest.display()))?;
     Ok(())
+}
+
+/// The publish locks only wait out a writer descriptor that a concurrent fork
+/// inherited, which closes at that child's exec. Another account that holds a
+/// lock on the readable file must not stall the build, so the wait stops at 2 s
+/// and the publish goes on unlocked: the file is complete and in place, and the
+/// one risk left is an exec of it that fails with ETXTBSY, an error and never a
+/// wrong file.
+pub(crate) fn lock_briefly(file: &fs::File) -> std::io::Result<()> {
+    use crate::project::build_lock::{BRIEF_WAIT, try_lock_for};
+    try_lock_for(file, BRIEF_WAIT).map(drop)
 }
 
 pub(crate) fn write_atomic(dest: &Path, data: &[u8]) -> Result<()> {
@@ -158,7 +195,9 @@ pub(crate) fn confine_dir(root: &Path, dir: &Path, create: bool) -> Result<PathB
     #[cfg(unix)]
     if !crate::project::identity::trust_dir_is(&canonical_root) {
         for folder in real.ancestors().take_while(|f| *f != canonical_root) {
-            if let Some(why) = crate::project::identity::distrust(&fs::symlink_metadata(folder)?) {
+            if let Some(why) =
+                crate::project::identity::distrust(folder, &fs::symlink_metadata(folder)?)
+            {
                 return Err(anyhow!(
                     "refusing build folder {}: it {why}. Own it with mode 0755, or set {}={}",
                     folder.display(),
@@ -200,7 +239,10 @@ pub(crate) fn clear_output_links<S: AsRef<std::ffi::OsStr>>(
                 .find_map(|prefix| text.strip_prefix(prefix))
                 .map(std::ffi::OsStr::new),
         };
-        operand.map_or(Ok(()), |o| clear_link(Path::new(o)))?;
+        if let Some(output) = operand.map(Path::new) {
+            refuse_special(output).map_err(std::io::Error::other)?;
+            clear_link(output)?;
+        }
     }
     Ok(())
 }

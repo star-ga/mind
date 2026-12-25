@@ -4,8 +4,8 @@
 A file may be formatted only when its diff is layout-only AND
 `--emit-ir` + `--emit-mic3` under one mindc are byte-identical for the
 pre-format and post-format bytes. This gate re-measures that proof for the
-pinned fifteen-file formatted set (H2b's fourteen plus the seed batch's
-format-only std/string.mind), against the committed base bytes.
+pinned fifteen-file formatted set (thirteen of H2b, a branch program and one program of the
+record-array gate), against the committed base bytes.
 
 Files that cannot produce IR under any available composition are NOT formatted
 (restored to parent bytes and pinned in testdata/h2b_exclusion_pins.json);
@@ -36,8 +36,7 @@ IR_REFUSAL_EXCLUSIONS = {
 
 # These fourteen files are outside the formatted set. The formatting rule kept main.mind out of the formatted set.
 # The seven seed-batch entries (S6b, S6a, #289) are semantic std edits or new test
-# files made after the H2b base. The seed batch's one format-only file,
-# std/string.mind (S6b b8f15059), is measured in the pinned set instead.
+# files made after the H2b base.
 # The formatted set is the pinned manifest, not a git-diff walk.
 PINNED_FORMATTED_LIST = "examples/mindc_mind/testdata/h2b_fmt_identity_files.txt"
 SEMANTIC_EDIT_EXCLUSIONS = {
@@ -114,8 +113,19 @@ SEMANTIC_EDIT_EXCLUSIONS = {
     ),
     "std/mlkem768.mind": (
         "e9e0b363: the line-start `// std/hkdf.mind` comment line is reworded so the "
-        "seed module-bound scan reads one bound (comment text edit, not layout)"
+        "seed module-bound scan reads one bound (comment text edit, not layout); "
+        "ML-KEM-768 hardening: mask select, branch-free encode, multiply-shift reduction and "
+        "scratch wipe (semantic edit)"
     ),
+    # Scratch release of 19 Dec 2026: every scratch buffer of these std crypto and
+    # TLS modules is zeroed and released on one exit per function (semantic edit).
+    "std/aes_gcm.mind": ("scratch wipe and release, branch-free GHASH (semantic edit)"),
+    "std/hkdf.mind": ("scratch wipe and release (semantic edit)"),
+    "std/keccak.mind": ("scratch wipe and release (semantic edit)"),
+    "std/sha512.mind": ("scratch wipe and release (semantic edit)"),
+    "std/x509_p384.mind": ("scratch wipe and release, one verify workspace (semantic edit)"),
+    "std/tls13_keyschedule.mind": ("scratch wipe and release (semantic edit)"),
+    "std/tls13_client_hello.mind": ("scratch wipe and release, single-exit helpers (semantic edit)"),
     "std/x25519mlkem768.mind": (
         "e9e0b363: the line-start `// std/mlkem768.mind` comment line is moved off the "
         "line start so the seed module-bound scan reads one bound (comment text edit)"
@@ -202,29 +212,11 @@ SEMANTIC_EDIT_EXCLUSIONS.update(
 # Public-text pass of 1 Dec 2026: comment edits only (an outside citation became
 # neutral wording, a determinism line names CPU, GPU, TPU and NPU). Not format
 # edits: the code tokens are unchanged, so there is no layout identity to measure.
-_PUBTEXT_20261201_COMMENT_EDITS = [
-    "examples/anthropobrot.mind",
-    "examples/collatz.mind",
-    "examples/columnar/tiled_fold.mind",
-    "examples/cos_dottie.mind",
-    "examples/distribution-crossisa/distribution_interp_f64.mind",
-    "examples/galperin_pi.mind",
-    "examples/gauss_collapse.mind",
-    "examples/grammar_mask/main.mind",
-    "examples/mandelbrot.mind",
-    "examples/mandelbrot_strict.mind",
-    "examples/quant/american_binomial/main.mind",
-    "examples/quant/barrier_analytic/main.mind",
-    "examples/quant/black_scholes/main.mind",
-    "examples/quant/bond_curve/main.mind",
-    "examples/quant/crr_binomial/main.mind",
-    "examples/quant/greeks_higher_order/main.mind",
-    "examples/quant/implied_vol/main.mind",
-    "examples/quant/implied_vol_surface/main.mind",
-    "examples/quant/monte_carlo_gbm/main.mind",
-    "examples/quant/portfolio_risk/main.mind",
-    "examples/remizov_solver.mind",
-]
+_PUBTEXT_20261201_COMMENT_EDITS = [f"examples/{p}.mind" for p in (
+    "anthropobrot collatz columnar/tiled_fold cos_dottie distribution-crossisa/distribution_interp_f64 galperin_pi gauss_collapse grammar_mask/main "
+    "mandelbrot mandelbrot_strict quant/american_binomial/main quant/barrier_analytic/main quant/black_scholes/main quant/bond_curve/main "
+    "quant/crr_binomial/main quant/greeks_higher_order/main quant/implied_vol/main quant/implied_vol_surface/main quant/monte_carlo_gbm/main "
+    "quant/portfolio_risk/main remizov_solver").split()]
 SEMANTIC_EDIT_EXCLUSIONS.update(
     {p: "public-text pass 1 Dec 2026: comment text only, not a format edit" for p in _PUBTEXT_20261201_COMMENT_EDITS}
 )
@@ -234,6 +226,13 @@ SEMANTIC_EDIT_EXCLUSIONS["examples/mindc_mind/testdata/native_cf/shadow_scopes_s
 SEMANTIC_EDIT_EXCLUSIONS.update({f"examples/{p}.mind": "23 Dec 2026: number types or first line written (text edit)" for p in (
     "cnn_classifier fft_signal policy tiny_edge_model compliance/auditable_model remizov_benchmark remizov_feynman remizov_gpu remizov_inverse remizov_solver "
     "remizov_verify zoo/conv_classifier zoo/linear_regression zoo/logistic_classifier zoo/mlp_mnist zoo/transformer_block").split()})
+SEMANTIC_EDIT_EXCLUSIONS["std/process.mind"] = "23 Dec 2026: the signal, wait and capture-pipe rules (semantic edit)"
+SEMANTIC_EDIT_EXCLUSIONS.update({f"std/{m}.mind": "24 Dec 2026: the range checks (semantic edit)" for m in (
+    "aes_gcm", "arena", "hkdf", "hpack", "http", "http2_frame", "io_canon", "json", "keccak", "map", "sha512", "string", "tls13_keyschedule", "vec")})
+SEMANTIC_EDIT_EXCLUSIONS.update({f"examples/mindc_mind/testdata/{p}.mind": "24 Dec 2026: the row says what each engine gives now (semantic edit)" for p in (
+    "native_cf/mlir_shadow_exit_carry", "native_misc/a8_const_narrow_u8", "native_misc/a8_const_nosemi", "native_misc/a8_refuse_const_assign")})
+SEMANTIC_EDIT_EXCLUSIONS.update({f"tests/selfhost_gaps/{p}.mind": "23 Dec 2026: moved out of never_wrong/, no text change" for p in (
+    "bin_lit_return_1", "hex_lit_mask_1", "hex_lit_return_1", "oct_lit_return_1")})
 
 
 def mindc() -> str:
@@ -242,6 +241,17 @@ def mindc() -> str:
         raise SystemExit("h2b_fmt_identity: MINDC_BIN is required")
     return bin_path
 
+
+SEMANTIC_EDIT_EXCLUSIONS.update({f"tests/selfhost_gaps/{p}.mind": "24 Dec 2026: a result or a variable has the type of its value (semantic edit)" for p in (
+    "deep-combos_5", "deep-combos_6", "deep-combos_7", "enum-explicit-disc_1", "enum-explicit-disc_2", "enum-explicit-disc_3", "fallthrough-shadow_7", "mixed-prefix_8", "value-ifexpr_7")})
+SEMANTIC_EDIT_EXCLUSIONS.update({
+    "examples/emit_ir/main.mind": "24 Dec 2026: a push changes its record in place (semantic edit)",
+    "examples/mindc_mind/testdata/native_cf/mlir_break_in_cond_vif.mind": "24 Dec 2026: both back ends build it (the note in its first lines)",
+    "examples/mindc_mind/testdata/native_cf/mlir_narrow_loop_carry.mind": "24 Dec 2026: both back ends build it (the note in its first lines)",
+    "examples/mindc_mind/testdata/native_misc/a8_refuse_const_compound.mind": "24 Dec 2026: the reference refuses it too (comment text)",
+    "examples/mindc_mind/testdata/native_scoped_fixed/sources/R18-foreign-local-name-collision.mind": "24 Dec 2026: refused by both forms (E2001: an i64 result for an i32 parameter needs the cast)",
+    "examples/mindc_mind/testdata/native_misc/a2_refuse_src_unannotated.mind": "24 Dec 2026: the value of a cast (semantic edit)",
+})
 
 PINNED_COUNT = 15
 

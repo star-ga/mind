@@ -79,7 +79,7 @@ pub(super) fn tensor_scalar(op: BinOp, tensor: TensorVal, scalar: f64, tensor_le
     Value::Tensor(TensorVal::new(dtype, shape, fill))
 }
 
-pub(super) fn tensor_tensor(op: BinOp, a: TensorVal, b: TensorVal) -> Value {
+pub(super) fn tensor_tensor(op: BinOp, a: TensorVal, b: TensorVal) -> Result<Value, EvalError> {
     let dtype = a.dtype;
     let shape = a.shape;
     let fill = match (a.fill, b.fill) {
@@ -87,7 +87,7 @@ pub(super) fn tensor_tensor(op: BinOp, a: TensorVal, b: TensorVal) -> Value {
             BinOp::Add => x + y,
             BinOp::Sub => x - y,
             BinOp::Mul => x * y,
-            BinOp::Div => x / y,
+            BinOp::Div => int_div::fill(x, y, &dtype)?,
             BinOp::Mod => x % y,
             BinOp::Lt => {
                 if x < y {
@@ -137,5 +137,5 @@ pub(super) fn tensor_tensor(op: BinOp, a: TensorVal, b: TensorVal) -> Value {
         }),
         _ => None,
     };
-    Value::Tensor(TensorVal::new(dtype, shape, fill))
+    Ok(Value::Tensor(TensorVal::new(dtype, shape, fill)))
 }

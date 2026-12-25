@@ -116,7 +116,8 @@ def assign_arm_source_guard():
     # in the factored form REQUIRE the arm to actually call the method AND the
     # exact predicate to still exist verbatim in resolve.rs (the method body),
     # so drift is caught wherever the predicate lives.
-    pred = "!self.scopes.contains(name) && !self.syms.name_resolvable(name)"
+    # A function inside a function is a binding that no assignment changes.
+    pred = "matches!(bound, None | Some(Binding::Function)) && !self.syms.name_resolvable(name)"
     if pred in arm:
         pass  # inline form
     elif "self.is_undeclared_assign(name)" in arm and pred in rs:
@@ -124,6 +125,9 @@ def assign_arm_source_guard():
     else:
         print("FAIL: Assign-arm predicate drifted from "
               "scopes.contains && name_resolvable — re-ground the port")
+        sys.exit(1)
+    if "|| self.constant_place(name)" not in arm:
+        print("FAIL: Assign arm lost the rule for a constant (constant_place)")
         sys.exit(1)
     if "undeclared_assign: true" not in arm:
         print("FAIL: Assign arm no longer selects undeclared_assign (E2009)")
@@ -254,28 +258,6 @@ fn main() -> i64 {
     let mut b = 3
     b &= 1
     return b
-}
-"""
-
-S_ARM = """\
-fn main() -> i64 {
-    let v = 1
-    match v {
-        n => zz = 5,
-        _ => 0,
-    }
-    return 0
-}
-"""
-
-S_ARM_BINDER = """\
-fn main() -> i64 {
-    let v = 1
-    match v {
-        n => n = 5,
-        _ => 0,
-    }
-    return 0
 }
 """
 
@@ -456,7 +438,7 @@ CASES = [
     ("classify", S_MODLET, "g_state = 5", 0, "module-level let -> no (D1)"),
     ("classify", S_LATE, "late = 1", 0, "module let AFTER fn -> no (D1)"),
     ("classify", S_FNNAME, "foo = 5", 0, "fn name target -> no (D1)"),
-    ("classify", S_CONST, "LIM = 7", 0, "const target -> no (D1)"),
+    ("classify", S_CONST, "LIM = 7", 0, "const target -> E2009"),
     ("classify", S_STD, "vec_new = 5", 0, "std export target -> no (D3)"),
     ("classify", S_PRELUDE_T, "Some = 5", 0, "prelude target -> no (D1)"),
     ("classify", S_BYTES, "bytes", 0, "bytes target -> E2009 (NO bytes accept)"),
@@ -466,15 +448,9 @@ CASES = [
     ("classify", S_COMPOUND_OK, "k +=", 0, "compound += bound -> no (D2)"),
     ("classify", S_SHL, "zz", 0, "compound <<= undefined -> E2009"),
     ("classify", S_AMP_OK, "b &=", 0, "compound &= bound -> no (D2)"),
-    # deferred-column class (Finding 2, 2026-07-24): live places the arm-body
-    # assign's E2009 at the arm-PATTERN column, not the l-value token, so the
-    # positional port declines at the l-value (fail-closed, matches live's
-    # exact-column silence). arm_defer asserts got==-3 AND live has no E2009 at
-    # the exact l-value column. See the `deferred:` marker in main.mind.
-    ("arm_defer", S_ARM, "zz", 0,
-     "arm-body assign: port declines at l-value; live E2009 at arm-pattern col (deferred)"),
-    ("arm_defer", S_ARM_BINDER, "n = 5", 0,
-     "arm binder (bound n) assign: port declines at l-value; no error at l-value"),
+    # An assignment that is the whole body of a match arm: the port reports at the name, as
+    # docs/errors.md says. Live has the same code at the pattern of the arm (a known
+    # difference, NOTE 2); live_verdict finds it by the line and the name.
     ("classify", S_IN, "in =", 0, "`in` target (NOT a stmt kw) -> E2009"),
     ("classify", S_AS, "as =", 0, "`as` target (NOT a stmt kw) -> E2009"),
     ("classify", S_MUT, "mut =", 0, "`mut` target (NOT a stmt kw) -> E2009"),
@@ -501,7 +477,9 @@ CASES = [
     ("decline", S_PAT_BINDER, "n =>", 0, "match-pattern binder (`=>` tail)"),
     ("decline", S_FIELD_OK, "x = 5", 0, "field assign member via receiver"),
     ("decline", S_QUAL_SPACED, "Foo ::", 0, "spaced `::` (parse error)"),
-]
+] + e2002.table_cases("undeclared_assign")
+
+ARM_FORM = {"if", "match", "region", "break", "continue", "return"}
 
 # ── leg 2: the E2009 RESOLUTION UNION, recomputed independently ─────────────
 # ZERO position/shape guards here — this leg NEVER replicates
@@ -528,6 +506,8 @@ def resolution_verdict(src, pos, std_set):
         return 0
     if sv != 0:
         return -99  # the D2 mirror could not reach the position — fail loud
+    if name in re.findall(r"\bconst\s+([A-Za-z_]\w*)", re.sub(r"//[^\n]*", "", src)):
+        return 1  # a constant does not change
     if name in PRELUDE:
         return 0
     if name in collect_decl_names(src):
@@ -582,20 +562,6 @@ def live_verdict(mindc, src, pos, workdir, idx):
         if co == col:
             return 1
         if name is not None and nm == name:
-            return 1
-    return 0
-
-
-def live_e2009_exact_col(mindc, src, pos, workdir, idx):
-    """1 iff live emits E2009 at the EXACT (line, col) of pos — no name
-    fallback. Used for the arm-body-assign deferred-column class: live places
-    the arm-body assign's E2009 at the arm-PATTERN column, so the l-value
-    position is exactly silent (see the `deferred:` marker in main.mind /
-    tc_is_undeclared_assign)."""
-    line = src.count("\n", 0, pos) + 1
-    col = pos - (src.rfind("\n", 0, pos) + 1) + 1
-    for ln, co, code, _nm in live_diags(mindc, src, workdir, idx):
-        if code == "E2009" and ln == line and co == col:
             return 1
     return 0
 
@@ -697,18 +663,6 @@ def main():
                 exp = resolution_verdict(src, pos, std_set)
                 ok = got == exp == live
                 exp_s = str(exp)
-            elif mode == "arm_defer":
-                # deferred-column: live emits the arm-body-assign E2009 at the
-                # arm-PATTERN column, so the l-value position is exactly silent
-                # and the positional port declines there (fail-closed). Assert
-                # the decline AND that live has no E2009 at the exact l-value
-                # column (the deferred gap is that live's real diagnostic lands
-                # at the pattern column, which this l-value-keyed rule does not
-                # surface — see main.mind `deferred:` marker).
-                exp = -3
-                live_exact = live_e2009_exact_col(mindc, src, pos, workdir, idx)
-                ok = got == -3 and live_exact == 0
-                exp_s = "d-3(arm-col-defer)"
             else:  # decline — allowed ONLY where live-E2009 does not fire
                 exp = -3
                 ok = got == -3 and live == 0
@@ -779,6 +733,24 @@ def main():
             print("FAIL: kw-matrix vacuous (live fired < 6 cells)")
             sys.exit(1)
 
+        # The whole body of an arm: each word is a name there but the ones that open a
+        # form (ARM_FORM) and the literals. The programs are testdata/native_names/ARM_TARGETS.tsv.
+        with open(os.path.join(HERE, "testdata", "native_names", "ARM_TARGETS.tsv")) as f:
+            arms = [ln.rstrip("\n").split("\t") for ln in f if ln[0] != "#"]
+        cells = 0
+        for (row, want, text), kw in ((a, k) for a in arms for k in KW_ALL):
+            src, name = text.replace("\\n", "\n").replace("@", kw), f"arm_{row}_{kw}"
+            form = kw in ARM_FORM | {"true", "false"}
+            ok = live_parses(src, name) != form
+            for m in re.finditer(rf"(?<==> ){kw}(::a)? ?=[^>]", src):
+                got = mind_verdict(src, m.start())
+                live = live_verdict(mindc, src, m.start(), workdir, name)
+                ok = ok and (got == live == int(want) or form and (got != 1 or bool(m[1])))
+                cells += 1
+            fails += not ok
+            check(ok, f"arm body target `{kw}` [{row}]")
+        total, live_checked = total + cells, live_checked + cells
+
         # Bound `else` suppression: `let mut else = 5` binds the keyword
         # name (contextual); the assign then resolves CLEAN — the port must
         # answer 0 through the tc_sf_kw_bindable D2 walk.
@@ -796,14 +768,12 @@ def main():
                   f"(want 0/0)")
         print("  ok  bound `else` assign target resolves")
 
-        # ── tensor-headed dotted targets (name-FOLD boundary, live-probed):
-        # a byte-adjacent tensor.seg[.seg]* chain folds into ONE Assign name
-        # → E2009 fires; string.x stays a FieldAssign (receiver E2002, never
-        # E2009); String.x is the static-type exception (clean).
+        # ── dotted targets: a field of the head, so the head is a value use
+        # (E2002) and never an E2009; String.x is the static-type exception.
         TENSOR_CASES = [
-            ("tensor.add = 2", "tensor", 1),
-            ("tensor.a.b = 2", "tensor", 1),
-            ("tensor.add += 2", "tensor", 1),
+            ("tensor.add = 2", "tensor", 0),
+            ("tensor.a.b = 2", "tensor", 0),
+            ("tensor.add += 2", "tensor", 0),
             ("string.x = 2", "string", 0),
             ("String.x = 2", "String", 0),
         ]
@@ -829,7 +799,7 @@ def main():
 
     print(f"undeclared_assign: cases={total} positives={positives} "
           f"negatives={negatives} live_checked={live_checked} fails={fails}")
-    if positives < 10 or negatives < 10 or live_checked < 40:
+    if positives < 10 or negatives < 10 or live_checked < 40 or cells < 280:
         print("FAIL: vacuous corpus")
         sys.exit(1)
     if fails:

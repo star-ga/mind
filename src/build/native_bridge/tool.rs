@@ -7,7 +7,8 @@
 //! The native image of a tool is embedded, as the compiler seeds are. A file of it in a folder
 //! starts only when its size and SHA-256 equal its row in `tools/mind/MANIFEST.txt`. The request goes to
 //! stdin and the answer comes from stdout, under the supervisor of the compiler child.
-//! Each failure is an error text; there is no fallback and no partial answer.
+//! Each failure is an error text, with no partial answer. Only `mindc fmt` then goes on, with the
+//! formatter in Rust.
 
 use super::{child, outcome, seed};
 use crate::project::toolchain_pin::native_host_gate;
@@ -16,6 +17,7 @@ use std::ffi::OsString;
 use std::time::Duration;
 
 mod command;
+pub use command::NoAnswer;
 mod image;
 use image::Image;
 
@@ -110,7 +112,7 @@ impl Tool<'_> {
 
     /// The image, when this host can run it.
     fn hosted(&self) -> Result<&[u8], String> {
-        match native_host_gate(ARCH, OS, false) {
+        match native_host_gate(ARCH, OS) {
             Some(refusal) => Err(refusal),
             None => Ok(self.image),
         }
@@ -154,7 +156,7 @@ impl Tool<'_> {
 
     /// The command of one run under the limits.
     fn limited(&self, path: &std::path::Path, args: &[OsString]) -> std::process::Command {
-        let mut cmd = std::process::Command::new(path);
+        let mut cmd = crate::project::child_env::command(path);
         cmd.args(args).env_clear();
         #[cfg(unix)]
         {

@@ -29,6 +29,9 @@ CMT27	ACCEPT	f( // a\n 1, // b\n 2 // c\n)
 CMT28	ACCEPT	x // c\n .y // d\n .z()
 CMT29	ACCEPT	a // c\n + b
 CMT30	ACCEPT	let a = b//c\n(1)
+CMT31	ACCEPT	invariant i {\n d: 5" // } "\n}
+CMT32	ACCEPT	invariant i {\n d: 5"\\} // "\nlet a = 1
+CMT33	REFUSE	invariant i {\n d: 5" } "\n}
 CR01	REFUSE	extern\rconst X: i32;
 CR02	ACCEPT	extern \t const X: i32;
 CR03	ACCEPT	extern\r"C" { }
@@ -51,7 +54,7 @@ RNG04	REFUSE	for i in 0....3 {}
 RNG05	ACCEPT	for i in 0..=3 {}
 RNG06	ACCEPT	for i in 0..=9223372036854775806 {}
 RNG07	REFUSE	for i in 0..=9223372036854775807 {}
-RNG08	ACCEPT	for i in 0..=18446744073709551615 {}
+RNG08	REFUSE	for i in 0..=18446744073709551615 {}
 RNG09	ACCEPT	for i in 0..=-1 {}
 RNG10	ACCEPT	for i in 0..=-5 {}
 RNG11	ACCEPT	for i in 0..=-9223372036854775806 {}
@@ -62,10 +65,14 @@ RNG15	REFUSE	for i in 0..=5u8 {}
 RNG16	REFUSE	for i in 0..=n {}
 RNG17	ACCEPT	for i in 0..n + 1 {}
 RNG18	ACCEPT	for x in xs {}
-RNG19	ACCEPT	for x in S {} {}
+RNG19	REFUSE	for x in S {} {}
 RNG20	ACCEPT	x[1..2]
 RNG21	REFUSE	x[1..]
 RNG22	REFUSE	x[1..=2]
+RNG23	ACCEPT	for i in 0..=18446744073709551614 {}
+RNG24	ACCEPT	for i in 0..=18446744073709551610 {}
+RNG25	ACCEPT	for i in 0..=-9223372036854775808 {}
+RNG26	REFUSE	for i in 0..=-18446744073709551615 {}
 TYP01	ACCEPT	let t: tensor<F32[2]> = 1
 TYP02	ACCEPT	let t: Tensor<BF16,[2]> = 1
 TYP03	ACCEPT	let t: tensor<Bf16[2]> = 1
@@ -101,7 +108,7 @@ NUM09	ACCEPT	1_000_
 NUM10	ACCEPT	1__0
 NUM11	ACCEPT	1.5e+3
 NUM12	REFUSE	1e
-NUM13	ACCEPT	1.e3
+NUM13	REFUSE	1.e3
 NUM14	REFUSE	1..2
 NUM15	ACCEPT	5u8x
 NUM16	ACCEPT	5f64
@@ -142,12 +149,12 @@ OP23	REFUSE	a = b = c
 OP24	REFUSE	match x { 1 => y += 1 }
 BLK01	ACCEPT	if a {} else if b {} else {}
 BLK02	ACCEPT	if a { if b {} else {} }
-BLK03	ACCEPT	if S {} {}
+BLK03	REFUSE	if S {} {}
 BLK04	ACCEPT	if (S {}) {}
 BLK05	ACCEPT	if S { a: 1 } {}
-BLK06	REFUSE	if x.f(S {}) {}
+BLK06	ACCEPT	if x.f(S {}) {}
 BLK07	ACCEPT	if f(S {}) {}
-BLK08	REFUSE	if [S {}] {}
+BLK08	ACCEPT	if [S {}] {}
 BLK09	ACCEPT	if tensor.sum(S {}) {}
 BLK10	ACCEPT	{a}
 BLK11	ACCEPT	{a,}
@@ -205,3 +212,179 @@ BYT03	ACCEPT	let a = "\xf0\x9f\x98\x80"
 BYT04	REFUSE	let a = 1\x00
 BYT05	REFUSE	let a = "\xff"
 BYT06	REFUSE	let a = '\xc0\x80'
+FLT01	ACCEPT	let a = [8.3_05, 1_0.0_5]
+FLT02	ACCEPT	let a = (1.5e1_0, 2.5e-0_1, 1e1_0)
+FLT03	REFUSE	let a = [8.3__05]
+FLT04	REFUSE	let a = [8.3_]
+FLT05	REFUSE	let a = [1.0e_5]
+FLT06	REFUSE	let a = [1.0e5_]
+FLT07	REFUSE	let a = [1.0e-_5]
+BRC01	ACCEPT	let a = { if c { 1 } else { 2 }, 5 }
+BRC02	ACCEPT	let a = { if c { 1 } else { 2 }: 5 }
+BRC03	ACCEPT	let a = { region { 1 }, 5 }
+BRC04	ACCEPT	let a = { print, 5 }
+BRC05	ACCEPT	let a = { print: 5 }
+BRC06	ACCEPT	let a = { if c { f(); } let y: i64 = 3; y }
+BRC07	ACCEPT	let a = { print(x)\n let y: i64 = 3; y }
+BRC08	ACCEPT	let a = { ''', 5 }
+BRC09	ACCEPT	let a = { if c { 1 } else { 2 } + 1 }
+BRC10	ACCEPT	let a = { if c { f(); } (x) }
+BRC11	ACCEPT	let a = { loop, 5 }
+BRC12	ACCEPT	let a = { let t = 1; { t + 1 } }
+BRC13	ACCEPT	let a = { let t = 1; { t + 1, } }
+BRC14	ACCEPT	let a = { match P { x: 5 } { _ => 3 }, 4 }
+BRC15	ACCEPT	let a = { match if c { 1 } else { 2 } { 1 => 7, _ => 8 }, 4 }
+BRC16	ACCEPT	let a = { if { b } { 7 } else { 8 }, 4 }
+BRC17	ACCEPT	let a = { type as i64, 4 }
+BRC18	ACCEPT	let a = { module as i64: 40, type as i64: 2 }
+BRC19	ACCEPT	let a = { loop - 1, 4 }
+BRC20	ACCEPT	let a = { assert(3), 4 }
+BRC21	ACCEPT	let a = { return - 1 }
+BRC22	ACCEPT	let a = { x\n y }
+BRC23	ACCEPT	let a = { { let q = 7; q } }
+BRC24	ACCEPT	let a = { { let q = 7; q }, }
+BRC25	ACCEPT	let a = { g({ let q = 7; q }) }
+BRC26	ACCEPT	let a = { 1 + { let q = 7; q } }
+BRC27	ACCEPT	let a = { let n = 4; { map<i64, i64>.new() } }
+BRC28	ACCEPT	let a = { let n = 4; { map<i64, i64>.new(), } }
+BRC29	ACCEPT	let a = { { b } { c } }
+BRC30	REFUSE	let a = { 1: 2, 3 }
+BRC31	REFUSE	let a = { 1, 2: 3 }
+BRC32	REFUSE	for i in 0..{ 3 } {}
+BRC33	REFUSE	for i in 0..{ 3, } + 1 {}
+BRC34	REFUSE	for i in ({ 3 }) as i64..5 {}
+BRC35	REFUSE	for i in 0..-{ 3 } {}
+BRC36	ACCEPT	for i in 0..map_len({ 3 }) {}
+BRC37	ACCEPT	for x in { 3 } {}
+BRC38	ACCEPT	let a = { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { a; } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } }
+BRC39	ACCEPT	let a = { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { { a } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } }
+BRC40	ACCEPT	fn f() -> i64 { let b: i64 = {\n match c { 1 => 4, _ => 0 }\n -a\n }; b }
+BRC41	ACCEPT	fn f() -> i64 { let b: i64 = {\n if c > 0 { a = 4; }\n -a\n }; b }
+HED01	ACCEPT	fn f() { if E { }.k() == 7 { } }
+HED02	ACCEPT	fn f() { while 7 == E {}.k() { } }
+HED03	ACCEPT	fn f() { for j in 0..E { }.k() { } }
+HED04	ACCEPT	fn f() { if e == E { } == t { } }
+HED05	ACCEPT	fn f() { if t && e == E { } && n == 1 { } }
+HED06	ACCEPT	fn f() { match E { } { _ => 5 } }
+HED07	REFUSE	fn f() { if b { } { g(); } }
+HED08	REFUSE	fn f() { if b { } -n }
+HED09	ACCEPT	fn f() { if c == C::Red { } }
+HED10	ACCEPT	fn f() { if c == C::Red { } else { g(); } }
+HED11	REFUSE	fn f() { if c == C::Red { } { g(); } }
+HED12	ACCEPT	fn f() { if c == C::Red { } && n == 1 { g(); } }
+HED13	ACCEPT	enum C { Red } fn f() { if c == C.Red { } && n == 1 { g(); } }
+HED14	ACCEPT	fn f() { match C::Red { } { _ => 5 } }
+HED15	ACCEPT	fn f() { if c == (C::Red { }) && n == 1 { g(); } }
+HED16	REFUSE	fn f() { if E { }.k() == 7 }
+HED17	ACCEPT	fn f() { if b.k(E { }) == 5 { g(); } while s.t.m(1, E { }) == 5 { g(); } match b.k(E { }) { _ => 5 } }
+HED18	ACCEPT	fn f() { if W { e: E { }, n: 5 }.n == 5 { g(); } if a[E { }.i()] == 5 { g(); } if len(a[E { }..E { }]) == 5 { g(); } }
+HED19	ACCEPT	fn f() { for x in [E { }, E { }] { g(x); } if [E { }.k()] == a { g(); } }
+HED20	ACCEPT	fn f() { if match n { 3 => E { }, _ if n == E { } => E { } }.k() == 7 { g(); } }
+HED21	ACCEPT	fn f() { if match n { _ => E { } } == E { } h() }
+HED22	ACCEPT	fn f() { if g(E { }) { } if a[E { }] { } if (E { }) == e { } }
+HED23	ACCEPT	fn f() { if e == E { } && t { } while E { } == e { } for i in 0..E { }.k() { } }
+HED24	ACCEPT	fn f() { match E { } { _ => 5 } }
+HED25	REFUSE	fn f() { if e == E { } { g(); } }
+HED26	REFUSE	fn f() { while E { } { g(); } }
+HED27	REFUSE	fn f() { for i in 0..E { } { 1, 2 } }
+HED28	ACCEPT	fn f() { if e == E { } g(); while E { } g(); for i in 0..E { } }
+HED29	ACCEPT	fn f() { if (E) { } { g(); } while (E) { } { g(); } for i in 0..(E) { } { 1, 2 } }
+HED30	REFUSE	fn f() { if e == E\n{ } && t { } while E\n{ }\n== e { } for i in 0..E\n{ }.k() { } }
+HED31	REFUSE	fn f() { match E\n{ }\n{ _ => 5 } }
+HED32	ACCEPT	fn f() { if e == E\n{ }\n{ g(); } }
+HED33	ACCEPT	fn f() { while E\n{ }\n{ g(); } }
+HED34	ACCEPT	fn f() { for i in 0..E\n{ }\n{ 1, 2 } }
+HED35	ACCEPT	fn f() { if e == E\n{ } g(); while E\n{ }\ng(); for i in 0..E\n{ } }
+HED36	ACCEPT	fn f() { if (E)\n{ }\n{ g(); } while (E)\n{ }\n{ g(); } for i in 0..(E)\n{ }\n{ 1, 2 } }
+HED37	ACCEPT	import m;\nfn f() { if g(m.R { }) { } if a[m.R { }] { } if (m.R { }) == e { } }
+HED38	ACCEPT	import m;\nfn f() { if e == m.R { } && t { } while m.R { } == e { } for i in 0..m.R { }.k() { } }
+HED39	ACCEPT	import m;\nfn f() { match m.R { } { _ => 5 } }
+HED40	REFUSE	import m;\nfn f() { if e == m.R { } { g(); } }
+HED41	REFUSE	import m;\nfn f() { while m.R { } { g(); } }
+HED42	REFUSE	import m;\nfn f() { for i in 0..m.R { } { 1, 2 } }
+HED43	ACCEPT	import m;\nfn f() { if e == m.R { } g(); while m.R { } g(); for i in 0..m.R { } }
+HED44	ACCEPT	import m;\nfn f() { if (m.R) { } { g(); } while (m.R) { } { g(); } for i in 0..(m.R) { } { 1, 2 } }
+HED45	REFUSE	import m;\nfn f() { if e == m.R\n{ } && t { } while m.R\n{ }\n== e { } for i in 0..m.R\n{ }.k() { } }
+HED46	REFUSE	import m;\nfn f() { match m.R\n{ }\n{ _ => 5 } }
+HED47	ACCEPT	import m;\nfn f() { if e == m.R\n{ }\n{ g(); } }
+HED48	ACCEPT	import m;\nfn f() { while m.R\n{ }\n{ g(); } }
+HED49	ACCEPT	import m;\nfn f() { for i in 0..m.R\n{ }\n{ 1, 2 } }
+HED50	ACCEPT	import m;\nfn f() { if e == m.R\n{ } g(); while m.R\n{ }\ng(); for i in 0..m.R\n{ } }
+HED51	ACCEPT	import m;\nfn f() { if (m.R)\n{ }\n{ g(); } while (m.R)\n{ }\n{ g(); } for i in 0..(m.R)\n{ }\n{ 1, 2 } }
+HED52	ACCEPT	enum C { Red, Blue }\nfn f() { if g(C.Blue { }) { } if a[C.Blue { }] { } if (C.Blue { }) == e { } }
+HED53	ACCEPT	enum C { Red, Blue }\nfn f() { if e == C.Blue { } && t { } while C.Blue { } == e { } for i in 0..C.Blue { }.k() { } }
+HED54	ACCEPT	enum C { Red, Blue }\nfn f() { match C.Blue { } { _ => 5 } }
+HED55	REFUSE	enum C { Red, Blue }\nfn f() { if e == C.Blue { } { g(); } }
+HED56	REFUSE	enum C { Red, Blue }\nfn f() { while C.Blue { } { g(); } }
+HED57	REFUSE	enum C { Red, Blue }\nfn f() { for i in 0..C.Blue { } { 1, 2 } }
+HED58	ACCEPT	enum C { Red, Blue }\nfn f() { if e == C.Blue { } g(); while C.Blue { } g(); for i in 0..C.Blue { } }
+HED59	ACCEPT	enum C { Red, Blue }\nfn f() { if (C.Blue) { } { g(); } while (C.Blue) { } { g(); } for i in 0..(C.Blue) { } { 1, 2 } }
+HED60	REFUSE	enum C { Red, Blue }\nfn f() { if e == C.Blue\n{ } && t { } while C.Blue\n{ }\n== e { } for i in 0..C.Blue\n{ }.k() { } }
+HED61	REFUSE	enum C { Red, Blue }\nfn f() { match C.Blue\n{ }\n{ _ => 5 } }
+HED62	ACCEPT	enum C { Red, Blue }\nfn f() { if e == C.Blue\n{ }\n{ g(); } }
+HED63	ACCEPT	enum C { Red, Blue }\nfn f() { while C.Blue\n{ }\n{ g(); } }
+HED64	ACCEPT	enum C { Red, Blue }\nfn f() { for i in 0..C.Blue\n{ }\n{ 1, 2 } }
+HED65	ACCEPT	enum C { Red, Blue }\nfn f() { if e == C.Blue\n{ } g(); while C.Blue\n{ }\ng(); for i in 0..C.Blue\n{ } }
+HED66	ACCEPT	enum C { Red, Blue }\nfn f() { if (C.Blue)\n{ }\n{ g(); } while (C.Blue)\n{ }\n{ g(); } for i in 0..(C.Blue)\n{ }\n{ 1, 2 } }
+HED67	ACCEPT	import m;\nfn f() { if g(m::R { }) { } if a[m::R { }] { } if (m::R { }) == e { } }
+HED68	ACCEPT	import m;\nfn f() { if e == m::R { } && t { } while m::R { } == e { } for i in 0..m::R { }.k() { } }
+HED69	ACCEPT	import m;\nfn f() { match m::R { } { _ => 5 } }
+HED70	REFUSE	import m;\nfn f() { if e == m::R { } { g(); } }
+HED71	REFUSE	import m;\nfn f() { while m::R { } { g(); } }
+HED72	REFUSE	import m;\nfn f() { for i in 0..m::R { } { 1, 2 } }
+HED73	ACCEPT	import m;\nfn f() { if e == m::R { } g(); while m::R { } g(); for i in 0..m::R { } }
+HED74	ACCEPT	import m;\nfn f() { if (m::R) { } { g(); } while (m::R) { } { g(); } for i in 0..(m::R) { } { 1, 2 } }
+HED75	REFUSE	import m;\nfn f() { if e == m::R\n{ } && t { } while m::R\n{ }\n== e { } for i in 0..m::R\n{ }.k() { } }
+HED76	REFUSE	import m;\nfn f() { match m::R\n{ }\n{ _ => 5 } }
+HED77	ACCEPT	import m;\nfn f() { if e == m::R\n{ }\n{ g(); } }
+HED78	ACCEPT	import m;\nfn f() { while m::R\n{ }\n{ g(); } }
+HED79	ACCEPT	import m;\nfn f() { for i in 0..m::R\n{ }\n{ 1, 2 } }
+HED80	ACCEPT	import m;\nfn f() { if e == m::R\n{ } g(); while m::R\n{ }\ng(); for i in 0..m::R\n{ } }
+HED81	ACCEPT	import m;\nfn f() { if (m::R)\n{ }\n{ g(); } while (m::R)\n{ }\n{ g(); } for i in 0..(m::R)\n{ }\n{ 1, 2 } }
+HED82	ACCEPT	fn f() { if g(C::Blue { }) { } if a[C::Blue { }] { } if (C::Blue { }) == e { } }
+HED83	ACCEPT	fn f() { if e == C::Blue { } && t { } while C::Blue { } == e { } for i in 0..C::Blue { }.k() { } }
+HED84	ACCEPT	fn f() { match C::Blue { } { _ => 5 } }
+HED85	REFUSE	fn f() { if e == C::Blue { } { g(); } }
+HED86	REFUSE	fn f() { while C::Blue { } { g(); } }
+HED87	REFUSE	fn f() { for i in 0..C::Blue { } { 1, 2 } }
+HED88	ACCEPT	fn f() { if e == C::Blue { } g(); while C::Blue { } g(); for i in 0..C::Blue { } }
+HED89	ACCEPT	fn f() { if (C::Blue) { } { g(); } while (C::Blue) { } { g(); } for i in 0..(C::Blue) { } { 1, 2 } }
+HED90	REFUSE	fn f() { if e == C::Blue\n{ } && t { } while C::Blue\n{ }\n== e { } for i in 0..C::Blue\n{ }.k() { } }
+HED91	REFUSE	fn f() { match C::Blue\n{ }\n{ _ => 5 } }
+HED92	ACCEPT	fn f() { if e == C::Blue\n{ }\n{ g(); } }
+HED93	ACCEPT	fn f() { while C::Blue\n{ }\n{ g(); } }
+HED94	ACCEPT	fn f() { for i in 0..C::Blue\n{ }\n{ 1, 2 } }
+HED95	ACCEPT	fn f() { if e == C::Blue\n{ } g(); while C::Blue\n{ }\ng(); for i in 0..C::Blue\n{ } }
+HED96	ACCEPT	fn f() { if (C::Blue)\n{ }\n{ g(); } while (C::Blue)\n{ }\n{ g(); } for i in 0..(C::Blue)\n{ }\n{ 1, 2 } }
+HED97	ACCEPT	fn f() { if E { } != e { } if E { } || t { } if E { } as i64 { } if E { } < e { } if E { } > e { } }
+HED98	ACCEPT	fn f() { if E { } + 1 > 0 { } if E { } / 2 == 0 { } if E { } % 2 == 0 { } if E { } ^ 2 == 0 { } }
+HED99	REFUSE	fn f() { if E { } * 2 == 0 { } }
+HED100	REFUSE	fn f() { if a { } else if b { } { g(); } }
+HED101	ACCEPT	fn f() { if b { }; { g(); } while true { } { g(); } if b.k() { } { g(); } }
+HED102	ACCEPT	fn f() { if grad(E { }, wrt = [a]) == 1 { } if tensor.dot(E { }, E { }) == 1 { } if tensor.matmul(E { }, E { }) == 1 { } if tensor.relu(E { }) == 1 { } }
+HED103	REFUSE	fn f() { for i in 0..c || { 1 } { } }
+HED104	REFUSE	fn f() { for i in 0..{ 1 } && a { } }
+HED105	REFUSE	fn f() { for i in { 1, } && a..4 { } }
+HED106	REFUSE	fn f() { if E { } - 1 > 0 { g(); } }
+HED107	ACCEPT	fn f() { while m.R\n{ }\n& 1 == 0 { g(); } }
+HED108	REFUSE	fn f() { if e == C::Blue { } [0] { g(); } }
+HED109	REFUSE	fn f() { match E { } - 1 { _ => 5 } }
+HED110	ACCEPT	fn f() { if E { }; -1; if E { }; [0]; if (E) { } - 1 }
+HED111	REFUSE	fn f() { match E { } * 2 { } }
+HED112	REFUSE	fn f() { match m.R { } | 1 { } }
+HED113	REFUSE	fn f() { match C::Blue { } @ e { } }
+TRY001	ACCEPT	type R = Result<i64, i64>; fn f() -> R { let v = g()?; Ok(v) }
+TRY002	ACCEPT	type R = Option<i64>; type S = R; fn f() -> S { let v = g()?; Some(v) }
+TRY003	REFUSE	type R = i64; fn f() -> R { g()? }
+TRY004	ACCEPT	invariant i { ok(x: i64): Option<i64> { let v = g(x)?; Some(v) } }
+TRY005	REFUSE	invariant i { ok(x: i64): i64 { g(x)? } }
+EOL001	ACCEPT	fn f() { a[\n 1\n ] }
+EOL002	ACCEPT	fn f() { a[\n 1 ..\n 3\n ] }
+PNT01	ACCEPT	let z = 1./4.0
+PNT02	REFUSE	let z = 1.e3
+PNT03	ACCEPT	let z = 1 ./ x
+PNT04	ACCEPT	let z = a ./ b
+PNT05	ACCEPT	let z = 6./2
+PNT06	ACCEPT	let z = 12./a
+PNT07	ACCEPT	let z = 1./ 4e0
+PNT08	ACCEPT	let z = 6.*2

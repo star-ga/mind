@@ -1,0 +1,79 @@
+// tools/three_way/tw_shell.mind — starts a command, waits for it, and the files of a folder.
+//
+// Part of the three-way check; main.mind is the entry.
+
+import std.process;
+import tw_mem;
+
+pub fn tw_start(command: i64) -> i64 {
+    let argv: i64 = tw_words(2);
+    tw_sw(argv, 0, tw_z(tw_lit("-c")));
+    tw_sw(argv, 1, tw_z(command));
+    return spawn(tw_z(tw_lit("/bin/sh")), argv, 2);
+}
+
+// The exit status of the child; 128 + N for a signal N, 125 when it never ran.
+pub fn tw_end(child: i64) -> i64 {
+    if child_pid(child) <= 0 {
+        return 125;
+    }
+    let s: i64 = wait(child);
+    if exit_error(s) != 0 {
+        return 125;
+    }
+    if exit_signal(s) != 0 {
+        return 128 + exit_signal(s);
+    }
+    return exit_code(s);
+}
+
+pub fn tw_sh(command: i64) -> i64 {
+    return tw_end(tw_start(command));
+}
+
+// A status that says nothing about the program: the time limit, a kill, a lost machine.
+pub fn tw_not_run(status: i64) -> i64 {
+    if status == 124 {
+        return 1;
+    }
+    if status == 137 {
+        return 1;
+    }
+    if status == 97 {
+        return 1;
+    }
+    if status == 125 {
+        return 1;
+    }
+    return 0;
+}
+
+// `cd FOLDER && timeout SECONDS`
+pub fn tw_in(folder: i64, seconds: i64) -> i64 {
+    let c: i64 = tw_lit("cd '");
+    tw_putb(c, folder);
+    tw_put(c, "' && timeout -k 3 ");
+    tw_putn(c, seconds);
+    tw_put(c, " ");
+    return c;
+}
+
+pub fn tw_file(folder: i64, name: String) -> i64 {
+    let p: i64 = tw_of(tw_w(folder, 0), tw_w(folder, 1));
+    tw_put(p, "/");
+    return tw_put(p, name);
+}
+
+pub fn tw_write(folder: i64, name: String, b: i64) -> i64 {
+    if tw_save(tw_file(folder, name), b) == 1 {
+        return 0;
+    }
+    tw_say("three_way: a file of the work folder cannot be written\n");
+    return 1;
+}
+
+pub fn tw_manifest(entry: String) -> i64 {
+    let b: i64 = tw_lit("[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"");
+    tw_put(b, entry);
+    return tw_put(b, "\"\n");
+}

@@ -15,18 +15,32 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 #[cfg(feature = "cross-module-imports")]
-use crate::ast::TypeAnn;
+use crate::{ast::TypeAnn, eval::int_types::Numbers};
 
 #[cfg(feature = "cross-module-imports")]
 mod alias_closure;
 #[cfg(feature = "cross-module-imports")]
+mod built_in_names;
+#[cfg(feature = "cross-module-imports")]
 mod canonical_types;
+#[cfg(feature = "cross-module-imports")]
+mod exported;
+#[cfg(feature = "cross-module-imports")]
+mod table_entries;
+#[cfg(feature = "cross-module-imports")]
+mod variant_problem;
 #[cfg(feature = "cross-module-imports")]
 use alias_closure::resolve_qualified_alias_target;
 #[cfg(feature = "cross-module-imports")]
+pub(crate) use alias_closure::writes_type;
+#[cfg(feature = "cross-module-imports")]
 pub(crate) use canonical_types::{
-    canonical_type_from, canonical_type_here, imported_const_declared_types,
+    canonical_type_from, canonical_type_here, const_type_entries, declared_behind,
+    declaring_module, each_const_type, enum_here, hidden_number_in, import_named,
+    imported_const_declared_types, type_of_owner,
 };
+#[cfg(feature = "cross-module-imports")]
+pub(crate) use variant_problem::BareVariantProblem;
 
 #[cfg(feature = "cross-module-imports")]
 #[derive(Clone, Debug, Default)]
@@ -36,20 +50,32 @@ pub(crate) struct Registry {
     /// Canonical source keys for every declared enum, struct, and alias.
     declared_types: BTreeSet<String>,
     /// Canonical source type keys that may be named outside their owner.
-    exported_types: BTreeSet<String>,
+    exported_types: exported::ExportedTypes,
     /// Canonical source alias key -> target resolved within that source owner.
     alias_targets: BTreeMap<String, TypeAnn>,
     /// Canonical source alias key -> target as its owner wrote it, read by `denotation`.
     alias_written: BTreeMap<String, TypeAnn>,
+    /// The last part of each key of `alias_written`: any other name is no alias.
+    alias_names: BTreeSet<String>,
     /// Module path -> its resolved import paths, for reading a type in its owner's scope.
     pub(crate) module_imports: BTreeMap<String, Vec<String>>,
-    /// `owner.NAME` -> the declared type of that module-level constant.
+    /// `owner.NAME` -> the declared type of that module-level constant; `owner.f()` -> the
+    /// result of a C function that `owner` declares.
     const_types: BTreeMap<String, TypeAnn>,
+    /// `owner.T` for each type parameter of a function of the module.
+    type_params: BTreeSet<String>,
+    /// The last part of each key of `type_params`: any other name is no type parameter.
+    param_names: BTreeSet<String>,
+    /// `owner.T` where the module writes such a name as a type outside of its function.
+    written_types: BTreeSet<String>,
+    /// `owner.Result` or `owner.Option` where the module writes the built-in one (`built_in_names`).
+    built_in_sums: BTreeSet<String>,
     pub(crate) variant_tags: BTreeMap<String, i64>,
     pub(crate) payload_types: BTreeMap<String, Vec<TypeAnn>>,
     pub(crate) slots: BTreeMap<String, usize>,
     pub(crate) boxed: BTreeSet<String>,
     pub(crate) struct_field_names: BTreeMap<String, Vec<String>>,
+    pub(crate) numbers: Numbers,
 }
 
 #[cfg(feature = "cross-module-imports")]
@@ -111,22 +137,7 @@ impl Registry {
         type_name: &str,
         imports: &[String],
     ) -> Option<String> {
-        let mut hits = BTreeSet::new();
-        for import in imports {
-            if !qualifier_matches(qualifier, &canonical_module(import)) {
-                continue;
-            }
-            let terminal = import.rsplit('.').next().unwrap_or(import);
-            for source in &self.exported_types {
-                let Some((owner, name)) = source.rsplit_once('.') else {
-                    continue;
-                };
-                if name == type_name && qualifier_matches(terminal, owner) {
-                    hits.insert(source.clone());
-                }
-            }
-        }
-        (hits.len() == 1).then(|| hits.into_iter().next()).flatten()
+        self.exported_types.of_import(qualifier, type_name, imports)
     }
 
     pub(crate) fn resolve_variant_in(
@@ -170,7 +181,11 @@ impl Registry {
     /// the number of distinct denoted types (0, or 2 and more) otherwise.
     /// `bare_visible` and `bare_type_is_ambiguous` count the same
     /// `bare_denotations`, so all three agree on ambiguity.
-    fn imported_enum_key(&self, name: &str, imports: &[String]) -> Result<Option<String>, usize> {
+    pub(crate) fn imported_enum_key(
+        &self,
+        name: &str,
+        imports: &[String],
+    ) -> Result<Option<String>, usize> {
         let denoted = self.bare_denotations(name, imports);
         match denoted.first() {
             Some(key) if denoted.len() == 1 => Ok(self.is_canonical_type(key).then(|| key.clone())),
@@ -178,38 +193,42 @@ impl Registry {
         }
     }
 
-    /// Why a bare-headed `Enum::Variant` path that names ANOTHER module's enum
-    /// cannot be lowered, or `None` when it resolves or names no project enum.
-    /// `declared_locally` is true when the writing module declares a type of
-    /// that name (lexical precedence; checked by the resolver instead). Lets
-    /// the checker refuse with a located diagnostic where lowering would
-    /// otherwise stop at its fail-closed panic.
-    pub(crate) fn bare_variant_problem(
+    /// The number of payload parts of `variant` of the enum `head`: a bare name as `imports` give
+    /// it, or the key that the parser wrote for a qualified path. `None` for a name that gives no
+    /// variant and for a variant with field names.
+    #[cfg(feature = "std-surface")]
+    pub(crate) fn payload_parts(
         &self,
-        path: &str,
+        head: &str,
+        variant: &str,
         imports: &[String],
-        declared_locally: bool,
-    ) -> Option<BareVariantProblem> {
-        let (head, variant) = path.split_once("::")?;
-        if declared_locally
-            || !is_bare_name(head)
-            || variant.contains("::")
-            || matches!(head, "Option" | "Result")
-        {
-            return None;
-        }
-        let project_enum = || {
-            self.type_keys
-                .keys()
-                .any(|source| source.rsplit_once('.').is_some_and(|(_, n)| n == head))
+    ) -> Option<usize> {
+        let owner = if is_bare_name(head) {
+            self.imported_enum_key(head, imports).ok()??
+        } else {
+            head.to_string()
         };
-        match self.imported_enum_key(head, imports) {
-            Ok(Some(key)) => (!self.variant_tags.contains_key(&format!("{key}::{variant}")))
-                .then_some(BareVariantProblem::UnknownVariant),
-            Ok(None) => None,
-            Err(0) => project_enum().then_some(BareVariantProblem::NotVisible),
-            Err(_) => project_enum().then_some(BareVariantProblem::Ambiguous),
-        }
+        self.parts_of(&format!("{owner}::{variant}"))
+    }
+
+    /// Each variant of an imported enum, by its bare name, with its number of payload parts.
+    #[cfg(feature = "std-surface")]
+    pub(crate) fn bare_payload_parts(&self, imports: &[String]) -> Vec<(String, usize)> {
+        let visible = self.visible_enum_keys(imports, None);
+        let keys = self.variant_tags.keys();
+        keys.filter_map(|key| {
+            let (owner, variant) = key.rsplit_once("::")?;
+            let parts = self.parts_of(key).filter(|_| visible.contains(owner))?;
+            Some((variant.to_string(), parts))
+        })
+        .collect()
+    }
+
+    #[cfg(feature = "std-surface")]
+    fn parts_of(&self, key: &str) -> Option<usize> {
+        let known =
+            self.variant_tags.contains_key(key) && !self.struct_field_names.contains_key(key);
+        known.then(|| self.payload_types.get(key).map_or(0, Vec::len))
     }
 
     fn bare_visible(&self, name: &str, imports: &[String], current: Option<&str>) -> bool {
@@ -269,6 +288,12 @@ impl Registry {
         imports: &[String],
         current: Option<&str>,
     ) -> Option<TypeAnn> {
+        if !self.alias_names.contains(last_part(spelling)) {
+            return None;
+        }
+        if is_bare_name(spelling) {
+            return self.bare_alias_target(spelling, imports, current);
+        }
         let source = self.type_source_in(spelling, imports, current)?;
         self.alias_targets.get(&source).cloned()
     }
@@ -299,7 +324,11 @@ impl Registry {
         })
     }
 
-    fn visible_enum_keys(&self, imports: &[String], current: Option<&str>) -> BTreeSet<String> {
+    pub(crate) fn visible_enum_keys(
+        &self,
+        imports: &[String],
+        current: Option<&str>,
+    ) -> BTreeSet<String> {
         self.type_keys
             .iter()
             .filter(|(source, _)| {
@@ -308,8 +337,7 @@ impl Registry {
                     || (self.exported_types.contains(*source)
                         && imports
                             .iter()
-                            .map(|path| canonical_module(path))
-                            .any(|import| import == owner))
+                            .any(|path| built_in_names::gives(path, source)))
             })
             .map(|(_, key)| key.clone())
             .collect()
@@ -388,24 +416,20 @@ pub(crate) fn resolve_alias_target(name: &str, imports: &[String]) -> Option<Typ
     })
 }
 
-/// A bare-headed `Enum::Variant` path that names a project enum but cannot be
-/// resolved from the module that writes it.
-#[cfg(feature = "cross-module-imports")]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum BareVariantProblem {
-    NotVisible,
-    Ambiguous,
-    UnknownVariant,
-}
-
 /// A single identifier segment: no module qualifier and no `::` path.
 #[cfg(feature = "cross-module-imports")]
 fn is_bare_name(name: &str) -> bool {
     !name.is_empty() && !name.contains('.') && !name.contains("::")
 }
 
+/// `Name` of `owner.Name`, and a bare name itself.
 #[cfg(feature = "cross-module-imports")]
-fn canonical_module(path: &str) -> String {
+fn last_part(key: &str) -> &str {
+    key.rsplit_once('.').map_or(key, |(_, name)| name)
+}
+
+#[cfg(feature = "cross-module-imports")]
+pub(crate) fn canonical_module(path: &str) -> String {
     if path == "crate" || path.starts_with("crate.") {
         path.to_string()
     } else {
@@ -414,7 +438,7 @@ fn canonical_module(path: &str) -> String {
 }
 
 #[cfg(feature = "cross-module-imports")]
-fn qualifier_matches(qualifier: &str, canonical: &str) -> bool {
+pub(crate) fn qualifier_matches(qualifier: &str, canonical: &str) -> bool {
     qualifier == canonical
         || canonical
             .strip_prefix("crate.")
@@ -428,7 +452,7 @@ fn qualifier_matches(qualifier: &str, canonical: &str) -> bool {
 pub(crate) struct ParseScope {
     names: Vec<String>,
     #[cfg(feature = "cross-module-imports")]
-    registry: Registry,
+    registry: std::sync::Arc<Registry>,
     #[cfg(feature = "cross-module-imports")]
     current: Option<String>,
 }
@@ -442,6 +466,10 @@ impl ParseScope {
             #[cfg(feature = "cross-module-imports")]
             current: current_module_path(),
         })
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.names.is_empty()
     }
 
     pub(crate) fn is_enum_name(&self, name: &str, imports: &[String]) -> bool {
@@ -491,6 +519,24 @@ impl ParseScope {
             let _ = (enum_name, variant);
             None
         }
+    }
+
+    /// Add the variants that the project declares, for the parser's `unit_variants` pass: the
+    /// number of values and the field names. A variant of this file stays as it is.
+    pub(crate) fn add_variants(
+        &self,
+        shapes: &mut std::collections::BTreeMap<String, (usize, Vec<String>)>,
+    ) {
+        #[cfg(feature = "cross-module-imports")]
+        for key in self.registry.variant_tags.keys() {
+            let values = self.registry.payload_types.get(key).map_or(0, Vec::len);
+            let names = self.registry.struct_field_names.get(key);
+            shapes
+                .entry(key.clone())
+                .or_insert_with(|| (values, names.cloned().unwrap_or_default()));
+        }
+        #[cfg(not(feature = "cross-module-imports"))]
+        let _ = shapes;
     }
 
     pub(crate) fn resolve_variant(&self, name: &str, imports: &[String]) -> Option<String> {
@@ -612,10 +658,8 @@ pub(crate) fn rebuild(parsed: &[(String, crate::ast::Module)], enums: &mut crate
                         exported.insert(source_key);
                     }
                 }
-                crate::ast::Node::Const {
-                    name, ty: Some(ty), ..
-                } => {
-                    const_types.insert(format!("{path}.{name}"), ty.clone());
+                crate::ast::Node::ExternBlock { fns, .. } => {
+                    const_types.extend(alias_closure::foreign_results(path, fns, &aliases));
                 }
                 crate::ast::Node::EnumDef { name, .. }
                 | crate::ast::Node::StructDef { name, .. } => {
@@ -628,6 +672,7 @@ pub(crate) fn rebuild(parsed: &[(String, crate::ast::Module)], enums: &mut crate
                 _ => {}
             }
         }
+        const_types.extend(table_entries::of(path, module, &aliases));
         for decl in collect_module_enums(module) {
             by_name
                 .entry(decl.name.clone())
@@ -660,27 +705,33 @@ pub(crate) fn rebuild(parsed: &[(String, crate::ast::Module)], enums: &mut crate
     enums.slots.clear();
     enums.boxed.clear();
     enums.struct_field_names.clear();
-    enums.qualified = Registry::default();
-    enums.qualified.declared_types = declared;
-    enums.qualified.exported_types = exported;
-    enums.qualified.alias_targets = alias_targets;
-    enums.qualified.alias_written = raw_alias_targets;
-    enums.qualified.module_imports = alias_imports;
-    enums.qualified.const_types = const_types;
+    let mut registry = Registry {
+        declared_types: declared,
+        exported_types: exported.into(),
+        alias_targets,
+        ..Registry::default()
+    };
+    let bare = raw_alias_targets.keys().map(|key| last_part(key));
+    registry.alias_names = bare.map(str::to_string).collect();
+    registry.alias_written = raw_alias_targets;
+    registry.module_imports = alias_imports;
+    registry.const_types = const_types;
+    registry.note_type_params(parsed);
 
-    let shadowed = enums.qualified.shadowed_enum_names(&by_name);
+    let shadowed = registry.shadowed_enum_names(&by_name);
     for (enum_name, owners) in by_name {
         enums.names.push(enum_name.clone());
         let collision = owners.len() > 1;
-        let owner_keyed = collision || shadowed.contains(&enum_name);
+        // An enum with the name of a built-in one is no built-in one for the files that import it.
+        let built_in = matches!(enum_name.as_str(), "Option" | "Result");
+        let owner_keyed = collision || built_in || shadowed.contains(&enum_name);
         for (owner_index, (module_path, decl)) in owners.into_iter().enumerate() {
             let enum_key = if owner_keyed {
                 format!("{module_path}::{enum_name}")
             } else {
                 enum_name.clone()
             };
-            enums
-                .qualified
+            registry
                 .type_keys
                 .insert(format!("{module_path}.{enum_name}"), enum_key.clone());
             let tag_base = if collision {
@@ -688,38 +739,35 @@ pub(crate) fn rebuild(parsed: &[(String, crate::ast::Module)], enums: &mut crate
             } else {
                 0
             };
-            for (ordinal, variant) in decl.variants.iter().enumerate() {
+            let mut tags = (tag_base..).zip(&decl.variants);
+            let numbered = tags.any(|(tag, variant)| variant.number != tag)
+                && decl.variants.iter().all(|v| v.payload.is_empty());
+            for (tag, variant) in (tag_base..).zip(&decl.variants) {
                 let key = format!("{enum_key}::{}", variant.name);
-                enums
-                    .qualified
-                    .variant_tags
-                    .insert(key.clone(), tag_base + ordinal as i64);
+                registry.variant_tags.insert(key.clone(), tag);
+                if numbered {
+                    registry.numbers.insert(key.clone(), (tag, variant.number));
+                }
                 if !variant.payload.is_empty() {
-                    enums
-                        .qualified
-                        .payload_types
-                        .insert(key.clone(), variant.payload.clone());
+                    let payload = variant.payload.clone();
+                    registry.payload_types.insert(key.clone(), payload);
                 }
                 if !variant.field_names.is_empty() {
-                    enums
-                        .qualified
-                        .struct_field_names
-                        .insert(key.clone(), variant.field_names.clone());
+                    let names = variant.field_names.clone();
+                    registry.struct_field_names.insert(key.clone(), names);
                 }
             }
-            let max_arity = decl
-                .variants
-                .iter()
-                .map(|variant| variant.payload.len())
-                .max()
-                .unwrap_or(0);
+            let arities = decl.variants.iter().map(|variant| variant.payload.len());
+            let max_arity = arities.max().unwrap_or(0);
             if max_arity > 0 {
-                let slots = 1 + max_arity;
-                enums.qualified.slots.insert(enum_key.clone(), slots);
-                enums.qualified.boxed.insert(enum_key.clone());
+                registry.slots.insert(enum_key.clone(), 1 + max_arity);
+                registry.boxed.insert(enum_key.clone());
             }
         }
     }
+    registry.note_built_in_sums(parsed);
+    enums.qualified = registry.into();
     enums.names.sort();
     enums.names.dedup();
+    canonical_types::resolve_owner_types(parsed, enums);
 }

@@ -1,0 +1,265 @@
+# A function does not see a `let` outside of it (docs/errors.md): the rows of the checker in MIND, read by self_host_check_driver_smoke.py.
+# A function that assigns the name on every path before it reads it has a local of that name: the rows `own_*` and the other rows of a write with no mark.
+# The rows `own_not_*` can read the name first, or no single `let` stands there.
+# One row: name, program. A mark stands in front of each place that gets a report; it is no part of the program: `@` E2002 (a read or a write),
+# `%` E2009 (a write of a name with no declaration), `~` E2012 (a call of a value), `$` E2003 (an unknown call). No other place gets one of these
+# codes. \n is a line end, and a sign behind a \ is no mark but the sign of the program. The check driver must give the E2002 and E2009 places, the rule cores all of them, and `mindc check` too, but for
+# KNOWN DIFFERENCE 1: `^` in front of the pattern of an arm. The report of an assignment stands at the name (docs/errors.md). When the assignment
+# is the whole body of the arm, `mindc check` puts this report at the pattern: the code is right, the place is not.
+# KNOWN DIFFERENCE 2: `!` in front of a program: the language has the form and `mindc check` does not parse it (E1001).
+# KNOWN DIFFERENCE 3: `?` in front of a program: the check driver has no name to report and still ends with 1, "return type mismatch". Its type
+# pass (tc_return in main.mind) takes a result whose type it does not know (a field, a call) for another type. Every other program
+# with no name to report ends with 0.
+# The codes of a call are the ones of the reference: the language has E2409 for a callee that is no function.
+# A program can have a report with another code, such as a type error: only the four codes are asked. The rows `no_semicolon_*` are forms of the
+# reference: the language asks for the `;` and the `,`, and the reference also ends a statement or an arm where the next token cannot go on with it.
+read_after_the_let	let g = 4;\nfn f(x: i64) -> i64 { return @g * x; }
+read_before_the_let	fn f(x: i64) -> i64 { return @g * x; }\nlet g = 4;
+read_of_a_let_mut	let mut g = 4;\nfn f() -> i64 { if @g > 1 { return 1; } return 0; }
+read_of_an_element	let g = [1, 2];\nfn f() -> i64 { return @g[0]; }
+read_of_a_tuple_name	let (g, h) = (1, 2);\nfn f() -> i64 { return @g + @h; }
+read_as_an_argument	let g = 4;\nfn h(a: i64) -> i64 { return a; }\nfn f() -> i64 { return h(@g); }
+read_in_a_loop_test	let g = 4;\nfn f() -> i64 { let mut s = 0; while s < @g { s = s + 1; } return s; }
+read_before_the_local	let g = 4;\nfn f() -> i64 { let k = @g; let g = 1; return g + k; }
+read_behind_the_block_of_the_local	let g = 4;\nfn f(a: i64) -> i64 { if a > 0 { let g = 2; } return @g; }
+read_of_a_name_of_std	let string_len = 3;\nfn f() -> i64 { return @string_len; }
+read_in_the_block_of_the_let	module m { let g = 4; fn f() -> i64 { return @g; } }
+read_in_a_block_behind_the_let	let g = 4;\nmodule m { fn f() -> i64 { return @g; } fn h() -> i64 { return 1; } }
+read_outside_of_the_block_of_the_let	module m { let g = 4; fn f() -> i64 { return 1; } }\nfn h() -> i64 { return @g; }
+write	let mut g = 4;\nfn f() -> i64 { g = 5; return 1; }
+write_of_a_tuple_name	let (g, h) = (1, 2);\nfn f() -> i64 { @g = 5; return 1; }
+write_with_an_operator	let mut g = 4;\nfn f() -> i64 { @g += 1; return 1; }
+write_in_a_loop	let mut g = 4;\nfn f() -> i64 { for i in 0..3 { g = i; } return 1; }
+a_constant	const g: i64 = 4;\nfn f() -> i64 { return g; }
+a_parameter	let g = 4;\nfn f(g: i64) -> i64 { return g; }
+a_local	let g = 4;\nfn f() -> i64 { let g = 1; return g; }
+a_local_that_is_written	let g = 4;\nfn f() -> i64 { let mut g = 1; g = 2; return g; }
+a_loop_variable	let g = 4;\nfn f() -> i64 { let mut s = 0; for g in 0..3 { s = s + g; } return s; }
+a_name_of_a_pattern	let g = 4;\nfn f(o: Option<i64>) -> i64 { match o { Some(g) => g, None => 0, } }
+a_script	fn f(a: i64) -> i64 { return a; }\nlet g = 4;\nf(g) + g;
+a_field	?let g = 4;\nstruct S { g: i64 }\nfn f(s: S) -> i64 { return s.g; }
+a_constant_of_the_block	let g = 4;\nmodule m { const g: i64 = 5; fn f() -> i64 { return g; } fn h() -> i64 { return 1; } }
+a_name_in_a_text	fn f() -> String { return "let g = 4;"; }\nconst g: i64 = 4;\nfn h() -> i64 { return g; }
+write_as_the_body_of_an_arm	let mut g = 4;\nfn f(x: i64) -> i64 { match x { _ => g = 5, } return 1; }
+write_as_the_body_of_the_second_arm	let mut g = 4;\nfn f(x: i64) -> i64 { match x { 0 => { return 2; }, 1 => g = 5, _ => return 3, } return 1; }
+write_as_the_body_of_two_arms	let mut g = 4;\nfn f(x: i64) -> i64 { match x { 0 => g = 5, _ => g = 6, } return 1; }
+write_behind_a_guard	let mut g = 4;\nfn f(x: i64) -> i64 { match x { 0 => return 2, n if n > 3 => g = n, _ => return 3, } return 1; }
+write_behind_a_negative_literal	let mut g = 4;\nfn f(x: i64) -> i64 { match x { -1 => g = 5, _ => return 3, } return 1; }
+write_behind_a_payload	let mut g = 4;\nfn f(o: Option<i64>) -> i64 { match o { Some(v) => g = v, None => return 3, } return 1; }
+write_in_the_second_match	let mut g = 4;\nfn f(x: i64) -> i64 { match x { 0 => return 2, _ => return 3, } match x { _ => g = 5, } return 1; }
+write_in_an_inner_match	let mut g = 4;\nfn f(x: i64) -> i64 { match x { 0 => { match x { _ => g = 5, } }, _ => return 3, } return 1; }
+write_in_the_block_of_an_arm	let mut g = 4;\nfn f(x: i64) -> i64 { match x { _ => { g = 5; }, } return 1; }
+write_behind_a_text	let mut g = 4;\nfn f(s: String) -> i64 { match s { "a" => g = 5, _ => return 3, } return 1; }
+write_behind_a_tuple	let mut g = 4;\nfn f(x: i64) -> i64 { match (x, 1) { (a, b) => g = a + b, } return 1; }
+write_behind_a_bool	let mut g = 4;\nfn f(b: bool) -> i64 { match b { true => g = 5, false => g = 6, } return 1; }
+write_of_a_name_with_no_declaration	fn f(x: i64) -> i64 { %q = x; return 1; }
+write_of_a_name_with_no_declaration_in_an_arm	fn f(x: i64) -> i64 { match x { ^_ => %q = 5, } return 1; }
+write_of_a_name_with_no_declaration_in_the_block_of_an_arm	fn f(x: i64) -> i64 { match x { _ => { %q = 5; }, } return 1; }
+write_of_loop_as_the_body_of_an_arm	fn f(x: i64) -> i64 { match x { ^_ => %loop = 5, } return 1; }
+write_of_assert_behind_a_guard	fn f(x: i64) -> i64 { match x { 0 => { return 2; }, ^n if n > 3 => %assert = n, _ => { return 3; }, } return 1; }
+write_of_while_and_for_in_two_arms	let k = 4;\nfn f(x: i64) -> i64 { match x { ^0 => %while = @k, ^1 => %for = @k, _ => { return @k; }, } return 1; }
+write_of_let_in_front_of_a_write	let mut g = 4;\nfn f(x: i64) -> i64 { match x { ^0 => %let = x, _ => g = x, } let g = 1; return g; }
+write_of_use_and_import_in_two_arms	fn f(x: i64) -> i64 { match x { ^0 => %use = 5, ^_ => %import = 6 } return 1; }
+write_of_fn_in_an_inner_match	fn f(x: i64) -> i64 { match x { 0 => match x { ^_ => %fn = 5, }, _ => { return 3; }, } return 1; }
+write_of_pub_in_a_match_in_the_block_of_an_arm	fn f(x: i64) -> i64 { match x { 0 => { match x { ^_ => %pub = 5 } }, _ => { return 3; }, } return 1; }
+write_of_else_on_the_next_line_of_an_arm	fn f(x: i64) -> i64 {\n  match x {\n    ^_ =>\n      %else = 5\n  }\n  return 1;\n}
+write_of_else	fn f(x: i64) -> i64 {\n  %else = 5\n  return 1;\n}
+write_of_a_let_with_the_name_use	let mut use = 4;\nfn f(x: i64) -> i64 { match x { _ => use = 5, } return 1; }
+a_parameter_with_the_name_use	fn f(x: i64, use: i64) -> i64 { match x { _ => use = 5, } return 1; }
+a_parameter_with_the_name_type	fn f(x: i64, type: i64) -> i64 { match x { _ => type = 5, } return 1; }
+a_name_of_a_pattern_with_the_name_let	fn f(x: i64) -> i64 { match x { let => let = 5, } return 1; }
+a_local_with_the_name_loop	fn f(x: i64) -> i64 { let mut loop = 1; match x { 0 => loop = 5, _ => { return 3; }, } return 1; }
+a_constant_with_the_name_pub	const pub: i64 = 4;\nfn f(x: i64) -> i64 { match x { ^_ => %pub = 5, } return 1; }
+a_constant_with_the_name_extern	const extern: i64 = 4;\nfn f(x: i64) -> i64 { match x { ^_ => %extern = 5, } return x; }
+write_of_a_let_with_the_name_extern	let mut extern = 4;\nfn f(x: i64) -> i64 { match x { _ => extern = 5, } return extern; }
+an_arm_that_returns_and_one_that_breaks	fn f(x: i64) -> i64 { while x > 1 { match x { 2 => break, 3 => continue, _ => return 5, } } return 1; }
+an_arm_that_writes_a_local	let g = 4;\nfn f(x: i64) -> i64 { let mut g = 1; match x { _ => g = 5, } return g; }
+an_arm_that_reads_its_own_name	?let g = 4;\nfn f(x: i64) -> i64 { match x { g => { return g; }, } return 1; }
+an_arm_that_writes_a_local_with_its_own_name	?let g = 4;\nfn f(x: i64) -> i64 { match x { g => { let mut g = g; g = 5; return g; }, } return 1; }
+call_of_a_let	?let g = 4;\nfn f() -> i64 { return ~g(1); }
+call_of_a_tuple_name	?let (g, h) = (1, 2);\nfn f() -> i64 { return $g(1); }
+call_in_a_block_behind_the_let	let g = 4;\nmodule m { fn f() -> i64 { return $g(1); } fn h() -> i64 { return 1; } }
+call_in_the_block_of_the_let	module m { let g = 4; fn f() -> i64 { return $g(1); } }
+call_of_a_tuple_name_of_std	?let (string_len, h) = (1, 2);\nfn f() -> i64 { return string_len(1); }
+call_of_a_let_with_a_name_of_std	?let string_len = 3;\nfn f() -> i64 { return string_len(1); }
+call_of_a_local_value	?let g = 4;\nfn h(a: i64) -> i64 { return a; }\nfn f() -> i64 { let g = h; return ~g(1); }
+call_of_a_function_of_std	?let g = 4;\nfn f(s: String) -> i64 { return string_len(s); }
+an_extern_fn_type	extern "C" { fn r(cb: extern "C" fn(i64) -> i64) -> i64; }\nconst k: i64 = 4;\nfn g() -> i64 { let k: i64 = 1; return k; }\nfn f() -> i64 { return k; }
+an_extern_fn_type_in_a_block	?let k = 4;\nmodule m { extern "C" { fn r(cb: extern "C" fn(i64) -> i64) -> i64; } fn g() -> i64 { let k: i64 = 1; return k; } fn f() -> i64 { return @k; } }
+an_extern_constant	let g = 4;\nextern const t: [i64; 2];\nfn f() -> i64 { return @g; }
+read_behind_a_match	let g = 4;\nfn f(o: Option<i64>) -> i64 { let mut s = 0; match o { Some(g) => { s = g; }, None => { s = 1; }, } return s + @g; }
+a_local_behind_a_match	let g = 4;\nfn f(x: i64) -> i64 { let g = 1; match x { 0 => { return 2; }, _ => { return g; }, } return g; }
+an_extern_constant_and_a_local	extern const t: [i64; 2];\nconst k: i64 = 4;\nfn g() -> i64 { let k: i64 = 1; return k; }\nfn f() -> i64 { return k; }
+a_function_with_the_name_of_the_let	?let g = 4;\nfn g() -> i64 { return 1; }\nfn f() -> i64 { return g(); }
+a_function_of_the_block_with_the_name_of_the_let	!module m { let g = 4; fn g(cb: fn(i64) -> i64) -> i64 { return g; } }
+next_line_plus_in_an_arm	let mut g = 4;\nfn f(x: i64) -> i64 {\n  match x {\n    0 => 1,\n    _ => x\n      + 1,\n  };\n  g = 5;\n  return x;\n}
+next_line_minus_in_an_arm	let g = 4;\nfn f(x: i64) -> i64 {\n  match x {\n    0 => 1,\n    _ => x\n      - 1,\n  };\n  return @g * x;\n}
+next_line_star_in_an_arm	let g = 4;\nfn f(x: i64) -> i64 {\n  match x {\n    0 => x\n      * @g,\n    n => n,\n  };\n  return @g * x;\n}
+next_line_and_or_in_an_arm	let g = 4;\nfn f(x: i64) -> i64 {\n  match x {\n    0 => x > 1\n      && x < 9,\n    _ => x > 1\n      || x < 0,\n  };\n  return @g;\n}
+next_line_cast_in_an_arm	let g = 4;\nfn f(x: i32) -> i64 {\n  match x {\n    0 => 1,\n    _ => x\n      as i64,\n  };\n  return @g;\n}
+next_line_field_in_front_of_an_arm_that_writes	let mut g = 4;\nstruct S { g: i64 }\nfn f(x: i64, s: S) -> i64 {\n  match x {\n    0 => s\n      .g,\n    _ => g = 6,\n  };\n  return 1;\n}
+next_line_field_in_front_of_an_arm_that_reads	let g = 4;\nstruct S { g: i64 }\nfn f(x: i64, s: S) -> i64 {\n  return match x {\n    0 => s\n      .g,\n    _ => @g,\n  };\n}
+next_line_else_in_an_arm	let g = 4;\nfn f(x: i64) -> i64 {\n  match x {\n    0 => 1,\n    _ => if x > 1 { 1 }\n      else { 2 },\n  };\n  return @g * x;\n}
+next_line_else_in_front_of_an_arm_that_writes	let mut g = 4;\nfn f(x: i64) -> i64 {\n  match x {\n    0 => if x > 1 { 1 }\n      else if x > 2 { 2 }\n      else { 3 },\n    _ => g = 5,\n  };\n  return 1;\n}
+next_line_plus_in_a_let	let g = 4;\nfn f(x: i64) -> i64 {\n  let g = x\n    + 1;\n  return g;\n}
+next_line_plus_in_a_let_of_a_new_name	fn f(x: i64) -> i64 {\n  let q = x\n    + 1;\n  return q;\n}
+next_line_and_in_a_let	let ok = true;\nfn f(x: i64) -> i64 {\n  let ok = x > 1\n    && x < 9;\n  if ok { return 1; }\n  return 0;\n}
+next_line_plus_behind_a_match_in_a_let	let g = 4;\nfn f(x: i64) -> i64 {\n  let g = match x { 0 => 1, _ => 2, }\n    + 1;\n  return g;\n}
+next_line_minus_with_the_name_of_the_let	let g = 4;\nfn f(x: i64) -> i64 {\n  let g = x\n    - @g;\n  return g;\n}
+next_line_brace_of_a_match	?let g = 4;\nfn f(x: i64) -> i64 {\n  let g = match x\n  {\n    0 => 1,\n    _ => 2,\n  };\n  return g;\n}
+next_line_brace_of_an_if	let g = 4;\nfn f(x: i64) -> i64 {\n  let g = if x > 1\n  {\n    x\n  }\n  else\n  {\n    @g\n  };\n  return g;\n}
+next_line_of_an_option_of_a_call	?let stride_h = 4;\nfn f(x: i64, w: i64) -> i64 {\n  return tensor.conv2d(x, w,\n    stride_h = 2);\n}
+next_line_of_the_name_of_a_let	let g = 4;\nfn f(x: i64) -> i64 {\n  let mut\n    g = x;\n  g = 2;\n  return g;\n}
+an_if_as_the_head_of_a_match	let mut g = 4;\nfn f(x: i64) -> i64 {\n  match if x > @g { 1 } else { 2 } {\n    ^_ => @g = 5,\n  };\n  return @g;\n}
+a_match_as_the_head_of_a_match	let mut g = 4;\nfn f(x: i64) -> i64 {\n  match match x { 0 => 1, n => n, } {\n    _ => g = 5,\n  };\n  return g;\n}
+a_block_as_the_end_of_a_range	let g = 4;\nfn f(x: i64) -> i64 {\n  let mut s = 0;\n  for i in 0..if x > 1 { 3 } else { @g } { s = s + i; }\n  return s + @g;\n}
+a_loop_as_the_body_of_an_arm	!let g = 4;\nfn f(x: i64) -> i64 {\n  let mut s = 0;\n  match x {\n    0 => while s < 3 { s = s + 1; },\n    _ => { s = @g; },\n  }\n  return s;\n}
+a_closure	let g = 4;\nfn f(x: i64) -> i64 {\n  let h = |x; g: i64| -> i64 { return x + g; };\n  return x + @g;\n}
+a_closure_that_reads_no_capture	let g = 4;\nfn f(x: i64) -> i64 {\n  let k = 1;\n  let h = |x; y: i64| -> i64 { return x + @k + @g; };\n  return x + k;\n}
+no_semicolon_behind_a_let	let mut g = 4;\nfn f(x: i64) -> i64 {\n  let k = x\n  g = k\n  return k\n}
+no_semicolon_behind_the_return_of_an_arm	let mut g = 4;\nfn f(x: i64) {\n  match x {\n    0 => return\n    -1 => g = 5\n    _ => return\n  }\n}
+no_semicolon_behind_the_break_of_an_arm	let mut g = 4;\nfn f(x: i64) -> i64 {\n  while x > 1 {\n    match x {\n      2 => break\n      -1 => g = 5\n      _ => continue\n    }\n  }\n  return x\n}
+no_semicolon_on_one_line	let g = 4;\nfn f(x: i64) -> i64 { let k = x let g = k return g + k }
+an_extern_function_and_a_parameter	extern "C" { fn r(a: i64) -> i64; }\nfn g(x: i64) -> i64 { return x; }
+an_extern_function_and_a_parameter_with_the_name_of_the_let	extern "C" { fn r(a: i64) -> i64; }\nlet g = 4;\nfn f(g: i64) -> i64 { return g * 2; }
+a_parameter_of_an_extern_function_and_a_read	extern "C" { fn r(g: i64) -> i64; }\nlet g = 4;\nfn f(x: i64) -> i64 { return @g * x; }
+a_parameter_of_an_extern_function_and_a_write	extern "C" { fn r(g: i64) -> i64; }\nlet mut g = 4;\nfn f() -> i64 { g = 5; return 1; }
+a_parameter_of_an_extern_function_and_a_call	?extern "C" { fn r(g: i64) -> i64; }\nlet g = 4;\nfn f() -> i64 { return ~g(1); }
+two_extern_functions	extern "C" { fn r(a: i64) -> i64; fn q(g: i64) -> i64 }\nlet g = 4;\nfn f(a: i64) -> i64 { return @g + a; }\nfn h(q: i64) -> i64 { return q + @a; }
+an_extern_function_with_a_function_as_parameter	extern "C" { fn r(cb: extern "C" fn(i64) -> i64) -> i64; }\nlet g = 4;\nfn f(cb: i64) -> i64 { return cb + @g; }
+a_constant_with_an_extern_type	const cb: extern "C" fn(i64) -> i64 = 0;\nlet g = 4;\nfn f(g: i64) -> i64 { return g; }
+an_extern_block_in_a_module_block	module m { extern "C" { fn r(g: i64) -> i64; } let g = 4; fn f(x: i64) -> i64 { return @g + x; } }
+the_end_of_a_range_in_front_of_a_next_line	let g = 4;\nfn f() -> i64 {\n  let mut s = 0;\n  for i in 0..@g\n  {\n    s = s + i;\n  }\n  return s;\n}
+the_end_of_a_range_in_an_operator	let g = 4;\nfn f(x: i64) -> i64 { let mut s = 0; for i in 0..@g + x { s = s + i; } return s; }
+a_call_as_the_end_of_a_range	fn f() -> i64 { let mut s = 0; for i in 0..$no_function(3) { s = s + i; } return s; }
+a_field_as_a_head	let g = 4;\nstruct S { g: i64 }\nfn f(s: S) -> i64 { match s.g { 0 => { return 1; }, _ => { return 2; }, } return 3; }
+a_name_behind_a_block_in_a_head	let g = 4;\nfn f(x: i64) -> i64 { match if x > 1 { 1 } else { 2 } - @g { 0 => { return 1; }, _ => { return 2; }, } return 3; }
+a_name_behind_a_group_with_a_block_in_a_head	let g = 4;\nfn f(x: i64) -> i64 { let mut s = x; while (if x > 1 { 1 } else { 2 }) < @g { s = s + 1; } return s; }
+an_arm_that_goes_on_behind_its_block	!let g = 4;\nfn f(x: i64) -> i64 {\n  match x {\n    0 => { 1 }\n      - 1,\n    1 => { x } * @g,\n    _ => 2,\n  };\n  return @g;\n}
+rest_of_an_arm_cast	let g = 4;\nfn f(x: i32) -> i64 { return match x { 0 => x\n    as i64 + @g, _ => @g, }; }
+rest_of_an_arm_index_call_and_path	enum E { A(i64), B }\nlet g = 4;\nfn h(a: i64) -> i64 { return a; }\nfn f(x: i64, v: [i64; 2]) -> i64 { let r = match x { 0 => v[@g], 1 => h(@g), _ => @g, }; let e = match x { 0 => E::A(@g), _ => E::A(@g + r), }; return r; }
+rest_of_an_arm_sign	let g = 4;\nfn f(x: i64) -> i64 { return match x { 0 => -@g, _ => @g, }; }
+rest_of_an_arm_else_if	let g = 4;\nfn f(x: i64) -> i64 {\n  return match x {\n    0 => if x > 1 { 1 }\n      else if x > @g { 2 }\n      else { @g },\n    _ => @g,\n  };\n}
+rest_of_an_arm_assignment	let mut g = 4;\nlet k = 1;\nfn f(x: i64) -> i64 { match x { 0 => g = 1 + @k, _ => { return @k; }, } return 1; }
+rest_of_an_arm_compound_assignment	!let mut g = 4;\nlet k = 1;\nfn f(x: i64) -> i64 { match x { 0 => @g += @k, _ => { return @k; }, } return 1; }
+rest_of_an_arm_question_mark	let g = 4;\nfn f(o: Option<i64>, x: i64) -> Option<i64> { return Some(match x { 0 => o? + @g, _ => @g, }); }
+a_path_behind_the_brace_of_a_head	enum E { A, B }\nlet g = 4;\nfn f() -> i64 { return match @g { E::A => 1, E::B => 2, }; }
+an_if_in_the_test_of_an_if_in_a_head	let g = 4;\nfn f(x: i64) -> i64 { return match if if x > 1 { true } else { false } { 1 } else { 2 } - @g { 0 => 1, _ => 2, }; }
+a_loop_variable_with_a_block_as_its_end	let g = 4;\nfn f(x: i64) -> i64 { let mut s = 0; for g in 0..if x > 1 { 3 } else { 4 } { s = s + g; } return s + @g; }
+a_cast_in_front_of_a_range	let g = 4;\nfn f(x: i32) -> i64 { let mut s = 0; for i in x as i64..@g { s = s + i; } return s; }
+a_capture_with_the_name_of_the_let	let g = 4;\nfn f(x: i64) -> i64 { let h = |@g; y: i64| -> i64 { return y; }; return x; }
+an_array_as_the_result	let g = 4;\nfn f(x: i64) -> [i64; 2] { return [x, @g]; }
+a_loop_with_no_test_as_the_body_of_an_arm	!let g = 4;\nfn f(x: i64) -> i64 { let mut s = 0; match x { 0 => loop { s = @g; break; }, _ => { s = @g; }, } return s; }
+no_semicolon_in_front_of_a_bracket	let g = 4;\nfn f(x: i64) -> i64 {\n  let g = x\n  (g)\n  return g\n}
+no_semicolon_behind_a_return	fn f(x: i64) {\n  if x > 1 {\n    return\n    assert x > 2\n  }\n}
+call_of_a_let_in_parentheses	?let (g) = 4;\nfn f() -> i64 { return ~g(1); }
+a_block_that_stands_alone_and_a_read	{ let g = 4; }\nfn f() -> i64 { return @g; }
+a_block_that_stands_alone_and_a_call	?{ let g = 4; }\nfn f() -> i64 { return ~g(1); }
+a_block_that_stands_alone_and_a_name_of_std	{ let string_len = 4; }\nfn f() -> i64 { return @string_len; }
+a_block_that_stands_alone_behind_a_let	let k = 1\n{ let string_len = k }\nfn f() -> i64 { return @string_len; }
+a_block_that_stands_alone_and_its_function	let g = 4;\n{ fn f() -> i64 { return $g(1); } const k: i64 = 1; }\nfn h() -> i64 { return k + f(); }
+a_block_with_a_head_is_no_block_of_the_module	?let k = 1;\nif k > 0 { let string_len = k; }\nwhile k > 1 { let string_len = k; }\nlet m = { let string_len = k; string_len };\nfn f(s: String) -> i64 { return string_len(s); }
+a_variant_with_a_dot_as_the_pattern	let N = 4;\nlet E = 5;\nenum F { W(i64), N }\nfn f(p: F) -> i64 { return match p { F.W(a) => a + @E, F.N => @N, }; }
+a_name_in_the_payload_of_a_variant_with_a_dot	let a = 4;\nenum F { W(i64), N }\nfn f(p: F) -> i64 { let r = match p { F.W(a) => a, F.N => @a, }; return r; }
+rest_of_a_let_dot_plus	let g = 4;\nfn f(x: i64) -> i64 { let g = x .+ @g; return 1; }
+rest_of_a_let_matrix_product	let g = 4;\nfn f(x: i64) -> i64 { let g = x \@ @g; return 1; }
+field_behind_a_block_in_a_head	let g = 4;\nstruct S { k: i64 }\nfn f(x: i64, s: S) -> i64 { match if x > 1 { s } else { s }.k - @g { 0 => { return 1; }, _ => { return 2; }, } return 3; }
+rest_of_a_let_cast_to_a_group	struct K { a: i64 }\nlet g = 4;\nfn f(x: i64) -> i64 { let g = x as (K) + @g; return 1; }
+rest_of_a_let_cast_to_an_array	struct K { a: i64 }\nlet g = 4;\nfn f(x: i64) -> i64 { let g = x as [K; 2] + @g; return 1; }
+rest_of_a_let_cast_to_a_name_of_a_module	import std.vec;\nlet g = 4;\nfn f(x: i64) -> i64 { let g = x as vec.Vec + @g; return 1; }
+rest_of_a_let_cast_to_a_path	!enum E { A, B }\nlet g = 4;\nfn f(x: i64) -> i64 { let g = x as E::A + @g; return 1; }
+rest_of_a_let_mut_reference	let g = 4;\nfn f(mut: i64) -> i64 { let mut k = 1; let g = &mut k + @g; return 1; }
+rest_of_a_let_complement	let g = 4;\nfn f(x: i64) -> i64 { let g = \~x + @g; return 1; }
+rest_of_a_let_bytes	let g = 4;\nfn f(b: i64) -> i64 { let g = b"ab" + @g; return 1; }
+rest_of_a_let_region	let g = 4;\nfn f(x: i64) -> i64 { let g = region { x } + @g; return 1; }
+rest_of_a_let_field	let g = 4;\nstruct S { k: i64 }\nfn f(s: S) -> i64 { let g = s.k + @g; return 1; }
+rest_of_a_let_record	let g = 4;\nstruct S { k: i64 }\nfn f(x: i64) -> i64 { let g = S { k: @g }; return 1; }
+rest_of_a_let_empty_record	let g = 4;\nstruct S { }\nfn f(x: i64) -> i64 { let g = S { } + @g; return 1; }
+rest_of_a_let_map	struct K { a: i64 }\nlet g = 4;\nfn map(x: i64) -> i64 { return x; }\nfn f(x: i64) -> i64 { let g = map<K, K>.new(@g); return 1; }
+rest_of_a_let_set	struct K { a: i64 }\nlet g = 4;\nfn set(x: i64) -> i64 { return x; }\nfn f(x: i64) -> i64 { let g = set<K>.new(@g); return 1; }
+rest_of_a_let_array	struct K { a: i64 }\nlet g = 4;\nfn array(x: i64) -> i64 { return x; }\nfn f(x: i64) -> i64 { let g = array<K>.new(@g); return 1; }
+rest_of_a_let_tuple_field	let g = 4;\nfn f(t: (i64, (i64, i64))) -> i64 { let g = t.1.0 + @g; return 1; }
+rest_of_a_let_empty_blocks	let g = 4;\nfn f(n: i64) -> i64 { let g = if n { } else { } + @g; return 1; }
+a_name_while_at_a_line_end	let g = 4;\nfn f(while: i64) -> i64 {\n  let mut g = while\n  g = 2\n  return 1\n}
+a_name_loop_as_a_head	let g = 4;\nfn f(loop: i64) -> i64 { match loop { 0 => { return @g; }, n => { let k = n; }, } return 1; }
+a_name_while_as_a_head	let g = 4;\nfn f(while: i64) -> i64 { match while { 0 => { return @g; }, n => { let k = n; }, } return 1; }
+a_range_with_its_end	let g = 4;\nfn f(x: i64) -> i64 { let mut s = 0; for g in 0..=3 { s = s + g; } let k = @g; return 1; }
+an_empty_loop	let g = 4;\nfn f(n: i64) -> i64 { for g in 0..n { } let k = @g; return 1; }
+return_at_the_end_of_a_match	!let g = 4;\nfn f(x: i64) { match x { 0 => return, _ => return } let k = @g; }
+return_in_front_of_a_comma_and_an_array	!let g = 4;\nfn f(x: [i64; 2]) { match x { [0, 1] => return, [g, k] => { let h = g + k; } } }
+break_in_front_of_a_tuple	let g = 4;\nfn f(x: i64) -> i64 { let mut s = 0; while s < 4 { match (x, 1) { (2, _) => break (g, k) => { s = g + k; } } } return s + @g; }
+continue_in_front_of_a_tuple	let g = 4;\nfn f(x: i64) -> i64 { let mut s = 0; while s < 4 { match (x, 1) { (2, _) => continue (g, k) => { s = g + k; } } } return s + @g; }
+return_at_a_line_end_in_front_of_a_tuple	let g = 4;\nfn f(x: i64) { match (x, 1) {\n  (2, _) => return\n  (g, k) => { let h = g + k; }\n } let h = @g; }
+write_behind_a_statement_on_its_line	let mut g = 4;\nfn f(x: i64) -> i64 { let k = 1; g = k; return 1; }
+closure_behind_an_operator	let g = 4;\nfn f(x: i64) -> i64 { let h = x + |x; g: i64| -> i64 { return x + g; }; return 1; }
+a_group_in_a_group_in_a_head	let g = 4;\nfn h(a: i64) -> i64 { return a; }\nfn f(x: i64) -> i64 { match h((x)) - @g { 0 => { return 1; }, _ => { return 2; }, } return 3; }
+an_index_in_an_index_in_a_head	let g = 4;\nfn f(v: [i64; 2]) -> i64 { match v[v[0]] - @g { 0 => { return 1; }, _ => { return 2; }, } return 3; }
+a_field_with_the_name_use	let g = 4;\nstruct S { use: i64 }\nfn f(s: S) -> i64 { let g = s.use + @g; return 1; }
+text_over_two_lines_in_a_body	let g = 4;\nfn h() -> i64 { let s = "a\n}"; return 1; }\nfn f(x: i64) -> i64 { return @g; }
+text_over_two_lines_as_a_pattern	let g = 4;\nfn f(x: String) -> i64 { match x { "\n=> a" => { return @g; }, n => { let k = n; }, } return 1; }
+text_over_two_lines_in_a_group	let g = 4;\nfn h(s: String) -> i64 { return 1; }\nfn f(x: i64) -> i64 { let g = h("\n)") + @g; return 1; }
+text_over_two_lines_with_a_let_of_std	const s: String = "\nlet string_len = 1;";\nlet g = 4;\nfn f(a: i64) -> i64 { let h = string_len; return @g; }
+text_over_three_lines_with_a_quote	let g = 4;\nfn h() -> i64 { let s = "a\n\"b\n}"; return 1; }\nfn f(x: i64) -> i64 { return @g; }
+another_function_of_the_block_with_the_name	module m { let g = 4; fn g() -> i64 { return 1; } fn f() -> i64 { return @g; } }
+call_of_a_tuple_name_that_is_a_constant	?let (g, h) = (1, 2);\nconst g: i64 = 3;\nfn f() -> i64 { return ~g(1); }
+call_in_a_block_of_a_function	let g = 4;\nfn f() -> i64 { let k = 1; { let h = ~g(1); } return 1; }
+a_module_loop_and_a_read_behind_it	module loop { let string_len = 4; fn f() -> i64 { return 1; } }\nfn h() -> i64 { return @string_len; }
+a_module_with_a_dotted_loop_and_a_read_behind_it	module a.loop { let string_len = 4; fn f() -> i64 { return 1; } }\nfn h() -> i64 { return @string_len; }
+a_block_behind_a_body_with_no_semicolon	fn h(x: i64) {\n  let mut k = x\n  k = 1\n}\n{ let string_len = 4; }\nfn f() -> i64 { return @string_len; }
+a_block_behind_a_let_with_a_call	fn h(a: i64) -> i64 { return a; }\nlet k = h(1)\n{ let string_len = k; }\nfn f() -> i64 { return @string_len; }
+a_block_of_an_if_and_a_name_of_std	let k = 1;\nif k > 0 { let string_len = k; }\nfn f() -> i64 { let h = string_len; return 1; }
+a_block_of_a_while_and_a_name_of_std	let k = 1;\nwhile k > 1 { let string_len = k; }\nfn f() -> i64 { let h = string_len; return 1; }
+a_region_block_of_the_module	region { let string_len = 1; }\nfn f() -> i64 { let h = string_len; return 1; }
+an_extern_block_behind_a_let_and_a_call	let g = 4\nextern "C" { fn g(a: i64) -> i64; }\nfn f() -> i64 { let h = g(1); return 1; }
+a_name_of_a_script_behind_an_extern_function	let g = 4;\nextern "C" { fn r(a: i64) -> i64 }\nlet k = { g };\nfn f() -> i64 { return 1; }
+a_function_of_an_impl	!struct S { a: i64 }\nimpl S { fn f(cb: fn(i64) -> i64, x: i64) -> i64 { return ~g(1); } }\nlet g = 4;
+a_write_of_a_dotted_name	fn f(x: i64) -> i64 { @tensor.x = 5; return 1; }
+a_write_of_a_path	fn f(x: i64) -> i64 { %A::B = 5; return 1; }
+a_file_with_a_trait	let g = 4;\ntrait T { fn r(a: i64) -> i64; }\nfn f(x: i64) -> i64 { let h = @g; return 1; }
+a_file_with_an_impl	!let g = 4;\nstruct S { a: i64 }\nimpl S { fn r(a: i64) -> i64 { return a; } }\nfn f(x: i64) -> i64 { let h = @g; return 1; }
+own_not_if_and_a_read	let mut g = 4;\nfn f(k: i64) -> i64 { if k == 0 { @g = 5; } return @g; }
+own_not_else_and_a_read	let mut g = 4;\nfn f(k: i64) -> i64 { if k == 0 { } else { @g = 6; } return @g; }
+own_not_arm_and_a_read	let mut g = 4;\nfn f(k: i64) -> i64 { match k { 0 => { @g = 5; } _ => { } } return @g; }
+own_not_while_and_a_read	let mut g = 4;\nfn f(k: i64) -> i64 { let mut i = 0; while i < k { @g = 5; i = i + 1; } return @g; }
+own_not_for_and_a_read	let mut g = 4;\nfn f(k: i64) -> i64 { for i in 0..k { @g = 5; } return @g; }
+own_not_read_in_one_branch_first	let mut g = 4;\nfn f(k: i64) -> i64 { if k == 1 { return @g; } @g = 5; return @g; }
+own_not_compound_first	let mut g = 4;\nfn f(k: i64) -> i64 { @g += 1; return @g; }
+own_not_own_value_first	let mut g = 4;\nfn f(k: i64) -> i64 { @g = @g + 1; return @g; }
+own_not_read_in_a_let_first	let mut g = 4;\nfn f(k: i64) -> i64 { let a = @g; @g = 5; return a; }
+own_not_let_in_a_branch	let mut g = 4;\nfn f(k: i64) -> i64 { if k == 0 { let g = 1; } else { @g = 2; } return @g; }
+own_not_region_with_a_branch	let mut g = 4;\nfn f(k: i64) -> i64 { region { if k == 0 { @g = 5; } } return @g; }
+own_not_right_side_of_and	let mut g = 4;\nfn f(k: i64) -> i64 { let b = k == 0 && (if true { @g = 5; 1 } else { @g = 6; 1 }) == 1; return @g; }
+own_not_break_in_front	let mut g = 4;\nfn f(k: i64) -> i64 { while true { if k == 1 { break; } @g = 5; break; } return @g; }
+own_not_for_that_never_runs	let mut g = 4;\nfn f(k: i64) -> i64 { for i in 3..3 { @g = 1; } return @g; }
+own_not_a_part_of_a_variant	let mut g = 4;\nfn f(k: i64) -> i64 { let o: Option<i64> = Some(k); match o { Some(1) => { @g = 5; } None => { @g = 6; } } return @g; }
+own_not_one_literal_arm	let mut g = 4;\nfn f(k: i64) -> i64 { match k { 0 => { @g = 5; } } return @g; }
+own_then_read	let mut g = 4;\nfn f(k: i64) -> i64 { g = 5; return g; }
+own_in_an_if_and_no_read	let mut g = 4;\nfn f(k: i64) -> i64 { if k == 0 { g = 5; } return 1; }
+own_in_both_branches	let mut g = 4;\nfn f(k: i64) -> i64 { if k == 0 { g = 5; } else { g = 6; } return g; }
+own_behind_a_return_in_a_branch	let mut g = 4;\nfn f(k: i64) -> i64 { if k == 0 { return 9; } g = 5; return g; }
+own_and_a_return_in_the_else	let mut g = 4;\nfn f(k: i64) -> i64 { if k != 0 { g = 5; } else { return 9; } return g; }
+own_in_each_arm	let mut g = 4;\nfn f(k: i64) -> i64 { match k { 0 => { g = 5; } _ => { g = 6; } } return g; }
+own_in_front_of_a_loop	let mut g = 4;\nfn f(k: i64) -> i64 { g = 0; let mut i = 0; while i < k { g = g + 1; i = i + 1; } return g; }
+own_in_while_true	let mut g = 4;\nfn f(k: i64) -> i64 { while true { g = 5; break; } return g; }
+own_in_while_1	let mut g = 4;\nfn f(k: i64) -> i64 { while 1 { g = 5; break; } return g; }
+own_in_loop	let mut g = 4;\nfn f(k: i64) -> i64 { loop { g = 5; break; } return g; }
+own_in_the_value_of_an_if	let mut g = 4;\nfn f(k: i64) -> i64 { let x = if k == 0 { g = 5; g } else { g = 6; g }; return x + g; }
+own_behind_a_branch_with_its_own_let	let mut g = 4;\nfn f(k: i64) -> i64 { if k == 0 { let g = 1; return g; } g = 5; return g; }
+own_in_a_region	let mut g = 4;\nfn f(k: i64) -> i64 { region { g = 5; } return g; }
+own_and_the_name_as_the_result	let mut g = 4;\nfn f(k: i64) -> i64 { g = 5; g }
+own_in_a_for_over_literals	let mut g = 4;\nfn f(k: i64) -> i64 { for i in 0..3 { g = 1; } return g; }
+own_in_a_for_with_its_end	let mut g = 4;\nfn f(k: i64) -> i64 { for i in 3..=3 { g = 1; } return g; }
+own_in_an_arm_with_a_name	let mut g = 4;\nfn f(k: i64) -> i64 { match k { n => { g = 6; } } return g; }
+own_in_two_arms_of_an_option	let mut g = 4;\nfn f(k: i64) -> i64 { let o: Option<i64> = Some(k); match o { Some(v) => { g = 5; } None => { g = 6; } } return g; }
+own_in_a_part_and_the_rest	let mut g = 4;\nfn f(k: i64) -> i64 { let o: Option<i64> = Some(k); match o { Some(1) => { g = 4; } Some(v) => { g = 5; } None => { g = 6; } } return g; }
+own_with_an_operator_behind_it	let mut g = 4;\nfn f(k: i64) -> i64 { g = 5; g += 1; return g; }
+own_for_both_truth_values	let mut g = 4;\nfn f(k: i64) -> i64 { match k == 1 { true => { g = 5; } false => { g = 6; } } return g; }
+own_not_of_two_lets	let g = 4;\nlet g = 5;\nfn f() -> i64 { @g = 5; return @g; }
+own_not_of_a_tuple	let (g, h) = (1, 2);\nfn f() -> i64 { @g = 5; return @g; }
+own_in_the_block_of_the_let	module m { let mut g = 4; fn f() -> i64 { g = 5; return g; } }
+own_in_a_block_behind_the_let	let mut g = 4;\nmodule m { fn f() -> i64 { g = 5; return g; } }
+own_of_an_enum	enum E { A, B }\nlet mut g = 4;\nfn f(e: E) -> i64 { match e { E::A => { g = 5; } E::B => { g = 7; } } return g; }
+own_in_one_of_two_functions	let mut g = 4;\nfn f() -> i64 { g = 5; return g; }\nfn h() -> i64 { return @g; }
+own_not_of_a_let_in_a_block	module m { let mut g = 4; }\nfn f() -> i64 { @g = 5; return @g; }
+own_with_an_operator_behind_a_return	let mut g = 4;\nfn f(k: i64) -> i64 { return k; g += 1; return k; }
+own_with_an_operator_in_a_loop_behind_a_return	let mut g = 4;\nfn f(k: i64) -> i64 { let mut w = 0; return k; loop { while k > 9 { region { g += 1; w = 1; } break; } break; } return w; }

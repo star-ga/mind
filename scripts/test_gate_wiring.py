@@ -56,7 +56,7 @@ CI_ROWS = len(re.findall(r"^ +[^#\n]*cargo test ", re.search(r"\n  build_test:\n
 # Everything the lint reads, copied into a scratch git repo: a mutation never touches the working tree.
 COPIED = (
     ".github/required-ci-jobs.tsv",
-    ".github/workflows/docs-claims.yml", ".github/workflows/map-sdk.yml",
+    ".github/workflows/docs-claims.yml", ".github/workflows/map-sdk.yml", ".github/workflows/cargo-deny.yml",
     ".github/workflows/ci.yml",
     ".github/workflows/release.yml",
     ".githooks/pre-commit",
@@ -606,10 +606,10 @@ def main() -> int:
 
     # The finding itself: each workflow that carries a gate must be in the release-required
     # manifest and run on both events, or a release can be cut from a commit where it never ran.
-    for wf in ("docs-claims", "map-sdk"):
+    for wf in ("docs-claims", "map-sdk", "cargo-deny"):
         case(f"{wf} row removed from the manifest -> RED", edit_wiring("required-ci-jobs.tsv", drop_manifest_row, wf + ".yml:"),
              True, f"has no row for {wf}.yml")
-    for wf, event in (*((w, e) for w in ("docs-claims", "map-sdk") for e in ("push", "pull_request")), ("release", "push")):
+    for wf, event in (*((w, e) for w in ("docs-claims", "map-sdk", "cargo-deny") for e in ("push", "pull_request", "workflow_dispatch")), ("release", "push")):
         case(f"{wf} {event} trigger removed -> RED", edit_wiring(f"workflows/{wf}.yml", drop_manifest_row, f"  {event}:"),
              True, f"{wf}.yml: `on.{event}` is absent")
 

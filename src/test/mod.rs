@@ -55,7 +55,9 @@ use crate::parser;
 mod imports;
 mod runner;
 #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
-mod std_import_fns;
+pub(crate) mod std_import_fns;
+#[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
+mod std_qualified_refs;
 mod top_level;
 use imports::{EvalSupport, prepare_eval_support};
 use runner::execute_tests;
@@ -202,6 +204,7 @@ pub fn run_tests(opts: &TestOptions) -> Result<TestRunSummary, TestError> {
         match discover_tests_in_source(path, &text) {
             Ok(discovered) => {
                 if !discovered.is_empty() {
+                    crate::type_checker::resolve::module_lets::warn(path, &text);
                     eval_support.insert(path.clone(), prepare_eval_support(path, &text));
                 }
                 entries.extend(discovered);
@@ -310,6 +313,15 @@ fn walk_dir_recursive(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), std::io:
     Ok(())
 }
 
+/// The parse errors of a file in one line, each with its code when it has one.
+fn parse_errors(errors: &[parser::ParseError]) -> String {
+    let text = |e: &parser::ParseError| match e.cause_code {
+        Some(code) => format!("at offset {}: {code}: {}", e.offset, e.message),
+        None => e.to_string(),
+    };
+    errors.iter().map(text).collect::<Vec<_>>().join("; ")
+}
+
 /// Parse a `.mind` source and return all `[test]`-annotated functions as
 /// `TestEntry` values.
 ///
@@ -323,12 +335,7 @@ pub fn discover_tests_in_source(path: &Path, source: &str) -> Result<Vec<TestEnt
         Err(errs) => {
             // Surface parse errors as a single failed pseudo-test so the
             // reporter shows them rather than silently dropping the file.
-            let msg = errs
-                .iter()
-                .map(|e| e.to_string())
-                .collect::<Vec<_>>()
-                .join("; ");
-            return Err(msg);
+            return Err(parse_errors(&errs));
         }
     };
 
@@ -472,13 +479,18 @@ fn eval_test_fn(entry: &TestEntry, support: Option<&EvalSupport>) -> Result<(), 
         .map(crate::qualified_enums::ModuleGuard::install);
 
     // Re-parse to get a fresh, unaliased AST.
-    let mut module = parser::parse(&entry.source_text).map_err(|errs| {
-        errs.iter()
-            .map(|e| e.to_string())
-            .collect::<Vec<_>>()
-            .join("; ")
-    })?;
+    let mut module = parser::parse(&entry.source_text).map_err(|errs| parse_errors(&errs))?;
+    #[cfg(feature = "std-surface")]
     crate::type_checker::resolve::module_lets::refuse(&module, &entry.source_text)?;
+    crate::type_checker::grad_rules::refuse(&module, &entry.source_text, None)?;
+    crate::type_checker::alias_cycles::refuse(&module, &entry.source_text)?;
+
+    #[cfg(feature = "cross-module-imports")]
+    if let Some(read) = support.and_then(|support| {
+        crate::type_checker::local_qualifier::apply(&module, &support.local_reads)
+    }) {
+        module = read;
+    }
 
     // Extract the test function name (strip the "file_stem::" prefix).
     let fn_name = entry.name.split("::").last().unwrap_or(&entry.name);
@@ -511,21 +523,18 @@ fn eval_test_fn(entry: &TestEntry, support: Option<&EvalSupport>) -> Result<(), 
         fn_name.to_string()
     };
 
-    // Build the synthetic module: imported-std fn defs first (so file-local
-    // fns shadow them in the fn table — later install wins), then ALL
-    // module-level items, then ONE call of the test fn. `FnDef` items are
-    // inert at module eval level (`Ok(Int(0))`) but are registered by
-    // `fn_table_install`, which is what lets the call — and the helper fns
-    // its body calls, and `pub fn`s of bundled std modules (e.g. the
-    // std.sha256 KAT) — dispatch through the interpreter, with no native
-    // runtime. The call MUST be an item of the same module eval: the fn
-    // table is scoped to that eval and is torn down when it returns.
+    // Build the synthetic module: imported-std fn defs first (so file-local fns shadow
+    // them in the fn table, where the later install wins), then ALL module-level items,
+    // then ONE call of the test fn. `FnDef` items are inert at module eval level but are
+    // registered by `fn_table_install`, so the call, its helper fns and the `pub fn`s of
+    // bundled std modules dispatch through the interpreter. The call MUST be an item of
+    // the same module eval: the fn table is torn down when that eval returns.
     let mut synthetic_items: Vec<Node> = Vec::new();
     #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
-    synthetic_items.extend(std_import_fns::resolve_std_import_fns(
-        &module,
+    synthetic_items.extend(std_qualified_refs::resolve(
+        &mut module,
         &entry.source_text,
-        support.map(|s| &s.project_std),
+        support,
     )?);
     if let Some(support) = support {
         synthetic_items.extend(support.imported_items.iter().cloned());
@@ -538,7 +547,7 @@ fn eval_test_fn(entry: &TestEntry, support: Option<&EvalSupport>) -> Result<(), 
     });
     let synthetic_module = Module {
         items: synthetic_items,
-        spelling: Default::default(),
+        spelling: module.spelling.literals(),
     };
 
     // Assertion checking is ON for exactly this evaluation. The guard drops on

@@ -1,0 +1,240 @@
+// tools/three_way/tw_answer.mind — from the printed lines of a row to its answer.
+//
+// What a program prints for a value: an integer as i64; true as 1 and false as 0; the bits
+// of an f64 as i64, an f32 widened to f64 first; a string as its length and then each byte.
+// `mindc test` prints a zero f64 as text and then 0, so that its sign is seen; a compiled program
+// prints the bits of a zero as one line, and a second line there is a fault. The bits of a NaN
+// are shown as the bits of every other value.
+// Lines that do not have this form give the answer `unreadable`, which is never right.
+// Part of the three-way check; main.mind is the entry.
+
+import tw_mem;
+import tw_value;
+
+// Unsigned decimal digits of the 64 bits of v, by long division over four 16-bit parts.
+pub fn tw_putu(b: i64, v: i64) -> i64 {
+    let mut p3: i64 = (v >> 48) & 65535;
+    let mut p2: i64 = (v >> 32) & 65535;
+    let mut p1: i64 = (v >> 16) & 65535;
+    let mut p0: i64 = v & 65535;
+    let digits: i64 = tw_new();
+    let mut more: i64 = 1;
+    while more == 1 {
+        p2 = p2 + 65536 * (p3 % 10);
+        p3 = p3 / 10;
+        p1 = p1 + 65536 * (p2 % 10);
+        p2 = p2 / 10;
+        p0 = p0 + 65536 * (p1 % 10);
+        p1 = p1 / 10;
+        tw_putc(digits, 48 + p0 % 10);
+        p0 = p0 / 10;
+        if p3 + p2 + p1 + p0 == 0 {
+            more = 0;
+        }
+    }
+    let mut k: i64 = tw_w(digits, 1);
+    while k > 0 {
+        k = k - 1;
+        tw_putc(b, tw_b(tw_w(digits, 0), k))
+    }
+    tw_drop(digits);
+    return b;
+}
+
+// The i64 of a decimal text that tw_int_ok accepts for i64.
+pub fn tw_num(a: i64, n: i64) -> i64 {
+    let mut v: i64 = 0;
+    let mut k: i64 = 0;
+    let mut neg: i64 = 0;
+    if tw_b(a, 0) == 45 {
+        neg = 1;
+        k = 1;
+    }
+    // Counted down from zero, so that the lowest number has no overflow.
+    while k < n {
+        v = v * 10 - (tw_b(a, k) - 48);
+        k = k + 1;
+    }
+    if neg == 1 {
+        return v;
+    }
+    return 0 - v;
+}
+
+// The 32 bits of the f32 whose f64 has these bits, or -1 when no f32 is equal to it.
+pub fn tw_f32_bits(v: i64) -> i64 {
+    let sign: i64 = ((v >> 63) & 1) << 31;
+    let exp: i64 = (v >> 52) & 2047;
+    let man: i64 = v & 4503599627370495;
+    if exp == 2047 {
+        if (man & 536870911) != 0 {
+            return 0 - 1;
+        }
+        return sign + (255 << 23) + (man >> 29);
+    }
+    if exp + man == 0 {
+        return sign;
+    }
+    let e: i64 = exp - 1023;
+    if e > 127 {
+        return 0 - 1;
+    }
+    if e >= 0 - 126 {
+        if (man & 536870911) != 0 {
+            return 0 - 1;
+        }
+        return sign + ((e + 127) << 23) + (man >> 29);
+    }
+    if e < 0 - 149 {
+        return 0 - 1;
+    }
+    let full: i64 = man + 4503599627370496;
+    let shift: i64 = 29 - 126 - e;
+    if (full & ((1 << shift) - 1)) != 0 {
+        return 0 - 1;
+    }
+    return sign + (full >> shift);
+}
+
+// A reader of the lines: 0 address, 1 length, 2 place, 3 fault, 4 line address, 5 line length.
+fn tw_next(s: i64) -> i64 {
+    let a: i64 = tw_w(s, 0);
+    let n: i64 = tw_w(s, 1);
+    let from: i64 = tw_w(s, 2);
+    if from >= n {
+        tw_sw(s, 3, 1);
+        return 0;
+    }
+    let to: i64 = tw_byte_at(a, n, from, 10);
+    tw_sw(s, 2, to + 1);
+    tw_sw(s, 4, a + from);
+    tw_sw(s, 5, to - from);
+    if tw_int_ok(4, a + from, to - from) == 0 {
+        tw_sw(s, 3, 1);
+        return 0;
+    }
+    return tw_num(a + from, to - from);
+}
+
+fn tw_read_text(s: i64, b: i64) -> i64 {
+    let n: i64 = tw_next(s);
+    if n < 0 {
+        tw_sw(s, 3, 1);
+        return 0;
+    }
+    let mut k: i64 = 0;
+    while k < n {
+        if tw_w(s, 3) != 0 {
+            return 0;
+        }
+        let c: i64 = tw_next(s);
+        if c < 0 {
+            tw_sw(s, 3, 1)
+        }
+        if c > 255 {
+            tw_sw(s, 3, 1)
+        }
+        tw_puttext(b, c);
+        k = k + 1;
+    }
+    return 0;
+}
+
+// 1 when the lines are a zero as `mindc test` prints it; its bits are added to b.
+fn tw_read_zero(s: i64, t: i64, b: i64) -> i64 {
+    let a: i64 = tw_w(s, 0);
+    let n: i64 = tw_w(s, 1);
+    let mut bits: i64 = 0 - 1;
+    if tw_is(a, n, "0\n0\n") + tw_is(a, n, "0.0\n0\n") > 0 {
+        bits = 0;
+    }
+    if tw_is(a, n, "-0\n0\n") + tw_is(a, n, "-0.0\n0\n") > 0 {
+        bits = 8;
+    }
+    if bits < 0 {
+        return 0;
+    }
+    tw_putn(b, bits);
+    if t == 11 {
+        tw_puthex(b, 0, 7)
+    } else {
+        tw_puthex(b, 0, 15)
+    }
+    tw_sw(s, 2, n);
+    return 1;
+}
+
+fn tw_read_one(s: i64, t: i64, b: i64, tests: i64) -> i64 {
+    if t >= 11 && tests == 1 {
+        if tw_read_zero(s, t, b) == 1 {
+            return b;
+        }
+    }
+    let v: i64 = tw_next(s);
+    if t < 8 {
+        return tw_add(b, tw_w(s, 4), tw_w(s, 5));
+    }
+    if t <= 9 {
+        return tw_putu(b, v);
+    }
+    if t == 10 {
+        if v == 1 {
+            return tw_put(b, "true");
+        }
+        if v == 0 {
+            return tw_put(b, "false");
+        }
+        tw_sw(s, 3, 1);
+        return b;
+    }
+    if t == 12 {
+        return tw_puthex(b, v, 16);
+    }
+    let bits: i64 = tw_f32_bits(v);
+    if bits < 0 {
+        tw_sw(s, 3, 1);
+        return b;
+    }
+    return tw_puthex(b, bits, 8);
+}
+
+// The printed lines without the end of the last one: that line is the value of the function.
+fn tw_all_text(a: i64, n: i64) -> i64 {
+    if n < 1 || tw_b(a, n - 1) != 10 {
+        return tw_lit("unreadable");
+    }
+    let b: i64 = tw_new();
+    let mut k: i64 = 0;
+    while k < n - 1 {
+        tw_puttext(b, tw_b(a, k));
+        k = k + 1;
+    }
+    return b;
+}
+
+// The answer of type t in the printed lines [a, a+n): a new buffer. `tests` is 1 for the lines of
+// `mindc test` and 0 for those of a compiled program.
+pub fn tw_answer(t: i64, a: i64, n: i64, tests: i64) -> i64 {
+    if t == 14 {
+        return tw_all_text(a, n);
+    }
+    let s: i64 = tw_words(6);
+    let b: i64 = tw_new();
+    tw_sw(s, 0, a);
+    tw_sw(s, 1, n);
+    if t == 13 {
+        tw_read_text(s, b)
+    } else {
+        tw_read_one(s, t, b, tests)
+    }
+    let mut bad: i64 = tw_w(s, 3);
+    if tw_w(s, 2) < n {
+        bad = 1;
+    }
+    __mind_free(s);
+    if bad != 0 {
+        tw_drop(b);
+        return tw_lit("unreadable");
+    }
+    return b;
+}

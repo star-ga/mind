@@ -68,95 +68,9 @@ const KEEP: &[&str] = &[
     "std.vec",
 ];
 
-fn collect_call_names(body: &[Instr], out: &mut Vec<String>) {
-    for ins in body {
-        match ins {
-            Instr::Call { name, .. } => out.push(name.clone()),
-            Instr::If {
-                cond_instrs,
-                then_instrs,
-                else_instrs,
-                ..
-            } => {
-                collect_call_names(cond_instrs, out);
-                collect_call_names(then_instrs, out);
-                collect_call_names(else_instrs, out);
-            }
-            Instr::While {
-                cond_instrs, body, ..
-            } => {
-                collect_call_names(cond_instrs, out);
-                collect_call_names(body, out);
-            }
-            _ => {}
-        }
-    }
-}
-
-fn prune_unreachable_fns(ir: &mut IRModule, user_fn_names: &[String]) {
-    let mut reachable: BTreeSet<String> = user_fn_names.iter().cloned().collect();
-    let mut bodies: std::collections::HashMap<String, Vec<Instr>> =
-        std::collections::HashMap::new();
-    for ins in &ir.instrs {
-        if let Instr::FnDef { name, body, .. } = ins {
-            bodies.insert(name.clone(), body.clone());
-        }
-    }
-    let mut worklist: Vec<String> = reachable.iter().cloned().collect();
-    while let Some(name) = worklist.pop() {
-        if let Some(body) = bodies.get(name.as_str()) {
-            let mut callees = Vec::new();
-            collect_call_names(body, &mut callees);
-            for callee in callees {
-                if reachable.insert(callee.clone()) {
-                    worklist.push(callee);
-                }
-            }
-        }
-    }
-    ir.instrs.retain(|ins| match ins {
-        Instr::FnDef { name, .. } => reachable.contains(name.as_str()),
-        _ => true,
-    });
-}
-
-/// Bare-name struct schemas of every `StructDef` in the combined module, in the
-/// shape the project builder installs into the global registry
-/// (`src/project/mod.rs`, `enums.structs`).
-///
-/// Why the oracle needs this: the 21 std modules are concatenated in
-/// `std.X`-alphabetical order, so a std fn can read a field of a struct that a
-/// LATER module declares (`std.cli::args_push` reads `s.addr` on `String`,
-/// declared in `std.string`). `lower_to_ir` registers a local `StructDef` only
-/// when its item is reached, so that read has no schema yet. Lowering used to
-/// paper over this with a `ConstI64(0)` placeholder; it now refuses
-/// (`UnsupportedLoweringOperation { "struct field read" }`), which made this
-/// generator panic before writing any note.
-///
-/// A real multi-module compile never hits the ordering hazard: the project
-/// builder seeds every module's structs into the global registry and
-/// `lower_to_ir` merges them into `ir.struct_defs` before the item walk. The
-/// oracle seeds the same registry with the same bare names and field lists.
-/// Only BARE names are seeded (no `qualified_structs`), so `ir.struct_defs`, the
-/// one serialized struct registry, holds exactly the keys and field-name lists
-/// the local `StructDef` arms insert. Fn bodies have their own id space, so the
-/// module-level instr stream and `next_id` are untouched. The trace hash
-/// therefore stays a function of the same pruned module.
-fn combined_struct_registry(combined: &libmind::ast::Module) -> libmind::ir::GlobalEnums {
-    let mut registry = libmind::ir::GlobalEnums::default();
-    for item in &combined.items {
-        if let Node::StructDef { name, fields, .. } = item {
-            registry.structs.insert(
-                name.clone(),
-                (
-                    fields.iter().map(|f| f.name.clone()).collect(),
-                    fields.iter().map(|f| f.ty.clone()).collect(),
-                ),
-            );
-        }
-    }
-    registry
-}
+// The prune and the struct registry are the bridge's own ORACLE-NOTE functions, so the pinned
+// notes and the build-time compare are one definition.
+use libmind::build::native_bridge::oracle_note::{combined_struct_registry, prune_unreachable_fns};
 
 /// Clears the transient struct registry on every exit, a panic included (the
 /// registry is thread-local, so a leak could only reach this test's thread).
@@ -245,7 +159,9 @@ fn note_of(ir: &IRModule) -> String {
 fn dump_ref() {
     let out_dir = std::env::var("MIND_REF_OUT_DIR")
         .unwrap_or_else(|_| format!("{}/examples/mindc_mind", env!("CARGO_MANIFEST_DIR")));
-    for (name, src) in FIXTURES {
+    // `MIND_REF_ONLY=main`: a caller that reads only the note of main.mind pays for no other.
+    let only_main = std::env::var("MIND_REF_ONLY").is_ok_and(|only| only == "main");
+    for (name, src) in FIXTURES.iter().filter(|_| !only_main) {
         let (ir, kept) = ref_ir(src);
         assert!(
             kept.is_empty(),

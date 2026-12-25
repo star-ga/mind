@@ -1,0 +1,395 @@
+// tools/mic3_classify/m3c_place.mind — rule 13 of the label: a read or write of
+// memory at a place that is not decided.
+//
+//   m3c_place(w, hit)      // 1: there is such a record, and `hit` holds the reason in
+//                          // the form of m3c_hit; else 0
+//
+// A place is decided when it lies in a block that the same function made with a
+// constant size, at a constant offset inside of it that is a multiple of the width,
+// or in the record of a text literal. The rows of 32 bytes (the letter `p` for the first
+// argument) take their places by the same rule and give the first one back. No block may be given back, and no region may
+// own one. Every other read, write or maker of memory is a reason.
+//
+// One walk in wire order, with at most one fact for each value id:
+//   cell 0 stamp of the function   1 kind: 1 number, 2 value + number,
+//   3 content of that place, 4 text literal, 5 block   2 the value
+//   3 the number, or the size in bytes   4, 5 one bit for each cell of the block
+//   that is written as a whole, and in parts
+// A fact counts only under the stamp of its function, so nothing is known at the
+// start of a function and behind it.
+//
+// A function of m3c_field.mind reads one word of its record: its parameter is taken as
+// such a record in its body, and each call is judged as the load that it is.
+//
+// The walk record (`g`): 0 module, 1 id record of m3r_slot, 2 roles, 3 facts,
+// 4 stamp, 5 number of the record, 6 the work record, 7 and 8 the answer of m3c_base,
+// 9 for each name: 0 no function, 1 a function, from 2 on the offset + 2 of a read,
+// 10 the record parameter of such a function while its body is walked, else -1.
+
+import m3r_mem;
+import m3r_shape;
+import m3r_scope;
+import m3r_wire;
+import m3r_calls;
+import m3c_marks;
+import m3c_names;
+import m3c_addr_role;
+import m3c_addr;
+import m3c_field;
+import m3c_fact;
+
+// 1 for the fact of a number from `least` to 2^30 - 1. The heap of a native program has
+// 2^30 bytes.
+fn m3c_below_heap(p: i64, least: i64) -> i64 {
+    if p == 0 {
+        return 0;
+    }
+    if m3r_g(p, 3) < least || m3r_g(p, 3) >= 1073741824 {
+        return 0;
+    }
+    return 1;
+}
+
+// A sum with a number on the right, and a product of two numbers.
+fn m3c_place_math(g: i64, node: i64) -> i64 {
+    let x: i64 = m3c_known(g, m3r_fa(node, 2), 1);
+    let y: i64 = m3c_known(g, m3r_fa(node, 3), 1);
+    if m3r_fa(node, 1) == 0 && y != 0 {
+        return m3c_know(g, m3r_fa(node, 0), 2, m3r_fa(node, 2), m3r_g(y, 3));
+    }
+    if m3r_fa(node, 1) == 2 && m3c_below_heap(x, 0) + m3c_below_heap(y, 0) == 2 {
+        return m3c_know(g, m3r_fa(node, 0), 1, 0, m3r_g(x, 3) * m3r_g(y, 3));
+    }
+    return 1;
+}
+
+// Keep that a store writes the cell at `k`: 1, or 0 when a store of the other sort of
+// width wrote it before. Part of a cell that holds an address is another number on
+// each back end. Behind 63 cells a part is not followed.
+fn m3c_written(block: i64, k: i64, width: i64) -> i64 {
+    if k >= 504 {
+        return width / 8;
+    }
+    let bit: i64 = 1 << (k / 8);
+    let own: i64 = 5 - width / 8;
+    m3r_s(block, own, m3r_g(block, own) | bit);
+    if (m3r_g(block, 9 - own) & bit) != 0 {
+        return 0;
+    }
+    return 1;
+}
+
+// The value and the constant whose sum `id` is: in the cells 7 and 8.
+fn m3c_base(g: i64, id: i64) -> i64 {
+    let mut base: i64 = id;
+    let mut k: i64 = 0;
+    let at: i64 = m3c_known(g, base, 2);
+    if at != 0 {
+        base = m3r_g(at, 2);
+        k = m3r_g(at, 3);
+    }
+    // One step more: a value plus 0 is another name of the value.
+    let same: i64 = m3c_known(g, base, 2);
+    if same != 0 {
+        if m3r_g(same, 3) == 0 {
+            base = m3r_g(same, 2);
+        }
+    }
+    m3r_s(g, 7, base);
+    return m3r_s(g, 8, k);
+}
+
+// The arguments of a row of 32 bytes. It writes the four cells of the first one in parts.
+fn m3c_wide(g: i64, node: i64, n: i64) -> i64 {
+    let mut i: i64 = n - 1;
+    while i >= 0 {
+        m3c_base(g, m3r_g(m3r_fa(node, 2), i));
+        let block: i64 = m3c_known(g, m3r_g(g, 7), 5);
+        let k: i64 = m3r_g(g, 8);
+        if block == 0 || k < 0 || k % 32 != 0 {
+            return 0;
+        }
+        if k > m3r_g(block, 3) - 32 {
+            return 0;
+        }
+        i = i - 1;
+    }
+    let k: i64 = m3r_g(g, 8);
+    if k >= 480 {
+        return 0;
+    }
+    let first: i64 = m3c_known(g, m3r_g(g, 7), 5);
+    while i < 3 {
+        i = i + 1;
+        if m3c_written(first, k + 8 * i, 4) == 0 {
+            return 0;
+        }
+    }
+    if k != 0 {
+        return 1;
+    }
+    return m3c_know(g, m3r_fa(node, 0), 2, m3r_g(g, 7), 0);
+}
+
+// A load (store: 0) or a store of `width` bytes.
+fn m3c_cell(g: i64, node: i64, width: i64, store: i64) -> i64 {
+    m3c_base(g, m3r_g(m3r_fa(node, 2), 0));
+    return m3c_cell_at(g, node, m3r_g(g, 8), width, store);
+}
+
+// The same at the constant `k` from the value in cell 7.
+fn m3c_cell_at(g: i64, node: i64, k: i64, width: i64, store: i64) -> i64 {
+    let base: i64 = m3r_g(g, 7);
+    let mut block: i64 = m3c_known(g, base, 5);
+    if block == 0 && width == 8 && store == 0 {
+        block = m3c_known(g, base, 4);
+    }
+    if block == 0 {
+        return 0;
+    }
+    if k < 0 || k % width != 0 || k > m3r_g(block, 3) - width {
+        return 0;
+    }
+    if store == 1 {
+        if m3c_written(block, k, width) == 0 {
+            return 0;
+        }
+    }
+    return m3c_know(g, m3r_fa(node, 0), 3, base, k);
+}
+
+// The result of a maker is a block when its size is a number from 1 on.
+fn m3c_maker(g: i64, node: i64) -> i64 {
+    let size: i64 = m3c_known(g, m3r_g(m3r_fa(node, 2), 0), 1);
+    if m3c_below_heap(size, 1) == 0 {
+        return 0;
+    }
+    return m3c_know(g, m3r_fa(node, 0), 5, 0, m3r_g(size, 3));
+}
+
+// A print of bytes is decided for the content at 0 and at 8 of one text literal: the
+// place of its bytes and its length.
+fn m3c_print(g: i64, args: i64) -> i64 {
+    let p: i64 = m3c_known(g, m3r_g(args, 0), 3);
+    let n: i64 = m3c_known(g, m3r_g(args, 1), 3);
+    if p == 0 || n == 0 {
+        return 0;
+    }
+    if m3r_g(p, 2) != m3r_g(n, 2) || m3r_g(p, 3) != 0 || m3r_g(n, 3) != 8 || m3c_known(g, m3r_g(p, 2), 4) == 0 {
+        return 0;
+    }
+    return 1;
+}
+
+// Another callee: each argument is a value (s, m, v), or a text literal where the
+// callee reads a text (t).
+fn m3c_values_only(g: i64, role: i64, args: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let l: i64 = m3c_role_at(role, n, i);
+        if l != 115 && l != 109 && l != 118 && l != 116 {
+            return 0;
+        }
+        if l == 116 && m3c_known(g, m3r_g(args, i), 4) == 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    return 1;
+}
+
+// A callee without a role has a body in the module, or it is open and rule 12 names it.
+fn m3c_place_call(g: i64, node: i64) -> i64 {
+    let c: i64 = m3r_g(g, 0);
+    let rank: i64 = m3r_fa(node, 1);
+    if (m3c_mark_of(m3r_g(g, 6), rank) & m3c_open()) != 0 {
+        return 1;
+    }
+    let name: i64 = m3r_rank_addr(c, rank);
+    let len: i64 = m3r_rank_len(c, rank);
+    let n: i64 = m3r_fb(node, 2);
+    let read: i64 = m3r_g(m3r_g(g, 9), rank);
+    if read > 1 {
+        if n != 1 {
+            return 0;
+        }
+        m3c_base(g, m3r_g(m3r_fa(node, 2), 0));
+        return m3c_cell_at(g, node, m3r_g(g, 8) + read - 2, 8, 0);
+    }
+    let role: i64 = m3c_lookup(m3r_g(g, 2), name, len);
+    if role == 0 {
+        return 1;
+    }
+    if m3c_role_count(role) != n {
+        return 0;
+    }
+    // The roles `l` and `kx`, then `L` and `Kx`: the name of a part ends with 32, 16 or
+    // 8, and the last figure (the byte 50, 54 or 56) gives 4, 2 or 1.
+    if role == 364 || role == 93048 {
+        return m3c_cell(g, node, 8, role / 93048);
+    }
+    if role == 332 || role == 84856 {
+        return m3c_cell(g, node, (58 - m3r_b(name, len - 1)) / 2, role / 84856);
+    }
+    if m3c_text_is(c, rank, "__mind_alloc") + m3c_text_is(c, rank, "__mind_alloc_checked") == 1 {
+        return m3c_maker(g, node);
+    }
+    if m3c_text_is(c, rank, "print_bytes") == 1 {
+        return m3c_print(g, m3r_fa(node, 2));
+    }
+    if m3c_role_at(role, n, 0) == 112 {
+        return m3c_wide(g, node, n);
+    }
+    if m3c_role_first(role) == 65 || m3r_prefixed(name, len, "__mind_region_") == 1 {
+        return 0;
+    }
+    return m3c_values_only(g, role, m3r_fa(node, 2), n);
+}
+
+// 1 when the record itself is decided. What it makes is kept.
+fn m3c_place_record(g: i64, node: i64, op: i64) -> i64 {
+    if op == 1 {
+        return m3c_know(g, m3r_fa(node, 0), 1, 0, m3r_fa(node, 1));
+    }
+    if op == 4 {
+        return m3c_place_math(g, node);
+    }
+    if op == 22 {
+        return m3c_place_call(g, node);
+    }
+    // A parameter record names a value that the caller gave.
+    if op == 24 {
+        if m3r_fa(node, 0) != m3r_g(g, 10) {
+            m3c_drop(g, m3r_fa(node, 0))
+        }
+        return 1;
+    }
+    // The base of an element access is an array: no number, no place in raw memory.
+    if op == 26 || op == 43 {
+        let base: i64 = m3r_fa(node, 1);
+        let raw: i64 = m3c_known(g, base, 1) + m3c_known(g, base, 2) + m3c_known(g, base, 4) + m3c_known(g, base, 5);
+        if raw != 0 {
+            return 0;
+        }
+        return 1;
+    }
+    // Inside of a loop the start id of a variable names the variable.
+    if op == 27 {
+        let mut i: i64 = 0;
+        while i < m3r_fb(node, 4) {
+            m3c_know(g, m3r_g(m3r_fa(node, 4), i), 0, 0, 0);
+            i = i + 1;
+        }
+    }
+    if op == 45 {
+        return m3c_know(g, m3r_fa(node, 0), 4, 0, 24);
+    }
+    // The vector loads (29, 33) and the vector store.
+    if op == 29 || op == 32 || op == 33 {
+        return 0;
+    }
+    // A region that gives blocks back at its end.
+    if op == 36 {
+        if m3r_fb(node, 4) > 0 {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// 1 when every record is decided; else cell 5 is the number of the first one that is not.
+fn m3c_place_walk(g: i64, stream: i64) -> i64 {
+    let c: i64 = m3r_g(g, 0);
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        m3r_s(g, 5, m3r_g(g, 5) + 1);
+        if m3c_place_record(g, node, op) == 0 {
+            return 0;
+        }
+        if op == 21 {
+            m3r_s(g, 4, m3r_g(g, 4) + 1);
+            m3r_s(g, 10, 0 - 1);
+            if m3r_g(m3r_g(g, 9), m3r_fa(node, 0)) > 1 {
+                m3r_s(g, 10, m3r_g(m3r_fa(node, 1), 1));
+                m3c_know(g, m3r_g(g, 10), 4, 0, 24)
+            }
+        }
+        let mut i: i64 = m3c_inner(c, op, 0);
+        let mut side: i64 = 0;
+        while i >= 0 {
+            if m3c_place_walk(g, m3r_fa(node, i)) == 0 {
+                return 0;
+            }
+            // A side or a loop body says nothing outside of it.
+            if side > 0 {
+                m3c_forget_all(g, m3r_fa(node, i))
+            }
+            side = side + 1;
+            i = m3c_inner(c, op, i + 1);
+        }
+        if op == 21 {
+            m3r_s(g, 4, m3r_g(g, 4) + 1);
+            m3r_s(g, 10, 0 - 1)
+        }
+        // Its merges, exit ids and result can restate an id, also with empty sides.
+        if op == 27 || op == 28 || op == 36 {
+            m3c_forget(g, node, op)
+        }
+        node = m3r_next(node);
+    }
+    return 1;
+}
+
+// Cell 9 for each function of the module. Two bodies with one name give a read only
+// when both give the same one.
+fn m3c_field_reads(g: i64, stream: i64) -> i64 {
+    let c: i64 = m3r_g(g, 0);
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        let mut i: i64 = m3c_inner(c, op, 0);
+        while i >= 0 {
+            m3c_field_reads(g, m3r_fa(node, i));
+            i = m3c_inner(c, op, i + 1);
+        }
+        if op == 21 {
+            let rank: i64 = m3r_fa(node, 0);
+            let mut read: i64 = m3c_field_read(c, node);
+            let known: i64 = m3r_g(m3r_g(g, 9), rank);
+            if known != 0 && known != read {
+                read = 1;
+            }
+            m3r_s(m3r_g(g, 9), rank, read)
+        }
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+// `w` is a work record of m3c_work. The eight cells of `hit` are zero before.
+pub fn m3c_place(w: i64, hit: i64) -> i64 {
+    let c: i64 = m3r_g(w, 0);
+    let ids: i64 = m3c_addr_ids(w);
+    let g: i64 = m3r_zeros(11);
+    m3r_s(g, 10, 0 - 1);
+    m3r_s(g, 0, c);
+    m3r_s(g, 1, ids);
+    m3r_s(g, 2, m3c_roles());
+    m3r_s(g, 3, m3r_zeros(6 * (m3r_g(c, 35) + m3r_g(ids, 8)) + 6));
+    m3r_s(g, 4, 1);
+    m3r_s(g, 5, 0 - 1);
+    m3r_s(g, 6, w);
+    m3r_s(g, 9, m3r_zeros(m3r_g(c, 15) + 1));
+    m3c_field_reads(g, m3r_g(c, 20));
+    let decided: i64 = m3c_place_walk(g, m3r_g(c, 20));
+    let number: i64 = m3r_g(g, 5);
+    m3c_names_free(m3r_g(g, 2));
+    __mind_free(m3r_g(g, 3));
+    __mind_free(m3r_g(g, 9));
+    __mind_free(g);
+    if decided == 1 {
+        return 0;
+    }
+    return m3c_reason_at(c, hit, 13, number);
+}

@@ -1,0 +1,217 @@
+// tools/mic3_classify/m3c_addr_read.mind — each record of the module as nodes and
+// edges of the address rule (m3c_addr.mind).
+
+import m3r_mem;
+import m3r_shape;
+import m3c_marks;
+import m3c_addr_flow;
+import m3c_addr_scope;
+import m3c_addr_call;
+
+fn m3c_binary(g: i64, node: i64) -> i64 {
+    let op: i64 = m3r_fa(node, 1);
+    let d: i64 = m3c_value(g, m3r_fa(node, 0));
+    let a: i64 = m3c_value(g, m3r_fa(node, 2));
+    let b: i64 = m3c_value(g, m3r_fa(node, 3));
+    let mut left: i64 = m3c_e_mix();
+    let mut right: i64 = m3c_e_mix();
+    if op == 0 && (m3c_is_constant(g, b, 8) == 1 || m3c_is_constant(g, b, 16) == 1) {
+        left = m3c_e_field();
+    }
+    // Eq and Ne alone: an order test can read the sign bit of a part of the address.
+    if op >= 9 && op <= 10 {
+        if m3c_is_constant(g, b, 0) == 1 {
+            left = m3c_e_zero();
+        }
+        if m3c_is_constant(g, a, 0) == 1 {
+            right = m3c_e_zero();
+        }
+    }
+    m3c_edge(g, a, d, left);
+    m3c_edge(g, b, d, right);
+    if op == 3 || op == 4 {
+        m3c_see(g, b, m3c_any())
+    }
+    return 0;
+}
+
+// 1 when the side of an If leaves by a return, a break or a continue of its own
+// stream: then it gives no value.
+fn m3c_side_leaves(stream: i64) -> i64 {
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        if op == 23 || op == 40 || op == 41 {
+            return 1;
+        }
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+// The values of one side: its result, and element `at` of each merge.
+fn m3c_side(g: i64, node: i64, field: i64, at: i64) -> i64 {
+    if m3c_side_leaves(m3r_fa(node, field)) == 1 {
+        return 0;
+    }
+    m3c_edge(g, m3c_value(g, m3r_fa(node, field + 1)), m3c_value(g, m3r_fa(node, 6)), m3c_e_copy());
+    let mut i: i64 = 0;
+    while i < m3r_fb(node, 8) {
+        let e: i64 = m3r_fa(node, 8) + 32 * i;
+        m3c_edge(g, m3c_value(g, m3r_g(e, at)), m3c_value(g, m3r_g(e, 0)), m3c_e_copy());
+        i = i + 1;
+    }
+    return i;
+}
+
+// Every other record: an operand is seen, and the result is made from it.
+fn m3c_operands(g: i64, node: i64) -> i64 {
+    let c: i64 = m3r_g(g, 0);
+    let op: i64 = m3r_op(node);
+    let d: i64 = m3r_dst_field(c, op);
+    let mut i: i64 = 0;
+    while m3r_kind(c, op, i) != 0 {
+        if m3r_kind(c, op, i) == 118 {
+            let v: i64 = m3c_value(g, m3r_fa(node, i));
+            m3c_see(g, v, m3c_given());
+            if d >= 0 {
+                m3c_edge(g, v, m3c_value(g, m3r_fa(node, d)), m3c_e_mix())
+            }
+        }
+        i = i + 1;
+    }
+    return i;
+}
+
+fn m3c_addr_function(g: i64, node: i64) -> i64 {
+    let rank: i64 = m3r_g(g, 27);
+    let seen: i64 = m3r_g(g, 28);
+    let name: i64 = m3r_fa(node, 0);
+    m3r_s(g, 27, name);
+    m3r_s(g, 28, m3c_text_is(m3r_g(g, 0), name, "main") + 2 * m3r_g(g, 30) * (1 - m3c_followed(m3r_g(g, 0), name)));
+    let outer: i64 = m3c_scope_enter(g, node, m3r_fa(node, 4));
+    let mut i: i64 = 0;
+    while i < m3r_fb(node, 1) {
+        m3c_parameter(g, i, m3r_g(m3r_fa(node, 1), 2 * i + 1));
+        i = i + 1;
+    }
+    if m3r_fa(node, 2) == 1 {
+        m3c_result(g, m3r_fb(node, 2))
+    }
+    m3c_addr_walk(g, m3r_fa(node, 4));
+    m3c_scope_leave(g, outer);
+    m3r_s(g, 27, rank);
+    return m3r_s(g, 28, seen);
+}
+
+fn m3c_addr_loop(g: i64, node: i64) -> i64 {
+    m3c_see(g, m3c_value(g, m3r_fa(node, 0)), m3c_decides());
+    let outer: i64 = m3r_g(g, 19);
+    let mark: i64 = m3r_g(g, 24);
+    m3c_loop_enter(g, node);
+    m3c_addr_walk(g, m3r_fa(node, 1));
+    m3c_addr_walk(g, m3r_fa(node, 2));
+    return m3c_loop_leave(g, outer, mark);
+}
+
+fn m3c_addr_if(g: i64, node: i64) -> i64 {
+    m3c_see(g, m3c_value(g, m3r_fa(node, 0)), m3c_decides());
+    m3c_side(g, node, 2, 1);
+    m3c_side(g, node, 4, 2);
+    m3c_addr_walk(g, m3r_fa(node, 1));
+    m3c_addr_walk(g, m3r_fa(node, 2));
+    return m3c_addr_walk(g, m3r_fa(node, 4));
+}
+
+// The records of memory and of literals; 0 for another one.
+fn m3c_addr_memory(g: i64, node: i64, op: i64) -> i64 {
+    if op == 25 {
+        m3c_flag_node(g, m3c_value(g, m3r_fa(node, 0)), m3c_f_address());
+        return 1;
+    }
+    if op == 45 {
+        m3c_flag_node(g, m3c_value(g, m3r_fa(node, 0)), m3c_f_address() | m3c_f_text());
+        return 1;
+    }
+    if op != 26 && op != 43 {
+        return 0;
+    }
+    let base: i64 = m3c_value(g, m3r_fa(node, 1));
+    m3c_see(g, m3c_value(g, m3r_fa(node, 2)), m3c_any());
+    if op == 26 {
+        m3c_edge(g, m3c_loaded(g, base), m3c_value(g, m3r_fa(node, 0)), m3c_e_copy())
+    } else {
+        m3c_stored_at(g, base, m3c_value(g, m3r_fa(node, 3)), m3c_e_copy());
+        m3c_edge(g, base, m3c_value(g, m3r_fa(node, 0)), m3c_e_copy())
+    }
+    return 1;
+}
+
+// The records that hold other records or leave them; 0 for another one.
+fn m3c_addr_control(g: i64, node: i64, op: i64) -> i64 {
+    if op == 21 {
+        m3c_addr_function(g, node);
+        return 1;
+    }
+    if op == 27 {
+        m3c_addr_loop(g, node);
+        return 1;
+    }
+    if op == 28 {
+        m3c_addr_if(g, node);
+        return 1;
+    }
+    if op == 36 {
+        m3c_addr_walk(g, m3r_fa(node, 0));
+        return 1;
+    }
+    if op == 23 {
+        if m3r_fa(node, 0) == 1 {
+            m3c_result(g, m3r_fb(node, 0))
+        }
+        return 1;
+    }
+    if op == 40 || op == 41 {
+        m3c_loop_values(g, node);
+        return 1;
+    }
+    return 0;
+}
+
+fn m3c_addr_record(g: i64, node: i64) -> i64 {
+    let op: i64 = m3r_op(node);
+    m3r_s(g, 26, m3r_g(g, 26) + 1);
+    if op == 4 {
+        return m3c_binary(g, node);
+    }
+    if op == 22 {
+        return m3c_addr_call(g, node);
+    }
+    // In a file with `main` a value of the top level is no result of the program.
+    if op == 19 {
+        if m3r_g(g, 27) >= 0 || m3r_g(g, 31) == 1 {
+            m3c_see(g, m3c_value(g, m3r_fa(node, 0)), m3c_any())
+        }
+        return 0;
+    }
+    if op == 24 {
+        if m3r_g(g, 27) >= 0 {
+            m3c_parameter(g, m3r_fa(node, 2), m3r_fa(node, 0))
+        }
+        return 0;
+    }
+    if m3c_addr_memory(g, node, op) == 1 || m3c_addr_control(g, node, op) == 1 {
+        return 0;
+    }
+    return m3c_operands(g, node);
+}
+
+// Read a stream; cell 26 of the graph counts its records.
+pub fn m3c_addr_walk(g: i64, stream: i64) -> i64 {
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        m3c_addr_record(g, node);
+        node = m3r_next(node);
+    }
+    return 0;
+}

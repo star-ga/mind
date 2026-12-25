@@ -1,0 +1,251 @@
+// tools/three_way/tw_mem.mind — bytes, growing buffers, numbers and files.
+//
+// Every value is an i64. A buffer is a record of three words: address, length, capacity.
+// `String` is only the type of a parameter that takes a literal. All names start with tw_.
+// Part of the three-way check; main.mind is the entry.
+
+import std.fs;
+
+pub fn tw_w(p: i64, k: i64) -> i64 {
+    return __mind_load_i64(p + 8 * k);
+}
+
+pub fn tw_sw(p: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(p + 8 * k, v);
+    return v;
+}
+
+pub fn tw_b(p: i64, k: i64) -> i64 {
+    return __mind_load_i8(p + k) & 255;
+}
+
+// n words, all zero.
+pub fn tw_words(n: i64) -> i64 {
+    let p: i64 = __mind_alloc(8 * n + 8);
+    let mut k: i64 = 0;
+    while k < n {
+        __mind_store_i64(p + 8 * k, 0);
+        k = k + 1;
+    }
+    return p;
+}
+
+pub fn tw_copy(dst: i64, src: i64, n: i64) -> i64 {
+    let mut k: i64 = 0;
+    while k < n {
+        __mind_store_i8(dst + k, tw_b(src, k));
+        k = k + 1;
+    }
+    return n;
+}
+
+pub fn tw_same(a: i64, an: i64, b: i64, bn: i64) -> i64 {
+    if an != bn {
+        return 0;
+    }
+    let mut k: i64 = 0;
+    while k < an {
+        if tw_b(a, k) != tw_b(b, k) {
+            return 0;
+        }
+        k = k + 1;
+    }
+    return 1;
+}
+
+pub fn tw_is(a: i64, an: i64, lit: String) -> i64 {
+    return tw_same(a, an, lit.addr, lit.len);
+}
+
+// 1 when the bytes at `a` start with the literal.
+pub fn tw_starts(a: i64, an: i64, lit: String) -> i64 {
+    if an < lit.len {
+        return 0;
+    }
+    return tw_same(a, lit.len, lit.addr, lit.len);
+}
+
+// The first place of the byte range [p, p+pn) in [a+from, a+an), or -1.
+pub fn tw_find(a: i64, an: i64, from: i64, p: i64, pn: i64) -> i64 {
+    let mut k: i64 = from;
+    while k + pn <= an {
+        if tw_b(a, k) == tw_b(p, 0) {
+            if tw_same(a + k, pn, p, pn) == 1 {
+                return k;
+            }
+        }
+        k = k + 1;
+    }
+    return 0 - 1;
+}
+
+pub fn tw_find_lit(a: i64, an: i64, from: i64, lit: String) -> i64 {
+    return tw_find(a, an, from, lit.addr, lit.len);
+}
+
+// The first place of the byte `c` in [a+from, a+an), or `an`.
+pub fn tw_byte_at(a: i64, an: i64, from: i64, c: i64) -> i64 {
+    let mut k: i64 = from;
+    while k < an {
+        if tw_b(a, k) == c {
+            return k;
+        }
+        k = k + 1;
+    }
+    return an;
+}
+
+pub fn tw_digit(c: i64) -> i64 {
+    if c >= 48 {
+        if c <= 57 {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// ---- buffers --------------------------------------------------------------------
+
+pub fn tw_new() -> i64 {
+    let b: i64 = tw_words(3);
+    tw_sw(b, 0, __mind_alloc(256));
+    tw_sw(b, 2, 256);
+    return b;
+}
+
+pub fn tw_add(b: i64, src: i64, n: i64) -> i64 {
+    let len: i64 = tw_w(b, 1);
+    let mut cap: i64 = tw_w(b, 2);
+    if len + n + 1 > cap {
+        while len + n + 1 > cap {
+            cap = cap * 2;
+        }
+        let grown: i64 = __mind_alloc(cap);
+        tw_copy(grown, tw_w(b, 0), len);
+        __mind_free(tw_w(b, 0));
+        tw_sw(b, 0, grown);
+        tw_sw(b, 2, cap)
+    }
+    tw_copy(tw_w(b, 0) + len, src, n);
+    tw_sw(b, 1, len + n);
+    return b;
+}
+
+pub fn tw_put(b: i64, lit: String) -> i64 {
+    return tw_add(b, lit.addr, lit.len);
+}
+
+pub fn tw_putc(b: i64, c: i64) -> i64 {
+    let one: i64 = __mind_alloc(8);
+    __mind_store_i8(one, c);
+    tw_add(b, one, 1);
+    __mind_free(one);
+    return b;
+}
+
+pub fn tw_putb(b: i64, other: i64) -> i64 {
+    return tw_add(b, tw_w(other, 0), tw_w(other, 1));
+}
+
+// Decimal digits of n (n >= 0).
+pub fn tw_putn(b: i64, n: i64) -> i64 {
+    if n >= 10 {
+        tw_putn(b, n / 10)
+    }
+    return tw_putc(b, 48 + n % 10);
+}
+
+// The low `digits` hex digits of v, lower case.
+pub fn tw_puthex(b: i64, v: i64, digits: i64) -> i64 {
+    let mut k: i64 = digits;
+    while k > 0 {
+        k = k - 1;
+        let d: i64 = (v >> (4 * k)) & 15;
+        if d < 10 {
+            tw_putc(b, 48 + d)
+        } else {
+            tw_putc(b, 87 + d)
+        }
+    }
+    return b;
+}
+
+// The address of the bytes with a zero byte after them, for a path or an argument.
+pub fn tw_z(b: i64) -> i64 {
+    let len: i64 = tw_w(b, 1);
+    tw_putc(b, 0);
+    tw_sw(b, 1, len);
+    return tw_w(b, 0);
+}
+
+pub fn tw_lit(s: String) -> i64 {
+    return tw_put(tw_new(), s);
+}
+
+pub fn tw_of(a: i64, n: i64) -> i64 {
+    return tw_add(tw_new(), a, n);
+}
+
+pub fn tw_drop(b: i64) -> i64 {
+    __mind_free(tw_w(b, 0));
+    __mind_free(b);
+    return 0;
+}
+
+// ---- output and files -----------------------------------------------------------
+
+pub fn tw_flush(b: i64) -> i64 {
+    let mut done: i64 = 0;
+    while done < tw_w(b, 1) {
+        let n: i64 = __mind_write(1, tw_w(b, 0) + done, tw_w(b, 1) - done, 0 - 1);
+        if n <= 0 {
+            return 1;
+        }
+        done = done + n;
+    }
+    tw_sw(b, 1, 0);
+    return 0;
+}
+
+pub fn tw_say(s: String) -> i64 {
+    let b: i64 = tw_lit(s);
+    tw_flush(b);
+    return tw_drop(b);
+}
+
+// "<label><n>\n"
+pub fn tw_sayn(s: String, n: i64) -> i64 {
+    let b: i64 = tw_lit(s);
+    tw_putn(b, n);
+    tw_putc(b, 10);
+    tw_flush(b);
+    return tw_drop(b);
+}
+
+// The file as a buffer, or 0 when it cannot be read or is empty.
+pub fn tw_load(path: i64) -> i64 {
+    let rec: i64 = read_to_string(tw_z(path));
+    if tw_w(rec, 1) == 0 {
+        return 0;
+    }
+    return rec;
+}
+
+// 1 when all bytes were written.
+pub fn tw_save(path: i64, b: i64) -> i64 {
+    return write_string(tw_z(path), tw_w(b, 0), tw_w(b, 1));
+}
+
+// All bytes of the standard input.
+pub fn tw_stdin() -> i64 {
+    let b: i64 = tw_new();
+    let chunk: i64 = __mind_alloc(4096);
+    let mut n: i64 = 1;
+    while n > 0 {
+        n = __mind_read(0, chunk, 4096, 0 - 1);
+        if n > 0 {
+            tw_add(b, chunk, n)
+        }
+    }
+    return b;
+}

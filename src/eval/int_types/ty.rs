@@ -4,12 +4,12 @@
 
 //! The static types of the integer pass and how two of them meet.
 
-use crate::ast::TypeAnn;
+use crate::ast::{Literal, Node, TypeAnn};
 use crate::eval::declared_width::{NarrowScalar, narrow_scalar_kind};
 
 /// What the pass knows about the type of a value.
 #[derive(Clone, Debug, PartialEq)]
-pub(in crate::eval) enum Ty {
+pub(crate) enum Ty {
     Is(TypeAnn),
     /// An integer literal: the context gives its type, `i64` without one.
     Lit,
@@ -21,7 +21,7 @@ pub(in crate::eval) enum Ty {
 
 /// An integer type, by the way that an operation on it runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Int {
+pub(crate) enum Int {
     U64,
     /// 8 or 16 bits.
     Narrow(NarrowScalar),
@@ -32,7 +32,7 @@ pub(super) enum Int {
 }
 
 /// The part of a type that no declaration gives (the error of `Ok(1)`).
-pub(super) const HOLE: &str = "?";
+pub(crate) const HOLE: &str = "?";
 /// The part of a type that is a literal so far (the `5` of `Some(5)`): see [`Ty::Lit`].
 pub(super) const OPEN: &str = "?i";
 
@@ -43,10 +43,19 @@ pub(super) fn int_of(ty: &TypeAnn) -> Option<Int> {
         (None, TypeAnn::ScalarI64) => Some(Int::Wide),
         (None, TypeAnn::Named(name)) => match name.as_str() {
             "u64" => Some(Int::U64),
-            "i64" | "usize" | "isize" => Some(Int::Wide),
+            "i64" | "isize" => Some(Int::Wide),
             _ => None,
         },
         _ => None,
+    }
+}
+
+impl Int {
+    pub(super) fn bits(self) -> u32 {
+        match self {
+            Int::U64 | Int::Wide => 64,
+            Int::Narrow(kind) | Int::Half(kind) => width(kind),
+        }
     }
 }
 
@@ -56,7 +65,7 @@ pub(super) fn width(kind: NarrowScalar) -> u32 {
     }
 }
 
-pub(super) fn is_float(ty: &TypeAnn) -> bool {
+pub(crate) fn is_float(ty: &TypeAnn) -> bool {
     match ty {
         TypeAnn::ScalarF64 | TypeAnn::ScalarF32 => true,
         TypeAnn::Named(name) => matches!(name.as_str(), "f64" | "f32"),
@@ -65,14 +74,14 @@ pub(super) fn is_float(ty: &TypeAnn) -> bool {
 }
 
 impl Ty {
-    pub(super) fn int(&self) -> Option<Int> {
+    pub(crate) fn int(&self) -> Option<Int> {
         match self {
             Ty::Is(ty) => int_of(ty),
             _ => None,
         }
     }
 
-    pub(super) fn or_i64(self) -> Ty {
+    pub(crate) fn or_i64(self) -> Ty {
         match self {
             Ty::Lit => Ty::Is(TypeAnn::ScalarI64),
             Ty::Is(mut ty) => {
@@ -83,7 +92,7 @@ impl Ty {
         }
     }
 
-    pub(super) fn ann(self) -> TypeAnn {
+    pub(crate) fn ann(self) -> TypeAnn {
         match self {
             Ty::Is(ty) => ty,
             Ty::Lit => TypeAnn::Named(OPEN.to_string()),
@@ -91,7 +100,7 @@ impl Ty {
         }
     }
 
-    pub(super) fn of(ty: &TypeAnn) -> Ty {
+    pub(crate) fn of(ty: &TypeAnn) -> Ty {
         match ty {
             TypeAnn::Named(name) if name == HOLE => Ty::No,
             TypeAnn::Named(name) if name == OPEN => Ty::Lit,
@@ -146,7 +155,7 @@ pub(super) fn payload(of: &Ty, at: usize) -> Ty {
 }
 
 /// The type of an element of a collection.
-pub(super) fn element(of: Ty) -> Ty {
+pub(crate) fn element(of: Ty) -> Ty {
     match of {
         Ty::Is(TypeAnn::Array { element, .. } | TypeAnn::Slice { element, .. }) => Ty::of(&element),
         Ty::Is(TypeAnn::Ref { target, .. }) => element(Ty::Is(*target)),
@@ -159,8 +168,42 @@ pub(super) fn element(of: Ty) -> Ty {
     }
 }
 
+/// The type of the variable of a loop over a collection: a map gives its keys.
+pub(super) fn round(of: Ty) -> Ty {
+    match of {
+        Ty::Is(TypeAnn::Ref { target, .. }) => round(Ty::Is(*target)),
+        Ty::Is(TypeAnn::Generic { name, args }) if name == "map" => {
+            args.first().map_or(Ty::No, Ty::of)
+        }
+        of => element(of),
+    }
+}
+
+/// A literal above `i64::MAX`, also in parentheses: the parser keeps its 64 bits, so the word is
+/// negative. No `i64` holds the number: a name or a part of it without a written type is a `u64`.
+pub(crate) fn above_i64(node: &Node) -> bool {
+    match node {
+        Node::Paren(inner, _) => above_i64(inner),
+        Node::Lit(Literal::Int(n), _) => *n < 0,
+        _ => false,
+    }
+}
+
+/// A borrow of an integer is that integer in an operation: it has the sign and the width.
+pub(super) fn through_ref(ty: Ty) -> Ty {
+    let mut of = match &ty {
+        Ty::Is(of @ TypeAnn::Ref { .. }) => of,
+        _ => return ty,
+    };
+    while let TypeAnn::Ref { target, .. } = of {
+        of = target;
+    }
+    let int = int_of(of).map(|_| Ty::Is(of.clone()));
+    int.unwrap_or(ty)
+}
+
 /// The type of an arithmetic result: an unsigned 64-bit operand wins, then the widest one, the left of two that are equally wide.
-pub(super) fn arith(left: Ty, right: Ty) -> Ty {
+pub(crate) fn arith(left: Ty, right: Ty) -> Ty {
     match (left, right) {
         (Ty::Never | Ty::Lit, other) | (other, Ty::Never | Ty::Lit) => other,
         (Ty::No, other) | (other, Ty::No)
@@ -169,6 +212,8 @@ pub(super) fn arith(left: Ty, right: Ty) -> Ty {
             Ty::No
         }
         (Ty::No, other) | (other, Ty::No) => other,
+        // A `bool` beside an integer gives no width to the result, on either side.
+        (Ty::Is(TypeAnn::ScalarBool), other) if other.int().is_some() => other,
         (l, r) => match (l.int(), r.int()) {
             (Some(Int::U64), _) => l,
             (_, Some(Int::U64)) => r,
@@ -184,9 +229,40 @@ pub(super) fn arith(left: Ty, right: Ty) -> Ty {
     }
 }
 
+/// The type of the written number `n` beside a value of the type `beside`. One that the 32 bits of
+/// that value do not hold is an `i64`, as a constant of this value is.
+pub(crate) fn number_beside(n: i64, beside: &Ty) -> Ty {
+    let signed = i32::try_from(n).is_ok();
+    let held = match beside.int() {
+        Some(Int::Half(NarrowScalar::Signed(_))) => signed,
+        Some(Int::Half(_)) => u32::try_from(n).is_ok() || n < 0 && signed,
+        _ => true,
+    };
+    if held {
+        Ty::Lit
+    } else {
+        Ty::Is(TypeAnn::ScalarI64)
+    }
+}
+
+/// Has the `Vec` of type `ty` the element `u64`? `None` when `ty` is no `Vec`.
+fn unsigned_vec(ty: &Ty) -> Option<bool> {
+    match ty {
+        Ty::Is(TypeAnn::Named(name)) if name == "Vec" => Some(false),
+        Ty::Is(TypeAnn::Generic { name, args }) if name == "Vec" => {
+            Some(args.first().and_then(int_of) == Some(Int::U64))
+        }
+        _ => None,
+    }
+}
+
 /// The type of a value that has one of two sources, joined part by part.
 pub(super) fn merge(a: Ty, b: Ty) -> Ty {
     let part = |(x, y): (&TypeAnn, &TypeAnn)| merge(Ty::of(x), Ty::of(y)).ann();
+    // A `Vec` of `u64` words on one path only has no element type: a signed element stays signed.
+    if matches!((unsigned_vec(&a), unsigned_vec(&b)), (Some(x), Some(y)) if x != y) {
+        return Ty::Is(TypeAnn::Named("Vec".to_string()));
+    }
     match (a, b) {
         (
             Ty::Is(TypeAnn::Generic { name, args }),

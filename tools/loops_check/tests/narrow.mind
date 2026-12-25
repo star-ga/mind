@@ -3,13 +3,14 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // Accumulators of i8, i16 and i32 with i64 names, for the MLIR build: the value of each, and a
-// comparison with 0 inside of the function. Values in narrow.txt.
+// comparison with 0 inside of the function. The end has terms of the same type with no cast, for
+// each narrow type, and loops with numbers only. Values in narrow.txt.
 
 fn i8_sum_bounds(lo: i64, hi: i64) -> i8 {
     let mut a: i8 = 100;
     #[collapse]
     for j in lo..hi {
-        a = a + j;
+        a = (a + j) as i8;
     }
     a
 }
@@ -18,7 +19,7 @@ fn i8_sum_bounds_below(lo: i64, hi: i64) -> i64 {
     let mut a: i8 = 100;
     #[collapse]
     for j in lo..hi {
-        a = a + j;
+        a = (a + j) as i8;
     }
     if a < 0 {
         1
@@ -31,7 +32,7 @@ fn i8_sum_term(lo: i64, hi: i64, k: i64) -> i8 {
     let mut a: i8 = 100;
     #[collapse]
     for j in lo..hi {
-        a = a + k;
+        a = (a + k) as i8;
     }
     a
 }
@@ -40,7 +41,7 @@ fn i8_sum_term_below(lo: i64, hi: i64, k: i64) -> i64 {
     let mut a: i8 = 100;
     #[collapse]
     for j in lo..hi {
-        a = a + k;
+        a = (a + k) as i8;
     }
     if a < 0 {
         1
@@ -53,7 +54,7 @@ fn i8_power_factor(lo: i64, hi: i64, k: i64) -> i8 {
     let mut a: i8 = 100;
     #[collapse]
     for j in lo..hi {
-        a = a * k;
+        a = (a * k) as i8;
     }
     a
 }
@@ -62,7 +63,7 @@ fn i8_power_factor_below(lo: i64, hi: i64, k: i64) -> i64 {
     let mut a: i8 = 100;
     #[collapse]
     for j in lo..hi {
-        a = a * k;
+        a = (a * k) as i8;
     }
     if a < 0 {
         1
@@ -75,7 +76,7 @@ fn i16_sum_bounds(lo: i64, hi: i64) -> i16 {
     let mut a: i16 = 32700;
     #[collapse]
     for j in lo..hi {
-        a = a + j;
+        a = (a + j) as i16;
     }
     a
 }
@@ -84,7 +85,7 @@ fn i16_sum_bounds_below(lo: i64, hi: i64) -> i64 {
     let mut a: i16 = 32700;
     #[collapse]
     for j in lo..hi {
-        a = a + j;
+        a = (a + j) as i16;
     }
     if a < 0 {
         1
@@ -97,7 +98,7 @@ fn i16_sum_term(lo: i64, hi: i64, k: i64) -> i16 {
     let mut a: i16 = 32700;
     #[collapse]
     for j in lo..hi {
-        a = a + k;
+        a = (a + k) as i16;
     }
     a
 }
@@ -106,7 +107,7 @@ fn i16_sum_term_below(lo: i64, hi: i64, k: i64) -> i64 {
     let mut a: i16 = 32700;
     #[collapse]
     for j in lo..hi {
-        a = a + k;
+        a = (a + k) as i16;
     }
     if a < 0 {
         1
@@ -119,7 +120,7 @@ fn i16_power_factor(lo: i64, hi: i64, k: i64) -> i16 {
     let mut a: i16 = 32700;
     #[collapse]
     for j in lo..hi {
-        a = a * k;
+        a = (a * k) as i16;
     }
     a
 }
@@ -128,7 +129,7 @@ fn i16_power_factor_below(lo: i64, hi: i64, k: i64) -> i64 {
     let mut a: i16 = 32700;
     #[collapse]
     for j in lo..hi {
-        a = a * k;
+        a = (a * k) as i16;
     }
     if a < 0 {
         1
@@ -141,7 +142,7 @@ fn i32_sum_bounds(lo: i64, hi: i64) -> i32 {
     let mut a: i32 = 2147483600;
     #[collapse]
     for j in lo..hi {
-        a = a + j;
+        a = (a + j) as i32;
     }
     a
 }
@@ -150,7 +151,7 @@ fn i32_sum_bounds_below(lo: i64, hi: i64) -> i64 {
     let mut a: i32 = 2147483600;
     #[collapse]
     for j in lo..hi {
-        a = a + j;
+        a = (a + j) as i32;
     }
     if a < 0 {
         1
@@ -163,7 +164,7 @@ fn i32_sum_term(lo: i64, hi: i64, k: i64) -> i32 {
     let mut a: i32 = 2147483600;
     #[collapse]
     for j in lo..hi {
-        a = a + k;
+        a = (a + k) as i32;
     }
     a
 }
@@ -172,7 +173,7 @@ fn i32_sum_term_below(lo: i64, hi: i64, k: i64) -> i64 {
     let mut a: i32 = 2147483600;
     #[collapse]
     for j in lo..hi {
-        a = a + k;
+        a = (a + k) as i32;
     }
     if a < 0 {
         1
@@ -185,7 +186,7 @@ fn i32_power_factor(lo: i64, hi: i64, k: i64) -> i32 {
     let mut a: i32 = 2147483600;
     #[collapse]
     for j in lo..hi {
-        a = a * k;
+        a = (a * k) as i32;
     }
     a
 }
@@ -194,13 +195,186 @@ fn i32_power_factor_below(lo: i64, hi: i64, k: i64) -> i64 {
     let mut a: i32 = 2147483600;
     #[collapse]
     for j in lo..hi {
-        a = a * k;
+        a = (a * k) as i32;
     }
     if a < 0 {
         1
     } else {
         2
     }
+}
+
+fn i8_plain_sum(lo: i64, hi: i64, k: i8) -> i8 {
+    let mut a: i8 = 120;
+    #[collapse]
+    for j in lo..hi {
+        a = a + k;
+    }
+    a
+}
+
+fn u8_plain_sum(lo: i64, hi: i64, k: u8) -> u8 {
+    let mut a: u8 = 250;
+    #[collapse]
+    for j in lo..hi {
+        a = a + k;
+    }
+    a
+}
+
+fn i16_plain_sum(lo: i64, hi: i64, k: i16) -> i16 {
+    let mut a: i16 = 32700;
+    #[collapse]
+    for j in lo..hi {
+        a = a + k;
+    }
+    a
+}
+
+fn u16_plain_sum(lo: i64, hi: i64, k: u16) -> u16 {
+    let mut a: u16 = 65500;
+    #[collapse]
+    for j in lo..hi {
+        a = a + k;
+    }
+    a
+}
+
+fn i32_plain_sum(lo: i64, hi: i64, k: i32) -> i32 {
+    let mut a: i32 = 2147483600;
+    #[collapse]
+    for j in lo..hi {
+        a = a + k;
+    }
+    a
+}
+
+fn u32_plain_sum(lo: i64, hi: i64, k: u32) -> u32 {
+    let mut a: u32 = 4294967200;
+    #[collapse]
+    for j in lo..hi {
+        a = a + k;
+    }
+    a
+}
+
+fn i8_plain_power(lo: i64, hi: i64, k: i8) -> i8 {
+    let mut a: i8 = 120;
+    #[collapse]
+    for j in lo..hi {
+        a = a * k;
+    }
+    a
+}
+
+fn u8_plain_power(lo: i64, hi: i64, k: u8) -> u8 {
+    let mut a: u8 = 250;
+    #[collapse]
+    for j in lo..hi {
+        a = a * k;
+    }
+    a
+}
+
+fn i16_plain_power(lo: i64, hi: i64, k: i16) -> i16 {
+    let mut a: i16 = 32700;
+    #[collapse]
+    for j in lo..hi {
+        a = a * k;
+    }
+    a
+}
+
+fn u16_plain_power(lo: i64, hi: i64, k: u16) -> u16 {
+    let mut a: u16 = 65500;
+    #[collapse]
+    for j in lo..hi {
+        a = a * k;
+    }
+    a
+}
+
+fn i32_plain_power(lo: i64, hi: i64, k: i32) -> i32 {
+    let mut a: i32 = 2147483600;
+    #[collapse]
+    for j in lo..hi {
+        a = a * k;
+    }
+    a
+}
+
+fn u32_plain_power(lo: i64, hi: i64, k: u32) -> u32 {
+    let mut a: u32 = 4294967200;
+    #[collapse]
+    for j in lo..hi {
+        a = a * k;
+    }
+    a
+}
+
+fn u8_power_factor(lo: i64, hi: i64, k: i64) -> u8 {
+    let mut a: u8 = 250;
+    #[collapse]
+    for j in lo..hi {
+        a = (a * k) as u8;
+    }
+    a
+}
+
+fn u16_power_factor(lo: i64, hi: i64, k: i64) -> u16 {
+    let mut a: u16 = 65500;
+    #[collapse]
+    for j in lo..hi {
+        a = (a * k) as u16;
+    }
+    a
+}
+
+fn u32_power_factor(lo: i64, hi: i64, k: i64) -> u32 {
+    let mut a: u32 = 4294967200;
+    #[collapse]
+    for j in lo..hi {
+        a = (a * k) as u32;
+    }
+    a
+}
+
+fn i8_numbers() -> i8 {
+    let mut a: i8 = 120;
+    #[collapse]
+    for j in 0..100 {
+        a = (a + 3 * j) as i8;
+    }
+    a
+}
+
+fn u16_power_numbers() -> u16 {
+    let mut a: u16 = 65500;
+    #[collapse]
+    for j in 0..100 {
+        a = (a * 3) as u16;
+    }
+    a
+}
+
+// mindc runs a loop over an i32 as written, so the module of these two is not that of mindc, and
+// their values are compared here: one stays in the range of the type, one leaves it.
+fn i32_numbers() -> i32 {
+    let mut s: i32 = 0;
+    #[collapse]
+    for i in 0..10 {
+        s = s + 3;
+    }
+    s
+}
+
+fn i32_numbers_out_of_range() -> i32 {
+    let mut s: i32 = 2147483000;
+    #[collapse]
+    for i in 0..1000 {
+        s = s + 2000000;
+    }
+    s
 }
 
 pub fn main() -> i64 {
@@ -222,5 +396,24 @@ pub fn main() -> i64 {
     print(i32_sum_term_below(0, 11, 9));
     print(i32_power_factor(0, 3, 7));
     print(i32_power_factor_below(0, 3, 7));
+    print(i8_plain_sum(3, 40, -9));
+    print(u8_plain_sum(3, 40, 201));
+    print(i16_plain_sum(3, 40, -3001));
+    print(u16_plain_sum(3, 40, 60001));
+    print(i32_plain_sum(3, 40, -2000000011));
+    print(u32_plain_sum(3, 40, 4000000007));
+    print(i8_plain_power(3, 8, -9));
+    print(u8_plain_power(3, 8, 201));
+    print(i16_plain_power(3, 8, -3001));
+    print(u16_plain_power(3, 8, 60001));
+    print(i32_plain_power(3, 8, -2000000011));
+    print(u32_plain_power(3, 8, 4000000007));
+    print(u8_power_factor(0, 5, 1000003));
+    print(u16_power_factor(0, 5, 1000003));
+    print(u32_power_factor(0, 5, 1000003));
+    print(i8_numbers());
+    print(u16_power_numbers());
+    print(i32_numbers());
+    print(i32_numbers_out_of_range());
     0
 }

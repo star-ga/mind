@@ -1,0 +1,79 @@
+// tools/mic3_classify/m3c_fact.mind — the facts of rule 13 (m3c_place.mind): at
+// most one for each value id, under the stamp of its function.
+//
+// A branch or a loop defines ids for itself, and a hand-made file can restate an
+// id that stands outside of it. So nothing is known of those ids behind it.
+
+import m3r_mem;
+import m3r_shape;
+import m3r_scope;
+import m3c_marks;
+
+fn m3c_fact(g: i64, id: i64) -> i64 {
+    return m3r_g(g, 3) + 48 * m3r_slot(m3r_g(g, 1), id);
+}
+
+// The fact of `id` when it is of this kind, else 0.
+pub fn m3c_known(g: i64, id: i64, kind: i64) -> i64 {
+    let p: i64 = m3c_fact(g, id);
+    if m3r_g(p, 0) == m3r_g(g, 4) && m3r_g(p, 1) == kind {
+        return p;
+    }
+    return 0;
+}
+
+pub fn m3c_know(g: i64, id: i64, kind: i64, value: i64, n: i64) -> i64 {
+    let p: i64 = m3c_fact(g, id);
+    m3r_s(p, 0, m3r_g(g, 4));
+    m3r_s(p, 1, kind);
+    m3r_s(p, 2, value);
+    m3r_s(p, 3, n);
+    m3r_s(p, 4, 0);
+    m3r_s(p, 5, 0);
+    return 1;
+}
+
+fn m3c_drop(g: i64, id: i64) -> i64 {
+    return m3c_know(g, id, 0, 0, 0);
+}
+
+// Nothing is known any more of an id that the record or a record inside of it
+// defines or restates.
+pub fn m3c_forget(g: i64, node: i64, op: i64) -> i64 {
+    let c: i64 = m3r_g(g, 0);
+    let d: i64 = m3r_dst_field(c, op);
+    if d >= 0 {
+        m3c_drop(g, m3r_fa(node, d))
+    }
+    if op == 27 {
+        let mut k: i64 = 0;
+        while k < m3r_fb(node, 5) {
+            m3c_drop(g, m3r_g(m3r_fa(node, 5), k));
+            k = k + 1;
+        }
+    }
+    if op == 28 {
+        let mut k: i64 = 0;
+        while k < m3r_fb(node, 8) {
+            m3c_drop(g, m3r_g(m3r_fa(node, 8), 4 * k));
+            k = k + 1;
+        }
+    }
+    if op != 21 {
+        let mut i: i64 = m3c_inner(c, op, 0);
+        while i >= 0 {
+            m3c_forget_all(g, m3r_fa(node, i));
+            i = m3c_inner(c, op, i + 1);
+        }
+    }
+    return 0;
+}
+
+pub fn m3c_forget_all(g: i64, stream: i64) -> i64 {
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        m3c_forget(g, node, m3r_op(node));
+        node = m3r_next(node);
+    }
+    return 0;
+}

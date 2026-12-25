@@ -8,6 +8,10 @@
 //     for i in LO..HI { acc = acc * R }               a power
 //     for i in LO..HI { x = f(x) }                    a map
 //
+// A sum and a power can have a cast to the type T of the accumulator around the whole value:
+// `acc = (acc + ..) as T`. It keeps the low bits, which the accumulator keeps too, so the form is
+// the same. A cast to another type, or around one operand, is another program and has no form.
+//
 // Each question puts the parts of the loop in the shape and returns 0, or it keeps the reason
 // (`loop_no`) and returns -1.
 
@@ -63,11 +67,44 @@ fn loop_fixed_bounds(p: i64, id: i64, acc: i64) -> i64 {
     loop_no(p, "loop bound references the accumulator or induction variable (not loop-invariant)")
 }
 
+// The value of the step without a cast to the type of the accumulator. The shape keeps the type.
+fn loop_uncast(p: i64, step: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let value: i64 = node_b(st, step);
+    loop_set_part(p, 5, 0);
+    if node_is(st, value, nk_as()) == 0 || node_c(st, value) != 0 {
+        return value;
+    }
+    let ty: i64 = loop_type(p, node_b(st, value));
+    if ty < 8 || ty - loop_type_name(p, node_a(st, step)) != 0 {
+        return value;
+    }
+    loop_set_part(p, 5, node_b(st, value));
+    let mut inner: i64 = node_a(st, value);
+    while node_is(st, inner, nk_paren()) == 1 {
+        inner = node_a(st, inner);
+    }
+    inner
+}
+
+// Keep if the type of the accumulator holds what one turn brings. The loop variable is as wide as
+// the ends of the range, so a value that reads it is no such value.
+fn loop_keep_fit(p: i64, id: i64, step: i64, value: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let acc: i64 = node_a(st, step);
+    let mut fits: i64 = 0;
+    if loop_reads(st, value, node_a(st, id)) == 0 {
+        let left: i64 = loop_is_name(st, node_b(st, loop_uncast(p, step)), acc);
+        fits = loop_type_holds(loop_type_name(p, acc), loop_type_of(p, value), left);
+    }
+    loop_set_part(p, 6, fits)
+}
+
 // The other operand of `acc op x` or `x op acc`, or -1.
 fn loop_operand(p: i64, step: i64, op: i64) -> i64 {
     let st: i64 = loop_st(p);
     let acc: i64 = node_a(st, step);
-    let value: i64 = node_b(st, step);
+    let value: i64 = loop_uncast(p, step);
     if node_is(st, value, nk_binary()) == 1 && node_a(st, value) - op == 0 {
         if loop_is_name(st, node_b(st, value), acc) == 1 {
             return node_c(st, value);
@@ -106,6 +143,7 @@ pub fn loop_is_sum(p: i64, id: i64) -> i64 {
     }
     let acc: i64 = node_a(st, step);
     loop_put(p, 256, loop_bits_of(loop_type_name(p, acc)));
+    loop_keep_fit(p, id, step, added);
     let a: i64 = loop_affine(p, added, node_a(st, id));
     let b: i64 = loop_term(p);
     if a < 0 {
@@ -146,6 +184,7 @@ pub fn loop_is_power(p: i64, id: i64) -> i64 {
     if loop_fixed_bounds(p, id, acc) < 0 {
         return 0 - 1;
     }
+    loop_keep_fit(p, id, step, factor);
     loop_shape(p, id, acc, factor, 0)
 }
 
@@ -183,7 +222,7 @@ pub fn loop_looks_like(p: i64, id: i64) -> i64 {
     if ivec_len(body) != 1 || node_is(st, ivec_get(body, 0), nk_assign()) == 0 {
         return 1;
     }
-    let mut value: i64 = node_b(st, ivec_get(body, 0));
+    let mut value: i64 = loop_uncast(p, ivec_get(body, 0));
     if node_is(st, value, nk_binary()) == 1 && node_a(st, value) == 19 {
         return 2;
     }

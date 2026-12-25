@@ -8,6 +8,7 @@
 import std.vec;
 import nb_emit_core;
 import nb_ast;
+import nb_const_names;
 import nb_prim_desc;
 import nb_float_lit;
 import nb_lastdef;
@@ -25,16 +26,12 @@ import nb_parse_for_names;
 // the inlined initializer), so the store would be silently dropped. When the
 // target names a const decl that no local name hides at `pos`, the assigned
 // VALUE becomes the poison leaf, which the assign emit arms refuse (0 bytes) —
-// fail closed, never a dropped store. Same uppercase gate as const_decl, so
+// fail closed, never a dropped store. Same gate as const_decl (const_name_may), so
 // main.mind's own self-compile (no top-level const) is unchanged.
 pub fn const_assign_guard(toks: Vec, buf: i64, pos: i64, value: i64) -> i64 {
     let nlo: i64 = tok_lo(toks, pos);
     let nhi: i64 = tok_hi(toks, pos);
-    let b0: i64 = load_byte(buf, nlo);
-    if b0 < 65 {
-        return value;
-    }
-    if b0 > 90 {
+    if const_name_may(toks, buf, nlo, nhi) == 0 {
         return value;
     }
     if const_find_from(toks, buf, 0, nlo, nhi) < 0 {
@@ -68,8 +65,8 @@ pub fn const_assign_guard(toks: Vec, buf: i64, pos: i64, value: i64) -> i64 {
 //
 // FAIL-CLOSED (return -1 -> no inline): no `const NAME:` decl, a DUPLICATE decl
 // of the same name (ambiguous), a declared type that is not an integer type,
-// or an initializer that is not a plain decimal int token (a const-expr RHS is
-// a later slice).
+// or an initializer that is not an integer literal with at most one `-` in
+// front of it (a const-expr RHS is a later slice).
 //
 // main.mind's own source has NO top-level `const` decl (const_find_from returns
 // -1 for every ident), so none of this changes any byte during self-compile.
@@ -102,13 +99,40 @@ pub fn const_found_at(toks: Vec, buf: i64, p: i64, nlo: i64, nhi: i64) -> i64 {
     0 - 1
 }
 
-// Read the initializer of `const NAME : TYPE = <int> ;` (NAME at `np`). Returns
-// the i64 value, or -1 if the decl is not the plain `: <ident-type> = <int> ;`
-// shape (a const-expr / non-int RHS is a later slice — refuse).
+// The token of the integer literal in `const NAME : TYPE = <int> ;` or `= -<int> ;` (NAME at
+// `np`), inside any count of parentheses, or -1 when the value is no such literal.
+pub fn const_lit_at(toks: Vec, np: i64) -> i64 {
+    let v: i64 = paren_atom(toks, np + 4, tk_int());
+    if v >= 0 {
+        return v;
+    }
+    let m: i64 = np + 4 + paren_run(toks, np + 4, tk_lparen());
+    if tok_kind(toks, m) != tk_minus() {
+        return 0 - 1;
+    }
+    if tok_kind(toks, m + 1) != tk_int() {
+        return 0 - 1;
+    }
+    if paren_run(toks, m + 2, tk_rparen()) != m - np - 4 {
+        return 0 - 1;
+    }
+    m + 1
+}
+
+// 1 when a `-` stands in front of the literal at token `v`, else 0.
+pub fn const_lit_minus(toks: Vec, v: i64) -> i64 {
+    if tok_kind(toks, v - 1) == tk_minus() {
+        return 1;
+    }
+    0
+}
+
+// 1 when the declaration with NAME at `np` is `: <int type> = <literal> ;` and the value is one
+// that const_read_init reads, else 0.
 //
 // The `;` is optional, as in mindc-Rust's item parser: `const NAME: i64 = 7`
 // followed directly by the next top-level item (or EOF) is the same declaration.
-// Without the `;` the int token must be IMMEDIATELY followed by an item start
+// Without the `;` the literal must be IMMEDIATELY followed by an item start
 // (tok_is_item_start) or EOF, so `const K: i64 = 1 + 2` (a const-expr, no `;`)
 // still refuses instead of inlining the bare `1`. The declared type must be an
 // INTEGER type (i8/i16/i32/i64, u8/u16/u32/u64, isize/usize): mindc-Rust
@@ -117,23 +141,65 @@ pub fn const_found_at(toks: Vec, buf: i64, p: i64, nlo: i64, nhi: i64) -> i64 {
 // records the same int-lit trace note. Every other declared type refuses
 // (fail closed): f32/f64/bool with an int initializer is a type error in
 // mindc-Rust (E2001), and a non-scalar type is not an int value.
-pub fn const_read_init(toks: Vec, buf: i64, np: i64) -> i64 {
-    if tok_kind(toks, np + 1) == tk_colon() {
-        if tok_kind(toks, np + 2) == tk_ident() {
-            if tok_kind(toks, np + 3) == tk_eq() {
-                let v: i64 = paren_atom(toks, np + 4, tk_int());
-                if v >= 0 {
-                    if const_type_is_int(buf, tok_lo(toks, np + 2), tok_hi(toks, np + 2)) == 0 {
-                        return 0 - 1;
-                    }
-                    if const_init_ends(toks, buf, paren_atom_end(np + 4, v)) == 1 {
-                        return parse_int_span(buf, tok_lo(toks, v), tok_hi(toks, v), 0);
-                    }
-                }
-            }
+pub fn const_readable(toks: Vec, buf: i64, np: i64) -> i64 {
+    if tok_kind(toks, np + 1) != tk_colon() {
+        return 0;
+    }
+    if tok_kind(toks, np + 2) != tk_ident() {
+        return 0;
+    }
+    if tok_kind(toks, np + 3) != tk_eq() {
+        return 0;
+    }
+    let v: i64 = const_lit_at(toks, np);
+    if v < 0 {
+        return 0;
+    }
+    let lo: i64 = tok_lo(toks, np + 2);
+    let hi: i64 = tok_hi(toks, np + 2);
+    if const_type_is_int(buf, lo, hi) == 0 {
+        return 0;
+    }
+    let minus: i64 = const_lit_minus(toks, v);
+    if const_init_ends(toks, buf, paren_atom_end(np + 4 + minus, v)) == 0 {
+        return 0;
+    }
+    let bits: i64 = parse_int_span(buf, tok_lo(toks, v), tok_hi(toks, v), 0);
+    if minus == 1 {
+        return const_minus_fits(prim_code_of(buf, lo, hi), bits);
+    }
+    if bits < 0 {
+        return 0;
+    }
+    1
+}
+
+// 1 when the integer type of code `c` holds the value `-bits`, `bits` = the 64 bits of a literal
+// without its sign. No unsigned type does, and 2^63 is the one literal whose bits are their own minus.
+pub fn const_minus_fits(c: i64, bits: i64) -> i64 {
+    if prim_code_signed(c) == 0 {
+        return 0;
+    }
+    let value: i64 = 0 - bits;
+    if bits < 0 {
+        if value != bits {
+            return 0;
         }
     }
-    0 - 1
+    if value < (0 - 1) << (prim_code_bits(c) - 1) {
+        return 0;
+    }
+    1
+}
+
+// The value of a declaration that const_readable takes.
+pub fn const_read_init(toks: Vec, buf: i64, np: i64) -> i64 {
+    let v: i64 = const_lit_at(toks, np);
+    let bits: i64 = parse_int_span(buf, tok_lo(toks, v), tok_hi(toks, v), 0);
+    if const_lit_minus(toks, v) == 1 {
+        return 0 - bits;
+    }
+    bits
 }
 
 // 1 iff buf[lo..hi) names an integer type a const may be declared with. The
@@ -225,25 +291,29 @@ pub fn const_init_ends(toks: Vec, buf: i64, pos: i64) -> i64 {
     tok_is_item_start(toks, pos, buf)
 }
 
+// 1 when buf[nlo..nhi) may be the name of a const, else 0. const_find_from scans the WHOLE
+// token stream, so a name is asked here first: the table of the constants of the parse
+// answers in O(1) (cn_is_const). A fragment of a program has no table; there a name that
+// starts with [A-Z] is scanned.
+pub fn const_name_may(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
+    if cn_is_const(toks, buf, nlo, nhi) == 1 {
+        return 1;
+    }
+    let b0: i64 = load_byte(buf, nlo);
+    if b0 < 65 {
+        return 0;
+    }
+    if b0 > 90 {
+        return 0;
+    }
+    1
+}
+
 // The token of the name in the declaration of the const buf[nlo..nhi), or -1 when it has
 // none that can be read (see the section header). Twin of ent_resolve: find the decl,
 // refuse a DUPLICATE decl, then read the initializer.
 pub fn const_decl(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
-    // PERF gate (keeps self-compile O(idents), not O(idents * tokens)): only a
-    // name whose first byte is an ASCII uppercase letter [A-Z] is scanned as a
-    // possible const. const_find_from below scans the WHOLE token stream per
-    // call, so an ungated per-ident scan is quadratic on the 1.75 MB self-host
-    // source (it exceeds the loop's 120 s budget). Consts are SCREAMING_CASE by
-    // convention; main.mind's own idents are lowercase, so this returns -1 in
-    // O(1) for every self-compile ident and the loop stays byte-identical AND
-    // fast. A lowercase-named const use is simply NOT inlined (stays an
-    // ast_ident -> local-resolve / fail-closed) — an accepted capability gap,
-    // never a wrong value.
-    let b0: i64 = load_byte(buf, nlo);
-    if b0 < 65 {
-        return 0 - 1;
-    }
-    if b0 > 90 {
+    if const_name_may(toks, buf, nlo, nhi) == 0 {
         return 0 - 1;
     }
     let np: i64 = const_find_from(toks, buf, 0, nlo, nhi);
@@ -253,8 +323,7 @@ pub fn const_decl(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
     if const_find_from(toks, buf, np + 1, nlo, nhi) >= 0 {
         return 0 - 1;
     }
-    let v: i64 = const_read_init(toks, buf, np);
-    if v < 0 {
+    if const_readable(toks, buf, np) == 0 {
         return 0 - 1;
     }
     np
@@ -264,8 +333,42 @@ pub fn const_decl(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
 // the span of the declared type in words 5 and 6: the constant has that type. The name
 // that uses it stands at buf[lo..hi).
 pub fn const_use(toks: Vec, buf: i64, np: i64, lo: i64, hi: i64) -> i64 {
-    let n: i64 = syn_intlit_at(const_read_init(toks, buf, np), lo, hi);
-    __mind_store_i64(n + 40, tok_lo(toks, np + 2));
-    __mind_store_i64(n + 48, tok_hi(toks, np + 2));
+    let v: i64 = const_read_init(toks, buf, np);
+    let n: i64 = syn_intlit_at(v, lo, hi);
+    let tlo: i64 = tok_lo(toks, np + 2);
+    let thi: i64 = tok_hi(toks, np + 2);
+    let c: i64 = prim_code_of(buf, tlo, thi);
+    if const_fits(v, prim_code_bits(c), prim_code_signed(c)) == 0 {
+        // The declared type cuts the value, as the cast `300 as u8` does. Word 5 of the literal
+        // tells such a cast from one of the source (vw_const_cut).
+        __mind_store_i64(n + 40, 0 - 1);
+        return ast_new_cast(lo, hi, n, tlo, thi, narrow_cast_width(buf, tlo, thi) + unsigned_cast_width(buf, tlo, thi));
+    }
+    __mind_store_i64(n + 40, tlo);
+    __mind_store_i64(n + 48, thi);
     n
+}
+
+// 1 iff an integer type of `bits` bits holds v.
+pub fn const_fits(v: i64, bits: i64, signed: i64) -> i64 {
+    if bits < 1 {
+        return 1;
+    }
+    if bits > 63 {
+        return 1;
+    }
+    let top: i64 = 1 << (bits - signed);
+    if v >= top {
+        return 0;
+    }
+    if v >= 0 {
+        return 1;
+    }
+    if signed == 0 {
+        return 0;
+    }
+    if v < 0 - top {
+        return 0;
+    }
+    1
 }

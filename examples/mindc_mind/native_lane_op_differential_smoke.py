@@ -52,7 +52,7 @@ from _selfhost_sources import core_limit_argv  # noqa: E402
 SEED = 20261021
 MARK = b"\x48\xb8nblane02"
 TRAP_EXIT = 79
-# Exit of _narrow_min when the documented narrow MIN / -1 result (MIN, or 0 for
+# Exit of _narrow_min and _trap_source when the documented MIN / -1 result (MIN, or 0 for
 # `%`) is observed; 1 is a wrong value and TRAP_EXIT a trap the contract forbids.
 NARROW_MIN_EXIT = 2
 INT_MIN = -1 << 63
@@ -105,7 +105,7 @@ def lit(v: int) -> str:
 def model(op: str, a: int, b: int) -> int | None:
     """Independent reference. None means the operation traps on i64."""
     if op in ("/", "%"):
-        if b == 0 or (a == INT_MIN and b == -1):
+        if b == 0:
             return None
         q = abs(a) // abs(b)
         if (a < 0) != (b < 0):
@@ -143,8 +143,8 @@ def model_self_check() -> str | None:
         (model("%", -7, 2), -1),
         (model("/", 5, 0), None),
         (model("%", 5, 0), None),
-        (model("/", INT_MIN, -1), None),
-        (model("%", INT_MIN, -1), None),
+        (model("/", INT_MIN, -1), INT_MIN),
+        (model("%", INT_MIN, -1), 0),
         (model("+", INT_MAX, 1), INT_MIN),
         (model("<<", 1, 64), 1),
         (model("<<", 1, 63), INT_MIN),
@@ -221,7 +221,7 @@ def _holds(op: str, a: int, b: int) -> bool:
     }[op]
 
 
-def _trap_source(op: str, a: int, b: int, direct: bool) -> str:
+def _trap_source(op: str, a: int, b: int, direct: bool, value: int | None) -> str:
     fn = "dv" if op == "/" else "md"
     expr = f"{lit(a)} {op} {lit(b)}" if direct else f"{fn}({lit(a)}, {lit(b)})"
     return (
@@ -229,8 +229,9 @@ def _trap_source(op: str, a: int, b: int, direct: bool) -> str:
         "fn md(a: i64, b: i64) -> i64 {\n    return a % b;\n}\n"
         "fn main() -> i64 {\n"
         f"    let q: i64 = {expr};\n"
-        "    return 4 + q - q;\n"
-        "}\n"
+        + ("    return 4 + q - q;\n" if value is None
+           else f"    if q != {lit(value)} {{\n        return 1;\n    }}\n    return 2;\n")
+        + "}\n"
     )
 
 
@@ -430,20 +431,18 @@ def build_corpus(seed: int = SEED) -> list[Case]:
         ("/", 5, 0), ("%", 5, 0), ("/", INT_MIN, -1), ("%", INT_MIN, -1),
     ):
         tag = _OP_NAME[op]
-        rhs = "zero" if b == 0 else "min"
+        value = model(op, a, b)
+        rhs = "zero" if value is None else "min"
         for direct in (False, True):
             form = "literal" if direct else "helper"
-            # Per-path pin (STEER R6): mlir traps 79, native only on x/0; since row 215 (20 Dec)
-            # `mind eval` traps the same way (docs/errors.md): exit 79 with the named
-            # error on x/0 and on INT_MIN/-1. Expectation follows D1.
-            eval_pin = "zero" if b == 0 else ("div_overflow" if op == "/" else "mod_overflow")
+            # docs/errors.md: only a zero divisor traps (79); INT_MIN / -1 wraps, % -1 is 0.
             cases.append(Case(
                 f"edge_i64_{tag}_{rhs}_{form}",
-                _trap_source(op, a, b, direct),
-                TRAP_EXIT,
+                _trap_source(op, a, b, direct, value),
+                TRAP_EXIT if value is None else NARROW_MIN_EXIT,
                 allow_native_refusal=False,
                 follows_d1=True,
-                expect_eval=eval_pin,
+                expect_eval="zero" if value is None else "value2",
             ))
 
     narrow_min = {
@@ -602,10 +601,6 @@ def _match(obs: Obs, case: Case, path: str) -> bool:
             return (obs.kind == "eval_error" and obs.exit_code == 0
                     and lines[:3] == ["Evaluation error: type error",
                          "[E2004] " + message, "error[type-check][E2004]: " + message])
-        if pin in ("div_overflow", "mod_overflow"):
-            # Row 215: INT_MIN / -1 and INT_MIN % -1 are one typed trap (DivOverflow), exit 79.
-            return (obs.kind == "abort" and obs.exit_code == TRAP_EXIT
-                    and obs.note == "Evaluation error: integer division overflow: INT_MIN / -1")
         return False
     if path == "native" and case.allow_native_refusal and obs.kind == "refused":
         return obs.note == "lane.type.int_width"
@@ -625,10 +620,10 @@ def _eval_source(case: Case) -> str:
 def self_test() -> int:
     from dataclasses import replace
     cases = {c.cid: c for c in build_corpus()}
-    c = cases["edge_i64_div_min_helper"]
+    c = cases["edge_i64_div_zero_helper"]
     old_panic = "thread 'main' (123) panicked at src/eval/mod.rs:2759:13:\nattempt to divide with overflow"
-    good = Obs("abort", TRAP_EXIT, b"", "Evaluation error: integer division overflow: INT_MIN / -1")
-    checks = [("named_overflow", _match(good, c, "eval")),
+    good = Obs("abort", TRAP_EXIT, b"", "Evaluation error: division by zero")
+    checks = [("named_trap", _match(good, c, "eval")),
               ("old_overflow_panic", not _match(Obs("abort", 101, b"", old_panic), c, "eval"))]
     for name, obs in [("segfault", Obs("abort", -11, b"", "segmentation fault")),
                       ("missing_library", Obs("abort", 127, b"", "missing library")),
@@ -644,10 +639,14 @@ def self_test() -> int:
             _match(Obs("ran", code, b"", ""), row, p)
             and not any(_match(Obs("ran", x, b"", ""), row, p) for x in bad)
             for p in paths)
-    # i64 INT_MIN/-1: the MLIR path traps, the native path has the wrapped value.
-    for cid in ("edge_i64_div_min_helper", "edge_i64_mod_min_literal"):
-        traps = pinned(cases[cid], TRAP_EXIT, 4, paths=("mlir",)) and pinned(cases[cid], 4, TRAP_EXIT, paths=("native",))
-        checks.append((cid + "_compiled_trap", traps))
+    # i64 INT_MIN / -1 is a value on every path: the trap, the old error and a wrong value are rejected.
+    old_overflow = replace(good, note="Evaluation error: integer division overflow: INT_MIN / -1")
+    for cid in ("edge_i64_div_min_helper", "edge_i64_div_min_literal",
+                "edge_i64_mod_min_helper", "edge_i64_mod_min_literal"):
+        checks.append((cid, pinned(cases[cid], NARROW_MIN_EXIT, TRAP_EXIT, 1)))
+        checks.append((cid + "_eval", _match(Obs("ran", 2, b"", ""), cases[cid], "eval")
+                       and not _match(old_overflow, cases[cid], "eval")))
+    checks.append(("edge_i64_div_zero_literal", pinned(cases["edge_i64_div_zero_literal"], TRAP_EXIT, 4)))
     for ty in ("i8", "i16", "i32"):
         for op in ("div", "mod"):
             # Narrow MIN/-1 is defined (MIN, remainder 0): value accepted, trap and wrong

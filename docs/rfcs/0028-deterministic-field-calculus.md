@@ -449,7 +449,7 @@ framing of this work exhibited. Each line names the actual owner.
 | Device, actuation, MHS semantics | RFC 0027 — and MHS is an edge codec, never internal representation |
 | `jacobian` / `vjp` / `jvp`, `#[autodiff]` surface | The autodiff engine ships (`src/autodiff/`, `diff` type at mic@3 tag `0x08`); its surface annotation is named future work in RFC 0012 §2 and deserves its own small RFC |
 | Distributed transport, NCCL, collectives surface | The commercial runtime (§9.2 gives the condition for determinism) |
-| CUDA / kernel surface syntax | `mind-runtime`; lowering is RFC 0014 |
+| CUDA / kernel surface syntax | The commercial MIND runtime; lowering is RFC 0014 |
 | `optimize` / `solve` / constraint framework | Not proposed by anyone; would need its own RFC |
 | Neural-operator architectures | `rfn-mind` incubates; not a language concept |
 | Any `f32` cross-substrate identity claim | Nobody — it is not true (§3) |

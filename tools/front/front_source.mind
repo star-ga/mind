@@ -12,7 +12,7 @@
 //     field: "string"        a string
 //     field: { .. }          strings, comments and `/* */` count; `'` opens nothing
 //     field: other text      up to the line end or the `}`; only `//` counts, and not between
-//                            two `"` of the line. A lone `"`, a `'` and `/*` are text
+//                            two `"` of this text. A lone `"`, a `'` and `/*` are text
 //     name(..) .. { .. }     a predicate: code, as outside of the block
 // `/* */` stands between the fields and in `{ .. }`, and `//` in it is text.
 //

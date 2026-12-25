@@ -174,18 +174,6 @@ fn main() -> i64 {
 }
 """
 
-S_NESTED_OK = """\
-fn main() -> i64 {
-    let a = 1
-    if 1 > 0 {
-        if 2 > 1 {
-            return a
-        }
-    }
-    return 0
-}
-"""
-
 S_FIELD_UNDEF = """\
 fn main() -> i64 {
     let z = undef.f
@@ -279,29 +267,6 @@ S_MATCH_SCRUT = """\
 fn main() -> i64 {
     match undef {
         _ => 1,
-    }
-    return 0
-}
-"""
-
-S_GUARD = """\
-fn main() -> i64 {
-    let x = 1
-    match x {
-        _ if undef => 1,
-        _ => 2,
-    }
-    return 0
-}
-"""
-
-S_GUARD_OK = """\
-fn main() -> i64 {
-    let x = 1
-    let g = 1
-    match x {
-        _ if g => 1,
-        _ => 2,
     }
     return 0
 }
@@ -416,18 +381,6 @@ fn main() -> i64 {
 }
 """
 
-S_PAT_FIELD = """\
-struct P { x: i64 }
-fn main() -> i64 {
-    let x = 1
-    let p = P { x: x }
-    match p {
-        P { x: v } => v,
-    }
-    return 0
-}
-"""
-
 # ── bool literals + reserved keywords (re-blind-review 2026-07-23) ─────────
 S_BOOL_LET = """\
 fn main() -> i64 {
@@ -519,6 +472,14 @@ fn main() -> i64 {
 # Modes: "classify" (got == leg2-resolution == live), "never" (got == 0 ==
 # live), "decline" (got == -3 AND live == 0). Verdicts are NEVER
 # hand-authored — leg 2 and live decide.
+def table_cases(check):
+    """The cases of `check` in testdata/native_names/TC_CASES.tsv, as rows of CASES."""
+    with open(os.path.join(HERE, "testdata", "native_names", "TC_CASES.tsv"), encoding="utf-8") as f:
+        rows = [ln.replace("\\n", "\n").split("\t") for ln in f.read().split("\n") if ln.startswith(check + "\t")]
+    text = {r[2]: r[3] for r in rows if r[1] == "program"}
+    return [(r[1], text[r[2]], r[3], int(r[4]), r[5]) for r in rows if r[1] != "program"]
+
+
 CASES = [
     ("classify", S_UNDEF, "nope", 0, "genuinely-undefined ident -> E2002"),
     ("classify", S_LOCAL, "x\n", 0, "local let used -> no (D2)"),
@@ -532,7 +493,6 @@ CASES = [
     ("classify", S_BEFORE, "w + 1", 0, "use before let -> E2002 (not yet bound)"),
     ("classify", S_SHADOW, "sqrt\n", 0, "local shadows builtin name -> no (D2)"),
     ("classify", S_SIBLING, "w\n}", 0, "binding dead in exited block -> E2002"),
-    ("classify", S_NESTED_OK, "a\n", 0, "outer let, doubly-nested use -> no (D2)"),
     ("classify", S_FIELD_UNDEF, "undef.f", 0, "field-access head undefined -> E2002"),
     ("classify", S_FIELD_BOUND, "s.f", 0, "field-access head bound -> no (D2)"),
     # the 6 previously-divergent shapes (review 2026-07-23) — must classify:
@@ -545,8 +505,6 @@ CASES = [
     ("classify", S_RECV, "undef.foo", 0, "method receiver -> E2002 (div 5)"),
     ("classify", S_RECV_BOUND, "s.foo", 0, "method receiver bound -> no (div 5)"),
     ("classify", S_MODHEAD, "mymod.addx(1", 0, "module-decl head IS walked -> E2002 (div 5)"),
-    ("classify", S_GUARD, "undef =>", 0, "match-arm guard tail -> E2002 (div 6)"),
-    ("classify", S_GUARD_OK, "g =>", 0, "match-arm guard tail bound -> no (div 6)"),
     # varied value-use positions:
     ("classify", S_ARG, "undef)", 0, "call ARG -> E2002 (args walked)"),
     ("classify", S_PAREN, "undef)", 0, "parenthesised use -> E2002"),
@@ -565,7 +523,6 @@ CASES = [
     ("decline", S_SL_HEAD, "Undef {", 0, "struct-lit HEAD (never walked)"),
     ("decline", S_BINDER, "n =>", 0, "bare match-pattern binder"),
     ("decline", S_ASSIGN, "conter", 0, "assign target (E2009 domain)"),
-    ("decline", S_PAT_FIELD, "v }", 0, "struct-PATTERN field sub-binder"),
     # bool literals — Literal::Int at parse time, never Lit(Ident); leg 2
     # recognises them independently (Rule 3a), so classify-mode proves all
     # three legs agree on 0 at every value position:
@@ -589,7 +546,7 @@ CASES = [
     # a Lit(Ident) there and live fires E2002 (probe-verified): the positional
     # gate must fall through and classify, not blanket-decline the spelling:
     ("classify", S_KW_LOOP_EXPR, "loop", 0, "`loop` in expr position -> E2002 fires"),
-]
+] + table_cases("unknown_ident")
 
 # ── table extraction (drift fails loud) ─────────────────────────────────────
 def bare_builtins():
@@ -626,11 +583,14 @@ def ident_resolvable_source_guard():
         "self.syms.name_resolvable(name)",
         '"bytes"',
         'contains("::")',
-        "|| (cse(name) && !self.syms.lets.contains(name))",
+        "|| (cse(name) && !self.syms.lets.contains(name) && !self.syms.variants.undecided(name))",
     ):
         if arm not in body:
             print(f"FAIL: ident_resolvable arm {arm!r} missing — rule drifted")
             sys.exit(1)
+    if "if value && self.type_as_value(name, span) {" not in rs:
+        print("FAIL: check_ident lost the rule for a type as a value — rule drifted")
+        sys.exit(1)
     for absent in ("BARE_BUILTINS", "__mind_", "tensor.", "gen_deref"):
         if absent in body:
             print(f"FAIL: ident_resolvable grew a {absent!r} arm — rule drifted")
@@ -1091,6 +1051,19 @@ def scope_verdict(src, pos):
 # D3 std exports + "bytes". If the port's classifier wrongly declines or the
 # resolution union drifts, leg 1 vs leg 2 vs leg 3 disagree and the smoke
 # goes RED.
+def types_only(src):
+    """The structs, the enums and their aliases that no constant, `let`, function or variant names."""
+    text = re.sub(r"//[^\n]*", "", src)
+    word = r"([A-Za-z_]\w*)"
+    types = set(re.findall(rf"\b(?:struct|enum)\s+{word}", text))
+    alias = dict(re.findall(rf"\btype\s+{word}\s*=\s*{word}", text))
+    for _ in alias:
+        types |= {a for a, of in alias.items() if of in types}
+    values = set(re.findall(rf"\b(?:const|fn|let(?:\s+mut)?)\s+{word}", text))
+    variants = {n.rsplit("::", 1)[1] for n in collect_decl_names(src) if "::" in n}
+    return types - values - variants
+
+
 def resolution_verdict(src, pos, std_set):
     name_m = re.match(r"[A-Za-z_]\w*", src[pos:])
     if not name_m:
@@ -1107,6 +1080,8 @@ def resolution_verdict(src, pos, std_set):
         return 0
     if sv != 0:
         return -99  # the D2 mirror could not reach the position — fail loud
+    if name in types_only(src) and src[pos + len(name)] != ".":
+        return 1
     if name in PRELUDE:
         return 0
     if name in collect_decl_names(src):
@@ -1239,6 +1214,10 @@ def main():
                 exp = resolution_verdict(src, pos, std_set)
                 ok = got == exp == live
                 exp_s = str(exp)
+            elif mode == "fires":
+                exp = 1
+                ok = got == 1 and live == 1
+                exp_s = "f1"
             elif mode == "never":
                 exp = 0
                 ok = got == 0 and live == 0
@@ -1248,7 +1227,7 @@ def main():
                 ok = got == -3 and live == 0
                 exp_s = "d-3"
             total += 1
-            if mode == "classify" and exp == 1:
+            if exp == 1:
                 positives += 1
             elif mode == "classify" and exp == 0:
                 negatives += 1
@@ -1320,7 +1299,7 @@ def main():
         M_PRE = ("fn helper(a: i64) -> i64 { return a }\n"
                  "struct Pt { x: i64 }\n"
                  "fn main() -> i64 {\n    let bnd = 1\n")
-        parse_re = re.compile(r"\[type_check::E1001\]")
+        parse_re = re.compile(r"\[type_check::E1001\]|inside a function there is no `pub`")
 
         def live_matrix_cell(src, pos, idx):
             path = os.path.join(workdir, f"kwm_{idx}.mind")

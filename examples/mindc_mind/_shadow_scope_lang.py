@@ -44,7 +44,7 @@ class Env:
         # frame count at the start of each enclosing loop body (innermost last)
         self.loop_bases = []
         # trace["exit_shadow"]: a break/continue ran while a name declared inside
-        # the loop body also had a binding outside it (the MLIR defect class)
+        # the loop body also had a binding outside it
         self.trace = trace if trace is not None else {}
 
     def push(self):

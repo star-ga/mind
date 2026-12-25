@@ -4,9 +4,7 @@
 
 //! Unit gate for `lowering_refusals`.
 //!
-//! Split out of the module itself so neither file approaches the 800-line
-//! per-file ceiling `tests/module_size_ratchet.rs` pins, and so the rules and
-//! the evidence for them stay separately readable.
+//! Split from the module to keep the rules and their evidence apart.
 //!
 //! Every negative here is a POSITIVE CONTROL for the gate: it asserts the code
 //! fires. Every positive asserts the gate does NOT fire, because a refusal gate
@@ -466,16 +464,18 @@ fn qualified_enum_variants_are_not_refused() {
 
 #[test]
 fn dangling_variant_tag_does_not_abort_the_gate() {
-    // #237 CASE 1 territory (another worker): an unknown variant path panics
-    // in lowering. The gate must not inherit that panic — `mindc check` has
-    // to keep returning diagnostics, not crash.
-    let got = refusals(
-        "enum Mode { On, Off }\n\
-         fn pick(m: Mode) -> i64 {\n\
-         \x20   return match m { Mode::Nope => 1, Mode::Off => 0 };\n\
-         }\n",
-    );
-    assert!(!has(&got, E_NON_FINAL_VARIANT_BINDING), "{got:?}");
+    // An unknown variant panics in lowering; the gate must still return its diagnostics. The
+    // parser refuses that name (E2008), so the declaration loses the variant after the parse.
+    let src = "enum Mode { Nope, Off }\n\
+               fn pick(m: Mode) -> i64 { return match m { Mode::Nope => 1, Mode::Off => 0 }; }\n";
+    let mut module = parse_with_diagnostics(src).expect("fixture must parse");
+    let Node::EnumDef { variants, .. } = &mut module.items[0] else {
+        panic!("the first item is the enum");
+    };
+    variants[0].name = "On".to_string();
+    let mut errs = Vec::new();
+    check(&module, src, None, &mut errs);
+    assert!(errs.iter().all(|d| d.code != E_NON_FINAL_VARIANT_BINDING));
 }
 
 #[test]

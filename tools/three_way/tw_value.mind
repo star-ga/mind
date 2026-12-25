@@ -1,0 +1,365 @@
+// tools/three_way/tw_value.mind — the types of an answer and its canonical text.
+//
+// Type codes: 1 i8, 2 i16, 3 i32, 4 i64, 5 u8, 6 u16, 7 u32, 8 u64, 9 usize, 10 bool,
+// 11 f32, 12 f64, 13 string, 14 output: a function of the type i64 that prints; the answer is
+// every line that it printed and then its value.
+// An answer is text: a decimal number, true or false, the hex
+// bits of a float, the bytes of a string with \n \t \\ and \xNN, `trap 79`, `refused CODE`.
+// `trap 79 after TEXT` is the stop of a row that printed the text before.
+// A NaN has the bits of the canonical NaN: 7ff8000000000000, and 7fc00000 for f32.
+// The program prints one or more lines of numbers for a value; tw_answer makes the text.
+// Part of the three-way check; main.mind is the entry.
+
+import tw_mem;
+
+pub fn tw_type(a: i64, n: i64) -> i64 {
+    if tw_is(a, n, "i8") == 1 {
+        return 1;
+    }
+    if tw_is(a, n, "i16") == 1 {
+        return 2;
+    }
+    if tw_is(a, n, "i32") == 1 {
+        return 3;
+    }
+    if tw_is(a, n, "i64") == 1 {
+        return 4;
+    }
+    if tw_is(a, n, "u8") == 1 {
+        return 5;
+    }
+    if tw_is(a, n, "u16") == 1 {
+        return 6;
+    }
+    if tw_is(a, n, "u32") == 1 {
+        return 7;
+    }
+    if tw_is(a, n, "u64") == 1 {
+        return 8;
+    }
+    if tw_is(a, n, "usize") == 1 {
+        return 9;
+    }
+    if tw_is(a, n, "bool") == 1 {
+        return 10;
+    }
+    if tw_is(a, n, "f32") == 1 {
+        return 11;
+    }
+    if tw_is(a, n, "f64") == 1 {
+        return 12;
+    }
+    if tw_is(a, n, "string") + tw_is(a, n, "String") > 0 {
+        return 13;
+    }
+    if tw_is(a, n, "output") == 1 {
+        return 14;
+    }
+    return 0;
+}
+
+// 1 when the digits at `a` are a number without a sign and without a leading zero that is
+// not over the digits of the literal.
+fn tw_upto(a: i64, n: i64, top: String) -> i64 {
+    if n < 1 {
+        return 0;
+    }
+    if n > top.len {
+        return 0;
+    }
+    let mut k: i64 = 0;
+    while k < n {
+        if tw_digit(tw_b(a, k)) == 0 {
+            return 0;
+        }
+        k = k + 1;
+    }
+    if n > 1 {
+        if tw_b(a, 0) == 48 {
+            return 0;
+        }
+    }
+    if n < top.len {
+        return 1;
+    }
+    k = 0;
+    while k < n {
+        if tw_b(a, k) != tw_b(top.addr, k) {
+            if tw_b(a, k) < tw_b(top.addr, k) {
+                return 1;
+            }
+            return 0;
+        }
+        k = k + 1;
+    }
+    return 1;
+}
+
+fn tw_signed(a: i64, n: i64, top: String, low: String) -> i64 {
+    if n > 1 {
+        if tw_b(a, 0) == 45 {
+            if tw_b(a, 1) == 48 {
+                return 0;
+            }
+            return tw_upto(a + 1, n - 1, low);
+        }
+    }
+    return tw_upto(a, n, top);
+}
+
+// 1 when the text is a number of the integer type.
+pub fn tw_int_ok(t: i64, a: i64, n: i64) -> i64 {
+    if t == 1 {
+        return tw_signed(a, n, "127", "128");
+    }
+    if t == 2 {
+        return tw_signed(a, n, "32767", "32768");
+    }
+    if t == 3 {
+        return tw_signed(a, n, "2147483647", "2147483648");
+    }
+    if t == 4 {
+        return tw_signed(a, n, "9223372036854775807", "9223372036854775808");
+    }
+    if t == 5 {
+        return tw_upto(a, n, "255");
+    }
+    if t == 6 {
+        return tw_upto(a, n, "65535");
+    }
+    if t == 7 {
+        return tw_upto(a, n, "4294967295");
+    }
+    return tw_upto(a, n, "18446744073709551615");
+}
+
+// The value of a lower-case hex digit, or -1.
+fn tw_hexval(c: i64) -> i64 {
+    if tw_digit(c) == 1 {
+        return c - 48;
+    }
+    if c >= 97 {
+        if c <= 102 {
+            return c - 87;
+        }
+    }
+    return 0 - 1;
+}
+
+fn tw_hex_ok(a: i64, n: i64, digits: i64) -> i64 {
+    if n != digits {
+        return 0;
+    }
+    let mut k: i64 = 0;
+    while k < n {
+        if tw_hexval(tw_b(a, k)) < 0 {
+            return 0;
+        }
+        k = k + 1;
+    }
+    return 1;
+}
+
+// Adds one byte of a string in its canonical form.
+pub fn tw_puttext(b: i64, c: i64) -> i64 {
+    if c == 10 {
+        return tw_put(b, "\\n");
+    }
+    if c == 9 {
+        return tw_put(b, "\\t");
+    }
+    if c == 92 {
+        return tw_put(b, "\\\\");
+    }
+    if c >= 32 {
+        if c <= 126 {
+            return tw_putc(b, c);
+        }
+    }
+    tw_put(b, "\\x");
+    return tw_puthex(b, c, 2);
+}
+
+// The canonical form of the expected text, or 0 for an escape that is not allowed.
+fn tw_text(a: i64, n: i64) -> i64 {
+    let b: i64 = tw_new();
+    let mut k: i64 = 0;
+    while k < n {
+        let c: i64 = tw_b(a, k);
+        let mut out: i64 = 0 - 1;
+        if c != 92 {
+            out = c;
+        } else {
+            k = k + 1;
+            let mut d: i64 = 0;
+            if k < n {
+                d = tw_b(a, k);
+            }
+            if d == 110 {
+                out = 10;
+            }
+            if d == 116 {
+                out = 9;
+            }
+            if d == 92 {
+                out = 92;
+            }
+            if d == 120 {
+                if k + 2 < n {
+                    let hi: i64 = tw_hexval(tw_b(a, k + 1));
+                    let lo: i64 = tw_hexval(tw_b(a, k + 2));
+                    if hi >= 0 {
+                        if lo >= 0 {
+                            out = 16 * hi + lo;
+                        }
+                    }
+                }
+                k = k + 2;
+            }
+        }
+        if out < 0 {
+            tw_drop(b);
+            return 0;
+        }
+        tw_puttext(b, out);
+        k = k + 1;
+    }
+    return b;
+}
+
+// 1 for `E` and four digits.
+pub fn tw_code_ok(a: i64, n: i64) -> i64 {
+    if n != 5 {
+        return 0;
+    }
+    if tw_b(a, 0) != 69 {
+        return 0;
+    }
+    let mut k: i64 = 1;
+    while k < 5 {
+        if tw_digit(tw_b(a, k)) == 0 {
+            return 0;
+        }
+        k = k + 1;
+    }
+    return 1;
+}
+
+// 1 for the name of a refusal: E and four digits, or a rule such as lane.type.named or
+// lower::unresolved_generic.
+pub fn tw_name_ok(a: i64, n: i64) -> i64 {
+    if tw_code_ok(a, n) == 1 {
+        return 1;
+    }
+    let area: i64 = tw_starts(a, n, "lane.") + tw_starts(a, n, "scope.") + tw_starts(a, n, "lower.");
+    if area + tw_starts(a, n, "lower::") + tw_starts(a, n, "native.") + tw_starts(a, n, "closure.") == 0 {
+        return 0;
+    }
+    if tw_b(a, n - 1) == 46 {
+        return 0;
+    }
+    let mut k: i64 = 0;
+    while k < n {
+        let c: i64 = tw_b(a, k);
+        let mut ok: i64 = tw_digit(c);
+        if c == 95 {
+            ok = 1;
+        }
+        if c == 46 {
+            ok = 1;
+        }
+        if c == 58 {
+            ok = 1;
+        }
+        if c >= 97 {
+            if c <= 122 {
+                ok = 1;
+            }
+        }
+        if ok == 0 {
+            return 0;
+        }
+        k = k + 1;
+    }
+    return 1;
+}
+
+// 1 for `trap N` with an exit status of the table "Runtime trap exit codes".
+pub fn tw_trap_ok(a: i64, n: i64) -> i64 {
+    let yes: i64 = tw_is(a, n, "trap 70") + tw_is(a, n, "trap 77") + tw_is(a, n, "trap 78");
+    return yes + tw_is(a, n, "trap 79") + tw_is(a, n, "trap 134");
+}
+
+// 1 when the hex digits are the bits of another NaN than the canonical one.
+fn tw_other_nan(t: i64, a: i64, n: i64) -> i64 {
+    let mut v: i64 = 0;
+    let mut k: i64 = 0;
+    while k < n {
+        v = v * 16 + tw_hexval(tw_b(a, k));
+        k = k + 1;
+    }
+    if t == 11 {
+        if v != 2143289344 && (v & 2147483647) > 2139095040 {
+            return 1;
+        }
+        return 0;
+    }
+    if v == 9221120237041090560 {
+        return 0;
+    }
+    if ((v >> 52) & 2047) != 2047 {
+        return 0;
+    }
+    if (v & 4503599627370495) != 0 {
+        return 1;
+    }
+    return 0;
+}
+
+// The canonical expected answer, or 0 when the cell is not a value of the type.
+pub fn tw_want(t: i64, refused: i64, a: i64, n: i64) -> i64 {
+    if refused == 1 {
+        if tw_name_ok(a, n) == 0 {
+            return 0;
+        }
+        return tw_add(tw_lit("refused "), a, n);
+    }
+    if tw_trap_ok(a, n) == 1 {
+        return tw_of(a, n);
+    }
+    let k: i64 = tw_find_lit(a, n, 0, " after ");
+    if k > 0 {
+        if tw_trap_ok(a, k) == 1 {
+            let text: i64 = tw_text(a + k + 7, n - k - 7);
+            if text == 0 || n == k + 7 {
+                return 0;
+            }
+            return tw_putb(tw_of(a, k + 7), text);
+        }
+    }
+    let mut ok: i64 = 0;
+    if t <= 9 {
+        ok = tw_int_ok(t, a, n);
+    }
+    if t == 10 {
+        ok = tw_is(a, n, "true") + tw_is(a, n, "false");
+    }
+    if t == 11 {
+        ok = tw_hex_ok(a, n, 8);
+    }
+    if t == 12 {
+        ok = tw_hex_ok(a, n, 16);
+    }
+    if t >= 13 {
+        return tw_text(a, n);
+    }
+    if ok == 0 {
+        return 0;
+    }
+    if t >= 11 {
+        if tw_other_nan(t, a, n) == 1 {
+            return 0;
+        }
+    }
+    return tw_of(a, n);
+}

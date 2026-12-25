@@ -6,6 +6,10 @@
 mod const_refusal;
 pub use const_refusal::ConstRefusal;
 
+#[cfg(feature = "std-surface")]
+#[path = "loop_exit_budget.rs"]
+mod loop_exit_budget;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MaterializationLimits {
     pub payload_bytes: u64,
@@ -38,6 +42,8 @@ pub enum MaterializationRefusal {
     IrItemsLimit { attempted: u64, limit: u64 },
     #[error("compiler materialization needs {attempted} temporary slots, exceeding limit {limit}")]
     TempSlotsLimit { attempted: u64, limit: u64 },
+    #[error("compiler loop-exit snapshots hold {attempted} bindings, exceeding limit {limit}")]
+    LoopExitLiveLimit { attempted: u64, limit: u64 },
     #[error("compiler materialization accounting overflow")]
     CounterOverflow,
     #[error(
@@ -64,6 +70,26 @@ pub enum MaterializationRefusal {
         start: usize,
         end: usize,
     },
+    #[error(
+        "a value of another type stands at source span {start}..{end} where an enum is wanted: a function and a variant have one name, and the call gives the result of the function. Write the enum before the name (`E::X(..)`)"
+    )]
+    EnumWanted { start: usize, end: usize },
+    #[error(
+        "a float stands beside the payload of an `Option` or a `Result` at source span {start}..{end} where the build can not convert it: a payload holds an integer, and a float or a `u64` for a float payload is not supported. Store an integer, and make it a float where it is read: `match o {{ Some(x) => x as f64, None => 1.5 }}`"
+    )]
+    FloatBesidePayload { start: usize, end: usize },
+    #[error(
+        "the method call at source span {start}..{end} gives another number of values than the method of std with this name takes, and a function of the program with the name of that method takes this number. Call the function by its name: `string_slice(s, 2)`, not `s.slice(2)`"
+    )]
+    OtherNumberOfValues { start: usize, end: usize },
+    #[error(
+        "the method call at source span {start}..{end} can not be resolved: the program declares a type `String`, `Vec` or `Map` of its own and gives this method, and the value can be a text, a list or a map of std or one of that type. Put the value into a `let` first, with its type written: `let v: string = ..` or `let v: array<i64> = ..`"
+    )]
+    TextOrOwnType { start: usize, end: usize },
+    #[error(
+        "a list without a written type gets a second name at source span {start}..{end}, one of the names changes it, and another one is read behind that. Write the type where the list is made: `let mut a: [i64; 2] = [f(1), f(2)]` gives each name a copy, and `let mut a: array<i64> = [f(1), f(2)]` is one list with two names"
+    )]
+    SecondListName { start: usize, end: usize },
     #[error(
         "NonConstantElement: `{operation}` at source span {start}..{end}: an array literal element is not a constant (spec 3.2 fold)"
     )]
@@ -118,6 +144,9 @@ pub enum MaterializationRefusal {
 pub struct MaterializationBudget {
     limits: MaterializationLimits,
     usage: MaterializationUsage,
+    /// Loop-exit snapshot bindings recorded so far (`loop_exit_budget.rs`, std-surface only).
+    #[cfg(feature = "std-surface")]
+    loop_exit_live: u64,
 }
 
 impl MaterializationBudget {
@@ -125,6 +154,8 @@ impl MaterializationBudget {
         Self {
             limits,
             usage: MaterializationUsage::default(),
+            #[cfg(feature = "std-surface")]
+            loop_exit_live: 0,
         }
     }
 

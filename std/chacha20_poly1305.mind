@@ -1,6 +1,7 @@
 // std/chacha20_poly1305.mind — ChaCha20-Poly1305 AEAD (RFC 8439) in pure MIND.
-// Self-contained: no imports, only the `__mind_*` byte-buffer intrinsics,
-// matching the low-level discipline of std/sha256.mind and std/aes_gcm.mind.
+// It imports std.arena only (length checks, release of a secret buffer) and
+// uses the `__mind_*` byte-buffer intrinsics, matching the low-level discipline
+// of std/sha256.mind and std/aes_gcm.mind.
 //
 // Scope (RFC 8446 §9.1 mandatory suite TLS_CHACHA20_POLY1305_SHA256):
 //   - ChaCha20 (RFC 8439 §2.4), 20 rounds, 256-bit key, 96-bit (12-byte) nonce,
@@ -26,6 +27,8 @@
 //   key = 32 bytes, nonce = 12 bytes.
 //
 // Determinism: pure integer arithmetic, no floats, no clocks, no external calls.
+
+import std.arena;
 
 // ---------------------------------------------------------------------------
 // Little-endian byte <-> word helpers.
@@ -145,6 +148,8 @@ fn chacha20_block(key: i64, counter: i64, nonce: i64, out: i64) -> i64 {
         store32le(out + j * 4, v);
         j = j + 1;
     }
+    std_wipe_free(st, 128);
+    std_wipe_free(init, 128);
     0
 }
 
@@ -167,6 +172,7 @@ fn chacha20_xor(key: i64, nonce: i64, counter0: i64, in_addr: i64, in_len: i64, 
         ctr = ctr + 1;
         off = off + 64;
     }
+    std_wipe_free(ks, 64);
     0
 }
 
@@ -320,6 +326,7 @@ fn poly1305_mac(key: i64, msg: i64, msglen: i64, out: i64) -> i64 {
     store32le(out + 4, o1);
     store32le(out + 8, o2);
     store32le(out + 12, o3);
+    std_wipe_free(blk, 16);
     0
 }
 
@@ -384,15 +391,21 @@ fn aead_mac(key: i64, nonce: i64, aad: i64, aad_len: i64, ct: i64, ct_len: i64, 
     p = p + 8;
 
     poly1305_mac(otk, md, mac_len, out);
+    std_wipe_free(md, mac_len);
+    std_wipe_free(otk, 32);
+    std_wipe_free(blk0, 64);
     0
 }
 
 // ---------------------------------------------------------------------------
 // Public: AEAD seal. Writes pt_len ciphertext bytes to ct_out and a 16-byte tag
-// to tag_out. Returns 0.
+// to tag_out. Returns 0. A pt_len outside 0..=2^38-64 (RFC 8439) or an aad_len
+// below 0 ends the program; the same rule holds for the open function.
 // ---------------------------------------------------------------------------
 
 pub fn chacha20_poly1305_encrypt(key: i64, nonce: i64, pt: i64, pt_len: i64, aad: i64, aad_len: i64, ct_out: i64, tag_out: i64) -> i64 {
+    let _ = std_bounds_count(pt_len, 274877906880);
+    let _ = std_bounds_count(aad_len, 1152921504606846975);
     // Encrypt in ChaCha20 counter mode starting at block counter 1.
     chacha20_xor(key, nonce, 1, pt, pt_len, ct_out);
     // Authenticate over AAD + ciphertext.
@@ -407,6 +420,8 @@ pub fn chacha20_poly1305_encrypt(key: i64, nonce: i64, pt: i64, pt_len: i64, aad
 // ---------------------------------------------------------------------------
 
 pub fn chacha20_poly1305_decrypt(key: i64, nonce: i64, ct: i64, ct_len: i64, aad: i64, aad_len: i64, tag: i64, pt_out: i64) -> i64 {
+    let _ = std_bounds_count(ct_len, 274877906880);
+    let _ = std_bounds_count(aad_len, 1152921504606846975);
     // Recompute the expected tag over the received ciphertext.
     let exp_tag: i64 = __mind_alloc(16);
     aead_mac(key, nonce, aad, aad_len, ct, ct_len, exp_tag);
@@ -419,6 +434,7 @@ pub fn chacha20_poly1305_decrypt(key: i64, nonce: i64, ct: i64, ct_len: i64, aad
         i = i + 1;
     }
 
+    let mut rc: i64 = 0;
     if diff != 0 {
         // Fail closed: zero the output region, release nothing.
         let mut z: i64 = 0;
@@ -426,10 +442,11 @@ pub fn chacha20_poly1305_decrypt(key: i64, nonce: i64, ct: i64, ct_len: i64, aad
             __mind_store_i8(pt_out + z, 0);
             z = z + 1;
         }
-        return 1;
+        rc = 1;
+    } else {
+        // Tag verified — release plaintext (CTR is symmetric).
+        chacha20_xor(key, nonce, 1, ct, ct_len, pt_out)
     }
-
-    // Tag verified — release plaintext (CTR is symmetric).
-    chacha20_xor(key, nonce, 1, ct, ct_len, pt_out);
-    0
+    std_wipe_free(exp_tag, 16);
+    rc
 }

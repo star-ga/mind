@@ -12,7 +12,7 @@ import m3r_shape;
 import m3r_scope;
 
 // 1 when the n bytes at p are one of the names in `names` (one space between).
-fn m3r_listed(p: i64, n: i64, names: String) -> i64 {
+pub fn m3r_listed(p: i64, n: i64, names: String) -> i64 {
     let mut at: i64 = 0;
     while at < names.len {
         let mut end: i64 = at;
@@ -124,7 +124,7 @@ fn m3r_declared(p: i64, n: i64) -> i64 {
     return 0 - 1;
 }
 
-fn m3r_prefixed(p: i64, n: i64, lit: String) -> i64 {
+pub fn m3r_prefixed(p: i64, n: i64, lit: String) -> i64 {
     if n < lit.len {
         return 0;
     }

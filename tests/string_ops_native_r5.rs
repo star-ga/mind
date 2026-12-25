@@ -17,7 +17,8 @@
 //!
 //! Each case is a two-module project (`defs.mind` declares the struct and
 //! the aliases) built with `mindc build --emit cdylib`; the value is read
-//! from the built library. The expected results are main's.
+//! from the built library. The expected results are main's, but for a cast to a bare imported
+//! alias: an alias is its target however it is written, so `big as Small` cuts to 32 bits.
 //!
 //! Two string-pass blockers of the same review are pinned here too: a
 //! string stored into the `i64` payload of an imported enum must be refused
@@ -70,7 +71,7 @@ const CASES: &[(&str, &str, Expected)] = &[
         "cast_to_bare_imported_alias",
         "import defs\n\npub fn probe() -> i64 {\n    let big: i64 = 4294967298\n    \
          let n = big as Small\n    return n\n}\n",
-        Expected::Value(4294967298),
+        Expected::Value(2),
     ),
     (
         "cast_to_qualified_imported_alias",
@@ -80,9 +81,9 @@ const CASES: &[(&str, &str, Expected)] = &[
     ),
     (
         "result_of_bare_imported_alias",
-        "import defs\n\nfn narrow(x: i64) -> Small {\n    return x\n}\n\n\
+        "import defs\n\nfn narrow(x: i64) -> Small {\n    return x as Small\n}\n\n\
          pub fn probe() -> i64 {\n    return narrow(4294967298)\n}\n",
-        Expected::Value(4294967298),
+        Expected::Value(2),
     ),
 ];
 

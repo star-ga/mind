@@ -178,11 +178,12 @@ pub fn lint_k_extern() -> i64 {
 // (0 = none), 5 its byte, 6 the names that others can import, 7 the words of the parser for a
 // file that it refuses, 8 the items, 9 path address, 10 path length, 11 word index, 12 how many
 // names have a number, 13 the scope that binds each name, 14 = 1 when a `#[bimap]` table is wrong,
-// 15 how many scopes there were, 16 the start and the end of each field value of an `invariant`.
+// 15 how many scopes there were, 16 the start and the end of each field value of an `invariant`,
+// 17 the start and the end of each statement `print` with one value that is no text for sure.
 pub fn lint_cx_new(src: i64, len: i64) -> i64 {
-    let cx: i64 = __mind_alloc(136);
+    let cx: i64 = __mind_alloc(144);
     let mut i: i64 = 0;
-    while i < 17 {
+    while i < 18 {
         __mind_store_i64(cx + i * 8, 0);
         i = i + 1;
     }
@@ -190,6 +191,7 @@ pub fn lint_cx_new(src: i64, len: i64) -> i64 {
     __mind_store_i64(cx + 8, len);
     __mind_store_i64(cx + 64, lint_new());
     __mind_store_i64(cx + 128, lint_new());
+    __mind_store_i64(cx + 136, lint_new());
     cx
 }
 pub fn lint_cx_src(cx: i64) -> i64 {

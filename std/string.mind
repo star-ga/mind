@@ -22,6 +22,15 @@ struct String {
     cap: i64,
 }
 
+// string_bounds_stop — the end of the program for an argument outside its range:
+// index 3 of a table of three, which is the exit status 77 on both back ends.
+// It is std_bounds_stop of std.arena, private here because this file compiles
+// alone. The caller gives 3.
+fn string_bounds_stop(past: i64) -> i64 {
+    let slots: [i64; 3] = [0, 0, 0];
+    return slots[past];
+}
+
 // string_new — empty String, zero allocation.
 pub fn string_new() -> String {
     String { addr: 0, len: 0, cap: 0 }
@@ -49,10 +58,17 @@ pub fn string_addr(s: String) -> i64 {
 // out-of-bounds read the previous packed `__mind_load_i64(addr+i) & 255`
 // form performed at a buffer's final offset (only the malloc pad masked
 // it). The result is zero-extended to i64, so callers that relied on the
-// masked form observe the identical byte value. Bounds-checks remain the
-// caller's responsibility at this layer (std.option will wrap them once
-// enum payloads are wired).
+// masked form observe the identical byte value.
+//
+// An `i` below 0 or not below the length ends the program with the exit
+// status 77, before the load.
 pub fn string_get_byte(s: String, i: i64) -> i64 {
+    if i < 0 {
+        return string_bounds_stop(3);
+    }
+    if i >= s.len {
+        return string_bounds_stop(3);
+    }
     __mind_load_i8(s.addr + i)
 }
 
@@ -107,12 +123,26 @@ pub fn string_push_capacity(len: i64, cap: i64) -> i64 {
     next
 }
 
-// string_push_byte — append the low byte of b, returning a fresh header.
-// Preconditions: valid live String; len + 1 representable; allocation succeeds
-// or the allocator applies its documented failure policy. cap=0 is a borrowed
+// string_null_check — the range rule of a record with the address 0: it has no
+// byte and no capacity.
+fn string_null_check(len: i64, cap: i64) -> i64 {
+    if len > 0 {
+        return string_bounds_stop(3);
+    }
+    if cap > 0 {
+        return string_bounds_stop(3);
+    }
+    0
+}
+
+// string_push_byte — append the low byte of b to the record of s and return s:
+// every name of that record sees the new byte.
+// Preconditions: valid live String; allocation succeeds or the allocator
+// applies its documented failure policy. A record that string_push_capacity
+// refuses, or that has a length or a capacity and the address 0, ends the
+// program with the exit status 77. cap=0 is a borrowed
 // readable view (including literals/slices); cap>0 is writable allocator-owned
 // storage with len<=cap. Owned growth may invalidate old backing-store aliases.
-// The capacity helper's refusal is not a recoverable malformed-String API.
 //
 // Borrowed storage is never reallocated or freed. Its bytes are copied into a
 // fresh buffer, minimum16 and doubled until sufficient. Owned spare capacity is
@@ -120,6 +150,12 @@ pub fn string_push_capacity(len: i64, cap: i64) -> i64 {
 // cannot wrap: near the signed limit the helper selects exactly len+1.
 pub fn string_push_byte(s: String, b: i64) -> String {
     let new_cap: i64 = string_push_capacity(s.len, s.cap);
+    if new_cap == 0 {
+        let _ = string_bounds_stop(3);
+    }
+    if s.addr == 0 {
+        let _ = string_null_check(s.len, s.cap);
+    }
     let new_len: i64 = s.len + 1;
     let new_addr: i64 = if s.cap == 0 {
         let fresh: i64 = __mind_alloc(new_cap);
@@ -137,7 +173,10 @@ pub fn string_push_byte(s: String, b: i64) -> String {
         }
     };
     __mind_store_i8(new_addr + s.len, b);
-    String { addr: new_addr, len: new_len, cap: new_cap }
+    __mind_store_i64(s, new_addr);
+    __mind_store_i64(s + 8, new_len);
+    __mind_store_i64(s + 16, new_cap);
+    s
 }
 
 // string_eq — byte-by-byte equality.  Returns 1 iff lengths match
@@ -146,18 +185,16 @@ pub fn string_push_byte(s: String, b: i64) -> String {
 // equality — consistent with the Tier-3 floor's "every input
 // round-trips" contract.
 pub fn string_eq(a: String, b: String) -> i64 {
-    // Length first, then a real byte-by-byte compare via the masked
-    // string_get_byte. The previous body returned 1 on equal length
-    // regardless of contents — a stub that made every std.cli flag
-    // query (args_has_flag, args_subcommand_eq, equals-form lookup)
-    // a length-only check, so "--foo" matched "--bar" and
-    // args_subcommand_eq(a, "build") matched any 5-byte argv slot.
+    // Length first, then a real byte-by-byte compare. The equal lengths prove
+    // every index of the loop for both records. A length-only check would make
+    // "--foo" match "--bar", and args_subcommand_eq(a, "build") match any
+    // 5-byte argv slot.
     if a.len != b.len {
         return 0;
     }
     let mut i: i64 = 0;
     while i < a.len {
-        if string_get_byte(a, i) != string_get_byte(b, i) {
+        if __mind_load_i8(a.addr + i) != __mind_load_i8(b.addr + i) {
             return 0;
         }
         i = i + 1;
@@ -175,8 +212,9 @@ pub fn string_starts_with(haystack: String, needle: String) -> i64 {
     }
     let mut i: i64 = 0;
     while i < needle.len {
-        let h: i64 = string_get_byte(haystack, i);
-        let n: i64 = string_get_byte(needle, i);
+        // i < needle.len <= haystack.len
+        let h: i64 = __mind_load_i8(haystack.addr + i);
+        let n: i64 = __mind_load_i8(needle.addr + i);
         if h != n {
             return 0;
         }
@@ -200,7 +238,8 @@ pub fn string_contains(haystack: String, needle: String) -> i64 {
         let mut j: i64 = 0;
         let mut matched: i64 = 1;
         while j < needle.len {
-            if string_get_byte(haystack, i + j) != string_get_byte(needle, j) {
+            // j < needle.len and i + needle.len <= haystack.len
+            if __mind_load_i8(haystack.addr + i + j) != __mind_load_i8(needle.addr + j) {
                 matched = 0;
                 j = needle.len;
             } else {
@@ -215,11 +254,22 @@ pub fn string_contains(haystack: String, needle: String) -> i64 {
     return 0;
 }
 
-// string_slice — byte-indexed zero-copy view of the range [start, end).
+// string_copy_range — a new record over a copy of the n bytes at `from`
+// (n > 0), with cap=0 as the slice functions promise: a push then copies.
+fn string_copy_range(from: i64, n: i64) -> String {
+    let addr: i64 = __mind_alloc(n);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(addr + i, __mind_load_i8(from + i));
+        i = i + 1;
+    }
+    String { addr: addr, len: n, cap: 0 }
+}
+
+// string_slice — a copy of the bytes in the range [start, end).
 // Clamps `start < 0` to 0 and `end > len` to len; an empty or reversed range
-// (end <= start), or a start at/after the end, returns an empty String. cap=0
-// so a later push against the slice allocates a fresh buffer instead of
-// clobbering the parent's backing store (see string_slice_from's note).
+// (end <= start), or a start at/after the end, returns an empty String. A
+// later change of `s` does not change the slice, and the other way round.
 pub fn string_slice(s: String, start: i64, end: i64) -> String {
     let mut a: i64 = start;
     let mut b: i64 = end;
@@ -235,31 +285,46 @@ pub fn string_slice(s: String, start: i64, end: i64) -> String {
     if a >= s.len {
         return string_new();
     }
-    String { addr: s.addr + a, len: b - a, cap: 0 }
+    string_copy_range(s.addr + a, b - a)
 }
 
-// string_slice_from — substring view starting at byte index `start`.
-// Returns a String that shares the underlying buffer (zero-copy view)
-// with cap=0 so any subsequent push_byte / push_str / push_i64 against
-// the result allocates a fresh buffer instead of writing into the
-// shared region.  `start` clamps: `start >= len` returns an empty
-// String, `start < 0` returns the input unchanged.
+// string_slice_from — a copy of the bytes from byte index `start` on, with
+// cap=0.  `start` clamps: `start >= len` returns an empty String, `start < 0`
+// counts as 0.  A later change of `s` does not change the slice.
 pub fn string_slice_from(s: String, start: i64) -> String {
     if start >= s.len {
         return string_new();
     }
     if start < 0 {
-        // Clamp negative start to 0 — return a cap=0 VIEW of the whole string,
-        // never the input unchanged. Returning `s` would carry its original
-        // cap, so a later push against the slice would believe it owns the
-        // backing store and clobber `s`. cap=0 forces a fresh alloc on push.
-        return String { addr: s.addr, len: s.len, cap: 0 };
+        return string_copy_range(s.addr, s.len);
     }
-    String { addr: s.addr + start, len: s.len - start, cap: 0 }
+    string_copy_range(s.addr + start, s.len - start)
 }
 
-// string_push_str — append every byte of `src` to `dst`, returning
-// the new String.  Grows-and-copies semantics: when the existing
+// string_join_check — the range rule of string_push_str on its two records.
+fn string_join_check(len: i64, cap: i64, more: i64) -> i64 {
+    if len < 0 {
+        return string_bounds_stop(3);
+    }
+    if cap < 0 {
+        return string_bounds_stop(3);
+    }
+    if more < 0 {
+        return string_bounds_stop(3);
+    }
+    if cap > 0 {
+        if len > cap {
+            return string_bounds_stop(3);
+        }
+    }
+    if len > 9223372036854775807 - more {
+        return string_bounds_stop(3);
+    }
+    0
+}
+
+// string_push_str — append every byte of `src` to the record of `dst` and
+// return `dst`.  Grows-and-copies semantics: when the existing
 // capacity is insufficient, allocates a new buffer sized at the
 // next power-of-two ≥ the required length, copies all existing
 // bytes of `dst` into it, then appends `src`'s bytes at the tail.
@@ -267,7 +332,19 @@ pub fn string_slice_from(s: String, start: i64) -> String {
 // Like string_push_byte, borrowed cap=0 views become owned copies when
 // nonempty bytes are appended. This function retains its existing allocation
 // and aliasing contract; it does not free the previous backing store.
+//
+// A record with a length or a capacity below 0, an owned `dst` with a length
+// above its capacity, a record with bytes or a capacity at the address 0, and
+// two lengths whose sum has no i64 value end the program with the exit status
+// 77.
 pub fn string_push_str(dst: String, src: String) -> String {
+    let _ = string_join_check(dst.len, dst.cap, src.len);
+    if dst.addr == 0 {
+        let _ = string_null_check(dst.len, dst.cap);
+    }
+    if src.addr == 0 {
+        let _ = string_null_check(src.len, 0);
+    }
     let needed: i64 = dst.len + src.len;
     let new_cap: i64 = if needed <= dst.cap {
         dst.cap
@@ -278,7 +355,11 @@ pub fn string_push_str(dst: String, src: String) -> String {
             dst.cap
         };
         while c < needed {
-            c = c * 2;
+            if c > 4611686018427387903 {
+                c = needed;
+            } else {
+                c = c * 2;
+            }
         }
         c
     };
@@ -298,11 +379,14 @@ pub fn string_push_str(dst: String, src: String) -> String {
         __mind_store_i8(new_addr + dst.len + j, __mind_load_i8(src.addr + j));
         j = j + 1;
     }
-    String { addr: new_addr, len: needed, cap: new_cap }
+    __mind_store_i64(dst, new_addr);
+    __mind_store_i64(dst + 8, needed);
+    __mind_store_i64(dst + 16, new_cap);
+    dst
 }
 
 // string_push_i64 — append the decimal ASCII representation of `n`
-// to `s`, returning the new String.  Most-significant-digit-first
+// to the record of `s`, and return `s`.  Most-significant-digit-first
 // emission: a power-of-10 divisor is established by repeated /10
 // then digits are extracted high-to-low so no temporary buffer or
 // reversal step is needed.  The 64-bit signed range emits as many as

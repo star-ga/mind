@@ -1,0 +1,137 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A loop in the place of a value, and the body of a `match` arm that is no block.
+//
+// A `while`, a `for` and a `loop` that a `break` ends have the type unit (language text, Loops), so none of
+// them gives a number. Each place that takes the value of an `if`, a `match` or a body asks form_tail_loop:
+// an operand and an initializer (form_value), the `let` of a `match` on a call (parse_block_one) and the end
+// of a function with a result (parse_fn_def). A `loop` with no `break` of its own diverges and fits each type.
+
+import std.vec;
+import nb_ast;
+import nb_const_names;
+import nb_emit_core;
+import nb_lex_kinds;
+import nb_parse_block;
+import nb_parse_expr;
+import nb_parse_form;
+import nb_parse_loop;
+import nb_parse_match;
+import nb_parse_node;
+import nb_parse_result;
+import nb_parse_words;
+import nb_walk_writes;
+
+// An `if` or `match` whose value is taken: a branch of it may not end with a loop of the type unit.
+pub fn form_value(toks: Vec, form: ParseResult) -> ParseResult {
+    let _t: i64 = form_tail_loop(toks, pr_node(form));
+    form
+}
+
+// `node` ends the body of a function with a result, or a branch whose value is taken. A loop of the type unit
+// is refused there at its word (E2001).
+pub fn form_tail_loop(toks: Vec, node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    if k == ast_if() {
+        let _a: i64 = form_tail_loop(toks, ast_child1(node));
+        return form_tail_loop(toks, ast_child2(node));
+    }
+    if k == ast_block() {
+        if ast_aux(node) == 0 {
+            return 0;
+        }
+        return form_tail_loop(toks, __mind_load_i64(ast_child0(node) + (ast_aux(node) - 1) * 8));
+    }
+    if k != ast_while() {
+        return 0;
+    }
+    if form_diverges(node) == 1 {
+        return 0;
+    }
+    cn_untaken_put(toks, ast_span_lo(node))
+}
+
+// 1 for the node of a `loop` (parse_loop: the number of its condition has the place of its word) with no
+// `break` of its own.
+pub fn form_diverges(node: i64) -> i64 {
+    let cond: i64 = ast_child0(node);
+    if ast_kind(cond) != ast_int_lit() {
+        return 0;
+    }
+    if ast_span_lo(cond) != ast_span_lo(node) {
+        return 0;
+    }
+    1 - nw_breaks(ast_child0(ast_child1(node)), ast_aux(ast_child1(node)))
+}
+
+// `loop {` at token `pos`, in the place of an operand. No back end has a slot for it: it is refused, with the
+// name lane.type.mismatch when a `break` ends it. Else node 0. Without this test `loop { }` was read as a
+// record with no field.
+pub fn form_loop_value(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    if loop_at(toks, pos, buf) == 0 {
+        return pr_new(pos, 0);
+    }
+    let w: ParseResult = form_value(toks, parse_loop(toks, pos, buf));
+    pr_new(pr_pos(w), ast_new_leaf(ast_unsupported(), tok_lo(toks, pos), tok_hi(toks, pos)))
+}
+
+// The body of an arm that starts at token `pos` with no `{`. When one form is the whole body, the arm does not
+// ask for its value: the place of the `match` does, so `0 => if c { loop { break; } } else { f(); },` is a
+// right arm of a `match` that stands as a statement.
+pub fn form_arm(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    if loop_at(toks, pos, buf) == 1 {
+        return parse_loop(toks, pos, buf);
+    }
+    if form_fills_arm(toks, pos, buf) == 0 {
+        return parse_expr(toks, pos, buf);
+    }
+    if tok_kind(toks, pos) == tk_kw_if() {
+        return parse_if(toks, pos, buf);
+    }
+    parse_match(toks, pos, buf)
+}
+
+// 1 when an `if` or `match` starts at token `pos` and the arm ends behind its last brace.
+pub fn form_fills_arm(toks: Vec, pos: i64, buf: i64) -> i64 {
+    if tok_kind(toks, pos) != tk_kw_if() {
+        if tok_kind(toks, pos) != tk_ident() {
+            return 0;
+        }
+        if is_ident_match(buf, tok_lo(toks, pos), tok_hi(toks, pos)) == 0 {
+            return 0;
+        }
+    }
+    let k: i64 = tok_kind(toks, form_after(toks, buf, pos));
+    if k == tk_comma() {
+        return 1;
+    }
+    if k == tk_semi() {
+        return 1;
+    }
+    if k == tk_rbrace() {
+        return 1;
+    }
+    0
+}
+
+// 1 when the tokens from `at` on, in front of the body of a function, are the arrow and a type other than
+// `unit`: then the end of the body gives the result.
+pub fn form_has_result(toks: Vec, buf: i64, at: i64) -> i64 {
+    if tok_kind(toks, at) != tk_arrow() {
+        return 0;
+    }
+    let lo: i64 = tok_lo(toks, at + 1);
+    if tok_hi(toks, at + 1) - lo != 4 {
+        return 1;
+    }
+    // "unit" as a little-endian word
+    if load_byte(buf, lo) + load_byte(buf, lo + 1) * 256 + load_byte(buf, lo + 2) * 65536 + load_byte(buf, lo + 3) * 16777216 == 1953066613 {
+        return 0;
+    }
+    1
+}

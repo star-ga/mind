@@ -33,6 +33,7 @@
 // canon_anchor (at the bottom) hashes the drained sequence — bring in the
 // FIPS-180-4 SHA-256 from std (the same primitive the compiler's trace_hash
 // uses), so an adopter gets drain+anchor in one call. Transitively linked.
+import std.arena;
 import std.sha256;
 
 // Bytes per event record. MUST stay a multiple of 8 (i64 stride): `canon_swap`
@@ -48,7 +49,8 @@ fn canon_max_batch() -> i64 {
 }
 
 // Create a batch able to hold `cap` completion events. Returns a handle, or 0
-// if `cap` is not positive or exceeds the per-tick bound.
+// if `cap` is not positive, exceeds the per-tick bound, or the allocation
+// fails.
 pub fn canon_new(cap: i64) -> i64 {
     if cap <= 0 {
         return 0;
@@ -56,8 +58,15 @@ pub fn canon_new(cap: i64) -> i64 {
     if cap > canon_max_batch() {
         return 0;
     }
-    let h: i64 = __mind_alloc(24);
     let data: i64 = __mind_alloc(cap * canon_evt_size());
+    if data == 0 {
+        return 0;
+    }
+    let h: i64 = __mind_alloc(24);
+    if h == 0 {
+        let _ = __mind_free(data);
+        return 0;
+    }
     __mind_store_i64(h + 0, data);
     __mind_store_i64(h + 8, 0);
     __mind_store_i64(h + 16, cap);
@@ -77,7 +86,8 @@ fn canon_cap(h: i64) -> i64 {
     __mind_load_i64(h + 16)
 }
 
-// Address of event `i`'s first field.
+// Address of event `i`'s first field. No check: canon_len bounds every caller
+// in this module, and the four getters below check their index first.
 fn canon_evt_addr(h: i64, i: i64) -> i64 {
     canon_data(h) + i * canon_evt_size()
 }
@@ -99,21 +109,22 @@ pub fn canon_push(h: i64, conn_id: i64, req_id: i64, op: i64, result: i64) -> i6
     1
 }
 
-// Field getters for a sorted/unsorted event by index.
+// Field getters for a sorted/unsorted event by index. An index below 0 or not
+// below canon_len ends the program (std_bounds_stop).
 pub fn canon_conn(h: i64, i: i64) -> i64 {
-    __mind_load_i64(canon_evt_addr(h, i) + 0)
+    __mind_load_i64(canon_evt_addr(h, std_bounds_index(i, canon_len(h))) + 0)
 }
 
 pub fn canon_req(h: i64, i: i64) -> i64 {
-    __mind_load_i64(canon_evt_addr(h, i) + 8)
+    __mind_load_i64(canon_evt_addr(h, std_bounds_index(i, canon_len(h))) + 8)
 }
 
 pub fn canon_op(h: i64, i: i64) -> i64 {
-    __mind_load_i64(canon_evt_addr(h, i) + 16)
+    __mind_load_i64(canon_evt_addr(h, std_bounds_index(i, canon_len(h))) + 16)
 }
 
 pub fn canon_result(h: i64, i: i64) -> i64 {
-    __mind_load_i64(canon_evt_addr(h, i) + 24)
+    __mind_load_i64(canon_evt_addr(h, std_bounds_index(i, canon_len(h))) + 24)
 }
 
 // Total order on events: a full lexicographic compare on ALL four fields
@@ -128,34 +139,20 @@ pub fn canon_result(h: i64, i: i64) -> i64 {
 // multiset, never arrival order — no caller-contract fragility. Returns 1 if
 // event at `a` must sort before event at `b`, else 0.
 fn canon_less(h: i64, a: i64, b: i64) -> i64 {
-    let ca: i64 = canon_conn(h, a);
-    let cb: i64 = canon_conn(h, b);
-    if ca < cb {
-        return 1;
-    }
-    if ca > cb {
-        return 0;
-    }
-    let ra: i64 = canon_req(h, a);
-    let rb: i64 = canon_req(h, b);
-    if ra < rb {
-        return 1;
-    }
-    if ra > rb {
-        return 0;
-    }
-    let oa: i64 = canon_op(h, a);
-    let ob: i64 = canon_op(h, b);
-    if oa < ob {
-        return 1;
-    }
-    if oa > ob {
-        return 0;
-    }
-    let sa: i64 = canon_result(h, a);
-    let sb: i64 = canon_result(h, b);
-    if sa < sb {
-        return 1;
+    // canon_sort keeps both indices below canon_len.
+    let pa: i64 = canon_evt_addr(h, a);
+    let pb: i64 = canon_evt_addr(h, b);
+    let mut k: i64 = 0;
+    while k < canon_evt_size() {
+        let x: i64 = __mind_load_i64(pa + k);
+        let y: i64 = __mind_load_i64(pb + k);
+        if x < y {
+            return 1;
+        }
+        if x > y {
+            return 0;
+        }
+        k = k + 8;
     }
     0
 }
@@ -229,10 +226,12 @@ pub fn canon_drain(h: i64, out_addr: i64, cap_bytes: i64) -> i64 {
     let mut i: i64 = 0;
     while i < n {
         let base: i64 = out_addr + i * canon_evt_size();
-        __mind_store_i64(base + 0, canon_conn(h, i));
-        __mind_store_i64(base + 8, canon_req(h, i));
-        __mind_store_i64(base + 16, canon_op(h, i));
-        __mind_store_i64(base + 24, canon_result(h, i));
+        // i < canon_len(h)
+        let event: i64 = canon_evt_addr(h, i);
+        __mind_store_i64(base + 0, __mind_load_i64(event + 0));
+        __mind_store_i64(base + 8, __mind_load_i64(event + 8));
+        __mind_store_i64(base + 16, __mind_load_i64(event + 16));
+        __mind_store_i64(base + 24, __mind_load_i64(event + 24));
         i = i + 1;
     }
     need

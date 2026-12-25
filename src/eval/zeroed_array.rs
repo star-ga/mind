@@ -32,8 +32,10 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::ast::TypeAnn;
 
+use super::float_ops::declared_f32;
+use super::module_bindings::symbol_display_name;
 use super::value::ArrayBuf;
-use super::{EvalError, Value, declared_width, interp_mem};
+use super::{EvalError, UserFn, Value, declared_width, interp_mem};
 
 /// One `vec_zeroed` buffer: its length in cells, and the run once a slot has
 /// adopted it (so a second slot adopting the same buffer shares the run).
@@ -92,8 +94,13 @@ pub(super) fn adopt(ann: &TypeAnn, value: Value) -> Result<Value, EvalError> {
     match value {
         // An `array<T>` literal is a fresh std.vec handle natively: one shared
         // run, so a `&mut [T]` callee's stores and a handle copy reach it.
+        // A row of `array<array<T>>` is a handle of its own, as natively: a copy of the
+        // row reaches the same cells.
         Value::Tuple(items) if matches!(ann, TypeAnn::Generic { .. }) => {
-            Ok(Value::Array(ArrayBuf::new(items)))
+            let held =
+                |item| -> Result<Value, EvalError> { Ok(declared_f32(elem, adopt(elem, item)?)) };
+            let items: Result<Vec<Value>, EvalError> = items.into_iter().map(held).collect();
+            Ok(Value::Array(ArrayBuf::new(items?)))
         }
         other => adopt_field(other, is_float(elem)),
     }
@@ -116,15 +123,39 @@ pub(super) fn bind_let(
 /// A fn return: the declared return type decides, then the declared-width
 /// layer materialises the value.
 pub(super) fn narrow_return(
-    ret: &Option<TypeAnn>,
+    func: &UserFn,
+    env: &HashMap<String, Value>,
     callee: &str,
     value: Value,
 ) -> Result<Value, EvalError> {
-    let value = match ret {
+    let value = in_place(func, env, callee, value);
+    let value = match &func.ret_type {
         Some(ann) => adopt(ann, value)?,
         None => value,
     };
-    declared_width::narrow_return(ret, callee, value)
+    declared_width::narrow_return(&func.ret_type, callee, value)
+}
+
+/// The `vec_push` of a build grows the record of its argument and gives that record back. The
+/// body of std gives a new one: its fields go into the argument's record, so `v.push(x)` and
+/// every other name of the vector see the element.
+fn in_place(func: &UserFn, env: &HashMap<String, Value>, callee: &str, value: Value) -> Value {
+    if func.owner.as_deref() != Some("std.vec") || symbol_display_name(callee) != "vec_push" {
+        return value;
+    }
+    let first = func.params.first().and_then(|param| env.get(param));
+    match (first, &value) {
+        (Some(Value::Struct { name, fields }), Value::Struct { fields: grown, .. }) => {
+            for (field, new) in grown.fields() {
+                fields.set(&field, new);
+            }
+            Value::Struct {
+                name: name.clone(),
+                fields: fields.clone(),
+            }
+        }
+        _ => value,
+    }
 }
 
 /// Is `base` a buffer `vec_zeroed` returned in this test?
@@ -145,7 +176,7 @@ pub(super) fn reassign(
     let base = match value {
         // `a = [..]` on an array slot binds a fresh handle (a fresh run).
         Value::Tuple(items) if matches!(env.get(name), Some(Value::Array(_))) => {
-            return Ok(Value::Array(ArrayBuf::new(items)));
+            return Ok(like(env.get(name), Value::Tuple(items)));
         }
         Value::Int(base) if is_buffer(base) => base,
         other => return Ok(other),
@@ -156,6 +187,19 @@ pub(super) fn reassign(
         _ => return Ok(Value::Int(base)),
     };
     adopt_field(Value::Int(base), matches!(first, Some(Value::Float(_))))
+}
+
+/// `value` in the form of the element it takes the place of: where that one is a run (a row
+/// of an array of arrays), an array value becomes a fresh run.
+pub(super) fn like(held: Option<&Value>, value: Value) -> Value {
+    match (held, value) {
+        (Some(Value::Array(run)), Value::Tuple(items)) => {
+            let first = run.get(0);
+            let items = items.into_iter().map(|item| like(first.as_ref(), item));
+            Value::Array(ArrayBuf::new(items.collect()))
+        }
+        (_, value) => value,
+    }
 }
 
 /// A slot known to hold a collection (a struct field declared `array<T>`):
@@ -214,7 +258,7 @@ fn read_cells(base: i64, len: usize, float_elements: bool) -> Result<Vec<Value>,
 /// runtime `vec_push`), so an alias taken before the push reads the new element.
 pub(super) fn push(receiver: Value, args: &[Value]) -> Result<Value, EvalError> {
     if let (Value::Array(run), [item]) = (&receiver, args) {
-        run.push(item.clone());
+        run.push(like(run.get(0).as_ref(), item.clone()));
         return Ok(receiver);
     }
     let msg = format!("no method .push() for {receiver:?}");

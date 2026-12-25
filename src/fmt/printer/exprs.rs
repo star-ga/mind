@@ -15,19 +15,25 @@
 use super::Printer;
 use super::items::{emit_attrs, emit_item, emit_named_block};
 use super::stmts::{
-    binop_str, emit_assert, emit_assigned, emit_block, emit_block_value, emit_closure,
-    emit_foreach, emit_if, emit_let, emit_match, emit_range,
+    binop_str, emit_assert, emit_assigned, emit_block, emit_closure, emit_foreach, emit_if,
+    emit_let, emit_match, emit_range, emit_statements,
 };
 #[cfg(feature = "std-surface")]
 use super::stmts::{bitop_str, emit_while};
+
+mod glued;
 use crate::ast::{Literal, LogicalOp, Node, Span, TensorElemOp};
 use crate::parser::source_scan::is_word_byte;
 
 /// Print `node` from the cursor, with no indent before it and no `;` after it.
 pub(super) fn emit(p: &mut Printer, node: &Node) {
+    let value = !std::mem::take(&mut p.is_statement);
     match node {
         // Each literal as written: `true`, `0x10`, `1_000`, `'a'`, `q.CONST`, `Color.Red`.
-        Node::Lit(Literal::Ident(_), span) => p.push_flat(span.start(), span.end()),
+        Node::Lit(Literal::Ident(name), span) => match p.parts.remove(name) {
+            Some(part) => emit(p, &part),
+            None => p.push_flat(span.start(), span.end()),
+        },
         Node::Lit(_, span) => p.push(p.text(p.start(node), span.end())),
         Node::Binary {
             op, left, right, ..
@@ -58,14 +64,14 @@ pub(super) fn emit(p: &mut Printer, node: &Node) {
         Node::Paren(inner, span) => {
             p.push("(");
             emit(p, inner);
-            // `(x,)` reads as `(x)`, and stays as written.
+            // The condition of `assert(c,)` reads as `(c)`, and stays as written.
             let one = p.text(inner.span_end(), span.end()).starts_with(',');
             p.push(if one { ",)" } else { ")" });
         }
         Node::Tuple { elements, .. } => {
             p.push("(");
             emit_list(p, elements, emit);
-            p.push(")");
+            p.push(if elements.len() == 1 { ",)" } else { ")" });
         }
         Node::Neg { operand, .. } => emit_prefix(p, "-", operand),
         Node::Not { operand, .. } => emit_prefix(p, "!", operand),
@@ -140,11 +146,17 @@ pub(super) fn emit(p: &mut Printer, node: &Node) {
             });
             p.push("}");
         }
-        // `{a}` is a block, so a set of one element keeps its comma.
-        Node::SetLit { elements, .. } => {
+        // `{a}` and `{a,}` are the same set, but in a block only `{a,}` is one: the comma stays.
+        Node::SetLit { elements, span } => {
+            let inside = p.text(span.start(), span.end()).strip_suffix('}');
+            let comma = inside.is_some_and(|text| text.trim_end().ends_with(','));
             p.push("{");
             emit_list(p, elements, emit);
-            p.push(if elements.len() == 1 { ",}" } else { "}" });
+            p.push(if elements.len() == 1 && comma {
+                ",}"
+            } else {
+                "}"
+            });
         }
         Node::As { expr, span, .. } => emit_cast(p, expr, *span),
         // W1.5f: postfix `?`. It is desugared in the lowering, not in the parser.
@@ -225,7 +237,7 @@ pub(super) fn emit(p: &mut Printer, node: &Node) {
         }
         Node::Block { stmts, span } => {
             if !emit_named_block(p, stmts, *span) {
-                emit_block_value(p, stmts, span.end());
+                emit_statements(p, stmts, span.end(), true, value);
             }
         }
         Node::If {
@@ -233,12 +245,13 @@ pub(super) fn emit(p: &mut Printer, node: &Node) {
             then_branch,
             else_branch,
             span,
-        } => emit_if(p, cond, then_branch, else_branch.as_deref(), *span),
+        } => emit_if(p, cond, then_branch, else_branch.as_deref(), *span, value),
+        Node::Match { span, .. } if p.is_record_let(node) => p.push_verbatim(*span),
         Node::Match {
             scrutinee,
             arms,
             span,
-        } => emit_match(p, scrutinee, arms, *span),
+        } => emit_match(p, scrutinee, arms, *span, value),
         Node::For {
             var,
             start,
@@ -264,7 +277,7 @@ pub(super) fn emit(p: &mut Printer, node: &Node) {
         #[cfg(feature = "std-surface")]
         Node::Region { body, span } => {
             p.push("region ");
-            emit_block(p, body, span.end());
+            emit_statements(p, body, span.end(), false, value);
         }
         #[cfg(feature = "std-surface")]
         Node::Break { .. } => p.push("break"),
@@ -297,7 +310,10 @@ pub(super) fn emit_list<T>(p: &mut Printer, items: &[T], each: fn(&mut Printer, 
 
 fn emit_infix(p: &mut Printer, left: &Node, op: &str, right: &Node) {
     emit(p, left);
-    p.push(" ");
+    // `1./4.0`: the point of the operator makes `1` a float, and only while it is glued.
+    if !(op.starts_with('.') && glued::float(p, left)) {
+        p.push(" ");
+    }
     p.push(op);
     p.push(" ");
     emit(p, right);
@@ -305,8 +321,9 @@ fn emit_infix(p: &mut Printer, left: &Node, op: &str, right: &Node) {
 
 /// Print a node that a `.` can follow.
 fn emit_receiver(p: &mut Printer, node: &Node) {
+    let part = matches!(node, Node::Lit(Literal::Ident(name), _) if p.parts.contains_key(name));
     emit(p, node);
-    if p.is_split_path(node) {
+    if !part && p.is_split_path(node) {
         p.push(" ");
     }
 }

@@ -17,11 +17,11 @@ lib.__mind_store_i64(*i64(rec, buf))
 lib.__mind_store_i64(*i64(rec + 8, 3000))
 lib.__mind_store_i64(*i64(rec + 16, 3000))
 s2 = lib.string_push_byte(*i64(rec, 67))
+assert s2 == rec, "a push gives another record"
 assert lib.string_len(*i64(s2)) == 3001
 assert lib.string_addr(*i64(s2)) != buf, "the growth did not take a new buffer"
 assert ctypes.string_at(lib.string_addr(*i64(s2)), 3001) == b"B" * 3000 + b"C"
-assert lib.string_addr(*i64(rec)) == buf
-assert ctypes.string_at(buf, 3000) == b"B" * 3000, "the old header does not read its own bytes"
+assert ctypes.string_at(buf, 3000) == b"B" * 3000, "a view of the old buffer lost its bytes"
 lib.__mind_region_exit()
 print("region exit ok")
 "#,
@@ -39,10 +39,8 @@ fn content_hash(bytes: &[u8]) -> i64 {
 
 const LIT: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
 
-fn pushed(byte: u8) -> Vec<u8> {
-    let mut v = LIT.to_vec();
-    v.push(byte);
-    v
+fn pushed(more: &[u8]) -> Vec<u8> {
+    [LIT, more].concat()
 }
 
 fn pair(a: &[u8], b: &[u8]) -> i64 {
@@ -76,26 +74,23 @@ fn assert_five_runs(so: &Path, name: &str, want: i64) {
 }
 
 #[test]
-fn string_old_handle_reads_its_own_bytes_after_growth() {
+fn every_name_of_a_string_reads_the_grown_record() {
     let dir = common::scratch_dir("runtime_growth_buffer_run_str_old");
     let so = build(&dir);
-    // moved * 1000000 + s[0] * 1000 + t[0]: the growth took a new buffer, the
-    // old handle still reads "a" (97), the new one too.
-    assert_five_runs(&so, "str_old_handle_after_growth", 1_097_097);
-    assert_five_runs(&so, "str_old_handle_content", pair(LIT, &pushed(b'A')));
+    // moved * 1000000 + s[0] * 1000 + t[0]: both names give one address.
+    assert_five_runs(&so, "str_old_handle_after_growth", 97_097);
+    let grown = pushed(b"A");
+    assert_five_runs(&so, "str_old_handle_content", pair(&grown, &grown));
 }
 
 #[test]
-fn two_pushes_from_one_string_handle_both_grow() {
+fn two_pushes_to_one_string_both_stay() {
     let dir = common::scratch_dir("runtime_growth_buffer_run_str_two");
     let so = build(&dir);
-    // Each push had to grow (a new buffer for a, another for b).
-    assert_five_runs(&so, "str_two_pushes_grew", 111);
-    assert_five_runs(
-        &so,
-        "str_two_pushes_content",
-        pair(&pushed(b'A'), &pushed(b'B')),
-    );
+    // Both results are the record of `s`.
+    assert_five_runs(&so, "str_two_pushes_grew", 0);
+    let grown = pushed(b"AB");
+    assert_five_runs(&so, "str_two_pushes_content", pair(&grown, &grown));
 }
 
 #[test]
@@ -103,16 +98,10 @@ fn string_growth_inside_a_region_block() {
     let dir = common::scratch_dir("runtime_growth_buffer_run_str_region");
     let so = build(&dir);
     assert_five_runs(&so, "region_str_growth", 37);
-    assert_five_runs(
-        &so,
-        "region_old_handle_after_growth",
-        pair(LIT, &pushed(b'A')),
-    );
-    assert_five_runs(
-        &so,
-        "region_two_pushes_content",
-        pair(&pushed(b'A'), &pushed(b'B')),
-    );
+    let one = pushed(b"A");
+    assert_five_runs(&so, "region_old_handle_after_growth", pair(&one, &one));
+    let two = pushed(b"AB");
+    assert_five_runs(&so, "region_two_pushes_content", pair(&two, &two));
 }
 
 #[test]

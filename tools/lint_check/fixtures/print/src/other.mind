@@ -1,0 +1,7 @@
+// The import brings no function `print`.
+import silent;
+
+pub fn uses_other() -> i64 {
+    print(silent.silent_print() as i64);
+    0
+}

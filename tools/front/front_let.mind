@@ -1,0 +1,140 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `let`: a name, the names of a tuple and the fields of a record.
+
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_lex;
+import front_type;
+import front_expr;
+import front_match;
+import front_buf;
+
+// `(a, b)` of a let. Returns the list of the names or -1.
+fn tuple_names(st: i64) -> i64 {
+    if expect_nested(st, 40) < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    skip_lines(st);
+    while more == 1 && peek(st) != 41 && at_end(st) == 0 {
+        let name: i64 = take_word(st);
+        if name == 0 {
+            return st_fail(st, "expected variable name in tuple binding");
+        }
+        list_push(st, name);
+        skip_lines(st);
+        more = eat(st, 44);
+        if more == 1 {
+            skip_lines(st)
+        }
+    }
+    let l: i64 = list_end(st, from);
+    if expect(st, 41) < 0 {
+        return 0 - 1;
+    }
+    l
+}
+
+// `= value` of a let.
+fn let_value(st: i64) -> i64 {
+    skip_lines(st);
+    if expect(st, 61) < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    parse_expr(st)
+}
+
+// Is a name with a `{` behind it at the cursor? `let P { x, y } = p;`
+fn at_record(st: i64) -> i64 {
+    let mut p: i64 = st_pos(st);
+    if (class_of(st, byte_at(st, p)) & 1) == 0 {
+        return 0;
+    }
+    let mut last: i64 = 0;
+    while (class_of(st, byte_at(st, p)) & 2) == 2 || byte_at(st, p) == 46 || byte_at(st, p) == 58 {
+        last = byte_at(st, p);
+        p = p + 1;
+    }
+    // `let x: {` is a name with its type.
+    if last == 58 {
+        return 0;
+    }
+    while byte_at(st, p) == 10 || byte_at(st, p) == 12 || class_of(st, byte_at(st, p)) == 4 {
+        p = p + 1;
+    }
+    if byte_at(st, p) == 123 {
+        return 1;
+    }
+    0
+}
+
+// The rest of `let P { .. } = value`. The statement is a `match` of one arm whose text starts
+// with `let`, as in the parser of the compiler.
+fn record_let(st: i64, start: i64) -> i64 {
+    let names: i64 = parse_pattern(st);
+    if names < 0 {
+        return 0 - 1;
+    }
+    let v: i64 = let_value(st);
+    if v < 0 {
+        return 0 - 1;
+    }
+    let body: i64 = node_new(st, nk_lit_int(), start, start + 3, 0, 0, 0);
+    let from: i64 = list_begin(st);
+    list_push(st, node_to(st, part_arm(), start, names, 0, body));
+    node_to(st, nk_match(), start, v, list_end(st, from), 0)
+}
+
+pub fn parse_let(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_lines(st);
+    let writes: i64 = eat_word(st, w_mut());
+    if writes == 1 {
+        skip_lines(st)
+    }
+    if at_record(st) == 1 {
+        return record_let(st, start);
+    }
+    if peek(st) == 40 {
+        let names: i64 = tuple_names(st);
+        if names < 0 {
+            return 0 - 1;
+        }
+        let v: i64 = let_value(st);
+        if v < 0 {
+            return 0 - 1;
+        }
+        if ivec_len(names) == 1 {
+            let one: i64 = node_to(st, nk_let(), start, ivec_get(names, 0), writes, 0);
+            return node_more(st, one, v, 1, 0, 0);
+        }
+        return node_to(st, nk_let_tuple(), start, names, writes, v);
+    }
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected variable name");
+    }
+    skip_lines(st);
+    let mut ty: i64 = 0;
+    if eat(st, 58) == 1 {
+        skip_lines(st);
+        ty = parse_type(st);
+        if ty < 0 {
+            return 0 - 1;
+        }
+    }
+    let v: i64 = let_value(st);
+    if v < 0 {
+        return 0 - 1;
+    }
+    node_more(st, node_to(st, nk_let(), start, name, writes, ty), v, 0, 0, 0)
+}

@@ -19,10 +19,9 @@
 //! the slots the others store into, until no module records a new one. Every
 //! module's own analysis then starts from that set: a slot any module of the
 //! project stores a contradicting value into is maybe a string in all of
-//! them. Functions are keyed by their source name, structs by
-//! `slots::struct_key` and variants by their registry key, so two modules
-//! declaring the same function name share the set, which can only refuse
-//! more.
+//! them. Functions are keyed by their source name, structs by `slots::struct_key` and variants by
+//! their registry key, so two modules declaring the same function name share the set, which can
+//! only refuse more.
 //!
 //! Element facts are the exception: they are keyed by the element fact, not
 //! by a slot, so a store into one module's own `[u8; N]` would name every
@@ -51,11 +50,14 @@ use crate::ast::{Module, Node, TypeAnn};
 use crate::project::active_module_table::{Guard, ResolvedImportsGuard};
 use crate::project::module_table::ModuleTable;
 
+use super::facts::enums::pin_records;
 use super::facts::{Decls, Fact, Fns};
 use super::slots::Contradicted;
 
 /// Importing module and written import path → the module it selects.
 type ResolvedImports = BTreeMap<(String, Vec<String>), String>;
+
+mod folder;
 
 /// The modules of one project build other than the bundled std, recorded
 /// with the whole-project registry (`crate::ir::GlobalEnums`), which every
@@ -64,10 +66,11 @@ type ResolvedImports = BTreeMap<(String, Vec<String>), String>;
 /// [`Self::of_program`]).
 #[derive(Debug)]
 pub(crate) struct ProjectModules {
-    modules: Vec<(String, Module)>,
+    pub(crate) modules: Vec<(String, Module)>,
     /// The names of the `const`s the project's std modules declare.
     std_consts: BTreeSet<String>,
-    summary: OnceLock<Arc<Summary>>,
+    /// `None` for the files of a folder (see [`folder`]).
+    summary: OnceLock<Option<Arc<Summary>>>,
     /// The module table and import resolution the project's own check
     /// installs (see [`install_scope`]).
     scope: OnceLock<(ModuleTable, ResolvedImports)>,
@@ -149,9 +152,9 @@ pub(super) struct Summary {
     elements: BTreeMap<String, Vec<Fact>>,
     /// Module path → the modules it can exchange a collection with.
     related: BTreeMap<String, BTreeSet<String>>,
-    /// Every function in which its own module refuses a comparison, once
-    /// every store is known.
-    pub(super) refusing: Arc<BTreeSet<String>>,
+    /// Every function in which its own module refuses something, once
+    /// every store is known, and the code.
+    pub(super) refusing: Arc<BTreeMap<String, &'static str>>,
     /// The fact of each `const` the project's modules declare (see
     /// [`const_facts`]).
     pub(super) consts: Arc<BTreeMap<String, Fact>>,
@@ -222,12 +225,8 @@ pub(super) fn current() -> Option<Arc<Summary>> {
     if !project.modules.iter().any(|(p, _)| *p == path) {
         return None;
     }
-    Some(
-        project
-            .summary
-            .get_or_init(|| Arc::new(compute(&project.modules, &project.std_consts)))
-            .clone(),
-    )
+    let all = || Some(Arc::new(compute(&project.modules, &project.std_consts)));
+    project.summary.get_or_init(all).clone()
 }
 
 impl Summary {
@@ -238,7 +237,7 @@ impl Summary {
     /// A module the summary does not know gets every module's element facts
     /// (fail closed).
     pub(super) fn seed(&self, path: &str) -> Contradicted {
-        let mut seed = self.slots.shared();
+        let mut seed = self.slots.clone();
         let elements: Vec<&Fact> = match self.related.get(path) {
             Some(related) => related
                 .iter()
@@ -275,12 +274,11 @@ fn compute(modules: &[(String, Module)], std_consts: &BTreeSet<String>) -> Summa
         refusing: Arc::default(),
         consts: Arc::new(const_facts(modules, std_consts, &unseeded, &Arc::default())),
     };
-    // shortcut: every round walks every module again; a chain of stores
-    // through N modules costs N rounds. Upgrade to a per-module worklist if a
-    // project ever needs many.
+    // shortcut: every round walks every module again, so a chain of stores through N modules
+    // costs N rounds. Upgrade to a per-module worklist if a project ever needs many.
     loop {
         let mut grew = false;
-        let mut refusing = BTreeSet::new();
+        let mut refusing = BTreeMap::new();
         let mut walked = Vec::with_capacity(modules.len());
         for (path, module) in modules {
             let _module = crate::qualified_enums::ModuleGuard::install(path.clone());
@@ -288,10 +286,16 @@ fn compute(modules: &[(String, Module)], std_consts: &BTreeSet<String>) -> Summa
             let mut decls = Decls::seeded(module, summary.fns.clone(), summary.seed(path));
             decls.project_consts = summary.consts.clone();
             let runs = [module.items.as_slice()];
-            let (_, _, refused, decls, own) =
+            let (_, _, mut refused, decls, own) =
                 super::walk::fixpoint_with_elements(decls, &ordinals, &runs);
-            refusing.extend(refused.into_iter().filter_map(|r| r.function));
-            grew |= summary.slots.absorb(decls.contradicted.shared());
+            crate::certain_address::soften(module, &mut refused);
+            for refused in refused.into_iter().filter(|r| !r.warns()) {
+                let code = super::refusal_code(&refused);
+                let name = refused.function.into_iter();
+                refusing.extend(name.map(|name| (name, code)));
+            }
+            let pin = |fact| pin_records(fact, path);
+            grew |= summary.slots.absorb(decls.contradicted.shared(pin));
             let stored = summary.elements.entry(path.clone()).or_default();
             for element in own {
                 if !stored.contains(&element) {
@@ -411,10 +415,11 @@ fn const_names(module: &Module) -> Vec<&str> {
 /// where the value contradicts it, its value) says what every read of it
 /// holds. Lowering inlines a sibling's const by its bare name (whichever
 /// module declares it), so a name that two modules declare with different
-/// facts, or that a std module declares too, is left out: it stays unknown.
+/// facts stays unknown, and one that a std module declares too is left out.
+/// Its complete name (`crate.a.K`) has one owner.
 /// A record its module names by its bare name is named by its owner-keyed
 /// registry entry (`crate.a.Foo`), which every module reads the same; a
-/// fact with a record no such entry pins is left out too.
+/// fact with a record no such entry pins stays unknown too.
 ///
 /// Each module's consts are read with `seeds` (that module's stores, by
 /// position) and the project consts `read` already known.
@@ -441,6 +446,7 @@ fn const_facts(
                 decls.global_declared(super::facts::fn_key(name))
             };
             let fact = fact.and_then(|fact| pin_records(fact, path));
+            facts.insert(format!("{path}.{name}"), fact.clone());
             match facts.get_mut(name) {
                 Some(slot) if *slot != fact => *slot = None,
                 Some(_) => {}
@@ -453,47 +459,21 @@ fn const_facts(
     facts
         .into_iter()
         .filter(|(name, _)| !std_consts.contains(name))
-        .filter_map(|(name, fact)| Some((name, fact?)))
+        .map(|(name, fact)| (name, fact.unwrap_or(Fact::Unknown)))
         .collect()
-}
-
-/// `fact` as any module reads it: each record module `owner` names by its
-/// bare name renamed to its owner-keyed registry entry; `None` when one has
-/// no such entry.
-fn pin_records(fact: Fact, owner: &str) -> Option<Fact> {
-    let pin = |part: Box<Fact>| pin_records(*part, owner).map(Box::new);
-    Some(match fact {
-        Fact::Record(name) if name.contains('.') => Fact::Record(name),
-        Fact::Record(name) => {
-            let key = format!("{owner}.{name}");
-            #[cfg(feature = "std-surface")]
-            let pinned = crate::ir::with_global_enums(|g| g.qualified_structs.contains_key(&key));
-            #[cfg(not(feature = "std-surface"))]
-            let pinned = false;
-            return pinned.then_some(Fact::Record(key));
-        }
-        Fact::Elems(part) => Fact::Elems(pin(part)?),
-        Fact::Map(part) => Fact::Map(pin(part)?),
-        Fact::Sum(ok, err) => Fact::Sum(pin(ok)?, pin(err)?),
-        Fact::Tuple(parts) => Fact::Tuple(
-            parts
-                .into_iter()
-                .map(|part| pin_records(part, owner))
-                .collect::<Option<_>>()?,
-        ),
-        other => other,
-    })
 }
 
 /// Every function the modules declare, with its parameter types.
 fn declared_fns(modules: &[(String, Module)]) -> Fns {
     let mut fns = Fns::new();
-    for (_, module) in modules {
+    for (path, module) in modules {
         let mut pending: Vec<&Node> = module.items.iter().collect();
         while let Some(item) = pending.pop() {
             match item {
                 Node::FnDef(fd, _) => {
-                    let types: Vec<TypeAnn> = fd.params.iter().map(|p| p.ty.clone()).collect();
+                    let open = |ty| super::facts::typed::opened(ty, &fd.type_params);
+                    let named = |ty| crate::qualified_enums::type_of_owner(&open(ty), path, None);
+                    let types: Vec<TypeAnn> = fd.params.iter().map(|p| named(&p.ty)).collect();
                     match fns.get_mut(&fd.name) {
                         Some(slot) if slot.as_ref() != Some(&types) => *slot = None,
                         Some(_) => {}

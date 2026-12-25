@@ -13,8 +13,7 @@ import subprocess
 import tempfile
 import time
 
-from _selfhost_sources import COMPILER_UNIT_DRIVERS  # drivers that call compiler fns: compiler source, in self mode
-from _selfhost_sources import _REPO, SELF_MAGIC, capture_bundle, core_limit_check, core_limit_argv, direct_compile_cli, mint_stage2, self_mode_image, start_child
+from _selfhost_sources import _REPO, COMPILER_UNIT_DRIVERS, SELF_MAGIC, capture_bundle, core_limit_check, core_limit_argv, direct_compile_cli, mint_stage2, self_mode_image, start_child  # COMPILER_UNIT_DRIVERS call compiler fns: compiler source, in self mode
 from _selfhost_string_rows import _tsv_rows, add_string_rows_args, load_string_rows, string_rows_main
 from _w8_native import _libc_admitted, group_accrows_admitted, group_kernel_change, group_kernel_reason  # admission rows; kinds 87-89
 
@@ -176,7 +175,7 @@ FRAME_KEYS = {"frame/raw_newline": "lane.string.raw_newline", "frame/escape": "l
 # The host stops these programs with the key of its row; the compiler image alone names the type, or the number that is too large.
 FRAME_KEYS |= {f"corpus/{n}": "lane.type.mismatch" for n in (
     "r3_wrap_through_fn", "f64_from_i64_field", "f64_match_into_i64_let", "w3_conv_f64", "w3_conv_f64_arity")}
-FRAME_KEYS["examples/mindc_mind/testdata/native_record_array/extent_overflow_refuse.mind"] = "lane.source.number"
+FRAME_KEYS |= {f"examples/mindc_mind/testdata/native_record_array/{n}_refuse.mind": k for n, k in (("extent_overflow", "lane.source.number"), ("field_store", "lane.source.index"))} | {f"examples/mindc_mind/testdata/{n}.mind": "lane.call.unknown" for n in ("native_avx2/encoder_table_driver", "native_lane_values/nb_opt_level_cases", "native_source_driver/note_fixture_tail")}
 
 
 def _alloc_row_exits(root: pathlib.Path) -> tuple[dict[str, tuple[int, tuple]], dict[str, str]]:
@@ -225,7 +224,7 @@ def _row_facts(root: pathlib.Path, source: dict[str, str]) -> dict:
     by_text = {srows.programs[r["id"]].decode().strip(): r["key"] for r in srows.rows if r["key"] and r["id"] in srows.programs}
     for name, text in source.items():
         keys[name].update(k for k in [by_text.get(text.strip()), FRAME_KEYS.get(name)] if k)
-    libc, admit = _libc_admitted(rows + group_accrows_admitted())
+    libc, admit = _libc_admitted(rows + group_accrows_admitted() + [{"fixture": "testdata/native_misc/a2_refuse_src_unannotated.mind", "expect_exit": 45}])
     exits = {"corpus/" + line[4:].split(" | ")[0]: (int(line.split(" | ")[1][5:]), ())
              for line in (root / "tests/fixtures/native_lane/request_corpus.txt").read_text().splitlines()
              if line.startswith("=== ") and line.split(" | ")[1].startswith("exit=")}
@@ -456,7 +455,7 @@ def _merged_class_of(name: str, text: str, ref: tuple, cand: tuple, facts: dict)
     if not lits and _source_note(ref[1], cand[1], text, facts):
         return "source note", "the same code; the PT_NOTE is type 2, the hash of the source"
     if not lits and cand_pro == ref_pro and (row := facts.get("code_rows", {}).get(name)):
-        code = hashlib.sha256(_no_note(cand[1])).hexdigest()
+        code = hashlib.sha256(_no_note(_frozen_native_oracle.without_gnu_stack(cand[1]))).hexdigest()
         return ("code by its row", code[:16]) if code == row[0] else (None, f"its code {code} is not the code of its row")
     if not lits and cand_pro == ref_pro and _user_alloc(text):
         return "user allocation returns 0", "an allocation call in user code, no bump directive"
@@ -626,7 +625,7 @@ def _merged_partition(source: dict[str, str], pairs: list, facts: dict, jobs: in
 
 def _identity_pairs(reference: str, candidate: str, extra, root: pathlib.Path, jobs: int, self_mode: bool):
     """(programs, std prefix, pairs): every program fed to both ELFs (direct_compile's stdin protocol);
-    a pair is (name, (rc, stdout, stderr) of the reference, the same of the candidate)."""
+    a pair is (name, (rc, stdout, stderr) of the reference in the present layout (laid_out_now), the same of the candidate)."""
     from concurrent.futures import ThreadPoolExecutor
     programs = [("corpus/" + n, s) for n, s in corpus_programs(root / "tests/fixtures/native_lane/request_corpus.txt")]
     programs += [(f.relative_to(root).as_posix(), f.read_text()) for f in sorted((root / "examples/mindc_mind/testdata").glob("native_*/*.mind"))]
@@ -643,7 +642,7 @@ def _identity_pairs(reference: str, candidate: str, extra, root: pathlib.Path, j
 
     cand_prefix = SELF_MAGIC if self_mode else b""  # a measurement of the magic, never a fixture default
     with ThreadPoolExecutor(jobs) as pool:  # a compiler-unit driver is compiler source: self mode, through the helper
-        pairs = list(pool.map(lambda p: (p[0], feed(reference, p[1], unit=p[0] in COMPILER_UNIT_DRIVERS),
+        pairs = list(pool.map(lambda p: (p[0], _frozen_native_oracle.laid_out_now(feed(reference, p[1], unit=p[0] in COMPILER_UNIT_DRIVERS)),
                                          feed(candidate, p[1], cand_prefix, p[0] in COMPILER_UNIT_DRIVERS)), programs))
     return programs, std, pairs
 
@@ -729,3 +728,4 @@ def selfhost_modes_main(args, extra: list[tuple[str, str]]) -> int | None:
 
 
 from _selfhost_identity_selftest import _alloc_partition_selftest, _merged_selftest, _partition_compare  # noqa: E402  (the plants import this module lazily)
+import _frozen_native_oracle  # noqa: E402  (it takes corpus_programs from this module, so the import stands at the end)

@@ -70,6 +70,19 @@ pub fn lint_say_bad(form: i64, file: i64, bad: i64) -> i64 {
     if lint_is(lint_path_at(code), 0, lint_len(code), "type_check::E2042") == 1 {
         return lint_say_refuse(form, file, "type_check::E2042", text, "error[type-check][E2042]: ");
     }
+    // The code that the text names is the rule, as the compiler takes it: that of the first parse error.
+    if lint_path_find(text, 0, "][E1001]") >= 0 {
+        return lint_say_refuse(form, file, "type_check::E1001", text, "");
+    }
+    if lint_path_find(text, 0, "][E1103]") >= 0 {
+        return lint_say_refuse(form, file, "type_check::E1103", text, "");
+    }
+    if lint_path_find(text, 0, "][E1105]") >= 0 {
+        return lint_say_refuse(form, file, "type_check::E1105", text, "");
+    }
+    if lint_path_find(text, 0, "][E1108]") >= 0 {
+        return lint_say_refuse(form, file, "type_check::E1108", text, "");
+    }
     lint_say_refuse(form, file, "check::project", text, "")
 }
 

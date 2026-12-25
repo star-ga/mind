@@ -71,7 +71,7 @@ STAGE1 = _HERE / "testdata" / "selfhost_loop" / "stage1.elf"
 
 SCALAR = "fn main() -> i64 { return 7 + 35; }\n"
 TENSOR = "fn sink(x: Tensor<f32, [4]>) -> i64 { return 0; }\nfn main() -> i64 { return 0; }\n"
-TRAIT = "trait Greet { fn hi(self) -> i64; }\nfn main() -> i64 { return 0; }\n"
+TRAIT = "trait Greet { fn hi(self) -> i64 { return 0; } }\nfn main() -> i64 { return 0; }\n"
 MALFORMED = "fn main( -> i64 { return 0; }\n"
 WHOLE_ARRAY = "fn main() -> i64 { let a = [8, 6]; let b = [2, 3]; let c = a + b; return c[0]; }\n"
 ELEMENTS = "fn main() -> i64 { let a = [5, 6]; return a[1] + a[0]; }\n"
@@ -137,7 +137,7 @@ def window_program(n: int, size: int) -> str:
 
 
 # The rows of frame_checks. The last row counts them, so a row skipped without a line turns it red.
-FRAME_ROWS = 42
+FRAME_ROWS = 62
 
 
 def frame_checks(direct: pathlib.Path) -> int:
@@ -152,7 +152,7 @@ def frame_checks(direct: pathlib.Path) -> int:
         print(f"  {'PASS' if ok else 'FAIL'}  frame {label}{': ' + detail if detail and not ok else ''}")
 
     committed = (_HERE / "testdata" / "lane_keys.txt").read_bytes()
-    row("MINDKEY table == testdata/lane_keys.txt", lane_key_table(direct) == committed and committed.count(b"\n") == 30)
+    row("MINDKEY table == testdata/lane_keys.txt", lane_key_table(direct) == committed and committed.count(b"\n") == 33)
     for name, src, key, where in RENAMED:
         rc, out, err = feed(direct, src)
         want = HEAD + key + ")" + where + TAIL
@@ -209,8 +209,7 @@ def frame_checks(direct: pathlib.Path) -> int:
     return fails
 
 
-# Failure path (nb_report_unsupported): the native parser stops on `loop` and a refused literal is
-# still named. Line and column are counted by hand from the user text. `mindc build` composes the
+# Failure path (nb_report_unsupported): a refused literal is named, also in front of a `loop`. Line and column are counted by hand from the user text. `mindc build` composes the
 # std prefix, so a site packed relative to the user region lands in the std region.
 RAW_ONE = (
     "fn main() -> i64 {\n"
@@ -495,7 +494,7 @@ def main() -> int:
     leg(ok, f"tensor: exit={ec} artifact={'YES' if art else 'NO'} "
         f"names_tensor={'tensor' in err.lower()}  stderr={err.strip()[:70]!r}")
 
-    # (3) UNSUPPORTED trait -> non-zero, no artifact, exact parser context
+    # (3) a trait function with a body -> non-zero, no artifact, exact parser context
     ec, err, art = build_native(TRAIT)
     trait_context = all(part in err for part in (
         "error[parse][E1001]", "p.mind:1:", TRAIT.splitlines()[0], "^"

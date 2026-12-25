@@ -18,46 +18,81 @@ use std::rc::Rc;
 use crate::ast::{EnumVariant, FnDefData, Module, Node, Param, TypeAnn};
 use crate::eval::type_aliases::LocalTypeAliases;
 
-use super::slots::{Contradicted, contradicts, holds_str, is_null};
-use super::sums::Variant;
+use super::borders::plain;
+use super::kinds::{Aside, By, Family, Num};
+use super::slots::{
+    Contradicted, contradicts, holds_local, holds_str, is_null, is_record, may_be_str,
+    stores_nothing,
+};
+use super::written_numbers::note_number_given;
 
+use imported::Imported;
+
+mod closures;
+pub(super) mod enums;
+mod imported;
+mod inner;
 mod payloads;
+pub(super) mod typed;
 
 /// What the pass knows about one value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Fact {
     /// A `string`/`String` record.
-    Str,
+    Str(Aside<By>),
     /// A record of the named struct.
     Record(String),
+    /// A value of the named enum with a value in a variant: the address of a record to an
+    /// operator, a cast and a place, and a number to `print` and beside a number on another path.
+    Boxed(String),
     /// An `array<T>`, `[T; N]`, `&[T]`, `set<T>` or tensor; the fact is what
     /// one element is.
     Elems(Box<Fact>),
-    /// A `map<K, V>`; the fact is what one value is.
-    Map(Box<Fact>),
+    /// A `map<K, V>`; the fact is what one value is, and beside it what one key is.
+    Map(Box<Fact>, Aside<Box<Fact>>),
     /// A tuple: one fact per position.
-    Tuple(Vec<Fact>),
+    Tuple(Vec<Fact>, Aside<By>),
     /// An `Option<T>` or `Result<T, E>`: the fact of the `Some` / `Ok`
     /// payload, then of the `Err` payload ([`Fact::Never`] where there is
     /// none).
-    Sum(Box<Fact>, Box<Fact>),
-    /// A scalar (integer, float, bool, enum, pointer, unit) that is not a
-    /// string and holds none.
-    NotStr,
+    Sum(Box<Fact>, Box<Fact>, Aside<(Family, By)>),
+    /// A value of an enum, none of whose variants holds a value.
+    Enum(Units, Aside<By>),
+    /// A `Vec<T>`: the record of `std.vec`, and what one element is.
+    Vec(Box<Fact>),
+    /// A pointer or a function value; the fact is what a call of it gives.
+    Pointer(Box<Fact>),
+    /// A number, a bool or unit.
+    NotStr(Aside<(Num, By)>),
+    /// A value of a type parameter that the calls give two enums. It is refused as [`Fact::Mixed`]
+    /// is, but for `==` and `!=` with a value of one enum: its variant is that one or it is not.
+    Enums,
+    /// A value that has one type on one path and another type on another one, no string.
+    Mixed,
     /// An expression that produces no value (`return`, `break`, `continue`).
     Never,
     /// A value whose type the pass did not establish: it may be a string,
     /// so it compares as one may, and storing it stores one that may be.
     Unknown,
-    /// A value of a type this module cannot see: a generic type parameter, or
-    /// the result of an imported function with no declared result type. It
-    /// may be anything, a string included: it compares like
-    /// [`Fact::Unknown`], and storing it stores a value that may be a string.
+    /// A value of a type parameter: it may be anything, a string included. It
+    /// compares like [`Fact::Unknown`], and storing it stores a value that may
+    /// be a string. Its operators are decided by what the calls give it (see
+    /// [`super::slots::Contradicted::learned`]).
     Any,
     /// A value that holds a string on some path: one branch or assignment is
     /// a string, or a string is stored into its declared non-string slot. It
     /// compares like [`Fact::Unknown`], and storing it stores a string.
     MaybeStr,
+}
+
+/// An enum, none of whose variants holds a value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Units {
+    pub(super) name: String,
+    /// The number that the first variant runs as, and how many variants there are; `None` when a
+    /// written number is not the place of its variant. The first one runs as 0, but in a project
+    /// where two modules declare an enum of this name.
+    pub(super) run: Option<(i64, i64)>,
 }
 
 /// The equality class of one operand.
@@ -75,15 +110,32 @@ pub(super) enum Class {
 /// The equality class of a value with fact `fact`.
 pub(super) fn fact_class(fact: &Fact) -> Class {
     match fact {
-        Fact::Str => Class::Str,
+        Fact::Str(_) => Class::Str,
         Fact::Unknown | Fact::MaybeStr | Fact::Any => Class::Unknown,
+        // Two tuples of one element are equal when their elements are.
+        Fact::Tuple(parts, _) if parts.len() == 1 => fact_class(&parts[0]),
         Fact::Record(_)
+        | Fact::Boxed(_)
         | Fact::Elems(_)
-        | Fact::Map(_)
-        | Fact::Tuple(_)
+        | Fact::Map(..)
+        | Fact::Tuple(..)
         | Fact::Sum(..)
-        | Fact::NotStr
+        | Fact::Enum(..)
+        | Fact::Vec(_)
+        | Fact::Pointer(_)
+        | Fact::Enums
+        | Fact::Mixed
+        | Fact::NotStr(_)
         | Fact::Never => Class::NotStr,
+    }
+}
+
+/// Is `fact` the handle of a `Vec`: with a written element type, or the record that std gives?
+pub(super) fn is_vec(fact: &Fact) -> bool {
+    match fact {
+        Fact::Vec(_) => true,
+        Fact::Record(owner) => owner.rsplit('.').next() == Some("Vec"),
+        _ => false,
     }
 }
 
@@ -91,16 +143,54 @@ pub(super) fn fact_class(fact: &Fact) -> Class {
 /// facts of different shapes prove nothing, except that the value may hold
 /// a string when either may hold one.
 pub(super) fn join(a: Fact, b: Fact) -> Fact {
+    let (a, b) = if a.is_elsewhere() { (b, a) } else { (a, b) };
+    if b.is_elsewhere() && a != Fact::Never {
+        return a;
+    }
+    let none = |fact: &Fact| matches!(fact.num(), Num::NoValue(_));
+    let path = none(&a) != none(&b) && a != Fact::Never && b != Fact::Never;
+    let by = (a.by().join(b.by())).max(if path { By::Path } else { By::Itself });
     let parts = |a: Box<Fact>, b: Box<Fact>| Box::new(join(*a, *b));
     match (a, b) {
         (Fact::Never, other) | (other, Fact::Never) => other,
-        (a, b) if a == b => a,
+        (Fact::NotStr(a), Fact::NotStr(b)) => Fact::number(a.0.0.join(b.0.0)),
         (Fact::Elems(a), Fact::Elems(b)) => Fact::Elems(parts(a, b)),
-        (Fact::Map(a), Fact::Map(b)) => Fact::Map(parts(a, b)),
-        (Fact::Sum(a, e), Fact::Sum(b, f)) => Fact::Sum(parts(a, b), parts(e, f)),
-        (a, b) if holds_str(&a) || holds_str(&b) => Fact::MaybeStr,
-        _ => Fact::Unknown,
+        (Fact::Map(a, k), Fact::Map(b, l)) => Fact::Map(parts(a, b), Aside(parts(k.0, l.0))),
+        (Fact::Vec(a), Fact::Vec(b)) => Fact::Vec(parts(a, b)),
+        (Fact::Pointer(a), Fact::Pointer(b)) => Fact::Pointer(parts(a, b)),
+        (Fact::Tuple(a, _), Fact::Tuple(b, _)) if a.len() == b.len() => {
+            Fact::tuple(a.into_iter().zip(b).map(|(a, b)| join(a, b)))
+        }
+        (Fact::Sum(a, e, family), Fact::Sum(b, f, other)) => {
+            Fact::sum(join(*a, *b), join(*e, *f), family.0.0.join(other.0.0))
+        }
+        (a, b) if a == b => a,
+        // The number 0 beside a `Vec` handle is "no Vec".
+        (Fact::NotStr(zero), list) | (list, Fact::NotStr(zero))
+            if zero.0.0 == Num::Literal(0, 0) && is_vec(&list) =>
+        {
+            list
+        }
+        // A path without a value, or with a written unit, takes nothing away from the other one.
+        (Fact::Tuple(p, _), v) | (v, Fact::Tuple(p, _)) if p.is_empty() => join(Fact::UNIT, v),
+        (Fact::NotStr(_), one) | (one, Fact::NotStr(_)) if path && is_record(&one) => one,
+        (Fact::NotStr(_), Fact::Boxed(_)) | (Fact::Boxed(_), Fact::NotStr(_)) => Fact::NUMBER,
+        (a, b) if may_be_str(&a) || may_be_str(&b) => Fact::MaybeStr,
+        (a, b) if holds_str(&a) || holds_str(&b) => Fact::Unknown,
+        // An address that a program counts on, or its null.
+        (Fact::NotStr(_), address) | (address, Fact::NotStr(_)) if !is_record(&address) => {
+            match address {
+                Fact::Enum(..) if path => address,
+                Fact::Enum(..) if plain(&address).is_none() => Fact::Mixed,
+                _ => Fact::NUMBER,
+            }
+        }
+        (Fact::Enums, Fact::Enum(..)) | (Fact::Enum(..), Fact::Enums) => Fact::Enums,
+        // Two plain enums are two numbers.
+        (a, b) if plain(&a).is_some() && plain(&b).is_some() => Fact::NUMBER,
+        _ => Fact::Mixed,
     }
+    .marked(by)
 }
 
 /// The facts of the `n` parts of a value with `fact` destructured as a tuple
@@ -108,7 +198,7 @@ pub(super) fn join(a: Fact, b: Fact) -> Fact {
 /// string may be one; a part of a value whose shape is not known is unknown.
 pub(super) fn tuple_parts(fact: Fact, n: usize) -> Vec<Fact> {
     match fact {
-        Fact::Tuple(facts) if facts.len() == n => facts,
+        Fact::Tuple(facts, _) if facts.len() == n => facts,
         Fact::MaybeStr | Fact::Any => vec![fact; n],
         _ => vec![Fact::Unknown; n],
     }
@@ -123,8 +213,8 @@ pub(super) struct Bound {
     /// annotated `let` or a parameter); `None` for a name an assignment
     /// cannot store into here (a capture or a module-level binding).
     pub(super) site: Option<(usize, bool)>,
-    /// For a parameter, the fact of its declared type, whatever is stored
-    /// into it: lowering picks a method on it by that type.
+    /// For a parameter, the fact of its declared type, whatever is stored into it: lowering picks
+    /// a method on it by that type. For another name, see [`Decls::let_says`].
     pub(super) shape: Option<Fact>,
 }
 
@@ -139,11 +229,14 @@ pub(super) fn site(name: &String) -> usize {
     name as *const String as usize
 }
 
-/// Scalar type names: no value of these types is a string.
-pub(super) const SCALAR_NAMES: &[&str] = &[
-    "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "usize", "isize",
-    "char", "()",
-];
+/// The prefix of the record of the names that a closure keeps (`closures`).
+pub(super) const CLOSURE_RECORD: &str = "__clenv_";
+
+/// The key of what the calls give the type parameter `name` of the function `owner`, in
+/// [`Contradicted::learned`], and with no owner the name that the body binds it to.
+pub(super) fn generic(owner: &str, name: &str) -> String {
+    format!("{owner}<{name}>")
+}
 
 /// The name a declaration is keyed by: its source name, without the owner
 /// `mindc test` qualifies the items of its merged module with, so calls and
@@ -178,8 +271,8 @@ pub(super) enum Ret {
     /// No declared result type and no value returned.
     Unit,
     Ty(TypeAnn),
-    /// The result type names a generic parameter.
-    Generic,
+    /// The result type is this type parameter.
+    Generic(String),
     /// No declared result type, but the body returns a value (`mindc check`
     /// accepts `return <value>` with no `->`).
     Undeclared,
@@ -188,57 +281,17 @@ pub(super) enum Ret {
     Invisible,
     /// The body returns a string through a non-string result type, or with no
     /// result type.
-    Stored,
+    Stored(Box<Ret>),
 }
 
 impl Ret {
-    fn of(ret: Option<&TypeAnn>, type_params: &[String]) -> Self {
+    pub(super) fn of(ret: Option<&TypeAnn>, type_params: &[String]) -> Self {
         match ret {
             None => Ret::Unit,
-            Some(TypeAnn::Named(n)) if type_params.contains(n) => Ret::Generic,
-            Some(ty) => Ret::Ty(ty.clone()),
+            Some(TypeAnn::Named(n)) if type_params.contains(n) => Ret::Generic(generic("", n)),
+            Some(ty) => Ret::Ty(typed::opened(ty, type_params)),
         }
     }
-}
-
-/// Whether the last statement of a function body is an expression: the
-/// function returns its value.
-pub(super) fn tail_value(body: &[Node]) -> bool {
-    !matches!(
-        body.last(),
-        None | Some(
-            Node::Let { .. }
-                | Node::LetTuple { .. }
-                | Node::Assign { .. }
-                | Node::IndexAssign { .. }
-                | Node::FieldAssign { .. }
-                | Node::For { .. }
-                | Node::ForEach { .. }
-                | Node::While { .. }
-                | Node::Print { .. }
-                | Node::Assert { .. }
-                | Node::Return { .. }
-                | Node::Break { .. }
-                | Node::Continue { .. }
-        )
-    )
-}
-
-/// Whether `body` returns a value: a `return <value>` outside nested
-/// declarations, or a tail expression.
-fn returns_value(body: &[Node]) -> bool {
-    if tail_value(body) {
-        return true;
-    }
-    let mut pending: Vec<&Node> = body.iter().collect();
-    while let Some(node) = pending.pop() {
-        match node {
-            Node::Return { value: Some(_), .. } => return true,
-            Node::FnDef(..) | Node::Closure(..) => {}
-            _ => pending.extend(crate::eval::closures::node_children_ref(node)),
-        }
-    }
-    false
 }
 
 /// Function name → declared parameter types (`None` when two declarations
@@ -247,15 +300,22 @@ pub(super) type Fns = BTreeMap<String, Option<Vec<TypeAnn>>>;
 
 /// Declarations visible to the comparisons of one module, collected once.
 pub(super) struct Decls {
-    aliases: LocalTypeAliases,
+    pub(super) aliases: LocalTypeAliases,
     /// Callee name → declared result; `None` when two declarations disagree.
     pub(super) returns: BTreeMap<String, Option<Ret>>,
+    /// Function → its name with its module in front.
+    owners: BTreeMap<String, String>,
     /// Local function → declared parameter types; `None` when two
     /// declarations disagree.
     pub(super) params: BTreeMap<String, Option<Vec<TypeAnn>>>,
-    /// Extern, imported and bundled std function → declared parameter types:
-    /// callees whose body this module does not analyse.
+    /// Function in a function → the parameter types of each one of that name.
+    inner: BTreeMap<String, Vec<Vec<TypeAnn>>>,
+    /// Extern function → declared parameter types ([`Self::opaque`] knows every callee whose body
+    /// this module does not analyse).
     pub(super) opaque_params: BTreeMap<String, Vec<TypeAnn>>,
+    /// Imported and bundled std callees, after local ones, as lowering
+    /// registers `IRModule::fn_signatures`: a local definition shadows them.
+    imported: Imported,
     /// Slots whose declaration a stored value contradicts (empty until the
     /// first walk has recorded them, except for the slots the other modules
     /// of a project build store into).
@@ -263,21 +323,48 @@ pub(super) struct Decls {
     /// Every function the modules of the active project build declare (see
     /// [`super::project`]); empty outside a project build of several modules.
     pub(super) project_fns: std::sync::Arc<Fns>,
-    /// The project functions whose own module refuses a comparison in them.
-    pub(super) project_refusing: std::sync::Arc<BTreeSet<String>>,
+    /// The functions of an import with the name of one of std (see `methods`).
+    pub(super) shown_std: BTreeSet<String>,
+    pub(super) impls: BTreeSet<String>,
+    /// The project functions whose own module refuses something in them, and its code.
+    pub(super) project_refusing: std::sync::Arc<BTreeMap<String, &'static str>>,
     /// The fact of each `const` the modules of the project build declare,
     /// for a name this module reads but does not declare (see
     /// [`super::project`]).
     pub(super) project_consts: std::sync::Arc<BTreeMap<String, Fact>>,
+    /// The span of each `lib.K` -> `lib`: the parser folds it to the name `K`.
+    pub(super) qualifiers: BTreeMap<(usize, usize), String>,
+    /// The span of each `true` and `false`: the parser gives them as the numbers 1 and 0.
+    pub(super) bools: BTreeSet<(usize, usize)>,
+    /// The records of the closures (see [`closures::environments`]).
+    closures: BTreeSet<String>,
+    /// Values at a place of another type (see [`super::borders`]), by their span.
+    pub(super) misplaced: std::cell::RefCell<BTreeMap<(usize, usize), super::Refused>>,
+    /// The records of another layout at a call (see [`super::elements::handed`]).
+    pub(super) handed: std::cell::RefCell<Vec<super::elements::handed::Handed>>,
+    /// The nodes that are the address of a load, a store or a free (see [`super::borders`]).
+    pub(super) addresses: std::cell::RefCell<BTreeSet<usize>>,
+    /// The locals whose first value is an array of literals (see [`super::tables`]).
+    pub(super) tables: std::cell::RefCell<BTreeSet<usize>>,
+    /// What this walk finds for [`Contradicted::unfit`].
+    pub(super) unfit: std::cell::RefCell<BTreeSet<String>>,
+    /// What this walk finds for [`Contradicted::kept`].
+    pub(super) kept: std::cell::RefCell<BTreeSet<(String, bool)>>,
+    /// The numbers of the variants in patterns for an integer (see [`super::written_numbers`]).
+    pub(super) pattern_numbers: std::cell::RefCell<super::written_numbers::Numbers>,
     /// Every function the interpreter's merged module defines, by source
     /// name (empty for a build): a method on a string desugars to the
     /// `string_<method>` call only where one runs.
     pub(super) supplied: Rc<BTreeSet<String>>,
-    structs: BTreeMap<String, Option<Vec<(String, TypeAnn)>>>,
+    pub(super) structs: BTreeMap<String, Option<Vec<(String, TypeAnn)>>>,
+    /// `Some`, `Ok` and `Err` where the module sees a function of that name (see [`Self::sum_fns`]).
+    pub(super) variant_fns: BTreeSet<&'static str>,
     /// Module-local enum name → its variants.
-    enums: BTreeMap<String, Vec<EnumVariant>>,
+    pub(super) enums: BTreeMap<String, Vec<EnumVariant>>,
     /// Module-level `const` and `let` names → the fact of their value.
     consts: BTreeMap<String, Option<Fact>>,
+    /// The `const` names with an integer that the source gives → that number.
+    numbers: BTreeMap<String, i64>,
 }
 
 impl Decls {
@@ -318,29 +405,49 @@ impl Decls {
         let mut decls = Self {
             aliases: LocalTypeAliases::new(&module.items),
             returns: BTreeMap::new(),
+            owners: BTreeMap::new(),
             params: BTreeMap::new(),
+            inner: inner::params(items),
             opaque_params: BTreeMap::new(),
+            imported: Imported::of(module),
             contradicted,
             project_fns,
+            shown_std: super::methods::shown_std(module),
+            impls: crate::eval::callees::impls_for_std(module),
             project_refusing: Default::default(),
             project_consts: Default::default(),
+            qualifiers: enums::qualifiers(module),
+            bools: enums::bools(module),
+            closures: closures::environments(module),
+            misplaced: Default::default(),
+            handed: Default::default(),
+            unfit: Default::default(),
+            kept: Default::default(),
+            pattern_numbers: Default::default(),
+            tables: Default::default(),
+            addresses: Default::default(),
             supplied: Default::default(),
             structs: BTreeMap::new(),
+            variant_fns: BTreeSet::new(),
             enums: BTreeMap::new(),
             consts: BTreeMap::new(),
+            numbers: enums::const_numbers(module),
         };
+        let here = super::segments::entry_owner().unwrap_or_default();
         let mut globals = Vec::new();
         let mut pending: Vec<&Node> = items.to_vec();
         while let Some(item) = pending.pop() {
             match item {
                 Node::FnDef(fd, _) => {
                     let ret = match &fd.ret_type {
-                        None if returns_value(&fd.body) => Ret::Undeclared,
+                        None if typed::returns_value(&fd.body) => Ret::Undeclared,
                         ret => Ret::of(ret.as_ref(), &fd.type_params),
                     };
                     let name = fn_key(&fd.name);
                     merge(&mut decls.returns, name, Some(ret));
-                    let types = fd.params.iter().map(|p| p.ty.clone()).collect();
+                    decls.owners.insert(name.into(), format!("{here}.{name}"));
+                    let open = |p: &Param| typed::opened(&p.ty, &fd.type_params);
+                    let types = fd.params.iter().map(open).collect();
                     merge(&mut decls.params, name, Some(types));
                 }
                 Node::ExternBlock { fns, .. } => {
@@ -368,50 +475,46 @@ impl Decls {
                 _ => {}
             }
         }
-        // Imported and bundled std callees, after local ones, as lowering
-        // registers `IRModule::fn_signatures`: a local definition shadows them.
-        #[cfg(feature = "cross-module-imports")]
-        let imported = crate::type_checker::cm_all_imported_fn_signatures(module);
-        #[cfg(not(feature = "cross-module-imports"))]
-        let imported: Vec<_> = crate::type_checker::bundled_std_fn_signatures(module)
-            .cloned()
-            .collect();
-        // The bundled std after them, whatever the project's module table
-        // makes visible: a project build resolves `string_len` or `vec_push`
-        // with no `use`, and `mindc check` of the same file reads the bundled
-        // declarations, so both must see the same ones. An imported
-        // declaration with no result type may return anything: its body is
-        // not visible here.
-        #[cfg(feature = "cross-module-imports")]
-        let imported = imported
-            .into_iter()
-            .chain(crate::type_checker::bundled_std_fn_signatures(module).cloned());
-        for (name, params, ret) in imported {
-            let ret = ret.map_or(Ret::Invisible, |ty| Ret::of(Some(&ty), &[]));
-            decls.opaque_params.entry(name.clone()).or_insert(params);
-            decls.returns.entry(name).or_insert(Some(ret));
-        }
+        decls.linked_fns();
         // A module-level binding is visible in every function body; its fact
         // is computed once every type it may name is registered.
+        // A constant may read one below it: read all of them again until no fact changes.
         let empty = Env::default();
+        for _ in 0..=globals.len() {
+            let before = std::mem::take(&mut decls.consts);
+            let consts = decls.const_facts(&globals, before.clone(), &empty);
+            decls.consts = consts;
+            if decls.consts == before {
+                break;
+            }
+        }
+        decls.variant_fns = decls.sum_fns(module);
+        decls
+    }
+
+    /// The facts of the module-level bindings `globals`, whose values read `known`.
+    fn const_facts(
+        &mut self,
+        globals: &[&Node],
+        known: BTreeMap<String, Option<Fact>>,
+        empty: &Env,
+    ) -> BTreeMap<String, Option<Fact>> {
+        self.consts = known;
+        let mut consts = BTreeMap::new();
         for item in globals {
             let (name, fact) = match item {
                 Node::Const {
                     name, ty, value, ..
-                } => (name, decls.let_fact(ty.as_ref(), value, &empty)),
+                } => (name, self.let_fact(ty.as_ref(), value, empty)),
                 Node::Let {
                     name, ann, value, ..
-                } => (name, decls.let_fact(ann.as_ref(), value, &empty)),
-                Node::ExternConst { name, ty, .. } => (name, decls.typed_fact(ty)),
+                } => (name, self.let_fact(ann.as_ref(), value, empty)),
+                Node::ExternConst { name, ty, .. } => (name, self.typed_fact(ty)),
                 _ => continue,
             };
-            merge(&mut decls.consts, fn_key(name), Some(fact));
+            merge(&mut consts, fn_key(name), Some(fact));
         }
-        decls
-    }
-
-    pub(super) fn resolve(&self, ty: &TypeAnn) -> TypeAnn {
-        self.aliases.resolve_with_imports(ty)
+        consts
     }
 
     pub(super) fn field_ty(&self, owner: &str, field: &str) -> Option<TypeAnn> {
@@ -423,16 +526,17 @@ impl Decls {
         };
         match self.structs.get(owner) {
             Some(local) => local.as_deref().and_then(find),
-            None => crate::ir::with_global_enums(|g| {
-                let (names, types) = g
-                    .structs
-                    .get(owner)
-                    .or_else(|| g.qualified_structs.get(owner))?;
-                names
-                    .iter()
-                    .position(|name| name == field)
-                    .and_then(|i| types.get(i).cloned())
-            }),
+            None => {
+                let ty = crate::ir::with_global_enums(|g| {
+                    let (names, types) = g
+                        .structs
+                        .get(owner)
+                        .or_else(|| g.qualified_structs.get(owner))?;
+                    let at = names.iter().position(|name| name == field)?;
+                    types.get(at).cloned()
+                })?;
+                Some(self.type_from(&ty, owner))
+            }
         }
     }
 
@@ -443,10 +547,16 @@ impl Decls {
             .contradicted
             .fields
             .get(super::slots::struct_key(owner));
-        if stored.is_some_and(|fields| fields.contains(field)) {
-            return Some(Fact::MaybeStr);
+        if owner.starts_with(CLOSURE_RECORD) {
+            // The record of a closure declares each field as an `i64`.
+            let kept = self.contradicted.learned.get(&format!("{owner}.{field}"));
+            return Some(kept.cloned().unwrap_or(Fact::Never));
         }
-        Some(self.typed_fact(&ty))
+        let fact = self.typed_fact(&ty);
+        if stored.is_some_and(|fields| fields.contains(field)) {
+            return Some(fact.maybe());
+        }
+        Some(fact)
     }
 
     /// Every struct (local or registered) that declares a field `field`.
@@ -471,6 +581,20 @@ impl Decls {
         owners
     }
 
+    /// Whether `name` is the string record here: not a `String` that the module declares with
+    /// other fields.
+    pub(super) fn names_string(&self, name: &str) -> bool {
+        let std_layout = |fields: &Vec<(String, TypeAnn)>| {
+            super::std_string_fields(fields.iter().map(|(n, t)| (n.as_str(), t)))
+        };
+        let own = match self.structs.get(name) {
+            Some(local) => !local.as_ref().is_some_and(std_layout),
+            None if self.enums.contains_key(name) => true,
+            None => super::text_keys::foreign_string(name),
+        };
+        super::classify::is_string_record(name) && !own
+    }
+
     pub(super) fn knows_struct(&self, name: &str) -> bool {
         match self.structs.get(name) {
             Some(local) => local.is_some(),
@@ -480,75 +604,17 @@ impl Decls {
         }
     }
 
-    /// Whether this module declares an enum `name`.
-    pub(super) fn local_enum(&self, name: &str) -> bool {
-        self.enums.contains_key(name)
-    }
-
-    /// Whether an enum of this module declares a variant `name`.
-    pub(super) fn local_variant(&self, name: &str) -> bool {
-        self.enums.values().flatten().any(|v| v.name == name)
-    }
-
-    pub(super) fn knows_enum(&self, name: &str) -> bool {
-        self.enums.contains_key(name)
-            || crate::ir::with_global_enums(|g| g.names.iter().any(|n| n == name))
-    }
-
-    /// The fact of a value of declared type `ty`.
-    pub(super) fn typed_fact(&self, ty: &TypeAnn) -> Fact {
-        let elems = |element: &TypeAnn| Fact::Elems(Box::new(self.typed_fact(element)));
-        let never = || Box::new(Fact::Never);
-        match self.resolve(ty) {
-            // `String` resolves to its owner-qualified name under `import std.string`.
-            TypeAnn::Named(n) if super::classify::is_string_record(&n) => Fact::Str,
-            TypeAnn::Named(n) if SCALAR_NAMES.contains(&n.as_str()) => Fact::NotStr,
-            TypeAnn::Named(n) if n == "bytes" || n.starts_with("bytes[") => {
-                Fact::Elems(Box::new(Fact::NotStr))
-            }
-            TypeAnn::Named(n) if self.knows_enum(&n) => Fact::NotStr,
-            TypeAnn::Named(n) if self.knows_struct(&n) => Fact::Record(n),
-            TypeAnn::Named(_) => Fact::Unknown,
-            TypeAnn::Generic { name, args } => match (name.as_str(), args.as_slice()) {
-                ("array" | "set", [element]) => elems(element),
-                ("map", [_, value]) => Fact::Map(Box::new(self.typed_fact(value))),
-                ("Option", [value]) => Fact::Sum(Box::new(self.typed_fact(value)), never()),
-                ("Result", [value, error]) => Fact::Sum(
-                    Box::new(self.typed_fact(value)),
-                    Box::new(self.typed_fact(error)),
-                ),
-                ("Option" | "Result", _) => {
-                    Fact::Sum(Box::new(Fact::Unknown), Box::new(Fact::Unknown))
-                }
-                _ => Fact::Unknown,
-            },
-            TypeAnn::Array { element, .. } | TypeAnn::Slice { element, .. } => elems(&element),
-            TypeAnn::Ref { target, .. } => self.typed_fact(&target),
-            TypeAnn::Tuple { elements } => {
-                Fact::Tuple(elements.iter().map(|t| self.typed_fact(t)).collect())
-            }
-            TypeAnn::Tensor { .. } | TypeAnn::DiffTensor { .. } | TypeAnn::SparseTensor { .. } => {
-                Fact::Elems(Box::new(Fact::NotStr))
-            }
-            TypeAnn::ScalarI32
-            | TypeAnn::ScalarI64
-            | TypeAnn::ScalarF32
-            | TypeAnn::ScalarF64
-            | TypeAnn::ScalarBool
-            | TypeAnn::ScalarU32
-            | TypeAnn::RawPtr { .. }
-            | TypeAnn::FnPtr { .. } => Fact::NotStr,
-        }
-    }
-
-    /// The fact of a callee's result, when the callee is declared.
-    pub(super) fn ret_fact(&self, ret: &Ret) -> Fact {
-        match ret {
-            Ret::Unit => Fact::NotStr,
-            Ret::Ty(ty) => self.typed_fact(ty),
-            Ret::Undeclared => Fact::Unknown,
-            Ret::Generic | Ret::Invisible => Fact::Any,
-            Ret::Stored => Fact::MaybeStr,
+    /// Is `name` a struct that is known and declares no field?
+    pub(super) fn has_no_field(&self, name: &str) -> bool {
+        match self.structs.get(name) {
+            Some(local) => local.as_ref().is_some_and(Vec::is_empty),
+            None => crate::ir::with_global_enums(|g| {
+                let known = g
+                    .structs
+                    .get(name)
+                    .or_else(|| g.qualified_structs.get(name));
+                known.is_some_and(|(fields, _)| fields.is_empty())
+            }),
         }
     }
 
@@ -559,10 +625,13 @@ impl Decls {
         // returns a string through its result: the project summary records
         // it under the name the project build's calls use (see
         // [`super::project`]).
-        if self.contradicted.returns.contains(callee) {
-            return Some(Ret::Stored);
+        let declared = self.declared_ret(callee).flatten();
+        let bare = super::slots::struct_key(callee);
+        if self.contradicted.returns.contains(bare) {
+            let declared = declared.unwrap_or(Ret::Undeclared);
+            return Some(Ret::Stored(Box::new(declared)));
         }
-        self.returns.get(callee).cloned().flatten()
+        declared
     }
 
     /// The name of the project function another module declares that
@@ -577,85 +646,22 @@ impl Decls {
     /// The project function of another module that `callee` calls, when
     /// that module refuses a comparison in it: calling it makes the project
     /// fail to build, so the call is refused where it is checked too.
-    pub(super) fn refusing_project_fn<'c>(&self, callee: &'c str, env: &Env) -> Option<&'c str> {
-        if env.contains_key(callee) {
+    pub(super) fn refusing_project_fn<'c>(
+        &self,
+        callee: &'c str,
+        env: &Env,
+    ) -> Option<(&'c str, &'static str)> {
+        if holds_local(env, callee) {
             return None;
         }
-        self.project_fn(callee)
-            .filter(|name| self.project_refusing.contains(*name))
-    }
-
-    /// The fact of a name with no binding in scope: a module-level constant, a
-    /// function, an enum variant, or unknown.
-    pub(super) fn global_fact(&self, name: &str) -> Fact {
-        match self.consts.get(name) {
-            Some(_) if self.contradicted.globals.contains(name) => Fact::MaybeStr,
-            Some(fact) => fact.clone().unwrap_or(Fact::Unknown),
-            None if self.builtin_variant(name) == Some(Variant::None) => {
-                Variant::None.build(Fact::Never)
-            }
-            None if self.returns.contains_key(name) || self.is_variant(name) => Fact::NotStr,
-            None => self
-                .project_consts
-                .get(name)
-                .cloned()
-                .unwrap_or(Fact::Unknown),
-        }
+        let name = self.project_fn(callee)?;
+        Some((name, self.project_refusing.get(name)?))
     }
 
     /// The fact a module-level binding's declaration gives it, when `name`
     /// is one and its declarations agree.
     pub(super) fn global_declared(&self, name: &str) -> Option<Fact> {
         self.consts.get(name).cloned().flatten()
-    }
-
-    /// Whether `name` is a registered owner-qualified variant tag.
-    ///
-    /// The project rebuild keeps those tags on the qualified registry, which
-    /// exists only when cross-module imports are compiled in.
-    fn owner_variant(name: &str) -> bool {
-        crate::ir::with_global_enums(|g| {
-            let own = g.variant_tags.contains_key(name);
-            #[cfg(feature = "cross-module-imports")]
-            {
-                own || g.qualified.variant_tags.contains_key(name)
-            }
-            #[cfg(not(feature = "cross-module-imports"))]
-            {
-                own
-            }
-        })
-    }
-
-    /// Whether `name` names an enum variant (`E::V`, or a bare registered `V`).
-    pub(super) fn is_variant(&self, name: &str) -> bool {
-        // The built-in `Option` / `Result` prelude.
-        if matches!(name, "Some" | "None" | "Ok" | "Err") {
-            return true;
-        }
-        // A colliding enum is stored under its owner (`crate.table::Table::Raw`).
-        // That spelling is still an enum value, not a string.
-        if Self::owner_variant(name) {
-            return true;
-        }
-        if let Some((head, _)) = name.rsplit_once("::") {
-            let owner = head.rsplit('.').next().unwrap_or(head);
-            return owner == "Option" || owner == "Result" || self.knows_enum(owner);
-        }
-        let suffix = format!("::{name}");
-        self.enums.values().flatten().any(|v| v.name == name)
-            || crate::ir::with_global_enums(|g| {
-                // A project build registers its variants in the qualified registry.
-                #[cfg(feature = "cross-module-imports")]
-                if g.qualified
-                    .variant_tags
-                    .keys()
-                    .any(|k| k.ends_with(&suffix))
-                {
-                    return true;
-                }
-                g.variant_tags.keys().any(|k| k.ends_with(&suffix))
-            })
     }
 
     /// Bind `name` as `bound`. Every binding is recorded, so a name with no
@@ -668,11 +674,7 @@ impl Decls {
 
     /// Bind the local binding `name` (see [`site`]), whose initial value has
     /// `fact`, as every store into it leaves it (see [`Self::local_fact`]).
-    pub(super) fn bind_local(&self, env: &mut Env, name: &String, fact: Fact, declared: bool) {
-        self.bind_site(env, name, fact, declared, None);
-    }
-
-    fn bind_site(
+    pub(super) fn bind_site(
         &self,
         env: &mut Env,
         name: &String,
@@ -681,7 +683,8 @@ impl Decls {
         shape: Option<Fact>,
     ) {
         let at = site(name);
-        let fact = self.local_fact(at, fact, declared);
+        let fact = self.local_fact(at, fact, declared).settled();
+        let shape = shape.map(|says| self.unplaced(at, says));
         let site = Some((at, declared));
         self.bind_bound(env, name, Bound { fact, site, shape });
     }
@@ -695,21 +698,28 @@ impl Decls {
     /// binding holding the fact the previous walk gave it, so the module is
     /// walked again until no binding changes.
     pub(super) fn local_fact(&self, site: usize, fact: Fact, declared: bool) -> Fact {
+        let fact = self.unplaced(site, fact);
         match self.contradicted.locals.get(&site) {
             None => fact,
-            Some(_) if declared => Fact::MaybeStr,
+            Some(_) if declared && fact.num() != Num::Address => fact.maybe(),
+            // The type of its first 0 is that of a number; beside a `Vec` it is "no Vec".
+            Some(list) if is_vec(list) && self.contradicted.zero_starts.contains(&site) => {
+                list.clone()
+            }
             Some(assigned) => join(fact, assigned.clone()),
         }
     }
 
     /// Whether storing `value` where `declared` is declared contradicts the
     /// declaration (see [`contradicts`]). The null handle `0` is a valid
-    /// value of a `string` slot.
+    /// value of a `string` slot, and an empty literal one of a list or a map.
     pub(super) fn stores_contradiction(&self, declared: &Fact, value: &Node, env: &Env) -> bool {
-        if *declared == Fact::Str && is_null(value) {
+        if *declared == Fact::STR && is_null(value) {
             return false;
         }
-        contradicts(declared, &self.value_fact(value, env))
+        let fact = self.value_for(declared, value, env);
+        self.place_stored(declared, &fact, value, env);
+        !stores_nothing(declared, value) && contradicts(declared, &fact)
     }
 
     /// Bind a declaration's parameters over `env`. `owner` names the function
@@ -725,19 +735,38 @@ impl Decls {
         type_params: &[String],
     ) -> Env {
         let stored = owner.and_then(|name| self.contradicted.params.get(name));
-        for (index, param) in params.iter().enumerate() {
-            let declared = match &param.ty {
-                TypeAnn::Named(name) if type_params.contains(name) => Fact::Any,
-                ty => self.typed_fact(ty),
+        for name in type_params {
+            let key = owner.map_or(String::new(), |owner| generic(&self.keyed(owner), name));
+            let learned = |key: &str| self.contradicted.learned.get(key).cloned();
+            let others = learned(&typed::others(&key));
+            note_number_given(&mut env, others.as_ref());
+            let fact = match (learned(&key), learned(&typed::enums(&key))) {
+                (None, None) => Fact::Any,
+                (None, Some(Fact::Mixed | Fact::NotStr(_))) | (Some(Fact::NotStr(_)), Some(_)) => {
+                    Fact::Enums
+                }
+                (Some(one), None) | (None, Some(one)) => one,
+                (Some(record), Some(plain)) => join(record, plain),
             };
+            let fact = match others {
+                // The tag of an enum without values compares as a number does.
+                Some(Fact::NotStr(_)) if plain(&fact).is_some() => fact,
+                Some(_) => fact.marked(By::Parameter),
+                None => fact,
+            };
+            let (site, shape) = (None, None);
+            self.bind_bound(&mut env, &generic("", name), Bound { fact, site, shape });
+        }
+        for (index, param) in params.iter().enumerate() {
+            let declared = self.fact_in(&param.ty, &env);
             let typed = if stored.is_some_and(|at| at.contains(&index)) {
-                Fact::MaybeStr
+                declared.clone().maybe()
             } else {
                 declared.clone()
             };
             self.bind_site(&mut env, &param.name, typed, true, Some(declared));
         }
-        env
+        self.mark_mixed(env, owner, params, type_params)
     }
 
     pub(super) fn fn_env(&self, fd: &FnDefData) -> Env {
@@ -747,6 +776,6 @@ impl Decls {
 
     /// The fact for an immutable `let` (see [`Self::binding_fact`]).
     pub(super) fn let_fact(&self, ann: Option<&TypeAnn>, value: &Node, env: &Env) -> Fact {
-        self.binding_fact(ann, value, env, 0)
+        self.binding_fact(ann, value, env, 0).settled()
     }
 }

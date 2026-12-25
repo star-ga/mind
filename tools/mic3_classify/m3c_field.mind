@@ -1,0 +1,88 @@
+// tools/mic3_classify/m3c_field.mind — a function of std that only reads one word of
+// its record (rule 13 of the label, m3c_place.mind).
+//
+//   m3c_field_read(c, node)   // the offset + 2 when the function of `node` is of that
+//                             // form, else 1
+//
+// The form: a name `std.<module>/<name>`, one parameter, and a body that loads 8 bytes
+// of it at the constant 0, 8 or 16 and gives that back. The body says it, not the name.
+
+import m3r_mem;
+import m3r_shape;
+import m3r_wire;
+import m3r_calls;
+import m3c_marks;
+
+pub fn m3c_field_read(c: i64, node: i64) -> i64 {
+    let rank: i64 = m3r_fa(node, 0);
+    if m3r_fb(node, 1) != 1 || m3c_followed(c, rank) == 0 {
+        return 1;
+    }
+    if m3r_prefixed(m3r_rank_addr(c, rank), m3r_rank_len(c, rank), "std.") == 0 {
+        return 1;
+    }
+    let record: i64 = m3r_g(m3r_fa(node, 1), 1);
+    let mut at: i64 = record;
+    let mut offset: i64 = 0;
+    let mut number_id: i64 = 0 - 1;
+    let mut number: i64 = 0;
+    let mut got: i64 = 0 - 1;
+    let mut back: i64 = 0 - 1;
+    if m3r_fa(node, 2) == 1 {
+        back = m3r_fb(node, 2);
+    }
+    // A `return` ends the form.
+    let mut returned: i64 = 0;
+    let mut r: i64 = m3r_g(m3r_fa(node, 4), 0);
+    while r != 0 {
+        let op: i64 = m3r_op(r);
+        if returned == 1 {
+            return 1;
+        }
+        let mut known: i64 = 0;
+        if op == 24 {
+            if m3r_fa(r, 0) == record {
+                known = 1;
+            }
+        }
+        if op == 1 && number_id < 0 {
+            number_id = m3r_fa(r, 0);
+            number = m3r_fa(r, 1);
+            known = 1;
+        }
+        if op == 4 {
+            if m3r_fa(r, 1) == 0 && m3r_fa(r, 2) == record && at == record && m3r_fa(r, 3) == number_id {
+                at = m3r_fa(r, 0);
+                offset = number;
+                known = 1;
+            }
+        }
+        if op == 22 && got < 0 {
+            if m3c_text_is(c, m3r_fa(r, 1), "__mind_load_i64") == 1 && m3r_fb(r, 2) == 1 {
+                if m3r_g(m3r_fa(r, 2), 0) == at {
+                    got = m3r_fa(r, 0);
+                    known = 1;
+                }
+            }
+        }
+        if op == 23 {
+            returned = 1;
+            back = 0 - 1;
+            if m3r_fa(r, 0) == 1 {
+                back = m3r_fb(r, 0);
+            }
+            known = 1;
+        }
+        if known == 0 {
+            return 1;
+        }
+        r = m3r_next(r);
+    }
+    if got < 0 || back != got {
+        return 1;
+    }
+    if offset != 0 && offset != 8 && offset != 16 {
+        return 1;
+    }
+    return offset + 2;
+}

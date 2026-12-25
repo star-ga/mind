@@ -88,7 +88,7 @@ import stat
 from _selfhost_sources import core_limit_argv  # noqa: E402
 
 # stdlib blob in the FIXED self-host module order — the native-ELF entry expects
-# `combined = std_blob ++ user_src` with user_lo = len(std_blob) (mind-runtime NOT
+# `combined = std_blob ++ user_src` with user_lo = len(std_blob) (commercial MIND runtime NOT
 # required: selftest_native_elf_u emits a standalone ELF, unlike `mindc build`).
 STD_MODULES = [
     "arena", "async", "blas", "cli", "fs", "io", "io_canon", "iouring", "json", "map",
@@ -110,7 +110,7 @@ if _LIB is not None:
 
 def run_native(prog: str, run_timeout: int = 8):
     """Emit a standalone native ELF via the pure-MIND selftest_native_elf_u (zero
-    mind-runtime, zero MLIR) over std_blob++prog, run it, return the exit code.
+    commercial MIND runtime, zero MLIR) over std_blob++prog, run it, return the exit code.
     None on fail-closed (empty ELF)."""
     combined = std_blob() + prog.encode()
     user_lo = len(std_blob())

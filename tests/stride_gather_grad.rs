@@ -13,7 +13,7 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 #[test]
-fn grad_through_stride_and_gather_shapes() {
+fn grad_through_a_stride_and_a_gather_is_refused() {
     let src = r#"
         let X: Tensor[f32,(5,10)] = 0;
         let I: Tensor[i32,(4)] = 0;
@@ -22,7 +22,13 @@ fn grad_through_stride_and_gather_shapes() {
     "#;
     let m = libmind::parser::parse(src).unwrap();
     let mut env = std::collections::HashMap::new();
-    let v = libmind::eval::eval_module_value_with_env(&m, &mut env, Some(src)).unwrap();
-    let s = libmind::eval::format_value_human(&v);
-    assert!(s.contains("X: Tensor[F32,(5,10)]"));
+    let got = libmind::eval::eval_module_value_with_env(&m, &mut env, Some(src));
+    let error = got
+        .map(|v| libmind::eval::format_value_human(&v))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("E5001") && error.contains("`tensor.gather`"),
+        "{error}"
+    );
 }

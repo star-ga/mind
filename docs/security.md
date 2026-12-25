@@ -73,6 +73,8 @@ The `deny.toml` configuration enforces:
   ignore list is empty
 - License compliance against an explicit allow list
 - No wildcard version requirements
+- Every dependency comes from crates.io: a git dependency or a crate from
+  another registry fails the check (a CI step proves both with a local toy crate)
 
 The TypeScript SDK (`sdk/ts/mic-map`) is audited with `npm audit`, and the
 Python benchmark harnesses pin floors at the first release that patches every
@@ -132,8 +134,13 @@ MIND's defaults prioritize safety:
 |---------|---------|-------------------|
 | Determinism | Enabled | Reproducible audits |
 | Bounds checks | Enabled | Memory safety |
-| Integer overflow | Checked | Defined behavior |
+| Integer overflow | Two's-complement wrap | Defined behavior on every target |
 | Fast math | Disabled | Bit-exact results |
+
+Integer overflow is never undefined: the normative rule in
+[`docs/determinism.md`](determinism.md) is defined two's-complement wraparound,
+and the compiler emits no `nsw`/`nuw` flag
+(`tests/security_defaults_doc.rs` holds this table to that rule).
 
 ## Rust Safety Guarantees
 

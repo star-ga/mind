@@ -32,10 +32,7 @@ pub fn parse_llvm_major(version_output: &str) -> Option<u32> {
 }
 
 fn llvm_major(tool: &str) -> Option<u32> {
-    let out = std::process::Command::new(tool)
-        .arg("--version")
-        .output()
-        .ok()?;
+    let out = crate::project::child_env::version_output(tool).ok()?;
     parse_llvm_major(&String::from_utf8_lossy(&out.stdout))
 }
 

@@ -1,0 +1,191 @@
+// tools/mic3_classify/m3c_addr_scope.mind — the values of the address rule: one
+// node for each id of a function, the ids that are one constant, and the names
+// that a break or a continue gives a value to.
+//
+// Each function record is a scope of its own, also inside another function. An
+// entry of another scope that is written over goes on a list and comes back
+// when the inner scope ends, so no table is copied (cells 15 .. 25 of the graph,
+// m3c_addr_flow.mind). Loops use a list of their own: a loop ends in the middle
+// of a scope.
+
+import m3r_mem;
+import m3r_shape;
+import m3r_scope;
+import m3c_marks;
+import m3c_addr_flow;
+
+// Write the entry at `p`, and keep the old one in the list at cell k.
+fn m3c_bind(g: i64, k: i64, p: i64, stamp: i64, node: i64) -> i64 {
+    if m3r_g(p, 0) != 0 {
+        let u: i64 = m3c_push(g, k, 3);
+        let q: i64 = m3r_g(g, k) + 24 * u;
+        m3r_s(q, 0, p);
+        m3r_s(q, 1, m3r_g(p, 0));
+        m3r_s(q, 2, m3r_g(p, 1))
+    }
+    m3r_s(p, 0, stamp);
+    return m3r_s(p, 1, node);
+}
+
+// Put back every entry that the list at cell k got after `mark`.
+fn m3c_put_back(g: i64, k: i64, mark: i64) -> i64 {
+    let mut n: i64 = m3r_g(g, k + 1);
+    while n > mark {
+        n = n - 1;
+        let q: i64 = m3r_g(g, k) + 24 * n;
+        m3r_s(m3r_g(q, 0), 0, m3r_g(q, 1));
+        m3r_s(m3r_g(q, 0), 1, m3r_g(q, 2))
+    }
+    return m3r_s(g, k + 1, mark);
+}
+
+fn m3c_stamp(g: i64) -> i64 {
+    return m3r_s(g, 17, m3r_g(g, 17) + 1);
+}
+
+// The node of an id in the scope of the walk.
+pub fn m3c_value(g: i64, id: i64) -> i64 {
+    let p: i64 = m3r_g(g, 15) + 16 * m3r_slot(m3r_g(g, 1), id);
+    if m3r_g(p, 0) == m3r_g(g, 16) {
+        return m3r_g(p, 1);
+    }
+    return m3c_bind(g, 20, p, m3r_g(g, 16), m3c_node(g));
+}
+
+// The id has a definition that is no constant.
+fn m3c_vary(g: i64, id: i64) -> i64 {
+    let v: i64 = m3c_value(g, id);
+    return m3r_s(m3r_g(g, 6) + 32 * v, 2, 2);
+}
+
+fn m3c_fix(g: i64, id: i64, k: i64) -> i64 {
+    let v: i64 = m3c_value(g, id);
+    let p: i64 = m3r_g(g, 6) + 32 * v;
+    if m3r_g(p, 2) == 0 {
+        m3r_s(p, 3, k);
+        return m3r_s(p, 2, 1);
+    }
+    if m3r_g(p, 3) != k {
+        m3r_s(p, 2, 2)
+    }
+    return 0;
+}
+
+// 1 when every definition of the node is the constant k.
+pub fn m3c_is_constant(g: i64, v: i64, k: i64) -> i64 {
+    let p: i64 = m3r_g(g, 6) + 32 * v;
+    if m3r_g(p, 2) == 1 && m3r_g(p, 3) == k {
+        return 1;
+    }
+    return 0;
+}
+
+// Every id of a list field with `width` cells for an element, from cell `at` on.
+fn m3c_vary_list(g: i64, node: i64, field: i64, width: i64, at: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < m3r_fb(node, field) {
+        m3c_vary(g, m3r_g(m3r_fa(node, field), width * i + at));
+        i = i + 1;
+    }
+    return i;
+}
+
+// Read the definitions of a scope: a constant record gives a value, each other
+// one varies, the ids that a loop starts and ends with included.
+fn m3c_definitions(g: i64, stream: i64) -> i64 {
+    let c: i64 = m3r_g(g, 0);
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        let d: i64 = m3r_dst_field(c, op);
+        if op == 1 {
+            m3c_fix(g, m3r_fa(node, 0), m3r_fa(node, 1))
+        } else {
+            if d >= 0 {
+                m3c_vary(g, m3r_fa(node, d))
+            }
+        }
+        if op == 27 {
+            m3c_vary_list(g, node, 4, 1, 0);
+            m3c_vary_list(g, node, 5, 1, 0)
+        }
+        if op == 28 {
+            m3c_vary_list(g, node, 8, 4, 0)
+        }
+        if op != 21 {
+            let mut i: i64 = m3c_inner(c, op, 0);
+            while i >= 0 {
+                m3c_definitions(g, m3r_fa(node, i));
+                i = m3c_inner(c, op, i + 1);
+            }
+        }
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+// Start the scope of a function record, or of the top level (node 0), and
+// return what m3c_scope_leave needs: [ scope | mark | loop ].
+pub fn m3c_scope_enter(g: i64, node: i64, stream: i64) -> i64 {
+    let outer: i64 = m3r_alloc(24);
+    m3r_s(outer, 0, m3r_g(g, 16));
+    m3r_s(outer, 1, m3r_g(g, 21));
+    m3r_s(outer, 2, m3r_g(g, 19));
+    m3r_s(g, 16, m3c_stamp(g));
+    m3r_s(g, 19, 0);
+    if node != 0 {
+        m3c_vary_list(g, node, 1, 2, 1)
+    }
+    m3c_definitions(g, stream);
+    return outer;
+}
+
+pub fn m3c_scope_leave(g: i64, outer: i64) -> i64 {
+    m3c_put_back(g, 20, m3r_g(outer, 1));
+    m3r_s(g, 16, m3r_g(outer, 0));
+    m3r_s(g, 19, m3r_g(outer, 2));
+    __mind_free(outer);
+    return 0;
+}
+
+// A While: the value after the body goes to the id that the variable starts
+// with, and that id to the one after the loop. The first position with a name
+// is the one that a break or a continue means, also when no exit id belongs to it.
+pub fn m3c_loop_enter(g: i64, node: i64) -> i64 {
+    let stamp: i64 = m3c_stamp(g);
+    let n: i64 = m3r_min(m3r_fb(node, 3), m3r_fb(node, 4));
+    let mut i: i64 = 0;
+    while i < n {
+        let live: i64 = m3r_fa(node, 3) + 16 * i;
+        let start: i64 = m3c_value(g, m3r_g(m3r_fa(node, 4), i));
+        if i < m3r_fb(node, 5) {
+            m3c_edge(g, m3c_value(g, m3r_g(live, 1)), start, m3c_e_copy());
+            m3c_edge(g, start, m3c_value(g, m3r_g(m3r_fa(node, 5), i)), m3c_e_copy())
+        }
+        let p: i64 = m3r_g(g, 18) + 16 * m3r_g(live, 0);
+        if m3r_g(p, 0) != stamp {
+            m3c_bind(g, 23, p, stamp, start)
+        }
+        i = i + 1;
+    }
+    return m3r_s(g, 19, stamp);
+}
+
+pub fn m3c_loop_leave(g: i64, outer: i64, mark: i64) -> i64 {
+    m3c_put_back(g, 23, mark);
+    return m3r_s(g, 19, outer);
+}
+
+// A break or a continue gives a value to names of the innermost loop.
+pub fn m3c_loop_values(g: i64, node: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < m3r_fb(node, 0) && m3r_g(g, 19) != 0 {
+        let e: i64 = m3r_fa(node, 0) + 16 * i;
+        let p: i64 = m3r_g(g, 18) + 16 * m3r_g(e, 0);
+        if m3r_g(p, 0) == m3r_g(g, 19) {
+            m3c_edge(g, m3c_value(g, m3r_g(e, 1)), m3r_g(p, 1), m3c_e_copy())
+        }
+        i = i + 1;
+    }
+    return i;
+}

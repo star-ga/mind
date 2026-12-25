@@ -84,6 +84,7 @@ pub fn build_x509_so() -> Option<&'static PathBuf> {
         // Concatenate the module set exactly as X509_SET in scripts/run_crypto_vectors.sh.
         let mut combined = String::new();
         for m in [
+            "arena",
             "sha256",
             "sha512",
             "ecdsa_p256",

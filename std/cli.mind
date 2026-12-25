@@ -51,10 +51,12 @@ pub fn args_len(a: Args) -> i64 {
     vec_len(a.addrs)
 }
 
-// args_push — append a String entry.  Each call writes to all three
-// parallel arrays in lockstep; the three vectors are length-invariant.
+// args_push — append a copy of a String entry, so a later push onto `s` does
+// not reach it.  Each call writes to all three parallel arrays in lockstep;
+// the three vectors are length-invariant.
 pub fn args_push(a: Args, s: String) -> Args {
-    Args { addrs: vec_push(a.addrs, s.addr), lens: vec_push(a.lens, s.len), caps: vec_push(a.caps, s.cap) }
+    let own: String = string_slice_from(s, 0);
+    Args { addrs: vec_push(a.addrs, own.addr), lens: vec_push(a.lens, own.len), caps: vec_push(a.caps, own.cap) }
 }
 
 // args_get — reconstruct the i-th argv entry as a String value.
@@ -77,10 +79,10 @@ pub fn args_get(a: Args, i: i64) -> String {
 // task #222: `__mind_argc()` for the count and `__mind_argv(i)` for the raw
 // i64 pointer to argv[i] (a NUL-terminated C string). Each pointer is decoded
 // into a borrowed String view — addr = the argv pointer, len = the C-string
-// length, cap = 0 (unowned, exactly like string_slice). The argv strings live
+// length, cap = 0 (unowned, a push onto it copies). The argv strings live
 // in the kernel-provided initial-stack region, which stays mapped for the whole
-// process lifetime, so a borrowed view is stable without a heap copy. Each view
-// is pushed into a fresh Args in argv order, so the result is a normal Args
+// process lifetime, so a borrowed view is stable. args_push copies each view
+// into a fresh Args in argv order, so the result is a normal Args
 // value indistinguishable from one built by hand with args_push.
 // ---------------------------------------------------------------------------
 
@@ -210,7 +212,7 @@ pub fn args_flag_value_idx(a: Args, long: String, short: String) -> i64 {
 }
 
 // cli_equals_value — if `entry` begins with `flag` followed by `=`,
-// return a String view of everything after the `=`; otherwise return
+// return a String of everything after the `=`; otherwise return
 // the empty sentinel (cap=0, len=0).  `flag.len == 0` short-circuits
 // to empty so callers can skip either the long or short check by
 // passing `string_new()`.

@@ -115,3 +115,60 @@ fn value_if_with_f64_branch_let_runs() {
         String::from_utf8_lossy(&out.stderr),
     );
 }
+
+/// A branch of `n` statements whose value is a chain of additions, lowered: the instructions and
+/// the processor time of this process (the lowest of three, so a busy machine does not count).
+fn lowered_chain(n: usize) -> (usize, f64) {
+    let source = format!(
+        "fn f(c: i64) -> i64 {{\n    if c == 0 {{\n        let mut s: i64 = 1;\n{}        return s;\n    }}\n    return 3;\n}}\n",
+        "        s = s + 1 + 1 + 1 + 1;\n".repeat(n)
+    );
+    let module = libmind::parser::parse(&source).expect("parse");
+    let seconds = || {
+        let mut now = std::mem::MaybeUninit::<libc::timespec>::uninit();
+        // SAFETY: the call fills the value that it gets, and the status is read first.
+        let now = unsafe {
+            assert_eq!(
+                libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, now.as_mut_ptr()),
+                0
+            );
+            now.assume_init()
+        };
+        now.tv_sec as f64 + now.tv_nsec as f64 / 1e9
+    };
+    let mut best = f64::MAX;
+    let mut size = 0;
+    for _ in 0..3 {
+        let start = seconds();
+        let ir = libmind::eval::lower_to_ir(&module).expect("lower");
+        best = best.min(seconds() - start);
+        size = format!("{:?}", ir.instrs).matches("BinOp").count();
+    }
+    (size, best)
+}
+
+/// Eight times the statements in one branch take about eight times the time. A walk that starts
+/// again for each operand takes sixty times.
+#[test]
+fn a_long_branch_is_lowered_in_linear_time() {
+    // The stack is wide, so a walk that calls itself for each operand is counted too.
+    let lowered = |n| {
+        let thread = std::thread::Builder::new().stack_size(512 << 20);
+        thread
+            .spawn(move || lowered_chain(n))
+            .unwrap()
+            .join()
+            .unwrap()
+    };
+    let ((small, short), (large, long)) = (lowered(500), lowered(4000));
+    assert!(
+        small >= 2000 && large >= 16000,
+        "control: {small}, {large} additions"
+    );
+    let ratio = long / short;
+    eprintln!("500 statements {short:.4} s, 4000 statements {long:.4} s, ratio {ratio:.1}");
+    assert!(
+        ratio < 24.0,
+        "4000 statements take {ratio:.1} times the time of 500"
+    );
+}

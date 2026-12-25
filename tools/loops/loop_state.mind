@@ -24,7 +24,8 @@
 // change:  the loop, the statement in its place, and 1 = a `0` stands behind it, 2 = the loop is
 //     refused after all, because the new text does not parse   (3 words)
 // value:   name, type, value, place + 1 of the value that it hides   (4 words)
-// shape:   name, factor or map, constant term, start, end (5 words)
+// shape:   name, factor or map, constant term, start, end, type of the written cast or 0, and 1 =
+//     the type of the accumulator holds what one turn brings (7 words)
 
 import front_buf;
 import front_mem;
@@ -47,7 +48,7 @@ pub fn loop_new() -> i64 {
     loop_put(p, 32, grow_new(m));
     loop_put(p, 40, grow_new(m));
     loop_put(p, 48, grow_new(m));
-    loop_put(p, 120, mem_zeroed(m, 40));
+    loop_put(p, 120, mem_zeroed(m, 56));
     loop_put(p, 152, grow_new(m));
     loop_put(p, 224, grow_new(m));
     loop_put(p, 248, grow_new(m));
@@ -94,7 +95,7 @@ pub fn loop_refuse(p: i64, id: i64, code: i64) -> i64 {
     grow_push(l, loop_get(p, 96))
 }
 
-// The parts of the shape: 0 name, 1 factor or map, 2 constant term, 3 start, 4 end.
+// The parts of the shape: 0 name, 1 factor or map, 2 constant term, 3 start, 4 end, 5 cast, 6 fits.
 pub fn loop_part(p: i64, k: i64) -> i64 {
     __mind_load_i64(__mind_load_i64(p + 120) + k * 8)
 }

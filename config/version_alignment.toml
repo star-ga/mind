@@ -38,6 +38,7 @@ places = [
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| `~/mind/Cargo\.toml` \| `version = "([0-9.]+)"`' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| `~/mind/Mind\.toml` \| `version = "([0-9.]+)"`' },
   { repo = "mind", path = "docs/version-matrix.md", regex = 'Both manifests now read `([0-9.]+)`' },
+  { repo = "mind", path = "CHANGELOG.md", regex = '\A(?s:.*?)^## \[([0-9.]+)\] - ' },
   { repo = "mind", path = "STATUS.md", regex = '^> \*\*Version:\*\* ([0-9.]+)$' },
   { repo = "mind", path = "docs/benchmarks/compiler_performance.md", regex = '^> Current release is \*\*v([0-9.]+)\*\*' },
   { repo = "mind", path = "docs/install.md", regex = 'MIND_VERSION=v([0-9.]+) sh$' },

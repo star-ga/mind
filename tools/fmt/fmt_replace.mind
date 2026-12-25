@@ -4,11 +4,11 @@
 //
 // Put a new text in the place of a file (docs/mind-tools.md, "A write of a file").
 //
-// The new text is always written to a new file beside the old one. When that file can get the owner and group of the old one, a rename puts it in place in one step. When
-// it cannot, the new text goes into the old file, so its owner, group, mode, hard links and
-// extended attributes stay, and the file beside it keeps the complete new text until the end.
-// Only on that way the file beside it is synced, before the old one is opened. The rename of the
-// other way has no sync, as `mindc fmt` never had one: a kill loses nothing there either.
+// The new text is written to a new file beside the old one. When that file can get the owner and
+// group of the old one, a rename puts it in place in one step. That way has no sync, as
+// `mindc fmt` never had one: a kill loses nothing. When the file cannot get them, the new text
+// goes into the old file (fmt_in_place), so its owner, group, mode, hard links and extended
+// attributes stay.
 //
 // deferred: with an `fchown` intrinsic the atomic way can take the owner and group of the old file.
 
@@ -18,7 +18,7 @@ import fmt_args;
 import fmt_stream;
 import fmt_sys;
 
-fn folder_len(path: i64, len: i64) -> i64 {
+pub fn folder_len(path: i64, len: i64) -> i64 {
     let mut n: i64 = len;
     while n > 0 && __mind_load_i8(path + n - 1) != 47 {
         n = n - 1;
@@ -53,7 +53,7 @@ pub fn kept_name(b: i64, path: i64, len: i64) -> i64 {
 // Is the file at `path` still the text that was read? The state of the file is not enough: two
 // writes in one tick of its clock give one time. Returns 1 when it holds the new text already,
 // as another run of the formatter leaves it: then nothing is left to do.
-fn is_still(m: i64, path: i64, old: i64, old_len: i64, a: i64, len: i64) -> i64 {
+pub fn is_still(m: i64, path: i64, old: i64, old_len: i64, a: i64, len: i64) -> i64 {
     let b: i64 = buf_new(m);
     let r: i64 = read_file(stat_new(m), path, b);
     if r < 0 {
@@ -75,24 +75,21 @@ fn open_temporary(b: i64, path: i64, path_len: i64, mode: i64) -> i64 {
     // Another run uses the same names, so a name that exists is stepped over. No run removes the
     // file of another one.
     while fd == 0 - 17 && k < 4096 {
-        let name: i64 = temporary_name(b, path, path_len, k);
-        let mask: i64 = __mind_sys_umask(0);
-        fd = __mind_sys_openat(0 - 100, name, 524481, mode);
-        __mind_sys_umask(mask);
+        fd = make_file(temporary_name(b, path, path_len, k), mode);
         k = k + 1;
     }
     fd
 }
 
 // Is the entry `name` still the file that is open at `fd`? Returns 0, `err_gone` or -errno.
-fn still_ours(m: i64, name: i64, fd: i64) -> i64 {
+pub fn still_ours(m: i64, name: i64, fd: i64) -> i64 {
     let s: i64 = stat_new(m);
     let t: i64 = stat_new(m);
     let mut r: i64 = __mind_sys_fstat(fd, t);
     if r == 0 {
         r = stat_path(s, name, 0);
     }
-    if r == 0 - 2 || r == 0 && (stat_dev(s) - stat_dev(t) != 0 || stat_ino(s) - stat_ino(t) != 0) {
+    if r == 0 - 2 || r == 0 && is_same_file(s, t) == 0 {
         r = err_gone();
     }
     r
@@ -100,11 +97,8 @@ fn still_ours(m: i64, name: i64, fd: i64) -> i64 {
 
 // Write the text to the new file `fd` and close it. A second number of the file goes to `pin`:
 // while it is open, no other file can have the same inode.
-fn fill_new(fd: i64, a: i64, len: i64, synced: i64, pin: i64) -> i64 {
+fn fill_new(fd: i64, a: i64, len: i64, pin: i64) -> i64 {
     let mut e: i64 = write_all(fd, a, len);
-    if e == 0 && synced == 1 {
-        e = __mind_sys_fsync(fd);
-    }
     __mind_store_i64(pin, __mind_sys_fcntl(fd, 1030, 0));
     if e == 0 && __mind_load_i64(pin) < 0 {
         e = __mind_load_i64(pin);
@@ -117,38 +111,14 @@ fn fill_new(fd: i64, a: i64, len: i64, synced: i64, pin: i64) -> i64 {
 }
 
 // Remove the entry `name`, only when it is still the file that is open at `fd`.
-fn remove_ours(m: i64, name: i64, fd: i64) -> i64 {
+pub fn remove_ours(m: i64, name: i64, fd: i64) -> i64 {
     if still_ours(m, name, fd) == 0 {
         return remove_entry(name);
     }
     0
 }
 
-fn write_synced(fd: i64, a: i64, len: i64) -> i64 {
-    let e: i64 = write_all(fd, a, len);
-    if e < 0 {
-        return e;
-    }
-    __mind_sys_fsync(fd)
-}
-
-// Write the text into the file that is there, with no new file number. The flags are those of
-// Linux on x86-64: 655873 opens to write, cuts the file and follows no link at the last part of
-// the path. The file is always cut, so no end of a text that another program saved stays.
-fn put_into(path: i64, a: i64, len: i64) -> i64 {
-    let fd: i64 = __mind_sys_openat(0 - 100, path, 655873, 0);
-    if fd < 0 {
-        return fd;
-    }
-    let mut e: i64 = write_synced(fd, a, len);
-    let shut: i64 = __mind_sys_close(fd);
-    if e == 0 {
-        e = shut;
-    }
-    e
-}
-
-fn sync_file(path: i64) -> i64 {
+pub fn sync_file(path: i64) -> i64 {
     let fd: i64 = open_file(path);
     if fd < 0 {
         return fd;
@@ -158,8 +128,8 @@ fn sync_file(path: i64) -> i64 {
     e
 }
 
-// The entry of the new name must be on the disk before the old file changes.
-fn sync_folder(m: i64, path: i64, len: i64) -> i64 {
+// Sync the folder of the file `path`.
+pub fn sync_folder(m: i64, path: i64, len: i64) -> i64 {
     let b: i64 = buf_new(m);
     buf_push_bytes(b, path, folder_len(path, len));
     buf_push_str(b, ".");
@@ -176,31 +146,8 @@ fn remove_entry(path: i64) -> i64 {
     __mind_sys_unlinkat(0 - 100, path, 0)
 }
 
-// Make the file that keeps the new text. Its name is taken by one run only, so a second run at
-// the same time does not touch the old file. Returns 0, 1 when the old file holds the new text
-// already, or an error.
-fn keep_new_text(m: i64, path: i64, kept: i64, mode: i64, old: i64, old_len: i64, a: i64, len: i64, pin: i64) -> i64 {
-    let mask: i64 = __mind_sys_umask(0);
-    let fd: i64 = __mind_sys_openat(0 - 100, kept, 524481, mode);
-    __mind_sys_umask(mask);
-    if fd == 0 - 17 {
-        if is_still(m, path, old, old_len, a, len) == 1 {
-            return 1;
-        }
-        return err_kept();
-    }
-    if fd < 0 {
-        return fd;
-    }
-    let e: i64 = fill_new(fd, a, len, 1, pin);
-    if e < 0 {
-        remove_ours(m, kept, __mind_load_i64(pin))
-    }
-    e
-}
-
 // Is the file that opens at `path` the one with the state `s`?
-fn same_entry(m: i64, path: i64, s: i64) -> i64 {
+pub fn same_entry(m: i64, path: i64, s: i64) -> i64 {
     let fd: i64 = __mind_sys_openat(0 - 100, path, 655361, 0);
     if fd < 0 {
         return fd;
@@ -208,80 +155,10 @@ fn same_entry(m: i64, path: i64, s: i64) -> i64 {
     let t: i64 = stat_new(m);
     let mut r: i64 = __mind_sys_fstat(fd, t);
     __mind_sys_close(fd);
-    if r == 0 && (stat_dev(s) - stat_dev(t) != 0 || stat_ino(s) - stat_ino(t) != 0) {
+    if r == 0 && is_same_file(s, t) == 0 {
         r = err_changed();
     }
     r
-}
-
-// Put the new text into the old file.
-//
-// A kill from here on leaves the complete new text beside the source. A write that fails puts
-// the old text back; only when that fails too the file beside it stays.
-//
-// The bytes of the old file are read again directly before the write. A save by another program
-// between that read and the end of the write is lost: no call used here does both in one step.
-fn replace_in_place(m: i64, path: i64, path_len: i64, s: i64, old: i64, old_len: i64, a: i64, len: i64) -> i64 {
-    // A cut name could be the name of the kept file of another source, so a long name is refused.
-    if path_len - folder_len(path, path_len) > 245 {
-        return err_long();
-    }
-    let kept: i64 = kept_name(buf_new(m), path, path_len);
-    let pin: i64 = mem_zeroed(m, 8);
-    __mind_store_i64(pin, 0 - 1);
-    let mut e: i64 = keep_new_text(m, path, kept, stat_mode(s) & 511, old, old_len, a, len, pin);
-    if e == 1 {
-        return 0;
-    }
-    if e < 0 {
-        __mind_sys_close(__mind_load_i64(pin));
-        return e;
-    }
-    e = sync_folder(m, path, path_len);
-    if e == 0 {
-        e = same_entry(m, path, s);
-    }
-    // The old file is not open to this user. A rename gives the new file the owner and group of
-    // this user, which is what `mindc fmt` always did here.
-    let mut by_name: i64 = 0;
-    if e == 0 - 13 || e == 0 - 1 {
-        by_name = 1;
-        e = 0;
-    }
-    if e == 0 {
-        e = is_still(m, path, old, old_len, a, len);
-    }
-    if e == 0 && by_name == 1 {
-        e = still_ours(m, kept, __mind_load_i64(pin));
-    }
-    if e == 0 && by_name == 1 {
-        e = __mind_sys_renameat(0 - 100, kept, 0 - 100, path);
-        if e == 0 {
-            __mind_sys_close(__mind_load_i64(pin));
-            return 0;
-        }
-    }
-    if e == 0 && by_name == 0 {
-        e = put_into(path, a, len);
-        if e < 0 {
-            if put_into(path, old, old_len) < 0 {
-                __mind_sys_close(__mind_load_i64(pin));
-                return err_kept();
-            }
-        }
-        // Another program can write between the cut and the end of the write. Then the file does
-        // not hold the new text, and the file beside it stays.
-        if e == 0 && is_still(m, path, a, len, a, len) != 0 {
-            __mind_sys_close(__mind_load_i64(pin));
-            return err_kept();
-        }
-    }
-    remove_ours(m, kept, __mind_load_i64(pin));
-    __mind_sys_close(__mind_load_i64(pin));
-    if e == 1 {
-        return 0;
-    }
-    e
 }
 
 // Put `len` bytes in the place of the file `path`. The new file has the mode of the old one.
@@ -291,7 +168,8 @@ fn replace_in_place(m: i64, path: i64, path_len: i64, s: i64, old: i64, old_len:
 // One gap stays open. When another program saves `path` after that last look and before the
 // rename, its save is lost: no call used here looks and renames in one step. The gap grows with
 // the file, because the look reads it: under 0.3 ms for a small file and up to 5.2 ms for
-// 1.3 MB in one measurement. Returns 0 or an error.
+// 1.3 MB in one measurement. Returns 0 or an error. `err_owner` says that a new file cannot take
+// the place of the old one, and nothing has changed.
 pub fn replace_file(m: i64, path: i64, path_len: i64, old: i64, old_len: i64, a: i64, len: i64) -> i64 {
     let s: i64 = stat_new(m);
     let r: i64 = stat_path(s, path, 1);
@@ -306,8 +184,13 @@ pub fn replace_file(m: i64, path: i64, path_len: i64, old: i64, old_len: i64, a:
     let pin: i64 = mem_zeroed(m, 8);
     let t: i64 = stat_new(m);
     let mut e: i64 = __mind_sys_fstat(fd, t);
+    if e == 0 && has_other_owner(s, t) == 1 {
+        remove_ours(m, buf_addr(b), fd);
+        __mind_sys_close(fd);
+        return err_owner();
+    }
     if e == 0 {
-        e = fill_new(fd, a, len, 0, pin);
+        e = fill_new(fd, a, len, pin);
     } else {
         __mind_store_i64(pin, fd)
     }
@@ -315,18 +198,12 @@ pub fn replace_file(m: i64, path: i64, path_len: i64, old: i64, old_len: i64, a:
     if e == 0 {
         e = is_still(m, path, old, old_len, a, len);
     }
-    if e == 0 && has_other_owner(s, t) == 1 {
-        // The new file cannot take the place of the old one.
-        remove_ours(m, buf_addr(b), __mind_load_i64(pin));
-        __mind_sys_close(__mind_load_i64(pin));
-        return replace_in_place(m, path, path_len, s, old, old_len, a, len);
-    }
     // The name must still be the file that this run wrote, or another text would come here.
     if e == 0 {
         e = still_ours(m, buf_addr(b), __mind_load_i64(pin));
     }
     if e == 0 {
-        e = __mind_sys_renameat(0 - 100, buf_addr(b), 0 - 100, path);
+        e = rename_file(buf_addr(b), path);
     }
     if e != 0 {
         // The one entry that this call made.

@@ -5,6 +5,8 @@
 //! The `fmt` phase of `mindc check`: a file whose layout differs from what
 //! `mindc fmt` would write fails with `fmt::drift`, and a file the formatter
 //! refuses to lay out (it would drop source) is reported, never passed unchecked.
+//! Until 0.11 the drift is a warning in a file with a form that 0.10.6 laid out in another way
+//! or not at all.
 
 use std::path::Path;
 
@@ -42,12 +44,18 @@ pub(super) fn check_fmt(
         return;
     }
 
+    // 0.10.6 passed such a file as it was. 0.11 makes its drift an error.
+    let (severity, note) = if crate::fmt::other_layout_or_none_in_0_10_6(source) {
+        (CheckSeverity::Warn, "; this is an error from 0.11 on")
+    } else {
+        (CheckSeverity::Error, "")
+    };
     out.push(CheckDiagnostic {
         file: path.to_path_buf(),
         line,
         col,
-        severity: CheckSeverity::Error,
-        message: "file is not formatted; run `mindc fmt` to fix".to_string(),
+        severity,
+        message: format!("file is not formatted; run `mindc fmt` to fix{note}"),
         rule_id: "fmt::drift".to_string(),
         phase: CheckPhase::Fmt,
         help: Some("run `mindc fmt <file>` to auto-format".to_string()),

@@ -1,12 +1,12 @@
-# Native dynamic ELF writer candidate
+# Native dynamic ELF writer
 
 Author: STARGA Inc.
 
-`examples/mindc_mind/native_dynamic.mind` is an isolated MIND library that
-writes Linux x86-64 LP64 dynamic executables. It is not yet wired into the
-compiler, an admitted native profile, or a qualified consumer pin. Static
-compiler output is unchanged. This milestone is distinct from position
-independent ET_DYN generation and the C8-DYN roadmap.
+`examples/mindc_mind/native_dynamic.mind` is a MIND library that writes Linux
+x86-64 LP64 dynamic executables. The native compiler uses a port of its writer
+(`examples/mindc_mind/main.mind`) for programs with `extern "C"` calls into a
+closed libc table (`tests/native_lane_extern_fixed.rs`). A program without
+such a block keeps static output. This is not ET_DYN or the C8-DYN roadmap.
 
 The product writer is MIND. The Python diagnostic harness composes test input,
 checks bytes independently, and runs child processes; it is not part of the

@@ -14,9 +14,9 @@
 
 use std::collections::HashMap;
 
-use crate::ast::{Literal, Node, Pattern, TypeAnn};
+use crate::ast::{Literal, Node, Span, TypeAnn};
 
-use super::{Callees, FieldTypes};
+use super::{Callees, FieldTypes, binders};
 
 /// Peel borrow / slice wrappers off a type annotation and return the
 /// inner `Named` type name, if any. `&Cfg` / `&mut Cfg` / `[Cfg]` /
@@ -47,21 +47,7 @@ fn array_element_struct(ty: &TypeAnn, struct_defs: &[String]) -> Option<String> 
         .then(|| name.to_string())
 }
 
-/// Every name that `pattern` binds.
-pub(in crate::eval) fn pattern_names(pattern: &Pattern) -> Vec<&str> {
-    match pattern {
-        Pattern::Ident(name) => vec![name],
-        Pattern::EnumVariant { args, .. } | Pattern::Tuple(args) => {
-            args.iter().flat_map(pattern_names).collect()
-        }
-        Pattern::EnumStruct { fields, .. } => {
-            fields.iter().flat_map(|(_, p)| pattern_names(p)).collect()
-        }
-        Pattern::Literal(_) | Pattern::Wildcard => Vec::new(),
-    }
-}
-
-fn fixed_array_element_key(name: &str) -> String {
+pub(super) fn fixed_array_element_key(name: &str) -> String {
     // NUL cannot occur in a parsed identifier, so this internal side-table key
     // cannot alias a user binding.
     format!("\0fixed-array-element:{name}")
@@ -70,7 +56,7 @@ fn fixed_array_element_key(name: &str) -> String {
 // A present scalar binding must stop Ident inference from falling back to a
 // same-named module const. NUL cannot occur in source identifiers or struct
 // names, so this value occupies the lexical slot without resolving as a type.
-const NON_AGGREGATE_BINDING: &str = "\0non-aggregate-binding";
+pub(super) const NON_AGGREGATE_BINDING: &str = "\0non-aggregate-binding";
 
 pub(super) fn update_binding(
     name: &str,
@@ -85,7 +71,7 @@ pub(super) fn update_binding(
     // = a` may intentionally read an outer `a`), then replace both side-table
     // entries together. A scalar shadow or reassignment must clear stale struct
     // and array-element knowledge instead of authorizing a later field load.
-    let declared_struct = if value.is_none() {
+    let declared_struct = if value.is_none() || returns.written {
         ann.and_then(unwrap_to_named)
             .filter(|candidate| struct_defs.iter().any(|known| known == *candidate))
             .map(str::to_string)
@@ -100,6 +86,7 @@ pub(super) fn update_binding(
         .or_else(|| {
             value.and_then(|node| infer_array_element_struct(node, out, returns, field_types))
         });
+    let facts = binders::facts(ann, value, out, returns, field_types);
 
     out.remove(name);
     out.remove(&fixed_array_element_key(name));
@@ -115,6 +102,7 @@ pub(super) fn update_binding(
             .filter(|name| struct_defs.iter().any(|s| s == name))
             .unwrap_or_else(|| NON_AGGREGATE_BINDING.to_string()),
     );
+    binders::install(name, facts, out);
 }
 
 fn infer_array_element_struct(
@@ -142,18 +130,53 @@ fn infer_array_element_struct(
                 })
                 .then_some(first)
         }
-        Node::Call { callee, span, .. } => match returns.returns(callee, *span)? {
-            TypeAnn::Array { element, .. } => match *element {
-                TypeAnn::Named(name) => Some(name),
+        Node::Call { callee, args, span } => {
+            let ret = call_type(callee, args, *span, vars, returns, field_types)?;
+            match ret {
+                TypeAnn::Array { element, .. } => match *element {
+                    TypeAnn::Named(name) => Some(name),
+                    _ => None,
+                },
                 _ => None,
-            },
-            _ => None,
-        },
+            }
+        }
         Node::Paren(inner, _) | Node::Ref { inner, .. } => {
             infer_array_element_struct(inner, vars, returns, field_types)
         }
         _ => None,
     }
+}
+
+/// The declared result of a call, a generic one at the records of its arguments.
+pub(super) fn call_type(
+    callee: &str,
+    args: &[Node],
+    span: Span,
+    vars: &HashMap<String, String>,
+    returns: &Callees,
+    field_types: &FieldTypes,
+) -> Option<TypeAnn> {
+    let record = |at: usize| infer_struct(args.get(at)?, vars, returns, field_types);
+    returns.returns_at(callee, span, record)
+}
+
+/// The declared result of `method` of a record `owner`, a generic one as [`call_type`] reads it.
+pub(super) fn method_type(
+    owner: &str,
+    method: &str,
+    args: &[Node],
+    vars: &HashMap<String, String>,
+    returns: &Callees,
+    field_types: &FieldTypes,
+) -> Option<TypeAnn> {
+    let name = format!("{}_{method}", owner.to_lowercase());
+    // A method of a value of std gives what std declares, also beside a function of that name.
+    returns.std_result(owner, method).unwrap_or_else(|| {
+        returns.method_returns_at(&name, |at| match at.checked_sub(1) {
+            Some(at) => infer_struct(args.get(at)?, vars, returns, field_types),
+            None => Some(owner.to_string()),
+        })
+    })
 }
 
 /// Infer the struct-type name of an expression, if known. Returns
@@ -170,9 +193,11 @@ pub(super) fn infer_struct(
         Node::Lit(Literal::Ident(v), _) => vars.get(v).cloned().or_else(|| {
             crate::ir::module_const_type(v).and_then(|ty| unwrap_to_named(&ty).map(str::to_string))
         }),
-        Node::Call { callee, span, .. } => {
-            unwrap_to_named(&returns.returns(callee, *span)?).map(str::to_owned)
+        Node::Call { callee, args, span } => {
+            let ret = call_type(callee, args, *span, vars, returns, field_types)?;
+            unwrap_to_named(&ret).map(str::to_owned)
         }
+        Node::Lit(Literal::Str(_), _) if returns.written => Some("String".to_string()),
         Node::Paren(inner, _) => infer_struct(inner, vars, returns, field_types),
         Node::Ref { inner, .. } => infer_struct(inner, vars, returns, field_types),
         Node::IndexAccess { receiver, .. } => {
@@ -202,32 +227,24 @@ pub(super) fn infer_struct(
         // (`let s2 = buf_grow(s, b)`) already resolves through the `Node::Call`
         // arm above. We resolve the receiver's struct `T`, form the same
         // `{T.to_lowercase()}_{method}` name the lowering arm emits, and look
-        // up its declared return type. A zero-arg accessor that names a
-        // field of `T` (`s.len()`) is a scalar field read, not a struct value,
-        // so it correctly returns `None` (the UFCS target `{t}_len` will not be
-        // a registered struct-returning free function).
+        // up its declared return type. A zero-arg accessor of a struct field
+        // of `T` has the type of the field, unless `T` has a method of that name.
         Node::MethodCall {
-            receiver, method, ..
+            receiver,
+            method,
+            args,
+            ..
         } => {
             let recv_struct = infer_struct(receiver, vars, returns, field_types)?;
-            let fn_name = format!("{}_{}", recv_struct.to_lowercase(), method);
-            unwrap_to_named(returns.returns_of(&fn_name)?).map(str::to_owned)
+            let field = field_types.get(&(recv_struct.clone(), method.clone()));
+            if let Some(field) = field.filter(|_| {
+                args.is_empty() && returns.method_over_field(&recv_struct, method).is_none()
+            }) {
+                return Some(field.clone());
+            }
+            let ret = method_type(&recv_struct, method, args, vars, returns, field_types)?;
+            unwrap_to_named(&ret).map(str::to_owned)
         }
         _ => None,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_pattern_names_every_binding_once() {
-        let names = Pattern::Tuple(vec![Pattern::Ident("a".into()), Pattern::Wildcard]);
-        let whole = Pattern::EnumVariant {
-            path: "E::V".into(),
-            args: vec![names, Pattern::Ident("b".into())],
-        };
-        assert_eq!(pattern_names(&whole), ["a", "b"]);
     }
 }

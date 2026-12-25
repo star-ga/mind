@@ -291,6 +291,7 @@ scripts/check_no_binaries.py	_git	git
 scripts/check_no_binaries.py	__init__	git
 scripts/check_no_binaries.py	git	git
 scripts/check_no_binaries.py	self_test	a Python harness of this repository (its starts follow this rule)
+scripts/check_workflow_hardening.py	run_selector	jq (the comment selector of the review workflow, on fixture input)
 scripts/check_release_gating.py	check_lockfile	git
 scripts/check_release_gating.py	check_record_sources	git
 scripts/check_release_gating.py	tree_packages	cargo

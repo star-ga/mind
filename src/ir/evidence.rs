@@ -41,7 +41,6 @@
 //! **IR link** of the RFC 0016 §4 Merkle DAG, and exactly the object whose
 //! cross-substrate `trace_hash` equality RFC 0015 asserts (one IR fans out to N
 //! per-substrate binaries; the IR itself is identical).
-//!
 //! Therefore the compiled-artifact evidence anchor lives here:
 //! `trace_hash = SHA-256(canonical mic@3 bytes)`, computed through the same
 //! [`mini_sha256`](crate::deps) FIPS-180-4 seam as the rest of RFC 0016 — so it
@@ -52,10 +51,11 @@
 use crate::deps::mini_sha256;
 use crate::ir::IRModule;
 use crate::ir::compact::{Mic3EncodeError, emit_mic3, emit_mic3_checked};
+pub mod origin;
 pub mod reach;
 use reach::collect_extern_symbols;
 mod extern_classify;
-use extern_classify::extern_call_is_unclassified;
+use extern_classify::{call_is_unclassified, is_write};
 
 /// The RFC 0016 §3.2/§3.3 `trace_hash` for a compiled artifact's **IR link**:
 /// SHA-256 of the canonical mic@3 bytes of `ir`.
@@ -87,27 +87,15 @@ pub fn ir_trace_hash_checked(ir: &IRModule) -> Result<[u8; 32], Mic3EncodeError>
 // `mindc verify` reports). This is the determinism wedge's honesty invariant:
 // the attestation can never lie.
 //
-// It lives in `crate::intrinsics`, on the same row as the intrinsic's name
-// and arity, and the AST-side `#[deterministic]` call-graph check calls the
-// SAME function. Until 2026-08-28 the two layers each kept their own array with
-// a comment asking for them to be kept in sync; they drifted identically, and
-// the registered `__mind_nerve_rt_*` clock / entropy / stdin / getenv surface
-// was classified by neither — so `fn main() -> i64 { __mind_nerve_rt_monotonic_ns() }`
-// emitted an artifact attesting `determinism: deterministic` that PASSED
-// `mindc verify --require-deterministic`. Re-deriving the label from the hashed
-// mic@3 body (below) is no defence when the classifier being re-run is itself
-// incomplete, so there is now exactly one classifier and the registry forces a
-// verdict on every new intrinsic. The `deferred:` blocks in that module record
-// the two deliberate non-taints (raw memory intrinsics; file reads).
+// It lives in `crate::intrinsics`, on the row of the name, and the AST-side
+// `#[deterministic]` check calls the SAME function. The `deferred:` block there
+// records the one deliberate non-taint (raw memory intrinsics).
 //
-// One verdict cannot be reached by NAME at all. `__mind_read` is the same symbol
-// for a file read and for a stdin read, so its registry row (`Det::Pure`, for the
-// file case) let `__mind_read(0, buf, 1, -1)` pipe stdin into the program's result
-// under a `determinism: deterministic` attestation that passed
-// `mindc verify --require-deterministic`. The descriptor is an IR operand, so that
-// verdict is taken at the CALL SITE — `ScopeConsts` + `call_reads_world_stream`
-// below, against the policy predicates in `crate::intrinsics`. It FAILS CLOSED: a
-// descriptor this module cannot prove constant can be `0`, so it is world-reading.
+// Three verdicts need the CALL SITE. The build veto names a `__mind_read` of a
+// standard stream or of a descriptor it cannot prove constant (`ScopeConsts` +
+// `call_reads_world_stream` below). The label takes every read, admits an
+// `__mind_argv` call only with a proven index, and a write only when nothing
+// reads its result (`extern_classify`).
 use crate::intrinsics::callee_is_nondeterministic;
 
 /// Scope ENTRY: the NAME of the first non-deterministic builtin an instruction
@@ -123,21 +111,10 @@ use crate::intrinsics::callee_is_nondeterministic;
 /// the call-site descriptor check consults is built per namespace, never shared
 /// across a `FnDef` boundary.
 ///
-/// `externs` is REQUIRED, not defaulted. A thin `externs = {}` wrapper used to
-/// sit here; it is deliberately gone, because calling it would have silently
-/// re-opened the extern default-ADMIT hole `collect_extern_symbols` closes —
-/// an unclassified `extern "C"` callee would classify as deterministic. Every
-/// entry point must pass the module's real extern set.
-/// Whether an unclassified `extern "C"` callee counts as nondeterministic.
-///
-/// The two consumers of this traversal want DIFFERENT answers, and conflating them
-/// was a shipping regression (see `ir_first_hard_nondeterministic_call`).
-///
-/// Deliberately an enum threaded through the recursion rather than "pass an empty
-/// extern set". An empty set would make `extern_call_is_unclassified` vacuously
-/// false and produce the same result — but it is exactly the shape the doc on
-/// `find_nondeterministic_call_ext` warns about, and a future reader could not tell
-/// a deliberate policy choice from the re-opened default-ADMIT hole.
+/// `externs` is REQUIRED, not defaulted: with an empty set an unclassified
+/// `extern "C"` callee would classify as deterministic.
+/// Whether an unclassified `extern "C"` callee counts as nondeterministic. An enum
+/// rather than "pass an empty extern set", so the choice is visible.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ExternPolicy {
     /// An unclassified extern taints the module. Correct for ATTESTATION: the
@@ -154,12 +131,25 @@ fn find_nondeterministic_call_ext(
     externs: &std::collections::BTreeSet<String>,
     policy: ExternPolicy,
 ) -> Option<String> {
-    scan_scope(
-        instrs,
-        externs,
-        &ScopeConsts::for_scope(instrs, &[]),
-        policy,
-    )
+    let mut consts = ScopeConsts::for_scope(instrs, &[]);
+    consts.collect_read(instrs);
+    consts.held = std::rc::Rc::new(own_functions(instrs));
+    scan_scope(instrs, externs, &consts, policy)
+}
+
+/// Each function of the file, at any depth, without the followed bodies (`<module>/<name>`).
+fn own_functions(instrs: &[crate::ir::Instr]) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    let mut todo = vec![instrs];
+    while let Some(stream) = todo.pop() {
+        for instr in stream {
+            if let crate::ir::Instr::FnDef { name, .. } = instr {
+                out.extend((!name.contains('/')).then(|| name.clone()));
+            }
+            todo.extend(crate::ir::instr_bodies(instr));
+        }
+    }
+    out
 }
 
 /// Classify one instruction stream WITHIN an already-built namespace. `If` /
@@ -174,24 +164,33 @@ fn scan_scope(
     use crate::ir::Instr;
     for instr in instrs {
         let hit = match instr {
-            Instr::Call { name, args, .. }
-                if callee_is_nondeterministic(name)
-                    || (policy == ExternPolicy::Taint
-                        && extern_call_is_unclassified(name, externs))
-                    || call_reads_world_stream(name, args, consts) =>
+            Instr::Call {
+                dst, name, args, ..
+            } if callee_is_nondeterministic(name)
+                || (policy == ExternPolicy::Taint
+                    && (call_is_unclassified(name, args, externs, consts)
+                        || (consts.read.contains(dst) && is_write(name) && !consts.own(name))))
+                || call_reads_world_stream(name, args, consts) =>
             {
                 Some(name.clone())
             }
             Instr::Call { .. } => None,
-            Instr::FnDef { params, body, .. } => {
-                let param_ids: Vec<crate::ir::ValueId> =
-                    params.iter().map(|(_name, id)| *id).collect();
-                scan_scope(
-                    body,
-                    externs,
-                    &ScopeConsts::for_scope(body, &param_ids),
-                    policy,
-                )
+            Instr::FnDef {
+                name,
+                params,
+                ret_id,
+                body,
+                ..
+            } => {
+                let param_ids: Vec<_> = params.iter().map(|(_name, id)| *id).collect();
+                let held = consts.held.clone();
+                let mut consts = ScopeConsts::for_scope(body, &param_ids);
+                consts.held = held;
+                // The result of a followed std body is judged where its call reads it.
+                let judged = |_: &_| !(name.contains('/') && is_write(name));
+                consts.read.extend(ret_id.filter(judged));
+                consts.collect_read(body);
+                scan_scope(body, externs, &consts, policy)
             }
             #[cfg(feature = "std-surface")]
             Instr::While {
@@ -207,21 +206,11 @@ fn scan_scope(
             } => scan_scope(cond_instrs, externs, consts, policy)
                 .or_else(|| scan_scope(then_instrs, externs, consts, policy))
                 .or_else(|| scan_scope(else_instrs, externs, consts, policy)),
-            // RFC 0010 Phase J-A region body carries a FULL nested instruction
-            // stream (`src/ir/mod.rs`). A nondeterministic `now()`/`rand()` call
-            // inside `region { }` must NOT be invisible to the attestation
-            // classifier, or a genuinely nondeterministic module could forge a
-            // `deterministic` label (the honesty invariant). Mirrors the
-            // `Instr::Region { body, .. }` recursion already in `verify.rs` (SSA)
-            // and `fp_mode.rs` (strict-FP taint).
+            // A region body is a nested stream: a call in it counts (as in `verify.rs`).
             #[cfg(feature = "std-surface")]
             Instr::Region { body, .. } => scan_scope(body, externs, consts, policy),
-            // Remaining instructions carry NO nested instruction stream and are
-            // not themselves a builtin call, so they cannot introduce a
-            // nondeterministic callee. Enumerated EXHAUSTIVELY (no blanket `_`)
-            // so that a FUTURE variant carrying a nested body becomes a COMPILE
-            // ERROR here — a forced review point — rather than a silent
-            // attestation escape (the exact class of bug this arm replaces).
+            // No nested stream and no call. EXHAUSTIVE (no `_`), so that a new variant with a
+            // body is a compile error here.
             Instr::ConstI64(..)
             | Instr::ConstF64(..)
             | Instr::ConstTensor(..)
@@ -285,19 +274,8 @@ pub fn ir_first_nondeterministic_call(module: &IRModule) -> Option<String> {
 /// HARD unseeded nondeterminism only — PRNG / wall-clock / stdin / world streams.
 /// An unclassified `extern "C"` callee is UNKNOWN and does NOT hit this.
 ///
-/// Exists because the two consumers of the classifier need different answers, and
-/// 038f7010 gave them the same one. That commit added the extern taint to
-/// [`ir_first_nondeterministic_call`] for ATTESTATION honesty — correct, and its
-/// own doc calls it "the safe interim" pending RFC 0019 §3.3 decline-to-attest.
-/// But `mindc.rs` uses that SAME function as the artifact-emission veto, so the
-/// attestation stance silently became shipping policy: measured, ANY program
-/// calling ANY `extern "C"` symbol could no longer emit `--emit-obj` /
-/// `--emit-shared` / `--emit-evidence`. `strlen()` and `memset()` were both
-/// reported as "introduces unseeded nondeterminism", and the advice printed was
-/// "use a seeded generator such as `Random(seed = 42)`". It blocked std/net.mind,
-/// and with it the whole std-surface HTTP stack.
-///
-/// The split restores each consumer to its documented scope. The veto covers what
+/// The two consumers need different answers: with the attestation's rule as the veto,
+/// a program that calls `strlen()` or reads a file could not be built. The veto covers what
 /// `mindc.rs` says it covers ("a HARD non-deterministic builtin (PRNG /
 /// wall-clock / stdin)"); attestation stays conservative and can still never forge
 /// a `deterministic` label for an unclassified extern.
@@ -310,13 +288,10 @@ pub fn ir_first_hard_nondeterministic_call(module: &IRModule) -> Option<String> 
 ///
 /// ## Why the classifier needs this
 ///
-/// Some intrinsics are not classifiable by NAME. `__mind_read(fd, buf, n, off)`
-/// is the same symbol whether it reads a file the program opened or drains the
-/// stdin stream, and the registry row can only say one thing — it said `Pure`, so
-/// `fn main() -> i64 { __mind_read(0, buf, 1, -1) }` piped a byte of stdin into
-/// its exit code while its evidence chain attested `determinism: deterministic`
-/// and `mindc verify --require-deterministic` exited 0. The descriptor is right
-/// there in the IR as `args[0]`, so the verdict belongs at the call site.
+/// Some verdicts need an argument. `__mind_read(fd, buf, n, off)` is the same
+/// symbol for a file the program opened and for the stdin stream, and the build
+/// veto names only the second; `__mind_argv(i)` is in bounds for some `i` only.
+/// Both arguments are in the IR as `args[0]`, so the verdict belongs at the call site.
 ///
 /// ## What "provable" means here, and why it FAILS CLOSED
 ///
@@ -325,11 +300,8 @@ pub fn ir_first_hard_nondeterministic_call(module: &IRModule) -> Option<String> 
 /// field load (`std.io`'s `file_read(f, …)` reads `f.fd`), an `If` merge, a
 /// `While` exit id, an arithmetic result, a second `ConstI64` with a different
 /// value — POISONS the id, and a poisoned or unknown descriptor is treated as
-/// world-reading. That direction is forced: an unprovable descriptor CAN be `0`,
-/// and `file_read(stdin(), buf, n, -1)` — a call the shipped `std/io.mind`
-/// surface makes trivial — is exactly how a descriptor-value-only rule would be
-/// walked past. An attestation may over-report nondeterminism; it may never
-/// under-report it.
+/// world-reading: it CAN be `0`. An attestation may over-report nondeterminism; it
+/// may never under-report it.
 ///
 /// Poisoning reuses [`crate::ir::verify::expose_region_definitions`] — the SAME
 /// block-arg/result exposure the SSA verifier uses — so this never invents a
@@ -338,6 +310,12 @@ pub fn ir_first_hard_nondeterministic_call(module: &IRModule) -> Option<String> 
 struct ScopeConsts {
     known: std::collections::BTreeMap<crate::ir::ValueId, i64>,
     poisoned: std::collections::BTreeSet<crate::ir::ValueId>,
+    /// The start ids of loop variables: inside of the loop such an id names the variable.
+    carried: std::collections::BTreeSet<crate::ir::ValueId>,
+    /// The ids whose value something reads.
+    read: std::collections::BTreeSet<crate::ir::ValueId>,
+    /// The functions of the file that have no `/`: their bodies say what they do.
+    held: std::rc::Rc<std::collections::BTreeSet<String>>,
 }
 
 impl ScopeConsts {
@@ -352,6 +330,11 @@ impl ScopeConsts {
         }
         out.collect(instrs);
         out
+    }
+
+    /// Whether the file holds the function: then its name alone says nothing of it.
+    fn own(&self, name: &str) -> bool {
+        self.held.contains(name)
     }
 
     fn poison(&mut self, id: crate::ir::ValueId) {
@@ -405,8 +388,12 @@ impl ScopeConsts {
                 }
                 #[cfg(feature = "std-surface")]
                 Instr::While {
-                    cond_instrs, body, ..
+                    cond_instrs,
+                    body,
+                    init_ids,
+                    ..
                 } => {
+                    self.carried.extend(init_ids);
                     self.collect(cond_instrs);
                     self.collect(body);
                 }
@@ -415,6 +402,46 @@ impl ScopeConsts {
                 // `FnDef` is deliberately NOT descended: its body is a separate
                 // SSA namespace and gets its own `ScopeConsts`.
                 _ => {}
+            }
+        }
+    }
+
+    /// Fill `read`, backwards: the value of a branch is read only when the result of
+    /// its `If` is, and that reader stands behind the `If`.
+    fn collect_read(&mut self, instrs: &[crate::ir::Instr]) {
+        use crate::ir::Instr;
+        for instr in instrs.iter().rev() {
+            crate::opt::ir_canonical::for_each_operand(instr, |id| {
+                self.read.insert(id);
+            });
+            match instr {
+                Instr::FnDef { .. } => continue, // a namespace of its own
+                #[cfg(feature = "std-surface")]
+                Instr::If {
+                    cond_id,
+                    then_result,
+                    else_result,
+                    dst,
+                    ..
+                } => {
+                    self.read.insert(*cond_id);
+                    if self.read.contains(dst) {
+                        self.read.extend([then_result, else_result]);
+                    }
+                }
+                #[cfg(feature = "std-surface")]
+                Instr::While {
+                    cond_id, live_vars, ..
+                } => {
+                    self.read.insert(*cond_id);
+                    self.read.extend(live_vars.iter().map(|(_, id)| id));
+                }
+                #[cfg(feature = "std-surface")]
+                Instr::Region { result, .. } => drop(self.read.insert(*result)),
+                _ => {}
+            }
+            for body in crate::ir::instr_bodies(instr) {
+                self.collect_read(body);
             }
         }
     }
@@ -449,14 +476,15 @@ fn call_reads_world_stream(name: &str, args: &[crate::ir::ValueId], consts: &Sco
 }
 
 /// The evidence-chain determinism declaration for a compiled module: `true`
-/// (deterministic) UNLESS the module calls a PRNG / wall-clock builtin, or reads
-/// a descriptor it cannot prove is not an inherited standard stream, in which
+/// (deterministic) UNLESS the module calls a PRNG / wall-clock builtin, reads a
+/// file or a descriptor, or calls code the artifact cannot vouch for, in which
 /// case `false` (non-deterministic). Honest-by-derivation, not a
 /// hardcoded default — a `random()` / `now()` / `__mind_read(0, …)` program
 /// cannot forge a `deterministic` attestation. Deterministic programs (including seeded
-/// `randn(shape, seed)`) are unaffected.
+/// `randn(shape, seed)`) are unaffected. A module that can show a memory address is `false` too.
 pub fn ir_declares_deterministic(module: &IRModule) -> bool {
     ir_first_nondeterministic_call(module).is_none()
+        && reach::address::first_shown_address(module).is_none()
 }
 
 #[cfg(test)]
@@ -852,21 +880,18 @@ mod tests {
         }
     }
 
-    /// CONTROL — the check must reject the BEHAVIOUR, not every read. A read
-    /// from a proven non-standard descriptor keeps the registry's `Det::Pure`
-    /// verdict (the file-read line argued in `crate::intrinsics`), so
-    /// file-processing programs are not blanket-tainted.
+    /// A read from every descriptor is a read of the world: the label names it. The
+    /// build veto does not, so a program that reads a file still builds.
     #[test]
-    fn proven_non_stream_descriptor_read_stays_deterministic() {
+    fn a_read_from_a_proven_descriptor_loses_the_word_and_still_builds() {
         let fd = crate::ir::ValueId(80);
         let m = read_module(vec![Instr::ConstI64(fd, 7)], fd);
         assert_eq!(
-            ir_first_nondeterministic_call(&m),
-            None,
-            "a proven non-standard descriptor must not be tainted (over-taint is \
-             as dishonest as under-taint)"
+            ir_first_nondeterministic_call(&m).as_deref(),
+            Some("__mind_read")
         );
-        assert!(ir_declares_deterministic(&m));
+        assert!(!ir_declares_deterministic(&m));
+        assert_eq!(ir_first_hard_nondeterministic_call(&m), None, "the veto");
     }
 
     /// FAIL CLOSED — a descriptor the call site cannot prove constant may BE
@@ -983,15 +1008,15 @@ mod tests {
     /// shipping the artifact instead of the source.
     #[test]
     fn descriptor_verdict_survives_mic3_round_trip() {
-        for (fd_value, want_deterministic) in [(0i64, false), (7, true)] {
+        for (fd_value, veto) in [(0i64, true), (7, false)] {
             let fd = crate::ir::ValueId(80);
             let m = read_module(vec![Instr::ConstI64(fd, fd_value)], fd);
             let reparsed = parse_mic3(&emit_mic3(&m)).expect("mic@3 must re-parse");
+            assert!(!ir_declares_deterministic(&reparsed), "{fd_value}");
             assert_eq!(
-                ir_declares_deterministic(&reparsed),
-                want_deterministic,
-                "re-derived verdict for `__mind_read({fd_value}, …)` must match the \
-                 emit-side verdict"
+                ir_first_hard_nondeterministic_call(&reparsed).is_some(),
+                veto,
+                "re-derived veto for `__mind_read({fd_value}, …)`"
             );
         }
     }

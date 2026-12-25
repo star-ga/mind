@@ -2,14 +2,14 @@
 # pin<TAB>file<TAB>file<TAB>sha256<TAB>date<TAB>row: the sha256 of the bytes of the file (nothing dropped, nothing stripped, no newline translated).
 # A pin row changes only in the commit that changes its file. `python3 scripts/check_gate_wiring_release.py --print-pins DATE` prints the 9 rows of the head.
 # token<TAB>name<TAB>regex<TAB>date<TAB>row: after the removal of each token (in this order) the self-host job outside its header, its build step and its last step holds no MINDC and no MIND_BIN.
-pin	.github/workflows/ci.yml	file	59df775f238b03dffd0365a7e1492b5ea3d74b95085618f399cb9d0b95ad9dd6	2026-12-23	the workflow (parts of the long jobs, one run for each feature set, the prior run of the same tree, the native canary gate floors and the MLIR-route step, the history for the route step)
+pin	.github/workflows/ci.yml	file	1944fd561f161f600a6f16aae325bf67a1a8bb425b89bd7d56fa17bea6a738b6	2026-12-24	the workflow (each action by its commit, parts of the long jobs, one run for each feature set, the prior run of the same tree, the native canary gate floors and the MLIR-route step, the history for the route step, the check with the rust-version of Cargo.toml)
 pin	.github/actions/install-mlir-toolchain/action.yml	file	bf0667b0bdb1f528c3190bfb0be57ffef1610f9058862f6968249364e61069e4	2026-12-07	local action of job mindcraft_self_host
 pin	.github/actions/nonempty-artifact/action.yml	file	daa6dea71706d9e1793e772aeb52b56b6f6b978c3f10bb5c6bc3164bee6f4eab	2026-12-07	local action of job mindcraft_self_host
 pin	.github/actions/qemu-user/action.yml	file	2e479ae219ed9644b8d2b44f233c284de5955dd6089542d48082ee42a3e8ce65	2026-12-07	local action of job mindcraft_self_host
 pin	.github/actions/seed-ledger/action.yml	file	8b4bf9b6845d0affff6c88b686955f071bed855413f6be03fcd22ad47808837a	2026-12-07	local action of job mindcraft_self_host (runs mindc from MINDC_REL)
 pin	.github/actions/verify-toolchain/action.yml	file	1ca5395d6175e3c031eb7bbe0c0a9e4cc2efd3d4f57e16b04149fad3aca51fe7	2026-12-07	local action of job mindcraft_self_host
-pin	.github/actions/std-example-programs/action.yml	file	b23325c5d78e4b5f38c58c5f7470e8c025161e6b7bd4b2e50f280c84e63ed411	2026-12-23	runs the actions of the tools written in MIND
-pin	.github/actions/mind-loops/action.yml	file	9e3ec90bd29fb085a8550f645fea345ab2629d6b0fc95eec595bb2e7e06d296b	2026-12-23	the closed forms of marked loops: cases, values, comparison with mindc
+pin	.github/actions/std-example-programs/action.yml	file	a3d3d6f54cb417ae6afe624a882519d25d530737fa2490370afa77149658c754	2026-12-24	runs the actions of the tools written in MIND
+pin	.github/actions/mind-loops/action.yml	file	f4df507304f97d889f8233bf1557cef67b34c54886f9d4ff9319bbde35908b0b	2026-12-24	the closed forms of marked loops: cases, values, comparison with mindc
 pin	.github/actions/mind-modules/action.yml	file	96508bbc7694ae463733ef48951c00e193d23625a14e6a30fe73412f242f6b52	2026-12-23	the module system: all answers of its test program on both back ends
 token	name-equals-reference	(?:MINDC_BIN|MINDC|MIND_BIN)=(?:"\$MINDC_REL/(?:mindc|mind)"(?=[\s\\]|$)|\$MINDC_REL/(?:mindc|mind)(?=[\s"\\]|$))	2026-12-06	a name directly before = and a reference
 token	reference	(?:"\$MINDC_REL/(?:mindc|mind)"(?=[\s\\]|$)|\$MINDC_REL/(?:mindc|mind)(?=[\s"\\]|$))	2026-12-06	a reference $MINDC_REL/mindc or /mind, bare or in double quotes

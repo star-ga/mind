@@ -6,7 +6,7 @@
 | Authors | STARGA Inc. |
 | Created | 2026-06-03 |
 | Depends | RFC 0021 (canonical IR unification, mic@3), RFC 0016 (evidence chains), RFC 0015/0020 (cross-substrate identity), RFC 0014 (per-substrate lowering) |
-| Touches | **public** `mind` crate (PerformanceMode, provider trait shapes); **private** `mind-runtime` (ExecutionPlan builder, concrete providers, CUDA-Graph replay) |
+| Touches | **public** `mind` crate (PerformanceMode, provider trait shapes); the commercial MIND runtime (ExecutionPlan builder, concrete providers, CUDA-Graph replay) |
 | Convergence | Independent cross-review and STARGA grounding agree on the layering below; this doc fixes the load-bearing decisions so impl cannot drift |
 
 ---
@@ -22,7 +22,7 @@ hard line:
   `IRModule` and its mic@3 serialization. This is the wedge. It stays semantic,
   deterministic, and substrate-invariant. **Nothing in this design adds an
   instruction-selection or scheduling pass to this path.**
-- **Run time** (`mind-runtime`) consumes the *verified* mic@3 artifact and builds
+- **Run time** (the commercial runtime) consumes the *verified* mic@3 artifact and builds
   a derived, cacheable **ExecutionPlan**: fusion groups, reduction pinning,
   stream/capture boundaries, provider assignment, memory placement. This is where
   speed lives, and it is **outside the `trace_hash` preimage** by construction.
@@ -82,7 +82,7 @@ hard line:
                                                    │  (artifact on disk / wire)                        │
    ════════════════════════════════════════════════╪═══════════════════════════════════════════════════╪══════════
                                                    ▼                                                   │
-                        ┌────────────────────────── RUN TIME (private mind-runtime) ───────────────────┼──────────┐
+                        ┌────────────────────────── RUN TIME (commercial runtime) ─────────────────────┼──────────┐
                         │                                                                              │           │
    load(bytes) ──▶ parse_mic3 ──▶ VERIFY ───────────────────────────────────────────────────────────┘           │
                         │   (1) magic/version/size/depth guards (parse.rs)                                        │
@@ -238,8 +238,8 @@ pub struct CacheKey {
 Replaces the per-opcode `GPUBackend::run_op(&Instr, …)`
 (`src/runtime/gpu.rs:20-25`) and `MindRuntime::run_op(&str, …)`
 (`src/runtime_interface.rs:33-38`). The interface declares its trait surface in the
-**public** `mind` crate (so `mind`, `mind-runtime`, `mind-nerve`, `mind-mem` share
-one vocabulary); concrete providers live in **private** `mind-runtime`.
+**public** `mind` crate (so `mind`, the commercial runtime, `mind-nerve`, `mind-mem` share
+one vocabulary); concrete providers live in the commercial runtime.
 
 Prior art: ONNX Runtime execution providers' `GetCapability` partitioning — the
 provider is *asked which subgraph it can claim*, rather than the runtime pushing one
@@ -294,7 +294,7 @@ pub struct CompiledPartition {
     /// Hash of (partition bytes + mode + provider_id) — the compile cache key.
     pub compile_key: [u8; 32],
     /// Provider-private payload (kernels, CUDA graph handle, …). `Box<dyn Any>`
-    /// in the trait object; concrete type lives in mind-runtime.
+    /// in the trait object; concrete type lives in the commercial runtime.
     pub artifact: Box<dyn std::any::Any + Send + Sync>,
 }
 
@@ -360,7 +360,7 @@ fn run_op_legacy(
 ### 2.3 ExecutionPlan — runtime-side, derived, off-hash
 
 ```rust
-// mind-runtime crate (PRIVATE) — the builder + concrete fields live here.
+// The commercial runtime — the builder + concrete fields live here.
 // `mind` may host a minimal `ExecutionPlanShape` for testing, but the optimizer
 // is private.
 
@@ -445,7 +445,7 @@ that hash is computed and verified, and is **never** an argument to `emit_mic3` 
 ### 3.3 Runtime is where speed lives (provider layer, fully private-side)
 All throughput work — fusion, pinned reductions, buffer-overlap reuse, capture/replay,
 provider kernel selection — lives in the ExecutionPlan + `ExecutionProvider`
-implementations in `mind-runtime`. The public crate only declares the *contract*. This
+implementations in the commercial runtime. The public crate only declares the *contract*. This
 means STARGA can ship aggressive GPU/wafer optimizations privately without changing a
 single byte of the public artifact format or the determinism gate. CUDA Graphs are a
 replay optimization inside `run_partition`; they never become an IR or a hash input.
@@ -469,7 +469,7 @@ byte-output are never regressed.
 | **4** | `mindc --perf-mode <…>` CLI flag (clap) + `Mind.toml [build] perf_mode`. Strict validation at the clap layer; unknown ⇒ error. | **public `mind`** | None |
 | **5** | `permits_load` gate wired into the loader: a runtime refuses to load an artifact whose MAP `mode` it cannot honor; downgrade-execution path relabels the envelope. | **public `mind`** loader hooks; policy honored by **private** runtime | Light — interface only |
 | **6** | **`ExecutionProvider` trait + `Partition`/`ProviderCapabilities`/`CompiledPartition`** in `src/runtime/provider.rs`; keep `run_op` as `run_op_legacy` shim. | **public `mind`** (trait + data) | None for the trait shapes |
-| **7** | **`ExecutionPlan` builder + concrete providers (CPU/CUDA/wafer)**, fusion, pinned reductions, overlap reuse, capture spans, per-request evidence. | **PRIVATE `mind-runtime`** | **Operator buy-in required** |
+| **7** | **`ExecutionPlan` builder + concrete providers (CPU/CUDA/wafer)**, fusion, pinned reductions, overlap reuse, capture spans, per-request evidence. | **Commercial runtime** | **Operator buy-in required** |
 | **8** | Adopt the shared `ExecutionProvider` vocabulary in `mind-nerve` / `mind-mem` (they consume mic@3 today; align capability descriptors). | cross-repo | Coordinated, after #7 |
 
 Steps **1–6 live entirely in the public `mind` crate** and can land without touching
@@ -477,9 +477,9 @@ the private runtime. Step **1 is the first concrete commit** and is a trivially-
 
 ---
 
-## 5. Public `mind` vs private `mind-runtime` — explicit split
+## 5. Public `mind` vs the commercial runtime — explicit split
 
-| Concern | Public `mind` | Private `mind-runtime` |
+| Concern | Public `mind` | Commercial runtime |
 |---|---|---|
 | `PerformanceMode` enum + `as_str`/`permits_load` | ✅ source of truth | consumes |
 | `CompileOptions.perf_mode`, `CacheKey.perf_mode`, MAP `mode` key | ✅ | consumes |
@@ -492,10 +492,10 @@ the private runtime. Step **1 is the first concrete commit** and is a trivially-
 
 **Rule:** anything that is a *contract* (enum, trait, data shape, hash anchor, cache
 key, MAP key) is **public** and committed in `mind`; anything that is *how fast it
-runs* (the plan optimizer, kernels, capture/replay, real providers) is **private** in
-`mind-runtime` and needs operator buy-in (step #7). The split is exactly the existing
+runs* (the plan optimizer, kernels, capture/replay, real providers) is in the
+commercial runtime and needs operator buy-in (step #7). The split is exactly the existing
 RFC 0021 / `runtime_interface.rs` boundary — *"the open-core repo only defines this
-interface; production backends live in the private `mind-runtime` repository"*
+interface; production backends live in the commercial MIND runtime"*
 (`runtime_interface.rs:20-22`) — extended from `MindRuntime` to `ExecutionProvider`.
 
 ---

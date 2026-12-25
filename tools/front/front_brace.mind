@@ -3,6 +3,11 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // `{ .. }` as a value: a map, a set or a block.
+//
+// The literal is read first: a text that reads as `{}`, `{ k: v, .. }`, `{ a, .. }` or `{ a }` is
+// that literal. The braces are a block only when the first element is followed by no `:`, `,` or
+// `}`. An offset where that failed is marked, so no brace is tried twice. `{ a }` with no comma
+// keeps this form in the tree, for the text; its value is `a` where the place is no set.
 
 import front_kinds;
 import front_words;
@@ -12,91 +17,6 @@ import front_scan;
 import front_lex;
 import front_expr;
 import front_stmt;
-
-// Skip a quoted part from its open quote. Returns the offset of the closing quote.
-fn quoted_end(st: i64, from: i64) -> i64 {
-    let q: i64 = byte_at(st, from);
-    let len: i64 = st_len(st);
-    let mut p: i64 = from + 1;
-    while p < len && byte_at(st, p) - q != 0 {
-        if byte_at(st, p) == 92 {
-            p = p + 1;
-        }
-        p = p + 1;
-    }
-    p
-}
-
-// An `=` that is not part of `==`, `!=`, `<=`, `>=` or `=>` is an assignment.
-fn assigns(st: i64, p: i64) -> i64 {
-    let before: i64 = byte_at(st, p - 1);
-    let after: i64 = byte_at(st, p + 1);
-    if before == 61 || before == 33 || before == 60 || before == 62 || after == 61 || after == 62 {
-        return 0;
-    }
-    1
-}
-
-// The first `,` or `:` outside of brackets makes a literal, `;` or `=` makes a block.
-fn is_literal(st: i64) -> i64 {
-    let len: i64 = st_len(st);
-    let back: i64 = st_pos(st);
-    let mut p: i64 = back + 1;
-    while byte_at(st, p) == 10 || byte_at(st, p) == 12 || (class_of(st, byte_at(st, p)) & 4) == 4 {
-        p = p + 1;
-    }
-    if byte_at(st, p) == 125 {
-        return 1;
-    }
-    st_set_pos(st, p);
-    let word: i64 = cur_word(st);
-    st_set_pos(st, back);
-    if w_opens_block(word) == 1 {
-        return 0;
-    }
-    let mut depth: i64 = 0;
-    while p < len {
-        let c: i64 = byte_at(st, p);
-        if c == 40 || c == 91 || c == 123 {
-            depth = depth + 1;
-        }
-        if c == 41 || c == 93 || c == 125 {
-            if depth == 0 {
-                return 0;
-            }
-            depth = depth - 1;
-        }
-        if c == 34 || c == 39 {
-            p = quoted_end(st, p);
-        }
-        if c == 47 && byte_at(st, p + 1) == 47 {
-            while p < len && byte_at(st, p) != 10 {
-                p = p + 1;
-            }
-        }
-        if depth == 0 {
-            if c == 58 {
-                if byte_at(st, p + 1) != 58 {
-                    return 1;
-                }
-                p = p + 1;
-            }
-            if c == 44 {
-                return 1;
-            }
-            if c == 59 {
-                return 0;
-            }
-            if c == 61 {
-                if assigns(st, p) == 1 {
-                    return 0;
-                }
-            }
-        }
-        p = p + 1;
-    }
-    0
-}
 
 fn map_rest(st: i64, start: i64, first: i64) -> i64 {
     let from: i64 = list_begin(st);
@@ -132,6 +52,8 @@ fn map_rest(st: i64, start: i64, first: i64) -> i64 {
     node_to(st, nk_map_lit(), start, entries, 0, 0)
 }
 
+// The literal at the cursor. 0: the first element is no expression, or none of `:`, `,` and `}`
+// follows it.
 fn map_or_set(st: i64, start: i64) -> i64 {
     if expect(st, 123) < 0 {
         return 0 - 1;
@@ -140,9 +62,16 @@ fn map_or_set(st: i64, start: i64) -> i64 {
     if eat(st, 125) == 1 {
         return node_to(st, nk_map_lit(), start, 0, 0, 0);
     }
+    // It may be the first statement of a block: then an operator on the next line is no part.
+    let outer: i64 = st_stmt(st);
+    st_set_stmt(st, st_pos(st));
     let first: i64 = parse_expr(st);
+    st_set_stmt(st, outer);
     if first < 0 {
-        return 0 - 1;
+        if st_err(st) == 2 {
+            return 0 - 1;
+        }
+        return 0;
     }
     skip_blanks(st);
     if peek(st) == 58 {
@@ -151,6 +80,9 @@ fn map_or_set(st: i64, start: i64) -> i64 {
     let from: i64 = list_begin(st);
     list_push(st, first);
     skip_lines(st);
+    if peek(st) != 125 && peek(st) != 44 {
+        return 0;
+    }
     while eat(st, 44) == 1 {
         skip_lines(st);
         if peek(st) != 125 {
@@ -171,12 +103,51 @@ fn map_or_set(st: i64, start: i64) -> i64 {
 
 pub fn parse_braces(st: i64) -> i64 {
     let start: i64 = st_pos(st);
-    if is_literal(st) == 1 {
-        return map_or_set(st, start);
+    if st_form_failed(st, start) == 0 {
+        let before: i64 = st_snapshot(st);
+        let head: i64 = st_swap_head(st, 0);
+        let literal: i64 = map_or_set(st, start);
+        st_swap_head(st, head);
+        if literal != 0 {
+            return literal;
+        }
+        st_rollback(st, before);
+        st_mark_failed(st, start);
+        st_set_pos(st, start)
     }
     let body: i64 = parse_body(st);
     if body < 0 {
         return 0 - 1;
     }
     node_to(st, nk_block(), start, body, 0, 0)
+}
+
+// The start of the map or set that is an operand of the bound `n` itself, not of a call in it.
+fn literal_operand(st: i64, n: i64) -> i64 {
+    let kind: i64 = node_kind(st, n);
+    if kind - nk_map_lit() == 0 || kind - nk_set_lit() == 0 {
+        return node_start(st, n);
+    }
+    if kind - nk_binary() == 0 {
+        let left: i64 = literal_operand(st, node_b(st, n));
+        if left >= 0 {
+            return left;
+        }
+        return literal_operand(st, node_c(st, n));
+    }
+    if kind - nk_paren() == 0 || kind - nk_as() == 0 || kind - nk_neg() == 0 || kind - nk_bitnot() == 0 {
+        return literal_operand(st, node_a(st, n));
+    }
+    0 - 1
+}
+
+// Refuse a range bound that is a map or a set, or counts with one: the loop would run up to an
+// address.
+pub fn refuse_literal_bound(st: i64, bound: i64) -> i64 {
+    let at: i64 = literal_operand(st, bound);
+    if at < 0 {
+        return 0;
+    }
+    st_set_pos(st, at);
+    st_fail(st, "a map or a set is no bound of a range: a value stands there without braces")
 }

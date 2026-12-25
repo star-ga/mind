@@ -20,9 +20,11 @@ use anyhow::{Context, Result};
 use crate::ast::Module;
 
 use super::active_module_table::{ResolvedImportMap, ResolvedImportsGuard};
-use super::path_deps::{SourceRoots, dep_roots};
+use super::build_refusals::{parse_cause, parse_entry};
+use super::path_deps::{DepRoot, SourceRoots, dep_roots};
 use super::sources::{canonical_project_root, common_ancestor_dir, resolve_project_entry};
 use super::{DEFAULT_TARGET_BLOCK, find_project_root_for_file_checked, load_manifest};
+use imports::{local_import_segments, public_import_paths};
 
 /// The one refusal, `E2042`, for a file that imports a local module while no
 /// `Mind.toml` governs it. `mindc check`, `mindc test` and `mindc <file>` print
@@ -65,6 +67,33 @@ impl CapturedSource {
     }
 }
 
+/// One source of a project as it was read.
+#[derive(Clone)]
+struct ReadSource {
+    path: PathBuf,
+    source: String,
+    /// `None` when the source does not parse.
+    module: Option<Module>,
+    /// The parser's own record for this source, captured with the same parse
+    /// that produced `module`. Empty when the source did not parse.
+    imports: Vec<String>,
+}
+
+impl ReadSource {
+    fn new(path: &Path, source: String) -> Self {
+        let (module, imports) = match crate::parser::parse_with_imports(&source) {
+            Ok((module, imports)) => (Some(module), imports),
+            Err(_) => (None, Vec::new()),
+        };
+        Self {
+            path: path.to_path_buf(),
+            source,
+            module,
+            imports,
+        }
+    }
+}
+
 pub struct ProjectScope {
     entry: PathBuf,
     /// Entry plus every parseable declared source, in canonical module order.
@@ -78,7 +107,7 @@ pub struct ProjectScope {
     /// import path. This retains the unique-stem resolution performed during
     /// discovery so later consumers never have to reconstruct it by name.
     resolved_imports: ResolvedImportMap,
-    table: super::module_table::ModuleTable,
+    table: Box<super::module_table::ModuleTable>,
     enums: Box<crate::ir::GlobalEnums>,
     /// Every module-level `const` of the project, by name, for inlining a
     /// sibling's const at lowering (`ir::set_project_consts`), as the
@@ -157,7 +186,7 @@ impl ProjectScope {
             .map(|source| source.module_path().to_string())
             .unwrap_or_else(|| "crate".to_string());
         let mut guard = ProjectTableGuard::install_with_scope(
-            self.table.clone(),
+            (*self.table).clone(),
             (*self.enums).clone(),
             self.resolved_imports.clone(),
             entry_module,
@@ -234,6 +263,19 @@ pub fn install_for_check(files: &[(PathBuf, String)]) -> Result<ProjectTableGuar
     Ok(install_parsed(parsed))
 }
 
+/// Gives a file of a check of several `files` its module name while the guard lives. The scope of
+/// one file has installed it already.
+pub(crate) fn shared_names(
+    files: &[(PathBuf, String)],
+) -> impl Fn(&Path) -> Option<crate::qualified_enums::ModuleGuard> {
+    let paths: Vec<PathBuf> = files.iter().map(|(path, _)| path.clone()).collect();
+    let root = (paths.len() > 1).then(|| common_ancestor_dir(&paths));
+    move |path| {
+        let name = super::module_table::module_path_of(path, root.as_ref()?);
+        Some(crate::qualified_enums::ModuleGuard::install(name))
+    }
+}
+
 fn install_parsed(project_modules: Vec<(String, Module)>) -> ProjectTableGuard {
     let mut parsed =
         crate::project::stdlib::parsed_stdlib_modules_for(project_modules.iter().map(|(_, m)| m));
@@ -242,10 +284,10 @@ fn install_parsed(project_modules: Vec<(String, Module)>) -> ProjectTableGuard {
         .iter()
         .map(|(path, module)| (path.clone(), module))
         .collect();
-    ProjectTableGuard::install_with_enums(
-        super::module_table::build_module_table(&refs),
-        super::build_global_enums(&parsed),
-    )
+    let enums = super::build_global_enums(&parsed);
+    let folder = enums.string_project.iter();
+    folder.for_each(|files| files.are_programs_of_their_own());
+    ProjectTableGuard::install_with_enums(super::module_table::build_module_table(&refs), enums)
 }
 
 pub struct ProjectTableGuard {
@@ -326,11 +368,9 @@ pub(super) fn link_import_map(parsed: &[(String, Module)]) -> ResolvedImportMap 
             continue;
         }
         modules.insert(path.clone());
-        let stem = path.rsplit('.').next().unwrap_or(path.as_str());
-        stems
-            .entry(stem.to_string())
-            .or_default()
-            .push(path.clone());
+        if let Some(stem) = super::artifact::bare_name(path) {
+            stems.entry(stem.into()).or_default().push(path.clone());
+        }
         let pubs = public_import_paths(module);
         if !pubs.is_empty() {
             public_imports.insert(path.clone(), pubs);
@@ -379,21 +419,6 @@ fn resolve_link_import(
     )
 }
 
-fn public_import_paths(module: &Module) -> Vec<Vec<String>> {
-    let mut paths = Vec::new();
-    for item in &module.items {
-        crate::type_checker::nerve_walk::walk(item, &mut |node| {
-            if let crate::ast::Node::Import {
-                path, public: true, ..
-            } = node
-            {
-                paths.push(path.clone());
-            }
-        });
-    }
-    paths
-}
-
 /// Discover project context without rereading an entry the caller captured.
 ///
 /// A `std.<name>` import that no bundled or builtin module has can only name
@@ -412,11 +437,11 @@ pub fn discover_with_source(
     };
     let direct = local_import_segments(&entry_imports);
     if direct.is_empty() {
-        let project_std = entry_imports.iter().any(|dotted| {
-            let path: Vec<String> = dotted.split('.').map(str::to_string).collect();
-            crate::project::stdlib::unknown_std_import(&path).is_some()
-        });
-        let scope = project_std.then(|| {
+        let unknown = imports::all_segments(&entry_imports)
+            .iter()
+            .any(|path| crate::project::stdlib::unknown_std_import(path).is_some());
+        let beside = imports::std_beside(entry, &entry_imports);
+        let scope = (unknown || beside).then(|| {
             discover_project(
                 entry,
                 target_block,
@@ -426,7 +451,9 @@ pub fn discover_with_source(
             )
         });
         return Ok(match scope {
-            Some(Ok(Some(scope))) => Discovery::Project(scope),
+            Some(Ok(Some(scope))) if unknown || scope.has_linked_siblings() => {
+                Discovery::Project(scope)
+            }
             _ => Discovery::SingleTranslationUnit,
         });
     }
@@ -460,31 +487,14 @@ fn discover_project(
         return Ok(None);
     };
     let project_root = canonical_project_root(&project_root)?;
-    let manifest = load_manifest(&project_root)?;
-    let selected = manifest
-        .targets
-        .get(target_block)
-        .or_else(|| manifest.targets.get(DEFAULT_TARGET_BLOCK));
-    let (candidates, explicit_sources) = super::sources::resolve_sources_for(
+    let (candidates, source_root, deps) = source_set(
         &project_root,
-        &manifest.build.entry,
-        selected.and_then(|target| target.sources.as_deref()),
-        entry,
-        &entry_imports,
+        target_block,
+        Some((entry, entry_imports.as_slice())),
     )?;
-    let resolved_entry = resolve_project_entry(&project_root, &manifest.build.entry)?;
-    let source_root = if explicit_sources {
-        project_root.clone()
-    } else {
-        resolved_entry
-            .parent()
-            .unwrap_or(&project_root)
-            .to_path_buf()
-    };
     let entry = entry
         .canonicalize()
         .with_context(|| format!("cannot resolve single-file entry {}", entry.display()))?;
-    let deps = dep_roots(&project_root).unwrap_or_default();
     Ok(Some(capture_scope_from_paths(
         &entry,
         entry_source,
@@ -493,6 +503,39 @@ fn discover_project(
         &candidates,
         &SourceRoots::new(&source_root, &deps),
     )?))
+}
+
+/// The files that a check of `file` (its path and its imports) reads in the
+/// project at `project_root`, with the roots that name their modules. `None`
+/// stands for the entry of the manifest.
+fn source_set(
+    project_root: &Path,
+    target_block: &str,
+    file: Option<(&Path, &[String])>,
+) -> Result<(Vec<PathBuf>, PathBuf, Vec<DepRoot>)> {
+    let manifest = load_manifest(project_root)?;
+    let selected = manifest
+        .targets
+        .get(target_block)
+        .or_else(|| manifest.targets.get(DEFAULT_TARGET_BLOCK));
+    let entry = &manifest.build.entry;
+    let joined = project_root.join(entry);
+    let (file, imports) = file.unwrap_or((joined.as_path(), &[]));
+    let (files, explicit_sources) = super::sources::resolve_sources_for(
+        project_root,
+        entry,
+        selected.and_then(|target| target.sources.as_deref()),
+        file,
+        imports,
+    )?;
+    let resolved_entry = resolve_project_entry(project_root, entry)?;
+    let source_root = if explicit_sources {
+        project_root
+    } else {
+        resolved_entry.parent().unwrap_or(project_root)
+    };
+    let deps = dep_roots(project_root).unwrap_or_default();
+    Ok((files, source_root.to_path_buf(), deps))
 }
 
 pub fn discover(entry: &Path, target_block: &str) -> Result<Discovery> {
@@ -508,8 +551,7 @@ pub fn capture_project_scope(
     candidates: &[PathBuf],
     source_root: &Path,
 ) -> Result<ProjectScope> {
-    let (entry_module, entry_imports) = crate::parser::parse_with_imports(entry_source)
-        .map_err(|_| anyhow::anyhow!("entry {} does not parse", entry.display()))?;
+    let (entry_module, entry_imports) = parse_entry(entry, entry_source)?;
     capture_scope_from_paths(
         entry,
         entry_source,
@@ -536,16 +578,14 @@ fn capture_scope_from_paths(
         }
         let source = fs::read_to_string(path)
             .with_context(|| format!("cannot read declared project source {}", path.display()))?;
-        captured.push((path.as_path(), source));
+        captured.push(ReadSource::new(path, source));
     }
     capture_scope(
         entry,
         entry_source,
         entry_module,
         entry_imports,
-        captured
-            .iter()
-            .map(|(path, source)| (*path, source.as_str())),
+        captured,
         source_root,
     )
 }
@@ -558,95 +598,55 @@ pub(crate) fn capture_project_scope_from_texts<'a>(
     candidates: impl IntoIterator<Item = (&'a Path, &'a str)>,
     source_root: &Path,
 ) -> Result<ProjectScope> {
-    let (entry_module, entry_imports) = crate::parser::parse_with_imports(entry_source)
-        .map_err(|_| anyhow::anyhow!("entry {} does not parse", entry.display()))?;
+    let (entry_module, entry_imports) = parse_entry(entry, entry_source)?;
+    let others = candidates.into_iter().filter(|(path, _)| *path != entry);
     capture_scope(
         entry,
         entry_source,
         entry_module,
         entry_imports,
-        candidates,
+        others.map(|(path, source)| ReadSource::new(path, source.to_string())),
         &SourceRoots::new(source_root, &[]),
     )
 }
 
-fn capture_scope<'a>(
+fn capture_scope(
     entry: &Path,
     entry_source: &str,
     entry_module: Module,
     entry_imports: Vec<String>,
-    candidates: impl IntoIterator<Item = (&'a Path, &'a str)>,
+    candidates: impl IntoIterator<Item = ReadSource>,
     source_root: &SourceRoots<'_>,
 ) -> Result<ProjectScope> {
-    struct Candidate {
-        path: PathBuf,
-        module_path: String,
-        source: String,
-        module: Option<Module>,
-        /// The parser's own record for this candidate, captured with the same
-        /// parse that produced `module`. Empty when the source did not parse.
-        imports: Vec<String>,
-    }
     let entry_canonical = entry.canonicalize().unwrap_or_else(|_| entry.to_path_buf());
     let entry_module_path = source_root.key(entry);
-    let mut by_path = BTreeMap::<String, Candidate>::new();
-    // A sibling may import the entry back (an import cycle), so its stem counts too.
-    let stem = entry.file_stem().and_then(|value| value.to_str());
-    let own = |stem: &str| (stem.to_string(), vec![entry_module_path.clone()]);
-    let mut stems = BTreeMap::from_iter(stem.map(own));
-    for (path, source) in candidates {
-        let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-        if canonical == entry_canonical {
+    let mut by_path = BTreeMap::<String, ReadSource>::new();
+    let mut stems = BTreeMap::<String, Vec<String>>::new();
+    for candidate in candidates {
+        let path = &candidate.path;
+        if path.canonicalize().unwrap_or_else(|_| path.clone()) == entry_canonical {
             continue;
         }
         let module_path = source_root.key(path);
         if module_path == entry_module_path || by_path.contains_key(&module_path) {
             anyhow::bail!("multiple project sources resolve to module path {module_path}");
         }
-        let source = source.to_string();
-        let (module, imports) = match crate::parser::parse_with_imports(&source) {
-            Ok((m, i)) => (Some(m), i),
-            Err(_) => (None, Vec::new()),
-        };
-        if let Some(stem) = path.file_stem().and_then(|value| value.to_str()) {
+        let named = super::artifact::bare_name(&module_path).and(path.file_stem());
+        if let Some(stem) = named.and_then(|value| value.to_str()) {
             stems
                 .entry(stem.to_string())
                 .or_default()
                 .push(module_path.clone());
         }
-        by_path.insert(
-            module_path.clone(),
-            Candidate {
-                path: path.to_path_buf(),
-                module_path,
-                source,
-                module,
-                imports,
-            },
-        );
+        by_path.insert(module_path, candidate);
     }
-
-    fn resolve_import(
-        path: &[String],
-        candidates: &BTreeMap<String, Candidate>,
-        entry: &str,
-        stems: &BTreeMap<String, Vec<String>>,
-    ) -> Option<String> {
-        super::artifact::resolve_import_module(
-            path,
-            |key| key == entry || candidates.contains_key(key),
-            |stem| {
-                stems
-                    .get(stem)
-                    .and_then(|found| (found.len() == 1).then(|| found[0].clone()))
-            },
-        )
-    }
+    imports::own_stem(&mut stems, entry, &entry_module_path);
 
     let mut pending = BTreeSet::new();
     let mut resolved_imports = BTreeMap::new();
-    for path in local_import_segments(&entry_imports) {
-        let found = resolve_import(&path, &by_path, &entry_module_path, &stems);
+    for path in imports::all_segments(&entry_imports) {
+        // No file imports itself: the path of the entry is no answer to its own import.
+        let found = imports::resolve(&path, &by_path, "", &stems);
         // An entry import that reaches only the entry names nothing: it stays unused.
         if let Some(key) = found.filter(|key| *key != entry_module_path) {
             pending.insert(key.clone());
@@ -663,9 +663,11 @@ fn capture_scope<'a>(
         };
         let path = candidate.path.display();
         let parsed = candidate.module.is_some();
-        anyhow::ensure!(parsed, "imported sibling {path} does not parse");
-        for path in local_import_segments(&candidate.imports) {
-            if let Some(dep) = resolve_import(&path, &by_path, &entry_module_path, &stems) {
+        let cause = || parse_cause(&candidate.source);
+        anyhow::ensure!(parsed, "imported sibling {path} does not parse{}", cause());
+        for path in imports::all_segments(&candidate.imports) {
+            let dep = imports::resolve(&path, &by_path, &entry_module_path, &stems);
+            if let Some(dep) = dep {
                 if !linked.contains(&dep) {
                     pending.insert(dep);
                 }
@@ -676,13 +678,21 @@ fn capture_scope<'a>(
 
     for (owner, candidate) in &by_path {
         if candidate.module.is_some() {
-            for path in local_import_segments(&candidate.imports) {
-                if let Some(target) = resolve_import(&path, &by_path, &entry_module_path, &stems) {
+            for path in imports::all_segments(&candidate.imports) {
+                let entry = &entry_module_path;
+                if let Some(target) = imports::resolve(&path, &by_path, entry, &stems) {
                     resolved_imports.insert((owner.clone(), path), target);
                 }
             }
         }
     }
+
+    imports::pass_on_public_imports(
+        (&entry_module_path, &entry_module),
+        &by_path,
+        &stems,
+        &mut resolved_imports,
+    );
 
     let mut sources = vec![CapturedSource {
         path: entry.to_path_buf(),
@@ -690,10 +700,10 @@ fn capture_scope<'a>(
         source: entry_source.to_string(),
         module: entry_module,
     }];
-    sources.extend(by_path.into_values().filter_map(|candidate| {
+    sources.extend(by_path.into_iter().filter_map(|(module_path, candidate)| {
         candidate.module.map(|module| CapturedSource {
             path: candidate.path,
-            module_path: candidate.module_path,
+            module_path,
             source: candidate.source,
             module,
         })
@@ -734,41 +744,15 @@ fn capture_scope<'a>(
         sources,
         linked,
         resolved_imports,
-        table,
+        table: Box::new(table),
         enums: Box::new(enums),
         consts,
     })
 }
 
-/// Local (non-`std`) import paths, from the PARSER'S OWN record.
-///
-/// Replaces a hand-rolled walk that recursed into `Node::Block` only. That walk
-/// could not see an import inside a function body, a branch, a loop, a match arm
-/// or a closure, and it could not see one under an expression wrapper such as a
-/// closure bound by `let` — a wildcard arm skips the wrapper before any
-/// statement-bearing node is reached. Enumerating containers cannot fix that
-/// class; it only moves the boundary.
-///
-/// `P::import_paths` is pushed unconditionally by both `parse_import` and
-/// `parse_use`, and `parse_stmt` accepts those keywords wherever a statement is
-/// accepted, so the record is container-independent by construction and is
-/// written at parse time — before any question of use, reachability or support.
-///
-/// Policy preserved exactly: `std` is dropped (satisfied by the seed blob), FULL
-/// dotted paths are split into ordered segments, and the `BTreeSet` return keeps
-/// the previous sorted, deduplicated set semantics these call sites rely on.
-fn local_import_segments(raw: &[String]) -> BTreeSet<Vec<String>> {
-    raw.iter()
-        .map(|dotted| {
-            dotted
-                .split('.')
-                .map(str::to_string)
-                .collect::<Vec<String>>()
-        })
-        .filter(|segs| !matches!(segs.first().map(String::as_str), Some("std")))
-        .collect()
-}
-
+pub mod dependents;
+mod imports;
+pub mod linked;
 pub mod world_reach;
 
 #[cfg(test)]

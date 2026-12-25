@@ -209,11 +209,10 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
     let mut imported = BTreeSet::new();
     for item in &source.items {
         crate::type_checker::nerve_walk::walk(item, &mut |n| {
-            if let Node::Import { path, .. } = n
-                && let [std, module, ..] = path.as_slice()
-                && std == "std"
-            {
-                imported.insert(module.as_str());
+            if let Node::Import { path, .. } = n {
+                if path.len() > 1 && path[0] == "std" {
+                    imported.insert(path[1].as_str());
+                }
             }
         });
     }

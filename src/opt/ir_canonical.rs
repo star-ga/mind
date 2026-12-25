@@ -29,21 +29,19 @@ pub(crate) fn has_populated_canonical(module: &IRModule) -> bool {
 
 /// Canonicalize the public MIND IR in-place.
 ///
-/// The pass is intentionally conservative: it keeps the existing SSA IDs,
-/// performs deterministic cleanups (operand ordering, trivial constant folding),
-/// and prunes provably dead instructions. Running the pass repeatedly is
-/// idempotent.
+/// The pass is intentionally conservative: it keeps the existing SSA IDs, performs deterministic
+/// cleanups (operand ordering, trivial constant folding), and prunes dead instructions that cannot
+/// trap and have no effect. Running the pass repeatedly is idempotent.
 ///
-/// Feature gate for REAP MoE pruning: the dead-expert DCE sub-pass only runs
-/// when at least one function in the module carries a `reap_threshold` attribute.
-/// This keeps the headline compile-speed benches unaffected for non-MoE code.
+/// Feature gate for REAP MoE pruning: the dead-expert DCE sub-pass only runs when at least one
+/// function in the module carries a `reap_threshold` attribute. This keeps the headline
+/// compile-speed benches unaffected for non-MoE code.
 ///
 /// Based on recent research (REAP pruning).
 pub fn canonicalize_module(module: &mut IRModule) {
-    // The legacy pass only understands the legacy SSA side tables.  A
-    // populated B1 bundle is a second, logical authority that this pass cannot
-    // remap when DCE removes or folds a definition.  Preserve it atomically
-    // until a metadata-aware canonicalization entry point is available;
+    // The legacy pass only understands the legacy SSA side tables.  A populated B1 bundle is a
+    // second, logical authority that this pass cannot remap when DCE removes or folds a definition.
+    // Preserve it atomically until a metadata-aware canonicalization entry point is available;
     // callers that need optimization must use the checked pass below.
     if module
         .canonical_types
@@ -58,9 +56,8 @@ pub fn canonicalize_module(module: &mut IRModule) {
         prune_dead_experts(module);
     }
 
-    // Own the stream (no clone) and run every pass in place — prune_dead used to
-    // clone the whole instruction stream into a fresh Vec twice; that was ~25% of
-    // a small compile (perf: __memmove + prune_dead malloc).
+    // Own the stream (no clone) and run every pass in place — prune_dead used to clone the whole
+    // stream into a fresh Vec twice, ~25% of a small compile (perf: __memmove + its malloc).
     let mut instrs = std::mem::take(&mut module.instrs);
     let n = module.next_id;
     prune_dead(&mut instrs, n);
@@ -72,11 +69,10 @@ pub fn canonicalize_module(module: &mut IRModule) {
     module.next_id = next_sequential_id(module);
 }
 
-/// Checked B1 boundary for callers that already carry canonical semantic
-/// metadata.  The current legacy optimizer has no metadata remapping support,
-/// so it validates the bundle and refuses the optimization explicitly.  This
-/// keeps a future caller from accidentally treating a legacy no-op as
-/// successful optimization of a typed module.
+/// Checked B1 boundary for callers that already carry canonical semantic metadata.  The current
+/// legacy optimizer has no metadata remapping support, so it validates the bundle and refuses the
+/// optimization explicitly.  This keeps a future caller from accidentally treating a legacy no-op
+/// as successful optimization of a typed module.
 pub fn canonicalize_module_checked(
     module: &mut IRModule,
 ) -> Result<(), crate::ir::CanonicalMetadataError> {
@@ -94,10 +90,6 @@ pub fn canonicalize_module_checked(
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// REAP dead-expert DCE
-// ---------------------------------------------------------------------------
-
 fn reorder_commutative_ops(instrs: &mut [Instr]) {
     for instr in instrs.iter_mut() {
         if let Instr::BinOp { op, lhs, rhs, .. } = instr {
@@ -109,19 +101,16 @@ fn reorder_commutative_ops(instrs: &mut [Instr]) {
 }
 
 fn constant_fold(instrs: &mut [Instr], n: usize) {
-    // Dense `Vec<Option<i64>>` keyed by ValueId, replacing a
-    // `BTreeMap<ValueId, i64>`: O(1) get/set, zero per-key node allocation.
-    // BYTE-IDENTITY INVARIANT (load-bearing): the immediately-preceding
-    // `prune_dead(instrs, n)` in canonicalize_module has already deleted every
-    // instruction whose dst.0 >= n (its `used` bitset is also sized n and treats
-    // out-of-range ids as unused). So every key this pass writes (all
-    // `instruction_dst` values) is < n and the table covers it exactly — no
-    // registration or invalidation is ever silently dropped. Out-of-range
-    // operand lookups return None, matching BTreeMap::get (which could only ever
-    // hold dst keys, all < n). The table is lookup-only (never iterated), so
-    // fold decisions are pointwise identical and emitted mic3/MLIR bytes are
-    // unchanged. NB: correctness depends on this pass staying AFTER prune_dead
-    // with the same n — not on fresh()-density alone.
+    // Dense `Vec<Option<i64>>` keyed by ValueId, replacing a `BTreeMap<ValueId, i64>`: O(1)
+    // get/set, zero per-key node allocation. BYTE-IDENTITY INVARIANT (load-bearing): the
+    // immediately-preceding `prune_dead(instrs, n)` in canonicalize_module has already deleted
+    // every instruction whose dst.0 >= n (its `used` bitset is also sized n and treats out-of-range
+    // ids as unused). So every key this pass writes (all `instruction_dst` values) is < n and the
+    // table covers it exactly — no registration or invalidation is ever silently dropped.
+    // Out-of-range operand lookups return None, matching BTreeMap::get (which could only ever hold
+    // dst keys, all < n). The table is lookup-only (never iterated), so fold decisions are
+    // pointwise identical and emitted mic3/MLIR bytes are unchanged. NB: correctness depends on
+    // this pass staying AFTER prune_dead with the same n — not on fresh()-density alone.
     let mut constants: Vec<Option<i64>> = vec![None; n];
     for instr in instrs.iter_mut() {
         match instr {
@@ -141,12 +130,11 @@ fn constant_fold(instrs: &mut [Instr], n: usize) {
                     constants.get(rhs_id.0).copied().flatten(),
                 ) {
                     let folded = match op_kind {
-                        // Exact-or-skip: fold only when representable. Defined-wrap is the
-                        // runtime semantics, but a compile-time fold must not wrap OR saturate
-                        // — saturating here silently disagreed with the runtime's wrap (an
-                        // overflowing const folded to i64::MAX while the same runtime expr
-                        // wrapped to i64::MIN). On overflow leave the BinOp unfolded (same bail
-                        // as Div below).
+                        // Exact-or-skip: fold only when representable. Defined-wrap is the runtime
+                        // semantics, but a compile-time fold must not wrap OR saturate — saturating
+                        // here silently disagreed with the runtime's wrap (an overflowing const
+                        // folded to i64::MAX while the same runtime expr wrapped to i64::MIN). On
+                        // overflow leave the BinOp unfolded (same bail as Div below).
                         BinOp::Add => match l.checked_add(r) {
                             Some(v) => v,
                             None => continue,
@@ -211,30 +199,30 @@ fn constant_fold(instrs: &mut [Instr], n: usize) {
     }
 }
 
-/// The exclusive upper bound (`max ValueId.0 + 1`) an instruction contributes to
-/// its enclosing stream's `next_id`.
+/// The exclusive upper bound (`max ValueId.0 + 1`) an instruction contributes to its enclosing
+/// stream's `next_id`.
 ///
-/// `instruction_dst` alone UNDERSTATES this for control-flow nodes: it returns
-/// `None` for `While` and only the post-merge `dst` for `If`, so a node's
-/// synthesized enclosing-scope ids that ALSO came from `fresh()` — `While.exit_ids`
-/// (`^while_after` block args), `If.merges[i].0` (the merge phi ids), and
-/// `If.branch_bindings` — never contribute. `for_each_operand` covers the read
-/// ids (`While.init_ids`, `If.merges` then/else vals, `Break`/`Continue.live`);
-/// this helper folds in the WRITTEN control-flow ids `for_each_operand` omits, so
-/// `next_sequential_id` can never lower `next_id` BELOW a live id in the same
-/// stream — which would let `prune_dead`'s `next_id`-sized `used` bitset silently
-/// delete an instruction whose `dst.0 >= next_id`.
-///
+/// `instruction_dst` alone UNDERSTATES this for control-flow nodes, so this also
+/// folds in the WRITTEN `fresh()` ids `for_each_operand` omits (`While.exit_ids`,
+/// `If.merges[i].0`, `If.branch_bindings`): `next_sequential_id` can never lower
+/// `next_id` BELOW a live id, which would let `prune_dead`'s `next_id`-sized
+/// `used` bitset silently delete an instruction whose `dst.0 >= next_id`. A
+/// definition at usize::MAX saturates (a parse refuses it, never wraps to 0); a
+/// READ of usize::MAX is the lowering's absent-value placeholder: it bounds nothing.
 /// SCOPE: like `next_sequential_id`, this operates on ONE stream's own SSA
 /// namespace — it does NOT descend into a `FnDef` body (its own reset namespace).
 pub(crate) fn instruction_id_bound(instr: &Instr) -> usize {
-    let mut bound = instruction_dst(instr).map_or(0, |id| id.0 + 1);
-    for_each_operand(instr, |v| bound = bound.max(v.0 + 1));
+    let (def, read) = (
+        |v: ValueId| v.0.saturating_add(1),
+        |v: ValueId| v.0.checked_add(1).unwrap_or(0),
+    );
+    let mut bound = instruction_dst(instr).map_or(0, def);
+    for_each_operand(instr, |v| bound = bound.max(read(v)));
     #[cfg(feature = "std-surface")]
     match instr {
         Instr::While { exit_ids, .. } => {
             for e in exit_ids {
-                bound = bound.max(e.0 + 1);
+                bound = bound.max(def(*e));
             }
         }
         Instr::If {
@@ -243,15 +231,15 @@ pub(crate) fn instruction_id_bound(instr: &Instr) -> usize {
             branch_bindings,
             ..
         } => {
-            bound = bound.max(dst.0 + 1);
+            bound = bound.max(def(*dst));
             for (merge_id, then_val, else_val) in merges {
                 bound = bound
-                    .max(merge_id.0 + 1)
-                    .max(then_val.0 + 1)
-                    .max(else_val.0 + 1);
+                    .max(def(*merge_id))
+                    .max(read(*then_val))
+                    .max(read(*else_val));
             }
             for (_name, id) in branch_bindings {
-                bound = bound.max(id.0 + 1);
+                bound = bound.max(def(*id));
             }
         }
         _ => {}
@@ -268,27 +256,24 @@ fn next_sequential_id(module: &IRModule) -> usize {
         .unwrap_or(0)
 }
 
-/// Enumerate every SSA value an instruction *reads* from the scope that
-/// `prune_dead` iterates (the flat top-level / fn-body instruction stream).
+/// Enumerate every SSA value an instruction *reads* from the scope that `prune_dead` iterates (the
+/// flat top-level / fn-body instruction stream).
 ///
-/// This match is intentionally **exhaustive with no `_` catch-all**: a wildcard
-/// previously returned an empty operand set for `Call`, `Return`, `Param` and
-/// every std-surface instruction, so a value consumed *only* as a call argument
-/// or return value was never marked live and got pruned — a silent miscompile
-/// (the std-surface UFCS bricks lower `v.push(x)` to a `vec_push` `Instr::Call`).
-/// Removing the catch-all makes any future `Instr` variant a compile error here,
-/// forcing the author to declare its operands.
+/// This match is intentionally **exhaustive with no `_` catch-all**: a wildcard previously returned
+/// an empty operand set for `Call`, `Return`, `Param` and every std-surface instruction, so a value
+/// consumed *only* as a call argument or return value was never marked live and got pruned — a
+/// silent miscompile (the std-surface UFCS bricks lower `v.push(x)` to a `vec_push` `Instr::Call`).
+/// Removing the catch-all makes any future `Instr` variant a compile error here, forcing the author
+/// to declare its operands.
 ///
-/// Control-flow instructions (`While`/`If`/`Region`) carry sub-instruction
-/// streams in their own SSA namespaces; only the ids they read from the
-/// *enclosing* scope are returned here (`While::init_ids` pre-loop values, and
-/// the `then_val`/`else_val` of `If::merges`, which may forward an enclosing
-/// value for a var unassigned on one branch). The sub-body result/exit/merge
-/// ids are produced by the region, not consumed from the enclosing scope.
-/// Invoke `f` once per SSA operand `instr` READS from the enclosing scope —
-/// allocation-free. This is the hot primitive (`prune_dead`'s used-set pass);
-/// `instruction_operands` is the collect-into-Vec form for callers that need one.
-/// The two MUST visit the exact same operand set (DCE correctness + determinism).
+/// Control-flow instructions (`While`/`If`/`Region`) carry sub-instruction streams in their own SSA
+/// namespaces; only the ids they read from the *enclosing* scope are returned here
+/// (`While::init_ids` pre-loop values, and the `then_val`/`else_val` of `If::merges`, which may
+/// forward an enclosing value for a var unassigned on one branch). The sub-body result/exit/merge
+/// ids are produced by the region, not consumed from the enclosing scope. Invoke `f` once per SSA
+/// operand `instr` READS from the enclosing scope — allocation-free. This is the hot primitive
+/// (`prune_dead`'s used-set pass); `instruction_operands` is the collect-into-Vec form for callers
+/// that need one. The two MUST visit the exact same operand set (DCE correctness + determinism).
 pub(crate) fn for_each_operand(instr: &Instr, mut f: impl FnMut(ValueId)) {
     match instr {
         Instr::ConstI64(_, _)

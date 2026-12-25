@@ -45,6 +45,9 @@ const STD_MANIFEST: &str =
 const EMBEDDED_STD_SEED: &[(&str, &[u8])] =
     include!(concat!(env!("OUT_DIR"), "/native_std_seed.rs"));
 
+#[path = "override_notice.rs"]
+mod override_notice;
+
 /// The hash of the std blob pin and of a tool image: `sha2` takes the SHA extensions of the host.
 pub(super) fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;
@@ -123,7 +126,7 @@ fn verified_std_seed(
 }
 
 /// The std seed sources, in manifest order: from `MINDC_STD_DIR` when it is
-/// set, otherwise the verified embedded copy.
+/// set (with a notice), otherwise the verified embedded copy.
 pub(super) fn std_seed_sources(modules: &[&str]) -> Result<Vec<Vec<u8>>, String> {
     let Some(dir) = std::env::var_os("MINDC_STD_DIR") else {
         return verified_std_seed(EMBEDDED_STD_SEED, modules, STD_MANIFEST).map_err(|e| {
@@ -131,7 +134,7 @@ pub(super) fn std_seed_sources(modules: &[&str]) -> Result<Vec<Vec<u8>>, String>
         });
     };
     let dir = PathBuf::from(dir);
-    modules
+    let sources = modules
         .iter()
         .map(|m| {
             let p = dir.join(format!("{m}.mind"));
@@ -143,7 +146,10 @@ pub(super) fn std_seed_sources(modules: &[&str]) -> Result<Vec<Vec<u8>>, String>
                 )
             })
         })
-        .collect()
+        .collect::<Result<Vec<_>, String>>()?;
+    let blob = crate::build::native_image::compose_std_blob(&sources);
+    override_notice::notice("MINDC_STD_DIR", "std seed", &dir, blob.as_bytes());
+    Ok(sources)
 }
 
 /// The compiler ELF to run. `_unpacked` owns the private directory an embedded
@@ -297,10 +303,17 @@ fn compiler_has_mark(bounded: bool, mark: &[u8]) -> bool {
 /// private temporary directory so it can be executed.
 pub(super) fn compiler_elf(bounded: bool) -> Result<CompilerElf, String> {
     match &resolved(bounded).0 {
-        Seed::Override(path) if path.exists() => Ok(CompilerElf {
-            path: path.clone(),
-            _unpacked: None,
-        }),
+        Seed::Override(path) if path.exists() => {
+            let bytes = std::fs::read(path).map_err(|e| {
+                let at = path.display();
+                format!("cannot read the compiler ELF '{at}' (MINDC_NATIVE_ELF is set): {e}")
+            })?;
+            override_notice::notice("MINDC_NATIVE_ELF", "compiler seed", path, &bytes);
+            Ok(CompilerElf {
+                path: path.clone(),
+                _unpacked: None,
+            })
+        }
         Seed::Override(path) => Err(format!(
             "pure-MIND compiler ELF not found at '{}' (MINDC_NATIVE_ELF is set)",
             path.display()

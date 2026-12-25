@@ -1,3 +1,2 @@
-// lane.source.neg_type: negation of a unit value.
-fn h() { }
-fn main() -> i64 { let y = -h(); return 0; }
+// lane.source.neg_type: negation of a value of type u32.
+fn main() -> i64 { let y = -(5 as u32); return y as i64; }

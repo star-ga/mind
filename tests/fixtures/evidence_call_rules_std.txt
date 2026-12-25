@@ -1,0 +1,351 @@
+# A std function is judged by its body, called from the entry or from an import. A body that keeps addresses beside its counts (a push to a Vec, a Map, the growth of a String) is not decided by the rule for memory addresses.
+== s_file | nondeterministic
+-- main.mind
+import std.fs;
+
+pub fn f(p: i64) -> i64 {
+    fs.read_file_native(p, p, 8)
+}
+== s_text | nondeterministic
+-- main.mind
+import std.fs;
+
+pub fn f(p: i64) -> i64 {
+    fs.read_to_string(p)
+}
+== s_text_bare | nondeterministic
+-- main.mind
+import std.fs;
+
+pub fn f(p: i64) -> i64 {
+    read_to_string(p)
+}
+== s_stdin | nondeterministic
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    io.read_stdin_bytes(p, 8)
+}
+== s_args | nondeterministic
+-- main.mind
+import std.cli;
+
+pub fn f(p: i64) -> i64 {
+    let a = cli.args_from_os();
+    p
+}
+== s_file_in_import | nondeterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    w.g(p)
+}
+-- w.mind
+import std.fs;
+
+pub fn g(p: i64) -> i64 {
+    fs.read_file_native(p, p, 8)
+}
+== s_stdin_in_import | nondeterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    w.g(p)
+}
+-- w.mind
+import std.io;
+
+pub fn g(p: i64) -> i64 {
+    io.read_stdin_bytes(p, 8)
+}
+== s_vec | nondeterministic
+-- main.mind
+import std.vec;
+
+pub fn f(p: i64) -> i64 {
+    vec_len(vec_push(vec_new(), p))
+}
+== s_string | nondeterministic
+-- main.mind
+import std.string;
+
+pub fn f(p: i64) -> i64 {
+    string_len(string_push_i64(string_new(), p))
+}
+== s_map | nondeterministic
+-- main.mind
+import std.map;
+
+pub fn f(p: i64) -> i64 {
+    map_get(map_insert(map_new(), p, 2), p)
+}
+== s_sha256 | place
+-- main.mind
+import std.sha256;
+
+pub fn f(p: i64) -> i64 {
+    sha256.sha256(p, 8, p)
+}
+== s_print | deterministic
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    print(p);
+    p
+}
+== s_vec_in_import | nondeterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    w.g(p)
+}
+-- w.mind
+import std.vec;
+
+pub fn g(p: i64) -> i64 {
+    vec_len(vec_push(vec_new(), p))
+}
+== s_sha256_in_import | place
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    w.g(p)
+}
+-- w.mind
+import std.sha256;
+
+pub fn g(p: i64) -> i64 {
+    sha256.sha256(p, 8, p)
+}
+== s_constant_in_import | deterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    w.g(p)
+}
+-- w.mind
+import std.http2_frame;
+
+pub fn g(p: i64) -> i64 {
+    http2_frame.http2_type_ping() + p
+}
+== s_own_name | deterministic
+-- main.mind
+pub fn read_file_native(p: i64) -> i64 {
+    p + 1
+}
+
+pub fn f(p: i64) -> i64 {
+    read_file_native(p)
+}
+
+# The result of a write is read: how much was taken, or an error. Without a reader the write keeps the label.
+== w_drop | place
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    __mind_write(1, p, 8, 0 - 1);
+    p
+}
+== w_drop_if | place
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    if p > 3 {
+        __mind_write(1, p, 8, 0 - 1);
+    }
+    p
+}
+== w_drop_loop | place
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < p {
+        print_bytes(p, 8);
+        i = i + 1;
+    }
+    p
+}
+== w_let_unread | place
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    let n: i64 = __mind_write(1, p, 8, 0 - 1);
+    p
+}
+== w_print_text | deterministic
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    print("a", p);
+    p
+}
+== w_in_import_text | deterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    w.g(p)
+}
+-- w.mind
+pub fn g(p: i64) -> i64 {
+    print("a");
+    return p;
+}
+== w_file_drop | place
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    io.file_write(io.stdout(), p, 8, 0 - 1);
+    p
+}
+== w_in_import_drop | place
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    w.g(p)
+}
+-- w.mind
+pub fn g(p: i64) -> i64 {
+    __mind_write(1, p, 8, 0 - 1);
+    return 1;
+}
+== w_return | nondeterministic
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    return __mind_write(1, p, 8, 0 - 1);
+}
+== w_tail | nondeterministic
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    __mind_write(1, p, 8, 0 - 1)
+}
+== w_tail_if | nondeterministic
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    if p > 3 { __mind_write(1, p, 8, 0 - 1) } else { p }
+}
+== w_cond | nondeterministic
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    if __mind_write(1, p, 8, 0 - 1) < 0 {
+        return 1;
+    }
+    p
+}
+== w_cond_loop | nondeterministic
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    let mut i: i64 = 0;
+    while __mind_write(1, p, 8, 0 - 1) < i {
+        i = i + 1;
+    }
+    p
+}
+== w_branch | nondeterministic
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    let mut n: i64 = 0;
+    if p > 3 {
+        n = __mind_write(1, p, 8, 0 - 1);
+    }
+    n
+}
+== w_carried | nondeterministic
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    let mut n: i64 = 0;
+    while n < p {
+        n = n + __mind_write(1, p, 8, 0 - 1);
+    }
+    n
+}
+== w_stored | nondeterministic
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    let n: i64 = __mind_write(1, p, 8, 0 - 1);
+    __mind_store_i64(p, n);
+    p
+}
+== w_bytes | nondeterministic
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    let n: i64 = print_bytes(p, 8);
+    n
+}
+== w_bytes_q | nondeterministic
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    io.eprint_bytes(p, 8) + 1
+}
+== w_file | nondeterministic
+-- main.mind
+import std.io;
+
+pub fn f(p: i64) -> i64 {
+    let n: i64 = io.file_write(io.stdout(), p, 8, 0 - 1);
+    n
+}
+== w_in_import | nondeterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    w.g(p)
+}
+-- w.mind
+pub fn g(p: i64) -> i64 {
+    return __mind_write(1, p, 8, 0 - 1) + 1;
+}
+== w_passed | nondeterministic
+-- main.mind
+fn g(n: i64) -> i64 {
+    return 0;
+}
+
+pub fn f(p: i64) -> i64 {
+    g(__mind_write(1, p, 8, 0 - 1));
+    p
+}
+== s_extern | nondeterministic
+-- main.mind
+import std.io;
+
+pub fn f() -> i64 {
+    return io_isatty(stdout());
+}

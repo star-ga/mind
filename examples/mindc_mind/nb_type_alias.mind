@@ -18,9 +18,9 @@ import nb_parse_skip;
 // A growing table (nb_table.mind). Row: [0..1] name span, [2..3] target span,
 // [4] state, [5] width code. A count of -1 marks a table that refuses the module.
 pub fn alias_alloc() -> i64 {
-    nbtb_new(6, 256, 1)
+    nbtb_new(6, 256, 2)
 }
-// The extra word of the handle: the struct table of the module when the pass over the
+// The first extra word of the handle: the struct table of the module when the pass over the
 // functions serves the native emitter (nb_value_width.mind), 0 when it serves the note.
 pub fn alias_srt(t: i64) -> i64 {
     __mind_load_i64(t + nbtb_head())
@@ -28,6 +28,15 @@ pub fn alias_srt(t: i64) -> i64 {
 pub fn alias_set_srt(t: i64, srt: i64) -> i64 {
     __mind_store_i64(t + nbtb_head(), srt);
     srt
+}
+// The second extra word: the foreign table of the image, 0 for none. It gives the result of a
+// C function its type (nbx_result_type.mind).
+pub fn alias_extern(t: i64) -> i64 {
+    __mind_load_i64(t + nbtb_head() + 8)
+}
+pub fn alias_set_extern(t: i64, xt: i64) -> i64 {
+    __mind_store_i64(t + nbtb_head() + 8, xt);
+    xt
 }
 pub fn alias_count(t: i64) -> i64 {
     nbtb_count(t)

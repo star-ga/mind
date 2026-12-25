@@ -79,11 +79,17 @@ fn a_field_of_a_local_does_not_become_a_variant_of_an_imported_enum() {
         assert_eq!(code, Some(0), "{command:?}: {text}");
         program_is_right("after");
         assert_eq!(std::fs::read_to_string(&main).expect("read"), want);
-        // Control: the joined form is another program, so the checks above can fail.
+        // The local stands before the enum of the other module, so the joined form is the same
+        // program.
         std::fs::write(&main, want.replace(" .x", ".x")).expect("write");
-        let (code, text) = mindc(&dir, &["check", "--no-fmt", "--no-lint"]);
-        assert_eq!(code, Some(1), "the enum is not visible: {text}");
-        assert!(text.contains("E2002"), "{text}");
+        program_is_right("joined");
+        // Control: with another value in one field the check of the result fails.
+        std::fs::write(&main, want.replace("color .x = 2;", "color .x = 3;")).expect("write");
+        assert_eq!(
+            mindc(&dir, &["test"]).0,
+            Some(1),
+            "{command:?}: the control"
+        );
     }
 }
 

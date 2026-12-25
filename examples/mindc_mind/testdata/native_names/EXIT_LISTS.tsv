@@ -1,0 +1,16 @@
+# The list of a `break` or a `continue` in the mic@3 of the self-host compiler (nb_exit_scope.mind), read by full_strtab_smoke.py.
+# One row: name, program with one exit. An `@` stands in front of a name where the hiding variable is meant; it is no part of the program.
+# The rule: hiding changes no value of another variable. So the program lists the same value ids as the program in which the hiding variable
+# has a name of its own. The loop carries the hidden variable in each row, so a list with the id of the inner one is wrong.
+break	fn main() -> i64 { let mut x: i64 = 5; let mut i: i64 = 0; while i < 4 { i = i + 1; x = x + 1; let @x: i64 = 50; if i == 3 { break; } } return x; }
+continue	fn main() -> i64 { let mut x: i64 = 5; let mut i: i64 = 0; while i < 4 { i = i + 1; x = x + 1; let @x: i64 = 50; if @x == 50 { continue; } } return x; }
+one_of_two	fn main() -> i64 { let mut x: i64 = 1; let mut y: i64 = 2; let mut i: i64 = 0; while i < 5 { i = i + 1; x = x + i; y = y + x; let @x: i64 = 100; y = y + @x; if i == 2 { break; } } return x * 10 + y; }
+inner_loop	fn main() -> i64 { let mut x: i64 = 1; let mut s: i64 = 0; let mut i: i64 = 0; while i < 3 { i = i + 1; x = x + 1; let mut x: i64 = 10; let mut j: i64 = 0; while j < 5 { j = j + 1; x = x + j; let @x: i64 = 70; if j == 2 { break; } } s = s + x; } return s + x; }
+inner_set	fn main() -> i64 { let mut x: i64 = 3; let mut i: i64 = 0; while i < 4 { i = i + 1; x = x + 1; let mut @x: i64 = 20; @x = @x + i; if @x > 21 { break; } } return x; }
+set_in_branch	fn main() -> i64 { let mut x: i64 = 3; let mut i: i64 = 0; while i < 4 { i = i + 1; x = x + 1; let mut @x: i64 = 20; if i == 2 { @x = @x + 1; break; } } return x; }
+direct	fn main() -> i64 { let mut x: i64 = 1; let mut s: i64 = 0; let mut i: i64 = 0; while i < 4 { i = i + 1; x = x + 1; let @x: i64 = 9; s = s + @x; break; } return x * 10 + s; }
+twice	fn main() -> i64 { let mut x: i64 = 5; let mut i: i64 = 0; while i < 4 { i = i + 1; x = x + 1; let @x: i64 = 50; let @x: i64 = @x + 1; if i == 2 { break; } } return x; }
+else	fn main() -> i64 { let mut x: i64 = 1; let mut y: i64 = 0; let mut i: i64 = 0; while i < 9 { i = i + 1; x = x + 2; let @x: i64 = 40; if i < 3 { y = y + 1; } else { break; } } return x * 10 + y; }
+range_break	fn main() -> i64 { let mut s: i64 = 2; for i in 0..5 { s = s + i; let @s: i64 = 60; if i == 3 { break; } } return s; }
+range_continue	fn main() -> i64 { let mut s: i64 = 2; for i in 0..4 { s = s + i; let @s: i64 = 60; if @s == 60 { continue; } } return s; }
+name_in_front_of_a_longer_one	fn main() -> i64 { let mut xa: i64 = 1; let mut x: i64 = 5; let mut i: i64 = 0; while i < 4 { i = i + 1; x = x + 1; xa = xa + x; let @x: i64 = 50; if i == 3 { break; } } return x + xa; }

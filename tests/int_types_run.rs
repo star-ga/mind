@@ -24,6 +24,8 @@
 ))]
 
 mod common;
+#[path = "int_types_run/foreign.rs"]
+mod foreign;
 #[path = "int_types_run/members.rs"]
 mod members;
 #[path = "int_types_run/scopes.rs"]

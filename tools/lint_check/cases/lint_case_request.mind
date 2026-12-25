@@ -168,7 +168,7 @@ fn lint_case_print() -> i64 {
         let message: i64 = lint_find_add(list, rule, __mind_load_i64(lint_path_at(lint_at(got, i + 1))), 0);
         let _m: i64 = lint_add_bytes(message, lint_path_at(lint_at(got, i + 4)), lint_len(lint_at(got, i + 4)));
         let d: i64 = lint_at(list, 0);
-        __mind_store_i64(d + 16, 2);
+        __mind_store_i64(d + 16, lint_find_default(rule));
         let src: i64 = lint_path_at(lint_at(sent, 2 + file * 2));
         let _f: i64 = lint_out_finding(o, 0, __mind_load_i64(lint_at(files, file)), c, src, d);
         i = i + 7;

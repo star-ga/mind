@@ -131,6 +131,11 @@ fn cdylib_has_no_undefined_mind_symbols() {
         "memset",
         "realloc",
         "calloc",
+        // The size that the C library gave a block (runtime-support/mind_alloc_guard.h),
+        // on Linux and on macOS: `__mind_alloc` clears all of it, so that the part
+        // `__mind_realloc` adds is zero. Same libc heap class as the names above.
+        "malloc_usable_size",
+        "malloc_size",
         "read",
         "write",
         "pread",

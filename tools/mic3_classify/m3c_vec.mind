@@ -1,0 +1,46 @@
+// tools/mic3_classify/m3c_vec.mind — every built-in vector, and how many there are.
+
+import m3c_self;
+import m3c_vec_name;
+import m3c_vec_rulea;
+import m3c_vec_ruleb;
+import m3c_vec_rulec;
+import m3c_vec_ruled;
+import m3c_vec_mix;
+import m3c_vec_reach;
+import m3c_vec_text;
+import m3c_vec_world;
+import m3c_vec_addra;
+import m3c_vec_addrb;
+import m3c_vec_joint;
+import m3c_vec_place;
+import m3c_vec_open;
+import m3c_vec_origin;
+import m3c_vec_repair;
+
+pub fn m3c_vectors() -> i64 {
+    return 2281;
+}
+
+pub fn m3c_all_vectors(t: i64) -> i64 {
+    m3c_table(t);
+    m3c_role_table(t);
+    m3c_reports(t);
+    m3c_vec_names(t);
+    m3c_vec_ruleas(t);
+    m3c_vec_rulebs(t);
+    m3c_vec_rulecs(t);
+    m3c_vec_ruleds(t);
+    m3c_vec_mixs(t);
+    m3c_vec_reachs(t);
+    m3c_vec_texts(t);
+    m3c_vec_worlds(t);
+    m3c_vec_addras(t);
+    m3c_vec_addrbs(t);
+    m3c_vec_joints(t);
+    m3c_vec_places(t);
+    m3c_vec_opens(t);
+    m3c_vec_origins(t);
+    m3c_vec_repairs(t);
+    return 0;
+}

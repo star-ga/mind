@@ -10,7 +10,8 @@
 //! written order, and it runs only when no arm above it is taken.
 
 use super::assigned::{self, Of};
-use super::{Names, Order, truth};
+use super::truth::truth;
+use super::{Names, Order};
 use crate::ast::{Literal, MatchArm, Node, Pattern};
 
 fn arm(pattern: &Pattern, guard: Option<Node>, body: Node) -> MatchArm {

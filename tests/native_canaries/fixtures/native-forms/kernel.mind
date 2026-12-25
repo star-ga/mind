@@ -89,6 +89,10 @@ pub fn fm_process(argc: i64, zero: i64) -> i64 {
     let cell: i64 = __mind_alloc(8);
     __mind_store_i64(cell, 72057594037927937 + zero);
     let sent: i64 = __mind_write(1, cell, 8, 0 - 1);
-    let end: i64 = __mind_argv(argc);
+    let end: i64 = if __mind_argv(argc - 1) == 0 {
+        1
+    } else {
+        0
+    };
     ((sent * 10 + argc) * 10 + __mind_argc()) * 10 + end
 }

@@ -63,8 +63,8 @@ fn item_owner(item: &Node) -> Option<&str> {
     }
 }
 
-/// The owner the merge names the entry module's own items for, if any.
-fn entry_owner() -> Option<String> {
+/// The module that is read, and the owner the merge names the entry module's own items for.
+pub(super) fn entry_owner() -> Option<String> {
     #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
     return crate::qualified_enums::current_module_path();
     #[cfg(not(any(feature = "cross-module-imports", feature = "std-surface")))]
@@ -76,9 +76,7 @@ fn entry_owner() -> Option<String> {
 pub(super) fn partition(module: &Module) -> Vec<Segment<'_>> {
     let entry = entry_owner();
     let place = |item: &Node| -> Option<Origin> {
-        if let Node::FnDef(fd, _) = item
-            && forwarder_target(fd).is_some()
-        {
+        if matches!(item, Node::FnDef(fd, _) if forwarder_target(fd).is_some()) {
             return None;
         }
         Some(match item_owner(item) {
@@ -237,6 +235,7 @@ pub(super) fn std_facts(name: &str) -> Option<Contradicted> {
         let (_, _, _, decls) = fixpoint(decls, &ordinals, &[ast.items.as_slice()]);
         let mut facts = decls.contradicted;
         facts.locals.clear();
+        facts.moved.clear();
         facts
     });
     FACTS.with(|f| f.borrow_mut().insert(name.to_string(), computed.clone()));
@@ -340,6 +339,10 @@ pub fn lower_seeded_reference(
 /// Report one refused comparison: kept and listed in the seeded reference
 /// mode when `Untyped`, else through the check-time refusal sink.
 pub(super) fn report_refused(refused: &Refused) {
+    // A warning refuses nothing: the check prints it, and lowering has no place for it.
+    if refused.warns() && !crate::type_checker::lowering_refusals::is_collecting() {
+        return;
+    }
     if refused.kind == RefusedKind::Untyped {
         let kept = KEPT.with(|k| match k.borrow_mut().as_mut() {
             Some(list) => {

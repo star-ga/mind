@@ -1,0 +1,104 @@
+# Copyright 2026 STARGA Inc.
+# Licensed under the Apache License, Version 2.0.
+name: mic3-classify
+description: "Build tools/mic3_classify on both back ends, run its vectors, pin its name table, and compare its labels with mindc."
+# The tool stands on the modules of tools/mic3_reader, so the two folders are built as one copy outside the repository.
+# VECTORS is the exact count, so a lost or skipped vector is red.
+# The name table must be that of the compiler in both directions: `--names` prints each name with its facts (1 row, 2 pure,
+# 4 world, 8 bare builtin, 32 builtin without a strict result, 16384 a name that the compiler can not vouch for; the other bits belong to the vectors and the self-test) and the argument count
+# that tools/mic3_reader has for it. The same lines come from src/intrinsics.rs and src/ir/fp_mode.rs, and the names of
+# m3r_calls.mind must be exactly those with a count.
+# The callees that the address rule knows, and the role of each argument, must be those of src/ir/evidence/address_roles.txt in both
+# directions: `--roles` prints them.
+# A closed name (512) needs no body in a module because the compiler gives it: the closed names must be exactly the pure
+# `__mind_` names that runtime-support/ defines, that classify_intrinsic expands or that the native back end has a row for,
+# without the four whose result depends on the process.
+# The comparison takes the evidence artifact of each program of tests/lang_conformance: fp_mode and scope must be those of
+# `mindc verify --json`. The wanted determinism does not come from the tool: it is that of `mindc verify --json`, and
+# not_proven in the place of deterministic when the MLIR text of the program names a function without a body that the
+# runtime does not define (rule 12 in m3c_classify.mind); argv, open and read count as such, argv(0) too, and the three print
+# names do not, because `evidence_chain.origins` states `runtime` for them. A read or write of memory at a place that is not
+# decided is not_proven in both (rule 13). The tool checks that list against the calls of the body, and says so.
+# mindc stores the label nondeterministic for what it does not prove, and both sides repeat that word; so such a file is asked
+# with the label deterministic when mindc verify answers not_proven to it. A program without MLIR text has no wanted determinism; NOTEXT is the most of them.
+# FLOOR, LOOSE, OUTSIDE (a call without a body), OPEN (of those: not_proven), PLACE (not_proven with no such call) and WHOLE (deterministic) are floors on
+# what was compared, so an empty run is red.
+runs:
+  using: composite
+  steps:
+    - shell: bash -e {0}
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        VECTORS=2281; FLOOR=200; LOOSE=1; OUTSIDE=7; OPEN=3; PLACE=2; WHOLE=190; NOTEXT=3
+        M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mic3-classify"
+        rm -rf "$W"; mkdir -p "$W/src"; cp tools/mic3_reader/* "$W/src"; cp tools/mic3_classify/* "$W/src"
+        for b in native mlir; do
+          ( cd "$W/src" && "$M" build --backend "$b" --release --emit=binary --out="$W/$b" ) > "$W/$b.log" 2>&1 || { cat "$W/$b.log"; echo "::error::mic3_classify does not build with --backend $b"; exit 1; }
+          "$W/$b" --selftest > "$W/$b.out" || { cat "$W/$b.out"; echo "::error::mic3_classify --selftest failed on $b"; exit 1; }
+          grep -qx "vectors: $VECTORS" "$W/$b.out" && grep -qx "failed: 0" "$W/$b.out" || { cat "$W/$b.out"; echo "::error::$b did not run exactly $VECTORS vectors"; exit 1; }
+        done
+        ( cd "$W/src" && "$M" test m3c_test.mind ) > "$W/test.log" 2>&1 || { cat "$W/test.log"; echo "::error::mindc test tools/mic3_classify failed"; exit 1; }
+        grep -q '^test result: ok\. 2 passed; 0 failed;' "$W/test.log" || { cat "$W/test.log"; echo "::error::mindc test did not pass exactly 2 tests"; exit 1; }
+        perl -0777 -ne '
+          s{//[^\n]*}{}g; my %n = (NO => 0, ONE => 1, TWO => 2, THREE => 3, FOUR => 4, FIVE => 5, SIX => 6);
+          if (/STD_SURFACE_INTRINSICS: &\[IntrinsicSpec\] = &\[(.*?)\n\];/s) {
+            my $t = $1; my $rows = 0; my $row = sub { my ($name, $count, $det) = @_; $rows++; return if $name eq "byte"; $n{all}++; return if $name eq "byte"; $f{$name} |= $det eq "World" ? 5 : $det eq "Open" ? 16387 : 3; $c{$name} = $count if $name =~ /^__mind_/; };
+            $row->($1, $2, $3) while $t =~ /::legacy\(\s*"(\w+)",\s*(\d+),\s*Det::(\w+)/g;
+            while ($t =~ /::frozen_\w+\(\s*"(\w+)",\s*"\w+",\s*([A-Z]+)_I64([^;]*?)\)(?=,\s)/g) { my ($name, $count, $rest) = ($1, $n{$2}, $3); $row->($name, $count, $rest =~ /IntrinsicEffect::(Argv|OpenReadOnly|FdRead)\b/ ? "Open" : "Pure"); }
+            $row->($1, $2, $3) while $t =~ /physical_name: "(\w+)",\s*arity: (\d+),\s*det: Det::(\w+)/g;
+            my $all = () = $t =~ /IntrinsicSpec(::|\s*\{)/g; die "a row of the intrinsic table was not read\n" if $all != $rows;
+          }
+          my %l = (UNREGISTERED_WORLD_INTRINSICS => 4, UNREGISTERED_PURE_INTRINSICS => 2, NONDETERMINISTIC_BUILTINS => 8, NONSTRICT_BARE_BUILTINS => 32);
+          for my $k (keys %l) { if (/const $k: &\[&str\] = &\[(.*?)\];/s) { my $t = $1; $seen{$k} = 1; $f{$1} |= $l{$k} while $t =~ /"(\w+)"/g; } }
+          END { die "a list of the compiler was not found\n" if keys %seen != 4; printf "%s %d %s\n", $_, $f{$_}, $c{$_} // "-" for keys %f; }
+        ' src/intrinsics.rs src/ir/fp_mode.rs | LC_ALL=C sort > "$W/names.host"
+        for b in native mlir; do "$W/$b" --names | perl -ane 'my $k = ($F[1] & 47) | ($F[1] & 22528 ? 16384 : 0); printf "%s %d %s\n", $F[0], $k, $F[2] if $k' | LC_ALL=C sort > "$W/names.$b"; diff "$W/names.host" "$W/names.$b" || { echo "::error::the name table ($b) is not that of the compiler"; exit 1; }; done
+        perl -ane 'next if /^#/ || !@F; my $r = shift @F; $r =~ s/-$//; print map { "$_ $r\n" } @F' src/ir/evidence/address_roles.txt | LC_ALL=C sort > "$W/roles.host"
+        [ "$(wc -l < "$W/roles.host")" -ge 90 ] || { echo "::error::the roles of the compiler were not read"; exit 1; }
+        for b in native mlir; do "$W/$b" --roles | diff "$W/roles.host" - || { echo "::error::the roles ($b) are not those of the compiler"; exit 1; }; done
+        perl -ne 'print "__mind_$1\n" if /^\s*"(conv_\w+)" => IntrinsicKind::/' src/mlir/lowering.rs | LC_ALL=C sort > "$W/conv.host"
+        [ "$(wc -l < "$W/conv.host")" = 10 ] || { cat "$W/conv.host"; echo "::error::the conversions of the compiler were not read"; exit 1; }
+        for b in native mlir; do "$W/$b" --names | perl -ane 'print "$F[0]\n" if $F[1] & 1024' | LC_ALL=C sort | diff "$W/conv.host" - || { echo "::error::the conversions ($b) are not those of the compiler"; exit 1; }; done
+        perl -ne 'print "$1\n" if /^MIND_EXPORT\s.*?\b(__mind_\w+)\s*\(/' runtime-support/*.[ch] | grep -vxE '__mind_(argv|open|read|blas_matmul_mm_i8_mt_v)' | LC_ALL=C sort -u > "$W/given"
+        printf '%s\n' print_bytes printI64 printNewline | LC_ALL=C sort -u "$W/given" - > "$W/known"
+        { cat "$W/given"; perl -ne 'print "__mind_$1\n" if /^\s*"(\w+)" => IntrinsicKind::/' src/mlir/lowering.rs; perl -ne 'print "$1\n" while /"(__mind_\w+)"/g' src/ir/native_lane_profile/types.rs; } | grep -vxE '__mind_(argv|open|read|blas_matmul_mm_i8_mt_v)' | LC_ALL=C sort -u > "$W/bodies"
+        perl -ane 'print "$F[0]\n" if $F[1] & 2 && !($F[1] & 16384) && $F[0] =~ /^__mind_/' "$W/names.host" | LC_ALL=C comm -12 - "$W/bodies" > "$W/closed.host"
+        [ "$(wc -l < "$W/closed.host")" -ge 75 ] || { echo "::error::the bodies of the compiler were not read"; exit 1; }
+        for b in native mlir; do "$W/$b" --names | perl -ane 'print "$F[0]\n" if $F[1] & 512' | LC_ALL=C sort | diff "$W/closed.host" - || { echo "::error::the closed names ($b) are not those with a body in the compiler"; exit 1; }; done
+        perl -0777 -ne 'while (/m3r_listed\(p, n, "([^"]*)"\)/g) { print "__mind_$_\n" for split / /, $1 }' tools/mic3_reader/m3r_calls.mind | LC_ALL=C sort > "$W/counts.reader"
+        grep -v ' -$' "$W/names.native" | cut -d' ' -f1 | diff "$W/counts.reader" - || { echo "::error::tools/mic3_reader and tools/mic3_classify do not know the same intrinsics"; exit 1; }
+        [ "$(wc -l < "$W/counts.reader")" -ge 130 ] || { echo "::error::too few intrinsics were compared"; exit 1; }
+        same=0; loose=0; outside=0; open=0; place=0; whole=0; notext=0
+        # The corpus has no program with a relaxed label: a `log` of a whole number is refused there, and here is one of a float.
+        printf 'fn main() -> i64 {\n    let x = log(8.0);\n    return x as i64;\n}\n' > "$W/log.mind"
+        while IFS= read -r p; do
+          rm -f "$W/a.mic3"; "$M" "$p" --allow-nondeterministic --emit-evidence "$W/a.mic3" > /dev/null 2>&1 || continue
+          [ -s "$W/a.mic3" ] || continue
+          "$M" verify "$W/a.mic3" --json > "$W/host.json" 2> /dev/null || continue
+          if grep -q '"determinism":"nondeterministic"' "$W/host.json"; then
+            perl -0777 -pe 's/(evidence_chain\.determinism\x00)\x10nondeterministic/$1\x0ddeterministic/' "$W/a.mic3" > "$W/b.mic3"
+            if "$M" verify "$W/b.mic3" --json > "$W/b.json" 2> /dev/null && grep -q '"determinism":"not_proven"' "$W/b.json"; then mv "$W/b.mic3" "$W/a.mic3"; mv "$W/b.json" "$W/host.json"; fi
+          fi
+          { grep -oE '"(determinism|fp_mode|scope)":"[a-z_]+"' "$W/host.json" || true; } | sed 's/"//g; s/:/: /' | LC_ALL=C sort > "$W/host.txt"
+          [ "$(wc -l < "$W/host.txt")" = 3 ] || { cat "$W/host.json"; echo "::error::$p: mindc verify --json did not give three labels"; exit 1; }
+          keys='determinism|fp_mode|scope'
+          if "$M" "$p" --allow-nondeterministic --emit-mlir > "$W/a.mlir" 2> /dev/null; then
+            perl -ne 'print "$1\n" if /\bfunc\.func private \@([\w.\$]+)/ || (!/\{\s*$/ && /^\s*llvm\.func \@([\w.\$]+)\(/) || /\bllvm\.intr\.(sqrt)\b/' "$W/a.mlir" | LC_ALL=C sort -u | LC_ALL=C comm -23 - "$W/known" > "$W/far"
+            if [ -s "$W/far" ]; then outside=$((outside + 1)); sed -i 's/^determinism: deterministic$/determinism: not_proven/' "$W/host.txt"; if grep -qx 'determinism: not_proven' "$W/host.txt"; then open=$((open + 1)); fi
+            elif grep -qx 'determinism: not_proven' "$W/host.txt"; then place=$((place + 1)); fi
+          else notext=$((notext + 1)); keys='fp_mode|scope'; fi
+          grep -E "^($keys): " "$W/host.txt" > "$W/want.txt"
+          for b in native mlir; do
+            r=0; "$W/$b" "$W/a.mic3" > "$W/mind.out" || r=$?
+            sed -n 's/^reported_\(determinism\): /\1: /p; /^fp_mode: /p; /^scope: /p' "$W/mind.out" | grep -E "^($keys): " | LC_ALL=C sort > "$W/mind.txt" || true
+            o=0; if grep -qa evidence_chain.origins "$W/a.mic3"; then o=1; fi
+            [ "$(grep -cx 'origins: checked against the calls of the body' "$W/mind.out" || true)" = "$o" ] || { cat "$W/mind.out"; echo "::error::$p: mic3_classify ($b) does not say that the list of origins was checked"; exit 1; }
+            [ "$r" = 0 ] && diff "$W/want.txt" "$W/mind.txt" || { cat "$W/mind.out"; echo "::error::$p: mic3_classify ($b), exit $r, does not give the wanted labels"; exit 1; }
+          done
+          same=$((same + 1)); if grep -qx 'fp_mode: relaxed' "$W/want.txt"; then loose=$((loose + 1)); fi
+          if grep -qx 'determinism: deterministic' "$W/want.txt"; then whole=$((whole + 1)); fi
+        done < <(find tests/lang_conformance -name '*.mind' | sort; echo "$W/log.mind")
+        [ "$notext" -le "$NOTEXT" ] || { echo "::error::$notext programs have no MLIR text, want at most $NOTEXT"; exit 1; }
+        [ "$same" -ge "$FLOOR" ] && [ "$loose" -ge "$LOOSE" ] && [ "$outside" -ge "$OUTSIDE" ] && [ "$open" -ge "$OPEN" ] && [ "$place" -ge "$PLACE" ] && [ "$whole" -ge "$WHOLE" ] || { echo "::error::compared $same artifacts ($loose relaxed, $outside with a call outside, $open of them not proven, $place not proven for a place, $whole deterministic), want at least $FLOOR ($LOOSE, $OUTSIDE, $OPEN, $PLACE, $WHOLE)"; exit 1; }
+        echo "mic3_classify: $VECTORS vectors on native, MLIR and mindc test; $(wc -l < "$W/names.host") names equal to the compiler, $(wc -l < "$W/closed.host") closed; $same artifacts have the wanted labels, $loose of them relaxed, $outside with a call outside, $open of them not proven, $place not proven for a place, $whole deterministic, $notext without MLIR text"

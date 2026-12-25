@@ -18,6 +18,8 @@
 //   offset  8: len  (i64)
 //   offset 16: cap  (i64)
 
+import std.arena;
+
 // ---------------------------------------------------------------------------
 // POSIX constants
 // ---------------------------------------------------------------------------
@@ -229,7 +231,7 @@ pub fn dir_vec_len(v: i64) -> i64 {
 }
 
 pub fn dir_vec_get(v: i64, i: i64) -> i64 {
-    __mind_load_i64(__mind_load_i64(v + 0) + i * 8)
+    __mind_load_i64(__mind_load_i64(v + 0) + std_bounds_index(i, dir_vec_len(v)) * 8)
 }
 
 // ---------------------------------------------------------------------------
@@ -333,8 +335,12 @@ pub fn read_file_native(path_addr: i64, buf_addr: i64, cap: i64) -> i64 {
 }
 
 // write_string — write buf_len bytes at buf_addr to path (create or truncate).
-// Returns 1 on success, 0 on error.
+// Returns 1 on success, 0 on error. A buf_len below 0 is an error: the file is
+// not opened, so it keeps its bytes.
 pub fn write_string(path_addr: i64, buf_addr: i64, buf_len: i64) -> i64 {
+    if buf_len < 0 {
+        return 0;
+    }
     let flags: i64 = o_wronly() + o_creat() + o_trunc();
     let fd: i64 = open(path_addr as *const u8, flags as i32, 420) as i64;
     if fd < 0 {
@@ -354,7 +360,11 @@ pub fn write_string(path_addr: i64, buf_addr: i64, buf_len: i64) -> i64 {
 // never truncated or rewritten. Every write lands at the current end of file
 // (O_APPEND), so an append-only log needs no read-modify-write or temp file.
 // Returns 1 when all buf_len bytes were written, 0 on any error or short write.
+// A buf_len below 0 is an error: the file is not opened.
 pub fn append_string(path_addr: i64, buf_addr: i64, buf_len: i64) -> i64 {
+    if buf_len < 0 {
+        return 0;
+    }
     let flags: i64 = o_wronly() + o_creat() + o_append();
     let fd: i64 = open(path_addr as *const u8, flags as i32, 420) as i64;
     if fd < 0 {

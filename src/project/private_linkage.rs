@@ -32,6 +32,11 @@
 //!   reference can be meant for this module's copy. A module that defines the
 //!   name resolves its own uses to its own definition.
 //!
+//! A bare call that means std is no reference to a private fn of its name (`meant::bind`).
+//!
+//! Where the calls of a clashing name from outside are all written with their module, the
+//! functions that none of them means yield too ([`meant`]).
+//!
 //! A build that links std substrate modules ([`plan_with_std`]) extends the
 //! rule in the direction that keeps the program's own symbols as they were:
 //!
@@ -45,11 +50,10 @@
 //!   definition std was built against. A std module that is imported but never
 //!   pulled constrains nothing.
 //!
-//! A name a native (C) object of the build calls is called from outside the
-//! `.mind` sources, so it is never made internal. A shared library also keeps
-//! its exported surface global: the manifest's `[exports] c_abi` names and each
-//! module's own `export { … }` list. An executable has no such surface, so
-//! there those lists change nothing.
+//! A name that a native (C) object of the build calls is never made internal. A
+//! shared library also keeps its exported surface global: the manifest's
+//! `[exports] c_abi` names and each module's own `export { … }` list. An
+//! executable has no such surface, so there those lists change nothing.
 //!
 //! The attribute is `llvm.linkage = #llvm.linkage<internal>` on the
 //! `func.func` definition; `func.func private` alone does not change the
@@ -61,11 +65,13 @@ use std::path::{Path, PathBuf};
 
 use crate::ast::{Module, Node};
 
+#[path = "../unmeant_fns.rs"]
+mod meant;
+
 /// The function names, per source, that get internal linkage.
 pub(crate) type LinkagePlan = BTreeMap<PathBuf, BTreeSet<String>>;
 
-/// What a build's link exposes, and what its native objects call, beyond its
-/// `.mind` sources.
+/// What a build's link exposes, and what its native objects call, beyond its `.mind` sources.
 pub(crate) struct LinkSurface<'a> {
     /// `Some(c_abi)` for a shared library, whose exported surface (these names
     /// and each module's `export { … }` list) stays global; `None` for an
@@ -79,7 +85,6 @@ pub(crate) struct LinkSurface<'a> {
 }
 
 static NO_NAMES: BTreeSet<String> = BTreeSet::new();
-
 /// Holds the MIND symbol namespace of one executable build; see
 /// [`LinkSurface::linked`].
 #[cfg(feature = "mlir-build")]
@@ -137,9 +142,8 @@ impl<'a> LinkSurface<'a> {
 
 /// One parsed module's top-level fn definitions and the names it calls.
 struct ModuleNames {
-    /// `(name, is_candidate)`: a candidate is non-`pub`, not `main`, and carries
-    /// no attribute but `#[test]` (another attribute may export it; a test fn is
-    /// run by `mindc test`'s evaluator, never referenced by symbol).
+    /// `(name, is_candidate)`: a candidate is non-`pub`, not `main`, with no attribute but
+    /// `#[test]`, `#[deterministic]` and `#[q16]`, which export nothing (another one may).
     defs: Vec<(String, bool)>,
     defined: BTreeSet<String>,
     /// Call and method-call targets. Plain identifiers are not counted: there
@@ -147,8 +151,12 @@ struct ModuleNames {
     /// local or a constant, and a std module's local `n` says nothing about a
     /// program fn named `n`.
     referenced: BTreeSet<String>,
+    /// The names of `referenced` whose bare calls mean std and no private fn of another module
+    /// (`link_names::hides_private`), and that no call or import names with a module.
+    of_std: BTreeSet<String>,
     /// Names in the module's own `export { … }` list.
     exported: BTreeSet<String>,
+    calls: meant::Calls,
 }
 
 fn module_names(module: &Module) -> ModuleNames {
@@ -156,29 +164,53 @@ fn module_names(module: &Module) -> ModuleNames {
         defs: Vec::new(),
         defined: BTreeSet::new(),
         referenced: BTreeSet::new(),
+        of_std: BTreeSet::new(),
         exported: BTreeSet::new(),
+        calls: meant::Calls::of(module),
     };
+    // The parser folds `m.f()` to `f` and keeps the span of each such call.
+    let qualifiers = module.spelling.call_qualifiers.iter();
+    let qualified: BTreeSet<usize> = qualifiers.map(|(span, _)| span.start()).collect();
+    let (mut named, mut imports) = (BTreeSet::new(), BTreeSet::new());
     collect_defs(&module.items, &mut names);
     for item in &module.items {
         crate::type_checker::nerve_walk::walk(item, &mut |node| match node {
-            Node::Call { callee, .. } => {
+            Node::Call { callee, span, .. } => {
                 names.referenced.insert(callee.clone());
+                if qualified.contains(&span.start()) {
+                    named.insert(callee.clone());
+                }
                 // A path call (`m::f`) keeps its qualifier in the callee; count
                 // the bare name too, so a reference is never missed.
                 if let Some(last) = callee.rsplit([':', '.']).next() {
                     if last.len() < callee.len() {
                         names.referenced.insert(last.to_string());
+                        named.insert(last.to_string());
                     }
                 }
             }
             Node::MethodCall { method, .. } => {
                 names.referenced.insert(method.clone());
+                named.insert(method.clone());
+            }
+            Node::Import { path, .. } => {
+                named.extend(path.last().cloned());
+                imports.extend([path.join("."), path[..path.len().max(1) - 1].join(".")]);
             }
             Node::Export { names: list, .. } => names.exported.extend(list.iter().cloned()),
             _ => {}
         });
     }
+    let imported = |std: &str| imports.contains(std);
+    let of_std = names.referenced.difference(&named);
+    let of_std = of_std.filter(|name| super::link_names::hides_private(name, imported));
+    names.of_std = of_std.cloned().collect();
     names
+}
+
+/// Is `attr` one of those that export nothing?
+fn exports_nothing(attr: &str) -> bool {
+    matches!(attr, "test" | "deterministic" | "q16")
 }
 
 /// Top-level fn definitions, including those inside `module NAME { … }`
@@ -189,7 +221,7 @@ fn collect_defs(items: &[Node], names: &mut ModuleNames) {
             Node::FnDef(fd, _) => {
                 let candidate = !fd.is_pub
                     && fd.name != "main"
-                    && fd.attrs.iter().all(|attr| attr.name == "test");
+                    && fd.attrs.iter().all(|a| exports_nothing(&a.name));
                 names.defs.push((fd.name.clone(), candidate));
                 names.defined.insert(fd.name.clone());
             }
@@ -275,7 +307,7 @@ pub(crate) fn plan_with_std<'a>(
         .filter_map(|(path, text, is_std)| {
             crate::parser::parse(text).ok().map(|m| Unit {
                 key: path.to_path_buf(),
-                names: module_names(&m),
+                names: meant::bind(module_names(&m), &m, path, is_std),
                 is_std,
             })
         })
@@ -317,7 +349,8 @@ pub(crate) fn plan_with_std<'a>(
                 continue;
             }
             let foreign = index.foreign(name);
-            if foreign.iter().any(|&j| !units[j].is_std) {
+            let meant = |j: usize| !units[j].is_std && !units[j].names.of_std.contains(name);
+            if foreign.iter().any(|&j| meant(j)) {
                 // Another program module calls it: that call may mean this one.
                 continue;
             }
@@ -336,6 +369,7 @@ pub(crate) fn plan_with_std<'a>(
         }
     }
     plan.append(&mut program_plan);
+    meant::yield_unmeant(&units, &index, link, &mut plan);
     plan
 }
 
@@ -402,7 +436,7 @@ pub(crate) fn native_undefined(objs: &[PathBuf]) -> Option<BTreeSet<String>> {
     if objs.is_empty() {
         return Some(names);
     }
-    let out = std::process::Command::new("nm")
+    let out = super::child_env::command("nm")
         .args(["-P", "-u"])
         .args(objs)
         .output()
@@ -439,20 +473,19 @@ pub(crate) fn install(names: Option<&BTreeSet<String>>) -> LinkageGuard {
 }
 
 /// Mark the installed names' `func.func` definitions in `mlir` internal.
-/// Everything else, and every line when nothing is installed, is unchanged.
+/// Everything else, and every line when nothing is installed, is unchanged. The
+/// contested symbols of a std module then get their link names (`link_names`).
 pub(crate) fn apply(mlir: &str) -> String {
-    CURRENT.with(|c| {
-        let names = c.borrow();
-        if names.is_empty() {
-            return mlir.to_string();
-        }
-        mark_internal(mlir, &names)
-    })
+    let marked = CURRENT.with(|c| mark_internal(mlir, &c.borrow()));
+    super::link_names::std_objects_yield(marked)
 }
 
 const INTERNAL: &str = "llvm.linkage = #llvm.linkage<internal>";
 
 fn mark_internal(mlir: &str, names: &BTreeSet<String>) -> String {
+    if names.is_empty() {
+        return mlir.to_string();
+    }
     let mut out = String::with_capacity(mlir.len() + 64 * names.len());
     for line in mlir.split_inclusive('\n') {
         let (body, eol) = match line.strip_suffix('\n') {
@@ -476,7 +509,9 @@ fn mark_internal(mlir: &str, names: &BTreeSet<String>) -> String {
 fn mark_header(line: &str, names: &BTreeSet<String>) -> Option<String> {
     let rest = line.trim_start().strip_prefix("func.func @")?;
     let name = &rest[..rest.find('(')?];
-    if !names.contains(name) || line.contains(INTERNAL) {
+    // An instance of a generic function (`id$i64`) has the linkage of its template.
+    let source = name.split_once('$').map_or(name, |(generic, _)| generic);
+    if !names.contains(source) || line.contains(INTERNAL) {
         return None;
     }
     let head = line.trim_end().strip_suffix('{')?.trim_end();

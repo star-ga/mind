@@ -12,14 +12,15 @@
 
 // Part of the MIND project (Machine Intelligence Native Design).
 
+mod install;
 mod manifest;
 
+pub use install::install_package;
 pub use manifest::MindManifest;
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::fs::File;
-
 use std::io::Cursor;
 use std::io::Read;
 
@@ -97,87 +98,83 @@ pub fn build_package(out_path: &str, files: &[&str], manifest: &MindManifest) ->
     Ok(())
 }
 
+/// Largest `package.toml` accepted; the build side writes a few hundred bytes.
+const MAX_MANIFEST_BYTES: u64 = 1 << 20;
+const MANIFEST_NAME: &str = "package.toml";
+
 pub fn inspect_package(path: &str) -> Result<MindManifest> {
     let file = File::open(path).with_context(|| format!("unable to open package {path}"))?;
     let decoder = GzDecoder::new(file);
     let mut archive = Archive::new(decoder);
 
-    let mut manifest_data = Vec::new();
     for entry in archive.entries()? {
-        let mut entry = entry?;
-        if entry.path()?.as_ref() == Path::new("package.toml") {
-            entry.read_to_end(&mut manifest_data)?;
-            break;
-        }
-    }
-
-    if manifest_data.is_empty() {
-        return Err(anyhow!("package.toml not found in package"));
-    }
-
-    let manifest_toml = String::from_utf8(manifest_data)?;
-    let manifest: MindManifest = toml::from_str(&manifest_toml)?;
-    Ok(manifest)
-}
-
-pub fn install_package(path: &str, target_dir: &str) -> Result<()> {
-    let manifest = inspect_package(path)?;
-    let target_root = if target_dir.is_empty() {
-        default_install_dir(&manifest)?
-    } else {
-        PathBuf::from(target_dir)
-    };
-    fs::create_dir_all(&target_root)?;
-
-    let file = File::open(path).with_context(|| format!("unable to open package {path}"))?;
-    let decoder = GzDecoder::new(file);
-    let mut archive = Archive::new(decoder);
-
-    for entry in archive.entries()? {
-        let mut entry = entry?;
-        let entry_path = entry.path()?.into_owned();
-        // Reject `..`, absolute paths (`/etc/x`), and Windows prefixes up front
-        // with a clear error. A bare `..` check is NOT sufficient: an absolute
-        // member escapes because `target_root.join("/abs")` == `/abs`, and a
-        // symlink member can redirect a later write outside the dir.
-        if entry_path.components().any(|c| {
-            matches!(
-                c,
-                Component::ParentDir | Component::RootDir | Component::Prefix(_)
-            )
-        }) {
-            return Err(anyhow!(
-                "package contains an unsafe entry path: {}",
-                entry_path.display()
-            ));
-        }
-        if entry_path.as_path() == Path::new("package.toml") {
-            // manifest handled separately (fixed safe name)
-            let mut buf = Vec::new();
-            entry.read_to_end(&mut buf)?;
-            fs::write(target_root.join("package.toml"), buf)?;
+        let entry = entry?;
+        if member_name(&entry.path()?).ok().as_deref() != Some(MANIFEST_NAME) {
             continue;
         }
-
-        // `unpack_in` refuses to write outside `target_root` — it sanitizes
-        // `..`, absolute members, and symlink/hardlink targets that would escape
-        // the destination, returning `false` when it skips such an entry. Fail
-        // loud rather than silently skipping so a malicious package is visible.
-        if !entry.unpack_in(&target_root)? {
-            return Err(anyhow!(
-                "package entry escapes the install directory (rejected): {}",
-                entry_path.display()
-            ));
+        if !entry.header().entry_type().is_file() {
+            return Err(anyhow!("{MANIFEST_NAME} in package is not a regular file"));
         }
+        return parse_manifest(&read_capped(entry, MAX_MANIFEST_BYTES)?);
     }
+    Err(anyhow!("{MANIFEST_NAME} not found in package"))
+}
 
+/// The install folder `~/.mind/packages/<name>-<version>`; refuses a name or
+/// version that is not a plain identifier (they become one path component).
+pub fn default_install_dir(manifest: &MindManifest) -> Result<PathBuf> {
+    validate_identity(manifest)?;
+    Ok(packages_root()?.join(format!("{}-{}", manifest.name, manifest.version)))
+}
+
+fn packages_root() -> Result<PathBuf> {
+    let home = dirs::home_dir().ok_or_else(|| anyhow!("unable to determine home directory"))?;
+    Ok(home.join(".mind").join("packages"))
+}
+
+/// Name by the package-name rule, version by `[0-9A-Za-z.+-]{1,64}`.
+fn validate_identity(manifest: &MindManifest) -> Result<()> {
+    crate::build::validate_package_name(&manifest.name).map_err(|e| anyhow!("{e}"))?;
+    let version = &manifest.version;
+    let valid = (1..=64).contains(&version.len())
+        && version
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".+-".contains(&b));
+    if !valid {
+        return Err(anyhow!(
+            "invalid package version {version:?}: must match [0-9A-Za-z.+-]{{1,64}}"
+        ));
+    }
     Ok(())
 }
 
-pub fn default_install_dir(manifest: &MindManifest) -> Result<PathBuf> {
-    let home = dirs::home_dir().ok_or_else(|| anyhow!("unable to determine home directory"))?;
-    Ok(home
-        .join(".mind")
-        .join("packages")
-        .join(format!("{}-{}", manifest.name, manifest.version)))
+/// The one plain file name of an archive member (`./` prefixes dropped);
+/// a nested, absolute or `..` path is refused.
+fn member_name(path: &Path) -> Result<String> {
+    let mut parts = path.components().filter(|c| *c != Component::CurDir);
+    match (parts.next(), parts.next()) {
+        (Some(Component::Normal(name)), None) => name
+            .to_str()
+            .map(str::to_owned)
+            .ok_or_else(|| anyhow!("package entry {} is not UTF-8", path.display())),
+        _ => Err(anyhow!(
+            "package entry {} must be a plain file name",
+            path.display()
+        )),
+    }
+}
+
+/// Read at most `limit` bytes; more is an error, never a silent cut.
+fn read_capped(reader: impl Read, limit: u64) -> Result<Vec<u8>> {
+    let mut buf = Vec::new();
+    reader.take(limit.saturating_add(1)).read_to_end(&mut buf)?;
+    if buf.len() as u64 > limit {
+        return Err(anyhow!("package entry is larger than {limit} bytes"));
+    }
+    Ok(buf)
+}
+
+fn parse_manifest(bytes: &[u8]) -> Result<MindManifest> {
+    let text = std::str::from_utf8(bytes).context("package.toml is not UTF-8")?;
+    Ok(toml::from_str(text)?)
 }

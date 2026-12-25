@@ -99,6 +99,9 @@ pub fn nw_see(buf: i64, node: i64, k: i64, q: i64, place: i64, f: i64) -> i64 {
         }
     }
     let what: i64 = __mind_load_i64(q);
+    if what == 11 {
+        return nw_see_store(buf, node, k, q) * place;
+    }
     if k == ast_assign() {
         return nw_see_assign(buf, ast_child0(node), what, q, place, f);
     }
@@ -129,9 +132,38 @@ pub fn nw_see(buf: i64, node: i64, k: i64, q: i64, place: i64, f: i64) -> i64 {
     0
 }
 
+// Question 11: 1 for a store that counts: one that starts at the name of the place and has not more steps.
+// `BASE[i] = v` has the node BASE, one step less than the place that it changes, so it must be shorter than
+// the place of the question. Two index steps count as equal: their values are not known.
+pub fn nw_see_store(buf: i64, node: i64, k: i64, q: i64) -> i64 {
+    if (k - ast_index_assign()) * (k - ast_field_assign()) * (k - ast_deref_assign()) != 0 {
+        return 0;
+    }
+    let place: i64 = __mind_load_i64(q + 24);
+    if place == 0 {
+        return 1;
+    }
+    let to: i64 = ast_child0(node);
+    let up: i64 = nw_steps(place) - nw_steps(to);
+    if up < 0 {
+        return 0;
+    }
+    if up == 0 {
+        if k == ast_index_assign() {
+            return 0;
+        }
+    }
+    let a: i64 = nw_root(to);
+    let b: i64 = nw_root(place);
+    span_bytes_equal(buf, ast_span_lo(a), ast_span_hi(a), ast_span_lo(b), ast_span_hi(b))
+}
+
 pub fn nw_see_assign(buf: i64, name: i64, what: i64, q: i64, place: i64, f: i64) -> i64 {
     if what == 2 {
         return nw_named(buf, name, q) * place;
+    }
+    if what == 12 {
+        return nw_named(buf, name, q) * (1 - nw_local(buf, f, ast_span_lo(name), ast_span_hi(name))) * place;
     }
     if what == 5 {
         return nw_put(buf, __mind_load_i64(q + 24), name);
@@ -140,6 +172,9 @@ pub fn nw_see_assign(buf: i64, name: i64, what: i64, q: i64, place: i64, f: i64)
         return 0;
     }
     if what == 9 {
+        return 0;
+    }
+    if what == 13 {
         return 0;
     }
     if what == 8 {
@@ -157,6 +192,9 @@ pub fn nw_see_exit(what: i64, place: i64, f: i64, is_continue: i64) -> i64 {
     if what == 1 {
         return is_continue * place;
     }
+    if what == 13 {
+        return (1 - is_continue) * place;
+    }
     if what == 7 {
         if place == 2 {
             return (1 - nw_in_loop(f)) * 2;
@@ -170,7 +208,8 @@ pub fn nw_see_while(buf: i64, node: i64, what: i64, q: i64) -> i64 {
         return 1;
     }
     if what == 9 {
-        let body: i64 = nw_ask(2, __mind_load_i64(q + 8), __mind_load_i64(q + 16), 0, 0);
+        // Question 12: a name that the body declares for itself is not the one of the code around it.
+        let body: i64 = nw_ask(12, __mind_load_i64(q + 8), __mind_load_i64(q + 16), 0, 0);
         return nw_walk(buf, ast_child1(node), body, 1, 0);
     }
     0
@@ -292,7 +331,7 @@ pub fn nw_stmts(buf: i64, sa: i64, n: i64, q: i64, place: i64, f: i64) -> i64 {
     r
 }
 
-// A new frame for a list of the questions 7 and 8, else f (which is 0 there).
+// A new frame for a list of the questions 7, 8 and 12, else f (which is 0 there).
 pub fn nw_open(q: i64, f: i64, sa: i64, n: i64) -> i64 {
     let what: i64 = __mind_load_i64(q);
     if n == 0 {
@@ -302,6 +341,9 @@ pub fn nw_open(q: i64, f: i64, sa: i64, n: i64) -> i64 {
         return nw_frame(f, sa, 0);
     }
     if what == 8 {
+        return nw_frame(f, sa, 0);
+    }
+    if what == 12 {
         return nw_frame(f, sa, 0);
     }
     f

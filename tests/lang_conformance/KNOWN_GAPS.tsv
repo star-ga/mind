@@ -16,10 +16,11 @@ control/match_enum_unit	native-only-gap	lane.source.unbound
 control/match_int_literal	loose	check accepts
 control/match_nested_tuple	native-only-gap	lane.source.tuple
 control/match_payload_wild	native-only-gap	lane.call.unknown
-control/match_struct	loose	check accepts
+control/match_struct	native-only-gap	lane.type.named
 control/match_tuple	native-only-gap	lane.source.tuple
 control/match_wildcard	native-only-gap	lane.source.match
 control/neg_expr_no_semi	loose	check accepts
+control/neg_let_struct_pat	native-only-gap	lane.type.named
 control/neg_match_missing_comma	loose	check accepts
 control/return_bare	unkeyed-refusal	error[backend-native]: unsupported construct
 expressions/array_empty	native-only-gap	lane.source.array_element
@@ -42,7 +43,7 @@ expressions/tensor_slice_colon	conformance-gap	E1001
 expressions/try_op	loose	check accepts
 expressions/tuple_index	loose	check accepts
 expressions/tuple_pair	native-only-gap	lane.source.tuple
-expressions/tuple_single	native-only-gap	lane.type.tuple
+expressions/tuple_single	native-only-gap	lane.source.tuple
 items/const_expression	unkeyed-refusal	error[backend-native]: unsupported construct
 items/const_untyped	unkeyed-refusal	error[backend-native]: unsupported construct
 items/enum_generic	conformance-gap	E1001
@@ -55,7 +56,7 @@ items/module_block	native-only-gap	lane.source.top_level
 items/struct_basic	native-only-gap	lane.type.named
 items/struct_generic	conformance-gap	E1001
 items/trait_generic	conformance-gap	E1001
-items/trait_signature	conformance-gap	E1001
+items/trait_signature	native-only-gap	lane.source.top_level
 items/trait_signature_no_semi	loose	check accepts
 items/trait_supertrait	conformance-gap	E1001
 items/trait_supertrait_multi	conformance-gap	E1001
@@ -68,14 +69,12 @@ lexical/err_E1001_utf8	conformance-gap	check for E1001
 lexical/err_E2001_type	loose	check accepts
 lexical/err_E2004_dtype	conformance-gap	E2013 for E2004
 lexical/err_E2007_arity	conformance-gap	E2005 for E2007
-lexical/err_log_of_int	loose	check accepts
 lexical/lex_block_comment	conformance-gap	E1001
 lexical/lex_block_comment_unterminated	conformance-gap	E1001 for E1006
 lexical/lex_bom	conformance-gap	E1001
 lexical/lex_float_exp_empty	conformance-gap	E1001 for E1005
 lexical/lex_float_exp_no_dot	loose	check accepts
 lexical/lex_float_trailing_dot	conformance-gap	E1001 for E1005
-lexical/lex_float_two_dots	loose	check accepts
 lexical/lex_id_dollar	conformance-gap	E1001 for E1002
 lexical/lex_id_start_digit	conformance-gap	E1001 for E1005
 lexical/lex_id_unicode_alpha	conformance-gap	E1001
@@ -118,7 +117,6 @@ types/cast_i64_i32	native-only-gap	lane.type.int_width
 types/const_array_ok	native-only-gap	lane.source.array_literal
 types/dyn_array	native-only-gap	lane.type.slice
 types/gap_generic_alias	conformance-gap	E1001
-types/neg_array_elem_float	loose	check accepts
 types/neg_infer_conflict	conformance-gap	E2015 for E2001
 types/neg_option_bad_payload	loose	check accepts
 types/neg_option_two_args	loose	check accepts

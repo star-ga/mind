@@ -316,7 +316,7 @@ fn read_to_string(path_addr: i64) -> Result<i64, String> {
     Ok(rec)
 }
 
-/// Append one byte. Growth matches the runtime helper: cap 0 becomes 16,
+/// Append one byte to the record `s` and return `s`. Growth matches the runtime helper: cap 0 becomes 16,
 /// then doubles. Overflow fails closed. The new byte is stored as one byte.
 fn string_push_byte(s: i64, b: i64) -> Result<i64, String> {
     let addr = interp_mem::eval_intrinsic("__mind_load_i64", &[s])?;
@@ -347,11 +347,10 @@ fn string_push_byte(s: i64, b: i64) -> Result<i64, String> {
         (new_cap, new_addr)
     };
     interp_mem::eval_intrinsic("__mind_store_i8", &[new_addr + len, b & 0xFF])?;
-    let rec = interp_mem::eval_intrinsic("__mind_alloc", &[24])?;
-    interp_mem::eval_intrinsic("__mind_store_i64", &[rec, new_addr])?;
-    interp_mem::eval_intrinsic("__mind_store_i64", &[rec + 8, new_len])?;
-    interp_mem::eval_intrinsic("__mind_store_i64", &[rec + 16, new_cap])?;
-    Ok(rec)
+    interp_mem::eval_intrinsic("__mind_store_i64", &[s, new_addr])?;
+    interp_mem::eval_intrinsic("__mind_store_i64", &[s + 8, new_len])?;
+    interp_mem::eval_intrinsic("__mind_store_i64", &[s + 16, new_cap])?;
+    Ok(s)
 }
 
 fn read_c_string(addr: i64) -> Result<Vec<u8>, String> {
@@ -406,10 +405,10 @@ pub(crate) fn refuse_address_calls(m: &crate::ast::Module) -> Result<(), super::
     let mut calls = Vec::new();
     for item in &m.items {
         crate::type_checker::nerve_walk::walk(item, &mut |node| {
-            if let Node::Call { callee, .. } = node
-                && bound.contains(callee)
-            {
-                calls.push(callee.clone());
+            if let Node::Call { callee, .. } = node {
+                if bound.contains(callee) {
+                    calls.push(callee.clone());
+                }
             }
         });
     }
@@ -439,6 +438,13 @@ pub(crate) fn dispatch(
     if callee == "__mind_string_eq" {
         return Some(super::string_record::eval_string_eq(
             args, env, tensor_env, mode,
+        ));
+    }
+    // A new record for a literal that a push can reach (`own_literals`).
+    #[cfg(feature = "std-surface")]
+    if let ("__mind_string_record", [arg]) = (callee, args) {
+        return Some(super::string_record::eval_string_record(
+            arg, env, tensor_env, mode,
         ));
     }
     // The runtime support library's `string_eq`, which the build links for a

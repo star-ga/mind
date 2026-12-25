@@ -54,3 +54,4 @@ sdlc_integrity	SDLC gate integrity (merge + enforcement pairing)
 arch_mind	arch-mind governance gate
 docs-claims.yml:docs-claims	Docs claims gate
 map-sdk.yml:map_sdk	MAP package gate
+cargo-deny.yml:deny	deny

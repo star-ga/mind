@@ -1,0 +1,63 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The frame of a lowered function: its prologue, and the check of a large frame against the end of the stack.
+//
+// Below the stack lies a gap that is not mapped, of one page (4096 bytes) or more (nb_guard_bytes). A function
+// touches its frame in steps below one page as long as the frame is smaller than a page: `push rbp` writes at its
+// top and the next push or call writes at its bottom. So an overflow meets the gap and stops the program. A frame
+// of a page or more could step over the gap into the arena, so its function touches each page of it in order,
+// before the first use. The bytes of a function with a smaller frame are the same with and without this file.
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+import nb_emit_core;
+
+pub fn nbfr_page() -> i64 {
+    4096
+}
+
+// push rbp = 55 ; mov rbp,rsp = 48 89 E5 ; sub rsp,frame = 48 81 EC <imm32>. The last 7 bytes are the slot that
+// nb_frame_probe takes for a large frame; the imm32 stands 4 bytes before the end.
+pub fn nb_frame_open(code: String, frame: i64) -> String {
+    nb_i32le_signed(nb_le(nb_le(code, 3850979413, 4), 15499592, 3), frame)
+}
+
+// The code of one whole function, whose `sub rsp,frame` stands at `off`. For a frame of a page or more the check
+// goes behind the function and the slot becomes a jump to it (E9 <rel32> and two bytes 90 that are never run):
+//   mov r11d,frame = 41 BB <imm32>
+//   L: sub rsp,4096 = 48 81 EC <imm32> ; test [rsp],rsp = 48 85 24 24
+//      sub r11,4096 = 49 81 EB <imm32> ; cmp r11,4096 = 49 81 FB <imm32> ; ja L = 77 E5
+//   sub rsp,r11 = 4C 29 DC ; test [rsp],rsp ; jmp off+7 = E9 <rel32>          (45 bytes)
+// `test` only reads, so no page of the stack gets a value. r11 carries no argument and is free at the entry of a
+// function. No offset inside the function moves, so its calls and jumps keep their places.
+pub fn nb_frame_probe(code: String, off: i64, frame: i64) -> String {
+    if frame < nbfr_page() {
+        return code;
+    }
+    let t: i64 = string_len(code);
+    let c1: String = nb_i32le_signed(nb_le(code, 47937, 2), frame);
+    let c2: String = nb_i32le_signed(nb_le(c1, 15499592, 3), nbfr_page());
+    let c3: String = nb_le(c2, 606373192, 4);
+    let c4: String = nb_i32le_signed(nb_le(c3, 15434057, 3), nbfr_page());
+    let c5: String = nb_i32le_signed(nb_le(c4, 16482633, 3), nbfr_page());
+    let c6: String = nb_le(nb_le(c5, 58743, 2), 14428492, 3);
+    let c7: String = nb_le(nb_le(c6, 606373192, 4), 233, 1);
+    let out: String = nb_i32le_signed(c7, off + 7 - (t + 45));
+    let _s: i64 = nbfr_slot(string_addr(out) + off, t - (off + 5));
+    out
+}
+
+// The slot at `at`: jmp rel32 (rel > 0: the check stands behind the function) and two bytes 90. A store of 8 bits
+// takes the low byte of its value.
+pub fn nbfr_slot(at: i64, rel: i64) -> i64 {
+    __mind_store_i8(at, 233);
+    __mind_store_i8(at + 1, rel);
+    __mind_store_i8(at + 2, rel / 256);
+    __mind_store_i8(at + 3, rel / 65536);
+    __mind_store_i8(at + 4, rel / 16777216);
+    __mind_store_i8(at + 5, 144);
+    __mind_store_i8(at + 6, 144);
+    0
+}

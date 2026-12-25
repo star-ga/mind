@@ -146,7 +146,8 @@ from _mindfuzz_twin_emit import (  # noqa: E402
     minimize,
     note_of_elf,
 )
-from _mindfuzz_strlit import run_literal_leg  # noqa: E402
+from _mindfuzz_strlit import HIDDEN_CARRIED, check_fixed, run_literal_leg  # noqa: E402
+from _native_rows import rows_of  # noqa: E402
 from _selfhost_so import resolve_so  # noqa: E402
 
 # Same 21 modules, SAME order as the smoke's _seeded_buffer() / Rust KEEP list
@@ -714,6 +715,24 @@ def count_stmts(fns: list) -> int:
 # ---------------------------------------------------------------------------
 
 
+# The exit of a loop lists a carried variable that a body-local `let` hides by its
+# outer id, in both notes (nb_exit_scope.mind, src/eval/loop_scope.rs). There is no
+# list of known differences any more: a new difference is red.
+MIN_EXIT_PROGRAMS = 30
+
+
+def exit_programs() -> list:
+    """(name, source): a loop is left while its body hides a name or has it for itself, or an `if` has more than assignments."""
+    gen = Gen(2)
+    drawn = [gen.program() for _ in range(65)][64]
+    return [("body_let_hides_carried_at_break", HIDDEN_CARRIED),
+            ("seed_2_program_64", emit_program(drawn)), *named_rows("note_exit_", "note_branch_", "note_own_name_")]
+
+
+def named_rows(*starts: str) -> list:
+    return [(name, src + "\n") for name, _exit, src in rows_of("native_names/ROWS") if name.startswith(starts)]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description="Differential fuzzer: pure-MIND self-host mic@3 note vs the "
@@ -811,45 +830,25 @@ def main() -> int:
                   "the corpus gate would compare nothing")
             return 1
         for fx in fixtures:
-            st, shn, rn = harness.check_source(fx.read_text())
-            if st != MATCH:
-                lines = [f"FAIL  [regress] {fx.name}: status={st} "
-                         f"selfhost={shn.hex() if shn else '-'} "
-                         f"rust={rn.hex() if rn else '-'}"]
-                if st == MISMATCH:
-                    harness.diagnose(fx.read_text(), lines)
-                print("\n".join(lines))
+            if not check_fixed(harness, rt, "regress", fx.name, fx.read_text(), (MATCH,)):
                 return 1
-            why = rt.check(fx.read_text(), harness.seeded_elf(fx.read_text()))
-            if why:
-                print(f"FAIL  [regress] {fx.name}: {why}")
-                return 1
-            print(f"  PASS  [regress] {fx.name} note {shn.hex()[:12]}... identical, "
-                  "runtime exit equal")
 
         fc_fixtures = sorted(_FAILCLOSED_DIR.glob("*.mind"))
         if not fc_fixtures:
             print(f"FAIL  BLOCKED: no fail-closed fixtures under {_FAILCLOSED_DIR}")
             return 1
-        for fx in fc_fixtures:
-            st, shn, rn = harness.check_source(fx.read_text())
-            if st == SKIP_SELFHOST:
-                print(f"  PASS  [failclosed] {fx.name} refused (fail-closed)")
-                continue
-            if st != MATCH:
-                lines = [f"FAIL  [failclosed] {fx.name}: status={st} "
-                         f"selfhost={shn.hex() if shn else '-'} "
-                         f"rust={rn.hex() if rn else '-'}"]
-                if st == MISMATCH:
-                    harness.diagnose(fx.read_text(), lines)
-                print("\n".join(lines))
+        for name, src in [(fx.name, fx.read_text()) for fx in fc_fixtures] + named_rows("note_closed_"):
+            if not check_fixed(harness, rt, "failclosed", name, src, (MATCH, SKIP_SELFHOST)):
                 return 1
-            why = rt.check(fx.read_text(), harness.seeded_elf(fx.read_text()))
-            if why:
-                print(f"FAIL  [failclosed] {fx.name}: {why}")
+
+        # --- PHASE 0c: a loop that is left, and a branch in the body of a loop.
+        exits = exit_programs()
+        if len(exits) < MIN_EXIT_PROGRAMS:
+            print(f"FAIL  {len(exits)} programs of a loop exit, fewer than {MIN_EXIT_PROGRAMS}")
+            return 1
+        for name, src in exits:
+            if not check_fixed(harness, rt, "loop-exit", name, src, (MATCH,)):
                 return 1
-            print(f"  PASS  [failclosed] {fx.name} note {shn.hex()[:12]}... identical, "
-                  "runtime exit equal")
 
         # --- PHASE 1: generate + self-host acceptance (cheap, in-process) ----
         programs = []          # (id, fns, src, sh_note)

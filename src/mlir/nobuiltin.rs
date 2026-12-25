@@ -70,7 +70,9 @@
 //! code generation of the marked function's own body.
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::symbol_refs::{c_symbols, func_symbol, is_symbol_byte, rename_refs};
 
 /// The MLIR passthrough entry that becomes LLVM's `nobuiltin` fn attribute.
 const NOBUILTIN_ENTRY: &str = "\"nobuiltin\"";
@@ -119,71 +121,36 @@ pub fn lower_for_native_build(mlir: &str, preset: &str) -> Result<String, String
     }))
 }
 
-/// The symbol of a `func.func` header line (definition or declaration).
-fn func_symbol(line: &str) -> Option<&str> {
-    let rest = line.trim_start().strip_prefix("func.func ")?;
-    let rest = rest.strip_prefix("private ").unwrap_or(rest);
-    let rest = rest.strip_prefix('@')?;
-    rest.find('(').map(|paren| &rest[..paren])
-}
-
-fn is_symbol_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'$')
-}
-
-/// Rename every `func.func` symbol of `mlir` that is not in `keep` to
-/// `mind.<name>`, at its header and at every `@name` reference.
-///
-/// A name in the `__mind_` runtime namespace, a name that already has the
-/// prefix, and a quoted symbol stay as written. Text in a string literal or a
-/// `//` comment is not a reference. `llvm.func` symbols are C names and are
-/// never in the renamed set.
+/// Rename every `func.func` symbol of `mlir` that is not in `keep` to `mind.<name>`. A name in
+/// the `__mind_` runtime namespace and one that already has the prefix stay as written.
 pub fn namespace_mind_symbols(mlir: &str, keep: &BTreeSet<String>) -> String {
-    let renamed: BTreeSet<&str> = mlir
+    rename_functions(mlir, |name| {
+        let stays = keep.contains(name)
+            || name.starts_with(RUNTIME_PREFIX)
+            || name.starts_with(MIND_SYMBOL_PREFIX);
+        (!stays).then(|| format!("{MIND_SYMBOL_PREFIX}{name}"))
+    })
+}
+
+/// Give each `func.func` symbol of `mlir` the name that `rename` returns for it, at its header
+/// and at every `@name` reference. Text in a string literal or a `//` comment is not a reference;
+/// a quoted symbol and an `llvm.func` (a C name) stay as written: where a text has both, a
+/// program's `fn malloc` and the C function, an `llvm.` operation means the C one.
+pub(crate) fn rename_functions(mlir: &str, rename: impl Fn(&str) -> Option<String>) -> String {
+    let renamed: BTreeMap<&str, String> = mlir
         .lines()
         .filter_map(func_symbol)
-        .filter(|name| {
-            !name.is_empty()
-                && name.bytes().all(is_symbol_byte)
-                && !keep.contains(*name)
-                && !name.starts_with(RUNTIME_PREFIX)
-                && !name.starts_with(MIND_SYMBOL_PREFIX)
-        })
+        .filter(|name| !name.is_empty() && name.bytes().all(is_symbol_byte))
+        .filter_map(|name| Some((name, rename(name)?)))
         .collect();
     if renamed.is_empty() {
         return mlir.to_string();
     }
-    let bytes = mlir.as_bytes();
-    let mut out = String::with_capacity(mlir.len() + mlir.len() / 16);
-    let (mut i, mut copied, mut in_string) = (0, 0, false);
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\\' if in_string => i += 1,
-            b'"' => in_string = !in_string,
-            b'/' if !in_string && bytes.get(i + 1) == Some(&b'/') => {
-                i += bytes[i..].iter().take_while(|b| **b != b'\n').count();
-                continue;
-            }
-            b'@' if !in_string => {
-                let start = i + 1;
-                let len = bytes[start..]
-                    .iter()
-                    .take_while(|b| is_symbol_byte(**b))
-                    .count();
-                if renamed.contains(&mlir[start..start + len]) {
-                    out.push_str(&mlir[copied..start]);
-                    out.push_str(MIND_SYMBOL_PREFIX);
-                    copied = start;
-                }
-                i = start + len;
-                continue;
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    out.push_str(&mlir[copied..]);
-    out
+    let of_c = c_symbols(mlir);
+    rename_refs(mlir, |name, c_form| {
+        let to = renamed.get(name)?;
+        (!(c_form && of_c.contains(name))).then(|| to.clone())
+    })
 }
 
 /// Mark every `func.func` in `mlir` — definition or declaration — `nobuiltin`.

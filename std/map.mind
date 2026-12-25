@@ -28,6 +28,36 @@ struct Map {
     cap: i64,
 }
 
+// map_bounds_stop — the end of the program for an argument outside its range:
+// index 3 of a table of three, which is the exit status 77 on both back ends.
+// It is std_bounds_stop of std.arena, private here because this file compiles
+// alone. The caller gives 3.
+fn map_bounds_stop(past: i64) -> i64 {
+    let slots: [i64; 3] = [0, 0, 0];
+    return slots[past];
+}
+
+// map_record_check — end the program for a record whose length is below 0 or
+// above its capacity, or that has a capacity and not both arrays: its entries
+// are not all inside its two arrays.
+fn map_record_check(keys: i64, vals: i64, len: i64, cap: i64) -> i64 {
+    if len < 0 {
+        return map_bounds_stop(3);
+    }
+    if len > cap {
+        return map_bounds_stop(3);
+    }
+    if cap > 0 {
+        if keys == 0 {
+            return map_bounds_stop(3);
+        }
+        if vals == 0 {
+            return map_bounds_stop(3);
+        }
+    }
+    0
+}
+
 // map_new — empty Map, zero allocation.
 pub fn map_new() -> Map {
     Map { keys_addr: 0, vals_addr: 0, len: 0, cap: 0 }
@@ -55,56 +85,90 @@ pub fn map_vals_addr(m: Map) -> i64 {
 
 // map_get_at — load the (key, value) at logical entry index `i`.
 // Two-return-value via two separate fns; the caller picks which side
-// it wants.  No bounds-check at this layer.
+// it wants.  An `i` below 0 or not below the length ends the program with the
+// exit status 77, before the load.
 pub fn map_key_at(m: Map, i: i64) -> i64 {
+    if i < 0 {
+        return map_bounds_stop(3);
+    }
+    if i >= m.len {
+        return map_bounds_stop(3);
+    }
     __mind_load_i64(m.keys_addr + i * 8)
 }
 
 pub fn map_value_at(m: Map, i: i64) -> i64 {
+    if i < 0 {
+        return map_bounds_stop(3);
+    }
+    if i >= m.len {
+        return map_bounds_stop(3);
+    }
     __mind_load_i64(m.vals_addr + i * 8)
 }
 
-// map_insert — append (key, value) at the tail, growing both backing
-// stores in lockstep if needed.  Non-mutating: returns a fresh Map.
-//
-// Note: this is INSERT-ONLY semantics for now (no in-place update of
-// an existing key).  Once `loop` codegen ships, `map_get` + `map_set`
-// gain their full O(n) and O(1) behaviours respectively, and this
-// function grows the "update vs append" branch.  The current contract
-// preserves insertion order for every input trace.
+// map_insert — the value of `key` in the record of `m` is `value` from now
+// on; returns `m`, so every name of that record sees the change.  When the
+// key is there, the pair gets the new value and keeps its place; else the pair
+// goes behind the last one.  The keys compare as i64 values: two string keys
+// are one key only when they are one record.  The search is linear, from the
+// last pair to the first one, so the first pair with the key is the one.
 //
 // Growth: cap 0 → 4, otherwise doubles.  Matches std.vec exactly.
 //
-// Grow-and-preserve via __mind_realloc (realloc(NULL,n) === malloc(n)
-// on the cap-0 path, copies existing entries on the doubling path).
-// The plain __mind_alloc this used to call lost all m.len existing
-// keys/vals when the doubling kicked in (5th insert past the
-// 4-element init) — the same latent bug fixed for string_push_byte /
-// vec_push in 3c2294c, here for the map keys + vals arrays.
+// __mind_realloc keeps the m.len pairs that are there (realloc(NULL,n) ===
+// malloc(n) on the cap-0 path); an address from map_keys_addr or
+// map_vals_addr is valid only until the next growth.
+//
+// A record that map_record_check refuses, or whose grown arrays have no size
+// in bytes, ends the program with the exit status 77.
 pub fn map_insert(m: Map, key: i64, value: i64) -> Map {
-    let new_len: i64 = m.len + 1;
-    let new_cap: i64 = if m.cap == 0 {
-        4
-    } else {
-        if m.len < m.cap {
-            m.cap
+    let _ = map_record_check(m.keys_addr, m.vals_addr, m.len, m.cap);
+    if m.cap > 576460752303423487 {
+        let _ = map_bounds_stop(3);
+    }
+    let mut at: i64 = m.len;
+    let mut i: i64 = m.len;
+    while i > 0 {
+        i = i - 1;
+        if __mind_load_i64(m.keys_addr + i * 8) == key {
+            at = i;
+        }
+    }
+    if at < m.len {
+        __mind_store_i64(m.vals_addr + at * 8, value);
+        return m;
+    }
+    if m.len >= m.cap {
+        let new_cap: i64 = if m.cap == 0 {
+            4
         } else {
             m.cap * 2
+        };
+        __mind_store_i64(m, __mind_realloc(m.keys_addr, new_cap * 8));
+        __mind_store_i64(m + 8, __mind_realloc(m.vals_addr, new_cap * 8));
+        __mind_store_i64(m + 24, new_cap)
+    }
+    __mind_store_i64(m.keys_addr + m.len * 8, key);
+    __mind_store_i64(m.vals_addr + m.len * 8, value);
+    __mind_store_i64(m + 16, m.len + 1);
+    m
+}
+
+// map_insert_str — map_insert for string keys: a pair whose key has the same
+// bytes as `key` gets the new value and keeps its place and its key; else the
+// pair goes behind the last one. A set or map of strings writes with this.
+pub fn map_insert_str(m: Map, key: i64, value: i64) -> Map {
+    let _ = map_record_check(m.keys_addr, m.vals_addr, m.len, m.cap);
+    let mut i: i64 = 0;
+    while i < m.len {
+        if map_str_key_eq(__mind_load_i64(m.keys_addr + i * 8), key) == 1 {
+            __mind_store_i64(m.vals_addr + i * 8, value);
+            return m;
         }
-    };
-    let new_keys: i64 = if new_cap == m.cap {
-        m.keys_addr
-    } else {
-        __mind_realloc(m.keys_addr, new_cap * 8)
-    };
-    let new_vals: i64 = if new_cap == m.cap {
-        m.vals_addr
-    } else {
-        __mind_realloc(m.vals_addr, new_cap * 8)
-    };
-    __mind_store_i64(new_keys + m.len * 8, key);
-    __mind_store_i64(new_vals + m.len * 8, value);
-    Map { keys_addr: new_keys, vals_addr: new_vals, len: new_len, cap: new_cap }
+        i = i + 1;
+    }
+    map_insert(m, key, value)
 }
 
 // map_get — first value whose key == `key` (i64 identity), or 0 if the key is
@@ -112,6 +176,7 @@ pub fn map_insert(m: Map, key: i64, value: i64) -> Map {
 // map_get_str: an i64 `==` on two String handles compares POINTERS, not byte
 // contents, so two equal-content strings with distinct allocations would miss.
 pub fn map_get(m: Map, key: i64) -> i64 {
+    let _ = map_record_check(m.keys_addr, m.vals_addr, m.len, m.cap);
     let mut i: i64 = 0;
     while i < m.len {
         if __mind_load_i64(m.keys_addr + i * 8) == key {
@@ -124,6 +189,7 @@ pub fn map_get(m: Map, key: i64) -> i64 {
 
 // map_contains_key — 1 if some key == `key` (i64 identity), else 0.
 pub fn map_contains_key(m: Map, key: i64) -> i64 {
+    let _ = map_record_check(m.keys_addr, m.vals_addr, m.len, m.cap);
     let mut i: i64 = 0;
     while i < m.len {
         if __mind_load_i64(m.keys_addr + i * 8) == key {
@@ -138,7 +204,18 @@ pub fn map_contains_key(m: Map, key: i64) -> i64 {
 // heap record {addr@0, len@8, cap@16} passed by handle (Option-C i64 ABI), so
 // the handle is a pointer to that record. Reads len/addr directly (no String
 // type needed) and compares bytes — the correct equality for string keys.
+// The null handle 0 is equal only to itself; no record is read through a value
+// of the first page.
 fn map_str_key_eq(a: i64, b: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    if a < 4096 {
+        return 0;
+    }
+    if b < 4096 {
+        return 0;
+    }
     let alen: i64 = __mind_load_i64(a + 8);
     let blen: i64 = __mind_load_i64(b + 8);
     if alen != blen {
@@ -159,6 +236,7 @@ fn map_str_key_eq(a: i64, b: i64) -> i64 {
 // map_get_str — value for the first key whose String CONTENTS equal `key`'s
 // (content equality, not handle identity), or 0 if absent. For `map<string,_>`.
 pub fn map_get_str(m: Map, key: i64) -> i64 {
+    let _ = map_record_check(m.keys_addr, m.vals_addr, m.len, m.cap);
     let mut i: i64 = 0;
     while i < m.len {
         if map_str_key_eq(__mind_load_i64(m.keys_addr + i * 8), key) == 1 {
@@ -171,6 +249,7 @@ pub fn map_get_str(m: Map, key: i64) -> i64 {
 
 // map_contains_key_str — 1 if some key's String CONTENTS equal `key`'s, else 0.
 pub fn map_contains_key_str(m: Map, key: i64) -> i64 {
+    let _ = map_record_check(m.keys_addr, m.vals_addr, m.len, m.cap);
     let mut i: i64 = 0;
     while i < m.len {
         if map_str_key_eq(__mind_load_i64(m.keys_addr + i * 8), key) == 1 {

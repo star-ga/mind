@@ -132,7 +132,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -184,7 +184,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -285,7 +285,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ matrix.target }}
 
@@ -420,7 +420,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@nightly
+        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
         with:
           targets: ${{ matrix.target }}
           components: clippy,rustfmt
@@ -478,6 +478,18 @@ jobs:
         run: |
           cargo check --no-default-features --features cpu-exec --locked
           cargo check --no-default-features --features pkg --locked
+
+      # A promise to who builds from source: every other job has a newer Rust. Cargo.toml is the one place of the number.
+      - name: Check compiles (rust-version of Cargo.toml)
+        if: matrix.part == 1 && runner.os == 'Linux'
+        shell: bash
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/min-rust
+        run: |
+          v=$(sed -n 's/^rust-version = "\([0-9.]*\)"$/\1/p' Cargo.toml)
+          rustup toolchain install "${v:?Cargo.toml has no rust-version}" --profile minimal --no-self-update
+          cargo "+$v" check --no-default-features --locked
+          cargo "+$v" check --all-features --all-targets --locked
 
       - name: Build
         if: matrix.part == 1
@@ -651,7 +663,7 @@ jobs:
           fetch-depth: 0  # the route step reads the history of the approval baseline
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@nightly
+        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -894,7 +906,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (stable)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt
 
@@ -910,7 +922,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@nightly
+        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
 
       - name: Build docs
         env:
@@ -1091,7 +1103,7 @@ jobs:
 
       - name: Install Rust (nightly)
         if: ${{ !cancelled() }}
-        uses: dtolnay/rust-toolchain@nightly
+        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
 
       - name: Cache cargo registry
         if: ${{ !cancelled() }}
@@ -1582,7 +1594,7 @@ jobs:
           fail=0
           python3 scripts/run_gate.py examples/mindc_mind/backend_native_bridge_smoke.py || fail=1
           MINDC_BIN=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 96 examples/mindc_mind/self_host_native_diag_smoke.py || fail=1
+            python3 scripts/run_gate.py --min-asserted 116 examples/mindc_mind/self_host_native_diag_smoke.py || fail=1
           exit $fail
         working-directory: ${{ github.workspace }}
 
@@ -1701,7 +1713,7 @@ jobs:
           export CF_STAGE1="$cf/stage1.elf" CF_STAGE1_BOUNDED="$cf/stage1_bounded.elf"
           python3 scripts/run_gate.py --min-asserted 2 examples/mindc_mind/self_host_native_cf_smoke.py --derive-only "$cf" || fail=1
           python3 scripts/run_gate.py --min-asserted 90 examples/mindc_mind/self_host_native_cf_smoke.py --bounded-only --deep-only --capacity-only || fail=1
-          python3 scripts/run_gate.py --min-asserted 32 examples/mindc_mind/self_host_native_cf_smoke.py --flat-only || fail=1
+          python3 scripts/run_gate.py --min-asserted 39 examples/mindc_mind/self_host_native_cf_smoke.py --flat-only || fail=1
           exit $fail
         working-directory: ${{ github.workspace }}
 
@@ -2029,7 +2041,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@nightly
+        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -2085,10 +2097,10 @@ jobs:
     runs-on: ubuntu-24.04
     # Budget: the slow successful apt of the same packages (1022s, run
     # 42273645377) times two, plus executable_miscompile_gate's measured rest of
-    # 206s for the same cached build, plus 37s and 30s for the two program steps
-    # (each measured under 40s on a 72-core host), all times 1.25:
-    # (2*1022+206+37+30)*1.25 = 2896s.
-    timeout-minutes: 49
+    # 206s for the same cached build, plus 37s for the std.fs_checked step and 1116s for
+    # the examples and the checks of the tools (measured on 4 CPUs), all times 1.25:
+    # (2*1022+206+37+1116)*1.25 = 4254s.
+    timeout-minutes: 71
     env:
       http_proxy: ""
       https_proxy: ""
@@ -2099,7 +2111,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@nightly
+        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
 
       # Same build command and features as executable_miscompile_gate, so the
       # two jobs share one cache key.
@@ -2169,23 +2181,10 @@ jobs:
     # Slow-runner rule (see build_test): 3.5 x 49.53 min, the slowest green job (run 43402159534).
     timeout-minutes: 175
 
-    # THE TIER THAT RAN NOWHERE (docs/gates/exec-semantics-tiers.md, section 0). Measured at
-    # f2a2d87d: 123 integration-test files / 262 test functions were reachable by NO `cargo test`
-    # of this workflow. A file-level `#![cfg(all(unix, feature = "mlir-build", ...))]` that is
-    # unsatisfied ERASES the file, and cargo still prints `ok. 0 passed` and exits 0: the
-    # alias-miscompile gate and the array-OOB trap gate were EMPTY HARNESSES in every CI run.
-    # scripts/exec_semantics_gate.sh holds the gate body, for this job and for preflight: it
-    # asserts a POSITIVE test count and triages failures against a shrink-only quarantine list.
+    # THE TIER THAT RAN NOWHERE until f2a2d87d: what it found, and what it does NOT cover, is in
+    # docs/gates/exec-semantics-tiers.md, section 0. scripts/exec_semantics_gate.sh holds the gate body, for
+    # this job and for preflight: it asserts a POSITIVE test count and triages failures against a shrink-only list.
     # Parts 1 to 6 run one shard each of tier 'exec', part 7 the two other tiers (scripts/gate_split_wiring.py).
-    #
-    # NOT covered here, deliberately:
-    #   * `mlir-gpu` (tests/mlir_gpu.rs) and `mlir-jit` (tests/mlir_jit.rs) — 1 test
-    #     each; both need a GPU / an MLIR JIT runtime that hosted runners do not
-    #     have. Genuinely environment-gated.
-    # Covered by the sibling steps below rather than the main tier, because their
-    # feature combos are disjoint from it:
-    #   * std-surface + mlir-lowering  (8 files, ~53 tests) — no CI run enabled BOTH.
-    #   * pkg                          (2 files, 2 tests)   — CI only `cargo check`ed it.
 
     env:
       http_proxy: ""
@@ -2236,7 +2235,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@nightly
+        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -2327,7 +2326,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@nightly
+        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -2494,7 +2493,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@nightly
+        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -2560,7 +2559,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@nightly
+        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

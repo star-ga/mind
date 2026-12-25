@@ -128,7 +128,7 @@ CRITICAL_exec=(
   "imported_extern_narrow_ret_run 10"  # narrow imported extern C arguments and returns
   "emit_object_relocatable 2"       # --emit object writes a linkable ET_REL object
   "intrinsic_call_arity 7" "intrinsic_call_arity_build 5"  # wrong-arity intrinsic calls refused at every depth, and through the mindc binary
-  "std_procgroup_run 19"            # 25 children spawned, reaped, deadline-killed
+  "std_procgroup_run 19" "std_process_run 5" "std_process_spawn_guard 5" "std_net_run 6" "native_gnu_stack 2" "native_stack_probe 4"  # 25 children spawned, reaped, deadline-killed; std.process child handles and capture ends; std.process kill guard and close-on-exec ends; std.net hosts, ports and released blocks; the stack mark and the check of large frames of a native image
   "std_surface_mic_record 12" "std_surface_mic_record_refusals 6" "std_surface_vec_zeroed 9"  # mic@3 results records, one leak bound per file; the allocation traps (NULL injection, forged records, both MLIR paths)
 )
 # The two largest members of the std-surface+mlir-lowering group that no CI run

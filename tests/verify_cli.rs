@@ -399,7 +399,9 @@ fn verify_pinned_signer_rejects_unsigned_attested_artifact() {
     // Attack: pin a trusted signer key. The unsigned body must be REJECTED
     // fail-closed — an absent signature under a pin is a stripping downgrade.
     // The key value is irrelevant: there is no signature to match it against.
-    let pin = "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737";
+    // 64 bytes, the SLH-DSA key size: a pin of no signer key size is refused (status 2).
+    let pin = "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737\
+               d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737";
     let out = Command::new(&bin)
         .args(["verify", &tmp, "--signer-pubkey", pin])
         .output()

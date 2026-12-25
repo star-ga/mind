@@ -1,12 +1,11 @@
 // Copyright 2026 STARGA Inc. Licensed under the Apache License, Version 2.0.
 //
-//! A small reference evaluator in f64 for the tensor instructions that the
-//! gradient tests use. It follows the definition of each instruction and stops
-//! on every instruction that it does not know.
+//! A small f64 reference evaluator for the tensor instructions of the gradient
+//! tests. It follows each definition and stops on an instruction it does not know.
 
 use std::collections::BTreeMap;
 
-use libmind::ir::{BinOp, IRModule, Instr, ValueId};
+use libmind::ir::{BinOp, IRModule, IndexSpec, Instr, SliceSpec, ValueId};
 use libmind::types::{ConvPadding, DType, ShapeDim};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -81,7 +80,7 @@ fn broadcast(l: &Dense, r: &Dense, f: impl Fn(f64, f64) -> f64) -> Dense {
             l.dims,
             r.dims
         );
-        a.max(b)
+        if a == 1 { b } else { a }
     });
     Dense::build(dims.collect(), |at| f(l.repeated(at), r.repeated(at)))
 }
@@ -111,10 +110,9 @@ fn reduce(x: &Dense, axes: &[i64], keepdims: bool, mean: bool) -> Dense {
 
 fn transpose(x: &Dense, perm: &[i64]) -> Dense {
     let rank = x.dims.len();
-    let from_end = |&p: &i64| if p < 0 { p + rank as i64 } else { p } as usize;
     let perm: Vec<usize> = match perm {
         [] => (0..rank).rev().collect(),
-        some => some.iter().map(from_end).collect(),
+        some => some.iter().map(|&p| from_end(p, rank)).collect(),
     };
     assert_eq!(perm.len(), rank, "permutation of {:?}", x.dims);
     let dims = perm.iter().map(|&p| x.dims[p]).collect();
@@ -134,6 +132,38 @@ fn matmul(a: &Dense, b: &Dense) -> Dense {
     Dense::build(vec![a.dims[0], b.dims[1]], |at| {
         let products = (0..a.dims[1]).map(|k| a.at(&[at[0], k]) * b.at(&[k, at[1]]));
         products.sum()
+    })
+}
+
+fn from_end(axis: i64, rank: usize) -> usize {
+    if axis < 0 { axis + rank as i64 } else { axis }
+        .try_into()
+        .expect("an axis")
+}
+
+/// Position `start + i * stride` of the axis, for each `i` below `end`.
+fn slice(x: &Dense, spec: &SliceSpec) -> Dense {
+    let axis = from_end(spec.axis, x.dims.len());
+    let (start, stride) = (spec.start as usize, spec.stride as usize);
+    let end = spec.end.map_or(x.dims[axis], |end| end as usize);
+    let mut dims = x.dims.clone();
+    dims[axis] = (start..end).step_by(stride).count();
+    Dense::build(dims, |at| {
+        let mut from = at.to_vec();
+        from[axis] = start + at[axis] * stride;
+        x.at(&from)
+    })
+}
+
+/// One position of the axis, which is then gone.
+fn index(x: &Dense, spec: &IndexSpec) -> Dense {
+    let axis = from_end(spec.axis, x.dims.len());
+    let mut dims = x.dims.clone();
+    dims.remove(axis);
+    Dense::build(dims, |at| {
+        let mut from = at.to_vec();
+        from.insert(axis, spec.index as usize);
+        x.at(&from)
     })
 }
 
@@ -251,6 +281,13 @@ fn step(instr: &Instr, v: &Values, leaves: &Values) -> Option<(ValueId, Dense)> 
             (dst, v[src].reshaped(dims))
         }
         Instr::Transpose { dst, src, perm } => (dst, transpose(&v[src], perm)),
+        Instr::Slice { dst, src, dims } => {
+            (dst, dims.iter().fold(v[src].clone(), |x, d| slice(&x, d)))
+        }
+        Instr::Index { dst, src, indices } => (
+            dst,
+            indices.iter().fold(v[src].clone(), |x, i| index(&x, i)),
+        ),
         Instr::Dot { dst, a, b } | Instr::MatMul { dst, a, b } => (dst, matmul(&v[a], &v[b])),
         Instr::Conv2d {
             dst,
@@ -351,7 +388,9 @@ pub fn kinds(module: &IRModule) -> BTreeMap<ValueId, Kind> {
             | Instr::Reshape { dst, src, .. }
             | Instr::ExpandDims { dst, src, .. }
             | Instr::Squeeze { dst, src, .. }
-            | Instr::Transpose { dst, src, .. } => (dst, all[src].clone()),
+            | Instr::Transpose { dst, src, .. }
+            | Instr::Slice { dst, src, .. }
+            | Instr::Index { dst, src, .. } => (dst, all[src].clone()),
             other => panic!("no element type for {other:?}"),
         };
         all.insert(*dst, kind);

@@ -35,7 +35,7 @@ fn medium_128x128_constructs_successfully() {
 
 #[test]
 fn large_256x256_matches_default_fabric_region() {
-    // 256×256 is the FabricRegion::default() in mind-runtime; it must be
+    // 256×256 is the FabricRegion::default() in the commercial MIND runtime; it must be
     // a legal stencil tile.
     StencilTileOp::new("%out", 256, 256, StencilElemType::Q16_16, "stencil")
         .expect("256×256 is the default FabricRegion and must be valid");

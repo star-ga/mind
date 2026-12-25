@@ -156,6 +156,12 @@ impl P<'_> {
         matches!(node, Node::Lit(Literal::Ident(n), _) if self.imports.iter().any(|s| s == n))
     }
 
+    /// Is the path that begins at `at` the whole import path `dotted`? Not where a local takes
+    /// its head.
+    pub(super) fn names_import(&self, dotted: &str, at: usize) -> bool {
+        !self.local_heads.contains(&at) && self.import_paths.iter().any(|s| s == dotted)
+    }
+
     /// Record the module-qualified spelling of a desugared `q.f(x)` call or `q.CONST` read.
     /// Both desugar to the node an unqualified reference produces, so the span is the only
     /// record that `q` was written.

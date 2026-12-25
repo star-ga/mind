@@ -223,3 +223,42 @@ fn a_sibling_that_imports_the_entry_back_resolves_it() {
     let target = scope.resolved_imports.get(&key).map(String::as_str);
     assert_eq!(target, Some(entry.module_path()));
 }
+
+#[test]
+fn the_tested_file_takes_no_import_word_from_another_file() {
+    // The entry has the word `codec` as its stem, or `crate.codec` as its path. Its own
+    // `import codec;` still means the other file, and so does the import of a sibling
+    // by stem.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().canonicalize().unwrap();
+    let src = root.join("src");
+    std::fs::create_dir_all(src.join("net")).unwrap();
+    std::fs::create_dir_all(root.join("tests")).unwrap();
+    let main = src.join("main.mind");
+    let codec = src.join("net").join("codec.mind");
+    std::fs::write(&main, "import codec;\n\nfn main() -> i64 {\n    0\n}\n").unwrap();
+    std::fs::write(&codec, "pub fn enc(x: i64) -> i64 {\n    x + 40\n}\n").unwrap();
+    let entry_source = "import codec;\n\npub fn t() -> i64 {\n    codec.enc(2)\n}\n";
+    for entry in [
+        root.join("tests").join("codec.mind"),
+        src.join("codec.mind"),
+    ] {
+        std::fs::write(&entry, entry_source).unwrap();
+        let candidates = [main.clone(), codec.clone()];
+        let scope = capture_project_scope(&entry, entry_source, &candidates, &src).unwrap();
+        let of_entry = scope.sources()[0].module_path().to_string();
+        let target = |owner: &str| {
+            let key = (owner.to_string(), vec!["codec".to_string()]);
+            scope.resolved_imports.get(&key).cloned()
+        };
+        let other = Some("crate.net.codec".to_string());
+        assert_eq!(target(&of_entry), other, "{}", entry.display());
+        // A sibling that writes the path of `src/codec.mind` means that file, as the
+        // executable does.
+        let of_main = match entry.starts_with(&src) {
+            true => Some(of_entry),
+            false => other,
+        };
+        assert_eq!(target("crate"), of_main, "{}", entry.display());
+    }
+}

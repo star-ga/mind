@@ -1,0 +1,50 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! Bounds of the mic@1 text loader on untrusted input: the node id and the
+//! bracketed list arguments. Each returns an error message, never a panic.
+
+use super::parse::MAX_NODE_COUNT;
+
+/// The largest node id a mic@1 module may name: 1,024 ids for each node a
+/// module may hold, so a sparse id from a real emitter fits and an id cannot
+/// size the dense tables of a later canonicalization past this bound.
+const MAX_NODE_ID: usize = MAX_NODE_COUNT * 1024;
+
+/// The `next_id` that covers node `id`, or an error past [`MAX_NODE_ID`].
+pub(super) fn next_id_after(id: usize) -> Result<usize, String> {
+    if id >= MAX_NODE_ID {
+        return Err(format!(
+            "node id {id} exceeds the limit {MAX_NODE_ID} of a mic@1 module"
+        ));
+    }
+    Ok(id + 1)
+}
+
+/// The text between `prefix` (which ends in `[`) and the closing `]` of `arg`.
+pub(super) fn list_body<'a>(arg: &'a str, prefix: &str) -> Result<&'a str, String> {
+    arg.strip_prefix(prefix)
+        .and_then(|rest| rest.strip_suffix(']'))
+        .ok_or_else(|| format!("malformed list argument `{arg}`: want {prefix}...]"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_body_needs_both_brackets() {
+        assert_eq!(list_body("s=[1,2]", "s=["), Ok("1,2"));
+        assert_eq!(list_body("s=[]", "s=["), Ok(""));
+        assert!(list_body("s=[", "s=[").is_err());
+        assert!(list_body("s=[1,2", "s=[").is_err());
+    }
+
+    #[test]
+    fn node_id_is_bounded() {
+        assert_eq!(next_id_after(0), Ok(1));
+        assert!(next_id_after(MAX_NODE_ID).is_err());
+        assert!(next_id_after(usize::MAX).is_err());
+    }
+}

@@ -1,0 +1,7 @@
+mic@1
+T0 i32
+N0 const.i64 0 T0
+O N0
+N1 const.i64 0 T0
+O N1
+

@@ -1,0 +1,144 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! The warnings for a value that its place takes and a later release refuses without a cast: the
+//! width of the place and the other sign, a C parameter of another integer type, or a narrower
+//! place for an integer of a `let` without a written type. And `push_alias`, two names for the one
+//! value that a push changed; `lost_change`, a `&mut` parameter with a new value;
+//! `infinite_float`, a literal above the largest `f64`; an imported constant as a bare pattern
+//! name that its arm uses; `unknown_attribute`, a misspelled name; `statement_word`, a `print`
+//! beside the one of an import; `below_zero`, `x < 0` or `x >= 0` of an unsigned `x`; `no_value`,
+//! a function that can come to its end without a value, and a read of one that may; `one_value`,
+//! `{ a }` that is no set; `two_records`, a record of the file and one of an import with one name
+//! and one method. They refuse nothing.
+//
+// Rust today; the MIND replacement is the type pass of the self-hosted checker.
+
+use std::collections::BTreeSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Mutex;
+
+#[cfg(feature = "std-surface")]
+use super::Severity;
+use super::{ColorChoice, Diagnostic, DiagnosticEmitter, DiagnosticFormat};
+use crate::type_checker::qualified_imports::PATTERN_BINDS_CODE;
+
+pub(crate) const SIGN_CHANGE_CODE: &str = "sign_change";
+pub(crate) const VALUE_CHANGE_CODE: &str = "value_change";
+pub(crate) const NARROWING_CODE: &str = "narrowing";
+pub(crate) const PUSH_ALIAS_CODE: &str = "push_alias";
+pub(crate) const LOST_CHANGE_CODE: &str = "lost_change";
+pub(crate) const NO_VALUE_CODE: &str = "no_value";
+pub(crate) const INFINITE_FLOAT_CODE: &str = "infinite_float";
+pub(crate) const BELOW_ZERO_CODE: &str = "below_zero";
+pub(crate) const UNKNOWN_ATTRIBUTE_CODE: &str = "unknown_attribute";
+pub(crate) const STATEMENT_WORD_CODE: &str = "statement_word";
+pub(crate) const ONE_VALUE_CODE: &str = "one_value";
+pub(crate) const TWO_RECORDS_CODE: &str = "two_records";
+
+/// Whether `code` is one of these warnings.
+pub(crate) fn only_warns(code: &str) -> bool {
+    matches!(
+        code,
+        SIGN_CHANGE_CODE
+            | VALUE_CHANGE_CODE
+            | NARROWING_CODE
+            | PUSH_ALIAS_CODE
+            | STATEMENT_WORD_CODE
+    ) || matches!(
+        code,
+        LOST_CHANGE_CODE
+            | NO_VALUE_CODE
+            | INFINITE_FLOAT_CODE
+            | PATTERN_BINDS_CODE
+            | UNKNOWN_ATTRIBUTE_CODE
+            | BELOW_ZERO_CODE
+            | ONE_VALUE_CODE
+            | TWO_RECORDS_CODE
+    )
+}
+
+/// The severity of a diagnostic with `code`.
+#[cfg(feature = "std-surface")]
+pub(crate) fn severity_of(code: &str) -> Severity {
+    if only_warns(code) {
+        Severity::Warning
+    } else {
+        Severity::Error
+    }
+}
+
+/// Drop each warning that stands at the place of an error, or of an earlier warning. Then drop
+/// the report "expected a number" (E2001) on an expression that E2036 refuses already: that one
+/// names the element and its type.
+#[cfg(feature = "std-surface")]
+pub(crate) fn settle(found: &mut Vec<Diagnostic>) {
+    let whole = |d: &Diagnostic| d.span.as_ref().map(|at| (at.line, at.column, at.length));
+    let elements = found.iter().filter(|d| d.code == "E2036");
+    let elements: BTreeSet<_> = elements.filter_map(whole).collect();
+    found.retain(|d| {
+        d.code != "E2001"
+            || !d.message.starts_with("expected a number")
+            || whole(d).is_none_or(|at| !elements.contains(&at))
+    });
+    // A tuple of one where its element is meant is named at its own place; the rule about
+    // numbers says it a second time about the value around it.
+    let ones = found.iter().filter(|d| d.message.contains("tuple of one"));
+    let ones: Vec<_> = ones.filter_map(whole).collect();
+    found.retain(|d| {
+        d.code != "E2001"
+            || !d.message.starts_with("expected a number")
+            || whole(d).is_none_or(|(line, column, length)| {
+                let inside = |at: &(usize, usize, usize)| {
+                    at.0 == line && (column..column + length).contains(&at.1)
+                };
+                !ones.iter().any(inside)
+            })
+    });
+    // A value in parentheses that a list element cannot hold: the rule of the elements names it at
+    // the parenthesis, so the report about the value inside says it a second time.
+    let stored = found.iter().filter(|d| d.code == "E2001");
+    let stored = stored.filter(|d| d.message.contains("in this collection, and this is"));
+    let stored: Vec<_> = stored.filter_map(whole).collect();
+    found.retain(|d| {
+        !d.message.starts_with("an array element of type")
+            || whole(d).is_none_or(|(line, column, _)| {
+                let around = |at: &(usize, usize, usize)| {
+                    at.0 == line && at.1 < column && column < at.1 + at.2
+                };
+                !stored.iter().any(around)
+            })
+    });
+    let place = |d: &Diagnostic| d.span.as_ref().map(|at| (at.line, at.column));
+    let errors = found.iter().filter(|d| !only_warns(d.code));
+    let mut taken: BTreeSet<_> = errors.filter_map(place).collect();
+    found.retain(|d| !only_warns(d.code) || place(d).is_none_or(|at| taken.insert(at)));
+}
+
+/// The list of the type check without these warnings, which are printed: a program that has only
+/// them is built and run. Each value of a source is named one time in a process, however many
+/// passes and modules read it.
+pub(crate) fn report_sign_changes(found: Vec<Diagnostic>, source: &str) -> Vec<Diagnostic> {
+    static SEEN: Mutex<BTreeSet<(u64, usize, usize)>> = Mutex::new(BTreeSet::new());
+    // The printer below asks the system if there is a terminal: not in each compile.
+    if !found.iter().any(|d| only_warns(d.code)) {
+        return found;
+    }
+    let (mut warnings, rest): (Vec<_>, Vec<_>) =
+        found.into_iter().partition(|d| only_warns(d.code));
+    if !warnings.is_empty() {
+        super::build_warnings::note(); // before the drop: an earlier build of this run may have said it
+    }
+    let mut text = DefaultHasher::new();
+    source.hash(&mut text);
+    let mut seen = SEEN.lock().unwrap_or_else(|held| held.into_inner());
+    warnings.retain(|d| {
+        d.span
+            .as_ref()
+            .is_none_or(|at| seen.insert((text.finish(), at.line, at.column)))
+    });
+    let emitter = DiagnosticEmitter::new(DiagnosticFormat::Human, ColorChoice::Auto);
+    emitter.emit_all(&warnings, Some(source));
+    rest
+}

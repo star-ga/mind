@@ -4,34 +4,45 @@
 
 //! The declarations of a module that lowers, with the owner that the import resolver selects.
 
-use std::cell::Cell;
-use std::collections::BTreeMap;
+#[cfg(feature = "cross-module-imports")]
+use std::cell::LazyCell;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use super::decls::constant_type;
-use super::{Declared, Decls, Engine, Schemas, Typer, elaborate};
+use super::built_in_sums;
+use super::imported_sums::{self, ImportedSum};
+use super::signed_places::imported_below_zero;
+use super::variants::Shared;
+#[cfg(feature = "cross-module-imports")]
+use super::variants::enum_of;
+use super::{Declared, Decls, Engine, NamesAt, Schemas, Typer, elaborate};
+use super::{decls::constant_types, ty::int_of};
 use crate::ast::{Literal, Module, Node, Span, TypeAnn};
 use crate::eval::callees;
 
-pub(in crate::eval) struct Table {
+pub(in crate::eval) struct Table<'m> {
     schemas: Schemas,
     /// The constants of the module; `None` for one without a declared type.
     constants: BTreeMap<String, Option<TypeAnn>>,
     numbers: BTreeMap<String, i64>,
-    /// A call with a wrong number of arguments: it must not lower, the missing one has no value.
-    pub(in crate::eval) wrong_call: Cell<Option<Span>>,
+    /// Code that must not lower, and why.
+    pub(in crate::eval) refused: Cell<Option<(Span, &'static str)>>,
+    pub(super) names_at: Option<&'m RefCell<NamesAt>>,
+    shared: Shared,
+    doubled: BTreeSet<&'static str>,
+    imported_sums: Vec<ImportedSum>,
+    /// Another type at the place of a boxed enum (`variants`): it must not lower, it is no address.
+    pub(in crate::eval) enum_wanted: Cell<Option<Span>>,
 }
 
-fn constants(items: &[Node], out: &mut Table) {
+pub(super) type Const<'a> = (&'a String, &'a Option<TypeAnn>, &'a Node);
+
+pub(super) fn constants<'a>(items: &'a [Node], out: &mut Vec<Const<'a>>) {
     for item in items {
         match item {
             Node::Const {
                 name, ty, value, ..
-            } => {
-                out.constants.insert(name.clone(), constant_type(ty, value));
-                if let Node::Lit(Literal::Int(number), _) = &**value {
-                    out.numbers.insert(name.clone(), *number);
-                }
-            }
+            } => out.push((name, ty, value)),
             Node::Block { stmts, .. } => constants(stmts, out),
             _ => {}
         }
@@ -39,21 +50,90 @@ fn constants(items: &[Node], out: &mut Table) {
 }
 
 /// The table of `module`, whose callees are installed (`callees::install`).
-pub(in crate::eval) fn table(module: &Module) -> Table {
-    let mut found = Table {
-        schemas: Schemas::new(module),
-        constants: BTreeMap::new(),
-        numbers: BTreeMap::new(),
-        wrong_call: Cell::new(None),
+pub(in crate::eval) fn table<'m>(module: &Module) -> Table<'m> {
+    let mut all = Vec::new();
+    constants(&module.items, &mut all);
+    let numbers = all.iter().filter_map(|(name, _, value)| match value {
+        Node::Lit(Literal::Int(number), _) => Some(((*name).clone(), *number)),
+        _ => None,
+    });
+    let of_other = |name: &str| {
+        let number = || imported_constant(name, true).filter(|ty| int_of(ty).is_some());
+        imported_constant(name, false).or_else(number)
     };
-    constants(&module.items, &mut found);
+    let schemas = Schemas::new(module);
+    let declared = declared(module, &schemas);
+    Table {
+        schemas,
+        numbers: numbers.collect(),
+        constants: constant_types(all.into_iter(), &|_, name| name.to_string(), &of_other),
+        refused: Cell::new(None),
+        names_at: None,
+        shared: shared(&declared),
+        doubled: built_in_sums::doubled(&declared),
+        imported_sums: imported_sums::of_module(),
+        enum_wanted: Cell::new(None),
+    }
+}
+
+impl Table<'_> {
+    /// A variant written for `id(X(3))`, `X` a function of `returns`: its value is an address.
+    pub(in crate::eval) fn boxed_calls(&self, returns: &mut HashMap<String, TypeAnn>) {
+        for (name, owners) in &self.shared {
+            if returns.contains_key(name) {
+                returns.extend(owners.iter().map(|key| (key.clone(), TypeAnn::ScalarI64)));
+            }
+        }
+    }
+}
+
+/// The variants that `module` sees, `E::X`, of its own enums and of those of its imports.
+fn declared(module: &Module, schemas: &Schemas) -> BTreeSet<String> {
+    let own = schemas.variants().filter_map(|v| v.rsplit_once("::"));
+    let own = own.map(|(owner, variant)| format!("{}::{variant}", enum_key(owner)));
+    #[cfg_attr(not(feature = "cross-module-imports"), allow(unused_mut))]
+    let mut found: BTreeSet<String> = own.collect();
+    #[cfg(feature = "cross-module-imports")]
+    crate::ir::with_global_enums(|g| {
+        if g.qualified.variant_tags.is_empty() {
+            return;
+        }
+        let imports = crate::qualified_enums::module_imports(module);
+        let owner = crate::qualified_enums::current_module_path();
+        let visible = g.qualified.visible_enum_keys(&imports, owner.as_deref());
+        let keys = g.qualified.variant_tags.keys();
+        found.extend(keys.filter(|v| visible.contains(enum_of(v))).cloned());
+    });
+    #[cfg(not(feature = "cross-module-imports"))]
+    let _ = module;
     found
 }
 
-impl Table {
+/// The variants of `declared` and of the built-in enums that a function has the name of.
+fn shared(declared: &BTreeSet<String>) -> Shared {
+    let mut found = Shared::new();
+    let built_in = ["Option::Some", "Option::None", "Result::Ok", "Result::Err"];
+    for key in declared.iter().map(String::as_str).chain(built_in) {
+        let variant = key.rsplit("::").next().unwrap_or(key);
+        if callees::names_fn(variant, Span::new(0, 0)) {
+            let owners = found.entry(variant.to_string()).or_default();
+            owners.insert(key.to_string());
+        }
+    }
+    found
+}
+
+fn enum_key(name: &str) -> String {
+    #[cfg(feature = "cross-module-imports")]
+    return crate::qualified_enums::current_enum_key(name);
+    #[cfg(not(feature = "cross-module-imports"))]
+    name.to_string()
+}
+
+impl Table<'_> {
     /// See [`elaborate`].
     pub(in crate::eval) fn elaborate(&self, module: &Module) -> (Option<Module>, bool) {
-        elaborate(module, self, Engine::Lowering)
+        elaborate(module, Typer::new(self, Engine::Lowering))
     }
 
     /// Write the types in the constant expressions of the project: a reader lowers the value of
@@ -63,16 +143,22 @@ impl Table {
     }
 }
 
+/// [`elaborate`] for one function, the instance of a generic template.
+pub(in crate::eval) fn elaborate_instance(item: Node, decls: &dyn Decls) -> Node {
+    let typed = Typer::new(decls, Engine::Lowering).item(&item);
+    typed.unwrap_or(item)
+}
+
 /// The type of the constant `name` that the module imports: an inlined constant has a bare
-/// name, so several modules may declare it, and then only an imported one counts.
+/// name, so several modules may declare it, and then only an imported one counts. `read` says
+/// that the name is read at a place; a question about a name of a pattern is no read, and a
+/// constant without a written type does not turn such a name from a binding into a constant.
 #[cfg(feature = "cross-module-imports")]
-fn imported_constant(name: &str) -> Option<TypeAnn> {
+pub(super) fn imported_constant(name: &str, read: bool) -> Option<TypeAnn> {
     // A complete name (`qualified_consts`) has one owner.
     let (module, bare) = name
         .rsplit_once('.')
         .map_or((None, name), |(module, bare)| (Some(module), bare));
-    let mut found = crate::qualified_enums::imported_const_declared_types(bare);
-    found.retain(|(owner, _)| module.is_none_or(|module| module == owner));
     let imports = crate::ir::with_global_enums(|g| {
         let owner = crate::qualified_enums::current_module_path()?;
         g.qualified.module_imports.get(&owner).cloned()
@@ -81,6 +167,25 @@ fn imported_constant(name: &str) -> Option<TypeAnn> {
         let of = |import: &String| owner == import || owner.strip_prefix("crate.") == Some(import);
         imports.as_ref().is_some_and(|list| list.iter().any(of))
     };
+    let (mut found, unwritten) = crate::qualified_enums::const_type_entries(module, bare);
+    // A constant without a written type has the one that its own module gives it: the only
+    // module that declares the name so, else one that is named or imported here (`use m.K`
+    // stands as the import `m.K`).
+    let alone = unwritten.len() == 1;
+    let targets = LazyCell::new(crate::project::active_module_table::owned_consts::import_targets);
+    found.extend(unwritten.into_iter().filter(|(owner, _)| {
+        read && (alone
+            || module.is_some()
+            || imported(owner)
+            || imported(&format!("{owner}.{bare}"))
+            || targets.contains(owner))
+    }));
+    // An import that is written otherwise than the path of its module: the module it names.
+    if !found.iter().any(|(owner, _)| imported(owner))
+        && found.iter().any(|(owner, _)| targets.contains(owner))
+    {
+        found.retain(|(owner, _)| targets.contains(owner));
+    }
     let mut types = found.iter().filter(|(owner, _)| imported(owner));
     let first = types.next().or_else(|| found.first())?;
     let read =
@@ -90,26 +195,90 @@ fn imported_constant(name: &str) -> Option<TypeAnn> {
 }
 
 #[cfg(not(feature = "cross-module-imports"))]
-fn imported_constant(_name: &str) -> Option<TypeAnn> {
+pub(super) fn imported_constant(_name: &str, _read: bool) -> Option<TypeAnn> {
     None
 }
 
-impl Decls for Table {
+/// `found` with the module of its declaration. Without a project's module table (a single-file
+/// emit) a bundled signature has no module; `std_params` answers for a function of std alone.
+fn owned(name: &str, span: Span, mut found: Declared) -> Declared {
+    let bare = name.rsplit(['.', ':']).next().unwrap_or(name);
+    if found.owner.is_none() && callees::std_params(name, span).is_some() {
+        let owner = crate::type_checker::std_owner(bare, &found.params, &found.ret);
+        found.owner = owner.map(str::to_string);
+    }
+    found
+}
+
+impl Decls for Table<'_> {
     fn callee(&self, name: &str, span: Span) -> Option<Declared> {
-        callees::signature(name, span)
+        callees::signature(name, span).map(|found| owned(name, span, found))
     }
 
-    fn method(&self, function: &str) -> Option<Declared> {
-        callees::signature_of(function)
+    fn std_params(&self, name: &str, span: Span) -> Option<Vec<TypeAnn>> {
+        callees::std_params(name, span)
     }
 
-    fn constant(&self, name: &str, _span: Span) -> Option<TypeAnn> {
+    fn method(&self, function: &str, std: bool) -> Option<Declared> {
+        // A build gives the std function of a method a symbol of its own beside an own one.
+        let linked = std.then(|| crate::project::link_names::runtime_call(function.to_string()));
+        let function = linked.as_deref().unwrap_or(function);
+        callees::signature_of(function).map(|found| owned(function, Span::new(0, 0), found))
+    }
+
+    fn of_impl(&self, function: &str) -> bool {
+        callees::is_impl(function)
+    }
+
+    fn hides_field(&self, (owner, name): (&str, &str), _found: &Declared) -> bool {
+        callees::method_over_field(owner, name).is_some()
+    }
+
+    fn constant(&self, name: &str, span: Span) -> Option<TypeAnn> {
         let own = self.constants.get(name).cloned();
-        own.unwrap_or_else(|| imported_constant(name))
+        let read = span.end() > 0;
+        let below = || (read && imported_below_zero(name)).then_some(TypeAnn::ScalarI64);
+        own.unwrap_or_else(|| imported_constant(name, read).or_else(below))
     }
 
-    fn wrong_call(&self, span: Span) {
-        self.wrong_call.set(Some(span));
+    fn high_constant(&self, name: &str) -> bool {
+        self.numbers.get(name).is_some_and(|number| *number < 0)
+    }
+
+    fn is_constant(&self, name: &str) -> bool {
+        self.constants.contains_key(name)
+    }
+
+    fn refuse(&self, span: Span, what: &'static str) {
+        self.refused.set(Some((span, what)));
+    }
+
+    fn shared(&self) -> Option<&Shared> {
+        Some(&self.shared).filter(|shared| !shared.is_empty())
+    }
+
+    fn doubled(&self) -> &BTreeSet<&'static str> {
+        &self.doubled
+    }
+
+    fn imported_sums(&self) -> &[ImportedSum] {
+        &self.imported_sums
+    }
+
+    fn enum_key(&self, name: &str) -> String {
+        enum_key(name)
+    }
+
+    fn returned_enum(&self, callee: &str, span: Span) -> Option<String> {
+        callees::returned_enum(callee, span)
+    }
+
+    fn names_module(&self, callee: &str, span: Span) -> bool {
+        callees::names_module(callee, span)
+    }
+
+    fn enum_wanted(&self, span: Span) {
+        self.enum_wanted.set(Some(span));
     }
 
     fn number(&self, name: &str) -> Option<i64> {
@@ -125,5 +294,9 @@ impl Decls for Table {
 
     fn schemas(&self) -> &Schemas {
         &self.schemas
+    }
+
+    fn names_at(&self) -> Option<&RefCell<NamesAt>> {
+        self.names_at
     }
 }

@@ -9,10 +9,14 @@
 //! evaluator side mirrors `narrow_arith` and `unsigned`. A shape that is absent here gets its
 //! type written, which costs an identity conversion and never changes a value.
 
+use super::mixed::first_sign::Ask;
 use super::ty::{Int, Ty, width};
 use super::{Engine, Typer};
 use crate::ast::{BinOp, BitOp, Literal, Node, TypeAnn};
+use crate::eval::closures::node_children_ref;
 use crate::eval::declared_width::NarrowScalar;
+use crate::eval::operand_order::assigned::{Of, in_node};
+use crate::opt::comptime::eval_const_i64;
 
 /// The width that an engine finds for an operand of an arithmetic expression.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,9 +45,25 @@ fn of_type(ty: &TypeAnn, otherwise: Lat) -> Lat {
     }
 }
 
+/// Does a loop in `node` assign the `name` of the code around it?
+fn loop_assigns(node: &Node, name: &str) -> bool {
+    if matches!(
+        node,
+        Node::For { .. } | Node::ForEach { .. } | Node::While { .. }
+    ) {
+        return in_node(node, Of::Variable).iter().any(|one| one == name);
+    }
+    node_children_ref(node)
+        .into_iter()
+        .any(|child| loop_assigns(child, name))
+}
+
 impl Typer<'_> {
     /// Write `node as ty`.
     pub(super) fn cast(&mut self, node: &mut Node, ty: &TypeAnn) {
+        if self.engine == Engine::Updates {
+            return;
+        }
         let span = node.span();
         let inner = std::mem::replace(node, Node::Lit(Literal::Int(0), span));
         *node = Node::As {
@@ -52,6 +72,35 @@ impl Typer<'_> {
             span,
         };
         self.changed = true;
+    }
+
+    /// The counter of a loop has 64 bits: widen a start that the back end holds in 32.
+    pub(super) fn count_wide(&mut self, start: &mut Node) {
+        if self.is_half(start) && eval_const_i64(start).is_none() {
+            self.cast(start, &TypeAnn::ScalarI64);
+        }
+    }
+
+    /// A loop carries its variables in 64 bits: widen the 32-bit start of one that a loop in
+    /// `rest` assigns.
+    pub(super) fn carry_wide(&mut self, node: &mut Node, rest: &[Node]) {
+        let (name, ann, value) = match node {
+            Node::Let {
+                name, ann, value, ..
+            } => (name, Some(ann), value),
+            Node::Assign { name, value, .. } => (name, None, value),
+            _ => return,
+        };
+        let half = self.engine != Engine::Updates && self.is_half(value);
+        let half = half && eval_const_i64(value).is_none();
+        if !half || !rest.iter().any(|stmt| loop_assigns(stmt, name)) {
+            return;
+        }
+        if let Some(ann) = ann.filter(|ann| ann.is_none()) {
+            *ann = self.bound(name).map(|bound| bound.ty.clone().ann());
+        }
+        self.cast(value, &TypeAnn::ScalarI64);
+        self.mark(name, |bound| bound.half = false);
     }
 
     /// The width that the engine finds for `node`, after the pass typed its parts.
@@ -130,8 +179,11 @@ impl Typer<'_> {
             Node::Binary { left, right, .. } | Node::Bitwise { left, right, .. } => {
                 self.is_half(left) && self.is_half(right)
             }
-            Node::Call { .. } => {
-                let ty = self.declared_leaf(node);
+            // A C call hands its result to 64-bit operations: only a written cast wraps them.
+            Node::Call { callee, span, .. } => {
+                let found = self.decls.callee(callee, *span);
+                let own = found.is_some_and(|found| !found.foreign);
+                let ty = self.declared_leaf(node).filter(|_| own);
                 ty.is_some_and(|ty| matches!(super::int_of(&ty), Some(Int::Half(_))))
             }
             _ => false,
@@ -176,6 +228,24 @@ impl Typer<'_> {
             Node::Call { .. } => self.declared_leaf(node).map(Ty::Is),
             _ => None,
         }
+    }
+
+    /// A `print` reads the sign of a number from its text: a `u64` gets the cast in any form. The
+    /// build writes the number of an enum value, as a cast gives it, and not the tag.
+    pub(super) fn print(&mut self, args: &mut [Node]) -> Ty {
+        for arg in args {
+            self.ask_sign(arg, Some(Ask::Shown));
+            let ty = self.expr(arg);
+            if ty.int() == Some(Int::U64) && !crate::eval::unsigned::is_u64(arg) {
+                self.cast(arg, &TypeAnn::Named("u64".to_string()));
+            }
+            let all = self.numbers(&ty);
+            if self.engine == Engine::Lowering && !all.is_empty() {
+                self.read_number(arg, all);
+                self.cast(arg, &TypeAnn::ScalarI64);
+            }
+        }
+        Ty::No
     }
 
     pub(super) fn show_unsigned(&mut self, node: &mut Node) {

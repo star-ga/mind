@@ -39,10 +39,10 @@ pub(super) fn emit_mic3_if_requested(
 pub(super) fn run_inspect(artifact: &str, json: bool, diff: Option<&str>) -> i32 {
     use libmind::ir::compact::{Determinism, mic3_evidence_report, parse_mic3_envelope};
 
-    let bytes = match fs::read(artifact) {
+    let bytes = match super::artifact_input::read_artifact(artifact) {
         Ok(b) => b,
         Err(err) => {
-            eprintln!("error[inspect]: cannot read artifact {artifact}: {err}");
+            eprintln!("error[inspect]: {err}");
             return 2;
         }
     };
@@ -59,10 +59,10 @@ pub(super) fn run_inspect(artifact: &str, json: bool, diff: Option<&str>) -> i32
     // each side to report parse status + instruction-count delta (a parse failure
     // is itself a reported difference, never a crash).
     if let Some(other) = diff {
-        let other_bytes = match fs::read(other) {
+        let other_bytes = match super::artifact_input::read_artifact(other) {
             Ok(b) => b,
             Err(err) => {
-                eprintln!("error[inspect]: cannot read artifact {other}: {err}");
+                eprintln!("error[inspect]: {err}");
                 return 2;
             }
         };
@@ -176,10 +176,12 @@ pub(super) fn run_inspect(artifact: &str, json: bool, diff: Option<&str>) -> i32
         }
     };
 
+    // The stored trace_hash counts only when the body re-hashes to it.
+    let hash_ok = evidence.as_ref().is_none_or(|r| r.trace_hash_valid);
     if json {
         let (attested, trace_hash, determinism, fp_mode) = match &evidence {
             Some(r) => (
-                true,
+                r.trace_hash_valid,
                 super::hex_encode(&r.trace_hash),
                 det_str(&r.determinism),
                 r.fp_mode.as_str(),
@@ -187,7 +189,7 @@ pub(super) fn run_inspect(artifact: &str, json: bool, diff: Option<&str>) -> i32
             None => (false, String::new(), "", ""),
         };
         println!(
-            "{{\"artifact\":\"{}\",\"bytes\":{},\"instrs\":{},\"next_id\":{},\"exports\":{},\"attested\":{},\"trace_hash\":\"{}\",\"determinism\":\"{}\",\"fp_mode\":\"{}\"}}",
+            "{{\"artifact\":\"{}\",\"bytes\":{},\"instrs\":{},\"next_id\":{},\"exports\":{},\"attested\":{},\"trace_hash_valid\":{attested},\"trace_hash\":\"{}\",\"determinism\":\"{}\",\"fp_mode\":\"{}\"}}",
             super::json_escape(artifact),
             bytes.len(),
             module.instrs.len(),
@@ -205,6 +207,7 @@ pub(super) fn run_inspect(artifact: &str, json: bool, diff: Option<&str>) -> i32
         println!("ssa_next_id:      {}", module.next_id);
         println!("exports:          {}", module.exports.len());
         match &evidence {
+            Some(_) if !hash_ok => println!("attested:         NO (trace_hash MISMATCH)"),
             Some(r) => {
                 println!("attested:         YES");
                 println!("trace_hash:       {}", super::hex_encode(&r.trace_hash));
@@ -216,73 +219,17 @@ pub(super) fn run_inspect(artifact: &str, json: bool, diff: Option<&str>) -> i32
         println!("--- canonical IR ---");
         println!("{}", libmind::ir::format_ir_module_full(&module));
     }
+    if !hash_ok {
+        eprintln!(
+            "error[inspect]: {artifact}: trace_hash MISMATCH — the body does not match its stored hash"
+        );
+        return 1;
+    }
     0
 }
 
-/// The MIND notes of a native ELF: PT_NOTE entries named `MIND` (namesz 5)
-/// with a 32-byte descriptor, as `(type, descriptor)` in image order. Type 1
-/// is the sha256 of the seeded mic@3 module; type 2 is the source note. `Err`
-/// names the first rule the image breaks: a truncated header, a wrong size, a
-/// repeated type, or no MIND note at all.
-fn mind_notes_of_elf(elf: &[u8]) -> Result<Vec<(u32, [u8; 32])>, String> {
-    let u16_at = |at: usize| {
-        elf.get(at..at + 2)
-            .map(|b| u16::from_le_bytes([b[0], b[1]]))
-    };
-    let u32_at = |at: usize| {
-        elf.get(at..at + 4)
-            .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
-    };
-    let u64_at = |at: usize| {
-        elf.get(at..at + 8)
-            .map(|b| u64::from_le_bytes(b.try_into().unwrap()))
-    };
-    if elf.get(4..6) != Some(&[2, 1]) {
-        return Err("not a little-endian ELF64 image".to_string());
-    }
-    let bad = || "program header table runs past the image".to_string();
-    let phoff = u64_at(0x20).ok_or_else(bad)? as usize;
-    let (phentsize, phnum) = (u16_at(0x36).ok_or_else(bad)?, u16_at(0x38).ok_or_else(bad)?);
-    let mut found: Vec<(u32, [u8; 32])> = Vec::new();
-    for i in 0..phnum as usize {
-        let ph = phoff + i * phentsize as usize;
-        if u32_at(ph).ok_or_else(bad)? != 4 {
-            continue;
-        }
-        let off = u64_at(ph + 8).ok_or_else(bad)? as usize;
-        let size = u64_at(ph + 32).ok_or_else(bad)? as usize;
-        let seg = elf
-            .get(off..off.saturating_add(size))
-            .ok_or("a PT_NOTE segment runs past the image")?;
-        let mut at = 0;
-        while at + 12 <= seg.len() {
-            let word = |k: usize| u32::from_le_bytes(seg[at + k..at + k + 4].try_into().unwrap());
-            let (namesz, descsz, kind) = (word(0) as usize, word(4) as usize, word(8));
-            let name_end = at + 12 + namesz;
-            let desc_at = at + 12 + namesz.next_multiple_of(4);
-            let next = desc_at + descsz.next_multiple_of(4);
-            if next > seg.len() {
-                return Err("a note entry runs past its PT_NOTE segment".to_string());
-            }
-            if seg.get(at + 12..name_end) == Some(b"MIND\0".as_slice()) {
-                if descsz != 32 || found.iter().any(|(t, _)| *t == kind) {
-                    return Err(format!(
-                        "malformed MIND note (type {kind}, descsz {descsz}, or a repeated type)"
-                    ));
-                }
-                found.push((kind, seg[desc_at..desc_at + 32].try_into().unwrap()));
-            }
-            at = next;
-        }
-    }
-    if found.is_empty() {
-        return Err("no MIND note in any PT_NOTE segment".to_string());
-    }
-    Ok(found)
-}
-
 fn inspect_elf_note(artifact: &str, elf: &[u8], json: bool) -> i32 {
-    let notes = match mind_notes_of_elf(elf) {
+    let notes = match libmind::build::native_bridge::elf_note::mind_notes_of_elf(elf) {
         Ok(notes) => notes,
         Err(reason) => {
             eprintln!("error[inspect]: {artifact}: {reason}");

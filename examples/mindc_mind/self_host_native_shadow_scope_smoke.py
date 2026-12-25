@@ -32,14 +32,9 @@ What runs:
      allowed: fail-closed, and not a scoping defect of the code generator); anything
      else -- or no MINDC_SO -- is shadow_only_refusal and a FAIL.
   4. With --mlir (or SHADOW_MLIR=1) every program is also built with `mindc build`
-     (MLIR backend) and its exit compared with the model's. The MLIR backend carries
-     a loop-body shadow out of the loop when a break/continue is taken while it is
-     in scope (the fixtures' comments give its exits); a disagreement on a program
-     the model saw take such an exit is MLIR-KNOWN-DEFECT (counted, allowed); any
-     other disagreement is MLIR-DISAGREE and fails above --max-mlir-disagree
-     (default 0). Every hand fixture is built with MLIR as well: it must exit with
-     the model's value, or, for the fixtures listed in MLIR_DEFECT_FIXTURES, with
-     the recorded defect exit (so a change in either backend is noticed).
+     (MLIR backend) and its exit compared with the model's: a disagreement is
+     MLIR-DISAGREE and fails above --max-mlir-disagree (default 0). Every hand
+     fixture is built with MLIR as well and must exit with the model's value.
      The mlab_* fixtures are the re-declaration shapes of the ten downstream-consumer
      programs (a block-local name re-declared after the block, the same name in
      both branches, in sibling loop bodies); they are not shadows to the Rust
@@ -266,39 +261,31 @@ FIXTURES = {
 
 # A break/continue taken while a loop-body `let` shadows a CARRIED name (one the
 # body assigns): the exit must carry the outer binding's value, not the shadow's.
-# Before this fix the native seed refused every such function (fn-wide poison);
-# the MLIR backend builds them but carries the shadow out of the loop (MLIR exit in
-# the comment, a known MLIR defect -- the lexical value is `want`).
+# Before this fix the native seed refused every such function (fn-wide poison).
 FIXTURES.update({
-    # MLIR 9
     "continue_edge_assign_before_shadow": (
         "fn main() -> i64 { let mut x: i64 = 5; let y: i64 = 9; let mut k: i64 = 0; "
         "while k < 4 { k = k + 1; x = x; let x: i64 = y; if 28 != 0 { continue; } } "
         "return x; }", 5),
-    # MLIR 100
     "break_after_shadow": (
         "fn main() -> i64 { let mut x: i64 = 1; let mut k: i64 = 0; while k < 5 { k = k + 1; "
         "x = x + 10; let x: i64 = 100; if k == 3 { break; } } return x; }", 31),
-    # MLIR 51
     "continue_mut_shadow": (
         "fn main() -> i64 { let mut x: i64 = 1; let mut k: i64 = 0; while k < 4 { k = k + 1; "
         "x = x + 1; let mut x: i64 = 50; x = x + 1; if k > 1 { continue; } x = x + 5; } "
         "return x; }", 5),
-    # MLIR 40
     "two_carried_one_shadowed": (
         "fn main() -> i64 { let mut x: i64 = 0; let mut y: i64 = 0; let mut k: i64 = 0; "
         "while k < 5 { k = k + 1; x = x + 1; y = y + 2; let y: i64 = 0; "
         "if k == 2 { continue; } if k == 4 { break; } } return x * 10 + y; }", 48),
-    # MLIR 117 (the shadow's 31 carried out: 373 & 255)
     "shadow_rw_then_break": (
         "fn main() -> i64 { let mut x: i64 = 3; let mut t: i64 = 0; let mut k: i64 = 0; "
         "while k < 9 { k = k + 1; x = x + 1; let mut x: i64 = k * 10; x = x + 1; t = t + x; "
         "if t > 40 { break; } } return x * 10 + t; }", (60 + 63) & 255),
-    # MLIR 1
     "else_break_after_shadow": (
         "fn main() -> i64 { let mut x: i64 = 0; let mut k: i64 = 0; while k < 9 { k = k + 1; "
         "x = x + 4; let mut x: i64 = 1; if k < 3 { x = x; } else { break; } } return x; }", 12),
-    # i32 carried var (wraps at the second add), i64 shadow; MLIR 1
+    # i32 carried var (wraps at the second add), i64 shadow
     "i32_carried_i64_shadow_break": (
         "fn main() -> i64 { let mut x: i32 = 2147483640; let mut k: i64 = 0; while k < 3 { "
         "k = k + 1; x = x + 5; let x: i64 = 1; if k == 2 { break; } } return x as i64; }",
@@ -331,9 +318,7 @@ FIXTURES.update({
 # Range-for loops whose variable is bound outside the loop or re-declared in its
 # body: the desugar must scope VAR to the loop (the counter still advances, the
 # outer binding is untouched after it). Before this fix stage1 hung on the first
-# two, returned 33 and 76 on the next two and refused the last; the MLIR build
-# exits with `want` except on the last (103: its continue edge carries the branch
-# shadow into the loop variable, the known MLIR defect above).
+# two, returned 33 and 76 on the next two and refused the last.
 FIXTURES.update({
     "for_body_let_shadows_var": (
         "fn main() -> i64 { let mut s: i64 = 0; for i in 0..3 { let i: i64 = 10; s = s + i; } "
@@ -459,7 +444,7 @@ MLAB_TWINS = {
 assert all(MLAB_TWINS[k] != FIXTURES[k][0] for k in MLAB_TWINS)
 
 # Fixtures the native control-flow subset refuses whatever the names (an `if` with
-# a nested loop inside a loop, an if/else assign merge, `loop`, `else if`): each
+# a nested loop inside a loop, an if/else assign merge, `else if`): each
 # twin renames the shadow away; the fixture may be refused only while its twin is.
 TWINS = {
     "else_shadow_write": "fn main() -> i64 { let mut x: i64 = 2; if x > 5 { x = 1; } else { "
@@ -476,16 +461,6 @@ TWINS = {
 TWINS.update(MLAB_TWINS)
 # no shadow to rename: refused is acceptable only while the program itself is
 TWINS["for_continue_step"] = FIXTURES["for_continue_step"][0]
-
-# The MLIR build's exit for the fixtures that take a loop exit while a body-local
-# shadow is in scope (the comments above): the shadow's value leaks out of the loop.
-MLIR_DEFECT_FIXTURES = {
-    "continue_edge_assign_before_shadow": 9, "break_after_shadow": 100,
-    "continue_mut_shadow": 51, "two_carried_one_shadowed": 40,
-    "shadow_rw_then_break": 117, "else_break_after_shadow": 1,
-    "i32_carried_i64_shadow_break": 1, "for_continue_branch_let_var": 103,
-    "comment_between_let_and_name": 100,
-}
 
 # The historical embedded seed (testdata/selfhost_loop/stage1.elf, abb0622b) dropped
 # the first of two assignments to a carried name at a `continue`/`break` taken
@@ -546,9 +521,6 @@ def main(argv=None) -> int:
     ap.add_argument("--min-compared", type=int, default=60)
     ap.add_argument("--mlir", action="store_true", default=os.environ.get("SHADOW_MLIR") == "1")
     ap.add_argument("--jobs", type=int, default=4)
-    # The MLIR backend's known defect (a break/continue taken while a loop-body
-    # `let` shadows an outer name carries the shadow out) is counted apart as
-    # mlir_known_defect; any other MLIR-vs-model disagreement counts here.
     ap.add_argument("--max-mlir-disagree", type=int, default=0)
     ap.add_argument("--dump", default="")
     ap.add_argument("--bridge", action="store_true",
@@ -576,19 +548,12 @@ def main(argv=None) -> int:
     print(f"  {'PASS' if has_mark else 'FAIL'}  stage1 carries the scoped-nested-bindings mark "
           f"{MARK!r}")
     if a.mlir:
-        # every fixture's lexical value under the MLIR build too; the fixtures whose
-        # comments give a different MLIR exit carry a shadow out through a loop exit
-        # (the known MLIR defect) and must still show it, so a fix is noticed
+        # every fixture's lexical value under the MLIR build too
         for k, (src, want) in FIXTURES.items():
             ml = mlir_exit(src, td, f"fxm_{k}")
-            if k in MLIR_DEFECT_FIXTURES:
-                ok = ml == ("ok", MLIR_DEFECT_FIXTURES[k])
-                tag = f"MLIR-KNOWN-DEFECT exit (lexical {want})"
-            else:
-                ok = ml == ("ok", want)
-                tag = f"want={want}"
+            ok = ml == ("ok", want)
             fails += not ok
-            print(f"  {'PASS' if ok else 'FAIL'}  mlir fixture {k}: {ml} {tag}")
+            print(f"  {'PASS' if ok else 'FAIL'}  mlir fixture {k}: {ml} want={want}")
     if a.bridge:
         fails += check_trace_rows(st, td, generated, a.jobs)
         # which contract the embedded leg is held to is decided by the seed's own
@@ -657,7 +622,7 @@ def main(argv=None) -> int:
 
     stats = dict(compared=0, refused=0, note_only_refusal=0, shadow_only_refusal=0,
                  mismatch=0, crash=0,
-                 exit_with_shadow=0, mlir_ok=0, mlir_mismatch=0, mlir_known_defect=0,
+                 exit_with_shadow=0, mlir_ok=0, mlir_mismatch=0,
                  mlir_build_failed=0, bridge_ok=0, bridge_bad=0)
     with cf.ThreadPoolExecutor(a.jobs) as ex:
         for i, src, want, nat, ml, br, tw, exit_shadow in ex.map(one, progs):
@@ -693,12 +658,7 @@ def main(argv=None) -> int:
             if ml is not None:
                 if ml[0] == "ok":
                     stats["mlir_ok"] += 1
-                    if ml[1] != want and exit_shadow:
-                        # the known MLIR defect: the exit edge carries the shadow
-                        stats["mlir_known_defect"] += 1
-                        print(f"  MLIR-KNOWN-DEFECT  gen{i}: MLIR exit {ml[1]} != model {want} "
-                              f"(native {nat}; a loop exit with a body-local shadow in scope)")
-                    elif ml[1] != want:
+                    if ml[1] != want:
                         stats["mlir_mismatch"] += 1
                         print(f"  MLIR-DISAGREE  gen{i}: MLIR exit {ml[1]} != model {want} "
                               f"(native {nat})\n{src}")

@@ -17,7 +17,7 @@ use std::io::Write;
 #[cfg(feature = "mlir-build")]
 use std::path::Path;
 #[cfg(feature = "mlir-build")]
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 #[cfg(feature = "mlir-build")]
 use std::time::Duration;
 #[cfg(feature = "mlir-build")]
@@ -134,7 +134,9 @@ pub fn build_all(
 #[path = "mlir_build_overlap.rs"]
 mod overlap;
 #[cfg(feature = "mlir-build")]
-pub use overlap::{build_all_with_objects, linked_object_names_sys_twin};
+pub(crate) use overlap::runtime_defines;
+#[cfg(feature = "mlir-build")]
+pub use overlap::{build_all_with_objects, linked_object_names, runtime_part_names};
 
 #[cfg(feature = "mlir-build")]
 fn combine_pipelines(preset: &str, extra: Option<&str>) -> Option<String> {
@@ -281,15 +283,14 @@ fn run_mlir_translate(input: &str, tools: &BuildTools) -> Result<String, BuildEr
 /// basename `mind_intrinsics.c` (inside a per-build random directory, so
 /// concurrent builds never collide). clang records only that basename as
 /// the `STT_FILE` symbol in the emitted object, so the symbol — and thus
-/// every byte of the linked `.so` — is reproducible across builds. A
-/// random `NamedTempFile` source name (the previous behaviour) leaked into
-/// `.symtab`/`.strtab`, making the keystone artifact non-deterministic and
-/// silently breaking the cross-substrate byte-identity claim.
+/// every byte of the linked `.so` — is reproducible across builds. A random
+/// source name would leak into `.symtab`/`.strtab` and break byte identity.
 #[cfg(feature = "mlir-build")]
 pub(crate) fn compile_runtime_support_obj(
     tools: &BuildTools,
     target_triple: Option<&str>,
     mlir_text: &str,
+    defines: &[String],
 ) -> Result<NamedTempFile, BuildError> {
     let src_dir = tempfile::tempdir()?;
     let src_path = src_dir.path().join("mind_intrinsics.c");
@@ -311,22 +312,21 @@ pub(crate) fn compile_runtime_support_obj(
         "-c".into(),
         "-fPIC".into(),
         "-O2".into(),
-        // FP determinism contract: no float contraction in the C runtime
-        // intrinsics either (same rationale as the IR codegen path), so the
-        // whole compiled artifact is uniformly strict-FP.
+        // FP determinism contract, as on the IR codegen path: no float contraction.
         "-ffp-contract=off".into(),
         prefix_map,
         "-o".into(),
         obj_tmp.path().to_string_lossy().into_owned(),
     ];
-    // Push `--target` and, only if MLIR names `__mind_sys_`, `-DMIND_RAW_SYSCALLS=1`.
+    // Push `--target` and the define of each runtime part that the MLIR names.
     // Both go into the runtime-object cache key. Host None adds no target.
-    if let Some(triple) = target_triple {
-        args.push(format!("--target={triple}"));
+    args.extend(target_triple.map(|triple| format!("--target={triple}")));
+    for (name, define) in overlap::RUNTIME_PARTS {
+        if mlir_text.contains(name) {
+            args.push(define.into());
+        }
     }
-    if mlir_text.contains("__mind_sys_") {
-        args.push("-DMIND_RAW_SYSCALLS=1".into());
-    }
+    args.extend_from_slice(defines); // `project::link_names::runtime_defines`, in the key too
 
     // ---------------------------------------------------------------------
     // Disk cache (perf only — output-neutral by construction).
@@ -354,7 +354,7 @@ pub(crate) fn compile_runtime_support_obj(
     // ---------------------------------------------------------------------
     let cache_path = runtime_obj_cache_path(tools, &args);
     if let Some(ref cached) = cache_path {
-        if let Ok(bytes) = std::fs::read(cached) {
+        if let Some(bytes) = obj_cache::read(cached, None) {
             std::fs::write(obj_tmp.path(), &bytes)?;
             drop(src_dir);
             return Ok(obj_tmp);
@@ -378,7 +378,7 @@ pub(crate) fn compile_runtime_support_obj(
     // already valid.
     if let Some(ref cached) = cache_path {
         if let Ok(obj_bytes) = std::fs::read(obj_tmp.path()) {
-            let _ = write_runtime_obj_cache(cached, &obj_bytes);
+            let _ = obj_cache::write(cached, &obj_bytes);
         }
     }
 
@@ -449,7 +449,7 @@ pub(crate) fn compile_native_c_obj(
 /// false cache hit (the key is conservative: a different value — or set vs
 /// unset — produces a different key, never a wrong reuse).
 #[cfg(feature = "mlir-build")]
-const CLANG_CACHE_ENV_VARS: &[&str] = &[
+pub(crate) const CLANG_CACHE_ENV_VARS: &[&str] = &[
     "SOURCE_DATE_EPOCH",
     "CPATH",
     "C_INCLUDE_PATH",
@@ -559,20 +559,10 @@ fn runtime_obj_cache_path(tools: &BuildTools, args: &[String]) -> Option<std::pa
     Some(cache_dir.join(format!("{key}.o")))
 }
 
-/// Atomically write the cached runtime `.o` (temp file in the same dir +
-/// rename, so a concurrent reader never observes a partial write).
+/// Owner, mode and digest checks on each cache entry (read and write).
 #[cfg(feature = "mlir-build")]
-fn write_runtime_obj_cache(dest: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let mut tmp = NamedTempFile::new_in(dest.parent().unwrap_or_else(|| Path::new(".")))?;
-    tmp.write_all(bytes)?;
-    tmp.flush()?;
-    // `persist` performs the rename atomically on POSIX.
-    tmp.persist(dest).map_err(|e| e.error)?;
-    Ok(())
-}
+#[path = "mlir_build_obj_cache.rs"]
+mod obj_cache;
 
 /// Return a toolchain binary's `--version` output as a single normalised
 /// (trimmed) string, or a stable sentinel if it cannot be queried. Used to
@@ -580,7 +570,7 @@ fn write_runtime_obj_cache(dest: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// (clang / mlir-opt / mlir-translate) changes.
 #[cfg(feature = "mlir-build")]
 pub fn tool_version_string(tool: &str) -> String {
-    match Command::new(tool).arg("--version").output() {
+    match crate::project::child_env::version_output(tool) {
         Ok(out) if out.status.success() => decode_to_string(&out.stdout).trim().to_string(),
         _ => "unknown".to_string(),
     }

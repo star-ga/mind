@@ -28,17 +28,19 @@ fn item_cases(t: i64) -> i64 {
     same(t, "module a.b\n\nfn f() {\n}\n");
     same(t, "module a {\n    module b {\n        pub const C: i64 = 1\n    }\n}\n");
     same(t, "extern \"C\" callconv(.c) bind(\"x{y}\") {\n    fn a(b: i64, ...) -> i64;\n    safe fn c(...);\n    unsafe fn d();\n}\n");
-    same(t, "trait T {\n    fn m(self, a: i64) -> i64\n}\n\nimpl T for S {\n    fn m(self: S, a: i64) -> i64 {\n        a\n    }\n}\n");
+    same(t, "trait T {\n    fn m(self, a: i64) -> i64;\n}\n\nimpl T for S {\n    fn m(self: S, a: i64) -> i64 {\n        a\n    }\n}\n");
     same(t, "#[bimap]\nenum E {\n    A = \"a\\t\",\n    B = 1 + 2,\n    C(i64, T),\n    D { x: i64 },\n}\n");
     same(t, "#[target(cpu, 0.5, -1)]\n#[test]\npub fn f() {\n}\n");
     same(t, "invariant inv {\n  description: \"a // b\"  // c\n\n  /* it's */ check(x: i64): bool { x>1 }\n}\n\nfn f() -> i64 {\n    inv.check(1)\n}\n");
     becomes(t, "invariant i {\n d: 5\" wide\n}\nlet  s = \"a//b  \nc\" // \"\ninvariant j { p: src/* }", "invariant i {\n d: 5\" wide\n}\nlet s = \"a//b  \nc\"\n// \"\ninvariant j { p: src/* }\n");
     becomes(t, "b\"x\"  .f(b\"y\"+1)", "b\"x\".f(b\"y\" + 1)\n");
     same(t, "import a.b as c;\n\nfn f() {\n    c.K *= 1 + 2;\n    c.g(c.K) + c::h(1)\n}\n");
+    becomes(t, "fn f(p: P) -> i64 {\n    let P { x } = p\n    let Q { y: _ } = x;\n    x\n}\n", "fn f(p: P) -> i64 {\n    let P { x } = p;\n    let Q { y: _ } = x;\n    x\n}\n");
     same(t, "enum Color {\n    Red,\n}\n\nfn f(x: E) {\n    match x {\n        E.V { a, b: (_, c), .. } => 1,\n        E::W(-1, x) => 3,\n        Color.Red => 4,\n        true => 5,\n        0x10 => 6,\n        5u8 => 7,\n        E.W(5u8, 3i64) => 8,\n        \"a\\n\" if x > 1 => 8,\n        (a, b) => x = a,\n        _ => return\n    }\n}\n");
+    becomes(t, "trait T{fn a(x:i64)\nfn b(x:i64)->i64}", "trait T {\n    fn a(x: i64)\n    fn b(x: i64) -> i64\n}\n");
     becomes(t, "use a::b as c", "import a.b as c;\n");
     becomes(t, "invariant i{d:5\"\n}\nlet  a = 1", "invariant i{d:5\"\n}\nlet a = 1\n");
-    becomes(t, "module m; { a }", "module m;\n{\n    a\n}\n");
+    becomes(t, "module m; { a; b }", "module m;\n{\n    a;\n    b\n}\n");
     becomes(t, "const A: i64 = 1; -A", "const A: i64 = 1;\n-A\n");
     becomes(t, "let a = f(1, 2,); let b = [1,]", "let a = f(1, 2)\nlet b = [1]\n")
 }
@@ -48,7 +50,7 @@ fn comment_cases(t: i64) -> i64 {
     same(t, "struct S {\n    // one\n    a: i64,\n\n    // two\n    b: i64,\n    // end\n}\n");
     same(t, "enum E {\n    // one\n    A,\n    // end\n}\n");
     same(t, "fn f() {\n    match a {\n        // one\n        1 => 2,\n        // end\n    }\n    // last\n}\n// after\n");
-    same(t, "trait T {\n    // one\n    fn a()\n}\n");
+    same(t, "trait T {\n    // one\n    fn a();\n}\n");
     becomes(t, "fn f() { let c = '\"'; // open \"quote\n g() }", "fn f() {\n    let c = '\"';\n    // open \"quote\n    g()\n}\n");
     becomes(t, "fn f() {\n let a = \"abc  \n  http://x.y/z\n\n  def\"; // c\n\n a\n}", "fn f() {\n    let a = \"abc  \n  http://x.y/z\n\n  def\";\n    // c\n\n    a\n}\n");
     becomes(t, "\n\n\nlet a = 1\r\n\r\n\n\n", "let a = 1\n");

@@ -1,0 +1,325 @@
+# No evidence when the body holds no trace of an imported function that is called. A method or a generic function of an import has no body to judge.
+== m_same | refused
+-- main.mind
+import w;
+
+fn pair_mix(p: i64, k: i64) -> i64 {
+    return 1;
+}
+
+pub fn f(d: w.Pair) -> i64 {
+    return d.mix(3);
+}
+-- w.mind
+pub struct Pair { x: i64 }
+
+pub fn make() -> Pair {
+    return Pair { x: 7 };
+}
+
+trait Mix {
+    fn mix(self, k: i64) -> i64
+}
+
+impl Mix for Pair {
+    fn mix(self, k: i64) -> i64 {
+        return self.x + k;
+    }
+}
+== m_same_alias | refused
+-- main.mind
+import w as q;
+
+fn pair_mix(p: i64, k: i64) -> i64 {
+    return 1;
+}
+
+pub fn f(k: i64) -> i64 {
+    return q.make().mix(3);
+}
+-- w.mind
+pub struct Pair { x: i64 }
+
+pub fn make() -> Pair {
+    return Pair { x: 7 };
+}
+
+trait Mix {
+    fn mix(self, k: i64) -> i64
+}
+
+impl Mix for Pair {
+    fn mix(self, k: i64) -> i64 {
+        return self.x + k;
+    }
+}
+== m_same_free | refused
+-- main.mind
+import w;
+
+fn pair_mix(p: i64, k: i64) -> i64 {
+    return 1;
+}
+
+pub fn f(d: w.Pair) -> i64 {
+    return d.mix(3);
+}
+-- w.mind
+pub struct Pair { x: i64 }
+
+pub fn make() -> Pair {
+    return Pair { x: 7 };
+}
+
+pub fn pair_mix(self: Pair, k: i64) -> i64 {
+    return self.x + k;
+}
+== m_same_fn | refused
+-- main.mind
+import w;
+
+fn g(x: i64) -> i64 {
+    return 5;
+}
+
+pub fn f(p: i64) -> i64 {
+    return w.g(p);
+}
+-- w.mind
+pub fn g(x: i64) -> i64 {
+    return x + 1;
+}
+# A method of an imported type has no module by its name: its call is code from outside.
+== m_plain | nondeterministic
+-- main.mind
+import w;
+
+pub fn f(d: w.Pair) -> i64 {
+    return d.mix(3);
+}
+-- w.mind
+pub struct Pair { x: i64 }
+
+pub fn make() -> Pair {
+    return Pair { x: 7 };
+}
+
+trait Mix {
+    fn mix(self, k: i64) -> i64
+}
+
+impl Mix for Pair {
+    fn mix(self, k: i64) -> i64 {
+        return self.x + k;
+    }
+}
+== n_method_clock | vetoed
+-- main.mind
+import w;
+
+pub fn f(d: w.Pair) -> i64 {
+    return d.mix(3);
+}
+-- w.mind
+import std.time;
+
+pub struct Pair { x: i64 }
+
+pub fn make() -> Pair {
+    return Pair { x: 7 };
+}
+
+trait Mix {
+    fn mix(self, k: i64) -> i64
+}
+
+impl Mix for Pair {
+    fn mix(self, k: i64) -> i64 {
+        return time.now_ns() + k;
+    }
+}
+== n_method_read | nondeterministic
+-- main.mind
+import w;
+
+pub fn f(d: w.Pair) -> i64 {
+    return d.mix(3);
+}
+-- w.mind
+pub struct Pair { x: i64 }
+
+pub fn make() -> Pair {
+    return Pair { x: 7 };
+}
+
+trait Mix {
+    fn mix(self, k: i64) -> i64
+}
+
+impl Mix for Pair {
+    fn mix(self, k: i64) -> i64 {
+        let b: i64 = __mind_alloc(8);
+        let n: i64 = __mind_read(3, b, 8, 0 - 1);
+        return __mind_load_i64(b) + k;
+    }
+}
+== n_method_in | nondeterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    w.g(p)
+}
+-- w.mind
+import v;
+
+pub fn g(p: i64) -> i64 {
+    let d: v.Pair = v.make();
+    return d.mix(p);
+}
+-- v.mind
+pub struct Pair { x: i64 }
+
+pub fn make() -> Pair {
+    return Pair { x: 7 };
+}
+
+trait Mix {
+    fn mix(self, k: i64) -> i64
+}
+
+impl Mix for Pair {
+    fn mix(self, k: i64) -> i64 {
+        return self.x + k;
+    }
+}
+== n_generic | vetoed
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    w.g(p)
+}
+-- w.mind
+pub fn g<T>(x: T) -> i64 {
+    return 4;
+}
+== n_generic_in | deterministic
+-- main.mind
+import w;
+
+pub fn f(p: i64) -> i64 {
+    w.g(p)
+}
+-- w.mind
+fn calm<T>(x: T) -> i64 {
+    return 4;
+}
+
+pub fn g(p: i64) -> i64 {
+    return calm(p);
+}
+== m_same_uncalled | place
+-- main.mind
+import w;
+
+fn pair_mix(p: i64, k: i64) -> i64 {
+    return 1;
+}
+
+pub fn f(d: w.Pair) -> i64 {
+    return d.x;
+}
+-- w.mind
+pub struct Pair { x: i64 }
+
+pub fn make() -> Pair {
+    return Pair { x: 7 };
+}
+
+trait Mix {
+    fn mix(self, k: i64) -> i64
+}
+
+impl Mix for Pair {
+    fn mix(self, k: i64) -> i64 {
+        return self.x + k;
+    }
+}
+== m_own_both | deterministic
+-- main.mind
+import w;
+
+fn pair_mix(p: i64, k: i64) -> i64 {
+    return 1;
+}
+
+pub fn f(d: w.Pair) -> i64 {
+    return pair_mix(1, 2);
+}
+-- w.mind
+pub struct Pair { x: i64 }
+
+pub fn make() -> Pair {
+    return Pair { x: 7 };
+}
+
+trait Mix {
+    fn mix(self, k: i64) -> i64
+}
+
+impl Mix for Pair {
+    fn mix(self, k: i64) -> i64 {
+        return self.x + k;
+    }
+}
+== m_held | place
+-- main.mind
+struct Pair { x: i64 }
+
+fn make() -> Pair {
+    return Pair { x: 7 };
+}
+
+trait Mix {
+    fn mix(self, k: i64) -> i64
+}
+
+impl Mix for Pair {
+    fn mix(self, k: i64) -> i64 {
+        return self.x + k;
+    }
+}
+
+pub fn f(p: i64) -> i64 {
+    let d: Pair = make();
+    return d.mix(p);
+}
+
+fn main() -> i64 {
+    let d: Pair = make();
+    return f(d.x);
+}
+
+== m_held_no_main | nondeterministic
+-- main.mind
+struct Pair { x: i64 }
+
+fn make() -> Pair {
+    return Pair { x: 7 };
+}
+
+trait Mix {
+    fn mix(self, k: i64) -> i64
+}
+
+impl Mix for Pair {
+    fn mix(self, k: i64) -> i64 {
+        return self.x + k;
+    }
+}
+
+pub fn f(p: i64) -> i64 {
+    let d: Pair = make();
+    return d.mix(p);
+}

@@ -165,5 +165,5 @@ const_const_arr	3	const N: i64 = 2; fn main() -> i64 { let a: [i64; 3] = [1, 2, 
 const_const_loop	3	const N: i64 = 3; fn main() -> i64 { let mut s: i64 = 0; for i in 0..N { s = s + i; } return s; }
 const_const_mix	75	const A: i64 = 100; fn main() -> i64 { let b: i64 = 200; return (b + A) / 4; }
 const_const_untyped	REFUSED	const A = 100; fn main() -> i64 { let b: i64 = 200; return (b + A) / 4; }
-const_const_neg	REFUSED	const A: i8 = -100; fn main() -> i64 { let b: i64 = ((A - 100) / 4) as i64; return b - 3; }
+const_const_neg	11	const A: i8 = -100; fn main() -> i64 { let b: i64 = ((A - 100) / 4) as i64; return b - 3; }
 const_const_pat	4	const A: u8 = 3; fn main() -> i64 { let k: u8 = 3; return match k { 3 => 4, _ => 5, }; }

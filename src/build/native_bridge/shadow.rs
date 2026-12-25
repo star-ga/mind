@@ -42,8 +42,7 @@
 //! `else` block or a `while` loop. Those shapes are what
 //! `examples/mindc_mind/self_host_native_shadow_scope_smoke.py` generates and
 //! checks against a lexically scoped model (block depths 1-4, with `break`,
-//! `continue` and `return`; the MLIR build agrees except where it carries a
-//! loop-body shadow out through a `break`/`continue`, a known MLIR defect).
+//! `continue` and `return`; the MLIR build agrees).
 //! Everything else -- `for` / for-each variables and bodies, `match` bindings
 //! and arms, closures, bare `{ }` blocks, regions, tuple `let`s, a binding
 //! inside an expression (a value-`if` branch), an unannotated `let` or any
@@ -362,9 +361,8 @@ impl<'a> Walk<'a> {
     }
 }
 
-/// Each user source's display path and its start offset in the composed user
-/// region (`native_image::compose_user_region` joins them with one `\n`), so a
-/// refusal can name the file and line a binding came from.
+/// Each user source's path and start offset in the composed user region (joined with one `\n`
+/// by `native_image::compose_user_region`), so a refusal can name the file and line.
 pub(super) fn origins(
     set: &crate::build::native_scope::NativeSourceSet,
     entry: &str,

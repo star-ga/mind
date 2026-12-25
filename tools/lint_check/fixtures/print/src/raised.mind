@@ -1,0 +1,5 @@
+// The manifest gives the rule another severity for this file.
+pub fn raised_print() -> i64 {
+    print(5);
+    0
+}

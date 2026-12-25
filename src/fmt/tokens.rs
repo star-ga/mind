@@ -25,7 +25,7 @@ use crate::parser::{INT_SUFFIXES, Region, char_literal_end, scan_regions, string
 const MARKS: [&str; 6] = ["...", "..=", "..", "->", "=>", "::"];
 
 /// Iterator over `(byte offset, token)` of a source whose comments are blanked.
-pub(super) struct Tokens<'a> {
+pub(crate) struct Tokens<'a> {
     src: &'a str,
     at: usize,
     after_dot: bool,
@@ -34,7 +34,7 @@ pub(super) struct Tokens<'a> {
 }
 
 /// The tokens of a part of a source that has no `invariant` block.
-pub(super) fn tokens(src: &str) -> Tokens<'_> {
+pub(crate) fn tokens(src: &str) -> Tokens<'_> {
     Tokens {
         src,
         at: 0,
@@ -112,6 +112,14 @@ fn number_end(b: &[u8], start: usize, index: bool) -> usize {
         }
         i
     };
+    // Decimal digits with one `_` between two of them.
+    let groups = |i: usize| {
+        let mut j = run(i, 10);
+        while j > i && at(j) == b'_' && at(j + 1).is_ascii_digit() {
+            j = run(j + 1, 10);
+        }
+        j
+    };
     let radix = match (b[start], at(start + 1).to_ascii_lowercase()) {
         (b'0', b'x') => Some(16),
         (b'0', b'o') => Some(8),
@@ -128,16 +136,14 @@ fn number_end(b: &[u8], start: usize, index: bool) -> usize {
             i += 1;
         }
     } else {
-        while at(i) == b'_' && at(i + 1).is_ascii_digit() {
-            i = run(i + 1, 10);
-        }
+        i = groups(start);
         let integer = i;
         if at(i) == b'.' && at(i + 1).is_ascii_digit() {
-            i = run(i + 1, 10);
+            i = groups(i + 1);
         }
         if matches!(at(i), b'e' | b'E') {
             let sign = usize::from(matches!(at(i + 1), b'+' | b'-'));
-            i = run(i + 1 + sign, 10);
+            i = groups(i + 1 + sign);
         }
         if i > integer {
             return i;

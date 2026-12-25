@@ -1,0 +1,789 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The `let` declarations of a module, for the name rules of the checker: a function does not
+// see a `let` outside of it. The walk reads the tokens at the level of the declarations. The
+// braces of a `module` or an `extern` block and of a block that stands alone are open to it,
+// each other brace is closed.
+// The question itself, tc_is_module_let, stands in main.mind beside the declared names.
+// PART RULE: intrinsics and other parts only.
+
+import std.vec;
+import nb_attr_mark;
+import nb_lastdef;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_parse_for_names;
+import nb_strtab_index;
+import tc_expr_end;
+import tc_tok_steps;
+
+// ===== The declarations of a region =====
+
+// 1 iff a `let` at the level of the declarations of toks[a..b) binds the name src[lo..hi).
+pub fn tcml_lets(toks: Vec, b: i64, a: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    let mut i: i64 = a;
+    let mut r: i64 = 0;
+    while i < b {
+        r = r + tcml_let_at(toks, b, i, src, lo, hi);
+        i = tcml_next(toks, b, i, src);
+    }
+    if r > 0 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the `let` at token i binds the name: `NAME`, `mut NAME`, `(NAME, NAME)`.
+pub fn tcml_let_at(toks: Vec, b: i64, i: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    if tok_kind(toks, i) != tk_kw_let() {
+        return 0;
+    }
+    let mut s: i64 = tcml_let_head(toks, b, i + 1, src);
+    if s >= b {
+        return 0;
+    }
+    if tok_kind(toks, s) != tk_lparen() {
+        return tcml_named(toks, b, s, src, lo, hi);
+    }
+    let mut r: i64 = 0;
+    while tcml_in_names(toks, b, s) == 1 {
+        s = s + 1;
+        r = r + tcml_named(toks, b, s, src, lo, hi);
+    }
+    r
+}
+
+// The token behind the `mut` of a `let`, or s when none stands there.
+pub fn tcml_let_head(toks: Vec, b: i64, s: i64, src: i64) -> i64 {
+    if s >= b {
+        return b;
+    }
+    if tok_kind(toks, s) != tk_ident() {
+        return s;
+    }
+    s + tc_dn_is_mut(src, tok_lo(toks, s), tok_hi(toks, s))
+}
+
+// 1 while token s is no end of the names of a tuple.
+pub fn tcml_in_names(toks: Vec, b: i64, s: i64) -> i64 {
+    if s >= b {
+        return 0;
+    }
+    if tok_kind(toks, s) == tk_rparen() {
+        return 0;
+    }
+    1
+}
+
+// 1 iff a function stands in the way of a `let` with the name src[lo..hi). In the text of the
+// file (a = 0) this is each function of the module, in a `module` block the one that holds p.
+pub fn tcml_fns(toks: Vec, b: i64, a: i64, src: i64, p: i64, lo: i64, hi: i64) -> i64 {
+    let mut i: i64 = a;
+    let mut f: i64 = 0;
+    let mut r: i64 = 0;
+    while i < b {
+        let e: i64 = tcml_next(toks, b, i, src);
+        f = tcml_fn_at(toks, b, i, src, lo, hi, f);
+        r = r + f * tcml_asked(a, i, e, p);
+        i = e;
+    }
+    if r > 0 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the last function header up to token i has the name; `f` is the answer before it. The
+// `fn (` of a type is no header.
+pub fn tcml_fn_at(toks: Vec, b: i64, i: i64, src: i64, lo: i64, hi: i64, f: i64) -> i64 {
+    if tcml_is_fn(toks, b, i) == 0 {
+        return f;
+    }
+    tcml_named(toks, b, i + 1, src, lo, hi)
+}
+
+pub fn tcml_asked(a: i64, i: i64, e: i64, p: i64) -> i64 {
+    if a == 0 {
+        return 1;
+    }
+    tcml_holds(i, e, p)
+}
+
+// 1 iff a declaration of toks[a..b) that is no function has the name: `let`, `const`, `struct`,
+// `enum`, `type`. The names of a tuple `let` do not count, as in the reference
+// (collect_non_fn_decl_names in src/type_checker/resolve.rs); `let (a)` is no tuple.
+pub fn tcml_data(toks: Vec, b: i64, a: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    let mut i: i64 = a;
+    let mut r: i64 = 0;
+    while i < b {
+        r = r + tcml_data_at(toks, b, i, src, lo, hi);
+        i = tcml_next(toks, b, i, src);
+    }
+    if r > 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn tcml_data_at(toks: Vec, b: i64, i: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    if tok_kind(toks, i) == tk_kw_let() {
+        let s: i64 = tcml_let_head(toks, b, i + 1, src);
+        let one: i64 = tcx_at(toks, b, s, tk_lparen()) * tcx_at(toks, b, s + 2, tk_rparen());
+        return tcml_named(toks, b, s + one, src, lo, hi);
+    }
+    if tok_kind(toks, i) != tk_ident() {
+        return 0;
+    }
+    let l: i64 = tok_lo(toks, i);
+    let h: i64 = tok_hi(toks, i);
+    if is_const_kw(src, l, h) + is_struct_kw(src, l, h) + is_enum_kw(src, l, h) + tc_dn_is_type_kw(src, l, h) == 0 {
+        return 0;
+    }
+    tcml_named(toks, b, i + 1, src, lo, hi)
+}
+
+pub fn tcml_named(toks: Vec, b: i64, i: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    if i >= b {
+        return 0;
+    }
+    if tcx_is_name(tok_kind(toks, i)) == 0 {
+        return 0;
+    }
+    span_bytes_equal(src, tok_lo(toks, i), tok_hi(toks, i), lo, hi)
+}
+
+pub fn tcml_holds(i: i64, e: i64, p: i64) -> i64 {
+    if p <= i {
+        return 0;
+    }
+    if p < e {
+        return 1;
+    }
+    0
+}
+
+// ===== The constants and the types of a file =====
+
+// 1 iff a `const` of the file has the name src[lo..hi), at any depth: it is no target of an
+// assignment (constant_place in src/type_checker/resolve/name_rules.rs).
+pub fn tcml_consts(toks: Vec, b: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut r: i64 = 0;
+    while i < b {
+        r = r + tcml_const_at(toks, b, i, src, lo, hi);
+        i = tcml_step(toks, b, i, src);
+    }
+    if r > 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn tcml_const_at(toks: Vec, b: i64, i: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    if tok_kind(toks, i) != tk_ident() {
+        return 0;
+    }
+    if is_const_kw(src, tok_lo(toks, i), tok_hi(toks, i)) == 0 {
+        return 0;
+    }
+    tcml_named(toks, b, i + 1, src, lo, hi)
+}
+
+// The next token at any depth: behind a text, else the token behind i.
+pub fn tcml_step(toks: Vec, b: i64, i: i64, src: i64) -> i64 {
+    if tok_kind(toks, i) == tk_unsupported() {
+        return tcx_text_end(toks, b, i, src);
+    }
+    i + 1
+}
+
+// 1 iff the name src[lo..hi) is a struct, an enum or an alias of one of them, and no constant,
+// `let` or function of the file has it: it is no value (only_a_type in
+// src/type_checker/resolve/file_names.rs).
+pub fn tcml_only_type(toks: Vec, b: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    if tcml_type(toks, b, src, lo, hi, b) == 0 {
+        return 0;
+    }
+    if tcml_consts(toks, b, src, lo, hi) + tcml_fns(toks, b, 0, src, 0, lo, hi) > 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    let mut r: i64 = 0;
+    while i < b {
+        r = r + tcml_let_at(toks, b, i, src, lo, hi);
+        i = tcml_step(toks, b, i, src);
+    }
+    if r > 0 {
+        return 0;
+    }
+    1
+}
+
+// 1 iff the name is that of a struct or an enum, or of an alias of one, at most `left` aliases on.
+pub fn tcml_type(toks: Vec, b: i64, src: i64, lo: i64, hi: i64, left: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut r: i64 = 0;
+    let mut t: i64 = 0;
+    while i < b {
+        r = r + tcml_type_at(toks, b, i, src, lo, hi);
+        t = t + tcml_alias_at(toks, b, i, src, lo, hi) * (i + 3);
+        i = tcml_next(toks, b, i, src);
+    }
+    if r > 0 {
+        return 1;
+    }
+    if left * t == 0 {
+        return 0;
+    }
+    if tcx_at(toks, b, t, tk_ident()) == 0 {
+        return 0;
+    }
+    tcml_type(toks, b, src, tok_lo(toks, t), tok_hi(toks, t), left - 1)
+}
+
+// 1 iff `struct NAME` or `enum NAME` stands at token i.
+pub fn tcml_type_at(toks: Vec, b: i64, i: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    if tok_kind(toks, i) != tk_ident() {
+        return 0;
+    }
+    if tcml_named(toks, b, i + 1, src, lo, hi) == 0 {
+        return 0;
+    }
+    let l: i64 = tok_lo(toks, i);
+    let h: i64 = tok_hi(toks, i);
+    is_struct_kw(src, l, h) + is_enum_kw(src, l, h)
+}
+
+// 1 iff `type NAME =` stands at token i.
+pub fn tcml_alias_at(toks: Vec, b: i64, i: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    if tok_kind(toks, i) != tk_ident() {
+        return 0;
+    }
+    if tc_dn_is_type_kw(src, tok_lo(toks, i), tok_hi(toks, i)) == 0 {
+        return 0;
+    }
+    tcml_named(toks, b, i + 1, src, lo, hi) * tcx_at(toks, b, i + 2, tk_eq())
+}
+
+// ===== The variants of the enums =====
+
+// Scan one enum body (tokens from i, just past the opening lbrace) for a
+// variant name byte-equal to path[vlo..vhi). Entry grammar: at brace depth 1
+// and paren depth 0, the first identifier after the opening brace or after a
+// separating comma is a variant name; everything nested deeper is payload.
+// Returns 1 iff the variant is declared in THIS body.
+pub fn tc_uv_scan_body(toks: Vec, n: i64, i: i64, src: i64, path: i64, vlo: i64, vhi: i64, bdepth: i64, pdepth: i64, expect: i64, found: i64) -> i64 {
+    if i >= n {
+        return found;
+    }
+    let k: i64 = tok_kind(toks, i);
+    if k == tk_rbrace() {
+        if bdepth == 1 {
+            return found;
+        }
+        return tc_uv_scan_body(toks, n, i + 1, src, path, vlo, vhi, bdepth - 1, pdepth, expect, found);
+    }
+    if k == tk_lbrace() {
+        return tc_uv_scan_body(toks, n, i + 1, src, path, vlo, vhi, bdepth + 1, pdepth, expect, found);
+    }
+    if k == tk_lparen() {
+        return tc_uv_scan_body(toks, n, i + 1, src, path, vlo, vhi, bdepth, pdepth + 1, expect, found);
+    }
+    if k == tk_rparen() {
+        return tc_uv_scan_body(toks, n, i + 1, src, path, vlo, vhi, bdepth, pdepth - 1, expect, found);
+    }
+    if bdepth == 1 {
+        if pdepth == 0 {
+            if k == tk_comma() {
+                return tc_uv_scan_body(toks, n, i + 1, src, path, vlo, vhi, bdepth, pdepth, 1, found);
+            }
+            if expect == 1 {
+                if tcx_is_name(k) == 1 {
+                    if span_bytes_equal2(src, tok_lo(toks, i), tok_hi(toks, i), path, vlo, vhi) == 1 {
+                        return tc_uv_scan_body(toks, n, i + 1, src, path, vlo, vhi, bdepth, pdepth, 0, 1);
+                    }
+                    return tc_uv_scan_body(toks, n, i + 1, src, path, vlo, vhi, bdepth, pdepth, 0, found);
+                }
+            }
+        }
+    }
+    tc_uv_scan_body(toks, n, i + 1, src, path, vlo, vhi, bdepth, pdepth, expect, found)
+}
+
+// 1 iff an enum of the file has a variant with the bare name.
+pub fn tc_is_variant(toks: Vec, n: i64, i: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    if i + 3 >= n {
+        return 0;
+    }
+    if tok_kind(toks, i) == tk_ident() {
+        if is_enum_kw(src, tok_lo(toks, i), tok_hi(toks, i)) * tcx_at(toks, n, i + 2, tk_lbrace()) == 1 {
+            if tc_uv_scan_body(toks, n, i + 3, src, src, lo, hi, 1, 0, 1, 0) == 1 {
+                return 1;
+            }
+        }
+    }
+    tc_is_variant(toks, n, tcml_next(toks, n, i, src), src, lo, hi)
+}
+
+// 1 iff the name src[lo..hi) is that of a type only: no constant, `let` or function of the file
+// has it (tcml_only_type), and no variant of an enum.
+pub fn tc_only_a_type(toks: Vec, n: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    if tcml_only_type(toks, n, src, lo, hi) == 0 {
+        return 0;
+    }
+    1 - tc_is_variant(toks, n, 0, src, lo, hi)
+}
+
+// 1 iff token p stands in the type of a cast, `as (K)` or `as [K; 2]`, or in the type arguments
+// of a constructor, `map<K, V>.new(..)`.
+pub fn tcml_in_type(toks: Vec, n: i64, p: i64, src: i64) -> i64 {
+    let o: i64 = tc_ui_opener(toks, p - 1, 0);
+    if o > 0 {
+        if tcx_is_as(toks, o - 1, src) == 1 {
+            return 1;
+        }
+    }
+    tcml_in_type_args(toks, n, p, p - 1, src)
+}
+
+pub fn tcml_in_type_args(toks: Vec, n: i64, p: i64, j: i64, src: i64) -> i64 {
+    if j < 1 {
+        return 0;
+    }
+    let k: i64 = tok_kind(toks, j);
+    if k == tk_lt() {
+        if tcx_constructor(toks, n, j, src) > p {
+            return 1;
+        }
+    }
+    if (k - tk_ident()) * (k - tk_comma()) * (k - tk_lt()) * (k - tk_gt()) != 0 {
+        return 0;
+    }
+    tcml_in_type_args(toks, n, p, j - 1, src)
+}
+
+// ===== The head of a path =====
+
+// 1 iff `::` stands behind token i.
+pub fn tcml_colons(toks: Vec, b: i64, i: i64) -> i64 {
+    tcx_at(toks, b, i + 1, tk_colon()) * tcx_at(toks, b, i + 2, tk_colon())
+}
+
+// The token behind the last name of the path at token i.
+pub fn tcml_path_end(toks: Vec, b: i64, i: i64) -> i64 {
+    if tcml_colons(toks, b, i) == 0 {
+        return i + 1;
+    }
+    if i + 3 >= b {
+        return b;
+    }
+    if tcx_is_name(tok_kind(toks, i + 3)) == 0 {
+        return i + 3;
+    }
+    tcml_path_end(toks, b, i + 3)
+}
+
+// A name of at most 8 bytes as one word, the first byte lowest; 0 for a longer one.
+pub fn tcml_word(src: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo > 8 {
+        return 0;
+    }
+    tc_dn_pack8(src + lo, hi - lo)
+}
+
+// 1 iff the word starts a path from a root: `crate`, `std`, `self`, `super`, `Self`.
+pub fn tcml_is_root(w: i64) -> i64 {
+    if w == 435744240227 {
+        return 1;
+    }
+    if w == 6583411 {
+        return 1;
+    }
+    if w == 1718379891 {
+        return 1;
+    }
+    if w == 491328140659 {
+        return 1;
+    }
+    if w == 1718379859 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the word is a number type or `bool`: it has functions and no member that is a value.
+pub fn tcml_is_scalar(w: i64) -> i64 {
+    if w == 14441 {
+        return 1;
+    }
+    if w == 3551593 {
+        return 1;
+    }
+    if w == 3289961 {
+        return 1;
+    }
+    if w == 3421801 {
+        return 1;
+    }
+    if w == 14453 {
+        return 1;
+    }
+    if w == 3551605 {
+        return 1;
+    }
+    if w == 3289973 {
+        return 1;
+    }
+    if w == 3421813 {
+        return 1;
+    }
+    if w == 435845428085 {
+        return 1;
+    }
+    if w == 435845428073 {
+        return 1;
+    }
+    if w == 3289958 {
+        return 1;
+    }
+    if w == 3421798 {
+        return 1;
+    }
+    if w == 1819242338 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the word is a built-in type with functions of its own.
+pub fn tcml_is_built_in(w: i64) -> i64 {
+    if w == 6514006 {
+        return 1;
+    }
+    if w == 113723913172051 {
+        return 1;
+    }
+    if w == 7364941 {
+        return 1;
+    }
+    if w == 31632182484361544 {
+        return 1;
+    }
+    if w == 7628115 {
+        return 1;
+    }
+    if w == 521325933153 {
+        return 1;
+    }
+    if w == 7364973 {
+        return 1;
+    }
+    if w == 7628147 {
+        return 1;
+    }
+    if w == 113723913172083 {
+        return 1;
+    }
+    if w == 495623371106 {
+        return 1;
+    }
+    if w == 125823003551092 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff a path can start with the name for a reason outside of the declared names: a `module`
+// header or an import has it, or the file imports a module that is not one of std, whose names
+// this rule does not know.
+pub fn tcml_opens_path(toks: Vec, b: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut r: i64 = 0;
+    while i < b {
+        r = r + tcml_opener_at(toks, b, i, src, lo, hi);
+        i = tcml_next(toks, b, i, src);
+    }
+    if r > 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn tcml_opener_at(toks: Vec, b: i64, i: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    if i + 1 >= b {
+        return 0;
+    }
+    if tok_kind(toks, i) == tk_kw_use() {
+        if tcml_word(src, tok_lo(toks, i + 1), tok_hi(toks, i + 1)) != 6583411 {
+            return 1;
+        }
+        return tcml_in_path(toks, b, i + 1, src, lo, hi);
+    }
+    if tok_kind(toks, i) != tk_ident() {
+        return 0;
+    }
+    let l: i64 = tok_lo(toks, i);
+    let h: i64 = tok_hi(toks, i);
+    if is_module_kw(src, l, h) == 1 {
+        return tcml_in_path(toks, b, i + 1, src, lo, hi);
+    }
+    0
+}
+
+// 1 iff the name is a part of `a.b.c`, `a::b::c` or `a.b as c` at token i.
+pub fn tcml_in_path(toks: Vec, b: i64, i: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    if tcml_named(toks, b, i, src, lo, hi) == 1 {
+        return 1;
+    }
+    if tcx_at(toks, b, i + 1, tk_dot()) == 1 {
+        return tcml_in_path(toks, b, i + 2, src, lo, hi);
+    }
+    if tcml_colons(toks, b, i) == 1 {
+        return tcml_in_path(toks, b, i + 3, src, lo, hi);
+    }
+    if tcx_at(toks, b, i + 1, tk_ident()) == 0 {
+        return 0;
+    }
+    if tcml_word(src, tok_lo(toks, i + 1), tok_hi(toks, i + 1)) != 29537 {
+        return 0;
+    }
+    tcml_named(toks, b, i + 2, src, lo, hi)
+}
+
+// 1 iff the file declares a struct with the name.
+pub fn tcml_struct(toks: Vec, b: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut r: i64 = 0;
+    while i < b {
+        r = r + tcml_type_at(toks, b, i, src, lo, hi) * is_struct_kw(src, tok_lo(toks, i), tok_hi(toks, i));
+        i = tcml_next(toks, b, i, src);
+    }
+    if r > 0 {
+        return 1;
+    }
+    0
+}
+
+// ===== The blocks =====
+
+// The first token in the outermost block of toks[a..b) that holds p, or -1.
+pub fn tcml_block_of(toks: Vec, b: i64, a: i64, src: i64, p: i64) -> i64 {
+    if a >= b {
+        return 0 - 1;
+    }
+    let at: i64 = tcml_opens(toks, b, a, src);
+    if at == 0 {
+        return tcml_block_of(toks, b, tcml_next(toks, b, a, src), src, p);
+    }
+    let e: i64 = tc_dn_skip_brace(toks, b, at, src, 1);
+    if tcml_holds(a, e, p) == 1 {
+        return at;
+    }
+    tcml_block_of(toks, b, e, src, p)
+}
+
+// The first token in the block that the header `module NAME {` or a block that stands alone
+// opens at token i, or 0. The header of a file has no brace and opens none.
+pub fn tcml_opens(toks: Vec, b: i64, i: i64, src: i64) -> i64 {
+    if tok_kind(toks, i) == tk_lbrace() {
+        return (i + 1) * tcml_is_block(toks, b, i, i - 1, src);
+    }
+    let at: i64 = tcml_module_end(toks, b, i, src);
+    if at == 0 {
+        return 0;
+    }
+    if tok_kind(toks, at - 1) == tk_lbrace() {
+        return at;
+    }
+    0
+}
+
+// The token behind a `module` header at token i, or 0 when none stands there.
+pub fn tcml_module_end(toks: Vec, b: i64, i: i64, src: i64) -> i64 {
+    if i + 1 >= b {
+        return 0;
+    }
+    if tok_kind(toks, i) != tk_ident() {
+        return 0;
+    }
+    if is_module_kw(src, tok_lo(toks, i), tok_hi(toks, i)) == 0 {
+        return 0;
+    }
+    if tok_kind(toks, i + 1) != tk_ident() {
+        return 0;
+    }
+    tc_dn_module_hdr_end(toks, b, i + 2)
+}
+
+// ===== The walk at the level of the declarations =====
+
+// The next token at the level of the declarations: behind a text, behind the end of a closed
+// brace, in the block of a `module` or an `extern` header and in a block that stands alone, else
+// the token behind i.
+pub fn tcml_next(toks: Vec, b: i64, i: i64, src: i64) -> i64 {
+    let k: i64 = tok_kind(toks, i);
+    if k == tk_unsupported() {
+        return tcx_text_end(toks, b, i, src);
+    }
+    if k == tk_lbrace() {
+        if tcml_is_block(toks, b, i, i - 1, src) == 1 {
+            return i + 1;
+        }
+        return tc_dn_skip_brace(toks, b, i + 1, src, 1);
+    }
+    if k != tk_ident() {
+        return i + 1;
+    }
+    let m: i64 = tcml_module_end(toks, b, i, src);
+    if m > 0 {
+        return m;
+    }
+    if is_extern_kw(src, tok_lo(toks, i), tok_hi(toks, i)) == 0 {
+        return i + 1;
+    }
+    tcml_extern_end(toks, b, i + 1, src)
+}
+
+// 1 iff the `{` at token i opens a block that stands alone: the reference takes it for a block of
+// the module. No word between the start of the statement and it takes it for a body, and an
+// initializer in front of it ends there. The question goes back from token j.
+pub fn tcml_is_block(toks: Vec, b: i64, i: i64, j: i64, src: i64) -> i64 {
+    if j < 0 {
+        return 1;
+    }
+    let k: i64 = tok_kind(toks, j);
+    if (k - tk_semi()) * (k - tk_lbrace()) * (k - tk_rbrace()) == 0 {
+        return 1;
+    }
+    if (k - tk_rparen()) * (k - tk_rbracket()) == 0 {
+        return tcml_is_block(toks, b, i, tc_ui_opener(toks, j - 1, 0) - 1, src);
+    }
+    if for_nest(k) == 1 {
+        return 0;
+    }
+    if (k - tk_kw_fn()) * (k - tk_kw_if()) * (k - tk_kw_else()) == 0 {
+        return 0;
+    }
+    if k == tk_eq() {
+        if tcx_expr_end(toks, b, j + 1, src, 0) == i {
+            return 1;
+        }
+        return 0;
+    }
+    if k == tk_ident() {
+        if tcml_takes_body(src, tok_lo(toks, j), tok_hi(toks, j)) == 1 {
+            return 0;
+        }
+    }
+    tcml_is_block(toks, b, i, j - 1, src)
+}
+
+// 1 for a word whose form has a `{ .. }`.
+pub fn tcml_takes_body(src: i64, l: i64, h: i64) -> i64 {
+    if is_struct_kw(src, l, h) + is_enum_kw(src, l, h) + tc_dn_is_type_kw(src, l, h) + is_trait_kw(src, l, h) > 0 {
+        return 1;
+    }
+    if tc_sf_is_match(src, l, h) + tc_ui_is_while(src, l, h) + tc_sf_is_for(src, l, h) > 0 {
+        return 1;
+    }
+    if tc_ui_is_region(src, l, h) + tcx_is_loop(src, l, h) > 0 {
+        return 1;
+    }
+    // "impl"
+    if tc_sf_word(src, l, h) == 1819307369 {
+        return 1;
+    }
+    0
+}
+
+// Where the walk goes on behind the word `extern` in front of token i: at the `const` of a
+// constant, at the `fn` of a type `extern "C" fn(..)`, else in the block. With no text and no `{`
+// behind it the word is a name (`let extern = 4`), and the walk goes on there.
+pub fn tcml_extern_end(toks: Vec, b: i64, i: i64, src: i64) -> i64 {
+    let j: i64 = tcml_behind_text(toks, b, i, src);
+    if j >= b {
+        return b;
+    }
+    if tok_kind(toks, j) == tk_kw_fn() {
+        return j;
+    }
+    if tok_kind(toks, j) == tk_ident() {
+        if is_const_kw(src, tok_lo(toks, j), tok_hi(toks, j)) == 1 {
+            return j;
+        }
+    }
+    if j == i {
+        if tok_kind(toks, j) != tk_lbrace() {
+            return i;
+        }
+    }
+    tc_sf_find_kind(toks, b, j, tk_lbrace()) + 1
+}
+
+// The token behind the text that starts at token i, or i when none starts there.
+pub fn tcml_behind_text(toks: Vec, b: i64, i: i64, src: i64) -> i64 {
+    if i >= b {
+        return b;
+    }
+    if tok_kind(toks, i) == tk_str() {
+        return i + 1;
+    }
+    if tok_kind(toks, i) != tk_unsupported() {
+        return i;
+    }
+    tcml_next(toks, b, i, src)
+}
+
+// ===== The headers =====
+
+// 1 iff token i starts the header `fn NAME` of a function; the `fn (` of a type is none.
+pub fn tcml_is_fn(toks: Vec, b: i64, i: i64) -> i64 {
+    if i + 1 >= b {
+        return 0;
+    }
+    tcx_at(toks, b, i, tk_kw_fn()) * tcx_is_name(tok_kind(toks, i + 1))
+}
+
+// The `{` of the body of the function whose name stands in front of token i, or -1. A function
+// of an `extern` block has no body, and one of a `trait` can have none: its header ends at a
+// `;`, at the `}` of the block or at the next header.
+pub fn tcml_body_of(toks: Vec, b: i64, i: i64, depth: i64) -> i64 {
+    if i >= b {
+        return 0 - 1;
+    }
+    let k: i64 = tok_kind(toks, i);
+    if depth > 0 {
+        return tcml_body_of(toks, b, i + 1, depth + for_nest(k));
+    }
+    if k == tk_lbrace() {
+        return i;
+    }
+    if (k - tk_semi()) * (k - tk_rbrace()) == 0 {
+        return 0 - 1;
+    }
+    if tcml_is_fn(toks, b, i) == 1 {
+        return 0 - 1;
+    }
+    tcml_body_of(toks, b, i + 1, depth + for_nest(k))
+}
+
+// Consume a `module NAME` header's dotted-path tail (`.seg` chain, i starts
+// just after NAME); a following lbrace is TRANSPARENT (Block recursion), a
+// missing one is the file-level `module NAME` no-op header.
+pub fn tc_dn_module_hdr_end(toks: Vec, n: i64, i: i64) -> i64 {
+    if i + 1 < n {
+        if tok_kind(toks, i) == tk_dot() {
+            if tok_kind(toks, i + 1) == tk_ident() {
+                return tc_dn_module_hdr_end(toks, n, i + 2);
+            }
+        }
+    }
+    if i < n {
+        if tok_kind(toks, i) == tk_lbrace() {
+            return i + 1;
+        }
+    }
+    i
+}

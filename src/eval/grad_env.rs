@@ -7,18 +7,19 @@
 //! The gradient builder expands a name into the expression that gave its
 //! value. That is right only while each name of the expression still has the
 //! binding that it had then. Every binding has a number; an expression that
-//! reads a name with a later one is refused.
+//! reads a name with a later one is refused. So is a gradient without a value.
 //
 // Rust today; the MIND replacement is the autodiff pass of the self-hosted compiler.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::ast::{Literal, Node};
 use crate::type_checker::nerve_walk::{any, walk};
 
-use super::autodiff::TensorEnvEntry;
-use super::{EvalError, TensorVal, Value};
+use super::autodiff::rules::UNSUPPORTED_OPERATION_CODE;
+use super::autodiff::{NodeId, Tape, TensorEnvEntry};
+use super::{EvalError, TensorVal, Value, VarId};
 
 /// The number of a binding that no expression may read.
 const FORGOTTEN: usize = usize::MAX;
@@ -108,4 +109,45 @@ pub(super) fn refuse_rebound(
         }
     }
     Ok(())
+}
+
+fn not_provided(message: String) -> EvalError {
+    EvalError::TypeError {
+        msg: format!("[{UNSUPPORTED_OPERATION_CODE}] {message}"),
+        diagnostics: vec![crate::diagnostics::Diagnostic::error(
+            "autodiff",
+            UNSUPPORTED_OPERATION_CODE,
+            message,
+        )],
+    }
+}
+
+/// Refuse a loss whose path to a wanted name goes through an operation without a rule.
+pub(super) fn refuse_without_a_rule(
+    tape: &Tape,
+    loss: NodeId,
+    wanted: &BTreeMap<String, NodeId>,
+) -> Result<(), EvalError> {
+    match tape.operation_without_a_rule(loss, wanted) {
+        Some(operation) => Err(not_provided(operation.message())),
+        None => Ok(()),
+    }
+}
+
+/// The result of `grad(...)`. A gradient without a value (a divisor that is
+/// zero, an input whose value is not known) is refused and never given.
+pub(super) fn with_values(gradients: BTreeMap<VarId, TensorVal>) -> Result<Value, EvalError> {
+    for (name, gradient) in &gradients {
+        #[cfg(feature = "cpu-buffers")]
+        if gradient.buf.is_some() {
+            continue;
+        }
+        if gradient.fill.is_none() {
+            let name = &name.0;
+            return Err(not_provided(format!(
+                "grad(): the gradient of `{name}` has no value here"
+            )));
+        }
+    }
+    Ok(Value::GradMap(gradients))
 }

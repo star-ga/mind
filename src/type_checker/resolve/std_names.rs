@@ -102,6 +102,12 @@ fn implicit_union() -> StdNames {
     StdNames::default()
 }
 
+/// Does a std module that needs no import declare the function `name`?
+#[cfg(feature = "cross-module-imports")]
+pub(crate) fn declares_fn_without_import(name: &str) -> bool {
+    implicit().fn_only.contains(name)
+}
+
 /// The names `module`'s imports of non-implicit std modules bring in, or
 /// `None` when it imports none (nothing is parsed then).
 #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]

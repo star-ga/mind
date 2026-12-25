@@ -22,7 +22,7 @@ mod common;
 #[path = "common/scope_rows.rs"]
 mod scope_rows;
 
-use common::project_parity::assert_both;
+use common::project_parity::{assert_both, assert_build};
 use scope_rows::values;
 
 /// `M` is 49, `P` 7, `O` 2401, `Q` 56, `D` 14, `G` 6.25, `V` 44 and `W` 2000000000.
@@ -94,6 +94,36 @@ fn an_imported_constant_reads_the_constants_of_its_module() {
             right,
         );
     }
+}
+
+/// `lib_a.K` in the value of a constant is the constant of `lib_a`, also in a module with a `K` of
+/// its own, and also for a third module that reads the value.
+#[test]
+fn a_name_that_is_written_with_its_module_keeps_it() {
+    let lib = "import lib_c;\npub const K: i64 = 9;\npub const B: i64 = 1;\n\
+        pub const S: i64 = lib_c.B + B;\npub const F: f64 = 2.5;\n";
+    let mid = "import lib_a;\npub const K: i64 = 5;\npub const B: i64 = 2;\npub const F: f64 = 1.5;\n\
+        pub const M: i64 = lib_a.K;\npub const P: i64 = lib_a.K + K;\npub const S2: i64 = lib_a.S;\n\
+        pub const O: i64 = K;\npub const G: f64 = lib_a.F + F;\n\
+        pub fn inside() -> i64 { return lib_a.K; }\n";
+    let low = ("lib_c", "pub const B: i64 = 8;\n");
+    let main = "import mid;\nfn score() -> i64 {\n    if mid.M != 9 { return 2; }\n    \
+        if mid.P != 14 { return 3; }\n    if mid.S2 != 9 { return 4; }\n    if mid.O != 5 { return 5; }\n    \
+        if mid.G != 4.0 { return 6; }\n    if mid.inside() != 9 { return 7; }\n    return 1;\n}";
+    assert_both(
+        "constant_of_module",
+        main,
+        &[("lib_a", lib), ("mid", mid), low],
+        1,
+    );
+    let renamed = "import lib_a as a;\npub const K: i64 = 5;\npub const M: i64 = a.K;\n";
+    let main = "import mid;\nfn score() -> i64 { return mid.M; }";
+    assert_build(
+        "constant_of_alias",
+        main,
+        &[("lib_a", lib), ("mid", renamed), low],
+        9,
+    );
 }
 
 /// A local whose type has the fields of the constant in another order: the constant of the

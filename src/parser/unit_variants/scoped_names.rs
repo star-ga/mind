@@ -1,0 +1,358 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! The names that belong to one function.
+//!
+//! A `const` inside a function is a name of its block, as a `let` is: it was no name at all, so
+//! a read found the `const` of the file with that spelling, or none. A `const` that the block
+//! reads is written as a `let` here, which each route knows. It keeps its value: an assignment
+//! to it is refused.
+//!
+//! A function inside a function is seen in its block. When its name is the name of another
+//! function of the file, both had one link name; it gets a name of its own here, and so do the
+//! calls in its block. It does not see the names of the function around: a read of one is
+//! refused. A name written with a module is none of them, a constant or a unit variant of the
+//! file stays the one of the file, and a function that nothing names is not judged.
+//
+// Rust today; the MIND replacement is the name pass of the self-hosted front end.
+
+mod nodes;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::Refusal;
+use crate::ast::{FnDefData, Literal, Node, Pattern, Span};
+use crate::eval::closures::node_children_mut;
+use nodes::{file_values, functions, has_function, root, unused_functions, uses};
+
+/// What the names at one place of a function are.
+#[derive(Default, Clone)]
+struct Scope {
+    /// The constants of the function that are seen here.
+    consts: BTreeSet<String>,
+    /// The constants of a function around, which are not seen here.
+    outer: BTreeSet<String>,
+    /// The functions inside functions that have another name here.
+    renamed: BTreeMap<String, String>,
+    in_function: bool,
+    /// Is this the scope of a function inside a function, outside of its closures?
+    inner_fn: bool,
+    /// Is a function inside this one? Only then are the `locals` collected.
+    nests: bool,
+    /// The names that are bound here.
+    locals: BTreeSet<String>,
+    /// The names of a function around, which a function inside does not see.
+    hidden: BTreeSet<String>,
+}
+
+impl Scope {
+    /// Another binding takes `name`.
+    fn bind(&mut self, name: &str) {
+        self.consts.remove(name);
+        self.outer.remove(name);
+        self.renamed.remove(name);
+        self.hidden.remove(name);
+        if self.nests {
+            self.locals.insert(name.to_string());
+        }
+    }
+}
+
+struct Walk<'o> {
+    /// The names that a function has.
+    taken: BTreeSet<String>,
+    /// The constants and the unit variants of the file.
+    of_file: BTreeSet<String>,
+    /// The places of the names that are written with a module.
+    qualified: BTreeSet<(usize, usize)>,
+    /// The places of the functions inside functions that nothing names.
+    unused: BTreeSet<(usize, usize)>,
+    out: &'o mut Vec<Refusal>,
+}
+
+impl Walk<'_> {
+    fn refuse(&mut self, at: Span, message: String) {
+        self.out.push((at, "E2001", message));
+    }
+
+    fn keeps(&mut self, name: &str, at: Span) {
+        let message = format!(
+            "`{name}` is a `const` of this function and keeps its value: declare it with \
+             `let mut` to change it"
+        );
+        self.refuse(at, message);
+    }
+
+    fn unseen(&mut self, name: &str, at: Span) {
+        let message = format!(
+            "`{name}` is a `const` of the function around, and this closure or function does \
+             not see it: name it in the capture list, `|{name}; ..|`, or declare it here"
+        );
+        self.refuse(at, message);
+    }
+
+    fn around(&mut self, name: &str, at: Span) {
+        let message = format!(
+            "`{name}` is a name of the function around, and a function inside a function does \
+             not see it: give it as a parameter"
+        );
+        self.refuse(at, message);
+    }
+
+    /// Does a function inside a function read the file by `name`, whatever the function around
+    /// has? It captures nothing, so it reads the constant or the unit variant of the file.
+    fn of_file(&self, scope: &Scope, name: &str) -> bool {
+        scope.inner_fn && self.of_file.contains(name)
+    }
+
+    /// The statements of one block, each with the names of the ones before it.
+    fn list(&mut self, statements: &mut [Node], around: &Scope) {
+        let mut scope = around.clone();
+        if scope.in_function {
+            unused_functions(statements, &mut self.unused);
+            self.own_functions(statements, &mut scope);
+        }
+        for at in 0..statements.len() {
+            let (head, rest) = statements.split_at_mut(at + 1);
+            let statement = &mut head[at];
+            self.node(statement, &scope);
+            let found = match statement {
+                Node::Let { name, .. } => {
+                    scope.bind(name);
+                    None
+                }
+                Node::LetTuple { names, .. } => {
+                    names.iter().for_each(|n| scope.bind(n));
+                    None
+                }
+                Node::Const {
+                    name,
+                    ty,
+                    value,
+                    span,
+                    ..
+                } => {
+                    scope.bind(name);
+                    let read = rest.iter().any(|n| uses(n, name));
+                    read.then(|| (name.clone(), ty.clone(), value.clone(), *span))
+                }
+                _ => None,
+            };
+            if let Some((name, ann, value, span)) = found {
+                scope.consts.insert(name.clone());
+                *statement = Node::Let {
+                    name,
+                    mutable: false,
+                    ann,
+                    value,
+                    span,
+                };
+            }
+        }
+    }
+
+    /// Give each function of this block whose name is taken a name of its own.
+    fn own_functions(&mut self, statements: &mut [Node], scope: &mut Scope) {
+        for statement in statements {
+            let Node::FnDef(function, _) = statement else {
+                continue;
+            };
+            if !self.taken.insert(function.name.clone()) {
+                let name = format!("{}__in{}", function.name, self.taken.len());
+                self.taken.insert(name.clone());
+                scope.renamed.insert(function.name.clone(), name.clone());
+                function.name = name;
+            }
+        }
+    }
+
+    fn function(&mut self, function: &mut FnDefData, at: Span, around: &Scope) {
+        let mut inner = Scope {
+            renamed: around.renamed.clone(),
+            in_function: true,
+            inner_fn: around.in_function,
+            nests: around.nests || function.body.iter().any(has_function),
+            ..Scope::default()
+        };
+        inner.outer.extend(around.outer.iter().cloned());
+        inner.outer.extend(around.consts.iter().cloned());
+        inner.hidden.extend(around.hidden.iter().cloned());
+        inner.hidden.extend(around.locals.iter().cloned());
+        function.params.iter().for_each(|p| inner.bind(&p.name));
+        let told = self.out.len();
+        self.list(&mut function.body, &inner);
+        // Nothing runs it, so no name in it is read.
+        if self.unused.contains(&(at.start(), at.end())) {
+            self.out.truncate(told);
+        }
+    }
+
+    /// The names of `scope` without those that `pattern` binds.
+    fn bound(pattern: &Pattern, scope: &mut Scope) {
+        match pattern {
+            Pattern::Ident(name) => scope.bind(name),
+            Pattern::Tuple(parts) => parts.iter().for_each(|p| Self::bound(p, scope)),
+            Pattern::EnumVariant { args, .. } => args.iter().for_each(|p| Self::bound(p, scope)),
+            Pattern::EnumStruct { fields, .. } => {
+                fields.iter().for_each(|(_, p)| Self::bound(p, scope));
+            }
+            Pattern::Literal(_) | Pattern::Wildcard => {}
+        }
+    }
+
+    /// The items of the file. A `const` of the file, and of a `module` block, stays as it is.
+    fn items(&mut self, items: &mut [Node]) {
+        let file = Scope::default();
+        for item in items {
+            match item {
+                Node::Block { stmts, .. } => self.items(stmts),
+                _ => self.node(item, &file),
+            }
+        }
+    }
+
+    fn node(&mut self, node: &mut Node, scope: &Scope) {
+        match node {
+            // A name written with a module is the one of the module.
+            Node::Lit(Literal::Ident(_), span) | Node::Call { span, .. }
+                if self.qualified.contains(&(span.start(), span.end())) => {}
+            Node::Lit(Literal::Ident(name), span)
+                if scope.outer.contains(name.as_str()) && !self.of_file(scope, name) =>
+            {
+                self.unseen(name, *span);
+            }
+            Node::Call { callee, span, .. } if scope.outer.contains(callee.as_str()) => {
+                self.unseen(callee, *span);
+            }
+            Node::Lit(Literal::Ident(name), span)
+                if scope.hidden.contains(name.as_str()) && !self.of_file(scope, name) =>
+            {
+                self.around(name, *span);
+            }
+            Node::Call { callee: name, .. } | Node::Lit(Literal::Ident(name), _) => {
+                if let Some(own) = scope.renamed.get(name.as_str()) {
+                    name.clone_from(own);
+                }
+            }
+            Node::Assign { name, span, .. } => {
+                if scope.consts.contains(name.as_str()) || scope.outer.contains(name.as_str()) {
+                    self.keeps(name, *span);
+                } else if scope.hidden.contains(name.as_str()) {
+                    self.around(name, *span);
+                }
+            }
+            Node::IndexAssign { receiver, span, .. } | Node::FieldAssign { receiver, span, .. } => {
+                if let Some(name) = root(receiver).filter(|name| scope.consts.contains(*name)) {
+                    let name = name.to_string();
+                    self.keeps(&name, *span);
+                }
+            }
+            _ => {}
+        }
+        match node {
+            Node::FnDef(function, at) => self.function(function, *at, scope),
+            Node::ImplBlock { methods, .. } => {
+                methods.iter_mut().for_each(|m| self.node(m, scope));
+            }
+            Node::Closure(closure, _) => {
+                let mut inner = Scope {
+                    renamed: scope.renamed.clone(),
+                    in_function: true,
+                    ..Scope::default()
+                };
+                inner.outer.clone_from(&scope.outer);
+                inner.hidden.clone_from(&scope.hidden);
+                for name in &scope.consts {
+                    let set = if closure.captures.contains(name) {
+                        &mut inner.consts
+                    } else {
+                        &mut inner.outer
+                    };
+                    set.insert(name.clone());
+                }
+                closure.params.iter().for_each(|p| inner.bind(&p.name));
+                self.list(&mut closure.body, &inner);
+            }
+            Node::Block { stmts, .. } => self.list(stmts, scope),
+            Node::If {
+                cond,
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                self.node(cond, scope);
+                self.list(then_branch, scope);
+                if let Some(else_branch) = else_branch {
+                    self.list(else_branch, scope);
+                }
+            }
+            Node::For {
+                var,
+                start,
+                end,
+                body,
+                ..
+            } => {
+                self.node(start, scope);
+                self.node(end, scope);
+                let mut inner = scope.clone();
+                inner.bind(var);
+                self.list(body, &inner);
+            }
+            Node::ForEach {
+                var,
+                collection,
+                body,
+                ..
+            } => {
+                self.node(collection, scope);
+                let mut inner = scope.clone();
+                inner.bind(var);
+                self.list(body, &inner);
+            }
+            #[cfg(feature = "std-surface")]
+            Node::While { cond, body, .. } => {
+                self.node(cond, scope);
+                self.list(body, scope);
+            }
+            #[cfg(feature = "std-surface")]
+            Node::Region { body, .. } => self.list(body, scope),
+            Node::Match {
+                scrutinee, arms, ..
+            } => {
+                self.node(scrutinee, scope);
+                for arm in arms {
+                    let mut inner = scope.clone();
+                    Self::bound(&arm.pattern, &mut inner);
+                    if let Some(guard) = &mut arm.guard {
+                        self.node(guard, &inner);
+                    }
+                    self.node(&mut arm.body, &inner);
+                }
+            }
+            _ => node_children_mut(node)
+                .into_iter()
+                .for_each(|n| self.node(n, scope)),
+        }
+    }
+}
+
+/// Write each read `const` of a function as a `let`, give the inner functions names of their
+/// own, and collect what is refused. `qualified` are the names written with a module.
+pub(super) fn apply(items: &mut [Node], qualified: &[(Span, String)], out: &mut Vec<Refusal>) {
+    let mut taken = BTreeSet::new();
+    functions(items, &mut taken);
+    let mut values = Vec::new();
+    file_values(items, &mut values);
+    let of_file = values.into_iter().collect();
+    let qualified = qualified.iter().map(|(at, _)| (at.start(), at.end()));
+    let mut walk = Walk {
+        taken,
+        of_file,
+        qualified: qualified.collect(),
+        unused: BTreeSet::new(),
+        out,
+    };
+    walk.items(items);
+}

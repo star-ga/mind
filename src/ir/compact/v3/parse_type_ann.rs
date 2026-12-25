@@ -137,7 +137,7 @@ pub(super) fn read_type_ann<R: Read>(
         0x0D => {
             let name = read_string(r, strings)?;
             let na = read_count(r, limit)?;
-            let mut args = Vec::with_capacity(bounded_cap(na, limit));
+            let mut args = Vec::with_capacity(body_cap(na));
             for _ in 0..na {
                 args.push(read_type_ann(r, strings, depth, limit)?);
             }
@@ -145,7 +145,7 @@ pub(super) fn read_type_ann<R: Read>(
         }
         0x0E => {
             let ne = read_count(r, limit)?;
-            let mut elements = Vec::with_capacity(bounded_cap(ne, limit));
+            let mut elements = Vec::with_capacity(body_cap(ne));
             for _ in 0..ne {
                 elements.push(read_type_ann(r, strings, depth, limit)?);
             }
@@ -177,7 +177,7 @@ pub(super) fn read_type_ann<R: Read>(
         }
         0x11 => {
             let np = read_count(r, limit)?;
-            let mut params = Vec::with_capacity(bounded_cap(np, limit));
+            let mut params = Vec::with_capacity(body_cap(np));
             for _ in 0..np {
                 params.push(read_type_ann(r, strings, depth, limit)?);
             }

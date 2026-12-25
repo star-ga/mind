@@ -13,8 +13,10 @@ what it does not. `tests/evidence_release_smoke.rs` runs every step below.
 - **The semantic choice, by name.** The body records that the program calls
   `__mind_vpaddd_i32x8`. Which VEX bytes encode that call is NOT in mic@3.
 - **The determinism class.** The label is re-derived at verify time from the hashed
-  body. The Layer A rows are `Det::Pure`, so a program that uses only them is
-  `deterministic` and passes `mindc verify --require-deterministic`.
+  body. The Layer A rows are `Det::Pure`, so a program that uses only them, shows
+  no memory address and reads and writes memory only at decided places
+  (docs/determinism.md, "Raw memory": a constant offset inside of a block of constant
+  size) is `deterministic` and passes `mindc verify --require-deterministic`.
   `__mind_cpu_features_v1` is `Det::World`: a program that reaches it is attested
   `nondeterministic` and `--require-deterministic` refuses it (exit 1). A program
   that dispatches on the CPU feature word is therefore attested nondeterministic,

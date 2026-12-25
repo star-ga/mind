@@ -662,14 +662,16 @@ pub(crate) fn validate_captured(
             src.path.to_str(),
             &crate::type_checker::TypeEnv::default(),
         );
+        let diags = crate::diagnostics::report_sign_changes(diags, text);
         if let Some(first) = diags.first() {
             return refuse(
                 "scope.rejected_by_type_check",
                 format!(
                     "`{}` (module `{}`) is rejected by the type checker over the captured \
-                     source set: {}",
+                     source set: {}: {}",
                     src.path.display(),
                     src.module_path,
+                    first.code,
                     first.message.lines().next().unwrap_or("type error")
                 ),
             );

@@ -42,7 +42,7 @@ pub use source_key::{
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 pub use crate::project::build_lock::temporary_manifest;
 use artifact::{
@@ -197,6 +197,9 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
     // the block whose `output` this orchestrator honours is the same block the
     // compile path honours.
     let legacy_target = legacy_target_name(eff_target, sel_block);
+    // Before the cache probe and every output: a foreign triple is refused.
+    crate::project::host_only::refuse_block(&manifest, legacy_target.as_deref())
+        .map_err(classify_driver_error)?;
 
     // The artifact name is ONE path component whatever `--out` says: a manifest
     // key that is a path is a defect of the manifest, and the native route
@@ -225,11 +228,8 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
         None => default_artifact_path(&project_root, &artifact_stem, eff_emit, eff_optimize),
     };
 
-    // Normalise the cdylib extension up front so the value threaded into the
-    // build (where the shared library is linked directly to this path) is the
-    // same path reported back to the caller. Otherwise the link would write to
-    // the un-suffixed path while the post-build `ensure_cdylib_extension`
-    // returns the suffixed path, leaving the artifact at the wrong name.
+    // The extension is set before the build: a shared library is linked straight to this path,
+    // which is the one reported to the caller.
     let mut artifact_path = match eff_emit {
         EmitKind::Cdylib => ensure_cdylib_extension(artifact_path),
         EmitKind::Object => ensure_object_extension(artifact_path),
@@ -242,9 +242,7 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
         let made = if opts.out.is_none() {
             atomic_publish::confine_dir(&project_root, parent, true).map(|real| real.join(name))
         } else {
-            fs::create_dir_all(parent)
-                .map(|()| artifact_path.clone())
-                .with_context(|| format!("create output dir {}", parent.display()))
+            atomic_publish::written_output(parent, &artifact_path)
         };
         artifact_path = made.map_err(|e| BuildError::failed(format!("{e:#}")))?;
     }
@@ -368,9 +366,8 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
                 ref key,
                 ref object_bytes,
             } => {
-                if opts.verbose {
-                    eprintln!("   [CACHE HIT] {} ({})", entry_path.display(), &key[..8]);
-                }
+                // Every hit is named: the artifact did not come from a compile.
+                eprintln!("   [CACHE HIT] {} ({})", entry_path.display(), &key[..8]);
                 // Restore the bytes that probe already verified.
                 if let Err(e) = cache::restore_object(&artifact_path, object_bytes) {
                     // Cache read failed; treat as miss and recompile.
@@ -413,7 +410,6 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
     crate::project::source_snapshot::run_test_hook();
 
     // Full compile path (cache miss or --no-cache)
-    // -------------------------------------------------------------------------
 
     let legacy_opts = legacy_opts_from(
         legacy_target,
@@ -463,6 +459,7 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
         None
     };
 
+    let warned = crate::diagnostics::build_warnings::given();
     let build_result = build_snapshot(
         &legacy_opts,
         &build_lock,
@@ -485,7 +482,10 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
             let _ = fs::create_dir_all(parent);
         }
         fs::rename(&build_result.output_path, &artifact_path)
-            .or_else(|_| fs::copy(&build_result.output_path, &artifact_path).map(|_| ()))
+            .or_else(|_| {
+                fs::copy(&build_result.output_path, &artifact_path)?;
+                fs::remove_file(&build_result.output_path)
+            })
             .map_err(|e| BuildError::failed(format!("cannot move artifact: {e}")))?;
         artifact_path.clone()
     } else {
@@ -502,10 +502,10 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
     // re-assert it for `binary` so the fresh artifact is directly runnable.
     ensure_executable_if_binary(&final_path, eff_emit);
 
-    // -------------------------------------------------------------------------
-    // Phase F — write compiled artifact to cache (always, even with --no-cache)
-    // -------------------------------------------------------------------------
-    if let Some(cache_material) = cache_material.as_ref() {
+    // Phase F — write compiled artifact to cache (also with --no-cache), but never after a warning
+    // about the program: with no object the next build compiles again and says it again.
+    let quiet = crate::diagnostics::build_warnings::given() == warned;
+    if let Some(cache_material) = cache_material.as_ref().filter(|_| quiet) {
         if final_path.exists() {
             if let Ok(artifact_bytes) = fs::read(&final_path) {
                 // Cache material exists only when the compiler identity probed
@@ -603,16 +603,9 @@ pub(crate) fn validate_package_name(name: &str) -> Result<(), BuildError> {
 /// When no `--target` is given, the manifest `[build].target` class is used with
 /// no block override (byte-identical to the historical default path).
 ///
-/// deferred: the incremental cache root/key (`cache_root` / `compile_cache_key`)
-/// still key on the backend CLASS only, so two blocks with the same backend but
-/// different `.target` triples (e.g. a `[targets.cpu]` linux target and a
-/// `[targets.windows]` windows-gnu target, both `backend = "cpu"`) would share a
-/// `target/cpu/<opt>/.cache` slot. This is DORMANT today: a non-host triple fails
-/// loud at the "not yet wired" cross-compilation guard in `build_project` before
-/// any artifact is produced or cached. Upgrade path (lands WITH the windows-gnu
-/// PE slice, when a cross artifact is actually emitted): thread the resolved
-/// triple into `cache_root` + `compile_cache_key` so per-OS artifacts occupy
-/// distinct cache slots.
+/// deferred: the incremental cache root/key (`cache_root` / `compile_cache_key`) still key on the
+/// backend CLASS only. DORMANT: a non-host triple is refused before the cache is read. Upgrade
+/// path (with the first cross artifact): thread the resolved triple into both.
 fn resolve_build_target(
     name: Option<&str>,
     manifest: &crate::project::ProjectManifest,
@@ -742,19 +735,19 @@ fn is_entry_key_line(line: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn patch_manifest_entry(toml_text: &str, new_entry: &str) -> String {
+pub(crate) fn patch_manifest_entry(toml_text: &str, new_entry: &str) -> String {
     // Replace an existing `entry` key line, tolerating aligned padding and
     // either quote style. Line-based: the first matching line is replaced
     // wholesale, so a padded or single-quoted key can never end up
     // double-declared (duplicate TOML keys are a parse error).
+    let entry_value = crate::project::build_lock::toml_string(new_entry);
     if manifest_has_entry_key(toml_text) {
         let mut out = String::with_capacity(toml_text.len() + new_entry.len() + 16);
         let mut replaced = false;
         for line in toml_text.lines() {
             if !replaced && is_entry_key_line(line) {
-                out.push_str("entry = \"");
-                out.push_str(new_entry);
-                out.push('"');
+                out.push_str("entry = ");
+                out.push_str(&entry_value);
                 replaced = true;
             } else {
                 out.push_str(line);
@@ -772,10 +765,10 @@ fn patch_manifest_entry(toml_text: &str, new_entry: &str) -> String {
             .map(|p| pos + 7 + p + 1)
             .unwrap_or(toml_text.len());
         let (before_end, rest) = toml_text.split_at(section_end);
-        return format!("{}\nentry = \"{}\"\n{}", before_end, new_entry, rest);
+        return format!("{before_end}\nentry = {entry_value}\n{rest}");
     }
     // No [build] section at all; append one.
-    format!("{}\n[build]\nentry = \"{}\"\n", toml_text, new_entry)
+    format!("{toml_text}\n[build]\nentry = {entry_value}\n")
 }
 
 #[cfg(test)]

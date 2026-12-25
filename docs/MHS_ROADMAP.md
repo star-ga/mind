@@ -34,7 +34,7 @@
 > 3. **The external hardware standard is a boundary codec, never an internal representation.**
 >    M0's "explicitly separate MIND Device IR from the external MHS wire/driver specification"
 >    presumes two representations; RFC 0027 §0.3 has one codec spoken by **exactly one
->    component** — the gateway edge codec in the private `mind-runtime` — never an internal
+>    component** — the gateway edge codec in the commercial MIND runtime — never an internal
 >    representation, and never a type that leaks inward.
 >
 > 4. **`M4 — MHS reconciliation gate` may not be read as a promise of future conformance.**
@@ -50,8 +50,8 @@
 >
 > 6. **Ownership is three repos, not a public device stack.** `mind` **defines** (schema +
 >    verifier — a verifier that needs a private repo to know what it is verifying is not a
->    verifier), `mind-law` **governs** (admissibility), `mind-runtime` **performs** (actuation +
->    edge codec). Every other repo is a consumer (RFC 0027 §0.1, §0.6). Actuation must not be
+>    verifier), MIND-Law **governs** (admissibility), the commercial MIND runtime
+>    **performs** (actuation + edge codec). Every other repo is a consumer (RFC 0027 §0.1, §0.6). Actuation must not be
 >    coupled to the intent, nerve, flow, or agent components: coupling a physical actuator to a
 >    skeleton component puts a motor behind a build failure (§0.4).
 
@@ -70,7 +70,7 @@ orchestration.
 > for an external standard, because conformance to an unpublished external specification is not
 > claimed (§0.3). What is correct is the negative half: production drivers, enterprise policy,
 > fleet management and device orchestration are not this repo's — actuation and the edge codec
-> live in the private `mind-runtime`, and admissibility in `mind-law` (§0.6).
+> live in the commercial MIND runtime, and admissibility in MIND-Law (§0.6).
 
 ## M0 — Contract freeze
 
@@ -120,7 +120,7 @@ orchestration.
 - Golden tests on x86_64 + ARM64.
 - Reference examples: temperature sensor, bounded actuator, deterministic multi-step procedure.
 
-> **SUPERSEDED (RFC 0027 §0.5, §0.6, §7) —** The gateway lives in the private `mind-runtime`,
+> **SUPERSEDED (RFC 0027 §0.5, §0.6, §7) —** The gateway lives in the commercial MIND runtime,
 > not behind a public host ABI, and it accepts a command from **any** producer carrying a valid
 > admissibility proof (§0.4). Receipts are **not** part of the cross-substrate identity gate —
 > the artifact's bytes are unchanged by actuation, and two substrates may legitimately produce

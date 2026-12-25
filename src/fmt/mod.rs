@@ -26,13 +26,15 @@
 //! A formatter keeps the program: before a write, `guard` compares the program of the
 //! output with that of the input, and [`format_source`] refuses an output that differs.
 
+mod before_0_10_7;
 pub mod cli;
 mod diff;
 mod guard;
 mod printer;
 pub(crate) mod replace;
-mod tokens;
+pub(crate) mod tokens;
 
+pub(crate) use before_0_10_7::other_layout_or_none_in_0_10_6;
 pub use guard::keeps_program;
 
 use crate::parser::{ParseError, parse_for_format};
@@ -307,16 +309,26 @@ mod tests {
         );
     }
 
-    /// `assert` and `print` are STATEMENT KEYWORDS, so `assert!{ 1 == 1 }` is `assert` applied to
-    /// the unary-not of a block — grammar, not a macro. The adjacency rule must not touch them,
-    /// exactly as it must not touch `return !(…)`. A source that meant Rust's `assert!` therefore
-    /// still formats; catching that needs the separator change noted in
-    /// `separated_bang_is_a_statement_not_a_macro`, not a formatter guard.
+    /// `return` and `assert` are STATEMENT KEYWORDS, so a `!` behind them is the unary not, and the
+    /// adjacency rule must not touch them. `assert!(..)` alone has a refusal of its own (E1105),
+    /// because it reads as a macro that would check the opposite.
     #[test]
     fn statement_keyword_followed_by_bang_is_not_a_macro() {
-        expect_all_accepted("keyword, bang", &["fn f(a: bool) { assert!(a); }\n"]);
-        // `!{ a }` negates a block, a `std-surface` form: the bare parser refuses it by name.
-        let block = format_source("fn f(a: bool) { assert!{ a }; }\n", &Default::default());
+        let kept = [
+            "fn f(a: bool) -> bool { return!(a); }\n",
+            "fn f(a: bool) { assert !(a); }\n",
+        ];
+        expect_all_accepted("keyword, bang", &kept);
+        let macro_like = format_source("fn f(a: bool) { assert!(a); }\n", &Default::default());
+        let told = macro_like
+            .expect_err("`assert!(..)` is refused")
+            .to_string();
+        assert!(
+            told.contains("[E1105]") && !told.contains("macro invocation"),
+            "{told}"
+        );
+        // `!{ a; a }` negates a block, a `std-surface` form: the bare parser refuses it by name.
+        let block = format_source("fn f(a: bool) { assert!{ a; a }; }\n", &Default::default());
         let refusal = block.err().map(|e| e.to_string());
         let named = |e: &String| e.contains("needs the `std-surface` feature");
         let want = cfg!(not(feature = "std-surface")).then_some(true);

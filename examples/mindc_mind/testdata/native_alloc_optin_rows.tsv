@@ -1,6 +1,6 @@
 # The rows of the ret0 opt-in (SEAT_RULING_CLOSE_ALL section 1): the return-0 form of a user allocation call is on only for a
 # source whose leading `//` block holds the line `// mind: native_alloc = ret0` (and no bump line). Every other image keeps the 0.10.4 stop.
-# macro NAME text | src NAME class exit source (a control of the line) | twin NAME class exit dots (a default fixture read without the line;
+# macro NAME text | src NAME class exit source (a control of the line, or a program with no fixture file) | twin NAME class exit dots (a default fixture read without the line;
 # dots = bytes of stdout) | unit NAME class exit fns driver (fns of nb_alloc_select.mind in the planted copy, then a driver).
 # In a field \n \r \t \\ are escapes; @RET0@ and @BUMP@ are the two lines.
 macro	BIG	fn main() -> i64 {\n    let p: i64 = __mind_alloc(1100000000);\n    if p == 0 {\n        return 3;\n    }\n    return 1;\n}\n
@@ -12,6 +12,9 @@ src	ctl_ret0_bump	BUMP	-4	@RET0@@BUMP@@BIG@
 src	ctl_bump_ret0	BUMP	-4	@BUMP@@RET0@@BIG@
 src	ctl_ret0_crlf	BUMP	3	// mind: native_alloc = ret0\r\n@BIG@
 src	ctl_ret0_block	BUMP	3	// a comment line\n@RET0@@BIG@
+# a std.net call that releases its blocks, in a loop, chooses RECLAIM (tcp_listen_port on descriptor -1 gives 0); one that takes no block does not (tcp_listener_fd gives -1)
+src	std_net_loop	RECLAIM	33	import std.net;\n\nfn main() -> i64 {\n    let h: i64 = __mind_alloc(8);\n    __mind_store_i64(h, 0 - 1);\n    let mut sum: i64 = 0;\n    let mut i: i64 = 0;\n    while i < 3 {\n        sum = sum + tcp_listen_port(h);\n        i = i + 1;\n    }\n    return sum + 33;\n}\n
+src	std_net_loop_no_block	BUMP	33	import std.net;\n\nfn main() -> i64 {\n    let h: i64 = __mind_alloc(8);\n    __mind_store_i64(h, 0 - 1);\n    let mut sum: i64 = 0;\n    let mut i: i64 = 0;\n    while i < 3 {\n        sum = sum + tcp_listener_fd(h);\n        i = i + 1;\n    }\n    return sum + 36;\n}\n
 twin	nol_exhaust_live	RECLAIM	70	0
 twin	nol_libc_first_exhaust	RECLAIM	70	1073
 # the guard of nbas_ret0_ok on its own: the line is in the buffer; ctx 0 gives 1 and ctx 1 gives 0, so the exit status is 10

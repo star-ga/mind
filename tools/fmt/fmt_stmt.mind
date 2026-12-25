@@ -30,12 +30,14 @@ pub fn close_brace(p: i64, close: i64) -> i64 {
 // - block forms (`if`, `for`, `while`, `match`, items): no `;`.
 // - an expression: `;` unless it is the last statement, the value of the block.
 pub fn emit_block(p: i64, l: i64, close: i64) -> i64 {
-    emit_statements(p, l, close, 0)
+    emit_statements(p, l, close, 0, 0)
 }
 
 // `keep` = 1 for a block that is an expression. The parser tells `{ .. }` from a map or a set
-// by the first `;`, `:` or `,` in it, so a `;` that the source wrote after a block form stays.
-fn emit_statements(p: i64, l: i64, close: i64, keep: i64) -> i64 {
+// by the first `;`, `:` or `,` in it, so a `;` that the source wrote after a block form stays,
+// and the one after a single statement too: `{ a; }` is a block and `{ a }` a set.
+// `value` = 1 when the value is read: a `;` after the last expression stays, it takes the value.
+fn emit_statements(p: i64, l: i64, close: i64, keep: i64, value: i64) -> i64 {
     let st: i64 = pr_st(p);
     let count: i64 = ivec_len(l);
     pr_put(p, "{\n");
@@ -45,21 +47,29 @@ fn emit_statements(p: i64, l: i64, close: i64, keep: i64) -> i64 {
         let id: i64 = ivec_get(l, i);
         notes_before(p, pr_start(p, id));
         put_indent(p);
-        emit(p, id);
-        let kind: i64 = node_kind(st, id);
         let mut next: i64 = 0;
+        let mut own: i64 = value;
+        if i == 0 && keep == 1 {
+            own = 1;
+        }
         if i + 1 < count {
             next = ivec_get(l, i + 1);
+            own = keep;
         }
+        if next != 0 || value == 0 {
+            __mind_store_i64(p + 128, 1)
+        }
+        emit(p, id);
+        let kind: i64 = node_kind(st, id);
         let mut mark: i64 = 1;
         if is_block_form(kind) == 1 || next == 0 {
             mark = 0;
         }
-        if ends_always(kind) == 1 || keep == 1 && next != 0 && has_separator(p, id) == 1 {
+        if ends_always(kind) == 1 || is_record_let(p, id) == 1 || own == 1 && has_separator(p, id) == 1 {
             mark = 1;
         }
-        // At the end of a block it stays as it is written.
-        if next == 0 && kind - nk_let_tuple() == 0 {
+        // At the end of a block it stays as it is written. An own `print(..)` can be the value.
+        if next == 0 && (kind - nk_let_tuple() == 0 || value == 1 && kind - nk_print() == 0) {
             mark = has_separator(p, id);
         }
         if kind - nk_import() == 0 {
@@ -123,6 +133,14 @@ fn is_bare_module(p: i64, id: i64) -> i64 {
     1
 }
 
+// `{ }` and a `;` behind it: with no `;` the empty body may be a record (`name_in_head`).
+fn is_empty_and_closed(p: i64, id: i64) -> i64 {
+    let from: i64 = pr_start(p, id);
+    let end: i64 = trim_end(pr_text(p), from, node_end(pr_st(p), id)) - 1;
+    let open: i64 = trim_end(pr_text(p), from, end) - 1;
+    __mind_load_i8(pr_text(p) + end) == 125 && __mind_load_i8(pr_text(p) + open) == 123 && has_separator(p, id) == 1
+}
+
 // End a statement or an item that is printed with no `;`. The `;` comes when the next one
 // starts with a mark that would continue it: `a` and `-b` are not `a - b`.
 pub fn end_open(p: i64, id: i64, next: i64) -> i64 {
@@ -136,11 +154,16 @@ pub fn end_open(p: i64, id: i64, next: i64) -> i64 {
         if b == 123 && is_bare_module(p, id) == 1 {
             return pr_put(p, ";\n");
         }
+        if b == 123 || b == 45 || b == 38 || b == 91 {
+            if is_empty_and_closed(p, id) == 1 {
+                return pr_put(p, ";\n");
+            }
+        }
     }
     pr_put(p, "\n")
 }
 
-pub fn emit_statement(p: i64, id: i64, kind: i64) -> i64 {
+pub fn emit_statement(p: i64, id: i64, kind: i64, value: i64) -> i64 {
     let st: i64 = pr_st(p);
     if kind - nk_let_tuple() <= 0 {
         return emit_let(p, id, kind);
@@ -157,7 +180,7 @@ pub fn emit_statement(p: i64, id: i64, kind: i64) -> i64 {
         return 0;
     }
     if kind - nk_if() == 0 {
-        return emit_if(p, id);
+        return emit_if(p, id, value);
     }
     if kind - nk_while() == 0 {
         // `loop { .. }` is read as `while 1`.
@@ -175,7 +198,7 @@ pub fn emit_statement(p: i64, id: i64, kind: i64) -> i64 {
     }
     if kind - nk_region() == 0 {
         pr_put(p, "region ");
-        return emit_block(p, node_a(st, id), node_end(st, id));
+        return emit_statements(p, node_a(st, id), node_end(st, id), 0, value);
     }
     if kind - nk_assert() == 0 {
         return emit_assert(p, id);
@@ -185,9 +208,9 @@ pub fn emit_statement(p: i64, id: i64, kind: i64) -> i64 {
         return emit_args(p, node_a(st, id));
     }
     if kind - nk_block() == 0 {
-        return emit_statements(p, node_a(st, id), node_end(st, id), 1);
+        return emit_statements(p, node_a(st, id), node_end(st, id), 1, value);
     }
-    emit_match(p, id)
+    emit_match(p, id, value)
 }
 
 fn emit_let(p: i64, id: i64, kind: i64) -> i64 {
@@ -248,7 +271,7 @@ fn emit_assignment(p: i64, id: i64, kind: i64) -> i64 {
     emit(p, value)
 }
 
-fn emit_if(p: i64, id: i64) -> i64 {
+fn emit_if(p: i64, id: i64, value: i64) -> i64 {
     let st: i64 = pr_st(p);
     let to: i64 = node_end(st, id);
     let then: i64 = node_b(st, id);
@@ -264,17 +287,18 @@ fn emit_if(p: i64, id: i64) -> i64 {
     } else {
         inner = find_tok(p, node_end(st, node_a(st, id)), to, 123) + 1;
     }
-    emit_block(p, then, find_tok(p, inner, pr_len(p), 125));
+    emit_statements(p, then, find_tok(p, inner, pr_len(p), 125), 0, value);
     if node_c(st, id) == 0 {
         return 0;
     }
     pr_put(p, " else ");
     if ivec_len(other) == 1 {
         if is_else_if(p, ivec_get(other, 0)) == 1 {
+            __mind_store_i64(p + 128, 1 - value);
             return emit(p, ivec_get(other, 0));
         }
     }
-    emit_block(p, other, to)
+    emit_statements(p, other, to, 0, value)
 }
 
 fn emit_for(p: i64, id: i64, kind: i64) -> i64 {
@@ -299,52 +323,6 @@ fn emit_for(p: i64, id: i64, kind: i64) -> i64 {
     }
     pr_put(p, " ");
     emit_block(p, body, node_end(st, id))
-}
-
-fn emit_match(p: i64, id: i64) -> i64 {
-    let st: i64 = pr_st(p);
-    let arms: i64 = node_b(st, id);
-    pr_put(p, "match ");
-    emit(p, node_a(st, id));
-    pr_put(p, " {\n");
-    indent_more(p);
-    let mut i: i64 = 0;
-    while i < ivec_len(arms) {
-        let arm: i64 = ivec_get(arms, i);
-        notes_before(p, pr_start(p, arm));
-        put_indent(p);
-        emit_arm(p, arm);
-        i = i + 1;
-    }
-    close_brace(p, node_end(st, id))
-}
-
-// A pattern ends at its guard or at `=>`.
-fn emit_arm(p: i64, id: i64) -> i64 {
-    let st: i64 = pr_st(p);
-    let r: i64 = pr_reader(p);
-    let text: i64 = pr_text(p);
-    let from: i64 = pr_start(p, id);
-    let guard: i64 = node_b(st, id);
-    let body: i64 = node_c(st, id);
-    let word: String = "if";
-    reader_open(r, text, from, node_end(st, id));
-    let mut t: i64 = tok_next(r);
-    while t != 0 && t - tok_gives() != 0 && bytes_eq(text + tok_start(r), tok_end(r) - tok_start(r), word.addr, 2) == 0 {
-        t = tok_next(r);
-    }
-    put_flat(p, from, tok_start(r));
-    if guard != 0 {
-        pr_put(p, " if ");
-        emit(p, guard)
-    }
-    pr_put(p, " => ");
-    emit(p, body);
-    // `return,` is not a statement.
-    if node_is(st, body, nk_return()) == 1 && node_a(st, body) == 0 {
-        return pr_put(p, "\n");
-    }
-    pr_put(p, ",\n")
 }
 
 // `|captures; params| -> R { body }`

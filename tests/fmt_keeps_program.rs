@@ -71,7 +71,16 @@ fn a_compound_assignment_keeps_its_operator_and_its_right_side() {
         "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "==", "!=", "<", "<=", ">", ">=", "&&",
         "||", "@", ".+", ".-", ".*", "./",
     ];
-    for target in ["x", "a[i + 1]", "s.t.u", "a[0].b"] {
+    // A call in a place has a name of its own in the tree, and prints where it stands.
+    for target in [
+        "x",
+        "a[i + 1]",
+        "s.t.u",
+        "a[0].b",
+        "a[f(x)]",
+        "f(x).b",
+        "a[i].b[f(-x) + 1][g(y)]",
+    ] {
         for op in assign {
             for inner in infix {
                 let text = format!("{target} {op}= 3 {inner} y;");
@@ -83,6 +92,17 @@ fn a_compound_assignment_keeps_its_operator_and_its_right_side() {
             }
         }
     }
+    // A place in a place, a comment before it, and a statement that a `-` would continue.
+    assert_statements_stay(&[
+        "a[{\n    a[f(x)] += 1;\n    0\n}] += g(y);",
+        "// first\na[-f(x)] += 1;\n\n// second\na[f(x)].b -= 1;",
+        "f(x);\na[-f(x)] += 1;",
+        // A function inside of a place names its own parts beside those of the place.
+        "a[{\n    fn h(d: array<D>) -> i64 {\n        d[g()].xs[g()] += 1;\n        return 0;\n    }\n    0\n}].xs[g()] += 5;",
+    ]);
+    assert_eq!(stmt("f(q.x) .b += 1;"), "f(q.x).b += 1;");
+    // A written `let` prints, with whatever name.
+    assert_statements_stay(&["let __mind_operand_place_0 = f(x);\ny = __mind_operand_place_0;"]);
     // The long form is another spelling, and stays too.
     assert_statements_stay(&["x = x * (3 + 4);", "x = x * 3 + 4;"]);
 }
@@ -153,6 +173,23 @@ fn a_let_of_a_tuple_keeps_its_end() {
     assert_eq!(fmt(text), text);
     let without = text.replace("(1, 2);", "(1, 2)").replace("g();", "g()");
     assert_eq!(fmt(&without), without);
+}
+
+/// Nothing reads the value of a statement, so its last `;` is layout.
+#[test]
+fn a_statement_has_no_last_semicolon() {
+    for list in ["", "region ", "if a "] {
+        let written = format!("{list}{{ let b = {{ c }}; f(b); }}");
+        let want = format!("{list}{{\n    let b = {{c}};\n    f(b)\n}}");
+        assert_eq!(stmt(&written), want);
+    }
+}
+
+/// The block of an arm is an expression: `{ b(); }` is a block and `{ b() }` a set of one.
+#[test]
+fn a_single_statement_of_an_arm_keeps_its_semicolon() {
+    let want = "match a {\n    1 => {\n        b();\n    },\n}";
+    assert_eq!(stmt("match a { 1 => { b(); } }"), want);
 }
 
 #[test]
@@ -229,6 +266,14 @@ fn a_call_and_a_loop_keep_their_words() {
         "let (a, b) = p;\nlet mut (a, b) = p;\nlet (a) = p;",
         "let a = (1,);",
         "let a = {b,};",
+        // The last `;` of a list whose value is read takes the value.
+        "let a = {\n    c;\n    b()\n};",
+        "let a = {\n    b();\n};",
+        "let a = {\n    c;\n    print(b)\n};",
+        "let a = {\n    print(b);\n};",
+        "f({\n    c;\n    region {\n        b();\n    }\n})",
+        "return if a {\n    b();\n} else if c {\n    d();\n} else {\n    e()\n};",
+        "a = match b {\n    1 => {\n        c();\n    },\n    _ => 2,\n};",
         "loop {\n    break\n}",
         "while 1 {\n    break\n}",
         "for i in 0..=9 {\n}",
@@ -239,8 +284,19 @@ fn a_call_and_a_loop_keep_their_words() {
         "if a {\n} else {\n    if b {\n    }\n}",
         "let a = |b, c; d: i64| -> i64 {\n    b + d\n};\na",
         "match a {\n};\n-b",
-        "{\n    a\n};\n&b",
+        "{\n    a;\n};\n&b",
+        "{a};\n&b",
         "{\n    match a {\n    };\n    let b: i64 = 1;\n}\nb",
+        // Braces behind a name in a head (`parser::head`): the brackets stay, and so does the `;`
+        // without which the empty body would be a record.
+        "if (a) {\n}\n{\n    b;\n    c\n}",
+        "if (a {  }) == b {\n}",
+        "if a {\n};\n{\n    b;\n    c\n}",
+        "match a {\n};\n{b, c}",
+        "if a {\n};\n&&b",
+        "if a {\n};\n-b",
+        "while a {\n};\n[b]",
+        "if (a) {\n}\n-b",
     ]);
     // An `else if` chain keeps its depth: the output is as readable as the source.
     let chain = "if a {\n}".to_string() + &" else if a {\n}".repeat(200);
@@ -261,7 +317,8 @@ fn an_item_keeps_its_words() {
         "module a.b\n\nfn f() {\n}\n",
         "module a {\n    module b {\n        pub const C: i64 = 1\n    }\n}\n",
         "extern \"C\" callconv(.c) bind(\"x{y}\") {\n    fn a(b: i64, ...) -> i64;\n    safe fn c(...);\n    unsafe fn d();\n}\n",
-        "trait T {\n    fn m(self, a: i64) -> i64\n}\n\nimpl T for S {\n    fn m(self: S, a: i64) -> i64 {\n        a\n    }\n}\n",
+        "trait T {\n    fn m(self, a: i64) -> i64;\n}\n\nimpl T for S {\n    fn m(self: S, a: i64) -> i64 {\n        a\n    }\n}\n",
+        "trait T {\n    fn m(self, a: i64) -> i64\n    fn n(self)\n}\n",
         "#[bimap]\nenum E {\n    A = \"a\\t\",\n    B = 1 + 2,\n    C(i64, T),\n    D { x: i64 },\n}\n",
         "#[target(cpu, 0.5, -1)]\n#[test]\npub fn f() {\n}\n",
         "invariant inv {\n  description: \"a // b\"  // c\n\n  /* it's */ check(x: i64): bool { x>1 }\n}\n\nfn f() -> i64 {\n    inv.check(1)\n}\n",
@@ -273,7 +330,8 @@ fn an_item_keeps_its_words() {
     assert_items(&[
         ("use a::b as c", "import a.b as c;\n"),
         ("struct S { a: [u8] }", "struct S {\n    a: &[u8],\n}\n"),
-        ("module m; { a }", "module m;\n{\n    a\n}\n"),
+        ("module m; { a; }", "module m;\n{\n    a;\n}\n"),
+        ("module m; { a }", "module m;\n{a}\n"),
         ("const A: i64 = 1; -A", "const A: i64 = 1;\n-A\n"),
         (
             "let a = f(1, 2,); let b = [1,]",

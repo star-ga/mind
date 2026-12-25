@@ -1,0 +1,60 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: rule 5, lint::print_line_end.
+// The statement `print(v)` writes a line end after a number, a bool or a tensor. The language has
+// `println` for that, and `print` will write the value only. The program is right today, so this is a
+// note (severity info). lint_prints.mind finds the statements. A file that declares a function
+// `print`, or a type with the name of a scalar type, or imports one, gets no note.
+
+import lint_bytes;
+import lint_frame;
+import lint_prints;
+import lint_rule_import;
+import lint_tree;
+
+pub fn lint_check_print(cx: i64, out: i64) -> i64 {
+    let spans: i64 = lint_cx_get(cx, 17);
+    if lint_len(spans) == 0 || lint_rule_print_imported(lint_cx_items(cx)) == 1 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < lint_len(spans) {
+        let m: i64 = lint_find_add(out, 5, lint_at(spans, i), lint_at(spans, i + 1));
+        lint_text(m, "`print` writes a line end after this value now and will not in 0.11; `println` keeps it");
+        lint_text(lint_find_last_help(out), "write `println` where the line end is wanted");
+        i = i + 2;
+    }
+    i
+}
+
+// 1 when a module that the file imports exports the name `print` or that of a scalar type, or when the
+// module is not there, so nobody knows its names. The first child of an import holds the names of its
+// module (lint_rule_import.mind). No module of `std` exports such a name.
+fn lint_rule_print_imported(items: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < lint_len(items) {
+        let one: i64 = lint_at(items, i);
+        if lint_node_kind(one) == lint_k_import() && lint_rule_import_std(one) == 0 {
+            if lint_node_a(one) == 0 || lint_rule_print_named(lint_node_a(one)) == 1 {
+                return 1;
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+fn lint_rule_print_named(names: i64) -> i64 {
+    let mut k: i64 = 0;
+    while k < lint_len(names) {
+        let at: i64 = lint_at(names, k);
+        let end: i64 = lint_at(names, k + 1);
+        if lint_is(0, at, end, "print") == 1 || lint_prints_scalar(at, end - at) == 1 {
+            return 1;
+        }
+        k = k + 2;
+    }
+    0
+}

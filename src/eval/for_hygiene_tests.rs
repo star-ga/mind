@@ -56,3 +56,36 @@ fn the_project_table_alone_gives_no_made_name() {
     assert!(!unseen);
     assert!(end);
 }
+
+/// A binding in a nested block hides the counter only from a `continue` of this loop there.
+#[test]
+fn a_counter_hidden_at_a_continue_has_a_made_name() {
+    let main = |body: &str| {
+        is_made(&format!(
+            "fn main() -> i64 {{ for i in 0..3 {{ {body} }} return 0; }}"
+        ))
+    };
+    for (made, body) in [
+        (true, "let i: i64 = 9;"),
+        (true, "if i > 0 { let i: i64 = 9; continue; }"),
+        (true, "if i > 0 { let (i, j) = (9, 1); continue; }"),
+        (true, "match 1 { i => { continue; } }"),
+        (false, "if i > 0 { let i: i64 = 9; }"),
+        (false, "if i > 0 { let i: i64 = 9; break; }"),
+        (false, "if i > 0 { let j: i64 = 9; continue; }"),
+        (false, "while i > 5 { let i: i64 = 9; continue; }"),
+        // The binding is not in scope at the `continue`.
+        (false, "if i > 0 { let i: i64 = 9; } else { continue; }"),
+        (false, "if i > 0 { continue; let i: i64 = 9; }"),
+        (false, "if i > 0 { if i > 1 { let i: i64 = 9; } continue; }"),
+        (
+            false,
+            "match i { 0 => { let i: i64 = 9; }, _ => { continue; } }",
+        ),
+        // It is, from a block or a branch inside its scope.
+        (true, "if i > 0 { let i: i64 = 9; if i > 1 { continue; } }"),
+        (true, "if i > 0 { let i: i64 = 9; { continue; } }"),
+    ] {
+        assert_eq!(main(body), made, "{body}");
+    }
+}

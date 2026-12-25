@@ -67,7 +67,7 @@ The verification pass produced this table — it is normative for this RFC.
 | FS / process              | `std.fs` / `std.process` shipped                           | None |
 | Cross-platform binary     | Linux musl + macOS universal + Windows MSVC shipped (#225) | None |
 | `std.io`                  | Bare stdin/stdout/stderr only                              | No ANSI / TTY detection / colour |
-| `std.net`                 | Raw POSIX TCP/UDP only (IPv4/IPv6)                         | **No HTTP, no TLS, no HTTPS** |
+| `std.net`                 | Raw POSIX TCP/UDP only (IPv4)                              | **No HTTP, no TLS, no HTTPS** |
 | Async I/O                 | RFC 0011 Phase A shipped (sync `ReplayScheduler`)          | Phases B–F deferred; the real long pole |
 | Streaming (SSE / chunked) | n/a                                                         | Requires async + HTTP framing first |
 | MCP protocol              | Not in tree                                                | Build from scratch in MIND |

@@ -1,8 +1,15 @@
 // std/net.mind — Task #268: POSIX socket surface in pure MIND.
 //
-// Provides IPv4/IPv6 TCP + UDP over libc via extern "C" declarations.
+// Provides IPv4 TCP + UDP over libc via extern "C" declarations.
 // All handles (TcpListener, TcpStream, UdpSocket) are heap records:
-//   offset 0: fd (i64)
+//   offset 0: fd (i64), or -1 when the handle is closed
+// A close marks the record and keeps it. So a second close and each later call on
+// the handle give their error, and no other socket that has the number now is touched.
+// Known limit: the record of each closed handle (8 bytes) stays allocated until the end
+// of the program. A caller that has no more use of the handle can free it with __mind_free.
+// A host is a NUL-terminated dotted-quad IPv4 string (e.g. "127.0.0.1\0").
+// A name such as "localhost" is not resolved here (std.dns does that): each
+// call refuses it, a null host, and a port outside 0..=65535.
 //
 // Determinism: all operations are synchronous / blocking POSIX.
 // No async, no TLS (RFC 0011 scope).
@@ -71,7 +78,31 @@ fn net_handle_fd(h: i64) -> i64 {
     __mind_load_i64(h)
 }
 
+// net_close_handle — close the descriptor of a handle one time. Returns 0, or -1 when
+// the handle is closed already or the system gives an error.
+fn net_close_handle(h: i64) -> i64 {
+    let fd: i64 = net_handle_fd(h);
+    if fd < 0 {
+        return 0 - 1;
+    }
+    __mind_store_i64(h, 0 - 1);
+    close(fd as i32) as i64
+}
+
+// net_build_sockaddr_in — a 16-byte sockaddr_in for host:port, or 0 when the
+// host is null or not a dotted quad, or the port is out of range. The caller
+// frees the block.
 fn net_build_sockaddr_in(ip_str_addr: i64, port: i64) -> i64 {
+    if ip_str_addr == 0 || port < 0 || port > 65535 {
+        return 0;
+    }
+    let inet_buf: i64 = __mind_alloc(4);
+    __mind_store_i32(inet_buf, 0);
+    let parsed: i64 = inet_pton(2 as i32, ip_str_addr as *const u8, inet_buf as *mut u8) as i64;
+    if parsed != 1 {
+        let _ = __mind_free(inet_buf);
+        return 0;
+    }
     let sa: i64 = __mind_alloc(16);
     let _ = memset(sa as *mut u8, 0 as i32, 16);
     __mind_store_i8(sa + 0, 2);
@@ -83,12 +114,11 @@ fn net_build_sockaddr_in(ip_str_addr: i64, port: i64) -> i64 {
     // the port on little-endian hosts and sending datagrams to the wrong port.)
     __mind_store_i8(sa + 2, (port >> 8) & 255);
     __mind_store_i8(sa + 3, port & 255);
-    let inet_buf: i64 = __mind_alloc(4);
-    let _ = inet_pton(2 as i32, ip_str_addr as *const u8, inet_buf as *mut u8);
     __mind_store_i8(sa + 4, __mind_load_i8(inet_buf + 0));
     __mind_store_i8(sa + 5, __mind_load_i8(inet_buf + 1));
     __mind_store_i8(sa + 6, __mind_load_i8(inet_buf + 2));
     __mind_store_i8(sa + 7, __mind_load_i8(inet_buf + 3));
+    let _ = __mind_free(inet_buf);
     sa
 }
 
@@ -98,7 +128,9 @@ fn net_set_reuseaddr(fd: i64) -> i64 {
     __mind_store_i8(optval + 1, 0);
     __mind_store_i8(optval + 2, 0);
     __mind_store_i8(optval + 3, 0);
-    setsockopt(fd as i32, sol_socket() as i32, so_reuseaddr() as i32, optval as *const u8, 4 as i32) as i64
+    let r: i64 = setsockopt(fd as i32, sol_socket() as i32, so_reuseaddr() as i32, optval as *const u8, 4 as i32) as i64;
+    let _ = __mind_free(optval);
+    r
 }
 
 fn net_getsockname_port(fd: i64) -> i64 {
@@ -112,6 +144,8 @@ fn net_getsockname_port(fd: i64) -> i64 {
     let _ = getsockname(fd as i32, sa as *mut u8, lenptr as *mut u8);
     let b0: i64 = __mind_load_i8(sa + 2);
     let b1: i64 = __mind_load_i8(sa + 3);
+    let _ = __mind_free(sa);
+    let _ = __mind_free(lenptr);
     b0 * 256 + b1
 }
 
@@ -119,21 +153,27 @@ fn net_getsockname_port(fd: i64) -> i64 {
 // Public: TcpListener
 // ---------------------------------------------------------------------------
 
+// tcp_listener_fd — the descriptor number, or -1 when the listener is closed.
 pub fn tcp_listener_fd(l: i64) -> i64 {
     net_handle_fd(l)
 }
 
 // tcp_listen — create and bind a TCP server socket.
-// host_addr must be a NUL-terminated address string (e.g. "0.0.0.0\0").
+// host_addr must be a NUL-terminated dotted-quad string (e.g. "0.0.0.0\0").
 // Returns a TcpListener handle or 0 on error.
 pub fn tcp_listen(host_addr: i64, port: i64) -> i64 {
+    let sa: i64 = net_build_sockaddr_in(host_addr, port);
+    if sa == 0 {
+        return 0;
+    }
     let fd: i64 = socket(af_inet() as i32, sock_stream() as i32, 0 as i32) as i64;
     if fd < 0 {
+        let _ = __mind_free(sa);
         return 0;
     }
     let _ = net_set_reuseaddr(fd);
-    let sa: i64 = net_build_sockaddr_in(host_addr, port);
     let r: i64 = bind(fd as i32, sa as *const u8, 16 as i32) as i64;
+    let _ = __mind_free(sa);
     if r < 0 {
         let _ = close(fd as i32);
         return 0;
@@ -146,7 +186,7 @@ pub fn tcp_listen(host_addr: i64, port: i64) -> i64 {
     net_alloc_handle(fd)
 }
 
-// tcp_listen_port — returns the actual bound port (useful when port=0).
+// tcp_listen_port — returns the actual bound port (useful when port=0), or 0 on error.
 pub fn tcp_listen_port(l: i64) -> i64 {
     net_getsockname_port(net_handle_fd(l))
 }
@@ -163,6 +203,8 @@ pub fn tcp_accept(l: i64) -> i64 {
     __mind_store_i8(lenptr + 2, 0);
     __mind_store_i8(lenptr + 3, 0);
     let fd: i64 = accept(lfd as i32, sa as *mut u8, lenptr as *mut u8) as i64;
+    let _ = __mind_free(sa);
+    let _ = __mind_free(lenptr);
     if fd < 0 {
         return 0;
     }
@@ -173,6 +215,7 @@ pub fn tcp_accept(l: i64) -> i64 {
 // Public: TcpStream
 // ---------------------------------------------------------------------------
 
+// tcp_stream_fd — the descriptor number, or -1 when the stream is closed.
 pub fn tcp_stream_fd(s: i64) -> i64 {
     net_handle_fd(s)
 }
@@ -180,12 +223,17 @@ pub fn tcp_stream_fd(s: i64) -> i64 {
 // tcp_connect — connect a TCP client socket to host:port.
 // Returns a TcpStream handle or 0 on error.
 pub fn tcp_connect(host_addr: i64, port: i64) -> i64 {
-    let fd: i64 = socket(af_inet() as i32, sock_stream() as i32, 0 as i32) as i64;
-    if fd < 0 {
+    let sa: i64 = net_build_sockaddr_in(host_addr, port);
+    if sa == 0 {
         return 0;
     }
-    let sa: i64 = net_build_sockaddr_in(host_addr, port);
+    let fd: i64 = socket(af_inet() as i32, sock_stream() as i32, 0 as i32) as i64;
+    if fd < 0 {
+        let _ = __mind_free(sa);
+        return 0;
+    }
     let r: i64 = connect(fd as i32, sa as *const u8, 16 as i32) as i64;
+    let _ = __mind_free(sa);
     if r < 0 {
         let _ = close(fd as i32);
         return 0;
@@ -194,35 +242,41 @@ pub fn tcp_connect(host_addr: i64, port: i64) -> i64 {
 }
 
 // tcp_read — read up to `max` bytes from stream into buf_addr.
-// Returns bytes read, 0 on EOF, or -1 on error.
+// Returns bytes read, 0 on EOF, or -1 on error. A `max` below 0 is an error:
+// the kernel would read it as a large count.
 pub fn tcp_read(s: i64, buf_addr: i64, max: i64) -> i64 {
+    if max < 0 {
+        return 0 - 1;
+    }
     let fd: i64 = net_handle_fd(s);
     recv(fd as i32, buf_addr as *mut u8, max, 0 as i32)
 }
 
 // tcp_write — write `len` bytes from buf_addr to stream.
-// Returns bytes written or -1 on error.
+// Returns bytes written or -1 on error. A `len` below 0 is an error.
 pub fn tcp_write(s: i64, buf_addr: i64, len: i64) -> i64 {
+    if len < 0 {
+        return 0 - 1;
+    }
     let fd: i64 = net_handle_fd(s);
     send(fd as i32, buf_addr as *const u8, len, 0 as i32)
 }
 
-// tcp_close — close a TcpStream fd.
-pub fn tcp_close(s: i64) {
-    let fd: i64 = net_handle_fd(s);
-    let _ = close(fd as i32);
+// tcp_close — close a TcpStream. Returns 0, or -1 on error (a closed handle is one).
+pub fn tcp_close(s: i64) -> i64 {
+    net_close_handle(s)
 }
 
-// tcp_listener_close — close a TcpListener fd.
-pub fn tcp_listener_close(l: i64) {
-    let fd: i64 = net_handle_fd(l);
-    let _ = close(fd as i32);
+// tcp_listener_close — close a TcpListener. Returns 0, or -1 on error (a closed handle is one).
+pub fn tcp_listener_close(l: i64) -> i64 {
+    net_close_handle(l)
 }
 
 // ---------------------------------------------------------------------------
 // Public: UdpSocket
 // ---------------------------------------------------------------------------
 
+// udp_socket_fd — the descriptor number, or -1 when the socket is closed.
 pub fn udp_socket_fd(s: i64) -> i64 {
     net_handle_fd(s)
 }
@@ -230,13 +284,18 @@ pub fn udp_socket_fd(s: i64) -> i64 {
 // udp_bind — create a UDP socket bound to host:port.
 // Returns a UdpSocket handle or 0 on error.
 pub fn udp_bind(host_addr: i64, port: i64) -> i64 {
+    let sa: i64 = net_build_sockaddr_in(host_addr, port);
+    if sa == 0 {
+        return 0;
+    }
     let fd: i64 = socket(af_inet() as i32, sock_dgram() as i32, 0 as i32) as i64;
     if fd < 0 {
+        let _ = __mind_free(sa);
         return 0;
     }
     let _ = net_set_reuseaddr(fd);
-    let sa: i64 = net_build_sockaddr_in(host_addr, port);
     let r: i64 = bind(fd as i32, sa as *const u8, 16 as i32) as i64;
+    let _ = __mind_free(sa);
     if r < 0 {
         let _ = close(fd as i32);
         return 0;
@@ -244,22 +303,33 @@ pub fn udp_bind(host_addr: i64, port: i64) -> i64 {
     net_alloc_handle(fd)
 }
 
-// udp_socket_port — returns the actual bound port.
+// udp_socket_port — returns the actual bound port, or 0 on error.
 pub fn udp_socket_port(s: i64) -> i64 {
     net_getsockname_port(net_handle_fd(s))
 }
 
 // udp_send_to — send `len` bytes from buf_addr to dest host:port.
-// Returns bytes sent or -1 on error.
+// Returns bytes sent or -1 on error. A `len` below 0 is an error.
 pub fn udp_send_to(s: i64, dest_addr: i64, port: i64, buf_addr: i64, len: i64) -> i64 {
+    if len < 0 {
+        return 0 - 1;
+    }
     let fd: i64 = net_handle_fd(s);
     let sa: i64 = net_build_sockaddr_in(dest_addr, port);
-    sendto(fd as i32, buf_addr as *const u8, len, 0 as i32, sa as *const u8, 16 as i32)
+    if sa == 0 {
+        return 0 - 1;
+    }
+    let n: i64 = sendto(fd as i32, buf_addr as *const u8, len, 0 as i32, sa as *const u8, 16 as i32);
+    let _ = __mind_free(sa);
+    n
 }
 
 // udp_recv_from — receive up to `max` bytes into buf_addr.
-// Returns bytes_read on success, or -1 on error.
+// Returns bytes_read on success, or -1 on error. A `max` below 0 is an error.
 pub fn udp_recv_from(s: i64, buf_addr: i64, max: i64) -> i64 {
+    if max < 0 {
+        return 0 - 1;
+    }
     let fd: i64 = net_handle_fd(s);
     let sa: i64 = __mind_alloc(16);
     let _ = memset(sa as *mut u8, 0 as i32, 16);
@@ -268,11 +338,13 @@ pub fn udp_recv_from(s: i64, buf_addr: i64, max: i64) -> i64 {
     __mind_store_i8(lenptr + 1, 0);
     __mind_store_i8(lenptr + 2, 0);
     __mind_store_i8(lenptr + 3, 0);
-    recvfrom(fd as i32, buf_addr as *mut u8, max, 0 as i32, sa as *mut u8, lenptr as *mut u8)
+    let n: i64 = recvfrom(fd as i32, buf_addr as *mut u8, max, 0 as i32, sa as *mut u8, lenptr as *mut u8);
+    let _ = __mind_free(sa);
+    let _ = __mind_free(lenptr);
+    n
 }
 
-// udp_close — close a UdpSocket fd.
-pub fn udp_close(s: i64) {
-    let fd: i64 = net_handle_fd(s);
-    let _ = close(fd as i32);
+// udp_close — close a UdpSocket. Returns 0, or -1 on error (a closed handle is one).
+pub fn udp_close(s: i64) -> i64 {
+    net_close_handle(s)
 }

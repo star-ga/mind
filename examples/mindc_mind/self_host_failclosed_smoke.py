@@ -298,14 +298,12 @@ REFUSED = [
     ("char empty ''", M("return '';"), "0B"),
     ("char unterminated", M("return 'A;"), "0B"),
     ("char multi nested in if", M("if 1>0 { return 'AB'; } return 0;"), "0B"),
-    # Top-level `const NAME: i64 = <int>;` inlines an uppercase-named scalar const
-    # at each use (SUPPORTED below). The boundary stays fail-closed: a lowercase-
-    # named const is NOT inlined (the SCREAMING_CASE-only perf gate in
-    # const_resolve — a lowercase name stays an ast_ident, here unbound -> 0B), a
-    # non-plain-int initializer (const-expr RHS is a later slice) refuses, and a
-    # DUPLICATE decl of the same name is ambiguous -> refuse.
-    ("const lowercase name (gate: not inlined -> unbound)",
-     "const n: i64 = 5;\nfn main()->i64{ return n; }", "0B"),
+    # Top-level `const NAME: i64 = <int>;` is inlined at each use (SUPPORTED below).
+    # The boundary stays fail-closed: an initializer that is no integer literal
+    # (const-expr RHS is a later slice) refuses, a negative value of an unsigned type
+    # refuses, and a DUPLICATE decl of the same name is ambiguous -> refuse.
+    ("const negative of an unsigned type",
+     "const n: u8 = -1;\nfn main()->i64{ return n as i64; }", "0B"),
     ("const non-int RHS (const-expr later slice)",
      "const N: i64 = 1 + 2;\nfn main()->i64{ return N; }", "0B"),
     ("const duplicate decl (ambiguous)",
@@ -338,6 +336,8 @@ SUPPORTED = [
     # WINS over the const (for_var_visible leaves the ident an ast_ident so the
     # emitter's let-env/param lookup resolves it).
     ("const use -> value", "const N: i64 = 5;\nfn main()->i64{ return N; }", 5),
+    ("const lowercase name", "const n: i64 = 5;\nfn main()->i64{ return n; }", 5),
+    ("const negative", "const N: i64 = -5;\nfn main()->i64{ return N + 9; }", 4),
     ("const in arith", "const N: i64 = 5;\nfn main()->i64{ return N + 2; }", 7),
     ("const used twice", "const N: i64 = 5;\nfn main()->i64{ return N * N; }", 25),
     ("two consts", "const A: i64 = 4;\nconst B: i64 = 10;\nfn main()->i64{ return A + B; }", 14),

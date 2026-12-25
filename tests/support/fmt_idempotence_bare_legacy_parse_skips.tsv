@@ -3,10 +3,8 @@ examples/arithmetic_circuits/permanent_2x2.mind
 examples/collatz.mind
 examples/columnar/structural_scan_json.mind
 examples/columnar/tiled_fold.mind
-examples/compliance/auditable_model.mind
 examples/cos_dottie.mind
 examples/detmath_kat/main.mind
-examples/fft_q16.mind
 examples/fft_signal.mind
 examples/formal_verification/divisor_functions.mind
 examples/formal_verification/farey_finite.mind
@@ -18,13 +16,12 @@ examples/formal_verification/prime_counting.mind
 examples/formal_verification/willans_wilson.mind
 examples/galperin_pi.mind
 # The body of its first `while` is a block, which the bare parser refuses by name before the first bitwise operator.
-examples/grammar_mask/main.mind
-examples/halbach_q16/main.mind
-examples/halbach_q16.mind
+examples/mindc_mind/main.mind
+examples/mindc_mind/tc_tok_steps.mind
 examples/lorenz_f64.mind
-examples/lorenz_q16.mind
 examples/mandelbrot.mind
 examples/mandelbrot_strict.mind
+examples/mindc_mind/nb_enum_ctor.mind
 examples/mindc_mind/testdata/rh_f64_aggregate_canary.mind
 examples/native/ci_kernel.mind
 examples/native/loop.mind
@@ -55,9 +52,7 @@ examples/quant/monte_carlo_gbm/main.mind
 examples/quant/portfolio_risk/main.mind
 examples/remizov_benchmark.mind
 examples/remizov_gpu.mind
-examples/remizov_inverse.mind
 examples/remizov_solver.mind
-examples/remizov_verify.mind
 # Native-lane component and fixture sources: std-surface grammar
 # (while / intrinsics / typed params). Per-file bare-skip classification.
 examples/mindc_mind/native_c_call_emit.mind
@@ -91,6 +86,9 @@ examples/mindc_mind/native_scoped_source_image.mind
 examples/mindc_mind/native_source_driver.mind
 examples/mindc_mind/native_source_image.mind
 # LICM compiler parts: `while` loops are std-surface grammar.
+examples/mindc_mind/nb_cut_file.mind
+examples/mindc_mind/nb_own_lets.mind
+examples/mindc_mind/nb_text_fault.mind
 examples/mindc_mind/nb_opt_licm.mind
 examples/mindc_mind/nb_opt_licm_check.mind
 examples/mindc_mind/nb_opt_licm_facts.mind
@@ -132,10 +130,8 @@ examples/mindc_mind/testdata/mindfuzz_regress/rv3_rand_230_52_m0.mind
 examples/mindc_mind/testdata/mindfuzz_regress/rv3_rand_230_52_m0_main_only.mind
 examples/mindc_mind/testdata/mindfuzz_regress/rv3_rt_break_flush_carried.mind
 examples/mindc_mind/testdata/mindfuzz_regress/rv3_rt_carried_ident_assign.mind
-examples/mindc_mind/testdata/mindfuzz_regress/rv3_rt_dtk_letcopy_gen1234_p144.mind
 examples/mindc_mind/testdata/mindfuzz_regress/rv3_rt_dtk_v_32_169.mind
 examples/mindc_mind/testdata/mindfuzz_regress/rv3_rt_let_alias_of_carried.mind
-examples/mindc_mind/testdata/mindfuzz_regress/rv3_rt_shadow_nested_carry_s1234_p0105.mind
 examples/mindc_mind/testdata/mindfuzz_regress/rv3_shadow_then_loop_outer_assigned_in_loop.mind
 examples/mindc_mind/testdata/mindfuzz_regress/rv3_v1_noshadow.mind
 examples/mindc_mind/testdata/mindfuzz_regress/rv3_v6_let_then_loop_only_outer.mind
@@ -196,19 +192,13 @@ examples/mindc_mind/testdata/native_lane_values/casts_exprs.mind
 # LICM fixtures: `while` loops (and, in licm_addr, a native-only `*p` store) are std-surface grammar.
 examples/mindc_mind/testdata/native_lane_values/licm_addr.mind
 examples/mindc_mind/testdata/native_lane_values/licm_arith_mix.mind
-examples/mindc_mind/testdata/native_lane_values/licm_basic.mind
 examples/mindc_mind/testdata/native_lane_values/licm_branch_loop.mind
-examples/mindc_mind/testdata/native_lane_values/licm_chain.mind
 examples/mindc_mind/testdata/native_lane_values/licm_counter.mind
 examples/mindc_mind/testdata/native_lane_values/licm_div_zero.mind
 examples/mindc_mind/testdata/native_lane_values/licm_float.mind
 examples/mindc_mind/testdata/native_lane_values/licm_if_assign.mind
-examples/mindc_mind/testdata/native_lane_values/licm_narrow.mind
 examples/mindc_mind/testdata/native_lane_values/licm_nested.mind
 examples/mindc_mind/testdata/native_lane_values/licm_shadow.mind
-examples/mindc_mind/testdata/native_lane_values/licm_shl_u16.mind
-examples/mindc_mind/testdata/native_lane_values/licm_shl_u8.mind
-examples/mindc_mind/testdata/native_lane_values/licm_shr_i8.mind
 examples/mindc_mind/testdata/native_lane_values/licm_store.mind
 # Loop-carried copy rows: each holds a `while` loop.
 examples/mindc_mind/testdata/native_lane_values/loop_copy_bare.mind
@@ -232,18 +222,12 @@ examples/mindc_mind/testdata/native_shm/shm_fork_rounds.mind
 examples/mindc_mind/testdata/native_shm/shm_mmap_probe.mind
 examples/mindc_mind/testdata/native_source_driver/note_fixture_tail.mind
 # SHA-256 FIPS trap fixture: `while` loops are std-surface grammar.
-examples/mindc_mind/testdata/native_trap/sha256_fips.mind
 # R-01b / R-02e register-bank fixtures: std-surface grammar (while / intrinsics / typed params).
 examples/mindc_mind/testdata/native_avx2/bank_acc8.mind
 examples/mindc_mind/testdata/native_avx2/bank_acc8_layer_a.mind
 examples/mindc_mind/testdata/native_avx2/bank_acc8_scalar.mind
 examples/mindc_mind/testdata/native_avx2/bank_canary.mind
 examples/mindc_mind/testdata/native_avx2/bank_canary_scalar.mind
-examples/mindc_mind/testdata/native_avx2/bank_epi_forms.mind
-examples/mindc_mind/testdata/native_avx2/bank_epi_scalar.mind
-examples/mindc_mind/testdata/native_avx2/bank_forms.mind
-examples/mindc_mind/testdata/native_avx2/bank_perf.mind
-examples/mindc_mind/testdata/native_avx2/bank_perf_layer_a.mind
 examples/mindc_mind/testdata/native_avx2/bank_refuse_epi_reg15.mind
 examples/mindc_mind/testdata/native_avx2/bank_refuse_f64.mind
 examples/mindc_mind/testdata/native_avx2/bank_refuse_layer_a.mind
@@ -274,7 +258,6 @@ examples/mindc_mind/testdata/native_avx2/group_sum_remainder.mind
 # grammar, so the bare parser stops first (measured legacy-parse, bare tier, key 358705e65cfe).
 examples/mindc_mind/nb_branch_memo.mind
 # Its statement-list walk is a `while` loop (measured legacy-parse, bare tier, key ed4a76d76a82).
-examples/mindc_mind/nb_exit_carry.mind
 examples/mindc_mind/nb_narrow_rebind.mind
 examples/mindc_mind/nbx_bind.mind
 examples/mindc_mind/testdata/native_lane_values/print_flow.mind
@@ -293,7 +276,6 @@ examples/mindc_mind/testdata/native_alloc_default/arm_enum_ctor.mind
 examples/mindc_mind/testdata/native_alloc_default/arm_expr_stmt.mind
 examples/mindc_mind/testdata/native_alloc_default/arm_field.mind
 examples/mindc_mind/testdata/native_alloc_default/arm_field_assign.mind
-examples/mindc_mind/testdata/native_alloc_default/arm_for_body.mind
 examples/mindc_mind/testdata/native_alloc_default/arm_if_cond.mind
 examples/mindc_mind/testdata/native_alloc_default/arm_if_else.mind
 examples/mindc_mind/testdata/native_alloc_default/arm_if_then.mind
@@ -316,10 +298,6 @@ examples/mindc_mind/testdata/native_alloc_default/calls3.mind
 examples/mindc_mind/testdata/native_alloc_default/ctl_both_directives.mind
 examples/mindc_mind/testdata/native_alloc_default/ctl_directive.mind
 examples/mindc_mind/testdata/native_alloc_default/ctl_directive_late.mind
-examples/mindc_mind/testdata/native_alloc_default/ctl_for_end_bound.mind
-examples/mindc_mind/testdata/native_alloc_default/ctl_free_outside.mind
-examples/mindc_mind/testdata/native_alloc_default/ctl_no_free.mind
-examples/mindc_mind/testdata/native_alloc_default/ctl_recursion_no_loop.mind
 examples/mindc_mind/testdata/native_alloc_default/dyn_free_loop.mind
 examples/mindc_mind/testdata/native_alloc_default/exhaust_live.mind
 examples/mindc_mind/testdata/native_alloc_default/interleaved_free.mind
@@ -330,7 +308,6 @@ examples/mindc_mind/testdata/native_alloc_default/realloc_free_loop.mind
 examples/mindc_mind/testdata/native_alloc_default/realloc_growth.mind
 examples/mindc_mind/testdata/native_alloc_default/std_sha256_loop.mind
 # String-handle fixtures: `while` loops and String forms belong to the std-surface grammar.
-examples/mindc_mind/nb_lane_str2.mind
 examples/mindc_mind/testdata/native_string_handle/addr_write.mind
 examples/mindc_mind/testdata/native_string_handle/escapes.mind
 examples/mindc_mind/testdata/native_string_handle/literal_args_loop.mind
@@ -349,7 +326,6 @@ examples/mindc_mind/nb_group_bankw.mind
 examples/mindc_mind/nb_group_fuse.mind
 examples/mindc_mind/nb_group_fuse32.mind
 examples/mindc_mind/nb_group_i32w.mind
-examples/mindc_mind/nb_group_tail32.mind
 examples/mindc_mind/nb_group_terms.mind
 examples/mindc_mind/nb_group_walk.mind
 examples/mindc_mind/testdata/native_avx2/e_i32w.mind
@@ -392,19 +368,16 @@ examples/mindc_mind/testdata/native_avx2/t2_e_shape.mind
 examples/mindc_mind/testdata/native_avx2/t2_perf.mind
 examples/mindc_mind/testdata/native_avx2/t2_perf32.mind
 examples/mindc_mind/testdata/native_avx2/t2_trap.mind
-# The 4 String-literal twin parts and the 5 guard-run rows below use `while` loops; the std-surface test `std_surface_formats_ten_rows_of_the_bare_lists` formats each of these 9 files.
+# The 4 String-literal twin parts and the 5 guard-run rows below use `while` loops; the std-surface test `std_surface_formats_twelve_rows_of_the_bare_lists` formats each of these 9 files.
 examples/mindc_mind/nb_strlit.mind
 examples/mindc_mind/nb_strlit_cover.mind
 examples/mindc_mind/nb_strlit_gate.mind
 examples/mindc_mind/nb_strlit_pre.mind
-examples/mindc_mind/testdata/guard_run_rows/guard_run_bind_d1.mind
-examples/mindc_mind/testdata/guard_run_rows/guard_run_bind_d2.mind
-examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d1.mind
-examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d2.mind
-examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d3.mind
 # Parts of the native lowering in modules of their own: `while` loops and value blocks are std-surface grammar (measured legacy-parse, bare tier).
-examples/mindc_mind/nb_code_window.mind
 examples/mindc_mind/nb_const_names.mind
+examples/mindc_mind/nb_exit_scope.mind
+examples/mindc_mind/tc_let_own.mind
+examples/mindc_mind/tc_module_lets.mind
 examples/mindc_mind/nb_lane_rules.mind
 examples/mindc_mind/nb_line_end.mind
 examples/mindc_mind/nb_name_reach.mind
@@ -414,6 +387,7 @@ examples/mindc_mind/nb_note_words.mind
 examples/mindc_mind/nb_paren.mind
 examples/mindc_mind/nb_route.mind
 examples/mindc_mind/nb_struct_order.mind
+examples/mindc_mind/nbx_result_type.mind
 examples/mindc_mind/nb_table.mind
 examples/mindc_mind/nb_twin_binds.mind
 examples/mindc_mind/nb_value_elem.mind

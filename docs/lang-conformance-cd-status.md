@@ -9,19 +9,19 @@ no compile path uses yet. A row is as expected when it is not in the gap list.
 
 | family | rows | valid rows | reject rows | expected check verdict | expected verdict and code |
 |---|---|---|---|---|---|
-| control | 38 | 25 | 13 | 18 | 18 |
+| control | 38 | 27 | 11 | 18 | 18 |
 | expressions | 68 | 61 | 7 | 56 | 55 |
 | items | 49 | 34 | 15 | 34 | 34 |
 | lexical | 79 | 37 | 42 | 40 | 36 |
 | types | 63 | 37 | 26 | 36 | 23 |
-| all | 297 | 194 | 103 | 184 | 166 |
+| all | 297 | 196 | 101 | 184 | 166 |
 
 ## Gaps by class
 
 | class | rows |
 |---|---|
-| accepts-forbidden | 77 |
-| refuses-defined | 36 |
+| accepts-forbidden | 76 |
+| refuses-defined | 37 |
 | other-code | 18 |
 | crash | 0 |
 
@@ -32,7 +32,6 @@ no compile path uses yet. A row is as expected when it is not in the gap list.
 | `control/compound_mod` | `check accepts` |
 | `control/for_literal_pat` | `check accepts` |
 | `control/match_e2301` | `check accepts` |
-| `control/match_struct` | `check accepts` |
 | `control/neg_expr_no_semi` | `check accepts` |
 | `control/neg_for_no_in` | `check accepts` |
 | `control/neg_if_no_block` | `check accepts` |
@@ -117,6 +116,7 @@ no compile path uses yet. A row is as expected when it is not in the gap list.
 | `control/match_enum_payload` | `ERROR: return type mismatch at span [193, 201)` |
 | `control/match_enum_unit` | `ERROR: return type mismatch at span [204, 212)` |
 | `control/match_wildcard` | `ERROR: return type mismatch at span [83, 91)` |
+| `control/neg_let_struct_pat` | `ERROR: E2002 at span [79, 80)` |
 | `control/return_bare` | `ERROR: return type mismatch at span [13, 20)` |
 | `control/return_early` | `ERROR: return type mismatch at span [103, 114)` |
 | `control/return_value` | `ERROR: return type mismatch at span [60, 70)` |

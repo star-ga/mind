@@ -28,7 +28,46 @@ pub(super) fn evidence_error_line(tag: &str, err: &EvidenceError) -> String {
         EvidenceError::UnverifiableAnchor(k) => ("err.unverifiable_anchor", k.as_str().into()),
         EvidenceError::BadApplicationKey(m) => ("err.bad_application_key", m.clone()),
     };
-    line(key).replace("{tag}", tag).replace("{arg}", &arg)
+    line(key)
+        .replace("{tag}", tag)
+        .replace("{arg}", &printable(&arg))
+}
+
+/// `s` with each control or bidi-override character escaped as `\u{..}`:
+/// a string from an artifact cannot add a line to a report or drive a terminal.
+pub(super) fn printable(s: &str) -> String {
+    let hidden = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    };
+    s.chars()
+        .map(|c| {
+            if hidden(c) {
+                c.escape_unicode().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
+}
+
+/// `<name> (<origin>)` on one line; a long name is cut.
+pub(super) fn shown((name, origin): (&String, &String)) -> String {
+    format!("{} ({})", shown_name(name), shown_name(origin))
+}
+
+pub(super) fn shown_name(name: &str) -> String {
+    let cut: String = name.chars().take(80).collect();
+    cut.escape_debug().to_string()
+}
+
+/// A function of the completed module as text; the walk names one of std `std.vec/vec_push`.
+pub(super) fn place(function: &str) -> String {
+    let cut: String = function.chars().take(80).collect();
+    match cut.escape_debug().to_string() {
+        cut if cut.is_empty() => "the top level".into(),
+        cut => format!("function `{}`", cut.replace('/', ".")),
+    }
 }
 
 /// Print the refusal line of `err`, unless the MAP simply has no evidence key.
@@ -39,12 +78,16 @@ pub(super) fn print_refusal(tag: &str, err: &EvidenceError) {
 }
 
 /// The note list of an unsigned evidence artifact (`n` application keys). The
-/// schema that note 4 names is the one the `toolchain` string selects.
-pub(super) fn print_unsigned_notes(n: usize, toolchain: &str) {
+/// schema that note 4 names is the one the `toolchain` string selects. Without `proven`
+/// the label depends on code outside of the body, and note 3 does not name it.
+pub(super) fn print_unsigned_notes(n: usize, toolchain: &str, proven: bool) {
     let n = n.to_string();
     let schema = libmind::version_id::evidence_schema(toolchain).to_string();
     for i in 1..=7 {
-        let text = line(&format!("note.unsigned.{i}")).replace("{n}", &n);
+        let mut text = line(&format!("note.unsigned.{i}")).replace("{n}", &n);
+        if !proven {
+            text = text.replace("body: determinism, ", "body: ");
+        }
         eprintln!("{}", text.replace("{schema}", &schema));
     }
 }
@@ -123,6 +166,7 @@ mod tests {
             "note.plain",
             "note.signature_types",
             "err.missing",
+            "err.address",
         ] {
             assert!(line(key).starts_with("note: ") || line(key).starts_with("error["));
         }

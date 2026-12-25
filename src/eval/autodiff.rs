@@ -27,6 +27,11 @@ use crate::linalg;
 use crate::linalg::MatMulShapeInfo;
 use crate::shapes::slice_len_with_step;
 
+mod matmul;
+pub(crate) mod rules;
+
+use matmul::backprop_matmul_op;
+
 #[derive(Clone)]
 pub struct TensorEnvEntry {
     pub value: TensorVal,
@@ -134,11 +139,15 @@ struct NodeInfo {
 
 pub struct Tape {
     nodes: Vec<NodeInfo>,
+    origins: HashMap<NodeId, rules::Origin>,
 }
 
 impl Tape {
     fn new() -> Self {
-        Self { nodes: Vec::new() }
+        Self {
+            nodes: Vec::new(),
+            origins: HashMap::new(),
+        }
     }
 
     fn push(&mut self, info: NodeInfo) -> NodeId {
@@ -404,6 +413,21 @@ pub fn build_graph_loss(
     let mut var_nodes: HashMap<String, NodeId> = HashMap::new();
 
     fn rec(
+        node: &ast::Node,
+        tenv: &HashMap<String, TensorEnvEntry>,
+        tape: &mut Tape,
+        vars: &mut BTreeMap<String, NodeId>,
+        var_nodes: &mut HashMap<String, NodeId>,
+        expanding: &mut BTreeSet<String>,
+    ) -> Result<NodeId, String> {
+        let id = made(node, tenv, tape, vars, var_nodes, expanding)?;
+        // The first one is the operation; a name or a parenthesis around it comes later.
+        let origin = || rules::Origin::of(node);
+        tape.origins.entry(id).or_insert_with(origin);
+        Ok(id)
+    }
+
+    fn made(
         node: &ast::Node,
         tenv: &HashMap<String, TensorEnvEntry>,
         tape: &mut Tape,
@@ -973,7 +997,7 @@ pub fn build_graph_loss(
                     b: rhs.clone(),
                     span: *span,
                 };
-                rec(&synthetic, tenv, tape, vars, var_nodes, expanding)
+                made(&synthetic, tenv, tape, vars, var_nodes, expanding)
             }
             // RFC 0012 Phase B: elementwise operators share autodiff
             // semantics with scalar binary operators on tensors.
@@ -991,7 +1015,7 @@ pub fn build_graph_loss(
                     right: rhs.clone(),
                     span: *span,
                 };
-                rec(&synthetic, tenv, tape, vars, var_nodes, expanding)
+                made(&synthetic, tenv, tape, vars, var_nodes, expanding)
             }
             _ => Err("unsupported node in autodiff".to_string()),
         }
@@ -1027,7 +1051,27 @@ pub fn backprop_to_vars_with_tenv(
         );
     }
 
-    for idx in (0..tape.nodes.len()).rev() {
+    backward(&mut adj, tape, 0..tape.nodes.len(), &node_to_name, tenv);
+
+    let mut out = BTreeMap::new();
+    for (name, id) in vars {
+        if let Some(g) = adj.get(id) {
+            eprintln!("grad {:?} fill {:?}", name, g.fill);
+            out.insert(name.clone(), g.clone());
+        }
+    }
+    out
+}
+
+/// The backward step of each operation of `nodes`, from the last to the first.
+fn backward(
+    adj: &mut HashMap<NodeId, TensorVal>,
+    tape: &Tape,
+    nodes: std::ops::Range<usize>,
+    node_to_name: &HashMap<NodeId, &str>,
+    tenv: &HashMap<String, TensorEnvEntry>,
+) {
+    for idx in nodes.rev() {
         let nid = NodeId(idx);
         let Some(grad) = adj.get(&nid).cloned() else {
             continue;
@@ -1035,18 +1079,18 @@ pub fn backprop_to_vars_with_tenv(
         let node = &tape.nodes[idx];
         match &node.op {
             Op::Add(l, r) => {
-                push_grad(&mut adj, tape, *l, &grad);
-                push_grad(&mut adj, tape, *r, &grad);
+                push_grad(adj, tape, *l, &grad);
+                push_grad(adj, tape, *r, &grad);
             }
             Op::Sub(l, r) => {
-                push_grad(&mut adj, tape, *l, &grad);
-                push_grad_neg(&mut adj, tape, *r, &grad);
+                push_grad(adj, tape, *l, &grad);
+                push_grad_neg(adj, tape, *r, &grad);
             }
             Op::Mul(l, r) => {
                 let right_fill = tape.nodes[r.0].fill;
                 let left_fill = tape.nodes[l.0].fill;
-                push_grad_scaled(&mut adj, tape, *l, &grad, right_fill);
-                push_grad_scaled(&mut adj, tape, *r, &grad, left_fill);
+                push_grad_scaled(adj, tape, *l, &grad, right_fill);
+                push_grad_scaled(adj, tape, *r, &grad, left_fill);
             }
             Op::Div(l, r) => {
                 let right_fill = tape.nodes[r.0].fill;
@@ -1057,8 +1101,8 @@ pub fn backprop_to_vars_with_tenv(
                     (Some(x), Some(rf)) if rf != 0.0 => Some(-x / (rf * rf)),
                     _ => None,
                 };
-                push_grad_scaled(&mut adj, tape, *l, &grad, scale_left);
-                push_grad_scaled(&mut adj, tape, *r, &grad, scale_right);
+                push_grad_scaled(adj, tape, *l, &grad, scale_left);
+                push_grad_scaled(adj, tape, *r, &grad, scale_right);
             }
             Op::ReduceSum {
                 x,
@@ -1072,7 +1116,7 @@ pub fn backprop_to_vars_with_tenv(
                     expanded = expand_reduced_axes(expanded, axes, tape.nodes[x.0].shape.len());
                 }
                 let broadcasted = broadcast_to_shape(expanded, &tape.nodes[x.0].shape);
-                accumulate_grad(&mut adj, *x, broadcasted);
+                accumulate_grad(adj, *x, broadcasted);
             }
             Op::ReduceMean {
                 x,
@@ -1098,36 +1142,36 @@ pub fn backprop_to_vars_with_tenv(
                     adjusted = expand_reduced_axes(adjusted, axes, tape.nodes[x.0].shape.len());
                 }
                 let broadcasted = broadcast_to_shape(adjusted, &tape.nodes[x.0].shape);
-                accumulate_grad(&mut adj, *x, broadcasted);
+                accumulate_grad(adj, *x, broadcasted);
             }
             Op::Reshape { x } => {
                 let mut reshaped = grad.clone();
                 reshaped.shape = tape.nodes[x.0].shape.clone();
-                accumulate_grad(&mut adj, *x, reshaped);
+                accumulate_grad(adj, *x, reshaped);
             }
             Op::ExpandDims { x, axis } => {
                 let _ = axis;
                 let mut reshaped = grad.clone();
                 reshaped.shape = tape.nodes[x.0].shape.clone();
-                accumulate_grad(&mut adj, *x, reshaped);
+                accumulate_grad(adj, *x, reshaped);
             }
             Op::Squeeze { x, axes } => {
                 let _ = axes;
                 let mut reshaped = grad.clone();
                 reshaped.shape = tape.nodes[x.0].shape.clone();
-                accumulate_grad(&mut adj, *x, reshaped);
+                accumulate_grad(adj, *x, reshaped);
             }
             Op::Transpose { x, axes } => {
                 let inv = linalg::invert_permutation(axes);
                 let transposed = transpose_tensorval(&grad, &inv);
-                accumulate_grad(&mut adj, *x, transposed);
+                accumulate_grad(adj, *x, transposed);
             }
             Op::Index { x, axis, i } => {
                 let child_info = &tape.nodes[x.0];
                 let _ = (axis, i);
                 let scattered =
                     TensorVal::new(child_info.dtype.clone(), child_info.shape.clone(), None);
-                accumulate_grad(&mut adj, *x, scattered);
+                accumulate_grad(adj, *x, scattered);
             }
             Op::Slice {
                 x,
@@ -1145,7 +1189,7 @@ pub fn backprop_to_vars_with_tenv(
                     }
                 }
                 let back = TensorVal::new(child_info.dtype.clone(), child_info.shape.clone(), fill);
-                accumulate_grad(&mut adj, *x, back);
+                accumulate_grad(adj, *x, back);
             }
             Op::SliceStride {
                 x,
@@ -1158,7 +1202,7 @@ pub fn backprop_to_vars_with_tenv(
                 let _ = (axis, start, end, step);
                 let child_info = &tape.nodes[x.0];
                 let back = TensorVal::new(child_info.dtype.clone(), in_shape.clone(), None);
-                accumulate_grad(&mut adj, *x, back);
+                accumulate_grad(adj, *x, back);
             }
             Op::Gather {
                 x,
@@ -1169,10 +1213,10 @@ pub fn backprop_to_vars_with_tenv(
                 let _ = (idx, axis);
                 let child_info = &tape.nodes[x.0];
                 let back = TensorVal::new(child_info.dtype.clone(), in_shape.clone(), None);
-                accumulate_grad(&mut adj, *x, back);
+                accumulate_grad(adj, *x, back);
             }
             Op::Dot { a, b, info } | Op::MatMul { a, b, info } => {
-                backprop_matmul_op(&mut adj, tape, &grad, *a, *b, info);
+                backprop_matmul_op(adj, tape, &grad, *a, *b, info);
             }
             Op::Relu { x } => {
                 let child_info = &tape.nodes[x.0];
@@ -1186,7 +1230,7 @@ pub fn backprop_to_vars_with_tenv(
                         adjusted.fill = None;
                     }
                 }
-                accumulate_grad(&mut adj, *x, adjusted);
+                accumulate_grad(adj, *x, adjusted);
             }
             Op::Conv2d {
                 x,
@@ -1210,27 +1254,27 @@ pub fn backprop_to_vars_with_tenv(
                         *stride_h,
                         *stride_w,
                         *padding,
-                        &node_to_name,
+                        node_to_name,
                         tenv,
                     );
                     if let Some((dx, dw)) = computed {
-                        accumulate_grad(&mut adj, *x, dx);
-                        accumulate_grad(&mut adj, *w, dw);
+                        accumulate_grad(adj, *x, dx);
+                        accumulate_grad(adj, *w, dw);
                         continue;
                     }
                 }
 
                 // Fallback to shape-only gradients
                 #[cfg(not(feature = "cpu-buffers"))]
-                let _ = (&node_to_name, tenv, stride_h, stride_w, padding);
+                let _ = (node_to_name, tenv, stride_h, stride_w, padding);
 
                 accumulate_grad(
-                    &mut adj,
+                    adj,
                     *x,
                     TensorVal::new(x_info.dtype.clone(), x_info.shape.clone(), None),
                 );
                 accumulate_grad(
-                    &mut adj,
+                    adj,
                     *w,
                     TensorVal::new(w_info.dtype.clone(), w_info.shape.clone(), None),
                 );
@@ -1238,15 +1282,6 @@ pub fn backprop_to_vars_with_tenv(
             Op::LeafVar | Op::ConstInt => {}
         }
     }
-
-    let mut out = BTreeMap::new();
-    for (name, id) in vars {
-        if let Some(g) = adj.get(id) {
-            eprintln!("grad {:?} fill {:?}", name, g.fill);
-            out.insert(name.clone(), g.clone());
-        }
-    }
-    out
 }
 
 fn push_grad(
@@ -1404,83 +1439,6 @@ fn reshape_to_target(mut tensor: TensorVal, target_shape: &[ShapeDim]) -> Tensor
         tensor.fill = None;
     }
     tensor
-}
-
-fn expand_grad_for_matmul(grad: &TensorVal, info: &MatMulShapeInfo) -> TensorVal {
-    let mut shape = info.broadcast_shape.clone();
-    if info.a_was_vec {
-        shape.push(ShapeDim::Known(1));
-    } else {
-        shape.push(info.m_dim.clone());
-    }
-    if info.b_was_vec {
-        shape.push(ShapeDim::Known(1));
-    } else {
-        shape.push(info.n_dim.clone());
-    }
-    TensorVal::new(grad.dtype.clone(), shape, grad.fill)
-}
-
-fn matmul_preview_simple(lhs: &TensorVal, rhs: &TensorVal) -> Option<(TensorVal, MatMulShapeInfo)> {
-    if lhs.dtype != rhs.dtype {
-        return None;
-    }
-    let info = linalg::compute_matmul_shape_info(&lhs.shape, &rhs.shape).ok()?;
-    let fill = match (lhs.fill, rhs.fill, linalg::known_dim_value(&info.k_dim)) {
-        (Some(a), Some(b), Some(k)) => Some(a * b * k as f64),
-        _ => None,
-    };
-    let result = TensorVal::new(lhs.dtype.clone(), info.result_shape.clone(), fill);
-    Some((result, info))
-}
-
-fn swap_last_two(rank: usize) -> Vec<usize> {
-    let mut axes: Vec<usize> = (0..rank).collect();
-    if rank >= 2 {
-        axes.swap(rank - 1, rank - 2);
-    }
-    axes
-}
-
-fn backprop_matmul_op(
-    adj: &mut HashMap<NodeId, TensorVal>,
-    tape: &Tape,
-    upstream: &TensorVal,
-    a: NodeId,
-    b: NodeId,
-    info: &MatMulShapeInfo,
-) {
-    let grad_expanded = expand_grad_for_matmul(upstream, info);
-
-    let b_info = &tape.nodes[b.0];
-    let b_tensor = TensorVal::new(b_info.dtype.clone(), info.b_shape.clone(), b_info.fill);
-    let b_t = transpose_tensorval(&b_tensor, &swap_last_two(info.b_shape.len()));
-    if let Some((grad_a, _)) = matmul_preview_simple(&grad_expanded, &b_t) {
-        let aligned = reshape_to_target(grad_a, &tape.nodes[a.0].shape);
-        accumulate_grad(adj, a, aligned);
-    } else {
-        let zero = TensorVal::new(
-            tape.nodes[a.0].dtype.clone(),
-            tape.nodes[a.0].shape.clone(),
-            None,
-        );
-        accumulate_grad(adj, a, zero);
-    }
-
-    let a_info = &tape.nodes[a.0];
-    let a_tensor = TensorVal::new(a_info.dtype.clone(), info.a_shape.clone(), a_info.fill);
-    let a_t = transpose_tensorval(&a_tensor, &swap_last_two(info.a_shape.len()));
-    if let Some((grad_b, _)) = matmul_preview_simple(&a_t, &grad_expanded) {
-        let aligned = reshape_to_target(grad_b, &tape.nodes[b.0].shape);
-        accumulate_grad(adj, b, aligned);
-    } else {
-        let zero = TensorVal::new(
-            tape.nodes[b.0].dtype.clone(),
-            tape.nodes[b.0].shape.clone(),
-            None,
-        );
-        accumulate_grad(adj, b, zero);
-    }
 }
 
 #[allow(dead_code)]

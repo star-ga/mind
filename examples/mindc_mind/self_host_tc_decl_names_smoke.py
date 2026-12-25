@@ -293,7 +293,10 @@ def live_member(mindc, src, name, workdir, idx):
     with open(p, "w") as f:
         f.write(probe)
     r = subprocess.run([mindc, "check", p], capture_output=True, text=True)
-    return 0 if "E2002" in (r.stdout + r.stderr) else 1
+    out = r.stdout + r.stderr
+    if re.search(rf"error: `{re.escape(name)}` is (a struct|an enum), not a value: .*E2002", out):
+        return 1  # declared, as a type
+    return 0 if "E2002" in out else 1
 
 
 def build_so():

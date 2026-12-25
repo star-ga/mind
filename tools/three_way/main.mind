@@ -1,0 +1,256 @@
+// tools/three_way/main.mind — the three-way check.
+//
+// One table of small programs, each with one expected value from the language documents. Each
+// program runs in the interpreter (`mindc test`), as a native program and as an MLIR program;
+// the three answers and the expected value must be equal.
+//
+// The settings come from the standard input, one `name=value` on each line:
+//   mindc=PATH   the compiler (an absolute path)
+//   work=DIR     an empty folder for the programs (an absolute path)
+//   jobs=N       commands at one time (default 4)
+//   group=N      rows in one program (default 40; an MLIR program takes three times as many)
+//   limit=N      seconds that one compiler command may need (default 100)
+//   table=PATH   a table; may be given more than one time
+//   generated=N  adds the generated table of numbers, N rounds; it is kept as DIR/generated.tsv
+//   rows=N       the number of rows that all tables have together
+//   content=N    the number of the text of these rows: another row, another number
+//   refused=N    how many answers are a refusal by name of a right program
+//   list=N       the number of the list of these refusals
+// Without rows=N nothing is pinned: each refusal is printed.
+// Exit status: 0 all answers are right, 1 a wrong answer or none, 2 a wrong setting or table,
+// 3 a command did not run to its end, so the check says nothing.
+//
+// Build, outside the repository tree:
+//   cp -r tools/three_way/. $D && cd $D && mindc build --backend mlir --release --emit=binary --out=three_way
+
+import tw_mem;
+import tw_table;
+import tw_run;
+import tw_judge;
+import tw_check;
+import tw_gen;
+
+// Settings: 0 mindc, 1 work, 2 jobs, 3 group, 4 rows (-1: not given), 5 tables read, 6 faults,
+// 7 rounds of the generated table, 8 refused, 9 list, 10 limit, 11 content.
+fn tw_setting(s: i64, l: i64, a: i64, n: i64) -> i64 {
+    if n == 0 {
+        return 0;
+    }
+    let eq: i64 = tw_byte_at(a, n, 0, 61);
+    if eq + 1 >= n {
+        return 1;
+    }
+    let v: i64 = tw_of(a + eq + 1, n - eq - 1);
+    if tw_is(a, eq, "mindc") == 1 {
+        tw_sw(s, 0, v);
+        return 0;
+    }
+    if tw_is(a, eq, "work") == 1 {
+        tw_sw(s, 1, v);
+        return 0;
+    }
+    if tw_is(a, eq, "table") == 1 {
+        let text: i64 = tw_load(v);
+        if text == 0 {
+            tw_say("three_way: a table is empty or cannot be read: ");
+            tw_flush(tw_put(v, "\n"));
+            return 1;
+        }
+        tw_read_table(l, v, tw_w(text, 0), tw_w(text, 1));
+        tw_sw(s, 5, tw_w(s, 5) + 1);
+        return 0;
+    }
+    if tw_count_ok(a + eq + 1, n - eq - 1) == 0 {
+        return 1;
+    }
+    let number: i64 = tw_count_of(a + eq + 1, n - eq - 1);
+    if tw_is(a, eq, "jobs") == 1 {
+        tw_sw(s, 2, number);
+        return 0;
+    }
+    if tw_is(a, eq, "group") == 1 {
+        tw_sw(s, 3, number);
+        return 0;
+    }
+    if tw_is(a, eq, "rows") == 1 {
+        tw_sw(s, 4, number);
+        return 0;
+    }
+    if tw_is(a, eq, "content") == 1 {
+        tw_sw(s, 11, number);
+        return 0;
+    }
+    if tw_is(a, eq, "limit") == 1 {
+        tw_sw(s, 10, number);
+        return 0;
+    }
+    if tw_is(a, eq, "refused") == 1 {
+        tw_sw(s, 8, number);
+        return 0;
+    }
+    if tw_is(a, eq, "list") == 1 {
+        tw_sw(s, 9, number);
+        return 0;
+    }
+    if tw_is(a, eq, "generated") == 1 {
+        tw_sw(s, 7, number);
+        return 0;
+    }
+    return 1;
+}
+
+// Reads the generated table and keeps it in the work folder.
+fn tw_add_generated(s: i64, l: i64) -> i64 {
+    let text: i64 = tw_generated(tw_w(s, 7));
+    let path: i64 = tw_of(tw_w(tw_w(s, 1), 0), tw_w(tw_w(s, 1), 1));
+    tw_put(path, "/generated.tsv");
+    if tw_save(path, text) != 1 {
+        tw_say("three_way: the work folder cannot be written\n");
+        return 1;
+    }
+    tw_read_table(l, tw_lit("generated"), tw_w(text, 0), tw_w(text, 1));
+    tw_sw(s, 5, tw_w(s, 5) + 1);
+    return 0;
+}
+
+// A number of 1 to 10 digits that is not 0.
+fn tw_count_ok(a: i64, n: i64) -> i64 {
+    if n > 10 {
+        return 0;
+    }
+    let mut k: i64 = 0;
+    while k < n {
+        if tw_digit(tw_b(a, k)) == 0 {
+            return 0;
+        }
+        k = k + 1;
+    }
+    if tw_count_of(a, n) == 0 {
+        return 0;
+    }
+    return 1;
+}
+
+fn tw_count_of(a: i64, n: i64) -> i64 {
+    let mut v: i64 = 0;
+    let mut k: i64 = 0;
+    while k < n {
+        v = v * 10 + (tw_b(a, k) - 48);
+        k = k + 1;
+    }
+    return v;
+}
+
+fn tw_settings(s: i64, l: i64) -> i64 {
+    let text: i64 = tw_stdin();
+    let a: i64 = tw_w(text, 0);
+    let n: i64 = tw_w(text, 1);
+    let mut from: i64 = 0;
+    while from < n {
+        let to: i64 = tw_byte_at(a, n, from, 10);
+        if tw_setting(s, l, a + from, to - from) != 0 {
+            let b: i64 = tw_lit("three_way: this setting is not right: ");
+            tw_add(b, a + from, to - from);
+            tw_put(b, "\n");
+            tw_flush(b);
+            tw_sw(s, 6, tw_w(s, 6) + 1)
+        }
+        from = to + 1;
+    }
+    if tw_w(s, 0) == 0 {
+        tw_say("three_way: mindc=PATH is missing\n");
+        tw_sw(s, 6, 1)
+    }
+    if tw_w(s, 1) == 0 {
+        tw_say("three_way: work=DIR is missing\n");
+        tw_sw(s, 6, 1)
+    } else {
+        if tw_w(s, 7) > 0 {
+            tw_sw(s, 6, tw_w(s, 6) + tw_add_generated(s, l))
+        }
+    }
+    if tw_w(s, 5) == 0 {
+        tw_say("three_way: no table was read, nothing would be compared\n");
+        tw_sw(s, 6, 1)
+    }
+    return tw_w(s, 6) + tw_w(l, 2);
+}
+
+// 1 when the refusals by name are exactly the pinned ones.
+fn tw_pinned(s: i64, verdict: i64) -> i64 {
+    if tw_w(s, 8) != tw_w(verdict, 1) {
+        return 0;
+    }
+    if tw_w(s, 9) != tw_w(verdict, 2) {
+        return 0;
+    }
+    return 1;
+}
+
+fn main() -> i64 {
+    let s: i64 = tw_words(12);
+    tw_sw(s, 10, 100);
+    tw_sw(s, 2, 4);
+    tw_sw(s, 3, 40);
+    tw_sw(s, 4, 0 - 1);
+    let l: i64 = tw_list_new();
+    if tw_settings(s, l) != 0 {
+        tw_say("three_way: NOTHING WAS RUN, the settings or the tables are not right\n");
+        return 2;
+    }
+    if tw_w(s, 4) >= 0 {
+        if tw_w(s, 4) != tw_w(l, 1) {
+            tw_sayn("three_way: the tables have this number of rows: ", tw_w(l, 1));
+            tw_sayn("three_way: but the pinned number is: ", tw_w(s, 4));
+            return 2;
+        }
+    }
+    if tw_w(s, 11) > 0 && tw_w(s, 11) != tw_content(l) {
+        tw_sayn("three_way: a row is not the one that was pinned; the number of the content is: ", tw_content(l));
+        return 2;
+    }
+    if tw_judge_check() != 0 {
+        tw_say("three_way: the judge does not see a planted fault\n");
+        return 2;
+    }
+    if tw_plan_check() != 0 {
+        tw_say("three_way: the plan does not keep a row of the kind `alone` by itself\n");
+        return 2;
+    }
+    if tw_reading_check() != 0 {
+        tw_say("three_way: what a program prints is not read right\n");
+        return 2;
+    }
+    let x: i64 = tw_ctx_new(l, tw_w(s, 0), tw_w(s, 1), tw_w(s, 2));
+    tw_sw(x, 9, tw_w(s, 3));
+    tw_sw(x, 10, tw_w(s, 10));
+    tw_plan(x);
+    tw_run_all(x);
+    let mut open: i64 = 0;
+    if tw_w(s, 4) < 0 {
+        open = 1;
+    }
+    let verdict: i64 = tw_judge(l, open);
+    tw_sayn("three_way: programs compiled ", tw_w(x, 7));
+    if tw_w(x, 8) > 0 {
+        tw_sayn("three_way: NOT_RUN, commands that did not end by themselves: ", tw_w(x, 8));
+        return 3;
+    }
+    if tw_w(verdict, 0) > 0 {
+        tw_say("three_way: RED\n");
+        return 1;
+    }
+    if open == 1 {
+        tw_say("three_way: every answer is right; the counts are not pinned\n");
+        return 0;
+    }
+    if tw_pinned(s, verdict) == 0 {
+        tw_say("three_way: RED, the refusals are not the pinned ones (without rows=N the run prints each of them)\n");
+        return 1;
+    }
+    if tw_w(s, 11) == 0 {
+        tw_sayn("three_way: the content is not pinned, its number is: ", tw_content(l))
+    }
+    tw_say("three_way: GREEN\n");
+    return 0;
+}

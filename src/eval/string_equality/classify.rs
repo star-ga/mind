@@ -12,55 +12,35 @@
 //! that default is what lets two strings of unknown type be refused instead
 //! of compiled to a handle compare.
 
-use crate::ast::{Literal, Node, Pattern, TypeAnn};
+use crate::ast::{Literal, Node, TypeAnn};
+use crate::opt::fold::const_int;
 
-use super::facts::{Class, Decls, Env, Fact, Ret, fact_class, join, tuple_parts};
-use super::flows::{INTRINSIC_PREFIX, RAW_LOAD};
-use super::slots::{contradicts, is_null};
+use super::borders::kept_address;
+use super::facts::typed::Args;
+use super::facts::{Class, Decls, Env, Fact, fact_class, join};
+use super::kinds::{Aside, By, Num};
+use super::opaque::{INTRINSIC_PREFIX, RAW_LOAD};
+use super::parts::{is_compound, is_unit};
+use super::slots::{contradicts, holds_local, is_null, stores_nothing};
 
 /// Nesting beyond this depth is not analysed: the value is `Unknown`. The
 /// bound keeps the recursive walk off deep `else if` chains, whose analysis
 /// would otherwise grow the compiler thread stack.
 const MAX_DEPTH: usize = 64;
 
-/// Collection methods whose result is one element (a map's value).
-const ELEMENT_METHODS: &[&str] = &["get", "get_str"];
+/// In a scope that judges what a function with a result type gives.
+pub(super) const OPEN_END: &str = "@open_end";
 
-/// Collection methods whose result is a count, a flag, an address or the
-/// collection handle: never one element.
-const SCALAR_COLLECTION_METHODS: &[&str] = &[
-    "len",
-    "length",
-    "cap",
-    "addr",
-    "is_empty",
-    "contains",
-    "contains_key",
-    "contains_key_str",
-    "has",
-    "push",
-    "set",
-    "add",
-    "insert",
-    "free",
-];
+/// The fact of a way that ends without a value. In `OPEN_END` it gives no value of another type,
+/// so the result stays the declared one.
+fn no_value(env: &Env) -> Fact {
+    match env.contains_key(OPEN_END) {
+        true => Fact::Never,
+        false => Fact::NOTHING,
+    }
+}
 
-/// Collection methods whose result is a count or a flag, never a handle:
-/// the result of one on a parameter declared a collection, whatever a call
-/// stores into it.
-const COUNT_METHODS: &[&str] = &[
-    "len",
-    "length",
-    "cap",
-    "is_empty",
-    "contains",
-    "contains_key",
-    "contains_key_str",
-    "has",
-];
-
-/// Fields of the std `String` record, all `i64`.
-const STRING_RECORD_FIELDS: &[&str] = &["addr", "len", "cap", "length"];
+mod tail;
 
 impl Decls {
     pub(super) fn classify(&self, node: &Node, env: &Env) -> Class {
@@ -75,14 +55,16 @@ impl Decls {
     }
 
     pub(super) fn value_fact(&self, node: &Node, env: &Env) -> Fact {
-        self.fact_at(node, env, 0)
+        let fact = self.fact_at(node, env, 0);
+        self.note_list(&fact);
+        fact
     }
 
     /// Whether `expr as ty` casts an integer literal other than the null
     /// handle `0` to `string`: no string record is at that address, so the
     /// cast is refused.
     pub(super) fn refused_cast(&self, expr: &Node, ty: &TypeAnn, env: &Env) -> bool {
-        self.typed_fact(ty) == Fact::Str
+        self.typed_fact(ty) == Fact::STR
             && self.classify(expr, env) == Class::IntLiteral
             && !is_null(expr)
     }
@@ -92,8 +74,14 @@ impl Decls {
     /// handle, is no string record there (see `Decls::stores_contradiction`).
     /// A refused cast keeps its declared fact, so it is reported once.
     fn cast_fact(&self, expr: &Node, ty: &TypeAnn, env: &Env, depth: usize) -> Fact {
-        let declared = self.typed_fact(ty);
-        if declared != Fact::Str || is_null(expr) || self.refused_cast(expr, ty, env) {
+        let declared = self.fact_in(ty, env);
+        if is_compound(&declared) {
+            self.note_shape(&declared, &self.fact_at(expr, env, depth));
+        }
+        if declared.num() == Num::Is("i64") {
+            return kept_address(declared, &self.fact_at(expr, env, depth));
+        }
+        if declared != Fact::STR || is_null(expr) || self.refused_cast(expr, ty, env) {
             return declared;
         }
         if contradicts(&declared, &self.fact_at(expr, env, depth)) {
@@ -118,44 +106,74 @@ impl Decls {
         let Some(ty) = ann else {
             return self.fact_at(value, env, depth);
         };
-        let declared = self.typed_fact(ty);
-        if self.stores_contradiction(&declared, value, env) {
-            Fact::MaybeStr
+        let declared = self.fact_in(ty, env);
+        if declared == Fact::STR && is_null(value) {
+            return declared;
+        }
+        let fact = self.value_for(&declared, value, env);
+        self.place_slot(&declared, &fact, value, env);
+        if stores_nothing(&declared, value) || !contradicts(&declared, &fact) {
+            kept_address(declared, &fact)
+        } else if is_unit(&declared) {
+            fact
         } else {
-            declared
+            declared.maybe()
         }
     }
 
-    /// The element fact of a collection expression, `Unknown` when unknown.
+    /// The fact of one round over a collection, a key of a map, `Unknown` when unknown.
     pub(super) fn element_fact(&self, collection: &Node, env: &Env) -> Fact {
         match self.value_fact(collection, env) {
-            Fact::Elems(element) => self.contradicted.element(*element),
+            Fact::Elems(element) | Fact::Vec(element) => self.contradicted.element(*element),
+            Fact::Map(_, key) => self.contradicted.element(*key.0),
+            Fact::Str(_) => Fact::NUMBER,
+            fact @ (Fact::MaybeStr | Fact::Any) => fact,
             _ => Fact::Unknown,
         }
     }
 
-    fn fact_at(&self, node: &Node, env: &Env, depth: usize) -> Fact {
+    pub(super) fn fact_at(&self, node: &Node, env: &Env, depth: usize) -> Fact {
         if depth > MAX_DEPTH {
             return Fact::Unknown;
         }
         let d = depth + 1;
+        if let Some(fact) = self.table_result(node, env) {
+            return fact;
+        }
         match node {
-            Node::Lit(Literal::Str(_), _) => Fact::Str,
-            Node::Lit(Literal::Int(_) | Literal::Float(_), _) => Fact::NotStr,
-            Node::Lit(Literal::Ident(name), _) => match env.get(name) {
-                Some(bound) => bound.fact.clone(),
-                None => self.global_fact(name),
+            Node::Lit(Literal::Str(_), _) => Fact::STR,
+            Node::Lit(Literal::Int(0 | 1), span)
+                if self.bools.contains(&(span.start(), span.end())) =>
+            {
+                Fact::number(Num::Is("bool"))
+            }
+            // A literal above the last `i64` has the bits of a negative one, and a `-` is an operator.
+            Node::Lit(Literal::Int(..0), _) => Fact::number(Num::Is("u64")),
+            Node::Neg { operand, .. } if const_int(operand) == Some(i64::MIN) => {
+                Fact::number(Num::Literal(i64::MIN, i64::MIN))
+            }
+            Node::Lit(Literal::Int(value), _) => Fact::number(Num::Literal(*value, *value)),
+            Node::Lit(Literal::Float(_), _) => Fact::number(Num::Float),
+            Node::Lit(Literal::Ident(name), span) => match (self.qualified(name, *span))
+                .and_then(|name| self.project_consts.get(&name).cloned())
+            {
+                Some(fact) => fact,
+                None => self.name_fact(name, *span, env),
             },
-            Node::Paren(inner, _) | Node::Ref { inner, .. } => self.fact_at(inner, env, d),
+            Node::Paren(inner, _) => self.fact_at(inner, env, d),
+            Node::Ref { inner, .. } => self.fact_at(inner, env, d).marked(By::Reference),
             Node::Binary { .. }
             | Node::Logical { .. }
             | Node::Bitwise { .. }
             | Node::Neg { .. }
             | Node::Not { .. }
-            | Node::BitNot { .. } => Fact::NotStr,
+            | Node::BitNot { .. } => self.computed(node, env, d),
             // A literal of the std `String` record is a string.
-            Node::StructLit { name, .. } if is_string_record(name) => Fact::Str,
-            Node::StructLit { name, .. } => Fact::Record(name.clone()),
+            Node::StructLit { name, .. } if self.names_string(name) => Fact::STR,
+            Node::StructLit { name, .. } if self.is_variant(name) && !self.knows_struct(name) => {
+                self.variant_fact(name).unwrap_or(Fact::Unknown)
+            }
+            Node::StructLit { name, .. } => self.struct_fact(name),
             Node::ArrayLit { elements, .. } | Node::SetLit { elements, .. } => {
                 let element = elements
                     .iter()
@@ -165,40 +183,54 @@ impl Decls {
                 Fact::Elems(Box::new(element))
             }
             Node::MapLit { entries, .. } => {
-                let value = entries
-                    .iter()
-                    .map(|(_, v)| self.fact_at(v, env, d))
-                    .reduce(join)
-                    .unwrap_or(Fact::Unknown);
-                Fact::Map(Box::new(value))
+                let of = |part: fn(&(Node, Node)) -> &Node| {
+                    let facts = entries.iter().map(|e| self.fact_at(part(e), env, d));
+                    Box::new(facts.reduce(join).unwrap_or(Fact::Unknown))
+                };
+                Fact::Map(of(|(_, value)| value), Aside(of(|(key, _)| key)))
             }
             Node::Tuple { elements, .. } => {
-                Fact::Tuple(elements.iter().map(|e| self.fact_at(e, env, d)).collect())
+                Fact::tuple(elements.iter().map(|e| self.fact_at(e, env, d)))
             }
-            Node::Call { callee, args, .. } => match self.builtin_variant(callee) {
-                Some(variant) if !env.contains_key(callee) => variant.build(
-                    args.first()
-                        .map_or(Fact::Never, |a| self.fact_at(a, env, d)),
-                ),
-                _ => self.call_fact(callee, env),
+            Node::Call { callee, args, span } => match self
+                .builtin_variant(callee)
+                .or_else(|| self.beside_variant(callee))
+            {
+                // A function of the module with that name is called, not the variant.
+                Some(variant)
+                    if !holds_local(env, callee) && !self.variant_fns.contains(callee.as_str()) =>
+                {
+                    variant.build(
+                        args.first()
+                            .map_or(Fact::Never, |a| self.fact_at(a, env, d)),
+                    )
+                }
+                _ => {
+                    let args = || args.iter().map(|a| self.fact_at(a, env, d)).collect();
+                    let name = self.called(callee, *span);
+                    self.call_fact(name.as_ref().unwrap_or(callee), &args, env)
+                }
             },
             Node::MethodCall {
                 receiver,
                 method,
                 args,
                 ..
-            } => self.method_fact(receiver, method, args.is_empty(), env, d),
+            } => self.method_fact(receiver, method, args, env, d),
             Node::FieldAccess {
                 receiver, field, ..
             } => self.field_fact(receiver, field, env, d),
             Node::IndexAccess { receiver, .. } => match self.fact_at(receiver, env, d) {
-                Fact::Elems(element) | Fact::Map(element) => self.contradicted.element(*element),
+                Fact::Elems(element) | Fact::Map(element, _) | Fact::Vec(element) => {
+                    self.contradicted.element(*element)
+                }
                 // A byte of a string.
-                Fact::Str => Fact::NotStr,
+                Fact::Str(_) => Fact::NUMBER,
+                fact @ (Fact::MaybeStr | Fact::Any) => fact,
                 _ => Fact::Unknown,
             },
             Node::SliceRange { receiver, .. } => match self.fact_at(receiver, env, d) {
-                fact @ Fact::Elems(_) => fact,
+                fact @ (Fact::Elems(_) | Fact::MaybeStr | Fact::Any) => fact,
                 _ => Fact::Unknown,
             },
             Node::If {
@@ -209,7 +241,7 @@ impl Decls {
                 let then = self.block_fact(then_branch, env, d);
                 let other = match else_branch {
                     Some(branch) => self.block_fact(branch, env, d),
-                    None => Fact::NotStr,
+                    None => no_value(env),
                 };
                 join(then, other)
             }
@@ -221,18 +253,24 @@ impl Decls {
                     .map(|arm| {
                         let mut arm_env = env.clone();
                         self.bind_pattern(&arm.pattern, scrutinee.clone(), &mut arm_env);
-                        self.fact_at(&arm.body, &arm_env, d)
+                        match &arm.body {
+                            Node::Block { stmts, .. } => self.block_fact(stmts, &arm_env, d),
+                            body => self.fact_at(body, &arm_env, d),
+                        }
                     })
                     .reduce(join)
                     .unwrap_or(Fact::Never)
             }
-            Node::Block { stmts, .. } => self.block_fact(stmts, env, d),
+            Node::Block { stmts, .. } => self.block_fact(stmts, env, d).of_block(stmts),
             Node::Region { body, .. } => self.block_fact(body, env, d),
             Node::As { expr, ty, .. } => self.cast_fact(expr, ty, env, d),
             Node::Try { inner, .. } => self.try_fact(inner, env, d),
             Node::Return { .. } | Node::Break { .. } | Node::Continue { .. } => Fact::Never,
-            Node::Closure(..)
-            | Node::CallGrad { .. }
+            Node::Closure(data, _) => {
+                let given = data.ret_type.as_ref().map(|ty| self.fact_in(ty, env));
+                Fact::Pointer(Box::new(given.unwrap_or(Fact::Unknown)))
+            }
+            Node::CallGrad { .. }
             | Node::CallTensorSum { .. }
             | Node::CallTensorMean { .. }
             | Node::CallReshape { .. }
@@ -248,8 +286,7 @@ impl Decls {
             | Node::TensorMatmul { .. }
             | Node::TensorElemwise { .. }
             | Node::CallTensorRelu { .. }
-            | Node::CallTensorRand { .. } => Fact::NotStr,
-            // Statements produce unit.
+            | Node::CallTensorRand { .. } => Fact::NUMBER,
             Node::Let { .. }
             | Node::LetTuple { .. }
             | Node::Assign { .. }
@@ -259,97 +296,20 @@ impl Decls {
             | Node::ForEach { .. }
             | Node::While { .. }
             | Node::Print { .. }
-            | Node::Assert { .. } => Fact::NotStr,
+            | Node::Assert { .. } => no_value(env),
             _ => Fact::Unknown,
-        }
-    }
-
-    /// The fact of the value a statement list produces: its last statement,
-    /// after the list's own bindings.
-    pub(super) fn block_fact(&self, stmts: &[Node], env: &Env, depth: usize) -> Fact {
-        let Some((last, init)) = stmts.split_last() else {
-            return Fact::NotStr;
-        };
-        // A binding of this list has the fact every recorded store into it
-        // leaves it (`Decls::local_fact`).
-        let mut env = env.clone();
-        for stmt in init {
-            match stmt {
-                Node::Let {
-                    name, ann, value, ..
-                } => {
-                    let fact = self.binding_fact(ann.as_ref(), value, &env, depth);
-                    self.bind_local(&mut env, name, fact, ann.is_some());
-                }
-                Node::LetTuple { names, value, .. } => {
-                    let parts = tuple_parts(self.fact_at(value, &env, depth), names.len());
-                    let mut bound = env.clone();
-                    for (name, fact) in names.iter().zip(parts) {
-                        self.bind_local(&mut bound, name, fact, false);
-                    }
-                    env = bound;
-                }
-                // A diverging statement: the list produces no value.
-                Node::Return { .. } | Node::Break { .. } | Node::Continue { .. } => {
-                    return Fact::Never;
-                }
-                _ => {}
-            }
-        }
-        self.fact_at(last, &env, depth)
-    }
-
-    /// Bind every name `pattern` introduces, matched against a value with
-    /// `fact`: a variant payload binding gets the payload's declared type.
-    pub(super) fn bind_pattern(&self, pattern: &Pattern, fact: Fact, env: &mut Env) {
-        let mut pending = vec![(pattern, fact)];
-        while let Some((pattern, fact)) = pending.pop() {
-            match pattern {
-                Pattern::Ident(name) => self.bind_local(env, name, fact, false),
-                Pattern::Tuple(args) => {
-                    pending.extend(args.iter().zip(tuple_parts(fact, args.len())));
-                }
-                Pattern::EnumVariant { path, args } => {
-                    // A built-in `Option` / `Result` payload has the scrutinee's
-                    // payload fact; the prelude's registered payload type is
-                    // generic and proves nothing about it.
-                    if let Some(variant) = self.builtin_variant(path) {
-                        let fact = variant.payload_of(&fact).unwrap_or(Fact::Unknown);
-                        pending.extend(args.iter().map(|arg| (arg, fact.clone())));
-                        continue;
-                    }
-                    let payload = self.variant_payload(path);
-                    for (i, arg) in args.iter().enumerate() {
-                        let fact = payload
-                            .as_ref()
-                            .map_or(Fact::Unknown, |p| self.payload_fact(p, i));
-                        pending.push((arg, fact));
-                    }
-                }
-                Pattern::EnumStruct { path, fields } => {
-                    let payload = self.variant_payload(path);
-                    for (field, arg) in fields {
-                        let fact = payload.as_ref().map_or(Fact::Unknown, |p| {
-                            let index = p.names.iter().position(|n| n == field);
-                            index.map_or(Fact::Unknown, |i| self.payload_fact(p, i))
-                        });
-                        pending.push((arg, fact));
-                    }
-                }
-                Pattern::Literal(_) | Pattern::Wildcard => {}
-            }
         }
     }
 
     /// The fact of the result of `callee(args)`. A callee whose body is not
     /// analysed here may give back, as an integer, a string an earlier call
     /// handed it (see `Decls::escape_flows`).
-    fn call_fact(&self, callee: &str, env: &Env) -> Fact {
-        let fact = self.declared_call_fact(callee, env);
-        if fact == Fact::NotStr && self.returns_escaped(callee, env) {
+    pub(super) fn call_fact(&self, callee: &str, args: &Args, env: &Env) -> Fact {
+        let fact = self.declared_call_fact(callee, args, env);
+        if fact == Fact::NUMBER && !is_unit(&fact) && self.returns_escaped(callee, env) {
             Fact::MaybeStr
         } else {
-            fact
+            self.read_back(callee, args, env, fact)
         }
     }
 
@@ -361,7 +321,7 @@ impl Decls {
     /// The raw 64-bit load reads any record's storage (`vec_addr(v)`,
     /// `map_vals_addr(m)`), so it may give back a string handed over by
     /// either route.
-    fn returns_escaped(&self, callee: &str, env: &Env) -> bool {
+    pub(super) fn returns_escaped(&self, callee: &str, env: &Env) -> bool {
         let c = &self.contradicted;
         if (!c.escaped_raw && c.escaped_records.is_empty()) || !self.is_opaque(callee, env) {
             return false;
@@ -374,23 +334,27 @@ impl Decls {
     }
 
     /// The fact a callee's declaration gives its result.
-    fn declared_call_fact(&self, callee: &str, env: &Env) -> Fact {
+    fn declared_call_fact(&self, callee: &str, args: &Args, env: &Env) -> Fact {
         // A local binding called as a function (a closure value).
-        if env.contains_key(callee) {
-            return Fact::Unknown;
+        if let Some(bound) = env.get(callee).filter(|_| holds_local(env, callee)) {
+            return match &bound.fact {
+                // Its parameters take any value, a string too. A call of a number is another error.
+                Fact::Pointer(result) => (**result).clone().maybe(),
+                Fact::NotStr(_) => Fact::Any,
+                _ => Fact::Unknown,
+            };
         }
         if let Some(ret) = self.call_ret(callee) {
-            return self.ret_fact(&ret);
+            return self.result_at(&ret, callee, args);
         }
-        if self.returns.contains_key(callee) {
+        if self.declares_ret(callee) {
             // Two local declarations disagree.
             return Fact::Unknown;
         }
         // A module-qualified call names the imported function by its tail.
-        if let Some((_, tail)) = callee.rsplit_once('.') {
-            if let Some(ret) = self.call_ret(tail) {
-                return self.ret_fact(&ret);
-            }
+        let tail = callee.rsplit_once('.').map(|(_, tail)| tail);
+        if let Some((tail, ret)) = tail.and_then(|tail| Some((tail, self.call_ret(tail)?))) {
+            return self.result_at(&ret, tail, args);
         }
         // Compiler intrinsics return integers or floats; a `tensor.` builtin is
         // a tensor operation; a bare math / tensor builtin (`sqrt`, `exp`)
@@ -401,11 +365,11 @@ impl Decls {
             || crate::type_checker::resolve::BARE_BUILTINS
                 .binary_search(&callee)
                 .is_ok()
-            || self.is_variant(callee)
         {
-            return Fact::NotStr;
+            return Fact::NUMBER;
         }
-        Fact::Unknown
+        // A callee that no declaration names is another error: the program has no value.
+        self.variant_fact(callee).unwrap_or(Fact::Any)
     }
 
     /// The callee a method call lowers to, as lowering resolves it, given the
@@ -418,7 +382,9 @@ impl Decls {
         env: &Env,
     ) -> Option<String> {
         if let Node::Lit(Literal::Ident(name), _) = receiver {
-            if !env.contains_key(name) && *receiver_fact == Fact::Unknown {
+            // No binding and no constant has the name of a type.
+            let of_type = matches!(receiver_fact, Fact::Unknown | Fact::Any);
+            if !env.contains_key(name) && of_type {
                 // A static call on a type name: `string.from_utf8_bytes(b)`.
                 if name == "string" || name == "String" {
                     return Some(format!("string_{method}"));
@@ -429,22 +395,21 @@ impl Decls {
             }
         }
         match receiver_fact {
-            Fact::Str => Some(format!("string_{method}")),
-            Fact::Record(owner) => {
+            Fact::Str(_) => Some(format!("string_{method}")),
+            Fact::Record(owner) | Fact::Boxed(owner) => {
                 let bare = owner.rsplit('.').next().unwrap_or(owner);
                 Some(format!("{}_{method}", bare.to_lowercase()))
             }
+            Fact::Vec(_) => Some(format!("vec_{method}")),
             _ => None,
         }
     }
 
     /// Whether the method call `receiver.method(..)` is a method on a string,
     /// which lowering makes a call of `string_<method>`: `Some(true)` for a
-    /// string value receiver (passed first), `Some(false)` for the type name
-    /// `string` / `String` (not passed). `None` when the evaluator has no
-    /// `string_<method>` to run: the module does not define it (`mindc test`
-    /// merges the std module that does) and the evaluator does not supply it
-    /// itself, so the call stays a method call the evaluator runs as before.
+    /// string value receiver (passed first), `Some(false)` for the type name (not
+    /// passed). `None` leaves a method call: no `string_<method>` is here to run, or
+    /// the value is a record of a `String` of the program.
     pub(super) fn string_method(&self, receiver: &Node, method: &str, env: &Env) -> Option<bool> {
         use crate::eval::extern_c_intrinsics::{is_extern_c_intrinsic, is_runtime_string_fn};
         let function = format!("string_{method}");
@@ -456,111 +421,12 @@ impl Decls {
             return None;
         }
         let fact = self.value_fact(receiver, env);
-        if fact == Fact::Str {
+        if fact == Fact::STR {
             return Some(true);
         }
         let callee = self.method_callee(receiver, &fact, method, env)?;
-        (callee == function).then_some(false)
-    }
-
-    fn method_fact(
-        &self,
-        receiver: &Node,
-        method: &str,
-        no_args: bool,
-        env: &Env,
-        depth: usize,
-    ) -> Fact {
-        // Lowering resolves the method by the parameter's declared type, so a
-        // value stored into the parameter that its type does not hold does
-        // not change what a count or a flag of the collection is.
-        if let Node::Lit(Literal::Ident(name), _) = receiver
-            && let Some(Fact::Elems(_) | Fact::Map(_)) =
-                env.get(name).and_then(|b| b.shape.as_ref())
-            && COUNT_METHODS.contains(&method)
-        {
-            return Fact::NotStr;
-        }
-        let receiver_fact = self.fact_at(receiver, env, depth);
-        match &receiver_fact {
-            Fact::Elems(element) | Fact::Map(element) => {
-                return if ELEMENT_METHODS.contains(&method) {
-                    self.contradicted.element((**element).clone())
-                } else if SCALAR_COLLECTION_METHODS.contains(&method) {
-                    Fact::NotStr
-                } else {
-                    Fact::Unknown
-                };
-            }
-            // A zero-argument accessor named like a field reads the field.
-            Fact::Record(owner) if no_args => {
-                if let Some(fact) = self.declared_field_fact(owner, method) {
-                    return fact;
-                }
-            }
-            _ => {}
-        }
-        match self.method_callee(receiver, &receiver_fact, method, env) {
-            // A method that names no declared function (the runtime library
-            // may supply one, as it does `string_trim`): its result type is
-            // not visible here.
-            Some(callee) if self.call_ret(&callee).is_none() => Fact::Any,
-            Some(callee) => self.call_fact(&callee, env),
-            None => Fact::Unknown,
-        }
-    }
-
-    fn field_fact(&self, receiver: &Node, field: &str, env: &Env, depth: usize) -> Fact {
-        // `Enum.Variant` (a dotted variant access) is an enum value.
-        if let Node::Lit(Literal::Ident(name), _) = receiver {
-            if !env.contains_key(name) && self.knows_enum(name) {
-                return Fact::NotStr;
-            }
-        }
-        match self.fact_at(receiver, env, depth) {
-            Fact::Record(owner) => self
-                .declared_field_fact(&owner, field)
-                .unwrap_or(Fact::Unknown),
-            Fact::Str if STRING_RECORD_FIELDS.contains(&field) => Fact::NotStr,
-            Fact::Elems(_) | Fact::Map(_) if field == "length" || field == "len" => Fact::NotStr,
-            Fact::Tuple(facts) => field
-                .parse::<usize>()
-                .ok()
-                .and_then(|i| facts.get(i).cloned())
-                .unwrap_or(Fact::Unknown),
-            _ => Fact::Unknown,
-        }
-    }
-
-    /// The fact of `inner?`: the payload of the `Result<T, E>` / `Option<T>`
-    /// the inner call or method call is declared to return.
-    fn try_fact(&self, inner: &Node, env: &Env, depth: usize) -> Fact {
-        let callee = match inner {
-            Node::Call { callee, .. } if !env.contains_key(callee) => Some(callee.clone()),
-            Node::MethodCall {
-                receiver, method, ..
-            } => {
-                let receiver_fact = self.fact_at(receiver, env, depth);
-                self.method_callee(receiver, &receiver_fact, method, env)
-            }
-            _ => None,
-        };
-        let ret = callee.as_deref().and_then(|callee| self.call_ret(callee));
-        let payload = match ret {
-            Some(Ret::Ty(ty)) => match self.resolve(&ty) {
-                TypeAnn::Generic { name, args } if name == "Result" || name == "Option" => {
-                    args.first().map_or(Fact::Unknown, |t| self.typed_fact(t))
-                }
-                _ => Fact::Unknown,
-            },
-            _ => Fact::Unknown,
-        };
-        let escaped = callee.is_some_and(|c| self.returns_escaped(&c, env));
-        if payload == Fact::NotStr && escaped {
-            Fact::MaybeStr
-        } else {
-            payload
-        }
+        let record = matches!(fact, Fact::Record(_) | Fact::Boxed(_));
+        (callee == function && !record).then_some(false)
     }
 }
 
@@ -576,7 +442,10 @@ pub(super) fn lowered_args<'n>(
     receiver_fact: &Fact,
     args: &'n [Node],
 ) -> Vec<&'n Node> {
-    let value_receiver = matches!(receiver_fact, Fact::Str | Fact::Record(_));
+    let value_receiver = matches!(
+        receiver_fact,
+        Fact::Str(_) | Fact::Record(_) | Fact::Boxed(_) | Fact::Vec(_)
+    );
     value_receiver
         .then_some(receiver)
         .into_iter()

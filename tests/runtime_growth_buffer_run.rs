@@ -24,14 +24,13 @@
 //! to the new buffer. Without that move the exit frees the old buffer a second
 //! time and glibc aborts the process.
 //!
-//! Strings use another form: each string push returns a NEW header and the old
-//! header stays a valid string. So a string growth takes a new buffer and
-//! copies, and it never frees or reallocs the old buffer: an older header, or
-//! a region frame, can still reach it. The string tests run each program in
-//! five fresh processes: a read of freed memory gives a value that changes
-//! from run to run, and a second free stops the process. The old string buffer
-//! stays allocated until the container model of the next release (a known
-//! limit), so no test here measures it.
+//! A string push changes the record in place too, so every name of the record
+//! reads the grown bytes. Its growth takes a new buffer and copies, and it does
+//! not free the old one: a record made by hand from the address, or a region
+//! frame, can still reach it. The string tests run each program in five fresh
+//! processes: a read of freed memory gives a value that changes from run to
+//! run, and a second free stops the process. The old string buffer stays
+//! allocated (a known limit), so no test here measures it.
 //!
 //! Gate: `cargo test --release --features "std-surface mlir-build cross-module-imports"
 //!                   --test runtime_growth_buffer_run`

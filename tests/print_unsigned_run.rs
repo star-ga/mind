@@ -1,0 +1,118 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! `print` writes a `u64` as an unsigned number, whatever the form of the operand is, in the MLIR
+//! executable and in `mindc test`. Every other number keeps its text. The build refuses a `print`
+//! of a value whose type it does not know (`lower.print_operand`), so no such row stands here.
+//!
+//! Mutants that turn this test red: `print_function` gives `printI64` for each number, or
+//! `printU64` for each number; `shown` gives the value back; `Typer::print` writes no cast.
+
+#![cfg(all(unix, feature = "mlir-build", feature = "std-surface"))]
+
+mod common;
+
+use std::process::Command;
+
+/// The operand of the `print` in `fn show(x: u64, n: i64)`, and its text for `x` = 2^64 - 1 and
+/// for `x` = 2^63, with `n` = -1.
+const ROWS: [(&str, &str, &str); 23] = [
+    ("x", "18446744073709551615", "9223372036854775808"),
+    ("(x)", "18446744073709551615", "9223372036854775808"),
+    (
+        "{ let y = x; y }",
+        "18446744073709551615",
+        "9223372036854775808",
+    ),
+    ("same(x)", "18446744073709551615", "9223372036854775808"),
+    ("K", "18446744073709551615", "18446744073709551615"),
+    (
+        "S { v: x, n: n }.v",
+        "18446744073709551615",
+        "9223372036854775808",
+    ),
+    (
+        "S { v: x, n: n }.get()",
+        "18446744073709551615",
+        "9223372036854775808",
+    ),
+    ("xs[0]", "18446744073709551615", "9223372036854775808"),
+    ("t.0", "18446744073709551615", "9223372036854775808"),
+    (
+        "if n < 0 { x } else { 1 }",
+        "18446744073709551615",
+        "9223372036854775808",
+    ),
+    (
+        "match n { 5 => 1, _ => x }",
+        "18446744073709551615",
+        "9223372036854775808",
+    ),
+    ("x - 1", "18446744073709551614", "9223372036854775807"),
+    ("x / 2", "9223372036854775807", "4611686018427387904"),
+    ("x | 1", "18446744073709551615", "9223372036854775809"),
+    ("n as u64", "18446744073709551615", "18446744073709551615"),
+    ("w", "18446744073709551615", "9223372036854775808"),
+    ("x as i64", "-1", "-9223372036854775808"),
+    ("n", "-1", "-1"),
+    ("S { v: x, n: n }.n", "-1", "-1"),
+    ("(n as u32) as i64", "4294967295", "4294967295"),
+    ("n as i8", "-1", "-1"),
+    ("n as u8", "255", "255"),
+    ("x >> 63", "1", "1"),
+];
+
+#[test]
+fn a_u64_is_written_as_an_unsigned_number() {
+    let prints: String = ROWS
+        .iter()
+        .map(|(operand, ..)| format!("    print({operand});\n"))
+        .collect();
+    let program = format!(
+        "struct S {{ v: u64, n: i64 }}\ntype Word = u64\nconst K: u64 = 0 - 1\n\
+         fn s_get(s: S) -> u64 {{ return s.v }}\nfn same(v: u64) -> u64 {{ return v }}\n\
+         fn show(x: u64, n: i64) -> i64 {{\n    let xs: array<u64> = [x, 1]\n    \
+         let t = (x, 1)\n    let w: Word = x\n{prints}    return 0\n}}\n\
+         fn all() -> i64 {{\n    let a = show((0 - 1) as u64, 0 - 1)\n    \
+         let b = show((1 as u64) << 63, 0 - 1)\n    return a + b\n}}\n"
+    );
+    let first = ROWS.iter().map(|(_, text, _)| *text);
+    let want: Vec<&str> = first.chain(ROWS.iter().map(|(.., text)| *text)).collect();
+    let dir = common::scratch_dir("print_unsigned");
+
+    let file = dir.join("evaluated.mind");
+    let test = "\n#[test]\nfn runs() {\n    let r: i64 = all()\n    assert r == 0\n}\n";
+    std::fs::write(&file, format!("{program}{test}")).expect("write the test program");
+    let out = Command::new(common::mindc_bin())
+        .arg("test")
+        .arg(&file)
+        .output()
+        .expect("run mindc test");
+    let text = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{text}");
+    let numbers = |text: &str| -> Vec<String> {
+        let lines = text.lines().map(str::trim);
+        let number = |line: &&str| {
+            let digits = line.strip_prefix('-').unwrap_or(line);
+            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+        };
+        lines.filter(number).map(String::from).collect()
+    };
+    assert_eq!(numbers(&text), want, "mindc test");
+
+    let (file, image) = (dir.join("built.mind"), dir.join("built.bin"));
+    let main = "\nfn main() -> i64 {\n    return all()\n}\n";
+    std::fs::write(&file, format!("{program}{main}")).expect("write the program");
+    let out = Command::new(common::mindc_bin())
+        .args(["build", "--backend", "mlir", "--emit=binary", "--no-cache"])
+        .arg(format!("--out={}", image.display()))
+        .arg(&file)
+        .output()
+        .expect("run mindc build");
+    if !common::gate::compiled("print_unsigned", &out) {
+        return;
+    }
+    let out = Command::new(&image).output().expect("run the program");
+    assert_eq!(numbers(&String::from_utf8_lossy(&out.stdout)), want, "MLIR");
+}

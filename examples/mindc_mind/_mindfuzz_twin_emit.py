@@ -14,7 +14,9 @@ import pathlib
 import re
 import subprocess
 from _selfhost_sources import core_limit_argv  # noqa: E402
-from _mindfuzz_strlit import big_stack, oracle_end  # noqa: E402
+from _mindfuzz_strlit import (  # noqa: E402
+    MATCH, MISMATCH, SKIP_RUST, SKIP_SELFHOST, big_stack, oracle_end,
+)
 
 _RUST_REF_TEST = "_ref_mic3_dump"
 _RUST_REF_FEATURES = "std-surface cross-module-imports"
@@ -180,7 +182,7 @@ class RustRef:
         d = tmp / "ref"
         d.mkdir(exist_ok=True)
         (d / "main.mind").write_text(prog_src)
-        env = dict(os.environ, MIND_REF_OUT_DIR=str(d), MIND_MIC3_BYTES_DIR=str(d))
+        env = dict(os.environ, MIND_REF_OUT_DIR=str(d), MIND_MIC3_BYTES_DIR=str(d), MIND_REF_ONLY="main")
         try:
             proc = subprocess.run(
                 self.cmd, cwd=str(self.repo), capture_output=True, text=True,
@@ -277,10 +279,6 @@ class RuntimeCheck:
         return None
 
 
-MATCH = "match"
-MISMATCH = "mismatch"
-SKIP_SELFHOST = "skip-selfhost-closed"
-SKIP_RUST = "skip-rust-rejected"
 INVALID = "invalid"
 
 

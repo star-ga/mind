@@ -82,7 +82,7 @@ pub fn parse_match(st: i64) -> i64 {
     let start: i64 = st_pos(st);
     take_word(st);
     skip_lines(st);
-    let value: i64 = parse_head(st);
+    let value: i64 = parse_match_head(st);
     if value < 0 {
         return 0 - 1;
     }
@@ -95,7 +95,10 @@ pub fn parse_match(st: i64) -> i64 {
     skip_lines(st);
     while peek(st) != 125 && at_end(st) == 0 {
         let outer: i64 = sub_in(st);
+        // A `match` in a head: that head does not reach into the arms.
+        let head: i64 = st_swap_head(st, 0);
         let a: i64 = arm(st);
+        st_swap_head(st, head);
         let height: i64 = st_height(st);
         st_set_height(st, outer);
         if a < 0 || st_reach(st, count + height) < 0 {

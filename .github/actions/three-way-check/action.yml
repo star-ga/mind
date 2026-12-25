@@ -1,0 +1,24 @@
+# Copyright 2026 STARGA Inc.
+# Licensed under the Apache License, Version 2.0.
+name: three-way-check
+description: Run the table of small programs in the interpreter, as native programs and as MLIR programs, and compare every answer with the expected value.
+# The tool is pure MIND (tools/three_way) and is built in a copy outside the
+# repository, so that the root Mind.toml cannot govern it. The settings, the
+# tables and the pinned counts are in tests/three_way/gate.txt. The tool is red
+# for a wrong answer, for a missing answer, for an empty table, for another
+# number of rows, for another row and for a command that did not end by itself
+# (status 3). The column `source` of a table names the text that gives the value;
+# `mind-spec` in it is the star-ga/mind-spec repository at 4139f55, the revision
+# that docs/lang-conformance.md measures. The heading "Implicit change of a number type" of
+# types.md is newer: the rows that name it follow 8e56ce0c921295c7ad8c8085f6e9b0873607455c.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        M="${MINDC_REL:-$PWD/target/release}/mindc"; D=$(mktemp -d); W=$(mktemp -d)
+        cp tools/three_way/*.mind tools/three_way/Mind.toml "$D/"
+        (cd "$D" && "$M" build --backend mlir --release --emit=binary --out=three_way)
+        { echo "mindc=$M"; echo "work=$W"; cat tests/three_way/gate.txt; } | "$D/three_way"

@@ -9,7 +9,7 @@
 //
 // Usage:
 //   mindc build audit_report.mind --target cpu
-//   mind-runtime run audit_report.bin --model=auditable_model.bin
+//   (run audit_report.bin with the commercial MIND runtime, --model=auditable_model.bin)
 //
 // Or use the mind_audit CLI directly:
 //   mind_audit sbom auditable_model.bin
@@ -39,10 +39,10 @@
 //   "documentNamespace": "https://starga.dev/mind/sbom/auditable_model",
 //   "packages": [
 //     {
-//       "name": "mind-runtime",
+//       "name": "commercial MIND runtime",
 //       "versionInfo": "0.2.1",
 //       "supplier": "Organization: STARGA Inc",
-//       "downloadLocation": "https://github.com/star-ga/mind-runtime"
+//       "downloadLocation": "NOASSERTION"
 //     },
 //     {
 //       "name": "mind-stdlib",

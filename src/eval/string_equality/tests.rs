@@ -266,7 +266,9 @@ fn if_values_indexed_record_fields_and_method_results_are_strings() {
     )
     .unwrap();
     let analysis = analyze(&module);
-    assert!(analysis.refused.is_empty());
+    // The method means the function of std: the one of the file is named in a warning.
+    let kinds: Vec<RefusedKind> = analysis.refused.iter().map(|r| r.kind).collect();
+    assert_eq!(kinds, vec![RefusedKind::FieldCall; 2]);
     let rewritten = analysis.rewritten.expect("three string comparisons");
     assert_eq!(string_eq_calls(&rewritten), 3);
 }
@@ -386,9 +388,7 @@ fn refused_kinds(analysis: &Analysis) -> Vec<RefusedKind> {
     analysis.refused.iter().map(|r| r.kind).collect()
 }
 
-/// `mindc check` accepts `return <value>` (and a tail expression) in a
-/// function with no `->`. Its result was read as unit, so two such results
-/// compared as integers: a handle compare that is false for equal text.
+/// Two results of functions with no `->` compared as handles, and a result may have no value.
 #[test]
 fn results_of_functions_without_a_result_type_are_not_unit() {
     let module = crate::parser::parse(
@@ -411,7 +411,9 @@ fn results_of_functions_without_a_result_type_are_not_unit() {
     .unwrap();
     let analysis = analyze(&module);
     assert!(analysis.rewritten.is_none());
-    assert_eq!(refused_kinds(&analysis), vec![RefusedKind::Untyped; 4]);
+    let kinds = refused_kinds(&analysis);
+    assert_eq!(kinds[..4], [RefusedKind::Untyped; 4]);
+    assert_eq!(kinds[4..], [RefusedKind::NoValue("==")]);
 }
 
 /// A string given to an `i64` parameter, returned through an `i64` result

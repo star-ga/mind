@@ -314,10 +314,22 @@ fn keccak_chi(st: i64, b_buf: i64) -> i64 {
     0
 }
 
+// keccak_wipe_free — zero n bytes at p, then release p. The sponge state and
+// its scratch hold message and key-derived bytes, so none is freed unzeroed.
+fn keccak_wipe_free(p: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(p + i, 0);
+        i = i + 1;
+    }
+    __mind_free(p);
+    0
+}
+
 // ---------------------------------------------------------------------------
 // keccak_f1600 — the full 24-round Keccak-f[1600] permutation (FIPS 202
 // §3.3).  Each round: theta, rho, pi, chi, iota.  Scratch buffers are
-// allocated once and reused across rounds.
+// allocated once, reused across rounds, then zeroed and released.
 // ---------------------------------------------------------------------------
 
 fn keccak_f1600(st: i64) -> i64 {
@@ -332,6 +344,8 @@ fn keccak_f1600(st: i64) -> i64 {
         keccak_lane_set(st, 0, keccak_lane_get(st, 0) ^ keccak_rc(rnd));
         rnd = rnd + 1;
     }
+    keccak_wipe_free(b_buf, 200);
+    keccak_wipe_free(c_buf, 40);
     0
 }
 
@@ -425,6 +439,9 @@ fn keccak_extract(st: i64, out_addr: i64, n: i64) -> i64 {
 // ---------------------------------------------------------------------------
 
 fn keccak_sponge(in_addr: i64, in_len: i64, rate: i64, ds: i64, out_addr: i64, out_len: i64) -> i64 {
+    // The one index of the table for two lengths in 0..2^60-1, else the end of the program.
+    let one: [i64; 1] = [0];
+    let _ = one[(in_len >> 60) | (out_len >> 60)];
     // Zero-initialise the 25-lane state.
     let st: i64 = __mind_alloc(200);
     let mut zi: i64 = 0;
@@ -457,6 +474,8 @@ fn keccak_sponge(in_addr: i64, in_len: i64, rate: i64, ds: i64, out_addr: i64, o
         written = written + rate;
     }
     keccak_extract(st, out_addr + written, out_len - written);
+    keccak_wipe_free(blk, rate);
+    keccak_wipe_free(st, 200);
     0
 }
 
@@ -470,6 +489,7 @@ fn keccak_sponge(in_addr: i64, in_len: i64, rate: i64, ds: i64, out_addr: i64, o
 //
 // All read in_len bytes at in_addr (one byte per offset) and write the
 // digest/output bytes at out*, returning 0.
+// A length outside 0..2^60-1 ends the program with the exit status 77.
 // ---------------------------------------------------------------------------
 
 pub fn keccak_sha3_256(in_addr: i64, in_len: i64, out32: i64) -> i64 {

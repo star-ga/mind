@@ -211,7 +211,8 @@ top of the seven i64-ABI intrinsics
 (`__mind_alloc` / `__mind_free` / `__mind_realloc` /
 `__mind_load_i64` / `__mind_store_i64` / `__mind_read` /
 `__mind_write`). No built-in pointer type; every aggregate is an i64
-base-address into the heap.
+base-address into the heap. New memory from `__mind_alloc` and
+`__mind_realloc` is zero.
 
 ```mind
 use std.vec
@@ -375,8 +376,8 @@ lanes pending RFC 0021 step 5 demotion to `mind-model@2`. See
 
 ## Testing
 
-The MIND compiler includes a comprehensive test suite with 4,873+ tests
-(`#[test]` / `#[tokio::test]` across `src/` and `tests/`) in 609+ test files
+The MIND compiler includes a comprehensive test suite with 7,306+ tests
+(`#[test]` / `#[tokio::test]` across `src/` and `tests/`) in 1000+ test files
 covering parsing, type checking, IR generation, MLIR lowering, and execution.
 Both figures are RE-DERIVED from the tree by `scripts/check_claims.py`
 (`[counts]` in `config/capabilities.toml`): the Docs Claims gate fails if the

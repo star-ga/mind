@@ -1,0 +1,5 @@
+let mut g = 4
+fn f(k: i64) -> i64 {
+    g = 5;
+    return g + k;
+}

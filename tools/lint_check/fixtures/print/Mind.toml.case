@@ -1,0 +1,18 @@
+[package]
+name = "print"
+version = "0.1.0"
+
+[build]
+entry = "src/main.mind"
+
+[[mindcraft.overrides]]
+includes = ["src/warned.mind"]
+rules = { "lint::print_line_end" = "warn" }
+
+[[mindcraft.overrides]]
+includes = ["src/raised.mind"]
+rules = { "lint::print_line_end" = "error" }
+
+[[mindcraft.overrides]]
+includes = ["src/silent.mind"]
+rules = { "lint::print_line_end" = "off" }

@@ -118,7 +118,7 @@ impl<'a> P<'a> {
     ) -> Result<Node, ParseError> {
         let saved = self.pos;
         if !self.form_failed.contains(&start) {
-            match form(self, start) {
+            match self.ungrouped(|p| form(p, start)) {
                 Err(e) if e.cause_code == Some(PARSE_DEPTH_EXCEEDED) => return Err(e),
                 Err(_) => {
                     self.form_failed.insert(start);

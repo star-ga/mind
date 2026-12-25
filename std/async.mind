@@ -46,7 +46,8 @@
 //
 // Sender record (32 bytes = 4 × 8):
 //   offset  0  thunk      -- base i64 result value
-//   offset  8  chain_addr -- address of i64 delta array (then-stages)
+//   offset  8  chain_addr -- address of i64 delta array (then-stages);
+//                            the word before it counts the entries written
 //   offset 16  chain_len  -- number of chained stages
 //   offset 24  chain_cap  -- capacity of chain array
 //
@@ -59,9 +60,16 @@
 //   pub fn sched_kind(s: i64)             -> i64
 //   pub fn submit(s: i64, work: i64)      -> i64   (Sender handle)
 //   pub fn then(snd: i64, delta: i64)     -> i64   (Sender handle)
-//   pub fn run(s: i64, snd: i64)          -> i64
+//   pub fn run(s: i64, snd: i64)          -> i64   (the result value)
+//   pub fn into_receiver(s: i64, snd: i64) -> i64  (Receiver handle)
 //   pub fn trace_hash(s: i64)             -> i64
 //   pub fn recv_value(r: i64)             -> i64
+//
+// Which value each function takes:
+//   s    a Scheduler handle from sync_scheduler or replay_scheduler
+//   snd  a Sender handle from submit or then
+//   r    a Receiver handle from into_receiver.  The result of run is the value
+//        itself, no handle: recv_value(run(s, snd)) reads memory at that number.
 
 // --- Scheduler field accessors ---
 
@@ -175,6 +183,10 @@ fn snd_alloc(thunk: i64) -> i64 {
 // --- Chain append: append a delta to a Sender's chain ---
 // Returns a new Sender handle with the extended chain (immutable update
 // semantics: the original handle is not modified).
+//
+// Senders may share one delta array. An append writes in place only for the
+// sender that ends where the array ends; any other sender (a second `then` on
+// one handle) takes a copy first.
 
 fn snd_chain_append(snd: i64, delta: i64) -> i64 {
     let old_thunk: i64 = snd_thunk(snd);
@@ -190,10 +202,19 @@ fn snd_chain_append(snd: i64, delta: i64) -> i64 {
             old_cap * 2
         }
     };
-    let new_addr: i64 = if new_cap == old_cap {
+    let in_place: i64 = if old_len < old_cap {
+        if __mind_load_i64(old_addr - 8) == old_len {
+            1
+        } else {
+            0
+        }
+    } else {
+        0
+    };
+    let new_addr: i64 = if in_place == 1 {
         old_addr
     } else {
-        let a: i64 = __mind_alloc(new_cap * 8);
+        let a: i64 = __mind_alloc(new_cap * 8 + 8) + 8;
         let mut ci: i64 = 0;
         while ci < old_len {
             __mind_store_i64(a + ci * 8, __mind_load_i64(old_addr + ci * 8));
@@ -202,6 +223,7 @@ fn snd_chain_append(snd: i64, delta: i64) -> i64 {
         a
     };
     __mind_store_i64(new_addr + old_len * 8, delta);
+    __mind_store_i64(new_addr - 8, old_len + 1);
     let h: i64 = __mind_alloc(32);
     __mind_store_i64(h + 0, old_thunk);
     __mind_store_i64(h + 8, new_addr);
@@ -256,6 +278,15 @@ pub fn run(s: i64, snd: i64) -> i64 {
         i = i + 1;
     }
     result
+}
+
+// into_receiver -- run a sender on a scheduler and give a Receiver handle that
+// holds the result.  recv_value reads the handle; run itself gives the value.
+// A ReplayScheduler records the same events as for run.
+pub fn into_receiver(s: i64, snd: i64) -> i64 {
+    let r: i64 = __mind_alloc(8);
+    __mind_store_i64(r + 0, run(s, snd));
+    r
 }
 
 // --- trace_hash: governance-substrate determinism primitive ---

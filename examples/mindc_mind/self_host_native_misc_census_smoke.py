@@ -37,6 +37,7 @@ import errno
 import hashlib
 import os
 import pathlib
+import re
 import struct
 import subprocess
 import sys
@@ -57,24 +58,25 @@ FIX = HERE / "testdata" / "native_misc"
 CACHE = pathlib.Path(tempfile.gettempdir()) / "native_misc_stage1_cache"
 
 # (fixture, kind, native/hand want, MLIR want). A want is (exit, stdout) for a
-# program that runs; "build-fail" for a program the MLIR front-end rejects.
+# program that runs; "build-fail" for a program the MLIR front-end rejects, or
+# "build-fail E####" when the code of the refusal is wanted too.
 RUN, REFUSE = "run", "refuse"
 # SOURCE: runs like RUN, but the twin must refuse the program (fail closed), so its note
 # is the type-2 source note: sha256(seed blob + program), never a type-1 IR note.
 SOURCE = "source"
 CASES = [
-    # --- A8: top-level consts, `;` optional ---------------------------------
+    # --- A8: top-level consts, trailing `;` optional ---------------------------
     ("a8_const_nosemi", RUN, (42, b"OK\n"), (42, b"OK\n")),
     ("a8_const_mixed", RUN, (7, b""), (7, b"")),
     ("a8_refuse_constexpr", REFUSE, None, (3, b"")),
     ("a8_refuse_float_const", REFUSE, None, "build-fail"),
-    ("a8_const_narrow_u8", RUN, (150, b""), (150, b"")),
+    ("a8_const_narrow_u8", RUN, (22, b""), (22, b"")),
     ("a8_const_narrow_types", RUN, (181, b""), (181, b"")),
     ("a8_refuse_u64_const_div", REFUSE, None, (4, b"")),
     ("a8_const_usize", RUN, (8, b""), (8, b"")),
     ("a8_refuse_bool_const", REFUSE, None, "build-fail"),
-    ("a8_refuse_const_assign", REFUSE, None, (7, b"")),
-    ("a8_refuse_const_compound", REFUSE, None, (8, b"")),
+    ("a8_refuse_const_assign", REFUSE, None, "build-fail E2009"),
+    ("a8_refuse_const_compound", REFUSE, None, "build-fail"),
     ("a8_str_const", REFUSE, None, (22, b"hello hi\n")),
     ("a8_str_refuse_i64type", REFUSE, None, (3, b"")),
     # --- A2: pointer casts ---------------------------------------------------
@@ -82,7 +84,7 @@ CASES = [
     ("a2_refuse_src_i32let", REFUSE, None, (6, b"")),
     ("a2_refuse_src_u32let", REFUSE, None, (252, b"")),
     ("a2_refuse_src_f64let", REFUSE, None, (4, b"")),
-    ("a2_refuse_src_unannotated", REFUSE, None, (45, b"")),
+    ("a2_refuse_src_unannotated", RUN, (45, b""), (45, b"")),
     ("a2_refuse_src_cmp", REFUSE, None, (2, b"")),
     ("a2_refuse_src_narrowcall", REFUSE, None, (8, b"")),
     ("a2_refuse_src_narrowparam", REFUSE, None, (5, b"")),
@@ -116,6 +118,8 @@ CASES = [
     # N2 fail closed: shapes the twin does not wrap fall back to the source note.
     ("n2_assign_valueif", SOURCE, (44, b""), (44, b"")),
     ("n2_u64_valueif", SOURCE, (8, b""), (8, b"")),
+    # --- a local fn with the name of an extern one: its i64 is no i32 argument -
+    ("../native_scoped_fixed/sources/R18-foreign-local-name-collision", REFUSE, None, "build-fail E2001"),
     # --- A9: array literal elements folded by spec 3.2 (mic@3 twin == Rust) -
     ("a9_arr_fold", RUN, (44, b""), (44, b"")),
 ]
@@ -192,20 +196,21 @@ def mindc_bin() -> str:
     return resolve_mindc()
 
 
-def mlir_outcome(src: pathlib.Path, work: pathlib.Path, name: str):
+def mlir_outcome(src: pathlib.Path, work: pathlib.Path):
     # Build a COPY outside the repo: `mindc build` on a file inside the tree
     # would pick up the repository's Mind.toml and emit a cdylib instead. Each
     # fixture gets its own directory so concurrent builds never share the
     # project-local build products (target/, the build lock).
-    work = work / f"mlir_{name}"
+    work = work / f"mlir_{src.stem}"
     work.mkdir()
-    copy = work / f"{name}.mind"
+    copy = work / src.name
     copy.write_bytes(src.read_bytes())
-    out = work / f"{name}.mlir.bin"
+    out = work / f"{src.stem}.mlir.bin"
     b = subprocess.run([mindc_bin(), "build", "--backend", "mlir", str(copy), "--release", "--out", str(out)],
                        capture_output=True, timeout=900, cwd=str(work))
     if b.returncode != 0 or not out.exists():
-        return "build-fail"
+        codes = re.findall(rb"\bE\d{4}\b", b.stdout + b.stderr)
+        return f"build-fail {codes[0].decode()}" if codes else "build-fail"
     return run_exe(out)
 
 
@@ -255,8 +260,8 @@ def check_case(stage1: pathlib.Path, twin: SelfHost, rust: RustRef, work: pathli
                      f"rc={rc} {len(out)}B (want non-zero rc, 0B)")
     if not ok:
         failures.append(f"native:{name}")
-    got_mlir = mlir_outcome(src, work, name)
-    mok = got_mlir == want_mlir
+    got_mlir = mlir_outcome(src, work)
+    mok = got_mlir == want_mlir or (want_mlir == "build-fail" and str(got_mlir).startswith(want_mlir))
     lines.append(f"[{'PASS' if mok else 'FAIL'}] mlir {name}: got={got_mlir!r} want={want_mlir!r}")
     if not mok:
         failures.append(f"mlir:{name}")

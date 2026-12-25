@@ -42,6 +42,9 @@ pub fn err_gone() -> i64 {
 pub fn err_long() -> i64 {
     0 - 20008
 }
+pub fn err_owner() -> i64 {
+    0 - 20009
+}
 pub fn err_folder() -> i64 {
     0 - 20006
 }
@@ -110,6 +113,14 @@ pub fn read_file(s: i64, path: i64, b: i64) -> i64 {
     let r: i64 = read_stream(fd, b, size);
     __mind_sys_close(fd);
     r
+}
+
+// Do the states `s` and `t` belong to one file?
+pub fn is_same_file(s: i64, t: i64) -> i64 {
+    if stat_dev(s) - stat_dev(t) == 0 && stat_ino(s) - stat_ino(t) == 0 {
+        return 1;
+    }
+    0
 }
 
 // Do the files with the states `s` and `t` have another owner or another group?
@@ -221,6 +232,29 @@ pub fn open_file(path: i64) -> i64 {
 
 pub fn open_folder(path: i64) -> i64 {
     __mind_sys_openat(at_cwd(), path, flags_folder(), 0)
+}
+
+// Make the new file `path` with exactly this mode: the mask of the process does not count.
+// The result is -17 when the name is taken.
+pub fn make_file(path: i64, mode: i64) -> i64 {
+    let mask: i64 = __mind_sys_umask(0);
+    let fd: i64 = __mind_sys_openat(at_cwd(), path, flags_create_new(), mode);
+    __mind_sys_umask(mask);
+    fd
+}
+
+// Open the file that is there to write, and cut it. `follow` = 0 follows no link at the last
+// part of the path.
+pub fn open_cut(path: i64, follow: i64) -> i64 {
+    __mind_sys_openat(at_cwd(), path, 524801 + (1 - follow) * 131072, 0)
+}
+
+pub fn sync_open(fd: i64) -> i64 {
+    __mind_sys_fsync(fd)
+}
+
+pub fn rename_file(from: i64, to: i64) -> i64 {
+    __mind_sys_renameat(at_cwd(), from, at_cwd(), to)
 }
 
 pub fn close_file(fd: i64) -> i64 {

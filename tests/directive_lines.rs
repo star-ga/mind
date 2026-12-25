@@ -38,7 +38,12 @@ fn main() -> i64 {
 ";
 
 /// The text before the program, the directive in it, and the place and reason of the warning.
-const FORMS: &[(&str, &str, Option<(&str, &str)>)] = &[
+type Form = (
+    &'static str,
+    &'static str,
+    Option<(&'static str, &'static str)>,
+);
+const FORMS: &[Form] = &[
     ("@\n", BUMP, None),
     ("@\n", RET0, None),
     ("@\n", FULL, None),

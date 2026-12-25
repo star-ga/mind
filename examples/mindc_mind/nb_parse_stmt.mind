@@ -36,6 +36,9 @@ pub fn parse_stmt(toks: Vec, pos: i64, buf: i64) -> ParseResult {
         if is_ident_while(buf, lo, hi) == 1 {
             return parse_while(toks, pos, buf);
         }
+        if loop_at(toks, pos, buf) == 1 {
+            return parse_loop(toks, pos, buf);
+        }
         if is_ident_break(buf, lo, hi) == 1 {
             return parse_break_continue(toks, pos, buf, ast_break());
         }

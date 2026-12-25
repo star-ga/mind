@@ -5,11 +5,11 @@ examples/mindc_mind/testdata/native_cf/a1_logic_in_cond.mind
 examples/mindc_mind/testdata/native_cf/a6_vif_in_loop.mind
 examples/mindc_mind/testdata/native_cf/a7_vif_nested_expr.mind
 examples/mindc_mind/testdata/native_cf/a9_read_then_branch_assign.mind
+examples/mindc_mind/testdata/native_cf/a9_vif_branch_effects.mind
 examples/mindc_mind/testdata/native_cf/f64_loop_vif_return.mind
 examples/mindc_mind/testdata/native_cf/mlir_lost_branch_assign.mind
 examples/mindc_mind/testdata/native_cf/mlir_lost_cond_assign.mind
 examples/mindc_mind/testdata/native_cf/mlir_lost_loop_assign.mind
 examples/mindc_mind/testdata/native_cf/mlir_stale_read_after_vif.mind
 examples/mindc_mind/testdata/native_libc_io/reference.mind
-examples/mindc_mind/testdata/native_scoped_fixed/sources/R18-foreign-local-name-collision.mind
-std/string.mind
+examples/mindc_mind/testdata/native_record_array/constant_oob.mind

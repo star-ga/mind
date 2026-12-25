@@ -26,7 +26,11 @@ fn text(out: &Output) -> String {
 fn write(stem: &str, main: &str, modules: Modules, expected: i64) -> PathBuf {
     let dir = scratch_dir("project_parity").join(format!("{stem}-{expected}"));
     std::fs::create_dir_all(dir.join(".git")).expect("project boundary");
-    let put = |name: &str, text: &str| std::fs::write(dir.join(name), text).expect("write project");
+    let put = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("module folder");
+        std::fs::write(path, text).expect("write project")
+    };
     put(
         "Mind.toml",
         "[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"main.mind\"\n",
@@ -44,6 +48,11 @@ fn write(stem: &str, main: &str, modules: Modules, expected: i64) -> PathBuf {
     dir
 }
 
+/// 40 names that nothing reads: they move the numbers of all values behind them.
+pub fn unused_names() -> String {
+    (0..40).map(|n| format!(" let k{n}: i64 = {n}\n")).collect()
+}
+
 /// `mindc test` of the project: does `score() == expected` hold there?
 pub fn eval_passes(stem: &str, main: &str, modules: Modules, expected: i64) -> (bool, String) {
     let dir = write(stem, main, modules, expected);
@@ -53,6 +62,16 @@ pub fn eval_passes(stem: &str, main: &str, modules: Modules, expected: i64) -> (
         .output()
         .expect("spawn mindc test");
     (out.status.success(), text(&out))
+}
+
+/// `mindc check` of the project: the exit status and the output.
+pub fn check(stem: &str, main: &str, modules: Modules) -> (i32, String) {
+    let out = Command::new(require_mindc())
+        .args(["check", "--no-fmt"])
+        .current_dir(write(stem, main, modules, 0))
+        .output()
+        .expect("spawn mindc check");
+    (out.status.code().unwrap_or(-1), text(&out))
 }
 
 fn build(stem: &str, main: &str, modules: Modules, expected: i64) -> (Output, PathBuf) {
@@ -82,6 +101,10 @@ pub fn assert_both(stem: &str, main: &str, modules: Modules, expected: i64) {
 
 /// The executable exits with `expected`.
 pub fn assert_build(stem: &str, main: &str, modules: Modules, expected: i64) {
+    assert!(
+        (0..=255).contains(&expected),
+        "{stem}: an exit status holds 0 to 255, not {expected}; compare the score in the program"
+    );
     let (out, exe) = build(stem, main, modules, expected);
     if !gate::compiled(&format!("project_parity::{stem}"), &out) {
         return;
@@ -243,10 +266,22 @@ pub fn eval_outcome(stem: &str, main: &str, modules: Modules) -> Outcome {
 
 /// What the MLIR executable of the program writes, or `None` where the host has no MLIR tools.
 pub fn printed_text(stem: &str, main: &str) -> Option<String> {
-    let (out, exe) = build(stem, main, &[], 1);
+    printed_with(stem, main, &[])
+}
+
+/// [`printed_text`] of a program with more modules.
+pub fn printed_with(stem: &str, main: &str, modules: Modules) -> Option<String> {
+    let (out, exe) = build(stem, main, modules, 1);
     if !gate::compiled(&format!("project_parity::{stem}"), &out) {
         return None;
     }
     let ran = Command::new(&exe).output().expect("run the executable");
     Some(String::from_utf8(ran.stdout).expect("text output"))
+}
+
+/// A value of unit stands where a value is needed: `check`, `mindc test` and both builds refuse
+/// the program with E2001, and the message says that there is no value.
+pub fn assert_no_value(stem: &str, main: &str, modules: Modules) {
+    assert_wrong_program(stem, main, modules, "E2001");
+    assert_refused(stem, main, modules, &["[E2001]", "has no value"]);
 }

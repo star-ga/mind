@@ -8,6 +8,60 @@ use super::*;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use tempfile::TempDir;
 
+const UMASK_CHILD: &str = "MINDC_UMASK_TEST_CHILD";
+
+/// A requested mode passes the umask, as a file made by `open(2)` does. The
+/// check runs in a child copy of this test binary: the umask is per process.
+#[test]
+fn publish_mode_passes_the_umask() {
+    if let Some(dir) = std::env::var_os(UMASK_CHILD) {
+        // SAFETY: umask(2) only sets the file mode mask of this child process.
+        unsafe { libc::umask(0o077) };
+        let dest = Path::new(&dir).join("a.out");
+        publish_bytes(&dest, b"x", Some(0o755), true).unwrap();
+        let mode = fs::metadata(&dest).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700, "a.out has mode {mode:o} under umask 077");
+        return;
+    }
+    let td = TempDir::new().unwrap();
+    let out = crate::project::child_env::command(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "build::atomic_publish::tests::publish_mode_passes_the_umask",
+            "--test-threads=1",
+        ])
+        .env(UMASK_CHILD, td.path())
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{text}");
+    assert!(text.contains("1 passed"), "the child ran no test: {text}");
+}
+
+/// A pipe stands for `/dev/null`: written by its own name and through a link, it stays a pipe.
+#[test]
+fn a_device_is_no_output() {
+    use std::os::unix::fs::FileTypeExt;
+    let td = TempDir::new().unwrap();
+    let pipe = td.path().join("pipe");
+    let name = std::ffi::CString::new(pipe.to_str().unwrap()).unwrap();
+    // SAFETY: mkfifo(3) reads the path, a text that ends in 0 and lives in this frame.
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    let link = td.path().join("link");
+    symlink(&pipe, &link).unwrap();
+    for dest in [&pipe, &link] {
+        let error = publish_bytes(dest, b"NEW", Some(0o755), true).unwrap_err();
+        assert!(error.to_string().contains("name a file"), "{error}");
+        let error = written_output(td.path(), dest).unwrap_err();
+        assert!(error.to_string().contains("name a file"), "{error}");
+        let error = clear_output_links([Path::new("-o"), dest]).unwrap_err();
+        assert!(error.to_string().contains("name a file"), "{error}");
+        assert!(fs::metadata(dest).unwrap().file_type().is_fifo());
+    }
+    assert!(written_output(td.path(), td.path()).is_err(), "a folder");
+    assert_eq!(fs::read_dir(td.path()).unwrap().count(), 2, "no left over");
+}
+
 #[test]
 fn publish_replaces_a_file_link_and_leaves_its_target() {
     let td = TempDir::new().unwrap();

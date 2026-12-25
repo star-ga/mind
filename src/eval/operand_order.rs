@@ -13,13 +13,18 @@
 
 use std::collections::BTreeSet;
 
-use crate::ast::{BinOp, Literal, LogicalOp, MatchArm, Module, Node, Span};
+use crate::ast::{Literal, MatchArm, Module, Node};
 use crate::eval::closures::{node_children_mut, node_children_ref};
+use crate::parser::is_part_name;
 
-pub(super) mod assigned;
+pub(crate) mod assigned;
+pub(crate) mod guard_bindings;
 mod guards;
 pub(super) mod match_names;
+pub(in crate::eval) mod run_once;
+mod truth;
 use assigned::Of;
+use truth::branches;
 
 pub(super) type Names = BTreeSet<String>;
 
@@ -29,6 +34,15 @@ pub(super) const HIDDEN: &str = "__mind_operand_";
 /// Is `name` the name of an operand? The operand keeps its own type, that of a literal too.
 pub(super) fn is_operand(name: &str) -> bool {
     name.starts_with(HIDDEN)
+}
+
+/// The variable that a store in a fixed array gives its new value. The array that a call or a
+/// block gives has only the name of a part: nobody could read the store, so it is refused.
+pub(super) fn stored_name(array: &Node) -> Option<&String> {
+    match array {
+        Node::Lit(Literal::Ident(name), _) if !is_part_name(name) => Some(name),
+        _ => None,
+    }
 }
 
 /// The names from outside `node` that it assigns, directly or as an indexed store.
@@ -46,14 +60,16 @@ fn is_region(node: &Node) -> bool {
 }
 
 /// May the value of `node` change when `names` are assigned? Memory is read as it is now.
-fn reads(node: &Node, names: &Names) -> bool {
+pub(super) fn reads(node: &Node, names: &Names) -> bool {
     match node {
         Node::Lit(Literal::Ident(name), _) => names.contains(name),
         Node::Lit(..) => false,
         Node::Call { .. }
         | Node::MethodCall { .. }
         | Node::FieldAccess { .. }
-        | Node::IndexAccess { .. } => true,
+        | Node::IndexAccess { .. }
+        | Node::SliceRange { .. }
+        | Node::ForEach { .. } => true,
         _ => node_children_ref(node).into_iter().any(|n| reads(n, names)),
     }
 }
@@ -90,28 +106,61 @@ fn needs(node: &Node) -> bool {
 
 /// The module with every such operand in a `let` of its own; `None` when there is none.
 pub(super) fn normalize(module: &Module) -> Option<Module> {
-    fn functions(items: &mut [Node], order: &mut Order) {
-        for item in items {
-            match item {
-                Node::FnDef(fd, _) if fd.body.iter().any(needs) => order.list(&mut fd.body),
-                Node::Block { stmts, .. } => functions(stmts, order),
-                _ => {}
+    // A guard that is written again in front of its body is ordered with the rest.
+    let again = guard_bindings::replay(module);
+    in_order(again.as_ref().unwrap_or(module)).or(again)
+}
+
+/// Is `item` of a file a statement? A script has them outside of a function.
+pub(super) fn is_statement(item: &Node) -> bool {
+    let declares = matches!(
+        item,
+        Node::FnDef(..)
+            | Node::StructDef { .. }
+            | Node::EnumDef { .. }
+            | Node::TraitDef { .. }
+            | Node::ImplBlock { .. }
+            | Node::TypeAlias { .. }
+    );
+    let table = matches!(
+        item,
+        Node::Const { .. }
+            | Node::ExternConst { .. }
+            | Node::ExternBlock { .. }
+            | Node::Import { .. }
+            | Node::Export { .. }
+    );
+    !declares && !table
+}
+
+fn in_order(module: &Module) -> Option<Module> {
+    // A `module { }` in a module is read too, to any depth.
+    fn ordered(items: &mut Vec<Node>, order: &mut Order) {
+        for mut item in std::mem::take(items) {
+            if let Node::FnDef(fd, _) = &mut item {
+                if fd.body.iter().any(needs) {
+                    order.list(&mut fd.body);
+                }
+            } else if let Node::Block { stmts, .. } = &mut item {
+                ordered(stmts, order);
+            } else if is_statement(&item) && needs(&item) {
+                order.stmt(&mut item, items);
             }
+            items.push(item);
         }
     }
-    let found = |item: &Node| match item {
-        Node::FnDef(fd, _) => fd.body.iter().any(needs),
-        Node::Block { stmts, .. } => stmts.iter().any(|item| match item {
+    fn found(item: &Node) -> bool {
+        match item {
             Node::FnDef(fd, _) => fd.body.iter().any(needs),
-            _ => false,
-        }),
-        _ => false,
-    };
+            Node::Block { stmts, .. } => stmts.iter().any(found),
+            _ => is_statement(item) && needs(item),
+        }
+    }
     if !module.items.iter().any(found) {
         return None;
     }
     let mut out = module.clone();
-    functions(&mut out.items, &mut Order { next: 0 });
+    ordered(&mut out.items, &mut Order { next: 0 });
     Some(out)
 }
 
@@ -130,8 +179,9 @@ impl Order {
     /// Move the assigning operands of `stmt` into `out`, in the order in which they run.
     fn stmt(&mut self, stmt: &mut Node, out: &mut Vec<Node>) {
         match stmt {
+            // Its lowering reads the value only, so the value gets a `let` of its own.
+            Node::LetTuple { value, .. } => self.lift(value, out),
             Node::Let { value, .. }
-            | Node::LetTuple { value, .. }
             | Node::Assign { value, .. }
             | Node::Return {
                 value: Some(value), ..
@@ -227,13 +277,33 @@ impl Order {
             self.name(node, out);
             return;
         }
-        // The place of an indexed store is no value: only its index and its value run.
+        if let Node::IndexAccess {
+            receiver, index, ..
+        } = node
+        {
+            let later = effects(index);
+            self.lift(receiver, out);
+            if !later.is_empty() {
+                self.base(receiver, &later, out);
+            }
+            self.lift(index, out);
+            return;
+        }
         let place = matches!(node, Node::IndexAssign { .. });
-        let operands = node_children_mut(node).into_iter().skip(place as usize);
-        self.operands(operands.collect(), out);
+        let mut operands = node_children_mut(node);
+        if place {
+            // The array of an indexed store is no value, but its record is one. Another array
+            // than a variable or a field is refused by both engines.
+            let array = operands.remove(0);
+            if let Node::FieldAccess { receiver, .. } = array {
+                operands.insert(0, receiver.as_mut());
+            }
+        }
+        self.operands(operands, out);
     }
 
-    /// Operands that run in this order: up to the last assignment, each one is a name.
+    /// Operands that run in this order: up to the last assignment, each one is a name when it
+    /// reads what a later one assigns, or does something that is seen at another time.
     fn operands(&mut self, mut operands: Vec<&mut Node>, out: &mut Vec<Node>) {
         for at in 0..operands.len() {
             let mut later = Names::new();
@@ -241,7 +311,7 @@ impl Order {
                 later.extend(effects(operand));
             }
             self.lift(operands[at], out);
-            if !later.is_empty() && reads(operands[at], &later) {
+            if !later.is_empty() && (reads(operands[at], &later) || run_once::acts(operands[at])) {
                 self.name(operands[at], out);
             }
         }
@@ -256,6 +326,33 @@ impl Order {
             _ => {
                 for child in node_children_mut(node) {
                     self.inside(child);
+                }
+            }
+        }
+    }
+
+    /// The base of a read, before an index that assigns `later` runs. A place (a variable, a
+    /// field or an element of one) stays where it is, so the element is read from what it
+    /// holds then, also a new array; the indexes in it are values of before. Any other base
+    /// is a value.
+    fn base(&mut self, node: &mut Node, later: &Names, out: &mut Vec<Node>) {
+        match node {
+            Node::Lit(Literal::Ident(_), _) => {}
+            Node::Paren(inner, _)
+            | Node::FieldAccess {
+                receiver: inner, ..
+            } => self.base(inner, later, out),
+            Node::IndexAccess {
+                receiver, index, ..
+            } => {
+                self.base(receiver, later, out);
+                if reads(index, later) {
+                    self.name(index, out);
+                }
+            }
+            _ => {
+                if reads(node, later) {
+                    self.name(node, out);
                 }
             }
         }
@@ -276,38 +373,4 @@ impl Order {
             span,
         });
     }
-}
-
-/// `value == 1`: a truth value, true for 1 and false for 0.
-fn truth(value: i64, span: Span) -> Node {
-    Node::Binary {
-        op: BinOp::Eq,
-        left: Box::new(Node::Lit(Literal::Int(value), span)),
-        right: Box::new(Node::Lit(Literal::Int(1), span)),
-        span,
-    }
-}
-
-/// `a && b` as `if a { b } else { false }`, and `a || b` as `if a { true } else { b }`: the
-/// right operand, which assigns, runs only when the left one does not decide.
-fn branches(node: &mut Node) {
-    let span = node.span();
-    let old = std::mem::replace(node, Node::Lit(Literal::Int(0), span));
-    let Node::Logical {
-        op, left, right, ..
-    } = old
-    else {
-        *node = old;
-        return;
-    };
-    let (then, other) = match op {
-        LogicalOp::And => (*right, truth(0, span)),
-        LogicalOp::Or => (truth(1, span), *right),
-    };
-    *node = Node::If {
-        cond: left,
-        then_branch: vec![then],
-        else_branch: Some(vec![other]),
-        span,
-    };
 }

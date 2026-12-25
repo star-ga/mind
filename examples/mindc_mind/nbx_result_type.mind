@@ -1,0 +1,131 @@
+// Copyright 2026 STARGA Inc.
+// The integer type of the result of a C function, for the pass over the types of the values
+// (nb_value_width.mind). The declaration gives it, as for a function of the program:
+//   (close(-1) - 2147483647 - 2) as i64     2147483646: the arithmetic wraps at 32 bits
+//   close(-1) as i64 - 2147483649           -2147483650: `as i64` first keeps 64 bits
+// The call leaves a narrow result in its slot with the extension of its type. So a `let`
+// with no type and no `mut` that only names this value keeps the slot (nbxr_names_call): an
+// image with no arithmetic on a narrow C result keeps its bytes.
+// The table is the one that the emitter binds the call with, and a name in it is no function
+// of the program (nbx_seed_clash, nb_cabi_local_fn in main.mind).
+// A part: it calls other parts only.
+
+import nb_ast;
+import nb_emit_core;
+import nb_paren;
+import nb_strtab_index;
+import nbx_bind;
+
+// Capability mark: C RESULT V1. In this compiler the result of a C function has its declared
+// type in the operation around the call. Compiled natively this body is `movabs rax, imm64`
+// whose little-endian immediate spells "nbcres01".
+pub fn nb_cap_c_result_v1() -> i64 {
+    3544459786288587374
+}
+
+// The width code of the result of the C function that a call of `callee` binds in foreign
+// table t: 8, 16, 32 signed, negative unsigned, 0 for no such function (t is 0 without a
+// table) and for every other result.
+pub fn nbxr_code(t: i64, src: i64, callee: i64) -> i64 {
+    if t <= 0 {
+        return 0;
+    }
+    if ast_kind(callee) != ast_ident() {
+        return 0;
+    }
+    let mut found: i64 = 0 - 1;
+    let mut i: i64 = 0;
+    while i < __mind_load_i64(t + 8) {
+        found = nbxr_step(found, i, t, src, callee);
+        i = i + 1;
+    }
+    if found < 0 {
+        return 0;
+    }
+    nbxr_width(__mind_load_i64(nbxr_row(t, found) + 56))
+}
+
+// Registry row i of table t.
+pub fn nbxr_row(t: i64, i: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(__mind_load_i64(t) + 16) + i * 8)
+}
+
+// The rule of the emitter (nbx_lookup): the first row of the name that the call can see.
+pub fn nbxr_step(found: i64, i: i64, t: i64, src: i64, callee: i64) -> i64 {
+    let row: i64 = nbxr_row(t, i);
+    if span_bytes_equal2(src, ast_span_lo(callee), ast_span_hi(callee), __mind_load_i64(__mind_load_i64(t)), __mind_load_i64(row), __mind_load_i64(row + 8)) == 0 {
+        return found;
+    }
+    nbs_pick(found, i, t, row, ast_span_lo(callee))
+}
+
+// The width code of a type record of the registry: a length word, then one tag for a scalar.
+pub fn nbxr_width(ty: i64) -> i64 {
+    if __mind_load_i64(ty) != 1 {
+        return 0;
+    }
+    nbxr_tag_width(__mind_load_i8(ty + 8))
+}
+
+// The width code of a scalar tag of the registry: 1 i8, 2 u8, 3 i16, 4 u16, 5 i32, 6 u32.
+pub fn nbxr_tag_width(tag: i64) -> i64 {
+    if tag == 1 {
+        return 8;
+    }
+    if tag == 2 {
+        return 0 - 8;
+    }
+    if tag == 3 {
+        return 16;
+    }
+    if tag == 4 {
+        return 0 - 16;
+    }
+    if tag == 5 {
+        return 32;
+    }
+    if tag == 6 {
+        return 0 - 32;
+    }
+    0
+}
+
+// 1 when the value of the `let` stmt is the call of a C function with a narrow result and the
+// name is not mutable: no later value needs the wrap of a binding.
+pub fn nbxr_names_call(t: i64, src: i64, stmt: i64) -> i64 {
+    let v: i64 = paren_inner(ast_child2(stmt));
+    if ast_kind(v) != ast_call() {
+        return 0;
+    }
+    if nbxr_code(t, src, ast_child0(v)) == 0 {
+        return 0;
+    }
+    nbxr_no_mut(src, ast_span_lo(stmt), ast_span_lo(ast_child0(stmt)))
+}
+
+// 1 when src[lo..hi), the text from `let` to the name, does not hold the word `mut`.
+pub fn nbxr_no_mut(src: i64, lo: i64, hi: i64) -> i64 {
+    let mut seen: i64 = 0;
+    let mut i: i64 = lo;
+    while i < hi {
+        seen = seen + nbxr_mut_at(src, i);
+        i = i + 1;
+    }
+    if seen != 0 {
+        return 0;
+    }
+    1
+}
+
+pub fn nbxr_mut_at(src: i64, i: i64) -> i64 {
+    if load_byte(src, i) != 109 {
+        return 0;
+    }
+    if load_byte(src, i + 1) != 117 {
+        return 0;
+    }
+    if load_byte(src, i + 2) != 116 {
+        return 0;
+    }
+    1
+}

@@ -1,0 +1,184 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+
+//! Source rules for the scratch buffers of the std crypto and TLS modules.
+//!
+//! These modules hold keys, key schedules, cipher state and secret products in
+//! heap scratch buffers. One helper zeroes a buffer and then releases it:
+//! `std_wipe_free` of std/arena.mind, or the module's own `<prefix>_wipe_free`
+//! where the module imports nothing. In every other function:
+//!
+//! 1. the count of `__mind_alloc(` equals the count of helper calls,
+//! 2. no bare `__mind_free(` appears (the helper always zeroes first),
+//! 3. no `return` follows the first allocation (a single exit releases all).
+//!
+//! std/aes_gcm.mind and std/mlkem768.mind have their own rule files
+//! (tests/std_aes_gcm_source_rules.rs, tests/std_mlkem768_ct.rs). The runtime
+//! half is tests/std_crypto_scratch_runtime.rs.
+
+use std::path::PathBuf;
+
+/// The helper that the modules share, and the module that defines it.
+const SHARED: (&str, &str) = ("arena", "std_wipe_free");
+
+/// (module, helper) pairs under the rule.
+const MODULES: &[(&str, &str)] = &[
+    ("chacha20_poly1305", SHARED.1),
+    ("hkdf", SHARED.1),
+    ("keccak", "keccak_wipe_free"),
+    ("sha512", "sha512_wipe_free"),
+    ("rsa_pss", SHARED.1),
+    ("ecdsa_p256", SHARED.1),
+    ("x509_p384", SHARED.1),
+    ("tls13_keyschedule", SHARED.1),
+    ("tls13_client_hello", SHARED.1),
+    ("tls13_record", SHARED.1),
+];
+
+fn source(module: &str) -> String {
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("std/{module}.mind"));
+    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()))
+}
+
+/// Drop `//` comments so prose never counts as code.
+fn strip_comments(src: &str) -> String {
+    src.lines()
+        .map(|l| l.split("//").next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// (name, body) of every top-level `fn` / `pub fn`; the body runs to the
+/// closing `}` at column 0.
+fn functions(src: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut cur: Option<(String, String)> = None;
+    for line in src.lines() {
+        let head = line
+            .strip_prefix("pub fn ")
+            .or_else(|| line.strip_prefix("fn "));
+        if let Some(rest) = head {
+            let name = rest.split('(').next().unwrap_or("").trim().to_string();
+            cur = Some((name, String::new()));
+            continue;
+        }
+        if line == "}" {
+            if let Some(f) = cur.take() {
+                out.push(f);
+            }
+            continue;
+        }
+        if let Some((_, body)) = cur.as_mut() {
+            body.push_str(line);
+            body.push('\n');
+        }
+    }
+    out
+}
+
+fn has_word(text: &str, word: &str) -> bool {
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .any(|t| t == word)
+}
+
+/// The rule violations of one function body (empty = clean).
+fn check_fn(name: &str, body: &str, helper: &str) -> Vec<String> {
+    let mut bad = Vec::new();
+    let allocs = body.matches("__mind_alloc(").count();
+    let wipes = body.matches(&format!("{helper}(")).count();
+    let frees = body.matches("__mind_free(").count();
+    if name == helper {
+        let zeroes = body.contains("__mind_store_i8(") || body.contains("__mind_store_i64(");
+        if frees != 1 || !zeroes || allocs != 0 {
+            bad.push(format!("{name}: must zero, then free exactly once"));
+        }
+        return bad;
+    }
+    if allocs != wipes {
+        bad.push(format!("{name}: {allocs} alloc vs {wipes} {helper}"));
+    }
+    if frees != 0 {
+        bad.push(format!("{name}: bare __mind_free (use {helper})"));
+    }
+    if let Some(first) = body.find("__mind_alloc(") {
+        if has_word(&body[first..], "return") {
+            bad.push(format!(
+                "{name}: a return after an allocation skips the release"
+            ));
+        }
+    }
+    bad
+}
+
+fn check_module(module: &str, helper: &str) -> (usize, Vec<String>) {
+    let fns = functions(&strip_comments(&source(module)));
+    let mut bad = Vec::new();
+    let mut allocs = 0;
+    let helpers = fns.iter().filter(|(n, _)| n == helper).count();
+    let want = usize::from(helper != SHARED.1);
+    if helpers != want {
+        bad.push(format!(
+            "{module}: {helpers} definitions of {helper}, want {want}"
+        ));
+    }
+    for (name, body) in &fns {
+        allocs += body.matches("__mind_alloc(").count();
+        bad.extend(
+            check_fn(name, body, helper)
+                .into_iter()
+                .map(|b| format!("{module}::{b}")),
+        );
+    }
+    (allocs, bad)
+}
+
+#[test]
+fn rule_positive_controls() {
+    // A leaking body, a bare free, and a return after an allocation must each fail.
+    let leak = "    let t: i64 = __mind_alloc(16);\n    0\n";
+    assert_eq!(check_fn("f", leak, "x_wipe_free").len(), 1);
+    let bare =
+        "    let t: i64 = __mind_alloc(16);\n    x_wipe_free(t, 16);\n    __mind_free(t);\n    0\n";
+    assert_eq!(check_fn("f", bare, "x_wipe_free").len(), 1);
+    let early = "    let t: i64 = __mind_alloc(16);\n    if a { return 1; }\n    x_wipe_free(t, 16);\n    0\n";
+    assert_eq!(check_fn("f", early, "x_wipe_free").len(), 1);
+    let clean = "    if a { return 1; }\n    let t: i64 = __mind_alloc(16);\n    x_wipe_free(t, 16);\n    0\n";
+    assert!(check_fn("f", clean, "x_wipe_free").is_empty());
+    let no_zero = "    __mind_free(p);\n    0\n";
+    assert_eq!(check_fn("x_wipe_free", no_zero, "x_wipe_free").len(), 1);
+    // The parser sees the functions of a real module.
+    let fns = functions(&strip_comments(&source("hkdf")));
+    assert!(
+        fns.iter().any(|(n, _)| n == "hmac_sha256"),
+        "parser missed hmac_sha256"
+    );
+}
+
+#[test]
+fn the_shared_helper_zeroes_then_frees() {
+    let fns = functions(&strip_comments(&source(SHARED.0)));
+    let found: Vec<_> = fns.iter().filter(|(n, _)| n == SHARED.1).collect();
+    assert_eq!(found.len(), 1, "one definition of {}", SHARED.1);
+    let bad = check_fn(&found[0].0, &found[0].1, SHARED.1);
+    assert!(bad.is_empty(), "{bad:?}");
+    let users = MODULES.iter().filter(|(_, h)| *h == SHARED.1).count();
+    assert_eq!(users, 8, "the modules that share the helper");
+}
+
+#[test]
+fn every_scratch_buffer_is_wiped_and_freed() {
+    let mut all = Vec::new();
+    for (module, helper) in MODULES {
+        let (allocs, bad) = check_module(module, helper);
+        assert!(
+            allocs > 0,
+            "positive control: {module} allocates scratch buffers"
+        );
+        all.extend(bad);
+    }
+    assert!(
+        all.is_empty(),
+        "scratch-buffer violations:\n{}",
+        all.join("\n")
+    );
+}

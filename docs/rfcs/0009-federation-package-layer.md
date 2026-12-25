@@ -124,7 +124,7 @@ pipeline.
 
 The `.tree-sha256` file at `/<owner>/<repo>/<rev>/.tree-sha256` is a single
 line containing the lower-hex SHA-256 of the package tree, computed by the
-same algorithm that `src/deps/mod.rs:compute_tree_sha256` implements (walk
+same algorithm that `src/deps/guard.rs:compute_tree_sha256` implements (walk
 sorted paths, skip `.git/`, accumulate `"<rel_path>\0<file_sha256_hex>\0"`
 into an outer hasher).
 

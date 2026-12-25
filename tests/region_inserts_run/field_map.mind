@@ -1,0 +1,73 @@
+struct P { x: i64, y: i64 }
+fn one() -> i64 { return 1 }
+fn fill() -> i64 {
+ let mut i: i64 = 0
+ let mut s: i64 = 0
+ while i < 100 {
+  let mut w: map<i64, P> = {}
+  w.insert(1, P { x: 99, y: 99 })
+  w.insert(2, P { x: 99, y: 99 })
+  s = s + w.length - 2
+  i = i + 1
+ }
+ return s
+}
+struct H { f: map<i64, P> }
+fn score() -> i64 {
+ let k0: i64 = 0
+ let k1: i64 = 1
+ let k2: i64 = 2
+ let k3: i64 = 3
+ let k4: i64 = 4
+ let k5: i64 = 5
+ let k6: i64 = 6
+ let k7: i64 = 7
+ let k8: i64 = 8
+ let k9: i64 = 9
+ let k10: i64 = 10
+ let k11: i64 = 11
+ let k12: i64 = 12
+ let k13: i64 = 13
+ let k14: i64 = 14
+ let k15: i64 = 15
+ let k16: i64 = 16
+ let k17: i64 = 17
+ let k18: i64 = 18
+ let k19: i64 = 19
+ let k20: i64 = 20
+ let k21: i64 = 21
+ let k22: i64 = 22
+ let k23: i64 = 23
+ let k24: i64 = 24
+ let k25: i64 = 25
+ let k26: i64 = 26
+ let k27: i64 = 27
+ let k28: i64 = 28
+ let k29: i64 = 29
+ let k30: i64 = 30
+ let k31: i64 = 31
+ let k32: i64 = 32
+ let k33: i64 = 33
+ let k34: i64 = 34
+ let k35: i64 = 35
+ let k36: i64 = 36
+ let k37: i64 = 37
+ let k38: i64 = 38
+ let k39: i64 = 39
+ let mut h: H = H { f: {} }
+ region {
+  let mut a: map<i64, P> = {}
+  a.insert(1, P { x: 3, y: 0 })
+  a.insert(2, P { x: 7, y: 0 })
+  h.f = a
+ }
+ let z: i64 = fill()
+ let v: map<i64, P> = h.f
+ let p: P = v.get(1)
+ let q: P = v.get(2)
+ return v.length * 10000 + p.x * 100 + q.x + z
+}
+fn main() -> i64 {
+    print(score())
+    return 0
+}

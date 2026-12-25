@@ -1,14 +1,25 @@
 // A program that calls the native-only AVX2 row __mind_vpaddd_i32x8.
 // acc = [1..8], row = [40; 8]; the native ELF exits with acc[1] + row[1] = 42.
+// Each number goes to a constant place, so the evidence label can follow it.
 fn main() -> i64 {
     let acc: i64 = __mind_alloc(32);
     let row: i64 = __mind_alloc(32);
-    let mut i: i64 = 0;
-    while i < 8 {
-        __mind_store_i32(acc + i * 4, i + 1);
-        __mind_store_i32(row + i * 4, 40);
-        i = i + 1;
-    }
+    __mind_store_i32(acc + 0, 1);
+    __mind_store_i32(acc + 4, 2);
+    __mind_store_i32(acc + 8, 3);
+    __mind_store_i32(acc + 12, 4);
+    __mind_store_i32(acc + 16, 5);
+    __mind_store_i32(acc + 20, 6);
+    __mind_store_i32(acc + 24, 7);
+    __mind_store_i32(acc + 28, 8);
+    __mind_store_i32(row + 0, 40);
+    __mind_store_i32(row + 4, 40);
+    __mind_store_i32(row + 8, 40);
+    __mind_store_i32(row + 12, 40);
+    __mind_store_i32(row + 16, 40);
+    __mind_store_i32(row + 20, 40);
+    __mind_store_i32(row + 24, 40);
+    __mind_store_i32(row + 28, 40);
     let out: i64 = __mind_vpaddd_i32x8(acc, row);
     return __mind_load_i32(out + 4);
 }

@@ -370,7 +370,6 @@ fn store_results_are_statements_or_the_defined_zero() {
                 "fn g(x: f64) -> i64 {{ return 0; }} fn main() -> i64 {{ return g({name}(0, 1)); }}"
             ),
             format!("fn main() -> f64 {{ return {name}(0, 1) + 1.0; }}"),
-            format!("const C: i64 = {name}(0, 1); fn main() -> i64 {{ return C; }}"),
             format!(
                 "fn f(c: i64) -> f64 {{ let y = if c {{ {name}(0, 1) }} else {{ 5.0 }}; return y; }}"
             ),

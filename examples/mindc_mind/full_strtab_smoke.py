@@ -17,12 +17,16 @@ This exercises the additive, collection-only exports in main.mind
 fully isolated from the canary (mindc_compile -> emit_fn_def stays stubbed), so
 fixed_point_smoke.py stays byte-identical.
 
+The second part reads the marker of a loop exit in the mic@3 of the self-host compiler
+(testdata/native_names/EXIT_LISTS.tsv): a name that hides a variable changes no id of it.
+
 Run:  python3 examples/mindc_mind/full_strtab_smoke.py
 """
 
 import ctypes
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -112,6 +116,55 @@ def _oracle_strtab(src):
         return _decode_strtab(outp.read_bytes())
 
 
+def _module_mic3(lib, src):
+    """The mic@3 of a program from the self-host compiler; no bytes for a program that it refuses."""
+    buf, strbuf = ctypes.create_string_buffer(src, len(src)), ctypes.create_string_buffer(1 << 18)
+    offs, count = (ctypes.c_int64 * 8192)(), ctypes.c_int64()
+    fn = lib.selftest_mic3_module_nfn
+    fn.restype, fn.argtypes = ctypes.c_int64, [ctypes.c_int64] * 5
+    state = fn(ctypes.addressof(buf), len(src), ctypes.addressof(strbuf), ctypes.addressof(offs), ctypes.addressof(count))
+    word = lambda at: ctypes.c_int64.from_address(at).value
+    record = word(state) if state else 0
+    return ctypes.string_at(word(record), word(record + 8)) if record and word(record + 8) > 0 else b""
+
+
+def _exit_list(mic3, src):
+    """{name: value id} of the one marker of `src`: 0x28 for `break`, 0x29 for `continue`, behind the 0 of a unit const.
+    It lists each `let` and each loop variable of the program, sorted by name. None when not exactly one place has this form."""
+    names = sorted(set(re.findall(rb"(?:let (?:mut )?|for )(\w+)", src)))
+    code, table, found = 0x29 if b"continue" in src else 0x28, _decode_strtab(mic3), []
+    for at in range(1, len(mic3) - 1 - 2 * len(names)):
+        if mic3[at] != code or mic3[at - 1] != 0:
+            continue
+        size, i = _read_uleb(mic3, at + 1)
+        pairs = []
+        while size == len(names) and len(pairs) < size and i < len(mic3) - 1:
+            index, i = _read_uleb(mic3, i)
+            vid, i = _read_uleb(mic3, i)
+            pairs.append((table[index] if index < len(table) else b"", vid))
+        if [name for name, _ in pairs] == names:
+            found.append(dict(pairs))
+    return found[0] if len(found) == 1 else None
+
+
+def check_exit_lists(lib):
+    """The count of bad rows of EXIT_LISTS.tsv; each row prints a line."""
+    text = (_HERE / "testdata" / "native_names" / "EXIT_LISTS.tsv").read_text(encoding="utf-8")
+    rows = [line.split("\t") for line in text.splitlines() if line and line[0] != "#"]
+    bad = 0 if len(rows) >= 12 else 1
+    for name, marked in rows:
+        hidden = re.search(r"@(\w+)", marked)[1].encode()
+        lists = []
+        for src in (marked.replace("@", "").encode(), marked.replace("@", "inner_").encode()):
+            mic3 = _module_mic3(lib, src + b"\n")
+            lists.append(_exit_list(mic3, src) if mic3 else None)
+        same, own = lists
+        ok = bool(same and own) and own.pop(b"inner_" + hidden) != own[hidden] and same == own
+        bad += not ok
+        print(f"[{'ok ' if ok else 'FAIL'}] loop exit {name}: {same}, with a name of its own {own}")
+    return bad
+
+
 def main() -> int:
     if not SO.exists():
         if os.environ.get("MINDC_SO"):
@@ -171,6 +224,7 @@ def main() -> int:
             print(f"        want: {want_names}")
             print(f"        got:  {got_names}")
             failures += 1
+    failures += check_exit_lists(lib)
 
     if failures:
         print(f"\n{failures} FAILED")

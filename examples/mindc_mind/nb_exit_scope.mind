@@ -1,0 +1,187 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The names that a `break` or a `continue` hands to its loop in the mic@3 twin. A row of
+// the environment is 24 bytes: name span and value id, the innermost declaration last.
+//
+// An exit lists each name in scope. A declaration of the body can have the name of a
+// variable that the loop carries: `x = x + 1; let x: i64 = 7; break;`. The outer `x` goes
+// on behind the loop, so the exit lists the value of the outer one. A name that the loop
+// does not carry has its innermost value, which the loop does not read. The list has the
+// names of the source only: a hidden name gets no other name.
+// PART RULE: intrinsics and other parts only.
+
+import nb_emit_core;
+import nb_strtab_index;
+import nb_parse_for_step;
+
+// ===== The loop around an exit =====
+
+// The words of a loop whose body is written now: [0] the count of names in scope, [8] the
+// count of them at the head of the loop, [16] the rows of the names that the loop carries,
+// [24] the count of these rows.
+pub fn nbxs_new(names: i64, carried: i64, n: i64) -> i64 {
+    let scope: i64 = __mind_alloc(32);
+    __mind_store_i64(scope, names);
+    __mind_store_i64(scope + 8, names);
+    __mind_store_i64(scope + 16, carried);
+    __mind_store_i64(scope + 24, n);
+    scope
+}
+
+// The words for a branch of an `if` in the body: the same loop, and the names of the branch.
+pub fn nbxs_branch(scope: i64, names: i64) -> i64 {
+    let inner: i64 = nbxs_new(names, __mind_load_i64(scope + 16), __mind_load_i64(scope + 24));
+    __mind_store_i64(inner + 8, __mind_load_i64(scope + 8));
+    inner
+}
+
+// The environment that an exit lists: a copy of env[0..nlv) in which the innermost row of
+// each carried name has the value of the variable at the head of the loop.
+pub fn nbxs_env(env: i64, nlv: i64, buf: i64, scope: i64) -> i64 {
+    let out: i64 = __mind_alloc((nlv + 1) * 24);
+    let _c: i64 = lvenv_copy(out, env, nlv, 0);
+    let before: i64 = __mind_load_i64(scope + 8);
+    let carried: i64 = __mind_load_i64(scope + 16);
+    let n: i64 = __mind_load_i64(scope + 24);
+    let mut i: i64 = 0;
+    while i < n {
+        let lo: i64 = __mind_load_i64(carried + i * 24);
+        let hi: i64 = __mind_load_i64(carried + i * 24 + 8);
+        let outer: i64 = lvenv_index_of(buf, lo, hi, env, before);
+        let inner: i64 = lvenv_index_of(buf, lo, hi, env, nlv);
+        __mind_store_i64(out + inner * 24 + 16, __mind_load_i64(env + outer * 24 + 16));
+        i = i + 1;
+    }
+    out
+}
+
+// ===== Rows =====
+
+// Copy `n` 24-byte lv-env entries from src to dst. Returns 1.
+pub fn lvenv_copy(dst: i64, src: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    __mind_store_i64(dst + i * 24 + 0, __mind_load_i64(src + i * 24 + 0));
+    __mind_store_i64(dst + i * 24 + 8, __mind_load_i64(src + i * 24 + 8));
+    __mind_store_i64(dst + i * 24 + 16, __mind_load_i64(src + i * 24 + 16));
+    lvenv_copy(dst, src, n, i + 1)
+}
+
+// Find the index of NAME (lo,hi span) in a 24-byte lv-env, INNERMOST (highest) first
+// so a body-local shadow rebinds itself, not an outer carried var. -1 if absent.
+pub fn lvenv_index_of(src: i64, lo: i64, hi: i64, lvenv: i64, nlv: i64) -> i64 {
+    lvenv_index_of_loop(src, lo, hi, lvenv, nlv, nlv - 1)
+}
+pub fn lvenv_index_of_loop(src: i64, lo: i64, hi: i64, lvenv: i64, nlv: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0 - 1;
+    }
+    let nlo: i64 = __mind_load_i64(lvenv + i * 24 + 0);
+    let nhi: i64 = __mind_load_i64(lvenv + i * 24 + 8);
+    if span_bytes_equal2(src, lo, hi, src, nlo, nhi) == 1 {
+        return i;
+    }
+    lvenv_index_of_loop(src, lo, hi, lvenv, nlv, i - 1)
+}
+
+// ===== The list of an exit =====
+
+// Byte-wise lexicographic compare of two name spans (Rust str::cmp on UTF-8
+// bytes): -1 if a < b, 0 if equal, +1 if a > b. Used to order the break/continue
+// live snapshot, which lower.rs sorts by name before serialising.
+pub fn span_bytes_cmp(src: i64, alo: i64, ahi: i64, blo: i64, bhi: i64, i: i64) -> i64 {
+    if alo + i >= ahi {
+        if blo + i >= bhi {
+            return 0;
+        }
+        return 0 - 1;
+    }
+    if blo + i >= bhi {
+        return 1;
+    }
+    let ca: i64 = load_byte(src, alo + i);
+    let cb: i64 = load_byte(src, blo + i);
+    if ca < cb {
+        return 0 - 1;
+    }
+    if ca > cb {
+        return 1;
+    }
+    span_bytes_cmp(src, alo, ahi, blo, bhi, i + 1)
+}
+
+// 1 if name (lo,hi) has a LATER (innermore) binding in env[i..nlv): then the
+// earlier occurrence is shadowed and must NOT appear in the live snapshot (the
+// Rust env is a name->vid map — one entry per name, innermost wins).
+pub fn lvenv_shadowed_later(benv: i64, nlv: i64, buf: i64, lo: i64, hi: i64, i: i64) -> i64 {
+    if i >= nlv {
+        return 0;
+    }
+    if span_bytes_equal2(buf, lo, hi, buf, __mind_load_i64(benv + i * 24 + 0), __mind_load_i64(benv + i * 24 + 8)) == 1 {
+        return 1;
+    }
+    lvenv_shadowed_later(benv, nlv, buf, lo, hi, i + 1)
+}
+
+// Copy the shadow-surviving entries of an lv-env (24-byte [lo,hi,vid] records)
+// into `out`, preserving order. Returns the surviving count.
+pub fn lvenv_snapshot_unique(benv: i64, nlv: i64, buf: i64, out: i64, i: i64, n: i64) -> i64 {
+    if i >= nlv {
+        return n;
+    }
+    let lo: i64 = __mind_load_i64(benv + i * 24 + 0);
+    let hi: i64 = __mind_load_i64(benv + i * 24 + 8);
+    if lvenv_shadowed_later(benv, nlv, buf, lo, hi, i + 1) == 1 {
+        return lvenv_snapshot_unique(benv, nlv, buf, out, i + 1, n);
+    }
+    __mind_store_i64(out + n * 24 + 0, lo);
+    __mind_store_i64(out + n * 24 + 8, hi);
+    __mind_store_i64(out + n * 24 + 16, __mind_load_i64(benv + i * 24 + 16));
+    lvenv_snapshot_unique(benv, nlv, buf, out, i + 1, n + 1)
+}
+
+// Shift records env[j+1..] right one slot until the insertion hole for the key
+// (lo,hi) is found (insertion sort, stable: an equal name stays LEFT). Returns
+// the hole index; env[j+1] is left unwritten for the caller to fill.
+pub fn lvenv_sort_hole(env: i64, buf: i64, lo: i64, hi: i64, j: i64) -> i64 {
+    if j < 0 {
+        return 0;
+    }
+    let jlo: i64 = __mind_load_i64(env + j * 24 + 0);
+    let jhi: i64 = __mind_load_i64(env + j * 24 + 8);
+    if span_bytes_cmp(buf, jlo, jhi, lo, hi, 0) <= 0 {
+        return j + 1;
+    }
+    __mind_store_i64(env + (j + 1) * 24 + 0, jlo);
+    __mind_store_i64(env + (j + 1) * 24 + 8, jhi);
+    __mind_store_i64(env + (j + 1) * 24 + 16, __mind_load_i64(env + j * 24 + 16));
+    lvenv_sort_hole(env, buf, lo, hi, j - 1)
+}
+
+// Insertion-sort lv-records [0..n) by name bytes (Rust sort_by str::cmp order).
+pub fn lvenv_sort_by_name(env: i64, n: i64, buf: i64, i: i64) -> i64 {
+    if i >= n {
+        return n;
+    }
+    let lo: i64 = __mind_load_i64(env + i * 24 + 0);
+    let hi: i64 = __mind_load_i64(env + i * 24 + 8);
+    let vid: i64 = __mind_load_i64(env + i * 24 + 16);
+    let j: i64 = lvenv_sort_hole(env, buf, lo, hi, i - 1);
+    __mind_store_i64(env + j * 24 + 0, lo);
+    __mind_store_i64(env + j * 24 + 8, hi);
+    __mind_store_i64(env + j * 24 + 16, vid);
+    lvenv_sort_by_name(env, n, buf, i + 1)
+}
+
+// Build the break/continue live snapshot from an lv-env: unique names (innermost
+// occurrence wins — mirrors the Rust name->vid env map), sorted by name bytes
+// (lower.rs Break/Continue arm: `live.sort_by(name)`). Writes 24-byte
+// [lo,hi,vid] records into `out` (capacity >= nlv); returns the count.
+pub fn lvenv_snapshot_sorted(benv: i64, nlv: i64, buf: i64, strbuf: i64, out: i64) -> i64 {
+    let n: i64 = for_snap_names(out, lvenv_snapshot_unique(benv, nlv, buf, out, 0, 0), buf, strbuf);
+    let _s: i64 = lvenv_sort_by_name(out, n, buf, 1);
+    n
+}

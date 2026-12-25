@@ -1,0 +1,4 @@
+// A function with the name `print`, which others import.
+pub fn print(x: i64) -> i64 {
+    x + 1
+}

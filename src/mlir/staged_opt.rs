@@ -26,7 +26,9 @@
 //! 1. stage A runs the passes before the cut and prints the module;
 //! 2. the still-used dense constants of that output are declared as ordered
 //!    globals ([`crate::mlir::const_globals::predeclare_dense_constant_globals`]);
-//! 3. stage B runs the rest.
+//! 3. the copies that a value array needs and the pass does not see are written
+//!    out ([`crate::mlir::value_copies`]);
+//! 4. stage B runs the rest.
 //!
 //! The pass sequence is the preset's, unchanged; printing and re-parsing
 //! between two passes is lossless. A pipeline with no `one-shot-bufferize`
@@ -143,7 +145,8 @@ pub fn prepare<'a>(
     let head = passes[..cut].join(",");
     let note_ref = note.as_deref();
     let folded = run_opt(tools, &head, None, &stage_a_args, Some(&path), note_ref)?;
-    let declared = crate::mlir::const_globals::predeclare_dense_constant_globals(&folded);
+    let copied = crate::mlir::value_copies::insert_value_copies(&folded);
+    let declared = crate::mlir::const_globals::predeclare_dense_constant_globals(&copied);
     Ok(LastStage {
         pipeline: Cow::Owned(passes[cut..].join(",")),
         input: Cow::Owned(declared),

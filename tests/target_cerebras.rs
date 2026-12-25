@@ -17,7 +17,7 @@ fn cerebras_target_is_distinct_from_gpu() {
 #[test]
 fn compile_source_marks_cerebras_unavailable_in_compiler_crate() {
     // mindc reaches the IR layer for any target but defers final
-    // emission to mind-runtime (which ships the per-backend .so/.dylib
+    // emission to the commercial MIND runtime (which ships the per-backend .so/.dylib
     // libraries). Selecting Cerebras as the target through
     // `compile_source` must surface `BackendUnavailable` so callers
     // know to route via the runtime crate rather than the compiler.

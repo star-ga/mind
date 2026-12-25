@@ -18,7 +18,7 @@ jobs:
       # host. A curl-compatible agent is accepted there. The host stays in
       # the check: do not exclude it, and do not accept 403 for every host.
       - name: Run lychee
-        uses: lycheeverse/lychee-action@v2.0.2
+        uses: lycheeverse/lychee-action@7cd0af4c74a61395d455af97419279d86aafaede # v2.0.2
         with:
           args: >-
             --verbose

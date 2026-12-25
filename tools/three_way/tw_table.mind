@@ -1,0 +1,294 @@
+// tools/three_way/tw_table.mind — reads a table and refuses what is not a row.
+//
+// Columns, separated by one tab: id kind items body type expect source. The first line is
+// this header. `items` and `body` are written on one line: \n is a new line, \t a tab, \\ a
+// backslash, and no other escape is allowed. A refused table names its line and the reason.
+//
+// A row is a record of words: 2*c and 2*c+1 are address and length of column c;
+// 14 table name, 15 line, 16 type code, 17..19 the answers of the three routes (0: none),
+// 20..22 the expected answer of each route in its canonical form, 23..25 what each route printed.
+// The list is a record: 0 the rows, 1 their number, 2 the number of table faults.
+// Part of the three-way check; main.mind is the entry.
+
+import tw_mem;
+import tw_value;
+
+pub fn tw_max_rows() -> i64 {
+    return 16384;
+}
+
+pub fn tw_list_new() -> i64 {
+    let l: i64 = tw_words(3);
+    tw_sw(l, 0, tw_words(tw_max_rows()));
+    return l;
+}
+
+pub fn tw_row(l: i64, r: i64) -> i64 {
+    return tw_w(tw_w(l, 0), r);
+}
+
+// The address and the length of column c.
+pub fn tw_ca(row: i64, c: i64) -> i64 {
+    return tw_w(row, 2 * c);
+}
+
+pub fn tw_cn(row: i64, c: i64) -> i64 {
+    return tw_w(row, 2 * c + 1);
+}
+
+pub fn tw_refused(row: i64) -> i64 {
+    return tw_is(tw_ca(row, 1), tw_cn(row, 1), "refuse");
+}
+
+// 1 for a value row whose program must have no other row in it.
+pub fn tw_by_itself(row: i64) -> i64 {
+    return tw_is(tw_ca(row, 1), tw_cn(row, 1), "alone");
+}
+
+// 1 when this route has to refuse the row.
+pub fn tw_refused_on(row: i64, route: i64) -> i64 {
+    if tw_refused(row) == 1 {
+        return 1;
+    }
+    let want: i64 = tw_w(row, 20 + route);
+    if tw_starts(tw_w(want, 0), tw_w(want, 1), "refused ") == 0 {
+        return 0;
+    }
+    return tw_name_ok(tw_w(want, 0) + 8, tw_w(want, 1) - 8);
+}
+
+fn tw_route_word(b: i64, route: i64) -> i64 {
+    if route == 0 {
+        return tw_put(b, ";interpreter=refused ");
+    }
+    if route == 1 {
+        return tw_put(b, ";native=refused ");
+    }
+    return tw_put(b, ";mlir=refused ");
+}
+
+// The expected answers. Behind the value one route may have its own answer, a refusal by name:
+// `VALUE;native=refused NAME`. Returns 1 when the cell is refused.
+fn tw_expect(row: i64, t: i64) -> i64 {
+    let a: i64 = tw_ca(row, 5);
+    let mut n: i64 = tw_cn(row, 5);
+    let mut route: i64 = 2;
+    while route >= 0 {
+        let word: i64 = tw_route_word(tw_new(), route);
+        let at: i64 = tw_find(a, n, 0, tw_w(word, 0), tw_w(word, 1));
+        if at >= 0 {
+            let from: i64 = at + tw_w(word, 1);
+            if tw_name_ok(a + from, n - from) == 0 {
+                return 1;
+            }
+            tw_sw(row, 20 + route, tw_add(tw_lit("refused "), a + from, n - from));
+            n = at;
+        }
+        tw_drop(word);
+        route = route - 1;
+    }
+    let want: i64 = tw_want(t, tw_refused(row), a, n);
+    route = 0;
+    while route < 3 {
+        if tw_w(row, 20 + route) == 0 {
+            tw_sw(row, 20 + route, want)
+        }
+        route = route + 1;
+    }
+    if want == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+fn tw_fault(l: i64, name: i64, line: i64, why: String) -> i64 {
+    let b: i64 = tw_lit("TABLE ");
+    tw_putb(b, name);
+    tw_put(b, ":");
+    tw_putn(b, line);
+    tw_put(b, ": ");
+    tw_put(b, why);
+    tw_put(b, "\n");
+    tw_flush(b);
+    tw_drop(b);
+    tw_sw(l, 2, tw_w(l, 2) + 1);
+    return 1;
+}
+
+// Splits [a, a+n) at its tabs into at most 7 columns; returns the number of columns.
+fn tw_split(row: i64, a: i64, n: i64) -> i64 {
+    let mut from: i64 = 0;
+    let mut c: i64 = 0;
+    let mut more: i64 = 1;
+    while more == 1 {
+        let to: i64 = tw_byte_at(a, n, from, 9);
+        if c < 7 {
+            tw_sw(row, 2 * c, a + from);
+            tw_sw(row, 2 * c + 1, to - from)
+        }
+        c = c + 1;
+        from = to + 1;
+        if to >= n {
+            more = 0;
+        }
+    }
+    return c;
+}
+
+// The cell with its escapes replaced, or 0 for an escape that is not allowed.
+pub fn tw_plain(a: i64, n: i64) -> i64 {
+    let b: i64 = tw_new();
+    let mut k: i64 = 0;
+    while k < n {
+        let c: i64 = tw_b(a, k);
+        if c != 92 {
+            tw_putc(b, c)
+        } else {
+            k = k + 1;
+            let mut d: i64 = 0;
+            if k < n {
+                d = tw_b(a, k);
+            }
+            if d == 110 {
+                tw_putc(b, 10)
+            } else {
+                if d == 116 {
+                    tw_putc(b, 9)
+                } else {
+                    if d == 92 {
+                        tw_putc(b, 92)
+                    } else {
+                        tw_drop(b);
+                        return 0;
+                    }
+                }
+            }
+        }
+        k = k + 1;
+    }
+    return b;
+}
+
+fn tw_id_ok(a: i64, n: i64) -> i64 {
+    if n < 3 {
+        return 0;
+    }
+    let mut k: i64 = 0;
+    while k < n {
+        let c: i64 = tw_b(a, k);
+        let mut ok: i64 = tw_digit(c);
+        if c == 95 {
+            ok = 1;
+        }
+        if c >= 97 {
+            if c <= 122 {
+                ok = 1;
+            }
+        }
+        if ok == 0 {
+            return 0;
+        }
+        k = k + 1;
+    }
+    return 1 - tw_digit(tw_b(a, 0));
+}
+
+fn tw_known(l: i64, row: i64) -> i64 {
+    let mut r: i64 = 0;
+    while r < tw_w(l, 1) {
+        let o: i64 = tw_row(l, r);
+        if tw_same(tw_ca(o, 0), tw_cn(o, 0), tw_ca(row, 0), tw_cn(row, 0)) == 1 {
+            return 1;
+        }
+        r = r + 1;
+    }
+    return 0;
+}
+
+// Replaces the escapes of column c in place of the cell; 1 when the cell is refused.
+fn tw_open(row: i64, c: i64) -> i64 {
+    let b: i64 = tw_plain(tw_ca(row, c), tw_cn(row, c));
+    if b == 0 {
+        return 1;
+    }
+    tw_sw(row, 2 * c, tw_w(b, 0));
+    tw_sw(row, 2 * c + 1, tw_w(b, 1));
+    return 0;
+}
+
+// Reads one line into a row and adds it; returns the number of its faults.
+fn tw_line(l: i64, name: i64, line: i64, a: i64, n: i64) -> i64 {
+    let row: i64 = tw_words(26);
+    if tw_split(row, a, n) != 7 {
+        return tw_fault(l, name, line, "a row has 7 columns");
+    }
+    tw_sw(row, 14, name);
+    tw_sw(row, 15, line);
+    if tw_id_ok(tw_ca(row, 0), tw_cn(row, 0)) == 0 {
+        return tw_fault(l, name, line, "an id is lower case letters, digits and _, and starts with a letter");
+    }
+    if tw_known(l, row) == 1 {
+        return tw_fault(l, name, line, "this id is used two times");
+    }
+    let refused: i64 = tw_refused(row);
+    if refused == 0 {
+        if tw_is(tw_ca(row, 1), tw_cn(row, 1), "value") + tw_by_itself(row) == 0 {
+            return tw_fault(l, name, line, "the kind is `value`, `alone` or `refuse`");
+        }
+    }
+    if tw_open(row, 2) + tw_open(row, 3) != 0 {
+        return tw_fault(l, name, line, "only \\n, \\t and \\\\ are escapes of items and body");
+    }
+    if tw_cn(row, 3) == 0 {
+        return tw_fault(l, name, line, "the body is empty");
+    }
+    if tw_cn(row, 6) < 4 {
+        return tw_fault(l, name, line, "a row needs its source");
+    }
+    let mut t: i64 = tw_type(tw_ca(row, 4), tw_cn(row, 4));
+    if t == 0 {
+        if refused == 0 {
+            return tw_fault(l, name, line, "this type has no known answer");
+        }
+        if tw_is(tw_ca(row, 4), tw_cn(row, 4), "-") == 0 {
+            return tw_fault(l, name, line, "the type of a refused row is a known type or `-`");
+        }
+        t = 4;
+    }
+    tw_sw(row, 16, t);
+    if tw_expect(row, t) != 0 {
+        return tw_fault(l, name, line, "the expected value is not one of this type");
+    }
+    if tw_w(l, 1) >= tw_max_rows() {
+        return tw_fault(l, name, line, "too many rows");
+    }
+    tw_sw(tw_w(l, 0), tw_w(l, 1), row);
+    tw_sw(l, 1, tw_w(l, 1) + 1);
+    return 0;
+}
+
+// Adds the rows of the text to the list. `name` is a buffer that names the table.
+// Returns the number of rows; a table without a row is a fault.
+pub fn tw_read_table(l: i64, name: i64, a: i64, n: i64) -> i64 {
+    let before: i64 = tw_w(l, 1);
+    let mut from: i64 = 0;
+    let mut line: i64 = 1;
+    while from < n {
+        let to: i64 = tw_byte_at(a, n, from, 10);
+        if line == 1 {
+            if tw_is(a, to, "id\tkind\titems\tbody\ttype\texpect\tsource") == 0 {
+                tw_fault(l, name, 1, "the first line is the header: id kind items body type expect source");
+                return 0;
+            }
+        } else {
+            tw_line(l, name, line, a + from, to - from)
+        }
+        from = to + 1;
+        line = line + 1;
+    }
+    let rows: i64 = tw_w(l, 1) - before;
+    if rows == 0 {
+        tw_fault(l, name, line, "the table has no row")
+    }
+    return rows;
+}

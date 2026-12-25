@@ -259,7 +259,15 @@ pub(super) fn apply_rule(
                 })?;
             add_spread(ops, (*dst, *src), (axes, 1.0 / count as f64), upstream)
         }
-        Instr::Reshape { src, .. } | Instr::ExpandDims { src, .. } | Instr::Squeeze { src, .. } => {
+        // The walk comes here only for an index or a slice that reads every element.
+        Instr::Slice { src, .. } => {
+            ops.add_grad(*src, upstream);
+            Ok(())
+        }
+        Instr::Reshape { src, .. }
+        | Instr::ExpandDims { src, .. }
+        | Instr::Squeeze { src, .. }
+        | Instr::Index { src, .. } => {
             let dims = ops.value_type(*src)?.dims;
             let back = ops.add_reshape(upstream, dims);
             ops.add_grad(*src, back);

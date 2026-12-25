@@ -20,6 +20,10 @@
 #           reference packages installed with `pip install --target`).
 set -euo pipefail
 
+# The import lines that a concatenation of std modules drops: all but std.arena. It holds the
+# range checks and stands in no module set, so the compiler resolves its import.
+STD_IMPORTS='^(pub )?import std\.([^a]|a[^r])'
+
 # Offline x509 shared-library emit, native harness, and fixture regeneration.
 x509_build_shared() {
 # Build std/x509.mind (+ its std crypto dependencies) as a shared library via
@@ -36,19 +40,19 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MINDC="${2:-${CARGO_TARGET_DIR:-$ROOT/target}/release/mindc}"
 COMBINED="${OUT%.so}.combined.mind"
 {
-    grep -v '^import ' "$ROOT/std/sha256.mind"
-    grep -v '^import ' "$ROOT/std/sha512.mind"
-    grep -v '^import ' "$ROOT/std/ecdsa_p256.mind"
-    grep -v '^import ' "$ROOT/std/x509_p384.mind"
-    grep -v '^import ' "$ROOT/std/x509_bignum.mind"
-    grep -v '^import ' "$ROOT/std/rsa_pss.mind"
-    grep -v '^import ' "$ROOT/std/x509_bundle.mind"
-    grep -v '^import ' "$ROOT/std/x509_der.mind"
-    grep -v '^import ' "$ROOT/std/x509_ext.mind"
-    grep -v '^import ' "$ROOT/std/x509_name.mind"
-    grep -v '^import ' "$ROOT/std/x509_sig.mind"
-    grep -v '^import ' "$ROOT/std/x509_path.mind"
-    grep -v '^import ' "$ROOT/std/x509.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/sha256.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/sha512.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/ecdsa_p256.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_p384.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_bignum.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/rsa_pss.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_bundle.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_der.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_ext.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_name.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_sig.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_path.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509.mind"
 } > "$COMBINED"
 "$MINDC" "$COMBINED" --emit-shared "$OUT"
 }
@@ -72,18 +76,18 @@ mkdir -p "$WORK/src"
 
 {
     echo "import std.sha256;"
-    grep -v '^import ' "$ROOT/std/sha512.mind"
-    grep -v '^import ' "$ROOT/std/ecdsa_p256.mind"
-    grep -v '^import ' "$ROOT/std/x509_p384.mind"
-    grep -v '^import ' "$ROOT/std/x509_bignum.mind"
-    grep -v '^import ' "$ROOT/std/rsa_pss.mind"
-    grep -v '^import ' "$ROOT/std/x509_bundle.mind"
-    grep -v '^import ' "$ROOT/std/x509_der.mind"
-    grep -v '^import ' "$ROOT/std/x509_ext.mind"
-    grep -v '^import ' "$ROOT/std/x509_name.mind"
-    grep -v '^import ' "$ROOT/std/x509_sig.mind"
-    grep -v '^import ' "$ROOT/std/x509_path.mind"
-    grep -v '^import ' "$ROOT/std/x509.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/sha512.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/ecdsa_p256.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_p384.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_bignum.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/rsa_pss.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_bundle.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_der.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_ext.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_name.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_sig.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_path.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509.mind"
     cat "$HERE/native_head.mind"
     python3 - "$HERE/testdata/cases_native.bin" "$HERE/testdata/bundle_anchors.der" "$HERE/testdata/bundle_anchors.pem" "$HERE/testdata/bundle_bad.pem" <<'PY'
 import pathlib, sys
@@ -593,12 +597,12 @@ emit "$WORK/hkdf.so" "$STD/sha256.mind" "$(strip "$STD/hkdf.mind" '^import std\.
 X509_SET=()
 for m in sha512 ecdsa_p256 x509_p384 x509_bignum rsa_pss x509_bundle x509_der \
          x509_ext x509_name x509_sig x509_path x509; do
-  X509_SET+=("$(strip "$STD/$m.mind" '^(pub )?import ')")
+  X509_SET+=("$(strip "$STD/$m.mind" "$STD_IMPORTS")")
 done
 emit "$WORK/x509.so" "$STD/sha256.mind" "${X509_SET[@]}"
 
 # ---- ecdsa_p256 = sha256 + sha512 + ecdsa_p256(-imports) ------------------
-emit "$WORK/ecdsa_p256.so" "$STD/sha256.mind" "$STD/sha512.mind" "$(strip "$STD/ecdsa_p256.mind" '^import ')"
+emit "$WORK/ecdsa_p256.so" "$STD/sha256.mind" "$STD/sha512.mind" "$(strip "$STD/ecdsa_p256.mind" "$STD_IMPORTS")"
 
 # ---- mlkem768 = keccak + mlkem768(-keccak) --------------------------------
 emit "$WORK/mlkem768.so" "$STD/keccak.mind" "$(strip "$STD/mlkem768.mind" '^import std\.keccak;')"

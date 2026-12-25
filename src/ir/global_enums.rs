@@ -48,7 +48,17 @@ pub struct GlobalEnums {
     #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
     pub(crate) owned_layouts: std::collections::BTreeSet<String>,
     #[cfg(feature = "cross-module-imports")]
-    pub(crate) qualified: crate::qualified_enums::Registry,
+    /// Shared: each parse of a file of the program keeps it.
+    pub(crate) qualified: std::sync::Arc<crate::qualified_enums::Registry>,
+    /// The field types that a module wrote, of each `qualified_structs` key whose schema has an
+    /// alias of another module replaced: a test run does not place a raw word of such a struct.
+    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+    pub(crate) written_fields: std::collections::BTreeMap<String, Vec<crate::ast::TypeAnn>>,
+    /// The field types of `structs` and `qualified_structs`, made at the first question. No
+    /// registry changes after that: it is built, then installed.
+    #[cfg(feature = "std-surface")]
+    pub(crate) field_types:
+        std::sync::OnceLock<std::collections::BTreeMap<(String, String), crate::ast::TypeAnn>>,
     /// The project's modules for the cross-module string slots; `None` below two.
     #[cfg(feature = "cross-module-imports")]
     pub(crate) string_project: Option<std::sync::Arc<crate::eval::string_equality::ProjectModules>>,

@@ -52,9 +52,8 @@ pub fn git_rerun_paths(root: &std::path::Path) -> Vec<String> {
         .collect();
     // A branch whose ref lives only in `packed-refs` has no ref file. Creating that file
     // (`git commit`, `git update-ref`) changes its folder, so the nearest folder is watched.
-    if let Some(r) = git_stdout(root, &["symbolic-ref", "-q", "HEAD"])
-        && let Some(p) = git_path(r.trim())
-    {
+    let head = git_stdout(root, &["symbolic-ref", "-q", "HEAD"]);
+    if let Some(p) = head.and_then(|r| git_path(r.trim())) {
         let mut cur = std::path::Path::new(&p);
         while !root.join(cur).exists() {
             match cur.parent() {

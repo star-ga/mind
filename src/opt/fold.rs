@@ -205,7 +205,11 @@ pub fn const_int(node: &Node) -> Option<i64> {
 pub fn const_float(node: &Node) -> Option<f64> {
     match node {
         Node::Lit(Literal::Float(value), _) => Some(*value),
-        Node::Neg { operand, .. } => const_float(operand).map(|value| -value),
+        // An integer constant is negated as an integer first: `-0` is the integer 0, so +0.0.
+        Node::Neg { operand, .. } => match const_int(node) {
+            Some(value) => Some(value as f64),
+            None => const_float(operand).map(|value| -value),
+        },
         Node::Paren(inner, _) => const_float(inner),
         _ => const_int(node).map(|value| value as f64),
     }

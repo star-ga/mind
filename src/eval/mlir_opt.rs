@@ -40,8 +40,6 @@ use std::io::Write;
 #[cfg(feature = "mlir-subprocess")]
 use std::process::Child;
 #[cfg(feature = "mlir-subprocess")]
-use std::process::Command;
-#[cfg(feature = "mlir-subprocess")]
 use std::process::Stdio;
 #[cfg(feature = "mlir-subprocess")]
 use std::thread;
@@ -55,7 +53,7 @@ pub fn run_mlir_opt(
 ) -> std::io::Result<MlirOptOutput> {
     let pipeline = passes.join(",");
 
-    let mut cmd = Command::new(bin);
+    let mut cmd = crate::project::child_env::command(bin);
     if !pipeline.is_empty() {
         // MLIR 18+ requires the pass pipeline to be wrapped in an anchor
         // op (typically `builtin.module(...)`). Passing the bare pipeline

@@ -50,6 +50,10 @@ pub(super) fn lower_tuple_index(
         other => other,
     };
     let base = lower_expr(tuple, ir, env, struct_env, receiver_types, context);
+    // A tuple of one element has no record: its value is the element (`one_tuple`).
+    if elements.len() == 1 {
+        return mask_narrow_let(ir, &Some(ty.clone()), base);
+    }
     let address = if at == 0 {
         base
     } else {

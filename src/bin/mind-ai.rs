@@ -35,8 +35,11 @@
 //! mind-ai --mode no_io,no_unsafe
 //! ```
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufReader, Write};
 use std::sync::{Arc, Mutex, MutexGuard};
+
+#[path = "mind-ai/capped_line.rs"]
+mod capped_line;
 
 /// Extension trait for poison-safe mutex locking.
 ///
@@ -775,7 +778,7 @@ fn main() {
     );
 
     let stdin = std::io::stdin();
-    let reader = BufReader::new(stdin.lock());
+    let mut reader = BufReader::new(stdin.lock());
     let mut stdout = std::io::stdout();
 
     let mut heredoc_buffer: Option<(u64, String, String)> = None; // (seq, cmd, content)
@@ -785,12 +788,7 @@ fn main() {
     // so an over-budget body is never reinterpreted as protocol commands.
     let mut draining_overflow: Option<u64> = None;
 
-    for line_result in reader.lines() {
-        let line = match line_result {
-            Ok(l) => l,
-            Err(_) => break,
-        };
-
+    while let Some(line) = capped_line::read_capped_line(&mut reader, MAX_LINE_BYTES) {
         // Budget: reject an oversized physical line up front. This covers
         // heredoc body lines (which bypass `handle_line`) as well as ordinary
         // request lines. The body of an already-overflowed heredoc is being

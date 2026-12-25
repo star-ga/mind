@@ -135,15 +135,19 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # the count of an array type and of its literal;
 # a line end inside of a statement;
 # an f64 and an integer in a place of the other type;
-# guards that no other row reaches;
+# guards that no other row reaches; the range rule of the standard library;
 # programs that the file ends in;
-# numbers with and without a prefix, and a number with a slot, an element or a call behind it.
-VALUE_TABLES = {"native_names/ROWS": 260, "native_names/WIDTHS": 166, "native_names/TYPES": 311,
-                "native_match_head/ROWS": 106, "native_match_head/WIDTHS": 349, "native_u64_f64/ROWS": 30, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
-                "native_loop_const/ROWS": 200, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30,
+# numbers with and without a prefix, and a number with a slot, an element or a call behind it;
+# a `continue`, `break` or `return` inside of a value, in each place of a value;
+# the order of an index, a store, a record literal and the head of a match;
+# the payload name of an enum, a call of a value, a loop exit with no loop round it, a loop in the place of a value, and a file that is cut.
+VALUE_TABLES = {"native_names/ROWS": 365, "native_names/WIDTHS": 166, "native_names/TYPES": 298,
+                "native_match_head/ROWS": 122, "native_match_head/WIDTHS": 349, "native_u64_f64/ROWS": 30, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
+                "native_loop_const/ROWS": 216, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30,
                 "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 10,
-                "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 56, "native_type_store/ROWS": 54, "native_guards/ROWS": 6,
-                "native_unfinished/ROWS": 79, "native_numbers/ROWS": 271, "native_numbers/PARTS": 91}
+                "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 56, "native_type_store/ROWS": 54, "native_guards/ROWS": 6, "native_std_range/ROWS": 54,
+                "native_unfinished/ROWS": 79, "native_numbers/ROWS": 339, "native_numbers/PARTS": 91,
+                "native_forms/EXITS": 234, "native_forms/ORDER": 59, "native_forms/NAMES": 165}
 
 
 def rows_of(table: str) -> list[list[str]]:
@@ -159,8 +163,8 @@ def native_exit(stage1: pathlib.Path, src: str, wd: pathlib.Path, name: str, std
     img = struct.pack("<qq", len(blob), len(combined)) + combined
     r = exec_run([str(stage1)], img, capture_output=True, timeout=600)
     if r.returncode != 0 or r.stdout[:4] != b"\x7fELF":
-        if r.returncode < 0:
-            return "crash", f"stage1 signal {r.returncode}"
+        if r.returncode < 0 or r.returncode == 77:  # 77: the compiler itself asked outside of a range, which is no refusal
+            return "crash", f"stage1 status {r.returncode}"
         named = re.search(rb"lane\.[a-z0-9_.]*[a-z0-9]", r.stderr) if key else None
         return "refused", (named[0].decode() if named else "") if key else r.returncode
     p = wd / f"{name}.nat"
@@ -188,8 +192,8 @@ def value_row(st, wd, src: str) -> str:
 
 
 def row_right(want: str, got: str) -> bool:
-    """REFUSED takes a refusal with each key or none; REFUSED:lane.x takes this key only."""
-    return got == want or (want == "REFUSED" and got.startswith("REFUSED:"))
+    """REFUSED takes a refusal with each key or none; REFUSED:lane.x takes this key only, and REFUSED: a refusal with no key."""
+    return got == want or (want == "REFUSED" and got.startswith("REFUSED:")) or (want == "REFUSED:" and got == "REFUSED")
 
 
 def long_rows() -> list[list[str]]:

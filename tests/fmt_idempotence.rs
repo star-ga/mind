@@ -213,11 +213,11 @@ const EXAMPLES_IDEMPOTENCE_FLOOR: usize = 50;
 const EXAMPLES_IDEMPOTENCE_FLOOR: usize = 25;
 
 // The allow-lists of the bare run live in a support module (file size ceiling).
-// Both builds compile it: the bare run reads the lists, the std-surface run formats 10 named rows.
+// Both builds compile it: the bare run reads the lists, the std-surface run formats 12 named rows.
 #[path = "support/fmt_idempotence_bare_lists.rs"]
 mod bare_lists;
 #[cfg(not(feature = "std-surface"))]
-use bare_lists::{BARE_E1042_REFUSALS, bare_legacy_parse_skip};
+use bare_lists::{BARE_E1042_REFUSALS, bare_entries, bare_legacy_parse_skip};
 
 #[cfg(not(feature = "std-surface"))]
 fn expected_bare_skip_cause(label: &str) -> Option<&'static str> {
@@ -263,6 +263,10 @@ fn idempotence_examples() {
             .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
         if check_idempotence(&label, &src, &cfg) {
             passed += 1;
+            #[cfg(not(feature = "std-surface"))]
+            if expected_bare_skip_cause(&label).is_some() {
+                skip_cause_mismatches.push(format!("{label}: is read now, take the entry out"));
+            }
         } else {
             skipped += 1;
             #[cfg(not(feature = "std-surface"))]
@@ -311,6 +315,10 @@ fn idempotence_examples() {
     #[cfg(not(feature = "std-surface"))]
     eprintln!("bare_skip_causes: E1042={bitwise_refused}, legacy-parse={legacy_parse_skipped}");
     #[cfg(not(feature = "std-surface"))]
+    for entry in bare_entries().filter(|entry| !base.join(entry).is_file()) {
+        skip_cause_mismatches.push(format!("{entry}: no such file, take the entry out"));
+    }
+    #[cfg(not(feature = "std-surface"))]
     assert!(
         skip_cause_mismatches.is_empty(),
         "bare formatter skip classification changed:\n{}",
@@ -321,6 +329,12 @@ fn idempotence_examples() {
         skipped,
         bitwise_refused + legacy_parse_skipped,
         "every bare skip must have a measured parse-cause classification"
+    );
+    #[cfg(not(feature = "std-surface"))]
+    assert_eq!(
+        skipped,
+        bare_entries().count(),
+        "each entry of the lists is one skipped file, named one time"
     );
     #[cfg(not(feature = "std-surface"))]
     assert!(

@@ -10,7 +10,7 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
 
 ### Prerequisites
 
-- **Rust**: stable toolchain (1.82+), nightly for some optional features
+- **Rust**: stable toolchain (1.85+), nightly for some optional features
 - **Tools**: `cargo`, `rustfmt`, `clippy`
 - **Optional**: LLVM/MLIR for backend features
 

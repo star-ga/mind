@@ -123,8 +123,34 @@ const ARRAYS: &str = "
 pub fn less(a: [f64; 2], b: [f64; 1]) -> [f64; 2] { a - b }
 pub fn less32(a: [f32; 2], b: [f32; 1]) -> [f32; 2] { a - b }
 pub fn itself(a: [f64; 2]) -> [f64; 2] { a }
+pub fn more(a: [f64; 2], b: [f64; 2]) -> [f64; 2] { a * b / a + b }
 fn main() -> i64 { 0 }
 ";
+
+/// Arrays of floats have arithmetic; they have no order and no equality.
+#[test]
+fn arrays_of_floats_are_not_compared() {
+    for symbol in ["==", "!=", "<"] {
+        let text = format!(
+            "pub fn f(a: [f64; 2], b: [f64; 2]) -> bool {{ a {symbol} b }}\nfn main() -> i64 {{ 0 }}\n"
+        );
+        let refused = libmind::compile_source(&text, &libmind::CompileOptions::default());
+        let report = format!("{:?}", refused.err().expect(symbol));
+        assert!(report.contains("E2005"), "{symbol}: {report}");
+    }
+}
+
+/// The result of an operator of two arrays is an array, at once and under a name.
+#[test]
+fn the_result_of_array_arithmetic_is_an_array() {
+    for body in ["a * b / a + b", "a - (b + a)", "let c = a * b; c - a"] {
+        let text = format!(
+            "pub fn f(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {{ {body} }}\nfn main() -> i64 {{ 0 }}\n"
+        );
+        let made = libmind::compile_source(&text, &libmind::CompileOptions::default());
+        assert!(made.is_ok(), "{body}: {:?}", made.err());
+    }
+}
 
 /// A tensor is filled only with a constant: arithmetic of a tensor and a scalar has no lowering.
 const FILLS: &str = "

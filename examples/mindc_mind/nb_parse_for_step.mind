@@ -78,9 +78,9 @@ pub fn for_push_if_nonzero(acc: Vec, node: i64) -> Vec {
 
 // Splice a FRESH `VAR = VAR + 1` immediately before every own-level `continue` in
 // statement position, mirroring Rust inject_step_before_continue (lower.rs). The
-// places of such a statement are the list itself and the branches of an `if` (a
-// block that is a statement of its own would need an arm here). A `continue` in value position (nw_continues >= 2) is in no such
-// place: the loop then takes the hidden counter, which needs no splice. `break`
+// places of such a statement are the list itself, the branches of an `if` and a block
+// that is a statement of its own: `match x { _ => { continue; } }` is the block of its
+// only arm. A `continue` in value position (nw_continues >= 2) is in no such place: the loop then takes the hidden counter, which needs no splice. `break`
 // and nested `while` bodies are boundaries, left untouched.
 pub fn for_inject_step(sa: i64, sl: i64, i: i64, acc: Vec, var_lo: i64, var_hi: i64) -> Vec {
     if i >= sl {
@@ -97,22 +97,30 @@ pub fn for_inject_step(sa: i64, sl: i64, i: i64, acc: Vec, var_lo: i64, var_hi: 
         let a: Vec = vec_push(acc, for_inject_step_if(s, var_lo, var_hi));
         return for_inject_step(sa, sl, i + 1, a, var_lo, var_hi);
     }
+    if k == ast_block() {
+        let a: Vec = vec_push(acc, for_inject_step_block(s, var_lo, var_hi));
+        return for_inject_step(sa, sl, i + 1, a, var_lo, var_hi);
+    }
     let a: Vec = vec_push(acc, s);
     for_inject_step(sa, sl, i + 1, a, var_lo, var_hi)
+}
+
+// The block with the step in front of each `continue` of its list.
+pub fn for_inject_step_block(blk: i64, var_lo: i64, var_hi: i64) -> i64 {
+    let b: Vec = for_inject_step(ast_child0(blk), ast_aux(blk), 0, vec_new(), var_lo, var_hi);
+    ast_new_block(ast_span_lo(blk), ast_span_hi(blk), vec_addr(b), vec_len(b))
 }
 
 // Rebuild an if node with the step injected into both branch blocks (the cond is
 // shared unchanged — reading it is side-effect-free). A missing else stays 0.
 pub fn for_inject_step_if(node: i64, var_lo: i64, var_hi: i64) -> i64 {
     let tb: i64 = ast_child1(node);
-    let nt: Vec = for_inject_step(ast_child0(tb), ast_aux(tb), 0, vec_new(), var_lo, var_hi);
-    let ntb: i64 = ast_new_block(ast_span_lo(tb), ast_span_hi(tb), vec_addr(nt), vec_len(nt));
+    let ntb: i64 = for_inject_step_block(tb, var_lo, var_hi);
     let eb: i64 = ast_child2(node);
     if eb == 0 {
         return ast_new_if(ast_span_lo(node), ast_span_hi(node), ast_child0(node), ntb, 0);
     }
-    let ne: Vec = for_inject_step(ast_child0(eb), ast_aux(eb), 0, vec_new(), var_lo, var_hi);
-    let neb: i64 = ast_new_block(ast_span_lo(eb), ast_span_hi(eb), vec_addr(ne), vec_len(ne));
+    let neb: i64 = for_inject_step_block(eb, var_lo, var_hi);
     ast_new_if(ast_span_lo(node), ast_span_hi(node), ast_child0(node), ntb, neb)
 }
 
@@ -127,6 +135,32 @@ pub fn for_body_assigns_var(sa: i64, sl: i64, buf: i64, lo: i64, hi: i64) -> i64
         return 1;
     }
     0
+}
+
+// 1 iff one statement of the list has a `let` of the name [lo, hi) and a `continue` of this
+// loop, in any order: the step in front of that `continue` would move the inner name. This is
+// the question of the reference (body_redeclares in src/eval/for_hygiene.rs).
+pub fn for_hides_at_continue(sa: i64, sl: i64, buf: i64, lo: i64, hi: i64) -> i64 {
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < sl {
+        r = r + for_hides_in(sa + i * 8, buf, lo, hi);
+        i = i + 1;
+    }
+    if r > 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn for_hides_in(at: i64, buf: i64, lo: i64, hi: i64) -> i64 {
+    if nw_lets(buf, at, 1, lo, hi) == 0 {
+        return 0;
+    }
+    if nw_continues(at, 1) == 0 {
+        return 0;
+    }
+    1
 }
 
 // ===== The end of a range in the trace =====
@@ -239,23 +273,46 @@ pub fn for_put_name(at: i64, made: i64, n: i64) -> i64 {
     for_put_digits(for_put(e, 95), n)
 }
 
+// The buffer of the string table. The word in front of it is the start of the program text in
+// the source: the place in a made name counts from there, so the std text in front of a
+// program does not change the names of the program. No buffer (a probe): 0.
+pub fn for_names_buf(bytes: i64, text_lo: i64) -> i64 {
+    let p: i64 = __mind_alloc(bytes + 8);
+    __mind_store_i64(p, text_lo);
+    p + 8
+}
+
+pub fn for_text_lo(strbuf: i64) -> i64 {
+    if strbuf == 0 {
+        return 0;
+    }
+    __mind_load_i64(strbuf - 8)
+}
+
+pub fn for_place(at: i64, text_lo: i64) -> i64 {
+    if at < text_lo {
+        return at;
+    }
+    at - text_lo
+}
+
 // The names of a live snapshot, n rows [lo, hi, id] at `env`; the count of the rows that
 // stay. A made name takes the span of its text, measured from `buf` like each other
 // span, so the order of the names and the string table are those of the reference. The
 // rows of a range that ended go out: in its body the row of the loop variable or of a
 // name inside of the statement follows the counter and the bound.
-pub fn for_snap_names(env: i64, n: i64, buf: i64) -> i64 {
+pub fn for_snap_names(env: i64, n: i64, buf: i64, strbuf: i64) -> i64 {
     let mut i: i64 = 0;
     let mut k: i64 = 0;
     while i < n {
-        k = k + for_snap_row(env, n, i, k, buf);
+        k = k + for_snap_row(env, n, i, k, buf, for_text_lo(strbuf));
         i = i + 1;
     }
     k
 }
 
 // Put row i at place k. 1, or 0 for a row that goes out.
-pub fn for_snap_row(env: i64, n: i64, i: i64, k: i64, buf: i64) -> i64 {
+pub fn for_snap_row(env: i64, n: i64, i: i64, k: i64, buf: i64, text_lo: i64) -> i64 {
     let r: i64 = env + i * 24;
     let to: i64 = env + k * 24;
     let lo: i64 = __mind_load_i64(r);
@@ -276,6 +333,6 @@ pub fn for_snap_row(env: i64, n: i64, i: i64, k: i64, buf: i64) -> i64 {
     }
     let at: i64 = __mind_alloc(32);
     __mind_store_i64(to, at - buf);
-    __mind_store_i64(to + 8, for_put_name(at, made, lo + 1 - made) - buf);
+    __mind_store_i64(to + 8, for_put_name(at, made, for_place(lo + 1 - made, text_lo)) - buf);
     1
 }

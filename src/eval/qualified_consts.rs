@@ -10,7 +10,12 @@
 
 use crate::ast::{Literal, Module, Node, Span};
 use crate::eval::closures::node_children_mut;
-use crate::project::active_module_table::{exports, owned_consts::key, qualified_owner};
+use crate::project::active_module_table::{
+    exports,
+    owned_consts::{key, owner_at},
+    qualified_owner, two_modules,
+};
+use crate::project::module_table::members::constant_given;
 
 /// `module` with each qualified constant by its complete name; `None` without one. A name that
 /// its module does not declare is an error at its span: the reader may have one of that name.
@@ -32,14 +37,24 @@ pub(super) fn normalize(module: &Module) -> Result<Option<Module>, Span> {
 fn complete(node: &mut Node, any: &mut bool) -> Result<(), Span> {
     match node {
         Node::Lit(Literal::Ident(name), span) => {
-            if let Some(Some(owner)) = qualified_owner(*span) {
-                let complete = key(&owner, name);
-                if crate::ir::module_const_value(&complete).is_some() {
+            if let Some(Some(owner)) = owner_at(*span) {
+                // A constant of the module itself, or the one that it gives on.
+                let declared = |owner: &str| {
+                    let complete = key(owner, name);
+                    crate::ir::module_const_value(&complete)
+                        .is_some()
+                        .then_some(complete)
+                };
+                let given = || constant_given(&owner, name).and_then(|owner| declared(&owner));
+                if let Some(complete) = declared(&owner).or_else(given) {
                     *name = complete;
                     *any = true;
                 } else if exports(&owner, name) == Some(false) {
                     return Err(*span);
                 }
+            } else if two_modules(*span) {
+                // Never let a bare name stand for the constant of one of two modules.
+                return Err(*span);
             }
             Ok(())
         }

@@ -208,13 +208,47 @@ fn lint_project_weight(mo: i64, er: i64) -> i64 {
     2 - mo_starts(mo, c, "type_check::") * 2
 }
 
+// The code of the first parse error of a file, by what the package knows of that file.
+fn lint_project_parse_code(parsed: i64) -> i64 {
+    if parsed == 2 {
+        return 1108;
+    }
+    if parsed == 5 {
+        return 1105;
+    }
+    if parsed == 6 {
+        return 1103;
+    }
+    1001
+}
+
+// The refusal of an imported file that does not parse, as the compiler says it: behind the name of
+// the file stand the line, the column, the code and the text of its first error.
+fn lint_project_cause(mo: i64, er: i64, text: i64) -> i64 {
+    let end: i64 = lint_path_find(text, 0, " does not parse: ");
+    if end < 0 {
+        return text;
+    }
+    let said: i64 = lint_path_from(lint_path_at(text), end + 15);
+    lint_text(said, " (line ");
+    lint_num(said, mo_er_line(mo, er));
+    lint_text(said, ", column ");
+    lint_num(said, mo_er_column(mo, er));
+    lint_text(said, ": error[parse][E");
+    lint_num(said, lint_project_parse_code(mo_parsed(mo, mo_er_module(er))));
+    lint_text(said, "]: ");
+    lint_add_bytes(said, lint_path_at(text) + end + 17, lint_len(text) - end - 17);
+    lint_text(said, ")");
+    said
+}
+
 // The text of an error in the words of the compiler. Of two refusals the package says more, before
 // one of a dependency it says the place, and it does not sort the imports of a file with no project.
 fn lint_project_words(mo: i64, er: i64) -> i64 {
     let c: i64 = mo_er_code(er);
     let text: i64 = lint_project_copy(mo, mo_er_text(er));
     if mo_name_is(mo, c, "scope::imported_file_does_not_parse") == 1 {
-        return lint_say_cut(text, " does not parse", 15);
+        return lint_project_cause(mo, er, text);
     }
     if mo_name_is(mo, c, "scope::duplicate_module_path") == 1 {
         return lint_say_cut(text, ": `", 0);

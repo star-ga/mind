@@ -1,0 +1,201 @@
+// tools/mic3_classify/m3c_const.mind — which value ids are provably one
+// constant, in one scope.
+//
+// A scope is the top level or the body of one function: each numbers its ids
+// for itself. An id is provable when every definition of it in the scope is a
+// ConstI64 with one and the same value. A parameter, a merge or exit id, any
+// other result and a second value make it not provable. The whole scope counts,
+// also what comes after the use.
+//
+// A While names the value of a variable inside its body by the id that the
+// variable starts with. Such an id is provable for the reads of a descriptor, as
+// in the host; m3c_zero asks for more.
+//
+// An entry is 8 * scope + bits: 1 poisoned, 2 a While starts with it, 4 defined
+// as the constant. A new scope has another number, so it starts with nothing. An entry of another scope that is written over goes on the undo
+// list, and comes back when the inner function ends. A record is read once for
+// its own scope, at any nesting depth.
+
+import m3r_mem;
+import m3r_shape;
+import m3r_scope;
+import m3c_marks;
+
+// An undo entry: [slot | entry | constant | next].
+fn m3c_save(w: i64, slot: i64) -> i64 {
+    let mut e: i64 = m3r_g(w, 13);
+    if e == 0 {
+        e = m3r_cells(m3r_g(w, 0), 4);
+    } else {
+        m3r_s(w, 13, m3r_g(e, 3))
+    }
+    m3r_s(e, 0, slot);
+    m3r_s(e, 1, m3r_g(m3r_g(w, 7), slot));
+    m3r_s(e, 2, m3r_g(m3r_g(w, 8), slot));
+    m3r_s(e, 3, m3r_g(w, 12));
+    return m3r_s(w, 12, e);
+}
+
+// The bits of an entry in this scope.
+fn m3c_bits(w: i64, slot: i64) -> i64 {
+    let entry: i64 = m3r_g(m3r_g(w, 7), slot);
+    if entry / 8 != m3r_g(w, 11) {
+        return 0;
+    }
+    return entry % 8;
+}
+
+fn m3c_write(w: i64, slot: i64, bits: i64, value: i64) -> i64 {
+    let old: i64 = m3r_g(m3r_g(w, 7), slot);
+    if old != 0 && old / 8 != m3r_g(w, 11) {
+        m3c_save(w, slot)
+    }
+    m3r_s(m3r_g(w, 7), slot, 8 * m3r_g(w, 11) + bits);
+    return m3r_s(m3r_g(w, 8), slot, value);
+}
+
+fn m3c_poison(w: i64, id: i64) -> i64 {
+    let slot: i64 = m3r_slot(m3r_g(w, 6), id);
+    return m3c_write(w, slot, m3c_bits(w, slot) | 1, 0);
+}
+
+fn m3c_starts(w: i64, id: i64) -> i64 {
+    let slot: i64 = m3r_slot(m3r_g(w, 6), id);
+    return m3c_write(w, slot, m3c_bits(w, slot) | 2, m3r_g(m3r_g(w, 8), slot));
+}
+
+fn m3c_define(w: i64, id: i64, value: i64) -> i64 {
+    let slot: i64 = m3r_slot(m3r_g(w, 6), id);
+    let bits: i64 = m3c_bits(w, slot);
+    if (bits & 1) != 0 {
+        return 0;
+    }
+    if (bits & 4) != 0 {
+        if m3r_g(m3r_g(w, 8), slot) == value {
+            return 0;
+        }
+        return m3c_poison(w, id);
+    }
+    return m3c_write(w, slot, bits | 4, value);
+}
+
+// Poison every id the record defines, the exit ids of a While and the merge
+// ids of an If included, and mark the ids that a While starts with.
+fn m3c_poison_all(w: i64, node: i64) -> i64 {
+    let op: i64 = m3r_op(node);
+    let d: i64 = m3r_dst_field(m3r_g(w, 0), op);
+    if d >= 0 {
+        m3c_poison(w, m3r_fa(node, d))
+    }
+    let mut field: i64 = 0 - 1;
+    let mut width: i64 = 1;
+    if op == 27 {
+        field = 5;
+        let mut k: i64 = 0;
+        while k < m3r_fb(node, 4) {
+            m3c_starts(w, m3r_g(m3r_fa(node, 4), k));
+            k = k + 1;
+        }
+    }
+    if op == 28 {
+        field = 8;
+        width = 4;
+    }
+    if field < 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < m3r_fb(node, field) {
+        m3c_poison(w, m3r_g(m3r_fa(node, field), width * i));
+        i = i + 1;
+    }
+    return 0;
+}
+
+// The definitions of one stream and of the streams of the same scope in it.
+fn m3c_collect(w: i64, stream: i64) -> i64 {
+    let c: i64 = m3r_g(w, 0);
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        if op == 1 {
+            m3c_define(w, m3r_fa(node, 0), m3r_fa(node, 1))
+        } else {
+            m3c_poison_all(w, node)
+        }
+        // A function in this stream is a scope of its own.
+        if op != 21 {
+            let mut i: i64 = m3c_inner(c, op, 0);
+            while i >= 0 {
+                m3c_collect(w, m3r_fa(node, i));
+                i = m3c_inner(c, op, i + 1);
+            }
+        }
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+// Tables for the ids of the module, when a call needs them: the two that the
+// new id record of m3r_scope_new holds, all zero, which nothing else uses.
+pub fn m3c_const_new(w: i64) -> i64 {
+    if m3r_g(w, 4) == 0 {
+        return 0;
+    }
+    m3r_s(w, 7, m3r_g(m3r_g(w, 6), 1));
+    m3r_s(w, 8, m3r_g(m3r_g(w, 6), 5));
+    return 1;
+}
+
+// Start the scope of a stream; `fn_node` is its function, or 0. Returns the
+// scope it interrupts, for m3c_const_leave.
+pub fn m3c_const_enter(w: i64, stream: i64, fn_node: i64) -> i64 {
+    let outer: i64 = m3r_g(w, 11);
+    if m3r_g(w, 7) == 0 {
+        return outer;
+    }
+    m3r_s(w, 10, m3r_g(w, 10) + 1);
+    m3r_s(w, 11, m3r_g(w, 10));
+    if fn_node != 0 {
+        let mut i: i64 = 0;
+        while i < m3r_fb(fn_node, 1) {
+            m3c_poison(w, m3r_g(m3r_fa(fn_node, 1), 2 * i + 1));
+            i = i + 1;
+        }
+    }
+    m3c_collect(w, stream);
+    return outer;
+}
+
+// End the scope: bring back the entries above `mark`, the undo list at entry.
+pub fn m3c_const_leave(w: i64, outer: i64, mark: i64) -> i64 {
+    while m3r_g(w, 12) != mark {
+        let e: i64 = m3r_g(w, 12);
+        let slot: i64 = m3r_g(e, 0);
+        m3r_s(m3r_g(w, 7), slot, m3r_g(e, 1));
+        m3r_s(m3r_g(w, 8), slot, m3r_g(e, 2));
+        m3r_s(w, 12, m3r_g(e, 3));
+        m3r_s(e, 3, m3r_g(w, 13));
+        m3r_s(w, 13, e)
+    }
+    return m3r_s(w, 11, outer);
+}
+
+// 1 when the id is provably a constant of the scope; cell 18 then holds it.
+pub fn m3c_proven(w: i64, id: i64) -> i64 {
+    let slot: i64 = m3r_slot(m3r_g(w, 6), id);
+    if (m3c_bits(w, slot) & 5) != 4 {
+        return 0;
+    }
+    m3r_s(w, 18, m3r_g(m3r_g(w, 8), slot));
+    return 1;
+}
+
+// 1 when the id is the constant 0 wherever the scope uses it.
+pub fn m3c_zero(w: i64, id: i64) -> i64 {
+    let slot: i64 = m3r_slot(m3r_g(w, 6), id);
+    if (m3c_bits(w, slot) & 7) == 4 && m3r_g(m3r_g(w, 8), slot) == 0 {
+        return 1;
+    }
+    return 0;
+}

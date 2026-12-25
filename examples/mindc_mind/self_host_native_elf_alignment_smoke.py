@@ -54,7 +54,7 @@ FIXTURES = [
                   "fn main() -> i64 {\n    return fib(7);\n}\n", 13),
 ]
 
-_ELF_CODE_START = 0x120  # 64-byte ehdr + 4 * 56-byte phdrs.
+_ELF_CODE_START = 0x158  # 64-byte ehdr + 5 * 56-byte phdrs (4 + PT_GNU_STACK).
 
 
 def mind_elf(lib, src: bytes) -> bytes:

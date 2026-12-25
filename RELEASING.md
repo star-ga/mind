@@ -1,6 +1,6 @@
 # Release checklist (as of v0.2.1)
 - [x] CI green on all repos
-- [x] Tags pushed for mind, mind-runtime, mind-spec
+- [x] Tags pushed for mind, the commercial MIND runtime, mind-spec
 - [x] Docs published via GitHub Pages
 - [x] License and advisory checks clean
 - [x] Main branches protected and signed

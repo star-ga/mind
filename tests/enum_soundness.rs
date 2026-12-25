@@ -9,8 +9,8 @@
 //! heap-record handle (an i64 address), so `divide(5, 0)` returning `Res::Err(0)`
 //! leaked a raw pointer as the result. The type-checker has no
 //! declared-return-vs-body unification, so it compiled and ran wrong. The
-//! `abi_gate` fail-closed gate now flags this on the emit path (loud file:line
-//! error, no `.so`). It is inert for any module with no `enum` declaration, so
+//! `abi_gate` fail-closed gate flags this on the emit path (loud file:line
+//! error, no `.so`), and the check refuses it before (E2001). It is inert for any module with no `enum` declaration, so
 //! the keystone (0 enums) stays byte-identical.
 //!
 //! Gate: `cargo test --features "std-surface cross-module-imports"
@@ -22,16 +22,12 @@ use libmind::pipeline::{CompileOptions, compile_source_with_name};
 
 const CODE: &str = "lower::enum_handle_in_scalar_return";
 
-/// The source must compile + type-check, then be recorded as a runnable blocker
-/// (a loud `--emit-shared` error) for returning an enum handle as a bare scalar.
+/// The check refuses an enum handle that is returned as a bare scalar: an enum is no number
+/// (E2001). The blocker `CODE` stays behind it, for a module that no check has seen.
 fn rejects(src: &str) {
-    let p = compile_source_with_name(src, None, &CompileOptions::default())
-        .unwrap_or_else(|e| panic!("should parse + type-check, got {e:?}\nsrc:\n{src}"));
-    assert!(
-        p.runnable_blockers.iter().any(|d| d.code == CODE),
-        "expected `{CODE}` blocker, got: {:?}\nsrc:\n{src}",
-        p.runnable_blockers
-    );
+    let refused = compile_source_with_name(src, None, &CompileOptions::default());
+    let error = format!("{:?}", refused.err().expect(src));
+    assert!(error.contains("E2001"), "{error}\nsrc:\n{src}");
 }
 
 /// The source must compile with NO enum-handle-return blocker (a legitimate
@@ -56,6 +52,20 @@ fn enum_handle_in_scalar_return_is_gated() {
     // Tail-position enum ctor on one branch, scalar on the other, declared -> i64.
     rejects(
         "enum Res { Ok(i64), Err(i64) }\npub fn g(x: i64) -> i64 { if x > 0 { Res::Ok(x) } else { x } }",
+    );
+    // The same in an `else if`, an arm of a `match` and behind a `let`.
+    for body in [
+        "if x > 0 { x } else if x < 0 { Res::Err(x) } else { 0 }",
+        "match x { 0 => x, _ => Res::Ok(x), }",
+        "if x > 0 { let y = x; Res::Ok(y) } else { x }",
+    ] {
+        rejects(&format!(
+            "enum Res {{ Ok(i64), Err(i64) }}\npub fn g(x: i64) -> i64 {{ {body} }}"
+        ));
+    }
+    // A last `if` that is a statement of a unit function gives nothing to check.
+    accepts(
+        "enum Res { Ok(i64), Err(i64) }\nfn f(r: Res) {}\npub fn g(x: i64) { if x > 0 { f(Res::Ok(x)) } else { f(Res::Err(x)) } }",
     );
 }
 

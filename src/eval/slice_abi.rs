@@ -9,9 +9,17 @@ use crate::ast::TypeAnn;
 /// `array<T>` is the public std.vec heap record. Slice parameters carry that
 /// same handle, while distinct sentinels keep borrowed capabilities visible to
 /// lowering so a slice cannot inherit ownership operations such as `push`.
-pub(crate) const ARRAY_VEC_SENTINEL: &str = "vec";
-pub(crate) const SLICE_VEC_SENTINEL: &str = "slice";
-pub(crate) const MUT_SLICE_VEC_SENTINEL: &str = "slice_mut";
+///
+/// `struct_env` also holds the names of the program's structs, so every mark begins
+/// with `#`: no source name holds it, and a `struct slice` stays that struct.
+pub(crate) const ARRAY_VEC_SENTINEL: &str = "#vec";
+pub(crate) const SLICE_VEC_SENTINEL: &str = "#slice";
+pub(crate) const MUT_SLICE_VEC_SENTINEL: &str = "#slice_mut";
+
+/// The word of a mark, for the function name `{word}_{method}`; a name is unchanged.
+pub(crate) fn unmarked(owner: &str) -> &str {
+    owner.strip_prefix('#').unwrap_or(owner)
+}
 
 pub(crate) fn vec_param_sentinel(ty: &TypeAnn) -> Option<&'static str> {
     match ty {

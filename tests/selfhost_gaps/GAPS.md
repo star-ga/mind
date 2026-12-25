@@ -305,12 +305,15 @@ compare.
 Added byte-exact (they close a zero-fixture kind and ratchet the floor 143 → 145):
 `use_item_1.mind` (`ast_use`), `while_counter_1.mind` (`ast_while`).
 
+Moved from `never_wrong/` to the byte-exact corpus, because the self-host lexer
+reads a `0x`, `0o` or `0b` literal as one number with its value (floor 150 -> 160
+with the fixtures that were byte-exact before): `hex_lit_return_1`,
+`hex_lit_mask_1`, `oct_lit_return_1`, `bin_lit_return_1`. The native lane gives
+the same values (`examples/mindc_mind/testdata/native_numbers/ROWS.tsv`).
+
 Added to `never_wrong/` — the driver REFUSES these today (0 B), which is safe;
 they are pinned so a future "support" that emits the wrong bytes goes red:
-`hex_lit_return_1`, `hex_lit_mask_1`, `oct_lit_return_1`, `bin_lit_return_1`
-(non-decimal integer literals — the mic@3 emitter refuses them here; the
-separate finding that the EXECUTION path compiles them as 0 is about the native
-backend, not these bytes), `addr_of_local_1` (`ast_addr_of`),
+`addr_of_local_1` (`ast_addr_of`),
 `index_assign_1` (`ast_index_assign`), `field_assign_1` (`ast_field_assign`),
 `method_call_1` (`ast_method`).
 

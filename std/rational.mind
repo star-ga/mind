@@ -113,14 +113,12 @@ pub fn rat_cmp(a: Rat, b: Rat) -> i64 {
     order
 }
 
-// Give a text back; its bytes only when they are not the ones at `kept`.
+// Give the text of a slice back: its own bytes and its record.
 // After this call the value must not be used; a second call is a fault of
 // the caller.
 #[raw_memory(sealed)]
-fn ratp_drop_text(s: String, kept: i64) -> i64 {
-    if s.addr != kept {
-        __mind_free(s.addr)
-    }
+fn ratp_drop_text(s: String) -> i64 {
+    __mind_free(s.addr);
     __mind_free(s as i64)
 }
 
@@ -158,7 +156,7 @@ fn ratp_parse_den(s: String, slash: i64, n: i64) -> BigParse {
     }
     let tail: String = string_slice(s, from, n);
     let q: BigParse = big_parse(tail);
-    ratp_drop_text(tail, tail.addr);
+    ratp_drop_text(tail);
     q
 }
 
@@ -168,7 +166,7 @@ pub fn rat_parse(s: String) -> RatParse {
     let slash: i64 = ratp_slash(s);
     let head: String = string_slice(s, 0, slash);
     let p: BigParse = big_parse(head);
-    ratp_drop_text(head, head.addr);
+    ratp_drop_text(head);
     let q: BigParse = ratp_parse_den(s, slash, n);
     let mut out: RatParse = ratp_refused();
     if p.ok == 1 && q.ok == 1 && q.value.sign != 0 {
@@ -188,10 +186,8 @@ pub fn rat_to_string(a: Rat) -> String {
         return num;
     }
     let den: String = big_to_string(a.den);
-    let head: String = string_push_str(num, "/");
-    let out: String = string_push_str(head, den);
+    string_push_str(num, "/");
+    string_push_str(num, den);
     big_text_free(den);
-    ratp_drop_text(num, head.addr);
-    ratp_drop_text(head, out.addr);
-    out
+    num
 }

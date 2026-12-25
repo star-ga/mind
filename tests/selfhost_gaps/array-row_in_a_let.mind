@@ -1,0 +1,5 @@
+fn f(a: i64) -> i64 {
+    let m = [[1, a], [3, 4]];
+    let r = m[1];
+    return r[0];
+}

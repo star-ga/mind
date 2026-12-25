@@ -16,12 +16,16 @@ network-on-chip cost.
 
 ## Usage
 
-Annotate expert functions with `[reap_threshold(t)]` where `t ∈ [0.0, 1.0)`:
+Annotate expert functions with `#[reap_threshold(t)]` where `t ∈ [0.0, 1.0)`:
 
-```
-[reap_threshold(0.5)]
-fn expert_7(x: tensor<f32[1024]>) -> tensor<f32[1024]> {
-    return matmul(x, W7);
+```mind
+#[reap_threshold(0.5)]
+fn expert_7(x: i32) -> i32 {
+    return x;
+}
+
+fn router() -> i32 {
+    return expert_7(1);
 }
 ```
 
@@ -52,10 +56,10 @@ Thresholds must be in `[0.0, 1.0)`.  A value of `1.0` or above is silently
 treated as absent (no annotation).
 
 ```
-[reap_threshold(0.0)]   // valid — always a REAP candidate
-[reap_threshold(0.5)]   // valid — typical 50% sparsity target
-[reap_threshold(0.9)]   // valid — aggressive pruning threshold
-[reap_threshold(1.0)]   // ignored — treated as no annotation
+#[reap_threshold(0.0)]   // valid — always a REAP candidate
+#[reap_threshold(0.5)]   // valid — typical 50% sparsity target
+#[reap_threshold(0.9)]   // valid — aggressive pruning threshold
+#[reap_threshold(1.0)]   // ignored — treated as no annotation
 ```
 
 ## Feature Gating

@@ -1,0 +1,10 @@
+[package]
+name = "three_way"
+version = "0.1.0"
+authors = ["STARGA Inc."]
+license = "Apache-2.0"
+description = "Three-way check: one table of programs, the same answers from the interpreter, the native back end and the MLIR back end"
+
+[build]
+target = "cpu"
+entry = "main.mind"

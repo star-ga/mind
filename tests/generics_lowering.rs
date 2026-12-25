@@ -125,10 +125,19 @@ fn generic_call_resolves_every_well_typed_scalar_arg_shape() {
 #[cfg(feature = "std-surface")]
 #[test]
 fn generic_call_genuinely_unresolvable_fails_closed() {
-    // The fail-closed net still fires (correctly) when the argument's concrete
-    // scalar type genuinely cannot be inferred — a non-scalar (struct) local —
-    // so a broken `.so` is never written. Loud blocker, not a silent miscompile.
+    // The fail-closed net still fires (correctly) when no instance is sound: a generic body
+    // that does more than move a record could work on its address. So a broken `.so` is
+    // never written. Loud blocker, not a silent miscompile.
     fails_closed(
-        "struct P { x: i64 }\nfn id<T>(x: T) -> T { x }\nfn f() -> i64 { let p = P { x: 1 }\n let q = id(p)\n 0 }",
+        "struct P { x: i64 }\nfn id<T>(x: T) -> i64 { 1 }\nfn f() -> i64 { let p = P { x: 1 }\n let q = id(p)\n 0 }",
+    );
+}
+
+#[cfg(feature = "std-surface")]
+#[test]
+fn a_generic_that_only_moves_its_argument_takes_a_record() {
+    resolves(
+        "struct P { x: i64 }\nfn id<T>(x: T) -> T { x }\nfn f() -> i64 { let p = P { x: 1 }\n let q = id(p)\n q.x }",
+        "P",
     );
 }

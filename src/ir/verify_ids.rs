@@ -35,7 +35,7 @@ pub(super) struct ValueIdSet {
     words: Vec<u64>,
     /// Indices of the `words` that hold at least one id, in first-set order, so
     /// an ordered copy costs O(ids) — not O(bitmap) for one id near the limit.
-    #[cfg(any(test, feature = "std-surface"))]
+    #[cfg(test)]
     occupied: Vec<usize>,
     spill: BTreeSet<ValueId>,
 }
@@ -47,7 +47,7 @@ impl ValueIdSet {
         Self {
             inline: [0; INLINE_IDS / 64],
             words: Vec::with_capacity(heap_ids.div_ceil(64)),
-            #[cfg(any(test, feature = "std-surface"))]
+            #[cfg(test)]
             occupied: Vec::new(),
             spill: BTreeSet::new(),
         }
@@ -82,7 +82,7 @@ impl ValueIdSet {
             if slot >= self.words.len() {
                 self.words.resize(slot + 1, 0);
             }
-            #[cfg(any(test, feature = "std-surface"))]
+            #[cfg(test)]
             if self.words[slot] == 0 {
                 self.occupied.push(slot);
             }
@@ -93,9 +93,9 @@ impl ValueIdSet {
         absent
     }
 
-    /// The ids as an ordered set: the seed the nested-region validators thread
-    /// through a top-level `While` / `If` / `Region` (a copy, as before).
-    #[cfg(any(test, feature = "std-surface"))]
+    /// The ids as an ordered set (test oracle; the verifiers layer a `Scope`
+    /// over this set instead of copying it).
+    #[cfg(test)]
     pub(super) fn to_btree_set(&self) -> BTreeSet<ValueId> {
         let mut ids = Vec::new();
         // Inline word `i` holds ids from `64 * i`; heap word `slot` continues

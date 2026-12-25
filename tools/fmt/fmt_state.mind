@@ -10,7 +10,8 @@
 //     [80] first comment that is not written yet  [88] items of the module
 //     [96] line of the last offset  [104] the `// mind:` lines that the compiler reads in the
 //     source  [112] 1 while the output has only comments with no empty line  [120] 1 when the
-//     source has an import, -1 when that is not known yet
+//     source has an import, -1 when that is not known yet  [128] 1 when the next node is a
+//     statement: nothing reads its value. `emit` takes it
 
 import front_buf;
 import front_kinds;
@@ -24,7 +25,7 @@ import fmt_flat;
 import fmt_token;
 
 pub fn pr_new(m: i64) -> i64 {
-    let p: i64 = mem_zeroed(m, 128);
+    let p: i64 = mem_zeroed(m, 136);
     let r: i64 = reader_new(m);
     __mind_store_i64(p + 40, r);
     __mind_store_i64(p + 48, flat_new(m, r));

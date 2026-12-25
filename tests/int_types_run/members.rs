@@ -178,6 +178,40 @@ fn a_field_has_the_type_that_its_module_declares() {
     assert_both("owner_main", main, &[("lib_a", one)], 68);
 }
 
+/// Before, the value of `a.push(x)` had no type for `mindc test`: `a[1] > 5` compared as `i64`.
+#[test]
+fn a_push_gives_the_array_with_its_element_type() {
+    let big = "18446744073709551615";
+    let ask = "if a[1] > 5 { return 1; } return 2;";
+    let of = |bind: &str| format!("let a: array<u64> = [1]; {bind} {ask}");
+    let rows = [
+        ("push_control", of(&format!("a.push({big});")), 1),
+        ("push_same_name", of(&format!("let a = a.push({big});")), 1),
+        (
+            "push_assigned",
+            of(&format!("let mut b = a; b = b.push({big}); let a = b;")),
+            1,
+        ),
+        (
+            "push_u8",
+            "let a: array<u8> = [200]; let a = a.push(200); return ((a[0] + a[1]) / 3) as i64;"
+                .into(),
+            48,
+        ),
+        (
+            "push_i64",
+            "let a: array<i64> = [1]; let a = a.push(-1); if a[1] > 5 { return 1; } return 2;"
+                .into(),
+            2,
+        ),
+    ];
+    let rows: Vec<(&str, &str, &str, i64)> = rows
+        .iter()
+        .map(|(name, body, want)| (*name, "", body.as_str(), *want))
+        .collect();
+    both(&rows);
+}
+
 /// The lowering refuses a wrong number of arguments itself, for a caller that runs no check.
 #[test]
 fn the_lowering_refuses_a_wrong_number_of_arguments() {

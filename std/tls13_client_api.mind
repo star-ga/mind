@@ -718,15 +718,32 @@ pub fn tls13c_parse_certificate(state: i64, msg_addr: i64, msg_len: i64) -> i64 
 
 // Convert the already validated u32be serialized evidence/anchor buffer to
 // the x509_verify_server_chain i64 count + (relative offset, length) table ABI.
+//
+// `size` is the number of bytes at src. A count or a length that needs more
+// than `size` bytes gives 0, which x509_verify_server_chain refuses.
 pub fn tls13c_x509_blob(src: i64, size: i64) -> i64 {
+    if size < 4 {
+        return 0;
+    }
     let count: i64 = (tls13c_be16(src) << 16) | tls13c_be16(src + 2);
+    if count > (size - 4) / 4 {
+        return 0;
+    }
     let dst: i64 = __mind_alloc(8 + count * 16 + size);
     __mind_store_i64(dst, count);
     let mut rp: i64 = 4;
     let mut wp: i64 = 8 + count * 16;
     let mut i: i64 = 0;
     while i < count {
+        if rp > size - 4 {
+            __mind_free(dst);
+            return 0;
+        }
         let n: i64 = (tls13c_be16(src + rp) << 16) | tls13c_be16(src + rp + 2);
+        if n > size - 4 - rp {
+            __mind_free(dst);
+            return 0;
+        }
         __mind_store_i64(dst + 8 + i * 16, wp);
         __mind_store_i64(dst + 16 + i * 16, n);
         tls13c_copy(dst + wp, src + rp + 4, n);

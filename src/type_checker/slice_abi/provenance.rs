@@ -6,8 +6,8 @@
 
 use super::aliases::int_width_of_ann;
 use super::{
-    Env, HandleKind, call_signature, canonical, confident_scalar_class, declared_kind,
-    scalar_class_of_ann, value_contains_borrow,
+    Env, HandleKind, StructFieldTypes, call_signature, canonical, confident_scalar_class,
+    declared_kind, scalar_class_of_ann, value_contains_borrow,
 };
 use crate::ast::{BinOp, Literal, Node, TypeAnn};
 
@@ -179,59 +179,17 @@ pub(super) fn expr_type(node: &Node, env: &Env) -> Option<TypeAnn> {
     }
 }
 
-/// True only when a narrow integer destination and the right-hand side have a
-/// provably incompatible representation. Unknown expressions remain admitted:
-/// this guards against storing an opaque i64 handle's low byte without
-/// pretending that the loose type model can classify every expression.
-pub(super) fn narrow_integer_rejects_value(target: &TypeAnn, value: &Node, env: &Env) -> bool {
-    let narrow = matches!(target, TypeAnn::Named(name) if matches!(name.as_str(), "i8" | "u8" | "i16" | "u16"));
-    if !narrow {
-        return false;
-    }
-    if let Some(actual_class) = confident_scalar_class(value, &env.classes) {
-        return scalar_class_of_ann(target)
-            .is_some_and(|target_class| target_class != actual_class);
-    }
-    let Some(actual) = expr_type(value, env) else {
-        return matches!(
-            value,
-            Node::ArrayLit { .. }
-                | Node::Tuple { .. }
-                | Node::StructLit { .. }
-                | Node::MapLit { .. }
-                | Node::SetLit { .. }
-                | Node::Ref { .. }
-        );
-    };
-    if let Some(actual_class) = scalar_class_of_ann(&actual) {
-        return scalar_class_of_ann(target)
-            .is_some_and(|target_class| target_class != actual_class);
-    }
-    match actual {
-        TypeAnn::Named(name) => {
-            matches!(name.as_str(), "string" | "String")
-                || env
-                    .struct_fields
-                    .keys()
-                    .any(|(known_owner, _)| known_owner == &name)
-        }
-        TypeAnn::Generic { .. }
-        | TypeAnn::Array { .. }
-        | TypeAnn::Slice { .. }
-        | TypeAnn::Ref { .. }
-        | TypeAnn::Tuple { .. }
-        | TypeAnn::Tensor { .. }
-        | TypeAnn::DiffTensor { .. }
-        | TypeAnn::SparseTensor { .. }
-        | TypeAnn::RawPtr { .. }
-        | TypeAnn::FnPtr { .. } => true,
-        _ => false,
-    }
+pub(super) fn field_type(base: &Node, field: &str, env: &Env) -> Option<TypeAnn> {
+    declared_field(&env.struct_fields, &expr_type(base, env)?, field)
 }
 
-pub(super) fn field_type(base: &Node, field: &str, env: &Env) -> Option<TypeAnn> {
-    let base_ty = expr_type(base, env)?;
-    let struct_name = match &base_ty {
+/// The declared type of `field` of a struct or a reference to one, in the checked file's terms.
+pub(crate) fn declared_field(
+    fields: &StructFieldTypes,
+    base_ty: &TypeAnn,
+    field: &str,
+) -> Option<TypeAnn> {
+    let struct_name = match base_ty {
         TypeAnn::Named(name) => name.as_str(),
         TypeAnn::Ref { target, .. } => match target.as_ref() {
             TypeAnn::Named(name) => name.as_str(),
@@ -244,7 +202,7 @@ pub(super) fn field_type(base: &Node, field: &str, env: &Env) -> Option<TypeAnn>
         keys.push(format!("crate.{struct_name}"));
     }
     keys.into_iter().find_map(|key| {
-        let ty = env.struct_fields.get(&(key.clone(), field.to_string()))?;
+        let ty = fields.get(&(key.clone(), field.to_string()))?;
         Some(read_field_type(ty, &key))
     })
 }
@@ -422,6 +380,22 @@ pub(super) fn compatible_source(target: &HandleKind, value: &Node, env: &Env) ->
         || (matches!(target, HandleKind::Array(_))
             && !value_contains_borrow(value, env)
             && matches!(value, Node::Lit(Literal::Ident(_), _) | Node::Call { .. }))
+}
+
+/// [`compatible_source`] for an `if`, a `match`, a block or a region too: each way of it ends in
+/// such a source, or leaves the function.
+pub(super) fn every_way_compatible(target: &HandleKind, value: &Node, env: &Env) -> bool {
+    if compatible_source(target, value, env) {
+        return true;
+    }
+    let TailYield::Branches(ways) = tail_yield(value) else {
+        return false;
+    };
+    !value_contains_borrow(value, env)
+        && ways.iter().all(|way| {
+            way.iter().any(stmt_guarantees_return)
+                || (way.last()).is_some_and(|last| every_way_compatible(target, last, env))
+        })
 }
 
 /// Whether executing `node` necessarily leaves the function through an

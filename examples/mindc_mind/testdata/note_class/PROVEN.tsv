@@ -458,6 +458,7 @@ tests/mindfuzz_cross_substrate/staged/scalar_accum_step000.mind	a7b3cda04f56027c
 tests/mindfuzz_cross_substrate/staged/scalar_accum_step001.mind	9aad65215e267904
 tests/mindfuzz_cross_substrate/staged/scalar_arith_step000.mind	1cd7d3c47d2b8321
 tests/mindfuzz_cross_substrate/staged/scalar_arith_step001.mind	0eab46ad0d8975b2
+tests/selfhost_gaps/bin_lit_return_1.mind	88de8827853f4c06
 tests/selfhost_gaps/call-arg-nesting_5.mind	b386be43037509d1
 tests/selfhost_gaps/call-arg-nesting_6.mind	3fe1f208e9f6c33e
 tests/selfhost_gaps/call-arg-nesting_9.mind	5f7f3de2d79f1da6
@@ -466,6 +467,8 @@ tests/selfhost_gaps/discarded-stmt_1.mind	ef907a0cdbe7b988
 tests/selfhost_gaps/discarded-stmt_2.mind	3b338091704c7ea4
 tests/selfhost_gaps/discarded-stmt_5.mind	3ad61370197df83a
 tests/selfhost_gaps/for_nonliteral_end_1.mind	8a37d6ac24ac2466
+tests/selfhost_gaps/hex_lit_mask_1.mind	c0fab5d66ac21816
+tests/selfhost_gaps/hex_lit_return_1.mind	bb3bbef2d3db136d
 tests/selfhost_gaps/int_underscore_group_1.mind	733fe3511ab4010b
 tests/selfhost_gaps/int_underscore_million_1.mind	8ae50e9d1280eca6
 tests/selfhost_gaps/int_underscore_pair_1.mind	46d1a3377b246854
@@ -476,11 +479,8 @@ tests/selfhost_gaps/neg_lit_add_1.mind	efd23c10f20c49d3
 tests/selfhost_gaps/neg_lit_div_1.mind	661cbbc9febd0e46
 tests/selfhost_gaps/neg_lit_lone_1.mind	8eed4b9980857643
 tests/selfhost_gaps/neg_lit_paren_1.mind	1cc730e1f61bf46d
-tests/selfhost_gaps/never_wrong/bin_lit_return_1.mind	88de8827853f4c06
-tests/selfhost_gaps/never_wrong/hex_lit_mask_1.mind	c0fab5d66ac21816
-tests/selfhost_gaps/never_wrong/hex_lit_return_1.mind	bb3bbef2d3db136d
 tests/selfhost_gaps/never_wrong/neg_float_1.mind	aa0dcdd557a76e73
-tests/selfhost_gaps/never_wrong/oct_lit_return_1.mind	0621040eeb15c74a
+tests/selfhost_gaps/oct_lit_return_1.mind	0621040eeb15c74a
 tests/selfhost_gaps/operator-edges_4.mind	31f177b19dbd3d8c
 tests/selfhost_gaps/operator-edges_5.mind	8a97bcc3160b755f
 tests/selfhost_gaps/prec-add-bitand.mind	34098109ebb38749

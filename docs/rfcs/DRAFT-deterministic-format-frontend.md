@@ -425,7 +425,7 @@ Open-core ships only the **contract**: the `GPUBackend` trait
 (`allocate`/`run_op`/`synchronize`, `src/runtime/gpu.rs:15`), whose own doc
 states no concrete impl ships in this crate. The concrete kernel and the
 device runtime are **commercial-runtime work, tracked privately** — see the
-commercial runtime roadmap (`mind-runtime`). This RFC
+commercial runtime roadmap. This RFC
 does not cross that boundary.
 
 **Evidence-identity vs output-identity (do not conflate).** The mic@3 anchor
@@ -560,7 +560,7 @@ Idiom-B raw-bitmap) lines blessed on real aarch64 (Ampere Altra — the
 The GPU rung is filled behind the open-core `GPUBackend` contract
 (`src/runtime/gpu.rs:15`); the concrete kernel and device
 runtime are commercial-runtime work, tracked privately (see the commercial
-runtime roadmap, `mind-runtime`). *DESIGN-ONLY.*
+runtime roadmap). *DESIGN-ONLY.*
 
 > deferred: Phases 0.5–7 are DESIGN ONLY in this draft. Only Phase 0 is
 > claimed runnable-today (pure reuse of shipped machinery, concrete

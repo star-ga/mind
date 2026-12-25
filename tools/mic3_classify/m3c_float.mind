@@ -1,0 +1,167 @@
+// tools/mic3_classify/m3c_float.mind — the rules of fp_mode: which records can
+// give another float result on another machine.
+//
+// The element type of a value comes from its literal or, through the records
+// that keep it, from an operand. The host keeps one table for the whole module
+// in wire order and never clears it at a function, and so does this one: an id
+// that a function does not type has the type an earlier record gave that id.
+
+import m3r_mem;
+import m3r_shape;
+import m3r_scope;
+import m3c_names;
+import m3c_marks;
+
+pub fn m3c_float_new(w: i64) -> i64 {
+    if m3r_g(w, 5) == 0 {
+        return 0;
+    }
+    return m3r_s(w, 9, m3r_slots(m3r_g(w, 0), m3r_g(w, 6)));
+}
+
+// The dtype byte of a value id, or -1.
+fn m3c_dtype(w: i64, id: i64) -> i64 {
+    return m3r_g(m3r_g(w, 9), m3r_slot(m3r_g(w, 6), id)) - 1;
+}
+
+fn m3c_set_dtype(w: i64, id: i64, dtype: i64) -> i64 {
+    return m3r_s(m3r_g(w, 9), m3r_slot(m3r_g(w, 6), id), dtype + 1);
+}
+
+// `dst` takes the dtype of `src`. An unknown one changes nothing.
+fn m3c_take(w: i64, dst: i64, src: i64) -> i64 {
+    let dtype: i64 = m3c_dtype(w, src);
+    if dtype < 0 {
+        return 0;
+    }
+    m3c_set_dtype(w, dst, dtype);
+    return 1;
+}
+
+// The dtypes that a record states or keeps. A record that is not named here
+// leaves its result as it was.
+pub fn m3c_note_dtype(w: i64, node: i64) -> i64 {
+    if m3r_g(w, 9) == 0 {
+        return 0;
+    }
+    let op: i64 = m3r_op(node);
+    let dst: i64 = m3r_fa(node, 0);
+    if op == 1 {
+        return m3c_set_dtype(w, dst, 1);
+    }
+    if op == 2 {
+        return m3c_set_dtype(w, dst, 3);
+    }
+    if op == 3 || op == 42 {
+        return m3c_set_dtype(w, dst, m3r_fa(node, 1));
+    }
+    // Sum .. Transpose, Index, Slice, Gather and Relu keep the dtype of field 1.
+    if (op >= 5 && op <= 10) || (op >= 16 && op <= 18) || op == 38 {
+        return m3c_take(w, dst, m3r_fa(node, 1));
+    }
+    // ReluGrad has the gradient first and its source second.
+    if op == 39 {
+        return m3c_take(w, dst, m3r_fa(node, 2));
+    }
+    // The first operand with a dtype gives it.
+    if op == 4 {
+        if m3c_take(w, dst, m3r_fa(node, 2)) == 0 {
+            m3c_take(w, dst, m3r_fa(node, 3))
+        }
+        return 0;
+    }
+    if op == 11 || op == 12 {
+        if m3c_take(w, dst, m3r_fa(node, 1)) == 0 {
+            m3c_take(w, dst, m3r_fa(node, 2))
+        }
+        return 0;
+    }
+    if op == 22 {
+        let facts: i64 = m3c_facts(w, m3r_fa(node, 1));
+        if (facts & m3c_qualified()) != 0 {
+            return 0;
+        }
+        if (facts & m3c_gives_f32()) != 0 {
+            m3c_set_dtype(w, dst, 2)
+        }
+        if (facts & m3c_gives_f64()) != 0 {
+            m3c_set_dtype(w, dst, 3)
+        }
+    }
+    return 0;
+}
+
+// 1 for f32, f64, bf16 and f16. The others are i32, i64 and q16, whose sums do
+// not depend on the order.
+fn m3c_is_float(dtype: i64) -> i64 {
+    if dtype >= 2 && dtype <= 5 {
+        return 1;
+    }
+    return 0;
+}
+
+// Cells 18 and 19 say what a rule saw: a dtype (-1: unknown) and a value id.
+fn m3c_saw(w: i64, dtype: i64, id: i64, rule: i64) -> i64 {
+    m3r_s(w, 18, dtype);
+    m3r_s(w, 19, id);
+    return rule;
+}
+
+// Rules 4 .. 7: a sum over floats, or over a dtype that nothing states.
+fn m3c_sum_rule(w: i64, node: i64) -> i64 {
+    let op: i64 = m3r_op(node);
+    let a: i64 = m3r_fa(node, 1);
+    let first: i64 = m3c_dtype(w, a);
+    if op == 5 || op == 6 {
+        if m3c_is_float(first) == 1 {
+            return m3c_saw(w, first, a, 4);
+        }
+        if first < 0 {
+            return m3c_saw(w, first, a, 5);
+        }
+        return 0;
+    }
+    let b: i64 = m3r_fa(node, 2);
+    let second: i64 = m3c_dtype(w, b);
+    if m3c_is_float(first) == 1 {
+        return m3c_saw(w, first, a, 6);
+    }
+    if m3c_is_float(second) == 1 {
+        return m3c_saw(w, second, b, 6);
+    }
+    // One operand of an integer dtype is enough: both have the same.
+    if first < 0 && second < 0 {
+        return m3c_saw(w, first, a, 7);
+    }
+    return 0;
+}
+
+// The rule that makes the record not strict, or 0 (named in m3c_say.mind).
+// m3c_note_dtype comes first.
+pub fn m3c_float_rule(w: i64, node: i64) -> i64 {
+    let op: i64 = m3r_op(node);
+    if op == 22 {
+        let marks: i64 = m3c_mark_of(w, m3r_fa(node, 1));
+        if (marks & m3c_float_extern()) != 0 {
+            return m3c_saw(w, 0 - 1, 0, 1);
+        }
+        if (marks & m3c_by_address()) != 0 {
+            return m3c_saw(w, 0 - 1, 0, 2);
+        }
+        // The whole name must match: `m.sin` is another function.
+        if (m3c_facts(w, m3r_fa(node, 1)) & (m3c_loose() | m3c_qualified())) == m3c_loose() {
+            return m3c_saw(w, 0 - 1, 0, 3);
+        }
+        return 0;
+    }
+    if m3c_adds_up(op) == 1 {
+        return m3c_sum_rule(w, node);
+    }
+    if op == 30 {
+        return m3c_saw(w, 0 - 1, m3r_fa(node, 0), 8);
+    }
+    if op == 31 {
+        return m3c_saw(w, 0 - 1, m3r_fa(node, 0), 9);
+    }
+    return 0;
+}

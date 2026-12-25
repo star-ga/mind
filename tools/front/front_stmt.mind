@@ -6,6 +6,7 @@
 
 import front_kinds;
 import front_words;
+import front_names;
 import front_state;
 import front_nodes;
 import front_scan;
@@ -107,18 +108,29 @@ pub fn parse_body(st: i64) -> i64 {
     body_rest(st)
 }
 
-// The body of a function with the result type `result`. `?` in it needs Result or Option.
-pub fn parse_fn_body(st: i64, result: i64) -> i64 {
-    let mut family: i64 = 0;
-    if result > 0 && node_is(st, result, tk_generic()) == 1 {
-        let name: i64 = node_a(st, result);
+// 1 for `Result`, 2 for `Option`, also behind a type alias, and 0 for each other type.
+pub fn try_family(st: i64, t: i64) -> i64 {
+    if t <= 0 {
+        return 0;
+    }
+    if node_is(st, t, tk_generic()) == 1 {
+        let name: i64 = node_a(st, t);
         if name - w_result() == 0 {
-            family = 1;
+            return 1;
         }
         if name - w_option() == 0 {
-            family = 2;
+            return 2;
         }
     }
+    if node_is(st, t, tk_named()) == 1 {
+        return (stab_marks(st_stab(st), node_a(st, t)) >> 5) & 3;
+    }
+    0
+}
+
+// The body of a function with the result type `result`. `?` in it needs Result or Option.
+pub fn parse_fn_body(st: i64, result: i64) -> i64 {
+    let family: i64 = try_family(st, result);
     let old: i64 = st_ret(st);
     st_set_ret(st, family);
     if expect_nested(st, 123) < 0 {
@@ -216,7 +228,10 @@ fn item(st: i64, w: i64, public: i64) -> i64 {
 // A value, `place = value` or `place += value`.
 fn value_statement(st: i64) -> i64 {
     let start: i64 = st_pos(st);
+    let outer: i64 = st_stmt(st);
+    st_set_stmt(st, start);
     let place: i64 = parse_expr(st);
+    st_set_stmt(st, outer);
     if place < 0 {
         return 0 - 1;
     }

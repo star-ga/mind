@@ -228,3 +228,110 @@ fn array_store_in_branch_runs_correctly() {
         5
     );
 }
+
+/// Two names for one array are two arrays: a store through one is never seen
+/// through the other, wherever the array came from (a parameter, an earlier
+/// `if`, a loop) and in whatever block the store stands. `main` gives the number
+/// of the first wrong row, 0 when all are right.
+const COPIES: &str = r#"
+fn in_if(a: [i64; 2], c: i64) -> i64 {
+    let mut w: [i64; 2] = a;
+    if c > 0 { w[0] = 5; }
+    return a[0] * 10 + w[0];
+}
+fn no_branch(a: [i64; 2]) -> i64 {
+    let mut w: [i64; 2] = a;
+    w[0] = 5;
+    return a[0] * 10 + w[0];
+}
+fn in_while(a: [i64; 2], n: i64) -> i64 {
+    let mut w: [i64; 2] = a;
+    let mut i: i64 = 0;
+    while i < n { w[i] = w[i] + 4; i = i + 1; }
+    return a[0] * 100 + w[0] * 10 + w[1];
+}
+fn each_turn(a: [i64; 2]) -> i64 {
+    let mut r: i64 = 0;
+    for j in 0..2 {
+        let mut w: [i64; 2] = a;
+        if j == 0 { w[0] = 5; }
+        r = r + w[0];
+    }
+    return r;
+}
+fn after_an_if(c: i64) -> i64 {
+    let mut q: [i64; 2] = [1, 2];
+    if c > 5 { q[0] = 7; }
+    let mut w: [i64; 2] = q;
+    if c > 0 { w[0] = 5; }
+    return q[0] * 10 + w[0];
+}
+fn before_the_turn(n: i64) -> i64 {
+    let mut w: [i64; 2] = [n, 2];
+    let mut s: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 3 {
+        let old: [i64; 2] = w;
+        if i < 2 { w[0] = w[0] + 1; }
+        s = s * 10 + old[0];
+        i = i + 1;
+    }
+    return s;
+}
+fn stores(a: [i64; 2], c: i64) -> i64 {
+    if c > 0 { a[0] = a[0] + 8; }
+    return a[0];
+}
+fn calls(q: [i64; 2], c: i64) -> i64 {
+    let mut t: i64 = 0;
+    if c > 0 { t = stores(q, c); }
+    return q[0] * 10 + t;
+}
+fn same(a: [i64; 2]) -> [i64; 2] { return a; }
+fn result() -> i64 {
+    let q: [i64; 2] = [1, 2];
+    let mut r: [i64; 2] = same(q);
+    r[0] = 5;
+    return q[0] * 10 + r[0];
+}
+fn literal() -> [i64; 2] { return [1, 2]; }
+fn written_result() -> i64 {
+    let mut a: [i64; 2] = literal();
+    for i in 0..2 { a[i] = 5; }
+    return a[0] * 10 + a[1];
+}
+fn kept_result() -> i64 {
+    let mut a: [i64; 2] = literal();
+    let b: [i64; 2] = literal();
+    for i in 0..2 { a[i] = 5; }
+    return a[0] * 1000 + a[1] * 100 + b[0] * 10 + b[1];
+}
+fn main() -> i64 {
+    let q: [i64; 2] = [1, 2];
+    if in_if(q, 1) != 15 { return 1; }
+    if no_branch(q) != 15 { return 2; }
+    if in_while(q, 2) != 156 { return 3; }
+    if each_turn(q) != 6 { return 4; }
+    if after_an_if(1) != 15 { return 5; }
+    if before_the_turn(1) != 123 { return 6; }
+    if calls(q, 1) != 19 { return 7; }
+    if result() != 15 { return 8; }
+    if q[0] != 1 { return 9; }
+    if written_result() != 55 { return 10; }
+    if kept_result() != 5512 { return 11; }
+    return 0;
+}
+"#;
+
+#[test]
+fn a_store_through_one_name_of_an_array_is_not_seen_through_another() {
+    let mindc = mindc_bin();
+    if !mindc.exists() {
+        crate::common::gate::skipped("array_store_run", "skip: release mindc not built");
+        return;
+    }
+    assert_eq!(build_and_run(&mindc, COPIES), 0, "number of the wrong row");
+    // The answer comes from the rows: with another right value the same program says so.
+    let other = COPIES.replace("in_if(q, 1) != 15", "in_if(q, 1) != 55");
+    assert_eq!(build_and_run(&mindc, &other), 1);
+}

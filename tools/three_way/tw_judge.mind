@@ -1,0 +1,189 @@
+// tools/three_way/tw_judge.mind — compares the three answers with the expected value.
+//
+// Part of the three-way check; main.mind is the entry.
+
+import tw_mem;
+import tw_table;
+import tw_value;
+
+fn tw_route_name(b: i64, route: i64) -> i64 {
+    if route == 0 {
+        return tw_put(b, "interpreter");
+    }
+    if route == 1 {
+        return tw_put(b, "native");
+    }
+    return tw_put(b, "mlir");
+}
+
+// 0 when the route gave the expected answer; 1 for another answer; 2 for none; 3 when the
+// compiler refused a right program and named the code or the rule. A refusal of that kind is no
+// wrong value, but it is counted and pinned. 4 when the command did not run to its end.
+pub fn tw_wrong(row: i64, route: i64) -> i64 {
+    let got: i64 = tw_w(row, 17 + route);
+    if got == 0 {
+        return 2;
+    }
+    if tw_starts(tw_w(got, 0), tw_w(got, 1), "NOT_RUN ") == 1 {
+        return 4;
+    }
+    let want: i64 = tw_w(row, 20 + route);
+    if tw_same(tw_w(got, 0), tw_w(got, 1), tw_w(want, 0), tw_w(want, 1)) == 1 {
+        return 0;
+    }
+    // A row that every route refuses with one code: the native lane may refuse it earlier.
+    if route == 1 && tw_starts(tw_w(want, 0), tw_w(want, 1), "refused E") == 1 {
+        if tw_starts(tw_w(got, 0), tw_w(got, 1), "refused lane.") == 1 {
+            return 3;
+        }
+    }
+    if tw_refused_on(row, route) == 0 {
+        if tw_starts(tw_w(got, 0), tw_w(got, 1), "refused ") == 1 {
+            if tw_name_ok(tw_w(got, 0) + 8, tw_w(got, 1) - 8) == 1 {
+                return 3;
+            }
+        }
+    }
+    return 1;
+}
+
+fn tw_report(row: i64, route: i64, word: String) -> i64 {
+    let b: i64 = tw_lit(word);
+    tw_add(b, tw_ca(row, 0), tw_cn(row, 0));
+    tw_put(b, " route=");
+    tw_route_name(b, route);
+    tw_put(b, " answer=");
+    let got: i64 = tw_w(row, 17 + route);
+    if got == 0 {
+        tw_put(b, "NONE")
+    } else {
+        tw_putb(b, got)
+    }
+    tw_put(b, " expect=");
+    tw_putb(b, tw_w(row, 20 + route));
+    tw_put(b, "\n");
+    tw_flush(b);
+    return tw_drop(b);
+}
+
+// The number of the bytes for the list of the refusals (row, route, code) and for the rows:
+// another list or another row, another number.
+fn tw_mix(sum: i64, a: i64, n: i64) -> i64 {
+    let mut v: i64 = sum;
+    let mut k: i64 = 0;
+    while k < n {
+        v = (v * 257 + tw_b(a, k) + 1) % 2147483647;
+        k = k + 1;
+    }
+    return v;
+}
+
+// The number of all rows: id, kind, items, body, type and expected value of each one, in order.
+pub fn tw_content(l: i64) -> i64 {
+    let mut sum: i64 = 0;
+    let mut r: i64 = 0;
+    while r < tw_w(l, 1) {
+        let mut c: i64 = 0;
+        while c < 6 {
+            // The length stands before the bytes, so that no byte can move to the next column.
+            let n: i64 = tw_cn(tw_row(l, r), c);
+            sum = tw_mix((sum * 257 + n + 1) % 2147483647, tw_ca(tw_row(l, r), c), n);
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    return sum;
+}
+
+// Prints every wrong answer and, when `list` is 1, every refusal that is pinned. The verdict
+// is a record: 0 wrong answers, 1 refusals, 2 the number of the list of refusals, 3 answers of
+// commands that did not run to their end.
+pub fn tw_judge(l: i64, list: i64) -> i64 {
+    let v: i64 = tw_words(4);
+    let mut rows: i64 = 0;
+    let mut r: i64 = 0;
+    while r < tw_w(l, 1) {
+        let row: i64 = tw_row(l, r);
+        let mut here: i64 = 0;
+        let mut route: i64 = 0;
+        while route < 3 {
+            let verdict: i64 = tw_wrong(row, route);
+            if verdict == 3 {
+                tw_sw(v, 1, tw_w(v, 1) + 1);
+                tw_sw(v, 2, tw_mix(tw_w(v, 2) + route, tw_ca(row, 0), tw_cn(row, 0)));
+                tw_sw(v, 2, tw_mix(tw_w(v, 2), tw_w(tw_w(row, 17 + route), 0), tw_w(tw_w(row, 17 + route), 1)));
+                if list == 1 {
+                    tw_report(row, route, "REFUSED ")
+                }
+            }
+            if verdict == 4 {
+                tw_sw(v, 3, tw_w(v, 3) + 1);
+                tw_report(row, route, "NOT_RUN ")
+            }
+            if verdict == 1 || verdict == 2 {
+                tw_report(row, route, "BAD ");
+                here = here + 1;
+            }
+            route = route + 1;
+        }
+        if here > 0 {
+            rows = rows + 1;
+        }
+        tw_sw(v, 0, tw_w(v, 0) + here);
+        r = r + 1;
+    }
+    tw_sayn("three_way: rows ", tw_w(l, 1));
+    tw_sayn("three_way: equal answers ", 3 * tw_w(l, 1) - tw_w(v, 0) - tw_w(v, 1) - tw_w(v, 3));
+    tw_sayn("three_way: refused by name ", tw_w(v, 1));
+    tw_sayn("three_way: number of the list of refusals ", tw_w(v, 2));
+    tw_sayn("three_way: answers not run ", tw_w(v, 3));
+    tw_sayn("three_way: wrong answers ", tw_w(v, 0));
+    tw_sayn("three_way: rows with a wrong answer ", rows);
+    return v;
+}
+
+// The judge must be able to fail: for each route the answer of a row is replaced by another
+// one, by none, and by a refusal without a code; each time the judge has to see it. Then the
+// expected value is replaced. Returns the number of faults that it did not see.
+pub fn tw_judge_check() -> i64 {
+    let row: i64 = tw_words(23);
+    // A row of the kind `value`.
+    tw_sw(row, 2, tw_w(tw_lit("value"), 0));
+    tw_sw(row, 3, 5);
+    let mut missed: i64 = 0;
+    let mut route: i64 = 0;
+    while route < 3 {
+        let mut k: i64 = 0;
+        while k < 3 {
+            tw_sw(row, 17 + k, tw_lit("41"));
+            k = k + 1;
+        }
+        tw_sw(row, 20 + route, tw_lit("41"));
+        missed = missed + tw_wrong(row, route);
+        tw_sw(row, 17 + route, tw_lit("42"));
+        missed = missed + tw_unseen(row, route, 1);
+        tw_sw(row, 17 + route, tw_lit("4"));
+        missed = missed + tw_unseen(row, route, 1);
+        tw_sw(row, 17 + route, 0);
+        missed = missed + tw_unseen(row, route, 2);
+        tw_sw(row, 17 + route, tw_lit("NOT_RUN 124"));
+        missed = missed + tw_unseen(row, route, 4);
+        tw_sw(row, 17 + route, tw_lit("refused without a code: 41"));
+        missed = missed + tw_unseen(row, route, 1);
+        tw_sw(row, 17 + route, tw_lit("refused E2003"));
+        missed = missed + tw_unseen(row, route, 3);
+        tw_sw(row, 17 + route, tw_lit("41"));
+        tw_sw(row, 20 + route, tw_lit("-41"));
+        missed = missed + tw_unseen(row, route, 1);
+        route = route + 1;
+    }
+    return missed;
+}
+
+// 1 when the judge does not give the verdict `want` for this route.
+fn tw_unseen(row: i64, route: i64, want: i64) -> i64 {
+    if tw_wrong(row, route) == want {
+        return 0;
+    }
+    return 1;
+}

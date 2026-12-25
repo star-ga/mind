@@ -58,9 +58,7 @@ impl Default for MlirExecConfig {
 /// current name, so a missing tool is reported under the name a user installs.
 #[cfg(feature = "mlir-exec")]
 pub fn runner_tool_name(mlir_opt: &Path) -> &'static str {
-    let version = std::process::Command::new(mlir_opt)
-        .arg("--version")
-        .output();
+    let version = crate::project::child_env::version_output(mlir_opt);
     let text = version.map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
     match text.ok().as_deref().and_then(llvm_major) {
         Some(major) if major < 20 => "mlir-cpu-runner",
@@ -104,7 +102,6 @@ pub fn exec_mlir_text(mlir: &str, cfg: &MlirExecConfig) -> Result<String, String
     use std::env;
     use std::io::Write;
     use std::process::Child;
-    use std::process::Command;
     use std::process::Stdio;
 
     use tempfile::NamedTempFile;
@@ -155,7 +152,7 @@ pub fn exec_mlir_text(mlir: &str, cfg: &MlirExecConfig) -> Result<String, String
     temp.write_all(mlir.as_bytes()).map_err(|e| e.to_string())?;
     let input_path = temp.path().to_path_buf();
 
-    let mut opt_cmd = Command::new(&mlir_opt);
+    let mut opt_cmd = crate::project::child_env::command(&mlir_opt);
     opt_cmd.arg(input_path);
     for pass in &cfg.opt_passes {
         if !pass.trim().is_empty() {
@@ -177,7 +174,7 @@ pub fn exec_mlir_text(mlir: &str, cfg: &MlirExecConfig) -> Result<String, String
     let optimized_mlir = String::from_utf8(opt_output.stdout.clone())
         .unwrap_or_else(|_| String::from_utf8_lossy(&opt_output.stdout).to_string());
 
-    let mut runner_cmd = Command::new(&mlir_cpu_runner);
+    let mut runner_cmd = crate::project::child_env::command(&mlir_cpu_runner);
     runner_cmd
         .arg("-O0")
         .arg("--entry-point-result=void")

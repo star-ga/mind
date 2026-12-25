@@ -270,3 +270,71 @@ bad.place.fn_not_called	REFUSED	fn f() -> i64 { return 0b2; } fn main() -> i64 {
 bad.place.parameter	REFUSED	fn f(1a: i64) -> i64 { return 1; } fn main() -> i64 { return 0; }
 bad.place.field	REFUSED	struct P { 1a: i64 } fn main() -> i64 { return 0; }
 bad.place.last	REFUSED	fn main() -> i64 { return 0; } 7x
+hex.digit_e	85	fn main() -> i64 { return 0x1e5 - 400; }
+mix.three_bases	26	fn main() -> i64 { return 0x10 + 0o10 + 0b10; }
+minus.sum	3	const K: i64 = -7; fn main() -> i64 { return K + 10; }
+minus.product	14	const K: i64 = -7; fn main() -> i64 { return K * -2; }
+minus.of_it	7	const K: i64 = -7; fn main() -> i64 { return -K; }
+minus.hex	31	const K: i64 = -0x1F; fn main() -> i64 { return 0 - K; }
+minus.oct	15	const K: i64 = -0o17; fn main() -> i64 { return 0 - K; }
+minus.bin	5	const K: i64 = -0b101; fn main() -> i64 { return 0 - K; }
+minus.sep	10	const K: i64 = -1_000; fn main() -> i64 { return 0 - K / 100; }
+minus.space	7	const K: i64 = - 7; fn main() -> i64 { return 0 - K; }
+minus.group	7	const K: i64 = ((-7)); fn main() -> i64 { return 0 - K; }
+minus.zero	0	const K: i64 = -0; fn main() -> i64 { return K; }
+minus.i64_least	7	const K: i64 = -9223372036854775808; fn main() -> i64 { if K == 0 - 9223372036854775807 - 1 { return 7; } return 3; }
+minus.i64_least_hex	7	const K: i64 = -0x8000000000000000; fn main() -> i64 { if K == 0 - 9223372036854775807 - 1 { return 7; } return 3; }
+minus.i32_least	7	const K: i32 = -2147483648; fn main() -> i64 { if (K as i64) == 0 - 2147483648 { return 7; } return 3; }
+minus.i16_least	128	const K: i16 = -32768; fn main() -> i64 { return 0 - (K as i64) / 256; }
+minus.i8_least	128	const K: i8 = -128; fn main() -> i64 { return 0 - (K as i64); }
+minus.i8_wraps	127	const K: i8 = -128; fn main() -> i64 { let x: i8 = K - 1; return x as i64; }
+minus.i32_half	3	const K: i32 = -7; fn main() -> i64 { let x: i32 = K / 2; return 0 - (x as i64); }
+minus.range	60	const K: i64 = -3; fn main() -> i64 { let mut s: i64 = 0; for i in K..3 { s = s + 10; } return s; }
+minus.own_range	37	const K: i64 = -7; fn main() -> i64 { let mut s: i64 = 30; for K in K..0 { s = s + 0; } return s - K; }
+minus.local	9	const K: i64 = -3; fn main() -> i64 { let K: i64 = 9; return K; }
+minus.arg	3	const K: i64 = -7; fn f(x: i64) -> i64 { return x + 10; } fn main() -> i64 { return f(K); }
+minus.below_i64	REFUSED	const K: i64 = -9223372036854775809; fn main() -> i64 { return K; }
+minus.below_i64_hex	REFUSED	const K: i64 = -0x8000000000000001; fn main() -> i64 { return K; }
+minus.below_i32	REFUSED	const K: i32 = -2147483649; fn main() -> i64 { return K as i64; }
+minus.below_i16	REFUSED	const K: i16 = -32769; fn main() -> i64 { return K as i64; }
+minus.below_i8	REFUSED	const K: i8 = -129; fn main() -> i64 { return K as i64; }
+minus.of_u8	REFUSED	const K: u8 = -1; fn main() -> i64 { return K as i64; }
+minus.of_u16	REFUSED	const K: u16 = -1; fn main() -> i64 { return K as i64; }
+minus.of_u32	REFUSED	const K: u32 = -1; fn main() -> i64 { return K as i64; }
+minus.open_group	REFUSED	const K: i64 = (-7; fn main() -> i64 { return K; }
+minus.bool	REFUSED	const K: bool = -1; fn main() -> i64 { if K { return 3; } return 4; }
+minus.expression	REFUSED	const K: i64 = -7 + 1; fn main() -> i64 { return K + 10; }
+address.literal_let	5	fn main() -> i64 { let x = 5; return (x as *const u8) as i64; }
+address.minus_let	4	fn main() -> i64 { let x = -5; return ((x as *const u8) as i64) + 9; }
+address.hex_let	31	fn main() -> i64 { let x = 0x1F; return (x as *const u8) as i64; }
+address.mut_let	7	fn main() -> i64 { let mut x = 5; x = 7; return (x as *mut u8) as i64; }
+address.sum_let	6	fn main() -> i64 { let x = 5 + 1; return (x as *const u8) as i64; }
+address.name_let	7	fn main() -> i64 { let x = 6; let y = x + 1; let z = y; return (z as *const u8) as i64; }
+address.cast_let	5	fn main() -> i64 { let x = 5 as i64; return (x as *const u8) as i64; }
+address.over_narrow	7	fn main() -> i64 { let x: i32 = 5; let x = 7; return (x as *const u8) as i64; }
+address.inner_let	5	fn main() -> i64 { let x = 5; if x == 5 { let x: i32 = 7; if x != 7 { return 1; } } return (x as *const u8) as i64; }
+address.element	2	fn main() -> i64 { let a = [1, 2, 3]; return (a[1] as *const u8) as i64; }
+address.element_typed	2	fn main() -> i64 { let a: [i64; 3] = [1, 2, 3]; return (a[1] as *const u8) as i64; }
+address.element_at	3	fn main() -> i64 { let i: i64 = 2; let a = [1, 2, 3]; return (a[i] as *const u8) as i64; }
+address.element_let	3	fn main() -> i64 { let a = [1, 2, 3]; let x = a[2]; return (x as *const u8) as i64; }
+address.element_literal	2	fn main() -> i64 { return ([1, 2, 3][1] as *const u8) as i64; }
+address.element_param	2	fn f(a: [i64; 3]) -> i64 { return (a[1] as *const u8) as i64; } fn main() -> i64 { let a: [i64; 3] = [1, 2, 3]; return f(a); }
+address.range	3	fn main() -> i64 { let mut r: i64 = 0; for i in 0..4 { r = (i as *const u8) as i64; } return r; }
+address.constant	5	const K: i64 = 5; fn main() -> i64 { let y = K; return (y as *const u8) as i64; }
+address.memory	77	fn main() -> i64 { let p = 4096; let q = __mind_alloc(8); __mind_store_i64(q, 77); if (p as *const u8) as i64 != 4096 { return 1; } return __mind_load_i64(q); }
+address.narrow_let	REFUSED	fn main() -> i64 { let x: i32 = 5; return (x as *const u8) as i64; }
+address.narrow_cast_let	REFUSED	fn main() -> i64 { let x = 5 as i32; return (x as *const u8) as i64; }
+address.narrow_name	REFUSED	fn main() -> i64 { let x: u8 = 5; let y = x; return (y as *const u8) as i64; }
+address.narrow_inner	REFUSED	fn main() -> i64 { let x = 5; if x == 5 { let x: i32 = 7; return (x as *const u8) as i64; } return 1; }
+address.narrow_element	REFUSED	fn main() -> i64 { let a: [u8; 3] = [1, 2, 3]; return (a[1] as *const u8) as i64; }
+address.narrow_element_i32	REFUSED	fn main() -> i64 { let a: [i32; 3] = [1, 2, 3]; return (a[1] as *const u8) as i64; }
+address.narrow_element_name	REFUSED	fn main() -> i64 { let q: i32 = 4; let a = [2, q]; return (a[0] as *const u8) as i64; }
+address.narrow_param	REFUSED	fn f(a: [u8; 3]) -> i64 { return (a[1] as *const u8) as i64; } fn main() -> i64 { let a: [u8; 3] = [1, 2, 3]; return f(a); }
+address.narrow_constant	REFUSED	const K: u8 = 5; fn main() -> i64 { let y = K; return (y as *const u8) as i64; }
+address.narrow_range	REFUSED	fn main() -> i64 { let n: i32 = 4; let mut r: i64 = 0; for i in 0..n { r = (i as *const u8) as i64; } return r; }
+address.truth	REFUSED	fn main() -> i64 { let x = true; return (x as *const u8) as i64; }
+address.truth_compare	REFUSED	fn main() -> i64 { let x = 5 < 6; return (x as *const u8) as i64; }
+address.truth_element	REFUSED	fn main() -> i64 { let a = [true, false]; return (a[0] as *const u8) as i64; }
+address.f64	REFUSED	fn main() -> i64 { let x = 5.0; return (x as *const u8) as i64; }
+address.array	REFUSED	fn main() -> i64 { let a = [1, 2, 3]; return (a as *const u8) as i64; }
+address.narrow_constant_element	REFUSED	const K: u8 = 5; fn main() -> i64 { let a = [2, K]; return (a[0] as *const u8) as i64; }

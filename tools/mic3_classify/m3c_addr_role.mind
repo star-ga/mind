@@ -1,0 +1,159 @@
+// tools/mic3_classify/m3c_addr_role.mind — what each callee that needs no body
+// does with its arguments and its result, for the address rule (m3c_addr.mind).
+//
+// A role is a word of letters. A first `A`: the result is an address. A first
+// `U`: the result comes from outside. Then one letter for each argument:
+//   s  it is seen                            x  nothing
+//   v  it is the result                      m  the result is made from it
+//   r  the memory at this place is seen      t  it is a text that is compared
+//   c  memory that is read and written       p  c and v
+//   l  the result is loaded from this place  L  the same, part of a cell
+//   k  the next argument is stored there     K  the same, part of a cell
+// A name that is not here is code that the module does not hold: also `byte` and
+// `sqrt`, which a module can import from another one under that name. The names
+// count as they are written, byte by byte, so a qualified one is never here.
+
+import m3r_mem;
+import m3r_say;
+import m3c_names;
+
+// The letters as one number: 1 in front, then one byte for each letter.
+fn m3c_role_word(word: String) -> i64 {
+    let mut v: i64 = 1;
+    let mut i: i64 = 0;
+    while i < word.len {
+        v = v * 256 + m3r_b(word.addr, i);
+        i = i + 1;
+    }
+    return v;
+}
+
+fn m3c_role_row(t: i64, word: String, names: String) -> i64 {
+    return m3c_add(t, m3c_role_word(word), names);
+}
+
+// Memory, addresses, text, files and conversions.
+fn m3c_role_plain(t: i64) -> i64 {
+    m3c_role_row(t, "As", "__mind_alloc __mind_alloc_checked __mind_calloc __mind_vec_zeroed");
+    m3c_role_row(t, "As", "__mind_gen_alloc __mind_argv");
+    m3c_role_row(t, "Avs", "__mind_realloc");
+    m3c_role_row(t, "Av", "__mind_gen_deref __mind_string_record");
+    m3c_role_row(t, "v", "__mind_region_track __mind_bits_to_f64 __mind_f64_to_bits __mind_conv_i64");
+    m3c_role_row(t, "v", "__mind_conv_u64");
+    m3c_role_row(t, "m", "__mind_conv_f32 __mind_conv_f64 __mind_conv_i8 __mind_conv_i16 __mind_conv_i32");
+    m3c_role_row(t, "m", "__mind_conv_u8 __mind_conv_u16 __mind_conv_u32");
+    m3c_role_row(t, "x", "__mind_free __mind_gen_free");
+    m3c_role_row(t, "", "__mind_argc __mind_region_enter __mind_region_exit");
+    m3c_role_row(t, "l", "__mind_load_i64");
+    m3c_role_row(t, "L", "__mind_load_i32 __mind_load_i16 __mind_load_i8");
+    m3c_role_row(t, "kx", "__mind_store_i64");
+    m3c_role_row(t, "Kx", "__mind_store_i32 __mind_store_i16 __mind_store_i8");
+    m3c_role_row(t, "ss", "__mind_oob_check");
+    m3c_role_row(t, "tss", "__mind_assert_fail");
+    m3c_role_row(t, "tt", "__mind_string_eq");
+    m3c_role_row(t, "r", "__mind_open");
+    m3c_role_row(t, "sxss", "__mind_read");
+    m3c_role_row(t, "Usrss", "__mind_write");
+    m3c_role_row(t, "rs", "__mind_nerve_rt_write_stdout __mind_nerve_rt_write_stderr");
+    m3c_role_row(t, "s", "__mind_nerve_rt_exit");
+    m3c_role_row(t, "Us", "printI64");
+    m3c_role_row(t, "Urs", "print_bytes");
+    m3c_role_row(t, "U", "printNewline");
+    return 0;
+}
+
+// Kernels over memory.
+fn m3c_role_kernels(t: i64) -> i64 {
+    m3c_role_row(t, "LLs", "__mind_blas_dot_f32 __mind_blas_dot_f32_v __mind_blas_dot_i16_v");
+    m3c_role_row(t, "LLs", "__mind_blas_dot_l1_f32 __mind_blas_dot_l1_f32_v __mind_blas_dot_l1_q16");
+    m3c_role_row(t, "LLs", "__mind_blas_dot_l1_q16_v __mind_blas_dot_linf_f32 __mind_blas_dot_linf_f32_v");
+    m3c_role_row(t, "LLs", "__mind_blas_dot_q16 __mind_blas_dot_q16_v");
+    m3c_role_row(t, "cccss", "__mind_blas_matmul_rmajor_f32 __mind_blas_matmul_rmajor_f32_v");
+    m3c_role_row(t, "cccss", "__mind_blas_matmul_rmajor_i16_v __mind_blas_matmul_rmajor_q16_v");
+    m3c_role_row(t, "cccss", "__mind_blas_gemv_q16_mt");
+    m3c_role_row(t, "cccsss", "__mind_blas_matmul_mm_i8_v __mind_blas_matmul_mm_i8_mt_v");
+    m3c_role_row(t, "cccsss", "__mind_blas_matmul_mm_q16_v __mind_blas_matmul_mm_q16_mt_v");
+    m3c_role_row(t, "cccsss", "__mind_group_acc32_i64");
+    m3c_role_row(t, "ccsss", "__mind_group_bank_i64");
+    m3c_role_row(t, "c", "__mind_group_accrows_i64");
+    m3c_role_row(t, "pc", "__mind_vpaddd_i32x8 __mind_vpsubd_i32x8 __mind_vpaddb_i8x32 __mind_vpaddq_i64x4");
+    m3c_role_row(t, "pc", "__mind_vpsubq_i64x4 __mind_vmovdqu_i32x8");
+    m3c_role_row(t, "pcc", "__mind_vpshufb_i8x32");
+    m3c_role_row(t, "scs", "__mind_ymm_vmovdqu_ld __mind_ymm_vmovdqu_st __mind_ymm_vpaddd_i32x8_m");
+    m3c_role_row(t, "scs", "__mind_ymm_vpsubd_i32x8_m __mind_ymm_vpaddb_i8x32_m __mind_ymm_vpaddq_i64x4_m");
+    m3c_role_row(t, "scs", "__mind_ymm_vpsubq_i64x4_m");
+    m3c_role_row(t, "sscs", "__mind_ymm_vpshufb_i8x32_m");
+    m3c_role_row(t, "sss", "__mind_ymm_vpaddd_i32x8_r __mind_ymm_vpsubd_i32x8_r __mind_ymm_vpaddb_i8x32_r");
+    m3c_role_row(t, "sss", "__mind_ymm_vpshufb_i8x32_r __mind_ymm_vpaddq_i64x4_r __mind_ymm_vpsubq_i64x4_r");
+    m3c_role_row(t, "sss", "__mind_ymm_vpmuludq_i64x4_r __mind_ymm_vpand_i64x4_r __mind_ymm_vpor_i64x4_r");
+    m3c_role_row(t, "sss", "__mind_ymm_vpcmpgtq_i64x4_r __mind_ymm_vpsrlq_i64x4_r __mind_ymm_vpsllq_i64x4_r");
+    return 0;
+}
+
+// The table, in the form of m3c_names: the facts of a name are its role.
+pub fn m3c_roles() -> i64 {
+    let t: i64 = m3c_names_empty(256);
+    m3c_role_plain(t);
+    m3c_role_kernels(t);
+    m3c_merge(t);
+    return t;
+}
+
+// 65 `A`, 85 `U`, or 0.
+pub fn m3c_role_first(role: i64) -> i64 {
+    let mut v: i64 = role;
+    while v > 65535 {
+        v = v / 256;
+    }
+    let letter: i64 = v % 256;
+    if v > 255 && (letter == 65 || letter == 85) {
+        return letter;
+    }
+    return 0;
+}
+
+// How many arguments the role has a letter for.
+pub fn m3c_role_count(role: i64) -> i64 {
+    let mut n: i64 = 0;
+    let mut v: i64 = role;
+    while v > 255 {
+        v = v / 256;
+        n = n + 1;
+    }
+    if m3c_role_first(role) != 0 {
+        return n - 1;
+    }
+    return n;
+}
+
+// The letter of argument `i` of `n`.
+pub fn m3c_role_at(role: i64, n: i64, i: i64) -> i64 {
+    return (role >> (8 * (n - 1 - i))) & 255;
+}
+
+// One line for each name: the name and its letters.
+pub fn m3c_say_roles(w: i64, t: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < m3r_g(t, 2) {
+        m3r_bytes(w, m3r_g(m3r_g(t, 0), 2 * i), m3r_g(m3r_g(t, 0), 2 * i + 1));
+        m3r_t(w, " ");
+        let role: i64 = m3r_g(m3r_g(t, 1), i);
+        let first: i64 = m3c_role_first(role);
+        let n: i64 = m3c_role_count(role);
+        let one: i64 = m3r_alloc(8);
+        if first != 0 {
+            __mind_store_i8(one, first);
+            m3r_bytes(w, one, 1)
+        }
+        let mut k: i64 = 0;
+        while k < n {
+            __mind_store_i8(one, m3c_role_at(role, n, k));
+            m3r_bytes(w, one, 1);
+            k = k + 1;
+        }
+        __mind_free(one);
+        m3r_t(w, "\n");
+        i = i + 1;
+    }
+    return i;
+}

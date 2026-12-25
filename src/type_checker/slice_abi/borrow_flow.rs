@@ -252,7 +252,7 @@ fn analyze_loop_body(
                     ..
                 } => {
                     reject_borrowed_control(cond, &state, "a condition", src, file, errs);
-                    super::check_expr(cond, &state, expected_return, src, file, errs);
+                    super::check_expr(cond, &mut state, expected_return, src, file, errs);
                     let left = restore_paths(
                         &state,
                         analyze_loop_body(
@@ -309,7 +309,7 @@ fn analyze_loop_body(
                         file,
                         errs,
                     );
-                    super::check_expr(scrutinee, &state, expected_return, src, file, errs);
+                    super::check_expr(scrutinee, &mut state, expected_return, src, file, errs);
                     let mut paths = LoopPaths::default();
                     let mut exhaustive = false;
                     for arm in arms {
@@ -324,7 +324,14 @@ fn analyze_loop_body(
                                 file,
                                 errs,
                             );
-                            super::check_expr(guard, &arm_state, expected_return, src, file, errs);
+                            super::check_expr(
+                                guard,
+                                &mut arm_state,
+                                expected_return,
+                                src,
+                                file,
+                                errs,
+                            );
                         }
                         append_paths(
                             &mut paths,
@@ -423,7 +430,7 @@ pub(super) fn check_loop_flow(
     }
     if let LoopControl::Condition(condition) = control {
         reject_borrowed_control(condition, &header, "a while condition", src, file, errs);
-        super::check_expr(condition, &header, expected_return, src, file, errs);
+        super::check_expr(condition, &mut header, expected_return, src, file, errs);
     }
     let mut body_entry = header;
     if let LoopControl::Binding(name, span) = control {

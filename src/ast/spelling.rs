@@ -14,7 +14,7 @@
 
 //! Surface spelling the parser's desugars would otherwise throw away.
 
-use super::{Attribute, Span};
+use super::{Attribute, Node, Span};
 
 /// Surface spelling the parser's desugars would otherwise throw away.
 ///
@@ -34,10 +34,12 @@ use super::{Attribute, Span};
 /// `fmt::drift`, and therefore can never pass `mindc check` at all.
 ///
 /// These tables are keyed by SPAN. Most fields carry formatting alone; the AST nodes the
-/// type checker and lowering see are unchanged. `call_qualifiers` is read in two places:
-/// qualified POSIX calls use it to retain module ownership when a local extern has the
-/// same bare name, and `std_qualified` reads it to tell a `std.dns` / `std.entropy` world
-/// call from a user function of the same bare name.
+/// type checker and lowering see are unchanged. `call_qualifiers` is read in four
+/// places: qualified POSIX calls use it to retain module ownership when a local extern has
+/// the same bare name, `std_qualified` reads it to tell a `std.dns` / `std.entropy` world
+/// call from a user function of the same bare name, `opt::collapse` leaves a loop that
+/// reads a name of another module as it is written, and a `print` or `println` behind a
+/// module name is never the one of the `io` module.
 ///
 /// THE RULE for the next spelling that needs preserving:
 ///
@@ -58,9 +60,10 @@ pub struct SourceSpelling {
     /// The parser emits `Literal::Int(1)` / `Int(0)` for these, so every value consumer sees
     /// exactly the integer it always saw.
     ///
-    /// The formatter reads the words of a source from its text (`src/fmt/printer/source.rs`),
-    /// so this table, `module_headers`, `paren_asserts` and `path_qualifiers` have no reader
-    /// in the compiler today. They stay as the record of what the desugars drop.
+    /// The type of a constant and the comparison by parts read this table: a `true` is a `bool`
+    /// there and no number. The formatter reads the words of a source from its text
+    /// (`src/fmt/printer/source.rs`), so `module_headers`, `paren_asserts` and `path_qualifiers`
+    /// have no reader in the compiler today. They stay as the record of what the desugars drop.
     pub bool_literals: Vec<(Span, bool)>,
     /// `(span of the transparent Block, dotted module path)` per `module NAME { … }` header.
     pub module_headers: Vec<(Span, String)>,
@@ -75,7 +78,43 @@ pub struct SourceSpelling {
     /// Spans of the `assert` statements written `assert(cond, "msg")`: the condition and the
     /// message inside one pair of parentheses, which the parser splits into both fields.
     pub paren_asserts: Vec<Span>,
+    /// `(name of the binding, path, member, does the value have the member)` per reference in
+    /// `call_qualifiers` with `.` whose head is also a local binding at that place. The type
+    /// checker refuses such a binding (`E2730`, `type_checker/local_qualifier.rs`).
+    pub local_heads: Vec<(Span, Span, String, bool)>,
     /// Spans in `call_qualifiers` whose qualifier was written with `::` (`m::f(x)`) rather
     /// than `.`.
     pub path_qualifiers: Vec<Span>,
+    /// Spans of the `{ … }` of each statement list whose last statement ends in `;`: of a
+    /// block, a branch, an arm, a loop, a `region` and a function. `{ f(); }` and `{ f() }`
+    /// have the same node, but only the second one has a value. The type check reads this.
+    pub semicolon_braces: Vec<Span>,
+    /// Spans of the `vec_new()` / `map_new()` calls that the parser makes for
+    /// `array<T>.new()`, `map<K, V>.new()` and `set<T>.new()`.
+    pub collection_ctors: Vec<Span>,
+    /// The functions that `eval::desugar_traits` makes of the `impl` blocks, each with the type
+    /// that its block names: `string_len` can be of `string` and of a struct `String`. The check
+    /// of the number of arguments of a method call reads them, after the blocks are dropped.
+    pub impl_functions: std::collections::BTreeMap<String, String>,
+}
+
+/// Does `;` end the list whose last statement is `last` and whose `}` is in `form`? `braces` is
+/// [`SourceSpelling::semicolon_braces`]. Of the braces that end after `last`, its own is the
+/// first one, when it is recorded.
+pub(crate) fn ends_in_semicolon(braces: &[Span], last: &Node, form: Span) -> bool {
+    let (from, to) = (last.span().start(), last.span().end());
+    let own = braces.partition_point(|b| b.end() <= to);
+    braces
+        .get(own)
+        .is_some_and(|b| form.start() <= b.start() && b.start() < from && b.end() <= form.end())
+}
+
+impl SourceSpelling {
+    /// What a module keeps when items of other files join it: the words of its literals.
+    pub(crate) fn literals(self) -> Self {
+        Self {
+            bool_literals: self.bool_literals,
+            ..Self::default()
+        }
+    }
 }

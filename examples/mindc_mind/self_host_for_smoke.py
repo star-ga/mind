@@ -340,9 +340,8 @@ CASES = [
 # A `let` in the loop body that SHADOWS a carried var: the exit edge resolves the
 # carried name LEXICALLY (nb_lets_lookup_carried stops at the body-local declaration),
 # so the move carries the outer binding, never the shadow. Formerly refused here;
-# the lexical value is asserted instead (x == 5; a copied shadow would give 52, and
-# the MLIR build gives 52 -- the known MLIR shadow-carry defect recorded in
-# self_host_native_shadow_scope_smoke.py, which pins the same lexical rule).
+# the lexical value is asserted instead (x == 5; a copied shadow would give 52).
+# self_host_native_shadow_scope_smoke.py pins the same lexical rule.
 SHADOW_EXIT_CASES = [
     ("shadow_at_exit", b"fn main() -> i64 { let mut x: i64 = 0; let mut a: i64 = 0; while a < 5 { a = a + 1; x = x + 1; if a == 3 { let x: i64 = 50; continue; } } return x; }", 5),
 ]

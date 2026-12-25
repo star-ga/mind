@@ -15,6 +15,7 @@ import nb_parse_payload;
 import nb_line_end;
 import nb_parse_pattern;
 import nb_seen_tags;
+import nb_parse_arm;
 import nb_parse_expr;
 import nb_parse_block;
 
@@ -195,15 +196,13 @@ pub fn parse_match_stmt(toks: Vec, pos: i64, buf: i64, out: i64) -> ParseResult 
     pr_new(final_pos, whole)
 }
 
-// Parse ONE match arm value at `pos` (the token just after `=>`) into a BLOCK
-// node.  A `{ … }` arm (statement form) is parsed with parse_block and taken
-// verbatim; a bare value expression is wrapped in a one-statement block, as
-// parse_if's parse_block does for `{ EXPR }`.
+// Parse ONE match arm value at `pos` (the token just after `=>`) into a BLOCK node. A `{ … }` arm is
+// the block itself; another body (form_arm) is the one statement of a block, as in `{ EXPR }`.
 pub fn parse_arm_value(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     if tok_kind(toks, pos) == tk_lbrace() {
         return parse_block(toks, pos, buf);
     }
-    let v: ParseResult = parse_expr(toks, pos, buf);
+    let v: ParseResult = form_arm(toks, pos, buf);
     let vn: i64 = pr_node(v);
     let acc: Vec = vec_new();
     let acc1: Vec = vec_push(acc, vn);

@@ -55,7 +55,12 @@ fn emit_member(p: i64, id: i64) -> i64 {
         return emit_variant(p, id);
     }
     if kind - part_method_sig() == 0 {
-        return emit_signature(p, id, 0, node_b(st, id), node_c(st, id));
+        emit_signature(p, id, 0, node_b(st, id), node_c(st, id));
+        // A trait with no `;` at all, the older form, stays as written.
+        if has_separator(p, id) == 1 {
+            pr_put(p, ";")
+        }
+        return 0;
     }
     if kind - part_extern_fn() == 0 {
         return emit_extern_fn(p, id);

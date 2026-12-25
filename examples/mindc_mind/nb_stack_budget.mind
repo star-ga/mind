@@ -3,7 +3,8 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // Stack budget of the RUNNING native compiler (census X1 capacity): the
-// constants of nb_stack_short and nb_stack_tok_cap in main.mind.
+// constants and the rules of the token budget (nb_tokens_short), which the stage
+// in main.mind asks before the front end runs.
 //
 // The native backend has no tail calls, so a recursive walk holds one native
 // frame per element. The front end walked the whole token stream that way
@@ -42,6 +43,7 @@
 
 import std.vec;
 import nb_lex_kinds;
+import nb_std_trim_scan;
 
 // Stack bytes budgeted per program token.
 pub fn nb_stack_tok_bytes() -> i64 {
@@ -53,13 +55,13 @@ pub fn nb_stack_tok_bytes() -> i64 {
 pub fn nb_stack_len_bytes() -> i64 {
     640
 }
-// Longest of tokens [0, n), in budget units: its length in bytes, a string literal's
+// Longest of tokens [from, n), in budget units: its length in bytes, a string literal's
 // divided by 8. The walks over an identifier's or a digit run's bytes recurse once per
 // byte (a 2 MB identifier overflowed the bounded stack), the string-literal walks far
 // more cheaply (an 8 MB literal reached a clean refusal), so a literal that compiled
 // before (837 KB, bounded profile) is not refused by this budget.
-pub fn nb_tok_max_len(toks: Vec, n: i64) -> i64 {
-    let mut p: i64 = 0;
+pub fn nb_tok_max_len(toks: Vec, from: i64, n: i64) -> i64 {
+    let mut p: i64 = from;
     let mut m: i64 = 0;
     while p < n {
         let raw: i64 = tok_hi(toks, p) - tok_lo(toks, p);
@@ -91,6 +93,119 @@ pub fn nb_stack_tok_bytes_v1() -> i64 {
 }
 pub fn nb_stack_base_v1() -> i64 {
     16777216
+}
+
+// ---- The budget of the std text and the budget of the user text ----
+// The std text in front of a program has its own budget, so its size does not change what a
+// program may hold. The stack above the base is split in 20 parts: one part holds the std text at
+// nb_std_tok_bytes() for each of its tokens, 19 parts hold the user text at 304 B (19/20 of 320 B)
+// for each of its tokens. On the 384 MiB stack: 64 MiB base + 16 MiB std + 304 MiB user, which is
+// 262144 std tokens and 1048576 user tokens. The arena above its reserve is split in 8 parts: one
+// part holds the std text and 7 parts hold the user text at 448 B for each token (7/8 of the
+// 512 B of nb_arena_tok_bytes()). A program with no std text in front has the whole-program rule
+// alone, and a program that the whole-program rule admits is admitted.
+//
+// Measured on the bounded compiler with 60709 std tokens in front, at the last program that the
+// budget admits (1048567 user tokens): top-level `;` 0.6 MiB of stack, `;` in a body 120.0 MiB and
+// `s;` in a body 120.0 MiB, so no walk over the items takes a native frame for each item. The
+// first two end at the arena reserve (704 of 768 MiB), which is a refusal by name.
+
+// Arena bytes budgeted per token: the token stream and the AST, before any per-item arena check
+// runs (nb_arena_low). Measured ~420 B.
+pub fn nb_arena_tok_bytes() -> i64 {
+    512
+}
+pub fn nb_user_tok_bytes() -> i64 {
+    304
+}
+// Stack bytes budgeted per token of the std text: a list walk takes at most 1105 B for each fn,
+// and a std fn has 40 tokens in the mean (28 B per token).
+pub fn nb_std_tok_bytes() -> i64 {
+    64
+}
+// The part of a stack of `own` bytes that holds the std text.
+pub fn nb_std_stack_share(own: i64) -> i64 {
+    (own - nb_stack_base()) / 20
+}
+pub fn nb_tok_least(a: i64, b: i64) -> i64 {
+    if a < b {
+        return a;
+    }
+    b
+}
+pub fn nb_tok_most(a: i64, b: i64) -> i64 {
+    if a > b {
+        return a;
+    }
+    b
+}
+// The most tokens that a stack of `own` bytes admits, plus one: the stage lexes no more than this,
+// so the stream of a program past the budget does not fill the arena before the refusal. A std text
+// of user_lo bytes has at most user_lo tokens.
+pub fn nb_stack_tok_cap(own: i64, user_lo: i64) -> i64 {
+    let whole: i64 = nb_tok_most((own - nb_stack_base()) / nb_stack_tok_bytes(), (own - nb_stack_base_v1()) / nb_stack_tok_bytes_v1());
+    let share: i64 = nb_std_stack_share(own);
+    let user: i64 = (own - nb_stack_base() - share) / nb_user_tok_bytes();
+    nb_tok_most(whole, user + nb_tok_least(share / nb_std_tok_bytes(), user_lo)) + 1
+}
+// The most tokens that `left` bytes of the arena admit.
+pub fn nb_arena_tok_cap(left: i64, user_lo: i64) -> i64 {
+    if left <= 0 {
+        return 0;
+    }
+    left / nb_arena_tok_bytes() + nb_tok_least(left / 8 / nb_arena_tok_bytes(), user_lo)
+}
+// 1 iff the tokens could overflow a stack of `own` bytes. std_len and user_len: the longest token
+// of each text (nb_tok_max_len).
+pub fn nb_stack_short(own: i64, std_tok: i64, std_len: i64, user_tok: i64, user_len: i64) -> i64 {
+    let ntok: i64 = std_tok + user_tok;
+    let maxlen: i64 = nb_tok_most(std_len, user_len);
+    if ntok * nb_stack_tok_bytes() + maxlen * nb_stack_len_bytes() + nb_stack_base() <= own {
+        return 0;
+    }
+    if (ntok + maxlen) * nb_stack_tok_bytes_v1() + nb_stack_base_v1() <= own {
+        return 0;
+    }
+    let share: i64 = nb_std_stack_share(own);
+    if std_tok * nb_std_tok_bytes() + std_len * nb_stack_len_bytes() > share {
+        return 1;
+    }
+    if user_tok * nb_user_tok_bytes() + user_len * nb_stack_len_bytes() + nb_stack_base() + share <= own {
+        return 0;
+    }
+    1
+}
+// 1 iff the tokens could fill the `left` bytes of the arena before a per-item check runs.
+pub fn nb_arena_tok_short(left: i64, std_tok: i64, user_tok: i64) -> i64 {
+    let most: i64 = left / nb_arena_tok_bytes();
+    if std_tok + user_tok <= most {
+        return 0;
+    }
+    if std_tok > left / 8 / nb_arena_tok_bytes() {
+        return 1;
+    }
+    if user_tok > most {
+        return 1;
+    }
+    0
+}
+// The verdict on a lexed program: 0 it fits, 1 the stack is short, 2 the arena is short. A stream
+// that the lexer stopped at its cap is never 0.
+pub fn nb_tokens_short(toks: Vec, user_lo: i64, own: i64, left: i64) -> i64 {
+    let ntok: i64 = tok_count(toks);
+    let scap: i64 = nb_stack_tok_cap(own, user_lo);
+    let acap: i64 = nb_arena_tok_cap(left, user_lo);
+    if ntok > nb_tok_least(scap, acap) {
+        if acap < scap {
+            return 2;
+        }
+        return 1;
+    }
+    let std_tok: i64 = nbst_split(vec_addr(toks), 0, ntok, user_lo);
+    if nb_stack_short(own, std_tok, nb_tok_max_len(toks, 0, std_tok), ntok - std_tok, nb_tok_max_len(toks, std_tok, ntok)) == 1 {
+        return 1;
+    }
+    nb_arena_tok_short(left, std_tok, ntok - std_tok) * 2
 }
 
 // ---- Nesting units (nb_nest_units and nb_depth_short in main.mind) ----

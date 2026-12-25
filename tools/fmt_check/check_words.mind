@@ -79,12 +79,14 @@ fn expression_cases(t: i64) -> i64 {
     stays(t, "let a = [1e3, 1.5e-10, 1.0E+5, 1e400, 0.1234567890123456789, 1.0];");
     stays(t, "let a = [1e18446744073709551615, 1e-18446744073709551615, 9007199254740993.0];");
     stays(t, "let a = 0e999999999999999999999;");
+    stays(t, "let a = [8.3_05, 1_0.0_5, 1.5e1_0, 2.5e-0_1, 1e1_0];");
     stays(t, "let a = ['a', '\\n', '\"', '\\'', '\\\\', ' ', 'é'];");
     stays(t, "let a = \"\\n\\t\\r\\0\\\\\\'\\\" ' // no /* no\";");
     stays(t, "let a = b\"x\" + b\"y\";");
     stays(t, "let a = [true, false];");
     stays(t, "assert a == 1, \"say \\\"no\\\" // here\";");
     stays(t, "assert (a == 1, \"message\");");
+    becomes(t, "fn f() { assert!a; }", "fn f() {\n    assert !a;\n}\n");
     stays(t, "assert (a == b\"x\", b\"k\\n\");");
     stays(t, "let a = f(x=1, y=g(z=2));");
     stays(t, "let a = s.m(x=1);");
@@ -93,6 +95,11 @@ fn expression_cases(t: i64) -> i64 {
     stays(t, "let a = map<string, array<i64>>.new();");
     stays(t, "let a = (1,);");
     stays(t, "let a = {b,};");
+    stays(t, "let a = {b};");
+    stays(t, "let a = {{b,}};");
+    stays(t, "let a = {\n    b;\n};");
+    becomes(t, "let a = { b; }", "let a = {\n    b;\n}\n");
+    becomes(t, "let a = { b , }\nlet c = { b }\nlet d = { b, c, }", "let a = {b,}\nlet c = {b}\nlet d = {b, c}\n");
     stays(t, "let a = {b: 1, c: 2};");
     stays(t, "let a = |b, c; d: i64| -> i64 {\n    b + d\n};\na")
 }
@@ -132,13 +139,47 @@ fn flow_cases(t: i64) -> i64 {
     stays(t, "if a {\n} else if b {\n} else {\n}");
     stays(t, "if a {\n} else {\n    if b {\n    }\n}");
     stays(t, "match a {\n};\n-b");
-    stays(t, "{\n    a\n};\n&b");
+    stays(t, "{\n    a;\n    c\n};\n&b");
+    stays(t, "let a = {\n    c;\n    b()\n};");
+    stays(t, "let a = {\n    b();\n};");
+    stays(t, "let a = {\n    c;\n    print(b)\n};");
+    stays(t, "let a = {\n    print(b);\n};");
+    // The last `;` of a list whose value is read takes the value; in a statement it is layout,
+    // but for the only statement in braces: `{ a() }` is a set.
+    stays(t, "f({\n    c;\n    region {\n        b();\n    }\n})");
+    stays(t, "return if a {\n    b();\n} else if c {\n    d();\n} else {\n    e()\n};");
+    stays(t, "a = match b {\n    1 => {\n        c();\n    },\n    _ => 2,\n};");
+    becomes(t, "fn f() { { a(); } region { b(); } if c { d(); } }", "fn f() {\n    {\n        a();\n    }\n    region {\n        b()\n    }\n    if c {\n        d()\n    }\n}\n");
     stays(t, "{\n    match a {\n    };\n    let b: i64 = 1;\n}\nb");
     stays(t, "region {\n    return;\n}");
     stays(t, "a[n] = 2;\nprint(a, \"b\");\nreturn a;")
 }
 
+// Braces behind a name in a head: a record, an empty body, or refused (`name_in_head` of the front).
+fn head_cases(t: i64) -> i64 {
+    stays(t, "if (a) {\n}\n{\n    b;\n    c\n}");
+    stays(t, "while (a.b) {\n}\n{b, c}");
+    stays(t, "for i in 0..(a::b) {\n}\n{\n    b;\n    c\n}");
+    stays(t, "if (a {  }) == b {\n}\nif c == (a::b {  }) {\n    c\n}");
+    stays(t, "if a {  } == b {\n}\nif c == a::b {  } && c {\n}");
+    stays(t, "match a::b {  } {\n    _ => 5,\n}");
+    becomes(t, "fn f() { if b == a { }\n&& c { } }", "fn f() {\n    if b == a {  } && c {\n    }\n}\n");
+    // The `;` between an empty body and a `{` or `&&` stays: with none the braces are a record.
+    stays(t, "if a {\n};\n{\n    b;\n    c\n}");
+    stays(t, "while a.b {\n};\n{b, c}");
+    stays(t, "if c {\n    c\n} else if a::b {\n};\n{b, c}");
+    stays(t, "match a {\n};\n{b, c}");
+    stays(t, "if a {\n};\n&&b");
+    stays(t, "if a {\n};\n-b");
+    stays(t, "while a {\n};\n[b]");
+    stays(t, "if (a) {\n}\n-b");
+    becomes(t, "if a { // c\n}; { b; c }", "if a {\n    // c\n};\n{\n    b;\n    c\n}\n");
+    becomes(t, "if a { b; }; { b; c }", "if a {\n    b\n}\n{\n    b;\n    c\n}\n");
+    refused(t, "if c == a::b { }\n{ 1, 2 }", "parse error(s): at offset 8: `a::b { } {` in a head has two readings: `(a::b { })` is a record, `(a::b) { }` is an empty body")
+}
+
 pub fn word_cases(t: i64) -> i64 {
+    head_cases(t);
     compound_cases(t);
     expression_cases(t);
     tensor_cases(t);

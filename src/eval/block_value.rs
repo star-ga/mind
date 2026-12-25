@@ -10,27 +10,32 @@
 //! own level is lowered as the then-branch of an always-taken `if`: that lowering owns the
 //! exit-environment threading of the outer assignment.
 
-#[cfg(feature = "std-surface")]
 use super::HashMap;
 use super::ast;
 use crate::ast::Literal;
 #[cfg(feature = "std-surface")]
 use crate::eval::operand_order::assigned::{self, Of};
 #[cfg(feature = "std-surface")]
+use crate::ir::IRModule;
 use crate::ir::{Instr, ValueId};
+#[cfg(feature = "std-surface")]
+use std::collections::HashSet;
 
 /// Does a value-position block assign a variable, at any depth? Only the branch lowering
 /// threads an assignment to an outer variable out of the block, and keeps one to a local in it.
 /// A block of `let`s and expressions (the shape that the `match` desugar builds) keeps the
-/// straight-line arm, so its bytes do not move.
+/// straight-line arm, so its bytes do not move. A store in an array of the block is such an
+/// assignment when a variable outside (`env`) has the name of the array.
 #[cfg(feature = "std-surface")]
-pub(super) fn needs_branch_form(stmts: &[ast::Node]) -> bool {
+pub(super) fn needs_branch_form(stmts: &[ast::Node], env: &HashMap<String, ValueId>) -> bool {
+    let reaches = |at: &assigned::Store| env.contains_key(at.name);
     !assigned::in_list(stmts, Of::VariableOrLocal).is_empty()
+        || assigned::stores(stmts).iter().any(reaches)
 }
 
 /// The low-level profile has no block in value position.
 #[cfg(not(feature = "std-surface"))]
-pub(super) fn needs_branch_form(_stmts: &[ast::Node]) -> bool {
+pub(super) fn needs_branch_form(_stmts: &[ast::Node], _env: &HashMap<String, ValueId>) -> bool {
     false
 }
 
@@ -41,6 +46,16 @@ pub(super) fn thread_value(instrs: &[Instr], env: &mut HashMap<String, ValueId>)
     for (name, id) in value_region_outer_rebindings(instrs, 0, env) {
         env.insert(name, id);
     }
+}
+
+/// Bind `name` to the value `id` of a statement of a script: `instrs` are those of the value, and
+/// what the value assigned is there before the name is.
+pub(super) fn bind(name: &str, id: ValueId, instrs: &[Instr], env: &mut HashMap<String, ValueId>) {
+    #[cfg(feature = "std-surface")]
+    thread_value(instrs, env);
+    #[cfg(not(feature = "std-surface"))]
+    let _ = instrs;
+    env.insert(name.to_owned(), id);
 }
 
 /// The block as the branch of an `if` whose condition is the constant 1.
@@ -128,4 +143,64 @@ pub(super) fn carry_value_region(
             record_loop_mut(&name, id, mutated, init_ids, pre_init);
         }
     }
+}
+
+/// The values of one branch that carry an `f64`, found at the first question by one walk. They
+/// give the type of the zero that stands for a value which the other branch does not have.
+#[cfg(feature = "std-surface")]
+#[derive(Default)]
+pub(super) struct F64Values(std::cell::OnceCell<HashSet<ValueId>>);
+
+#[cfg(feature = "std-surface")]
+impl F64Values {
+    pub(super) fn has(&self, branch: &[Instr], id: ValueId, module: &IRModule) -> bool {
+        self.0
+            .get_or_init(|| f64_values(branch, module))
+            .contains(&id)
+    }
+}
+
+/// An operand stands before its use, so one walk in program order is enough.
+#[cfg(feature = "std-surface")]
+fn f64_values(instrs: &[Instr], module: &IRModule) -> HashSet<ValueId> {
+    let mut found = HashSet::new();
+    for instr in instrs {
+        match instr {
+            Instr::ConstF64(dst, _) => found.extend([*dst]),
+            Instr::Call { dst, name, .. } => {
+                let result = module
+                    .fn_signatures
+                    .get(name)
+                    .and_then(|(_, ty)| ty.as_ref());
+                let float = matches!(
+                    result,
+                    Some(ast::TypeAnn::ScalarF64 | ast::TypeAnn::ScalarF32)
+                );
+                found.extend((float || name == "__mind_bits_to_f64").then_some(*dst));
+            }
+            Instr::BinOp { dst, lhs, rhs, .. } => {
+                let float = found.contains(lhs) || found.contains(rhs);
+                found.extend(float.then_some(*dst));
+            }
+            // The operands of the results of a nested `if` stand in its own branches.
+            Instr::If {
+                dst,
+                then_result,
+                else_result,
+                merges,
+                then_instrs,
+                else_instrs,
+                ..
+            } => {
+                let of_then = f64_values(then_instrs, module);
+                let of_else = f64_values(else_instrs, module);
+                let value = (*dst, *then_result, *else_result);
+                let all = merges.iter().chain([&value]);
+                let float = all.filter(|(_, a, b)| of_then.contains(a) || of_else.contains(b));
+                found.extend(float.map(|(out, _, _)| *out));
+            }
+            _ => {}
+        }
+    }
+    found
 }

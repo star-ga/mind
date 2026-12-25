@@ -372,6 +372,9 @@ fn name_value(st: i64) -> i64 {
     if whole - w_true() == 0 || whole - w_false() == 0 {
         return node_to(st, nk_lit_bool(), start, 1 - (whole - w_true()), 0, 0);
     }
+    if name_in_head(st, whole, start) < 0 {
+        return 0 - 1;
+    }
     if colons >= 0 {
         return path_value(st, whole, start, colons);
     }

@@ -75,6 +75,22 @@ fn an_assignment_to_an_outer_variable_leaves_a_block_value() {
             46,
         ),
         (
+            // Under 256, the score is the exit status; a lost assignment gives 42.
+            "let_tuple",
+            "let (a, b) = { s = 6; (1, 2) }; return s * 30 + a * 10 + b;",
+            192,
+        ),
+        (
+            "let_tuple_if",
+            "let (a, b) = if s > 0 { s = 6; (1, 2) } else { (3, 4) }; return s * 30 + a * 10 + b;",
+            192,
+        ),
+        (
+            "let_tuple_match",
+            "let (a, b) = match s { 1 => { s = 6; (1, 2) }, _ => { (3, 4) }, }; return s * 30 + a * 10 + b;",
+            192,
+        ),
+        (
             "two",
             "let v = { let k = { s = 4; 2 }; let j = { s = s + 1; k }; j + s }; return s * 10 + v;",
             57,

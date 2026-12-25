@@ -79,7 +79,8 @@ pub fn m3r_reserved(p: i64, n: i64) -> i64 {
     if m3r_starts(p, n, "evidence_chain.") == 1 {
         let q: i64 = p + 15;
         let m: i64 = n - 15;
-        let mut known: i64 = m3r_is(q, m, "collapse_receipts") + m3r_is(q, m, "determinism") + m3r_is(q, m, "parent");
+        let mut known: i64 = m3r_is(q, m, "collapse_receipts") + m3r_is(q, m, "determinism") + m3r_is(q, m, "origins");
+        known = known + m3r_is(q, m, "parent");
         known = known + m3r_is(q, m, "schema") + m3r_is(q, m, "substrate") + m3r_is(q, m, "toolchain");
         known = known + m3r_is(q, m, "trace_hash") + m3r_is(q, m, "trace_hash_kind");
         return 1 - known;
@@ -201,6 +202,9 @@ pub fn m3r_tail(c: i64) -> i64 {
         }
         if m3r_claim(m3r_g(keys, 2 * i), m3r_g(keys, 2 * i + 1)) == 1 {
             m3r_s(c, 38, 1)
+        }
+        if m3r_is(m3r_g(keys, 2 * i), m3r_g(keys, 2 * i + 1), "evidence_chain.origins") == 1 {
+            m3r_s(c, 39, 1)
         }
         i = i + 1;
     }

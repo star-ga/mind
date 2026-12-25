@@ -42,6 +42,12 @@ use super::cache::{self, CacheKeyMaterial, module_cache_key_material};
 #[path = "source_snapshot_tests.rs"]
 mod source_snapshot_tests;
 
+#[path = "key_env.rs"]
+mod key_env;
+#[cfg(test)]
+#[path = "key_env_tests.rs"]
+mod key_env_tests;
+
 /// Emit-kind discriminator entries folded into the module cache key. A
 /// `cdylib` shared object, a `binary` PIE, and a relocatable `object` are
 /// distinct artifacts from identical source/target/optimize inputs and must
@@ -54,20 +60,22 @@ fn emit_discriminator(emit: EmitKind) -> Vec<String> {
     }
 }
 
-/// Toolchain-identity dep entries (clang / mlir-opt / mlir-translate). Each is
+/// Toolchain-identity dep entries (clang / mlir-opt / mlir-translate / the link
+/// driver `$CC` or `cc`). Each is
 /// `toolchain=<name>|<resolved-path>|<size>|<mtime-ns>|<--version banner>` so a
 /// toolchain swap — even one reporting an identical `--version` — invalidates
 /// the cache (scan-finding S4, sibling of the runtime-obj cache in
 /// `mlir_build::clang_identity_string`). Computed once per process. When the
-/// `mlir-build` feature is off (no real backend) this is empty.
-pub fn toolchain_dep_entries() -> Vec<String> {
+/// `mlir-build` feature is off (no real backend) this is empty. Tools that do
+/// not resolve give `None`: no cache is read or written.
+pub fn toolchain_dep_entries() -> Option<Vec<String>> {
     #[cfg(feature = "mlir-build")]
     {
         use std::sync::OnceLock;
-        static ENTRIES: OnceLock<Vec<String>> = OnceLock::new();
+        static ENTRIES: OnceLock<Option<Vec<String>>> = OnceLock::new();
         ENTRIES
             .get_or_init(|| match crate::eval::mlir_build::resolve_tools() {
-                Ok(tools) => vec![
+                Ok(tools) => Some(vec![
                     format!(
                         "toolchain=clang|{}",
                         crate::eval::mlir_build::tool_identity_string(&tools.clang)
@@ -80,25 +88,32 @@ pub fn toolchain_dep_entries() -> Vec<String> {
                         "toolchain=mlir-translate|{}",
                         crate::eval::mlir_build::tool_identity_string(&tools.mlir_translate)
                     ),
-                ],
-                // Tools unresolvable => the full compile would fail anyway and
-                // no cache is written, so an empty toolchain set is safe here.
-                Err(_) => Vec::new(),
+                    format!(
+                        "toolchain=cc|{}",
+                        crate::eval::mlir_build::tool_identity_string(
+                            &std::env::var("CC").unwrap_or_else(|_| "cc".to_string())
+                        )
+                    ),
+                ]),
+                // An empty toolchain set would match any toolchain: no probe.
+                Err(_) => None,
             })
             .clone()
     }
     #[cfg(not(feature = "mlir-build"))]
     {
-        Vec::new()
+        Some(Vec::new())
     }
 }
 
-/// Full dep-hash entry set for a module cache key: emit-kind discriminator plus
-/// toolchain identity. `module_cache_key` sorts these, so order is irrelevant.
-pub fn cache_dep_entries(emit: EmitKind) -> Vec<String> {
+/// Full dep-hash entry set for a module cache key: emit-kind discriminator,
+/// toolchain identity and the environment switches (`key_env`), or `None` (no
+/// cache). `module_cache_key` sorts these, so order is irrelevant.
+pub fn cache_dep_entries(emit: EmitKind) -> Option<Vec<String>> {
     let mut deps = emit_discriminator(emit);
-    deps.extend(toolchain_dep_entries());
-    deps
+    deps.extend(toolchain_dep_entries()?);
+    deps.extend(key_env::env_dep_entries()?);
+    Some(deps)
 }
 
 /// Compute the full module cache key for a compile of `source_bytes` (the ENTRY
@@ -134,7 +149,8 @@ pub fn compile_cache_material(
 ) -> Option<CacheKeyMaterial> {
     let identity = cache::compiler_identity_string(mindc_exe)?;
     let compiler_version = format!("{}+{}", env!("CARGO_PKG_VERSION"), identity);
-    let mut deps = cache_dep_entries(flags.emit);
+    let mut deps = cache_dep_entries(flags.emit)?;
+    deps.push(key_env::root_dep_entry(project_root)?);
     deps.extend(source_set_dep_entries(project_root, sources)?);
     deps.extend(path_dep_entries(project_root));
     if project_root.join("Mind.toml").exists() {
@@ -221,7 +237,8 @@ fn compile_snapshot_material(
 ) -> Option<CacheKeyMaterial> {
     let identity = cache::compiler_identity_string(mindc_exe)?;
     let compiler_version = format!("{}+{}", env!("CARGO_PKG_VERSION"), identity);
-    let mut deps = cache_dep_entries(flags.emit);
+    let mut deps = cache_dep_entries(flags.emit)?;
+    deps.push(key_env::root_dep_entry(project_root)?);
     deps.extend(source_snapshot_dep_entries(project_root, snapshot));
     deps.extend(path_dep_entries(project_root));
     if let Some(inputs) = build_inputs {

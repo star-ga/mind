@@ -97,5 +97,5 @@ pub fn change_cases(t: i64) -> i64 {
     has_kinds(t, h, 101, 111);
     has_kinds(t, h, 121, 129);
     has_kinds(t, h, 141, 150);
-    changes_done(t, h, 284975, 80524, 305)
+    changes_done(t, h, 284975, 80511, 305)
 }

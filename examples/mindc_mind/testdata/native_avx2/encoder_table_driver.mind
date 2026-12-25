@@ -19,11 +19,10 @@ fn rec(out: String, piece: String) -> String {
 
 // fixed: rows (the Layer-A building blocks on ymm15).
 fn fixed(out: String) -> String {
-    let e: String = string_new();
-    let o1: String = rec(rec(rec(out, nbv_ld15(e, 0)), nbv_ld15(e, 1)), nbv_ld15(e, 2));
-    let o2: String = rec(rec(rec(o1, nbv_op15(e, 254)), nbv_op15(e, 250)), nbv_op15(e, 252));
-    let o3: String = rec(rec(rec(o2, nbv_op15(e, 212)), nbv_op15(e, 251)), nbv_shuf15(e));
-    rec(rec(rec(o3, nbv_st15(e)), nbv_vzeroupper(e)), nbv_vzeroall(e))
+    let o1: String = rec(rec(rec(out, nbv_ld15(string_new(), 0)), nbv_ld15(string_new(), 1)), nbv_ld15(string_new(), 2));
+    let o2: String = rec(rec(rec(o1, nbv_op15(string_new(), 254)), nbv_op15(string_new(), 250)), nbv_op15(string_new(), 252));
+    let o3: String = rec(rec(rec(o2, nbv_op15(string_new(), 212)), nbv_op15(string_new(), 251)), nbv_shuf15(string_new()));
+    rec(rec(rec(o3, nbv_st15(string_new())), nbv_vzeroupper(string_new())), nbv_vzeroall(string_new()))
 }
 
 // bank: memory forms, op -> base -> disp -> reg.
@@ -77,17 +76,16 @@ fn disp_of(i: i64) -> i64 {
 // Op k (0..7): vpaddd vpsubd vpaddb vpaddq vpsubq vpshufb (NDS = reg) then
 // vmovdqu load / store (no NDS, F3).
 fn mform(k: i64, r: i64, b: i64, d: i64) -> String {
-    let e: String = string_new();
     if k == 5 {
-        return nbv_op_rm(e, 2, 0, 1, 0, r, r, b, d);
+        return nbv_op_rm(string_new(), 2, 0, 1, 0, r, r, b, d);
     }
     if k == 6 {
-        return nbv_op_rm(e, 1, 111, 2, 0, r, 0, b, d);
+        return nbv_op_rm(string_new(), 1, 111, 2, 0, r, 0, b, d);
     }
     if k == 7 {
-        return nbv_op_rm(e, 1, 127, 2, 0, r, 0, b, d);
+        return nbv_op_rm(string_new(), 1, 127, 2, 0, r, 0, b, d);
     }
-    nbv_op_rm(e, 1, opc_of(k), 1, 0, r, r, b, d)
+    nbv_op_rm(string_new(), 1, opc_of(k), 1, 0, r, r, b, d)
 }
 
 fn opc_of(k: i64) -> i64 {

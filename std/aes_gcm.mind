@@ -1,5 +1,5 @@
 // std/aes_gcm.mind — AES-128 (FIPS 197) + AES-128-GCM (NIST SP 800-38D) in
-// pure MIND.  Self-contained: no imports, only the seven `__mind_*` intrinsics,
+// pure MIND.  Self-contained: no imports, only `__mind_*` intrinsics,
 // matching std/sha256.mind's low-level byte-buffer discipline.
 //
 // Scope (TLS 1.3 mandatory suite TLS_AES_128_GCM_SHA256, RFC 8446 §9.1):
@@ -26,6 +26,21 @@
 //     (fail closed — never emits unauthenticated plaintext).
 //
 // Determinism: pure integer arithmetic, no floats, no clocks, no external calls.
+//
+// Memory: every scratch buffer is zeroed and released before its function
+// returns (gcm_wipe_free), so a call leaves no heap growth and no copy of the
+// key schedule, H, keystream or GHASH state behind.
+
+// gcm_wipe_free — zero n bytes at p, then release p.
+fn gcm_wipe_free(p: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(p + i, 0);
+        i = i + 1;
+    }
+    __mind_free(p);
+    0
+}
 
 // ---------------------------------------------------------------------------
 // GF(2^8) arithmetic — reduction polynomial x^8+x^4+x^3+x+1 (0x11B).
@@ -108,6 +123,8 @@ fn aes_build_sbox(sbox: i64) -> i64 {
         __mind_store_i8(sbox + a, s & 255);
         a = a + 1;
     }
+    gcm_wipe_free(exp, 256);
+    gcm_wipe_free(log, 256);
     0
 }
 
@@ -211,22 +228,20 @@ fn sub_bytes(st: i64, sbox: i64) -> i64 {
 }
 
 // ShiftRows: new[r][c] = old[r][(c+r) mod 4].  Column-major offset = r + 4*c.
+// In place: row r rotates left by one, r times (r is public, so the trace is fixed).
 fn shift_rows(st: i64) -> i64 {
-    let tmp: i64 = __mind_alloc(16);
-    let mut r: i64 = 0;
+    let mut r: i64 = 1;
     while r < 4 {
-        let mut c: i64 = 0;
-        while c < 4 {
-            let src_c: i64 = (c + r) % 4;
-            __mind_store_i8(tmp + r + 4 * c, __mind_load_i8(st + r + 4 * src_c));
-            c = c + 1;
+        let mut k: i64 = 0;
+        while k < r {
+            let t: i64 = __mind_load_i8(st + r);
+            __mind_store_i8(st + r, __mind_load_i8(st + r + 4));
+            __mind_store_i8(st + r + 4, __mind_load_i8(st + r + 8));
+            __mind_store_i8(st + r + 8, __mind_load_i8(st + r + 12));
+            __mind_store_i8(st + r + 12, t);
+            k = k + 1;
         }
         r = r + 1;
-    }
-    let mut i: i64 = 0;
-    while i < 16 {
-        __mind_store_i8(st + i, __mind_load_i8(tmp + i));
-        i = i + 1;
     }
     0
 }
@@ -279,6 +294,7 @@ fn aes_encrypt_block(in_addr: i64, rk: i64, sbox: i64, out_addr: i64) -> i64 {
         __mind_store_i8(out_addr + o, __mind_load_i8(st + o));
         o = o + 1;
     }
+    gcm_wipe_free(st, 16);
     0
 }
 
@@ -292,6 +308,8 @@ pub fn aes128_encrypt_block(key_addr: i64, in_addr: i64, out_addr: i64) -> i64 {
     let rk: i64 = __mind_alloc(176);
     aes_key_expand(key_addr, sbox, rk);
     aes_encrypt_block(in_addr, rk, sbox, out_addr);
+    gcm_wipe_free(rk, 176);
+    gcm_wipe_free(sbox, 256);
     0
 }
 
@@ -305,9 +323,11 @@ pub fn aes128_encrypt_block(key_addr: i64, in_addr: i64, out_addr: i64) -> i64 {
 // ---------------------------------------------------------------------------
 
 // ghash_mul — out(16 bytes) = x(16) * y(16) in GF(2^128).
+// Constant-time: x is the running GHASH value and y is the hash key H, both
+// secret, so both conditional steps use the mask form of gf_mul (no branch).
 fn ghash_mul(x: i64, y: i64, out: i64) -> i64 {
-    let z: i64 = __mind_alloc(16);
-    let v: i64 = __mind_alloc(16);
+    let z: i64 = __mind_alloc(32);
+    let v: i64 = z + 16;
     let mut k: i64 = 0;
     while k < 16 {
         __mind_store_i8(z + k, 0);
@@ -319,12 +339,12 @@ fn ghash_mul(x: i64, y: i64, out: i64) -> i64 {
     while i < 128 {
         let byteidx: i64 = i / 8;
         let bit: i64 = (__mind_load_i8(x + byteidx) >> (7 - (i % 8))) & 1;
-        if bit != 0 {
-            let mut j: i64 = 0;
-            while j < 16 {
-                __mind_store_i8(z + j, __mind_load_i8(z + j) ^ __mind_load_i8(v + j));
-                j = j + 1;
-            }
+        // Z ^= V iff the bit is set (mask = 0xFF iff bit, else 0x00).
+        let mask: i64 = (0 - bit) & 255;
+        let mut j: i64 = 0;
+        while j < 16 {
+            __mind_store_i8(z + j, __mind_load_i8(z + j) ^ (__mind_load_i8(v + j) & mask));
+            j = j + 1;
         }
         // V = V >> 1 (big-endian 128-bit shift), capturing the ejected LSB.
         let mut carry: i64 = 0;
@@ -336,9 +356,8 @@ fn ghash_mul(x: i64, y: i64, out: i64) -> i64 {
             __mind_store_i8(v + m, newb);
             m = m + 1;
         }
-        if carry != 0 {
-            __mind_store_i8(v + 0, __mind_load_i8(v + 0) ^ 225)
-        }
+        // Reduce by R = 0xe1 iff a 1 bit fell off the right end.
+        __mind_store_i8(v + 0, __mind_load_i8(v + 0) ^ (225 & (0 - carry)));
         i = i + 1;
     }
 
@@ -347,6 +366,7 @@ fn ghash_mul(x: i64, y: i64, out: i64) -> i64 {
         __mind_store_i8(out + o, __mind_load_i8(z + o));
         o = o + 1;
     }
+    gcm_wipe_free(z, 32);
     0
 }
 
@@ -375,6 +395,8 @@ fn ghash_update(h: i64, x: i64, data: i64, data_len: i64) -> i64 {
         ghash_mul(tmp, h, x);
         off = off + 16;
     }
+    gcm_wipe_free(blk, 16);
+    gcm_wipe_free(tmp, 16);
     0
 }
 
@@ -385,22 +407,12 @@ fn ghash_length_block(h: i64, x: i64, aad_len: i64, ct_len: i64) -> i64 {
     let aad_bits: i64 = aad_len * 8;
     let ct_bits: i64 = ct_len * 8;
     // 64-bit big-endian encodings.
-    __mind_store_i8(blk + 0, (aad_bits >> 56) & 255);
-    __mind_store_i8(blk + 1, (aad_bits >> 48) & 255);
-    __mind_store_i8(blk + 2, (aad_bits >> 40) & 255);
-    __mind_store_i8(blk + 3, (aad_bits >> 32) & 255);
-    __mind_store_i8(blk + 4, (aad_bits >> 24) & 255);
-    __mind_store_i8(blk + 5, (aad_bits >> 16) & 255);
-    __mind_store_i8(blk + 6, (aad_bits >> 8) & 255);
-    __mind_store_i8(blk + 7, aad_bits & 255);
-    __mind_store_i8(blk + 8, (ct_bits >> 56) & 255);
-    __mind_store_i8(blk + 9, (ct_bits >> 48) & 255);
-    __mind_store_i8(blk + 10, (ct_bits >> 40) & 255);
-    __mind_store_i8(blk + 11, (ct_bits >> 32) & 255);
-    __mind_store_i8(blk + 12, (ct_bits >> 24) & 255);
-    __mind_store_i8(blk + 13, (ct_bits >> 16) & 255);
-    __mind_store_i8(blk + 14, (ct_bits >> 8) & 255);
-    __mind_store_i8(blk + 15, ct_bits & 255);
+    let mut k: i64 = 0;
+    while k < 8 {
+        __mind_store_i8(blk + k, (aad_bits >> (56 - 8 * k)) & 255);
+        __mind_store_i8(blk + 8 + k, (ct_bits >> (56 - 8 * k)) & 255);
+        k = k + 1;
+    }
     let tmp: i64 = __mind_alloc(16);
     let mut j: i64 = 0;
     while j < 16 {
@@ -408,6 +420,8 @@ fn ghash_length_block(h: i64, x: i64, aad_len: i64, ct_len: i64) -> i64 {
         j = j + 1;
     }
     ghash_mul(tmp, h, x);
+    gcm_wipe_free(blk, 16);
+    gcm_wipe_free(tmp, 16);
     0
 }
 
@@ -454,6 +468,8 @@ fn gcm_ctr_xor(rk: i64, sbox: i64, j0: i64, in_addr: i64, in_len: i64, out_addr:
         }
         off = off + 16;
     }
+    gcm_wipe_free(cb, 16);
+    gcm_wipe_free(ks, 16);
     0
 }
 
@@ -470,13 +486,14 @@ fn gcm_derive_tag(rk: i64, sbox: i64, h: i64, j0: i64, aad: i64, aad_len: i64, c
     ghash_update(h, s, ct, ct_len);
     ghash_length_block(h, s, aad_len, ct_len);
 
-    let ej0: i64 = __mind_alloc(16);
-    aes_encrypt_block(j0, rk, sbox, ej0);
+    // tag_out = AES_enc(J0), then XOR the GHASH value in place.
+    aes_encrypt_block(j0, rk, sbox, tag_out);
     let mut j: i64 = 0;
     while j < 16 {
-        __mind_store_i8(tag_out + j, __mind_load_i8(ej0 + j) ^ __mind_load_i8(s + j));
+        __mind_store_i8(tag_out + j, __mind_load_i8(tag_out + j) ^ __mind_load_i8(s + j));
         j = j + 1;
     }
+    gcm_wipe_free(s, 16);
     0
 }
 
@@ -487,14 +504,13 @@ fn gcm_setup_common(key_addr: i64, iv_addr: i64, sbox: i64, rk: i64, h_out: i64,
     aes_build_sbox(sbox);
     aes_key_expand(key_addr, sbox, rk);
 
-    // H = AES_enc(0^128).
-    let zero: i64 = __mind_alloc(16);
+    // H = AES_enc(0^128), in place (aes_encrypt_block copies its input first).
     let mut i: i64 = 0;
     while i < 16 {
-        __mind_store_i8(zero + i, 0);
+        __mind_store_i8(h_out + i, 0);
         i = i + 1;
     }
-    aes_encrypt_block(zero, rk, sbox, h_out);
+    aes_encrypt_block(h_out, rk, sbox, h_out);
 
     // J0 = IV || 0x00000001 (96-bit IV case).
     let mut j: i64 = 0;
@@ -509,12 +525,23 @@ fn gcm_setup_common(key_addr: i64, iv_addr: i64, sbox: i64, rk: i64, h_out: i64,
     0
 }
 
+// gcm_length_rule — end the program with the exit status 77 (an index outside
+// a table of one) unless text_len is in 0..=2^36-32 (SP 800-38D) and aad_len is
+// in 0..2^60. Each term is 0 inside its range and not 0 outside of it.
+fn gcm_length_rule(text_len: i64, aad_len: i64) -> i64 {
+    let one: [i64; 1] = [0];
+    return one[(text_len >> 63) | (text_len / 68719476705) | (aad_len >> 60)];
+}
+
 // ---------------------------------------------------------------------------
 // Public: AES-128-GCM authenticated encryption (seal).
 // Writes pt_len ciphertext bytes to ct_out and a 16-byte tag to tag_out.
+// A pt_len outside 0..=2^36-32 (SP 800-38D) or an aad_len below 0 ends the
+// program; the same rule holds for the two lengths of the open function.
 // ---------------------------------------------------------------------------
 
 pub fn aes128_gcm_encrypt(key_addr: i64, iv_addr: i64, pt_addr: i64, pt_len: i64, aad_addr: i64, aad_len: i64, ct_out: i64, tag_out: i64) -> i64 {
+    let _ = gcm_length_rule(pt_len, aad_len);
     let sbox: i64 = __mind_alloc(256);
     let rk: i64 = __mind_alloc(176);
     let h: i64 = __mind_alloc(16);
@@ -526,6 +553,10 @@ pub fn aes128_gcm_encrypt(key_addr: i64, iv_addr: i64, pt_addr: i64, pt_len: i64
 
     // Authenticate over AAD + ciphertext.
     gcm_derive_tag(rk, sbox, h, j0, aad_addr, aad_len, ct_out, pt_len, tag_out);
+    gcm_wipe_free(j0, 16);
+    gcm_wipe_free(h, 16);
+    gcm_wipe_free(rk, 176);
+    gcm_wipe_free(sbox, 256);
     0
 }
 
@@ -537,6 +568,7 @@ pub fn aes128_gcm_encrypt(key_addr: i64, iv_addr: i64, pt_addr: i64, pt_len: i64
 // ---------------------------------------------------------------------------
 
 pub fn aes128_gcm_decrypt(key_addr: i64, iv_addr: i64, ct_addr: i64, ct_len: i64, aad_addr: i64, aad_len: i64, tag_addr: i64, pt_out: i64) -> i64 {
+    let _ = gcm_length_rule(ct_len, aad_len);
     let sbox: i64 = __mind_alloc(256);
     let rk: i64 = __mind_alloc(176);
     let h: i64 = __mind_alloc(16);
@@ -555,6 +587,7 @@ pub fn aes128_gcm_decrypt(key_addr: i64, iv_addr: i64, ct_addr: i64, ct_len: i64
         i = i + 1;
     }
 
+    let mut rc: i64 = 0;
     if diff != 0 {
         // Fail closed: zero any output region, emit nothing authenticated.
         let mut z: i64 = 0;
@@ -562,10 +595,16 @@ pub fn aes128_gcm_decrypt(key_addr: i64, iv_addr: i64, ct_addr: i64, ct_len: i64
             __mind_store_i8(pt_out + z, 0);
             z = z + 1;
         }
-        return 1;
+        rc = 1;
+    } else {
+        // Tag verified — release plaintext.
+        gcm_ctr_xor(rk, sbox, j0, ct_addr, ct_len, pt_out)
     }
-
-    // Tag verified — release plaintext.
-    gcm_ctr_xor(rk, sbox, j0, ct_addr, ct_len, pt_out);
-    0
+    // Single exit: both paths release every buffer.
+    gcm_wipe_free(exp_tag, 16);
+    gcm_wipe_free(j0, 16);
+    gcm_wipe_free(h, 16);
+    gcm_wipe_free(rk, 176);
+    gcm_wipe_free(sbox, 256);
+    rc
 }

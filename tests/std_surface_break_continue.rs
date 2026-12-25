@@ -138,3 +138,38 @@ pub fn nested(a: i64, b: i64) -> i64 {
         }
     }
 }
+
+/// `break P { a: 1 }` was `break` and a literal that no program reaches: the value was lost.
+#[test]
+fn a_struct_literal_behind_a_jump_is_refused() {
+    let source = |body: &str| {
+        format!(
+            "struct P {{\n    a: i64,\n}}\nfn main() -> i64 {{\n    while true {{\n        {body}\n    }}\n    return 0;\n}}\n"
+        )
+    };
+    for (body, name) in [
+        ("break P { a: 1 }", "P {"),
+        ("break P { a: 1 };", "P {"),
+        ("continue P { a: 1 }", "P {"),
+        ("match 1 { 1 => break m.P { a: 1 }, _ => 2 }", "m.P {"),
+    ] {
+        let text = source(body);
+        let errors = libmind::parser::parse(&text).expect_err(body);
+        assert_eq!(errors[0].cause_code, Some("E1103"), "{body}");
+        let line = text.find(body).expect("body");
+        let want = line + body.find(name).expect("name");
+        assert_eq!(errors[0].offset, want, "{body}");
+        assert!(errors[0].to_string().contains("takes no value"), "{body}");
+    }
+    // The controls: a separator, a block that a word opens, and the end of the block.
+    for body in [
+        "break; P { a: 1 };",
+        "break\n        P { a: 1 };",
+        "if true { break } else { continue }",
+        "break loop { break }",
+        "break",
+    ] {
+        let read = libmind::parser::parse(&source(body));
+        assert!(read.is_ok(), "{body}: {read:?}");
+    }
+}

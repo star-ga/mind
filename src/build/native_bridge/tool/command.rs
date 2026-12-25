@@ -7,13 +7,34 @@
 use super::{Captured, Tool};
 use crate::build::native_bridge::child;
 use std::ffi::OsString;
+use std::process::Stdio;
+
+/// A run of a command with no answer. With `is_stopped` the user ended it, so nothing else may
+/// do its work.
+#[derive(Debug, PartialEq)]
+pub struct NoAnswer {
+    pub why: String,
+    pub is_stopped: bool,
+}
+
+/// Did a signal end the tool that a user sends to stop a command?
+fn is_stop(status: std::process::ExitStatus) -> bool {
+    #[cfg(unix)]
+    if let Some(signal) = std::os::unix::process::ExitStatusExt::signal(&status) {
+        return [libc::SIGINT, libc::SIGTERM, libc::SIGHUP, libc::SIGQUIT].contains(&signal);
+    }
+    let _ = status;
+    false
+}
 
 impl Tool<'_> {
-    /// Run the tool as the command: it has the streams and the current folder of `mindc`, and an
-    /// empty environment. With `input` its stdin is a pipe with those bytes. The result is its exit status, 0, 1 or 2. Each other end is an error.
+    /// Run the tool as the command: it has the current folder of `mindc`, an empty environment,
+    /// and `input` as its stdin. The result is its exit status, 0, 1 or 2, and then its output is
+    /// on the streams of `mindc`. So is that of a run that the user stopped. Each other run prints
+    /// nothing: the formatter in Rust can do the whole run again, and its output is one piece.
     ///
-    /// It has no time limit: it can wait for a person at stdin, and it does the work of `mindc`.
-    pub fn command(&self, args: &[OsString], input: Option<&[u8]>) -> Result<i32, String> {
+    /// It has no time limit, because it does the work of `mindc`.
+    pub fn command(&self, args: &[OsString], input: &[u8]) -> Result<i32, NoAnswer> {
         // A caller that ignores this signal would take the exit status of the tool away.
         #[cfg(unix)]
         // SAFETY: the default action of this signal is to do nothing, and no other code sets it.
@@ -21,39 +42,46 @@ impl Tool<'_> {
             libc::signal(libc::SIGCHLD, libc::SIG_DFL);
         }
         let started = self.starting(|path| {
-            let mut cmd = std::process::Command::new(path);
+            let mut cmd = crate::project::child_env::command(path);
             cmd.args(args).env_clear();
             #[cfg(target_os = "linux")]
             end_with_this_process(&mut cmd);
-            if input.is_some() {
-                cmd.stdin(std::process::Stdio::piped());
-            }
-            cmd.spawn()
+            cmd.stdin(Stdio::piped());
+            cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
         });
-        let (mut child, image) = started.map_err(|why| self.not_started(&why))?;
+        let (mut child, image) = started.map_err(|why| NoAnswer {
+            why: self.not_started(&why),
+            is_stopped: false,
+        })?;
         // A process that runs does not need the name of its file. So a kill of `mindc` from here
         // on leaves nothing in the temporary folder.
         drop(image);
-        if let (Some(input), Some(mut pipe)) = (input, child.stdin.take()) {
+        if let Some(mut pipe) = child.stdin.take() {
             // A tool that ends before it read all has its own status and text.
             let _ = std::io::Write::write_all(&mut pipe, input);
         }
-        let status = child.wait();
-        if let Some(code @ 0..=2) = status.as_ref().ok().and_then(|s| s.code()) {
-            return Ok(code);
+        // A tool that is not reaped can still run and write, so nothing else may.
+        let run = child.wait_with_output().map_err(|e| NoAnswer {
+            why: format!("the MIND tool `{}` could not be reaped: {e}", self.file),
+            is_stopped: true,
+        })?;
+        if let Some(code @ 0..=2) = run.status.code() {
+            return Ok(hand_on(&run, code));
         }
-        let how = status.map_or_else(
-            |e| format!("could not be reaped: {e}"),
-            |status| child::describe_reaped(&child::Reaped::Exited(status)),
-        );
+        let is_stopped = is_stop(run.status);
+        if is_stopped {
+            hand_on(&run, 1);
+        }
+        let how = child::describe_reaped(&child::Reaped::Exited(run.status));
         // A tool that cannot get its memory ends by a signal, or with status 70.
-        Err(format!(
-            "the MIND tool `{}` did not come to its end: it {how}. Its memory can have ended: it \
-             needs about 1.2 GiB of address space (`ulimit -v`). Files that it did not reach are \
-             not done. A file holds its old text or its new text in full, or its complete new text is \
-             in the file `.NAME.fmt-keep` beside it",
-            self.file
-        ))
+        Err(NoAnswer {
+            why: format!(
+                "the MIND tool `{}` did not come to its end: it {how}. Its memory can have ended: \
+                 it needs about 1.2 GiB of address space (`ulimit -v`)",
+                self.file
+            ),
+            is_stopped,
+        })
     }
 
     /// Run the command once under the limits, with `input` as its stdin: its exit status 0 or 1,
@@ -80,6 +108,20 @@ impl Tool<'_> {
     fn not_started(&self, why: &str) -> String {
         format!("the MIND tool `{}` did no work: {why}", self.file)
     }
+}
+
+/// Print the output of a run that came to its end. An output that nobody gets is an error.
+fn hand_on(run: &std::process::Output, code: i32) -> i32 {
+    use std::io::Write as _;
+    let mut out = std::io::stdout();
+    let printed = out.write_all(&run.stdout).and_then(|()| out.flush());
+    // There is no place left to report a stderr that is closed.
+    let _ = std::io::stderr().write_all(&run.stderr);
+    if let Err(e) = printed {
+        eprintln!("error[fmt]: failed to write stdout: {e}");
+        return 1;
+    }
+    code
 }
 
 /// The kernel ends the tool when `mindc` ends. Without this a killed `mindc fmt` would go on to

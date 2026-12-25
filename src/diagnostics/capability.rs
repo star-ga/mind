@@ -109,7 +109,7 @@
 
 /// A backend for the requested target is not available in this build: the
 /// target lowers to canonical IR here, but final emission needs the matching
-/// `mind-runtime` backend library. A host/build capability fact, never a
+/// commercial MIND runtime library. A host/build capability fact, never a
 /// defect — see `pipeline::CompileError::BackendUnavailable`.
 pub const TARGET_BACKEND_UNAVAILABLE: &str = "E6002";
 
@@ -131,6 +131,10 @@ pub const NATIVE_TOOLCHAIN_ABSENT: &str = "E5004";
 /// diagnostic was raised and the module was embedded as a runtime-JIT
 /// fallback). A REAL failure — deliberately NOT a capability code.
 pub const SOURCE_NOT_NATIVELY_COMPILABLE: &str = "E5005";
+
+/// A `grad(...)` needs the gradient of an operation that is not provided. A
+/// refusal of the source at check time, never a gap of the host.
+pub const GRADIENT_NOT_PROVIDED: &str = "E5001";
 
 /// Why a native artifact could not be produced: a module embedded as a
 /// runtime-JIT fallback, or a target refused outright.
@@ -159,6 +163,8 @@ pub enum FallbackReason {
     NativeToolchainAbsent,
     /// The module did not compile — see [`SOURCE_NOT_NATIVELY_COMPILABLE`].
     SourceNotNativelyCompilable,
+    /// An operation without a gradient — see [`GRADIENT_NOT_PROVIDED`].
+    GradientNotProvided,
 }
 
 impl FallbackReason {
@@ -168,12 +174,13 @@ impl FallbackReason {
     /// Hand-listed, but it cannot drift silently: a variant left out of it is
     /// still a code LITERAL in this file, and the namespace scan reads that
     /// literal, finds no registered owner for it, and fails the build.
-    pub const ALL: [FallbackReason; 5] = [
+    pub const ALL: [FallbackReason; 6] = [
         FallbackReason::TargetBackendUnavailable,
         FallbackReason::RuntimeLibraryAbsent,
         FallbackReason::NoNativeBackend,
         FallbackReason::NativeToolchainAbsent,
         FallbackReason::SourceNotNativelyCompilable,
+        FallbackReason::GradientNotProvided,
     ];
 
     /// The stable diagnostic code for this cause. Exhaustive by construction:
@@ -185,6 +192,7 @@ impl FallbackReason {
             FallbackReason::NoNativeBackend => NO_NATIVE_BACKEND,
             FallbackReason::NativeToolchainAbsent => NATIVE_TOOLCHAIN_ABSENT,
             FallbackReason::SourceNotNativelyCompilable => SOURCE_NOT_NATIVELY_COMPILABLE,
+            FallbackReason::GradientNotProvided => GRADIENT_NOT_PROVIDED,
         }
     }
 
@@ -196,7 +204,9 @@ impl FallbackReason {
             | FallbackReason::RuntimeLibraryAbsent
             | FallbackReason::NoNativeBackend
             | FallbackReason::NativeToolchainAbsent => true,
-            FallbackReason::SourceNotNativelyCompilable => false,
+            FallbackReason::SourceNotNativelyCompilable | FallbackReason::GradientNotProvided => {
+                false
+            }
         }
     }
 
@@ -221,6 +231,7 @@ impl FallbackReason {
             FallbackReason::NoNativeBackend => 3,
             // A real failure dominates every capability cause.
             FallbackReason::SourceNotNativelyCompilable => 4,
+            FallbackReason::GradientNotProvided => 5,
         }
     }
 

@@ -30,6 +30,12 @@ fn mo_check_parse(mo: i64, f: i64) -> i64 {
     if p == 2 {
         return mo_push_name(mo, mo_say(mo, 1, "type_check::E1108", f, mo_get(f, 160)), mo_get(f, 168));
     }
+    if p == 5 {
+        return mo_push_name(mo, mo_say(mo, 1, "type_check::E1105", f, mo_get(f, 160)), mo_get(f, 168));
+    }
+    if p == 6 {
+        return mo_push_name(mo, mo_say(mo, 1, "type_check::E1103", f, mo_get(f, 160)), mo_get(f, 168));
+    }
     mo_push_name(mo, mo_say(mo, 1, "type_check::E1001", f, mo_get(f, 160)), mo_get(f, 168))
 }
 

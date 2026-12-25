@@ -13,6 +13,7 @@ use std::path::Path;
 const STEP: &str = "src/mlir/canonical_nan.rs";
 const RESULTS: &str = "src/mlir/host_results.rs";
 const LOWER: &str = "src/mlir/lowering.rs";
+const RETURN: &str = "src/mlir/region_return.rs";
 const SUMS: &str = "src/mlir/f32_sum.rs";
 const PREVIEW: &str = "src/eval/mlir_export.rs";
 const REGISTER: &str = "a change of width gives a register: the next place takes the step";
@@ -54,7 +55,9 @@ const EMITTERS: &[(&str, &str, usize, &str)] = &[
         1,
         "an open sum on the stack of the join: no program sees it",
     ),
-    (LOWER, "truncf", 2, REGISTER),
+    (LOWER, "extf", 1, REGISTER),
+    (LOWER, "truncf", 1, REGISTER),
+    (RETURN, "truncf", 1, REGISTER),
     (
         LOWER,
         "llvm.store",
@@ -73,6 +76,18 @@ const EMITTERS: &[(&str, &str, usize, &str)] = &[
     (LOWER, "linalg.matmul", 1, TENSOR),
     (LOWER, "linalg.conv_2d_nhwc_hwcf", 1, TENSOR),
     ("src/mlir/mod.rs", "linalg.fill", 1, "the constant 0"),
+    (
+        "src/mlir/narrow_array.rs",
+        "linalg.generic",
+        1,
+        "an i32 is widened or an i64 is cut: integers only",
+    ),
+    (
+        "src/mlir/narrow_array.rs",
+        "linalg.yield",
+        1,
+        "the integer of the same conversion",
+    ),
     (PREVIEW, "linalg.dot", 1, SHOW),
     (PREVIEW, "linalg.fill", 3, SHOW),
     (PREVIEW, "linalg.generic", 2, SHOW),
@@ -87,9 +102,24 @@ const EMITTERS: &[(&str, &str, usize, &str)] = &[
         1,
         "reads a text, writes none",
     ),
+    (COPIES, "bufferization.access", 1, "a mark on a parameter"),
+    (COPIES, "bufferization.alloc_tensor", 2, WHOLE),
+    (COPIES, "linalg.copy", 1, WHOLE),
+    (COPIES, "tensor.insert", 2, "reads a text, writes none"),
+    (COPY_TESTS, "bufferization.access", 1, TEXTS),
+    (COPY_TESTS, "bufferization.alloc_tensor", 3, TEXTS),
+    (COPY_TESTS, "linalg.copy", 3, TEXTS),
+    (COPY_TESTS, "tensor.insert", 14, TEXTS),
 ];
 
+const COPIES: &str = "src/mlir/value_copies.rs";
+const COPY_TESTS: &str = "src/mlir/value_copies_tests.rs";
+const WHOLE: &str =
+    "a copy of a whole array: each element keeps its bits, written by a named place";
+const TEXTS: &str = "the texts of the unit tests of the copies; no output of mindc comes from them";
+
 const INSIDE: &str = "a part of a kernel: its float stays in a register";
+const VECTOR: &str = "one vector operation inside a kernel: its float stays in a register";
 
 /// Functions of the C runtime that hold a float, with the reason.
 const C_FUNCTIONS: &[(&str, &str)] = &[
@@ -121,6 +151,18 @@ const C_FUNCTIONS: &[(&str, &str)] = &[
     (
         "__mind_blas_matmul_rmajor_f32",
         "stores the bits of the step",
+    ),
+    ("_mm256_setzero_ps", VECTOR),
+    ("_mm256_add_ps", VECTOR),
+    ("_mm256_sub_ps", VECTOR),
+    ("_mm256_mul_ps", VECTOR),
+    ("_mm256_and_ps", VECTOR),
+    ("_mm256_castsi256_ps", VECTOR),
+    ("_mm256_castps_si256", VECTOR),
+    ("_mm256_loadu_ps", VECTOR),
+    (
+        "_mm256_storeu_ps",
+        "the target is the array `lanes` on the stack of a kernel",
     ),
 ];
 
@@ -318,6 +360,9 @@ fn c_floats(source: &str) -> (Vec<String>, usize) {
                 l.contains('(') && !l.starts_with([' ', '#']) && !l.starts_with("typedef ")
             });
             if let (true, Some(head)) = (word(&open), head) {
+                // `MIND_VEC(type) name(..)` gives the attributes and the type of a vector function.
+                let typed = head.strip_prefix("MIND_VEC(");
+                let head = typed.map_or(head, |h| h.split_once(") ").expect("a name").1);
                 let name = head.split('(').next().unwrap();
                 names.push(name.rsplit([' ', '*']).next().unwrap().to_string());
             }
@@ -350,8 +395,8 @@ fn a_function_of_the_c_runtime_with_a_float_is_on_the_list() {
         "a float in a function of the C runtime without a reason"
     );
     assert_eq!(
-        pointers, 2,
-        "the target of the matmul and its cast: no other float memory is written"
+        pointers, 3,
+        "the target of the matmul, its cast and `_mm256_storeu_ps`: no other float memory is written"
     );
     let kernel =
         "MIND_EXPORT int64_t scale(int64_t y, int64_t n) {\n    ((float *)y)[0] = 2.0f;\n}\n";
@@ -359,5 +404,11 @@ fn a_function_of_the_c_runtime_with_a_float_is_on_the_list() {
         c_floats(kernel),
         (vec!["scale".to_string()], 1),
         "the scan sees a new kernel"
+    );
+    let vector = "MIND_VEC(__m256) _mm256_neg_ps(__m256 a) { return -a; }\n";
+    assert_eq!(
+        c_floats(vector),
+        (vec!["_mm256_neg_ps".to_string()], 0),
+        "the scan sees a new vector function by its name"
     );
 }

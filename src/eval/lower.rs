@@ -32,10 +32,28 @@ mod callable_exports;
 #[cfg(feature = "std-surface")]
 use block_value::{carry_value_region, record_loop_mut, value_region_outer_rebindings};
 #[cfg(feature = "std-surface")]
+#[path = "collection_result.rs"]
+pub(crate) mod collection_result;
+#[cfg(feature = "cross-module-imports")]
+pub(crate) use collection_result::{method_of_record, unread_ends};
+#[cfg(feature = "std-surface")]
 #[path = "for_hygiene.rs"]
 mod for_hygiene;
 #[cfg(feature = "std-surface")]
-use self::for_hygiene::{body_redeclares, expr_contains_call, hides_constant};
+#[path = "record_order.rs"]
+mod record_order;
+#[cfg(feature = "std-surface")]
+#[path = "seen_store.rs"]
+pub(crate) mod seen_store;
+#[cfg(feature = "std-surface")]
+use self::for_hygiene::{body_redeclares, hides_constant};
+#[path = "loop_scope.rs"]
+mod loop_scope;
+#[cfg(feature = "std-surface")]
+#[path = "loop_start.rs"]
+mod loop_start;
+#[cfg(feature = "std-surface")]
+use super::operand_order::run_once::must_hold;
 use crate::ast;
 use crate::ast::Literal;
 use crate::ast::TensorElemOp;
@@ -55,6 +73,9 @@ mod canonical_producers;
 #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
 #[path = "imported_extern_decls.rs"]
 mod imported_extern_decls;
+#[cfg(feature = "cross-module-imports")]
+#[path = "imported_instances.rs"]
+pub(crate) mod imported_instances;
 #[path = "lower_entry.rs"]
 mod lower_entry;
 #[path = "lower_import_consts.rs"]
@@ -66,13 +87,17 @@ mod qualified_consts;
 #[path = "tuple_index.rs"]
 mod tuple_index;
 #[cfg(feature = "std-surface")]
-use super::operand_order::assigned::{self, Of};
+use super::operand_order::assigned::{self, Of, settled};
+#[cfg(feature = "std-surface")]
+pub(crate) use super::operand_order::guard_bindings;
 use crate::ir::BinOp;
 use crate::ir::IRModule;
 use crate::ir::IndexSpec;
 use crate::ir::Instr;
 use crate::ir::SliceSpec;
 use crate::ir::ValueId;
+#[cfg(feature = "std-surface")]
+use crate::opt::hidden_names::hidden;
 use crate::types::DType;
 use crate::types::ShapeDim;
 #[cfg(feature = "cross-module-imports")]
@@ -92,18 +117,46 @@ use tuple_index::resolve_numeric_field_receiver_ty;
 use crate::type_checker::lowering_refusals as refusals;
 
 #[cfg(feature = "std-surface")]
+use super::string_equality::text_key;
+#[cfg(feature = "std-surface")]
 use crate::eval::slice_abi::{
     ARRAY_VEC_SENTINEL, MUT_SLICE_VEC_SENTINEL, SLICE_VEC_SENTINEL, is_mutable_vec_handle_sentinel,
-    is_vec_handle_sentinel, vec_param_sentinel,
+    unmarked, vec_param_sentinel,
 };
+
+#[cfg(feature = "std-surface")]
+#[path = "own_sums.rs"]
+mod own_sums;
 
 #[cfg(feature = "std-surface")]
 #[path = "fixed_array.rs"]
 mod fixed_array;
 
 #[cfg(feature = "std-surface")]
+#[path = "array_surface.rs"]
+mod array_surface;
+#[cfg(feature = "std-surface")]
+#[path = "hidden_const.rs"]
+mod hidden_const;
+#[cfg(feature = "std-surface")]
+use array_surface::receiver_collection_sentinel;
+#[cfg(feature = "std-surface")]
+#[path = "byte_index.rs"]
+mod byte_index;
+#[cfg(feature = "std-surface")]
 #[path = "field_access.rs"]
 mod field_access;
+#[cfg(feature = "std-surface")]
+#[path = "for_each.rs"]
+mod for_each;
+#[cfg(feature = "std-surface")]
+#[path = "match_fallback.rs"]
+mod match_fallback;
+#[cfg(feature = "std-surface")]
+#[path = "program_method.rs"]
+mod program_method;
+#[cfg(feature = "std-surface")]
+use program_method::foreach_element_sentinel;
 #[cfg(feature = "std-surface")]
 #[path = "sum_types.rs"]
 mod sum_types;
@@ -522,18 +575,17 @@ unsafe impl GlobalAlloc for SmallHeapAlloc {
 // Multi-param / nested generics / trait bounds are a later slice.
 // ---------------------------------------------------------------------------
 
-/// One pending monomorphization: the generic fn name plus the concrete type
-/// substituted for its single type parameter, both already reflected in the
-/// mangled instance name used as the map key.
-// `generic_name` resolves the template and `concrete` re-derives the instance
+/// One pending monomorphization: the generic fn name plus the concrete type of each
+/// type parameter, both already reflected in the instance name used as the map key.
+// `generic_name` resolves the template and `bound` re-derives the instance
 // signature in the monomorphization drain (`lower_to_ir`); the registry keys on
 // the mangled name.
 #[derive(Clone)]
 struct MonoRequest {
     /// Source-level generic fn name (e.g. `id`).
     generic_name: String,
-    /// Concrete type bound to the (single) type parameter.
-    concrete: TypeAnn,
+    /// The concrete type of each bound type parameter.
+    bound: generic_instance::Bound,
 }
 
 #[derive(Default)]
@@ -544,19 +596,12 @@ struct MonoCtx {
     /// Requested instances keyed on mangled name (e.g. `id$i64`). `BTreeMap`
     /// so draining is deterministic.
     requests: std::collections::BTreeMap<String, MonoRequest>,
+    /// A call of a template was lowered whose arguments give no instance.
+    unmade: bool,
 }
 
 thread_local! {
     static MONO: std::cell::RefCell<MonoCtx> = std::cell::RefCell::new(MonoCtx::default());
-    /// Part 1 (generics): the ENCLOSING fn's `param name -> declared TypeAnn`,
-    /// so a generic call `id(n)` with `n` a scalar parameter monomorphizes to
-    /// `id$i64` instead of leaving a bare `@id` reference — which was a SILENT
-    /// MISCOMPILE (an EXIT=0 `.so` with an undefined symbol). Seeded by the
-    /// FnDef-lowering arm ONLY when the module declares generic templates, so a
-    /// non-generic module never touches it and its IR bytes stay byte-identical.
-    /// Restored on scope exit via `ParamTypesGuard` so it never leaks across fns.
-    static PARAM_TYPES: std::cell::RefCell<std::collections::HashMap<String, TypeAnn>> =
-        std::cell::RefCell::new(std::collections::HashMap::new());
     /// Generic-arg inference (0-fail-closed): every module fn's declared scalar
     /// RETURN TypeAnn (`name -> ret`), so a generic call over a NESTED call
     /// `id(g(3))` resolves to `g`'s return type. Populated once up-front in
@@ -567,45 +612,18 @@ thread_local! {
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
-/// RAII guard restoring the previous `PARAM_TYPES` map when a fn's lowering
-/// scope ends. `None` => seeding was skipped (non-generic module) — a pure
-/// no-op, so the byte-identity hot path is untouched.
-struct ParamTypesGuard(Option<std::collections::HashMap<String, TypeAnn>>);
-impl Drop for ParamTypesGuard {
-    fn drop(&mut self) {
-        if let Some(prev) = self.0.take() {
-            PARAM_TYPES.with(|p| *p.borrow_mut() = prev);
-        }
-    }
-}
+#[path = "generic_scope.rs"]
+pub(crate) mod generic_scope;
 
-/// Seed `PARAM_TYPES` with this fn's parameters for generic-arg inference, ONLY
-/// when the module has generic templates (otherwise a no-op guard). The returned
-/// guard restores the prior map on drop.
-fn seed_param_types(params: &[ast::Param]) -> ParamTypesGuard {
-    let has_templates = MONO.with(|c| !c.borrow().templates.is_empty());
-    if !has_templates {
-        return ParamTypesGuard(None);
-    }
-    PARAM_TYPES.with(|p| {
-        let prev = p.borrow().clone();
-        {
-            let mut m = p.borrow_mut();
-            m.clear();
-            for prm in params {
-                m.insert(prm.name.clone(), prm.ty.clone());
-            }
-        }
-        ParamTypesGuard(Some(prev))
-    })
-}
+#[path = "generic_instance.rs"]
+pub(crate) mod generic_instance;
 
-/// Short, deterministic mangle suffix for a concrete scalar type.
-/// Returns `None` for shapes outside the bounded slice (the call then lowers
-/// through the ordinary, non-monomorphized path — no behavior change).
-/// `pub(crate)` so the abi_gate fail-closed gate builds its `fn_returns` map with
-/// the IDENTICAL scalar filter the lowering uses (lockstep).
+/// Short, deterministic mangle suffix for a concrete scalar type, `None` for a shape outside
+/// the bounded slice (such a call is refused). The abi_gate builds its `fn_returns` map with
+/// this IDENTICAL scalar filter (lockstep).
 pub(crate) fn mangle_suffix(ty: &TypeAnn) -> Option<&'static str> {
+    #[cfg(feature = "std-surface")]
+    let ty = &super::type_aliases::resolve_active(ty);
     match ty {
         TypeAnn::ScalarI64 => Some("i64"),
         TypeAnn::ScalarI32 => Some("i32"),
@@ -624,8 +642,8 @@ pub(crate) fn mangle_suffix(ty: &TypeAnn) -> Option<&'static str> {
 /// monomorphizes (`id(arg)` -> `id$<suffix>`). Recognises: literals; a bare
 /// variable bound to an enclosing-fn scalar PARAMETER or a top-level Let-local
 /// (via `bindings`); an explicit `as` cast (the target type); a nested call (the
-/// callee's declared return type, via `fn_returns`); arithmetic/bitwise over two
-/// same-typed operands; parenthesised/negated inner expressions. Anything else
+/// callee's declared return type, via `fn_returns`); arithmetic/bitwise over
+/// scalars (`generic_scope::calculated`); parenthesised/negated inner expressions. Anything else
 /// returns `None` so the call fail-closes rather than emitting a dangling
 /// reference. `pub(crate)` so the abi_gate fail-closed check shares this exact
 /// predicate — gate and lowering cannot drift.
@@ -634,38 +652,43 @@ pub(crate) fn infer_concrete_arg_type(
     bindings: &std::collections::HashMap<String, TypeAnn>,
     fn_returns: &std::collections::HashMap<String, TypeAnn>,
 ) -> Option<TypeAnn> {
-    let scalar = |t: TypeAnn| -> Option<TypeAnn> { Some(t).filter(|t| mangle_suffix(t).is_some()) };
+    let scalar = |t: &TypeAnn| -> Option<TypeAnn> {
+        mangle_suffix(t)?;
+        // The instance is written with the type itself, not with a name that the file gives it.
+        #[cfg(feature = "std-surface")]
+        let t = &super::type_aliases::resolve_active(t);
+        Some(t.clone())
+    };
     match arg {
         ast::Node::Lit(Literal::Int(_), _) => Some(TypeAnn::ScalarI64),
         ast::Node::Lit(Literal::Float(_), _) => Some(TypeAnn::ScalarF64),
         // A bare variable bound to an enclosing-fn parameter OR a top-level
         // Let-local resolves to its declared/inferred scalar type.
-        ast::Node::Lit(Literal::Ident(name), _) => bindings
-            .get(name)
-            .cloned()
-            .filter(|t| mangle_suffix(t).is_some()),
+        ast::Node::Lit(Literal::Ident(name), _) => scalar(bindings.get(name)?),
         // An explicit cast: the target type IS the concrete type (`id(x as i64)`).
-        ast::Node::As { ty, .. } => scalar(ty.clone()),
-        // A nested call: the callee's declared scalar return type (`id(g(3))`).
-        ast::Node::Call { callee, .. } => fn_returns
-            .get(callee)
-            .cloned()
-            .filter(|t| mangle_suffix(t).is_some()),
+        ast::Node::As { ty, .. } => scalar(ty),
+        // A nested call: the callee's declared scalar return type (`id(g(3))`), or the
+        // argument that a generic callee gives back (`inc(inc(x))`).
+        ast::Node::Call { callee, args, .. } => {
+            let ret = fn_returns.get(callee)?;
+            match generic_instance::result_argument(ret) {
+                Some(at) => infer_concrete_arg_type(args.get(at)?, bindings, fn_returns),
+                None => scalar(ret),
+            }
+        }
         // Parenthesised / negated: the inner expression's type.
         ast::Node::Paren(inner, _) | ast::Node::Neg { operand: inner, .. } => {
             infer_concrete_arg_type(inner, bindings, fn_returns)
         }
-        // Arithmetic / comparison over two same-typed operands. A comparison op
-        // yields `bool`; an arithmetic op yields the (shared) operand type. Mixed
-        // operand types are ambiguous to mangle -> None (fail-closed).
+        // Its compiled form is its element (`one_tuple`).
+        ast::Node::Tuple { elements, .. } if elements.len() == 1 => {
+            infer_concrete_arg_type(&elements[0], bindings, fn_returns)
+        }
+        // A comparison op yields `bool`; an arithmetic op yields the type of the calculation.
         ast::Node::Binary {
             op, left, right, ..
         } => {
-            let l = infer_concrete_arg_type(left, bindings, fn_returns)?;
-            let r = infer_concrete_arg_type(right, bindings, fn_returns)?;
-            if l != r {
-                return None;
-            }
+            let ty = generic_scope::calculated(left, right, bindings, fn_returns)?;
             match op {
                 crate::ast::BinOp::Lt
                 | crate::ast::BinOp::Le
@@ -673,65 +696,28 @@ pub(crate) fn infer_concrete_arg_type(
                 | crate::ast::BinOp::Ge
                 | crate::ast::BinOp::Eq
                 | crate::ast::BinOp::Ne => Some(TypeAnn::ScalarBool),
-                _ => Some(l),
+                _ => Some(ty),
             }
         }
-        // Bitwise (`& | ^ << >>`) yields the (shared) operand type.
+        // The left operand alone gives the type of a shift.
         #[cfg(feature = "std-surface")]
-        ast::Node::Bitwise { left, right, .. } => {
-            let l = infer_concrete_arg_type(left, bindings, fn_returns)?;
-            let r = infer_concrete_arg_type(right, bindings, fn_returns)?;
-            if l == r { Some(l) } else { None }
+        ast::Node::Bitwise {
+            op, left, right, ..
+        } => {
+            let ty = generic_scope::calculated(left, right, bindings, fn_returns)?;
+            match op {
+                ast::BitOp::Shl | ast::BitOp::Shr => {
+                    infer_concrete_arg_type(left, bindings, fn_returns)
+                }
+                _ => Some(ty),
+            }
         }
         _ => None,
     }
 }
 
-/// Whether a call's argument shape can be monomorphized in the bounded slice
-/// (exactly one arg whose concrete scalar type is inferable). THE single source
-/// of truth shared by the lowering (`try_register_mono_instance`) and the
-/// abi_gate fail-closed gate, so the gate flags exactly the calls the lowering
-/// would leave as a dangling bare-template reference — they cannot drift.
-pub(crate) fn is_monomorphizable(
-    args: &[ast::Node],
-    bindings: &std::collections::HashMap<String, TypeAnn>,
-    fn_returns: &std::collections::HashMap<String, TypeAnn>,
-) -> bool {
-    args.len() == 1 && infer_concrete_arg_type(&args[0], bindings, fn_returns).is_some()
-}
-
-/// Resolve and record a top-level `Let`'s binding type into `bindings` for
-/// generic-arg inference: the explicit annotation (when scalar) else the inferred
-/// type of the value expression. Non-scalar lets are not recorded (a generic call
-/// over them then fail-closes, in lockstep). THE single Let-handling
-/// implementation, called by BOTH the lowering and the abi_gate gate so they
-/// never drift. The RHS is resolved against the bindings BEFORE this insert, so a
-/// `let z = z` cannot see its own binding (matches SSA lowering order).
-pub(crate) fn bind_let(
-    bindings: &mut std::collections::HashMap<String, TypeAnn>,
-    let_node: &ast::Node,
-    fn_returns: &std::collections::HashMap<String, TypeAnn>,
-) {
-    if let ast::Node::Let {
-        name, ann, value, ..
-    } = let_node
-    {
-        // A declared type that is not scalar is no reason to read the type of the value.
-        let ty = match ann {
-            Some(a) => Some(a.clone()).filter(|a| mangle_suffix(a).is_some()),
-            None => infer_concrete_arg_type(value, bindings, fn_returns),
-        };
-        match ty {
-            Some(t) => bindings.insert(name.clone(), t),
-            None => bindings.remove(name),
-        };
-    }
-}
-
-/// If `callee` names a registered generic and the call's single argument has an
-/// inferable concrete scalar type, register the instance and return its mangled
-/// name. Returns `None` (caller keeps the original name) when the callee is not
-/// generic or the shape is outside the bounded slice.
+/// The mangled name of a call of an own generic function, registering the instance
+/// (`generic_instance::bind`); `None` (the caller keeps the name) for any other call.
 fn try_register_mono_instance(callee: &str, args: &[ast::Node]) -> Option<String> {
     MONO.with(|cell| {
         // Fast path: a module with no generic templates (the overwhelmingly common
@@ -741,94 +727,26 @@ fn try_register_mono_instance(callee: &str, args: &[ast::Node]) -> Option<String
             return None;
         }
         let mut ctx = cell.borrow_mut();
-        if !ctx.templates.contains_key(callee) {
+        let Some(ast::Node::FnDef(template, _)) = ctx.templates.get(callee) else {
             return None;
-        }
-        // Bounded slice: exactly one argument whose concrete scalar type is
-        // inferable — a literal, or an enclosing-fn scalar parameter resolved via
-        // the PARAM_TYPES map the FnDef arm seeded (shared with the abi_gate
-        // fail-closed gate through `infer_concrete_arg_type`).
-        if args.len() != 1 {
-            return None;
-        }
-        let concrete = PARAM_TYPES.with(|p| {
-            FN_RETURNS.with(|fr| infer_concrete_arg_type(&args[0], &p.borrow(), &fr.borrow()))
-        })?;
-        let suffix = mangle_suffix(&concrete)?;
-        let mangled = format!("{callee}${suffix}");
+        };
+        // The argument types come from the scope of the call: the table of
+        // `generic_scope`, which the abi_gate fail-closed gate reads too.
+        let bound = FN_RETURNS.with(|fr| {
+            let type_of = |arg: &ast::Node| generic_scope::arg_type(arg, &fr.borrow());
+            generic_instance::bind(template, args, type_of)
+        });
+        ctx.unmade |= bound.is_none();
+        let bound = bound?;
+        let mangled = generic_instance::symbol(callee, &bound);
         ctx.requests
             .entry(mangled.clone())
             .or_insert_with(|| MonoRequest {
                 generic_name: callee.to_string(),
-                concrete: concrete.clone(),
+                bound,
             });
         Some(mangled)
     })
-}
-
-/// Synthesize the concrete (non-generic) `FnDef` AST for one instance:
-/// clone the template, rename it to `mangled`, drop `type_params`, and rewrite
-/// every parameter typed by the (single) type parameter to the concrete type.
-// Called by the monomorphization drain in `lower_to_ir` to synthesize each
-// requested concrete instance before lowering it through the FnDef path.
-fn instantiate_template(
-    template: &ast::Node,
-    mangled: &str,
-    concrete: &TypeAnn,
-) -> Option<ast::Node> {
-    if let ast::Node::FnDef(fd, span) = template {
-        let ast::FnDefData {
-            is_pub,
-            is_test,
-            type_params,
-            params,
-            ret_type,
-            body,
-            reap_threshold,
-            attrs,
-            ..
-        } = fd.as_ref();
-        // Bounded slice: a single type parameter.
-        let tp = type_params.first()?.clone();
-        let new_params: Vec<ast::Param> = params
-            .iter()
-            .map(|p| {
-                let ty = if matches!(&p.ty, TypeAnn::Named(n) if *n == tp) {
-                    concrete.clone()
-                } else {
-                    p.ty.clone()
-                };
-                ast::Param {
-                    name: p.name.clone(),
-                    ty,
-                    span: p.span,
-                }
-            })
-            .collect();
-        let new_ret = ret_type.as_ref().map(|r| {
-            if matches!(r, TypeAnn::Named(n) if *n == tp) {
-                concrete.clone()
-            } else {
-                r.clone()
-            }
-        });
-        Some(ast::Node::FnDef(
-            Box::new(ast::FnDefData {
-                is_pub: *is_pub,
-                is_test: *is_test,
-                name: mangled.to_string(),
-                type_params: Vec::new(),
-                params: new_params,
-                ret_type: new_ret,
-                body: body.clone(),
-                reap_threshold: *reap_threshold,
-                attrs: attrs.clone(),
-            }),
-            *span,
-        ))
-    } else {
-        None
-    }
 }
 
 /// True if a type annotation references the type-parameter name `tp` — checks
@@ -1037,21 +955,7 @@ pub(crate) fn install_enum_prelude_and_globals(ir: &mut IRModule, module: &ast::
     // nanosecond-floor hot path. The cross-module merge below stays
     // unconditional (it is a no-op when the global enum registry is empty).
     if module.items.iter().any(may_reference_enum_prelude) {
-        use crate::ast::TypeAnn::ScalarI64;
-        ir.enum_variant_tags.insert("Result::Ok".to_string(), 0);
-        ir.enum_variant_tags.insert("Result::Err".to_string(), 1);
-        ir.enum_variant_tags.insert("Option::Some".to_string(), 0);
-        ir.enum_variant_tags.insert("Option::None".to_string(), 1);
-        ir.boxed_enums.insert("Result".to_string());
-        ir.boxed_enums.insert("Option".to_string());
-        ir.enum_payload_slots.insert("Result".to_string(), 2);
-        ir.enum_payload_slots.insert("Option".to_string(), 2);
-        ir.enum_payload_types
-            .insert("Result::Ok".to_string(), vec![ScalarI64]);
-        ir.enum_payload_types
-            .insert("Result::Err".to_string(), vec![ScalarI64]);
-        ir.enum_payload_types
-            .insert("Option::Some".to_string(), vec![ScalarI64]);
+        own_sums::install_built_in(ir, &module.items);
     }
     // Install project metadata for local declarations and explicitly imported,
     // exported enum types. Qualified ownership must match in check and lowering;
@@ -1089,6 +993,7 @@ pub(crate) fn install_enum_prelude_and_globals(ir: &mut IRModule, module: &ast::
             }
         }
     });
+    own_sums::register_own(ir, &module.items);
 }
 
 /// Register one enum's variant-tag / boxed-record metadata into `ir`, exactly as
@@ -1180,6 +1085,14 @@ pub struct LoweringContext {
     /// translation unit lays out and reads `String` values with its schema.
     #[cfg(feature = "std-surface")]
     pub(super) std_string_visible: bool,
+    /// The stores in an array from outside their `region`.
+    #[cfg(feature = "std-surface")]
+    pub(super) region_stores: std::collections::HashSet<ast::Span>,
+    /// The variables that the innermost loop carries, while its body is lowered.
+    pub(super) loop_carried: Vec<String>,
+    /// The accesses to `bytes[N]` buffers of the function that lowers now.
+    #[cfg(feature = "std-surface")]
+    pub(super) byte_index: crate::ir::byte_index::ByteIndexRows,
     #[cfg(feature = "cross-module-imports")]
     pub(super) canonical: Option<canonical_lowering::CanonicalLoweringState>,
 }
@@ -1191,6 +1104,11 @@ impl LoweringContext {
             refusal: None,
             #[cfg(feature = "std-surface")]
             std_string_visible: false,
+            #[cfg(feature = "std-surface")]
+            region_stores: Default::default(),
+            loop_carried: Vec::new(),
+            #[cfg(feature = "std-surface")]
+            byte_index: Default::default(),
             #[cfg(feature = "cross-module-imports")]
             canonical: None,
         }
@@ -1334,7 +1252,7 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
         {
             let mut ir = IRModule::new();
             ir.instrs
-                .reserve(module.items.len().saturating_mul(8).max(16));
+                .reserve(lower_entry::instruction_room(module.items.len()));
             // `lower_pure_scalar_item` IS the two `lower_expr` arms these items
             // reach (same mint/push order, same op map — see its doc comment),
             // minus the giant merged frame and the three dead side-table
@@ -1350,6 +1268,9 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     #[cfg(feature = "std-surface")]
     {
         context.std_string_visible = field_access::std_string_visible(&module.items);
+        own_sums::register_own_bytes(&module.items);
+        let refusal = || super::second_list_name::refusal(module);
+        context.refusal = context.refusal.or_else(refusal);
     }
     // Run the owning AST prepass before lower_expr's recursive stack.  The
     // prepass also normalizes proven string equality, while this call retains
@@ -1359,6 +1280,7 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     let preprocessed = preprocess_collection_mutations(module);
     #[cfg(feature = "std-surface")]
     let module = preprocessed.as_ref().unwrap_or(module);
+    // It finds a qualifier by its span, so it runs before a pass that gives a call a name.
     #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
     let qualified = match qualified_consts::normalize(module) {
         Ok(qualified) => qualified,
@@ -1369,6 +1291,10 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
     let module = qualified.as_ref().unwrap_or(module);
     #[cfg(feature = "std-surface")]
+    let updated = super::int_types::keep_updates(module);
+    #[cfg(feature = "std-surface")]
+    let module = updated.as_ref().unwrap_or(module);
+    #[cfg(feature = "std-surface")]
     let ordered = super::operand_order::normalize(module);
     #[cfg(feature = "std-surface")]
     let module = ordered.as_ref().unwrap_or(module);
@@ -1377,22 +1303,12 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     #[cfg(feature = "std-surface")]
     let module = apart.as_ref().unwrap_or(module);
     #[cfg(feature = "std-surface")]
-    let exits = match super::region_exit::normalize(module) {
+    let exits = match super::region_exit::normalize(module, &mut context.region_stores) {
         Ok(exits) => exits,
-        Err(span) => {
-            return lower_entry::refuse(
-                context,
-                "region that assigns several outer variables",
-                span,
-            );
-        }
+        Err((span, why)) => return lower_entry::refuse(context, why, span),
     };
     #[cfg(feature = "std-surface")]
     let module = exits.as_ref().unwrap_or(module);
-    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
-    let owned = super::type_names::own_structs(module);
-    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
-    let module = owned.as_ref().unwrap_or(module);
     #[cfg(feature = "std-surface")]
     let local_type_aliases = super::type_aliases::LocalTypeAliases::new(&module.items);
     #[cfg(feature = "std-surface")]
@@ -1409,8 +1325,13 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     #[cfg(feature = "std-surface")]
     let module = typed.as_ref().unwrap_or(module);
     #[cfg(feature = "std-surface")]
-    if let Some(span) = int_types.wrong_call.get() {
-        return lower_entry::refuse(context, "call with a wrong number of arguments", span);
+    if let Some((span, what)) = int_types.refused.get() {
+        return lower_entry::refuse(context, what, span);
+    }
+    #[cfg(feature = "std-surface")]
+    if let Some((start, end)) = int_types.enum_wanted.get().map(|s| (s.start(), s.end())) {
+        (context.refusal).get_or_insert(MaterializationRefusal::EnumWanted { start, end });
+        return IRModule::new();
     }
     // Install this module's top-level `const NAME = value` table so a reference
     // `Lit(Ident(NAME))` inlines the value at its use site (the read path in the
@@ -1477,33 +1398,27 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     // every canary) → emitted bytes are byte-for-byte unchanged there.
     #[cfg(feature = "std-surface")]
     register_module_wrapped_enum_tags(&mut ir, &module.items);
-    // Pre-size the instruction buffer. `IRModule::new()` starts `instrs` at
-    // capacity 0, so the AST→IR builder below grows it 0→4→8→16…, and the
-    // profiler attributes the resulting `RawVec::finish_grow` realloc +
-    // `memmove` chain to this hot path. Reserving once caps the realloc count
-    // for small/medium modules. This is a CAPACITY hint only — it never
-    // changes the instruction content or ordering, so emitted mic@1/mic@3
-    // bytes (and cross-substrate identity) are byte-for-byte unchanged. The
-    // estimate is O(1) (each top-level item expands to a handful of instrs);
-    // any underestimate simply falls back to the existing growth path.
+    // Pre-size the instruction buffer: a CAPACITY hint only. It never changes
+    // the instruction content or ordering, so emitted mic@1/mic@3 bytes (and
+    // cross-substrate identity) are byte-for-byte unchanged; any underestimate
+    // simply falls back to the existing growth path.
     ir.instrs
-        .reserve(module.items.len().saturating_mul(8).max(16));
-    // Codegen monomorphization pre-pass — collect generic fn TEMPLATES (those
-    // with a non-empty `type_params`) so call sites can route to a concrete
-    // instance. The thread-local is reset at entry so a prior `lower_to_ir`
-    // call on this thread can never leak templates/requests into this one
-    // (which would perturb `emit_mic3`/`trace_hash`). Functions with empty
-    // `type_params` are never registered, so the non-generic path is untouched.
+        .reserve(lower_entry::instruction_room(module.items.len()));
+    // Monomorphization pre-pass: collect the generic fn templates. The thread-local is reset
+    // here so that no earlier `lower_to_ir` leaks templates or requests into this one.
     MONO.with(|cell| {
         let mut ctx = cell.borrow_mut();
-        *ctx = MonoCtx::default();
-        for item in &module.items {
-            if let ast::Node::FnDef(fd, _) = item {
-                if !fd.type_params.is_empty() {
-                    ctx.templates.insert(fd.name.clone(), item.clone());
-                }
+        if ctx.unmade || !ctx.templates.is_empty() || !ctx.requests.is_empty() {
+            *ctx = MonoCtx::default();
+        }
+        generic_scope::records::install(module);
+        if generic_instance::declares_generic(&module.items) {
+            for (name, item) in generic_instance::templates(&module.items) {
+                ctx.templates.insert(name.to_string(), item.clone());
             }
         }
+        #[cfg(feature = "cross-module-imports")]
+        imported_instances::request(&mut ctx);
     });
     // RFC 0005 phase 2 — vec-layout parameter signature pre-pass: record
     // which param positions of each top-level NON-generic fn are `array<T>` or slices,
@@ -1546,17 +1461,9 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
         let mut m = fr.borrow_mut();
         m.clear();
         if MONO.with(|c| !c.borrow().templates.is_empty()) {
-            for item in &module.items {
-                if let ast::Node::FnDef(fd, _) = item {
-                    if fd.type_params.is_empty() {
-                        if let Some(rt) = &fd.ret_type {
-                            if mangle_suffix(rt).is_some() {
-                                m.insert(fd.name.clone(), rt.clone());
-                            }
-                        }
-                    }
-                }
-            }
+            *m = generic_instance::returns(&module.items);
+            #[cfg(feature = "std-surface")]
+            int_types.boxed_calls(&mut m);
         }
     });
     // Reset the NARROW_LOCALS registry: a module-level narrow `let` records here before any fn
@@ -1643,6 +1550,7 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
         if context.failed() {
             break;
         }
+        let start = ir.instrs.len();
         match item {
             ast::Node::Let {
                 name, ann, value, ..
@@ -1705,7 +1613,7 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
                 // restore this map, so the entry never leaks into a fn body).
                 #[cfg(feature = "std-surface")]
                 record_narrow_let(name, ann);
-                env.insert(name.clone(), id);
+                block_value::bind(name, id, &ir.instrs[start..], &mut env);
                 #[cfg(feature = "std-surface")]
                 update_let_struct_binding(name, ann, value, &ir, &mut struct_env, receiver_types);
                 ir.instrs.push(Instr::Output(id));
@@ -1716,7 +1624,7 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
                 // width (no-op for non-narrow names — the all-i64 hot path).
                 #[cfg(feature = "std-surface")]
                 let id = mask_narrow_assign(&mut ir, name, id);
-                env.insert(name.clone(), id);
+                block_value::bind(name, id, &ir.instrs[start..], &mut env);
                 ir.instrs.push(Instr::Output(id));
             }
             ast::Node::Export { names, .. } => {
@@ -1772,7 +1680,7 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
                 // lowering arms consume it, so an all-i64 struct is unchanged.
                 let all_field_types: Vec<crate::ast::TypeAnn> = fields
                     .iter()
-                    .map(|f| local_type_aliases.resolve(&f.ty))
+                    .map(|f| super::type_aliases::resolve_active(&f.ty))
                     .collect();
                 ir.struct_field_types.insert(name.clone(), all_field_types);
                 // RFC 0010 Phase B: if the struct carries `#[repr(C)]`, register
@@ -1916,8 +1824,6 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
                 ir.instrs.push(Instr::Output(id));
             }
             other => {
-                #[cfg(feature = "std-surface")]
-                let start = ir.instrs.len();
                 let id = lower_expr(other, &mut ir, &env, &struct_env, receiver_types, context);
                 #[cfg(feature = "std-surface")]
                 for (nm, eid) in stmt_exit_rebindings(&ir.instrs[start..], &env) {
@@ -1926,6 +1832,8 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
                 ir.instrs.push(Instr::Output(id));
             }
         }
+        #[cfg(feature = "std-surface")]
+        array_surface::after(item, &mut struct_env);
     }
 
     // ── Monomorphization drain (codegen generics) ──────────────────────────
@@ -1951,23 +1859,16 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
         let Some(template) = templates.get(&req.generic_name) else {
             continue;
         };
-        let Some(instance) = instantiate_template(template, &mangled, &req.concrete) else {
+        let Some(instance) = generic_instance::instantiate(template, &mangled, &req.bound) else {
             continue;
         };
-        // Body-ABI safety net: `instantiate_template` rewrites only the
-        // signature. If the template body still names the type parameter in a
-        // type position (`let r: T = ...`), the concrete instance would silently
-        // classify that binding at the default i64 ABI — a silent mis-ABI
-        // miscompile. Refuse such an instance: leaving its symbol body-less
-        // surfaces a LOUD undefined-symbol link error instead of a confidently-
-        // wrong body. The current literal-inferred slice never produces such a
-        // body, so this only guards future, out-of-subset shapes.
-        // deferred: full body type-substitution is a later monomorphization slice.
-        if let ast::Node::FnDef(tfd, _) = template {
-            if let (Some(tp), ast::Node::FnDef(ifd, _)) = (tfd.type_params.first(), &instance) {
-                if ifd.body.iter().any(|n| node_mentions_type_name(n, tp)) {
-                    continue;
-                }
+        // Body-ABI safety net, as release 0.10.6 had it: the first type parameter left in the
+        // body would classify at the default i64 ABI, so the symbol stays body-less and the
+        // link fails. A later one that no argument gives keeps its name there.
+        if let (ast::Node::FnDef(tfd, _), ast::Node::FnDef(ifd, _)) = (template, &instance) {
+            let left = |tp: &String| ifd.body.iter().any(|n| node_mentions_type_name(n, tp));
+            if tfd.type_params.first().is_some_and(left) {
+                continue;
             }
         }
         // Lower the concrete instance through the ordinary FnDef path: it records
@@ -1975,6 +1876,12 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
         // body (the empty `type_params` skips the template short-circuit).
         #[cfg(feature = "std-surface")]
         let instance = super::int_types::elaborate_instance(instance, &int_types);
+        MONO.with(|cell| cell.borrow_mut().unmade = false);
+        if let ast::Node::FnDef(tfd, _) = template {
+            let given = |tp: &&String| req.bound.iter().any(|(name, _)| name == *tp);
+            let left = tfd.type_params.iter().filter(|tp| !given(tp));
+            generic_scope::leave(left.cloned().collect());
+        }
         let _ = lower_expr(
             &instance,
             &mut ir,
@@ -1983,6 +1890,11 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
             receiver_types,
             context,
         );
+        generic_scope::leave(Vec::new());
+        // The gate reads no template: a call in this body without an instance is refused here.
+        if MONO.with(|cell| cell.borrow().unmade) {
+            return lower_entry::refuse(context, generic_instance::UNMADE, instance.span());
+        }
         // Closure: lowering an instance may itself register further generic
         // instances (a generic body that calls another generic). Merge any
         // not-yet-emitted requests; the idempotent `or_insert` on the fixed
@@ -2410,6 +2322,7 @@ fn enter_narrow_scope(params: &[ast::Param]) -> NarrowLocalsGuard {
                     || is_payload_generic_ty(&prm.ty)
                     || is_tuple_ann_ty(&prm.ty)
                     || scalar_float_cast_width(&prm.ty).is_some()
+                    || matches!(scalar_int64_cast_signed(&prm.ty), Some(false))
                 {
                     m.insert(prm.name.clone(), prm.ty.clone());
                 }
@@ -3034,16 +2947,7 @@ fn static_type_receiver_key<'a>(
     if ir.struct_defs.contains_key(key) {
         return Some(key);
     }
-    let enum_prefix = format!("{terminal}::");
-    if ir
-        .enum_variant_tags
-        .keys()
-        .any(|k| k.starts_with(&enum_prefix))
-        || crate::ir::with_global_enums(|g| g.names.iter().any(|n| n == terminal))
-    {
-        return Some(terminal);
-    }
-    None
+    declares_enum(ir, terminal).then_some(terminal)
 }
 
 /// Sentinel recorded in `struct_env` for a fixed-size `bytes[N]` buffer
@@ -3055,16 +2959,17 @@ fn static_type_receiver_key<'a>(
 /// `ArrayLoad`/`tensor.extract` path. Like `ARRAY_VEC_SENTINEL` it is not a
 /// real struct name, so the field-accessor fast path never matches it.
 #[cfg(feature = "std-surface")]
-const FIXED_BYTES_SENTINEL: &str = "bytesfixed";
+const FIXED_BYTES_SENTINEL: &str = "#bytesfixed";
 
 /// True when `ty` is the growable `bytes` surface type (`Named("bytes")`) —
 /// physically the SAME std.vec `[addr|len|cap]` u8 record as `array<u8>`
 /// (see std/sha256.mind `hash(input: bytes)`, which reads the record fields
 /// directly). Distinct from the fixed `bytes[N]` buffer (`is_fixed_bytes_ty`);
 /// the type checker's bug-#38 gate rejects mixing the two at call sites.
+/// A struct of the program that is named `bytes` is that struct.
 #[cfg(feature = "std-surface")]
 fn is_growable_bytes_ty(ty: &TypeAnn) -> bool {
-    matches!(ty, TypeAnn::Named(n) if n == "bytes")
+    matches!(ty, TypeAnn::Named(n) if n == "bytes") && !own_sums::own_bytes()
 }
 
 /// True when `ty` is a fixed-size buffer type `bytes[N]` (the parser renders
@@ -3132,7 +3037,7 @@ fn lower_array_surface_lit(
     ir.instrs
         .push(Instr::legacy_call(handle, "vec_new".to_string(), vec![]));
     for elem in elements {
-        let val = lower_expr(elem, ir, env, struct_env, receiver_types, context);
+        let val = array_surface::element(elem, ir, env, struct_env, receiver_types, context);
         let next = ir.fresh();
         ir.instrs.push(Instr::legacy_call(
             next,
@@ -3195,16 +3100,16 @@ fn lower_return_array_lit(
 
 // `map<K, V>` surface over the std.map heap runtime (i64 handles). Two
 // sentinels distinguish the KEY type so a lookup picks the correct comparison:
-// `MAP_SENTINEL` (i64-identity keys → map_get / map_contains_key) lowercases to
-// `map`, so the UFCS method desugar resolves `m.insert/.get/.len` for free;
+// `MAP_SENTINEL` (i64-identity keys → map_get / map_contains_key) names `map`,
+// so the UFCS method desugar resolves the other `map_*` methods;
 // `MAP_STR_SENTINEL` (String keys → map_get_str / map_contains_key_str, content
 // equality) is routed explicitly in the MethodCall arm. A handle `==` on two
 // String keys would compare pointers, not bytes — the wrong answer — so the
 // key-type split is load-bearing for correctness, not an optimization.
 #[cfg(feature = "std-surface")]
-const MAP_SENTINEL: &str = "map";
+const MAP_SENTINEL: &str = "#map";
 #[cfg(feature = "std-surface")]
-const MAP_STR_SENTINEL: &str = "mapstr";
+const MAP_STR_SENTINEL: &str = "#mapstr";
 
 /// True when `ann` is the dynamic-map surface type `map<K, V>`
 /// (`TypeAnn::Generic { name: "map", .. }`).
@@ -3213,17 +3118,27 @@ fn is_map_surface_ty(ty: &TypeAnn) -> bool {
     matches!(ty, TypeAnn::Generic { name, .. } if name == "map")
 }
 
+/// Is the first type argument of the map or set type `ty` a text: `string`, `String` or an alias?
+/// A `String` that the module declares itself is a record like the others.
+#[cfg(feature = "std-surface")]
+fn key_is_text(ty: &TypeAnn) -> bool {
+    let TypeAnn::Generic { args, .. } = ty else {
+        return false;
+    };
+    args.first()
+        .map(super::type_aliases::resolve_active)
+        .is_some_and(|key| {
+            field_access::string_type_name(&key)
+                .is_some_and(|name| !super::callees::is_own_record(name))
+        })
+}
+
 /// The struct-env sentinel for a `map<K, V>`-typed binding: `MAP_STR_SENTINEL`
-/// when the key type `K` is `string` (content-equality lookups), else
+/// when the key type `K` is a text (content-equality lookups), else
 /// `MAP_SENTINEL` (i64-identity lookups).
 #[cfg(feature = "std-surface")]
 fn map_sentinel_for(ty: &TypeAnn) -> &'static str {
-    let key_is_string = matches!(
-        ty,
-        TypeAnn::Generic { name, args } if name == "map"
-            && matches!(args.first(), Some(TypeAnn::Named(n)) if n == "string")
-    );
-    if key_is_string {
+    if is_map_surface_ty(ty) && key_is_text(ty) {
         MAP_STR_SENTINEL
     } else {
         MAP_SENTINEL
@@ -3237,6 +3152,12 @@ fn map_sentinel_for_opt(ann: &Option<TypeAnn>) -> Option<&'static str> {
         Some(t) if is_map_surface_ty(t) => Some(map_sentinel_for(t)),
         _ => None,
     }
+}
+
+/// The std.map insert: string keys are one key when their bytes are equal.
+#[cfg(feature = "std-surface")]
+fn map_insert_fn(text: bool) -> &'static str {
+    if text { "map_insert_str" } else { "map_insert" }
 }
 
 /// Lower a map literal `{}` / `{ k: v, … }` onto the std.map heap runtime:
@@ -3255,16 +3176,18 @@ fn lower_map_surface_lit(
     if !context.charge_vec_literal(entries.len()) {
         return ir.fresh();
     }
+    let insert = map_insert_fn(entries.iter().any(|(k, _)| text_key(k).is_some()));
     let mut handle = ir.fresh();
     ir.instrs
         .push(Instr::legacy_call(handle, "map_new".to_string(), vec![]));
     for (key, value) in entries {
+        let key = text_key(key).unwrap_or(key);
         let k = lower_expr(key, ir, env, struct_env, receiver_types, context);
         let v = lower_expr(value, ir, env, struct_env, receiver_types, context);
         let next = ir.fresh();
         ir.instrs.push(Instr::legacy_call(
             next,
-            "map_insert".to_string(),
+            insert.to_string(),
             vec![handle, k, v],
         ));
         handle = next;
@@ -3278,9 +3201,9 @@ fn lower_map_surface_lit(
 // `.contains`→map_contains_key(_str), `.add`/`.insert`→map_insert(recv, x, 1),
 // `.len`→map_len.
 #[cfg(feature = "std-surface")]
-const SET_SENTINEL: &str = "set";
+const SET_SENTINEL: &str = "#set";
 #[cfg(feature = "std-surface")]
-const SET_STR_SENTINEL: &str = "setstr";
+const SET_STR_SENTINEL: &str = "#setstr";
 
 /// True when `ann` is the `set<T>` surface type.
 #[cfg(feature = "std-surface")]
@@ -3289,15 +3212,10 @@ fn is_set_surface_ty(ty: &TypeAnn) -> bool {
 }
 
 /// The sentinel for a `set<T>`-typed binding: `SET_STR_SENTINEL` when the
-/// element type `T` is `string`, else `SET_SENTINEL`.
+/// element type `T` is a text, else `SET_SENTINEL`.
 #[cfg(feature = "std-surface")]
 fn set_sentinel_for(ty: &TypeAnn) -> &'static str {
-    let elem_is_string = matches!(
-        ty,
-        TypeAnn::Generic { name, args } if name == "set"
-            && matches!(args.first(), Some(TypeAnn::Named(n)) if n == "string")
-    );
-    if elem_is_string {
+    if is_set_surface_ty(ty) && key_is_text(ty) {
         SET_STR_SENTINEL
     } else {
         SET_SENTINEL
@@ -3328,17 +3246,19 @@ fn lower_set_surface_lit(
     if !context.charge_vec_literal(elements.len()) {
         return ir.fresh();
     }
+    let insert = map_insert_fn(elements.iter().any(|e| text_key(e).is_some()));
     let mut handle = ir.fresh();
     ir.instrs
         .push(Instr::legacy_call(handle, "map_new".to_string(), vec![]));
     for elem in elements {
+        let elem = text_key(elem).unwrap_or(elem);
         let k = lower_expr(elem, ir, env, struct_env, receiver_types, context);
         let one = ir.fresh();
         ir.instrs.push(Instr::ConstI64(one, 1));
         let next = ir.fresh();
         ir.instrs.push(Instr::legacy_call(
             next,
-            "map_insert".to_string(),
+            insert.to_string(),
             vec![handle, k, one],
         ));
         handle = next;
@@ -3424,74 +3344,32 @@ fn index_element_narrow_ty(
     }
 }
 
-/// Resolve the collection sentinel of a method-call / index RECEIVER, covering
-/// an Ident bound to a collection (via `struct_env`), a struct-FIELD access
-/// whose declared field type is a collection, and a typed function CALL
-/// (`analyzed.determinism.contains_key(...)`). For the field case the base
-/// struct type comes from the `receiver_types` side-table (the same source the
-/// FieldAccess read path uses), then the field's declared type is looked up in
-/// `struct_field_types`; calls use the pre-registered ABI signature. None for a
-/// non-collection receiver (the caller falls through to normal struct / UFCS).
+/// `held` as a collection mark. A bare `vec`, `map`, `set` or `slice` that a
+/// program writes as a type is that collection only when the program declares no
+/// type of the name; every other text is itself.
 #[cfg(feature = "std-surface")]
-fn receiver_collection_sentinel(
-    receiver: &ast::Node,
-    ir: &IRModule,
-    struct_env: &HashMap<String, String>,
-    receiver_types: &HashMap<crate::ast::Span, String>,
-) -> Option<&'static str> {
-    match receiver {
-        ast::Node::Lit(Literal::Ident(v), _) => match struct_env.get(v).map(|s| s.as_str()) {
-            Some(ARRAY_VEC_SENTINEL) => Some(ARRAY_VEC_SENTINEL),
-            Some(SLICE_VEC_SENTINEL) => Some(SLICE_VEC_SENTINEL),
-            Some(MUT_SLICE_VEC_SENTINEL) => Some(MUT_SLICE_VEC_SENTINEL),
-            Some(MAP_SENTINEL) => Some(MAP_SENTINEL),
-            Some(MAP_STR_SENTINEL) => Some(MAP_STR_SENTINEL),
-            Some(SET_SENTINEL) => Some(SET_SENTINEL),
-            Some(SET_STR_SENTINEL) => Some(SET_STR_SENTINEL),
-            Some(FIXED_BYTES_SENTINEL) => Some(FIXED_BYTES_SENTINEL),
-            // Not a local/param — may be a module-level `const` of collection
-            // type (`BACKEND_AVAILABILITY.get(p)` where `const … : map<…>`).
-            _ => crate::ir::module_const_type(v).and_then(|t| collection_sentinel_for_ty(&t)),
-        },
-        ast::Node::FieldAccess {
-            receiver: base,
-            field,
-            span,
-        } => sum_types::declared_field_type(base, field, span, ir, struct_env, receiver_types)
-            .and_then(collection_sentinel_for_ty),
-        ast::Node::Call { callee, span, .. } => super::callees::returns(callee, *span)
-            .as_ref()
-            .and_then(collection_sentinel_for_ty),
-        // `coll[i]` — the sentinel of the ELEMENT type of `coll`. Resolves a
-        // struct array FIELD indexed to a nested collection element
-        // (`next.scopes[i]` where `scopes: array<map<K,V>>` → the map sentinel),
-        // so a method on `coll[i]` desugars correctly.
-        ast::Node::IndexAccess { receiver: base, .. } => {
-            if let ast::Node::FieldAccess {
-                receiver: obj,
-                field,
-                span,
-            } = base.as_ref()
-            {
-                let field_ty = sum_types::declared_field_type(
-                    obj,
-                    field,
-                    span,
-                    ir,
-                    struct_env,
-                    receiver_types,
-                )?;
-                let elem = match field_ty {
-                    TypeAnn::Generic { name, args } if name == "array" => args.first(),
-                    _ => None,
-                }?;
-                collection_sentinel_for_ty(elem)
-            } else {
-                None
-            }
-        }
-        _ => None,
+fn collection_mark<'a>(held: &'a str, ir: &IRModule) -> &'a str {
+    let marks = [
+        ARRAY_VEC_SENTINEL,
+        SLICE_VEC_SENTINEL,
+        MUT_SLICE_VEC_SENTINEL,
+        MAP_SENTINEL,
+        MAP_STR_SENTINEL,
+        SET_SENTINEL,
+        SET_STR_SENTINEL,
+    ];
+    match marks.into_iter().find(|mark| &mark[1..] == held) {
+        Some(mark) if !ir.struct_defs.contains_key(held) && !declares_enum(ir, held) => mark,
+        _ => held,
     }
+}
+
+/// Whether the program declares an enum `name`.
+#[cfg(feature = "std-surface")]
+fn declares_enum(ir: &IRModule, name: &str) -> bool {
+    let prefix = format!("{name}::");
+    ir.enum_variant_tags.keys().any(|k| k.starts_with(&prefix))
+        || crate::ir::with_global_enums(|g| g.names.iter().any(|n| n == name))
 }
 
 /// The struct_env value tracking an ELEMENT of declared type `ty`: a string
@@ -3500,7 +3378,7 @@ fn receiver_collection_sentinel(
 #[cfg(feature = "std-surface")]
 fn element_type_sentinel(ty: &TypeAnn) -> Option<String> {
     match ty {
-        _ if field_access::string_type_name(ty).is_some() => Some("String".to_string()),
+        _ if field_access::string_type_name(ty).is_some() => field_access::word_for(ty),
         // Dynamic `bytes` is physically the SAME growable std.vec u8 record as
         // `array<u8>` (see `is_growable_bytes_ty`). Track it as the vec sentinel
         // so a `let ca = f()` bound to a `-> bytes` call resolves `ca[i]` /
@@ -3517,7 +3395,7 @@ fn element_type_sentinel(ty: &TypeAnn) -> Option<String> {
 
 /// Element tracking value for an `array<T>` annotation (the `T` sentinel), or
 /// None. Stored under the `__elem__<name>` struct_env key so a for-each over an
-/// IDENT array recovers the element type the bare `"vec"` sentinel drops.
+/// IDENT array recovers the element type the array sentinel drops.
 #[cfg(feature = "std-surface")]
 fn array_element_track(ty: &TypeAnn) -> Option<String> {
     match ty {
@@ -3525,56 +3403,6 @@ fn array_element_track(ty: &TypeAnn) -> Option<String> {
         TypeAnn::Slice { element, .. } => element_type_sentinel(element),
         _ => None,
     }
-}
-
-/// Resolve the struct_env tracking value for a for-each ELEMENT, from the
-/// collection expression's element type: `coll.split(...)` → String elements; a
-/// struct FIELD of type `array<T>` → element type T; an IDENT `array<T>` via its
-/// recorded `__elem__` tracking. So `for d in decs` tracks `d` as `Decorator`,
-/// `for d in flow.decorators` likewise, and `for part in s.split("+")` tracks
-/// `part` as `String`, letting their methods resolve.
-#[cfg(feature = "std-surface")]
-fn foreach_element_sentinel(
-    collection: &ast::Node,
-    ir: &IRModule,
-    struct_env: &HashMap<String, String>,
-    receiver_types: &HashMap<crate::ast::Span, String>,
-) -> Option<String> {
-    if let ast::Node::MethodCall { method, .. } = collection {
-        if method == "split" {
-            return Some("String".to_string());
-        }
-        if method == "to_utf8_bytes" {
-            return Some("i64".to_string());
-        }
-    }
-    if let ast::Node::Lit(Literal::Ident(v), _) = collection {
-        if let Some(elem) = struct_env.get(&format!("__elem__{v}")) {
-            return Some(elem.clone());
-        }
-    }
-    if let ast::Node::FieldAccess {
-        receiver: base,
-        field,
-        span,
-    } = collection
-    {
-        let sname = receiver_types
-            .get(span)
-            .cloned()
-            .or_else(|| receiver_struct_type(base, ir, struct_env))?;
-        let idx = ir
-            .struct_defs
-            .get(&sname)?
-            .iter()
-            .position(|f| f == field)?;
-        if let TypeAnn::Generic { name, args } = ir.struct_field_types.get(&sname)?.get(idx)? {
-            if name == "array" {
-                return element_type_sentinel(args.first()?);
-            }
-        }
-    }
-    None
 }
 
 /// Infer the struct_env tracking for a `let x = <rhs>` from the RHS TYPE, so a
@@ -3592,8 +3420,8 @@ fn let_rhs_collection_track(
     struct_env: &HashMap<String, String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
 ) -> Option<(String, Option<String>)> {
-    if matches!(ann, Some(TypeAnn::Named(n)) if n == "string" || n == "String") {
-        return Some(("String".to_string(), None));
+    if let Some(word) = ann.as_ref().and_then(field_access::word_for) {
+        return Some((word, None));
     }
     // A literal already proves the runtime String record layout. Classify it in
     // this existing RHS helper instead of adding string-annotation branches to
@@ -3606,7 +3434,8 @@ fn let_rhs_collection_track(
         ast::Node::Lit(Literal::Str(_), _) | ast::Node::Ref { .. } | ast::Node::Paren(..)
     ) && field_access::receiver_is_string(value, ir, struct_env, receiver_types)
     {
-        return Some(("String".to_string(), None));
+        let word = field_access::word_at(value, ir, struct_env, receiver_types);
+        return Some((word, None));
     }
     // An indexed read from a tracked collection carries the element owner of
     // that collection.  For-each lowering materialises each element as a
@@ -3633,16 +3462,17 @@ fn let_rhs_collection_track(
     } = value
     {
         if field_access::receiver_is_string(receiver, ir, struct_env, receiver_types) {
+            let word = field_access::word_at(receiver, ir, struct_env, receiver_types);
             return match method.as_str() {
                 "slice" | "substring" | "trim" | "trim_start" | "trim_end" | "to_lowercase"
                 | "to_uppercase" | "to_lower" | "to_upper" | "replace" | "concat" | "repeat" => {
-                    Some(("String".to_string(), None))
+                    Some((word, None))
                 }
                 "split" | "split_whitespace" | "lines" => {
-                    Some(("vec".to_string(), Some("String".to_string())))
+                    Some((ARRAY_VEC_SENTINEL.to_string(), Some(word)))
                 }
-                "to_utf8_bytes" => Some(("vec".to_string(), Some("i64".to_string()))),
-                _ => None,
+                "to_utf8_bytes" => Some((ARRAY_VEC_SENTINEL.to_string(), Some("i64".to_string()))),
+                own => program_method::tracked(own),
             };
         }
         // `m.get(k)` on a `map<K, V>` FIELD → the binding takes the VALUE type V,
@@ -3679,10 +3509,12 @@ fn let_rhs_collection_track(
                 }
             }
         }
-        return None;
+        return program_method::tracked(method);
     }
     let ty: TypeAnn = match value {
-        ast::Node::Call { callee, span, .. } => super::callees::returns(callee, *span)?,
+        ast::Node::Call { callee, args, span } => {
+            program_method::std_result(callee, generic_instance::call_result(callee, args, *span)?)
+        }
         ast::Node::FieldAccess {
             receiver: base,
             field,
@@ -3727,12 +3559,8 @@ fn resolve_let_struct_binding(
         Some((s.to_string(), None))
     } else if let Some(s) = set_sentinel_for_opt(ann) {
         Some((s.to_string(), None))
-    } else if ann
-        .as_ref()
-        .and_then(field_access::string_type_name)
-        .is_some()
-    {
-        Some(("String".to_string(), None))
+    } else if let Some(word) = ann.as_ref().and_then(field_access::word_for) {
+        Some((word, None))
     } else if let Some(TypeAnn::Named(n)) = ann {
         ir.struct_defs
             .contains_key(struct_key_for(ir, n))
@@ -3744,7 +3572,7 @@ fn resolve_let_struct_binding(
         ast::Node::StructLit {
             name: struct_name, ..
         } => Some((struct_name.clone(), None)),
-        _ => None,
+        _ => array_surface::literal_owner(ann, value),
     };
     let alias = match value {
         ast::Node::Lit(Literal::Ident(src), _) => struct_env
@@ -3767,6 +3595,7 @@ fn resolve_let_struct_binding(
             Some(ty) => sum_types::of_type(ty),
             None => sum_types::of_value(value, ir, struct_env, receiver_types),
         },
+        fixed: array_surface::bound_length(ann, value, struct_env),
     }
 }
 
@@ -3779,6 +3608,8 @@ struct LetTypes {
     enum_owner: Option<String>,
     /// The `Result` / `Option` code of `sum_types.rs`.
     sum: Option<String>,
+    /// The length of a fixed array (`array_surface.rs`).
+    fixed: Option<String>,
 }
 
 #[cfg(feature = "std-surface")]
@@ -3792,6 +3623,11 @@ fn install_let_struct_binding(
     struct_env.remove(name);
     struct_env.remove(&elem_key);
     struct_env.remove(&enum_key);
+    let fixed_key = array_surface::length_key(name);
+    struct_env.remove(&fixed_key);
+    if let Some(length) = types.fixed {
+        struct_env.insert(fixed_key, length);
+    }
     sum_types::bind(name, types.sum, struct_env);
     if let Some((owner, elem)) = types.owner {
         struct_env.insert(name.to_string(), owner);
@@ -3837,11 +3673,15 @@ fn update_lettuple_struct_bindings(
         .iter()
         .enumerate()
         .map(|(i, name)| {
-            elements
-                .and_then(|items| items.get(i))
-                .map_or_else(LetTypes::default, |item| {
+            elements.and_then(|items| items.get(i)).map_or_else(
+                || LetTypes {
+                    owner: hidden_const::element_owner(name, value, i).map(|o| (o, None)),
+                    ..LetTypes::default()
+                },
+                |item| {
                     resolve_let_struct_binding(name, &None, item, ir, struct_env, receiver_types)
-                })
+                },
+            )
         })
         .collect();
     for (name, types) in names.iter().zip(resolved) {
@@ -3849,17 +3689,6 @@ fn update_lettuple_struct_bindings(
     }
 }
 
-/// True when `node` (an expression or statement subtree) READS any identifier
-/// in `targets` — i.e. references it as a *value*, not as an assignment target
-/// or a fresh binding name.
-///
-/// Used by the `While` arm to decide whether a loop-carried variable's alias
-/// SOURCE (`let mut j = start` makes `j` and `start` share one ValueId) is
-/// actually referenced inside the loop. That is the exact condition under which
-/// the MLIR While emitter's purely-numeric `substitute_ids` rewrite (first-match
-/// on the shared `%init_id`) would clobber the source into the loop counter — a
-/// silent miscompile. When no source name is read the alias is harmless and the
-/// binding is left untouched, preserving byte-identity for correct programs.
 /// Collect every identifier a match-arm PATTERN binds, recursing into payload
 /// (`EnumVariant`), tuple, and struct-variant sub-patterns. `Literal`/`Wildcard`
 /// bind nothing. Used by the fail-closed match fallbacks below to register a
@@ -3893,126 +3722,6 @@ fn collect_pattern_bindings(pat: &ast::Pattern, out: &mut Vec<String>) {
     }
 }
 
-#[cfg(feature = "std-surface")]
-fn ast_reads_ident(node: &ast::Node, targets: &std::collections::HashSet<String>) -> bool {
-    use ast::Node as N;
-    match node {
-        N::Lit(Literal::Ident(name), _) => targets.contains(name),
-        N::Lit(..) => false,
-        N::Binary { left, right, .. } | N::Logical { left, right, .. } => {
-            ast_reads_ident(left, targets) || ast_reads_ident(right, targets)
-        }
-        #[cfg(feature = "std-surface")]
-        N::Bitwise { left, right, .. } => {
-            ast_reads_ident(left, targets) || ast_reads_ident(right, targets)
-        }
-        N::Paren(inner, _)
-        | N::Neg { operand: inner, .. }
-        | N::Not { operand: inner, .. }
-        | N::Ref { inner, .. }
-        | N::As { expr: inner, .. } => ast_reads_ident(inner, targets),
-        N::Tuple { elements, .. }
-        | N::ArrayLit { elements, .. }
-        | N::SetLit { elements, .. }
-        | N::Print { args: elements, .. } => elements.iter().any(|e| ast_reads_ident(e, targets)),
-        N::Call { args, .. } => args.iter().any(|a| ast_reads_ident(a, targets)),
-        N::CallGrad { loss, .. } => ast_reads_ident(loss, targets),
-        N::CallTensorSum { x, .. }
-        | N::CallTensorMean { x, .. }
-        | N::CallReshape { x, .. }
-        | N::CallExpandDims { x, .. }
-        | N::CallSqueeze { x, .. }
-        | N::CallTranspose { x, .. }
-        | N::CallIndex { x, .. }
-        | N::CallSlice { x, .. }
-        | N::CallSliceStride { x, .. }
-        | N::CallTensorRelu { x, .. } => ast_reads_ident(x, targets),
-        N::CallGather { x, idx, .. } => {
-            ast_reads_ident(x, targets) || ast_reads_ident(idx, targets)
-        }
-        N::CallDot { a, b, .. } | N::CallMatMul { a, b, .. } => {
-            ast_reads_ident(a, targets) || ast_reads_ident(b, targets)
-        }
-        N::TensorMatmul { lhs, rhs, .. } | N::TensorElemwise { lhs, rhs, .. } => {
-            ast_reads_ident(lhs, targets) || ast_reads_ident(rhs, targets)
-        }
-        N::CallTensorConv2d { x, w, .. } => {
-            ast_reads_ident(x, targets) || ast_reads_ident(w, targets)
-        }
-        // Binding introductions / assignment targets: the LHS `name` is NOT a
-        // read (counting it would over-fire and drift correct programs); only
-        // the RHS value is a read.
-        N::Let { value, .. }
-        | N::LetTuple { value, .. }
-        | N::Assign { value, .. }
-        | N::Const { value, .. } => ast_reads_ident(value, targets),
-        N::Return { value, .. } => value.as_ref().is_some_and(|v| ast_reads_ident(v, targets)),
-        N::Block { stmts, .. } => stmts.iter().any(|s| ast_reads_ident(s, targets)),
-        N::Region { body, .. } => body.iter().any(|s| ast_reads_ident(s, targets)),
-        N::If {
-            cond,
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            ast_reads_ident(cond, targets)
-                || then_branch.iter().any(|s| ast_reads_ident(s, targets))
-                || else_branch
-                    .as_ref()
-                    .is_some_and(|eb| eb.iter().any(|s| ast_reads_ident(s, targets)))
-        }
-        N::For {
-            start, end, body, ..
-        } => {
-            ast_reads_ident(start, targets)
-                || ast_reads_ident(end, targets)
-                || body.iter().any(|s| ast_reads_ident(s, targets))
-        }
-        N::ForEach {
-            collection, body, ..
-        } => {
-            ast_reads_ident(collection, targets) || body.iter().any(|s| ast_reads_ident(s, targets))
-        }
-        N::While { cond, body, .. } => {
-            ast_reads_ident(cond, targets) || body.iter().any(|s| ast_reads_ident(s, targets))
-        }
-        N::MethodCall { receiver, args, .. } => {
-            ast_reads_ident(receiver, targets) || args.iter().any(|a| ast_reads_ident(a, targets))
-        }
-        N::FieldAccess { receiver, .. } => ast_reads_ident(receiver, targets),
-        N::IndexAccess {
-            receiver, index, ..
-        } => ast_reads_ident(receiver, targets) || ast_reads_ident(index, targets),
-        N::IndexAssign {
-            receiver,
-            index,
-            value,
-            ..
-        } => {
-            ast_reads_ident(receiver, targets)
-                || ast_reads_ident(index, targets)
-                || ast_reads_ident(value, targets)
-        }
-        N::FieldAssign {
-            receiver, value, ..
-        } => ast_reads_ident(receiver, targets) || ast_reads_ident(value, targets),
-        N::Match {
-            scrutinee, arms, ..
-        } => {
-            ast_reads_ident(scrutinee, targets)
-                || arms.iter().any(|a| ast_reads_ident(&a.body, targets))
-        }
-        N::Assert { cond, .. } => ast_reads_ident(cond, targets),
-        N::StructLit { fields, .. } => fields.iter().any(|f| ast_reads_ident(&f.value, targets)),
-        N::MapLit { entries, .. } => entries
-            .iter()
-            .any(|(k, v)| ast_reads_ident(k, targets) || ast_reads_ident(v, targets)),
-        // Items / declarations / non-read leaves (imports, fn/struct/enum defs,
-        // tensor.rand, etc.) contain no loop-body value reads relevant here.
-        _ => false,
-    }
-}
-
 /// Does `let <name>: <ann> = <value>` introduce a TRACKED collection local?
 ///
 /// One definition, read by the statement-rebind pass below AND by the
@@ -4030,10 +3739,10 @@ pub(crate) fn let_declares_collection(ann: &Option<TypeAnn>, value: &ast::Node) 
 }
 
 /// Rewrite STATEMENT-position collection mutations into assignments so the
-/// non-mutating std handle is rebound. `m.insert(k,v)` / `v.push(x)` /
+/// handle that std returns is rebound. `m.insert(k,v)` / `v.push(x)` /
 /// `s.add(x)` as a bare statement (result discarded) → `m = m.insert(k,v)`.
-/// std.map's `map_insert` and (on realloc) std.vec's `vec_push` return a FRESH
-/// handle, so without the rebind the change is silently lost. Emitting a real
+/// On realloc std.vec's `vec_push` returns another handle, so without the
+/// rebind the change is silently lost (`map_insert` returns its own record). Emitting a real
 /// `Node::Assign` — rather than rebinding the SSA env after lowering — keeps the
 /// existing loop-carried-SSA detection intact (the `while`/`for` lowering scans
 /// the body for `Node::Assign` to find loop-carried vars; an env-only rebind
@@ -4048,6 +3757,7 @@ fn rewrite_collection_mutations(
     struct_collection_fields: &std::collections::HashSet<(String, String)>,
     struct_collection_element_fields: &std::collections::HashSet<(String, String)>,
     var_types: &std::collections::HashMap<String, String>,
+    resolved: &crate::eval::struct_resolver::FieldAccessTypes,
 ) {
     let mut scope = collections.clone();
     let mut vtypes = var_types.clone();
@@ -4090,10 +3800,18 @@ fn rewrite_collection_mutations(
                 ast::Node::LetTuple { value, .. } => reject(value),
                 ast::Node::Return { value: Some(v), .. } => reject(v),
                 ast::Node::FieldAssign {
-                    receiver, value, ..
+                    receiver,
+                    field,
+                    value,
+                    ..
                 } => {
                     reject(receiver);
-                    reject(value);
+                    // `o.f = o.f.insert(..)` stores the handle in its own place: nothing is lost.
+                    if collection_result::updates_field(receiver, field, value) {
+                        refusals::reject_rebound_call_operands(value, &ctx);
+                    } else {
+                        reject(value);
+                    }
                 }
                 ast::Node::IndexAssign {
                     receiver,
@@ -4134,7 +3852,29 @@ fn rewrite_collection_mutations(
                         }
                     }
                 }
-                _ => {}
+                ast::Node::For { start, end, .. } => {
+                    reject(start);
+                    reject(end);
+                }
+                ast::Node::ForEach { collection, .. } => reject(collection),
+                // The statements of a block are walked below; a `region` stays as it was.
+                ast::Node::Block { .. } | ast::Node::Region { .. } => {}
+                // Each other statement is a value: a tail expression, a check, an output. A mutator
+                // in parentheses is a statement like the bare one.
+                _ => match collection_result::in_parentheses(stmt) {
+                    Some(call) => refusals::reject_rebound_call_operands(call, &ctx),
+                    None => reject(stmt),
+                },
+            }
+            let call = collection_result::in_parentheses(stmt).unwrap_or(stmt);
+            let twice = collection_result::index_acts(call);
+            if (twice || matches!(stmt, ast::Node::Paren(..)))
+                && refusals::is_tracked_mutator(call, &ctx)
+            {
+                collection_result::in_block(stmt);
+                if twice {
+                    continue;
+                }
             }
         }
         // Inspect the initializer against the OLD scope, then install the new
@@ -4159,11 +3899,12 @@ fn rewrite_collection_mutations(
             Field,
             Index,
         }
+        let settled = settled(stmt);
         let rebind: Option<Rebind> = if let ast::Node::MethodCall {
             receiver, method, ..
         } = stmt
         {
-            if refusals::COLLECTION_MUTATORS.contains(&method.as_str()) {
+            if settled && refusals::COLLECTION_MUTATORS.contains(&method.as_str()) {
                 match receiver.as_ref() {
                     ast::Node::Lit(Literal::Ident(v), _) if scope.contains(v) => {
                         Some(Rebind::Var(v.clone()))
@@ -4276,19 +4017,34 @@ fn rewrite_collection_mutations(
             }
             None => {}
         }
-        // Recurse into nested statement bodies, threading the collection scope
-        // and struct-type env.
+        // Recurse into nested statement bodies with the scope and the types of the structs.
         match stmt {
-            ast::Node::For { body, .. }
-            | ast::Node::ForEach { body, .. }
-            | ast::Node::While { body, .. }
-            | ast::Node::Block { stmts: body, .. } => {
+            ast::Node::While { body, .. } | ast::Node::Block { stmts: body, .. } => {
                 rewrite_collection_mutations(
                     body,
                     &scope,
                     struct_collection_fields,
                     struct_collection_element_fields,
                     &vtypes,
+                    resolved,
+                );
+            }
+            // A loop name and a pattern name are new bindings in the body.
+            ast::Node::For {
+                var, body, span, ..
+            }
+            | ast::Node::ForEach {
+                var, body, span, ..
+            } => {
+                let owner = resolved.get(span);
+                let (scope, vtypes) = refusals::facts_in_binder(var, owner, &scope, &vtypes);
+                rewrite_collection_mutations(
+                    body,
+                    &scope,
+                    struct_collection_fields,
+                    struct_collection_element_fields,
+                    &vtypes,
+                    resolved,
                 );
             }
             ast::Node::If {
@@ -4302,6 +4058,7 @@ fn rewrite_collection_mutations(
                     struct_collection_fields,
                     struct_collection_element_fields,
                     &vtypes,
+                    resolved,
                 );
                 if let Some(eb) = else_branch {
                     rewrite_collection_mutations(
@@ -4310,18 +4067,27 @@ fn rewrite_collection_mutations(
                         struct_collection_fields,
                         struct_collection_element_fields,
                         &vtypes,
+                        resolved,
                     );
                 }
             }
             ast::Node::Match { arms, .. } => {
                 for arm in arms.iter_mut() {
                     if let ast::Node::Block { stmts: body, .. } = &mut arm.body {
+                        let owner = resolved.get(&arm.span);
+                        let (scope, vtypes) = match &arm.pattern {
+                            ast::Pattern::Ident(name) => {
+                                refusals::facts_in_binder(name, owner, &scope, &vtypes)
+                            }
+                            _ => (scope.clone(), vtypes.clone()),
+                        };
                         rewrite_collection_mutations(
                             body,
                             &scope,
                             struct_collection_fields,
                             struct_collection_element_fields,
                             &vtypes,
+                            resolved,
                         );
                     }
                 }
@@ -4600,10 +4366,14 @@ fn module_declares_collection(module: &ast::Module) -> bool {
     fn ann_is_collection(ann: &Option<TypeAnn>) -> bool {
         matches!(ann, Some(t) if is_array_surface_ty(t) || is_map_surface_ty(t) || is_set_surface_ty(t))
     }
-    fn walk(stmts: &[ast::Node]) -> bool {
+    fn walk(stmts: &[ast::Node], new: bool) -> bool {
         for s in stmts {
             match s {
-                ast::Node::Let { ann, .. } if ann_is_collection(ann) => return true,
+                ast::Node::Let { ann, value, .. }
+                    if ann_is_collection(ann) || (new && collection_result::makes_new(value)) =>
+                {
+                    return true;
+                }
                 ast::Node::FnDef(fd, _) => {
                     if fd.params.iter().any(|p| {
                         is_array_surface_ty(&p.ty)
@@ -4612,7 +4382,7 @@ fn module_declares_collection(module: &ast::Module) -> bool {
                     }) {
                         return true;
                     }
-                    if walk(&fd.body) {
+                    if walk(&fd.body, new) {
                         return true;
                     }
                 }
@@ -4620,7 +4390,7 @@ fn module_declares_collection(module: &ast::Module) -> bool {
                 | ast::Node::ForEach { body, .. }
                 | ast::Node::While { body, .. }
                 | ast::Node::Block { stmts: body, .. }
-                    if walk(body) =>
+                    if walk(body, new) =>
                 {
                     return true;
                 }
@@ -4628,13 +4398,15 @@ fn module_declares_collection(module: &ast::Module) -> bool {
                     then_branch,
                     else_branch,
                     ..
-                } if (walk(then_branch) || else_branch.as_deref().is_some_and(walk)) => {
+                } if (walk(then_branch, new)
+                    || else_branch.as_deref().is_some_and(|b| walk(b, new))) =>
+                {
                     return true;
                 }
                 ast::Node::Match { arms, .. } => {
                     for arm in arms {
                         if let ast::Node::Block { stmts: body, .. } = &arm.body {
-                            if walk(body) {
+                            if walk(body, new) {
                                 return true;
                             }
                         }
@@ -4658,7 +4430,8 @@ fn module_declares_collection(module: &ast::Module) -> bool {
         }
         false
     }
-    walk(&module.items)
+    let own = |item: &ast::Node| matches!(item, ast::Node::FnDef(fd, _) if fd.name == "map_new" || fd.name == "set_new");
+    walk(&module.items, !module.items.iter().any(own))
 }
 
 /// Normalize proven string equality, then apply [`rewrite_collection_mutations`]
@@ -4674,6 +4447,7 @@ pub(crate) fn preprocess_collection_mutations(module: &ast::Module) -> Option<as
 #[cfg(feature = "std-surface")]
 fn preprocess_collection_mutations_only(module: &ast::Module) -> Option<ast::Module> {
     if !module_declares_collection(module) {
+        collection_result::refuse_reads(module, seen_store::in_file(module));
         return None;
     }
     let mut m = module.clone();
@@ -4713,6 +4487,10 @@ fn preprocess_collection_mutations_only(module: &ast::Module) -> Option<ast::Mod
             }
         }
     }
+    let resolved = crate::eval::struct_resolver::build_field_access_types(module);
+    let aliases = super::type_aliases::LocalTypeAliases::new(&module.items);
+    let mut no_value = seen_store::in_file(module);
+    let own = collection_result::own_mutators(module, true);
     for item in m.items.iter_mut() {
         if let ast::Node::FnDef(fd, _) = item {
             let mut collections = std::collections::HashSet::new();
@@ -4736,9 +4514,18 @@ fn preprocess_collection_mutations_only(module: &ast::Module) -> Option<ast::Mod
                 &struct_collection_fields,
                 &struct_collection_element_fields,
                 &var_types,
+                &resolved,
             );
+            let result = fd
+                .ret_type
+                .as_ref()
+                .map(|ty| aliases.resolve_with_imports(ty));
+            if collection_result::give(&mut fd.body, result.as_ref(), &own) {
+                no_value.insert(fd.name.clone());
+            }
         }
     }
+    collection_result::refuse_reads(&m, no_value);
     Some(m)
 }
 
@@ -5022,7 +4809,10 @@ pub(super) fn lower_expr_inner(
                             lower_expr(&cval, ir, env, struct_env, receiver_types, context)
                         })
                     }
-                    _ => lower_expr(&cval, ir, env, struct_env, receiver_types, context),
+                    ty => {
+                        let cval = super::const_width::at_declared_width(&cval, ty.as_ref());
+                        lower_expr(&cval, ir, env, struct_env, receiver_types, context)
+                    }
                 };
                 crate::ir::end_resolving_const(name);
                 return id;
@@ -5046,16 +4836,10 @@ pub(super) fn lower_expr_inner(
                 // undefined-identifier panics below, exactly as before.
                 let vkey: Option<String> = match resolve_bare_variant(&ir.enum_variant_tags, name) {
                     BareVariant::Exact(k) | BareVariant::Unique(k) => Some(k),
-                    BareVariant::Ambiguous(cands) => panic!(
-                        "ambiguous bare enum variant `{name}`: it names a variant \
-                         of multiple enums ({}) — qualify it (e.g. `{}`) so \
-                         lowering does not silently resolve to the \
-                         lexicographically-first match (a silent miscompile). \
-                         This should have been caught during name \
-                         resolution/type-checking.",
-                        cands.join(", "),
-                        cands[0]
-                    ),
+                    BareVariant::Ambiguous => {
+                        lower_entry::refuse(context, AMBIGUOUS_VARIANT, node.span());
+                        return ir.fresh();
+                    }
                     BareVariant::Unknown => None,
                 };
                 if let Some(vkey) = vkey {
@@ -5068,8 +4852,9 @@ pub(super) fn lower_expr_inner(
                     // purely fieldless (C-like) enum is not boxed and keeps the
                     // bare tag.
                     let enum_name = vkey.rsplit_once("::").map(|(e, _)| e);
-                    if let Some(&total_slots) = enum_name.and_then(|e| ir.enum_payload_slots.get(e))
-                    {
+                    let slots = enum_name.and_then(|e| ir.enum_payload_slots.get(e));
+                    let own = super::result_variants::own_fieldless(&vkey);
+                    if let Some(&total_slots) = slots.filter(|_| !own) {
                         return emit_boxed_enum_record(ir, tag, &[], total_slots);
                     }
                     let id = ir.fresh();
@@ -5313,7 +5098,7 @@ pub(super) fn lower_expr_inner(
             let src = lower_expr(x, ir, env, struct_env, receiver_types, context);
             let dst = ir.fresh();
             let indices = vec![IndexSpec {
-                axis: (*axis).max(0) as i64,
+                axis: *axis as i64,
                 index: (*i).max(0) as i64,
             }];
             ir.instrs.push(Instr::Index { dst, src, indices });
@@ -5410,7 +5195,7 @@ pub(super) fn lower_expr_inner(
             let src = lower_expr(x, ir, env, struct_env, receiver_types, context);
             let dst = ir.fresh();
             let dims = vec![SliceSpec {
-                axis: (*axis).max(0) as i64,
+                axis: *axis as i64,
                 start: (*start).max(0) as i64,
                 end: Some((*end).max(0) as i64),
                 stride: 1,
@@ -5429,10 +5214,10 @@ pub(super) fn lower_expr_inner(
             let src = lower_expr(x, ir, env, struct_env, receiver_types, context);
             let dst = ir.fresh();
             let dims = vec![SliceSpec {
-                axis: (*axis).max(0) as i64,
-                start: (*start).max(0) as i64,
+                axis: *axis as i64,
+                start: *start as i64,
                 end: Some((*end).max(0) as i64),
-                stride: (*step).max(1) as i64,
+                stride: *step as i64,
             }];
             ir.instrs.push(Instr::Slice { dst, src, dims });
             dst
@@ -5573,6 +5358,8 @@ pub(super) fn lower_expr_inner(
             let _ = ret_type;
             // Lower function definition
             let mut fn_ir = IRModule::new();
+            #[cfg(feature = "std-surface")]
+            let outer_byte_index = std::mem::take(&mut context.byte_index);
             // RFC 0005 P0f Step 1 — the FieldAccess read-path resolves
             // a field offset via `fn_ir.struct_defs[T]`; without
             // inheriting the parent module's schema registry, every
@@ -5614,12 +5401,8 @@ pub(super) fn lower_expr_inner(
             // a module `let` is refused (E2002), and a const array is read again from
             // `const_array_defs` or `const_dense_defs` in the Ident arm below.
             let mut fn_env: HashMap<String, ValueId> = HashMap::default();
-            // RFC 0005 P0f Step 1 — fresh per-fn struct binding map.
-            // Inherits outer module-scope bindings (so an outer
-            // `let cfg = Config { ... }` is visible to inner field
-            // reads) but additions inside this fn body do not leak
-            // back out to siblings or to module scope. `mut` is
-            // unused without std-surface; silence the lint here too.
+            // A struct binding map of this function: it has the outer bindings, and additions here
+            // stay here. `mut` is unused without std-surface.
             #[allow(unused_mut)]
             let mut fn_struct_env = struct_env.clone();
 
@@ -5657,8 +5440,8 @@ pub(super) fn lower_expr_inner(
                 // the body lowers to the raw stride-1 byte load
                 // (`__mind_load_i8`), not the const-array LUT path.
                 #[cfg(feature = "std-surface")]
-                if is_fixed_bytes_ty(&param.ty) {
-                    fn_struct_env.insert(param.name.clone(), FIXED_BYTES_SENTINEL.to_string());
+                if let Some(track) = byte_index::param_sentinel(&param.ty) {
+                    fn_struct_env.insert(param.name.clone(), track);
                 }
                 // `map<K, V>` param → map sentinel (str-key vs i64-key).
                 #[cfg(feature = "std-surface")]
@@ -5672,18 +5455,22 @@ pub(super) fn lower_expr_inner(
                     fn_struct_env
                         .insert(param.name.clone(), set_sentinel_for(&param.ty).to_string());
                 }
-                // Struct-typed param → record its struct TYPE NAME so a field
-                // access on it (`analyzed.determinism`) resolves the field's type
-                // for the collection-method desugar. Just the Named name (a
-                // borrowed string: the string type); the struct may be
-                // cross-module (merged into struct_defs from the global
-                // registry), so no struct_defs check here.
+                // Struct-typed param → its struct TYPE NAME, so a field access on it resolves the
+                // field's type (a borrowed string: the string type). The struct may be of another
+                // module, so no struct_defs check here.
                 #[cfg(feature = "std-surface")]
                 sum_types::bind(
                     &param.name,
                     sum_types::of_type(&param.ty),
                     &mut fn_struct_env,
                 );
+                // The enum of the parameter: a bare variant in a `match` on it is one of this enum.
+                #[cfg(feature = "std-surface")]
+                if let TypeAnn::Named(of) = &param.ty {
+                    if enum_type_is_known(of, &ir.enum_variant_tags) {
+                        fn_struct_env.insert(format!("__enum__{}", param.name), of.clone());
+                    }
+                }
                 #[cfg(feature = "std-surface")]
                 if let Some(n) = field_access::param_owner(&param.ty) {
                     fn_struct_env
@@ -5719,8 +5506,13 @@ pub(super) fn lower_expr_inner(
             // Part 1 (generics): expose this fn's params as inferable concrete
             // types so a generic call `id(p)` over a scalar param monomorphizes.
             // No-op (no allocation) unless the module declares templates; the
-            // guard restores the prior map when this fn's body finishes lowering.
-            let _param_types_guard = seed_param_types(params);
+            // guard restores the prior table when this fn's body finishes lowering.
+            let _arg_types_guard = generic_scope::enter(
+                MONO.with(|c| !c.borrow().templates.is_empty()),
+                params,
+                body,
+                &FN_RETURNS.with(|fr| fr.borrow().clone()),
+            );
             // Fresh narrow-locals scope (seeded with this fn's narrow params) so a
             // REASSIGNMENT of a narrow local/param re-masks to its declared width.
             // Empty (and a no-op) for any fn with no narrow scalars — the keystone
@@ -5742,11 +5534,6 @@ pub(super) fn lower_expr_inner(
                 .or_else(|| ret_type.clone());
             #[cfg(feature = "std-surface")]
             let _ret_type_guard = enter_ret_type_scope(&lowering_ret_type);
-            // Whether the module declares generic templates (computed once):
-            // gates the per-Let binding-type recording below so a non-generic
-            // module records nothing on its byte-identity hot path.
-            let gen_active = MONO.with(|c| !c.borrow().templates.is_empty());
-
             // Lower function body.
             //
             // `Return` is unique to fn scope and handled inline.
@@ -5923,18 +5710,6 @@ pub(super) fn lower_expr_inner(
                             fn_env.insert(nm, eid);
                         }
                         fn_env.insert(name.clone(), id);
-                        // Generic-arg inference: record this top-level Let's
-                        // scalar type so a later `id(z)` over `z` monomorphizes.
-                        // Resolved AFTER the value lowers (the RHS cannot see its
-                        // own binding) and ONLY when templates are present —
-                        // exactly mirroring the abi_gate gate's forward walk
-                        // (lockstep). No-op for a non-generic module.
-                        if gen_active {
-                            PARAM_TYPES.with(|p| {
-                                FN_RETURNS
-                                    .with(|fr| bind_let(&mut p.borrow_mut(), stmt, &fr.borrow()))
-                            });
-                        }
                         #[cfg(feature = "std-surface")]
                         update_let_struct_binding(
                             name,
@@ -6082,7 +5857,7 @@ pub(super) fn lower_expr_inner(
                             context,
                         ) {
                             ret_id = Some(id);
-                        } else if let ast::Node::Lit(Literal::Ident(root), _) = receiver.as_ref() {
+                        } else if let Some(root) = super::operand_order::stored_name(receiver) {
                             let base = lower_expr(
                                 receiver,
                                 &mut fn_ir,
@@ -6107,13 +5882,8 @@ pub(super) fn lower_expr_inner(
                                 receiver_types,
                                 context,
                             );
-                            let dst = fn_ir.fresh();
-                            fn_ir.instrs.push(Instr::ArrayStore {
-                                dst,
-                                base,
-                                index: idx,
-                                value: val,
-                            });
+                            let parts = [base, idx, val];
+                            let dst = lower_entry::array_store(&mut fn_ir, context, node, parts);
                             fn_env.insert(root.clone(), dst);
                             ret_id = Some(dst);
                         } else {
@@ -6171,15 +5941,13 @@ pub(super) fn lower_expr_inner(
                             context,
                         );
                         ret_id = Some(id);
-                        // Gap C: if the emitted statement was an `Instr::If`,
-                        // thread its outer-binding assignment merges back into
-                        // `fn_env` so subsequent statements see those writes.
+                        // Gap C: an `if` or a region gives its outer assignments to
+                        // `fn_env`, so subsequent statements see those writes.
                         #[cfg(feature = "std-surface")]
-                        if let Some(Instr::If {
-                            branch_bindings, ..
-                        }) = fn_ir.instrs.last()
+                        if let Some(last @ (Instr::If { .. } | Instr::Region { .. })) =
+                            fn_ir.instrs.last()
                         {
-                            for (bname, bid) in branch_bindings.clone() {
+                            for (bname, bid) in region_exit_rebindings(last) {
                                 fn_env.insert(bname, bid);
                             }
                         }
@@ -6221,6 +5989,8 @@ pub(super) fn lower_expr_inner(
                         }
                     }
                 }
+                #[cfg(feature = "std-surface")]
+                array_surface::after(stmt, &mut fn_struct_env);
             }
 
             // Narrow-signature ABI: the IMPLICIT tail-expression return of a
@@ -6257,6 +6027,8 @@ pub(super) fn lower_expr_inner(
                 #[cfg(feature = "std-surface")]
                 value_types: fn_ir.value_types,
             });
+            #[cfg(feature = "std-surface")]
+            ir.take_byte_index(&mut context.byte_index, outer_byte_index);
 
             // Function definitions don't produce a value
             let id = ir.fresh();
@@ -6292,7 +6064,7 @@ pub(super) fn lower_expr_inner(
             id
         }
         // A block that assigns, loops, branches or exits: the branch lowering (row 193).
-        ast::Node::Block { stmts, span } if block_value::needs_branch_form(stmts) => {
+        ast::Node::Block { stmts, span } if block_value::needs_branch_form(stmts, env) => {
             let taken = block_value::taken_if(stmts, *span);
             lower_expr(&taken, ir, env, struct_env, receiver_types, context)
         }
@@ -6398,7 +6170,7 @@ pub(super) fn lower_expr_inner(
                     // Narrow-typed block-local: mask/sign-adjust to declared width.
                     #[cfg(feature = "std-surface")]
                     let id = mask_narrow_let(ir, ann, id);
-                    local_env.insert(name.clone(), id);
+                    loop_scope::bind(&mut local_env, name, id, context);
                     #[cfg(feature = "std-surface")]
                     record_narrow_let(name, ann);
                     // BUG6 (corr2): synthesise + record a tuple annotation for an
@@ -6466,7 +6238,7 @@ pub(super) fn lower_expr_inner(
                             record_narrow_let(nm, &ety);
                             masked
                         };
-                        local_env.insert(nm.clone(), loaded);
+                        loop_scope::bind(&mut local_env, nm, loaded, context);
                         last_id = Some(loaded);
                     }
                     #[cfg(feature = "std-surface")]
@@ -6493,6 +6265,8 @@ pub(super) fn lower_expr_inner(
                         local_env.insert(nm, eid);
                     }
                 }
+                #[cfg(feature = "std-surface")]
+                array_surface::after(stmt, &mut local_struct_env);
             }
             last_id.unwrap_or_else(|| {
                 let id = ir.fresh();
@@ -6742,7 +6516,7 @@ pub(super) fn lower_expr_inner(
                                 then_frozen.push((name.clone(), pre));
                             }
                         }
-                        then_env.insert(name.clone(), id);
+                        loop_scope::bind(&mut then_env, name, id, context);
                         #[cfg(feature = "std-surface")]
                         record_narrow_let(name, ann);
                         #[cfg(feature = "std-surface")]
@@ -6849,7 +6623,7 @@ pub(super) fn lower_expr_inner(
                             context,
                         ) {
                             then_result = id;
-                        } else if let ast::Node::Lit(Literal::Ident(root), _) = receiver.as_ref() {
+                        } else if let Some(root) = super::operand_order::stored_name(receiver) {
                             let base = lower_expr(
                                 receiver,
                                 &mut then_ir,
@@ -6874,13 +6648,8 @@ pub(super) fn lower_expr_inner(
                                 receiver_types,
                                 context,
                             );
-                            let dst = then_ir.fresh();
-                            then_ir.instrs.push(Instr::ArrayStore {
-                                dst,
-                                base,
-                                index: idx,
-                                value: val,
-                            });
+                            let parts = [base, idx, val];
+                            let dst = lower_entry::array_store(&mut then_ir, context, node, parts);
                             then_env.insert(root.clone(), dst);
                             // Record the merge write only for a genuine outer var; a
                             // fixed array declared branch-local in this branch is
@@ -6961,6 +6730,8 @@ pub(super) fn lower_expr_inner(
                         }
                     }
                 }
+                #[cfg(feature = "std-surface")]
+                array_surface::after(stmt, &mut then_struct_env);
             }
             // Finding 1(b): drop the then-branch's narrow-local additions before
             // lowering the else branch / post-`if` code (see snapshot above).
@@ -7144,7 +6915,7 @@ pub(super) fn lower_expr_inner(
                                     else_frozen.push((name.clone(), pre));
                                 }
                             }
-                            else_env.insert(name.clone(), id);
+                            loop_scope::bind(&mut else_env, name, id, context);
                             #[cfg(feature = "std-surface")]
                             record_narrow_let(name, ann);
                             #[cfg(feature = "std-surface")]
@@ -7267,9 +7038,7 @@ pub(super) fn lower_expr_inner(
                                 context,
                             ) {
                                 else_result = id;
-                            } else if let ast::Node::Lit(Literal::Ident(root), _) =
-                                receiver.as_ref()
-                            {
+                            } else if let Some(root) = super::operand_order::stored_name(receiver) {
                                 let base = lower_expr(
                                     receiver,
                                     &mut else_ir,
@@ -7294,13 +7063,9 @@ pub(super) fn lower_expr_inner(
                                     receiver_types,
                                     context,
                                 );
-                                let dst = else_ir.fresh();
-                                else_ir.instrs.push(Instr::ArrayStore {
-                                    dst,
-                                    base,
-                                    index: idx,
-                                    value: val,
-                                });
+                                let parts = [base, idx, val];
+                                let dst =
+                                    lower_entry::array_store(&mut else_ir, context, node, parts);
                                 else_env.insert(root.clone(), dst);
                                 if !else_local_decls.iter().any(|n| n == root) {
                                     record_else_write(root, &mut else_writes);
@@ -7342,6 +7107,8 @@ pub(super) fn lower_expr_inner(
                             }
                         }
                     }
+                    #[cfg(feature = "std-surface")]
+                    array_surface::after(stmt, &mut else_struct_env);
                 }
             }
             // Finding 1(b): drop the else-branch's narrow-local additions before
@@ -7376,6 +7143,9 @@ pub(super) fn lower_expr_inner(
             // column). This propagates through a desugared `match`'s nested-if
             // chain (the innermost arm's empty else). ADDITIVE: an all-i64 or
             // both-non-empty `if` is unchanged → byte-identical.
+            // One walk of a branch answers for each of its values, however many there are.
+            let then_f64 = block_value::F64Values::default();
+            let else_f64 = block_value::F64Values::default();
             let then_empty = then_branch.is_empty();
             let else_empty = match else_branch {
                 Some(s) => s.is_empty(),
@@ -7385,18 +7155,12 @@ pub(super) fn lower_expr_inner(
             // synced past both branch IRs above) — NOT from `then_ir`/`else_ir`,
             // whose sequential id spaces overlap the merge block-arg ids and would
             // collide (exactly as the merge-phi placeholders below do).
-            if then_empty
-                && !else_empty
-                && branch_value_is_f64(&else_ir.instrs, else_result, &ir.fn_signatures)
-            {
+            if then_empty && !else_empty && else_f64.has(&else_ir.instrs, else_result, ir) {
                 let z = ir.fresh();
                 then_ir.instrs.push(Instr::ConstF64(z, 0.0));
                 then_result = z;
             }
-            if else_empty
-                && !then_empty
-                && branch_value_is_f64(&then_ir.instrs, then_result, &ir.fn_signatures)
-            {
+            if else_empty && !then_empty && then_f64.has(&then_ir.instrs, then_result, ir) {
                 let z = ir.fresh();
                 else_ir.instrs.push(Instr::ConstF64(z, 0.0));
                 else_result = z;
@@ -7476,12 +7240,8 @@ pub(super) fn lower_expr_inner(
                 // rather than clashing with the i64 default. i64 stays
                 // `ConstI64(0)` → every all-i64 program is byte-identical.
                 let placeholder_f64 = match (then_has, else_has) {
-                    (Some(tid), None) => {
-                        branch_value_is_f64(&then_ir.instrs, tid, &ir.fn_signatures)
-                    }
-                    (None, Some(eid)) => {
-                        branch_value_is_f64(&else_ir.instrs, eid, &ir.fn_signatures)
-                    }
+                    (Some(tid), None) => then_f64.has(&then_ir.instrs, tid, ir),
+                    (None, Some(eid)) => else_f64.has(&else_ir.instrs, eid, ir),
                     _ => false,
                 };
                 // then-edge value (only meaningful if then falls through).
@@ -7613,7 +7373,7 @@ pub(super) fn lower_expr_inner(
             // (`__mind_alloc` + `__mind_store_i64` at 8-byte offsets), so
             // no new Instr/intrinsic/ABI is introduced.
             #[cfg(feature = "std-surface")]
-            if !args.is_empty() {
+            if !args.is_empty() && !super::callees::is_local(callee) {
                 // Resolve the variant key: a qualified `Enum::V` callee matches
                 // directly; a BARE `V` (`Some(x)`, `Ok(v)`, `Err(e)`) is matched
                 // against any `Enum::V` in the registry so UNQUALIFIED
@@ -7623,20 +7383,17 @@ pub(super) fn lower_expr_inner(
                 // miscompile invisible to the author. `Unknown` (no owner, or a
                 // qualified head that is not an enum) falls through to normal
                 // call lowering exactly as before.
+                // Where the place wants the variant, `int_types::variants` has written the enum.
                 let vkey: Option<String> = match resolve_bare_variant(&ir.enum_variant_tags, callee)
                 {
-                    BareVariant::Exact(k) | BareVariant::Unique(k) => Some(k),
-                    BareVariant::Ambiguous(cands) => panic!(
-                        "ambiguous bare enum variant `{callee}`: it names a \
-                             variant of multiple enums ({}) — qualify it (e.g. \
-                             `{}`) so lowering does not silently resolve to the \
-                             lexicographically-first match (a silent miscompile). \
-                             This should have been caught during name \
-                             resolution/type-checking.",
-                        cands.join(", "),
-                        cands[0]
-                    ),
+                    BareVariant::Exact(k) => Some(k),
                     BareVariant::Unknown => None,
+                    _ if super::callees::names_fn(callee, *span) => None,
+                    BareVariant::Unique(k) => Some(k),
+                    BareVariant::Ambiguous => {
+                        lower_entry::refuse(context, AMBIGUOUS_VARIANT, *span);
+                        return ir.fresh();
+                    }
                 };
                 if let Some(vkey) = vkey {
                     let tag = ir.enum_variant_tags[&vkey];
@@ -7676,7 +7433,7 @@ pub(super) fn lower_expr_inner(
             // byte-identically through `lower_expr` as before; the default
             // (non-std-surface) build is cfg'd to the exact prior code.
             #[cfg(feature = "std-surface")]
-            let fixed_param_types = super::callees::params_of(callee);
+            let fixed_param_types = generic_instance::call_params(callee, args);
             #[cfg(feature = "std-surface")]
             let arg_ids: Vec<ValueId> = args
                 .iter()
@@ -7684,7 +7441,7 @@ pub(super) fn lower_expr_inner(
                 .map(|(i, a)| {
                     if let ast::Node::ArrayLit { elements, .. } = a {
                         if let Some(TypeAnn::Array { element, length }) = fixed_param_types.get(i) {
-                            if let Some(id) = fixed_array::lower_runtime_construction(
+                            if let Some(id) = fixed_array::literal_argument(
                                 element,
                                 *length,
                                 a,
@@ -7738,10 +7495,10 @@ pub(super) fn lower_expr_inner(
                 arg_ids.clone(),
                 canonical_identity.clone(),
             ) {
-                ir.instrs.push(Instr::legacy_call(dst, name, arg_ids));
+                ir.instrs.push(Instr::written_call(dst, name, arg_ids));
             }
             #[cfg(not(feature = "cross-module-imports"))]
-            ir.instrs.push(Instr::legacy_call(dst, name, arg_ids));
+            ir.instrs.push(Instr::written_call(dst, name, arg_ids));
             dst
         }
         // W1.5f: postfix `?` (`Node::Try`) — desugar to the SAME `match`
@@ -7782,53 +7539,14 @@ pub(super) fn lower_expr_inner(
                 &ir.enum_struct_field_names,
             ) {
                 Some(if_node) => lower_expr(&if_node, ir, env, struct_env, receiver_types, context),
-                None => {
-                    // Unsupported pattern kind (enum variant / non-int
-                    // literal) — preserve the prior sequential behaviour so
-                    // those matches are not regressed by this step. This match is
-                    // already gated NON-RUNNABLE (abi_gate emits
-                    // `enum_match_unsupported_payload`), so the emitted arm-body
-                    // values never execute — but lowering must stay TOTAL, so
-                    // bind every pattern-introduced ident (bare `x`, or a payload
-                    // binding like `Some(v)`) to the scrutinee id before lowering
-                    // each arm body, else a body that reads the binding reaches
-                    // the fail-closed undefined-identifier panic (audit #9).
-                    let scrut_id =
-                        lower_expr(scrutinee, ir, env, struct_env, receiver_types, context);
-                    let mut last_id = ir.fresh();
-                    ir.instrs.push(Instr::ConstI64(last_id, 0));
-                    // A first arm that always matches is the only one that runs.
-                    let always = arms.first().filter(|arm| arm.guard.is_none());
-                    let always = always.is_some_and(|arm| match &arm.pattern {
-                        ast::Pattern::Wildcard => true,
-                        ast::Pattern::Ident(n) => {
-                            refusals::ident_is_catch_all(n, &ir.enum_variant_tags)
-                        }
-                        _ => false,
-                    });
-                    for arm in arms.iter().take(if always { 1 } else { arms.len() }) {
-                        let mut binds: Vec<String> = Vec::new();
-                        collect_pattern_bindings(&arm.pattern, &mut binds);
-                        if binds.is_empty() {
-                            last_id =
-                                lower_expr(&arm.body, ir, env, struct_env, receiver_types, context);
-                        } else {
-                            let mut arm_env = env.clone();
-                            for b in binds {
-                                arm_env.insert(b, scrut_id);
-                            }
-                            last_id = lower_expr(
-                                &arm.body,
-                                ir,
-                                &arm_env,
-                                struct_env,
-                                receiver_types,
-                                context,
-                            );
-                        }
-                    }
-                    last_id
-                }
+                None => match_fallback::lower_arms_in_order(
+                    (scrutinee, arms),
+                    ir,
+                    env,
+                    struct_env,
+                    receiver_types,
+                    context,
+                ),
             }
         }),
         // Non-gated fallback: default builds have no branching `If` lowering,
@@ -8048,79 +7766,11 @@ pub(super) fn lower_expr_inner(
             // emitted bytes are byte-for-byte unchanged. `For`/`ForEach` desugar to
             // this `While` arm, so this one guard covers every loop body.
             let _narrow_while_scope = NarrowLocalsGuard(NARROW_LOCALS.with(|n| n.borrow().clone()));
-            // --- Pre-scan: collect loop-carried assignment targets ---
-            // Collect every variable assigned in the body (including inside
-            // nested branches/blocks/matches) that exists in the outer env —
-            // the exact set the loop-carried machinery below records. Hoist
-            // this out of the per-variable alias-break below to avoid O(n^2)
-            // repeated scans of the body (a 600-line body with 30 assignments
-            // was 18,000 AST nodes scanned 30 times, 540,000 nodes total).
-            let assigned = assigned::in_list(body, Of::VariableOrLocal);
-            let candidates: Vec<String> = assigned
-                .into_iter()
-                .filter(|name| env.contains_key(name.as_str()))
-                .collect();
-
-            // --- Alias-break for loop-carried variables (silent-miscompile fix) ---
-            // `let mut j = start` lowers as pure env aliasing: `j` and `start`
-            // share ONE ValueId. The MLIR While emitter rewrites every textual
-            // `%<init_id>` to the loop-carried block-arg (substitute_ids, purely
-            // numeric, first-match-wins), so any read of the alias SOURCE inside
-            // the condition or body gets clobbered into the loop counter — the
-            // documented mlkem/toml silent miscompile. Mirror the If path's
-            // env-level rebinding: give the carried variable a FRESH copy id so
-            // it no longer shares an id with any still-referenced source.
-            //
-            // Guarded so it fires ONLY when a differently-named env variable
-            // sharing the id is actually READ in cond/body (the exact clobber
-            // condition). When the source is unread the alias is harmless and
-            // the binding is left untouched — currently-correct programs stay
-            // byte-identical.
-            #[cfg(feature = "std-surface")]
-            let seed_env: HashMap<String, ValueId> = {
-                let mut seed = env.clone();
-                // Deterministic processing order (no HashMap iteration order).
-                let mut candidates = candidates;
-                candidates.sort();
-                for name in &candidates {
-                    let id = match seed.get(name) {
-                        Some(v) => *v,
-                        None => continue,
-                    };
-                    // Other env names currently sharing this ValueId — the alias
-                    // sources whose reads substitute_ids would clobber.
-                    let sources: std::collections::HashSet<String> = seed
-                        .iter()
-                        .filter(|(n, v)| n.as_str() != name.as_str() && **v == id)
-                        .map(|(n, _)| n.clone())
-                        .collect();
-                    if sources.is_empty() {
-                        continue;
-                    }
-                    let read = ast_reads_ident(cond, &sources)
-                        || body.iter().any(|s| ast_reads_ident(s, &sources));
-                    if !read {
-                        continue;
-                    }
-                    // Materialise `%copy = name + 0` in the PARENT ir (dominates
-                    // the loop entry) so `name` gets a distinct id from every
-                    // source. i64 is sound: loop-carried scalars are i64 in this
-                    // block-arg machinery.
-                    let zero = ir.fresh();
-                    ir.instrs.push(Instr::ConstI64(zero, 0));
-                    let copy = ir.fresh();
-                    ir.instrs.push(Instr::BinOp {
-                        dst: copy,
-                        op: BinOp::Add,
-                        lhs: id,
-                        rhs: zero,
-                    });
-                    seed.insert(name.clone(), copy);
-                }
-                seed
-            };
-            #[cfg(not(feature = "std-surface"))]
-            let seed_env = env.clone();
+            // Two variables with one start value have one id: a carried one gets its own.
+            let seed_env = loop_start::separate(cond, body, env, ir, |name, span, ir| {
+                let name = ast::Node::Lit(Literal::Ident(name.to_string()), span);
+                receiver_collection_sentinel(&name, ir, struct_env, receiver_types).is_some()
+            });
 
             #[cfg(feature = "std-surface")]
             let mut cond_ir = sub_ir_from(ir);
@@ -8149,6 +7799,7 @@ pub(super) fn lower_expr_inner(
             #[cfg(not(feature = "std-surface"))]
             let mut body_ir = IRModule::new();
             let mut body_env = seed_env.clone();
+            let around = loop_scope::enter(body, &mut body_env, context);
             let mut mutated: Vec<(String, ValueId)> = Vec::new();
             // Declarations made in the loop body are re-created each
             // iteration. A later assignment to one of these names updates the
@@ -8207,7 +7858,7 @@ pub(super) fn lower_expr_inner(
                             &mut body_env,
                             (&mut mutated, &mut init_ids),
                         );
-                        body_env.insert(name.clone(), new_id);
+                        loop_scope::bind(&mut body_env, name, new_id, context);
                         #[cfg(feature = "std-surface")]
                         record_narrow_let(name, ann);
                         #[cfg(feature = "std-surface")]
@@ -8313,7 +7964,7 @@ pub(super) fn lower_expr_inner(
                             context,
                         ) {
                             let _ = _id;
-                        } else if let ast::Node::Lit(Literal::Ident(root), _) = receiver.as_ref() {
+                        } else if let Some(root) = super::operand_order::stored_name(receiver) {
                             // Capture the PRE-store incarnation before the rebind — for
                             // the first store this is the pre-loop init id, which
                             // `record_loop_mut` threads into `init_ids` (typing the
@@ -8343,13 +7994,8 @@ pub(super) fn lower_expr_inner(
                                 receiver_types,
                                 context,
                             );
-                            let dst = body_ir.fresh();
-                            body_ir.instrs.push(Instr::ArrayStore {
-                                dst,
-                                base,
-                                index: idx,
-                                value: val,
-                            });
+                            let parts = [base, idx, val];
+                            let dst = lower_entry::array_store(&mut body_ir, context, node, parts);
                             body_env.insert(root.clone(), dst);
                             // Cross the back-edge only for a genuine outer var (same
                             // guard as the scalar `Assign` arm): a fixed array declared
@@ -8439,7 +8085,11 @@ pub(super) fn lower_expr_inner(
                         }
                     }
                 }
+                #[cfg(feature = "std-surface")]
+                array_surface::after(stmt, &mut body_struct_env);
             }
+
+            context.loop_carried = around;
 
             // Note: we cannot update the parent `env` here because `lower_expr`
             // takes `env: &HashMap` (immutable).  The FnDef body loop detects
@@ -8506,48 +8156,25 @@ pub(super) fn lower_expr_inner(
             #[cfg(feature = "std-surface")]
             {
                 let dotnorm = name.rsplit_once('.').map(|(a, b)| format!("{a}::{b}"));
-                let vkey = if ir.enum_variant_tags.contains_key(name) {
-                    Some(name.clone())
-                } else {
-                    dotnorm.filter(|k| ir.enum_variant_tags.contains_key(k))
-                };
+                let key =
+                    |k: &str| crate::qualified_enums::local_variant_key(k, &ir.enum_variant_tags);
+                let vkey = key(name).or_else(|| dotnorm.as_deref().and_then(key));
                 if let Some(vkey) = vkey {
                     let tag = ir.enum_variant_tags[&vkey];
                     let order = ir.enum_struct_field_names.get(&vkey).cloned();
                     let field_types = ir.enum_payload_types.get(&vkey).cloned();
                     if let Some(order) = order {
-                        // Lower each declared field by NAME, in declaration order.
-                        let payloads: Vec<ValueId> = order
-                            .iter()
-                            .enumerate()
-                            .map(
-                                |(i, fname)| match fields.iter().find(|f| &f.name == fname) {
-                                    Some(f) => {
-                                        let ty = field_types.as_ref().and_then(|ts| ts.get(i));
-                                        let coerced = coerce_enum_field_to_bits(
-                                            f.value.clone(),
-                                            ty,
-                                            f.value.span(),
-                                        );
-                                        lower_expr(
-                                            &coerced,
-                                            ir,
-                                            env,
-                                            struct_env,
-                                            receiver_types,
-                                            context,
-                                        )
-                                    }
-                                    None => {
-                                        // A field omitted in the literal — zero-fill its
-                                        // slot (the record is always fully initialised).
-                                        let z = ir.fresh();
-                                        ir.instrs.push(Instr::ConstI64(z, 0));
-                                        z
-                                    }
-                                },
-                            )
-                            .collect();
+                        let types = field_types.as_ref();
+                        let payloads = record_order::variant(
+                            fields,
+                            &order,
+                            types,
+                            ir,
+                            env,
+                            struct_env,
+                            receiver_types,
+                            context,
+                        );
                         let enum_name = vkey.rsplit_once("::").map(|(e, _)| e);
                         let total_slots = enum_name
                             .and_then(|e| ir.enum_payload_slots.get(e).copied())
@@ -8595,6 +8222,22 @@ pub(super) fn lower_expr_inner(
             // self-host records (all i64) stay byte-identical.
             let layout = struct_layout(ir, struct_key).filter(|(l, _, _)| l.len() == order.len());
             let all_i64 = layout.as_ref().map(|(_, _, a)| *a).unwrap_or(true);
+            let value_of =
+                |f: &ast::StructLitField, ir: &mut IRModule, context: &mut LoweringContext| {
+                    let (to, value) = (&f.name, &f.value);
+                    lower_struct_field_value(
+                        struct_key,
+                        to,
+                        value,
+                        ir,
+                        env,
+                        struct_env,
+                        receiver_types,
+                        context,
+                    )
+                };
+            let declared: Vec<&str> = order.iter().map(|f| f.name.as_str()).collect();
+            let early = record_order::early(fields, &declared, |f| value_of(f, ir, context));
 
             if all_i64 {
                 // bytes = 8 * n  — emit two consts + a Mul rather than a
@@ -8622,19 +8265,8 @@ pub(super) fn lower_expr_inner(
 
                 // Per-field store at offset 8*i.
                 for (i, f) in order.iter().enumerate() {
-                    #[cfg(feature = "std-surface")]
-                    let value = lower_struct_field_value(
-                        struct_key,
-                        &f.name,
-                        &f.value,
-                        ir,
-                        env,
-                        struct_env,
-                        receiver_types,
-                        context,
-                    );
-                    #[cfg(not(feature = "std-surface"))]
-                    let value = lower_expr(&f.value, ir, env, struct_env, receiver_types, context);
+                    let done = early.get(f.name.as_str()).copied();
+                    let value = done.unwrap_or_else(|| value_of(f, ir, context));
                     let field_addr = if i == 0 {
                         addr
                     } else {
@@ -8673,19 +8305,8 @@ pub(super) fn lower_expr_inner(
                 vec![bytes],
             ));
             for (i, f) in order.iter().enumerate() {
-                #[cfg(feature = "std-surface")]
-                let value = lower_struct_field_value(
-                    struct_key,
-                    &f.name,
-                    &f.value,
-                    ir,
-                    env,
-                    struct_env,
-                    receiver_types,
-                    context,
-                );
-                #[cfg(not(feature = "std-surface"))]
-                let value = lower_expr(&f.value, ir, env, struct_env, receiver_types, context);
+                let done = early.get(f.name.as_str()).copied();
+                let value = done.unwrap_or_else(|| value_of(f, ir, context));
                 let (offset, width, _signed) = layout[i];
                 let field_addr = if offset == 0 {
                     addr
@@ -8841,9 +8462,7 @@ pub(super) fn lower_expr_inner(
             // FIELD of `array<T>` (`b.items[i]`) — `receiver_collection_sentinel`
             // resolves both. A const-array Ident keeps the `ArrayLoad` path below.
             #[cfg(feature = "std-surface")]
-            if receiver_collection_sentinel(receiver, ir, struct_env, receiver_types)
-                .is_some_and(is_vec_handle_sentinel)
-            {
+            if let Some(read) = for_each::element_read(receiver, ir, struct_env, receiver_types) {
                 // Recover the declared element type BEFORE `lower_expr` reborrows
                 // `ir` mutably. `Some(T)` only for a narrow/`u64` element (the
                 // sign-sensitive representations); `i64`/float/string/struct/
@@ -8851,12 +8470,10 @@ pub(super) fn lower_expr_inner(
                 let elem_ty = index_element_narrow_ty(receiver, ir, struct_env, receiver_types);
                 let base = lower_expr(receiver, ir, env, struct_env, receiver_types, context);
                 let index_id = lower_expr(index, ir, env, struct_env, receiver_types, context);
+                let args = for_each::read_args(read, ir, base, index_id);
                 let dst = ir.fresh();
-                ir.instrs.push(Instr::legacy_call(
-                    dst,
-                    "vec_get".to_string(),
-                    vec![base, index_id],
-                ));
+                ir.instrs
+                    .push(Instr::legacy_call(dst, read.to_string(), args));
                 // Re-materialise a narrow / `u64` element at its declared
                 // width/signedness so it carries into a downstream sign-sensitive
                 // op (`>> / < / %`). Without this the untyped i64 `vec_get` result
@@ -8868,31 +8485,22 @@ pub(super) fn lower_expr_inner(
             }
             // `v[i]` on a fixed `bytes[N]` buffer (a raw stride-1 byte buffer
             // behind an i64 address) → `__mind_load_i8(base + i)` (zero-extends
-            // the byte to i64). The `ArrayLoad` fallthrough below would emit
-            // `tensor.extract` on the i64 handle — a non-i64 value the call ABI
-            // rejects (mind-flow `write_bytes32`: `out.push(v[i])` with
-            // `v: bytes[32]`).
+            // the byte to i64), checked against N. The `ArrayLoad` fallthrough
+            // below would emit `tensor.extract` on the i64 handle.
             #[cfg(feature = "std-surface")]
-            if receiver_collection_sentinel(receiver, ir, struct_env, receiver_types)
-                == Some(FIXED_BYTES_SENTINEL)
-            {
-                let base = lower_expr(receiver, ir, env, struct_env, receiver_types, context);
-                let index_id = lower_expr(index, ir, env, struct_env, receiver_types, context);
-                let addr = ir.fresh();
-                ir.instrs.push(Instr::BinOp {
-                    dst: addr,
-                    op: BinOp::Add,
-                    lhs: base,
-                    rhs: index_id,
-                });
-                let dst = ir.fresh();
-                ir.instrs.push(Instr::legacy_call(
-                    dst,
-                    "__mind_load_i8".to_string(),
-                    vec![addr],
-                ));
-                return dst;
+            if let Some(byte) = byte_index::lower_access(
+                (receiver, index, None),
+                ir,
+                env,
+                struct_env,
+                receiver_types,
+                context,
+            ) {
+                return byte;
             }
+            // A name that holds a literal of constants again keeps its written element type.
+            #[cfg(feature = "std-surface")]
+            let elem_ty = index_element_narrow_ty(receiver, ir, struct_env, receiver_types);
             let base = lower_expr(receiver, ir, env, struct_env, receiver_types, context);
             let index_id = lower_expr(index, ir, env, struct_env, receiver_types, context);
             let dst = ir.fresh();
@@ -8901,6 +8509,8 @@ pub(super) fn lower_expr_inner(
                 base,
                 index: index_id,
             });
+            #[cfg(feature = "std-surface")]
+            let dst = mask_narrow_let(ir, &elem_ty, dst);
             dst
         }
         // RFC 0005 Phase 6.2b Gap 2 — `receiver[index] = value`.
@@ -8957,29 +8567,17 @@ pub(super) fn lower_expr_inner(
                 return dst;
             }
             // `v[i] = x` on a fixed `bytes[N]` buffer → `__mind_store_i8(base
-            // + i, x)` (stores the low byte). Without this route the const-0
-            // placeholder below silently DROPPED the store.
+            // + i, x)` (stores the low byte), checked against N.
             #[cfg(feature = "std-surface")]
-            if receiver_collection_sentinel(receiver, ir, struct_env, receiver_types)
-                == Some(FIXED_BYTES_SENTINEL)
-            {
-                let base = lower_expr(receiver, ir, env, struct_env, receiver_types, context);
-                let index_id = lower_expr(index, ir, env, struct_env, receiver_types, context);
-                let val_id = lower_expr(value, ir, env, struct_env, receiver_types, context);
-                let addr = ir.fresh();
-                ir.instrs.push(Instr::BinOp {
-                    dst: addr,
-                    op: BinOp::Add,
-                    lhs: base,
-                    rhs: index_id,
-                });
-                let dst = ir.fresh();
-                ir.instrs.push(Instr::legacy_call(
-                    dst,
-                    "__mind_store_i8".to_string(),
-                    vec![addr, val_id],
-                ));
-                return dst;
+            if let Some(stored) = byte_index::lower_access(
+                (receiver, index, Some(value)),
+                ir,
+                env,
+                struct_env,
+                receiver_types,
+                context,
+            ) {
+                return stored;
             }
             // A plain fixed `[T; N]` (or a const-literal-initialized
             // `tensor<T[N]>`) receiver is an IMMUTABLE value-aggregate
@@ -9004,9 +8602,7 @@ pub(super) fn lower_expr_inner(
             // can be rebound so later reads observe it. HERE the rebind would not
             // propagate and the store would be lost, so it is refused. Loop and branch
             // support is the tracked follow-on; docs/ARRAY_SEMANTICS.md Q19.
-            let operation = "store in a fixed array inside a loop, a branch, a region or an \
-                             expression (move it out, or use `array<T>`)";
-            lower_entry::refuse(context, operation, node.span());
+            lower_entry::refuse(context, lower_entry::ARRAY_STORE, node.span());
             ir.fresh()
         }
         // RFC 0010 — `extern "C" [bind(..)] { fn decls }`: one `Instr::ExternFnDecl`
@@ -9065,16 +8661,13 @@ pub(super) fn lower_expr_inner(
         //      alloc ids are collected in a fresh SSA namespace.
         //   2. Walk the sub-module's instructions to record every SSA id that
         //      was produced by a `__mind_alloc` call (region-interior allocs).
-        //   3. Perform the escape check: if the body's result value (last SSA
-        //      id) is in `alloc_ids`, emit a `safety::region_escape` diagnostic
-        //      and continue (we don't abort — diagnostics are advisory at the
-        //      IR level; the runtime will safely free the ptr at region exit).
+        //   3. Which of them the end frees: `mlir::region_records`.
         //   4. Emit `Instr::Region { body, result, alloc_ids }` into the
         //      parent IR. The MLIR backend emits the enter/track/exit calls.
         //
         // Gated to `std-surface`.
         #[cfg(feature = "std-surface")]
-        ast::Node::Region { body, .. } => {
+        ast::Node::Region { body, span } => {
             let mut body_ir = sub_ir_from(ir);
             let mut body_env = env.clone();
             let mut body_struct_env = struct_env.clone();
@@ -9104,8 +8697,7 @@ pub(super) fn lower_expr_inner(
 
             // Every SSA id is unique in the module: the ids of the body, then enter and exit.
             ir.next_id = body_ir.next_id;
-            let enter_id = ir.fresh();
-            let exit_id = ir.fresh();
+            let (enter_id, exit_id) = super::region_exit::ids(ir, body, *span);
 
             ir.instrs.push(Instr::Region {
                 body: body_ir.instrs,
@@ -9117,35 +8709,21 @@ pub(super) fn lower_expr_inner(
 
             result
         }
-        // RFC 0005 method brick — a `recv.method(args)` call. Two cases,
-        // both keyed off the receiver's resolved struct type `T`:
+        // A `recv.method(args)` call, by the struct type `T` of the receiver:
         //
-        //   1. ZERO-ARG FIELD ACCESSOR — a zero-arg method whose name matches
-        //      a field of `T` is a field read (`s.len()` on a String == `s.len`).
-        //      We emit the identical `__mind_load_i64(base + idx*8)` the
-        //      `FieldAccess` arm emits. No new IR, no new ABI. (Already shipped.)
+        //   1. A zero-arg call with the name of a field of `T` reads the field
+        //      (`s.len()` == `s.len`), unless `T` has a method of that name
+        //      (`callees::method_over_field`).
         //
-        //   2. UFCS DESUGAR — any other resolved method (`v.push(x)`,
-        //      `s.push_byte(b)`) is sugar for the free function
-        //      `{lowercase(T)}_{method}(recv, args…)` that std declares by
-        //      convention (struct `Vec` -> `vec_push`, struct `String` ->
-        //      `string_push_byte`). We lower the receiver + each arg and emit a
-        //      plain `Instr::Call` with the receiver threaded as the first
-        //      argument — the SAME machinery the `Node::Call` arm uses for a
-        //      direct free-function call. If the named function does not exist
-        //      it fails LOUD at link time (an undefined `func.call` symbol), it
-        //      never silently returns 0. This is purely additive desugar onto
-        //      existing `Instr::Call`; no new IR/intrinsic/ABI.
+        //   2. Any other method is the free function
+        //      `{lowercase(T)}_{method}(recv, args…)` (struct `Vec` ->
+        //      `vec_push`): a plain `Instr::Call` with the receiver first. A
+        //      function that does not exist fails LOUD at link time.
         //
         // The receiver's struct type is resolved exactly like the `FieldAccess`
         // arm: Step 1 is the `struct_env` Ident fast-path, Step 2 is the
         // `receiver_types` side-table keyed on this MethodCall's span (populated
-        // by the struct_resolver pre-pass). When the receiver type cannot be
-        // resolved AT ALL, a method-with-args call would otherwise be a silent
-        // const-0 miscompile — so we emit a clear diagnostic and a poison value
-        // (panics in debug, returns a loud sentinel call in release) rather than
-        // const-0. Method calls are absent from the keystone and all of std, so
-        // the keystone artifact is unaffected.
+        // by the struct_resolver pre-pass). A receiver without a type is refused.
         #[cfg(feature = "std-surface")]
         ast::Node::MethodCall {
             receiver,
@@ -9153,13 +8731,26 @@ pub(super) fn lower_expr_inner(
             args,
             span,
         } => lower_out_of_line(|| {
+            // First of all: a struct value with a method of this name calls that method.
+            let call = (receiver.as_ref(), method.as_str(), args.as_slice(), *span);
+            let lower = |a: &_, ir: &mut _, context: &mut _| {
+                lower_expr(a, ir, env, struct_env, receiver_types, context)
+            };
+            if let Some(dst) =
+                program_method::lower_call(call, ir, struct_env, receiver_types, context, lower)
+            {
+                return dst;
+            }
             // `c.byte()` — the byte (low 8 bits) of a char/int receiver, lowered
             // as `recv & 0xFF`. A char literal is its codepoint, so this extracts
             // the byte (identity for ASCII). Intercepted here because the receiver
             // has no struct type, so the UFCS path below cannot resolve it; the
             // type-check accepts `byte` as a 1-arg intrinsic. mind-flow lexer idiom.
             #[cfg(feature = "std-surface")]
-            if method == "byte" && args.is_empty() {
+            if method == "byte"
+                && args.is_empty()
+                && !program_method::reads_field(call, ir, struct_env, receiver_types)
+            {
                 let recv_id = lower_expr(receiver, ir, env, struct_env, receiver_types, context);
                 let mask = ir.fresh();
                 ir.instrs.push(Instr::ConstI64(mask, 0xFF));
@@ -9212,7 +8803,7 @@ pub(super) fn lower_expr_inner(
                 if sentinel == Some(MAP_SENTINEL) || sentinel == Some(MAP_STR_SENTINEL) {
                     let is_str = sentinel == Some(MAP_STR_SENTINEL);
                     let fname = match method.as_str() {
-                        "insert" => Some("map_insert"),
+                        "insert" => Some(map_insert_fn(is_str)),
                         "get" => Some(if is_str { "map_get_str" } else { "map_get" }),
                         "contains_key" => Some(if is_str {
                             "map_contains_key_str"
@@ -9316,7 +8907,7 @@ pub(super) fn lower_expr_inner(
                             let dst = ir.fresh();
                             ir.instrs.push(Instr::legacy_call(
                                 dst,
-                                "map_insert".to_string(),
+                                map_insert_fn(is_str).to_string(),
                                 vec![recv_id, x, one],
                             ));
                             return dst;
@@ -9357,11 +8948,10 @@ pub(super) fn lower_expr_inner(
                         call_args.push(lower_expr(a, ir, env, struct_env, receiver_types, context));
                     }
                     let dst = ir.fresh();
-                    ir.instrs.push(Instr::legacy_call(
-                        dst,
-                        format!("string_{method}"),
-                        call_args,
-                    ));
+                    let name = format!("string_{method}");
+                    // Of an own type `String` it is the function of the program.
+                    let name = program_method::by_type(name, tn);
+                    ir.instrs.push(Instr::written_call(dst, name, call_args));
                     return dst;
                 }
             }
@@ -9376,11 +8966,12 @@ pub(super) fn lower_expr_inner(
             }
             #[cfg(feature = "std-surface")]
             if field_access::receiver_is_string(receiver, ir, struct_env, receiver_types) {
-                let recv_id = lower_expr(receiver, ir, env, struct_env, receiver_types, context);
-                let mut call_args = vec![recv_id];
-                for a in args {
-                    call_args.push(lower_expr(a, ir, env, struct_env, receiver_types, context));
+                let types = (struct_env, receiver_types);
+                if let Some(refused) = program_method::text_or_own(call, ir, types, context) {
+                    return refused;
                 }
+                let mut call_args = vec![lower(receiver, ir, context)];
+                call_args.extend(args.iter().map(|a| lower(a, ir, context)));
                 let dst = ir.fresh();
                 ir.instrs.push(Instr::legacy_call(
                     dst,
@@ -9395,7 +8986,11 @@ pub(super) fn lower_expr_inner(
                 .as_ref()
             {
                 ast::Node::Lit(Literal::Ident(var_name), _) => match struct_env.get(var_name) {
-                    Some(t) => (Some(t.clone()), Some(var_name.clone())),
+                    Some(t) => {
+                        #[cfg(feature = "std-surface")]
+                        let t = byte_index::type_name(t);
+                        (Some(t.to_string()), Some(var_name.clone()))
+                    }
                     None => (receiver_types.get(span).cloned(), None),
                 },
                 // A FieldAccess receiver whose field is itself an `array<T>`
@@ -9420,47 +9015,39 @@ pub(super) fn lower_expr_inner(
                     }
                 }
             };
+            // A method of the record goes before its field of that name.
+            let record = struct_name.as_deref().filter(|t| {
+                let fields = ir.struct_defs.get(*t);
+                args.is_empty() && fields.is_some_and(|fields| fields.contains(method))
+            });
+            let over_field = record.and_then(|t| super::callees::method_over_field(t, method));
+            if let Some(function) = over_field {
+                let recv_id = lower_expr(receiver, ir, env, struct_env, receiver_types, context);
+                let dst = ir.fresh();
+                ir.instrs
+                    .push(Instr::written_call(dst, function, vec![recv_id]));
+                return dst;
+            }
 
-            // Case 1 — zero-arg accessor whose name is a field of `T`.
-            let field_idx = if args.is_empty() {
-                struct_name.as_ref().and_then(|t| {
-                    ir.struct_defs
-                        .get(t)
-                        .and_then(|fields| fields.iter().position(|f| f == method))
-                })
-            } else {
-                None
-            };
-
-            if let Some(idx) = field_idx {
-                let addr = match &var_name_opt {
-                    Some(var_name) => match env.get(var_name) {
-                        Some(id) => *id,
-                        None => lower_expr(receiver, ir, env, struct_env, receiver_types, context),
-                    },
-                    None => lower_expr(receiver, ir, env, struct_env, receiver_types, context),
-                };
-                let field_addr = if idx == 0 {
-                    addr
-                } else {
-                    let offset = ir.fresh();
-                    ir.instrs.push(Instr::ConstI64(offset, (idx as i64) * 8));
-                    let sum = ir.fresh();
-                    ir.instrs.push(Instr::BinOp {
-                        dst: sum,
-                        op: BinOp::Add,
-                        lhs: addr,
-                        rhs: offset,
-                    });
-                    sum
-                };
-                let result = ir.fresh();
-                ir.instrs.push(Instr::legacy_call(
-                    result,
-                    "__mind_load_i64".to_string(),
-                    vec![field_addr],
-                ));
-                return result;
+            // Case 1 — zero-arg accessor whose name is a field of `T`: the read of that field,
+            // with its offset, its width and its type.
+            #[cfg(feature = "std-surface")]
+            if args.is_empty()
+                && struct_name
+                    .as_ref()
+                    .and_then(|t| ir.struct_defs.get(t))
+                    .is_some_and(|fields| fields.contains(method))
+            {
+                return field_access::lower_field_access(
+                    receiver,
+                    method,
+                    span,
+                    ir,
+                    env,
+                    struct_env,
+                    receiver_types,
+                    context,
+                );
             }
 
             // Case 2 — UFCS desugar to `{lowercase(T)}_{method}(recv, args…)`.
@@ -9479,6 +9066,7 @@ pub(super) fn lower_expr_inner(
                     for a in args {
                         call_args.push(lower_expr(a, ir, env, struct_env, receiver_types, context));
                     }
+                    let t = collection_mark(t, ir);
                     // `array<T>` (the `vec` sentinel) method-name aliasing onto
                     // the std.vec free functions. The only surface/runtime name
                     // mismatch is `.length` → `vec_len` (mind-flow spells the
@@ -9503,11 +9091,12 @@ pub(super) fn lower_expr_inner(
                     // single-module lowering (keystone byte-identical).
                     let bare_t: &str = match t.rsplit_once('.') {
                         Some((_, tail)) => tail,
-                        None => t.as_str(),
+                        None => t,
                     };
-                    let fn_name = format!("{}_{}", bare_t.to_lowercase(), method_lc);
+                    let fn_name = format!("{}_{}", unmarked(bare_t).to_lowercase(), method_lc);
+                    let fn_name = crate::project::link_names::method_call(fn_name, bare_t);
                     let dst = ir.fresh();
-                    ir.instrs.push(Instr::legacy_call(dst, fn_name, call_args));
+                    ir.instrs.push(Instr::written_call(dst, fn_name, call_args));
                     dst
                 }
                 None => {
@@ -9530,6 +9119,11 @@ pub(super) fn lower_expr_inner(
                             static_type_receiver_key(receiver, ir, env, struct_env)
                         {
                             let fn_name = format!("{}_{}", type_key.to_lowercase(), method);
+                            // No instance: the width of its result is known to no reader.
+                            if generic_instance::is_generic(&fn_name) {
+                                lower_entry::refuse(context, generic_instance::UNMADE, *span);
+                                return ir.fresh();
+                            }
                             let mut call_args = Vec::with_capacity(args.len());
                             for a in args {
                                 call_args.push(lower_expr(
@@ -9542,7 +9136,7 @@ pub(super) fn lower_expr_inner(
                                 ));
                             }
                             let dst = ir.fresh();
-                            ir.instrs.push(Instr::legacy_call(dst, fn_name, call_args));
+                            ir.instrs.push(Instr::written_call(dst, fn_name, call_args));
                             return dst;
                         }
                     }
@@ -9568,10 +9162,10 @@ pub(super) fn lower_expr_inner(
         // runtime extern call collected through the standard `extern_calls`
         // mechanism — NO new IR variant, MLIR arm, or wire-format change, so
         // the keystone bytes are untouched (no bootstrap/gate program uses
-        // `print`). Three helpers already live in runtime-support/
-        // mind_intrinsics.c: `printI64(i64)` / `printNewline()` (the
+        // `print`). The helpers live in runtime-support/mind_intrinsics.c:
+        // `printI64(i64)` / `printU64(u64)` / `printNewline()` (the
         // executable-print helpers) and `print_bytes(addr, len)` (raw fd-1
-        // byte writer). All three write through the same unbuffered fd-1 path,
+        // byte writer). All write through the same unbuffered fd-1 path,
         // so output is deterministic and locale-independent.
         //
         // Each NON-string arg is printed via `printI64` FOLLOWED BY
@@ -9623,13 +9217,12 @@ pub(super) fn lower_expr_inner(
                             vec![addr, len],
                         ));
                     }
-                    // Numeric (i64) arg: printI64(v); printNewline() — one value
-                    // per line for unambiguous downstream parsing.
+                    // A number: printI64(v) or printU64(v), then printNewline() — one value per line.
                     None => {
                         let v = lower_expr(arg, ir, env, struct_env, receiver_types, context);
                         let sink = ir.fresh();
-                        ir.instrs
-                            .push(Instr::legacy_call(sink, "printI64".to_string(), vec![v]));
+                        let print = super::unsigned::print_function(arg);
+                        ir.instrs.push(Instr::legacy_call(sink, print, vec![v]));
                         let nl = ir.fresh();
                         ir.instrs
                             .push(Instr::legacy_call(nl, "printNewline".to_string(), vec![]));
@@ -9663,7 +9256,7 @@ pub(super) fn lower_expr_inner(
         // battle-tested `If` region-SSA lowering verbatim: cond true → empty
         // then-branch, falls through (unit 0); cond false → the else-branch
         // trap call built by `assert_trap::trap_call` (which documents its
-        // arguments) reports the failure and `abort()`s deterministically.
+        // arguments) reports the failure and ends with exit status 77.
         #[cfg(feature = "std-surface")]
         ast::Node::Assert { cond, msg, span } => lower_out_of_line(|| {
             let trap_call = assert_trap::trap_call(msg.as_deref(), *span);
@@ -9723,30 +9316,12 @@ pub(super) fn lower_expr_inner(
             ir.instrs.push(Instr::ConstI64(id, 0));
             id
         }
-        // `break` / `continue` — emit a loop-control marker carrying a snapshot
-        // of every in-scope var → its CURRENT ValueId at this point. The
-        // `Instr::While` MLIR arm forwards each loop-carried var's current value
-        // (looked up by name) as the `^while_after` (break) / `^while_header`
-        // (continue) block-arg. `env` here is the live body/branch env, so for a
-        // break/continue nested inside an `if` we capture the correct
-        // mid-iteration values. The snapshot is sorted by name so the IR (and
-        // its mic@3 serialization / trace_hash) is deterministic. The cf.br
-        // terminates the block, so the trailing const-0 "value" is unreachable.
+        // `break` / `continue`: a marker with the value of each variable at the head of the loop.
         #[cfg(feature = "std-surface")]
-        ast::Node::Break { .. } | ast::Node::Continue { .. } => {
-            let mut live: Vec<(String, ValueId)> =
-                env.iter().map(|(k, v)| (k.clone(), *v)).collect();
-            live.sort_by(|a, b| a.0.cmp(&b.0));
-            // Emit the (unreachable) unit value FIRST, then the terminator
-            // marker, so the MLIR block ends on the `cf.br` — never a stray
-            // instruction after the terminator.
-            let id = ir.fresh();
-            ir.instrs.push(Instr::ConstI64(id, 0));
-            match node {
-                ast::Node::Break { .. } => ir.instrs.push(Instr::Break { live }),
-                _ => ir.instrs.push(Instr::Continue { live }),
-            }
-            id
+        ast::Node::Break { .. } => loop_scope::exit(ir, env, context, |live| Instr::Break { live }),
+        #[cfg(feature = "std-surface")]
+        ast::Node::Continue { .. } => {
+            loop_scope::exit(ir, env, context, |live| Instr::Continue { live })
         }
         // `for VAR in START..END { BODY }` — desugar to the equivalent `while`
         // loop and reuse the existing, battle-tested `While` lowering above.
@@ -9802,31 +9377,20 @@ pub(super) fn lower_expr_inner(
             // we emit the hygienic form.
             let body_assign_targets = assigned::in_list(body, Of::VariableOrLocal);
             let body_assigns_var = body_assign_targets.iter().any(|t| t == var);
-            let end_has_call = expr_contains_call(end);
+            // The end of the range is evaluated once, before the first round.
+            let end_once = must_hold(end, body);
             let end_reads_body_assigned = {
                 let set: std::collections::HashSet<String> =
                     body_assign_targets.iter().cloned().collect();
-                ast_reads_ident(end, &set)
+                loop_start::reads(end, &set)
             };
             let body_declares_var = body_redeclares(body, var);
             let needs_hygiene = env.contains_key(var)
                 || hides_constant(var, end, ir)
                 || body_assigns_var
                 || body_declares_var
-                || end_has_call
+                || end_once
                 || end_reads_body_assigned;
-            // deferred: `end_reads_body_assigned` uses `Of::VariableOrLocal`,
-            // which tracks SCALAR `Assign { name }` reassignments only — not
-            // `IndexAssign`/`FieldAssign`. An END that reads MEMORY the body
-            // mutates through an index/field store (e.g. `for i in 0..arr[k]`
-            // with `arr[k] = …` in the body) therefore stays on the byte-neutral
-            // form and re-evaluates END per iteration. This is NOT a regression
-            // (that shape got the identical desugar before this gate existed);
-            // an END that is any std collection access already trips
-            // `end_has_call` (the `arr[k]` read lowers through a `vec_get` call
-            // reachable via the collection sentinel). upgrade path: read
-            // `Of::VariableOrElement` too, surface field store roots and
-            // gate on an aliased memory read once a real repro exists.
 
             if needs_hygiene {
                 // ---- Hygienic form (mirrors the `ForEach` template) -----------
@@ -9836,9 +9400,8 @@ pub(super) fn lower_expr_inner(
                 // `VAR` is re-bound FRESH each iteration via `let mut VAR = __for_i`
                 // so body writes hit that copy (counter unaffected) and the name
                 // never leaks past the loop.
-                let uniq = span.start();
-                let ctr_var = format!("__for_i_{uniq}");
-                let end_var = format!("__for_end_{uniq}");
+                let ctr_var = hidden("for_i", *span);
+                let end_var = hidden("for_end", *span);
 
                 let start_id = lower_expr(start, ir, env, struct_env, receiver_types, context);
                 let end_id = lower_expr(end, ir, env, struct_env, receiver_types, context);
@@ -9955,13 +9518,12 @@ pub(super) fn lower_expr_inner(
                 context,
             )
         }),
-        // For-each `for x in coll { body }` over an `array<T>` (std.vec handle).
+        // For-each `for x in coll { body }`; `for_each.rs`: how it reads a map, a set or a string.
         // Flat-desugared to an indexed `while` so the loop-carried index gets the
         // same region-scoped SSA the `For`/`While` arms provide — no nested Block
         // (which would break loop-carried value detection). The collection and
         // its length are pre-lowered once into hidden span-unique bindings so a
-        // NESTED for-each never collides; the hidden collection binding carries
-        // the vec sentinel so `coll[idx]` lowers to `vec_get`.
+        // NESTED for-each never collides; the first has the owner that `coll[idx]` is read by.
         #[cfg(feature = "std-surface")]
         ast::Node::ForEach {
             var,
@@ -9969,19 +9531,20 @@ pub(super) fn lower_expr_inner(
             body,
             span,
         } => lower_out_of_line(|| {
-            let uniq = span.start();
-            let coll_var = format!("__fe_coll_{uniq}");
-            let idx_var = format!("__fe_i_{uniq}");
-            let len_var = format!("__fe_len_{uniq}");
+            let coll_var = hidden("fe_coll", *span);
+            let idx_var = hidden("fe_i", *span);
+            let len_var = hidden("fe_len", *span);
 
             // Pre-lower the collection (i64 vec handle) and its length once.
             let coll_id = lower_expr(collection, ir, env, struct_env, receiver_types, context);
+            let (len, owner, element) =
+                for_each::rounds(collection, ir, struct_env, receiver_types, context);
             let len_id = ir.fresh();
-            ir.instrs.push(Instr::legacy_call(
-                len_id,
-                "vec_len".to_string(),
-                vec![coll_id],
+            ir.instrs.push(for_each::count(
+                len, collection, struct_env, len_id, coll_id,
             ));
+            let coll_id = for_each::base(owner, ir, coll_id);
+            let live = for_each::live((var, collection, body), owner, *span, context);
             let zero_id = ir.fresh();
             ir.instrs.push(Instr::ConstI64(zero_id, 0));
 
@@ -9990,16 +9553,15 @@ pub(super) fn lower_expr_inner(
             loop_env.insert(len_var.clone(), len_id);
             loop_env.insert(idx_var.clone(), zero_id);
 
-            // Mark the hidden collection binding as a vec sentinel so the
-            // `coll[idx]` element read lowers to `vec_get`.
             let mut fe_struct_env = struct_env.clone();
-            fe_struct_env.insert(coll_var.clone(), ARRAY_VEC_SENTINEL.to_string());
+            let coll_var = live.unwrap_or_else(|| {
+                fe_struct_env.insert(coll_var.clone(), owner.to_string());
+                coll_var
+            });
             // Track the element var's type (struct / String / nested collection)
             // so methods on it resolve — `for d in flow.decorators` makes `d` a
             // Decorator, `for part in s.split(...)` makes `part` a String.
-            #[cfg(feature = "std-surface")]
-            if let Some(elem) = foreach_element_sentinel(collection, ir, struct_env, receiver_types)
-            {
+            if let Some(elem) = element {
                 fe_struct_env.insert(var.clone(), elem.clone());
                 // The synthesized element-binding below is resolved like any
                 // other `let`. Retain the element owner on the hidden
@@ -10331,17 +9893,17 @@ fn emit_boxed_enum_record(
 /// position-derived (deterministic) and never reach the SSA / mic@3 artifact
 /// (lowering keys on value numbers, not identifiers). This is byte-for-byte the
 /// hand-written form, so `?` adds no soundness surface over an explicit `match`.
-fn build_try_desugar(inner: &ast::Node, is_option: bool) -> ast::Node {
+pub(super) fn build_try_desugar(inner: &ast::Node, is_option: bool) -> ast::Node {
     let span = inner.span();
     let ok_bind = format!("__try_ok_{}", span.start());
     let err_bind = format!("__try_err_{}", span.start());
-    // Fully-QUALIFY the synthesized prelude ctor/pattern names (audit #8 risk
-    // flag i): a module that declares a same-named variant (e.g. `enum Basket {
-    // Err }`) would make bare `Err`/`None`/`Some` ambiguous, detonating the new
-    // fail-closed panic on EVERY `?`. `Option::Some`/`Result::Err` etc. are the
-    // exact prelude registry keys (installed unconditionally when a `?` is
-    // present, since `Node::Try` is not a pure-literal item), so they resolve
-    // `Exact` and byte-identically to the old bare resolution.
+    // A name or a call written here has an empty place behind `inner`: at the place of `inner`
+    // itself it would be read as the imported function or constant that stands there.
+    let made = ast::Span::new(span.end(), span.end());
+    // Fully-QUALIFY the synthesized prelude ctor/pattern names: a module that declares a
+    // same-named variant (e.g. `enum Basket { Err }`) would make bare `Err`/`None`/`Some`
+    // ambiguous. `Option::Some`/`Result::Err` etc. are the exact prelude registry keys
+    // (installed whenever a `?` is present), so they resolve `Exact`.
     let ok_variant = if is_option {
         "Option::Some"
     } else {
@@ -10354,7 +9916,7 @@ fn build_try_desugar(inner: &ast::Node, is_option: bool) -> ast::Node {
             args: vec![ast::Pattern::Ident(ok_bind.clone())],
         },
         guard: None,
-        body: ast::Node::Lit(Literal::Ident(ok_bind), span),
+        body: ast::Node::Lit(Literal::Ident(ok_bind), made),
         span,
     };
     // `Result::Err(e) => return Result::Err(e)` / `Option::None => return Option::None`
@@ -10364,7 +9926,7 @@ fn build_try_desugar(inner: &ast::Node, is_option: bool) -> ast::Node {
                 path: "Option::None".to_string(),
                 args: Vec::new(),
             },
-            ast::Node::Lit(Literal::Ident("Option::None".to_string()), span),
+            ast::Node::Lit(Literal::Ident("Option::None".to_string()), made),
         )
     } else {
         (
@@ -10374,8 +9936,8 @@ fn build_try_desugar(inner: &ast::Node, is_option: bool) -> ast::Node {
             },
             ast::Node::Call {
                 callee: "Result::Err".to_string(),
-                args: vec![ast::Node::Lit(Literal::Ident(err_bind), span)],
-                span,
+                args: vec![ast::Node::Lit(Literal::Ident(err_bind), made)],
+                span: made,
             },
         )
     };
@@ -10438,10 +10000,8 @@ enum BareVariant {
     Unique(String),
     /// A bare name owned by ≥2 enums (e.g. user `Wrapper::Some` vs prelude
     /// `Option::Some`). The old code silently picked the lexicographically-first
-    /// owner — a wrong-answer miscompile invisible to the author. Carries every
-    /// candidate qualified key (BTreeMap order) so the caller can fail closed
-    /// with a "qualify it" message instead of guessing.
-    Ambiguous(Vec<String>),
+    /// owner — a wrong answer. The caller refuses the name instead of guessing.
+    Ambiguous,
     /// The name matches no registered variant (a plain function call, a plain
     /// identifier, or a qualified path whose enum head is unknown). The caller
     /// preserves its prior fall-through behaviour for this case.
@@ -10465,7 +10025,11 @@ enum BareVariant {
 ///    `rsplit_once` so post-#271 module-qualified keys `m::E::V` resolve): one
 ///    owner → `Unique`, ≥2 → `Ambiguous`, none → `Unknown`.
 ///
-/// No prelude priority: a module that never references `Option`/`Result` never
+/// A bare `Ok`, `Err`, `Some` or `None` beside the `Result` or `Option` of this file is that one.
+/// Beside one of another file `int_types::imported_sums` has written the enum: a name that is
+/// still bare is refused.
+///
+/// No other prelude priority: a module that never references `Option`/`Result` never
 /// installed those keys (see `may_reference_enum_prelude`), so they simply are
 /// not in `tags` and never appear in the owner set — the helper needs no
 /// special-case for that.
@@ -10479,6 +10043,17 @@ fn resolve_bare_variant(tags: &std::collections::BTreeMap<String, i64>, name: &s
             .map(BareVariant::Exact)
             .unwrap_or(BareVariant::Unknown);
     }
+    let built_in = super::result_variants::built_in_key(name);
+    if let Some(key) = built_in.filter(|key| tags.contains_key(*key)) {
+        let of_a_file = |k: &String| k.strip_suffix(key).is_some_and(|m| m.ends_with("::"));
+        let others = |k: &&String| k.rsplit_once("::").is_some_and(|(_, v)| v == name);
+        let here = crate::qualified_enums::current_module_path().map(|m| format!("{m}::{key}"));
+        let own = here.is_some_and(|here| tags.contains_key(&here));
+        let all = |k: &String| k == key || (own && of_a_file(k));
+        if tags.keys().filter(others).all(all) {
+            return BareVariant::Unique(key.to_string());
+        }
+    }
     let owners: Vec<String> = tags
         .keys()
         .filter(|k| k.rsplit_once("::").map(|(_, v)| v == name).unwrap_or(false))
@@ -10487,9 +10062,13 @@ fn resolve_bare_variant(tags: &std::collections::BTreeMap<String, i64>, name: &s
     match owners.len() {
         0 => BareVariant::Unknown,
         1 => BareVariant::Unique(owners.into_iter().next().unwrap()),
-        _ => BareVariant::Ambiguous(owners),
+        _ => BareVariant::Ambiguous,
     }
 }
+
+/// The checker refuses it first (`type_checker::resolve::bare_variants`).
+#[cfg(feature = "std-surface")]
+const AMBIGUOUS_VARIANT: &str = "bare name of a variant that several enums have";
 
 /// True when `name` is a known enum — the tag registry holds at least one
 /// `name::Variant` key. Lets an explicit `let b: E` annotation seed the
@@ -10579,19 +10158,13 @@ pub(crate) fn desugar_match_to_if(
     struct_field_names: &std::collections::BTreeMap<String, Vec<String>>,
 ) -> Option<ast::Node> {
     let span = scrutinee.span();
-    // audit #7: an EFFECTFUL scrutinee (one containing a call) is embedded into
-    // EVERY arm's discriminant test and each payload bind (~6 clone sites
-    // below), so re-lowering it per arm re-runs its side effects — whereas the
-    // interpreter oracle evaluates the scrutinee EXACTLY once. When the
-    // scrutinee contains a call, pre-bind it ONCE into a span-unique hidden
-    // `let __match_scrut_{uniq}` (uniq = span.start(), distinct per match so a
-    // nested-in-arm-body gated match never collides) and embed that ident
-    // everywhere instead, so all arms resolve the SAME ValueId — mirrors
-    // ForEach's `__fe_coll_{uniq}` pre-bind. A PURE scrutinee
-    // (ident/literal/field/index with no call) keeps the byte-identical
-    // embed-verbatim path (the common case: most matches scrutinise an ident),
-    // so the gate-off path is provably zero-drift for keystone / canaries.
-    let needs_bind = expr_contains_call(scrutinee);
+    // audit #7: the scrutinee is embedded into EVERY arm's test and each payload bind, and
+    // the interpreter evaluates it EXACTLY once. When a second evaluation can differ (a call,
+    // a field or element that a guard changes, or a payload that takes the name of the value),
+    // pre-bind it into the span-unique hidden `let __match_scrut_{uniq}` and embed that name.
+    // Else it is embedded as it is written.
+    let needs_bind = must_hold(scrutinee, arms.iter().filter_map(|arm| arm.guard.as_ref()))
+        || super::operand_order::match_names::scrutinee_rebound(scrutinee, arms);
     let orig_scrutinee = scrutinee;
     let scrut_owned: ast::Node = if needs_bind {
         ast::Node::Lit(
@@ -10703,24 +10276,28 @@ pub(crate) fn desugar_match_to_if(
     for arm in arms {
         let converted = match &arm.pattern {
             ast::Pattern::EnumStruct { path, fields } => {
-                let key = match path.rsplit_once('.') {
-                    Some((a, b)) => {
-                        let dotted = format!("{a}::{b}");
-                        if enum_tags.contains_key(&dotted) {
-                            dotted
-                        } else {
-                            path.clone()
-                        }
-                    }
-                    None => path.clone(),
-                };
+                // The own enum, where an import has one of its name, is keyed with the module.
+                let dotted = path.rsplit_once('.').map(|(a, b)| format!("{a}::{b}"));
+                let own = |k: &str| crate::qualified_enums::local_variant_key(k, enum_tags);
+                let found = dotted.as_deref().and_then(own).or_else(|| own(path));
+                let key = found.unwrap_or_else(|| path.clone());
                 // A named `{ … }` pattern is ONLY valid on a struct variant —
                 // i.e. a variant with declared field_names. If the variant has
                 // none (it is a unit/tuple variant, or the path is unknown),
                 // resolving names to slots is impossible; bail the WHOLE match to
                 // the fail-loud fallback rather than binding by source order,
                 // which would silently mis-map `{ y, x }` (adversarial-review fix).
-                let order = struct_field_names.get(&key)?;
+                let order: &[String] = match struct_field_names.get(&key) {
+                    Some(names) => names,
+                    // `E::V { }` of a variant without a value is `E::V`.
+                    None if fields.is_empty()
+                        && enum_tags.contains_key(&key)
+                        && payload_types.get(&key).is_none_or(|t| t.is_empty()) =>
+                    {
+                        &[]
+                    }
+                    None => return None,
+                };
                 let args: Vec<ast::Pattern> = order
                     .iter()
                     .map(|fname| {
@@ -10905,9 +10482,9 @@ pub(crate) fn desugar_match_to_if(
     // fieldless enum is not boxed, so its match still compares the bare value.
     let scrutinee_carries_payload = arms.iter().any(|a| match &a.pattern {
         ast::Pattern::EnumVariant { args, .. } if !args.is_empty() => true,
-        ast::Pattern::EnumVariant { path, .. } => path
-            .rsplit_once("::")
-            .is_some_and(|(e, _)| boxed_enums.contains(e)),
+        ast::Pattern::EnumVariant { path, .. } => path.rsplit_once("::").is_some_and(|(e, _)| {
+            boxed_enums.contains(e) && !super::result_variants::own_fieldless(path)
+        }),
         _ => false,
     });
 
@@ -11064,7 +10641,11 @@ pub(crate) fn desugar_match_to_if(
                 // `__mind_f64_to_bits`/`__mind_bits_to_f64` round-trip through
                 // the `Some(x)` constructor, then admit float args here.
                 let generic_payload_override: Option<Vec<ast::TypeAnn>> = (|| {
-                    let ast::Node::Lit(Literal::Ident(scrut_name), _) = scrutinee else {
+                    let hidden = hidden_const::payload(orig_scrutinee, path, args);
+                    if hidden.is_some() {
+                        return hidden;
+                    }
+                    let ast::Node::Lit(Literal::Ident(scrut_name), _) = orig_scrutinee else {
                         return None;
                     };
                     let ann = NARROW_LOCALS.with(|n| n.borrow().get(scrut_name).cloned())?;
@@ -11133,7 +10714,9 @@ pub(crate) fn desugar_match_to_if(
                                 Some(t)
                                     if is_array_surface_ty(t)
                                         || is_narrow_scalar_ty(t)
-                                        || matches!(scalar_int64_cast_signed(t), Some(false)) =>
+                                        || matches!(scalar_int64_cast_signed(t), Some(false))
+                                        || hidden_const::hides_const(name)
+                                            && element_type_sentinel(t).is_some() =>
                                 {
                                     Some(t.clone())
                                 }
@@ -11390,6 +10973,20 @@ fn lower_stmt_seq(
                         },
                         context,
                     ),
+                    #[cfg(feature = "std-surface")]
+                    _ => array_surface::surface_let(
+                        ann,
+                        value,
+                        ir,
+                        env,
+                        struct_env,
+                        receiver_types,
+                        context,
+                    )
+                    .unwrap_or_else(|| {
+                        lower_expr(value, ir, env, struct_env, receiver_types, context)
+                    }),
+                    #[cfg(not(feature = "std-surface"))]
                     _ => lower_expr(value, ir, env, struct_env, receiver_types, context),
                 };
                 // Narrow-typed Region-local: mask to declared width AND record it
@@ -11397,7 +10994,7 @@ fn lower_stmt_seq(
                 let id = mask_narrow_let(ir, ann, id);
                 block_value::thread_value(&ir.instrs[start..], env);
                 record_narrow_let(name, ann);
-                env.insert(name.clone(), id);
+                loop_scope::bind(env, name, id, context);
                 update_let_struct_binding(name, ann, value, ir, struct_env, receiver_types);
                 id
             }
@@ -11423,6 +11020,8 @@ fn lower_stmt_seq(
                 id
             }
         };
+        #[cfg(feature = "std-surface")]
+        array_surface::after(stmt, struct_env);
         if let Some(ref mut out) = alloc_ids {
             collect_alloc_ids(&ir.instrs, out);
         }
@@ -11483,7 +11082,7 @@ fn lower_lettuple_stmt(
         let ety = elem_tys.get(i).cloned().flatten();
         let loaded = mask_narrow_let(ir, &ety, loaded);
         record_narrow_let(nm, &ety);
-        env.insert(nm.clone(), loaded);
+        loop_scope::bind(env, nm, loaded, context);
         last = loaded;
     }
     update_lettuple_struct_bindings(names, value, ir, struct_env, receiver_types);
@@ -11493,7 +11092,7 @@ fn lower_lettuple_stmt(
 /// The spec 3.2 fold of an integer constant expression, or `None` (a runtime
 /// value, a division by zero, an overflow). Every caller is under `std-surface`.
 #[cfg(feature = "std-surface")]
-fn extract_const_i64(node: &ast::Node) -> Option<i64> {
+pub(super) fn extract_const_i64(node: &ast::Node) -> Option<i64> {
     crate::opt::fold::const_int(node)
 }
 
@@ -11510,69 +11109,6 @@ fn extract_const_i64(node: &ast::Node) -> Option<i64> {
 ///
 /// Used by `Instr::If` lowering and any future control-flow arms that lower
 /// branches into separate scratch IRModules.
-///
-/// Best-effort: does SSA value `id`, defined within branch `instrs`, carry an
-/// `f64`? Consulted ONLY to TYPE the absent-branch zero placeholder of a
-/// one-sided merge (a `let`/assign present in one branch, absent in the other),
-/// so an `f64` one-sided binding gets an `f64` placeholder and the merge phi
-/// types `f64` instead of clashing with the i64 default. ADDITIVE: an i64 value
-/// returns `false` → the placeholder stays `ConstI64(0)` exactly as before, so
-/// every all-i64 program is byte-identical. A conservative `false` is always
-/// SSA-safe for an i64 value; the only value it can mistype is a genuinely-f64
-/// one-sided binding, which is already broken (the bug this fixes).
-#[cfg(feature = "std-surface")]
-fn branch_value_is_f64(
-    instrs: &[Instr],
-    id: ValueId,
-    fn_signatures: &std::collections::BTreeMap<String, (Vec<ast::TypeAnn>, Option<ast::TypeAnn>)>,
-) -> bool {
-    for instr in instrs.iter().rev() {
-        match instr {
-            Instr::ConstF64(d, _) if *d == id => return true,
-            Instr::ConstI64(d, _) if *d == id => return false,
-            Instr::Call { dst, name, .. } if *dst == id => {
-                if name == "__mind_bits_to_f64" {
-                    return true;
-                }
-                return matches!(
-                    fn_signatures.get(name).and_then(|(_, r)| r.as_ref()),
-                    Some(ast::TypeAnn::ScalarF64) | Some(ast::TypeAnn::ScalarF32)
-                );
-            }
-            Instr::BinOp { dst, lhs, rhs, .. } if *dst == id => {
-                return branch_value_is_f64(instrs, *lhs, fn_signatures)
-                    || branch_value_is_f64(instrs, *rhs, fn_signatures);
-            }
-            // A nested value-`if` produces its merge outputs (`dst` + each
-            // `merge_id`) into THIS scope, but their defining values live in the
-            // nested then/else instruction lists. Recurse into the matching
-            // column so an f64 merged up through an inner `if` (a desugared match
-            // arm) is recognised — otherwise a one-sided let whose defined side
-            // is such a merge would mistype as i64.
-            Instr::If {
-                dst,
-                then_result,
-                else_result,
-                merges,
-                then_instrs,
-                else_instrs,
-                ..
-            } => {
-                if *dst == id {
-                    return branch_value_is_f64(then_instrs, *then_result, fn_signatures)
-                        || branch_value_is_f64(else_instrs, *else_result, fn_signatures);
-                }
-                if let Some((_, tv, ev)) = merges.iter().find(|(m, _, _)| *m == id) {
-                    return branch_value_is_f64(then_instrs, *tv, fn_signatures)
-                        || branch_value_is_f64(else_instrs, *ev, fn_signatures);
-                }
-            }
-            _ => {}
-        }
-    }
-    false
-}
-
 #[cfg(feature = "std-surface")]
 fn sub_ir_from(parent: &IRModule) -> IRModule {
     let mut m = IRModule::new();
@@ -11638,6 +11174,9 @@ fn region_exit_rebindings(instr: &Instr) -> Vec<(String, ValueId)> {
         Instr::If {
             branch_bindings, ..
         } => branch_bindings.clone(),
+        Instr::Region { .. } => {
+            super::region_exit::carried(instr).map_or_else(Vec::new, region_exit_rebindings)
+        }
         _ => Vec::new(),
     }
 }
@@ -11697,7 +11236,7 @@ fn stmt_exit_rebindings(
                 .into_iter()
                 .filter(|(nm, _)| env.contains_key(nm))
                 .collect(),
-            Instr::If { .. } => region_exit_rebindings(instr),
+            Instr::If { .. } | Instr::Region { .. } => region_exit_rebindings(instr),
             _ => Vec::new(),
         }
     };

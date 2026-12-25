@@ -90,7 +90,7 @@ fn operand(st: i64) -> i64 {
         return 0 - 1;
     }
     skip_lines(st);
-    let x: i64 = parse_expr(st);
+    let x: i64 = parse_inner(st);
     skip_lines(st);
     x
 }
@@ -101,7 +101,7 @@ fn second_operand(st: i64) -> i64 {
         return 0 - 1;
     }
     skip_lines(st);
-    let y: i64 = parse_expr(st);
+    let y: i64 = parse_inner(st);
     if y < 0 || close_form(st) < 0 {
         return 0 - 1;
     }
@@ -311,7 +311,9 @@ pub fn tensor_call(st: i64, whole: i64, start: i64) -> i64 {
     let back: i64 = st_pos(st);
     if st_form_failed(st, start) == 0 {
         let before: i64 = st_snapshot(st);
+        let head: i64 = st_swap_head(st, 0);
         let n: i64 = tensor_form(st, start, form);
+        st_swap_head(st, head);
         if n > 0 || st_err(st) == 2 {
             return n;
         }

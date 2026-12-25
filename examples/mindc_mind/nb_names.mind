@@ -9,8 +9,14 @@
 // The let table moved out of main.mind unchanged.
 // PART RULE: intrinsics and other parts only.
 
+import std.vec;
 import nb_ast;
+import nb_emit_core;
 import nb_lastdef;
+import nb_lex_kinds;
+import nb_parse_for_names;
+import nb_parse_ops;
+import nb_parse_words;
 
 // The slot that the name leaf `name` means at this point of the walk, or -1
 // when no declaration in scope has the name. The let table comes first and its
@@ -178,4 +184,201 @@ pub fn resolve_param_loop(buf: i64, lo: i64, hi: i64, addr: i64, n: i64, i: i64)
             resolve_param_loop(buf, lo, hi, addr, n, i + 1)
         }
     }
+}
+
+// ---- The word of a type as a name ----
+// No type word is reserved: `let f32: i64 = 4;` binds a name. A program that spells the TYPE
+// f32 is refused (nb_user_float_tok), so a token counts as a name only where no type can
+// stand. Every place that this section does not name keeps the refusal.
+
+// 1 when the type word at token `i` declares a binding or a field, reads a field, or is the
+// value or the target of a local in scope there. Else 0.
+pub fn nbtw_is_name(toks: Vec, buf: i64, i: i64) -> i64 {
+    if i < 1 {
+        return 0;
+    }
+    if tok_kind(toks, i - 1) == tk_dot() {
+        return 1;
+    }
+    if nbtw_declares(toks, buf, i) == 1 {
+        return 1;
+    }
+    if nbtw_value_place(toks, buf, i) == 0 {
+        return 0;
+    }
+    for_var_visible(toks, buf, i - 1, 0, tok_lo(toks, i), tok_hi(toks, i))
+}
+
+// 1 for `NAME :` (a parameter, a field, a `let`), `let NAME`, `let mut NAME` and `for NAME in`.
+// `NAME ::` is a path.
+pub fn nbtw_declares(toks: Vec, buf: i64, i: i64) -> i64 {
+    if tok_kind(toks, i + 1) == tk_colon() {
+        if tok_kind(toks, i + 2) != tk_colon() {
+            return 1;
+        }
+        return 0;
+    }
+    if tok_kind(toks, i - 1) == tk_kw_let() {
+        return 1;
+    }
+    if tok_kind(toks, i - 1) != tk_ident() {
+        return 0;
+    }
+    let lo: i64 = tok_lo(toks, i - 1);
+    let hi: i64 = tok_hi(toks, i - 1);
+    if is_ident_mut(buf, lo, hi) == 1 {
+        if i > 1 {
+            if tok_kind(toks, i - 2) == tk_kw_let() {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    if is_ident_for(buf, lo, hi) == 0 {
+        return 0;
+    }
+    nbtw_is_in(toks, buf, i + 1)
+}
+
+// 1 when token `p` is the word `in`.
+pub fn nbtw_is_in(toks: Vec, buf: i64, p: i64) -> i64 {
+    if tok_kind(toks, p) != tk_ident() {
+        return 0;
+    }
+    if tok_hi(toks, p) - tok_lo(toks, p) != 2 {
+        return 0;
+    }
+    if load_byte(buf, tok_lo(toks, p)) != 105 {
+        return 0;
+    }
+    if load_byte(buf, tok_lo(toks, p) + 1) != 110 {
+        return 0;
+    }
+    1
+}
+
+// 1 when the token in front of `i` puts a value at `i`. In a function a type stands behind
+// `:`, `->`, `as` and `<`, and inside of the brackets there.
+pub fn nbtw_value_place(toks: Vec, buf: i64, i: i64) -> i64 {
+    let k: i64 = tok_kind(toks, i - 1);
+    if k == tk_comma() {
+        return nbtw_opens_value(toks, buf, nbtw_opener(toks, i - 1));
+    }
+    if k == tk_lt() {
+        return nbtw_ends_value(tok_kind(toks, i + 1));
+    }
+    if for_nest(k) == 1 {
+        if k == tk_lbrace() {
+            return 1;
+        }
+        if tok_kind(toks, i + 1) == tk_semi() {
+            return 0;
+        }
+        return nbtw_opens_value(toks, buf, i - 1);
+    }
+    nbtw_leads_value(toks, buf, i - 1)
+}
+
+// The `(` or `[` round the comma at token `p`, or -1: another bracket, or a `<` between them.
+pub fn nbtw_opener(toks: Vec, p: i64) -> i64 {
+    let mut q: i64 = p - 1;
+    let mut d: i64 = 0;
+    let mut at: i64 = 0 - 1;
+    while q >= 0 {
+        let k: i64 = tok_kind(toks, q);
+        d = d - for_nest(k);
+        if d < 0 {
+            at = q;
+            q = 0;
+        }
+        if k == tk_lt() {
+            q = 0;
+        }
+        q = q - 1;
+    }
+    if at < 0 {
+        return at;
+    }
+    if tok_kind(toks, at) == tk_lbrace() {
+        return 0 - 1;
+    }
+    at
+}
+
+// 1 when the bracket at token `p` holds values: a call, an index, a group or a literal.
+pub fn nbtw_opens_value(toks: Vec, buf: i64, p: i64) -> i64 {
+    if p < 1 {
+        return 0;
+    }
+    let k: i64 = tok_kind(toks, p - 1);
+    if k == tk_ident() {
+        return 1 - is_ident_as(buf, tok_lo(toks, p - 1), tok_hi(toks, p - 1));
+    }
+    if k == tk_rparen() {
+        return 1;
+    }
+    if k == tk_rbracket() {
+        return 1;
+    }
+    nbtw_leads_value(toks, buf, p - 1)
+}
+
+// 1 when only a value can follow token `p`: an operator, `=`, `;`, a brace, `if`, or one of the
+// words `return`, `while`, `match` and `in`.
+pub fn nbtw_leads_value(toks: Vec, buf: i64, p: i64) -> i64 {
+    let k: i64 = tok_kind(toks, p);
+    if k == tk_ident() {
+        let lo: i64 = tok_lo(toks, p);
+        let hi: i64 = tok_hi(toks, p);
+        let word: i64 = is_ident_return(buf, lo, hi) + is_ident_while(buf, lo, hi) + is_ident_match(buf, lo, hi);
+        return word + nbtw_is_in(toks, buf, p);
+    }
+    if k == tk_semi() {
+        return 1;
+    }
+    if k == tk_lbrace() {
+        return 1;
+    }
+    if k == tk_rbrace() {
+        return 1;
+    }
+    if k == tk_eq() {
+        return 1;
+    }
+    if k == tk_kw_if() {
+        return 1;
+    }
+    nbtw_operator(k)
+}
+
+// 1 for an operator that no type text has in front of a word. `&` can be a reference, and
+// nbtw_value_place asks for `<`.
+pub fn nbtw_operator(k: i64) -> i64 {
+    if k == tk_bang() {
+        return 1;
+    }
+    if k == tk_amp() {
+        return 0;
+    }
+    if k == tk_lt() {
+        return 0;
+    }
+    if infix_prec(k) > 0 {
+        return 1;
+    }
+    0
+}
+
+// 1 when token kind `k` behind `< NAME` ends a value: no `>` closes a list of types there.
+pub fn nbtw_ends_value(k: i64) -> i64 {
+    if k == tk_semi() {
+        return 1;
+    }
+    if k == tk_lbrace() {
+        return 1;
+    }
+    if k == tk_rparen() {
+        return 1;
+    }
+    0
 }

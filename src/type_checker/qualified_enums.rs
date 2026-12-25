@@ -21,13 +21,14 @@ pub(super) fn variant_payload_of(enum_name: &str, variant: &str) -> Option<Vec<T
     payload
 }
 
-pub(super) fn validate(module: &Module, src: &str, file: Option<&str>) -> Vec<Diagnostic> {
+pub(crate) fn validate(module: &Module, src: &str, file: Option<&str>) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
     #[cfg(feature = "cross-module-imports")]
     let imports = crate::qualified_enums::module_imports(module);
     #[cfg(feature = "cross-module-imports")]
     let local_types = local_type_names(module);
-    let mut pending: Vec<&Node> = module.items.iter().rev().collect();
+    let mut pending: Vec<&Node> = Vec::with_capacity(module.items.len() + 16);
+    pending.extend(module.items.iter().rev());
     while let Some(node) = pending.pop() {
         match node {
             Node::Let {
@@ -87,6 +88,14 @@ pub(super) fn validate(module: &Module, src: &str, file: Option<&str>) -> Vec<Di
             ),
             Node::StructDef { fields, .. } => {
                 for field in fields {
+                    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+                    warn_hidden_number(
+                        &field.ty,
+                        field.span,
+                        (src, file),
+                        (&imports, &local_types),
+                        &mut errors,
+                    );
                     validate_type(
                         &field.ty,
                         field.span,
@@ -100,6 +109,14 @@ pub(super) fn validate(module: &Module, src: &str, file: Option<&str>) -> Vec<Di
             }
             Node::EnumDef { variants, span, .. } => {
                 for ann in variants.iter().flat_map(|variant| &variant.payload) {
+                    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+                    warn_hidden_number(
+                        ann,
+                        *span,
+                        (src, file),
+                        (&imports, &local_types),
+                        &mut errors,
+                    );
                     validate_type(
                         ann,
                         *span,
@@ -211,6 +228,30 @@ pub(super) fn validate(module: &Module, src: &str, file: Option<&str>) -> Vec<Di
         super::nerve_walk::for_each_child(node, &mut |child| pending.push(child));
     }
     errors
+}
+
+/// A field or a payload of an alias that this module cannot see is an `i64` for every reader. It
+/// says so where the project has a number of another width or sign by that name.
+#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+fn warn_hidden_number(
+    ann: &TypeAnn,
+    span: crate::ast::Span,
+    (src, file): (&str, Option<&str>),
+    (imports, own): (&[String], &BTreeSet<String>),
+    errors: &mut Vec<Diagnostic>,
+) {
+    let Some(name) = crate::qualified_enums::hidden_number_in(ann, imports, own) else {
+        return;
+    };
+    let text = format!(
+        "type `{name}` is an alias of a number that this module cannot see: the value is an \
+         `i64` here; import the module that declares it, or write the number type"
+    );
+    let code = crate::diagnostics::VALUE_CHANGE_CODE;
+    errors.push(Diagnostic {
+        severity: crate::diagnostics::Severity::Warning,
+        ..super::diag_from_span(src, file, text, span, code)
+    });
 }
 
 /// The width of an `iN` / `uN` integer type name wider than 64 bits (`i128`). No backend
@@ -372,6 +413,13 @@ fn validate_pattern(
         let Some(path) = path else {
             continue;
         };
+        let record = matches!(pattern, Pattern::EnumStruct { .. });
+        let shared = super::resolve::bare_variants::pattern_problem(path, record);
+        if let (Some(message), false) = (shared, matches!(pattern, Pattern::Ident(_))) {
+            let code = super::resolve::UNKNOWN_IDENT_CODE;
+            errors.push(super::diag_from_span(src, file, message, span, code));
+            continue;
+        }
         if !path.contains('.') {
             #[cfg(feature = "cross-module-imports")]
             {

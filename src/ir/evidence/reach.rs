@@ -6,16 +6,11 @@
 //!
 //! The evidence classifier above judges ONE lowered module: every function body
 //! it holds, plus each callee it can name (an intrinsic row, a world builtin, an
-//! `extern "C"` symbol). A call into another project module holds only the
-//! callee's name, and that name is in no registry, so the classifier admits it.
-//! Measured before this module: a project whose sibling module called
-//! `entropy.entropy_fill` (or `time.now_ns`) passed the determinism veto and was
-//! attested `deterministic`, while the same call in the entry was refused.
-//!
-//! Two consumers close that gap:
+//! `extern "C"` symbol). A call into another module holds only the callee's name,
+//! and that name is in no registry. Two consumers judge it:
 //!
 //! * the BUILD side (`project::single_file_scope::world_reach`) lowers each
-//!   project module the entry calls into and follows the calls from function to
+//!   module the entry calls into and follows the calls from function to
 //!   function with [`fn_reach`], the same classifier per body;
 //! * the VERIFY side cannot see those bodies. A body that calls a function it
 //!   neither defines nor declares ([`calls_outside_body`]) cannot prove that
@@ -25,6 +20,11 @@
 //!   contradicts is a tamper in every case, as before.
 
 use std::collections::{BTreeMap, BTreeSet};
+
+#[path = "address.rs"]
+pub mod address;
+#[path = "place.rs"]
+pub mod place;
 
 use super::{ExternPolicy, find_nondeterministic_call_ext};
 use crate::ir::{IRModule, Instr, instr_bodies};
@@ -70,12 +70,19 @@ pub fn fn_reach(module: &IRModule) -> BTreeMap<String, FnReach> {
 
 /// Every callee name `instrs` calls, through every nested body.
 pub fn called_names(instrs: &[Instr]) -> BTreeSet<String> {
+    calls(instrs, |_, _| true)
+}
+
+/// The callee names of the calls that `keep` takes, by name and number of arguments.
+pub fn calls(instrs: &[Instr], keep: impl Fn(&str, usize) -> bool) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     let mut worklist: Vec<&[Instr]> = vec![instrs];
     while let Some(stream) = worklist.pop() {
         for instr in stream {
-            if let Instr::Call { name, .. } = instr {
-                out.insert(name.clone());
+            if let Instr::Call { name, args, .. } = instr {
+                if keep(name, args.len()) {
+                    out.insert(name.clone());
+                }
             }
             worklist.extend(instr_bodies(instr));
         }
@@ -83,12 +90,9 @@ pub fn called_names(instrs: &[Instr]) -> BTreeSet<String> {
     out
 }
 
-/// Whether `module` calls a function whose body it does not hold and whose
-/// determinism no registry states: not a `FnDef` of the module, not an
-/// `extern "C"` symbol it declares (those are classified by the extern policy),
-/// and not an intrinsic row. A std or project function called by name is such a
-/// call.
-pub fn calls_outside_body(module: &IRModule) -> bool {
+/// Every name to which `module` gives a body, or a symbol by an `extern "C"` declaration
+/// (those are classified by the extern policy), at any depth.
+pub fn held_names(module: &IRModule) -> BTreeSet<&str> {
     let mut defined = BTreeSet::new();
     let mut worklist: Vec<&[Instr]> = vec![&module.instrs];
     while let Some(stream) = worklist.pop() {
@@ -97,9 +101,45 @@ pub fn calls_outside_body(module: &IRModule) -> bool {
             worklist.extend(instr_bodies(instr));
         }
     }
-    called_names(&module.instrs).iter().any(|name| {
-        !defined.contains(name.as_str()) && crate::intrinsics::intrinsic_determinism(name).is_none()
-    })
+    defined
+}
+
+/// Whether `module` calls a function whose body it does not hold and whose determinism no
+/// registry states ([`super::origin::outside_names`]).
+pub fn calls_outside_body(module: &IRModule) -> bool {
+    !super::origin::outside_names(module).is_empty()
+}
+
+/// Give each call in `instrs`, at any depth, the new name that `plan` has for it.
+pub fn rename_calls(instrs: &mut [Instr], plan: &BTreeMap<String, String>) {
+    for instr in instrs {
+        let bodies: [&mut [Instr]; 3] = match instr {
+            Instr::Call { name, .. } => {
+                if let Some(new) = plan.get(name) {
+                    name.clone_from(new);
+                }
+                continue;
+            }
+            Instr::FnDef { body, .. } => [body, &mut [], &mut []],
+            #[cfg(feature = "std-surface")]
+            Instr::Region { body, .. } => [body, &mut [], &mut []],
+            #[cfg(feature = "std-surface")]
+            Instr::While {
+                cond_instrs, body, ..
+            } => [cond_instrs, body, &mut []],
+            #[cfg(feature = "std-surface")]
+            Instr::If {
+                cond_instrs,
+                then_instrs,
+                else_instrs,
+                ..
+            } => [cond_instrs, then_instrs, else_instrs],
+            _ => continue,
+        };
+        for body in bodies {
+            rename_calls(body, plan);
+        }
+    }
 }
 
 /// The name a `FnDef` or an `extern "C"` declaration gives a body or a symbol.
@@ -107,7 +147,7 @@ fn defined_name(instr: &Instr) -> Option<&str> {
     match instr {
         Instr::FnDef { name, .. } => Some(name),
         #[cfg(feature = "std-surface")]
-        Instr::ExternFnDecl { name, .. } => Some(name),
+        Instr::ExternFnDecl { name, .. } if !name.starts_with("fn ") => Some(name),
         _ => None,
     }
 }
@@ -125,49 +165,32 @@ pub fn reported_determinism(stored: bool, rederived: Option<bool>, calls_outside
     rederived.unwrap_or(stored) && !declined
 }
 
-/// Every `extern "C"` symbol declared anywhere in the module.
+/// Every `extern "C"` symbol declared anywhere in the module. A record of a signature,
+/// `fn ` and the name of a function, declares no code and is no symbol.
 ///
 /// Needed because the determinism classifier is a REGISTRY lookup: a name it does
 /// not recognise returns "deterministic". For a user function that is correct —
 /// its body is in the module and is classified on its own merits. For an
 /// `extern "C"` symbol it is default-ADMIT on an unknown, which is backwards for
 /// an ATTESTATION: the callee's body is outside the artifact entirely, so nothing
-/// in the module can witness what it does. Measured before this: a program
-/// declaring libc `time()` or `getenv()` and calling it emitted evidence attesting
-/// `determinism: deterministic`.
-pub(super) fn collect_extern_symbols(
+/// in the module can witness what it does.
+pub(crate) fn collect_extern_symbols(
     instrs: &[crate::ir::Instr],
 ) -> std::collections::BTreeSet<String> {
     use crate::ir::Instr;
-    // `mut` is dead in the `--no-default-features` build for the same reason the
-    // worklist note below gives: `Instr::ExternFnDecl` does not exist there, so
-    // nothing inserts and the set is provably empty. Empty is the CORRECT answer
-    // in that configuration (an IR with no extern declarations has no
-    // unclassified externs to taint), not a silenced gap.
+    // Without std-surface there is no extern declaration, so nothing inserts.
     #[cfg_attr(not(feature = "std-surface"), allow(unused_mut))]
     let mut out = std::collections::BTreeSet::new();
-    // An explicit worklist, not recursion. Two reasons, both load-bearing:
-    // the traversal runs over UNTRUSTED decoded IR (`parse_mic3` on a consumer
-    // artifact), so an arbitrarily deep nest must not be able to exhaust the
-    // stack before the classifier reaches a verdict; and under
-    // `--no-default-features` — the configuration the CI clippy gate builds —
-    // every `out`-writing arm below is compiled out, leaving a recursive helper
-    // whose accumulator is threaded purely through its own calls
-    // (`clippy::only_used_in_recursion`, which an item-level `allow` does not
-    // suppress). Order is irrelevant: the result is a `BTreeSet`, so the set
-    // and every downstream lookup are identical whatever order the streams are
-    // visited in.
+    // A worklist, not recursion: the input can be untrusted decoded IR, so its depth
+    // must not exhaust the stack. The order does not matter, the result is a set.
     let mut worklist: Vec<&[Instr]> = vec![instrs];
     while let Some(stream) = worklist.pop() {
         for instr in stream {
             match instr {
                 #[cfg(feature = "std-surface")]
-                Instr::ExternFnDecl { name, binding, .. } => {
-                    out.insert(name.clone());
-                    if *binding == crate::ast::ExternBinding::Address {
-                        out.insert(format!("{name} bind(.address)"));
-                    }
-                }
+                Instr::ExternFnDecl { name, .. } if name.starts_with("fn ") => {}
+                #[cfg(feature = "std-surface")]
+                Instr::ExternFnDecl { name, .. } => drop(out.insert(name.clone())),
                 Instr::FnDef { body, .. } => worklist.push(body),
                 #[cfg(feature = "std-surface")]
                 Instr::While {
@@ -187,13 +210,7 @@ pub(super) fn collect_extern_symbols(
                     worklist.push(then_instrs);
                     worklist.push(else_instrs);
                 }
-                // RFC 0010 Phase J-A `region { }` carries a full nested stream.
-                // `scan_scope` already descends into it, so an `extern "C"`
-                // DECLARED inside a region and CALLED there would otherwise be
-                // absent from this set and hit `extern_call_is_unclassified`'s
-                // default-ADMIT — the exact forge the extern check exists to
-                // close, one nesting level down. Descended here for the same
-                // reason `scan_scope` descends.
+                // A declaration inside of a region counts, as `scan_scope` descends there.
                 #[cfg(feature = "std-surface")]
                 Instr::Region { body, .. } => worklist.push(body),
                 _ => {}
@@ -255,6 +272,9 @@ mod tests {
         assert!(!calls_outside_body(&intrinsic), "an intrinsic row");
         let sibling = module(vec![fndef("a", vec![call(0, "g")])]);
         assert!(calls_outside_body(&sibling), "`g` has no body here");
+        // `x.byte()` is lowered in place, so a call of `byte` is an ordinary call.
+        let byte = module(vec![fndef("a", vec![call(0, "byte")])]);
+        assert!(calls_outside_body(&byte), "`byte` has no body here");
     }
 
     #[test]
@@ -282,11 +302,11 @@ mod tests {
     }
 
     /// Spec "Extern bindings" E2/E3: the binding is tested before the registry
-    /// name. `__mind_calloc` is a Pure row: base keeps `deterministic`, an
-    /// address binding of the same name taints. The loader rows veto shipping.
+    /// name. `__mind_calloc` is a Pure row: a declaration of the name taints, with a
+    /// binding and without one. The loader rows veto shipping.
     #[cfg(feature = "std-surface")]
     #[test]
-    fn an_address_binding_taints_whatever_its_name() {
+    fn a_declaration_taints_whatever_its_name() {
         use crate::ast::ExternBinding;
         let module = |name: &str, binding| {
             let mut m = IRModule::new();
@@ -302,11 +322,14 @@ mod tests {
             m.instrs.push(call(1, name));
             m
         };
-        let base = module("__mind_calloc", ExternBinding::Base);
-        assert_eq!(super::super::ir_first_nondeterministic_call(&base), None);
-        let addr = module("__mind_calloc", ExternBinding::Address);
-        let got = super::super::ir_first_nondeterministic_call(&addr);
-        assert_eq!(got.as_deref(), Some("__mind_calloc"));
+        for binding in [ExternBinding::Base, ExternBinding::Address] {
+            let m = module("__mind_calloc", binding);
+            let got = super::super::ir_first_nondeterministic_call(&m);
+            assert_eq!(got.as_deref(), Some("__mind_calloc"));
+        }
+        let mut ours = module("__mind_calloc", ExternBinding::Base);
+        ours.instrs.remove(0);
+        assert_eq!(super::super::ir_first_nondeterministic_call(&ours), None);
         for loader in ["dlopen", "dlsym", "dlclose", "dlerror"] {
             let m = module(loader, ExternBinding::Base);
             let veto = super::super::ir_first_hard_nondeterministic_call(&m);

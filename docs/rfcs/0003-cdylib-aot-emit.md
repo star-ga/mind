@@ -51,7 +51,7 @@ are gated behind the `mlir-build` feature that already exists.
   can coexist with a hypothetical `_v2` from a future ABI revision without a
   `dlsym` collision.
 - mind-nerve Phase 2 (`mind_fn_preselect_pre_tokenized_invoke`) and
-  mind-runtime consumers adopt the versioned name in the same patch cycle.
+  commercial MIND runtime consumers adopt the versioned name in the same patch cycle.
 
 ## Guide-level explanation
 
@@ -307,7 +307,7 @@ Each deliverable ships as a separate mindc patch on the 0.3.0 line:
 | D4 | Header generation (`target/{profile}/include/{crate}.h`) | `mlir-build` | `header_gen::emit_header` + directory creation. |
 | D5 | End-to-end smoke test: `pub fn add(a: i32, b: i32) -> i32` → `.so` → `dlopen` → call | — | Integration test in `tests/cdylib_smoke.rs`. Verifies symbol present, return value correct, header parseable by `cc` crate. |
 
-mind-nerve and mind-runtime update their `dlsym` call sites from
+mind-nerve and the commercial MIND runtime update their `dlsym` call sites from
 `mind_fn_preselect_pre_tokenized_invoke` to
 `mind_fn_preselect_pre_tokenized_v1_invoke` in the same patch cycle as D3.
 

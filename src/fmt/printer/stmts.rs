@@ -19,6 +19,7 @@ use super::items::{emit_annotation, emit_params, emit_recorded_attrs, emit_retur
 use crate::ast::BitOp;
 use crate::ast::{BinOp, ClosureData, MatchArm, Node, Span, TypeAnn};
 use crate::fmt::tokens::tokens;
+use crate::parser::is_part;
 
 /// Emit `{`, the statements one to a line, and `}`. `close` is an offset on the line of the
 /// `}` in the source: the comments before that line stay inside the block.
@@ -28,21 +29,36 @@ use crate::fmt::tokens::tokens;
 /// - block forms (`if`, `for`, `while`, `match`, items): no `;`.
 /// - a bare expression: `;` unless it is the last statement, the value of the block.
 pub(super) fn emit_block(p: &mut Printer, stmts: &[Node], close: usize) {
-    emit_statements(p, stmts, close, false);
+    emit_statements(p, stmts, close, false, false);
 }
 
-/// Emit a block that is an expression. The parser tells `{ … }` from a map or a set by the
-/// first `;`, `:` or `,` in it, so a `;` that the source wrote after a block form stays.
-pub(super) fn emit_block_value(p: &mut Printer, stmts: &[Node], close: usize) {
-    emit_statements(p, stmts, close, true);
-}
-
-fn emit_statements(p: &mut Printer, stmts: &[Node], close: usize, keep: bool) {
+/// Emit a list that can have a value. `keep` is for a block that is an expression: the parser
+/// tells `{ … }` from a map or a set by the first `;`, `:` or `,` in it, so a `;` that the
+/// source wrote after a block form stays, and the one after a single statement too: `{ a; }` is
+/// a block and `{ a }` a set. `value` is for a list whose value is read: a `;` after its last
+/// expression stays, because `{ f(); }` has no value and `{ f() }` has one.
+pub(super) fn emit_statements(
+    p: &mut Printer,
+    stmts: &[Node],
+    close: usize,
+    keep: bool,
+    value: bool,
+) {
     p.push("{\n");
     p.indent += 1;
     for (i, stmt) in stmts.iter().enumerate() {
+        if p.keeps_part(stmt) {
+            continue;
+        }
         p.emit_trivia_before(stmt.span_start());
         p.push_indent();
+        let is_last = i + 1 == stmts.len();
+        let keep = if is_last {
+            value || keep && i == 0
+        } else {
+            keep
+        };
+        p.is_statement = !(is_last && value);
         emit(p, stmt);
         match stmt {
             Node::Let { .. }
@@ -50,14 +66,16 @@ fn emit_statements(p: &mut Printer, stmts: &[Node], close: usize, keep: bool) {
             | Node::Assign { .. }
             | Node::IndexAssign { .. }
             | Node::FieldAssign { .. }
-            | Node::Assert { .. }
-            | Node::Print { .. } => p.push(";\n"),
+            | Node::Assert { .. } => p.push(";\n"),
+            _ if p.is_record_let(stmt) => p.push(";\n"),
+            // An own `print(..)` can be the value of the list.
+            Node::Print { .. } if !(is_last && value) => p.push(";\n"),
             // An import has its `;` already.
             Node::Import { .. } => p.push("\n"),
             Node::LetTuple { .. } if p.ends_with_separator(stmt) => p.push(";\n"),
-            _ if keep && p.ends_with_separator(stmt) && i + 1 < stmts.len() => p.push(";\n"),
-            _ if is_block_form(stmt) || i + 1 == stmts.len() => {
-                p.end_without_separator(stmt, stmts.get(i + 1));
+            _ if keep && p.ends_with_separator(stmt) => p.push(";\n"),
+            _ if is_block_form(stmt) || is_last => {
+                p.end_without_separator(stmt, stmts[i + 1..].iter().find(|next| !is_part(next)));
             }
             _ => p.push(";\n"),
         }
@@ -171,6 +189,7 @@ pub(super) fn emit_if(
     then_branch: &[Node],
     else_branch: Option<&[Node]>,
     span: Span,
+    value: bool,
 ) {
     p.push("if ");
     emit(p, cond);
@@ -180,15 +199,16 @@ pub(super) fn emit_if(
     let inner = then_branch
         .last()
         .map_or_else(|| p.find(cond.span_end(), "{") + 1, Node::span_end);
-    emit_block(p, then_branch, p.find(inner, "}"));
+    emit_statements(p, then_branch, p.find(inner, "}"), false, value);
     match else_branch {
         Some([nested]) if p.is_else_if(nested) => {
             p.push(" else ");
+            p.is_statement = !value;
             emit(p, nested);
         }
         Some(stmts) => {
             p.push(" else ");
-            emit_block(p, stmts, span.end());
+            emit_statements(p, stmts, span.end(), false, value);
         }
         None => {}
     }
@@ -235,7 +255,13 @@ pub(super) fn emit_while(p: &mut Printer, cond: &Node, body: &[Node], span: Span
     emit_block(p, body, span.end());
 }
 
-pub(super) fn emit_match(p: &mut Printer, scrutinee: &Node, arms: &[MatchArm], span: Span) {
+pub(super) fn emit_match(
+    p: &mut Printer,
+    scrutinee: &Node,
+    arms: &[MatchArm],
+    span: Span,
+    value: bool,
+) {
     p.push("match ");
     emit(p, scrutinee);
     p.push(" {\n");
@@ -243,7 +269,7 @@ pub(super) fn emit_match(p: &mut Printer, scrutinee: &Node, arms: &[MatchArm], s
     for arm in arms {
         p.emit_trivia_before(arm.span.start());
         p.push_indent();
-        emit_arm(p, arm);
+        emit_arm(p, arm, value);
     }
     p.emit_trivia_before(span.end());
     p.indent -= 1;
@@ -251,7 +277,7 @@ pub(super) fn emit_match(p: &mut Printer, scrutinee: &Node, arms: &[MatchArm], s
     p.push("}");
 }
 
-fn emit_arm(p: &mut Printer, arm: &MatchArm) {
+fn emit_arm(p: &mut Printer, arm: &MatchArm, value: bool) {
     // A pattern has no span. It ends at its guard or at `=>`.
     let from = arm.span.start();
     let end = tokens(&p.code[from..]).find(|(_, tok)| matches!(*tok, "if" | "=>"));
@@ -261,6 +287,7 @@ fn emit_arm(p: &mut Printer, arm: &MatchArm) {
         emit(p, guard);
     }
     p.push(" => ");
+    p.is_statement = !value;
     emit(p, &arm.body);
     // `return,` is not a statement.
     let bare_return = matches!(arm.body, Node::Return { value: None, .. });

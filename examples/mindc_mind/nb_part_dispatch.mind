@@ -34,10 +34,12 @@ import nb_shm;
 import nbx_cuda_rows2;
 import nbx_libc_rows;
 import nb_exit;
+import nb_attr_mark;
 import nb_emit_core;
 import nb_group_sum_bank;
 import nb_group_sum_acc;
 import nb_group_walk;
+import nbt_fvc_names;
 
 // Callee span [lo, hi) in buf (already past the `__mind_` prefix guard).
 pub fn nbp_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
@@ -70,6 +72,32 @@ pub fn nbp_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
         return w;
     }
     0 - 1
+}
+
+// 1 iff the callee [lo, hi) is a name that the language or a back end gives a meaning: then a call that
+// binds to nothing has another fault than its name, and the compiler does not say "unknown". A name with the
+// prefix "__mind_" can be an intrinsic of another back end, or one of this back end with another count of
+// arguments (nbg_intrinsic_id and nbw_intrinsic_id read the count); a built-in such as `sqrt` was called with
+// an operand that it does not take; `panic` and `unreachable` have no lowering here.
+pub fn nbp_known_name(buf: i64, lo: i64, hi: i64) -> i64 {
+    let w0: i64 = tc_fvc_word(buf, lo, hi, 0);
+    let w1: i64 = tc_fvc_word(buf, lo, hi, 1);
+    let n: i64 = hi - lo;
+    if n > 7 {
+        // "__mind_" in the low seven bytes of the first word
+        if w0 - w0 / 72057594037927936 * 72057594037927936 == 26850548165467999 {
+            return 1;
+        }
+    }
+    // "panic"
+    if tc_fvc_eq2(w0, w1, n, 426970603888, 0, 5) == 1 {
+        return 1;
+    }
+    // "unreachable"
+    if tc_fvc_eq2(w0, w1, n, 7018969289221893749, 6646882, 11) == 1 {
+        return 1;
+    }
+    tc_fvc_is_bare_builtin(w0, w1, n)
 }
 
 // Full-span syscall-family match (n = hi - lo), consulted after the frozen 20-51 rows.

@@ -121,6 +121,23 @@ fn m3r_want(w: i64, stage: String, why: String) -> i64 {
     return 1;
 }
 
+// 1 when the last line of `got` is `why`; without `why` it is not the one that
+// says what was not checked.
+fn m3r_last_line(got: i64, why: String) -> i64 {
+    let end: i64 = m3r_g(got, 0) + m3r_g(got, 2) - 1;
+    if why.len == 0 {
+        return 1 - m3r_ends(end, "NOT checked: origins");
+    }
+    return m3r_ends(end, why);
+}
+
+fn m3r_ends(end: i64, lit: String) -> i64 {
+    if m3r_cmp(end - lit.len, lit.len, lit.addr, lit.len) == 0 {
+        return 1;
+    }
+    return 0;
+}
+
 fn m3r_answer_ok(hex: String, stage: String, why: String) -> i64 {
     let n: i64 = m3r_expand(hex.addr, hex.len, 0);
     let data: i64 = m3r_alloc(n + 1);
@@ -144,6 +161,9 @@ fn m3r_answer_ok(hex: String, stage: String, why: String) -> i64 {
         if m3r_cmp(m3r_g(got, 0), size, m3r_g(want, 0), size) != 0 {
             good = 0;
         }
+    }
+    if good == 1 && rc == 3 {
+        good = m3r_last_line(got, why);
     }
     if good == 1 && (rc == 0 || rc == 3) {
         good = m3r_same_body(c);

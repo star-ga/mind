@@ -1,7 +1,8 @@
 // Author: STARGA Inc.
 // Parent observer remains alive and returns an ordinary test verdict. The
-// faulted legacy child must reach the specified SIGABRT trap, never return
-// a success/digest. Other signals, timeouts and setup failures are not passes.
+// faulted legacy child must reach the defined stop (exit status 77), never return
+// a success/digest. A signal, a timeout and a setup failure are not passes, so no
+// setup failure of the child uses the status 77.
 // Assemble with std.sha256 and unchanged std.io_canon (import removed only
 // for the documented combined-file compilation route).
 extern "C" {
@@ -28,7 +29,7 @@ fn sl_call(mode: i64) -> i64 {
             return 76;
         }
         if canon_push(batch, 1, 2, 3, 4) != 1 {
-            return 77;
+            return 74;
         }
         status = canon_anchor(batch, output);
         if status == 1 {
@@ -71,9 +72,8 @@ pub fn main(argc: i64, argv: i64) -> i64 {
     let actual: i64 = __mind_load_i32(status);
     __mind_free(status);
     if sl_expected_trap() == 1 {
-        // SIGABRT=6. The core-dump flag may differ with host core policy;
-        // it is not a different signal or an ordinary successful exit.
-        if (actual & 127) != 6 || (actual >> 8) != 0 {
+        // The low seven bits name a signal. The stop is a normal exit, so they are 0.
+        if (actual & 127) != 0 || (actual >> 8) != 77 {
             print(1);
             return 1;
         }

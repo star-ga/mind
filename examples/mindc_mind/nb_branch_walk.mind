@@ -1,0 +1,372 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A branch of an `if` in the body of a loop, in the mic@3 twin. The walk over a loop body
+// (while_body_measure, while_body_emit) walks the branch too, so a branch takes each
+// statement that a body takes. A record holds what the walk learns:
+//
+//   0 next value id     8 names in scope    16 names that it writes   24 instructions
+//  32 walk is right    40 rows of writes    48 ids before the loop    56 environment
+//  64 statements       72 count of them     80 id of its unit         88 value of the branch
+//  96 ends in an exit
+//
+// A row of writes has the id of the last assignment to the variable that stands outside of
+// the branch. An assignment to a name of the branch writes no such variable.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_emit_core;
+import nb_exit_scope;
+import nb_prim_desc;
+import nb_strtab_index;
+import nb_twin_binds;
+
+// The `if`s that stand in each other in one loop body. Each level is measured again by the
+// levels around it, so the work grows with the depth.
+pub fn nbbw_max_depth() -> i64 {
+    32
+}
+
+// The record of the block `blk` (0: no `else`) of `node`. Its unit has the id `synth`.
+pub fn nbbw_new(cell: i64, node: i64, blk: i64, synth: i64, wenv: i64, wnlv: i64) -> i64 {
+    let b: i64 = __mind_alloc(104);
+    __mind_store_i64(b + 64, 0);
+    __mind_store_i64(b + 72, 0);
+    if blk != 0 {
+        __mind_store_i64(b + 64, ast_child0(blk));
+        __mind_store_i64(b + 72, ast_aux(blk))
+    }
+    let rows: i64 = nbtw_region(cell, node, __mind_load_i64(b + 72) + 8);
+    __mind_store_i64(b, synth + 1);
+    __mind_store_i64(b + 8, wnlv);
+    __mind_store_i64(b + 16, 0);
+    __mind_store_i64(b + 24, 1);
+    __mind_store_i64(b + 32, 1);
+    __mind_store_i64(b + 40, __mind_alloc(rows * 24));
+    __mind_store_i64(b + 48, __mind_alloc(rows * 8));
+    let env: i64 = __mind_alloc((wnlv + rows) * 24);
+    let _c: i64 = lvenv_copy(env, wenv, wnlv, 0);
+    __mind_store_i64(b + 56, env);
+    __mind_store_i64(b + 80, synth);
+    __mind_store_i64(b + 88, synth);
+    __mind_store_i64(b + 96, 0);
+    b
+}
+
+pub fn nbbw_last(b: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(b + 64) + __mind_load_i64(b + 72) * 8 - 8)
+}
+
+// The value of the branch behind its walk: the one of its last statement, else its unit.
+// Gives 0 for a branch that this file does not name.
+pub fn nbbw_close(b: i64, buf: i64) -> i64 {
+    if __mind_load_i64(b + 32) == 0 {
+        return 0;
+    }
+    if __mind_load_i64(b + 72) == 0 {
+        return 1;
+    }
+    if nbbw_has_range(__mind_load_i64(b + 64), __mind_load_i64(b + 72)) == 1 {
+        return 0;
+    }
+    let s: i64 = nbbw_last(b);
+    let k: i64 = ast_kind(s);
+    if k == ast_let() {
+        __mind_store_i64(b + 88, nbbw_id_of(b, __mind_load_i64(b + 8) - 1));
+        return 1;
+    }
+    if k == ast_assign() {
+        let name: i64 = ast_child0(s);
+        let at: i64 = lvenv_index_of(buf, ast_span_lo(name), ast_span_hi(name), __mind_load_i64(b + 56), __mind_load_i64(b + 8));
+        __mind_store_i64(b + 88, nbbw_id_of(b, at));
+        return 1;
+    }
+    if k == ast_ident() {
+        let at: i64 = lvenv_index_of(buf, ast_span_lo(s), ast_span_hi(s), __mind_load_i64(b + 56), __mind_load_i64(b + 8));
+        if at < 0 {
+            return 0;
+        }
+        __mind_store_i64(b + 88, nbbw_id_of(b, at));
+        return 1;
+    }
+    __mind_store_i64(b + 88, __mind_load_i64(b) - 1);
+    if nbbw_is_exit(k) == 1 {
+        __mind_store_i64(b + 96, 1);
+        return 1;
+    }
+    if k == ast_if() {
+        return 1;
+    }
+    if k == ast_while() {
+        return 1;
+    }
+    if k == ast_call() {
+        return 1;
+    }
+    if k == ast_int_lit() {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the list has a form that only this walk knows the trace of, or that has none: a range
+// `for`, or a name as its last statement, whose value is no new id.
+pub fn nbbw_not_other(blk: i64) -> i64 {
+    let list: i64 = ast_child0(blk);
+    let n: i64 = ast_aux(blk);
+    if n == 0 {
+        return 0;
+    }
+    if ast_kind(__mind_load_i64(list + n * 8 - 8)) == ast_ident() {
+        return 1;
+    }
+    nbbw_has_range(list, n)
+}
+
+pub fn nbbw_id_of(b: i64, at: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(b + 56) + at * 24 + 16)
+}
+
+pub fn nbbw_is_exit(k: i64) -> i64 {
+    if k == ast_break() {
+        return 1;
+    }
+    if k == ast_continue() {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the block holds a range `for`: the reference hands the variable of the range up as
+// a name that the branch writes. Its `let` has an empty type leaf (for_type_leaf).
+pub fn nbbw_has_range(list: i64, n: i64) -> i64 {
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = r | nbbw_is_range(__mind_load_i64(list + i * 8));
+        i = i + 1;
+    }
+    r
+}
+
+pub fn nbbw_is_range(s: i64) -> i64 {
+    if ast_kind(s) != ast_let() {
+        return 0;
+    }
+    let ty: i64 = ast_child1(s);
+    if ty == 0 {
+        return 0;
+    }
+    if ast_span_lo(ty) == ast_span_hi(ty) {
+        return 1;
+    }
+    0
+}
+
+// ===== Depth =====
+
+// 1 iff more than `left` more `if`s stand in each other from `node` on.
+pub fn nbbw_deep(node: i64, left: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_while() {
+        return nbbw_deep_list(ast_child1(node), left);
+    }
+    if k != ast_if() {
+        return 0;
+    }
+    if left <= 0 {
+        return 1;
+    }
+    if nbbw_deep_list(ast_child1(node), left - 1) == 1 {
+        return 1;
+    }
+    nbbw_deep_list(ast_child2(node), left - 1)
+}
+
+pub fn nbbw_deep_list(blk: i64, left: i64) -> i64 {
+    if blk == 0 {
+        return 0;
+    }
+    let list: i64 = ast_child0(blk);
+    let n: i64 = ast_aux(blk);
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = r | nbbw_deep(__mind_load_i64(list + i * 8), left);
+        i = i + 1;
+    }
+    r
+}
+
+// ===== Merges =====
+
+// The variables that the branches t and e write, those of t first: rows of 5 words, name
+// span, a new id from `first` on, the id at the end of t and at the end of e. A branch that
+// ends in an exit has no end: the id of the other one stands in its place.
+pub fn nbbw_merges(out: i64, t: i64, e: i64, first: i64, buf: i64, wenv: i64, wnlv: i64) -> i64 {
+    let n: i64 = nbbw_merge_side(out, 0, t, t, e, first, buf, wenv, wnlv);
+    nbbw_merge_side(out, n, e, t, e, first, buf, wenv, wnlv)
+}
+
+pub fn nbbw_merge_side(out: i64, n0: i64, side: i64, t: i64, e: i64, first: i64, buf: i64, wenv: i64, wnlv: i64) -> i64 {
+    let rows: i64 = __mind_load_i64(side + 40);
+    let count: i64 = __mind_load_i64(side + 16);
+    let mut n: i64 = n0;
+    let mut i: i64 = 0;
+    while i < count {
+        n = nbbw_merge_one(out, n, rows + i * 24, t, e, first, buf, wenv, wnlv);
+        i = i + 1;
+    }
+    n
+}
+
+pub fn nbbw_merge_one(out: i64, n: i64, row: i64, t: i64, e: i64, first: i64, buf: i64, wenv: i64, wnlv: i64) -> i64 {
+    let lo: i64 = __mind_load_i64(row);
+    let hi: i64 = __mind_load_i64(row + 8);
+    let mut seen: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        seen = seen + span_bytes_equal2(buf, lo, hi, buf, __mind_load_i64(out + i * 40), __mind_load_i64(out + i * 40 + 8));
+        i = i + 1;
+    }
+    if seen > 0 {
+        return n;
+    }
+    let at_t: i64 = nbbw_end_id(t, buf, lo, hi, wenv, wnlv);
+    let at_e: i64 = nbbw_end_id(e, buf, lo, hi, wenv, wnlv);
+    __mind_store_i64(out + n * 40, lo);
+    __mind_store_i64(out + n * 40 + 8, hi);
+    __mind_store_i64(out + n * 40 + 16, first + n);
+    __mind_store_i64(out + n * 40 + 24, nbbw_or(t, at_e, at_t));
+    __mind_store_i64(out + n * 40 + 32, nbbw_or(e, at_t, at_e));
+    n + 1
+}
+
+pub fn nbbw_or(b: i64, other: i64, own: i64) -> i64 {
+    if __mind_load_i64(b + 96) == 1 {
+        return other;
+    }
+    own
+}
+
+// The id of the variable at the end of a branch: its last write there, else the one in front.
+pub fn nbbw_end_id(b: i64, buf: i64, lo: i64, hi: i64, wenv: i64, wnlv: i64) -> i64 {
+    let at: i64 = lvenv_index_of(buf, lo, hi, __mind_load_i64(b + 40), __mind_load_i64(b + 16));
+    if at >= 0 {
+        return __mind_load_i64(__mind_load_i64(b + 40) + at * 24 + 16);
+    }
+    __mind_load_i64(wenv + lvenv_index_of(buf, lo, hi, wenv, wnlv) * 24 + 16)
+}
+
+// ===== Floats =====
+
+// The reference gives an empty branch an f64 for its value when the other branch has one.
+// 1 iff only one branch is empty and the value of the other one can be an f64.
+pub fn nbbw_float_value(t: i64, e: i64, buf: i64) -> i64 {
+    let nt: i64 = __mind_load_i64(t + 72);
+    let ne: i64 = __mind_load_i64(e + 72);
+    if nt == 0 {
+        if ne == 0 {
+            return 0;
+        }
+        return nbbw_float_end(e, buf);
+    }
+    if ne == 0 {
+        return nbbw_float_end(t, buf);
+    }
+    0
+}
+
+pub fn nbbw_float_end(b: i64, buf: i64) -> i64 {
+    let s: i64 = nbbw_last(b);
+    let k: i64 = ast_kind(s);
+    if k == ast_let() {
+        return nbbw_float_name(b, buf, ast_child0(s), 1);
+    }
+    if k == ast_assign() {
+        return nbbw_float_name(b, buf, ast_child0(s), 0);
+    }
+    if k == ast_ident() {
+        return nbbw_float_name(b, buf, s, 1);
+    }
+    if k == ast_call() {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the declaration of the name can be the one of an f64: `: T` with a float word, or
+// no type and no whole number behind the `=`. `other` is the answer for a type with a name.
+pub fn nbbw_float_name(b: i64, buf: i64, name: i64, other: i64) -> i64 {
+    let row: i64 = nbbw_declared(buf, name, __mind_load_i64(b + 56), __mind_load_i64(b + 8));
+    if row == 0 {
+        return other;
+    }
+    let mark: i64 = nbbw_gap(buf, __mind_load_i64(row + 8));
+    let lo: i64 = nbbw_gap(buf, mark + 1);
+    let mut hi: i64 = lo;
+    while nbtw_name_byte(load_byte(buf, hi)) == 1 {
+        hi = hi + 1;
+    }
+    if load_byte(buf, mark) == 58 {
+        let code: i64 = prim_code_of(buf, lo, hi);
+        if code < 0 {
+            return other;
+        }
+        return prim_code_is_float(code);
+    }
+    if load_byte(buf, lo) < 48 {
+        return 1;
+    }
+    if load_byte(buf, lo) > 57 {
+        return 1;
+    }
+    if load_byte(buf, hi) == 46 {
+        return 1;
+    }
+    0
+}
+
+// The row of the declaration of the name, or 0. A sequence of a function adds a row for each
+// assignment too, with the span of its target: the declaration stands in front of these.
+pub fn nbbw_declared(buf: i64, name: i64, env: i64, n: i64) -> i64 {
+    let at: i64 = lvenv_index_of(buf, ast_span_lo(name), ast_span_hi(name), env, n);
+    if at < 0 {
+        return 0;
+    }
+    if nbbw_is_declared(buf, __mind_load_i64(env + at * 24)) == 1 {
+        return env + at * 24;
+    }
+    nbbw_declared(buf, name, env, at)
+}
+
+// 1 iff the word `let` or `mut` stands in front of the name at `lo`.
+pub fn nbbw_is_declared(buf: i64, lo: i64) -> i64 {
+    let mut at: i64 = lo;
+    while nbbw_is_gap(load_byte(buf, at - 1)) == 1 {
+        at = at - 1;
+    }
+    if nbtw_word(buf, 0, at - 3, lo, 7628140, 3) == 1 {
+        return 1;
+    }
+    nbtw_word(buf, 0, at - 3, lo, 7632237, 3)
+}
+
+pub fn nbbw_gap(buf: i64, at: i64) -> i64 {
+    let mut i: i64 = at;
+    while nbbw_is_gap(load_byte(buf, i)) == 1 {
+        i = i + 1;
+    }
+    i
+}
+
+pub fn nbbw_is_gap(c: i64) -> i64 {
+    if c == 32 {
+        return 1;
+    }
+    if c == 10 {
+        return 1;
+    }
+    0
+}

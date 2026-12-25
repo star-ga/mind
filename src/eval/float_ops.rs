@@ -55,7 +55,7 @@ pub(super) fn float_binary(op: BinOp, l: f64, r: f64) -> Result<Value, EvalError
         BinOp::Add => Ok(Value::Float(l + r)),
         BinOp::Sub => Ok(Value::Float(l - r)),
         BinOp::Mul => Ok(Value::Float(l * r)),
-        BinOp::Div | BinOp::Mod if r == 0.0 => Err(EvalError::DivZero),
+        // IEEE 754, as a built image: an infinity or a NaN, no stop.
         BinOp::Div => Ok(Value::Float(l / r)),
         BinOp::Mod => Ok(Value::Float(l % r)),
         BinOp::Lt => truth(l < r),
@@ -70,24 +70,47 @@ pub(super) fn float_binary(op: BinOp, l: f64, r: f64) -> Result<Value, EvalError
 /// The declared width governs a float binding: a float bound at a declared `f32`
 /// (a `let`, a parameter, a return) is the nearest `f32` (round to nearest even),
 /// as the compiled `arith.truncf` gives. `Value::Float` holds an `f64`, so the
-/// value is rounded through `f32` and widened back exactly. Any other value or
-/// declared type is returned unchanged.
+/// value is rounded through `f32` and widened back exactly. The elements of a
+/// declared array of `f32` are rounded the same way. Any other value or declared
+/// type is returned unchanged.
 pub(super) fn declared_f32(ty: &TypeAnn, value: Value) -> Value {
-    // deferred: would also round `a = <f64>` on an `f32` binding (the compiled
-    // path does, `lower.rs::mask_narrow_assign`), stubbed because the evaluator's
-    // reassignment registry holds integer widths only — upgrade path: record
-    // `f32` in `declared_width::NARROW_LOCALS` and round in `narrow_reassign`.
-    let Value::Float(x) = value else {
-        return value;
-    };
+    match value {
+        // The rounding `x as f32` gives in the `Node::As` arm.
+        Value::Float(x) if is_declared_f32(ty) => Value::Float(x as f32 as f64),
+        Value::Tuple(items) => match element_of(ty) {
+            Some(elem) => {
+                let round = |item| declared_f32(&elem, item);
+                Value::Tuple(items.into_iter().map(round).collect())
+            }
+            None => Value::Tuple(items),
+        },
+        other => other,
+    }
+}
+
+/// The element type of a declared array, slice or `array<T>`, also by an alias.
+fn element_of(ty: &TypeAnn) -> Option<TypeAnn> {
     #[cfg(feature = "std-surface")]
     let ty = &super::type_aliases::resolve_active(ty);
-    // The rounding `x as f32` gives in the `Node::As` arm.
-    if super::float_cast_target(ty) == Some(32) {
-        Value::Float(x as f32 as f64)
-    } else {
-        value
+    match ty {
+        TypeAnn::Array { element, .. } | TypeAnn::Slice { element, .. } => {
+            Some((**element).clone())
+        }
+        TypeAnn::Generic { name, args } if name == "array" => args.first().cloned(),
+        _ => None,
     }
+}
+
+/// Is `ty` an `f32`, or an array of them?
+pub(super) fn holds_f32(ty: &TypeAnn) -> bool {
+    is_declared_f32(ty) || element_of(ty).is_some_and(|elem| holds_f32(&elem))
+}
+
+/// Is the declared type `f32`, also by an alias?
+pub(super) fn is_declared_f32(ty: &TypeAnn) -> bool {
+    #[cfg(feature = "std-surface")]
+    let ty = &super::type_aliases::resolve_active(ty);
+    super::float_cast_target(ty) == Some(32)
 }
 
 #[cfg(test)]
@@ -120,7 +143,7 @@ mod tests {
     }
 
     #[test]
-    fn arithmetic_stays_float_and_division_by_zero_is_an_error() {
+    fn arithmetic_stays_float_and_division_by_zero_follows_ieee_754() {
         assert_eq!(
             float_binary(BinOp::Add, 1.5, 2.0).unwrap(),
             Value::Float(3.5)
@@ -129,13 +152,13 @@ mod tests {
             float_binary(BinOp::Mod, 7.0, 4.0).unwrap(),
             Value::Float(3.0)
         );
-        assert!(matches!(
-            float_binary(BinOp::Div, 1.0, 0.0),
-            Err(EvalError::DivZero)
-        ));
+        assert_eq!(
+            float_binary(BinOp::Div, 1.0, 0.0).unwrap(),
+            Value::Float(f64::INFINITY)
+        );
         assert!(matches!(
             float_binary(BinOp::Mod, 1.0, 0.0),
-            Err(EvalError::DivZero)
+            Ok(Value::Float(x)) if x.is_nan()
         ));
     }
 }

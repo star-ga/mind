@@ -18,7 +18,10 @@
 // dump is testdata/lane_keys.txt, and self_host_native_diag_smoke.py compares the two.
 // Id ranges: 16-31 source, type and binop keys, 32-63 string keys (40, 41 and 42 are the renamed string
 // refusals), 64-79 extern keys, 80-95 name keys, 111 a number
-// that is no literal (E1005 of the specification).
+// that is no literal (E1005 of the specification), 119 a `break` or `continue` with no loop round it
+// (E2401), 124 a file that ends in the middle of an item or a bracket with no partner (E1101, E1102, E1103),
+// 133 a call of a name that nothing declares (E2002), of a name that is bound to a value (E2409) or of another
+// value (E1101).
 //
 // The first 8 bytes of the stdin image may also be one of two other magics:
 //   nb_lane_self_magic() ("MINDSLF" and the byte 1): self mode, then the usual v1 or v2 header.
@@ -191,12 +194,24 @@ pub fn nb_lane_key_name(key_id: i64, dst: i64) -> i64 {
         // "lane.source.number"
         return nbk_name(dst, 8462108867959873900, 7092454104263648114, 29285, 0, 18);
     }
+    if key_id == 119 {
+        // "lane.source.loop_exit"
+        return nbk_name(dst, 8462108867959873900, 8101816765088359282, 499985704287, 0, 21);
+    }
+    if key_id == 124 {
+        // "lane.source.syntax"
+        return nbk_name(dst, 8462108867959873900, 8389776691444409202, 30817, 0, 18);
+    }
+    if key_id == 133 {
+        // "lane.call.unknown"
+        return nbk_name(dst, 7809632279758528876, 8606218820622036588, 110, 0, 17);
+    }
     0
 }
 
-// The number of rows, and the id of row i (ids 16-27, 32-42, 64-67, 80, 81, 111).
+// The number of rows, and the id of row i (ids 16-27, 32-42, 64-67, 80, 81, 111, 119, 124, 133).
 pub fn nb_lane_key_count() -> i64 {
-    30
+    33
 }
 
 pub fn nb_lane_key_at(i: i64) -> i64 {
@@ -212,7 +227,16 @@ pub fn nb_lane_key_at(i: i64) -> i64 {
     if i < 29 {
         return 53 + i;
     }
-    82 + i
+    if i == 29 {
+        return 111;
+    }
+    if i == 30 {
+        return 119;
+    }
+    if i == 31 {
+        return 124;
+    }
+    133
 }
 
 // The decimal digits of n (n >= 0) at dst; the count written.

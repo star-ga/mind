@@ -50,6 +50,7 @@
 // Buffer layout: one byte per offset, matching std/aes_gcm.mind.
 // Determinism: pure integer arithmetic, no floats, no clocks, no external calls.
 
+import std.arena;
 import std.aes_gcm;
 
 // tls13_rec_copy — byte copy (private; NOT hkdf's mem_copy, so this file has no
@@ -104,9 +105,11 @@ fn tls13_rec_header(enc_len: i64, out: i64) -> i64 {
 //   [5..5+enc_len)         encrypted_record = ciphertext(content_len+1) || tag(16)
 // Returns the TOTAL record length = 5 + content_len + 1 + 16 = content_len + 22.
 // Zero-length inner padding is emitted (matches the RFC 8448 KAT).
+// A content_len outside 0..=16384 (RFC 8446 §5.1) ends the program.
 // ---------------------------------------------------------------------------
 
 pub fn tls13_record_seal(key_addr: i64, iv_addr: i64, seq: i64, content_addr: i64, content_len: i64, inner_type: i64, out_record_addr: i64) -> i64 {
+    let _ = std_bounds_count(content_len, 16384);
     // TLSInnerPlaintext = content || content_type (no padding).
     let inner_len: i64 = content_len + 1;
     let inner: i64 = __mind_alloc(inner_len);
@@ -123,8 +126,8 @@ pub fn tls13_record_seal(key_addr: i64, iv_addr: i64, seq: i64, content_addr: i6
 
     // AEAD seal: ciphertext at out+5, tag right after the ciphertext.
     aes128_gcm_encrypt(key_addr, nonce, inner, inner_len, out_record_addr, 5, out_record_addr + 5, out_record_addr + 5 + inner_len);
-    __mind_free(nonce);
-    __mind_free(inner);
+    std_wipe_free(nonce, 12);
+    std_wipe_free(inner, inner_len);
     5 + enc_len
 }
 
@@ -163,15 +166,24 @@ pub fn tls13_record_open(key_addr: i64, iv_addr: i64, seq: i64, record_addr: i64
     // Per-record nonce.
     let nonce: i64 = __mind_alloc(12);
     tls13_record_nonce(iv_addr, seq, nonce);
+    let inner: i64 = __mind_alloc(ct_len);
+    let rc: i64 = tls13_rec_open_into(key_addr, nonce, record_addr, ct_len, inner, out_content_addr);
+    // Both scratch buffers are zeroed and released per record, on every path.
+    std_wipe_free(inner, ct_len);
+    std_wipe_free(nonce, 12);
+    rc
+}
 
+// tls13_rec_open_into — AEAD open of the ct_len ciphertext bytes at
+// record_addr + 5 into the caller's scratch `inner`, then the inner-type strip
+// and the copy to out_content. Returns the code of tls13_record_open.
+#[protection]
+fn tls13_rec_open_into(key_addr: i64, nonce: i64, record_addr: i64, ct_len: i64, inner: i64, out_content_addr: i64) -> i64 {
     // AEAD open into a scratch buffer.  AAD = the record's own 5 header bytes.
     // aes128_gcm_decrypt verifies the tag FIRST and zeroes its output + returns
     // 1 on mismatch — no unauthenticated plaintext ever reaches out_content.
-    let inner: i64 = __mind_alloc(ct_len);
     let rc: i64 = aes128_gcm_decrypt(key_addr, nonce, record_addr + 5, ct_len, record_addr, 5, record_addr + 5 + ct_len, inner);
-    __mind_free(nonce);
     if rc != 0 {
-        __mind_free(inner);
         return 0 - 2;
     }
 
@@ -192,15 +204,11 @@ pub fn tls13_record_open(key_addr: i64, iv_addr: i64, seq: i64, record_addr: i64
     if idx < 0 {
         // All-zero inner plaintext: no content type — illegal (§5.4:
         // "unexpected_message" alert territory).  Malformed, not released.
-        __mind_free(inner);
         return 0 - 1;
     }
 
     let inner_type: i64 = __mind_load_i8(inner + idx);
     let content_len: i64 = idx;
     tls13_rec_copy(out_content_addr, inner, content_len);
-    // The scratch buffers are released per record, so a long stream of
-    // records holds no more memory than one record.
-    __mind_free(inner);
     (content_len << 8) | inner_type
 }

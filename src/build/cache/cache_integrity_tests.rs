@@ -15,7 +15,7 @@ fn material() -> CacheKeyMaterial {
     CacheKeyMaterial {
         key: KEY.to_string(),
         input_inventory: CacheInputInventory {
-            key_format: "mindc-cache-v2".to_string(),
+            key_format: super::KEY_FORMAT.to_string(),
             compiler_version: "0.10.2+/mindc|1|2|0.10.2".to_string(),
             edition: 2024,
             target: "Cpu".to_string(),
@@ -52,7 +52,7 @@ fn sidecar_records_the_actual_artifact_and_key_inputs() {
     let (tmp, material) = populated_cache();
     let value: Value =
         serde_json::from_slice(&fs::read(meta_path(tmp.path(), KEY)).unwrap()).unwrap();
-    assert_eq!(value["schema_version"], 1);
+    assert_eq!(value["schema_version"], 2);
     assert_eq!(value["metadata"]["cache_key"], KEY);
     assert_eq!(
         value["metadata"]["input_inventory"]["dependencies"][0],

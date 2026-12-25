@@ -12,6 +12,7 @@ import front_scan;
 import front_lex;
 import front_type;
 import front_item;
+import front_trait;
 
 fn extern_const(st: i64, start: i64, public: i64) -> i64 {
     take_word(st);
@@ -283,6 +284,7 @@ fn method_params(st: i64) -> i64 {
 // The methods of a trait (`form` 0, no body) or of an impl (`form` 1).
 fn methods(st: i64, form: i64) -> i64 {
     let from: i64 = list_begin(st);
+    let seen: i64 = seen_new(st);
     skip_lines(st);
     while peek(st) != 125 {
         let start: i64 = st_pos(st);
@@ -315,6 +317,9 @@ fn methods(st: i64, form: i64) -> i64 {
                 return 0 - 1;
             }
             n = node_to(st, part_method_sig(), start, name, params, result);
+            if end_signature(st, name, seen) < 0 {
+                return 0 - 1;
+            }
         }
         if n < 0 {
             return 0 - 1;

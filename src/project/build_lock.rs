@@ -7,9 +7,12 @@
 //! a held lock lets a later process lock a different inode.
 
 use crate::build::atomic_publish::publish_bytes;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
+
+mod lock_file;
+pub(crate) use lock_file::{BRIEF_WAIT, try_lock_for};
 
 pub(crate) struct ProjectBuildLock {
     _file: File,
@@ -19,16 +22,7 @@ pub(crate) struct ProjectBuildLock {
 impl ProjectBuildLock {
     pub(crate) fn acquire(root: &Path) -> io::Result<Self> {
         fs::create_dir_all(root)?;
-        let path = root.join(".mind-build.lock");
-        crate::build::atomic_publish::clear_link(&path)?;
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(path)?;
-        // Qualified trait call preserves the declared Rust 1.85 MSRV.
-        fs2::FileExt::lock_exclusive(&file)?;
+        let file = lock_file::lock_project(&root.join(".mind-build.lock"))?;
         Ok(Self {
             _file: file,
             root: root.to_path_buf(),
@@ -47,10 +41,16 @@ const TEMPORARY_MANIFEST_MARKER: &str =
 
 /// The temporary `Mind.toml` a standalone build writes for its duration.
 pub fn temporary_manifest(pkg_name: &str, entry: &str) -> String {
+    let (name, entry) = (toml_string(pkg_name), toml_string(entry));
     format!(
-        "{TEMPORARY_MANIFEST_MARKER}[package]\nname = \"{pkg_name}\"\nversion = \"0.1.0\"\n\n\
-         [build]\nentry = \"{entry}\"\n"
+        "{TEMPORARY_MANIFEST_MARKER}[package]\nname = {name}\nversion = \"0.1.0\"\n\n\
+         [build]\nentry = {entry}\n"
     )
+}
+
+/// `text` as one TOML string value, quotes and escapes included.
+pub(crate) fn toml_string(text: &str) -> String {
+    toml::Value::String(text.to_owned()).to_string()
 }
 
 pub(super) fn is_temporary_manifest(path: &Path) -> bool {
@@ -147,7 +147,7 @@ fn edit_path(path: &Path) -> io::Result<PathBuf> {
     let real = path.canonicalize().or_else(|_| std::path::absolute(path))?;
     #[cfg(unix)]
     if let Some(dir) = real.parent().filter(|d| !super::identity::trust_dir_is(d)) {
-        if let Some(why) = super::identity::distrust(&fs::symlink_metadata(dir)?) {
+        if let Some(why) = super::identity::distrust(dir, &fs::symlink_metadata(dir)?) {
             let note = format!("refusing manifest folder {}: it {why}", dir.display());
             return Err(io::Error::other(note));
         }

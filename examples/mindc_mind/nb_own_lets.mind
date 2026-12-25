@@ -1,0 +1,191 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+// A function that makes a `let` of the module its own (tc_let_own.mind) gets the `let` in front
+// of its body, as in the reference parser (src/parser/unit_variants/own_lets.rs): each back end
+// sees a local. The copy is parsed again, so no node has two parents.
+// PART RULE: intrinsics and other parts only.
+
+import std.vec;
+import nb_ast;
+import nb_lex_kinds;
+import nb_parse_let;
+import nb_parse_node;
+import nb_parse_result;
+import nb_value_elem;
+import tc_expr_end;
+import tc_let_own;
+import tc_module_lets;
+import tc_tok_steps;
+
+// Each `let` of the module with the functions items[0..n) that own it.
+pub fn own_lets(toks: Vec, src: i64, items: i64, n: i64) -> i64 {
+    let t: i64 = tok_count(toks);
+    let mut i: i64 = 0;
+    let mut put: i64 = 0;
+    while i < t {
+        put = put + own_let_at(toks, t, i, src, items, n);
+        i = tclo_beside(toks, t, i, src);
+    }
+    put
+}
+
+pub fn own_let_at(toks: Vec, t: i64, i: i64, src: i64, items: i64, n: i64) -> i64 {
+    if tok_kind(toks, i) != tk_kw_let() {
+        return 0;
+    }
+    let _v: i64 = own_let_item(src, own_node(items, n, tok_lo(toks, i), ast_unsupported()), pr_node(parse_let(toks, i, src)));
+    let s: i64 = tcml_let_head(toks, t, i + 1, src);
+    let lo: i64 = tok_lo(toks, s);
+    let hi: i64 = tok_hi(toks, s);
+    if tclo_single(toks, t, 0, src, lo, hi) == 0 {
+        return 0;
+    }
+    if tcml_fns(toks, t, 0, src, i, lo, hi) == 1 {
+        return 0;
+    }
+    let mut f: i64 = 0;
+    let mut put: i64 = 0;
+    while f < t {
+        put = put + own_fn_at(toks, t, f, src, items, n, i, lo, hi);
+        f = tcml_next(toks, t, f, src);
+    }
+    put
+}
+
+// The function at token f gets the `let` at token i when it owns the name src[lo..hi).
+pub fn own_fn_at(toks: Vec, t: i64, f: i64, src: i64, items: i64, n: i64, i: i64, lo: i64, hi: i64) -> i64 {
+    if tcml_is_fn(toks, t, f) == 0 {
+        return 0;
+    }
+    let c: i64 = tcml_body_of(toks, t, f + 2, 0);
+    if c < 0 {
+        return 0;
+    }
+    if tclo_owned(toks, t, c, src, 0 - 1, lo, hi) == 0 {
+        return 0;
+    }
+    own_put(own_node(items, n, tok_lo(toks, f), ast_fn_def()), pr_node(parse_let(toks, i, src)))
+}
+
+// The item of the kind in items[0..n) whose text starts at `at`, or 0.
+pub fn own_node(items: i64, n: i64, at: i64, kind: i64) -> i64 {
+    let mut k: i64 = 0;
+    let mut r: i64 = 0;
+    while k < n {
+        let d: i64 = __mind_load_i64(items + k * 8);
+        if ast_kind(d) == kind {
+            if ast_span_lo(d) == at {
+                r = d;
+            }
+        }
+        k = k + 1;
+    }
+    r
+}
+
+// The `let` in front of the body of the function `d`. The reference copies the value of a
+// literal and takes 0 for another one, and it sorts two of them by name: these two forms have
+// no trace here.
+pub fn own_put(d: i64, one: i64) -> i64 {
+    if d == 0 {
+        return 0;
+    }
+    let body: i64 = __mind_load_i64(d + 40);
+    let old: i64 = ast_child0(body);
+    let n: i64 = ast_aux(body);
+    let mut all: Vec = vec_push(vec_new(), own_first(d, one, old, n));
+    let mut k: i64 = 0;
+    while k < n {
+        all = vec_push(all, __mind_load_i64(old + k * 8));
+        k = k + 1;
+    }
+    __mind_store_i64(body + 24, vec_addr(all));
+    __mind_store_i64(body + 48, vec_len(all));
+    1
+}
+
+pub fn own_first(d: i64, one: i64, old: i64, n: i64) -> i64 {
+    if ast_kind(one) != ast_let() {
+        return ast_new_leaf(ast_unsupported(), 0, 0);
+    }
+    if ast_kind(__mind_load_i64(one + 40)) != ast_int_lit() {
+        return ast_new_leaf(ast_unsupported(), 0, 0);
+    }
+    if n > 0 {
+        // The first statement is such a `let` already: it stands outside of the function.
+        let s: i64 = ast_span_lo(__mind_load_i64(old));
+        if own_outside(s, ast_span_lo(d), ast_span_hi(d)) == 1 {
+            return ast_new_leaf(ast_unsupported(), 0, 0);
+        }
+    }
+    one
+}
+
+pub fn own_outside(s: i64, lo: i64, hi: i64) -> i64 {
+    if s < lo {
+        return 1;
+    }
+    if s >= hi {
+        return 1;
+    }
+    0
+}
+
+// ===== The `let` itself, an item of the module =====
+
+// The item at token pos: it ends behind its value, also with no `;` there.
+pub fn own_let_parse(toks: Vec, pos: i64, src: i64) -> ParseResult {
+    let n: i64 = tok_count(toks);
+    let e: i64 = tcx_expr_end(toks, n, tc_sf_find_kind(toks, n, pos, tk_eq()) + 1, src, 0);
+    let end: i64 = e + tcx_at(toks, n, e, tk_semi());
+    if end >= n {
+        return pr_new(n - 1, ast_new_leaf(ast_unsupported(), tok_lo(toks, pos), tok_hi(toks, n - 1)));
+    }
+    pr_new(end, ast_new_leaf(ast_unsupported(), tok_lo(toks, pos), tok_hi(toks, end - 1)))
+}
+
+// The item of a `let` is a node that no back end takes. Its word 5 is 1 when the value is a plain
+// number, which stands in word 3, and 2 for each other `let`.
+pub fn own_let_item(src: i64, item: i64, one: i64) -> i64 {
+    if item == 0 {
+        return 0;
+    }
+    __mind_store_i64(item + 40, 2);
+    if ast_kind(one) != ast_let() {
+        return 0;
+    }
+    let v: i64 = ast_child2(one);
+    if ast_child1(one) != 0 {
+        return 0;
+    }
+    if ast_kind(v) != ast_int_lit() {
+        return 0;
+    }
+    __mind_store_i64(item + 24, vw_lit_value(src, v));
+    __mind_store_i64(item + 40, 1);
+    1
+}
+
+// 0 iff the item is a `let` whose value the trace writer does not know.
+pub fn own_let_value_known(item: i64) -> i64 {
+    if ast_kind(item) != ast_unsupported() {
+        return 1;
+    }
+    if ast_child2(item) == 2 {
+        return 0;
+    }
+    1
+}
+
+// The value that the placeholder of an item has: 0 for each one but a `let`.
+pub fn own_let_value(item: i64) -> i64 {
+    if ast_kind(item) != ast_unsupported() {
+        return 0;
+    }
+    if ast_child2(item) != 1 {
+        return 0;
+    }
+    ast_child0(item)
+}

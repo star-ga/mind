@@ -132,6 +132,23 @@ pub fn profile_name(release: bool) -> &'static str {
     if release { "release" } else { "debug" }
 }
 
+/// Is `file` below a nested folder of `root` named `target`? Earlier releases read no such folder,
+/// so a module there is known by its full path only: its file name makes no name ambiguous.
+pub(super) fn below_target(file: &Path, root: &Path) -> bool {
+    let dir = file.strip_prefix(root).ok().and_then(Path::parent);
+    dir.is_some_and(|dir| dir.iter().any(|part| part == "target"))
+}
+
+/// The file name that the module of `key` is also known by: none below a nested `target` folder.
+/// A key with a whole path is of a file outside of each source root. A link brought it in, so its
+/// folders say nothing.
+pub(super) fn bare_name(key: &str) -> Option<&str> {
+    let linked = key.contains(['/', '\\']);
+    let mut parts = key.rsplit('.');
+    let last = parts.next()?;
+    (linked || !parts.any(|part| part == "target")).then_some(last)
+}
+
 /// Module an import path links. Exact key, then the `crate.` key, then (only
 /// for one segment) `unique_stem`. A longer path that is not itself a module
 /// uses the longest prefix that is a module, so an item path links the module

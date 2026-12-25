@@ -42,10 +42,10 @@
 // Raw addresses: an address from vec_addr, or from any other function that
 // gives the address of a buffer, is valid only until the next operation that
 // can grow or free that buffer. vec_push grows a Vec in place (same handle)
-// and frees the old buffer after the copy. The string and map push functions
-// return a new header for each call; their growth takes a new buffer and
-// copies, and never frees or reallocs the old buffer, which an older header
-// can still reach (the old buffer stays allocated: a known limit). No
+// and frees the old buffer after the copy. The string push functions and
+// map_insert change their record in place too (same handle); their growth
+// takes a new buffer and copies, and does not free the old one, which a record
+// made by hand from its address can still read (a known limit). No
 // compiler check marks a kept raw address yet: this rule is the only guard.
 
 #if defined(__linux__) && !defined(_GNU_SOURCE)
@@ -181,27 +181,20 @@ static int mind_open_rdonly_win(const char *p) { int fd = -1; return _sopen_s(&f
 //
 //   mind: assertion failed at source span 41..58: x must be 2
 //
-// then aborts the process via the same `abort()` path the region / GenRef
-// runtime already uses on its own unrecoverable invariants — a single
-// deterministic SIGABRT, identical across CPU/ARM. The line carries only
+// then ends the process with exit status 77, the defined stop, the same number
+// as MIND_OOB_EXIT_CODE below: no signal, no atexit handler, no stdio flush.
+// `unwrap()` on `None` or `Err` ends here too. The line carries only
 // compile-time constants and the literal's bytes (no pointer bits, no float, no
 // clock, no locale), through the same raw unbuffered fd write as `print_bytes`.
 // `msg` is the address of the message's 3-field String record
 // `{addr, len, cap}`, or 0 when the assert has no message. Declared
 // `(i64, i64, i64) -> i64` to match the auto-generated extern signature; it
 // never returns.
-static int mind_assert_fmt_i64(char *out, int64_t value) {
-    char digits[20];
-    int n = 0;
-    int len = 0;
-    uint64_t mag = (value < 0) ? (~(uint64_t)value + 1ULL) : (uint64_t)value;
-    do {
-        digits[n++] = (char)('0' + (int)(mag % 10ULL));
-        mag /= 10ULL;
-    } while (mag != 0 && n < (int)sizeof(digits));
-    if (value < 0) out[len++] = '-';
-    while (n > 0) out[len++] = digits[--n];
-    return len;
+static int mind_decimal(char *out, uint64_t mag, int negative);  // the body stands at printI64
+
+static int mind_decimal_i64(char *out, int64_t value) {
+    // Two's-complement-safe negation for INT64_MIN.
+    return mind_decimal(out, value < 0 ? ~(uint64_t)value + 1ULL : (uint64_t)value, value < 0);
 }
 
 MIND_EXPORT int64_t __mind_assert_fail(int64_t msg, int64_t span_start, int64_t span_end) {
@@ -209,10 +202,10 @@ MIND_EXPORT int64_t __mind_assert_fail(int64_t msg, int64_t span_start, int64_t 
     char line[sizeof(head) + 48];
     int len = (int)sizeof(head) - 1;
     memcpy(line, head, (size_t)len);
-    len += mind_assert_fmt_i64(line + len, span_start);
+    len += mind_decimal_i64(line + len, span_start);
     line[len++] = '.';
     line[len++] = '.';
-    len += mind_assert_fmt_i64(line + len, span_end);
+    len += mind_decimal_i64(line + len, span_end);
     MIND_WRITE(2, line, (size_t)len);
     if (msg != 0) {
         const int64_t *rec = (const int64_t *)(intptr_t)msg;
@@ -224,8 +217,8 @@ MIND_EXPORT int64_t __mind_assert_fail(int64_t msg, int64_t span_start, int64_t 
         }
     }
     MIND_WRITE(2, "\n", 1);
-    abort();
-    return 0; /* unreachable — abort() does not return */
+    _Exit(77);
+    return 0; /* unreachable: _Exit() does not return */
 }
 
 // ARRAY_OOB_CONTRACT=DETERMINISTIC_BOUNDS_TRAP (see docs/ARRAY_SEMANTICS.md).
@@ -277,36 +270,7 @@ MIND_EXPORT int64_t __mind_oob_check(int64_t idx, int64_t len) {
     return idx;
 }
 
-MIND_EXPORT int64_t __mind_alloc(int64_t bytes) {
-    if (bytes <= 0) return 0;
-    void *p = malloc((size_t)bytes);
-    return (int64_t)(uintptr_t)p;
-}
-
-// __mind_calloc — a ZEROED n-byte heap buffer (the `bytes[N].zero()` surface).
-// Deterministic: the contents are all-zero on every host/run.
-MIND_EXPORT int64_t __mind_calloc(int64_t bytes) {
-    if (bytes <= 0) return 0;
-    void *p = calloc(1, (size_t)bytes);
-    return (int64_t)(uintptr_t)p;
-}
-
-MIND_EXPORT int64_t __mind_realloc(int64_t addr, int64_t new_bytes) {
-    if (new_bytes <= 0) {
-        if (addr == 0 && new_bytes == 0) return __mind_alloc(24);
-        if (addr != 0 && new_bytes == 0) free((void *)(uintptr_t)addr);
-        return 0;
-    }
-    void *p = realloc((void *)(uintptr_t)addr, (size_t)new_bytes);
-    return (int64_t)(uintptr_t)p;
-}
-
-MIND_EXPORT int64_t __mind_free(int64_t addr) {
-    free((void *)(uintptr_t)addr);
-    return 0;
-}
-
-// The allocation trap and the record checks of the callers below.
+// The allocators, the allocation trap and the record checks of the callers below.
 #include "mind_alloc_guard.h"
 
 // __mind_now_ns — wall-clock nanoseconds since the Unix epoch (CLOCK_REALTIME).
@@ -340,8 +304,8 @@ MIND_EXPORT int64_t __mind_now_ns(int64_t _unused) {
 
 // __mind_argc() / __mind_argv(i) — the process argument vector (native contract
 // rows 10, 11). The start-up hook stores argc and argv in two runtime-private
-// globals before main runs. __mind_argv(i) reads argv[i] with no bounds check,
-// as the native row does: argv[argc] is the NULL terminator, then envp follows.
+// globals before main runs. __mind_argv(i) with i below 0 or above argc ends the program
+// with the bounds trap, as the native row does; argv[argc] is the 0 at the end of the list.
 // A C library that passes no arguments to constructors aborts with a message.
 static int64_t mind_argc_slot = 0;
 static const int64_t *mind_argv_slot = 0;
@@ -349,8 +313,7 @@ static const int64_t *mind_argv_slot = 0;
 static void mind_args_capture(void) { mind_argc_slot = __argc; mind_argv_slot = (const int64_t *)(void *)__argv; }
 #  define MIND_ARGS_READY() mind_args_capture()
 #elif defined(__GLIBC__) || defined(__APPLE__)
-__attribute__((constructor)) static void mind_args_capture(int argc, char **argv, char **envp) {
-    (void)envp;
+__attribute__((constructor)) static void mind_args_capture(int argc, char **argv) {
     mind_argc_slot = argc;
     mind_argv_slot = (const int64_t *)(void *)argv;
 }
@@ -359,7 +322,7 @@ __attribute__((constructor)) static void mind_args_capture(int argc, char **argv
 #  define MIND_ARGS_READY() (fputs("__mind_argc/__mind_argv: this C library gives constructors no argc/argv\n", stderr), abort())
 #endif
 MIND_EXPORT int64_t __mind_argc(void) { MIND_ARGS_READY(); return mind_argc_slot; }
-MIND_EXPORT int64_t __mind_argv(int64_t i) { MIND_ARGS_READY(); return mind_argv_slot ? mind_argv_slot[i] : 0; }
+MIND_EXPORT int64_t __mind_argv(int64_t i) { MIND_ARGS_READY(); if (i < 0 || i > mind_argc_slot) __mind_oob_trap(); return mind_argv_slot[i]; }
 
 MIND_EXPORT int64_t __mind_load_i64(int64_t addr) {
     int64_t val;
@@ -606,33 +569,36 @@ MIND_EXPORT_WEAK int64_t print_bytes(int64_t buf_addr, int64_t count) {
     return __mind_write(1, buf_addr, count, -1);
 }
 
-// printI64 / printNewline — MLIR executable-print helpers (#306).
-// `mindc` lowers scalar `print(x)` outputs to `func.call @printI64(%x)`
-// followed by `func.call @printNewline()` and emits both as `func.func
-// private` (external) declarations — see
-// src/eval/mlir_export.rs::emit_executable_prints / emit_executable_helpers.
-// The definitions must live in this statically-linked runtime-support shim:
-// without them the keystone self-host link fails with an undefined reference
-// to `printI64`, and `mindc build --emit=cdylib` falls back to a launcher
-// stub instead of a real ELF cdylib (the #306 keystone real-ELF blocker).
-// Output goes through the same raw fd-1 write as `print_bytes` so the two
-// print surfaces share one unbuffered, deterministic path (no stdio buffer
-// interleave, no locale dependence — required for byte-identical bootstrap).
-MIND_EXPORT void printI64(int64_t value) {
-    // Decimal-format into a fixed buffer (max i64 = 20 digits + sign), then
-    // emit in a single write. Two's-complement-safe negation for INT64_MIN.
-    char digits[20];
-    int n = 0;
-    uint64_t mag = (value < 0) ? (~(uint64_t)value + 1ULL) : (uint64_t)value;
+// printI64 / printU64 / printNewline — MLIR executable-print helpers (#306).
+// `mindc` lowers a scalar `print(x)` to `func.call @printI64(%x)` (`printU64`
+// for a `u64`) and `func.call @printNewline()`, external declarations — see
+// src/eval/lower.rs and src/eval/mlir_export.rs::emit_executable_prints.
+// This statically-linked shim must define them: without them the keystone
+// self-host link fails, and `mindc build --emit=cdylib` falls back to a stub.
+// Output goes through the same raw fd-1 write as `print_bytes`: one unbuffered,
+// deterministic path (no stdio buffer interleave, no locale dependence).
+static MIND_OUT_OF_LINE int mind_decimal(char *out, uint64_t mag, int negative) {
+    char digits[20];  // 2^64 - 1 has 20 digits
+    char *at = digits + sizeof digits;
     do {
-        digits[n++] = (char)('0' + (int)(mag % 10ULL));
+        *--at = (char)('0' + (int)(mag % 10ULL));
         mag /= 10ULL;
-    } while (mag != 0 && n < (int)sizeof(digits));
+    } while (mag != 0);
+    if (negative) *out++ = '-';
+    size_t n = (size_t)(digits + sizeof digits - at);
+    memcpy(out, at, n);
+    return (int)n + (negative != 0);
+}
+
+// The sign and 20 digits go out in one write.
+MIND_EXPORT void printI64(int64_t value) {
     char out[24];
-    int len = 0;
-    if (value < 0) out[len++] = '-';
-    while (n > 0) out[len++] = digits[--n];
-    MIND_WRITE(1, out, (size_t)len);
+    MIND_WRITE(1, out, (size_t)mind_decimal_i64(out, value));
+}
+
+MIND_EXPORT void printU64(uint64_t value) {
+    char out[24];
+    MIND_WRITE(1, out, (size_t)mind_decimal(out, value, 0));
 }
 
 MIND_EXPORT void printNewline(void) {
@@ -669,11 +635,13 @@ MIND_EXPORT_WEAK int64_t vec_addr(int64_t v) {
 }
 
 MIND_EXPORT_WEAK int64_t vec_get(int64_t v, int64_t i) {
+    mind_check_index(i, __mind_load_i64(v + 8));
     int64_t base = __mind_load_i64(v);
     return __mind_load_i64(base + i * 8);
 }
 
 MIND_EXPORT_WEAK int64_t vec_set(int64_t v, int64_t i, int64_t value) {
+    mind_check_index(i, __mind_load_i64(v + 8));
     int64_t base = __mind_load_i64(v);
     return __mind_store_i64(base + i * 8, value);
 }
@@ -694,23 +662,20 @@ MIND_EXPORT_WEAK int64_t vec_push(int64_t v, int64_t value) {
     int64_t len  = __mind_load_i64(v + 8);
     int64_t cap  = __mind_load_i64(v + 16);
     int64_t base = __mind_load_i64(v);
-    mind_check_len_cap(len, cap);
+    mind_check_record(base, len, cap);
+    mind_check_slots(cap);
 
     if (len >= cap) {
         int64_t new_cap = mind_grow_cap(cap);
         int64_t new_base = mind_alloc_checked(new_cap * 8);
-        if (cap > 0 && base != 0) {
-            memcpy((void *)(uintptr_t)new_base,
-                   (void *)(uintptr_t)base,
-                   (size_t)(len * 8));
+        if (cap > 0) {
+            memcpy((void *)(uintptr_t)new_base, (void *)(uintptr_t)base, (size_t)(len * 8));
             mind_region_retarget(base, new_base);
             __mind_free(base);
         }
         __mind_store_i64(v,      new_base);
         __mind_store_i64(v + 16, new_cap);
         base = new_base;
-    } else if (base == 0) {
-        __mind_alloc_trap();
     }
 
     __mind_store_i64(base + len * 8, value);
@@ -722,6 +687,7 @@ MIND_EXPORT_WEAK int64_t vec_push(int64_t v, int64_t value) {
 // vec clamps to 0 (mandatory: never underflow len or OOB-read at index -1).
 // Mutates the length in place; the Vec handle is stable (no rebind).
 MIND_EXPORT_WEAK int64_t vec_pop(int64_t v) {
+    mind_check_view(v);
     int64_t len = __mind_load_i64(v + 8);
     if (len <= 0) {
         return 0;
@@ -737,6 +703,7 @@ MIND_EXPORT_WEAK int64_t vec_pop(int64_t v) {
 // guard). The forward ASCENDING shift order is load-bearing: it yields an
 // identical store trace on every run. The Vec handle is stable (no rebind).
 MIND_EXPORT_WEAK int64_t vec_remove(int64_t v, int64_t i) {
+    mind_check_view(v);
     int64_t len = __mind_load_i64(v + 8);
     if (i < 0 || i >= len) {
         return 0;
@@ -752,18 +719,12 @@ MIND_EXPORT_WEAK int64_t vec_remove(int64_t v, int64_t i) {
 
 // vec_zeroed — allocate a backing store of `n` zeroed i64 elements and
 // return its i64 base address (issue #204). Mirrors std/vec.mind's pure-MIND
-// definition: `__mind_alloc` hands back uninitialised memory, so this clears
-// it with a deterministic forward fill. A non-positive `n` allocates nothing
-// and returns 0 (the __mind_alloc contract). Read back with
-// __mind_load_i64(base + i * 8).
+// definition: `__mind_alloc` gives zeroed memory. A non-positive `n` allocates
+// nothing and returns 0. Read back with __mind_load_i64(base + i * 8).
 MIND_EXPORT int64_t __mind_vec_zeroed(int64_t n) {
     if (n <= 0) return 0;
     if (n > INT64_MAX / 8) __mind_alloc_trap();
-    int64_t base = mind_alloc_checked(n * 8);
-    for (int64_t i = 0; i < n; i++) {
-        __mind_store_i64(base + i * 8, 0);
-    }
-    return base;
+    return mind_alloc_checked(n * 8);
 }
 
 // ---------------------------------------------------------------------------
@@ -808,77 +769,69 @@ MIND_EXPORT_WEAK int64_t map_vals_addr(int64_t m) {
     return __mind_load_i64(m + 8);
 }
 
-// map_key_at — key at logical index i (no bounds check).
+// map_key_at — key at logical index i (outside 0..len: the bounds trap).
 MIND_EXPORT_WEAK int64_t map_key_at(int64_t m, int64_t i) {
+    mind_check_index(i, __mind_load_i64(m + 16));
     int64_t keys = __mind_load_i64(m);
     return __mind_load_i64(keys + i * 8);
 }
 
-// map_value_at — value at logical index i (no bounds check).
+// map_value_at — value at logical index i (outside 0..len: the bounds trap).
 MIND_EXPORT_WEAK int64_t map_value_at(int64_t m, int64_t i) {
+    mind_check_index(i, __mind_load_i64(m + 16));
     int64_t vals = __mind_load_i64(m + 8);
     return __mind_load_i64(vals + i * 8);
 }
 
-// map_insert — append (key, value) at the tail.
-//
-// Non-mutating ABI: allocates a fresh 4-field Map heap record on every call
-// (matches std/map.mind's non-mutating `map_insert` semantics — each call
-// returns a new Map handle).  The backing stores are either reused (when
-// len < cap) or replaced by new stores and copied (when len == cap, doubling
-// policy). The old stores are never freed: an older header can still reach
-// them, so they stay allocated (a known limit).
-// Growth: cap 0 → 4, then doubles.
+// map_insert — the value of `key` in the record `m` is `value` from now on;
+// returns `m`, so every name of the record sees the change. When the key is
+// there, the pair gets the new value and keeps its place; else the pair goes
+// behind the last one. Keys compare as i64 values (two string keys are one key
+// only when they are one record). The search is linear, as in map_get.
+// Growth: cap 0 → 4, then doubles. The old stores are not freed (a known limit).
 MIND_EXPORT_WEAK int64_t map_insert(int64_t m, int64_t key, int64_t value) {
-    int64_t keys_addr = __mind_load_i64(m);
-    int64_t vals_addr = __mind_load_i64(m + 8);
-    int64_t len       = __mind_load_i64(m + 16);
-    int64_t cap       = __mind_load_i64(m + 24);
+    int64_t keys = __mind_load_i64(m);
+    int64_t vals = __mind_load_i64(m + 8);
+    int64_t len  = __mind_load_i64(m + 16);
+    int64_t cap  = __mind_load_i64(m + 24);
 
-    mind_check_len_cap(len, cap);
+    mind_check_map(m);
+    mind_check_slots(cap);
 
-    int64_t new_cap;
-    int64_t new_keys;
-    int64_t new_vals;
-
-    if (len < cap) {
-        // Still room in the existing backing stores — reuse them.
-        if (keys_addr == 0 || vals_addr == 0) __mind_alloc_trap();
-        new_cap  = cap;
-        new_keys = keys_addr;
-        new_vals = vals_addr;
-    } else {
-        // Grow: allocate fresh backing stores and copy existing entries.
-        new_cap  = mind_grow_cap(cap);
-        new_keys = mind_alloc_checked(new_cap * 8);
-        new_vals = mind_alloc_checked(new_cap * 8);
-        if (len > 0 && keys_addr != 0) {
-            memcpy((void *)(uintptr_t)new_keys,
-                   (void *)(uintptr_t)keys_addr,
-                   (size_t)(len * 8));
-            memcpy((void *)(uintptr_t)new_vals,
-                   (void *)(uintptr_t)vals_addr,
-                   (size_t)(len * 8));
+    int64_t new_cap = (len == cap) ? mind_grow_cap(cap) : cap;
+    // A grown array that no address space holds (2^47 bytes): the allocation
+    // trap, before the search reads a record of that length.
+    if (new_cap != cap && new_cap > ((int64_t)1 << 44)) __mind_alloc_trap();
+    for (int64_t i = 0; i < len; i++) {
+        if (__mind_load_i64(keys + i * 8) == key) {
+            __mind_store_i64(vals + i * 8, value);
+            return m;
         }
     }
-
-    // Append the new entry.
-    __mind_store_i64(new_keys + len * 8, key);
-    __mind_store_i64(new_vals + len * 8, value);
-
-    // Allocate a fresh Map header and populate it.
-    int64_t rec = mind_alloc_checked(32);
-    __mind_store_i64(rec,      new_keys);
-    __mind_store_i64(rec + 8,  new_vals);
-    __mind_store_i64(rec + 16, len + 1);
-    __mind_store_i64(rec + 24, new_cap);
-    return rec;
+    if (new_cap != cap) {
+        int64_t new_keys = mind_alloc_checked(new_cap * 8);
+        int64_t new_vals = mind_alloc_checked(new_cap * 8);
+        if (len > 0) {
+            memcpy((void *)(uintptr_t)new_keys, (void *)(uintptr_t)keys, (size_t)(len * 8));
+            memcpy((void *)(uintptr_t)new_vals, (void *)(uintptr_t)vals, (size_t)(len * 8));
+        }
+        keys = new_keys;
+        vals = new_vals;
+        __mind_store_i64(m,      keys);
+        __mind_store_i64(m + 8,  vals);
+        __mind_store_i64(m + 24, new_cap);
+    }
+    __mind_store_i64(keys + len * 8, key);
+    __mind_store_i64(vals + len * 8, value);
+    __mind_store_i64(m + 16, len + 1);
+    return m;
 }
 
 // map_get — first value whose key == `key` (i64 identity), or 0 if absent.
 // Linear scan over insertion order (deterministic). For STRING keys use
 // map_get_str: an i64 == on two String handles compares pointers, not contents.
 MIND_EXPORT_WEAK int64_t map_get(int64_t m, int64_t key) {
+    mind_check_map(m);
     int64_t keys = __mind_load_i64(m);
     int64_t vals = __mind_load_i64(m + 8);
     int64_t len  = __mind_load_i64(m + 16);
@@ -892,6 +845,7 @@ MIND_EXPORT_WEAK int64_t map_get(int64_t m, int64_t key) {
 
 // map_contains_key — 1 if some key == `key` (i64 identity), else 0.
 MIND_EXPORT_WEAK int64_t map_contains_key(int64_t m, int64_t key) {
+    mind_check_map(m);
     int64_t keys = __mind_load_i64(m);
     int64_t len  = __mind_load_i64(m + 16);
     for (int64_t i = 0; i < len; i++) {
@@ -906,24 +860,49 @@ MIND_EXPORT_WEAK int64_t map_contains_key(int64_t m, int64_t key) {
 // heap record {addr@0, len@8, cap@16} passed by handle, so the handle points at
 // that record. Reads len/addr directly and compares bytes — the correct
 // equality for string keys (distinct allocations of equal content must match).
+// The null handle 0 is equal only to itself; no record is read through a value
+// of the first page.
 static int64_t map_str_key_eq(int64_t a, int64_t b) {
+    if (a == b) {
+        return 1;
+    }
+    if (a < 4096 || b < 4096) {
+        return 0;
+    }
     int64_t alen = __mind_load_i64(a + 8);
     int64_t blen = __mind_load_i64(b + 8);
     if (alen != blen) {
         return 0;
     }
+    if (alen <= 0) return 1;
     int64_t aaddr = __mind_load_i64(a);
     int64_t baddr = __mind_load_i64(b);
-    return memcmp((const void *)(uintptr_t)aaddr,
-                  (const void *)(uintptr_t)baddr,
-                  (size_t)alen) == 0
-               ? 1
-               : 0;
+    return memcmp((const void *)(uintptr_t)aaddr, (const void *)(uintptr_t)baddr, (size_t)alen) == 0;
+}
+
+// map_insert_str — map_insert for string keys: a pair whose key has the same
+// bytes as `key` gets the new value and keeps its place and its key; else the
+// pair goes behind the last one. A set or map of strings writes with this.
+MIND_EXPORT_WEAK int64_t map_insert_str(int64_t m, int64_t key, int64_t value) {
+    mind_check_map(m);
+    mind_check_slots(__mind_load_i64(m + 24));
+    int64_t keys = __mind_load_i64(m);
+    int64_t vals = __mind_load_i64(m + 8);
+    int64_t len  = __mind_load_i64(m + 16);
+
+    for (int64_t i = 0; i < len; i++) {
+        if (map_str_key_eq(__mind_load_i64(keys + i * 8), key)) {
+            __mind_store_i64(vals + i * 8, value);
+            return m;
+        }
+    }
+    return map_insert(m, key, value);
 }
 
 // map_get_str — value for the first key whose String CONTENTS equal `key`'s
 // (content equality, not handle identity), or 0 if absent. For map<string,_>.
 MIND_EXPORT_WEAK int64_t map_get_str(int64_t m, int64_t key) {
+    mind_check_map(m);
     int64_t keys = __mind_load_i64(m);
     int64_t vals = __mind_load_i64(m + 8);
     int64_t len  = __mind_load_i64(m + 16);
@@ -937,6 +916,7 @@ MIND_EXPORT_WEAK int64_t map_get_str(int64_t m, int64_t key) {
 
 // map_contains_key_str — 1 if some key's String CONTENTS equal `key`'s, else 0.
 MIND_EXPORT_WEAK int64_t map_contains_key_str(int64_t m, int64_t key) {
+    mind_check_map(m);
     int64_t keys = __mind_load_i64(m);
     int64_t len  = __mind_load_i64(m + 16);
     for (int64_t i = 0; i < len; i++) {
@@ -950,9 +930,9 @@ MIND_EXPORT_WEAK int64_t map_contains_key_str(int64_t m, int64_t key) {
 // map_keys_vec — shared helper: collect every key into a fresh std.vec in
 // INSERTION order. std/map.mind is an insertion-ordered linear table (not a
 // hash), so this order is deterministic by construction — load-bearing for
-// evidence determinism. Key handles are aliased as-is (std.string is
-// non-mutating); no dedup (an inherited Map property). Empty map -> empty vec.
+// evidence determinism. Key handles are aliased as-is. Empty map -> empty vec.
 static int64_t map_keys_vec(int64_t m) {
+    mind_check_map(m);
     int64_t keys = __mind_load_i64(m);
     int64_t len  = __mind_load_i64(m + 16);
     int64_t out  = vec_new();
@@ -1006,15 +986,11 @@ MIND_EXPORT_WEAK int64_t string_addr(int64_t s) {
     return __mind_load_i64(s);
 }
 
-// string_get_byte — single byte read (lower 8 bits, no bounds check).
-// Uses an honest 1-byte __mind_load_i8 load (task #306 call-site migration):
-// a masked 8-byte load over-reads up to 7 bytes past an unpadded string
-// literal buffer (lower.rs __mind_alloc(n), cap=n) — safe only if the
-// compiler narrows the masked load, i.e. optimizer-dependent. The 1-byte
-// read never reads past the byte that it names and matches the pure-MIND std.string
-// twin (std/string.mind string_get_byte), removing the C/twin drift.
-// string_to_utf8_bytes is the first C caller to walk [0..len) through this.
+// string_get_byte — single byte read (outside 0..len: the bounds trap). The load
+// is 1 byte wide (task #306), so it never reads past the byte that it names, and
+// it matches the pure-MIND std.string twin (std/string.mind string_get_byte).
 MIND_EXPORT_WEAK int64_t string_get_byte(int64_t s, int64_t i) {
+    mind_check_index(i, __mind_load_i64(s + 8));
     int64_t base = __mind_load_i64(s);
     return __mind_load_i8(base + i);
 }
@@ -1084,7 +1060,7 @@ MIND_EXPORT_WEAK int64_t string_contains(int64_t haystack, int64_t needle) {
     int64_t naddr = __mind_load_i64(needle);
     const unsigned char *hp = (const unsigned char *)(uintptr_t)haddr;
     const unsigned char *np = (const unsigned char *)(uintptr_t)naddr;
-    for (int64_t i = 0; i + nlen <= hlen; i++) {
+    for (int64_t i = 0; i <= hlen - nlen; i++) {
         if (memcmp(hp + i, np, (size_t)nlen) == 0) {
             return 1;
         }
@@ -1092,11 +1068,18 @@ MIND_EXPORT_WEAK int64_t string_contains(int64_t haystack, int64_t needle) {
     return 0;
 }
 
-// string_slice — byte-indexed zero-copy view of [start, end). Clamps start<0
-// to 0 and end>len to len; an empty or reversed range (end<=start), or a start
-// at/after the end, returns an empty String (string_new(), addr 0). cap MUST be
-// 0 so a later append allocates instead of clobbering the parent's live buffer
-// (see std/string.mind slice-cap hazard). No allocation on the happy path.
+// mind_string_copy(base, n) — a new record over a copy of the n bytes at
+// `base`, with cap 0 as the slice functions promise: a push then copies.
+static int64_t mind_string_copy(int64_t base, int64_t n) {
+    int64_t buf = mind_alloc_checked(n);
+    memcpy((void *)(uintptr_t)buf, (const void *)(uintptr_t)base, (size_t)n);
+    return mind_string_set(mind_alloc_checked(24), buf, n, 0);
+}
+
+// string_slice — a copy of the bytes in [start, end). Clamps start<0 to 0 and
+// end>len to len; an empty or reversed range (end<=start), or a start at/after
+// the end, returns an empty String (string_new(), addr 0). A later change of
+// `s` does not change the slice, and the other way round.
 MIND_EXPORT_WEAK int64_t string_slice(int64_t s, int64_t start, int64_t end) {
     int64_t len = __mind_load_i64(s + 8);
     if (start < 0) start = 0;
@@ -1104,45 +1087,27 @@ MIND_EXPORT_WEAK int64_t string_slice(int64_t s, int64_t start, int64_t end) {
     if (end <= start || start >= len) {
         return string_new();
     }
-    int64_t base = __mind_load_i64(s);
-    int64_t rec = mind_alloc_checked(24);
-    __mind_store_i64(rec, base + start);
-    __mind_store_i64(rec + 8, end - start);
-    __mind_store_i64(rec + 16, 0);
-    return rec;
+    return mind_string_copy(__mind_load_i64(s) + start, end - start);
 }
 
-// string_slice_from — zero-copy view with cap=0 so subsequent appends allocate.
+// string_slice_from — a copy of the bytes from `start` on (see string_slice).
 MIND_EXPORT_WEAK int64_t string_slice_from(int64_t s, int64_t start) {
-    int64_t len = __mind_load_i64(s + 8);
-    if (start >= len) {
-        return string_new();
-    }
-    int64_t base = __mind_load_i64(s);
-    int64_t rec = mind_alloc_checked(24);
-    if (start < 0) {
-        __mind_store_i64(rec, base);
-        __mind_store_i64(rec + 8, len);
-        __mind_store_i64(rec + 16, 0);
-        return rec;
-    }
-    __mind_store_i64(rec, base + start);
-    __mind_store_i64(rec + 8, len - start);
-    __mind_store_i64(rec + 16, 0);
-    return rec;
+    return string_slice(s, start, INT64_MAX);
 }
 
-// string_push_str — append src bytes to dst, returning a fresh String header.
+// string_push_str — append the bytes of src to the record dst; returns dst.
+// Two records that cannot be real, or whose lengths have no i64 sum, are the
+// bounds trap. A buffer whose 7 pad bytes have no i64 size is out of memory.
 MIND_EXPORT_WEAK int64_t string_push_str(int64_t dst, int64_t src) {
     int64_t dst_addr = __mind_load_i64(dst);
     int64_t dst_len  = __mind_load_i64(dst + 8);
     int64_t dst_cap  = __mind_load_i64(dst + 16);
     int64_t src_addr = __mind_load_i64(src);
     int64_t src_len  = __mind_load_i64(src + 8);
-    if (dst_len < 0 || dst_cap < 0 || src_len < 0 || (dst_cap > 0 && dst_len > dst_cap)) {
-        __mind_alloc_trap();
-    }
-    if (src_len > INT64_MAX - 7 - dst_len) __mind_alloc_trap();
+    if (dst_len < 0 || dst_cap < 0 || src_len < 0 || (dst_cap > 0 && dst_len > dst_cap)) __mind_oob_trap();
+    if (dst_addr == 0 && (dst_len > 0 || dst_cap > 0)) __mind_oob_trap();
+    if (src_addr == 0 && src_len > 0) __mind_oob_trap();
+    if (src_len > INT64_MAX - dst_len) __mind_oob_trap();
     int64_t needed = dst_len + src_len;
 
     int64_t new_cap;
@@ -1155,33 +1120,19 @@ MIND_EXPORT_WEAK int64_t string_push_str(int64_t dst, int64_t src) {
         }
     }
 
-    int64_t new_addr;
-    if (new_cap == dst_cap) {
-        new_addr = dst_addr;
-    } else {
-        new_addr = mind_alloc_checked(new_cap + 7);
-        if (dst_len > 0 && dst_addr != 0) {
-            memcpy((void *)(uintptr_t)new_addr,
-                   (const void *)(uintptr_t)dst_addr,
-                   (size_t)dst_len);
-        }
+    int64_t new_addr = dst_addr;
+    if (new_cap != dst_cap) {
+        if (new_cap > INT64_MAX - 7) __mind_alloc_trap();
+        new_addr = mind_string_grow(dst, new_cap, 7);
     }
-    if (src_len > 0 && src_addr != 0) {
-        if (new_addr == 0) __mind_alloc_trap();
-        memcpy((void *)(uintptr_t)(new_addr + dst_len),
-               (const void *)(uintptr_t)src_addr,
-               (size_t)src_len);
+    if (src_len > 0) {
+        memcpy((void *)(uintptr_t)(new_addr + dst_len), (const void *)(uintptr_t)src_addr, (size_t)src_len);
     }
-
-    int64_t rec = mind_alloc_checked(24);
-    __mind_store_i64(rec, new_addr);
-    __mind_store_i64(rec + 8, needed);
-    __mind_store_i64(rec + 16, new_cap);
-    return rec;
+    return mind_string_set(dst, new_addr, needed, new_cap);
 }
 
 // string_push_i64 — decimal ASCII append, matching std/string.mind. The text
-// is made first, then appended once (one new header, at most one new buffer).
+// is made first, then appended once (at most one new buffer).
 MIND_EXPORT_WEAK int64_t string_push_i64(int64_t s, int64_t n) {
     unsigned char text[24];
     int64_t k = 0;
@@ -1230,6 +1181,8 @@ static int64_t string_from_range(int64_t src, int64_t n) {
 // `sep` yields one segment (the whole string). Deterministic: same bytes ->
 // same segments on every host/run.
 MIND_EXPORT_WEAK int64_t string_split(int64_t s, int64_t sep) {
+    mind_check_view(s);
+    mind_check_view(sep);
     int64_t saddr   = __mind_load_i64(s);
     int64_t slen    = __mind_load_i64(s + 8);
     int64_t sepaddr = __mind_load_i64(sep);
@@ -1242,7 +1195,7 @@ MIND_EXPORT_WEAK int64_t string_split(int64_t s, int64_t sep) {
     }
     int64_t start = 0;
     int64_t i = 0;
-    while (i + seplen <= slen) {
+    while (seplen <= slen - i) {
         if (memcmp(sp + i, sepp, (size_t)seplen) == 0) {
             out = vec_push(out, string_from_range(saddr + start, i - start));
             i += seplen;
@@ -1256,6 +1209,7 @@ MIND_EXPORT_WEAK int64_t string_split(int64_t s, int64_t sep) {
 
 // string_trim(s) -> a String with leading/trailing ASCII whitespace removed.
 MIND_EXPORT_WEAK int64_t string_trim(int64_t s) {
+    mind_check_view(s);
     int64_t saddr = __mind_load_i64(s);
     int64_t slen  = __mind_load_i64(s + 8);
     const unsigned char *sp = (const unsigned char *)(uintptr_t)saddr;
@@ -1279,6 +1233,7 @@ MIND_EXPORT_WEAK int64_t string_from_utf8_bytes(int64_t v) {
     if (n <= 0) {
         return string_new();
     }
+    mind_check_view(v);
     // One buffer of the capacity that n pushes onto string_new() give.
     int64_t cap = mind_string_cap_for(0, 0, n);
     int64_t buf = mind_alloc_checked(cap);
@@ -1299,6 +1254,7 @@ MIND_EXPORT_WEAK int64_t string_from_utf8_bytes(int64_t v) {
 MIND_EXPORT_WEAK int64_t string_to_utf8_bytes(int64_t s) {
     int64_t v = vec_new();
     int64_t n = __mind_load_i64(s + 8);
+    mind_check_view(s);
     for (int64_t i = 0; i < n; i++) {
         v = vec_push(v, string_get_byte(s, i));
     }
@@ -1854,7 +1810,7 @@ MIND_EXPORT int64_t __mind_gen_alloc(int64_t bytes) {
 
     genref_ensure_init();
 
-    void *p = malloc((size_t)bytes);
+    void *p = (void *)(uintptr_t)__mind_alloc(bytes); /* zeroed */
     if (!p) abort(); /* deterministic OOM panic */
 
     /* Scan for a free slot first (reuse freed slots). */

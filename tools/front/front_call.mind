@@ -37,7 +37,7 @@ pub fn args_after_open(st: i64) -> i64 {
                 i = i - 1;
             }
         }
-        let n: i64 = parse_expr(st);
+        let n: i64 = parse_inner(st);
         if n < 0 {
             return 0 - 1;
         }
@@ -83,9 +83,7 @@ fn arg_name(st: i64) -> i64 {
 }
 
 pub fn parse_call(st: i64, callee: i64, start: i64) -> i64 {
-    let old: i64 = st_swap_head(st, 0);
     let args: i64 = parse_args(st);
-    st_swap_head(st, old);
     if args < 0 {
         return 0 - 1;
     }
@@ -104,7 +102,7 @@ fn expr_list(st: i64, close: i64) -> i64 {
     let mut more: i64 = 1;
     skip_lines(st);
     while more == 1 && peek(st) - close != 0 {
-        let n: i64 = parse_expr(st);
+        let n: i64 = parse_inner(st);
         if n < 0 {
             return 0 - 1;
         }
@@ -130,7 +128,7 @@ pub fn parse_array(st: i64) -> i64 {
     node_to(st, nk_array_lit(), start, l, 0, 0)
 }
 
-fn in_parens(st: i64) -> i64 {
+pub fn parse_parens(st: i64) -> i64 {
     let start: i64 = st_pos(st);
     if expect(st, 40) < 0 {
         return 0 - 1;
@@ -144,13 +142,6 @@ fn in_parens(st: i64) -> i64 {
         return node_to(st, nk_paren(), start, ivec_get(l, 0), comma, 0);
     }
     node_to(st, nk_tuple(), start, l, 0, 0)
-}
-
-pub fn parse_parens(st: i64) -> i64 {
-    let old: i64 = st_swap_head(st, 0);
-    let n: i64 = in_parens(st);
-    st_swap_head(st, old);
-    n
 }
 
 pub fn parse_print(st: i64) -> i64 {
@@ -167,7 +158,77 @@ pub fn parse_print(st: i64) -> i64 {
     node_to(st, nk_print(), start, l, 0, 0)
 }
 
-// After a name at `{`: is it a record? `{ }` is one, but not in a head.
+// What stands behind the empty `{ }` after a name in a head? 1: what a statement can begin with,
+// 2: what goes on with the expression, 3: a `{`, 4: `-`, `&`, `[`, `*`, `|` or `@`, where both
+// readings are possible. 0: no head, no empty braces, or braces on the next line: the block.
+fn behind_empty_braces(st: i64) -> i64 {
+    if st_head(st) == 0 {
+        return 0;
+    }
+    let back: i64 = st_pos(st);
+    let mut answer: i64 = 0;
+    skip_blanks(st);
+    let open: i64 = eat(st, 123);
+    skip_lines(st);
+    if open == 1 && eat(st, 125) == 1 {
+        skip_lines(st);
+        let a: i64 = peek(st);
+        let twice: i64 = peek2(st) - a == 0;
+        answer = 1;
+        if a == 45 || a == 38 || a == 91 || a == 42 || a == 124 || a == 64 {
+            answer = 4;
+        }
+        if a == 46 || a == 60 || a == 62 || a == 33 && peek2(st) == 61 || at_word(st, w_as()) == 1 {
+            answer = 2;
+        }
+        // `+`, `/`, `%`, `^`
+        if a == 43 || a == 47 || a == 37 || a == 94 {
+            answer = 2;
+        }
+        if twice == 1 && (a == 61 || a == 38 || a == 124) {
+            answer = 2;
+        }
+        if a == 123 {
+            answer = 3;
+        }
+    }
+    st_set_pos(st, back);
+    answer
+}
+
+// The rule for each name in a head, plain, dotted or a path, that `start` begins and the cursor is
+// behind: go to the braces of a record, and refuse a text where both readings are possible.
+pub fn name_in_head(st: i64, name: i64, start: i64) -> i64 {
+    let next: i64 = behind_empty_braces(st);
+    if next == 2 || next == 3 && st_head(st) == 2 {
+        skip_blanks(st);
+        return 0;
+    }
+    if next < 3 {
+        return 0;
+    }
+    skip_blanks(st);
+    st_skip(st, 1);
+    skip_lines(st);
+    st_skip(st, 1);
+    skip_lines(st);
+    let mark: i64 = peek(st);
+    st_set_pos(st, start);
+    let tab: i64 = st_stab(st);
+    let b: i64 = err_begin(st, 1);
+    buf_push_str(b, "`");
+    buf_push_bytes(b, stab_addr(tab, name), stab_len(tab, name));
+    buf_push_str(b, " { } ");
+    buf_push_byte(b, mark);
+    buf_push_str(b, "` in a head has two readings: `(");
+    buf_push_bytes(b, stab_addr(tab, name), stab_len(tab, name));
+    buf_push_str(b, " { })` is a record, `(");
+    buf_push_bytes(b, stab_addr(tab, name), stab_len(tab, name));
+    buf_push_str(b, ") { }` is an empty body");
+    0 - 1
+}
+
+// After a name at `{`: is it a record? `{ }` is one, but in a head only when no block can be there.
 pub fn record_ahead(st: i64) -> i64 {
     let mut p: i64 = st_pos(st);
     if byte_at(st, p) != 123 {
@@ -178,7 +239,8 @@ pub fn record_ahead(st: i64) -> i64 {
         p = p + 1;
     }
     if byte_at(st, p) == 125 {
-        return 1 - st_head(st);
+        let next: i64 = behind_empty_braces(st);
+        return next == 0 || next == 2 || next == 3 && st_head(st) == 2;
     }
     let word: i64 = p;
     while (class_of(st, byte_at(st, p)) & 2) == 2 {
@@ -214,7 +276,7 @@ pub fn parse_record(st: i64, name: i64, start: i64) -> i64 {
             return st_fail(st, "expected `:` after struct field name");
         }
         skip_lines(st);
-        let v: i64 = parse_expr(st);
+        let v: i64 = parse_inner(st);
         if v < 0 {
             return 0 - 1;
         }

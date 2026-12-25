@@ -567,6 +567,18 @@ External `path = ...` deps with `tree_sha256` drift detection and mandatory
 `Mind.lock` enforcement (AP-2). The build fails with a clear message if
 `Mind.lock` is absent or stale.
 
+The hash of a path dependency leaves out what a build writes at the root of the
+package: `.mind-build.lock` and `target/`. It covers the whole folder when a
+source can lie there: a `.mind` source of the package lies below `target/`, or
+the entry of its manifest or a link to a file goes through one of the two names,
+or the project declares `native_sources`. A lock that covers the whole folder stays true while that
+folder does not change.
+
+`Mind.lock` is a tracked file and names no folder of the machine that wrote it:
+two folders with equal content get equal bytes. The field `source_resolved` of
+older locks held such a path; it is read over, and the next `mindc lock` leaves
+it out.
+
 Deliverables:
 - `src/deps/mod.rs` — `resolve_and_verify_deps`, `run_lock`, `run_fetch`,
   `run_clean`; `compute_tree_sha256` (self-contained FIPS 180-4 SHA-256);
@@ -641,7 +653,7 @@ Hard-gate results:
 
 **Cargo retirement claim**: Cargo is no longer load-bearing for the
 pure-MIND compile loop. The Rust `mind` crate hosts `mindc` itself and
-remains the `cargo install mind` distribution path until RFC 0010 lands
+remains the source install path (below) until RFC 0010 lands
 a pure-MIND libMLIR FFI.
 Note (2026-11-14). The crates.io name `mind` is not this project.
 The source path is `cargo install --git https://github.com/star-ga/mind --tag vX.Y.Z --locked --bin mindc`.
@@ -652,7 +664,8 @@ It means:
 - `cargo build` continues to work; both pipelines produce byte-identical
   artifacts (CI parity test is the proof).
 - After community migration period, cargo is deprecated for the `mind` repo
-  itself. The Rust `mind` crate remains available for `cargo install mind`
+  itself. The Rust `mind` crate remains available for
+  `cargo install --git https://github.com/star-ga/mind --tag vX.Y.Z --locked --bin mindc`
   users, but the canonical build is `mindc build`.
 
 Phase G does not require RFC 0010 (libMLIR FFI in pure MIND) to land first.
@@ -686,7 +699,8 @@ Once Phase G lands:
    `mindc build`.
 3. The GitHub Actions CI removes the `cargo build` parity job and keeps only
    the `mindc build` job.
-4. The Rust `mind` crate is not removed — it stays as the `cargo install mind`
+4. The Rust `mind` crate is not removed — it stays as the
+   `cargo install --git https://github.com/star-ga/mind --tag vX.Y.Z --locked --bin mindc`
    distribution path until RFC 0010 enables full Rust removal.
 
 ### Downstream project migration

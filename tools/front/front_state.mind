@@ -15,6 +15,8 @@
 //     [232] names of the last arguments  [240] comma after the last list  [248] `...`
 //     [256] shapes of the nodes (front_shape)  [264] `invariant` blocks
 //     [272], [280] text buffers of front_shape
+//     [288] to [312] not used
+//     [320] start of the statement that is an expression or an assignment, or -1
 //
 // node: 11 words: kind, start, end, a, b, c, d, e, f, g, written `pub`. Number 1 is the first node.
 
@@ -66,7 +68,7 @@ fn classes_new(m: i64) -> i64 {
 
 pub fn st_new() -> i64 {
     let keep: i64 = mem_new();
-    let st: i64 = mem_zeroed(keep, 288);
+    let st: i64 = mem_zeroed(keep, 328);
     __mind_store_i64(st + 128, mem_new());
     __mind_store_i64(st + 136, keep);
     __mind_store_i64(st + 144, classes_new(keep));
@@ -101,6 +103,7 @@ pub fn st_open(st: i64, addr: i64, len: i64) -> i64 {
     __mind_store_i64(st + 184, grow_new(m));
     __mind_store_i64(st + 192, grow_new(m));
     __mind_store_i64(st + 264, grow_new(m));
+    __mind_store_i64(st + 320, 0 - 1);
     0
 }
 
@@ -150,6 +153,13 @@ pub fn st_set_ret(st: i64, v: i64) -> i64 {
     __mind_store_i64(st + 88, v);
     0
 }
+pub fn st_stmt(st: i64) -> i64 {
+    __mind_load_i64(st + 320)
+}
+pub fn st_set_stmt(st: i64, at: i64) -> i64 {
+    __mind_store_i64(st + 320, at);
+    0
+}
 pub fn st_starts(st: i64) -> i64 {
     __mind_load_i64(st + 184)
 }
@@ -196,12 +206,39 @@ pub fn st_fail(st: i64, msg: String) -> i64 {
     0 - 1
 }
 
+// `kind` 5: a form that MIND writes another way (E1105). 6: a missing separator (E1103).
+pub fn st_fail_kind(st: i64, kind: i64, msg: String) -> i64 {
+    buf_push_str(err_begin(st, kind), msg);
+    0 - 1
+}
+
+// The number of the code of the first error. 1001 is the code of an error that names no other.
+pub fn st_err_code(st: i64) -> i64 {
+    let kind: i64 = st_err(st);
+    if kind == 2 {
+        return 1108;
+    }
+    if kind == 5 {
+        return 1105;
+    }
+    if kind == 6 {
+        return 1103;
+    }
+    1001
+}
+
 // `<before><name><after>`
 pub fn st_fail_name(st: i64, before: String, id: i64, after: String) -> i64 {
     let b: i64 = err_begin(st, 1);
     buf_push_str(b, before);
     buf_push_bytes(b, stab_addr(st_stab(st), id), stab_len(st_stab(st), id));
     buf_push_str(b, after);
+    0 - 1
+}
+
+// Give the error a kind of `st_fail_kind`: 6 is a missing `;` (E1103).
+pub fn st_err_is(st: i64, code: i64) -> i64 {
+    __mind_store_i64(st + 96, code);
     0 - 1
 }
 
@@ -226,6 +263,10 @@ pub fn st_room(st: i64) -> i64 {
         return 0;
     }
     refuse(st, "nesting is deeper than the parser limit of ", most_levels() - 2)
+}
+
+pub fn st_levels(st: i64) -> i64 {
+    __mind_load_i64(st + 64)
 }
 
 pub fn st_level(st: i64, by: i64) -> i64 {
@@ -284,7 +325,7 @@ pub fn st_bump(st: i64) -> i64 {
 }
 
 // ---------------------------------------------------------------------------
-// Offsets where the form of a tensor call failed: one byte for each source byte
+// Offsets where the form of a tensor call failed or a block begins: one byte for each source byte
 // ---------------------------------------------------------------------------
 
 pub fn st_form_failed(st: i64, at: i64) -> i64 {

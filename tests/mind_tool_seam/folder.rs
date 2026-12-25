@@ -197,16 +197,16 @@ fn a_tool_needs_no_temporary_folder() {
     let err = String::from_utf8_lossy(&out.stderr).into_owned();
     assert_eq!(out.status.code(), Some(0), "{err}");
     assert_eq!(read(&dir.path().join("a.mind")), NEW);
-    // With both ways closed the text names both, and no file changes.
+    // With both ways closed the formatter in Rust does the run, and the text names both.
     let out = format_a(dir.path(), |cmd| {
         cmd.env("TMPDIR", &none);
         refuse_memory(cmd);
     });
     let err = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert_eq!(out.status.code(), Some(1), "{err}");
+    assert_eq!(out.status.code(), Some(0), "{err}");
     let words = ["no such folder", "not from memory:", "os error 1"];
     assert!(words.iter().all(|w| err.contains(w)), "{err}");
-    assert_eq!(read(&dir.path().join("a.mind")), OLD);
+    assert_eq!(read(&dir.path().join("a.mind")), NEW);
     // A system that refuses memory files still has the folder.
     let out = format_a(dir.path(), |cmd| {
         cmd.env("TMPDIR", dir.path());

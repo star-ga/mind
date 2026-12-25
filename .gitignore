@@ -128,6 +128,10 @@ examples/mindc_mind/mindfuzz_self_host_staged/
 /examples/mindc_mind/testdata/native_misc/a8_refuse_bool_const.mind
 # refusal-fixture; gate: self_host_native_misc_census_smoke
 /examples/mindc_mind/testdata/native_misc/a8_refuse_float_const.mind
+# refusal-fixture (E2009); gate: self_host_native_misc_census_smoke, red when the file is accepted
+/examples/mindc_mind/testdata/native_misc/a8_refuse_const_assign.mind
+# refusal-fixture (E2001); gate: self_host_native_misc_census_smoke, red when the file is accepted
+/examples/mindc_mind/testdata/native_scoped_fixed/sources/R18-foreign-local-name-collision.mind
 # refusal-fixture (E1001: address taken and written through, the LICM lane must refuse it); gate: native_lane_value_shapes_smoke
 /examples/mindc_mind/testdata/native_lane_values/licm_addr.mind
 # refusal-fixture (E2005: arity-3 assert-fail call, the one-argument trap must refuse it); gate: native_lane_value_shapes_smoke

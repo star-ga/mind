@@ -25,10 +25,9 @@
 //! host pointer. `__mind_alloc` is a bump allocator from a fixed non-zero
 //! base, so the same program produces the same "addresses" — and therefore
 //! the same results — on every run and every host (no address-dependent
-//! behavior, per the determinism rules). Memory is zero-initialised (the
-//! deterministic choice; native `malloc` contents are undefined, so no
-//! correct program can observe a difference). Out-of-range access is a
-//! fail-closed error, never a silent garbage read.
+//! behavior, per the determinism rules). New memory is zero, and so is the
+//! part that `__mind_realloc` adds, as in the MLIR runtime. Out-of-range access
+//! is a fail-closed error, never a silent garbage read.
 //!
 //! Load/store semantics mirror the C intrinsics exactly so interpreted
 //! results match compiled results: `load_i8`, `load_i16`, and `load_i32`
@@ -41,8 +40,10 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Fixed non-zero base "address" of the arena. Offsets below this are
 /// invalid, so `__mind_alloc` never returns 0 for a successful allocation
 /// (MIND code uses `p != 0` as the success check, matching the native ABI).
-/// 8-byte aligned so every allocation is too (see `alloc`).
-const MEM_BASE: i64 = 8;
+/// 8-byte aligned so every allocation is too (see `alloc`), and above the arena
+/// cap, so no length or capacity is ever equal to the offset of a string record
+/// (`is_str_record` knows a record by its number alone).
+const MEM_BASE: i64 = 1 << 32;
 
 /// Hard cap on total arena size — fail-closed against a runaway allocation
 /// loop in an interpreted test, deterministic across hosts.
@@ -179,10 +180,16 @@ pub(crate) fn materialize_str(s: &str) -> Result<i64, String> {
     if n > 0 {
         store_bytes(data, bytes)?;
     }
+    // A literal has capacity 0: a push onto it takes a buffer of its own.
+    string_record([data, n, 0])
+}
+
+/// A native string record `{addr, len, cap}` with the given fields.
+pub(crate) fn string_record(fields: [i64; 3]) -> Result<i64, String> {
     let rec = alloc(24)?;
-    store_bytes(rec, &data.to_le_bytes())?;
-    store_bytes(rec + 8, &n.to_le_bytes())?;
-    store_bytes(rec + 16, &n.to_le_bytes())?;
+    for (at, field) in (rec..).step_by(8).zip(fields) {
+        store_bytes(at, &field.to_le_bytes())?;
+    }
     // Tag this record pointer so every VALUE-semantics operation between two
     // marshalled strings (the full comparison class and field sugar — see
     // `is_str_record`) fails loud rather than silently using arena offsets.
@@ -439,10 +446,8 @@ mod tests {
         let p = alloc(1).unwrap();
         let q = alloc(8).unwrap();
         let padding_error = eval_intrinsic("__mind_load_i8", &[p + 1]).unwrap_err();
-        assert!(
-            padding_error.contains("requested allocation extent [8, 9)"),
-            "missing requested extent in: {padding_error}"
-        );
+        let extent = format!("requested allocation extent [{p}, {})", p + 1);
+        assert!(padding_error.contains(&extent), "{padding_error}");
         assert!(eval_intrinsic("__mind_load_i64", &[p]).is_err());
         assert!(eval_intrinsic("__mind_load_i64", &[q - 1]).is_err());
         assert!(eval_intrinsic("__mind_store_i8", &[p + 1, 7]).is_err());

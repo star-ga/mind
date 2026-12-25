@@ -9,13 +9,13 @@ control/let_tuple_typed	refuses-defined	ERROR: return type mismatch at span [60,
 control/match_e2301	accepts-forbidden	check accepts
 control/match_enum_payload	refuses-defined	ERROR: return type mismatch at span [193, 201)
 control/match_enum_unit	refuses-defined	ERROR: return type mismatch at span [204, 212)
-control/match_struct	accepts-forbidden	check accepts
 control/match_wildcard	refuses-defined	ERROR: return type mismatch at span [83, 91)
 control/neg_expr_no_semi	accepts-forbidden	check accepts
 control/neg_for_no_in	accepts-forbidden	check accepts
 control/neg_if_no_block	accepts-forbidden	check accepts
 control/neg_let_literal_pat	accepts-forbidden	check accepts
 control/neg_let_no_init	accepts-forbidden	check accepts
+control/neg_let_struct_pat	refuses-defined	ERROR: E2002 at span [79, 80)
 control/neg_match_missing_comma	accepts-forbidden	check accepts
 control/neg_while_no_block	accepts-forbidden	check accepts
 control/return_bare	refuses-defined	ERROR: return type mismatch at span [13, 20)

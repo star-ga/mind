@@ -27,6 +27,11 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+mod members;
+use members::{
+    canonicalize_best_effort, check_patterns, expand_glob_pattern, glob_match_prefix, warn_outside,
+};
+
 // ---------------------------------------------------------------------------
 // Public types
 // ---------------------------------------------------------------------------
@@ -205,7 +210,8 @@ struct RawDepTable {
 /// 1. Read `<root>/Mind.toml`; require a `[workspace]` block.
 /// 2. For each pattern in `[workspace].members`: if it contains a glob
 ///    character (`*` or `?`), expand against the filesystem; otherwise treat
-///    it as a literal relative path.
+///    it as a literal relative path. A pattern over 4096 bytes, or a member
+///    that is absolute, holds `..` or resolves outside `root`, is an error.
 /// 3. Remove any path whose relative form (from root) starts with an entry
 ///    in `[workspace].exclude`.
 /// 4. For each surviving path, read its `Mind.toml` and extract `[package].name`
@@ -228,6 +234,7 @@ pub fn resolve_workspace_members(root: &Path) -> Result<Vec<WorkspaceMember>, Wo
         WorkspaceError::ManifestError("no [workspace] block in root Mind.toml".into())
     })?;
 
+    check_patterns(&workspace_cfg.members, &workspace_cfg.exclude)?;
     // Expand member patterns to concrete directories.
     let mut member_dirs: Vec<PathBuf> = Vec::new();
     for pattern in &workspace_cfg.members {
@@ -242,18 +249,14 @@ pub fn resolve_workspace_members(root: &Path) -> Result<Vec<WorkspaceMember>, Wo
             .unwrap_or(dir)
             .to_string_lossy()
             .replace('\\', "/");
-        for excl in &workspace_cfg.exclude {
-            if glob_match_prefix(excl, &rel) {
-                return false;
-            }
-        }
-        true
+        let excluded = |e: &String| glob_match_prefix(e, &rel);
+        !workspace_cfg.exclude.iter().any(excluded)
     });
 
     // Deduplicate (glob expansion may produce duplicates).
     member_dirs.sort();
     member_dirs.dedup();
-
+    warn_outside(root, &member_dirs)?;
     // Collect absolute member roots.
     let abs_member_roots: HashSet<PathBuf> = member_dirs
         .iter()
@@ -387,185 +390,4 @@ fn load_member(
         root: dir.to_path_buf(),
         path_deps,
     })
-}
-
-/// Expand a member pattern (which may contain glob characters) to a list of
-/// existing directories under `workspace_root`.
-///
-/// For literal paths (no `*` or `?`), return a single entry without
-/// filesystem access — even if it doesn't exist yet (the caller validates).
-fn expand_glob_pattern(workspace_root: &Path, pattern: &str) -> Vec<PathBuf> {
-    if !pattern.contains('*') && !pattern.contains('?') {
-        // Literal path — no expansion needed.
-        return vec![workspace_root.join(pattern)];
-    }
-
-    // Split the pattern at the first glob character to find the base dir.
-    // e.g. "crates/*" → base = "crates", tail_glob = "*"
-    let slash_pos = pattern.rfind('/').and_then(|p| {
-        // Walk back to find the last non-glob segment.
-        let before = &pattern[..p];
-        if before.contains('*') || before.contains('?') {
-            // Complex pattern: walk from workspace root.
-            None
-        } else {
-            Some(p)
-        }
-    });
-
-    let (base_dir, tail_pattern) = match slash_pos {
-        Some(p) => (workspace_root.join(&pattern[..p]), &pattern[p + 1..]),
-        None => (workspace_root.to_path_buf(), pattern),
-    };
-
-    // Walk base_dir and collect entries that match the tail glob.
-    let mut result = Vec::new();
-    let read = match fs::read_dir(&base_dir) {
-        Ok(r) => r,
-        Err(_) => return result,
-    };
-
-    for entry in read.flatten() {
-        let path = entry.path();
-        if !path.is_dir() {
-            continue;
-        }
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        if glob_match_simple(tail_pattern, &name) {
-            result.push(path);
-        }
-    }
-    result.sort(); // deterministic order
-    result
-}
-
-/// Simple single-component glob match (`*` matches any chars except `/`;
-/// `?` matches one char except `/`; `**` is not needed for single-level
-/// expansion).
-fn glob_match_simple(pattern: &str, text: &str) -> bool {
-    glob_inner_bytes(pattern.as_bytes(), text.as_bytes())
-}
-
-fn glob_inner_bytes(pat: &[u8], txt: &[u8]) -> bool {
-    // `**` — matches everything including slashes.
-    if pat.starts_with(b"**") {
-        let rest = pat[2..].strip_prefix(b"/").unwrap_or(&pat[2..]);
-        if rest.is_empty() {
-            return true;
-        }
-        for i in 0..=txt.len() {
-            if glob_inner_bytes(rest, &txt[i..]) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    match (pat.first(), txt.first()) {
-        (None, None) => true,
-        (None, Some(_)) => false,
-        (Some(b'*'), _) => {
-            let rest = &pat[1..];
-            for i in 0..=txt.len() {
-                if i > 0 && txt[i - 1] == b'/' {
-                    break;
-                }
-                if glob_inner_bytes(rest, &txt[i..]) {
-                    return true;
-                }
-            }
-            false
-        }
-        (Some(b'?'), Some(&c)) if c != b'/' => glob_inner_bytes(&pat[1..], &txt[1..]),
-        (Some(b'?'), _) => false,
-        (Some(&p), Some(&t)) if p == t => glob_inner_bytes(&pat[1..], &txt[1..]),
-        _ => false,
-    }
-}
-
-/// Check whether `rel_path` starts with (or equals) `prefix`, where `prefix`
-/// is an exclude pattern.
-///
-/// Examples:
-///   `glob_match_prefix("scratch", "scratch/ignore-me")` → true
-///   `glob_match_prefix("scratch", "crates/keep1")` → false
-fn glob_match_prefix(prefix: &str, rel_path: &str) -> bool {
-    // Exact match
-    if rel_path == prefix {
-        return true;
-    }
-    // Path starts with `<prefix>/`
-    if rel_path.starts_with(&format!("{prefix}/")) {
-        return true;
-    }
-    // Glob match
-    glob_match_simple(prefix, rel_path)
-}
-
-/// Canonicalize a path using `canonicalize` when the path exists, falling
-/// back to `std::path::absolute`-style normalization when it does not.
-fn canonicalize_best_effort(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| normalize_path(path))
-}
-
-/// Normalize a path without hitting the filesystem (removes `.` and `..`
-/// components lexically). Used as a fallback when `canonicalize` fails.
-fn normalize_path(path: &Path) -> PathBuf {
-    let mut components: Vec<std::path::Component> = Vec::new();
-    for component in path.components() {
-        match component {
-            std::path::Component::CurDir => {}
-            std::path::Component::ParentDir => {
-                if matches!(components.last(), Some(std::path::Component::Normal(_))) {
-                    components.pop();
-                } else {
-                    components.push(component);
-                }
-            }
-            other => components.push(other),
-        }
-    }
-    components.iter().collect()
-}
-
-// ---------------------------------------------------------------------------
-// Unit tests (module-private)
-// ---------------------------------------------------------------------------
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn glob_simple_star_matches() {
-        assert!(glob_match_simple("*", "anything"));
-        assert!(glob_match_simple("lib_*", "lib_one"));
-        assert!(glob_match_simple("lib_*", "lib_two"));
-        assert!(!glob_match_simple("lib_*", "other_thing"));
-    }
-
-    #[test]
-    fn glob_simple_question_matches() {
-        assert!(glob_match_simple("lib?", "lib1"));
-        assert!(!glob_match_simple("lib?", "libb_extra"));
-    }
-
-    #[test]
-    fn glob_match_prefix_works() {
-        assert!(glob_match_prefix("scratch", "scratch"));
-        assert!(glob_match_prefix("scratch", "scratch/sub/dir"));
-        assert!(!glob_match_prefix("scratch", "crates/scratch"));
-    }
-
-    #[test]
-    fn normalize_path_removes_dotdot() {
-        let p = PathBuf::from("/a/b/../c");
-        assert_eq!(normalize_path(&p), PathBuf::from("/a/c"));
-    }
-
-    #[test]
-    fn normalize_path_removes_curdot() {
-        let p = PathBuf::from("/a/./b");
-        assert_eq!(normalize_path(&p), PathBuf::from("/a/b"));
-    }
 }

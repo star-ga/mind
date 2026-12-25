@@ -59,7 +59,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::ast::{FnDefData, Literal, Module, Node, Param, Span, TypeAnn};
+pub(in crate::eval) mod calls;
+
+use super::trait_signatures;
+use crate::ast::{FnDefData, Module, Node, Span, TypeAnn};
 use crate::diagnostics::{Diagnostic, Span as DiagSpan};
 
 /// Desugar every trait/impl in `module` in place: lift each impl method to a
@@ -75,7 +78,7 @@ pub fn desugar_traits(module: &mut Module, source: &str, file: Option<&str>) -> 
         return Vec::new();
     }
 
-    let mut diags: Vec<Diagnostic> = Vec::new();
+    let mut diags = trait_signatures::check(module, source, file);
 
     // ── 1. Collect trait declarations (name -> method-name set). ────────────
     // `BTreeMap`/`BTreeSet` keep every subsequent iteration in a fixed order —
@@ -153,7 +156,7 @@ pub fn desugar_traits(module: &mut Module, source: &str, file: Option<&str>) -> 
                 *span,
                 "E2701",
                 format!("`impl {trait_name} for {type_name}`: trait `{trait_name}` is not declared"),
-                "Declare the trait with `trait Name { fn m(self, ...) -> R }` before implementing it.",
+                "Declare the trait with `trait Name { fn m(self, ...) -> R; }` before implementing it.",
             ));
             continue;
         };
@@ -258,6 +261,8 @@ pub fn desugar_traits(module: &mut Module, source: &str, file: Option<&str>) -> 
                 attrs: Vec::new(),
             };
             synthesized.push(Node::FnDef(Box::new(lifted), m_span));
+            let of = type_name.clone();
+            module.spelling.impl_functions.insert(fn_name, of);
         }
 
         // Coverage: every trait method must be provided.
@@ -282,18 +287,27 @@ pub fn desugar_traits(module: &mut Module, source: &str, file: Option<&str>) -> 
     // struct type is locally obvious (a `let x = T{..}` / `let x: T = ..` binding
     // or a `x: T` param) are resolved — never a false positive on an unresolved
     // receiver.
+    let returns = module.items.iter().filter_map(|item| match item {
+        Node::FnDef(fd, _) => match &fd.ret_type {
+            // A type parameter of the function names no type: the result is not known here.
+            Some(TypeAnn::Named(t)) if !fd.type_params.contains(t) => {
+                Some((fd.name.clone(), t.clone()))
+            }
+            _ => None,
+        },
+        _ => None,
+    });
+    let calls = calls::Calls {
+        method_to_trait: &method_to_trait,
+        impls: &impls,
+        existing_fns: &existing_fns,
+        returns: returns.collect(),
+        source,
+        file,
+    };
     for item in &module.items {
         if let Node::FnDef(fd, _) = item {
-            check_calls_in_fn(
-                &fd.params,
-                &fd.body,
-                &method_to_trait,
-                &impls,
-                &existing_fns,
-                source,
-                file,
-                &mut diags,
-            );
+            calls.check_fn(&fd.params, &fd.body, &mut diags);
         }
     }
 
@@ -306,112 +320,8 @@ pub fn desugar_traits(module: &mut Module, source: &str, file: Option<&str>) -> 
     diags
 }
 
-/// Walk one fn body, tracking a locally-obvious receiver-type map, and flag any
-/// trait-method call with no matching impl (and no matching free fn).
-#[allow(clippy::too_many_arguments)]
-fn check_calls_in_fn(
-    params: &[Param],
-    body: &[Node],
-    method_to_trait: &BTreeMap<String, String>,
-    impls: &BTreeSet<(String, String)>,
-    existing_fns: &BTreeSet<String>,
-    source: &str,
-    file: Option<&str>,
-    diags: &mut Vec<Diagnostic>,
-) {
-    let mut types: BTreeMap<String, String> = BTreeMap::new();
-    for p in params {
-        if let TypeAnn::Named(t) = &p.ty {
-            types.insert(p.name.clone(), t.clone());
-        }
-    }
-    for stmt in body {
-        check_calls_in_stmt(
-            stmt,
-            &mut types,
-            method_to_trait,
-            impls,
-            existing_fns,
-            source,
-            file,
-            diags,
-        );
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn check_calls_in_stmt(
-    node: &Node,
-    types: &mut BTreeMap<String, String>,
-    method_to_trait: &BTreeMap<String, String>,
-    impls: &BTreeSet<(String, String)>,
-    existing_fns: &BTreeSet<String>,
-    source: &str,
-    file: Option<&str>,
-    diags: &mut Vec<Diagnostic>,
-) {
-    // Seed the receiver-type map from `let x = T{..}` / `let x: T = ..`.
-    if let Node::Let {
-        name, ann, value, ..
-    } = node
-    {
-        if let Some(TypeAnn::Named(t)) = ann {
-            types.insert(name.clone(), t.clone());
-        } else if let Node::StructLit { name: t, .. } = value.as_ref() {
-            types.insert(name.clone(), t.clone());
-        }
-    }
-
-    // Flag a trait-method call on a statically-known concrete receiver.
-    if let Node::MethodCall {
-        receiver,
-        method,
-        span,
-        ..
-    } = node
-    {
-        if let Node::Lit(Literal::Ident(var), _) = receiver.as_ref() {
-            if let Some(t) = types.get(var) {
-                if let Some(trait_name) = method_to_trait.get(method) {
-                    let mangled = format!("{}_{}", t.to_lowercase(), method);
-                    let has_impl = impls.contains(&(t.clone(), method.clone()));
-                    let has_free_fn = existing_fns.contains(&mangled);
-                    if !has_impl && !has_free_fn {
-                        diags.push(err(
-                            source,
-                            file,
-                            *span,
-                            "E2708",
-                            format!(
-                                "no implementation of trait `{trait_name}` (method `{method}`) \
-                                 for type `{t}`"
-                            ),
-                            "Add `impl <Trait> for <Type> { fn <method>(self, ...) { .. } }`, \
-                             or call a defined method. (Lowering would otherwise fail to resolve \
-                             this method — never silently return 0.)",
-                        ));
-                    }
-                }
-            }
-        }
-    }
-
-    for child in super::closures::node_children_ref(node) {
-        check_calls_in_stmt(
-            child,
-            types,
-            method_to_trait,
-            impls,
-            existing_fns,
-            source,
-            file,
-            diags,
-        );
-    }
-}
-
 /// Fail-closed diagnostic constructor (#268 Phase 1).
-fn err(
+pub(super) fn err(
     source: &str,
     file: Option<&str>,
     span: Span,

@@ -1,0 +1,7 @@
+// The import brings a function `print`, so no line gets a note.
+import own;
+
+pub fn uses_own() -> i64 {
+    print(5);
+    own.print(5)
+}

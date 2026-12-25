@@ -35,6 +35,12 @@ thread_local! {
 #[derive(Clone, Default)]
 pub(crate) struct LocalTypeAliases {
     aliases: BTreeMap<String, TypeAnn>,
+    /// The module declares a struct, an enum or a type parameter `usize`: the name is not the
+    /// builtin type there.
+    own_usize: bool,
+    /// The type parameters of the module's functions: no imported alias has their place.
+    #[cfg(feature = "cross-module-imports")]
+    own_params: BTreeSet<String>,
     #[cfg(feature = "cross-module-imports")]
     imports: Vec<String>,
 }
@@ -45,13 +51,16 @@ impl LocalTypeAliases {
         collect_local_type_aliases(items, &mut aliases);
         Self {
             aliases,
+            own_usize: declares_usize(items),
+            #[cfg(feature = "cross-module-imports")]
+            own_params: type_params(items),
             #[cfg(feature = "cross-module-imports")]
             imports: collect_imports(items),
         }
     }
 
     pub(crate) fn resolve(&self, ty: &TypeAnn) -> TypeAnn {
-        resolve_or_original(ty, &self.aliases)
+        resolve_or_original(ty, &self.aliases, self.own_usize)
     }
 
     /// [`Self::resolve`], then read the result through the project registry:
@@ -97,19 +106,103 @@ impl Drop for ActiveAliasesGuard {
 /// visible owner-qualified imported alias from the project registry. Cycles
 /// preserve the original named annotation, matching `LocalTypeAliases`.
 pub(crate) fn resolve_active(ty: &TypeAnn) -> TypeAnn {
+    #[cfg(feature = "cross-module-imports")]
+    if super::open_params::any() {
+        // `T` of the function that is called or runs hides each alias `T`, at any depth.
+        return beside_params(ty, &super::open_params::is_open, &resolve_in_file);
+    }
+    resolve_in_file(ty)
+}
+
+/// `read` of the type `ty`, in which each name that `open` takes is a type parameter of a function
+/// and no alias.
+pub(crate) fn beside_params(
+    ty: &TypeAnn,
+    open: &dyn Fn(&str) -> bool,
+    read: &dyn Fn(&TypeAnn) -> TypeAnn,
+) -> TypeAnn {
+    let hide = |name: &str| open(name).then(|| TypeAnn::Named(format!("<{name}>")));
+    let show = |name: &str| {
+        let inner = name.strip_prefix('<')?.strip_suffix('>')?;
+        Some(TypeAnn::Named(inner.to_string()))
+    };
+    each_name(read(&each_name(ty.clone(), &hide)), &show)
+}
+
+/// [`resolve_active`] with the aliases that the current file sees.
+fn resolve_in_file(ty: &TypeAnn) -> TypeAnn {
     ACTIVE_ALIASES.with(|active| {
         let active = active.borrow();
-        let resolved = active.resolve(ty);
+        // An imported alias with the name of a builtin type is the user's.
         #[cfg(feature = "cross-module-imports")]
-        if let TypeAnn::Named(name) = &resolved {
-            if let Some(target) =
-                crate::qualified_enums::resolve_alias_target(name, &active.imports)
-            {
-                return target;
+        if let TypeAnn::Named(name) = ty {
+            if name == "usize" && !active.aliases.contains_key(name) {
+                if let Some(target) =
+                    crate::qualified_enums::resolve_alias_target(name, &active.imports)
+                {
+                    return target;
+                }
             }
         }
+        let resolved = active.resolve(ty);
+        #[cfg(feature = "cross-module-imports")]
+        let resolved = imported(resolved, &active);
         resolved
     })
+}
+
+/// `ty` with each imported alias that is written by its name replaced by its target, at any
+/// depth: the element of `array<Byte>` as the parameter `Byte`.
+#[cfg(feature = "cross-module-imports")]
+fn imported(ty: TypeAnn, active: &LocalTypeAliases) -> TypeAnn {
+    use crate::qualified_enums::{resolve_alias_target, writes_type};
+    each_name(ty, &|name| {
+        let is_param = active.own_params.contains(name) && !writes_type(name);
+        (!is_param).then(|| resolve_alias_target(name, &active.imports))?
+    })
+}
+
+/// `ty` with each name in it, at any depth, replaced by what `of` gives for it.
+pub(crate) fn each_name(ty: TypeAnn, of: &dyn Fn(&str) -> Option<TypeAnn>) -> TypeAnn {
+    let one = |inner: Box<TypeAnn>| Box::new(each_name(*inner, of));
+    let all = |list: Vec<TypeAnn>| list.into_iter().map(|t| each_name(t, of)).collect();
+    match ty {
+        TypeAnn::Named(name) => of(&name).unwrap_or(TypeAnn::Named(name)),
+        TypeAnn::Slice { mutable, element } => TypeAnn::Slice {
+            mutable,
+            element: one(element),
+        },
+        TypeAnn::Array { element, length } => TypeAnn::Array {
+            element: one(element),
+            length,
+        },
+        TypeAnn::Ref { mutable, target } => TypeAnn::Ref {
+            mutable,
+            target: one(target),
+        },
+        TypeAnn::Generic { name, args } => TypeAnn::Generic {
+            name,
+            args: all(args),
+        },
+        TypeAnn::Tuple { elements } => TypeAnn::Tuple {
+            elements: all(elements),
+        },
+        other => other,
+    }
+}
+
+#[cfg(feature = "cross-module-imports")]
+fn type_params(items: &[Node]) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for item in items {
+        match item {
+            Node::FnDef(def, _) => found.extend(def.type_params.iter().cloned()),
+            Node::Block { stmts, .. } => found.extend(type_params(stmts)),
+            Node::ImplBlock { methods, .. } => found.extend(type_params(methods)),
+            _ => {}
+        }
+    }
+    found
 }
 
 #[cfg(feature = "cross-module-imports")]
@@ -137,8 +230,27 @@ fn collect_local_type_aliases(items: &[Node], aliases: &mut BTreeMap<String, Typ
     }
 }
 
-fn resolve_or_original(ty: &TypeAnn, aliases: &BTreeMap<String, TypeAnn>) -> TypeAnn {
-    resolve(ty, aliases, &mut BTreeSet::new()).unwrap_or_else(|| ty.clone())
+fn declares_usize(items: &[Node]) -> bool {
+    items.iter().any(|item| match item {
+        Node::StructDef { name, .. } | Node::EnumDef { name, .. } => name == "usize",
+        Node::FnDef(def, _) => def.type_params.iter().any(|name| name == "usize"),
+        Node::Block { stmts, .. } => declares_usize(stmts),
+        Node::ImplBlock { methods, .. } => declares_usize(methods),
+        _ => false,
+    })
+}
+
+fn resolve_or_original(
+    ty: &TypeAnn,
+    aliases: &BTreeMap<String, TypeAnn>,
+    own_usize: bool,
+) -> TypeAnn {
+    // A seeded name is not read as the builtin; an alias of that name is read before the seed.
+    let mut resolving = BTreeSet::new();
+    if own_usize && !aliases.contains_key("usize") {
+        resolving.insert("usize".to_string());
+    }
+    resolve(ty, aliases, &mut resolving).unwrap_or_else(|| ty.clone())
 }
 
 /// Resolve aliases and wrapped element/target types. A cycle returns `None`
@@ -152,7 +264,11 @@ fn resolve(
     match ty {
         TypeAnn::Named(name) => {
             let Some(target) = aliases.get(name) else {
-                return Some(ty.clone());
+                // `usize` is `u64` (docs/specs/v1.0.md): this line alone says it, and every
+                // reader of a type that asks for `u64` gets the sign of both.
+                let builtin = name == "usize" && !resolving.contains(name);
+                let known = if builtin { "u64" } else { name };
+                return Some(TypeAnn::Named(known.to_string()));
             };
             if !resolving.insert(name.clone()) {
                 return None;

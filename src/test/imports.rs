@@ -16,6 +16,9 @@
 use std::path::Path;
 
 #[cfg(feature = "cross-module-imports")]
+#[path = "file_checks.rs"]
+mod file_checks;
+#[cfg(feature = "cross-module-imports")]
 use super::top_level::qualify_module_declarations;
 #[cfg(feature = "cross-module-imports")]
 use crate::ast::Module;
@@ -23,6 +26,15 @@ use crate::ast::Node;
 #[cfg(feature = "cross-module-imports")]
 use crate::eval::EvalBindingKind;
 use crate::eval::EvalBindings;
+#[cfg(feature = "cross-module-imports")]
+use file_checks::check_file;
+
+#[cfg(feature = "cross-module-imports")]
+mod bare_calls;
+#[cfg(feature = "cross-module-imports")]
+mod typecheck_paths;
+#[cfg(feature = "cross-module-imports")]
+use typecheck_paths::resolve_typecheck_imports;
 
 #[derive(Default)]
 pub(super) struct EvalSupport {
@@ -40,41 +52,17 @@ pub(super) struct EvalSupport {
     /// "use std.<name> resolution", rule 2); their imports are not unknown.
     #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
     pub(super) project_std: std::collections::BTreeSet<String>,
-}
-
-#[cfg(feature = "cross-module-imports")]
-fn resolve_typecheck_imports(
-    module: &Module,
-    owner: &str,
-    scope: &crate::project::single_file_scope::ProjectScope,
-) -> Module {
-    fn resolve(
-        items: &mut [Node],
-        owner: &str,
-        scope: &crate::project::single_file_scope::ProjectScope,
-    ) {
-        for item in items {
-            match item {
-                Node::Import { path, .. } => {
-                    if let Some(target) = scope.resolve_import_path(owner, path) {
-                        *path = target.split('.').map(str::to_string).collect();
-                    }
-                }
-                Node::Block { stmts, .. } => resolve(stmts, owner, scope),
-                _ => {}
-            }
-        }
-    }
-
-    let mut resolved = module.clone();
-    resolve(&mut resolved.items, owner, scope);
-    resolved
+    /// The paths of the entry that read a local and no module: the worker parses the entry
+    /// again, without the module table that answers this.
+    #[cfg(feature = "cross-module-imports")]
+    pub(super) local_reads: std::collections::BTreeSet<(usize, usize)>,
 }
 
 #[cfg(feature = "cross-module-imports")]
 fn bind_import_refs(
     owner: &str,
     imports: &[Vec<String>],
+    words: &crate::parser::import_words::Words,
     references: Vec<crate::parser::EvalImportRef>,
     scope: &crate::project::single_file_scope::ProjectScope,
     bindings: &mut EvalBindings,
@@ -83,46 +71,38 @@ fn bind_import_refs(
     use crate::parser::EvalImportRefKind;
 
     for reference in references {
-        let matches = imports
-            .iter()
-            .filter(|import| {
-                import.as_slice() == reference.qualifier.as_slice()
-                    || (reference.qualifier.len() == 1
-                        && import.last() == reference.qualifier.first())
-            })
-            .collect::<Vec<_>>();
-        if matches.len() != 1 {
-            let code = match reference.kind {
-                EvalImportRefKind::Call => "E2003",
-                EvalImportRefKind::Value => "E2002",
-            };
-            return Err(format!(
-                "error[type-check][{code}]: ambiguous evaluator import qualifier `{}` in module `{owner}`",
-                reference.qualifier.join(".")
-            ));
-        }
-        let import = matches[0];
-        let Some(target_owner) = scope.resolve_import_path(owner, import) else {
-            let code = match reference.kind {
-                EvalImportRefKind::Call => "E2003",
-                EvalImportRefKind::Value => "E2002",
-            };
+        let code = match reference.kind {
+            EvalImportRefKind::Call => "E2003",
+            EvalImportRefKind::Value => "E2002",
+        };
+        let word = reference.qualifier.join(".");
+        let import = bare_calls::meant_import(owner, &word, (imports, words), scope, &reference);
+        let import = match import {
+            Ok(Some(import)) => import,
+            Ok(None) => {
+                return Err(format!(
+                    "error[type-check][{code}]: ambiguous evaluator import qualifier `{word}` in module `{owner}`"
+                ));
+            }
+            Err(why) => {
+                return Err(format!(
+                    "error[type-check][E2002]: `{word}` {why} (module `{owner}`)"
+                ));
+            }
+        };
+        if scope.resolve_import_path(owner, import).is_none() {
             return Err(format!(
                 "error[type-check][{code}]: unresolved evaluator import `{}` in module `{owner}`",
                 import.join(".")
             ));
-        };
-        if !scope.resolves_imported_symbol(owner, import, &reference.symbol) {
-            let code = match reference.kind {
-                EvalImportRefKind::Call => "E2003",
-                EvalImportRefKind::Value => "E2002",
-            };
+        }
+        let Some(target_owner) = bare_calls::declaring(scope, owner, import, &reference) else {
             return Err(format!(
                 "error[type-check][{code}]: imported symbol `{}.{}` is private or unresolved in module `{owner}`",
                 import.join("."),
                 reference.symbol
             ));
-        }
+        };
         bindings.insert(
             owner,
             reference.span,
@@ -145,56 +125,6 @@ fn bind_import_refs(
         );
     }
     Ok(())
-}
-
-/// Bind the bare calls `owner` may make into the exported functions of the
-/// modules its own imports select, mirroring the type checker's
-/// lexical-then-imported order for unqualified callees. Sibling project
-/// exports bind at full priority. Bundled `std` exports bind at lower
-/// priority (never stealing or ambiguifying a name a source module already
-/// owns), because a linked module's body must reach its own `std` imports
-/// through the same owner-scoped path as its sibling imports.
-#[cfg(feature = "cross-module-imports")]
-fn bind_bare_imported_calls(
-    owner: &str,
-    imports: &[Vec<String>],
-    scope: &crate::project::single_file_scope::ProjectScope,
-    linked_owners: &std::collections::BTreeSet<String>,
-    bindings: &mut EvalBindings,
-) {
-    for import in imports {
-        let Some(target) = scope.resolve_import_path(owner, import) else {
-            continue;
-        };
-        if target == owner {
-            continue;
-        }
-        if let Some(names) = std_exported_fn_names(target) {
-            for name in &names {
-                if scope.resolves_imported_symbol(owner, import, name) {
-                    bindings.insert_std_imported_call(owner, target, name);
-                }
-            }
-            continue;
-        }
-        if !linked_owners.contains(target) {
-            continue;
-        }
-        let Some(source) = scope
-            .sources()
-            .iter()
-            .find(|source| source.module_path() == target)
-        else {
-            continue;
-        };
-        for item in super::top_level::refs(&source.module().items) {
-            if let Node::FnDef(function, _) = item {
-                if scope.resolves_imported_symbol(owner, import, &function.name) {
-                    bindings.insert_imported_call(owner, target, &function.name);
-                }
-            }
-        }
-    }
 }
 
 /// Bind the bare constants `owner` may reference from the exported constants
@@ -233,24 +163,6 @@ fn bind_bare_imported_values(
     }
 }
 
-/// FnDef names of bundled `std` module `path` (`std.sha256` -> [`"sha256"`,
-/// ...]), or `None` for a path that is not a bundled module, so the binder
-/// above can resolve `std` targets that are absent from `scope.sources()`.
-/// Only the modules a program imports are parsed (once per process).
-#[cfg(feature = "cross-module-imports")]
-fn std_exported_fn_names(path: &str) -> Option<Vec<String>> {
-    let module = crate::project::stdlib::bundled_module_ast(path)?;
-    Some(
-        super::top_level::refs(&module.items)
-            .into_iter()
-            .filter_map(|item| match item {
-                Node::FnDef(function, _) => Some(function.name.clone()),
-                _ => None,
-            })
-            .collect(),
-    )
-}
-
 /// Capture the same manifest-bounded import closure used by `check` and native
 /// builds. Declarations retain an internal lexical owner, while import
 /// references are bound by `(owner file, source span)` to the exact captured
@@ -272,15 +184,24 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
     };
 
     match discovery {
-        Discovery::SingleTranslationUnit => EvalSupport::default(),
+        Discovery::SingleTranslationUnit => EvalSupport {
+            setup_error: check_file(path, source),
+            ..EvalSupport::default()
+        },
         Discovery::MissingProject(imports) => EvalSupport {
             setup_error: Some(crate::project::single_file_scope::missing_project(&imports)),
             ..EvalSupport::default()
         },
         Discovery::Project(scope) => {
+            use bare_calls::bind_bare_imported_calls;
             use std::collections::VecDeque;
 
             let _scope_guard = scope.install();
+            // A bare call means here the function that it means in a build.
+            #[cfg(feature = "mlir-build")]
+            let _unit = crate::project::LinkedUnitScope::open();
+            #[cfg(feature = "mlir-build")]
+            crate::project::substrate_link::open_link_names(&scope);
             let entry = scope
                 .entry()
                 .canonicalize()
@@ -296,8 +217,12 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
             let mut module_dependencies = BTreeMap::<String, BTreeSet<String>>::new();
             let mut std_queue = VecDeque::<String>::new();
             let mut qualified_refs = std::collections::BTreeMap::new();
+            let mut entry_reads = BTreeSet::new();
 
             for captured in scope.linked_sources() {
+                // The parser asks what a name means in this file, not in the one that is tested.
+                let _module_guard =
+                    crate::qualified_enums::ModuleGuard::install(captured.module_path());
                 let parsed = match crate::parser::parse_for_eval(captured.source()) {
                     Ok(parsed) => parsed,
                     Err(errors) => {
@@ -315,8 +240,12 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
                         };
                     }
                 };
-                let _module_guard =
-                    crate::qualified_enums::ModuleGuard::install(captured.module_path());
+                if let Some(refused) = check_file(captured.path(), captured.source()) {
+                    return EvalSupport {
+                        setup_error: Some(refused),
+                        ..EvalSupport::default()
+                    };
+                }
                 let imports = super::top_level::refs(&parsed.module.items)
                     .into_iter()
                     .filter_map(|item| match item {
@@ -324,10 +253,21 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
                         _ => None,
                     })
                     .collect::<Vec<_>>();
+                #[cfg(feature = "mlir-build")]
+                bare_calls::bind_contested_calls(
+                    captured.module_path(),
+                    &parsed.module,
+                    &mut bindings,
+                );
+                // A path that reads a local asks no module for a symbol.
+                let reads = crate::type_checker::local_qualifier::local_reads(&parsed.module);
+                let mut import_refs = parsed.import_refs.clone();
+                import_refs.retain(|r| !reads.contains(&(r.span.start(), r.span.end())));
                 if let Err(error) = bind_import_refs(
                     captured.module_path(),
                     &imports,
-                    parsed.import_refs.clone(),
+                    &crate::parser::import_words::Words::of(&parsed.module),
+                    import_refs,
                     &scope,
                     &mut bindings,
                     &mut qualified_refs,
@@ -365,7 +305,7 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
                 // can resolve to `crate.src.schema`; reconstructing it as
                 // `crate.schema` loses qualified exported types before test
                 // evaluation starts.
-                let typecheck_module =
+                let (typecheck_module, _as_written) =
                     resolve_typecheck_imports(&parsed.module, captured.module_path(), &scope);
                 let unresolved = crate::type_checker::check_module_types(
                     &typecheck_module,
@@ -374,16 +314,28 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
                 )
                 .into_iter()
                 .filter(|diag| {
-                    // The evaluator deliberately defers an unresolved bare
-                    // call in a linked module to execution, where it reports
-                    // `unsupported operation` unless one of that module's own
-                    // imports exports the callee (`bind_bare_imported_calls`). Explicit namespace references
-                    // were validated by `bind_import_refs` above, so this
-                    // narrow defer cannot allow a private imported symbol or
-                    // an arbitrary consumer-local capture.
-                    matches!(diag.code, "E2002" | "E2003") && (is_entry || diag.code != "E2003")
+                    // An unresolved bare call in a linked module is deferred to execution: it is
+                    // `unsupported operation` there unless an import of that module exports the
+                    // callee (`bind_bare_imported_calls`). `bind_import_refs` above judged the
+                    // names with a module, so no private imported symbol passes here.
+                    // A function has no value: `limits.f[0] = 7` would be a store in the `f` of the
+                    // reader.
+                    matches!(
+                        diag.code,
+                        "E2002" | "E2730" | crate::type_checker::FN_AS_VALUE_CODE
+                    ) || (is_entry && crate::type_checker::resolve::module_lets::of_entry(diag))
+                        || crate::type_checker::qualified_imports::not_exported(diag)
+                        || crate::type_checker::alias_cycles::through_itself(diag)
                 })
                 .map(|diag| crate::diagnostics::render(captured.source(), &diag))
+                .chain(
+                    crate::type_checker::grad_rules::refuse(
+                        &typecheck_module,
+                        captured.source(),
+                        Some(&captured.path().display().to_string()),
+                    )
+                    .err(),
+                )
                 .collect::<Vec<_>>();
                 if !unresolved.is_empty() {
                     return EvalSupport {
@@ -408,10 +360,12 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
 
                 if captured_path == entry {
                     entry_owner = Some(captured.module_path().to_string());
+                    entry_reads = reads;
                     continue;
                 }
 
-                let mut linked_module = parsed.module;
+                let read = crate::type_checker::local_qualifier::apply(&parsed.module, &reads);
+                let mut linked_module = read.unwrap_or(parsed.module);
                 qualify_module_declarations(&mut linked_module, captured.module_path(), true);
                 linked_modules.insert(captured.module_path().to_string(), linked_module);
             }
@@ -469,6 +423,7 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
                 if let Err(error) = bind_import_refs(
                     &owner,
                     &imports,
+                    &crate::parser::import_words::Words::of(&parsed.module),
                     parsed.import_refs,
                     &scope,
                     &mut bindings,
@@ -529,6 +484,9 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
             for owner in order {
                 append_declarations(&linked_modules[&owner].items, &mut imported_items);
             }
+            // The declared widths of the fields of an imported struct govern its values.
+            let linked = linked_modules.values().map(|module| &module.items[..]);
+            imported_items.extend(sole_structs(linked));
 
             let project_std = scope
                 .sources()
@@ -548,6 +506,7 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
                 setup_error: None,
                 enums: Some(scope.enums().clone()),
                 project_std,
+                local_reads: entry_reads,
             }
         }
     }
@@ -561,6 +520,24 @@ fn append_declarations(items: &[Node], out: &mut Vec<Node>) {
             _ => {}
         }
     }
+}
+
+/// The structs that one module alone declares. The evaluator knows a record by its bare
+/// name, so a name that two modules declare gets the fields of neither.
+#[cfg(feature = "cross-module-imports")]
+fn sole_structs<'a>(modules: impl Iterator<Item = &'a [Node]>) -> Vec<Node> {
+    let mut found: std::collections::BTreeMap<&str, Option<&Node>> = Default::default();
+    for items in modules {
+        for item in super::top_level::refs(items) {
+            if let Node::StructDef { name, .. } = item {
+                found
+                    .entry(name.as_str())
+                    .and_modify(|held| *held = None)
+                    .or_insert(Some(item));
+            }
+        }
+    }
+    found.into_values().flatten().cloned().collect()
 }
 
 #[cfg(not(feature = "cross-module-imports"))]

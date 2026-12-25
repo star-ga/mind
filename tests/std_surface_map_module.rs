@@ -18,8 +18,8 @@
 //!   for the explicit element load).
 //! - `map_insert` ≥4 loads (m.len/cap/keys_addr/vals_addr), ≥2
 //!   __mind_alloc (one per backing array on grow),
-//!   ≥6 __mind_store_i64 (key + value + 4-field
-//!   StructLit at tail).
+//!   ≥6 __mind_store_i64 (the replaced value, key + value,
+//!   and the fields of the record that change).
 //!
 //! Gated: `cargo test --features std-surface --test std_surface_map_module`.
 
@@ -183,14 +183,15 @@ fn map_key_at_and_value_at_use_field_plus_explicit_load() {
     let ir = lower_map_mind();
     for fn_name in ["map_key_at", "map_value_at"] {
         let body = fn_body(&ir, fn_name);
-        // `m.keys_addr` / `m.vals_addr` → one field-load. The explicit
-        // `__mind_load_i64(...)` intrinsic call is the same callee, so
-        // the total count is 2.
+        // `m.keys_addr` / `m.vals_addr` and the `m.len` of the range check →
+        // two field-loads. The explicit `__mind_load_i64(...)` intrinsic call
+        // is the same callee, so the total count is 3.
         assert_eq!(
             count_calls(body, "__mind_load_i64"),
-            2,
-            "{fn_name}: should issue 2 loads (one for field-read, one explicit element load)"
+            3,
+            "{fn_name}: should issue 3 loads (two field-reads, one explicit element load)"
         );
+        assert_eq!(count_calls(body, "map_bounds_stop"), 2, "{fn_name}");
         assert_eq!(
             count_calls(body, "__mind_alloc"),
             0,
@@ -217,7 +218,7 @@ fn map_insert_uses_every_primitive_twice() {
     //     `malloc(n)`, so the grow path covers both the first allocation
     //     and the subsequent grows with a single primitive.)
     //   - one explicit __mind_store_i64 per side (>= 2)
-    //   - four StructLit field stores at the tail (>= 4 more)
+    //   - four stores into the fields of the record itself (>= 4 more)
     //   - total stores >= 6
     //
     // Floor-count only — exact numbers depend on common-subexpression
@@ -232,7 +233,7 @@ fn map_insert_uses_every_primitive_twice() {
     );
     assert!(
         stores >= 6,
-        "map_insert stores key + value + four StructLit fields at minimum, got {stores}"
+        "map_insert stores key + value + four record fields at minimum, got {stores}"
     );
     assert!(
         reallocs >= 2,

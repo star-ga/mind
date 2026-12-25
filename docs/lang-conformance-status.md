@@ -9,20 +9,20 @@ verdict that the specification demands.
 
 | family | rows | valid rows | reject rows | rows as expected | valid rows accepted end to end | share |
 |---|---|---|---|---|---|---|
-| control | 38 | 25 | 13 | 17 | 9 | 36.0 % |
+| control | 38 | 27 | 11 | 16 | 9 | 33.3 % |
 | expressions | 68 | 61 | 7 | 47 | 46 | 75.4 % |
 | items | 49 | 34 | 15 | 28 | 17 | 50.0 % |
-| lexical | 79 | 37 | 42 | 34 | 27 | 73.0 % |
-| types | 63 | 37 | 26 | 22 | 10 | 27.0 % |
-| all | 297 | 194 | 103 | 148 | 109 | 56.2 % |
+| lexical | 79 | 37 | 42 | 36 | 27 | 73.0 % |
+| types | 63 | 37 | 26 | 23 | 10 | 27.0 % |
+| all | 297 | 196 | 101 | 150 | 109 | 55.6 % |
 
 ## Gaps by class
 
 | class | rows |
 |---|---|
-| conformance-gap | 43 |
-| native-only-gap | 53 |
-| loose | 45 |
+| conformance-gap | 42 |
+| native-only-gap | 56 |
+| loose | 41 |
 | unkeyed-refusal | 8 |
 
 ### conformance-gap
@@ -42,7 +42,6 @@ verdict that the specification demands.
 | `items/fn_function_type_return` | `E1001` | grammar-syntax.ebnf:95 FunctionType; types.md:30 (function types) |
 | `items/struct_generic` | `E1001` | grammar-syntax.ebnf:48 ([ TypeParameters ]) |
 | `items/trait_generic` | `E1001` | grammar-syntax.ebnf:54 ([ TypeParameters ]) |
-| `items/trait_signature` | `E1001` | grammar-syntax.ebnf:54-57 (TraitDeclaration, FunctionSignature) |
 | `items/trait_supertrait` | `E1001` | grammar-syntax.ebnf:54 ([ ":" TraitBounds ]) |
 | `items/trait_supertrait_multi` | `E1001` | grammar-syntax.ebnf:54 TraitDeclaration ([ ":" , TraitBounds ]), 44-45 TraitBounds |
 | `lexical/err_E1001_utf8` | `check for E1001` | errors.md:40-43 E1001 |
@@ -88,18 +87,21 @@ verdict that the specification demands.
 | `control/match_enum_unit` | `lane.source.unbound` | grammar-syntax.ebnf:203-204 MatchExpression, 227-229 EnumDeclaration; types.md:279-281 (variant spellings) |
 | `control/match_nested_tuple` | `lane.source.tuple` | grammar-syntax.ebnf:120-121 (PatternList of Pattern) |
 | `control/match_payload_wild` | `lane.call.unknown` | grammar-syntax.ebnf:122 WildcardPattern, 203-204 MatchExpression; types.md:279-281 (variant pattern spellings) |
+| `control/match_struct` | `lane.type.named` | language.md Patterns and match (RecordPattern) |
 | `control/match_tuple` | `lane.source.tuple` | grammar-syntax.ebnf:120 TuplePattern |
 | `control/match_wildcard` | `lane.source.match` | grammar-syntax.ebnf:122 WildcardPattern; errors.md:276 (first-match semantics) |
+| `control/neg_let_struct_pat` | `lane.type.named` | language.md Patterns and match (RecordPattern) |
 | `expressions/array_empty` | `lane.source.array_element` | grammar-syntax.ebnf:194-195 (ArrayExpression may be empty); types.md:69-70 (exactly n elements, here none) |
 | `expressions/field_access` | `lane.type.named` | grammar-syntax.ebnf:48-51 (StructDeclaration), 170 (FieldAccessOperator) |
 | `expressions/op_float_mod` | `lane.type.mismatch` | language.md:43 (multiplicative `%`) |
 | `expressions/slice_ref` | `lane.type.slice` | types.md:339-344 (`&[T]` slice parameter) |
 | `expressions/tensor_index` | `lane.type.tensor` | grammar-syntax.ebnf:163 (IndexOperator); language.md:221 (index lowers to Index); ir.md:226-227 (scalar result, input dtype) |
 | `expressions/tuple_pair` | `lane.source.tuple` | grammar-syntax.ebnf:191 (TupleExpression) |
-| `expressions/tuple_single` | `lane.type.tuple` | grammar-syntax.ebnf:191 (TupleExpression comma required) |
+| `expressions/tuple_single` | `lane.source.tuple` | grammar-syntax.ebnf:191 (TupleExpression comma required) |
 | `items/export_struct` | `lane.source.top_level` | grammar-syntax.ebnf:61 (Identifier) |
 | `items/module_block` | `lane.source.top_level` | grammar-syntax.ebnf:233 ModuleBlock; types.md:318-322 (transparent inline module blocks) |
 | `items/struct_basic` | `lane.type.named` | grammar-syntax.ebnf:48-51 (StructDeclaration, FieldList, Field) |
+| `items/trait_signature` | `lane.source.top_level` | grammar-syntax.ebnf:54-57 (TraitDeclaration, FunctionSignature) |
 | `items/type_alias` | `lane.source.top_level` | grammar-syntax.ebnf:39 (TypeDeclaration) |
 | `items/type_alias_tuple` | `lane.source.top_level` | grammar-syntax.ebnf:39,90 |
 | `lexical/std_core` | `lane.source.assert` | stdlib.md:23 (no import needed), 59 (assert) |
@@ -137,7 +139,6 @@ verdict that the specification demands.
 |---|---|---|
 | `control/compound_mod` | `check accepts` | grammar-syntax.ebnf:134 AssignmentOperator (no %=) |
 | `control/match_int_literal` | `check accepts` | grammar-syntax.ebnf:114-122,204 (Pattern excludes literals) |
-| `control/match_struct` | `check accepts` | grammar-syntax.ebnf:114-122 (no struct pattern) |
 | `control/neg_expr_no_semi` | `check accepts` | grammar-syntax.ebnf:124 (Expression ";") |
 | `control/neg_match_missing_comma` | `check accepts` | grammar-syntax.ebnf:204 (Expression "," / Block) |
 | `expressions/array_slice_range` | `check accepts` | errors.md:60-63 E1005 (malformed numeric literal); grammar-syntax.ebnf:163-168 (no range operator) |
@@ -150,9 +151,7 @@ verdict that the specification demands.
 | `items/trait_signature_no_semi` | `check accepts` | grammar-syntax.ebnf:57 (FunctionSignature ends with ";") |
 | `items/type_alias_no_semi` | `check accepts` | grammar-syntax.ebnf:39 (";") |
 | `lexical/err_E2001_type` | `check accepts` | errors.md:74-77 E2001; types.md:28 (bool) |
-| `lexical/err_log_of_int` | `check accepts` | errors.md:132-135 E2005 and 137-140 E2006 (both apply); stdlib.md:164 (log<T: Float>) |
 | `lexical/lex_float_exp_no_dot` | `check accepts` | errors.md:60-63 E1005; grammar-lexical.ebnf:68 (FloatingPointLiteral needs `.`) |
-| `lexical/lex_float_two_dots` | `check accepts` | errors.md:60-63 E1005 (the second catalog example) |
 | `lexical/lex_int_hex_upper_prefix` | `check accepts` | errors.md:60-63 E1005; grammar-lexical.ebnf:60 (HexInteger starts with a lower-case `x` prefix) |
 | `lexical/lex_kw_defer` | `check accepts` | lexical.md:54-60 (keywords MAY NOT be used as identifiers); grammar-lexical.ebnf:41-43 Keyword |
 | `lexical/lex_kw_else` | `check accepts` | lexical.md:54-60 (keywords MAY NOT be used as identifiers); grammar-lexical.ebnf:41-43 Keyword |
@@ -170,7 +169,6 @@ verdict that the specification demands.
 | `lexical/lex_kw_where` | `check accepts` | lexical.md:54-60 (keywords MAY NOT be used as identifiers); grammar-lexical.ebnf:41-43 Keyword |
 | `lexical/lex_kw_while` | `check accepts` | lexical.md:54-60 (keywords MAY NOT be used as identifiers); grammar-lexical.ebnf:41-43 Keyword |
 | `lexical/lex_string_raw_newline` | `check accepts` | errors.md:50-53 E1003 (closing quote missing before newline); grammar-lexical.ebnf:74 |
-| `types/neg_array_elem_float` | `check accepts` | errors.md:74-77 E2001 (type mismatch); types.md:29 (arrays [T; n]), 69-70 |
 | `types/neg_option_bad_payload` | `check accepts` | errors.md:74-77 E2001 (type mismatch); stdlib.md:50-51 |
 | `types/neg_option_two_args` | `check accepts` | stdlib.md:50-51 |
 | `types/neg_result_one_arg` | `check accepts` | stdlib.md:53-54 |

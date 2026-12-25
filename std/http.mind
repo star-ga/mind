@@ -20,6 +20,7 @@
 // and byte contents are non-deterministic by nature; the parsing logic
 // itself is pure and byte-identical given identical response bytes.
 
+import std.arena;
 import std.net;
 import std.string;
 
@@ -62,14 +63,16 @@ pub fn http_header_count(h: i64) -> i64 {
     __mind_load_i64(h + 48)
 }
 
-// http_header_name — i-th header name, as a String handle [addr|len|cap].
+// http_header_name — i-th header name, as a String handle [addr|len|cap]. An
+// index below 0 or not below http_header_count ends the program.
 pub fn http_header_name(h: i64, i: i64) -> i64 {
-    __mind_load_i64(__mind_load_i64(h + 32) + i * 8)
+    __mind_load_i64(__mind_load_i64(h + 32) + std_bounds_index(i, http_header_count(h)) * 8)
 }
 
 // http_header_value — i-th header value, as a String handle [addr|len|cap].
+// The index rule of http_header_name holds.
 pub fn http_header_value(h: i64, i: i64) -> i64 {
-    __mind_load_i64(__mind_load_i64(h + 40) + i * 8)
+    __mind_load_i64(__mind_load_i64(h + 40) + std_bounds_index(i, http_header_count(h)) * 8)
 }
 
 // ---------------------------------------------------------------------------
@@ -590,6 +593,20 @@ fn http_parse_headers(addr: i64, line_start: i64, hdr_end: i64, keys: i64, vals:
 // Core request/response exchange (shared by http_get and http_post)
 // ---------------------------------------------------------------------------
 
+// 1 when no length is below 0, else 0: the call fails before it connects.
+fn http_lens_ok(a: i64, b: i64, c: i64) -> i64 {
+    if a < 0 {
+        return 0;
+    }
+    if b < 0 {
+        return 0;
+    }
+    if c < 0 {
+        return 0;
+    }
+    1
+}
+
 // http_do — build the request, open one connection, write it, read and parse
 // the response, and return a 56-byte response record (or 0 on any
 // transport/parse failure or a Phase-1-unsupported response shape).
@@ -750,6 +767,9 @@ fn http_do(is_post: i64, host_addr: i64, host_len: i64, port: i64, path_addr: i6
 // echoed back from a prior response's Set-Cookie — see the module header).
 // Returns a response record handle, or 0 on failure.
 pub fn http_get(host_addr: i64, host_len: i64, port: i64, path_addr: i64, path_len: i64, extra_headers_addr: i64, extra_headers_len: i64) -> i64 {
+    if http_lens_ok(host_len, path_len, extra_headers_len) == 0 {
+        return 0;
+    }
     http_do(0, host_addr, host_len, port, path_addr, path_len, extra_headers_addr, extra_headers_len, 0, 0, 0, 0)
 }
 
@@ -757,6 +777,12 @@ pub fn http_get(host_addr: i64, host_len: i64, port: i64, path_addr: i64, path_l
 // Content-Length is computed from `body_len` and emitted automatically.
 // Returns a response record handle, or 0 on failure.
 pub fn http_post(host_addr: i64, host_len: i64, port: i64, path_addr: i64, path_len: i64, extra_headers_addr: i64, extra_headers_len: i64, content_type_addr: i64, content_type_len: i64, body_addr: i64, body_len: i64) -> i64 {
+    if http_lens_ok(host_len, path_len, extra_headers_len) == 0 {
+        return 0;
+    }
+    if http_lens_ok(content_type_len, body_len, 0) == 0 {
+        return 0;
+    }
     http_do(1, host_addr, host_len, port, path_addr, path_len, extra_headers_addr, extra_headers_len, content_type_addr, content_type_len, body_addr, body_len)
 }
 

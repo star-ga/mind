@@ -6,8 +6,8 @@
 //   check    a source and its path: the findings as the compiler prints them, or why there is
 //            no verdict
 //   fix      a source: the text after the fixes, then how many findings stay
-//   manifest a `Mind.toml` and a path: the severity of each rule for that path and the
-//            unknown keys. A manifest that the compiler refuses gives the defaults, one that only
+//   manifest a `Mind.toml` and a path: the severity of each rule for that path (that of
+//            `lint::print_line_end` only when it is not `info`) and the unknown keys. A manifest that the compiler refuses gives the defaults, one that only
 //            the module system refuses gives `no verdict` and the refusal. The text is
 //            written to the working folder and removed again: the folder must have no
 //            `Mind.toml`, and only its owner may write it
@@ -126,8 +126,14 @@ fn lint_case_manifest(o: i64, a: i64, path: i64) -> i64 {
     let mut rule: i64 = 0;
     while rule < lint_find_rules() {
         let sev: i64 = lint_config_severity(config, rule, lint_path_at(path), lint_len(path));
-        let _s: i64 = lint_text(o, lint_find_severity_name(sev));
-        let _b: i64 = lint_byte(o, 32);
+        // The rule that gives notes is named, and only when the manifest changes it.
+        if rule < 5 || sev != lint_find_default(rule) {
+            if rule == 5 {
+                lint_text(o, "print ")
+            }
+            lint_text(o, lint_find_severity_name(sev));
+            lint_byte(o, 32)
+        }
         rule = rule + 1;
     }
     let build: i64 = lint_new();

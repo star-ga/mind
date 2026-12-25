@@ -55,7 +55,7 @@ struct Hashed {
 pub fn typed_roundtrip() -> i64 {
     let h = make()
     let r = first_word(h)
-    let rec = Hashed { tag: 5, digest: bytes[8].zero() }
+    let rec = Hashed { tag: 5, digest: bytes[32].zero() }
     return r + rec.tag
 }
 "#;

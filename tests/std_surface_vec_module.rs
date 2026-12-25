@@ -156,12 +156,17 @@ fn vec_get_uses_v_addr_plus_one_explicit_load() {
     let ir = lower_vec_mind();
     let body = fn_body(&ir, "vec_get");
 
-    // `v.addr` → one field-load. The explicit `__mind_load_i64(...)`
-    // intrinsic call is the same callee, so the total count is 2.
+    // `v.addr` and the `v.len` of the range check → two field-loads. The explicit
+    // `__mind_load_i64(...)` intrinsic call is the same callee, so the total count is 3.
     assert_eq!(
         count_calls(body, "__mind_load_i64"),
+        3,
+        "vec_get body should issue 3 loads (v.len, v.addr, one explicit element load)"
+    );
+    assert_eq!(
+        count_calls(body, "vec_bounds_stop"),
         2,
-        "vec_get body should issue 2 loads (one for v.addr field read, one explicit element load)"
+        "below 0, past the end"
     );
     assert_eq!(
         count_calls(body, "__mind_alloc"),
@@ -182,8 +187,13 @@ fn vec_set_uses_v_addr_load_plus_one_explicit_store() {
 
     assert_eq!(
         count_calls(body, "__mind_load_i64"),
-        1,
-        "vec_set body should issue 1 load (for v.addr field read)"
+        2,
+        "vec_set body should issue 2 loads (for the v.len and v.addr field reads)"
+    );
+    assert_eq!(
+        count_calls(body, "vec_bounds_stop"),
+        2,
+        "below 0, past the end"
     );
     assert_eq!(
         count_calls(body, "__mind_store_i64"),

@@ -63,42 +63,61 @@ MIND_HOT_INLINE int64_t mind_string_cap_for(int64_t len, int64_t cap, int64_t n)
     return (c <= ((INT64_MAX / 2) >> (k - 1))) ? (c << k) : need;
 }
 
-// mind_string_append(s, src, n) — the header form of every string push: a
-// NEW header that holds the bytes of `s` and then the n bytes at `src`. Spare
-// capacity of an owned `s` is used in place. A growth takes a new buffer and
-// copies; it never frees or reallocs the buffer of `s`, because an older
-// header, or a region frame, can still reach it. That old buffer stays
-// allocated (a known limit until the container model changes). cap 0 is a
-// borrowed buffer: it is never written, an append always copies it.
+// mind_string_grow(s, new_cap, pad) — the buffer of the record `s`, moved to a
+// new one of new_cap + pad bytes when the capacity changes.
+// cap 0 is a borrowed buffer: it is never written, a growth always copies it.
+// shortcut: a growth does not free the old buffer, because a record made by
+// hand from string_addr can still read it; free it once no such record is left.
+MIND_HOT_INLINE int64_t mind_string_grow(int64_t s, int64_t new_cap, int64_t pad) {
+    int64_t base = __mind_load_i64(s);
+    int64_t len = __mind_load_i64(s + 8);
+    int64_t cap = __mind_load_i64(s + 16);
+    if (new_cap == cap) return base;
+    int64_t new_base = (new_cap > 0) ? mind_alloc_checked(new_cap + pad) : 0;
+    if (len > 0) {
+        memcpy((void *)(uintptr_t)new_base,
+               (const void *)(uintptr_t)base, (size_t)len);
+    }
+    return new_base;
+}
+
+// mind_string_set(s, base, len, cap) — the fields of the record `s`; returns `s`.
+MIND_HOT_INLINE int64_t mind_string_set(int64_t s, int64_t base, int64_t len, int64_t cap) {
+    __mind_store_i64(s, base);
+    __mind_store_i64(s + 8, len);
+    __mind_store_i64(s + 16, cap);
+    return s;
+}
+
+// __mind_string_record(lit) — a new record with the fields of the read-only
+// record of a String literal. The compiler calls it where a change can reach
+// the literal; the bytes stay shared until the first push copies them (cap 0).
+MIND_EXPORT int64_t __mind_string_record(int64_t lit) {
+    return mind_string_set(mind_alloc_checked(24), __mind_load_i64(lit),
+                           __mind_load_i64(lit + 8), __mind_load_i64(lit + 16));
+}
+
+// mind_string_append(s, src, n) — every string push: the n bytes at `src` go
+// behind the bytes of the record `s`, and `s` itself comes back, so every name
+// of the record sees them. Spare capacity of an owned buffer is used in place.
+// A record that cannot be real, or a length with no i64 value, is the bounds
+// trap.
 MIND_HOT_INLINE int64_t mind_string_append(int64_t s, const unsigned char *src, int64_t n) {
     int64_t base = __mind_load_i64(s);
     int64_t len = __mind_load_i64(s + 8);
     int64_t cap = __mind_load_i64(s + 16);
     int64_t new_cap = mind_string_cap_for(len, cap, n);
-    if (new_cap <= 0 && n > 0) __mind_alloc_trap();
-    int64_t new_base = base;
-    if (cap == 0 || new_cap != cap) {
-        new_base = (new_cap > 0) ? mind_alloc_checked(new_cap) : 0;
-        if (len > 0) {
-            memcpy((void *)(uintptr_t)new_base,
-                   (const void *)(uintptr_t)base, (size_t)len);
-        }
-    } else if (new_base == 0 && (len > 0 || n > 0)) {
-        __mind_alloc_trap();
-    }
+    if (new_cap <= 0 && n > 0) __mind_oob_trap();
+    if (base == 0 && (len > 0 || cap > 0)) __mind_oob_trap();
+    base = mind_string_grow(s, new_cap, 0);
     if (n > 0) {
-        memcpy((void *)(uintptr_t)(new_base + len), src, (size_t)n);
+        memcpy((void *)(uintptr_t)(base + len), src, (size_t)n);
     }
-    int64_t rec = mind_alloc_checked(24);
-    __mind_store_i64(rec, new_base);
-    __mind_store_i64(rec + 8, len + n);
-    __mind_store_i64(rec + 16, new_cap);
-    return rec;
+    return mind_string_set(s, base, len + n, new_cap);
 }
 
 // Same valid-live-String/representable-append/allocation preconditions as the
-// MIND body. Returns a new header (mind_string_append): the old header keeps
-// reading its own bytes after a growth.
+// MIND body. Changes the record `s` and returns it (mind_string_append).
 MIND_EXPORT_WEAK int64_t string_push_byte(int64_t s, int64_t b) {
     unsigned char byte = (unsigned char)b;
     return mind_string_append(s, &byte, 1);

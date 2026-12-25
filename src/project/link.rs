@@ -15,15 +15,12 @@
 //! Per-target executable link driver — the single place the final native binary is produced,
 //! dispatched on the target's `LinkFlavor`.
 //!
-//! MIND's deterministic *payload* (the emitted `.o` machine code) is held byte-identical across
-//! every supported target; only the *container* — ELF vs PE/COFF vs Mach-O — and the
-//! flavor-specific link flags differ. This driver is where that container split lives:
-//! `LinkDriver::link` matches on `Target::link_flavor` into one private linker invocation per
-//! flavor, so a new OS is one new arm, never a scattered `cfg!(target_os)` ladder at the call site.
+//! The emitted `.o` *payload* is byte-identical across targets; only the *container* and its link
+//! flags differ: `LinkDriver::link` matches on `Target::link_flavor`, one private linker call per
+//! flavor, so a new OS is one new arm, never a `cfg!(target_os)` ladder at the call site.
 //!
-//! Today only the host ELF arm is wired; the PE/COFF and Mach-O arms fail loud with an explicit
-//! "not yet wired" error (the same fail-closed discipline as the `[targets.*].target` seam in
-//! [`crate::project`]). Each is turned on behind its own byte-identity gate in a later slice.
+//! Today only the host ELF arm is wired; the others fail loud with "not yet wired" (as the
+//! `[targets.*].target` seam in [`crate::project`] does), each behind its own byte-identity gate.
 
 use super::runtime_link::RuntimeLink;
 use super::{BuildOptions, EmitKind};
@@ -32,10 +29,15 @@ use anyhow::{Result, anyhow};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The base set of the ELF (x86_64-linux-gnu) target: the libraries an extern block with no `bind`
-/// clause resolves against, each with the flag that links it (`None`: the C driver links it by
-/// default). One table for the list and the flags; `bind` refuses a name in it (spec "Extern
-/// bindings", rule B4).
+#[path = "link_bound.rs"]
+mod bound;
+#[cfg(feature = "mlir-build")]
+#[path = "link_c_names.rs"]
+pub(super) mod c_names;
+
+/// The base set of the ELF (x86_64-linux-gnu) target, resolved by an extern block with no `bind`
+/// clause, each with its link flag (`None`: the C driver links it). `bind` refuses a name in it
+/// (spec "Extern bindings", rule B4).
 pub(crate) const BASE_LIBRARIES: &[(&str, Option<&str>)] = &[
     ("libdl.so.2", Some("-ldl")),
     ("libpthread.so.0", Some("-lpthread")),
@@ -46,21 +48,26 @@ pub(crate) const BASE_LIBRARIES: &[(&str, Option<&str>)] = &[
 /// An extern binding the compiler refuses (spec "Extern bindings").
 pub(crate) const EXTERN_BINDING_CODE: &str = "E2045";
 
-/// The `bind` clauses of one linked unit (spec "Extern bindings"), gathered by the MLIR lowering of
-/// each module the unit compiles: the declared library names, and the called extern names that have
-/// the base binding (for E6012).
+/// The `bind` clauses of one linked unit (spec "Extern bindings"), gathered by the MLIR lowering:
+/// the declared libraries, the called base-bound names (E6012) and the called library-bound ones.
 #[derive(Default)]
 struct LinkedUnit {
     libraries: std::collections::BTreeSet<String>,
     base_calls: std::collections::BTreeSet<String>,
+    bound_calls: std::collections::BTreeSet<(String, String)>,
+    /// The list of the C names that a shared library leaves open (`c_names`).
+    #[cfg(feature = "mlir-build")]
+    open_names: Option<PathBuf>,
+    #[cfg(all(feature = "cross-module-imports", feature = "mlir-build"))]
+    names: Option<std::rc::Rc<super::link_names::LinkNames>>,
 }
 
 thread_local! {
     static UNIT: std::cell::RefCell<Option<LinkedUnit>> = const { std::cell::RefCell::new(None) };
 }
 
-/// Scope of one linked unit on this thread: it opens empty and the previous unit comes back on
-/// drop. Outside a scope nothing is recorded, so state never leaks from one build into the next.
+/// Scope of one linked unit on this thread: it opens empty, the previous one comes back on drop,
+/// and outside a scope nothing is recorded.
 pub struct LinkedUnitScope(Option<LinkedUnit>);
 
 impl LinkedUnitScope {
@@ -76,6 +83,22 @@ impl Drop for LinkedUnitScope {
     }
 }
 
+/// Set the contested names of the open unit (`link_names`).
+#[cfg(all(feature = "cross-module-imports", feature = "mlir-build"))]
+pub(super) fn set_names(names: Option<std::rc::Rc<super::link_names::LinkNames>>) {
+    UNIT.with(|u| {
+        if let Some(unit) = u.borrow_mut().as_mut() {
+            unit.names = names;
+        }
+    });
+}
+
+/// The contested names of the open unit.
+#[cfg(all(feature = "cross-module-imports", feature = "mlir-build"))]
+pub(super) fn names() -> Option<std::rc::Rc<super::link_names::LinkNames>> {
+    UNIT.with(|u| u.borrow().as_ref().and_then(|unit| unit.names.clone()))
+}
+
 /// Record the binding of one extern declaration (`called`: one call to it).
 #[cfg(all(
     feature = "std-surface",
@@ -88,6 +111,9 @@ pub(crate) fn record_extern(name: &str, binding: &crate::ast::ExternBinding, cal
         match binding {
             crate::ast::ExternBinding::Library(lib) => {
                 unit.libraries.insert(lib.clone());
+                if called {
+                    unit.bound_calls.insert((name.to_string(), lib.clone()));
+                }
             }
             crate::ast::ExternBinding::Base if called => {
                 unit.base_calls.insert(name.to_string());
@@ -97,10 +123,9 @@ pub(crate) fn record_extern(name: &str, binding: &crate::ast::ExternBinding, cal
     });
 }
 
-/// The link arguments of the declared libraries, directly after the base flags (rules B6, B7): libc
-/// first so it stays the first DT_NEEDED entry, then each library once by its exact loader name, in
-/// ascending byte order. A unit with no library binding gets no argument, so its link line is
-/// unchanged.
+/// The link arguments of the declared libraries, after the base flags (rules B6, B7): libc first,
+/// so it stays the first DT_NEEDED entry, then each library by its loader name in byte order. A
+/// unit with no library binding gets no argument.
 pub(crate) fn declared_library_args() -> Vec<String> {
     let libraries: Vec<String> = UNIT.with(|u| {
         u.borrow()
@@ -144,7 +169,14 @@ pub(crate) fn shared_link_args(
         Some(t) if !t.contains("linux") => refuse_libraries_off_elf(t)
             .map(|()| Vec::new())
             .map_err(|e| e.to_string()),
-        _ => Ok(declared_library_args()),
+        _ => {
+            bound::warn_shared(target_triple);
+            #[cfg(feature = "mlir-build")]
+            let open = c_names::args();
+            #[cfg(not(feature = "mlir-build"))]
+            let open = Vec::new();
+            Ok([declared_library_args(), open].concat())
+        }
     }
 }
 
@@ -177,21 +209,18 @@ pub(crate) fn e6012(linker_text: &str) -> Option<String> {
     ))
 }
 
-/// Everything the final link needs, gathered by the caller so the driver itself
-/// makes no build-orchestration decisions (it only assembles + runs the linker).
+/// Everything the final link needs: the driver only assembles and runs the linker.
 pub struct LinkCtx<'a> {
-    /// C compiler / linker driver command (host builds: `$CC` or `cc`; a cross
-    /// target selects its own toolchain in a later slice).
+    /// C compiler / linker driver: `$CC` or `cc`, or the cross target's own.
     pub cc: &'a str,
-    /// Object files to link, in declared order.
+    /// Objects, in declared order.
     pub objects: &'a [PathBuf],
     /// Output path: the executable, or the relocatable object for `--emit object`.
     pub output: &'a Path,
     /// Installed runtime for accelerator backends. Native CPU objects use the
     /// public runtime-support shim and carry no private runtime dependency.
     pub runtime: Option<&'a RuntimeLink>,
-    /// Build options: `release` adds `-O3 -flto`, `verbose` prints the link
-    /// command, and `emit` selects an executable or a relocatable object.
+    /// `release` adds `-O3 -flto`, `verbose` prints the command, `emit` picks the output kind.
     pub opts: &'a BuildOptions,
     /// Pre-compiled runtime-support shim object (compiled by the caller through
     /// the MLIR toolchain, fixed basename + `-ffile-prefix-map`, no debug info),
@@ -207,20 +236,16 @@ pub struct LinkDriver {
 }
 
 impl LinkDriver {
-    /// Driver for an explicit target. `LinkDriver::new(Target::host())` is the
-    /// host link path (ELF on Linux) — byte-identical to the pre-driver native
-    /// link, proven by the keystone byte-identity gate.
+    /// Driver for an explicit target; `Target::host()` gives the host link path, byte-identical
+    /// to the pre-driver native link (keystone byte-identity gate).
     pub fn new(target: Target) -> Self {
         Self { target }
     }
 
-    /// Link the output: a relocatable object for `--emit object`, otherwise the
-    /// final executable, dispatching on the target's object/link format.
+    /// Link a relocatable object (`--emit object`) or the executable of the target's format.
     pub fn link(&self, ctx: &LinkCtx) -> Result<()> {
-        // `--emit object` stops before the executable link: one relocatable
-        // object with the compiled modules, the substrate archive members they
-        // use and the runtime-support shim, for a host program to link. The
-        // executable link used to run here too, so the `.o` was a linked PIE.
+        // `--emit object` stops before the executable link: one relocatable object with the
+        // compiled modules, their substrate archive members and the runtime-support shim.
         if ctx.opts.emit == EmitKind::Object {
             return link_relocatable(ctx);
         }
@@ -238,7 +263,8 @@ impl LinkDriver {
     /// The public CPU path omits only the installed-runtime and rpath arguments;
     /// its MIND intrinsics resolve from the shim linked first.
     fn link_elf(&self, ctx: &LinkCtx) -> Result<()> {
-        let mut cmd = Command::new(ctx.cc);
+        bound::warn(ctx.cc);
+        let mut cmd = super::child_env::command(ctx.cc);
 
         // Runtime-support shim first, so its MIND_EXPORT symbols resolve.
         if let Some(shim) = ctx.runtime_shim {
@@ -282,7 +308,9 @@ impl LinkDriver {
         // mind-cross-substrate (Constitution §I.3), NOT in this byte-neutral path.
 
         if let Some(runtime) = ctx.runtime {
-            cmd.arg(format!("-Wl,-rpath,{}", runtime.dir.display()));
+            // `-Xlinker` passes the folder as one argument: `-Wl,` splits at a comma.
+            cmd.args(["-Xlinker", "-rpath", "-Xlinker"])
+                .arg(&runtime.dir);
             cmd.arg("-Wl,-rpath,$ORIGIN/../lib");
         }
 
@@ -318,7 +346,7 @@ impl LinkDriver {
     /// selected by the caller (`native_link`) and arrive through `ctx`.
     fn link_coff(&self, ctx: &LinkCtx) -> Result<()> {
         refuse_libraries_off_elf(self.target.llvm_triple())?;
-        let mut cmd = Command::new(ctx.cc);
+        let mut cmd = super::child_env::command(ctx.cc);
 
         // Runtime-support shim first, so its MIND_EXPORT symbols resolve.
         if let Some(shim) = ctx.runtime_shim {
@@ -403,7 +431,7 @@ impl LinkDriver {
 /// Pack `ctx.objects` and the runtime-support shim into one relocatable object (`cc -r -nostdlib`).
 /// No startup files and no libc: the host program's own link supplies those.
 fn link_relocatable(ctx: &LinkCtx) -> Result<()> {
-    let mut cmd = Command::new(ctx.cc);
+    let mut cmd = super::child_env::command(ctx.cc);
     cmd.args(["-r", "-nostdlib", "-o"])
         .arg(ctx.output)
         .args(ctx.objects);

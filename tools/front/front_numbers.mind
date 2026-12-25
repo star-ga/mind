@@ -122,15 +122,66 @@ fn with_suffix(st: i64, start: i64, value: i64, how: i64) -> i64 {
     node_to(st, nk_as(), start, lit, ty, 2)
 }
 
+// Digits with one `_` between two of them, as in `1_000`. Returns 0 when there is no digit.
+fn skip_groups(st: i64) -> i64 {
+    let n: i64 = skip_digits(st);
+    while n > 0 && peek(st) == 95 && (class_of(st, peek2(st)) & 8) == 8 {
+        st_skip(st, 1);
+        skip_digits(st)
+    }
+    n
+}
+
 fn take_exponent(st: i64) -> i64 {
     st_skip(st, 1);
     if peek(st) == 45 || peek(st) == 43 {
         st_skip(st, 1)
     }
-    if skip_digits(st) == 0 {
+    if skip_groups(st) == 0 {
         return st_fail(st, "expected exponent digits");
     }
     0
+}
+
+// Is the first word from `from` on a float literal, `4.0` or `4e2`?
+fn float_at(st: i64, from: i64) -> i64 {
+    let mut p: i64 = from;
+    while byte_at(st, p) == 32 || byte_at(st, p) == 9 || byte_at(st, p) == 10 || byte_at(st, p) == 13 {
+        p = p + 1;
+    }
+    if (class_of(st, byte_at(st, p)) & 8) != 8 {
+        return 0;
+    }
+    while byte_at(st, p) == 95 || (class_of(st, byte_at(st, p)) & 8) == 8 {
+        p = p + 1;
+    }
+    let c: i64 = byte_at(st, p);
+    let d: i64 = byte_at(st, p + 1);
+    if c == 46 && (class_of(st, d) & 8) == 8 {
+        return 1;
+    }
+    exponent_mark(st, c, d)
+}
+
+fn exponent_mark(st: i64, c: i64, d: i64) -> i64 {
+    if (c == 101 || c == 69) && (d == 43 || d == 45 || (class_of(st, d) & 8) == 8) {
+        return 1;
+    }
+    0
+}
+
+// 1 for `1.e3`: a point glued to an exponent is no float. 2 for `1./4.0`: with an operator and a
+// float literal behind the point, the whole number is a float. 0 for `6./2`: the element-wise
+// operator on two integers.
+fn glued_point(st: i64) -> i64 {
+    let c: i64 = peek2(st);
+    if peek(st) != 46 {
+        return 0;
+    }
+    if c == 47 || c == 42 || c == 43 || c == 45 {
+        return 2 * float_at(st, st_pos(st) + 2);
+    }
+    exponent_mark(st, c, byte_at(st, st_pos(st) + 2))
 }
 
 pub fn parse_number(st: i64) -> i64 {
@@ -148,15 +199,18 @@ pub fn parse_number(st: i64) -> i64 {
         }
         return with_suffix(st, start, __mind_load_i64(out), how_written(radix));
     }
-    skip_digits(st);
-    while peek(st) == 95 && (class_of(st, peek2(st)) & 8) == 8 {
-        st_skip(st, 1);
-        skip_digits(st)
-    }
+    skip_groups(st);
     let whole_end: i64 = st_pos(st);
+    let glued: i64 = glued_point(st);
+    if glued == 1 {
+        return st_fail(st, "a point between a whole number and an exponent is no float: write the digit, as in `1.0e3`");
+    }
+    if glued == 2 {
+        return node_to(st, nk_lit_float(), start, 0, 0, 0);
+    }
     if peek(st) == 46 && (class_of(st, peek2(st)) & 8) == 8 {
         st_skip(st, 1);
-        skip_digits(st)
+        skip_groups(st)
     }
     let e: i64 = peek(st);
     if e == 101 || e == 69 {

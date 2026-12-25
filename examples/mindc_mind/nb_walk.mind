@@ -182,6 +182,10 @@ pub fn nw_place(k: i64, i: i64, place: i64) -> i64 {
 //   8 each assignment to a name from outside goes into the names table
 //   9 an assignment to the name in the body of a `while`
 //  10 a call
+//  11 a store into an element, a field or behind a reference. With a place in the word of
+//     the table: only one that gives this place, or a part that it goes through, a new value
+//  12 an assignment to the name from outside of the node
+//  13 a `break` of the loop around the node
 // The answer is the sum of the places (1, 2) where the thing stands, else 0.
 pub fn nw_ask(what: i64, lo: i64, hi: i64, tab: i64, n: i64) -> i64 {
     let q: i64 = __mind_alloc(40);
@@ -199,6 +203,47 @@ pub fn nw_own_loop(what: i64) -> i64 {
         return 1;
     }
     if what == 3 {
+        return 1;
+    }
+    // Question 9 asks the whole body at the first loop (nw_see_while).
+    if what == 9 {
+        return 1;
+    }
+    if what == 13 {
+        return 1;
+    }
+    0
+}
+
+// The value at the start of the place `node`, and the count of the index and field steps
+// behind it: `a` and 2 for `a[i].x`.
+pub fn nw_root(node: i64) -> i64 {
+    if nw_is_step(ast_kind(node)) == 0 {
+        return node;
+    }
+    nw_root(ast_child0(node))
+}
+
+pub fn nw_steps(node: i64) -> i64 {
+    if nw_is_step(ast_kind(node)) == 0 {
+        return 0;
+    }
+    1 + nw_steps(ast_child0(node))
+}
+
+// The part of the place `node` in front of its index steps: `a` for `a[i][j]`, the field `p.xs` for `p.xs[i]`.
+pub fn nw_array_root(node: i64) -> i64 {
+    if ast_kind(node) != ast_index() {
+        return node;
+    }
+    nw_array_root(ast_child0(node))
+}
+
+pub fn nw_is_step(k: i64) -> i64 {
+    if k == ast_index() {
+        return 1;
+    }
+    if k == ast_field() {
         return 1;
     }
     0
@@ -260,7 +305,7 @@ pub fn nw_in_loop(f: i64) -> i64 {
     nw_in_loop(__mind_load_i64(f))
 }
 
-// The frame of child word i of a node of kind k. Only the questions 7 and 8 have
+// The frame of child word i of a node of kind k. Only the questions 7, 8 and 12 have
 // frames. For 7 each expression starts a new chain: what its statements reach
 // beyond that chain acts outside of the expression.
 pub fn nw_child_frame(what: i64, k: i64, i: i64, f: i64) -> i64 {

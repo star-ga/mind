@@ -7,7 +7,15 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_emit_core;
+import nb_float_lit;
 import nb_lastdef;
+import nb_lex_scan;
+import nb_narrow_code;
+import nb_parse_words;
+import nb_type_alias;
+import nb_value_elem;
+import nb_value_width;
 
 // The Rust narrow-arithmetic pass classifies identifiers from the current
 // function's local binding table: a declared narrow local is Narrow, every
@@ -16,7 +24,7 @@ import nb_lastdef;
 // thing as an integer literal.
 //
 // This environment is deliberately ALIAS-ONLY. It is an immutable linked list
-// of six words per frame: [parent, name_lo, name_hi, type_code, struct_row, literal].
+// of seven words per frame: [parent, name_lo, name_hi, type_code, struct_row, literal, i64 mark].
 // The zero handle is the empty environment. A bind allocates a new frame and never
 // mutates its parent, so branch snapshots cannot share realloc-backed Map
 // storage or leak bindings into a sibling. Lookup walks newest-first and uses
@@ -39,16 +47,25 @@ pub fn alias_env_refusal() -> i64 {
     0 - 64
 }
 
+// The index of the item behind item `k`, or `n` when its answer `rc` ends the walk.
+pub fn alias_item_next(rc: i64, k: i64, n: i64) -> i64 {
+    if rc == alias_env_refusal() {
+        return n;
+    }
+    k + 1
+}
+
 // `st` = the row of the binding's struct type in the struct table, vw_no_parts() or -1. `lit` = the
 // array or tuple literal that the binding holds, or 0.
 pub fn alias_env_bind(env: i64, src: i64, name: i64, code: i64, st: i64, lit: i64) -> i64 {
-    let frame: i64 = __mind_alloc(6 * 8);
+    let frame: i64 = __mind_alloc(7 * 8);
     __mind_store_i64(frame, env);
     __mind_store_i64(frame + 8, ast_span_lo(name));
     __mind_store_i64(frame + 16, ast_span_hi(name));
     __mind_store_i64(frame + 24, code);
     __mind_store_i64(frame + 32, st);
     __mind_store_i64(frame + 40, lit);
+    __mind_store_i64(frame + 48, ast_aux(name));
     frame
 }
 
@@ -87,7 +104,8 @@ pub fn vw_no_parts() -> i64 {
 }
 
 // The width code of the innermost binding of the name `node`, or 0. Word 5 of the node keeps
-// 1 when the value has no parts, because a later reader has another scope (vw_plain).
+// 1 when the value has no parts, because a later reader has another scope (vw_plain). Word 6
+// keeps the mark of vw_i64_mark for the same reason.
 pub fn alias_env_name(env: i64, src: i64, node: i64) -> i64 {
     let f: i64 = alias_env_frame(env, src, ast_span_lo(node), ast_span_hi(node));
     if f == 0 {
@@ -96,5 +114,152 @@ pub fn alias_env_name(env: i64, src: i64, node: i64) -> i64 {
     if __mind_load_i64(f + 32) == vw_no_parts() {
         __mind_store_i64(node + 40, 1)
     }
+    if __mind_load_i64(f + 48) != 0 {
+        __mind_store_i64(node + 48, __mind_load_i64(f + 48))
+    }
     __mind_load_i64(f + 24)
+}
+
+// ---- A value that is an i64 by its own text ----
+// A pointer is made from a value of 64 bits only (`x as *const u8`). The type code 64 does not
+// tell it: a truth value, a text and a record have it too. So the pass marks each name in
+// word 6 of its node: 1 for an i64, 2 for an array of i64, 0 for every other value and for one
+// whose form this section does not name. The table of the trace writer has no mark.
+
+// The mark of the value `node`, whose names the pass has visited.
+pub fn vw_i64_mark(src: i64, node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_ident() {
+        return ast_aux(node);
+    }
+    if k == ast_int_lit() {
+        return vw_i64_literal(src, node);
+    }
+    if k == ast_paren() {
+        return vw_i64_mark(src, ast_child0(node));
+    }
+    if k == ast_array_lit() {
+        return vw_i64_cells(src, node) * 2;
+    }
+    if k == ast_neg() {
+        return vw_i64_one(src, ast_child0(node));
+    }
+    if k == ast_index() {
+        if vw_i64_mark(src, ast_child0(node)) == 2 {
+            return 1;
+        }
+        return 0;
+    }
+    if k == ast_cast() {
+        return is_ident_i64(src, ast_child1(node), ast_child2(node));
+    }
+    if k == ast_binop() {
+        if alias_is_arith_op(ast_aux(node)) == 1 {
+            return vw_i64_one(src, ast_child0(node)) * vw_i64_one(src, ast_child1(node));
+        }
+    }
+    0
+}
+
+pub fn vw_i64_one(src: i64, node: i64) -> i64 {
+    if vw_i64_mark(src, node) == 1 {
+        return 1;
+    }
+    0
+}
+
+// 1 for digits, with a minus or without. `true` and `false` are literals of the tree too, a
+// constant has its declared type (const_use), and a variant of an enum is no number here.
+pub fn vw_i64_literal(src: i64, node: i64) -> i64 {
+    if ast_aux(node) != 0 {
+        return is_ident_i64(src, ast_child2(node), ast_aux(node));
+    }
+    if ast_child2(node) != 0 {
+        return 0;
+    }
+    if ast_span_hi(node) == 0 {
+        return 1;
+    }
+    let c: i64 = load_byte(src, ast_span_lo(node));
+    if c == 45 {
+        return 1;
+    }
+    is_digit(c)
+}
+
+// 1 when each element of the array literal `lit` is an i64. A tuple has a type for each slot.
+pub fn vw_i64_cells(src: i64, lit: i64) -> i64 {
+    if ast_child0(lit) != 0 {
+        return 0;
+    }
+    let mut all: i64 = 1;
+    let mut i: i64 = 0;
+    while i < ast_aux(lit) {
+        all = all * vw_i64_one(src, __mind_load_i64(ast_child1(lit) + i * 8));
+        i = i + 1;
+    }
+    all
+}
+
+// The mark that the type text src[lo..hi) gives: `i64`, `[i64; N]` or another type.
+pub fn vw_i64_text(src: i64, aliases: i64, lo: i64, hi: i64) -> i64 {
+    let mut d: i64 = 0;
+    if vw_array_text(src, lo, hi) != 0 {
+        d = 1;
+    }
+    let p: i64 = vw_text_at(src, lo, hi, d);
+    if p < 0 {
+        return 0;
+    }
+    let end: i64 = vw_word_end(src, p, hi);
+    if vw_alias_end(src, aliases, p, end) >= 0 {
+        return 0;
+    }
+    is_ident_i64(src, p, end) * (d + 1)
+}
+
+// Mark the name of a parameter from its type leaf. Gives the name.
+pub fn vw_i64_param(src: i64, aliases: i64, name: i64, ty: i64) -> i64 {
+    if alias_srt(aliases) != 0 {
+        __mind_store_i64(name + 48, vw_i64_text(src, aliases, ast_span_lo(ty), ast_span_hi(ty)))
+    }
+    name
+}
+
+// Mark the name that a `let` binds: from its written type, else from its value. `code` is the
+// type of the binding: a loop variable has the type of both bounds.
+pub fn vw_i64_let(src: i64, aliases: i64, stmt: i64, code: i64) -> i64 {
+    if alias_srt(aliases) == 0 {
+        return 0;
+    }
+    let name: i64 = ast_child0(stmt);
+    let ty: i64 = ast_child1(stmt);
+    let mut mark: i64 = vw_i64_mark(src, ast_child2(stmt));
+    if vw_let_typed(ty) == 1 {
+        mark = vw_i64_text(src, aliases, ast_span_lo(ty), ast_span_hi(ty));
+    }
+    if vw_i64_colon(src, ast_span_hi(name)) > vw_let_typed(ty) {
+        // `[T; N]` has no type leaf: word 6 of the `let` is 1 for elements of i64.
+        mark = 0;
+        if ast_aux(stmt) == 1 {
+            mark = 2;
+        }
+    }
+    if code != 64 {
+        mark = 0;
+    }
+    __mind_store_i64(name + 48, mark);
+    0
+}
+
+// 1 when a `:` stands behind the name that ends at src[p].
+pub fn vw_i64_colon(src: i64, p: i64) -> i64 {
+    let mut q: i64 = p;
+    while is_space(load_byte(src, q)) == 1 {
+        q = q + 1;
+    }
+    if load_byte(src, q) == 58 {
+        return 1;
+    }
+    0
 }

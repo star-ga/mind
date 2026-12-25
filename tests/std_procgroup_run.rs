@@ -202,8 +202,8 @@ mod bundle {
         }
     }
 
-    /// With the flag the doc example is attested `nondeterministic`; a program
-    /// that only creates, counts and frees a group is not tainted at all.
+    /// Both are attested `nondeterministic`. A program that only creates, counts and frees a group
+    /// needs no flag, but the std body behind it calls code from outside.
     #[test]
     fn evidence_attests_procgroup_programs_nondeterministic() {
         let pure = one_call(
@@ -216,7 +216,7 @@ mod bundle {
                 &["--allow-nondeterministic"][..],
                 "nondeterministic",
             ),
-            ("pure_ev", pure, &[][..], "deterministic"),
+            ("pure_ev", pure, &[][..], "nondeterministic"),
         ] {
             let ev = format!("{tag}.evidence");
             let mut argv = vec!["--emit-evidence", ev.as_str()];
@@ -487,7 +487,7 @@ mod run {
         assert_eq!(run.get(2003), EXIT_NONZERO, "slot 3 exited non-zero");
         assert_eq!(run.get(2103), 3, "slot 3 exit code");
         assert_eq!(run.get(2303), 33, "slot 3 output is kept");
-        assert_eq!(run.get(2005), SIGNALED, "slot 5 aborted");
+        assert_eq!(run.get(2005), SIGNALED, "slot 5 called abort()");
         assert_eq!(run.get(2205), 6, "slot 5 died of SIGABRT");
         assert_eq!(run.get(2105), -1, "a signalled child has no exit code");
         for i in [0, 1, 2, 4, 6, 7] {

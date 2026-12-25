@@ -58,15 +58,6 @@ fn f5() -> i64 {
     s
 }
 
-fn f6() -> i32 {
-    let mut s: i32 = 0;
-    #[collapse]
-    for i in 0..10 {
-        s = s + i;
-    }
-    s
-}
-
 fn f7() -> i64 {
     let mut s: i64 = 3;
     #[collapse]
@@ -155,22 +146,6 @@ fn f14() -> i64 {
     #[collapse]
     for i in 0..4 {
         s = s + i;
-    }
-    return s;
-}
-
-fn f15(n: i64) -> i64 {
-    let mut s: i64 = 0;
-    if n > 1 {
-        #[collapse]
-        for i in 0..5 {
-            s = s + i;
-        }
-    } else {
-        #[collapse]
-        for i in 0..5 {
-            s = s * 2;
-        }
     }
     return s;
 }

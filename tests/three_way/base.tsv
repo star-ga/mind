@@ -1,0 +1,22 @@
+id	kind	items	body	type	expect	source
+base_1	value	-	let mut a: i64 = 4;\na + 3	i64	7	docs/specs/v1.0.md scalar table, i64
+base_2	value	fn base_2_f(a: u8, b: u8) -> u8 {\n    let r: u8 = a + b;\n    r\n}	base_2_f(200, 100)	u8	44;native=refused lane.type.int_width	docs/errors.md Integer division trap: a u8 is truncated to its declared width
+base_3	value	fn base_3_f(a: i64, b: i64) -> i64 {\n    a / b\n}	base_3_f(7, 0)	i64	trap 79	docs/errors.md Integer division trap: x / 0
+base_4	value	fn base_4_f(a: i64, b: i64) -> i64 {\n    a % b\n}	base_4_f(0 - 7, 2)	i64	-1	docs/errors.md Integer division trap: -7 % 2 == -1
+base_5	value	-	let mut a: u64 = 18446744073709551615;\na	u64	18446744073709551615;native=refused lane.type.int_width	docs/errors.md Integer division trap: const BIG
+base_6	value	-	let mut a: i64 = 4;\na == 4	bool	true	docs/specs/v1.0.md scalar table, bool
+base_7	value	-	let mut a: f64 = 1.5;\na * 2.0	f64	4008000000000000	docs/specs/v1.0.md scalar table: f64, 64 bits, FLOAT
+base_8	value	-	let mut a: f32 = 1.5;\na	f32	3fc00000;native=refused lane.type.non_f64_float	docs/specs/v1.0.md scalar table: f32, 32 bits, FLOAT
+base_9	value	-	"h\\n\\\\é"	String	h\n\\é	std/string.mind string_len and string_get_byte: the bytes of the text
+base_10	refuse	-	return base_10_none(3);	i64	E2003;native=refused lane.call.unknown	docs/errors.md E2003 unsupported call
+base_11	value	fn base_11_f(a: i64, b: i64) -> i64 {\n    a % b\n}	base_11_f(7, 0)	i64	trap 79	docs/errors.md Integer division trap: x % 0
+base_12	value	-	let mut a: i64 = 0 - 5;\na	i64	-5	docs/specs/v1.0.md scalar table, i64
+base_13	value	import base_13_lib;\n\n//// base_13_lib.mind\npub fn base_13_up(a: i64) -> i64 {\n    a + 1\n}	base_13_up(4)	i64	5	docs/errors.md E2042: an import of a local module is resolved in the project
+base_14	value	fn base_14_p(x: i64) {\n    print(x);\n}	base_14_p(3);\n42	output	3\n42;native=refused lane.type.mismatch	mind-spec spec/v1.0/stdlib.md: `io` module
+base_15	value	import base_15_lib\n\n//// base_15_lib.mind\npub fn base_15_up(a: i64) -> i64 {\n    a + 1\n}	base_15_lib.base_15_up(4)	i64	5;native=refused native.import_not_semicolon_terminated	mind-spec spec/v1.0/language.md: Module-qualified references
+base_16	value	import base_16_dir.base_16_lib;\n\n//// base_16_dir/base_16_lib.mind\npub fn base_16_up(a: i64) -> i64 {\n    a + 1\n}	base_16_lib.base_16_up(5)	i64	6;native=refused lane.source.module_call	mind-spec spec/v1.0/language.md: Module-qualified references
+base_17	alone	enum base_17_E {\n    None,\n    Full(i64),\n}\n\nfn base_17_f(o: Option<i64>) -> i64 {\n    match o {\n        Some(v) => v,\n        None => 1,\n    }\n}	base_17_f(Some(42))	i64	42;native=refused lane.type.generic	mind-spec spec/v1.0/stdlib.md: Pattern matching support
+base_18	value	fn base_18_f(o: Option<i64>) -> i64 {\n    match o {\n        Some(v) => v,\n        None => 5,\n    }\n}	let o: Option<i64> = None;\nbase_18_f(o)	i64	5;native=refused lane.type.generic	mind-spec spec/v1.0/stdlib.md: Pattern matching support
+base_19	value	fn base_19_size<T>(t: T) -> i64 {\n    5\n}	base_19_size(1) + base_19_size(true)	i64	10;native=refused lane.source.function_contract	mind-spec spec/v1.0/types.md: Type inference
+base_20	value	fn base_20_f(p: Option<Option<i64>>) -> i64 {\n    match p {\n        Some(Some(v)) => v,\n        _ => 9,\n    }\n}	base_20_f(Some(Some(23)))	i64	23;native=refused lane.type.generic;mlir=refused lower::enum_match_unsupported_payload	mind-spec spec/v1.0/language.md: Patterns and match
+base_21	value	fn base_21_f(a: i64) -> i64 {\n    print(5);\n    1 / a\n}	base_21_f(0)	i64	trap 79 after 5\n	docs/errors.md Integer division trap: the process performs no further action

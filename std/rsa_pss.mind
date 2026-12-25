@@ -50,6 +50,7 @@
 //     256), for TLS 1.3 CertificateVerify in std.tls13_handshake and
 //     std.tls13_client; see std/tls13_handshake.mind step (3b).
 
+import std.arena;
 import std.sha256;
 import std.x509_bignum;
 
@@ -94,6 +95,8 @@ pub fn mgf1_sha256(seed_addr: i64, seed_len: i64, mask_addr: i64, mask_len: i64)
         produced = produced + 32;
         counter = counter + 1;
     }
+    std_wipe_free(dgst, 32);
+    std_wipe_free(t, seed_len + 4);
     0
 }
 
@@ -148,9 +151,8 @@ pub fn rsa_pss_emsa_check(em: i64, em_len: i64, msg_addr: i64, msg_len: i64, sal
     if (__mind_load_i8(db + one_pos) & 255) != 1 {
         ok = 0;
     }
-    if ok == 0 {
-        return 0;
-    }
+    // A bad PS or separator (ok == 0) still runs the steps below, so the
+    // function keeps one exit that releases its buffers; the result is 0.
     // Steps 2 + 11-13: mHash = SHA-256(msg); salt = last sLen octets of DB;
     // M' = 0x00 x8 || mHash || salt; H' = SHA-256(M').
     let mp: i64 = __mind_alloc(40 + salt_len);
@@ -177,7 +179,10 @@ pub fn rsa_pss_emsa_check(em: i64, em_len: i64, msg_addr: i64, msg_len: i64, sal
         }
         m = m + 1;
     }
-    eq
+    std_wipe_free(hp, 32);
+    std_wipe_free(mp, 40 + salt_len);
+    std_wipe_free(db, db_len);
+    eq & ok
 }
 
 // ---------------------------------------------------------------------------
@@ -218,18 +223,23 @@ pub fn rsa_pss_verify_sha256(n_addr: i64, n_len: i64, e: i64, sig_addr: i64, sig
     let n: i64 = __mind_alloc(buf_bytes);
     let s: i64 = __mind_alloc(buf_bytes);
     let em_limbs: i64 = __mind_alloc(buf_bytes);
+    let em: i64 = __mind_alloc(n_len);
     bn_from_bytes(n_addr, n_len, n);
     bn_from_bytes(sig_addr, sig_len, s);
+    let mut rc: i64 = 0;
     // §8.1.2 step 2a / RSAVP1 (§5.2.2): signature representative must be in [0, n-1].
-    if bn_cmp_ge(s, n, buf_limbs) == 1 {
-        return 0;
+    if bn_cmp_ge(s, n, buf_limbs) == 0 {
+        // Step 2b: m = s^e mod n; step 2c: EM = I2OSP(m, emLen) with emLen = n_len.
+        modexp_rsa(s, e, n, em_limbs, n_limbs);
+        bn_to_bytes(em_limbs, em, n_len);
+        // Step 3: EMSA-PSS-VERIFY(M, EM, modBits - 1).
+        rc = rsa_pss_emsa_check(em, n_len, msg_addr, msg_len, salt_len);
     }
-    // Step 2b: m = s^e mod n; step 2c: EM = I2OSP(m, emLen) with emLen = n_len.
-    modexp_rsa(s, e, n, em_limbs, n_limbs);
-    let em: i64 = __mind_alloc(n_len);
-    bn_to_bytes(em_limbs, em, n_len);
-    // Step 3: EMSA-PSS-VERIFY(M, EM, modBits - 1).
-    rsa_pss_emsa_check(em, n_len, msg_addr, msg_len, salt_len)
+    std_wipe_free(em, n_len);
+    std_wipe_free(em_limbs, buf_bytes);
+    std_wipe_free(s, buf_bytes);
+    std_wipe_free(n, buf_bytes);
+    rc
 }
 
 // ---------------------------------------------------------------------------
@@ -274,18 +284,23 @@ pub fn tls13_hs_rsa_pss_verify(n_addr: i64, n_len: i64, e: i64, sig_addr: i64, s
     // 130 limbs (std/x509_bignum.mind bignum)
     let s: i64 = __mind_alloc(1040);
     let em_limbs: i64 = __mind_alloc(1040);
+    let em: i64 = __mind_alloc(n_len);
     bn_from_bytes(n_addr, n_len, n);
     bn_from_bytes(sig_addr, sig_len, s);
+    let mut rc: i64 = 0;
     // §8.1.2 step 2a / RSAVP1 (§5.2.2): the signature representative must be
     // in [0, n-1]; s >= n => "signature representative out of range" => invalid.
-    if bn_cmp_ge(s, n, 130) == 1 {
-        return 0;
+    if bn_cmp_ge(s, n, 130) == 0 {
+        // Step 2b: m = s^e mod n; step 2c: EM = I2OSP(m, emLen) with emLen = n_len.
+        modexp_2048(s, e, n, em_limbs);
+        bn_to_bytes(em_limbs, em, n_len);
+        // Step 3: EMSA-PSS-VERIFY(M, EM, emBits = 8*n_len - 1).
+        // Same geometry-generic check as RSASSA-PSS in std/rsa_pss.mind.
+        rc = rsa_pss_emsa_check(em, n_len, msg_addr, msg_len, salt_len);
     }
-    // Step 2b: m = s^e mod n; step 2c: EM = I2OSP(m, emLen) with emLen = n_len.
-    modexp_2048(s, e, n, em_limbs);
-    let em: i64 = __mind_alloc(n_len);
-    bn_to_bytes(em_limbs, em, n_len);
-    // Step 3: EMSA-PSS-VERIFY(M, EM, emBits = 8*n_len - 1).
-    // Same geometry-generic check as RSASSA-PSS in std/rsa_pss.mind.
-    rsa_pss_emsa_check(em, n_len, msg_addr, msg_len, salt_len)
+    std_wipe_free(em, n_len);
+    std_wipe_free(em_limbs, 1040);
+    std_wipe_free(s, 1040);
+    std_wipe_free(n, 1040);
+    rc
 }

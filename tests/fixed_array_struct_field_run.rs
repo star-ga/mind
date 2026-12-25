@@ -66,7 +66,7 @@ pub fn narrow_read_once() -> i64 {
 pub fn narrow_write_once() -> i64 {
     let t = AccessTrace { order: 0 }
     let s = Narrow { xs: [0, 128, 127, 255], sibling: 900 }
-    traced_receiver(t, s).xs[traced_index(t)] = traced_value(t)
+    traced_receiver(t, s).xs[traced_index(t)] = traced_value(t) as u8
     return t.order * 10000 + s.xs[1] + s.sibling
 }
 

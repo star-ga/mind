@@ -39,7 +39,7 @@ claimed** — see §3.
 
 A file-on-disk queue ("does the translated file exist") **does not fit MIND.** The backlog
 is **539 `aot_only` symbols** keyed on their **dominant blocker construct**
-(from `runs-burndown-roadmap.md`, baseline 878/1417 RUNS = 62.0%):
+(from an earlier symbol audit, baseline 878/1417 RUNS = 62.0%; the current count is in `runs-burndown-roadmap.md`):
 
 | Blocker construct | Symbols | Share of deficit |
 |-------------------|--------:|-----------------:|

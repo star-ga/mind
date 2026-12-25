@@ -1,0 +1,283 @@
+// tools/mic3_classify/m3c_marks.mind — what the module says about each string:
+// the facts of a callee name, the declarations and the calls of that name.
+//
+// The work record (`w`, 25 cells):
+//   0 module          1 name table      2 string rank -> facts of the callee + 1
+//   3 string rank -> marks              4 calls with a constant to prove
+//   5 reductions and contractions       6 id record of m3r_slot
+//   7 slot -> 8 * scope + bits (m3c_const.mind)
+//   8 slot -> constant                  9 slot -> dtype + 1 (m3c_float.mind)
+//  10 last scope number                11 scope of the walk
+//  12 undo entries                     13 undo entries free for use
+//  14 rank of the function, or -1      15 number of its first record
+//  16 number of the next record        17 result (m3c_classify.mind)
+//  18 value of the last rule           19 value id it is about
+//  20 writes whose result is read, sorted (m3c_use.mind)   21 their count
+//  22 calls of a write                 23 why the origins are refused (m3c_origin.mind)
+//  24 the entry of the linked files in the origins, or 0
+// A pass before the walk sets the marks: a callee is found by its name, so a
+// declaration counts wherever it is.
+
+import m3r_mem;
+import m3r_wire;
+import m3r_text;
+import m3r_shape;
+import m3r_calls;
+import m3c_names;
+
+// The marks of a string, one bit each.
+// A function of the module has this name.
+pub fn m3c_is_fn() -> i64 {
+    return 1;
+}
+
+// An extern declaration has this name.
+pub fn m3c_is_extern() -> i64 {
+    return 2;
+}
+
+// A declaration returns an f32 or an f64.
+pub fn m3c_float_extern() -> i64 {
+    return 16;
+}
+
+// A declaration binds the name to an address.
+pub fn m3c_by_address() -> i64 {
+    return 32;
+}
+
+// The module calls the name.
+pub fn m3c_called() -> i64 {
+    return 128;
+}
+
+// A call of the name, which is a conversion, has another number of values than one.
+pub fn m3c_miscounted() -> i64 {
+    return 256;
+}
+
+// Called, not held, and not a name that the compiler or its runtime gives
+// (m3c_origin.mind).
+pub fn m3c_away() -> i64 {
+    return 512;
+}
+
+// The calls of the name are calls of code that the file does not hold, for all that the
+// artifact shows and states.
+pub fn m3c_open() -> i64 {
+    return 1024;
+}
+
+// A fact of m3c_facts only: the name has a qualifier, `a.b` or `a::b`. The
+// other facts are then those of its last segment.
+pub fn m3c_qualified() -> i64 {
+    return 256;
+}
+
+pub fn m3c_mark_of(w: i64, rank: i64) -> i64 {
+    return m3r_g(m3r_g(w, 3), rank);
+}
+
+pub fn m3c_set_mark(w: i64, rank: i64, bits: i64) -> i64 {
+    return m3r_s(m3r_g(w, 3), rank, m3c_mark_of(w, rank) | bits);
+}
+
+// Where the last segment of p[0 .. n) starts: after the last `.` or `:`.
+fn m3c_segment(p: i64, n: i64) -> i64 {
+    let mut i: i64 = n;
+    while i > 0 {
+        let v: i64 = m3r_b(p, i - 1);
+        if v == 46 || v == 58 {
+            return i;
+        }
+        i = i - 1;
+    }
+    return 0;
+}
+
+// The facts of a callee, looked up once for each string.
+pub fn m3c_facts(w: i64, rank: i64) -> i64 {
+    let memo: i64 = m3r_g(w, 2);
+    if m3r_g(memo, rank) == 0 {
+        let c: i64 = m3r_g(w, 0);
+        let p: i64 = m3r_rank_addr(c, rank);
+        let n: i64 = m3r_rank_len(c, rank);
+        let from: i64 = m3c_segment(p, n);
+        let mut facts: i64 = m3c_lookup(m3r_g(w, 1), p + from, n - from);
+        // The host reads the name of a followed body of std.io, `std.io/<name>`, this way.
+        if m3r_prefixed(p, n, "std.io/") == 1 {
+            facts = m3c_lookup(m3r_g(w, 1), p + 7, n - 7) & m3c_writes();
+        }
+        if from > 0 {
+            facts = facts | m3c_qualified();
+        }
+        m3r_s(memo, rank, facts + 1)
+    }
+    return m3r_g(memo, rank) - 1;
+}
+
+// The rank of the string p[0 .. n), or -1. Ranks follow byte order.
+pub fn m3c_rank_of(c: i64, p: i64, n: i64) -> i64 {
+    let mut lo: i64 = 0;
+    let mut hi: i64 = m3r_g(c, 15);
+    while lo < hi {
+        let mid: i64 = lo + (hi - lo) / 2;
+        let d: i64 = m3r_cmp(p, n, m3r_rank_addr(c, mid), m3r_rank_len(c, mid));
+        if d == 0 {
+            return mid;
+        }
+        if d < 0 {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    return 0 - 1;
+}
+
+pub fn m3c_text_is(c: i64, rank: i64, lit: String) -> i64 {
+    if m3r_cmp(m3r_rank_addr(c, rank), m3r_rank_len(c, rank), lit.addr, lit.len) == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+// A record of a signature: `fn ` and the name of a function. It declares no code.
+fn m3c_signature(c: i64, rank: i64) -> i64 {
+    let p: i64 = m3r_rank_addr(c, rank);
+    if m3r_rank_len(c, rank) < 3 {
+        return 0;
+    }
+    if m3r_b(p, 0) == 102 && m3r_b(p, 1) == 110 && m3r_b(p, 2) == 32 {
+        return 1;
+    }
+    return 0;
+}
+
+fn m3c_extern(w: i64, node: i64) -> i64 {
+    let c: i64 = m3r_g(w, 0);
+    let rank: i64 = m3r_fa(node, 0);
+    // The scan of fp_mode takes a record of a signature for what it states.
+    if m3r_fa(node, 2) == 1 {
+        if m3c_text_is(c, m3r_fb(node, 2), "f32") == 1 || m3c_text_is(c, m3r_fb(node, 2), "f64") == 1 {
+            m3c_set_mark(w, rank, m3c_float_extern())
+        }
+    }
+    if m3c_signature(c, rank) == 1 {
+        if m3r_g(node, 14) == 2 {
+            m3c_set_mark(w, rank, m3c_float_extern())
+        }
+        return 0;
+    }
+    if m3r_g(node, 14) == 2 {
+        return m3c_set_mark(w, rank, m3c_is_extern() | m3c_by_address());
+    }
+    return m3c_set_mark(w, rank, m3c_is_extern());
+}
+
+// The next field of the record that holds an inner stream, from field `from`
+// on, or -1. The streams of a record come in the order the host visits them.
+pub fn m3c_inner(c: i64, op: i64, from: i64) -> i64 {
+    if m3r_is_region(op) == 0 {
+        return 0 - 1;
+    }
+    let mut i: i64 = from;
+    while m3r_kind(c, op, i) != 0 {
+        if m3r_kind(c, op, i) == 66 {
+            return i;
+        }
+        i = i + 1;
+    }
+    return 0 - 1;
+}
+
+// Sum, Mean, Dot, MatMul and the three convolutions.
+pub fn m3c_adds_up(op: i64) -> i64 {
+    if op == 5 || op == 6 {
+        return 1;
+    }
+    if op >= 11 && op <= 15 {
+        return 1;
+    }
+    return 0;
+}
+
+// The pass before the walk: marks, and what the walk will need.
+fn m3c_mark(w: i64, stream: i64) -> i64 {
+    let c: i64 = m3r_g(w, 0);
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        if op == 21 {
+            m3c_set_mark(w, m3r_fa(node, 0), m3c_is_fn())
+        }
+        if op == 37 {
+            m3c_extern(w, node)
+        }
+        if op == 22 {
+            let facts: i64 = m3c_facts(w, m3r_fa(node, 1));
+            m3c_set_mark(w, m3r_fa(node, 1), m3c_called());
+            if (facts & (m3c_converts() | m3c_qualified())) == m3c_converts() && m3r_fb(node, 2) != 1 {
+                m3c_set_mark(w, m3r_fa(node, 1), m3c_miscounted())
+            }
+            if (facts & (m3c_reads() | m3c_entry() | m3c_writes())) != 0 {
+                m3r_s(w, 4, m3r_g(w, 4) + 1)
+            }
+            if (facts & m3c_writes()) != 0 {
+                m3r_s(w, 22, m3r_g(w, 22) + 1)
+            }
+        }
+        m3r_s(w, 5, m3r_g(w, 5) + m3c_adds_up(op));
+        let mut i: i64 = m3c_inner(c, op, 0);
+        while i >= 0 {
+            m3c_mark(w, m3r_fa(node, i));
+            i = m3c_inner(c, op, i + 1);
+        }
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+// `n` cells of the module's arena, all zero.
+pub fn m3c_cells(c: i64, n: i64) -> i64 {
+    let p: i64 = m3r_cells(c, n + 1);
+    let mut i: i64 = 0;
+    while i < n {
+        m3r_s(p, i, 0);
+        i = i + 1;
+    }
+    return p;
+}
+
+// The work record of a decoded module, with every mark set. It lives in the
+// arena of the module.
+pub fn m3c_work(c: i64, names: i64) -> i64 {
+    let w: i64 = m3c_cells(c, 25);
+    m3r_s(w, 0, c);
+    m3r_s(w, 1, names);
+    m3r_s(w, 2, m3c_cells(c, m3r_g(c, 15)));
+    m3r_s(w, 3, m3c_cells(c, m3r_g(c, 15)));
+    m3r_s(w, 14, 0 - 1);
+    m3c_mark(w, m3r_g(c, 20));
+    return w;
+}
+
+// 1 for a name with a `/`: the host gives it to a body that it followed out of the file.
+pub fn m3c_followed(c: i64, rank: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < m3r_rank_len(c, rank) {
+        if m3r_b(m3r_rank_addr(c, rank), i) == 47 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+// 1 for the three print names: the runtime gives what they do.
+pub fn m3c_print_name(p: i64, n: i64) -> i64 {
+    if m3r_prefixed(p, n, "print") == 0 {
+        return 0;
+    }
+    return m3r_listed(p, n, "printI64 printNewline print_bytes");
+}

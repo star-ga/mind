@@ -27,6 +27,10 @@ pub fn pkcs1_v15_check(em: i64, msg: i64, msg_len: i64) -> i64 {
 }
 
 pub fn pkcs1_v15_check_len(em: i64, em_len: i64, msg: i64, msg_len: i64) -> i64 {
+    // The shortest encoded message has 11 bytes in front of the 51-byte DigestInfo.
+    if em_len < 62 {
+        return 0;
+    }
     if (__mind_load_i8(em + 0) & 255) != 0 {
         return 0;
     }
@@ -47,8 +51,8 @@ pub fn pkcs1_v15_check_len(em: i64, em_len: i64, msg: i64, msg_len: i64) -> i64 
             }
         }
     }
-    if i - 2 < 8 {
-        // PS must be >= 8 bytes (RFC 8017)
+    if i - 2 < 8 || i >= em_len {
+        // PS must be >= 8 bytes (RFC 8017), and the 0x00 separator must be inside EM
         return 0;
     }
     if (__mind_load_i8(em + i) & 255) != 0 {

@@ -8,7 +8,7 @@
 
 mindc 0.2.4 and earlier had a soft contract: backends and runtimes could
 reach into `libmind::parser::parse(...)` directly and consume the AST, then
-walk it themselves. `mind-runtime/src/eval_entry.rs:88` did exactly that —
+walk it themselves. The commercial MIND runtime's evaluation entry did exactly that —
 re-parsing embedded MIND source on every `mind_main()` invocation. This
 made parser performance a runtime hot-path concern across all 12+ backends
 on the roadmap (CPU, CUDA, Metal, ROCm, WebGPU, WebNN, ARM, TPU, NPU,
@@ -95,6 +95,8 @@ and will not change in incompatible ways without a major-version bump:
   bytes are an ordinary UTF-8 string-table entry, first-seen order, deduplicated).
   The value is the address of a static, read-only, non-owning String header
   `{addr, len, cap = 0}`; handle identity and the data address are not contract.
+  Where a change can reach the literal, the MLIR lowering gives it a new record
+  over the same bytes; the stream does not say so.
   The version byte is content-derived: `0x05` iff the module holds at least one
   `ConstStr` (at any depth), else the existing `0x02` / `0x03` rule. A `0x05`
   stream uses the `0x03` layout plus opcode `0x2D`. `MIC3_VERSION` stays `0x03`;
@@ -108,9 +110,11 @@ and will not change in incompatible ways without a major-version bump:
 - **KL-INTERP-LITWRITE (known limit)** — the constant-fill preview interpreter
   (`eval::ir_interp::eval_ir`) has no memory model. It does not run `Call` or
   store instructions, so a store through a String literal is neither refused nor
-  applied there. Both real back ends fault on such a store (SIGSEGV: the literal
-  bytes and the header live in read-only memory; tests `lit_write_faults_mlir`,
-  `lit_header_write_faults_mlir`, `lit_write_faults_native`). The limit is pinned by
+  applied there. Both real back ends fault on a store into the bytes of a literal
+  (SIGSEGV: they live in read-only memory; tests `lit_write_faults_mlir`,
+  `lit_write_faults_native`). A store that can reach the header goes into a new
+  record of that evaluation on MLIR
+  (`lit_header_write_goes_into_a_record_of_its_own_mlir`). The limit is pinned by
   `kl_interp_litwrite_store_into_literal_is_not_modelled`; when the interpreter
   gains a memory model it must refuse the store (`lit_write_refused_interp`).
 
@@ -169,10 +173,10 @@ but the current workflow supplies only the correctness floor.
 
 ## Cross-repo coordination
 
-- `mind-runtime` consumes `ir::load`; do not call `parser::parse` from
+- The commercial MIND runtime consumes `ir::load`; do not call `parser::parse` from
   runtime hot paths.
-- `mind-law`, `rfn-mind`, `mind-inference`, `MindLLM`, `ctp-mind`,
-  `bitnet-mind-governance` may emit `mic@1` from `mindc` and ship it
+- Downstream projects, such as governance libraries, neural operator
+  applications and inference servers, may emit `mic@1` from `mindc` and ship it
   alongside the source for ahead-of-time deployment.
 - `mindlang.dev/docs/ir/` mirrors this document.
 - `mind-spec/spec/v1.x` lists `mic@1` in its stability surface.

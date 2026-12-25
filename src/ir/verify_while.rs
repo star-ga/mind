@@ -1,4 +1,4 @@
-//! The `while` back-edge check of the SSA verifier (std-surface). Moved verbatim out of `verify.rs`: a pure move, no change of behavior.
+//! The `while` back-edge check of the SSA verifier (std-surface), and what a `region` exposes.
 
 use super::*;
 
@@ -27,21 +27,45 @@ pub(super) fn validate_while_backedges(
     cond_instrs: &[Instr],
     body: &[Instr],
     live_vars: &[(String, ValueId)],
-    enclosing: &BTreeSet<ValueId>,
+    scope: &Scope<'_>,
+    enclosing: usize,
 ) -> Result<(), ValueId> {
-    // Reachable = everything defined before the loop, plus every id the cond and
-    // body produce. A genuine back-edge value is reachable in this set.
-    let mut reachable = enclosing.clone();
-    for instr in cond_instrs {
-        expose_region_definitions(instr, &mut reachable);
+    if live_vars.is_empty() {
+        return Ok(());
     }
-    for instr in body {
-        expose_region_definitions(instr, &mut reachable);
+    // Reachable = everything defined before the loop (`scope` before the mark
+    // `enclosing`, never a copy of it), plus every id the cond and body expose.
+    let mut exposed = BTreeSet::new();
+    for instr in cond_instrs.iter().chain(body) {
+        expose_region_definitions(instr, &mut exposed);
     }
     for (_name, post_id) in live_vars {
-        if !reachable.contains(post_id) {
+        if !scope.contains_before(enclosing, post_id) && !exposed.contains(post_id) {
             return Err(*post_id);
         }
     }
     Ok(())
+}
+
+/// What a `region` gives to the code after it: its `result`, and, when its exit id is the smaller
+/// one (`eval::region_exit::ids`), the merge ids of the `if` that is its last statement. The
+/// lowering binds the outer variables to them. The body runs always, so they dominate that code.
+#[cfg(feature = "std-surface")]
+pub(super) fn expose_region(instr: &Instr, scope: &mut impl DefSink) {
+    let Instr::Region {
+        body,
+        result,
+        enter_id,
+        exit_id,
+        ..
+    } = instr
+    else {
+        return;
+    };
+    scope.add(*result);
+    if exit_id < enter_id {
+        if let Some(last @ Instr::If { .. }) = body.last() {
+            expose_region_definitions(last, scope);
+        }
+    }
 }

@@ -1,11 +1,41 @@
 // std/tls13_client_hello.mind
 // ClientHello, ServerHello and bounded HRR negotiation, and the handshake and
 // application traffic keys. No verifier or I/O.
+import std.arena;
 import std.tls13_client_core;
 import std.hkdf;
 import std.tls13_keyschedule;
 import std.x25519;
 import std.x25519mlkem768;
+
+// tls13c_x25519_copy — out = X25519(sk, a copy of the 32 bytes at pt), or of
+// the base point 9 when pt is 0.
+fn tls13c_x25519_copy(sk: i64, pt: i64, out: i64) -> i64 {
+    let u: i64 = __mind_alloc(32);
+    tls13c_zero(u, 32);
+    if pt == 0 {
+        __mind_store_i8(u, 9)
+    } else {
+        tls13c_copy(u, pt, 32)
+    }
+    x25519(sk, u, out);
+    std_wipe_free(u, 32);
+    0
+}
+
+// tls13c_append_hs_record — append ch as one plaintext handshake record to the
+// output queue; returns the tls13c_out_append code.
+fn tls13c_append_hs_record(state: i64, ch_addr: i64, ch_len: i64) -> i64 {
+    let rec: i64 = __mind_alloc(5 + ch_len);
+    __mind_store_i8(rec + 0, tls13ci_ct_handshake());
+    __mind_store_i8(rec + 1, 3);
+    __mind_store_i8(rec + 2, 3);
+    tls13c_put_be16(rec + 3, ch_len);
+    tls13c_copy(rec + 5, ch_addr, ch_len);
+    let orc: i64 = tls13c_out_append(state, rec, 5 + ch_len);
+    std_wipe_free(rec, 5 + ch_len);
+    orc
+}
 
 pub fn tls13ci_build_client_hello(state: i64, entropy_addr: i64, entropy_len: i64, out_addr: i64) -> i64 {
     if tls13ci_status(state) != tls13ci_st_init() {
@@ -15,6 +45,15 @@ pub fn tls13ci_build_client_hello(state: i64, entropy_addr: i64, entropy_len: i6
 }
 
 pub fn tls13c_make_hello(state: i64, entropy_addr: i64, entropy_len: i64, out_addr: i64, retry: i64) -> i64 {
+    let ext: i64 = __mind_alloc(4096);
+    let rc: i64 = tls13c_make_hello_in(state, entropy_addr, entropy_len, out_addr, retry, ext);
+    std_wipe_free(ext, 4096);
+    rc
+}
+
+// tls13c_make_hello_in — the body of tls13c_make_hello; ext is 4096 bytes of
+// extension scratch that the caller owns.
+fn tls13c_make_hello_in(state: i64, entropy_addr: i64, entropy_len: i64, out_addr: i64, retry: i64, ext: i64) -> i64 {
     let flags: i64 = tls13c_load_i64(state + 64);
     let need: i64 = tls13c_load_i64(state + 72);
     if entropy_len < need {
@@ -29,10 +68,7 @@ pub fn tls13c_make_hello(state: i64, entropy_addr: i64, entropy_len: i64, out_ad
         tls13c_copy(ch_rand, entropy_addr, 32);
         tls13c_copy(ch_sid, entropy_addr + 32, 32);
         tls13c_copy(x_priv, entropy_addr + 64, 32);
-        let base: i64 = __mind_alloc(32);
-        tls13c_zero(base, 32);
-        __mind_store_i8(base, 9);
-        x25519(x_priv, base, x_pub);
+        tls13c_x25519_copy(x_priv, 0, x_pub);
         if (flags & 1) != 0 {
             x25519mlkem768_keygen(entropy_addr + 96, state + 2848, state + 416)
         }
@@ -40,7 +76,6 @@ pub fn tls13c_make_hello(state: i64, entropy_addr: i64, entropy_len: i64, out_ad
     let dns_len: i64 = tls13c_load_i64(state + 112);
     let dns_addr: i64 = tls13c_load_i64(state + 104);
 
-    let ext: i64 = __mind_alloc(4096);
     let mut elen: i64 = 0;
 
     let mut send_sni: i64 = 1;
@@ -217,13 +252,7 @@ pub fn tls13ci_seal_client_hello2(state: i64, ch_addr: i64, ch_len: i64) -> i64 
     if ch_len < 4 || ch_len > tls13ci_max_hs_msg() {
         return tls13ci_err_ovf();
     }
-    let rec: i64 = __mind_alloc(5 + ch_len);
-    __mind_store_i8(rec + 0, tls13ci_ct_handshake());
-    __mind_store_i8(rec + 1, 3);
-    __mind_store_i8(rec + 2, 3);
-    tls13c_put_be16(rec + 3, ch_len);
-    tls13c_copy(rec + 5, ch_addr, ch_len);
-    let orc: i64 = tls13c_out_append(state, rec, 5 + ch_len);
+    let orc: i64 = tls13c_append_hs_record(state, ch_addr, ch_len);
     if orc != 0 {
         return tls13c_fail(state, orc);
     }
@@ -594,13 +623,7 @@ pub fn tls13ci_seal_client_hello(state: i64, ch_addr: i64, ch_len: i64) -> i64 {
     if ch_len < 4 || ch_len > tls13ci_max_hs_msg() {
         return tls13ci_err_ovf();
     }
-    let rec: i64 = __mind_alloc(5 + ch_len);
-    __mind_store_i8(rec + 0, tls13ci_ct_handshake());
-    __mind_store_i8(rec + 1, 3);
-    __mind_store_i8(rec + 2, 3);
-    tls13c_put_be16(rec + 3, ch_len);
-    tls13c_copy(rec + 5, ch_addr, ch_len);
-    let orc: i64 = tls13c_out_append(state, rec, 5 + ch_len);
+    let orc: i64 = tls13c_append_hs_record(state, ch_addr, ch_len);
     if orc != 0 {
         return tls13c_fail(state, orc);
     }
@@ -621,6 +644,7 @@ pub fn tls13c_derive_key_n(secret_addr: i64, key_len: i64, out_addr: i64) -> i64
     __mind_store_i8(lbl + 1, 101);
     __mind_store_i8(lbl + 2, 121);
     tls13_hkdf_expand_label(secret_addr, 32, lbl, 3, secret_addr, 0, key_len, out_addr);
+    std_wipe_free(lbl, 8);
     0
 }
 
@@ -638,16 +662,25 @@ pub fn tls13c_handshake_secret(dhe_addr: i64, dhe_len: i64, out_addr: i64) -> i6
     tls13_early_secret(early);
     tls13_derive_secret(early, 32, lbl, 7, early, 0, derived);
     hkdf_extract(derived, 32, dhe_addr, dhe_len, out_addr);
+    std_wipe_free(lbl, 16);
+    std_wipe_free(derived, 32);
+    std_wipe_free(early, 32);
     0
 }
 
 pub fn tls13c_derive_hs_keys(state: i64) -> i64 {
     let dhe_addr: i64 = __mind_alloc(64);
+    let rc: i64 = tls13c_derive_hs_keys_in(state, dhe_addr);
+    std_wipe_free(dhe_addr, 64);
+    rc
+}
+
+// tls13c_derive_hs_keys_in — the body of tls13c_derive_hs_keys; dhe_addr is 64
+// bytes of shared-secret scratch that the caller owns.
+fn tls13c_derive_hs_keys_in(state: i64, dhe_addr: i64) -> i64 {
     let grp: i64 = tls13c_load_i64(state + 48);
     if grp == tls13ci_group_x25519() {
-        let spub: i64 = __mind_alloc(32);
-        tls13c_copy(spub, state + 384, 32);
-        x25519(state + 320, spub, dhe_addr)
+        tls13c_x25519_copy(state + 320, state + 384, dhe_addr)
     } else {
         if grp == tls13ci_group_x25519mlkem768() {
             if x25519mlkem768_decaps(state + 416, state + 2848, dhe_addr) != 0 {

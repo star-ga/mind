@@ -3,6 +3,11 @@ on:
   pull_request:
   push:
     branches: [ main ]
+  workflow_dispatch:
+  # Weekly: a RustSec advisory published against an unchanged Cargo.lock
+  # fails main within a week, not at the next unrelated push.
+  schedule:
+    - cron: "17 6 * * 1"
 
 permissions:
   contents: read
@@ -20,7 +25,7 @@ jobs:
       no_proxy: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Cache cargo-deny binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -32,6 +37,43 @@ jobs:
       - name: Install cargo-deny
         if: steps.cache-cargo-deny.outputs.cache-hit != 'true'
         run: cargo install cargo-deny --locked --version 0.20.2
+
+      - name: Self-test the sources policy (git and other registries fail)
+        # Positive control for deny.toml [sources]: a throwaway crate with one
+        # git dependency and one dependency from a second registry (both local
+        # file:// sources, no network) must fail `check sources` with exactly
+        # two source-not-allowed errors and exit code 8 (the sources bit). With
+        # the cargo-deny default ("warn") the same crate passes with rc 0.
+        run: |
+          set -euo pipefail
+          t="$(mktemp -d)"
+          gitc() { git -C "$1" -c user.name=selftest -c user.email=selftest@example.invalid "${@:2}"; }
+          mkcrate() {
+            mkdir -p "$1/src"; : > "$1/src/lib.rs"
+            printf '[package]\nname = "%s"\nversion = "0.1.0"\nedition = "2021"\n' "$2" > "$1/Cargo.toml"
+          }
+          mkcrate "$t/gitdep" gitdep
+          git init -q "$t/gitdep"; gitc "$t/gitdep" add -A; gitc "$t/gitdep" commit -qm dep
+          mkcrate "$t/pkg/altdep-0.1.0" altdep
+          mkdir -p "$t/dl/altdep/0.1.0" "$t/index/al/td"
+          tar -czf "$t/dl/altdep/0.1.0/download" -C "$t/pkg" altdep-0.1.0
+          sum="$(sha256sum "$t/dl/altdep/0.1.0/download" | cut -d' ' -f1)"
+          printf '{"dl":"file://%s/dl"}\n' "$t" > "$t/index/config.json"
+          printf '{"name":"altdep","vers":"0.1.0","deps":[],"cksum":"%s","features":{},"yanked":false}\n' "$sum" > "$t/index/al/td/altdep"
+          git init -q "$t/index"; gitc "$t/index" add -A; gitc "$t/index" commit -qm index
+          mkdir -p "$t/toy/src"; : > "$t/toy/src/lib.rs"
+          printf '[package]\nname = "toy"\nversion = "0.0.0"\nedition = "2021"\npublish = false\n[workspace]\n[dependencies]\ngitdep = { git = "file://%s/gitdep" }\naltdep = { version = "0.1.0", registry = "alt" }\n' "$t" > "$t/toy/Cargo.toml"
+          rc=0
+          # lockfile-exempt: throwaway crate made in this step, it has no committed Cargo.lock to hold it to
+          CARGO_HOME="$t/cargo-home" CARGO_REGISTRIES_ALT_INDEX="file://$t/index" \
+            cargo deny --manifest-path "$t/toy/Cargo.toml" check --config "$PWD/deny.toml" sources > "$t/out.txt" 2>&1 || rc=$?
+          cat "$t/out.txt"
+          n="$(grep -c 'error\[source-not-allowed\]' "$t/out.txt" || true)"
+          if [ "$rc" -ne 8 ] || [ "$n" -ne 2 ]; then
+            echo "::error::deny.toml lets a git or non-crates.io source pass (rc=$rc, errors=$n; want rc=8, errors=2)"
+            exit 1
+          fi
+          echo "sources policy self-test: rc=$rc, source-not-allowed errors=$n"
 
       - name: Run cargo-deny (advisories, licenses, bans, sources)
         # --all-features: an optional dependency a release can ship (the

@@ -385,7 +385,7 @@ pub fn nb_diag_generic(dst: i64) -> i64 {
 // writes an EXACT diagnostic to fd 2, returns a NON-ZERO exit code (3). Called only
 // when selftest_native_elf_u fail-closed (0-byte ELF).
 pub fn nb_report_unsupported(src: i64, user_lo: i64, src_len: i64) -> i64 {
-    let rm_toks: Vec = lex_capped(src, src_len, nblr_cap());
+    let rm_toks: Vec = lex_capped(src, src_len, nblr_cap(user_lo));
     let rm: i64 = rawmem_report(src, user_lo, rm_toks);
     if rm > 0 {
         return rm;
@@ -414,7 +414,7 @@ pub fn nb_report_unsupported(src: i64, user_lo: i64, src_len: i64) -> i64 {
         let _w3: i64 = __mind_write(2, dst, n3, 0 - 1);
         return 3;
     }
-    let sw: i64 = nblr_string_word(src, user_lo, src_len);
+    let sw: i64 = nblr_text_word(src, user_lo, src_len, nblr_cap(user_lo));
     if sw != 0 {
         return nb_report_lane(sw, src, user_lo, src_len);
     }
@@ -430,7 +430,7 @@ pub fn nb_report_lane(word: i64, src: i64, user_lo: i64, src_len: i64) -> i64 {
     let key: i64 = nb_lane_key_of(word);
     let site: i64 = nb_lane_site_of(word);
     let buf: i64 = __mind_alloc(512 + src_len);
-    let cap: i64 = nblr_cap();
+    let cap: i64 = nblr_cap(user_lo);
     let toks: Vec = lex_capped(src, src_len, cap);
     let name_tok: i64 = nblr_fn_tok(toks, site, cap);
     let name_lo: i64 = nblr_name_lo(toks, name_tok);
@@ -445,14 +445,9 @@ pub fn nb_report_lane(word: i64, src: i64, user_lo: i64, src_len: i64) -> i64 {
     return 3;
 }
 
-// The stage's token budget: the smaller of the stack and arena caps (the stage's own rule).
-pub fn nblr_cap() -> i64 {
-    let scap: i64 = nb_stack_tok_cap();
-    let acap: i64 = nb_arena_tok_cap();
-    if acap < scap {
-        return acap;
-    }
-    scap
+// The most tokens that a report lexes: the stage's own cap for the arena that is left now.
+pub fn nblr_cap(user_lo: i64) -> i64 {
+    nb_lex_cap(nb_arena_left(), user_lo)
 }
 
 // The start and the length of the fn name token, 0 and 0 when there is none (no fn holds the
@@ -496,98 +491,6 @@ pub fn nblr_fn_tok(toks: Vec, site: i64, cap: i64) -> i64 {
         i = nblr_next(i, n, live);
     }
     nblr_pick(closed, 0 - 1, name)
-}
-
-// A refused string literal of the user region [user_lo, src_len), named: the lane word of
-// lane.string.raw_newline (40) or lane.string.escape (41) at the opening quote, else 0. It reads
-// only the failure path: the lexer's refusal of a literal (scan_string_end) leaves a tk_unsupported
-// token on its opening quote, and the first byte that made the scan fail names the kind. A stream
-// over the stage's token budget is left unnamed.
-pub fn nblr_string_word(src: i64, user_lo: i64, src_len: i64) -> i64 {
-    let cap: i64 = nblr_cap();
-    let toks: Vec = lex_capped(src + user_lo, src_len - user_lo, cap);
-    if tok_count(toks) > cap {
-        return 0;
-    }
-    let at: i64 = nblr_bad_quote(toks, src + user_lo);
-    if at < 0 {
-        return 0;
-    }
-    let key: i64 = nblr_str_fail(src, user_lo + at + 1, src_len);
-    if key == 0 {
-        return 0;
-    }
-    nb_lane_pack(key, user_lo + at)
-}
-
-pub fn nblr_first_quote(at: i64, toks: Vec, base: i64, i: i64) -> i64 {
-    if at >= 0 {
-        return at;
-    }
-    if tok_kind(toks, i) == tk_unsupported() {
-        if load_byte(base, tok_lo(toks, i)) == 34 {
-            return tok_lo(toks, i);
-        }
-    }
-    0 - 1
-}
-
-// The start (relative to base) of the first tk_unsupported token on a double quote, or -1.
-pub fn nblr_bad_quote(toks: Vec, base: i64) -> i64 {
-    let n: i64 = tok_count(toks);
-    let mut at: i64 = 0 - 1;
-    let mut i: i64 = 0;
-    while i < n {
-        at = nblr_first_quote(at, toks, base, i);
-        i = i + 1;
-    }
-    at
-}
-
-// The class of the byte at i inside a literal, as scan_str_leaf reads it: 3 closing quote,
-// 40 raw line feed, 41 an escape the lexer does not know (a backslash that ends the buffer too),
-// 1 a known escape pair, 0 any other byte.
-pub fn nblr_str_class(buf: i64, i: i64, hi: i64) -> i64 {
-    let b: i64 = load_byte(buf, i);
-    if b == 34 {
-        return 3;
-    }
-    if b == 92 {
-        if i + 1 >= hi {
-            return 41;
-        }
-        if string_escape_value(load_byte(buf, i + 1)) < 0 {
-            return 41;
-        }
-        return 1;
-    }
-    if b == 10 {
-        return 40;
-    }
-    0
-}
-
-pub fn nblr_str_adv(i: i64, hi: i64, c: i64) -> i64 {
-    if c == 1 {
-        return i + 2;
-    }
-    if c == 0 {
-        return i + 1;
-    }
-    hi
-}
-
-// 40, 41, or 0 (no failing byte before the closing quote: an unterminated literal) for the
-// literal whose content starts at p.
-pub fn nblr_str_fail(buf: i64, p: i64, hi: i64) -> i64 {
-    let mut res: i64 = 0;
-    let mut i: i64 = p;
-    while i < hi {
-        let c: i64 = nblr_str_class(buf, i, hi);
-        res = nblr_str_keep(res, c);
-        i = nblr_str_adv(i, hi, c);
-    }
-    res
 }
 
 // Native layout v2 (bounded / explicit memory profile). When the stdin image
@@ -656,7 +559,7 @@ pub fn nb_compile_image(user_lo: i64, src_len: i64) -> i64 {
         return nbcw_report(nb_layout_cell() + 48);
     }
     if __mind_load_i64(nb_layout_cell() + 40) >= nb_lane_floor() {
-        return nb_report_lane(__mind_load_i64(nb_layout_cell() + 40), src, user_lo, src_len);
+        return nb_report_lane(nblr_first_fault(__mind_load_i64(nb_layout_cell() + 40), src, user_lo, src_len, nblr_cap(user_lo)), src, user_lo, src_len);
     }
     return nb_report_unsupported(src, user_lo, src_len);
 }

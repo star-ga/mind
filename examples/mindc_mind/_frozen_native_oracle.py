@@ -52,6 +52,81 @@ def read_oracle(name: str, directory: pathlib.Path, manifest: dict) -> bytes:
     return data
 
 
+# ===== The mark of the stack =====
+# Each image has the header PT_GNU_STACK (read and write, never execute) as its last one. The frozen images and the seeds before
+# that header do not have it, and their code is still the reference. So an older image is laid out as the present writer does it:
+# the header is added, every later file place moves by 56 bytes, and no byte of the code, the note or the literals changes.
+PT_GNU_STACK = 0x6474E551
+_STATIC = [(1, 5), (4, 4), (1, 6), (1, 6)]  # type and flags of the headers: code, note, arena, stack; then the literals (1, 4)
+
+
+def _headers(elf: bytes) -> list[list[int]]:
+    phoff, phnum = struct.unpack_from("<Q", elf, 32)[0], struct.unpack_from("<H", elf, 56)[0]
+    return [list(struct.unpack_from("<IIQQQQQQ", elf, phoff + 56 * i)) for i in range(phnum)]
+
+
+def _laid_out(elf: bytes, mark: bool) -> bytes:
+    """The static image `elf` with the header of the stack or without it. ValueError for another layout."""
+    kept = [h for h in _headers(elf) if h[0] != PT_GNU_STACK]
+    if elf[32:40] != struct.pack("<Q", 64) or [(h[0], h[1]) for h in kept] not in (_STATIC, [*_STATIC, (1, 4)]) or kept[0][2] != 0:
+        raise ValueError(f"not a static image of the native compiler: headers {[h[:3] for h in kept]}")
+    old, new = 64 + 56 * len(_headers(elf)), 64 + 56 * (len(kept) + mark)
+    (code, note), by = kept[:2], new - old
+    body = elf[old:code[5]] + elf[note[2]:note[2] + note[5]]
+    code[5:7] = [code[5] + by, code[6] + by]
+    note[2:5] = [place + by for place in note[2:5]]
+    if len(kept) == 5:  # the literals stand at the next whole page
+        text, at = elf[kept[4][2]:kept[4][2] + kept[4][5]], -(-(new + len(body)) // 4096) * 4096
+        body, kept[4][2] = body + bytes(at - new - len(body)) + text, at
+    if mark:
+        kept.append([PT_GNU_STACK, 6, 0, 0, 0, 0, 0, 16])
+    ehdr = bytearray(elf[:64])
+    struct.pack_into("<Q", ehdr, 24, struct.unpack_from("<Q", elf, 24)[0] + by)
+    struct.pack_into("<H", ehdr, 56, len(kept))
+    return bytes(ehdr) + b"".join(struct.pack("<IIQQQQQQ", *h) for h in kept) + body
+
+
+def _with_mark(elf: bytes, mark: bool) -> bytes:
+    kinds = [h[0] for h in _headers(elf)]
+    if (PT_GNU_STACK in kinds) == mark or 3 in kinds:  # it is so already, or it has imports (PT_INTERP): that writer always had it
+        return elf
+    out = _laid_out(elf, mark)
+    if _laid_out(out, not mark) != elf:
+        raise ValueError("the image holds bytes outside of its headers, code, note and literals")
+    return out
+
+
+def with_gnu_stack(elf: bytes) -> bytes:
+    """An older image as the present writer lays it out; a present one unchanged."""
+    return _with_mark(elf, True)
+
+
+def without_gnu_stack(elf: bytes) -> bytes:
+    """A present image as the writer before the header laid it out (CODE_ROWS.tsv has the hashes of that layout)."""
+    return _with_mark(elf, False) if PT_GNU_STACK in [h[0] for h in _headers(elf)] else elf
+
+
+def laid_out_now(got: tuple[int, bytes, bytes]) -> tuple[int, bytes, bytes]:
+    """(rc, stdout, stderr) of a reference compiler from before the header, its image as the present writer lays it out: the
+    candidate that is compared with it must have the header."""
+    return (got[0], with_gnu_stack(got[1]), got[2]) if got[1][:4] == b"\x7fELF" else got
+
+
+def stack_mark_controls() -> list[str]:
+    """What is wrong with the two functions above, on the frozen images; [] when nothing is."""
+    bad, manifest = [], load_manifest(_DATA / "native_elf_oracle" / "MANIFEST.txt")
+    for name in manifest:
+        elf = read_oracle(name, _DATA / "native_elf_oracle", manifest)
+        now = with_gnu_stack(elf)
+        fault = bytearray(now)
+        fault[64 + 56 * 5] ^= 1  # the first byte of the code
+        if len(now) != len(elf) + 56 or _headers(now)[-1][:2] != [PT_GNU_STACK, 6] or without_gnu_stack(now) != elf:
+            bad.append(f"{name}: the header is not there, or the way back is another image")
+        if with_gnu_stack(now) != now or without_gnu_stack(bytes(fault)) == elf:
+            bad.append(f"{name}: a present image is changed, or a changed code byte is lost")
+    return bad if manifest else ["no frozen image"]
+
+
 # ===== The note of the image =====
 # A note of type 1 is the SHA-256 of the mic@3 bytes of the seeded and pruned program, a note of type 2 the SHA-256 of the source. A
 # digest that the reference does not give is a false proof, so check_trace_rows builds EVERY program of the repository in the form of a

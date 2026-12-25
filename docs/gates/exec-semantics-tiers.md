@@ -39,6 +39,13 @@ So the alias-miscompile gate and the `ARRAY_OOB_CONTRACT=DETERMINISTIC_BOUNDS_TR
 gate were EMPTY HARNESSES in every CI run. A lowering regression that made `a[i]` skip
 its bounds check, or that reintroduced the alias miscompile, was caught by NOTHING.
 
+NOT covered by the job, on purpose: `mlir-gpu` (`tests/mlir_gpu.rs`) and `mlir-jit`
+(`tests/mlir_jit.rs`), one test each. Both need a GPU or an MLIR JIT runtime that the
+hosted runners do not have. Covered by the two other tiers of the job (part 7) and not
+by tier `exec`, because their feature sets are disjoint from it: std-surface +
+mlir-lowering (8 files, about 53 tests; no CI run enabled both before) and pkg (2 files,
+2 tests; CI only ran `cargo check` on it before).
+
 The three independent readings the tier verdict rests on are listed in the script
 header. Each was added because the previous set could be defeated alone; the defeat
 that motivated readings (2) and (3) — a tier log carrying a lib harness with
@@ -279,6 +286,19 @@ Measurement notes for the current rows:
 * `std_procgroup_run` (19) is an `exec` row added with the gate: 4 surface tests, 2
   determinism-veto tests, and 13 run tests of the one `mindc build` program that
   spawns itself (`target_os = "linux"`, because it re-runs `/proc/self/exe`).
+* `std_process_run` (5) is an `exec` row added with the gate: 5 run tests of
+  `mindc build` programs that import `std.process` (`target_os = "linux"`).
+* `std_process_spawn_guard` (5) is an `exec` row added with the gate: `proc_kill` on
+  a failed-spawn record and on the record of a collected child, the options and the
+  signal numbers outside of their range, the close-on-exec capture pipe ends, and a
+  parent with fd 0 closed. Each runs on one `--emit-shared` build of `std/process.mind`.
+* `std_net_run` (6) is an `exec` row: 6 run tests of `mindc build` programs that
+  import `std.net` (the hosts and the ports that each call refuses, the error of each
+  call on a closed handle, and the blocks that a call releases), on 127.0.0.1 only (`target_os = "linux"`).
+* `native_gnu_stack` (2) and `native_stack_probe` (4) are `exec` rows: the stack mark of
+  five kinds of native images with its planted faults, and the check of large frames in
+  the `default` and in the `bounded` profile, each with a compiler without the check as
+  the planted fault. Both are `#![cfg(feature = "std-surface")]` and run on Linux x86-64 only.
 * `std_surface_vec_zeroed` (9) is an `exec` row: 3 surface tests, the MLIR leg that
   checks the six allocation-trap counts on both MLIR paths, and 5 runtime C probes (forged
   records, their check mutants, the NULL-injection sweep and its caller mutants).

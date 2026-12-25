@@ -1,0 +1,42 @@
+struct P { x: i64, y: i64 }
+fn one() -> i64 { return 1 }
+fn junk_array() -> i64 {
+ let mut u: array<P> = []
+ u.push(P { x: 99, y: 99 })
+ u.push(P { x: 99, y: 99 })
+ return u.length - 2
+}
+fn fill() -> i64 {
+ let mut i: i64 = 0
+ let mut s: i64 = 0
+ while i < 100 {
+  let q: P = P { x: 99, y: 99 }
+  s = s + q.x - 99
+  let mut t: String = string_new()
+  t = string_push_byte(t, 88)
+  t = string_push_byte(t, 89)
+  s = s + string_len(t) - 2
+  s = s + junk_array()
+  let mut w: map<i64, P> = {}
+  w.insert(1, P { x: 99, y: 99 })
+  w.insert(2, P { x: 99, y: 99 })
+  s = s + w.length - 2
+  i = i + 1
+ }
+ return s
+}
+fn score() -> i64 {
+ let mut r: i64 = 0
+ region {
+  let mut m: map<i64, i64> = {}
+  m.insert(1, 10)
+  m.insert(2, 20)
+  r = m.length * 100 + m.get(2)
+ }
+ let z: i64 = fill()
+ return r + z
+}
+fn main() -> i64 {
+    print(score())
+    return 0
+}

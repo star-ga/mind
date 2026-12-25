@@ -53,6 +53,8 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   of a shift count, the sign of a comparison and of the cast to f64.
 - `nb_value_elem.mind`: The integer type of an element of an array or a tuple, from the text of
   the declared type, else from the literal that the binding holds.
+- `nbx_result_type.mind`: The integer type of the result of a C function, from its declaration
+  (mark `nbcres01`): the arithmetic around the call wraps at that width.
 - `nb_parse_ops.mind`: Operator tables of the expression parser: precedence, the operator of
   a token, and the `&&` and `||` desugar.
 - `nb_parse_for_step.mind`: The step of the range `for` desugar: the increment, its copy
@@ -116,6 +118,19 @@ new digests in `tests/fixtures/strlit_unchanged_rebless.tsv`.
 - `nb_note_class.mind`: The proven class: the forms whose trace hash is equal to the one of the reference in rows. Every
   other program gets the hash of its source (note type 2) with the same code.
 - `nb_note_words.mind`: The words and marks of a program of that class, read from its tokens.
+- `nb_exit_scope.mind`: The names that a `break` or a `continue` hands to its loop in the mic@3 twin: a name that the
+  loop carries has the value of the outer variable, also when the body hides it.
+- `nb_branch_walk.mind`: A branch of an `if` in the body of a loop in the mic@3 twin: what the walk over it learns, its
+  value, the variables that it writes and their merge rows.
+- `tc_module_lets.mind`: The `let` declarations of a module for the name rules of the checker (a function does not see
+  them), and the header of a function: where its body starts, or that it has none (`extern`).
+- `tc_let_own.mind`: The `let`s of a module that a function makes its own: it assigns the name on every path before it
+  reads it, and the name is a local there.
+- `nb_own_lets.mind`: Puts such a `let` in front of the body of the function in the tree, as the reference parser does.
+- `tc_expr_end.mind`: Where an expression ends, also over a line end. One rule for all token walks of the checker, the
+  one of the reference parser.
+- `tc_match_arms.mind`: The arrow and the body of a `match` arm, and where a statement starts.
+- `tc_tok_steps.mind`: The steps that these walks share: over a text, over a group of brackets, to a kind of token.
 - `nb_type_tag.mind`: The tags of the slots (integer, f64, an array of f64) and the cast of an integer to f64.
 - `nb_value_type.mind`: The type of a native value (i64 class or f64): one tag for each slot,
   written where the value is made and read by `nb_value_dtype`. No reader asks a name or an
@@ -151,8 +166,14 @@ writes that leave a region, and the writes and exits that leave an expression.
 - `nb_table.mind`: The growing table: a handle that never moves and a block that doubles.
 - `nb_parse_form.mind`: The end of an `if` or `match` that starts a statement: an operator on
   the line of its closing brace does not go on with it, and a value nobody takes is refused.
+- `nb_parse_arm.mind`: A loop in the place of a value: `while`, `for` and a `loop` that a `break`
+  ends give no value and are refused there; and the body of a `match` arm that is no block.
 - `nb_number.mind`: The text of a number: decimal, `0x`, `0b` and `0o`, its value and the runs that
   are no number.
+- `nb_cut_file.mind`: A file that ends in the middle of an item, and a bracket with no partner:
+  refused at the first fault, in front of the parse. One rule for each item: it ends with `;` or `}`.
+- `nb_text_fault.mind`: The fault in the text of a refused program for the report: a string literal
+  that the lexer does not take, then a file that is cut.
 - `nb_line_end.mind`: A line end inside of a statement: what stands behind it goes on with the
   statement when a `;` ends it, and starts a new one when it does not.
 - `nb_name_reach.mind`: The limit of 16,384 local names between a read and the declaration of
@@ -167,6 +188,10 @@ writes that leave a region, and the writes and exits that leave an expression.
 - `nb_region_tables.mind`: The name, carry, merge and break tables of the SSA path, sized from their function.
 - `nb_seen_tags.mind`: The variants that the arms of a `match` named: a list with no last variant.
 - `nb_code_window.mind`: The window of the code segment, and the refusal of code past its end.
+- `nb_image_head.mind`: The program headers of an image: how many bytes stand in front of the code of a
+  static image, one header as bytes, and the mark that the stack is not executable.
+- `nb_frame.mind`: The prologue of a function, and the check of a frame of a page or more: each page is
+  touched in order, so an overflow of the stack meets the gap below it.
 
 ## The std text in front of a program
 

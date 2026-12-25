@@ -142,13 +142,13 @@ fn raw_memory_attr_is_admitted_other_attrs_refuse() {
         Ok(())
     );
     for head in [
-        "#[raw_memorx]",
         "#[raw_memory]\n#[inline]",
         "#[protection(x)]\n#[raw_memory]",
     ] {
         let err = admits(&format!("{head}\n{tail}")).unwrap_err();
         assert_eq!(err.construct, "lane.source.function_contract", "{head}");
     }
+    tests_string::a_near_attribute_name_is_refused(tail);
 }
 
 // NATTLS B3: the freeaddrinfo and uname declarations std.dns needs are typed.

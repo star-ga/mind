@@ -33,9 +33,10 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::ast::{Module, Node, Span};
 
+mod binders;
 mod inference;
 use super::callees::Callees;
-pub(super) use inference::pattern_names;
+pub(super) use super::traits::calls::pattern_names;
 use inference::{infer_struct, unwrap_to_named, update_binding};
 
 /// Maps `(struct_name, field_name)` → the **struct-type name of that
@@ -55,7 +56,8 @@ type FieldTypes = BTreeMap<(String, String), String>;
 /// `FieldAccess` node's span to the **struct-type name of its receiver**
 /// — *not* the type of the field itself. Lowering uses the receiver-side
 /// name to look up `ir.struct_defs[T]` and compute the field's 8-byte
-/// offset.
+/// offset. A `for .. in` and a match arm whose name is bound to a struct have
+/// an entry at their own span (`record_binder`), a range `for` an empty one.
 pub type FieldAccessTypes = HashMap<Span, String>;
 
 /// Walk a module and build the side-table.
@@ -87,14 +89,30 @@ pub type FieldAccessTypes = HashMap<Span, String>;
 ///   i64-shaped (heap-record ABI Option C, P0e); the table only records
 ///   fields whose declared type names a concrete known struct.
 pub fn build_field_access_types(module: &Module) -> FieldAccessTypes {
+    receiver_types(module, None)
+}
+
+/// The same table. For `call_arity`, `more` names the enums, which count as records there.
+pub(crate) fn receiver_types(module: &Module, more: Option<Vec<String>>) -> FieldAccessTypes {
     let mut types = FieldAccessTypes::new();
 
     // First pass — collect known struct names and per-field struct types
     // (for nested-access chaining).
-    let mut struct_defs: Vec<String> = Vec::new();
+    let written = more.is_some();
+    let mut struct_defs: Vec<String> = more.unwrap_or_default();
     let mut field_types: FieldTypes = FieldTypes::new();
     let aliases = super::type_aliases::LocalTypeAliases::new(&module.items);
-    let returns = Callees::of_module(module, &aliases);
+    let mut returns = Callees::of_module(module, &aliases);
+    returns.written = written;
+    // The description of each type alias, for the binders.
+    for item in &module.items {
+        if let Node::TypeAlias { name, target, .. } = item {
+            let target = aliases.resolve(target);
+            if let Some(desc) = binders::type_desc(&target, &field_types) {
+                field_types.insert((binders::ALIAS.to_string(), name.clone()), desc);
+            }
+        }
+    }
     for item in &module.items {
         if let Node::StructDef { name, fields, .. } = item {
             struct_defs.push(name.clone());
@@ -107,6 +125,10 @@ pub fn build_field_access_types(module: &Module) -> FieldAccessTypes {
             for f in fields {
                 if let Some(t) = unwrap_to_named(&f.ty) {
                     field_types.insert((name.clone(), f.name.clone()), t.to_string());
+                }
+                if let Some(desc) = binders::type_desc(&f.ty, &field_types) {
+                    let key = (name.clone(), binders::field_desc_key(&f.name));
+                    field_types.insert(key, desc);
                 }
             }
         }
@@ -132,6 +154,10 @@ pub fn build_field_access_types(module: &Module) -> FieldAccessTypes {
         for (sname, (fnames, ftypes)) in g.structs.iter().chain(&g.qualified_structs) {
             for owner in std::iter::once(sname.as_str()).chain(sname.strip_prefix("crate.")) {
                 for (fname, fty) in fnames.iter().zip(ftypes) {
+                    if let Some(desc) = binders::type_desc(fty, &field_types) {
+                        let key = (owner.to_string(), binders::field_desc_key(fname));
+                        field_types.entry(key).or_insert(desc);
+                    }
                     if let Some(t) = unwrap_to_named(fty) {
                         field_types
                             .entry((owner.to_string(), fname.clone()))
@@ -144,8 +170,9 @@ pub fn build_field_access_types(module: &Module) -> FieldAccessTypes {
 
     // Keep only field types that name a real struct — scalar
     // fields and slices-of-scalar drop out, so `infer_struct`'s
-    // FieldAccess arm only ever returns a known struct name.
-    field_types.retain(|_, t| struct_defs.iter().any(|s| s == t));
+    // FieldAccess arm only ever returns a known struct name. The description of
+    // a collection, map or tuple field stays when it leads to one.
+    field_types.retain(|_, t| binders::leads_to_struct(t, &struct_defs));
 
     // Second pass — walk every expression, tracking var→struct bindings.
     let mut var_to_struct: HashMap<String, String> = HashMap::new();
@@ -236,6 +263,22 @@ pub fn build_field_access_types(module: &Module) -> FieldAccessTypes {
     types
 }
 
+/// Record at the span of a `for .. in` or of a match arm the struct that its
+/// name is bound to, for the rewrite of collection mutations.
+fn record_binder(
+    span: Span,
+    name: &str,
+    vars: &HashMap<String, String>,
+    struct_defs: &[String],
+    types: &mut FieldAccessTypes,
+) {
+    if let Some(owner) = vars.get(name) {
+        if struct_defs.iter().any(|known| known == owner) {
+            types.insert(span, owner.clone());
+        }
+    }
+}
+
 /// Walk a function-body statement, mutating `fn_vars` for inner Let/Assign.
 fn walk_stmt(
     stmt: &Node,
@@ -262,6 +305,7 @@ fn walk_stmt(
         }
         Node::Assign { name, value, .. } => {
             walk_expr(value, fn_vars, returns, struct_defs, field_types, types);
+            let kept = binders::facts_of_assignment(name, value, fn_vars, returns, field_types);
             update_binding(
                 name,
                 None,
@@ -271,6 +315,11 @@ fn walk_stmt(
                 field_types,
                 fn_vars,
             );
+            binders::install(name, kept, fn_vars);
+        }
+        Node::LetTuple { names, value, .. } => {
+            walk_expr(value, fn_vars, returns, struct_defs, field_types, types);
+            binders::bind_tuple(names, value, struct_defs, returns, field_types, fn_vars);
         }
         Node::Return { value: Some(v), .. } => {
             walk_expr(v, fn_vars, returns, struct_defs, field_types, types);
@@ -396,16 +445,19 @@ fn walk_expr(
                 walk_stmt(stmt, &mut local, returns, struct_defs, field_types, types);
             }
         }
-        // A `for x in coll` body is likewise a scope. The element binding `x`
-        // is a per-iteration collection element whose struct type this
-        // side-table does not track (collections are i64-handle shaped here),
-        // so we only walk the collection expression and the body statements —
-        // enough for an in-body `make().field` / `a.b.c` to resolve.
+        // A `for x in coll` body is likewise a scope. The loop name is a new
+        // binding of an element of the collection, for one pass of the loop.
         Node::ForEach {
-            collection, body, ..
+            var,
+            collection,
+            body,
+            span,
         } => {
             walk_expr(collection, vars, returns, struct_defs, field_types, types);
             let mut local = vars.clone();
+            let element = binders::element_of(collection, vars, returns, field_types);
+            binders::bind(var, element.as_deref(), struct_defs, &mut local);
+            record_binder(*span, var, &local, struct_defs, types);
             for stmt in body {
                 walk_stmt(stmt, &mut local, returns, struct_defs, field_types, types);
             }
@@ -414,34 +466,49 @@ fn walk_expr(
         // `for-each`. Preserve the existing receiver metadata for field
         // accesses in the body; otherwise lowering can only see the loop
         // node and a fixed-array field write may evade its capability gate.
+        // The bounds read the outer names; the loop name is a number.
         Node::For {
-            start, end, body, ..
+            var,
+            start,
+            end,
+            body,
+            span,
+            ..
         } => {
             walk_expr(start, vars, returns, struct_defs, field_types, types);
             walk_expr(end, vars, returns, struct_defs, field_types, types);
             let mut local = vars.clone();
+            binders::bind(var, None, struct_defs, &mut local);
+            // A number: the name of no struct and of no collection.
+            types.insert(*span, String::new());
             for stmt in body {
                 walk_stmt(stmt, &mut local, returns, struct_defs, field_types, types);
             }
         }
-        // Each arm is a scope: its pattern names shadow the outer ones, and
-        // the type of a payload is not tracked here.
+        // Each arm is a scope: its pattern names shadow the outer ones. A bare
+        // name binds the whole scrutinee and takes its type; the type of a
+        // payload is not tracked here.
         Node::Match {
             scrutinee, arms, ..
         } => {
             walk_expr(scrutinee, vars, returns, struct_defs, field_types, types);
             for arm in arms {
                 let mut local = vars.clone();
+                let whole = matches!(arm.pattern, crate::ast::Pattern::Ident(_));
+                let value = whole.then_some(scrutinee.as_ref());
                 for name in pattern_names(&arm.pattern) {
                     update_binding(
                         name,
                         None,
-                        None,
+                        value,
                         struct_defs,
                         returns,
                         field_types,
                         &mut local,
                     );
+                }
+                if let crate::ast::Pattern::Ident(name) = &arm.pattern {
+                    record_binder(arm.span, name, &local, struct_defs, types);
                 }
                 for node in arm.guard.iter().chain([&arm.body]) {
                     walk_stmt(node, &mut local, returns, struct_defs, field_types, types);

@@ -28,9 +28,11 @@
 //! `CARGO_BIN_EXE_mindc` is available to every integration test in this crate.
 
 pub mod gate;
+pub mod insert_forms;
 pub mod legs;
 pub mod mic_record;
 pub mod project_parity;
+pub mod region_forms;
 pub mod x509_so;
 pub mod xsi_gate;
 
@@ -288,4 +290,42 @@ pub fn load_flags_of(artifact: &std::path::Path, needle: &[u8]) -> (String, Stri
         }
     }
     panic!("no LOAD segment holds the literal bytes:\n{text}");
+}
+
+/// Why the word `deterministic` is not proven for a program that touches raw memory.
+#[allow(dead_code)]
+pub const OPEN_PLACE: &str = "reads or writes memory at a place that is not decided; memory that is handed to a function is not followed";
+
+/// Whether `out`, with `ok`, is the answer of `mindc verify --require-deterministic` for a
+/// program that raw memory alone keeps from the label: no call and no address is named. When
+/// the place is in code that this `mindc` does not judge, the text names that code.
+#[allow(dead_code)]
+pub fn only_a_place_is_open(ok: bool, out: &str) -> bool {
+    let why = out.split_once("artifact is nondeterministic (labelled so ");
+    let why = why.map_or("", |(_, why)| why);
+    let place = why.starts_with(&format!("because it {OPEN_PLACE})"));
+    !ok && (place || why.starts_with("for code this body calls but does not hold)"))
+}
+
+/// Whether `out`, with `ok`, is the answer of `mindc verify --require-deterministic` for an
+/// artifact labelled `deterministic`: exit 0 and the word alone when `mindc` judged all code
+/// that the body calls. Code of another project module is never judged: exit 0 with the word as
+/// a statement of the producer and a note. Std code is judged only by a compiler built from a
+/// clean commit, else exit 1.
+#[allow(dead_code)]
+pub fn label_is_deterministic(ok: bool, out: &str) -> bool {
+    let field = |name: &str| out.lines().find_map(|line| line.strip_prefix(name));
+    let toolchain = field("toolchain:        ").unwrap_or_default();
+    let release = !toolchain.ends_with("-dirty") && !toolchain.ends_with("+unknown");
+    match field("determinism:      not proven, outside: ") {
+        None => ok && field("determinism:      ") == Some("deterministic"),
+        Some(first) => {
+            let project = first.contains(" (project:");
+            let answer = match ok {
+                true => project && out.contains(" of the project is the word of the producer: "),
+                false => !release,
+            };
+            answer && first.ends_with("; the producer states: deterministic")
+        }
+    }
 }

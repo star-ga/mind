@@ -12,8 +12,9 @@ thread_local! {
     > = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
     /// Names of consts currently being inlined — guards `const A = B; const B = A`
     /// from recursing forever (fail-loud at the use site instead).
-    static RESOLVING_CONSTS: std::cell::RefCell<std::collections::BTreeSet<String>> =
-        const { std::cell::RefCell::new(std::collections::BTreeSet::new()) };
+    /// The innermost stands last.
+    static RESOLVING_CONSTS: std::cell::RefCell<Vec<String>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 thread_local! {
@@ -36,8 +37,11 @@ pub fn module_const_type(name: &str) -> Option<crate::ast::TypeAnn> {
     MODULE_CONST_TYPES.with(|c| c.borrow().get(name).cloned())
 }
 
-/// Install the module-level const table for the current lowering pass.
+/// Install the module-level const table for the current lowering pass, with the constants that
+/// the imports of the module decide.
 pub fn set_module_consts(consts: std::collections::BTreeMap<String, crate::ast::Node>) {
+    #[cfg(feature = "cross-module-imports")]
+    let consts = crate::project::active_module_table::owned_consts::for_reader(consts);
     MODULE_CONSTS.with(|c| *c.borrow_mut() = consts);
 }
 
@@ -60,7 +64,13 @@ thread_local! {
     /// the single-file / default-feature path (never seeded), so `module_const_value`
     /// stays byte-identical there and the keystone (declares no cross-module
     /// consts) is unaffected. Lowering-time inlining only — never serialised.
-    pub(super) static PROJECT_CONSTS: std::cell::RefCell<
+    static PROJECT_CONSTS: std::cell::RefCell<
+        std::collections::BTreeMap<String, crate::ast::Node>,
+    > = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+    /// The values that the module that is lowered wrote its types into, and only those. The
+    /// values as the builder gave them stay in `PROJECT_CONSTS`, shared by every module, so
+    /// what one file wrote into a value never reaches the next.
+    static TYPED_CONSTS: std::cell::RefCell<
         std::collections::BTreeMap<String, crate::ast::Node>,
     > = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
 }
@@ -68,26 +78,38 @@ thread_local! {
 /// Install the whole-project cross-module const table for the current build.
 /// Called once by the project builder before the per-file compile loop.
 pub fn set_project_consts(consts: std::collections::BTreeMap<String, crate::ast::Node>) {
+    TYPED_CONSTS.with(|c| c.borrow_mut().clear());
     PROJECT_CONSTS.with(|c| *c.borrow_mut() = consts);
 }
 
-/// Replace each constant expression of the cross-module table for which `typed` gives a new one.
+/// Replace each constant expression of the cross-module table for which `typed` gives a new one,
+/// from the value as it was given.
 pub fn map_project_consts(typed: &dyn Fn(&crate::ast::Node) -> Option<crate::ast::Node>) {
-    let mut consts = PROJECT_CONSTS.with(|c| std::mem::take(&mut *c.borrow_mut()));
-    for value in consts.values_mut() {
-        if !matches!(value, crate::ast::Node::Lit(..))
-            && let Some(new) = typed(value)
-        {
-            *value = new;
-        }
-    }
-    PROJECT_CONSTS.with(|c| *c.borrow_mut() = consts);
+    TYPED_CONSTS.with(|c| c.borrow_mut().clear());
+    let changed: std::collections::BTreeMap<String, crate::ast::Node> = PROJECT_CONSTS.with(|c| {
+        let given = c.borrow();
+        let each = given.iter().filter_map(|(name, value)| match value {
+            crate::ast::Node::Lit(..) => None,
+            _ => Some((name.clone(), typed(value)?)),
+        });
+        each.collect()
+    });
+    TYPED_CONSTS.with(|c| *c.borrow_mut() = changed);
 }
 
 /// Reset the cross-module const table after the per-file compile loop so a
 /// subsequent single-file compile sees an empty table and stays byte-identical.
 pub fn clear_project_consts() {
     PROJECT_CONSTS.with(|c| c.borrow_mut().clear());
+    TYPED_CONSTS.with(|c| c.borrow_mut().clear());
+}
+
+/// The value of the project's constant with the complete or bare name `name`: with the types of
+/// the module that is lowered where it wrote some, else as it was given.
+pub(super) fn project_value(name: &str) -> Option<crate::ast::Node> {
+    TYPED_CONSTS
+        .with(|c| c.borrow().get(name).cloned())
+        .or_else(|| PROJECT_CONSTS.with(|c| c.borrow().get(name).cloned()))
 }
 
 /// Look up a module const's value expression by name (cloned), or `None` if the
@@ -96,11 +118,11 @@ pub fn module_const_value(name: &str) -> Option<crate::ast::Node> {
     // Local module consts take precedence (a local `const` shadows a same-named
     // sibling); fall back to the whole-project table so a bare reference to a
     // SIBLING module's `pub const` inlines its value instead of reaching the
-    // undefined-identifier fail-closed panic. PROJECT_CONSTS is empty on the
+    // undefined-identifier fail-closed panic. The project tables are empty on the
     // single-file / default path, so that path is byte-identical.
     MODULE_CONSTS
         .with(|c| c.borrow().get(name).cloned())
-        .or_else(|| PROJECT_CONSTS.with(|c| c.borrow().get(name).cloned()))
+        .or_else(|| project_value(name))
 }
 
 /// Does the module that is lowered declare the constant `name` itself?
@@ -111,12 +133,39 @@ pub fn is_own_const(name: &str) -> bool {
 /// Mark `name` as currently-resolving; returns `false` if it was already in
 /// flight (a const-reference cycle).
 pub fn begin_resolving_const(name: &str) -> bool {
-    RESOLVING_CONSTS.with(|c| c.borrow_mut().insert(name.to_string()))
+    let fresh = resolving_depth(name).is_none();
+    if fresh {
+        RESOLVING_CONSTS.with(|c| c.borrow_mut().push(name.to_string()));
+    }
+    fresh
 }
 
 /// Clear the in-flight mark for `name` once its value has been lowered.
 pub fn end_resolving_const(name: &str) {
-    RESOLVING_CONSTS.with(|c| {
-        c.borrow_mut().remove(name);
-    });
+    RESOLVING_CONSTS.with(|c| c.borrow_mut().retain(|held| held != name));
+}
+
+/// The place of `name` among the constants in flight, the outermost first.
+pub fn resolving_depth(name: &str) -> Option<usize> {
+    RESOLVING_CONSTS.with(|c| c.borrow().iter().position(|held| held == name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast::{Literal, Node, Span};
+
+    #[test]
+    fn each_typing_starts_from_the_given_value() {
+        let at = Span::new(0, 0);
+        let wrap = |value: &Node| Node::Paren(Box::new(value.clone()), at);
+        let given = wrap(&Node::Lit(Literal::Int(1), at));
+        set_project_consts([("a.K".to_string(), given.clone())].into());
+        for _ in 0..3 {
+            map_project_consts(&|value| Some(wrap(value)));
+            assert_eq!(module_const_value("a.K"), Some(wrap(&given)));
+        }
+        clear_project_consts();
+        assert_eq!(module_const_value("a.K"), None);
+    }
 }

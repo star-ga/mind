@@ -138,10 +138,10 @@ def capped():
 
 
 def right(got, want, may_refuse) -> bool:
-    """`want` is the value of the program, or ("refused", 3) with or without the key that the refusal must name.
+    """`want` is the value of the program, or ("refused", 3) with or without the key (or the whole text) that the refusal must name.
     may_refuse: a refusal of a budget is right too, but no refusal of the lane."""
     if want[0] == "refused":
-        return got[:2] == want[:2] and (len(want) == 2 or f"({want[2]})" in got[2])
+        return got[:2] == want[:2] and (len(want) == 2 or f"({want[2]})" in got[2] or got[2].endswith(f"]: {want[2]}"))
     return got == want or (may_refuse and got[:2] == ("refused", 3) and "(lane." not in got[2])
 
 

@@ -1,0 +1,90 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! The fact of the value of a list of statements, the scope at its last one, and the judgement
+//! of the value that a function body ends in.
+
+use std::rc::Rc;
+
+use crate::ast::Node;
+
+use super::super::facts::{Decls, Env, Fact, tuple_parts};
+use super::super::slots::Contradicted;
+
+impl Decls {
+    /// The scope after the bindings of `init`; `None` when a statement of it leaves the list.
+    fn scope_after(&self, init: &[Node], env: &Env, depth: usize) -> Option<Env> {
+        // A binding of this list has the fact every recorded store into it
+        // leaves it (`Decls::local_fact`).
+        let mut env = env.clone();
+        for stmt in init {
+            match stmt {
+                Node::Let {
+                    name, ann, value, ..
+                } => {
+                    let fact = self.binding_fact(ann.as_ref(), value, &env, depth);
+                    let says = self.let_says(ann.as_ref(), value, &env);
+                    self.bind_site(&mut env, name, fact, ann.is_some(), says);
+                }
+                Node::LetTuple { names, value, .. } => {
+                    let whole = self.fact_at(value, &env, depth);
+                    let says = whole.is_read_back().then(|| whole.clone());
+                    let parts = tuple_parts(whole, names.len());
+                    let mut bound = env.clone();
+                    for (name, fact) in names.iter().zip(parts) {
+                        self.bind_site(&mut bound, name, fact, false, says.clone());
+                    }
+                    env = bound;
+                }
+                // A diverging statement: the list produces no value.
+                Node::Return { .. } | Node::Break { .. } | Node::Continue { .. } => return None,
+                _ => {}
+            }
+        }
+        Some(env)
+    }
+
+    /// The fact of the value a statement list produces: its last statement,
+    /// after the list's own bindings.
+    pub(in super::super) fn block_fact(&self, stmts: &[Node], env: &Env, depth: usize) -> Fact {
+        let Some((last, init)) = stmts.split_last() else {
+            return super::no_value(env);
+        };
+        let scope = self.scope_after(init, env, depth);
+        scope.map_or(Fact::Never, |env| self.fact_at(last, &env, depth))
+    }
+
+    /// Judge `value`, the last statement of the function `owner`, in the scope `inner` of the
+    /// body. A refusal that the parameters alone, the scope `outer`, do not give needs the kind
+    /// of a local of the body: it stays a warning.
+    pub(in super::super) fn tail_flow(
+        &self,
+        owner: &str,
+        (value, fact): (&Node, &Fact),
+        [outer, inner]: [&Env; 2],
+        out: &mut Contradicted,
+    ) {
+        if Rc::ptr_eq(outer, inner) {
+            return self.return_flow(owner, value, fact, inner, out);
+        }
+        self.warns_beyond(
+            || self.return_flow(owner, value, fact, outer, &mut Contradicted::default()),
+            || self.return_flow(owner, value, fact, inner, out),
+        );
+    }
+
+    /// The last statement of the function body `body`, its fact, and the scope that judges it:
+    /// a name there is the local of the body, not the parameter that it hides. `None` when the
+    /// last statement is not reached.
+    pub(in super::super) fn tail_of<'a>(
+        &self,
+        body: &'a [Node],
+        env: &Env,
+    ) -> Option<(&'a Node, Fact, Env)> {
+        let (last, init) = body.split_last()?;
+        let at = self.scope_after(init, env, 0)?;
+        let fact = self.fact_at(last, &at, 0);
+        Some((last, fact, at))
+    }
+}

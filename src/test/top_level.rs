@@ -13,7 +13,10 @@
 
 //! Traversal of transparent blocks at module-item scope.
 
-use crate::ast::{Module, Node};
+use std::collections::BTreeMap;
+
+use crate::ast::{Literal, Module, Node, TypeAnn};
+use crate::eval::closures::node_children_mut;
 use crate::eval::eval_owned_symbol;
 
 /// Return module items in source order, recursively flattening only blocks
@@ -34,7 +37,74 @@ pub(super) fn refs(items: &[Node]) -> Vec<&Node> {
 }
 
 pub(super) fn cloned(items: &[Node]) -> Vec<Node> {
-    refs(items).into_iter().cloned().collect()
+    let mut items = items.to_vec();
+    // The flat list loses which module declares an enum, so its casts are read before.
+    number_block(&mut items, &Enums::new());
+    refs(&items).into_iter().cloned().collect()
+}
+
+/// The enums that a line sees: the name, then the number of each variant. An enum with a payload
+/// variant has none here.
+type Enums = BTreeMap<String, BTreeMap<String, i64>>;
+
+/// Write the number of `E::V` in each `E::V as <integer>` of `items`, by the nearest enclosing
+/// block that declares `E`.
+fn number_block(items: &mut [Node], outer: &Enums) {
+    let mut seen = outer.clone();
+    for item in items.iter() {
+        if let Node::EnumDef { name, variants, .. } = item {
+            let unit = variants.iter().all(|v| v.payload.is_empty());
+            let numbers = variants.iter().filter(|_| unit);
+            let numbers = numbers.map(|v| (v.name.clone(), v.number));
+            seen.insert(name.clone(), numbers.collect());
+        }
+    }
+    for item in items {
+        number_casts(item, &seen);
+    }
+}
+
+fn number_casts(node: &mut Node, seen: &Enums) {
+    match node {
+        Node::Block { stmts, .. } => return number_block(stmts, seen),
+        Node::FnDef(function, _) => {
+            function.body.iter_mut().for_each(|n| number_casts(n, seen));
+        }
+        Node::Closure(closure, _) => {
+            closure.body.iter_mut().for_each(|n| number_casts(n, seen));
+        }
+        Node::As { expr, ty, .. } if is_integer(ty) => {
+            if let Some(number) = variant_number(expr, seen) {
+                **expr = Node::Lit(Literal::Int(number), expr.span());
+            }
+        }
+        _ => {}
+    }
+    for child in node_children_mut(node) {
+        number_casts(child, seen);
+    }
+}
+
+fn variant_number(node: &Node, seen: &Enums) -> Option<i64> {
+    match node {
+        Node::Paren(inner, _) => variant_number(inner, seen),
+        Node::Lit(Literal::Ident(path), _) => {
+            let (name, variant) = path.rsplit_once("::")?;
+            seen.get(name)?.get(variant).copied()
+        }
+        _ => None,
+    }
+}
+
+fn is_integer(ty: &TypeAnn) -> bool {
+    match ty {
+        TypeAnn::ScalarI32 | TypeAnn::ScalarI64 | TypeAnn::ScalarU32 => true,
+        TypeAnn::Named(name) => matches!(
+            name.as_str(),
+            "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64"
+        ),
+        _ => false,
+    }
 }
 
 /// Give the declarations of an imported module their owned names.

@@ -210,6 +210,8 @@ RECORD_BINDING_CASES = [
     ('literal-name-arg', 'fn g(x: String) -> i64 { return 2; }\npub fn probe() -> i64 { let s: String = "q"; return g(s); }\n'),
     # 1,025 literal-bound names in one fn: the table grows.
     ('literal-names-1025', 'pub fn probe() -> i64 { ' + ''.join('let s%d: String = "a"; ' % i for i in range(1025)) + 'return 0; }\n'),
+    ('falling-assign-if-then-else',
+     'pub fn probe(w:i64,a:i64)->i64{let mut s:i64=a;if w!=0{s=s+1;if w==5{s=7;}}else{s=s+2;}s}\n'),
 ]
 
 # Else forms in or around a returning block: the reference accepts each one and the self-host emitter
@@ -228,8 +230,6 @@ RECORD_BINDING_REFUSED_CASES = [
      'pub fn probe(w:i64,a:i64)->i64{let mut s:i64=a;if w!=0{if w==5{s=7;}else{s=8;}if w==6{s=1;}else{s=2;}return s;}s}\n'),
     ('returning-two-names-inner-else',
      'pub fn probe(w:i64,a:i64)->i64{let mut s:i64=a;let mut t:i64=w;if w!=0{s=s+1;t=t+1;if w==5{t=7;}else{s=8;}return s+t;}s+t}\n'),
-    ('falling-assign-if-then-else',
-     'pub fn probe(w:i64,a:i64)->i64{let mut s:i64=a;if w!=0{s=s+1;if w==5{s=7;}}else{s=s+2;}s}\n'),
     # String literals the twin refuses (nb_strlit.mind): Rust decodes an escape, rewrites `==` of two
     # Strings to __mind_string_eq and prints a String's bytes; a struct field literal is never marked.
     ('literal-escape', 'pub fn probe() -> i64 { print("a\\nb"); return 0; }\n'),

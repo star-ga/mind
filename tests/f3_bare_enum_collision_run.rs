@@ -61,6 +61,27 @@ pub fn kat_bare_y() -> i64 {
     return match b { X(v) => v + 100, Y(v) => v + 200, };
 }
 
+// The enum of the matched value selects the bare arms: a parameter, a field, a result.
+fn by_param(b: B) -> i64 {
+    return match b { X(v) => v + 100, Y(v) => v + 200, };
+}
+struct Holder { b: B }
+fn make() -> B { return B::Y(7); }
+enum F { X(i64), Q }
+
+pub fn kat_param() -> i64 { return by_param(B::X(7)); }
+pub fn kat_field() -> i64 {
+    let h = Holder { b: B::X(7) };
+    return match h.b { X(v) => v + 100, Y(v) => v + 200, };
+}
+pub fn kat_result() -> i64 {
+    return match make() { X(v) => v + 100, Y(v) => v + 200, };
+}
+pub fn kat_unit() -> i64 {
+    let f = F::Q;
+    return match f { X(v) => v, Q => 9, };
+}
+
 // CONTROL: an UNAMBIGUOUS bare pattern (Zonk lives in exactly one enum) still
 // resolves correctly (9 + 300 -> 309).
 pub fn kat_unambiguous_bare() -> i64 {
@@ -114,7 +135,8 @@ fn f3_bare_enum_collision_runs() {
         "import ctypes\n\
          lib = ctypes.CDLL(r'{}')\n\
          names = ('kat_bare_x','kat_bare_y','kat_unambiguous_bare',\n\
-         \x20        'kat_qualified_x','kat_qualified_y','kat_single_enum')\n\
+         \x20        'kat_qualified_x','kat_qualified_y','kat_single_enum',\
+         \x20        'kat_param','kat_field','kat_result','kat_unit')\n\
          for _n in names: getattr(lib, _n).restype = ctypes.c_int64\n\
          r = lib.kat_bare_x();          assert r == 107, 'kat_bare_x=' + str(r)\n\
          r = lib.kat_bare_y();          assert r == 207, 'kat_bare_y=' + str(r)\n\
@@ -122,6 +144,10 @@ fn f3_bare_enum_collision_runs() {
          r = lib.kat_qualified_x();     assert r == 107, 'kat_qualified_x=' + str(r)\n\
          r = lib.kat_qualified_y();     assert r == 207, 'kat_qualified_y=' + str(r)\n\
          r = lib.kat_single_enum();     assert r == 42,  'kat_single_enum=' + str(r)\n\
+         r = lib.kat_param(); assert r == 107, 'kat_param=' + str(r)\n\
+         r = lib.kat_field(); assert r == 107, 'kat_field=' + str(r)\n\
+         r = lib.kat_result(); assert r == 207, 'kat_result=' + str(r)\n\
+         r = lib.kat_unit(); assert r == 9, 'kat_unit=' + str(r)\n\
          print('ok')\n",
         so.to_string_lossy()
     );

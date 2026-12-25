@@ -147,6 +147,9 @@ pub(super) fn emit_item(p: &mut Printer, node: &Node) {
                 |m| m.span.start(),
                 |p, m| {
                     emit_signature(p, &m.name, &[], &m.params, m.ret_type.is_some(), m.span);
+                    if p.code[m.span.end()..].trim_start().starts_with(';') {
+                        p.push(";");
+                    }
                 },
             );
         }

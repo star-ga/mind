@@ -1,0 +1,5 @@
+fn f(a: i64, b: i64) -> i64 {
+    let r = [a, b];
+    let m = [r, r];
+    return a;
+}

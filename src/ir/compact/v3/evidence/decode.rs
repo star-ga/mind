@@ -7,9 +7,9 @@
 
 use super::{Determinism, EvidenceError, EvidenceReport, TraceHashKind};
 use super::{
-    KEY_DETERMINISM, KEY_PARENT, KEY_SCHEMA, KEY_SUBSTRATE, KEY_TOOLCHAIN, KEY_TRACE_HASH,
-    KEY_TRACE_HASH_KIND, ParsedEntry, ParsedValue, RESERVED_KEY_PREFIXES, find_bytes32, find_entry,
-    find_str_opt, ir_trace_hash_checked, validate_app_entries,
+    KEY_DETERMINISM, KEY_ORIGINS, KEY_PARENT, KEY_SCHEMA, KEY_SUBSTRATE, KEY_TOOLCHAIN,
+    KEY_TRACE_HASH, KEY_TRACE_HASH_KIND, ParsedEntry, ParsedValue, RESERVED_KEY_PREFIXES,
+    find_bytes32, find_entry, find_str_opt, ir_trace_hash_checked, validate_app_entries,
 };
 use crate::ir::IRModule;
 use crate::version_id::evidence_schema;
@@ -25,6 +25,10 @@ pub(super) fn decode_evidence_report(
 ) -> Result<EvidenceReport, EvidenceError> {
     let has_ec = entries.iter().any(|e| e.key.starts_with("evidence_chain."));
     if !has_ec {
+        // A signature layer with no evidence chain signs nothing: malformed, not unattested.
+        if entries.iter().any(|e| e.key.starts_with("signature.")) {
+            return Err(EvidenceError::Malformed("signature"));
+        }
         return Err(EvidenceError::Missing);
     }
 
@@ -85,6 +89,7 @@ pub(super) fn decode_evidence_report(
         trace_hash_kind,
         trace_hash_valid,
         fp_mode,
+        origins: find_str_opt(entries, KEY_ORIGINS)?,
     })
 }
 

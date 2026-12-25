@@ -1,0 +1,135 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! The own scope of a file, for a check of several files.
+//!
+//! `mindc check <folder>` checks its files against one table of these files. No module of a path
+//! dependency is in it, so a good call to one is an error there, and a check of the file alone
+//! finds none. The caller asks here for a file that has an error.
+//!
+//! That table has no module of its own for a file either: where two files declare a type of one
+//! name, it gives the file that imports the other one the type of the import, and `core.index(3)`
+//! of a module `app.core` got the result of the `index` of std.
+//!
+//! The modules of the dependencies do not join the shared table. There a call with no import
+//! would be good, which a build refuses, and a function that a file of the folder and a
+//! dependency both have would be no function for a file that is clean today.
+//!
+//! shortcut: a package is read one time, but each such file builds its own tables from it; share
+//! them when a package has many of these files.
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+
+use crate::project::artifact::below_target;
+use crate::project::path_deps::{DepRoot, SourceRoots, package_sources};
+use crate::project::sources::canonical_project_root;
+use crate::project::{DEFAULT_TARGET_BLOCK, build_lock, find_project_root_for_file_checked};
+
+use super::{
+    ProjectScope, ProjectTableGuard, ReadSource, capture_scope, install_for_check,
+    local_import_segments, source_set,
+};
+
+/// The packages of one run, by root, each read one time. `None` for one that a check of a file
+/// refuses, for example for its `Mind.lock`.
+#[derive(Default)]
+pub struct Dependents(BTreeMap<PathBuf, Option<Package>>);
+
+impl Dependents {
+    /// Install the scope that a check of `path` alone has. `None` when there is no such scope: the
+    /// findings of the caller stay.
+    pub fn own_scope(&mut self, path: &Path, source: &str) -> Option<ProjectTableGuard> {
+        let dir = path.parent().unwrap_or_else(|| Path::new("."));
+        let root = build_lock::governing_root(|| find_project_root_for_file_checked(dir));
+        let package = self
+            .0
+            .entry(root.ok()??)
+            .or_insert_with_key(|root| Package::read(root).ok())
+            .as_ref()?;
+        let file = path.canonicalize().ok()?;
+        match package.member(&file, source) {
+            Some(own) => Some(package.scope(own).ok()?.install()),
+            None => install_for_check(&[(path.to_path_buf(), source.to_string())]).ok(),
+        }
+    }
+}
+
+/// Whether `source` imports no file of its project. In a folder it sees each function of the files
+/// beside it, as in a build of the project; alone it sees none of them.
+pub fn imports_nothing(path: &Path, source: &str) -> bool {
+    local_import_segments(&ReadSource::new(path, source.to_string()).imports).is_empty()
+}
+
+struct Package {
+    sources: Vec<ReadSource>,
+    source_root: PathBuf,
+    deps: Vec<DepRoot>,
+    /// How many files of the package and of its dependencies have this name.
+    stems: BTreeMap<OsString, usize>,
+}
+
+impl Package {
+    fn read(root: &Path) -> Result<Self> {
+        let root = canonical_project_root(root)?;
+        let (files, source_root, deps) = source_set(&root, DEFAULT_TARGET_BLOCK, None)?;
+        let roots = SourceRoots::new(&source_root, &deps);
+        let of_deps = deps.iter().flat_map(|dep| &dep.files);
+        let (_, walked) = package_sources(&root)?;
+        let mut stems = BTreeMap::<OsString, usize>::new();
+        for file in of_deps
+            .filter(|file| roots.key(file) != "crate")
+            .chain(&walked)
+            .filter(|file| {
+                let mut roots = deps.iter().map(|dep| &dep.root).chain([&source_root]);
+                !roots.any(|root| below_target(file, root))
+            })
+        {
+            *stems.entry(stem(file)).or_default() += 1;
+        }
+        let sources = files
+            .iter()
+            .map(|path| -> Result<_> { Ok(ReadSource::new(path, fs::read_to_string(path)?)) })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Self {
+            sources,
+            source_root,
+            deps,
+            stems,
+        })
+    }
+
+    /// The source of `path`, when a check of it alone reads this source set. A file with no local
+    /// import has no project, and next to a file with the same name an import by name differs.
+    fn member(&self, path: &Path, text: &str) -> Option<&ReadSource> {
+        self.sources.iter().find(|own| {
+            own.path == path
+                && own.source == text
+                && own.module.is_some()
+                && !local_import_segments(&own.imports).is_empty()
+                && self.stems.get(&stem(path)).is_none_or(|count| *count == 1)
+        })
+    }
+
+    fn scope(&self, own: &ReadSource) -> Result<ProjectScope> {
+        let module = own.module.clone().context("the file does not parse")?;
+        let others = self.sources.iter().filter(|other| other.path != own.path);
+        capture_scope(
+            &own.path,
+            &own.source,
+            module,
+            own.imports.clone(),
+            others.cloned(),
+            &SourceRoots::new(&self.source_root, &self.deps),
+        )
+    }
+}
+
+fn stem(path: &Path) -> OsString {
+    path.file_stem().unwrap_or_default().to_os_string()
+}

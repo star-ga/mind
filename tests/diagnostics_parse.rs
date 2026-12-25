@@ -21,6 +21,9 @@ mod rows;
 use chains::arms_main;
 use rows::{MINDC, depth_shape, run};
 
+/// Writes a program with a list of the given length.
+type Program = Box<dyn Fn(usize) -> String>;
+
 #[test]
 fn shows_pretty_error_for_unexpected_paren() {
     let src = ")";
@@ -211,7 +214,7 @@ fn tensor_call_that_fails_its_form_still_parses_as_a_call() {
 fn sibling_lists_do_not_abort_a_later_pass() {
     let rep = |n: usize, item: &dyn Fn(usize) -> String| (0..n).map(item).collect::<String>();
     let main = |body: String| format!("fn main() -> i64 {{\n{body}}}\n");
-    let mut lists: Vec<(&str, Box<dyn Fn(usize) -> String>)> = vec![
+    let mut lists: Vec<(&str, Program)> = vec![
         ("arms", Box::new(arms_main)),
         (
             "arm_blocks",

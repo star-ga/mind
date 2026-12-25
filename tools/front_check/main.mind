@@ -53,7 +53,8 @@ fn control(t: i64) -> i64 {
     slot_e_is(t, "let a = 1", 7);
     deep_tries(t, "x y,", 1, 1);
     one_block(t, "let a = 1");
-    if cases_count(t) == 15 && cases_failed(t) == 15 {
+    range_end_is(t, "for i in 0..=3 {}", 3);
+    if cases_count(t) == 16 && cases_failed(t) == 16 {
         return 0;
     }
     1
@@ -97,8 +98,10 @@ pub fn main() -> i64 {
         return 1;
     }
     if st_err(st) != 0 {
-        if st_err(st) == 2 {
-            buf_push_str(out, "[E1108] ")
+        if st_err_code(st) != 1001 {
+            buf_push_str(out, "[E");
+            buf_push_i64(out, st_err_code(st));
+            buf_push_str(out, "] ")
         }
         buf_push_str(out, "at offset ");
         buf_push_i64(out, st_err_pos(st));

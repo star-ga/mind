@@ -5,13 +5,11 @@
 //! Integer division trap, held by EVERY engine (docs/determinism.md section 1,
 //! docs/errors.md "Integer division trap"; closure row 215).
 //!
-//! The rule: `x / 0` and `x % 0` trap at every integer width, and i64
-//! `INT_MIN / -1` and `INT_MIN % -1` trap too, but not in a native build, which
-//! gives `INT_MIN` and `0` (`native_want`). A trapped program ends with
+//! The rule: `x / 0` and `x % 0` trap at every integer width. `INT_MIN / -1`
+//! is `INT_MIN` and `INT_MIN % -1` is 0. A compiled program ends a trap with
 //! exit status 79 and writes nothing more. An in-process engine has no process
-//! to end, so its trap is the typed `EvalError` of the same event
-//! (`DivZero`, `DivOverflow`), and the `mind eval` CLI exits 79 on it. Every
-//! other division gives its ordinary value in every engine.
+//! to end, so its trap is the typed `EvalError::DivZero`, and the `mind eval`
+//! CLI exits 79 on it.
 //!
 //! The engines under test:
 //!   * the tree evaluator (`eval_module_value_with_env_mode`, the entry
@@ -32,6 +30,8 @@
 #![cfg(feature = "std-surface")]
 
 mod common;
+#[path = "div_trap_engine_parity/edges.rs"]
+mod edges;
 #[path = "div_trap_engine_parity/widths.rs"]
 mod widths;
 
@@ -63,12 +63,12 @@ impl Out {
 
 /// The rule, from docs/determinism.md section 1. Independent of every engine.
 fn spec(op: char, a: i64, b: i64) -> Out {
-    if b == 0 || (a == i64::MIN && b == -1) {
+    if b == 0 {
         return Out::Trap;
     }
     Out::Val(match op {
-        '/' => a / b,
-        _ => a % b,
+        '/' => a.wrapping_div(b),
+        _ => a.wrapping_rem(b),
     })
 }
 
@@ -120,7 +120,7 @@ fn lit(v: i64) -> String {
 }
 
 fn is_trap_text(text: &str) -> bool {
-    text.contains("division by zero") || text.contains("division overflow")
+    text.contains("division by zero")
 }
 
 fn panic_text(payload: Box<dyn std::any::Any + Send>) -> String {
@@ -345,8 +345,8 @@ fn the_oracle_separates_traps_from_values() {
         .iter()
         .filter(|&&(o, a, b)| spec(o, a, b) == Out::Trap)
         .count();
-    assert_eq!(traps, 5, "the table holds five trapping cases");
-    assert_eq!(CASES.len() - traps, 10, "and ten ordinary divisions");
+    assert_eq!(traps, 3, "the table holds three trapping cases");
+    assert_eq!(CASES.len() - traps, 12, "and twelve divisions with a value");
     for &(o, a, b) in CASES {
         if let Out::Val(v) = spec(o, a, b) {
             assert_ne!(v & 0xff, 79, "{a} {o} {b} would read as a trap status");

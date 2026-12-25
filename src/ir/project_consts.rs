@@ -7,5 +7,5 @@
 /// The whole-project cross-module value of const `name`, ignoring the
 /// lowering pass's module table (which is empty while a file is checked).
 pub fn project_const_value(name: &str) -> Option<crate::ast::Node> {
-    super::PROJECT_CONSTS.with(|c| c.borrow().get(name).cloned())
+    super::module_consts::project_value(name)
 }

@@ -2,10 +2,11 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// Expressions, and the one entry `emit` for each node.
+// Expressions, `match` with its arms, and the one entry `emit` for each node.
 
 import front_buf;
 import front_kinds;
+import front_mem;
 import front_nodes;
 import front_ops;
 import fmt_flat;
@@ -17,11 +18,13 @@ import fmt_token;
 // Write the node `id` from the cursor, with no indent before it and no `;` after it.
 pub fn emit(p: i64, id: i64) -> i64 {
     let kind: i64 = node_kind(__mind_load_i64(p), id);
+    let value: i64 = 1 - __mind_load_i64(p + 128);
+    __mind_store_i64(p + 128, 0);
     if kind - nk_lit_int() < 0 || kind - nk_invariant_block() == 0 {
         if kind - nk_let() < 0 || kind - nk_invariant_block() == 0 {
             return emit_item(p, id);
         }
-        return emit_statement(p, id, kind);
+        return emit_statement(p, id, kind, value);
     }
     if kind - nk_lit_ident() == 0 {
         return put_flat(p, pr_start(p, id), node_end(pr_st(p), id));
@@ -45,10 +48,39 @@ pub fn emit(p: i64, id: i64) -> i64 {
     emit_literal(p, id, kind)
 }
 
+// Does `id` end in a float that is written as a whole number, as `1` in `1./4.0`?
+fn glued_float(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let kind: i64 = node_kind(__mind_load_i64(p), id);
+    if kind - nk_binary() == 0 {
+        return glued_float(p, node_c(st, id));
+    }
+    if kind - nk_neg() == 0 || kind - nk_not() == 0 || kind - nk_bitnot() == 0 {
+        return glued_float(p, node_a(st, id));
+    }
+    if kind - nk_lit_float() != 0 {
+        return 0;
+    }
+    let text: i64 = pr_text(p);
+    let mut at: i64 = pr_start(p, id);
+    let end: i64 = trim_end(text, at, node_end(st, id));
+    while at < end {
+        let c: i64 = __mind_load_i8(text + at);
+        if c != 95 && (c < 48 || c > 57) {
+            return 0;
+        }
+        at = at + 1;
+    }
+    1
+}
+
 fn emit_binary(p: i64, id: i64) -> i64 {
     let st: i64 = pr_st(p);
     emit(p, node_b(st, id));
-    put_byte(p, 32);
+    // The point of the operator in `1./4.0` makes `1` a float, and only while it is glued.
+    if glued_float(p, node_b(st, id)) == 0 {
+        put_byte(p, 32)
+    }
     push_op(pr_out(p), node_a(st, id));
     put_byte(p, 32);
     emit(p, node_c(st, id))
@@ -226,8 +258,9 @@ fn emit_literal(p: i64, id: i64, kind: i64) -> i64 {
     if kind - nk_set_lit() == 0 {
         pr_put(p, "{");
         emit_list(p, a);
-        // `{a}` is a block, so a set of one element keeps its comma.
-        if ivec_len(a) == 1 {
+        // `{a}` and `{a,}` are the same set, but in a block only `{a,}` is one: the comma stays.
+        let last: i64 = trim_end(pr_text(p), 0, node_end(st, id) - 1);
+        if ivec_len(a) == 1 && __mind_load_i8(pr_text(p) + last - 1) == 44 {
             pr_put(p, ",")
         }
         return pr_put(p, "}");
@@ -290,4 +323,63 @@ fn emit_cast(p: i64, id: i64) -> i64 {
     }
     pr_put(p, " as ");
     put_flat(p, trim_start(pr_text(p), node_end(st, a), to) + 2, to)
+}
+
+// A `match` whose text starts with `let` is `let P { x, y } = p`.
+pub fn is_record_let(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    if node_kind(st, id) - nk_match() == 0 && __mind_load_i8(pr_text(p) + node_start(st, id)) == 108 {
+        return 1;
+    }
+    0
+}
+
+pub fn emit_match(p: i64, id: i64, value: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    if is_record_let(p, id) == 1 {
+        return put_verbatim(p, node_start(st, id), node_end(st, id));
+    }
+    let arms: i64 = node_b(st, id);
+    pr_put(p, "match ");
+    emit(p, node_a(st, id));
+    pr_put(p, " {\n");
+    indent_more(p);
+    let mut i: i64 = 0;
+    while i < ivec_len(arms) {
+        let arm: i64 = ivec_get(arms, i);
+        notes_before(p, pr_start(p, arm));
+        put_indent(p);
+        emit_arm(p, arm, value);
+        i = i + 1;
+    }
+    close_brace(p, node_end(st, id))
+}
+
+// A pattern ends at its guard or at `=>`.
+fn emit_arm(p: i64, id: i64, value: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let r: i64 = pr_reader(p);
+    let text: i64 = pr_text(p);
+    let from: i64 = pr_start(p, id);
+    let guard: i64 = node_b(st, id);
+    let body: i64 = node_c(st, id);
+    let word: String = "if";
+    reader_open(r, text, from, node_end(st, id));
+    let mut t: i64 = tok_next(r);
+    while t != 0 && t - tok_gives() != 0 && bytes_eq(text + tok_start(r), tok_end(r) - tok_start(r), word.addr, 2) == 0 {
+        t = tok_next(r);
+    }
+    put_flat(p, from, tok_start(r));
+    if guard != 0 {
+        pr_put(p, " if ");
+        emit(p, guard)
+    }
+    pr_put(p, " => ");
+    __mind_store_i64(p + 128, 1 - value);
+    emit(p, body);
+    // `return,` is not a statement.
+    if node_is(st, body, nk_return()) == 1 && node_a(st, body) == 0 {
+        return pr_put(p, "\n");
+    }
+    pr_put(p, ",\n")
 }

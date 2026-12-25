@@ -29,6 +29,15 @@ fn digits_end(text: i64, from: i64, end: i64, radix: i64) -> i64 {
     p
 }
 
+// Digits with one `_` between two of them, as in `1_000`.
+fn groups_end(text: i64, from: i64, end: i64) -> i64 {
+    let mut p: i64 = digits_end(text, from, end, 10);
+    while p > from && byte_or_blank(text, p, end) == 95 && is_digit_of(byte_or_blank(text, p + 1, end), 10) == 1 {
+        p = digits_end(text, p + 1, end, 10);
+    }
+    p
+}
+
 fn word_end(cls: i64, text: i64, from: i64, end: i64) -> i64 {
     let mut p: i64 = from;
     while p < end && __mind_load_i8(cls + __mind_load_i8(text + p)) & 1 == 1 {
@@ -93,12 +102,10 @@ pub fn number_end(cls: i64, text: i64, from: i64, end: i64, index: i64) -> i64 {
             p = p + 1;
         }
     } else {
-        while byte_or_blank(text, p, end) == 95 && is_digit_of(byte_or_blank(text, p + 1, end), 10) == 1 {
-            p = digits_end(text, p + 1, end, 10);
-        }
+        p = groups_end(text, from, end);
         let whole: i64 = p;
         if byte_or_blank(text, p, end) == 46 && is_digit_of(byte_or_blank(text, p + 1, end), 10) == 1 {
-            p = digits_end(text, p + 1, end, 10);
+            p = groups_end(text, p + 1, end);
         }
         if byte_or_blank(text, p, end) | 32 == 101 {
             p = p + 1;
@@ -106,7 +113,7 @@ pub fn number_end(cls: i64, text: i64, from: i64, end: i64, index: i64) -> i64 {
             if sign == 43 || sign == 45 {
                 p = p + 1;
             }
-            p = digits_end(text, p, end, 10);
+            p = groups_end(text, p, end);
         }
         if p > whole {
             return p;

@@ -1,0 +1,10 @@
+let mut g = 4
+fn f(k: i64) -> i64 {
+    g = 0;
+    let mut i: i64 = 0;
+    while i < k {
+        g = g + 1;
+        i = i + 1;
+    }
+    return g;
+}

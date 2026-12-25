@@ -643,10 +643,7 @@ fn run_fixture(bin: &Path, lib: &Library, fixture: &Path) -> Outcome {
     }
     if !rust_result.status.success() {
         return Outcome::RustOnly {
-            reason: format!(
-                "mindc --emit-ir exit {}",
-                rust_result.status.code().unwrap_or(-1)
-            ),
+            reason: capability_ratchet::refusal(&rust_result),
         };
     }
 

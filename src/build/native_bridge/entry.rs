@@ -66,8 +66,8 @@ pub(super) fn check_entry_binds_main_params(
         return Ok(());
     }
     if code.starts_with(&ARGV_CAPTURE_PREFIX)
-        && let Some(after) = entry_code(elf, want, layout)?
-        && after[ARGV_CAPTURE_LEN..] == MAIN_PARAMS_BINDING
+        && entry_code(elf, want, layout)?
+            .is_some_and(|after| after[ARGV_CAPTURE_LEN..] == MAIN_PARAMS_BINDING)
     {
         return Ok(());
     }

@@ -26,7 +26,7 @@ pub fn big_parse_free(p: BigParse) -> i64 {
 }
 
 // Give back a text that big_to_string, big_to_hex or rat_to_string made. A text
-// of capacity 0 is a literal, as "0" is, or a part of another text: it stays.
+// of capacity 0 is a literal or a part of another text: it stays.
 // After this call the text must not be used, and no slice of it and no text that
 // a push made in its capacity: they share its bytes. A second call is a fault of
 // the caller.
@@ -146,7 +146,10 @@ fn bigp_finish(addr: i64, from: i64, to: i64, cells: i64, minus: i64) -> String 
 // The text of a in `base`, taken `span` digits at a time; unit = base^span.
 fn bigp_render(a: BigInt, base: i64, span: i64, unit: i64) -> String {
     if a.sign == 0 {
-        return "0";
+        // A text of its own, which big_text_free gives back like each other one.
+        let zero: i64 = __mind_vec_zeroed(1);
+        __mind_store_i8(zero, 48);
+        return String { addr: zero, len: 1, cap: 8 };
     }
     // unit is above 2^59, so each chunk takes more than 59 bits.
     let to: i64 = (big_bits(a) / 59 + 1) * span + 1;

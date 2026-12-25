@@ -65,6 +65,31 @@ fn a_brace_that_starts_with_a_statement_is_a_block() {
 }
 
 #[test]
+fn a_literal_may_start_with_if_region_or_the_name_print() {
+    assert_eq!(kind(&bound("{ if s > 0 { 1 } else { 2 }, 5 }")), "set");
+    assert_eq!(kind(&bound("{ if s > 0 { 1 } else { 2 }, }")), "set");
+    assert_eq!(kind(&bound("{ if s > 0 { 1 } else { 2 }: 5 }")), "map");
+    assert_eq!(kind(&bound("{ region { s + 1 }, 5 }")), "set");
+    assert_eq!(kind(&bound("{ print, 5 }")), "set");
+    assert_eq!(kind(&bound("{ print: 5 }")), "map");
+    // the `:` or `,` of a second statement is not the brace's own
+    assert_eq!(
+        kind(&bound("{ if s > 0 { s = 1; } let y = 3; y }")),
+        "block"
+    );
+    assert_eq!(kind(&bound("{ region { s = 1; } let y = 3; y }")), "block");
+    assert_eq!(kind(&bound("{ print(s)\n let y: i64 = 3; y }")), "block");
+    // a name is no statement, a statement word with its own form is one
+    assert_eq!(kind(&bound("{ loop, 5 }")), "set");
+    assert_eq!(kind(&bound("{ assert: 5 }")), "map");
+    assert_eq!(kind(&bound("{ loop { break; } s }")), "block");
+    assert_eq!(kind(&bound("{ assert s == 0, \"no\"; s }")), "block");
+    // a `(` right behind a `}` is no call: a second statement
+    assert_eq!(kind(&bound("{ if s > 0 { s = 1; } (s) }")), "block");
+    assert_eq!(kind(&bound("{ ''', 5 }")), "set");
+}
+
+#[test]
 fn a_brace_with_a_statement_separator_is_a_block() {
     assert_eq!(kind(&bound("{ s = s + 1; s }")), "block");
     assert_eq!(kind(&bound("{ s = s + 1 }")), "block");
@@ -73,9 +98,14 @@ fn a_brace_with_a_statement_separator_is_a_block() {
 
 #[test]
 fn a_brace_of_one_expression_is_a_block() {
-    // The specification: a block with a tail expression and no statement.
+    // `tests/one_in_braces_run.rs` has the places where it is a set of one element
     assert_eq!(kind(&bound("{ 1 + 1 }")), "block");
     assert_eq!(kind(&bound("{ s }")), "block");
+    assert_eq!(kind(&bound("{ if s > 0 { 1 } else { 2 } }")), "block");
+    assert_eq!(kind(&bound("{ if s > 0 { 1 } else { 2 } + 1 }")), "block");
+    assert_eq!(kind(&bound("{ region { s + 1 } }")), "block");
+    assert_eq!(kind(&bound("{ print }")), "block");
+    assert_eq!(kind(&bound("{ s; }")), "block");
 }
 
 #[test]
@@ -170,13 +200,16 @@ fn block_with_a_local_and_a_tail() {
 }
 
 #[test]
-fn block_of_one_expression() {
-    row(
-        "one_expr",
-        "    let x: i64 = { 1 + 1 };\n    return x;\n",
-        2,
-        "refused:lane.source.block",
-    );
+fn braces_of_one_expression_are_a_set() {
+    // one element, and it is 7; the evaluator of `mindc test` has no set literal
+    let body = "    let s: set<i64> = { 7 };\n    return s.len() * 10 + s.contains(7);\n";
+    let (rc, out) = legs::check(TARGET, "one_expr", &main_src(body));
+    assert_eq!(rc, 0, "mindc check refused the program:\n{out}");
+    if let Some(code) = legs::mlir_exit(TARGET, "one_expr", &main_src(body)) {
+        assert_eq!(code, 11, "MLIR executable value");
+    }
+    let native = native_word(&legs::native(TARGET, "one_expr", &main_src(body)));
+    assert_eq!(native, "refused:lane.source.set");
 }
 
 #[test]
@@ -228,7 +261,7 @@ fn block_local_does_not_shadow_after_the_block() {
 fn block_as_a_call_argument() {
     row(
         "call_arg",
-        "    let y: i64 = double({ 2 + 3 });\n    return y;\n",
+        "    let y: i64 = double({ let a: i64 = 2; a + 3 });\n    return y;\n",
         10,
         "refused:lane.source.block",
     );
@@ -331,9 +364,14 @@ fn the_formatter_keeps_a_block_value_and_is_idempotent() {
     assert_eq!(again, 0, "mindc fmt --check on the formatted text:\n{text}");
     let (rc, out) = legs::check(TARGET, "fmt_block_check", &text);
     assert_eq!(rc, 0, "the formatted text must check:\n{out}");
-    // a set of one element keeps its comma through the formatter
-    let set = "fn main() -> i64 {\n    let s = { 1, };\n    return 0;\n}\n";
-    let (text, again) = legs::fmt_roundtrip(TARGET, "fmt_set", set);
-    assert!(text.contains('{'), "{text}");
-    assert_eq!(again, 0, "{text}");
+    // braces with one expression stay as written, a block or a set: the comma stays, none is added
+    for (name, set, want) in [
+        ("fmt_set", "{ 1, }", "let s = {1,};"),
+        ("fmt_set_no_comma", "{ 1 }", "let s = {1};"),
+    ] {
+        let main = format!("fn main() -> i64 {{\n    let s = {set};\n    return 0;\n}}\n");
+        let (text, again) = legs::fmt_roundtrip(TARGET, name, &main);
+        assert!(text.contains(want), "{text}");
+        assert_eq!(again, 0, "{text}");
+    }
 }

@@ -1,0 +1,294 @@
+// tools/mic3_classify/m3c_self.mind — check one vector against the answer of
+// the host compiler, and the name table against that of the reader.
+//
+// A vector is a name, an artifact in hexadecimal (m3r_self.mind) and the
+// expected answer in one line:
+//   <determinism> <fp_mode> <scope> <label> <certain> <fp_mode> <scope>
+// The last four are `-` or `rule:record` with the number of the record in the
+// module. The labels are those of `mindc verify --json`, and the record is the
+// first one that turns the label of the host when all later ones are harmless.
+// The rules of the host come first, then rule 10 and the rest of rule 7, in this
+// order: a record that shows an address, or a call of code outside the body, makes
+// a label `nondeterministic` that no rule of the host does.
+// Rule 13 comes last.
+// A reach vector expects the text of m3c_say_reach, a text vector all that the
+// command prints for an artifact, a place vector the answer of rule 13 alone.
+
+import m3r_mem;
+import m3r_text;
+import m3r_read;
+import m3r_say;
+import m3r_self;
+import m3r_map;
+import m3r_judge;
+import m3r_calls;
+import m3c_names;
+import m3c_classify;
+import m3c_reach;
+import m3c_say;
+import m3c_addr_role;
+import m3c_marks;
+import m3c_place;
+
+// The record of a run: [ vectors | failures | writer for the names | names ].
+pub fn m3c_tally(w: i64) -> i64 {
+    let t: i64 = m3r_zeros(4);
+    m3r_s(t, 2, w);
+    m3r_s(t, 3, m3c_names());
+    return t;
+}
+
+fn m3c_say_place(w: i64, r: i64, which: i64) -> i64 {
+    let hit: i64 = m3c_hit(r, which);
+    if m3r_g(hit, 0) == 0 {
+        return m3r_t(w, " -");
+    }
+    m3r_t(w, " ");
+    m3r_dec(w, m3r_g(hit, 0));
+    m3r_t(w, ":");
+    return m3r_dec(w, m3r_g(hit, 4));
+}
+
+fn m3c_say_short(w: i64, r: i64) -> i64 {
+    if m3c_word(r) == 2 {
+        m3r_t(w, "not_proven ")
+    } else {
+        if m3c_word(r) == 1 {
+            m3r_t(w, "deterministic ")
+        } else {
+            m3r_t(w, "nondeterministic ")
+        }
+    }
+    m3c_mode(w, m3c_fp_mode(r));
+    if m3c_partial(r) == 1 {
+        m3r_t(w, " partial")
+    } else {
+        m3r_t(w, " whole_program")
+    }
+    let mut which: i64 = 1;
+    while which <= 4 {
+        m3c_say_place(w, r, which);
+        which = which + 1;
+    }
+    return 0;
+}
+
+// The answer in the form of the vector: 0 short, 1 reach, 2 the text, 3 the place.
+fn m3c_say_form(c: i64, w: i64, names: i64, form: i64) -> i64 {
+    // The MAP is read first: it can state the origins of the called functions.
+    if form != 2 && m3r_tail(c) != 0 {
+        return m3r_t(w, "the MAP is refused");
+    }
+    if form == 1 {
+        return m3c_say_reach(c, w, m3c_reach(c, names));
+    }
+    if form == 3 {
+        let hit: i64 = m3c_cells(c, 8);
+        m3c_place(m3c_start(c, names), hit);
+        m3r_t(w, "place");
+        return m3c_say_place(w, hit, 1);
+    }
+    if form == 0 {
+        return m3c_say_short(w, m3c_classify(c, names));
+    }
+    m3r_judge(c, m3r_writer(0 - 1, 4096));
+    return m3c_say_artifact(c, w, names);
+}
+
+fn m3c_check(t: i64, name: String, hex: String, form: i64, want: String) -> i64 {
+    let n: i64 = m3r_expand(hex.addr, hex.len, 0);
+    let data: i64 = m3r_alloc(n + 1);
+    m3r_expand(hex.addr, hex.len, data);
+    let got: i64 = m3r_writer(0 - 1, 4096);
+    let c: i64 = m3r_open(data, n);
+    let mut good: i64 = 0;
+    if m3r_err(c) == 0 {
+        m3c_say_form(c, got, m3r_g(t, 3), form);
+        if m3r_cmp(m3r_g(got, 0), m3r_g(got, 2), want.addr, want.len) == 0 {
+            good = 1;
+        }
+    }
+    m3r_free(c);
+    m3r_writer_free(got);
+    __mind_free(data);
+    return m3r_count_row(t, name, good);
+}
+
+pub fn m3c_vector(t: i64, name: String, hex: String, want: String) -> i64 {
+    return m3c_check(t, name, hex, 0, want);
+}
+
+pub fn m3c_reach_vector(t: i64, name: String, hex: String, want: String) -> i64 {
+    return m3c_check(t, name, hex, 1, want);
+}
+
+pub fn m3c_text_vector(t: i64, name: String, hex: String, want: String) -> i64 {
+    return m3c_check(t, name, hex, 2, want);
+}
+
+pub fn m3c_place_vector(t: i64, name: String, hex: String, want: String) -> i64 {
+    return m3c_check(t, name, hex, 3, want);
+}
+
+// The declared argument count that the reader has for a name, or -1.
+fn m3c_count_of(p: i64, n: i64) -> i64 {
+    if n < 7 {
+        return 0 - 1;
+    }
+    if m3r_prefixed(p, n, "__mind_") == 0 {
+        return 0 - 1;
+    }
+    return m3r_declared(p + 7, n - 7);
+}
+
+// 1 when the entry agrees with itself and with the reader: no qualifier in the
+// name, not pure and nondeterministic at once, a closed name pure and reserved and
+// not argv or a read, and an argument count exactly when the name has a row.
+// `byte` is the row that is not an intrinsic call.
+fn m3c_entry_ok(p: i64, n: i64, facts: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        if m3r_b(p, i) == 46 || m3r_b(p, i) == 58 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    if (facts & m3c_pure()) != 0 && (facts & (m3c_world() | m3c_bare())) != 0 {
+        return 0;
+    }
+    if (facts & m3c_closed()) != 0 {
+        if (facts & m3c_pure()) == 0 || (facts & (m3c_files() | m3c_entry())) != 0 || m3r_prefixed(p, n, "__mind_") == 0 {
+            return 0;
+        }
+    }
+    if (facts & m3c_row()) != 0 && m3r_b(p, 0) == 95 {
+        if m3c_count_of(p, n) < 0 {
+            return 0;
+        }
+        return 1;
+    }
+    if m3c_count_of(p, n) >= 0 {
+        return 0;
+    }
+    return 1;
+}
+
+pub fn m3c_table(t: i64) -> i64 {
+    let names: i64 = m3r_g(t, 3);
+    let mut good: i64 = 1;
+    let mut i: i64 = 0;
+    while i < m3r_g(names, 2) {
+        let p: i64 = m3r_g(m3r_g(names, 0), 2 * i);
+        let n: i64 = m3r_g(m3r_g(names, 0), 2 * i + 1);
+        if m3c_entry_ok(p, n, m3r_g(m3r_g(names, 1), i)) == 0 {
+            good = 0;
+        }
+        i = i + 1;
+    }
+    if i < 100 {
+        good = 0;
+    }
+    return m3r_count_row(t, "name table", good);
+}
+
+// stored, body (-1: not decoded), partial -> reported.
+fn m3c_reported_is(t: i64, stored: i64, body: i64, partial: i64, want: i64) -> i64 {
+    let mut good: i64 = 0;
+    if m3c_reported(stored, body, partial) == want {
+        good = 1;
+    }
+    return m3r_count_row(t, "reported label", good);
+}
+
+pub fn m3c_reports(t: i64) -> i64 {
+    m3c_reported_is(t, 1, 1, 0, 1);
+    m3c_reported_is(t, 1, 1, 1, 1);
+    m3c_reported_is(t, 1, 0, 0, 0);
+    m3c_reported_is(t, 1, 0, 1, 0);
+    m3c_reported_is(t, 0, 0, 0, 0);
+    m3c_reported_is(t, 0, 0, 1, 0);
+    m3c_reported_is(t, 0, 1, 1, 0);
+    m3c_reported_is(t, 0, 1, 0, 1);
+    m3c_reported_is(t, 1, 2, 1, 2);
+    m3c_reported_is(t, 1, 2, 0, 2);
+    m3c_reported_is(t, 0, 2, 1, 0);
+    m3c_reported_is(t, 0, 2, 0, 0);
+    m3c_reported_is(t, 1, 0 - 1, 0, 1);
+    m3c_reported_is(t, 1, 0 - 1, 1, 1);
+    m3c_reported_is(t, 0, 0 - 1, 0, 0);
+    m3c_reported_is(t, 0, 0 - 1, 1, 0);
+    // Without a body there is no mode, and both labels are not known.
+    let mut good: i64 = 0;
+    if m3c_fp_mode(0) == 0 && m3c_deterministic(0) == 0 - 1 && m3c_shippable(0) == 0 - 1 {
+        good = 1;
+    }
+    return m3r_count_row(t, "no body", good);
+}
+
+// 1 when the table of roles covers the names: each closed name has a role with a
+// letter for each argument, or is one of the 11 whose code no part of the
+// compiler holds, and each other role is one of the three print names,
+// of which `print_bytes` is in the table as a write.
+pub fn m3c_role_table(t: i64) -> i64 {
+    let names: i64 = m3r_g(t, 3);
+    let roles: i64 = m3c_roles();
+    let mut bare: i64 = 0;
+    let mut wrong: i64 = 0;
+    let mut i: i64 = 0;
+    while i < m3r_g(names, 2) {
+        let p: i64 = m3r_g(m3r_g(names, 0), 2 * i);
+        let n: i64 = m3r_g(m3r_g(names, 0), 2 * i + 1);
+        let role: i64 = m3c_lookup(roles, p, n);
+        let facts: i64 = m3r_g(m3r_g(names, 1), i);
+        let count: i64 = m3c_count_of(p, n);
+        if (facts & (m3c_pure() | m3c_converts())) != 0 {
+            if role == 0 {
+                bare = bare + 1;
+            }
+            if role != 0 && count >= 0 && m3c_role_count(role) != count && m3r_prefixed(p, n, "__mind_assert_fail") == 0 {
+                wrong = wrong + 1;
+            }
+        } else {
+            if role != 0 && facts != m3c_writes() {
+                wrong = wrong + 1;
+            }
+        }
+        i = i + 1;
+    }
+    let mut prints: i64 = 0;
+    i = 0;
+    while i < m3r_g(roles, 2) {
+        if m3c_lookup(names, m3r_g(m3r_g(roles, 0), 2 * i), m3r_g(m3r_g(roles, 0), 2 * i + 1)) == 0 {
+            prints = prints + 1;
+        }
+        i = i + 1;
+    }
+    m3c_names_free(roles);
+    let mut good: i64 = 0;
+    if bare == 11 && wrong == 0 && prints == 2 {
+        good = 1;
+    }
+    return m3r_count_row(t, "role table", good);
+}
+
+// One line for each name: the name, its facts and the count of the reader.
+pub fn m3c_say_names(w: i64, names: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < m3r_g(names, 2) {
+        let p: i64 = m3r_g(m3r_g(names, 0), 2 * i);
+        let n: i64 = m3r_g(m3r_g(names, 0), 2 * i + 1);
+        m3r_bytes(w, p, n);
+        m3r_t(w, " ");
+        m3r_dec(w, m3r_g(m3r_g(names, 1), i));
+        let count: i64 = m3c_count_of(p, n);
+        if count < 0 {
+            m3r_t(w, " -\n")
+        } else {
+            m3r_t(w, " ");
+            m3r_dec(w, count);
+            m3r_t(w, "\n")
+        }
+        i = i + 1;
+    }
+    return i;
+}

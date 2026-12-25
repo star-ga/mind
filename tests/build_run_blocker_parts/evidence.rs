@@ -60,7 +60,7 @@ fn a_refused_runnable_build_writes_no_evidence_file() {
             }
             assert_eq!(built.status.code(), Some(1), "{flag}: {text}");
             assert!(
-                text.contains("enum_handle_in_scalar_return"),
+                text.contains("enum_match_unsupported_payload"),
                 "{flag}: the refusal must name the blocker: {text}"
             );
             assert!(

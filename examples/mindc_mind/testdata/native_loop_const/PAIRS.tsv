@@ -66,7 +66,7 @@ g.H7n.own.end	7	const K: i64 = 7;\nfn main() -> i64 { let mut s: i64 = 0; for K 
 g.H7m.match.arm.not.taken	7	const K: i64 = 7;\nfn f(c: i64) -> i64 { match c { 1 => { for K in 0..3 { } }, _ => { }, } return K; }\nfn main() -> i64 { return f(2); }
 g.H7n.own.end.second	7	const K: i64 = 7;\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { } for K in 0..K { s = s + 1; } return s; }
 g.H7m.match.last.arm	7	const K: i64 = 7;\nfn f(c: i64) -> i64 { match c { 1 => { }, _ => { for K in 0..3 { } }, } return K; }\nfn main() -> i64 { return f(2); }
-g.H7n.lower.case	REFUSED	const k: i64 = 7;\nfn main() -> i64 { for k in 0..3 { } return k; }
+g.H7n.lower.case	7	const k: i64 = 7;\nfn main() -> i64 { for k in 0..3 { } return k; }
 g.H7m.match.payload.arm	7	const K: i64 = 7;\nenum E { A(i64), B }\nfn f(c: i64) -> i64 { let e: E = E::A(4); match e { E::A(x) => { for K in 0..x { } }, E::B => { }, } return K; }\nfn main() -> i64 { return f(1); }
 g.H7n.const.expression	REFUSED	const K: i64 = 3 + 4;\nfn main() -> i64 { for K in 0..3 { } return K; }
 g.H7n.float.const	REFUSED	const K: f64 = 2.5;\nfn main() -> i64 { for K in 0..3 { } return K as i64; }

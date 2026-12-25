@@ -9,14 +9,16 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! Structured diagnostics for the Core v1 compiler pipeline.
 
+pub(crate) mod build_warnings;
 pub mod capability;
 mod directives;
 pub mod refusal;
+pub(crate) mod release_notice;
+mod sign_change;
 pub mod toolchain;
 
 use std::fmt::Write as _;
@@ -26,6 +28,15 @@ use colored::Colorize;
 
 pub(crate) use directives::{inactive_directives, warn_inactive_directives};
 use serde::Serialize;
+#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+pub(crate) use sign_change::TWO_RECORDS_CODE;
+#[cfg(feature = "std-surface")]
+pub(crate) use sign_change::{
+    BELOW_ZERO_CODE, LOST_CHANGE_CODE, NARROWING_CODE, NO_VALUE_CODE, ONE_VALUE_CODE,
+    PUSH_ALIAS_CODE, SIGN_CHANGE_CODE, STATEMENT_WORD_CODE, VALUE_CHANGE_CODE, only_warns, settle,
+    severity_of,
+};
+pub(crate) use sign_change::{INFINITE_FLOAT_CODE, UNKNOWN_ATTRIBUTE_CODE, report_sign_changes};
 
 /// Severity level for diagnostics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -64,6 +75,16 @@ impl Span {
             column,
             length,
         }
+    }
+
+    /// The byte offset in `source` where this span starts: [`Span::from_offsets`] backwards.
+    pub(crate) fn start_in(&self, source: &str) -> usize {
+        let before = source
+            .split_inclusive('\n')
+            .take(self.line.saturating_sub(1));
+        let line: usize = before.map(str::len).sum();
+        let left = source[line..].chars().take(self.column.saturating_sub(1));
+        line + left.map(char::len_utf8).sum::<usize>()
     }
 }
 
@@ -289,7 +310,7 @@ impl DiagnosticEmitter {
     }
 
     fn render_prefix(&self, diag: &Diagnostic) -> String {
-        let mut prefix = format!("{}[{}]", diag.severity.as_str(), diag.phase);
+        let mut prefix = format!("{}[{}]", build_warnings::seen(diag.severity), diag.phase);
         if !diag.code.is_empty() {
             let _ = write!(prefix, "[{}]", diag.code);
         }

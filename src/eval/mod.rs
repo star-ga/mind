@@ -32,6 +32,8 @@ pub mod autodiff;
 #[cfg(feature = "std-surface")]
 pub(crate) mod callees;
 pub mod closures;
+mod const_order;
+pub(crate) mod const_width;
 pub mod conv2d_grad;
 /// Declared-width materialisation for the tree evaluator (the `mindc test`
 /// oracle): the layer that makes an `i32`/`u32` declaration wrap exactly where
@@ -42,24 +44,30 @@ mod enum_payload;
 pub(crate) mod extern_c_intrinsics;
 mod float_ops;
 mod grad_env;
+mod index_read;
 pub mod int_div;
 #[cfg(feature = "std-surface")]
-mod int_types;
+pub(crate) mod int_types;
 pub mod interp_mem;
 pub mod ir_interp;
 mod loops;
 pub mod lower;
+pub mod lower_guard;
 mod match_stmt;
 mod module_bindings;
 mod module_globals;
 mod narrow_arith;
+mod one_tuple;
+mod open_params;
 #[cfg(feature = "std-surface")]
-mod operand_order;
+pub(crate) mod operand_order;
+mod print_statement;
 mod result_variants;
 pub(crate) mod sum_methods;
+mod tensor_scalar;
 mod unsigned;
 mod zeroed_array;
-use enum_payload::match_enum_payload;
+use enum_payload::match_arm;
 use module_bindings::symbol_owner;
 pub(crate) use module_bindings::{
     BindingKind as EvalBindingKind, Bindings as EvalBindings, BindingsGuard as EvalBindingsGuard,
@@ -68,6 +76,8 @@ pub(crate) use module_bindings::{
 use module_bindings::{OwnerGuard as EvalOwnerGuard, bound_symbol as eval_bound_symbol};
 use module_bindings::{current_owner as current_eval_owner, owner_scoped_fn, symbol_display_name};
 pub mod materialization;
+#[cfg(feature = "std-surface")]
+pub(crate) mod name_reads;
 /// Narrow-int surface prescan (see narrow_scan.rs); always compiled because the
 /// frozen profile's non-f64 float fence must refuse f32/f16/bf16 in every build.
 #[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
@@ -75,12 +85,16 @@ pub(crate) mod narrow_scan;
 #[cfg(feature = "std-surface")]
 mod region_exit;
 #[cfg(feature = "std-surface")]
+mod second_list_name;
+#[cfg(feature = "std-surface")]
 pub(crate) mod slice_abi;
 #[cfg(feature = "std-surface")]
 pub mod string_equality;
 mod string_record;
+pub(crate) mod trait_signatures;
 pub mod traits;
-#[cfg(feature = "std-surface")]
+pub(crate) mod truth;
+#[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
 pub(crate) mod type_aliases;
 #[cfg(feature = "std-surface")]
 pub(crate) mod type_names;
@@ -101,6 +115,8 @@ pub mod mlir_opt;
 pub mod mlir_run;
 mod record_store;
 #[cfg(feature = "std-surface")]
+pub(crate) mod struct_patterns;
+#[cfg(feature = "std-surface")]
 pub mod struct_resolver;
 pub(crate) mod sum_order;
 pub mod value;
@@ -108,7 +124,7 @@ pub mod value;
 ///
 /// Carries a handle to the runtime implementation. In the open-core
 /// build the default runtime is `NoOpRuntime`; production CPU/GPU
-/// backends are provided by the proprietary `mind-runtime` crate.
+/// backends are provided by the commercial MIND runtime.
 pub struct Evaluator {
     pub runtime: Box<dyn MindRuntime>,
 }
@@ -259,6 +275,7 @@ mod enum_value_tests {
 pub use closures::desugar_closures;
 pub use ir_interp::eval_ir;
 pub use lower::{lower_to_ir, lower_to_ir_with_limits};
+pub use lower_guard::{LoweringFailure, lower_to_ir_guarded};
 #[cfg(feature = "mlir-build")]
 pub use mlir_build::BuildError as MlirBuildError;
 #[cfg(feature = "mlir-build")]
@@ -396,9 +413,6 @@ pub enum EvalError {
     UnsupportedMsg(String),
     #[error("division by zero")]
     DivZero,
-    /// `INT_MIN / -1` or `INT_MIN % -1` on an `i64`: a division trap, like `DivZero`.
-    #[error("integer division overflow: INT_MIN / -1")]
-    DivOverflow,
     #[error("unknown variable: {0}")]
     UnknownVar(String),
     #[error("type error: {msg}")]
@@ -476,6 +490,7 @@ pub fn eval_module_value_with_env_mode(
                 })
             })
             .collect();
+        let real_diags = crate::diagnostics::report_sign_changes(real_diags, src);
         if !real_diags.is_empty() {
             let msg = real_diags
                 .iter()
@@ -489,6 +504,8 @@ pub fn eval_module_value_with_env_mode(
         }
     }
 
+    let read = crate::type_checker::local_qualifier::unfold(m);
+    let m = read.as_ref().unwrap_or(m);
     let normalized = string_record::normalize_module(m)?;
     let m = normalized.as_ref().unwrap_or(m);
     extern_c_intrinsics::refuse_address_calls(m)?;
@@ -500,27 +517,25 @@ pub fn eval_module_value_with_env_mode(
     let _module_globals =
         module_globals::install(current_eval_owner().as_deref(), &venv, &tensor_env);
 
-    // A declared width may be spelled through a `type` alias, so this module's alias table is
-    // active for the whole evaluation, and the narrow-locals registry starts fresh.
+    // A declared width may name a `type` alias; the narrow-locals registry starts fresh.
     #[cfg(feature = "std-surface")]
     let _aliases = type_aliases::LocalTypeAliases::new(&m.items).install();
     let _narrow_scope = declared_width::enter_function_scope();
     // The narrow fields of each struct, so `Node::StructLit` materialises a `u8` field.
     let _struct_defs = declared_width::install_struct_defs(&m.items);
-    // Dynamic-array fields (`array<T>`): the same `StructDef`s decide which
-    // fields hold a shared element run (`record_store`), so an element store
-    // is seen through every alias of the field, like the vec handle the
-    // compiled build stores there. Restored on drop (no leak).
+    // Dynamic-array fields (`array<T>`): the same `StructDef`s decide which fields hold a
+    // shared element run (`record_store`), so an element store is seen through every alias of
+    // the field, like the vec handle the compiled build stores there. Restored on drop.
     let _dynamic_array_fields = record_store::install_dynamic_array_fields(&m.items);
     // Every function, generic or not; with the std surface, its lost integer types written out.
     #[cfg(not(feature = "std-surface"))]
     let _fn_prev = fn_table_install(m);
     #[cfg(feature = "std-surface")]
-    let typed = int_types::install_fns(m);
+    let typed = int_types::install_fns(m)?;
     #[cfg(feature = "std-surface")]
     let m = typed.as_ref().unwrap_or(m);
     // Module-level `const`s come AFTER the fn table: an initializer may call a function.
-    let _const_prev = const_table_install(m, mode.clone())?;
+    let _const_prev = const_order::install(m, mode.clone())?;
 
     let mut last = Value::Int(0_i64);
     for item in &m.items {
@@ -711,7 +726,7 @@ pub fn eval_module_value_with_env_mode(
         ExecMode::Preview | ExecMode::CpuExec | ExecMode::Cuda => Ok(last),
         #[cfg(feature = "mlir-exec")]
         ExecMode::MlirExternal(cfg) => {
-            let ir = lower_to_ir(m).map_err(|e| EvalError::UnsupportedMsg(e.to_string()))?;
+            let ir = lower_to_ir_guarded(m, Default::default())?;
             let opts = mlir_export::MlirEmitOptions {
                 mode: mlir_export::MlirEmitMode::Executable,
                 ..Default::default()
@@ -732,7 +747,7 @@ pub fn eval_module_value_with_env_mode(
         }
         #[cfg(feature = "mlir-jit")]
         ExecMode::MlirJitCpu => {
-            let ir = lower_to_ir(m).map_err(|e| EvalError::UnsupportedMsg(e.to_string()))?;
+            let ir = lower_to_ir_guarded(m, Default::default())?;
             let opts = mlir_export::MlirEmitOptions {
                 mode: mlir_export::MlirEmitMode::Executable,
                 lower_preset: Some(MlirLowerPreset::JitCpu.as_str().to_string()),
@@ -778,7 +793,7 @@ pub fn eval_module_value_with_env_mode(
             blocks,
             threads,
         } => {
-            let ir = lower_to_ir(m).map_err(|e| EvalError::UnsupportedMsg(e.to_string()))?;
+            let ir = lower_to_ir_guarded(m, Default::default())?;
             let opts = mlir_export::MlirEmitOptions {
                 mode: mlir_export::MlirEmitMode::Executable,
                 lower_preset: Some(MlirLowerPreset::GpuDefault.as_str().to_string()),
@@ -833,9 +848,11 @@ fn is_enum_variant_ctor(callee: &str) -> bool {
     callee.contains("::") || callee == "Some" || result_variants::is_result_ctor(callee)
 }
 
-/// Resolve evaluator-bound project calls first, then the current module, then
-/// the established bare/`Module::fn` lookup used by bundled std functions.
+/// A method that the evaluator writes first, then a bound, an own and a bare or `Module::fn` name.
 fn resolve_user_fn(callee: &str, span: Span) -> Result<Option<UserFn>, EvalError> {
+    if let Some(found) = string_record::std_method::resolve(callee, span) {
+        return Ok(found);
+    }
     if let Some(bound) = eval_bound_symbol(span, EvalBindingKind::Call) {
         return fn_table_lookup(&bound).map(Some).ok_or_else(|| {
             EvalError::UnsupportedMsg(format!(
@@ -929,25 +946,21 @@ fn exec_threaded_stmt(
             body: inner_body,
             ..
         } => loops::run_while(inner_cond, inner_body, env, tensor_env, mode.clone()),
-        // `if`/`else` in statement position: evaluate the condition, then run
-        // the taken branch as its OWN block scope (`exec_block_scoped` — the
-        // same per-block frame the `while`/`for` bodies use) against the SAME
-        // threaded env. An ASSIGN to an outer name inside the branch threads
-        // out (`if c { acc = acc + i }` must survive — the std.sha256
-        // miscompile class), while a branch-local `let` — including one
-        // SHADOWING an enclosing binding — is restored at branch exit
-        // (lexical scoping). Previously both branches shared the ENCLOSING
-        // frame's `local_saves`/`local_names`, so a shadowing branch-`let`
-        // found its name already recorded, got NO restore entry of its own,
-        // and silently leaked over the outer binding.
+        // `if`/`else` in statement position: evaluate the condition, then run the taken branch as
+        // its OWN block scope (`exec_block_scoped` — the same per-block frame the `while`/`for`
+        // bodies use) against the SAME threaded env. An ASSIGN to an outer name inside the branch
+        // threads out (`if c { acc = acc + i }` must survive — the std.sha256 miscompile class),
+        // while a branch-local `let` — including one SHADOWING an enclosing binding — is restored
+        // at branch exit (lexical scoping). Previously both branches shared the ENCLOSING frame's
+        // `local_saves`/`local_names`, so a shadowing branch-`let` found its name already recorded,
+        // got NO restore entry of its own, and silently leaked over the outer binding.
         Node::If {
             cond,
             then_branch,
             else_branch,
             ..
         } => {
-            let c = eval_value_expr_mode(cond, env, tensor_env, mode.clone())?;
-            if !matches!(c, Value::Int(0)) {
+            if truth::of(cond, env, tensor_env, mode.clone())? {
                 exec_block_scoped(then_branch, env, tensor_env, mode.clone())
             } else if let Some(else_stmts) = else_branch {
                 exec_block_scoped(else_stmts, env, tensor_env, mode.clone())
@@ -1021,43 +1034,39 @@ fn eval_index_assign_threaded(
     tensor_env: &HashMap<String, TensorEnvEntry>,
     mode: ExecMode,
 ) -> Result<Value, EvalError> {
-    // Preserve the established RHS-first evaluation order.
-    let val = eval_value_expr_mode(value, env, tensor_env, mode.clone())?;
     if let Node::FieldAccess {
         receiver: owner,
         field,
         ..
     } = receiver
     {
-        return record_store::assign_field_element(owner, field, index, val, env, tensor_env, mode);
+        return record_store::assign_field_element(
+            owner, field, index, value, env, tensor_env, mode,
+        );
     }
+    let text = "indexed assignment receiver must be a simple array variable";
     let Node::Lit(Literal::Ident(name), _) = receiver else {
-        return Err(EvalError::UnsupportedMsg(
-            "indexed assignment receiver must be a simple array variable".into(),
-        ));
+        return Err(EvalError::UnsupportedMsg(text.into()));
     };
     let current = env
         .get(name)
         .cloned()
         .ok_or_else(|| EvalError::UnknownVar(name.clone()))?;
+    if matches!(current, Value::Tuple(_)) && crate::parser::is_part_name(name) {
+        return Err(EvalError::UnsupportedMsg(text.into()));
+    }
+    // The receiver, the index, then the value, as the compiled store runs them; the bounds
+    // are checked at the store.
+    let idx = record_store::element_index(index, env, tensor_env, mode.clone())?;
+    let val = eval_value_expr_mode(value, env, tensor_env, mode)?;
     // A shared dynamic-array run (a field alias, `record_store`) stores
     // THROUGH the run — the way the compiled vec_set writes the handle's
     // backing — so every alias of the run sees the element. The binding
     // itself is rebound to the same run it already holds.
     if let Value::Array(run) = &current {
-        let idx = match eval_value_expr_mode(index, env, tensor_env, mode)? {
-            Value::Int(i) => i,
-            other => {
-                return Err(EvalError::UnsupportedMsg(format!(
-                    "array index must be an integer, got {other:?}"
-                )));
-            }
-        };
-        let len = run.len();
-        if !usize::try_from(idx).is_ok_and(|i| run.set(i, val.clone())) {
-            return Err(EvalError::BoundsTrap(format!(
-                "array index {idx} out of bounds (len {len})"
-            )));
+        let held = zeroed_array::like(run.get(0).as_ref(), val.clone());
+        if !usize::try_from(idx).is_ok_and(|i| run.set(i, held)) {
+            return Err(record_store::outside(idx, run.len()));
         }
         env.insert(name.clone(), current);
         return Ok(val);
@@ -1067,21 +1076,11 @@ fn eval_index_assign_threaded(
             "indexed assignment receiver `{name}` must be an array"
         )));
     };
-    let idx = match eval_value_expr_mode(index, env, tensor_env, mode)? {
-        Value::Int(i) => i,
-        other => {
-            return Err(EvalError::UnsupportedMsg(format!(
-                "array index must be an integer, got {other:?}"
-            )));
-        }
+    let len = items.len();
+    let Some(slot) = usize::try_from(idx).ok().and_then(|i| items.get_mut(i)) else {
+        return Err(record_store::outside(idx, len));
     };
-    if idx < 0 || idx as usize >= items.len() {
-        return Err(EvalError::BoundsTrap(format!(
-            "array index {idx} out of bounds (len {})",
-            items.len()
-        )));
-    }
-    items[idx as usize] = val.clone();
+    *slot = val.clone();
     env.insert(name.clone(), Value::Tuple(items));
     Ok(val)
 }
@@ -1181,7 +1180,11 @@ pub(crate) fn eval_value_expr_mode(
         Node::Call { callee, args, span } => {
             // Function lookup precedes enum construction because qualified
             // imported calls and enum constructors share the same AST shape.
-            let user_fn = resolve_user_fn(callee, *span)?;
+            // `Enum::Variant(..)` never calls the function `Variant`.
+            let user_fn = match enum_cmp::is_declared_variant(callee) {
+                true => None,
+                false => resolve_user_fn(callee, *span)?,
+            };
             if user_fn.is_none() && is_enum_variant_ctor(callee) {
                 let mut payload = Vec::with_capacity(args.len());
                 for arg in args {
@@ -1210,13 +1213,16 @@ pub(crate) fn eval_value_expr_mode(
                 );
                 let mut bound_params: Vec<(&String, Value, &TypeAnn)> =
                     Vec::with_capacity(func.params.len());
+                let mut lent = string_record::Lent::default();
                 for ((p, pty), a) in func.params.iter().zip(func.param_types.iter()).zip(args) {
                     let v = eval_value_expr_mode(a, env, tensor_env, mode.clone())?;
                     // A declared string receives its native record form.
-                    let v = string_record::bind_param(pty, v)?;
+                    let v = lent.bind(pty, v)?;
                     // PARAM mechanism: materialise the argument at the
                     // declared width before it reaches the body.
+                    let of_the_call = open_params::enter(&func.type_params);
                     let v = declared_width::narrow(pty, v, declared_width::What::Parameter, p)?;
+                    drop(of_the_call);
                     let v = zeroed_array::adopt(pty, v)?;
                     bound_params.push((p, v, pty));
                 }
@@ -1227,6 +1233,7 @@ pub(crate) fn eval_value_expr_mode(
                 // Empty registry for the callee; restored on every exit path,
                 // `ReturnFlow` included.
                 let _narrow_scope = declared_width::enter_function_scope();
+                let _type_params = open_params::enter(&func.type_params);
                 for (p, v, pty) in bound_params {
                     declared_width::record(p, Some(pty));
                     module_globals::bind_parameter(&mut call_env, &mut call_tensor_env, p, v);
@@ -1249,18 +1256,25 @@ pub(crate) fn eval_value_expr_mode(
                         // RETURN mechanism: the use site must see exactly what
                         // an `extsi`/`extui` of the truncated result carries.
                         Err(EvalError::ReturnFlow(v)) => {
-                            return zeroed_array::narrow_return(&func.ret_type, callee, *v);
+                            lent.give_back()?;
+                            return zeroed_array::narrow_return(&func, &call_env, callee, *v);
                         }
                         Err(e) => return Err(loops::fence(e)),
                     }
                 }
-                return zeroed_array::narrow_return(&func.ret_type, callee, result);
+                lent.give_back()?;
+                return zeroed_array::narrow_return(&func, &call_env, callee, result);
             }
             // Linear-memory intrinsics (`__mind_alloc`, load, store, free) run
             // on the thread-local arena so `mindc test` executes memory-using
             // MIND without the native runtime. All are `(i64...) -> i64`.
             // `fn_table_install` skips `__mind_*` names (E2023 defence-in-depth).
             if interp_mem::is_memory_intrinsic(callee) {
+                if let Some(word) =
+                    record_store::raw_field_access(callee, args, env, tensor_env, mode.clone())?
+                {
+                    return Ok(word);
+                }
                 let mut int_args = Vec::with_capacity(args.len());
                 for arg in args {
                     match eval_value_expr_mode(arg, env, tensor_env, mode.clone())? {
@@ -1709,13 +1723,11 @@ pub(crate) fn eval_value_expr_mode(
             else_branch,
             ..
         } => {
-            let cond_val = eval_value_expr_mode(cond, env, tensor_env, mode.clone())?;
-            let stmts: &[Node] = match cond_val {
-                Value::Int(0) => match else_branch {
-                    Some(else_stmts) => else_stmts.as_slice(),
-                    None => return Ok(Value::Int(0)),
-                },
-                _ => then_branch.as_slice(),
+            let holds = truth::of(cond, env, tensor_env, mode.clone())?;
+            let stmts: &[Node] = match (holds, else_branch) {
+                (true, _) => then_branch.as_slice(),
+                (false, Some(else_stmts)) => else_stmts.as_slice(),
+                (false, None) => return Ok(Value::Int(0)),
             };
             // Block-expression semantics: the taken branch is a BLOCK — a
             // `let` inside it must be visible to later statements and to the
@@ -1768,7 +1780,11 @@ pub(crate) fn eval_value_expr_mode(
         Node::Print { args, .. } => {
             let mut values = Vec::new();
             for arg in args {
-                values.push(eval_value_expr_mode(arg, env, tensor_env, mode.clone())?);
+                let value = eval_value_expr_mode(arg, env, tensor_env, mode.clone())?;
+                let value = unsigned::shown(arg, value);
+                #[cfg(feature = "std-surface")]
+                let value = string_record::printed(value);
+                values.push(value);
             }
             // Format string mode: first arg is a string containing "{}" placeholders
             if let Some(Value::Str(fmt)) = values.first() {
@@ -1784,9 +1800,7 @@ pub(crate) fn eval_value_expr_mode(
                     return Ok(Value::Int(0));
                 }
             }
-            // Plain mode: print all args space-separated using human-readable format
-            let parts: Vec<String> = values.iter().map(format_value_human).collect();
-            eprintln!("{}", parts.join(" "));
+            print_statement::write(args, &values);
             Ok(Value::Int(0))
         }
         Node::Neg { operand, .. } => match eval_value_expr_mode(operand, env, tensor_env, mode)? {
@@ -1797,16 +1811,7 @@ pub(crate) fn eval_value_expr_mode(
                 other
             ))),
         },
-        // Unary logical NOT `!expr`: truthy/falsy on i64 — `1` when the operand
-        // is `0`, else `0` (enum_match #9). Mirrors the `operand == 0` desugar
-        // the lowerer uses, keeping interpreter and codegen consistent.
-        Node::Not { operand, .. } => match eval_value_expr_mode(operand, env, tensor_env, mode)? {
-            Value::Int(n) => Ok(Value::Int((n == 0) as i64)),
-            other => Err(EvalError::UnsupportedMsg(format!(
-                "cannot apply `!` to {:?}",
-                other
-            ))),
-        },
+        Node::Not { operand, .. } => truth::not(operand, env, tensor_env, mode),
         // Unary bitwise NOT `~expr`: two's-complement complement on i64
         // (`~x == -x - 1`). Matches the `-1 - x` desugar used by the lowerer.
         Node::BitNot { operand, .. } => {
@@ -1847,7 +1852,9 @@ pub(crate) fn eval_value_expr_mode(
         | Node::Export { .. }
         | Node::StructDef { .. }
         | Node::EnumDef { .. } => Ok(Value::Int(0)),
-        Node::Assert { cond, msg, .. } => assert_check::eval(cond, msg, env, tensor_env, mode),
+        Node::Assert { cond, msg, .. } => {
+            assert_check::eval(truth::written(cond), msg, env, tensor_env, mode)
+        }
         // `expr as type` — evaluate the operand, then apply the SAME narrowing
         // the codegen path (`lower.rs` `Node::As`) emits, so the interpreter and
         // the runnable artifact agree. Without this the cast was a transparent
@@ -1865,7 +1872,7 @@ pub(crate) fn eval_value_expr_mode(
         //   * float → int → SATURATING truncate-toward-zero (`f as iN`/`uN` in
         //     Rust is saturating: NaN→0, ±ovf→MIN/MAX), the EXACT mirror of the
         //     compiled `emit_saturating_fp_to_i64` — so the interpreter (the tier
-        //     `mind-runtime` executes) and the runnable artifact agree bit-for-bit
+        //     the commercial MIND runtime executes) and the runnable artifact agree bit-for-bit
         //     on every substrate. Without this the cast was a silent drop here.
         //   * float → float (`f64`→`f32` rounds; `f32`→`f64` widens); other/`i64`
         //     pass through unchanged so the keystone stays byte-identical.
@@ -1900,31 +1907,29 @@ pub(crate) fn eval_value_expr_mode(
                         }
                     }
                 }
-                // Tensors / enums keep the prior transparent behaviour — the cast
-                // checks live in typecheck.
-                other => Ok(other),
+                // Tensors keep the prior transparent behaviour — the cast
+                // checks live in typecheck. An enum may have a number.
+                other => Ok(enum_cmp::as_number(other, ty)),
             }
         }
         // `a && b`, `a || b` — short-circuit boolean evaluation in i32.
         Node::Logical {
             op, left, right, ..
         } => {
-            let l = eval_value_expr_mode(left, env, tensor_env, mode.clone())?;
-            let l_truthy = matches!(l, Value::Int(n) if n != 0);
+            let l = truth::of(left, env, tensor_env, mode.clone())?;
             match op {
                 crate::ast::LogicalOp::And => {
-                    if !l_truthy {
+                    if !l {
                         return Ok(Value::Int(0));
                     }
                 }
                 crate::ast::LogicalOp::Or => {
-                    if l_truthy {
+                    if l {
                         return Ok(Value::Int(1));
                     }
                 }
             }
-            let r = eval_value_expr_mode(right, env, tensor_env, mode)?;
-            Ok(Value::Int(matches!(r, Value::Int(n) if n != 0) as i64))
+            Ok(Value::Int(truth::of(right, env, tensor_env, mode)? as i64))
         }
         // Bitwise: integer-only at preview level.
         #[cfg(feature = "std-surface")]
@@ -1984,56 +1989,9 @@ pub(crate) fn eval_value_expr_mode(
                 fields: value::Record::new(items),
             })
         }
-        // Phase 10.6: index access `receiver[index]`. For an array/tuple value
-        // (what `[a, b, c]` literals evaluate to) the interpreter returns the
-        // indexed element with bounds checking. Tensor/slice indexing still
-        // needs the runtime handle-table threaded through eval, so a non-tuple
-        // receiver preserves the previous receiver-placeholder behavior.
         Node::IndexAccess {
             receiver, index, ..
-        } => {
-            let recv = eval_value_expr_mode(receiver, env, tensor_env, mode.clone())?;
-            match recv {
-                Value::Tuple(items) => {
-                    let idx = match eval_value_expr_mode(index, env, tensor_env, mode)? {
-                        Value::Int(i) => i,
-                        other => {
-                            return Err(EvalError::UnsupportedMsg(format!(
-                                "array index must be an integer, got {other:?}"
-                            )));
-                        }
-                    };
-                    if idx < 0 || idx as usize >= items.len() {
-                        return Err(EvalError::BoundsTrap(format!(
-                            "array index {idx} out of bounds (len {})",
-                            items.len()
-                        )));
-                    }
-                    Ok(items[idx as usize].clone())
-                }
-                // A shared dynamic-array run reads its CURRENT element, the
-                // way the compiled `vec_get(handle, i)` re-reads the backing
-                // on every access — a store through any alias is seen here.
-                Value::Array(run) => {
-                    let idx = match eval_value_expr_mode(index, env, tensor_env, mode)? {
-                        Value::Int(i) => i,
-                        other => {
-                            return Err(EvalError::UnsupportedMsg(format!(
-                                "array index must be an integer, got {other:?}"
-                            )));
-                        }
-                    };
-                    let len = run.len();
-                    match usize::try_from(idx).ok().and_then(|i| run.get(i)) {
-                        Some(element) => Ok(element),
-                        None => Err(EvalError::BoundsTrap(format!(
-                            "array index {idx} out of bounds (len {len})"
-                        ))),
-                    }
-                }
-                other => Ok(other),
-            }
-        }
+        } => index_read::eval(receiver, index, env, tensor_env, mode),
         // #263 surface 1: range-slice `receiver[start..end]`. Materialise the
         // half-open element range `[start, end)` of an array/slice receiver as
         // a fresh `Value::Tuple` — the same representation `ArrayLit` uses — so
@@ -2105,10 +2063,7 @@ pub(crate) fn eval_value_expr_mode(
             ..
         } => record_store::assign_field(receiver, field, value, env, tensor_env, mode),
         // Phase 10.7: `match`. Evaluate the scrutinee and take the first arm
-        // whose pattern matches — `Wildcard`, `Ident` (binds the value), or
-        // `Literal` (Int/Float/Str equality). Enum-variant patterns need a
-        // sum-type value model the interpreter does not have yet, so they can
-        // never match a scalar value and fall through to a `_`/ident arm.
+        // whose pattern matches (`enum_payload`) and whose guard holds.
         Node::Match {
             scrutinee, arms, ..
         } => {
@@ -2118,47 +2073,7 @@ pub(crate) fn eval_value_expr_mode(
                 // values they bind to (a simple ident binding binds the whole
                 // scrutinee; enum-variant sub-patterns bind payload elements).
                 let mut bindings: Vec<(String, Value)> = Vec::new();
-                let is_match = match &arm.pattern {
-                    crate::ast::Pattern::Wildcard => true,
-                    crate::ast::Pattern::Ident(name) => {
-                        bindings.push((name.clone(), val.clone()));
-                        true
-                    }
-                    crate::ast::Pattern::Literal(lit) => string_record::literal_matches(lit, &val)?,
-                    // Phase 10.7: enum-variant pattern. Matches when the
-                    // scrutinee is a `Value::Enum` whose variant path equals the
-                    // pattern path and whose payload arity matches the
-                    // sub-pattern count, recursively binding each sub-pattern.
-                    crate::ast::Pattern::EnumVariant { path, args } => match &val {
-                        Value::Enum { variant, payload }
-                            if result_variants::same_variant(variant, path)
-                                && payload.len() == args.len() =>
-                        {
-                            match_enum_payload(args, payload, &mut bindings)
-                        }
-                        _ => false,
-                    },
-                    // Tuple pattern `(a, b)`: matches a tuple scrutinee of equal
-                    // arity, binding each element (enum_match #9).
-                    crate::ast::Pattern::Tuple(elems) => match &val {
-                        Value::Tuple(items) if items.len() == elems.len() => {
-                            match_enum_payload(elems, items, &mut bindings)
-                        }
-                        _ => false,
-                    },
-                    // Struct-variant pattern `E.V { f, g }` — const-eval best
-                    // effort: bind the named fields' sub-patterns positionally in
-                    // source order against the enum payload (enum_match #9).
-                    crate::ast::Pattern::EnumStruct { fields, .. } => match &val {
-                        Value::Enum { payload, .. } if payload.len() >= fields.len() => {
-                            let subs: Vec<crate::ast::Pattern> =
-                                fields.iter().map(|(_, p)| p.clone()).collect();
-                            match_enum_payload(&subs, payload, &mut bindings)
-                        }
-                        _ => false,
-                    },
-                };
-                if is_match {
+                if match_arm(&arm.pattern, &val, &mut bindings)? {
                     let mut arm_env = env.clone();
                     for (name, bound) in bindings {
                         arm_env.insert(name, bound);
@@ -2167,8 +2082,7 @@ pub(crate) fn eval_value_expr_mode(
                     // guard (evaluated with the pattern's bindings in scope) is
                     // truthy; a false guard falls through to the next arm.
                     if let Some(guard) = &arm.guard {
-                        let g = eval_value_expr_mode(guard, &arm_env, tensor_env, mode.clone())?;
-                        if matches!(g, Value::Int(0)) {
+                        if !truth::of(guard, &arm_env, tensor_env, mode.clone())? {
                             continue;
                         }
                     }
@@ -2184,21 +2098,14 @@ pub(crate) fn eval_value_expr_mode(
         // position is simply a READ of the inner expression: `&x` (and
         // `&mut x`) evaluates the inner expression and yields its value.
         Node::Ref { inner, .. } => eval_value_expr_mode(inner, env, tensor_env, mode.clone()),
-        // W1.5f: postfix `?`. FAIL-CLOSED — a `?`-using fn is excluded from
-        // compile-time tree-walking evaluation (const-eval / #[collapse]) this
-        // slice. Bailing here (rather than folding a wrong value) makes any
-        // attempt to const-fold a `?`-using fn a clean, loud error; the native
-        // lowering path handles `?` correctly.
-        // deferred: const-eval of `?` — upgrade path: evaluate `inner`, then on
-        // the Ok/Some tag yield the payload and on the Err/None tag raise the
-        // early-return via the #179 ReturnFlow signal the tree evaluator now
-        // carries, mirroring the native `build_try_desugar` lowering.
-        Node::Try { .. } => Err(EvalError::UnsupportedMsg(
-            "postfix `?` is lowered by the native compiler into the `match` \
-             error-propagation machinery; the tree-walking eval fallback does \
-             not interpret it (a `?`-using fn is excluded from const-eval)"
-                .into(),
-        )),
+        // Postfix `?` runs as the `match` that the native lowering builds for it; its
+        // early return is the `ReturnFlow` that the call boundary takes.
+        Node::Try {
+            inner, is_option, ..
+        } => {
+            let desugared = lower::build_try_desugar(inner, *is_option);
+            eval_value_expr_mode(&desugared, env, tensor_env, mode)
+        }
         // RFC 0005 Gap 1: while loop in expression position, over a clone of
         // the env (`loops::run_while` holds the truthiness rule and the
         // iteration cap that makes `while 1 { }` fail loudly).
@@ -2260,10 +2167,13 @@ fn eval_method_call(receiver: Value, method: &str, args: &[Value]) -> Result<Val
                 }
                 Ok(Value::Int(total))
             }
-            other => Err(EvalError::UnsupportedMsg(format!(
-                "no method .len() for {:?}",
-                other
-            ))),
+            other => match string_record::length(other) {
+                Some(length) => Ok(Value::Int(length)),
+                None => Err(EvalError::UnsupportedMsg(format!(
+                    "no method .len() for {:?}",
+                    other
+                ))),
+            },
         },
         "shape" => match &receiver {
             Value::Tensor(t) => {
@@ -2348,6 +2258,8 @@ fn eval_method_call(receiver: Value, method: &str, args: &[Value]) -> Result<Val
                     )),
                 }
             }
+            // A comparison of a scalar tensor is already the number.
+            Value::Int(n) => Ok(Value::Int(*n)),
             other => Err(EvalError::UnsupportedMsg(format!(
                 "no method .item() for {:?}",
                 other
@@ -2414,11 +2326,10 @@ pub fn eval_grad_map(
     wrt: &[String],
 ) -> Result<Value, EvalError> {
     grad_env::refuse_rebound(loss_expr, env, tensor_env)?;
-    let tenv = tensor_env.clone();
 
     let mut expanding = BTreeSet::new();
     let (loss_id, tape, vars_all) =
-        crate::eval::autodiff::build_graph_loss(loss_expr, &tenv, &mut expanding)
+        crate::eval::autodiff::build_graph_loss(loss_expr, tensor_env, &mut expanding)
             .map_err(EvalError::UnsupportedMsg)?;
 
     if !tape.node_shape(loss_id).is_empty() {
@@ -2431,12 +2342,13 @@ pub fn eval_grad_map(
         .into_iter()
         .filter(|(name, _)| wrt.contains(name))
         .collect();
+    grad_env::refuse_without_a_rule(&tape, loss_id, &requested)?;
 
     let mut grads =
-        crate::eval::autodiff::backprop_to_vars_with_tenv(loss_id, &tape, &requested, &tenv);
+        crate::eval::autodiff::backprop_to_vars_with_tenv(loss_id, &tape, &requested, tensor_env);
     for name in wrt {
         if !grads.contains_key(name) {
-            if let Some(entry) = tenv.get(name) {
+            if let Some(entry) = tensor_env.get(name) {
                 grads.insert(
                     name.clone(),
                     TensorVal::new(
@@ -2456,7 +2368,7 @@ pub fn eval_grad_map(
         }
     }
 
-    Ok(Value::GradMap(out))
+    grad_env::with_values(out)
 }
 
 fn apply_binary(op: BinOp, left: Value, right: Value, mode: ExecMode) -> Result<Value, EvalError> {
@@ -2473,9 +2385,9 @@ fn apply_binary(op: BinOp, left: Value, right: Value, mode: ExecMode) -> Result<
         (Value::Int(s), Value::Tensor(t)) => apply_tensor_scalar(op, t, s as f64, false, mode),
         (Value::Tensor(t), Value::Float(s)) => apply_tensor_scalar(op, t, s, true, mode),
         (Value::Float(s), Value::Tensor(t)) => apply_tensor_scalar(op, t, s, false, mode),
-        (Value::Tensor(a), Value::Tensor(b)) => apply_tensor_tensor(op, a, b, mode),
-        (l @ Value::Enum { .. }, r @ Value::Enum { .. }) => enum_cmp::cmp(op, l, r),
-        _ => Err(EvalError::Unsupported),
+        (Value::Tensor(a), Value::Tensor(b)) => tensor_scalar::of_scalars(op, &a, &b)
+            .map_or_else(|| apply_tensor_tensor(op, a, b, mode), Ok),
+        (l, r) => enum_cmp::cmp(op, l, r),
     }
 }
 
@@ -2583,7 +2495,7 @@ fn float_cast_target(ty: &TypeAnn) -> Option<u32> {
 
 /// Interpreter-tier float→integer `as` cast — the EXACT mirror of the compiled
 /// lowering (`emit_saturating_fp_to_i64` + the narrowing branches), so the
-/// tree-walking evaluator (the path `mind-runtime` executes) and the runnable
+/// tree-walking evaluator (the path the commercial MIND runtime executes) and the runnable
 /// artifact agree bit-for-bit. Returns the target value as an i64 bit pattern,
 /// or `None` for a non-integer / unsupported target (caller keeps the float).
 ///
@@ -2684,7 +2596,7 @@ fn apply_tensor_scalar(
             if matches!(op, BinOp::Div) && !tensor_on_left && f == 0.0 {
                 return Err(EvalError::DivZero);
             }
-            Some(match op {
+            let value = match op {
                 BinOp::Add => f + scalar,
                 BinOp::Sub => {
                     if tensor_on_left {
@@ -2736,21 +2648,10 @@ fn apply_tensor_scalar(
                         0.0
                     }
                 }
-                BinOp::Eq => {
-                    if f == scalar {
-                        1.0
-                    } else {
-                        0.0
-                    }
-                }
-                BinOp::Ne => {
-                    if f != scalar {
-                        1.0
-                    } else {
-                        0.0
-                    }
-                }
-            })
+                BinOp::Eq => f64::from(f == scalar),
+                BinOp::Ne => f64::from(f != scalar),
+            };
+            Some(tensor_scalar::element(&dtype, scalar, value))
         }
         None => None,
     };
@@ -2781,9 +2682,9 @@ fn apply_tensor_scalar(
                             BinOp::Mul => v * scalar_i32,
                             BinOp::Div => {
                                 if tensor_on_left {
-                                    v / scalar_i32
+                                    int_div::div(v.into(), scalar_i32.into())? as i32
                                 } else {
-                                    scalar_i32 / v
+                                    int_div::div(scalar_i32.into(), v.into())? as i32
                                 }
                             }
                             _ => 0, // comparison ops
@@ -2829,7 +2730,7 @@ fn apply_tensor_scalar(
         }
     }
 
-    Ok(Value::Tensor(result))
+    tensor_scalar::result(op, result)
 }
 
 #[cfg(feature = "mlir-exec")]
@@ -2929,7 +2830,7 @@ fn apply_tensor_tensor(
             BinOp::Add => a + b,
             BinOp::Sub => a - b,
             BinOp::Mul => a * b,
-            BinOp::Div => a / b,
+            BinOp::Div => int_div::fill(a, b, &dtype)?,
             BinOp::Mod => a % b,
             BinOp::Lt => {
                 if a < b {
@@ -2992,7 +2893,7 @@ fn apply_tensor_tensor(
                                 BinOp::Add => lv[i] + rv[i],
                                 BinOp::Sub => lv[i] - rv[i],
                                 BinOp::Mul => lv[i] * rv[i],
-                                BinOp::Div => lv[i] / rv[i],
+                                BinOp::Div => int_div::div(lv[i].into(), rv[i].into())? as i32,
                                 _ => 0, // comparison ops not supported in element-wise
                             };
                             out.push(computed);
@@ -3460,10 +3361,9 @@ fn fn_table_install(m: &Module) -> HashMap<String, UserFn> {
     for item in &m.items {
         if let Node::FnDef(fd, _) = item {
             let (name, params, body) = (&fd.name, &fd.params, &fd.body);
-            // E2023 defence-in-depth: never let a user `fn __mind_*` shadow a
-            // reserved intrinsic on the interpreter oracle. The type checker
-            // rejects such a module fail-loud (E2023); this guard keeps the
-            // fn-table honest even if an install path bypasses the checker.
+            // E2023 defence-in-depth: never let a user `fn __mind_*` shadow a reserved
+            // intrinsic on the interpreter oracle. The type checker rejects such a module
+            // (E2023); this guard keeps the table honest if a path bypasses the checker.
             if name.starts_with("__mind_") {
                 continue;
             }
@@ -3480,13 +3380,14 @@ fn fn_table_install(m: &Module) -> HashMap<String, UserFn> {
             );
         }
     }
+    string_record::std_method::installed();
     FN_TABLE.with(|t| std::mem::replace(&mut *t.borrow_mut(), table))
 }
 
-/// Restore a previously-saved function table (paired with `fn_table_install`), for scoped
-/// fn-tables in generic-call execution: the install site discards the previous table today.
+/// Restore the table that `fn_table_install` returned; the install site discards it today.
 #[allow(dead_code)]
 fn fn_table_restore(prev: HashMap<String, UserFn>) {
+    string_record::std_method::installed();
     FN_TABLE.with(|t| *t.borrow_mut() = prev);
 }
 
@@ -3501,45 +3402,10 @@ thread_local! {
     static CONST_TABLE: RefCell<HashMap<String, Value>> = RefCell::new(HashMap::new());
 }
 
-/// Evaluate and register every top-level `const` in SOURCE ORDER — each
-/// initializer is const-evaluated against the consts registered before it
-/// (plus the already-installed fn table, so a const may call a
-/// const-evaluable fn). Deterministic: same items, same order, same values.
-/// A non-const-evaluable initializer is a LOUD error — never a silent 0.
-/// Returns the previous table for symmetry with `fn_table_install` (the
-/// install site discards it, same known deferral as `_fn_prev`).
-fn const_table_install(m: &Module, mode: ExecMode) -> Result<HashMap<String, Value>, EvalError> {
-    let prev = CONST_TABLE.with(|t| std::mem::take(&mut *t.borrow_mut()));
-    let empty_env: HashMap<String, Value> = HashMap::new();
-    let empty_tensors: HashMap<String, TensorEnvEntry> = HashMap::new();
-    for item in &m.items {
-        if let Node::Const { name, value, .. } = item {
-            let _owner = EvalOwnerGuard::enter(symbol_owner(name));
-            let display_name = symbol_display_name(name);
-            // Earlier consts resolve through the Ident arm's CONST_TABLE
-            // fallback (the table is populated incrementally, in order).
-            let v = eval_value_expr_mode(value, &empty_env, &empty_tensors, mode.clone()).map_err(
-                |e| {
-                    EvalError::UnsupportedMsg(format!(
-                        "const `{display_name}` initializer is not const-evaluable \
-                         in the interpreter: {e}"
-                    ))
-                },
-            )?;
-            CONST_TABLE.with(|t| t.borrow_mut().insert(name.clone(), v));
-        }
-    }
-    Ok(prev)
-}
-
 /// Look up a module-level `const` by name (Ident-arm fallback).
 ///
-/// Every read returns a value FRESH for this use ([`Value::fresh_for_const_use`]):
-/// the compiled build inlines a const's literal at each use, so a use never
-/// shares records or array runs with another use, and a store through one
-/// cannot leak into the next (or back into the const). Returning the table's
-/// own value here shared one record across every use, turning the second
-/// `bump()` below into `+10` over the first one's residue:
+/// Every read returns a value FRESH for this use ([`Value::fresh_for_const_use`]): the compiled
+/// build inlines a const at each use, so no store through one use reaches another:
 ///
 /// ```text
 /// struct P { x: i64 }
@@ -3549,22 +3415,18 @@ fn const_table_install(m: &Module, mode: ExecMode) -> Result<HashMap<String, Val
 /// ```
 fn const_table_lookup(name: &str, span: Span) -> Result<Option<Value>, EvalError> {
     if let Some(bound) = eval_bound_symbol(span, EvalBindingKind::Value) {
-        return CONST_TABLE.with(|table| {
-            table
-                .borrow()
-                .get(&bound)
-                .map(Value::fresh_for_const_use)
-                .map(Some)
-                .ok_or_else(|| {
-                    EvalError::UnsupportedMsg(format!(
-                        "imported constant `{name}` has no evaluator definition"
-                    ))
-                })
-        });
+        let value = const_order::read(&bound)?;
+        return value
+            .map(|value| Some(value.fresh_for_const_use()))
+            .ok_or_else(|| {
+                EvalError::UnsupportedMsg(format!(
+                    "imported constant `{name}` has no evaluator definition"
+                ))
+            });
     }
     let (keys, ambiguity) = module_bindings::const_lookup_keys(name);
     for key in &keys {
-        if let Some(value) = CONST_TABLE.with(|t| t.borrow().get(key).cloned()) {
+        if let Some(value) = const_order::read(key)? {
             return Ok(Some(value.fresh_for_const_use()));
         }
     }
@@ -3580,7 +3442,7 @@ thread_local! {
 }
 
 /// Set the GPU runtime for tensor dispatch during eval.
-/// Called by mind-runtime before eval_module_value_with_env_mode.
+/// Called by the commercial MIND runtime before eval_module_value_with_env_mode.
 pub fn set_gpu_runtime(rt: Box<dyn crate::runtime_interface::MindRuntime>) {
     GPU_RUNTIME.with(|r| *r.borrow_mut() = Some(rt));
 }

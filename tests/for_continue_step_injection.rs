@@ -115,10 +115,15 @@ fn for_each_continue_injects_step() {
 fn bare_block_continue_injects_step() {
     // `continue` nested inside a bare braced block `{ … }` in the loop body — the
     // walker must descend into the `Node::Block`, else the step is missed and the
-    // loop hangs (NET-verified before the Block arm was added).
+    // loop hangs (NET-verified before the Block arm was added). Braces around the
+    // `if` alone are a block too.
+    assert_stepped(
+        "fn f(n: i64) -> i64 { let mut s = 0; for i in 0..n { { let two = 2; if i == two { continue; } } s = s + i; } return s; }",
+        "bare-block",
+    );
     assert_stepped(
         "fn f(n: i64) -> i64 { let mut s = 0; for i in 0..n { { if i == 2 { continue; } } s = s + i; } return s; }",
-        "bare-block",
+        "braces-of-one-if",
     );
 }
 

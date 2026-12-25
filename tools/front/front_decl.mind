@@ -298,7 +298,8 @@ fn predicate(st: i64, start: i64, block: i64, word: i64) -> i64 {
         return 0 - 1;
     }
     skip_lines(st);
-    let body: i64 = parse_body(st);
+    // `?` in the predicate takes the family of its result, as in a function.
+    let body: i64 = parse_fn_body(st, result);
     if body < 0 {
         return 0 - 1;
     }

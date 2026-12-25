@@ -411,10 +411,14 @@ fn run_eval_once(src: &str, emit_opts: EmitOpts, exec_mode: eval::ExecMode) {
                         eval::ExecMode::MlirGpu { .. } => return,
                         eval::ExecMode::Preview => {}
                     }
-                    let ir = match eval::lower_to_ir(&module) {
+                    let ir = match eval::lower_to_ir_guarded(&module, Default::default()) {
                         Ok(ir) => ir,
-                        Err(err) => {
+                        Err(eval::LoweringFailure::Materialization(err)) => {
                             eprintln!("error[materialization]: {err}");
+                            return;
+                        }
+                        Err(refused) => {
+                            eprintln!("error[lower.refused_construct]: {refused}");
                             return;
                         }
                     };

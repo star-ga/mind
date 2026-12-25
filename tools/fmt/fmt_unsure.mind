@@ -2,102 +2,19 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// The two forms that this formatter refuses although its parser reads them.
+// The form that this formatter refuses although its parser reads it.
 //
-// FIRST. The value of a field in a block `invariant` can be bare text: `d: 5" wide`. When a `"` stands in
-// it and a `}` or a `//` behind that on the same line, the shared parser and the parser of `mindc`
-// can read another program (tools/front/README.md). No such file is written, and none is called
-// canonical.
-//
-// SECOND. The scan of the parser takes `invariant NAME {` for a block wherever it stands, and reads
-// the quotes in it by the rules of a block. In `return invariant x { .. }` the parser then finds a
-// name and a record, so a `//` in a string could pass for a comment. The parser of `mindc` refuses
-// such a text too.
-// deferred: read these texts by the rule of `mindc`. Upgrade: the exact rule in tools/front, and
-// then this file goes away.
+// The scan of the parser takes `invariant NAME {` for a block wherever it stands, and reads the
+// quotes in it by the rules of a block. In `return invariant x { .. }` the parser then finds a
+// name and a record, so a `//` in a string could pass for a comment.
+// deferred: read such a text by the rule of `mindc`, which refuses it only when the two readings
+// differ. Upgrade: the exact rule in tools/front, and then this file goes away.
 
 import front_buf;
-import front_kinds;
 import front_mem;
-import front_names;
-import front_nodes;
 import front_scan;
 import front_state;
 import fmt_token;
-
-fn is_blank_or_line(b: i64) -> i64 {
-    if b == 32 || b == 9 || b == 13 || b == 10 {
-        return 1;
-    }
-    0
-}
-
-// The first byte of the value of the field `id`: behind its name, the `:`, blanks and comments,
-// which are blanks in this text.
-fn value_start(st: i64, id: i64) -> i64 {
-    let text: i64 = st_text(st);
-    let mut p: i64 = find_byte(text, node_start(st, id), st_len(st), 58) + 1;
-    while p < st_len(st) && is_blank_or_line(__mind_load_i8(text + p)) == 1 {
-        p = p + 1;
-    }
-    p
-}
-
-// Has the bare value at `from` a `"`, and a `}` or a `//` behind it on this line? This reads the
-// source as it is written, so it does not depend on where the parser ends the value.
-fn is_unsure(st: i64, from: i64) -> i64 {
-    let a: i64 = st_src(st);
-    let first: i64 = __mind_load_i8(st_text(st) + from);
-    if first == 34 || first == 123 {
-        return 0;
-    }
-    let mut quoted: i64 = 0;
-    let mut p: i64 = from;
-    while p < st_len(st) && __mind_load_i8(a + p) != 10 {
-        let b: i64 = __mind_load_i8(a + p);
-        let mut ends: i64 = 0;
-        if b == 125 || b == 47 && p + 1 < st_len(st) && __mind_load_i8(a + p + 1) == 47 {
-            ends = 1;
-        }
-        if ends == 1 {
-            return quoted;
-        }
-        if b == 34 {
-            quoted = 1;
-        }
-        p = p + 1;
-    }
-    0
-}
-
-// The first field with such a value in the program that `st` has read, or 0.
-pub fn unsure_field(st: i64) -> i64 {
-    let n: i64 = st_nodes(st);
-    let mut id: i64 = 1;
-    while id <= n && grow_len(st_blocks(st)) > 0 {
-        if node_is(st, id, part_rule()) == 1 {
-            if is_unsure(st, value_start(st, id)) == 1 {
-                return id;
-            }
-        }
-        id = id + 1;
-    }
-    0
-}
-
-// `LINE:COLUMN: ..` for the field `id`.
-pub fn say_unsure(b: i64, st: i64, id: i64) -> i64 {
-    let at: i64 = node_start(st, id);
-    let names: i64 = st_stab(st);
-    buf_push_i64(b, line_of(st, at) + 1);
-    buf_push_byte(b, 58);
-    buf_push_i64(b, column_of(st, at));
-    buf_push_str(b, ": the value of the invariant field `");
-    buf_push_bytes(b, stab_addr(names, node_a(st, id)), stab_len(names, node_a(st, id)));
-    buf_push_str(b, "` has a `\"` and, behind it on the same line, a `}` or a `//`; the formatter does not read this form yet, so the file is unchanged. ");
-    buf_push_str(b, "Write the whole value between two `\"`, or put the `}` or the comment on the next line.");
-    2
-}
 
 // Does the word `invariant` stand somewhere in the text?
 fn has_invariant(st: i64) -> i64 {

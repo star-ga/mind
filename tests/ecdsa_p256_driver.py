@@ -28,7 +28,7 @@
 # exactly as tests/rsa_pss_driver.py combines sha256+x509_bignum+rsa_pss):
 #   cat std/sha256.mind                    >  /tmp/ecdsa_p256_combined.mind
 #   grep -v '^import ' std/sha512.mind     >> /tmp/ecdsa_p256_combined.mind
-#   grep -v '^import ' std/ecdsa_p256.mind >> /tmp/ecdsa_p256_combined.mind
+#   grep -vE '^import std\.([^a]|a[^r])' std/ecdsa_p256.mind >> /tmp/ecdsa_p256_combined.mind
 #   mindc /tmp/ecdsa_p256_combined.mind --emit-shared /tmp/ecdsa_p256.so
 #
 # Usage: python3 ecdsa_p256_driver.py <ecdsa_p256.so>

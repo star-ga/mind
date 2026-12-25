@@ -101,11 +101,24 @@ fn check_profile(profile: &str) {
         "{profile}: a native build wrote to HOME/XDG_CACHE_HOME: {kept:?}"
     );
 
+    assert!(
+        !stderr.contains("warning[backend-native]"),
+        "{profile}: the pinned seed and std print no override notice:\n{stderr}"
+    );
+
     let (code, stderr, explicit) = build(dir.path(), tmp.path(), home.path(), profile, true);
     assert_eq!(
         code, 0,
         "{profile}: explicit-seed native build failed:\n{stderr}"
     );
+    // Each override names itself, its path and the SHA-256 of what it supplies.
+    for var in ["MINDC_NATIVE_ELF", "MINDC_STD_DIR"] {
+        let line = stderr
+            .lines()
+            .find(|l| l.starts_with(&format!("warning[backend-native]: {var} ")))
+            .unwrap_or_else(|| panic!("{profile}: no {var} notice:\n{stderr}"));
+        assert!(line.contains("sha256 "), "{profile}: {line}");
+    }
     assert_eq!(
         Some(embedded),
         explicit,

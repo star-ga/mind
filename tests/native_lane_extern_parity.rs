@@ -250,12 +250,12 @@ fn the_store_i16_contract_row_is_width_aware_on_both_backends() {
 
 const NO_SEED_CALL: &str = "fn main() -> i64 { return 7; }\n";
 const SEED_CALL_ONLY: &str = "import std.net;\nfn main() -> i64 { return af_inet(); }\n";
-/// std.net `tcp_close` calls the seed declaration `close`; fd -1 fails EBADF.
+/// std.net `tcp_close` calls the seed declaration `close`; the handle -1 is a closed one.
 const SEED_CLOSE: &str = "import std.net;\nfn main() -> i64 {\n    let h: i64 = __mind_alloc(8);\n    \
     __mind_store_i64(h, 0 - 1);\n    tcp_close(h);\n    return af_inet();\n}\n";
-/// The seed `close(-1)` sets errno 9, read through a user declaration: 2 * 10 + 9.
+/// No descriptor has the number 1000000: the seed `close` sets errno 9, read through a user declaration: 2 * 10 + 9.
 const SEED_CLOSE_ERRNO: &str = "import std.net;\nextern \"C\" { fn __errno_location() -> *mut i32; }\n\
-    fn main() -> i64 {\n    let h: i64 = __mind_alloc(8);\n    __mind_store_i64(h, 0 - 1);\n    \
+    fn main() -> i64 {\n    let h: i64 = __mind_alloc(8);\n    __mind_store_i64(h, 1000000);\n    \
     tcp_close(h);\n    let e: i64 = __mind_load_i32(__errno_location() as i64);\n    \
     return af_inet() * 10 + e;\n}\n";
 /// `close` declared by the user region and by the seed: one symbol. 2 + (-1) + 1.
@@ -263,7 +263,8 @@ const SAME_SYMBOL: &str = "import std.net;\nextern \"C\" { fn close(fd: i32) -> 
     fn main() -> i64 {\n    let h: i64 = __mind_alloc(8);\n    __mind_store_i64(h, 0 - 1);\n    \
     tcp_close(h);\n    let r: i64 = close((0 - 1) as i32) as i64;\n    return af_inet() + r + 1;\n}\n";
 const TWO_SEED_CALLERS: &str = "import std.net;\nfn main() -> i64 {\n    let h: i64 = __mind_alloc(8);\n    \
-    __mind_store_i64(h, 0 - 1);\n    tcp_close(h);\n    udp_close(h);\n    return af_inet();\n}\n";
+    __mind_store_i64(h, 0 - 1);\n    let u: i64 = __mind_alloc(8);\n    __mind_store_i64(u, 0 - 1);\n    \
+    tcp_close(h);\n    udp_close(u);\n    return af_inet();\n}\n";
 
 /// (label, program, user declarations it calls, exit code).
 const SEED_MATRIX: [(&str, &str, &[&str], i32); 7] = [
@@ -277,12 +278,7 @@ const SEED_MATRIX: [(&str, &str, &[&str], i32); 7] = [
         29,
     ),
     ("one symbol in both regions", SAME_SYMBOL, &["close"], 2),
-    (
-        "two seed callers of one declaration",
-        TWO_SEED_CALLERS,
-        &[],
-        2,
-    ),
+    ("two seed callers, one symbol", TWO_SEED_CALLERS, &[], 2),
     (
         "user declarations only",
         CLOSE_EXTERN,

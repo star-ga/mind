@@ -12,11 +12,15 @@
 
 // Part of the MIND project (Machine Intelligence Native Design).
 
-use crate::types::ConvPadding;
-use crate::types::ShapeDim;
+use crate::types::{ConvPadding, ShapeDim};
+mod extern_decl;
+mod span;
 mod spelling;
 pub use crate::target::CallConv;
+pub use extern_decl::{ExternBinding, ExternFn};
+pub use span::{Span, Spanned};
 pub use spelling::SourceSpelling;
+pub(crate) use spelling::ends_in_semicolon;
 
 /// Storage layout for a sparse tensor.
 ///
@@ -35,38 +39,6 @@ pub enum SparseLayout {
     Coo,
     /// Block Sparse Row — tiled extension of CSR for structured sparsity.
     Bsr,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Span {
-    start: usize,
-    end: usize,
-}
-
-impl Span {
-    pub fn new(start: usize, end: usize) -> Self {
-        Self { start, end }
-    }
-
-    pub fn start(&self) -> usize {
-        self.start
-    }
-
-    pub fn end(&self) -> usize {
-        self.end
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Spanned<T> {
-    pub node: T,
-    pub span: Span,
-}
-
-impl<T> Spanned<T> {
-    pub fn new(node: T, span: Span) -> Self {
-        Self { node, span }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -263,52 +235,6 @@ pub enum TypeAnn {
         params: Vec<TypeAnn>,
         ret: Option<Box<TypeAnn>>,
     },
-}
-
-/// The binding of an `extern "C"` block: where each fn's code address comes from.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub enum ExternBinding {
-    /// No clause: the base C libraries of the target.
-    #[default]
-    Base,
-    /// `bind("<soname>")`: the shared library the loader finds by this name.
-    Library(String),
-    /// `bind(.address)`: a C prototype; each call passes the code address first.
-    Address,
-}
-
-/// A single function declaration inside an `extern "C"` block.
-///
-/// RFC 0010 Phase A. The body is absent — extern declarations have no
-/// body. `is_unsafe` records the `unsafe fn` vs `safe fn` annotation;
-/// `is_varargs` is set when `...` appears after the last concrete parameter.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ExternFn {
-    /// The `safe fn` / `unsafe fn` annotation, defaulting to `true` for a
-    /// bare `fn` (see `Parser::parse_extern_fn`).
-    ///
-    /// deferred: INFORMATIONAL ONLY — this bit gates nothing. Its sole
-    /// non-test reader is the pretty-printer (`src/fmt/printer.rs`), which
-    /// echoes the keyword back out; no check, type-check, or lowering path
-    /// consults it, and `Instr::ExternFnDecl` has no corresponding field, so
-    /// the tag is dropped at the AST→IR boundary and never reaches mic@3 or
-    /// MLIR. Calling an `unsafe fn` extern therefore requires nothing of the
-    /// caller, and tagging a pointer-taking symbol `safe fn` asserts nothing
-    /// the compiler verifies. Nor is enforcement a flip: the shipped std
-    /// already carries 173 `safe fn` declarations that take or return raw
-    /// pointers (95 in `std/llvm.mind`, 78 in `std/mlir.mind`), using `safe`
-    /// to mean "pure query" rather than "pointer-free", so RFC 0010 §4.2's
-    /// `safe fn` rule would have to be re-decided for those bindings first.
-    /// Upgrade path: same as `TypeAnn::RawPtr` — an `unsafe { … }` block plus
-    /// a context-tracking pass, after which `is_unsafe` becomes the predicate
-    /// that pass tests. Pinned by
-    /// `tests/extern_c_safety_tag_informational.rs`.
-    pub is_unsafe: bool,
-    pub name: String,
-    pub params: Vec<Param>,
-    pub ret_type: Option<TypeAnn>,
-    pub is_varargs: bool,
-    pub span: Span,
 }
 
 /// Function parameter: `name: type`
@@ -515,8 +441,8 @@ pub enum Node {
         span: Span,
     },
     /// Tuple-destructuring binding: `let (a, b, ...) = expr`. Binds each name to
-    /// the corresponding tuple element of `value`. A single-name `(a)` is parsed
-    /// as a plain `Let` (the parser collapses 1-tuples), so `names.len() >= 2`.
+    /// the corresponding tuple element of `value`. `(a,)` binds the element of a
+    /// tuple of one; `(a)` is a plain `Let`.
     LetTuple {
         names: Vec<String>,
         mutable: bool,
@@ -1062,102 +988,14 @@ pub struct EnumVariant {
     /// to its own name and is overridden by this captured literal. Every
     /// non-`#[bimap]` consumer ignores it, so existing enums are unchanged.
     pub paired: Option<String>,
-    /// The VERBATIM source text of an explicit `= …` discriminant that was NOT a
-    /// string literal (e.g. `= 5`, `= 0xFF`). `None` for the common case (no
-    /// `= …`, or a string discriminant which lives in `paired`). Two jobs: (1)
-    /// under `#[bimap]` its presence is the E2020 "non-nice pair value" trigger
-    /// (a degenerate discriminant is loudly inexpressible for a bijection enum);
-    /// (2) the formatter re-emits it verbatim so `mindc fmt` round-trips the
-    /// discriminant — dropping it would launder an E2020-invalid `#[bimap]`
-    /// table into a valid different one. Ignored by every non-`#[bimap]`
-    /// consumer, so ordinary enums are unchanged.
+    /// The source text of an explicit `= …` that is no string literal (`= 5`, `= 0xFF`). The
+    /// formatter prints it again, so `mindc fmt` keeps an invalid `#[bimap]` table invalid;
+    /// under `#[bimap]` its presence is the E2020 "non-nice pair value".
     pub paired_raw: Option<String>,
+    /// What a cast to a number gives: the written number, else the one before plus one. The tag
+    /// of a value, which `match` and `==` read, stays the place of the variant in the list.
+    pub number: i64,
     pub span: Span,
-}
-
-impl Node {
-    pub fn span(&self) -> Span {
-        match self {
-            Node::Lit(_, span)
-            | Node::Binary { span, .. }
-            | Node::Paren(_, span)
-            | Node::Tuple { span, .. }
-            | Node::Call { span, .. }
-            | Node::CallGrad { span, .. }
-            | Node::CallTensorSum { span, .. }
-            | Node::CallTensorMean { span, .. }
-            | Node::CallReshape { span, .. }
-            | Node::CallExpandDims { span, .. }
-            | Node::CallSqueeze { span, .. }
-            | Node::CallTranspose { span, .. }
-            | Node::CallIndex { span, .. }
-            | Node::CallSlice { span, .. }
-            | Node::CallSliceStride { span, .. }
-            | Node::CallGather { span, .. }
-            | Node::CallDot { span, .. }
-            | Node::CallMatMul { span, .. }
-            | Node::TensorMatmul { span, .. }
-            | Node::TensorElemwise { span, .. }
-            | Node::CallTensorRelu { span, .. }
-            | Node::CallTensorRand { span, .. }
-            | Node::CallTensorConv2d { span, .. }
-            | Node::Let { span, .. }
-            | Node::Assign { span, .. }
-            | Node::LetTuple { span, .. }
-            | Node::FnDef(_, span)
-            | Node::Return { span, .. }
-            | Node::Block { span, .. }
-            | Node::If { span, .. }
-            | Node::Import { span, .. }
-            | Node::ArrayLit { span, .. }
-            | Node::MapLit { span, .. }
-            | Node::SetLit { span, .. }
-            | Node::For { span, .. }
-            | Node::ForEach { span, .. }
-            | Node::Print { span, .. }
-            | Node::Neg { span, .. }
-            | Node::Not { span, .. }
-            | Node::BitNot { span, .. }
-            | Node::MethodCall { span, .. }
-            | Node::FieldAccess { span, .. }
-            | Node::Const { span, .. }
-            | Node::ExternConst { span, .. }
-            | Node::TypeAlias { span, .. }
-            | Node::Export { span, .. }
-            | Node::StructDef { span, .. }
-            | Node::StructLit { span, .. }
-            | Node::IndexAccess { span, .. }
-            | Node::SliceRange { span, .. }
-            | Node::IndexAssign { span, .. }
-            | Node::FieldAssign { span, .. }
-            | Node::EnumDef { span, .. }
-            | Node::Assert { span, .. }
-            | Node::As { span, .. }
-            | Node::Logical { span, .. }
-            | Node::Match { span, .. }
-            | Node::Try { span, .. }
-            | Node::Ref { span, .. }
-            | Node::ExternBlock { span, .. } => *span,
-            #[cfg(feature = "std-surface")]
-            Node::Bitwise { span, .. } => *span,
-            #[cfg(feature = "std-surface")]
-            Node::While { span, .. } => *span,
-            #[cfg(feature = "std-surface")]
-            Node::Break { span } | Node::Continue { span } => *span,
-            #[cfg(feature = "std-surface")]
-            Node::Region { span, .. } => *span,
-            Node::Closure(_, span) => *span,
-            Node::TraitDef { span, .. } | Node::ImplBlock { span, .. } => *span,
-        }
-    }
-
-    pub fn span_start(&self) -> usize {
-        self.span().start()
-    }
-
-    pub fn span_end(&self) -> usize {
-        self.span().end()
-    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
