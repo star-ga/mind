@@ -46,6 +46,7 @@ places = [
   { repo = "mind", path = "docs/install.md", regex = '^powershell -File scripts/install\.ps1 -Version v([0-9.]+)$' },
   { repo = "mind", path = "docs/install.md", regex = '^cargo install .* --tag v([0-9.]+) --locked' },
   { repo = "mind", path = "docs/install.md", regex = '^From a local clone of tag `v([0-9.]+)`:$' },
+  { repo = "mind", path = "tools/lint/lint_project.mind", regex = '^fn lint_project_version\(\) -> String \{\n    "([0-9.]+)"' },
 ]
 
 [[fact]]

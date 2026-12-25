@@ -34,7 +34,7 @@ import mo_toml;
 // The version of the compiler that this lint belongs to, as `mindc --version` prints it. A run of
 // tools/lint_check compares the two.
 fn lint_project_version() -> String {
-    "0.10.6"
+    "0.10.7"
 }
 
 // A system with the folder `std` of the standard library. 0 when the environment cannot be read,
