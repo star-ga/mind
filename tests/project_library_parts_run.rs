@@ -236,3 +236,53 @@ fn a_c_file_that_is_left_out_of_a_shared_library_is_named() {
         );
     }
 }
+
+/// The files of a program whose second file has the export list `{ <name>, m }`.
+fn given_on(label: &str, name: &str) -> PathBuf {
+    let mid = format!(
+        "export {{ {name}, m }}\n\nimport low;\n\n\
+         fn m(x: i64) -> i64 {{\n    return low.g(x);\n}}\n"
+    );
+    let main = "import mid;\n\npub fn run(x: i64) -> i64 {\n    return mid.m(x) + 1;\n}\n\n\
+                fn main() -> i64 {\n    return run(3);\n}\n";
+    let low = "pub fn g(x: i64) -> i64 {\n    return x * 2;\n}\n";
+    case(
+        label,
+        &[
+            ("app/Mind.toml", APP),
+            ("app/src/main.mind", main),
+            ("app/src/mid.mind", &mid),
+            ("app/src/low.mind", low),
+        ],
+    )
+}
+
+#[test]
+fn a_second_file_gives_on_a_function_of_an_import() {
+    let dir = given_on("given_on", "g");
+    if let Some(code) = exit_of(&dir, "given_on") {
+        assert_eq!(code, 7);
+    }
+    if let Some(value) = library_gives(&dir, "given_on_library", 3) {
+        assert_eq!(value, 7);
+    }
+}
+
+/// Only the wrappers of the C interface ask for each name of the list.
+#[cfg(feature = "ffi-c-user")]
+#[test]
+fn a_name_that_nobody_has_gets_no_wrapper_in_a_second_file() {
+    let dir = given_on("given_on_nothing", "nothing");
+    for (emit, file) in [("binary", "p.bin"), ("cdylib", "p.so")] {
+        let built = build(&dir, emit, file);
+        if gate::is_capability_gap(&said(&built)) {
+            return gate::skipped("project_library_parts::given_on_nothing", "no MLIR tools");
+        }
+        let text = said(&built);
+        let refusal = "export `nothing` does not name a lowered function";
+        assert!(
+            !built.status.success() && text.contains(refusal),
+            "{emit}: {text}"
+        );
+    }
+}
