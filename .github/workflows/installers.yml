@@ -344,12 +344,14 @@ jobs:
           mkdir -p "$stub"
           cat > "$stub/curl" <<'STUB'
           #!/bin/sh
-          out=""; url=""
+          out=""; url=""; form=""
           while [ "$#" -gt 0 ]; do
-            case "$1" in -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac
+            case "$1" in -o) out="$2"; shift 2 ;; -w) form="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac
           done
           test -n "$out" && test -n "$url" || exit 2
-          cp "$LAYOUT_DIR/$(basename "$url")" "$out"
+          cp "$LAYOUT_DIR/$(basename "$url")" "$out" || exit 22
+          # install.sh asks for the HTTP status of the checksum file
+          case "$form" in "") ;; '%{http_code}') printf 200 ;; *) exit 2 ;; esac
           STUB
           chmod +x "$stub/curl"
           dir="$RUNNER_TEMP/mindc-layout-bin"

@@ -500,7 +500,7 @@ jobs:
         if: matrix.part == 1
         shell: bash
         run: |
-          cargo test --verbose --no-default-features --locked
+          cargo test --no-fail-fast --verbose --no-default-features --locked
 
       - name: Test (gated — RFC 0005 std-surface)
         if: matrix.part == 3
@@ -513,7 +513,7 @@ jobs:
         shell: bash
         run: |
           set -e
-          cargo test --locked --verbose --no-default-features --features std-surface
+          cargo test --no-fail-fast --locked --verbose --no-default-features --features std-surface
 
       - name: Test (gated — std-surface + cross-module-imports together)
         if: matrix.part == 2
@@ -521,7 +521,7 @@ jobs:
         run: |
           set -e
           # Both together — full RFC 0005 surface (Phase 2 + Phase B).
-          cargo test --locked --verbose --no-default-features --features std-surface,cross-module-imports
+          cargo test --no-fail-fast --locked --verbose --no-default-features --features std-surface,cross-module-imports
 
       - name: Run gated tests — autodiff + mlir-lowering + cpu-buffers
         if: matrix.part == 4
@@ -535,9 +535,9 @@ jobs:
         shell: bash
         run: |
           set -e
-          cargo test --locked --verbose --no-default-features --features autodiff
-          cargo test --locked --verbose --no-default-features --features mlir-lowering
-          cargo test --locked --verbose --no-default-features --features cpu-buffers
+          cargo test --no-fail-fast --locked --verbose --no-default-features --features autodiff
+          cargo test --no-fail-fast --locked --verbose --no-default-features --features mlir-lowering
+          cargo test --no-fail-fast --locked --verbose --no-default-features --features cpu-buffers
           cargo test --locked --verbose --no-default-features --features cpu-exec --test order_of_sum_interp
           aout=$(cargo test --locked --no-default-features --features "autodiff std-surface" --test autodiff_loop_refusal)
           echo "$aout"; grep -E '^test result: ok\. ([6-9]|[1-9][0-9]+) passed' <<<"$aout"  # row 200: an empty harness fails the floor of 6

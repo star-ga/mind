@@ -66,7 +66,7 @@ jobs:
           rc=0
           # lockfile-exempt: throwaway crate made in this step, it has no committed Cargo.lock to hold it to
           CARGO_HOME="$t/cargo-home" CARGO_REGISTRIES_ALT_INDEX="file://$t/index" \
-            cargo deny --manifest-path "$t/toy/Cargo.toml" check --config "$PWD/deny.toml" sources > "$t/out.txt" 2>&1 || rc=$?
+            cargo deny --manifest-path "$t/toy/Cargo.toml" --config "$PWD/deny.toml" check sources > "$t/out.txt" 2>&1 || rc=$?
           cat "$t/out.txt"
           n="$(grep -c 'error\[source-not-allowed\]' "$t/out.txt" || true)"
           if [ "$rc" -ne 8 ] || [ "$n" -ne 2 ]; then

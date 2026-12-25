@@ -59,7 +59,16 @@ fn mindc(dir: &Path, args: &[&str]) -> Answer {
         .env_remove("MINDC_TRUST_DIR")
         .output()
         .expect("spawn mindc");
-    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    // The folder form prints the separator of the system, a path that the test gives has `/`.
+    // In JSON a `\\` is written twice.
+    let text = |bytes: &[u8]| {
+        let text = String::from_utf8_lossy(bytes);
+        if cfg!(windows) {
+            text.replace("\\\\", "/").replace('\\', "/")
+        } else {
+            text.into_owned()
+        }
+    };
     (out.status.code(), text(&out.stdout), text(&out.stderr))
 }
 

@@ -95,18 +95,25 @@ function Test-MindcPathEntry {
 }
 
 # Saves the checksum file. $true: saved. $false: the release has none (HTTP 404).
-# Any other failure throws.
+# Any other failure throws. A request that ends with no HTTP status is sent again, three
+# times at most: in Windows PowerShell 5.1 the first request for a name that the release
+# does not have ends with a closed connection, and the next one gets the 404.
 function Save-MindcChecksum {
     param([string]$Url, [string]$OutFile)
     Set-StrictMode -Version Latest
 
-    try {
-        Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing -ErrorAction Stop
-        return $true
-    } catch {
-        $response = if ($_.Exception.PSObject.Properties['Response']) { $_.Exception.Response } else { $null }
-        if ($null -ne $response -and [int]$response.StatusCode -eq 404) { return $false }
-        throw "error: Download failed ($Url): $($_.Exception.Message)"
+    foreach ($attempt in 1..3) {
+        try {
+            Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing -ErrorAction Stop
+            return $true
+        } catch {
+            $response = if ($_.Exception.PSObject.Properties['Response']) { $_.Exception.Response } else { $null }
+            if ($null -ne $response -and [int]$response.StatusCode -eq 404) { return $false }
+            if ($null -ne $response -or $attempt -eq 3) {
+                throw "error: Download failed ($Url): $($_.Exception.Message)"
+            }
+            Start-Sleep -Seconds $attempt
+        }
     }
 }
 
