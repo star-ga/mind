@@ -126,7 +126,7 @@ impl Decls {
         env: &Env,
     ) {
         let (element, map) = match declared {
-            Fact::Elems(element) | Fact::Vec(element) => (element, false),
+            Fact::Elems(element, _) | Fact::Vec(element) => (element, false),
             Fact::Map(element, _) => (element, true),
             _ => return,
         };

@@ -157,7 +157,7 @@ pub(super) fn named(fact: &Fact) -> Option<String> {
         Fact::Sum(..) => "an `Option` or a `Result`".to_string(),
         // The elements of a tensor and of `bytes` are `Never`: a tensor has operators of its own,
         // and `bytes` is an address that the standard library counts on.
-        Fact::Elems(element) if **element != Fact::Never => "an array".to_string(),
+        Fact::Elems(element, _) if **element != Fact::Never => "an array".to_string(),
         _ => return None,
     })
 }
@@ -289,7 +289,7 @@ fn misfit(declared: &Fact, fact: &Fact, constant: Option<i64>) -> Option<(String
                 false,
             ))
         }
-        (Fact::Elems(d), Fact::Elems(f)) if **d != Fact::Never => part(d, f),
+        (Fact::Elems(d, _), Fact::Elems(f, _)) if **d != Fact::Never => part(d, f),
         (Fact::Map(d, _), Fact::Map(f, _)) | (Fact::Vec(d), Fact::Vec(f)) => part(d, f),
         (Fact::Sum(d, e, _), Fact::Sum(f, g, _)) => part(d, f).or_else(|| part(e, g)),
         (Fact::Tuple(d, _), Fact::Tuple(f, _)) => d.iter().zip(f).find_map(|(d, f)| part(d, f)),
@@ -523,7 +523,7 @@ impl Decls {
                 _ => equality && (is_compound(fact) || self.are_fieldless(&facts)),
             };
             if let (Some(name), false) = (named(fact), takes) {
-                let later = equality && matches!(fact, Fact::Elems(_));
+                let later = equality && matches!(fact, Fact::Elems(_, _));
                 let refused = refused(RefusedKind::Operator(symbol, later), span, name);
                 return Some(with_way(refused, &facts));
             }
@@ -597,7 +597,7 @@ impl Decls {
     fn index(&self, receiver: &Node, index: &Node, env: &Env) -> Option<Refused> {
         let of = self.value_fact(receiver, env);
         let fact = self.value_fact(index, env);
-        let counts = matches!(of, Fact::Elems(_) | Fact::Vec(_) | Fact::Str(_));
+        let counts = matches!(of, Fact::Elems(_, _) | Fact::Vec(_) | Fact::Str(_));
         let unit = matches!(fact, Fact::Enum(..)) && plain(&fact).is_none();
         (counts && (unit || is_record(&fact)))
             .then(|| named(&fact))?

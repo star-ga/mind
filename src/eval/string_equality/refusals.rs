@@ -47,7 +47,7 @@ pub(super) fn taken_by_none(
 pub(super) fn with_way(refused: Refused, facts: &[Option<Fact>; 2]) -> Refused {
     let address = |fact: &Fact| match fact {
         Fact::Tuple(parts, _) => !parts.is_empty(),
-        Fact::Elems(element) => **element != Fact::Never,
+        Fact::Elems(element, _) => **element != Fact::Never,
         fact => is_struct(fact) || matches!(fact, Fact::Map(..) | Fact::Sum(..)),
     };
     match refused.kind {
@@ -125,6 +125,9 @@ pub(crate) fn refusal_message(refused: &Refused) -> String {
                 }
                 RefusedKind::Same(..) => {
                     format!("{text}; for the same record write `a as i64 {symbol} b as i64`")
+                }
+                _ if name == "an array" && !matches!(symbol, "<" | "<=" | ">" | ">=") => {
+                    format!("{text}; write a loop over the indexes, or fixed arrays `[T; N]`")
                 }
                 _ => text,
             };

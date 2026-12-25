@@ -10,8 +10,14 @@
 //! `__mind_load_i64(p + 8)`.
 
 use super::facts::{Decls, Env, Fact, site};
+use super::kinds::Aside;
 use super::slots::Contradicted;
 use crate::ast::{BinOp, Literal, Node};
+
+/// Is it a value whose declared type is an `array<T>`, a set or a slice?
+fn is_list(fact: &Fact) -> bool {
+    matches!(fact, Fact::Elems(_, Aside(true)))
+}
 
 impl Decls {
     /// Is `node` an array of numbers that is made of literals?
@@ -23,11 +29,15 @@ impl Decls {
                 !elements.is_empty() && elements.iter().all(number)
             }
             Node::Lit(Literal::Ident(name), span) => match self.local(name, *span, env) {
-                Some(bound) => bound.site.is_some_and(|(at, _)| {
-                    self.tables.borrow().contains(&at) && !self.contradicted.moved.contains(&at)
-                }),
+                Some(bound) => {
+                    !is_list(&bound.fact)
+                        && bound.site.is_some_and(|(at, _)| {
+                            self.tables.borrow().contains(&at)
+                                && !self.contradicted.moved.contains(&at)
+                        })
+                }
                 None => matches!(self.global_declared(name),
-                    Some(Fact::Elems(of)) if of.is_number()),
+                    Some(Fact::Elems(of, Aside(false))) if of.is_number()),
             },
             _ => self.table_result(node, env).is_some(),
         }
@@ -47,7 +57,7 @@ impl Decls {
             _ => return None,
         };
         let both = self.is_table(left, env) && self.is_table(right, env);
-        both.then(|| Fact::Elems(Box::new(Fact::NUMBER)))
+        both.then(|| Fact::Elems(Box::new(Fact::NUMBER), Aside(false)))
     }
 
     /// Note the local `name` when its first value is such an array.

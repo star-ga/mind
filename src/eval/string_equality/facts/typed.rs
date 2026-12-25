@@ -42,7 +42,9 @@ pub(in super::super) fn opened(ty: &TypeAnn, names: &[String]) -> TypeAnn {
 fn has_unknown(fact: &Fact) -> bool {
     match fact {
         Fact::Unknown | Fact::Any => true,
-        Fact::Elems(of) | Fact::Map(of, _) | Fact::Vec(of) | Fact::Pointer(of) => has_unknown(of),
+        Fact::Elems(of, _) | Fact::Map(of, _) | Fact::Vec(of) | Fact::Pointer(of) => {
+            has_unknown(of)
+        }
         Fact::Sum(ok, err, _) => has_unknown(ok) || has_unknown(err),
         Fact::Tuple(parts, _) => parts.iter().any(has_unknown),
         _ => false,
@@ -55,7 +57,7 @@ impl Fact {
     pub(in super::super) fn maybe(self) -> Fact {
         let part = |fact: Box<Fact>| Box::new(fact.maybe());
         match self {
-            Fact::Elems(of) if *of != Fact::Never => Fact::Elems(part(of)),
+            Fact::Elems(of, list) if *of != Fact::Never => Fact::Elems(part(of), list),
             // The lowering takes the declared type of a key too: it picks `map_get_str` by it.
             Fact::Map(of, key) => Fact::Map(part(of), key),
             Fact::Vec(of) => Fact::Vec(part(of)),
@@ -96,7 +98,8 @@ impl Decls {
             }
         }
         let part = |ty: &TypeAnn| self.fact_with(ty, given);
-        let elems = |element: Fact| Fact::Elems(Box::new(element));
+        let elems = |element: Fact| Fact::Elems(Box::new(element), Aside(false));
+        let list = |element: Fact| Fact::Elems(Box::new(element), Aside(true));
         let number = |name: &'static str| Fact::number(Num::Is(name));
         match self.resolve(ty) {
             // `String` resolves to its owner-qualified name under `import std.string`.
@@ -119,7 +122,7 @@ impl Decls {
                 })
             }
             TypeAnn::Generic { name, args } => match (name.as_str(), args.as_slice()) {
-                ("array" | "set", [element]) => elems(part(element)),
+                ("array" | "set", [element]) => list(part(element)),
                 ("map", [key, value]) => {
                     Fact::Map(Box::new(part(value)), Aside(Box::new(part(key))))
                 }
@@ -133,9 +136,8 @@ impl Decls {
                     _ => Fact::Unknown,
                 },
             },
-            TypeAnn::Array { element, .. } | TypeAnn::Slice { element, .. } => {
-                elems(part(&element))
-            }
+            TypeAnn::Array { element, .. } => elems(part(&element)),
+            TypeAnn::Slice { element, .. } => list(part(&element)),
             TypeAnn::Ref { target, .. } => part(&target).marked(By::Reference),
             TypeAnn::Tuple { elements } => Fact::tuple(elements.iter().map(part)),
             TypeAnn::Tensor { .. } | TypeAnn::DiffTensor { .. } | TypeAnn::SparseTensor { .. } => {
@@ -237,14 +239,17 @@ impl Decls {
             (TypeAnn::Ref { target, .. }, _) => self.match_type(target, fact, given),
             (
                 TypeAnn::Slice { element, .. } | TypeAnn::Array { element, .. },
-                Fact::Elems(of) | Fact::Vec(of),
+                Fact::Elems(of, _) | Fact::Vec(of),
             ) => self.match_type(element, of, given),
             (TypeAnn::Tuple { elements }, Fact::Tuple(parts, _)) => {
                 for (ty, part) in elements.iter().zip(parts) {
                     self.match_type(ty, part, given);
                 }
             }
-            (TypeAnn::Generic { args, .. }, Fact::Elems(of) | Fact::Vec(of) | Fact::Map(of, _)) => {
+            (
+                TypeAnn::Generic { args, .. },
+                Fact::Elems(of, _) | Fact::Vec(of) | Fact::Map(of, _),
+            ) => {
                 if let Some(last) = args.last() {
                     self.match_type(last, of, given);
                 }

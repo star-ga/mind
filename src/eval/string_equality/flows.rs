@@ -100,7 +100,7 @@ impl Decls {
                 // A byte stored into a string.
                 Fact::Str(_) => {}
                 of if self.refuses_store(receiver, &of, Some(index), value, env) => {}
-                Fact::Elems(element) | Fact::Map(element, _) => {
+                Fact::Elems(element, _) | Fact::Map(element, _) => {
                     if self.stores_beside(receiver, &element, value, env) {
                         out.add_element(*element);
                     }
@@ -354,7 +354,7 @@ impl Decls {
             return self.call_flows(&own, &given, env, out);
         }
         self.warn_std_call(receiver, &receiver_fact, method, args, env);
-        if let Fact::Elems(element) | Fact::Map(element, _) = &receiver_fact {
+        if let Fact::Elems(element, _) | Fact::Map(element, _) = &receiver_fact {
             if let (true, Some(value)) = (STORE_METHODS.contains(&method), args.last()) {
                 let key = args.first().filter(|_| args.len() == 2);
                 if !self.refuses_store(receiver, &receiver_fact, key, value, env)

@@ -82,7 +82,9 @@ pub(super) fn is_element(callee: &str, at: usize, of: &Fact, value: &Fact) -> bo
         return false;
     }
     match of {
-        Fact::Vec(element) | Fact::Elems(element) | Fact::Map(element, _) => holds(element, value),
+        Fact::Vec(element) | Fact::Elems(element, _) | Fact::Map(element, _) => {
+            holds(element, value)
+        }
         // The handle of std and a container of no written type name no element.
         Fact::Record(owner) => matches!(owner.rsplit('.').next(), Some("Vec" | "Map")),
         Fact::Unknown | Fact::Any => true,
@@ -153,7 +155,7 @@ impl Decls {
         env: &Env,
     ) -> bool {
         let (element, keyed) = match of {
-            Fact::Elems(element) | Fact::Vec(element) => (element, None),
+            Fact::Elems(element, _) | Fact::Vec(element) => (element, None),
             Fact::Map(element, keyed) => (element, Some(&keyed.0)),
             _ => return false,
         };
@@ -271,8 +273,8 @@ impl Decls {
         let each = |want: &Fact, node: &Node| self.refuses_element(want, node, env);
         match (want, value) {
             (_, Node::Paren(inner, _)) => self.refuses_entries(want, inner, env),
-            (Fact::Elems(of) | Fact::Vec(of), Node::ArrayLit { elements, .. })
-            | (Fact::Elems(of), Node::SetLit { elements, .. }) => elements
+            (Fact::Elems(of, _) | Fact::Vec(of), Node::ArrayLit { elements, .. })
+            | (Fact::Elems(of, _), Node::SetLit { elements, .. }) => elements
                 .iter()
                 .fold(false, |bad, node| each(of, node) | bad),
             (Fact::Map(of, key), Node::MapLit { entries, .. }) => entries
@@ -339,7 +341,7 @@ impl Decls {
     /// A call of std takes an `i64`, so the type check sees no text there: a text in a written
     /// collection of numbers gets a warning.
     fn warns_text_by_call(&self, receiver: &Node, of: &Fact, value: &Node, env: &Env) {
-        let (Fact::Elems(element) | Fact::Vec(element) | Fact::Map(element, _)) = of else {
+        let (Fact::Elems(element, _) | Fact::Vec(element) | Fact::Map(element, _)) = of else {
             return;
         };
         let found = self.value_fact(value, env);

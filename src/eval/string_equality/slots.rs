@@ -235,7 +235,7 @@ pub(super) fn may_be_str(fact: &Fact) -> bool {
 pub(super) fn holds(fact: &Fact, wanted: &dyn Fn(&Fact) -> bool) -> bool {
     match fact {
         fact if wanted(fact) => true,
-        Fact::Elems(part) | Fact::Map(part, _) => holds(part, wanted),
+        Fact::Elems(part, _) | Fact::Map(part, _) => holds(part, wanted),
         Fact::Sum(ok, err, _) => holds(ok, wanted) || holds(err, wanted),
         Fact::Tuple(parts, _) => parts.iter().any(|part| holds(part, wanted)),
         _ => false,
@@ -261,7 +261,9 @@ pub(super) fn contradicts(declared: &Fact, value: &Fact) -> bool {
         (Fact::Record(_) | Fact::Boxed(_) | Fact::Enum(..), _) => false,
         (Fact::Vec(_) | Fact::Pointer(_) | Fact::Enums | Fact::Mixed, _) => false,
         (Fact::Str(_), value) => *value != Fact::STR,
-        (Fact::Elems(d), Fact::Elems(v)) | (Fact::Map(d, _), Fact::Map(v, _)) => contradicts(d, v),
+        (Fact::Elems(d, _), Fact::Elems(v, _)) | (Fact::Map(d, _), Fact::Map(v, _)) => {
+            contradicts(d, v)
+        }
         (Fact::Tuple(ds, _), Fact::Tuple(vs, _)) => ds.iter().zip(vs).any(|(d, v)| part(d, v)),
         (Fact::Sum(d, e, _), Fact::Sum(v, f, _)) => part(d, v) || part(e, f),
         (_, value) => holds_str(value),
@@ -275,9 +277,9 @@ pub(super) fn contradicts(declared: &Fact, value: &Fact) -> bool {
 pub(super) fn stores_nothing(declared: &Fact, value: &Node) -> bool {
     match (declared, value) {
         (_, Node::Paren(inner, _)) => stores_nothing(declared, inner),
-        (Fact::Elems(of), _) if **of == Fact::Never => false,
-        (Fact::Elems(_), Node::ArrayLit { elements, .. }) => elements.is_empty(),
-        (Fact::Elems(_) | Fact::Map(..), Node::MapLit { entries, .. }) => entries.is_empty(),
+        (Fact::Elems(of, _), _) if **of == Fact::Never => false,
+        (Fact::Elems(_, _), Node::ArrayLit { elements, .. }) => elements.is_empty(),
+        (Fact::Elems(_, _) | Fact::Map(..), Node::MapLit { entries, .. }) => entries.is_empty(),
         _ => false,
     }
 }
@@ -294,7 +296,7 @@ pub(super) fn is_record(fact: &Fact) -> bool {
             | Fact::Map(..)
             | Fact::Enums
             | Fact::Mixed
-    ) || matches!(fact, Fact::Elems(element) if **element != Fact::Never)
+    ) || matches!(fact, Fact::Elems(element, _) if **element != Fact::Never)
 }
 
 /// The key of struct `owner` in [`Contradicted::fields`]: its bare name, so a

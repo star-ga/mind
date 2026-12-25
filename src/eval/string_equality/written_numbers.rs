@@ -89,7 +89,7 @@ pub(super) fn gives_number(env: &Env) -> bool {
 fn held(fact: &Fact, keys: bool) -> Option<&Fact> {
     match fact {
         Fact::Map(_, of) if keys => Some(&*of.0),
-        Fact::Vec(of) | Fact::Elems(of) | Fact::Map(of, _) if !keys => Some(&**of),
+        Fact::Vec(of) | Fact::Elems(of, _) | Fact::Map(of, _) if !keys => Some(&**of),
         _ => None,
     }
     .filter(|of| !matches!(of, Fact::Unknown | Fact::Any))

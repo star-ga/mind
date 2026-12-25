@@ -45,9 +45,9 @@ pub(super) enum Fact {
     /// A value of the named enum with a value in a variant: the address of a record to an
     /// operator, a cast and a place, and a number to `print` and beside a number on another path.
     Boxed(String),
-    /// An `array<T>`, `[T; N]`, `&[T]`, `set<T>` or tensor; the fact is what
-    /// one element is.
-    Elems(Box<Fact>),
+    /// An `array<T>`, `[T; N]`, `&[T]`, `set<T>` or tensor; the fact is what one element is, and
+    /// beside it whether the declared type has no length: an operator would add two addresses.
+    Elems(Box<Fact>, Aside<bool>),
     /// A `map<K, V>`; the fact is what one value is, and beside it what one key is.
     Map(Box<Fact>, Aside<Box<Fact>>),
     /// A tuple: one fact per position.
@@ -116,7 +116,7 @@ pub(super) fn fact_class(fact: &Fact) -> Class {
         Fact::Tuple(parts, _) if parts.len() == 1 => fact_class(&parts[0]),
         Fact::Record(_)
         | Fact::Boxed(_)
-        | Fact::Elems(_)
+        | Fact::Elems(_, _)
         | Fact::Map(..)
         | Fact::Tuple(..)
         | Fact::Sum(..)
@@ -154,7 +154,7 @@ pub(super) fn join(a: Fact, b: Fact) -> Fact {
     match (a, b) {
         (Fact::Never, other) | (other, Fact::Never) => other,
         (Fact::NotStr(a), Fact::NotStr(b)) => Fact::number(a.0.0.join(b.0.0)),
-        (Fact::Elems(a), Fact::Elems(b)) => Fact::Elems(parts(a, b)),
+        (Fact::Elems(a, l), Fact::Elems(b, m)) => Fact::Elems(parts(a, b), Aside(l.0 || m.0)),
         (Fact::Map(a, k), Fact::Map(b, l)) => Fact::Map(parts(a, b), Aside(parts(k.0, l.0))),
         (Fact::Vec(a), Fact::Vec(b)) => Fact::Vec(parts(a, b)),
         (Fact::Pointer(a), Fact::Pointer(b)) => Fact::Pointer(parts(a, b)),

@@ -90,7 +90,7 @@ impl Decls {
     ) -> Option<String> {
         let kind = match of {
             Fact::Str(_) => "string",
-            Fact::Elems(element) if **element != Fact::Never => "array",
+            Fact::Elems(element, _) if **element != Fact::Never => "array",
             Fact::Vec(_) => "array",
             Fact::Map(..) => "map",
             _ => return None,
@@ -105,7 +105,7 @@ impl Decls {
     /// The method of an `impl` of the program that `method` of a list or a map means.
     pub(super) fn impl_of_list(&self, of: &Fact, method: &str) -> Option<String> {
         let kind = match of {
-            Fact::Elems(element) if **element != Fact::Never => "array",
+            Fact::Elems(element, _) if **element != Fact::Never => "array",
             Fact::Vec(_) => "array",
             Fact::Map(..) => "map",
             _ => return None,
@@ -308,7 +308,7 @@ impl Decls {
         };
         let function = match of_receiver {
             _ if of_type.is_some() => of_type.and_then(|name| on(name, false)),
-            Fact::Elems(_) => on("array", true),
+            Fact::Elems(_, _) => on("array", true),
             Fact::Map(..) => on("map", true),
             _ => self.std_beside_own(receiver, of_receiver, word, env),
         };
@@ -360,7 +360,7 @@ impl Decls {
             let kept = |field: Fact| {
                 field.is_number()
                     || matches!(field, Fact::Enum(..) | Fact::Boxed(_) | Fact::Tuple(..))
-                    || matches!(field, Fact::Elems(_) | Fact::Map(..) | Fact::Vec(_))
+                    || matches!(field, Fact::Elems(_, _) | Fact::Map(..) | Fact::Vec(_))
             };
             let read = args.is_empty() && field.is_some_and(kept);
             if read && !self.has_method(owner, method) {
