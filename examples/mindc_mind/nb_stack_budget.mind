@@ -61,8 +61,8 @@ pub fn nb_stack_len_bytes() -> i64 {
 // more cheaply (an 8 MB literal reached a clean refusal), so a literal that compiled
 // before (837 KB, bounded profile) is not refused by this budget.
 pub fn nb_tok_max_len(toks: Vec, from: i64, n: i64) -> i64 {
-    let mut at: i64 = toks.addr + from * 24;
-    let end: i64 = toks.addr + n * 24;
+    let mut at: i64 = __mind_load_i64(toks) + from * 24;
+    let end: i64 = __mind_load_i64(toks) + n * 24;
     let mut m: i64 = 0;
     while at < end {
         let raw: i64 = __mind_load_i64(at + 16) - __mind_load_i64(at + 8);
