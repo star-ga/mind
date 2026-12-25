@@ -112,7 +112,7 @@ impl Tool<'_> {
 
     /// The image, when this host can run it.
     fn hosted(&self) -> Result<&[u8], String> {
-        match native_host_gate(ARCH, OS) {
+        match native_host_gate(ARCH, OS, false) {
             Some(refusal) => Err(refusal),
             None => Ok(self.image),
         }
