@@ -181,7 +181,8 @@ fn a_bounded_lock_gives_up_on_time() {
         "gave up after {:?}",
         start.elapsed()
     );
-    drop(holder);
+    // A program that another test starts now can hold a copy of the file: closing would not be enough.
+    fs2::FileExt::unlock(&holder).unwrap();
     let locked = within(10, move || super::try_lock_for(&waiter, Duration::ZERO));
     assert!(locked.unwrap(), "a free lock was not taken");
 }
