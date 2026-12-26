@@ -10,7 +10,7 @@
 //! it, and `u8 + u8` of two elements does not start to wrap. A name without written type
 //! arguments that gets a collection of each kind has none.
 
-use super::ty::{Int, Ty, int_of, merge};
+use super::ty::{Int, Ty, int_of, merge, through_ref};
 use super::{Declared, Typer};
 use crate::ast::{Node, Span, TypeAnn};
 use crate::eval::string_record::std_method;
@@ -180,19 +180,11 @@ impl Typer<'_> {
             // `Vec<T>` is the list `array<T>` here, and the name `Vec` alone is the record.
             (Some((_, "Vec")), _) => ("array", method),
             (Some((_, name)), _) => (name, method),
+            (_, owner) if method == "byte" => return self.own_byte(owner.clone().or_i64()),
             (_, Ty::Is(TypeAnn::Ref { target, .. })) => (named(target)?, method),
             (_, Ty::Is(of)) => (named(of)?, method),
             _ => return None,
         };
-        // The low byte of a number, `x.byte()`: a method of the program goes before it.
-        if method == "byte" {
-            let bare = |name: &str| name.rsplit('.').next().unwrap_or(name).to_lowercase();
-            let function = format!("{}_byte", bare(name));
-            let found = self.decls.method(&function, false)?;
-            let first = found.params.first().map(|ty| Ty::Is(ty.clone()));
-            let takes = first.is_some_and(|ty| ty.name().map(bare) == Some(bare(name)));
-            return takes.then_some(function);
-        }
         let method = match (name, method) {
             ("array" | "map" | "set", "length") => "len",
             _ => method,
@@ -202,6 +194,30 @@ impl Typer<'_> {
             None => std_method::meant(name, method, |name: &str| !self.of_std(name))?,
         };
         (self.decls.of_impl(&function) && !std_method::stays(name, method)).then_some(function)
+    }
+
+    /// The function of the program that `x.byte()` means: it goes before the low byte of a number.
+    fn own_byte(&self, owner: Ty) -> Option<String> {
+        let Ty::Is(of) = through_ref(owner) else {
+            return None;
+        };
+        // `usize` is another name of `u64`.
+        let names = match crate::doc::render_type(&of) {
+            of if of == "u64" => vec![of, "usize".to_string()],
+            of => vec![of.trim_start_matches('&').to_string()],
+        };
+        let bare = |name: &str| name.rsplit('.').next().unwrap_or(name).to_lowercase();
+        names.into_iter().find_map(|name| {
+            let function = format!("{}_byte", bare(&name));
+            let found = self.decls.method(&function, false)?;
+            let first = self.decls.resolve(found.params.first()?);
+            let first = match first {
+                TypeAnn::Ref { target, .. } => *target,
+                first => first,
+            };
+            let takes = first == of || bare(&crate::doc::render_type(&first)) == bare(&name);
+            takes.then_some(function)
+        })
     }
 
     /// The function `vec_<name>`, `map_<name>` or `set_<name>` of the program that a method call
