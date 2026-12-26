@@ -283,10 +283,10 @@ fn removed_caller_null_checks_turn_null_injection_red() {
         }
     }
     let sites = mutants.len();
-    // A push onto a string and an insert into a map change the record in place, so the
-    // functions that made a new record for each call have no record to allocate.
+    // A push onto a string changes the record in place, so it has no record to allocate. The
+    // three sites of a map are in MIND (`mind_map.mind`): `tests/map_table_run.rs` ends them.
     assert!(
-        sites >= 16,
+        sites >= 13,
         "found only {sites} mind_alloc_checked call sites"
     );
     for &(file, text) in NULL_CHECKS {

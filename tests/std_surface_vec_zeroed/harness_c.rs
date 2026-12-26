@@ -62,13 +62,12 @@ int main(int argc, char **argv) {
         if (__mind_calloc(0) != 0 || __mind_calloc(-1) != 0) return 13;
         int64_t z = __mind_realloc(0, 0), p = __mind_alloc(8);
         if (z == 0 || p == 0 || __mind_realloc(0, -5) != 0) return 14;
-        int64_t v = vec_push(vec_push(vec_new(), 7), 9), mp = map_insert(map_insert(map_new(), 3, 30), 4, 40);
+        int64_t v = vec_push(vec_push(vec_new(), 7), 9);
         if (vec_get(v, 1) != 9 || vec_set(v, 1, 5) != 0 || vec_get(v, 1) != 5 || vec_pop(v) != 5) return 15;
-        if (map_key_at(mp, 1) != 4 || map_value_at(mp, 1) != 40 || string_get_byte(S("ab"), 1) != 'b') return 16;
-        if (map_get(map_new(), 3) != 0 || vec_len(string_split(S("a,b"), S(","))) != 2) return 18;
+        if (string_get_byte(S("ab"), 1) != 'b') return 16;
+        if (vec_len(string_split(S("a,b"), S(","))) != 2) return 18;
         if (string_len(string_push_str(string_new(), string_new())) != 0 || string_len(string_trim(string_new())) != 0) return 19;
         if (string_contains(S("abc"), S("bc")) != 1 || string_contains(S("abc"), S("cb")) != 0) return 21;
-        if (map_contains_key_str(map_insert(map_new(), r3(B(), -1, 0), 5), r3(B(), -1, 0)) != 1) return 22;
         __mind_store_i64(p, 42);
         if (__mind_realloc(p, -3) != 0 || __mind_load_i64(p) != 42 || __mind_realloc(p, 0) != 0) return 17;
 #ifdef __linux__
@@ -84,13 +83,6 @@ int main(int argc, char **argv) {
     else if (IS("vp_null_base")) vec_push(r3(0, 0, 4), 7);
     else if (IS("vp_len_max")) vec_push(r3(B(), INT64_MAX, INT64_MAX), 7);
     else if (IS("vp_cap_neg")) vec_push(r3(B(), 0, -1), 7);
-    else if (IS("mi_cap_huge")) map_insert(r4(B(), B(), h, h), 1, 2);
-    else if (IS("mi_len_neg")) map_insert(r4(B(), B(), -1, 4), 1, 2);
-    else if (IS("mi_len_gt_cap")) map_insert(r4(B(), B(), 5, 4), 1, 2);
-    else if (IS("mi_null_keys")) map_insert(r4(0, B(), 0, 4), 1, 2);
-    else if (IS("mi_null_vals")) map_insert(r4(B(), 0, 0, 4), 1, 2);
-    else if (IS("mi_len_max")) map_insert(r4(B(), B(), INT64_MAX, INT64_MAX), 1, 2);
-    else if (IS("mi_cap_neg")) map_insert(r4(B(), B(), 0, -1), 1, 2);
     else if (IS("sb_len_neg")) string_push_byte(r3(B(), -1, 16), 'x');
     else if (IS("sb_null_buf")) string_push_byte(r3(0, 0, 16), 'x');
     else if (IS("sb_null_view")) string_push_byte(r3(0, 3, 0), 'x');
@@ -107,14 +99,7 @@ int main(int argc, char **argv) {
     else if (IS("vg_end")) r = vec_get(r3(B(), 1, 8), 1);
     else if (IS("vg_len_neg")) r = vec_get(r3(B(), -1, 0), 0);
     else if (IS("vs_end")) r = vec_set(r3(B(), 1, 8), 1, 7);
-    else if (IS("mk_end")) r = map_key_at(r4(B(), B(), 1, 8), 1);
-    else if (IS("mv_end")) r = map_value_at(r4(B(), B(), 1, 8), 1);
     else if (IS("sg_end")) r = string_get_byte(r3(B(), 1, 8), 1);
-    else if (IS("mg_scan")) r = map_get(r4(B(), B(), 5, 4), 1);
-    else if (IS("mc_scan")) r = map_contains_key(r4(B(), B(), 5, 4), 1);
-    else if (IS("mgs_scan")) r = map_get_str(r4(0, B(), 0, 4), S("a"));
-    else if (IS("mcs_scan")) r = map_contains_key_str(r4(0, B(), 0, 4), S("a"));
-    else if (IS("mks_scan")) r = map_keys(r4(B(), B(), 5, 4));
     else if (IS("vpop_cap")) r = vec_pop(r3(B(), 5, 4));
     else if (IS("vrem_cap")) r = vec_remove(r3(B(), 5, 4), 0);
     else if (IS("split_cap")) r = string_split(r3(B(), 5, 4), S(","));
@@ -133,8 +118,6 @@ int main(int argc, char **argv) {
     else if (IS("vec_push_first")) { int64_t v = vec_new(); ARM(); U(vec_push(v, 5)); }
     else if (IS("vec_push_grow")) { int64_t v = vec_new(); for (int i = 0; i < 4; i++) vec_push(v, i); ARM(); U(vec_push(v, 5)); }
     else if (IS("vec_zeroed_n")) { ARM(); r = __mind_load_i64(__mind_vec_zeroed(4)); }
-    else if (IS("map_new")) { ARM(); U(map_new()); }
-    else if (IS("map_insert_first")) { int64_t mp = map_new(); ARM(); U(map_insert(mp, 1, 2)); }
     else if (IS("string_new")) { ARM(); U(string_new()); }
     else if (IS("string_push_byte_first")) { int64_t s = string_new(); ARM(); U(string_push_byte(s, 'x')); }
     else if (IS("string_record")) { int64_t s = S("abc"); ARM(); U(__mind_string_record(s)); }

@@ -113,8 +113,13 @@ fn desc_of(
             ..
         } => {
             let owner = desc(receiver)?;
+            // A function of the program with the name of the method says itself what it gives.
+            let of_map =
+                |name| method == name && returns.returns_of(&format!("map_{name}")).is_none();
             match owner.strip_prefix('{') {
                 Some(value) if method == "get" => return Some(value.to_string()),
+                Some(value) if of_map("get_or") => return Some(value.to_string()),
+                Some(value) if of_map("values") => return Some(format!("[{value}")),
                 _ => method_type(&owner, method, args, vars, returns, field_types)
                     .and_then(|ty| type_desc(&ty, field_types)),
             }
@@ -126,6 +131,8 @@ fn desc_of(
         Node::IndexAccess { receiver, .. } => {
             desc(receiver).and_then(|all| all.strip_prefix(['[', '{']).map(str::to_string))
         }
+        // The type that the integer pass writes beside a collection.
+        Node::As { ty, .. } if matches!(ty, TypeAnn::Generic { .. }) => type_desc(ty, field_types),
         Node::Paren(inner, _) | Node::Ref { inner, .. } => return desc(inner),
         Node::Block { stmts, .. } => return only(stmts),
         // All arms agree. An arm with a name may hide what `vars` knows.

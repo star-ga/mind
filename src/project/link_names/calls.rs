@@ -35,6 +35,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{LinkNames, STD_OBJECTS, Scope, Signature, active, functions};
 use crate::ast::{Module, Node, Span, TypeAnn};
+use crate::eval::lower::map_methods::is_added;
 use crate::parser::import_words::Words;
 use crate::type_checker::nerve_walk::for_each_child;
 
@@ -124,16 +125,15 @@ pub(crate) fn call(name: String, callee: &str, span: Span) -> String {
 /// The callee of a method call that became `<type>_<method>`: a method of a string, vector or
 /// map means the runtime, a method of any other type is the program's, also of an own `Vec`.
 pub(crate) fn method_call(name: String, of_type: &str) -> String {
-    let own = FILE.with(|f| {
-        let file = f.borrow();
-        file.as_ref().is_some_and(|f| f.types.contains(of_type))
-    });
+    let has = |f: &File| f.types.contains(of_type);
+    let own = FILE.with(|f| f.borrow().as_ref().is_some_and(has));
     let file = crate::qualified_enums::current_module_path();
     let own = own || file.is_some_and(|f| crate::qualified_enums::declared_behind(&f, of_type));
     // A collection of the compiler has a mark: `#vec` is no name of the file.
     let of_type = of_type.trim_start_matches('#').to_lowercase();
     match matches!(of_type.as_str(), "string" | "vec" | "map" | "set" | "array") {
-        true if !own => super::runtime_call(name),
+        // A method that the language got later is a function of the program here.
+        true if !own && !is_added(&name) => super::runtime_call(name),
         _ => name,
     }
 }

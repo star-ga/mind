@@ -80,6 +80,11 @@ pub(crate) mod imported_instances;
 mod lower_entry;
 #[path = "lower_import_consts.rs"]
 mod lower_import_consts;
+#[cfg(feature = "std-surface")]
+#[path = "map_calls.rs"]
+mod map_calls;
+#[path = "map_methods.rs"]
+pub(crate) mod map_methods;
 #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
 #[path = "qualified_consts.rs"]
 mod qualified_consts;
@@ -3107,9 +3112,9 @@ fn lower_return_array_lit(
 // String keys would compare pointers, not bytes — the wrong answer — so the
 // key-type split is load-bearing for correctness, not an optimization.
 #[cfg(feature = "std-surface")]
-const MAP_SENTINEL: &str = "#map";
+pub(super) const MAP_SENTINEL: &str = "#map";
 #[cfg(feature = "std-surface")]
-const MAP_STR_SENTINEL: &str = "#mapstr";
+pub(super) const MAP_STR_SENTINEL: &str = "#mapstr";
 
 /// True when `ann` is the dynamic-map surface type `map<K, V>`
 /// (`TypeAnn::Generic { name: "map", .. }`).
@@ -3201,9 +3206,9 @@ fn lower_map_surface_lit(
 // `.contains`→map_contains_key(_str), `.add`/`.insert`→map_insert(recv, x, 1),
 // `.len`→map_len.
 #[cfg(feature = "std-surface")]
-const SET_SENTINEL: &str = "#set";
+pub(super) const SET_SENTINEL: &str = "#set";
 #[cfg(feature = "std-surface")]
-const SET_STR_SENTINEL: &str = "#setstr";
+pub(super) const SET_STR_SENTINEL: &str = "#setstr";
 
 /// True when `ann` is the `set<T>` surface type.
 #[cfg(feature = "std-surface")]
@@ -3268,7 +3273,7 @@ fn lower_set_surface_lit(
 
 /// Collection sentinel for a `TypeAnn` (`array<T>`/`map<K,V>`/`set<T>`), or None.
 #[cfg(feature = "std-surface")]
-fn collection_sentinel_for_ty(ty: &TypeAnn) -> Option<&'static str> {
+pub(super) fn collection_sentinel_for_ty(ty: &TypeAnn) -> Option<&'static str> {
     if let Some(sentinel) = vec_param_sentinel(ty) {
         Some(sentinel)
     } else if is_map_surface_ty(ty) {
@@ -8791,47 +8796,12 @@ pub(super) fn lower_expr_inner(
                     }
                 }
             }
-            // `map<K, V>` methods on a map-sentinel receiver → std.map runtime.
-            // The str-key sentinel routes lookups to the content-equality
-            // variants (map_get_str / map_contains_key_str); the i64-key sentinel
-            // uses identity. Intercepted here (not via UFCS) so `.length`→map_len
-            // and the str-key split both resolve correctly.
+            // The methods of a map and of a set: one table (`map_methods`).
             #[cfg(feature = "std-surface")]
             {
-                let sentinel =
-                    receiver_collection_sentinel(receiver, ir, struct_env, receiver_types);
-                if sentinel == Some(MAP_SENTINEL) || sentinel == Some(MAP_STR_SENTINEL) {
-                    let is_str = sentinel == Some(MAP_STR_SENTINEL);
-                    let fname = match method.as_str() {
-                        "insert" => Some(map_insert_fn(is_str)),
-                        "get" => Some(if is_str { "map_get_str" } else { "map_get" }),
-                        "contains_key" => Some(if is_str {
-                            "map_contains_key_str"
-                        } else {
-                            "map_contains_key"
-                        }),
-                        "len" | "length" => Some("map_len"),
-                        _ => None,
-                    };
-                    if let Some(fname) = fname {
-                        let recv_id =
-                            lower_expr(receiver, ir, env, struct_env, receiver_types, context);
-                        let mut call_args = vec![recv_id];
-                        for a in args {
-                            call_args.push(lower_expr(
-                                a,
-                                ir,
-                                env,
-                                struct_env,
-                                receiver_types,
-                                context,
-                            ));
-                        }
-                        let dst = ir.fresh();
-                        ir.instrs
-                            .push(Instr::legacy_call(dst, fname.to_string(), call_args));
-                        return dst;
-                    }
+                let of = receiver_collection_sentinel(receiver, ir, struct_env, receiver_types);
+                if let Some(dst) = map_calls::lower(call, of, ir, context, lower) {
+                    return dst;
                 }
             }
             // Borrowed slices use the existing Vec [addr|len|cap] record at the
@@ -8868,60 +8838,6 @@ pub(super) fn lower_expr_inner(
                         ir.instrs
                             .push(Instr::legacy_call(dst, fname.to_string(), call_args));
                         return dst;
-                    }
-                }
-            }
-            // `set<T>` methods on a set-sentinel receiver → std.map runtime (a set
-            // is a map keyed by its elements). `.contains`/`.has` → map_contains_key
-            // (_str for string elements); `.add`/`.insert` → map_insert(recv, x, 1)
-            // (the unit value is synthesized); `.len` → map_len.
-            #[cfg(feature = "std-surface")]
-            {
-                let sentinel =
-                    receiver_collection_sentinel(receiver, ir, struct_env, receiver_types);
-                if sentinel == Some(SET_SENTINEL) || sentinel == Some(SET_STR_SENTINEL) {
-                    let is_str = sentinel == Some(SET_STR_SENTINEL);
-                    let recv_id =
-                        lower_expr(receiver, ir, env, struct_env, receiver_types, context);
-                    match method.as_str() {
-                        "contains" | "has" if args.len() == 1 => {
-                            let x =
-                                lower_expr(&args[0], ir, env, struct_env, receiver_types, context);
-                            let dst = ir.fresh();
-                            ir.instrs.push(Instr::legacy_call(
-                                dst,
-                                if is_str {
-                                    "map_contains_key_str".to_string()
-                                } else {
-                                    "map_contains_key".to_string()
-                                },
-                                vec![recv_id, x],
-                            ));
-                            return dst;
-                        }
-                        "add" | "insert" if args.len() == 1 => {
-                            let x =
-                                lower_expr(&args[0], ir, env, struct_env, receiver_types, context);
-                            let one = ir.fresh();
-                            ir.instrs.push(Instr::ConstI64(one, 1));
-                            let dst = ir.fresh();
-                            ir.instrs.push(Instr::legacy_call(
-                                dst,
-                                map_insert_fn(is_str).to_string(),
-                                vec![recv_id, x, one],
-                            ));
-                            return dst;
-                        }
-                        "len" | "length" if args.is_empty() => {
-                            let dst = ir.fresh();
-                            ir.instrs.push(Instr::legacy_call(
-                                dst,
-                                "map_len".to_string(),
-                                vec![recv_id],
-                            ));
-                            return dst;
-                        }
-                        _ => {}
                     }
                 }
             }

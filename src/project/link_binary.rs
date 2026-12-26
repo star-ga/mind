@@ -229,7 +229,7 @@ fn native_link(
     // exports resolve. A selected part compiles only when a linked object names it.
     // Fixed basename, prefix map, no debug info: RFC 0015.
     #[cfg(feature = "mlir-build")]
-    let runtime_shim_obj = {
+    let (runtime_shim_obj, runtime_map_obj) = {
         use crate::eval::mlir_build;
         let tools = mlir_build::resolve_tools()
             .map_err(|e| anyhow!("runtime-support shim: MLIR build tools unavailable: {e}"))?;
@@ -240,8 +240,19 @@ fn native_link(
         };
         let defines = mlir_build::runtime_defines();
         let parts = mlir_build::runtime_part_names("", objects);
-        mlir_build::compile_runtime_support_obj(&tools, shim_target_triple, &parts, &defines)
-            .map_err(|e| anyhow!("runtime-support shim compile failed: {e}"))?
+        let shim =
+            mlir_build::compile_runtime_support_obj(&tools, shim_target_triple, &parts, &defines)
+                .map_err(|e| anyhow!("runtime-support shim compile failed: {e}"))?;
+        let map = mlir_build::runtime_map::object(&tools, shim_target_triple, "", objects)
+            .map_err(|e| anyhow!("runtime-support map compile failed: {e}"))?;
+        (shim, map)
+    };
+    #[cfg(feature = "mlir-build")]
+    let objects = &{
+        let map = runtime_map_obj
+            .iter()
+            .map(|object| object.path().to_path_buf());
+        map.chain(objects.iter().cloned()).collect::<Vec<_>>()
     };
     #[cfg(feature = "mlir-build")]
     let runtime_shim: Option<&Path> = Some(runtime_shim_obj.path());

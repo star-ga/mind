@@ -167,14 +167,6 @@ static void mind_check_record(int64_t addr, int64_t len, int64_t cap) {
     if (addr == 0 && cap > 0) __mind_oob_trap();
 }
 
-// mind_check_map(m) — mind_check_record for both arrays of the map record at m.
-static void mind_check_map(int64_t m) {
-    int64_t f[4];  // keys, values, length, capacity
-    memcpy(f, (const void *)(uintptr_t)m, sizeof f);
-    mind_check_record(f[0], f[2], f[3]);
-    mind_check_record(f[1], f[2], f[3]);
-}
-
 // mind_check_view(rec) — the same for a record that may borrow its buffer: with
 // capacity 0 the length is what the owner of the buffer gave.
 static MIND_OUT_OF_LINE void mind_check_view(int64_t rec) {

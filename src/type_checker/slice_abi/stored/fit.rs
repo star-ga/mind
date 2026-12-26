@@ -127,7 +127,7 @@ impl Stores<'_> {
             self.report(message, node.span(), TYPE_ERR_CODE);
             return found;
         }
-        if self.list_fault(node, &found, want) {
+        if self.other_map(node, &found, want) || self.list_fault(node, &found, want) {
             return found;
         }
         self.warn_over(node, want.ty);

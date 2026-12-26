@@ -1,0 +1,306 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! The methods of a map and a set: the count and the types of their arguments, and the type of
+//! what they give, by the one table of them (`map_methods`).
+//!
+//! A map keeps every key and value in a word of 64 bits, so a value of another kind would be read
+//! back as a number that no line of the program gives.
+//
+// Rust today; the MIND replacement is the type pass of the self-hosted checker.
+
+use super::super::call_signature;
+use super::types::{Ty, integer, is_float};
+use super::{Stores, Want};
+use crate::ast::{Node, Span, TypeAnn};
+use crate::doc::render_type;
+use crate::eval::lower::map_methods::{self, Gives, Method, Part};
+use crate::type_checker::TYPE_ERR_CODE;
+
+/// What a word of a map can hold, as far as two types can be told apart.
+#[derive(PartialEq)]
+enum Class {
+    Text,
+    Float,
+    /// An integer or a `bool`.
+    Number,
+    /// `array`, `map` or `set`, with the class of each part that is known.
+    List(String, Vec<Option<Class>>),
+    Record,
+}
+
+/// The name and the parts of a map or a set, also behind a borrow.
+fn keyed(of: &TypeAnn) -> Option<(&str, &[TypeAnn])> {
+    match of {
+        TypeAnn::Ref { target, .. } => keyed(target),
+        TypeAnn::Generic { name, args }
+            if name == "map" && args.len() == 2 || name == "set" && args.len() == 1 =>
+        {
+            Some((name, args))
+        }
+        _ => None,
+    }
+}
+
+impl Stores<'_> {
+    fn class(&self, ty: &TypeAnn) -> Option<Class> {
+        Some(match ty {
+            TypeAnn::Ref { target, .. } => return self.class(target),
+            TypeAnn::ScalarBool => Class::Number,
+            ty if is_float(ty) => Class::Float,
+            ty if integer(ty).is_some() => Class::Number,
+            TypeAnn::Generic { name, args } if matches!(name.as_str(), "array" | "map" | "set") => {
+                Class::List(name.clone(), args.iter().map(|of| self.class(of)).collect())
+            }
+            TypeAnn::Named(name) if self.open.contains(name) => return None,
+            TypeAnn::Named(name) => {
+                let own = self.fields.keys().any(|(owner, _)| owner == name);
+                match name.as_str() {
+                    "string" | "std.string.String" => Class::Text,
+                    // The record of std, or a struct of the program with that name.
+                    "String" if !own || self.has_field(name, "addr") => Class::Text,
+                    _ if own => Class::Record,
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        })
+    }
+
+    fn has_field(&self, owner: &str, field: &str) -> bool {
+        self.fields
+            .keys()
+            .any(|(of, name)| of == owner && name == field)
+    }
+
+    /// Can a value of the type `found` not be one of the type `place`?
+    fn other_class(&self, place: &TypeAnn, found: &Ty) -> bool {
+        let found = match found {
+            Ty::Is(ty) | Ty::Free(ty) => self.class(ty),
+            Ty::Float => Some(Class::Float),
+            // A whole number is a float too.
+            Ty::Int | Ty::High if is_float(place) => None,
+            Ty::Int | Ty::High => Some(Class::Number),
+            Ty::Unknown | Ty::Never => None,
+        };
+        let differ = |a: &Class, b: &Class| match (a, b) {
+            (Class::List(a, of_a), Class::List(b, of_b)) => {
+                let parts = || of_a.iter().zip(of_b);
+                a != b || parts().any(|(a, b)| a.is_some() && b.is_some() && a != b)
+            }
+            _ => a != b,
+        };
+        self.class(place)
+            .zip(found)
+            .is_some_and(|(a, b)| differ(&a, &b))
+    }
+
+    /// The method of the language that `receiver.method(args)` means for a receiver of the type
+    /// `of`: `None` where a function of the program is meant.
+    fn keyed_method(&self, kind: &str, method: &str, args: usize, span: Span) -> Option<Method> {
+        let found = map_methods::method(kind, method)?;
+        let own = |name: &String| {
+            let found = call_signature(name, span).map(|(params, _)| params);
+            found.is_some_and(|of| of.len() == args + 1 && map_methods::takes_map(&of))
+                && !super::calls::std_fn("std.map", name, name, span)
+        };
+        let meant = found.added || args != found.takes.len();
+        let names = map_methods::own_names(kind, method);
+        (!meant || !names.iter().any(own)).then_some(found)
+    }
+
+    /// Check `receiver.method(args)` where `of` is a map or a set, and give its type. `None`: it
+    /// is no such method.
+    pub(super) fn keyed(&mut self, of: &Ty, method: &str, args: &[Node], span: Span) -> Option<Ty> {
+        let Ty::Is(ty) = of else {
+            return None;
+        };
+        let (kind, parts) = keyed(ty)?;
+        let found = self.keyed_method(kind, method, args.len(), span)?;
+        let same = TypeAnn::Generic {
+            name: kind.to_string(),
+            args: parts.to_vec(),
+        };
+        if args.len() != found.takes.len() {
+            // The build warns for a surplus argument of a read, and refuses the rest.
+            if !found.added {
+                return None;
+            }
+            let (takes, given) = (found.takes.len(), args.len());
+            let text = format!("`{method}` of a {kind} takes {takes} argument(s), not {given}");
+            self.report(text, span, TYPE_ERR_CODE);
+        }
+        if is_float(&parts[0]) && !args.is_empty() {
+            let text = format!(
+                "a {kind} has no keys of type `{}`: two floats that print alike can differ, and \
+                 `NaN` equals no key; use a whole number or a text as the key",
+                render_type(&parts[0])
+            );
+            self.report(text, span, TYPE_ERR_CODE);
+            return Some(Ty::Unknown);
+        }
+        for (at, arg) in args.iter().enumerate() {
+            let place = match found.takes.get(at) {
+                Some(Part::Key) => &parts[0],
+                Some(Part::Value) => &parts[parts.len() - 1],
+                Some(Part::Set) => &same,
+                None => {
+                    self.node(arg, None);
+                    continue;
+                }
+            };
+            self.keyed_argument((method, arg), place, found.takes[at], &same);
+        }
+        let list = |of: &TypeAnn| TypeAnn::Generic {
+            name: "array".to_string(),
+            args: vec![of.clone()],
+        };
+        let value = &parts[parts.len() - 1];
+        if found.gives == Gives::Values && is_float(value) {
+            let text = format!(
+                "`values` gives no list of `{}`: read each value with `for k in m` and `m.get(k)`",
+                render_type(value)
+            );
+            self.report(text, span, TYPE_ERR_CODE);
+            return Some(Ty::Unknown);
+        }
+        if matches!(method, "len" | "length") {
+            self.lengths.push(span);
+        }
+        Some(match found.gives {
+            Gives::Same => Ty::Is(same),
+            // As up to now, a narrower place takes the value with a warning.
+            Gives::Value => Ty::Is(value.clone()).free(),
+            Gives::Keys => Ty::Is(list(&parts[0])),
+            Gives::Values => Ty::Is(list(value)),
+            Gives::Number => Ty::Is(TypeAnn::ScalarI64),
+        })
+    }
+
+    /// Check one argument against the type `place` of its part.
+    fn keyed_argument(
+        &mut self,
+        (method, arg): (&str, &Node),
+        place: &TypeAnn,
+        part: Part,
+        same: &TypeAnn,
+    ) {
+        let want = Want {
+            ty: place,
+            place: super::ELEMENT,
+        };
+        let word = *place == TypeAnn::ScalarI64;
+        let literal = matches!(arg, Node::MapLit { .. } | Node::SetLit { .. });
+        let reported = self.errs.len();
+        let found = self.node(arg, Some(want).filter(|_| word || literal));
+        if part != Part::Set {
+            let at = usize::from(part == Part::Value);
+            self.warn_part(
+                Some(&Ty::Is(same.clone())),
+                (kind_of(same), at),
+                (arg, &found),
+            );
+        }
+        // One report for one argument is enough.
+        if self.errs.len() > reported {
+            return;
+        }
+        let empty = matches!(arg, Node::MapLit { entries, .. } if entries.is_empty());
+        let unknown = part == Part::Set && found == Ty::Unknown;
+        let to = render_type(place);
+        if unknown && !empty && !matches!(arg, Node::SetLit { .. }) {
+            let text = format!(
+                "`{method}` takes a `{to}`, and the type of this value is not known: bind it \
+                 to a name with the written type first"
+            );
+            self.report(text, arg.span(), TYPE_ERR_CODE);
+        } else if self.other_class(place, &found) {
+            let from = match &found {
+                Ty::Is(ty) | Ty::Free(ty) => render_type(ty),
+                Ty::Float => "f64".to_string(),
+                _ => "i64".to_string(),
+            };
+            let cast = match (is_float(place), &found) {
+                (true, Ty::Is(ty) | Ty::Free(ty)) if integer(ty).is_some() => {
+                    format!("; write `(..) as {to}`")
+                }
+                _ => String::new(),
+            };
+            let what = match part {
+                Part::Key => "key",
+                Part::Value => "value",
+                Part::Set => "set",
+            };
+            let text = format!(
+                "`{method}` of a `{}` takes a {what} of type `{to}`, and this value has the \
+                 type `{from}`{cast}",
+                render_type(same)
+            );
+            self.report(text, arg.span(), TYPE_ERR_CODE);
+        }
+    }
+
+    /// Report a float that a map gives in a place of an integer, and the other way: no
+    /// conversion is written.
+    fn other_read(&mut self, node: &Node, found: &Ty, want: Want) -> bool {
+        let mut value = node;
+        while let Node::Paren(inner, _) = value {
+            value = inner;
+        }
+        let (Node::MethodCall { .. }, Ty::Is(ty) | Ty::Free(ty)) = (value, found) else {
+            return false;
+        };
+        let differs = is_float(ty) && integer(want.ty).is_some()
+            || integer(ty).is_some() && is_float(want.ty);
+        if differs {
+            let (at, to) = (want.place, render_type(want.ty));
+            let text = format!(
+                "{at} of type `{to}` cannot hold this value of type `{}`: write `(..) as {to}`",
+                render_type(ty)
+            );
+            self.report(text, node.span(), TYPE_ERR_CODE);
+        }
+        differs
+    }
+
+    /// Report a map or a set in a place of a map or a set with other parts, or a map with float
+    /// values in a place of the record `Map`, whose functions read words.
+    pub(super) fn other_map(&mut self, node: &Node, found: &Ty, want: Want) -> bool {
+        if self.other_read(node, found, want) {
+            return true;
+        }
+        let Ty::Is(ty) = found else {
+            return false;
+        };
+        let Some((kind, parts)) = keyed(ty) else {
+            return false;
+        };
+        let place = match want.ty {
+            TypeAnn::Ref { target, .. } => target,
+            place => place,
+        };
+        let words = matches!(place, TypeAnn::Named(name) if name.rsplit('.').next() == Some("Map"));
+        let float = kind == "map" && is_float(&parts[1]);
+        let differs = keyed(place).is_some() && self.other_class(place, found);
+        if !(differs || words && float) {
+            return false;
+        }
+        let text = format!(
+            "{} of type `{}` cannot hold this value of type `{}`: a {kind} keeps the types of its \
+             parts",
+            want.place,
+            render_type(want.ty),
+            render_type(ty)
+        );
+        self.report(text, node.span(), TYPE_ERR_CODE);
+        true
+    }
+}
+
+fn kind_of(ty: &TypeAnn) -> &'static str {
+    match ty {
+        TypeAnn::Generic { name, .. } if name == "set" => "set",
+        _ => "map",
+    }
+}

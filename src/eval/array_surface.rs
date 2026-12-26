@@ -205,6 +205,10 @@ pub(super) fn receiver_collection_sentinel(
         Node::IndexAccess { receiver: base, .. } if is_row(base, struct_env) => {
             Some(ARRAY_VEC_SENTINEL)
         }
+        // The integer pass writes the type of a collection that a method of a map gives.
+        Node::As { ty, .. } if matches!(ty, crate::ast::TypeAnn::Generic { .. }) => {
+            collection_sentinel_for_ty(ty)
+        }
         // A struct field, a call, or `coll[i]` of a struct array FIELD
         // (`next.scopes[i]` where `scopes: array<map<K,V>>` → the map sentinel).
         _ => byte_index::with_receiver_type(

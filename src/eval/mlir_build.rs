@@ -134,9 +134,9 @@ pub fn build_all(
 #[path = "mlir_build_overlap.rs"]
 mod overlap;
 #[cfg(feature = "mlir-build")]
-pub(crate) use overlap::runtime_defines;
-#[cfg(feature = "mlir-build")]
 pub use overlap::{build_all_with_objects, linked_object_names, runtime_part_names};
+#[cfg(feature = "mlir-build")]
+pub(crate) use overlap::{runtime_defines, runtime_map};
 
 #[cfg(feature = "mlir-build")]
 fn combine_pipelines(preset: &str, extra: Option<&str>) -> Option<String> {

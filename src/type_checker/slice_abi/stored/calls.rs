@@ -220,6 +220,9 @@ impl Stores<'_> {
         span: Span,
     ) -> Ty {
         let of = self.node(receiver, None).unmarked();
+        if let Some(found) = self.keyed(&of, method, args, span) {
+            return found;
+        }
         let name = function(&of, method).unwrap_or_default();
         let known = call_signature(&name, span);
         if let Some((params, ret)) = known.filter(|(params, _)| params.len() == args.len() + 1) {

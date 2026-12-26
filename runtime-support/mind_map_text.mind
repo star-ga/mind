@@ -1,0 +1,194 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+// mind_map_text.mind — the keys of a map: the 32-bit tag of a word and of a
+// text, and the copy of a text that the map owns. A part of mind_map.mind.
+
+// map_bounds_stop — the end of the program for an argument outside its range:
+// index 3 of a table of three, which is the exit status 77 on both back ends.
+// It is std_bounds_stop of std.arena, private here because this file compiles
+// alone. The caller gives 3.
+fn map_bounds_stop(past: i64) -> i64 {
+    let slots: [i64; 3] = [0, 0, 0];
+    return slots[past];
+}
+
+// map_record_check — end the program for a record whose length is below 0 or
+// above its capacity, or that has a capacity and not both arrays: its entries
+// are not all inside its two arrays.
+fn map_record_check(keys: i64, vals: i64, len: i64, cap: i64) -> i64 {
+    if len < 0 {
+        return map_bounds_stop(3);
+    }
+    if len > cap {
+        return map_bounds_stop(3);
+    }
+    if cap > 0 {
+        if keys == 0 {
+            return map_bounds_stop(3);
+        }
+        if vals == 0 {
+            return map_bounds_stop(3);
+        }
+    }
+    0
+}
+
+// map_bytes_eq — 1 when the `len` bytes at `a` are those at `b`.
+fn map_bytes_eq(a: i64, b: i64, len: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i + 8 <= len {
+        if __mind_load_i64(a + i) != __mind_load_i64(b + i) {
+            return 0;
+        }
+        i = i + 8;
+    }
+    while i < len {
+        if __mind_load_i8(a + i) != __mind_load_i8(b + i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    return 1;
+}
+
+// map_str_key_eq — byte-content equality of two String handles. A String is a
+// heap record {addr@0, len@8, cap@16} passed by handle (Option-C i64 ABI), so
+// the handle is a pointer to that record. Reads len/addr directly (no String
+// type needed) and compares bytes — the correct equality for string keys.
+// The null handle 0 is equal only to itself; no record is read through a value
+// of the first page.
+fn map_str_key_eq(a: i64, b: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    if a < 4096 {
+        return 0;
+    }
+    if b < 4096 {
+        return 0;
+    }
+    let alen: i64 = __mind_load_i64(a + 8);
+    let blen: i64 = __mind_load_i64(b + 8);
+    if alen != blen {
+        return 0;
+    }
+    let aaddr: i64 = __mind_load_i64(a + 0);
+    let baddr: i64 = __mind_load_i64(b + 0);
+    return map_bytes_eq(aaddr, baddr, alen);
+}
+
+// map_mix — 32 bits that each bit of `word` changes.
+fn map_mix(word: i64) -> i64 {
+    let a: i64 = (word ^ ((word >> 32) & 4294967295)) * 2685821657736338717;
+    let b: i64 = (a ^ ((a >> 29) & 34359738367)) * 3935559000370003845;
+    return (b >> 32) & 4294967295;
+}
+
+// map_text_tag — the tag of `len` bytes at `addr`: eight at a time, then the rest.
+fn map_text_tag(addr: i64, len: i64) -> i64 {
+    let mut h: i64 = len;
+    let mut i: i64 = 0;
+    while i + 8 <= len {
+        h = (h ^ __mind_load_i64(addr + i)) * 2685821657736338717;
+        h = h ^ ((h >> 32) & 4294967295);
+        i = i + 8;
+    }
+    while i < len {
+        h = (h ^ (__mind_load_i8(addr + i) & 255)) * 3935559000370003845;
+        h = h ^ ((h >> 32) & 4294967295);
+        i = i + 1;
+    }
+    return map_mix(h);
+}
+
+// map_key_tag — the tag of the String `key`; a value of the first page is no
+// record and counts as the number that it is.
+fn map_key_tag(key: i64) -> i64 {
+    if key < 4096 {
+        return map_mix(key);
+    }
+    return map_text_tag(__mind_load_i64(key), __mind_load_i64(key + 8));
+}
+
+// map_own_tag — the tag of the key `own` that a table of the kind `kind` holds.
+fn map_own_tag(own: i64, kind: i64) -> i64 {
+    if kind == 1 {
+        return map_mix(own);
+    }
+    if own < 4096 {
+        return map_mix(own);
+    }
+    return __mind_load_i64(own + 32);
+}
+
+// map_text_copy — a text key of the map with the `len` bytes at `addr`.
+fn map_text_copy(addr: i64, len: i64, tag: i64) -> i64 {
+    let own: i64 = __mind_vec_zeroed(((len + 7) >> 3) + 5);
+    __mind_store_i64(own, own + 40);
+    __mind_store_i64(own + 8, len);
+    __mind_store_i64(own + 16, 0);
+    __mind_store_i64(own + 24, len);
+    __mind_store_i64(own + 32, tag);
+    let mut i: i64 = 0;
+    while i + 8 <= len {
+        __mind_store_i64(own + 40 + i, __mind_load_i64(addr + i));
+        i = i + 8;
+    }
+    while i < len {
+        __mind_store_i8(own + 40 + i, __mind_load_i8(addr + i));
+        i = i + 1;
+    }
+    return own;
+}
+
+// map_own_key — the key that the map keeps for the String `key`. A length below
+// 0 is no text: the program ends.
+fn map_own_key(key: i64, tag: i64) -> i64 {
+    if key < 4096 {
+        return key;
+    }
+    let len: i64 = __mind_load_i64(key + 8);
+    if len < 0 {
+        return map_bounds_stop(3);
+    }
+    return map_text_copy(__mind_load_i64(key), len, tag);
+}
+
+// map_given_key — the key at the address `at` of a table of texts, as a String
+// that has the bytes of the key: a new one when a program changed the last one.
+fn map_given_key(at: i64) -> i64 {
+    let own: i64 = __mind_load_i64(at);
+    if own < 4096 {
+        return own;
+    }
+    let len: i64 = __mind_load_i64(own + 24);
+    if __mind_load_i64(own) == own + 40 {
+        if __mind_load_i64(own + 8) == len {
+            return own;
+        }
+    }
+    let fresh: i64 = map_text_copy(own + 40, len, __mind_load_i64(own + 32));
+    __mind_store_i64(at, fresh);
+    return fresh;
+}
+
+// map_own_eq — 1 when the key `own` of a table of texts has the bytes of `key`.
+// The tags of the two are equal already.
+fn map_own_eq(own: i64, key: i64) -> i64 {
+    if own < 4096 {
+        if own == key {
+            return 1;
+        }
+        return 0;
+    }
+    if key < 4096 {
+        return 0;
+    }
+    let len: i64 = __mind_load_i64(own + 24);
+    if __mind_load_i64(key + 8) != len {
+        return 0;
+    }
+    return map_bytes_eq(own + 40, __mind_load_i64(key), len);
+}

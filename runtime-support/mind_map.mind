@@ -1,0 +1,286 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+// mind_map.mind — the functions that a build links for `map<K, V>`, `set<T>` and
+// `std.map`, written in MIND. mind_map_text.mind and mind_map_table.mind are its
+// parts: mindc compiles the three as one source.
+//
+// The order of a map is the order of the FIRST insert of each key, never the
+// order of a hash: the same inserts give the same keys in the same order on every
+// host, every run. A set is a map whose values are 1.
+//
+// The record: keys_addr and vals_addr are two i64 arrays of `cap` words, filled
+// in the places 0..len, in order. Growth: cap 0 -> 4, then the double.
+//
+// An array that this file makes has a head behind its last key, and from 16
+// places on an index that finds a key without a walk:
+//
+//   keys[cap] | mark, keys_addr, kind, len | index[2 * cap] | vals[cap]
+//
+// A word of the index is 0, or the 32-bit tag of a key above its place + 1.
+// The tag is a fixed function of the key, without a seed. No list of all maps
+// exists, so a small map costs its own block only. A record that a program
+// fills itself (any capacity, any two arrays) has no head: it is read in order
+// until it grows.
+//
+// A text key is copied into the map: the later change of a text that was given
+// to `insert`, or that the map gave out, changes no key of the map. Its words:
+// addr, len, 0 (the String), then the length, the tag and the bytes again as
+// the map knows them.
+//
+// The arrays stay where they are until the next insert or clear. A program that
+// writes into them itself does so before it calls a function of this file.
+
+struct Map {
+    keys_addr: i64,
+    vals_addr: i64,
+    len: i64,
+    cap: i64,
+}
+
+// map_new — empty Map, zero allocation.
+pub fn map_new() -> Map {
+    Map { keys_addr: 0, vals_addr: 0, len: 0, cap: 0 }
+}
+
+// map_len — current entry count.
+pub fn map_len(m: Map) -> i64 {
+    m.len
+}
+
+// map_cap — current backing-store capacity in entries.
+pub fn map_cap(m: Map) -> i64 {
+    m.cap
+}
+
+// map_keys_addr — opaque i64 base address of the keys array.
+pub fn map_keys_addr(m: Map) -> i64 {
+    m.keys_addr
+}
+
+// map_vals_addr — opaque i64 base address of the values array.
+pub fn map_vals_addr(m: Map) -> i64 {
+    m.vals_addr
+}
+
+// map_key_at — the key at the place `i`, map_value_at — its value. An `i` below 0
+// or not below the length ends the program with the exit status 77, before the
+// load.
+pub fn map_key_at(m: Map, i: i64) -> i64 {
+    if i < 0 {
+        return map_bounds_stop(3);
+    }
+    if i >= m.len {
+        return map_bounds_stop(3);
+    }
+    if map_kept(m, 2) != 0 {
+        return map_given_key(m.keys_addr + i * 8);
+    }
+    __mind_load_i64(m.keys_addr + i * 8)
+}
+
+pub fn map_value_at(m: Map, i: i64) -> i64 {
+    if i < 0 {
+        return map_bounds_stop(3);
+    }
+    if i >= m.len {
+        return map_bounds_stop(3);
+    }
+    __mind_load_i64(m.vals_addr + i * 8)
+}
+
+// map_insert — the value of `key` in the record of `m` is `value` from now
+// on; returns `m`, so every name of that record sees the change. When the key
+// is there, the pair gets the new value and keeps its place; else the pair
+// goes behind the last one. The keys compare as i64 values: two string keys
+// are one key only when they are one record. A record that map_record_check
+// refuses ends the program with the exit status 77.
+pub fn map_insert(m: Map, key: i64, value: i64) -> Map {
+    map_put(m, key, 0, value, 1)
+}
+
+// map_insert_str — map_insert for string keys: two keys with the same bytes are
+// one key. A set or map of strings writes with this. The other functions with
+// `_str` read a map of strings in the same way.
+pub fn map_insert_str(m: Map, key: i64, value: i64) -> Map {
+    map_put(m, key, map_key_tag(key), value, 2)
+}
+
+// map_place — the place of `key` in `m`, or -1.
+fn map_place(m: Map, key: i64, kind: i64) -> i64 {
+    let _ = map_record_check(m.keys_addr, m.vals_addr, m.len, m.cap);
+    if kind == 1 {
+        return map_find(m, key, 0, 1);
+    }
+    return map_find(m, key, map_key_tag(key), 2);
+}
+
+// map_value_or — the value at `place`, or `other` for the place -1.
+fn map_value_or(m: Map, place: i64, other: i64) -> i64 {
+    if place < 0 {
+        return other;
+    }
+    return __mind_load_i64(m.vals_addr + place * 8);
+}
+
+// map_get — the value of `key`, or 0 when the key is absent.
+pub fn map_get(m: Map, key: i64) -> i64 {
+    map_value_or(m, map_place(m, key, 1), 0)
+}
+
+pub fn map_get_str(m: Map, key: i64) -> i64 {
+    map_value_or(m, map_place(m, key, 2), 0)
+}
+
+// map_get_or — the value of `key`, or `other` when the key is absent.
+pub fn map_get_or(m: Map, key: i64, other: i64) -> i64 {
+    map_value_or(m, map_place(m, key, 1), other)
+}
+
+pub fn map_get_or_str(m: Map, key: i64, other: i64) -> i64 {
+    map_value_or(m, map_place(m, key, 2), other)
+}
+
+// map_contains_key — 1 when the key is there, else 0.
+pub fn map_contains_key(m: Map, key: i64) -> i64 {
+    if map_place(m, key, 1) < 0 {
+        return 0;
+    }
+    return 1;
+}
+
+pub fn map_contains_key_str(m: Map, key: i64) -> i64 {
+    if map_place(m, key, 2) < 0 {
+        return 0;
+    }
+    return 1;
+}
+
+// map_remove — take `key` and its value out of `m`; the other pairs keep their
+// order. An absent key changes nothing. Returns `m`.
+pub fn map_remove(m: Map, key: i64) -> Map {
+    map_cut(m, map_place(m, key, 1))
+}
+
+pub fn map_remove_str(m: Map, key: i64) -> Map {
+    map_cut(m, map_place(m, key, 2))
+}
+
+// map_is_empty — 1 for a map without a pair, else 0.
+pub fn map_is_empty(m: Map) -> i64 {
+    if m.len == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+// map_clear — take every pair out of `m`; returns `m`. The arrays of a program
+// stay in the record, a table of this file is free.
+pub fn map_clear(m: Map) -> Map {
+    let _ = map_record_check(m.keys_addr, m.vals_addr, m.len, m.cap);
+    if map_head(m) != 0 {
+        let _ = __mind_free(m.keys_addr);
+        __mind_store_i64(m, 0);
+        __mind_store_i64(m + 8, 0);
+        __mind_store_i64(m + 24, 0)
+    }
+    __mind_store_i64(m + 16, 0);
+    return m;
+}
+
+// map_list — a new Vec record with room for `len` words.
+fn map_list(len: i64) -> i64 {
+    let list: i64 = __mind_vec_zeroed(3);
+    let mut words: i64 = 0;
+    if len > 0 {
+        words = __mind_vec_zeroed(len);
+    }
+    __mind_store_i64(list, words);
+    __mind_store_i64(list + 8, len);
+    __mind_store_i64(list + 16, len);
+    return list;
+}
+
+// map_keys — a new Vec with the keys of `m`, map_values — one with its values,
+// both in the order of the map. A later change of the map changes neither.
+pub fn map_keys(m: Map) -> i64 {
+    let _ = map_record_check(m.keys_addr, m.vals_addr, m.len, m.cap);
+    let list: i64 = map_list(m.len);
+    let words: i64 = __mind_load_i64(list);
+    let mut i: i64 = 0;
+    while i < m.len {
+        __mind_store_i64(words + i * 8, map_key_at(m, i));
+        i = i + 1;
+    }
+    return list;
+}
+
+pub fn mapstr_keys(m: Map) -> i64 {
+    map_keys(m)
+}
+
+pub fn map_values(m: Map) -> i64 {
+    let _ = map_record_check(m.keys_addr, m.vals_addr, m.len, m.cap);
+    let list: i64 = map_list(m.len);
+    let words: i64 = __mind_load_i64(list);
+    let mut i: i64 = 0;
+    while i < m.len {
+        __mind_store_i64(words + i * 8, __mind_load_i64(m.vals_addr + i * 8));
+        i = i + 1;
+    }
+    return list;
+}
+
+// set_pick — put each element of `a` into `out` whose presence in `b` is `there`
+// (1 or 0; 2 takes each one), in the order of `a`.
+fn set_pick(out: Map, a: Map, b: Map, there: i64, kind: i64) -> Map {
+    let _ = map_record_check(a.keys_addr, a.vals_addr, a.len, a.cap);
+    let mut i: i64 = 0;
+    while i < a.len {
+        let key: i64 = map_key_at(a, i);
+        let mut found: i64 = 2;
+        if there < 2 {
+            found = 0;
+            if map_place(b, key, kind) >= 0 {
+                found = 1;
+            }
+        }
+        if found == there {
+            if kind == 1 {
+                map_insert(out, key, 1)
+            } else {
+                map_insert_str(out, key, 1)
+            }
+        }
+        i = i + 1;
+    }
+    return out;
+}
+
+// set_union — a new set: the elements of `a`, then those of `b` that `a` has not.
+// set_intersection — those of `a` that `b` has. set_difference — those of `a`
+// that `b` has not. Both arguments stay as they are.
+pub fn set_union(a: Map, b: Map) -> Map {
+    set_pick(set_pick(map_new(), a, b, 2, 1), b, a, 2, 1)
+}
+
+pub fn set_union_str(a: Map, b: Map) -> Map {
+    set_pick(set_pick(map_new(), a, b, 2, 2), b, a, 2, 2)
+}
+
+pub fn set_intersection(a: Map, b: Map) -> Map {
+    set_pick(map_new(), a, b, 1, 1)
+}
+
+pub fn set_intersection_str(a: Map, b: Map) -> Map {
+    set_pick(map_new(), a, b, 1, 2)
+}
+
+pub fn set_difference(a: Map, b: Map) -> Map {
+    set_pick(map_new(), a, b, 0, 1)
+}
+
+pub fn set_difference_str(a: Map, b: Map) -> Map {
+    set_pick(map_new(), a, b, 0, 2)
+}
