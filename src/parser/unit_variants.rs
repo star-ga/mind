@@ -20,6 +20,7 @@ use crate::ast::{Literal, Module, Node, Span, TypeAnn};
 use crate::diagnostics::{Diagnostic, Span as DiagnosticSpan};
 use crate::eval::closures::node_children_mut;
 
+mod alias_heads;
 mod decl_names;
 pub(super) use decl_names::names_a_built_in_type;
 #[cfg(feature = "cross-module-imports")]
@@ -75,6 +76,7 @@ pub(super) fn desugar_by(
     }
     #[cfg(feature = "std-surface")]
     own_type_params::apply(&mut module.items);
+    alias_heads::apply(&mut module.items, p);
     #[cfg(feature = "cross-module-imports")]
     imported_sums::write_enum(module, p);
     // The enums of the project have any name, so each name can mean a variant of them.

@@ -31,6 +31,7 @@ pub mod gate;
 pub mod insert_forms;
 pub mod legs;
 pub mod mic_record;
+pub mod name_rows;
 pub mod project_parity;
 pub mod region_forms;
 pub mod x509_so;
