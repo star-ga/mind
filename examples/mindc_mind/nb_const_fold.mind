@@ -1,0 +1,236 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The value of an `i64` constant whose initializer is an expression: integer literals,
+// parentheses, `+ - * / % & | ^ << >>`, and `i64` constants declared before it whose own
+// value is a literal. That last limit ends every chain of names after one step. The
+// expression parser reads the initializer, so the order of the operators is decided in
+// one place. Any other form, a number of 2^63 or more, a division by zero, the smallest number divided by -1 and a
+// shift amount outside 0..63 give no value, and the use stays refused.
+
+import std.vec;
+import nb_ast;
+import nb_float_lit;
+import nb_lex_kinds;
+import nb_parse_const;
+import nb_parse_expr;
+import nb_parse_result;
+import nb_parse_words;
+import nb_value_elem;
+
+// 1 when the declaration with NAME at `np` is `: i64 =`, else 0.
+pub fn const_is_i64_decl(toks: Vec, buf: i64, np: i64) -> i64 {
+    if tok_kind(toks, np + 1) != tk_colon() {
+        return 0;
+    }
+    if tok_kind(toks, np + 2) != tk_ident() {
+        return 0;
+    }
+    if tok_kind(toks, np + 3) != tk_eq() {
+        return 0;
+    }
+    is_ident_i64(buf, tok_lo(toks, np + 2), tok_hi(toks, np + 2))
+}
+
+// 1 when the name at token `p` is one `i64` constant with a literal value, declared before
+// the constant at `np`.
+pub fn const_ref_ok(toks: Vec, buf: i64, np: i64, p: i64) -> i64 {
+    let lo: i64 = tok_lo(toks, p);
+    let hi: i64 = tok_hi(toks, p);
+    let r: i64 = const_find_from(toks, buf, 0, lo, hi);
+    if r < 0 {
+        return 0;
+    }
+    if r >= np {
+        return 0;
+    }
+    if const_find_from(toks, buf, r + 1, lo, hi) >= 0 {
+        return 0;
+    }
+    if const_is_i64_decl(toks, buf, r) == 0 {
+        return 0;
+    }
+    const_lit_readable(toks, buf, r)
+}
+
+// 1 when the number at token `p` is itself a value of `i64`. The bits of a literal of 2^63
+// or more read as a negative number, which no expression may take in.
+pub fn const_int_fits(toks: Vec, buf: i64, p: i64) -> i64 {
+    if parse_int_span(buf, tok_lo(toks, p), tok_hi(toks, p), 0) < 0 {
+        return 0;
+    }
+    1
+}
+
+// 1 when token `p` may stand in a constant expression of the constant at `np`.
+pub fn const_expr_token(toks: Vec, buf: i64, np: i64, p: i64) -> i64 {
+    let k: i64 = tok_kind(toks, p);
+    if k == tk_ident() {
+        return const_ref_ok(toks, buf, np, p);
+    }
+    if k == tk_int() {
+        return const_int_fits(toks, buf, p);
+    }
+    if k == tk_lparen() {
+        return 1;
+    }
+    if k == tk_rparen() {
+        return 1;
+    }
+    if k == tk_plus() {
+        return 1;
+    }
+    if k == tk_minus() {
+        return 1;
+    }
+    if k == tk_star() {
+        return 1;
+    }
+    if k == tk_slash() {
+        return 1;
+    }
+    if k == tk_percent() {
+        return 1;
+    }
+    if k == tk_amp() {
+        return 1;
+    }
+    if k == tk_pipe() {
+        return 1;
+    }
+    if k == tk_caret() {
+        return 1;
+    }
+    if k == tk_shl() {
+        return 1;
+    }
+    if k == tk_shr() {
+        return 1;
+    }
+    0
+}
+
+// The token behind the initializer that starts at `p`, or -1 when a token in it may not
+// stand in a constant expression.
+pub fn const_expr_end(toks: Vec, buf: i64, np: i64, p: i64) -> i64 {
+    if const_init_ends(toks, buf, p) == 1 {
+        return p;
+    }
+    if const_expr_token(toks, buf, np, p) == 0 {
+        return 0 - 1;
+    }
+    const_expr_end(toks, buf, np, p + 1)
+}
+
+// 1 when `l op r` has one value.
+pub fn const_op_ok(op: i64, l: i64, r: i64) -> i64 {
+    if op == op_shl() {
+        return const_shift_ok(r);
+    }
+    if op == op_shr() {
+        return const_shift_ok(r);
+    }
+    if op != op_div() {
+        if op != op_mod() {
+            return 1;
+        }
+    }
+    if r == 0 {
+        return 0;
+    }
+    if r != 0 - 1 {
+        return 1;
+    }
+    if l == 0 - 9223372036854775807 - 1 {
+        return 0;
+    }
+    1
+}
+
+pub fn const_shift_ok(r: i64) -> i64 {
+    if r < 0 {
+        return 0;
+    }
+    if r > 63 {
+        return 0;
+    }
+    1
+}
+
+pub fn const_op_value(op: i64, l: i64, r: i64) -> i64 {
+    if op == op_add() {
+        return l + r;
+    }
+    if op == op_sub() {
+        return l - r;
+    }
+    if op == op_mul() {
+        return l * r;
+    }
+    if op == op_div() {
+        return l / r;
+    }
+    if op == op_mod() {
+        return l % r;
+    }
+    if op == op_bitand() {
+        return l & r;
+    }
+    if op == op_bitor() {
+        return l | r;
+    }
+    if op == op_bitxor() {
+        return l ^ r;
+    }
+    if op == op_shl() {
+        return l << r;
+    }
+    l >> r
+}
+
+// 1 when the tree at `node` has one value, which is then stored at `out`.
+pub fn const_fold_node(buf: i64, node: i64, out: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_int_lit() {
+        __mind_store_i64(out, vw_lit_value(buf, node));
+        return 1;
+    }
+    if k == ast_paren() {
+        return const_fold_node(buf, ast_child0(node), out);
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    if const_fold_node(buf, ast_child0(node), out) == 0 {
+        return 0;
+    }
+    let l: i64 = __mind_load_i64(out);
+    if const_fold_node(buf, ast_child1(node), out) == 0 {
+        return 0;
+    }
+    let r: i64 = __mind_load_i64(out);
+    let op: i64 = ast_aux(node);
+    if const_op_ok(op, l, r) == 0 {
+        return 0;
+    }
+    __mind_store_i64(out, const_op_value(op, l, r));
+    1
+}
+
+// 1 when the `i64` constant with NAME at `np` is an expression with one value, which is
+// then stored at `out`.
+pub fn const_fold_at(toks: Vec, buf: i64, np: i64, out: i64) -> i64 {
+    if const_is_i64_decl(toks, buf, np) == 0 {
+        return 0;
+    }
+    let end: i64 = const_expr_end(toks, buf, np, np + 4);
+    if end <= np + 4 {
+        return 0;
+    }
+    let read: ParseResult = parse_expr(toks, np + 4, buf);
+    if pr_pos(read) != end {
+        return 0;
+    }
+    const_fold_node(buf, pr_node(read), out)
+}

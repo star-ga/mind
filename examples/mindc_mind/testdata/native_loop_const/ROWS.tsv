@@ -75,7 +75,7 @@ f.in.if.of.value	73	const K: i64 = 7;\nfn main() -> i64 {\n    let mut s: i64 = 
 f.in.match.arm	7	const K: i64 = 7;\nenum E { A(i64), B }\nfn main() -> i64 {\n    let mut s: i64 = 0;\n    let e: E = E::B;\n    match e { E::A(n) => { s = n; }, E::B => { for K in 0..3 { s = s + 1; } }, }\n    return K;\n}
 f.in.if.let.of.while	7	const K: i64 = 7;\nfn main() -> i64 {\n    let mut s: i64 = 0;\n    if s == 0 { while s < 3 { let K: i64 = 1; s = s + K; } }\n    return K;\n}
 f.in.if.u8	7	const K: u8 = 7;\nfn main() -> i64 {\n    let mut s: i64 = 0;\n    if s == 0 { for K in 0..3 { s = s + 1; } }\n    return K as i64;\n}
-f.const.expression	REFUSED	const K: i64 = 3 * 2 + 1;\nfn main() -> i64 {\n    let mut s: i64 = 0;\n    for K in 0..3 { s = s + 1; }\n    return K;\n}
+f.const.expression	7	const K: i64 = 3 * 2 + 1;\nfn main() -> i64 {\n    let mut s: i64 = 0;\n    for K in 0..3 { s = s + 1; }\n    return K;\n}
 f.const.u8	7	const K: u8 = 7;\nfn main() -> i64 {\n    let mut s: i64 = 0;\n    for K in 0..3 { s = s + 1; }\n    return K as i64;\n}
 x.body.read	10	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..5 { s = s + K; } return s; }
 x.body.read.after	17	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..5 { s = s + K; } return s + K; }
@@ -146,10 +146,10 @@ x.u8.end	9	const K: u8 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3
 x.i32	7	const K: i32 = 7; fn main() -> i64 { for K in 0..3 {} return K as i64; }
 x.bool.false	REFUSED	const K: bool = false; fn main() -> i64 { for K in 0..3 {} if K { return 1; } return 2; }
 x.f64	REFUSED	const K: f64 = 7.5; fn main() -> i64 { for K in 0..3 {} return K as i64; }
-x.expression	REFUSED	const K: i64 = 3 + 4; fn main() -> i64 { for K in 0..3 {} return K; }
+x.expression	7	const K: i64 = 3 + 4; fn main() -> i64 { for K in 0..3 {} return K; }
 x.group	7	const K: i64 = (7); fn main() -> i64 { for K in 0..3 {} return K; }
 x.negative	249	const K: i64 = -7; fn main() -> i64 { for K in 0..3 {} return K; }
-x.of.const	REFUSED	const A: i64 = 7; const K: i64 = A; fn main() -> i64 { for K in 0..3 {} return K; }
+x.of.const	7	const A: i64 = 7; const K: i64 = A; fn main() -> i64 { for K in 0..3 {} return K; }
 x.small.name	7	const k: i64 = 7; fn main() -> i64 { for k in 0..3 {} return k; }
 x.small.name.body	10	const k: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for k in 0..5 { s = s + k; } return s; }
 x.under.name	7	const _K: i64 = 7; fn main() -> i64 { for _K in 0..3 {} return _K; }

@@ -140,14 +140,16 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # numbers with and without a prefix, and a number with a slot, an element or a call behind it;
 # a `continue`, `break` or `return` inside of a value, in each place of a value;
 # the order of an index, a store, a record literal and the head of a match;
-# the payload name of an enum, a call of a value, a loop exit with no loop round it, a loop in the place of a value, and a file that is cut.
+# the payload name of an enum, a call of a value, a loop exit with no loop round it, a loop in the place of a value, and a file that is cut;
+# an i64 constant with an expression as its value.
 VALUE_TABLES = {"native_names/ROWS": 365, "native_names/WIDTHS": 166, "native_names/TYPES": 298,
                 "native_match_head/ROWS": 122, "native_match_head/WIDTHS": 349, "native_u64_f64/ROWS": 30, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
                 "native_loop_const/ROWS": 216, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30,
                 "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 10,
                 "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 56, "native_type_store/ROWS": 54, "native_guards/ROWS": 6, "native_std_range/ROWS": 54,
                 "native_unfinished/ROWS": 79, "native_numbers/ROWS": 339, "native_numbers/PARTS": 91,
-                "native_forms/EXITS": 234, "native_forms/ORDER": 59, "native_forms/NAMES": 165}
+                "native_forms/EXITS": 234, "native_forms/ORDER": 59, "native_forms/NAMES": 165,
+                "native_const_expr/ROWS": 35}
 
 
 def rows_of(table: str) -> list[list[str]]:
