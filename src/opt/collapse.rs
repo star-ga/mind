@@ -119,7 +119,6 @@ pub fn collapse_module(
         kept: Vec::new(),
     };
     for item in &mut module.items {
-        ctx.template = receipts::template(item);
         rewrite_node(item, &mut ctx);
     }
     report_other_places(&module.items, &mut ctx);
@@ -197,9 +196,13 @@ fn module_has_collapse(items: &[Node]) -> bool {
 /// loop's preceding siblings for the constant seed).
 fn rewrite_node(node: &mut Node, ctx: &mut Ctx) {
     let is_value = !is_loop(node);
+    // The generic function around a loop stands at any depth: in a block of a module too.
+    let inner = receipts::template(node).or_else(|| ctx.template.clone());
+    let outer = std::mem::replace(&mut ctx.template, inner);
     for list in child_stmt_lists(node) {
         rewrite_stmt_list(list, is_value, ctx);
     }
+    ctx.template = outer;
 }
 
 /// Walk a statement list left-to-right, collapsing each `#[collapse]` `for`
