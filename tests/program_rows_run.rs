@@ -31,5 +31,6 @@ macro_rules! tables {
 
 tables!(
     inner_functions,
+    enum_as_number,
     constant_types,
 );

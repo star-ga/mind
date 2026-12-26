@@ -1,0 +1,255 @@
+# An enum value with a payload is no number: no path of a value gives its address.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: the numbers that the
+# program writes. `stops`: the check accepts it, and the build refuses it with that code.
+# `refused`: the code, and a part of the message that `mindc check` gives.
+
+=== name | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { match n { 0 => 0, _ => r, } }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== element | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(v: array<Reading>, n: i64) -> i64 { match n { 0 => 0, _ => v[0], } }
+fn main() -> i64 { let x: i64 = f([Reading::Value(7)], 1); print(x as i64); return 0; }
+
+=== field | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+struct Holder { last: Reading, }
+fn f(h: Holder, n: i64) -> i64 { match n { 0 => 0, _ => h.last, } }
+fn main() -> i64 { let x: i64 = f(Holder { last: Reading::Value(7) }, 1); print(x as i64); return 0; }
+
+=== u64 | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> u64 { match n { 0 => 0, _ => r, } }
+fn main() -> i64 { let x: u64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== u8 | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> u8 { match n { 0 => 0, _ => r, } }
+fn main() -> i64 { let x: u8 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== alias | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+type Num = i64;
+fn f(r: Reading, n: i64) -> Num { match n { 0 => 0, _ => r, } }
+fn main() -> i64 { let x: Num = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== payload | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+enum Outer { One(Reading), Nothing, }
+fn f(w: Outer) -> i64 { match w { Outer::One(inner) => inner, Outer::Nothing => 0, } }
+fn main() -> i64 { let x: i64 = f(Outer::One(Reading::Value(7))); print(x as i64); return 0; }
+
+=== tuple_let | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(n: i64) -> i64 { let (a, b) = (Reading::Value(n), 2); return match b { 0 => 0, _ => a, }; }
+fn main() -> i64 { let x: i64 = f(7); print(x as i64); return 0; }
+
+=== branch | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(n: i64) -> i64 { let mut q: i64 = 0; if n > 0 { q = if n > 1 { Reading::Value(n) } else { 0 }; } return q; }
+fn main() -> i64 { let x: i64 = f(7); print(x as i64); return 0; }
+
+=== let | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { let q: i64 = if n > 0 { r } else { 0 }; return q; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== let_open | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { let q = if n > 0 { r } else { 0 }; return q; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== assign | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { let mut q: i64 = 0; q = if n > 0 { r } else { 0 }; return q; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== argument | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn g(x: i64) -> i64 { return x; }
+fn f(r: Reading, n: i64) -> i64 { return g(if n > 0 { r } else { 0 }); }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== field_place | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+struct P { x: i64 }
+fn f(r: Reading, n: i64) -> i64 { let p: P = P { x: if n > 0 { r } else { 0 } }; return p.x; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== field_store | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+struct P { x: i64 }
+fn f(r: Reading, n: i64) -> i64 { let mut p: P = P { x: 0 }; p.x = if n > 0 { r } else { 0 }; return p.x; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== list_place | refused E2001 | an array element of type `i64` cannot hold
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { let v: array<i64> = [if n > 0 { r } else { 0 }]; return v[0]; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== fixed_place | refused E2001 | an array element of type `i64` cannot hold
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { let v: [i64; 1] = [if n > 0 { r } else { 0 }]; return v[0]; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== push | refused E2001 | an array element of type `i64` cannot hold
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { let mut v: array<i64> = []; v.push(if n > 0 { r } else { 0 }); return v[0]; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== tuple_place | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { let t: (i64, i64) = (if n > 0 { r } else { 0 }, 2); return t.0; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== sum | refused E2005 | `Reading`
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { return 1 + (if n > 0 { r } else { 0 }); }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== compare | refused E2005 | `Reading`
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { if (if n > 0 { r } else { 0 }) > 5 { return 1; } return 0; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== equal | refused E2005 | `Reading`
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { if (if n > 0 { r } else { 0 }) == 5 { return 1; } return 0; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== print | stops lower.print_operand | an enum value with a payload
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { print(if n > 0 { r } else { 0 }); return 0; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== print_let | stops lower.print_operand | an enum value with a payload
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { let q = if n > 0 { r } else { 0 }; print(q); return 0; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== index | refused E2005 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { let v: array<i64> = [1, 2]; return v[if n > 9 { r } else { 0 }]; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== range | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { let mut s: i64 = 0; for i in 0..(if n > 9 { r } else { 3 }) { s = s + 1; } return s; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== condition | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { if (if n > 0 { r } else { 0 }) { return 1; } return 0; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== variant_place | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+enum Two { A(i64), B }
+fn f(r: Reading, n: i64) -> i64 { let o: Two = Two::A(if n > 0 { r } else { 0 }); return match o { Two::A(x) => x, Two::B => 0, }; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== some | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { let o: Option<i64> = Some(if n > 0 { r } else { 0 }); return match o { Some(x) => x, None => 0, }; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== map | refused E2001 | an array element of type `i64` cannot hold
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { let mut q: map<i64, i64> = {}; q.insert(1, if n > 0 { r } else { 0 }); return q.get(1); }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== foreach | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(v: array<Reading>, n: i64) -> i64 { let mut q: i64 = 0; for x in v { q = if n > 0 { x } else { 0 }; } return q; }
+fn main() -> i64 { let x: i64 = f([Reading::Value(7)], 1); print(x as i64); return 0; }
+
+=== some_payload | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn f(o: Option<Reading>) -> i64 { return match o { Some(x) => x, None => 0, }; }
+fn main() -> i64 { let x: i64 = f(Some(Reading::Value(7))); print(x as i64); return 0; }
+
+=== call | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn mk(n: i64) -> Reading { return Reading::Value(n); }
+fn f(n: i64) -> i64 { if n > 0 { mk(n) } else { 0 } }
+fn main() -> i64 { let x: i64 = f(3); print(x as i64); return 0; }
+
+=== struct_path | refused E2001 | expected a number
+enum Reading { Value(i64), Empty, }
+struct P { x: i64 }
+fn f(p: P, n: i64) -> i64 { match n { 0 => 0, _ => p, } }
+fn main() -> i64 { let x: i64 = f(P { x: 7 }, 1); print(x as i64); return 0; }
+
+=== list_path | refused E2001 | expected a number
+enum Reading { Value(i64), Empty, }
+fn f(v: array<i64>, n: i64) -> i64 { match n { 0 => 0, _ => v, } }
+fn main() -> i64 { let x: i64 = f([7], 1); print(x as i64); return 0; }
+
+=== option_path | refused E2001 | expected a number
+enum Reading { Value(i64), Empty, }
+fn f(o: Option<i64>, n: i64) -> i64 { match n { 0 => 0, _ => o, } }
+fn main() -> i64 { let x: i64 = f(Some(7), 1); print(x as i64); return 0; }
+
+=== tuple_path | refused E2001 | expected a number
+enum Reading { Value(i64), Empty, }
+fn f(t: (i64, i64), n: i64) -> i64 { match n { 0 => 0, _ => t, } }
+fn main() -> i64 { let x: i64 = f((1, 2), 1); print(x as i64); return 0; }
+
+=== map_path | refused E2001 | expected a number
+enum Reading { Value(i64), Empty, }
+fn f(q: map<i64, i64>, n: i64) -> i64 { match n { 0 => 0, _ => q, } }
+fn main() -> i64 { let x: i64 = f({1: 2}, 1); print(x as i64); return 0; }
+
+=== inner | refused E2001 | Reading`
+enum Reading { Value(i64), Empty, }
+fn main() -> i64 { fn f(r: Reading, n: i64) -> i64 { match n { 0 => 0, _ => r, } } print(f(Reading::Value(7), 1)); return 0; }
+
+=== read_name | prints 7
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { match n { 0 => 0, _ => (match r { Reading::Value(x) => x, Reading::Empty => 0, }), } }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== read_element | prints 7
+enum Reading { Value(i64), Empty, }
+fn f(v: array<Reading>, n: i64) -> i64 { match n { 0 => 0, _ => (match v[0] { Reading::Value(x) => x, Reading::Empty => 0, }), } }
+fn main() -> i64 { let x: i64 = f([Reading::Value(7)], 1); print(x as i64); return 0; }
+
+=== read_field | prints 7
+enum Reading { Value(i64), Empty, }
+struct Holder { last: Reading, }
+fn f(h: Holder, n: i64) -> i64 { match n { 0 => 0, _ => (match h.last { Reading::Value(x) => x, Reading::Empty => 0, }), } }
+fn main() -> i64 { let x: i64 = f(Holder { last: Reading::Value(7) }, 1); print(x as i64); return 0; }
+
+=== read_payload | prints 7
+enum Reading { Value(i64), Empty, }
+enum Outer { One(Reading), Nothing, }
+fn f(w: Outer) -> i64 { match w { Outer::One(inner) => match inner { Reading::Value(x) => x, Reading::Empty => 0, }, Outer::Nothing => 0, } }
+fn main() -> i64 { let x: i64 = f(Outer::One(Reading::Value(7))); print(x as i64); return 0; }
+
+=== read_tuple_let | prints 7
+enum Reading { Value(i64), Empty, }
+fn f(n: i64) -> i64 { let (a, b) = (Reading::Value(n), 2); return match b { 0 => 0, _ => match a { Reading::Value(x) => x, Reading::Empty => 0, }, }; }
+fn main() -> i64 { let x: i64 = f(7); print(x as i64); return 0; }
+
+=== read_branch | prints 7
+enum Reading { Value(i64), Empty, }
+fn f(n: i64) -> i64 { let mut q: i64 = 0; if n > 0 { q = if n > 1 { match Reading::Value(n) { Reading::Value(x) => x, Reading::Empty => 0, } } else { 0 }; } return q; }
+fn main() -> i64 { let x: i64 = f(7); print(x as i64); return 0; }
+
+=== read_plain | prints 1
+enum Reading { Value(i64), Empty, }
+enum E { A, B }
+fn f(n: i64) -> i64 { match n { 0 => 0, _ => E::B, } }
+fn main() -> i64 { let x: i64 = f(1); print(x as i64); return 0; }
+
+=== read_both_enums | prints 7
+enum Reading { Value(i64), Empty, }
+fn f(r: Reading, n: i64) -> i64 { let q: Reading = if n > 0 { r } else { Reading::Empty }; return match q { Reading::Value(x) => x, Reading::Empty => 0, }; }
+fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return 0; }
+
+=== read_result_of_enum | prints 7
+enum Reading { Value(i64), Empty, }
+fn g(n: i64) -> Reading { match n { 0 => Reading::Empty, _ => Reading::Value(n), } }
+fn main() -> i64 { let x: i64 = match g(7) { Reading::Value(x) => x, Reading::Empty => 0, }; print(x); return 0; }

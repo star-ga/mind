@@ -168,11 +168,12 @@ out a field (also the last one), names a field that the struct does not have, or
 twice is `E2001`. `*` does not take a `String` operand (`E2005`); `for c in s` over a `String`
 gives its bytes.
 
-Two forms stop a build, while `mindc check` accepts them: `print` of an enum value with a
-payload (`lower.print_operand`), and a function with a scalar result that returns an enum
-value, written as a constructor, a name or a call (`lower::enum_handle_in_scalar_return`).
-Both wrote the address of the value. Where `mindc check` knows that the returned value is an
-enum, it refuses the function itself with `E2001`.
+An enum value with a payload is no number, also where only one path of an `if` or a `match`
+gives it: `mindc check` refuses it with `E2001` at a place that takes a number (a result, an
+argument, a `let`, a field, an element, an assignment) and with `E2005` at an operator. Read the
+payload with a `match`: `match r { E::V(x) => x, E::Empty => 0 }`. The build stops at two forms
+too: `print` of such a value (`lower.print_operand`), and a function with a scalar result that
+returns one (`lower::enum_handle_in_scalar_return`).
 
 A function inside a function is a function of its own. It sees the functions, the types and the
 constants of the file and the functions of its block, and no variable of the function around

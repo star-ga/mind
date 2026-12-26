@@ -41,8 +41,8 @@ pub(super) enum Fact {
     Str(Aside<By>),
     /// A record of the named struct.
     Record(String),
-    /// A value of the named enum with a value in a variant: the address of a record to an
-    /// operator, a cast and a place, and a number to `print` and beside a number on another path.
+    /// A value of the named enum with a value in a variant: the address of a record, also
+    /// where another path gives a number.
     Boxed(String),
     /// An `array<T>`, `[T; N]`, `&[T]`, `set<T>` or tensor; the fact is what one element is, and
     /// beside it whether the declared type has no length: an operator would add two addresses.
@@ -173,7 +173,10 @@ pub(super) fn join(a: Fact, b: Fact) -> Fact {
         // A path without a value, or with a written unit, takes nothing away from the other one.
         (Fact::Tuple(p, _), v) | (v, Fact::Tuple(p, _)) if p.is_empty() => join(Fact::UNIT, v),
         (Fact::NotStr(_), one) | (one, Fact::NotStr(_)) if path && is_record(&one) => one,
-        (Fact::NotStr(_), Fact::Boxed(_)) | (Fact::Boxed(_), Fact::NotStr(_)) => Fact::NUMBER,
+        // On one path the value is the address of the record: it is no number.
+        (Fact::NotStr(_), boxed @ Fact::Boxed(_)) | (boxed @ Fact::Boxed(_), Fact::NotStr(_)) => {
+            boxed
+        }
         (a, b) if may_be_str(&a) || may_be_str(&b) => Fact::MaybeStr,
         (a, b) if holds_str(&a) || holds_str(&b) => Fact::Unknown,
         // An address that a program counts on, or its null.

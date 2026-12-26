@@ -324,7 +324,7 @@ impl Decls {
             {
                 return;
             }
-            self.misplace(found, value.span());
+            self.misplace(found, self.holder(value, fact, env).span());
         }
     }
 

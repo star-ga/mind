@@ -232,13 +232,6 @@ impl Decls {
                 let declared = self.typed_fact(&ty);
                 self.place_slot(&declared, fact, value, env);
                 self.note_handed((owner, None), &declared, value, env);
-                if declared.is_number() && !is_unit(&declared) {
-                    let mut arms = Vec::new();
-                    self.constructed(value, &mut arms);
-                    for arm in arms.into_iter().filter(|a| !std::ptr::eq(*a, value)) {
-                        self.place(&declared, &self.value_fact(arm, env), arm, env);
-                    }
-                }
                 let given = kept_address(declared.clone(), fact);
                 if owner == "main" && given.num() == Num::Address {
                     let text = crate::certain_address::EXIT.to_string();
