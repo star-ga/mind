@@ -70,6 +70,8 @@ mod canonical_lowering;
 #[cfg(feature = "cross-module-imports")]
 #[path = "canonical_producers.rs"]
 mod canonical_producers;
+#[path = "function_scope.rs"]
+mod function_scope;
 #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
 #[path = "imported_extern_decls.rs"]
 mod imported_extern_decls;
@@ -102,6 +104,9 @@ use crate::types::DType;
 use crate::types::ShapeDim;
 #[cfg(feature = "cross-module-imports")]
 pub use canonical_lowering::lower_to_ir_with_canonical_plan;
+use function_scope::FunctionScope;
+#[cfg(feature = "std-surface")]
+use function_scope::Locals;
 use lower_entry::lower_expr;
 #[cfg(feature = "std-surface")]
 use tuple_index::resolve_numeric_field_receiver_ty;
@@ -2126,7 +2131,6 @@ fn scalar_int64_cast_signed(ty: &TypeAnn) -> Option<bool> {
 ///     sign-extends in one i64-carried value (same as `scalar_int_cast_width`).
 ///   * narrow UNSIGNED (`u8`/`u16`/`u32`) → a single `BitAnd` against the i64
 ///     const mask `(1 << W) - 1` (zero-extend, same as `scalar_uint_cast_width`).
-///   * `f32` over an `f64` value → `__mind_conv_f32` (`fixed_array::f32_literal`).
 ///   * `i64`/`u64`/pointers/other floats/handles/no annotation → unchanged (`val` verbatim).
 ///
 /// No new IR opcode, no mic@1/mic@3 layout change, no version bump. Gated to
@@ -2236,7 +2240,7 @@ fn is_named_narrow_sig_ty(ty: &TypeAnn) -> bool {
 
 /// Mask/sign-adjust a RETURN value to the enclosing fn's declared narrow
 /// signature width (`-> i8/u8/i16/u16`), reading the per-fn
-/// `CURRENT_RET_TYPE` scope. The i64-slot narrow-signature ABI requires the
+/// result of `FunctionScope`. The i64-slot narrow-signature ABI requires the
 /// callee to hand back the canonical extended representation (zero-extended
 /// unsigned / sign-extended signed), so `fn add_u8(..) -> u8` returning a
 /// 300 sum yields 44, and an i8 return of 200 yields -56 in the i64 slot.
@@ -2245,12 +2249,7 @@ fn is_named_narrow_sig_ty(ty: &TypeAnn) -> bool {
 /// handle/array returns and the keystone are byte-identical.
 #[cfg(feature = "std-surface")]
 fn mask_narrow_ret(ir: &mut IRModule, val: ValueId) -> ValueId {
-    let ann = CURRENT_RET_TYPE.with(|r| {
-        r.borrow()
-            .as_ref()
-            .filter(|t| is_named_narrow_sig_ty(t))
-            .cloned()
-    });
+    let ann = function_scope::result().filter(is_named_narrow_sig_ty);
     if ann.is_some() {
         mask_narrow_let(ir, &ann, val)
     } else {
@@ -2271,14 +2270,14 @@ thread_local! {
     /// `desugar_match_to_if` to type a builtin `Some`/`Ok`/`Err` payload bind;
     /// Finding 6 — tuple annotations (`is_tuple_ann_ty`), read by the numeric
     /// tuple index `t.N` to resolve element types. Other readers are no-ops on
-    /// these entries (`mask_narrow_let` only converts an `f64` value for `f32`),
+    /// these entries,
     /// `infer_narrow_arith_ty` filters to `is_named_narrow_sig_ty`. An all-i64
     /// module leaves the map empty (zero extra IR, byte-identical hot path).
-    /// Scoped per fn body and restored on exit via `NarrowLocalsGuard`, so it
+    /// Scoped per fn body and restored on exit by `FunctionScope`, so it
     /// never leaks across fns.
     #[cfg(feature = "std-surface")]
-    pub(super) static NARROW_LOCALS: std::cell::RefCell<std::collections::HashMap<String, TypeAnn>> =
-        std::cell::RefCell::new(std::collections::HashMap::new());
+    pub(super) static NARROW_LOCALS: std::cell::RefCell<HashMap<String, TypeAnn>> =
+        std::cell::RefCell::new(HashMap::default());
 }
 
 thread_local! {
@@ -2294,82 +2293,6 @@ thread_local! {
     /// masking machinery fully active).
     #[cfg(feature = "std-surface")]
     static MODULE_HAS_NARROW_SURFACE: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
-}
-
-/// RAII guard restoring the previous `NARROW_LOCALS` map when a fn body's lowering
-/// scope ends, mirroring `ParamTypesGuard`. Seeds the map with this fn's narrow
-/// PARAMS so a reassigned narrow param (`fn f(c: u8) { c = c + 100 }`) re-masks too.
-#[cfg(feature = "std-surface")]
-struct NarrowLocalsGuard(std::collections::HashMap<String, TypeAnn>);
-
-#[cfg(feature = "std-surface")]
-impl Drop for NarrowLocalsGuard {
-    fn drop(&mut self) {
-        NARROW_LOCALS.with(|n| *n.borrow_mut() = std::mem::take(&mut self.0));
-    }
-}
-
-/// Begin a fresh narrow-locals scope for a fn body, seeded with its narrow and
-/// float params (`fixed_array::is_f64` reads a float param). Returns the guard.
-#[cfg(feature = "std-surface")]
-fn enter_narrow_scope(params: &[ast::Param]) -> NarrowLocalsGuard {
-    NARROW_LOCALS.with(|n| {
-        let prev = std::mem::take(&mut *n.borrow_mut());
-        {
-            let mut m = n.borrow_mut();
-            for prm in params {
-                if is_narrow_scalar_ty(&prm.ty)
-                    || is_payload_generic_ty(&prm.ty)
-                    || is_tuple_ann_ty(&prm.ty)
-                    || scalar_float_cast_width(&prm.ty).is_some()
-                    || matches!(scalar_int64_cast_signed(&prm.ty), Some(false))
-                {
-                    m.insert(prm.name.clone(), prm.ty.clone());
-                }
-            }
-        }
-        NarrowLocalsGuard(prev)
-    })
-}
-
-thread_local! {
-    /// Task #88 facet 4 — the enclosing fn's DECLARED return type, so a
-    /// `return [ArrayLit]` in return position can be routed to
-    /// `lower_array_surface_lit` (the std.vec heap runtime) the way the
-    /// annotated-`Let` arms already are. A `Node::Return` carries no
-    /// annotation of its own, and returns nest arbitrarily (fn body, `if`
-    /// then/else, `match` arm, block), so threading the type through every
-    /// `lower_expr` call site would rewrite ~80 signatures. Instead we stash
-    /// it once per fn (set in the `FnDef` arm) and read it ONLY in the four
-    /// `Node::Return` lowering sites via `lower_return_array_lit` — mirroring
-    /// the existing `NARROW_LOCALS` thread-local pattern. Set/restored by
-    /// `RetTypeGuard`, so it never leaks across fns and nested fns restore
-    /// their parent's type on exit. Determinism-safe: a single scalar read of
-    /// a per-fn type, no HashMap iteration, no address-dependent state.
-    #[cfg(feature = "std-surface")]
-    static CURRENT_RET_TYPE: std::cell::RefCell<Option<TypeAnn>> = const { std::cell::RefCell::new(None) };
-}
-
-/// RAII guard restoring the previous `CURRENT_RET_TYPE` when a fn body's
-/// lowering scope ends, mirroring `NarrowLocalsGuard`.
-#[cfg(feature = "std-surface")]
-struct RetTypeGuard(Option<TypeAnn>);
-
-#[cfg(feature = "std-surface")]
-impl Drop for RetTypeGuard {
-    fn drop(&mut self) {
-        CURRENT_RET_TYPE.with(|r| *r.borrow_mut() = self.0.take());
-    }
-}
-
-/// Begin a fresh return-type scope for a fn body. Returns the restore guard.
-/// Cheap (one Option swap); records the declared `ret_type` verbatim.
-#[cfg(feature = "std-surface")]
-fn enter_ret_type_scope(ret_type: &Option<TypeAnn>) -> RetTypeGuard {
-    CURRENT_RET_TYPE.with(|r| {
-        let prev = std::mem::replace(&mut *r.borrow_mut(), ret_type.clone());
-        RetTypeGuard(prev)
-    })
 }
 
 thread_local! {
@@ -2454,7 +2377,6 @@ fn record_narrow_let(name: &str, ann: &Option<TypeAnn>) {
         // Same predicate pairing already used at the narrow-arith site below, so this
         // is the established spelling of "narrow OR u64", not a new concept. An
         // all-i64 module still records nothing, so the keystone stays byte-identical.
-        // A declared `f32` too, so `a = <f64 value>` converts (`f32_literal`).
         Some(ty)
             if is_narrow_scalar_ty(ty)
                 || scalar_float_cast_width(ty) == Some(32)
@@ -3051,7 +2973,7 @@ fn lower_array_surface_lit(
 
 /// Return-type-directed array-literal lowering. When the enclosing fn's
 /// declared return type is a dynamic `array<T>` or fixed `[T; N]` (recorded in
-/// `CURRENT_RET_TYPE`) and `value` is an array literal in return position,
+/// `FunctionScope`) and `value` is an array literal in return position,
 /// route it through the representation-specific typed constructor. Dynamic
 /// arrays use the std.vec heap runtime (`vec_new` + `vec_push`); fixed arrays
 /// use `fixed_array::lower_binding`, which retains dense float literals and
@@ -3074,7 +2996,7 @@ fn lower_return_array_lit(
     let ast::Node::ArrayLit { elements, .. } = value else {
         return None;
     };
-    let ret_type = CURRENT_RET_TYPE.with(|r| r.borrow().clone());
+    let ret_type = function_scope::result();
     match ret_type.as_ref() {
         Some(TypeAnn::Array { element, length }) => Some(fixed_array::lower_binding(
             element,
@@ -4792,7 +4714,8 @@ pub(super) fn lower_expr_inner(
                          const reference) — refusing to inline (that would loop)."
                     );
                 }
-                let (env, struct_env) = &lower_import_consts::module_scope(&cval, env, struct_env);
+                let (env, struct_env) = (&HashMap::default(), &HashMap::default());
+                let _scope = FunctionScope::of_constant(&cval);
                 let id = match crate::ir::module_const_type(name) {
                     Some(TypeAnn::Array { element, length }) => {
                         fixed_array::lower_runtime_construction(
@@ -4890,7 +4813,8 @@ pub(super) fn lower_expr_inner(
             // panic below stays unreachable for every name the type checker
             // accepted — never `const 0` (the lookup is in lower_import_consts).
             if let Some(id) = lower_import_consts::lower_imported_const(name, |cval| {
-                let (env, struct_env) = &lower_import_consts::module_scope(cval, env, struct_env);
+                let (env, struct_env) = (&HashMap::default(), &HashMap::default());
+                let _scope = FunctionScope::of_constant(cval);
                 lower_expr(cval, ir, env, struct_env, receiver_types, context)
             }) {
                 return id;
@@ -5351,11 +5275,6 @@ pub(super) fn lower_expr_inner(
                     .entry(name.clone())
                     .or_insert((param_types, ret_type.clone()));
             }
-            // `ret_type` only feeds the std-surface signature table above; touch
-            // it in the default build so the destructured binding isn't flagged
-            // unused.
-            #[cfg(not(feature = "std-surface"))]
-            let _ = ret_type;
             // Lower function definition
             let mut fn_ir = IRModule::new();
             #[cfg(feature = "std-surface")]
@@ -5401,10 +5320,9 @@ pub(super) fn lower_expr_inner(
             // a module `let` is refused (E2002), and a const array is read again from
             // `const_array_defs` or `const_dense_defs` in the Ident arm below.
             let mut fn_env: HashMap<String, ValueId> = HashMap::default();
-            // A struct binding map of this function: it has the outer bindings, and additions here
-            // stay here. `mut` is unused without std-surface.
+            // What each name of this function is a value of: nothing of the place around.
             #[allow(unused_mut)]
-            let mut fn_struct_env = struct_env.clone();
+            let mut fn_struct_env: HashMap<String, String> = HashMap::default();
 
             // Create parameters
             let mut param_pairs = Vec::new();
@@ -5503,37 +5421,14 @@ pub(super) fn lower_expr_inner(
                 }
             }
 
-            // Part 1 (generics): expose this fn's params as inferable concrete
-            // types so a generic call `id(p)` over a scalar param monomorphizes.
-            // No-op (no allocation) unless the module declares templates; the
-            // guard restores the prior table when this fn's body finishes lowering.
-            let _arg_types_guard = generic_scope::enter(
-                MONO.with(|c| !c.borrow().templates.is_empty()),
-                params,
-                body,
-                &FN_RETURNS.with(|fr| fr.borrow().clone()),
-            );
-            // Fresh narrow-locals scope (seeded with this fn's narrow params) so a
-            // REASSIGNMENT of a narrow local/param re-masks to its declared width.
-            // Empty (and a no-op) for any fn with no narrow scalars — the keystone
-            // included — so the byte-identity hot path is untouched. Guard restores
-            // the prior map on body-scope exit, so narrow types never leak across fns.
+            // The types that this body is lowered with: none of the place around.
             #[cfg(feature = "std-surface")]
-            let _narrow_guard = enter_narrow_scope(params);
-            // Task #88 facet 4 — record this fn's declared return type so a
-            // `return [ArrayLit]` in the body (at any nesting level) routes to
-            // the std.vec runtime via `lower_return_array_lit`. Guard restores
-            // the parent's type on body-scope exit (nested fns nest cleanly).
-            // No-op for a non-array return type: `lower_return_array_lit` then
-            // returns None and every return lowers byte-identically as before.
-            #[cfg(feature = "std-surface")]
-            let lowering_ret_type = ir
+            let ret_type = &ir
                 .fn_signatures
                 .get(name)
                 .and_then(|(_, declared)| declared.clone())
                 .or_else(|| ret_type.clone());
-            #[cfg(feature = "std-surface")]
-            let _ret_type_guard = enter_ret_type_scope(&lowering_ret_type);
+            let _scope = FunctionScope::of_body(params, body, ret_type.clone());
             // Lower function body.
             //
             // `Return` is unique to fn scope and handled inline.
@@ -6095,7 +5990,7 @@ pub(super) fn lower_expr_inner(
             // keystone), so the clone/restore is a no-op and emitted bytes are
             // byte-for-byte unchanged.
             #[cfg(feature = "std-surface")]
-            let _narrow_block_scope = NarrowLocalsGuard(NARROW_LOCALS.with(|n| n.borrow().clone()));
+            let _narrow_block_scope = Locals::of_block();
             let mut last_id = None;
             for stmt in stmts {
                 if context.failed() {
@@ -6352,7 +6247,7 @@ pub(super) fn lower_expr_inner(
             let mut then_result = then_ir.fresh();
             then_ir.instrs.push(Instr::ConstI64(then_result, 0));
             // Finding 1(b): block-scope narrow-let recordings within each branch
-            // body, mirroring the `Node::Block` arm's `NarrowLocalsGuard`. A narrow
+            // body, mirroring the `Node::Block` arm's `Locals::of_block`. A narrow
             // `let t: u8 = 1` inside a branch records into the fn-wide NARROW_LOCALS
             // map; without restoring on branch exit its entry LEAKS past the `if`,
             // so a later `let t: i64 = x` (or an i64 `t` reassignment) is wrongly
@@ -7765,7 +7660,7 @@ pub(super) fn lower_expr_inner(
             // Empty for a narrow-free loop (the keystone), so it is a no-op and the
             // emitted bytes are byte-for-byte unchanged. `For`/`ForEach` desugar to
             // this `While` arm, so this one guard covers every loop body.
-            let _narrow_while_scope = NarrowLocalsGuard(NARROW_LOCALS.with(|n| n.borrow().clone()));
+            let _narrow_while_scope = Locals::of_block();
             // Two variables with one start value have one id: a carried one gets its own.
             let seed_env = loop_start::separate(cond, body, env, ir, |name, span, ir| {
                 let name = ast::Node::Lit(Literal::Ident(name.to_string()), span);
@@ -8674,8 +8569,7 @@ pub(super) fn lower_expr_inner(
             let mut alloc_ids: Vec<crate::ir::ValueId> = Vec::new();
 
             // A narrow `let` of the body ends with it: restore NARROW_LOCALS on the way out.
-            let _narrow_region_scope =
-                NarrowLocalsGuard(NARROW_LOCALS.with(|n| n.borrow().clone()));
+            let _narrow_region_scope = Locals::of_block();
 
             // Every __mind_alloc call id goes to `alloc_ids`: the runtime track-calls read it.
             let last_id = lower_stmt_seq(

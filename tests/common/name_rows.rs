@@ -114,3 +114,65 @@ pub fn refused(row: &str, main: &str, files: Files, code: &str, said: &str) {
         }
     }
 }
+
+/// `mindc check` accepts the program, and both builds refuse it by name, with no image.
+pub fn stops(row: &str, main: &str, files: Files, code: &str, said: &str) {
+    let dir = write(row, main, files);
+    let check = mindc(&dir, &["check", "--no-fmt"]);
+    assert!(check.status.success(), "{row}: check\n{}", text(&check));
+    for backend in ["mlir", "native"] {
+        let (out, exe) = build(&dir, backend);
+        let log = text(&out);
+        let native = backend == "native" && log.contains("error[backend-native]");
+        let named = native || [code, said].iter().all(|part| log.contains(part));
+        assert!(named && !exe.exists(), "{row}: {backend}\n{log}");
+        assert!(!out.status.success(), "{row}: {backend}\n{log}");
+    }
+}
+
+/// Each program of a table, as [`gives`], [`refused`] and [`stops`] judge it. A section
+/// `=== name | prints 1 2`, `=== name | refused CODE | text` or `=== name | stops CODE | text`
+/// holds one program; a line `--- lib` in it starts the file `lib.mind`.
+pub fn table(rule: &str, text: &str) {
+    let sections: Vec<&str> = text.split("\n=== ").skip(1).collect();
+    assert!(sections.len() > 5, "{rule} has {} programs", sections.len());
+    let judge = |section: &str| {
+        let (head, program) = section.split_once('\n').expect("a head and a program");
+        let mut texts = program.split("\n--- ");
+        let main = texts.next().unwrap_or_default();
+        let files: Vec<_> = texts.filter_map(|text| text.split_once('\n')).collect();
+        let mut parts = head.split(" | ");
+        let row = format!("{rule}_{}", parts.next().unwrap_or_default());
+        let want = parts.next().unwrap_or_default();
+        match (want.split_once(' '), parts.next()) {
+            (Some(("prints", numbers)), None) => gives(&row, main, &files, numbers),
+            (Some(("refused", code)), Some(said)) => refused(&row, main, &files, code, said),
+            (Some(("stops", code)), Some(said)) => stops(&row, main, &files, code, said),
+            _ => panic!("{row}: no answer in {head:?}"),
+        }
+    };
+    let judge = &judge;
+    let faults: Vec<String> = std::thread::scope(|scope| {
+        let runs = sections.chunks(sections.len().div_ceil(4)).map(|part| {
+            scope.spawn(move || {
+                let run = |section: &&str| {
+                    let judged = std::panic::catch_unwind(|| judge(section));
+                    let fault = judged.err()?;
+                    Some(fault.downcast_ref::<String>().cloned().unwrap_or_default())
+                };
+                part.iter().filter_map(run).collect::<Vec<_>>()
+            })
+        });
+        let runs: Vec<_> = runs.collect();
+        runs.into_iter()
+            .flat_map(|run| run.join().expect("rows"))
+            .collect()
+    });
+    assert!(
+        faults.is_empty(),
+        "{} of {} programs of {rule}:\n{}",
+        faults.len(),
+        sections.len(),
+        faults.join("\n")
+    );
+}

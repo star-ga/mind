@@ -223,7 +223,7 @@ fn is_f64(ir: &IRModule, id: ValueId) -> bool {
             name == "__mind_conv_f64"
                 || declared_f64(crate::eval::callees::returns_of(name).as_ref())
         }
-        // Params are recorded by name at fn entry (`enter_narrow_scope`); a
+        // Params are recorded by name at fn entry (`FunctionScope`); a
         // shadowing `let` replaces or removes it, so a stale id is never proven.
         Some(Instr::Param { name, .. }) => declared_f64(
             super::NARROW_LOCALS
