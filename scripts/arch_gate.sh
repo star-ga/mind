@@ -49,6 +49,7 @@ if [ "${1:-}" = "--self-test" ]; then
   add() { sed -i '0,/^pub fn .* -> i64 {$/s//&\n    '"$2"'/' "$1"; }; check() { add "$1" 'if 1 > 2 { return 0; }'; }
   gone() { check "$S"; sed -i '0,/\bevidence_record(/s//'"$1"'(/' "$E"; }; MANY="$(printf 'if a > %d { return 0; } ' $(seq 400))"
   git clone -q --shared --no-hardlinks . "$T/tree" && g checkout -q --detach "$(git rev-parse HEAD)" && g rm -rq . ':!std' ':!scripts' ':!.arch-mind' || exit 1
+  g for-each-ref --format='delete %(refname)' refs/heads | g update-ref --stdin || exit 1  # a run on main has a local main, a pull request has none
   commit "std alone, for speed"; START="$(g rev-parse HEAD)"; g update-ref refs/remotes/origin/main "$START"; release "$START"
   NEW="$(for n in $(seq 20); do printf 'pub fn arch_new_%d(a: i64) -> i64 {\n' "$n"; printf '    if a > %d { return 1; }\n' $(seq "$n"); printf '    a\n}\n'; done)"
   echo "$NEW" > "$N"; planted "a new file with no evidence call (the second look)" 0 "^OK: all .* HEAD^1\.$"
