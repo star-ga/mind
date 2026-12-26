@@ -16,8 +16,6 @@
 import std.arena;
 
 
-const TOML_REC_BYTES: i64 = 176
-
 // The kind numbers, the same as the tv_kind_* functions of std.toml give.
 pub fn toml_tbl_kind() -> i64 {
     4
@@ -69,7 +67,8 @@ pub fn toml_zeroed(n: i64) -> i64 {
 }
 
 pub fn toml_rec_new(kind: i64, depth: i64) -> i64 {
-    let h: i64 = toml_zeroed(TOML_REC_BYTES);
+    // 22 words for each value record.
+    let h: i64 = toml_zeroed(176);
     let _ = toml_put_word(h, 0, kind);
     let _ = toml_put_word(h, 120, depth);
     h

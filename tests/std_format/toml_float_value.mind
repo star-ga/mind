@@ -1,18 +1,29 @@
 import std.string;
 import std.toml;
 
-// The bits of the float of `a = <head><zeros zeros><tail>`.
-fn bits_of(head: String, zeros: i64, tail: String) -> i64 {
-    let mut s: String = string_new();
-    s = string_push_str(s, "a = ");
-    s = string_push_str(s, head);
+// The bytes of `s` to `p + at`; the next free offset.
+fn put(p: i64, at: i64, s: String) -> i64 {
     let mut i: i64 = 0;
-    while i < zeros {
-        s = string_push_byte(s, 48);
+    while i < string_len(s) {
+        __mind_store_i8(p + at + i, string_get_byte(s, i));
         i = i + 1;
     }
-    s = string_push_str(s, tail);
-    let root: i64 = toml_parse(string_addr(s), string_len(s));
+    at + i
+}
+
+// The bits of the float of `a = <head><zeros zeros><tail>`.
+fn bits_of(head: String, zeros: i64, tail: String) -> i64 {
+    let p: i64 = __mind_alloc(2048);
+    let mut n: i64 = put(p, 0, "a = ");
+    n = put(p, n, head);
+    let mut i: i64 = 0;
+    while i < zeros {
+        __mind_store_i8(p + n, 48);
+        n = n + 1;
+        i = i + 1;
+    }
+    n = put(p, n, tail);
+    let root: i64 = toml_parse(p, n);
     __mind_f64_to_bits(tv_float_value(toml_get(root, string_addr("a"), 1)))
 }
 

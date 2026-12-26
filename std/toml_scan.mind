@@ -133,6 +133,57 @@ pub fn toml_line_end(t: i64) -> i64 {
     toml_fail(t, 6)
 }
 
+// The offset of the first byte sequence that is not UTF-8 by RFC 3629, or -1.
+// It reads the bytes as they are: no text record is made of them.
+fn toml_utf8_bad(buf: i64, len: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < len {
+        let b: i64 = __mind_load_i8(buf + i) & 255;
+        let mut wide: i64 = 1;
+        let mut low: i64 = 128;
+        let mut high: i64 = 191;
+        if b >= 128 {
+            if b < 194 || b > 244 {
+                return i;
+            }
+            wide = 2;
+            if b >= 224 {
+                wide = 3;
+            }
+            if b >= 240 {
+                wide = 4;
+            }
+            if b == 224 {
+                low = 160;
+            }
+            if b == 237 {
+                high = 159;
+            }
+            if b == 240 {
+                low = 144;
+            }
+            if b == 244 {
+                high = 143;
+            }
+        }
+        if i > len - wide {
+            return i;
+        }
+        let mut k: i64 = 1;
+        while k < wide {
+            let c: i64 = __mind_load_i8(buf + i + k) & 255;
+            if c < low || c > high {
+                return i;
+            }
+            low = 128;
+            high = 191;
+            k = k + 1;
+        }
+        i = i + wide;
+    }
+    0 - 1
+}
+
 // The document must be UTF-8 (RFC 3629); a BOM at its start is skipped.
 pub fn toml_start(t: i64) -> i64 {
     let buf: i64 = toml_get_word(t, 0);
@@ -140,10 +191,9 @@ pub fn toml_start(t: i64) -> i64 {
     if len < 0 {
         return toml_fail(t, 1);
     }
-    let text: String = String { addr: buf, len: len, cap: len };
-    let bad: i64 = string_validate_utf8(text);
-    if bad != 0 {
-        return toml_fail_at(t, 1, 0 - bad - 1);
+    let bad: i64 = toml_utf8_bad(buf, len);
+    if bad >= 0 {
+        return toml_fail_at(t, 1, bad);
     }
     if toml_peek(t, 0) == 239 && toml_peek(t, 1) == 187 && toml_peek(t, 2) == 191 {
         let _ = toml_adv(t, 3);

@@ -14,10 +14,8 @@ import std.toml_scan;
 import std.toml_string;
 import std.toml_number;
 
-const TOML_DEPTH_CAP: i64 = 512
-
 pub fn toml_depth_cap() -> i64 {
-    TOML_DEPTH_CAP
+    512
 }
 
 fn toml_kind_of(v: i64) -> i64 {
@@ -35,7 +33,7 @@ fn toml_depth_of(v: i64) -> i64 {
 // A new array or table below `v`, or 0 after the error `code`.
 fn toml_below(t: i64, v: i64, kind: i64, marks: i64, code: i64) -> i64 {
     let depth: i64 = toml_depth_of(v) + 1;
-    if depth > TOML_DEPTH_CAP {
+    if depth > toml_depth_cap() {
         let _ = toml_fail(t, code);
         return 0;
     }
@@ -218,7 +216,7 @@ pub fn toml_value(t: i64, depth: i64) -> i64 {
         return toml_scalar(0, 0, s, depth);
     }
     if c == 91 || c == 123 {
-        if depth > TOML_DEPTH_CAP {
+        if depth > toml_depth_cap() {
             let _ = toml_fail(t, 23);
             return 0;
         }
