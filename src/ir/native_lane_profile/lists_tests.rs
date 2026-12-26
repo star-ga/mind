@@ -92,3 +92,25 @@ fn a_list_of_other_elements_keeps_the_key_of_a_generic_type() {
         assert_eq!(verdict(&source), Err("lane.type.generic"), "{ty}");
     }
 }
+
+#[test]
+fn a_function_with_no_result_may_end_with_any_statement() {
+    for text in [
+        "v.pop();",
+        "v[0] = 1;",
+        "__mind_store_i64(8, 1);",
+        "main();",
+        "if v.len() > 1 { v.pop(); f(v); }",
+        "if v.len() > 1 { f(v); } else { v.push(1); }",
+        "for i in 0..2 { v[i] = i; }",
+    ] {
+        let source = format!(
+            "fn f(v: array<i64>) {{ {text} }}\nfn main() -> i64 {{ f([1, 2]); return 0; }}"
+        );
+        assert_eq!(verdict(&source), Ok(()), "{text}");
+        let read = source.replace("f([1, 2]); return 0;", "return f([1, 2]);");
+        let ast = crate::parser::parse(&read).expect(text);
+        let got = profile_lane_admits_source(&ast, true).map_err(|r| r.construct);
+        assert_eq!(got, Err("lane.type.mismatch"), "{text}");
+    }
+}

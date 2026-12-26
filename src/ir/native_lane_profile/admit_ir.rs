@@ -131,7 +131,14 @@ impl Ir<'_> {
                             (false, false) => Ok(Ty::Never),
                         }
                     };
-                    put(env, *dst, merged(then_result, else_result)?)?;
+                    // As in the source walk: an `if` with no value in one branch has none.
+                    let none = |vars: &Values, id: &ValueId| vars.get(id) == Some(&Ty::Unit);
+                    let value = if none(&a, then_result) || none(&b, else_result) {
+                        Ty::Unit
+                    } else {
+                        merged(then_result, else_result)?
+                    };
+                    put(env, *dst, value)?;
                     for (id, left, right) in merges {
                         put(env, *id, merged(left, right)?)?;
                     }

@@ -223,6 +223,11 @@ pub fn parse_index_assign_or_expr(toks: Vec, pos: i64, buf: i64) -> ParseResult 
             }
             return pr_new(after_rhs, ia);
         }
+        if is_compound_assign_op(tok_kind(toks, after_pf)) * index_plain(ast_child1(target)) == 1 {
+            if tok_kind(toks, after_pf + 1) == tk_eq() {
+                return parse_index_compound(toks, after_pf, buf, target);
+            }
+        }
     }
     // Not an index-assign: continue as an expression statement from the
     // postfix node (mirrors parse_stmt's expression tail).
@@ -239,6 +244,37 @@ pub fn parse_index_assign_or_expr(toks: Vec, pos: i64, buf: i64) -> ParseResult 
         return pr_new(after_e + 1, pr_node(e));
     }
     e
+}
+
+// `BASE[IDX] OP= VALUE ;` with the operator at token `at`: `BASE[IDX] = BASE[IDX] OP VALUE`. The
+// place is read two times, so only an index of names and numbers is taken (index_plain).
+pub fn parse_index_compound(toks: Vec, at: i64, buf: i64, target: i64) -> ParseResult {
+    let lo: i64 = ast_span_lo(target);
+    let base: i64 = ast_child0(target);
+    let rhs: ParseResult = parse_expr(toks, at + 2, buf);
+    let hi: i64 = ast_span_hi(pr_node(rhs));
+    let old: i64 = ast_new_index(lo, ast_span_hi(target), base, ast_child1(target));
+    let value: i64 = ast_new_binop(lo, hi, old, pr_node(rhs), tk_to_op(tok_kind(toks, at)));
+    let store: i64 = ast_new_index_assign(lo, hi, base, ast_child1(target), value);
+    if ast_kind(base) != ast_ident() {
+        return pr_new(pr_pos(rhs), ast_new_leaf(ast_unsupported(), lo, hi));
+    }
+    if tok_kind(toks, pr_pos(rhs)) == tk_semi() {
+        return pr_new(pr_pos(rhs) + 1, store);
+    }
+    pr_new(pr_pos(rhs), store)
+}
+
+// 1 when an index is made of names, numbers and operators only: a second read runs no code.
+pub fn index_plain(node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_binop() {
+        return index_plain(ast_child0(node)) * index_plain(ast_child1(node));
+    }
+    if (k - ast_ident()) * (k - ast_int_lit()) == 0 {
+        return 1;
+    }
+    0
 }
 
 // `NAME = VALUE ;` assignment statement. `pos` is the name ident; `pos+1` is the
