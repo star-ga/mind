@@ -17,6 +17,7 @@ use crate::eval::closures::node_children_ref;
 use crate::parser::forms::Forms;
 use crate::type_checker::nerve_walk::for_each_child;
 
+mod brace_end;
 pub(crate) mod const_runs;
 mod decls;
 mod names;

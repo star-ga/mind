@@ -43,7 +43,10 @@ pub(super) fn bools(module: &Module) -> BTreeSet<(usize, usize)> {
 }
 
 /// The number of the integer expression `expr`, where `read` knows the names.
-fn number(expr: &Node, read: &dyn Fn(&str, Span) -> Option<i64>) -> Option<i64> {
+pub(in super::super) fn number(
+    expr: &Node,
+    read: &dyn Fn(&str, Span) -> Option<i64>,
+) -> Option<i64> {
     let of = |node: &Node| number(node, read);
     match expr {
         Node::Lit(Literal::Ident(name), span) => read(name, *span),
@@ -210,8 +213,8 @@ impl Decls {
     /// The number of `expr` when it is made of literals and of constants with a number.
     pub(in super::super) fn constant(&self, expr: &Node, env: &Env) -> Option<i64> {
         number(expr, &|name, _span| {
-            if env.contains_key(name) {
-                return None;
+            if let Some(bound) = env.get(name) {
+                return self.fixed.get(&bound.site?.0).copied();
             }
             #[cfg(feature = "cross-module-imports")]
             if self.qualifiers.contains_key(&(_span.start(), _span.end()))

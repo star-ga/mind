@@ -14,7 +14,12 @@ use super::super::slots::Contradicted;
 
 impl Decls {
     /// The scope after the bindings of `init`; `None` when a statement of it leaves the list.
-    fn scope_after(&self, init: &[Node], env: &Env, depth: usize) -> Option<Env> {
+    pub(in super::super) fn scope_after(
+        &self,
+        init: &[Node],
+        env: &Env,
+        depth: usize,
+    ) -> Option<Env> {
         // A binding of this list has the fact every recorded store into it
         // leaves it (`Decls::local_fact`).
         let mut env = env.clone();

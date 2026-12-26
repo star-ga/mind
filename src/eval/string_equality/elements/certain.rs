@@ -273,6 +273,7 @@ impl Decls {
     /// declared record type: refuse a record of another layout that the name gets there when a
     /// line that runs next reads a field of it wrongly.
     pub(in super::super) fn judge_reads(&self, stmts: &[Node], at: usize, env: &Env) {
+        self.one_type(&stmts[at], env);
         let lines = (&stmts[..at], &stmts[at + 1..]);
         match &stmts[at] {
             Node::Let {

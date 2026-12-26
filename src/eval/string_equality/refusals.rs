@@ -8,6 +8,7 @@
 use super::borders::{is_struct, named};
 use super::facts::Fact;
 use super::forms;
+use super::kinds::two_kinds;
 use super::{Refused, RefusedKind};
 use crate::ast::BinOp;
 
@@ -299,6 +300,9 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
         }
         RefusedKind::Place(false) if refused.what.ends_with(PRINTED) => {
             "declare the list or the map with `string` elements"
+        }
+        RefusedKind::Place(false) if two_kinds::help(&refused.what).is_some() => {
+            two_kinds::help(&refused.what).unwrap_or_default()
         }
         RefusedKind::Place(false) | RefusedKind::Index(false) => {
             "read the value that this place needs: a field, an element, or a `match`"

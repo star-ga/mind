@@ -37,6 +37,7 @@ mod infinite_float;
 pub(crate) mod intrinsic_call_arity;
 pub(crate) mod local_qualifier;
 mod lost_change;
+mod match_arms;
 mod near_attribute;
 mod near_names;
 #[cfg(feature = "std-surface")]
@@ -1698,7 +1699,7 @@ fn infer_expr_inner(node: &Node, env: &TypeEnv) -> Result<(ValueType, AstSpan), 
         // The result type is unified across all arms. Pattern type
         // compatibility is checked conservatively (literal patterns vs.
         // scrutinee scalar class). Exhaustiveness is ENFORCED as a blocking
-        // error for a match on a known enum type (see check_match_exhaustiveness
+        // error for a match on a known enum type (see match_arms
         // below); integer-tag / literal matches are not flagged.
         Node::Match {
             scrutinee,
@@ -1711,8 +1712,8 @@ fn infer_expr_inner(node: &Node, env: &TypeEnv) -> Result<(ValueType, AstSpan), 
             // a later guard/body inference error can never abort the arm loop
             // before it runs (which would silently drop the load-bearing
             // non-exhaustive diagnostic — drift #131). A guarded arm never counts
-            // toward exhaustiveness; see `check_match_exhaustiveness`.
-            check_match_exhaustiveness(arms)?;
+            // toward exhaustiveness; see `match_arms`.
+            match_arms::check(arms, *span)?;
             let mut result_ty: Option<ValueType> = None;
             for arm in arms {
                 match &arm.pattern {
@@ -1749,7 +1750,7 @@ fn infer_expr_inner(node: &Node, env: &TypeEnv) -> Result<(ValueType, AstSpan), 
                     // cross-arm class mismatch surfaces. Fall back to the scrutinee
                     // type when the enum/variant/payload is unresolvable (imported
                     // enum, Named payload, arity mismatch) — same defer discipline
-                    // as `check_match_exhaustiveness`.
+                    // as `match_arms`.
                     let payloads =
                         split_enum_variant_path(path).and_then(|(e, v)| variant_payload_of(&e, &v));
                     for (i, sub) in args.iter().enumerate() {
@@ -3477,93 +3478,6 @@ impl Drop for EnumVariantsGuard {
         ENUM_VARIANTS.with(|cell| *cell.borrow_mut() = self.prev.take());
         ENUM_PAYLOADS.with(|cell| *cell.borrow_mut() = self.prev_payloads.take());
     }
-}
-
-/// Check a `match`'s arms for exhaustiveness over a sum/enum type.
-///
-/// Returns `Err` only when the match is provably non-exhaustive on an enum:
-///   * no arm is a catch-all (`_` wildcard or a bare `Ident` binding), AND
-///   * every non-catch-all arm is an `EnumVariant` of a SINGLE known enum, AND
-///   * the covered variants are a strict subset of that enum's full variant set.
-///
-/// Anything outside that shape is accepted (returns `Ok`): integer / float /
-/// bool / string literal matches (which can't be exhaustive without a wildcard
-/// and legitimately rely on a `_` arm — and main.mind's 51 tag-matches are all
-/// of this kind), matches mixing variants of different enums, matches whose
-/// enum isn't in the registry, and matches that already include a catch-all.
-/// This keeps the check sound and false-positive-free on the existing corpus.
-fn check_match_exhaustiveness(arms: &[crate::ast::MatchArm]) -> Result<(), TypeErrSpan> {
-    use crate::ast::Pattern;
-    // An UNGUARDED wildcard or bare-ident arm makes any match exhaustive. A
-    // GUARDED irrefutable arm (`_ if g`, `x if g`) does NOT: its guard can fail,
-    // leaving the value uncovered (the Rust rule; pattern-guards W1.5a / drift
-    // #131). So a guarded arm never satisfies exhaustiveness.
-    let has_catch_all = arms
-        .iter()
-        .any(|a| a.guard.is_none() && matches!(a.pattern, Pattern::Wildcard | Pattern::Ident(_)));
-    if has_catch_all {
-        return Ok(());
-    }
-    // Collect the enum name + covered variants from the EnumVariant arms. If
-    // any arm is not an EnumVariant (e.g. a literal), this is not a pure-enum
-    // match and exhaustiveness is not enforced here.
-    let mut enum_name: Option<String> = None;
-    let mut covered: BTreeSet<String> = BTreeSet::new();
-    let mut last_span = AstSpan::new(0, 0);
-    for arm in arms {
-        last_span = arm.span;
-        match &arm.pattern {
-            Pattern::EnumVariant { path, .. } => {
-                let Some((e, v)) = split_enum_variant_path(path) else {
-                    return Ok(());
-                };
-                match &enum_name {
-                    None => enum_name = Some(e),
-                    // Variants of two different enums in one match -> not a
-                    // single-enum exhaustiveness question; defer.
-                    Some(existing) if *existing != e => return Ok(()),
-                    _ => {}
-                }
-                // A GUARDED variant arm does NOT cover its variant — the guard
-                // can fail, leaving that variant unmatched (drift #131). Only an
-                // unguarded variant arm marks the variant covered.
-                if arm.guard.is_none() {
-                    covered.insert(v);
-                }
-            }
-            // Any non-enum, non-catch-all pattern (a literal) -> not enforced.
-            _ => return Ok(()),
-        }
-    }
-    let Some(enum_name) = enum_name else {
-        // No arms at all, or no enum arms — nothing to check.
-        return Ok(());
-    };
-    // Only enforce when the enum is actually declared (registry hit); an
-    // unknown enum name means we can't know the full variant set, so defer.
-    let Some(all_variants) = enum_variants_of(&enum_name) else {
-        return Ok(());
-    };
-    let missing: Vec<String> = all_variants
-        .iter()
-        .filter(|v| !covered.contains(*v))
-        .cloned()
-        .collect();
-    if missing.is_empty() {
-        return Ok(());
-    }
-    Err(TypeErrSpan {
-        msg: format!(
-            "non-exhaustive `match` on enum `{enum_name}`: missing variant(s) {}; \
-             add the missing arm(s) or a wildcard `_` arm",
-            missing
-                .iter()
-                .map(|v| format!("`{enum_name}::{v}`"))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-        span: last_span,
-    })
 }
 
 /// Validate an intra-module call against a captured `IntraFnSig`: enforce

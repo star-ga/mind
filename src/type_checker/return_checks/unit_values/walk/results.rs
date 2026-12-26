@@ -37,6 +37,11 @@ impl<'a, 'f> Walk<'a, 'f> {
         end == End::Never && walk.returns == (false, false, false) && !def.body.iter().any(tries)
     }
 
+    /// How the body of `def` ends.
+    pub(in super::super) fn end_of(facts: &'f Facts<'a>, def: &'a FnDefData) -> End {
+        Walk::new(facts).body(&def.params, def.ret_type.as_ref(), &def.body)
+    }
+
     /// Does `def`, which has no result type, give a value on one way and none on another one?
     pub(in super::super) fn gives_on_some_way(facts: &'f Facts<'a>, def: &'a FnDefData) -> bool {
         let mut walk = Walk::new(facts);
