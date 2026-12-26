@@ -65,4 +65,5 @@ macro_rules! rules {
 
 rules!(
     sign_of_a_constant,
+    sum_of_two_widths,
 );

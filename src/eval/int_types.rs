@@ -32,6 +32,7 @@ mod cut_numbers;
 pub(crate) mod decls;
 mod doubt;
 mod evaluator;
+mod enum_number;
 mod float_neg;
 pub(crate) mod float_payload;
 mod floats;

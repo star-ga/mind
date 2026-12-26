@@ -17,3 +17,15 @@ sign_of_a_constant	largest_u64_by_its_digits	1 0	const TOP = 1844674407370955161
 sign_of_a_constant	local_hides_the_constant	2	fn five() -> u64 { return 5; }\nconst none = -1;\nfn main() -> i64 { let u: u64 = five(); let none: u64 = 5; if u == none { print(2); } else { print(1); } return 0; }
 sign_of_a_constant	bits_of_a_mask	5	fn five() -> u64 { return 5; }\nconst MASK = ~0;\nfn main() -> i64 { let u: u64 = five(); print(u & MASK); return 0; }
 sign_of_a_constant	width_of_its_parts	1 -56	fn five() -> u64 { return 5; }\nconst A: i8 = 100;\nconst B = A + A;\nfn main() -> i64 { let u: u64 = five(); print(u > B); print(B); return 0; }
+sum_of_two_widths	payload_and_call	1200	enum E {\nA(u8),\nB,\n}\nfn big() -> i64 {\nreturn 1000;\n}\nfn main() -> i64 {\nlet e: E = E::A(200);\nmatch e {\nE::A(v) => {\nprint(v + big());\n}\nE::B => {}\n}\nreturn 0;\n}
+sum_of_two_widths	tuple_part_and_field	1200 5	struct S {\nbig: i64,\n}\nfn main() -> i64 {\nlet s: S = S { big: 1000 };\nlet p: (u8, i64) = (200, 5);\nlet (a, b) = p;\nprint(a + s.big);\nprint(b);\nreturn 0;\n}
+sum_of_two_widths	payload_and_length	129	enum E {\nA(i8),\nB,\n}\nfn main() -> i64 {\nlet xs: array<i64> = [5, 6, 7];\nlet e: E = E::A(126);\nmatch e {\nE::A(v) => {\nprint(v + xs.len());\n}\nE::B => {}\n}\nreturn 0;\n}
+sum_of_two_widths	field_of_an_element	1200	struct Item {\nx: u8,\n}\nfn big() -> i64 {\nreturn 1000;\n}\nfn main() -> i64 {\nlet items: array<Item> = [Item { x: 200 }];\nprint(items[0].x + big());\nreturn 0;\n}
+sum_of_two_widths	length_first	129	enum E { A(i8), B }\nfn main() -> i64 { let xs: array<i64> = [5, 6, 7]; let e: E = E::A(126); match e { E::A(v) => { print(xs.len() + v); } E::B => {} } return 0; }
+sum_of_two_widths	field_beside_an_element	1200	struct P { w: i64 }\nstruct I { x: u8 }\nfn main() -> i64 { let p = P { w: 1000 }; let a: array<I> = [I { x: 200 }]; print(a[0].x + p.w); return 0; }
+sum_of_two_widths	product_with_a_call	200000	fn big() -> i64 { return 1000; }\nstruct I { x: u8 }\nfn main() -> i64 { let a: array<I> = [I { x: 200 }]; print(a[0].x * big()); return 0; }
+sum_of_two_widths	difference_of_a_call	800	fn big() -> i64 { return 1000; }\nenum E { A(u8), B }\nfn main() -> i64 { let e: E = E::A(200); match e { E::A(v) => { print(big() - v); } E::B => {} } return 0; }
+sum_of_two_widths	two_narrow_sides_wrap	144 144	enum E { A(u8), B }\nfn two() -> u8 { return 200; }\nfn main() -> i64 { let e: E = E::A(200); match e { E::A(v) => { print(v + two()); let t: (u8, u8) = (200, 1); print(t.0 + v); } E::B => {} } return 0; }
+sum_of_two_widths	literal_keeps_the_narrow_type	44	enum E { A(u8), B }\nfn main() -> i64 { let e: E = E::A(200); match e { E::A(v) => { print(v + 100); } E::B => {} } return 0; }
+sum_of_two_widths	block_value	1200	struct I { x: u8 }\nfn big() -> i64 { return 1000; }\nfn main() -> i64 { let a: array<I> = [I { x: 200 }]; print(a[0].x + { let k: i64 = big(); k }); return 0; }
+sum_of_two_widths	result_of_a_match	1200	struct I { x: u8 }\nfn big() -> i64 { return 1000; }\nfn main() -> i64 { let a: array<I> = [I { x: 200 }]; let c: i64 = big(); print(a[0].x + match c { 1 => 2, n => n, }); return 0; }

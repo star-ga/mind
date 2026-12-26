@@ -2732,12 +2732,13 @@ fn infer_narrow_arith_ty(
     if !MODULE_HAS_NARROW_SURFACE.with(|f| f.get()) {
         return NarrowLat::Neutral;
     }
-    // A declared type maps to `Narrow` (8/16-bit) or, for a non-narrow named
-    // scalar, the caller-chosen `nonnarrow` value (`Wide` forces widening;
-    // `Neutral` preserves the historical non-forcing behaviour).
+    // A declared type maps to `Narrow` (8/16-bit) or to `Wide`; `nonnarrow` is
+    // the answer for a leaf whose type is not known here (`Neutral`: the typer
+    // writes the type of each such leaf beside a narrow one, `int_types::ops`).
     let classify = |t: Option<TypeAnn>, nonnarrow: NarrowLat| match t {
         Some(ty) if is_named_narrow_sig_ty(&ty) => NarrowLat::Narrow(ty),
-        _ => nonnarrow,
+        Some(_) => NarrowLat::Wide,
+        None => nonnarrow,
     };
     match node {
         // A NARROW local ⇒ `Narrow`; any other (i64/i32/...) variable ⇒ `Wide`
@@ -2773,9 +2774,8 @@ fn infer_narrow_arith_ty(
         // (the explicit widen forces the arithmetic wide — part of the #329 fix).
         ast::Node::As { ty, .. } => classify(Some(ty.clone()), NarrowLat::Wide),
         // Finding 2 leaves (CALL `-> u8` / narrow FIELD / narrow `array<u8>`
-        // element) ⇒ `Narrow`; a non-narrow/unknown one keeps the historical
-        // non-forcing `Neutral` (bounds this change's blast radius to the var /
-        // cast leaves that caused the divergence).
+        // element) ⇒ `Narrow`; one with another declared type ⇒ `Wide`, like a
+        // variable; one of an unknown type ⇒ `Neutral`.
         ast::Node::Call { callee, span, .. } => {
             classify(super::callees::returns(callee, *span), NarrowLat::Neutral)
         }
