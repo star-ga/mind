@@ -12,10 +12,40 @@ import std.string;
 import std.toml_value;
 
 pub fn toml_reader(buf: i64, len: i64) -> i64 {
-    let t: i64 = toml_zeroed(80);
+    let t: i64 = toml_zeroed(104);
     let _ = toml_put_word(t, 0, buf);
     let _ = toml_put_word(t, 8, len);
+    let _ = toml_limits(t, 9223372036854775807, 9223372036854775807);
     t
+}
+
+// The limits of a caller, words 88 and 96: the most arrays and inline tables
+// one in the other, and the most parts of one key. Word 80 counts the former.
+pub fn toml_limits(t: i64, nest: i64, parts: i64) -> i64 {
+    let _ = toml_put_word(t, 88, nest);
+    toml_put_word(t, 96, parts)
+}
+
+// One array or inline table more. 0 when the caller takes no further one.
+pub fn toml_nest_in(t: i64) -> i64 {
+    let open: i64 = toml_get_word(t, 80);
+    if open >= toml_get_word(t, 88) {
+        return 0;
+    }
+    let _ = toml_put_word(t, 80, open + 1);
+    1
+}
+
+pub fn toml_nest_out(t: i64) -> i64 {
+    toml_put_word(t, 80, toml_get_word(t, 80) - 1)
+}
+
+// 1 when a key that had `dots` points has more parts than the caller takes.
+pub fn toml_too_many_parts(t: i64, dots: i64) -> i64 {
+    if dots >= toml_get_word(t, 96) {
+        return 1;
+    }
+    0
 }
 
 // The line (from 1) of the byte `pos`. Words 56, 64 and 72 keep the byte of the
@@ -322,5 +352,11 @@ fn toml_reason_shape(code: i64) -> String {
     if code == 23 {
         return "a value is nested too deep";
     }
-    "a key has too many parts"
+    if code == 24 {
+        return "a key has too many parts";
+    }
+    if code == 25 {
+        return "more arrays and inline tables one in the other than the caller takes";
+    }
+    "a key has more parts than the caller takes"
 }

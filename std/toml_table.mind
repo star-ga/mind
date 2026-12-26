@@ -124,6 +124,9 @@ fn toml_pair(t: i64, v: i64) -> i64 {
         if toml_at(t) == 46 {
             let _ = toml_adv(t, 1);
             dots = dots + 1;
+            if toml_too_many_parts(t, dots) == 1 {
+                return toml_fail(t, 26);
+            }
             here = toml_enter(t, here, key, 1, at);
             if here == 0 {
                 return 0 - 1;
@@ -244,10 +247,18 @@ fn toml_value_here(t: i64, depth: i64) -> i64 {
             let _ = toml_fail(t, 23);
             return 0;
         }
-        if c == 91 {
-            return toml_array(t, depth);
+        if toml_nest_in(t) == 0 {
+            let _ = toml_fail(t, 25);
+            return 0;
         }
-        return toml_inline(t, depth);
+        let mut v: i64 = 0;
+        if c == 91 {
+            v = toml_array(t, depth);
+        } else {
+            v = toml_inline(t, depth);
+        }
+        let _ = toml_nest_out(t);
+        return v;
     }
     if toml_is_word(t, "true") == 1 {
         let _ = toml_adv(t, 4);
@@ -319,8 +330,14 @@ fn toml_header(t: i64, root: i64) -> i64 {
     let mut here: i64 = root;
     let mut key: i64 = toml_key_part(t);
     let _ = toml_ws(t);
+    let mut dots: i64 = 0;
     while key != 0 && toml_at(t) == 46 {
         let _ = toml_adv(t, 1);
+        dots = dots + 1;
+        if toml_too_many_parts(t, dots) == 1 {
+            let _ = toml_fail(t, 26);
+            return 0;
+        }
         here = toml_enter(t, here, key, 0, start);
         if here == 0 {
             return 0;

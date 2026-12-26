@@ -171,6 +171,17 @@ pub fn tv_place(h: i64, word: i64) -> i64 {
     __mind_load_i64(h + 176 + std_bounds_index(word, 4) * 8)
 }
 
+// 1 for an array that `[[headers]]` made, 0 for any other value.
+pub fn tv_arr_of_tables(h: i64) -> i64 {
+    if tv_kind(h) != tv_kind_arr() {
+        return 0;
+    }
+    if __mind_load_i64(h + 112) == toml_aot() {
+        return 1;
+    }
+    0
+}
+
 // --- floats ---
 
 // 0 finite, 1 infinity, 2 not a number. A value that is no float stops the
@@ -269,8 +280,9 @@ fn toml_put_place(r: i64, buf: i64, pos: i64) -> i64 {
 
 // Read `buf_len` bytes into the empty table `root`. Returns the answer record:
 // root or 0, error code, byte position, line, column.
-fn toml_answer(buf: i64, buf_len: i64, root: i64) -> i64 {
+fn toml_answer(buf: i64, buf_len: i64, root: i64, nest: i64, parts: i64) -> i64 {
     let t: i64 = toml_reader(buf, buf_len);
+    let _ = toml_limits(t, nest, parts);
     let r: i64 = toml_zeroed(40);
     if toml_document(t, root) == 0 {
         __mind_store_i64(r + 0, root);
@@ -283,7 +295,14 @@ fn toml_answer(buf: i64, buf_len: i64, root: i64) -> i64 {
 
 // toml_read -- parse a document and keep the answer.
 pub fn toml_read(buf: i64, buf_len: i64) -> i64 {
-    toml_answer(buf, buf_len, tv_make_tbl())
+    toml_answer(buf, buf_len, tv_make_tbl(), 9223372036854775807, 9223372036854775807)
+}
+
+// toml_read_within -- toml_read that also refuses a document with more than
+// `nest` arrays and inline tables one in the other (code 25) or a key of more
+// than `parts` parts (code 26).
+pub fn toml_read_within(buf: i64, buf_len: i64, nest: i64, parts: i64) -> i64 {
+    toml_answer(buf, buf_len, tv_make_tbl(), nest, parts)
 }
 
 // The root table, or 0 for a refused document.
@@ -314,7 +333,7 @@ pub fn toml_err_reason(r: i64) -> i64 {
 // `buf` is the i64 base address of UTF-8 bytes; `buf_len` is the byte count.
 // Returns the i64 handle of the root table, or 0 when the document is refused.
 pub fn toml_parse(buf: i64, buf_len: i64) -> i64 {
-    let r: i64 = toml_answer(buf, buf_len, tv_make_tbl());
+    let r: i64 = toml_answer(buf, buf_len, tv_make_tbl(), 9223372036854775807, 9223372036854775807);
     toml_root(r)
 }
 
