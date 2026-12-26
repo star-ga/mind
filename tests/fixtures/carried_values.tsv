@@ -68,3 +68,132 @@ later_payload_of_a_none	i64_later	-1	fn f(c: i64) -> i64 { let mut o = None; if 
 later_payload_of_a_none	text_later	2	import std.string;\nfn f(c: i64) -> i64 { let mut o = None; if c > 0 { o = Some("ab"); } return match o { Some(v) => string_len(v), None => 9, }; }\nfn main() -> i64 { print(f(1)); return 0; }
 later_payload_of_a_none	second_name	9223372036854775807	fn f(u: u64) -> u64 { let o = None; let mut p = o; p = Some(u); return match p { Some(v) => v / 2, None => 9, }; }\nfn main() -> i64 { print(f(18446744073709551615)); return 0; }
 later_payload_of_a_none	err_later	9223372036854775807	fn g(u: u64) -> Option<u64> { return Some(u); }\nfn f(u: u64) -> u64 { let mut o = None; o = g(u); return match o { Some(v) => v / 2, None => 9, }; }\nfn main() -> i64 { print(f(18446744073709551615)); return 0; }
+one_type_on_each_way	float_int_if	E2001	fn f(c: i64) -> i64 { let x = if c > 0 { 1.5 } else { 2 }; return x as i64; }\nfn main() -> i64 { print(f(1)); print(f(0)); return 0; }
+one_type_on_each_way	float_int_if_ret	E2001	fn f(c: i64, d: f64, k: i64) -> i64 { let x: i64 = if c > 0 { d } else { k }; return x; }\nfn main() -> i64 { print(f(1, 1.5, 4)); return 0; }
+one_type_on_each_way	int_float_store	E2001	fn f(c: i64) -> i64 { let mut x = 3; if c > 0 { x = 2.5; } return x as i64; }\nfn main() -> i64 { print(f(1)); print(f(0)); return 0; }
+one_type_on_each_way	float_int_var_if	E2001	fn f(c: i64, d: f64, k: i64) -> i64 { let x = if c > 0 { d } else { k }; return x as i64; }\nfn main() -> i64 { print(f(1, 1.5, 4)); print(f(0, 1.5, 4)); return 0; }
+one_type_on_each_way	float_int_block	E2001	fn f(c: i64) -> i64 { let mut x = 1; if c > 0 { x = 2.5; } return x; }\nfn main() -> i64 { print(f(1)); return 0; }
+one_type_on_each_way	float_int_ret_lit	E2001	fn f(c: i64) -> f64 { return if c > 0 { 1.5 } else { 4 }; }\nfn main() -> i64 { print((f(0) * 10.0) as i64); return 0; }
+one_type_on_each_way	bool_int_if	E2001	fn f(c: i64) -> i64 { let x = if c > 0 { true } else { 7 }; return x as i64; }\nfn main() -> i64 { print(f(1)); print(f(0)); return 0; }
+one_type_on_each_way	text_int_if	E2001	fn f(c: i64) -> i64 { let x = if c > 0 { "ab" } else { 7 }; return x as i64; }\nfn main() -> i64 { print(f(1)); return 0; }
+one_type_on_each_way	wide_if_u64_i64	E2001	fn f(c: i64, a: u64, b: i64) -> i64 { let x = if c > 0 { a } else { b }; return (x / 2) as i64; }\nfn main() -> i64 { print(f(0, 1, -5)); return 0; }
+one_type_on_each_way	float_int_loop	E2001	fn f(c: i64) -> i64 { let mut x = 1; for i in 0..c { x = 2.5; } return x as i64; }\nfn main() -> i64 { print(f(1)); return 0; }
+one_type_on_each_way	float_int_arg	E2001	fn g(d: f64) -> i64 { return (d * 10.0) as i64; }\nfn f(c: i64, k: i64) -> i64 { return g(if c > 0 { 1.5 } else { k }); }\nfn main() -> i64 { print(f(0, 4)); return 0; }
+one_type_on_each_way	float_int_ret	E2001	fn f(c: i64, k: i64) -> f64 { return if c > 0 { 1.5 } else { k }; }\nfn main() -> i64 { print((f(0, 4) * 10.0) as i64); return 0; }
+one_type_on_each_way	float_tuple	E2001	fn f(c: i64) -> (i64, i64) { return (1.5, 2); }\nfn main() -> i64 { print(f(1).0); return 0; }
+one_type_on_each_way	nested_if	E2001	fn f(c: i64) -> i64 { let x = if c > 0 { if c > 5 { 1.5 } else { 2 } } else { 3.0 }; return x as i64; }\nfn main() -> i64 { print(f(3)); return 0; }
+one_type_on_each_way	match_var	E2001	fn f(c: i64, d: f64) -> i64 { let k: i64 = 4; let x = match c { 1 => d, _ => k, }; return x as i64; }\nfn main() -> i64 { print(f(3, 1.5)); return 0; }
+one_type_on_each_way	float_int_match	match::arm_mismatch	fn f(c: i64) -> i64 { let x = match c { 1 => 1.5, _ => 2, }; return x as i64; }\nfn main() -> i64 { print(f(1)); print(f(0)); return 0; }
+one_type_on_each_way	int_match_float	match::arm_mismatch	fn f(c: i64) -> i64 { return match c { 1 => 1.5, _ => 4, }; }\nfn main() -> i64 { print(f(1)); return 0; }
+one_type_on_each_way	int_float_ret_lit	E2001	fn f(c: i64) -> i64 { return if c > 0 { 1.5 } else { 4 }; }\nfn main() -> i64 { print(f(1)); return 0; }
+one_type_on_each_way	wide_if_u8_i64	300	fn f(c: i64, a: u8, b: i64) -> i64 { let x = if c > 0 { a } else { b }; return x as i64; }\nfn main() -> i64 { print(f(0, 1, 300)); return 0; }
+one_type_on_each_way	wide_list_u64_i64	-2	fn f(a: u64, b: i64) -> i64 { let x = [a, b]; return (x[1] / 2) as i64; }\nfn main() -> i64 { print(f(1, -5)); return 0; }
+one_type_on_each_way	wide_match_u8_i64	400	fn f(c: i64, a: u8, b: i64) -> i64 { let x = match c { 1 => a, _ => b, }; return (x + 100) as i64; }\nfn main() -> i64 { print(f(0, 1, 300)); return 0; }
+one_type_on_each_way	untyped_first_assign	4294967298	fn g() -> i32 { return 5; }\nfn main() -> i64 { let mut x = 1; x = g(); x = 2147483647; x = x + 2147483651; print(x); return 0; }
+one_type_on_each_way	bool_or_one	1 0	fn f(a: i64) -> i64 { let b = if a > 5 { a < 9 } else { 0 }; if b { return 1; } return 0; }\nfn main() -> i64 { print(f(7)); print(f(2)); return 0; }
+one_type_on_each_way	null_text	2	import std.string;\nfn main() -> i64 { let k: i64 = 1; let s: string = if k > 0 { "ab" } else { 0 }; print(string_len(s)); return 0; }
+one_type_on_each_way	typed_u64	5	fn f(c: i64, a: u64, b: i64) -> i64 { let x: i64 = if c > 0 { a as i64 } else { b }; return x; }\nfn main() -> i64 { print(f(0, 1, 5)); return 0; }
+one_type_on_each_way	ok_floats	2 1	fn f(c: i64, d: f64) -> i64 { let mut x = 1.0; if c > 0 { x = d; } return x as i64; }\nfn main() -> i64 { print(f(1, 2.5)); print(f(0, 2.5)); return 0; }
+one_type_on_each_way	whole_in_float	2	fn f(c: i64) -> i64 { let mut x = 0.5; if c > 0 { x = 2; } return x as i64; }\nfn main() -> i64 { print(f(1)); return 0; }
+one_type_on_each_way	bool_operand	8 1	fn f(c: i64) -> i64 { let x: i64 = 1 + if c > 0 { 7 } else { false }; return x; }\nfn main() -> i64 { print(f(1)); print(f(0)); return 0; }
+value_at_each_end	else_assign	E2001	fn w(c: i64) -> i64 { let mut x: i64 = 3; if c > 0 { 11 } else { x = 5; } }\nfn main() -> i64 { print(w(0) + 50); return 0; }
+value_at_each_end	no_return	E2001	fn f(n: i64) -> i64 { if n > 5 { return 1; } }\nfn main() -> i64 { print(f(1)); return 0; }
+value_at_each_end	if_no_else	E2001	fn w(c: i64) -> i64 { if c > 0 { 11 } }\nfn main() -> i64 { print(w(0) + 50); return 0; }
+value_at_each_end	elif_return	E2001	fn w(n: i64) -> i64 { if n > 0 { return 1; } else if n < 0 { return 2; } }\nfn main() -> i64 { print(w(0) + 50); return 0; }
+value_at_each_end	match_arm_assign	E2001	fn w(c: i64) -> i64 { let mut x: i64 = 3; match c { 1 => 11, _ => { x = 4; }, } }\nfn main() -> i64 { print(w(0) + 50); return 0; }
+value_at_each_end	f64	E2001	fn w(c: i64) -> f64 { if c > 0 { 1.5 } }\nfn main() -> i64 { print((w(0) + 50.0) as i64); return 0; }
+value_at_each_end	text	E2001	import std.string;\nfn w(c: i64) -> String { if c > 0 { return "ab"; } }\nfn main() -> i64 { print(string_len(w(0)) + 50); return 0; }
+value_at_each_end	record	E2001	struct P { x: i64 }\nfn w(c: i64) -> P { if c > 0 { return P { x: 4 }; } }\nfn main() -> i64 { print(w(0).x + 50); return 0; }
+value_at_each_end	option	E2001	fn w(c: i64) -> Option<i64> { if c > 0 { return Some(4); } }\nfn main() -> i64 { print(match w(0) { Some(v) => v + 50, None => 60, }); return 0; }
+value_at_each_end	while_end	E2001	fn w(c: i64) -> i64 { let mut i: i64 = 0; while i < c { if i == 5 { return i; } i = i + 1; } }\nfn main() -> i64 { print(w(3) + 50); return 0; }
+value_at_each_end	for_end	E2001	fn w(c: i64) -> i64 { for i in 0..c { if i == 5 { return i; } } }\nfn main() -> i64 { print(w(3) + 50); return 0; }
+value_at_each_end	let_empty_block	E2001	fn main() -> i64 { let a: i64 = { }; print(a + 50); return 0; }
+value_at_each_end	semicolon	E2001	fn f() -> i64 { 2; }\nfn main() -> i64 { print(f() + 50); return 0; }
+value_at_each_end	assert_last	E2001	fn v() -> i64 { let y: i64 = 8; assert y == 8; }\nfn main() -> i64 { print(v() + 50); return 0; }
+value_at_each_end	main_no_value	E2001	fn main() -> i64 { let x: i64 = 5; }
+value_at_each_end	let_block_assign	E2001	fn main() -> i64 { let mut z: i64 = 2; let a: i64 = { if z > 1 { z = 5; } }; print(a + 50); return 0; }
+value_at_each_end	let_block_print	E2001	fn main() -> i64 { let a: i64 = { print(1); }; print(a + 50); return 0; }
+value_at_each_end	let_if_no_else	E2001	fn main() -> i64 { let z: i64 = 0; let a: i64 = if z > 1 { 5 }; print(a + 50); return 0; }
+value_at_each_end	ret_block	E2001	fn f(c: i64) -> i64 { let mut x: i64 = 1; return if c > 0 { 5 } else { x = 9; }; }\nfn main() -> i64 { print(f(0) + 50); return 0; }
+value_at_each_end	loop_carry	E2001	fn main() -> i64 { let mut s: i64 = 0; let mut x: i64 = 1; for i in 0..3 { let v: i64 = if i == 1 { 5 } else { x = 9; }; s = s + v; } print(s); return 0; }
+value_at_each_end	endless	4	fn f(n: i64) -> i64 { let mut i: i64 = 0; while true { if i * 2 > n { return i; } i = i + 1; } }\nfn main() -> i64 { print(f(6)); return 0; }
+value_at_each_end	exit_last	5	fn f(n: i64) -> i64 { if n > 0 { 5 } else { return 6; } }\nfn main() -> i64 { print(f(1)); return 0; }
+value_at_each_end	unit_fn	3	struct P { x: i64 }\nfn set(p: P, k: i64) { p.x = k; }\nfn main() { let p = P { x: 1 }; set(p, 3); print(p.x); }
+value_at_each_end	dead_code	5	fn f() -> i64 { return 5; let x: i64 = 1; }\nfn main() -> i64 { print(f()); return 0; }
+value_at_each_end	match_all	7	fn f(n: i64) -> i64 { match n { 1 => { return 7; }, _ => 8, } }\nfn main() -> i64 { print(f(1)); return 0; }
+return_with_a_value	return_nothing	E2001	fn f(n: i64) -> i64 { if n > 5 { return; } return n; }\nfn main() -> i64 { print(f(9) + 50); return 0; }
+return_with_a_value	return_nothing_f64	E2001	fn f(n: f64) -> f64 { if n > 5.0 { return; } return n; }\nfn main() -> i64 { print((f(9.0) + 50.0) as i64); return 0; }
+return_with_a_value	return_nothing_loop	E2001	fn f(n: i64) -> i64 { for i in 0..n { if i == 2 { return; } } return 7; }\nfn main() -> i64 { print(f(9) + 50); return 0; }
+return_with_a_value	return_nothing_arm	E2001	fn f(n: i64) -> i64 { match n { 1 => { return; }, _ => { return 5; }, } }\nfn main() -> i64 { print(f(1) + 50); return 0; }
+return_with_a_value	return_nothing_text	E2001	import std.string;\nfn f(n: i64) -> String { if n > 5 { return; } return "abc"; }\nfn main() -> i64 { print(string_len(f(9)) + 50); return 0; }
+return_with_a_value	return_nothing_opt	E2001	fn f(n: i64) -> Option<i64> { if n > 5 { return; } return Some(n); }\nfn main() -> i64 { print(match f(9) { Some(v) => v + 50, None => 60, }); return 0; }
+return_with_a_value	return_nothing_rec	E2001	struct P { x: i64 }\nfn f(n: i64) -> P { if n > 5 { return; } return P { x: 3 }; }\nfn main() -> i64 { print(f(9).x + 50); return 0; }
+return_with_a_value	unit_return	4	fn f(n: i64) { if n > 5 { return; } print(n); }\nfn main() -> i64 { f(9); f(4); return 0; }
+arms_that_take_each_value	enum_number_arm	match::non_exhaustive	enum E { A, B, C }\nfn f(e: E) -> i64 { return match e { E::A => 10, 1 => 20, }; }\nfn main() -> i64 { print(f(E::C)); return 0; }
+arms_that_take_each_value	enum_empty	match::non_exhaustive	enum E { A, B, C }\nfn f(e: E) -> i64 { return match e { }; }\nfn main() -> i64 { print(f(E::C)); return 0; }
+arms_that_take_each_value	num_arm_loop	match::non_exhaustive	enum E { A, B, C }\nfn main() -> i64 { let mut s: i64 = 0; for i in 0..3 { let e = if i == 0 { E::A } else { E::C }; s = s + match e { E::A => 10, 1 => 20, }; } print(s); return 0; }
+arms_that_take_each_value	empty_int	match::non_exhaustive	fn f(n: i64) -> i64 { return match n { }; }\nfn main() -> i64 { print(f(3) + 50); return 0; }
+arms_that_take_each_value	empty_option	match::non_exhaustive	fn f(n: Option<i64>) -> i64 { return match n { }; }\nfn main() -> i64 { print(f(None) + 50); return 0; }
+arms_that_take_each_value	match_stmt_number_arm	match::non_exhaustive	enum E { A, B, C }\nfn main() -> i64 { let e = E::C; let mut r: i64 = 7; match e { E::A => { r = 1; }, 1 => { r = 2; }, } print(r); return 0; }
+arms_that_take_each_value	match_no_arm	match::non_exhaustive	fn f(n: i64) -> i64 { return match n { 1 => 10, 2 => 20, }; }\nfn main() -> i64 { print(f(3)); return 0; }
+arms_that_take_each_value	match_bool	match::non_exhaustive	fn f(n: bool) -> i64 { return match n { true => 10, }; }\nfn main() -> i64 { print(f(false)); return 0; }
+arms_that_take_each_value	guard_only	match::non_exhaustive	fn f(n: i64) -> i64 { return match n { x if x > 0 => 1, x if x < 0 => 2, }; }\nfn main() -> i64 { print(f(0) + 50); return 0; }
+arms_that_take_each_value	loop	match::non_exhaustive	fn main() -> i64 { let mut s: i64 = 0; for i in 0..4 { s = s + match i { 0 => 5, 1 => 6, }; } print(s); return 0; }
+arms_that_take_each_value	let_i64	match::non_exhaustive	fn main() -> i64 { let n: i64 = 8; let v: i64 = match n { 0 => 5, 1 => 6, }; print(v + 50); return 0; }
+arms_that_take_each_value	match_guard_all_enum	match::non_exhaustive	enum E { A, B, C }\nfn f(e: E, k: i64) -> i64 { return match e { E::A => 10, E::B => 20, E::C if k > 0 => 30, }; }\nfn main() -> i64 { print(f(E::C, 0) + 50); return 0; }
+arms_that_take_each_value	match_bool_twice	match::non_exhaustive	fn f(b: bool) -> i64 { return match b { true => 1, true => 2, }; }\nfn main() -> i64 { print(f(false) + 50); return 0; }
+arms_that_take_each_value	num_arm_let	E2001	enum E { A = 5, B = 7 }\nfn main() -> i64 { let e = E::B; let v: i64 = match e { E::A => 10, 7 => 20, }; print(v); return 0; }
+arms_that_take_each_value	num_arm_wild	E2001	enum E { A = 5, B = 7 }\nfn main() -> i64 { let e = E::B; let v: i64 = match e { 7 => 20, _ => 30, }; print(v); return 0; }
+arms_that_take_each_value	num_arm_place	E2001	enum E { A = 5, B = 7 }\nfn main() -> i64 { let e = E::B; let v: i64 = match e { 1 => 20, _ => 30, }; print(v); return 0; }
+arms_that_take_each_value	num_arm_payload	E2001	enum E { A(i64), B }\nfn main() -> i64 { let e = E::A(3); let v: i64 = match e { 0 => 20, _ => 30, }; print(v); return 0; }
+arms_that_take_each_value	num_arm_option	E2001	fn main() -> i64 { let e: Option<i64> = Some(3); let v: i64 = match e { 0 => 20, _ => 30, }; print(v); return 0; }
+arms_that_take_each_value	match_unit_enum_wild	30	enum E { A, B, C }\nfn f(e: E) -> i64 { return match e { E::A => 10, E::B => 20, _ => 30, }; }\nfn main() -> i64 { print(f(E::C)); return 0; }
+arms_that_take_each_value	match_bare_const	E2301	const LIM: i64 = 10;\nfn f(n: i64) -> i64 { return match n { LIM => 1, _ => 0, }; }\nfn main() -> i64 { print(f(3)); return 0; }
+arms_that_take_each_value	places	30	enum E { A, B, C }\nfn f(e: E) -> i64 { return match e { E::A => 10, 1 => 20, 2 => 30, }; }\nfn main() -> i64 { print(f(E::C)); return 0; }
+arms_that_take_each_value	int_statement	6	fn main() -> i64 { let k: i64 = 3; let mut r: i64 = 6; match k { 1 => { r = 1; }, 2 => { r = 2; }, } print(r); return 0; }
+pattern_of_the_matched_type	int_match_enum_payload	E2001	enum E { A, B(i64, i64) }\nfn main() -> i64 { let v: i64 = 3; print(match v { E::B(x, y) => x, _ => 0, }); return 0; }
+pattern_of_the_matched_type	int_match_enum	E2001	enum E { A, B(i64, i64) }\nfn main() -> i64 { let v: i64 = 0; print(match v { E::A => 5, _ => 0, }); return 0; }
+pattern_of_the_matched_type	option_match_enum	E2001	enum E { A(i64), B }\nfn main() -> i64 { let v: Option<i64> = Some(3); print(match v { E::A(x) => x + 10, _ => 0, }); return 0; }
+pattern_of_the_matched_type	enum_match_option	E2001	enum E { A(i64), B }\nfn main() -> i64 { let v = E::A(3); print(match v { Some(x) => x + 10, _ => 0, }); return 0; }
+pattern_of_the_matched_type	text_match_enum	E2001	enum E { A(i64), B }\nfn main() -> i64 { let v: string = "ab"; print(match v { E::A(x) => x + 10, _ => 0, }); return 0; }
+pattern_of_the_matched_type	u8_payload_of_option_named	E2001	enum E { A(i64), B }\nfn f(v: Option<i64>) -> i64 { return match v { E::A(x) => x + 10, E::B => 1, }; }\nfn main() -> i64 { print(f(None)); return 0; }
+pattern_of_the_matched_type	declared_number	E2001	enum E { A(i64), B }\nfn f(n: i64) -> i64 { return match n { E::A(x) => x, _ => 0, }; }\nfn main() -> i64 { print(f(3)); return 0; }
+pattern_of_the_matched_type	option_ok	13	fn main() -> i64 { let v: Option<i64> = Some(3); print(match v { Some(x) => x + 10, _ => 0, }); return 0; }
+pattern_of_the_matched_type	own_some	4	enum M { Some(i64), Nothing }\nfn main() -> i64 { let v: M = M::Some(4); print(match v { M::Some(x) => x, M::Nothing => 0, }); return 0; }
+pattern_of_the_matched_type	boxed_read_back	9	import std.vec;\nenum E { A(i64), B }\nfn main() -> i64 { let v = vec_push(vec_new(), E::A(9)); print(match vec_get(v, 0) { E::A(x) => x, _ => 0, }); return 0; }
+pattern_of_the_matched_type	own_option	3	enum Option { None, Some(i64) }\nfn main() -> i64 { let mut v: array<Option<i64>> = []; v.push(Option::Some(3)); let o: Option<i64> = v[0]; print(match o { Option::Some(x) => x, Option::None => 9, }); return 0; }
+number_of_a_variant	cast_enum	E2016	enum E { A, B }\nfn f(e: E) -> i64 { return match e { E::A => 10, E::B => 20, }; }\nfn main() -> i64 { let n: i64 = 7; let e: E = n as E; print(f(e) + 50); return 0; }
+number_of_a_variant	cast_bool	E2016	enum E { A, B }\nfn main() -> i64 { let n: bool = true; let e = n as E; print(match e { E::A => 10, E::B => 20, }); return 0; }
+number_of_a_variant	int_for_enum	E2001	enum E { A, B }\nfn f(e: E) -> i64 { return match e { E::A => 10, E::B => 20, }; }\nfn main() -> i64 { let n: i64 = 7; print(f(n) + 50); return 0; }
+number_of_a_variant	cast_enum_num	E2016	enum E { A = 7, B = 8 }\nfn f(e: E) -> i64 { return match e { E::A => 10, E::B => 20, }; }\nfn main() -> i64 { let n: i64 = 7; print(f(n as E) + 50); return 0; }
+number_of_a_variant	cast_payload	E2016	enum E { A(i64), B }\nfn f(e: E) -> i64 { return match e { E::A(x) => x, E::B => 20, }; }\nfn main() -> i64 { let n: i64 = 0; print(f(n as E) + 50); return 0; }
+number_of_a_variant	float_cast	E2016	enum E { A, B }\nfn main() -> i64 { let d: f64 = 1.0; let e = d as E; print(match e { E::A => 10, E::B => 20, }); return 0; }
+number_of_a_variant	const_ok	21	enum E { A, B }\nconst K: i64 = 1;\nfn f(e: E) -> i64 { return match e { E::A => 10, E::B => 20, }; }\nfn main() -> i64 { print(f(K as E) + 1); return 0; }
+number_of_a_variant	let_ok	20	enum E { A, B }\nfn f(e: E) -> i64 { return match e { E::A => 10, E::B => 20, }; }\nfn main() -> i64 { let n: i64 = 1; print(f(n as E)); return 0; }
+operator_behind_a_brace	while_minus	E2001	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < c { i = i + 1; } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	block_tail_minus	E2001	fn f(c: i64) -> i64 { { 10 } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	region_tail_minus	E2001	fn f(c: i64) -> i64 { region { 10 } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	match_tail_minus	E2001	fn f(c: i64) -> i64 { match c { 1 => 10, _ => 5, } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	for_minus	E2001	fn f(c: i64) -> i64 { for i in 0..c { let z: i64 = i; } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	block_minus	7	fn f() -> i64 { let mut r: i64 = 7;\n{ let z: i64 = 1; }\n- 3;\nreturn r; }\nfn main() -> i64 { print(f()); return 0; }
+operator_behind_a_brace	if_tail_minus	E2001	fn f(c: i64) -> i64 { if c > 0 { 10 } else { 5 } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	region_plus_tail	E1001	fn f(c: i64) -> i64 { region { c * 2 } + 5 }\nfn main() -> i64 { print(f(10)); return 0; }
+operator_behind_a_brace	region_mul_tail	E1001	fn f(c: i64) -> i64 { region { c * 2 } * 5 }\nfn main() -> i64 { print(f(10)); return 0; }
+operator_behind_a_brace	block_in_loop	E2001	fn f(c: i64) -> i64 { let mut s: i64 = 0; for i in 0..c { { s = s + 1; } - 3; } return s; }\nfn main() -> i64 { print(f(4)); return 0; }
+operator_behind_a_brace	as_behind	E2001	fn f(c: i64) -> i64 { match c { 1 => 10, _ => 5, } as i64 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	block_minus_line	-3	fn f(c: i64) -> i64 { { let z: i64 = 10; }\n- 3 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	block_let	7	fn main() -> i64 { let a: i64 = { 10 } - 3; print(a); return 0; }
+operator_behind_a_brace	region_let	7	fn main() -> i64 { let a: i64 = region { 10 } - 3; print(a); return 0; }
+operator_behind_a_brace	region_return	7	fn f() -> i64 { return region { 10 } - 3; }\nfn main() -> i64 { print(f()); return 0; }
+operator_behind_a_brace	while_paren	3	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < c { i = i + 1; } (3) }\nfn main() -> i64 { print(f(10)); return 0; }
+operator_behind_a_brace	paren	-3	fn f(c: i64) -> i64 { (match c { 1 => -5, _ => 5, }) + 2 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	next_line	-3	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < c { i = i + 1; }\n- 3 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	match_value	7	fn f(c: i64) -> i64 { let a: i64 = match c { 1 => 10, _ => 5, } - 3; return a; }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	if_return	-1	fn f(c: i64) -> i64 { if c > 5 { return 1; }\n-1 }\nfn main() -> i64 { print(f(1)); return 0; }
+literal_of_the_matched_type	bool_arm_int	E2001	fn f(n: i64) -> i64 { return match n { true => 5, false => 6, }; }\nfn main() -> i64 { print(f(3) + 50); return 0; }
+literal_of_the_matched_type	int_arm_bool	E2001	fn f(n: bool) -> i64 { return match n { 1 => 5, _ => 6, }; }\nfn main() -> i64 { print(f(true) + 50); return 0; }
+literal_of_the_matched_type	bool_on_float	E2001	fn f(n: f64) -> i64 { return match n { true => 5, _ => 6, }; }\nfn main() -> i64 { print(f(1.0)); return 0; }
+literal_of_the_matched_type	int_arm_f64	56	fn f(n: f64) -> i64 { return match n { 2 => 5, _ => 6, }; }\nfn main() -> i64 { print(f(2.5) + 50); return 0; }
+literal_of_the_matched_type	bool_ok	5 6	fn f(n: bool) -> i64 { return match n { true => 5, false => 6, }; }\nfn main() -> i64 { print(f(2 > 1)); print(f(1 > 2)); return 0; }
+literal_of_the_matched_type	int_ok	6	fn f(n: i64) -> i64 { return match n { 1 => 5, 0 => 7, _ => 6, }; }\nfn main() -> i64 { print(f(3)); return 0; }
+literal_of_the_matched_type	nested_true	1	fn f(n: i64) -> i64 { return match n > 2 { true if n > 5 => 1, true => 2, false => 3, }; }\nfn main() -> i64 { print(f(7)); return 0; }

@@ -65,13 +65,15 @@ fn fault(name: &str, want: &str, program: &str) -> Option<String> {
         if log.contains("panicked") {
             return Some(format!("{name}: {backend} panicked\n{log}"));
         }
+        // The native back end names the form that it does not build, or the code.
+        let by_name = backend == "native" && log.contains("error[backend-native]");
         if refused {
-            if out.status.success() || image.exists() || !log.contains(want) {
+            let named = by_name || log.contains(want);
+            if out.status.success() || image.exists() || !named {
                 return Some(format!("{name}: {backend} must refuse with {want}\n{log}"));
             }
             continue;
         }
-        let by_name = backend == "native" && log.contains("error[backend-native]");
         if !out.status.success() && by_name {
             continue;
         }
@@ -135,4 +137,12 @@ rules!(
     branch_that_returns,
     none_in_the_last_arm,
     later_payload_of_a_none,
+    one_type_on_each_way,
+    value_at_each_end,
+    return_with_a_value,
+    arms_that_take_each_value,
+    pattern_of_the_matched_type,
+    number_of_a_variant,
+    operator_behind_a_brace,
+    literal_of_the_matched_type,
 );
