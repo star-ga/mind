@@ -30,12 +30,18 @@ import std.x509_sig;
 //  26 has_eku          27 eku_server_auth
 //  28 has_san          29 san_off          30 san_len
 //  31 has_nc           32 nc_off           33 nc_len
+//  34 refusal          (a bag certificate that broke a rule)
 // ---------------------------------------------------------------------------
 pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     let t: i64 = __mind_alloc(24);
     // defaults
     __mind_store_i64(rec + 0, cert);
     __mind_store_i64(rec + 8, n);
+    // issuer and subject stay empty until read
+    __mind_store_i64(rec + 32, 0);
+    __mind_store_i64(rec + 40, 0);
+    __mind_store_i64(rec + 48, 0);
+    __mind_store_i64(rec + 56, 0);
     __mind_store_i64(rec + 64, 0);
     // sigalg 0 = unknown
     __mind_store_i64(rec + 72, -1);
@@ -207,9 +213,6 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     let t1tag: i64 = __mind_load_i64(t + 0);
     let t1_off: i64 = val_content + __mind_load_i64(t + 8);
     let t1_len: i64 = __mind_load_i64(t + 16);
-    if x509_time_unix(cert, t1_off, t1_len, t1tag, rec + 80) != 0 {
-        return -1;
-    }
     let t1_total: i64 = __mind_load_i64(t + 8) + t1_len;
     if der_tlv(cert, val_content + t1_total, val_end, t) != 0 {
         return -1;
@@ -217,9 +220,6 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     let t2tag: i64 = __mind_load_i64(t + 0);
     let t2_off: i64 = val_content + t1_total + __mind_load_i64(t + 8);
     let t2_len: i64 = __mind_load_i64(t + 16);
-    if x509_time_unix(cert, t2_off, t2_len, t2tag, rec + 88) != 0 {
-        return -1;
-    }
 
     // subject Name
     if der_tlv(cert, p, tbs_end, t) != 0 {
@@ -231,6 +231,13 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     __mind_store_i64(rec + 48, p);
     __mind_store_i64(rec + 56, __mind_load_i64(t + 8) + __mind_load_i64(t + 16));
     p = p + __mind_load_i64(t + 8) + __mind_load_i64(t + 16);
+
+    if x509_time_unix(cert, t1_off, t1_len, t1tag, rec + 80) != 0 {
+        return -1;
+    }
+    if x509_time_unix(cert, t2_off, t2_len, t2tag, rec + 88) != 0 {
+        return -1;
+    }
 
     // subjectPublicKeyInfo SEQUENCE
     if der_tlv(cert, p, tbs_end, t) != 0 {
@@ -543,6 +550,34 @@ pub fn x509_path_search(recs: i64, count: i64, anchors: i64, acount: i64, path: 
     error
 }
 
+// No good path is left. The refusal of the first bag certificate that broke a
+// rule and can be the missing issuer: its subject is the issuer of a good
+// certificate of the chain, or could not be read. Else -7.
+fn x509_bag_refusal(recs: i64, count: i64, bad: i64) -> i64 {
+    let mut i: i64 = 1;
+    while i < count {
+        let b: i64 = recs + i * 288;
+        if (bad & (1 << i)) != 0 {
+            let mut issues: i64 = 0;
+            if __mind_load_i64(b + 56) == 0 {
+                issues = 1;
+            }
+            let mut j: i64 = 0;
+            while j < count {
+                if (bad & (1 << j)) == 0 && x509_issuer_matches(recs + j * 288, b) == 1 {
+                    issues = 1;
+                }
+                j = j + 1;
+            }
+            if issues == 1 {
+                return __mind_load_i64(b + 272);
+            }
+        }
+        i = i + 1;
+    }
+    -7
+}
+
 // ---------------------------------------------------------------------------
 // pub fn x509_verify_server_chain(chain, anchors, expected_dns, now_unix)
 //     -> i64
@@ -561,6 +596,10 @@ pub fn x509_path_search(recs: i64, count: i64, anchors: i64, acount: i64, path: 
 // an EKU (else -11), and its pathLen (-10) and name constraints (-17) apply to
 // the path below it. Every non-anchor certificate in the path is checked for
 // signature, validity, CA/pathLen, key usage and name constraints.
+// The leaf must parse. A bag certificate that does not parse, breaks an
+// encoding rule or has an unsupported algorithm is never used or trusted and
+// does not stop the search (RFC 8446 §4.4.2); its refusal is returned only
+// when no good path is left.
 // A chain, anchor or hostname pointer <= 0 is refused with -1.
 //
 // Path-search work (the peer controls the certificate bag): a certificate
@@ -593,14 +632,19 @@ pub fn x509_verify_server_chain_budget(chain: i64, anchors: i64, expected_dns: i
     let recs: i64 = __mind_alloc(2304);
     // 8 records of 288 bytes
     let mut i: i64 = 0;
+    let mut bad: i64 = 0;
     while i < count {
         let rec: i64 = recs + i * 288;
-        let rc: i64 = x509_parse_full(chain + x509_blob_off(chain, i), x509_blob_len(chain, i), rec);
-        if rc != 0 {
-            return rc;
+        let mut rc: i64 = x509_parse_full(chain + x509_blob_off(chain, i), x509_blob_len(chain, i), rec);
+        if rc == 0 && __mind_load_i64(rec + 64) == 0 {
+            rc = -2;
         }
-        if __mind_load_i64(rec + 64) == 0 {
-            return -2;
+        if rc != 0 {
+            if i == 0 {
+                return rc;
+            }
+            __mind_store_i64(rec + 272, rc);
+            bad = bad | (1 << i);
         }
         i = i + 1;
     }
@@ -673,5 +717,10 @@ pub fn x509_verify_server_chain_budget(chain: i64, anchors: i64, expected_dns: i
     }
     let path: i64 = __mind_alloc(64);
     __mind_store_i64(path, leaf);
-    x509_path_search(recs, count, arecs, valid_anchors, path, 1, 1 | x509_repeat_mask(recs, count), now_unix, budget)
+    let used: i64 = 1 | bad | x509_repeat_mask(recs, count);
+    let found: i64 = x509_path_search(recs, count, arecs, valid_anchors, path, 1, used, now_unix, budget);
+    if found == -7 {
+        return x509_bag_refusal(recs, count, bad);
+    }
+    found
 }

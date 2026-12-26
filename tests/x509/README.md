@@ -85,6 +85,11 @@ anchor therefore verifies (return 0); a leaf under a valid anchor via an
 expired intermediate fails closed with -6. A chain, anchor or hostname pointer
 <= 0 is refused with -1.
 
+The leaf must parse. A certificate of the bag that does not parse, breaks an
+encoding rule or has an unsupported algorithm is never used or trusted and does
+not stop the search (RFC 8446 §4.4.2); its refusal is returned only when no
+good path is left (`tests/x509_bag_rules.rs`).
+
 A DNS wildcard is legal only as the complete left-most label `*.` followed by
 two or more non-empty labels (RFC 6125 §6.4.3 and RFC 9525 §6.3 give the
 left-most-label rule; the two-label minimum is the policy of this library).
