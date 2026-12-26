@@ -1,0 +1,36 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! What the integer pass knows of a name.
+
+use super::Ty;
+use super::variants;
+use crate::ast::Span;
+
+/// A name in scope.
+#[derive(Clone)]
+pub(super) struct Bound {
+    pub(super) ty: Ty,
+    /// The name holds the 64 bits of a payload (`float_payload`).
+    pub(super) payload: bool,
+    /// A `let` made the payload of this name a float (`float_payload`); `true`: a fraction is
+    /// written for it.
+    pub(super) converted: Option<bool>,
+    /// The engine records the type under the name.
+    pub(super) seen: bool,
+    /// A 32-bit value of the back end (`Typer::is_half`).
+    pub(super) half: bool,
+    /// The build may hold the value as a constant (`wide_constants`).
+    pub(super) constant: bool,
+    /// The back end holds a float of this name at the width of its type (`Typer::single`).
+    pub(super) single: bool,
+    /// The `let` with an untyped literal: an assignment may still give the type.
+    pub(super) open: Option<Span>,
+    /// The binding without a written type: a later use may still give it (`variants`).
+    pub(super) from: Option<variants::Binding>,
+    /// The value is an `Option` and `ty` does not say so (`none_arm`).
+    pub(super) option: Option<Ty>,
+    /// The `let` of a new or unsigned `Vec` without a written element (`vec_element`).
+    pub(super) vec: Option<Span>,
+}

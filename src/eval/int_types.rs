@@ -24,6 +24,7 @@ use crate::eval::operand_order::is_operand;
 use crate::eval::sum_methods::Family;
 
 mod bare_patterns;
+mod bound;
 mod branch_lists;
 mod built_in_sums;
 mod calls;
@@ -57,6 +58,7 @@ mod shown;
 mod signed_places;
 mod std_statements;
 mod ty;
+mod two_arrays;
 pub(crate) mod unread_args;
 mod variants;
 mod vec_element;
@@ -65,6 +67,7 @@ mod wide_counts;
 
 pub(crate) use bare_patterns::qualified as with_qualified_patterns;
 pub(crate) use cut_numbers::cut_numbers;
+use bound::Bound;
 pub(crate) use decls::Numbers;
 pub(super) use decls::{Declared, Decls, Schemas};
 #[cfg(feature = "cross-module-imports")]
@@ -89,33 +92,6 @@ enum Engine {
     Evaluator,
     /// None: the pass writes no type, only the updates of `rebind`.
     Updates,
-}
-
-/// A name in scope.
-#[derive(Clone)]
-struct Bound {
-    ty: Ty,
-    /// The name holds the 64 bits of a payload (`float_payload`).
-    payload: bool,
-    /// A `let` made the payload of this name a float (`float_payload`); `true`: a fraction is
-    /// written for it.
-    converted: Option<bool>,
-    /// The engine records the type under the name.
-    seen: bool,
-    /// A 32-bit value of the back end (`Typer::is_half`).
-    half: bool,
-    /// The build may hold the value as a constant (`wide_constants`).
-    constant: bool,
-    /// The back end holds a float of this name at the width of its type (`Typer::single`).
-    single: bool,
-    /// The `let` with an untyped literal: an assignment may still give the type.
-    open: Option<Span>,
-    /// The binding without a written type: a later use may still give it (`variants`).
-    from: Option<variants::Binding>,
-    /// The value is an `Option` and `ty` does not say so (`none_arm`).
-    option: Option<Ty>,
-    /// The `let` of a new or unsigned `Vec` without a written element (`vec_element`).
-    vec: Option<Span>,
 }
 
 pub(super) struct Typer<'d> {
@@ -332,8 +308,7 @@ impl<'d> Typer<'d> {
         self.place_sum(node, want);
         let mut ty = match node {
             Node::Let { .. } => self.let_stmt(node),
-            Node::Binary { .. } => self.binary(node),
-            Node::Bitwise { .. } => self.bitwise(node),
+            Node::Binary { .. } | Node::Bitwise { .. } => self.operator(node),
             Node::Call { .. } => self.call(node, want),
             Node::MethodCall { .. } => self.method(node),
             Node::Match { .. } => self.match_expr(node, kept, want),

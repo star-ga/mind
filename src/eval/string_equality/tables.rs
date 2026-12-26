@@ -10,7 +10,7 @@
 //! `__mind_load_i64(p + 8)`.
 
 use super::facts::{Decls, Env, Fact, site};
-use super::kinds::Aside;
+use super::kinds::{Aside, Num};
 use super::slots::Contradicted;
 use crate::ast::{BinOp, Literal, Node};
 
@@ -56,7 +56,13 @@ impl Decls {
             Node::Bitwise { left, right, .. } => (left, right),
             _ => return None,
         };
-        let both = self.is_table(left, env) && self.is_table(right, env);
+        // No operator takes the elements of two types.
+        let of = |side| match self.value_fact(side, env) {
+            Fact::Elems(of, _) => of.num(),
+            _ => Num::Open,
+        };
+        let apart = || matches!((of(left), of(right)), (Num::Is(a), Num::Is(b)) if a != b);
+        let both = self.is_table(left, env) && self.is_table(right, env) && !apart();
         both.then(|| Fact::Elems(Box::new(Fact::NUMBER), Aside(false)))
     }
 
