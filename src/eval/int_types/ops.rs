@@ -8,6 +8,7 @@ use super::enum_number::gives_number;
 use super::mixed::first_sign::Ask;
 use super::open_shifts::{is_plain, joined_bits, joins_bits};
 use super::shown::Lat;
+use super::two_arrays::joined;
 use super::ty::{Int, Ty, arith, int_of, is_float, number_beside, through_ref};
 use super::variants::{self, Binding};
 use super::{Engine, Typer, above_i64, keyed};
@@ -89,6 +90,7 @@ impl Typer<'_> {
             true => self.vec_start(*span, value, ty),
             false => (ty, None),
         };
+        let table = open.and_then(|_| self.table(value));
         self.bind(name, ty, true);
         let constant = self.held_constant(value);
         self.mark(name, |bound| {
@@ -97,7 +99,7 @@ impl Typer<'_> {
         if let Some(bound) = self.names.get_mut(name.as_str()).and_then(|s| s.last_mut()) {
             bound.open = open;
             bound.from = (!written).then_some(from);
-            bound.vec = vec;
+            (bound.vec, bound.table) = (vec, table);
         }
         Ty::No
     }
@@ -205,8 +207,9 @@ impl Typer<'_> {
             self.join_sums(&l, &r, *span);
             (l, r)
         } else {
-            (self.expr(left), self.expr(right))
+            (self.operand(left), self.operand(right))
         };
+        self.note_sides(&l, &r);
         self.payload_beside([&mut *left, &mut *right], [&mut l, &mut r], *span);
         self.settle_beside((&mut **left, &mut l), (&mut **right, &mut r));
         let number = |node: &Node, own: &Ty, beside: &Ty| match (own, const_int(node)) {
@@ -316,7 +319,8 @@ impl Typer<'_> {
             return Ty::No;
         };
         if !matches!(op, BitOp::Shl | BitOp::Shr) {
-            let (mut l, mut r) = (self.expr(left), self.expr(right));
+            let (mut l, mut r) = (self.operand(left), self.operand(right));
+            self.note_sides(&l, &r);
             self.settle_beside((&mut **left, &mut l), (&mut **right, &mut r));
             self.wide_beside((&mut **left, &l), (&mut **right, &r));
             return joined_bits(through_ref(l), through_ref(r));
@@ -325,7 +329,8 @@ impl Typer<'_> {
             self.ask_sign(left, Some(Ask::Bits));
         }
         // The left operand alone gives the type of a shift, and its width the count.
-        let (own, r) = (through_ref(self.shifted(left)), self.expr(right));
+        let (own, r) = (through_ref(self.shifted(left)), self.operand(right));
+        self.note_sides(&own, &r);
         let l = own.clone();
         let (op, wraps) = (
             *op,
@@ -385,9 +390,9 @@ impl Typer<'_> {
             } => {
                 let (mut l, mut r) = (self.shifted(left), self.shifted(right));
                 self.settle_beside((&mut **left, &mut l), (&mut **right, &mut r));
-                arith(l, r)
+                joined(l, r)
             }
-            _ => self.expr(node),
+            _ => self.operand(node),
         }
     }
 }

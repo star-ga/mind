@@ -8,10 +8,16 @@
 //! whole array: it knows no sign, no width and no count of a shift, and it does not stop at a
 //! division by 0. Where one of these matters the operator is written as a loop over the elements:
 //! `{ let l = a; let r = b; let mut o = l; for i in 0..N { o[i] = l[i] / r[i]; } o }`.
+//!
+//! An array of literals has the type of the array beside it, else of the place, else `[i64; N]`.
+//! The count of a shift has a type of its own.
 
-use super::ty::{Ty, int_of};
-use super::{Engine, Typer};
+use super::ty::{OPEN, Ty, arith, int_of};
+use super::{Engine, Typer, above_i64};
 use crate::ast::{BinOp, BitOp, Literal, Node, Span, TypeAnn};
+
+/// The start of the names of such a loop.
+pub(crate) const NAMES: &str = "__mind_array_";
 
 /// Does the back end give the wrong number for `node` on two arrays with elements of `bits` bits?
 fn by_element(node: &Node, bits: u32) -> bool {
@@ -21,13 +27,32 @@ fn by_element(node: &Node, bits: u32) -> bool {
             BinOp::Div | BinOp::Mod => true,
             _ => false,
         },
-        Node::Bitwise { op, .. } => matches!(op, BitOp::Shl | BitOp::Shr),
-        _ => false,
+        _ => shifts(node),
+    }
+}
+
+fn shifts(node: &Node) -> bool {
+    matches!(node, Node::Bitwise { op, .. } if matches!(op, BitOp::Shl | BitOp::Shr))
+}
+
+/// Has the value of `node` the type of its sides?
+fn calculates(node: &Node) -> bool {
+    use BinOp as B;
+    match node {
+        Node::Binary { op, .. } => matches!(op, B::Add | B::Sub | B::Mul | B::Div | B::Mod),
+        node => matches!(node, Node::Bitwise { .. }),
+    }
+}
+
+fn bare(node: &Node) -> &Node {
+    match node {
+        Node::Paren(inner, _) => bare(inner),
+        node => node,
     }
 }
 
 /// The two operands of `node`.
-fn sides(node: &mut Node) -> Option<[&mut Node; 2]> {
+fn operands(node: &mut Node) -> Option<[&mut Node; 2]> {
     match node {
         Node::Binary { left, right, .. } | Node::Bitwise { left, right, .. } => {
             Some([&mut **left, &mut **right])
@@ -36,83 +61,222 @@ fn sides(node: &mut Node) -> Option<[&mut Node; 2]> {
     }
 }
 
+fn is_list(ty: &Ty) -> bool {
+    match ty {
+        Ty::Is(TypeAnn::Array { .. }) => true,
+        Ty::Is(TypeAnn::Generic { name, .. }) => name == "array",
+        _ => false,
+    }
+}
+
+/// An array whose elements have a type and its length, `None` for one of literals.
+type Fixed = (Option<TypeAnn>, u32);
+
+fn array(of: TypeAnn, length: u32) -> TypeAnn {
+    let element = Box::new(of);
+    TypeAnn::Array { element, length }
+}
+
+/// The type of `a & b` below a shift: an array of literals has the one of the array beside it.
+pub(super) fn joined(left: Ty, right: Ty) -> Ty {
+    match (&left, &right) {
+        (Ty::Is(TypeAnn::Generic { name, .. }), Ty::Is(TypeAnn::Array { .. }))
+            if name == "array" =>
+        {
+            right
+        }
+        _ => arith(left, right),
+    }
+}
+
 impl Typer<'_> {
-    pub(super) fn operator(&mut self, node: &mut Node) -> Ty {
+    /// Type an operand. An operator on literals leaves its type to the operator around it.
+    pub(super) fn operand(&mut self, node: &mut Node) -> Ty {
+        #[cfg(test)]
+        tests::TYPED.with(|typed| typed.set(typed.get() + 1));
+        self.part = calculates(bare(node));
+        self.expr(node)
+    }
+
+    /// Keep the types of the two operands for [`Self::operator`]: no operand is typed again there.
+    pub(super) fn note_sides(&mut self, left: &Ty, right: &Ty) {
+        let list = is_list(left) || is_list(right);
+        self.sides = list.then(|| [left.clone(), right.clone()]);
+    }
+
+    pub(super) fn operator(&mut self, node: &mut Node, want: Option<&TypeAnn>) -> Ty {
+        let part = std::mem::take(&mut self.part);
         let ty = match node {
             Node::Binary { .. } => self.binary(node),
             _ => self.bitwise(node),
         };
-        let Ty::Is(TypeAnn::Array { element, length }) = &ty else {
+        let sides = self.sides.take().filter(|_| calculates(node));
+        let (Engine::Lowering, Some(types)) = (self.engine, sides) else {
             return ty;
         };
-        let int = int_of(&self.decls.resolve(element));
-        let asks = int.is_some_and(|int| by_element(node, int.bits()));
-        if self.engine != Engine::Lowering || !asks {
+        let Some([left, right]) = operands(node) else {
+            return ty;
+        };
+        let (Some(l), Some(r)) = (self.fixed(left, &types[0]), self.fixed(right, &types[1])) else {
+            return ty;
+        };
+        let (shift, length, literals) = (shifts(node), l.1, l.0.is_none() && r.0.is_none());
+        let open = [l.0.is_none(), r.0.is_none()];
+        let beside = r.0.clone().filter(|_| !shift);
+        let place = || match want {
+            Some(TypeAnn::Array { element, .. }) => Some(self.decls.resolve(element)),
+            _ => None,
+        };
+        let of = match l.0.or(beside).or_else(place) {
+            Some(of) => of,
+            None if part => return Ty::Is(array(Ty::Lit.ann(), length)),
+            None if high(node) => TypeAnn::Named("u64".to_string()),
+            None => TypeAnn::ScalarI64,
+        };
+        let count = if shift {
+            TypeAnn::ScalarI64
+        } else {
+            of.clone()
+        };
+        let of_right = r.0.unwrap_or(count);
+        let Some(int) = int_of(&of).filter(|_| length == r.1 && (shift || of_right == of)) else {
+            return ty;
+        };
+        let whole = array(of, length);
+        if by_element(node, int.bits()) {
+            *node = self.loop_over(node, [whole.clone(), array(of_right, length)], open);
+            self.changed = true;
+        } else if literals {
             return ty;
         }
-        let same = sides(node).is_some_and(|sides| {
-            // The sides are typed already: a copy gives the type once more.
-            sides.into_iter().all(|side| {
-                let literal = matches!(side, Node::ArrayLit { elements, .. }
-                    if elements.len() == *length as usize);
-                literal || self.expr(&mut side.clone()) == ty
-            })
-        });
-        if !same {
-            return ty;
+        Ty::Is(whole)
+    }
+
+    /// The array that `node`, of the type `ty`, is: `None` for one that has no length here.
+    fn fixed(&self, node: &Node, ty: &Ty) -> Option<Fixed> {
+        let (of, length) = match ty {
+            Ty::Is(TypeAnn::Array { element, length }) => (&**element, *length),
+            Ty::Is(TypeAnn::Generic { name, args }) if name == "array" => {
+                (args.first()?, u32::try_from(self.table(node)?).ok()?)
+            }
+            _ => return None,
+        };
+        let open = matches!(of, TypeAnn::Named(name) if name == OPEN);
+        Some(((!open).then(|| self.decls.resolve(of)), length))
+    }
+
+    /// The length of an array of literals, also behind a name.
+    pub(super) fn table(&self, node: &Node) -> Option<usize> {
+        match bare(node) {
+            Node::ArrayLit { elements, .. } => Some(elements.len()),
+            Node::Lit(Literal::Ident(name), _) => self.bound(name)?.table,
+            Node::Bitwise { left, right, .. } => self.table(left).or_else(|| self.table(right)),
+            _ => None,
         }
+    }
+
+    /// `node`, whose operands go into places of `types`, as a loop. An operand that is `open` is
+    /// typed at its place.
+    fn loop_over(&mut self, node: &mut Node, types: [TypeAnn; 2], open: [bool; 2]) -> Node {
+        let span = node.span();
         self.mixed.names += 1;
         let number = self.mixed.names;
-        *node = loop_over(node, &ty, i64::from(*length), number);
-        self.changed = true;
-        self.expr(node)
+        let [left, right, out, at] =
+            ["left", "right", "out", "at"].map(|part| format!("{NAMES}{number}_{part}"));
+        let read = |name: &str| Node::Lit(Literal::Ident(name.to_string()), span);
+        let element = |name: &str| Node::IndexAccess {
+            receiver: Box::new(read(name)),
+            index: Box::new(read(&at)),
+            span,
+        };
+        let bind = |name: &str, mutable: bool, ty: &TypeAnn, value: Node| Node::Let {
+            name: name.to_string(),
+            mutable,
+            ann: Some(ty.clone()),
+            value: Box::new(value),
+            span,
+        };
+        let mark = self.order.len();
+        let mut each = std::mem::replace(node, zero(span));
+        let mut whole = Vec::new();
+        for (i, side) in operands(&mut each).into_iter().flatten().enumerate() {
+            let name = [&left, &right][i];
+            let value = std::mem::replace(side, element(name));
+            let mut made = bind(name, false, &types[i], value);
+            if open[i] {
+                self.let_stmt(&mut made);
+            } else {
+                self.bind(name, Ty::Is(types[i].clone()), true);
+            }
+            whole.push(made);
+        }
+        whole.push(bind(&out, true, &types[0], read(&left)));
+        self.bind(&out, Ty::Is(types[0].clone()), true);
+        let mut turns = Node::For {
+            var: at.clone(),
+            start: Box::new(zero(span)),
+            end: Box::new(Node::Lit(Literal::Int(length_of(&types[0])), span)),
+            body: vec![Node::IndexAssign {
+                receiver: Box::new(read(&out)),
+                index: Box::new(read(&at)),
+                value: Box::new(each),
+                span,
+            }],
+            attrs: Vec::new(),
+            span,
+        };
+        self.expr(&mut turns);
+        self.close(mark);
+        whole.push(turns);
+        whole.push(read(&out));
+        Node::Block { stmts: whole, span }
     }
 }
 
-/// `node`, whose sides have the type `ty` with `length` elements, as a loop.
-fn loop_over(node: &mut Node, ty: &Ty, length: i64, number: usize) -> Node {
-    let span = node.span();
-    let [left, right, out, at] =
-        ["left", "right", "out", "at"].map(|part| format!("__mind_array_{number}_{part}"));
-    let read = |name: &str| Node::Lit(Literal::Ident(name.to_string()), span);
-    let element = |name: &str| Node::IndexAccess {
-        receiver: Box::new(read(name)),
-        index: Box::new(read(&at)),
-        span,
-    };
-    let bind = |name: &str, mutable: bool, value: Node| Node::Let {
-        name: name.to_string(),
-        mutable,
-        ann: Some(ty.clone().ann()),
-        value: Box::new(value),
-        span,
-    };
-    let mut each = std::mem::replace(node, zero(span));
-    let mut whole = Vec::new();
-    if let Some(sides) = sides(&mut each) {
-        for (side, name) in sides.into_iter().zip([&left, &right]) {
-            let value = std::mem::replace(side, element(name));
-            whole.push(bind(name, false, value));
-        }
+/// Has the array of literals `node` a number that is above `i64::MAX`?
+fn high(node: &Node) -> bool {
+    match bare(node) {
+        Node::ArrayLit { elements, .. } => elements.iter().any(above_i64),
+        Node::Binary { left, right, .. } => high(left) || high(right),
+        Node::Bitwise { left, right, .. } => high(left) || !shifts(node) && high(right),
+        _ => false,
     }
-    whole.push(bind(&out, true, read(&left)));
-    whole.push(Node::For {
-        var: at.clone(),
-        start: Box::new(zero(span)),
-        end: Box::new(Node::Lit(Literal::Int(length), span)),
-        body: vec![Node::IndexAssign {
-            receiver: Box::new(read(&out)),
-            index: Box::new(read(&at)),
-            value: Box::new(each),
-            span,
-        }],
-        attrs: Vec::new(),
-        span,
-    });
-    whole.push(read(&out));
-    Node::Block { stmts: whole, span }
+}
+
+fn length_of(ty: &TypeAnn) -> i64 {
+    match ty {
+        TypeAnn::Array { length, .. } => i64::from(*length),
+        _ => 0,
+    }
 }
 
 fn zero(span: Span) -> Node {
     Node::Lit(Literal::Int(0), span)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    thread_local!(pub(super) static TYPED: Cell<usize> = const { Cell::new(0) });
+
+    /// How often an operand is typed for a chain of `operators`.
+    fn work(operators: usize) -> usize {
+        let chain = " / b)".repeat(operators);
+        let source = format!(
+            "fn main() -> i64 {{ let a: [i64; 2] = [9, 8]; let b: [i64; 2] = [1, 1]; let n = 1 << 2; \
+             let c = {}a{chain}; return c[0]; }}",
+            "(".repeat(operators)
+        );
+        TYPED.with(|typed| typed.set(0));
+        super::super::source_notes(&source, None);
+        TYPED.with(Cell::get)
+    }
+
+    #[test]
+    fn a_longer_chain_is_typed_once() {
+        let (short, long) = (work(6), work(18));
+        assert!(short >= 12, "the chain was not typed: {short}");
+        assert!(long <= 3 * short, "{short} for 6 operators, {long} for 18");
+    }
 }

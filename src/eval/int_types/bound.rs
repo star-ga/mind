@@ -31,6 +31,8 @@ pub(super) struct Bound {
     pub(super) from: Option<variants::Binding>,
     /// The value is an `Option` and `ty` does not say so (`none_arm`).
     pub(super) option: Option<Ty>,
+    /// The length of an array of literals (`two_arrays`).
+    pub(super) table: Option<usize>,
     /// The `let` of a new or unsigned `Vec` without a written element (`vec_element`).
     pub(super) vec: Option<Span>,
 }

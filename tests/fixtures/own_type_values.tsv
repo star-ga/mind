@@ -151,3 +151,22 @@ names_of_a_block	name_outside_stays	8 5	fn main() -> i64 { let k: i64 = 3; let o
 names_of_a_block	name_outside_is_written	8 8	fn main() -> i64 { let k: i64 = 3; let mut o: i64 = 1; let r: i64 = if k > 2 { { for i in 0..3 { o = o * 2; } o } } else { 0 }; print(r); print(o); return 0; }
 names_of_a_block	operator_on_two_arrays_there	-2147483648 5	fn main() -> i64 { let a: [i32; 2] = [2147483647, 2]; let b: [i32; 2] = [1, 3]; let k: i64 = 1; let c = if k > 0 { a + b } else { b + a }; print(c[0]); print(c[1]); return 0; }
 names_of_a_block	nested_branches	5 0	fn main() -> i64 { let a: [i64; 2] = [9, 8]; let b: [i64; 2] = [5, 9]; let k: i64 = 1; let c = if k > 5 { a / b } else { if k > 3 { b / a } else { if k > 0 { a % (b % a) } else { b } } }; print(c[0] + 1); print(c[1]); return 0; }
+operator_on_two_arrays	literal_first	44 2	fn main() -> i64 { let b: [u8; 2] = [100, 1]; let c = [200, 1] + b; print(c[0]); print(c[1]); return 0; }
+operator_on_two_arrays	literal_first_wraps_behind	88	fn main() -> i64 { let b: [u8; 2] = [100, 1]; let c = [200, 1] + b; print(c[0] + c[0]); return 0; }
+operator_on_two_arrays	two_literals_in_a_u64_place	9223372036854775807	fn main() -> i64 { let c: [u64; 2] = [18446744073709551615, 1] / [2, 1]; print(c[0]); return 0; }
+operator_on_two_arrays	two_literals_shifted_right	1	fn main() -> i64 { let c: [u64; 2] = [18446744073709551615, 1] >> [63, 1]; print(c[0]); return 0; }
+operator_on_two_arrays	two_literals_in_a_u8_place	144 2	fn main() -> i64 { let c: [u8; 2] = [200, 1] << [1, 1]; print(c[0]); print(c[1]); return 0; }
+operator_on_two_arrays	two_literals_without_a_place	3 2	fn main() -> i64 { let c = [3, 1] << [64, 65]; print(c[0]); print(c[1]); return 0; }
+operator_on_two_arrays	two_literals_above_the_largest_i64	9223372036854775807 1	fn main() -> i64 { let c = [18446744073709551615, 1] / [2, 1]; print(c[0]); print(c[1]); return 0; }
+operator_on_two_arrays	literals_beside_a_typed_array	22 1	fn main() -> i64 { let b: [u8; 2] = [100, 1]; let c = (([200, 1] + [0, 0]) + b) / [2, 2]; print(c[0]); print(c[1]); return 0; }
+operator_on_two_arrays	literal_and_an_array	144	fn main() -> i64 { let b: [u8; 2] = [200, 1]; let c = [200, 1] & b; print(c[0] + c[0]); return 0; }
+operator_on_two_arrays	literal_below_a_shift	208	fn main() -> i64 { let b: [u8; 2] = [100, 1]; let n: [u8; 2] = [2, 0]; let c = ([200, 1] ^ b) << n; print(c[0] + 32); return 0; }
+operator_on_two_arrays	literal_shifted_by_a_u8	1024 144	fn main() -> i64 { let n: [u8; 2] = [10, 1]; let c = [1, 72] << n; print(c[0]); print(c[1]); return 0; }
+operator_on_two_arrays	shifted_literal_has_its_place	4 144	fn main() -> i64 { let n: [i64; 2] = [10, 1]; let c: [u8; 2] = [1, 200] << n; print(c[0]); print(c[1]); return 0; }
+operator_on_two_arrays	computed_element	44	fn main() -> i64 { let x: u8 = 199; let b: [u8; 2] = [100, 1]; let c = b + [x + 1, 1]; print(c[0]); return 0; }
+operator_on_two_arrays	names_of_literals	3 8	fn main() -> i64 { let a = [3, 4]; let b = [64, 65]; let c = a << b; print(c[0]); print(c[1]); return 0; }
+operator_on_two_arrays	literal_minus_a_u64	18446744073709551615 1	fn main() -> i64 { let b: [u64; 2] = [1, 1]; let c = [0, 2] - b; print(c[0]); print(c[0] > 5); return 0; }
+operator_on_two_arrays	signed_literal	-128 127	fn main() -> i64 { let b: [i8; 2] = [-1, 1]; let c = [-127, 126] + b; print(c[0]); print(c[1]); return 0; }
+operator_on_two_arrays	literal_in_a_loop	210	fn main() -> i64 { let mut a: [u8; 1] = [10]; for i in 0..2 { a = [100] + a; } print(a[0]); return 0; }
+operator_on_two_arrays	chain_of_40	250	fn main() -> i64 { let a: [u8; 2] = [250, 3]; let b: [u8; 2] = [9, 1]; let c = ((((((((((((((((((((((((((((((((((((((((a + a) - b) + b) - a) + b) - b) + a) - b) + b) - a) + b) - b) + a) - b) + b) - a) + b) - b) + a) - b) + b) - a) + b) - b) + a) - b) + b) - a) + b) - b) + a) - b) + b) - a) + b) - b) + a) - b) + b) - a); print(c[0]); return 0; }
+operator_on_two_arrays	chain_of_literals	41	fn main() -> i64 { let b: [u8; 2] = [10, 1]; let c = (((((((((((((((((((((((((((((([1, 1] + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + b; print(c[0]); return 0; }

@@ -131,6 +131,10 @@ pub(super) struct Typer<'d> {
     none: none_arm::State,
     mixed: mixed::State,
     float: float_payload::State,
+    /// The operator that is typed next is a side of another one, and the types of the two sides of
+    /// the last one when one is an array (`two_arrays`).
+    part: bool,
+    sides: Option<[Ty; 2]>,
     /// A tuple of one element occurs (`one_tuple`).
     ones: bool,
     /// The patterns that got their enum, by the span of the arm (`bare_patterns`).
@@ -183,6 +187,8 @@ impl<'d> Typer<'d> {
             none: none_arm::State::default(),
             mixed: Default::default(),
             float: Default::default(),
+            part: false,
+            sides: None,
             ones: false,
             owned: BTreeMap::new(),
             built_in: BTreeMap::new(),
@@ -244,6 +250,7 @@ impl<'d> Typer<'d> {
             from: None,
             option: None,
             vec: None,
+            table: None,
             payload: false,
             converted: None,
         };
@@ -309,7 +316,7 @@ impl<'d> Typer<'d> {
         self.place_sum(node, want);
         let mut ty = match node {
             Node::Let { .. } => self.let_stmt(node),
-            Node::Binary { .. } | Node::Bitwise { .. } => self.operator(node),
+            Node::Binary { .. } | Node::Bitwise { .. } => self.operator(node, want),
             Node::Call { .. } => self.call(node, want),
             Node::MethodCall { .. } => self.method(node),
             Node::Match { .. } => self.match_expr(node, kept, want),
