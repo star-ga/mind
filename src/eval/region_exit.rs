@@ -164,7 +164,10 @@ fn walk(node: &mut Node, reads: &Reads) -> Result<(), Refusal> {
             walk(cond, reads)?;
             return list(body, false, reads);
         }
-        Node::For { body, .. } | Node::ForEach { body, .. } => return list(body, false, reads),
+        Node::For { body, .. } | Node::ForEach { body, .. } => {
+            list(body, false, reads)?;
+            return heads(node, reads);
+        }
         Node::If {
             cond,
             then_branch,
@@ -179,7 +182,20 @@ fn walk(node: &mut Node, reads: &Reads) -> Result<(), Refusal> {
         }
         _ => {}
     }
-    for child in node_children_mut(node) {
+    values(node_children_mut(node), reads)
+}
+
+/// The range or the collection of a loop: values that run in front of it.
+fn heads(node: &mut Node, reads: &Reads) -> Result<(), Refusal> {
+    match node {
+        Node::For { start, end, .. } => values(vec![&mut **start, &mut **end], reads),
+        Node::ForEach { collection, .. } => values(vec![&mut **collection], reads),
+        _ => Ok(()),
+    }
+}
+
+fn values(nodes: Vec<&mut Node>, reads: &Reads) -> Result<(), Refusal> {
+    for child in nodes {
         let read = match child {
             Node::Region { .. } => reads.read(exits(child), child.span()),
             _ => Vec::new(),
