@@ -371,10 +371,10 @@ fn admit_instrs_in(
                 exit_ids,
                 ..
             } => {
-                propagate_while(init_ids, live_vars, exit_ids, aggs);
+                propagate_while(init_ids, live_vars, exit_ids, aggs)?;
                 admit_instrs_in(cond_instrs, defined, module, aggs, array_operands_only)?;
                 admit_instrs_in(body, defined, module, aggs, array_operands_only)?;
-                propagate_while(init_ids, live_vars, exit_ids, aggs);
+                propagate_while(init_ids, live_vars, exit_ids, aggs)?;
             }
             #[cfg(feature = "std-surface")]
             Instr::If {
