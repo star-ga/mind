@@ -31,7 +31,8 @@ use crate::eval::type_aliases::LocalTypeAliases;
 use crate::type_checker::nerve_walk::any;
 
 /// The module with one name for a list (`lists`), the owner of each struct (`own_structs`) and
-/// these assignments written out; `None` when it has none. The owners come first: the pass reads the types of the fields.
+/// these assignments written out; `None` when it has none. The owners come first: the pass
+/// reads the types of the fields.
 pub(in crate::eval) fn normalize(module: &Module) -> Option<Module> {
     let listed = crate::eval::slice_abi::lists::normalize(module);
     let module = listed.as_ref().unwrap_or(module);

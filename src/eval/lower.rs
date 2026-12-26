@@ -167,7 +167,7 @@ use field_access::receiver_struct_type;
 pub(crate) mod fixed_array_struct;
 #[cfg(feature = "std-surface")]
 use fixed_array_struct::{
-    fixed_array_cell_type, fixed_array_field_unsupported, lower_fixed_array_field_index_access,
+    fixed_array_cell_supported_in, fixed_array_cell_type, lower_fixed_array_field_index_access,
     lower_fixed_array_field_index_assign, lower_struct_field_value, store_fixed_array_field,
     store_helper_for_width, struct_field_type, struct_layout,
 };
@@ -2810,13 +2810,7 @@ fn field_access_scalar_ty(
     else {
         return None;
     };
-    let sname = receiver_types
-        .get(span)
-        .cloned()
-        .or_else(|| receiver_struct_type(base, ir, struct_env))?;
-    let sname = struct_key_for(ir, &sname);
-    let idx = ir.struct_defs.get(sname)?.iter().position(|f| f == field)?;
-    ir.struct_field_types.get(sname)?.get(idx).cloned()
+    sum_types::declared_field_type(base, field, span, ir, struct_env, receiver_types).cloned()
 }
 
 /// The bit width (`8`/`16`) of a Named 8/16-bit narrow integer type, else `None`.
@@ -3319,18 +3313,8 @@ fn index_element_narrow_ty(
         }
         // Struct FIELD `b.items[i]` of declared type `array<T>` → `T` verbatim
         // from the struct field-type table.
-        ast::Node::FieldAccess {
-            receiver: base,
-            field,
-            span,
-        } => {
-            let sname = receiver_types
-                .get(span)
-                .cloned()
-                .or_else(|| receiver_struct_type(base, ir, struct_env))?;
-            let sname = struct_key_for(ir, &sname);
-            let idx = ir.struct_defs.get(sname)?.iter().position(|f| f == field)?;
-            match ir.struct_field_types.get(sname)?.get(idx)? {
+        ast::Node::FieldAccess { .. } => {
+            match field_access_scalar_ty(receiver, ir, struct_env, receiver_types)? {
                 TypeAnn::Generic { name, args } if name == "array" => args.first()?.clone(),
                 _ => return None,
             }
@@ -8516,24 +8500,13 @@ pub(super) fn lower_expr_inner(
             // aggregates, while an unsupported struct field would otherwise
             // panic before the structured capability diagnostic is available.
             #[cfg(feature = "std-surface")]
-            if let ast::Node::FieldAccess {
-                receiver: owner,
-                field,
-                span,
-            } = receiver.as_ref()
+            if field_access_scalar_ty(receiver, ir, struct_env, receiver_types)
+                .and_then(|ty| Some(fixed_array_cell_type(&ty)?.0.clone()))
+                .is_some_and(|cell| !fixed_array_cell_supported_in(&cell, ir))
             {
-                let owner_name = receiver_types
-                    .get(span)
-                    .cloned()
-                    .or_else(|| receiver_struct_type(owner, ir, struct_env));
-                if let Some(owner_name) = owner_name {
-                    let owner_key = struct_key_for(ir, &owner_name);
-                    if fixed_array_field_unsupported(ir, owner_key, field) {
-                        let unit = ir.fresh();
-                        ir.instrs.push(Instr::ConstI64(unit, 0));
-                        return unit;
-                    }
-                }
+                let unit = ir.fresh();
+                ir.instrs.push(Instr::ConstI64(unit, 0));
+                return unit;
             }
             // `arr[i] = v` on a vec-sentinel (`array<T>`) receiver → std.vec
             // `vec_set`. A const array stays read-only (placeholder), preserving

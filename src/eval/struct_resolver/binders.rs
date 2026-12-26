@@ -62,6 +62,15 @@ pub(super) fn type_desc(ty: &TypeAnn, aliases: &FieldTypes) -> Option<String> {
     }
 }
 
+/// The description of the type of a field. A fixed array of records in a record has none: no
+/// back end places it, and the read of its element says so.
+pub(super) fn field_desc(ty: &TypeAnn, aliases: &FieldTypes) -> Option<String> {
+    match ty {
+        TypeAnn::Array { .. } => None,
+        ty => type_desc(ty, aliases),
+    }
+}
+
 /// An unknown slot stays empty; a tuple inside of a tuple is not tracked.
 fn tuple_desc(slots: impl Iterator<Item = Option<String>>) -> String {
     let slots: Vec<String> = slots

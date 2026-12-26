@@ -164,10 +164,17 @@ fn imported(ty: TypeAnn, active: &LocalTypeAliases) -> TypeAnn {
 
 /// `ty` with each name in it, at any depth, replaced by what `of` gives for it.
 pub(crate) fn each_name(ty: TypeAnn, of: &dyn Fn(&str) -> Option<TypeAnn>) -> TypeAnn {
-    let one = |inner: Box<TypeAnn>| Box::new(each_name(*inner, of));
-    let all = |list: Vec<TypeAnn>| list.into_iter().map(|t| each_name(t, of)).collect();
     match ty {
         TypeAnn::Named(name) => of(&name).unwrap_or(TypeAnn::Named(name)),
+        ty => each_part(ty, &|part| each_name(part, of)),
+    }
+}
+
+/// `ty` with each type that it directly holds replaced by `of` of that one.
+pub(crate) fn each_part(ty: TypeAnn, of: &dyn Fn(TypeAnn) -> TypeAnn) -> TypeAnn {
+    let one = |inner: Box<TypeAnn>| Box::new(of(*inner));
+    let all = |list: Vec<TypeAnn>| list.into_iter().map(of).collect();
+    match ty {
         TypeAnn::Slice { mutable, element } => TypeAnn::Slice {
             mutable,
             element: one(element),

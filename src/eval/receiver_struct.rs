@@ -19,43 +19,34 @@ pub(in crate::eval::lower) fn receiver_struct_type(
         let key = struct_key_for(ir, name);
         ir.struct_defs.contains_key(key).then(|| key.to_string())
     };
+    let of_type = |ty: &TypeAnn| match ty {
+        TypeAnn::Named(name) => known(name),
+        _ => None,
+    };
+    let field_type = |base: &Node, field: &str| {
+        let owner = receiver_struct_type(base, ir, struct_env)?;
+        let at = ir
+            .struct_defs
+            .get(&owner)?
+            .iter()
+            .position(|f| f == field)?;
+        ir.struct_field_types.get(&owner)?.get(at)
+    };
     match receiver {
         Node::Lit(Literal::Ident(v), _) => known(struct_env.get(v)?),
         Node::FieldAccess {
             receiver, field, ..
-        } => match field_of(receiver, field, ir, struct_env)? {
-            TypeAnn::Named(name) => known(name),
-            _ => None,
-        },
+        } => of_type(field_type(receiver, field)?),
         Node::IndexAccess { receiver, .. } => match &**receiver {
             Node::Lit(Literal::Ident(v), _) => known(struct_env.get(&format!("__elem__{v}"))?),
             Node::FieldAccess {
                 receiver, field, ..
-            } => match field_of(receiver, field, ir, struct_env)? {
-                TypeAnn::Generic { name, args } if name == "array" => match args.first()? {
-                    TypeAnn::Named(name) => known(name),
-                    _ => None,
-                },
+            } => match field_type(receiver, field)? {
+                TypeAnn::Generic { name, args } if name == "array" => of_type(args.first()?),
                 _ => None,
             },
             _ => None,
         },
         _ => None,
     }
-}
-
-/// The declared type of the field `field` of the struct value `base`.
-fn field_of<'i>(
-    base: &Node,
-    field: &str,
-    ir: &'i IRModule,
-    struct_env: &HashMap<String, String>,
-) -> Option<&'i TypeAnn> {
-    let owner = receiver_struct_type(base, ir, struct_env)?;
-    let at = ir
-        .struct_defs
-        .get(&owner)?
-        .iter()
-        .position(|f| f == field)?;
-    ir.struct_field_types.get(&owner)?.get(at)
 }

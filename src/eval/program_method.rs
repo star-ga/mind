@@ -241,26 +241,8 @@ pub(super) fn foreach_element_sentinel(
             return Some(elem.clone());
         }
     }
-    if let ast::Node::FieldAccess {
-        receiver: base,
-        field,
-        span,
-    } = collection
-    {
-        let sname = receiver_types
-            .get(span)
-            .cloned()
-            .or_else(|| receiver_struct_type(base, ir, struct_env))?;
-        let idx = ir
-            .struct_defs
-            .get(&sname)?
-            .iter()
-            .position(|f| f == field)?;
-        if let TypeAnn::Generic { name, args } = ir.struct_field_types.get(&sname)?.get(idx)? {
-            if name == "array" {
-                return element_type_sentinel(args.first()?);
-            }
-        }
+    match field_access_scalar_ty(collection, ir, struct_env, receiver_types)? {
+        TypeAnn::Generic { name, args } if name == "array" => element_type_sentinel(args.first()?),
+        _ => None,
     }
-    None
 }

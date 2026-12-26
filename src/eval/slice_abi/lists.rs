@@ -9,35 +9,18 @@
 use crate::ast::{Module, Node, TypeAnn};
 use crate::eval::lower::extract_const_i64;
 use crate::eval::narrow_scan::module_mentions_vec;
+use crate::eval::type_aliases::each_part;
 use crate::eval::type_names::each_type;
 
 /// `ty` with each `Vec<T>` in it, at any depth, as `array<T>`. `Vec` alone is the record.
 pub(crate) fn listed(ty: &TypeAnn) -> TypeAnn {
-    let one = |ty: &TypeAnn| Box::new(listed(ty));
-    match ty {
-        TypeAnn::Generic { name, args } => {
-            let list = name == "Vec" && args.len() == 1;
-            TypeAnn::Generic {
-                name: if list { "array" } else { name }.to_string(),
-                args: all(args),
-            }
-        }
-        TypeAnn::Slice { mutable, element } => TypeAnn::Slice {
-            mutable: *mutable,
-            element: one(element),
+    let name = |name: String| if name == "Vec" { "array".into() } else { name };
+    match each_part(ty.clone(), &|part| listed(&part)) {
+        TypeAnn::Generic { name: of, args } if args.len() == 1 => TypeAnn::Generic {
+            name: name(of),
+            args,
         },
-        TypeAnn::Array { element, length } => TypeAnn::Array {
-            element: one(element),
-            length: *length,
-        },
-        TypeAnn::Ref { mutable, target } => TypeAnn::Ref {
-            mutable: *mutable,
-            target: one(target),
-        },
-        TypeAnn::Tuple { elements } => TypeAnn::Tuple {
-            elements: all(elements),
-        },
-        other => other.clone(),
+        ty => ty,
     }
 }
 
