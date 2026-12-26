@@ -5,7 +5,7 @@
 //! `admit_ir`).
 
 use super::admit_extern;
-use super::signature::signature;
+use super::signature::{drops_last, signature};
 use super::types::{
     Callees, Check, Functions, LaneProfileRejection, Signature, Ty, ast_bin, binary, call_type,
     equal, reject, unify, value,
@@ -450,8 +450,7 @@ pub(super) fn walk_function(
         assigned: alloc_size::assigned_names(&fd.body),
     };
     let last = walker.block(&fd.body, &mut env)?;
-    // The value of the last statement of a function with no result is dropped (`check_ir`).
-    if sig.result == Ty::Unit && fd.name != "main" {
+    if sig.result == Ty::Unit && drops_last(fd) {
         return Ok(());
     }
     equal(last, sig.result)

@@ -102,6 +102,7 @@ fn a_function_with_no_result_may_end_with_any_statement() {
         "main();",
         "if v.len() > 1 { v.pop(); f(v); }",
         "if v.len() > 1 { f(v); } else { v.push(1); }",
+        "if v.len() > 1 { v.pop(); } else { v.len(); }",
         "for i in 0..2 { v[i] = i; }",
     ] {
         let source = format!(
@@ -110,6 +111,17 @@ fn a_function_with_no_result_may_end_with_any_statement() {
         assert_eq!(verdict(&source), Ok(()), "{text}");
         let read = source.replace("f([1, 2]); return 0;", "return f([1, 2]);");
         let ast = crate::parser::parse(&read).expect(text);
+        let got = profile_lane_admits_source(&ast, true).map_err(|r| r.construct);
+        assert_eq!(got, Err("lane.type.mismatch"), "{text}");
+    }
+}
+
+#[test]
+fn a_bare_value_at_the_end_of_a_function_with_no_result_is_refused() {
+    for text in ["5", "v[0]", "if v.len() > 1 { 5 } else { v.pop() }"] {
+        let source =
+            format!("fn f(v: array<i64>) {{ {text} }}\nfn main() -> i64 {{ f([1]); return 0; }}");
+        let ast = crate::parser::parse(&source).expect(text);
         let got = profile_lane_admits_source(&ast, true).map_err(|r| r.construct);
         assert_eq!(got, Err("lane.type.mismatch"), "{text}");
     }

@@ -44,6 +44,24 @@ pub(super) fn signature(fd: &ast::FnDefData) -> Check<Signature> {
     })
 }
 
+/// The last statement of a function with no result is a call, a method call, or an `if` whose
+/// branches end so: it runs, and its value is dropped (`check_ir`). A bare value (`{ 5 }`) stays a
+/// type mismatch, and the entry gives its value to the process.
+pub(super) fn drops_last(fd: &ast::FnDefData) -> bool {
+    fn runs(body: &[Node]) -> bool {
+        body.last().is_none_or(|node| match node {
+            Node::Call { .. } | Node::MethodCall { .. } => true,
+            Node::If {
+                then_branch,
+                else_branch,
+                ..
+            } => runs(then_branch) && else_branch.as_ref().is_none_or(|b| runs(b)),
+            _ => false,
+        })
+    }
+    fd.name != "main" && runs(&fd.body)
+}
+
 /// Refuse a user `extern "C"` block unless the selected compiler carries the
 /// `nbextc01` mark (`extern_fixed`): without it nothing can lower the call.
 /// A `bind` clause is refused first, whatever the mark.

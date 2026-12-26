@@ -176,6 +176,14 @@ writes that leave a region, and the writes and exits that leave an expression.
   that the lexer does not take, then a file that is cut.
 - `nb_line_end.mind`: A line end inside of a statement: what stands behind it goes on with the
   statement when a `;` ends it, and starts a new one when it does not.
+- `nb_fn_order.mind`: The order of the functions of an image, `main` first. Moved out of
+  `main.mind` unchanged.
+- `nb_list_text.mind`: The functions of a growing list `array<T>` as MIND text, in words. The words
+  come from the text lines: `testdata/native_list_rows/text_words.py`.
+- `nb_list_tok.mind`: A program with a type `array<T>`: the source with that text in front of the
+  program, one token for each list type, and the long form of `for x in list`.
+- `nb_list_type.mind`, `nb_list_walk.mind`, `nb_list_pass.mind`: The list pass. `parse` calls it once: it
+  types each value of the program and makes each form on a list a call of a function of the text.
 - `nb_name_reach.mind`: The limit of 16,384 local names between a read and the declaration of
   its name (`lane.source.local_names`), one pass over the tokens before every other pass.
 - `nb_const_names.mind`: The table of the names of the constants of a parse: a range `for`
