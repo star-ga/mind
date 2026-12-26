@@ -2,14 +2,12 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A warning for a literal above the largest number of the place with a written integer type
-//! that takes it, and for a computed number of a type that the place does not hold: the place
-//! keeps its low bits. Nothing is refused here. A negative number and a literal that writes its
-//! bits (`0xFF`) have none.
+//! A warning for a computed number of a type that its place in a collection does not hold: the
+//! place keeps its low bits.
 
 use super::Stores;
 use super::types::{Ty, fault, integer};
-use crate::ast::{Literal, Node, TypeAnn};
+use crate::ast::{Node, TypeAnn};
 use crate::diagnostics::{NARROWING_CODE, SIGN_CHANGE_CODE};
 use crate::doc::render_type;
 
@@ -23,36 +21,7 @@ fn argument<'t>(of: &'t TypeAnn, kind: &str, at: usize) -> Option<&'t TypeAnn> {
 }
 
 impl Stores<'_> {
-    /// Warn where `value` is a literal that an integer type `ty` under 64 bits does not hold.
-    pub(super) fn warn_over(&mut self, value: &Node, ty: &TypeAnn) {
-        let mut node = value;
-        while let Node::Paren(inner, _) = node {
-            node = inner;
-        }
-        let Node::Lit(Literal::Int(n), span) = node else {
-            return;
-        };
-        let Some(int) = integer(ty).filter(|int| int.bits < 64) else {
-            return;
-        };
-        let largest = (1i64 << (int.bits - u32::from(int.signed))) - 1;
-        let text = self.src.get(span.start()..span.end()).unwrap_or_default();
-        let bits = ["0x", "0X", "0b", "0B", "0o", "0O"]
-            .iter()
-            .any(|prefix| text.starts_with(prefix));
-        if *n <= largest || bits {
-            return;
-        }
-        let ty = render_type(ty);
-        let message = format!(
-            "the number {n} is above the largest `{ty}`, {largest}: this place keeps its low {} \
-             bits; write `{n} as {ty}` to say so",
-            int.bits
-        );
-        self.report(message, *span, NARROWING_CODE);
-    }
-
-    /// [`Self::warn_over`] for the argument `at` of a `kind<..>` of the type `of`, which gets
+    /// The literal rule of a place for the argument `at` of a `kind<..>` of the type `of`, which gets
     /// `value` of the type `found`.
     pub(super) fn warn_part(
         &mut self,
@@ -64,10 +33,21 @@ impl Stores<'_> {
             return;
         };
         if let Some(part) = argument(of, kind, at) {
+            self.literal_place(value, part);
             let (ty, place) = (part, "a part");
-            if !self.refuse_range(value, super::Want { ty, place }) {
+            if !self.refuse_known(value, super::Want { ty, place }) {
                 self.warn_cut(value, found, part);
             }
+        }
+    }
+
+    /// The key `key` of a read of the map or the set `of`: the literal rule of its place.
+    pub(super) fn literal_key(&mut self, of: &Ty, key: &Node) {
+        let Ty::Is(of) = of else {
+            return;
+        };
+        if let Some(ty) = argument(of, "map", 0).or_else(|| argument(of, "set", 0)) {
+            self.literal_place(key, ty);
         }
     }
 

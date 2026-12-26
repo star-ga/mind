@@ -57,7 +57,7 @@ fn is_wide(node: &Node, ty: &TypeAnn) -> bool {
 impl Stores<'_> {
     /// Whether `node` reads the counter of a loop, which has 64 bits with small bounds too, or a
     /// name that a closure captures and its record holds in 64 bits.
-    fn counts(&self, node: &Node) -> bool {
+    pub(super) fn counts(&self, node: &Node) -> bool {
         match node {
             Node::Lit(Literal::Ident(name), _) => {
                 let at = self.names.iter().rposition(|bound| bound.name == *name);

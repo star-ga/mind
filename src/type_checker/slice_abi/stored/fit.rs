@@ -128,14 +128,12 @@ impl Stores<'_> {
         if self.list_fault(node, &found, want) {
             return found;
         }
-        // A C parameter keeps the low bits of a written number: `-1` is a mark there.
-        if want.place == C_ARGUMENT {
-            self.warn_over(node, want.ty);
-        } else if self.refuse_range(node, want) {
+        self.literal_place(node, want.ty);
+        if want.place != C_ARGUMENT && self.refuse_known(node, want) {
             return found;
         }
         self.warn_small(node, &found, want.ty);
-        self.cut_store(node, &found, want.ty);
+        self.wide_store(node, &found, want.ty, want.place);
         // The value of a constant decides for a narrower place only: a place of the same width
         // and the other sign keeps the warning of its type.
         let same = matches!(&found, Ty::Is(ty) | Ty::Free(ty)

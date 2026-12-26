@@ -5,23 +5,25 @@
 //! A decimal integer literal over the limit of `i64` where no `u64` takes it.
 //!
 //! The parser keeps the 64 bits of a literal up to `u64::MAX`, so above `i64::MAX` the word is
-//! negative. A place with a written integer type keeps the low bits of the literal, with a
-//! warning. E2408 refuses it where the program computes with it as an `i64` although no type is
-//! written there: an operand, a pattern, a suffix, a value without a written type. It stays
-//! where a `u64` takes it: a written type, a `u64` beside it, a name, a tuple part or an array
-//! element without a written type that gets it directly, a loop. A cast, a hexadecimal, octal or
-//! binary literal and `& | ^` say that the bits are wanted; `-9223372036854775808` and
-//! `0 - 9223372036854775808` are one value. Beside a float, in a pattern or as an operand, the
+//! negative. E2408 refuses it in a place with another written integer type, and where the program
+//! computes with it as an `i64` although no type is written there: an operand, a pattern, a
+//! suffix, a value without a written type. It stays where a `u64` takes it: a written type, a
+//! `u64` beside it, a name, a tuple part or an array element without a written type that gets it
+//! directly, a loop. A cast and a hexadecimal, octal or binary literal say that the bits are
+//! wanted; `-9223372036854775808` and `0 - 9223372036854775808` are one value. Beside a float, in a pattern or as an operand, the
 //! number itself is meant and its 64 bits are another one, so E2408 refuses it there.
 
 use super::super::canonical;
 use super::Stores;
 use super::types::{Ty, above_i64, const_value, integer, is_float};
 use crate::ast::{BinOp, BitOp, Literal, MatchArm, Node, Span, TypeAnn};
-use crate::diagnostics::NARROWING_CODE;
 use crate::eval::int_types::owners_types;
 use crate::type_checker::qualified_enums::variant_payload_of;
 use crate::type_checker::split_enum_variant_path;
+
+mod literal_range;
+use literal_range::Joined;
+pub(crate) use literal_range::place_fault;
 
 /// The code of an integer that its place cannot hold by its text.
 pub(crate) const LITERAL_RANGE_CODE: &str = "E2408";
@@ -135,23 +137,10 @@ impl Stores<'_> {
         }
     }
 
-    /// A literal above the largest `i64` in a place of a written integer type keeps the low bits
-    /// of the place, as each literal over the width of its type does. A warning says so.
-    pub(super) fn cut_store(&mut self, value: &Node, found: &Ty, want: &TypeAnn) {
-        if *found != Ty::High || !signed_or_narrow(want) {
-            return;
-        }
-        let (Some((span, number)), Some(int)) = (self.over(value, 0), integer(want)) else {
-            return;
-        };
-        let largest = (1u64 << (int.bits - u32::from(int.signed))) - 1;
-        let ty = crate::doc::render_type(want);
-        let message = format!(
-            "the number {number} is above the largest `{ty}`, {largest}: write `{number}u64 as \
-             {ty}` to give the low {} bits",
-            int.bits
-        );
-        self.report(message, span, NARROWING_CODE);
+    /// `value` goes to a name without a written type that has the type `ty` of its first value.
+    pub(super) fn untyped_name(&mut self, value: &Node, found: &Ty, ty: &TypeAnn) {
+        self.literal_place(value, ty);
+        self.wide_store(value, found, ty, "a variable");
     }
 
     /// `value` goes where no type is written: it is computed and kept as an `i64`. A name takes a
@@ -181,11 +170,11 @@ impl Stores<'_> {
 
     /// The two operands of a binary operator.
     pub(super) fn wide_operands(&mut self, op: BinOp, sides: [(&Node, &Ty); 2]) {
+        self.literal_beside(Joined::of(op), sides);
         for at in 0..2 {
             self.beside_float(sides[at].0, sides[1 - at].1);
         }
-        // These give another value when the unsigned number is read as signed. Each other
-        // operator gives the same 64 bits, so beside a typed value it warns and no more.
+        // Two values without a type: these give another value when the number is read as signed.
         let ordered = matches!(
             op,
             BinOp::Div | BinOp::Mod | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge
@@ -194,10 +183,9 @@ impl Stores<'_> {
             let ((value, own), (beside, other)) = (sides[at], sides[1 - at]);
             match other {
                 Ty::Is(_) if self.open_read(beside) => {}
-                Ty::Is(ty) if ordered => {
+                Ty::Is(ty) | Ty::Free(ty) => {
                     self.wide_store(value, own, ty, "an operand beside a value")
                 }
-                Ty::Is(ty) | Ty::Free(ty) if !ordered => self.cut_store(value, own, ty),
                 Ty::Int | Ty::High if ordered => {
                     self.wide_untyped(value, own, "an operand beside a constant", false)
                 }
@@ -206,14 +194,14 @@ impl Stores<'_> {
         }
     }
 
-    /// The two operands of `&`, `|`, `^`, `<<` or `>>`. The first three keep the 64 bits of a
-    /// literal above the largest `i64` and say so beside a typed value.
+    /// The two operands of `&`, `|`, `^`, `<<` or `>>`. The count of a shift has its own type.
     pub(super) fn bits(&mut self, op: &BitOp, left: &Node, right: &Node) -> Ty {
         let (a, b) = (self.node(left, None), self.node(right, None));
-        if !matches!(op, BitOp::Shl | BitOp::Shr) {
+        if let Some(how) = Joined::of_bits(op) {
+            self.literal_beside(how, [(left, &a), (right, &b)]);
             for (value, own, other) in [(left, &a, &b), (right, &b, &a)] {
                 if let Ty::Is(ty) | Ty::Free(ty) = other {
-                    self.cut_store(value, own, ty);
+                    self.wide_store(value, own, ty, "an operand beside a value");
                 }
             }
         }
@@ -253,6 +241,9 @@ impl Stores<'_> {
     /// The literal patterns of an arm against the types `literals` of their places. `open`: the
     /// type of the read does not say how its numbers are meant.
     pub(super) fn wide_pattern(&mut self, arm: &MatchArm, literals: &[(i64, Ty)], open: bool) {
+        if !open {
+            self.literal_patterns(arm, literals);
+        }
         let signed: Vec<(i64, &TypeAnn)> = literals
             .iter()
             .filter_map(|(word, of)| match of {
@@ -328,8 +319,8 @@ impl Stores<'_> {
         Ty::Is(ty)
     }
 
-    /// A payload keeps the low bits of its literal, as each other place of the type: `W::In(300)`
-    /// into a `u8`, also behind an alias, is 44, and a warning says so.
+    /// A payload refuses a literal outside of its type, as each other place does: `W::In(300)` into
+    /// a `u8`, also behind an alias.
     pub(super) fn narrow_payload(&mut self, path: &str, at: usize, value: &Node, param: &Ty) {
         // The alias of the module of the enum, not the one of the same name here.
         let declared = split_enum_variant_path(path)
@@ -339,6 +330,6 @@ impl Stores<'_> {
             (Some(ty), _) | (None, Ty::Is(ty)) => canonical(ty),
             _ => return,
         };
-        self.warn_over(value, &ty);
+        self.literal_place(value, &ty);
     }
 }

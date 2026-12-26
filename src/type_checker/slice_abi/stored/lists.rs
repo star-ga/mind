@@ -231,7 +231,9 @@ impl Stores<'_> {
     /// The type of the element that `receiver[index]` reads.
     pub(super) fn read_element(&mut self, receiver: &Node, index: &Node) -> Ty {
         self.node(index, None);
-        self.node(receiver, None).element()
+        let of = self.node(receiver, None);
+        self.literal_key(&of, index);
+        of.element()
     }
 
     /// `let x = match ..` or `let x = if ..` where one arm gives a list and another a number:

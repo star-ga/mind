@@ -128,6 +128,8 @@ impl Stores<'_> {
             if at == 1 {
                 self.warn_part(of, ("set", 0), arg);
             }
+        } else if at == 1 && std_fn("std.map", "map_get", callee, span) {
+            of.into_iter().for_each(|of| self.literal_key(of, arg.0));
         }
     }
 
@@ -205,6 +207,7 @@ impl Stores<'_> {
     pub(super) fn index_store(&mut self, receiver: &Node, index: &Node, value: &Node) {
         let of = self.node(receiver, None);
         self.store(index, declared_at(&of, "map", 0), ELEMENT);
+        self.literal_key(&of, index);
         let held = declared_at(&of, "map", 1).unwrap_or_else(|| of.element());
         let found = self.store(value, Some(held), ELEMENT);
         self.warn_part(Some(&of), ("map", 1), (value, &found));
@@ -255,6 +258,7 @@ impl Stores<'_> {
             match (method, args.len()) {
                 ("insert", 2) => self.warn_part(Some(&of), ("map", at), (arg, &found)),
                 ("add" | "insert", 1) => self.warn_part(Some(&of), ("set", 0), (arg, &found)),
+                ("get" | "contains_key" | "contains" | "has", 1) => self.literal_key(&of, arg),
                 _ => {}
             }
         }

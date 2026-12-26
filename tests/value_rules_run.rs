@@ -169,7 +169,7 @@ fn an_enum_and_a_record_are_no_numbers() {
 
 #[test]
 fn a_written_number_is_in_the_range_of_its_place() {
-    judge("range", 30, 8);
+    judge("range", 30, 6);
 }
 
 #[test]

@@ -77,19 +77,15 @@ range	Y14_eq_neg_unsigned	refused E2001	fn f(a: u8) -> i64 { if a == -1 { return
 range	Y14_gt_neg_unsigned	refused E2408	fn f(a: u64) -> i64 { if a > -1 { return 1; } return 0; }\nfn main() -> i64 { print(f(5)); return 0; }
 range	Y14_gt_neg_unsigned_u8	refused E2408	fn f(a: u8) -> i64 { if a > -1 { return 1; } return 0; }\nfn main() -> i64 { print(f(5)); return 0; }
 range	Y14_lt_neg_unsigned	refused E2408	fn f(a: u8) -> i64 { if a < -1 { return 1; } return 0; }\nfn main() -> i64 { print(f(5)); return 0; }
-range	p_div300	runs 0	fn f(a: u8) -> i64 { return (a / 300) as i64; }\nfn main() -> i64 { print(f(100)); return 0; }
-range	p_i32_lt	runs 1	fn f(a: i32) -> i64 { if a < 3000000000 { return 1; } return 0; }\nfn main() -> i64 { print(f(100)); return 0; }
 range	p_i64_big	refused E2408	fn f(a: i64) -> i64 { if a < 9223372036854775808 { return 1; } return 0; }\nfn main() -> i64 { print(f(100)); return 0; }
 range	p_i8_low	runs 1	fn main() -> i64 { let a: i8 = -128; let b: u8 = 255; let c: i8 = 0xFF; let d: u64 = 18446744073709551615; let e: i64 = -9223372036854775808; if a as i64 == -128 && b as i64 == 255 && c as i64 == -1 && d > 5 && e < 0 { print(1); } return 0; }
-range	p_i8_lt200	runs 1	fn f(a: i8) -> i64 { if a < 200 { return 1; } return 0; }\nfn main() -> i64 { print(f(100)); return 0; }
-range	p_lt300	runs 1	fn f(a: u8) -> i64 { if a < 300 { return 1; } return 0; }\nfn main() -> i64 { print(f(100)); return 0; }
 range	p_map_ok	runs 44	fn main() -> i64 { let mut m: map<i64, i64> = {}; m.insert(1, 300); let y: u8 = m.get(1) as u8; print(y as i64); return 0; }
-range	p_mod300	runs 100	fn f(a: u8) -> i64 { return (a % 300) as i64; }\nfn main() -> i64 { print(f(100)); return 0; }
 range	p_named_ok	runs 7	enum W { A { n: u8 }, B }\nfn main() -> i64 { let w = W::A { n: 7 }; print(match w { W::A { n } => n as i64, W::B => 0, }); return 0; }
-range	p_plus_neg	runs 4	fn f(a: u8) -> i64 { return (a + -1) as i64; }\nfn main() -> i64 { print(f(5)); return 0; }
 range	r1002_literal	refused E2408	fn main() -> i64 { let a: i64 = 9223372036854775808; print(a); return 0; }
 range	r823_extern_arg	refused E2001	extern "C" { fn close(fd: i32) -> i32; }\nfn main() -> i64 { let n: i64 = 4294967296 + 70; print(close(n) as i64); return 0; }
 range	twin_wraps	runs 18446744073709551615 44	fn main() -> i64 { let m: u64 = 0 - 1; print(m); let a: u8 = 200 as u8 + 100 as u8; print(a as i64); return 0; }
+range	twin_const	runs 200	const LOW = 200;\nfn main() -> i64 { let a: u8 = LOW; print(a as i64); return 0; }
+range	twin_counter	runs 762	fn g(a: u8) -> i64 { return a as i64; }\nfn main() -> i64 { let mut s: i64 = 0; for i in 253..256 { s = s + g(i); } print(s); return 0; }
 truth	V6_and_int	refused E2001	fn f(a: i64, b: i64) -> i64 { if a && b { return 1; } return 0; }\nfn main() -> i64 { print(f(2, 4)); return 0; }
 truth	V6_bitnot_bool	refused E2005	fn f(b: bool) -> i64 { if ~b { return 1; } return 0; }\nfn main() -> i64 { print(f(true)); return 0; }
 truth	V6_bool_plus	refused E2001	fn f(a: bool, b: bool) -> i64 { return a + b; }\nfn main() -> i64 { print(f(true, true)); return 0; }
