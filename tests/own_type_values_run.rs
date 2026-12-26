@@ -68,4 +68,5 @@ rules!(
     sum_of_two_widths,
     operator_on_two_arrays,
     key_by_its_type,
+    part_behind_a_borrow,
 );

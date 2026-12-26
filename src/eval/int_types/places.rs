@@ -147,7 +147,7 @@ impl Typer<'_> {
             return Ty::No;
         };
         let want = self.tuple_wanted(*span, names.len());
-        let parts = match self.at(value, want.as_ref()) {
+        let parts = match parts_of_ref(self.at(value, want.as_ref())) {
             Ty::Is(TypeAnn::Tuple { elements }) => elements,
             _ => Vec::new(),
         };

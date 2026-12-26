@@ -32,8 +32,8 @@ pub(in crate::eval) mod const_sign;
 mod cut_numbers;
 pub(crate) mod decls;
 mod doubt;
-mod evaluator;
 mod enum_number;
+mod evaluator;
 mod float_neg;
 pub(crate) mod float_payload;
 mod floats;
@@ -58,8 +58,8 @@ mod rebind;
 mod shown;
 mod signed_places;
 mod std_statements;
-mod ty;
 mod two_arrays;
+mod ty;
 pub(crate) mod unread_args;
 mod variants;
 mod vec_element;
@@ -67,8 +67,8 @@ mod wide_constants;
 mod wide_counts;
 
 pub(crate) use bare_patterns::qualified as with_qualified_patterns;
-pub(crate) use cut_numbers::cut_numbers;
 use bound::Bound;
+pub(crate) use cut_numbers::cut_numbers;
 pub(crate) use decls::Numbers;
 pub(super) use decls::{Declared, Decls, Schemas};
 #[cfg(feature = "cross-module-imports")]
@@ -83,7 +83,7 @@ pub(crate) use payload_owner::owners_types;
 use rebind::Read;
 pub(super) use rebind::normalize as keep_updates;
 pub(crate) use ty::{Int, Ty, above_i64, arith, element, is_float, number_beside};
-use ty::{int_of, payload};
+use ty::{int_of, parts_of_ref, payload};
 pub(crate) use wide_counts::{Notes, WideCount, source_notes};
 
 /// The engine that runs the module: each one reads the type of other operand shapes itself.
@@ -430,7 +430,8 @@ impl<'d> Typer<'d> {
                 } else {
                     Family::Result
                 };
-                payload(&self.at(inner, Some(&variants::sum(family))), 0)
+                let of = self.at(inner, Some(&variants::sum(family)));
+                payload(&parts_of_ref(of), 0)
             }
             Node::StructLit { name, fields, .. } => self.struct_lit(name, fields),
             Node::Tuple { .. }

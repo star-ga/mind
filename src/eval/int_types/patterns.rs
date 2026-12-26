@@ -7,7 +7,7 @@
 use super::float_payload::Sides;
 use super::mixed::first_sign::Ask;
 use super::rebind::Read;
-use super::ty::{Int, Ty, arith, merge, payload, through_ref};
+use super::ty::{Int, Ty, arith, merge, parts_of_ref, payload, through_ref};
 use super::variants::{self, Binding};
 use super::vec_element::grown_value;
 use super::{Engine, Numbers, Typer, none_arm};
@@ -208,7 +208,7 @@ impl Typer<'_> {
                 arg.clone_from(self.variants.of((*span, i)).unwrap_or(&variants::hole()));
             }
         }
-        let of = self.at(scrutinee, matched.as_ref());
+        let of = parts_of_ref(self.at(scrutinee, matched.as_ref()));
         self.none_arms(&self.or_option(scrutinee, of.clone()), arms);
         self.own_patterns(arms, &of);
         self.match_sum(scrutinee, &of, arms);

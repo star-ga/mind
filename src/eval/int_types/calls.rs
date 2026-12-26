@@ -5,7 +5,7 @@
 //! A call and a method call: the types that their arguments and their result have.
 
 use super::decls::Declared;
-use super::ty::{Int, Ty, element, payload};
+use super::ty::{Int, Ty, element, is_float, parts_of_ref, payload};
 use super::{Engine, Typer};
 use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::eval::string_record::std_method;
@@ -223,7 +223,7 @@ impl Typer<'_> {
             return ty;
         }
         let wanted = self.receiver_type(receiver, method);
-        let mut owner = self.at(receiver, wanted.as_ref());
+        let mut owner = parts_of_ref(self.at(receiver, wanted.as_ref()));
         // A function of the program with another number of parameters is what the call means.
         if let Some(function) = self.own_method(&owner, method, args.len()) {
             return self.own_call(node, owner, function);
