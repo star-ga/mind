@@ -259,7 +259,7 @@ fn exec_seq(
             // body executes inline in the same SSA env and its `result` id is
             // the last body value (already bound). A `continue`/`break`/
             // `return` inside it must propagate OUT — that is precisely the
-            // `descend_for_continue` `Region` arm this fuzzer now exercises.
+            // `step_first` `Region` arm this fuzzer now exercises.
             Instr::Region { body, .. } => match exec_seq(body, env, args, runs)? {
                 Flow::Fall => {}
                 other => return Ok(other),

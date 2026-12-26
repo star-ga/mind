@@ -8,7 +8,7 @@
 //! SKIPPING that tail increment — so the counter never advances and the loop
 //! spins forever (NET-verified: `mindc run` on `for i in 0..5 { if i==2 {
 //! continue; } ... }` hangs, `rc=124`). The fix injects the loop's step before
-//! every in-scope `continue` (`inject_step_before_continue` in lower.rs), so
+//! every in-scope `continue` (`step_first` in operand_order/exits.rs), so
 //! both the fall-through and continue paths increment exactly once.
 //!
 //! These functions would HANG on the buggy compiler; the whole check runs under
