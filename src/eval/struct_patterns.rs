@@ -10,7 +10,8 @@
 //!
 //! * the matched value is bound once, with the type that the pattern names;
 //! * each name of an arm is a `let` that reads the field of that NAME, in front of the guard and
-//!   of the body, so no arm sees the names of another one;
+//!   of the body, so no arm sees the names of another one; beside a guard that may change the
+//!   record the fields are read one time, before it;
 //! * a literal in a field is a test in front of the guard;
 //! * the arms are `if .. else ..` in written order, up to the first arm that cannot fail.
 //!
@@ -28,7 +29,9 @@ use crate::eval::int_types::Schemas;
 use crate::eval::type_aliases::LocalTypeAliases;
 use crate::type_checker::nerve_walk;
 
+mod arm_code;
 mod parts;
+use arm_code::ArmCode;
 use parts::{Parts, Test, Way};
 
 /// The name of a matched value starts with it.
@@ -231,16 +234,10 @@ impl Pass<'_> {
         let mut written = Vec::with_capacity(arms.len());
         for arm in arms {
             (self.arm, self.used) = (arm.span, 1);
-            let Parts { names, tests } = self.parts(of, arm)?;
-            let body = self.with_names(&names, &whole, &arm.body);
-            let guard = self.condition(&tests, &whole, arm.guard.as_ref());
-            let guard = guard.map(|guard| Node::Block {
-                stmts: self.with_names(&names, &whole, &guard),
-                span: guard.span(),
-            });
-            written.push((guard, body, arm.span));
+            let parts = self.parts(of, arm)?;
+            written.push(self.arm_code(parts, &whole, arm)?);
         }
-        let Some(last) = written.iter().position(|(guard, ..)| guard.is_none()) else {
+        let Some(last) = written.iter().position(|arm| arm.guard.is_none()) else {
             let message = format!(
                 "non-exhaustive `match` on struct `{of}`: each arm has a guard or a literal that \
                  can fail; add an arm without them"
@@ -249,7 +246,13 @@ impl Pass<'_> {
         };
         written.truncate(if self.dead { written.len() } else { last + 1 });
         let mut chain = None;
-        for (guard, then_branch, span) in written.into_iter().rev() {
+        for ArmCode {
+            mut before,
+            guard,
+            body: then_branch,
+            span,
+        } in written.into_iter().rev()
+        {
             if guard.is_none() && chain.is_none() {
                 chain = Some(then_branch);
                 continue;
@@ -261,12 +264,13 @@ impl Pass<'_> {
                 right: one,
                 span,
             };
-            chain = Some(vec![Node::If {
+            before.push(Node::If {
                 cond: Box::new(guard.unwrap_or(always)),
                 then_branch,
                 else_branch: chain,
                 span,
-            }]);
+            });
+            chain = Some(before);
         }
         stmts.extend(chain.unwrap_or_default());
         Ok(Node::Block { stmts, span })
@@ -276,7 +280,7 @@ impl Pass<'_> {
     fn with_names(&mut self, names: &[(String, Way)], whole: &str, code: &Node) -> Vec<Node> {
         let mut stmts = Vec::with_capacity(names.len() + 1);
         for (name, way) in names {
-            let value = self.read(whole, way);
+            let value = self.value_of(whole, way);
             stmts.push(self.bind(name, None, value));
         }
         match code {

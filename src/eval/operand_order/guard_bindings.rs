@@ -16,7 +16,7 @@ use crate::eval::closures::node_children_mut;
 use crate::type_checker::nerve_walk;
 
 /// The names of its own pattern that the guard of `arm` assigns and the body reads.
-fn lost(arm: &MatchArm) -> Vec<String> {
+pub(in crate::eval) fn lost(arm: &MatchArm) -> Vec<String> {
     let Some(guard) = &arm.guard else {
         return Vec::new();
     };
@@ -27,7 +27,7 @@ fn lost(arm: &MatchArm) -> Vec<String> {
 }
 
 /// Does a second run of the guard of `arm` give the same, with no effect outside the arm?
-fn replays(arm: &MatchArm) -> bool {
+pub(in crate::eval) fn replays(arm: &MatchArm) -> bool {
     let own = names(&arm.pattern);
     let more = |node: &Node| match node {
         Node::Assign { name, .. } => !own.contains(name),
