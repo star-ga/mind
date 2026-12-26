@@ -189,7 +189,9 @@ namespace. Separate project files may declare structs with the same name. It
 also rejects two `const` declarations of one name with different values in that
 namespace when a block reads the value that the last declaration replaces, and
 two `enum` declarations of one name with different variants when a block casts
-a value of the one that the last declaration replaces.
+a value of the one that the last declaration replaces. A block inside of a block
+reads the names of the blocks around it, so the rule holds at every depth, and for
+a reader that stands outside of all the blocks that declare the name.
 
 A `match` on a struct reads the fields by the names in its pattern:
 `P { y, x: w } => w * 10 + y`. The pattern names a field at most one time, with a

@@ -4,7 +4,9 @@
 //! One name, two declarations. The `module { ... }` blocks of one file share one namespace.
 //! The last `const` of a name is the one that each of them reads, so a block that declares the
 //! name with another value and reads it is refused. So is a block that casts a value which can be
-//! of its own `enum`, when the last `enum` of that name has other variants.
+//! of its own `enum`, when the last `enum` of that name has other variants. A block inside of a
+//! block sees the names around it, at every depth: a read there is one of the block that declares
+//! the name. A read that sees no declaration around it could mean each of the two.
 
 use super::diag_from_span;
 use crate::ast::{Literal, Node, Pattern, Span, TypeAnn};
@@ -34,7 +36,9 @@ pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, errs: &mut Ve
             continue;
         };
         let other = (one.ty, one.text) != (last.ty, last.text);
-        if other && any(one.scope, &|node| reads(node, one.name)) {
+        let own = || any(seen(one.scope, one.name), &|node| reads(node, one.name));
+        let far = outside(items, one.name);
+        if other && (own() || far.iter().any(|item| reads_free(item, one.name))) {
             let name = one.name;
             errs.push(diag_from_span(
                 src,
@@ -89,14 +93,14 @@ fn enums(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnosti
             continue;
         }
         let mut functions = Vec::new();
-        for item in *scope {
+        for item in readers(items, scope, name) {
             match item {
                 Node::FnDef(..) => functions.push(item),
                 Node::ImplBlock { methods, .. } => functions.extend(methods),
                 _ => {}
             }
         }
-        let found = |f: &Node| any(std::slice::from_ref(f), &|n| casts(n, name, f, scope));
+        let found = |f: &Node| any(vec![f], &|n| casts(n, name, f, scope));
         if functions.into_iter().any(found) {
             errs.push(diag_from_span(
                 src,
@@ -170,7 +174,7 @@ fn bindings(function: &Node, local: &str, name: &str, scope: &[Node]) -> Vec<boo
         kinds.extend(own.map(|p| type_is(&p.ty, name)));
     }
     let found = std::cell::RefCell::new(kinds);
-    any(std::slice::from_ref(function), &|node| {
+    any(vec![function], &|node| {
         match node {
             Node::Let {
                 name: bound,
@@ -225,12 +229,57 @@ fn reads(node: &Node, name: &str) -> bool {
     }
 }
 
-/// Is `wanted` true for a node of a declaration of this block, not of a block in it?
-fn any(items: &[Node], wanted: &dyn Fn(&Node) -> bool) -> bool {
-    let mut pending: Vec<&Node> = items
-        .iter()
-        .filter(|item| !matches!(item, Node::Block { .. }))
-        .collect();
+/// Does `item` read a `name` that it does not bind itself?
+fn reads_free(item: &Node, name: &str) -> bool {
+    match item {
+        #[cfg(feature = "std-surface")]
+        Node::FnDef(function, _) => {
+            let own = function.params.iter().any(|param| param.name == name);
+            !own && crate::eval::name_reads::reads(&function.body, name)
+        }
+        _ => any(vec![item], &|node| reads(node, name)),
+    }
+}
+
+/// The declarations that see the `name` of the block `scope`, and those that see none.
+fn readers<'a>(items: &'a [Node], scope: &'a [Node], name: &str) -> Vec<&'a Node> {
+    let mut found = seen(scope, name);
+    found.extend(outside(items, name));
+    found
+}
+
+/// The declarations of the file `items` that see no declaration of `name` around them.
+fn outside<'a>(items: &'a [Node], name: &str) -> Vec<&'a Node> {
+    match declares(items, name) {
+        true => Vec::new(),
+        false => seen(items, name),
+    }
+}
+
+/// The declarations of `scope`, and of each block in it that does not declare `name` again.
+fn seen<'a>(scope: &'a [Node], name: &str) -> Vec<&'a Node> {
+    let mut found = Vec::new();
+    for item in scope {
+        match item {
+            Node::Block { stmts, .. } if declares(stmts, name) => {}
+            Node::Block { stmts, .. } => found.extend(seen(stmts, name)),
+            _ => found.push(item),
+        }
+    }
+    found
+}
+
+fn declares(scope: &[Node], name: &str) -> bool {
+    scope.iter().any(|item| match item {
+        Node::Const { name: own, .. }
+        | Node::EnumDef { name: own, .. }
+        | Node::TypeAlias { name: own, .. } => own == name,
+        _ => false,
+    })
+}
+
+/// Is `wanted` true for a node of one of these declarations?
+fn any(mut pending: Vec<&Node>, wanted: &dyn Fn(&Node) -> bool) -> bool {
     while let Some(node) = pending.pop() {
         if wanted(node) {
             return true;

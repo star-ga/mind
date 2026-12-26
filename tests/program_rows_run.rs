@@ -35,4 +35,5 @@ tables!(
     constant_stores,
     single_floats,
     constant_types,
+    module_blocks,
 );

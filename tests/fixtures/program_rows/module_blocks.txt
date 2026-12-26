@@ -1,0 +1,98 @@
+# Each module block has its own names, at every depth.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: the numbers that the
+# program writes. `refused`: the code, and a part of the message that `mindc check` gives.
+
+=== const | refused E2035 | duplicate constant `K`
+module first { const K: i64 = 1; module part { pub fn one() -> i64 { return K; } } }
+module second { const K: i64 = 2; pub fn two() -> i64 { return K; } }
+fn main() -> i64 { print(one()); print(two()); return 0; }
+
+=== const_own | prints 5 2
+module first { const K: i64 = 1; module part { const K: i64 = 5; pub fn one() -> i64 { return K; } } }
+module second { const Z: i64 = 2; pub fn two() -> i64 { return Z; } }
+fn main() -> i64 { print(one()); print(two()); return 0; }
+
+=== const_three | refused E2035 | duplicate constant `K`
+module a { const K: i64 = 1; module b { module c { pub fn one() -> i64 { return K; } } } }
+module d { const K: i64 = 2; pub fn two() -> i64 { return K; } }
+fn main() -> i64 { print(one()); print(two()); return 0; }
+
+=== const_same | prints 1 1
+module first { const K: i64 = 1; module part { pub fn one() -> i64 { return K; } } }
+module second { const K: i64 = 1; pub fn two() -> i64 { return K; } }
+fn main() -> i64 { print(one()); print(two()); return 0; }
+
+=== const_both_deep | refused E2035 | duplicate constant `K`
+module a { module x { const K: i64 = 1; module y { pub fn one() -> i64 { return K; } } } }
+module b { module z { const K: i64 = 2; pub fn two() -> i64 { return K; } } }
+fn main() -> i64 { print(one()); print(two()); return 0; }
+
+=== const_from_outside | refused E2035 | duplicate constant `K`
+module a { const K: i64 = 1; pub fn one() -> i64 { return 0; } }
+module b { const K: i64 = 2; }
+fn main() -> i64 { print(K); print(one()); return 0; }
+
+=== const_sibling | refused E2035 | duplicate constant `K`
+module a { const K: i64 = 1; }
+module b { const K: i64 = 2; }
+module c { pub fn one() -> i64 { return K; } }
+fn main() -> i64 { print(one()); return 0; }
+
+=== const_around_later | refused E2035 | duplicate constant `K`
+module a { module b { pub fn one() -> i64 { return K; } } const K: i64 = 1; }
+const K: i64 = 2;
+fn main() -> i64 { print(one()); print(K); return 0; }
+
+=== enum_cast | refused E2035 | enum declaration `E`
+module first { enum E { P, Q, } module part { pub fn one() -> i64 { return E::Q as i64; } } }
+module second { enum E { Q, P, } pub fn two() -> i64 { return E::Q as i64; } }
+fn main() -> i64 { print(one()); print(two()); return 0; }
+
+=== enum_payload | refused E2035 | enum declaration `E`
+module first { enum E { P(i64), Q } module part { pub fn one() -> i64 { let n: i64 = 300; let e = E::P(n); return match e { E::P(x) => x, E::Q => 0, }; } } }
+module second { enum E { P(u8), Q } pub fn two() -> i64 { let e = E::P(3); return match e { E::P(x) => x as i64, E::Q => 0, }; } }
+fn main() -> i64 { print(one()); print(two()); return 0; }
+
+=== alias | refused E2035 | type alias declaration `T`
+module first { type T = i64; module part { pub fn wide(x: i64) -> i64 { return (x as T) as i64; } } }
+module second { type T = u8; pub fn narrow(x: i64) -> i64 { return (x as T) as i64; } }
+fn main() -> i64 { print(wide(300)); print(narrow(300)); return 0; }
+
+=== function | refused E2035 | function declaration `h`
+module first { module part { fn h() -> i64 { return 5; } pub fn one() -> i64 { return h(); } } }
+module second { fn h() -> i64 { return 9; } pub fn two() -> i64 { return h(); } }
+fn main() -> i64 { print(one()); print(two()); return 0; }
+
+=== struct | refused E2035 | duplicate struct declaration `R`
+module first { struct R { x: i64, y: i64 } module part { pub fn one() -> i64 { let r: R = R { x: 1, y: 2 }; return r.x; } } }
+module second { struct R { y: i64, x: i64 } pub fn two() -> i64 { let r: R = R { x: 3, y: 4 }; return r.x; } }
+fn main() -> i64 { print(one()); print(two()); return 0; }
+
+=== inner_functions | prints 5 9
+module first { pub fn one() -> i64 { fn h() -> i64 { return 5; } return h(); } }
+module second { pub fn two() -> i64 { fn h() -> i64 { return 9; } return h(); } }
+fn main() -> i64 { print(one()); print(two()); return 0; }
+
+=== apart | prints 1 2
+module first { const A: i64 = 1; module part { pub fn one() -> i64 { return A; } } }
+module second { const B: i64 = 2; module part_b { pub fn two() -> i64 { return B; } } }
+fn main() -> i64 { print(one()); print(two()); return 0; }
+
+=== const_list | refused E2035 | duplicate constant `K`
+module first { const K: [i64; 2] = [1, 2]; module part { pub fn one() -> i64 { return K[0]; } } }
+module second { const K: [i64; 2] = [3, 4]; pub fn two() -> i64 { return K[0]; } }
+fn main() -> i64 { print(one()); print(two()); return 0; }
+
+=== const_in_const | refused E2035 | duplicate constant `K`
+module first { const K: i64 = 1; module part { const M: i64 = K + 1; pub fn one() -> i64 { return M; } } }
+module second { const K: i64 = 2; pub fn two() -> i64 { return K; } }
+fn main() -> i64 { print(one()); print(two()); return 0; }
+
+=== const_outside_one | prints 1
+module first { const K: i64 = 1; }
+fn main() -> i64 { print(K); return 0; }
+
+=== const_shadowed_outside | prints 1 7
+module first { const K: i64 = 1; pub fn one() -> i64 { return 1; } }
+module second { const K: i64 = 2; }
+fn main() -> i64 { let K: i64 = 7; print(one()); print(K); return 0; }
