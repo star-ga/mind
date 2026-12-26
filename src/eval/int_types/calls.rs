@@ -5,7 +5,7 @@
 //! A call and a method call: the types that their arguments and their result have.
 
 use super::decls::Declared;
-use super::ty::{Int, Ty, element, is_float, parts_of_ref, payload};
+use super::ty::{Int, Ty, element, parts_of_ref, payload};
 use super::{Engine, Typer};
 use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::eval::string_record::std_method;
@@ -15,9 +15,7 @@ use crate::type_checker::qualified_imports::has_module;
 fn callable(ty: &Ty) -> bool {
     match ty {
         Ty::No => true,
-        Ty::Is(of @ TypeAnn::Named(name)) => {
-            ty.int().is_none() && !is_float(of) && !matches!(name.as_str(), "String" | "str")
-        }
+        Ty::Is(TypeAnn::Named(name)) => name.starts_with("__clenv_"),
         _ => false,
     }
 }

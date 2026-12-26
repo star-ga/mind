@@ -181,3 +181,11 @@ operator_on_two_arrays	shift_beside_its_count	E2005	fn main() -> i64 { let a: [u
 operator_on_two_arrays	two_types_chain	E2005	fn main() -> i64 { let a: [u8; 1] = [150]; let n: [i64; 1] = [1]; let c = (a + a) + n; print(c[0]); return 0; }
 operator_on_two_arrays	two_types_div	E2005	fn main() -> i64 { let a: [i32; 1] = [150]; let n: [u32; 1] = [1]; let c = a / n; print(c[0]); return 0; }
 operator_on_two_arrays	two_types_xor	E2005	fn main() -> i64 { let a: [u8; 1] = [150]; let n: [i8; 1] = [1]; let c = a ^ n; print(c[0]); return 0; }
+function_under_a_local	local_of_a_record	144	struct P { x: i64 }\nfn level() -> u8 { return 200; }\nfn main() -> i64 { let level = P { x: 1 }; let a = level(); print(a + a); return 0; }
+function_under_a_local	local_of_an_enum	144	enum E { A, B }\nfn level() -> u8 { return 200; }\nfn main() -> i64 { let level = E::A; let a = level(); print(a + a); return 0; }
+function_under_a_local	parameter_of_a_record	144	struct P { x: i64 }\nfn level() -> u8 { return 200; }\nfn f(level: P) -> i64 { let a = level(); print(a + a); return 0; }\nfn main() -> i64 { return f(P { x: 1 }); }
+function_under_a_local	parameter_of_an_enum	144	enum E { A, B }\nfn level() -> u8 { return 200; }\nfn f(level: E) -> i64 { let a = level(); print(a + a); return 0; }\nfn main() -> i64 { return f(E::A); }
+function_under_a_local	local_of_an_enum_with_values	144	enum E { A(i64), B }\nfn level() -> u8 { return 200; }\nfn main() -> i64 { let level = E::A(4); let a = level(); print(a + a); return 0; }
+function_under_a_local	local_of_an_enum_with_numbers	144	enum E { A = 5, B }\nfn level() -> u8 { return 200; }\nfn main() -> i64 { let level = E::A; let a = level(); print(a + a); return 0; }
+function_under_a_local	closure_hides	2	fn level(x: i64) -> u8 { return 200; }\nfn main() -> i64 { let k: i64 = 1; let level = |k; x: i64| -> i64 { x + k }; print(level(1)); return 0; }
+function_under_a_local	local_of_a_tuple	144 144	fn level() -> u8 { return 200; }\nfn main() -> i64 { let level = (1, 2); let a = level(); print(a + a); let o: Option<i64> = Some(3); let level = o; let b = level(); print(b + b); return 0; }

@@ -33,7 +33,7 @@ impl Typer<'_> {
                 _ => match self.decls.constant(name, span) {
                     Some(ty) => Ty::Is(ty),
                     None => match self.variant_of(name) {
-                        Ty::No => self.unit_variant(name),
+                        Ty::No => self.declared_variant(name),
                         ty => ty,
                     },
                 },
