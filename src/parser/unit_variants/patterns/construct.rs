@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 
 use super::{BUILT_IN, Pass};
-use crate::ast::{Pattern, Span};
+use crate::ast::{Node, Pattern, Span};
 
 /// `v1, v2, ..`, one for each value of a variant.
 pub(super) fn values(count: usize) -> String {
@@ -19,9 +19,10 @@ pub(super) fn values(count: usize) -> String {
 
 impl Pass<'_, '_, '_> {
     /// A call of `E::V` or of a bare variant.
-    pub(super) fn call(&mut self, callee: &str, given: usize, span: Span) {
+    pub(super) fn call(&mut self, callee: &str, args: &[Node], span: Span) {
+        let given = args.len();
         if callee.contains(['.', ':']) {
-            return self.variant_call(callee, given, span);
+            return self.variant_call(callee, args, span);
         }
         if self.names.imports || self.names.fns.contains(callee) {
             return;
@@ -41,6 +42,9 @@ impl Pass<'_, '_, '_> {
             .iter()
             .filter(|(e, v, _)| *v == callee && !enums.types.contains(*e));
         own.extend(built_in.map(|&(e, _, count)| (e, count)));
+        if let (Some((owner, _)), false) = (own.first(), given == 0) {
+            self.named(&format!("{owner}::{callee}"), &[], args);
+        }
         if let Some(&(owner, count)) = own
             .first()
             .filter(|_| own.iter().all(|(_, count)| *count != given))
@@ -51,7 +55,7 @@ impl Pass<'_, '_, '_> {
         }
     }
 
-    pub(super) fn variant_call(&mut self, spelled: &str, given: usize, span: Span) {
+    pub(super) fn variant_call(&mut self, spelled: &str, args: &[Node], span: Span) {
         let Some((owner, variant)) = self.resolve(spelled) else {
             return;
         };
@@ -60,9 +64,30 @@ impl Pass<'_, '_, '_> {
             .enums
             .variants(&owner)
             .and_then(|all| all.get(&variant));
-        if let Some(&(count, _)) = shape.filter(|(count, _)| *count != given) {
-            self.count(&format!("{owner}::{variant}"), count, given, span);
+        let Some((count, fields)) = shape else {
+            return;
+        };
+        let key = format!("{owner}::{variant}");
+        if *count != args.len() {
+            self.count(&key, *count, args.len(), span);
+        } else {
+            self.named(&key, fields, args);
         }
+    }
+
+    /// The names of the arguments of a variant: its fields, in their order, where it has names.
+    fn named(&mut self, key: &str, fields: &[String], args: &[Node]) {
+        use crate::parser::lost::named::{first_name, message, misnamed, no_names};
+        let Some((first, name)) = first_name(self.src, args) else {
+            return;
+        };
+        let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
+        let (at, said) = match misnamed(self.src, args, &fields) {
+            Some((at, name, field)) => (at, message(name, field)),
+            None if fields.is_empty() => (first, no_names(name, key)),
+            None => return,
+        };
+        self.refuse(args[at].span(), "E1107", said);
     }
 
     fn count(&mut self, key: &str, count: usize, given: usize, span: Span) {

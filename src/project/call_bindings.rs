@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::ast::{Module, Node, TypeAnn};
 use crate::types::FunctionIdentity;
 
-use super::module_table::{ExportedFn, ModuleTable};
+use super::module_table::{ExportedFn, ModuleTable, signature};
 
 /// A source function spelling at one already parsed call site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -375,15 +375,8 @@ fn local_candidates(owner: &str, module: &Module, name: &str) -> Vec<Declaration
             candidate(
                 owner,
                 &ExportedFn {
-                    name: function.name.clone(),
-                    type_params: function.type_params.clone(),
-                    param_types: function
-                        .params
-                        .iter()
-                        .map(|param| aliases.resolve(&param.ty))
-                        .collect(),
-                    ret_type: function.ret_type.as_ref().map(|ty| aliases.resolve(ty)),
                     read_only_params: Vec::new(),
+                    ..signature(function.name.clone(), function, &aliases)
                 },
             )
         })

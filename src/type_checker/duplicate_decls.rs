@@ -11,6 +11,9 @@ use crate::ast::{Literal, Node, Pattern, Span, TypeAnn};
 use crate::diagnostics::Diagnostic;
 use crate::eval::closures::node_children_ref;
 
+#[path = "duplicate_blocks.rs"]
+mod blocks;
+
 /// A `const` and the items of the block that declares it.
 struct Declared<'a> {
     name: &'a str,
@@ -22,6 +25,7 @@ struct Declared<'a> {
 
 pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnostic>) {
     enums(items, src, file, errs);
+    blocks::check(items, src, file, errs);
     let mut all = Vec::new();
     collect(items, src, &mut all);
     for (at, one) in all.iter().enumerate() {

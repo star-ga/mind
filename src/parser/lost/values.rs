@@ -2,8 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The refusals of values: names of arguments that say another order, an `if` with no value,
-//! `?` in a closure, and a call in the place of `op=`, which is read two times.
+//! The refusals of values: an `if` with no value, `?` in a closure, and a call in the place of `op=`, which is read two times.
 
 use super::{Cx, Node, Span, lists};
 use crate::ast::TypeAnn;
@@ -84,6 +83,15 @@ impl<'m> Cx<'_, 'm> {
     pub(super) fn values(&mut self, node: &'m Node) {
         match node {
             Node::Call { callee, args, .. } => self.named(callee, args),
+            Node::MethodCall {
+                receiver,
+                method,
+                args,
+                ..
+            } => {
+                self.own_variant(receiver, method);
+                self.named_method(receiver, method, args);
+            }
             Node::Try { span, .. } if self.in_closure => {
                 let message = "`?` cannot stand in a closure: take the value apart with `match`";
                 self.refuse(*span, "E1105", message);
@@ -146,36 +154,19 @@ impl<'m> Cx<'_, 'm> {
         }
     }
 
-    /// `name = value` as an argument is read as `value` at its place, so the name has to be
-    /// the name of the parameter there. A function of another file is not judged.
-    fn named(&mut self, callee: &str, args: &[Node]) {
-        let Some(&Some(function)) = self.names.fns.get(callee) else {
+    /// `Ok(4).unwrap_or(1)` is read as a method of the variant, also beside an own function `Ok`.
+    fn own_variant(&mut self, receiver: &Node, method: &str) {
+        let Node::Call { callee, span, .. } = receiver else {
             return;
         };
-        for (i, arg) in args.iter().enumerate() {
-            let before = self.src[..arg.span().start()].trim_end();
-            let Some(before) = before.strip_suffix('=') else {
-                continue;
-            };
-            if before.ends_with(['=', '!', '<', '>']) {
-                continue;
-            }
-            let word = before.trim_end();
-            let at = word
-                .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-                .map_or(0, |n| n + 1);
-            let written = &word[at..];
-            let Some(param) = function.params.get(i) else {
-                continue;
-            };
-            if param.name != written && !self.binds(callee) {
-                let message = format!(
-                    "the argument named `{written}` stands where `{}` is taken: a call gives \
-                     its values in the order of the parameters, so write them in that order",
-                    param.name
-                );
-                self.refuse(arg.span(), "E1107", message);
-            }
+        let of_sum = matches!(callee.as_str(), "Ok" | "Err")
+            && crate::eval::sum_methods::is_sum_method(method);
+        if of_sum && self.names.fns.contains_key(callee.as_str()) {
+            let message = format!(
+                "`{callee}(..)` is the variant of `Result` here and not the function `{callee}` of \
+                 this file: give the function another name"
+            );
+            self.refuse(*span, "E2003", message);
         }
     }
 

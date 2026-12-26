@@ -158,22 +158,22 @@ fn freeaddrinfo_and_uname_declarations_admit() {
     assert_eq!(admits(src), Ok(()));
 }
 
-// NATTLS B5: a repeated identical extern declaration is one symbol. A repeat
-// with a different signature is the compiler's decision, not the host's: the
-// host keeps the first signature (tests/native_lane_extern_parity.rs,
+// NATTLS B5: a repeated extern declaration is one symbol; another signature is the compiler's
+// decision (tests/native_lane_extern_parity.rs,
 // `the_compiler_refuses_the_externs_the_host_no_longer_names`).
 #[test]
 fn identical_duplicate_extern_is_one_symbol() {
     let decl = "extern \"C\" { fn memset(ptr: *mut u8, value: i32, num: i64) -> *mut u8; }\n";
     let same = format!("{decl}{decl}fn main() -> i64 {{ return 0; }}");
-    assert_eq!(admits(&same), Ok(()));
+    let (mut ast, ir) = lower(&same);
+    assert_eq!(profile_lane_admits(&ast, &ir, true), Ok(()));
     let other = format!(
         "{decl}extern \"C\" {{ fn memset(ptr: *mut u8, value: i64, num: i64) -> *mut u8; }}\nfn main() -> i64 {{ return 0; }}"
     );
     assert_eq!(admits(&other), Ok(()));
-    let user =
-        format!("{decl}fn memset(a: i64) -> i64 {{ return a; }}\nfn main() -> i64 {{ return 0; }}");
-    assert_eq!(admits(&user).unwrap_err().construct, "lane.call.ambiguous");
+    (ast.items).extend(lower("fn memset(a: i64) -> i64 { return a; }").0.items);
+    let both = profile_lane_admits(&ast, &ir, true);
+    assert_eq!(both.unwrap_err().construct, "lane.call.ambiguous");
 }
 
 // NATTLS B7/B8: __mind_load_i16, __mind_argc, __mind_argv have lane rows.

@@ -168,9 +168,9 @@ fn duplicate_declarations_and_parameter_names_refuse() {
 #[test]
 fn local_import_and_intrinsic_conflicts_refuse() {
     for local in [
-        "fn probe()->i64{return 0;}",
-        "const probe:i64=3;",
-        "type probe=i64;",
+        "module m {fn probe()->i64{return 0;}}",
+        "module m {const probe:i64=3;}",
+        "module m {type probe=i64;}",
     ] {
         for source in [
             format!("{local} extern \"C\" {{fn probe();}}"),

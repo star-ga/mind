@@ -44,7 +44,7 @@ pub(super) fn check(
     };
     match node {
         Node::Match { arms, span, .. } => pass.one_match(arms, *span),
-        Node::Call { callee, args, span } => pass.call(callee, args.len(), *span),
+        Node::Call { callee, args, span } => pass.call(callee, args, *span),
         Node::MethodCall {
             receiver,
             method,
@@ -53,7 +53,7 @@ pub(super) fn check(
         } => {
             if let Node::Lit(Literal::Ident(owner), _) = &**receiver {
                 let spelled = format!("{owner}.{method}");
-                pass.variant_call(&spelled, args.len(), *span);
+                pass.variant_call(&spelled, args, *span);
             }
         }
         Node::StructLit { name, fields, span } => {

@@ -25,6 +25,8 @@ pub(super) struct Names<'m> {
     pub(super) traits: BTreeMap<&'m str, &'m [TraitMethodSig]>,
     pub(super) extern_consts: BTreeSet<&'m str>,
     pub(super) aliases: BTreeSet<&'m str>,
+    /// The structs, the enums and the aliases of the file.
+    pub(super) types: BTreeSet<&'m str>,
     /// Each function and each method of an `impl`, in the order of the file.
     bodies: Vec<&'m FnDefData>,
     /// Worked out at the first question, for most files have none.
@@ -80,7 +82,13 @@ impl<'m> Names<'m> {
                     self.bodies.extend(methods);
                 }
                 Node::ExternConst { name, .. } => _ = self.extern_consts.insert(name),
-                Node::TypeAlias { name, .. } => _ = self.aliases.insert(name),
+                Node::TypeAlias { name, .. } => {
+                    self.aliases.insert(name);
+                    self.types.insert(name);
+                }
+                Node::StructDef { name, .. } | Node::EnumDef { name, .. } => {
+                    self.types.insert(name);
+                }
                 Node::Block { stmts, .. } => self.collect(stmts),
                 _ => {}
             }

@@ -98,12 +98,17 @@ pub(in crate::type_checker) fn qualified(module: &Module) -> Option<Module> {
         .then(|| crate::eval::int_types::with_qualified_patterns(module))?
 }
 
-/// Is `pattern`, or a pattern below it, refused while no enum is written?
+/// Is `pattern`, or a pattern below it, refused while no enum is written? A bare variant can be
+/// one of another enum than the value: the type of the value says it.
 #[cfg(feature = "std-surface")]
 fn refused_below(pattern: &Pattern) -> bool {
+    let own_enums = || super::file_names::current().is_some_and(|names| names.has_enum());
+    let of_user = |path: &str| !path.contains([':', '.']) && (!is_predeclared(path) || own_enums());
     match pattern {
         Pattern::EnumVariant { path, args } => {
-            pattern_problem(path, false).is_some() || args.iter().any(refused_below)
+            of_user(path)
+                || pattern_problem(path, false).is_some()
+                || args.iter().any(refused_below)
         }
         Pattern::EnumStruct { fields, .. } => fields.iter().any(|(_, p)| refused_below(p)),
         Pattern::Tuple(parts) => parts.iter().any(refused_below),
@@ -114,9 +119,51 @@ fn refused_below(pattern: &Pattern) -> bool {
 /// The report of a pattern `X(..)` whose bare name several enums have, or of a pattern
 /// `X { .. }` (`record`) with the bare name of a variant.
 pub(in crate::type_checker) fn pattern_problem(name: &str, record: bool) -> Option<String> {
+    if let Some((owner, variant)) = name.rsplit_once("::") {
+        return no_variant(owner, variant);
+    }
     let known = current();
     let refused = record || known.0.get(name)?.owners.len() > 1;
     (known.message(name)).filter(|_| refused && !is_predeclared(name))
+}
+
+/// The code of the report of [`pattern_problem`].
+pub(in crate::type_checker) fn pattern_code(name: &str) -> &'static str {
+    match name.contains("::") {
+        true => super::UNKNOWN_VARIANT_CODE,
+        false => UNKNOWN_IDENT_CODE,
+    }
+}
+
+/// The report of a pattern `E::X` where the enum `E`, of the file or of the project, has no `X`.
+fn no_variant(owner: &str, variant: &str) -> Option<String> {
+    let names = super::file_names::current()?;
+    let of_file = names.variant(owner, variant).map(|(_, has)| has);
+    let of_project = || {
+        let head = format!("{owner}::");
+        let is_own = |key: &&String| key.strip_prefix(&head).is_some_and(|v| !v.contains(':'));
+        crate::ir::with_global_enums(|g| {
+            #[cfg(feature = "cross-module-imports")]
+            let tags = &g.qualified.variant_tags;
+            #[cfg(not(feature = "cross-module-imports"))]
+            let tags = &g.variant_tags;
+            let mut own = tags.keys().filter(is_own).peekable();
+            own.peek()?;
+            Some(own.any(|key| key[head.len()..] == *variant))
+        })
+    };
+    let has = of_file.or_else(of_project)?;
+    (!has).then(|| {
+        format!(
+            "the matched value is of the enum `{owner}`, which has no variant `{variant}`; name a \
+             variant of `{owner}`"
+        )
+    })
+}
+
+/// Has an enum of the file the variant `name`?
+pub(in crate::type_checker) fn is_of_the_file(name: &str) -> bool {
+    super::file_names::current().is_some_and(|names| names.has_variant(name))
 }
 
 /// Is the bare call `name` refused as ambiguous? Its number of parts then says nothing.

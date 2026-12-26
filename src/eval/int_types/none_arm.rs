@@ -30,7 +30,7 @@ pub(super) struct State {
 
 /// The `None` of a guarded arm when a later arm reads `None` (`operand_order::match_names`): the
 /// guard and the body then start with a `let` of the written name.
-const APART: &str = "__mind_arm_None";
+const APART: &str = "__mind_arm'None";
 
 fn is_none(arm: &MatchArm) -> bool {
     matches!(&arm.pattern, Pattern::Ident(name) if name == "None" || name == APART)

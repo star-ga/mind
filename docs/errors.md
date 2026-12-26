@@ -443,7 +443,24 @@ number made from it:
 `E1101` refuses the number of an enum variant that is no integer literal: `enum E { A = 1.5 }`,
 a name, `1 + 2` and `(5)`. `E2408` refuses a number outside of the range of `i64`:
 `enum E { A = 18446744073709551615 }`, and the variant after one with the largest `i64`.
-`E2720` refuses two variants with one number, at the second one: ``enum `E`: `B` has the
+`E2720` refuses a second declaration of a name: two functions, a function and an external
+function, a struct, an enum or a constant beside a function in one list of items, two different
+aliases or enums, two parameters of one function, and two fields of one struct. The message gives
+the line of the first one. The items of a file and of each `module` block are a list of their own.
+An alias may stand beside a struct or an enum of its name, which is then what the name means. Two
+structs and two constants are `E2035`, and so are two functions, two different aliases that a block
+writes, and two enums whose parts a block would read in another way, in two blocks of one file.
+
+`E1007` refuses `true` or `false` as the name of a parameter, a variable, a constant, a function or
+a type. `E1107` refuses an argument `name = value` whose name is not the name of the parameter at
+its place, for a call gives its values in order, and a name where the values have none: a variant
+such as `E::V(x, y)` and a method of a collection. `E2003` also refuses `Ok(..)` or `Err(..)` with
+`unwrap_or` or another method of a `Result` behind it, in a file that has a function of that name.
+
+`E2008` refuses an arm with a variant that the enum of the matched value does not have, also where
+the pattern is the bare name of a variant of another enum.
+
+`E2720` also refuses two variants with one number, at the second one: ``enum `E`: `B` has the
 number 1 of `A` ``. A variant without a number goes on from the one before, and the first one
 has 0. The cast `E::A as T` gives the number by the rules of a cast from `i64`, so 300 `as u8`
 is 44. `match` and `==` read the variant and not its number.
