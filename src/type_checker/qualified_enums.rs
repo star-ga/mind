@@ -27,6 +27,17 @@ pub(crate) fn validate(module: &Module, src: &str, file: Option<&str>) -> Vec<Di
     let imports = crate::qualified_enums::module_imports(module);
     #[cfg(feature = "cross-module-imports")]
     let local_types = local_type_names(module);
+    let typed = |ann: &TypeAnn, span: crate::ast::Span, errors: &mut Vec<Diagnostic>| {
+        validate_type(
+            ann,
+            span,
+            src,
+            file,
+            #[cfg(feature = "cross-module-imports")]
+            &imports,
+            errors,
+        )
+    };
     let mut pending: Vec<&Node> = Vec::with_capacity(module.items.len() + 16);
     pending.extend(module.items.iter().rev());
     while let Some(node) = pending.pop() {
@@ -156,27 +167,14 @@ pub(crate) fn validate(module: &Module, src: &str, file: Option<&str>) -> Vec<Di
             }
             Node::Closure(cd, span) => {
                 if let Some(ret) = &cd.ret_type {
-                    validate_type(
-                        ret,
-                        *span,
-                        src,
-                        file,
-                        #[cfg(feature = "cross-module-imports")]
-                        &imports,
-                        &mut errors,
-                    );
+                    typed(ret, *span, &mut errors);
                 }
                 for param in &cd.params {
-                    validate_type(
-                        &param.ty,
-                        param.span,
-                        src,
-                        file,
-                        #[cfg(feature = "cross-module-imports")]
-                        &imports,
-                        &mut errors,
-                    );
+                    typed(&param.ty, param.span, &mut errors);
                 }
+            }
+            Node::StructLit { name, span, .. } if !name.contains(['.', ':']) => {
+                typed(&TypeAnn::Named(name.clone()), *span, &mut errors);
             }
             Node::TraitDef { methods, .. } => {
                 for method in methods {

@@ -104,6 +104,20 @@ pub(super) fn declaring<'s>(
     found.pop_first().filter(|_| found.is_empty())
 }
 
+/// Has the module `of` the function `name` without `pub`?
+fn unshown(of: &str, name: &str) -> bool {
+    crate::project::active_module_table::with(|t| t.is_some_and(|t| t.is_unshown(of, name)))
+}
+
+/// Gives the module `of` a function `name` of its own out?
+fn shows(of: &str, name: &str) -> bool {
+    let has = crate::project::active_module_table::with(|t| {
+        let module = t?.get(of)?;
+        Some(module.exported_fns.iter().any(|f| f.name == name))
+    });
+    has == Some(true) && !unshown(of, name)
+}
+
 /// The import that `word` means for `reference` (`import_words`), as in the build. `Err` says what
 /// refuses the word, in the text of the check of a build.
 pub(super) fn meant_import<'i>(
@@ -194,9 +208,18 @@ pub(super) fn bind_bare_imported_calls(
         // `use side.name` names the item: the build takes it, with or without `pub`.
         let item = import.last().map(String::as_str);
         let item = item.filter(|last| target.rsplit('.').next() != Some(*last));
+        // A function without `pub` hides none that another import gives out.
+        let yields = |name: &String| {
+            let mut others = imports
+                .iter()
+                .filter_map(|i| scope.resolve_import_path(owner, i));
+            yielding.contains(name)
+                || unshown(target, name)
+                    && others.any(|other| other != target && shows(other, name))
+        };
         for node in top_level::refs(&source.module().items) {
             if let Node::FnDef(function, _) = node {
-                if (item == Some(function.name.as_str()) || !yielding.contains(&function.name))
+                if (item == Some(function.name.as_str()) || !yields(&function.name))
                     && scope.resolves_imported_symbol(owner, import, &function.name)
                 {
                     bindings.insert_imported_call(owner, target, &function.name);

@@ -349,7 +349,7 @@ pub(crate) fn plan_with_std<'a>(
                 continue;
             }
             let foreign = index.foreign(name);
-            let meant = |j: usize| !units[j].is_std && !units[j].names.of_std.contains(name);
+            let meant = |j: usize| meant::may_mean(&units, j, name);
             if foreign.iter().any(|&j| meant(j)) {
                 // Another program module calls it: that call may mean this one.
                 continue;
@@ -359,8 +359,8 @@ pub(crate) fn plan_with_std<'a>(
             let std_defines = definers
                 .iter()
                 .any(|&j| units[j].is_std && std_global(j, name));
-            let std_calls = foreign.iter().any(|&j| units[j].is_std && pulled[j]);
-            if program_collides || std_defines || std_calls {
+            let other_calls = meant::other_calls(&units, foreign, &pulled, name);
+            if program_collides || std_defines || other_calls {
                 program_plan
                     .entry(unit.key.clone())
                     .or_default()

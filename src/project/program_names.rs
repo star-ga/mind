@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::ast::{Module, Node};
 use crate::project::stdlib::{IMPLICIT_STD_MODULES, bundled_module_ast};
 use crate::test::std_import_fns::std_link_set::AMBIENT_STD;
-use crate::type_checker::resolve::std_names::declares_fn_without_import;
+use crate::type_checker::resolve::{BARE_BUILTINS, std_names::declares_fn_without_import};
 
 /// The functions of one module: name and `pub`, or listed by its `export { ... }`.
 type Defs = BTreeMap<String, bool>;
@@ -71,7 +71,8 @@ fn declares_pub(module: &str, name: &str) -> bool {
 }
 
 /// The functions of `module` that a bare call in a module with the `imports` never means: they
-/// have no `pub`, and std gives their name, with no import or by one of these. Of `std.vec`,
+/// have no `pub`, and std gives their name, with no import or by one of these, or the compiler
+/// answers it (`max`). Of `std.vec`,
 /// `std.map` and `std.string` a build has the names of the runtime only.
 pub(crate) fn yielding(
     module: &Module,
@@ -84,8 +85,10 @@ pub(crate) fn yielding(
         })
     };
     let private = functions(module).into_iter().filter(|(_, public)| !public);
-    let given =
-        private.filter(|(name, _)| given_without_import(name, runtime(name)) || imported(name));
+    let built_in = |name: &str| BARE_BUILTINS.contains(&name);
+    let given = private.filter(|(name, _)| {
+        given_without_import(name, runtime(name)) || imported(name) || built_in(name)
+    });
     given.map(|(name, _)| name).collect()
 }
 

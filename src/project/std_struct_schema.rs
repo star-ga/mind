@@ -134,7 +134,8 @@ fn qualified_owner(
 }
 
 /// `ty`, written in `module`, with the owner of each struct of `layouts` that it names: the
-/// module itself, else the one import that exports the struct, else the one that declares it.
+/// module itself, else the import of the struct (`use a.S`), else the one import that gives the
+/// struct out, else the one that declares it.
 #[cfg(feature = "cross-module-imports")]
 pub(crate) fn own_type(
     layouts: &BTreeSet<String>,
@@ -156,11 +157,20 @@ pub(crate) fn own_type(
                 Some((qualifier, tail)) => {
                     qualified_owner(layouts, module, imports, qualifier, tail)
                 }
-                None => own.or_else(|| {
-                    let found: Vec<String> = imports.iter().filter_map(of).collect();
-                    let open = |key: &&String| !layouts.contains(&format!("!{key}"));
-                    only(found.iter().filter(open)).or_else(|| only(found.iter()))
-                }),
+                None => own
+                    .or_else(|| {
+                        let item = |path: &&String| path.rsplit('.').next() == Some(name);
+                        let mut items = imports.iter().filter(item);
+                        items.find_map(|path| {
+                            let key = layouts.get(&canonical_module(path));
+                            key.or_else(|| layouts.get(path)).cloned()
+                        })
+                    })
+                    .or_else(|| {
+                        let found: Vec<String> = imports.iter().filter_map(of).collect();
+                        let open = |key: &&String| !layouts.contains(&format!("!{key}"));
+                        only(found.iter().filter(open)).or_else(|| only(found.iter()))
+                    }),
             };
             TypeAnn::Named(key.unwrap_or_else(|| name.clone()))
         }

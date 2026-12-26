@@ -114,3 +114,26 @@ pub fn refused(row: &str, main: &str, files: Files, code: &str, said: &str) {
         }
     }
 }
+
+/// No image of the program prints `wrong`.
+pub fn never_gives(row: &str, main: &str, files: Files, wrong: &str) {
+    let dir = write(row, main, files);
+    for backend in ["mlir", "native"] {
+        let (out, exe) = build(&dir, backend);
+        if exe.exists() {
+            assert_ne!(printed(row, &exe), wrong, "{row}: {backend}");
+        } else {
+            assert!(!out.status.success(), "{row}: {backend}\n{}", text(&out));
+        }
+    }
+}
+
+/// `mindc check` gives the warning `code` with `said`; with an empty `code` it gives none.
+pub fn warned(row: &str, main: &str, files: Files, code: &str, said: &str) {
+    let check = mindc(&write(row, main, files), &["check", "--no-fmt"]);
+    let log = text(&check);
+    assert!(check.status.success(), "{row}: check\n{log}");
+    let named = log.contains("private_item");
+    assert_eq!(named, !code.is_empty(), "{row}: a warning\n{log}");
+    assert!(log.contains(code) && log.contains(said), "{row}\n{log}");
+}

@@ -8,7 +8,8 @@
 //!
 //! Mutants, each one turns its test red: `misnamed` that finds nothing; `twice::allowed` that
 //! allows each pair; `twice::keyword` without `true`; `bare_patterns::other_enum` that gives
-//! `None`; `own_variant` without `Err`; the arm name of `match_names::set_apart` without its mark.
+//! `None`; `own_variant` without `Err`; the arm name of `match_names::set_apart` without its mark;
+//! `hidden_function` that gives `None`; `link_names::method_call` without `of_std`.
 
 #![cfg(all(
     unix,
@@ -242,5 +243,96 @@ fn a_name_of_the_program_is_none_that_the_compiler_makes() {
              print(match v {{ b if b > 9 => 1, _ => b * 10 + {name}, }});"
         );
         gives(&format!("made_{name}"), &main_of(&body), &[], "34");
+    }
+}
+
+/// The call names the innermost binding, also where a function of the file has the name.
+#[test]
+fn a_call_of_a_name_that_a_value_has_is_refused() {
+    let head = "fn a(x: i64) -> i64 { return x * 10; }\n";
+    let param = format!("{head}fn f(a: i64) -> i64 {{ return a(2); }}\n");
+    let rows = [
+        ("let", head, "let a: i64 = 6; print(a(2));"),
+        (
+            "bound",
+            head,
+            "let a: i64 = 6; let r: i64 = a(2); print(r);",
+        ),
+        ("parameter", param.as_str(), "print(f(1));"),
+    ];
+    for (row, head, body) in rows {
+        let main = format!("{head}{}", main_of(body));
+        let said = "`a` is a value here, not the function `a`";
+        refused(&format!("hidden_{row}"), &main, &[], "E2012", said);
+    }
+    let rows = [
+        ("own_value", "let a: i64 = a(2); print(a);", "20"),
+        (
+            "inner",
+            "if true { let a: i64 = 6; print(a); } print(a(2));",
+            "6 20",
+        ),
+        (
+            "closure",
+            "let k: i64 = 1; let a = |k; x: i64| -> i64 { x + k }; print(a(2));",
+            "3",
+        ),
+    ];
+    for (row, body, want) in rows {
+        let main = format!("{head}{}", main_of(body));
+        gives(&format!("called_{row}"), &main, &[], want);
+    }
+}
+
+/// A list without a written type beside a struct of the file with the name of its record.
+#[test]
+fn a_method_of_a_list_is_not_the_one_of_an_own_struct() {
+    let own = |of: &str| {
+        format!(
+            "struct {of} {{ n: i64 }}\ntrait P {{ fn get(p: {of}, i: i64) -> i64; }}\n\
+             impl P for {of} {{ fn get(p: {of}, i: i64) -> i64 {{ return 77; }} }}\n"
+        )
+    };
+    let rows = [
+        (
+            "new",
+            "Vec",
+            "let mut r = array<i64>.new(); r.push(7); print(r.get(0));",
+            "7",
+        ),
+        (
+            "typed",
+            "Vec",
+            "let mut r: array<i64> = array<i64>.new(); r.push(7); print(r.get(0));",
+            "7",
+        ),
+        (
+            "pushed",
+            "Vec",
+            "let mut r = vec_new(); r = vec_push(r, 7); print(r.get(0));",
+            "7",
+        ),
+        (
+            "map",
+            "Map",
+            "let mut m = map_new(); m = map_insert(m, 4, 9); print(m.get(4));",
+            "9",
+        ),
+        (
+            "own_list",
+            "Vec",
+            "let v = Vec { n: 3 }; print(v.get(0));",
+            "77",
+        ),
+        (
+            "own_map",
+            "Map",
+            "let v = Map { n: 3 }; print(v.get(0));",
+            "77",
+        ),
+    ];
+    for (row, of, body, want) in rows {
+        let main = format!("{}{}", own(of), main_of(body));
+        gives(&format!("std_method_{row}"), &main, &[], want);
     }
 }

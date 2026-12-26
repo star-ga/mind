@@ -50,6 +50,8 @@ pub(crate) mod nerve_walk;
 #[cfg(feature = "std-surface")]
 mod one_tuple;
 pub(crate) mod operand_refusals;
+#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+mod private_items;
 mod push_alias;
 mod qualified_enums;
 pub(crate) mod qualified_imports;
@@ -4116,6 +4118,8 @@ fn check_file(
         lowering_refusals::check(module, src, file, &mut errors);
         push_alias::check(module, src, file, &mut errors);
         lost_change::check(module, src, file, &mut errors);
+        #[cfg(feature = "cross-module-imports")]
+        private_items::check(module, (src, file), &mut errors);
         if one_tuple::applies(&module.items, src) {
             let fields = slice_abi::struct_field_types(&module.items, None);
             one_tuple::check(&module.items, src, file, &fields, &mut errors);
@@ -4947,13 +4951,7 @@ fn check_module_types_in_file_impl(
                     } else if u.fn_value_call && !u.is_call {
                         (u.value_text(), FN_AS_VALUE_CODE)
                     } else if u.fn_value_call {
-                        (
-                            format!(
-                                "cannot call a function value `{}`: first-class functions are not yet supported",
-                                u.name
-                            ),
-                            resolve::FN_VALUE_CALL_CODE,
-                        )
+                        (u.call_text(), resolve::FN_VALUE_CALL_CODE)
                     } else if u.is_call {
                         (
                             format!("unsupported call to `{}`", u.name),

@@ -274,9 +274,8 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
         }
     };
 
-    // Resolve the source set through the SAME project scope every other path
-    // uses. Single-file programs come back with their bytes verbatim, which is
-    // what keeps the pinned artifact corpus byte-identical.
+    // Resolve the source set through the SAME project scope every other path uses. A program of
+    // one file comes back with its bytes verbatim: the pinned artifact corpus stays as it is.
     let (source_set, resolved_scope) =
         match crate::build::native_scope::resolve_native_sources(entry_path, &entry_src, "cpu") {
             Ok(pair) => pair,
@@ -297,6 +296,7 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
             sources.len(),
             source_set.entry_module().unwrap_or("?")
         );
+        crate::parser::lost::of_joined_files();
     }
 
     // Compose the std blob exactly as the pure-MIND compiler expects: the seed std

@@ -122,18 +122,17 @@ pub(crate) fn call(name: String, callee: &str, span: Span) -> String {
 }
 
 /// The callee of a method call that became `<type>_<method>`: a method of a string, vector or
-/// map means the runtime, a method of any other type is the program's, also of an own `Vec`.
+/// map means the runtime, also of `std.vec.Vec` beside an own `Vec`; any other is the program's.
 pub(crate) fn method_call(name: String, of_type: &str) -> String {
-    let own = FILE.with(|f| {
-        let file = f.borrow();
-        file.as_ref().is_some_and(|f| f.types.contains(of_type))
-    });
-    let file = crate::qualified_enums::current_module_path();
-    let own = own || file.is_some_and(|f| crate::qualified_enums::declared_behind(&f, of_type));
-    // A collection of the compiler has a mark: `#vec` is no name of the file.
-    let of_type = of_type.trim_start_matches('#').to_lowercase();
+    let of_std = of_type.starts_with("std.");
+    let of_type = of_type.rsplit('.').next().unwrap_or(of_type);
+    let sees = |f: &File| f.types.contains(of_type);
+    let own = FILE.with(|f| f.borrow().as_ref().is_some_and(sees));
+    let behind = |f: String| crate::qualified_enums::declared_behind(&f, of_type);
+    let own = own || crate::qualified_enums::current_module_path().is_some_and(behind);
+    let of_type = of_type.trim_start_matches('#').to_lowercase(); // `#vec` is a made name.
     match matches!(of_type.as_str(), "string" | "vec" | "map" | "set" | "array") {
-        true if !own => super::runtime_call(name),
+        true if of_std || !own => super::runtime_call(name),
         _ => name,
     }
 }

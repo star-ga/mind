@@ -23,10 +23,10 @@ const MANIFEST: &str =
     "[package]\nname = \"named\"\nversion = \"0.1.0\"\n\n[build]\nbackend = \"mlir\"\n";
 const LIMITS: &str = "pub const K: i64 = 7;\n\npub struct S {\n    a: i64,\n}\n\n\
      pub fn g(x: i64) -> i64 {\n    return x * 1000\n}\n\n\
-     fn hid(x: i64) -> i64 {\n    return x * 1000\n}\n\nstruct N {\n    a: u8,\n}\n\n\
-     fn n8(x: i64) -> u8 {\n    return 200\n}\n\nfn i8f(x: i64) -> i8 {\n    return 100\n}\n\n\
-     fn n16(x: i64) -> u16 {\n    return 65000\n}\n\nfn nn(x: i64) -> N {\n    return N { a: 200 }\n}\n\n\
-     fn arr(x: i64) -> [u8; 2] {\n    return [200, 100]\n}\n";
+     fn hid(x: i64) -> i64 {\n    return x * 1000\n}\n\npub struct N {\n    a: u8,\n}\n\n\
+     pub fn n8(x: i64) -> u8 {\n    return 200\n}\n\npub fn i8f(x: i64) -> i8 {\n    return 100\n}\n\n\
+     pub fn n16(x: i64) -> u16 {\n    return 65000\n}\n\npub fn nn(x: i64) -> N {\n    return N { a: 200 }\n}\n\n\
+     pub fn arr(x: i64) -> [u8; 2] {\n    return [200, 100]\n}\n";
 const OTHER: &str = "pub const KB: i64 = 77;\n\npub struct SB {\n    a: i64,\n}\n\n\
      pub enum EB {\n    X,\n    Y(i64),\n}\n\n\
      pub fn only_b(x: i64) -> i64 {\n    return x + 500\n}\n";
@@ -196,7 +196,9 @@ fn a_written_module_wins_over_the_closure() {
     let mut failed = Vec::new();
     for (name, c, want) in &cases {
         let dir = project(name, c);
-        let got = codes(&dir);
+        let mut got = codes(&dir);
+        // `limits.hid` has no `pub`: a warning in this release.
+        got.retain(|code| *name != "private" || code != "private_item");
         if !got.is_empty() {
             failed.push(format!("{name}: the check refuses it: {got:?}"));
             continue;

@@ -28,8 +28,6 @@ use colored::Colorize;
 
 pub(crate) use directives::{inactive_directives, warn_inactive_directives};
 use serde::Serialize;
-#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
-pub(crate) use sign_change::TWO_RECORDS_CODE;
 #[cfg(feature = "std-surface")]
 pub(crate) use sign_change::{
     BELOW_ZERO_CODE, LOST_CHANGE_CODE, NARROWING_CODE, NO_VALUE_CODE, ONE_VALUE_CODE,
@@ -37,6 +35,8 @@ pub(crate) use sign_change::{
     severity_of,
 };
 pub(crate) use sign_change::{INFINITE_FLOAT_CODE, UNKNOWN_ATTRIBUTE_CODE, report_sign_changes};
+#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+pub(crate) use sign_change::{PRIVATE_ITEM_CODE, TWO_RECORDS_CODE};
 
 /// Severity level for diagnostics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

@@ -27,7 +27,8 @@ mod qualified;
 #[cfg(feature = "std-surface")]
 pub(crate) use qualified::withheld;
 pub(crate) use qualified::{
-    QualifiedFn, exports, lookup_qualified_fn, qualified_owner, taken_word, two_modules,
+    QualifiedFn, exports, import_paths, lookup_qualified_fn, qualified_owner, taken_word,
+    two_modules,
 };
 
 pub(super) type ResolvedImportMap = BTreeMap<(String, Vec<String>), String>;
@@ -72,19 +73,18 @@ pub(crate) fn legacy_visible_scope() -> bool {
 /// Resolve an import through captured project bindings, falling back to the
 /// ordinary exact module-table lookup when no captured binding exists.
 pub(crate) fn resolve_import(owner: Option<&str>, path: &[String]) -> Option<String> {
-    ACTIVE_RESOLVED_IMPORTS.with(|resolved| {
-        if let (Some(owner), Some(map)) = (owner, resolved.borrow().as_ref()) {
-            if let Some(target) = map.get(&(owner.to_string(), path.to_vec())) {
-                return Some(target.clone());
-            }
-        }
-        ACTIVE.with(|cell| {
-            cell.borrow()
-                .as_ref()
-                .and_then(|table| table.get_import(path))
-                .map(|module| module.module_path.clone())
-        })
-    })
+    let captured = |cell: &RefCell<Option<ResolvedImportMap>>| {
+        let key = (owner?.to_string(), path.to_vec());
+        cell.borrow().as_ref()?.get(&key).cloned()
+    };
+    // An executable build has its targets here, and the entry for a path that names nothing.
+    let recorded = || {
+        COLLISION_IMPORTS
+            .with(captured)
+            .filter(|target| target != "crate")
+    };
+    let target = ACTIVE_RESOLVED_IMPORTS.with(captured).or_else(recorded);
+    target.or_else(|| with(|table| Some(table?.get_import(path)?.module_path.clone())))
 }
 
 /// Return the exact project modules selected by imports captured for `owner`.

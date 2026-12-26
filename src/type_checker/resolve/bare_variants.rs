@@ -103,7 +103,11 @@ pub(in crate::type_checker) fn qualified(module: &Module) -> Option<Module> {
 #[cfg(feature = "std-surface")]
 fn refused_below(pattern: &Pattern) -> bool {
     let own_enums = || super::file_names::current().is_some_and(|names| names.has_enum());
-    let of_user = |path: &str| !path.contains([':', '.']) && (!is_predeclared(path) || own_enums());
+    // A variant that the file does not see has the report of its name.
+    let of_user = |path: &str| match is_predeclared(path) {
+        true => own_enums(),
+        false => current().0.contains_key(path),
+    };
     match pattern {
         Pattern::EnumVariant { path, args } => {
             of_user(path)

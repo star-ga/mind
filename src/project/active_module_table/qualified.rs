@@ -40,6 +40,29 @@ pub(super) fn with_members(
     calls
 }
 
+/// What the import `path` of the file `owner` names: a module, and with `use a.S` its item too.
+pub(crate) fn import_paths(owner: Option<&str>, path: &[String]) -> Vec<String> {
+    let (item, of) = match path.split_last() {
+        Some((item, of)) if !of.is_empty() => (item, of),
+        _ => return vec![resolve_import(owner, path).unwrap_or_else(|| path.join("."))],
+    };
+    match resolve_import(owner, path) {
+        Some(module) => {
+            let last = module.rsplit('.').next();
+            let is_item = last == of.last().map(String::as_str) && last != Some(item);
+            let named = format!("{module}.{item}");
+            match is_item && module != "crate" {
+                true => vec![module, named],
+                false => vec![module],
+            }
+        }
+        None => {
+            let module = resolve_import(owner, of).unwrap_or_else(|| of.join("."));
+            vec![format!("{module}.{item}")]
+        }
+    }
+}
+
 /// The module of an import path as it is written. `import main;` names the root file, for which a
 /// build records no target: where no module is `main`, the word means `crate`.
 fn module_of(path: &str) -> Option<String> {

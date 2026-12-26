@@ -57,7 +57,7 @@ pub(crate) mod name_rules;
 mod shape_vars;
 
 pub use codes::{
-    FN_VALUE_CALL_CODE, SELF_HOST_ONLY_CALL_CODE, UNDECLARED_ASSIGN_CODE, UNKNOWN_CALL_CODE,
+    FN_VALUE_CALL_CODE, HIDES, SELF_HOST_ONLY_CALL_CODE, UNDECLARED_ASSIGN_CODE, UNKNOWN_CALL_CODE,
     UNKNOWN_IDENT_CODE, UNKNOWN_VARIANT_CODE,
 };
 use module_syms::{ModuleSyms, collect_module_syms};
@@ -503,7 +503,7 @@ impl<'a> Resolver<'a> {
                     (qualified_call, self.path_fault(callee, false))
                 {
                     self.report(callee, *span, true, fault);
-                } else if !qualified_call && self.is_fn_value_call(callee) {
+                } else if !qualified_call && self.is_fn_value_call(callee, *span) {
                     // Calling a function value (`let f = add1  f(41)`): the
                     // callee resolves only as a local binding and to nothing
                     // emittable. Reject at compile (E2012) rather than letting
@@ -512,7 +512,7 @@ impl<'a> Resolver<'a> {
                         name: callee.clone(),
                         span: *span,
                         is_call: true,
-                        suggestion: None,
+                        suggestion: self.hidden_function(callee, *span),
                         variant_of: None,
                         undeclared_assign: false,
                         fn_value_call: true,

@@ -241,7 +241,10 @@ pub(crate) fn is_refusal(report: &Diagnostic) -> bool {
     let has = |word: &str| report.message.contains(word);
     match report.code {
         UNDECLARED_ASSIGN_CODE => has(CONSTANT),
-        UNKNOWN_VARIANT_CODE => report.message.starts_with("unknown variant "),
+        UNKNOWN_VARIANT_CODE => {
+            report.message.starts_with("unknown variant ") || has("which has no variant")
+        }
+        super::FN_VALUE_CALL_CODE => has(super::HIDES),
         UNKNOWN_IDENT_CODE | UNKNOWN_CALL_CODE => has(NOTHING) || has(NOT_A_VALUE),
         _ => false,
     }

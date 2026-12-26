@@ -9,6 +9,7 @@
 //! `impl` have a list each. `true` and `false` are literals wherever they are read, so neither
 //! is a name.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Node, Refusal, Span};
@@ -16,6 +17,17 @@ use crate::ast::Param;
 
 const TWICE: &str = "E2720";
 const KEYWORD: &str = "E1007";
+
+thread_local! {
+    /// Several files stand in one text: each was judged alone, and its private names are its own.
+    static JOINED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// From here on this thread parses the joined files of a native build. The build has a rule of
+/// its own for a name of two files.
+pub(crate) fn of_joined_files() {
+    JOINED.set(true);
+}
 
 /// What an item declares: a word for the message, and the text that a second declaration of the
 /// same kind may repeat.
@@ -27,6 +39,9 @@ struct Item<'a> {
 
 /// The items of a file, and those of each block in it.
 pub(super) fn check(items: &[Node], src: &str, found: &mut Vec<Refusal>) {
+    if JOINED.get() {
+        return;
+    }
     let mut names: BTreeMap<&str, Item<'_>> = BTreeMap::new();
     for node in items {
         if let Node::Block { stmts, .. } = node {
