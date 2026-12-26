@@ -65,7 +65,7 @@ fn row_line(row: [i64; 4]) -> String {
 }
 
 #[test]
-fn std_declares_no_call_that_fills_a_system_structure() {
+fn std_declares_no_call_of_one_system_layout() {
     let std_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("std");
     let mut bad = Vec::new();
     let mut seen = 0;
@@ -73,7 +73,12 @@ fn std_declares_no_call_that_fills_a_system_structure() {
         let path = entry.expect("entry").path();
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         seen += 1;
-        for name in ["stat", "lstat", "fstat", "fstatat"] {
+        let mut names = vec!["stat", "lstat", "fstat", "fstatat", "readdir"];
+        // `open` takes a variable argument list, and its flag values differ.
+        if path.ends_with("fs.mind") {
+            names.push("open");
+        }
+        for name in names {
             if text.contains(&format!("unsafe fn {name}(")) {
                 bad.push(format!("{}: {name}", path.display()));
             }
@@ -153,6 +158,20 @@ mod built_program {
                 path.display()
             ));
         }
+        let log = tree.with_file_name("log").display().to_string();
+        body.push_str(&format!(
+            "    let w: i64 = string_addr(cpath(\"{log}\"));\n\
+             \x20   let t: String = \"abc\";\n\
+             \x20   print(write_string(w, string_addr(t), 3));\n\
+             \x20   print(write_string(w, string_addr(t), 2));\n\
+             \x20   print(append_string(w, string_addr(t), 3));\n\
+             \x20   let v: i64 = read_dir(string_addr(cpath(\"{}\")));\n\
+             \x20   print(dir_vec_len(v));\n\
+             \x20   let e: i64 = dir_vec_get(v, 0);\n\
+             \x20   print(direntry_is_dir(e) * 10 + direntry_is_file(e));\n\
+             \x20   print(direntry_name_len(e));\n",
+            tree.join("inner").display()
+        ));
         format!(
             "import std.fs;\nimport std.string;\n\n\
              fn cpath(text: String) -> String {{\n\
@@ -204,12 +223,14 @@ mod built_program {
         if !common::gate::compiled("std_fs_kind_run", &out) {
             return;
         }
-        let want = want_lines(&paths) + "1\n";
+        // Three writes, then the one entry of `inner` (a file, name of 1 byte).
+        let want = want_lines(&paths) + "1\n1\n1\n1\n1\n1\n1\n";
         let run = Command::new(dir.join("target").join("debug").join("fk"))
             .output()
             .expect("run the built executable");
         assert_eq!(run.status.code(), Some(0));
         assert_eq!(String::from_utf8_lossy(&run.stdout), want);
+        assert_eq!(std::fs::read(dir.join("log")).expect("log"), b"ababc");
         assert!(!tree.exists(), "the tree is removed");
         assert!(kept.join("b").exists(), "a link is removed, not its target");
     }
