@@ -1,14 +1,17 @@
 # mic_record sources pinned (STRLIT-RODATA C12). Columns: path, git blob at bdf1bea2, git blob at the candidate.
 # A release gate, NOT a unit test: scripts/check_release_gating.py rule R10 compares the blob at the tagged commit with the candidate column.
 # A difference is a question for the release record: edit the candidate column in the release row and say why.
+# 0.10.8: three compiler sources changed on purpose. v3/evidence.rs writes and reads the key evidence_chain.origins, and reads a MAP only with ascending keys
+# inside of fixed limits. v3/evidence/decode.rs refuses a signature with no evidence chain. v2/evidence.rs has the new field in its report. The codec in std and
+# its tests are the same files. Files of 0.10.4 to 0.10.6 are still read (tests/release_artifacts_read.rs); a verifier up to 0.10.6 refuses a file with the new key.
 std/mic_record.mind	d57bcafcd95f2ab7c2b1596c3f42bc0e43d78077	d57bcafcd95f2ab7c2b1596c3f42bc0e43d78077
 std/mic_record_table.mind	9404b4b257034b02a47a2f3276c032e7d5318a1f	9404b4b257034b02a47a2f3276c032e7d5318a1f
 std/mic_record_wire.mind	996d24f7ea326942569eff4db38b51e6b2a3b737	996d24f7ea326942569eff4db38b51e6b2a3b737
 std/mic_results.mind	d19e80360415a3af7d60035b1bced2d009f22788	d19e80360415a3af7d60035b1bced2d009f22788
-src/ir/compact/v3/evidence.rs	17046e458e4b422bd0a7397a5f96c16ef27a87a8	0dbee3d0cfbb9993e261afdebf4237a628f4a64a
+src/ir/compact/v3/evidence.rs	17046e458e4b422bd0a7397a5f96c16ef27a87a8	8b68d3c078b2d71c024a6d5d1b347b295f59b3ce
 src/ir/compact/v3/evidence_size.rs	1d02954d809a38274494df67d0be9016c6fffc1b	1d02954d809a38274494df67d0be9016c6fffc1b
-src/ir/compact/v3/evidence/decode.rs	46e32f8439df884751fff8375a36af8700958f1e	cbfe0d8b99861f755e6b83fba117f75f89ac89ff
-src/ir/compact/v2/evidence.rs	2212d790c711cd6dd70850c42ff3a805272326c9	2212d790c711cd6dd70850c42ff3a805272326c9
+src/ir/compact/v3/evidence/decode.rs	46e32f8439df884751fff8375a36af8700958f1e	4fb9eaedeaf7db54eba726fc77d82cbd311cc735
+src/ir/compact/v2/evidence.rs	2212d790c711cd6dd70850c42ff3a805272326c9	5a1e6b49528465227a12ac082ad13a0efc45a417
 tests/common/mic_record.rs	4185351d75945518cc17a4f2dc64d72abf8b142b	4185351d75945518cc17a4f2dc64d72abf8b142b
 tests/std_surface_mic_record.rs	e98b2ef3b9f1bebe598f19134b8577000fc7f374	e98b2ef3b9f1bebe598f19134b8577000fc7f374
 tests/std_surface_mic_record_refusals.rs	5303b10ca1ae37a68bc43881d27c97059c3a52ef	5303b10ca1ae37a68bc43881d27c97059c3a52ef
