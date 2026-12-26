@@ -44,7 +44,7 @@ SO = resolve_so()
 _STDLIB_MODULES = [
     "arena", "async", "blas", "cli", "fs", "io", "io_canon", "iouring",
     "json", "map", "net", "process", "reactor", "regex", "ring", "sha256",
-    "string", "time", "toml", "toml_date", "toml_dump", "toml_number", "toml_scan", "toml_string", "toml_table", "toml_value", "tui", "vec",
+    "string", "time", "toml", "toml_date", "toml_dump", "toml_float", "toml_number", "toml_scan", "toml_string", "toml_table", "toml_value", "tui", "vec",
 ]
 _DUMMY_HASH = bytes(range(32))
 # The check driver and its passes, appended in this order after the compiler library.

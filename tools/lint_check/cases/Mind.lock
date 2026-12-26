@@ -11,10 +11,10 @@ tree_sha256 = "b16c3c64c58eacc8f9dea11ca88834e2c42c0dd2ca43f6689a14013fe4792147"
 name = "mindc_mind_lint"
 source = "path:../../lint"
 rev = ""
-tree_sha256 = "852a80c4c7ba4db580f0855baf4aebdddcc6b8344a8122c143626b4f450d7dbc"
+tree_sha256 = "1d273bd2393049a03c61f9165e6f65d62ef4aaf9989252123163482fa4752170"
 
 [[dependencies]]
 name = "mindc_mind_modules"
 source = "path:../../modules"
 rev = ""
-tree_sha256 = "19a2fb5be3e7b7614ad323251f46c488edeae56340ae2ec4ce6ceb8aaa53e32e"
+tree_sha256 = "eb0d2a06659e9b5f6d28445e75e75b4abedb89649350b9dc16a9d92adf876514"

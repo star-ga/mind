@@ -1,0 +1,230 @@
+// std/toml_float.mind -- the 64-bit float nearest to the text of a TOML float.
+//
+// The text stands for `digits * 10^scale`. As a quotient of two big integers,
+// N / D, it is scaled by a power of two until the integer quotient has 55 or 56
+// bits; that quotient and the fact whether a remainder is left decide the
+// rounding: to the nearest f64, a half to the even one. A number below 2^-1022
+// is rounded once, at the place of 2^-1074.
+//
+// A big integer is a count of limbs and the limbs, 30 bits each, the lowest
+// first.
+
+import std.toml_value;
+import std.toml_number;
+
+// The limbs a number may have. 800 digits, the sticky one and 10^1125, shifted
+// by 55 bits, take fewer than 130.
+fn toml_big_cap() -> i64 {
+    160
+}
+
+fn toml_big_new(seed: i64) -> i64 {
+    let a: i64 = toml_zeroed(8 + 8 * toml_big_cap());
+    let _ = toml_big_mul_add(a, 1, seed);
+    a
+}
+
+// a * m + c in place, `m` and `c` from 0 to 2^30.
+fn toml_big_mul_add(a: i64, m: i64, c: i64) -> i64 {
+    let n: i64 = toml_get_word(a, 0);
+    let mut carry: i64 = c;
+    let mut i: i64 = 0;
+    while i < n {
+        let v: i64 = toml_get_word(a, 8 + 8 * i) * m + carry;
+        let _ = toml_put_word(a, 8 + 8 * i, v % 1073741824);
+        carry = v / 1073741824;
+        i = i + 1;
+    }
+    while carry > 0 {
+        if i >= toml_big_cap() {
+            let _ = std_bounds_stop();
+        }
+        let _ = toml_put_word(a, 8 + 8 * i, carry % 1073741824);
+        carry = carry / 1073741824;
+        i = i + 1;
+    }
+    toml_put_word(a, 0, i)
+}
+
+fn toml_two_to(k: i64) -> i64 {
+    let mut p: i64 = 1;
+    let mut i: i64 = 0;
+    while i < k {
+        p = p * 2;
+        i = i + 1;
+    }
+    p
+}
+
+fn toml_big_shift(a: i64, bits: i64) -> i64 {
+    let mut left: i64 = bits;
+    while left >= 30 {
+        let _ = toml_big_mul_add(a, 1073741824, 0);
+        left = left - 30;
+    }
+    toml_big_mul_add(a, toml_two_to(left), 0)
+}
+
+// The count of bits of a number above zero.
+fn toml_big_bits(a: i64) -> i64 {
+    let n: i64 = toml_get_word(a, 0);
+    let mut top: i64 = toml_get_word(a, 8 * n);
+    let mut bits: i64 = 30 * (n - 1);
+    while top > 0 {
+        top = top / 2;
+        bits = bits + 1;
+    }
+    bits
+}
+
+fn toml_big_cmp(a: i64, b: i64) -> i64 {
+    let n: i64 = toml_get_word(a, 0);
+    if n != toml_get_word(b, 0) {
+        if n < toml_get_word(b, 0) {
+            return 0 - 1;
+        }
+        return 1;
+    }
+    let mut i: i64 = n;
+    while i > 0 {
+        let x: i64 = toml_get_word(a, 8 * i);
+        let y: i64 = toml_get_word(b, 8 * i);
+        if x != y {
+            if x < y {
+                return 0 - 1;
+            }
+            return 1;
+        }
+        i = i - 1;
+    }
+    0
+}
+
+// a - b in place, a not below b.
+fn toml_big_sub(a: i64, b: i64) -> i64 {
+    let n: i64 = toml_get_word(a, 0);
+    let m: i64 = toml_get_word(b, 0);
+    let mut borrow: i64 = 0;
+    let mut used: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let mut v: i64 = toml_get_word(a, 8 + 8 * i) - borrow;
+        if i < m {
+            v = v - toml_get_word(b, 8 + 8 * i);
+        }
+        borrow = 0;
+        if v < 0 {
+            v = v + 1073741824;
+            borrow = 1;
+        }
+        let _ = toml_put_word(a, 8 + 8 * i, v);
+        if v != 0 {
+            used = i + 1;
+        }
+        i = i + 1;
+    }
+    toml_put_word(a, 0, used)
+}
+
+// Multiply by ten to the power `times`.
+fn toml_big_tens(a: i64, times: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < times {
+        let _ = toml_big_mul_add(a, 10, 0);
+        i = i + 1;
+    }
+    0
+}
+
+// The bits of the f64 nearest to n / d, both above zero, without a sign. The
+// caller holds the value above 2^-1075 and below 2^1024 - 2^970.
+fn toml_quotient_bits(n: i64, d: i64) -> i64 {
+    let shift: i64 = 55 - (toml_big_bits(n) - toml_big_bits(d));
+    if shift > 0 {
+        let _ = toml_big_shift(n, shift);
+        let _ = toml_big_shift(d, 55);
+    } else {
+        let _ = toml_big_shift(d, 55 - shift);
+    }
+    let mut q: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 56 {
+        q = q * 2;
+        if toml_big_cmp(n, d) >= 0 {
+            let _ = toml_big_sub(n, d);
+            q = q + 1;
+        }
+        let _ = toml_big_mul_add(n, 2, 0);
+        i = i + 1;
+    }
+    let mut drop: i64 = 2;
+    if q >= toml_two_to(55) {
+        drop = 3;
+    }
+    if shift - 1074 > drop {
+        drop = shift - 1074;
+    }
+    let unit: i64 = toml_two_to(drop);
+    let mut m: i64 = q / unit;
+    let rest: i64 = q % unit;
+    let half: i64 = unit / 2;
+    if rest > half || (rest == half && (toml_get_word(n, 0) > 0 || m % 2 == 1)) {
+        m = m + 1;
+    }
+    (drop - shift + 1074) * 4503599627370496 + m
+}
+
+// The bits of a finite float text above zero in size, without its sign. Of the
+// digits the first 800 are taken; one digit 1 behind them stands for any rest
+// that is not zero. No half between two f64 has that many digits.
+fn toml_finite_bits(text: i64) -> i64 {
+    let sig: i64 = toml_sb_new();
+    let places: i64 = toml_mantissa(text, sig);
+    let count: i64 = toml_get_word(sig, 8);
+    if count == 0 {
+        return 0;
+    }
+    let mut scale: i64 = toml_exponent(text) - places;
+    let n: i64 = toml_big_new(0);
+    let mut i: i64 = 0;
+    while i < count && i < 800 {
+        let _ = toml_big_mul_add(n, 10, toml_byte_at(toml_get_word(sig, 0), i));
+        i = i + 1;
+    }
+    scale = scale + count - i;
+    let mut more: i64 = 0;
+    while i < count {
+        if toml_byte_at(toml_get_word(sig, 0), i) != 0 {
+            more = 1;
+        }
+        i = i + 1;
+    }
+    if more == 1 {
+        let _ = toml_big_mul_add(n, 10, 1);
+        scale = scale - 1;
+    }
+    let d: i64 = toml_big_new(1);
+    if scale > 0 {
+        let _ = toml_big_tens(n, scale);
+    } else {
+        let _ = toml_big_tens(d, 0 - scale);
+    }
+    toml_quotient_bits(n, d)
+}
+
+// The bits of the f64 of a float: `text` its text record, `class` 0 finite,
+// 1 infinity, 2 not a number, `neg` 1 when it is written with `-`. There is one
+// NaN value in MIND, so `-nan` gives it too; tv_float_neg keeps the sign.
+pub fn toml_float_bits(text: i64, class: i64, neg: i64) -> i64 {
+    let mut bits: i64 = 9218868437227405312;
+    if class == 2 {
+        bits = 9221120237041090560;
+    }
+    if class == 0 {
+        bits = toml_finite_bits(text);
+    }
+    if neg == 1 && class != 2 {
+        bits = bits + (0 - 9223372036854775807 - 1);
+    }
+    bits
+}

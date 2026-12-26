@@ -8,8 +8,9 @@
 //   if toml_err_code(r) != 0 { toml_err_line(r), toml_err_col(r), toml_err_reason(r) }
 //   else { toml_root(r) }
 //
-// Parts: toml_scan (lines, keys, errors), toml_string, toml_number, toml_date,
-// toml_table (arrays, tables), toml_dump, toml_value (the records).
+// Parts: toml_scan (lines, keys, errors), toml_string, toml_number, toml_float
+// (the f64), toml_date, toml_table (arrays, tables), toml_dump, toml_value (the
+// records).
 //
 // A value is a record that an i64 handle reaches. Its kind (tv_kind):
 //   0 string    tv_s_addr, tv_s_len
@@ -17,7 +18,7 @@
 //   2 boolean   tv_bval
 //   3 array     tv_arr_len, tv_arr_get
 //   4 table     toml_get, tv_tbl_get, tv_tbl_len, tv_tbl_keys, tv_tbl_vals
-//   5 float     tv_text_addr/tv_text_len (its text), tv_float_*
+//   5 float     tv_float_value, tv_text_addr/tv_text_len (its text), tv_float_*
 //   6 offset date-time, 7 local date-time, 8 local date, 9 local time
 //               tv_text_addr/tv_text_len (its text), tv_date_*, tv_time_*
 // On a kind 5..9 the accessors of the kinds 0..4 (tv_ival, tv_bval, tv_s_*,
@@ -38,6 +39,7 @@ import std.toml_value;
 import std.toml_scan;
 import std.toml_table;
 import std.toml_number;
+import std.toml_float;
 import std.toml_date;
 import std.toml_dump;
 
@@ -174,12 +176,16 @@ pub fn tv_float_neg(h: i64) -> i64 {
     __mind_load_i64(h + 136)
 }
 
+// The f64 nearest to the float, a half to the even one; -0.0, inf and -inf keep
+// their sign, and every nan is the one NaN of the language.
+pub fn tv_float_value(h: i64) -> f64 {
+    let class: i64 = tv_float_class(h);
+    __mind_bits_to_f64(toml_float_bits(h + 8, class, __mind_load_i64(h + 136)))
+}
+
 // 1 when the value is exactly (tv_float_int * tv_float_frac_d + tv_float_frac)
-// / tv_float_frac_d. In 64-bit float arithmetic that quotient is the nearest
-// f64 only while the product and the sum are exact (values of up to 15 digits).
-// deferred: a float as its nearest f64, stubbed because it needs a conversion
-// with big integers in a module of its own — upgrade path: std/toml_float with
-// tv_float_value over __mind_bits_to_f64.
+// / tv_float_frac_d. For the float itself ask tv_float_value: the quotient in
+// 64-bit float arithmetic is not always the nearest f64.
 pub fn tv_float_has_parts(h: i64) -> i64 {
     let _ = tv_float_class(h);
     __mind_load_i64(h + 168)

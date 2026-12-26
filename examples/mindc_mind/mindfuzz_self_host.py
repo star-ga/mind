@@ -155,7 +155,7 @@ from _selfhost_so import resolve_so  # noqa: E402
 _STDLIB_MODULES = [
     "arena", "async", "blas", "cli", "fs", "io", "io_canon", "iouring",
     "json", "map", "net", "process", "reactor", "regex", "ring", "sha256",
-    "string", "time", "toml", "toml_date", "toml_dump", "toml_number", "toml_scan", "toml_string", "toml_table", "toml_value", "tui", "vec",
+    "string", "time", "toml", "toml_date", "toml_dump", "toml_float", "toml_number", "toml_scan", "toml_string", "toml_table", "toml_value", "tui", "vec",
 ]
 
 # Committed regression corpus: shapes that once diverged between the twin

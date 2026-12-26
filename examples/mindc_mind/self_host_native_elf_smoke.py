@@ -310,7 +310,7 @@ def note_mismatch_verdict(prov: str) -> str:
 _STDLIB_MODULES = [
     "arena", "async", "blas", "cli", "fs", "io", "io_canon", "iouring",
     "json", "map", "net", "process", "reactor", "regex", "ring", "sha256",
-    "string", "time", "toml", "toml_date", "toml_dump", "toml_number", "toml_scan", "toml_string", "toml_table", "toml_value", "tui", "vec",
+    "string", "time", "toml", "toml_date", "toml_dump", "toml_float", "toml_number", "toml_scan", "toml_string", "toml_table", "toml_value", "tui", "vec",
 ]
 # Byte length of the byte-identical code-region PREFIX the pure-MIND emitter is
 # known to reach today. The PHASE 1.3 WHILE-loop + Assign + Break/Continue port

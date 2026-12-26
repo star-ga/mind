@@ -129,6 +129,7 @@ pub const STDLIB_MIND_SOURCES: &[(&str, &str)] = &[
     ("std.toml", include_str!("../../std/toml.mind")),
     ("std.toml_date", include_str!("../../std/toml_date.mind")),
     ("std.toml_dump", include_str!("../../std/toml_dump.mind")),
+    ("std.toml_float", include_str!("../../std/toml_float.mind")),
     ("std.toml_number", include_str!("../../std/toml_number.mind")),
     ("std.toml_scan", include_str!("../../std/toml_scan.mind")),
     ("std.toml_string", include_str!("../../std/toml_string.mind")),

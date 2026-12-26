@@ -149,7 +149,7 @@ fn toml_digit_order(a: i64, b: i64) -> i64 {
 
 // The digits of the number part of a float text, leading zeros left out, into
 // `sig`. Returns the count of digits after the point.
-fn toml_mantissa(text: i64, sig: i64) -> i64 {
+pub fn toml_mantissa(text: i64, sig: i64) -> i64 {
     let at: i64 = toml_get_word(text, 0);
     let n: i64 = toml_get_word(text, 8);
     let mut places: i64 = 0;
@@ -177,7 +177,7 @@ fn toml_mantissa(text: i64, sig: i64) -> i64 {
 
 // The exponent of a float text; past 10^9 it stops growing, and no document
 // has digits enough to bring such a number back into the range.
-fn toml_exponent(text: i64) -> i64 {
+pub fn toml_exponent(text: i64) -> i64 {
     let at: i64 = toml_get_word(text, 0);
     let n: i64 = toml_get_word(text, 8);
     let mut i: i64 = 0;

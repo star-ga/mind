@@ -66,6 +66,7 @@ pub const IMPLICIT_STD_MODULES: &[&str] = &[
     "std.toml",
     "std.toml_date",
     "std.toml_dump",
+    "std.toml_float",
     "std.toml_number",
     "std.toml_scan",
     "std.toml_string",

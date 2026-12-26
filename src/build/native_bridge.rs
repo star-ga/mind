@@ -306,7 +306,7 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     let std_modules = frozen_std_seed_modules();
     // The frozen stage1.elf was minted from EXACTLY this many modules in EXACTLY this
     // order. A changed seed set is a whole-corpus RESEED event, never a quiet edit: refuse.
-    const FROZEN_STD_SEED_COUNT: usize = 28;
+    const FROZEN_STD_SEED_COUNT: usize = 29;
     if std_modules.len() != FROZEN_STD_SEED_COUNT {
         eprintln!(
             "error[backend-native]: std manifest declares {} seed modules, but the frozen \
