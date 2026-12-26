@@ -74,6 +74,13 @@ pub(super) fn run_compiler(image: &[u8], bounded: bool) -> (child::ChildRun, Str
     (run, elf)
 }
 
+/// The provenance note that the image of a clean run carries.
+pub(super) fn note((run, _): &(child::ChildRun, String)) -> Option<(u32, [u8; 32])> {
+    let ended = matches!(&run.reaped, child::Reaped::Exited(s) if s.success());
+    let image = run.stdout.as_deref()?;
+    super::elf_note::provenance_note_of_elf(image).filter(|_| ended && run.failure.is_none())
+}
+
 /// The mark step: the judge's `E2502` line ends the build, whatever its status. No line, no verdict.
 pub(super) fn mark_verdict(run: child::ChildRun) {
     let held = |b: &[u8]| b.windows(28).any(|w| w == b"error[backend-native]: E2502");

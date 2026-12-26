@@ -6,24 +6,60 @@
 //! deleted `mind-native` backend, which `tests/_ref_mic3_dump.rs` pins with these same functions.
 
 mod reached;
+use reached::Short;
 
 use std::collections::{BTreeSet, HashMap};
 
-use crate::ast::{Module, Node};
+use crate::ast::{Module, Node, TypeAnn};
 use crate::ir::{GlobalEnums, IRModule, Instr};
 
-/// Run `compile`, which waits for the compiler, and compute the hash of the short std beside it: the
-/// functions of std that the program can not reach are pruned in any case. `None`: no hash.
+/// The run of the compiler, and the hash that was computed beside it: `None` is no hash.
+type Run<R> = (R, Option<[u8; 32]>);
+
+/// Can `user`, whose text is `region`, be in the class of the programs with a trace hash
+/// (`nb_note_class.mind`)? A no is sure, and a yes only costs a run of the compiler.
+fn may_have_trace_hash(region: &[u8], user: &Module) -> bool {
+    let number = |ty: &TypeAnn| matches!(ty, TypeAnn::ScalarI64 | TypeAnn::ScalarF64);
+    let numbers = user.items.iter().all(|item| match item {
+        Node::FnDef(f, _) => {
+            f.ret_type.as_ref().is_some_and(number) && f.params.iter().all(|p| number(&p.ty))
+        }
+        _ => false,
+    });
+    let outside = ["\"", "[", "&&", "||", "__mind_", "true", "false", " as "];
+    numbers && std::str::from_utf8(region).is_ok_and(|t| !outside.iter().any(|o| t.contains(o)))
+}
+
+/// Run `compile` on the std texts that it needs and compute the hash of the note beside it.
+///
+/// A trace hash covers what the program reaches. So a program that names no function of std is
+/// compiled by the compiler that ships (`own`) with an empty one in the place of each first, and `note` reads what the run wrote. That
+/// run counts when its note is the hash and nothing that is left calls a function that went: then
+/// the whole std gives the same code and the same note. In each other case, a source note (it covers
+/// the whole std) and a refusal among them, the compiler gets the whole std.
 pub(super) fn beside<R>(
     std_sources: &[Vec<u8>],
-    user_region: &[u8],
-    user: &Module,
-    compile: impl FnOnce() -> R,
-) -> (R, Option<[u8; 32]>) {
-    let hash = || {
-        let short = reached::shorten(std_sources, user_region)?;
-        oracle_trace_hash(&short, user).ok()
+    (user_region, user): (&[u8], &Module),
+    own: bool,
+    compile: impl Fn(&[Vec<u8>]) -> R,
+    note: impl Fn(&R) -> Option<(u32, [u8; 32])>,
+) -> Run<R> {
+    let short = reached::shorten(std_sources, user_region);
+    let alone = short.as_ref().filter(|short| own && short.kept == 0);
+    let alone = alone.filter(|_| may_have_trace_hash(user_region, user));
+    let Some(alone) = alone else {
+        return hashed(short.as_ref(), user, || compile(std_sources));
     };
+    let (run, hash) = hashed(short.as_ref(), user, || compile(&alone.compiled));
+    match hash.is_some() && note(&run) == hash.map(|hash| (1, hash)) {
+        true => (run, hash),
+        false => (compile(std_sources), hash),
+    }
+}
+
+/// Run `compile`, which waits for the compiler, and compute the hash of the `short` std beside it.
+fn hashed<R>(short: Option<&Short>, user: &Module, compile: impl FnOnce() -> R) -> Run<R> {
+    let hash = || short.and_then(|short| trace_hash(&short.hashed, user, &short.gone).ok());
     let stack = crate::parser::limits::COMPILE_STACK;
     std::thread::scope(|scope| {
         let thread = std::thread::Builder::new().stack_size(stack);
@@ -93,6 +129,16 @@ pub(super) fn check_trace_note(
 /// sha256 of the legacy mic@3 bytes of the seeded module (std texts ahead of `user`), pruned to
 /// what the user functions reach. Lowering and encoding run behind a panic boundary.
 pub fn oracle_trace_hash(std_sources: &[Vec<u8>], user: &Module) -> Result<[u8; 32], String> {
+    trace_hash(std_sources, user, &BTreeSet::new())
+}
+
+/// [`oracle_trace_hash`] of std texts without the functions `gone`: no hash when the user functions
+/// reach one of them.
+fn trace_hash(
+    std_sources: &[Vec<u8>],
+    user: &Module,
+    gone: &BTreeSet<String>,
+) -> Result<[u8; 32], String> {
     let mut combined = Module::default();
     for (i, src) in std_sources.iter().enumerate() {
         let text = std::str::from_utf8(src).map_err(|e| format!("std seed {i}: {e}"))?;
@@ -120,16 +166,17 @@ pub fn oracle_trace_hash(std_sources: &[Vec<u8>], user: &Module) -> Result<[u8; 
         let (lowered, _kept) =
             crate::eval::string_equality::segments::lower_seeded_reference(&combined);
         lowered.map(|mut ir| {
-            prune_unreachable_fns(&mut ir, &roots);
+            let reached = prune_unreachable_fns(&mut ir, &roots);
             // The compiler writes an empty export table: the note covers no export set.
             ir.exports.clear();
-            crate::ir::ir_trace_hash(&ir)
+            (reached.is_disjoint(gone)).then(|| crate::ir::ir_trace_hash(&ir))
         })
     }));
     std::panic::set_hook(hook);
     crate::ir::set_global_enums(previous);
     match run {
-        Ok(Ok(hash)) => Ok(hash),
+        Ok(Ok(Some(hash))) => Ok(hash),
+        Ok(Ok(None)) => Err("the program reaches a function that was left out".to_string()),
         Ok(Err(refusal)) => Err(format!("seeded lowering refused: {refusal}")),
         Err(p) => Err(format!(
             "seeded lowering stopped: {}",
@@ -182,8 +229,9 @@ fn collect_call_names(body: &[Instr], out: &mut Vec<String>) {
     }
 }
 
-/// Keep only the functions that `roots` reach through calls (the last body of a name wins).
-pub fn prune_unreachable_fns(ir: &mut IRModule, roots: &[String]) {
+/// Keep only the functions that `roots` reach through calls (the last body of a name wins), and
+/// give back each name that is reached.
+pub fn prune_unreachable_fns(ir: &mut IRModule, roots: &[String]) -> BTreeSet<String> {
     let mut reachable: BTreeSet<String> = roots.iter().cloned().collect();
     let mut bodies: HashMap<&str, &[Instr]> = HashMap::new();
     for ins in &ir.instrs {
@@ -207,6 +255,7 @@ pub fn prune_unreachable_fns(ir: &mut IRModule, roots: &[String]) {
     ir.instrs.retain(
         |ins| !matches!(ins, Instr::FnDef { name, .. } if !reachable.contains(name.as_str())),
     );
+    reachable
 }
 
 #[cfg(test)]
