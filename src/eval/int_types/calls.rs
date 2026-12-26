@@ -176,6 +176,7 @@ impl Typer<'_> {
         let Some(found) = self.decls.method(&function, false) else {
             return Ty::No;
         };
+        let at = *span;
         let args = args.iter_mut().zip(found.params.iter().skip(1));
         let given = args.map(|(arg, param)| self.at(arg, Some(param)));
         let full: Vec<Ty> = std::iter::once(owner).chain(given).collect();
@@ -183,12 +184,27 @@ impl Typer<'_> {
             *method = format!("#{function}");
             self.changed = true;
         }
-        found.at(&full)
+        self.half_result(at, &found, found.at(&full))
+    }
+
+    /// The result `ty` of the method call at `at` that calls `found`: one of 32 bits is a value of
+    /// 32 bits in the back end too (`is_half`).
+    fn half_result(&mut self, at: Span, found: &Declared, ty: Ty) -> Ty {
+        if !found.foreign && matches!(ty.int(), Some(Int::Half(_))) {
+            self.mixed.half_methods.insert(at);
+        }
+        ty
     }
 
     /// The call of a function on the name of its type, as `S.find(1)`: each argument has the type
     /// of its parameter, and the result the declared one.
-    fn type_call(&mut self, receiver: &Node, method: &str, args: &mut [Node]) -> Option<Ty> {
+    fn type_call(
+        &mut self,
+        receiver: &Node,
+        method: &str,
+        args: &mut [Node],
+        at: Span,
+    ) -> Option<Ty> {
         let Node::Lit(Literal::Ident(name), _) = receiver else {
             return None;
         };
@@ -206,7 +222,7 @@ impl Typer<'_> {
             self.float_place(arg, &place);
             self.settle(arg, &place);
         }
-        Some(found.at(&[]))
+        Some(self.half_result(at, &found, found.at(&[])))
     }
 
     pub(super) fn method(&mut self, node: &mut Node) -> Ty {
@@ -219,11 +235,15 @@ impl Typer<'_> {
         else {
             return Ty::No;
         };
-        if let Some(ty) = self.type_call(receiver, method, args) {
+        if let Some(ty) = self.type_call(receiver, method, args, *span) {
             return ty;
         }
         let wanted = self.receiver_type(receiver, method);
         let mut owner = self.at(receiver, wanted.as_ref());
+        // A name of a bare `None` is an `Option` that no type names.
+        if owner == Ty::No {
+            owner = self.or_option(receiver, owner);
+        }
         // A function of the program with another number of parameters is what the call means.
         if let Some(function) = self.own_method(&owner, method, args.len()) {
             return self.own_call(node, owner, function);
@@ -251,6 +271,10 @@ impl Typer<'_> {
             let sum = self.or_option(receiver, owner.clone());
             self.payload_call(&sum, method, types.last(), *span);
             return match method.as_str() {
+                // Nothing names the payload of a bare `None`: the default is the value.
+                "unwrap_or" if payload(&owner, 0) == Ty::No => {
+                    types.last().cloned().unwrap_or(Ty::No)
+                }
                 "unwrap" | "expect" | "unwrap_or" => payload(&owner, 0),
                 "unwrap_err" => payload(&owner, 1),
                 "get" | "last" | "pop" => element(owner),
@@ -284,6 +308,7 @@ impl Typer<'_> {
                     .chain(types.iter().cloned())
                     .collect();
                 let ret = read.unwrap_or_else(|| found.at(&full));
+                let ret = self.half_result(*span, &found, ret);
                 // An argument has the type of its parameter; the first one is the receiver.
                 for (arg, place) in args.iter_mut().zip(found.params.iter().skip(1)) {
                     let place = self.decls.resolve(place);

@@ -10,7 +10,7 @@ use super::facts;
 use crate::ast::Span;
 
 /// What a message names a number that is made from an address.
-pub(super) const SUM: &str = "a number combined with the address of a text or a record";
+pub(super) const SUM: &str = "a number combined with a text or a record";
 /// The same for `0 - s`: with another address it gives a number again.
 pub(super) const NEG: &str = "a number taken from a text";
 

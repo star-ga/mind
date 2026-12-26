@@ -12,6 +12,7 @@
 use super::ty::{Ty, above_i64, is_float};
 use super::{Engine, Typer};
 use crate::ast::{Literal, Node, TypeAnn};
+use crate::opt::fold::const_int;
 
 fn is_f32(ty: &TypeAnn) -> bool {
     matches!(ty, TypeAnn::ScalarF32) || matches!(ty, TypeAnn::Named(name) if name == "f32")
@@ -43,6 +44,12 @@ pub(super) fn whole_as_float(value: &mut Node) -> bool {
             };
             let number = if above { n as u64 as f64 } else { n as f64 };
             *literal = Literal::Float(number);
+            true
+        }
+        // `-0` is the whole number 0, and `-0.0` is another float.
+        Node::Neg { operand, span } if const_int(operand) == Some(0) => {
+            let span = *span;
+            *value = Node::Lit(Literal::Float(0.0), span);
             true
         }
         Node::Neg { operand, .. } => whole_as_float(operand),

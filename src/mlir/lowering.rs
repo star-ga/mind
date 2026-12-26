@@ -10897,7 +10897,7 @@ struct TensorInfo {
 /// only when building the `LoweringContext::fn_signatures` table.
 #[cfg(feature = "std-surface")]
 fn type_ann_to_abi_mlir(ty: &crate::ast::TypeAnn) -> String {
-    match ty {
+    match fn_abi::held(ty) {
         crate::ast::TypeAnn::ScalarF64 => "f64".to_string(),
         crate::ast::TypeAnn::ScalarF32 => "f32".to_string(),
         // NARROW-INT ABI: i32/u32 params + returns lower to real `i32` MLIR
@@ -10958,7 +10958,7 @@ fn tensor_ann_shape(dims: &[String]) -> Vec<ShapeDim> {
 /// so an i64-only module seeds exactly the same kinds as before (byte-identical).
 #[cfg(feature = "std-surface")]
 fn type_ann_to_value_kind(ty: &crate::ast::TypeAnn) -> ValueKind {
-    match ty {
+    match fn_abi::held(ty) {
         crate::ast::TypeAnn::ScalarF64 => ValueKind::ScalarF64,
         crate::ast::TypeAnn::ScalarF32 => ValueKind::ScalarF32,
         crate::ast::TypeAnn::ScalarI32 => ValueKind::ScalarI32,

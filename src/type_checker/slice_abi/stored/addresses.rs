@@ -146,6 +146,39 @@ impl Stores<'_> {
     /// Refuse `node` of the type `found` where it is an address in a place of a number, or a number
     /// in a place of an address. `true` when this value has its report.
     pub(super) fn crossed(&mut self, node: &Node, found: &Ty, want: Want) -> bool {
+        if let TypeAnn::Ref { target, .. } = want.ty {
+            return self.lent_as_float(node, found, target, want)
+                || !is_float(target) && self.kinds_crossed(node, found, want);
+        }
+        self.kinds_crossed(node, found, want)
+    }
+
+    /// A borrow of a float is passed as that float: refuse a number of another type for it.
+    fn lent_as_float(&mut self, node: &Node, found: &Ty, target: &TypeAnn, want: Want) -> bool {
+        let lent = match node {
+            Node::Ref { inner, .. } => self.quiet(inner),
+            _ => found.clone(),
+        };
+        let of = match known(&lent) {
+            Some(TypeAnn::Ref { target, .. }) => target,
+            Some(ty) => ty,
+            None => return false,
+        };
+        let same = render_type(of) == render_type(target);
+        if !is_float(target) || !is_number(of) || same {
+            return false;
+        }
+        let (to, of) = (render_type(target), render_type(of));
+        let message = format!(
+            "{} of type `&{to}` cannot hold a value of the type `{of}`; bind a `{to}` first, \
+             `let x: {to} = (..) as {to};`, and pass `&x`",
+            want.place
+        );
+        self.report(message, node.span(), TYPE_ERR_CODE);
+        true
+    }
+
+    fn kinds_crossed(&mut self, node: &Node, found: &Ty, want: Want) -> bool {
         if is_number(want.ty) {
             let kind = known(found).and_then(|ty| kind_of(ty, self.fields));
             return match kind {

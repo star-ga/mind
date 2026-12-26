@@ -210,6 +210,21 @@ pub(super) fn through_ref(ty: Ty) -> Ty {
     int.unwrap_or(ty)
 }
 
+/// The type of a parameter: a borrow of an `Option` or a `Result` gives the payload of that sum,
+/// and one of a float is that float.
+pub(super) fn held(ty: TypeAnn) -> Ty {
+    let mut of = &ty;
+    while let TypeAnn::Ref { target, .. } = of {
+        of = target;
+    }
+    let own = Ty::Is(of.clone());
+    if own.is_sum() || is_float(of) {
+        own
+    } else {
+        Ty::Is(ty)
+    }
+}
+
 /// The type of an arithmetic result: an unsigned 64-bit operand wins, then the widest one, the left of two that are equally wide.
 pub(crate) fn arith(left: Ty, right: Ty) -> Ty {
     match (left, right) {

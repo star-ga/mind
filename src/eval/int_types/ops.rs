@@ -97,7 +97,8 @@ impl Typer<'_> {
             true => self.vec_start(*span, value, ty),
             false => (ty, None),
         };
-        self.bind(name, ty, true);
+        let seen = ann.is_some() || !self.unread_list(value);
+        self.bind(name, ty, seen);
         let constant = self.held_constant(value);
         self.mark(name, |bound| {
             (bound.half, bound.single, bound.constant) = (half, single, constant);

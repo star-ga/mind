@@ -15,11 +15,9 @@ use crate::diagnostics::VALUE_CHANGE_CODE;
 use crate::type_checker::{SCALAR_INTO_STRUCT_CODE, TYPE_ERR_CODE};
 
 impl<'a> Flow<'a> {
-    /// The address of the text or record at `at` can leave the program; `sure`: on each way here.
+    /// The address of the text at `at` can leave the program; `sure`: on each way here.
     fn leaves(&mut self, at: Span, what: &str, sure: bool) {
-        // On the straight line of `main`, also through the functions that it calls.
-        let line = self.in_main || self.certain.contains(&at.start());
-        let sure = sure && self.asides == 0 && line;
+        let sure = sure && self.asides == 0 && self.certain.contains(&at.start());
         let refused = |found: &(Span, String, &str)| found.2 == TYPE_ERR_CODE;
         if !sure && self.found.get(&at.start()).is_some_and(refused) {
             return;

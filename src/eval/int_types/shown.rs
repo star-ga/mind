@@ -186,6 +186,7 @@ impl Typer<'_> {
                 let ty = self.declared_leaf(node).filter(|_| own);
                 ty.is_some_and(|ty| matches!(super::int_of(&ty), Some(Int::Half(_))))
             }
+            Node::MethodCall { span, .. } => self.mixed.half_methods.contains(span),
             _ => false,
         }
     }

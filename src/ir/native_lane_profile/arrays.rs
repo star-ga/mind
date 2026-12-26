@@ -40,6 +40,11 @@ pub(super) fn bind(
         return reject("lane.source.array_element");
     }
     match ann {
+        // A number above `i64::MAX` makes it a list of `u64`, and this lane reads each element as
+        // an `i64`.
+        None if elements.iter().any(crate::eval::int_types::above_i64) => {
+            return reject("lane.type.int_width");
+        }
         None => {}
         Some(TypeAnn::Array { element, length })
             if matches!(element.as_ref(), TypeAnn::ScalarI64)

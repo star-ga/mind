@@ -15,7 +15,7 @@ pub(super) mod low_numbers;
 mod searches;
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use super::cut_numbers::{Constants, CutNumber};
 use super::ty::{Int, Ty};
@@ -40,6 +40,8 @@ pub(super) struct State {
     /// For `cut_numbers`: the constants that it reads, and the places that it finds.
     pub(super) constants: Option<Constants>,
     pub(super) cut: BTreeMap<(usize, usize), CutNumber>,
+    /// The method calls whose result has 32 bits in the back end (`calls::half_result`).
+    pub(super) half_methods: HashSet<Span>,
 }
 
 impl State {

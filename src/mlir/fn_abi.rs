@@ -14,8 +14,23 @@ use super::LoweringContext;
 #[cfg(feature = "std-surface")]
 use {
     super::{Unit, ValueKind},
+    crate::ast::TypeAnn,
     crate::ir::{IRModule, Instr, ValueId},
 };
+
+/// What a value of the type `ty` holds: a borrow of a float is that float, as the call passes it.
+#[cfg(feature = "std-surface")]
+pub(super) fn held(ty: &TypeAnn) -> &TypeAnn {
+    let TypeAnn::Ref { target, .. } = ty else {
+        return ty;
+    };
+    match &**target {
+        TypeAnn::ScalarF64 | TypeAnn::ScalarF32 => target,
+        TypeAnn::Named(name) if name == "f64" => &TypeAnn::ScalarF64,
+        TypeAnn::Named(name) if name == "f32" => &TypeAnn::ScalarF32,
+        _ => ty,
+    }
+}
 
 impl LoweringContext {
     /// Propagate the ENCLOSING function's ABI context (callee signatures,

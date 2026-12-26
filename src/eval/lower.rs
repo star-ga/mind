@@ -6000,7 +6000,7 @@ pub(super) fn lower_expr_inner(
             // non-narrow return type.
             #[cfg(feature = "std-surface")]
             if !matches!(body.last(), Some(ast::Node::Return { .. })) {
-                ret_id = ret_id.map(|v| mask_narrow_ret(&mut fn_ir, v));
+                ret_id = ret_id.map(|v| block_value::result(name, ret_type, v, &mut fn_ir));
             }
 
             #[cfg(feature = "cross-module-imports")]

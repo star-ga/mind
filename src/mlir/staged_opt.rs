@@ -145,6 +145,7 @@ pub fn prepare<'a>(
     let head = passes[..cut].join(",");
     let note_ref = note.as_deref();
     let folded = run_opt(tools, &head, None, &stage_a_args, Some(&path), note_ref)?;
+    let folded = crate::mlir::negative_zeros::write_out(&folded);
     let copied = crate::mlir::value_copies::insert_value_copies(&folded);
     let declared = crate::mlir::const_globals::predeclare_dense_constant_globals(&copied);
     Ok(LastStage {

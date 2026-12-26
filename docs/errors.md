@@ -148,7 +148,8 @@ These are type-checking refusals before artifact emission. See
 `E2007` refuses a call that gives an enum variant another number of parts than it
 declares: with `enum S { A, B(i64, i64), }` the calls `S::B(1)`, `S::B(1, 2, 3)` and
 `S::A(1)`. A `match` pattern that names another number of parts, such as `S::B(x)`, is
-`E2001`. The position is the first letter of the call or of the pattern.
+`E2001`. The position is the first letter of the call or of the pattern. The path of a variant
+with parts is no value, so `return S::B;` is `E2007` too: write `S::B(1, 2)`.
 
 A pattern or a value that names no part of its enum, or two enums, is `E2008`:
 write the variant with its enum, `E::A`. A bare name in a pattern binds every
@@ -278,8 +279,12 @@ list type that gets a literal or a computed value, changes only the name in the
 function: `n = n + 1` or `n += 1` in `fn bump(n: &mut i64)`. The caller sees
 nothing of it. The first such assignment of each parameter gets the warning
 `lost_change`: if the caller needs the value, return it and assign it at the call.
-A function that returns the parameter gets none. A store into a field or an element
-reaches the caller and gets none.
+A function that returns the parameter gets none, but for a `pub fn`. A store into a field or an
+element reaches the caller and gets none.
+
+`E2402` refuses the call `f(&mut k)` of such a function of the same file where `k` is read
+afterwards: `k` has its old value there. Take the new value at the call, `k = f(&mut k)`. A call
+in another file is not seen.
 
 A float literal above the largest `f64` value (about 1.8e308), as `1e999`, is
 infinite. It gets the warning `infinite_float`.
@@ -313,7 +318,8 @@ one, their signs differ:
 - One side has 64 bits: the result is unsigned, a `u64`.
 - `+`, `-`, `*`, `/` and `%` wrap at the wider side, and at the left side of two
   equally wide types of 8 or 16 bits.
-- Every other result is an `i64`: `&`, `|` and `^`, and an `i32` beside a `u32`.
+- Every other result is an `i64`: `&`, `|` and `^` of a `u8` and an `i8`, and an `i32` beside a
+  `u32`.
 
 So `a & b` of two `u8` is a `u8`, and `(a & b) + 100` wraps at 8 bits. What `vec_get`, `map_get`
 and the other reads of std.vec and std.map give has the element, key or value type that the
@@ -746,7 +752,8 @@ Unsigned operands divide as unsigned values and trap only on a zero divisor:
   call to a function returning an 8- or 16-bit type has that type, a shift has
   the type of its left operand and takes its count modulo that width
   (`a << 9` on `u8` shifts by 1), and `&`, `|` and `^` have the type of their
-  operands, so arithmetic over such a result is truncated too. A `/` or `%` therefore sees the wrapped values (with
+  operands, so arithmetic over such a result is truncated too. A `/` or `%`
+  therefore sees the wrapped values (with
   `a: u8 = 200` and `b: u8 = 100`, both `let d: u8 = a + b; d / 3` and
   `(a + b) / 3` are `14`, and `((a << 1) + 200) % 11` is `0`) and gives the
   unsigned result; a zero divisor, including one produced by wrapping, traps

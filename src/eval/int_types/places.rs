@@ -203,7 +203,12 @@ impl Typer<'_> {
                 Ty::Is(TypeAnn::Tuple { elements })
             }
             Node::ArrayLit { elements, span } => {
-                let types = elements.iter_mut().map(|e| self.at(e, part.as_ref()));
+                let types = elements
+                    .iter_mut()
+                    .map(|e| match self.at(e, part.as_ref()) {
+                        Ty::Lit if above_i64(e) => Ty::Is(TypeAnn::Named("u64".to_string())),
+                        ty => ty,
+                    });
                 let types: Vec<Ty> = types.collect();
                 for pair in types.windows(2) {
                     self.join_sums(&pair[0], &pair[1], *span);

@@ -78,7 +78,7 @@ pub(crate) use payload_owner::owners_types;
 use rebind::Read;
 pub(super) use rebind::normalize as keep_updates;
 pub(crate) use ty::{Int, Ty, above_i64, arith, element, is_float, number_beside};
-use ty::{int_of, payload};
+use ty::{held, int_of, payload};
 pub(crate) use wide_counts::{Notes, WideCount, source_notes};
 
 /// The engine that runs the module: each one reads the type of other operand shapes itself.
@@ -227,7 +227,7 @@ impl<'d> Typer<'d> {
             let known = self.variants.pass();
             let mark = self.order.len();
             for param in &fd.params {
-                let ty = Ty::Is(self.decls.resolve(&param.ty));
+                let ty = held(self.decls.resolve(&param.ty));
                 let half = matches!(ty.int(), Some(Int::Half(_)));
                 self.bind(&param.name, ty, true);
                 self.mark(&param.name, |bound| {

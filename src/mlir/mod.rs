@@ -25,6 +25,8 @@ pub mod gemm_tuning;
 
 pub mod const_globals;
 mod lowering;
+#[cfg(feature = "mlir-build")]
+mod negative_zeros;
 pub mod nobuiltin;
 #[cfg(feature = "std-surface")]
 mod region_records;
