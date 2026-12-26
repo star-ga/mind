@@ -85,3 +85,11 @@ element_below_zero	beside_an_i8	-56 -56	fn hundred() -> i8 {\nreturn 100;\n}\nfn
 element_below_zero	beside_an_i16	-32768	fn main() -> i64 { let x: i16 = 16384; let a = [x, -1]; print((a[0] + a[0]) as i64); return 0; }
 element_below_zero	first_element	-56 -2	fn main() -> i64 { let x: i8 = 100; let a = [-1, x]; print((a[1] + a[1]) as i64); print((a[0] + a[0]) as i64); return 0; }
 element_below_zero	above_the_type	200	fn main() -> i64 { let x: i8 = 100; let a = [x, 1000]; print((a[0] + 100) as i64); return 0; }
+literal_for_a_list	second_name	9 9	fn main() -> i64 {\nlet mut v: array<i64> = [0];\nv = [1, 2];\nlet mut w = v;\nw[0] = 9;\nprint(v[0]);\nprint(w[0]);\nreturn 0;\n}
+literal_for_a_list	in_a_branch	9 9	fn main() -> i64 { let mut v: array<i64> = [0]; let k: i64 = 3; if k > 2 { v = [1, 2]; } let mut w = v; w[0] = 9; print(v[0]); print(w[0]); return 0; }
+literal_for_a_list	in_a_loop	2 7	fn main() -> i64 { let mut v: array<i64> = [0]; for i in 0..3 { v = [5, 1]; } let mut w = v; w[1] = 7; print(v.len()); print(v[1]); return 0; }
+literal_for_a_list	of_a_parameter	8	fn f(v: array<i64>) -> i64 { let mut a: array<i64> = v; a = [1, 2]; let mut b = a; b[1] = 8; return a[1]; }\nfn main() -> i64 { print(f([4])); return 0; }
+literal_for_a_list	narrow_elements	144	fn main() -> i64 { let mut v: array<u8> = [0]; v = [200, 1]; let w = v; print(w[0] + w[0]); return 0; }
+literal_for_a_list	old_list_stays	4 1	fn main() -> i64 { let mut v: array<i64> = [4]; let old = v; v = [1, 2]; print(old[0]); print(v[0]); return 0; }
+literal_for_a_list	of_a_field	9	struct S { v: array<i64> }\nfn main() -> i64 { let mut s = S { v: [1] }; s.v = [1, 2]; let mut w = s.v; w[0] = 9; print(s.v[0]); return 0; }
+literal_for_a_list	fixed_array_is_a_value	1 9	fn main() -> i64 { let mut v: [i64; 2] = [0, 0]; v = [1, 2]; let mut w = v; w[0] = 9; print(v[0]); print(w[0]); return 0; }

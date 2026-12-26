@@ -161,6 +161,9 @@ impl Typer<'_> {
             }
             _ => {}
         }
+        if target.open.is_none() {
+            self.new_list(&target.ty, value);
+        }
         Ty::No
     }
 
@@ -251,8 +254,11 @@ impl Typer<'_> {
             return ty;
         };
         let read = Lat::join(self.lattice(left), self.lattice(right));
-        if matches!(&read, Lat::Narrow(width) if int != Int::Narrow(*width)) {
-            // The engine reads one narrow operand only: write the type of the other one.
+        let narrow = |ty: &Ty| matches!(ty.int(), Some(Int::Narrow(_)));
+        let one = matches!(&read, Lat::Narrow(width) if int != Int::Narrow(*width));
+        if one || !narrow(&ty) && (narrow(&l) || narrow(&r)) {
+            // The engine reads one narrow operand only, or a narrow one that `lattice` does not
+            // see (a name of a pattern, a field of an element): write the type of the other one.
             for (side, own) in [(&mut *left, &l), (&mut *right, &r)] {
                 let writes = own.int().is_some() && (one || !narrow(own));
                 if writes && self.lattice(side) == Lat::Neutral {

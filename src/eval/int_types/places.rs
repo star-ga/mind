@@ -119,6 +119,7 @@ impl Typer<'_> {
                         self.float_place(value, &place);
                     }
                     self.part(value, &place);
+                    self.new_list(&Ty::Is(place), value);
                 }
             }
             Node::FieldAssign {
@@ -132,6 +133,7 @@ impl Typer<'_> {
                 self.at(value, variants::written(&of));
                 if let Ty::Is(place) = of {
                     self.fill(value, &place);
+                    self.new_list(&Ty::Is(place), value);
                 }
             }
             _ => {}
@@ -222,10 +224,10 @@ impl Typer<'_> {
                 Ty::No
             }
             Node::MapLit { entries, .. } => {
+                let place = want.and_then(key_of);
                 for (key, value) in entries {
                     let ty = self.expr(key);
                     self.text_key(key, &ty, place);
-                let place = want.and_then(key_of);
                     self.at(value, part.as_ref());
                 }
                 Ty::No
