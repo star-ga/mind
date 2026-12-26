@@ -27,10 +27,15 @@ fn run(rule: &str, row: &[&str]) {
         panic!("a row of {rule} has four parts");
     };
     let (name, program) = (format!("{rule}_{name}"), program.replace("\\n", "\n"));
+    // A line `//// util.mind` starts the other file of the program.
+    let (main, files) = match program.split_once("\n//// util.mind\n") {
+        Some((main, util)) => (main, &[("util", util)][..]),
+        None => (&*program, &[][..]),
+    };
     if want.starts_with('E') || want.contains("::") {
-        refused(&name, &program, &[], want, "");
+        refused(&name, main, files, want, "");
     } else {
-        gives(&name, &program, &[], want);
+        gives(&name, main, files, want);
     }
 }
 
@@ -82,4 +87,5 @@ rules!(
     match_on_a_record,
     each_case_has_an_arm,
     bound_of_a_counter,
+    names_of_a_block,
 );

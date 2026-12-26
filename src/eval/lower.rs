@@ -26,6 +26,8 @@ type HashMap<K, V, S = crate::type_checker::FxBuild> = StdHashMap<K, V, S>;
 pub(super) mod assert_trap;
 #[path = "block_value.rs"]
 mod block_value;
+#[cfg(feature = "std-surface")]
+use block_value::exits;
 #[cfg(feature = "ffi-c-user")]
 #[path = "callable_exports.rs"]
 mod callable_exports;
@@ -6461,7 +6463,7 @@ pub(super) fn lower_expr_inner(
                             context,
                         );
                         // F2: the exits of THIS statement: one that emits nothing has none.
-                        for (nm, eid) in last_region_exit_rebindings(&then_ir.instrs[start..]) {
+                        for (nm, eid) in exits(other, &then_ir.instrs[start..], &then_env) {
                             then_env.insert(nm.clone(), eid);
                             // GAP 1: a nested region that mutated a branch-local
                             // shadow must not re-leak it as a merge write.
@@ -6838,7 +6840,7 @@ pub(super) fn lower_expr_inner(
                                 receiver_types,
                                 context,
                             );
-                            for (nm, eid) in last_region_exit_rebindings(&else_ir.instrs[start..]) {
+                            for (nm, eid) in exits(other, &else_ir.instrs[start..], &else_env) {
                                 else_env.insert(nm.clone(), eid);
                                 // GAP 1: a nested region that mutated a branch-local
                                 // shadow must not re-leak it as a merge write.
