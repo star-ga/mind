@@ -171,9 +171,16 @@ pub(crate) fn refusal_message(refused: &Refused) -> String {
         RefusedKind::NoValue(symbol) => {
             return format!("`{symbol}` compares the results of two functions without a value");
         }
-        RefusedKind::Place(_) => {
+        RefusedKind::Place(_) | RefusedKind::Type => {
             let name = &refused.what;
             return format!("expected {name}");
+        }
+        RefusedKind::UnknownType => {
+            return format!(
+                "unknown type `{0}`: declare it (`struct {0} {{ .. }}`, `enum {0} {{ .. }}` or \
+                 `type {0} = i64;`), or import the module that declares it",
+                refused.what
+            );
         }
         RefusedKind::AddressLeaves => {
             return "an address leaves here as a number, and it differs from run to run".into();
@@ -247,7 +254,8 @@ pub(crate) fn refusal_code(refused: &Refused) -> &'static str {
         RefusedKind::Callee(code) => code,
         RefusedKind::Compare(_) | RefusedKind::Parts(_) => "E2004",
         RefusedKind::OpenPayload(_) => "E2003",
-        RefusedKind::Place(_) => "E2001",
+        RefusedKind::Place(_) | RefusedKind::Type => "E2001",
+        RefusedKind::UnknownType => "E2002",
         RefusedKind::ReadAs(_) | RefusedKind::FieldCall => crate::diagnostics::NARROWING_CODE,
         RefusedKind::AddressLeaves => crate::diagnostics::VALUE_CHANGE_CODE,
         RefusedKind::Names(..) => "E2620",
@@ -300,6 +308,10 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
         RefusedKind::Place(false) if refused.what.ends_with(PRINTED) => {
             "declare the list or the map with `string` elements"
         }
+        RefusedKind::Type => {
+            "a place takes only a value of its declared type, and a record type is the same only by \
+             its name: two records with the same fields are two types"
+        }
         RefusedKind::Place(false) | RefusedKind::Index(false) => {
             "read the value that this place needs: a field, an element, or a `match`"
         }
@@ -311,6 +323,7 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
             "read the text back with `x as string`; for the number that is written in it use \
              `big_to_i64(big_parse(s).value)` from std.bignum and std.bignum_text"
         }
+        RefusedKind::UnknownType => "a name that no declaration gives a type is not an `i64`",
         RefusedKind::AddressLeaves => "write a number, as a field or an element of the value",
         RefusedKind::FieldCall => "write the field or call the function by name",
         RefusedKind::Compare(_) => {

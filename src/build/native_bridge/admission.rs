@@ -37,7 +37,7 @@ use crate::project::toolchain_pin::{MLIR_OR, MLIR_RERUN_SENTENCE};
 use crate::type_checker::resolve;
 
 mod check_refusals;
-pub(super) use check_refusals::refuse_checked;
+pub(super) use check_refusals::{refuse_checked, refuse_types};
 
 mod lower_guard;
 pub(super) use lower_guard::empty_trait;

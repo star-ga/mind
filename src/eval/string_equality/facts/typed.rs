@@ -14,6 +14,9 @@ use super::super::parts::is_unit;
 use super::super::slots::is_record;
 use super::{CLOSURE_RECORD, Decls, Env, Fact, Ret, generic, join};
 
+/// The type names that take type arguments; no struct and no enum of a program declares one.
+const GENERIC_NAMES: &[&str] = &["array", "set", "map", "Vec", "Map", "Option", "Result"];
+
 /// The facts of the arguments of a call, which only a generic result needs.
 pub(in super::super) type Args<'a> = dyn Fn() -> Vec<Fact> + 'a;
 
@@ -154,6 +157,37 @@ impl Decls {
                 Fact::Pointer(Box::new(ret.map_or(Fact::UNIT, |ty| part(&ty))))
             }
         }
+    }
+
+    /// Add to `out` each name in `ty` that no declaration here or in an import gives a type.
+    pub(in super::super) fn unknown_names(&self, ty: &TypeAnn, out: &mut Vec<String>) {
+        match ty {
+            TypeAnn::Named(name) if self.is_unknown_name(name) => out.push(name.clone()),
+            TypeAnn::Ref { target: part, .. }
+            | TypeAnn::Array { element: part, .. }
+            | TypeAnn::Slice { element: part, .. } => self.unknown_names(part, out),
+            TypeAnn::Generic { name, args } => {
+                if !GENERIC_NAMES.contains(&name.as_str()) && self.is_unknown_name(name) {
+                    out.push(name.clone());
+                }
+                args.iter().for_each(|part| self.unknown_names(part, out));
+            }
+            TypeAnn::Tuple { elements } => {
+                (elements.iter()).for_each(|part| self.unknown_names(part, out));
+            }
+            _ => {}
+        }
+    }
+
+    /// A number type of a tensor, a name with a module path, and a name that two structs have, are
+    /// refused elsewhere.
+    fn is_unknown_name(&self, name: &str) -> bool {
+        let known = matches!(name, "Self" | "unit")
+            || name.starts_with("bytes")
+            || name.contains('.')
+            || self.structs.contains_key(name)
+            || name.parse::<crate::types::DType>().is_ok();
+        !known && self.typed_fact(&TypeAnn::Named(name.to_string())) == Fact::Any
     }
 
     /// The fact of the written type of that field, whatever is stored there: a store is judged by

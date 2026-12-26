@@ -2,9 +2,8 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A record of another layout that a function gets or gives back: refused where the lines of that
-//! function, or the line that calls it, surely read a field at another place or of another type.
-//! Everything else is a warning, and the program is built.
+//! A record of another name that a function gets or gives back is refused: where its fields stand
+//! at other places, and where each field that is read stands at its place.
 #![cfg(all(
     unix,
     feature = "mlir-build",
@@ -108,8 +107,8 @@ fn score() -> i64 { let b: B = B { y: 7.5, x: 4 }; let a: A = b; return a.x; }"#
     ),
 ];
 
-/// `(name, program)`: each one gives 7 and is built with a warning.
-const WARNED: &[(&str, &str)] = &[
+/// `(name, program)`: the words that these read are the right ones, and the type is another one.
+const OTHER_NAME: &[(&str, &str)] = &[
     (
         "the_field_that_is_read_is_at_its_place",
         r#"struct A { xs: [i64; 2] }
@@ -207,6 +206,13 @@ fn pick(k: i64) -> i64 { let a: A = match k { 1 => A { x: 7, y: 2 }, _ => B { y:
 fn score() -> i64 { return pick(1); }"#,
     ),
     (
+        "one_arm_with_the_same_fields",
+        r#"struct A { x: i64, y: i64 }
+struct C { x: i64, y: i64 }
+fn pick(k: i64) -> i64 { let a: A = if k > 0 { A { x: 7, y: 2 } } else { C { x: 3, y: 4 } }; return a.x; }
+fn score() -> i64 { return pick(1); }"#,
+    ),
+    (
         "one_arm_at_the_end_of_a_function",
         r#"struct A { x: i64, y: i64 }
 struct B { y: i64, x: i64 }
@@ -215,36 +221,35 @@ fn score() -> i64 { return make(1).x; }"#,
     ),
 ];
 
+fn assert_other_record(name: &str, program: &str) {
+    let (status, log) = check(&format!("record_call_check_{name}"), program, &[]);
+    assert_eq!(status, 1, "{name}:\n{log}");
+    assert!(
+        log.contains("E2001") && log.contains("here, and this is"),
+        "{name}:\n{log}"
+    );
+    assert_refused(&format!("record_call_{name}"), program, &[], &["E2001"]);
+}
+
 #[test]
 fn a_record_that_is_surely_misread_behind_a_call_is_refused() {
     for (name, program) in REFUSED {
-        let (status, log) = check(&format!("record_call_check_{name}"), program, &[]);
-        assert_eq!(status, 1, "{name}:\n{log}");
-        assert!(
-            log.contains("E2001") && log.contains("here, and this is"),
-            "{name}:\n{log}"
-        );
-        assert_refused(&format!("record_call_{name}"), program, &[], &["E2001"]);
+        assert_other_record(name, program);
     }
 }
 
 #[test]
-fn a_record_that_is_read_rightly_or_perhaps_not_at_all_is_warned() {
-    for (name, program) in WARNED {
-        let (status, log) = check(&format!("record_call_check_{name}"), program, &[]);
-        assert_eq!(status, 0, "{name}:\n{log}");
-        assert!(log.contains("here, and this is"), "{name}:\n{log}");
-        assert_build(&format!("record_call_{name}"), program, &[], 7);
+fn a_record_of_another_name_is_refused_also_where_it_is_read_rightly() {
+    for (name, program) in OTHER_NAME {
+        assert_other_record(name, program);
     }
 }
 
 #[test]
-fn arms_with_records_of_one_layout_are_not_warned() {
+fn a_record_of_the_name_of_the_place_is_built() {
     let program = r#"struct A { x: i64, y: i64 }
-struct C { x: i64, y: i64 }
-fn pick(k: i64) -> i64 { let a: A = if k > 0 { A { x: 7, y: 2 } } else { C { x: 3, y: 4 } }; return a.x; }
-fn score() -> i64 { return pick(1); }"#;
-    let (status, log) = check("record_call_check_one_layout", program, &[]);
-    assert_eq!(status, 0, "{log}");
-    assert!(!log.contains("here, and this is"), "{log}");
+fn make(k: i64) -> A { if k > 0 { A { x: 7, y: 2 } } else { A { y: 3, x: 4 } } }
+fn f(a: A) -> i64 { return a.x; }
+fn score() -> i64 { let mut a: A = make(0); a = make(1); return f(a); }"#;
+    assert_build("record_call_right", program, &[], 7);
 }
