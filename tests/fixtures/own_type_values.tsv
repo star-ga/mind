@@ -170,3 +170,14 @@ operator_on_two_arrays	signed_literal	-128 127	fn main() -> i64 { let b: [i8; 2]
 operator_on_two_arrays	literal_in_a_loop	210	fn main() -> i64 { let mut a: [u8; 1] = [10]; for i in 0..2 { a = [100] + a; } print(a[0]); return 0; }
 operator_on_two_arrays	chain_of_40	250	fn main() -> i64 { let a: [u8; 2] = [250, 3]; let b: [u8; 2] = [9, 1]; let c = ((((((((((((((((((((((((((((((((((((((((a + a) - b) + b) - a) + b) - b) + a) - b) + b) - a) + b) - b) + a) - b) + b) - a) + b) - b) + a) - b) + b) - a) + b) - b) + a) - b) + b) - a) + b) - b) + a) - b) + b) - a) + b) - b) + a) - b) + b) - a); print(c[0]); return 0; }
 operator_on_two_arrays	chain_of_literals	41	fn main() -> i64 { let b: [u8; 2] = [10, 1]; let c = (((((((((((((((((((((((((((((([1, 1] + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + [1, 1]) + b; print(c[0]); return 0; }
+operator_on_two_arrays	count_of_another_type	80 12	fn main() -> i64 { let a: [i64; 2] = [5, 6]; let n: [u8; 2] = [4, 1]; let c = a << n; print(c[0]); print(c[1]); return 0; }
+operator_on_two_arrays	count_of_an_i32	80 12	fn main() -> i64 { let a: [i64; 2] = [5, 6]; let n: [i32; 2] = [4, 65]; let c = a << n; print(c[0]); print(c[1]); return 0; }
+operator_on_two_arrays	wide_count_of_a_u8	144 2	fn main() -> i64 { let a: [u8; 2] = [200, 1]; let n: [i64; 2] = [1, 9]; let c = a << n; print(c[0]); print(c[1]); return 0; }
+operator_on_two_arrays	negative_count	128	fn main() -> i64 { let a: [u8; 1] = [1]; let n: [i8; 1] = [-1]; let c = a << n; print(c[0]); return 0; }
+operator_on_two_arrays	u64_and_a_small_count	1	fn main() -> i64 { let a: [u64; 1] = [18446744073709551615]; let n: [u8; 1] = [63]; let c = a >> n; print(c[0]); return 0; }
+operator_on_two_arrays	signed_value_and_an_unsigned_count	-1	fn main() -> i64 { let a: [i8; 1] = [-100]; let n: [u64; 1] = [7]; let c = a >> n; print(c[0]); return 0; }
+operator_on_two_arrays	shift_has_the_type_of_its_value	88	fn main() -> i64 { let a: [u8; 1] = [150]; let n: [i64; 1] = [1]; let b: [u8; 1] = [44]; let c = (a << n) + b; print(c[0]); return 0; }
+operator_on_two_arrays	shift_beside_its_count	E2005	fn main() -> i64 { let a: [u8; 1] = [150]; let n: [i64; 1] = [1]; let c = (a << n) + n; print(c[0]); return 0; }
+operator_on_two_arrays	two_types_chain	E2005	fn main() -> i64 { let a: [u8; 1] = [150]; let n: [i64; 1] = [1]; let c = (a + a) + n; print(c[0]); return 0; }
+operator_on_two_arrays	two_types_div	E2005	fn main() -> i64 { let a: [i32; 1] = [150]; let n: [u32; 1] = [1]; let c = a / n; print(c[0]); return 0; }
+operator_on_two_arrays	two_types_xor	E2005	fn main() -> i64 { let a: [u8; 1] = [150]; let n: [i8; 1] = [1]; let c = a ^ n; print(c[0]); return 0; }

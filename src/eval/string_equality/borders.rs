@@ -442,8 +442,8 @@ impl Decls {
     pub(super) fn operator(&self, node: &Node, env: &Env) -> Option<Refused> {
         let (symbol, span, operands) = operator(node)?;
         let equality = matches!(symbol, "==" | "!=");
-        if self.table_result(node, env).is_some() {
-            return None;
+        if let Some(answer) = self.of_arrays(node, (symbol, span), env) {
+            return answer;
         }
         let facts = operands.map(|operand| operand.map(|node| self.value_fact(node, env)));
         let facts = self.meeting(operands, facts, env);

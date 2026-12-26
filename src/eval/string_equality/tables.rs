@@ -9,10 +9,14 @@
 //! A sum of any address is the place of a part in a load, a store or a free:
 //! `__mind_load_i64(p + 8)`.
 
+use super::borders::refused;
 use super::facts::{Decls, Env, Fact, site};
 use super::kinds::{Aside, Num};
 use super::slots::Contradicted;
-use crate::ast::{BinOp, Literal, Node};
+use super::{Refused, RefusedKind};
+#[cfg(feature = "std-surface")]
+use crate::ast::BitOp;
+use crate::ast::{BinOp, Literal, Node, Span};
 
 /// Is it a value whose declared type is an `array<T>`, a set or a slice?
 fn is_list(fact: &Fact) -> bool {
@@ -56,14 +60,73 @@ impl Decls {
             Node::Bitwise { left, right, .. } => (left, right),
             _ => return None,
         };
-        // No operator takes the elements of two types.
-        let of = |side| match self.value_fact(side, env) {
-            Fact::Elems(of, _) => of.num(),
-            _ => Num::Open,
-        };
-        let apart = || matches!((of(left), of(right)), (Num::Is(a), Num::Is(b)) if a != b);
-        let both = self.is_table(left, env) && self.is_table(right, env) && !apart();
+        let both = self.is_table(left, env) && self.is_table(right, env);
+        let both = both && self.two_types(node, env).is_none();
         both.then(|| Fact::Elems(Box::new(Fact::NUMBER), Aside(false)))
+    }
+
+    /// What an operator on two arrays of numbers is: taken, or refused for its two types.
+    pub(super) fn of_arrays(
+        &self,
+        node: &Node,
+        (symbol, span): (&'static str, Span),
+        env: &Env,
+    ) -> Option<Option<Refused>> {
+        if self.table_result(node, env).is_some() {
+            return Some(None);
+        }
+        let calculates = !matches!(symbol, "==" | "!=" | "<" | "<=" | ">" | ">=");
+        let floats = |of: &[&str; 2]| of.iter().all(|name| name.starts_with('f'));
+        let two = self
+            .two_types(node, env)
+            .filter(|of| calculates && !floats(of));
+        two.map(|[a, b]| {
+            let what = format!("two types: an array of `{a}` and an array of `{b}`");
+            Some(refused(RefusedKind::Operator(symbol, false), span, what))
+        })
+    }
+
+    /// The two element types of an operator on two arrays: no operator takes them. The count of a
+    /// shift has a type of its own.
+    pub(super) fn two_types(&self, node: &Node, env: &Env) -> Option<[&'static str; 2]> {
+        let [left, right] = match node {
+            Node::Binary { left, right, .. } => [left, right],
+            #[cfg(feature = "std-surface")]
+            Node::Bitwise {
+                op, left, right, ..
+            } if !matches!(op, BitOp::Shl | BitOp::Shr) => [left, right],
+            _ => return None,
+        };
+        match [left, right].map(|side| self.element_type(side, env)) {
+            [Some(a), Some(b)] if a != b => Some([a, b]),
+            _ => None,
+        }
+    }
+
+    /// The written type of the elements of the array `node`.
+    fn element_type(&self, node: &Node, env: &Env) -> Option<&'static str> {
+        match node {
+            Node::Paren(inner, _) => self.element_type(inner, env),
+            Node::Binary { left, right, .. } => {
+                let of = self.element_type(left, env);
+                of.or_else(|| self.element_type(right, env))
+            }
+            #[cfg(feature = "std-surface")]
+            Node::Bitwise {
+                op, left, right, ..
+            } => {
+                let shift = matches!(op, BitOp::Shl | BitOp::Shr);
+                let of = self.element_type(left, env);
+                of.or_else(|| self.element_type(right, env).filter(|_| !shift))
+            }
+            _ => match self.value_fact(node, env) {
+                Fact::Elems(of, _) => match of.num() {
+                    Num::Is(name) => Some(name),
+                    _ => None,
+                },
+                _ => None,
+            },
+        }
     }
 
     /// Note the local `name` when its first value is such an array.

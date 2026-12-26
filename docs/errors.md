@@ -101,8 +101,8 @@ bits. For a wider calculation write `(i as i64) * (i as i64)`. A written bound t
 not hold is `E2408`, as 258 beside a `u8`; the end may be one behind the largest number, `s..256`.
 
 An operator on two arrays `[T; N]` gives for each element what it gives for two values of `T`: the
-sign, the width and the count of a shift are those of `T`, and a division by 0 stops the program.
-Two arrays with elements of two types have no operator (`E2005`).
+sign and the width are those of `T`, and a division by 0 stops the program. Two arrays with elements
+of two types have no operator (`E2005`); the counts of a shift may have any integer type.
 
 The length of a fixed buffer is part of its type. A `bytes[N]` where a `bytes[M]` with
 another length is wanted is `E2001`: an argument, a `let` with a written type, an
