@@ -1,0 +1,30 @@
+import std.string;
+import std.toml;
+
+fn main() -> i64 {
+    let mut src: String = "";
+    src = string_push_str(src, "s = ");
+    src = string_push_byte(src, 34);
+    src = string_push_byte(src, 97);
+    src = string_push_byte(src, 10);
+    src = string_push_byte(src, 98);
+    src = string_push_byte(src, 34);
+    src = string_push_byte(src, 10);
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    let key: String = "s";
+    let v: i64 = toml_get(root, string_addr(key), string_len(key));
+    if v == 0 {
+        print(0);
+    } else {
+        print(1);
+        print(tv_s_len(v));
+        let n: i64 = tv_s_len(v);
+        let a: i64 = tv_s_addr(v);
+        let mut i: i64 = 0;
+        while i < n {
+            print(__mind_load_i8(a + i));
+            i = i + 1;
+        }
+    }
+    return 0;
+}

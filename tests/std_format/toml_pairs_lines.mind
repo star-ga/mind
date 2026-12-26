@@ -1,0 +1,184 @@
+import std.string;
+import std.toml;
+
+// The bytes of a dump record, compared with `want`.
+fn toml_t_same(sb: i64, want: String) -> i64 {
+    if __mind_load_i64(sb + 8) != string_len(want) {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(sb);
+    let mut i: i64 = 0;
+    while i < string_len(want) {
+        if (__mind_load_i8(a + i) & 255) != (string_get_byte(want, i) & 255) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// A right text: it is read, and its dump is `want`. Returns 1 when not.
+fn good(id: i64, src: String, want: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root != 0 {
+        if toml_t_same(toml_dump(root), want) == 1 {
+            return 0;
+        }
+    }
+    print(id);
+    1
+}
+
+// A wrong text: it is refused. Returns 1 when not.
+fn bad(id: i64, src: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root == 0 {
+        return 0;
+    }
+    print(id);
+    1
+}
+
+fn src9() -> String {
+    let mut s: String = "";
+    s = string_push_str(s, "a = 1 # ");
+    s = string_push_byte(s, 127);
+    s = string_push_str(s, "\n");
+    s
+}
+
+fn src10() -> String {
+    let mut s: String = "";
+    s = string_push_str(s, "a = 1 # ");
+    s = string_push_byte(s, 1);
+    s = string_push_str(s, "\n");
+    s
+}
+
+fn src12() -> String {
+    let mut s: String = "";
+    s = string_push_str(s, "# a");
+    s = string_push_byte(s, 12);
+    s = string_push_str(s, "b\n");
+    s
+}
+
+fn src19() -> String {
+    let mut s: String = "";
+    s = string_push_str(s, "a");
+    s = string_push_byte(s, 12);
+    s = string_push_str(s, "= 1\n");
+    s
+}
+
+fn src20() -> String {
+    let mut s: String = "";
+    s = string_push_str(s, "a = 1");
+    s = string_push_byte(s, 11);
+    s = string_push_str(s, "\n");
+    s
+}
+
+fn src26() -> String {
+    let mut s: String = "";
+    s = string_push_str(s, "a = 1 # ");
+    s = string_push_byte(s, 255);
+    s = string_push_str(s, "\n");
+    s
+}
+
+fn src28() -> String {
+    let mut s: String = "";
+    s = string_push_str(s, "a = \"");
+    s = string_push_byte(s, 192);
+    s = string_push_byte(s, 175);
+    s = string_push_str(s, "\"\n");
+    s
+}
+
+fn src29() -> String {
+    let mut s: String = "";
+    s = string_push_str(s, "a = '");
+    s = string_push_byte(s, 237);
+    s = string_push_byte(s, 160);
+    s = string_push_byte(s, 128);
+    s = string_push_str(s, "'\n");
+    s
+}
+
+fn src30() -> String {
+    let mut s: String = "";
+    s = string_push_str(s, "a = \"");
+    s = string_push_byte(s, 244);
+    s = string_push_byte(s, 144);
+    s = string_push_byte(s, 128);
+    s = string_push_byte(s, 128);
+    s = string_push_str(s, "\"\n");
+    s
+}
+
+fn src31() -> String {
+    let mut s: String = "";
+    s = string_push_str(s, "a = \"");
+    s = string_push_byte(s, 195);
+    s = string_push_str(s, "\"\n");
+    s
+}
+
+fn src32() -> String {
+    let mut s: String = "";
+    s = string_push_byte(s, 128);
+    s = string_push_str(s, " = 1\n");
+    s
+}
+
+fn part0() -> i64 {
+    let mut n: i64 = 0;
+    n = n + good(1, "a = 1\n", "{a = 1}");
+    n = n + bad(2, "a = 1 b = 2\n");
+    n = n + good(3, "a = 1\r\nb = 2\r\n", "{a = 1, b = 2}");
+    n = n + bad(4, "a = 1\rb = 2\n");
+    n = n + bad(5, "a = 1\r");
+    n = n + good(6, "a = 1 # c\n", "{a = 1}");
+    n = n + good(7, "a = 1 # c\td\n", "{a = 1}");
+    n = n + bad(8, "a = 1 # \0\n");
+    n = n + bad(9, src9());
+    n = n + bad(10, src10());
+    n = n + bad(11, "# a\rb\n");
+    n = n + bad(12, src12());
+    n = n + good(13, "# only\n", "{}");
+    n = n + good(14, "", "{}");
+    n = n + good(15, "\n\n", "{}");
+    n = n + good(16, "a = 1", "{a = 1}");
+    n = n + bad(17, "a = ");
+    n = n + good(18, "a\t=\t1\n", "{a = 1}");
+    n = n + bad(19, src19());
+    n = n + bad(20, src20());
+    n
+}
+
+fn part1() -> i64 {
+    let mut n: i64 = 0;
+    n = n + good(21, "﻿a = 1\n", "{a = 1}");
+    n = n + bad(22, "a = 1\n﻿b = 2\n");
+    n = n + good(23, "﻿", "{}");
+    n = n + bad(24, "﻿﻿a = 1\n");
+    n = n + good(25, "# é ☃\na = 1\n", "{a = 1}");
+    n = n + bad(26, src26());
+    n = n + good(27, "a = \"é☃\"\n", "{a = \"é☃\"}");
+    n = n + bad(28, src28());
+    n = n + bad(29, src29());
+    n = n + bad(30, src30());
+    n = n + bad(31, src31());
+    n = n + bad(32, src32());
+    n
+}
+
+fn main() -> i64 {
+    let mut n: i64 = 0;
+    n = n + part0();
+    n = n + part1();
+    print(32);
+    print(n);
+    return 0;
+}

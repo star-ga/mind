@@ -1,0 +1,135 @@
+import std.string;
+import std.toml;
+
+// The `len` bytes at `a` are those of `want`.
+fn toml_t_text(a: i64, len: i64, want: String) -> i64 {
+    if len != string_len(want) {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < len {
+        if (__mind_load_i8(a + i) & 255) != (string_get_byte(want, i) & 255) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+fn root_of(src: String) -> i64 {
+    toml_parse(string_addr(src), string_len(src))
+}
+
+fn at(src: String, path: String) -> i64 {
+    toml_get(root_of(src), string_addr(path), string_len(path))
+}
+
+// 1 and the number of the case when `got` is not `want`.
+fn is(id: i64, got: i64, want: i64) -> i64 {
+    if got == want {
+        return 0;
+    }
+    print(id);
+    print(got);
+    1
+}
+
+// The dump of `src` is `want`, its document form is `doc`; the document form
+// reads back to the same dump and `x = <dump>` is accepted.
+fn round(id: i64, src: String, want: String, doc: String) -> i64 {
+    let root: i64 = root_of(src);
+    let mut bad: i64 = 0;
+    if root == 0 {
+        print(id);
+        return 1;
+    }
+    let one: i64 = toml_dump(root);
+    let two: i64 = toml_dump_doc(root);
+    if toml_t_text(__mind_load_i64(one), __mind_load_i64(one + 8), want) == 0 {
+        bad = 1;
+    }
+    if toml_t_text(__mind_load_i64(two), __mind_load_i64(two + 8), doc) == 0 {
+        bad = 1;
+    }
+    let again: i64 = toml_parse(__mind_load_i64(two), __mind_load_i64(two + 8));
+    if again == 0 || toml_t_text(__mind_load_i64(toml_dump(again)), __mind_load_i64(toml_dump(again) + 8), want) == 0 {
+        bad = 1;
+    }
+    let mut x: String = "x = ";
+    let mut i: i64 = 0;
+    while i < __mind_load_i64(one + 8) {
+        x = string_push_byte(x, __mind_load_i8(__mind_load_i64(one) + i));
+        i = i + 1;
+    }
+    if root_of(x) == 0 {
+        bad = 1;
+    }
+    if bad == 1 {
+        print(id);
+    }
+    bad
+}
+
+fn part0() -> i64 {
+    let mut n: i64 = 0;
+    n = n + round(1, "", "{}", "");
+    n = n + round(2, "a = 1\nb = \"x\"\n", "{a = 1, b = \"x\"}", "a = 1\nb = \"x\"\n");
+    n = n + round(3, "a = -9223372036854775808\n", "{a = -9223372036854775808}", "a = -9223372036854775808\n");
+    n = n + round(4, "a = 9223372036854775807\n", "{a = 9223372036854775807}", "a = 9223372036854775807\n");
+    n = n + round(5, "a = 0\n", "{a = 0}", "a = 0\n");
+    n = n + round(6, "a = +0\n", "{a = 0}", "a = 0\n");
+    n = n + round(7, "a = -0\n", "{a = 0}", "a = 0\n");
+    n = n + round(8, "a = -10\n", "{a = -10}", "a = -10\n");
+    n = n + round(9, "a = 1_000\n", "{a = 1000}", "a = 1000\n");
+    n = n + round(10, "a = true\n", "{a = true}", "a = true\n");
+    n = n + round(11, "a = false\n", "{a = false}", "a = false\n");
+    n = n + round(12, "a = inf\n", "{a = inf}", "a = inf\n");
+    n = n + round(13, "a = -inf\n", "{a = -inf}", "a = -inf\n");
+    n = n + round(14, "a = +nan\n", "{a = +nan}", "a = +nan\n");
+    n = n + round(15, "a = -0.0\n", "{a = -0.0}", "a = -0.0\n");
+    n = n + round(16, "a = 1e06\n", "{a = 1e06}", "a = 1e06\n");
+    n
+}
+
+fn part1() -> i64 {
+    let mut n: i64 = 0;
+    n = n + round(17, "a = 1_0.5_0\n", "{a = 10.50}", "a = 10.50\n");
+    n = n + round(18, "a = 1979-05-27t07:32:00z\n", "{a = 1979-05-27T07:32:00Z}", "a = 1979-05-27T07:32:00Z\n");
+    n = n + round(19, "a = 1979-05-27 07:32:00.000000000001\n", "{a = 1979-05-27T07:32:00.000000000001}", "a = 1979-05-27T07:32:00.000000000001\n");
+    n = n + round(20, "a = 1979-05-27\n", "{a = 1979-05-27}", "a = 1979-05-27\n");
+    n = n + round(21, "a = 07:32:00.5\n", "{a = 07:32:00.5}", "a = 07:32:00.5\n");
+    n = n + round(22, "a = []\n", "{a = []}", "a = []\n");
+    n = n + round(23, "a = {}\n", "{a = {}}", "a = {}\n");
+    n = n + round(24, "a = [1, [], [2, {b = 3}], {}]\n", "{a = [1, [], [2, {b = 3}], {}]}", "a = [1, [], [2, {b = 3}], {}]\n");
+    n = n + round(25, "a = {b = {c = {}}}\n", "{a = {b = {c = {}}}}", "a = {b = {c = {}}}\n");
+    n = n + round(26, "a = \"\\b\\t\\n\\f\\r\\\"\\\\\"\n", "{a = \"\\b\\t\\n\\f\\r\\\"\\\\\"}", "a = \"\\b\\t\\n\\f\\r\\\"\\\\\"\n");
+    n = n + round(27, "a = '\\x'\n", "{a = \"\\\\x\"}", "a = \"\\\\x\"\n");
+    n = n + round(28, "a = \"\\u0001\\u001F\\u007F\\u0000\"\n", "{a = \"\\u0001\\u001F\\u007F\\u0000\"}", "a = \"\\u0001\\u001F\\u007F\\u0000\"\n");
+    n = n + round(29, "a = \"é☃\"\n", "{a = \"é☃\"}", "a = \"é☃\"\n");
+    n = n + round(30, "a = \"\"\"a\nb\"\"\"\n", "{a = \"a\\nb\"}", "a = \"a\\nb\"\n");
+    n = n + round(31, "\"\" = 1\n", "{\"\" = 1}", "\"\" = 1\n");
+    n = n + round(32, "'a b' = 1\n", "{\"a b\" = 1}", "\"a b\" = 1\n");
+    n
+}
+
+fn part2() -> i64 {
+    let mut n: i64 = 0;
+    n = n + round(33, "'a.b' = 1\n", "{\"a.b\" = 1}", "\"a.b\" = 1\n");
+    n = n + round(34, "'q\"' = 1\n", "{\"q\\\"\" = 1}", "\"q\\\"\" = 1\n");
+    n = n + round(35, "\"\\n\" = 1\n", "{\"\\n\" = 1}", "\"\\n\" = 1\n");
+    n = n + round(36, "\"A-9_\" = 1\n", "{A-9_ = 1}", "A-9_ = 1\n");
+    n = n + round(37, "\"é\" = 1\n", "{\"é\" = 1}", "\"é\" = 1\n");
+    n = n + round(38, "[t]\nk = 1\n[t.u]\n[[v]]\nw = 1\n[[v]]\n", "{t = {k = 1, u = {}}, v = [{w = 1}, {}]}", "t = {k = 1, u = {}}\nv = [{w = 1}, {}]\n");
+    n = n + round(39, "a.b.c = 1\na.d = 2\n", "{a = {b = {c = 1}, d = 2}}", "a = {b = {c = 1}, d = 2}\n");
+    n
+}
+
+fn main() -> i64 {
+    let mut n: i64 = 0;
+    n = n + part0();
+    n = n + part1();
+    n = n + part2();
+    print(39);
+    print(n);
+    return 0;
+}

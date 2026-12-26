@@ -1,0 +1,24 @@
+import std.string;
+import std.toml;
+
+fn main() -> i64 {
+    let src: String = "n = -9223372036854775808\n";
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    let key: String = "n";
+    let v: i64 = toml_get(root, string_addr(key), string_len(key));
+    if v == 0 {
+        print(0);
+    } else {
+        print(tv_ival(v));
+        let sb: i64 = toml_dump(root);
+        let n: i64 = __mind_load_i64(sb + 8);
+        let a: i64 = __mind_load_i64(sb + 0);
+        print(n);
+        let mut i: i64 = 0;
+        while i < n {
+            print(__mind_load_i8(a + i));
+            i = i + 1;
+        }
+    }
+    return 0;
+}

@@ -54,7 +54,7 @@ def _i64(a, o=0):
 
 STD_MODULES = [
     "arena", "async", "blas", "cli", "fs", "io", "io_canon", "iouring", "json", "map",
-    "net", "process", "reactor", "regex", "ring", "sha256", "string", "time", "toml",
+    "net", "process", "reactor", "regex", "ring", "sha256", "string", "time", "toml", "toml_date", "toml_dump", "toml_number", "toml_scan", "toml_string", "toml_table", "toml_value",
     "tui", "vec",
 ]
 

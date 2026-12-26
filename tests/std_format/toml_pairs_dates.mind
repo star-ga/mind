@@ -1,0 +1,124 @@
+import std.string;
+import std.toml;
+
+// The bytes of a dump record, compared with `want`.
+fn toml_t_same(sb: i64, want: String) -> i64 {
+    if __mind_load_i64(sb + 8) != string_len(want) {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(sb);
+    let mut i: i64 = 0;
+    while i < string_len(want) {
+        if (__mind_load_i8(a + i) & 255) != (string_get_byte(want, i) & 255) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// A right text: it is read, and its dump is `want`. Returns 1 when not.
+fn good(id: i64, src: String, want: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root != 0 {
+        if toml_t_same(toml_dump(root), want) == 1 {
+            return 0;
+        }
+    }
+    print(id);
+    1
+}
+
+// A wrong text: it is refused. Returns 1 when not.
+fn bad(id: i64, src: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root == 0 {
+        return 0;
+    }
+    print(id);
+    1
+}
+
+fn part0() -> i64 {
+    let mut n: i64 = 0;
+    n = n + good(1, "d = 1979-05-27T07:32:00Z\n", "{d = 1979-05-27T07:32:00Z}");
+    n = n + good(2, "d = 1979-05-27T00:32:00-07:00\n", "{d = 1979-05-27T00:32:00-07:00}");
+    n = n + good(3, "d = 1979-05-27T00:32:00.999999-07:00\n", "{d = 1979-05-27T00:32:00.999999-07:00}");
+    n = n + good(4, "d = 1979-05-27 07:32:00Z\n", "{d = 1979-05-27T07:32:00Z}");
+    n = n + good(5, "d = 1979-05-27t07:32:00z\n", "{d = 1979-05-27T07:32:00Z}");
+    n = n + good(6, "d = 1979-05-27T07:32:00\n", "{d = 1979-05-27T07:32:00}");
+    n = n + good(7, "d = 1979-05-27T00:32:00.5\n", "{d = 1979-05-27T00:32:00.5}");
+    n = n + good(8, "d = 1979-05-27\n", "{d = 1979-05-27}");
+    n = n + good(9, "d = 07:32:00\n", "{d = 07:32:00}");
+    n = n + good(10, "d = 00:32:00.999999\n", "{d = 00:32:00.999999}");
+    n = n + good(11, "d = 07:32:00.123456789012345678901234567890\n", "{d = 07:32:00.123456789012345678901234567890}");
+    n = n + good(12, "d = 2000-02-29\n", "{d = 2000-02-29}");
+    n = n + good(13, "d = 1980-02-29\n", "{d = 1980-02-29}");
+    n = n + good(14, "d = 1979-05-27T23:59:59+23:59\n", "{d = 1979-05-27T23:59:59+23:59}");
+    n = n + good(15, "d = 1990-12-31T23:59:60Z\n", "{d = 1990-12-31T23:59:60Z}");
+    n = n + good(16, "d = 0000-01-01\n", "{d = 0000-01-01}");
+    n = n + good(17, "d = 9999-12-31\n", "{d = 9999-12-31}");
+    n = n + good(18, "d = 2024-02-29T00:00:00.000+00:00\n", "{d = 2024-02-29T00:00:00.000+00:00}");
+    n = n + good(19, "d = [1979-05-27, 07:32:00]\n", "{d = [1979-05-27, 07:32:00]}");
+    n = n + good(20, "d = 1979-05-27 # c\n", "{d = 1979-05-27}");
+    n
+}
+
+fn part1() -> i64 {
+    let mut n: i64 = 0;
+    n = n + good(21, "d = {a = 1979-05-27 , b = 1}\n", "{d = {a = 1979-05-27, b = 1}}");
+    n = n + bad(22, "d = 1979-13-01\n");
+    n = n + bad(23, "d = 1979-00-01\n");
+    n = n + bad(24, "d = 1979-05-32\n");
+    n = n + bad(25, "d = 1979-05-00\n");
+    n = n + bad(26, "d = 1979-02-29\n");
+    n = n + bad(27, "d = 1900-02-29\n");
+    n = n + bad(28, "d = 1979-02-30\n");
+    n = n + bad(29, "d = 1979-04-31\n");
+    n = n + bad(30, "d = 1979-05-27T24:00:00\n");
+    n = n + bad(31, "d = 24:00:00\n");
+    n = n + bad(32, "d = 07:60:00\n");
+    n = n + bad(33, "d = 07:32:61\n");
+    n = n + bad(34, "d = 1979-05-27T07:32:00+24:00\n");
+    n = n + bad(35, "d = 1979-05-27T07:32:00-00:60\n");
+    n = n + bad(36, "d = 1979-05-27T07:32:00+07\n");
+    n = n + bad(37, "d = 1979-05-27T07:32:00Z07:00\n");
+    n = n + bad(38, "d = 1979-5-27\n");
+    n = n + bad(39, "d = 79-05-27\n");
+    n = n + bad(40, "d = 07:32\n");
+    n
+}
+
+fn part2() -> i64 {
+    let mut n: i64 = 0;
+    n = n + bad(41, "d = 1979-05-27T07:32\n");
+    n = n + bad(42, "d = 1979-05-27T\n");
+    n = n + bad(43, "d = 07:32:00.\n");
+    n = n + bad(44, "d = 07:32:00Z\n");
+    n = n + bad(45, "d = 07:32:00+01:00\n");
+    n = n + bad(46, "d = 1979-05-27Z\n");
+    n = n + bad(47, "d = +1979-05-27\n");
+    n = n + bad(48, "d = -07:32:00\n");
+    n = n + bad(49, "d = 1979-05-27  07:32:00\n");
+    n = n + bad(50, "d = 1979-05-27T07:32:00.Z\n");
+    n = n + bad(51, "d = 1979/05/27\n");
+    n = n + bad(52, "d = 1979-05-27T7:32:00\n");
+    n = n + bad(53, "d = 07:32:00.1.2\n");
+    n = n + bad(54, "d = 19790527T073200\n");
+    n = n + bad(55, "d = 1979-05-27-\n");
+    n = n + bad(56, "d = 1979-05-27T07:32:00 Z\n");
+    n = n + bad(57, "d = 1979-05-27_07:32:00\n");
+    n = n + bad(58, "d = 1979-05\n");
+    n = n + bad(59, "d = 1979-05-27T07:32:00++01:00\n");
+    n
+}
+
+fn main() -> i64 {
+    let mut n: i64 = 0;
+    n = n + part0();
+    n = n + part1();
+    n = n + part2();
+    print(59);
+    print(n);
+    return 0;
+}

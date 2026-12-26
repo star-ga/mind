@@ -1,0 +1,115 @@
+import std.string;
+import std.toml;
+
+// The bytes of a dump record, compared with `want`.
+fn toml_t_same(sb: i64, want: String) -> i64 {
+    if __mind_load_i64(sb + 8) != string_len(want) {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(sb);
+    let mut i: i64 = 0;
+    while i < string_len(want) {
+        if (__mind_load_i8(a + i) & 255) != (string_get_byte(want, i) & 255) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// A right text: it is read, and its dump is `want`. Returns 1 when not.
+fn good(id: i64, src: String, want: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root != 0 {
+        if toml_t_same(toml_dump(root), want) == 1 {
+            return 0;
+        }
+    }
+    print(id);
+    1
+}
+
+// A wrong text: it is refused. Returns 1 when not.
+fn bad(id: i64, src: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root == 0 {
+        return 0;
+    }
+    print(id);
+    1
+}
+
+fn src17() -> String {
+    let mut s: String = "";
+    s = string_push_str(s, "a = \"x");
+    s = string_push_byte(s, 1);
+    s = string_push_str(s, "\"\n");
+    s
+}
+
+fn src18() -> String {
+    let mut s: String = "";
+    s = string_push_str(s, "a = \"x");
+    s = string_push_byte(s, 127);
+    s = string_push_str(s, "\"\n");
+    s
+}
+
+fn src24() -> String {
+    let mut s: String = "";
+    s = string_push_str(s, "a = 'x");
+    s = string_push_byte(s, 31);
+    s = string_push_str(s, "'\n");
+    s
+}
+
+fn part0() -> i64 {
+    let mut n: i64 = 0;
+    n = n + good(1, "a = \"x\\b\\t\\n\\f\\r\\\"\\\\y\"\n", "{a = \"x\\b\\t\\n\\f\\r\\\"\\\\y\"}");
+    n = n + bad(2, "a = \"\\e\"\n");
+    n = n + bad(3, "a = \"\\x41\"\n");
+    n = n + bad(4, "a = \"\\/\"\n");
+    n = n + bad(5, "a = \"\\'\"\n");
+    n = n + good(6, "a = \"\\u0041\"\n", "{a = \"A\"}");
+    n = n + bad(7, "a = \"\\u004\"\n");
+    n = n + good(8, "a = \"\\U0001F600\"\n", "{a = \"😀\"}");
+    n = n + bad(9, "a = \"\\U00110000\"\n");
+    n = n + bad(10, "a = \"\\uD800\"\n");
+    n = n + bad(11, "a = \"\\uDFFF\"\n");
+    n = n + good(12, "a = \"\\uE000\"\n", "{a = \"\"}");
+    n = n + bad(13, "a = \"\\U0000D800\"\n");
+    n = n + good(14, "a = \"\\u0000\"\n", "{a = \"\\u0000\"}");
+    n = n + good(15, "a = \"x\ty\"\n", "{a = \"x\\ty\"}");
+    n = n + bad(16, "a = \"x\ny\"\n");
+    n = n + bad(17, src17());
+    n = n + bad(18, src18());
+    n = n + bad(19, "a = \"x\r\"\n");
+    n = n + bad(20, "a = \"\0\"\n");
+    n
+}
+
+fn part1() -> i64 {
+    let mut n: i64 = 0;
+    n = n + good(21, "a = 'x\\b\\u'\n", "{a = \"x\\\\b\\\\u\"}");
+    n = n + bad(22, "a = 'x\ny'\n");
+    n = n + good(23, "a = 'x\ty'\n", "{a = \"x\\ty\"}");
+    n = n + bad(24, src24());
+    n = n + bad(25, "a = \"abc\n");
+    n = n + bad(26, "a = 'abc");
+    n = n + good(27, "a = \"\"\n", "{a = \"\"}");
+    n = n + good(28, "a = ''\n", "{a = \"\"}");
+    n = n + bad(29, "a = \"a\"b\n");
+    n = n + bad(30, "a = 'a''\n");
+    n = n + bad(31, "a = \"\\\"\n");
+    n = n + bad(32, "a = \"\\");
+    n
+}
+
+fn main() -> i64 {
+    let mut n: i64 = 0;
+    n = n + part0();
+    n = n + part1();
+    print(32);
+    print(n);
+    return 0;
+}

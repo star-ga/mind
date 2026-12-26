@@ -1,0 +1,398 @@
+// std/toml_number.mind -- integers and floats of TOML 1.0.
+//
+// An integer is a signed 64-bit word; one that does not fit is refused. Digits
+// are summed downward, because the numbers below zero have one value more.
+//
+// A float keeps its text (no underscores), class (0 finite, 1 infinity, 2 not
+// a number) and sign, and its integer, fraction and fraction scale when 64-bit
+// words and a power of ten up to 10^18 hold the exact value. A finite float is
+// below 2^1024 - 2^970 and zero or above 2^-1075 in size, computed exactly, so
+// none becomes infinity or zero in silence.
+
+import std.toml_value;
+import std.toml_scan;
+import std.toml_string;
+import std.toml_date;
+
+pub fn toml_float_kind() -> i64 {
+    5
+}
+
+// Digits of `base` with `_` between two of them. The sum, negated, is put at
+// `out`; `out + 8` is 1 when 64 bits do not hold it.
+fn toml_digits(t: i64, base: i64, out: i64) -> i64 {
+    let low: i64 = 0 - 9223372036854775807 - 1;
+    let _ = toml_put_word(out, 0, 0);
+    let _ = toml_put_word(out, 8, 0);
+    let mut h: i64 = toml_hex_value(toml_at(t));
+    let mut more: i64 = 1;
+    while more == 1 {
+        if h < 0 || h >= base {
+            return toml_fail(t, 11);
+        }
+        let v: i64 = toml_get_word(out, 0);
+        if v < (low + h) / base {
+            let _ = toml_put_word(out, 8, 1);
+        } else {
+            let _ = toml_put_word(out, 0, v * base - h);
+        }
+        let _ = toml_adv(t, 1);
+        h = toml_hex_value(toml_at(t));
+        if toml_at(t) == 95 {
+            let _ = toml_adv(t, 1);
+            h = toml_hex_value(toml_at(t));
+        } else {
+            if h < 0 || h >= base {
+                more = 0;
+            }
+        }
+    }
+    0
+}
+
+// The bytes from `from` to the position without their underscores.
+fn toml_plain_text(t: i64, from: i64) -> i64 {
+    let b: i64 = toml_sb_new();
+    let mut i: i64 = from;
+    while i < toml_pos(t) {
+        let c: i64 = toml_byte_at(toml_get_word(t, 0), i);
+        if c != 95 {
+            let _ = toml_sb_push(b, c);
+        }
+        i = i + 1;
+    }
+    b
+}
+
+// --- the range of a finite float ---
+//
+// A digit list is a text record of the values 0..9, the highest first.
+
+// `seed` times `m` to the power `times`, as a digit list.
+fn toml_power_digits(seed: i64, m: i64, times: i64) -> i64 {
+    let low: i64 = toml_sb_new();
+    let mut s: i64 = seed;
+    while s > 0 {
+        let _ = toml_sb_push(low, s % 10);
+        s = s / 10;
+    }
+    let mut k: i64 = 0;
+    while k < times {
+        let at: i64 = toml_get_word(low, 0);
+        let n: i64 = toml_get_word(low, 8);
+        let mut carry: i64 = 0;
+        let mut i: i64 = 0;
+        while i < n {
+            let v: i64 = toml_byte_at(at, i) * m + carry;
+            __mind_store_i8(at + i, v % 10);
+            carry = v / 10;
+            i = i + 1;
+        }
+        while carry > 0 {
+            let _ = toml_sb_push(low, carry % 10);
+            carry = carry / 10;
+        }
+        k = k + 1;
+    }
+    let out: i64 = toml_sb_new();
+    let mut j: i64 = toml_get_word(low, 8) - 1;
+    while j >= 0 {
+        let _ = toml_sb_push(out, toml_byte_at(toml_get_word(low, 0), j));
+        j = j - 1;
+    }
+    out
+}
+
+// 2^1024 - 2^970 (the first value that rounds to infinity) for `top` 1, else
+// the digits of 5^1075 (2^-1075, the last value that rounds to zero). Made once
+// for a document.
+fn toml_limit(t: i64, top: i64) -> i64 {
+    let mut slot: i64 = 48;
+    if top == 1 {
+        slot = 40;
+    }
+    if toml_get_word(t, slot) == 0 {
+        if top == 1 {
+            let _ = toml_put_word(t, slot, toml_power_digits(18014398509481983, 2, 970));
+        } else {
+            let _ = toml_put_word(t, slot, toml_power_digits(1, 5, 1075));
+        }
+    }
+    toml_get_word(t, slot)
+}
+
+// Compare two digit lists that start at the same power of ten: -1, 0 or 1.
+fn toml_digit_order(a: i64, b: i64) -> i64 {
+    let na: i64 = toml_get_word(a, 8);
+    let nb: i64 = toml_get_word(b, 8);
+    let mut i: i64 = 0;
+    while i < na || i < nb {
+        let mut x: i64 = 0;
+        let mut y: i64 = 0;
+        if i < na {
+            x = toml_byte_at(toml_get_word(a, 0), i);
+        }
+        if i < nb {
+            y = toml_byte_at(toml_get_word(b, 0), i);
+        }
+        if x < y {
+            return 0 - 1;
+        }
+        if x > y {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The digits of the number part of a float text, leading zeros left out, into
+// `sig`. Returns the count of digits after the point.
+fn toml_mantissa(text: i64, sig: i64) -> i64 {
+    let at: i64 = toml_get_word(text, 0);
+    let n: i64 = toml_get_word(text, 8);
+    let mut places: i64 = 0;
+    let mut point: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let c: i64 = toml_byte_at(at, i);
+        if c == 101 || c == 69 {
+            i = n;
+        } else {
+            if c == 46 {
+                point = 1;
+            }
+            if c >= 48 && c <= 57 {
+                places = places + point;
+                if c != 48 || toml_get_word(sig, 8) > 0 {
+                    let _ = toml_sb_push(sig, c - 48);
+                }
+            }
+            i = i + 1;
+        }
+    }
+    places
+}
+
+// The exponent of a float text; past 10^9 it stops growing, and no document
+// has digits enough to bring such a number back into the range.
+fn toml_exponent(text: i64) -> i64 {
+    let at: i64 = toml_get_word(text, 0);
+    let n: i64 = toml_get_word(text, 8);
+    let mut i: i64 = 0;
+    while i < n && toml_byte_at(at, i) != 101 && toml_byte_at(at, i) != 69 {
+        i = i + 1;
+    }
+    let mut sign: i64 = 1;
+    let mut e: i64 = 0;
+    i = i + 1;
+    while i < n {
+        let c: i64 = toml_byte_at(at, i);
+        if c == 45 {
+            sign = 0 - 1;
+        }
+        if c >= 48 && c <= 57 && e < 1000000000 {
+            e = e * 10 + c - 48;
+        }
+        i = i + 1;
+    }
+    sign * e
+}
+
+// -1 when a 64-bit float does not hold the value `sig * 10^scale`.
+fn toml_in_range(t: i64, sig: i64, scale: i64) -> i64 {
+    let lead: i64 = scale + toml_get_word(sig, 8) - 1;
+    if lead > 308 || lead < 0 - 324 {
+        return 0 - 1;
+    }
+    if lead == 308 && toml_digit_order(sig, toml_limit(t, 1)) >= 0 {
+        return 0 - 1;
+    }
+    if lead == 0 - 324 && toml_digit_order(sig, toml_limit(t, 0)) <= 0 {
+        return 0 - 1;
+    }
+    0
+}
+
+// --- integer and fraction parts ---
+
+fn toml_put_parts(r: i64, whole: i64, frac: i64, scale: i64) -> i64 {
+    let _ = toml_put_word(r, 144, whole);
+    let _ = toml_put_word(r, 152, frac);
+    let _ = toml_put_word(r, 160, scale);
+    toml_put_word(r, 168, 1)
+}
+
+// Fill the parts of `sig * 10^scale`, `sig` without zeros at its end, when
+// they hold it exactly.
+fn toml_parts(r: i64, sig: i64, scale: i64) -> i64 {
+    let low: i64 = 0 - 9223372036854775807 - 1;
+    let n: i64 = toml_get_word(sig, 8);
+    let mut up: i64 = 0;
+    if scale > 0 {
+        up = scale;
+    }
+    if scale < 0 - 18 || n + up > 19 {
+        return 0;
+    }
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n + up {
+        let mut d: i64 = 0;
+        if i < n {
+            d = toml_byte_at(toml_get_word(sig, 0), i);
+        }
+        if acc < (low + d) / 10 {
+            return 0;
+        }
+        acc = acc * 10 - d;
+        i = i + 1;
+    }
+    let mut unit: i64 = 1;
+    let mut k: i64 = scale;
+    while k < 0 {
+        unit = unit * 10;
+        k = k + 1;
+    }
+    let whole: i64 = acc / unit;
+    let frac: i64 = acc - whole * unit;
+    if toml_get_word(r, 136) == 1 {
+        return toml_put_parts(r, whole, frac, unit);
+    }
+    if whole == low {
+        return 0;
+    }
+    toml_put_parts(r, 0 - whole, 0 - frac, unit)
+}
+
+// The value of a finite float whose text is read, or 0 after an error. The
+// words of the value at 8 are a text record of their own.
+fn toml_finite(t: i64, r: i64, at: i64) -> i64 {
+    let sig: i64 = toml_sb_new();
+    let places: i64 = toml_mantissa(r + 8, sig);
+    let mut n: i64 = toml_get_word(sig, 8);
+    while n > 0 && toml_byte_at(toml_get_word(sig, 0), n - 1) == 0 {
+        n = n - 1;
+    }
+    let cut: i64 = toml_get_word(sig, 8) - n;
+    let _ = toml_put_word(sig, 8, n);
+    if n == 0 {
+        let _ = toml_put_parts(r, 0, 0, 1);
+        return r;
+    }
+    let scale: i64 = toml_exponent(r + 8) - places + cut;
+    if toml_in_range(t, sig, scale) < 0 {
+        let _ = toml_fail_at(t, 14, at);
+        return 0;
+    }
+    let _ = toml_parts(r, sig, scale);
+    r
+}
+
+fn toml_float_new(t: i64, at: i64, depth: i64, class: i64) -> i64 {
+    let r: i64 = toml_rec_new(toml_float_kind(), depth);
+    let text: i64 = toml_plain_text(t, at);
+    let _ = toml_copy_words(text, r + 8, 3);
+    let _ = toml_put_word(r, 128, class);
+    if toml_byte_at(toml_get_word(t, 0), at) == 45 {
+        let _ = toml_put_word(r, 136, 1);
+    }
+    r
+}
+
+// The fraction and the exponent after the integer digits.
+fn toml_float(t: i64, at: i64, depth: i64, out: i64) -> i64 {
+    if toml_at(t) == 46 {
+        let _ = toml_adv(t, 1);
+        if toml_digits(t, 10, out) < 0 {
+            return 0;
+        }
+    }
+    if toml_at(t) == 101 || toml_at(t) == 69 {
+        let _ = toml_adv(t, 1);
+        if toml_at(t) == 43 || toml_at(t) == 45 {
+            let _ = toml_adv(t, 1);
+        }
+        if toml_digits(t, 10, out) < 0 {
+            return 0;
+        }
+    }
+    toml_finite(t, toml_float_new(t, at, depth, 0), at)
+}
+
+fn toml_base_of(c: i64, d: i64) -> i64 {
+    if c != 48 {
+        return 10;
+    }
+    if d == 120 {
+        return 16;
+    }
+    if d == 111 {
+        return 8;
+    }
+    if d == 98 {
+        return 2;
+    }
+    10
+}
+
+fn toml_int_value(t: i64, at: i64, depth: i64, sign: i64, out: i64) -> i64 {
+    let v: i64 = toml_get_word(out, 0);
+    if toml_get_word(out, 8) == 1 || (sign != 45 && v < 0 - 9223372036854775807) {
+        let _ = toml_fail_at(t, 13, at);
+        return 0;
+    }
+    let r: i64 = toml_rec_new(1, depth);
+    if sign == 45 {
+        let _ = toml_put_word(r, 32, v);
+    } else {
+        let _ = toml_put_word(r, 32, 0 - v);
+    }
+    r
+}
+
+// A number, or a date or a time, at the position. Returns its value record, or
+// 0 after an error.
+pub fn toml_number(t: i64, depth: i64) -> i64 {
+    let at: i64 = toml_pos(t);
+    let mut sign: i64 = toml_at(t);
+    if sign == 43 || sign == 45 {
+        let _ = toml_adv(t, 1);
+    } else {
+        sign = 0;
+    }
+    if toml_is_word(t, "inf") == 1 || toml_is_word(t, "nan") == 1 {
+        let mut class: i64 = 1;
+        if toml_at(t) == 110 {
+            class = 2;
+        }
+        let _ = toml_adv(t, 3);
+        return toml_float_new(t, at, depth, class);
+    }
+    let c: i64 = toml_at(t);
+    let mut base: i64 = 10;
+    if sign == 0 {
+        base = toml_base_of(c, toml_peek(t, 1));
+    }
+    if base != 10 {
+        let _ = toml_adv(t, 2);
+    }
+    let from: i64 = toml_pos(t);
+    let out: i64 = toml_zeroed(16);
+    if toml_digits(t, base, out) < 0 {
+        return 0;
+    }
+    let e: i64 = toml_at(t);
+    if sign == 0 && (e == 58 || (e == 45 && toml_pos(t) - from == 4)) {
+        let _ = toml_put_word(t, 16, at);
+        return toml_date_value(t, depth);
+    }
+    if base == 10 && c == 48 && toml_pos(t) - from > 1 {
+        let _ = toml_fail_at(t, 12, from);
+        return 0;
+    }
+    if base == 10 && (e == 46 || e == 101 || e == 69) {
+        return toml_float(t, at, depth, out);
+    }
+    toml_int_value(t, at, depth, sign, out)
+}

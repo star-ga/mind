@@ -1,0 +1,92 @@
+import std.string;
+import std.toml;
+
+// The bytes of a dump record, compared with `want`.
+fn toml_t_same(sb: i64, want: String) -> i64 {
+    if __mind_load_i64(sb + 8) != string_len(want) {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(sb);
+    let mut i: i64 = 0;
+    while i < string_len(want) {
+        if (__mind_load_i8(a + i) & 255) != (string_get_byte(want, i) & 255) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// A right text: it is read, and its dump is `want`. Returns 1 when not.
+fn good(id: i64, src: String, want: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root != 0 {
+        if toml_t_same(toml_dump(root), want) == 1 {
+            return 0;
+        }
+    }
+    print(id);
+    1
+}
+
+// A wrong text: it is refused. Returns 1 when not.
+fn bad(id: i64, src: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root == 0 {
+        return 0;
+    }
+    print(id);
+    1
+}
+
+fn part0() -> i64 {
+    let mut n: i64 = 0;
+    n = n + good(1, "[[a]]\n", "{a = [{}]}");
+    n = n + good(2, "[[a]]\n[[a]]\n", "{a = [{}, {}]}");
+    n = n + good(3, "[[a]]\nk = 1\n[[a]]\nk = 2\n", "{a = [{k = 1}, {k = 2}]}");
+    n = n + good(4, "[[a]]\n[a.b]\nx = 1\n", "{a = [{b = {x = 1}}]}");
+    n = n + good(5, "[[a]]\n[a.b]\n[[a]]\n[a.b]\n", "{a = [{b = {}}, {b = {}}]}");
+    n = n + good(6, "[[f.v]]\nn = 1\n", "{f = {v = [{n = 1}]}}");
+    n = n + good(7, "[[a]]\n[[a.b]]\n[[a.b]]\n[[a]]\n[[a.b]]\n", "{a = [{b = [{}, {}]}, {b = [{}]}]}");
+    n = n + good(8, "[[ a ]]\n", "{a = [{}]}");
+    n = n + good(9, "[x]\n[[x.y]]\nz = 1\n", "{x = {y = [{z = 1}]}}");
+    n = n + good(10, "[[a]]\nb.c = 1\n[a.b.d]\n", "{a = [{b = {c = 1, d = {}}}]}");
+    n = n + good(11, "[[a]]\n[a.b]\n", "{a = [{b = {}}]}");
+    n = n + good(12, "[[f.v]]\n[f]\nk = 1\n", "{f = {v = [{}], k = 1}}");
+    n = n + good(13, "[[a.b]]\n[a]\nk = 1\n", "{a = {b = [{}], k = 1}}");
+    n = n + bad(14, "[a]\n[[a]]\n");
+    n = n + bad(15, "[[a]]\n[a]\n");
+    n = n + bad(16, "a = []\n[[a]]\n");
+    n = n + bad(17, "a = [{}]\n[[a]]\n");
+    n = n + bad(18, "a = {}\n[[a]]\n");
+    n = n + bad(19, "a = 1\n[[a]]\n");
+    n = n + bad(20, "[[a]]\n[a.b]\n[a.b]\n");
+    n
+}
+
+fn part1() -> i64 {
+    let mut n: i64 = 0;
+    n = n + bad(21, "[[f.v]]\n[[f]]\n");
+    n = n + bad(22, "[a.b]\n[[a]]\n");
+    n = n + bad(23, "[[a]]\nk = 1\nk = 2\n");
+    n = n + bad(24, "a.b = 1\n[[a]]\n");
+    n = n + bad(25, "[[a.b]]\n[a]\nb.x = 1\n");
+    n = n + bad(26, "[[a.b]]\n[a]\nb = 1\n");
+    n = n + bad(27, "[[a]]\nb = 1\n[a.b]\n");
+    n = n + bad(28, "[[a]]\nb = [1]\n[[a.b]]\n");
+    n = n + bad(29, "[[a.b]]\n[a]\nb.c.d = 1\n");
+    n = n + bad(30, "[[a.b]]\nx = 1\n[a]\nb.y.z = 2\n");
+    n = n + bad(31, "a = []\n[[a.b]]\n");
+    n = n + bad(32, "[t]\na = []\n[[t.a]]\n");
+    n = n + bad(33, "[[a.b]]\n[[a]]\n");
+    n
+}
+
+fn main() -> i64 {
+    let mut n: i64 = 0;
+    n = n + part0();
+    n = n + part1();
+    print(33);
+    print(n);
+    return 0;
+}

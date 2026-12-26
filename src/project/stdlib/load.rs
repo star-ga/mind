@@ -64,6 +64,13 @@ pub const IMPLICIT_STD_MODULES: &[&str] = &[
     "std.string",
     "std.time",
     "std.toml",
+    "std.toml_date",
+    "std.toml_dump",
+    "std.toml_number",
+    "std.toml_scan",
+    "std.toml_string",
+    "std.toml_table",
+    "std.toml_value",
     "std.tui",
     "std.vec",
 ];

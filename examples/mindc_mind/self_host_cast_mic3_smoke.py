@@ -86,7 +86,7 @@ from _selfhost_sources import core_limit_argv  # noqa: E402
 # required: selftest_native_elf_u emits a standalone ELF, unlike `mindc build`).
 STD_MODULES = [
     "arena", "async", "blas", "cli", "fs", "io", "io_canon", "iouring", "json", "map",
-    "net", "process", "reactor", "regex", "ring", "sha256", "string", "time", "toml",
+    "net", "process", "reactor", "regex", "ring", "sha256", "string", "time", "toml", "toml_date", "toml_dump", "toml_number", "toml_scan", "toml_string", "toml_table", "toml_value",
     "tui", "vec",
 ]
 _REPO = _HERE.parents[1]

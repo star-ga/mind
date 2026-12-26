@@ -4,7 +4,8 @@
 
 //! `std` text formats at RUN time: each program in `tests/std_format/` prints
 //! what its `.out` file holds, on the MLIR back end, and on the native back end
-//! when the native back end takes the program.
+//! when the native back end takes the program. It ends with status 0, or with
+//! the status that its `.exit` file holds.
 
 #![cfg(all(
     unix,
@@ -37,7 +38,9 @@ fn judge(source: &Path, backend: &str) -> Option<String> {
     let run = Command::new(&exe).output().expect("run");
     let got = String::from_utf8_lossy(&run.stdout).into_owned();
     let want = std::fs::read_to_string(source.with_extension("out")).expect(".out");
-    (!run.status.success() || got != want).then(|| format!("{} got {got:?}", run.status))
+    let code = std::fs::read_to_string(source.with_extension("exit"))
+        .map_or(0, |t| t.trim().parse().expect(".exit"));
+    (run.status.code() != Some(code) || got != want).then(|| format!("{} got {got:?}", run.status))
 }
 
 #[test]

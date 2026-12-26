@@ -1,0 +1,107 @@
+import std.string;
+import std.toml;
+
+// The bytes of a dump record, compared with `want`.
+fn toml_t_same(sb: i64, want: String) -> i64 {
+    if __mind_load_i64(sb + 8) != string_len(want) {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(sb);
+    let mut i: i64 = 0;
+    while i < string_len(want) {
+        if (__mind_load_i8(a + i) & 255) != (string_get_byte(want, i) & 255) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// A right text: it is read, and its dump is `want`. Returns 1 when not.
+fn good(id: i64, src: String, want: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root != 0 {
+        if toml_t_same(toml_dump(root), want) == 1 {
+            return 0;
+        }
+    }
+    print(id);
+    1
+}
+
+// A wrong text: it is refused. Returns 1 when not.
+fn bad(id: i64, src: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root == 0 {
+        return 0;
+    }
+    print(id);
+    1
+}
+
+fn part0() -> i64 {
+    let mut n: i64 = 0;
+    n = n + good(1, "a-b_C9 = 1\n", "{a-b_C9 = 1}");
+    n = n + bad(2, "a b = 1\n");
+    n = n + good(3, "123 = 1\n", "{123 = 1}");
+    n = n + bad(4, "é = 1\n");
+    n = n + good(5, "-_ = 1\n", "{-_ = 1}");
+    n = n + bad(6, "a+ = 1\n");
+    n = n + good(7, "\"\" = 1\n", "{\"\" = 1}");
+    n = n + bad(8, "= 1\n");
+    n = n + good(9, "'' = 1\n", "{\"\" = 1}");
+    n = n + bad(10, "'' \n");
+    n = n + good(11, "\"a b\" = 1\n", "{\"a b\" = 1}");
+    n = n + bad(12, "\"a = 1\n");
+    n = n + good(13, "'a \"b' = 1\n", "{\"a \\\"b\" = 1}");
+    n = n + bad(14, "\"\"\"a\"\"\" = 1\n");
+    n = n + bad(15, "'''a''' = 1\n");
+    n = n + good(16, "a.b = 1\n", "{a = {b = 1}}");
+    n = n + good(17, "a . b = 1\n", "{a = {b = 1}}");
+    n = n + bad(18, "a..b = 1\n");
+    n = n + bad(19, "a. = 1\n");
+    n = n + bad(20, ".a = 1\n");
+    n
+}
+
+fn part1() -> i64 {
+    let mut n: i64 = 0;
+    n = n + good(21, "a.\"b.c\" = 1\n", "{a = {\"b.c\" = 1}}");
+    n = n + bad(22, "a.b. = 1\n");
+    n = n + good(23, "a = 1\nA = 2\n", "{a = 1, A = 2}");
+    n = n + bad(24, "a = 1\na = 2\n");
+    n = n + bad(25, "a = 1\n\"a\" = 2\n");
+    n = n + bad(26, "'a' = 1\na = 2\n");
+    n = n + bad(27, "\"\\u0061\" = 1\na = 2\n");
+    n = n + bad(28, "a 1\n");
+    n = n + bad(29, "a == 1\n");
+    n = n + bad(30, "a =\n1\n");
+    n = n + bad(31, "a = 1 2\n");
+    n = n + good(32, "true = 1\nfalse = 2\ninf = 3\nnan = 4\n1979-05-27 = 5\n", "{true = 1, false = 2, inf = 3, nan = 4, 1979-05-27 = 5}");
+    n = n + bad(33, "a: 1\n");
+    n = n + good(34, "3.14 = 1\n", "{3 = {14 = 1}}");
+    n = n + good(35, "'a' . \"b\" . c = 1\n", "{a = {b = {c = 1}}}");
+    n = n + bad(36, "a.b = 1\na.b = 2\n");
+    n = n + bad(37, "a = 1\na.b = 2\n");
+    n = n + bad(38, "a.b = 1\na = 2\n");
+    n = n + good(39, "a.b = 1\na.c = 2\n", "{a = {b = 1, c = 2}}");
+    n = n + good(40, "\"\\t\" = 1\n", "{\"\\t\" = 1}");
+    n
+}
+
+fn part2() -> i64 {
+    let mut n: i64 = 0;
+    n = n + bad(41, "\"\n\" = 1\n");
+    n = n + good(42, "a.\"\" = 1\n", "{a = {\"\" = 1}}");
+    n
+}
+
+fn main() -> i64 {
+    let mut n: i64 = 0;
+    n = n + part0();
+    n = n + part1();
+    n = n + part2();
+    print(42);
+    print(n);
+    return 0;
+}

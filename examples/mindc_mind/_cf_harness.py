@@ -39,7 +39,7 @@ from _cf_giant import (  # noqa: E402
 STD_MODULES = [
     "arena", "async", "blas", "cli", "fs", "io", "io_canon", "iouring",
     "json", "map", "net", "process", "reactor", "regex", "ring", "sha256",
-    "string", "time", "toml", "tui", "vec",
+    "string", "time", "toml", "toml_date", "toml_dump", "toml_number", "toml_scan", "toml_string", "toml_table", "toml_value", "tui", "vec",
 ]
 SEED = _HERE / "testdata" / "selfhost_loop" / "stage1.elf"
 FIXTURES = _HERE / "testdata" / "native_cf"

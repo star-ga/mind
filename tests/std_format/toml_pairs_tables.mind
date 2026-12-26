@@ -1,0 +1,124 @@
+import std.string;
+import std.toml;
+
+// The bytes of a dump record, compared with `want`.
+fn toml_t_same(sb: i64, want: String) -> i64 {
+    if __mind_load_i64(sb + 8) != string_len(want) {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(sb);
+    let mut i: i64 = 0;
+    while i < string_len(want) {
+        if (__mind_load_i8(a + i) & 255) != (string_get_byte(want, i) & 255) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// A right text: it is read, and its dump is `want`. Returns 1 when not.
+fn good(id: i64, src: String, want: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root != 0 {
+        if toml_t_same(toml_dump(root), want) == 1 {
+            return 0;
+        }
+    }
+    print(id);
+    1
+}
+
+// A wrong text: it is refused. Returns 1 when not.
+fn bad(id: i64, src: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root == 0 {
+        return 0;
+    }
+    print(id);
+    1
+}
+
+fn part0() -> i64 {
+    let mut n: i64 = 0;
+    n = n + good(1, "[a]\n", "{a = {}}");
+    n = n + good(2, "[a.b]\nx = 1\n", "{a = {b = {x = 1}}}");
+    n = n + good(3, "[ a . b ]\n", "{a = {b = {}}}");
+    n = n + good(4, "[\"a b\"]\n", "{\"a b\" = {}}");
+    n = n + good(5, "['c']\nk=1\n", "{c = {k = 1}}");
+    n = n + good(6, "[\"\"]\n", "{\"\" = {}}");
+    n = n + good(7, "[a]#c\n", "{a = {}}");
+    n = n + bad(8, "[]\n");
+    n = n + bad(9, "[a.]\n");
+    n = n + bad(10, "[.a]\n");
+    n = n + bad(11, "[a b]\n");
+    n = n + bad(12, "[a]]\n");
+    n = n + bad(13, "[a] x\n");
+    n = n + bad(14, "[ [a]]\n");
+    n = n + bad(15, "[[a] ]\n");
+    n = n + bad(16, "[a\n");
+    n = n + bad(17, "[a\n]\n");
+    n = n + bad(18, "[[a]\n");
+    n = n + bad(19, "[a..b]\n");
+    n = n + bad(20, "[[]]\n");
+    n
+}
+
+fn part1() -> i64 {
+    let mut n: i64 = 0;
+    n = n + bad(21, "[[a]]]\n");
+    n = n + bad(22, "[\"\"\"a\"\"\"]\n");
+    n = n + bad(23, "[a] b = 1\n");
+    n = n + bad(24, "[a]\n[a]\n");
+    n = n + bad(25, "a = 1\n[a]\n");
+    n = n + bad(26, "[a]\nb = 1\n[a.b]\n");
+    n = n + bad(27, "a.b = 1\n[a]\n");
+    n = n + bad(28, "[f]\na.c = 1\n[f.a]\n");
+    n = n + bad(29, "[a.b.c]\nz = 9\n[a]\nb.c.t = 1\n");
+    n = n + bad(30, "[a.b.c]\n[a]\nb.c.d = 1\n");
+    n = n + bad(31, "[x.a.b]\n[x]\na.c = 1\n[x.a]\n");
+    n = n + bad(32, "a = {}\n[a]\n");
+    n = n + bad(33, "a = {}\n[a.b]\n");
+    n = n + bad(34, "a = {b = 1}\na.c = 2\n");
+    n = n + bad(35, "[t]\nx = {}\nx.y = 1\n");
+    n = n + bad(36, "a = {b = {}}\n[a.b]\n");
+    n = n + bad(37, "a = []\n[a.b]\n");
+    n = n + bad(38, "a = [1]\n[a.b]\n");
+    n = n + bad(39, "a = [{}]\n[a.b]\n");
+    n = n + bad(40, "a = 1\n[a.b]\n");
+    n
+}
+
+fn part2() -> i64 {
+    let mut n: i64 = 0;
+    n = n + bad(41, "[a]\n[a.b]\n[a]\n");
+    n = n + bad(42, "[a.b]\n[a]\n[a.b]\n");
+    n = n + bad(43, "[a]\nb = {}\n[a.b.c]\n");
+    n = n + bad(44, "a.b = {}\n[a.b]\n");
+    n = n + bad(45, "[a]\nx = 1\n[b]\n[a]\n");
+    n = n + bad(46, "[a]\n['a']\n");
+    n = n + bad(47, "[a.b]\n[a]\nb = 1\n");
+    n = n + bad(48, "[a.b]\n[a]\nb.x = 1\n");
+    n = n + good(49, "[a.b]\n[a]\n", "{a = {b = {}}}");
+    n = n + good(50, "[a]\n[a.b]\n", "{a = {b = {}}}");
+    n = n + good(51, "a.b.c = 1\n[a.b.d]\n", "{a = {b = {c = 1, d = {}}}}");
+    n = n + good(52, "[f]\na.c = \"r\"\na.t.s = true\n[f.a.x]\ny = 1\n", "{f = {a = {c = \"r\", t = {s = true}, x = {y = 1}}}}");
+    n = n + good(53, "[a.b]\n[a]\nc = 1\n", "{a = {b = {}, c = 1}}");
+    n = n + good(54, "[x.a.b]\n[x]\na.c = 1\n", "{x = {a = {b = {}, c = 1}}}");
+    n = n + good(55, "[a.b.c]\n[a.b]\n[a]\n", "{a = {b = {c = {}}}}");
+    n = n + good(56, "a.b = 1\n[c]\nd = 2\n", "{a = {b = 1}, c = {d = 2}}");
+    n = n + good(57, "[a]\nb.c = 1\nb.d = 2\n", "{a = {b = {c = 1, d = 2}}}");
+    n = n + good(58, "[a]\nb = 1\n[c]\nb = 1\n", "{a = {b = 1}, c = {b = 1}}");
+    n = n + good(59, "a.b = 1\n[a.c]\n", "{a = {b = 1, c = {}}}");
+    n
+}
+
+fn main() -> i64 {
+    let mut n: i64 = 0;
+    n = n + part0();
+    n = n + part1();
+    n = n + part2();
+    print(59);
+    print(n);
+    return 0;
+}

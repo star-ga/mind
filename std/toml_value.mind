@@ -1,0 +1,327 @@
+// std/toml_value.mind -- the records of std.toml: values, tables, arrays, texts.
+//
+// A value is a heap record of 22 words of 8 bytes, reached by its address:
+//   0 kind     8 text address   16 text length   24 text capacity
+//  32 integer  40 truth value   48 array address  56 array length   64 array capacity
+//  72 keys     80 values        88 table length   96 table capacity
+// 104 key index 112 flags      120 depth
+// 128 float class 136 float sign 144 float integer 152 float fraction
+// 160 float fraction scale       168 float has integer and fraction parts
+// Words 0..96 are what the accessors of std.toml read. Depth counts the arrays
+// and tables above a value; the document table has depth 0.
+//
+// A text record is 3 words: address, length, capacity. It also serves as the
+// buffer that a dump is written to.
+
+import std.arena;
+
+
+const TOML_REC_BYTES: i64 = 176
+
+// The kind numbers, the same as the tv_kind_* functions of std.toml give.
+pub fn toml_tbl_kind() -> i64 {
+    4
+}
+
+pub fn toml_arr_kind() -> i64 {
+    3
+}
+
+// Marks of a table. An array of tables has TOML_AOT.
+pub fn toml_implicit() -> i64 {
+    1
+}
+
+pub fn toml_by_header() -> i64 {
+    2
+}
+
+pub fn toml_by_dot() -> i64 {
+    4
+}
+
+pub fn toml_closed() -> i64 {
+    8
+}
+
+pub fn toml_aot() -> i64 {
+    16
+}
+
+pub fn toml_get_word(h: i64, at: i64) -> i64 {
+    __mind_load_i64(h + at)
+}
+
+pub fn toml_put_word(h: i64, at: i64, v: i64) -> i64 {
+    __mind_store_i64(h + at, v);
+    0
+}
+
+// `n` bytes set to 0.
+pub fn toml_zeroed(n: i64) -> i64 {
+    let h: i64 = __mind_alloc(n);
+    let mut i: i64 = 0;
+    while i + 8 <= n {
+        __mind_store_i64(h + i, 0);
+        i = i + 8;
+    }
+    h
+}
+
+pub fn toml_rec_new(kind: i64, depth: i64) -> i64 {
+    let h: i64 = toml_zeroed(TOML_REC_BYTES);
+    let _ = toml_put_word(h, 0, kind);
+    let _ = toml_put_word(h, 120, depth);
+    h
+}
+
+pub fn tv_make_tbl() -> i64 {
+    toml_rec_new(toml_tbl_kind(), 0)
+}
+
+// --- copies ---
+
+pub fn toml_copy_bytes(src: i64, dst: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(dst + i, __mind_load_i8(src + i));
+        i = i + 1;
+    }
+    0
+}
+
+pub fn toml_copy_words(src: i64, dst: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(dst + i * 8, __mind_load_i64(src + i * 8));
+        i = i + 1;
+    }
+    0
+}
+
+pub fn toml_byte_at(a: i64, i: i64) -> i64 {
+    __mind_load_i8(a + i) & 255
+}
+
+// --- texts ---
+
+pub fn toml_sb_new() -> i64 {
+    toml_zeroed(24)
+}
+
+pub fn toml_sb_push(h: i64, b: i64) -> i64 {
+    let len: i64 = toml_get_word(h, 8);
+    let cap: i64 = toml_get_word(h, 16);
+    let mut dat: i64 = toml_get_word(h, 0);
+    if len >= cap {
+        let mut grown: i64 = 16;
+        if cap > 0 {
+            grown = cap * 2;
+        }
+        let fresh: i64 = __mind_alloc(grown);
+        let _ = toml_copy_bytes(dat, fresh, len);
+        dat = fresh;
+        let _ = toml_put_word(h, 0, dat);
+        let _ = toml_put_word(h, 16, grown);
+    }
+    __mind_store_i8(dat + len, b);
+    let _ = toml_put_word(h, 8, len + 1);
+    0
+}
+
+pub fn toml_sb_add(h: i64, from: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let _ = toml_sb_push(h, __mind_load_i8(from + i));
+        i = i + 1;
+    }
+    0
+}
+
+pub fn toml_str_alloc(src: i64, n: i64) -> i64 {
+    let h: i64 = toml_sb_new();
+    let _ = toml_sb_add(h, src, n);
+    h
+}
+
+// 1 when the two text records hold the same bytes.
+pub fn toml_str_same(a: i64, addr: i64, n: i64) -> i64 {
+    if toml_get_word(a, 8) != n {
+        return 0;
+    }
+    let from: i64 = toml_get_word(a, 0);
+    let mut i: i64 = 0;
+    while i < n {
+        if toml_byte_at(from, i) != toml_byte_at(addr, i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// --- arrays ---
+
+// Add one word to the growing list whose address, length and capacity stand at
+// `at`, `at + 8` and `at + 16` of the record.
+fn toml_list_add(h: i64, at: i64, v: i64) -> i64 {
+    let len: i64 = toml_get_word(h, at + 8);
+    let cap: i64 = toml_get_word(h, at + 16);
+    let mut dat: i64 = toml_get_word(h, at);
+    if len >= cap {
+        let mut grown: i64 = 4;
+        if cap > 0 {
+            grown = cap * 2;
+        }
+        let fresh: i64 = __mind_alloc(grown * 8);
+        let _ = toml_copy_words(dat, fresh, len);
+        dat = fresh;
+        let _ = toml_put_word(h, at, dat);
+        let _ = toml_put_word(h, at + 16, grown);
+    }
+    __mind_store_i64(dat + len * 8, v);
+    let _ = toml_put_word(h, at + 8, len + 1);
+    0
+}
+
+pub fn tv_arr_push(h: i64, elem: i64) -> i64 {
+    toml_list_add(h, 48, elem)
+}
+
+// The last element of an array that has one.
+pub fn toml_arr_last(h: i64) -> i64 {
+    __mind_load_i64(toml_get_word(h, 48) + (toml_get_word(h, 56) - 1) * 8)
+}
+
+// --- the key index ---
+//
+// The keys of a table stand in two lists in the order of the document. The
+// index is a crit-bit tree over them: a lookup reads at most 9 nodes for each
+// byte of the key, whatever the other keys are, so no document makes it slow.
+// A reference is 0 (no tree), -(i + 1) for the key number i, or the address of
+// a node of 4 words: byte position, bit, child without it, child with it.
+// The byte at a position is 1..256 inside the key and 0 after its end.
+
+fn toml_key_unit(addr: i64, n: i64, i: i64) -> i64 {
+    if i < n {
+        return toml_byte_at(addr, i) + 1;
+    }
+    0
+}
+
+fn toml_child(node: i64, addr: i64, n: i64) -> i64 {
+    let unit: i64 = toml_key_unit(addr, n, toml_get_word(node, 0));
+    if (unit & toml_get_word(node, 8)) != 0 {
+        return node + 24;
+    }
+    node + 16
+}
+
+fn toml_key_at(h: i64, i: i64) -> i64 {
+    __mind_load_i64(toml_get_word(h, 72) + i * 8)
+}
+
+// The number of the key that the tree leads to; the table has at least one.
+fn toml_nearest(h: i64, addr: i64, n: i64) -> i64 {
+    let mut ref: i64 = toml_get_word(h, 104);
+    while ref > 0 {
+        ref = __mind_load_i64(toml_child(ref, addr, n));
+    }
+    0 - ref - 1
+}
+
+// The number of the key in the table, or -1.
+pub fn toml_find(h: i64, addr: i64, n: i64) -> i64 {
+    if toml_get_word(h, 88) == 0 {
+        return 0 - 1;
+    }
+    let i: i64 = toml_nearest(h, addr, n);
+    if toml_str_same(toml_key_at(h, i), addr, n) == 1 {
+        return i;
+    }
+    0 - 1
+}
+
+// Put key number `num`, which the table holds and the index does not, into the
+// index. `old` is the key that the tree leads to for it.
+fn toml_index_add(h: i64, num: i64, addr: i64, n: i64, old: i64) -> i64 {
+    let oa: i64 = toml_get_word(old, 0);
+    let on: i64 = toml_get_word(old, 8);
+    let mut p: i64 = 0;
+    while toml_key_unit(addr, n, p) == toml_key_unit(oa, on, p) {
+        // Two equal keys never differ: the program stops and does not loop.
+        p = std_bounds_index(p, n) + 1;
+    }
+    let diff: i64 = toml_key_unit(addr, n, p) ^ toml_key_unit(oa, on, p);
+    let mut bit: i64 = 256;
+    while (diff & bit) == 0 {
+        bit = bit >> 1;
+    }
+    let mut slot: i64 = h + 104;
+    let mut ref: i64 = __mind_load_i64(slot);
+    while ref > 0 && (toml_get_word(ref, 0) < p || (toml_get_word(ref, 0) == p && toml_get_word(ref, 8) > bit)) {
+        slot = toml_child(ref, addr, n);
+        ref = __mind_load_i64(slot);
+    }
+    let node: i64 = toml_zeroed(32);
+    let _ = toml_put_word(node, 0, p);
+    let _ = toml_put_word(node, 8, bit);
+    let mut mine: i64 = node + 16;
+    let mut other: i64 = node + 24;
+    if (toml_key_unit(addr, n, p) & bit) != 0 {
+        mine = node + 24;
+        other = node + 16;
+    }
+    __mind_store_i64(mine, 0 - num - 1);
+    __mind_store_i64(other, ref);
+    __mind_store_i64(slot, node);
+    0
+}
+
+// --- tables ---
+
+// Add a key that the table does not have yet.
+pub fn toml_tbl_add(h: i64, key: i64, val: i64) -> i64 {
+    let num: i64 = toml_get_word(h, 88);
+    let cap: i64 = toml_get_word(h, 96);
+    if num >= cap {
+        let mut grown: i64 = 4;
+        if cap > 0 {
+            grown = cap * 2;
+        }
+        let keys: i64 = __mind_alloc(grown * 8);
+        let vals: i64 = __mind_alloc(grown * 8);
+        let _ = toml_copy_words(toml_get_word(h, 72), keys, num);
+        let _ = toml_copy_words(toml_get_word(h, 80), vals, num);
+        let _ = toml_put_word(h, 72, keys);
+        let _ = toml_put_word(h, 80, vals);
+        let _ = toml_put_word(h, 96, grown);
+    }
+    __mind_store_i64(toml_get_word(h, 72) + num * 8, key);
+    __mind_store_i64(toml_get_word(h, 80) + num * 8, val);
+    if num == 0 {
+        let _ = toml_put_word(h, 104, 0 - 1);
+    } else {
+        let addr: i64 = toml_get_word(key, 0);
+        let n: i64 = toml_get_word(key, 8);
+        let old: i64 = toml_key_at(h, toml_nearest(h, addr, n));
+        let _ = toml_index_add(h, num, addr, n, old);
+    }
+    let _ = toml_put_word(h, 88, num + 1);
+    0
+}
+
+// The value of the key with these bytes, or 0. `h` must be a table.
+pub fn tv_tbl_get_raw(h: i64, key_addr: i64, key_len: i64) -> i64 {
+    if h == 0 {
+        return 0;
+    }
+    if toml_get_word(h, 0) != toml_tbl_kind() {
+        return 0;
+    }
+    let i: i64 = toml_find(h, key_addr, key_len);
+    if i < 0 {
+        return 0;
+    }
+    __mind_load_i64(toml_get_word(h, 80) + i * 8)
+}

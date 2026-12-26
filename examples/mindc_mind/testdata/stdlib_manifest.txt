@@ -38,9 +38,9 @@
 #   order) = the exact stdin image prefix the bridge composes. Recompute with:
 #     python3 examples/mindc_mind/stdlib_manifest_lint.py --print-seed-sha256
 #
-# SEED_COUNT 21
-# BUNDLED_COUNT 81
-# TOTAL_COUNT 81
+# SEED_COUNT 28
+# BUNDLED_COUNT 88
+# TOTAL_COUNT 88
 #
 # Every module is `bundled`: STDLIB_MIND_SOURCES is exhaustive over std/*.mind,
 # and tests/std_bundled_module_table.rs fails when a shipped module has no row.
@@ -115,6 +115,13 @@ tls13_handshake	no	bundled
 tls13_keyschedule	no	bundled
 tls13_record	no	bundled
 toml	seed	bundled
+toml_date	seed	bundled
+toml_dump	seed	bundled
+toml_number	seed	bundled
+toml_scan	seed	bundled
+toml_string	seed	bundled
+toml_table	seed	bundled
+toml_value	seed	bundled
 tui	seed	bundled
 vec	seed	bundled
 x25519	no	bundled

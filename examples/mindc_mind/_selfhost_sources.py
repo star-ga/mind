@@ -27,7 +27,7 @@ import tomllib
 NATIVE_STD_MODULES = (
     "arena", "async", "blas", "cli", "fs", "io", "io_canon", "iouring",
     "json", "map", "net", "process", "reactor", "regex", "ring", "sha256",
-    "string", "time", "toml", "tui", "vec",
+    "string", "time", "toml", "toml_date", "toml_dump", "toml_number", "toml_scan", "toml_string", "toml_table", "toml_value", "tui", "vec",
 )
 MAIN = "examples/mindc_mind/main.mind"
 DRIVER = "examples/mindc_mind/selfhost_driver.mind"

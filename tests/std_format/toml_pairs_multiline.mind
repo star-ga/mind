@@ -1,0 +1,111 @@
+import std.string;
+import std.toml;
+
+// The bytes of a dump record, compared with `want`.
+fn toml_t_same(sb: i64, want: String) -> i64 {
+    if __mind_load_i64(sb + 8) != string_len(want) {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(sb);
+    let mut i: i64 = 0;
+    while i < string_len(want) {
+        if (__mind_load_i8(a + i) & 255) != (string_get_byte(want, i) & 255) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// A right text: it is read, and its dump is `want`. Returns 1 when not.
+fn good(id: i64, src: String, want: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root != 0 {
+        if toml_t_same(toml_dump(root), want) == 1 {
+            return 0;
+        }
+    }
+    print(id);
+    1
+}
+
+// A wrong text: it is refused. Returns 1 when not.
+fn bad(id: i64, src: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root == 0 {
+        return 0;
+    }
+    print(id);
+    1
+}
+
+fn src17() -> String {
+    let mut s: String = "";
+    s = string_push_str(s, "a = \"\"\"");
+    s = string_push_byte(s, 1);
+    s = string_push_str(s, "\"\"\"\n");
+    s
+}
+
+fn src30() -> String {
+    let mut s: String = "";
+    s = string_push_str(s, "a = '''");
+    s = string_push_byte(s, 2);
+    s = string_push_str(s, "'''\n");
+    s
+}
+
+fn part0() -> i64 {
+    let mut n: i64 = 0;
+    n = n + good(1, "a = \"\"\"\nx\ny\"\"\"\n", "{a = \"x\\ny\"}");
+    n = n + good(2, "a = \"\"\"\r\nx\r\ny\"\"\"\n", "{a = \"x\\ny\"}");
+    n = n + good(3, "a = \"\"\"x\n\"\"\"\n", "{a = \"x\\n\"}");
+    n = n + good(4, "a = \"\"\"\n\nx\"\"\"\n", "{a = \"\\nx\"}");
+    n = n + good(5, "a = \"\"\"a \\\n   b\"\"\"\n", "{a = \"a b\"}");
+    n = n + good(6, "a = \"\"\"a \\   \n\n  \t b\"\"\"\n", "{a = \"a b\"}");
+    n = n + good(7, "a = \"\"\"a\\\r\n   b\"\"\"\n", "{a = \"ab\"}");
+    n = n + bad(8, "a = \"\"\"a \\ b\"\"\"\n");
+    n = n + good(9, "a = \"\"\"\\\n\"\"\"\n", "{a = \"\"}");
+    n = n + good(10, "a = \"\"\"a\"\"b\"\"\"\n", "{a = \"a\\\"\\\"b\"}");
+    n = n + good(11, "a = \"\"\"a\"\"\"\"\n", "{a = \"a\\\"\"}");
+    n = n + good(12, "a = \"\"\"a\"\"\"\"\"\n", "{a = \"a\\\"\\\"\"}");
+    n = n + bad(13, "a = \"\"\"a\"\"\"\"\"\"\n");
+    n = n + good(14, "a = \"\"\"\"a\"\"\"\"\n", "{a = \"\\\"a\\\"\"}");
+    n = n + good(15, "a = \"\"\"\"\"\"\n", "{a = \"\"}");
+    n = n + bad(16, "a = \"\"\"\"\"\"\"\n\"\n");
+    n = n + bad(17, src17());
+    n = n + bad(18, "a = \"\"\"x\ry\"\"\"\n");
+    n = n + bad(19, "a = \"\"\"abc\"\"\n");
+    n = n + bad(20, "a = \"\"\"abc");
+    n
+}
+
+fn part1() -> i64 {
+    let mut n: i64 = 0;
+    n = n + good(21, "a = \"\"\"\\u0041\\t\\\"\"\"\"\n", "{a = \"A\\t\\\"\"}");
+    n = n + bad(22, "a = \"\"\"\\q\"\"\"\n");
+    n = n + good(23, "a = '''\nx\\n\ny'''\n", "{a = \"x\\\\n\\ny\"}");
+    n = n + good(24, "a = '''a''b'''\n", "{a = \"a''b\"}");
+    n = n + good(25, "a = '''a''''\n", "{a = \"a'\"}");
+    n = n + good(26, "a = '''a'''''\n", "{a = \"a''\"}");
+    n = n + bad(27, "a = '''a''''''\n");
+    n = n + good(28, "a = '''\r\nx\r\n'''\n", "{a = \"x\\n\"}");
+    n = n + bad(29, "a = '''abc''\n");
+    n = n + bad(30, src30());
+    n = n + bad(31, "a = '''x\ry'''\n");
+    n = n + good(32, "a = '''\t\"\"\"'''\n", "{a = \"\\t\\\"\\\"\\\"\"}");
+    n = n + good(33, "a = \"\"\"\ta\nb\t\"\"\"\n", "{a = \"\\ta\\nb\\t\"}");
+    n = n + bad(34, "a = \"\"\"x\"\"\" y\n");
+    n = n + good(35, "a = \"\"\"x\\\\\"\"\"\n", "{a = \"x\\\\\"}");
+    n = n + bad(36, "a = \"\"\"x\\\"\"\"\n");
+    n
+}
+
+fn main() -> i64 {
+    let mut n: i64 = 0;
+    n = n + part0();
+    n = n + part1();
+    print(36);
+    print(n);
+    return 0;
+}

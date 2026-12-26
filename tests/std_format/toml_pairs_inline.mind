@@ -1,0 +1,94 @@
+import std.string;
+import std.toml;
+
+// The bytes of a dump record, compared with `want`.
+fn toml_t_same(sb: i64, want: String) -> i64 {
+    if __mind_load_i64(sb + 8) != string_len(want) {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(sb);
+    let mut i: i64 = 0;
+    while i < string_len(want) {
+        if (__mind_load_i8(a + i) & 255) != (string_get_byte(want, i) & 255) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// A right text: it is read, and its dump is `want`. Returns 1 when not.
+fn good(id: i64, src: String, want: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root != 0 {
+        if toml_t_same(toml_dump(root), want) == 1 {
+            return 0;
+        }
+    }
+    print(id);
+    1
+}
+
+// A wrong text: it is refused. Returns 1 when not.
+fn bad(id: i64, src: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root == 0 {
+        return 0;
+    }
+    print(id);
+    1
+}
+
+fn part0() -> i64 {
+    let mut n: i64 = 0;
+    n = n + good(1, "a = {}\n", "{a = {}}");
+    n = n + good(2, "a = { }\n", "{a = {}}");
+    n = n + good(3, "a = {b=1}\n", "{a = {b = 1}}");
+    n = n + good(4, "a = {b = 1, c = \"x\"}\n", "{a = {b = 1, c = \"x\"}}");
+    n = n + good(5, "a = {b.c = 1, b.d = 2}\n", "{a = {b = {c = 1, d = 2}}}");
+    n = n + good(6, "a = {b={c=1}}\n", "{a = {b = {c = 1}}}");
+    n = n + good(7, "a = {x = [1,\n2]}\n", "{a = {x = [1, 2]}}");
+    n = n + good(8, "a = {s = \"\"\"x\ny\"\"\"}\n", "{a = {s = \"x\\ny\"}}");
+    n = n + good(9, "a = {\t'b c' = 1\t}\n", "{a = {\"b c\" = 1}}");
+    n = n + good(10, "a = {a = 1, b = 2}\n", "{a = {a = 1, b = 2}}");
+    n = n + bad(11, "a = {b=1,}\n");
+    n = n + bad(12, "a = {,b=1}\n");
+    n = n + bad(13, "a = {b=1,,c=2}\n");
+    n = n + bad(14, "a = {b=1\n}\n");
+    n = n + bad(15, "a = {\nb=1}\n");
+    n = n + bad(16, "a = {b=1,\nc=2}\n");
+    n = n + bad(17, "a = {b=1, b=2}\n");
+    n = n + bad(18, "a = {b.c=1, b={}}\n");
+    n = n + bad(19, "a = {b={}, b.c=1}\n");
+    n = n + bad(20, "a = {b=1 c=2}\n");
+    n
+}
+
+fn part1() -> i64 {
+    let mut n: i64 = 0;
+    n = n + bad(21, "a = {b}\n");
+    n = n + bad(22, "a = {b=1, b.c=2}\n");
+    n = n + bad(23, "a = {b.c=1, b=2}\n");
+    n = n + bad(24, "a = {b=1\n");
+    n = n + bad(25, "a = {b=1,\n");
+    n = n + bad(26, "a = {\n");
+    n = n + bad(27, "a = }\n");
+    n = n + bad(28, "a = {b=1}}\n");
+    n = n + bad(29, "a = {b=}\n");
+    n = n + bad(30, "a = {=1}\n");
+    n = n + bad(31, "a = {b.c=1, b.c=2}\n");
+    n = n + bad(32, "a = {b={c=1}, b.d=2}\n");
+    n = n + bad(33, "a = {b=1 # c\n}\n");
+    n = n + bad(34, "a = {,}\n");
+    n = n + bad(35, "a = { , }\n");
+    n
+}
+
+fn main() -> i64 {
+    let mut n: i64 = 0;
+    n = n + part0();
+    n = n + part1();
+    print(35);
+    print(n);
+    return 0;
+}

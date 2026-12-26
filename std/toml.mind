@@ -1,60 +1,44 @@
-// std/toml.mind -- TOML 1.0 subset parser (task #258, cargo-retirement track).
+// std/toml.mind -- TOML 1.0.0.
 //
-// Parses the subset of TOML 1.0 sufficient to read Mind.toml without the Rust
-// `toml` crate.  Scope (Phase 1):
-//   - Bare keys and quoted strings (basic `"..."` + literal `'...'`)
-//   - Integers (decimal and hex 0x...)
-//   - Booleans (true / false)
-//   - Arrays of strings/ints   (`exclude = ["a", "b"]`)
-//   - Standard tables          (`[package]`, `[build]`)
-//   - Sub-tables via dotted keys (`[mindcraft.format]`)
-//   - Inline tables            (`some = { git = "...", rev = "..." }`)
-//   - Arrays of tables         (`[[dependencies]]`)
-//   - Comments                 (`# ... to end-of-line`)
-//   - Whitespace + newlines
+// toml_parse reads a document and gives its root table, or 0 when TOML forbids
+// the document or a number does not fit; toml_get(0, ...) is 0, so no value of
+// a refused document is ever read. toml_read keeps the answer and the error:
 //
-// Deferred to Phase 2: float, datetime, multi-line strings, octal/binary.
+//   let r: i64 = toml_read(buf, len);
+//   if toml_err_code(r) != 0 { toml_err_line(r), toml_err_col(r), toml_err_reason(r) }
+//   else { toml_root(r) }
 //
-// Value representation -- TomlValue is a heap-record accessed via opaque i64
-// handle.  All recursive TomlValue references stay at the RFC 0005 Option-C
-// (i64-ABI) level.
+// Parts: toml_scan (lines, keys, errors), toml_string, toml_number, toml_date,
+// toml_table (arrays, tables), toml_dump, toml_value (the records).
 //
-// Heap layout of a TomlValue record (13 fields x 8 bytes = 104 bytes):
-//   offset 0   kind      -- 0=Str, 1=Int, 2=Bool, 3=Arr, 4=Tbl
-//   offset 8   s_addr    -- String.addr (kind=0)
-//   offset 16  s_len     -- String.len  (kind=0)
-//   offset 24  s_cap     -- String.cap  (kind=0)
-//   offset 32  ival      -- i64 integer  (kind=1)
-//   offset 40  bval      -- 0 or 1      (kind=2)
-//   offset 48  arr_addr  -- Vec.addr of i64 handles  (kind=3)
-//   offset 56  arr_len   -- Vec.len
-//   offset 64  arr_cap   -- Vec.cap
-//   offset 72  tbl_keys  -- Map.keys_addr (i64 handles to String heap records)
-//   offset 80  tbl_vals  -- Map.vals_addr (i64 handles to TomlValue)
-//   offset 88  tbl_len   -- Map.len
-//   offset 96  tbl_cap   -- Map.cap
+// A value is a record that an i64 handle reaches. Its kind (tv_kind):
+//   0 string    tv_s_addr, tv_s_len
+//   1 integer   tv_ival
+//   2 boolean   tv_bval
+//   3 array     tv_arr_len, tv_arr_get
+//   4 table     toml_get, tv_tbl_get, tv_tbl_len, tv_tbl_keys, tv_tbl_vals
+//   5 float     tv_s_addr/tv_s_len (its text), tv_float_*
+//   6 offset date-time, 7 local date-time, 8 local date, 9 local time
+//               tv_s_addr/tv_s_len (its text), tv_date_*, tv_time_*
+// Read a value with the accessors of its kind: the word accessors of another
+// kind give 0, and the float and date accessors stop the program.
 //
-// A String heap record is 3 x 8 bytes: [addr | len | cap].
+// A float holds what a 64-bit float holds; a larger one and one that would
+// become zero are refused. A byte order mark at the start is skipped. A date
+// may be in year 0000 and a second may be 60, as RFC 3339 writes them.
 
 import std.arena;
-import std.vec;
-import std.map;
 import std.string;
+import std.toml_value;
+import std.toml_scan;
+import std.toml_table;
+import std.toml_number;
+import std.toml_date;
+import std.toml_dump;
 
-// --- TomlValue kind constants ---
-
-// Maximum recursive-descent nesting depth for untrusted input. toml_parse_value /
-// toml_parse_array / toml_parse_inline_table fail closed (return a handle-0 result) once
-// nesting exceeds this cap, bounding native stack growth so a hostile
-// deeply-nested document ([[[[... or {a={a={... ) cannot drive a
-// stack-overflow SIGSEGV. 512 leaves ample native-stack headroom.
-// Named apart from std/json.mind's MAX_DEPTH: the native std seed is one
-// program, where a duplicate const name refuses every read of it.
-const TOML_MAX_DEPTH: i64 = 512
-
-// toml_max_depth -- exported nesting-depth cap enforced by the value parser.
+// The deepest array or table a document may hold.
 pub fn toml_max_depth() -> i64 {
-    TOML_MAX_DEPTH
+    toml_depth_cap()
 }
 
 pub fn tv_kind_str() -> i64 {
@@ -72,8 +56,23 @@ pub fn tv_kind_arr() -> i64 {
 pub fn tv_kind_tbl() -> i64 {
     4
 }
+pub fn tv_kind_float() -> i64 {
+    5
+}
+pub fn tv_kind_datetime() -> i64 {
+    6
+}
+pub fn tv_kind_local_datetime() -> i64 {
+    7
+}
+pub fn tv_kind_local_date() -> i64 {
+    8
+}
+pub fn tv_kind_local_time() -> i64 {
+    9
+}
 
-// --- TomlValue field accessors ---
+// --- the words of a value ---
 
 pub fn tv_kind(h: i64) -> i64 {
     __mind_load_i64(h + 0)
@@ -115,1295 +114,204 @@ pub fn tv_tbl_cap(h: i64) -> i64 {
     __mind_load_i64(h + 96)
 }
 
-// --- TomlValue allocator ---
-
-fn tv_alloc() -> i64 {
-    let h: i64 = __mind_alloc(104);
-    __mind_store_i64(h + 0, 0);
-    __mind_store_i64(h + 8, 0);
-    __mind_store_i64(h + 16, 0);
-    __mind_store_i64(h + 24, 0);
-    __mind_store_i64(h + 32, 0);
-    __mind_store_i64(h + 40, 0);
-    __mind_store_i64(h + 48, 0);
-    __mind_store_i64(h + 56, 0);
-    __mind_store_i64(h + 64, 0);
-    __mind_store_i64(h + 72, 0);
-    __mind_store_i64(h + 80, 0);
-    __mind_store_i64(h + 88, 0);
-    __mind_store_i64(h + 96, 0);
-    h
-}
-
-// --- TomlValue constructors ---
-
-fn tv_make_str(s_addr: i64, s_len: i64, s_cap: i64) -> i64 {
-    let h: i64 = tv_alloc();
-    __mind_store_i64(h + 0, tv_kind_str());
-    __mind_store_i64(h + 8, s_addr);
-    __mind_store_i64(h + 16, s_len);
-    __mind_store_i64(h + 24, s_cap);
-    h
-}
-
-fn tv_make_int(v: i64) -> i64 {
-    let h: i64 = tv_alloc();
-    __mind_store_i64(h + 0, tv_kind_int());
-    __mind_store_i64(h + 32, v);
-    h
-}
-
-fn tv_make_bool(v: i64) -> i64 {
-    let h: i64 = tv_alloc();
-    __mind_store_i64(h + 0, tv_kind_bool());
-    __mind_store_i64(h + 40, v);
-    h
-}
-
-fn tv_make_arr() -> i64 {
-    let h: i64 = tv_alloc();
-    __mind_store_i64(h + 0, tv_kind_arr());
-    h
-}
-
-fn tv_make_tbl() -> i64 {
-    let h: i64 = tv_alloc();
-    __mind_store_i64(h + 0, tv_kind_tbl());
-    h
-}
-
-// --- Byte copy helper ---
-
-fn toml_copy_bytes(src: i64, dst: i64, n: i64) -> i64 {
-    let mut i: i64 = 0;
-    while i < n {
-        __mind_store_i8(dst + i, __mind_load_i8(src + i));
-        i = i + 1;
-    }
-    0
-}
-
-fn toml_copy_i64s(src: i64, dst: i64, n: i64) -> i64 {
-    let mut i: i64 = 0;
-    while i < n {
-        __mind_store_i64(dst + i * 8, __mind_load_i64(src + i * 8));
-        i = i + 1;
-    }
-    0
-}
-
-// --- Array push (in-place mutation on heap record) ---
-
-fn tv_arr_push(h: i64, elem: i64) -> i64 {
-    let old_len: i64 = __mind_load_i64(h + 56);
-    let old_cap: i64 = __mind_load_i64(h + 64);
-    let old_addr: i64 = __mind_load_i64(h + 48);
-    let new_cap: i64 = if old_cap == 0 {
-        4
-    } else {
-        if old_len < old_cap {
-            old_cap
-        } else {
-            old_cap * 2
-        }
-    };
-    let new_addr: i64 = if new_cap == old_cap {
-        old_addr
-    } else {
-        let a: i64 = __mind_alloc(new_cap * 8);
-        let _ = toml_copy_i64s(old_addr, a, old_len);
-        a
-    };
-    __mind_store_i64(new_addr + old_len * 8, elem);
-    __mind_store_i64(h + 48, new_addr);
-    __mind_store_i64(h + 56, old_len + 1);
-    __mind_store_i64(h + 64, new_cap);
-    0
-}
-
 // tv_arr_get -- element at index i. An index below 0 or not below tv_arr_len
 // ends the program (std_bounds_stop).
 pub fn tv_arr_get(h: i64, i: i64) -> i64 {
     __mind_load_i64(__mind_load_i64(h + 48) + std_bounds_index(i, tv_arr_len(h)) * 8)
 }
 
-// --- String heap record operations ---
-
-// toml_str_alloc -- copy `src_len` bytes from `src_addr` into a new String record.
-fn toml_str_alloc(src_addr: i64, src_len: i64) -> i64 {
-    let h: i64 = __mind_alloc(24);
-    let dat: i64 = if src_len == 0 {
-        0
-    } else {
-        let d: i64 = __mind_alloc(src_len);
-        let _ = toml_copy_bytes(src_addr, d, src_len);
-        d
-    };
-    __mind_store_i64(h + 0, dat);
-    __mind_store_i64(h + 8, src_len);
-    __mind_store_i64(h + 16, src_len);
-    h
+// The value of one key of a table, the key taken as it is (dots and all), or 0.
+pub fn tv_tbl_get(h: i64, key_addr: i64, key_len: i64) -> i64 {
+    tv_tbl_get_raw(h, key_addr, key_len)
 }
 
-// toml_str_eq_h -- byte-compare two String heap records.  1 = equal, 0 = not equal.
-fn toml_str_eq_h(a: i64, b: i64) -> i64 {
-    let la: i64 = __mind_load_i64(a + 8);
-    let lb: i64 = __mind_load_i64(b + 8);
-    if la == lb {
-        toml_bytes_eq(__mind_load_i64(a + 0), __mind_load_i64(b + 0), la)
-    } else {
-        0
+// --- floats ---
+
+// 0 finite, 1 infinity, 2 not a number. A value that is no float stops the
+// program, as do all float accessors.
+pub fn tv_float_class(h: i64) -> i64 {
+    if tv_kind(h) != tv_kind_float() {
+        let _ = std_bounds_stop();
     }
+    __mind_load_i64(h + 128)
 }
 
-fn toml_bytes_eq(aa: i64, ba: i64, n: i64) -> i64 {
+// 1 when the float is written with `-`, also for -0.0, -inf and -nan.
+pub fn tv_float_neg(h: i64) -> i64 {
+    let _ = tv_float_class(h);
+    __mind_load_i64(h + 136)
+}
+
+// 1 when tv_float_int + tv_float_frac / tv_float_frac_d is the exact value.
+pub fn tv_float_has_parts(h: i64) -> i64 {
+    let _ = tv_float_class(h);
+    __mind_load_i64(h + 168)
+}
+
+fn toml_part(h: i64, at: i64) -> i64 {
+    if tv_float_has_parts(h) == 0 {
+        let _ = std_bounds_stop();
+    }
+    __mind_load_i64(h + at)
+}
+
+pub fn tv_float_int(h: i64) -> i64 {
+    toml_part(h, 144)
+}
+pub fn tv_float_frac(h: i64) -> i64 {
+    toml_part(h, 152)
+}
+pub fn tv_float_frac_d(h: i64) -> i64 {
+    toml_part(h, 160)
+}
+
+// --- dates and times ---
+
+pub fn tv_date_year(h: i64) -> i64 {
+    toml_date_field(h, 0)
+}
+pub fn tv_date_month(h: i64) -> i64 {
+    toml_date_field(h, 1)
+}
+pub fn tv_date_day(h: i64) -> i64 {
+    toml_date_field(h, 2)
+}
+pub fn tv_time_hour(h: i64) -> i64 {
+    toml_time_field(h, 0)
+}
+pub fn tv_time_minute(h: i64) -> i64 {
+    toml_time_field(h, 1)
+}
+pub fn tv_time_second(h: i64) -> i64 {
+    toml_time_field(h, 2)
+}
+pub fn tv_time_nanos(h: i64) -> i64 {
+    toml_time_nanos_of(h)
+}
+pub fn tv_offset_minutes(h: i64) -> i64 {
+    toml_offset_of(h)
+}
+
+// --- reading ---
+
+// The line (from 1) and the column in bytes (from 1) of the place `pos`.
+fn toml_put_place(r: i64, buf: i64, pos: i64) -> i64 {
+    let mut line: i64 = 1;
+    let mut start: i64 = 0;
     let mut i: i64 = 0;
-    let mut ok: i64 = 1;
-    while i < n {
-        let ba_byte: i64 = __mind_load_i8(ba + i);
-        let aa_byte: i64 = __mind_load_i8(aa + i);
-        if aa_byte == ba_byte {
-            i = i + 1;
-        } else {
-            ok = 0;
-            i = n;
+    while i < pos {
+        if __mind_load_i8(buf + i) == 10 {
+            line = line + 1;
+            start = i + 1;
         }
+        i = i + 1;
     }
-    ok
-}
-
-// --- Table insert/lookup (in-place on heap record) ---
-
-// tv_tbl_set -- insert or update key->val.  Key is a String heap record handle.
-fn tv_tbl_set(h: i64, key_h: i64, val_h: i64) -> i64 {
-    let old_len: i64 = __mind_load_i64(h + 88);
-    let old_cap: i64 = __mind_load_i64(h + 96);
-    let old_keys: i64 = __mind_load_i64(h + 72);
-    let old_vals: i64 = __mind_load_i64(h + 80);
-    // Update in-place if key already present.
-    let mut idx: i64 = 0;
-    let mut updated: i64 = 0;
-    while idx < old_len {
-        let k: i64 = __mind_load_i64(old_keys + idx * 8);
-        if toml_str_eq_h(k, key_h) == 1 {
-            __mind_store_i64(old_vals + idx * 8, val_h);
-            updated = 1;
-            idx = old_len;
-        } else {
-            idx = idx + 1;
-        }
-    }
-    if updated == 0 {
-        // Append new entry.
-        let new_cap: i64 = if old_cap == 0 {
-            4
-        } else {
-            if old_len < old_cap {
-                old_cap
-            } else {
-                old_cap * 2
-            }
-        };
-        let new_keys: i64 = if new_cap == old_cap {
-            old_keys
-        } else {
-            let nk: i64 = __mind_alloc(new_cap * 8);
-            let _ = toml_copy_i64s(old_keys, nk, old_len);
-            nk
-        };
-        let new_vals: i64 = if new_cap == old_cap {
-            old_vals
-        } else {
-            let nv: i64 = __mind_alloc(new_cap * 8);
-            let _ = toml_copy_i64s(old_vals, nv, old_len);
-            nv
-        };
-        __mind_store_i64(new_keys + old_len * 8, key_h);
-        __mind_store_i64(new_vals + old_len * 8, val_h);
-        __mind_store_i64(h + 72, new_keys);
-        __mind_store_i64(h + 80, new_vals);
-        __mind_store_i64(h + 88, old_len + 1);
-        __mind_store_i64(h + 96, new_cap)
-    }
+    __mind_store_i64(r + 16, pos);
+    __mind_store_i64(r + 24, line);
+    __mind_store_i64(r + 32, pos - start + 1);
     0
 }
 
-// tv_tbl_get_raw -- look up a raw byte key (addr+len) in a Table.  Returns handle or 0.
-fn tv_tbl_get_raw(h: i64, key_addr: i64, key_len: i64) -> i64 {
-    let tbl_len: i64 = __mind_load_i64(h + 88);
-    let tbl_keys: i64 = __mind_load_i64(h + 72);
-    let tbl_vals: i64 = __mind_load_i64(h + 80);
-    let mut idx: i64 = 0;
-    let mut found: i64 = 0;
-    while idx < tbl_len {
-        let k: i64 = __mind_load_i64(tbl_keys + idx * 8);
-        let k_len: i64 = __mind_load_i64(k + 8);
-        if k_len == key_len {
-            if toml_bytes_eq(__mind_load_i64(k + 0), key_addr, key_len) == 1 {
-                found = __mind_load_i64(tbl_vals + idx * 8);
-                idx = tbl_len;
-            } else {
-                idx = idx + 1;
-            }
-        } else {
-            idx = idx + 1;
-        }
+// Read `buf_len` bytes into the empty table `root`. Returns the answer record:
+// root or 0, error code, byte position, line, column.
+fn toml_answer(buf: i64, buf_len: i64, root: i64) -> i64 {
+    let t: i64 = toml_reader(buf, buf_len);
+    let r: i64 = toml_zeroed(40);
+    if toml_document(t, root) == 0 {
+        __mind_store_i64(r + 0, root);
+        return r;
     }
-    found
+    __mind_store_i64(r + 8, __mind_load_i64(t + 24));
+    let _ = toml_put_place(r, buf, __mind_load_i64(t + 32));
+    r
 }
 
-// tv_tbl_get_or_make -- look up; if absent, insert a new empty Table.
-fn tv_tbl_get_or_make(h: i64, key_addr: i64, key_len: i64) -> i64 {
-    let existing: i64 = tv_tbl_get_raw(h, key_addr, key_len);
-    if existing == 0 {
-        let sub: i64 = tv_make_tbl();
-        let key_h: i64 = toml_str_alloc(key_addr, key_len);
-        let _ = tv_tbl_set(h, key_h, sub);
-        sub
-    } else {
-        existing
-    }
+// toml_read -- parse a document and keep the answer.
+pub fn toml_read(buf: i64, buf_len: i64) -> i64 {
+    toml_answer(buf, buf_len, tv_make_tbl())
 }
 
-// tv_tbl_get_or_make_h -- look up via String handle; if absent, insert empty Table.
-fn tv_tbl_get_or_make_h(h: i64, key_h: i64) -> i64 {
-    let tbl_len: i64 = __mind_load_i64(h + 88);
-    let tbl_keys: i64 = __mind_load_i64(h + 72);
-    let tbl_vals: i64 = __mind_load_i64(h + 80);
-    let mut idx: i64 = 0;
-    let mut found: i64 = 0;
-    while idx < tbl_len {
-        let k: i64 = __mind_load_i64(tbl_keys + idx * 8);
-        if toml_str_eq_h(k, key_h) == 1 {
-            found = __mind_load_i64(tbl_vals + idx * 8);
-            idx = tbl_len;
-        } else {
-            idx = idx + 1;
-        }
-    }
-    if found == 0 {
-        let sub: i64 = tv_make_tbl();
-        let _ = tv_tbl_set(h, key_h, sub);
-        sub
-    } else {
-        found
-    }
+// The root table, or 0 for a refused document.
+pub fn toml_root(r: i64) -> i64 {
+    __mind_load_i64(r + 0)
 }
-
-// --- Byte classification helpers ---
-
-fn toml_load_byte(buf: i64, i: i64) -> i64 {
-    __mind_load_i8(buf + i)
+// 0 for an accepted document, else the code of toml_reason.
+pub fn toml_err_code(r: i64) -> i64 {
+    __mind_load_i64(r + 8)
 }
-
-fn toml_is_ws(b: i64) -> i64 {
-    if b == 32 {
-        return 1;
-    }
-    if b == 9 {
-        return 1;
-    }
-    0
+// The byte, line and column of the error; 0 for an accepted document.
+pub fn toml_err_pos(r: i64) -> i64 {
+    __mind_load_i64(r + 16)
 }
-
-fn toml_is_newline(b: i64) -> i64 {
-    if b == 10 {
-        return 1;
-    }
-    if b == 13 {
-        return 1;
-    }
-    0
+pub fn toml_err_line(r: i64) -> i64 {
+    __mind_load_i64(r + 24)
 }
-
-fn toml_is_digit(b: i64) -> i64 {
-    if b >= 48 {
-        if b <= 57 {
-            return 1;
-        }
-    }
-    0
+pub fn toml_err_col(r: i64) -> i64 {
+    __mind_load_i64(r + 32)
 }
-
-fn toml_is_hex_digit(b: i64) -> i64 {
-    if toml_is_digit(b) == 1 {
-        return 1;
-    }
-    if b >= 65 {
-        if b <= 70 {
-            return 1;
-        }
-    }
-    if b >= 97 {
-        if b <= 102 {
-            return 1;
-        }
-    }
-    0
+// Why, as a text record: address, length, capacity.
+pub fn toml_err_reason(r: i64) -> i64 {
+    let why: String = toml_reason(toml_err_code(r));
+    toml_str_alloc(string_addr(why), string_len(why))
 }
-
-fn toml_is_bare_key_char(b: i64) -> i64 {
-    if b >= 97 {
-        if b <= 122 {
-            return 1;
-        }
-    }
-    if b >= 65 {
-        if b <= 90 {
-            return 1;
-        }
-    }
-    if b >= 48 {
-        if b <= 57 {
-            return 1;
-        }
-    }
-    if b == 45 {
-        return 1;
-    }
-    if b == 95 {
-        return 1;
-    }
-    0
-}
-
-fn toml_hex_val(b: i64) -> i64 {
-    if b >= 48 {
-        if b <= 57 {
-            return b - 48;
-        }
-    }
-    if b >= 65 {
-        if b <= 70 {
-            return b - 55;
-        }
-    }
-    if b >= 97 {
-        if b <= 102 {
-            return b - 87;
-        }
-    }
-    0
-}
-
-// --- Skip helpers ---
-
-fn toml_skip_ws(buf: i64, i: i64, len: i64) -> i64 {
-    let mut pos: i64 = i;
-    let mut running: i64 = 1;
-    while running == 1 {
-        if pos >= len {
-            running = 0;
-        } else {
-            if toml_is_ws(toml_load_byte(buf, pos)) == 1 {
-                pos = pos + 1;
-            } else {
-                running = 0;
-            }
-        }
-    }
-    pos
-}
-
-fn toml_skip_comment(buf: i64, i: i64, len: i64) -> i64 {
-    let mut pos: i64 = i;
-    let mut running: i64 = 1;
-    while running == 1 {
-        if pos >= len {
-            running = 0;
-        } else {
-            if toml_is_newline(toml_load_byte(buf, pos)) == 1 {
-                pos = pos + 1;
-                running = 0;
-            } else {
-                pos = pos + 1;
-            }
-        }
-    }
-    pos
-}
-
-fn toml_skip_to_eol(buf: i64, i: i64, len: i64) -> i64 {
-    let mut pos: i64 = i;
-    let mut running: i64 = 1;
-    while running == 1 {
-        if pos >= len {
-            running = 0;
-        } else {
-            if toml_is_newline(toml_load_byte(buf, pos)) == 1 {
-                running = 0;
-            } else {
-                pos = pos + 1;
-            }
-        }
-    }
-    pos
-}
-
-fn toml_skip_ws_nl(buf: i64, i: i64, len: i64) -> i64 {
-    let mut pos: i64 = i;
-    let mut running: i64 = 1;
-    while running == 1 {
-        if pos >= len {
-            running = 0;
-        } else {
-            let b: i64 = toml_load_byte(buf, pos);
-            if toml_is_ws(b) == 1 {
-                pos = pos + 1;
-            } else {
-                if toml_is_newline(b) == 1 {
-                    pos = pos + 1;
-                } else {
-                    if b == 35 {
-                        pos = toml_skip_comment(buf, pos + 1, len);
-                    } else {
-                        running = 0;
-                    }
-                }
-            }
-        }
-    }
-    pos
-}
-
-// --- String builder ---
-
-// toml_sb_new -- allocate a 3-field string builder record [dat_addr, len, cap].
-fn toml_sb_new() -> i64 {
-    let h: i64 = __mind_alloc(24);
-    __mind_store_i64(h + 0, 0);
-    __mind_store_i64(h + 8, 0);
-    __mind_store_i64(h + 16, 0);
-    h
-}
-
-fn toml_sb_push(h: i64, b: i64) -> i64 {
-    let old_len: i64 = __mind_load_i64(h + 8);
-    let old_cap: i64 = __mind_load_i64(h + 16);
-    let old_dat: i64 = __mind_load_i64(h + 0);
-    let new_cap: i64 = if old_cap == 0 {
-        16
-    } else {
-        if old_len < old_cap {
-            old_cap
-        } else {
-            old_cap * 2
-        }
-    };
-    let new_dat: i64 = if new_cap == old_cap {
-        old_dat
-    } else {
-        let d: i64 = __mind_alloc(new_cap);
-        let _ = toml_copy_bytes(old_dat, d, old_len);
-        d
-    };
-    __mind_store_i8(new_dat + old_len, b);
-    __mind_store_i64(h + 0, new_dat);
-    __mind_store_i64(h + 8, old_len + 1);
-    __mind_store_i64(h + 16, new_cap);
-    0
-}
-
-// --- String parsing ---
-
-// toml_parse_basic_string -- parse from position `i` (after opening `"`).
-// Returns Vec [pos_after_close_quote, sb_handle].
-fn toml_parse_basic_string(buf: i64, i: i64, len: i64) -> Vec {
-    let sb: i64 = toml_sb_new();
-    let mut pos: i64 = i;
-    let mut done: i64 = 0;
-    let mut closed: i64 = 0;
-    while done == 0 {
-        if pos >= len {
-            done = 1;
-        } else {
-            let b: i64 = toml_load_byte(buf, pos);
-            if b == 34 {
-                pos = pos + 1;
-                done = 1;
-                closed = 1;
-            } else {
-                if b == 92 {
-                    pos = pos + 1;
-                    if pos < len {
-                        let e: i64 = toml_load_byte(buf, pos);
-                        if e == 110 {
-                            let _ = toml_sb_push(sb, 10);
-                            pos = pos + 1;
-                        } else {
-                            if e == 116 {
-                                let _ = toml_sb_push(sb, 9);
-                                pos = pos + 1;
-                            } else {
-                                if e == 114 {
-                                    let _ = toml_sb_push(sb, 13);
-                                    pos = pos + 1;
-                                } else {
-                                    if e == 92 {
-                                        let _ = toml_sb_push(sb, 92);
-                                        pos = pos + 1;
-                                    } else {
-                                        if e == 34 {
-                                            let _ = toml_sb_push(sb, 34);
-                                            pos = pos + 1;
-                                        } else {
-                                            let _ = toml_sb_push(sb, e);
-                                            pos = pos + 1;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    let _ = toml_sb_push(sb, b);
-                    pos = pos + 1;
-                }
-            }
-        }
-    }
-    // Unterminated: hit EOF before the closing `"`. Signal failure with a -1
-    // position (a valid string always advances past its close quote).
-    if closed == 0 {
-        pos = 0 - 1;
-    }
-    let r: Vec = vec_new();
-    let r1: Vec = vec_push(r, pos);
-    vec_push(r1, sb)
-}
-
-// toml_parse_literal_string -- from `i` (after opening `'`).
-// Returns Vec [pos_after_close, sb_handle].
-fn toml_parse_literal_string(buf: i64, i: i64, len: i64) -> Vec {
-    let sb: i64 = toml_sb_new();
-    let mut pos: i64 = i;
-    let mut done: i64 = 0;
-    let mut closed: i64 = 0;
-    while done == 0 {
-        if pos >= len {
-            done = 1;
-        } else {
-            let b: i64 = toml_load_byte(buf, pos);
-            if b == 39 {
-                pos = pos + 1;
-                done = 1;
-                closed = 1;
-            } else {
-                let _ = toml_sb_push(sb, b);
-                pos = pos + 1;
-            }
-        }
-    }
-    // Unterminated: hit EOF before the closing `'`.
-    if closed == 0 {
-        pos = 0 - 1;
-    }
-    let r: Vec = vec_new();
-    let r1: Vec = vec_push(r, pos);
-    vec_push(r1, sb)
-}
-
-// --- Integer parsing ---
-
-// toml_parse_integer -- decimal or 0x hex (with optional _ separators and leading -).
-// Returns Vec [pos_after, value].
-fn toml_parse_integer(buf: i64, i: i64, len: i64) -> Vec {
-    let mut pos: i64 = i;
-    let negative: i64 = if pos < len {
-        if toml_load_byte(buf, pos) == 45 {
-            pos = pos + 1;
-            1
-        } else {
-            0
-        }
-    } else {
-        0
-    };
-    let is_hex: i64 = if pos + 1 < len {
-        if toml_load_byte(buf, pos) == 48 {
-            if toml_load_byte(buf, pos + 1) == 120 {
-                pos = pos + 2;
-                1
-            } else {
-                0
-            }
-        } else {
-            0
-        }
-    } else {
-        0
-    };
-    let mut acc: i64 = 0;
-    let mut running: i64 = 1;
-    if is_hex == 1 {
-        while running == 1 {
-            if pos >= len {
-                running = 0;
-            } else {
-                let b: i64 = toml_load_byte(buf, pos);
-                if toml_is_hex_digit(b) == 1 {
-                    acc = acc * 16 + toml_hex_val(b);
-                    pos = pos + 1;
-                } else {
-                    if b == 95 {
-                        pos = pos + 1;
-                    } else {
-                        running = 0;
-                    }
-                }
-            }
-        }
-    } else {
-        while running == 1 {
-            if pos >= len {
-                running = 0;
-            } else {
-                let b: i64 = toml_load_byte(buf, pos);
-                if toml_is_digit(b) == 1 {
-                    acc = acc * 10 + (b - 48);
-                    pos = pos + 1;
-                } else {
-                    if b == 95 {
-                        pos = pos + 1;
-                    } else {
-                        running = 0;
-                    }
-                }
-            }
-        }
-    }
-    let val: i64 = if negative == 1 {
-        0 - acc
-    } else {
-        acc
-    };
-    let r: Vec = vec_new();
-    let r1: Vec = vec_push(r, pos);
-    vec_push(r1, val)
-}
-
-// --- Key parsing ---
-
-// toml_parse_key_segment -- one bare or quoted key segment.
-// Returns Vec [pos_after, str_handle].
-fn toml_parse_key_segment(buf: i64, i: i64, len: i64) -> Vec {
-    let b: i64 = toml_load_byte(buf, i);
-    if b == 34 {
-        let r: Vec = toml_parse_basic_string(buf, i + 1, len);
-        let pos: i64 = vec_get(r, 0);
-        let sb: i64 = vec_get(r, 1);
-        let str_h: i64 = toml_str_alloc(__mind_load_i64(sb + 0), __mind_load_i64(sb + 8));
-        let out: Vec = vec_new();
-        let out1: Vec = vec_push(out, pos);
-        vec_push(out1, str_h)
-    } else {
-        if b == 39 {
-            let r: Vec = toml_parse_literal_string(buf, i + 1, len);
-            let pos: i64 = vec_get(r, 0);
-            let sb: i64 = vec_get(r, 1);
-            let str_h: i64 = toml_str_alloc(__mind_load_i64(sb + 0), __mind_load_i64(sb + 8));
-            let out: Vec = vec_new();
-            let out1: Vec = vec_push(out, pos);
-            vec_push(out1, str_h)
-        } else {
-            // Bare key: [a-zA-Z0-9_-]+
-            let lo: i64 = i;
-            let mut pos: i64 = i;
-            let mut running: i64 = 1;
-            while running == 1 {
-                if pos >= len {
-                    running = 0;
-                } else {
-                    if toml_is_bare_key_char(toml_load_byte(buf, pos)) == 1 {
-                        pos = pos + 1;
-                    } else {
-                        running = 0;
-                    }
-                }
-            }
-            let str_h: i64 = toml_str_alloc(buf + lo, pos - lo);
-            let out: Vec = vec_new();
-            let out1: Vec = vec_push(out, pos);
-            vec_push(out1, str_h)
-        }
-    }
-}
-
-// toml_parse_dotted_key -- parse `a.b.c = ...` style key.
-// Navigates/creates sub-tables in `tbl` for all but the last segment.
-// Returns Vec [pos_after_key, target_tbl_h, last_key_str_h].
-fn toml_parse_dotted_key(buf: i64, i: i64, len: i64, tbl: i64) -> Vec {
-    let r0: Vec = toml_parse_key_segment(buf, i, len);
-    let pos0: i64 = vec_get(r0, 0);
-    let k0: i64 = vec_get(r0, 1);
-    let pos1: i64 = toml_skip_ws(buf, pos0, len);
-    if pos1 < len {
-        if toml_load_byte(buf, pos1) == 46 {
-            let sub: i64 = tv_tbl_get_or_make_h(tbl, k0);
-            return toml_parse_dotted_key(buf, pos1 + 1, len, sub);
-        }
-    }
-    let out: Vec = vec_new();
-    let out1: Vec = vec_push(out, pos1);
-    let out2: Vec = vec_push(out1, tbl);
-    vec_push(out2, k0)
-}
-
-// --- Value parsing ---
-
-// toml_parse_value -- parse a single TOML value at position `i`.
-// Returns Vec [pos_after, tv_handle] (handle = 0 means parse failed / unknown).
-fn toml_parse_value(buf: i64, i: i64, len: i64, depth: i64) -> Vec {
-    let pos: i64 = toml_skip_ws(buf, i, len);
-    // Depth guard: fail closed on over-nested untrusted input (no SIGSEGV).
-    if depth > TOML_MAX_DEPTH {
-        let d: Vec = vec_new();
-        let d1: Vec = vec_push(d, pos);
-        return vec_push(d1, 0);
-    }
-    if pos >= len {
-        let r: Vec = vec_new();
-        let r1: Vec = vec_push(r, pos);
-        return vec_push(r1, 0);
-    }
-    let b: i64 = toml_load_byte(buf, pos);
-    if b == 34 {
-        let r: Vec = toml_parse_basic_string(buf, pos + 1, len);
-        let p2: i64 = vec_get(r, 0);
-        let sb: i64 = vec_get(r, 1);
-        // Unterminated string (p2 < 0): parse failure (handle = 0).
-        if p2 < 0 {
-            let e: Vec = vec_new();
-            let e1: Vec = vec_push(e, pos);
-            return vec_push(e1, 0);
-        }
-        let tv: i64 = tv_make_str(__mind_load_i64(sb + 0), __mind_load_i64(sb + 8), __mind_load_i64(sb + 16));
-        let out: Vec = vec_new();
-        let out1: Vec = vec_push(out, p2);
-        return vec_push(out1, tv);
-    }
-    if b == 39 {
-        let r: Vec = toml_parse_literal_string(buf, pos + 1, len);
-        let p2: i64 = vec_get(r, 0);
-        let sb: i64 = vec_get(r, 1);
-        if p2 < 0 {
-            let e: Vec = vec_new();
-            let e1: Vec = vec_push(e, pos);
-            return vec_push(e1, 0);
-        }
-        let tv: i64 = tv_make_str(__mind_load_i64(sb + 0), __mind_load_i64(sb + 8), __mind_load_i64(sb + 16));
-        let out: Vec = vec_new();
-        let out1: Vec = vec_push(out, p2);
-        return vec_push(out1, tv);
-    }
-    if b == 91 {
-        return toml_parse_array(buf, pos + 1, len, depth);
-    }
-    if b == 123 {
-        return toml_parse_inline_table(buf, pos + 1, len, depth);
-    }
-    // true
-    if b == 116 {
-        if pos + 3 < len {
-            if toml_load_byte(buf, pos + 1) == 114 {
-                if toml_load_byte(buf, pos + 2) == 117 {
-                    if toml_load_byte(buf, pos + 3) == 101 {
-                        let tv: i64 = tv_make_bool(1);
-                        let out: Vec = vec_new();
-                        let out1: Vec = vec_push(out, pos + 4);
-                        return vec_push(out1, tv);
-                    }
-                }
-            }
-        }
-    }
-    // false
-    if b == 102 {
-        if pos + 4 < len {
-            if toml_load_byte(buf, pos + 1) == 97 {
-                if toml_load_byte(buf, pos + 2) == 108 {
-                    if toml_load_byte(buf, pos + 3) == 115 {
-                        if toml_load_byte(buf, pos + 4) == 101 {
-                            let tv: i64 = tv_make_bool(0);
-                            let out: Vec = vec_new();
-                            let out1: Vec = vec_push(out, pos + 5);
-                            return vec_push(out1, tv);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    // integer (decimal starts with 0-9, or negative -)
-    if toml_is_digit(b) == 1 {
-        let r: Vec = toml_parse_integer(buf, pos, len);
-        let p2: i64 = vec_get(r, 0);
-        let ival: i64 = vec_get(r, 1);
-        let tv: i64 = tv_make_int(ival);
-        let out: Vec = vec_new();
-        let out1: Vec = vec_push(out, p2);
-        return vec_push(out1, tv);
-    }
-    if b == 45 {
-        // Could be negative integer.  Peek next byte.
-        if pos + 1 < len {
-            if toml_is_digit(toml_load_byte(buf, pos + 1)) == 1 {
-                let r: Vec = toml_parse_integer(buf, pos, len);
-                let p2: i64 = vec_get(r, 0);
-                let ival: i64 = vec_get(r, 1);
-                let tv: i64 = tv_make_int(ival);
-                let out: Vec = vec_new();
-                let out1: Vec = vec_push(out, p2);
-                return vec_push(out1, tv);
-            }
-        }
-    }
-    // Unknown value -- skip to end of line.
-    let out: Vec = vec_new();
-    let out1: Vec = vec_push(out, toml_skip_to_eol(buf, pos, len));
-    vec_push(out1, 0)
-}
-
-// toml_parse_array -- parse elements from `i` (after `[`).
-fn toml_parse_array(buf: i64, i: i64, len: i64, depth: i64) -> Vec {
-    let arr: i64 = tv_make_arr();
-    let mut pos: i64 = toml_skip_ws_nl(buf, i, len);
-    let mut done: i64 = 0;
-    while done == 0 {
-        if pos >= len {
-            done = 1;
-        } else {
-            let b: i64 = toml_load_byte(buf, pos);
-            if b == 93 {
-                pos = pos + 1;
-                done = 1;
-            } else {
-                if b == 44 {
-                    pos = toml_skip_ws_nl(buf, pos + 1, len);
-                } else {
-                    let r: Vec = toml_parse_value(buf, pos, len, depth + 1);
-                    let p2: i64 = vec_get(r, 0);
-                    let tv: i64 = vec_get(r, 1);
-                    if tv == 0 {
-                        done = 1;
-                    } else {
-                        let _ = tv_arr_push(arr, tv);
-                        pos = toml_skip_ws_nl(buf, p2, len);
-                    }
-                }
-            }
-        }
-    }
-    let out: Vec = vec_new();
-    let out1: Vec = vec_push(out, pos);
-    vec_push(out1, arr)
-}
-
-// toml_parse_inline_table -- parse entries from `i` (after `{`).
-fn toml_parse_inline_table(buf: i64, i: i64, len: i64, depth: i64) -> Vec {
-    let tbl: i64 = tv_make_tbl();
-    let mut pos: i64 = toml_skip_ws(buf, i, len);
-    let mut done: i64 = 0;
-    while done == 0 {
-        if pos >= len {
-            done = 1;
-        } else {
-            let b: i64 = toml_load_byte(buf, pos);
-            if b == 125 {
-                pos = pos + 1;
-                done = 1;
-            } else {
-                if b == 44 {
-                    pos = toml_skip_ws(buf, pos + 1, len);
-                } else {
-                    let kr: Vec = toml_parse_key_segment(buf, pos, len);
-                    let kp: i64 = vec_get(kr, 0);
-                    let kh: i64 = vec_get(kr, 1);
-                    let ep: i64 = toml_skip_ws(buf, kp, len);
-                    let vstart: i64 = if ep < len {
-                        if toml_load_byte(buf, ep) == 61 {
-                            ep + 1
-                        } else {
-                            ep
-                        }
-                    } else {
-                        ep
-                    };
-                    let vr: Vec = toml_parse_value(buf, vstart, len, depth + 1);
-                    let vp: i64 = vec_get(vr, 0);
-                    let vh: i64 = vec_get(vr, 1);
-                    if vh == 0 {
-                        done = 1;
-                    } else {
-                        let _ = tv_tbl_set(tbl, kh, vh);
-                        pos = toml_skip_ws(buf, vp, len);
-                    }
-                }
-            }
-        }
-    }
-    let out: Vec = vec_new();
-    let out1: Vec = vec_push(out, pos);
-    vec_push(out1, tbl)
-}
-
-// --- Section header parsing ---
-
-// toml_find_close_bracket -- scan forward for `]`, return its offset.
-fn toml_find_close_bracket(buf: i64, i: i64, len: i64) -> i64 {
-    let mut pos: i64 = i;
-    let mut running: i64 = 1;
-    while running == 1 {
-        if pos >= len {
-            running = 0;
-        } else {
-            if toml_load_byte(buf, pos) == 93 {
-                running = 0;
-            } else {
-                pos = pos + 1;
-            }
-        }
-    }
-    pos
-}
-
-// toml_navigate_path_str -- walk "a.b.c" in `root`, creating sub-tables as needed.
-// Returns the innermost table handle.
-fn toml_navigate_path_str(root: i64, buf: i64, start: i64, end: i64) -> i64 {
-    let mut cur: i64 = root;
-    let mut seg_lo: i64 = start;
-    let mut pos: i64 = start;
-    let mut running: i64 = 1;
-    while running == 1 {
-        if pos > end {
-            running = 0;
-        } else {
-            let is_dot: i64 = if pos == end {
-                1
-            } else {
-                if toml_load_byte(buf, pos) == 46 {
-                    1
-                } else {
-                    0
-                }
-            };
-            if is_dot == 1 {
-                let seg_len: i64 = pos - seg_lo;
-                cur = tv_tbl_get_or_make(cur, buf + seg_lo, seg_len);
-                seg_lo = pos + 1;
-            }
-            pos = pos + 1;
-        }
-    }
-    cur
-}
-
-// toml_navigate_section_parent -- navigate to parent table of last segment.
-// Returns Vec [parent_tbl, seg_addr, seg_len].
-fn toml_navigate_section_parent(root: i64, buf: i64, start: i64, end: i64) -> Vec {
-    // Find the last '.' in [start, end).
-    let mut last_dot: i64 = 0 - 1;
-    let mut pos: i64 = start;
-    while pos < end {
-        if toml_load_byte(buf, pos) == 46 {
-            last_dot = pos;
-        }
-        pos = pos + 1;
-    }
-    if last_dot < 0 {
-        let out: Vec = vec_new();
-        let out1: Vec = vec_push(out, root);
-        let out2: Vec = vec_push(out1, buf + start);
-        vec_push(out2, end - start)
-    } else {
-        let parent: i64 = toml_navigate_path_str(root, buf, start, last_dot);
-        let out: Vec = vec_new();
-        let out1: Vec = vec_push(out, parent);
-        let out2: Vec = vec_push(out1, buf + last_dot + 1);
-        vec_push(out2, end - last_dot - 1)
-    }
-}
-
-// toml_parse_section_header -- called with `i` pointing past the first `[`.
-// Returns Vec [pos_after_line, current_table_handle].
-fn toml_parse_section_header(buf: i64, i: i64, len: i64, root: i64) -> Vec {
-    // Detect `[[` (array-of-tables) vs `[` (plain table).
-    let is_aot: i64 = if i < len {
-        if toml_load_byte(buf, i) == 91 {
-            1
-        } else {
-            0
-        }
-    } else {
-        0
-    };
-    let path_start: i64 = if is_aot == 1 {
-        i + 1
-    } else {
-        i
-    };
-    // Find closing `]`.
-    let path_end: i64 = toml_find_close_bracket(buf, path_start, len);
-    // Advance past `]` (and `]]` for aot).
-    let after_close: i64 = if is_aot == 1 {
-        if path_end + 1 < len {
-            if toml_load_byte(buf, path_end + 1) == 93 {
-                path_end + 2
-            } else {
-                path_end + 1
-            }
-        } else {
-            path_end + 1
-        }
-    } else {
-        path_end + 1
-    };
-    let pos_after_line: i64 = toml_skip_to_eol(buf, after_close, len);
-    let cur_tbl: i64 = if is_aot == 1 {
-        // Navigate to parent, get-or-make the array, append new table.
-        let pv: Vec = toml_navigate_section_parent(root, buf, path_start, path_end);
-        let parent: i64 = vec_get(pv, 0);
-        let k_addr: i64 = vec_get(pv, 1);
-        let k_len: i64 = vec_get(pv, 2);
-        let existing: i64 = tv_tbl_get_raw(parent, k_addr, k_len);
-        let arr_tv: i64 = if existing == 0 {
-            let a: i64 = tv_make_arr();
-            let kh: i64 = toml_str_alloc(k_addr, k_len);
-            let _ = tv_tbl_set(parent, kh, a);
-            a
-        } else {
-            existing
-        };
-        let new_tbl: i64 = tv_make_tbl();
-        let _ = tv_arr_push(arr_tv, new_tbl);
-        new_tbl
-    } else {
-        toml_navigate_path_str(root, buf, path_start, path_end)
-    };
-    let out: Vec = vec_new();
-    let out1: Vec = vec_push(out, pos_after_line);
-    vec_push(out1, cur_tbl)
-}
-
-// --- Key=value line parsing ---
-
-fn toml_parse_keyval(buf: i64, i: i64, len: i64, tbl: i64) -> i64 {
-    let kr: Vec = toml_parse_dotted_key(buf, i, len, tbl);
-    let kp: i64 = vec_get(kr, 0);
-    let target: i64 = vec_get(kr, 1);
-    let kh: i64 = vec_get(kr, 2);
-    let ep: i64 = toml_skip_ws(buf, kp, len);
-    let vstart: i64 = if ep < len {
-        if toml_load_byte(buf, ep) == 61 {
-            ep + 1
-        } else {
-            ep
-        }
-    } else {
-        ep
-    };
-    let vr: Vec = toml_parse_value(buf, vstart, len, 0);
-    let vp: i64 = vec_get(vr, 0);
-    let vh: i64 = vec_get(vr, 1);
-    if vh == 0 {
-        toml_skip_to_eol(buf, vp, len)
-    } else {
-        let _ = tv_tbl_set(target, kh, vh);
-        toml_skip_to_eol(buf, vp, len)
-    }
-}
-
-// --- Public API ---
 
 // toml_parse -- parse a TOML 1.0 document.
 // `buf` is the i64 base address of UTF-8 bytes; `buf_len` is the byte count.
-// Returns the i64 handle of the root Table TomlValue.
+// Returns the i64 handle of the root table, or 0 when the document is refused.
 pub fn toml_parse(buf: i64, buf_len: i64) -> i64 {
-    let root: i64 = tv_make_tbl();
-    let mut pos: i64 = toml_skip_ws_nl(buf, 0, buf_len);
-    let mut cur: i64 = root;
-    while pos < buf_len {
-        let b: i64 = toml_load_byte(buf, pos);
-        if b == 35 {
-            pos = toml_skip_comment(buf, pos + 1, buf_len);
-            pos = toml_skip_ws_nl(buf, pos, buf_len);
-        } else {
-            if b == 91 {
-                let hr: Vec = toml_parse_section_header(buf, pos + 1, buf_len, root);
-                let np: i64 = vec_get(hr, 0);
-                let new_tbl: i64 = vec_get(hr, 1);
-                cur = new_tbl;
-                pos = toml_skip_ws_nl(buf, np, buf_len);
-            } else {
-                if toml_is_ws(b) == 1 {
-                    pos = toml_skip_ws(buf, pos, buf_len);
-                } else {
-                    if toml_is_newline(b) == 1 {
-                        pos = pos + 1;
-                    } else {
-                        let np: i64 = toml_parse_keyval(buf, pos, buf_len, cur);
-                        pos = toml_skip_ws_nl(buf, np, buf_len);
-                    }
-                }
-            }
-        }
-    }
-    root
+    let r: i64 = toml_answer(buf, buf_len, tv_make_tbl());
+    toml_root(r)
 }
 
 // toml_get -- dotted-path lookup.
 // `path_buf` is i64 address of UTF-8 path bytes; `path_len` is byte count.
-// Returns TomlValue handle or 0 if not found.
+// Returns TomlValue handle or 0 if not found. A key that holds a dot is not
+// reached by a path: use tv_tbl_get.
 pub fn toml_get(tv: i64, path_buf: i64, path_len: i64) -> i64 {
     if path_len == 0 {
         return tv;
     }
     let mut cur: i64 = tv;
-    let mut seg_lo: i64 = 0;
+    let mut lo: i64 = 0;
     let mut pos: i64 = 0;
-    let mut running: i64 = 1;
-    while running == 1 {
-        if pos >= path_len {
-            // Last segment -- look it up.
-            let seg_len: i64 = path_len - seg_lo;
-            cur = tv_tbl_get_raw(cur, path_buf + seg_lo, seg_len);
-            running = 0;
-        } else {
-            if toml_load_byte(path_buf, pos) == 46 {
-                let seg_len: i64 = pos - seg_lo;
-                let child: i64 = tv_tbl_get_raw(cur, path_buf + seg_lo, seg_len);
-                if child == 0 {
-                    cur = 0;
-                    running = 0;
-                } else {
-                    cur = child;
-                    seg_lo = pos + 1;
-                    pos = pos + 1;
-                }
-            } else {
-                pos = pos + 1;
-            }
+    while pos <= path_len && cur != 0 {
+        if pos == path_len || (__mind_load_i8(path_buf + pos) & 255) == 46 {
+            cur = tv_tbl_get_raw(cur, path_buf + lo, pos - lo);
+            lo = pos + 1;
         }
+        pos = pos + 1;
     }
     cur
 }
 
-// toml_dump -- serialise a TomlValue to canonical TOML text.
-// Returns a String heap record handle (3xi64: dat_addr/len/cap).
-// Round-trip contract: toml_parse(toml_dump(v)) equals v semantically.
+// --- writing ---
+
+// toml_dump -- the value form of a value (a table as `{...}`), as a text
+// record: address, length, capacity. Every TOML 1.0 reader takes `x = <text>`
+// and gets the same value. A handle of 0 stops the program.
 pub fn toml_dump(tv: i64) -> i64 {
+    if tv == 0 {
+        let _ = std_bounds_stop();
+    }
     let sb: i64 = toml_sb_new();
     let _ = toml_dump_value(sb, tv);
     sb
 }
 
-fn toml_dump_value(sb: i64, tv: i64) -> i64 {
-    let k: i64 = tv_kind(tv);
-    if k == tv_kind_str() {
-        let _ = toml_sb_push(sb, 34);
-        let _ = toml_dump_escaped(sb, tv_s_addr(tv), tv_s_len(tv));
-        let _ = toml_sb_push(sb, 34);
-    } else {
-        if k == tv_kind_int() {
-            let _ = toml_dump_i64_digits(sb, tv_ival(tv));
-        } else {
-            if k == tv_kind_bool() {
-                if tv_bval(tv) == 1 {
-                    let _ = toml_sb_push(sb, 116);
-                    let _ = toml_sb_push(sb, 114);
-                    let _ = toml_sb_push(sb, 117);
-                    let _ = toml_sb_push(sb, 101);
-                } else {
-                    let _ = toml_sb_push(sb, 102);
-                    let _ = toml_sb_push(sb, 97);
-                    let _ = toml_sb_push(sb, 108);
-                    let _ = toml_sb_push(sb, 115);
-                    let _ = toml_sb_push(sb, 101);
-                }
-            } else {
-                if k == tv_kind_arr() {
-                    let _ = toml_sb_push(sb, 91);
-                    let alen: i64 = tv_arr_len(tv);
-                    let mut ai: i64 = 0;
-                    while ai < alen {
-                        if ai > 0 {
-                            let _ = toml_sb_push(sb, 44);
-                            let _ = toml_sb_push(sb, 32);
-                        }
-                        let _ = toml_dump_value(sb, tv_arr_get(tv, ai));
-                        ai = ai + 1;
-                    }
-                    let _ = toml_sb_push(sb, 93);
-                } else {
-                    // Table -- inline brace form.
-                    let _ = toml_sb_push(sb, 123);
-                    let tlen: i64 = tv_tbl_len(tv);
-                    let tkeys: i64 = tv_tbl_keys(tv);
-                    let tvals: i64 = tv_tbl_vals(tv);
-                    let mut ti: i64 = 0;
-                    while ti < tlen {
-                        if ti > 0 {
-                            let _ = toml_sb_push(sb, 44);
-                            let _ = toml_sb_push(sb, 32);
-                        }
-                        let kh: i64 = __mind_load_i64(tkeys + ti * 8);
-                        let vh: i64 = __mind_load_i64(tvals + ti * 8);
-                        let _ = toml_dump_escaped(sb, __mind_load_i64(kh + 0), __mind_load_i64(kh + 8));
-                        let _ = toml_sb_push(sb, 32);
-                        let _ = toml_sb_push(sb, 61);
-                        let _ = toml_sb_push(sb, 32);
-                        let _ = toml_dump_value(sb, vh);
-                        ti = ti + 1;
-                    }
-                    let _ = toml_sb_push(sb, 125);
-                }
-            }
-        }
+// toml_dump_doc -- a table as a document, one `key = value` line for each
+// entry: toml_parse reads it back to the same table. Any other value stops the
+// program.
+pub fn toml_dump_doc(tv: i64) -> i64 {
+    if tv == 0 || tv_kind(tv) != tv_kind_tbl() {
+        let _ = std_bounds_stop();
     }
-    0
-}
-
-fn toml_dump_escaped(sb: i64, addr: i64, slen: i64) -> i64 {
+    let sb: i64 = toml_sb_new();
+    let n: i64 = tv_tbl_len(tv);
     let mut i: i64 = 0;
-    while i < slen {
-        let b: i64 = toml_load_byte(addr, i);
-        if b == 34 {
-            let _ = toml_sb_push(sb, 92);
-            let _ = toml_sb_push(sb, 34);
-        } else {
-            if b == 92 {
-                let _ = toml_sb_push(sb, 92);
-                let _ = toml_sb_push(sb, 92);
-            } else {
-                if b == 10 {
-                    let _ = toml_sb_push(sb, 92);
-                    let _ = toml_sb_push(sb, 110);
-                } else {
-                    let _ = toml_sb_push(sb, b);
-                }
-            }
-        }
+    while i < n {
+        let _ = toml_dump_entry(sb, tv, i);
+        let _ = toml_sb_push(sb, 10);
         i = i + 1;
     }
-    0
-}
-
-fn toml_dump_i64_digits(sb: i64, v: i64) -> i64 {
-    if v == 0 {
-        return toml_sb_push(sb, 48);
-    }
-    if v < 0 {
-        let _ = toml_sb_push(sb, 45);
-        toml_dump_u64_digits(sb, 0 - v)
-    } else {
-        toml_dump_u64_digits(sb, v)
-    }
-}
-
-fn toml_dump_u64_digits(sb: i64, v: i64) -> i64 {
-    if v == 0 {
-        return 0;
-    }
-    let _ = toml_dump_u64_digits(sb, v / 10);
-    toml_sb_push(sb, 48 + (v - (v / 10) * 10))
+    sb
 }

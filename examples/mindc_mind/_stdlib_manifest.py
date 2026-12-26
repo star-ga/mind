@@ -37,7 +37,7 @@ STD_DIR = _REPO / "std"
 # Kept in lockstep with mindc.rs::FROZEN_STD_SEED_COUNT. Both are deliberate
 # tripwires, not redundancy: the seed set cannot change without a stage1.elf
 # re-mint, so a quiet one-line manifest edit must fail loudly on both sides.
-FROZEN_STD_SEED_COUNT = 21
+FROZEN_STD_SEED_COUNT = 28
 
 
 def _rows():
