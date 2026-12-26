@@ -69,4 +69,5 @@ rules!(
     operator_on_two_arrays,
     key_by_its_type,
     part_behind_a_borrow,
+    block_that_sets_its_own_local,
 );

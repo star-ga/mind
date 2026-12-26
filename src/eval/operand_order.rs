@@ -211,6 +211,8 @@ impl Order {
                         span: *span,
                     });
                     *body = again;
+                } else {
+                    self.within(cond);
                 }
                 if let Some(name) = left {
                     let inner = std::mem::replace(stmt, Node::Lit(Literal::Int(0), stmt.span()));
@@ -283,9 +285,7 @@ impl Order {
     /// Leave an expression in `node` that assigns nothing outside itself.
     fn lift(&mut self, node: &mut Node, out: &mut Vec<Node>) {
         if effects(node).is_empty() {
-            if needs(node) {
-                self.inside(node);
-            }
+            self.within(node);
             return;
         }
         if let Node::Logical { .. } = node {

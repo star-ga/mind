@@ -11,7 +11,7 @@
 
 use super::assigned::{self, Of};
 use super::truth::truth;
-use super::{Names, Order};
+use super::{Names, Order, needs};
 use crate::ast::{Literal, MatchArm, Node, Pattern};
 
 fn arm(pattern: &Pattern, guard: Option<Node>, body: Node) -> MatchArm {
@@ -25,6 +25,13 @@ fn arm(pattern: &Pattern, guard: Option<Node>, body: Node) -> MatchArm {
 }
 
 impl Order {
+    /// Order the blocks in a condition that assigns nothing outside itself.
+    pub(super) fn within(&mut self, node: &mut Node) {
+        if needs(node) {
+            self.inside(node);
+        }
+    }
+
     pub(super) fn guards(
         &mut self,
         scrutinee: &mut Node,
@@ -32,7 +39,12 @@ impl Order {
         out: &mut Vec<Node>,
     ) {
         let assigned = |arm: &MatchArm| assigned::in_guard(arm, Of::VariableOrElement);
-        let Some(last) = arms.iter().rposition(|arm| !assigned(arm).is_empty()) else {
+        let last = arms.iter().rposition(|arm| !assigned(arm).is_empty());
+        // Each guard behind the last such one stays, and its own blocks are ordered.
+        for arm in arms.iter_mut().skip(last.map_or(0, |last| last + 1)) {
+            arm.guard.iter_mut().for_each(|guard| self.within(guard));
+        }
+        let Some(last) = last else {
             return;
         };
         let names: Names = arms.iter().flat_map(assigned).collect();
