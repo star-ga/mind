@@ -321,19 +321,20 @@ loop variable or a tuple part without a written type. The result of a generic
 function or of a method, and the payload that `unwrap` gives, are checked as the
 result of a plain function.
 
-A decimal literal above 9223372036854775807 in a place with a written integer type (a binding, a
-constant, an argument, a result, an element, a field, a payload, an assignment) keeps the low bits
-of the place, with a warning at the literal: 18446744073709551615 in an `i64` is -1. So does such
-a literal as an operand of `==`, `!=`, `+`, `-`, `*`, `&`, `|` or `^` beside a signed or a narrower
-value: these give the same low bits for both readings. `E2408` refuses it under `<`, `<=`, `>`,
-`>=`, `/` and `%` beside such a value or another literal, in a pattern, as a loop bound, under
-`print`, and in a value without a written type that is more than the literal itself
-(`let a = 9223372036854775808 / 2`). Such a program computed with a negative number. Write
-`9223372036854775808u64`, or `9223372036854775808u64 as i64` for the `i64` with the same 64 bits.
-A cast, a hexadecimal, octal or binary literal, `& | ^`, `-9223372036854775808` and
-`0 - 9223372036854775808` stay as they are. An array element without a written type keeps the
-64 bits of its literal: read it into a `u64`. A list or a map of `u64` or `usize`, and one whose
-type no declaration says, takes such a literal without a word.
+A literal is never cut. `E2408` refuses one that its type does not hold in a place with a written
+number type (a binding, a constant, an argument, a result, an element, a key, a field, a payload, an
+assignment), in a pattern and beside a value: `300` for a `u8`, `-1` for a `u64`, `1.0e40` for an
+`f32`. The text names the range and the cast: `300 as u8` is 44. In a place a hexadecimal, octal or
+binary literal writes bits: `0xFF` in an `i8` is -1, and `0x1FF` is refused. Beside 32 or 64 bits
+only a comparison is refused; a calculation such as `p + 3000000000` has 64 bits. A calculation of
+literals only in a place (`let x: u8 = 200 + 100`) still keeps the low bits.
+
+A decimal literal above 9223372036854775807 needs a `u64`. Without one, `E2408` also refuses it
+beside another literal, as a loop bound beside a signed value, under `print`, and in a value without
+a written type that is more than the literal itself (`let a = 9223372036854775808 / 2`). Write
+`9223372036854775808u64`, or `9223372036854775808u64 as i64` for the `i64` with these bits. `0 -
+9223372036854775808` stays. An array element without a written type keeps the 64 bits of its
+literal, and a list or a map of `u64`, `usize` or no declared type takes it.
 
 A value that goes into or comes out of a variant with named fields, or of an
 enum of another module, is not checked yet: it goes into the place as by a cast.

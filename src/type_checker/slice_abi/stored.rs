@@ -28,7 +28,7 @@ mod lists;
 mod shared;
 mod small_sum;
 mod types;
-mod wide;
+pub(crate) mod wide;
 mod width;
 mod words;
 pub(crate) use captured::Captured;
@@ -268,7 +268,7 @@ impl Stores<'_> {
                 let found = self.store(value, written.map(|(_, ty)| ty.clone()), "a variable");
                 // A name of a constant without a written type is an `i64`.
                 match target.map(|(written, ty)| (written, ty.unmarked())) {
-                    Some((false, Ty::Is(ty))) => self.cut_store(value, &found, &ty),
+                    Some((false, Ty::Is(ty))) => self.untyped_name(value, &found, &ty),
                     Some((false, Ty::Int)) => self.wide_untyped(value, &found, "a variable", false),
                     _ => {}
                 }

@@ -2,8 +2,8 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A named part of a variant, `E::F { x: 300 }`, keeps the low bits of a literal over the width of
-//! its type, and a warning says so, as for a part in parentheses and for a field of a struct.
+//! A named part of a variant, `E::F { x: 300 }`, refuses a literal outside of its type, as a part in
+//! parentheses and a field of a struct do.
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
@@ -43,8 +43,8 @@ fn part_type(items: &[Node], path: &str, field: &str) -> Option<TypeAnn> {
     None
 }
 
-/// Warn for each literal of a named part of a variant in `items` that its type does not hold.
-pub(super) fn warn(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnostic>) {
+/// Refuse each literal of a named part of a variant in `items` that its type does not hold.
+pub(super) fn literals(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnostic>) {
     let fields = StructFieldTypes::default();
     let mut found = Vec::new();
     for item in items {
@@ -81,7 +81,7 @@ pub(super) fn warn(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec
         errs,
     };
     for (value, ty) in &found {
-        stores.warn_over(value, ty);
-        stores.cut_store(value, &Ty::High, ty);
+        stores.literal_place(value, ty);
+        stores.wide_store(value, &Ty::High, ty, "a part of a variant");
     }
 }

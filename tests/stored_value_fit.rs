@@ -370,21 +370,21 @@ fn a_high_number_without_a_type_is_a_u64() {
             assert_eq!(body(&code), want, "{code}");
         }
     }
-    // `^` gives the same 64 bits for both readings: an `i64` takes them and says so.
+    // Beside an `i64` the literal has to be one.
     let xor = "let v: T = 1; let y: T = v ^ 9223372036854775810;";
     assert!(body(&xor.replace('T', "u64")).is_empty());
-    assert_eq!(body(&xor.replace('T', "i64")), ["narrowing"]);
+    assert_eq!(body(&xor.replace('T', "i64")), ["E2408"]);
 }
 
-/// A written `i64` cuts a literal above its largest value and warns; a written `u64` takes it.
+/// A written `i64` refuses a literal above its largest value; a written `u64` takes it.
 #[test]
-fn a_high_number_warns_where_the_written_type_is_signed() {
+fn a_high_number_is_refused_where_the_written_type_is_signed() {
     for code in [
         "let y: T = 9223372036854775810;",
         "let v: (T, i64) = (9223372036854775810, 1); let y: T = v.0;",
     ] {
         assert!(body(&code.replace('T', "u64")).is_empty(), "{code}");
-        assert_eq!(body(&code.replace('T', "i64")), ["narrowing"], "{code}");
+        assert_eq!(body(&code.replace('T', "i64")), ["E2408"], "{code}");
     }
 }
 

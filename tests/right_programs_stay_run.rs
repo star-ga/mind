@@ -135,8 +135,8 @@ const BUILT_ONLY: &[(&str, &str, i64)] = &[
     ),
 ];
 
-/// A literal above the largest number of a tensor element is cut, as the other places cut it.
-const CUT: &[(&str, &str, i64)] = &[
+/// A tensor element takes the bits that a radix literal writes, and a number with a cast.
+const ELEMENTS: &[(&str, &str, i64)] = &[
     (
         "bits_of_an_i32_element",
         "fn score() -> i64 { let t: tensor<i32[2]> = [0xFFFFFFFF, 1]\n    \
@@ -144,14 +144,9 @@ const CUT: &[(&str, &str, i64)] = &[
         1,
     ),
     (
-        "above_an_i32_element",
-        "fn score() -> i64 { let t: tensor<i32[2]> = [2, 4294967299]\n    return t[1] as i64 }\n",
-        3,
-    ),
-    (
-        "above_a_u8_element",
-        "fn score() -> i64 { let t: tensor<u8[2]> = [2, 300]\n    return t[1] as i64 }\n",
-        44,
+        "largest_of_a_u8_element",
+        "fn score() -> i64 { let t: tensor<u8[2]> = [2, 255]\n    return t[1] as i64 }\n",
+        255,
     ),
 ];
 
@@ -223,8 +218,8 @@ fn a_right_program_has_its_value_on_both_engines() {
 }
 
 #[test]
-fn a_method_of_the_program_and_a_cut_number_have_their_values() {
-    for (case, src, want) in OWN_METHODS.iter().chain(CUT) {
+fn a_method_of_the_program_and_a_tensor_element_have_their_values() {
+    for (case, src, want) in OWN_METHODS.iter().chain(ELEMENTS) {
         project_parity::assert_both(case, src, &[], *want);
     }
     for (case, src, want) in BUILT_ONLY {
@@ -232,18 +227,19 @@ fn a_method_of_the_program_and_a_cut_number_have_their_values() {
     }
 }
 
-/// The warning names the number; a number that writes its bits has none.
+/// The refusal names the number and the type; a number that writes its bits has none.
 #[test]
-fn a_number_above_its_element_is_named() {
-    let (status, out) = legs::check(T, "warned", CUT[2].1);
-    assert_eq!(status, 0, "{out}");
-    assert!(out.contains("above the largest `u8`"), "{out}");
-    let (status, out) = legs::check(T, "warned_i32", CUT[1].1);
-    assert_eq!(status, 0, "{out}");
-    assert!(out.contains("above the largest `i32`"), "{out}");
-    let (status, out) = legs::check(T, "bits", CUT[0].1);
-    assert_eq!(status, 0, "{out}");
-    assert!(!out.contains("above the largest"), "{out}");
+fn a_number_outside_of_its_element_is_refused() {
+    for (case, ty, number) in [("u8", "u8", "300"), ("i32", "i32", "4294967299")] {
+        let src = format!(
+            "fn score() -> i64 {{ let t: tensor<{ty}[2]> = [2, {number}]\n    return 0 }}\n"
+        );
+        let (status, out) = legs::check(T, case, &src);
+        let named = out.contains(&format!("`{number} as {ty}`"));
+        assert!(status == 1 && named && out.contains("E2408"), "{out}");
+    }
+    let (status, out) = legs::check(T, "bits", ELEMENTS[0].1);
+    assert!(status == 0 && !out.contains("E2408"), "{out}");
 }
 
 /// The neighbours that stay refused, with their codes.
