@@ -1,12 +1,13 @@
 // std/toml_value.mind -- the records of std.toml: values, tables, arrays, texts.
 //
-// A value is a heap record of 22 words of 8 bytes, reached by its address:
+// A value is a heap record of 26 words of 8 bytes, reached by its address:
 //   0 kind     8 text address   16 text length   24 text capacity
 //  32 integer  40 truth value   48 array address  56 array length   64 array capacity
 //  72 keys     80 values        88 table length   96 table capacity
 // 104 key index 112 flags      120 depth
 // 128 float class 136 float sign 144 float integer 152 float fraction
 // 160 float fraction scale       168 float has integer and fraction parts
+// 176 byte where the value starts 184 its line 192 byte of its key 200 its line
 // Words 0..96 are what the accessors of std.toml read. Depth counts the arrays
 // and tables above a value; the document table has depth 0.
 //
@@ -67,8 +68,8 @@ pub fn toml_zeroed(n: i64) -> i64 {
 }
 
 pub fn toml_rec_new(kind: i64, depth: i64) -> i64 {
-    // 22 words for each value record.
-    let h: i64 = toml_zeroed(176);
+    // 26 words for each value record.
+    let h: i64 = toml_zeroed(208);
     let _ = toml_put_word(h, 0, kind);
     let _ = toml_put_word(h, 120, depth);
     h

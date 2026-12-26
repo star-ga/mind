@@ -219,9 +219,24 @@ pub fn toml_is_bare(c: i64) -> i64 {
     0
 }
 
-// One part of a key as a text record, or 0 after an error.
+// One part of a key, or 0 after an error: a text record with two more words,
+// the byte where the key starts and its line.
 pub fn toml_key_part(t: i64) -> i64 {
     let _ = toml_ws(t);
+    let at: i64 = toml_pos(t);
+    let line: i64 = toml_line_at(t, at);
+    let text: i64 = toml_key_text(t);
+    if text == 0 {
+        return 0;
+    }
+    let key: i64 = toml_zeroed(40);
+    let _ = toml_copy_words(text, key, 3);
+    let _ = toml_put_word(key, 24, at);
+    let _ = toml_put_word(key, 32, line);
+    key
+}
+
+fn toml_key_text(t: i64) -> i64 {
     let c: i64 = toml_at(t);
     if c == 34 || c == 39 {
         return toml_line_string(t);

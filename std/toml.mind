@@ -26,7 +26,9 @@
 // accessors on a value without what they read. Among the kinds 0..4 a word
 // accessor of another kind gives 0, as before.
 //
-// A parsed document takes much more memory than its text: up to about 190
+// tv_place gives where a value and its key stand in the document.
+//
+// A parsed document takes much more memory than its text: up to about 210
 // bytes for one byte of an array of small numbers.
 //
 // A float holds what a 64-bit float holds; a larger one and one that would
@@ -157,6 +159,16 @@ pub fn tv_tbl_get(h: i64, key_addr: i64, key_len: i64) -> i64 {
         let _ = std_bounds_stop();
     }
     tv_tbl_get_raw(h, key_addr, key_len)
+}
+
+// The place of a value of an accepted document. Word 0 is the byte where it
+// starts and 1 its line (from 1); 2 is the byte of its key and 3 the line of
+// its key, both 0 for the document table and for an element of an array. A
+// table starts at the header, or at the part of a dotted key, that made it; one
+// that was made on the way of a header and that a `[header]` opens later, at
+// that later header. Another word stops the program.
+pub fn tv_place(h: i64, word: i64) -> i64 {
+    __mind_load_i64(h + 176 + std_bounds_index(word, 4) * 8)
 }
 
 // --- floats ---

@@ -42,6 +42,19 @@ fn toml_below(t: i64, v: i64, kind: i64, marks: i64, code: i64) -> i64 {
     x
 }
 
+// The value `v` starts at the byte `at`, on the line `line`.
+fn toml_set_place(v: i64, at: i64, line: i64) -> i64 {
+    let _ = toml_put_word(v, 176, at);
+    toml_put_word(v, 184, line)
+}
+
+// Add the value `x` under a key of toml_key_part, with the place of that key.
+fn toml_add(v: i64, key: i64, x: i64) -> i64 {
+    let _ = toml_put_word(x, 192, toml_get_word(key, 24));
+    let _ = toml_put_word(x, 200, toml_get_word(key, 32));
+    toml_tbl_add(v, key, x)
+}
+
 // The value of the key in the table `v`, or 0.
 fn toml_member(v: i64, key: i64) -> i64 {
     tv_tbl_get_raw(v, toml_get_word(key, 0), toml_get_word(key, 8))
@@ -65,7 +78,8 @@ fn toml_enter(t: i64, v: i64, key: i64, dotted: i64, at: i64) -> i64 {
         }
         x = toml_below(t, v, toml_tbl_kind(), marks, 24);
         if x != 0 {
-            let _ = toml_tbl_add(v, key, x);
+            let _ = toml_set_place(x, at, toml_line_at(t, at));
+            let _ = toml_add(v, key, x);
         }
         return x;
     }
@@ -130,7 +144,7 @@ fn toml_pair(t: i64, v: i64) -> i64 {
     if toml_member(here, key) != 0 || (dots > 0 && toml_marks(here) != toml_by_dot()) {
         return toml_fail_at(t, 18, at);
     }
-    toml_tbl_add(here, key, x)
+    toml_add(here, key, x)
 }
 
 // `[...]`: values with commas, line ends and comments; a comma may end it.
@@ -205,8 +219,18 @@ fn toml_scalar(kind: i64, word: i64, text: i64, depth: i64) -> i64 {
     r
 }
 
-// The value at the position, at `depth`. Returns its record, or 0.
+// The value at the position, at `depth`, with its place. Returns its record, or 0.
 pub fn toml_value(t: i64, depth: i64) -> i64 {
+    let at: i64 = toml_pos(t);
+    let line: i64 = toml_line_at(t, at);
+    let v: i64 = toml_value_here(t, depth);
+    if v != 0 {
+        let _ = toml_set_place(v, at, line);
+    }
+    v
+}
+
+fn toml_value_here(t: i64, depth: i64) -> i64 {
     let c: i64 = toml_at(t);
     if c == 34 || c == 39 {
         let s: i64 = toml_string_value(t);
@@ -248,7 +272,8 @@ fn toml_element(t: i64, here: i64, key: i64, start: i64) -> i64 {
         if x == 0 {
             return 0;
         }
-        let _ = toml_tbl_add(here, key, x);
+        let _ = toml_set_place(x, start, toml_line_at(t, start));
+        let _ = toml_add(here, key, x);
     }
     if toml_is_aot(x) == 0 {
         let _ = toml_fail_at(t, 18, start);
@@ -256,6 +281,7 @@ fn toml_element(t: i64, here: i64, key: i64, start: i64) -> i64 {
     }
     let one: i64 = toml_below(t, x, toml_tbl_kind(), toml_by_header(), 24);
     if one != 0 {
+        let _ = toml_set_place(one, start, toml_line_at(t, start));
         let _ = tv_arr_push(x, one);
     }
     one
@@ -267,7 +293,8 @@ fn toml_table_of(t: i64, here: i64, key: i64, start: i64) -> i64 {
     if x == 0 {
         let fresh: i64 = toml_below(t, here, toml_tbl_kind(), toml_by_header(), 24);
         if fresh != 0 {
-            let _ = toml_tbl_add(here, key, fresh);
+            let _ = toml_set_place(fresh, start, toml_line_at(t, start));
+            let _ = toml_add(here, key, fresh);
         }
         return fresh;
     }
@@ -275,6 +302,7 @@ fn toml_table_of(t: i64, here: i64, key: i64, start: i64) -> i64 {
         let _ = toml_fail_at(t, 18, start);
         return 0;
     }
+    let _ = toml_set_place(x, start, toml_line_at(t, start));
     let _ = toml_put_word(x, 112, toml_by_header());
     x
 }
@@ -321,6 +349,8 @@ fn toml_header(t: i64, root: i64) -> i64 {
 
 // Read the whole document into the table `root`.
 pub fn toml_document(t: i64, root: i64) -> i64 {
+    // The document table starts at the first byte.
+    let _ = toml_put_word(root, 184, 1);
     if toml_start(t) < 0 {
         return 0 - 1;
     }
