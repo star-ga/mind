@@ -39,76 +39,79 @@ pub fn x509_days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146097 + doe - 719468
 }
 
-// x509_time_unix — parse the Time content (buf+off, len, tag) to Unix
-// seconds, stored into out_unix.  Returns 0 on success, 1 on malformed.
+// Days of month `m` (1..12) of year `y` in the Gregorian calendar.
+fn x509_month_days(y: i64, m: i64) -> i64 {
+    if m == 4 || m == 6 || m == 9 || m == 11 {
+        return 30;
+    }
+    if m != 2 {
+        return 31;
+    }
+    if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) {
+        return 29;
+    }
+    28
+}
+
+// The value of the `n` decimal digits at buf+at, or -1.
+fn x509_digits(buf: i64, at: i64, n: i64) -> i64 {
+    let mut v: i64 = 0;
+    let mut k: i64 = 0;
+    while k < n {
+        let d: i64 = x509_digit(buf, at + k);
+        if d < 0 {
+            return -1;
+        }
+        v = v * 10 + d;
+        k = k + 1;
+    }
+    v
+}
+
+// x509_time_unix — the Time content (buf+off, len, tag) as
+// Unix seconds in out_unix. 0 ok, 1 malformed or no such date or time of day.
 pub fn x509_time_unix(buf: i64, off: i64, len: i64, tag: i64, out_unix: i64) -> i64 {
-    let mut year: i64 = 0;
-    let mut base: i64 = off;
+    // UTCTime YYMMDDHHMMSSZ (tag 23), GeneralizedTime YYYYMMDDHHMMSSZ (24)
+    let mut ylen: i64 = 2;
+    if tag == 24 {
+        ylen = 4;
+    } else {
+        if tag != 23 {
+            return 1;
+        }
+    }
+    if len != ylen + 11 {
+        return 1;
+    }
+    if xb(buf, off + len - 1) != 90 {
+        // 'Z' terminator required
+        return 1;
+    }
+    let mut year: i64 = x509_digits(buf, off, ylen);
+    let base: i64 = off + ylen;
+    let mo: i64 = x509_digits(buf, base, 2);
+    let dy: i64 = x509_digits(buf, base + 2, 2);
+    let hh: i64 = x509_digits(buf, base + 4, 2);
+    let minutes: i64 = x509_digits(buf, base + 6, 2);
+    let seconds: i64 = x509_digits(buf, base + 8, 2);
+    if year < 0 || hh < 0 || minutes < 0 || seconds < 0 {
+        return 1;
+    }
     if tag == 23 {
-        // UTCTime: YYMMDDHHMMSSZ  (len 13)
-        if len != 13 {
-            return 1;
-        }
-        let y1: i64 = x509_digit(buf, off);
-        let y2: i64 = x509_digit(buf, off + 1);
-        if y1 < 0 || y2 < 0 {
-            return 1;
-        }
-        year = y1 * 10 + y2;
+        // RFC 5280 §4.1.2.5.1: YY 50..99 is 19YY, 00..49 is 20YY
         if year < 50 {
             year = year + 2000;
         } else {
             year = year + 1900;
         }
-        base = off + 2;
-    } else {
-        if tag != 24 {
-            return 1;
-        }
-        // GeneralizedTime: YYYYMMDDHHMMSSZ  (len 15)
-        if len != 15 {
-            return 1;
-        }
-        let mut y: i64 = 0;
-        let mut k: i64 = 0;
-        while k < 4 {
-            let dg: i64 = x509_digit(buf, off + k);
-            if dg < 0 {
-                return 1;
-            }
-            y = y * 10 + dg;
-            k = k + 1;
-        }
-        year = y;
-        base = off + 4;
     }
-    // MMDDHHMMSSZ from base: 10 digit bytes + 'Z'
-    let vals: i64 = __mind_alloc(80);
-    let mut i: i64 = 0;
-    while i < 10 {
-        let dg: i64 = x509_digit(buf, base + i);
-        if dg < 0 {
-            return 1;
-        }
-        __mind_store_i64(vals + i * 8, dg);
-        i = i + 1;
-    }
-    if xb(buf, base + 10) != 90 {
-        // 'Z' terminator required
-        return 1;
-    }
-    let mo: i64 = __mind_load_i64(vals + 0) * 10 + __mind_load_i64(vals + 8);
-    let dy: i64 = __mind_load_i64(vals + 16) * 10 + __mind_load_i64(vals + 24);
-    let hh: i64 = __mind_load_i64(vals + 32) * 10 + __mind_load_i64(vals + 40);
-    let minutes: i64 = __mind_load_i64(vals + 48) * 10 + __mind_load_i64(vals + 56);
-    let seconds: i64 = __mind_load_i64(vals + 64) * 10 + __mind_load_i64(vals + 72);
     if mo < 1 || mo > 12 {
         return 1;
     }
-    if dy < 1 || dy > 31 {
+    if dy < 1 || dy > x509_month_days(year, mo) {
         return 1;
     }
-    if hh > 23 || minutes > 59 || seconds > 60 {
+    if hh > 23 || minutes > 59 || seconds > 59 {
         return 1;
     }
     let days: i64 = x509_days_from_civil(year, mo, dy);
@@ -123,75 +126,124 @@ pub fn x509_time_unix(buf: i64, off: i64, len: i64, tag: i64, out_unix: i64) -> 
 // Return 0 ok / 1 malformed.
 // ---------------------------------------------------------------------------
 
-// basicConstraints (2.5.29.19): SEQUENCE { cA BOOLEAN DEFAULT FALSE,
-// pathLenConstraint INTEGER (0..MAX) OPTIONAL }.
-pub fn x509_ext_basic_constraints(cert: i64, off: i64, lim: i64, rec: i64) -> i64 {
-    let t: i64 = __mind_alloc(24);
-    if der_tlv(cert, off, lim, t) != 0 {
+// One DER element of type `tag` that fills pos..lim exactly. 0 ok / 1 not.
+fn x509_ext_whole(cert: i64, pos: i64, lim: i64, tag: i64, t: i64) -> i64 {
+    if der_tlv(cert, pos, lim, t) != 0 {
         return 1;
     }
-    if __mind_load_i64(t + 0) != 48 {
-        // must be a SEQUENCE
+    if __mind_load_i64(t + 0) != tag {
+        return 1;
+    }
+    if pos + __mind_load_i64(t + 8) + __mind_load_i64(t + 16) != lim {
+        return 1;
+    }
+    0
+}
+
+// A DER BOOLEAN content: one byte, 0x00 or 0xFF. Returns 0, 1 or -1.
+fn x509_der_bool(cert: i64, at: i64, len: i64) -> i64 {
+    if len != 1 {
+        return -1;
+    }
+    if xb(cert, at) == 0 {
+        return 0;
+    }
+    if xb(cert, at) == 255 {
+        return 1;
+    }
+    -1
+}
+
+// pathLenConstraint INTEGER (0..MAX): non-negative, minimal DER, at most 4
+// bytes. Returns the value or -1.
+fn x509_path_len(cert: i64, at: i64, len: i64) -> i64 {
+    if len < 1 || len > 4 {
+        return -1;
+    }
+    if xb(cert, at) >= 128 {
+        return -1;
+    }
+    if len > 1 && xb(cert, at) == 0 && xb(cert, at + 1) < 128 {
+        return -1;
+    }
+    bytes_be_to_i64(cert + at, len)
+}
+
+// basicConstraints (2.5.29.19): SEQUENCE { cA BOOLEAN DEFAULT FALSE,
+// pathLenConstraint INTEGER (0..MAX) OPTIONAL }, in that order and nothing
+// else. pathLenConstraint needs cA TRUE (RFC 5280 §4.2.1.9).
+pub fn x509_ext_basic_constraints(cert: i64, off: i64, lim: i64, rec: i64) -> i64 {
+    let t: i64 = __mind_alloc(24);
+    if x509_ext_whole(cert, off, lim, 48, t) != 0 {
         return 1;
     }
     __mind_store_i64(rec + 168, 1);
     // has_bc (bc_ca, bc_pathlen keep their defaults 0 / -1)
     let mut p: i64 = off + __mind_load_i64(t + 8);
-    let end: i64 = p + __mind_load_i64(t + 16);
-    if end > lim {
-        return 1;
-    }
-    while p < end {
-        if der_tlv(cert, p, end, t) != 0 {
+    let mut ca: i64 = 0;
+    if p < lim {
+        if der_tlv(cert, p, lim, t) != 0 {
             return 1;
         }
-        let tag: i64 = __mind_load_i64(t + 0);
-        let clen: i64 = __mind_load_i64(t + 16);
-        if tag == 1 {
-            // BOOLEAN cA
-            if clen != 1 {
+        if __mind_load_i64(t + 0) == 1 {
+            ca = x509_der_bool(cert, p + __mind_load_i64(t + 8), __mind_load_i64(t + 16));
+            if ca < 0 {
                 return 1;
             }
-            if xb(cert, p + __mind_load_i64(t + 8)) != 0 {
-                __mind_store_i64(rec + 176, 1)
-            }
-        } else {
-            if tag == 2 {
-                // INTEGER pathLenConstraint
-                if clen < 1 || clen > 4 {
-                    return 1;
-                }
-                let v: i64 = bytes_be_to_i64(cert + p + __mind_load_i64(t + 8), clen);
-                __mind_store_i64(rec + 184, v)
-            }
+            p = p + __mind_load_i64(t + 8) + __mind_load_i64(t + 16);
         }
-        p = p + __mind_load_i64(t + 8) + clen;
+    }
+    __mind_store_i64(rec + 176, ca);
+    if p < lim {
+        if ca != 1 || x509_ext_whole(cert, p, lim, 2, t) != 0 {
+            return 1;
+        }
+        let v: i64 = x509_path_len(cert, p + __mind_load_i64(t + 8), __mind_load_i64(t + 16));
+        if v < 0 {
+            return 1;
+        }
+        __mind_store_i64(rec + 184, v)
     }
     0
 }
 
 // keyUsage (2.5.29.15): BIT STRING.  Record the first data byte (ku0);
-// digitalSignature = 0x80, keyCertSign = 0x04.
+// digitalSignature = 0x80, keyCertSign = 0x04.  The unused-bit count is 0..7
+// and the unused bits are zero.  What a usage allows is decided for the
+// certificate that is used (x509_leaf_key_usage, x509_parent_policy), so a
+// spare certificate of the bag does not refuse a chain.
 pub fn x509_ext_key_usage(cert: i64, off: i64, lim: i64, rec: i64) -> i64 {
     let t: i64 = __mind_alloc(24);
-    if der_tlv(cert, off, lim, t) != 0 {
+    if x509_ext_whole(cert, off, lim, 3, t) != 0 {
         return 1;
     }
-    if __mind_load_i64(t + 0) != 3 {
-        // BIT STRING
-        return 1;
-    }
-    if __mind_load_i64(t + 16) < 1 {
+    let clen: i64 = __mind_load_i64(t + 16);
+    if clen < 1 {
         return 1;
     }
     let content: i64 = off + __mind_load_i64(t + 8);
+    let unused: i64 = xb(cert, content);
+    if unused > 7 || (clen == 1 && unused != 0) || (xb(cert, content + clen - 1) & ((1 << unused) - 1)) != 0 {
+        return 1;
+    }
     __mind_store_i64(rec + 192, 1);
     // has_ku
-    let mut k0: i64 = 0;
-    if __mind_load_i64(t + 16) >= 2 {
-        k0 = xb(cert, content + 1);
+    __mind_store_i64(rec + 200, xb(cert, content + 1));
+    0
+}
+
+// The keyUsage of an end-entity certificate, when present: digitalSignature
+// is asserted, and keyCertSign only by a CA (RFC 5280 §4.2.1.3).  0 or -11.
+pub fn x509_leaf_key_usage(rec: i64) -> i64 {
+    if __mind_load_i64(rec + 192) == 1 {
+        let ku: i64 = __mind_load_i64(rec + 200);
+        if (ku & 128) == 0 {
+            return -11;
+        }
+        if (ku & 4) != 0 && __mind_load_i64(rec + 176) != 1 {
+            return -11;
+        }
     }
-    __mind_store_i64(rec + 200, k0);
     0
 }
 
@@ -199,21 +251,14 @@ pub fn x509_ext_key_usage(cert: i64, off: i64, lim: i64, rec: i64) -> i64 {
 // (1.3.6.1.5.5.7.3.1) is among them.
 pub fn x509_ext_eku(cert: i64, off: i64, lim: i64, rec: i64) -> i64 {
     let t: i64 = __mind_alloc(24);
-    if der_tlv(cert, off, lim, t) != 0 {
-        return 1;
-    }
-    if __mind_load_i64(t + 0) != 48 {
+    if x509_ext_whole(cert, off, lim, 48, t) != 0 {
         return 1;
     }
     __mind_store_i64(rec + 208, 1);
     // has_eku
     let mut p: i64 = off + __mind_load_i64(t + 8);
-    let end: i64 = p + __mind_load_i64(t + 16);
-    if end > lim {
-        return 1;
-    }
-    while p < end {
-        if der_tlv(cert, p, end, t) != 0 {
+    while p < lim {
+        if der_tlv(cert, p, lim, t) != 0 {
             return 1;
         }
         if __mind_load_i64(t + 0) == 6 {
@@ -232,10 +277,7 @@ pub fn x509_ext_eku(cert: i64, off: i64, lim: i64, rec: i64) -> i64 {
 // Store the SEQUENCE content bounds; matching happens at verify time.
 pub fn x509_ext_san(cert: i64, off: i64, lim: i64, rec: i64) -> i64 {
     let t: i64 = __mind_alloc(24);
-    if der_tlv(cert, off, lim, t) != 0 {
-        return 1;
-    }
-    if __mind_load_i64(t + 0) != 48 {
+    if x509_ext_whole(cert, off, lim, 48, t) != 0 {
         return 1;
     }
     __mind_store_i64(rec + 224, 1);
@@ -249,11 +291,36 @@ pub fn x509_ext_san(cert: i64, off: i64, lim: i64, rec: i64) -> i64 {
 // Extensions walk.
 // ---------------------------------------------------------------------------
 
+// 1 iff an Extension in first..here carries the OID at cert+oid_off. The
+// caller has already parsed each of them.
+fn x509_ext_seen(cert: i64, first: i64, here: i64, oid_off: i64, oid_len: i64) -> i64 {
+    let t: i64 = __mind_alloc(24);
+    let mut p: i64 = first;
+    while p < here {
+        if der_tlv(cert, p, here, t) != 0 {
+            return 1;
+        }
+        let ec: i64 = p + __mind_load_i64(t + 8);
+        let next: i64 = ec + __mind_load_i64(t + 16);
+        if der_tlv(cert, ec, next, t) != 0 {
+            return 1;
+        }
+        if __mind_load_i64(t + 16) == oid_len {
+            if xb_eq(cert + ec + __mind_load_i64(t + 8), cert + oid_off, oid_len) == 1 {
+                return 1;
+            }
+        }
+        p = next;
+    }
+    0
+}
+
 // x509_parse_extensions — walk an Extensions SEQUENCE OF (content at
 // off, bounded by lim) dispatching known OIDs and refusing unknown
 // CRITICAL extensions.  Known: 2.5.29.19 (basicConstraints), 2.5.29.15
-// (keyUsage), 2.5.29.17 (subjectAltName), 2.5.29.37 (extendedKeyUsage).
-// Returns 0 / -1 (malformed) / -12 (unknown critical).
+// (keyUsage), 2.5.29.17 (subjectAltName), 2.5.29.37 (extendedKeyUsage) and
+// 2.5.29.30 (nameConstraints).  No extension may appear twice (RFC 5280
+// §4.2).  Returns 0 / -1 (malformed) / -12 (unknown critical).
 pub fn x509_parse_extensions(cert: i64, off: i64, lim: i64, rec: i64) -> i64 {
     let t: i64 = __mind_alloc(24);
     let mut p: i64 = off;
@@ -268,7 +335,6 @@ pub fn x509_parse_extensions(cert: i64, off: i64, lim: i64, rec: i64) -> i64 {
         let etotal: i64 = __mind_load_i64(t + 8) + __mind_load_i64(t + 16);
         let ec: i64 = p + __mind_load_i64(t + 8);
         let elim: i64 = ec + __mind_load_i64(t + 16);
-        // extnID OID
         if der_tlv(cert, ec, elim, t) != 0 {
             return -1;
         }
@@ -278,6 +344,9 @@ pub fn x509_parse_extensions(cert: i64, off: i64, lim: i64, rec: i64) -> i64 {
         let oid_off: i64 = ec + __mind_load_i64(t + 8);
         let oid_len: i64 = __mind_load_i64(t + 16);
         let mut q: i64 = ec + __mind_load_i64(t + 8) + oid_len;
+        if x509_ext_seen(cert, off, p, oid_off, oid_len) != 0 {
+            return -1;
+        }
         // optional critical BOOLEAN
         let mut critical: i64 = 0;
         if q < elim {
@@ -285,11 +354,9 @@ pub fn x509_parse_extensions(cert: i64, off: i64, lim: i64, rec: i64) -> i64 {
                 return -1;
             }
             if __mind_load_i64(t + 0) == 1 {
-                if __mind_load_i64(t + 16) != 1 {
+                critical = x509_der_bool(cert, q + __mind_load_i64(t + 8), __mind_load_i64(t + 16));
+                if critical < 0 {
                     return -1;
-                }
-                if xb(cert, q + __mind_load_i64(t + 8)) != 0 {
-                    critical = 1;
                 }
                 q = q + __mind_load_i64(t + 8) + __mind_load_i64(t + 16);
             }
@@ -298,44 +365,30 @@ pub fn x509_parse_extensions(cert: i64, off: i64, lim: i64, rec: i64) -> i64 {
         if q >= elim {
             return -1;
         }
-        if der_tlv(cert, q, elim, t) != 0 {
-            return -1;
-        }
-        if __mind_load_i64(t + 0) != 4 {
+        if x509_ext_whole(cert, q, elim, 4, t) != 0 {
             return -1;
         }
         let v_off: i64 = q + __mind_load_i64(t + 8);
         let v_lim: i64 = v_off + __mind_load_i64(t + 16);
-        let mut known: i64 = 0;
+        let mut bad: i64 = 0;
+        let mut known: i64 = 1;
         if oid_is_id29(cert, oid_off, oid_len, 19) == 1 {
-            if x509_ext_basic_constraints(cert, v_off, v_lim, rec) != 0 {
-                return -1;
-            }
-            known = 1;
-        }
-        if oid_is_id29(cert, oid_off, oid_len, 15) == 1 {
-            if x509_ext_key_usage(cert, v_off, v_lim, rec) != 0 {
-                return -1;
-            }
-            known = 1;
-        }
-        if oid_is_id29(cert, oid_off, oid_len, 17) == 1 {
-            if x509_ext_san(cert, v_off, v_lim, rec) != 0 {
-                return -1;
-            }
-            known = 1;
-        }
-        if oid_is_id29(cert, oid_off, oid_len, 37) == 1 {
-            if x509_ext_eku(cert, v_off, v_lim, rec) != 0 {
-                return -1;
-            }
-            known = 1;
-        }
-        if oid_is_id29(cert, oid_off, oid_len, 30) == 1 {
+            bad = x509_ext_basic_constraints(cert, v_off, v_lim, rec);
+        } else if oid_is_id29(cert, oid_off, oid_len, 15) == 1 {
+            bad = x509_ext_key_usage(cert, v_off, v_lim, rec);
+        } else if oid_is_id29(cert, oid_off, oid_len, 17) == 1 {
+            bad = x509_ext_san(cert, v_off, v_lim, rec);
+        } else if oid_is_id29(cert, oid_off, oid_len, 37) == 1 {
+            bad = x509_ext_eku(cert, v_off, v_lim, rec);
+        } else if oid_is_id29(cert, oid_off, oid_len, 30) == 1 {
             __mind_store_i64(rec + 248, 1);
             __mind_store_i64(rec + 256, v_off);
-            __mind_store_i64(rec + 264, v_lim - v_off);
-            known = 1;
+            __mind_store_i64(rec + 264, v_lim - v_off)
+        } else {
+            known = 0;
+        }
+        if bad != 0 {
+            return -1;
         }
         if known == 0 && critical == 1 {
             // unknown CRITICAL extension -> refuse

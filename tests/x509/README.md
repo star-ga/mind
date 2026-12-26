@@ -83,9 +83,25 @@ below it. Every non-anchor certificate in the path is checked for signature,
 validity, CA/pathLen, key usage and name constraints. A leaf under an expired
 anchor therefore verifies (return 0); a leaf under a valid anchor via an
 expired intermediate fails closed with -6. A chain, anchor or hostname pointer
-<= 0 is refused with -1. A DNS wildcard is legal only as the complete
-left-most label `*.` followed by non-empty labels (`*.`, `*..example.com` and
-`*.example.com.` never match).
+<= 0 is refused with -1.
+
+A DNS wildcard is legal only as the complete left-most label `*.` followed by
+two or more non-empty labels (RFC 6125 §6.4.3 and RFC 9525 §6.3 give the
+left-most-label rule; the two-label minimum is the policy of this library).
+`*.example.com` matches `a.example.com`, not `example.com` and not
+`a.b.example.com`. `*.test`, `*..example.com` and `*.example.com.` match
+nothing. No public-suffix list is consulted.
+
+Encoding rules of RFC 5280 that the parser keeps (`tests/x509_rfc_rules.mind`):
+a time names a date and time of day that exist, with seconds 00..59
+(§4.1.2.5); no extension appears twice (§4.2); a BOOLEAN is 0x00 or 0xFF and a
+known extension value is one element with nothing after it (DER);
+basicConstraints is `cA` then `pathLenConstraint`, the latter non-negative,
+minimal and only with `cA` TRUE (§4.2.1.9); keyUsage has 0..7 zero unused
+bits. A breach does not parse (-1). A leaf keyUsage must assert
+digitalSignature, and keyCertSign only with `cA` TRUE (§4.2.1.3, -11); an
+issuer needs `cA` (-9) and keyCertSign (-11), so a usage with no bit set
+allows nothing.
 
 `x509_load_anchors(bytes, length)` decodes an in-memory concatenated DER or PEM
 bundle to an owned blob (positive address), or returns a negative error. It

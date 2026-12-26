@@ -1,0 +1,202 @@
+// RFC 5280 and RFC 6125 rules for times, names and extensions, one accepted
+// and one refused form for each. `main` returns the number of the first check
+// that fails, 0 when all hold. The DER bytes are written by hand as hex.
+
+import std.string;
+import std.x509_ext;
+import std.x509_name;
+
+fn nibble(c: i64) -> i64 {
+    if c >= 97 {
+        return c - 87;
+    }
+    c - 48
+}
+
+fn expect(first: i64, id: i64, got: i64, want: i64) -> i64 {
+    if first == 0 && got != want {
+        return id;
+    }
+    first
+}
+
+fn time_is(tag: i64, text: String, want_rc: i64, want: i64) -> i64 {
+    let out: i64 = __mind_alloc(8);
+    let rc: i64 = x509_time_unix(string_addr(text), 0, string_len(text), tag, out);
+    if rc != want_rc {
+        return 0;
+    }
+    if rc == 0 && __mind_load_i64(out) != want {
+        return 0;
+    }
+    1
+}
+
+fn name_match(pat: String, host: String) -> i64 {
+    x509_dns_match(string_addr(pat), string_len(pat), string_addr(host), string_len(host))
+}
+
+fn bytes(text: String) -> i64 {
+    let n: i64 = string_len(text) / 2;
+    let der: i64 = __mind_alloc(n + 8);
+    let a: i64 = string_addr(text);
+    let mut i: i64 = 0;
+    while i < n {
+        let hi: i64 = nibble(__mind_load_i8(a + 2 * i) & 255);
+        let lo: i64 = nibble(__mind_load_i8(a + 2 * i + 1) & 255);
+        __mind_store_i8(der + i, hi * 16 + lo);
+        i = i + 1;
+    }
+    der
+}
+
+fn constrained(nc: String, san: String) -> i64 {
+    let c: i64 = bytes(nc);
+    let s: i64 = bytes(san);
+    x509_check_name_constraints(c, 0, string_len(nc) / 2, s, 0, string_len(san) / 2)
+}
+
+fn record(text: String, rec: i64) -> i64 {
+    let n: i64 = string_len(text) / 2;
+    let der: i64 = bytes(text);
+    let mut k: i64 = 0;
+    while k < 288 {
+        __mind_store_i64(rec + k, 0);
+        k = k + 8;
+    }
+    __mind_store_i64(rec + 184, 0 - 1);
+    x509_parse_extensions(der, 0, n, rec)
+}
+
+fn exts(text: String) -> i64 {
+    record(text, __mind_alloc(288))
+}
+
+fn leaf_usage(text: String) -> i64 {
+    let rec: i64 = __mind_alloc(288);
+    if record(text, rec) != 0 {
+        return 1;
+    }
+    x509_leaf_key_usage(rec)
+}
+
+fn check_times() -> i64 {
+    let mut f: i64 = 0;
+    f = expect(f, 1, time_is(23, "240229000000Z", 0, 1709164800), 1);
+    f = expect(f, 2, time_is(23, "230229000000Z", 1, 0), 1);
+    f = expect(f, 3, time_is(23, "250431000000Z", 1, 0), 1);
+    f = expect(f, 4, time_is(23, "000229000000Z", 0, 951782400), 1);
+    f = expect(f, 5, time_is(24, "21000229000000Z", 1, 0), 1);
+    f = expect(f, 6, time_is(24, "24000229000000Z", 0, 13574563200), 1);
+    f = expect(f, 7, time_is(23, "250100000000Z", 1, 0), 1);
+    f = expect(f, 8, time_is(23, "251301000000Z", 1, 0), 1);
+    f = expect(f, 9, time_is(23, "250001000000Z", 1, 0), 1);
+    f = expect(f, 10, time_is(23, "250101240000Z", 1, 0), 1);
+    f = expect(f, 11, time_is(23, "250101006000Z", 1, 0), 1);
+    f = expect(f, 12, time_is(23, "250101000060Z", 1, 0), 1);
+    f = expect(f, 13, time_is(23, "250101235959Z", 0, 1735775999), 1);
+    f = expect(f, 14, time_is(23, "491231235959Z", 0, 2524607999), 1);
+    f = expect(f, 15, time_is(23, "500101000000Z", 0, 0 - 631152000), 1);
+    f = expect(f, 16, time_is(24, "20500101000000Z", 0, 2524608000), 1);
+    f = expect(f, 17, time_is(23, "250101000000+", 1, 0), 1);
+    f
+}
+
+fn check_names() -> i64 {
+    let mut f: i64 = 0;
+    f = expect(f, 41, name_match("*.example.com", "a.example.com"), 1);
+    f = expect(f, 42, name_match("*.example.com", "A.Example.COM"), 1);
+    f = expect(f, 43, name_match("*.example.com", "example.com"), 0);
+    f = expect(f, 44, name_match("*.example.com", "a.b.example.com"), 0);
+    f = expect(f, 45, name_match("*.test", "a.test"), 0);
+    f = expect(f, 46, name_match("*.com", "example.com"), 0);
+    f = expect(f, 47, name_match("w*.example.com", "www.example.com"), 0);
+    f = expect(f, 48, name_match("a.*.example.com", "a.b.example.com"), 0);
+    f = expect(f, 49, name_match("localhost", "localhost"), 1);
+    f
+}
+
+fn check_exts() -> i64 {
+    let mut f: i64 = 0;
+    f = expect(f, 61, exts("300f0603551d130101ff040530030101ff"), 0);
+    f = expect(f, 62, exts("30090603551d1304023000"), 0);
+    f = expect(f, 63, exts("300c0603551d1304053003010100"), 0);
+    f = expect(f, 64, exts("300c0603551d1304053003010101"), 0 - 1);
+    f = expect(f, 65, exts("300f0603551d13040830060101ff020100"), 0);
+    f = expect(f, 66, exts("300f0603551d13040830060101ff0201ff"), 0 - 1);
+    f = expect(f, 67, exts("300c0603551d1304053003020100"), 0 - 1);
+    f = expect(f, 68, exts("300f0603551d1304083006010100020100"), 0 - 1);
+    f = expect(f, 69, exts("30100603551d13040930070101ff02020001"), 0 - 1);
+    f = expect(f, 70, exts("300f0603551d13040830060201000101ff"), 0 - 1);
+    f = expect(f, 71, exts("300f0603551d13040830060101ff0101ff"), 0 - 1);
+    f = expect(f, 72, exts("300e0603551d13040730030101ff0500"), 0 - 1);
+    f = expect(f, 73, exts("300f0603551d130101ff040530030101ff300f0603551d130101ff040530030101ff"), 0 - 1);
+    f = expect(f, 74, exts("30090603551d0e04020400"), 0);
+    f = expect(f, 75, exts("30090603551d0e0402040030090603551d0e04020400"), 0 - 1);
+    f = expect(f, 76, exts("300f0603551d130101ff040530030101ff30090603551d0e04020400"), 0);
+    f = expect(f, 77, exts("300c0603551d0e01010104020400"), 0 - 1);
+    f = expect(f, 78, exts("300c0603551d0e0101ff04020400"), 0 - 12);
+    f = expect(f, 79, exts("300c0603551d0e01010004020400"), 0);
+    f = expect(f, 80, exts("300b0603551d0f040403020780"), 0);
+    f = expect(f, 81, exts("300b0603551d0f040403020880"), 0 - 1);
+    f = expect(f, 82, exts("300b0603551d0f040403020781"), 0 - 1);
+    f = expect(f, 83, exts("300b0603551d0f040403020000"), 0);
+    f = expect(f, 84, exts("300a0603551d0f0403030100"), 0);
+    f = expect(f, 85, exts("300a0603551d0f0403030101"), 0 - 1);
+    f = expect(f, 86, exts("300c0603551d0f04050303070080"), 0);
+    f = expect(f, 87, exts("300d0603551d0f0406030207800500"), 0 - 1);
+    f = expect(f, 88, exts("300b0603551d0f040403020780300b0603551d0f040403020780"), 0 - 1);
+    f = expect(f, 89, exts("30130603551d25040c300a06082b06010505070301"), 0);
+    f = expect(f, 90, exts("30150603551d25040e300a06082b060105050703010500"), 0 - 1);
+    f = expect(f, 91, exts("300c0603551d1104053003820161"), 0);
+    f = expect(f, 92, exts("300e0603551d11040730038201610500"), 0 - 1);
+    f = expect(f, 93, exts("300b0603551d0f040403020204"), 0);
+    f
+}
+
+fn check_leaf_usage() -> i64 {
+    let mut f: i64 = 0;
+    f = expect(f, 121, leaf_usage("300b0603551d0f040403020780"), 0);
+    f = expect(f, 122, leaf_usage("30090603551d0e04020400"), 0);
+    f = expect(f, 123, leaf_usage("300b0603551d0f040403020520"), 0 - 11);
+    f = expect(f, 124, leaf_usage("300a0603551d0f0403030100"), 0 - 11);
+    f = expect(f, 125, leaf_usage("300b0603551d0f040403020000"), 0 - 11);
+    f = expect(f, 126, leaf_usage("300b0603551d0f040403020284"), 0 - 11);
+    f = expect(f, 127, leaf_usage("300f0603551d130101ff040530030101ff300b0603551d0f040403020284"), 0);
+    f = expect(f, 128, leaf_usage("300b0603551d0f040403020284300f0603551d130101ff040530030101ff"), 0);
+    f
+}
+
+fn check_constraints() -> i64 {
+    let mut f: i64 = 0;
+    f = expect(f, 101, constrained("3011a00f300d820b6578616d706c652e636f6d", "820d612e6578616d706c652e636f6d"), 0);
+    f = expect(f, 102, constrained("3011a00f300d820b6578616d706c652e636f6d", "820b6578616d706c652e636f6d"), 0);
+    f = expect(f, 103, constrained("3011a00f300d820b6578616d706c652e636f6d", "820b6578616d706c652e6f7267"), 0 - 17);
+    f = expect(f, 104, constrained("3011a00f300d820b6578616d706c652e636f6d", "820e6261646578616d706c652e636f6d"), 0 - 17);
+    f = expect(f, 105, constrained("3011a00f300d820b6578616d706c652e636f6d", "820d612e6578616d706c652e636f6d820b6578616d706c652e6f7267"), 0 - 17);
+    f = expect(f, 106, constrained("3011a10f300d820b6578616d706c652e636f6d", "820d612e6578616d706c652e636f6d"), 0 - 17);
+    f = expect(f, 107, constrained("3011a10f300d820b6578616d706c652e636f6d", "820b6578616d706c652e6f7267"), 0);
+    f = expect(f, 108, constrained("3013a111300f820d612e6578616d706c652e636f6d", "820d2a2e6578616d706c652e636f6d"), 0 - 17);
+    f = expect(f, 109, constrained("3000", "820b6578616d706c652e6f7267"), 0 - 1);
+    f
+}
+
+fn main() -> i64 {
+    let t: i64 = check_times();
+    if t != 0 {
+        return t;
+    }
+    let n: i64 = check_names();
+    if n != 0 {
+        return n;
+    }
+    let e: i64 = check_exts();
+    if e != 0 {
+        return e;
+    }
+    let c: i64 = check_constraints();
+    if c != 0 {
+        return c;
+    }
+    check_leaf_usage()
+}

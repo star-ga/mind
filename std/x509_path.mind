@@ -634,11 +634,9 @@ pub fn x509_verify_server_chain_budget(chain: i64, anchors: i64, expected_dns: i
     if __mind_load_i64(leaf + 208) != 1 || __mind_load_i64(leaf + 216) != 1 {
         return -11;
     }
-    // leaf keyUsage (if present) must contain digitalSignature
-    if __mind_load_i64(leaf + 192) == 1 {
-        if (__mind_load_i64(leaf + 200) & 128) == 0 {
-            return -11;
-        }
+    // leaf keyUsage (if present): digitalSignature, and keyCertSign only by a CA
+    if x509_leaf_key_usage(leaf) != 0 {
+        return -11;
     }
     // SAN must be present and some dNSName must match expected_dns
     if __mind_load_i64(leaf + 224) != 1 {

@@ -54,26 +54,31 @@ pub fn x509_ci_eq(a: i64, la: i64, b: i64, lb: i64) -> i64 {
 // ---------------------------------------------------------------------------
 // RFC 6125 DNS-identity matching (SAN dNSName only; CN fallback NOT used).
 // ASCII case-insensitive; wildcards only as a complete LEFT-MOST label
-// ("*.example.com"); partial wildcards (e.g. "w*w.example.com") never match.
+// ("*.example.com") with at least two labels behind the star, so "*.test"
+// matches nothing; partial wildcards (e.g. "w*w.example.com") never match.
 // IDNA: names are compared in wire A-label form, no U-label conversion.
 // ---------------------------------------------------------------------------
 
-// 1 iff p[0..n) is one or more non-empty dot-separated labels.
-fn x509_dns_labels_ok(p: i64, n: i64) -> i64 {
+// The count of dot-separated labels of p[0..n), 0 when one of them is empty.
+fn x509_dns_labels(p: i64, n: i64) -> i64 {
     if n < 1 {
         return 0;
     }
     if xb(p, 0) == 46 || xb(p, n - 1) == 46 {
         return 0;
     }
+    let mut count: i64 = 1;
     let mut k: i64 = 1;
     while k < n {
-        if xb(p, k) == 46 && xb(p, k - 1) == 46 {
-            return 0;
+        if xb(p, k) == 46 {
+            if xb(p, k - 1) == 46 {
+                return 0;
+            }
+            count = count + 1;
         }
         k = k + 1;
     }
-    1
+    count
 }
 
 pub fn x509_dns_match(pat: i64, pat_len: i64, host: i64, host_len: i64) -> i64 {
@@ -107,8 +112,8 @@ pub fn x509_dns_match(pat: i64, pat_len: i64, host: i64, host_len: i64) -> i64 {
     if xb(pat, 1) != 46 {
         return 0;
     }
-    // the labels after "*." must all be non-empty: "*.", "*..x" and "*.x." are not DNS-IDs
-    if x509_dns_labels_ok(pat + 2, pat_len - 2) == 0 {
+    // two or more non-empty labels behind "*.": "*.test" is not a DNS-ID
+    if x509_dns_labels(pat + 2, pat_len - 2) < 2 {
         return 0;
     }
     // host must be <label> + pat[1..], label nonempty and without '.'
