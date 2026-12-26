@@ -2106,7 +2106,7 @@ fn scalar_int64_cast_signed(ty: &TypeAnn) -> Option<bool> {
     match &ty {
         TypeAnn::ScalarI64 => Some(true),
         TypeAnn::Named(name) => match name.as_str() {
-            "i64" => Some(true),
+            "i64" | "isize" => Some(true),
             "u64" => Some(false),
             _ => None,
         },
