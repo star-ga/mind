@@ -356,12 +356,12 @@ impl Decls {
         if let Some((tail, ret)) = tail.and_then(|tail| Some((tail, self.call_ret(tail)?))) {
             return self.result_at(&ret, tail, args);
         }
-        // Compiler intrinsics return integers or floats; a `tensor.` builtin is
-        // a tensor operation; a bare math / tensor builtin (`sqrt`, `exp`)
-        // returns a number or a tensor; a variant constructor builds an enum
-        // record.
+        // Intrinsics, `tensor.` builtins, the number functions and the bare math /
+        // tensor builtins (`sqrt`, `exp`) return a number or a tensor; a variant
+        // constructor builds an enum record.
         if callee.starts_with("__mind_")
             || callee.starts_with("tensor.")
+            || crate::number_fns::find(callee.rsplit('.').next().unwrap_or(callee)).is_some()
             || crate::type_checker::resolve::BARE_BUILTINS
                 .binary_search(&callee)
                 .is_ok()

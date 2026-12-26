@@ -348,8 +348,9 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     }
     let extern_fixed = seed::compiler_supports_extern_fixed(layout.is_some());
     let print = seed::compiler_supports_native_print(layout.is_some());
-    // Admission and the image both see a dynamic alloc or realloc size through its guard.
-    let mut user_sources = alloc_guard::route_dynamic_sizes(user_sources, lane_v1);
+    // Admission and the image see number calls and dynamic alloc sizes as the MLIR build does.
+    let mut user_sources =
+        alloc_guard::route_dynamic_sizes(alloc_guard::number_fns::route(user_sources), lane_v1);
 
     // Admission and emission use the same captured, composed user region. The lane check walks
     // every retained user body, including uncalled functions, and each reached seed body

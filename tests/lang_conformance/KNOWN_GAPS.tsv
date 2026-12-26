@@ -106,7 +106,6 @@ lexical/lex_string_raw_newline	loose	check accepts
 lexical/lex_string_unicode_escape	conformance-gap	E1001
 lexical/lex_string_unterminated	conformance-gap	E1001 for E1003
 lexical/std_core	native-only-gap	lane.source.assert
-lexical/std_math	native-only-gap	lane.call.unknown
 lexical/std_tensor	conformance-gap	E2003
 types/array_f64	native-only-gap	lane.source.array_element
 types/array_if_branch	native-only-gap	lane.source.array_literal

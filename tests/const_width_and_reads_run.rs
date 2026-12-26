@@ -336,12 +336,11 @@ fn a_narrow_constant_beside_a_call_and_a_hidden_name_are_refused() {
     let other = "pub fn one() -> i64 { return 1; }\nfn twice(x: i64) -> i64 { return x + 3; }\n";
     let message = "incompatible types in binary operation";
     let binary = ("E2001", message, message);
-    let unsupported = ("E2001", "unsupported call to `min`", message);
     let message = "the module does not have it or does not export it";
     let hidden = ("E2002", message, message);
     let cases: [(&str, &str, Modules, (&str, &str, &str)); 3] = [
         ("narrow_after_a_call", big, &[("lib_k", "const X: i32 = 2000000000;\nfn four() -> i64 { return 4; }\npub const BIG: i64 = four() * X;\n")], binary),
-        ("narrow_after_a_built_in", min, &[("lib_k", "const U: u8 = 200;\npub const BIG: i64 = min(3, 4) * U;\n")], unsupported),
+        ("narrow_after_a_built_in", min, &[("lib_k", "const U: u8 = 200;\npub const BIG: i64 = min(3, 4) * U;\n")], binary),
         ("call_of_a_hidden_name", twice, &[("rates", rates), ("other", other)], hidden),
     ];
     for (stem, main, modules, (code, checked, built)) in cases {

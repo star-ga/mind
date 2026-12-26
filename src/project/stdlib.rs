@@ -103,6 +103,7 @@ pub const STDLIB_MIND_SOURCES: &[(&str, &str)] = &[
     ("std.mlir", include_str!("../../std/mlir.mind")),
     ("std.mlkem768", include_str!("../../std/mlkem768.mind")),
     ("std.net", include_str!("../../std/net.mind")),
+    ("std.num", include_str!("../../std/num.mind")),
     ("std.os_evidence", include_str!("../../std/os_evidence.mind")),
     ("std.posix", include_str!("../../std/posix.mind")),
     ("std.posix_sys", include_str!("../../std/posix_sys.mind")),

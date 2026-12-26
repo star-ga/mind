@@ -157,6 +157,9 @@ reason = "no workload imports it"
 name = "net"
 reason = "no workload imports it"
 [[module]]
+name = "num"
+reason = "no workload imports it"
+[[module]]
 name = "os_evidence"
 reason = "no workload imports it"
 [[module]]

@@ -26,7 +26,7 @@ use crate::eval::sum_methods::Family;
 mod bare_patterns;
 mod branch_lists;
 mod built_in_sums;
-mod calls;
+pub(crate) mod calls;
 pub(in crate::eval) mod const_sign;
 mod cut_numbers;
 pub(crate) mod decls;

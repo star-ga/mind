@@ -2577,8 +2577,7 @@ fn confident_scalar_class(node: &Node, ctx: &ClassCtx) -> Option<ScalarClass> {
             let r = confident_scalar_class(right, ctx)?;
             (l == r).then_some(l)
         }
-        Node::Call { callee, .. } => intra_lookup_fn(callee)
-            .and_then(|sig| sig.ret_type.as_ref().and_then(scalar_class_of_ann)),
+        Node::Call { callee, args, .. } => resolve::float_args::call_class(callee, args, ctx),
         // The receiver has the struct that lowering reads. Only a float field is known here.
         #[cfg(feature = "std-surface")]
         Node::FieldAccess { field, span, .. } => {
@@ -3236,7 +3235,7 @@ fn walk_expr_class_checks(
                     }
                 }
             }
-            resolve::float_args::check(callee, args, ctx, src, file, errs);
+            resolve::float_args::check(node, ctx, src, file, errs);
             args.iter()
                 .for_each(|a| walk_expr_class_checks(a, ctx, src, file, errs));
         }
@@ -4027,6 +4026,7 @@ pub(crate) fn check_module_types_by(
     env: &TypeEnv,
 ) -> Vec<Pretty> {
     let inner = forms.functions || forms.closures;
+    let _numbers = crate::number_fns::Claims::of(module);
     resolve::module_lets::with_names(inner, || check_file(forms, module, src, file, env))
 }
 

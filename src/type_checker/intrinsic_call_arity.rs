@@ -56,6 +56,17 @@ pub(super) fn check_std_surface_intrinsic(
     span: AstSpan,
     env: &TypeEnv,
 ) -> Result<(ValueType, AstSpan), TypeErrSpan> {
+    // `abs`, `min` and the others, as the value of a constant: a float gives a float.
+    if crate::number_fns::find(callee).is_some() {
+        let mut result = ValueType::ScalarI64;
+        for a in args {
+            let ty = infer_expr(a, env)?.0;
+            if matches!(ty, ValueType::ScalarF32 | ValueType::ScalarF64) {
+                result = ty;
+            }
+        }
+        return Ok((result, span));
+    }
     let arity = std_surface_intrinsic_arity(callee).ok_or_else(|| TypeErrSpan {
         msg: format!("unsupported call to `{callee}`"),
         span,

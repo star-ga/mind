@@ -70,6 +70,7 @@ pub(crate) mod string_reads;
 pub(crate) mod linalg;
 #[cfg(any(feature = "mlir-lowering", feature = "mlir-build"))]
 pub mod mlir;
+mod number_fns;
 pub mod ops;
 pub mod opt;
 pub mod parser;
