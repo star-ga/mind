@@ -143,6 +143,9 @@ mod hidden_const;
 #[cfg(feature = "std-surface")]
 use array_surface::receiver_collection_sentinel;
 #[cfg(feature = "std-surface")]
+#[path = "arm_facts.rs"]
+mod arm_facts;
+#[cfg(feature = "std-surface")]
 #[path = "byte_index.rs"]
 mod byte_index;
 #[cfg(feature = "std-surface")]
@@ -4073,16 +4076,13 @@ fn rewrite_collection_mutations(
                     );
                 }
             }
-            ast::Node::Match { arms, .. } => {
+            ast::Node::Match {
+                scrutinee, arms, ..
+            } => {
                 for arm in arms.iter_mut() {
+                    let facts = arm_facts::of(scrutinee, arm, resolved, &scope, &vtypes);
                     if let ast::Node::Block { stmts: body, .. } = &mut arm.body {
-                        let owner = resolved.get(&arm.span);
-                        let (scope, vtypes) = match &arm.pattern {
-                            ast::Pattern::Ident(name) => {
-                                refusals::facts_in_binder(name, owner, &scope, &vtypes)
-                            }
-                            _ => (scope.clone(), vtypes.clone()),
-                        };
+                        let (scope, vtypes) = facts;
                         rewrite_collection_mutations(
                             body,
                             &scope,

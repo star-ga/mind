@@ -93,3 +93,14 @@ literal_for_a_list	narrow_elements	144	fn main() -> i64 { let mut v: array<u8> =
 literal_for_a_list	old_list_stays	4 1	fn main() -> i64 { let mut v: array<i64> = [4]; let old = v; v = [1, 2]; print(old[0]); print(v[0]); return 0; }
 literal_for_a_list	of_a_field	9	struct S { v: array<i64> }\nfn main() -> i64 { let mut s = S { v: [1] }; s.v = [1, 2]; let mut w = s.v; w[0] = 9; print(s.v[0]); return 0; }
 literal_for_a_list	fixed_array_is_a_value	1 9	fn main() -> i64 { let mut v: [i64; 2] = [0, 0]; v = [1, 2]; let mut w = v; w[0] = 9; print(v[0]); print(w[0]); return 0; }
+name_of_an_arm	wider_than_the_outer	1100 200	fn main() -> i64 {\nlet x: u8 = 200;\nlet w: i64 = 1000;\nmatch w {\nx => {\nprint(x + 100);\n}\n}\nprint(x);\nreturn 0;\n}
+name_of_an_arm	assigned_in_the_arm	10 1	fn main() -> i64 {\nlet mut x: i64 = 1;\nlet v: i64 = 9;\nmatch v {\nx => {\nx = x + 1;\nprint(x);\n}\n}\nprint(x);\nreturn 0;\n}
+name_of_an_arm	wider_in_a_sum	200 1001	fn main() -> i64 {\nlet x: u8 = 200;\nlet v: i64 = 1000;\nprint(x as i64);\nmatch v {\nx => {\nprint(x + 1);\n}\n}\nreturn 0;\n}
+name_of_an_arm	payload_is_no_list	100 2	struct Tally {\ntotal: i64,\n}\nenum Held {\nItem(Tally),\n}\nfn tally_add(t: Tally, k: i64) -> Tally {\nreturn Tally { total: t.total + k };\n}\nfn total_of(t: Tally) -> i64 {\nreturn t.total;\n}\nconst v: map<i64, i64> = {1: 10};\nfn main() -> i64 {\nlet v: array<i64> = [1, 2];\nlet h: Held = Held::Item(Tally { total: 100 });\nmatch h {\nHeld::Item(v) => {\nv.add(5);\nprint(total_of(v));\n}\n}\nprint(v.len());\nreturn 0;\n}
+name_of_an_arm	narrow_beside_a_wide_outer	44 1000	fn main() -> i64 { let x: i64 = 1000; let v: u8 = 200; match v { x => { print(x + 100); } } print(x); return 0; }
+name_of_an_arm	unsigned_beside_a_signed_outer	9223372036854775807 -1	fn main() -> i64 { let x: i64 = -1; let v: u64 = 18446744073709551614; match v { x => { print(x / 2); } } print(x); return 0; }
+name_of_an_arm	value_of_the_match	1100 200	fn main() -> i64 { let x: u8 = 200; let w: i64 = 1000; let r: i64 = match w { x => x + 100, }; print(r); print(x); return 0; }
+name_of_an_arm	in_a_loop	30 7	fn main() -> i64 { let mut x: i64 = 7; let mut s: i64 = 0; for i in 0..3 { match i { x => { s = s + x * 10; } } } print(s); print(x); return 0; }
+name_of_an_arm	outer_is_assigned_after	45 8	fn main() -> i64 { let mut x: i64 = 7; let v: i64 = 45; match v { x => { print(x); } } x = x + 1; print(x); return 0; }
+name_of_an_arm	other_outer_is_assigned	9	fn main() -> i64 { let mut t: i64 = 0; let v: i64 = 9; match v { x => { t = x; } } print(t); return 0; }
+name_of_an_arm	list_payload_grows	3 2	enum H { L(array<i64>) }\nfn main() -> i64 { let v: array<i64> = [1, 2]; let a: array<i64> = [1, 2, 3]; let h: H = H::L(a); match h { H::L(v) => { print(v.len()); } } print(v.len()); return 0; }

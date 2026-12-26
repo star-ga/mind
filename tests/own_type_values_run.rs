@@ -76,4 +76,5 @@ rules!(
     cast_to_isize,
     element_below_zero,
     literal_for_a_list,
+    name_of_an_arm,
 );
