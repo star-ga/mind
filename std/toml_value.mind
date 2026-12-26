@@ -196,8 +196,9 @@ pub fn toml_arr_last(h: i64) -> i64 {
 // --- the key index ---
 //
 // The keys of a table stand in two lists in the order of the document. The
-// index is a crit-bit tree over them: a lookup reads at most 9 nodes for each
-// byte of the key, whatever the other keys are, so no document makes it slow.
+// index is a crit-bit tree over them: a lookup walks at most 9 nodes for each
+// byte of the longest key of the table, also when the key looked for is short,
+// and never more nodes than the table has keys. Reading a document stays linear.
 // A reference is 0 (no tree), -(i + 1) for the key number i, or the address of
 // a node of 4 words: byte position, bit, child without it, child with it.
 // The byte at a position is 1..256 inside the key and 0 after its end.

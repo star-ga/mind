@@ -110,6 +110,7 @@ fn part2() -> i64 {
     n = n + good(57, "[a]\nb.c = 1\nb.d = 2\n", "{a = {b = {c = 1, d = 2}}}");
     n = n + good(58, "[a]\nb = 1\n[c]\nb = 1\n", "{a = {b = 1}, c = {b = 1}}");
     n = n + good(59, "a.b = 1\n[a.c]\n", "{a = {b = 1, c = {}}}");
+    n = n + bad(60, "[a.b]\n[a]\n[a]\n");
     n
 }
 
@@ -118,7 +119,7 @@ fn main() -> i64 {
     n = n + part0();
     n = n + part1();
     n = n + part2();
-    print(59);
+    print(60);
     print(n);
     return 0;
 }

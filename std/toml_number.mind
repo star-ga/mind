@@ -4,8 +4,9 @@
 // are summed downward, because the numbers below zero have one value more.
 //
 // A float keeps its text (no underscores), class (0 finite, 1 infinity, 2 not
-// a number) and sign, and its integer, fraction and fraction scale when 64-bit
-// words and a power of ten up to 10^18 hold the exact value. A finite float is
+// a number) and sign, and integer, fraction and fraction scale when all its
+// significant digits together (with the zeros of a positive exponent) fit one
+// 64-bit word and the fraction has at most 18 places. A finite float is
 // below 2^1024 - 2^970 and zero or above 2^-1075 in size, computed exactly, so
 // none becomes infinity or zero in silence.
 

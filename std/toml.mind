@@ -17,11 +17,16 @@
 //   2 boolean   tv_bval
 //   3 array     tv_arr_len, tv_arr_get
 //   4 table     toml_get, tv_tbl_get, tv_tbl_len, tv_tbl_keys, tv_tbl_vals
-//   5 float     tv_s_addr/tv_s_len (its text), tv_float_*
+//   5 float     tv_text_addr/tv_text_len (its text), tv_float_*
 //   6 offset date-time, 7 local date-time, 8 local date, 9 local time
-//               tv_s_addr/tv_s_len (its text), tv_date_*, tv_time_*
-// Read a value with the accessors of its kind: the word accessors of another
-// kind give 0, and the float and date accessors stop the program.
+//               tv_text_addr/tv_text_len (its text), tv_date_*, tv_time_*
+// On a kind 5..9 the accessors of the kinds 0..4 (tv_ival, tv_bval, tv_s_*,
+// tv_arr_*, tv_tbl_*) stop the program, and so do the float and date
+// accessors on a value without what they read. Among the kinds 0..4 a word
+// accessor of another kind gives 0, as before.
+//
+// A parsed document takes much more memory than its text: up to about 190
+// bytes for one byte of an array of small numbers.
 //
 // A float holds what a 64-bit float holds; a larger one and one that would
 // become zero are refused. A byte order mark at the start is skipped. A date
@@ -74,44 +79,68 @@ pub fn tv_kind_local_time() -> i64 {
 
 // --- the words of a value ---
 
+// A word of a value of the kinds 0..4. A float, a date or a time has its own
+// accessors: here it stops the program and gives no 0 that looks like a value.
+fn toml_word(h: i64, at: i64) -> i64 {
+    if __mind_load_i64(h) > 4 {
+        let _ = std_bounds_stop();
+    }
+    __mind_load_i64(h + at)
+}
+
+// The text of a float, a date or a time (kinds 5..9) as it stands in the
+// document, without underscores. Any other kind stops the program.
+fn toml_text_word(h: i64, at: i64) -> i64 {
+    if __mind_load_i64(h) < 5 {
+        let _ = std_bounds_stop();
+    }
+    __mind_load_i64(h + at)
+}
+pub fn tv_text_addr(h: i64) -> i64 {
+    toml_text_word(h, 8)
+}
+pub fn tv_text_len(h: i64) -> i64 {
+    toml_text_word(h, 16)
+}
+
 pub fn tv_kind(h: i64) -> i64 {
     __mind_load_i64(h + 0)
 }
 pub fn tv_s_addr(h: i64) -> i64 {
-    __mind_load_i64(h + 8)
+    toml_word(h, 8)
 }
 pub fn tv_s_len(h: i64) -> i64 {
-    __mind_load_i64(h + 16)
+    toml_word(h, 16)
 }
 pub fn tv_s_cap(h: i64) -> i64 {
-    __mind_load_i64(h + 24)
+    toml_word(h, 24)
 }
 pub fn tv_ival(h: i64) -> i64 {
-    __mind_load_i64(h + 32)
+    toml_word(h, 32)
 }
 pub fn tv_bval(h: i64) -> i64 {
-    __mind_load_i64(h + 40)
+    toml_word(h, 40)
 }
 pub fn tv_arr_addr(h: i64) -> i64 {
-    __mind_load_i64(h + 48)
+    toml_word(h, 48)
 }
 pub fn tv_arr_len(h: i64) -> i64 {
-    __mind_load_i64(h + 56)
+    toml_word(h, 56)
 }
 pub fn tv_arr_cap(h: i64) -> i64 {
-    __mind_load_i64(h + 64)
+    toml_word(h, 64)
 }
 pub fn tv_tbl_keys(h: i64) -> i64 {
-    __mind_load_i64(h + 72)
+    toml_word(h, 72)
 }
 pub fn tv_tbl_vals(h: i64) -> i64 {
-    __mind_load_i64(h + 80)
+    toml_word(h, 80)
 }
 pub fn tv_tbl_len(h: i64) -> i64 {
-    __mind_load_i64(h + 88)
+    toml_word(h, 88)
 }
 pub fn tv_tbl_cap(h: i64) -> i64 {
-    __mind_load_i64(h + 96)
+    toml_word(h, 96)
 }
 
 // tv_arr_get -- element at index i. An index below 0 or not below tv_arr_len
@@ -122,6 +151,9 @@ pub fn tv_arr_get(h: i64, i: i64) -> i64 {
 
 // The value of one key of a table, the key taken as it is (dots and all), or 0.
 pub fn tv_tbl_get(h: i64, key_addr: i64, key_len: i64) -> i64 {
+    if h != 0 && __mind_load_i64(h) > 4 {
+        let _ = std_bounds_stop();
+    }
     tv_tbl_get_raw(h, key_addr, key_len)
 }
 
@@ -142,7 +174,12 @@ pub fn tv_float_neg(h: i64) -> i64 {
     __mind_load_i64(h + 136)
 }
 
-// 1 when tv_float_int + tv_float_frac / tv_float_frac_d is the exact value.
+// 1 when the value is exactly (tv_float_int * tv_float_frac_d + tv_float_frac)
+// / tv_float_frac_d. In 64-bit float arithmetic that quotient is the nearest
+// f64 only while the product and the sum are exact (values of up to 15 digits).
+// deferred: a float as its nearest f64, stubbed because it needs a conversion
+// with big integers in a module of its own — upgrade path: std/toml_float with
+// tv_float_value over __mind_bits_to_f64.
 pub fn tv_float_has_parts(h: i64) -> i64 {
     let _ = tv_float_class(h);
     __mind_load_i64(h + 168)
@@ -287,8 +324,10 @@ pub fn toml_get(tv: i64, path_buf: i64, path_len: i64) -> i64 {
 // --- writing ---
 
 // toml_dump -- the value form of a value (a table as `{...}`), as a text
-// record: address, length, capacity. Every TOML 1.0 reader takes `x = <text>`
-// and gets the same value. A handle of 0 stops the program.
+// record: address, length, capacity. `x = <text>` is a TOML 1.0 document with
+// the same value; std.toml refuses it only when the value already nests as deep
+// as toml_max_depth, for `x` adds one level (toml_dump_doc has no such case).
+// A handle of 0 stops the program.
 pub fn toml_dump(tv: i64) -> i64 {
     if tv == 0 {
         let _ = std_bounds_stop();

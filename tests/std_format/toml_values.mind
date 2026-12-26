@@ -57,161 +57,164 @@ fn part0() -> i64 {
 
 fn part1() -> i64 {
     let mut n: i64 = 0;
-    n = n + is(17, tv_ival(at("a = 1.5\n", "a")), 0);
-    n = n + is(18, tv_bval(at("a = true\n", "a")), 1);
-    n = n + is(19, tv_bval(at("a = false\n", "a")), 0);
-    n = n + is(20, toml_t_text(tv_s_addr(at("a = \"x\\u00e9\\n\"\n", "a")), tv_s_len(at("a = \"x\\u00e9\\n\"\n", "a")), "xé\n"), 1);
-    n = n + is(21, toml_t_text(tv_s_addr(at("a = \"\\U0001F600\"\n", "a")), tv_s_len(at("a = \"\\U0001F600\"\n", "a")), "😀"), 1);
-    n = n + is(22, toml_t_text(tv_s_addr(at("a = 'x\\n'\n", "a")), tv_s_len(at("a = 'x\\n'\n", "a")), "x\\n"), 1);
-    n = n + is(23, toml_t_text(tv_s_addr(at("a = \"\"\"\nl1\nl2\"\"\"\n", "a")), tv_s_len(at("a = \"\"\"\nl1\nl2\"\"\"\n", "a")), "l1\nl2"), 1);
-    n = n + is(24, tv_s_len(at("a = \"\\u0000\"\n", "a")), 1);
-    n = n + is(25, tv_arr_len(at("a = [1, 2, 3]\n", "a")), 3);
-    n = n + is(26, tv_ival(tv_arr_get(at("a = [1, 2, 3]\n", "a"), 2)), 3);
-    n = n + is(27, tv_tbl_len(at("[a]\nx = 1\ny = 2\n", "a")), 2);
-    n = n + is(28, tv_ival(at("[a.b]\nc = 5\n", "a.b.c")), 5);
-    n = n + is(29, toml_get(root_of("a = 1\n"), string_addr("b"), 1), 0);
-    n = n + is(30, toml_get(root_of("a = 1\n"), string_addr("a.b"), 3), 0);
-    n = n + is(31, tv_ival(toml_get(root_of("a = 3\n"), string_addr("a"), 1)), 3);
-    n = n + is(32, toml_get(0, string_addr("a"), 1), 0);
+    n = n + is(17, tv_bval(at("a = true\n", "a")), 1);
+    n = n + is(18, tv_bval(at("a = false\n", "a")), 0);
+    n = n + is(19, toml_t_text(tv_s_addr(at("a = \"x\\u00e9\\n\"\n", "a")), tv_s_len(at("a = \"x\\u00e9\\n\"\n", "a")), "xé\n"), 1);
+    n = n + is(20, toml_t_text(tv_s_addr(at("a = \"\\U0001F600\"\n", "a")), tv_s_len(at("a = \"\\U0001F600\"\n", "a")), "😀"), 1);
+    n = n + is(21, toml_t_text(tv_s_addr(at("a = 'x\\n'\n", "a")), tv_s_len(at("a = 'x\\n'\n", "a")), "x\\n"), 1);
+    n = n + is(22, toml_t_text(tv_s_addr(at("a = \"\"\"\nl1\nl2\"\"\"\n", "a")), tv_s_len(at("a = \"\"\"\nl1\nl2\"\"\"\n", "a")), "l1\nl2"), 1);
+    n = n + is(23, tv_s_len(at("a = \"\\u0000\"\n", "a")), 1);
+    n = n + is(24, tv_arr_len(at("a = [1, 2, 3]\n", "a")), 3);
+    n = n + is(25, tv_ival(tv_arr_get(at("a = [1, 2, 3]\n", "a"), 2)), 3);
+    n = n + is(26, tv_tbl_len(at("[a]\nx = 1\ny = 2\n", "a")), 2);
+    n = n + is(27, tv_ival(at("[a.b]\nc = 5\n", "a.b.c")), 5);
+    n = n + is(28, toml_get(root_of("a = 1\n"), string_addr("b"), 1), 0);
+    n = n + is(29, toml_get(root_of("a = 1\n"), string_addr("a.b"), 3), 0);
+    n = n + is(30, tv_ival(toml_get(root_of("a = 3\n"), string_addr("a"), 1)), 3);
+    n = n + is(31, toml_get(0, string_addr("a"), 1), 0);
+    n = n + is(32, toml_get(root_of("a = 1\n"), string_addr("a"), 0) - root_of("a = 1\n") == 0, 0);
     n
 }
 
 fn part2() -> i64 {
     let mut n: i64 = 0;
-    n = n + is(33, toml_get(root_of("a = 1\n"), string_addr("a"), 0) - root_of("a = 1\n") == 0, 0);
-    n = n + is(34, tv_ival(tv_tbl_get(root_of("\"a.b\" = 4\n"), string_addr("a.b"), 3)), 4);
-    n = n + is(35, toml_get(root_of("\"a.b\" = 4\n"), string_addr("a.b"), 3), 0);
-    n = n + is(36, tv_ival(toml_get(root_of("\"\" = 9\n"), string_addr("."), 0)), 0);
-    n = n + is(37, tv_ival(tv_tbl_get(root_of("\"\" = 9\n"), string_addr("."), 0)), 9);
-    n = n + is(38, tv_ival(at("[[a]]\nk = 1\n[[a]]\nk = 2\n", "a")), 0);
-    n = n + is(39, tv_ival(toml_get(tv_arr_get(at("[[a]]\nk = 1\n[[a]]\nk = 2\n", "a"), 1), string_addr("k"), 1)), 2);
-    n = n + is(40, tv_tbl_len(at("[a]\nk0 = 0\nk1 = 1\nk2 = 2\nk3 = 3\nk4 = 4\nk5 = 5\nk6 = 6\nk7 = 7\nk8 = 8\nk9 = 9\nk10 = 10\nk11 = 11\nk12 = 12\nk13 = 13\nk14 = 14\nk15 = 15\nk16 = 16\nk17 = 17\nk18 = 18\nk19 = 19\nk20 = 20\nk21 = 21\nk22 = 22\nk23 = 23\nk24 = 24\nk25 = 25\nk26 = 26\nk27 = 27\nk28 = 28\nk29 = 29\nk30 = 30\nk31 = 31\nk32 = 32\nk33 = 33\nk34 = 34\nk35 = 35\nk36 = 36\nk37 = 37\nk38 = 38\nk39 = 39\n", "a")), 40);
-    n = n + is(41, tv_ival(at("[a]\nk0 = 0\nk1 = 1\nk2 = 2\nk3 = 3\nk4 = 4\nk5 = 5\nk6 = 6\nk7 = 7\nk8 = 8\nk9 = 9\nk10 = 10\nk11 = 11\nk12 = 12\nk13 = 13\nk14 = 14\nk15 = 15\nk16 = 16\nk17 = 17\nk18 = 18\nk19 = 19\nk20 = 20\nk21 = 21\nk22 = 22\nk23 = 23\nk24 = 24\nk25 = 25\nk26 = 26\nk27 = 27\nk28 = 28\nk29 = 29\nk30 = 30\nk31 = 31\nk32 = 32\nk33 = 33\nk34 = 34\nk35 = 35\nk36 = 36\nk37 = 37\nk38 = 38\nk39 = 39\n", "a.k37")), 37);
-    n = n + is(42, tv_float_class(at("a = 1.5\n", "a")), 0);
-    n = n + is(43, tv_float_neg(at("a = 1.5\n", "a")), 0);
-    n = n + is(44, tv_float_has_parts(at("a = 1.5\n", "a")), 1);
-    n = n + is(45, tv_float_int(at("a = 1.5\n", "a")), 1);
-    n = n + is(46, tv_float_frac(at("a = 1.5\n", "a")), 5);
-    n = n + is(47, tv_float_frac_d(at("a = 1.5\n", "a")), 10);
-    n = n + is(48, tv_float_class(at("a = -2.25\n", "a")), 0);
+    n = n + is(33, tv_ival(tv_tbl_get(root_of("\"a.b\" = 4\n"), string_addr("a.b"), 3)), 4);
+    n = n + is(34, toml_get(root_of("\"a.b\" = 4\n"), string_addr("a.b"), 3), 0);
+    n = n + is(35, tv_ival(toml_get(root_of("\"\" = 9\n"), string_addr("."), 0)), 0);
+    n = n + is(36, tv_ival(tv_tbl_get(root_of("\"\" = 9\n"), string_addr("."), 0)), 9);
+    n = n + is(37, tv_ival(at("[[a]]\nk = 1\n[[a]]\nk = 2\n", "a")), 0);
+    n = n + is(38, tv_ival(toml_get(tv_arr_get(at("[[a]]\nk = 1\n[[a]]\nk = 2\n", "a"), 1), string_addr("k"), 1)), 2);
+    n = n + is(39, tv_tbl_len(at("[a]\nk0 = 0\nk1 = 1\nk2 = 2\nk3 = 3\nk4 = 4\nk5 = 5\nk6 = 6\nk7 = 7\nk8 = 8\nk9 = 9\nk10 = 10\nk11 = 11\nk12 = 12\nk13 = 13\nk14 = 14\nk15 = 15\nk16 = 16\nk17 = 17\nk18 = 18\nk19 = 19\nk20 = 20\nk21 = 21\nk22 = 22\nk23 = 23\nk24 = 24\nk25 = 25\nk26 = 26\nk27 = 27\nk28 = 28\nk29 = 29\nk30 = 30\nk31 = 31\nk32 = 32\nk33 = 33\nk34 = 34\nk35 = 35\nk36 = 36\nk37 = 37\nk38 = 38\nk39 = 39\n", "a")), 40);
+    n = n + is(40, tv_ival(at("[a]\nk0 = 0\nk1 = 1\nk2 = 2\nk3 = 3\nk4 = 4\nk5 = 5\nk6 = 6\nk7 = 7\nk8 = 8\nk9 = 9\nk10 = 10\nk11 = 11\nk12 = 12\nk13 = 13\nk14 = 14\nk15 = 15\nk16 = 16\nk17 = 17\nk18 = 18\nk19 = 19\nk20 = 20\nk21 = 21\nk22 = 22\nk23 = 23\nk24 = 24\nk25 = 25\nk26 = 26\nk27 = 27\nk28 = 28\nk29 = 29\nk30 = 30\nk31 = 31\nk32 = 32\nk33 = 33\nk34 = 34\nk35 = 35\nk36 = 36\nk37 = 37\nk38 = 38\nk39 = 39\n", "a.k37")), 37);
+    n = n + is(41, tv_float_class(at("a = 1.5\n", "a")), 0);
+    n = n + is(42, tv_float_neg(at("a = 1.5\n", "a")), 0);
+    n = n + is(43, tv_float_has_parts(at("a = 1.5\n", "a")), 1);
+    n = n + is(44, tv_float_int(at("a = 1.5\n", "a")), 1);
+    n = n + is(45, tv_float_frac(at("a = 1.5\n", "a")), 5);
+    n = n + is(46, tv_float_frac_d(at("a = 1.5\n", "a")), 10);
+    n = n + is(47, tv_float_class(at("a = -2.25\n", "a")), 0);
+    n = n + is(48, tv_float_neg(at("a = -2.25\n", "a")), 1);
     n
 }
 
 fn part3() -> i64 {
     let mut n: i64 = 0;
-    n = n + is(49, tv_float_neg(at("a = -2.25\n", "a")), 1);
-    n = n + is(50, tv_float_has_parts(at("a = -2.25\n", "a")), 1);
-    n = n + is(51, tv_float_int(at("a = -2.25\n", "a")), 0 - 2);
-    n = n + is(52, tv_float_frac(at("a = -2.25\n", "a")), 0 - 25);
-    n = n + is(53, tv_float_frac_d(at("a = -2.25\n", "a")), 100);
-    n = n + is(54, tv_float_class(at("a = -0.0\n", "a")), 0);
-    n = n + is(55, tv_float_neg(at("a = -0.0\n", "a")), 1);
-    n = n + is(56, tv_float_has_parts(at("a = -0.0\n", "a")), 1);
-    n = n + is(57, tv_float_int(at("a = -0.0\n", "a")), 0);
-    n = n + is(58, tv_float_frac(at("a = -0.0\n", "a")), 0);
-    n = n + is(59, tv_float_frac_d(at("a = -0.0\n", "a")), 1);
-    n = n + is(60, tv_float_class(at("a = 5e+2\n", "a")), 0);
-    n = n + is(61, tv_float_neg(at("a = 5e+2\n", "a")), 0);
-    n = n + is(62, tv_float_has_parts(at("a = 5e+2\n", "a")), 1);
-    n = n + is(63, tv_float_int(at("a = 5e+2\n", "a")), 500);
-    n = n + is(64, tv_float_frac(at("a = 5e+2\n", "a")), 0);
+    n = n + is(49, tv_float_has_parts(at("a = -2.25\n", "a")), 1);
+    n = n + is(50, tv_float_int(at("a = -2.25\n", "a")), 0 - 2);
+    n = n + is(51, tv_float_frac(at("a = -2.25\n", "a")), 0 - 25);
+    n = n + is(52, tv_float_frac_d(at("a = -2.25\n", "a")), 100);
+    n = n + is(53, tv_float_class(at("a = -0.0\n", "a")), 0);
+    n = n + is(54, tv_float_neg(at("a = -0.0\n", "a")), 1);
+    n = n + is(55, tv_float_has_parts(at("a = -0.0\n", "a")), 1);
+    n = n + is(56, tv_float_int(at("a = -0.0\n", "a")), 0);
+    n = n + is(57, tv_float_frac(at("a = -0.0\n", "a")), 0);
+    n = n + is(58, tv_float_frac_d(at("a = -0.0\n", "a")), 1);
+    n = n + is(59, tv_float_class(at("a = 5e+2\n", "a")), 0);
+    n = n + is(60, tv_float_neg(at("a = 5e+2\n", "a")), 0);
+    n = n + is(61, tv_float_has_parts(at("a = 5e+2\n", "a")), 1);
+    n = n + is(62, tv_float_int(at("a = 5e+2\n", "a")), 500);
+    n = n + is(63, tv_float_frac(at("a = 5e+2\n", "a")), 0);
+    n = n + is(64, tv_float_frac_d(at("a = 5e+2\n", "a")), 1);
     n
 }
 
 fn part4() -> i64 {
     let mut n: i64 = 0;
-    n = n + is(65, tv_float_frac_d(at("a = 5e+2\n", "a")), 1);
-    n = n + is(66, tv_float_class(at("a = 1e18\n", "a")), 0);
-    n = n + is(67, tv_float_neg(at("a = 1e18\n", "a")), 0);
-    n = n + is(68, tv_float_has_parts(at("a = 1e18\n", "a")), 1);
-    n = n + is(69, tv_float_int(at("a = 1e18\n", "a")), 1000000000000000000);
-    n = n + is(70, tv_float_frac(at("a = 1e18\n", "a")), 0);
-    n = n + is(71, tv_float_frac_d(at("a = 1e18\n", "a")), 1);
-    n = n + is(72, tv_float_class(at("a = -9223372036854775808.0\n", "a")), 0);
-    n = n + is(73, tv_float_neg(at("a = -9223372036854775808.0\n", "a")), 1);
-    n = n + is(74, tv_float_has_parts(at("a = -9223372036854775808.0\n", "a")), 1);
-    n = n + is(75, tv_float_int(at("a = -9223372036854775808.0\n", "a")), 0 - 9223372036854775807 - 1);
-    n = n + is(76, tv_float_frac(at("a = -9223372036854775808.0\n", "a")), 0);
-    n = n + is(77, tv_float_frac_d(at("a = -9223372036854775808.0\n", "a")), 1);
-    n = n + is(78, tv_float_class(at("a = 9223372036854775807.0\n", "a")), 0);
-    n = n + is(79, tv_float_neg(at("a = 9223372036854775807.0\n", "a")), 0);
-    n = n + is(80, tv_float_has_parts(at("a = 9223372036854775807.0\n", "a")), 1);
+    n = n + is(65, tv_float_class(at("a = 1e18\n", "a")), 0);
+    n = n + is(66, tv_float_neg(at("a = 1e18\n", "a")), 0);
+    n = n + is(67, tv_float_has_parts(at("a = 1e18\n", "a")), 1);
+    n = n + is(68, tv_float_int(at("a = 1e18\n", "a")), 1000000000000000000);
+    n = n + is(69, tv_float_frac(at("a = 1e18\n", "a")), 0);
+    n = n + is(70, tv_float_frac_d(at("a = 1e18\n", "a")), 1);
+    n = n + is(71, tv_float_class(at("a = -9223372036854775808.0\n", "a")), 0);
+    n = n + is(72, tv_float_neg(at("a = -9223372036854775808.0\n", "a")), 1);
+    n = n + is(73, tv_float_has_parts(at("a = -9223372036854775808.0\n", "a")), 1);
+    n = n + is(74, tv_float_int(at("a = -9223372036854775808.0\n", "a")), 0 - 9223372036854775807 - 1);
+    n = n + is(75, tv_float_frac(at("a = -9223372036854775808.0\n", "a")), 0);
+    n = n + is(76, tv_float_frac_d(at("a = -9223372036854775808.0\n", "a")), 1);
+    n = n + is(77, tv_float_class(at("a = 9223372036854775807.0\n", "a")), 0);
+    n = n + is(78, tv_float_neg(at("a = 9223372036854775807.0\n", "a")), 0);
+    n = n + is(79, tv_float_has_parts(at("a = 9223372036854775807.0\n", "a")), 1);
+    n = n + is(80, tv_float_int(at("a = 9223372036854775807.0\n", "a")), 9223372036854775807);
     n
 }
 
 fn part5() -> i64 {
     let mut n: i64 = 0;
-    n = n + is(81, tv_float_int(at("a = 9223372036854775807.0\n", "a")), 9223372036854775807);
-    n = n + is(82, tv_float_frac(at("a = 9223372036854775807.0\n", "a")), 0);
-    n = n + is(83, tv_float_frac_d(at("a = 9223372036854775807.0\n", "a")), 1);
-    n = n + is(84, tv_float_class(at("a = 9223372036854775808.0\n", "a")), 0);
-    n = n + is(85, tv_float_neg(at("a = 9223372036854775808.0\n", "a")), 0);
-    n = n + is(86, tv_float_has_parts(at("a = 9223372036854775808.0\n", "a")), 0);
-    n = n + is(87, tv_float_class(at("a = 1e30\n", "a")), 0);
-    n = n + is(88, tv_float_neg(at("a = 1e30\n", "a")), 0);
-    n = n + is(89, tv_float_has_parts(at("a = 1e30\n", "a")), 0);
-    n = n + is(90, tv_float_class(at("a = 1e-19\n", "a")), 0);
-    n = n + is(91, tv_float_neg(at("a = 1e-19\n", "a")), 0);
-    n = n + is(92, tv_float_has_parts(at("a = 1e-19\n", "a")), 0);
-    n = n + is(93, tv_float_class(at("a = 123e-18\n", "a")), 0);
-    n = n + is(94, tv_float_neg(at("a = 123e-18\n", "a")), 0);
-    n = n + is(95, tv_float_has_parts(at("a = 123e-18\n", "a")), 1);
-    n = n + is(96, tv_float_int(at("a = 123e-18\n", "a")), 0);
+    n = n + is(81, tv_float_frac(at("a = 9223372036854775807.0\n", "a")), 0);
+    n = n + is(82, tv_float_frac_d(at("a = 9223372036854775807.0\n", "a")), 1);
+    n = n + is(83, tv_float_class(at("a = 9223372036854775808.0\n", "a")), 0);
+    n = n + is(84, tv_float_neg(at("a = 9223372036854775808.0\n", "a")), 0);
+    n = n + is(85, tv_float_has_parts(at("a = 9223372036854775808.0\n", "a")), 0);
+    n = n + is(86, tv_float_class(at("a = 1e30\n", "a")), 0);
+    n = n + is(87, tv_float_neg(at("a = 1e30\n", "a")), 0);
+    n = n + is(88, tv_float_has_parts(at("a = 1e30\n", "a")), 0);
+    n = n + is(89, tv_float_class(at("a = 1e-19\n", "a")), 0);
+    n = n + is(90, tv_float_neg(at("a = 1e-19\n", "a")), 0);
+    n = n + is(91, tv_float_has_parts(at("a = 1e-19\n", "a")), 0);
+    n = n + is(92, tv_float_class(at("a = 123e-18\n", "a")), 0);
+    n = n + is(93, tv_float_neg(at("a = 123e-18\n", "a")), 0);
+    n = n + is(94, tv_float_has_parts(at("a = 123e-18\n", "a")), 1);
+    n = n + is(95, tv_float_int(at("a = 123e-18\n", "a")), 0);
+    n = n + is(96, tv_float_frac(at("a = 123e-18\n", "a")), 123);
     n
 }
 
 fn part6() -> i64 {
     let mut n: i64 = 0;
-    n = n + is(97, tv_float_frac(at("a = 123e-18\n", "a")), 123);
-    n = n + is(98, tv_float_frac_d(at("a = 123e-18\n", "a")), 1000000000000000000);
-    n = n + is(99, tv_float_class(at("a = 1.50000000000000000000000\n", "a")), 0);
-    n = n + is(100, tv_float_neg(at("a = 1.50000000000000000000000\n", "a")), 0);
-    n = n + is(101, tv_float_has_parts(at("a = 1.50000000000000000000000\n", "a")), 1);
-    n = n + is(102, tv_float_int(at("a = 1.50000000000000000000000\n", "a")), 1);
-    n = n + is(103, tv_float_frac(at("a = 1.50000000000000000000000\n", "a")), 5);
-    n = n + is(104, tv_float_frac_d(at("a = 1.50000000000000000000000\n", "a")), 10);
-    n = n + is(105, tv_float_class(at("a = inf\n", "a")), 1);
-    n = n + is(106, tv_float_neg(at("a = inf\n", "a")), 0);
-    n = n + is(107, tv_float_has_parts(at("a = inf\n", "a")), 0);
-    n = n + is(108, tv_float_class(at("a = -inf\n", "a")), 1);
-    n = n + is(109, tv_float_neg(at("a = -inf\n", "a")), 1);
-    n = n + is(110, tv_float_has_parts(at("a = -inf\n", "a")), 0);
-    n = n + is(111, tv_float_class(at("a = nan\n", "a")), 2);
-    n = n + is(112, tv_float_neg(at("a = nan\n", "a")), 0);
+    n = n + is(97, tv_float_frac_d(at("a = 123e-18\n", "a")), 1000000000000000000);
+    n = n + is(98, tv_float_class(at("a = 1.50000000000000000000000\n", "a")), 0);
+    n = n + is(99, tv_float_neg(at("a = 1.50000000000000000000000\n", "a")), 0);
+    n = n + is(100, tv_float_has_parts(at("a = 1.50000000000000000000000\n", "a")), 1);
+    n = n + is(101, tv_float_int(at("a = 1.50000000000000000000000\n", "a")), 1);
+    n = n + is(102, tv_float_frac(at("a = 1.50000000000000000000000\n", "a")), 5);
+    n = n + is(103, tv_float_frac_d(at("a = 1.50000000000000000000000\n", "a")), 10);
+    n = n + is(104, tv_float_class(at("a = inf\n", "a")), 1);
+    n = n + is(105, tv_float_neg(at("a = inf\n", "a")), 0);
+    n = n + is(106, tv_float_has_parts(at("a = inf\n", "a")), 0);
+    n = n + is(107, tv_float_class(at("a = -inf\n", "a")), 1);
+    n = n + is(108, tv_float_neg(at("a = -inf\n", "a")), 1);
+    n = n + is(109, tv_float_has_parts(at("a = -inf\n", "a")), 0);
+    n = n + is(110, tv_float_class(at("a = nan\n", "a")), 2);
+    n = n + is(111, tv_float_neg(at("a = nan\n", "a")), 0);
+    n = n + is(112, tv_float_has_parts(at("a = nan\n", "a")), 0);
     n
 }
 
 fn part7() -> i64 {
     let mut n: i64 = 0;
-    n = n + is(113, tv_float_has_parts(at("a = nan\n", "a")), 0);
-    n = n + is(114, tv_float_class(at("a = +nan\n", "a")), 2);
-    n = n + is(115, tv_float_neg(at("a = +nan\n", "a")), 0);
-    n = n + is(116, tv_float_has_parts(at("a = +nan\n", "a")), 0);
-    n = n + is(117, toml_t_text(tv_s_addr(at("a = 6.022_140e23\n", "a")), tv_s_len(at("a = 6.022_140e23\n", "a")), "6.022140e23"), 1);
-    n = n + is(118, toml_t_text(tv_s_addr(at("a = -nan\n", "a")), tv_s_len(at("a = -nan\n", "a")), "-nan"), 1);
-    n = n + is(119, tv_date_year(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 1979);
-    n = n + is(120, tv_date_month(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 5);
-    n = n + is(121, tv_date_day(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 27);
-    n = n + is(122, tv_time_hour(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 0);
-    n = n + is(123, tv_time_minute(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 32);
-    n = n + is(124, tv_time_second(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 1);
-    n = n + is(125, tv_time_nanos(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 250000000);
-    n = n + is(126, tv_offset_minutes(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 0 - 450);
-    n = n + is(127, toml_t_text(tv_s_addr(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), tv_s_len(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), "1979-05-27T00:32:01.25-07:30"), 1);
-    n = n + is(128, tv_offset_minutes(at("a = 1979-05-27 07:32:00z\n", "a")), 0);
+    n = n + is(113, tv_float_class(at("a = +nan\n", "a")), 2);
+    n = n + is(114, tv_float_neg(at("a = +nan\n", "a")), 0);
+    n = n + is(115, tv_float_has_parts(at("a = +nan\n", "a")), 0);
+    n = n + is(116, toml_t_text(tv_text_addr(at("a = 6.022_140e23\n", "a")), tv_text_len(at("a = 6.022_140e23\n", "a")), "6.022140e23"), 1);
+    n = n + is(117, toml_t_text(tv_text_addr(at("a = -nan\n", "a")), tv_text_len(at("a = -nan\n", "a")), "-nan"), 1);
+    n = n + is(118, tv_date_year(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 1979);
+    n = n + is(119, tv_date_month(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 5);
+    n = n + is(120, tv_date_day(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 27);
+    n = n + is(121, tv_time_hour(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 0);
+    n = n + is(122, tv_time_minute(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 32);
+    n = n + is(123, tv_time_second(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 1);
+    n = n + is(124, tv_time_nanos(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 250000000);
+    n = n + is(125, tv_offset_minutes(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), 0 - 450);
+    n = n + is(126, toml_t_text(tv_text_addr(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), tv_text_len(at("a = 1979-05-27t00:32:01.25-07:30\n", "a")), "1979-05-27T00:32:01.25-07:30"), 1);
+    n = n + is(127, tv_offset_minutes(at("a = 1979-05-27 07:32:00z\n", "a")), 0);
+    n = n + is(128, tv_offset_minutes(at("a = 1979-05-27T07:32:00+23:59\n", "a")), 1439);
     n
 }
 
 fn part8() -> i64 {
     let mut n: i64 = 0;
-    n = n + is(129, tv_offset_minutes(at("a = 1979-05-27T07:32:00+23:59\n", "a")), 1439);
-    n = n + is(130, tv_time_nanos(at("a = 07:32:00\n", "a")), 0);
-    n = n + is(131, tv_time_nanos(at("a = 07:32:00.1234567891\n", "a")), 123456789);
-    n = n + is(132, tv_time_hour(at("a = 23:59:60\n", "a")), 23);
-    n = n + is(133, tv_time_second(at("a = 23:59:60\n", "a")), 60);
-    n = n + is(134, tv_date_year(at("a = 0000-01-01\n", "a")), 0);
-    n = n + is(135, tv_time_nanos(at("a = 1979-05-27T07:32:00.5\n", "a")), 500000000);
-    n = n + is(136, toml_max_depth(), 512);
+    n = n + is(129, tv_time_nanos(at("a = 07:32:00\n", "a")), 0);
+    n = n + is(130, tv_time_nanos(at("a = 07:32:00.1234567891\n", "a")), 123456789);
+    n = n + is(131, tv_time_hour(at("a = 23:59:60\n", "a")), 23);
+    n = n + is(132, tv_time_second(at("a = 23:59:60\n", "a")), 60);
+    n = n + is(133, tv_date_year(at("a = 0000-01-01\n", "a")), 0);
+    n = n + is(134, tv_time_nanos(at("a = 1979-05-27T07:32:00.5\n", "a")), 500000000);
+    n = n + is(135, toml_max_depth(), 512);
+    n = n + is(136, tv_tbl_len(root_of("a = 1\n\"a\\u0000\" = 2\n")), 2);
+    n = n + is(137, tv_float_class(at("a = 9999999999.999999999\n", "a")), 0);
+    n = n + is(138, tv_float_neg(at("a = 9999999999.999999999\n", "a")), 0);
+    n = n + is(139, tv_float_has_parts(at("a = 9999999999.999999999\n", "a")), 0);
     n
 }
 
@@ -226,7 +229,7 @@ fn main() -> i64 {
     n = n + part6();
     n = n + part7();
     n = n + part8();
-    print(136);
+    print(139);
     print(n);
     return 0;
 }

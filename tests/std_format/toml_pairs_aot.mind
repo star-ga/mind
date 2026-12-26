@@ -79,6 +79,7 @@ fn part1() -> i64 {
     n = n + bad(31, "a = []\n[[a.b]]\n");
     n = n + bad(32, "[t]\na = []\n[[t.a]]\n");
     n = n + bad(33, "[[a.b]]\n[[a]]\n");
+    n = n + bad(34, "[[a]] \n[[a]\n");
     n
 }
 
@@ -86,7 +87,7 @@ fn main() -> i64 {
     let mut n: i64 = 0;
     n = n + part0();
     n = n + part1();
-    print(33);
+    print(34);
     print(n);
     return 0;
 }
