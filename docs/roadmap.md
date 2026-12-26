@@ -805,8 +805,8 @@ width is substrate-dependent, the index is not).
   provenance; numeric output identity is the separate per-substrate canary
   proof (do not conflate the two).
 - No public MIND GB/s / rec/s numbers — determinism is the claim, not speed.
-- `std/json.mind` / `std/toml.mind` scalar parsers stay unchanged; no gate is
-  redefined, weakened, or bypassed.
+- The scalar parsers `std.json` and `std.toml` are not changed by this work; no
+  gate is redefined, weakened, or bypassed.
 - The GPU rung is behind the open-core `GPUBackend` contract
   (`src/runtime/gpu.rs:15`); the concrete kernel and device
   runtime are commercial-runtime work, tracked privately.
