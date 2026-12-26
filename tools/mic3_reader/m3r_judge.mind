@@ -14,6 +14,8 @@ import m3r_emit;
 import m3r_scope;
 import m3r_verify;
 import m3r_say;
+import m3r_sig;
+import m3r_sig_say;
 
 fn m3r_refuse(fd: i64, stage: String) -> i64 {
     m3r_t(fd, "verdict: refused\nstage: ");
@@ -46,7 +48,11 @@ pub fn m3r_judge(c: i64, fd: i64) -> i64 {
     }
     if m3r_err(c) != 0 {
         m3r_refuse(fd, "parse");
-        m3r_say_parse(c, fd);
+        if m3r_err(c) >= 40 {
+            m3r_sig_say(c, fd)
+        } else {
+            m3r_say_parse(c, fd)
+        }
         m3r_t(fd, "\n");
         return 1;
     }
@@ -84,7 +90,8 @@ pub fn m3r_judge(c: i64, fd: i64) -> i64 {
     }
     m3r_line_of(fd, "bytes: ", m3r_g(c, 1));
     m3r_line_of(fd, "body_bytes: ", m3r_g(c, 32));
-    m3r_line_of(fd, "instrs: ", m3r_g(m3r_g(c, 20), 2));
+    // The host takes the type records out of the stream.
+    m3r_line_of(fd, "instrs: ", m3r_g(m3r_g(c, 20), 2) - m3r_sig_count(c, m3r_g(c, 20)));
     m3r_line_of(fd, "ssa_next_id: ", m3r_g(c, 17));
     m3r_line_of(fd, "exports: ", m3r_g(c, 19));
     if m3r_g(c, 36) >= 0 {

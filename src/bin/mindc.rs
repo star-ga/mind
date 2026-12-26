@@ -2041,7 +2041,7 @@ fn run_verify(
         // Could not parse the IR body for the SSA check. The evidence path
         // below produces the authoritative parse-error diagnostic; here we only
         // record that SSA could not be established.
-        Err(_) => (false, Some("mic@3 body did not parse for SSA check".into())),
+        Err(e) => (false, Some(verify_text::not_decoded(&e.to_string()))),
     };
 
     // SSA well-formedness is a property of the IR body alone — independent of,

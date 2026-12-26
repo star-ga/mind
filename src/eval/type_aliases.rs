@@ -205,6 +205,26 @@ fn type_params(items: &[Node]) -> BTreeSet<String> {
     found
 }
 
+/// [`resolve_active`] as a type record states it: each visible imported alias as its target
+/// at any depth, every other imported type with its module.
+#[cfg(feature = "std-surface")]
+pub(crate) fn resolve_record(ty: &TypeAnn) -> TypeAnn {
+    let resolved = resolve_active(ty);
+    ACTIVE_ALIASES.with(|active| active.borrow().read_through_registry(resolved))
+}
+
+/// The `type` items of a function body on top of the active aliases, until the guard goes.
+#[cfg(feature = "std-surface")]
+pub(crate) fn install_body(body: &[Node]) -> Option<ActiveAliasesGuard> {
+    let mut own = BTreeMap::new();
+    collect_local_type_aliases(body, &mut own);
+    (!own.is_empty()).then(|| {
+        let mut all = ACTIVE_ALIASES.with(|active| active.borrow().clone());
+        all.aliases.extend(own);
+        all.install()
+    })
+}
+
 #[cfg(feature = "cross-module-imports")]
 fn collect_imports(items: &[Node]) -> Vec<String> {
     let mut imports = Vec::new();
@@ -263,18 +283,37 @@ fn resolve(
 ) -> Option<TypeAnn> {
     match ty {
         TypeAnn::Named(name) => {
-            let Some(target) = aliases.get(name) else {
+            // A chain of names is followed by a loop, so that its length takes no stack.
+            let mut name = name;
+            let mut chain = Vec::new();
+            let mut cycle = false;
+            while let Some(TypeAnn::Named(next)) = aliases.get(name) {
+                cycle = !resolving.insert(name.clone());
+                if cycle {
+                    break;
+                }
+                chain.push(name);
+                name = next;
+            }
+            let resolved = match aliases.get(name) {
+                _ if cycle => None,
                 // `usize` is `u64` (docs/specs/v1.0.md): this line alone says it, and every
                 // reader of a type that asks for `u64` gets the sign of both.
-                let builtin = name == "usize" && !resolving.contains(name);
-                let known = if builtin { "u64" } else { name };
-                return Some(TypeAnn::Named(known.to_string()));
+                None => {
+                    let builtin = name == "usize" && !resolving.contains(name);
+                    let known = if builtin { "u64" } else { name };
+                    Some(TypeAnn::Named(known.to_string()))
+                }
+                Some(target) if resolving.insert(name.clone()) => {
+                    let resolved = resolve(target, aliases, resolving);
+                    resolving.remove(name);
+                    resolved
+                }
+                Some(_) => None,
             };
-            if !resolving.insert(name.clone()) {
-                return None;
+            for seen in chain {
+                resolving.remove(seen);
             }
-            let resolved = resolve(target, aliases, resolving);
-            resolving.remove(name);
             resolved
         }
         TypeAnn::Slice { mutable, element } => Some(TypeAnn::Slice {

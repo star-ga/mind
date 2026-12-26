@@ -8,6 +8,7 @@ import m3r_vec_map;
 import m3r_vec_calls;
 import m3r_vec_operands;
 import m3r_vec_guards;
+import m3r_vec_sig;
 import m3r_vec_stricter;
 
 pub fn m3r_all_vectors(t: i64) -> i64 {
@@ -18,6 +19,7 @@ pub fn m3r_all_vectors(t: i64) -> i64 {
     m3r_vectors_calls(t);
     m3r_vectors_operands(t);
     m3r_vectors_guards(t);
+    m3r_vectors_sig(t);
     m3r_vectors_stricter(t);
     m3r_size_limit(t);
     return m3r_missing_output(t);

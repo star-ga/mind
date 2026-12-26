@@ -87,13 +87,14 @@ vulnerability reports about:
 - **Evidence-chain integrity + opt-in authenticity.** The embedded evidence chain
   (RFC 0016) is **tamper-evident** by default: `trace_hash` is a SHA-256 over the
   canonical `mic@3` bytes, and `mindc verify <artifact>` recomputes and checks it.
-  `trace_hash` is computed over those **canonical (type-erased) IR bytes**: two source
-  programs that differ *only* in a scalar type they never observe — e.g. a
-  pass-through `fn f(x: i64) -> i64 { x }` vs `fn f(x: f64) -> f64 { x }`, whose
-  bodies carry no type-dependent instruction — encode to identical `mic@3` and so
-  share a `trace_hash`. This is a **canonicalization-completeness boundary, not a
-  tamper-detection failure**: any program that actually uses a scalar (arithmetic or
-  width-sensitive ops) emits type-distinct instructions and does not collide.
+  Those bytes hold the types of the parameters and of the result of each function
+  whose signature has a type other than `i64`: the pass-through
+  `fn f(x: i64) -> i64 { x }` and `fn f(x: f64) -> f64 { x }` have two `trace_hash`
+  values. **What the bytes do not hold**: the types of a function that has no type
+  record. `mindc verify` counts those functions and says so; a file of a compiler up
+  to 0.10.8 has no record, so two such files that differ only in a signature type can
+  share a `trace_hash`. The types and the body of a function that the file calls but
+  does not hold are not in the bytes either (RFC 0017, 4.9 and 4.10).
   Be precise about what the hash covers, though: `trace_hash` anchors the artifact's
   **canonical form** — the re-emission of the IR the artifact decodes to — **not its
   literal bytes**. A mutation the decoder normalises away therefore does *not* change

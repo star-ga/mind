@@ -90,6 +90,18 @@ and will not change in incompatible ways without a major-version bump:
   not directly after its base declaration, and a second record. The v0x04 draft
   writer refuses the record.
 
+- **mic@3 type record: `OP_EXTERN_FN_DECL` (0x25) with the name `fn <name>`** — the
+  types of the parameters and of the result of the function `<name>`. The record
+  comes directly after the `FnDef` and counts as one record of its stream. It holds
+  one type text for each parameter and the text of the written result, with no
+  varargs, no hint, the C convention and no binding. A function whose signature has
+  no type other than `i64` writes no record, so such a module keeps its bytes and
+  its `trace_hash`. The version byte does not change: a file without records reads
+  as before, and a reader that does not know the rule takes the record as a
+  declaration that nothing calls, for no source name holds a space. The parser puts
+  the types into the signature table and refuses a record that does not fit its
+  function (RFC 0017, 4.9). The v0x04 draft has the types in its own declarations.
+
 - **mic@3 `OP_CONST_STR` (0x2D) and wire version `0x05`** — a String literal
   (STRLIT-RODATA). Fields: `uleb dst`, `uleb string-table index` (the literal
   bytes are an ordinary UTF-8 string-table entry, first-seen order, deduplicated).

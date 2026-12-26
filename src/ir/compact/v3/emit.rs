@@ -582,8 +582,8 @@ fn collect_repr_c_strings(
 pub(super) fn emit_mic3_legacy(module: &IRModule) -> Vec<u8> {
     let mut st = StringTable::new();
 
-    // Pre-pass: collect all strings in traversal order (deterministic).
-    collect_strings(&module.instrs, &mut st);
+    let instrs = super::signature_record::with_records(module); // strings: traversal order
+    collect_strings(&instrs, &mut st);
     collect_export_strings(&module.exports, &mut st);
     #[cfg(feature = "std-surface")]
     {
@@ -636,7 +636,7 @@ pub(super) fn emit_mic3_legacy(module: &IRModule) -> Vec<u8> {
     }
 
     // Instructions
-    emit_stream(&mut out, &module.instrs, &st, ver);
+    emit_stream(&mut out, &instrs, &st, ver);
 
     // std-surface registries
     #[cfg(feature = "std-surface")]

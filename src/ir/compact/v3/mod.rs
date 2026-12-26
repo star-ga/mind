@@ -136,7 +136,7 @@
 //! | 0x22 | VecMulAddQ16 (std-surface) |
 //! | 0x23 | VecReduceAddI64 (std-surface) |
 //! | 0x24 | Region (std-surface) |
-//! | 0x25 | ExternFnDecl (std-surface) |
+//! | 0x25 | ExternFnDecl (std-surface); with the name `fn f` the types of the function `f` |
 //! | 0x26 | Relu |
 //! | 0x27 | ReluGrad |
 //! | 0x28 | Break (std-surface) |
@@ -153,9 +153,11 @@ mod ed25519;
 mod emit;
 mod error;
 pub mod evidence;
+mod evidence_size;
 mod format;
 pub mod mldsa;
 mod parse;
+mod signature_record;
 pub mod slhdsa;
 mod v04;
 
@@ -182,8 +184,6 @@ pub use crate::ir::compact::v2::{Determinism, EvidenceError, EvidenceReport, Tra
 
 #[cfg(test)]
 mod boundary_tests;
-
-mod evidence_size;
 
 #[cfg(test)]
 mod v04_tests;

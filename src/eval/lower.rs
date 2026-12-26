@@ -5344,13 +5344,7 @@ pub(super) fn lower_expr_inner(
             // defaulting to the i64 ABI. Pure metadata; an i64-only fn records
             // all-`ScalarI64` here and lowers byte-identically as before.
             #[cfg(feature = "std-surface")]
-            {
-                let param_types: Vec<crate::ast::TypeAnn> =
-                    params.iter().map(|p| p.ty.clone()).collect();
-                ir.fn_signatures
-                    .entry(name.clone())
-                    .or_insert((param_types, ret_type.clone()));
-            }
+            ir.declare_signature(name, params, ret_type, body);
             // `ret_type` only feeds the std-surface signature table above; touch
             // it in the default build so the destructured binding isn't flagged
             // unused.

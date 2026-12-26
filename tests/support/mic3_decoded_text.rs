@@ -29,7 +29,7 @@ const MIN_COMPARED: usize = 1_619;
 /// An unlisted module of the corpus for the planted fault.
 const PLANT: &str = "examples/collatz.mind";
 /// A listed module for the planted fault.
-const LISTED_PLANT: &str = "examples/cos_dottie.mind";
+const LISTED_PLANT: &str = "examples/detmath_kat/main.mind";
 /// A module whose text needs the other modules of its project, and one of a project whose own
 /// type is not in its bytes.
 const PROJECT_PLANT: &str = "tools/diag/diag_cause.mind";

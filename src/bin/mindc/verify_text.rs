@@ -92,6 +92,15 @@ pub(super) fn print_unsigned_notes(n: usize, toolchain: &str, proven: bool) {
     }
 }
 
+/// The reason for a body that did not decode: a refused type record is named.
+pub(super) fn not_decoded(error: &str) -> String {
+    let named = ["the types of `", "type record `"];
+    match named.iter().find_map(|start| error.find(start)) {
+        Some(at) => error[at..].to_string(),
+        None => "mic@3 body did not parse for SSA check".to_string(),
+    }
+}
+
 /// The functions of the body whose signature types are not in the bytes.
 pub(super) fn signatures_without_types(bytes: &[u8]) -> usize {
     parse_mic3_envelope(bytes).map_or(0, |m| m.signatures_without_types())
