@@ -10,7 +10,7 @@ use super::rebind::Read;
 use super::ty::{Int, Ty, arith, merge, payload, through_ref};
 use super::variants::{self, Binding};
 use super::vec_element::grown_value;
-use super::{Engine, Numbers, Typer};
+use super::{Engine, Numbers, Typer, none_arm};
 use crate::ast::{ClosureData, Literal, Node, Pattern, Span, TypeAnn};
 use crate::eval::one_tuple;
 use crate::eval::sum_methods::prelude_variant;
@@ -19,17 +19,6 @@ use crate::opt::comptime::eval_const_i64;
 /// Whether a range starts at a written number so low that no run brings it above the largest `i64`.
 pub(crate) fn starts_low(start: &Node) -> bool {
     eval_const_i64(start).is_some_and(|at| (0..=i64::MAX / 2).contains(&at))
-}
-
-/// The type of the counter of a loop over a range of the type `ty`: an `i64`, as each number that
-/// the program gives no type. It holds each value of the range, but for a range that starts at a
-/// `u64` which is no low written number: that one can go above the largest `i64`.
-pub(super) fn counter(start: &Node, ty: Ty) -> Ty {
-    match ty.int() {
-        Some(Int::U64) if !starts_low(start) => ty,
-        Some(_) => Ty::Is(TypeAnn::ScalarI64),
-        None => ty,
-    }
 }
 
 impl Typer<'_> {
@@ -315,7 +304,7 @@ impl Typer<'_> {
     /// Bind the names of `pattern`, matched on a value of type `of`.
     pub(super) fn pattern(&mut self, pattern: &Pattern, of: Ty) {
         match pattern {
-            Pattern::Ident(name) => self.bind(name, of, false),
+            Pattern::Ident(name) => self.bind(name, none_arm::bound(name, of), false),
             Pattern::Tuple(parts) => {
                 let types = match of {
                     Ty::Is(TypeAnn::Tuple { elements }) => elements,

@@ -177,7 +177,7 @@ impl Typer<'_> {
         let Some(target) = place else {
             return Ty::No;
         };
-        self.give(target.from, &target.ty, &ty);
+        self.give_later(&target, &ty);
         self.keep_marks(name, &target, value);
         self.payload_written(name, &target.ty, &mut ty, value);
         if let Ty::Is(place) = &target.ty {

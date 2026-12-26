@@ -390,7 +390,6 @@ impl<'d> Typer<'d> {
                 ..
             } => {
                 let ty = self.bounds(start, end);
-                let ty = patterns::counter(start, ty);
                 self.count_wide(start);
                 self.loop_body(var, ty, body, None)
             }
