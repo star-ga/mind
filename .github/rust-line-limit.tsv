@@ -1,0 +1,5 @@
+# The Rust line numbers that a commit of its own may raise (scripts/landing_rules.py rust-lines).
+# Zero: a landing is judged against its parent alone. A number never goes above the count of the tag v0.10.8.
+# Rows: tree<TAB>lines. src is src/, build.rs and build_support/.
+src	0
+tests	0

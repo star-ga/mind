@@ -2,7 +2,7 @@ name: Cargo Deny
 on:
   pull_request:
   push:
-    branches: [ main ]
+    branches: [ main, land/next ]
   workflow_dispatch:
   # Weekly: a RustSec advisory published against an unchanged Cargo.lock
   # fails main within a week, not at the next unrelated push.

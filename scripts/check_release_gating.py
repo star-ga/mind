@@ -56,32 +56,32 @@ WHAT IS CHECKED
       whatever 0.4.x was newest on tag day, not what CI tested. One command may be
       exempted by a `# lockfile-exempt: <reason>` line directly above it; an
       exemption above a locked command is stale and fails.
-  R8  ci.yml's release_profile job is a faithful pre-tag copy of release.yml's
-      Linux legs: the same runner/target pairs (x86_64 AND aarch64, each on a
-      runner of its own architecture, so nothing is cross-built unexecuted); a
-      `cargo build` equal to release.yml's argument for argument, inline env
-      prefix included (only the order of the feature names may differ), which
+  R8  release-build.yml, the one build of the release files: each `cargo build`
       carries `--release --locked --bin mindc --target`; a signing-smoke `cargo
-      test --test evidence_release_smoke` with release.yml's feature selection
-      and `--release --locked --target`; and both run the shared post-build smoke
-      action on the packaged archive. Step/job `env:` blocks and the toolchain
-      action are not compared. Each Linux target also carries the same
-      `image` (the build image), `glibc_floor` and `floor_image` in both
-      matrices, both images pinned by `@sha256:` digest, and both jobs run the
-      glibc-floor smoke action: the v0.10.2 Linux asset was built on the
-      runner's own glibc 2.39 and did not start on older distributions.
+      test --test evidence_release_smoke` runs with the same feature selection; the
+      post-build and glibc-floor smoke actions run; the Linux legs cover x86_64 AND
+      aarch64, each on a runner of its own architecture, with `image` and
+      `floor_image` pinned by `@sha256:` digest and a `glibc_floor`: the v0.10.2
+      Linux asset was built on the runner's own glibc 2.39 and did not start on
+      older distributions.
 
   R9  Every release archive carries the std members and the gates that prove
-      them: release.yml's build job, ci.yml's release_profile job and
-      installers.yml all pack with ./.github/actions/package-release (no hand-built
-      `tar -czf` or `7z a`), that action names the std/, stdlib_manifest.txt and
-      SHA256SUMS members on both its tar and 7z lines, the smoke action still holds
-      the gates G-a, G-b, G-c and G-d, and installers.yml re-runs when the packing
-      action changes. SHA256SUMS keeps one `<hash>  <path>` form (Git Bash writes
-      (Windows text mode adds a CR), and installers.yml checks the Windows zip.
-  R12 The files of a release stand in one list, .github/release-files.tsv: release.yml
-      packs, attests and publishes exactly those, and docs/install.md names them.
-      (Windows text mode adds a CR), and installers.yml checks the Windows zip.
+      them: the jobs of release-build.yml and installers.yml pack with
+      ./.github/actions/package-release (no hand-built `tar -czf` or `7z a`), that
+      action names the std/, stdlib_manifest.txt and SHA256SUMS members on both its
+      tar and 7z lines, the smoke action still holds the gates G-a, G-b, G-c and
+      G-d, and installers.yml re-runs when the packing action changes. SHA256SUMS
+      keeps one `<hash>  <path>` form (Git Bash writes a binary-mode `*`, Windows
+      text mode adds a CR), and installers.yml checks the Windows zip.
+  R10 The mic_record codec sources equal the pinned blobs: at a tag, with
+      `--release`, and whenever the version of Cargo.toml has no tag yet.
+  R12 The files of a release stand in one list, .github/release-files.tsv: the build
+      packs, release.yml attests and publishes exactly those, docs name them.
+  R13 Each step of release.yml, and each condition on a tag, main, a ref or an event,
+      has a copy before the landing or a reason (scripts/release_rules.py).
+  R14 release.yml builds nothing: it publishes the files of the tested run of the
+      tagged commit, equal to the hash list of that run (scripts/release_rules.py).
+  R15 Job `ready` of ci.yml needs every other job (scripts/landing_rules.py).
 
 A second mode resolves dependency graphs and so needs cargo:
   --keystone-pqc-free  every feature selection (`--no-default-features`,
@@ -95,7 +95,7 @@ Usage:
   python3 scripts/check_release_gating.py           # check (exit 1 on violation)
   python3 scripts/check_release_gating.py --print   # show what it derived
   python3 scripts/check_release_gating.py --keystone-pqc-free
-  python3 scripts/check_release_gating.py --files DIR   # red when DIR lacks one release file
+  python3 scripts/check_release_gating.py --files DIR [--hashes FILE]   # red when DIR lacks a release file, or one differs
 """
 
 from __future__ import annotations
@@ -119,6 +119,8 @@ from gate_runner_wiring_lint import (  # noqa: E402
     split_segments,
     strip_shell_comment,
 )
+from landing_rules import ready_wiring_faults  # noqa: E402
+from release_rules import hash_faults, one_build_faults, release_candidate, step_copy_faults  # noqa: E402
 from workflow_scan import (  # noqa: E402
     CARGO_RE,
     LOCKFILE,
@@ -142,12 +144,12 @@ ROOT = Path(__file__).resolve().parents[1]
 RELEASE_YML = ROOT / ".github" / "workflows" / "release.yml"
 WORKFLOW_DIR = ROOT / ".github" / "workflows"
 CI_YML = WORKFLOW_DIR / "ci.yml"
+RELEASE_BUILD_YML = WORKFLOW_DIR / "release-build.yml"
 # A manifest row without a `<workflow>:` qualifier names a job of this workflow.
 DEFAULT_WORKFLOW = "ci.yml"
 MANIFEST = ROOT / ".github" / "required-ci-jobs.tsv"
 VERIFIER = ROOT / "scripts" / "verify_ci_green.py"
 ACTIONS_DIR = ROOT / ".github" / "actions"
-RELEASE_PROFILE_JOB = "release_profile"
 SMOKE_ACTION = "./.github/actions/release-artifact-smoke"
 FLOOR_ACTION = "./.github/actions/glibc-floor-smoke"
 PACK_ACTION = "./.github/actions/package-release"
@@ -155,7 +157,7 @@ INSTALLERS_YML = WORKFLOW_DIR / "installers.yml"
 RECORD_PINS = ROOT / "tests" / "fixtures" / "mic_record_sources_pinned.tsv"
 ARCHIVE_MEMBERS = ("std", "stdlib_manifest.txt", "SHA256SUMS")
 MEMBER_GATES = ("G-a", "G-b", "G-c", "G-d")
-# Per-target Linux build environment both matrices must carry, value for value.
+# Per-target Linux build environment that each Linux leg of the build carries.
 FLOOR_KEYS = ("image", "glibc_floor", "floor_image")
 DIGEST_PIN_RE = re.compile(r"@sha256:[0-9a-f]{64}$")
 KEYSTONE_JOBS = ("mindcraft_self_host", "cross_substrate_identity")
@@ -581,75 +583,57 @@ def native_pair(runner: str, target: str) -> bool:
 
 
 def release_build() -> tuple[str, tuple | None]:
-    """release.yml's build job body and the comparison key of its ONE cargo build."""
-    for body in workflow_jobs(RELEASE_YML).values():
-        keys = {canonical(call) for call in job_calls(body, "build")}
-        if keys:
-            return body, keys.pop() if len(keys) == 1 else None
-    return "", None
+    """The build job of release-build.yml, the one build of the release files, and the key of its ONE cargo build."""
+    body = workflow_jobs(RELEASE_BUILD_YML).get("build", "")
+    keys = {canonical(call) for call in job_calls(body, "build")}
+    return body, keys.pop() if len(keys) == 1 else None
 
 
-def check_release_profile(errors: list[str], ran: set[str]) -> None:
+def check_release_build(errors: list[str], ran: set[str]) -> None:
     _ran(ran, "R8")
-    rel_build, rel_key = release_build()
-    if rel_key is None or not rel_key[2][2]:
-        _fail(errors, "R8", "release.yml must run ONE cargo build with a --features set; "
-              f"found {[c.args for c in job_calls(rel_build, 'build')]}.")
-    rel_linux = {(r.get("os", ""), r.get("target", "")) for r in matrix_rows(rel_build)
-                 if r.get("os", "").startswith("ubuntu")}
-    ci = workflow_jobs(CI_YML).get(RELEASE_PROFILE_JOB)
-    if ci is None:
-        _fail(errors, "R8", f"ci.yml has no `{RELEASE_PROFILE_JOB}` job: the release "
-              "feature set first compiles, and aarch64 first runs, on the tag push.")
-        return
-    ci_pairs = {(r.get("runner", ""), r.get("target", "")) for r in matrix_rows(ci)}
-    if ci_pairs != rel_linux:
-        _fail(errors, "R8", f"release_profile runs {sorted(ci_pairs)}; release.yml's Linux "
-              f"legs are {sorted(rel_linux)}.")
-    archs = {t.split("-", 1)[0] for _, t in ci_pairs}
-    if not {"x86_64", "aarch64"} <= archs:
-        _fail(errors, "R8", f"release_profile must cover x86_64 AND aarch64, has {sorted(archs)}.")
-    for runner, target in sorted(ci_pairs | rel_linux):
-        if not native_pair(runner, target):
-            _fail(errors, "R8", f"{target} on {runner} is not native: that binary "
-                  "cannot be executed by the smoke before it ships.")
-    builds = job_calls(ci, "build")
-    if not builds:
-        _fail(errors, "R8", "release_profile runs no `cargo build`.")
-    def shown(call: CargoCall) -> str:
-        return " ".join((*call.prefix, "cargo", call.sub, *call.args))
-
-    labelled = [("release.yml", c) for c in job_calls(rel_build, "build")]
-    for label, call in labelled + [("release_profile", c) for c in builds]:
-        missing = [" ".join(n) for n in (*RELEASE_ARGS, BUILD_BIN) if not has(call.args, n)]
-        if missing:
-            _fail(errors, "R8", f"{label} `{shown(call)}` lacks {missing}.")
-    for call in builds:
-        if canonical(call) != rel_key:
-            _fail(errors, "R8", f"release_profile `{shown(call)}` is not release.yml's "
-                  f"`{shown(labelled[0][1]) if labelled else '(none)'}`: every argument "
-                  "and env prefix must match; only the feature names may be reordered.")
-    tests = [c.args for c in job_calls(ci, "test")]
+    body, key = release_build()
+    if key is None or not key[2][2]:
+        _fail(errors, "R8", "release-build.yml must run ONE cargo build with a --features set; "
+              f"found {[c.args for c in job_calls(body, 'build')]}.")
+    for call in job_calls(body, "build"):
+        if missing := [" ".join(n) for n in (*RELEASE_ARGS, BUILD_BIN) if not has(call.args, n)]:
+            _fail(errors, "R8", f"`cargo {call.sub} {' '.join(call.args)}` lacks {missing}.")
+    tests = [c.args for c in job_calls(body, "test")]
     if not any(has(args, SIGNING_SMOKE) for args in tests):
-        _fail(errors, "R8", f"release_profile runs no `cargo test {' '.join(SIGNING_SMOKE)}`: "
+        _fail(errors, "R8", f"the build runs no `cargo test {' '.join(SIGNING_SMOKE)}`: "
               "the packaged binary is never signed, verified or refused a stripped leg.")
     for args in tests:
         missing = [" ".join(n) for n in RELEASE_ARGS if not has(args, n)]
-        if missing or rel_key is None or selection(args) != rel_key[2]:
-            _fail(errors, "R8", f"release_profile `cargo test {' '.join(args)}` must carry "
-                  f"{[' '.join(n) for n in RELEASE_ARGS]} and release.yml's selection "
-                  f"({describe(rel_key[2]) if rel_key else 'underivable'}); lacks {missing}.")
-    for label, body in (("release.yml build", rel_build), ("ci.yml release_profile", ci)):
-        for action in (SMOKE_ACTION, FLOOR_ACTION):
-            if f"uses: {action}" not in code(body):
-                _fail(errors, "R8", f"{label} does not run {action} on its archive.")
-    check_floor_environment(errors, matrix_rows(rel_build), matrix_rows(ci))
+        if missing or key is None or selection(args) != key[2]:
+            _fail(errors, "R8", f"`cargo test {' '.join(args)}` must carry {[' '.join(n) for n in RELEASE_ARGS]} "
+                  f"and the selection of the build ({describe(key[2]) if key else 'underivable'}); lacks {missing}.")
+    for action in (SMOKE_ACTION, FLOOR_ACTION):
+        if f"uses: {action}" not in code(body):
+            _fail(errors, "R8", f"the build job does not run {action} on its archive.")
+    linux = [r for r in matrix_rows(body) if r.get("os", "").startswith("ubuntu")]
+    archs = {r.get("target", "").split("-", 1)[0] for r in linux}
+    if not {"x86_64", "aarch64"} <= archs:
+        _fail(errors, "R8", f"the Linux legs must cover x86_64 AND aarch64, have {sorted(archs)}.")
+    for row in linux:
+        target = row.get("target", "")
+        if not native_pair(row.get("os", ""), target):
+            _fail(errors, "R8", f"{target} on {row.get('os')} is not native: that binary "
+                  "cannot be executed by the smoke before it ships.")
+        for name in FLOOR_KEYS:
+            want = row.get(name, "")
+            if not want:
+                _fail(errors, "R8", f"{target}: `{name}` is missing.")
+            elif name != "glibc_floor" and not DIGEST_PIN_RE.search(want):
+                _fail(errors, "R8", f"{target}: `{name}` {want!r} is not pinned by @sha256 "
+                      "digest; a tag can move to an image with a newer glibc.")
+            elif name == "glibc_floor" and not re.fullmatch("none" if target.endswith("-musl") else r"[0-9]+\.[0-9]+", want):
+                _fail(errors, "R8", f"{target}: glibc_floor {want!r} is not MAJOR.MINOR (`none` for a static musl file).")
 
 
 def check_archive_members(errors: list[str], ran: set[str]) -> None:
     _ran(ran, "R9")
-    bodies = {"release.yml build": release_build()[0],
-              "ci.yml release_profile": workflow_jobs(CI_YML).get(RELEASE_PROFILE_JOB, ""),
+    bodies = {"release-build.yml build": release_build()[0],
+              "release-build.yml macos_universal": workflow_jobs(RELEASE_BUILD_YML).get("macos_universal", ""),
               "installers.yml": INSTALLERS_YML.read_text(encoding="utf-8")}
     for label, body in bodies.items():
         if not re.search(rf"uses:\s*{re.escape(PACK_ACTION)}\s*$", code(body), re.M):
@@ -672,28 +656,6 @@ def check_archive_members(errors: list[str], ran: set[str]) -> None:
                         (inst, "SHA256SUMS of the zip lists and verifies")):
         if token not in text:
             _fail(errors, "R9", f"the Windows forms (binary-mode `*` lines, a CR-free G-a count) are no longer handled: `{token}` is missing.")
-
-
-def check_floor_environment(errors: list[str], rel_rows: list[dict[str, str]],
-                            ci_rows: list[dict[str, str]]) -> None:
-    """Each Linux target builds in the same digest-pinned image, against the same
-    glibc floor, in release.yml and in ci.yml release_profile."""
-    rel = {r.get("target", ""): r for r in rel_rows if r.get("os", "").startswith("ubuntu")}
-    ci = {r.get("target", ""): r for r in ci_rows}
-    if not rel:
-        _fail(errors, "R8", "release.yml has no Linux leg to check a glibc floor on.")
-    for target in sorted(set(rel) | set(ci)):
-        for key in FLOOR_KEYS:
-            want, got = rel.get(target, {}).get(key, ""), ci.get(target, {}).get(key, "")
-            if not want or want != got:
-                _fail(errors, "R8", f"{target}: `{key}` is {want!r} in release.yml and {got!r} "
-                      "in release_profile; the pre-tag smoke must build and check exactly "
-                      "what ships.")
-            elif key != "glibc_floor" and not DIGEST_PIN_RE.search(want):
-                _fail(errors, "R8", f"{target}: `{key}` {want!r} is not pinned by @sha256 "
-                      "digest; a tag can move to an image with a newer glibc.")
-            elif key == "glibc_floor" and not re.fullmatch("none" if target.endswith("-musl") else r"[0-9]+\.[0-9]+", want):
-                _fail(errors, "R8", f"{target}: glibc_floor {want!r} is not MAJOR.MINOR (`none` for a static musl file).")
 
 
 def tree_packages(sel: tuple[bool, bool, str]) -> set[str] | None:
@@ -726,7 +688,7 @@ def keystone_pqc_free() -> int:
     key = release_build()[1]
     release = key[2] if key else None
     verdict(release is not None and bool(release[2]),
-            f"release.yml feature selection derived: {describe(release) if release else None}")
+            f"release-build.yml feature selection derived: {describe(release) if release else None}")
     shipped = tree_packages(release) if release else None
     for crate in PQC_CRATES:
         verdict(shipped is not None and crate in shipped,
@@ -740,10 +702,10 @@ def keystone_pqc_free() -> int:
     return 0 if ok else 1
 
 
-def release_files(folder: str) -> int:
-    """Red when one file of the release list is missing in `folder`, else the step output `files`: their paths."""
+def release_files(folder: str, hashes: list[str]) -> int:
+    """Red when a listed file is missing in `folder` or differs from the hash list, else the step output `files`: their paths."""
     archives = release_archives(ROOT)
-    faults = release_dir_faults(Path(folder), archives)
+    faults = release_dir_faults(Path(folder), archives) + [f for h in hashes for f in hash_faults(Path(folder), Path(h), archives)]
     paths = [release_path(Path(folder), f"{name}{suffix}").as_posix() for name in archives for suffix in ("", ".sha256")]
     print("\n".join([f"[FAIL] {f}" for f in faults] or [f"[PASS] {p}" for p in paths]))
     if not faults and os.environ.get("GITHUB_OUTPUT"):
@@ -755,19 +717,23 @@ def release_files(folder: str) -> int:
 def main(argv: list[str]) -> int:
     if "--keystone-pqc-free" in argv:
         return keystone_pqc_free()
-    if argv[:1] == ["--files"] and len(argv) == 2:
-        return release_files(argv[1])
+    if argv[:1] == ["--files"] and len(argv) in (2, 4) and argv[2:3] in ([], ["--hashes"]):
+        return release_files(argv[1], argv[3:])
     show = "--print" in argv
     errors: list[str] = []
     ran: set[str] = set()
     check_release_workflow(errors, ran)
     check_manifest_matches_workflows(errors, show, ran)
     check_lockfile(errors, ran)
-    check_release_profile(errors, ran)
+    check_release_build(errors, ran)
     check_archive_members(errors, ran)
     _ran(ran, "R12")
-    errors.extend(f"[R12] {m}" for m in release_list_faults(ROOT, workflow_jobs(RELEASE_YML)))
-    check_record_sources(errors, ran, "--release" in argv or os.environ.get("GITHUB_REF", "").startswith("refs/tags/"))
+    errors.extend(f"[R12] {m}" for m in release_list_faults(ROOT, workflow_jobs(RELEASE_BUILD_YML) | workflow_jobs(RELEASE_YML)))
+    for rule, faults in (("R13", step_copy_faults(ROOT)), ("R14", one_build_faults(ROOT)), ("R15", ready_wiring_faults(CI_YML))):
+        _ran(ran, rule)
+        errors.extend(f"[{rule}] {m}" for m in faults)
+    at_release = "--release" in argv or os.environ.get("GITHUB_REF", "").startswith("refs/tags/") or release_candidate(ROOT)
+    check_record_sources(errors, ran, at_release)
 
     # A rule whose body was never reached asserted nothing, and a gate that
     # asserts nothing must not report a contract as upheld.

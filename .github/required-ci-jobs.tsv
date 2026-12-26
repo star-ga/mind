@@ -37,7 +37,7 @@
 prior_run	Prior full run of this tree
 pqc_hybrid_signing	PQC hybrid signing controls
 pqc_hybrid_cli	PQC hybrid signing CLI
-release_profile	Release profile pre-tag smoke (
+release_files	Release files
 build_test	Build & Test
 cross_substrate_identity	Cross-substrate bit-identity (
 mindfuzz_cross_runner_identity	Fuzzer cross-runner mic@3 identity (avx2 == neon) (LLVM 
@@ -52,6 +52,7 @@ conformance	Core v1 conformance suite
 ri_d1_mlir_free	RI-D1 MLIR-free native path (MLIR compiled out)
 sdlc_integrity	SDLC gate integrity (merge + enforcement pairing)
 arch_mind	arch-mind governance gate
+ready	Ready
 docs-claims.yml:docs-claims	Docs claims gate
 map-sdk.yml:map_sdk	MAP package gate
 cargo-deny.yml:deny	deny

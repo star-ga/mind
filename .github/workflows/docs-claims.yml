@@ -29,7 +29,7 @@ name: Docs Claims
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, land/next ]
   pull_request:
   workflow_dispatch:
 
@@ -180,6 +180,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
+          REF: ${{ github.ref }}
           HEAD_SHA: ${{ github.sha }}
           BASE_REF: ${{ github.base_ref }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -199,6 +200,8 @@ jobs:
               RANGE="${PR_BASE_SHA}..${PR_HEAD_SHA}"
               ;;
             push)
+              # land/next: every commit that the landing adds to main, not only the last push to the branch.
+              if [ "${REF:-}" = refs/heads/land/next ]; then BEFORE=""; fi
               # A brand-new branch (or a force-push whose before-sha no longer
               # exists) reports the all-zero before-sha; a range built from it
               # cannot resolve, so fall back to the branch-point against main.
@@ -232,9 +235,34 @@ jobs:
         # Whole-tree invariant like the two above, and it belongs on THIS
         # workflow's unfiltered trigger for the same reason: the contract spans
         # release.yml + ci.yml + .github/required-ci-jobs.tsv, so a change to any
-        # one of them — including a docs-only commit that ci.yml's paths-ignore
-        # would skip — can break it. Pure text analysis, no build artifacts.
+        # one of them can break it. Pure text analysis, no build artifacts.
+        # A version of Cargo.toml with no tag is a release candidate: rule R10 runs in its release form.
         run: python3 scripts/run_gate.py scripts/check_release_gating.py
+
+      - name: The rules of a landing and of the release files are red on a planted change
+        run: |
+          python3 scripts/run_gate.py --min-asserted 20 scripts/landing_rules.py self-test
+          python3 scripts/run_gate.py --min-asserted 20 scripts/release_rules.py self-test
+
+      - name: Rust lines of src and of tests are at most those of the parent
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 scripts/run_gate.py scripts/landing_rules.py rust-lines
+
+      # The two gates of release.yml that need no tag, before the landing that makes them red.
+      - name: Is this a release candidate (the version of Cargo.toml has no tag)
+        id: candidate
+        run: |
+          version=$(awk -F'"' '/^version = "/{print $2; exit}' Cargo.toml)
+          git rev-parse -q --verify "refs/tags/v$version" >/dev/null || echo "untagged=1" >> "$GITHUB_OUTPUT"
+
+      - name: Native canary references are approved (release candidate, the step of release.yml)
+        if: steps.candidate.outputs.untagged == '1'
+        run: python3 scripts/run_gate.py --min-asserted 1 examples/mindc_mind/native_canary_gate.py --release
+
+      - name: Versions agree across the pinned repositories (release candidate, the step of release.yml)
+        if: steps.candidate.outputs.untagged == '1'
+        run: python3 scripts/run_gate.py scripts/check_version_alignment.py
 
       - name: Workflow hardening (action pins, pull-request secret scope, release inputs)
         # Whole-tree text rules over .github, on this unfiltered trigger for the

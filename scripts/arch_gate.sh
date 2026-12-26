@@ -16,10 +16,10 @@
 # Base (ARCH_BASE_REF; .github/workflows/ci.yml names it for each event): the
 # main tip that this change lands on, never a later main, never a commit from
 # inside the change. pull_request: HEAD^1, the base parent of the merge commit.
-# push: the tip before the push, so a push of several commits is one unit (for
-# a fast-forward of one pull request: the two trees of its pull request run).
+# push (to land/next only): origin/main, the tip that the landing goes on, so a landing of several commits is
+# one unit (a fast-forward of one pull request: the two trees of its pull request run).
 # workflow_dispatch: HEAD^1, the tip commit only. A base that is not a proper
-# ancestor of HEAD (forced push, new branch, no `before`) fails the job, with
+# ancestor of HEAD (land/next not on top of main) fails the job, with
 # no fallback. MIND-CI (mindci.toml) names origin/main.
 # Prints asserted=<rules enforced>. --self-test: the gate on planted changes of this tree, each with the wanted status and line.
 set -uo pipefail

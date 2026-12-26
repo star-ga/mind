@@ -1,47 +1,32 @@
 name: Release
 
 # Publishes the binaries that everyone downloads as "MIND": one archive for each row of
-# .github/release-files.tsv, the only list of the release files.
+# .github/release-files.tsv, the only list of the release files. This workflow BUILDS NOTHING.
 #
 # WHAT MAY BE RELEASED
 # --------------------
-# Exactly one thing: a commit that an EXISTING tag already points at, and that a
-# completed `ci.yml` run has proven green on every gate named in
-# .github/required-ci-jobs.tsv.
+# Exactly one thing: the files that a green `ci.yml` run built for a commit that an EXISTING tag already
+# points at. The run is green on every gate named in .github/required-ci-jobs.tsv; its job release_files
+# (release-build.yml) built, smoked and hashed the files. The gate job names that run, the next jobs take the
+# files and the hash list from it, and the published files must be equal to that list, byte for byte.
 #
-# This workflow deliberately owns two gates only: the version check that reads
-# the other repositories, and the stop while a native canary reference is not
-# approved. It creates no refs of its own. It used to
-# do the opposite: `release` gated on `needs: build` alone, and the build job's
-# whole step list was Checkout / Install Rust / Cache / Install cross / Build /
-# Package / Upload — no test, no keystone, no cross-substrate identity. Because
-# CI lives in a separate workflow with no `tags:` trigger, nothing about a tag
-# push ever started those gates, so binaries could be published from a commit
-# whose CI was red, skipped by `paths-ignore`, or never run. The
-# `workflow_dispatch` path was worse: it took a free-text `version` and minted
-# `v$version` at whatever branch it was dispatched on, publishing a non-draft
-# release from a commit that need never have been reviewed or merged.
-#
-# Both holes are now closed by the `gate` job below, and both are asserted
-# statically by scripts/check_release_gating.py so they cannot silently reopen.
+# It creates no refs of its own. It used to publish from `needs: build` alone, with no test before it, and a
+# `workflow_dispatch` path minted its own tag. Both are refused statically by
+# scripts/check_release_gating.py (R1 to R4), and R14 holds the rule of one build.
 #
 # HOW TO CUT A RELEASE
 # --------------------
-#   1. Land the change on main and let CI go green on that commit. When its run on main skipped the long
-#      jobs, start one full run by hand first (`gh workflow run ci.yml --ref main`): a tag needs it.
+#   1. Put the commit on the branch land/next, wait for the required check `Ready`, then fast-forward main to it.
+#      That one run is the tested run of the commit. Its files are kept for 90 days; when they are gone, start
+#      a new full run by hand (`gh workflow run ci.yml --ref <branch at that commit>`).
 #   2. `git tag -a vX.Y.Z <that commit> && git push origin vX.Y.Z` (a human pushes the tag; this workflow never will).
+#      X.Y.Z is the version of Cargo.toml at that commit, or the gate refuses the tag.
 #   3. The tag push runs this workflow. To repeat it, re-run that run
 #      (`gh run rerun <run-id>`): a re-run keeps the tag as its ref.
 #
 # The tag push is the ONLY trigger. There is deliberately no workflow_dispatch:
 # a dispatch runs in the cache scope of the branch it is dispatched on (main,
-# by default), so the build steps below would execute the tagged commit with a
-# runtime token that can write main's cache, and every later main run would
-# restore what it wrote. A tag-push run is scoped to the tag alone.
-#
-# If the gate blocks with "no ci.yml run exists for commit ...", the commit was
-# skipped by ci.yml's `paths-ignore`. Dispatch CI on that ref, wait for green,
-# then re-run this workflow. Do not work around the gate.
+# by default), with a runtime token that can write that cache. A tag-push run is scoped to the tag alone.
 #
 # deferred: two last-mile controls live in repo SETTINGS, not in this file, and
 # are NOT in place today (`gh api repos/star-ga/mind/rulesets` -> [],
@@ -69,7 +54,7 @@ on:
       - 'v*'
 
 # Read-only by default. `contents: write` is granted to the publishing job alone,
-# so the build runners never hold a token that could push a ref.
+# so no other job holds a token that could push a ref.
 permissions:
   contents: read
 
@@ -89,6 +74,7 @@ jobs:
       sha: ${{ steps.verify.outputs.sha }}
       tag: ${{ steps.verify.outputs.tag }}
       version: ${{ steps.verify.outputs.version }}
+      run: ${{ steps.verify.outputs.run }}  # the ci.yml run whose files are published
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -97,7 +83,7 @@ jobs:
 
       - name: Release gating contract (static)
         # Asserts the properties this file is supposed to have — no self-minted
-        # tags, publish + build both behind this gate, a tag push as the only
+        # tags, publishing behind this gate, nothing built here, a tag push as the only
         # trigger, write scoped to the publisher, and required-ci-jobs.tsv still in
         # agreement with ci.yml. Runs first: if the contract itself has drifted,
         # nothing downstream is trustworthy.
@@ -106,6 +92,13 @@ jobs:
       - name: Native canary references are approved
         # Red while a native-only reference is proposed. ci.yml prints the state and stays green.
         run: python3 scripts/run_gate.py --min-asserted 1 examples/mindc_mind/native_canary_gate.py --release
+
+      - name: The tag is the version of Cargo.toml
+        # The files of the tested run report the version of Cargo.toml, so another tag would mislabel them.
+        run: |
+          set -euo pipefail
+          version=$(awk -F'"' '/^version = "/{print $2; exit}' Cargo.toml)
+          test "v$version" = "${GITHUB_REF#refs/tags/}" || { echo "RELEASE BLOCKED: the tag is ${GITHUB_REF#refs/tags/}, Cargo.toml says $version." >&2; exit 1; }
 
       - name: Versions agree across the pinned repositories
         # Full mode: an open pin, or a repository that can not be read, is
@@ -151,332 +144,50 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
-  build:
-    name: Build ${{ matrix.name }}
-    needs: gate
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        # LINUX GLIBC FLOOR. A Linux binary needs the newest glibc symbol version
-        # it was linked against. Built directly on ubuntu-24.04, the v0.10.2 asset
-        # needed GLIBC_2.39 and did not start on Ubuntu 22.04, Debian 11/12 or
-        # RHEL 8/9. The Linux legs therefore compile inside `image`, a glibc 2.28
-        # build image pinned by digest (never a tag), and the glibc-floor smoke
-        # fails the leg when the binary needs a symbol newer than `glibc_floor`.
-        # It then runs the binary in `floor_image`, a minimal glibc 2.28 system
-        # with no compiler, linker, LLVM or MLIR. ci.yml release_profile carries
-        # the same three values per target; check_release_gating.py R8 fails on
-        # any drift. Bump an image digest deliberately, never to a newer floor
-        # without a written decision.
-        include:
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            name: Linux x86_64
-            artifact: mindc-linux-x64
-            ext: tar.gz
-            image: quay.io/pypa/manylinux_2_28_x86_64@sha256:9555ba6c479fa69a2aa80ad1dc57154a60d562b19df159361d9379a02beb1e36
-            glibc_floor: "2.28"
-            floor_image: docker.io/library/almalinux:8.10-minimal@sha256:3f9b9fdb5957745afcc9269e82c8c43e3140ab8802172967927070c5bc8be907
-          # The static musl file, for a system without glibc (Alpine Linux). Rust links
-          # this target statically by default. `glibc_floor: none` makes the floor smoke
-          # require a static binary and run it in `floor_image`, which has musl only.
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-musl
-            name: Linux x86_64 musl
-            artifact: mindc-linux-x64-musl
-            ext: tar.gz
-            image: quay.io/pypa/manylinux_2_28_x86_64@sha256:9555ba6c479fa69a2aa80ad1dc57154a60d562b19df159361d9379a02beb1e36
-            glibc_floor: none
-            floor_image: docker.io/library/alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
-          # Native arm64 runner, the class ci.yml's cross_substrate_identity and
-          # release_profile jobs already use. The leg used to cross-compile with
-          # `cross` on an x86 runner, so the shipped aarch64 binary was never run
-          # before publication; built natively, the post-build smoke below runs it.
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            name: Linux ARM64
-            artifact: mindc-linux-arm64
-            ext: tar.gz
-            image: quay.io/pypa/manylinux_2_28_aarch64@sha256:cb37f0d66c8a75abb93cf6085cad1f1427cd7208f0c0fc48359bb1eea9924f21
-            glibc_floor: "2.28"
-            floor_image: docker.io/library/almalinux:8.10-minimal@sha256:3f9b9fdb5957745afcc9269e82c8c43e3140ab8802172967927070c5bc8be907
-          - os: macos-26-intel
-            target: x86_64-apple-darwin
-            name: macOS x86_64
-            artifact: mindc-macos-x64
-            ext: tar.gz
-          - os: macos-15
-            target: aarch64-apple-darwin
-            name: macOS ARM64
-            artifact: mindc-macos-arm64
-            ext: tar.gz
-          - os: windows-2025
-            target: x86_64-pc-windows-msvc
-            name: Windows x86_64
-            artifact: mindc-windows-x64
-            ext: zip
-
-    runs-on: ${{ matrix.os }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Build the exact commit the gate verified, not whatever the ref
-          # resolves to now.
-          ref: ${{ needs.gate.outputs.sha }}
-
-      # The Linux legs install their toolchain inside the pinned build image
-      # (the Build (Linux) step below); a toolchain on the runner would link
-      # against the runner's newer glibc.
-      - name: Install Rust
-        if: runner.os != 'Linux'
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
-          targets: ${{ matrix.target }}
-
-      # No actions/cache here: a shipped binary is built from a clean target
-      # and registry, so a cache entry written by any other run (including a
-      # pull-request run on the default branch) cannot reach a release.
-
-      # Ship a REAL compiler, not a check/parse-only binary: enable the MLIR
-      # codegen + autodiff + bundled-stdlib features.
-      #
-      # evidence-mldsa + evidence-slhdsa are enabled here DELIBERATELY. The chosen
-      # signing scheme is the post-quantum hybrid `pqc-hybrid-ml-dsa-87-slh-dsa-256s`
-      # (ML-DSA-87 FIPS-204 + SLH-DSA-SHAKE-256s FIPS-205, both legs required).
-      # Ed25519 and the earlier Ed25519+ML-DSA-65 hybrid are permanently retired and refused by the
-      # CLI. Without these two features a released binary cannot sign with
-      # `pqc-hybrid-ml-dsa-87-slh-dsa-256s` and fails closed on opt-in signing — i.e. the shipped
-      # compiler could not do the thing the docs say it does. Both are pure-Rust crates (fips204,
-      # fips205) needing no extra build-time toolchain. They do NOT affect the determinism wedge:
-      # signatures are metadata after the MAP sentinel, an unsigned artifact stays byte-identical,
-      # and the keystone/byte-identity gate still builds WITHOUT them.
-      # These are pure-Rust additions
-      # (the codegen emits MLIR text and shells out to mlir-opt/mlir-translate/clang
-      # at RUNTIME), so no extra build-time toolchain is needed on the release
-      # runners. `--emit-mlir`/`--emit-ir`/`check` work standalone; `--emit-shared`/
-      # `--emit-obj` require the LLVM/MLIR tools on the user's PATH (documented in
-      # docs/install.md) and fail with a clear "tool not found" error if absent.
-      #
-      # `--locked`: the dependency set is the committed Cargo.lock that CI tested
-      # (ci.yml release_profile builds this exact command before any tag), not
-      # whatever the newest semver-compatible crypto crates are on tag day.
-      - name: Build
-        if: runner.os != 'Linux'
-        run: cargo build --release --locked --target ${{ matrix.target }} --bin mindc --features "mlir-lowering mlir-build cross-module-imports autodiff evidence-mldsa evidence-slhdsa"
-
-      # The same cargo build, run inside the pinned glibc 2.28 build image, so the
-      # shipped binary links against glibc 2.28 and not the runner's glibc. The
-      # toolchain is installed in the image from the official rustup-init, checked
-      # against its published sha256, on the same `stable` channel the other legs
-      # use. CARGO_NET_OFFLINE passes through only when the caller sets it (an
-      # offline reproduction with a pre-filled CARGO_HOME). ci.yml release_profile
-      # runs this step verbatim on every PR.
-      - name: Build (Linux, inside the pinned glibc-floor build image)
-        if: runner.os == 'Linux'
-        env:
-          IMAGE: ${{ matrix.image }}
-        run: |
-          set -euo pipefail
-          docker run --rm --user "$(id -u):$(id -g)" \
-            -e HOME=/tmp/home -e CARGO_HOME=/tmp/home/.cargo -e RUSTUP_HOME=/tmp/home/.rustup \
-            -e CARGO_TERM_COLOR -e CARGO_REGISTRIES_CRATES_IO_PROTOCOL -e CARGO_NET_OFFLINE \
-            -v "$PWD:/src" -w /src "$IMAGE" bash -euo pipefail -c "$(cat <<'IN_IMAGE'
-          if [ ! -x "$CARGO_HOME/bin/rustc" ]; then
-            base="https://static.rust-lang.org/rustup/dist/$(uname -m)-unknown-linux-gnu"
-            curl --proto '=https' --tlsv1.2 -sSf -o /tmp/rustup-init "$base/rustup-init"
-            want=$(curl --proto '=https' --tlsv1.2 -sSf "$base/rustup-init.sha256" | cut -d' ' -f1)
-            echo "$want  /tmp/rustup-init" | sha256sum -c -
-            chmod +x /tmp/rustup-init
-            /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain stable --target ${{ matrix.target }}
+          # The run whose success the verifier proved. It built the files that are published.
+          RUN=$(sed -n 's/^run=//p' /tmp/gate.log)
+          if [ -z "$RUN" ]; then
+            echo "RELEASE BLOCKED: gate named no tested run." >&2
+            exit 1
           fi
-          export PATH="$CARGO_HOME/bin:$PATH"
-          echo "build image glibc: $(getconf GNU_LIBC_VERSION)"
-          rustc -V
-          cargo build --release --locked --target ${{ matrix.target }} --bin mindc --features "mlir-lowering mlir-build cross-module-imports autodiff evidence-mldsa evidence-slhdsa"
-          IN_IMAGE
-          )"
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
 
-      # Every leg's archive holds the binary, the std/ directory of this tag, the std
-      # manifest and a SHA256SUMS file over the std files and the manifest. The same
-      # action packs the archive in ci.yml's release_profile job and in installers.yml.
-      - name: Package (binary, std/, std manifest, SHA256SUMS)
-        uses: ./.github/actions/package-release
-        with:
-          binary: target/${{ matrix.target }}/release/mindc${{ runner.os == 'Windows' && '.exe' || '' }}
-          archive: ${{ matrix.artifact }}.${{ matrix.ext }}
-
-      - name: Checksum file (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          if command -v sha256sum &> /dev/null; then
-            sha256sum ${{ matrix.artifact }}.${{ matrix.ext }} > ${{ matrix.artifact }}.${{ matrix.ext }}.sha256
-          else
-            shasum -a 256 ${{ matrix.artifact }}.${{ matrix.ext }} > ${{ matrix.artifact }}.${{ matrix.ext }}.sha256
-          fi
-
-      - name: Checksum file (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $hash = (Get-FileHash ${{ matrix.artifact }}.${{ matrix.ext }} -Algorithm SHA256).Hash.ToLower()
-          Set-Content -Path "${{ matrix.artifact }}.${{ matrix.ext }}.sha256" -Value "$hash  ${{ matrix.artifact }}.${{ matrix.ext }}"
-
-      # Post-build smoke on what ships: the .sha256 file verifies, the archive
-      # unpacks, `mindc --version` prints exactly the tag's version, and the std
-      # members pass their gates (SHA256SUMS verifies, the manifest equals the tag's,
-      # every std file equals the tag's and occurs in the binary; on x86-64 Linux a
-      # native build against the archived std equals one against the embedded std).
-      # A leg that fails here uploads nothing, so the release job never publishes.
-      # The same action runs in ci.yml's release_profile job on every PR.
-      - name: Post-build smoke (checksum, unpack, --version == tag)
-        id: smoke
-        uses: ./.github/actions/release-artifact-smoke
-        with:
-          archive: ${{ matrix.artifact }}.${{ matrix.ext }}
-          version: ${{ needs.gate.outputs.version }}
-
-      # Fails the leg (so nothing is published) when the shipped binary needs a
-      # glibc symbol newer than the floor or links any library outside glibc and
-      # libgcc_s (the musl file: any library at all), or when it does not run
-      # `--version`, `check` and a native-backend hello-world build + run inside the
-      # floor image.
-      - name: Glibc-floor smoke (max GLIBC symbol <= floor, runs on the floor)
-        id: floor
-        if: runner.os == 'Linux'
-        uses: ./.github/actions/glibc-floor-smoke
-        with:
-          binary: ${{ steps.smoke.outputs.binary }}
-          glibc-floor: ${{ matrix.glibc_floor }}
-          floor-image: ${{ matrix.floor_image }}
-
-      # The build environment of record for the release notes: the digest-pinned
-      # image this leg compiled in, and what the floor smoke measured.
-      - name: Record the Linux build environment
-        if: runner.os == 'Linux'
-        env:
-          IMAGE: ${{ matrix.image }}
-          FLOOR: ${{ matrix.glibc_floor }}
-          GLIBC_MAX: ${{ steps.floor.outputs.glibc_max }}
-        run: |
-          set -euo pipefail
-          printf 'image=%s\nglibc_floor=%s\nglibc_max=%s\n' "$IMAGE" "$FLOOR" "$GLIBC_MAX" \
-            > ${{ matrix.artifact }}.build-env.txt
-          cat ${{ matrix.artifact }}.build-env.txt
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: ${{ matrix.artifact }}
-          path: |
-            ${{ matrix.artifact }}.${{ matrix.ext }}
-            ${{ matrix.artifact }}.${{ matrix.ext }}.sha256
-            ${{ matrix.artifact }}.build-env.txt
-
-  # One macOS file for both processors, joined from the two binaries that the matrix built
-  # and checked. Nothing is compiled here.
-  macos_universal:
-    name: Build macOS universal
-    needs: [gate, build]
-    runs-on: macos-15
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.gate.outputs.sha }}
-
-      - name: Download the two macOS archives
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          pattern: mindc-macos-*
-          path: archives
-
-      - name: Join the two binaries with lipo
-        run: |
-          set -euo pipefail
-          for a in x64 arm64; do
-            (cd "archives/mindc-macos-$a" && shasum -a 256 -c "mindc-macos-$a.tar.gz.sha256")
-            mkdir -p "thin/$a"
-            tar -xzf "archives/mindc-macos-$a/mindc-macos-$a.tar.gz" -C "thin/$a" mindc
-          done
-          mkdir universal
-          lipo -create thin/x64/mindc thin/arm64/mindc -output universal/mindc
-          archs=$(lipo -archs universal/mindc)
-          test "$(tr ' ' '\n' <<<"$archs" | sort | xargs)" = 'arm64 x86_64' || { echo "FAIL: lipo -archs names '$archs', want x86_64 and arm64"; exit 1; }
-          echo "PASS: lipo -archs names both processors: $archs"
-
-      - name: Package (binary, std/, std manifest, SHA256SUMS)
-        uses: ./.github/actions/package-release
-        with:
-          binary: universal/mindc
-          archive: mindc-macos-universal.tar.gz
-
-      - name: Checksum file
-        run: shasum -a 256 mindc-macos-universal.tar.gz > mindc-macos-universal.tar.gz.sha256
-
-      # On this Apple silicon runner the smoke runs the x86_64 half under Rosetta 2, and
-      # installs Rosetta 2 when it is absent. The next step runs each half by name.
-      - name: Post-build smoke (checksum, unpack, --version == tag)
-        id: smoke
-        uses: ./.github/actions/release-artifact-smoke
-        with:
-          archive: mindc-macos-universal.tar.gz
-          version: ${{ needs.gate.outputs.version }}
-
-      - name: Each half runs (--version names its target, check passes)
-        env:
-          BIN: ${{ steps.smoke.outputs.binary }}
-        run: |
-          set -euo pipefail
-          printf 'fn main() -> i64 {\n    return 42;\n}\n' > "$RUNNER_TEMP/half.mind"
-          for half in x86_64:x86_64-apple-darwin arm64:aarch64-apple-darwin; do
-            out=$(arch "-${half%%:*}" "$BIN" --version)
-            grep -q "target=${half#*:}" <<<"$out" || { echo "FAIL: the ${half%%:*} half printed: $out"; exit 1; }
-            arch "-${half%%:*}" "$BIN" check "$RUNNER_TEMP/half.mind"
-            echo "PASS: the ${half%%:*} half runs"
-          done
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: mindc-macos-universal
-          path: |
-            mindc-macos-universal.tar.gz
-            mindc-macos-universal.tar.gz.sha256
-
-  # Attested build provenance for every release file: a signed statement that names the
-  # SHA-256 of each file, this repository, this workflow and the tag. The job holds no token
-  # that can write to the repository, and the publishing job holds none that can attest.
   attest:
     name: Attest build provenance
-    needs: [gate, build, macos_universal]
+    needs: gate
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       id-token: write      # the signing certificate names this workflow run
       attestations: write  # stores the attestation
+      actions: read        # downloads the files of the tested run
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.gate.outputs.sha }}
 
-      - name: Download artifacts
+      - name: Download the release files of the tested run
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
+          pattern: mindc-*
           path: artifacts
+          run-id: ${{ needs.gate.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - name: Download the hash list of the tested run
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-sha256
+          path: hashes
+          run-id: ${{ needs.gate.outputs.run }}
+          github-token: ${{ github.token }}
 
       # Red when one file of .github/release-files.tsv is missing, is empty or does not match
       # its .sha256 file. The output `files` is the list of paths for the next step.
       - name: Every file of the release is here
         id: files
-        run: python3 scripts/run_gate.py scripts/check_release_gating.py --files artifacts
+        run: python3 scripts/run_gate.py scripts/check_release_gating.py --files artifacts --hashes hashes/release-sha256.tsv
 
       - name: Attest every release file
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -485,13 +196,14 @@ jobs:
 
   release:
     name: Create Release
-    needs: [gate, build, macos_universal, attest]
+    needs: [gate, attest]
     runs-on: ubuntu-24.04
     # The only job holding a write token, and the only place to attach required
     # reviewers (see the `deferred:` note at the top of this file).
     permissions:
       contents: write
       attestations: read  # `gh attestation verify` below
+      actions: read       # downloads the files of the tested run
     environment: release
 
     steps:
@@ -500,16 +212,27 @@ jobs:
         with:
           ref: ${{ needs.gate.outputs.sha }}
 
-      - name: Download artifacts
+      - name: Download the release files of the tested run
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         # One directory per build leg (artifacts/<leg>/...). Merged into one
         # directory, a leg could ship a file under another leg's asset name.
         with:
+          pattern: mindc-*
           path: artifacts
+          run-id: ${{ needs.gate.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - name: Download the hash list of the tested run
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-sha256
+          path: hashes
+          run-id: ${{ needs.gate.outputs.run }}
+          github-token: ${{ github.token }}
 
       - name: Every file of the release is here
         id: files
-        run: python3 scripts/run_gate.py scripts/check_release_gating.py --files artifacts
+        run: python3 scripts/run_gate.py scripts/check_release_gating.py --files artifacts --hashes hashes/release-sha256.tsv
 
       # The command that docs/install.md gives to a user, for each file, before anything is public.
       - name: Every file has an attested build provenance
@@ -527,80 +250,10 @@ jobs:
       # floor it was checked against. A Linux leg without that record stops the
       # release here, so the notes never name an image that did not build it.
       - name: Compose release notes
-        run: |
-          set -euo pipefail
-          cat > release-notes.md <<'NOTES'
-          ## MIND Compiler v${{ needs.gate.outputs.version }}
-
-          The native language for intelligent systems.
-
-          Built from `${{ needs.gate.outputs.sha }}`, verified CI-green on every
-          gate in `.github/required-ci-jobs.tsv` before this release was cut.
-
-          ### Downloads
-
-          | Platform | Architecture | File |
-          |----------|--------------|------|
-          NOTES
-          awk -F'\t' '!/^#/ && NF == 3 { printf "| %s | %s | `%s` |\n", $2, $3, $1 }' .github/release-files.tsv >> release-notes.md
-          cat >> release-notes.md <<'NOTES'
-
-          ### Quick Install
-
-          ```bash
-          # Linux/macOS
-          curl -LO https://github.com/star-ga/mind/releases/download/v${{ needs.gate.outputs.version }}/mindc-linux-x64.tar.gz
-          mkdir mindc-dist && tar -xzf mindc-linux-x64.tar.gz -C mindc-dist
-          sudo mv mindc-dist/mindc /usr/local/bin/
-          mindc --version
-          ```
-
-          ### Archive contents
-
-          Each archive holds the compiler binary, `std/` (the std sources of this
-          tag; every file occurs byte for byte inside the binary), `stdlib_manifest.txt`
-          and `SHA256SUMS`. `SHA256SUMS` lists the sha256 of every file under `std/` and
-          of the manifest (not of the binary); check it with `sha256sum -c SHA256SUMS`
-          (`shasum -a 256 -c SHA256SUMS` on macOS) inside the unpacked directory.
-
-          ### Attested build provenance
-
-          Every file of this release has an attested build provenance: it names the
-          SHA-256 of the file, this repository, the workflow and the tag. Check a
-          download with the GitHub CLI:
-
-          ```bash
-          gh attestation verify mindc-linux-x64.tar.gz --repo star-ga/mind --signer-workflow star-ga/mind/.github/workflows/release.yml
-          ```
-
-          ### Linux compatibility
-
-          The glibc Linux binaries need glibc 2.28 or newer (for example RHEL, AlmaLinux
-          or Rocky Linux 8+, Debian 10+, Ubuntu 20.04+, Fedora 29+, Amazon Linux
-          2023). Each one is built inside the build image below, pinned by digest.
-          Before upload it is checked to need no glibc symbol newer than the floor
-          and no shared library other than glibc and libgcc_s, and it is run on a
-          minimal glibc 2.28 system that has no compiler, linker, LLVM or MLIR.
-
-          The musl binary is static: it needs no libc and no other shared library of the
-          system. Before upload it is run on Alpine Linux.
-
-          | File | Build image (pinned by digest) | glibc floor | Newest glibc symbol needed |
-          |------|--------------------------------|-------------|----------------------------|
-          NOTES
-          for leg in $(sed -n 's/^\(mindc-linux-[a-z0-9-]*\)\.tar\.gz\t.*/\1/p' .github/release-files.tsv); do
-            env_file="artifacts/$leg/$leg.build-env.txt"
-            test -s "$env_file" || { echo "RELEASE BLOCKED: $env_file is missing: the $leg leg recorded no build image."; exit 1; }
-            image=$(sed -n 's/^image=//p' "$env_file")
-            floor=$(sed -n 's/^glibc_floor=//p' "$env_file")
-            max=$(sed -n 's/^glibc_max=//p' "$env_file")
-            grep -Eq '@sha256:[0-9a-f]{64}$' <<<"$image" || { echo "RELEASE BLOCKED: $leg build image '$image' is not pinned by digest."; exit 1; }
-            test -n "$floor" && test -n "$max" || { echo "RELEASE BLOCKED: $env_file has no glibc floor or measured maximum."; exit 1; }
-            if [ "$max" != none ]; then max="GLIBC_$max"; fi
-            printf '| `%s.tar.gz` | `%s` | %s | %s |\n' "$leg" "$image" "$floor" "$max" >> release-notes.md
-          done
-          printf '\n---\n**MIND Language**: https://github.com/star-ga/mind\n' >> release-notes.md
-          cat release-notes.md
+        uses: ./.github/actions/release-notes
+        with:
+          version: ${{ needs.gate.outputs.version }}
+          sha: ${{ needs.gate.outputs.sha }}
 
       - name: Create Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
@@ -642,4 +295,4 @@ jobs:
         run: |
           set -euo pipefail
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir published
-          python3 scripts/run_gate.py scripts/check_release_gating.py --files published
+          python3 scripts/run_gate.py scripts/check_release_gating.py --files published --hashes hashes/release-sha256.tsv

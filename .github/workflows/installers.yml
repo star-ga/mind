@@ -27,7 +27,7 @@ name: Installers
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, land/next ]
     paths:
       - 'scripts/install.sh'
       - 'scripts/install.ps1'

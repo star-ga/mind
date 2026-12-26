@@ -58,7 +58,7 @@ COPIED = (
     ".github/required-ci-jobs.tsv",
     ".github/workflows/docs-claims.yml", ".github/workflows/map-sdk.yml", ".github/workflows/cargo-deny.yml",
     ".github/workflows/ci.yml",
-    ".github/workflows/release.yml",
+    ".github/workflows/release.yml", ".github/workflows/release-build.yml",
     ".githooks/pre-commit",
     ".githooks/commit-msg",
     ".githooks/post-commit",
@@ -613,14 +613,14 @@ def main() -> int:
         case(f"{wf} {event} trigger removed -> RED", edit_wiring(f"workflows/{wf}.yml", drop_manifest_row, f"  {event}:"),
              True, f"{wf}.yml: `on.{event}` is absent")
 
-    # A row whose job does not exist is a gate the release verifier will look
-    # for and never find.
+    # A row whose job does not exist is a gate the release verifier looks for and never finds.
     def rename_job(d: Path) -> None:
         p = d / ".github/workflows/docs-claims.yml"
         p.write_text(p.read_text(encoding="utf-8").replace("\n  docs-claims:\n",
                                                            "\n  docs-claims-renamed:\n"),
                      encoding="utf-8")
     case("manifest job id absent from its workflow -> RED", rename_job, expect_nonzero=True)
+    case("a job of the called build with no steps -> RED", edit_wiring("workflows/release-build.yml", lambda t, n: t.replace(n, n + "  empty:\n    runs-on: x\n"), "jobs:\n"), True, "declares no steps")
 
     # Prose is not a gate: mentioning the script in a comment must not satisfy
     # the step requirement.

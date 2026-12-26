@@ -22,7 +22,7 @@ name: Bench gate
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, land/next ]
     paths:
       - 'src/parser/**'
       - 'src/type_checker/**'
@@ -284,16 +284,15 @@ jobs:
           done
 
       - name: Resolve the base commit
-        # pull_request / workflow_dispatch: merge-base with origin/main (or the
-        # dispatch input). push to main: the pushed range's start, HEAD^1 when
-        # `before` is the zero sha. A base that is the candidate would time the
-        # tip against itself: with no input given the base is HEAD^1 (as on a
-        # push), and an explicit input that names the candidate is refused.
+        # pull_request / workflow_dispatch: merge-base with origin/main (or the dispatch input). push: the pushed
+        # range's start (HEAD^1 for a zero `before`), on land/next the main tip that the landing goes on. A base that
+        # is the candidate would time the tip against itself: HEAD^1, or refused when an input names it.
         # An unresolvable base is a wiring defect: exit 4.
         id: base
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
+          REF: ${{ github.ref }}
           INPUT_BASE: ${{ inputs.base }}
         run: |
           set -o pipefail
@@ -301,6 +300,7 @@ jobs:
           case "$EVENT" in
             push)
               base="$BEFORE"
+              if [ "${REF:-}" = refs/heads/land/next ]; then base="$(git merge-base HEAD origin/main)" || exit 4; fi
               if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ]; then
                 base=HEAD^1
               fi

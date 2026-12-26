@@ -683,7 +683,7 @@ def case_precommit_hook_refreshes_anatomy_on_main_only() -> None:
 
 
 def freshness_enforced(env: "dict[str, str] | os._Environ[str]" = os.environ) -> bool:
-    """True only on a push to main (ANATOMY.md is regenerated there only).
+    """True on a push to main, and on a push to land/next, the commit that main gets (ANATOMY.md is regenerated on main).
 
     ANATOMY.md is regenerated on main only, so a PR branch carries whatever copy
     it forked from and is stale by design; comparing it with the PR's tracked
@@ -691,14 +691,15 @@ def freshness_enforced(env: "dict[str, str] | os._Environ[str]" = os.environ) ->
     file is published. The two variables are the ones GitHub Actions sets; a run
     outside CI (neither set) does not enforce it either."""
     return (env.get("GITHUB_EVENT_NAME") == "push"
-            and env.get("GITHUB_REF") == "refs/heads/main")
+            and env.get("GITHUB_REF") in ("refs/heads/main", "refs/heads/land/next"))
 
 
-def case_freshness_scope_is_push_to_main_only() -> None:
+def case_freshness_scope_is_main_and_land_next() -> None:
     """The selector itself, with a positive and negative leg each, so the
     main-only assertions in the next case cannot be switched off (or on) by a
     drifted condition without this going red."""
     for env, want, label in (
+        ({"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/land/next"}, True, "push to land/next, before main"),
         ({"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main"}, True,
          "push to main"),
         ({"GITHUB_EVENT_NAME": "pull_request", "GITHUB_REF": "refs/pull/372/merge"},
@@ -709,8 +710,7 @@ def case_freshness_scope_is_push_to_main_only() -> None:
          "push to another branch"),
         ({"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/tags/v1"}, False,
          "push of a tag"),
-        ({"GITHUB_EVENT_NAME": "push"}, False, "push with no ref"),
-        ({}, False, "a run outside CI"),
+        ({"GITHUB_EVENT_NAME": "push"}, False, "push with no ref"), ({}, False, "a run outside CI"),
     ):
         check(f"ANATOMY.md freshness is {'enforced' if want else 'not enforced'}: {label}",
               freshness_enforced(env) is want)
@@ -754,7 +754,7 @@ def anatomy_main() -> int:
         case_anatomy_check_rejects_a_damaged_index,
         case_precommit_hook_never_stages_a_bad_anatomy,
         case_precommit_hook_refreshes_anatomy_on_main_only,
-        case_freshness_scope_is_push_to_main_only,
+        case_freshness_scope_is_main_and_land_next,
         case_committed_anatomy_matches_the_tracked_tree,
     ):
         case()

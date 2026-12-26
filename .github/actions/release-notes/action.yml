@@ -1,0 +1,94 @@
+name: Release notes
+description: >-
+  Compose release-notes.md from the verified commit and from what each Linux leg recorded: the digest-pinned
+  build image and the glibc floor it was checked against. A Linux leg without that record is red. The job
+  `hashes` of release-build.yml runs this in every CI run, and release.yml runs it before it publishes.
+  The downloaded release files are in artifacts/<leg>/.
+
+inputs:
+  version:
+    description: Version of the release, without a leading `v`.
+    required: true
+  sha:
+    description: The commit that the files were built from.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Compose release notes
+      shell: bash
+      run: |
+          set -euo pipefail
+          cat > release-notes.md <<'NOTES'
+          ## MIND Compiler v${{ inputs.version }}
+
+          The native language for intelligent systems.
+
+          Built from `${{ inputs.sha }}`, verified CI-green on every
+          gate in `.github/required-ci-jobs.tsv` before this release was cut.
+
+          ### Downloads
+
+          | Platform | Architecture | File |
+          |----------|--------------|------|
+          NOTES
+          awk -F'\t' '!/^#/ && NF == 3 { printf "| %s | %s | `%s` |\n", $2, $3, $1 }' .github/release-files.tsv >> release-notes.md
+          cat >> release-notes.md <<'NOTES'
+
+          ### Quick Install
+
+          ```bash
+          # Linux/macOS
+          curl -LO https://github.com/star-ga/mind/releases/download/v${{ inputs.version }}/mindc-linux-x64.tar.gz
+          mkdir mindc-dist && tar -xzf mindc-linux-x64.tar.gz -C mindc-dist
+          sudo mv mindc-dist/mindc /usr/local/bin/
+          mindc --version
+          ```
+
+          ### Archive contents
+
+          Each archive holds the compiler binary, `std/` (the std sources of this
+          tag; every file occurs byte for byte inside the binary), `stdlib_manifest.txt`
+          and `SHA256SUMS`. `SHA256SUMS` lists the sha256 of every file under `std/` and
+          of the manifest (not of the binary); check it with `sha256sum -c SHA256SUMS`
+          (`shasum -a 256 -c SHA256SUMS` on macOS) inside the unpacked directory.
+
+          ### Attested build provenance
+
+          Every file of this release has an attested build provenance: it names the
+          SHA-256 of the file, this repository, the workflow and the tag. Check a
+          download with the GitHub CLI:
+
+          ```bash
+          gh attestation verify mindc-linux-x64.tar.gz --repo star-ga/mind --signer-workflow star-ga/mind/.github/workflows/release.yml
+          ```
+
+          ### Linux compatibility
+
+          The glibc Linux binaries need glibc 2.28 or newer (for example RHEL, AlmaLinux
+          or Rocky Linux 8+, Debian 10+, Ubuntu 20.04+, Fedora 29+, Amazon Linux
+          2023). Each one is built inside the build image below, pinned by digest.
+          Before upload it is checked to need no glibc symbol newer than the floor
+          and no shared library other than glibc and libgcc_s, and it is run on a
+          minimal glibc 2.28 system that has no compiler, linker, LLVM or MLIR.
+
+          The musl binary is static: it needs no libc and no other shared library of the
+          system. Before upload it is run on Alpine Linux.
+
+          | File | Build image (pinned by digest) | glibc floor | Newest glibc symbol needed |
+          |------|--------------------------------|-------------|----------------------------|
+          NOTES
+          for leg in $(sed -n 's/^\(mindc-linux-[a-z0-9-]*\)\.tar\.gz\t.*/\1/p' .github/release-files.tsv); do
+            env_file="artifacts/$leg/$leg.build-env.txt"
+            test -s "$env_file" || { echo "RELEASE BLOCKED: $env_file is missing: the $leg leg recorded no build image."; exit 1; }
+            image=$(sed -n 's/^image=//p' "$env_file")
+            floor=$(sed -n 's/^glibc_floor=//p' "$env_file")
+            max=$(sed -n 's/^glibc_max=//p' "$env_file")
+            grep -Eq '@sha256:[0-9a-f]{64}$' <<<"$image" || { echo "RELEASE BLOCKED: $leg build image '$image' is not pinned by digest."; exit 1; }
+            test -n "$floor" && test -n "$max" || { echo "RELEASE BLOCKED: $env_file has no glibc floor or measured maximum."; exit 1; }
+            if [ "$max" != none ]; then max="GLIBC_$max"; fi
+            printf '| `%s.tar.gz` | `%s` | %s | %s |\n' "$leg" "$image" "$floor" "$max" >> release-notes.md
+          done
+          printf '\n---\n**MIND Language**: https://github.com/star-ga/mind\n' >> release-notes.md
+          cat release-notes.md

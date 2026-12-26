@@ -11,7 +11,7 @@ name: MAP SDK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, land/next ]
   pull_request:
   workflow_dispatch:
 

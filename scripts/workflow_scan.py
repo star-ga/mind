@@ -653,15 +653,15 @@ def matrix_rows(job_body: str) -> list[dict[str, str]]:
 # --- The files of a release: rule R12 and `--files` of check_release_gating.py ---
 RELEASE_FILES = ".github/release-files.tsv"
 ARCHIVE_RE = re.compile(r"mindc-[a-z0-9-]+\.(?:tar\.gz|zip)(?![a-z])")
-FILES_GATE = "run: python3 scripts/run_gate.py scripts/check_release_gating.py --files artifacts"
+FILES_GATE = "run: python3 scripts/run_gate.py scripts/check_release_gating.py --files artifacts --hashes hashes/release-sha256.tsv"
 # The lines that a job of release.yml must hold, and the whole `permissions:` block of the job that attests.
 RELEASE_JOB_LINES = {
     "macos_universal": ("lipo -create thin/x64/mindc thin/arm64/mindc -output universal/mindc", "archs=$(lipo -archs universal/mindc)"),
-    "attest": ("needs: [gate, build, macos_universal]", FILES_GATE, "subject-path: ${{ steps.files.outputs.files }}"),
-    "release": ("needs: [gate, build, macos_universal, attest]", FILES_GATE,
+    "attest": ("needs: gate", FILES_GATE, "subject-path: ${{ steps.files.outputs.files }}"),
+    "release": ("needs: [gate, attest]", FILES_GATE,
                 "fail_on_unmatched_files: true", 'gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" </dev/null'),
 }
-ATTEST_PERMISSIONS = {"contents: read", "id-token: write", "attestations: write"}
+ATTEST_PERMISSIONS = {"contents: read", "id-token: write", "attestations: write", "actions: read"}
 ATTEST_RE = re.compile(r"^\s+uses: actions/attest@[0-9a-f]{40} # v", re.M)
 # The texts that name release files: the first one names all of them, the others no file that is not in the list.
 RELEASE_TEXTS = ("docs/install.md", "README.md", "scripts/install.sh", "scripts/install.ps1")
@@ -749,11 +749,11 @@ def _one_layout_controls(archives: list[str], legs: bool) -> list[str]:
 
 
 def _release_job_faults(archives: list[str], jobs: dict[str, str]) -> list[str]:
-    """release.yml packs exactly the listed archives, and attests and publishes what the files gate passed."""
+    """The release build packs exactly the listed archives, and release.yml attests and publishes what the files gate passed."""
     other = "\n".join(body for jid, body in jobs.items() if jid != "build")
     built = [f"{r.get('artifact')}.{r.get('ext')}" for r in matrix_rows(jobs.get("build", ""))]
     built += sorted(set(re.findall(r"^\s+archive: (mindc-\S+)$", other, re.M)))
-    faults = [] if sorted(built) == sorted(archives) else [f"release.yml packs {sorted(built)}, {RELEASE_FILES} has {sorted(archives)}"]
+    faults = [] if sorted(built) == sorted(archives) else [f"release-build.yml packs {sorted(built)}, {RELEASE_FILES} has {sorted(archives)}"]
     for jid, wanted in RELEASE_JOB_LINES.items():
         lines = [ln.strip() for ln in jobs.get(jid, "").splitlines()]
         faults += [f"job `{jid}` of release.yml has no line `{want}`" for want in wanted if want not in lines]

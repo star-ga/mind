@@ -21,11 +21,11 @@ import sys
 from pathlib import Path
 
 CI = ".github/workflows/ci.yml"
-RELEASE = ".github/workflows/release.yml"
+RELEASE = ".github/workflows/release-build.yml"
 # Each limit is the measured line count of the close-out head: a file can not grow again without a red gate, and a limit only goes down.
-FILE_LINE_LIMITS = ((CI, 2648), ("tests/fixtures/native_lane_string_rows/programs.txt", 3891),
+FILE_LINE_LIMITS = ((CI, 2528), ("tests/fixtures/native_lane_string_rows/programs.txt", 3891),
                     ("tests/fixtures/native_lane_string_rows/programs_0105.txt", 620), ("docs/identity_coverage.toml", 333),  # 3 lines for each std module
-                    ("scripts/check_gate_wiring.py", 741), ("scripts/run_gate.py", 800), ("scripts/test_gate_wiring.py", 794),
+                    ("scripts/check_gate_wiring.py", 740), ("scripts/run_gate.py", 800), ("scripts/test_gate_wiring.py", 794),
                     ("scripts/test_release_limits.py", 374), ("scripts/check_gate_wiring_release.py", 361),
                     ("examples/mindc_mind/native_lane_value_shapes_smoke.py", 692))
 PART_LINE_LIMIT = 400  # each file of the three conformance gates and its parts
@@ -323,7 +323,7 @@ def check_release_limits(root: Path, failures: list[str]) -> None:
     released = {fs for fs in _feature_sets(_code(source.read_text(encoding="utf-8"))) if fs} if source.is_file() else set()
     if len(released) != 1 or _feature_sets(conf) != list(released):
         failures.append("release limits: the conformance job must build the feature set of the release binary "
-                        "(the one `--features` list of release.yml) in a `cargo build ... --bin mindc` line")
+                        "(the one `--features` list of release-build.yml) in a `cargo build ... --bin mindc` line")
     if 'ran=2 "*) ;;' not in conf:
         failures.append("release limits: the conformance job must pin ran=2")
     host = _code(_job(ci, "mindcraft_self_host"))

@@ -92,6 +92,15 @@ def verdict(runs: list[dict], **kw) -> tuple[str, str]:
     return ("ALLOWED" if rc == 0 else "BLOCKED"), text.strip().splitlines()[-1][:160]
 
 
+def named_run(runs: list[dict]) -> str:
+    """The `run=` line of an allowed release: release.yml publishes the files of that run."""
+    v.gh_api = stub(runs)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        v.main(["--repo", REPO, "--ref", "v9.9.9"])
+    return next((ln for ln in out.getvalue().splitlines() if ln.startswith("run=")), "")
+
+
 CASES = [
     ("control: every gate green", [], {}, "ALLOWED"),
     ("control: red push sibling", [run(60, "bench-gate.yml", concl="failure")], {}, "BLOCKED"),
@@ -119,6 +128,12 @@ def main() -> int:
         ok = got == want
         results.append((name, ok))
         print(f"{'ok  ' if ok else 'FAIL'} {name}: got {got}, want {want} :: {last}")
+    ci = base_runs()[GATED.index("ci.yml")]["id"]
+    for name, runs, want in (("the tested run is the ci.yml run", base_runs(), ci),
+                             ("a newer green dispatch run of ci.yml is the tested run", base_runs() + [run(80, "ci.yml", "workflow_dispatch")], 80)):
+        got = named_run(runs)
+        results.append((name, got == f"run={want}"))
+        print(f"{'ok  ' if got == f'run={want}' else 'FAIL'} {name}: got {got!r}, want run={want}")
     for name, ok in results:
         assert ok, f"release gate verdict wrong for case: {name}"
     print(f"test_verify_ci_green: {len(results)} cases, all verdicts as expected")

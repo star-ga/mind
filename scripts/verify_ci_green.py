@@ -342,6 +342,7 @@ def main(argv: list[str]) -> int:
         order = ([args.workflow] if args.workflow in by_workflow else []) + [
             w for w in by_workflow if w != args.workflow
         ]
+        tested: dict[str, int] = {}
         for workflow in order:
             run = pick_qualifying_run(
                 ci_runs(args.repo, workflow, sha), args.repo, workflow, sha
@@ -352,6 +353,7 @@ def main(argv: list[str]) -> int:
                 f"{run.get('html_url', '')}"
             )
             check_required_jobs(args.repo, run, by_workflow[workflow])
+            tested[workflow] = run["id"]
         check_no_red_sibling_workflows(args.repo, sha, set(by_workflow))
     except Blocked as exc:
         # Flush first: the progress lines above and this verdict must interleave
@@ -365,6 +367,7 @@ def main(argv: list[str]) -> int:
     if tag:
         print(f"sha={sha}")
         print(f"tag={tag}")
+        print(f"run={tested.get(args.workflow, '')}")  # the run that built the release files
     return 0
 
 

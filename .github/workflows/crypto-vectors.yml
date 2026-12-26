@@ -15,7 +15,7 @@ name: Crypto Vectors
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, land/next ]
     paths-ignore:
       - '**.md'
       - 'docs/**'
