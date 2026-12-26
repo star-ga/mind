@@ -24,6 +24,7 @@ const MIND_INTRINSICS_C: &str = include_str!("../../runtime-support/mind_intrins
 #[rustfmt::skip] // data table: every file mind_intrinsics.c includes by quoted name, with its text
 const QUOTED_INCLUDES: &[(&str, &str)] = &[
     ("mind_growth.h", include_str!("../../runtime-support/mind_growth.h")), ("mind_fs_read.h", include_str!("../../runtime-support/mind_fs_read.h")),
+    ("mind_fs_stat.h", include_str!("../../runtime-support/mind_fs_stat.h")),
     ("mind_alloc_guard.h", include_str!("../../runtime-support/mind_alloc_guard.h")), ("mind_string_push.h", include_str!("../../runtime-support/mind_string_push.h")), ("mind_x86_intrin.h", include_str!("../../runtime-support/mind_x86_intrin.h")),
     ("mind_blas_f32_sum.h", include_str!("../../runtime-support/mind_blas_f32_sum.h")),
 ];

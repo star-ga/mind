@@ -1005,9 +1005,9 @@ MIND_EXPORT_WEAK int64_t string_validate_utf8(int64_t s) {
 // The checked capacity policy and the one-byte push live in their own file.
 #include "mind_string_push.h"
 
-// read_to_string and is_dir_fd (the whole-file reader) live in their own file.
+// The whole-file reader and the file status live in their own files.
 #include "mind_fs_read.h"
-
+#include "mind_fs_stat.h"
 static int64_t mind_string_eq_impl(int64_t a, int64_t b) {
     // The null handle 0 is no string record: it equals only itself.
     if (a == 0 || b == 0) return a == b;
