@@ -138,7 +138,7 @@ pub fn nbgl_store(w: i64, node: i64) -> i64 {
 }
 
 // `recv.name(..)`. The parser keeps the arguments in the last word of the node. A method of
-// another value stays as it is: the lowering refuses it.
+// another value, or one that no list has, stays as it is: the lowering refuses it (24).
 pub fn nbgl_method_call(w: i64, node: i64) -> i64 {
     let src: i64 = __mind_load_i64(w);
     let recv: i64 = ast_child0(node);
@@ -153,7 +153,7 @@ pub fn nbgl_method_call(w: i64, node: i64) -> i64 {
         return 0;
     }
     if k <= nbgl_f_new() {
-        return nbgl_refuse(w, 24, ast_span_lo(node));
+        return 0;
     }
     let e: i64 = nbgl_elem(src, t);
     let n: i64 = ast_aux(node);

@@ -54,3 +54,38 @@ pub(in crate::build::native_bridge) fn refuse_lists(
     }
     Err(refusal("lane.type.generic", first, None))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn verdict(source: &str, lowered: bool) -> Result<(), (&'static str, Option<String>)> {
+        let ast = crate::parser::parse(source).expect(source);
+        refuse_lists(&ast, lowered).map_err(|r| (r.construct, r.function))
+    }
+
+    #[test]
+    fn a_list_needs_a_compiler_that_lowers_it() {
+        let source = "fn f(v: array<i64>) -> i64 { return 0; }\nfn main() -> i64 { return 0; }";
+        assert_eq!(verdict(source, true), Ok(()));
+        let named = Err(("lane.type.generic", Some("f".to_string())));
+        assert_eq!(verdict(source, false), named);
+        let local = "fn main() -> i64 { let v: array<i64> = []; return 0; }";
+        let named = Err(("lane.type.generic", Some("main".to_string())));
+        assert_eq!(verdict(local, false), named);
+        assert_eq!(verdict("fn main() -> i64 { return 0; }", false), Ok(()));
+    }
+
+    #[test]
+    fn a_name_of_the_runtime_and_an_entry_with_a_list_are_refused() {
+        let own = "fn vec_push(a: i64, b: i64) -> i64 { return a; }\n";
+        let main = "fn main() -> i64 { let v: array<i64> = []; return 0; }";
+        let named = Err(("lane.call.ambiguous", Some("vec_push".to_string())));
+        assert_eq!(verdict(&format!("{own}{main}"), true), named);
+        let plain = "fn main() -> i64 { return vec_push(1, 2); }";
+        assert_eq!(verdict(&format!("{own}{plain}"), true), Ok(()));
+        let entry = "fn main() -> array<i64> { return []; }";
+        let named = Err(("lane.type.generic", Some("main".to_string())));
+        assert_eq!(verdict(entry, true), named);
+    }
+}
