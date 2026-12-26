@@ -2,9 +2,12 @@
 // give another float result on another machine.
 //
 // The element type of a value comes from its literal or, through the records
-// that keep it, from an operand. The host keeps one table for the whole module
-// in wire order and never clears it at a function, and so does this one: an id
-// that a function does not type has the type an earlier record gave that id.
+// that keep it, from an operand. The numbers of values restart in each function,
+// so the module and each function has types of its own, as in the host: an id
+// that a function does not type has none.
+//
+// Cell 9 of the work record holds two cells: the table of the types, and the list
+// of the entries of the outer scope that a function has replaced.
 
 import m3r_mem;
 import m3r_shape;
@@ -16,26 +19,75 @@ pub fn m3c_float_new(w: i64) -> i64 {
     if m3r_g(w, 5) == 0 {
         return 0;
     }
-    return m3r_s(w, 9, m3r_slots(m3r_g(w, 0), m3r_g(w, 6)));
+    let table: i64 = m3c_cells(m3r_g(w, 0), 2);
+    m3r_s(table, 0, m3r_slots(m3r_g(w, 0), m3r_g(w, 6)));
+    return m3r_s(w, 9, table);
 }
 
-// The dtype byte of a value id, or -1.
+// The dtype byte of a value id, or -1. An entry says its scope, the number of the
+// first record of the function (cell 15): one of another scope is no answer.
 fn m3c_dtype(w: i64, id: i64) -> i64 {
-    return m3r_g(m3r_g(w, 9), m3r_slot(m3r_g(w, 6), id)) - 1;
+    let entry: i64 = m3r_g(m3r_g(m3r_g(w, 9), 0), m3r_slot(m3r_g(w, 6), id));
+    if entry / 16 != m3r_g(w, 15) {
+        return 0 - 1;
+    }
+    return entry % 16 - 1;
 }
 
 fn m3c_set_dtype(w: i64, id: i64, dtype: i64) -> i64 {
-    return m3r_s(m3r_g(w, 9), m3r_slot(m3r_g(w, 6), id), dtype + 1);
+    let table: i64 = m3r_g(w, 9);
+    let slot: i64 = m3r_slot(m3r_g(w, 6), id);
+    let old: i64 = m3r_g(m3r_g(table, 0), slot);
+    if old != 0 && old / 16 != m3r_g(w, 15) {
+        let e: i64 = m3c_cells(m3r_g(w, 0), 3);
+        m3r_s(e, 0, slot);
+        m3r_s(e, 1, old);
+        m3r_s(e, 2, m3r_g(table, 1));
+        m3r_s(table, 1, e)
+    }
+    return m3r_s(m3r_g(table, 0), slot, m3r_g(w, 15) * 16 + dtype + 1);
 }
 
-// `dst` takes the dtype of `src`. An unknown one changes nothing.
-fn m3c_take(w: i64, dst: i64, src: i64) -> i64 {
-    let dtype: i64 = m3c_dtype(w, src);
-    if dtype < 0 {
+// The end of the list of replaced entries, for m3c_float_leave.
+pub fn m3c_float_mark(w: i64) -> i64 {
+    if m3r_g(w, 9) == 0 {
         return 0;
     }
-    m3c_set_dtype(w, dst, dtype);
-    return 1;
+    return m3r_g(m3r_g(w, 9), 1);
+}
+
+// Leave a function: the outer scope has its entries again.
+pub fn m3c_float_leave(w: i64, mark: i64) -> i64 {
+    while m3c_float_mark(w) != mark {
+        let table: i64 = m3r_g(w, 9);
+        let e: i64 = m3r_g(table, 1);
+        m3r_s(m3r_g(table, 0), m3r_g(e, 0), m3r_g(e, 1));
+        m3r_s(table, 1, m3r_g(e, 2))
+    }
+    return 0;
+}
+
+// `dst` takes the dtype of `src`, and none when `src` has none.
+fn m3c_take(w: i64, dst: i64, src: i64) -> i64 {
+    return m3c_set_dtype(w, dst, m3c_dtype(w, src));
+}
+
+// 1 for a dtype whose sum is not proven to be the same in each order: a float, or
+// one that nothing states.
+fn m3c_loose_sum(dtype: i64) -> i64 {
+    if dtype < 0 {
+        return 1;
+    }
+    return m3c_is_float(dtype);
+}
+
+// A float or an unknown operand decides for `dst`: a whole number can scale a float
+// tensor, so an integer decides only beside another one.
+fn m3c_take_two(w: i64, dst: i64, a: i64, b: i64) -> i64 {
+    if m3c_loose_sum(m3c_dtype(w, a)) == 0 && m3c_loose_sum(m3c_dtype(w, b)) == 1 {
+        return m3c_take(w, dst, b);
+    }
+    return m3c_take(w, dst, a);
 }
 
 // The dtypes that a record states or keeps. A record that is not named here
@@ -63,18 +115,11 @@ pub fn m3c_note_dtype(w: i64, node: i64) -> i64 {
     if op == 39 {
         return m3c_take(w, dst, m3r_fa(node, 2));
     }
-    // The first operand with a dtype gives it.
     if op == 4 {
-        if m3c_take(w, dst, m3r_fa(node, 2)) == 0 {
-            m3c_take(w, dst, m3r_fa(node, 3))
-        }
-        return 0;
+        return m3c_take_two(w, dst, m3r_fa(node, 2), m3r_fa(node, 3));
     }
     if op == 11 || op == 12 {
-        if m3c_take(w, dst, m3r_fa(node, 1)) == 0 {
-            m3c_take(w, dst, m3r_fa(node, 2))
-        }
-        return 0;
+        return m3c_take_two(w, dst, m3r_fa(node, 1), m3r_fa(node, 2));
     }
     if op == 22 {
         let facts: i64 = m3c_facts(w, m3r_fa(node, 1));
@@ -129,9 +174,12 @@ fn m3c_sum_rule(w: i64, node: i64) -> i64 {
     if m3c_is_float(second) == 1 {
         return m3c_saw(w, second, b, 6);
     }
-    // One operand of an integer dtype is enough: both have the same.
-    if first < 0 && second < 0 {
+    // An integer number beside a value of no known dtype says nothing of its elements.
+    if first < 0 {
         return m3c_saw(w, first, a, 7);
+    }
+    if second < 0 {
+        return m3c_saw(w, second, b, 7);
     }
     return 0;
 }
@@ -148,8 +196,9 @@ pub fn m3c_float_rule(w: i64, node: i64) -> i64 {
         if (marks & m3c_by_address()) != 0 {
             return m3c_saw(w, 0 - 1, 0, 2);
         }
-        // The whole name must match: `m.sin` is another function.
-        if (m3c_facts(w, m3r_fa(node, 1)) & (m3c_loose() | m3c_qualified())) == m3c_loose() {
+        // The whole name must match, `m.sin` is another function, and so is one of the
+        // module: its body is walked.
+        if (marks & m3c_is_fn()) == 0 && (m3c_facts(w, m3r_fa(node, 1)) & (m3c_loose() | m3c_qualified())) == m3c_loose() {
             return m3c_saw(w, 0 - 1, 0, 3);
         }
         return 0;
