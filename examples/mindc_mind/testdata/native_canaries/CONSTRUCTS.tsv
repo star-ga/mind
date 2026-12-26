@@ -120,13 +120,16 @@ node:FieldAccess	canary	native-strings	field len, field addr	-
 node:Float	canary	native-f64-convert	literal f64	-
 node:FnDef	canary	native-calls	parameter i64, result i64	-
 node:For	canary	native-control-flow	for	-
+node:ForEach	named	-	examples/mindc_mind/testdata/native_list_rows/list_forms.mind	a growing list: the committed seeds refuse it, so no gated canary can hold it; native_lane_value_shapes_smoke.py --only list runs the file on a stage1 of the tree, --only list_mlir with MLIR
 node:Ident	canary	native-forms	local i64	-
 node:If	canary	native-control-flow	if, else	-
 node:Import	canary	native-forms	import	-
 node:IndexAccess	canary	native-arrays-mem	index	-
+node:IndexAssign	named	-	examples/mindc_mind/testdata/native_list_rows/list_forms.mind	a growing list: the committed seeds refuse it, so no gated canary can hold it; native_lane_value_shapes_smoke.py --only list runs the file on a stage1 of the tree, --only list_mlir with MLIR
 node:Int	canary	native-consts	literal i64	-
 node:Let	canary	native-control-flow	let, let mut	-
 node:Logical	canary	native-bool-logic	condition &&, condition ||	-
+node:MethodCall	named	-	examples/mindc_mind/testdata/native_list_rows/list_forms.mind	a growing list: the committed seeds refuse it, so no gated canary can hold it; native_lane_value_shapes_smoke.py --only list runs the file on a stage1 of the tree, --only list_mlir with MLIR
 node:Neg	canary	native-forms	- i64	-
 node:Not	canary	native-bool-logic	! i64	-
 node:Paren	canary	native-int-wrap-shift	i64 *	-
