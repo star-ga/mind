@@ -69,6 +69,36 @@ condition passed. Write `assert c` or `assert(c, "message")`. `assert !(c)`, wit
 word takes a value. Before, the literal was a statement of its own that no program reaches, so its value was lost
 without a word. Put `;` or a new line behind the word.
 
+A function with a result type gives a value at each end, or it is `E2001` at its closing brace.
+The text alone decides: `return`, `break`, an endless loop and a call that never comes back end a
+way. An `if` without `else`, a `while`, a `for`, a store and an expression with `;` behind it give
+no value: `fn f() -> i64 { 2; }` is refused, and so is a list of guards that no run leaves. Write
+`return <value>;` at the end. `return;` in such a function is `E2001` at the `return`. A function
+without a result type may give a value on one way only: a read of it has the warning `no_value`.
+
+The branches of an `if`, the arms of a `match` and the assignments of a variable give one type.
+`E2001` refuses a float beside an integer, a text beside a number, and an `i64` beside a `u64` where
+no type is written: `let x = if c { 1.5 } else { 2 };`. Write `2.0` or a cast. A whole number that
+is assigned to a float variable becomes that float, a `bool` is 0 or 1 where a number is
+expected, and 0 beside a text is the null.
+
+`E2401` refuses a `break` or a `continue` that stands in the body of no loop. The condition of a
+`while` and the range of a `for` are no part of the body: an exit there belongs to the loop around.
+
+An operator behind the closing brace of a form that begins a statement, on the same line, is
+`E2001`: `while c { } - 3`, `{ 10 } - 3`, `match n { .. } + 1`. Nothing takes the value of the form.
+Write `({ 10 }) - 3`, or begin the next statement on a new line.
+
+A `match` without an arm is refused (`match::non_exhaustive`). A number beside the variants of an
+enum takes the variant at that place, and the arms together have to take each variant.
+A pattern has the type of the matched value (`E2001`): no `true` for an integer, no number for a
+`bool`, no variant of an enum for a text, an `Option` or a number. A plain enum is a number, as
+below, and a whole number fits a float (`2` fits 2.0). An integer that `vec_get` gives may be the
+address of a value, so it takes the pattern of an enum.
+
+The counter of `for i in a..b` has the type of the bounds: with `b` of the type `i32`, `i * i` has 32
+bits. For a wider calculation write `(i as i64) * (i as i64)`.
+
 The length of a fixed buffer is part of its type. A `bytes[N]` where a `bytes[M]` with
 another length is wanted is `E2001`: an argument, a `let` with a written type, an
 assignment, a `return`, a field, an element, a payload, and the values of one `if` or
@@ -415,7 +445,8 @@ number made from it:
   elements. The compiler uses `E2005` for a call with a wrong number of arguments too.
 - `E2016`: a cast from one of these types, but for an enum without a value in any variant to an
   integer type, and each cast to an enum. A plain enum has a cast to `f32` and `f64` too, and a
-  number has a cast to it, but for a constant that is the number of no variant (`7 as E`). The address
+  number has a cast to it, but for a constant, or a `let` of one, that is the number of no variant
+  (`7 as E`), and for a float and a `bool`. The address
   of a record has a cast to an integer of 64 bits (`p as i64`), but for an enum with a value in a
   variant, and an `i64` has one to a struct, but for a constant that is not 0. For
   another enum `-E::A as i64` is a minus on an enum (`E2005`): write `-(E::A as i64)`.
@@ -443,7 +474,24 @@ number made from it:
 `E1101` refuses the number of an enum variant that is no integer literal: `enum E { A = 1.5 }`,
 a name, `1 + 2` and `(5)`. `E2408` refuses a number outside of the range of `i64`:
 `enum E { A = 18446744073709551615 }`, and the variant after one with the largest `i64`.
-`E2720` refuses two variants with one number, at the second one: ``enum `E`: `B` has the
+`E2720` refuses a second declaration of a name: two functions, a function and an external
+function, a struct, an enum or a constant beside a function in one list of items, two different
+aliases or enums, two parameters of one function, and two fields of one struct. The message gives
+the line of the first one. The items of a file and of each `module` block are a list of their own.
+An alias may stand beside a struct or an enum of its name, which is then what the name means. Two
+structs and two constants are `E2035`, and so are two functions, two different aliases that a block
+writes, and two enums whose parts a block would read in another way, in two blocks of one file.
+
+`E1007` refuses `true` or `false` as the name of a parameter, a variable, a constant, a function or
+a type. `E1107` refuses an argument `name = value` whose name is not the name of the parameter at
+its place, for a call gives its values in order, and a name where the values have none: a variant
+such as `E::V(x, y)` and a method of a collection. `E2003` also refuses `Ok(..)` or `Err(..)` with
+`unwrap_or` or another method of a `Result` behind it, in a file that has a function of that name.
+
+`E2008` refuses an arm with a variant that the enum of the matched value does not have, also where
+the pattern is the bare name of a variant of another enum.
+
+`E2720` also refuses two variants with one number, at the second one: ``enum `E`: `B` has the
 number 1 of `A` ``. A variant without a number goes on from the one before, and the first one
 has 0. The cast `E::A as T` gives the number by the rules of a cast from `i64`, so 300 `as u8`
 is 44. `match` and `==` read the variant and not its number.

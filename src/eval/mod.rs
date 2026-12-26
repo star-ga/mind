@@ -3322,7 +3322,7 @@ mod tests {
     #[cfg(feature = "std-surface")]
     #[test]
     fn bare_return_short_circuits_with_unit() {
-        let src = "pub fn f(x: i64) -> i64 { if x > 0 { return } let y: i64 = 99 return y }\n\
+        let src = "pub fn f(x: i64) { if x > 0 { return } let y: i64 = 99 return y }\n\
                    let __probe: i64 = f(1)\n";
         let module = parser::parse(src).unwrap();
         let mut env = HashMap::new();

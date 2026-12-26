@@ -281,3 +281,32 @@ impl super::Registry {
         shadowed
     }
 }
+
+impl super::ParseScope {
+    /// Has a module of the project a type alias?
+    pub(crate) fn has_alias(&self) -> bool {
+        !self.registry.alias_names.is_empty()
+    }
+
+    /// The struct or the enum that `name`, an alias of an imported module, stands for in the file
+    /// that is parsed, as a path of that file names it. `None` for every other name, and for an
+    /// alias of a type that has no literal, such as a number.
+    pub(crate) fn imported_alias(&self, name: &str, imports: &[String]) -> Option<String> {
+        let registry = &self.registry;
+        if !registry.alias_names.contains(last_part(name)) {
+            return None;
+        }
+        let current = self.current.as_deref();
+        let source = registry.declared_source(name, current, imports)?;
+        let owner = source.rsplit_once('.').map(|(owner, _)| owner);
+        let meant = registry.denotation(&source);
+        // An alias of the file itself is known to the parser.
+        if owner == current || meant == source {
+            return None;
+        }
+        match meant.rsplit_once('.') {
+            Some((owner, bare)) if current == Some(owner) => Some(bare.to_string()),
+            _ => Some(meant),
+        }
+    }
+}

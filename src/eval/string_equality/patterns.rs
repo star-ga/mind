@@ -5,12 +5,12 @@
 //! What a pattern binds, a `print` of such a name, and a pattern of a type that the value does
 //! not have.
 
-use crate::ast::{Literal, Node, Pattern, Span};
+use crate::ast::{Literal, MatchArm, Node, Pattern, Span};
 
-use super::borders::refused;
+use super::borders::{named, refused};
 use super::facts::{Decls, Env, Fact, Payload, tuple_parts};
-use super::kinds::Num;
-use super::parts::Shape;
+use super::kinds::{By, Num, two_kinds::note_payload};
+use super::parts::{Shape, is_unit};
 use super::{PRINT_TEXT, RefusedKind};
 
 /// Rewrite a `print` operand that the walk decided. A string goes to `PRINT_TEXT`. An `i64` goes
@@ -30,7 +30,75 @@ pub(super) fn mark_operand(arg: &mut Node, number: bool) {
     };
 }
 
+/// How a message names a value of a known type: [`named`], a text or a number. `None` for one that
+/// can be the address of a value of another type.
+pub(super) fn value_name(fact: &Fact) -> Option<String> {
+    let known =
+        fact.by() < By::Kept && !is_unit(fact) && !matches!(fact.num(), Num::Open | Num::Address);
+    named(fact).or_else(|| match fact {
+        Fact::Str(_) => Some("a text".to_string()),
+        fact if fact.is_number() && known => Some("a number".to_string()),
+        _ => None,
+    })
+}
+
+/// Why the literal `pattern` is no value of the type that `fact` says; `truth`: it is `true` or
+/// `false`, which the tree gives as 1 and 0.
+fn no_literal_of(pattern: &Pattern, truth: bool, fact: &Fact) -> Option<(String, bool)> {
+    if !matches!(pattern, Pattern::Literal(Literal::Int(_))) || !fact.by().is_own() {
+        return None;
+    }
+    let text = match (truth, fact.num()) {
+        (true, Num::Float | Num::Is("f32" | "f64")) => {
+            "a pattern for a float, and this is a `bool`: write a guard, as `x if x > 0.0 => ..`"
+        }
+        (false, Num::Is("bool")) => {
+            "a pattern for a `bool`, and this is a number: write `true` or `false`"
+        }
+        (true, Num::Is(name)) if name != "bool" => {
+            "a pattern for an integer, and this is a `bool`: write the number, or compare the \
+             value first, as `match n != 0 { true => .., false => .. }`"
+        }
+        _ => return None,
+    };
+    Some((text.to_string(), false))
+}
+
+/// Is `declared` an own enum with the name of a built-in sum, and `fact` that sum?
+fn is_own_sum(declared: &Fact, fact: &Fact) -> bool {
+    let bare = |name: &str| matches!(name.rsplit(['.', ':']).next(), Some("Option" | "Result"));
+    matches!((declared, fact), (Fact::Boxed(name), Fact::Sum(..)) if bare(name))
+}
+
 impl Decls {
+    /// Can the integer `of` with `fact` be the address of a value, as `vec_get` gives one? A constant,
+    /// a calculation and a name with a written number type are numbers.
+    fn may_be_address(&self, of: &Node, fact: &Fact, env: &Env) -> bool {
+        let written = match of {
+            Node::Lit(Literal::Ident(name), _) => env.get(name).and_then(|bound| bound.site),
+            _ => None,
+        };
+        let number = written.is_some_and(|(_, declared)| declared)
+            || super::borders::is_operator(of)
+            || self.constant(of, env).is_some();
+        fact.is_number() && fact.num().is_wide() && !number
+    }
+
+    /// Why the built-in variant `path` is no value of the type that `fact` says. An own enum can
+    /// have a variant of that name, and an integer of 64 bits that a list gave can be an address.
+    fn no_sum(&self, path: &str, fact: &Fact) -> Option<(String, bool)> {
+        self.builtin_variant(path)?;
+        let own = match fact {
+            Fact::Sum(..) => true,
+            Fact::Boxed(owner) => self.variant_payload(&format!("{owner}::{path}")).is_some(),
+            _ => false,
+        };
+        let name = value_name(fact).filter(|_| !own)?;
+        let text =
+            format!("a pattern for {name}, and `{path}` is one of an `Option` or a `Result`");
+        Some((text, false))
+    }
+
     /// The target for the `print` operand `arg`, numbered `ordinal`, when it is a name whose value
     /// in `env` is an `i64` by a declared type or a literal. The result of a function that
     /// declares none does not count.
@@ -52,11 +120,20 @@ impl Decls {
     /// `fact`: a variant payload binding gets the payload's declared type.
     pub(super) fn bind_pattern(&self, pattern: &Pattern, fact: Fact, env: &mut Env) {
         let says = fact.is_read_back().then(|| fact.clone());
-        let mut pending = vec![(pattern, fact)];
-        while let Some((pattern, fact)) = pending.pop() {
+        let mut pending = vec![(pattern, fact, false)];
+        while let Some((pattern, fact, held)) = pending.pop() {
             match pattern {
-                Pattern::Ident(name) => self.bind_site(env, name, fact, false, says.clone()),
-                _ => pending.extend(self.parts(pattern, &fact)),
+                Pattern::Ident(name) => {
+                    self.bind_site(env, name, fact, false, says.clone());
+                    if held {
+                        note_payload(env, name);
+                    }
+                }
+                _ => {
+                    let held = matches!(fact, Fact::Sum(..));
+                    let parts = self.parts(pattern, &fact).into_iter();
+                    pending.extend(parts.map(|(part, fact)| (part, fact, held)));
+                }
             }
         }
     }
@@ -130,11 +207,16 @@ impl Decls {
 
     /// Record each enum variant and each number in `pattern` that stands for a value of another
     /// type than `of`, which has `fact`. A pattern has no span: the one of `of` stands for it.
-    pub(super) fn check_pattern(&self, pattern: &Pattern, fact: Fact, of: &Node, env: &Env) {
-        let span = of.span();
-        let mut pending = vec![(pattern, fact)];
-        while let Some((pattern, fact)) = pending.pop() {
-            pending.extend(self.parts(pattern, &fact));
+    pub(super) fn check_pattern(&self, arm: &MatchArm, fact: Fact, of: &Node, env: &Env) {
+        let (pattern, span) = (&arm.pattern, of.span());
+        let written = self.bools.range((arm.span.start(), 0)..).next();
+        let truth = written.is_some_and(|(at, _)| *at == arm.span.start());
+        self.misplace(no_literal_of(pattern, truth, &fact), arm.span);
+        let open = self.may_be_address(of, &fact, env);
+        let mut pending = vec![(pattern, fact, open)];
+        while let Some((pattern, fact, open)) = pending.pop() {
+            let parts = self.parts(pattern, &fact).into_iter();
+            pending.extend(parts.map(|(part, fact)| (part, fact, false)));
             if let Pattern::Tuple(args) = pattern {
                 self.count_names(&fact, args.len(), span);
             }
@@ -147,9 +229,15 @@ impl Decls {
                     self.variant_fact(path)
                 }
                 Pattern::Literal(Literal::Int(_)) => Some(Fact::NUMBER),
+                Pattern::EnumVariant { path, .. } if !open => {
+                    self.misplace(self.no_sum(path, &fact), span);
+                    None
+                }
                 _ => None,
             };
-            if let Some(declared) = declared {
+            let address = |of: &Fact| open && matches!(of, Fact::Record(_) | Fact::Boxed(_));
+            let judged = |of: &Fact| !address(of) && !is_own_sum(of, &fact);
+            if let Some(declared) = declared.filter(judged) {
                 let fact = self.as_number(&declared, &fact, of, env).unwrap_or(fact);
                 if !self.takes_number(pattern, &declared, &fact) {
                     self.pattern_place(&declared, &fact, span);

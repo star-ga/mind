@@ -4202,8 +4202,7 @@ impl<'a> P<'a> {
             .dotted_ident()
             .ok_or_else(|| self.err("expected pattern".into()))?;
         match name.as_str() {
-            "true" => return Ok(Pattern::Literal(Literal::Int(1))),
-            "false" => return Ok(Pattern::Literal(Literal::Int(0))),
+            "true" | "false" => return Ok(self.truth_pattern(&name)),
             _ => {}
         }
         // A module-qualified enum variant is resolved against the importing

@@ -2,7 +2,7 @@
 //
 //! IR-level proof that `for` / `for-each` inject the loop STEP before every
 //! in-scope `continue` (audit rank 5) — the desugar fix in
-//! `inject_step_before_continue`.
+//! `step_first`.
 //!
 //! `for`/`for-each` desugar to a `while` whose counter increment sits at the
 //! body TAIL. A `continue` jumps to the header and would SKIP that increment →
@@ -25,7 +25,7 @@ use libmind::ir::{BinOp, Instr};
 use libmind::parser;
 
 /// The immediate child instruction lists of an instruction (the nested blocks a
-/// `continue` can live in). Mirrors the containers `inject_step_before_continue`
+/// `continue` can live in). Mirrors the containers `step_first`
 /// walks: fn bodies, loop bodies + conditions, both if branches, regions.
 fn child_blocks(instr: &Instr) -> Vec<&[Instr]> {
     match instr {

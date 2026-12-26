@@ -178,7 +178,7 @@ unit/param_float	lane.type.mismatch	fn f(x: unit) -> i64 { return 5; } fn main()
 unit/param_read	E2001	fn g() -> unit { } fn f(x: unit) -> i64 { return x; } fn main() -> i64 { return f(g()); }
 unit/ret_value	lane.type.mismatch	fn f() -> unit { return 5; } fn main() -> i64 { f(); return 1; }
 unit/tail_value	lane.type.mismatch	fn f() -> unit { 5 } fn main() -> i64 { f(); return 1; }
-unit/mixed_if	lane.type.mismatch	fn u() -> unit { } fn f(c: i64) -> i64 { if c { u() } else { 5 } } fn main() -> i64 { return f(1); }
+unit/mixed_if	E2001	fn u() -> unit { } fn f(c: i64) -> i64 { if c { u() } else { 5 } } fn main() -> i64 { return f(1); }
 unit/const_decl	lane.type.mismatch	const U: unit = 0; fn main() -> i64 { return 1; }
 unit/struct_unit	lane.source.top_level	struct unit { x: i64 } fn f(p: unit) -> i64 { return p.x; } fn main() -> i64 { return 1; }
 unit/alias_unit	lane.source.top_level	type unit = i64; fn f() -> unit { return 5; } fn main() -> i64 { return f(); }

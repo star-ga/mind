@@ -416,7 +416,7 @@ fn validate_pattern(
         let record = matches!(pattern, Pattern::EnumStruct { .. });
         let shared = super::resolve::bare_variants::pattern_problem(path, record);
         if let (Some(message), false) = (shared, matches!(pattern, Pattern::Ident(_))) {
-            let code = super::resolve::UNKNOWN_IDENT_CODE;
+            let code = super::resolve::bare_variants::pattern_code(path);
             errors.push(super::diag_from_span(src, file, message, span, code));
             continue;
         }
@@ -434,14 +434,12 @@ fn validate_pattern(
                         g.qualified.has_bare_variant(path),
                     )
                 });
-                if exists && !visible {
-                    errors.push(super::diag_from_span(
-                        src,
-                        file,
-                        format!("enum variant `{path}` is not visible in this module"),
-                        span,
-                        super::resolve::UNKNOWN_IDENT_CODE,
-                    ));
+                // `mindc check` of a file has no module path, so the file itself is asked too.
+                let own = super::resolve::bare_variants::is_of_the_file;
+                if exists && !visible && !own(path) {
+                    let text = format!("enum variant `{path}` is not visible in this module");
+                    let code = super::resolve::UNKNOWN_IDENT_CODE;
+                    errors.push(super::diag_from_span(src, file, text, span, code));
                 }
             }
             continue;

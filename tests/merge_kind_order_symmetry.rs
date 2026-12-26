@@ -48,10 +48,16 @@ fn signed_sensitive_ops(mlir: &str) -> Vec<String> {
     found
 }
 
-fn assert_order_symmetric(ty: &str, other: &str, op: &str, stem: &str) {
-    // BOTH arms are typed PARAMETERS, never a literal.
+const ID: &str = "fn id(x: i64) { return x; }\n";
+
+/// `arm` is the value of the arm beside the one of type `ty`: the parameter `a`, or `id(a)`.
+fn assert_order_symmetric(ty: &str, (other, arm): (&str, &str), op: &str, stem: &str) {
+    // An `i64` beside a `u64` is refused at check, so the `u64` stands beside the call of a function
+    // that declares no result: the check does not know its type, and it lowers to an `i64`. The pass
+    // that types the program writes `as u64` on such an `if`, so the ops agree by that pass; the
+    // rows `branch_that_returns` of `carried_values_run` reach the merge itself.
     //
-    // The u32 case originally paired `x: u32` against an untyped literal `1`. u32 lowers
+    // For u32 both arms are typed PARAMETERS, never a literal. That case originally paired `x: u32` against an untyped literal `1`. u32 lowers
     // to MLIR "i32" and the literal to "i64", so the arms had DIFFERENT MLIR types, the
     // same-type fast path never fired, and the join under test was never reached: the
     // assertion held identically on a fixed and a broken compiler. Pairing i32 against
@@ -61,10 +67,10 @@ fn assert_order_symmetric(ty: &str, other: &str, op: &str, stem: &str) {
     // Measured under the reverted arm-pick: i32-then -> shrsi, u32-then -> shrui. Under
     // absorption: both shrui.
     let a_then = format!(
-        "pub fn f(c: i64, a: {other}, b: {ty}) -> i64 {{\n    return ((if c == 1 {{ a }} else {{ b }}) {op}) as i64;\n}}\n"
+        "{ID}pub fn f(c: i64, a: {other}, b: {ty}) -> i64 {{\n    return ((if c == 1 {{ {arm} }} else {{ b }}) {op}) as i64;\n}}\n"
     );
     let b_then = format!(
-        "pub fn f(c: i64, a: {other}, b: {ty}) -> i64 {{\n    return ((if c == 1 {{ b }} else {{ a }}) {op}) as i64;\n}}\n"
+        "{ID}pub fn f(c: i64, a: {other}, b: {ty}) -> i64 {{\n    return ((if c == 1 {{ b }} else {{ {arm} }}) {op}) as i64;\n}}\n"
     );
     let a = signed_sensitive_ops(&emit_mlir(&a_then, &format!("{stem}_a")));
     let b = signed_sensitive_ops(&emit_mlir(&b_then, &format!("{stem}_b")));
@@ -82,15 +88,15 @@ fn assert_order_symmetric(ty: &str, other: &str, op: &str, stem: &str) {
 
 #[test]
 fn u64_merge_is_order_independent_shift() {
-    assert_order_symmetric("u64", "i64", ">> 63", "u64_shr");
+    assert_order_symmetric("u64", ("i64", "id(a)"), ">> 63", "u64_shr");
 }
 
 #[test]
 fn u64_merge_is_order_independent_div() {
-    assert_order_symmetric("u64", "i64", "/ 2", "u64_div");
+    assert_order_symmetric("u64", ("i64", "id(a)"), "/ 2", "u64_div");
 }
 
 #[test]
 fn u32_merge_is_order_independent_shift() {
-    assert_order_symmetric("u32", "i32", ">> 3", "u32_shr");
+    assert_order_symmetric("u32", ("i32", "a"), ">> 3", "u32_shr");
 }

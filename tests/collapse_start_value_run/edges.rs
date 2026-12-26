@@ -100,7 +100,7 @@ fn the_end_of_a_body_has_no_value_of_the_loop() {
     ];
     let head = "trait Go { fn go(self) -> i64 }\nfn three(n: i64) -> i64 { n * 3 }\n";
     let (mut ends, mut src, mut calls) = (head.to_string(), head.to_string(), String::new());
-    let (mut refused, mut reads) = (Vec::new(), String::new());
+    let mut refused = Vec::new();
     for (kind, mark) in [("plain", ""), ("marked", "#[collapse] ")] {
         let method = |end: &str| {
             format!(
@@ -110,18 +110,13 @@ fn the_end_of_a_body_has_no_value_of_the_loop() {
         ends += &method("");
         src += &method(" s");
         refused.push(format!("s{kind}_go"));
-        reads += &format!(
-            "let v{kind} = S{kind} {{ n: 17 }}; let g{kind}: i64 = v{kind}.go(); print(g{kind}); "
-        );
         for (name, body) in shapes {
             let body = body.replace('@', mark);
-            // These are accepted as they stand: `inside` ends in `s`, and in the three others
-            // one branch gives 5. A marked one gives what the plain one gives.
-            let twin = if matches!(name, "branch" | "other" | "arm" | "inside") {
+            // `inside` ends in `s`; each other one is an open end, and its twin ends in `s`.
+            let twin = if name == "inside" {
                 body.clone()
             } else {
                 refused.push(format!("{kind}_{name}"));
-                reads += &format!("print({kind}_{name}(17)); ");
                 ends += &format!("fn {kind}_{name}{body}\n");
                 format!("{}; s }}", &body[..body.len() - 2])
             };
@@ -133,26 +128,16 @@ fn the_end_of_a_body_has_no_value_of_the_loop() {
         );
     }
     let (status, text) = legs::check(TARGET, "ends", &ends);
-    assert_eq!(status, 0, "{text}");
-    for name in &refused {
-        let want = format!("the function `{name}` can come to its end without a value");
-        let named = text
-            .lines()
-            .any(|l| l.contains(&want) && l.contains("no_value]"));
-        assert!(named, "{name}: {text}");
-    }
-    let read = format!("{ends}pub fn main() -> i64 {{ {reads} 0 }}\n");
-    let (status, text) = legs::check(TARGET, "ends_read", &read);
     assert_eq!(status, 1, "{text}");
     for name in &refused {
-        let want = format!("no value is read here: the function `{name}` ");
+        let want = format!("the function `{name}` can come to its end without a value");
         let named = text
             .lines()
             .any(|l| l.contains(&want) && l.contains("E2001]"));
         assert!(named, "{name}: {text}");
     }
     src += &format!("pub fn main() -> i64 {{ {calls} 0 }}\n");
-    let row = "17 4715 129140163 0 0 0 17 17 17 0 51 17";
+    let row = "17 4715 129140163 0 17 17 17 17 17 17 51 17";
     prints("values", &src, &format!("{row} {row}"));
 }
 

@@ -190,14 +190,14 @@ enum Expr {
 }
 
 /// Where a generated `continue` is wrapped inside a range-`for` body. Each
-/// variant lands the `continue` in a DIFFERENT `descend_for_continue` arm of the
+/// variant lands the `continue` in a DIFFERENT `step_first` arm of the
 /// shared desugar (`src/eval/lower.rs`), so the fuzzer exercises the exhaustive
 /// descent that splices the loop step before every in-scope `continue`:
 ///   * `Direct`  — `if C { continue; }` straight in the loop body (the `If` arm).
 ///   * `Block`   — `{ if C { continue; } }` (the `Block`/`SetLit` arm).
 ///   * `Region`  — `region { if C { continue; } }` (the `Region` arm).
 ///   * `Match`   — `match (i | 1) { _ => { if C { continue; } } }` (the `Match`
-///     arm → `inject_step_before_continue_arm`).
+///     arm → `step_first`).
 #[derive(Clone, Copy)]
 enum Wrapper {
     Direct,
@@ -216,7 +216,7 @@ enum Wrapper {
 /// A range-`for` loop carrying a guarded `continue` — the construct the shared
 /// `for`/`for-each` desugar rewrites (splicing the counter step before every
 /// in-scope `continue` so the loop still advances). The differential fuzzer
-/// generated NONE of this before, so a `descend_for_continue` mis-descend that
+/// generated NONE of this before, so a `step_first` mis-descend that
 /// drops/duplicates the step stayed invisible to all three oracles. This closes
 /// that hole:
 ///
@@ -353,7 +353,7 @@ fn gen_program(g: &mut Lcg) -> Program {
 
     // Loop family: ~40% while-accum, ~35% for-continue, ~25% scalar. The
     // for-continue family is the one that exercises the continue/for desugar
-    // (`inject_step_before_continue` / `descend_for_continue`) — previously
+    // (`step_first` / `step_first`) — previously
     // never generated, so a mis-descend there produced the SAME wrong answer on
     // every substrate and every oracle and stayed green.
     let mut loop_accum = None;
@@ -395,7 +395,7 @@ fn gen_program(g: &mut Lcg) -> Program {
 /// range so SOME iterations `continue` and SOME fall through (the `continue`
 /// path is genuinely reachable, which is what makes a dropped step observable).
 /// The wrapper is index-derived across all four shapes so every run covers each
-/// `descend_for_continue` arm deterministically.
+/// `step_first` arm deterministically.
 fn gen_for_cont(g: &mut Lcg, n_lets: usize) -> ForCont {
     let end_val = 4 + g.below(9) as i64; // 4..=12
     let thresh = 1 + g.below((end_val - 1) as u32) as i64; // 1..=end-1
@@ -409,8 +409,8 @@ fn gen_for_cont(g: &mut Lcg, n_lets: usize) -> ForCont {
     };
     // Only `Direct` and `Match` are generated — both are pure-integer,
     // VM-executable shapes that still land the `continue` in TWO distinct
-    // `descend_for_continue` arms (the `If`-then splice and the `Match`-arm
-    // splice via `inject_step_before_continue_arm`). The other two wrappers are
+    // `step_first` arms (the `If`-then splice and the `Match`-arm
+    // splice via `step_first`). The other two wrappers are
     // deferred, each for a concrete reason the differential harness must not
     // paper over:
     //
@@ -560,7 +560,7 @@ fn emit_program(p: &Program) -> String {
             Wrapper::Region => s.push_str(&format!("        region {{ {guard} }}\n")),
             // A single catch-all arm is exhaustive; `(i | 1)` is a plain i64
             // scrutinee. The arm body is a braced block holding the guard, so
-            // the desugar routes through `inject_step_before_continue_arm`.
+            // the desugar routes through `step_first`.
             Wrapper::Match => {
                 s.push_str(&format!("        match (i | 1) {{ _ => {{ {guard} }} }}\n"))
             }

@@ -203,13 +203,13 @@ fn a_module_function_named_like_a_variant_passes() {
 #[test]
 fn every_engine_refuses_the_count() {
     let lib = "pub enum E { A, B(i64, i64), }";
-    let few = "import lib_a;\nfn main() -> i64 { let e = E::B(1); return match e { E::A => 9, E::B(x, y) => x * 10 + y, }; }";
+    let few = "import lib_a;\nfn score() -> i64 { let e = E::B(1); return match e { E::A => 9, E::B(x, y) => x * 10 + y, }; }";
     assert_wrong_program("pc_engines_variant", few, &[("lib_a", lib)], "E2007");
-    let full = "import lib_a;\nfn main() -> i64 { let e = lib_a.E::B(1); return match e { E::A => 9, E::B(x, y) => x * 10 + y, }; }";
+    let full = "import lib_a;\nfn score() -> i64 { let e = lib_a.E::B(1); return match e { E::A => 9, E::B(x, y) => x * 10 + y, }; }";
     assert_wrong_program("pc_engines_full", full, &[("lib_a", lib)], "E2007");
-    let bare = "import lib_a;\nfn main() -> i64 { let e: E = B(1); return match e { E::A => 9, E::B(x, y) => x * 10 + y, }; }";
+    let bare = "import lib_a;\nfn score() -> i64 { let e: E = B(1); return match e { E::A => 9, E::B(x, y) => x * 10 + y, }; }";
     assert_wrong_program("pc_engines_bare", bare, &[("lib_a", lib)], "E2007");
-    let arm = "import lib_a;\nfn main() -> i64 { let e = E::B(1, 2); return match e { E::A => 9, E::B(x) => x, }; }";
+    let arm = "import lib_a;\nfn score() -> i64 { let e = E::B(1, 2); return match e { E::A => 9, E::B(x) => x, }; }";
     assert_wrong_program("pc_engines_arm", arm, &[("lib_a", lib)], "E2001");
 }
 

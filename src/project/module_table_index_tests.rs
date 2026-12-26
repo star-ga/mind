@@ -22,6 +22,7 @@ fn function(name: &str, type_params: &[&str]) -> ExportedFn {
         type_params: type_params.iter().map(|p| p.to_string()).collect(),
         param_types: Vec::new(),
         ret_type: None,
+        param_names: Vec::new(),
         read_only_params: Vec::new(),
     }
 }

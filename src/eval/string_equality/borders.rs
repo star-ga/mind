@@ -20,7 +20,7 @@
 use std::collections::BTreeMap;
 
 use super::facts::{CLOSURE_RECORD, Class, Decls, Env, Fact, Units, fact_class, generic};
-use super::kinds::{By, Num, has_float_arrays};
+use super::kinds::{By, Num, has_float_arrays, two_kinds};
 use super::parts::{Why, is_compound, is_unit};
 use super::refusals::{is_exact, taken_by_none, with_way};
 use super::slots::{is_record, struct_key};
@@ -124,7 +124,6 @@ pub(super) fn plain(fact: &Fact) -> Option<i64> {
     }
 }
 
-/// The refusal of the comparison `node` for the reason `why`.
 pub(super) fn refused_at(node: &Node, why: Why) -> Option<Refused> {
     let (symbol, span, _) = operator(node)?;
     let (kind, what) = why.refusal(symbol);
@@ -165,7 +164,7 @@ pub(super) fn named(fact: &Fact) -> Option<String> {
 /// Does the enum `to` take a number or a value of an enum with `from`, at a place and in a cast? In
 /// 0.10 a plain one does. `Err` holds a constant that is the number of no variant.
 fn takes(to: &Fact, from: &Fact, constant: Option<i64>) -> Result<bool, i64> {
-    let Some(count) = plain(to) else {
+    let Some(count) = plain(to).filter(|_| !two_kinds::is_no_integer(from)) else {
         return Ok(false);
     };
     // A type that is not known is no reason for a refusal.
@@ -292,7 +291,7 @@ fn misfit(declared: &Fact, fact: &Fact, constant: Option<i64>) -> Option<(String
         (Fact::Elems(d, _), Fact::Elems(f, _)) if **d != Fact::Never => part(d, f),
         (Fact::Map(d, _), Fact::Map(f, _)) | (Fact::Vec(d), Fact::Vec(f)) => part(d, f),
         (Fact::Sum(d, e, _), Fact::Sum(f, g, _)) => part(d, f).or_else(|| part(e, g)),
-        (Fact::Tuple(d, _), Fact::Tuple(f, _)) => d.iter().zip(f).find_map(|(d, f)| part(d, f)),
+        (Fact::Tuple(d, _), Fact::Tuple(f, _)) => two_kinds::in_tuple(d, f, &part),
         _ => None,
     }
 }
@@ -332,7 +331,9 @@ impl Decls {
     fn runs(&self, fact: &Fact, node: &Node, env: &Env) -> Option<BTreeMap<i64, i64>> {
         match fact {
             Fact::Enum(of, _) => self.tags(&of.name),
-            fact if fact.is_number() => self.constant(node, env).map(|n| BTreeMap::from([(n, n)])),
+            fact if two_kinds::is_integer(fact) => {
+                (self.constant(node, env)).map(|n| BTreeMap::from([(n, n)]))
+            }
             _ => None,
         }
     }
@@ -417,7 +418,7 @@ impl Decls {
             } => {
                 let fact = self.value_fact(scrutinee, env);
                 for arm in arms {
-                    self.check_pattern(&arm.pattern, fact.clone(), scrutinee, env);
+                    self.check_pattern(arm, fact.clone(), scrutinee, env);
                     self.guard(arm, fact.clone(), env);
                 }
                 None
@@ -616,11 +617,11 @@ impl Decls {
             (Fact::Enum(..), Fact::Enums) => None,
             // Nor is one that a number has not.
             (Fact::Enum(..), other) if other.is_number() && plain(declared).is_some() => None,
-            // An integer of 64 bits may be the address of the value (`vec_get`).
+            (Fact::Enum(..), Fact::Str(_)) => super::patterns::value_name(fact),
             (Fact::Record(_) | Fact::Boxed(_), other)
-                if other.is_number() && !other.num().is_wide() && !is_unit(other) =>
+                if !is_record(other) || matches!(other, Fact::Sum(..)) =>
             {
-                Some("a number".to_string())
+                super::patterns::value_name(other)
             }
             (
                 Fact::Record(_) | Fact::Boxed(_),
@@ -670,7 +671,6 @@ pub(super) fn refused(kind: RefusedKind, span: Span, what: String) -> Refused {
     }
 }
 
-/// The text between two operands, which holds the operator.
 fn between(left: &Node, right: &Node) -> Span {
     Span::new(left.span().end(), right.span().start())
 }

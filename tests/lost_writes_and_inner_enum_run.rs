@@ -47,7 +47,6 @@ fn a_guard_with_a_second_effect_is_still_refused() {
     let v: i64 = match o { Some(k) if { k = k + 1; s = s + 1; k } == 6 => k, _ => 0, };
     return v + s;
 }
-fn main() -> i64 { return score(); }
 ",
         &[],
         &["E2320"],
@@ -118,7 +117,7 @@ fn an_inner_enum_that_is_used_is_refused() {
         "lost_inner_enum",
         "fn a() -> i64 { enum E { A, B } match E.B { E.A => 1, E.B => 2 } }
 fn b() -> i64 { enum E { B, A } match E.B { E.A => 1, E.B => 2 } }
-fn main() -> i64 { return a() * 10 + b(); }
+fn score() -> i64 { return a() * 10 + b(); }
 ",
         &[],
         &["E2330"],

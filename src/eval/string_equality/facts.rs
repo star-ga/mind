@@ -334,8 +334,9 @@ pub(super) struct Decls {
     pub(super) project_consts: std::sync::Arc<BTreeMap<String, Fact>>,
     /// The span of each `lib.K` -> `lib`: the parser folds it to the name `K`.
     pub(super) qualifiers: BTreeMap<(usize, usize), String>,
-    /// The span of each `true` and `false`: the parser gives them as the numbers 1 and 0.
+    /// The span of each `true` and `false` (1 and 0 in the tree), and `kinds::fixed_numbers`.
     pub(super) bools: BTreeSet<(usize, usize)>,
+    pub(super) fixed: BTreeMap<usize, i64>,
     /// The records of the closures (see [`closures::environments`]).
     closures: BTreeSet<String>,
     /// Values at a place of another type (see [`super::borders`]), by their span.
@@ -418,6 +419,7 @@ impl Decls {
             project_consts: Default::default(),
             qualifiers: enums::qualifiers(module),
             bools: enums::bools(module),
+            fixed: super::kinds::fixed_numbers::of(module),
             closures: closures::environments(module),
             misplaced: Default::default(),
             handed: Default::default(),
@@ -634,18 +636,16 @@ impl Decls {
         declared
     }
 
-    /// The name of the project function another module declares that
-    /// `callee` calls (`provider.eqh`, or a bare imported `eqh`), when it is
-    /// not a function of this module.
+    /// The name of the project function that `callee` calls (`provider.eqh`, or a bare imported
+    /// `eqh`), when another module declares it.
     pub(super) fn project_fn<'c>(&self, callee: &'c str) -> Option<&'c str> {
         let name = callee.rsplit_once('.').map_or(callee, |(_, tail)| tail);
         let local = matches!(self.params.get(callee), Some(Some(_)));
         (!local && self.project_fns.contains_key(name)).then_some(name)
     }
 
-    /// The project function of another module that `callee` calls, when
-    /// that module refuses a comparison in it: calling it makes the project
-    /// fail to build, so the call is refused where it is checked too.
+    /// The project function of another module that `callee` calls, when that module refuses a
+    /// comparison in it: the project does not build, so the call is refused where it is checked.
     pub(super) fn refusing_project_fn<'c>(
         &self,
         callee: &'c str,

@@ -12,9 +12,19 @@ use crate::eval::int_types;
 use crate::parser::blank_comments;
 use crate::type_checker::nerve_walk::for_each_child;
 
+/// Each report of this file.
+pub(super) fn all(module: &Module, src: &str) -> Vec<Refusal> {
+    let mut found = below_zero(module);
+    found.extend(low_numbers(module, src));
+    found.extend(cut_numbers(module));
+    found.extend(kept_signs(module));
+    found.extend(one_value(module, src));
+    found
+}
+
 /// `u < 0` of an unsigned value is false for every value and `u >= 0` is true: the program asks
 /// for another thing. A warning: such a guard is right beside another one (`x < 0 || x > 100`).
-pub(super) fn below_zero(module: &Module) -> Vec<Refusal> {
+fn below_zero(module: &Module) -> Vec<Refusal> {
     let places = int_types::below_zero(module).into_iter();
     places
         .map(|(span, below, ty)| {
@@ -44,7 +54,7 @@ pub(super) fn below_zero(module: &Module) -> Vec<Refusal> {
 
 /// `u == -1`, `u != END` with `const END = -1` and the pattern `-1` of an unsigned value. The
 /// message holds the way for both programs: the mark with all bits set, and a value below 0.
-pub(super) fn low_numbers(module: &Module, src: &str) -> Vec<Refusal> {
+fn low_numbers(module: &Module, src: &str) -> Vec<Refusal> {
     let places = int_types::low_numbers(module, &|| blank_comments(src)).into_iter();
     places
         .map(|place| {
@@ -75,7 +85,7 @@ pub(super) fn low_numbers(module: &Module, src: &str) -> Vec<Refusal> {
 /// `N + 100` of a `const N: u8 = 200` is 44, the part of 300 that a `u8` holds, and
 /// `let x: f64 = 9007199254740993;` is the even number below. A warning: the program may count
 /// around on purpose, or want the nearest number.
-pub(super) fn cut_numbers(module: &Module) -> Vec<Refusal> {
+fn cut_numbers(module: &Module) -> Vec<Refusal> {
     let places = int_types::cut_numbers(module).into_iter();
     places
         .map(|(span, cut)| Refusal {
@@ -95,7 +105,7 @@ pub(super) fn cut_numbers(module: &Module) -> Vec<Refusal> {
 
 /// `let mut n = -1; n = count();` with a `u64` result: what the program asks of `n` says whether
 /// it is an `i64` or a `u64`. A warning either way, for the text does not say it.
-pub(super) fn kept_signs(module: &Module) -> Vec<Refusal> {
+fn kept_signs(module: &Module) -> Vec<Refusal> {
     let places = int_types::kept_signs(module).into_iter();
     places
         .map(|(span, signed)| Refusal {
@@ -121,7 +131,7 @@ pub(super) fn kept_signs(module: &Module) -> Vec<Refusal> {
 /// `let s = { 5 };` is the number 5 where its uses do not say that it is a set. A program can keep
 /// the address of a set in an `i64`, and older releases read these braces as a set, so the number
 /// would be read as an address. A warning: `{ a }` is right as a block too.
-pub(super) fn one_value(module: &Module, src: &str) -> Vec<Refusal> {
+fn one_value(module: &Module, src: &str) -> Vec<Refusal> {
     let mut found = Vec::new();
     let mut work: Vec<&Node> = module.items.iter().collect();
     while let Some(node) = work.pop() {

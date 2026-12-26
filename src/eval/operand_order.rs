@@ -18,6 +18,7 @@ use crate::eval::closures::{node_children_mut, node_children_ref};
 use crate::parser::is_part_name;
 
 pub(crate) mod assigned;
+pub(in crate::eval) mod exits;
 pub(crate) mod guard_bindings;
 mod guards;
 pub(super) mod match_names;
@@ -30,6 +31,8 @@ pub(super) type Names = BTreeSet<String>;
 
 /// The start of the name that this pass gives an operand.
 pub(super) const HIDDEN: &str = "__mind_operand_";
+/// The start of the name that says which exit left the condition of a `while`.
+const LEFT: &str = "__mind_left_";
 
 /// Is `name` the name of an operand? The operand keeps its own type, that of a literal too.
 pub(super) fn is_operand(name: &str) -> bool {
@@ -90,7 +93,8 @@ fn needs(node: &Node) -> bool {
         }
     }
     let head = match node {
-        Node::If { cond, .. } | Node::While { cond, .. } => !effects(cond).is_empty(),
+        Node::While { cond, .. } => !effects(cond).is_empty() || exits::leaves(cond),
+        Node::If { cond, .. } => !effects(cond).is_empty(),
         Node::Match {
             scrutinee, arms, ..
         } => {
@@ -98,7 +102,9 @@ fn needs(node: &Node) -> bool {
             !effects(scrutinee).is_empty() || arms.iter().any(assigns)
         }
         Node::ForEach { collection, .. } => !effects(collection).is_empty(),
-        Node::For { start, end, .. } => !effects(start).is_empty() || !effects(end).is_empty(),
+        Node::For { start, end, .. } => [start, end]
+            .iter()
+            .any(|bound| !effects(bound).is_empty() || exits::leaves(bound)),
         _ => false,
     };
     head || children.into_iter().any(needs)
@@ -188,6 +194,10 @@ impl Order {
             } => self.root(value, out),
             Node::While { cond, body, span } => {
                 self.list(body);
+                let left = exits::leaves(cond).then(|| self.new_name(LEFT));
+                if let Some(name) = &left {
+                    exits::note(cond, name);
+                }
                 if !effects(cond).is_empty() {
                     // The condition runs before each iteration, so it moves into the body.
                     let mut again = Vec::new();
@@ -202,11 +212,20 @@ impl Order {
                     });
                     *body = again;
                 }
+                if let Some(name) = left {
+                    let inner = std::mem::replace(stmt, Node::Lit(Literal::Int(0), stmt.span()));
+                    *stmt = exits::handed_on(inner, &name);
+                }
             }
             Node::For {
                 start, end, body, ..
             } => {
                 self.operands(vec![&mut **start, &mut **end], out);
+                // The range is read in each round, so an exit in it runs in front of the loop.
+                if exits::leaves(start) || exits::leaves(end) {
+                    self.name(start, out);
+                    self.name(end, out);
+                }
                 self.list(body);
             }
             Node::ForEach {
@@ -358,11 +377,15 @@ impl Order {
         }
     }
 
+    fn new_name(&mut self, start: &str) -> String {
+        self.next += 1;
+        format!("{start}{}", self.next - 1)
+    }
+
     /// `let name = node;` in `out`, and the name in place of `node`.
     fn name(&mut self, node: &mut Node, out: &mut Vec<Node>) {
         let span = node.span();
-        let name = format!("{HIDDEN}{}", self.next);
-        self.next += 1;
+        let name = self.new_name(HIDDEN);
         let read = Node::Lit(Literal::Ident(name.clone()), span);
         let value = Box::new(std::mem::replace(node, read));
         out.push(Node::Let {
