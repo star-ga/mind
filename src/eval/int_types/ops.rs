@@ -5,9 +5,9 @@
 //! The forms where a lost integer type changes a value: an operator, a `let`, a call.
 
 use super::mixed::first_sign::Ask;
-use super::open_shifts::{is_plain, joins_bits};
+use super::open_shifts::is_plain;
 use super::shown::Lat;
-use super::ty::{Int, Ty, arith, int_of, is_float, number_beside, through_ref};
+use super::ty::{Int, Ty, arith, holds, int_of, is_float, number_beside, through_ref};
 use super::variants::{self, Binding};
 use super::{Engine, Numbers, Typer, above_i64, keyed};
 use crate::ast::{BinOp, BitOp, Literal, MatchArm, Node, Pattern, TypeAnn};
@@ -355,21 +355,19 @@ impl Typer<'_> {
             let (mut l, mut r) = (self.expr(left), self.expr(right));
             self.settle_beside((&mut **left, &mut l), (&mut **right, &mut r));
             self.wide_beside((&mut **left, &l), (&mut **right, &r));
-            // Of 8 or 16 bits the result fits and asks for no width, like a literal (docs/errors.md).
-            return match arith(l, r) {
-                ty if matches!(ty.int(), Some(Int::Narrow(_))) => Ty::Lit,
-                ty => ty,
+            // The bits of two small types that do not hold each other need more: an `i64`.
+            return match (l.int(), r.int()) {
+                (Some(Int::Narrow(a)), Some(Int::Narrow(b))) if !holds(a, b) && !holds(b, a) => {
+                    Ty::Is(TypeAnn::ScalarI64)
+                }
+                _ => arith(l, r),
             };
         }
         if *op == BitOp::Shr {
             self.ask_sign(left, Some(Ask::Bits));
         }
         // The left operand alone gives the type of a shift, and its width the count.
-        let (own, r) = (through_ref(self.shifted(left)), self.expr(right));
-        let l = match own.int() {
-            Some(Int::Narrow(_)) if joins_bits(left) => Ty::Lit,
-            _ => own.clone(),
-        };
+        let (l, r) = (through_ref(self.expr(left)), self.expr(right));
         let (op, wraps) = (
             *op,
             matches!(l.int(), Some(Int::Half(_))) && !self.is_half(left),
@@ -390,15 +388,6 @@ impl Typer<'_> {
             (Some(Int::Narrow(width)), Ty::Is(ann)) if self.lattice(left) != Lat::Narrow(width) => {
                 self.cast(left, ann);
             }
-            // The value of `a | b` needs no cut to 8 or 16 bits, but the count is one of that width.
-            (None, _) if l == Ty::Lit && op == BitOp::Shr => {
-                if let (Some(int), Ty::Is(ann)) = (own.int(), &own) {
-                    let width = 0..i64::from(int.bits());
-                    if !self.number(right).is_some_and(|n| width.contains(&n)) {
-                        self.cast(left, ann);
-                    }
-                }
-            }
             (Some(Int::U64), _) if op == BitOp::Shr && !self.reads_unsigned(left) => {
                 self.show_unsigned(left);
             }
@@ -407,8 +396,8 @@ impl Typer<'_> {
         // The count gives no sign to the value: beside a signed or narrow one a `u64` is written
         // as the `i64` of its bits. The engine finds a `u64` in more forms than this pass reads.
         let count = r.int() == Some(Int::U64) && self.number(right).is_none();
-        let signed = is_plain(left, &own)
-            || matches!(own.int(), Some(Int::Wide | Int::Half(_) | Int::Narrow(_)));
+        let signed = is_plain(left, &l)
+            || matches!(l.int(), Some(Int::Wide | Int::Half(_) | Int::Narrow(_)));
         if signed && (count || self.reads_unsigned(right)) {
             self.cast(right, &TypeAnn::ScalarI64);
         }
@@ -416,24 +405,5 @@ impl Typer<'_> {
             self.cast(node, ann);
         }
         l
-    }
-
-    /// The type of the value that a shift moves. `a | b` of two `i8` asks for no width in
-    /// arithmetic, but its value has the sign of an `i8`.
-    fn shifted(&mut self, node: &mut Node) -> Ty {
-        match node {
-            Node::Paren(inner, _) => self.shifted(inner),
-            Node::Bitwise {
-                op: BitOp::And | BitOp::Or | BitOp::Xor,
-                left,
-                right,
-                ..
-            } => {
-                let (mut l, mut r) = (self.shifted(left), self.shifted(right));
-                self.settle_beside((&mut **left, &mut l), (&mut **right, &mut r));
-                arith(l, r)
-            }
-            _ => self.expr(node),
-        }
     }
 }

@@ -1,5 +1,5 @@
 # The integer type of a value in the native back end: each width and sign through let, value-if, match, call, field, cast and
-# const, and the forms that it must refuse. `& | ^` give an 8 or 16 bit operand no width. One row: id, exit status by the
+# const, and the forms that it must refuse. `& | ^` have the type of their operands. One row: id, exit status by the
 # language rules or REFUSED, program. Read by self_host_native_shadow_scope_smoke.py.
 paren_base	11	struct A { x: u8 } struct B { x: i64 } fn main() -> i64 { let a: A = A { x: 200 }; let b: B = B { x: 300 }; let c = (a).x + 100; if c == 44 { return 11 + ((b).x - 300); } return 2; }
 paren_wide	100	struct A { x: u8 } struct B { x: i64 } fn main() -> i64 { let b: B = B { x: 200 }; let a: A = A { x: 1 }; let d = (b).x + 200; if d == 400 { return 100 + (a.x as i64) - 1; } return 2; }
@@ -159,33 +159,33 @@ ty_ret	200	type i8 = u8; fn main() -> i64 { let a: i64 = 200; return (a as i8) a
 ty_div	6	type i8 = u8; fn main() -> i64 { let a: i64 = 200; let c = (a as i8) / 3; if c == 66 { return 6; } return 1; }
 bit_u8_and_lit	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a & 1) + 127; if (r as i64) == 127 { return 6; } return 1; }
 bit_u8_and_own	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a & b) + a; if (r as i64) == 194 { return 6; } return 1; }
-bit_u8_and_let	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let c = a & b; let r = c + 127; if (r as i64) == 327 { return 6; } return 1; }
+bit_u8_and_let	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let c = a & b; let r = c + 127; if (r as i64) == 71 { return 6; } return 1; }
 bit_u8_and_sq	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a & b) * (a & 1); if (r as i64) == 0 { return 6; } return 1; }
-bit_u8_and_shl	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a & b) << 1; if (r as i64) == 400 { return 6; } return 1; }
-bit_u8_or_lit	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a | 1) + 127; if (r as i64) == 378 { return 6; } return 1; }
+bit_u8_and_shl	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a & b) << 1; if (r as i64) == 144 { return 6; } return 1; }
+bit_u8_or_lit	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a | 1) + 127; if (r as i64) == 122 { return 6; } return 1; }
 bit_u8_or_own	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a | b) + a; if (r as i64) == 245 { return 6; } return 1; }
-bit_u8_or_let	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let c = a | b; let r = c + 127; if (r as i64) == 378 { return 6; } return 1; }
-bit_u8_or_sq	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a | b) * (a | 1); if (r as i64) == 63001 { return 6; } return 1; }
-bit_u8_or_shl	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a | b) << 1; if (r as i64) == 502 { return 6; } return 1; }
-bit_u8_xor_lit	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a ^ 1) + 127; if (r as i64) == 378 { return 6; } return 1; }
+bit_u8_or_let	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let c = a | b; let r = c + 127; if (r as i64) == 122 { return 6; } return 1; }
+bit_u8_or_sq	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a | b) * (a | 1); if (r as i64) == 25 { return 6; } return 1; }
+bit_u8_or_shl	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a | b) << 1; if (r as i64) == 246 { return 6; } return 1; }
+bit_u8_xor_lit	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a ^ 1) + 127; if (r as i64) == 122 { return 6; } return 1; }
 bit_u8_xor_own	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a ^ b) + a; if (r as i64) == 45 { return 6; } return 1; }
 bit_u8_xor_let	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let c = a ^ b; let r = c + 127; if (r as i64) == 178 { return 6; } return 1; }
-bit_u8_xor_sq	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a ^ b) * (a ^ 1); if (r as i64) == 12801 { return 6; } return 1; }
+bit_u8_xor_sq	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a ^ b) * (a ^ 1); if (r as i64) == 1 { return 6; } return 1; }
 bit_u8_xor_shl	6	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a ^ b) << 1; if (r as i64) == 102 { return 6; } return 1; }
 bit_i16_and_lit	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a & 1) + 32767; if (r as i64) == 32767 { return 6; } return 1; }
 bit_i16_and_own	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a & b) + a; if (r as i64) == 0 - 12776 { return 6; } return 1; }
-bit_i16_and_let	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let c = a & b; let r = c + 32767; if (r as i64) == 52767 { return 6; } return 1; }
+bit_i16_and_let	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let c = a & b; let r = c + 32767; if (r as i64) == 0 - 12769 { return 6; } return 1; }
 bit_i16_and_sq	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a & b) * (a & 1); if (r as i64) == 0 { return 6; } return 1; }
-bit_i16_and_shl	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a & b) << 1; if (r as i64) == 40000 { return 6; } return 1; }
-bit_i16_or_lit	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a | 1) + 32767; if (r as i64) == 65528 { return 6; } return 1; }
+bit_i16_and_shl	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a & b) << 1; if (r as i64) == 0 - 25536 { return 6; } return 1; }
+bit_i16_or_lit	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a | 1) + 32767; if (r as i64) == 0 - 8 { return 6; } return 1; }
 bit_i16_or_own	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a | b) + a; if (r as i64) == 0 - 15 { return 6; } return 1; }
-bit_i16_or_let	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let c = a | b; let r = c + 32767; if (r as i64) == 65528 { return 6; } return 1; }
-bit_i16_or_sq	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a | b) * (a | 1); if (r as i64) == 1073283121 { return 6; } return 1; }
-bit_i16_or_shl	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a | b) << 1; if (r as i64) == 65522 { return 6; } return 1; }
-bit_i16_xor_lit	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a ^ 1) + 32767; if (r as i64) == 65528 { return 6; } return 1; }
+bit_i16_or_let	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let c = a | b; let r = c + 32767; if (r as i64) == 0 - 8 { return 6; } return 1; }
+bit_i16_or_sq	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a | b) * (a | 1); if (r as i64) == 49 { return 6; } return 1; }
+bit_i16_or_shl	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a | b) << 1; if (r as i64) == 0 - 14 { return 6; } return 1; }
+bit_i16_xor_lit	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a ^ 1) + 32767; if (r as i64) == 0 - 8 { return 6; } return 1; }
 bit_i16_xor_own	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a ^ b) + a; if (r as i64) == 0 - 20015 { return 6; } return 1; }
-bit_i16_xor_let	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let c = a ^ b; let r = c + 32767; if (r as i64) == 45528 { return 6; } return 1; }
-bit_i16_xor_sq	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a ^ b) * (a ^ 1); if (r as i64) == 418063121 { return 6; } return 1; }
+bit_i16_xor_let	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let c = a ^ b; let r = c + 32767; if (r as i64) == 0 - 20008 { return 6; } return 1; }
+bit_i16_xor_sq	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a ^ b) * (a ^ 1); if (r as i64) == 8977 { return 6; } return 1; }
 bit_i16_xor_shl	6	fn main() -> i64 { let a: i16 = 32760; let b: i16 = 20001; let r = (a ^ b) << 1; if (r as i64) == 25522 { return 6; } return 1; }
 bit_u32_and_lit	6	fn main() -> i64 { let a: u32 = 4294967290; let b: u32 = 3000000001; let r = (a & 1) + 2147483647; if (r as i64) == 2147483647 { return 6; } return 1; }
 bit_u32_and_own	6	fn main() -> i64 { let a: u32 = 4294967290; let b: u32 = 3000000001; let r = (a & b) + a; if (r as i64) == 2999999994 { return 6; } return 1; }
@@ -232,29 +232,29 @@ bit_i64_xor_own	6	fn main() -> i64 { let a: i64 = 250; let b: i64 = 201; let r =
 bit_i64_xor_let	6	fn main() -> i64 { let a: i64 = 250; let b: i64 = 201; let c = a ^ b; let r = c + 1000; if (r as i64) == 1051 { return 6; } return 1; }
 bit_i64_xor_sq	6	fn main() -> i64 { let a: i64 = 250; let b: i64 = 201; let r = (a ^ b) * (a ^ 1); if (r as i64) == 12801 { return 6; } return 1; }
 bit_i64_xor_shl	6	fn main() -> i64 { let a: i64 = 250; let b: i64 = 201; let r = (a ^ b) << 1; if (r as i64) == 102 { return 6; } return 1; }
-bitf_u8_letown	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let c = a & b; let r = c + a; if ((r as i64) & 65535) == 400 { return 6; } return 1; }
+bitf_u8_letown	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let c = a & b; let r = c + a; if ((r as i64) & 65535) == 144 { return 6; } return 1; }
 bitf_u8_letxor	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let c = a ^ b; let r = c * a; if ((r as i64) & 65535) == 200 { return 6; } return 1; }
-bitf_u8_ifn	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let c = if a > 5 { a | b } else { a & b }; let r = c + c; if ((r as i64) & 65535) == 402 { return 6; } return 1; }
+bitf_u8_ifn	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let c = if a > 5 { a | b } else { a & b }; let r = c + c; if ((r as i64) & 65535) == 146 { return 6; } return 1; }
 bitf_u8_ifm	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let c = if a > 5 { a | b } else { a }; let r = c + 100; if ((r as i64) & 65535) == 45 { return 6; } return 1; }
 bitf_u8_mixw	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let w: i64 = 300; let r = (w & 1023) + a; if ((r as i64) & 65535) == 500 { return 6; } return 1; }
 bitf_u8_mixa	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let w: i64 = 300; let r = (a | w) + a; if ((r as i64) & 65535) == 692 { return 6; } return 1; }
 bitf_u8_divs	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let r = ((a | b) + a) / 3; if ((r as i64) & 65535) == 48 { return 6; } return 1; }
-bitf_u8_divn	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let r = ((a | b) + 1000) / 3; if ((r as i64) & 65535) == 400 { return 6; } return 1; }
+bitf_u8_divn	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let r = ((a | b) + 1000) / 3; if ((r as i64) & 65535) == 59 { return 6; } return 1; }
 bitf_u8_cmp	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let r = if (a ^ b) + 100 > 260 { 5 } else { 3 }; if ((r as i64) & 65535) == 3 { return 6; } return 1; }
-bitf_u8_sub	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let r = (a & b) - (a | b); if ((r as i64) & 65535) == 65535 { return 6; } return 1; }
-bitf_u8_shls	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let r = ((a | b) << 3) + 1; if ((r as i64) & 65535) == 1609 { return 6; } return 1; }
-bitf_u8_neg	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let r = 0 - (a | b); if ((r as i64) & 65535) == 65335 { return 6; } return 1; }
+bitf_u8_sub	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let r = (a & b) - (a | b); if ((r as i64) & 65535) == 255 { return 6; } return 1; }
+bitf_u8_shls	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let r = ((a | b) << 3) + 1; if ((r as i64) & 65535) == 73 { return 6; } return 1; }
+bitf_u8_neg	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let r = 0 - (a | b); if ((r as i64) & 65535) == 55 { return 6; } return 1; }
 bitf_u8_par	6	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let r = ((a & b) | 1) + a; if ((r as i64) & 65535) == 145 { return 6; } return 1; }
 bitf_u8_arg	6	fn g(x: u8) -> u8 { return x; } fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let r = g(a | b) + 100; if ((r as i64) & 65535) == 45 { return 6; } return 1; }
 bitf_u8_ret	6	fn h(x: u8) -> u8 { return x | 1; } fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let r = h(a) + 100; if ((r as i64) & 65535) == 45 { return 6; } return 1; }
-bitf_i8_letown	6	fn main() -> i64 { let a: i8 = 120; let b: i8 = 0 - 77; let c = a & b; let r = c + a; if ((r as i64) & 65535) == 168 { return 6; } return 1; }
-bitf_i8_letxor	6	fn main() -> i64 { let a: i8 = 120; let b: i8 = 0 - 77; let c = a ^ b; let r = c * a; if ((r as i64) & 65535) == 59176 { return 6; } return 1; }
+bitf_i8_letown	6	fn main() -> i64 { let a: i8 = 120; let b: i8 = 0 - 77; let c = a & b; let r = c + a; if ((r as i64) & 65535) == 65448 { return 6; } return 1; }
+bitf_i8_letxor	6	fn main() -> i64 { let a: i8 = 120; let b: i8 = 0 - 77; let c = a ^ b; let r = c * a; if ((r as i64) & 65535) == 40 { return 6; } return 1; }
 bitf_i8_ifn	6	fn main() -> i64 { let a: i8 = 120; let b: i8 = 0 - 77; let c = if a > 5 { a | b } else { a & b }; let r = c + c; if ((r as i64) & 65535) == 65526 { return 6; } return 1; }
 bitf_i8_ifm	6	fn main() -> i64 { let a: i8 = 120; let b: i8 = 0 - 77; let c = if a > 5 { a | b } else { a }; let r = c + 100; if ((r as i64) & 65535) == 95 { return 6; } return 1; }
 bitf_i8_mixw	6	fn main() -> i64 { let a: i8 = 120; let b: i8 = 0 - 77; let w: i64 = 300; let r = (w & 1023) + a; if ((r as i64) & 65535) == 420 { return 6; } return 1; }
 bitf_i8_mixa	6	fn main() -> i64 { let a: i8 = 120; let b: i8 = 0 - 77; let w: i64 = 300; let r = (a | w) + a; if ((r as i64) & 65535) == 500 { return 6; } return 1; }
 bitf_i8_divs	6	fn main() -> i64 { let a: i8 = 120; let b: i8 = 0 - 77; let r = ((a | b) + a) / 3; if ((r as i64) & 65535) == 38 { return 6; } return 1; }
-bitf_i8_divn	6	fn main() -> i64 { let a: i8 = 120; let b: i8 = 0 - 77; let r = ((a | b) + 1000) / 3; if ((r as i64) & 65535) == 331 { return 6; } return 1; }
+bitf_i8_divn	6	fn main() -> i64 { let a: i8 = 120; let b: i8 = 0 - 77; let r = ((a | b) + 1000) / 3; if ((r as i64) & 65535) == 65527 { return 6; } return 1; }
 bitf_i8_cmp	6	fn main() -> i64 { let a: i8 = 120; let b: i8 = 0 - 77; let r = if (a ^ b) + 100 > 260 { 5 } else { 3 }; if ((r as i64) & 65535) == 3 { return 6; } return 1; }
 bitf_i8_sub	6	fn main() -> i64 { let a: i8 = 120; let b: i8 = 0 - 77; let r = (a & b) - (a | b); if ((r as i64) & 65535) == 53 { return 6; } return 1; }
 bitf_i8_shls	6	fn main() -> i64 { let a: i8 = 120; let b: i8 = 0 - 77; let r = ((a | b) << 3) + 1; if ((r as i64) & 65535) == 65497 { return 6; } return 1; }
@@ -269,7 +269,7 @@ bitf_u16_ifm	6	fn main() -> i64 { let a: u16 = 65500; let b: u16 = 40001; let c 
 bitf_u16_mixw	6	fn main() -> i64 { let a: u16 = 65500; let b: u16 = 40001; let w: i64 = 300; let r = (w & 1023) + a; if ((r as i64) & 65535) == 264 { return 6; } return 1; }
 bitf_u16_mixa	6	fn main() -> i64 { let a: u16 = 65500; let b: u16 = 40001; let w: i64 = 300; let r = (a | w) + a; if ((r as i64) & 65535) == 65496 { return 6; } return 1; }
 bitf_u16_divs	6	fn main() -> i64 { let a: u16 = 65500; let b: u16 = 40001; let r = ((a | b) + a) / 3; if ((r as i64) & 65535) == 21821 { return 6; } return 1; }
-bitf_u16_divn	6	fn main() -> i64 { let a: u16 = 65500; let b: u16 = 40001; let r = ((a | b) + 1000) / 3; if ((r as i64) & 65535) == 22167 { return 6; } return 1; }
+bitf_u16_divn	6	fn main() -> i64 { let a: u16 = 65500; let b: u16 = 40001; let r = ((a | b) + 1000) / 3; if ((r as i64) & 65535) == 321 { return 6; } return 1; }
 bitf_u16_cmp	6	fn main() -> i64 { let a: u16 = 65500; let b: u16 = 40001; let r = if (a ^ b) + 100 > 260 { 5 } else { 3 }; if ((r as i64) & 65535) == 5 { return 6; } return 1; }
 bitf_u16_sub	6	fn main() -> i64 { let a: u16 = 65500; let b: u16 = 40001; let r = (a & b) - (a | b); if ((r as i64) & 65535) == 40035 { return 6; } return 1; }
 bitf_u16_shls	6	fn main() -> i64 { let a: u16 = 65500; let b: u16 = 40001; let r = ((a | b) << 3) + 1; if ((r as i64) & 65535) == 65257 { return 6; } return 1; }

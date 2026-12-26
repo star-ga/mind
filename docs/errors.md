@@ -315,6 +315,12 @@ one, their signs differ:
   equally wide types of 8 or 16 bits.
 - Every other result is an `i64`: `&`, `|` and `^`, and an `i32` beside a `u32`.
 
+So `a & b` of two `u8` is a `u8`, and `(a & b) + 100` wraps at 8 bits. What `vec_get`, `map_get`
+and the other reads of std.vec and std.map give has the element, key or value type that the
+collection declares: with `v: Vec<u8>`, `vec_get(v, 0) + 100` wraps at 8 bits too. An element of
+`bytes` is read as an `i64` from 0 to 255, as `string_get_byte` gives a byte, so
+`(b[0] << 8) | b[1]` is a number of two bytes.
+
 An integer literal, and a constant without a written type, takes the type of its
 place. A literal above 9223372036854775807 gives the type `u64` to a variable, a
 loop variable or a tuple part without a written type. The result of a generic
@@ -739,9 +745,8 @@ Unsigned operands divide as unsigned values and trap only on a zero divisor:
   used. The result is typed by the same narrow rules the MLIR backend uses: a
   call to a function returning an 8- or 16-bit type has that type, a shift has
   the type of its left operand and takes its count modulo that width
-  (`a << 9` on `u8` shifts by 1), and `&`, `|` and `^` give a width-neutral
-  result, so arithmetic over two such results, or over one and a literal, is
-  not truncated. A `/` or `%` therefore sees the wrapped values (with
+  (`a << 9` on `u8` shifts by 1), and `&`, `|` and `^` have the type of their
+  operands, so arithmetic over such a result is truncated too. A `/` or `%` therefore sees the wrapped values (with
   `a: u8 = 200` and `b: u8 = 100`, both `let d: u8 = a + b; d / 3` and
   `(a + b) / 3` are `14`, and `((a << 1) + 200) % 11` is `0`) and gives the
   unsigned result; a zero divisor, including one produced by wrapping, traps

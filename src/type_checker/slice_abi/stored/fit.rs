@@ -127,7 +127,10 @@ impl Stores<'_> {
             self.report(message, node.span(), TYPE_ERR_CODE);
             return found;
         }
-        if self.list_fault(node, &found, want) {
+        if self.crossed(node, &found, want)
+            || self.list_fault(node, &found, want)
+            || self.part_fault(node, &found, want)
+        {
             return found;
         }
         self.warn_over(node, want.ty);
@@ -181,7 +184,8 @@ impl Stores<'_> {
     }
 
     /// A variable of a list type takes no raw address.
-    pub(super) fn fit_list(&mut self, name: &str, ty: &TypeAnn, value: &Node) {
+    pub(super) fn fit_list(&mut self, (name, mutable): (&str, bool), ty: &TypeAnn, value: &Node) {
+        self.never_a_list(name, ty, value, mutable);
         if is_list(ty) && is_raw(value) {
             let message = format!(
                 "variable `{name}` of type `{}` cannot hold the address of raw memory; make \
@@ -252,7 +256,7 @@ impl Stores<'_> {
             });
             self.wide_pattern(arm, &literals, self.open_read(read));
             if let Some(guard) = &arm.guard {
-                self.node(guard, None);
+                self.condition(guard);
             }
             value = value.merge(self.node(&arm.body, want));
             self.names.truncate(mark);

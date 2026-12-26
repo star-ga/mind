@@ -5,10 +5,9 @@
 //! The type of what a `Vec`, a map or a set gives back through `std.vec` and `std.map`.
 //!
 //! `vec_get`, `map_get` and the other reads are declared to give an `i64`, `vec_push` a `Vec` and
-//! `map_insert` a `Map` without type arguments. A `u64` or `usize` element, key or value is stored
-//! as a `u64` word, so that is its type. Every other one keeps the declared result: an `i64` holds
-//! it, and `u8 + u8` of two elements does not start to wrap. A name without written type
-//! arguments that gets a collection of each kind has none.
+//! `map_insert` a `Map` without type arguments. An element, a key or a value of another integer
+//! type keeps that type: `u8 + u8` of two elements wraps, as for two names. A name without
+//! written type arguments that gets a collection of each kind has none.
 
 use super::ty::{Int, Ty, int_of, merge};
 use super::{Declared, Typer};
@@ -90,19 +89,24 @@ fn language_arguments(prefix: &str, method: &str) -> Option<usize> {
 }
 
 impl Typer<'_> {
-    /// Is `of` unsigned with 64 bits?
-    fn wide_part(&self, of: &TypeAnn) -> bool {
-        int_of(&self.decls.resolve(of)) == Some(Int::U64)
+    /// The integer type `of`, when an `i64` calculates in another way.
+    fn own_part(&self, of: &TypeAnn) -> Option<TypeAnn> {
+        let of = self.decls.resolve(of);
+        match int_of(&of)? {
+            Int::U64 => Some(TypeAnn::Named("u64".to_string())),
+            Int::Narrow(_) | Int::Half(_) => Some(of),
+            Int::Wide => None,
+        }
     }
 
     /// The name and the written type arguments of a `Vec` or an `array` (a `Vec` handle), a map or
-    /// a set, or of a borrow of one, where one argument is unsigned and has 64 bits.
+    /// a set, or of a borrow of one, where one argument is an integer type of its own.
     fn wide<'t>(&self, ty: &'t TypeAnn) -> Option<(&'t str, &'t [TypeAnn])> {
         match ty {
             TypeAnn::Ref { target, .. } => self.wide(target),
             TypeAnn::Generic { name, args }
                 if matches!(name.as_str(), "Vec" | "array" | "map" | "set")
-                    && args.iter().any(|of| self.wide_part(of)) =>
+                    && args.iter().any(|of| self.own_part(of).is_some()) =>
             {
                 Some((name, args))
             }
@@ -130,8 +134,7 @@ impl Typer<'_> {
             }
             _ => return None,
         };
-        let read = args.get(at).filter(|of| self.wide_part(of));
-        read.map(|_| Ty::Is(TypeAnn::Named("u64".to_string())))
+        args.get(at).and_then(|of| self.own_part(of)).map(Ty::Is)
     }
 
     /// The number of arguments of a method of a `Vec`, an `array`, a map or a set, where it is

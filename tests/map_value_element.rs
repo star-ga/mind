@@ -132,7 +132,8 @@ fn main() -> i64 {
     let e32: map<i64, u32> = map_new();
     let u = map_insert(e32, 1, 4294967295);
     print(map_get(u, 1) / 3); // = 1431655765
-    print(map_get(u, 1) + map_get(u, 1)); // = 8589934590
+    print(map_get(u, 1) + map_get(u, 1)); // = 4294967294
+    print((map_get(u, 1) as i64) + map_get(u, 1)); // = 8589934590
     let ek: map<u64, i64> = map_new();
     let k = map_insert(ek, 5, 0 - 9);
     print(map_get(k, 5) / 2); // = -4

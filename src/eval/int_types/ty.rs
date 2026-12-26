@@ -65,6 +65,13 @@ pub(super) fn width(kind: NarrowScalar) -> u32 {
     }
 }
 
+/// Does the type `a` hold each value of the type `b`?
+pub(super) fn holds(a: NarrowScalar, b: NarrowScalar) -> bool {
+    a == b
+        || width(a) > width(b)
+            && (matches!(a, NarrowScalar::Signed(_)) || matches!(b, NarrowScalar::Unsigned(_)))
+}
+
 pub(crate) fn is_float(ty: &TypeAnn) -> bool {
     match ty {
         TypeAnn::ScalarF64 | TypeAnn::ScalarF32 => true,
@@ -154,7 +161,8 @@ pub(super) fn payload(of: &Ty, at: usize) -> Ty {
     }
 }
 
-/// The type of an element of a collection.
+/// The type of an element of a collection. A byte of `bytes` has none: it is read as an `i64`
+/// from 0 to 255, so `(b[0] << 8) | b[1]` is a number of two bytes.
 pub(crate) fn element(of: Ty) -> Ty {
     match of {
         Ty::Is(TypeAnn::Array { element, .. } | TypeAnn::Slice { element, .. }) => Ty::of(&element),

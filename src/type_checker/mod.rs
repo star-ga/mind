@@ -4223,7 +4223,7 @@ fn check_module_types_in_file_impl(
     #[cfg(feature = "std-surface")]
     let struct_field_types = slice_abi::struct_field_types(&module.items, inherited_struct_fields);
     #[cfg(feature = "std-surface")]
-    let mut captured = slice_abi::Captured::default();
+    let mut captured = slice_abi::Captured::of(&module.items);
     #[cfg(feature = "std-surface")]
     let struct_fields_have_owner = struct_field_types
         .values()

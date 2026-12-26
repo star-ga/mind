@@ -9,7 +9,7 @@
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use super::Stores;
-use super::types::{Ty, integer};
+use super::types::{Ty, above_i64, integer};
 use crate::ast::{BinOp, BitOp, Literal, Node, TypeAnn};
 use crate::diagnostics::VALUE_CHANGE_CODE;
 use crate::doc::render_type;
@@ -109,6 +109,16 @@ impl Stores<'_> {
         let top = 1i128 << (int.bits - u32::from(int.signed));
         let low = if int.signed { -top } else { 0 };
         (low..top).contains(&value).then_some(value)
+    }
+
+    /// The loop of `var` over the range `bounds`.
+    pub(super) fn range(&mut self, var: &str, (start, end): (&Node, &Node), body: &[Node]) {
+        let (from, to) = (self.node(start, None), self.node(end, None));
+        self.wide_range((start, &from), (end, &to));
+        let ty = from.arith(to, true);
+        let high = ty == Ty::High && [start, end].iter().any(|at| above_i64(at));
+        let ty = if high { Ty::u64() } else { ty.counted() };
+        self.count(var, start, ty, body);
     }
 
     /// The body of a loop with the counter `var` from `start`. The type `ty` is the one of the

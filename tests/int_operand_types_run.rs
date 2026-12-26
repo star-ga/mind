@@ -66,7 +66,8 @@ fn a_load_beside_a_narrow_operand_stays_wide() {
     assert_both("loaded", main, &[], 1);
 }
 
-/// Mutant: an element of `bytes` is a `u8`, so the first byte of a number is shifted away.
+/// A byte of `bytes` is read as an `i64` from 0 to 255. Mutant: it is a `u8`, so the first byte of
+/// a number is shifted away.
 #[test]
 fn a_number_is_read_out_of_bytes() {
     let main = "fn score() -> i64 {

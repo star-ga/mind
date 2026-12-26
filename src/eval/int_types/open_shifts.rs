@@ -210,15 +210,6 @@ pub(super) fn is_plain(node: &Node, ty: &Ty) -> bool {
     *ty == Ty::Lit && !high(node)
 }
 
-/// Is `node` the value of a `&`, a `|` or a `^`?
-pub(super) fn joins_bits(node: &Node) -> bool {
-    match node {
-        Node::Paren(inner, _) => joins_bits(inner),
-        Node::Bitwise { op, .. } => matches!(op, BitOp::And | BitOp::Or | BitOp::Xor),
-        _ => false,
-    }
-}
-
 /// Does `node` hold a literal above `i64::MAX`?
 fn high(node: &Node) -> bool {
     match node {

@@ -148,7 +148,12 @@ impl Decls {
         if let Some(Ok(shape)) = self.compared(left, right, env) {
             return Ok(Some(Some(shape)));
         }
-        let strings = super::decide(self.classify(left, env), self.classify(right, env))?;
+        let classes = [self.classify(left, env), self.classify(right, env)];
+        // Only the null 0 and a mark of -1 are the address of no text; each other number is a slip.
+        if classes.contains(&Class::Str) && [left, right].into_iter().any(is_plain_number) {
+            return Err(RefusedKind::Mixed);
+        }
+        let strings = super::decide(classes[0], classes[1])?;
         Ok(strings.then_some(None))
     }
 
@@ -185,6 +190,11 @@ impl Decls {
         }
         None
     }
+}
+
+/// Is `node` a written number that no text has for an address, and that marks none?
+fn is_plain_number(node: &Node) -> bool {
+    crate::opt::fold::const_int(node).is_some_and(|n| !matches!(n, 0 | -1))
 }
 
 fn same_name(left: &Node, right: &Node) -> bool {

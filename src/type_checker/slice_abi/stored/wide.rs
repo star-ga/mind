@@ -48,6 +48,16 @@ fn float(ty: &Ty) -> bool {
     matches!(ty, Ty::Float) || matches!(ty, Ty::Is(ty) | Ty::Free(ty) if is_float(ty))
 }
 
+fn bit_symbol(op: &BitOp) -> &'static str {
+    match op {
+        BitOp::And => "&",
+        BitOp::Or => "|",
+        BitOp::Xor => "^",
+        BitOp::Shl => "<<",
+        BitOp::Shr => ">>",
+    }
+}
+
 impl Stores<'_> {
     fn text_at(&self, span: Span) -> &str {
         self.src.get(span.start()..span.end()).unwrap_or_default()
@@ -217,6 +227,7 @@ impl Stores<'_> {
                 }
             }
         }
+        self.bytes_operand(bit_symbol(op), left.span(), &[(left, &a), (right, &b)]);
         a.bitwise(op, b)
     }
 
@@ -322,6 +333,7 @@ impl Stores<'_> {
     pub(super) fn cast_type(&mut self, expr: &Node, ty: &TypeAnn, span: Span) -> Ty {
         let found = self.node(expr, None);
         let ty = canonical(ty);
+        self.cast_address(expr, &found, &ty, span);
         if self.suffixed(expr, span) {
             self.wide_store(expr, &found, &ty, "a literal");
         }
