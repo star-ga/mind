@@ -4,12 +4,13 @@
 //! IR admission walk for the candidate lane profile: the single lowering of
 //! an admitted source, typed under the same call-resolution chain.
 
-use super::admit::{extern_gate, source_facts};
+use super::admit::source_facts;
+use super::signature::extern_gate;
 use super::types::{
     Callees, Check, Functions, LaneProfileRejection, Ty, Values, binary, call_type_ir,
-    conversion_type, equal, print_helper_type, reject, unify, value,
+    conversion_type, equal, print_helper_type, reject, unify, value, word,
 };
-use super::{arrays, names};
+use super::{arrays, lists, names};
 use crate::ast;
 use crate::ir::{IRModule, Instr, ValueId};
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,7 +21,10 @@ fn get(env: &Values, id: &ValueId) -> Check<Ty> {
         .ok_or(LaneProfileRejection::new("lane.ir.untyped_value"))
 }
 fn put(env: &mut Values, id: ValueId, ty: Ty) -> Check<()> {
-    let ty = if ty == Ty::Bool { Ty::I64 } else { ty };
+    let ty = match ty {
+        Ty::Bool | Ty::List => Ty::I64,
+        _ => ty,
+    };
     if let Some(old) = env.insert(id, ty) {
         equal(ty, old)?;
     }
@@ -74,6 +78,7 @@ impl Ir<'_> {
                         .collect::<Check<Vec<_>>>()?;
                     let ty = match conversion_type(name, &args)
                         .or_else(|| print_helper_type(name, &args, &self.callees))
+                        .or_else(|| lists::ir_type(name, &args, &self.callees))
                     {
                         Some(ty) => ty,
                         None => call_type_ir(name, &args, self.callees)?,
@@ -285,13 +290,19 @@ pub(super) fn check_ir(ir: &IRModule, functions: &Functions, callees: Callees) -
                 {
                     return reject("lane.ir.function_binding");
                 }
+                // Nobody reads the value of a function with no result, so the word that its last
+                // statement leaves is right. The entry gives its value to the process.
+                let result = match sig.result {
+                    Ty::Unit if name != "main" => Ty::Never,
+                    ty => word(ty),
+                };
                 let mut env = Values::new();
                 for ((_, id), ty) in params.iter().zip(&sig.params) {
                     put(&mut env, *id, *ty)?;
                 }
                 let mut walk = Ir {
                     callees,
-                    result: sig.result,
+                    result,
                     loops: vec![],
                     params,
                     arrays: BTreeSet::new(),
@@ -299,7 +310,7 @@ pub(super) fn check_ir(ir: &IRModule, functions: &Functions, callees: Callees) -
                 walk.walk(body, &mut env)?;
                 arrays::metadata(&walk.arrays, value_types)?;
                 if let Some(ret) = ret_id {
-                    equal(get(&env, ret)?, sig.result)?;
+                    equal(get(&env, ret)?, result)?;
                 }
                 if let Some(meta) = semantic_types {
                     for (id, ty) in meta.values() {

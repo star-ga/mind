@@ -22,9 +22,10 @@
 //! symbol has a row is the compiler's decision. A declaration no reached body
 //! calls is not read. A user body never binds one.
 
-use super::admit::{Admitted, extern_gate, signature, source_facts, walk_function};
+use super::admit::{Admitted, source_facts, walk_function};
 use super::admit_extern::admit_extern_fn;
 use super::admit_ir::check_ir;
+use super::signature::{extern_gate, signature};
 use super::types::{
     Callees, Check, Functions, LaneProfileRejection, PRINT_HELPERS, intrinsic_arity,
 };
@@ -406,8 +407,8 @@ pub struct LaneEdges {
     pub externs: BTreeMap<String, usize>,
     pub seed: BTreeMap<String, usize>,
     pub seed_externs: BTreeMap<String, usize>,
-    /// The runtime helpers an admitted `print` lowers to that no tier defines
-    /// (`print_helper_type`); the closure binds them like intrinsics.
+    /// The runtime helpers of an admitted `print` or list that no tier defines; the closure
+    /// binds them like intrinsics.
     pub print: BTreeMap<String, usize>,
 }
 
@@ -423,8 +424,7 @@ fn admitted<'s>(
     Ok((reached, facts))
 }
 
-/// Source-first admission with the std seed tier (see the module docs).
-/// `extern_fixed` is the selected compiler's `nbextc01` mark.
+/// Source-first admission with the std seed tier; `extern_fixed` is the `nbextc01` mark.
 pub fn profile_lane_admits_source_seeded(
     source: &ast::Module,
     seed: &LaneSeed,
@@ -435,8 +435,7 @@ pub fn profile_lane_admits_source_seeded(
     reached.walk(shadow.callees(&reached.tier), seed)
 }
 
-/// Source and IR admission with the std seed tier. Returns the image's
-/// terminal edges: the closure check binds them like intrinsics.
+/// Source and IR admission with the std seed tier. Returns the image's terminal edges.
 pub fn profile_lane_admits_seeded(
     source: &ast::Module,
     ir: &IRModule,
@@ -454,6 +453,7 @@ pub fn profile_lane_admits_seeded(
         .iter()
         .filter(|(n, _)| callees.print && callees.lookup(n).is_empty())
         .map(|&(n, arity)| (n.to_string(), arity))
+        .chain(super::lists::edges(ir, &callees))
         .collect();
     let arity = |table: &Functions| -> BTreeMap<String, usize> {
         table

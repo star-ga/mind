@@ -5,11 +5,12 @@
 //! `admit_ir`).
 
 use super::admit_extern;
+use super::signature::signature;
 use super::types::{
     Callees, Check, Functions, LaneProfileRejection, Signature, Ty, ast_bin, binary, call_type,
     equal, reject, unify, value,
 };
-use super::{alloc_size, arrays, names};
+use super::{alloc_size, arrays, lists, names};
 use crate::ast::{self, Literal, Node, TypeAnn};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -81,6 +82,22 @@ impl Source<'_> {
         }
         Ok(result)
     }
+    /// The type of `node` in a place that takes a list (`list`) or another value. A literal of
+    /// i64 values is a list only in the first one.
+    fn taken(&mut self, node: &Node, list: bool, env: &mut BTreeMap<String, Ty>) -> Check<Ty> {
+        match node {
+            Node::ArrayLit { elements, .. } if list => {
+                for element in elements {
+                    equal(self.node(element, env)?, Ty::I64)?;
+                }
+                Ok(Ty::List)
+            }
+            _ => self.node(node, env),
+        }
+    }
+    fn is_list(&mut self, node: &Node, env: &mut BTreeMap<String, Ty>) -> bool {
+        self.node(node, env) == Ok(Ty::List)
+    }
     fn node(&mut self, node: &Node, env: &mut BTreeMap<String, Ty>) -> Check<Ty> {
         self.node_kind(node, env)
             .map_err(|r| r.located(node.span().start()))
@@ -134,12 +151,13 @@ impl Source<'_> {
                 value: init,
                 ..
             } => {
-                if let Node::ArrayLit { elements, .. } = init.as_ref() {
+                let list = ann.as_ref().is_some_and(lists::is_list);
+                if let (Node::ArrayLit { elements, .. }, false) = (init.as_ref(), list) {
                     alloc_size::forget(name, env);
                     arrays::bind(name, ann.as_ref(), elements, env)?;
                     return Ok(Ty::Unit);
                 }
-                let init_ty = self.node(init, env)?;
+                let init_ty = self.taken(init, list, env)?;
                 let mut ty = if init_ty == Ty::Bool {
                     Ty::Bool
                 } else {
@@ -161,7 +179,7 @@ impl Source<'_> {
                     return Ok(Ty::Unit);
                 }
                 // Never is an extern result: it matches the annotation already.
-                if !matches!(ty, Ty::I64 | Ty::Bool | Ty::F64 | Ty::Never) {
+                if !matches!(ty, Ty::I64 | Ty::Bool | Ty::F64 | Ty::List | Ty::Never) {
                     return reject("lane.source.binding_type");
                 }
                 env.insert(name.clone(), ty);
@@ -173,22 +191,56 @@ impl Source<'_> {
                 receiver, index, ..
             } => {
                 let index = self.node(index, env)?;
+                if self.is_list(receiver, env) {
+                    return equal(index, Ty::I64).map(|()| Ty::I64);
+                }
                 arrays::read(receiver, index, env)
+            }
+            Node::IndexAssign {
+                receiver,
+                index,
+                value,
+                ..
+            } if self.is_list(receiver, env) => {
+                equal(self.node(index, env)?, Ty::I64)?;
+                equal(self.node(value, env)?, Ty::I64)?;
+                Ok(Ty::Unit)
+            }
+            Node::MethodCall {
+                receiver,
+                method,
+                args,
+                ..
+            } if self.is_list(receiver, env) => {
+                let types: Check<Vec<_>> = args.iter().map(|a| self.node(a, env)).collect();
+                lists::method(method, &types?)
             }
             Node::Assign { name, value, .. } => {
                 let old = *env.get(name).ok_or_else(|| arrays::not_scalar(name, env))?;
-                equal(self.node(value, env)?, old)?;
+                let ty = self.taken(value, old == Ty::List, env)?;
+                if !(old == Ty::List && ty == Ty::Unit && lists::rebinds(value)) {
+                    equal(ty, old)?;
+                }
                 Ok(Ty::Unit)
             }
+            Node::Call { callee, args, .. }
+                if callee == "vec_new"
+                    && args.is_empty()
+                    && self.callees.lookup(callee).is_empty() =>
+            {
+                Ok(Ty::List)
+            }
             Node::Call { callee, args, .. } => {
+                let sig = self.callees.lookup(callee).pop().map(|(_, sig)| sig.params);
+                let is_list = |i: usize| sig.as_ref().and_then(|p| p.get(i)) == Some(&Ty::List);
                 let types = args
                     .iter()
-                    .map(|a| self.node(a, env))
+                    .enumerate()
+                    .map(|(i, a)| self.taken(a, is_list(i), env))
                     .collect::<Check<Vec<_>>>()?;
                 let result = call_type(callee, &types, self.callees)?;
-                // Validate the ordinary signature first so wrong types/arity keep
-                // their existing diagnostics. A size not proven positive refuses
-                // in the user image. The shipped seed blob is typed, not re-proved.
+                // The ordinary signature first, so wrong types/arity keep their diagnostics. A size
+                // not proven positive refuses in the user image; the seed blob is not re-proved.
                 if self.prove_alloc_size {
                     if let Some(size) = alloc_size::size_operand(callee, args) {
                         if !alloc_size::proven(size, env) {
@@ -200,7 +252,7 @@ impl Source<'_> {
             }
             Node::Return { value, .. } => {
                 let ty = match value {
-                    Some(v) => self.node(v, env)?,
+                    Some(v) => self.taken(v, self.result == Ty::List, env)?,
                     None => Ty::Unit,
                 };
                 equal(ty, self.result)?;
@@ -255,6 +307,22 @@ impl Source<'_> {
                 self.loops -= 1;
                 Ok(Ty::Unit)
             }
+            // `for x in list`: the list and its length are read once, x is a new name each round.
+            Node::ForEach {
+                var,
+                collection,
+                body,
+                ..
+            } if self.taken(collection, true, env) == Ok(Ty::List) => {
+                let mut local = env.clone();
+                local.insert(var.clone(), Ty::I64);
+                arrays::shadow(var, &mut local);
+                alloc_size::forget(var, &mut local);
+                self.loops += 1;
+                self.block(body, &mut local)?;
+                self.loops -= 1;
+                Ok(Ty::Unit)
+            }
             Node::Break { .. } | Node::Continue { .. } => {
                 if self.loops == 0 {
                     reject("lane.source.loop_exit_scope")
@@ -264,16 +332,13 @@ impl Source<'_> {
             }
             Node::As { expr, ty, .. } => {
                 let from = value(self.node(expr, env)?);
-                // Narrow source casts retain width semantics in subsequent
-                // expressions, but legacy scalar IR erases that information.
-                // The only float conversions are full-width i64 <-> f64: the
-                // marked compiler and MLIR both convert i64 -> f64 with IEEE
-                // round-to-nearest-even and f64 -> i64 by SATURATING truncation
-                // (NaN -> 0, out of range -> i64::MIN / i64::MAX). An integer
-                // cast to i32 / u32 / a pointer yields a value that no binding,
-                // operator or return accepts, so it reaches only an extern
-                // argument of that exact width or a further cast. See
-                // `conversion_type` for the IR side of the same pairs.
+                // Narrow source casts retain width semantics in subsequent expressions, but legacy
+                // scalar IR erases that information. The only float conversions are full-width
+                // i64 <-> f64: the marked compiler and MLIR both convert i64 -> f64 with IEEE
+                // round-to-nearest-even and f64 -> i64 by SATURATING truncation (NaN -> 0, out of
+                // range -> i64::MIN / i64::MAX). An integer cast to i32 / u32 / a pointer yields a
+                // value that no binding, operator or return accepts, so it reaches only an extern
+                // argument of that exact width or a further cast. See `conversion_type` for the IR.
                 let int_like = matches!(from, Ty::I64 | Ty::I32 | Ty::U32 | Ty::Ptr | Ty::Never);
                 match ty {
                     TypeAnn::ScalarI64 if int_like || from == Ty::F64 => Ok(Ty::I64),
@@ -284,10 +349,8 @@ impl Source<'_> {
                     _ => reject("lane.source.cast"),
                 }
             }
-            // `print` lowers to the `printI64`/`printNewline`/`print_bytes`
-            // runtime calls (src/eval/lower.rs, `Node::Print`). Only a compiler
-            // with the `nbprint1` mark lowers it natively; other compilers keep
-            // the refusal at the source site (`print_statement`).
+            // `print` lowers to runtime calls (src/eval/lower.rs, `Node::Print`). Only a compiler
+            // with the `nbprint1` mark lowers it; others keep the refusal at the source site.
             Node::Print { args, .. } => self.print_statement(args, env),
             Node::FieldAccess { receiver, .. } => self.node(receiver, env).map(|_| Ty::I64),
             Node::ExternBlock { .. } => reject("lane.extern.nested"),
@@ -361,44 +424,8 @@ impl Admitted {
     }
 }
 
-/// `#[protection]` with no arguments is a plane marker (main.mind attr_is_known_inert, all
-/// ten bytes); `#[raw_memory]` is the raw_memory capability mark, judged by the native compiler (main.mind
-/// rawmem_run_mark, E2502). Every other attribute stays `lane.source.function_contract`.
-fn codegen_inert_attr(a: &ast::Attribute) -> bool {
-    (a.name == "protection" && a.args.is_empty()) || a.name == "raw_memory"
-}
-
-/// The lane signature of one function definition, user or reached seed.
-pub(super) fn signature(fd: &ast::FnDefData) -> Check<Signature> {
-    if fd.name.starts_with("__mind_")
-        || !fd.type_params.is_empty()
-        || fd.reap_threshold.is_some()
-        || !fd.attrs.iter().all(codegen_inert_attr)
-    {
-        return reject("lane.source.function_contract");
-    }
-    // The compiler exits an entry of type `unit` with the last value it computed.
-    if fd.name == "main" && matches!(&fd.ret_type, Some(TypeAnn::Named(n)) if n == "unit") {
-        return reject("lane.type.named");
-    }
-    Ok(Signature {
-        params: fd
-            .params
-            .iter()
-            .map(|p| names::scalar_named(&p.ty))
-            .collect::<Check<_>>()?,
-        result: fd
-            .ret_type
-            .as_ref()
-            .map(names::scalar_named)
-            .transpose()?
-            .unwrap_or(Ty::Unit),
-    })
-}
-
-/// Walk one function body under `callees`: parameters over `globals`.
-///
-/// `prove_alloc_size` is set for the user image only.
+/// Walk one function body under `callees`: parameters over `globals`. `prove_alloc_size` is set
+/// for the user image only.
 pub(super) fn walk_function(
     fd: &ast::FnDefData,
     sig: &Signature,
@@ -422,7 +449,12 @@ pub(super) fn walk_function(
         prove_alloc_size,
         assigned: alloc_size::assigned_names(&fd.body),
     };
-    equal(walker.block(&fd.body, &mut env)?, sig.result)
+    let last = walker.block(&fd.body, &mut env)?;
+    // The value of the last statement of a function with no result is dropped (`check_ir`).
+    if sig.result == Ty::Unit && fd.name != "main" {
+        return Ok(());
+    }
+    equal(last, sig.result)
 }
 
 /// User signatures and bodies; `seed` is the reached std seed tier.
@@ -493,13 +525,9 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
             Node::FnDef(fd, _) => walk_function(fd, &functions[&fd.name], &globals, callees, true)
                 .map_err(|r| r.in_function(&fd.name)),
             Node::Const { .. } | Node::ExternBlock { .. } => Ok(()),
-            // A plain project import names a module the bridge's resolver
-            // already linked into this image; it has no runtime meaning,
-            // and the frozen parser skips the `;`-terminated item (the
-            // bridge refuses an unterminated one). Calls still bind only to
-            // functions in this one image, whose names must be unique.
-            // An `as` rename would make call spelling module-relative:
-            // refuse it.
+            // A plain project import names a module the bridge's resolver already linked into this
+            // image; it has no runtime meaning, and the frozen parser skips the `;`-terminated item
+            // (the bridge refuses an unterminated one). Calls bind only to functions in this image.
             Node::Import { alias: None, .. } => Ok(()),
             Node::Export {
                 names, category, ..
@@ -541,32 +569,4 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
         externs,
         print,
     })
-}
-
-/// Refuse a user `extern "C"` block unless the selected compiler carries the
-/// `nbextc01` mark (`extern_fixed`): without it nothing can lower the call.
-/// A `bind` clause is refused first, whatever the mark.
-pub(super) fn extern_gate(source: &ast::Module, extern_fixed: bool) -> Check<()> {
-    // Spec "Extern bindings": route A refuses each `bind` clause by name in
-    // 0.10.3, before any other extern rule; the seed never sees the clause.
-    let bound =
-        |n: &Node| matches!(n, Node::ExternBlock { binding, .. } if *binding != Default::default());
-    if source.items.iter().any(bound) {
-        return reject("lane.extern.bind_clause");
-    }
-    let has_extern = source
-        .items
-        .iter()
-        .any(|n| matches!(n, Node::ExternBlock { fns, .. } if !fns.is_empty()));
-    if has_extern && !extern_fixed {
-        return reject("lane.extern.compiler_unmarked");
-    }
-    Ok(())
-}
-
-/// Source-first entry used before lowering. Mandatory again in combined check.
-/// `extern_fixed` is the selected compiler's `nbextc01` mark.
-pub fn profile_lane_admits_source(source: &ast::Module, extern_fixed: bool) -> Check<()> {
-    extern_gate(source, extern_fixed)?;
-    source_facts(source, &Functions::new(), false).map(|_| ())
 }

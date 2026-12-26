@@ -1,0 +1,79 @@
+// Lists as parameters and results: one record behind two names, a sort in place, `for x in v` with
+// break, continue and return, `v = w`, and an element as an index.
+fn fill(v: array<i64>, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        v.push(i * 3 % 17);
+        i = i + 1;
+    }
+    return v.len();
+}
+fn sort(v: array<i64>) {
+    let n: i64 = v.len();
+    for i in 0..n {
+        for j in 0..n - 1 - i {
+            if v[j] > v[j + 1] {
+                let t: i64 = v[j];
+                v[j] = v[j + 1];
+                v[j + 1] = t;
+            }
+        }
+    }
+}
+fn pick(c: i64, a: array<i64>, b: array<i64>) -> array<i64> {
+    if c > 0 {
+        return a;
+    } else {
+        return b;
+    }
+}
+fn holds(v: array<i64>, x: i64) -> bool {
+    for y in v {
+        if y == x {
+            return true;
+        }
+        if y > x {
+            break
+        }
+        if y == 0 {
+            continue
+        }
+    }
+    return false;
+}
+fn main() -> i64 {
+    let v: array<i64> = [];
+    print(fill(v, 40));
+    sort(v);
+    for x in v {
+        print(x);
+    }
+    let w: array<i64> = [7, v[3], v.len()];
+    let p = pick(1, v, w);
+    let q = pick(0, v, w);
+    print(p.len());
+    print(q.len());
+    print(q[1] + q[2] * 2);
+    if holds(v, 5) {
+        print(1);
+    }
+    if holds(w, 5) {
+        print(2);
+    }
+    let mut u = v;
+    u.push(99);
+    print(v[v.len() - 1]);
+    u = w;
+    u[0] = u[0] + 1;
+    print(w[0]);
+    while v.len() > 30 {
+        v.pop()
+    }
+    print(v.len());
+    let mut total: i64 = 0;
+    for x in w {
+        total += x;
+    }
+    print(total);
+    return v[v[w[2] - 40]];
+}
