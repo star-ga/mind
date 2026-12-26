@@ -12,6 +12,8 @@
 
 mod ends;
 
+use std::collections::BTreeSet;
+
 use super::super::{Enums, Refusal};
 use crate::ast::{Literal, MatchArm, Node, Pattern, Span, TypeAnn};
 use crate::eval::closures::node_children_ref;
@@ -37,8 +39,22 @@ pub(in crate::parser::unit_variants) fn check<'e>(
         src,
         ends,
         out,
+        called: BTreeSet::new(),
     };
+    // The first walk finds the calls whose value is read, wherever the function stands.
+    if items.iter().any(no_result) {
+        let before = numbers.out.len();
+        numbers.list(items, false);
+        numbers.out.truncate(before);
+    }
     numbers.list(items, false);
+}
+
+/// A function without a result type that ends with a `match`: where a call reads its value, it is
+/// the value of that `match`.
+fn no_result(item: &Node) -> bool {
+    matches!(item, Node::FnDef(f, _)
+        if f.ret_type.is_none() && matches!(f.body.last(), Some(Node::Match { .. })))
 }
 
 /// `()` as a result type.
@@ -55,6 +71,8 @@ struct Numbers<'e, 'p, 'a> {
     src: &'e str,
     ends: Ends<'e>,
     out: &'e mut Vec<Refusal>,
+    /// The functions with a call whose value is read.
+    called: BTreeSet<&'e str>,
 }
 
 impl<'e> Numbers<'e, '_, '_> {
@@ -69,7 +87,8 @@ impl<'e> Numbers<'e, '_, '_> {
     fn node(&mut self, node: &'e Node, read: bool) {
         match node {
             Node::FnDef(f, _) => {
-                let gives = f.ret_type.is_some() && !is_unit(&f.ret_type);
+                let read = no_result(node) && self.called.contains(f.name.as_str());
+                let gives = read || f.ret_type.is_some() && !is_unit(&f.ret_type);
                 self.list(&f.body, gives);
             }
             // A closure without a result type has the value of its body.
@@ -137,6 +156,9 @@ impl<'e> Numbers<'e, '_, '_> {
                 }
             }
             _ => {
+                if let (Node::Call { callee, .. }, true) = (node, read) {
+                    self.called.insert(callee);
+                }
                 for child in node_children_ref(node) {
                     self.node(child, true);
                 }

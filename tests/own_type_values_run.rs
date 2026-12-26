@@ -78,4 +78,5 @@ rules!(
     literal_for_a_list,
     name_of_an_arm,
     match_on_a_record,
+    each_case_has_an_arm,
 );
