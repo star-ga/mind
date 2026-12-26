@@ -6,8 +6,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::super::facts::{enums::number, site};
+use super::super::facts::site;
 use crate::ast::{Module, Node};
+use crate::opt::fold::const_int;
 use crate::type_checker::nerve_walk;
 
 /// The number of each `let` without `mut` that is made of a literal, by the place of its name. A
@@ -21,7 +22,7 @@ pub(in super::super) fn of(module: &Module) -> BTreeMap<usize, i64> {
                 mutable: false,
                 value,
                 ..
-            } => found.extend(number(value, &|_, _| None).map(|n| (name, n))),
+            } => found.extend(const_int(value).map(|n| (name, n))),
             Node::Assign { name, .. } => _ = assigned.insert(name),
             _ => {}
         });

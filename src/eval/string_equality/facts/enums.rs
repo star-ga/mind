@@ -43,10 +43,7 @@ pub(super) fn bools(module: &Module) -> BTreeSet<(usize, usize)> {
 }
 
 /// The number of the integer expression `expr`, where `read` knows the names.
-pub(in super::super) fn number(
-    expr: &Node,
-    read: &dyn Fn(&str, Span) -> Option<i64>,
-) -> Option<i64> {
+fn number(expr: &Node, read: &dyn Fn(&str, Span) -> Option<i64>) -> Option<i64> {
     let of = |node: &Node| number(node, read);
     match expr {
         Node::Lit(Literal::Ident(name), span) => read(name, *span),
