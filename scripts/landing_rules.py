@@ -6,7 +6,8 @@
               that changes that file alone, never above the count of the tag v0.10.8; the landing that holds that commit
               may grow up to it. Job docs-claims runs this (docs-claims.yml).
   ready       The one required check of main (job `ready` of ci.yml; only its run on land/next has the name `Ready`):
-              each job of the run passed, a skipped one is not a pass, and each required workflow of the commit ran and passed.
+              each job of the run passed, a skipped one is not a pass, each required workflow of the commit ran and passed,
+              and each workflow whose push filter matches a file of the whole landing did too (landing_ready.py).
 
 `rust-lines [--base REV]`, `ready`, `self-test` (each rule is red on a planted change). A thing that can not be read is red.
 """
@@ -15,13 +16,13 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sys
 import tempfile
 import time
 from pathlib import Path
 
 import verify_ci_green as green
+from landing_ready import LAND, _fake_api, _run, filter_cases, needs_faults, ready_cases, sibling_faults, started_by
 from release_rules import ready_wiring_faults
 from workflow_scan import workflow_jobs
 
@@ -36,7 +37,6 @@ LIMIT = ".github/rust-line-limit.tsv"
 CEILING_TAG = "v0.10.8"
 TREES = {"src": (":(glob)src/**/*.rs", "build.rs", ":(glob)build_support/**/*.rs"), "tests": (":(glob)tests/**/*.rs",)}
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-EVENTS = {"pull_request": ("pull_request",), "push": ("push",), "workflow_dispatch": ("push", "workflow_dispatch")}
 WAIT_S = 600  # for a sibling run that has not finished; under the 900 s of the gate runner
 
 
@@ -119,56 +119,13 @@ def line_faults(root: Path, base: str, head: str = "HEAD") -> tuple[list[str], l
     return faults, report
 
 
-def needs_faults(needs: dict, jobs: list[str]) -> list[str]:
-    out = [f"job `{j}`: result is {needs[j].get('result')!r}, not 'success'" for j in jobs
-           if j in needs and needs[j].get("result") != "success"]
-    return out + [f"job `{j}` is not in `needs:` of ready, so it did not count" for j in jobs if j not in needs]
-
-
-def _sibling_runs(api, repo: str, sha: str, events: tuple[str, ...]) -> dict[str, dict]:
-    """The newest run of each other workflow of this commit, by its file."""
-    newest: dict[str, dict] = {}
-    for event in events:
-        data = api(f"repos/{repo}/actions/runs?head_sha={sha}&event={event}&per_page=100")
-        if data["total_count"] != len(data["workflow_runs"]):
-            raise Refused(f"{data['total_count']} runs of {sha[:9]}, {len(data['workflow_runs'])} read")
-        for run in data["workflow_runs"]:
-            path = run["path"].split("@")[0]
-            if path.startswith(".github/workflows/") and not path.endswith("/ci.yml") and run["id"] > newest.get(path, {}).get("id", 0):
-                newest[path] = run
-    return newest
-
-
-def sibling_faults(api, repo: str, sha: str, event: str, rows: list[tuple[str, str, str]], wait_s: float,
-                   sleep=time.sleep, clock=time.monotonic) -> tuple[list[str], list[str]]:
-    """(faults, what passed) of the other workflows of the commit. Each required one ran and passed; none is red."""
-    if event not in EVENTS:
-        return [f"event {event!r}: the other workflows of this commit can not be named"], []
-    required: dict[str, list[str]] = {}
-    for workflow, _, prefix in rows:
-        if workflow != "ci.yml":
-            required.setdefault(f".github/workflows/{workflow}", []).append(prefix)
-    end = clock() + wait_s
-    while True:
-        runs = _sibling_runs(api, repo, sha, EVENTS[event])
-        pending = [p for p, r in runs.items() if r["status"] != "completed"] + [p for p in required if p not in runs]
-        if not pending or clock() >= end:
-            break
-        sleep(20)
-    faults = [f"{p} did not run for this commit" for p in required if p not in runs]
-    passed = []
-    for path, run in sorted(runs.items()):
-        if run["status"] != "completed":
-            faults.append(f"{path} has not finished (run {run['id']}): re-run `Ready` when it has")
-        elif run["conclusion"] in green.RED or (path in required and run["conclusion"] != "success"):
-            faults.append(f"{path} is {run['conclusion']} (run {run['id']})")
-        elif path in required:
-            jobs = api(f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
-            good = [j["name"] for j in jobs if j.get("conclusion") == "success"]
-            gone = [p for p in required[path] if not any(n.startswith(p) for n in good)]
-            faults += [f"{path}: the job `{p}` did not run or did not pass" for p in gone]
-            passed += [] if gone else [f"{path} passed (run {run['id']})"]
-    return faults, passed
+def ready_faults(root: Path, env: dict[str, str], api, wait_s: float, sleep=time.sleep) -> tuple[list[str], list[str]]:
+    """(faults, what passed) of the commit that `ready` judges; a landing is all that HEAD adds to main, not its last push."""
+    event = env["GITHUB_EVENT_NAME"]
+    files = git(root, "diff", "--name-only", "--no-renames", "-z", base_of(root, env), "HEAD").split("\0") if event == "push" else []
+    started = started_by(CI.parent, [f for f in files if f]) if event == "push" else []
+    rows = green.required_jobs(green.MANIFEST, "ci.yml")
+    return sibling_faults(api, env["GITHUB_REPOSITORY"], env["HEAD_SHA"], event, rows, started, wait_s, sleep)
 
 
 def run_ready() -> int:
@@ -179,8 +136,7 @@ def run_ready() -> int:
     for job in jobs:
         if needs.get(job, {}).get("result") == "success":
             print(f"[PASS] job {job}")
-    rows = green.required_jobs(green.MANIFEST, "ci.yml")
-    more, passed = sibling_faults(green.gh_api, env["GITHUB_REPOSITORY"], env["HEAD_SHA"], env["GITHUB_EVENT_NAME"], rows, WAIT_S)
+    more, passed = ready_faults(ROOT, dict(env), green.gh_api, WAIT_S)
     for line in passed:
         print(f"[PASS] {line}")
     for fault in faults + more:
@@ -292,43 +248,47 @@ def line_cases(check) -> None:
         check("a commit that is not on top of main is red", _refused(lambda: base_of(repo, push)), "not on top of")
 
 
-def _fake_api(runs: list[dict], jobs_of: dict[int, list]):
-    def api(path: str):
-        if found := re.search(r"/actions/runs/(\d+)/jobs", path):
-            return {"jobs": jobs_of[int(found[1])]}
-        hit = [r for r in runs if f"event={r['event']}&" in path]
-        return {"total_count": len(hit), "workflow_runs": hit}
-    return api
+def two_push_cases(check) -> None:
+    """The real workflow files and real diffs: which workflows each push starts, and what `ready` says of the last commit."""
+    rows = green.required_jobs(green.MANIFEST, "ci.yml")
+    jobs = {n: [{"name": prefix, "conclusion": "success"} for _, _, prefix in rows] for n in range(200)}
+    with tempfile.TemporaryDirectory(prefix="landing-") as tmp:
+        repo = Path(tmp)
+        git(repo, "init", "-q", "-b", "main")
+        main = _commit(repo, {"src/parser/p.rs": "a\n", "README.md": "r\n"}, "the main tip")
+        git(repo, "update-ref", "refs/remotes/origin/main", main)
 
+        def pushed(before: str) -> list[dict]:
+            files = git(repo, "diff", "--name-only", before, "HEAD").splitlines()
+            return [_run(n, name) for n, name in enumerate(started_by(CI.parent, files), 1)]
 
-def _run(i: int, workflow: str, conclusion: str | None = "success", status: str = "completed", event: str = "push") -> dict:
-    return {"id": i, "path": f".github/workflows/{workflow}", "conclusion": conclusion, "status": status, "event": event}
+        def judge(runs: list[dict]) -> str:
+            env = {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": f"refs/heads/{LAND}", "GITHUB_REPOSITORY": "o/r", "HEAD_SHA": "a" * 40}
+            return "; ".join(ready_faults(repo, env, _fake_api(runs, jobs), 0, lambda s: None)[0])
 
+        def by_hand(conclusion: str = "success", branch: str = LAND) -> list[dict]:
+            return [_run(n, name, conclusion, event="workflow_dispatch", branch=branch)
+                    for n, name in ((101, "bench-gate.yml"), (102, "crypto-vectors.yml"))]
 
-def ready_cases(check) -> None:
-    jobs = ["one", "two"]
-    good = {j: {"result": "success"} for j in jobs}
-    check("every job a success is green", needs_faults(good, jobs), [])
-    for result in ("skipped", "failure", "cancelled"):
-        check(f"a {result} job is red", "; ".join(needs_faults(good | {"two": {"result": result}}, jobs)), f"'{result}'")
-    check("a job outside `needs:` is red", "; ".join(needs_faults({"one": good["one"]}, jobs)), "did not count")
-    rows = [("ci.yml", "one", "One"), ("docs-claims.yml", "docs", "Docs")]
-    ok = {1: [{"name": "Docs", "conclusion": "success"}]}
-
-    def judge(runs, jobs_of=ok, event="push", wait=0) -> str:
-        return "; ".join(sibling_faults(_fake_api(runs, jobs_of), "o/r", "a" * 40, event, rows, wait, sleep=lambda s: None)[0])
-
-    docs = _run(1, "docs-claims.yml")
-    check("the required workflow green is green", judge([docs, _run(2, "ci.yml", None, "in_progress")]), "")
-    check("a required workflow with no run is red", judge([]), "did not run")
-    check("a red required workflow is red", judge([_run(1, "docs-claims.yml", "failure")]), "is failure")
-    check("a skipped required workflow is red", judge([_run(1, "docs-claims.yml", "skipped")]), "is skipped")
-    check("a required job that was skipped is red", judge([docs], {1: [{"name": "Docs", "conclusion": "skipped"}]}), "did not run or did not pass")
-    check("a red workflow that is not required is red", judge([docs, _run(3, "bench-gate.yml", "failure")]), "bench-gate.yml is failure")
-    check("a run that has not finished is red", judge([docs, _run(3, "bench-gate.yml", None, "in_progress")]), "has not finished")
-    check("a newer red run of one workflow counts", judge([docs, _run(4, "docs-claims.yml", "failure")]), "is failure")
-    check("a pull request reads the pull request runs", judge([docs], event="pull_request"), "did not run")
-    check("an event with no runs to name is red", judge([docs], event="schedule"), "can not be named")
+        _commit(repo, {"README.md": "r2\n"}, "a text")
+        check("a landing of a text alone needs no bench run", judge(pushed(main)), "")
+        git(repo, "checkout", "-q", "--detach", main)
+        source = _commit(repo, {"src/parser/p.rs": "slow\n"}, "a source change")
+        check("a source change in one push is green when its gates are", judge(pushed(main)), "")
+        _commit(repo, {"README.md": "r2\n"}, "a text on top")
+        last = pushed(source)
+        for name in ("bench-gate.yml", "crypto-vectors.yml"):
+            check(f"a source change, then a push of a text: red without {name}", judge(last), f"{name} did not run")
+        check("the same landing with both gates run by hand is green", judge(last + by_hand()), "")
+        check("a red run by hand is red", judge(last + by_hand("failure")), "bench-gate.yml is failure")
+        check("a run by hand on another branch does not count", judge(last + by_hand(branch="x")), "bench-gate.yml did not run")
+        check("a run of a pull request does not count", judge(last + [_run(103, "bench-gate.yml", event="pull_request")]), "did not run")
+        lost = [r for r in last if not r["path"].endswith("docs-claims.yml")] + by_hand()
+        check("a run by hand does not stand for a workflow of the manifest",
+              judge(lost + [_run(104, "docs-claims.yml", event="workflow_dispatch")]), "docs-claims.yml did not run")
+        docs = [r | {"conclusion": "failure"} if r["path"].endswith("docs-claims.yml") else r for r in last]
+        check("a green run by hand does not hide a red run of a push",
+              judge(docs + by_hand() + [_run(104, "docs-claims.yml", event="workflow_dispatch")]), "docs-claims.yml is failure")
 
 
 def self_test() -> int:
@@ -341,6 +301,8 @@ def self_test() -> int:
 
     line_cases(check)
     ready_cases(check)
+    filter_cases(check)
+    two_push_cases(check)
     return 1 if bad else 0
 
 

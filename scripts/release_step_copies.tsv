@@ -25,6 +25,7 @@ condition	.github/workflows/bench-gate.yml: EVENT: ${{ github.event_name }}	benc
 condition	.github/workflows/bench-gate.yml: BEFORE: ${{ github.event.before }}	bench-gate.yml:e2e-gate:id: base	base of the pair by event; runs on the pull request and on land/next
 condition	.github/workflows/bench-gate.yml: REF: ${{ github.ref }}	bench-gate.yml:e2e-gate:id: base	land/next is paired against origin/main
 condition	.github/workflows/bench-gate.yml: if [ "${REF:-}" = refs/heads/land/next ]; then base="$(git merge-base HEAD origin/main)" || exit 4; fi	bench-gate.yml:e2e-gate:id: base	land/next is paired against origin/main
+condition	.github/workflows/bench-gate.yml: if [ "${REF:-}" = refs/heads/land/next ]; then base=""; else base="$INPUT_BASE"; fi  # a landing is judged against main, not an input	bench-gate.yml:e2e-gate:id: base	a run by hand on land/next is paired against origin/main too
 condition	.github/workflows/ci.yml: group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}	-	groups runs; it judges nothing
 condition	.github/workflows/ci.yml: cancel-in-progress: ${{ github.event_name == 'pull_request' }}	-	cancels an older run of one pull request; it judges nothing
 condition	.github/workflows/ci.yml: if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository	ci.yml:arch_mind:scripts/arch_gate.sh	skipped only for a pull request of a fork (no scanner there); it runs on land/next

@@ -306,7 +306,7 @@ jobs:
               fi
               ;;
             *)
-              base="$INPUT_BASE"
+              if [ "${REF:-}" = refs/heads/land/next ]; then base=""; else base="$INPUT_BASE"; fi  # a landing is judged against main, not an input
               if [ -z "$base" ]; then
                 base="$(git merge-base HEAD origin/main)" || { echo "::error::no merge-base with origin/main: no paired verdict is possible"; exit 4; }
                 # On main the merge-base is the tip itself: pair the tip with its parent.
