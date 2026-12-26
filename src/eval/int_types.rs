@@ -40,6 +40,7 @@ mod floats;
 pub(crate) mod generics;
 mod imported_sums;
 mod items;
+mod key_texts;
 mod keyed;
 mod literal_elements;
 mod lowering;

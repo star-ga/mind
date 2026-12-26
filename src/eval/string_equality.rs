@@ -106,7 +106,7 @@ use facts::Class;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use project::ProjectModules;
 pub(crate) use refusals::{refusal_code, refusal_help, refusal_message};
-pub(crate) use text_keys::text_key;
+pub(crate) use text_keys::{mark as mark_text_key, text_key};
 
 /// Whether `fields` are the ones of the std `String` record. A struct of the program that is
 /// named `String` and has other fields is that struct: not compared and not typed as a string.

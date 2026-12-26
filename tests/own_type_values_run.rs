@@ -67,4 +67,5 @@ rules!(
     sign_of_a_constant,
     sum_of_two_widths,
     operator_on_two_arrays,
+    key_by_its_type,
 );

@@ -9,7 +9,8 @@
 //! so this pass writes the cast there.
 
 use super::floats::whole_as_float;
-use super::ty::{Int, OPEN, Ty, element, generic, int_of, is_float, merge, round};
+use super::key_texts::key_of;
+use super::ty::{Int, OPEN, Ty, element, generic, int_of, is_float, merge, parts_of_ref, round};
 use super::variants::{self, Binding};
 use super::{Engine, Typer, above_i64};
 use crate::ast::{Node, StructLitField, TypeAnn};
@@ -215,13 +216,16 @@ impl Typer<'_> {
             }
             Node::SetLit { elements, .. } => {
                 for element in elements {
-                    self.at(element, part.as_ref());
+                    let ty = self.at(element, part.as_ref());
+                    self.text_key(element, &ty, part.as_ref());
                 }
                 Ty::No
             }
             Node::MapLit { entries, .. } => {
                 for (key, value) in entries {
-                    self.expr(key);
+                    let ty = self.expr(key);
+                    self.text_key(key, &ty, place);
+                let place = want.and_then(key_of);
                     self.at(value, part.as_ref());
                 }
                 Ty::No

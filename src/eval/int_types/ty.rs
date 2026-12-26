@@ -202,6 +202,21 @@ pub(super) fn through_ref(ty: Ty) -> Ty {
     int.unwrap_or(ty)
 }
 
+/// A borrow of an `Option`, a `Result` or a tuple is read as that value: its parts have the types
+/// of the parts.
+pub(super) fn parts_of_ref(ty: Ty) -> Ty {
+    let mut of = match &ty {
+        Ty::Is(of @ TypeAnn::Ref { .. }) => of,
+        _ => return ty,
+    };
+    while let TypeAnn::Ref { target, .. } = of {
+        of = target;
+    }
+    let target = Ty::Is(of.clone());
+    let parts = target.is_sum() || matches!(of, TypeAnn::Tuple { .. });
+    if parts { target } else { ty }
+}
+
 /// The type of an arithmetic result: an unsigned 64-bit operand wins, then the widest one, the left of two that are equally wide.
 pub(crate) fn arith(left: Ty, right: Ty) -> Ty {
     match (left, right) {

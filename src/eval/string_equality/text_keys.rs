@@ -62,7 +62,7 @@ pub(super) fn keys_mut(node: &mut Node) -> Vec<&mut Node> {
     }
 }
 
-pub(super) fn mark(key: &mut Node) {
+pub(crate) fn mark(key: &mut Node) {
     let span = key.span();
     let inner = std::mem::replace(key, Node::Lit(Literal::Int(0), span));
     *key = Node::Call {
