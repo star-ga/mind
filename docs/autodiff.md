@@ -93,7 +93,10 @@ hash. The gradient module holds the copies and no loop on that path.
 
 A loop is counted when all of this holds:
 
-- Its condition is `counter < bound`. `for i in a..b` and `a..=b` have this form.
+- Its condition is `counter < bound`. `for i in a..b` has this form, and so does
+  `a..=b` when the end is a literal with a successor (`a..end + 1`). An expression
+  end, or the largest value of the width, is `counter <= end` and stops before the
+  counter passes the end; that loop is not counted here.
 - The bound and the start of the counter are literals as written: a number, or a
   name that was given a number. A value that an operator computed, and the
   counter of an outer loop, are no literals; `n + 0` with a number `n` is a copy

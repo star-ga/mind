@@ -2579,11 +2579,7 @@ impl<'a> P<'a> {
         self.skip_ws_and_newlines();
         let end_expr = self.bound_expr()?;
         self.refuse_literal_bound(&end_expr)?;
-        let end_expr = if inclusive {
-            self.exclusive_end(end_expr)?
-        } else {
-            end_expr
-        };
+        let (end_expr, inclusive) = self.range_end(end_expr, inclusive)?;
         self.skip_ws_and_newlines();
         self.nest(|p| p.expect(b'{'))?;
         let body = self.parse_fn_body_stmts()?;
@@ -2597,6 +2593,7 @@ impl<'a> P<'a> {
             body,
             attrs,
             span,
+            inclusive,
         })
     }
 

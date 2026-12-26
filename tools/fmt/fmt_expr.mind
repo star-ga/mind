@@ -383,3 +383,18 @@ fn emit_arm(p: i64, id: i64, value: i64) -> i64 {
     }
     pr_put(p, ",\n")
 }
+
+// A range end: a literal `a..=b` is exclusive in the tree, slot g as written; else both hold it.
+pub fn emit_bounds(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let end: i64 = node_g(st, id);
+    if node_f(st, id) == 0 {
+        pr_put(p, "..");
+        return emit(p, node_c(st, id));
+    }
+    pr_put(p, "..=");
+    if node_c(st, id) - end == 0 {
+        return emit(p, end);
+    }
+    put_flat(p, pr_start(p, end), node_end(st, end))
+}

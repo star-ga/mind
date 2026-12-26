@@ -5,16 +5,16 @@ schema_version = 1
 name = "mindc_mind_front"
 source = "path:../../front"
 rev = ""
-tree_sha256 = "b16c3c64c58eacc8f9dea11ca88834e2c42c0dd2ca43f6689a14013fe4792147"
+tree_sha256 = "1a0eb7463714b78f6682ebb779ff55bbb066f6d2896409755c1d83da17e9a48e"
 
 [[dependencies]]
 name = "mindc_mind_lint"
 source = "path:../../lint"
 rev = ""
-tree_sha256 = "68861dda361b6aa6e962e23123536a97d5b7da4672eaff8d56ab57fce08a653c"
+tree_sha256 = "9592e98a614362351e8e1798ac759b6f1aaa741272e2d88e471f87c15c2c72d2"
 
 [[dependencies]]
 name = "mindc_mind_modules"
 source = "path:../../modules"
 rev = ""
-tree_sha256 = "e8beaf42853d8b949cbf15c9af28e314f52627b87f8730c0a1bc3940514fc6bc"
+tree_sha256 = "483c4f4ff39fa7b127c4e54cb9a3e62622ba8b94b3e80f4a44c6e36c6986d3d7"

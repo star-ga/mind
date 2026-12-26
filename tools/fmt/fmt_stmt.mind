@@ -311,15 +311,7 @@ fn emit_for(p: i64, id: i64, kind: i64) -> i64 {
     let mut body: i64 = node_c(st, id);
     if kind - nk_for() == 0 {
         body = node_d(st, id);
-        if node_f(st, id) == 1 {
-            // The tree holds the exclusive end, and slot g the end as written.
-            let end: i64 = node_g(st, id);
-            pr_put(p, "..=");
-            put_flat(p, pr_start(p, end), node_end(st, end))
-        } else {
-            pr_put(p, "..");
-            emit(p, node_c(st, id))
-        }
+        emit_bounds(p, id)
     }
     pr_put(p, " ");
     emit_block(p, body, node_end(st, id))

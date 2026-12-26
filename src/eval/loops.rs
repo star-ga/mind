@@ -172,14 +172,22 @@ fn int_bound(
 /// `for var in start..end { body }`: both bounds are evaluated once, before
 /// the first iteration; the loop value is the last completed iteration's.
 pub(super) fn run_range_for(
-    var: &str,
-    start: &Node,
-    end: &Node,
-    body: &[Node],
+    node: &Node,
     env: &mut Env,
     tensor_env: &TensorEnv,
     mode: ExecMode,
 ) -> Result<Value, EvalError> {
+    let Node::For {
+        var,
+        start,
+        end,
+        body,
+        inclusive,
+        ..
+    } = node
+    else {
+        return Err(EvalError::UnsupportedMsg("not a range loop".into()));
+    };
     let s = int_bound(start, "start", env, tensor_env, mode.clone())?;
     let e = int_bound(end, "end", env, tensor_env, mode.clone())?;
     // Bounds of type `u64` count unsigned; shifted by 2^63, they keep their order as `i64`.
@@ -190,7 +198,8 @@ pub(super) fn run_range_for(
     };
     with_loop_var(var, env, |env| {
         let mut result = Value::Int(0);
-        for i in (s ^ shift)..(e ^ shift) {
+        let (from, to) = (s ^ shift, e ^ shift);
+        for i in (from..to).chain((*inclusive && from <= to).then_some(to)) {
             env.insert(var.to_string(), Value::Int(i ^ shift));
             match iteration(body, env, tensor_env, mode.clone())? {
                 Flow::Next(value) => result = value,

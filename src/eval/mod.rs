@@ -648,24 +648,10 @@ pub fn eval_module_value_with_env_mode(
                 last = val;
                 module_globals::sync(current_eval_owner().as_deref(), &venv, &tensor_env);
             }
-            Node::For {
-                var,
-                start,
-                end,
-                body,
-                ..
-            } => {
+            Node::For { .. } => {
                 // Use the same threaded executor as function loops so nested
                 // mutations survive, then reflect integer results into `env`.
-                last = loops::run_range_for(
-                    var,
-                    start,
-                    end,
-                    body,
-                    &mut venv,
-                    &tensor_env,
-                    mode.clone(),
-                )?;
+                last = loops::run_range_for(item, &mut venv, &tensor_env, mode.clone())?;
                 for (k, v) in venv.iter() {
                     if let Value::Int(n) = v {
                         env.insert(k.clone(), *n);
@@ -992,13 +978,7 @@ fn exec_threaded_stmt(
         // `for v in start..end` / `for v in coll`: the loop gets its OWN scope
         // and each iteration is a block scope (`loops` module docs); the loop
         // VAR's shadowed binding is restored the moment the loop exits.
-        Node::For {
-            var,
-            start,
-            end,
-            body,
-            ..
-        } => loops::run_range_for(var, start, end, body, env, tensor_env, mode.clone()),
+        Node::For { .. } => loops::run_range_for(stmt, env, tensor_env, mode.clone()),
         Node::ForEach {
             var,
             collection,
@@ -1770,13 +1750,7 @@ pub(crate) fn eval_value_expr_mode(
              std.map runtime; the tree-walking eval fallback does not interpret it"
                 .into(),
         )),
-        Node::For {
-            var,
-            start,
-            end,
-            body,
-            ..
-        } => loops::run_range_for(var, start, end, body, &mut env.clone(), tensor_env, mode),
+        Node::For { .. } => loops::run_range_for(node, &mut env.clone(), tensor_env, mode),
         Node::Print { args, .. } => {
             let mut values = Vec::new();
             for arg in args {

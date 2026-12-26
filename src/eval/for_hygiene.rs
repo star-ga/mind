@@ -123,6 +123,43 @@ fn hidden_at_continue(node: &ast::Node, var: &str, hidden: bool) -> bool {
     }
 }
 
+/// The test and the step of the hidden counter. `a..=b` runs while `ctr <= end` and
+/// leaves at `end` before the step, so the counter never passes the largest value.
+#[cfg(feature = "std-surface")]
+pub(super) fn counter_step(
+    ctr: &str,
+    end: &str,
+    inclusive: bool,
+    span: ast::Span,
+) -> (ast::BinOp, ast::Node) {
+    use ast::{BinOp, Literal, Node};
+    let name = |name: &str| Box::new(Node::Lit(Literal::Ident(name.to_string()), span));
+    let binary = |op, right| Node::Binary {
+        op,
+        left: name(ctr),
+        right,
+        span,
+    };
+    let step = Node::Assign {
+        name: ctr.to_string(),
+        value: Box::new(binary(
+            BinOp::Add,
+            Box::new(Node::Lit(Literal::Int(1), span)),
+        )),
+        span,
+    };
+    if !inclusive {
+        return (BinOp::Lt, step);
+    }
+    let leave = Node::If {
+        cond: Box::new(binary(BinOp::Eq, name(end))),
+        then_branch: vec![Node::Break { span }],
+        else_branch: Some(vec![step]),
+        span,
+    };
+    (BinOp::Le, leave)
+}
+
 #[cfg(all(test, feature = "std-surface"))]
 #[path = "for_hygiene_tests.rs"]
 mod tests;

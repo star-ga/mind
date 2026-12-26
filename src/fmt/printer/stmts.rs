@@ -214,13 +214,16 @@ pub(super) fn emit_if(
     }
 }
 
-/// Print `for v in a..b`, or `a..=b`: the tree holds the exclusive end of that form.
-pub(super) fn emit_range(p: &mut Printer, start: &Node, end: &Node) {
+/// Print `for v in a..b`, or `a..=b`: of a literal the tree holds the exclusive end.
+pub(super) fn emit_range(p: &mut Printer, start: &Node, end: &Node, inclusive: bool) {
     emit(p, start);
     let bound = end.span();
     if p.text(start.span_end(), bound.start()).ends_with("..=") {
         p.push("..=");
-        p.push_flat(bound.start(), bound.end());
+        match inclusive {
+            true => emit(p, end),
+            false => p.push_flat(bound.start(), bound.end()),
+        }
     } else {
         p.push("..");
         emit(p, end);

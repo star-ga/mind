@@ -127,8 +127,9 @@ pub fn parse_if(st: i64, chained: i64) -> i64 {
     node_more(st, whole, other, chained, 0, 0)
 }
 
-// The end of `a..=b` as the end of `a..c`: an integer literal, also with a sign. A literal
+// The end of `a..=b` as the end of `a..c`, for an integer literal, also with a sign. A literal
 // above 2^63 - 1 is kept as its bits: only the one kept as -1 wraps, and under `-` only -2^63 fits.
+// Each other end, and the largest value of a width, comes back as it is: the loop counts it.
 fn exclusive_end(st: i64, end: i64) -> i64 {
     let k: i64 = node_kind(st, end);
     let mut value: i64 = 0;
@@ -150,11 +151,13 @@ fn exclusive_end(st: i64, end: i64) -> i64 {
             // Of the negative words only the one of 2^63 has an i64 with a minus.
             if node_a(st, n) >= 0 || node_a(st, n) == 0 - 9223372036854775807 - 1 {
                 good = 1;
+            } else {
+                return st_fail(st, "an inclusive range ends in a number of no integer type");
             }
         }
     }
     if good == 0 {
-        return st_fail(st, "inclusive range `a..=b` needs an integer literal end here; write `a..b + 1` for another end (`b + 1` is the same loop unless b is the largest value)");
+        return end;
     }
     let next: i64 = value + 1;
     let start: i64 = node_start(st, end);

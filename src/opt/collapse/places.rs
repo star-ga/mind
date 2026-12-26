@@ -62,6 +62,7 @@ pub(super) fn empty_loop(sp: Span) -> Node {
         body: Vec::new(),
         attrs: Vec::new(),
         span: sp,
+        inclusive: false,
     }
 }
 

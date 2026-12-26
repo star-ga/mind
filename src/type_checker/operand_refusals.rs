@@ -5,7 +5,10 @@
 //! float in a bit or truth operator, an integer struct field mixed with a float,
 //! an index into a number, and a tensor literal with another number of elements than its shape.
 
-use super::{AggShape, ClassCtx, Pretty, ScalarClass, confident_scalar_class, diag_from_span};
+use super::{
+    AggShape, CALL_ARITY_CODE, ClassCtx, Pretty, ScalarClass, confident_scalar_class,
+    diag_from_span,
+};
 use crate::ast::{Literal, Node, TypeAnn};
 
 /// What each `E2001` refusal of this file says, so that `mindc test` can keep it.
@@ -242,5 +245,30 @@ fn warn_over(
         let mut warning = diag_from_span(src, file, message, span, code);
         warning.severity = crate::diagnostics::Severity::Warning;
         errs.push(warning);
+    }
+}
+
+/// A bound of a counting loop is an integer. No back end builds a float one.
+pub(super) fn range_bounds(
+    node: &Node,
+    ctx: &ClassCtx,
+    src: &str,
+    file: Option<&str>,
+    errs: &mut Vec<Pretty>,
+) {
+    let Node::For { start, end, .. } = node else {
+        return;
+    };
+    for bound in [start, end] {
+        if confident_scalar_class(bound, ctx) == Some(ScalarClass::Float) {
+            let message = "a bound of a range is a float, not an integer; write it `as i64`";
+            errs.push(diag_from_span(
+                src,
+                file,
+                message.to_string(),
+                bound.span(),
+                CALL_ARITY_CODE,
+            ));
+        }
     }
 }
