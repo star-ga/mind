@@ -82,7 +82,7 @@ pub(super) fn collect_targets(
     let runs = [module.items.as_slice()];
     let (targets, methods, mut refused, decls) = fixpoint(decls, ordinals, &runs);
     let numbers = decls.pattern_numbers.take();
-    by_declaration::add_refused(decls, ordinals, &runs, &mut refused);
+    by_declaration::add_refused(decls, ordinals, module, &mut refused);
     (targets, methods, refused, numbers)
 }
 

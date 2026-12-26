@@ -52,12 +52,14 @@ pub(in crate::build::native_bridge) fn refuse_checked(
 }
 
 /// Refuse a program that the lane takes and that has one of the type errors `found`: the check and
-/// the MLIR build refuse it too.
+/// the MLIR build refuse it too. The parameters of the entry have a key of their own.
 pub(in crate::build::native_bridge) fn refuse_types(
     found: Vec<Diagnostic>,
+    ast: &Module,
     text: &str,
     path: &str,
 ) -> Result<(), String> {
+    super::refuse_entry_main_with_params(ast, path)?;
     let types: Vec<_> = found.into_iter().filter(|d| d.code == TYPE_CODE).collect();
     if types.is_empty() {
         return Ok(());

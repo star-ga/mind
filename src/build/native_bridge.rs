@@ -730,5 +730,5 @@ fn admit_merged_program(
         &terminal,
     )
     .map_err(|r| format!("{} ({})", r.detail, r.kind))?;
-    admission::refuse_types(types, text, path).map(|()| (ast, omit_seed))
+    admission::refuse_types(types, &ast, text, path).map(|()| (ast, omit_seed))
 }

@@ -15,32 +15,32 @@ use std::collections::BTreeSet;
 use super::super::facts::{Decls, Env};
 use super::super::{Ordinals, Refused, RefusedKind, borders};
 use super::Walk;
-use crate::ast::{Literal, Node};
+use crate::ast::{Literal, Module, Node, Span};
 use crate::type_checker::nerve_walk;
 
-/// Add to `refused` what `runs`, the statements of the module of `decls`, are refused for by their
-/// declarations.
+/// Add to `refused` what `module`, the module of `decls`, is refused for by its declarations.
 pub(super) fn add_refused(
     mut decls: Decls,
     ordinals: &Ordinals,
-    runs: &[&[Node]],
+    module: &Module,
     refused: &mut Vec<Refused>,
 ) {
-    unknown_types(&decls, runs, refused);
+    unknown_types(&decls, module, refused);
     if !decls.contradicted.forget_stores() {
         return;
     }
     let at = |found: &Refused| (found.span.start(), found.span.end());
     let told: BTreeSet<_> = refused.iter().filter(|r| !r.warns()).map(at).collect();
-    let walk = Walk::run(decls, ordinals, runs);
+    let walk = Walk::run(decls, ordinals, &[module.items.as_slice()]);
     let new = walk.refused.into_iter();
     refused.extend(new.filter(|r| !r.warns() && !r.kind.is_print() && !told.contains(&at(r))));
 }
 
-/// Refuse each type name of a parameter or a result in `runs` that nothing declares. A type
+/// Refuse each type name of a parameter or a result in `module` that nothing declares. A type
 /// parameter is a type in its own function only.
-fn unknown_types(decls: &Decls, runs: &[&[Node]], refused: &mut Vec<Refused>) {
-    for item in runs.iter().flat_map(|run| run.iter()) {
+fn unknown_types(decls: &Decls, module: &Module, refused: &mut Vec<Refused>) {
+    let mut found: Vec<(Span, String)> = Vec::new();
+    for item in &module.items {
         let (mut params, mut places) = (BTreeSet::new(), Vec::new());
         nerve_walk::walk(item, &mut |node| {
             if let Node::FnDef(fd, span) = node {
@@ -53,10 +53,24 @@ fn unknown_types(decls: &Decls, runs: &[&[Node]], refused: &mut Vec<Refused>) {
             let mut names = Vec::new();
             decls.unknown_names(ty, &mut names);
             names.retain(|name| !params.contains(name.as_str()));
-            let found = |name| borders::refused(RefusedKind::UnknownType, span, name);
-            refused.extend(names.into_iter().map(found));
+            found.extend(names.into_iter().map(|name| (span, name)));
         }
     }
+    if found.is_empty() {
+        return;
+    }
+    // A route that writes only the trace has not read the modules of std that `module` imports.
+    let std = crate::project::stdlib::parsed_stdlib_modules_for([module]);
+    let declared = std.iter().flat_map(|(_, module)| &module.items);
+    let of_std: BTreeSet<_> = declared
+        .filter_map(|item| match item {
+            Node::StructDef { name, .. } | Node::EnumDef { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    found.retain(|(_, name)| !of_std.contains(name.as_str()));
+    let unknown = |(span, name)| borders::refused(RefusedKind::UnknownType, span, name);
+    refused.extend(found.into_iter().map(unknown));
 }
 
 /// Whether `name` is a local number without a written type.

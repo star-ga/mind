@@ -176,6 +176,15 @@ pub(crate) fn refusal_message(refused: &Refused) -> String {
             return format!("expected {name}");
         }
         RefusedKind::UnknownType => {
+            let parts = match refused.what.as_str() {
+                "array" | "set" | "Option" => Some("i64"),
+                "map" | "Result" => Some("i64, i64"),
+                _ => None,
+            };
+            if let Some(parts) = parts {
+                let name = &refused.what;
+                return format!("`{name}` is no type without its parts: write `{name}<{parts}>`");
+            }
             return format!(
                 "unknown type `{0}`: declare it (`struct {0} {{ .. }}`, `enum {0} {{ .. }}` or \
                  `type {0} = i64;`), or import the module that declares it",

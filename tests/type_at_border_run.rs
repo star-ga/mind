@@ -17,6 +17,8 @@
 mod common;
 
 use common::project_parity::{assert_both, assert_build, assert_wrong_program, check};
+use common::{require_mindc, scratch_dir};
+use std::process::Command;
 
 /// Two records with the same fields: the layout says nothing about the name.
 const DECLS: &str = "struct Grant { a: i64, b: i64 }\nstruct Other { a: i64, b: i64 }\n\
@@ -254,6 +256,21 @@ fn a_type_name_that_nothing_declares_is_refused() {
     let generic =
         "fn f<T>(x: T, all: array<T>) -> i64 { return 1; }\nfn score() -> i64 { return 1; }\n";
     assert_both("border_type_parameter", generic, &[], 1);
+    // Each program sees the list and the map of std, and the types of a module of std that it
+    // imports, also where only the trace is written.
+    let ambient = "import std.rational;\nfn f(v: Vec, m: Map, r: Rat, n: BigInt) -> i64 { return 1; }\n\
+        fn main() -> i64 { return 1; }\n";
+    let dir = scratch_dir("type_at_border_ambient");
+    std::fs::write(dir.join("main.mind"), ambient).expect("a program");
+    for args in [
+        &["check", "--no-fmt", "main.mind"][..],
+        &["main.mind", "--emit-mic3", "m"],
+    ] {
+        let mut run = Command::new(require_mindc());
+        let out = run.args(args).current_dir(&dir).output().expect("a run");
+        let log = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{args:?}\n{log}");
+    }
     // A type parameter is a type in its own function only, and `Nothing<i64>` is no type either.
     for (name, function) in [
         ("other_function", "fn g(x: T) -> i64 { return 1; }"),
@@ -262,6 +279,7 @@ fn a_type_name_that_nothing_declares_is_refused() {
             "fn g(x: Nothing<i64>) -> i64 { return 1; }",
         ),
         ("part", "fn g(x: Option<Nothing>) -> i64 { return 1; }"),
+        ("no_part", "fn g(x: Option) -> i64 { return 1; }"),
     ] {
         let program = format!("{function}\n{generic}");
         assert_wrong_program(&format!("border_unknown_{name}"), &program, &[], "E2002");

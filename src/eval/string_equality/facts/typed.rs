@@ -180,9 +180,9 @@ impl Decls {
     }
 
     /// A number type of a tensor, a name with a module path, and a name that two structs have, are
-    /// refused elsewhere.
+    /// refused elsewhere. Each program sees `Vec` and `Map`, also where no module of std is read.
     fn is_unknown_name(&self, name: &str) -> bool {
-        let known = matches!(name, "Self" | "unit")
+        let known = matches!(name, "Self" | "unit" | "Vec" | "Map")
             || name.starts_with("bytes")
             || name.contains('.')
             || self.structs.contains_key(name)

@@ -162,6 +162,10 @@ fn a_main_with_another_result_or_parameter_is_refused() {
             );
             assert!(!out.status.success(), "{name}: {args:?}\n{log}");
             assert!(!log.contains("panicked"), "{name}: {args:?}\n{log}");
+            // Its lane takes this one, so the type error is the one reason there.
+            if name == "text" && args[2..].first() == Some(&"native") {
+                assert!(log.contains("(native.type_mismatch)"), "{log}");
+            }
             // The native build names a form outside of its lane first.
             if args[2..].first() != Some(&"native") {
                 assert!(log.contains("E2001"), "{name}: {args:?}\n{log}");
