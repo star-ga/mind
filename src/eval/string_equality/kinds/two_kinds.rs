@@ -101,12 +101,15 @@ pub(in super::super) fn is_integer(fact: &Fact) -> bool {
     fact.is_number() && !is_no_integer(fact)
 }
 
+/// Why a value with the second fact does not fit where the first one is declared.
+type Misfit<'a> = dyn Fn(&Fact, &Fact) -> Option<(String, bool)> + 'a;
+
 /// The first part of a tuple with `facts` that does not fit where `declared` is declared: `part`
 /// finds a value of another type, and here is a float where an integer stands, or the reverse.
 pub(in super::super) fn in_tuple(
     declared: &[Fact],
     facts: &[Fact],
-    part: &dyn Fn(&Fact, &Fact) -> Option<(String, bool)>,
+    part: &Misfit,
 ) -> Option<(String, bool)> {
     let float = |kind: Kind| kind == Kind::Float;
     let kinds = |a: &Fact, b: &Fact| {

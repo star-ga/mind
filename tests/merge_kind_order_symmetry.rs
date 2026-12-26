@@ -48,10 +48,12 @@ fn signed_sensitive_ops(mlir: &str) -> Vec<String> {
     found
 }
 
-fn assert_order_symmetric(ty: &str, other: &str, op: &str, stem: &str) {
-    // BOTH arms are typed PARAMETERS, never a literal.
+/// `arm` is the value of the arm beside the one of type `ty`: the parameter `a`, or a literal.
+fn assert_order_symmetric(ty: &str, (other, arm): (&str, &str), op: &str, stem: &str) {
+    // The two arms have one MLIR type and two kinds. An `i64` beside a `u64` is refused at check, so
+    // the `u64` stands beside an untyped literal, which lowers to an `i64`.
     //
-    // The u32 case originally paired `x: u32` against an untyped literal `1`. u32 lowers
+    // For u32 both arms are typed PARAMETERS, never a literal. That case originally paired `x: u32` against an untyped literal `1`. u32 lowers
     // to MLIR "i32" and the literal to "i64", so the arms had DIFFERENT MLIR types, the
     // same-type fast path never fired, and the join under test was never reached: the
     // assertion held identically on a fixed and a broken compiler. Pairing i32 against
@@ -61,10 +63,10 @@ fn assert_order_symmetric(ty: &str, other: &str, op: &str, stem: &str) {
     // Measured under the reverted arm-pick: i32-then -> shrsi, u32-then -> shrui. Under
     // absorption: both shrui.
     let a_then = format!(
-        "pub fn f(c: i64, a: {other}, b: {ty}) -> i64 {{\n    return ((if c == 1 {{ a }} else {{ b }}) {op}) as i64;\n}}\n"
+        "pub fn f(c: i64, a: {other}, b: {ty}) -> i64 {{\n    return ((if c == 1 {{ {arm} }} else {{ b }}) {op}) as i64;\n}}\n"
     );
     let b_then = format!(
-        "pub fn f(c: i64, a: {other}, b: {ty}) -> i64 {{\n    return ((if c == 1 {{ b }} else {{ a }}) {op}) as i64;\n}}\n"
+        "pub fn f(c: i64, a: {other}, b: {ty}) -> i64 {{\n    return ((if c == 1 {{ b }} else {{ {arm} }}) {op}) as i64;\n}}\n"
     );
     let a = signed_sensitive_ops(&emit_mlir(&a_then, &format!("{stem}_a")));
     let b = signed_sensitive_ops(&emit_mlir(&b_then, &format!("{stem}_b")));
@@ -82,15 +84,15 @@ fn assert_order_symmetric(ty: &str, other: &str, op: &str, stem: &str) {
 
 #[test]
 fn u64_merge_is_order_independent_shift() {
-    assert_order_symmetric("u64", "i64", ">> 63", "u64_shr");
+    assert_order_symmetric("u64", ("i64", "9"), ">> 63", "u64_shr");
 }
 
 #[test]
 fn u64_merge_is_order_independent_div() {
-    assert_order_symmetric("u64", "i64", "/ 2", "u64_div");
+    assert_order_symmetric("u64", ("i64", "9"), "/ 2", "u64_div");
 }
 
 #[test]
 fn u32_merge_is_order_independent_shift() {
-    assert_order_symmetric("u32", "i32", ">> 3", "u32_shr");
+    assert_order_symmetric("u32", ("i32", "a"), ">> 3", "u32_shr");
 }
