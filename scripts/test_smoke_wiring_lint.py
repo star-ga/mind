@@ -687,8 +687,8 @@ def freshness_enforced(env: "dict[str, str] | os._Environ[str]" = os.environ) ->
 
     ANATOMY.md is regenerated on main only, so a PR branch carries whatever copy
     it forked from and is stale by design; comparing it with the PR's tracked
-    tree would fail every PR that adds a file. Freshness is enforced where the
-    file is published. The two variables are the ones GitHub Actions sets; a run
+    tree would fail every PR that adds a file. So a PR run shows no check `Ready`
+    (rule R15): freshness is judged on land/next, before main. The two variables are the ones GitHub Actions sets; a run
     outside CI (neither set) does not enforce it either."""
     return (env.get("GITHUB_EVENT_NAME") == "push"
             and env.get("GITHUB_REF") in ("refs/heads/main", "refs/heads/land/next"))
@@ -696,7 +696,7 @@ def freshness_enforced(env: "dict[str, str] | os._Environ[str]" = os.environ) ->
 
 def case_freshness_scope_is_main_and_land_next() -> None:
     """The selector itself, with a positive and negative leg each, so the
-    main-only assertions in the next case cannot be switched off (or on) by a
+    assertions in the next case cannot be switched off (or on) by a
     drifted condition without this going red."""
     for env, want, label in (
         ({"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/land/next"}, True, "push to land/next, before main"),
@@ -720,13 +720,13 @@ def case_committed_anatomy_matches_the_tracked_tree() -> None:
     """The committed index must describe THIS tree: every path it lists is
     tracked, and tracked top-level files are not missing from it.
 
-    MAIN-ONLY (see freshness_enforced): every assertion below -- the index lists
+    MAIN AND LAND/NEXT ONLY (see freshness_enforced): every assertion below -- the index lists
     something, every listed file is tracked, and the two tracked files the stale
-    index once dropped are listed -- runs on a push to main and nowhere else. The
+    index once dropped are listed -- runs on those two pushes and nowhere else. The
     no-attribution scan of the same file (case_committed_anatomy_names_no_model)
     and every scope case run on every event."""
     if not freshness_enforced():
-        print("[SCOPE] ANATOMY.md freshness is enforced on push to main only "
+        print("[SCOPE] ANATOMY.md freshness is enforced on push to main and land/next only "
               f"(event={os.environ.get('GITHUB_EVENT_NAME', '')!r} "
               f"ref={os.environ.get('GITHUB_REF', '')!r}); not asserted in this run")
         return

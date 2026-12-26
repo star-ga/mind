@@ -129,7 +129,7 @@ jobs:
         # re-checks the committed ANATOMY.md against the TRACKED tree, which is
         # what catches an index regenerated in the wrong checkout. That freshness
         # re-check lives in scripts/test_smoke_wiring_lint.py --anatomy (run by this same step) and
-        # runs on a push to main only (it reads GITHUB_EVENT_NAME and
+        # runs on a push to main or land/next only (it reads GITHUB_EVENT_NAME and
         # GITHUB_REF): ANATOMY.md is regenerated on main only, so a PR branch holds
         # a stale copy by design. On pull_request the no-attribution scan of
         # ANATOMY.md and every scope case still run.

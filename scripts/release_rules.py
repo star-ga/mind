@@ -5,6 +5,8 @@
   R13       each step of release.yml, and each condition of a workflow or a gate script on a tag, main, a ref or an
             event, has a row in scripts/release_step_copies.tsv: the copy that runs before the landing, or why there is none.
   R14       one build: release.yml builds nothing and publishes the files of the tested run, equal to its hash list.
+  R15       job `ready` of ci.yml judges every job, and only a push to land/next shows its check name `Ready`: a run of a
+            pull request or by hand judges another base and no ANATOMY.md, so it is no proof for a landing on main.
 
 `write-hashes DIR FILE` writes the hash list of the release files (job `hashes` of release-build.yml).
 `conditions` prints the rows that R13 asks for. `self-test` plants one fault for each rule.
@@ -21,7 +23,7 @@ import tempfile
 from pathlib import Path
 
 from check_workflow_hardening import steps
-from workflow_scan import blocks, release_archives, release_path, workflow_jobs
+from workflow_scan import blocks, job_display_name, release_archives, release_path, scalar_list, workflow_jobs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples" / "mindc_mind"))
 from _selfhost_sources import start_child  # noqa: E402  the one process start of the harness
@@ -31,7 +33,13 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 COPIES = "scripts/release_step_copies.tsv"
 BUILD_USES = "uses: ./.github/workflows/release-build.yml"
+CI = ROOT / ".github" / "workflows" / "ci.yml"
 TESTED_RUN = "run-id: ${{ needs.gate.outputs.run }}"
+RUN_LINE = "run: python3 scripts/run_gate.py scripts/landing_rules.py ready"
+CHECK = "Ready"  # the name that the rule set of main requires
+NAME_LINE = (f"name: {CHECK}${{{{ (github.event_name != 'push' || github.ref != 'refs/heads/land/next') "
+             "&& ' (not a landing)' || '' }}")
+NEEDS_LINE = "NEEDS: ${{ toJSON(needs) }}"
 HASHES = "--hashes hashes/release-sha256.tsv"
 CONDITION_RE = re.compile(r"refs/heads/|refs/tags|github\.ref\b|github\.ref_name|github\.event_name|github\.event\.before")
 MAIN_ONLY_RE = re.compile(r"^branches:(?=.*\bmain\b)(?!.*land/next)")
@@ -141,6 +149,37 @@ def one_build_faults(root: Path) -> list[str]:
     return faults
 
 
+def ready_wiring_faults(ci: Path) -> list[str]:
+    """What the file ci.yml must hold so that `ready` judges every job, on the commit that main gets."""
+    text = ci.read_text(encoding="utf-8")
+    jobs = workflow_jobs(ci)
+    if "ready" not in jobs:
+        return ["ci.yml has no job `ready`"]
+    keys = blocks(jobs["ready"], 4)
+    lines = [ln.strip() for ln in jobs["ready"].splitlines()]
+    faults = []
+    others = sorted(j for j in jobs if j != "ready")
+    if (have := sorted(scalar_list(keys.get("needs", "")))) != others:
+        faults.append(f"`needs:` of ready lacks {sorted(set(others) - set(have))} and names {sorted(set(have) - set(others))}")
+    if keys.get("if", "").split("#")[0].strip() != "${{ always() }}":
+        faults.append("job ready must have `if: ${{ always() }}`, or a red job before it skips it")
+    faults += [f"job ready has no line `{want}`" for want in (RUN_LINE, NEEDS_LINE) if want not in lines]
+    if keys.get("name", "").strip() != NAME_LINE.removeprefix("name: "):
+        faults.append(f"only a push to land/next may show the check `{CHECK}`: job ready must have the line `{NAME_LINE}`")
+    faults += [f"job `{j}` of {path.name} shows a check `{CHECK}` too" for path in sorted(ci.parent.glob("*.y*ml"))
+               for j, body in workflow_jobs(path).items() if (path, j) != (ci, "ready") and (job_display_name(body) or j).startswith(CHECK)]
+    faults += ["a step of job ready has `if` or `continue-on-error`: it could judge nothing and pass" for step in steps(jobs["ready"])
+               if re.search(r"^\s+(?:- )?(?:if|continue-on-error):", step, re.M)]
+    faults += [f"job `{j}` has `continue-on-error`: a red job would read as a success" for j, body in jobs.items()
+               if re.search(r"^    continue-on-error:", body, re.M)]
+    on = blocks(blocks(text, 0).get("on", ""), 2)
+    if "land/next" not in on.get("push", "") or "pull_request" not in on:
+        faults.append("ci.yml must run on a push to land/next and on a pull request")
+    faults += [f"ci.yml filters `{event}` by paths: a commit with no run has no required check"
+               for event in ("push", "pull_request") if re.search(r"^\s+paths(-ignore)?:", on.get(event, ""), re.M)]
+    return faults
+
+
 def _names(archives: list[str]) -> list[str]:
     return [name + suffix for name in archives for suffix in ("", ".sha256")]
 
@@ -221,6 +260,45 @@ def rule_cases(check, tmp: Path) -> None:
         check(f"planted, {name}: red", "; ".join(one_build_faults(_planted(tmp, path, old, new))), want)
 
 
+def _shown_name(event: str, ref: str) -> str:
+    """The check name that job `ready` of the real ci.yml has in a run; `&&` and `||` of its one expression are those of Python."""
+    literal, _, rest = (job_display_name(workflow_jobs(CI)["ready"]) or "").partition("${{")
+    code = rest.removesuffix("}}").replace("&&", "and").replace("||", "or")
+    values = {"github.event_name": repr(event), "github.ref": repr(ref)}
+    return literal + (eval(re.sub(r"github\.\w+", lambda m: values[m[0]], code.strip()), {"__builtins__": {}}) if rest else "")
+
+
+def name_cases(check, _tmp: Path) -> None:
+    from test_smoke_wiring_lint import freshness_enforced
+    land = "refs/heads/land/next"
+    for event, ref, want in (("push", land, True), ("pull_request", "refs/pull/2/merge", False), ("pull_request", land, False),
+                             ("workflow_dispatch", land, False), ("workflow_dispatch", "refs/heads/x", False), ("push", "refs/heads/x", False)):
+        shown = _shown_name(event, ref)
+        check(f"{event} of {ref} shows {'' if want else 'not '}the required check: {shown!r}", shown == CHECK, want)
+        if shown == CHECK:
+            check("a run that shows it judges ANATOMY.md too", freshness_enforced({"GITHUB_EVENT_NAME": event, "GITHUB_REF": ref}), True)
+
+
+def wiring_cases(check, _tmp: Path) -> None:
+    text = CI.read_text(encoding="utf-8")
+    check("the real ci.yml is wired", ready_wiring_faults(CI), [])
+    plants = (("a job outside needs", "needs: [prior_run, ", "needs: [", "lacks ['prior_run']"),
+              ("ready without always()", "    if: ${{ always() }}\n    runs-on", "    runs-on", "always()"),
+              ("the script call lost", RUN_LINE, "run: echo ok", "no line"),
+              ("a job that may fail", "  format:\n", "  format:\n    continue-on-error: true\n", "continue-on-error"),
+              ("the check name in every run", NAME_LINE, f"name: {CHECK}", "only a push to land/next"),
+              ("the check name on another job", "    name: Format Check\n", f"    name: {CHECK}\n", "job `format` of ci.yml shows"),
+              ("the step of ready behind a condition", RUN_LINE, f"if: false\n        {RUN_LINE}", "a step of job ready"),
+              ("no run on land/next", "branches: [ land/next ]", "branches: [ main ]", "push to land/next"),
+              ("a paths filter", "  pull_request:\n", "  pull_request:\n    paths-ignore:\n      - 'docs/**'\n", "by paths"))
+    for name, old, new, want in plants:
+        assert old in text, old
+        with tempfile.TemporaryDirectory() as tmp:
+            planted = Path(tmp) / "ci.yml"
+            planted.write_text(text.replace(old, new, 1), encoding="utf-8")
+            check(f"planted, {name}: red", "; ".join(ready_wiring_faults(planted)), want)
+
+
 def hash_cases(check, tmp: Path) -> None:
     archives = release_archives(ROOT)
     folder, manifest = tmp / "files", tmp / "hashes.tsv"
@@ -288,7 +366,7 @@ def self_test() -> int:
         bad.extend([] if held else [name])
 
     with tempfile.TemporaryDirectory(prefix="release-rules-") as tmp:
-        for cases in (rule_cases, hash_cases, release_form_cases):
+        for cases in (rule_cases, name_cases, wiring_cases, hash_cases, release_form_cases):
             cases(check, Path(tmp))
     return 1 if bad else 0
 

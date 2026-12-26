@@ -81,7 +81,7 @@ WHAT IS CHECKED
       has a copy before the landing or a reason (scripts/release_rules.py).
   R14 release.yml builds nothing: it publishes the files of the tested run of the
       tagged commit, equal to the hash list of that run (scripts/release_rules.py).
-  R15 Job `ready` of ci.yml needs every other job (scripts/landing_rules.py).
+  R15 Job `ready` of ci.yml needs every other job, only a landing shows `Ready` (scripts/release_rules.py).
 
 A second mode resolves dependency graphs and so needs cargo:
   --keystone-pqc-free  every feature selection (`--no-default-features`,
@@ -119,8 +119,7 @@ from gate_runner_wiring_lint import (  # noqa: E402
     split_segments,
     strip_shell_comment,
 )
-from landing_rules import ready_wiring_faults  # noqa: E402
-from release_rules import hash_faults, one_build_faults, release_candidate, step_copy_faults  # noqa: E402
+from release_rules import hash_faults, one_build_faults, ready_wiring_faults, release_candidate, step_copy_faults  # noqa: E402
 from workflow_scan import (  # noqa: E402
     CARGO_RE,
     LOCKFILE,

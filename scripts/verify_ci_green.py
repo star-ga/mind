@@ -20,8 +20,8 @@ when there is no such run at all.
 
 FAIL-CLOSED, INCLUDING ON ABSENCE
 ---------------------------------
-`ci.yml` carries `paths-ignore`, so some commits on `main` legitimately have no
-CI run.  "No run" is therefore a real and reachable state, and it is treated as
+`ci.yml` runs on `land/next`, not on a push to `main`, so a commit that went to
+`main` another way has no CI run.  "No run" is therefore a real and reachable state, and it is treated as
 a BLOCK, never as a pass: a commit CI never examined is exactly the commit a
 release must not be cut from.  The escape hatch is to run CI on that ref
 (workflow_dispatch) and wait for green — not to skip the check.
@@ -209,7 +209,7 @@ def pick_qualifying_run(runs: list[dict], repo: str, workflow: str, sha: str) ->
     if not runs:
         raise Blocked(
             f"no {workflow} run exists for commit {sha}. CI has never examined this "
-            "tree (ci.yml has paths-ignore, and no tags: trigger, so a tag push starts "
+            "tree (ci.yml runs on land/next and has no tags: trigger, so a tag push starts "
             "no CI run at all). Dispatch CI on this ref, wait for green, then release."
         )
     rejected: list[str] = []

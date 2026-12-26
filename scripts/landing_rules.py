@@ -5,8 +5,8 @@
               src is src/, build.rs and build_support/. A number of .github/rust-line-limit.tsv goes up only in a commit
               that changes that file alone, never above the count of the tag v0.10.8; the landing that holds that commit
               may grow up to it. Job docs-claims runs this (docs-claims.yml).
-  ready       The one required check of main (job `ready` of ci.yml): each job of the run passed, a skipped one is not
-              a pass, and each required workflow of the commit ran and passed.
+  ready       The one required check of main (job `ready` of ci.yml; only its run on land/next has the name `Ready`):
+              each job of the run passed, a skipped one is not a pass, and each required workflow of the commit ran and passed.
 
 `rust-lines [--base REV]`, `ready`, `self-test` (each rule is red on a planted change). A thing that can not be read is red.
 """
@@ -22,7 +22,8 @@ import time
 from pathlib import Path
 
 import verify_ci_green as green
-from workflow_scan import blocks, scalar_list, workflow_jobs
+from release_rules import ready_wiring_faults
+from workflow_scan import workflow_jobs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples" / "mindc_mind"))
 from _selfhost_sources import start_child  # noqa: E402  the one process start of the harness
@@ -35,8 +36,6 @@ LIMIT = ".github/rust-line-limit.tsv"
 CEILING_TAG = "v0.10.8"
 TREES = {"src": (":(glob)src/**/*.rs", "build.rs", ":(glob)build_support/**/*.rs"), "tests": (":(glob)tests/**/*.rs",)}
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-RUN_LINE = "run: python3 scripts/run_gate.py scripts/landing_rules.py ready"
-NEEDS_LINE = "NEEDS: ${{ toJSON(needs) }}"
 EVENTS = {"pull_request": ("pull_request",), "push": ("push",), "workflow_dispatch": ("push", "workflow_dispatch")}
 WAIT_S = 600  # for a sibling run that has not finished; under the 900 s of the gate runner
 
@@ -85,7 +84,7 @@ def base_of(root: Path, env: dict[str, str], explicit: str = "") -> str:
         return commit_of(root, explicit)
     event, ref = env.get("GITHUB_EVENT_NAME", ""), env.get("GITHUB_REF", "")
     if event == "pull_request":
-        commit_of(root, "HEAD^2")  # the checkout is the merge into main; its first parent is main
+        commit_of(root, "HEAD^2")  # the checkout is the merge into the base branch, which need not be main: rule R15
         return commit_of(root, "HEAD^1")
     if (event, ref) == ("push", "refs/heads/main"):
         return commit_of(root, env.get("BEFORE") or "no-before-of-this-push")
@@ -172,31 +171,6 @@ def sibling_faults(api, repo: str, sha: str, event: str, rows: list[tuple[str, s
     return faults, passed
 
 
-def ready_wiring_faults(ci: Path) -> list[str]:
-    """What the file ci.yml must hold so that `ready` judges every job, on the commit that main gets."""
-    text = ci.read_text(encoding="utf-8")
-    jobs = workflow_jobs(ci)
-    if "ready" not in jobs:
-        return ["ci.yml has no job `ready`"]
-    keys = blocks(jobs["ready"], 4)
-    lines = [ln.strip() for ln in jobs["ready"].splitlines()]
-    faults = []
-    others = sorted(j for j in jobs if j != "ready")
-    if (have := sorted(scalar_list(keys.get("needs", "")))) != others:
-        faults.append(f"`needs:` of ready lacks {sorted(set(others) - set(have))} and names {sorted(set(have) - set(others))}")
-    if keys.get("if", "").split("#")[0].strip() != "${{ always() }}":
-        faults.append("job ready must have `if: ${{ always() }}`, or a red job before it skips it")
-    faults += [f"job ready has no line `{want}`" for want in (RUN_LINE, NEEDS_LINE) if want not in lines]
-    faults += [f"job `{j}` has `continue-on-error`: a red job would read as a success" for j, body in jobs.items()
-               if re.search(r"^    continue-on-error:", body, re.M)]
-    on = blocks(blocks(text, 0).get("on", ""), 2)
-    if "land/next" not in on.get("push", "") or "pull_request" not in on:
-        faults.append("ci.yml must run on a push to land/next and on a pull request")
-    faults += [f"ci.yml filters `{event}` by paths: a commit with no run has no required check"
-               for event in ("push", "pull_request") if re.search(r"^\s+paths(-ignore)?:", on.get(event, ""), re.M)]
-    return faults
-
-
 def run_ready() -> int:
     env = os.environ
     jobs = [j for j in workflow_jobs(CI) if j != "ready"]
@@ -226,13 +200,15 @@ def run_rust_lines(argv: list[str]) -> int:
 
 # --- self-test: each rule green on a control and red on a planted change ---
 
+IDENT = ("-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null")
+
+
 def _commit(repo: Path, files: dict[str, str], message: str) -> str:
     for rel, text in files.items():
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         (repo / rel).write_text(text, encoding="utf-8")
     git(repo, "add", "-A")
-    git(repo, "-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "commit.gpgsign=false",
-        "-c", "core.hooksPath=/dev/null", "commit", "-q", "--allow-empty", "-m", message)
+    git(repo, *IDENT, "commit", "-q", "--allow-empty", "-m", message)
     return commit_of(repo, "HEAD")
 
 
@@ -291,6 +267,26 @@ def line_cases(check) -> None:
               _refused(lambda: base_of(repo, {**push, "GITHUB_REF": "refs/heads/main", "BEFORE": "0" * 40})), "git rev-parse")
         check("a pull request run without the merge commit is red",
               _refused(lambda: base_of(repo, {"GITHUB_EVENT_NAME": "pull_request"})), "HEAD^2")
+
+        def pull(base: str, tip: str) -> str:
+            """The faults of the checkout of a pull request: a merge commit of the tip into the base branch."""
+            git(repo, "checkout", "-q", "--detach", base)
+            git(repo, *IDENT, "merge", "-q", "--no-ff", "-m", "merge", tip)
+            return "; ".join(line_faults(repo, base_of(repo, {"GITHUB_EVENT_NAME": "pull_request"}))[0])
+
+        def fork(start: str, files: dict[str, str]) -> str:
+            git(repo, "checkout", "-q", "--detach", start)
+            return _commit(repo, files, "of a branch")
+
+        # Both branches start at the tag; main has one line of src less since then.
+        check("a pull request into main that grows by a line is red", pull(small, fork(tagged, {"src/n.rs": "n\n"})), "src has 1 more")
+        check("a pull request into main with equal lines is green", pull(small, fork(tagged, {"src/n.rs": "n\n", "build.rs": ""})), "")
+        first = fork(small, grow)
+        second = fork(first, {"README": "s\n"})
+        check("control: a pull request into another branch is judged against that branch", pull(first, second), "")
+        git(repo, "checkout", "-q", "--detach", second)
+        check("the head of that pull request is red as a landing", "; ".join(line_faults(repo, base_of(repo, push))[0]), "src has 1 more")
+        git(repo, "checkout", "-q", "--detach", head)
         git(repo, "update-ref", "refs/remotes/origin/main", _commit(repo, {"README": "z\n"}, "main moved"))
         git(repo, "checkout", "-q", "--detach", head)
         check("a commit that is not on top of main is red", _refused(lambda: base_of(repo, push)), "not on top of")
@@ -335,23 +331,6 @@ def ready_cases(check) -> None:
     check("an event with no runs to name is red", judge([docs], event="schedule"), "can not be named")
 
 
-def wiring_cases(check) -> None:
-    text = CI.read_text(encoding="utf-8")
-    check("the real ci.yml is wired", ready_wiring_faults(CI), [])
-    plants = (("a job outside needs", "needs: [prior_run, ", "needs: [", "lacks ['prior_run']"),
-              ("ready without always()", "    if: ${{ always() }}\n    runs-on", "    runs-on", "always()"),
-              ("the script call lost", RUN_LINE, "run: echo ok", "no line"),
-              ("a job that may fail", "  format:\n", "  format:\n    continue-on-error: true\n", "continue-on-error"),
-              ("no run on land/next", "branches: [ land/next ]", "branches: [ main ]", "push to land/next"),
-              ("a paths filter", "  pull_request:\n", "  pull_request:\n    paths-ignore:\n      - 'docs/**'\n", "by paths"))
-    for name, old, new, want in plants:
-        assert old in text, old
-        with tempfile.TemporaryDirectory() as tmp:
-            planted = Path(tmp) / "ci.yml"
-            planted.write_text(text.replace(old, new, 1), encoding="utf-8")
-            check(f"planted, {name}: red", "; ".join(ready_wiring_faults(planted)), want)
-
-
 def self_test() -> int:
     bad = []
 
@@ -362,7 +341,6 @@ def self_test() -> int:
 
     line_cases(check)
     ready_cases(check)
-    wiring_cases(check)
     return 1 if bad else 0
 
 

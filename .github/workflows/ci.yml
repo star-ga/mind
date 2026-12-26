@@ -68,7 +68,7 @@ name: CI
 # removes it the moment these steps stop being invoked directly.
 # run_gate-exempt: cargo-test - deferred: a cargo step cannot publish asserted=N; upgrade path is the fuzzer program-count floor described above
 
-# Every landing is one full run: the commit goes to land/next, `Ready` passes there, main is fast-forwarded to it.
+# Every landing is one full run: the commit goes to land/next, `Ready` passes there and only there, main is fast-forwarded to it.
 # No paths filter: a commit with no run could never carry the required check.
 on:
   push:
@@ -2507,9 +2507,9 @@ jobs:
         run: bash scripts/arch_gate.sh && bash scripts/arch_gate.sh --self-test
 
   ready:
-    # The one required check of main (scripts/landing_rules.py ready). It is red when a job of this run was not a
-    # success, a skipped one too, and when a required workflow of this commit did not run or did not pass.
-    name: Ready
+    # Red when a job of this run was not a success, a skipped one too, or a required workflow of this commit did not pass.
+    # `Ready` is the required check of main. Only a push to land/next shows that name: a pull request can have another base.
+    name: Ready${{ (github.event_name != 'push' || github.ref != 'refs/heads/land/next') && ' (not a landing)' || '' }}
     needs: [prior_run, pqc_hybrid_signing, pqc_hybrid_cli, release_files, build_test, cross_substrate_identity, mindfuzz_cross_runner_identity, format, docs, mindcraft_self_host, executable_miscompile_gate, std_mind_programs, executable_semantics_tier, ri_d1_mlir_free, sdlc_integrity, conformance, mindcraft_check, arch_mind]
     if: ${{ always() }}
     runs-on: ubuntu-24.04

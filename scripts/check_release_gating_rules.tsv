@@ -21,4 +21,4 @@ R11	the gate job stops a release while a native canary reference is proposed (5 
 R12	release.yml packs, attests and publishes exactly the files of .github/release-files.tsv, and docs/install.md names them (each planted change refused)
 R13	each step of release.yml and each tag or main condition has a copy before the landing, or a reason (scripts/release_step_copies.tsv)
 R14	release.yml builds nothing and publishes the files of the tested run, equal to its hash list
-R15	job `ready` of ci.yml needs every other job and no job may fail quietly
+R15	job `ready` of ci.yml needs every other job, no job may fail quietly, only a landing shows `Ready`
