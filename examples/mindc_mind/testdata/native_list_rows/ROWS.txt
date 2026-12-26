@@ -36,4 +36,12 @@
     # is taken (index_plain, nb_parse_stmt.mind); a rewrite here would call f two times. No key and no place yet: the
     # text is the generic one of the native back end.
     {"id": "list_refused_compound_call_index", "family": "list", "fixture": "fn f() -> i64 { print(3); return 1; }\nfn main() -> i64 { let v: array<i64> = [1, 2]; v[f()] += 5; print(v[1]); return 0; }\n", "pending_seed": True, "direct_feed": True, "front_door": True, "refusal": "error[backend-native]: unsupported construct", "stderr_required": "unsupported construct"},
+    # A name of a block ends with it: behind the block `v` is the list again, and `v[1]` is its element.
+    # The host refuses a second `let` of a name in a block (native.block_shadow), so the direct feed only.
+    {"id": "list_scope_ends_with_block", "family": "list", "fixture": "fn main() -> i64 { let v: array<i64> = [7, 8]; if v.len() > 0 { let v: i64 = 3; print(v); } print(v[1]); return 0; }\n", "expect_exit": 0, "expect_stdout": b"3\n8\n", "mark": "nblist01", "pending_seed": True, "direct_feed": True},
+    {"id": "list_scope_ends_with_block_mlir", "family": "list_mlir", "fixture": "fn main() -> i64 { let v: array<i64> = [7, 8]; if v.len() > 0 { let v: i64 = 3; print(v); } print(v[1]); return 0; }\n", "expect_exit": 0, "expect_stdout": b"3\n8\n", "front_door": "mlir"},
+    # The place of a refusal of the image is that of the source that came in, without the list functions in front of it.
+    {"id": "list_refused_place_in_user_source", "family": "list", "fixture": "fn main() -> i64 {\n    let v: array<i64> = [1];\n    let x: i64 = v;\n    return x;\n}\n", "pending_seed": True, "direct_feed": True, "refusal": "(lane.type.mismatch) in fn `main` at line 3, column 18 "},
+    # An element other than `i64` or a list writes no list type of the image. The host refuses it too, so the direct feed only.
+    {"id": "list_refused_element_f64", "family": "list", "fixture": "fn main() -> i64 { let v: array<f64> = [1.5, 2.25]; print(v[0] + v[1]); return 0; }\n", "pending_seed": True, "direct_feed": True, "refusal": "error[backend-native]: unsupported construct"},
 ]
