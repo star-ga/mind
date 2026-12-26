@@ -87,5 +87,6 @@ rules!(
     match_on_a_record,
     each_case_has_an_arm,
     bound_of_a_counter,
+    word_of_32_bits,
     names_of_a_block,
 );

@@ -132,6 +132,8 @@ pub(super) struct Typer<'d> {
     none: none_arm::State,
     mixed: mixed::State,
     float: float_payload::State,
+    /// The calls whose result the back end holds in 32 bits and no declaration says so (`calls`).
+    halves: HashSet<Span>,
     /// The operator that is typed next is a side of another one, and the types of the two sides of
     /// the last one when one is an array (`two_arrays`).
     part: bool,
@@ -188,6 +190,7 @@ impl<'d> Typer<'d> {
             none: none_arm::State::default(),
             mixed: Default::default(),
             float: Default::default(),
+            halves: HashSet::new(),
             part: false,
             sides: None,
             ones: false,

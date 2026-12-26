@@ -25,6 +25,7 @@ impl Typer<'_> {
         let Node::Call { callee, args, span } = node else {
             return Ty::No;
         };
+        let at = *span;
         if callee == "__mind_string_eq" {
             args.iter_mut().for_each(|arg| drop(self.whole(arg)));
             return Ty::No;
@@ -120,7 +121,17 @@ impl Typer<'_> {
                 }
             }
         }
-        found.at(&types)
+        self.compiled(at, &found, &types)
+    }
+
+    /// The result of a call of `found` at `types`. No declaration has the type of this one, and
+    /// the back end holds a result of 32 bits in 32 bits (`is_half`).
+    fn compiled(&mut self, span: Span, found: &Declared, types: &[Ty]) -> Ty {
+        let ty = found.at(types);
+        if matches!(ty.int(), Some(Int::Half(_))) && !found.foreign {
+            self.halves.insert(span);
+        }
+        ty
     }
 
     /// Is the value of `owner.method(..)` the collection itself? It is with the `vec_push` and the
@@ -184,6 +195,7 @@ impl Typer<'_> {
         let Some(found) = self.decls.method(&function, false) else {
             return Ty::No;
         };
+        let span = *span;
         let args = args.iter_mut().zip(found.params.iter().skip(1));
         let given = args.map(|(arg, param)| self.at(arg, Some(param)));
         let full: Vec<Ty> = std::iter::once(owner).chain(given).collect();
@@ -191,12 +203,17 @@ impl Typer<'_> {
             *method = format!("#{function}");
             self.changed = true;
         }
-        found.at(&full)
+        self.compiled(span, &found, &full)
     }
 
     /// The call of a function on the name of its type, as `S.find(1)`: each argument has the type
     /// of its parameter, and the result the declared one.
-    fn type_call(&mut self, receiver: &Node, method: &str, args: &mut [Node]) -> Option<Ty> {
+    fn type_call(
+        &mut self,
+        receiver: &Node,
+        method: &str,
+        (args, span): (&mut [Node], Span),
+    ) -> Option<Ty> {
         let Node::Lit(Literal::Ident(name), _) = receiver else {
             return None;
         };
@@ -214,7 +231,7 @@ impl Typer<'_> {
             self.float_place(arg, &place);
             self.settle(arg, &place);
         }
-        Some(found.at(&[]))
+        Some(self.compiled(span, &found, &[]))
     }
 
     pub(super) fn method(&mut self, node: &mut Node) -> Ty {
@@ -227,7 +244,7 @@ impl Typer<'_> {
         else {
             return Ty::No;
         };
-        if let Some(ty) = self.type_call(receiver, method, args) {
+        if let Some(ty) = self.type_call(receiver, method, (args, *span)) {
             return ty;
         }
         let wanted = self.receiver_type(receiver, method);
@@ -291,7 +308,7 @@ impl Typer<'_> {
                 let full: Vec<Ty> = std::iter::once(collection.clone())
                     .chain(types.iter().cloned())
                     .collect();
-                let ret = read.unwrap_or_else(|| found.at(&full));
+                let ret = read.unwrap_or_else(|| self.compiled(*span, &found, &full));
                 // An argument has the type of its parameter; the first one is the receiver.
                 for (arg, place) in args.iter_mut().zip(found.params.iter().skip(1)) {
                     let place = self.decls.resolve(place);

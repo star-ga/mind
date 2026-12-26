@@ -180,6 +180,11 @@ impl Typer<'_> {
                 self.is_half(left) && self.is_half(right)
             }
             // A C call hands its result to 64-bit operations: only a written cast wraps them.
+            Node::Call { span, .. } | Node::MethodCall { span, .. }
+                if self.halves.contains(span) =>
+            {
+                true
+            }
             Node::Call { callee, span, .. } => {
                 let found = self.decls.callee(callee, *span);
                 let own = found.is_some_and(|found| !found.foreign);
