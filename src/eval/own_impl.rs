@@ -92,7 +92,10 @@ pub(super) fn meant(
     if !callees::has_impls() {
         return None;
     }
-    callees::impl_meant(owner(call, ir, struct_env, receiver_types)?, call.1)
+    let of = owner(call, ir, struct_env, receiver_types)?;
+    // `length` of a value of std is another word for its `len`.
+    let other = || callees::impl_meant(of, (call.1 == "length").then_some("len")?);
+    callees::impl_meant(of, call.1).or_else(other)
 }
 
 /// Is `call` a method of an `impl` that gives a text, on a text: `s.trim()` in `s.trim().len()`?

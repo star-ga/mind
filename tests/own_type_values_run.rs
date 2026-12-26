@@ -71,4 +71,5 @@ rules!(
     part_behind_a_borrow,
     block_that_sets_its_own_local,
     store_of_a_region,
+    own_method_first,
 );

@@ -184,6 +184,15 @@ impl Typer<'_> {
             (_, Ty::Is(of)) => (named(of)?, method),
             _ => return None,
         };
+        // The low byte of a number, `x.byte()`: a method of the program goes before it.
+        if method == "byte" {
+            let bare = |name: &str| name.rsplit('.').next().unwrap_or(name).to_lowercase();
+            let function = format!("{}_byte", bare(name));
+            let found = self.decls.method(&function, false)?;
+            let first = found.params.first().map(|ty| Ty::Is(ty.clone()));
+            let takes = first.is_some_and(|ty| ty.name().map(bare) == Some(bare(name)));
+            return takes.then_some(function);
+        }
         let method = match (name, method) {
             ("array" | "map" | "set", "length") => "len",
             _ => method,
