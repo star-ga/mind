@@ -49,7 +49,7 @@ fn float(ty: &Ty) -> bool {
 }
 
 impl Stores<'_> {
-    fn text_at(&self, span: Span) -> &str {
+    pub(super) fn text_at(&self, span: Span) -> &str {
         self.src.get(span.start()..span.end()).unwrap_or_default()
     }
 

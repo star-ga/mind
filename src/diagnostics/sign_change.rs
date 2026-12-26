@@ -29,6 +29,7 @@ pub(crate) const VALUE_CHANGE_CODE: &str = "value_change";
 pub(crate) const NARROWING_CODE: &str = "narrowing";
 pub(crate) const PUSH_ALIAS_CODE: &str = "push_alias";
 pub(crate) const LOST_CHANGE_CODE: &str = "lost_change";
+pub(crate) const NOT_MUTABLE_CODE: &str = "not_mutable";
 pub(crate) const NO_VALUE_CODE: &str = "no_value";
 pub(crate) const INFINITE_FLOAT_CODE: &str = "infinite_float";
 pub(crate) const BELOW_ZERO_CODE: &str = "below_zero";
@@ -49,6 +50,7 @@ pub(crate) fn only_warns(code: &str) -> bool {
     ) || matches!(
         code,
         LOST_CHANGE_CODE
+            | NOT_MUTABLE_CODE
             | NO_VALUE_CODE
             | INFINITE_FLOAT_CODE
             | PATTERN_BINDS_CODE

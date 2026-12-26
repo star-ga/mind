@@ -64,9 +64,10 @@ impl Stores<'_> {
             return;
         };
         if let Some(part) = argument(of, kind, at) {
-            self.warn_over(value, part);
-            self.refuse_unfit_part(value, part);
-            self.warn_cut(value, found, part);
+            let (ty, place) = (part, "a part");
+            if !self.refuse_range(value, super::Want { ty, place }) {
+                self.warn_cut(value, found, part);
+            }
         }
     }
 

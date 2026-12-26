@@ -321,11 +321,19 @@ loop variable or a tuple part without a written type. The result of a generic
 function or of a method, and the payload that `unwrap` gives, are checked as the
 result of a plain function.
 
-A decimal literal above 9223372036854775807 in a place with a written integer type (a binding, a
-constant, an argument, a result, an element, a field, a payload, an assignment) keeps the low bits
-of the place, with a warning at the literal: 18446744073709551615 in an `i64` is -1. So does such
-a literal as an operand of `==`, `!=`, `+`, `-`, `*`, `&`, `|` or `^` beside a signed or a narrower
-value: these give the same low bits for both readings. `E2408` refuses it under `<`, `<=`, `>`,
+A decimal literal, with a `-` or without, is in the range of the written integer type of its place
+(a binding, a constant, an argument, a result, an element, a field, a payload, an assignment): else
+it is `E2408`, as `let a: i8 = -200;`, `let a: u8 = 300;`, `let a: u64 = -1;` and
+`let a: i64 = 18446744073709551615;`. The message names the range and the cast that keeps the low
+bits, `(-200) as i8`. So is a number below zero beside an unsigned value under `/`, `%`, `<`, `<=`,
+`>` and `>=`, for these operators read the large number with the same bits. A constant without a
+written type that a narrower place cannot hold is `E2001`, and so is the counter of a `for` with two
+written bounds that leave the type of the place. A calculation wraps at the width of its type, so
+`let m: u64 = 0 - 1;` is the largest `u64`; a hexadecimal, octal or binary literal keeps its bits;
+and the argument of an `extern "C"` function keeps the low bits of a literal, with a warning for one
+that is too large. A literal above 9223372036854775807 as an operand of `==`, `!=`, `+`, `-`, `*`,
+`&`, `|` or `^` beside a signed or a narrower value has a warning: these give the same low bits for
+both readings. `E2408` refuses it under `<`, `<=`, `>`,
 `>=`, `/` and `%` beside such a value or another literal, in a pattern, as a loop bound, under
 `print`, and in a value without a written type that is more than the literal itself
 (`let a = 9223372036854775808 / 2`). Such a program computed with a negative number. Write
@@ -335,8 +343,8 @@ A cast, a hexadecimal, octal or binary literal, `& | ^`, `-9223372036854775808` 
 64 bits of its literal: read it into a `u64`. A list or a map of `u64` or `usize`, and one whose
 type no declaration says, takes such a literal without a word.
 
-A value that goes into or comes out of a variant with named fields, or of an
-enum of another module, is not checked yet: it goes into the place as by a cast.
+A value that comes out of a variant with named fields, or of an enum of another
+module, is not checked yet: it goes into the place as by a cast.
 `mindc check` and `mindc build` refuse; `mindc test` does not refuse yet and cuts
 the value as by a cast.
 
@@ -366,6 +374,28 @@ write `s as i64`.
 `std.bignum.BigInt` and `std.rational.Rat` take no operator, also beside an integer: use their
 functions. The compiler uses `E2005` for a call with a wrong number of arguments too.
 
+A `bool` is a truth value and no number. A condition, a guard, an operand of `!`, `&&` and `||` and a
+place of the type `bool` take a `bool`: a number there is `E2001`, and the message names the
+comparison, `n != 0`. A place of a number type takes no `bool` (`E2001`): write `b as i64`. Every other
+operator on a `bool` is `E2005`, and `==` or `!=` of a `bool` and a number is `E2004`. A written 0 and 1
+stand for `false` and `true`, and what a predicate of std gives (`string_eq(a, b)`, `m.contains(k)`) is
+right as a truth value and as a number. A struct in a condition is `E2001`: write `p != 0`.
+
+A prefix `-` on a value of an unsigned type is `E2005`: write `0 - x`, which wraps. An index that is a
+`bool` or a float is `E2005`, and so is a method of a list or a map with another number of arguments,
+as `v.pop(0)`. The arguments of `S.k(x)`, a call on the name of a type, are judged as those of
+`s_k(x)`.
+
+A function that declares no result gives no value: a call whose value is read is `E2001`, also where
+the body ends in an expression, as in `fn raw(x: u64) { x }`. Write `fn raw(x: u64) -> u64`.
+
+`E2402` refuses a store into a part of a constant: `A[0] = 5` with `const A: [i64; 2] = [1, 2]`. Each
+use of a constant gives a new value: bind one, `let mut a = A;`. An assignment to a name that a `let`
+without `mut`, a parameter, a `for` or a pattern binds gets the warning `not_mutable`: release 0.11
+refuses it.
+
+`lower.random_tensor` refuses `tensor.rand` in a built program: only the interpreter draws numbers.
+
 `E2037` refuses a function name or the name of a closure at a place where a
 value must stand. They can only be called (the native back end refuses each closure):
 
@@ -382,8 +412,9 @@ number made from it:
 - `E2005`, at the operator: every operator (`+ - * / % == != < <= > >= & | ^ << >> && ||`
   and the unary `-`, `!` and `~`) on a struct, an enum with a value in a variant, a tuple, an
   array, a map, a `Vec`, an `Option` or a `Result`, and every operator but `==` and `!=` on an
-  enum without values that is not plain. A plain enum is a number in 0.10: no variant holds a value,
-  and the number of each one is its place, as in `enum E { X, Y }`. Another enum without values
+  enum without values that is not plain. On a plain enum (no variant holds a value, and the number
+  of each one is its place, as in `enum E { X, Y }`) an operator that calculates or orders is
+  `E2005` too: write `(e as i64) + 1`. Another enum without values
   runs as the place, so an operator on it stays only where the places give the answer of the
   numbers for each value: `<`, `<=`, `>` and `>=` of two values where the numbers rise in the list
   (`Low = 1, Mid = 5`), `e == 0`, `!e` and `if e` where only the first variant has the number 0,
@@ -423,19 +454,20 @@ number made from it:
   enum where an enum is expected (a `let`, an argument, a field, an element, a result, a
   condition, a pattern). For an enum without values write the number: `E::B as i64`. A plain enum
   stands where a number is expected, but for a `bool` or an integer type that is too narrow for the
-  number of its last variant: for a `bool` write `e == E::X` or a `match`. In a `match` on an
+  number of its last variant: for a `bool` write `e == E::X` or a `match`. A value of another enum
+  never stands for one, whatever the numbers are, nor a `Result` for an `Option` or a tuple of two
+  parts for one of three. In a `match` on an
   integer the pattern `E::B` is the written number of `B`, where the type of the integer holds it.
   A list or a map of std keeps a value of the enum as an integer, and what `vec_get` and `map_get`
   give is that value again: `vec_get(v, 0) == E::B`, `let e: E = vec_get(v, 0);` and a pattern take
   it. A program with such a list matches on the enum: a pattern on another integer is `E2001`
   there, and so is one on `vec_get(v, 0)` where the program also casts a value of `E` to a number,
-  for a list can hold both. Then read the element as `v[0]`. A number, and a plain enum with no
-  more variants, stands where a plain enum is expected, but for a constant that is the number of no
+  for a list can hold both. Then read the element as `v[0]`. A number stands where a plain enum is expected, but for a constant that is the number of no
   variant (`let e: E = 7;`), and a variant in a pattern stands for its number. The address of a
   struct stands where an integer of 64 bits is expected. Where `main` surely prints it or gives it
   back, it is refused (`E2001`); any other way out is a warning (`value_change`). It is not stored in
   the name of the struct itself (`p = p + 8`).
-- `E2004`: `==` and `!=` of an enum and a value of another type (a plain enum takes a number and another plain enum), and of two tuples,
+- `E2004`: `==` and `!=` of an enum and a value of another type (a plain enum takes a number), and of two tuples,
   `Option` or `Result` values whose types differ in a part or in the number of parts.
 - `E2003`: `==` and `!=` of two `Option` or `Result` values of which none gives the type of a
   payload, as in `None == None`: declare the type of one value.

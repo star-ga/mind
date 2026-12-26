@@ -1,0 +1,159 @@
+arity	V24_pop_arg	refused E2005	fn main() -> i64 { let mut v: array<i64> = [1, 2, 3]; print(v.pop(0)); return 0; }
+arity	twin_pop	runs 3 1	fn main() -> i64 { let mut v: array<i64> = [1, 2, 3]; print(v.pop()); print(v[0]); return 0; }
+enum_number	W1_enum_eq_int	refused E2004	enum C { R = 5, G = 6 }\nfn f(p: C) -> i64 { if p == 1 { return 1; } return 0; }\nfn main() -> i64 { print(f(C::G)); return 0; }
+enum_number	W1_enum_lt	refused E2005	enum C { R, G, B }\nfn f(p: C, q: C) -> i64 { if p < q { return 1; } return 0; }\nfn main() -> i64 { print(f(C::R, C::B)); return 0; }
+enum_number	W1_enum_plus_int	refused E2005	enum C { R, G, B }\nfn f(p: C) -> i64 { return p + 1; }\nfn main() -> i64 { print(f(C::B)); return 0; }
+enum_number	W1_option_plus_int	refused E2005	fn f(p: Option<i64>) -> i64 { let n = p + 1; return n; }\nfn main() -> i64 { print(f(Some(3))); return 0; }
+enum_number	W1_struct_eq_int	refused E2004	struct P { x: i64 }\nfn f(p: P) -> i64 { if p == 1 { return 1; } return 0; }\nfn main() -> i64 { print(f(P { x: 1 })); return 0; }
+enum_number	W1_struct_lt_int	refused E2005	struct P { x: i64 }\nfn f(p: P) -> i64 { if p < 100 { return 1; } return 0; }\nfn main() -> i64 { print(f(P { x: 1 })); return 0; }
+enum_number	W1_struct_mul_int	refused E2005	struct P { x: i64 }\nfn f(p: P) -> i64 { let n = p * 2; return n; }\nfn main() -> i64 { print(f(P { x: 1 })); return 0; }
+enum_number	p_enum_num	runs 3 1	enum C { R, G, B }\nfn f(p: C) -> i64 { return (p as i64) + 1; }\nfn main() -> i64 { print(f(C::B)); if C::R == C::R { print(1); } return 0; }
+enum_number	p_null	runs 1 0	struct P { x: i64 }\nfn f(p: P) -> i64 { if p != 0 { return 1; } return 0; }\nfn main() -> i64 { print(f(P { x: 0 })); let v: array<i64> = [4, 0]; print(v[1]); return 0; }
+index	V25_index_bool	refused E2005	fn main() -> i64 { let v: array<i64> = [1, 2, 3]; print(v[true]); return 0; }
+index	V25_index_f64	refused E2005	fn main() -> i64 { let v: array<i64> = [1, 2, 3]; let k: f64 = 1.5; print(v[k]); return 0; }
+index	V25_neg_index	runs  status 77	fn main() -> i64 { let v: array<i64> = [1, 2, 3]; let i: i64 = -1; print(v[i]); return 0; }
+one_rounding	V26_f32_literal	runs 363741181	fn main() -> i64 { let x: f32 = 7.038531e-26; let y: f64 = x as f64; if y == 7.0385306918512091e-26 { print(363741181); } else { print(0); } return 0; }
+one_rounding	W13_f32_dbl	runs 1	fn g(x: f32) -> i64 { return (x as f64 == 7.0385306918512091e-26) as i64; }\nfn main() -> i64 { print(g(7.038531e-26)); return 0; }
+one_rounding	W13_f32_one	runs 1	fn main() -> i64 { let a: f32 = 16777217.0; if a == 16777216.0 { print(1); } else { print(0); } return 0; }
+one_rounding	X4_f32_arg	runs 1	fn g(a: f32) -> i64 { let b: f32 = 1.00000011920928955078125; if a == b { return 1; } return 0; }\nfn main() -> i64 { print(g(1.00000005960464477539062500001)); return 0; }
+one_rounding	X4_f32_array	runs 1	fn main() -> i64 { let a: [f32; 2] = [1.00000005960464477539062500001, 0.0]; let b: f32 = 1.00000011920928955078125; if a[0] == b { print(1); } else { print(0); } return 0; }
+one_rounding	X4_f32_cast_literal	runs 1	fn main() -> i64 { let a: f32 = 1.00000005960464477539062500001 as f32; if a == 1.00000011920928955078125 as f32 { print(1); } else { print(0); } return 0; }
+one_rounding	X4_f32_const	refused E2001	const A: f32 = 1.00000005960464477539062500001;\nfn main() -> i64 { let b: f32 = 1.00000011920928955078125; if A == b { print(1); } else { print(0); } return 0; }
+one_rounding	X4_f32_let	runs 1	fn main() -> i64 { let a: f32 = 1.00000005960464477539062500001; let b: f32 = 1.00000011920928955078125; if a == b { print(1); } else { print(0); } return 0; }
+one_rounding	X4_i64_to_f32	runs 1	fn f(k: i64) -> f32 { return k as f32; }\nfn main() -> i64 { let b: f32 = 9007200328482816.0; if f(9007199791611905) == b { print(1); } else { print(0); } return 0; }
+other_enum	V15_option_for_result	refused E2001	fn f(e: Result<i64, i64>) -> i64 { return match e { Ok(v) => v, Err(x) => x + 100, }; }\nfn main() -> i64 { let o: Option<i64> = Some(4); print(f(o)); return 0; }
+other_enum	V15_other_enum	refused E2001	enum E { A(i64), U }\nenum F { G(i64), K }\nfn f(e: E) -> i64 { return match e { E::A(x) => x, E::U => 5, }; }\nfn main() -> i64 { print(f(F::K)); return 0; }
+other_enum	V15_other_enum_eq	refused E2004	enum E { A, B }\nenum F { X, Y, Z }\nfn main() -> i64 { let a = E::B; let b = F::Y; if a == b { print(1); } else { print(0); } return 0; }
+other_enum	V15_other_enum_field	refused E2001	enum E { A, B }\nenum F { X, Y, Z }\nstruct P { e: E }\nfn main() -> i64 { let p = P { e: F::Z }; print(match p.e { E::A => 10, E::B => 20, } + 50); return 0; }
+other_enum	V15_other_enum_let	refused E2001	enum E { A, B }\nenum F { X, Y, Z }\nfn main() -> i64 { let e: E = F::Z; print(match e { E::A => 10, E::B => 20, } + 50); return 0; }
+other_enum	V15_other_enum_ret	refused E2001	enum E { A, B }\nenum F { X, Y, Z }\nfn g() -> E { return F::Z; }\nfn main() -> i64 { print(match g() { E::A => 10, E::B => 20, } + 50); return 0; }
+other_enum	V15_other_enum_unit	refused E2001	enum E { A, B }\nenum F { X, Y }\nfn f(e: E) -> i64 { return match e { E::A => 10, E::B => 20, }; }\nfn main() -> i64 { print(f(F::Y)); return 0; }
+other_enum	V15_other_enum_var	refused E2001	enum E { A, B }\nenum F { X, Y, Z }\nfn f(e: E) -> i64 { return match e { E::A => 10, E::B => 20, }; }\nfn main() -> i64 { let z = F::Z; print(f(z) + 50); return 0; }
+other_enum	X12_enum_eq_other_var	refused E2004	enum E { A, B }\nenum F { X, Y }\nfn f(a: E, b: F) -> i64 { if a == b { return 1; } return 0; }\nfn main() -> i64 { print(f(E::B, F::Y)); return 0; }
+other_enum	X12_other_enum_list	refused E2001	enum E { A, B }\nenum F { X, Y }\nfn main() -> i64 { let o: array<E> = [F::Y]; print(match o[0] { E::A => 1, E::B => 2, }); return 0; }
+other_enum	X12_other_enum_option	refused E2001	enum E { A, B }\nenum F { X, Y }\nfn main() -> i64 { let o: Option<E> = Some(F::Y); print(match o { Some(e) => match e { E::A => 1, E::B => 2, }, None => 0, }); return 0; }
+other_enum	X12_other_enum_payload	refused E2001	enum E { A(i64), U }\nenum F { G(i64), K }\nfn mk() -> F { return F::G(4); }\nfn f(e: E) -> i64 { return match e { E::A(x) => x, E::U => 5, }; }\nfn main() -> i64 { print(f(mk())); return 0; }
+other_enum	X12_other_enum_two_loop	refused E2001	enum E { A(i64), U }\nenum F { G(i64), K }\nfn f(e: E) -> i64 { return match e { E::A(x) => x, E::U => 5, }; }\nfn main() -> i64 { let mut s: i64 = 0; for i in 0..2 { s = s + f(F::G(i)); } print(s); return 0; }
+other_enum	twin_same_enum	runs 20 1 4	enum E { A, B }\nenum F { G(i64), K }\nfn f(e: E) -> i64 { return match e { E::A => 10, E::B => 20, }; }\nfn g(e: F) -> i64 { return match e { F::G(x) => x, F::K => 5, }; }\nfn main() -> i64 { print(f(E::B)); if E::A != E::B { print(1); } print(g(F::G(4))); return 0; }
+place_root	N6_const_assign	refused E2009	const A: i64 = 1;\nfn f() -> i64 { return A; }\nfn main() -> i64 { A = 5; print(A * 10 + f()); return 0; }
+place_root	N6_const_field	refused E2402	struct P { x: i64 }\nconst A: P = P { x: 1 };\nfn f() -> i64 { return A.x; }\nfn main() -> i64 { A.x = 5; print(A.x * 10 + f()); return 0; }
+place_root	N6_const_loop	refused E2009	const A: i64 = 1;\nfn main() -> i64 { for i in 0..3 { A = A + 1; } print(A); return 0; }
+place_root	N6_const_store	refused E2402	const A: [i64; 2] = [1, 2];\nfn f() -> i64 { return A[0]; }\nfn main() -> i64 { A[0] = 5; print(A[0] * 10 + f()); return 0; }
+place_root	N6_let_nomut	warns 6	fn main() -> i64 { let x: i64 = 5; x = 6; print(x); return 0; }
+place_root	W6_const_elem_fn	refused E2402	const A: [i64; 2] = [1, 2];\nfn f() -> i64 { A[1] = 9; return A[1]; }\nfn main() -> i64 { print(f()); return 0; }
+place_root	W6_field_nomut	warns 5	struct P { x: i64 }\nfn main() -> i64 { let p = P { x: 1 }; p.x = 5; print(p.x); return 0; }
+place_root	W6_for_assign	warns 15	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { i = i + 1; s = s + i; } print(s); return 0; }
+place_root	W6_param_assign	warns 9	fn f(a: i64) -> i64 { a = 9; return a; }\nfn main() -> i64 { print(f(1)); return 0; }
+place_root	W6_param_elem	runs 92	fn f(a: [i64; 2]) -> i64 { a[1] = 9; return a[1]; }\nfn main() -> i64 { let a: [i64; 2] = [1, 2]; print(f(a) * 10 + a[1]); return 0; }
+place_root	twin_mut	runs 6 9 15 5 5 51	const A: [i64; 2] = [1, 2];\nstruct P { x: i64 }\nfn f(a: i64) -> i64 { let mut b = a; b = 9; return b; }\nfn set(p: P) -> i64 { p.x = 5; return p.x; }\nfn main() -> i64 { let mut x: i64 = 5; x = 6; print(x); print(f(1)); let mut s: i64 = 0; for i in 0..5 { let mut j = i; j = j + 1; s = s + j; } print(s); let mut p = P { x: 1 }; p.x = 5; print(p.x); print(set(p)); let mut a = A; a[0] = 5; print(a[0] * 10 + A[0]); return 0; }
+random	V27_tensor_div_zero	refused lower.print_operand	fn main() -> i64 { let a: tensor<i64[2]> = 7; let b: tensor<i64[2]> = 0; let c = a / b; print(c[0]); return 0; }
+random	V27_tensor_rand	refused lower.random_tensor	fn main() -> i64 { let a: tensor<f32[4]> = tensor.rand(4); let x: f32 = a[0]; let y: f64 = x as f64; if y == 0.0 { print(0); } else { print(1); } return 0; }
+random	X13_tensor_div_zero_ret	refused lower.print_operand	fn f() -> i64 { let a: tensor<i64[2]> = 7; let b: tensor<i64[2]> = 0; let c = a / b; let x: i64 = c[0]; return x; }\nfn main() -> i64 { print(f()); return 0; }
+random	X13_tensor_sum_order	runs 14	fn main() -> i64 { let t: tensor<f32[16]> = [16777216.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, -16777216.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]; let s: f32 = tensor.sum(t); print(s as i64); return 0; }
+range	V20_const_over	refused E2001	const BIG = 300;\nfn main() -> i64 { let a: u8 = BIG; print(a as i64); return 0; }
+range	V20_i32_neg_arg	refused E2408	fn f(a: i8) -> i64 { return a as i64; }\nfn main() -> i64 { print(f(-200)); return 0; }
+range	V20_i8_neg_literal	refused E2408	fn main() -> i64 { let a: i8 = -200; print(a as i64); return 0; }
+range	V20_int_max_literal_native	refused E2408	fn main() -> i64 { let a: i64 = 18446744073709551615; print(a); return 0; }
+range	V20_neg_u64	refused E2408	fn main() -> i64 { let a: u64 = -1; print(a); return 0; }
+range	V20_neg_u8	refused E2408	fn main() -> i64 { let a: u8 = -1; print(a as i64); return 0; }
+range	V20_u8_literal	refused E2408	fn main() -> i64 { let a: u8 = 300; print(a as i64); return 0; }
+range	V21_field_narrow	refused E2001	struct P { x: u8 }\nfn f(n: i64) -> i64 { let p = P { x: n }; return p.x as i64; }\nfn main() -> i64 { print(f(300)); return 0; }
+range	V21_generic_narrow	refused E2004	fn g<T>(w: T) -> i64 { let y: i32 = w; return y as i64; }\nfn main() -> i64 { let n: i64 = 4294967301; print(g(n)); return 0; }
+range	V21_list_get_narrow	refused E2001	fn main() -> i64 { let a: array<i64> = [300]; let y: u8 = a[0]; print(y as i64); return 0; }
+range	V21_map_get_narrow	refused E2001	fn main() -> i64 { let mut m: map<i64, i64> = {}; m.insert(1, 300); let y: u8 = m.get(1); print(y as i64); return 0; }
+range	V21_ret_narrow	refused E2001	fn f(n: i64) -> u8 { return n; }\nfn main() -> i64 { print(f(300) as i64); return 0; }
+range	V21_var_narrow	refused E2001	fn f(n: i64) -> i64 { let y: u8 = n; return y as i64; }\nfn main() -> i64 { print(f(300)); return 0; }
+range	V30_payload_named_narrow	refused E2001	enum W { A { n: u8 }, B }\nfn main() -> i64 { let k: i64 = 300; let w = W::A { n: k }; print(match w { W::A { n } => n as i64, W::B => 0, }); return 0; }
+range	W14_div_unsigned_neg	refused E2408	fn f(a: u8) -> i64 { return (a / -1) as i64; }\nfn main() -> i64 { print(f(5)); return 0; }
+range	X10_const_arg	refused E2001	const BIG = 300;\nfn f(a: u8) -> i64 { return a as i64; }\nfn main() -> i64 { print(f(BIG)); return 0; }
+range	X10_const_elem	refused E2001	const BIG = 300;\nfn main() -> i64 { let p: [u8; 2] = [BIG, 1]; print(p[0] as i64); return 0; }
+range	X10_map_get_arg	refused E2001	fn g(a: u8) -> i64 { return a as i64; }\nfn main() -> i64 { let mut m: map<i64, i64> = {}; m.insert(1, 300); print(g(m.get(1))); return 0; }
+range	X10_map_get_i32	refused E2001	fn main() -> i64 { let mut m: map<i64, i64> = {}; m.insert(1, 4294967298); let y: i32 = m.get(1); print(y as i64); return 0; }
+range	X10_map_get_ret	refused E2001	fn f() -> u8 { let mut m: map<i64, i64> = {}; m.insert(1, 300); return m.get(1); }\nfn main() -> i64 { print(f() as i64); return 0; }
+range	X10_neg_literal_elem	refused E2408	fn main() -> i64 { let p: [i8; 2] = [-200, 1]; print(p[0] as i64); return 0; }
+range	X10_neg_literal_field	refused E2408	struct P { x: u8 }\nfn main() -> i64 { let p = P { x: -200 }; print(p.x as i64); return 0; }
+range	Y14_div_neg_unsigned_u64	refused E2408	fn f(a: u64) -> u64 { return a / -1; }\nfn main() -> i64 { print(f(5)); return 0; }
+range	Y14_eq_neg_unsigned	refused E2001	fn f(a: u8) -> i64 { if a == -1 { return 1; } return 0; }\nfn main() -> i64 { print(f(255)); return 0; }
+range	Y14_gt_neg_unsigned	refused E2408	fn f(a: u64) -> i64 { if a > -1 { return 1; } return 0; }\nfn main() -> i64 { print(f(5)); return 0; }
+range	Y14_gt_neg_unsigned_u8	refused E2408	fn f(a: u8) -> i64 { if a > -1 { return 1; } return 0; }\nfn main() -> i64 { print(f(5)); return 0; }
+range	Y14_lt_neg_unsigned	refused E2408	fn f(a: u8) -> i64 { if a < -1 { return 1; } return 0; }\nfn main() -> i64 { print(f(5)); return 0; }
+range	p_div300	runs 0	fn f(a: u8) -> i64 { return (a / 300) as i64; }\nfn main() -> i64 { print(f(100)); return 0; }
+range	p_i32_lt	runs 1	fn f(a: i32) -> i64 { if a < 3000000000 { return 1; } return 0; }\nfn main() -> i64 { print(f(100)); return 0; }
+range	p_i64_big	refused E2408	fn f(a: i64) -> i64 { if a < 9223372036854775808 { return 1; } return 0; }\nfn main() -> i64 { print(f(100)); return 0; }
+range	p_i8_low	runs 1	fn main() -> i64 { let a: i8 = -128; let b: u8 = 255; let c: i8 = 0xFF; let d: u64 = 18446744073709551615; let e: i64 = -9223372036854775808; if a as i64 == -128 && b as i64 == 255 && c as i64 == -1 && d > 5 && e < 0 { print(1); } return 0; }
+range	p_i8_lt200	runs 1	fn f(a: i8) -> i64 { if a < 200 { return 1; } return 0; }\nfn main() -> i64 { print(f(100)); return 0; }
+range	p_lt300	runs 1	fn f(a: u8) -> i64 { if a < 300 { return 1; } return 0; }\nfn main() -> i64 { print(f(100)); return 0; }
+range	p_map_ok	runs 44	fn main() -> i64 { let mut m: map<i64, i64> = {}; m.insert(1, 300); let y: u8 = m.get(1) as u8; print(y as i64); return 0; }
+range	p_mod300	runs 100	fn f(a: u8) -> i64 { return (a % 300) as i64; }\nfn main() -> i64 { print(f(100)); return 0; }
+range	p_named_ok	runs 7	enum W { A { n: u8 }, B }\nfn main() -> i64 { let w = W::A { n: 7 }; print(match w { W::A { n } => n as i64, W::B => 0, }); return 0; }
+range	p_plus_neg	runs 4	fn f(a: u8) -> i64 { return (a + -1) as i64; }\nfn main() -> i64 { print(f(5)); return 0; }
+range	r1002_literal	refused E2408	fn main() -> i64 { let a: i64 = 9223372036854775808; print(a); return 0; }
+range	r823_extern_arg	refused E2001	extern "C" { fn close(fd: i32) -> i32; }\nfn main() -> i64 { let n: i64 = 4294967296 + 70; print(close(n) as i64); return 0; }
+range	twin_wraps	runs 18446744073709551615 44	fn main() -> i64 { let m: u64 = 0 - 1; print(m); let a: u8 = 200 as u8 + 100 as u8; print(a as i64); return 0; }
+truth	V6_and_int	refused E2001	fn f(a: i64, b: i64) -> i64 { if a && b { return 1; } return 0; }\nfn main() -> i64 { print(f(2, 4)); return 0; }
+truth	V6_bitnot_bool	refused E2005	fn f(b: bool) -> i64 { if ~b { return 1; } return 0; }\nfn main() -> i64 { print(f(true)); return 0; }
+truth	V6_bool_plus	refused E2001	fn f(a: bool, b: bool) -> i64 { return a + b; }\nfn main() -> i64 { print(f(true, true)); return 0; }
+truth	V6_minus_bool_cast	refused E2005	fn f(b: bool) -> i64 { return (-b) as i64; }\nfn main() -> i64 { print(f(true)); return 0; }
+truth	V6_minus_bool_param	refused E2005	fn f(b: bool) -> bool { return -b; }\nfn main() -> i64 { if f(true) { print(1); } else { print(0); } return 0; }
+truth	V6_minus_true_loop	refused E2005	fn main() -> i64 { let mut n: i64 = 0; for i in 0..3 { let q: bool = -(i == 1); if q { n = n + 1; } } print(n); return 0; }
+truth	V6_minus_u8	refused E2005	fn f(a: u8) -> i64 { let b = -a; return b as i64; }\nfn main() -> i64 { print(f(5)); return 0; }
+truth	V6_not_int	refused E2001	fn f(b: i64) -> i64 { if !b { return 1; } return 0; }\nfn main() -> i64 { print(f(2)); return 0; }
+truth	V6_not_int_let	refused E2001	fn f(b: i64) -> i64 { let q = !b; return q as i64; }\nfn main() -> i64 { print(f(2)); return 0; }
+truth	V8_bool_arg	refused E2001	fn g(b: bool) -> i64 { if b { return 1; } return 0; }\nfn main() -> i64 { print(g(256)); return 0; }
+truth	V8_bool_cast	refused E2016	fn main() -> i64 { let n: i64 = 256; let b: bool = n as bool; if b { print(1); } else { print(0); } return 0; }
+truth	V8_bool_elem	refused E2001	fn f(n: i64) -> i64 { let a: [bool; 2] = [n, 1]; return a[0] as i64; }\nfn main() -> i64 { print(f(300)); return 0; }
+truth	V8_bool_field	refused E2001	struct R { on: bool }\nfn main() -> i64 { let r = R { on: 256 }; if r.on { print(1); } else { print(0); } return 0; }
+truth	V8_bool_let	refused E2001	fn f(n: i64) -> i64 { let b: bool = n; if b { return 1; } return 0; }\nfn main() -> i64 { print(f(2)); return 0; }
+truth	V8_bool_let_lit	refused E2001	fn main() -> i64 { let b: bool = 2; if b == true { print(1); } else { print(0); } if b { print(1); } else { print(0); } return 0; }
+truth	V8_bool_payload	refused E2001	fn main() -> i64 { let o: Option<bool> = Some(2); print(match o { Some(true) => 1, Some(false) => 0, None => 5, }); return 0; }
+truth	V8_bool_ret	refused E2001	fn g(n: i64) -> bool { return n; }\nfn main() -> i64 { if g(256) { print(1); } else { print(0); } return 0; }
+truth	V8_cond_int	refused E2001	fn f(n: i64) -> i64 { if n { return 1; } return 0; }\nfn main() -> i64 { print(f(256)); return 0; }
+truth	V8_while_int	refused E2001	fn main() -> i64 { let mut n: i64 = 256; let mut c: i64 = 0; while n { n = n / 2; c = c + 1; } print(c); return 0; }
+truth	W1_assert_int	refused E2001	fn main() -> i64 { let n: i64 = 256; assert n; print(1); return 0; }
+truth	W1_option_cond	refused E2001	fn f(p: Option<i64>) -> i64 { if p { return 1; } return 0; }\nfn main() -> i64 { print(f(None)); return 0; }
+truth	W1_struct_cond	refused E2001	struct P { x: i64 }\nfn f(p: P) -> i64 { if p { return 1; } return 0; }\nfn main() -> i64 { print(f(P { x: 0 })); return 0; }
+truth	X7_and_value	refused E2001	fn f(a: i64, b: i64) -> i64 { let x = a && b; return x as i64; }\nfn main() -> i64 { print(f(2, 4)); return 0; }
+truth	X7_bool_eq_i64_two	refused E2004	fn f(a: bool, n: i64) -> i64 { if a == n { return 1; } return 0; }\nfn main() -> i64 { print(f(true, 2) * 10 + f(true, 3)); return 0; }
+truth	X7_bool_eq_int	refused E2004	fn f(a: bool) -> i64 { if a == 1 { return 1; } return 0; }\nfn main() -> i64 { print(f(true)); return 0; }
+truth	X7_bool_i64_places	refused E2001	fn f(b: bool) -> i64 { let x: i64 = b; return x; }\nfn main() -> i64 { print(f(true)); return 0; }
+truth	X7_bool_mul	refused E2005	fn f(a: bool, n: i64) -> i64 { return a * n; }\nfn main() -> i64 { print(f(true, 7)); return 0; }
+truth	X7_bool_order	refused E2005	fn f(a: bool, b: bool) -> i64 { if a < b { return 1; } return 0; }\nfn main() -> i64 { print(f(false, true)); return 0; }
+truth	X7_bool_ret_i64	refused E2001	fn f(b: bool) -> i64 { return b; }\nfn main() -> i64 { print(f(true)); return 0; }
+truth	X7_not_i64_cond	refused E2001	fn f(n: i64) -> i64 { if !n { return 1; } return 0; }\nfn main() -> i64 { print(f(0) * 10 + f(2)); return 0; }
+truth	X7_or_int	refused E2001	fn f(a: i64, b: i64) -> i64 { if a || b { return 1; } return 0; }\nfn main() -> i64 { print(f(256, 0)); return 0; }
+truth	p_float_bool	refused E2001	fn main() -> i64 { let b: bool = 1.5; if b { print(1); } return 0; }
+truth	p_neg_i8	runs -5 251	fn f(a: i8) -> i64 { return (-a) as i64; }\nfn g(a: u8) -> i64 { return (0 - a) as i64; }\nfn main() -> i64 { print(f(5)); print(g(5)); return 0; }
+truth	p_truth	runs 1 1 0 1	import std.string;\nstruct R { on: bool }\nfn main() -> i64 { let r = R { on: 3 > 2 }; let b: bool = 1; if r.on { print(1); } if b && r.on { print(1); } print(!b as i64); if string_eq("a", "a") { print(1); } return 0; }
+truth	r794_minus_bool	refused E2005	fn main() -> i64 { let q: bool = -true; if q { print(1); } else { print(0); } return 0; }
+truth	r794_minus_option	refused E2005	fn main() -> i64 { let k: i64 = 3; let o = -Some(k); print(1); return 0; }
+truth	twin_predicate	runs 1 1 1	import std.string;\nfn same(a: String, b: String) -> bool { return string_eq(a, b); }\nfn main() -> i64 { let s: String = "ab"; if string_starts_with(s, "a") && !string_eq(s, "b") { print(1); } if s.starts_with("a") { print(1); } if same(s, "ab") { print(1); } return 0; }
+tuple_size	V11_tuple_f64_place	refused E2001	fn s(t: (f64, i64)) -> i64 { return (t.0 * 10.0) as i64; }\nfn main() -> i64 { let k: i64 = 3; print(s((k, 2))); return 0; }
+tuple_size	V11_tuple_i64_from_f64	refused E2001	fn main() -> i64 { let f: f64 = 1.5; let t: (i64, i64) = (f, 2); print(t.0); return 0; }
+tuple_size	V11_tuple_let_num	refused E2001	fn main() -> i64 { let (a, b) = 5; print(a + b); return 0; }
+tuple_size	V11_tuple_let_record	refused E2001	struct A { x: i64, y: i64 }\nfn main() -> i64 { let (a, b) = A { x: 1, y: 2 }; print(a * 10 + b); return 0; }
+tuple_size	V11_tuple_let_three	refused E2620	fn main() -> i64 { let (a, b, c) = (1, 2); print(c + 50); return 0; }
+tuple_size	V11_tuple_let_two_of_three	refused E2620	fn main() -> i64 { let (a, b) = (1, 2, 3); print(a * 10 + b); return 0; }
+tuple_size	V11_tuple_ret_bool	refused E2001	fn f() -> (i64, i64) { return (1, true); }\nfn main() -> i64 { print(f().1); return 0; }
+tuple_size	V11_tuple_size_arg	refused E2001	fn s(t: (i64, i64)) -> i64 { return t.0 + t.1; }\nfn main() -> i64 { print(s((1, 2, 3))); return 0; }
+tuple_size	V11_tuple_size_let	refused E2001	fn two() -> (i64, i64) { return (11, 22); }\nfn main() -> i64 { let t: (i64, i64, i64) = two(); print(t.2 + 50); return 0; }
+tuple_size	V11_tuple_size_ret	refused E2001	fn two() -> (i64, i64, i64) { return (11, 22); }\nfn main() -> i64 { print(two().2 + 50); return 0; }
+tuple_size	V11_tuple_text	refused lower.print_operand	fn main() -> i64 { let t: (i64, i64) = ("ab", 2); print(t.0); return 0; }
+tuple_size	p_tuple	runs 33 3	fn two() -> (i64, i64) { return (11, 22); }\nfn main() -> i64 { let t: (i64, i64) = two(); let (a, b) = t; print(a + b); let u: (i64, bool) = (3, true); print(u.0); return 0; }
+type_call	N15_type_call_width	refused E2001	struct S { x: i64 }\nfn s_k(a: u8) -> i64 { return a as i64; }\nfn main() -> i64 { let x: i64 = 300; print(S.k(x)); return 0; }
+type_call	X10_method_arg_width	refused E2001	struct S { x: i64 }\ntrait T { fn k(p: S, a: u8) -> i64; }\nimpl T for S { fn k(p: S, a: u8) -> i64 { return a as i64; } }\nfn main() -> i64 { let s = S { x: 1 }; let x: i64 = 300; print(s.k(x)); return 0; }
+type_call	X10_static_call	refused E2001	struct S { x: i64 }\nfn s_k(a: u8) -> i64 { return a as i64; }\nfn f(x: i64) -> i64 { let r: i64 = S.k(x); return r; }\nfn main() -> i64 { print(f(300)); return 0; }
+type_call	X10_static_call_f64	refused E2001	struct S { x: i64 }\nfn s_k(a: f64) -> i64 { return (a * 2.0) as i64; }\nfn main() -> i64 { let k: i64 = 5; print(S.k(k)); return 0; }
+type_call	X10_static_call_loop	refused E2001	struct S { x: i64 }\nfn s_k(a: u8) -> i64 { return a as i64; }\nfn main() -> i64 { let mut s: i64 = 0; for i in 299..301 { s = s + S.k(i); } print(s); return 0; }
+type_call	X10_static_call_text	refused E2001	struct S { x: i64 }\nfn s_k(a: i64) -> i64 { return a; }\nfn main() -> i64 { print(S.k("abc")); return 0; }
+type_call	p_static_ok	runs 45	struct S { x: i64 }\nfn s_k(a: u8) -> i64 { return a as i64; }\nfn main() -> i64 { let x: i64 = 301; print(S.k(x as u8)); return 0; }
+undeclared	V22_unit_as_number	refused E2001	fn u() { print(1); }\nfn main() -> i64 { let n: i64 = u(); print(n + 50); return 0; }
+undeclared	V22_unit_cmp	refused E2001	fn h() { let z: i64 = 1; }\nfn main() -> i64 { if h() < 1 { print(7); } else { print(8); } return 0; }
+undeclared	V22_unit_minus	refused E2001	fn h() { let z: i64 = 1; }\nfn main() -> i64 { let x: i64 = -h(); print(x + 50); return 0; }
+undeclared	Y3_undecl_f64	refused E2001	fn r(x: f64) { x * 2.0 }\nfn main() -> i64 { print(r(1.5) as i64); return 0; }
+undeclared	Y3_undecl_let	refused E2001	fn r(x: i64) { x + 1 }\nfn main() -> i64 { let y: i64 = r(4); print(y); return 0; }
+undeclared	Y3_undecl_loop	refused E2001	fn r(x: u64) { x }\nfn main() -> i64 { let mut n: i64 = 0; for i in 0..3 { if r(18446744073709551615) > 5 { n = n + 1; } } print(n); return 0; }
+undeclared	Y3_undecl_shift	refused E2001	fn g() { let a: u64 = 9223372036854788153; return a; }\nfn main() -> i64 { print((g() >> 60) as i64); return 0; }
+undeclared	Y3_undecl_text	refused E2001	import std.string;\nfn r() { "abc" }\nfn main() -> i64 { let s: String = r(); print(string_len(s)); return 0; }
+undeclared	Y3_undecl_u64	refused E2001	fn raw(x: u64) { x }\nfn main() -> i64 { let u: u64 = 18446744073709551615; if raw(u) > 5 { print(1); } else { print(0); } return 0; }
+undeclared	Y3_undecl_u8	refused E2001	fn r(x: u8) { x }\nfn main() -> i64 { print(((r(255) + 1) / 2) as i64); return 0; }
+undeclared	twin_declared	runs 0 3	fn raw(x: u64) -> u64 { x }\nfn say(x: i64) { print(x); }\nfn main() -> i64 { let u: u64 = 3; if raw(u) > 5 { print(1); } else { print(0); } say(3); return 0; }

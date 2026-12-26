@@ -8,7 +8,7 @@
 use super::borders::{is_struct, named};
 use super::facts::Fact;
 use super::forms;
-use super::{Refused, RefusedKind};
+use super::{Refused, RefusedKind, truths};
 use crate::ast::BinOp;
 
 #[cfg(feature = "std-surface")]
@@ -179,6 +179,12 @@ pub(crate) fn refusal_message(refused: &Refused) -> String {
             return "an address leaves here as a number, and it differs from run to run".into();
         }
         RefusedKind::FieldCall => return refused.what.clone(),
+        RefusedKind::Truth(_)
+        | RefusedKind::OnTruth(_)
+        | RefusedKind::OnEnum(_)
+        | RefusedKind::Minus
+        | RefusedKind::Arity
+        | RefusedKind::IndexKind => return truths::message(refused),
         RefusedKind::ReadAs(false) => {
             let name = &refused.what;
             return format!(
@@ -244,10 +250,15 @@ pub(crate) fn refusal_code(refused: &Refused) -> &'static str {
         | RefusedKind::Text(_)
         | RefusedKind::OperatorUnknown(_)
         | RefusedKind::Index(_) => "E2005",
+        RefusedKind::OnTruth(_)
+        | RefusedKind::OnEnum(_)
+        | RefusedKind::Minus
+        | RefusedKind::Arity
+        | RefusedKind::IndexKind => "E2005",
         RefusedKind::Callee(code) => code,
         RefusedKind::Compare(_) | RefusedKind::Parts(_) => "E2004",
         RefusedKind::OpenPayload(_) => "E2003",
-        RefusedKind::Place(_) => "E2001",
+        RefusedKind::Place(_) | RefusedKind::Truth(_) => "E2001",
         RefusedKind::ReadAs(_) | RefusedKind::FieldCall => crate::diagnostics::NARROWING_CODE,
         RefusedKind::AddressLeaves => crate::diagnostics::VALUE_CHANGE_CODE,
         RefusedKind::Names(..) => "E2620",
@@ -348,6 +359,12 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
             "`string_push_str(a, b)` returns the joined text; compare strings with `==` or \
              `string_eq(a, b)` from std.string"
         }
+        kind @ (RefusedKind::Truth(_)
+        | RefusedKind::OnTruth(_)
+        | RefusedKind::OnEnum(_)
+        | RefusedKind::Minus
+        | RefusedKind::Arity
+        | RefusedKind::IndexKind) => truths::help(kind),
         RefusedKind::Callee(code) if code != "E2038" => {
             "`mindc check` of that module shows the place"
         }

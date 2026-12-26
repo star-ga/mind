@@ -15,6 +15,7 @@ use super::elements::{is_element, stores_element};
 use super::facts::{Decls, Env, Fact, Ret};
 use super::kinds::SCALAR_NAMES;
 use super::slots::{Contradicted, holds_local, holds_str};
+use super::truths::is_bool;
 use super::written_numbers::only_reads;
 
 /// The prefix of compiler intrinsics.
@@ -194,7 +195,13 @@ impl Decls {
                         self.stores_beside(args[0], element, arg, env);
                         self.warns_unnamed(fact, arg);
                     }
-                    None => self.fits(&declared, fact, arg, env),
+                    None => {
+                        // A list of std keeps a `bool` as an integer.
+                        if is_bool(&declared) {
+                            self.truth_place(&declared, fact, arg, env);
+                        }
+                        self.fits(&declared, fact, arg, env);
+                    }
                 }
             }
         }

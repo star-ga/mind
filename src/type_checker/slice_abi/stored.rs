@@ -12,7 +12,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{StructFieldTypes, canonical};
+use super::{StructFieldTypes, call_signature, canonical};
 use crate::ast::{FnDefData, Node, Span, TypeAnn};
 use crate::diagnostics::Diagnostic;
 
@@ -25,14 +25,18 @@ mod fit;
 pub(super) mod foreign;
 mod generic;
 mod lists;
+mod names;
+mod range;
 mod shared;
 mod small_sum;
+mod static_call;
 mod types;
 mod wide;
 mod width;
 mod words;
 pub(crate) use captured::Captured;
 pub(crate) use fit::check_stored_consts;
+use names::Bound;
 use types::Ty;
 
 /// The written type that a value goes to, and the words for the place.
@@ -44,15 +48,6 @@ struct Want<'t> {
 
 /// The one place that takes the handle of an aggregate for a number without another report.
 const ELEMENT: &str = "an array element";
-
-struct Bound {
-    name: String,
-    ty: Ty,
-    /// The type stands in the source, so an assignment has to fit it.
-    written: bool,
-    /// The value, when the source fixes it: an immutable `let` that nothing assigns.
-    constant: Option<foreign::Constant>,
-}
 
 struct Stores<'a> {
     fields: &'a StructFieldTypes,
@@ -70,6 +65,9 @@ struct Stores<'a> {
     small_reads: Vec<(Span, TypeAnn)>,
     /// The counters of the loops around the statement that are an `i64`, by their place in `names`.
     counters: Vec<usize>,
+    /// The counters of the loops around the statement whose bounds are written numbers: the place
+    /// in `names`, the first value and the last one.
+    runs: Vec<(usize, i128, i128)>,
     /// The last list without a written type that holds a `u64` and a signed element.
     mixed: Option<Span>,
     src: &'a str,
@@ -97,6 +95,7 @@ pub(crate) fn check_stored(
         open_reads: Vec::new(),
         small_reads: Vec::new(),
         counters: Vec::new(),
+        runs: Vec::new(),
         mixed: None,
         src,
         file,
@@ -109,19 +108,6 @@ pub(crate) fn check_stored(
 }
 
 impl Stores<'_> {
-    fn bind(&mut self, name: &str, ty: Ty, written: bool) {
-        self.names.push(Bound {
-            name: name.to_string(),
-            ty,
-            written,
-            constant: None,
-        });
-    }
-
-    fn bound(&self, name: &str) -> Option<&Bound> {
-        self.names.iter().rev().find(|bound| bound.name == name)
-    }
-
     /// The statements of a function or closure: the last one gives the result.
     fn body(&mut self, stmts: &[Node]) {
         let result = self.result.clone();
@@ -320,7 +306,9 @@ impl Stores<'_> {
                 let ty = from.arith(to, true);
                 let high = ty == Ty::High && [start, end].iter().any(|at| types::above_i64(at));
                 let ty = if high { Ty::u64() } else { ty.counted() };
+                self.runs_over(var, (start, end), body);
                 self.count(var, start, ty, body);
+                self.runs.retain(|run| run.0 < self.names.len());
             }
             Node::ForEach {
                 var,
@@ -354,6 +342,7 @@ impl Stores<'_> {
                 op, left, right, ..
             } => {
                 let (a, b) = (self.node(left, None), self.node(right, None));
+                self.below_zero(*op, [(left, &a), (right, &b)]);
                 self.wide_operands(*op, [(left, &a), (right, &b)]);
                 self.small_operands([(left, &a), (right, &b)]);
                 return a.binary(op, b);

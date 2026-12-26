@@ -19,6 +19,11 @@ const NAME_FATAL_CODES: [&str; 3] = [
 /// A literal over the limit of its place: lowering would keep another number.
 const LITERAL_RANGE_CODE: &str = "E2408";
 
+/// A value that the parameter of a C function cannot hold: the call would pass its low bits.
+fn is_c_argument(diag: &Diagnostic) -> bool {
+    diag.message.starts_with("a C argument of type")
+}
+
 /// Refuse unresolved names and literals out of range, using the type checker's own diagnostics.
 pub(in crate::build::native_bridge) fn refuse_checked(
     ast: &Module,
@@ -33,12 +38,14 @@ pub(in crate::build::native_bridge) fn refuse_checked(
     )
     .into_iter()
     .filter(|d| d.severity == Severity::Error)
-    .filter(|d| NAME_FATAL_CODES.contains(&d.code) || d.code == LITERAL_RANGE_CODE)
+    .filter(|d| {
+        NAME_FATAL_CODES.contains(&d.code) || d.code == LITERAL_RANGE_CODE || is_c_argument(d)
+    })
     .collect();
     if fatal.is_empty() {
         return Ok(());
     }
-    if fatal.iter().all(|d| d.code == LITERAL_RANGE_CODE) {
+    if (fatal.iter()).all(|d| d.code == LITERAL_RANGE_CODE || is_c_argument(d)) {
         return Err(format!("{}\nNo artifact written.", render(&fatal, text)));
     }
     Err(format!(

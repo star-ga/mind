@@ -21,9 +21,11 @@ use std::collections::BTreeMap;
 
 use super::facts::{CLOSURE_RECORD, Class, Decls, Env, Fact, Units, fact_class, generic};
 use super::kinds::{By, Num, has_float_arrays};
+use super::misfit::{misfit, shown, takes};
 use super::parts::{Why, is_compound, is_unit};
 use super::refusals::{is_exact, taken_by_none, with_way};
 use super::slots::{is_record, struct_key};
+use super::truths::{index_kind, other_enum};
 use super::{Refused, RefusedKind, elements as one};
 #[cfg(feature = "std-surface")]
 use crate::ast::BitOp;
@@ -131,19 +133,6 @@ pub(super) fn refused_at(node: &Node, why: Why) -> Option<Refused> {
     Some(refused(kind, span, what))
 }
 
-/// The name of an enum or a struct as a program writes it: `a.P`, and `P` in its own module.
-fn shown(name: &str) -> String {
-    if is_exact(&Fact::Record(name.to_string())) {
-        return name.to_string();
-    }
-    let name = name.replace("::", ".");
-    let mut parts = name.rsplit('.');
-    match (parts.next(), parts.next()) {
-        (Some(bare), Some(module)) => format!("{module}.{bare}"),
-        _ => name,
-    }
-}
-
 /// How a message names a value with `fact` that is no number; `None` for another one.
 pub(super) fn named(fact: &Fact) -> Option<String> {
     Some(match fact {
@@ -160,26 +149,6 @@ pub(super) fn named(fact: &Fact) -> Option<String> {
         Fact::Elems(element, _) if **element != Fact::Never => "an array".to_string(),
         _ => return None,
     })
-}
-
-/// Does the enum `to` take a number or a value of an enum with `from`, at a place and in a cast? In
-/// 0.10 a plain one does. `Err` holds a constant that is the number of no variant.
-fn takes(to: &Fact, from: &Fact, constant: Option<i64>) -> Result<bool, i64> {
-    let Some(count) = plain(to) else {
-        return Ok(false);
-    };
-    // A type that is not known is no reason for a refusal.
-    if !from.is_number() && fact_class(from) != Class::Unknown {
-        return Ok(plain(from).is_some_and(|from| from <= count));
-    }
-    let literal = match from.num() {
-        Num::Literal(low, high) if low == high => Some(low),
-        _ => None,
-    };
-    match constant.or(literal) {
-        Some(value) if !(0..count).contains(&value) => Err(value),
-        _ => Ok(true),
-    }
 }
 
 /// Is a value with `fact` the address of a struct? A program may count on it as on a number. A
@@ -241,66 +210,11 @@ pub(super) fn address_sum(symbol: &str, left: &Fact, right: &Fact) -> Option<Num
     }
 }
 
-/// The first part of a value with `fact` that does not fit where `declared` is declared: an enum
-/// or a record where a number is, and a number or another enum where an enum is.
-fn misfit(declared: &Fact, fact: &Fact, constant: Option<i64>) -> Option<(String, bool)> {
-    let part = |declared: &Fact, fact: &Fact| misfit(declared, fact, None);
-    let (number, most) = match declared.num().most() {
-        1 => match fact {
-            Fact::Enum(of, _) => {
-                let name = shown(&of.name);
-                let text = format!("a `bool`, as `e == {name}::A` or a `match` gives");
-                (text, 1)
-            }
-            _ => ("a `bool`".to_string(), 1),
-        },
-        i64::MAX => ("a number".to_string(), i64::MAX),
-        most => (format!("a number of at most {most}"), most),
-    };
-    match (declared, fact) {
-        // The result of a function declared `-> ()` is read as what it gives, as before.
-        (Fact::NotStr(_), Fact::Tuple(parts, _)) if parts.is_empty() => None,
-        (_, fact) if fact.is_elsewhere() => None,
-        (to, _) if to.is_number() && plain(fact).is_some_and(|count| count - 1 <= most) => None,
-        (Fact::NotStr(_), fact) if declared.num().is_wide() && is_struct(fact) => None,
-        (
-            Fact::NotStr(_),
-            Fact::Enum(..)
-            | Fact::Record(_)
-            | Fact::Boxed(_)
-            | Fact::Tuple(..)
-            | Fact::Sum(..)
-            | Fact::Enums
-            | Fact::Mixed,
-        ) => {
-            let text = format!("{number}, and this is a value of {}", named(fact)?);
-            Some((text, matches!(fact, Fact::Enum(..)) && most > 1))
-        }
-        (Fact::Enum(a, _), Fact::Enum(b, _)) if a == b => None,
-        (Fact::Enum(..), _) => {
-            let found = match (takes(declared, fact, constant), fact) {
-                (Ok(true), _) => return None,
-                (Err(value), _) => format!("{value} is the number of no variant"),
-                (_, Fact::NotStr(_) | Fact::Str(_)) => "this is none".to_string(),
-                _ => format!("this is one of {}", named(fact)?),
-            };
-            Some((
-                format!("a value of {}, and {found}", named(declared)?),
-                false,
-            ))
-        }
-        (Fact::Elems(d, _), Fact::Elems(f, _)) if **d != Fact::Never => part(d, f),
-        (Fact::Map(d, _), Fact::Map(f, _)) | (Fact::Vec(d), Fact::Vec(f)) => part(d, f),
-        (Fact::Sum(d, e, _), Fact::Sum(f, g, _)) => part(d, f).or_else(|| part(e, g)),
-        (Fact::Tuple(d, _), Fact::Tuple(f, _)) => d.iter().zip(f).find_map(|(d, f)| part(d, f)),
-        _ => None,
-    }
-}
-
 impl Decls {
     /// Record a value with `fact` that stands where `declared` is declared and does not fit.
     pub(super) fn place(&self, declared: &Fact, fact: &Fact, value: &Node, env: &Env) {
         self.note_open(declared, fact);
+        self.truth_place(declared, fact, value, env);
         self.fits(declared, fact, value, env);
     }
 
@@ -320,6 +234,7 @@ impl Decls {
             let found = misfit(declared, fact, constant);
             let to_bool = declared.is_number() && declared.num().most() == 1;
             if found.is_some()
+                && !other_enum(declared, fact)
                 && (self.keeps(declared, fact, value, env) || to_bool && self.is_truth(fact, 1))
             {
                 return;
@@ -432,8 +347,12 @@ impl Decls {
                 receiver,
                 method,
                 args,
-                ..
-            } if matches!(&**method, "get" | "set") => self.index(receiver, args.first()?, env),
+                span,
+            } => {
+                let found = self.method_arity((receiver, method), args, *span, env);
+                let at = args.first().filter(|_| matches!(&**method, "get" | "set"));
+                found.or_else(|| self.index(receiver, at?, env))
+            }
             _ => self.on_operands(node, env),
         }
     }
@@ -446,6 +365,9 @@ impl Decls {
         }
         let facts = operands.map(|operand| operand.map(|node| self.value_fact(node, env)));
         let facts = self.meeting(operands, facts, env);
+        if let Some(found) = self.on_truths((symbol, span, operands), &facts, env) {
+            return Some(found);
+        }
         if has_float_arrays(symbol, facts.iter().flatten()) {
             return None;
         }
@@ -498,7 +420,7 @@ impl Decls {
         if equality && (one_of(&facts[0], &facts[1]) || one_of(&facts[1], &facts[0])) {
             return None;
         }
-        // The variants of one enum stand in order, unless their numbers do not rise.
+        // The variants of an enum with written numbers stand in order, unless these do not rise.
         let two = matches!(&facts, [Some(Fact::Enum(a, _)), Some(Fact::Enum(b, _))] if a != b);
         let orders = orders && !two;
         for fact in facts.iter().flatten() {
@@ -598,6 +520,9 @@ impl Decls {
         let of = self.value_fact(receiver, env);
         let fact = self.value_fact(index, env);
         let counts = matches!(of, Fact::Elems(_, _) | Fact::Vec(_) | Fact::Str(_));
+        if let Some(found) = index_kind(&fact, index.span()).filter(|_| counts) {
+            return Some(found);
+        }
         let unit = matches!(fact, Fact::Enum(..)) && plain(&fact).is_none();
         (counts && (unit || is_record(&fact)))
             .then(|| named(&fact))?

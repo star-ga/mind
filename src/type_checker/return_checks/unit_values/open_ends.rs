@@ -43,7 +43,7 @@ pub(super) fn open_ends<'a>(
             };
             let typed = def.ret_type.as_ref().is_some_and(|t| facts.has_value(t));
             let lifted = facts.lifted.contains(&(span.start(), span.end()));
-            let nothing = || ends_in_nothing(facts, def).then_some(Open::NoValue);
+            let nothing = || ends_in_nothing(facts, module, def).then_some(Open::NoValue);
             let judged = typed && !lifted && def.name != "main";
             let shape = judged
                 .then(|| shows_open_end(def).or_else(nothing))
@@ -116,11 +116,18 @@ fn reads(
 }
 
 /// Does the body end in a region, or in a call of a function of the file, that gives no value?
-/// A function of another file may never come back, so a call of one is not judged.
-fn ends_in_nothing<'a>(facts: &Facts<'a>, def: &'a FnDefData) -> bool {
+/// A function of another file may never come back, so a call of one is judged only where its file
+/// says that it does.
+fn ends_in_nothing<'a>(facts: &Facts<'a>, module: &Module, def: &'a FnDefData) -> bool {
     let judged = match def.body.last() {
         Some(Node::Region { .. }) => true,
-        Some(Node::Call { callee, .. }) => facts.fns.contains_key(&("", &**callee)),
+        Some(Node::Call { callee, span, .. }) => {
+            if super::undeclared::ends_far(module, callee, *span) {
+                let returns = |n: &Node| matches!(n, Node::Return { value: Some(_), .. });
+                return !def.body.iter().any(|n| nerve_walk::any(n, &returns));
+            }
+            facts.fns.contains_key(&("", &**callee))
+        }
         _ => false,
     };
     judged && Walk::gives_none(facts, None, &def.params, &def.body)

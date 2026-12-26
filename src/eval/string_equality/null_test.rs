@@ -6,7 +6,7 @@
 //! the other operators on them. A place that declares one and got another value may hold the null,
 //! and there the test stays.
 
-use super::borders::{named, operator, refused};
+use super::borders::{is_struct, named, operator, refused};
 use super::facts::{Decls, Env, Fact};
 use super::kinds::By;
 use super::parts::text;
@@ -30,6 +30,12 @@ impl Decls {
     pub(super) fn condition(&self, cond: &Node, env: &Env) {
         let cond = super::elements::written(cond);
         let fact = self.value_fact(cond, env);
+        self.truth(cond, &fact, env);
+        if is_struct(&fact) {
+            let name = named(&fact).unwrap_or_default();
+            let text = format!("a `bool`, as `x != 0` gives, and this is a value of {name}");
+            return self.misplace(Some((text, false)), cond.span());
+        }
         // The null reaches no value that the source shows to be built.
         let null = self.may_be_null(&fact) && !self.shown_record(cond);
         if !self.is_truth(&fact, i64::MAX) && !null {

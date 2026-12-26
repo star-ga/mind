@@ -1,0 +1,99 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! What the pass refuses, and why.
+
+use crate::ast::{BinOp, Span};
+
+/// Why a comparison is refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RefusedKind {
+    /// A string compared with an operand not known to be a string.
+    Mixed,
+    /// Two operands, neither of a known type.
+    Untyped,
+    /// A string literal pattern against a scrutinee not known to be a string.
+    Pattern,
+    /// A call of a function that another module refuses with this code (see `project`).
+    Callee(&'static str),
+    /// `s.length` on a string: no record has that member, and no backend lowers the read.
+    Member,
+    /// `5 as string`, or another literal than the null handle `0`: no string record is there.
+    Cast,
+    /// A `print` operand of the named aggregate kind, written as its handle.
+    PrintAggregate(&'static str),
+    /// A `print` operand whose type is not known, so it may be a string.
+    PrintUntyped,
+    /// This operator on a record, named by `Refused::function`; `true`: no backend builds it yet.
+    Operator(&'static str, bool),
+    /// [`Self::Operator`] for `==` and `!=` on a value whose address a cast to `i64` gives.
+    Same(&'static str, bool),
+    /// An order operator or `+` on two strings: it compared or added their addresses.
+    Strings(&'static str),
+    /// An operator that calculated with the address of a string.
+    Text(&'static str),
+    /// `==` or `!=` by parts where the type of one side or of a part is not known.
+    OperatorUnknown(&'static str),
+    /// `==` or `!=` on an enum and another type, which `Refused::function` names.
+    Compare(&'static str),
+    /// `==` or `!=` on two tuples, `Option` or `Result` values whose types differ.
+    Parts(&'static str),
+    /// `==` or `!=` on `Option` or `Result` values of which none gives the type of a payload.
+    OpenPayload(&'static str),
+    /// `==` or `!=` on two results without a value (see `kinds::Num::NoValue`).
+    NoValue(&'static str),
+    /// A value where another type is expected; `true` for a variant that a cast makes a number.
+    Place(bool),
+    /// A value that may be read wrongly where a type is declared: a warning; `true` for a text.
+    ReadAs(bool),
+    /// An address as a number where it does not surely leave (`certain_address`): a warning.
+    AddressLeaves,
+    /// A call that reads a field, and the function that it does not call: a warning in `what`.
+    FieldCall,
+    /// An index that is no number; `true` as for [`Self::Place`].
+    Index(bool),
+    /// A tuple of the second number of elements, taken apart into the first number of names.
+    Names(usize, usize),
+    /// A cast of a value that is no number, and a cast to an enum.
+    CastFrom,
+    CastTo,
+    /// This operator, but for `!`, `&&` and `||`, on a `bool`.
+    OnTruth(&'static str),
+    /// An operator that calculates or orders, on an enum without values.
+    OnEnum(&'static str),
+    /// A prefix `-` on a number of an unsigned type.
+    Minus,
+    /// A method of a list or a map with another number of arguments than it takes.
+    Arity,
+    /// An index that is a `bool` or a float.
+    IndexKind,
+    /// `true`: a number where a `bool` is needed; `false`: a `bool` where a number is.
+    Truth(bool),
+    /// The value of an io call (`println(x)`) that is no text and not known to be an `i64`,
+    /// or a number for stderr: no backend writes it (see `io_calls`).
+    PrintNumber(&'static str),
+}
+
+impl RefusedKind {
+    /// Whether this refuses a `print` operand. Only a runnable artifact
+    /// refuses one (see `print_blockers`): the interpreter prints every value.
+    pub(crate) fn is_print(self) -> bool {
+        matches!(
+            self,
+            Self::PrintAggregate(_) | Self::PrintUntyped | Self::PrintNumber(_)
+        )
+    }
+}
+
+/// A comparison that would compare string handles instead of bytes.
+pub(crate) struct Refused {
+    pub(crate) op: BinOp,
+    pub(crate) kind: RefusedKind,
+    pub(crate) span: Span,
+    /// The function whose body holds the comparison (`None` at module level
+    /// and in a closure); for [`RefusedKind::Callee`], the function called.
+    pub(crate) function: Option<String>,
+    /// What a refusal of `borders` names: the type of the value, or both types.
+    pub(crate) what: String,
+}

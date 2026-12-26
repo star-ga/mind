@@ -57,6 +57,12 @@ impl ModuleTable {
         found.is_some_and(|m| (m.units.iter()).any(|(f, p)| f == name && marked(p)))
     }
 
+    /// Does `module` say `mark` of its function `name`?
+    pub(crate) fn says(&self, module: &str, name: &str, mark: &str) -> bool {
+        let found = self.modules.get(module);
+        found.is_some_and(|m| m.units.iter().any(|(f, p)| f == name && p == mark))
+    }
+
     /// Does any function of the modules end so?
     pub(crate) fn any_unread_end(&self) -> bool {
         let mut units = self.modules.values().flat_map(|m| &m.units);

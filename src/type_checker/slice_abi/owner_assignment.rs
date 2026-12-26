@@ -29,16 +29,34 @@ fn read_field_types(global: &crate::ir::GlobalEnums) -> StructFieldTypes {
             table.insert((owner.clone(), name.clone()), ty.clone());
         }
     }
+    // The named parts of a variant are the fields of `E::F`.
+    for (variant, names) in &global.qualified.struct_field_names {
+        let types = global.qualified.payload_types.get(variant);
+        for (name, ty) in names.iter().zip(types.into_iter().flatten()) {
+            table.insert((variant.clone(), name.clone()), ty.clone());
+        }
+    }
     table
 }
 
 fn collect_local_structs<'a>(
     items: &'a [Node],
-    structs: &mut Vec<(&'a str, &'a [crate::ast::Field])>,
+    structs: &mut Vec<(String, Vec<(&'a str, &'a TypeAnn)>)>,
 ) {
     for item in items {
         match item {
-            Node::StructDef { name, fields, .. } => structs.push((name, fields)),
+            Node::StructDef { name, fields, .. } => {
+                let fields = fields.iter().map(|f| (&*f.name, &f.ty)).collect();
+                structs.push((name.clone(), fields));
+            }
+            Node::EnumDef { name, variants, .. } => {
+                let named = variants.iter().filter(|v| !v.field_names.is_empty());
+                structs.extend(named.map(|v| {
+                    let names = v.field_names.iter().map(String::as_str);
+                    let parts = names.zip(&v.payload).collect();
+                    (format!("{name}::{}", v.name), parts)
+                }));
+            }
             Node::Block { stmts, .. } => collect_local_structs(stmts, structs),
             _ => {}
         }
@@ -62,12 +80,9 @@ pub(crate) fn struct_field_types(
         .map(|fields| fields.as_ref().clone())
         .unwrap_or_else(global_struct_field_types);
     for (owner, fields) in local {
-        table.retain(|(known_owner, _), _| known_owner != owner);
-        for field in fields {
-            table.insert(
-                (owner.to_string(), field.name.clone()),
-                aliases.resolve(&field.ty),
-            );
+        table.retain(|(known_owner, _), _| *known_owner != owner);
+        for (field, ty) in fields {
+            table.insert((owner.clone(), field.to_string()), aliases.resolve(ty));
         }
     }
     std::rc::Rc::new(table)

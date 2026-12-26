@@ -1,0 +1,59 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! E2005: a method of a list, a map or a set gets as many arguments as it takes. `v.pop(0)` ran as
+//! `v.pop()` and gave the last element, not the first one.
+
+use super::borders::refused;
+use super::facts::{Decls, Env, Fact};
+use super::{Refused, RefusedKind};
+use crate::ast::{Node, Span};
+
+/// How many arguments the method `method` of a value with `fact` takes.
+fn takes(fact: &Fact, method: &str) -> Option<usize> {
+    let list = match fact {
+        Fact::Elems(element, _) if **element != Fact::Never => true,
+        Fact::Map(..) => false,
+        _ => return None,
+    };
+    Some(match method {
+        "len" | "length" | "is_empty" | "clear" => 0,
+        "pop" | "last" | "clone" if list => 0,
+        "push" if list => 1,
+        "get" if list => 1,
+        "set" if list => 2,
+        "insert" if !list => 2,
+        "contains" | "contains_key" | "remove" if !list => 1,
+        _ => return None,
+    })
+}
+
+impl Decls {
+    /// The refusal of the call `receiver.method(args)` with another number of arguments.
+    pub(super) fn method_arity(
+        &self,
+        (receiver, method): (&Node, &str),
+        args: &[Node],
+        span: Span,
+        env: &Env,
+    ) -> Option<Refused> {
+        // A function of the program with the name of the method can take more.
+        let own = |ty: &str| self.params.contains_key(&format!("{ty}_{method}"));
+        if ["vec", "map", "set", "array"].into_iter().any(own) {
+            return None;
+        }
+        let of = self.value_fact(receiver, env);
+        let wanted = takes(&of, method).filter(|wanted| *wanted != args.len())?;
+        let count = match wanted {
+            0 => "no argument".to_string(),
+            1 => "1 argument".to_string(),
+            many => format!("{many} arguments"),
+        };
+        let what = format!(
+            "`{method}` takes {count}, and this call gives {}",
+            args.len()
+        );
+        Some(refused(RefusedKind::Arity, span, what))
+    }
+}

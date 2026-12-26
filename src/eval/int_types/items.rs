@@ -34,6 +34,7 @@ impl Typer<'_> {
     /// The items of `module` in which a type was lost, typed, each with its index.
     pub(super) fn items(&mut self, module: &Module) -> Vec<(usize, Node)> {
         let mut typed: Vec<(usize, Node)> = Vec::new();
+        self.float.rounded = super::floats::single::of(module);
         let mut script = self.script(module);
         // Module-level bindings first: a function above them reads them too.
         for functions in [false, true] {

@@ -219,6 +219,9 @@ impl Stores<'_> {
         args: &[Node],
         span: Span,
     ) -> Ty {
+        if let Some(result) = self.static_call((receiver, method), args, span) {
+            return result;
+        }
         let of = self.node(receiver, None).unmarked();
         let name = function(&of, method).unwrap_or_default();
         let known = call_signature(&name, span);

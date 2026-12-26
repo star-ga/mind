@@ -9,11 +9,13 @@
 //! each result of `f32` arithmetic is rounded for it. Both act only on a number that the back
 //! end holds as an `f32`: the value of an `if`, a `match` or an element can be held wider.
 
+pub(super) mod single;
+
 use super::ty::{Ty, above_i64, is_float};
 use super::{Engine, Typer};
 use crate::ast::{Literal, Node, TypeAnn};
 
-fn is_f32(ty: &TypeAnn) -> bool {
+pub(super) fn is_f32(ty: &TypeAnn) -> bool {
     matches!(ty, TypeAnn::ScalarF32) || matches!(ty, TypeAnn::Named(name) if name == "f32")
 }
 
@@ -58,6 +60,9 @@ impl Typer<'_> {
     pub(super) fn float_place(&mut self, value: &mut Node, place: &TypeAnn) {
         if is_float(place) {
             self.note_inexact(value, is_f32(place));
+            if is_f32(place) {
+                self.round_once(value);
+            }
             self.changed |= whole_as_float(value);
         }
     }
@@ -88,6 +93,7 @@ impl Typer<'_> {
         } else {
             return;
         };
+        self.round_once(value);
         self.cast(value, &TypeAnn::ScalarF32);
         *of = other.clone();
     }

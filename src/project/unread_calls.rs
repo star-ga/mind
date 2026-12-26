@@ -14,8 +14,24 @@ pub(crate) fn any_unread_end() -> bool {
 /// Does the call `name(...)` of another file reach one? `written`: the module before the name.
 /// `some`: one that has no number on some way only counts.
 pub(crate) fn unread_end(name: &str, written: Option<&str>, some: bool) -> bool {
+    let other = |module: &String| !module.starts_with("std.");
+    module_of(name, written)
+        .filter(other)
+        .is_some_and(|module| {
+            with(|table| table.is_some_and(|t| t.ends_unread(&module, name, some)))
+        })
+}
+
+/// Does the module that `name(...)` reaches say `mark` of that function (`unit_values::units`)?
+pub(crate) fn function_says(name: &str, written: Option<&str>, mark: &str) -> bool {
+    module_of(name, written)
+        .is_some_and(|module| with(|table| table.is_some_and(|t| t.says(&module, name, mark))))
+}
+
+/// The module of the function that the call `name(...)` of another file reaches.
+fn module_of(name: &str, written: Option<&str>) -> Option<String> {
     let current = crate::qualified_enums::current_module_path();
-    let module = match written {
+    match written {
         Some(written) => {
             let path: Vec<String> = written
                 .replace("::", ".")
@@ -34,10 +50,5 @@ pub(crate) fn unread_end(name: &str, written: Option<&str>, some: bool) -> bool 
             owner.or_else(|| resolve_import(current.as_deref(), &path))
         }
         None => lookup_visible_fn_owned(current.as_deref(), name).and_then(|(module, _)| module),
-    };
-    module
-        .filter(|module| !module.starts_with("std."))
-        .is_some_and(|module| {
-            with(|table| table.is_some_and(|t| t.ends_unread(&module, name, some)))
-        })
+    }
 }

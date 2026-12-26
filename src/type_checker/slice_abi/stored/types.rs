@@ -233,7 +233,12 @@ impl Ty {
         match (method, args) {
             ("unwrap", 0) | ("unwrap_or" | "expect", 1) => self.payload(0),
             ("unwrap_err", 0) => self.payload(1),
-            ("get", 1) => element,
+            ("get", 1) => match self {
+                Ty::Is(TypeAnn::Generic { name, args }) if name == "map" => {
+                    args.get(1).cloned().map_or(Ty::Unknown, Ty::Is)
+                }
+                _ => element,
+            },
             ("len" | "length", 0) if element != Ty::Unknown => Ty::Is(TypeAnn::ScalarI64),
             ("len", 0) if self.is_text() => Ty::Is(TypeAnn::ScalarI64),
             _ => Ty::Unknown,

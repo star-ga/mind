@@ -26,7 +26,6 @@ pub(crate) fn check_stored_consts(
     errs: &mut Vec<Diagnostic>,
 ) {
     consts(items, src, file, errs);
-    named::warn(items, src, file, errs);
     shared::judge(items, src, file, errs);
 }
 
@@ -51,6 +50,7 @@ fn consts(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnost
                     open_reads: Vec::new(),
                     small_reads: Vec::new(),
                     counters: Vec::new(),
+                    runs: Vec::new(),
                     mixed: None,
                     src,
                     file,
@@ -64,8 +64,6 @@ fn consts(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnost
         }
     }
 }
-
-mod named;
 
 const LIST: &str = "a list";
 
@@ -130,7 +128,12 @@ impl Stores<'_> {
         if self.list_fault(node, &found, want) {
             return found;
         }
-        self.warn_over(node, want.ty);
+        // A C parameter keeps the low bits of a written number: `-1` is a mark there.
+        if want.place == C_ARGUMENT {
+            self.warn_over(node, want.ty);
+        } else if self.refuse_range(node, want) {
+            return found;
+        }
         self.warn_small(node, &found, want.ty);
         self.cut_store(node, &found, want.ty);
         // The value of a constant decides for a narrower place only: a place of the same width

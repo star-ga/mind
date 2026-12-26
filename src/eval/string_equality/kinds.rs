@@ -179,6 +179,11 @@ pub(super) fn has_float_arrays<'a>(
 }
 
 impl Family {
+    /// Is one an `Option` and the other a `Result`?
+    pub(super) fn is_other(self, other: Family) -> bool {
+        self != other && self != Family::Open && other != Family::Open
+    }
+
     pub(super) fn join(self, other: Family) -> Family {
         if self == other { self } else { Family::Open }
     }
