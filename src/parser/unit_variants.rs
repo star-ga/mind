@@ -34,7 +34,7 @@ pub(crate) mod place;
 mod record_let;
 mod scoped_names;
 #[allow(unused_imports)] // `is_inner` is a question of the native lane
-pub(crate) use scoped_names::{as_written, is_inner};
+pub(crate) use scoped_names::{as_written, is_inner, root};
 
 /// For each variant: the number of values, and the names of its fields when it has named ones.
 type Variants = BTreeMap<String, (usize, Vec<String>)>;

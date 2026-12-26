@@ -1,0 +1,99 @@
+# A constant does not change: each store in it, or in a part of it, is refused.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: the numbers that the
+# program writes. `refused`: the code, and a part of the message that `mindc check` gives.
+
+=== store | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { A[0] = 9; print(A[0]); return 0; }
+
+=== compound | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { A[0] += 1; print(A[0]); return 0; }
+
+=== two | refused E2009 | is a constant, and a constant does not change
+const B: [[i64; 2]; 2] = [[1, 2], [3, 4]];
+fn main() -> i64 { B[0][1] = 9; print(B[0][1]); return 0; }
+
+=== float | refused E2009 | is a constant, and a constant does not change
+const F: [f64; 2] = [1.0, 2.0];
+fn main() -> i64 { F[0] = 9.0; print(F[0] as i64); return 0; }
+
+=== field | refused E2009 | is a constant, and a constant does not change
+struct P { x: i64 }
+const P0: P = P { x: 1 };
+fn main() -> i64 { P0.x = 9; print(P0.x); return 0; }
+
+=== field_compound | refused E2009 | is a constant, and a constant does not change
+struct P { x: i64 }
+const P0: P = P { x: 1 };
+fn main() -> i64 { P0.x += 9; print(P0.x); return 0; }
+
+=== record_element | refused E2009 | is a constant, and a constant does not change
+struct P { v: [i64; 2] }
+const P0: P = P { v: [1, 2] };
+fn main() -> i64 { P0.v[0] = 9; print(P0.v[0]); return 0; }
+
+=== push | refused E2009 | is a constant, and a constant does not change
+const L: array<i64> = [1, 2];
+fn main() -> i64 { L.push(9); print(L.length); return 0; }
+
+=== pop | refused E2009 | is a constant, and a constant does not change
+const L: array<i64> = [1, 2];
+fn main() -> i64 { L.pop(); print(L.length); return 0; }
+
+=== list_store | refused E2009 | is a constant, and a constant does not change
+const L: array<i64> = [1, 2];
+fn main() -> i64 { L[0] = 9; print(L[0]); return 0; }
+
+=== insert | refused E2009 | is a constant, and a constant does not change
+const M: map<i64, i64> = {1: 2};
+fn main() -> i64 { M.insert(1, 9); print(M.get(1)); return 0; }
+
+=== inner | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { fn h() -> i64 { A[0] = 9; return A[0]; } print(h()); return 0; }
+
+=== closure | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { let k: i64 = 0; let g = |k; x: i64| -> i64 { A[0] = x; A[0] + k }; print(g(4)); return 0; }
+
+=== block | refused E2009 | is a constant, and a constant does not change
+module m { const A: [i64; 2] = [1, 2]; pub fn one() -> i64 { A[0] = 9; return A[0]; } }
+fn main() -> i64 { print(one()); return 0; }
+
+=== loop | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { for i in 0..3 { A[i] = 9; } print(A[0]); return 0; }
+
+=== paren | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { (A)[0] = 9; print(A[0]); return 0; }
+
+=== assign | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { A = [4, 5, 6]; print(A[0]); return 0; }
+
+=== let_copy | prints 9 1
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { let mut a = A; a[0] = 9; print(a[0]); print(A[0]); return 0; }
+
+=== local_name | prints 9
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { let mut A: [i64; 3] = [4, 5, 6]; A[0] = 9; print(A[0]); return 0; }
+
+=== param_name | prints 9
+const A: [i64; 3] = [1, 2, 3];
+fn g(A: array<i64>) -> i64 { A[0] = 9; return A[0]; }
+fn main() -> i64 { print(g([7, 8])); return 0; }
+
+=== method_of_program | prints 5
+struct P { x: i64 }
+trait T { fn add(self: P, n: i64) -> i64; }
+impl T for P { fn add(self: P, n: i64) -> i64 { return self.x + n; } }
+const P0: P = P { x: 1 };
+fn main() -> i64 { print(P0.add(4)); return 0; }
+
+=== given_fixed | prints 9 1
+const A: [i64; 3] = [1, 2, 3];
+fn g(v: [i64; 3]) -> i64 { let mut w = v; w[0] = 9; return w[0]; }
+fn main() -> i64 { print(g(A)); print(A[0]); return 0; }

@@ -175,6 +175,10 @@ payload with a `match`: `match r { E::V(x) => x, E::Empty => 0 }`. The build sto
 too: `print` of such a value (`lower.print_operand`), and a function with a scalar result that
 returns one (`lower::enum_handle_in_scalar_return`).
 
+A constant does not change. `E2009` refuses an assignment to a constant and each store in a part of
+one: `A[0] = 9`, `A[0] += 1`, `P.x = 9`, `L.push(9)`. Copy the constant and change the copy:
+`let mut a = A;`. `E2009` is also an assignment to a name that no `let` declares.
+
 A function inside a function is a function of its own. It sees the functions, the types and the
 constants of the file and the functions of its block, and no variable of the function around
 (`E2001`): give it what it needs as an argument.

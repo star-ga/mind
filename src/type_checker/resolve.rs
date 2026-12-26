@@ -597,17 +597,7 @@ impl<'a> Resolver<'a> {
                 // runtime output with no diagnostic. Flag the undeclared target.
                 if self.is_undeclared_assign(name) || self.constant_place(name) {
                     let suggestion = suggest(name, &self.scopes, self.syms);
-                    self.out.push(Unresolved {
-                        name: name.clone(),
-                        span: *span,
-                        is_call: false,
-                        suggestion,
-                        variant_of: None,
-                        undeclared_assign: true,
-                        fn_value_call: false,
-                        non_fn_call: false,
-                        closure: false,
-                    });
+                    self.report_place(name, *span, suggestion);
                 }
             }
             Node::For {
@@ -729,6 +719,7 @@ impl<'a> Resolver<'a> {
             }
             Node::Assert { cond, .. } => self.walk(cond),
             Node::MethodCall { receiver, args, .. } => {
+                self.check_change(node);
                 // The method name is a member, not a binding. Resolve the
                 // receiver and the value arguments only.
                 //
@@ -752,6 +743,7 @@ impl<'a> Resolver<'a> {
             Node::FieldAssign {
                 receiver, value, ..
             } => {
+                self.check_change(node);
                 self.walk(receiver);
                 self.walk(value);
             }
@@ -777,6 +769,7 @@ impl<'a> Resolver<'a> {
                 value,
                 ..
             } => {
+                self.check_change(node);
                 self.walk(receiver);
                 self.walk(index);
                 self.walk(value);
