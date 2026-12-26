@@ -17,7 +17,7 @@ use std::sync::OnceLock;
 
 use crate::ast::{Field, Node, TypeAnn};
 use crate::eval::type_aliases::LocalTypeAliases;
-use crate::project::stdlib::{declared_std_module, std_sources};
+use crate::project::stdlib::{declared_std_module, std_is_bundled, std_sources};
 #[cfg(feature = "cross-module-imports")]
 use crate::qualified_enums::{canonical_module, qualifier_matches};
 
@@ -194,6 +194,20 @@ static SCHEMAS: OnceLock<BTreeMap<String, StructSchema>> = OnceLock::new();
 /// declaration of a name wins. Built once per process, like
 /// `bundled_std_fn_signatures`.
 pub(crate) fn bundled_struct_schema(name: &str) -> Option<&'static StructSchema> {
+    static HOMES: [OnceLock<Option<StructSchema>>; 3] = [const { OnceLock::new() }; 3];
+    // A program with a text, a list or a map asks for these three only, and each has one home.
+    let home = ["Map", "String", "Vec"].iter().position(|of| *of == name);
+    let home = home.filter(|_| std_is_bundled());
+    if let Some(at) = home {
+        let read = || {
+            let module = declared_std_module(["std.map", "std.string", "std.vec"][at])?;
+            let mut schemas = BTreeMap::new();
+            let aliases = LocalTypeAliases::new(&module.items);
+            collect(&module.items, &aliases, &mut schemas);
+            schemas.remove(name)
+        };
+        return HOMES[at].get_or_init(read).as_ref();
+    }
     SCHEMAS
         .get_or_init(|| {
             let mut schemas = BTreeMap::new();

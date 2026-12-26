@@ -57,7 +57,7 @@ pub use exported_extern::ExportedExtern;
 /// an explicit `export { ... }` block (RFC 0002 surface), signatures are
 /// captured only for names that the block exports and that resolve to
 /// module-local functions or extern declarations.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct ExportedFn {
     pub name: String,
     /// Source generic parameters are declaration authority, even though the
@@ -143,9 +143,7 @@ pub struct ModuleTable {
 
 impl ModuleTable {
     pub fn new() -> Self {
-        Self {
-            modules: index::Modules::default(),
-        }
+        Self::default()
     }
 
     /// Whether `module` has `name` as a function without `pub`.
@@ -460,10 +458,9 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
         }
     }
     if has_explicit_export {
-        // An `export { ... }` block declares NAMES only. Capture the full
-        // signature for every exported name that resolves to a module-local
-        // `fn` so `cm_lookup_fn` (call-site arity/type check + resolver
-        // `call_resolvable`) sees it, as the auto-export path below does.
+        // An `export { ... }` block declares NAMES only. Capture the full signature for each one
+        // that is a module-local `fn`, so that `cm_lookup_fn` (call-site arity/type check and
+        // resolver `call_resolvable`) sees it, as the auto-export path below does.
         let exported_set: std::collections::BTreeSet<&String> = exported.iter().collect();
         for item in &items {
             match item {
@@ -565,15 +562,18 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
             }
         }
     }
+    if module_path.starts_with("std.") {
+        // `STRING_READS` answers for them, and the loader reads no body of them.
+        for function in &mut exported_fns {
+            function.read_only_params.clear();
+        }
+    }
     exported.sort();
     exported.dedup();
-    // Sort exported_fns by name so resolution is deterministic across
-    // file orderings — same discipline as `exported`.  Names are
-    // unique within a single module (the parser rejects duplicates),
-    // so this is also a stable order.
+    // By name, so that resolution is deterministic across file orderings, as for `exported`. A
+    // name is unique within a module (the parser rejects duplicates).
     exported_fns.sort_by(|a, b| a.name.cmp(&b.name));
-    // A MIND function and an extern of the same name are not one ABI.
-    // Drop the extern record rather than letting the first declaration win.
+    // A MIND function and an extern of one name are not one ABI: the extern record goes.
     exported_externs.retain(|ext| exported_fns.iter().all(|fun| fun.name != ext.name));
     exported_externs.sort_by(|a, b| a.name.cmp(&b.name));
     let mut exported_enums = collect_module_enums(ast);

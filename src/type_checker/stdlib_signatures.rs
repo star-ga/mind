@@ -75,7 +75,7 @@ fn module_signatures(index: usize, path: &str) -> &'static [StdSignature] {
         };
         #[cfg(feature = "cross-module-imports")]
         out.extend(
-            crate::project::module_table::collect_module_exports(path, &module)
+            crate::project::module_table::collect_module_exports(path, module)
                 .exported_fns
                 .into_iter()
                 .map(|f| (f.name, f.param_types, f.ret_type)),

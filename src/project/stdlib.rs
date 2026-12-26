@@ -31,13 +31,13 @@
 //! Gated entirely behind `feature = "cross-module-imports"`. Default
 //! build never compiles this file; the std/*.mind strings are only
 //! linked into binaries that already opted into the cross-module
-//! resolver. The compile-speed moat is held — module-level gate, no
-//! per-statement cfg, zero runtime dispatch on the default hot path.
+//! resolver.
 
 use crate::ast::Module;
 
+mod declared;
 mod load;
-pub(crate) use load::declared_std_module;
+pub(crate) use declared::{declared_std_module, std_is_bundled};
 pub use load::{
     IMPLICIT_STD_MODULES, bundled_module_ast, imported_std_extras, is_loaded, misplaced_std_import,
     misplaced_std_imports, parsed_std_modules, parsed_stdlib_modules_for, std_import_roots,
