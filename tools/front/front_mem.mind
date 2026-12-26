@@ -84,7 +84,7 @@ pub fn mem_reset(m: i64) -> i64 {
 
 // `n` bytes, aligned to 8. 8 more bytes can be read after them.
 pub fn mem_alloc(m: i64, n: i64) -> i64 {
-    let mut size: i64 = ((n + 7) >> 3 << 3) + 8;
+    let mut size: i64 = (((n + 7) >> 3) << 3) + 8;
     if n < 0 || n > largest_block() {
         size = largest_block() * 65536;
     }

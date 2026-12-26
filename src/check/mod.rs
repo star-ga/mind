@@ -18,6 +18,7 @@
 //!
 //! Public entry point: [`run_check`].
 
+mod brackets;
 mod early_failure;
 mod fmt_pass;
 pub mod gitignore;
@@ -441,6 +442,11 @@ fn fix_file_iteratively(
             // was reported), fall through to lint fixes below.
         }
 
+        if brackets::write(path, &source, &fixable)? {
+            any_written = true;
+            continue;
+        }
+
         // No fmt drift is left: apply the lint auto-fixes to the current source.
         let mut edits: Vec<crate::lint::rule::Fix> =
             fixable.iter().filter_map(|d| d.auto_fix.clone()).collect();
@@ -461,7 +467,7 @@ fn fix_file_iteratively(
             a.range.start < b.range.end
         });
 
-        let fixed_source = apply_edits(&source, &edits)?;
+        let fixed_source = brackets::apply_edits(&source, &edits)?;
 
         if fixed_source == source {
             return Ok(if any_written {
@@ -478,40 +484,6 @@ fn fix_file_iteratively(
     }
 
     Ok(FixResult::DidNotConverge)
-}
-
-/// Apply a sorted (reverse-offset) list of non-overlapping byte-range edits.
-fn apply_edits(source: &str, edits: &[crate::lint::rule::Fix]) -> Result<String, String> {
-    let src_bytes = source.as_bytes();
-    let mut out: Vec<u8> = Vec::with_capacity(src_bytes.len());
-    let mut cursor = 0usize;
-
-    // Edits must be sorted in reverse order (largest start first) so we
-    // process them back-to-front and rebuild the string front-to-back by
-    // reversing the list here.
-    let mut ordered: Vec<_> = edits.iter().collect();
-    ordered.sort_by_key(|e| e.range.start);
-
-    for edit in &ordered {
-        if edit.range.start > src_bytes.len() || edit.range.end > src_bytes.len() {
-            return Err(format!(
-                "fix range {}..{} out of bounds (source len {})",
-                edit.range.start,
-                edit.range.end,
-                src_bytes.len()
-            ));
-        }
-        if edit.range.start < cursor {
-            // Overlapping edit — skip.
-            continue;
-        }
-        out.extend_from_slice(&src_bytes[cursor..edit.range.start]);
-        out.extend_from_slice(edit.replacement.as_bytes());
-        cursor = edit.range.end;
-    }
-    out.extend_from_slice(&src_bytes[cursor..]);
-
-    String::from_utf8(out).map_err(|e| format!("fix produced invalid UTF-8: {e}"))
 }
 
 // ---------------------------------------------------------------------------
@@ -686,6 +658,7 @@ fn check_types(path: &Path, source: &str, out: &mut Vec<CheckDiagnostic>) {
     let mut module = match crate::parser::parse_with_diagnostics_in_file(source, file_name) {
         Ok(m) => m,
         Err(diags) => {
+            let parens = brackets::of(diags.iter().map(|d| d.code), source);
             for d in diags {
                 let (line, col) = match &d.span {
                     Some(s) => (s.line, s.column),
@@ -700,7 +673,7 @@ fn check_types(path: &Path, source: &str, out: &mut Vec<CheckDiagnostic>) {
                     rule_id: format!("type_check::{}", d.code),
                     phase: CheckPhase::TypeCheck,
                     help: None,
-                    auto_fix: None,
+                    auto_fix: parens.clone().filter(|_| d.code == "E1106"),
                 });
             }
             return;

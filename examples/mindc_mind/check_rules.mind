@@ -9,6 +9,7 @@
 //   E1103 missing separator   its `;` missing (E1103, behind the last token), or else (E1101)
 //   E2002 unresolved name     tc_is_unknown_ident (needs the std text)
 //   E2009 undeclared target   tc_is_undeclared_assign (needs the std text)
+//   E1106 need parentheses    cn_mix_put: a bit operator beside another one or beside arithmetic
 //   E2001 type mismatch       tc_let_infer_lit (`let x: INT = <float literal>`)
 //                             tc_let_infer_ident (`let b: i32 = <i64 name>`)
 //   E2004 dtype mismatch      tc_is_mixed_binop (<int literal> op <float literal>)
@@ -29,10 +30,15 @@ pub fn ckr_max_tokens() -> i64 {
 }
 
 // The rule lines for the program `src`; `toks` is its token stream.
-pub fn ckr_pass(a: Args, toks: Vec, src: i64, src_len: i64) -> String {
+pub fn ckr_pass(a: Args, toks: Vec, src: i64, src_len: i64, root: i64) -> String {
     let cut: i64 = cut_fault(toks, src);
     if cut >= 0 {
         return ckr_syntax(toks, nb_lane_key_of(cut), nb_lane_site_of(cut));
+    }
+    // An operator that needs parentheses: the parser kept its place (cn_mix_put).
+    let kept: i64 = cn_word(ast_span_hi(root));
+    if nb_lane_key_of(kept) == 124 {
+        return ckr_error(string_new(), 1106, nb_lane_site_of(kept), nb_lane_site_of(kept) + 1);
     }
     let n: i64 = tok_count(toks);
     if n > ckr_max_tokens() {

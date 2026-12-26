@@ -169,6 +169,19 @@ pub fn cn_refuse_put(toks: Vec, key: i64, at: i64) -> i64 {
     cn_untaken_put(toks, nb_lane_pack(key, at))
 }
 
+// Keep an operator at `at` that needs parentheses (E1106, lane.source.syntax). The first one of
+// the text stands, also in front of a type mismatch: it is a fault of the syntax.
+pub fn cn_mix_put(toks: Vec, at: i64) -> i64 {
+    let h: i64 = cn_table(toks);
+    if h == 0 {
+        return 0;
+    }
+    if nb_lane_key_of(__mind_load_i64(h + nbtb_head() + 8)) == 124 {
+        return 0;
+    }
+    __mind_store_i64(h + nbtb_head() + 8, nb_lane_pack(124, at))
+}
+
 // The reason word of the place that the parser kept: with its own key, else a type mismatch (17).
 pub fn cn_word(w: i64) -> i64 {
     if w >= nb_lane_floor() {

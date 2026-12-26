@@ -22,6 +22,9 @@ tighter-binding semantics:
      evaluating the RHS (an eager eval would SIGFPE => exit 136). Proven on BOTH
      front-ends.
 
+  3. E1106 PARITY -- a mix of operators that needs parentheses is refused by both front
+     ends for each ordered pair of operators, and its twin with none needed is taken by both.
+
 Env: MINDC_SO = pure-MIND self-host cdylib; MINDC_BIN = live Rust mindc.
 Exit 0 = ALL PASS; 2 = front-end divergence; 1 = wrong value.
 """
@@ -112,6 +115,69 @@ SC = [
 ]
 
 
+# E1106: a bit operator beside another bit operator or beside arithmetic needs parentheses.
+# The two front ends give one verdict for each ordered pair of operators.
+BITS = ("&", "|", "^", "<<", ">>")
+PLAIN = ("+", "-", "*", "/", "%")
+COMPARE = ("==", "!=", "<", ">", "<=", ">=")
+PAIR = "fn f(a: i64, b: i64, c: i64) -> i64 {{ let x = {e}; return 0; }} fn main() -> i64 {{ return 0; }}"
+CHECK_ROWS = (("1 | 2 << 1", True), ("a + 1 & 3", True), ("(a & 3) == 2", False), ("a & 3 == 2", False))
+
+
+def mixed(one: str, two: str) -> bool:
+    """The rule of the specification for `a one b two c`."""
+    bits = (one in BITS) + (two in BITS)
+    if bits == 1:
+        return one in PLAIN or two in PLAIN
+    return bits == 2 and (one != two or one in ("<<", ">>"))
+
+
+def refused_e1106(src: bytes, tmp: pathlib.Path) -> bool:
+    s = tmp / "c.mind"
+    s.write_bytes(src)
+    r = subprocess.run([MINDC, "check", "--no-fmt", str(s)], capture_output=True)
+    return b"[type_check::E1106]" in r.stdout + r.stderr
+
+
+def mix_parity(tmp: pathlib.Path) -> int:
+    fails = pairs = 0
+    ops = BITS + PLAIN + COMPARE
+    for one in ops:
+        for two in ops:
+            if one in COMPARE and two in COMPARE:
+                continue
+            src = PAIR.format(e=f"a {one} b {two} c").encode()
+            want = mixed(one, two)
+            native, host = mind_elf(src) == b"", refused_e1106(src, tmp)
+            pairs += 1
+            if (native, host) != (want, want):
+                fails += 1
+                print(f"  FAIL  a {one} b {two} c: native refused={native} host={host} want={want}")
+    print(f"  {'FAIL' if fails else 'PASS'}  E1106 operator pairs: {pairs} on both front ends")
+    return fails
+
+
+def check_driver_rows() -> int:
+    """The pure-MIND `check` names the code of the rule."""
+    import self_host_check_driver_smoke as driver  # noqa: E402
+
+    fails = 0
+    lib.selftest_native_elf_hb.restype = ctypes.c_int64
+    lib.selftest_native_elf_hb.argtypes = [ctypes.c_int64] * 4
+    with tempfile.TemporaryDirectory() as td:
+        tool = pathlib.Path(td) / "check.elf"
+        tool.write_bytes(driver.build_check_elf(lib))
+        tool.chmod(0o700)
+        for expr, want in CHECK_ROWS:
+            src = f"fn f(a: i64) -> i64 {{\n    let x = {expr};\n    return 0;\n}}\n"
+            rc, out = driver.run_check(tool, src, [])
+            got = "E1106" in out
+            ok = got == want and (rc == 1 or not want)
+            fails += not ok
+            print(f"  {'PASS' if ok else 'FAIL'}  check driver `{expr}`: rc={rc} E1106={got}")
+    return fails
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory() as td:
         tmp = pathlib.Path(td)
@@ -144,6 +210,7 @@ def main() -> int:
             if not ok:
                 fails += 1
             print(f"  {tag:8} {name:15} self={sh} live={lv} exp={exp}  (136=SIGFPE=eager-eval)")
+        fails += mix_parity(tmp) + check_driver_rows()
         print()
         if divergences:
             print(f"FAIL: {divergences} FRONT-END DIVERGENCE(S) (self-host != live Rust)")

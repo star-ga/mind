@@ -57,7 +57,7 @@ pub fn ck_run(m: i64, tool: String, a: i64, b: i64, c: i64) -> i64 {
         return pid;
     }
     __mind_sys_wait4(pid, status, 0, 0);
-    __mind_load_i64(status) >> 8 & 255
+    (__mind_load_i64(status) >> 8) & 255
 }
 
 pub fn ck_folder(m: i64, path: i64) -> i64 {
