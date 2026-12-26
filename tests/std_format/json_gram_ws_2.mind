@@ -1,0 +1,80 @@
+import std.string;
+import std.json;
+
+fn see(src: String, exp: String) -> i64 {
+    let h: i64 = jv_parse(string_addr(src), string_len(src));
+    if h == 0 {
+        return 0;
+    }
+    let sb: i64 = jv_dump(h, 0);
+    let n: i64 = __mind_load_i64(sb + 8);
+    let a: i64 = __mind_load_i64(sb + 0);
+    if n != string_len(exp) {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if __mind_load_i8(a + i) != __mind_load_i8(string_addr(exp) + i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+fn no(src: String) -> i64 {
+    if jv_parse(string_addr(src), string_len(src)) == 0 {
+        return 1;
+    }
+    0
+}
+
+fn add(id: i64, pass: i64, fails: i64) -> i64 {
+    if pass == 0 {
+        print(id);
+        return fails + 1;
+    }
+    fails
+}
+
+fn b0() -> i64 {
+    let mut f: i64 = 0;
+    f = add(37, see(" \r1 \r", "1"), f);
+    f = add(10037, no(" \r01"), f);
+    f = add(38, see(" \rtrue", "true"), f);
+    f = add(10038, no(" \rtru"), f);
+    f = add(39, see(" \r[]", "[]"), f);
+    f = add(10039, no(" \r[,]"), f);
+    f = add(40, see("\t\t1\t\t", "1"), f);
+    f = add(10040, no("\t\t01"), f);
+    f = add(41, see("\t\ttrue", "true"), f);
+    f = add(10041, no("\t\ttru"), f);
+    f = add(42, see("\t\t[]", "[]"), f);
+    f = add(10042, no("\t\t[,]"), f);
+    f = add(43, see(" \t\r\n[] \n", "[]"), f);
+    f = add(10043, no("[ ] ,"), f);
+    f = add(44, see("\t{\t}\t", "{}"), f);
+    f = add(10044, no("{,}"), f);
+    f
+}
+
+fn b1() -> i64 {
+    let mut f: i64 = 0;
+    f = add(45, see("  \"a\"  ", "\"a\""), f);
+    f = add(10045, no("\"a"), f);
+    f = add(46, see("\n\n1\n", "1"), f);
+    f = add(10046, no("1\n2"), f);
+    f = add(47, see("[\n1\n,\n2\n]", "[1,2]"), f);
+    f = add(10047, no("[1 2]"), f);
+    f = add(48, see("{\n\"a\"\n:\n1\n}", "{\"a\":1}"), f);
+    f = add(10048, no("{\"a\" 1}"), f);
+    f
+}
+
+fn main() -> i64 {
+    let mut f: i64 = 0;
+    f = f + b0();
+    f = f + b1();
+    print(f);
+    return 0;
+}

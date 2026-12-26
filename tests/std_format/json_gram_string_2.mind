@@ -1,0 +1,62 @@
+import std.string;
+import std.json;
+
+fn see(src: String, exp: String) -> i64 {
+    let h: i64 = jv_parse(string_addr(src), string_len(src));
+    if h == 0 {
+        return 0;
+    }
+    let sb: i64 = jv_dump(h, 0);
+    let n: i64 = __mind_load_i64(sb + 8);
+    let a: i64 = __mind_load_i64(sb + 0);
+    if n != string_len(exp) {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if __mind_load_i8(a + i) != __mind_load_i8(string_addr(exp) + i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+fn no(src: String) -> i64 {
+    if jv_parse(string_addr(src), string_len(src)) == 0 {
+        return 1;
+    }
+    0
+}
+
+fn add(id: i64, pass: i64, fails: i64) -> i64 {
+    if pass == 0 {
+        print(id);
+        return fails + 1;
+    }
+    fails
+}
+
+fn b0() -> i64 {
+    let mut f: i64 = 0;
+    f = add(156, see("\"\\u000b\"", "\"\\u000b\""), f);
+    f = add(10156, no("\"\\u000G\""), f);
+    f = add(157, see("\"\\u0020\"", "\" \""), f);
+    f = add(10157, no("\"\\u\""), f);
+    f = add(158, see("\"a\\u0000b\"", "\"a\\u0000b\""), f);
+    f = add(10158, no("\"\\u0000"), f);
+    f = add(159, see("\"\\uD83D\\uDE00\"", "\"😀\""), f);
+    f = add(10159, no("\"\\uD83D\""), f);
+    f = add(160, see("\"\\uD83D\\uDE00\"", "\"😀\""), f);
+    f = add(10160, no("\"\\uDE00\""), f);
+    f = add(161, see("\"\\uD83D\\uDE00\"", "\"😀\""), f);
+    f = add(10161, no("\"\\uD800\\uD800\""), f);
+    f
+}
+
+fn main() -> i64 {
+    let mut f: i64 = 0;
+    f = f + b0();
+    print(f);
+    return 0;
+}

@@ -312,21 +312,6 @@ fn escape_string(sb: i64, addr: i64, len: i64) -> i64 {
 // Integer rendering (n_int is always >= 0; sign lives in n_neg).
 // ---------------------------------------------------------------------------
 
-fn dump_pos_digits(sb: i64, v: i64) -> i64 {
-    if v == 0 {
-        return 0;
-    }
-    let _ = dump_pos_digits(sb, v / 10);
-    json.jvsb_push(sb, 48 + (v - (v / 10) * 10))
-}
-
-fn dump_uint(sb: i64, v: i64) -> i64 {
-    if v == 0 {
-        return json.jvsb_push(sb, 48);
-    }
-    dump_pos_digits(sb, v)
-}
-
 fn dump_indent(sb: i64, depth: i64) -> i64 {
     let mut i: i64 = 0;
     while i < depth {
@@ -417,7 +402,7 @@ fn dump_value(sb: i64, h: i64, pretty: i64, depth: i64) -> i64 {
                 let _ = json.jvsb_push(sb, 45);
             }
         }
-        return dump_uint(sb, json.jv_n_int(h));
+        return json.jv_dump_digits(sb, json.jv_n_int(h));
     }
     if k == json.jv_kind_string() {
         let s_addr: i64 = json.jv_s_addr(h);

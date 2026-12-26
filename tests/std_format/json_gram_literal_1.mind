@@ -1,0 +1,80 @@
+import std.string;
+import std.json;
+
+fn see(src: String, exp: String) -> i64 {
+    let h: i64 = jv_parse(string_addr(src), string_len(src));
+    if h == 0 {
+        return 0;
+    }
+    let sb: i64 = jv_dump(h, 0);
+    let n: i64 = __mind_load_i64(sb + 8);
+    let a: i64 = __mind_load_i64(sb + 0);
+    if n != string_len(exp) {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if __mind_load_i8(a + i) != __mind_load_i8(string_addr(exp) + i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+fn no(src: String) -> i64 {
+    if jv_parse(string_addr(src), string_len(src)) == 0 {
+        return 1;
+    }
+    0
+}
+
+fn add(id: i64, pass: i64, fails: i64) -> i64 {
+    if pass == 0 {
+        print(id);
+        return fails + 1;
+    }
+    fails
+}
+
+fn b0() -> i64 {
+    let mut f: i64 = 0;
+    f = add(1, see("null", "null"), f);
+    f = add(10001, no("nul"), f);
+    f = add(2, see("true", "true"), f);
+    f = add(10002, no("tru"), f);
+    f = add(3, see("false", "false"), f);
+    f = add(10003, no("fals"), f);
+    f = add(4, see("true", "true"), f);
+    f = add(10004, no("True"), f);
+    f = add(5, see("false", "false"), f);
+    f = add(10005, no("False"), f);
+    f = add(6, see("null", "null"), f);
+    f = add(10006, no("NULL"), f);
+    f = add(7, see("true", "true"), f);
+    f = add(10007, no("truee"), f);
+    f = add(8, see("false", "false"), f);
+    f = add(10008, no("falsee"), f);
+    f
+}
+
+fn b1() -> i64 {
+    let mut f: i64 = 0;
+    f = add(9, see("null", "null"), f);
+    f = add(10009, no("nil"), f);
+    f = add(10, see("true", "true"), f);
+    f = add(10010, no("t"), f);
+    f = add(11, see("false", "false"), f);
+    f = add(10011, no("f"), f);
+    f = add(12, see("null", "null"), f);
+    f = add(10012, no("n"), f);
+    f
+}
+
+fn main() -> i64 {
+    let mut f: i64 = 0;
+    f = f + b0();
+    f = f + b1();
+    print(f);
+    return 0;
+}

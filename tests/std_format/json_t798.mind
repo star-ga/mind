@@ -1,0 +1,14 @@
+import std.string;
+import std.json;
+
+fn main() -> i64 {
+    let src: String = "01";
+    let h: i64 = jv_parse(string_addr(src), string_len(src));
+    if h == 0 {
+        print(0);
+    } else {
+        print(1);
+        print(jv_n_int(h));
+    }
+    return 0;
+}

@@ -1,0 +1,110 @@
+import std.string;
+import std.json;
+
+fn see(src: String, exp: String) -> i64 {
+    let h: i64 = jv_parse(string_addr(src), string_len(src));
+    if h == 0 {
+        return 0;
+    }
+    let sb: i64 = jv_dump(h, 0);
+    let n: i64 = __mind_load_i64(sb + 8);
+    let a: i64 = __mind_load_i64(sb + 0);
+    if n != string_len(exp) {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if __mind_load_i8(a + i) != __mind_load_i8(string_addr(exp) + i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+fn no(src: String) -> i64 {
+    if jv_parse(string_addr(src), string_len(src)) == 0 {
+        return 1;
+    }
+    0
+}
+
+fn add(id: i64, pass: i64, fails: i64) -> i64 {
+    if pass == 0 {
+        print(id);
+        return fails + 1;
+    }
+    fails
+}
+
+fn b0() -> i64 {
+    let mut f: i64 = 0;
+    f = add(13, see(" 1 ", "1"), f);
+    f = add(10013, no(" 01"), f);
+    f = add(14, see(" true", "true"), f);
+    f = add(10014, no(" tru"), f);
+    f = add(15, see(" []", "[]"), f);
+    f = add(10015, no(" [,]"), f);
+    f = add(16, see("  1  ", "1"), f);
+    f = add(10016, no("  01"), f);
+    f = add(17, see("  true", "true"), f);
+    f = add(10017, no("  tru"), f);
+    f = add(18, see("  []", "[]"), f);
+    f = add(10018, no("  [,]"), f);
+    f = add(19, see("\t1\t", "1"), f);
+    f = add(10019, no("\t01"), f);
+    f = add(20, see("\ttrue", "true"), f);
+    f = add(10020, no("\ttru"), f);
+    f
+}
+
+fn b1() -> i64 {
+    let mut f: i64 = 0;
+    f = add(21, see("\t[]", "[]"), f);
+    f = add(10021, no("\t[,]"), f);
+    f = add(22, see("\n1\n", "1"), f);
+    f = add(10022, no("\n01"), f);
+    f = add(23, see("\ntrue", "true"), f);
+    f = add(10023, no("\ntru"), f);
+    f = add(24, see("\n[]", "[]"), f);
+    f = add(10024, no("\n[,]"), f);
+    f = add(25, see("\r1\r", "1"), f);
+    f = add(10025, no("\r01"), f);
+    f = add(26, see("\rtrue", "true"), f);
+    f = add(10026, no("\rtru"), f);
+    f = add(27, see("\r[]", "[]"), f);
+    f = add(10027, no("\r[,]"), f);
+    f = add(28, see(" \t1 \t", "1"), f);
+    f = add(10028, no(" \t01"), f);
+    f
+}
+
+fn b2() -> i64 {
+    let mut f: i64 = 0;
+    f = add(29, see(" \ttrue", "true"), f);
+    f = add(10029, no(" \ttru"), f);
+    f = add(30, see(" \t[]", "[]"), f);
+    f = add(10030, no(" \t[,]"), f);
+    f = add(31, see("\r\n1\r\n", "1"), f);
+    f = add(10031, no("\r\n01"), f);
+    f = add(32, see("\r\ntrue", "true"), f);
+    f = add(10032, no("\r\ntru"), f);
+    f = add(33, see("\r\n[]", "[]"), f);
+    f = add(10033, no("\r\n[,]"), f);
+    f = add(34, see("\n\t 1\n\t ", "1"), f);
+    f = add(10034, no("\n\t 01"), f);
+    f = add(35, see("\n\t true", "true"), f);
+    f = add(10035, no("\n\t tru"), f);
+    f = add(36, see("\n\t []", "[]"), f);
+    f = add(10036, no("\n\t [,]"), f);
+    f
+}
+
+fn main() -> i64 {
+    let mut f: i64 = 0;
+    f = f + b0();
+    f = f + b1();
+    f = f + b2();
+    print(f);
+    return 0;
+}

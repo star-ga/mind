@@ -1,0 +1,110 @@
+import std.string;
+import std.json;
+
+fn see(src: String, exp: String) -> i64 {
+    let h: i64 = jv_parse(string_addr(src), string_len(src));
+    if h == 0 {
+        return 0;
+    }
+    let sb: i64 = jv_dump(h, 0);
+    let n: i64 = __mind_load_i64(sb + 8);
+    let a: i64 = __mind_load_i64(sb + 0);
+    if n != string_len(exp) {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if __mind_load_i8(a + i) != __mind_load_i8(string_addr(exp) + i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+fn no(src: String) -> i64 {
+    if jv_parse(string_addr(src), string_len(src)) == 0 {
+        return 1;
+    }
+    0
+}
+
+fn add(id: i64, pass: i64, fails: i64) -> i64 {
+    if pass == 0 {
+        print(id);
+        return fails + 1;
+    }
+    fails
+}
+
+fn b0() -> i64 {
+    let mut f: i64 = 0;
+    f = add(132, see("\"\"", "\"\""), f);
+    f = add(10132, no("\""), f);
+    f = add(133, see("\"a\"", "\"a\""), f);
+    f = add(10133, no("\"a"), f);
+    f = add(134, see("\"ab\"", "\"ab\""), f);
+    f = add(10134, no("'ab'"), f);
+    f = add(135, see("\"a b\"", "\"a b\""), f);
+    f = add(10135, no("\"a\nb\""), f);
+    f = add(136, see("\"\\\"\"", "\"\\\"\""), f);
+    f = add(10136, no("\"a\"b\""), f);
+    f = add(137, see("\"\\\\\"", "\"\\\\\""), f);
+    f = add(10137, no("\"\\"), f);
+    f = add(138, see("\"\\/\"", "\"/\""), f);
+    f = add(10138, no("\"/"), f);
+    f = add(139, see("\"/\"", "\"/\""), f);
+    f = add(10139, no("\"/\\"), f);
+    f
+}
+
+fn b1() -> i64 {
+    let mut f: i64 = 0;
+    f = add(140, see("\"\\b\"", "\"\\b\""), f);
+    f = add(10140, no("\"\\q\""), f);
+    f = add(141, see("\"\\f\"", "\"\\f\""), f);
+    f = add(10141, no("\"\\x\""), f);
+    f = add(142, see("\"\\n\"", "\"\\n\""), f);
+    f = add(10142, no("\"\n\""), f);
+    f = add(143, see("\"\\r\"", "\"\\r\""), f);
+    f = add(10143, no("\"\r\""), f);
+    f = add(144, see("\"\\t\"", "\"\\t\""), f);
+    f = add(10144, no("\"\t\""), f);
+    f = add(145, see("\"\\u0041\"", "\"A\""), f);
+    f = add(10145, no("\"\\u041\""), f);
+    f = add(146, see("\"\\u0041\"", "\"A\""), f);
+    f = add(10146, no("\"\\uXXXX\""), f);
+    f = add(147, see("\"hello\"", "\"hello\""), f);
+    f = add(10147, no("\"hello"), f);
+    f
+}
+
+fn b2() -> i64 {
+    let mut f: i64 = 0;
+    f = add(148, see("\" \"", "\" \""), f);
+    f = add(10148, no("\" "), f);
+    f = add(149, see("\"ok\"", "\"ok\""), f);
+    f = add(10149, no("\"\\\""), f);
+    f = add(150, see("\"\\u0047\"", "\"G\""), f);
+    f = add(10150, no("\"\\u004G\""), f);
+    f = add(151, see("\"\\u0000\"", "\"\\u0000\""), f);
+    f = add(10151, no("\"\\u00\""), f);
+    f = add(152, see("\"\\u00E9\"", "\"é\""), f);
+    f = add(10152, no("\"\\u0E9\""), f);
+    f = add(153, see("\"\\u0001\"", "\"\\u0001\""), f);
+    f = add(10153, no("\"\\u001\""), f);
+    f = add(154, see("\"a\\n b\"", "\"a\\n b\""), f);
+    f = add(10154, no("\"a\nb\""), f);
+    f = add(155, see("\"\\u000A\"", "\"\\n\""), f);
+    f = add(10155, no("\"\\u000\""), f);
+    f
+}
+
+fn main() -> i64 {
+    let mut f: i64 = 0;
+    f = f + b0();
+    f = f + b1();
+    f = f + b2();
+    print(f);
+    return 0;
+}

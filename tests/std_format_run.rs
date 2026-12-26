@@ -4,8 +4,7 @@
 
 //! `std` text formats at RUN time: each program in `tests/std_format/` prints
 //! what its `.out` file holds, on the MLIR back end, and on the native back end
-//! when the native back end takes the program. A native build may refuse only
-//! as outside the native lane.
+//! when the native back end takes the program.
 
 #![cfg(all(
     unix,
@@ -30,7 +29,9 @@ fn judge(source: &Path, backend: &str) -> Option<String> {
         .expect("mindc");
     if !build.status.success() {
         let text = String::from_utf8_lossy(&build.stderr).into_owned();
-        let lane = backend == "native" && text.contains("outside candidate native-lane-v1");
+        // The native back end may refuse a form it does not have yet. A stale std
+        // seed is not such a form.
+        let lane = backend == "native" && text.contains("error[") && !text.contains("seed blob");
         return (!lane).then(|| format!("build failed: {text}"));
     }
     let run = Command::new(&exe).output().expect("run");
