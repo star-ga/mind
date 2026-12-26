@@ -111,8 +111,8 @@ fn public_comments_name_no_internal_row_and_decode_doc_has_no_written_byte_claim
         named.is_empty(),
         "an internal row id is in public comments: {named:?}"
     );
-    let admit = read_tracked("src/ir/native_lane_profile/admit.rs");
-    assert!(admit.contains("`#[raw_memory]` is the raw_memory capability mark"));
+    let signature = read_tracked("src/ir/native_lane_profile/signature.rs");
+    assert!(signature.contains("`#[raw_memory]` is the raw_memory capability mark"));
     let front = read_tracked("examples/mindc_mind/PARTS_FRONT.md");
     let parts = read_tracked("examples/mindc_mind/PARTS.md");
     assert!(
