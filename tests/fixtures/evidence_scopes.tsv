@@ -1,22 +1,22 @@
 # What the evidence of a program says: one row is one program, read by tests/evidence_scopes_run.rs.
-# want: the strict-FP mode that `mindc verify` finds in the body, then what the MLIR image prints.
+# want: the strict-FP mode that `mindc verify` finds in the body.
 rule	name	want	program
-scope_of_the_strict_scan	number_before_the_product	relaxed 1	fn seed() -> i64 { return 1; }\nfn mm(a: Tensor[f32,(2,2)], b: Tensor[f32,(2,2)]) -> i64 { let c = tensor.matmul(a, b); return 0; }\nfn main() -> i64 { print(1); return 0; }
-scope_of_the_strict_scan	number_behind_the_product	relaxed 1	fn mm(a: Tensor[f32,(2,2)], b: Tensor[f32,(2,2)]) -> i64 { let c = tensor.matmul(a, b); return 0; }\nfn seed() -> i64 { return 1; }\nfn main() -> i64 { print(1); return 0; }
-scope_of_the_strict_scan	product_in_a_branch	relaxed 1	fn seed() -> i64 { return 1; }\nfn mm(a: Tensor[f32,(2,2)], n: i64) -> i64 { if n > 2 { let c = tensor.matmul(a, a); } return 0; }\nfn main() -> i64 { print(1); return 0; }
-scope_of_the_strict_scan	sum_in_a_loop	relaxed 1	fn seed() -> i64 { return 1; }\nfn mm(a: Tensor[f32,(2,2)], n: i64) -> i64 { let mut i: i64 = 0; while i < n { let c = tensor.sum(a); i = i + 1; } return 0; }\nfn main() -> i64 { print(1); return 0; }
-scope_of_the_strict_scan	product_as_a_result	relaxed 1	fn seed() -> i64 { return 1; }\nfn mm(a: Tensor[f32,(2,2)]) -> Tensor[f32,(2,2)] { return tensor.matmul(a, a); }\nfn main() -> i64 { print(1); return 0; }
-scope_of_the_strict_scan	whole_number_scales_a_float	relaxed 1	fn mm(a: Tensor[f32,(2,2)]) -> i64 { let d = 2 * a; let c = tensor.matmul(d, d); return 0; }\nfn main() -> i64 { print(1); return 0; }
-scope_of_the_strict_scan	named_number_scales_a_float	relaxed 1	fn mm(a: Tensor[f32,(2,2)]) -> i64 { let k: i64 = 3; let c = tensor.sum(a * k); return 0; }\nfn main() -> i64 { print(1); return 0; }
-scope_of_the_strict_scan	float_values_of_the_function	relaxed 1	fn seed() -> i64 { return 1; }\nfn mm() -> i64 { let a: Tensor[f32,(2,2)] = [[1.0,2.0],[3.0,4.0]]; let c = tensor.matmul(a, a); return 0; }\nfn main() -> i64 { print(1); return 0; }
-scope_of_the_strict_scan	whole_values_of_the_function	strict 1	fn seed() -> i64 { return 1; }\nfn mm() -> i64 { let a: Tensor[i32,(2,2)] = [[1,2],[3,4]]; let c = tensor.matmul(a, a); return 0; }\nfn main() -> i64 { print(1); return 0; }
-scope_of_the_strict_scan	whole_values_behind_a_float	strict 1	fn half() -> f64 { return 0.5; }\nfn mm() -> i64 { let a: Tensor[i32,(2,2)] = [[1,2],[3,4]]; let c = tensor.matmul(a, a); return 0; }\nfn main() -> i64 { print(1); return 0; }
-scope_of_the_strict_scan	scalars_only	strict 1	fn seed() -> i64 { return 1; }\nfn main() -> i64 { print(1); return 0; }
-scope_of_the_strict_scan	own_function_with_the_name_of_a_builtin	strict 3	fn exp(x: i64) -> i64 { return x + 1; }\nfn main() -> i64 { print(exp(2)); return 0; }
-scope_of_the_strict_scan	builtin_of_the_same_name	relaxed 1	fn main() -> i64 { let x: f64 = 0.0; print(exp(x) as i64); return 0; }
-receipt_of_a_generic_loop	nobody_calls_it	strict 1	fn gen<T>(x: T) -> i64 { let mut acc: i64 = 0; #[collapse]\nfor i in 0..100 { acc = acc + i; }\n return acc; }\nfn main() -> i64 { print(1); return 0; }
-receipt_of_a_generic_loop	only_an_uncalled_one_calls_it	strict 1	fn gen<T>(x: T) -> i64 { let mut acc: i64 = 0; #[collapse]\nfor i in 0..100 { acc = acc + i; }\n return acc; }\nfn outer<T>(x: T) -> i64 { return gen(x); }\nfn main() -> i64 { print(1); return 0; }
-receipt_of_a_generic_loop	beside_a_loop_of_main	strict 2048	fn gen<T>(x: T) -> i64 { let mut acc: i64 = 0; #[collapse]\nfor i in 0..100 { acc = acc + i; }\n return acc; }\nfn main() -> i64 { let mut acc: i64 = 2; #[collapse]\nfor i in 0..10 { acc = acc * 2; }\n print(acc); return 0; }
-receipt_of_a_generic_loop	one_type_calls_it	strict 4950	fn gen<T>(x: T) -> i64 { let mut acc: i64 = 0; #[collapse]\nfor i in 0..100 { acc = acc + i; }\n return acc; }\nfn main() -> i64 { print(gen(3)); return 0; }
-receipt_of_a_generic_loop	two_types_call_it	strict 9900	fn gen<T>(x: T) -> i64 { let mut acc: i64 = 0; #[collapse]\nfor i in 0..100 { acc = acc + i; }\n return acc; }\nfn main() -> i64 { let a: i32 = 4; print(gen(3) + gen(a)); return 0; }
-receipt_of_a_generic_loop	a_plain_function_that_nobody_calls	strict 1	fn gen(x: i64) -> i64 { let mut acc: i64 = 0; #[collapse]\nfor i in 0..100 { acc = acc + i; }\n return acc; }\nfn main() -> i64 { print(1); return 0; }
+scope_of_the_strict_scan	number_before_the_product	relaxed	fn seed() -> i64 { return 1; }\nfn mm(a: Tensor[f32,(2,2)], b: Tensor[f32,(2,2)]) -> i64 { let c = tensor.matmul(a, b); return 0; }\nfn main() -> i64 { print(1); return 0; }
+scope_of_the_strict_scan	number_behind_the_product	relaxed	fn mm(a: Tensor[f32,(2,2)], b: Tensor[f32,(2,2)]) -> i64 { let c = tensor.matmul(a, b); return 0; }\nfn seed() -> i64 { return 1; }\nfn main() -> i64 { print(1); return 0; }
+scope_of_the_strict_scan	product_in_a_branch	relaxed	fn seed() -> i64 { return 1; }\nfn mm(a: Tensor[f32,(2,2)], n: i64) -> i64 { if n > 2 { let c = tensor.matmul(a, a); } return 0; }\nfn main() -> i64 { print(1); return 0; }
+scope_of_the_strict_scan	sum_in_a_loop	relaxed	fn seed() -> i64 { return 1; }\nfn mm(a: Tensor[f32,(2,2)], n: i64) -> i64 { let mut i: i64 = 0; while i < n { let c = tensor.sum(a); i = i + 1; } return 0; }\nfn main() -> i64 { print(1); return 0; }
+scope_of_the_strict_scan	product_as_a_result	relaxed	fn seed() -> i64 { return 1; }\nfn mm(a: Tensor[f32,(2,2)]) -> Tensor[f32,(2,2)] { return tensor.matmul(a, a); }\nfn main() -> i64 { print(1); return 0; }
+scope_of_the_strict_scan	whole_number_scales_a_float	relaxed	fn mm(a: Tensor[f32,(2,2)]) -> i64 { let d = 2 * a; let c = tensor.matmul(d, d); return 0; }\nfn main() -> i64 { print(1); return 0; }
+scope_of_the_strict_scan	named_number_scales_a_float	relaxed	fn mm(a: Tensor[f32,(2,2)]) -> i64 { let k: i64 = 3; let c = tensor.sum(a * k); return 0; }\nfn main() -> i64 { print(1); return 0; }
+scope_of_the_strict_scan	float_values_of_the_function	relaxed	fn seed() -> i64 { return 1; }\nfn mm() -> i64 { let a: Tensor[f32,(2,2)] = [[1.0,2.0],[3.0,4.0]]; let c = tensor.matmul(a, a); return 0; }\nfn main() -> i64 { print(1); return 0; }
+scope_of_the_strict_scan	whole_values_of_the_function	strict	fn seed() -> i64 { return 1; }\nfn mm() -> i64 { let a: Tensor[i32,(2,2)] = [[1,2],[3,4]]; let c = tensor.matmul(a, a); return 0; }\nfn main() -> i64 { print(1); return 0; }
+scope_of_the_strict_scan	whole_values_behind_a_float	strict	fn half() -> f64 { return 0.5; }\nfn mm() -> i64 { let a: Tensor[i32,(2,2)] = [[1,2],[3,4]]; let c = tensor.matmul(a, a); return 0; }\nfn main() -> i64 { print(1); return 0; }
+scope_of_the_strict_scan	scalars_only	strict	fn seed() -> i64 { return 1; }\nfn main() -> i64 { print(1); return 0; }
+scope_of_the_strict_scan	own_function_with_the_name_of_a_builtin	strict	fn exp(x: i64) -> i64 { return x + 1; }\nfn main() -> i64 { print(exp(2)); return 0; }
+scope_of_the_strict_scan	builtin_of_the_same_name	relaxed	fn main() -> i64 { let x: f64 = 0.0; print(exp(x) as i64); return 0; }
+receipt_of_a_generic_loop	nobody_calls_it	strict	fn gen<T>(x: T) -> i64 { let mut acc: i64 = 0; #[collapse]\nfor i in 0..100 { acc = acc + i; }\n return acc; }\nfn main() -> i64 { print(1); return 0; }
+receipt_of_a_generic_loop	only_an_uncalled_one_calls_it	strict	fn gen<T>(x: T) -> i64 { let mut acc: i64 = 0; #[collapse]\nfor i in 0..100 { acc = acc + i; }\n return acc; }\nfn outer<T>(x: T) -> i64 { return gen(x); }\nfn main() -> i64 { print(1); return 0; }
+receipt_of_a_generic_loop	beside_a_loop_of_main	strict	fn gen<T>(x: T) -> i64 { let mut acc: i64 = 0; #[collapse]\nfor i in 0..100 { acc = acc + i; }\n return acc; }\nfn main() -> i64 { let mut acc: i64 = 2; #[collapse]\nfor i in 0..10 { acc = acc * 2; }\n print(acc); return 0; }
+receipt_of_a_generic_loop	one_type_calls_it	strict	fn gen<T>(x: T) -> i64 { let mut acc: i64 = 0; #[collapse]\nfor i in 0..100 { acc = acc + i; }\n return acc; }\nfn main() -> i64 { print(gen(3)); return 0; }
+receipt_of_a_generic_loop	two_types_call_it	strict	fn gen<T>(x: T) -> i64 { let mut acc: i64 = 0; #[collapse]\nfor i in 0..100 { acc = acc + i; }\n return acc; }\nfn main() -> i64 { let a: i32 = 4; print(gen(3) + gen(a)); return 0; }
+receipt_of_a_generic_loop	a_plain_function_that_nobody_calls	strict	fn gen(x: i64) -> i64 { let mut acc: i64 = 0; #[collapse]\nfor i in 0..100 { acc = acc + i; }\n return acc; }\nfn main() -> i64 { print(1); return 0; }

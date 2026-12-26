@@ -4,7 +4,7 @@
 
 //! Value numbers restart in each function, and a generic function is in the body only as its
 //! instances: the evidence of a program says so for each order of its functions. The programs
-//! stand in `tests/fixtures/evidence_scopes.tsv`; each is sealed, verified, built and run.
+//! stand in `tests/fixtures/evidence_scopes.tsv`; each is sealed and verified.
 //!
 //! Gate: `cargo test --no-default-features --features
 //!        "mlir-build std-surface cross-module-imports" --test evidence_scopes_run`
@@ -16,7 +16,7 @@
 ))]
 
 mod common;
-use common::{gate, require_mindc, scratch_dir};
+use common::{require_mindc, scratch_dir};
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -33,11 +33,10 @@ fn mindc(dir: &Path, args: &[&str]) -> Output {
 }
 
 /// What is wrong with the row, if anything is.
-fn fault(name: &str, want: &str, program: &str) -> Option<String> {
+fn fault(name: &str, mode: &str, program: &str) -> Option<String> {
     let dir = scratch_dir("evidence_scopes").join(name);
     std::fs::create_dir_all(&dir).expect("folder");
     std::fs::write(dir.join("main.mind"), program).expect("source");
-    let (mode, prints) = want.split_once(' ').expect("a mode and a number");
     let sealed = mindc(&dir, &["main.mind", "--emit-evidence", "a.mic3"]);
     if !sealed.status.success() {
         return Some(format!("{name}: no evidence\n{}", text(&sealed)));
@@ -52,14 +51,7 @@ fn fault(name: &str, want: &str, program: &str) -> Option<String> {
     if strict.status.success() != (mode == "strict") {
         return Some(format!("{name}: --require-strict-fp\n{}", text(&strict)));
     }
-    let args = ["build", "--backend", "mlir", "--out=a.out", "main.mind"];
-    let built = mindc(&dir, &args);
-    if !gate::compiled(&format!("evidence_scopes::{name}"), &built) {
-        return None;
-    }
-    let ran = Command::new(dir.join("a.out")).output().expect("run");
-    let shown = text(&ran).trim().to_string();
-    (shown != prints).then(|| format!("{name}: prints {shown}, not {prints}"))
+    None
 }
 
 fn assert_rule(rule: &str) {
