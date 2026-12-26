@@ -101,9 +101,11 @@ fn used(module: &Module) -> Vec<(String, Span)> {
     let mut found = Vec::new();
     for item in &module.items {
         nerve_walk::walk(item, &mut |node| {
-            let Node::FnDef(fd, _) = node else {
+            let Node::FnDef(fd, around) = node else {
                 return;
             };
+            let inner = functions_in(module, *around);
+            let code = || inner.iter().flat_map(|f| &f.body).chain(&fd.body);
             for stmt in &fd.body {
                 nerve_walk::walk(stmt, &mut |own| {
                     let Node::EnumDef {
@@ -119,11 +121,27 @@ fn used(module: &Module) -> Vec<(String, Span)> {
                     let value = fd.params.iter().any(|param| &param.name == name)
                         || fd.body.iter().any(|code| binds(code, name));
                     if !same_as_taken(module, name, variants)
-                        && fd.body.iter().any(|code| names(code, name, value))
+                        && code().any(|code| names(code, name, value))
                     {
                         found.push((name.clone(), *span));
                     }
                 });
+            }
+        });
+    }
+    found
+}
+
+/// The functions that are written in the function at `around`: the parser made each one a function
+/// of the file, and it keeps its place.
+fn functions_in(module: &Module, around: Span) -> Vec<&crate::ast::FnDefData> {
+    let mut found = Vec::new();
+    for item in &module.items {
+        nerve_walk::walk(item, &mut |node| {
+            if let Node::FnDef(function, at) = node {
+                if at.start() > around.start() && at.end() < around.end() {
+                    found.push(&**function);
+                }
             }
         });
     }

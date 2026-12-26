@@ -9,22 +9,27 @@
 //! reads is written as a `let` here, which each route knows. It keeps its value: an assignment
 //! to it is refused.
 //!
-//! A function inside a function is seen in its block. When its name is the name of another
-//! function of the file, both had one link name; it gets a name of its own here, and so do the
-//! calls in its block. It does not see the names of the function around: a read of one is
-//! refused. A name written with a module is none of them, a constant or a unit variant of the
-//! file stays the one of the file, and a function that nothing names is not judged.
+//! A function inside a function is seen in its block, and it sees no name of the function around:
+//! a read of one is refused. So it is a function of the file under a name that no source can
+//! write (`own_name`), and it is made one here. Each later pass then gives it what it gives every
+//! function: names, types and a link name of its own, and none of the function around. A name
+//! written with a module is none of the names here, a constant or a unit variant of the file stays
+//! the one of the file, and a function that nothing names is not judged: one with a name that it
+//! does not see stays as an empty function.
 //
 // Rust today; the MIND replacement is the name pass of the self-hosted front end.
 
 mod nodes;
+mod own_name;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::Refusal;
-use crate::ast::{FnDefData, Literal, Node, Pattern, Span};
+use crate::ast::{FnDefData, Literal, Node, Pattern, Span, TypeAnn};
 use crate::eval::closures::node_children_mut;
-use nodes::{file_values, functions, has_function, root, unused_functions, uses};
+pub(crate) use nodes::root;
+use nodes::{file_values, has_function, unused_functions, uses};
+pub(crate) use own_name::{as_written, is_inner};
 
 /// What the names at one place of a function are.
 #[derive(Default, Clone)]
@@ -33,8 +38,10 @@ struct Scope {
     consts: BTreeSet<String>,
     /// The constants of a function around, which are not seen here.
     outer: BTreeSet<String>,
-    /// The functions inside functions that have another name here.
+    /// The names of the functions inside functions that are seen here.
     renamed: BTreeMap<String, String>,
+    /// The type parameters of the functions that are open here.
+    type_params: Vec<String>,
     in_function: bool,
     /// Is this the scope of a function inside a function, outside of its closures?
     inner_fn: bool,
@@ -59,14 +66,22 @@ impl Scope {
     }
 }
 
+/// The place of a list of statements, and the written name and the parameter types of a function
+/// that it declares.
+type Inner = (Span, String, Vec<TypeAnn>);
+
 struct Walk<'o> {
-    /// The names that a function has.
-    taken: BTreeSet<String>,
+    /// How many functions inside functions there are up to here.
+    count: usize,
+    /// The functions inside of the item that is walked, for the list of that item.
+    lifted: Vec<Node>,
+    seen: Vec<Inner>,
     /// The constants and the unit variants of the file.
     of_file: BTreeSet<String>,
     /// The places of the names that are written with a module.
     qualified: BTreeSet<(usize, usize)>,
-    /// The places of the functions inside functions that nothing names.
+    /// The places of the functions inside functions that nothing names. At the end of its block
+    /// one of them is still here when it has a name that it does not see.
     unused: BTreeSet<(usize, usize)>,
     out: &'o mut Vec<Refusal>,
 }
@@ -107,7 +122,7 @@ impl Walk<'_> {
     }
 
     /// The statements of one block, each with the names of the ones before it.
-    fn list(&mut self, statements: &mut [Node], around: &Scope) {
+    fn list(&mut self, statements: &mut Vec<Node>, around: &Scope) {
         let mut scope = around.clone();
         if scope.in_function {
             unused_functions(statements, &mut self.unused);
@@ -150,41 +165,36 @@ impl Walk<'_> {
                 };
             }
         }
-    }
-
-    /// Give each function of this block whose name is taken a name of its own.
-    fn own_functions(&mut self, statements: &mut [Node], scope: &mut Scope) {
-        for statement in statements {
-            let Node::FnDef(function, _) = statement else {
-                continue;
-            };
-            if !self.taken.insert(function.name.clone()) {
-                let name = format!("{}__in{}", function.name, self.taken.len());
-                self.taken.insert(name.clone());
-                scope.renamed.insert(function.name.clone(), name.clone());
-                function.name = name;
-            }
+        if scope.in_function {
+            self.lift(statements, &scope.type_params);
         }
     }
 
     fn function(&mut self, function: &mut FnDefData, at: Span, around: &Scope) {
         let mut inner = Scope {
             renamed: around.renamed.clone(),
+            type_params: around.type_params.clone(),
             in_function: true,
             inner_fn: around.in_function,
             nests: around.nests || function.body.iter().any(has_function),
             ..Scope::default()
         };
+        inner
+            .type_params
+            .extend(function.type_params.iter().cloned());
         inner.outer.extend(around.outer.iter().cloned());
         inner.outer.extend(around.consts.iter().cloned());
         inner.hidden.extend(around.hidden.iter().cloned());
         inner.hidden.extend(around.locals.iter().cloned());
         function.params.iter().for_each(|p| inner.bind(&p.name));
-        let told = self.out.len();
+        let (told, lifted) = (self.out.len(), self.lifted.len());
         self.list(&mut function.body, &inner);
         // Nothing runs it, so no name in it is read.
-        if self.unused.contains(&(at.start(), at.end())) {
+        if self.out.len() == told {
+            self.unused.remove(&(at.start(), at.end()));
+        } else if self.unused.contains(&(at.start(), at.end())) {
             self.out.truncate(told);
+            self.lifted.truncate(lifted);
         }
     }
 
@@ -202,13 +212,21 @@ impl Walk<'_> {
     }
 
     /// The items of the file. A `const` of the file, and of a `module` block, stays as it is.
-    fn items(&mut self, items: &mut [Node]) {
+    fn items(&mut self, items: &mut Vec<Node>) {
         let file = Scope::default();
-        for item in items {
-            match item {
+        // A block in the value of a constant is one of a function.
+        let value = Scope {
+            in_function: true,
+            ..Scope::default()
+        };
+        for mut item in std::mem::take(items) {
+            match &mut item {
                 Node::Block { stmts, .. } => self.items(stmts),
-                _ => self.node(item, &file),
+                Node::FnDef(..) | Node::ImplBlock { .. } => self.node(&mut item, &file),
+                _ => self.node(&mut item, &value),
             }
+            items.push(item);
+            items.append(&mut self.lifted);
         }
     }
 
@@ -258,6 +276,7 @@ impl Walk<'_> {
             Node::Closure(closure, _) => {
                 let mut inner = Scope {
                     renamed: scope.renamed.clone(),
+                    type_params: scope.type_params.clone(),
                     in_function: true,
                     ..Scope::default()
                 };
@@ -339,20 +358,26 @@ impl Walk<'_> {
 }
 
 /// Write each read `const` of a function as a `let`, give the inner functions names of their
-/// own, and collect what is refused. `qualified` are the names written with a module.
-pub(super) fn apply(items: &mut [Node], qualified: &[(Span, String)], out: &mut Vec<Refusal>) {
-    let mut taken = BTreeSet::new();
-    functions(items, &mut taken);
+/// own, and collect what is refused. `qualified` are the names written with a module. The inner
+/// functions come back with the places where they are seen.
+pub(super) fn apply(
+    items: &mut Vec<Node>,
+    qualified: &[(Span, String)],
+    out: &mut Vec<Refusal>,
+) -> Vec<Inner> {
     let mut values = Vec::new();
     file_values(items, &mut values);
     let of_file = values.into_iter().collect();
     let qualified = qualified.iter().map(|(at, _)| (at.start(), at.end()));
     let mut walk = Walk {
-        taken,
+        count: 0,
+        lifted: Vec::new(),
+        seen: Vec::new(),
         of_file,
         qualified: qualified.collect(),
         unused: BTreeSet::new(),
         out,
     };
     walk.items(items);
+    walk.seen
 }

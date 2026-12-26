@@ -174,6 +174,10 @@ value, written as a constructor, a name or a call (`lower::enum_handle_in_scalar
 Both wrote the address of the value. Where `mindc check` knows that the returned value is an
 enum, it refuses the function itself with `E2001`.
 
+A function inside a function is a function of its own. It sees the functions, the types and the
+constants of the file and the functions of its block, and no variable of the function around
+(`E2001`): give it what it needs as an argument.
+
 `E2035` rejects duplicate struct declarations in one source module. Inline
 `module { ... }` blocks are transparent declaration lists and share that
 namespace. Separate project files may declare structs with the same name. It

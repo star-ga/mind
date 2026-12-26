@@ -31,7 +31,6 @@ use imported::Imported;
 mod closures;
 pub(super) mod enums;
 mod imported;
-mod inner;
 mod payloads;
 pub(super) mod typed;
 
@@ -308,8 +307,6 @@ pub(super) struct Decls {
     /// Local function → declared parameter types; `None` when two
     /// declarations disagree.
     pub(super) params: BTreeMap<String, Option<Vec<TypeAnn>>>,
-    /// Function in a function → the parameter types of each one of that name.
-    inner: BTreeMap<String, Vec<Vec<TypeAnn>>>,
     /// Extern function → declared parameter types ([`Self::opaque`] knows every callee whose body
     /// this module does not analyse).
     pub(super) opaque_params: BTreeMap<String, Vec<TypeAnn>>,
@@ -407,7 +404,6 @@ impl Decls {
             returns: BTreeMap::new(),
             owners: BTreeMap::new(),
             params: BTreeMap::new(),
-            inner: inner::params(items),
             opaque_params: BTreeMap::new(),
             imported: Imported::of(module),
             contradicted,

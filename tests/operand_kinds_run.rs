@@ -369,9 +369,8 @@ fn an_inner_function_is_judged_with_its_own_names() {
         fn t() -> i64 { let p = Some(1); if p == None { return 4; } return 3; } return t(); }\n\
         fn score() -> i64 { return outer(); }";
     assert_build("inner_own_local", main, &[], 3);
-    // `mindc test` stops at this comparison by name: it gives no other value.
     let (ok, log) = eval_passes("inner_own_local", main, &[], 3);
-    assert!(!ok && log.contains("unsupported operation"), "{log}");
+    assert!(ok, "{log}");
 }
 
 /// A condition that the source shows to be built is refused, also beside a null of its type.

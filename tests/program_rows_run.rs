@@ -30,5 +30,6 @@ macro_rules! tables {
 }
 
 tables!(
+    inner_functions,
     constant_types,
 );

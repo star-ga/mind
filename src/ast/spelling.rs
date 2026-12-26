@@ -96,6 +96,10 @@ pub struct SourceSpelling {
     /// that its block names: `string_len` can be of `string` and of a struct `String`. The check
     /// of the number of arguments of a method call reads them, after the blocks are dropped.
     pub impl_functions: std::collections::BTreeMap<String, String>,
+    /// `(place of the statement list, name as written, types of the parameters)` per function that
+    /// a function declares: the parser makes it a function of the file under a name of its own
+    /// (`parser/unit_variants/scoped_names.rs`), and it is seen in its list only.
+    pub inner_functions: Vec<(Span, String, Vec<super::TypeAnn>)>,
 }
 
 /// Does `;` end the list whose last statement is `last` and whose `}` is in `form`? `braces` is

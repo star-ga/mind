@@ -33,6 +33,8 @@ mod patterns;
 pub(crate) mod place;
 mod record_let;
 mod scoped_names;
+#[allow(unused_imports)] // `is_inner` is a question of the native lane
+pub(crate) use scoped_names::{as_written, is_inner};
 
 /// For each variant: the number of values, and the names of its fields when it has named ones.
 type Variants = BTreeMap<String, (usize, Vec<String>)>;
@@ -115,8 +117,12 @@ pub(super) fn desugar_by(
     }
     // Behind the patterns: a bare name in a pattern is still told that it is a constant.
     if forms.own_names {
-        let qualified = &module.spelling.call_qualifiers;
-        scoped_names::apply(&mut module.items, qualified, &mut refused);
+        let inner = scoped_names::apply(
+            &mut module.items,
+            &module.spelling.call_qualifiers,
+            &mut refused,
+        );
+        module.spelling.inner_functions = inner;
     }
     if let Some(enums) = enums
         .as_ref()

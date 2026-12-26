@@ -19,6 +19,7 @@
 mod common;
 use common::legs;
 
+use libmind::ast::Node;
 use libmind::parser::parse_with_diagnostics;
 
 const T: &str = "one_in_braces_run";
@@ -325,7 +326,8 @@ fn the_evaluator_agrees() {
 fn sets(body: &str) -> usize {
     match parse_with_diagnostics(&program(body)) {
         Ok(module) => {
-            let main = module.items.last().expect("main");
+            let is_main = |item: &&Node| matches!(item, Node::FnDef(f, _) if f.name == "main");
+            let main = module.items.iter().find(is_main).expect("main");
             format!("{main:?}").matches("SetLit").count()
         }
         Err(found) => panic!("{body}: {}: {}", found[0].code, found[0].message),

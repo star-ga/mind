@@ -434,6 +434,9 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
     for node in &source.items {
         if let Node::FnDef(fd, _) = node {
             let at = node.span().start();
+            if crate::parser::unit_variants::is_inner(&fd.name) {
+                return Err(LaneProfileRejection::new("lane.source.nested_function").located(at));
+            }
             let sig = signature(fd).map_err(|r| r.in_function(&fd.name).located(at))?;
             if functions.insert(fd.name.clone(), sig).is_some() {
                 return Err(LaneProfileRejection::new("lane.source.duplicate_function")

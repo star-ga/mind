@@ -330,9 +330,6 @@ impl Decls {
             }
         } else {
             let types = self.opaque_types(callee);
-            if types.is_none() {
-                self.note_inner(callee, &facts);
-            }
             self.place_handed(callee, types.as_deref().unwrap_or(&[]), args, &facts, env);
             self.escape_flows(callee, args, env, out);
         }

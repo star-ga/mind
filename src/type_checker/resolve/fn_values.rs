@@ -28,10 +28,8 @@
 //! names the `std.sha256` module even though that module also exports a
 //! `sha256` function.
 
-use std::collections::BTreeSet;
-
-use super::{Binding, FxSet, Resolver, Unresolved, collect_shape_vars, cse, is_builtin_fn, qvalue};
-use crate::ast::{FnDefData, Literal, Node, Span};
+use super::{Binding, FxSet, Resolver, Unresolved, cse, is_builtin_fn, qvalue};
+use crate::ast::{Literal, Node, Span};
 use crate::type_checker::qualified_imports::{Member, gives, imported};
 
 /// Names declared as functions and as nothing else in the same declaration set.
@@ -116,10 +114,6 @@ impl Resolver<'_> {
     /// module-level values are excluded first, so they never build the std
     /// function table (parsed once, on first use).
     pub(super) fn fn_used_as_value(&self, name: &str, span: Span) -> bool {
-        // `lib.side` beside a function `side` of this block is the value of the module.
-        if self.scopes.binding(name) == Some(Binding::Function) {
-            return !qvalue(span, name);
-        }
         if self.syms.variants.function_of_several(name) && !self.scopes.contains(name) {
             return !qvalue(span, name);
         }
@@ -193,7 +187,7 @@ impl Resolver<'_> {
     /// fires there.
     pub(super) fn is_fn_value_call(&self, name: &str) -> bool {
         let binding = self.scopes.binding(name);
-        if matches!(binding, None | Some(Binding::Refused | Binding::Function)) {
+        if matches!(binding, None | Some(Binding::Refused)) {
             return false;
         }
         if (self.syms.name_resolvable(name) && !self.syms.variants.no_item(name))
@@ -247,37 +241,5 @@ impl Resolver<'_> {
             return false;
         }
         true
-    }
-
-    /// The body of a function inside a function: a name that stands nowhere is as unknown there as
-    /// in any other function. It is walked inside of the scopes around: the name pass of the
-    /// parser judges a read of a local there.
-    pub(super) fn inner_function(&mut self, function: &FnDefData) {
-        self.scopes.push();
-        let mut names: BTreeSet<String> = function.type_params.iter().cloned().collect();
-        for param in &function.params {
-            names.insert(param.name.clone());
-            collect_shape_vars(&param.ty, &mut names);
-        }
-        if let Some(ret) = &function.ret_type {
-            collect_shape_vars(ret, &mut names);
-        }
-        names.iter().for_each(|name| self.scopes.bind(name));
-        // The other lists stay those of the function of the file.
-        let io_calls = self.io_calls.clone();
-        let self_host_only = self.self_host_only.len();
-        self.walk_block(&function.body);
-        self.io_calls = io_calls;
-        self.self_host_only.truncate(self_host_only);
-        self.scopes.pop();
-    }
-
-    /// A function inside a function is seen in its whole block: bind the names of the block's own.
-    pub(super) fn own_functions(&mut self, statements: &[Node]) {
-        for statement in statements {
-            if let Node::FnDef(function, _) = statement {
-                self.scopes.bind_as(&function.name, Binding::Function);
-            }
-        }
     }
 }
