@@ -995,14 +995,7 @@ MIND_EXPORT_WEAK int64_t string_get_byte(int64_t s, int64_t i) {
     return __mind_load_i8(base + i);
 }
 
-// string_validate_utf8 — mirrors the current pure-MIND std.string contract:
-// ASCII fast-path placeholder, accepting all byte sequences for now.
-MIND_EXPORT_WEAK int64_t string_validate_utf8(int64_t s) {
-    (void)s;
-    return 0;
-}
-
-// The checked capacity policy and the one-byte push live in their own file.
+// The checked capacity policy, the one-byte push, and string_validate_utf8.
 #include "mind_string_push.h"
 
 // read_to_string and is_dir_fd (the whole-file reader) live in their own file.

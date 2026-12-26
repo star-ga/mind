@@ -1,0 +1,8 @@
+import std.string;
+
+fn main() -> i64 {
+    let mut s: String = "";
+    s = string_push_byte(s, 255);
+    print(string_validate_utf8(s));
+    return 0;
+}

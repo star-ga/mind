@@ -1,0 +1,15 @@
+import std.string;
+
+fn main() -> i64 {
+    let mut s: String = "";
+    let n: i64 = 0 - 9223372036854775807 - 1;
+    s = string_push_i64(s, n);
+    let nlen: i64 = string_len(s);
+    print(nlen);
+    let mut i: i64 = 0;
+    while i < nlen {
+        print(string_get_byte(s, i));
+        i = i + 1;
+    }
+    return 0;
+}

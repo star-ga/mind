@@ -1,0 +1,17 @@
+import std.string;
+import std.ring;
+
+fn main() -> i64 {
+    let r: i64 = ring_new(3);
+    let _ = ring_push(r, 65);
+    let _ = ring_push(r, 66);
+    let _ = ring_push(r, 67);
+    let mut dst: String = "";
+    dst = string_push_byte(dst, 1);
+    dst = string_push_byte(dst, 2);
+    dst = string_push_byte(dst, 3);
+    let n: i64 = ring_read(r, string_addr(dst), 0 - 1);
+    print(n);
+    print(ring_len(r));
+    return 0;
+}

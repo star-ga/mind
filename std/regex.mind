@@ -16,32 +16,9 @@
 //
 // Implementation: Thompson NFA (compile -> NFA states -> simulate).
 //
-// NFA state machine layout (heap-record per state, 40 bytes):
-//   offset  0  kind     -- 0=Match 1=Split 2=Char 3=Any 4=Class 5=AnchorStart 6=AnchorEnd
-//   offset  8  c        -- character code for kind=2
-//   offset 16  out1     -- i64 handle of first out-state (kind=1: first branch)
-//   offset 24  out2     -- i64 handle of second out-state (kind=1: second branch)
-//   offset 32  cls_idx  -- index into the class table for kind=4
-//
-// Character classes: a global (per-compile) table of class records.
-// Each class record is a heap block: [negated(i64) | count(i64) | range_pairs(count*2*i64)].
-// Each range pair is [lo, hi] (both inclusive, as i64 byte values).
-//
-// Regex handle: a 3-field heap record [nfa_start(i64) | capture_count(i64) | class_table(i64)].
-// class_table is a Vec of class record handles (i64 array: [addr | len | cap]).
-//
-// The NFA simulator uses a "current states" and "next states" set (simple arrays,
-// bounded by the state count).  epsilon-closure is computed at construction time
-// via patch-lists (Russ Cox / Thompson paper approach).
-//
-// Public API:
-//   pub fn rx_compile(pat_addr: i64, pat_len: i64) -> i64   -- returns Regex handle or 0
-//   pub fn rx_is_match(rx: i64, inp_addr: i64, inp_len: i64) -> i64  -- 1 or 0
-//   pub fn rx_find(rx: i64, inp_addr: i64, inp_len: i64) -> i64      -- byte offset or -1
-//   pub fn rx_find_all(rx: i64, inp_addr: i64, inp_len: i64) -> i64  -- handle to i64 array
-//   pub fn rx_capture(rx: i64, inp_addr: i64, inp_len: i64, group: i64) -> i64  -- String sb handle
-//   pub fn rx_nfa_start(rx: i64) -> i64
-//   pub fn rx_capture_count(rx: i64) -> i64
+// NFA state is 40 bytes: kind, c, out1, out2, cls_idx. A class is
+// [negated | count | (lo, hi) pairs]. The handle is [start | caps | class table].
+// `$` matches only at the end, not before a trailing newline. `{m,n}` is literal.
 
 // --- NFA state kind constants ---
 
@@ -376,23 +353,91 @@ fn rx_frag_merge_patches(a: i64, b: i64) -> i64 {
     0
 }
 
-// --- Parse character class `[...]` (pos after `[`) ---
-// Returns [pos_after_close, class_record_handle] as a 2-i64 block.
+// One class escape. Returns the position after it, or -1 when the escape is cut off.
+fn rx_class_escape(pat: i64, len: i64, pos: i64, ranges: i64) -> i64 {
+    let npos: i64 = pos + 1;
+    if npos >= len {
+        return 0 - 1;
+    }
+    let e: i64 = rx_load_byte(pat, npos);
+    let n2: i64 = npos + 1;
+    if e == 100 {
+        let _ = rx_ranges_push(ranges, 48, 57);
+        return n2;
+    }
+    if e == 119 {
+        let _ = rx_ranges_push(ranges, 97, 122);
+        let _ = rx_ranges_push(ranges, 65, 90);
+        let _ = rx_ranges_push(ranges, 48, 57);
+        let _ = rx_ranges_push(ranges, 95, 95);
+        return n2;
+    }
+    if e == 115 {
+        let _ = rx_ranges_push(ranges, 32, 32);
+        let _ = rx_ranges_push(ranges, 9, 9);
+        let _ = rx_ranges_push(ranges, 10, 10);
+        let _ = rx_ranges_push(ranges, 13, 13);
+        return n2;
+    }
+    let _ = rx_ranges_push(ranges, e, e);
+    n2
+}
 
+// One literal or range. An inverted range (hi < lo, and hi is not `]`) returns -1.
+fn rx_class_range(pat: i64, len: i64, pos: i64, ranges: i64, b: i64) -> i64 {
+    if pos + 2 < len {
+        if rx_load_byte(pat, pos + 1) == 45 {
+            let hi: i64 = rx_load_byte(pat, pos + 2);
+            if hi == 93 {
+                let _ = rx_ranges_push(ranges, b, b);
+                return pos + 1;
+            }
+            if b <= hi {
+                let _ = rx_ranges_push(ranges, b, hi);
+                return pos + 3;
+            }
+            return 0 - 1;
+        }
+    }
+    let _ = rx_ranges_push(ranges, b, b);
+    pos + 1
+}
+
+fn rx_class_done(cls_tbl: i64, ranges: i64, negated: i64, pos: i64, ok: i64) -> i64 {
+    let rlen: i64 = __mind_load_i64(ranges + 8);
+    let raddr: i64 = __mind_load_i64(ranges + 0);
+    let cls: i64 = rx_cls_alloc(negated, raddr, rlen);
+    let idx: i64 = __mind_load_i64(cls_tbl + 8);
+    let _ = rx_cls_tbl_push(cls_tbl, cls);
+    let stored: i64 = if ok == 1 {
+        idx
+    } else {
+        0 - 1
+    };
+    let r: i64 = __mind_alloc(16);
+    __mind_store_i64(r + 0, pos);
+    __mind_store_i64(r + 8, stored);
+    r
+}
+
+// Parse `[...]` starting at the byte after `[`. Returns [pos, class index or -1].
 fn rx_parse_class(pat: i64, i: i64, len: i64, cls_tbl: i64) -> i64 {
     let ranges: i64 = rx_list_new();
     let mut pos: i64 = i;
-    let negated: i64 = if pos < len {
+    let mut negated: i64 = 0;
+    if pos < len {
         if rx_load_byte(pat, pos) == 94 {
             pos = pos + 1;
-            1
-        } else {
-            0
+            negated = 1;
         }
-    } else {
-        0
-    };
-    // Allow ] as first char inside class
+    }
+    // A ] right after [ or [^ is a member. A later ] closes the class.
+    if pos < len {
+        if rx_load_byte(pat, pos) == 93 {
+            let _ = rx_ranges_push(ranges, 93, 93);
+            pos = pos + 1;
+        }
+    }
     let mut done: i64 = 0;
     let mut ok: i64 = 1;
     while done == 0 {
@@ -405,81 +450,132 @@ fn rx_parse_class(pat: i64, i: i64, len: i64, cls_tbl: i64) -> i64 {
                 pos = pos + 1;
                 done = 1;
             } else {
-                // Handle \d \w \s inside class
-                if b == 92 {
-                    pos = pos + 1;
-                    if pos >= len {
-                        ok = 0;
-                        done = 1;
-                    } else {
-                        let e: i64 = rx_load_byte(pat, pos);
-                        pos = pos + 1;
-                        if e == 100 {
-                            // \d = [0-9]
-                            let _ = rx_ranges_push(ranges, 48, 57);
-                        } else {
-                            if e == 119 {
-                                // \w = [a-zA-Z0-9_]
-                                let _ = rx_ranges_push(ranges, 97, 122);
-                                let _ = rx_ranges_push(ranges, 65, 90);
-                                let _ = rx_ranges_push(ranges, 48, 57);
-                                let _ = rx_ranges_push(ranges, 95, 95);
-                            } else {
-                                if e == 115 {
-                                    // \s = [ \t\n\r]
-                                    let _ = rx_ranges_push(ranges, 32, 32);
-                                    let _ = rx_ranges_push(ranges, 9, 9);
-                                    let _ = rx_ranges_push(ranges, 10, 10);
-                                    let _ = rx_ranges_push(ranges, 13, 13);
-                                } else {
-                                    // escaped literal
-                                    let _ = rx_ranges_push(ranges, e, e);
-                                }
-                            }
-                        }
-                    }
+                let npos: i64 = if b == 92 {
+                    rx_class_escape(pat, len, pos, ranges)
                 } else {
-                    // Check for a-z range: b '-' c
-                    if pos + 2 < len {
-                        if rx_load_byte(pat, pos + 1) == 45 {
-                            let hi: i64 = rx_load_byte(pat, pos + 2);
-                            if hi != 93 {
-                                let _ = rx_ranges_push(ranges, b, hi);
-                                pos = pos + 3;
-                            } else {
-                                // `-` before `]` is a literal dash
-                                let _ = rx_ranges_push(ranges, b, b);
-                                pos = pos + 1;
-                            }
-                        } else {
-                            let _ = rx_ranges_push(ranges, b, b);
-                            pos = pos + 1;
-                        }
-                    } else {
-                        let _ = rx_ranges_push(ranges, b, b);
-                        pos = pos + 1;
-                    }
+                    rx_class_range(pat, len, pos, ranges, b)
+                };
+                if npos < 0 {
+                    ok = 0;
+                    done = 1;
+                } else {
+                    pos = npos;
                 }
             }
         }
     }
-    let rlen: i64 = __mind_load_i64(ranges + 8);
-    let raddr: i64 = __mind_load_i64(ranges + 0);
-    let cls: i64 = rx_cls_alloc(negated, raddr, rlen);
-    let idx: i64 = __mind_load_i64(cls_tbl + 8);
-    let _ = rx_cls_tbl_push(cls_tbl, cls);
-    let r: i64 = __mind_alloc(16);
-    __mind_store_i64(r + 0, pos);
-    __mind_store_i64(r + 8, if ok == 1 {
-        idx
-    } else {
-        0 - 1
-    });
-    r
+    rx_class_done(cls_tbl, ranges, negated, pos, ok)
 }
 
-// --- Thompson compiler: parse pattern and build NFA ---
-// Returns frag handle (or 0 on error) with pos advanced in cs.
+// A `(` group. A missing `)` is a hard error (pos = -1). An empty body is epsilon.
+fn rx_compile_group(pat: i64, pat_len: i64, cs: i64, pos: i64) -> i64 {
+    let _ = rx_cs_set_pos(cs, pos + 1);
+    let _ = rx_cs_inc_caps(cs);
+    let f: i64 = rx_compile_alternation(pat, pat_len, cs);
+    if rx_cs_pos(cs) < 0 {
+        return 0;
+    }
+    let epos: i64 = rx_cs_pos(cs);
+    if epos >= pat_len {
+        let _ = rx_cs_set_pos(cs, 0 - 1);
+        return 0;
+    }
+    if rx_load_byte(pat, epos) != 41 {
+        let _ = rx_cs_set_pos(cs, 0 - 1);
+        return 0;
+    }
+    let _ = rx_cs_set_pos(cs, epos + 1);
+    if f == 0 {
+        return rx_frag_epsilon();
+    }
+    f
+}
+
+fn rx_mark(kind: i64, c: i64) -> i64 {
+    let st: i64 = rx_st_alloc(kind, c, 0, 0, 0);
+    let f: i64 = rx_frag_new(st);
+    let _ = rx_frag_patch_push(f, st, 0);
+    f
+}
+
+fn rx_one_class(cls_tbl: i64, ranges: i64) -> i64 {
+    let rlen: i64 = __mind_load_i64(ranges + 8);
+    let raddr: i64 = __mind_load_i64(ranges + 0);
+    let cls: i64 = rx_cls_alloc(0, raddr, rlen);
+    let idx: i64 = __mind_load_i64(cls_tbl + 8);
+    let _ = rx_cls_tbl_push(cls_tbl, cls);
+    let st: i64 = rx_st_alloc(rx_kind_class(), 0, 0, 0, idx);
+    let f: i64 = rx_frag_new(st);
+    let _ = rx_frag_patch_push(f, st, 0);
+    f
+}
+
+fn rx_compile_class(pat: i64, pat_len: i64, cs: i64, pos: i64) -> i64 {
+    let r: i64 = rx_parse_class(pat, pos + 1, pat_len, rx_cs_cls_tbl(cs));
+    let cls_idx: i64 = __mind_load_i64(r + 8);
+    if cls_idx < 0 {
+        let _ = rx_cs_set_pos(cs, 0 - 1);
+        return 0;
+    }
+    let _ = rx_cs_set_pos(cs, __mind_load_i64(r + 0));
+    let st: i64 = rx_st_alloc(rx_kind_class(), 0, 0, 0, cls_idx);
+    let f: i64 = rx_frag_new(st);
+    let _ = rx_frag_patch_push(f, st, 0);
+    f
+}
+
+fn rx_is_shorthand(e: i64) -> i64 {
+    if e == 100 {
+        return 1;
+    }
+    if e == 119 {
+        return 1;
+    }
+    if e == 115 {
+        return 1;
+    }
+    0
+}
+
+fn rx_compile_escape(pat: i64, pat_len: i64, cs: i64, pos: i64) -> i64 {
+    if pos + 1 >= pat_len {
+        return 0;
+    }
+    let e: i64 = rx_load_byte(pat, pos + 1);
+    let _ = rx_cs_set_pos(cs, pos + 2);
+    if rx_is_shorthand(e) == 1 {
+        let ranges: i64 = rx_list_new();
+        let _ = rx_class_escape(pat, pat_len, pos, ranges);
+        return rx_one_class(rx_cs_cls_tbl(cs), ranges);
+    }
+    // deferred: backreference \1..\9 — upgrade path: sub-match spans in rx_run
+    if e >= 49 {
+        if e <= 57 {
+            let _ = rx_cs_set_pos(cs, 0 - 1);
+            return 0;
+        }
+    }
+    rx_mark(rx_kind_char(), e)
+}
+
+fn rx_is_bare(b: i64) -> i64 {
+    if b == 42 {
+        return 1;
+    }
+    if b == 43 {
+        return 1;
+    }
+    if b == 63 {
+        return 1;
+    }
+    if b == 124 {
+        return 1;
+    }
+    if b == 41 {
+        return 1;
+    }
+    0
+}
 
 fn rx_compile_atom(pat: i64, pat_len: i64, cs: i64) -> i64 {
     let pos: i64 = rx_cs_pos(cs);
@@ -487,143 +583,32 @@ fn rx_compile_atom(pat: i64, pat_len: i64, cs: i64) -> i64 {
         return 0;
     }
     let b: i64 = rx_load_byte(pat, pos);
-    // `(` -- group
     if b == 40 {
-        let _ = rx_cs_set_pos(cs, pos + 1);
-        let _ = rx_cs_inc_caps(cs);
-        let f: i64 = rx_compile_alternation(pat, pat_len, cs);
-        let epos: i64 = rx_cs_pos(cs);
-        if epos < pat_len {
-            if rx_load_byte(pat, epos) == 41 {
-                let _ = rx_cs_set_pos(cs, epos + 1);
-            }
-        }
-        return f;
+        return rx_compile_group(pat, pat_len, cs, pos);
     }
-    // `[` -- character class
     if b == 91 {
-        let cls_tbl: i64 = rx_cs_cls_tbl(cs);
-        let r: i64 = rx_parse_class(pat, pos + 1, pat_len, cls_tbl);
-        let new_pos: i64 = __mind_load_i64(r + 0);
-        let cls_idx: i64 = __mind_load_i64(r + 8);
-        let _ = rx_cs_set_pos(cs, new_pos);
-        if cls_idx < 0 {
-            return 0;
-        }
-        let st: i64 = rx_st_alloc(rx_kind_class(), 0, 0, 0, cls_idx);
-        let f: i64 = rx_frag_new(st);
-        let _ = rx_frag_patch_push(f, st, 0);
-        return f;
+        return rx_compile_class(pat, pat_len, cs, pos);
     }
-    // `^` -- start anchor
     if b == 94 {
         let _ = rx_cs_set_pos(cs, pos + 1);
-        let st: i64 = rx_st_alloc(rx_kind_anchor_start(), 0, 0, 0, 0);
-        let f: i64 = rx_frag_new(st);
-        let _ = rx_frag_patch_push(f, st, 0);
-        return f;
+        return rx_mark(rx_kind_anchor_start(), 0);
     }
-    // `$` -- end anchor
     if b == 36 {
         let _ = rx_cs_set_pos(cs, pos + 1);
-        let st: i64 = rx_st_alloc(rx_kind_anchor_end(), 0, 0, 0, 0);
-        let f: i64 = rx_frag_new(st);
-        let _ = rx_frag_patch_push(f, st, 0);
-        return f;
+        return rx_mark(rx_kind_anchor_end(), 0);
     }
-    // `.` -- any-except-newline
     if b == 46 {
         let _ = rx_cs_set_pos(cs, pos + 1);
-        let st: i64 = rx_st_alloc(rx_kind_any(), 0, 0, 0, 0);
-        let f: i64 = rx_frag_new(st);
-        let _ = rx_frag_patch_push(f, st, 0);
-        return f;
+        return rx_mark(rx_kind_any(), 0);
     }
-    // `\` -- escape
     if b == 92 {
-        if pos + 1 >= pat_len {
-            return 0;
-        }
-        let e: i64 = rx_load_byte(pat, pos + 1);
-        let _ = rx_cs_set_pos(cs, pos + 2);
-        // Shorthand classes: \d \w \s
-        let cls_tbl: i64 = rx_cs_cls_tbl(cs);
-        if e == 100 {
-            // \d
-            let ranges: i64 = rx_list_new();
-            let _ = rx_ranges_push(ranges, 48, 57);
-            let rlen: i64 = __mind_load_i64(ranges + 8);
-            let raddr: i64 = __mind_load_i64(ranges + 0);
-            let cls: i64 = rx_cls_alloc(0, raddr, rlen);
-            let idx: i64 = __mind_load_i64(cls_tbl + 8);
-            let _ = rx_cls_tbl_push(cls_tbl, cls);
-            let st: i64 = rx_st_alloc(rx_kind_class(), 0, 0, 0, idx);
-            let f: i64 = rx_frag_new(st);
-            let _ = rx_frag_patch_push(f, st, 0);
-            return f;
-        }
-        if e == 119 {
-            // \w
-            let ranges: i64 = rx_list_new();
-            let _ = rx_ranges_push(ranges, 97, 122);
-            let _ = rx_ranges_push(ranges, 65, 90);
-            let _ = rx_ranges_push(ranges, 48, 57);
-            let _ = rx_ranges_push(ranges, 95, 95);
-            let rlen: i64 = __mind_load_i64(ranges + 8);
-            let raddr: i64 = __mind_load_i64(ranges + 0);
-            let cls: i64 = rx_cls_alloc(0, raddr, rlen);
-            let idx: i64 = __mind_load_i64(cls_tbl + 8);
-            let _ = rx_cls_tbl_push(cls_tbl, cls);
-            let st: i64 = rx_st_alloc(rx_kind_class(), 0, 0, 0, idx);
-            let f: i64 = rx_frag_new(st);
-            let _ = rx_frag_patch_push(f, st, 0);
-            return f;
-        }
-        if e == 115 {
-            // \s
-            let ranges: i64 = rx_list_new();
-            let _ = rx_ranges_push(ranges, 32, 32);
-            let _ = rx_ranges_push(ranges, 9, 9);
-            let _ = rx_ranges_push(ranges, 10, 10);
-            let _ = rx_ranges_push(ranges, 13, 13);
-            let rlen: i64 = __mind_load_i64(ranges + 8);
-            let raddr: i64 = __mind_load_i64(ranges + 0);
-            let cls: i64 = rx_cls_alloc(0, raddr, rlen);
-            let idx: i64 = __mind_load_i64(cls_tbl + 8);
-            let _ = rx_cls_tbl_push(cls_tbl, cls);
-            let st: i64 = rx_st_alloc(rx_kind_class(), 0, 0, 0, idx);
-            let f: i64 = rx_frag_new(st);
-            let _ = rx_frag_patch_push(f, st, 0);
-            return f;
-        }
-        // Escaped literal: \( \) \* \+ \? \. \\ \[ \] \{ \} \| \^ \$
-        let st: i64 = rx_st_alloc(rx_kind_char(), e, 0, 0, 0);
-        let f: i64 = rx_frag_new(st);
-        let _ = rx_frag_patch_push(f, st, 0);
-        return f;
+        return rx_compile_escape(pat, pat_len, cs, pos);
     }
-    // Metacharacters that end an atom: `*` `+` `?` `|` `)` `]`
-    if b == 42 {
+    if rx_is_bare(b) == 1 {
         return 0;
     }
-    if b == 43 {
-        return 0;
-    }
-    if b == 63 {
-        return 0;
-    }
-    if b == 124 {
-        return 0;
-    }
-    if b == 41 {
-        return 0;
-    }
-    // Literal character
     let _ = rx_cs_set_pos(cs, pos + 1);
-    let st: i64 = rx_st_alloc(rx_kind_char(), b, 0, 0, 0);
-    let f: i64 = rx_frag_new(st);
-    let _ = rx_frag_patch_push(f, st, 0);
-    f
+    rx_mark(rx_kind_char(), b)
 }
 
 // Apply quantifier to fragment f.
@@ -719,13 +704,7 @@ fn rx_compile_sequence(pat: i64, pat_len: i64, cs: i64) -> i64 {
     result
 }
 
-// Build a zero-width (epsilon) fragment: a Split state whose out1 dangles.
-// When reached during simulation, rx_sq_add_eps follows the (patched) out1 and
-// ignores the zero out2, so the fragment passes through consuming no input --
-// it matches the empty string. Used to represent an empty alternation branch
-// (`a|`, `|a`, `(|x)`), which is a legal ERE matching the empty string; without
-// this an empty branch is a 0 (null) fragment handle that rx_compile_alternation
-// would null-dereference via rx_frag_start(0).
+// Epsilon fragment: an empty branch (`a|`, `|a`, `()`, `(|x)`) matches empty.
 fn rx_frag_epsilon() -> i64 {
     let sp: i64 = rx_st_alloc(rx_kind_split(), 0, 0, 0, 0);
     let f: i64 = rx_frag_new(sp);
@@ -737,6 +716,9 @@ fn rx_frag_epsilon() -> i64 {
 fn rx_compile_alternation(pat: i64, pat_len: i64, cs: i64) -> i64 {
     let left: i64 = rx_compile_sequence(pat, pat_len, cs);
     let pos: i64 = rx_cs_pos(cs);
+    if pos < 0 {
+        return 0;
+    }
     if pos >= pat_len {
         return left;
     }
@@ -749,6 +731,9 @@ fn rx_compile_alternation(pat: i64, pat_len: i64, cs: i64) -> i64 {
     // explicit epsilon fragment rather than dereferencing the null handle.
     let _ = rx_cs_set_pos(cs, pos + 1);
     let right: i64 = rx_compile_alternation(pat, pat_len, cs);
+    if rx_cs_pos(cs) < 0 {
+        return 0;
+    }
     let left_f: i64 = if left == 0 {
         rx_frag_epsilon()
     } else {
@@ -777,6 +762,9 @@ pub fn rx_compile(pat_addr: i64, pat_len: i64) -> i64 {
     let cs: i64 = rx_cs_new(cls_tbl);
     let frag: i64 = rx_compile_alternation(pat_addr, pat_len, cs);
     if frag == 0 {
+        return 0;
+    }
+    if rx_cs_pos(cs) != pat_len {
         return 0;
     }
     // Append match state.
@@ -886,13 +874,7 @@ fn rx_sq_add_eps(q: i64, st: i64) -> i64 {
     0
 }
 
-// Step NFA: given current state set and input byte `c`, compute the next state
-// set reached by CONSUMING that byte. Only byte-consuming states (Char, Any,
-// Class) transition here. Anchors (`^`/`$`) are ZERO-WIDTH assertions -- they
-// match a position, not a byte -- and are handled separately by
-// rx_close_anchors so they never advance the input cursor. An anchor state left
-// in `cur` here is inert (its thread already forked through rx_close_anchors if
-// its position condition held).
+// Consume one byte. Anchors are zero-width and stay for rx_close_anchors.
 fn rx_step(cur: i64, next: i64, c: i64, cls_tbl: i64) -> i64 {
     let _ = rx_sq_clear(next);
     let clen: i64 = rx_sq_len(cur);
@@ -906,11 +888,8 @@ fn rx_step(cur: i64, next: i64, c: i64, cls_tbl: i64) -> i64 {
             }
         } else {
             if k == rx_kind_any() {
-                // matches any except newline (10) and carriage return (13)
                 if c != 10 {
-                    if c != 13 {
-                        let _ = rx_sq_add_eps(next, rx_st_out1(st));
-                    }
+                    let _ = rx_sq_add_eps(next, rx_st_out1(st));
                 }
             } else {
                 if k == rx_kind_class() {
@@ -927,13 +906,7 @@ fn rx_step(cur: i64, next: i64, c: i64, cls_tbl: i64) -> i64 {
     0
 }
 
-// Zero-width anchor closure. For every anchor state currently live in `cur` at
-// input position `pos`, if its position condition holds fire it: eps-close its
-// out-state into `cur` WITHOUT consuming a byte (that is the whole point of an
-// anchor). `^` fires at pos==0; `$` fires at pos==inp_len. `alen` is re-read
-// after each insertion so an anchor whose out-state chains into another anchor
-// (`^$` on empty input) is followed in the same pass. Anchors whose condition
-// does not hold are left inert and die on the next rx_step.
+// `^` fires at pos 0. `$` fires only at inp_len, not before a trailing newline.
 fn rx_close_anchors(cur: i64, pos: i64, inp_len: i64) -> i64 {
     let mut ai: i64 = 0;
     let mut alen: i64 = rx_sq_len(cur);
@@ -981,11 +954,6 @@ fn rx_run(rx_h: i64, inp_addr: i64, inp_len: i64, start: i64) -> i64 {
     let cur: i64 = rx_list_new();
     let next: i64 = rx_list_new();
     let _ = rx_sq_add_eps(cur, nfa);
-    // Fire zero-width anchors valid at the initial position `start`. `^` fires
-    // only at offset 0; `$` fires only when `start` is already at end of input
-    // (e.g. empty input, or matching the trailing `$` position). No byte is
-    // consumed -- rx_close_anchors eps-closes the post-anchor states into `cur`
-    // at the SAME position, so the main loop sees them without a phantom step.
     let _ = rx_close_anchors(cur, start, inp_len);
     let mut pos: i64 = start;
     let mut last_match: i64 = 0 - 1;

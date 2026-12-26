@@ -1,0 +1,15 @@
+import std.string;
+import std.regex;
+
+fn main() -> i64 {
+    let pat: String = ".";
+    let mut inp: String = "";
+    inp = string_push_byte(inp, 13);
+    let rx: i64 = rx_compile(string_addr(pat), string_len(pat));
+    if rx == 0 {
+        print(0);
+    } else {
+        print(rx_is_match(rx, string_addr(inp), string_len(inp)));
+    }
+    return 0;
+}
