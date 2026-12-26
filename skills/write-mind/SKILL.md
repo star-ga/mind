@@ -6,7 +6,7 @@ description: Write, port or repair MIND (.mind) programs that build and run with
 
 # Write MIND Code
 
-For mindc 0.10.7. Each program here runs as it stands, and the block under it is its exact output. Use these forms, not those of another language.
+For mindc 0.10.8. Each program here runs as it stands, and the block under it is its exact output. Use these forms, not those of another language.
 
 ## A program that runs
 

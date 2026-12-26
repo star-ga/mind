@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.10.7] - 2026-12-25
+## [0.10.8] - 2026-12-25
 
 ### Added
 
@@ -477,7 +477,7 @@ Programs that build with both releases and give another value. Old, new, why. `m
 - `mindc check` of a small file takes longer than with 0.10.6, 39 ms and 23 ms on one machine, because it reads the standard library with more checks. A folder of 100 small files took 0.62 s and 0.45 s. The front end pays the same for a file that imports a module of std. A whole compile of such a file, with `--emit-shared`, takes as long as before.
 - `mindc check` of a file with very many enums is slow, because its format step searches the file from the start for each enum: 1.1 s for 2,000 enums in one file, 0.1 s with 0.10.6. With `--no-fmt` it takes 0.3 s, and `mindc fmt --check` is fast. A few dozen enums make no difference.
 - A file that was cut off inside of the number of a last `const` is not noticed: `const K: i64 = 8` in place of `const K: i64 = 84;` is a whole program, as with 0.10.6. A file that is cut off behind `=`, an operator or an open bracket is refused.
-- A project with an own `std/vec.mind`, `std/string.mind` or `std/map.mind` that differs from the file of the standard library needs LLVM 20 or newer for a build with MLIR. 0.10.6 took the bundled module there, unless a target listed the file in `sources`; 0.10.7 takes the file and prints a note.
+- A project with an own `std/vec.mind`, `std/string.mind` or `std/map.mind` that differs from the file of the standard library needs LLVM 20 or newer for a build with MLIR. 0.10.6 took the bundled module there, unless a target listed the file in `sources`; 0.10.8 takes the file and prints a note.
 
 ### Tests
 
@@ -485,6 +485,10 @@ Programs that build with both releases and give another value. Old, new, why. `m
 - **Native construct table.** `CONSTRUCTS.tsv` names each construct that the native backend builds. A gated canary uses it, or the row gives the reason why none does. The gate reads the sources of the emitter and the parsed canary programs, and it fails when a construct has no row or a canary loses one. 22 raw system calls have no test of their value, and their rows say so.
 - **Refusal keys name the function.** A refused row of the native canary table holds the function of the refusal.
 - **Every mic@1, mic@3 and MAP file that 0.10.4, 0.10.5 or 0.10.6 writes is read.** Test: `tests/release_artifacts_read.rs`.
+
+## [0.10.7] - 2026-12-25
+
+Not released on its own: a tag with no packages. Its changes are part of 0.10.8.
 
 ## [0.10.6] - 2026-12-12
 
