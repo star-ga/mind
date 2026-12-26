@@ -43,7 +43,7 @@ impl Typer<'_> {
             .all(|(e, number)| match number {
                 // A number over the largest `i64` is a `u64` by itself; it is no negative one.
                 _ if above_i64(e) => width.is_none(),
-                Some(n) => n >= 0 && width.is_none_or(|kind| apply_narrow_kind(n, kind) == n),
+                Some(n) => width.map_or(n >= 0, |kind| apply_narrow_kind(n, kind) == n),
                 // A shift or a bit operation of numbers has no type of its own: a `u64` holds it.
                 None => {
                     let of = self.expr(&mut e.clone());

@@ -74,4 +74,5 @@ rules!(
     own_method_first,
     function_under_a_local,
     cast_to_isize,
+    element_below_zero,
 );

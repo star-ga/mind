@@ -81,3 +81,7 @@ cast_to_isize	of_a_u64	-1 1 -1	fn main() -> i64 {\nlet a: i64 = -1;\nlet u: u64 
 cast_to_isize	quotient	-3	fn main() -> i64 { let a: i64 = -7; let u: u64 = a as u64; print((u as isize) / 2); return 0; }
 cast_to_isize	of_a_float	-2	fn main() -> i64 { let f: f64 = -2.75; print(f as isize); return 0; }
 cast_to_isize	and_back	9223372036854775804	fn main() -> i64 { let a: isize = -7; let u: u64 = a as u64; print(u / 2); return 0; }
+element_below_zero	beside_an_i8	-56 -56	fn hundred() -> i8 {\nreturn 100;\n}\nfn main() -> i64 {\nlet x: i8 = hundred();\nlet a = [x, -1];\nlet s = a[0] + a[0];\nprint(s as i64);\nprint((a[0] + a[0]) as i64);\nreturn 0;\n}
+element_below_zero	beside_an_i16	-32768	fn main() -> i64 { let x: i16 = 16384; let a = [x, -1]; print((a[0] + a[0]) as i64); return 0; }
+element_below_zero	first_element	-56 -2	fn main() -> i64 { let x: i8 = 100; let a = [-1, x]; print((a[1] + a[1]) as i64); print((a[0] + a[0]) as i64); return 0; }
+element_below_zero	above_the_type	200	fn main() -> i64 { let x: i8 = 100; let a = [x, 1000]; print((a[0] + 100) as i64); return 0; }
