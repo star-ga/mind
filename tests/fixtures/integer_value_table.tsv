@@ -6,8 +6,7 @@
 # open: `ruled:N` - a program that the text of the language refuses in one place and gives the value
 #   N in another (two integer types in one operator, a wider value in a narrower place, a literal out
 #   of range in a `return`): a refusal or N. `gap:N` - a wrong program that a build still takes, with
-#   the value N. `neutral:N` - `&`, `|` and `^` give a value of no width (docs/errors.md), so `want`
-#   is the documented value; N is the value of an operator that keeps the type of its operands.
+#   the value N.
 # refuses: the engines that refuse a right program by name today. A row must not lose an engine.
 id	files	program	want	open	refuses
 lit-u8-cmp	main.mind	fn main() -> i64 { return if ((200 as u8) + (200 as u8)) > 150 { 30 } else if ((200 as u8) + (200 as u8)) > 100 { 20 } else { 10 }; }	20	-	-
@@ -670,7 +669,7 @@ not-u8	main.mind	fn main() -> i64 { let a: u8 = 15; return ((~a) / 10) as i64; }
 not-u32	main.mind	fn main() -> i64 { let a: u32 = 0; return ((~a) >> 28) as i64; }	15	-	-
 not-u64	main.mind	fn main() -> i64 { let a: u64 = 0; return ((~a) / 4611686018427387904) as i64; }	3	-	-
 and-shr-u64	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551610; let k: u64 = 17293822569102704640; return ((a & k) >> 60) as i64; }	15	-	-
-xor-u8	main.mind	fn main() -> i64 { let a: u8 = 255; let b: u8 = 15; let x = a ^ b; return ((x + x) / 4) as i64; }	120	neutral:56	-
+xor-u8	main.mind	fn main() -> i64 { let a: u8 = 255; let b: u8 = 15; let x = a ^ b; return ((x + x) / 4) as i64; }	56	-	-
 widen-i8-i64	main.mind	fn main() -> i64 { let a: i8 = -56; return (a as i64) / 2; }	-28	-	-
 widen-u32-i64	main.mind	fn main() -> i64 { let a: u32 = 4000000000; return (a as i64) / 1000000000; }	4	-	-
 widen-i32-u64	main.mind	fn main() -> i64 { let a: i32 = -6; return ((a as u64) / 4611686018427387904) as i64; }	3	-	-

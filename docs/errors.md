@@ -792,9 +792,9 @@ Unsigned operands divide as unsigned values and trap only on a zero divisor:
   used. The result is typed by the same narrow rules the MLIR backend uses: a
   call to a function returning an 8- or 16-bit type has that type, a shift has
   the type of its left operand and takes its count modulo that width
-  (`a << 9` on `u8` shifts by 1), and `&`, `|` and `^` give a width-neutral
-  result, so arithmetic over two such results, or over one and a literal, is
-  not truncated. A `/` or `%` therefore sees the wrapped values (with
+  (`a << 9` on `u8` shifts by 1). `&`, `|` and `^` of two values of one type
+  have that type, so `(a & b) + 100` of two `u8` wraps at 8 bits; the native
+  backend does not truncate arithmetic over such a result yet. A `/` or `%` therefore sees the wrapped values (with
   `a: u8 = 200` and `b: u8 = 100`, both `let d: u8 = a + b; d / 3` and
   `(a + b) / 3` are `14`, and `((a << 1) + 200) % 11` is `0`) and gives the
   unsigned result; a zero divisor, including one produced by wrapping, traps

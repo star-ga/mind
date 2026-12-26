@@ -6,7 +6,7 @@
 
 use super::enum_number::gives_number;
 use super::mixed::first_sign::Ask;
-use super::open_shifts::{is_plain, joins_bits};
+use super::open_shifts::{is_plain, joined_bits, joins_bits};
 use super::shown::Lat;
 use super::ty::{Int, Ty, arith, int_of, is_float, number_beside, through_ref};
 use super::variants::{self, Binding};
@@ -319,21 +319,14 @@ impl Typer<'_> {
             let (mut l, mut r) = (self.expr(left), self.expr(right));
             self.settle_beside((&mut **left, &mut l), (&mut **right, &mut r));
             self.wide_beside((&mut **left, &l), (&mut **right, &r));
-            // Of 8 or 16 bits the result fits and asks for no width, like a literal (docs/errors.md).
-            return match arith(l, r) {
-                ty if matches!(ty.int(), Some(Int::Narrow(_))) => Ty::Lit,
-                ty => ty,
-            };
+            return joined_bits(through_ref(l), through_ref(r));
         }
         if *op == BitOp::Shr {
             self.ask_sign(left, Some(Ask::Bits));
         }
         // The left operand alone gives the type of a shift, and its width the count.
         let (own, r) = (through_ref(self.shifted(left)), self.expr(right));
-        let l = match own.int() {
-            Some(Int::Narrow(_)) if joins_bits(left) => Ty::Lit,
-            _ => own.clone(),
-        };
+        let l = own.clone();
         let (op, wraps) = (
             *op,
             matches!(l.int(), Some(Int::Half(_))) && !self.is_half(left),
@@ -351,16 +344,13 @@ impl Typer<'_> {
             self.changed = true;
         }
         match (l.int(), &l) {
-            (Some(Int::Narrow(width)), Ty::Is(ann)) if self.lattice(left) != Lat::Narrow(width) => {
-                self.cast(left, ann);
-            }
-            // The value of `a | b` needs no cut to 8 or 16 bits, but the count is one of that width.
-            (None, _) if l == Ty::Lit && op == BitOp::Shr => {
-                if let (Some(int), Ty::Is(ann)) = (own.int(), &own) {
-                    let width = 0..i64::from(int.bits());
-                    if !self.number(right).is_some_and(|n| width.contains(&n)) {
-                        self.cast(left, ann);
-                    }
+            (Some(int @ Int::Narrow(width)), Ty::Is(ann)) => {
+                // `(a | b) >> 2` needs no cut: the value fits, and so does the written count.
+                let held = |n: i64| (0..i64::from(int.bits())).contains(&n);
+                let fits =
+                    op == BitOp::Shr && joins_bits(left) && self.number(right).is_some_and(held);
+                if !fits && self.lattice(left) != Lat::Narrow(width) {
+                    self.cast(left, ann);
                 }
             }
             (Some(Int::U64), _) if op == BitOp::Shr && !self.reads_unsigned(left) => {

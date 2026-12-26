@@ -124,3 +124,13 @@ bound_of_a_counter	start_under_a_u8	E2408	fn main() -> i64 { let e: u8 = 3; for 
 bound_of_a_counter	end_over_an_i8	E2408	fn main() -> i64 { let s: i8 = 126; for i in s..130 { print(i); } return 0; }
 bound_of_a_counter	all_of_a_u8	254 255	fn main() -> i64 { let s: u8 = 254; for i in s..256 { print(i); } return 0; }
 bound_of_a_counter	wider_bound	254 255 256 257	fn main() -> i64 { let s: u8 = 254; for i in (s as i64)..258 { print(i); } return 0; }
+result_of_a_bit_operator	and_beside_a_literal	44 44 -56	fn f(a: u8, b: u8) -> i64 { return ((a & b) + 100) as i64; }\nfn g(a: u8, b: u8) -> i64 { let c = (a | b) + 100; return c as i64; }\nfn h(a: i8, b: i8) -> i64 { return ((a ^ b) + 100) as i64; }\nfn main() -> i64 { print(f(200, 200)); print(g(200, 200)); print(h(100, 0)); return 0; }
+result_of_a_bit_operator	name_without_a_type	71 56	fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let c = a & b; print(c + 127); let x: u8 = 255; let y: u8 = 15; let z = x ^ y; print((z + z) / 4); return 0; }
+result_of_a_bit_operator	square	9	fn main() -> i64 { let a: i16 = 300; let r = (a ^ 1) * (a ^ 1); let s: i64 = r as i64; print(if s == 90601 - 65536 { 9 } else { 1 }); return 0; }
+result_of_a_bit_operator	shifted_to_the_left	144 144	fn main() -> i64 { let a: u8 = 200; print((a & a) << 1); print((a | 0) * 2); return 0; }
+result_of_a_bit_operator	shifted_to_the_right	34 -14	fn main() -> i64 { let a: u8 = 200; print(((a | 0) >> 2) + 240); let b: i8 = -56; print((b & b) >> 2); return 0; }
+result_of_a_bit_operator	complement_and_minus	155 -28	fn main() -> i64 { let a: u8 = 200; print(~(a & a) + 100); let b: i8 = -128; print(-(b & b) + 100); return 0; }
+result_of_a_bit_operator	other_leaves	44 44 44 44 44	struct I { x: u8 }\nfn t() -> u8 { return 200; }\nfn main() -> i64 { let l: array<I> = [I { x: 200 }]; let m: array<u8> = [200]; let n: i64 = 200; print(t() + 100); print(l[0].x + 100); print(m[0] + 100); print((n as u8) + 100); let q: (u8, u8) = (200, 1); print(q.0 + 100); return 0; }
+result_of_a_bit_operator	two_signs_have_64_bits	300 99	fn main() -> i64 { let a: i8 = -1; let b: u8 = 200; print((a & b) + 100); print((a | b) + 100); return 0; }
+result_of_a_bit_operator	shift_beside_a_literal	244 -28	fn main() -> i64 { let a: u8 = 200; print((a << 1) + 100); let b: i8 = 64; print((b << 1) + 100); return 0; }
+result_of_a_bit_operator	wider_side_keeps_its_width	300 1300	fn main() -> i64 { let a: u8 = 200; let n: i64 = 200; print((a & n) + 100); let k: i64 = 1100; print((a | 0) + k); return 0; }

@@ -256,24 +256,24 @@ fn a_wider_operand_of_any_form_leaves_the_result_unwrapped() {
     ]);
 }
 
-/// `&`, `|` and `^` of 8- or 16-bit operands give a value of no width: arithmetic over it and a
-/// literal has 64 bits, and a narrow variable beside it gives its own width again.
+/// `&`, `|` and `^` of 8- or 16-bit operands give a value of the type of the operands: arithmetic
+/// over it and a literal wraps at that width.
 #[test]
-fn a_bitwise_result_of_narrow_operands_has_no_width() {
+fn a_bitwise_result_has_the_type_of_its_operands() {
     both(&[
-        ("and_wide", "let a: u8 = 4;", "((a & 15) - 7) % 11 == 0 - 3"),
+        ("and_wraps", "let a: u8 = 4;", "((a & 15) - 7) % 11 == 0"),
         (
-            "or_wide",
+            "or_wraps",
             "let a: u16 = 300; let b: u16 = 500;",
-            "((a | 1) * (b | 1)) / 7 == 21543",
+            "((a | 1) * (b | 1)) / 7 == 2818",
         ),
-        ("xor_wide", "let a: u8 = 200;", "(a ^ 0) + 100 == 300"),
+        ("xor_wraps", "let a: u8 = 200;", "(a ^ 0) + 100 == 44"),
         (
             "xor_variables",
             "let a: u8 = 240; let b: u8 = 15;",
-            "((a ^ b) + 11) / 2 == 133",
+            "((a ^ b) + 11) / 2 == 5",
         ),
-        ("field_wide", "let s: S = mk();", "(s.n & 255) + 10 == 265"),
+        ("field_wraps", "let s: S = mk();", "(s.n & 255) + 10 == 9"),
         (
             "beside_narrow",
             "let a: u8 = 15; let b: u8 = 250;",
