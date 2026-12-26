@@ -72,3 +72,8 @@ own_method_first	length_of_a_list	77 77	trait Size { fn len(self) -> i64 }\nimpl
 own_method_first	byte_of_a_number	65 1	fn main() -> i64 { let n: i64 = 321; print(n.byte()); let c: i64 = 257; print(c.byte()); return 0; }
 own_method_first	byte_of_a_record	9	trait Raw { fn byte(self) -> i64; }\nstruct P { x: i64 }\nimpl Raw for P { fn byte(self) -> i64 { return self.x; } }\nfn main() -> i64 { let p = P { x: 9 }; print(p.byte() + 0); return 0; }
 own_method_first	length_without_an_impl	2	fn main() -> i64 { let s: String = "a,b"; let p = s.split(","); print(p.length() + 0); return 0; }
+function_under_a_local	comparison	1	fn limit() -> u64 {\nreturn 5;\n}\nfn main() -> i64 {\nlet limit: i64 = -1;\nprint(limit() > limit);\nreturn 0;\n}
+function_under_a_local	sum	144 7	fn level() -> u8 {\nreturn 200;\n}\nfn main() -> i64 {\nlet level: i64 = 7;\nlet a = level();\nlet b = a + a;\nprint(b as i64);\nprint(level);\nreturn 0;\n}
+function_under_a_local	local_of_a_float	144	fn level() -> u8 { return 200; }\nfn main() -> i64 { let level: f64 = 0.5; let a = level(); let b = a + a; print(b as i64); return 0; }
+function_under_a_local	local_of_a_bool	0 1	fn limit() -> u64 { return 18446744073709551615; }\nfn main() -> i64 { let limit: bool = true; print(limit() < 5); print(limit); return 0; }
+function_under_a_local	closure_is_called	8	fn add(x: i64) -> i64 { return x + 100; }\nfn main() -> i64 { let k: i64 = 1; let add = |k; x| x + k; print(add(7)); return 0; }

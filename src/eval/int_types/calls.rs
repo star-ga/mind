@@ -11,6 +11,17 @@ use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::eval::string_record::std_method;
 use crate::type_checker::qualified_imports::has_module;
 
+/// Can a name of the type `ty` be a closure? Its record has a name of its own.
+fn callable(ty: &Ty) -> bool {
+    match ty {
+        Ty::No => true,
+        Ty::Is(of @ TypeAnn::Named(name)) => {
+            ty.int().is_none() && !is_float(of) && !matches!(name.as_str(), "String" | "str")
+        }
+        _ => false,
+    }
+}
+
 impl Typer<'_> {
     pub(super) fn call(&mut self, node: &mut Node, want: Option<&TypeAnn>) -> Ty {
         let Node::Call { callee, args, span } = node else {
@@ -20,9 +31,8 @@ impl Typer<'_> {
             args.iter_mut().for_each(|arg| drop(self.whole(arg)));
             return Ty::No;
         }
-        // A number is not called: a local of an unsigned or narrow type hides no function.
-        let value = |ty: &Ty| matches!(ty.int(), Some(Int::U64 | Int::Half(_) | Int::Narrow(_)));
-        let bound = self.bound(callee).is_some_and(|b| !value(&b.ty)) && !has_module(*span);
+        // A value is not called: only a closure hides a function of its name.
+        let bound = self.bound(callee).is_some_and(|b| callable(&b.ty)) && !has_module(*span);
         if !bound {
             self.name_variant(callee, args, *span, want);
         }

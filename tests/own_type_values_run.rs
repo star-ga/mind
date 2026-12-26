@@ -72,4 +72,5 @@ rules!(
     block_that_sets_its_own_local,
     store_of_a_region,
     own_method_first,
+    function_under_a_local,
 );
