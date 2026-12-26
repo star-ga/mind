@@ -15,8 +15,7 @@ use std::rc::Rc;
 
 #[path = "callees_alias.rs"]
 mod alias;
-use super::int_types::Declared;
-use super::type_aliases::LocalTypeAliases;
+use super::{int_types::Declared, slice_abi::lists, type_aliases::LocalTypeAliases};
 use crate::ast::{FnDefData, Literal, Module, Node, Span, TypeAnn};
 use crate::ir::IRModule;
 #[cfg(feature = "cross-module-imports")]
@@ -505,8 +504,8 @@ impl Callees {
         Callee {
             owner,
             type_params: Vec::new(),
-            params,
-            ret,
+            params: lists::all(&params),
+            ret: ret.as_ref().map(lists::listed),
             local: false,
             foreign: false,
         }

@@ -9,8 +9,9 @@
 use super::{
     ARRAY_VEC_SENTINEL, FIXED_BYTES_SENTINEL, HashMap, LoweringContext, MAP_SENTINEL,
     MAP_STR_SENTINEL, MUT_SLICE_VEC_SENTINEL, SET_SENTINEL, SET_STR_SENTINEL, SLICE_VEC_SENTINEL,
-    byte_index, collection_mark, collection_sentinel_for_ty, extract_const_i64,
-    is_array_surface_type, is_growable_bytes_init, lower_array_surface_lit, lower_expr,
+    byte_index, collection_mark, collection_sentinel_for_ty, element_type_sentinel,
+    extract_const_i64, is_array_surface_type, is_growable_bytes_init, lower_array_surface_lit,
+    lower_expr,
 };
 use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::eval::closures::node_children_ref;
@@ -168,6 +169,18 @@ pub(super) fn surface_let(
         receiver_types,
         context,
     ))
+}
+
+/// Element tracking value for an `array<T>` annotation (the `T` sentinel), or
+/// None. Stored under the `__elem__<name>` struct_env key so a for-each over an
+/// IDENT array recovers the element type the array sentinel drops.
+pub(super) fn array_element_track(ty: &TypeAnn) -> Option<String> {
+    match ty {
+        TypeAnn::Generic { name, args } if name == "array" => element_type_sentinel(args.first()?),
+        TypeAnn::Slice { element, .. } => element_type_sentinel(element),
+        TypeAnn::Ref { target, .. } => array_element_track(target),
+        _ => None,
+    }
 }
 
 /// Resolve the collection sentinel of a method-call / index RECEIVER, covering

@@ -121,7 +121,7 @@ use super::string_equality::text_key;
 #[cfg(feature = "std-surface")]
 use crate::eval::slice_abi::{
     ARRAY_VEC_SENTINEL, MUT_SLICE_VEC_SENTINEL, SLICE_VEC_SENTINEL, is_mutable_vec_handle_sentinel,
-    unmarked, vec_param_sentinel,
+    lists, unmarked, vec_param_sentinel,
 };
 
 #[cfg(feature = "std-surface")]
@@ -139,7 +139,7 @@ mod array_surface;
 #[path = "hidden_const.rs"]
 mod hidden_const;
 #[cfg(feature = "std-surface")]
-use array_surface::receiver_collection_sentinel;
+use array_surface::{array_element_track, receiver_collection_sentinel};
 #[cfg(feature = "std-surface")]
 #[path = "byte_index.rs"]
 mod byte_index;
@@ -965,7 +965,7 @@ pub(crate) fn install_enum_prelude_and_globals(ir: &mut IRModule, module: &ast::
             ir.enum_variant_tags.insert(k.clone(), *v);
         }
         for (k, v) in &g.payload_types {
-            ir.enum_payload_types.insert(k.clone(), v.clone());
+            ir.enum_payload_types.insert(k.clone(), lists::all(v));
         }
         for (k, v) in &g.slots {
             ir.enum_payload_slots.insert(k.clone(), *v);
@@ -989,7 +989,7 @@ pub(crate) fn install_enum_prelude_and_globals(ir: &mut IRModule, module: &ast::
                     .or_insert_with(|| field_names.clone());
                 ir.struct_field_types
                     .entry(key.to_string())
-                    .or_insert_with(|| field_types.clone());
+                    .or_insert_with(|| lists::all(field_types));
             }
         }
     });
@@ -3389,18 +3389,6 @@ fn element_type_sentinel(ty: &TypeAnn) -> Option<String> {
         _ if is_set_surface_ty(ty) => Some(set_sentinel_for(ty).to_string()),
         _ if vec_param_sentinel(ty).is_some() => Some(vec_param_sentinel(ty)?.to_string()),
         TypeAnn::Named(n) => Some(n.clone()),
-        _ => None,
-    }
-}
-
-/// Element tracking value for an `array<T>` annotation (the `T` sentinel), or
-/// None. Stored under the `__elem__<name>` struct_env key so a for-each over an
-/// IDENT array recovers the element type the array sentinel drops.
-#[cfg(feature = "std-surface")]
-fn array_element_track(ty: &TypeAnn) -> Option<String> {
-    match ty {
-        TypeAnn::Generic { name, args } if name == "array" => element_type_sentinel(args.first()?),
-        TypeAnn::Slice { element, .. } => element_type_sentinel(element),
         _ => None,
     }
 }

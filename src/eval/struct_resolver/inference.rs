@@ -202,6 +202,8 @@ pub(super) fn infer_struct(
         Node::Ref { inner, .. } => infer_struct(inner, vars, returns, field_types),
         Node::IndexAccess { receiver, .. } => {
             infer_array_element_struct(receiver, vars, returns, field_types)
+                .filter(|of| of != NON_AGGREGATE_BINDING)
+                .or_else(|| binders::element_of(receiver, vars, returns, field_types))
         }
         // Chained access — `a.b` resolves to the struct type of field `b`
         // when that field is itself struct-typed. We first resolve the
@@ -235,7 +237,10 @@ pub(super) fn infer_struct(
             args,
             ..
         } => {
-            let recv_struct = infer_struct(receiver, vars, returns, field_types)?;
+            let found = infer_struct(receiver, vars, returns, field_types);
+            let Some(recv_struct) = found.filter(|of| of != NON_AGGREGATE_BINDING) else {
+                return binders::read_of(receiver, method, vars, returns, field_types);
+            };
             let field = field_types.get(&(recv_struct.clone(), method.clone()));
             if let Some(field) = field.filter(|_| {
                 args.is_empty() && returns.method_over_field(&recv_struct, method).is_none()

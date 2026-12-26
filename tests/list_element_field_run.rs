@@ -1,0 +1,245 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! `a[i].f` is a place of the record that the list holds: it is read, stored and stored with an
+//! operator, in each place that a list stands, for each type of a field. `a[i].m()` calls the
+//! method of that record. `Vec<T>` that a program writes is the list `array<T>`, with every
+//! method of it. Each program runs with both names.
+
+#![cfg(all(
+    unix,
+    feature = "mlir-build",
+    feature = "std-surface",
+    feature = "cross-module-imports"
+))]
+
+mod common;
+use common::project_parity::{Modules, assert_build, assert_refused, check};
+
+/// A record with a record in it, and a list of two of them. `LIST` is the name of the list type.
+const HEAD: &str = "struct Q { a: i64, x: i64 }\nstruct P { x: i64, y: i64, q: Q }\n\
+    fn p(x: i64, y: i64) -> P { return P { x: x, y: y, q: Q { a: 0, x: x * y } }; }\n\
+    fn mk() -> LIST<P> { let mut a: LIST<P> = []; a.push(p(1, 2)); a.push(p(3, 4)); return a; }\n";
+
+/// Name, the declarations behind [`HEAD`], and `score()`.
+type Row = (&'static str, &'static str, i64);
+
+#[rustfmt::skip]
+const PLACES: &[Row] = &[
+    ("read", "fn score() -> i64 { let a = mk(); return a[1].y; }", 4),
+    ("literal", "fn score() -> i64 { let a: LIST<P> = [p(1, 2), p(3, 4)]; return a[1].y; }", 4),
+    ("no_written_type", "fn score() -> i64 { let mut a = [p(1, 2)]; a.push(p(3, 4)); return a[1].y; }", 4),
+    ("of_a_call", "fn score() -> i64 { return mk()[1].y; }", 4),
+    ("get", "fn score() -> i64 { let a = mk(); return a.get(1).y; }", 4),
+    ("pop", "fn score() -> i64 { let mut a = mk(); return a.pop().y * 10 + a.len(); }", 41),
+    ("parameter", "fn f(a: LIST<P>, i: i64) -> i64 { return a[i].y; }\n\
+        fn score() -> i64 { return f(mk(), 1); }", 4),
+    ("borrowed_parameter", "fn f(a: &LIST<P>, i: i64) -> i64 { return a[i].y * a.len(); }\n\
+        fn score() -> i64 { let a = mk(); return f(&a, 1); }", 8),
+    ("mutable_borrow", "fn f(a: &mut LIST<P>) -> i64 { a[1].y = 7; return 0; }\n\
+        fn score() -> i64 { let mut a = mk(); return f(&mut a) + a[1].y; }", 7),
+    ("list_in_a_field", "struct B { n: i64, v: LIST<P> }\n\
+        fn score() -> i64 { let mut b = B { n: 1, v: mk() }; b.v[0].y = 20; b.v.push(p(5, 6)); \
+        return b.v[0].y + b.v[2].y; }", 26),
+    ("list_of_lists", "fn score() -> i64 { let mut a: LIST<LIST<P>> = []; a.push(mk()); \
+        a[0][1].y += 2; return a[0][1].y; }", 6),
+    ("payload", "enum E { A(LIST<P>), B }\n\
+        fn score() -> i64 { match E::A(mk()) { E::A(w) => { return w[1].q.x + w[0].y; } E::B => { return 0; } } }", 14),
+    ("condition", "fn score() -> i64 { let a = mk(); if a[0].x < a[1].x { return 1; } return 0; }", 1),
+    ("loop_condition", "fn score() -> i64 { let a = mk(); let mut i = 0; \
+        while i < 2 && a[i].x < 9 { i = i + 1; } return i; }", 2),
+    ("sum", "fn score() -> i64 { let a = mk(); let mut s = 0; \
+        for i in 0..a.len() { s = s + a[i].x * a[i].y; } return s; }", 14),
+    ("list_in_each_pass", "fn score() -> i64 { let mut a: LIST<LIST<P>> = []; a.push(mk()); a.push(mk()); \
+        let mut s = 0; for r in a { s = s + r[1].y; } return s; }", 8),
+    ("inner_name", "fn score() -> i64 { let a = mk(); if a[0].x == 1 { let a: LIST<Q> = [Q { a: 5, x: 9 }]; \
+        return a[0].x; } return a[0].x; }", 9),
+    ("nested", "fn score() -> i64 { let mut a = mk(); a[0].q.x += 5; a[1].q.x = 3; \
+        return a[0].q.x * 10 + a[1].q.x; }", 73),
+];
+
+#[rustfmt::skip]
+const STORES: &[Row] = &[
+    ("store", "fn score() -> i64 { let mut a = mk(); a[1].y = 9; return a[1].y * 10 + a[1].x; }", 93),
+    ("store_in_a_loop", "fn score() -> i64 { let mut a = mk(); \
+        for i in 0..2 { a[i].y = a[i].y * 5 + i; } return a[0].y + a[1].y; }", 31),
+    ("each_operator", "fn score() -> i64 { let mut a = mk(); a[0].y -= 1; a[1].y *= 3; a[1].y -= 2; \
+        a[1].x <<= 3; a[1].x |= 1; return a[0].y + a[1].y + a[1].x; }", 36),
+    // `next` gives another index at each call: one call for each statement.
+    ("index_runs_one_time", "fn next(c: LIST<i64>) -> i64 { c.push(1); return c.len() - 1; }\n\
+        fn score() -> i64 { let mut a = mk(); let c: LIST<i64> = []; a[next(c)].x += 6; a[next(c)].x += 1; \
+        return a[0].x * 10 + a[1].x + c.len() * 50; }", 174),
+    ("seen_by_another_name", "fn score() -> i64 { let mut a = mk(); let r = a[0]; a[0].x = 9; return r.x; }", 9),
+    ("swap", "fn score() -> i64 { let mut a = mk(); let t = a[0].x; a[0].x = a[1].x; a[1].x = t; \
+        return a[0].x * 10 + a[1].x; }", 31),
+];
+
+#[rustfmt::skip]
+const FIELDS: &[Row] = &[
+    ("string", "struct S { n: i64, s: string }\n\
+        fn score() -> i64 { let mut a: LIST<S> = []; a.push(S { n: 1, s: \"abc\" }); a[0].s = \"hello\"; \
+        if a[0].s == \"hello\" && a[0].s != \"abc\" { return a[0].s.len(); } return 0; }", 5),
+    ("float", "struct S { n: i64, f: f64 }\n\
+        fn score() -> i64 { let mut a: LIST<S> = []; a.push(S { n: 1, f: 1.5 }); a[0].f += 0.25; \
+        a[0].f = a[0].f * 2.0; if a[0].f == 3.5 { return 1; } return 0; }", 1),
+    ("float_sum", "struct S { f: f64 }\n\
+        fn sum(a: LIST<S>) -> f64 { let mut s: f64 = 0.0; for i in 0..a.len() { s = s + a[i].f * a[i].f; } return s; }\n\
+        fn score() -> i64 { let a: LIST<S> = [S { f: 1.5 }, S { f: 2.0 }]; if sum(a) == 6.25 { return 1; } return 0; }", 1),
+    ("bool", "struct S { n: i64, b: bool }\n\
+        fn score() -> i64 { let a: LIST<S> = [S { n: 1, b: true }, S { n: 1, b: false }]; let mut r = 0; \
+        if a[0].b { r = r + 1; } if !a[1].b { r = r + 2; } return r; }", 3),
+    ("narrow", "struct S { a: i32, b: u8, c: u32 }\n\
+        fn score() -> i64 { let mut a: LIST<S> = [S { a: -1, b: 255, c: 4294967295 }]; a[0].a += -1; a[0].b += 1; \
+        a[0].c += 1; if a[0].a == -2 && a[0].b == 0 && a[0].c == 0 { return 1; } return 0; }", 1),
+    ("unsigned", "struct S { u: u64 }\n\
+        fn score() -> i64 { let a: LIST<S> = [S { u: 18446744073709551615 }]; if a[0].u > 5 { return 1; } return 0; }", 1),
+    ("list", "struct S { v: LIST<i64> }\n\
+        fn score() -> i64 { let mut a: LIST<S> = [S { v: [1, 2] }]; a[0].v.push(3); a[0].v[0] = 2; \
+        return a[0].v[0] * 10 + a[0].v.len(); }", 23),
+    ("enum", "enum C { R, G }\nstruct S { c: C, o: Option<i64> }\n\
+        fn score() -> i64 { let a: LIST<S> = [S { c: C::G, o: Some(3) }]; \
+        match a[0].c { C::R => { return 0; } C::G => {} } match a[0].o { Some(v) => { return v; } None => { return 0; } } }", 3),
+];
+
+#[rustfmt::skip]
+const METHODS: &[Row] = &[
+    ("function_of_the_record", "fn p_plus(r: P, k: i64) -> i64 { return r.x + r.y + k; }\n\
+        fn score() -> i64 { let a = mk(); return a[1].plus(5) + a[0].plus(0); }", 15),
+    ("method_of_a_trait", "trait Area { fn area(self) -> i64; }\nimpl Area for P { fn area(self) -> i64 { return self.x * self.y; } }\n\
+        fn score() -> i64 { let a = mk(); let mut s = 0; for i in 0..2 { s = s + a[i].area(); } return s; }", 14),
+    ("result_of_a_method", "fn p_same(r: P) -> P { return r; }\n\
+        fn score() -> i64 { let a = mk(); return a[1].same().same().y; }", 4),
+];
+
+/// The methods and the forms of a list, for numbers and texts.
+#[rustfmt::skip]
+const LISTS: &[Row] = &[
+    ("push_get_len", "fn score() -> i64 { let mut v: LIST<i64> = []; v.push(4); v.push(5); return v.get(0) * 10 + v[1] + v.len(); }", 47),
+    ("set", "fn score() -> i64 { let mut v: LIST<i64> = [1, 2]; v[0] = 7; return v[0] + v[1]; }", 9),
+    ("of_std", "fn score() -> i64 { let mut v: LIST<i64> = vec_new(); v.push(4); v = vec_push(v, 5); return v[0] + vec_get(v, 1); }", 9),
+    ("pop_remove", "fn score() -> i64 { let mut v: LIST<i64> = [3, 4, 5]; let a = v.remove(1); let b = v.pop(); return a * 10 + b + v.len(); }", 46),
+    ("argument_and_result", "fn f(v: LIST<i64>) -> LIST<i64> { return [v[0], 6]; }\nfn score() -> i64 { let w = f([4, 5]); return w[0] + w[1]; }", 10),
+    ("each", "fn f(v: LIST<i64>) -> i64 { let mut s = 0; for x in v { s = s + x; } return s; }\nfn score() -> i64 { return f([4, 5]); }", 9),
+    ("field", "struct B { v: LIST<i64> }\nfn score() -> i64 { let mut b = B { v: [4] }; b.v.push(5); return b.v[0] + b.v[1] + b.v.len(); }", 11),
+    ("texts", "fn score() -> i64 { let mut v: LIST<String> = []; v.push(\"hello\"); v.push(\"a\"); if v[1] == \"a\" { return v[0].len(); } return 0; }", 5),
+    ("bytes_wrap", "fn score() -> i64 { let v: LIST<u8> = [200, 100]; let n = v[0] + v[1]; return n as i64; }", 44),
+];
+
+fn with(list: &str, source: &str) -> String {
+    source.replace("LIST", list)
+}
+
+fn run(head: &str, rows: &[Row]) {
+    for (stem, source, expected) in rows {
+        for list in ["array", "Vec"] {
+            let main = with(list, &format!("{head}{source}"));
+            assert_build(&format!("{list}_{stem}"), &main, &[], *expected);
+        }
+    }
+}
+
+#[test]
+fn a_field_of_an_element_in_each_place() {
+    run(HEAD, PLACES);
+}
+
+#[test]
+fn a_store_in_a_field_of_an_element() {
+    run(HEAD, STORES);
+}
+
+#[test]
+fn a_field_of_each_type() {
+    run("", FIELDS);
+}
+
+#[test]
+fn a_method_of_an_element() {
+    run(HEAD, METHODS);
+}
+
+#[test]
+fn a_vec_with_a_written_element_is_a_list() {
+    run("", LISTS);
+}
+
+/// The record, the list in a field, the result and the payload come from another module.
+#[test]
+fn a_list_of_another_module() {
+    const MAIN: &str = "import kit;\nfn score() -> i64 {\n    let mut b = kit.bag();\n    \
+        b.v[1].y += 1;\n    b.v.push(kit.point(7));\n    let l = kit.points();\n    \
+        let mut s = b.v[1].y * 10 + b.v[2].y + l[0].y;\n    \
+        match kit.found() { kit.F::Some2(w) => { s = s + w[1].y; } kit.F::No => {} }\n    return s;\n}\n";
+    const LIB: &str = "pub struct P { x: i64, y: i64 }\npub struct B { n: i64, v: LIST<P> }\n\
+        pub enum F { Some2(LIST<P>), No }\n\
+        pub fn point(y: i64) -> P { return P { x: 0, y: y }; }\n\
+        pub fn points() -> LIST<P> { return [point(1), point(2)]; }\n\
+        pub fn bag() -> B { return B { n: 0, v: points() }; }\n\
+        pub fn found() -> F { return F::Some2(points()); }\n";
+    for list in ["array", "Vec"] {
+        let lib = with(list, LIB);
+        let modules: Modules = &[("kit", &lib)];
+        assert_build(&format!("{list}_far"), MAIN, modules, 40);
+    }
+}
+
+/// An index outside of the list stops the program, for a read and for a store.
+#[test]
+fn an_index_outside_of_the_list_stops() {
+    for (stem, stmt) in [
+        ("read", "return a[2].y;"),
+        ("store", "a[2].y = 1; return 0;"),
+    ] {
+        let main = format!("{HEAD}fn score() -> i64 {{ let mut a = mk(); {stmt} }}");
+        assert_build(&format!("outside_{stem}"), &with("Vec", &main), &[], 77);
+    }
+}
+
+/// An element that is no record has no field, and the record `Vec` alone names no element.
+#[test]
+fn an_element_without_the_field_is_refused() {
+    let rows = [
+        (
+            "number",
+            "fn score() -> i64 { let a: LIST<i64> = [1, 2]; return a[0].y; }",
+        ),
+        (
+            "other_name",
+            "fn score() -> i64 { let a = mk(); return a[0].z; }",
+        ),
+        (
+            "store_other_name",
+            "fn score() -> i64 { let mut a = mk(); a[0].z = 1; return 0; }",
+        ),
+        (
+            "no_method",
+            "fn score() -> i64 { let a = mk(); return a[0].area(); }",
+        ),
+        (
+            "bare",
+            "import std.vec;\nfn f(a: Vec) -> i64 { return a[0].y; }\nfn score() -> i64 { return 0; }",
+        ),
+    ];
+    for (stem, source) in rows {
+        for list in ["array", "Vec"] {
+            let main = with(list, &format!("{HEAD}{source}"));
+            assert_refused(&format!("{list}_{stem}"), &main, &[], &[]);
+        }
+    }
+}
+
+/// What a `Vec` with a written element did before stays: a `push` in a value, a constant.
+#[test]
+fn right_programs_with_a_vec_stay() {
+    #[rustfmt::skip]
+    let rows: [Row; 3] = [
+        ("push_in_a_value", "fn score() -> i64 { let mut v: Vec<i64> = vec_new(); v.push(4); let w = v.push(5); return v.get(0) + w.get(1); }", 9),
+        ("constant", "const T: Vec<i64> = [4, 5];\nfn score() -> i64 { return T[0] + T[1]; }", 9),
+        ("own_record", "struct Vec { a: i64, b: i64 }\nfn score() -> i64 { let v: Vec = Vec { a: 5, b: 7 }; return v.a + v.b; }", 12),
+    ];
+    for (stem, main, expected) in rows {
+        assert_eq!(check(stem, main, &[]).0, 0, "{stem}: check");
+        assert_build(stem, main, &[], expected);
+    }
+}

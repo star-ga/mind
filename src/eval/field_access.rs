@@ -22,6 +22,12 @@ use crate::project::std_struct_schema::bundled_struct_schema;
 use crate::types::{DType, ShapeDim};
 
 #[cfg(feature = "std-surface")]
+#[path = "receiver_struct.rs"]
+mod receiver_struct;
+#[cfg(feature = "std-surface")]
+pub(super) use receiver_struct::receiver_struct_type;
+
+#[cfg(feature = "std-surface")]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn lower_field_access(
     receiver: &ast::Node,
@@ -342,15 +348,15 @@ fn resolve_field(
         _ => None,
     };
     // ── Step 2: side-table fallback (general path) ───────────
-    // Only consulted when Step 1 fast-path failed.
+    // Only consulted when Step 1 fast-path failed. A name that a pattern binds to a
+    // payload is not in the table: `struct_env` has the type of it and of its elements.
     step1.or_else(|| {
-        receiver_types.get(span).and_then(|struct_name| {
-            let key = struct_key_for(ir, struct_name);
-            ir.struct_defs
-                .get(key)
-                .and_then(|fields| fields.iter().position(|f| f == field))
-                .map(|idx| (None::<String>, idx, key.to_string()))
-        })
+        let noted = receiver_types.get(span).cloned();
+        let struct_name = noted.or_else(|| receiver_struct_type(receiver, ir, struct_env))?;
+        let key = struct_key_for(ir, &struct_name);
+        let fields = ir.struct_defs.get(key)?;
+        let idx = fields.iter().position(|f| f == field)?;
+        Some((None, idx, key.to_string()))
     })
 }
 
@@ -533,45 +539,6 @@ pub(super) fn param_owner(ty: &TypeAnn) -> Option<&str> {
     match ty {
         TypeAnn::Named(n) => Some(n),
         _ => string_type_name(ty),
-    }
-}
-
-/// Resolve the STRUCT-TYPE NAME a receiver evaluates to: an Ident via
-/// `struct_env` (struct-typed param/let), or a nested `s.field` whose declared
-/// field type is itself a struct. None when not a known struct.
-#[cfg(feature = "std-surface")]
-pub(super) fn receiver_struct_type(
-    receiver: &ast::Node,
-    ir: &IRModule,
-    struct_env: &HashMap<String, String>,
-) -> Option<String> {
-    match receiver {
-        ast::Node::Lit(Literal::Ident(v), _) => {
-            let s = struct_env.get(v)?;
-            let key = struct_key_for(ir, s);
-            if ir.struct_defs.contains_key(key) {
-                Some(key.to_string())
-            } else {
-                None
-            }
-        }
-        ast::Node::FieldAccess {
-            receiver: base,
-            field,
-            ..
-        } => {
-            let sname = receiver_struct_type(base, ir, struct_env)?;
-            let sname = struct_key_for(ir, &sname);
-            let fields = ir.struct_defs.get(sname)?;
-            let idx = fields.iter().position(|f| f == field)?;
-            match ir.struct_field_types.get(sname)?.get(idx)? {
-                TypeAnn::Named(n) if ir.struct_defs.contains_key(struct_key_for(ir, n)) => {
-                    Some(struct_key_for(ir, n).to_string())
-                }
-                _ => None,
-            }
-        }
-        _ => None,
     }
 }
 
