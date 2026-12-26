@@ -1,0 +1,337 @@
+import std.string;
+import std.string_edit;
+import std.string_f64;
+import std.string_f64_parse;
+import std.string_text;
+import std.string_utf8;
+
+fn show(name: String, value: String) {
+    print(name);
+    print(" ");
+    print(value);
+    print("\n");
+}
+
+fn show_n(name: String, n: i64) {
+    show(name, string_from_i64(n))
+}
+
+fn b(x: bool) -> i64 {
+    if x {
+        return 1;
+    }
+    return 0;
+}
+
+fn bytes(ch: i64, n: i64) -> String {
+    let mut s: String = string_new();
+    let mut i: i64 = 0;
+    while i < n {
+        s = string_push_byte(s, ch);
+        i = i + 1;
+    }
+    return s;
+}
+
+fn cat(a: String, b: String) -> String {
+    return string_push_str(string_slice_from(a, 0), b);
+}
+
+fn sum_bytes(s: String) -> i64 {
+    let mut a: i64 = 0;
+    let n: i64 = string_len(s);
+    let mut i: i64 = 0;
+    while i < n {
+        a = a + (string_get_byte(s, i) & 255);
+        i = i + 1;
+    }
+    return a;
+}
+
+fn pi(s: String) -> String {
+    if string_parse_i64_ok(s) == 0 {
+        return string_parse_i64_err(s);
+    }
+    return cat("ok ", string_from_i64(string_parse_i64_value(s)));
+}
+
+fn pf(s: String) -> String {
+    if string_parse_f64_ok(s) == 0 {
+        return string_parse_f64_err(s);
+    }
+    return cat("ok ", string_from_i64(string_parse_f64_bits(s)));
+}
+
+fn both(s: String) -> String {
+    return string_trim_end(string_trim_start(s));
+}
+
+fn walk(s: String) -> String {
+    let mut out: String = string_new();
+    let n: i64 = string_char_count(s);
+    let mut i: i64 = 0;
+    while i < n {
+        out = string_push_str(out, string_char_at(s, i));
+        i = i + 1;
+    }
+    return out;
+}
+
+fn u_e() -> String {
+    let mut s: String = string_new();
+    s = string_push_byte(s, 195);
+    s = string_push_byte(s, 169);
+    return s;
+}
+
+fn broken() -> String {
+    let mut s: String = string_new();
+    s = string_push_byte(s, 255);
+    s = string_push_byte(s, 128);
+    s = string_push_byte(s, 192);
+    s = string_push_byte(s, 128);
+    return s;
+}
+
+fn rt(x: f64) -> String {
+    let bits: i64 = __mind_f64_to_bits(x);
+    let text: String = string_from_f64(x);
+    if string_parse_f64_ok(text) == 0 {
+        return "BAD";
+    }
+    if string_parse_f64_bits(text) != bits {
+        return "DIFF";
+    }
+    return text;
+}
+
+fn main() -> i64 {
+    let mut bad: i64 = 0;
+    show_n("eq_empty", b("" == ""));
+    show_n("ne_empty", b("" != ""));
+    show_n("eq_one", b("a" == "a"));
+    show_n("ne_one", b("a" != "b"));
+    show_n("eq_len", b("a" == "ab"));
+    show_n("cmp_empty", string_cmp("", ""));
+    show_n("cmp_one", string_cmp("a", "b"));
+    show_n("cmp_rev", string_cmp("b", "a"));
+    show_n("cmp_eq", string_cmp("a", "a"));
+    show_n("cmp_pref", string_cmp("a", "ab"));
+    show("trim_empty", "".trim());
+    show("trim_sp", " ".trim());
+    show("trim_one", "a".trim());
+    show("trim_both", " \t\na\r ".trim());
+    show("trim_start", string_trim_start(" \t\na\r "));
+    show("trim_end", string_trim_end(" \t\na\r "));
+    let vt: String = cat(cat(bytes(11, 1), "a"), bytes(11, 1));
+    show_n("trim_vt_eq", b(vt.trim() == both(vt)));
+    show_n("trim_vt_len", string_len(vt.trim()));
+    show("find_empty_h", string_from_i64(string_find("", "a")));
+    show_n("find_empty_n", string_find("a", ""));
+    show_n("find_one", string_find("a", "a"));
+    show_n("find_miss", string_find("a", "b"));
+    show_n("find_ov", string_find("aaa", "aa"));
+    show_n("find_ov2", string_find(string_slice_from("aaa", 1), "aa"));
+    show_n("has_empty", string_contains("", ""));
+    show_n("has_miss", string_contains("a", "b"));
+    show_n("has_one", string_contains("a", "a"));
+    show_n("start_empty", string_starts_with("a", ""));
+    show_n("start_miss", string_starts_with("a", "b"));
+    show_n("end_empty", string_ends_with("", ""));
+    show_n("end_one", string_ends_with("a", "a"));
+    show_n("end_miss", string_ends_with("a", "b"));
+    show_n("end_long", string_ends_with("a", "ab"));
+    show("split_empty", string_join(string_split_all("", ","), "|"));
+    show("split_one", string_join(string_split_all("a", ","), "|"));
+    show("split_sep", string_join(string_split_all("a,b,", ","), "|"));
+    show("split_allsep", string_join(string_split_all(",,", ","), "|"));
+    show("split_nosep", string_join(string_split_all("ab", ""), "|"));
+    show("split_ov", string_join(string_split_all("aaa", "aa"), "|"));
+    show_n("split_eq_method", b(string_join("a,b,".split(","), "|") == "a|b|"));
+    show_n("lines_empty", string_lines("").len());
+    show("lines_one", string_join(string_lines("a"), "|"));
+    show("lines_nl", string_join(string_lines("a\n"), "|"));
+    show("lines_blank", string_join(string_lines("a\n\nb"), "|"));
+    show("lines_crlf", string_join(string_lines("a\r\nb"), "|"));
+    show("lines_cr", string_join(string_lines("\n"), "|"));
+    show("rep_empty_from", string_replace("abc", "", "x"));
+    show("rep_miss", string_replace("abc", "z", "x"));
+    show("rep_ov", string_replace("aaa", "aa", "b"));
+    show("rep_ov2", string_replace("aaaa", "aa", "b"));
+    show("rep_ov3", string_replace("ababa", "aba", "x"));
+    show("rep_one", string_replace("a", "a", "b"));
+    show("repeat_empty", string_repeat("", 4));
+    show("repeat_zero", string_repeat("ab", 0));
+    show("repeat_neg", string_repeat("ab", 0 - 1));
+    show("repeat_one", string_repeat("ab", 1));
+    show("repeat_3", string_repeat("ab", 3));
+    show("upper_empty", string_to_upper(""));
+    show("upper_one", string_to_upper("a"));
+    show("upper_keep", string_to_upper("A1"));
+    show("lower_one", string_to_lower("Z"));
+    show("lower_utf", string_to_lower(u_e()));
+    show("join0", string_join(array<String>.new(), ","));
+    let mut parts: array<String> = array<String>.new();
+    parts.push("a");
+    show("join1", string_join(parts, ","));
+    parts.push("");
+    parts.push("b");
+    show("join3", string_join(parts, ","));
+    show("join_nosep", string_join(parts, ""));
+    show("rev_empty", string_reverse(""));
+    show("rev_one", string_reverse("a"));
+    show("rev_two", string_reverse("ab"));
+    let eu: String = cat("a", u_e());
+    show_n("rev_utf", b(string_reverse(eu) == cat(u_e(), "a")));
+    show_n("chars_empty", string_char_count(""));
+    show_n("chars_one", string_char_count("a"));
+    show_n("chars_e", string_char_count(u_e()));
+    show_n("chars_bad", string_char_count(broken()));
+    show_n("walk_e", b(walk(u_e()) == u_e()));
+    show_n("walk_bad", b(walk(broken()) == broken()));
+    show_n("for_bytes", sum_bytes("ab") - 195);
+    let mut for_sum: i64 = 0;
+    for ch in "ab" {
+        for_sum = for_sum + ch;
+    }
+    show_n("for_in", for_sum);
+    show("i64_0", string_from_i64(0));
+    show("i64_min", string_from_i64(0 - 9223372036854775807 - 1));
+    show("i64_max", string_from_i64(9223372036854775807));
+    show("pi_empty", pi(""));
+    show("pi_plus", pi("+"));
+    show("pi_minus", pi("-"));
+    show("pi_one", pi("7"));
+    show("pi_sign", pi("-42"));
+    show("pi_us", pi("1_000"));
+    show("pi_sp", pi(" 1"));
+    show("pi_max", pi("9223372036854775807"));
+    show("pi_over", pi("9223372036854775808"));
+    show("pi_min", pi("-9223372036854775808"));
+    show("pi_under", pi("-9223372036854775809"));
+    show("pi_zero", pi("00"));
+    show("hex_empty", string_hex(""));
+    show("hex_one", string_hex("A"));
+    show("hex_two", string_hex("ab"));
+    show("hex_back", string_from_hex("4162"));
+    show("hex_err_odd", string_hex_err("0"));
+    show("hex_err_bad", string_hex_err("0g"));
+    show("pad_l_empty", string_pad_left("", 3, "x"));
+    show("pad_l_one", string_pad_left("a", 4, "xy"));
+    show("pad_l_wide", string_pad_left("abcd", 2, "x"));
+    show("pad_l_nopad", string_pad_left("a", 4, ""));
+    show("pad_r_one", string_pad_right("a", 4, "xy"));
+    show_n("dig_empty", string_is_digit(""));
+    show_n("dig_one", string_is_digit("0"));
+    show_n("dig_no", string_is_digit("a"));
+    show_n("dig_two", string_is_digit("09"));
+    show_n("asc_empty", string_is_ascii(""));
+    show_n("asc_no", string_is_ascii(bytes(128, 1)));
+    show_n("sp_one", string_is_space(" "));
+    show_n("sp_no", string_is_space("a"));
+    show_n("al_one", string_is_alpha("Z"));
+    show_n("lo_one", string_is_lower("z"));
+    show_n("up_one", string_is_upper("Z"));
+    show_n("up_no", string_is_upper("z"));
+    let long: String = bytes(97, 10000);
+    show_n("long_len", string_len(long));
+    show_n("long_eq", b(long == bytes(97, 10000)));
+    show_n("long_cmp", string_cmp(long, bytes(97, 10000)));
+    let mut lastb: String = bytes(97, 9999);
+    lastb = string_push_byte(lastb, 98);
+    show_n("long_cmp_b", string_cmp(long, lastb));
+    show_n("long_find", string_find(lastb, "ab"));
+    show_n("long_miss", string_find(long, "b"));
+    show_n("long_has", string_contains(long, "aa"));
+    show_n("long_start", string_starts_with(long, "aaa"));
+    show_n("long_end", string_ends_with(lastb, "ab"));
+    show_n("long_chars", string_char_count(long));
+    show_n("long_walk", b(walk(long) == long));
+    let rep: String = string_replace(long, "aa", "b");
+    show_n("long_rep_len", string_len(rep));
+    show_n("long_rep_sum", sum_bytes(rep));
+    let sp: array<String> = string_split_all(long, "a");
+    show_n("long_split_n", sp.len());
+    let sp0: String = sp[0];
+    show_n("long_split_0", string_len(sp0));
+    let lines: array<String> = string_lines(string_repeat("a\n", 5000));
+    show_n("long_lines", lines.len());
+    let line0: String = lines[0];
+    show("long_line0", line0);
+    show_n("long_upper", string_len(string_to_upper(long)));
+    show_n("long_hex", string_len(string_hex(long)));
+    show_n("long_hex_rt", b(string_from_hex(string_hex(long)) == long));
+    show_n("long_pad", string_len(string_pad_left("a", 10000, "xy")));
+    show_n("long_repeat", string_len(string_repeat("x", 10000)));
+    show_n("long_join", string_len(string_join(lines, "")));
+    show_n("long_rev0", string_get_byte(string_reverse(lastb), 0));
+    show_n("long_dig", string_is_digit(bytes(57, 10000)));
+    show_n("long_dig_no", string_is_digit(lastb));
+    show("long_pi", pi(bytes(57, 10000)));
+    show("f_1_5", rt(1.5));
+    show("f_0_1", rt(0.1));
+    show("f_0_3", rt(0.3));
+    show("f_2", rt(2.0));
+    show("f_10", rt(10.0));
+    show("f_1000", rt(1000.0));
+    show("f_tiny", rt(0.0000001));
+    show("f_neg", rt(-1.5));
+    let neg0: f64 = __mind_bits_to_f64(0 - 9223372036854775807 - 1);
+    show("f_neg0", rt(neg0));
+    show("f_0", rt(0.0));
+    let inf: f64 = __mind_bits_to_f64(9218868437227405312);
+    show("f_inf", rt(inf));
+    let ninf: f64 = __mind_bits_to_f64(0 - 4503599627370496);
+    show("f_ninf", rt(ninf));
+    let nan: f64 = __mind_bits_to_f64(9221120237041090560);
+    show("f_nan", rt(nan));
+    let pay: f64 = __mind_bits_to_f64(9221120237041090561);
+    show("f_pay", string_from_f64(pay));
+    show("pf_pay", pf("NaN"));
+    show("pf_empty", pf(""));
+    show("pf_us", pf("1_000"));
+    show("pf_dot", pf("."));
+    show("pf_exp", pf("1e"));
+    show("pf_1e2", pf("1e2"));
+    show("pf_1E2", pf("1E2"));
+    show("pf_inf", pf("+inf"));
+    show("pf_ninf", pf("-inf"));
+    show("pf_10k", pf(bytes(57, 10000)));
+    show("pf_tiny10k", pf(cat("0.", bytes(48, 10000))));
+    show("pf_one", pf("0"));
+    if rt(1.5) != "1.5" {
+        bad = bad + 1;
+    }
+    if rt(0.1) != "0.1" {
+        bad = bad + 1;
+    }
+    if string_from_i64(0 - 9223372036854775807 - 1) != "-9223372036854775808" {
+        bad = bad + 1;
+    }
+    if string_parse_i64_value("-9223372036854775808") != 0 - 9223372036854775807 - 1 {
+        bad = bad + 1;
+    }
+    let sub: String = rt(__mind_bits_to_f64(1));
+    let pi: String = rt(__mind_bits_to_f64(4614256656552045848));
+    let sum: String = rt(__mind_bits_to_f64(4599075939470750516));
+    let big: String = rt(__mind_bits_to_f64(9218868437227405311));
+    if sub == "DIFF" {
+        bad = bad + 1;
+    }
+    if pi != "3.141592653589793" {
+        bad = bad + 1;
+    }
+    if sum != "0.30000000000000004" {
+        bad = bad + 1;
+    }
+    if big == "DIFF" {
+        bad = bad + 1;
+    }
+    show("f_sub", sub);
+    show("f_pi", pi);
+    show("f_sum", sum);
+    show("f_max", big);
+    show("f_pow2", string_from_f64(__mind_bits_to_f64(4499096027743125504)));
+    show_n("bad", bad);
+    return bad;
+}

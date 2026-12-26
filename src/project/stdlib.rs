@@ -118,6 +118,18 @@ pub const STDLIB_MIND_SOURCES: &[(&str, &str)] = &[
     ("std.sha256", include_str!("../../std/sha256.mind")),
     ("std.sha512", include_str!("../../std/sha512.mind")),
     ("std.string", include_str!("../../std/string.mind")),
+    ("std.string_edit", include_str!("../../std/string_edit.mind")),
+    ("std.string_f64", include_str!("../../std/string_f64.mind")),
+    (
+        "std.string_f64_core",
+        include_str!("../../std/string_f64_core.mind"),
+    ),
+    (
+        "std.string_f64_parse",
+        include_str!("../../std/string_f64_parse.mind"),
+    ),
+    ("std.string_text", include_str!("../../std/string_text.mind")),
+    ("std.string_utf8", include_str!("../../std/string_utf8.mind")),
     ("std.time", include_str!("../../std/time.mind")),
     ("std.tls13_client_api", include_str!("../../std/tls13_client_api.mind")),
     ("std.tls13_client_core", include_str!("../../std/tls13_client_core.mind")),

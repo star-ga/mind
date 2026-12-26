@@ -1,0 +1,142 @@
+// The exact arithmetic that the f64 text writer and reader share: a ratio of
+// two BigInts rounded to the nearest f64, ties to even.
+
+import std.string;
+import std.bignum;
+import std.bignum_text;
+
+pub fn string_f64_stop(past: i64) -> i64 {
+    let slots: [i64; 3] = [0, 0, 0];
+    return slots[past];
+}
+
+pub fn string_f64_inf() -> i64 {
+    return 9218868437227405312;
+}
+
+fn f64_min() -> i64 {
+    return 0 - 9223372036854775807 - 1;
+}
+
+pub fn string_f64_signed(mag: i64, neg: i64) -> i64 {
+    if neg == 0 {
+        return mag;
+    }
+    return mag + f64_min();
+}
+
+pub fn string_f64_pow10(n: i64) -> BigInt {
+    let ten: BigInt = big_from_i64(10);
+    let p: BigInt = big_pow(ten, n);
+    big_free(ten);
+    return p;
+}
+
+pub fn string_f64_round_div(n: BigInt, d: BigInt) -> BigInt {
+    let q: BigInt = big_div(n, d);
+    let r: BigInt = big_rem(n, d);
+    let two: BigInt = big_from_i64(2);
+    let twice: BigInt = big_mul(r, two);
+    big_free(two);
+    big_free(r);
+    let cmp: i64 = big_cmp(twice, d);
+    big_free(twice);
+    let mut up: i64 = 0;
+    if cmp > 0 {
+        up = 1;
+    }
+    if cmp == 0 {
+        if (big_to_i64(q) & 1) == 1 {
+            up = 1;
+        }
+    }
+    if up == 1 {
+        let one: BigInt = big_one();
+        let next: BigInt = big_add(q, one);
+        big_free(one);
+        big_free(q);
+        return next;
+    }
+    return q;
+}
+
+fn f64_floor_log2(num: BigInt, den: BigInt) -> i64 {
+    let mut e: i64 = big_bits(num) - big_bits(den);
+    if e >= 0 {
+        let shifted: BigInt = big_shl(den, e);
+        if big_cmp(num, shifted) < 0 {
+            e = e - 1;
+        }
+        big_free(shifted)
+    } else {
+        let shifted: BigInt = big_shl(num, 0 - e);
+        if big_cmp(shifted, den) < 0 {
+            e = e - 1;
+        }
+        big_free(shifted)
+    }
+    return e;
+}
+
+fn f64_shift_round(num: BigInt, den: BigInt, shift: i64) -> BigInt {
+    if shift >= 0 {
+        let n2: BigInt = big_shl(num, shift);
+        let q: BigInt = string_f64_round_div(n2, den);
+        big_free(n2);
+        return q;
+    }
+    let d2: BigInt = big_shl(den, 0 - shift);
+    let q: BigInt = string_f64_round_div(num, d2);
+    big_free(d2);
+    return q;
+}
+
+fn f64_ratio_bits(num: BigInt, den: BigInt, neg: i64) -> i64 {
+    if num.sign == 0 {
+        return string_f64_signed(0, neg);
+    }
+    let e: i64 = f64_floor_log2(num, den);
+    if e > 1023 {
+        return string_f64_signed(string_f64_inf(), neg);
+    }
+    if e >= 0 - 1022 {
+        let q: BigInt = f64_shift_round(num, den, 52 - e);
+        let mut mant: i64 = big_to_i64(q);
+        big_free(q);
+        let mut ee: i64 = e;
+        if mant == 9007199254740992 {
+            mant = 4503599627370496;
+            ee = ee + 1;
+        }
+        if ee > 1023 {
+            return string_f64_signed(string_f64_inf(), neg);
+        }
+        let frac: i64 = mant - 4503599627370496;
+        let mag: i64 = ((ee + 1023) << 52) | frac;
+        return string_f64_signed(mag, neg);
+    }
+    let q2: BigInt = f64_shift_round(num, den, 1074);
+    let mant2: i64 = big_to_i64(q2);
+    big_free(q2);
+    if mant2 >= 4503599627370496 {
+        return string_f64_signed(4503599627370496, neg);
+    }
+    return string_f64_signed(mant2, neg);
+}
+
+pub fn string_f64_digits_bits(digits: BigInt, power: i64, neg: i64) -> i64 {
+    if power >= 0 {
+        let p: BigInt = string_f64_pow10(power);
+        let n: BigInt = big_mul(digits, p);
+        big_free(p);
+        let one: BigInt = big_one();
+        let bits: i64 = f64_ratio_bits(n, one, neg);
+        big_free(n);
+        big_free(one);
+        return bits;
+    }
+    let p: BigInt = string_f64_pow10(0 - power);
+    let bits: i64 = f64_ratio_bits(digits, p, neg);
+    big_free(p);
+    return bits;
+}
