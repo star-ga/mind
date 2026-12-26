@@ -127,7 +127,8 @@ pub(in crate::eval) fn is_own(kind: &str, name: &str, given: usize) -> bool {
 /// Is `function` the one that an added method would have as a function of the program? Such a
 /// call means the program, although the runtime has a function of the same name.
 pub(crate) fn is_added(function: &str) -> bool {
-    let found = function.split_once('_');
+    let name = function.strip_suffix("_str").unwrap_or(function);
+    let found = name.split_once('_');
     found.is_some_and(|(kind, name)| method(kind, name).is_some_and(|m| m.added))
 }
 
@@ -153,6 +154,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen, 38, "19 methods, each for both kinds of keys");
+        assert_eq!(seen, 46, "11 and 12 methods, each for both kinds of keys");
     }
 }

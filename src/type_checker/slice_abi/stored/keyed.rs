@@ -168,6 +168,9 @@ impl Stores<'_> {
         if matches!(method, "len" | "length") {
             self.lengths.push(span);
         }
+        if found.gives == Gives::Value {
+            self.small_reads.push((span, value.clone()));
+        }
         Some(match found.gives {
             Gives::Same => Ty::Is(same),
             // As up to now, a narrower place takes the value with a warning.
@@ -248,9 +251,16 @@ impl Stores<'_> {
         while let Node::Paren(inner, _) = value {
             value = inner;
         }
-        let (Node::MethodCall { .. }, Ty::Is(ty) | Ty::Free(ty)) = (value, found) else {
+        let (Node::MethodCall { span, .. }, Ty::Is(ty) | Ty::Free(ty)) = (value, found) else {
             return false;
         };
+        if !self
+            .small_reads
+            .iter()
+            .any(|(at, of)| at == span && of == ty)
+        {
+            return false;
+        }
         let differs = is_float(ty) && integer(want.ty).is_some()
             || integer(ty).is_some() && is_float(want.ty);
         if differs {

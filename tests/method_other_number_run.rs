@@ -82,16 +82,6 @@ const ROWS: &[Row] = &[
         8,
     ),
     (
-        "keys_of_a_map",
-        "fn map_keys(m: map<i64, i64>, n: i64) -> i64 { return n + 1; }\n\
-         fn score() -> i64 {\n    let mut m: map<i64, i64> = {};\n    m.insert(1, 2);\n    \
-         return CALL;\n}\n",
-        &[],
-        "m.keys(3)",
-        "map_keys(m, 3)",
-        4,
-    ),
-    (
         "a_function_of_an_import",
         "use util\nfn score() -> i64 { let s: string = \"hello\"; return CALL; }\n",
         &[(
@@ -115,6 +105,19 @@ fn the_method_call_is_refused() {
             modules,
             &["gives another number of values", "by its name"],
         );
+    }
+}
+
+/// The type of a map is known before the lowering, so its method is the function of the program.
+#[test]
+fn a_method_of_a_map_with_another_number_is_the_own_function() {
+    for (case, call) in [("keys", "m.keys(3)"), ("keys_by_name", "map_keys(m, 3)")] {
+        let main = format!(
+            "fn map_keys(m: map<i64, i64>, n: i64) -> i64 {{ return n + 1; }}\n\
+             fn score() -> i64 {{\n    let mut m: map<i64, i64> = {{}};\n    m.insert(1, 2);\n    \
+             return {call};\n}}\n"
+        );
+        assert_build(&format!("own_{case}_of_a_map"), &main, &[], 4);
     }
 }
 
