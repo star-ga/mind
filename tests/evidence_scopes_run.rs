@@ -80,3 +80,8 @@ fn assert_rule(rule: &str) {
 fn scope_of_the_strict_scan() {
     assert_rule("scope_of_the_strict_scan");
 }
+
+#[test]
+fn receipt_of_a_generic_loop() {
+    assert_rule("receipt_of_a_generic_loop");
+}
