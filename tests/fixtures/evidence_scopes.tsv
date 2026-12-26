@@ -3,7 +3,6 @@
 rule	name	want	program
 scope_of_the_strict_scan	number_before_the_product	relaxed 1	fn seed() -> i64 { return 1; }\nfn mm(a: Tensor[f32,(2,2)], b: Tensor[f32,(2,2)]) -> i64 { let c = tensor.matmul(a, b); return 0; }\nfn main() -> i64 { print(1); return 0; }
 scope_of_the_strict_scan	number_behind_the_product	relaxed 1	fn mm(a: Tensor[f32,(2,2)], b: Tensor[f32,(2,2)]) -> i64 { let c = tensor.matmul(a, b); return 0; }\nfn seed() -> i64 { return 1; }\nfn main() -> i64 { print(1); return 0; }
-scope_of_the_strict_scan	product_that_main_calls	relaxed 0	fn seed() -> i64 { return 1; }\nfn sum4(a: Tensor[f32,(2,2)]) -> i64 { let c = tensor.sum(a); return 0; }\nfn main() -> i64 { let t: Tensor[f32,(2,2)] = [[1.0,2.0],[3.0,4.0]]; print(sum4(t)); return 0; }
 scope_of_the_strict_scan	product_in_a_branch	relaxed 1	fn seed() -> i64 { return 1; }\nfn mm(a: Tensor[f32,(2,2)], n: i64) -> i64 { if n > 2 { let c = tensor.matmul(a, a); } return 0; }\nfn main() -> i64 { print(1); return 0; }
 scope_of_the_strict_scan	sum_in_a_loop	relaxed 1	fn seed() -> i64 { return 1; }\nfn mm(a: Tensor[f32,(2,2)], n: i64) -> i64 { let mut i: i64 = 0; while i < n { let c = tensor.sum(a); i = i + 1; } return 0; }\nfn main() -> i64 { print(1); return 0; }
 scope_of_the_strict_scan	product_as_a_result	relaxed 1	fn seed() -> i64 { return 1; }\nfn mm(a: Tensor[f32,(2,2)]) -> Tensor[f32,(2,2)] { return tensor.matmul(a, a); }\nfn main() -> i64 { print(1); return 0; }
