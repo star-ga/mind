@@ -67,10 +67,10 @@ rules!(
     sign_of_a_constant,
     sum_of_two_widths,
     operator_on_two_arrays,
-    key_by_its_type,
     part_behind_a_borrow,
     block_that_sets_its_own_local,
     store_of_a_region,
+    key_by_its_type,
     own_method_first,
     function_under_a_local,
     cast_to_isize,
@@ -79,4 +79,5 @@ rules!(
     name_of_an_arm,
     match_on_a_record,
     each_case_has_an_arm,
+    bound_of_a_counter,
 );
