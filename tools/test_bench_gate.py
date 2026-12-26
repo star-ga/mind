@@ -532,6 +532,7 @@ PAIR_ROWS = {
     "warm": ([f"e2e_compile_shared/warm/{s}" for s in ("small", "medium", "large")], 40),
     "cold": ([f"e2e_compile_shared/cold/{s}" for s in ("small", "medium", "large")], 20),
     "native": ([f"e2e_native/{s}" for s in ("const_return", "add", "local_call", "while_sum")], 60),
+    "small": (["e2e_check/one_small_file"], 120),
 }
 
 
@@ -688,8 +689,8 @@ def check_paired(failures: list[str], bg) -> list[tuple[str, object, object]]:
             ("pairs: A/A, sigma 0.15 -> exit 0 (positive control)", a_a.returncode, 0),
             ("pairs: candidate +10% on every tier -> exit 1", grade(pairs_text(tiers(ratio=1.10))).returncode, 1),
             ("pairs: candidate 10% faster -> exit 0 (one-sided)", grade(pairs_text(tiers(ratio=0.90))).returncode, 0),
-            ("pairs: only native +10% -> exit 1 (per-tier decision)",
-             grade(pairs_text(tiers(ratio={"native": 1.10}))).returncode, 1),
+            *((f"pairs: only {t} +10% -> exit 1 (per-tier decision)",
+               grade(pairs_text(tiers(ratio={t: 1.10}))).returncode, 1) for t in ("native", "small")),
             ("pairs: +2% on every tier (inside the 3% bound) -> exit 0",
              grade(pairs_text(tiers(ratio=1.02, sigma=0.02))).returncode, 0),
             ("pairs: 50 of 120 warm pairs at 0 -> L95 is the 51st = 0.05 -> exit 1",
@@ -704,10 +705,9 @@ def check_paired(failures: list[str], bg) -> list[tuple[str, object, object]]:
              grade(pairs_text(tiers(), order=lambda i: "BC")).returncode, 4),
             ("pairs: ABBA order swapped (odd base-first) -> exit 4",
              grade(pairs_text(tiers(), order=lambda i: "CB" if i % 2 == 0 else "BC")).returncode, 4),
-            ("pairs: a warm row with 39 pairs -> exit 4",
-             grade(pairs_text(tiers(n={warm[0]: 39}))).returncode, 4),
-            ("pairs: a native row with 59 pairs -> exit 4",
-             grade(pairs_text(tiers(n={"e2e_native/add": 59}))).returncode, 4),
+            *((f"pairs: the row {row} with {few} pairs -> exit 4",
+               grade(pairs_text(tiers(n={row: few}))).returncode, 4)
+              for row, few in ((warm[0], 39), ("e2e_native/add", 59), ("e2e_check/one_small_file", 119))),
             ("pairs: a missing cold row -> exit 4",
              grade(pairs_text({k: v for k, v in tiers().items()
                                if k != "e2e_compile_shared/cold/large"})).returncode, 4),
@@ -733,13 +733,13 @@ def check_paired(failures: list[str], bg) -> list[tuple[str, object, object]]:
         ]
         for label, out, want in (
             ("pairs: PASS line names every tier", a_a.stdout,
-             "e2e paired gate: PASS (warm OK, cold OK, native OK)"),
+             "e2e paired gate: PASS (warm OK, cold OK, native OK, small OK)"),
             ("pairs: null control is reported", grade(pairs_text(tiers(), meta=null_meta)).stdout,
              "null_control=1"),
             ("pairs: inconclusive says it is not a regression verdict", noisy.stdout,
              "host could not measure: not a regression verdict"),
             ("pairs: per-row R/L95/U95/N printed", a_a.stdout, "e2e_native/while_sum"),
-            ("pairs: asserted counts trusted tiers", a_a.stdout, "asserted=3"),
+            ("pairs: asserted counts trusted tiers", a_a.stdout, "asserted=4"),
         ):
             cases.append((label, want in out, True))
 
