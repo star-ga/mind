@@ -2,13 +2,14 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The sign of a constant without a written type. One that computes with a `u64` and has a number
-//! above `i64::MAX` is a `u64`, so that a comparison, a division or a print of it reads that
-//! number. Every other one takes the type of its place: an `i64` beside it keeps its sign.
+//! The sign of a constant without a written type comes from its number, however the program writes
+//! it. One that computes with a `u64` and has a number above `i64::MAX` is a `u64`, so that a
+//! comparison, a division or a print of it reads that number, and one below 0 is signed. Every other
+//! one takes the type of its place: an `i64` beside it keeps its sign.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::ty::{Int, int_of};
+use super::ty::{Int, Ty, arith, int_of};
 use crate::ast::{BinOp, BitOp, Literal, Node, TypeAnn};
 use crate::eval::declared_width::apply_narrow_kind;
 use crate::eval::module_bindings::symbol_owner;
@@ -20,19 +21,20 @@ type Entry<'a> = (&'a Option<TypeAnn>, &'a Node);
 /// The constants of a module by name.
 pub(super) type All<'a> = BTreeMap<String, Entry<'a>>;
 
-/// A number and whether it is a `u64`.
-type Number = (i128, bool);
+/// A number and its type: `Ty::Lit` for one of literals alone.
+type Number = (i128, Ty);
 
-/// Has the constant `name` with the value `value` a number of a `u64` above `i64::MAX`? `other`
-/// gives the key of a name that a constant reads, `imported` the type of a constant of another
-/// module.
-pub(super) fn above_i64(
+/// The type that the number of the constant `name`, with the value `value` and no written type,
+/// gives it: a number below 0 is signed, one above `i64::MAX` that computes with a `u64` is a `u64`.
+/// `other` gives the key of a name that a constant reads, `imported` the type of a constant of
+/// another module.
+pub(super) fn type_of(
     value: &Node,
     name: &str,
     all: &All,
     other: &dyn Fn(&str, &str) -> String,
     imported: &dyn Fn(&str) -> Option<TypeAnn>,
-) -> bool {
+) -> Option<TypeAnn> {
     let scope = Scope {
         all,
         other,
@@ -40,25 +42,56 @@ pub(super) fn above_i64(
         lowered: false,
     };
     // A chain is at most as long as the list: a circle ends here.
-    let found = scope.number(value, name, all.len() + 1);
-    let above = |n: i128| u64::try_from(n).is_ok_and(|n| i64::try_from(n).is_err());
-    found.is_some_and(|(n, unsigned)| unsigned && above(n))
+    let (n, ty) = scope.number(value, name, all.len() + 1)?;
+    let above = u64::try_from(n).is_ok() && i64::try_from(n).is_err();
+    match ty.int() {
+        Some(Int::U64) => above.then(|| ty.ann()),
+        _ => (n < 0).then(|| ty.or_i64().ann()),
+    }
+}
+
+/// The constants of `all`, those of one module, with a number below 0.
+pub(super) fn below_zero(
+    all: &All,
+    imported: &dyn Fn(&str) -> Option<TypeAnn>,
+) -> BTreeSet<String> {
+    let scope = Scope {
+        all,
+        other: &|_, name| name.to_string(),
+        imported,
+        lowered: false,
+    };
+    let low = |name: &&String| is_low(scope.named(name, "", all.len() + 1));
+    all.keys().filter(low).cloned().collect()
+}
+
+/// Is the number of the constant `name` of another module, which the lowering inlines, below 0?
+pub(super) fn imported_below_zero(name: &str) -> bool {
+    // A circle of constants is refused elsewhere: it ends here.
+    is_low(LOWERED.named(name, "", 64))
+}
+
+fn is_low(number: Option<Number>) -> bool {
+    number.is_some_and(|(n, ty)| n < 0 && ty.int() != Some(Int::U64))
 }
 
 /// Is `value`, of a constant without a type, a number that computes with a `u64` and that an `i64`
 /// holds? The build writes the value at the place of the name: there it is the number, not a `u64`,
 /// so that `-12 / P` is signed. The names are those of the module that is lowered.
 pub(in crate::eval) fn is_small_of_u64(value: &Node) -> bool {
-    let scope = Scope {
-        all: &All::new(),
-        other: &|_, name| name.to_string(),
-        imported: &|_| None,
-        lowered: true,
-    };
     // A circle of constants is refused elsewhere: it ends here.
-    let found = scope.number(value, "", 64);
-    found.is_some_and(|(n, unsigned)| unsigned && i64::try_from(n).is_ok())
+    let found = LOWERED.number(value, "", 64);
+    found.is_some_and(|(n, ty)| ty.int() == Some(Int::U64) && i64::try_from(n).is_ok())
 }
+
+static NONE: All<'static> = All::new();
+/// The names of the module that is lowered and of its project.
+const LOWERED: Scope<'static> = Scope {
+    all: &NONE,
+    other: &|_, name| name.to_string(),
+    imported: &|_| None,
+    lowered: true,
+};
 
 struct Scope<'a> {
     all: &'a All<'a>,
@@ -75,12 +108,10 @@ impl Scope<'_> {
         match value {
             Node::Paren(inner, _) => of(inner),
             // A negative word is a literal above `i64::MAX`.
-            Node::Lit(Literal::Int(n), _) if *n < 0 => Some((i128::from(*n as u64), false)),
-            Node::Lit(Literal::Int(n), _) => Some((i128::from(*n), false)),
-            Node::Neg { operand, .. } => of(operand).map(|(n, unsigned)| (-n, unsigned)),
-            Node::BitNot { operand, .. } => {
-                of(operand).map(|(n, unsigned)| word(!(n as i64), unsigned))
-            }
+            Node::Lit(Literal::Int(n), _) if *n < 0 => Some((i128::from(*n as u64), Ty::Lit)),
+            Node::Lit(Literal::Int(n), _) => Some((i128::from(*n), Ty::Lit)),
+            Node::Neg { operand, .. } => of(operand).map(|(n, ty)| held(-n, ty)),
+            Node::BitNot { operand, .. } => of(operand).map(|(n, ty)| word(!(n as i64), ty)),
             Node::As { expr, ty, .. } => cast(of(expr)?.0, ty),
             Node::Binary {
                 op, left, right, ..
@@ -94,21 +125,24 @@ impl Scope<'_> {
                     BinOp::Mod => l.checked_rem(r),
                     _ => None,
                 };
-                n.map(|n| (n, left || right))
+                Some(held(n?, arith(left, right)))
             }
             Node::Bitwise {
                 op, left, right, ..
             } => {
                 let ((l, left), (r, right)) = (of(left)?, of(right)?);
                 let count = u32::try_from(r).ok().filter(|count| *count < 64);
+                let unsigned = left.int() == Some(Int::U64);
                 match op {
-                    BitOp::And => Some(word(l as i64 & r as i64, left || right)),
-                    BitOp::Or => Some(word(l as i64 | r as i64, left || right)),
-                    BitOp::Xor => Some(word(l as i64 ^ r as i64, left || right)),
+                    BitOp::And => Some(word(l as i64 & r as i64, arith(left, right))),
+                    BitOp::Or => Some(word(l as i64 | r as i64, arith(left, right))),
+                    BitOp::Xor => Some(word(l as i64 ^ r as i64, arith(left, right))),
                     // A shift has the type of the value that is shifted.
                     BitOp::Shl => count.map(|count| word((l as i64) << count, left)),
-                    BitOp::Shr if left => count.map(|count| word((l as u64 >> count) as i64, true)),
-                    BitOp::Shr => count.map(|count| word(l as i64 >> count, false)),
+                    BitOp::Shr if unsigned => {
+                        count.map(|count| word((l as u64 >> count) as i64, left))
+                    }
+                    BitOp::Shr => count.map(|count| word(l as i64 >> count, left)),
                 }
             }
             Node::Lit(Literal::Ident(name), _) if depth > 0 => self.named(name, reader, depth - 1),
@@ -122,7 +156,10 @@ impl Scope<'_> {
             let value = crate::ir::module_const_value(name)?;
             let found = self.number(&value, name, depth)?;
             let ty = crate::ir::module_const_type(name);
-            return ty.map_or(Some(found), |ty| cast(found.0, &ty));
+            return match ty {
+                Some(ty) => cast(found.0, &ty),
+                None => Some(found),
+            };
         }
         let key = (self.other)(reader, name);
         let (key, &(ty, value)) = match self.all.get_key_value(&key) {
@@ -133,7 +170,10 @@ impl Scope<'_> {
             },
         };
         let found = self.number(value, key, depth)?;
-        ty.as_ref().map_or(Some(found), |ty| cast(found.0, ty))
+        match ty {
+            Some(ty) => cast(found.0, ty),
+            None => Some(found),
+        }
     }
 
     /// The constant `name` of another module among those of this run, when one module has it.
@@ -166,18 +206,32 @@ impl Scope<'_> {
     }
 }
 
-fn word(n: i64, unsigned: bool) -> Number {
-    match unsigned {
-        true => (i128::from(n as u64), true),
-        false => (i128::from(n), false),
+/// `n` as the type of a calculation holds it. A difference below 0 of a small `u64` is its number.
+fn held(n: i128, ty: Ty) -> Number {
+    let n = match ty.int() {
+        Some(Int::U64) if u64::try_from(n).is_err() && n > 0 => i128::from(n as u64),
+        Some(Int::Wide) => i128::from(n as i64),
+        Some(Int::Narrow(kind) | Int::Half(kind)) => i128::from(apply_narrow_kind(n as i64, kind)),
+        _ => n,
+    };
+    (n, ty)
+}
+
+/// The 64 bits of a bit operation. Those of literals alone have no sign: the place gives it.
+fn word(n: i64, ty: Ty) -> Number {
+    match ty.int() {
+        Some(Int::U64) | None => (i128::from(n as u64), ty),
+        _ => held(i128::from(n), ty),
     }
 }
 
 /// `n as ty`.
 fn cast(n: i128, ty: &TypeAnn) -> Option<Number> {
-    Some(match int_of(&resolve_active(ty))? {
-        Int::U64 => word(n as i64, true),
-        Int::Wide => word(n as i64, false),
-        Int::Narrow(kind) | Int::Half(kind) => word(apply_narrow_kind(n as i64, kind), false),
+    let ty = resolve_active(ty);
+    int_of(&ty)?;
+    let ty = Ty::Is(ty);
+    Some(match ty.int() {
+        Some(Int::U64) => (i128::from(n as u64), ty),
+        _ => held(n, ty),
     })
 }

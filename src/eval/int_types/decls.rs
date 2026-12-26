@@ -12,7 +12,6 @@ use super::NamesAt;
 use super::const_sign;
 use super::generics;
 use super::imported_sums::ImportedSum;
-use super::signed_places::signed_constant;
 use super::ty::{Ty, generic, int_of};
 use super::variants::Shared;
 use crate::ast::{Literal, Module, Node, Span, TypeAnn};
@@ -67,13 +66,8 @@ pub(crate) fn constant_types<'a>(
             at = *next_one;
             of = constant_type(at.0, at.1).filter(|ty| at.0.is_some() || int_of(ty).is_none());
         }
-        let below = || signed_constant(&all, other, name);
-        let of_u64 = || const_sign::above_i64(value, name, &all, other, imported);
-        let u64_type = || of_u64().then(|| TypeAnn::Named("u64".to_string()));
-        let of = of.or_else(|| {
-            let untyped = ty.is_none();
-            untyped.then(|| below().or_else(u64_type)).flatten()
-        });
+        let of_number = || const_sign::type_of(value, name, &all, other, imported);
+        let of = of.or_else(|| ty.is_none().then(of_number).flatten());
         found.insert(name.clone(), of);
     }
     found
