@@ -28,7 +28,7 @@ mod bound;
 mod branch_lists;
 mod built_in_sums;
 mod calls;
-pub(in crate::eval) mod const_sign;
+pub(crate) mod const_sign;
 mod cut_numbers;
 pub(crate) mod decls;
 mod doubt;
@@ -70,6 +70,8 @@ pub(crate) use bare_patterns::qualified as with_qualified_patterns;
 use bound::Bound;
 pub(crate) use cut_numbers::cut_numbers;
 pub(crate) use decls::Numbers;
+#[cfg(feature = "cross-module-imports")]
+pub(crate) use decls::numbers_in as numbers;
 pub(super) use decls::{Declared, Decls, Schemas};
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use decls::{numbers_of, variant_type};

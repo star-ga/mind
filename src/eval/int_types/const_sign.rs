@@ -9,8 +9,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::decls::Numbers;
 use super::ty::{Int, Ty, arith, int_of};
-use crate::ast::{BinOp, BitOp, Literal, Node, TypeAnn};
+use crate::ast::{BinOp, BitOp, Literal, Node, Span, TypeAnn};
 use crate::eval::declared_width::apply_narrow_kind;
 use crate::eval::module_bindings::symbol_owner;
 use crate::eval::type_aliases::resolve_active;
@@ -50,6 +51,36 @@ pub(super) fn type_of(
     }
 }
 
+static NO_TYPE: Option<TypeAnn> = None;
+
+/// The variants of the enums with numbers of their own: `E::A as i64` in a constant is the number.
+pub(crate) struct Variants(Vec<(String, Node)>);
+
+impl Variants {
+    pub(crate) fn of(numbers: &Numbers) -> Self {
+        let number = |n: i64| Node::Lit(Literal::Int(n.abs()), Span::new(0, 0));
+        let signed = |n: i64| match n < 0 {
+            true => Node::Neg {
+                operand: Box::new(number(n)),
+                span: Span::new(0, 0),
+            },
+            false => number(n),
+        };
+        let all = numbers.iter();
+        Variants(all.map(|(key, (_, n))| (key.clone(), signed(*n))).collect())
+    }
+
+    /// Each one as a constant without a type.
+    pub(crate) fn constants(&self) -> impl Iterator<Item = (&String, &Option<TypeAnn>, &Node)> {
+        self.0.iter().map(|(name, value)| (name, &NO_TYPE, value))
+    }
+}
+
+/// Is `name` one of [`Variants`]?
+pub(super) fn is_variant(name: &str) -> bool {
+    name.contains("::")
+}
+
 /// The constants of `all`, those of one module, with a number below 0.
 pub(super) fn below_zero(
     all: &All,
@@ -61,7 +92,7 @@ pub(super) fn below_zero(
         imported,
         lowered: false,
     };
-    let low = |name: &&String| is_low(scope.named(name, "", all.len() + 1));
+    let low = |name: &&String| !is_variant(name) && is_low(scope.named(name, "", all.len() + 1));
     all.keys().filter(low).cloned().collect()
 }
 
@@ -131,23 +162,44 @@ impl Scope<'_> {
                 op, left, right, ..
             } => {
                 let ((l, left), (r, right)) = (of(left)?, of(right)?);
-                let count = u32::try_from(r).ok().filter(|count| *count < 64);
+                // The count is taken modulo the width of the value that is shifted.
+                let bits = left.int().map_or(64, Int::bits);
+                let count = (r as i64 as u64 % u64::from(bits)) as u32;
                 let unsigned = left.int() == Some(Int::U64);
                 match op {
                     BitOp::And => Some(word(l as i64 & r as i64, arith(left, right))),
                     BitOp::Or => Some(word(l as i64 | r as i64, arith(left, right))),
                     BitOp::Xor => Some(word(l as i64 ^ r as i64, arith(left, right))),
                     // A shift has the type of the value that is shifted.
-                    BitOp::Shl => count.map(|count| word((l as i64) << count, left)),
-                    BitOp::Shr if unsigned => {
-                        count.map(|count| word((l as u64 >> count) as i64, left))
-                    }
-                    BitOp::Shr => count.map(|count| word(l as i64 >> count, left)),
+                    BitOp::Shl => Some(word((l as i64) << count, left)),
+                    BitOp::Shr if unsigned => Some(word((l as u64 >> count) as i64, left)),
+                    BitOp::Shr => Some(word(l as i64 >> count, left)),
                 }
             }
             Node::Lit(Literal::Ident(name), _) if depth > 0 => self.named(name, reader, depth - 1),
+            Node::FieldAccess {
+                receiver, field, ..
+            } if depth > 0 => self.field(receiver, field, reader, depth - 1),
             _ => None,
         }
+    }
+
+    /// The number of the field `field` of the constant record `record`.
+    fn field(&self, record: &Node, field: &str, reader: &str, depth: usize) -> Option<Number> {
+        let Node::Lit(Literal::Ident(name), _) = record else {
+            return None;
+        };
+        let key = (self.other)(reader, name);
+        let (key, (_, value)) = self.all.get_key_value(&key).or_else(|| self.far(name))?;
+        let Node::StructLit { fields, .. } = value else {
+            return None;
+        };
+        let written = fields.iter().find(|one| one.name == field)?;
+        let (n, ty) = self.number(&written.value, key, depth)?;
+        // Only a `u64` field holds a number above `i64::MAX`.
+        let above = ty == Ty::Lit && i64::try_from(n).is_err() && n > 0;
+        let of_u64 = above.then(|| Ty::Is(TypeAnn::Named("u64".to_string())));
+        Some((n, of_u64.unwrap_or(ty)))
     }
 
     /// The number of the constant that `reader` calls `name`.
@@ -206,10 +258,10 @@ impl Scope<'_> {
     }
 }
 
-/// `n` as the type of a calculation holds it. A difference below 0 of a small `u64` is its number.
+/// `n` as the type of a calculation holds it.
 fn held(n: i128, ty: Ty) -> Number {
     let n = match ty.int() {
-        Some(Int::U64) if u64::try_from(n).is_err() && n > 0 => i128::from(n as u64),
+        Some(Int::U64) => i128::from(n as u64),
         Some(Int::Wide) => i128::from(n as i64),
         Some(Int::Narrow(kind) | Int::Half(kind)) => i128::from(apply_narrow_kind(n as i64, kind)),
         _ => n,

@@ -8,6 +8,7 @@ use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::const_sign::Variants;
 use super::decls::constant_types;
 use super::generics::{self, Given};
 use super::lowering::imported_constant;
@@ -67,9 +68,12 @@ pub(in crate::eval) fn install_fns(module: &Module) -> Result<Option<Module>, Ev
         None => name.to_string(),
     };
     let sign = |name: &str| imported_constant(name, true).filter(|ty| int_of(ty).is_some());
+    let schemas = Schemas::new(module);
+    let variants = Variants::of(&schemas.numbers);
+    let constants = constants.chain(variants.constants());
     let mut table = Table {
-        schemas: Schemas::new(module),
         constants: constant_types(constants, &key, &sign),
+        schemas,
         foreign: callees::foreign_results(module, &LocalTypeAliases::new(&module.items))
             .into_iter()
             .map(|(name, ret, _)| (name, ret))

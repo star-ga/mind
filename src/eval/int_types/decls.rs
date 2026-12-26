@@ -50,7 +50,7 @@ pub(crate) fn constant_types<'a>(
         .map(|(name, ty, value)| (name.clone(), (ty, value)))
         .collect();
     let mut found = BTreeMap::new();
-    for (name, (ty, value)) in &all {
+    for (name, (ty, value)) in all.iter().filter(|(name, _)| !const_sign::is_variant(name)) {
         let mut of = constant_type(ty, value);
         let (mut reader, mut at) = (name.clone(), (*ty, *value));
         // A chain is at most as long as the list: a circle ends here, and the check refuses it.
@@ -323,6 +323,12 @@ pub(crate) fn numbers_of(all: &Numbers, name: &str) -> Numbers {
     found
 }
 
+/// The numbers of the variants of `module`.
+#[cfg(feature = "cross-module-imports")]
+pub(crate) fn numbers_in(module: &Module) -> Numbers {
+    Schemas::new(module).numbers
+}
+
 type Fields = (Vec<String>, Vec<TypeAnn>);
 
 /// The struct and enum declarations of a module, then those of its project.
@@ -330,7 +336,7 @@ pub(in crate::eval) struct Schemas {
     /// `None` when two declarations of the name disagree.
     structs: BTreeMap<String, Option<Fields>>,
     pub(super) payloads: BTreeMap<String, Fields>,
-    numbers: Numbers,
+    pub(super) numbers: Numbers,
     /// The records that a merged module of std brings into the module of a test run.
     of_std: BTreeSet<String>,
 }

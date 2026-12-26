@@ -10,7 +10,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::built_in_sums;
-use super::const_sign::{self, imported_below_zero};
+use super::const_sign::{self, Variants, imported_below_zero};
 use super::imported_sums::{self, ImportedSum};
 use super::variants::Shared;
 #[cfg(feature = "cross-module-imports")]
@@ -53,8 +53,11 @@ pub(super) fn constants<'a>(items: &'a [Node], out: &mut Vec<Const<'a>>) {
 
 /// The table of `module`, whose callees are installed (`callees::install`).
 pub(in crate::eval) fn table<'m>(module: &Module) -> Table<'m> {
+    let schemas = Schemas::new(module);
+    let variants = Variants::of(&schemas.numbers);
     let mut all = Vec::new();
     constants(&module.items, &mut all);
+    all.extend(variants.constants());
     let numbers = all.iter().filter_map(|(name, _, value)| match value {
         Node::Lit(Literal::Int(number), _) => Some(((*name).clone(), *number)),
         _ => None,
@@ -67,7 +70,6 @@ pub(in crate::eval) fn table<'m>(module: &Module) -> Table<'m> {
         .iter()
         .map(|(name, ty, value)| ((*name).clone(), (*ty, *value)));
     let low = const_sign::below_zero(&entries.collect(), &of_other);
-    let schemas = Schemas::new(module);
     let declared = declared(module, &schemas);
     Table {
         schemas,
