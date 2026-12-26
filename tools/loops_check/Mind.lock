@@ -11,10 +11,10 @@ tree_sha256 = "b16c3c64c58eacc8f9dea11ca88834e2c42c0dd2ca43f6689a14013fe4792147"
 name = "mindc_mind_loops"
 source = "path:../loops"
 rev = ""
-tree_sha256 = "5d25b68f7c7810ac10a76c833683e1779298870fb45a54dc0d23e39f236a0f4b"
+tree_sha256 = "49435fcbc86369e4494c5840127b958acc7e4c3d8537ee41e9856b21632e668b"
 
 [[dependencies]]
 name = "mindc_mind_modules"
 source = "path:../modules"
 rev = ""
-tree_sha256 = "e8beaf42853d8b949cbf15c9af28e314f52627b87f8730c0a1bc3940514fc6bc"
+tree_sha256 = "19a2fb5be3e7b7614ad323251f46c488edeae56340ae2ec4ce6ceb8aaa53e32e"

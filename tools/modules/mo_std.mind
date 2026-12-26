@@ -15,7 +15,7 @@ import mo_sys;
 // of that name. `std.io` is the only built-in module that has a source too.
 fn mo_std_bits(mo: i64, n: i64) -> i64 {
     let built: String = "std.core,std.diff,std.io,std.math,std.tensor";
-    let seed: String = "std.arena,std.async,std.blas,std.cli,std.fs,std.io,std.io_canon,std.iouring,std.json,std.map,std.net,std.process,std.reactor,std.regex,std.ring,std.sha256,std.string,std.time,std.toml,std.tui,std.vec";
+    let seed: String = "std.arena,std.async,std.blas,std.cli,std.fs,std.io,std.io_canon,std.iouring,std.json,std.map,std.net,std.process,std.reactor,std.regex,std.ring,std.sha256,std.string,std.time,std.toml,std.toml_date,std.toml_dump,std.toml_number,std.toml_scan,std.toml_string,std.toml_table,std.toml_value,std.tui,std.vec";
     let free: String = "std.cpu_affinity,std.cpu_affinity_sys,std.http,std.json_canon,std.sha512";
     let a_to_i: String = "std.aes_gcm,std.chacha20_poly1305,std.detmath,std.dns,std.ecdsa_p256,std.entropy,std.evidence,std.evidence_mic,std.fs_checked,std.hkdf,std.hpack,std.http2_frame,std.https,std.https_http1,std.https_io,std.https_probe,std.https_record,std.https_url";
     let k_to_r: String = "std.keccak,std.llvm,std.mic_record,std.mic_record_table,std.mic_record_wire,std.mic_results,std.mlir,std.mlkem768,std.os_evidence,std.posix,std.posix_sys,std.procgroup,std.procgroup_sys,std.procgroup_text,std.rsa_pss";

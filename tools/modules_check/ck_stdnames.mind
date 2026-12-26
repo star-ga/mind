@@ -27,7 +27,7 @@ pub fn ck_stdname_cases(t: i64) -> i64 {
 // Each module. `+`: a native build has it. `-`: only the other build has it. `.`: built in, without
 // a source.
 fn sdn_names() -> String {
-    "aes_gcm- arena+ async+ blas+ chacha20_poly1305- cli+ core. cpu_affinity- cpu_affinity_sys- detmath- diff. dns- ecdsa_p256- entropy- evidence- evidence_mic- fs+ fs_checked- hkdf- hpack- http- http2_frame- https- https_http1- https_io- https_probe- https_record- https_url- io+ io_canon+ iouring+ json+ json_canon- keccak- llvm- map+ math. mic_record- mic_record_table- mic_record_wire- mic_results- mlir- mlkem768- net+ os_evidence- posix- posix_sys- process+ procgroup- procgroup_sys- procgroup_text- reactor+ regex+ ring+ rsa_pss- sha256+ sha512- string+ tensor. time+ tls13_client_api- tls13_client_core- tls13_client_hello- tls13_finished- tls13_handshake- tls13_keyschedule- tls13_record- toml+ tui+ vec+ x25519- x25519mlkem768- x509- x509_bignum- x509_bundle- x509_der- x509_evidence- x509_ext- x509_name- x509_p384- x509_path- x509_sig- "
+    "aes_gcm- arena+ async+ blas+ chacha20_poly1305- cli+ core. cpu_affinity- cpu_affinity_sys- detmath- diff. dns- ecdsa_p256- entropy- evidence- evidence_mic- fs+ fs_checked- hkdf- hpack- http- http2_frame- https- https_http1- https_io- https_probe- https_record- https_url- io+ io_canon+ iouring+ json+ json_canon- keccak- llvm- map+ math. mic_record- mic_record_table- mic_record_wire- mic_results- mlir- mlkem768- net+ os_evidence- posix- posix_sys- process+ procgroup- procgroup_sys- procgroup_text- reactor+ regex+ ring+ rsa_pss- sha256+ sha512- string+ tensor. time+ tls13_client_api- tls13_client_core- tls13_client_hello- tls13_finished- tls13_handshake- tls13_keyschedule- tls13_record- toml+ toml_date+ toml_dump+ toml_number+ toml_scan+ toml_string+ toml_table+ toml_value+ tui+ vec+ x25519- x25519mlkem768- x509- x509_bignum- x509_bundle- x509_der- x509_evidence- x509_ext- x509_name- x509_p384- x509_path- x509_sig- "
 }
 
 // Write `main.mind` with one import for each name and `tail` behind the name. `errors` gets the
@@ -85,7 +85,7 @@ fn sdn_each(t: i64) -> i64 {
     let none: i64 = buf_new(ck_memory(t));
     let native: i64 = buf_new(ck_memory(t));
     ck_case(t, "std-each");
-    ck_number(t, sdn_file(t, "", native), 82);
+    ck_number(t, sdn_file(t, "", native), 89);
     sdn_is(t, 0, "main.mind", "result 0", none);
     sdn_is(t, 1, "main.mind", "result 0", none);
     sdn_is(t, 2, "main.mind", "result 0", none);
