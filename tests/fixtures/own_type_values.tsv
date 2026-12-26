@@ -134,3 +134,13 @@ result_of_a_bit_operator	other_leaves	44 44 44 44 44	struct I { x: u8 }\nfn t() 
 result_of_a_bit_operator	two_signs_have_64_bits	300 99	fn main() -> i64 { let a: i8 = -1; let b: u8 = 200; print((a & b) + 100); print((a | b) + 100); return 0; }
 result_of_a_bit_operator	shift_beside_a_literal	244 -28	fn main() -> i64 { let a: u8 = 200; print((a << 1) + 100); let b: i8 = 64; print((b << 1) + 100); return 0; }
 result_of_a_bit_operator	wider_side_keeps_its_width	300 1300	fn main() -> i64 { let a: u8 = 200; let n: i64 = 200; print((a & n) + 100); let k: i64 = 1100; print((a | 0) + k); return 0; }
+operand_of_a_generic_call	added_to_itself	144	fn keep<T>(x: T) -> T { return x; }\nfn main() -> i64 { let a: u8 = 200; print(a + keep(a)); return 0; }
+operand_of_a_generic_call	call_first	144	fn keep<T>(x: T) -> T { return x; }\nfn main() -> i64 { let a: u8 = 200; print(keep(a) + a); return 0; }
+operand_of_a_generic_call	condition	5	fn keep<T>(x: T) -> T { return x; }\nfn main() -> i64 { let a: u8 = 3; let b: u8 = 5; if keep(a) - b > 0 { print(5); } else { print(6); } return 0; }
+operand_of_a_generic_call	then_divided	48	fn keep<T>(x: T) -> T { return x; }\nfn main() -> i64 { let a: u8 = 200; print((a + keep(a)) / 3); return 0; }
+operand_of_a_generic_call	i16	-5536	fn keep<T>(x: T) -> T { return x; }\nfn main() -> i64 { let a: i16 = 30000; print(a + keep(a)); return 0; }
+operand_of_a_generic_call	bound_of_a_loop	2	fn keep<T>(x: T) -> T { return x; }\nfn main() -> i64 { let a: u8 = 129; let mut n: i64 = 0; for i in 0..(a + keep(a)) { n = n + 1; } print(n); return 0; }
+operand_of_a_generic_call	index	7	fn keep<T>(x: T) -> T { return x; }\nfn main() -> i64 { let a: u8 = 129; let l: array<i64> = [5, 6, 7]; print(l[a + keep(a)]); return 0; }
+operand_of_a_generic_call	field_beside	144	struct S { q: u8 }\nfn first<T>(a: T, s: S) -> T { return a; }\nfn main() -> i64 { let s = S { q: 200 }; let a: u8 = 200; print(first(a, s) + s.q); return 0; }
+operand_of_a_generic_call	wider_call	1200 1200	fn keep<T>(x: T) -> T { return x; }\nfn main() -> i64 { let a: u8 = 200; let b: i64 = 1000; print(a + keep(b)); print(keep(b) + a); return 0; }
+operand_of_a_generic_call	two_narrow_widths	65000 64	fn keep<T>(x: T) -> T { return x; }\nfn main() -> i64 { let a: u8 = 200; let b: u16 = 64800; print(a + keep(b)); let c: u16 = 65400; print(keep(a) + c); return 0; }

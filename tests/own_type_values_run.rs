@@ -66,6 +66,7 @@ macro_rules! rules {
 rules!(
     sign_of_a_constant,
     sum_of_two_widths,
+    operand_of_a_generic_call,
     result_of_a_bit_operator,
     operator_on_two_arrays,
     part_behind_a_borrow,
