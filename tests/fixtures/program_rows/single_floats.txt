@@ -1,0 +1,135 @@
+# A value that goes into an f32 is the nearest f32, whatever expression gives it.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: the numbers that the
+# program writes. `refused`: the code, and a part of the message that `mindc check` gives.
+
+=== let | prints 100000001490
+fn f(c: bool) -> i64 { let b: f32 = if c { 0.1 } else { 0.2 }; let w: f64 = b as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(true)); return 0; }
+
+=== assign | prints 100000001490
+fn f(c: bool) -> i64 { let mut b: f32 = 0.5; b = if c { 0.1 } else { 0.2 }; let w: f64 = b as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(true)); return 0; }
+
+=== param | prints 100000001490
+fn g(b: f32) -> i64 { let w: f64 = b as f64; return (w * 1000000000000.0) as i64; }
+fn f(c: bool) -> i64 { return g(if c { 0.1 } else { 0.2 }); }
+fn main() -> i64 { print(f(true)); return 0; }
+
+=== return | prints 100000001490
+fn g(c: bool) -> f32 { return if c { 0.1 } else { 0.2 }; }
+fn f(c: bool) -> i64 { let w: f64 = g(c) as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(true)); return 0; }
+
+=== tail | prints 100000001490
+fn g(c: bool) -> f32 { if c { 0.1 } else { 0.2 } }
+fn f(c: bool) -> i64 { let w: f64 = g(c) as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(true)); return 0; }
+
+=== return_var | prints 100000001490
+fn g(x: f64) -> f32 { return x; }
+fn f(x: f64) -> i64 { let w: f64 = g(x) as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(0.1)); return 0; }
+
+=== field | prints 100000001490
+struct P { v: f32 }
+fn f(c: bool) -> i64 { let p: P = P { v: if c { 0.1 } else { 0.2 } }; let w: f64 = p.v as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(true)); return 0; }
+
+=== field_store | prints 100000001490
+struct P { v: f32 }
+fn f(c: bool) -> i64 { let mut p: P = P { v: 0.5 }; p.v = if c { 0.1 } else { 0.2 }; let w: f64 = p.v as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(true)); return 0; }
+
+=== fixed_lit | prints 100000001490
+fn f(i: i64) -> i64 { let v: [f32; 2] = [0.1, 0.3]; let w: f64 = v[i] as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(0)); return 0; }
+
+=== fixed_store | prints 100000001490
+fn f(c: bool) -> i64 { let mut v: [f32; 2] = [0.5, 0.3]; v[0] = if c { 0.1 } else { 0.2 }; let w: f64 = v[0] as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(true)); return 0; }
+
+=== fixed_store_lit | prints 100000001490
+fn f(i: i64) -> i64 { let mut v: [f32; 2] = [0.5, 0.3]; v[i] = 0.1; let w: f64 = v[0] as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(0)); return 0; }
+
+=== closure_param | prints 100000001490
+fn f(c: bool) -> i64 { let k: i64 = 0; let g = |k; b: f32| -> i64 { let w: f64 = b as f64; (w * 1000000000000.0) as i64 + k }; return g(if c { 0.1 } else { 0.2 }); }
+fn main() -> i64 { print(f(true)); return 0; }
+
+=== const_alias | prints 100000001
+type Half = f32;
+const K: Half = 0.1;
+fn main() -> i64 { print((K as f64 * 1000000000.0) as i64); return 0; }
+
+=== const_alias_two | prints 100000001
+type Half = f32;
+type Less = Half;
+const K: Less = 0.1;
+fn main() -> i64 { print((K as f64 * 1000000000.0) as i64); return 0; }
+
+=== let_alias_two | prints 100000001490
+type Half = f32;
+type Less = Half;
+fn f(c: bool) -> i64 { let b: Less = if c { 0.1 } else { 0.2 }; let w: f64 = b as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(true)); return 0; }
+
+=== generic | prints 100000001490
+fn id<T>(x: T) -> T { let y: T = x; return y; }
+fn f(c: bool) -> i64 { let a: f32 = if c { 0.1 } else { 0.2 }; let b: f32 = id(a); let w: f64 = b as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(true)); return 0; }
+
+=== match | prints 100000001490
+fn f(n: i64) -> i64 { let b: f32 = match n { 0 => 0.7, _ => 0.1, }; let w: f64 = b as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(1)); return 0; }
+
+=== element | prints 100000001490
+fn f(i: i64) -> i64 { let v: [f64; 2] = [0.1, 0.7]; let b: f32 = v[i]; let w: f64 = b as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(0)); return 0; }
+
+=== from_field | prints 100000001490
+struct Q { v: f64 }
+fn f(q: Q) -> i64 { let b: f32 = q.v; let w: f64 = b as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(Q { v: 0.1 })); return 0; }
+
+=== loop_exit | prints 100000001490
+fn f(n: i64) -> i64 { let mut s: f64 = 0.0; let mut i: i64 = 0; while i < n { s = s + 0.1; i = i + 1; } let b: f32 = s; let w: f64 = b as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(1)); return 0; }
+
+=== if_exit | prints 100000001490
+fn f(c: bool) -> i64 { let mut s: f64 = 0.7; if c { s = 0.1; } let b: f32 = s; let w: f64 = b as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(true)); return 0; }
+
+=== in_loop | prints 100000001490
+fn f(x: f64) -> i64 { let mut r: i64 = 0; for i in 0..2 { let b: f32 = x; let w: f64 = b as f64; r = (w * 1000000000000.0) as i64; } return r; }
+fn main() -> i64 { print(f(0.1)); return 0; }
+
+=== in_branch | prints 100000001490
+fn f(x: f64) -> i64 { let mut r: i64 = 0; if x > 0.0 { let b: f32 = x; let w: f64 = b as f64; r = (w * 1000000000000.0) as i64; } return r; }
+fn main() -> i64 { print(f(0.1)); return 0; }
+
+=== neg | prints -100000001490
+fn f(x: f64) -> i64 { let b: f32 = -x; let w: f64 = b as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(0.1)); return 0; }
+
+=== block | prints 100000001490
+fn f(x: f64) -> i64 { let b: f32 = { let y: f64 = x; y }; let w: f64 = b as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(0.1)); return 0; }
+
+=== same_width | prints 100000001490
+fn f(c: bool, a: f32, z: f32) -> i64 { let b: f32 = if c { a } else { z }; let mut d: f32 = b; if c { d = a; } let e: f32 = d; let w: f64 = e as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(true, 0.1, 0.3)); return 0; }
+
+=== hidden_param | prints 100000001490
+fn f(x: f64) -> i64 { let y: f64 = x; let x: i64 = 3; let b: f32 = y; let w: f64 = b as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(0.1)); return 0; }
+
+=== inner | prints 100000001490
+fn f(c: bool) -> i64 { fn h(c: bool) -> f32 { return if c { 0.1 } else { 0.2 }; } let b: f32 = h(c); let w: f64 = b as f64; return (w * 1000000000000.0) as i64; }
+fn main() -> i64 { print(f(true)); return 0; }
+
+=== constant_of_an_import | prints 100000001
+import helper;
+fn main() -> i64 { print((helper.K as f64 * 1000000000.0) as i64); return 0; }
+--- helper
+type Half = f32;
+pub const K: Half = 0.1;

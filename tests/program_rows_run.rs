@@ -33,5 +33,6 @@ tables!(
     inner_functions,
     enum_as_number,
     constant_stores,
+    single_floats,
     constant_types,
 );

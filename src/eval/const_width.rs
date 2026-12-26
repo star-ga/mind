@@ -12,8 +12,8 @@ use std::borrow::Cow;
 
 use crate::ast::{Node, TypeAnn};
 
-/// `value` as the constant declared with `ty` holds it. Only a narrow scalar
-/// changes it, and a literal that fits stays the literal it is. One without a
+/// `value` as the constant declared with `ty` holds it. Only a narrow scalar and
+/// an `f32` change it, and a literal that fits stays the literal it is. One without a
 /// type that computes with a `u64` is an `i64` where that holds its number.
 pub(crate) fn at_declared_width<'a>(value: &'a Node, ty: Option<&TypeAnn>) -> Cow<'a, Node> {
     let Some(ty) = ty else {
@@ -25,6 +25,10 @@ pub(crate) fn at_declared_width<'a>(value: &'a Node, ty: Option<&TypeAnn>) -> Co
     };
     #[cfg(feature = "std-surface")]
     let ty = &super::type_aliases::resolve_active(ty);
+    #[cfg(feature = "std-surface")]
+    if super::float_ops::is_declared_f32(ty) && !is_f32(value) {
+        return Cow::Owned(cast(value, TypeAnn::ScalarF32));
+    }
     let Some(kind) = super::declared_width::narrow_scalar_kind(ty) else {
         return Cow::Borrowed(value);
     };
@@ -33,6 +37,19 @@ pub(crate) fn at_declared_width<'a>(value: &'a Node, ty: Option<&TypeAnn>) -> Co
         return Cow::Borrowed(value);
     }
     Cow::Owned(cast(value, ty.clone()))
+}
+
+/// Is the constant expression `value` an `f32` by itself?
+#[cfg(feature = "std-surface")]
+fn is_f32(value: &Node) -> bool {
+    match value {
+        Node::As { ty, .. } => super::float_ops::is_declared_f32(ty),
+        Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => is_f32(inner),
+        Node::Binary { left, right, .. } => is_f32(left) || is_f32(right),
+        Node::Lit(crate::ast::Literal::Ident(name), _) => crate::ir::module_const_type(name)
+            .is_some_and(|ty| super::float_ops::is_declared_f32(&ty)),
+        _ => false,
+    }
 }
 
 fn cast(value: &Node, ty: TypeAnn) -> Node {

@@ -787,13 +787,11 @@ nearest even, the conversion `x as f32` emits): `let c = 1.5; let a: f32 = c` an
 `let a: f32 = 0.1` both hold the `f32` nearest the value. On the MLIR backend in 0.10.3 the rule applies
 at a `return` in a `-> f32` fn and at an argument to an `f32` parameter. It also
 applies at an `extern "C"` `f32` argument, a `let` and an assignment. A `let` or
-an assignment converts only a proven `f64` value. The compiler proves a literal,
-an `f64` parameter, the result of a MIND fn declared `-> f64`, an `as f64` cast,
-and `+ - * / %` over one of them. In a branch or a loop body, it does not prove an `f64` parameter or
-call result yet. Such a value is a build error (`mlir-opt` type mismatch), never
-a wrong value. A top-level `let` declared `f32` converts the same way. `mindc
-test` rounds at a `let`, a parameter and a return. It does not round an
-assignment yet.
+an assignment converts each value of the type `f64`, whatever expression gives it: a
+literal, a variable, an `if`, a `match`, a block, an element or a field. A store in
+an element of a `[f32; N]` converts too, and so does a constant whose type is an alias
+of `f32`. A top-level `let` declared `f32` converts the same way, and `mindc test`
+gives the same values.
 
 On every backend and in `mindc test` an `i32`/`u32` result of `+`, `-`, `*`, `/` or `<<`
 wraps at 32 bits, for a parameter and for a local variable (with `a: u32 = 0` and `b: u32 = 1`,

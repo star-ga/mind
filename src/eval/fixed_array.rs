@@ -190,7 +190,8 @@ pub(crate) fn lower_binding(
     lower_node(value, ir, context)
 }
 
-/// A binding declared `f32` (a `let`, an assignment) takes an `f64` value
+/// `int_types::floats` writes the cast of each value whose type it knows. For
+/// another one a binding declared `f32` (a `let`, an assignment) takes an `f64` value
 /// through `__mind_conv_f32` (`arith.truncf`, IEEE round to nearest even),
 /// the conversion `x as f32` emits: the declared width governs the binding, as
 /// `let a: i8 = 300` wraps. Only a value proven `f64` (`is_f64`) converts. Any

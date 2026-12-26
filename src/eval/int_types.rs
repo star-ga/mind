@@ -237,6 +237,11 @@ impl<'d> Typer<'d> {
             let ty = self.stmts(&mut body, Read::Caller, result.as_ref());
             if let Some(last) = body.last_mut() {
                 self.store_result(last, &ty);
+                // The back end rounds the value of a `return`, and of a last expression that is
+                // no `if`, `match` or block.
+                if let (false, Some(place)) = (Self::ends(last).is_empty(), self.result.clone()) {
+                    self.rounded(last, &ty, &place);
+                }
             }
             self.close(mark);
             let again = std::mem::take(&mut self.again) || !self.variants.settled(known);
