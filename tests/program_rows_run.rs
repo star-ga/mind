@@ -41,4 +41,5 @@ tables!(
     wider_places,
     wider_sources,
     wider_programs,
+    block_values,
 );
