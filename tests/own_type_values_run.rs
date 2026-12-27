@@ -43,11 +43,14 @@ fn assert_rule(rule: &str) {
     let rows = TABLE.lines().map(|line| line.split('\t').collect());
     let rows: Vec<Vec<&str>> = rows.filter(|row: &Vec<&str>| row[0] == rule).collect();
     assert!(rows.len() > 2, "{rule} has {} rows", rows.len());
-    std::thread::scope(|scope| {
-        for row in &rows {
-            scope.spawn(move || run(rule, row));
-        }
-    });
+    // A few programs at a time: each child needs open files.
+    for few in rows.chunks(6) {
+        std::thread::scope(|scope| {
+            for row in few {
+                scope.spawn(move || run(rule, row));
+            }
+        });
+    }
 }
 
 macro_rules! rules {
