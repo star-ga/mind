@@ -144,7 +144,7 @@ impl Stores<'_> {
 
     /// `value` of the type `found` goes to a place of the written type `want`.
     pub(super) fn wide_store(&mut self, value: &Node, found: &Ty, want: &TypeAnn, place: &str) {
-        if *found == Ty::High && signed_or_narrow(want) {
+        if *found == Ty::High && signed_or_narrow(want) && !self.step_kept(value, want) {
             self.refuse_over(value, place, &crate::doc::render_type(want));
         }
     }
@@ -222,11 +222,16 @@ impl Stores<'_> {
             let ((value, own), (beside, other)) = (sides[at], sides[1 - at]);
             match other {
                 Ty::Is(_) if self.open_read(beside) => {}
+                // `literal_beside` has judged an equality with fewer bits.
+                Ty::Is(ty) | Ty::Free(ty)
+                    if matches!(op, BinOp::Eq | BinOp::Ne)
+                        && integer(ty).is_some_and(|of| of.bits < 64) => {}
                 Ty::Is(ty) | Ty::Free(ty)
                     if !matches!(op, BinOp::Eq | BinOp::Ne)
                         && self.steps(value, ty, At::Beside) => {}
-                Ty::Is(ty) | Ty::Free(ty) if !ordered => {
-                    self.bits_store(value, own, ty, "an operand beside a value")
+                Ty::Is(_) | Ty::Free(_) if !ordered && self.mask(value, 0) => {}
+                Ty::Is(ty) | Ty::Free(ty) if matches!(op, BinOp::Ne | BinOp::Sub) => {
+                    self.wide_kept(value, own, ty);
                 }
                 Ty::Is(ty) | Ty::Free(ty) => {
                     self.wide_store(value, own, ty, "an operand beside a value")
@@ -246,10 +251,9 @@ impl Stores<'_> {
             self.literal_beside(how, [(left, &a), (right, &b)]);
             for (value, own, other) in [(left, &a, &b), (right, &b, &a)] {
                 if let Ty::Is(ty) | Ty::Free(ty) = other {
-                    if self.steps(value, ty, At::Beside) {
-                        continue;
+                    if !self.steps(value, ty, At::Beside) && !self.mask(value, 0) {
+                        self.wide_kept(value, own, ty);
                     }
-                    self.bits_store(value, own, ty, "an operand beside a value");
                 }
             }
         }

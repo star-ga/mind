@@ -401,12 +401,15 @@ result of a plain function.
 
 A literal is never cut. `E2408` refuses one that its type does not hold in a place with a written
 number type (a binding, a constant, an argument, a result, an element, a key, a field, a payload, an
-assignment), in a pattern and beside a value: `300` for a `u8`, `-1` for a `u64`, `1.0e40` for an
-`f32`. The text names the range and the cast: `300 as u8` is 44. In a place a hexadecimal, octal or
-binary literal writes bits: `0xFF` in an `i8` is -1, and `0x1FF` is refused. Beside 32 bits only a
-comparison is refused; a calculation such as `p + 3000000000` has 64 bits. A calculation of literals
-only with a step outside of the type of its place (`let x: u8 = 200 + 100`) keeps the low bits, with
-the warning `narrowing`; a later release refuses it.
+assignment): `300` for a `u8`, `-1` for a `u64`, `1.0e40` for an `f32`. The text names the range and
+the cast: `300 as u8` is 44. In a place a hexadecimal, octal or binary literal writes bits: `0xFF`
+in an `i8` is -1, and `0x1FF` is refused. Beside a value of 8 or 16 bits `E2408` refuses such a
+literal where the result is wrong, as in `u + 1000`. A comparison, a pattern, `&`, `|`, `^`, `%`, a
+division by it and `u + -1` give the right value: they build with the warning `narrowing`, and
+release 0.11 refuses them. So does a comparison beside 32 bits; a calculation such as `p +
+3000000000` has 64 bits. A calculation of literals only with a step outside of the type of its place
+(`let x: u8 = 200 + 100`) keeps the low bits, with the warning `narrowing`; a later release refuses
+it.
 
 A decimal literal above 9223372036854775807 needs a `u64`. Without one, `E2408` also refuses it
 beside another literal, as a loop bound beside a signed value, and in a value without a written type
