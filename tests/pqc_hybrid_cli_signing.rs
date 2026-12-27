@@ -360,13 +360,8 @@ fn one_correct_key_paired_with_one_wrong_key_is_rejected_either_way() {
 /// complete pair is refused — the same family as the wrong-key controls, with
 /// the wrong key sourced from a real second identity rather than invented.
 ///
-/// It does NOT construct a spliced artifact. True pair-splicing would combine
-/// A's lattice signature and key with B's hash-based signature and key in ONE
-/// message, with both original pairs authorised, and require exact paired
-/// identity to reject the recombination. That control belongs to the release
-/// profile, where a signed key-pair identity exists to compare against, and is
-/// NOT yet implemented. It is named here so the gap is visible rather than
-/// implied to be covered.
+/// It does NOT construct an artifact with the halves of two signers. That control,
+/// with both pairs pinned, is `support/pqc_one_signer.rs`.
 #[test]
 fn an_allowlist_naming_two_different_identities_is_rejected() {
     let c = Case::new();
