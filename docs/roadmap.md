@@ -4815,3 +4815,11 @@ Acceptance:
 - Two builds give the same SHA-256, on x86-64 and on AArch64 hosts. The target of the build (CPU, GPU, TPU or NPU) does not change the records; a target with no run record is UNVERIFIED.
 - With the export off, the compiled artifact is equal byte for byte and no record is built.
 - Negative fixtures: a reference bound to the outer declaration under shadowing, and a stale source hash, turn the gate red.
+
+## Compiler selection of record layouts (2026-12-27)
+
+Proposed research (P1). No measurements yet. Existing gates apply.
+
+Compare arrays of records (AoS), separate field arrays (SoA) and blocked field arrays (AoSoA) on the same input. Start with internal, fixed-width records. Keep the original layout for observable addresses, escaping references, C interfaces or uncertain aliasing. Test a single-field scan, a two-field update and whole-record traversal. Include conversion and allocation costs, cache misses, peak bytes and elapsed time against a hand-written baseline.
+
+Tie each optional field view to its owner. Reject a view used after relocation or across unproven suspension. For MIC/MAP review, record target, field offsets, strides, block width, selection reason and rejected alternatives. Require reproducible choices for identical inputs, identical strict results and a failing check for a deliberately altered stride before considering automatic selection.
