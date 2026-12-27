@@ -266,3 +266,65 @@ fn a_record_of_another_module_keeps_its_layout() {
         }
     }
 }
+
+/// The module `ka` of the enum names a record `P` that it does not import. Its imports lead to one
+/// `P`, or the reader sees one: that is the record. With two of them the read is refused.
+#[test]
+fn a_payload_names_a_record_that_its_module_does_not_import() {
+    if !can_build() {
+        return;
+    }
+    const READ: &str =
+        "{ ka.E::V(w) => { if w[0].x == 10 { return 1; } } ka.E::N => {} } return 2; }\n";
+    const ENUM: &str = "pub enum E { V(array<P>), N }\n";
+    const ONE: &str = "pub struct P { y: i64, x: i64 }\n\
+        pub fn ls() -> array<P> { return [P { y: 20, x: 10 }]; }\n";
+    const OTHER: &str =
+        "pub struct P { x: i64, y: i64 }\npub fn sum(p: P) -> i64 { return p.x + p.y; }\n";
+    let ka = format!("import kd;\n{ENUM}pub fn f() -> E {{ return E::V(ls_of()); }}\n");
+    let far = format!(
+        "import ka;\nstruct P {{ x: i64, y: i64 }}\nfn score() -> i64 {{ match ka.f() {READ}"
+    );
+    let made = |imports: &str| {
+        format!("{imports}import ka;\nfn score() -> i64 {{ match ka.E::V(kc.ls()) {READ}")
+    };
+    let kd = "import kc;\npub fn ls_of() -> array<kc.P> { return kc.ls(); }\n";
+    let both = format!("import kb;\n{kd}");
+    let rows: [(&str, &str, Modules, bool); 4] = [
+        ("one", &far, &[("ka", &ka), ("kd", kd), ("kc", ONE)], true),
+        (
+            "two",
+            &far,
+            &[("ka", &ka), ("kd", &both), ("kc", ONE), ("kb", OTHER)],
+            false,
+        ),
+        (
+            "seen",
+            &made("import kc;\nimport kd;\n"),
+            &[
+                ("ka", ENUM),
+                ("kc", ONE),
+                (
+                    "kd",
+                    "import kb;\npub fn one() -> i64 { return kb.sum(kb.P { x: 1, y: 0 }); }\n",
+                ),
+                ("kb", OTHER),
+            ],
+            true,
+        ),
+        (
+            "several",
+            &made("import kc;\nimport kb;\n"),
+            &[("ka", ENUM), ("kc", ONE), ("kb", OTHER)],
+            false,
+        ),
+    ];
+    for (stem, main, modules, builds) in rows {
+        match build_outcome(&format!("unseen_{stem}"), main, modules) {
+            Outcome::Score(1) => {}
+            Outcome::Refused(log) => assert!(!builds, "{stem}: must build\n{log}"),
+            Outcome::Score(value) => panic!("{stem}: a wrong field, score {value}"),
+            Outcome::Crash(log) => panic!("{stem}: {log}"),
+        }
+    }
+}

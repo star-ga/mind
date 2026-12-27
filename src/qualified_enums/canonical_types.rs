@@ -160,7 +160,7 @@ impl Registry {
     }
 
     /// The source key of the type that `name` names in module `scope`.
-    fn source_of(&self, name: &str, scope: Option<&str>) -> Option<String> {
+    pub(crate) fn source_of(&self, name: &str, scope: Option<&str>) -> Option<String> {
         if !name.contains("::") {
             let imports = scope.map_or(&[][..], |scope| self.imports_of(scope));
             let source = self.declared_source(name, scope, imports);
