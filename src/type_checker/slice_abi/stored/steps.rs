@@ -72,7 +72,14 @@ fn number(node: &Node, int: &Integer) -> Result<i128, Stop> {
             right,
             span,
         } => {
-            let (a, b) = (number(left, int)?, number(right, int)?);
+            // A name or a call on either side, and this is no calculation of numbers alone: it
+            // has the type of that value, so no step of it is judged against this one. Both
+            // sides are asked first, for a number in front of a name is not alone either.
+            let (a, b) = (number(left, int), number(right, int));
+            if matches!(a, Err(None)) || matches!(b, Err(None)) {
+                return Err(None);
+            }
+            let (a, b) = (a?, b?);
             let n = match op {
                 BinOp::Add => a + b,
                 BinOp::Sub => a - b,
