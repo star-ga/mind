@@ -1,0 +1,56 @@
+// Nesting past the limit is an error of its own (jv_parse_error), and the
+// limit holds for objects as for arrays.
+import std.json;
+
+// `n` times `[` or `{"a":`, then `1`, then the closers.
+fn text(n: i64, object: i64) -> i64 {
+    let width: i64 = 1 + 4 * object;
+    let p: i64 = __mind_alloc(n * (width + 1) + 1);
+    let mut i: i64 = 0;
+    while i < n {
+        let at: i64 = p + i * width;
+        if object == 1 {
+            __mind_store_i8(at, 123);
+            __mind_store_i8(at + 1, 34);
+            __mind_store_i8(at + 2, 97);
+            __mind_store_i8(at + 3, 34);
+            __mind_store_i8(at + 4, 58)
+        } else {
+            __mind_store_i8(at, 91)
+        }
+        i = i + 1;
+    }
+    __mind_store_i8(p + n * width, 49);
+    let mut j: i64 = 0;
+    while j < n {
+        __mind_store_i8(p + n * width + 1 + j, 93 + 32 * object);
+        j = j + 1;
+    }
+    p
+}
+
+fn show(n: i64, object: i64) -> i64 {
+    let p: i64 = text(n, object);
+    let len: i64 = n * (2 + 4 * object) + 1;
+    let mut took: i64 = 0;
+    if jv_parse(p, len) != 0 {
+        took = 1;
+    }
+    print(took);
+    print(jv_parse_error(p, len));
+    0
+}
+
+fn main() -> i64 {
+    let _ = show(512, 0);
+    let _ = show(513, 0);
+    let _ = show(512, 1);
+    let _ = show(513, 1);
+    let _ = show(1000000, 1);
+    let bad: i64 = __mind_alloc(2);
+    __mind_store_i8(bad, 91);
+    __mind_store_i8(bad + 1, 44);
+    print(jv_parse_error(bad, 2));
+    print(jv_parse_error(bad, 0));
+    return 0;
+}

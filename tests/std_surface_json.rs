@@ -155,13 +155,16 @@ fn jv_kind_constants_are_distinct() {
 #[test]
 fn jv_parse_calls_jv_parse_value() {
     let ir = lower_json_mind();
-    let body = fn_body(&ir, "jv_parse");
-    // jv_parse calls jv_parse_value and jv_skip_ws
-    let pv_calls = count_calls_recursive(body, "jv_parse_value");
-    let sw_calls = count_calls_recursive(body, "jv_skip_ws");
+    // jv_parse and jv_parse_error read one record: the parser of the whole text.
+    let entry = fn_body(&ir, "jv_parse");
     assert!(
-        pv_calls >= 1 || sw_calls >= 1,
-        "jv_parse must call jv_parse_value or jv_skip_ws; got neither"
+        count_calls_recursive(entry, "jv_parse_all") >= 1,
+        "jv_parse must call jv_parse_all"
+    );
+    let body = fn_body(&ir, "jv_parse_all");
+    assert!(
+        count_calls_recursive(body, "jv_parse_value") >= 1,
+        "jv_parse_all must call jv_parse_value"
     );
 }
 
@@ -646,16 +649,14 @@ pub fn smoke_jv_make_number(n_int: i64, n_frac: i64, n_frac_d: i64, n_neg: i64, 
                 "KAT 8: 1.0 must dump as \"1.0\", not \"1.\""
             );
 
-            // KAT 9: two-digit zero fraction regression guard. "1.00" -> frac=0,
-            // frac_d=100 -> needed_zeros=1 -> the padding supplies the digit and
-            // the new branch takes the else (emits nothing), so output stays
-            // "1.0" exactly as pre-fix. Proves the fix does not add a digit here.
+            // KAT 9: the record holds two fraction digits for "1.00", and the
+            // dump writes both. A dump of the dump is then equal to it.
             let one_dot_zero_zero = parse(b"1.00");
             assert!(one_dot_zero_zero != 0, "KAT 9: `1.00` must parse");
             assert_eq!(
                 dump_bytes(one_dot_zero_zero),
-                b"1.0",
-                "KAT 9: 1.00 must stay \"1.0\" (unchanged regression guard)"
+                b"1.00",
+                "KAT 9: 1.00 must dump as \"1.00\""
             );
 
             // KAT 10: non-zero fraction with a leading zero ("1.05"). frac=5,

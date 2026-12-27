@@ -399,6 +399,9 @@ mod kat {
             return;
         };
         let ctx = open_ctx(so);
+        // RFC 8259 section 8.1: JSON text is UTF-8. The parser refuses it, so no
+        // dump ever sees such bytes from a text.
+        const NOT_UTF8: &str = "RFC 8259 8.1: a JSON text is UTF-8";
         let tied_keys: [(&[u8], &[u8]); 2] =
             [(b"A", b"\xc1\x81"), (b"\xed\xa0\x80", b"\xf0\x90\x80\x80")];
         for (k1, k2) in tied_keys {
@@ -406,18 +409,7 @@ mod kat {
                 [&b"{\""[..], first, b"\":1,\"", second, b"\":2}"].concat()
             };
             for src in [doc(k1, k2), doc(k2, k1)] {
-                let h = ctx.parse_bytes(&src);
-                assert_ne!(h, 0, "the parser accepts {src:?}");
-                assert_eq!(
-                    ctx.canon_bytes(h),
-                    None,
-                    "jv_dump_canonical must refuse malformed UTF-8 in {src:?}"
-                );
-                assert_eq!(
-                    ctx.pretty_bytes(h),
-                    None,
-                    "jv_dump_pretty_py must refuse malformed UTF-8 in {src:?}"
-                );
+                assert_eq!(ctx.parse_bytes(&src), 0, "{NOT_UTF8}: {src:?}");
             }
         }
         let bad_values: [&[u8]; 7] = [
@@ -431,13 +423,7 @@ mod kat {
         ];
         for bad in bad_values {
             let src = [&b"{\"k\":\""[..], bad, b"\"}"].concat();
-            let h = ctx.parse_bytes(&src);
-            assert_ne!(h, 0, "the parser accepts {src:?}");
-            assert_eq!(
-                ctx.canon_bytes(h),
-                None,
-                "jv_dump_canonical must refuse malformed UTF-8 in {src:?}"
-            );
+            assert_eq!(ctx.parse_bytes(&src), 0, "{NOT_UTF8}: {src:?}");
         }
     }
 

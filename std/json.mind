@@ -17,7 +17,7 @@
 //   offset  24  n_frac    -- fractional part numerator (kind=2), i64
 //   offset  32  n_frac_d  -- fractional part denominator power of 10 (kind=2), i64
 //   offset  40  n_neg     -- 1 if number is negative (kind=2)
-//   offset  48  n_is_int  -- 1 if number was an integer literal in source (kind=2)
+//   offset  48  n_is_int  -- 1 if the number is written with no fraction (1e5 too)
 //   offset  56  s_addr    -- String.addr (kind=3)
 //   offset  64  s_len     -- String.len  (kind=3)
 //   offset  72  s_cap     -- String.cap  (kind=3)
@@ -220,77 +220,45 @@ fn jv_copy_i64s(src: i64, dst: i64, n: i64) -> i64 {
 
 fn jv_bytes_eq(aa: i64, ba: i64, n: i64) -> i64 {
     let mut i: i64 = 0;
-    let mut ok: i64 = 1;
     while i < n {
-        if (__mind_load_i8(aa + i)) == (__mind_load_i8(ba + i)) {
-            i = i + 1;
-        } else {
-            ok = 0;
-            i = n;
+        if __mind_load_i8(aa + i) != __mind_load_i8(ba + i) {
+            return 0;
         }
+        i = i + 1;
     }
-    ok
+    1
 }
 
 fn jv_is_ws(b: i64) -> i64 {
-    if b == 32 {
-        return 1;
-    }
-    if b == 9 {
-        return 1;
-    }
-    if b == 10 {
-        return 1;
-    }
-    if b == 13 {
+    if b == 32 || b == 9 || b == 10 || b == 13 {
         return 1;
     }
     0
 }
 
 fn jv_is_digit(b: i64) -> i64 {
-    if b >= 48 {
-        if b <= 57 {
-            return 1;
-        }
+    if b >= 48 && b <= 57 {
+        return 1;
     }
     0
 }
 
 fn jv_is_hex(b: i64) -> i64 {
-    if b >= 48 {
-        if b <= 57 {
-            return 1;
-        }
-    }
-    if b >= 65 {
-        if b <= 70 {
-            return 1;
-        }
-    }
-    if b >= 97 {
-        if b <= 102 {
-            return 1;
-        }
+    if jv_is_digit(b) == 1 || (b >= 65 && b <= 70) || (b >= 97 && b <= 102) {
+        return 1;
     }
     0
 }
 
 fn jv_hex_val(b: i64) -> i64 {
-    if b >= 48 {
-        if b <= 57 {
-            return b - 48;
-        }
+    if jv_is_digit(b) == 1 {
+        return b - 48;
     }
-    if b >= 65 {
-        if b <= 70 {
-            return b - 55;
-        }
+    if b >= 65 && b <= 70 {
+        return b - 55;
     }
-    if b >= 97 {
-        if b <= 102 {
-            return b - 87;
-        }
+    if b >= 97 && b <= 102 {
+        return b - 87;
     }
     0
 }
@@ -421,20 +389,14 @@ fn jv_tbl_set(h: i64, key_h: i64, val_h: i64) -> i64 {
                 old_cap * 2
             }
         };
-        let new_keys: i64 = if new_cap == old_cap {
-            old_keys
-        } else {
-            let nk: i64 = __mind_alloc(new_cap * 8);
-            let _ = jv_copy_i64s(old_keys, nk, old_len);
-            nk
-        };
-        let new_vals: i64 = if new_cap == old_cap {
-            old_vals
-        } else {
-            let nv: i64 = __mind_alloc(new_cap * 8);
-            let _ = jv_copy_i64s(old_vals, nv, old_len);
-            nv
-        };
+        let mut new_keys: i64 = old_keys;
+        let mut new_vals: i64 = old_vals;
+        if new_cap != old_cap {
+            new_keys = __mind_alloc(new_cap * 8);
+            let _ = jv_copy_i64s(old_keys, new_keys, old_len);
+            new_vals = __mind_alloc(new_cap * 8);
+            let _ = jv_copy_i64s(old_vals, new_vals, old_len);
+        }
         __mind_store_i64(new_keys + old_len * 8, key_h);
         __mind_store_i64(new_vals + old_len * 8, val_h);
         __mind_store_i64(h + 104, new_keys);
@@ -448,24 +410,17 @@ fn jv_tbl_set(h: i64, key_h: i64, val_h: i64) -> i64 {
 fn jv_tbl_get_raw(h: i64, key_addr: i64, key_len: i64) -> i64 {
     let tbl_len: i64 = __mind_load_i64(h + 120);
     let tbl_keys: i64 = __mind_load_i64(h + 104);
-    let tbl_vals: i64 = __mind_load_i64(h + 112);
     let mut idx: i64 = 0;
-    let mut found: i64 = 0;
     while idx < tbl_len {
         let k: i64 = __mind_load_i64(tbl_keys + idx * 8);
-        let k_len: i64 = __mind_load_i64(k + 8);
-        if k_len == key_len {
+        if __mind_load_i64(k + 8) == key_len {
             if jv_bytes_eq(__mind_load_i64(k + 0), key_addr, key_len) == 1 {
-                found = __mind_load_i64(tbl_vals + idx * 8);
-                idx = tbl_len;
-            } else {
-                idx = idx + 1;
+                return __mind_load_i64(__mind_load_i64(h + 112) + idx * 8);
             }
-        } else {
-            idx = idx + 1;
         }
+        idx = idx + 1;
     }
-    found
+    0
 }
 
 pub fn jv_tbl_key(h: i64, i: i64) -> i64 {
@@ -517,25 +472,21 @@ fn jvpr_val(r: i64) -> i64 {
 
 fn jv_encode_utf8(sb: i64, cp: i64) -> i64 {
     if cp < 128 {
-        let _ = jvsb_push(sb, cp);
-    } else {
-        if cp < 2048 {
-            let _ = jvsb_push(sb, 192 + (cp / 64));
-            let _ = jvsb_push(sb, 128 + (cp - (cp / 64) * 64));
-        } else {
-            if cp < 65536 {
-                let _ = jvsb_push(sb, 224 + (cp / 4096));
-                let _ = jvsb_push(sb, 128 + ((cp / 64) - (cp / 4096) * 64));
-                let _ = jvsb_push(sb, 128 + (cp - (cp / 64) * 64));
-            } else {
-                let _ = jvsb_push(sb, 240 + (cp / 262144));
-                let _ = jvsb_push(sb, 128 + ((cp / 4096) - (cp / 262144) * 64));
-                let _ = jvsb_push(sb, 128 + ((cp / 64) - (cp / 4096) * 64));
-                let _ = jvsb_push(sb, 128 + (cp - (cp / 64) * 64));
-            }
-        }
+        return jvsb_push(sb, cp);
     }
-    0
+    if cp < 2048 {
+        let _ = jvsb_push(sb, 192 + (cp / 64));
+        return jvsb_push(sb, 128 + (cp - (cp / 64) * 64));
+    }
+    if cp < 65536 {
+        let _ = jvsb_push(sb, 224 + (cp / 4096));
+        let _ = jvsb_push(sb, 128 + ((cp / 64) - (cp / 4096) * 64));
+        return jvsb_push(sb, 128 + (cp - (cp / 64) * 64));
+    }
+    let _ = jvsb_push(sb, 240 + (cp / 262144));
+    let _ = jvsb_push(sb, 128 + ((cp / 4096) - (cp / 262144) * 64));
+    let _ = jvsb_push(sb, 128 + ((cp / 64) - (cp / 4096) * 64));
+    jvsb_push(sb, 128 + (cp - (cp / 64) * 64))
 }
 
 // --- Parse string (pos is after opening `"`) ---
@@ -552,13 +503,8 @@ fn jv_encode_utf8(sb: i64, cp: i64) -> i64 {
 // Extracted from jv_parse_string so its recursive-descent body stays shallow:
 // a deeply-nested inline pyramid overflows the compiler's lowering stack.
 fn jv_decode_surrogate(buf: i64, pos: i64, len: i64, cp: i64, sb: i64) -> i64 {
-    if cp < 55296 {
-        // Ordinary BMP scalar below the surrogate block.
-        let _ = jv_encode_utf8(sb, cp);
-        return pos;
-    }
-    if cp > 57343 {
-        // Ordinary BMP scalar above the surrogate block.
+    // A scalar outside the surrogate block stands alone.
+    if cp < 55296 || cp > 57343 {
         let _ = jv_encode_utf8(sb, cp);
         return pos;
     }
@@ -570,18 +516,12 @@ fn jv_decode_surrogate(buf: i64, pos: i64, len: i64, cp: i64, sb: i64) -> i64 {
     if pos + 5 >= len {
         return -1;
     }
-    if jv_load_byte(buf, pos) != 92 {
-        return -1;
-    }
-    if jv_load_byte(buf, pos + 1) != 117 {
+    if jv_load_byte(buf, pos) != 92 || jv_load_byte(buf, pos + 1) != 117 {
         return -1;
     }
     // -1 (not four hex digits) is below the low surrogates.
     let lo: i64 = jv_hex4(buf, pos + 2, len);
-    if lo < 56320 {
-        return -1;
-    }
-    if lo > 57343 {
+    if lo < 56320 || lo > 57343 {
         return -1;
     }
     let comb: i64 = 65536 + (cp - 55296) * 1024 + (lo - 56320);
@@ -660,6 +600,11 @@ fn jv_parse_string(buf: i64, i: i64, len: i64) -> i64 {
         let b: i64 = jv_load_byte(buf, pos);
         if b == 34 {
             let sb_len: i64 = __mind_load_i64(sb + 8);
+            // RFC 8259 section 8.1: JSON text is UTF-8. An escape writes whole
+            // sequences, so a bad byte of the text is still bad here.
+            if jv_utf8_valid(__mind_load_i64(sb + 0), sb_len) == 0 {
+                return jvpr_new(pos, 0);
+            }
             return jvpr_new(pos + 1, jv_make_string(__mind_load_i64(sb + 0), sb_len, sb_len));
         }
         // Control characters are invalid in JSON strings.
@@ -678,6 +623,75 @@ fn jv_parse_string(buf: i64, i: i64, len: i64) -> i64 {
         }
     }
     jvpr_new(pos, 0)
+}
+
+// Length of the well-formed UTF-8 sequence at (addr + pos), or 0 when the
+// bytes there are not one.  The parser copies raw string bytes through, so a
+// key can hold an overlong `A` or an encoded lone surrogate: each decodes to
+// the code points of another key, the comparator calls the two equal and the
+// dump would follow insertion order.
+#[protection]
+fn jv_utf8_seq_len(addr: i64, pos: i64, len: i64) -> i64 {
+    let b0: i64 = __mind_load_i8(addr + pos);
+    if b0 < 128 {
+        return 1;
+    }
+    if b0 < 194 || b0 > 244 {
+        return 0;
+    }
+    let mut n: i64 = 2;
+    if b0 >= 224 {
+        n = 3;
+    }
+    if b0 >= 240 {
+        n = 4;
+    }
+    if pos + n > len {
+        return 0;
+    }
+    // The second byte carries the shortest-form, surrogate and U+10FFFF
+    // limits; every later byte is a plain continuation byte.
+    let mut lo: i64 = 128;
+    let mut hi: i64 = 191;
+    if b0 == 224 {
+        lo = 160;
+    }
+    if b0 == 237 {
+        hi = 159;
+    }
+    if b0 == 240 {
+        lo = 144;
+    }
+    if b0 == 244 {
+        hi = 143;
+    }
+    let b1: i64 = __mind_load_i8(addr + pos + 1);
+    if b1 < lo || b1 > hi {
+        return 0;
+    }
+    let mut i: i64 = 2;
+    while i < n {
+        let b: i64 = __mind_load_i8(addr + pos + i);
+        if b < 128 || b > 191 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    n
+}
+
+// Returns 1 if the len bytes at addr are well-formed UTF-8, else 0.
+#[protection]
+fn jv_utf8_valid(addr: i64, len: i64) -> i64 {
+    let mut pos: i64 = 0;
+    while pos < len {
+        let n: i64 = jv_utf8_seq_len(addr, pos, len);
+        if n == 0 {
+            return 0;
+        }
+        pos = pos + n;
+    }
+    1
 }
 
 // --- Parse number (pos at a digit or '-'), RFC 8259 section 6 ---
@@ -903,7 +917,8 @@ fn jv_parse_value(buf: i64, i: i64, len: i64, depth: i64) -> i64 {
     let pos: i64 = jv_skip_ws(buf, i, len);
     // Depth guard: fail closed on over-nested untrusted input (no SIGSEGV).
     if depth > MAX_DEPTH {
-        return jvpr_new(pos, 0);
+        // The position -1 goes up unchanged: jv_parse_error reads it.
+        return jvpr_new(0 - 1, 0);
     }
     if pos >= len {
         return jvpr_new(pos, 0);
@@ -947,10 +962,7 @@ fn jv_parse_value(buf: i64, i: i64, len: i64, depth: i64) -> i64 {
         return jv_parse_object(buf, pos + 1, len, depth);
     }
     // number: digit or minus
-    if jv_is_digit(b) == 1 {
-        return jv_parse_number(buf, pos, len);
-    }
-    if b == 45 {
+    if jv_is_digit(b) == 1 || b == 45 {
         return jv_parse_number(buf, pos, len);
     }
     jvpr_new(pos, 0)
@@ -1051,25 +1063,49 @@ fn jv_parse_object(buf: i64, i: i64, len: i64, depth: i64) -> i64 {
 
 // --- Public parse API ---
 
+// The record of the whole text: the value, or 0 and the position -1 for a text
+// that is nested too deep.
+fn jv_parse_all(buf: i64, buf_len: i64) -> i64 {
+    let pos0: i64 = jv_skip_ws(buf, 0, buf_len);
+    if pos0 >= buf_len {
+        return jvpr_new(pos0, 0);
+    }
+    let r: i64 = jv_parse_value(buf, pos0, buf_len, 0);
+    if jvpr_val(r) == 0 {
+        return r;
+    }
+    // trailing non-whitespace = error
+    if jv_skip_ws(buf, jvpr_pos(r), buf_len) < buf_len {
+        return jvpr_new(jvpr_pos(r), 0);
+    }
+    r
+}
+
 // jv_parse -- parse JSON from `buf` (i64 address of UTF-8 bytes) with `buf_len` bytes.
 // Returns the root JsonValue handle, or 0 on any parse error.
 pub fn jv_parse(buf: i64, buf_len: i64) -> i64 {
-    let pos0: i64 = jv_skip_ws(buf, 0, buf_len);
-    if pos0 >= buf_len {
+    jvpr_val(jv_parse_all(buf, buf_len))
+}
+
+pub fn jv_err_text() -> i64 {
+    1
+}
+pub fn jv_err_depth() -> i64 {
+    2
+}
+
+// Why jv_parse gives 0 for this text: jv_err_depth() for nesting past
+// jv_max_depth(), else jv_err_text(). It is 0 for a text that jv_parse takes.
+// The first fault from the left decides.
+pub fn jv_parse_error(buf: i64, buf_len: i64) -> i64 {
+    let r: i64 = jv_parse_all(buf, buf_len);
+    if jvpr_val(r) != 0 {
         return 0;
     }
-    let r: i64 = jv_parse_value(buf, pos0, buf_len, 0);
-    let pos1: i64 = jvpr_pos(r);
-    let h: i64 = jvpr_val(r);
-    if h == 0 {
-        return 0;
+    if jvpr_pos(r) < 0 {
+        return jv_err_depth();
     }
-    // trailing non-whitespace = error
-    let pos2: i64 = jv_skip_ws(buf, pos1, buf_len);
-    if pos2 < buf_len {
-        return 0;
-    }
-    h
+    jv_err_text()
 }
 
 // --- Dump (serialise) ---
@@ -1161,159 +1197,116 @@ fn jv_dump_indent(sb: i64, depth: i64) -> i64 {
     0
 }
 
-fn jv_dump_value(sb: i64, h: i64, pretty: i64, depth: i64) -> i64 {
-    let k: i64 = jv_kind(h);
-    if k == jv_kind_null() {
-        let _ = jvsb_push(sb, 110);
-        let _ = jvsb_push(sb, 117);
-        let _ = jvsb_push(sb, 108);
-        let _ = jvsb_push(sb, 108);
-    } else {
-        if k == jv_kind_bool() {
-            if jv_bval(h) == 1 {
-                let _ = jvsb_push(sb, 116);
-                let _ = jvsb_push(sb, 114);
-                let _ = jvsb_push(sb, 117);
-                let _ = jvsb_push(sb, 101);
-            } else {
-                let _ = jvsb_push(sb, 102);
-                let _ = jvsb_push(sb, 97);
-                let _ = jvsb_push(sb, 108);
-                let _ = jvsb_push(sb, 115);
-                let _ = jvsb_push(sb, 101);
-            }
-        } else {
-            if k == jv_kind_number() {
-                if jv_n_neg(h) == 1 {
-                    let _ = jvsb_push(sb, 45);
-                }
-                // The sign is in n_neg; n_int is the magnitude.
-                let _ = jv_dump_digits(sb, jv_n_int(h));
-                if jv_n_is_int(h) == 0 {
-                    let _ = jvsb_push(sb, 46);
-                    // dump fractional digits: n_frac with leading zeros based on n_frac_d
-                    let frac: i64 = jv_n_frac(h);
-                    let frac_d: i64 = jv_n_frac_d(h);
-                    // Count digits in frac_d - 1 to know how many digits to emit
-                    let denom_digits: i64 = jv_count_digits(frac_d);
-                    let frac_digits: i64 = jv_count_digits(frac);
-                    // Pad with leading zeros if needed
-                    let needed_zeros: i64 = denom_digits - 1 - frac_digits;
-                    let mut zi: i64 = 0;
-                    while zi < needed_zeros {
-                        let _ = jvsb_push(sb, 48);
-                        zi = zi + 1;
-                    }
-                    // frac == 0 with no padding digit emitted would give "1." —
-                    // emit a "0" so "1.0" dumps "1.0". When needed_zeros > 0 the
-                    // padding already supplied the digit(s), so "1.00" stays "1.0".
-                    if frac == 0 && needed_zeros <= 0 {
-                        let _ = jvsb_push(sb, 48);
-                    } else {
-                        let _ = jv_dump_pos_digits(sb, frac);
-                    }
-                }
-            } else {
-                if k == jv_kind_string() {
-                    let _ = jvsb_push(sb, 34);
-                    let _ = jv_dump_str_escaped(sb, jv_s_addr(h), jv_s_len(h));
-                    let _ = jvsb_push(sb, 34);
-                } else {
-                    if k == jv_kind_array() {
-                        let _ = jvsb_push(sb, 91);
-                        let alen: i64 = jv_arr_len(h);
-                        let mut ai: i64 = 0;
-                        while ai < alen {
-                            if ai > 0 {
-                                let _ = jvsb_push(sb, 44);
-                                // Compact (pretty==0) is deterministic + whitespace-free:
-                                // a given Value always dumps identical bytes. It is NOT a
-                                // canonical form (object key order = insertion order) and
-                                // MUST NOT be an evidence-hash preimage — see `encode`.
-                                if pretty == 1 {
-                                    let _ = jvsb_push(sb, 10);
-                                    let _ = jv_dump_indent(sb, depth + 1);
-                                }
-                            } else {
-                                if pretty == 1 {
-                                    if alen > 0 {
-                                        let _ = jvsb_push(sb, 10);
-                                        let _ = jv_dump_indent(sb, depth + 1);
-                                    }
-                                }
-                            }
-                            let _ = jv_dump_value(sb, jv_arr_get(h, ai), pretty, depth + 1);
-                            ai = ai + 1;
-                        }
-                        if pretty == 1 {
-                            if alen > 0 {
-                                let _ = jvsb_push(sb, 10);
-                                let _ = jv_dump_indent(sb, depth);
-                            }
-                        }
-                        let _ = jvsb_push(sb, 93);
-                    } else {
-                        // object
-                        let _ = jvsb_push(sb, 123);
-                        let tlen: i64 = jv_tbl_len(h);
-                        let tkeys: i64 = jv_tbl_keys(h);
-                        let tvals: i64 = jv_tbl_vals(h);
-                        let mut ti: i64 = 0;
-                        while ti < tlen {
-                            if ti > 0 {
-                                let _ = jvsb_push(sb, 44);
-                                // Compact (pretty==0) is CANONICAL and
-                                // whitespace-free — no space after the comma.
-                                if pretty == 1 {
-                                    let _ = jvsb_push(sb, 10);
-                                    let _ = jv_dump_indent(sb, depth + 1);
-                                }
-                            } else {
-                                if pretty == 1 {
-                                    if tlen > 0 {
-                                        let _ = jvsb_push(sb, 10);
-                                        let _ = jv_dump_indent(sb, depth + 1);
-                                    }
-                                }
-                            }
-                            let kh: i64 = __mind_load_i64(tkeys + ti * 8);
-                            let vh: i64 = __mind_load_i64(tvals + ti * 8);
-                            let _ = jvsb_push(sb, 34);
-                            let _ = jv_dump_str_escaped(sb, __mind_load_i64(kh + 0), __mind_load_i64(kh + 8));
-                            let _ = jvsb_push(sb, 34);
-                            let _ = jvsb_push(sb, 58);
-                            if pretty == 1 {
-                                let _ = jvsb_push(sb, 32);
-                            }
-                            let _ = jv_dump_value(sb, vh, pretty, depth + 1);
-                            ti = ti + 1;
-                        }
-                        if pretty == 1 {
-                            if tlen > 0 {
-                                let _ = jvsb_push(sb, 10);
-                                let _ = jv_dump_indent(sb, depth);
-                            }
-                        }
-                        let _ = jvsb_push(sb, 125);
-                    }
-                }
-            }
+fn jv_push4(sb: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
+    let _ = jvsb_push(sb, a);
+    let _ = jvsb_push(sb, b);
+    let _ = jvsb_push(sb, c);
+    jvsb_push(sb, d)
+}
+
+// n_frac_d holds one power of ten for each fraction digit of the record, so
+// each digit is written, the zeros at the end too: a dump of a dump is equal.
+fn jv_dump_number(sb: i64, h: i64) -> i64 {
+    if jv_n_neg(h) == 1 {
+        let _ = jvsb_push(sb, 45);
+    }
+    // The sign is in n_neg; n_int is the magnitude.
+    let _ = jv_dump_digits(sb, jv_n_int(h));
+    if jv_n_is_int(h) == 0 {
+        let _ = jvsb_push(sb, 46);
+        let mut place: i64 = jv_n_frac_d(h) / 10;
+        while place > 0 {
+            let _ = jvsb_push(sb, 48 + jv_n_frac(h) / place % 10);
+            place = place / 10;
         }
     }
     0
 }
 
-fn jv_count_digits(v: i64) -> i64 {
-    if v == 0 {
-        return 1;
+fn jv_dump_quoted(sb: i64, addr: i64, slen: i64) -> i64 {
+    let _ = jvsb_push(sb, 34);
+    let _ = jv_dump_str_escaped(sb, addr, slen);
+    jvsb_push(sb, 34)
+}
+
+// The line break of the indented form.
+fn jv_dump_break(sb: i64, pretty: i64, depth: i64) -> i64 {
+    if pretty == 1 {
+        let _ = jvsb_push(sb, 10);
+        let _ = jv_dump_indent(sb, depth);
     }
-    let mut n: i64 = 0;
-    let mut x: i64 = v;
-    while x > 0 {
-        x = x / 10;
-        n = n + 1;
+    0
+}
+
+fn jv_dump_array(sb: i64, h: i64, pretty: i64, depth: i64) -> i64 {
+    let _ = jvsb_push(sb, 91);
+    let alen: i64 = jv_arr_len(h);
+    let mut ai: i64 = 0;
+    while ai < alen {
+        if ai > 0 {
+            let _ = jvsb_push(sb, 44);
+        }
+        let _ = jv_dump_break(sb, pretty, depth + 1);
+        let _ = jv_dump_value(sb, jv_arr_get(h, ai), pretty, depth + 1);
+        ai = ai + 1;
     }
-    n
+    if alen > 0 {
+        let _ = jv_dump_break(sb, pretty, depth);
+    }
+    jvsb_push(sb, 93)
+}
+
+fn jv_dump_object(sb: i64, h: i64, pretty: i64, depth: i64) -> i64 {
+    let _ = jvsb_push(sb, 123);
+    let tlen: i64 = jv_tbl_len(h);
+    let tkeys: i64 = jv_tbl_keys(h);
+    let tvals: i64 = jv_tbl_vals(h);
+    let mut ti: i64 = 0;
+    while ti < tlen {
+        if ti > 0 {
+            let _ = jvsb_push(sb, 44);
+        }
+        let _ = jv_dump_break(sb, pretty, depth + 1);
+        let kh: i64 = __mind_load_i64(tkeys + ti * 8);
+        let _ = jv_dump_quoted(sb, __mind_load_i64(kh + 0), __mind_load_i64(kh + 8));
+        let _ = jvsb_push(sb, 58);
+        if pretty == 1 {
+            let _ = jvsb_push(sb, 32);
+        }
+        let _ = jv_dump_value(sb, __mind_load_i64(tvals + ti * 8), pretty, depth + 1);
+        ti = ti + 1;
+    }
+    if tlen > 0 {
+        let _ = jv_dump_break(sb, pretty, depth);
+    }
+    jvsb_push(sb, 125)
+}
+
+// Compact (pretty == 0) is deterministic and has no white space. It is NOT a
+// canonical form (object keys stand in insertion order) and MUST NOT be an
+// evidence-hash preimage — see `encode`.
+fn jv_dump_value(sb: i64, h: i64, pretty: i64, depth: i64) -> i64 {
+    let k: i64 = jv_kind(h);
+    if k == jv_kind_null() {
+        return jv_push4(sb, 110, 117, 108, 108);
+    }
+    if k == jv_kind_bool() {
+        if jv_bval(h) == 1 {
+            return jv_push4(sb, 116, 114, 117, 101);
+        }
+        let _ = jvsb_push(sb, 102);
+        return jv_push4(sb, 97, 108, 115, 101);
+    }
+    if k == jv_kind_number() {
+        return jv_dump_number(sb, h);
+    }
+    if k == jv_kind_string() {
+        return jv_dump_quoted(sb, jv_s_addr(h), jv_s_len(h));
+    }
+    if k == jv_kind_array() {
+        return jv_dump_array(sb, h, pretty, depth);
+    }
+    jv_dump_object(sb, h, pretty, depth)
 }
 
 // jv_dump -- serialise a JsonValue to JSON text.
@@ -1458,6 +1451,10 @@ fn jv_bytes_rec_from(addr: i64, len: i64) -> i64 {
 fn jv_string_value_from_native(s_rec: i64) -> i64 {
     let addr: i64 = __mind_load_i64(s_rec + 0);
     let len: i64 = __mind_load_i64(s_rec + 8);
+    // Bytes that are no UTF-8 give the error value, as a text of them does.
+    if jv_utf8_valid(addr, len) == 0 {
+        return 0;
+    }
     let copy: i64 = if len <= 0 {
         0
     } else {
@@ -1702,6 +1699,9 @@ pub fn insert(v: Value, key: string, value: Value) -> Value {
     }
     let obj: i64 = jv_make_object();
     let _ = jv_merge_pairs_into(obj, v.h);
+    if jv_utf8_valid(__mind_load_i64(key + 0), __mind_load_i64(key + 8)) == 0 {
+        return Value { h: 0 };
+    }
     let key_sh: i64 = jvstr_alloc(__mind_load_i64(key + 0), __mind_load_i64(key + 8));
     let _ = jv_tbl_set(obj, key_sh, value.h);
     Value { h: obj }
