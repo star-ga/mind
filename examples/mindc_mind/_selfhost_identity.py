@@ -224,7 +224,7 @@ def _row_facts(root: pathlib.Path, source: dict[str, str]) -> dict:
     by_text = {srows.programs[r["id"]].decode().strip(): r["key"] for r in srows.rows if r["key"] and r["id"] in srows.programs}
     for name, text in source.items():
         keys[name].update(k for k in [by_text.get(text.strip()), FRAME_KEYS.get(name)] if k)
-    libc, admit = _libc_admitted(rows + group_accrows_admitted() + [{"fixture": "testdata/native_misc/a2_refuse_src_unannotated.mind", "expect_exit": 45}])
+    libc, admit = _libc_admitted(rows + group_accrows_admitted() + [{"fixture": f"testdata/native_misc/{n}.mind", "expect_exit": e} for n, e in (("a2_refuse_src_unannotated", 45), ("a8_refuse_constexpr", 3))])
     exits = {"corpus/" + line[4:].split(" | ")[0]: (int(line.split(" | ")[1][5:]), ())
              for line in (root / "tests/fixtures/native_lane/request_corpus.txt").read_text().splitlines()
              if line.startswith("=== ") and line.split(" | ")[1].startswith("exit=")}

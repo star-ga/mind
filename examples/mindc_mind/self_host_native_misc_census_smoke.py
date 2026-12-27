@@ -68,7 +68,8 @@ CASES = [
     # --- A8: top-level consts, trailing `;` optional ---------------------------
     ("a8_const_nosemi", RUN, (42, b"OK\n"), (42, b"OK\n")),
     ("a8_const_mixed", RUN, (7, b""), (7, b"")),
-    ("a8_refuse_constexpr", REFUSE, None, (3, b"")),
+    # `1 + 2` with no `;`: a constant expression has its value now. The twin refuses the module.
+    ("a8_refuse_constexpr", SOURCE, (3, b""), (3, b"")),
     ("a8_refuse_float_const", REFUSE, None, "build-fail"),
     ("a8_const_narrow_u8", RUN, (22, b""), (22, b"")),
     ("a8_const_narrow_types", RUN, (181, b""), (181, b"")),

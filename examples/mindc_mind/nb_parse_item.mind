@@ -6,6 +6,7 @@
 
 import std.vec;
 import nb_ast;
+import nb_const_zero;
 import nb_lex_kinds;
 import nb_parse_node;
 import nb_parse_ops;
@@ -44,6 +45,9 @@ pub fn parse_const_decl(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     let lo: i64 = tok_lo(toks, pos);
     let after: i64 = skip_const_decl(toks, pos + 1, buf);
     let hi: i64 = tok_hi(toks, after - 1);
+    if const_div_refused(toks, buf, pos + 2, after) == 1 {
+        return pr_new(after, ast_new_leaf(ast_unsupported(), lo, hi));
+    }
     let kind: i64 = if const_has_value(toks, pos, after) == 1 {
         ast_struct_def()
     } else {

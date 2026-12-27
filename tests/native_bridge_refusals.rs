@@ -273,14 +273,16 @@ const LOOP_BODY_SHADOW_CASES: &[(&str, &str, &str)] = &[
 ];
 
 /// The cases above whose shape a compiler carrying the scoped-nested-bindings
-/// mark admits (a plain `let` over an outer `let` or parameter across `if`
-/// blocks and `while`/`loop` bodies only), with the exit code of the MLIR build
-/// of the same source (the comments above).
+/// mark admits (a plain `let` over an outer `let`, parameter or counter across
+/// `if` blocks and `while`/`loop`/range `for` bodies only), with the exit code of
+/// the MLIR build of the same source (the comments above).
 const PROVEN_SHADOW_MLIR_EXIT: &[(&str, i32)] = &[
     ("outer_let", 5),
     ("outer_param", 5),
     ("blind_review_fzh", 2),
     ("nested_loop_body_let", 2),
+    ("for_body_let", 5),
+    ("let_shadows_for_variable", 30),
     ("shadow_then_outer_read_after_second_loop", 7),
     ("if_inside_loop", 5),
     ("loop_keyword", 5),
@@ -358,15 +360,15 @@ fn a_loop_body_binding_shadowing_an_enclosing_name_is_refused() {
 }
 
 #[test]
-fn the_first_probe_names_the_inner_let_line() {
-    // A `for` that binds the counter of an outer `for` again is never a proven shape, so
-    // this stays a refusal whatever compiler runs.
-    let (name, src, _) = LOOP_BODY_SHADOW_CASES[4];
+fn the_first_probe_names_the_inner_binding_line() {
+    // A `for` variable that declares a name again is never a proven shape, so this
+    // stays a refusal whatever compiler runs.
+    let (name, src, _) = LOOP_BODY_SHADOW_CASES[6];
     assert_eq!(name, "nested_for_same_variable");
     let stderr = assert_refused("outer_let_line", src, "native.loop_body_shadow");
     assert!(
         stderr.contains("main.mind:4:"),
-        "line of the inner loop:\n{stderr}"
+        "inner binding line:\n{stderr}"
     );
 }
 
