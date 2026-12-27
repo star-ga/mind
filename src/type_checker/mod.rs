@@ -347,11 +347,10 @@ const PRIMITIVE_CONV_NAMES: &[&str] = &[
     "u32", "i32", "i64", "f64", "u8", "u16", "u64", "i8", "i16", "usize", "f32", "bool", "isize",
 ];
 
-/// Function names the compiler lowers as builtin intrinsics and therefore
-/// RESERVES against user `fn` definitions (E2031). Kept intentionally tiny —
-/// only names actually lowered specially. `sqrt` → IEEE `llvm.intr.sqrt`
-/// (roadmap 17.5): one name, one meaning, with no resolution rule to carry. Extend
-/// ONLY for a new name-matched lowering, and list it in the spec's reserved table.
+/// Names that the compiler lowers itself and RESERVES against user `fn` definitions
+/// (E2031). `sqrt` → IEEE `llvm.intr.sqrt` (roadmap 17.5): one name, one meaning, with no
+/// resolution rule to carry. Extend ONLY for a new name-matched lowering, and list it in
+/// the spec's reserved table.
 const RESERVED_BUILTIN_INTRINSIC_FNS: &[&str] = &["sqrt"];
 
 /// A range-slice `receiver[start..end]` (#263 surface 1) whose `start` or
