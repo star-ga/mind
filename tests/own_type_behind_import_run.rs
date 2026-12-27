@@ -91,6 +91,16 @@ fn a_type_that_the_file_sees_is_as_before() {
     assert_both("own_string_field", &read, &[("a", GIVES), ("b", field)], 42);
 }
 
+/// Which function a call means follows from the declarations, never from what a body does.
+// Mutant: the equality of two exported functions compares `read_only_params` too.
+#[test]
+fn a_body_that_hands_the_string_on_changes_no_call() {
+    let hands_on = OWN.replace("{ return s.a", "{ let u: String = s; return u.a");
+    assert_ne!(hands_on, OWN);
+    let modules: Modules = &[("a", GIVES), ("b", &hands_on)];
+    gives_42("own_string_handed_on", READS, modules);
+}
+
 /// The imports are followed however far, and files that import each other end the walk.
 #[test]
 fn a_type_behind_three_files_and_a_circle_is_found() {

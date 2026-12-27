@@ -28,6 +28,7 @@ use std::path::Path;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use super::STDLIB_MIND_SOURCES;
+use super::declared::declared_std_module;
 use crate::ast::{Module, Node, Span};
 
 /// The standard-library modules whose names resolve with no import: the
@@ -111,7 +112,7 @@ pub fn std_source(module: &str) -> Option<&'static str> {
 /// is unset), read and validated once per distinct value. The texts live for
 /// the process: every table entry is `&'static`, whether bundled or read from
 /// the override.
-fn override_sources() -> Result<Option<SourceTable>, String> {
+pub(super) fn override_sources() -> Result<Option<SourceTable>, String> {
     type Seen = Vec<(OsString, Result<SourceTable, String>)>;
     static SEEN: Mutex<Seen> = Mutex::new(Vec::new());
     let Some(root) = std::env::var_os("MIND_STDLIB_PATH") else {
@@ -241,11 +242,10 @@ pub fn misplaced_std_import(path: &[String]) -> String {
     )
 }
 
-/// Parse [`IMPLICIT_STD_MODULES`] plus `roots` and every bundled module they
-/// import, transitively, into `(module path, AST)` pairs in table order (the
-/// module table's deterministic-insertion contract). Each module is parsed
-/// once per call; one that does not parse contributes nothing, so its import
-/// stays unresolved at the use site rather than crashing the loader.
+/// The declarations ([`declared_std_module`]) of [`IMPLICIT_STD_MODULES`] plus `roots` and every
+/// bundled module they import, transitively, as `(module path, AST)` pairs in table order (the
+/// module table's deterministic-insertion contract). One that does not parse contributes nothing,
+/// so its import stays unresolved at the use site rather than crashing the loader.
 pub fn parsed_std_modules(roots: impl IntoIterator<Item = String>) -> Vec<(String, Module)> {
     let sources = std_sources();
     let mut queue: VecDeque<String> = IMPLICIT_STD_MODULES
@@ -262,9 +262,9 @@ pub fn parsed_std_modules(roots: impl IntoIterator<Item = String>) -> Vec<(Strin
         if !seen.insert(index) {
             continue;
         }
-        if let Ok(ast) = crate::parser::parse(sources[index].1) {
-            queue.extend(std_import_roots(&ast));
-            loaded.insert(index, (module, ast));
+        if let Some(ast) = declared_std_module(&module) {
+            queue.extend(std_import_roots(ast));
+            loaded.insert(index, (module, ast.clone()));
         }
     }
     loaded.into_values().collect()
@@ -290,40 +290,6 @@ pub fn bundled_module_ast(module: &str) -> Option<&'static Module> {
     CACHE[index]
         .get_or_init(|| std_source(module).and_then(|source| crate::parser::parse(source).ok()))
         .as_ref()
-}
-
-/// The declarations of std module `module`: the signature of each function and the fields of each
-/// struct. Each compile reads them for many modules, so the bodies of the bundled functions are not
-/// parsed. An override is parsed whole: nothing is known about its layout.
-pub(crate) fn declared_std_module(module: &str) -> Option<Module> {
-    let source = std_source(module)?;
-    let bundled = STDLIB_MIND_SOURCES
-        .iter()
-        .any(|(_, text)| std::ptr::eq(*text, source));
-    match bundled {
-        true => crate::parser::parse_with_trivia(&without_bodies(source))
-            .ok()
-            .map(|(m, _)| m),
-        false => crate::parser::parse(source).ok(),
-    }
-}
-
-/// The text of a bundled module without the bodies of its functions. The modules are formatted: a
-/// body opens at the end of a line and closes with a `}` that is a line of its own.
-fn without_bodies(source: &str) -> String {
-    let mut out = String::new();
-    let (mut head, mut body) = (false, false);
-    for line in source.lines() {
-        if body && line != "}" || line.starts_with("//") {
-            continue;
-        }
-        head |= line.starts_with("fn ") || line.starts_with("pub fn ");
-        out.push_str(line);
-        out.push('\n');
-        body = head && line.ends_with('{');
-        head &= !body && !line.ends_with('}');
-    }
-    out
 }
 
 /// The bundled modules `module` loads beyond [`IMPLICIT_STD_MODULES`]: the

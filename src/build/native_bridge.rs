@@ -477,16 +477,16 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     } else {
         std_blob
     };
-    let image = crate::build::native_image::compose_image_with_layout(
-        &selected_std,
-        &user_sources,
-        layout.as_ref(),
-    );
-    let image = image.bytes;
-
+    let compile = |std: &[Vec<u8>]| {
+        let std = crate::build::native_image::compose_std_blob(std);
+        let (user, layout) = (&user_sources, layout.as_ref());
+        let image = crate::build::native_image::compose_image_with_layout(&std, user, layout);
+        outcome::run_compiler(&image.bytes, layout.is_some())
+    };
     let std_texts: &[Vec<u8>] = if omit_seed { &[] } else { &std_sources };
-    let compile = || outcome::run_compiler(&image, layout.is_some());
-    let ((run, elf), early) = oracle_note::beside(std_texts, &fence_source, &merged_ast, compile);
+    let program = (&fence_source[..], &merged_ast);
+    let own = std::env::var_os("MINDC_NATIVE_ELF").is_none();
+    let ((run, elf), early) = oracle_note::beside(std_texts, program, own, compile, outcome::note);
     let elf_bytes = match outcome::finish_compiler_run(run) {
         Ok(bytes) => bytes,
         Err(code) => process::exit(code),

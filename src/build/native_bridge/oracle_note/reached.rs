@@ -2,11 +2,11 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The std texts without the functions that a program can not reach.
+//! The std texts without the bodies of the functions that a program can not reach.
 //!
-//! Only a short way to the same hash: with a wrong list the hash is not the note, and the whole
-//! std is lowered. So the list can be too short or too long without a wrong verdict, and the
-//! words of a text are enough to find it.
+//! A short way to the same hash: with a wrong list the hash is not the note, or the program calls a
+//! function of `Short::gone`, and the whole std is read. So the list can be too short or too long
+//! without a wrong verdict, and the words of a text are enough to find it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,9 +16,22 @@ struct Function<'t> {
     text: &'t str,
 }
 
-/// `std` with a plain `0` in the place of each function that the text `program` does not reach. A
-/// pruned function leaves this value behind, so the hash stays, and nothing of it is parsed.
-pub(super) fn shorten(std: &[Vec<u8>], program: &[u8]) -> Option<Vec<Vec<u8>>> {
+/// The std texts of [`shorten`].
+pub(super) struct Short {
+    /// For the hash: a plain `0` in the place of each function that goes. A pruned function leaves
+    /// this value behind, so the hash stays, and nothing of it is parsed.
+    pub(super) hashed: Vec<Vec<u8>>,
+    /// For the compiler: an empty function in its place, and no comment. The compiler prunes it like
+    /// the one with a body, so the code and the note stay, and each name of std is still taken.
+    pub(super) compiled: Vec<Vec<u8>>,
+    /// The functions that went.
+    pub(super) gone: BTreeSet<String>,
+    /// How many functions the program reaches by its words.
+    pub(super) kept: usize,
+}
+
+/// `std` without the bodies of the functions that the text `program` does not reach.
+pub(super) fn shorten(std: &[Vec<u8>], program: &[u8]) -> Option<Short> {
     let texts: Option<Vec<&str>> = std.iter().map(|t| std::str::from_utf8(t).ok()).collect();
     let texts = texts?;
     let functions: Vec<Vec<Function>> = texts.iter().map(|text| functions(text)).collect();
@@ -27,19 +40,33 @@ pub(super) fn shorten(std: &[Vec<u8>], program: &[u8]) -> Option<Vec<Vec<u8>>> {
         by_name.entry(f.name).or_default().push(f.text);
     }
     let kept = reached(&by_name, std::str::from_utf8(program).ok()?);
-    let mut short = Vec::new();
+    let gone = by_name.keys().filter(|name| !kept.contains(*name));
+    let mut short = Short {
+        hashed: Vec::new(),
+        compiled: Vec::new(),
+        gone: gone.map(|name| name.to_string()).collect(),
+        kept: kept.len(),
+    };
     for (text, functions) in texts.iter().zip(&functions) {
-        let (mut out, mut at) = (String::new(), 0);
+        let (mut hashed, mut compiled, mut at) = (String::new(), String::new(), 0);
         for f in functions.iter().filter(|f| !kept.contains(f.name)) {
             let from = f.text.as_ptr() as usize - text.as_ptr() as usize;
-            out.push_str(&text[at..from]);
-            out.push_str("0\n");
+            hashed.extend([&text[at..from], "0\n"]);
+            push_code(&mut compiled, &text[at..from]);
+            compiled.extend(["fn ", f.name, "(){}\n"]);
             at = from + f.text.len();
         }
-        out.push_str(&text[at..]);
-        short.push(out.into_bytes());
+        hashed.push_str(&text[at..]);
+        push_code(&mut compiled, &text[at..]);
+        short.hashed.push(hashed.into_bytes());
+        short.compiled.push(compiled.into_bytes());
     }
     Some(short)
+}
+
+/// The lines of `text` that are no comment at the left edge.
+fn push_code(out: &mut String, text: &str) {
+    out.extend(text.split_inclusive('\n').filter(|l| !l.starts_with("//")));
 }
 
 /// The names of the functions that `program` reaches. A method `v.push(x)` reaches each `_push`.

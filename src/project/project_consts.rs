@@ -25,6 +25,12 @@ fn names<'a>(items: &'a [Node], out: &mut Vec<&'a str>) {
 /// not export the constant or no module imports it, and another declaration of the name is
 /// exported by a module that is imported. A std module always stands.
 fn hidden(parsed: &[(String, Module)]) -> BTreeSet<(String, String)> {
+    let mut own = Vec::new();
+    let files = parsed.iter().filter(|(path, _)| !path.starts_with("std."));
+    files.for_each(|(_, module)| names(&module.items, &mut own));
+    if own.is_empty() {
+        return BTreeSet::new(); // Only a constant of a file can stand aside.
+    }
     let imported: BTreeSet<String> = link_import_map(parsed).into_values().collect();
     let mut shown = BTreeSet::new();
     let mut others = Vec::new();

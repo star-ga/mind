@@ -21,6 +21,7 @@ not interchangeable, and the cross-tier comparison rule (§2) is absolute.
 | **T1 — Frontend-only** | source string → parse → typecheck → IR (`compile_source`), in-process | compiler **frontend** latency only — **no codegen, no MLIR, no LLVM, no link** | `benches/compiler.rs::compiler_pipeline` |
 | **T2 — Process wall-clock** | `mindc src --emit-shared out.so` as a spawned process: frontend + MLIR-text + `mlir-opt` + LLVM + `clang` link, including process startup. **Always the pair `(cold, warm)`** (below) | end-to-end compile latency a user actually feels | `benches/compiler.rs::e2e_compile_shared/{cold,warm}` |
 | **T2-native — Process wall-clock, native backend** | `mindc build --backend native src --out elf` as a spawned process: the self-host front end plus the pure-MIND ELF writer, no MLIR, no LLVM, no `clang`; output byte-pinned to `backend_native_bridge/*.elf` | end-to-end source-to-executable latency on the LLVM-free path | `benches/compiler.rs::e2e_native` |
+| **T2-check — Process wall-clock, one small file** | `mindc check small.mind` as a spawned process, five lines: what the compiler does before it reads a line of the program | the wait after each edit | `benches/e2e/paired.rs::e2e_check/one_small_file` (paired gate only) |
 | **T3 — Persistent cold / steady** | first request after a cold start vs. steady-state after warm-up, for a long-lived process (the mind-ray discipline) | service latency separated into cold-start and warm paths | service harnesses (out of tree) |
 
 ### T2 is a `(cold, warm)` pair
@@ -44,8 +45,10 @@ files: a cache may change time, never bytes.
 The native backend keeps no cache. Each embedded compiler seed is verified
 against its pin when mindc is built; a mismatch fails the build. A native build
 writes the 3.4 MB seed to a private temporary directory, runs it and removes it.
-It hashes only the 0.42 MB std blob against `SEED_BLOB_SHA256`. The T2-native
-rows therefore have no warm or cold state of their own.
+It hashes only the 0.42 MB std blob against `SEED_BLOB_SHA256`. A program of
+functions that names no std function is compiled beside empty std functions first.
+That image counts when its trace note is the reference hash; else the whole std
+blob is compiled, so the bytes are the same on both ways. The T2-native rows therefore have no warm or cold state of their own.
 
 ### Same-session references and the end-to-end gate
 
@@ -73,7 +76,7 @@ therefore decides by a **same-run paired A/B**, and
 the same toolchain (LLVM 20, version printed), the sha256 of each printed in
 the log: the candidate (`MINDC`) and the base (`MINDC_BASE`). Not the
 bench-profile `mindc` `cargo bench` builds for itself (a different binary).
-Rows: 3 warm, 3 cold, 4 native, inputs pinned; the pre-checks stay (cold ==
+Rows: 3 warm, 3 cold, 4 native, 1 small, inputs pinned; the pre-checks stay (cold ==
 warm bytes, native == committed oracle, on the candidate). Whether candidate
 and base emit byte-identical artefacts per shape is recorded, not a block (a
 codegen change may legitimately alter bytes). On a build host both arms run
@@ -88,7 +91,7 @@ key `e2e-base-<base sha>`. A base that does not build is exit 4 with the
 reason (a wiring defect, never a pass). Base and candidate with equal sha256 is
 an A/A null control: it prints `null_control=1`, still runs, and must PASS.
 
-**Sampling.** Per row, N pairs: warm 40, cold 20, native 60 (minimums; a row
+**Sampling.** Per row, N pairs: warm 40, cold 20, native 60, small 120 (minimums; a row
 with fewer pairs is exit 4). 2 untimed spawns per arm per row first. Pair i: i
 even runs base then candidate, i odd candidate then base (ABBA cancels position
 and linear drift). Timing is the wall clock around one `Command::status()`;
@@ -96,18 +99,18 @@ cold gets a fresh `XDG_CACHE_HOME` per spawn, created outside the timed region.
 Raw pairs are written to `bench-e2e-pairs.tsv` (`row  i  order  t_base_ns
 t_cand_ns`) and uploaded as a job artifact with `bench-e2e.out`; the bench also
 prints bencher lines (median, +/- sd) for the candidate arm, which the record
-steps reuse. Rows of a tier must all be present (3/3/4) or exit 4.
+steps reuse. Rows of a tier must all be present (3/3/4/1) or exit 4.
 
 **Statistic and decision rule** (in `tools/bench_gate.py --pairs FILE`, nowhere
 else). d_i = ln(t_cand_i / t_base_i). Pool all pairs of a tier (warm N=120, cold
-60, native 240). R̂ = exp(median d). One-sided distribution-free 95% lower bound
+60, native 240, small 120). R̂ = exp(median d). One-sided distribution-free 95% lower bound
 on the median: L95 = k-th smallest d with
 k = max{k : P(Bin(N,½) ≤ k−1) ≤ 0.05} (N=40 → k=15, N=120 → k=51); U95
 symmetric (the (N−k+1)-th smallest). Per tier: **FAIL iff L95 > ln 1.03** (the
 candidate is proven ≥3% slower at 95% one-sided). **NOISY iff U95 − L95 >
 ln 1.12**; a noisy tier is excluded and the gate is INCONCLUSIVE (exit 2),
 re-run once automatically, then exit 2 with "host could not measure: not a
-regression verdict". PASS (exit 0) iff all three tiers are trusted and none
+regression verdict". PASS (exit 0) iff all four tiers are trusted and none
 FAILs. A tier whose L95 is above ln 1.03 FAILs even when its interval is wide:
 the lower bound proves the slowdown, the width only limits proving its absence.
 Exit codes: 0 PASS, 1 FAIL (never retried), 2 INCONCLUSIVE, 4 malformed input

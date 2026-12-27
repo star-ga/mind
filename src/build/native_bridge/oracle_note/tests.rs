@@ -4,6 +4,8 @@
 use super::super::elf_note::tests::elf_with_notes;
 use super::{beside, check_trace_note, oracle_trace_hash};
 
+type Hash = [u8; 32];
+
 const USER: &str = "fn main() -> i64 {\n    return 3;\n}\n";
 
 /// The verdict on an image whose trace note is `note`, with `std` as its one std text.
@@ -11,7 +13,7 @@ fn verdict(std: &[u8], note: [u8; 32]) -> Result<(), String> {
     let elf = elf_with_notes(&[(1, b"MIND\0", &note)]);
     let user = crate::parser::parse(USER).expect("the user module parses");
     let (blob, texts) = ((std, USER.as_bytes()), [std.to_vec()]);
-    let (ran, early) = beside(&texts, USER.as_bytes(), &user, || 7);
+    let (ran, early) = beside(&texts, (USER.as_bytes(), &user), true, |_| 7, |_| None);
     assert_eq!(ran, 7, "the compiler ran");
     let late = check_trace_note(&elf, (&texts, None), blob, &user, "p.mind");
     let early = check_trace_note(&elf, (&texts, early), blob, &user, "p.mind");
@@ -25,9 +27,11 @@ fn the_hash_beside_the_compiler_is_the_one_of_the_whole_std() {
     let user = crate::parser::parse(USER).unwrap();
     let std = [b"fn helper() -> i64 {\n    return 1;\n}\n".to_vec()];
     let right = oracle_trace_hash(&std, &user).expect("the reference hash");
-    assert_eq!(beside(&std, USER.as_bytes(), &user, || ()).1, Some(right));
+    let program = (USER.as_bytes(), &user);
+    let early = beside(&std, program, true, |_| (), |_| None).1;
+    assert_eq!(early, Some(right));
     for broken in [&b"const K i64 = 3;\n"[..], &b"\xff"[..]] {
-        let none = beside(&[broken.to_vec()], USER.as_bytes(), &user, || 8);
+        let none = beside(&[broken.to_vec()], program, true, |_| 8, |_| None);
         assert_eq!(none, (8, None));
     }
     let elf = elf_with_notes(&[(1, b"MIND\0", &right)]);
@@ -80,12 +84,64 @@ fn the_short_way_gives_the_hash_of_the_whole_std() {
         let text = format!("fn main() -> i64 {{\n    {body}\n}}\n");
         let user = crate::parser::parse(&text).expect("the program parses");
         let short = super::reached::shorten(&std, text.as_bytes()).expect("the short texts");
-        let size: usize = short.iter().map(Vec::len).sum();
+        let size: usize = short.hashed.iter().map(Vec::len).sum();
         assert!(size < most, "{body}: {size} of {whole} bytes stay");
         let hash = oracle_trace_hash(&std, &user).expect("the whole std");
-        assert_eq!(oracle_trace_hash(&short, &user), Ok(hash), "{body}");
+        assert_eq!(oracle_trace_hash(&short.hashed, &user), Ok(hash), "{body}");
         assert!(seen.insert(hash), "two programs with one hash: {body}");
     }
+}
+
+/// The std texts of each run of the compiler for the `program`, which wrote the note `wrote`.
+fn runs_of(
+    own: bool,
+    program: &str,
+    module: &str,
+    wrote: impl Fn(Hash) -> (u32, Hash),
+) -> Vec<String> {
+    let std = [b"fn helper() -> i64 {\n    return 1;\n}\n".to_vec()];
+    let user = crate::parser::parse(module).expect("the program parses");
+    let right = oracle_trace_hash(&std, &user).expect("the reference hash");
+    let runs = std::cell::RefCell::new(Vec::new());
+    let compile = |std: &[Vec<u8>]| {
+        let text = String::from_utf8(std.concat()).expect("text");
+        runs.borrow_mut().push(text);
+    };
+    let program = (program.as_bytes(), &user);
+    beside(&std, program, own, compile, |()| Some(wrote(right)));
+    runs.into_inner()
+}
+
+fn runs(program: &str, module: &str, wrote: impl Fn(Hash) -> (u32, Hash)) -> Vec<String> {
+    runs_of(true, program, module, wrote)
+}
+
+/// The compiler reads no body of a function of std for a program that names none. Only the hash of
+/// the program ends the build there: with another note it reads the whole std.
+// Mutants: a source note counts; a call of an empty function counts; `kept` or `own` is not asked.
+#[test]
+fn the_compiler_reads_the_std_that_the_program_names() {
+    let whole = "fn helper() -> i64 {\n    return 1;\n}\n".to_string();
+    let short = "fn helper(){}\n".to_string();
+    let right = |hash| (1, hash);
+    assert_eq!(runs(USER, USER, right), [short.clone()]);
+    let both = [short, whole.clone()];
+    assert_eq!(runs(USER, USER, |hash| (2, hash)), both, "a source note");
+    assert_eq!(runs(USER, USER, |_| (1, [7; 32])), both, "another note");
+    let calls = USER.replace('3', "helper()");
+    assert_eq!(runs(&calls, &calls, right), [whole.clone()], "a named one");
+    // The text does not name the function that the lowering calls.
+    assert_eq!(runs(USER, &calls, right), both, "a call of what is gone");
+    // What the class of the trace hash does not have costs no second run.
+    for other in [
+        format!("const K: i64 = 3;\n{USER}"),
+        format!("fn b(x: bool) -> i64 {{\n    return 1;\n}}\n{USER}"),
+        USER.replace("return 3", "let a: [i64; 1] = [3]; return a[0]"),
+    ] {
+        assert_eq!(runs(&other, &other, right), [whole.clone()], "{other}");
+    }
+    // Another compiler than the one that ships gets what it always got.
+    assert_eq!(runs_of(false, USER, USER, right), [whole]);
 }
 
 /// A name of std in the text of the program keeps the function and what it calls.
@@ -95,16 +151,19 @@ fn a_function_stays_with_all_that_it_calls() {
         // a_far\nfn far(n: i64) -> i64 {\n    n\n}\nconst K: i64 = 3;\n"[..];
     let short = |program: &str| {
         let short = super::reached::shorten(&[std.to_vec()], program.as_bytes()).expect("a text");
-        String::from_utf8(short.concat()).expect("text")
+        let text = |texts: Vec<Vec<u8>>| String::from_utf8(texts.concat()).expect("text");
+        (text(short.hashed), text(short.compiled))
     };
     let none = short("fn main() -> i64 { return 1; }");
-    assert_eq!(none, "0\n0\n0\nconst K: i64 = 3;\n");
+    let empty = "fn a_top(){}\nfn low(){}\nfn far(){}\nconst K: i64 = 3;\n";
+    let gone = "0\n0\n0\nconst K: i64 = 3;\n";
+    assert_eq!(none, (gone.to_string(), empty.to_string()));
     for program in ["a_top(1)", "x.top()"] {
-        let kept = short(program);
-        assert!(
-            kept.contains("#[protection]\npub fn a_top") && kept.contains("fn low"),
-            "{kept}"
-        );
-        assert!(!kept.contains("fn far"), "{kept}");
+        let (kept, compiled) = short(program);
+        for text in [&kept, &compiled] {
+            let has = |part: &str| text.contains(part);
+            let top = has("#[protection]\npub fn a_top");
+            assert!(top && has("fn low(n") && !has("fn far(n"), "{text}");
+        }
     }
 }

@@ -48,7 +48,7 @@ Paired A/B (--pairs FILE) is the end-to-end gate's decision and is separate from
 every mode above: it reads the same-run base-vs-candidate pairs the e2e bench
 writes (`row  i  order  t_base_ns  t_cand_ns`, ABBA order) and never consults a
 stored number. Per pair d = ln(t_cand / t_base); all pairs of a tier are pooled
-(warm 3 rows, cold 3, native 4). R = exp(median d). The one-sided distribution-
+(warm 3 rows, cold 3, native 4, small 1: `mindc check` of one small file). R = exp(median d). The one-sided distribution-
 free 95% bounds on the median are the k-th and (N-k+1)-th smallest d, with
 k = max{k : P(Bin(N, 1/2) <= k-1) <= 0.05}. A tier FAILS iff L95 > ln 1.03 (the
 candidate is proven at least 3% slower); it is NOISY iff U95 - L95 > ln 1.12
@@ -264,10 +264,8 @@ def parse_current(path: Path) -> dict[str, tuple[float, float | None]]:
 PAIR_TIERS: dict[str, tuple[tuple[str, ...], int]] = {
     "warm": (tuple(f"e2e_compile_shared/warm/{s}" for s in ("small", "medium", "large")), 40),
     "cold": (tuple(f"e2e_compile_shared/cold/{s}" for s in ("small", "medium", "large")), 20),
-    "native": (
-        tuple(f"e2e_native/{s}" for s in ("const_return", "add", "local_call", "while_sum")),
-        60,
-    ),
+    "native": (tuple(f"e2e_native/{s}" for s in ("const_return", "add", "local_call", "while_sum")), 60),
+    "small": (("e2e_check/one_small_file",), 120),
 }
 PAIR_ALPHA = Fraction(1, 20)  # one-sided 95%
 PAIR_FAIL_BOUND = math.log(1.03)  # FAIL iff L95 > ln 1.03

@@ -8,7 +8,7 @@
 //! the per-pair ratios. Both arms share whatever noise the host has.
 //!
 //! Protocol, per row: 2 untimed spawns per arm, then N pairs (warm 40, cold 20,
-//! native 60). Pair i runs base then candidate when i is even and candidate then
+//! native 60, the check of one small file 120). Pair i runs base then candidate when i is even and candidate then
 //! base when i is odd (ABBA: cancels position and linear drift). One sample is
 //! the wall clock around one `Command::status()`; a cold sample's fresh
 //! `XDG_CACHE_HOME` is created before and deleted after the timed region. Raw
@@ -34,6 +34,11 @@ use super::{
 const WARM_PAIRS: usize = 40;
 const COLD_PAIRS: usize = 20;
 const NATIVE_PAIRS: usize = 60;
+const SMALL_PAIRS: usize = 120;
+/// The file that is checked after each edit: what it costs is what the compiler does before it
+/// reads a line of the program.
+const SMALL_FILE: &str =
+    "fn main() -> i64 {\n    let a: i64 = 40;\n    let b: i64 = 2;\n    return a + b;\n}\n";
 /// Candidate-only samples per same-session reference row (recorded, not gated).
 const REFERENCE_SAMPLES: usize = 20;
 /// Untimed spawns per arm before a row's first timed pair.
@@ -154,7 +159,7 @@ pub(crate) fn run(tools: &Tools, base: &Path) {
     assert!(
         tools.t2 && tools.native,
         "compiler::e2e paired: mlir-opt/mlir-translate/clang or the native corpus is absent; \
-         every gated row must run (3 warm, 3 cold, 4 native)."
+         every gated row must run (3 warm, 3 cold, 4 native, 1 small)."
     );
     let (cand_sha, base_sha) = (sha256_hex(&tools.mindc), sha256_hex(base));
     let null_control = u8::from(cand_sha == base_sha);
@@ -180,6 +185,8 @@ pub(crate) fn run(tools: &Tools, base: &Path) {
         native_shape(&mut run, shape);
         references(tools, shape);
     }
+
+    small_file(&mut run);
 
     let path = std::env::var_os("MIND_E2E_PAIRS")
         .filter(|p| !p.is_empty())
@@ -296,6 +303,25 @@ fn native_shape(run: &mut Run, shape: &str) {
     run.pairs(&format!("e2e_native/{shape}"), NATIVE_PAIRS, |arm| {
         (build_native_cmd(&mindc[arm], &src, &out[arm]), None)
     });
+}
+
+/// `mindc check` of one small file, with the verdict of both arms compared first.
+fn small_file(run: &mut Run) {
+    let work = tmp();
+    std::fs::write(work.path().join("small.mind"), SMALL_FILE)
+        .expect("compiler::e2e: cannot stage the small file");
+    let mindc = run.mindc.clone();
+    let check = |arm: usize| {
+        let mut cmd = Command::new(&mindc[arm]);
+        cmd.current_dir(work.path()).args(["check", "small.mind"]);
+        cmd
+    };
+    let said = [BASE, CAND].map(|arm| check(arm).output().expect("mindc check starts"));
+    let clean = |arm: usize| said[arm].status.success() && said[arm].stdout.is_empty();
+    assert!(clean(CAND), "compiler::e2e_check: the file is refused");
+    run.identity("e2e_check/one_small_file", clean(BASE));
+    let spawn = |arm: usize| (check(arm), None);
+    run.pairs("e2e_check/one_small_file", SMALL_PAIRS, spawn);
 }
 
 /// Same-session clang/rustc rows for `shape`, candidate-session only: recorded as

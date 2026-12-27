@@ -9,7 +9,7 @@ use std::ops::{Deref, DerefMut};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::ModuleExports;
+use super::{ExportedFn, ModuleExports};
 
 /// Name of a function -> (module path, position in its `exported_fns`), in the order of the paths.
 type ByName = HashMap<String, Vec<(String, usize)>>;
@@ -57,6 +57,19 @@ impl super::ModuleTable {
         self.modules.id
     }
 }
+
+/// Two modules give one function when their declarations are the same. What a body does with a
+/// string is no part of that: a call would lose its function for the text of another one.
+impl PartialEq for ExportedFn {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+            && self.type_params == other.type_params
+            && self.param_types == other.param_types
+            && self.ret_type == other.ret_type
+    }
+}
+
+impl Eq for ExportedFn {}
 
 fn index(map: &HashMap<String, ModuleExports>) -> ByName {
     let mut keys: Vec<&String> = map.keys().collect();
