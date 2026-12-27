@@ -101,7 +101,8 @@ pub(super) fn desugar_by(
         enums = known(forms, module);
     }
     if let Some(enums) = enums.as_ref().filter(|_| project || forms.variants) {
-        let names = patterns::Names::of(&mut module.items);
+        let mut names = patterns::Names::of(&mut module.items);
+        (names.written).clone_from(&module.spelling.argument_names);
         for item in &mut module.items {
             walk(item, &mut |node| {
                 enums.rewrite(node, &mut refused);

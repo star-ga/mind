@@ -148,3 +148,11 @@ pub fn tested(row: &str, main: &str, files: Files, count: usize) {
     let all = format!("{count} passed; 0 failed");
     assert!(log.contains(&all), "{row}: {all}\n{log}");
 }
+
+/// `mindc test` refuses the program with `code`, and no test runs.
+pub fn test_refused(row: &str, main: &str, files: Files, code: &str) {
+    let out = mindc(&write(row, main, files), &["test", "main.mind"]);
+    let log = text(&out);
+    assert!(!out.status.success() && log.contains(code), "{row}\n{log}");
+    assert!(!log.contains("1 passed"), "{row}\n{log}");
+}

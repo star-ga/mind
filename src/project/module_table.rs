@@ -120,9 +120,9 @@ pub struct ModuleExports {
     pub unexported_fns: Vec<String>,
     /// Functions and constants without `pub` on the auto-export path.
     pub unshown: Vec<String>,
-    /// Each function and method of an `impl`, with its number of parameters and the type that
+    /// Each function and method of an `impl`, with the names of its parameters and the type that
     /// its `impl` names, also where the export list leaves it out: `value.name()` reaches it.
-    pub fn_params: BTreeMap<String, (usize, Option<String>)>,
+    pub fn_params: BTreeMap<String, (Vec<String>, Option<String>)>,
     /// Functions that carry `#[deterministic]` or `#[q16]` (RFC 0012 §5.1).
     pub marked: Vec<String>,
     /// Each name that the module declares, with each variant of its enums, also one that no
@@ -302,7 +302,11 @@ impl ModuleTable {
     pub(crate) fn program_has(&self, name: &str, params: usize) -> bool {
         let std = |path: &str| path.trim_start_matches("crate.").starts_with("std.");
         let mut files = self.modules.values().filter(|m| !std(&m.module_path));
-        files.any(|m| m.fn_params.get(name).is_some_and(|found| found.0 == params))
+        files.any(|m| {
+            m.fn_params
+                .get(name)
+                .is_some_and(|found| found.0.len() == params)
+        })
     }
 
     /// The number of parameters of the function `name`, and whether an `impl` gives it. `None`
@@ -311,9 +315,9 @@ impl ModuleTable {
     pub(crate) fn fn_params(&self, name: &str) -> Option<(Option<usize>, bool)> {
         let mut all = self.modules.values().filter_map(|m| m.fn_params.get(name));
         let (first, of_impl) = all.next()?;
-        let start = (Some(*first), of_impl.is_some());
+        let start = (Some(first.len()), of_impl.is_some());
         Some(all.fold(start, |(count, any), (other, one)| {
-            (count.filter(|c| c == other), any || one.is_some())
+            (count.filter(|c| *c == other.len()), any || one.is_some())
         }))
     }
 
@@ -536,10 +540,11 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
             }
         }
     }
+    let named = |fd: &FnDefData| fd.params.iter().map(|p| p.name.clone()).collect::<Vec<_>>();
     let mut fn_params = BTreeMap::new();
     for item in &items {
         if let Node::FnDef(fd, _) = item {
-            fn_params.insert(fd.name.clone(), (fd.params.len(), None));
+            fn_params.insert(fd.name.clone(), (named(fd), None));
         }
     }
     // A method of an impl is the function that `desugar_traits` makes of it.
@@ -559,7 +564,7 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
                 if let Node::FnDef(fd, _) = method {
                     let name = format!("{}_{}", type_name.to_lowercase(), fd.name);
                     let of = Some(type_name.clone());
-                    fn_params.insert(name.clone(), (fd.params.len(), of));
+                    fn_params.insert(name.clone(), (named(fd), of));
                     if given {
                         exported_fns.push(signature(name, fd, &aliases));
                     }

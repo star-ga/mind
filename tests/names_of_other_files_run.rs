@@ -9,7 +9,7 @@
 //! Mutants, each one turns its test red: `bare_select::drop_private` without `given`;
 //! `link_names::hides_private` without the built-in names; `import_paths` without the item;
 //! `resolve_import` without the recorded targets; the call in `lower` without `by_type`;
-//! `names_apart::check` that returns at once.
+//! `names_apart::check` that returns at once; `std_struct_schema::meant` without `own_type`.
 
 #![cfg(all(
     unix,
@@ -19,7 +19,7 @@
 ))]
 
 mod common;
-use common::name_rows::{Files, gives, never_gives, refused};
+use common::name_rows::{Files, gives, never_gives, refused, tested};
 
 fn main_of(imports: &str, body: &str) -> String {
     format!("{imports}fn main() -> i64 {{ {body} return 0; }}\n")
@@ -90,6 +90,68 @@ fn a_struct_is_the_one_of_the_module_that_the_file_names() {
     let below: Files = &[("sub/pair", SIDE), ("zed", ZED)];
     let made = "let p = Pair { a: 1, b: 2 }; print(pair.first(p));";
     gives("sub_folder", &main_of("import pair;\n", made), below, "1");
+}
+
+/// A record pattern names the struct that the literal and the type of the file name.
+#[test]
+fn a_record_pattern_names_the_struct_that_the_file_means() {
+    let of = |word: &str, fields: &str| format!("{word}struct S {{ {fields} }}\n");
+    let made = "let s = S { n: 5, w: 6 };";
+    let arms = "S { n: 1, w } => w, S { n, w } if n > 9 => 1, S { n, w } => n * 10 + w,";
+    let match_s = format!("match s {{ {arms} }}");
+    let bodies = [
+        ("match", String::new(), format!("{made} print({match_s});")),
+        ("let", String::new(), format!("{made} let S {{ n, w }} = s; print(n * 10 + w);")),
+        (
+            "parameter",
+            format!("fn g(s: S) -> i64 {{ return {match_s}; }}\n"),
+            "print(g(S { n: 5, w: 6 }));".to_string(),
+        ),
+        (
+            "nested",
+            "struct T { s: S }\n".to_string(),
+            "let t = T { s: S { n: 5, w: 6 } }; print(match t { T { s: S { n, w } } => n * 10 + w });"
+                .to_string(),
+        ),
+    ];
+    let (a, b) = (of("pub ", "n: i64, w: i64"), of("pub ", "w: i64, n: i64"));
+    let (hidden, wide) = (
+        of("", "w: i64, n: i64") + "pub fn z() -> i64 { return 1; }\n",
+        of("pub ", "q: i64, w: i64, n: i64"),
+    );
+    let rows = [
+        ("item", "use a.S;\nimport b;\n", &b),
+        ("item_last", "import b;\nuse a.S;\n", &b),
+        ("item_wide", "use a.S;\nimport b;\n", &wide),
+        ("hidden", "import a;\nimport b;\n", &hidden),
+        ("hidden_first", "import b;\nimport a;\n", &hidden),
+        ("not_imported", "import a;\n", &b),
+    ];
+    for (row, imports, b) in rows {
+        for (place, head, body) in &bodies {
+            let main = main_of(&format!("{imports}{head}"), body);
+            let files: Files = &[("a", &a), ("b", b)];
+            gives(&format!("pattern_{row}_{place}"), &main, files, "56");
+        }
+    }
+    let text = format!(
+        "use a.S;\nimport b;\n#[test]\nfn reads() {{ {made} assert ({match_s}) == 56; }}\n"
+    );
+    tested("pattern_test_run", &text, &[("a", &a), ("b", &b)], 1);
+    // A value of the other struct stays refused.
+    let b = format!("{b}pub fn mk() -> S {{ return S {{ n: 5, w: 6 }}; }}\n");
+    let main = main_of(
+        "use a.S;\nimport b;\n",
+        &format!("let s = b.mk(); print({match_s});"),
+    );
+    let said = "names another struct";
+    refused(
+        "pattern_other",
+        &main,
+        &[("a", &a), ("b", &b)],
+        "E2001",
+        said,
+    );
 }
 
 #[test]

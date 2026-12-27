@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use super::ty::{OPEN, Ty, element, generic, int_of, is_float};
 use super::{Declared, Engine, Typer, generics};
 use crate::ast::{Literal, Node, Span, TypeAnn};
-use crate::eval::sum_methods::{Family, is_sum_method, prelude_variant};
+use crate::eval::sum_methods::{Family, prelude_variant};
 
 /// The variants that share their name with a function, by that name: `E::X` for each enum.
 pub(in crate::eval) type Shared = BTreeMap<String, BTreeSet<String>>;
@@ -294,7 +294,9 @@ impl Typer<'_> {
 
     /// The type that the method `unwrap`, `is_ok`, .. wants of its receiver.
     pub(super) fn receiver_type(&self, receiver: &Node, method: &str) -> Option<TypeAnn> {
-        let shared = self.shared().filter(|_| is_sum_method(method))?;
+        let shared = self
+            .shared()
+            .filter(|_| self.of_variant(receiver, method))?;
         let variant = match receiver {
             Node::Paren(inner, _) => return self.receiver_type(inner, method),
             Node::Call { callee, .. } => callee,

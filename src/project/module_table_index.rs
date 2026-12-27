@@ -58,6 +58,26 @@ impl super::ModuleTable {
     }
 }
 
+impl super::ModuleTable {
+    /// The parameters of each function of the program whose name `is` takes: the module, the
+    /// function, the names, and whether it is a method of an `impl`.
+    pub(crate) fn parameters<'a>(
+        &'a self,
+        is: impl Fn(&str) -> bool + 'a,
+    ) -> impl Iterator<Item = (&'a str, &'a str, &'a [String], bool)> {
+        let mut keys: Vec<&String> = self.modules.map.keys().collect();
+        keys.retain(|key| !key.trim_start_matches("crate.").starts_with("std."));
+        keys.sort();
+        let all = keys.into_iter().flat_map(|key| {
+            let functions = self.modules.map[key].fn_params.iter();
+            functions.map(move |(name, (names, of))| {
+                (key.as_str(), name.as_str(), &names[..], of.is_some())
+            })
+        });
+        all.filter(move |(_, name, ..)| is(name))
+    }
+}
+
 fn index(map: &HashMap<String, ModuleExports>) -> ByName {
     let mut keys: Vec<&String> = map.keys().collect();
     keys.sort();

@@ -32,6 +32,9 @@ type Refusal = (Span, &'static str, String);
 
 struct Cx<'a, 'm> {
     src: &'a str,
+    written: &'a named::Written,
+    /// `SourceSpelling::call_qualifiers`.
+    qualified: &'a [(Span, String)],
     names: Names<'m>,
     items: &'m [Node],
     /// The function or the closure around, for the names that it binds.
@@ -172,6 +175,8 @@ pub(super) fn refusals(
     }
     let mut cx = Cx {
         src,
+        written: &module.spelling.argument_names,
+        qualified: &module.spelling.call_qualifiers,
         names: match forms.judged {
             true => Names::of(&module.items),
             false => Names::default(),

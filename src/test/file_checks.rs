@@ -6,8 +6,8 @@
 
 use std::path::Path;
 
-/// The refusals of `source` that `mindc test` enforces, rendered: a literal over the limit of
-/// `i64` (E2408), an array element that is no integer in an integer array (E2001), a name that
+/// The refusals of `source` that `mindc test` enforces, rendered: the name of an argument that is
+/// not the one of its parameter (E1107), a literal over the limit of `i64` (E2408), an array element that is no integer in an integer array (E2001), a name that
 /// names nothing or cannot stand where it does (`name_rules`), an operand without a meaning
 /// (`operand_refusals`), a constant of an imported module as a pattern that hides an arm, and a
 /// statement that looks like the call of a function of the program
@@ -24,7 +24,7 @@ pub(super) fn check_file(path: &Path, source: &str) -> Option<String> {
     let refused: Vec<String> = found
         .iter()
         .filter(|diag| {
-            diag.code == "E2408"
+            matches!(diag.code, "E1107" | "E2408")
                 || no_integer_element(diag)
                 || crate::type_checker::resolve::name_rules::is_refusal(diag)
                 || crate::type_checker::operand_refusals::in_test_too(diag)

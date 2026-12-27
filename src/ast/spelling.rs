@@ -99,6 +99,9 @@ pub struct SourceSpelling {
     /// Where each constant and each type alias without `pub` starts: these nodes have no
     /// `is_pub`. A module that is put together from others names none here.
     pub private_starts: std::collections::BTreeSet<usize>,
+    /// The name of each argument that is written `name = value`, by the start of the value. The
+    /// call holds the value alone; the check of the names reads this table and no text.
+    pub argument_names: std::collections::BTreeMap<usize, String>,
 }
 
 /// Does `;` end the list whose last statement is `last` and whose `}` is in `form`? `braces` is

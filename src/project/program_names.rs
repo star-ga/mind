@@ -70,6 +70,11 @@ fn declares_pub(module: &str, name: &str) -> bool {
     ast.is_some_and(|ast| functions(ast).get(name) == Some(&true))
 }
 
+/// Does the compiler answer a call of `name`: a built-in one, or a variant of `Option` or `Result`?
+pub(crate) fn of_compiler(name: &str) -> bool {
+    matches!(name, "Some" | "None" | "Ok" | "Err") || BARE_BUILTINS.binary_search(&name).is_ok()
+}
+
 /// The functions of `module` that a bare call in a module with the `imports` never means: they
 /// have no `pub`, and std gives their name, with no import or by one of these, or the compiler
 /// answers it (`max`). Of `std.vec`,
@@ -85,9 +90,8 @@ pub(crate) fn yielding(
         })
     };
     let private = functions(module).into_iter().filter(|(_, public)| !public);
-    let built_in = |name: &str| BARE_BUILTINS.contains(&name);
     let given = private.filter(|(name, _)| {
-        given_without_import(name, runtime(name)) || imported(name) || built_in(name)
+        given_without_import(name, runtime(name)) || imported(name) || of_compiler(name)
     });
     given.map(|(name, _)| name).collect()
 }

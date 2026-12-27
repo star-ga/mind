@@ -5,44 +5,36 @@
 //! `name = value` as an argument is read as `value` at its place, so the name has to be the name
 //! of the parameter there.
 //!
-//! Judged here: a function, a closure and a method of the file, and a method that no function of
-//! the file can be. `patterns::construct` has the variants, and the type check has the functions
-//! of other files, whose declarations this parse does not see.
+//! Judged here: a function and a closure of the file. `patterns::construct` has the variants, and
+//! the type check (`call_arity::argument_names`) has the functions of other files, whose
+//! declarations this parse does not see, and each method, for it knows the type of the receiver.
 
-use super::{Cx, Literal, Node};
+use std::collections::BTreeMap;
+
+use super::{Cx, Node, Span};
 use crate::ast::Param;
 use crate::type_checker::nerve_walk::walk;
 
 const CODE: &str = "E1107";
 
-/// The words that the tensor operations take; they are no names of parameters.
-const OF_TENSORS: [&str; 10] = [
-    "axes", "axis", "dim", "dims", "dtype", "keepdims", "padding", "shape", "stride", "strides",
-];
+/// `SourceSpelling::argument_names`: the written names, by the starts of their values.
+pub(crate) type Written = BTreeMap<usize, String>;
 
-/// The name that the text gives to the argument `arg`.
-pub(crate) fn written_name<'s>(src: &'s str, arg: &Node) -> Option<&'s str> {
-    let before = src.get(..arg.span().start())?.trim_end();
-    let before = before.strip_suffix('=')?;
-    if before.ends_with(['=', '!', '<', '>']) {
-        return None;
-    }
-    let word = before.trim_end();
-    let letter = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    let at = word.rfind(|c: char| !letter(c)).map_or(0, |n| n + 1);
-    Some(&word[at..]).filter(|name| !name.is_empty())
+/// The name that the call gives to the argument `arg`.
+fn written_name<'s>(written: &'s Written, arg: &Node) -> Option<&'s str> {
+    written.get(&arg.span().start()).map(String::as_str)
 }
 
 /// The first argument whose written name is not the name of the parameter at its place: its place,
 /// the name, and the parameter that the call takes there.
 pub(crate) fn misnamed<'s, 'p>(
-    src: &'s str,
+    written: &'s Written,
     args: &[Node],
     params: &[&'p str],
 ) -> Option<(usize, &'s str, &'p str)> {
     let given = args.iter().zip(params).enumerate();
     let mut wrong = given.filter_map(|(at, (arg, param))| {
-        let name = written_name(src, arg)?;
+        let name = written_name(written, arg)?;
         (name != *param).then_some((at, name, *param))
     });
     wrong.next()
@@ -64,9 +56,21 @@ pub(crate) fn no_names(name: &str, callee: &str) -> String {
 }
 
 /// The name of the first argument that has one.
-pub(crate) fn first_name<'s>(src: &'s str, args: &[Node]) -> Option<(usize, &'s str)> {
+pub(crate) fn first_name<'s>(written: &'s Written, args: &[Node]) -> Option<(usize, &'s str)> {
     let mut names = args.iter().enumerate();
-    names.find_map(|(at, arg)| Some((at, written_name(src, arg)?)))
+    names.find_map(|(at, arg)| Some((at, written_name(written, arg)?)))
+}
+
+/// The parameters of each function of `items` that `value.method(..)` can call, without the
+/// receiver.
+#[cfg(feature = "std-surface")]
+pub(crate) fn methods<'m>(items: &'m [Node], method: &str) -> Vec<Vec<&'m str>> {
+    let all = super::names::Names::of(items);
+    let targets = all.targets(method, true).into_iter();
+    let targets = targets.map(|i| names(&all.bodies()[i].params));
+    targets
+        .map(|list| list[1.min(list.len())..].to_vec())
+        .collect()
 }
 
 fn names(params: &[Param]) -> Vec<&str> {
@@ -74,9 +78,11 @@ fn names(params: &[Param]) -> Vec<&str> {
 }
 
 impl<'m> Cx<'_, 'm> {
-    /// A call of `callee`.
-    pub(super) fn named(&mut self, callee: &str, args: &[Node]) {
-        if first_name(self.src, args).is_none() {
+    /// The call of `callee` at `at`. `other.f(..)` is one of another file, which the type check
+    /// judges.
+    pub(super) fn named(&mut self, callee: &str, args: &[Node], at: Span) {
+        let other = || self.qualified.iter().any(|(span, _)| *span == at);
+        if first_name(self.written, args).is_none() || other() {
             return;
         }
         let closures = self.closures(callee);
@@ -91,33 +97,10 @@ impl<'m> Cx<'_, 'm> {
         self.judge(args, &lists);
     }
 
-    /// `value.method(..)`, and `Type.method(..)`, which has no receiver.
-    pub(super) fn named_method(&mut self, receiver: &Node, method: &str, args: &[Node]) {
-        let Some((at, name)) = first_name(self.src, args) else {
-            return;
-        };
-        let of_type = matches!(receiver, Node::Lit(Literal::Ident(name), _)
-            if self.names.types.contains(name.as_str()));
-        let bodies = self.names.bodies();
-        let targets = self.names.targets(method, true).into_iter();
-        let lists: Vec<Vec<&str>> = targets
-            .map(|i| {
-                let all = names(&bodies[i].params);
-                let from = usize::from(!of_type).min(all.len());
-                all[from..].to_vec()
-            })
-            .collect();
-        if !lists.is_empty() {
-            self.judge(args, &lists);
-        } else if !OF_TENSORS.contains(&name) {
-            self.refuse(args[at].span(), CODE, no_names(name, method));
-        }
-    }
-
     /// Refuse the arguments when none of `lists`, the parameters of each callee that is possible,
     /// has their names in their order.
     fn judge(&mut self, args: &[Node], lists: &[Vec<&str>]) {
-        let mut wrong = lists.iter().map(|list| misnamed(self.src, args, list));
+        let mut wrong = lists.iter().map(|list| misnamed(self.written, args, list));
         let first = wrong.next().flatten();
         if wrong.any(|other| other.is_none()) {
             return;

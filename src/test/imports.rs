@@ -286,7 +286,7 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
                     // reader.
                     matches!(
                         diag.code,
-                        "E2002" | "E2730" | crate::type_checker::FN_AS_VALUE_CODE
+                        "E1107" | "E2002" | "E2730" | crate::type_checker::FN_AS_VALUE_CODE
                     ) || (is_entry && crate::type_checker::resolve::module_lets::of_entry(diag))
                         || crate::type_checker::qualified_imports::not_exported(diag)
                         || crate::type_checker::alias_cycles::through_itself(diag)

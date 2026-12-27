@@ -121,11 +121,11 @@ pub(crate) fn contested_unit() -> bool {
 }
 
 /// [`LinkNames::hides_private`] for the open unit: the type check and the linkage plan ask it too.
-/// `max(a, b)` and the other calls that the compiler answers with no import mean no function
-/// without `pub` of another file either.
+/// `max(a, b)`, `Ok(x)` and the other calls that the compiler answers with no import mean no
+/// function without `pub` of another file either.
 pub(crate) fn hides_private(name: &str, imported: impl Fn(&str) -> bool) -> bool {
-    let built_in = crate::type_checker::resolve::BARE_BUILTINS.binary_search(&name);
-    built_in.is_ok() || active().is_some_and(|names| names.hides_private(name, imported))
+    super::program_names::of_compiler(name)
+        || active().is_some_and(|names| names.hides_private(name, imported))
 }
 
 /// The functions of `items` by name: `module` blocks are transparent, and a method of an

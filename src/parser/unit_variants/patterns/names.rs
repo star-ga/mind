@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{FnDefData, Literal, Node, Pattern, TypeAnn};
 use crate::eval::closures::node_children_ref;
+use crate::parser::lost::named::Written;
 use crate::parser::unit_variants::{Enums, walk};
 
 /// Does `node` read the variable `name`?
@@ -32,6 +33,8 @@ pub(in crate::parser) struct Names {
     pub(super) tails: BTreeSet<usize>,
     /// The matches on a parameter, with the type that the parameter is declared with.
     pub(super) typed: BTreeMap<usize, String>,
+    /// `SourceSpelling::argument_names`.
+    pub(in crate::parser) written: Written,
 }
 
 impl Names {

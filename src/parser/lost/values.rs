@@ -82,16 +82,7 @@ impl<'m> Cx<'_, 'm> {
 
     pub(super) fn values(&mut self, node: &'m Node) {
         match node {
-            Node::Call { callee, args, .. } => self.named(callee, args),
-            Node::MethodCall {
-                receiver,
-                method,
-                args,
-                ..
-            } => {
-                self.own_variant(receiver, method);
-                self.named_method(receiver, method, args);
-            }
+            Node::Call { callee, args, span } => self.named(callee, args, *span),
             Node::Try { span, .. } if self.in_closure => {
                 let message = "`?` cannot stand in a closure: take the value apart with `match`";
                 self.refuse(*span, "E1105", message);
@@ -151,22 +142,6 @@ impl<'m> Cx<'_, 'm> {
                 let message = "an `if` without `else` has no value: write an `else` branch";
                 self.refuse(child.span(), "E2001", message);
             }
-        }
-    }
-
-    /// `Ok(4).unwrap_or(1)` is read as a method of the variant, also beside an own function `Ok`.
-    fn own_variant(&mut self, receiver: &Node, method: &str) {
-        let Node::Call { callee, span, .. } = receiver else {
-            return;
-        };
-        let of_sum = matches!(callee.as_str(), "Ok" | "Err")
-            && crate::eval::sum_methods::is_sum_method(method);
-        if of_sum && self.names.fns.contains_key(callee.as_str()) {
-            let message = format!(
-                "`{callee}(..)` is the variant of `Result` here and not the function `{callee}` of \
-                 this file: give the function another name"
-            );
-            self.refuse(*span, "E2003", message);
         }
     }
 

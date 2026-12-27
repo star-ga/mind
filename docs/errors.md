@@ -462,8 +462,13 @@ function and gets the warning `hidden_call`; 0.11 refuses it. Without such a fun
 `E1007` refuses `true` or `false` as the name of a parameter, a variable, a constant, a function or
 a type. `E1107` refuses an argument `name = value` whose name is not the name of the parameter at
 its place, for a call gives its values in order, and a name where the values have none: a variant
-such as `E::V(x, y)` and a method of a collection. `E2003` also refuses `Ok(..)` or `Err(..)` with
-`unwrap_or` or another method of a `Result` behind it, in a file that has a function of that name.
+such as `E::V(x, y)` and a method of a collection. For `value.method(..)` the names are those of the
+method that the type of the value has. Where the type is not known, each method of that name has to
+take them. `mindc test` refuses the same names.
+
+`E2003` also refuses `Some(..)`, `Ok(..)` or `Err(..)` with `unwrap_or` or another method of an
+`Option` or a `Result` behind it, in a file with a function of that name, its own one or a `pub` one
+of an import, whose result has no such method. Where the result has the method, the function runs.
 
 `E2008` refuses an arm with a variant that the enum of the matched value does not have, also where
 the pattern is the bare name of a variant of another enum.

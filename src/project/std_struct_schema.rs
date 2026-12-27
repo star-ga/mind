@@ -197,6 +197,23 @@ pub(crate) fn own_type(
     }
 }
 
+/// The key of the struct that `module` means by `name`: its own one, else the one of [`own_type`].
+pub(crate) fn meant(g: &crate::ir::GlobalEnums, module: &str, name: &str) -> String {
+    let own = format!("{module}.{name}");
+    #[cfg(feature = "cross-module-imports")]
+    if !g.owned_layouts.is_empty() && !g.qualified_structs.contains_key(&own) {
+        let imports = g.qualified.module_imports.get(module);
+        let imports = imports.map_or(&[][..], Vec::as_slice);
+        let ty = TypeAnn::Named(name.to_string());
+        if let TypeAnn::Named(key) = own_type(&g.owned_layouts, module, imports, &ty) {
+            return key;
+        }
+    }
+    #[cfg(not(feature = "cross-module-imports"))]
+    let _ = g;
+    own
+}
+
 static SCHEMAS: OnceLock<BTreeMap<String, StructSchema>> = OnceLock::new();
 
 /// The schema of the bundled std struct `name`, as the whole-project registry

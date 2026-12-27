@@ -8,7 +8,8 @@
 //!
 //! Mutants, each one turns its test red: `misnamed` that finds nothing; `twice::allowed` that
 //! allows each pair; `twice::keyword` without `true`; `bare_patterns::other_enum` that gives
-//! `None`; `own_variant` without `Err`; the arm name of `match_names::set_apart` without its mark;
+//! `None`; `own_variant::check` that returns at once;
+//! `of_variant` without `function`; `of_compiler` without the variants; the arm name of `match_names::set_apart` without its mark;
 //! `hidden_function` that gives `None`; `link_names::method_call` without `of_std`.
 
 #![cfg(all(
@@ -225,21 +226,73 @@ fn an_arm_names_a_variant_of_the_enum_of_the_value() {
     }
 }
 
+/// The faces of a call `NAME(4)` whose value has a method.
+const FACES: [&str; 4] = [
+    "print(NAME(4).unwrap_or(1));",
+    "print((NAME(4)).unwrap_or(1));",
+    "print(((NAME(4))).unwrap());",
+    "let o = NAME(4); print(o.unwrap_or(1));",
+];
+
 #[test]
-fn a_function_with_the_name_of_a_variant_is_not_taken_for_it() {
-    for name in ["Ok", "Err"] {
-        let head = format!(
-            "fn {name}(x: i64) -> Option<i64> {{ return if x > 1 {{ Some(x + 5) }} else {{ None }}; }}\n"
-        );
-        let main = format!(
-            "{head}{}",
-            main_of(&format!("print({name}(4).unwrap_or(1));"))
-        );
+fn a_function_with_the_name_of_a_variant_is_what_a_call_of_it_means() {
+    for (name, sum, made) in [
+        ("Ok", "Option<i64>", "Option::Some(9)"),
+        ("Err", "Option<i64>", "Option::Some(9)"),
+        ("Ok", "Result<i64, i64>", "Result::Ok(9)"),
+        ("Some", "Result<i64, i64>", "Result::Ok(9)"),
+    ] {
+        let function = format!("fn {name}(x: i64) -> {sum} {{ return {made}; }}\n");
+        let other = format!("pub {function}");
+        let hidden = format!("{function}pub fn z() -> i64 {{ return 1; }}\n");
+        for (at, face) in FACES.iter().enumerate() {
+            let body = main_of(&face.replace("NAME", name));
+            let row = format!("{name}_{}_{at}", &sum[..6]);
+            gives(
+                &format!("own_{row}"),
+                &format!("{function}{body}"),
+                &[],
+                "9",
+            );
+            let main = format!("import a;\n{body}");
+            gives(&format!("import_{row}"), &main, &[("a", &other)], "9");
+            if name != "Err" {
+                // Without `pub` it is no function of this file, so the call builds the variant.
+                gives(&format!("hidden_{row}"), &main, &[("a", &hidden)], "4");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_function_with_the_name_of_a_variant_has_the_methods_of_its_result_only() {
+    let rows = [
+        ("Ok", "i64", "x", "unwrap_or(1)"),
+        ("Some", "i64", "x", "unwrap_or(1)"),
+        ("Ok", "Option<i64>", "Option::Some(9)", "is_ok()"),
+        ("Err", "Option<i64>", "Option::Some(9)", "is_err()"),
+        ("Some", "Result<i64, i64>", "Result::Ok(9)", "is_some()"),
+    ];
+    for (at, (name, result, made, method)) in rows.into_iter().enumerate() {
+        let function = format!("fn {name}(x: i64) -> {result} {{ return {made}; }}\n");
         let said = format!("the function `{name}`");
-        refused(&format!("own_{name}"), &main, &[], "E2003", &said);
-        let body = format!("let o: Option<i64> = {name}(4); print(o.unwrap_or(1));");
-        let main = format!("{head}{}", main_of(&body));
-        gives(&format!("own_{name}_let"), &main, &[], "9");
+        for (face, call) in [format!("{name}(4)"), format!("({name}(4))")]
+            .iter()
+            .enumerate()
+        {
+            let body = main_of(&format!("let r = {call}.{method}; print(1);"));
+            let row = format!("no_method_{at}_{face}");
+            refused(&row, &format!("{function}{body}"), &[], "E2003", &said);
+            let other = format!("pub {function}");
+            let main = format!("import a;\n{body}");
+            refused(
+                &format!("{row}_import"),
+                &main,
+                &[("a", &other)],
+                "E2003",
+                &said,
+            );
+        }
     }
 }
 

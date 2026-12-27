@@ -24,6 +24,7 @@ use crate::eval::type_aliases::LocalTypeAliases;
 
 mod address_flow;
 mod argument_names;
+mod own_variant;
 
 pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut Vec<Diagnostic>) {
     let aliases = LocalTypeAliases::new(&module.items);
@@ -42,7 +43,8 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
             variants.visit(node);
             let (name, arity, args, span) = match node {
                 Node::Call { callee, args, span } => {
-                    argument_names::check((callee, args, *span), src, file, errors);
+                    let written = &module.spelling.argument_names;
+                    argument_names::check((callee, args, *span), written, (src, file), errors);
                     (callee, callees.arity(callee, *span), args, span)
                 }
                 Node::MethodCall {
@@ -53,6 +55,19 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
                 } => {
                     let types =
                         types.get_or_init(|| receiver_types(module, Some(enum_names(module))));
+                    own_variant::check((receiver, method), &callees, (src, file), errors);
+                    if !module.spelling.argument_names.is_empty() {
+                        let on_type = || type_call(module, receiver, method);
+                        let target = match types.get(span) {
+                            Some(of) => argument_names::Target::Of(of),
+                            None => on_type().map_or(
+                                argument_names::Target::Unknown,
+                                argument_names::Target::Function,
+                            ),
+                        };
+                        let (call, of) = ((method.as_str(), &args[..], target), (module, &callees));
+                        argument_names::method(call, of, (src, file), errors);
+                    }
                     // `Type.name(..)` passes what is written, and no value before it.
                     let on_type = || {
                         let f = type_call(module, receiver, method)?;

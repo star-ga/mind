@@ -28,6 +28,25 @@ impl P<'_> {
         }
     }
 
+    /// An argument of a call. `name = value` is read as `value`, and the name is noted.
+    pub(super) fn parse_call_arg(&mut self) -> Result<Node, ParseError> {
+        let start = self.pos;
+        let Some(name) = self.try_ident() else {
+            return self.inner_expr();
+        };
+        self.skip_ws();
+        if !self.at(b'=') || self.starts_with(b"==") {
+            self.pos = start;
+            return self.inner_expr();
+        }
+        self.pos += 1; // "="
+        self.skip_ws();
+        let value = self.inner_expr()?;
+        let names = &mut self.spelling.argument_names;
+        names.insert(value.span().start(), name);
+        Ok(value)
+    }
+
     /// `import a.b [as c];`, after an optional `pub` (`public`) the caller consumed.
     pub(super) fn parse_import(&mut self, public: bool) -> Result<Node, ParseError> {
         let start = self.pos;
