@@ -267,6 +267,10 @@ pub fn const_named(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
     if const_type_is_int(buf, tok_lo(toks, r + 2), tok_hi(toks, r + 2)) == 0 {
         return 0 - 1;
     }
+    // A text for a value keeps the refusal of the string rule.
+    if tok_kind(toks, r + 4) == tk_str() {
+        return 0 - 1;
+    }
     r
 }
 
