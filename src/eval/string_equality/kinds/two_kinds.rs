@@ -42,8 +42,11 @@ enum Kind {
     Integer,
 }
 
-/// One end of a value: what it is, its place, and whether it is a constant of 0 or more.
-type Way = (Fact, Span, bool);
+/// One end of a value: what it is, its place, and for a constant whether it is 0 or more.
+type Way = (Fact, Span, Option<bool>);
+
+/// [`Way`] in short: the kind, and what the constant is.
+type Way1 = (Kind, Option<bool>);
 
 /// Who reads the value.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -177,7 +180,7 @@ impl Decls {
         if Kind::of(&bound.fact) == Some(Kind::Float) && ways.iter().all(whole) {
             return;
         }
-        ways.insert(0, (bound.fact.clone(), value.span(), false));
+        ways.insert(0, (bound.fact.clone(), value.span(), None));
         self.judge(&ways, Reader::Typed);
     }
 
@@ -256,7 +259,7 @@ impl Decls {
             }
             _ if is_payload(self, node, env) => {}
             _ => {
-                let fixed = self.constant(node, env).is_some_and(|n| n >= 0);
+                let fixed = self.constant(node, env).map(|n| n >= 0);
                 out.push((self.value_fact(node, env), node.span(), fixed));
             }
         }
@@ -269,9 +272,9 @@ impl Decls {
         let kinds: Vec<_> = kinds.collect();
         // `spare`: an `i64` constant of 0 or more beside a `u64` is no clash.
         let clash = |reader: Reader, spare: bool| {
-            let fits = |a: (Kind, bool), b: (Kind, bool)| {
+            let fits = |a: Way1, b: Way1| {
                 let pair =
-                    |a: (Kind, bool), b: Kind| a.1 && a.0 == Kind::Signed && b == Kind::Unsigned;
+                    |a: Way1, b: Kind| a == (Kind::Signed, Some(true)) && b == Kind::Unsigned;
                 spare && (pair(a, b.0) || pair(b, a.0))
             };
             kinds
@@ -297,8 +300,11 @@ impl Decls {
                 kind.name(),
                 other.name()
             );
+            // Two names of two signs may be right, a constant below 0 as a `u64` is not.
             let signs = [Kind::Signed, Kind::Unsigned];
-            if signs.contains(&kind) && signs.contains(&other) {
+            let below = |way: &(Kind, &Span, Option<bool>)| way.2 == Some(false);
+            let wrong = reader == Reader::Name && kinds.iter().any(below);
+            if !wrong && signs.contains(&kind) && signs.contains(&other) {
                 self.report(refused(RefusedKind::ReadAs(false), span, text));
             } else {
                 self.misplace(Some((text, false)), span);

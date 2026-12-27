@@ -63,7 +63,10 @@ fn the_windows_binary_mode_call_stands_before_the_write() {
         ),
         (
             "endif removed",
-            swap("#endif\n    long long", "    long long"),
+            swap(
+                "#endif\n#if !defined(_WIN32)\n    while",
+                "#if !defined(_WIN32)\n    while",
+            ),
         ),
     ];
     for (what, text) in mutants {

@@ -224,12 +224,14 @@ fn blockers(place: &str, expr: &str) -> Vec<&'static str> {
     let source = format!("{DECLS}pub fn f(n: i64) -> i64 {{\n    {body}\n}}\n");
     match compile_source_with_name(&source, None, &CompileOptions::default()) {
         Ok(products) => products.runnable_blockers.iter().map(|d| d.code).collect(),
-        // The check refuses an enum value returned as a number itself. Its codes count only
+        // The check refuses an enum value returned as a number itself, and a text beside the
+        // number of a pattern. Its codes count only
         // when every report stands on that value. In a region the record that `E::A(1)` makes
         // also leaves it by the `return`.
         Err(CompileError::TypeError(found))
             if found.iter().all(|d| {
                 stands_on(&source, d, "E::A(1)")
+                    || stands_on(&source, d, "\"a\"")
                     || (place.contains("region {") && d.code == "safety::region_escape")
             }) =>
         {

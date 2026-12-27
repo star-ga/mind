@@ -217,7 +217,9 @@ fn remove_recursive_needs_no_read_right_for_an_empty_folder_and_few_descriptors(
 #[test]
 fn remove_recursive_walks_by_open_folders() {
     let source = include_str!("../std/fs.mind");
-    let from = source.find("fn fs_walk_flags(").expect("the first helper");
+    let from = source
+        .find("fn fs_walk_open_levels(")
+        .expect("the first helper");
     let to = source.find("// fs_rename").expect("the next function");
     let walk = &source[from..to];
     for call in [
@@ -232,10 +234,24 @@ fn remove_recursive_walks_by_open_folders() {
     ] {
         assert!(!walk.contains(call), "a path call{call} in the removal");
     }
-    let count = |text: &str| walk.matches(text).count();
-    assert_eq!(count(" openat("), 2, "one way down and one way up");
-    assert_eq!(count("fs_walk_flags() as i32, 0)"), 2, "no link is opened");
-    assert_eq!(count(" unlinkat(__mind_load_i64(parent) as i32, name"), 2);
-    assert_eq!(count(" unlinkat("), 2);
-    assert_eq!(count("2048 + 524288 + 131072 + 32768"), 1);
+    let count = |text: &str, part: &str| text.matches(part).count();
+    assert_eq!(
+        count(walk, " mind_fs_walk_open("),
+        2,
+        "one way down and one way up"
+    );
+    assert_eq!(
+        count(walk, " mind_fs_walk_remove(__mind_load_i64(parent), name"),
+        2
+    );
+    assert_eq!(count(walk, " mind_fs_walk_remove("), 2);
+    // The flags have other numbers on other systems, so the runtime names them.
+    let runtime = include_str!("../runtime-support/mind_fs_stat.h");
+    assert_eq!(count(runtime, "openat("), 1);
+    assert_eq!(
+        count(runtime, "O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW;"),
+        1,
+        "no link is opened"
+    );
+    assert_eq!(count(runtime, "unlinkat("), 1);
 }

@@ -213,6 +213,11 @@ impl Stores<'_> {
         }
     }
 
+    /// Is `value` a calculation with a mask that keeps the low bits of the type `ty`?
+    pub(super) fn mask_step(&self, value: &Node, ty: &TypeAnn) -> bool {
+        integer(ty).is_some_and(|int| self.masked(value, &int) == Some(true))
+    }
+
     /// Refuse the calculation `value` of numbers alone for the type `ty` of its place, or of the
     /// value beside it, when a step leaves the range. `false`: nothing was refused here.
     pub(super) fn steps(&mut self, value: &Node, ty: &TypeAnn) -> bool {

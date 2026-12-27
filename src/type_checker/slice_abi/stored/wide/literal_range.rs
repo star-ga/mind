@@ -316,7 +316,7 @@ impl Stores<'_> {
         }
     }
 
-    /// A decimal literal above the largest `i64` in a mask, under `!=` or behind a minus, beside a
+    /// A decimal literal above the largest `i64` in a mask, under `!=`, `+`, `-` or `*`, beside a
     /// signed value of 64 bits: 0.10 gives the right value but for one number.
     pub(super) fn wide_kept(&mut self, value: &Node, found: &Ty, beside: &TypeAnn) {
         let signed = integer(beside).filter(|of| of.signed && of.bits == 64);

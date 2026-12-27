@@ -111,10 +111,6 @@ fn a_collection_that_a_map_gives_is_no_number() {
             format!("{MAP}\n let mut x: i64 = 0;\n x = m.remove(1);\n return x;"),
         ),
         (
-            "bool",
-            format!("{MAP}\n let x: bool = m.remove(1);\n if x {{ return 1; }}\n return 0;"),
-        ),
-        (
             "condition",
             format!("{MAP}\n if m.remove(1) {{ return 1; }}\n return 0;"),
         ),
@@ -131,6 +127,9 @@ fn a_collection_that_a_map_gives_is_no_number() {
     ];
     let rows: Vec<(&str, &str)> = rows.iter().map(|(n, b)| (*n, b.as_str())).collect();
     refused(&rows, "map gives");
+    // The rule of a place that is narrower than an address comes first.
+    let body = format!("{MAP}\n let x: bool = m.remove(1);\n if x {{ return 1; }}\n return 0;");
+    refused(&[("bool", &body)], "gets the address of a map");
     holds(&[
         (
             "statement",

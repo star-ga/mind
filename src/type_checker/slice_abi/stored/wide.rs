@@ -167,7 +167,7 @@ impl Stores<'_> {
     /// [`Stores::wide_store`] where a hexadecimal, octal or binary literal is a mask: it is written
     /// in the bits of its place, and keeps them.
     pub(super) fn bits_store(&mut self, value: &Node, found: &Ty, want: &TypeAnn, place: &str) {
-        if !self.mask(value, 0) {
+        if !self.mask(value, 0) && !self.mask_step(value, want) {
             self.wide_store(value, found, want, place);
         }
     }
@@ -237,8 +237,9 @@ impl Stores<'_> {
                         && integer(ty).is_some_and(|of| of.bits < 64) => {}
                 Ty::Is(ty) | Ty::Free(ty)
                     if !matches!(op, BinOp::Eq | BinOp::Ne) && self.steps(value, ty) => {}
-                Ty::Is(_) | Ty::Free(_) if !ordered && self.mask(value, 0) => {}
-                Ty::Is(ty) | Ty::Free(ty) if matches!(op, BinOp::Ne | BinOp::Sub) => {
+                Ty::Is(ty) | Ty::Free(ty)
+                    if !ordered && (self.mask(value, 0) || self.mask_step(value, ty)) => {}
+                Ty::Is(ty) | Ty::Free(ty) if !ordered && op != BinOp::Eq => {
                     self.wide_kept(value, own, ty);
                 }
                 Ty::Is(ty) | Ty::Free(ty) => {
@@ -260,7 +261,8 @@ impl Stores<'_> {
             self.literal_beside(how, [(left, &a), (right, &b)]);
             for (value, own, other) in [(left, &a, &b), (right, &b, &a)] {
                 if let Ty::Is(ty) | Ty::Free(ty) = other {
-                    if !self.steps(value, ty) && !self.mask(value, 0) {
+                    if !self.steps(value, ty) && !self.mask(value, 0) && !self.mask_step(value, ty)
+                    {
                         self.wide_kept(value, own, ty);
                     }
                 }
