@@ -325,9 +325,9 @@ A literal is never cut. `E2408` refuses one that its type does not hold in a pla
 number type (a binding, a constant, an argument, a result, an element, a key, a field, a payload, an
 assignment), in a pattern and beside a value: `300` for a `u8`, `-1` for a `u64`, `1.0e40` for an
 `f32`. The text names the range and the cast: `300 as u8` is 44. In a place a hexadecimal, octal or
-binary literal writes bits: `0xFF` in an `i8` is -1, and `0x1FF` is refused. Beside 32 or 64 bits
-only a comparison is refused; a calculation such as `p + 3000000000` has 64 bits. A calculation of
-literals only in a place (`let x: u8 = 200 + 100`) still keeps the low bits.
+binary literal writes bits: `0xFF` in an `i8` is -1, and `0x1FF` is refused. Beside 32 bits only a
+comparison is refused; a calculation such as `p + 3000000000` has 64 bits. A calculation of literals
+only in a place (`let x: u8 = 200 + 100`) still keeps the low bits.
 
 A decimal literal above 9223372036854775807 needs a `u64`. Without one, `E2408` also refuses it
 beside another literal, as a loop bound beside a signed value, under `print`, and in a value without

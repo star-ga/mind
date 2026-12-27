@@ -25,6 +25,7 @@ mod fit;
 pub(super) mod foreign;
 mod generic;
 mod lists;
+mod names;
 mod shared;
 mod small_sum;
 mod types;
@@ -33,6 +34,7 @@ mod width;
 mod words;
 pub(crate) use captured::Captured;
 pub(crate) use fit::check_stored_consts;
+use names::Bound;
 use types::Ty;
 
 /// The written type that a value goes to, and the words for the place.
@@ -44,15 +46,6 @@ struct Want<'t> {
 
 /// The one place that takes the handle of an aggregate for a number without another report.
 const ELEMENT: &str = "an array element";
-
-struct Bound {
-    name: String,
-    ty: Ty,
-    /// The type stands in the source, so an assignment has to fit it.
-    written: bool,
-    /// The value, when the source fixes it: an immutable `let` that nothing assigns.
-    constant: Option<foreign::Constant>,
-}
 
 struct Stores<'a> {
     fields: &'a StructFieldTypes,
@@ -109,19 +102,6 @@ pub(crate) fn check_stored(
 }
 
 impl Stores<'_> {
-    fn bind(&mut self, name: &str, ty: Ty, written: bool) {
-        self.names.push(Bound {
-            name: name.to_string(),
-            ty,
-            written,
-            constant: None,
-        });
-    }
-
-    fn bound(&self, name: &str) -> Option<&Bound> {
-        self.names.iter().rev().find(|bound| bound.name == name)
-    }
-
     /// The statements of a function or closure: the last one gives the result.
     fn body(&mut self, stmts: &[Node]) {
         let result = self.result.clone();
@@ -225,54 +205,7 @@ impl Stores<'_> {
     /// Walk a statement or a plain value and give the type of its value.
     fn value(&mut self, node: &Node) -> Ty {
         match node {
-            Node::Let {
-                name,
-                ann,
-                value,
-                mutable,
-                ..
-            } => {
-                let ann = ann.as_ref().map(canonical);
-                let want = ann.as_ref().map(|ty| Want {
-                    ty,
-                    place: "a variable",
-                });
-                let found = self.node(value, want);
-                if let Some(ty) = &ann {
-                    self.fit_list(name, ty, value);
-                }
-                if ann.is_none() {
-                    self.mixed_arms(value);
-                    self.wide_untyped(value, &found, "a variable without a written type", true);
-                    self.mixed_list(value);
-                }
-                let high = types::above_i64(value);
-                let found = if high { Ty::u64() } else { found.fixed() };
-                // Read before the name is bound: `let x = x + 1` reads the outer `x`.
-                let constant = self.fixed(name, ann.as_ref(), value, *mutable);
-                let written = ann.is_some();
-                self.bind(name, ann.map_or_else(|| found.free(), Ty::Is), written);
-                self.names.last_mut().expect("the name just bound").constant = constant;
-            }
-            Node::LetTuple { names, value, .. } => {
-                let of = self.node(value, None);
-                for (at, name) in names.iter().enumerate() {
-                    self.bind(name, of.part(at).free(), false);
-                }
-            }
-            Node::Assign { name, value, .. } => {
-                let target = self
-                    .bound(name)
-                    .map(|bound| (bound.written, bound.ty.clone()));
-                let written = target.as_ref().filter(|(written, _)| *written);
-                let found = self.store(value, written.map(|(_, ty)| ty.clone()), "a variable");
-                // A name of a constant without a written type is an `i64`.
-                match target.map(|(written, ty)| (written, ty.unmarked())) {
-                    Some((false, Ty::Is(ty))) => self.untyped_name(value, &found, &ty),
-                    Some((false, Ty::Int)) => self.wide_untyped(value, &found, "a variable", false),
-                    _ => {}
-                }
-            }
+            Node::Let { .. } | Node::LetTuple { .. } | Node::Assign { .. } => self.named(node),
             Node::IndexAssign {
                 receiver,
                 index,

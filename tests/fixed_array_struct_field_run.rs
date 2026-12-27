@@ -161,7 +161,7 @@ fn signed_narrow16_copy(s: SignedNarrow16) -> i64 {
 }
 
 fn signed_narrow16_update(s: SignedNarrow16) -> i64 {
-    s.xs[2] = 65535
+    s.xs[2] = 65535 as i16
     return s.xs[0] + s.xs[2] + s.sibling
 }
 

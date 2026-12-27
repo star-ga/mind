@@ -33,9 +33,9 @@ const TYPES: [Of; 7] = [
 ];
 
 /// What a function does with `x`, in the order of [`numbers`].
-const PRINTS: &str = "print(x * x); print(x + 200); print(x * 3 / 2); print(x << 4); \
-                      print((x - 201) / 2); print(-x); print(x + x); \
-                      print(if x - 201 > 5 { 1 } else { 0 });";
+const PRINTS: &str = "print(x * x); print(x + 100); print(x * 3 / 2); print(x << 4); \
+                      print((x - 101) / 2); print(-x); print(x + x); \
+                      print(if x - 101 > 5 { 1 } else { 0 });";
 
 fn numbers((_, bits, signed, x): Of) -> Vec<i128> {
     let cut = |n: i128| {
@@ -43,10 +43,10 @@ fn numbers((_, bits, signed, x): Of) -> Vec<i128> {
         let below = signed && low >= 1 << (bits - 1);
         if below { low - (1 << bits) } else { low }
     };
-    let less = cut(x - 201);
+    let less = cut(x - 101);
     vec![
         cut(x * x),
-        cut(x + 200),
+        cut(x + 100),
         cut(x * 3) / 2,
         cut(x << 4),
         less / 2,

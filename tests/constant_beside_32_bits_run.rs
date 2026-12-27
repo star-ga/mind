@@ -107,7 +107,8 @@ fn a_parameter_and_a_module_constant_do_too() {
     row("module", "import nums;", "return n() * nums.K;", &nums);
 }
 
-/// `x < 3000000000` was false for each `i32`.
+/// A constant above the range of the `i32` beside it is compared as a whole. The bare literal is
+/// `E2408` there (`literal_range_run`).
 #[test]
 fn a_comparison_and_a_division_read_the_whole_constant() {
     let answer = "return 3000000000000;";
@@ -132,8 +133,8 @@ fn a_comparison_and_a_division_read_the_whole_constant() {
     for (name, body) in rows {
         row(name, "", &body, &[]);
     }
-    let less = "fn g(p: i32) -> i64 { if p < 3000000000 { return 3000000000000; } return 0; }";
-    row("less_number", less, "return g(5);", &[]);
+    let less = "const BIG = 3000000000;\nfn g(p: i32) -> i64 { if p < BIG { return 3000000000000; } return 0; }";
+    row("less_constant", less, "return g(5);", &[]);
 }
 
 /// A number that is written beside the value has its type: the result wraps at 32 bits.

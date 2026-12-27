@@ -75,13 +75,13 @@ pub fn t_u16_wraps() -> i64 {
     return add_u16(60000, 10000)
 }
 pub fn t_i8_entry_sext() -> i64 {
-    return sign_i8(200)
+    return sign_i8(200 as i8)
 }
 pub fn t_i8_ret_sext() -> i64 {
     return neg_i8(56)
 }
 pub fn t_i8_ret_wrap() -> i64 {
-    return neg_i8(200)
+    return neg_i8(200 as i8)
 }
 pub fn t_u8_branch_wrap() -> i64 {
     return clamp_u8(120)
