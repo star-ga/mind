@@ -45,4 +45,5 @@ tables!(
     print_arms,
     print_order,
     statement_exits,
+    arm_names,
 );

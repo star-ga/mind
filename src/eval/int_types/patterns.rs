@@ -5,6 +5,7 @@
 //! The type of a name, a literal, a field, a loop variable, an `if` and a part of a pattern.
 
 use super::float_payload::Sides;
+use super::literal_elements::arm_as_let;
 use super::mixed::first_sign::Ask;
 use super::rebind::Read;
 use super::ty::{Int, Ty, arith, merge, parts_of_ref, payload, through_ref};
@@ -213,6 +214,7 @@ impl Typer<'_> {
         self.own_patterns(arms, &of);
         self.match_sum(scrutinee, &of, arms);
         let sum = self.or_option(scrutinee, of.clone()).is_sum();
+        let untraced = self.arm_list(scrutinee, arms, &of);
         let mut sides = Sides::default();
         let mut value = Ty::Never;
         let mut empty = None;
@@ -260,6 +262,10 @@ impl Typer<'_> {
         let values = arms.iter_mut().map(|arm| &mut arm.body);
         let made = self.joined(sides, kept != Read::Nobody, *span, values);
         self.heap_ends(want, list, arms.iter_mut().map(|arm| &mut arm.body));
+        if let Some(ty) = untraced {
+            arm_as_let(node, ty);
+            self.changed = true;
+        }
         made.unwrap_or_else(|| self.with_empty(value, empty))
     }
 
