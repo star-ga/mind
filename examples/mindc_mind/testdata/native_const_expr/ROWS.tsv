@@ -43,3 +43,24 @@ rem_binds_tight	13	const A: i64 = 10 + 7 % 4; fn main() -> i64 { return A; }
 shl_and_minus	3	const A: i64 = 7 - 1 << 2; fn main() -> i64 { return A; }
 shr_and_times	16	const A: i64 = 64 >> 1 * 2; fn main() -> i64 { return A; }
 text_behind	REFUSED	const A: i64 = 2 + 3 4; fn main() -> i64 { let x = A; return 1; }
+unused_div	REFUSED:lane.source.const_value	const A: i64 = 1 / 0; fn main() -> i64 { return 7; }
+unused_rem	REFUSED:lane.source.const_value	const A: i64 = 7 % 0; fn main() -> i64 { return 7; }
+unused_named	REFUSED:lane.source.const_value	const Z: i64 = 0; const A: i64 = 7 / Z; fn main() -> i64 { return 7; }
+unused_computed	REFUSED:lane.source.const_value	const K: i64 = 7; const Y: i64 = K - 7; const A: i64 = 7 / Y; fn main() -> i64 { return 7; }
+unused_group	REFUSED:lane.source.const_value	const Z: i64 = 0; const A: i64 = 1 + 7 / (Z * 2); fn main() -> i64 { return 7; }
+unused_minus	REFUSED:lane.source.const_value	const Z: i64 = 0; const A: i64 = -(7 % -Z); fn main() -> i64 { return 7; }
+unused_later	REFUSED:lane.source.const_value	const A: i64 = 7 / Z; const Z: i64 = 0; fn main() -> i64 { return 7; }
+unused_no_type	REFUSED:lane.source.const_value	const A = 1 / 0; fn main() -> i64 { return 7; }
+unused_left_of_and	REFUSED:lane.source.const_value	const A: bool = 1 / 0 == 1 && true; fn main() -> i64 { return 7; }
+unused_right	7	const Z: i64 = 0; const A: i64 = 7 / (Z + 1); fn main() -> i64 { return 7; }
+unused_and	7	const A: bool = false && 7 / 0 == 1; fn main() -> i64 { return 7; }
+unused_three	7	const C: i64 = 1; const B: i64 = C - 1; const A: i64 = B + 5; fn main() -> i64 { return 7; }
+unused_zero_left	7	const A: i64 = 0 / 7; fn main() -> i64 { return 7; }
+unused_two_zero	7	const A: i64 = 7 / 10 / 1; fn main() -> i64 { return 7; }
+unused_minus_zero	7	const A: i64 = 7 - 0; fn main() -> i64 { return 7; }
+unused_cast_right	REFUSED:lane.source.const_value	const A: i64 = 5 / (0 as i64); fn main() -> i64 { return 7; }
+unused_cast_name	REFUSED:lane.source.const_value	const Z: i64 = 0; const A: i64 = 5 % (Z as i64); fn main() -> i64 { return 7; }
+unused_cast_one	7	const A: i64 = 5 / (1 as i64); fn main() -> i64 { return 7; }
+unused_cast_left	REFUSED:lane.source.const_value	const A: i64 = (5 as i64) / 0; fn main() -> i64 { return 7; }
+unused_cast_open	REFUSED:lane.source.const_value	const A: i64 = 5 / 0 as i64; fn main() -> i64 { return 7; }
+unused_cast_float	7	const A: f64 = 1.0 / (0 as f64); fn main() -> i64 { return 7; }

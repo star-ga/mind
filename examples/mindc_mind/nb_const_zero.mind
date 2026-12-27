@@ -1,0 +1,194 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A constant whose evaluation divides by zero has no value, and its declaration is refused
+// also when nothing uses it. Each `/` and `%` of the initializer is judged by the operand
+// behind it: a number, a constant that nb_parse_const.mind reads, a cast of one of them, or
+// a group. In doubt the declaration stays accepted, and a use of the constant is refused as
+// before. What stands behind `&&`, `||` or `{` may not run, so it is not judged.
+
+import std.vec;
+import nb_const_fold;
+import nb_const_names;
+import nb_float_lit;
+import nb_lex_kinds;
+import nb_parse_const;
+import nb_parse_expr;
+import nb_parse_result;
+import nb_parse_words;
+
+// The token behind the group that `depth` open `(` hold at `p`, or -1 when a token in it is
+// no part of a number that can be read here.
+pub fn const_group_end(toks: Vec, buf: i64, p: i64, depth: i64) -> i64 {
+    if depth == 0 {
+        return p;
+    }
+    let k: i64 = tok_kind(toks, p);
+    if k == tk_ident() {
+        if const_decl(toks, buf, tok_lo(toks, p), tok_hi(toks, p)) < 0 {
+            return 0 - 1;
+        }
+        return const_group_end(toks, buf, p + 1, depth);
+    }
+    if const_expr_token(toks, buf, 0, p) == 0 {
+        return 0 - 1;
+    }
+    if k == tk_lparen() {
+        return const_group_end(toks, buf, p + 1, depth + 1);
+    }
+    if k == tk_rparen() {
+        return const_group_end(toks, buf, p + 1, depth - 1);
+    }
+    const_group_end(toks, buf, p + 1, depth)
+}
+
+// 1 when the group whose `(` is token `p` has the value 0.
+pub fn const_group_zero(toks: Vec, buf: i64, p: i64) -> i64 {
+    let end: i64 = const_group_end(toks, buf, p + 1, 1);
+    if end < p + 3 {
+        return 0;
+    }
+    let read: ParseResult = parse_expr(toks, p + 1, buf);
+    if pr_pos(read) != end - 1 {
+        return 0;
+    }
+    let out: i64 = __mind_alloc(8);
+    if const_fold_node(buf, pr_node(read), out) == 0 {
+        return 0;
+    }
+    if __mind_load_i64(out) == 0 {
+        return 1;
+    }
+    0
+}
+
+// 1 when the name at token `p` is a constant with the value 0, and no part or call of one.
+pub fn const_name_zero(toks: Vec, buf: i64, p: i64) -> i64 {
+    let next: i64 = tok_kind(toks, p + 1);
+    if next == tk_lparen() {
+        return 0;
+    }
+    if next == tk_lbracket() {
+        return 0;
+    }
+    if next == tk_dot() {
+        return 0;
+    }
+    if next == tk_colon() {
+        return 0;
+    }
+    let np: i64 = const_decl(toks, buf, tok_lo(toks, p), tok_hi(toks, p));
+    if np < 0 {
+        return 0;
+    }
+    if const_read_init(toks, buf, np) == 0 {
+        return 1;
+    }
+    0
+}
+
+// 1 when token `p` does not start `as f64`: a cast to a float gives no integer to divide by.
+pub fn const_stays_int(toks: Vec, buf: i64, p: i64) -> i64 {
+    if tok_kind(toks, p) != tk_ident() {
+        return 1;
+    }
+    if is_ident_as(buf, tok_lo(toks, p), tok_hi(toks, p)) == 0 {
+        return 1;
+    }
+    const_type_is_int(buf, tok_lo(toks, p + 1), tok_hi(toks, p + 1))
+}
+
+// 1 when the group whose `(` is token `p` is a cast `(x as T)` of an x with the value 0,
+// which is 0 in each integer type.
+pub fn const_cast_zero(toks: Vec, buf: i64, p: i64) -> i64 {
+    if tok_kind(toks, p + 2) != tk_ident() {
+        return 0;
+    }
+    if is_ident_as(buf, tok_lo(toks, p + 2), tok_hi(toks, p + 2)) == 0 {
+        return 0;
+    }
+    if tok_kind(toks, p + 4) != tk_rparen() {
+        return 0;
+    }
+    if tok_kind(toks, p + 1) == tk_lparen() {
+        return 0;
+    }
+    const_zero_at(toks, buf, p + 1)
+}
+
+// 1 when the operand at token `p` surely has the value 0.
+pub fn const_zero_at(toks: Vec, buf: i64, p: i64) -> i64 {
+    let k: i64 = tok_kind(toks, p);
+    if k == tk_minus() {
+        return const_zero_at(toks, buf, p + 1);
+    }
+    if k == tk_lparen() {
+        if const_cast_zero(toks, buf, p) == 1 {
+            return 1;
+        }
+        return const_group_zero(toks, buf, p);
+    }
+    if const_stays_int(toks, buf, p + 1) == 0 {
+        return 0;
+    }
+    if k == tk_ident() {
+        return const_name_zero(toks, buf, p);
+    }
+    if k != tk_int() {
+        return 0;
+    }
+    if parse_int_span(buf, tok_lo(toks, p), tok_hi(toks, p), 0) == 0 {
+        return 1;
+    }
+    0
+}
+
+// Token `p` of an initializer: 1 when it divides by zero, 2 when the rest may not run, else 0.
+pub fn const_div_step(toks: Vec, buf: i64, p: i64) -> i64 {
+    let k: i64 = tok_kind(toks, p);
+    if k == tk_slash() {
+        return const_zero_at(toks, buf, p + 1);
+    }
+    if k == tk_percent() {
+        return const_zero_at(toks, buf, p + 1);
+    }
+    if k == tk_andand() {
+        return 2;
+    }
+    if k == tk_oror() {
+        return 2;
+    }
+    if k == tk_lbrace() {
+        return 2;
+    }
+    0
+}
+
+// The operator in the tokens pos..after of a declaration that divides by zero, or -1.
+pub fn const_div_zero(toks: Vec, buf: i64, pos: i64, after: i64) -> i64 {
+    let mut p: i64 = pos;
+    let mut at: i64 = 0 - 1;
+    while p < after {
+        let step: i64 = const_div_step(toks, buf, p);
+        if step == 1 {
+            at = p;
+        }
+        p = p + 1;
+        if step != 0 {
+            p = after;
+        }
+    }
+    at
+}
+
+// 1 when the declaration in the tokens pos..after divides by zero; the refusal has the place
+// of the operator.
+pub fn const_div_refused(toks: Vec, buf: i64, pos: i64, after: i64) -> i64 {
+    let at: i64 = const_div_zero(toks, buf, pos, after);
+    if at < 0 {
+        return 0;
+    }
+    let _r: i64 = cn_refuse_put(toks, 134, tok_lo(toks, at));
+    1
+}

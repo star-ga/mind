@@ -71,6 +71,8 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   stream where a name is used, and the local names that shadow one.
 - `nb_const_fold.mind`: The value of an `i64` constant whose initializer is an expression,
   and the forms that give no value.
+- `nb_const_zero.mind`: A constant whose value divides by zero: the declaration is refused,
+  also when nothing uses it.
 - `nb_parse_primary.mind`: The recursive core, part 1: prefix and primary expressions and
   the literal forms (array, tuple, struct).
 - `nb_parse_expr.mind`: The recursive core, part 2: calls, postfix forms and the precedence
