@@ -110,6 +110,68 @@ fn a_value_without_a_parameter_name_takes_no_name() {
     refused("push_named", &push("x=5, v=v"), &[], "E1107", "`x`");
 }
 
+/// The names of the arguments are those of the function that the call reaches. Catches: a function
+/// of the program judged by one of std, a call with a module judged by a closure or a function
+/// here, a call in front of a closure judged by the closure, and a function inside a function
+/// judged by one of the file.
+#[test]
+fn a_call_asks_for_the_names_of_the_function_that_it_reaches() {
+    let taken = |a: &str, b: &str| format!("the argument named `{a}` stands where `{b}` is taken");
+    let both = |row: &str, main: &str, files: Files, (right, wrong): (&str, &str), want: &str| {
+        let said = taken("b", "a");
+        gives(
+            &format!("reaches_{row}"),
+            &main.replace("ARGS", right),
+            files,
+            want,
+        );
+        let main = main.replace("ARGS", wrong);
+        refused(
+            &format!("reaches_{row}_swapped"),
+            &main,
+            files,
+            "E1107",
+            &said,
+        );
+    };
+    let ab = ("a=1, b=2", "b=2, a=1");
+    for name in ["string_len", "vec_push", "map_get", "string_push_byte"] {
+        let own = format!("fn {name}(a: i64, b: i64) -> i64 {{ return a * 10 + b; }}\n");
+        let call = main_of(&format!("print({name}(ARGS));"));
+        both(name, &format!("{own}{call}"), &[], ab, "12");
+        let block = format!("module m {{ {} }}\n{call}", own.trim_end());
+        both(&format!("block_{name}"), &block, &[], ab, "12");
+        let inner = main_of(&format!("{} print({name}(ARGS));", own.trim_end()));
+        both(&format!("inner_{name}"), &inner, &[], ab, "12");
+    }
+    let import = "import other;\n";
+    let closure = "let k: i64 = 2; let f = |k; x: i64| -> i64 { x * k };";
+    let beside = format!(
+        "{import}{}",
+        main_of(&format!("{closure} print(f(x=4)); print(other.f(ARGS));"))
+    );
+    both("qualified_closure", &beside, OTHER, ab, "8 12");
+    let x_y = "fn f(x: i64, y: i64) -> i64 { return x * 100 + y; }\n";
+    let beside = format!(
+        "{import}{x_y}{}",
+        main_of("print(other.f(ARGS)); print(f(x=1, y=2));")
+    );
+    both("qualified_function", &beside, OTHER, ab, "12 102");
+    let behind = format!(
+        "{F}{}",
+        main_of(&format!("print(f(ARGS)); {closure} print(f(x=4));"))
+    );
+    both("closure_behind", &behind, &[], ab, "12 8");
+    let other = format!(
+        "fn g() -> i64 {{ {} return f(x=1, y=2); }}\n",
+        x_y.trim_end()
+    );
+    let both_names = format!("{F}{other}{}", main_of("print(f(ARGS)); print(g());"));
+    both("inner_beside", &both_names, &[], ab, "12 102");
+    let local = format!("{F}{}", main_of("let f: i64 = 3; print(f(ARGS) + f - 3);"));
+    both("local_of_the_name", &local, &[], ab, "12");
+}
+
 #[test]
 fn one_list_of_names_declares_a_name_one_time() {
     let rows = [

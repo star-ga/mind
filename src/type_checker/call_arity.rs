@@ -29,6 +29,7 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
     let aliases = LocalTypeAliases::new(&module.items);
     let callees = Callees::of_module(module, &aliases);
     let mut variants = variant_parts::Variants::of(module, src, &aliases, &callees);
+    let named = argument_names::Own::of(module);
     let local = &module.spelling.impl_functions;
     // The type of each receiver, read only where the module calls a method.
     let types = std::cell::OnceCell::new();
@@ -42,7 +43,7 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
             variants.visit(node);
             let (name, arity, args, span) = match node {
                 Node::Call { callee, args, span } => {
-                    argument_names::check((callee, args, *span), src, file, errors);
+                    argument_names::check((callee, args, *span), &named, src, file, errors);
                     (callee, callees.arity(callee, *span), args, span)
                 }
                 Node::MethodCall {

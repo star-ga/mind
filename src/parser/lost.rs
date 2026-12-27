@@ -33,6 +33,8 @@ struct Cx<'a, 'm> {
     src: &'a str,
     names: Names<'m>,
     items: &'m [Node],
+    /// The calls that are written with a module.
+    qualified: &'m [(Span, String)],
     /// The function or the closure around, for the names that it binds.
     around: Option<&'m Node>,
     in_closure: bool,
@@ -176,6 +178,7 @@ pub(super) fn refusals(
             false => Names::default(),
         },
         items: &module.items,
+        qualified: &module.spelling.call_qualifiers,
         around: None,
         in_closure: false,
         unread: BTreeSet::new(),

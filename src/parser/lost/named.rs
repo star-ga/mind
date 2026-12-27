@@ -7,10 +7,11 @@
 //!
 //! Judged here: a function, a closure and a method of the file, and a method that no function of
 //! the file can be. `patterns::construct` has the variants, and the type check has the functions
-//! of other files, whose declarations this parse does not see.
+//! of other files, whose declarations this parse does not see, and the functions inside of
+//! functions, whose places it knows.
 
 use super::{Cx, Literal, Node};
-use crate::ast::Param;
+use crate::ast::{Param, Span};
 use crate::type_checker::nerve_walk::walk;
 
 const CODE: &str = "E1107";
@@ -74,15 +75,17 @@ fn names(params: &[Param]) -> Vec<&str> {
 }
 
 impl<'m> Cx<'_, 'm> {
-    /// A call of `callee`.
-    pub(super) fn named(&mut self, callee: &str, args: &[Node]) {
-        if first_name(self.src, args).is_none() {
+    /// A call of `callee` at `at`. One that is written with a module is a call of that module,
+    /// and never one of a name here.
+    pub(super) fn named(&mut self, callee: &str, args: &[Node], at: Span) {
+        let qualified = |(written, _): &(Span, String)| *written == at;
+        if first_name(self.src, args).is_none() || self.qualified.iter().any(qualified) {
             return;
         }
-        let closures = self.closures(callee);
+        let closures = self.closures(callee, at);
         let lists = match closures.is_empty() {
             false => closures,
-            true if self.binds(callee) => return,
+            true if self.inner_function(callee) => return,
             true => match self.names.fns.get(callee) {
                 Some(&Some(function)) => vec![names(&function.params)],
                 _ => return,
@@ -128,14 +131,35 @@ impl<'m> Cx<'_, 'm> {
         }
     }
 
-    /// The parameters of each closure with this name in the function around.
-    fn closures(&self, name: &str) -> Vec<Vec<&'m str>> {
+    /// Is `name` a function that stands inside of a function of the file?
+    fn inner_function(&self, name: &str) -> bool {
+        let mut found = false;
+        for item in self.items {
+            walk(item, &mut |node: &Node| {
+                if let Node::FnDef(around, _) = node {
+                    for statement in &around.body {
+                        walk(statement, &mut |inner: &Node| {
+                            found |= matches!(inner, Node::FnDef(f, _) if f.name == name);
+                        });
+                    }
+                }
+            });
+        }
+        found
+    }
+
+    /// The parameters of each closure with this name that the function around binds before `at`:
+    /// a call in front of the binding, and one in the body of a closure, reaches no closure.
+    fn closures(&self, name: &str, at: Span) -> Vec<Vec<&'m str>> {
         let mut found = Vec::new();
-        if let Some(around) = self.around {
+        if let Some(around) = self.around.filter(|_| !self.in_closure) {
             walk(around, &mut |node: &'m Node| match node {
                 Node::Let {
-                    name: own, value, ..
-                } if own == name => {
+                    name: own,
+                    value,
+                    span,
+                    ..
+                } if own == name && span.end() <= at.start() => {
                     if let Node::Closure(closure, _) = &**value {
                         found.push(names(&closure.params));
                     }

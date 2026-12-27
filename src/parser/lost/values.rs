@@ -82,7 +82,7 @@ impl<'m> Cx<'_, 'm> {
 
     pub(super) fn values(&mut self, node: &'m Node) {
         match node {
-            Node::Call { callee, args, .. } => self.named(callee, args),
+            Node::Call { callee, args, span } => self.named(callee, args, *span),
             Node::MethodCall {
                 receiver,
                 method,
