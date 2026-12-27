@@ -182,7 +182,7 @@ def _read_textual(
         kind = kind.upper()
         if kind == "INPUT":
             tokens = rest.split()
-            name = tokens[0]
+            name = tokens[0].lstrip("%")
             shape: Tuple[int, ...] = tuple()
             dtype = "f32"
             for kv in tokens[1:]:
@@ -195,8 +195,8 @@ def _read_textual(
             tokens = rest.split()
             op = tokens[0]
             arrow_idx = tokens.index("->")
-            in_names = tokens[1:arrow_idx]
-            output = tokens[arrow_idx + 1]
+            in_names = [t.lstrip("%") for t in tokens[1:arrow_idx]]
+            output = tokens[arrow_idx + 1].lstrip("%")
             shape_list: List[int] = []
             dtype = "f32"
             for kv in tokens[arrow_idx + 2 :]:
@@ -206,7 +206,7 @@ def _read_textual(
                     dtype = kv[len("dtype=") :]
             nodes.append((op, in_names, output, shape_list, dtype))
         elif kind == "OUT":
-            out_name = rest.strip()
+            out_name = rest.strip().lstrip("%")
 
     return nodes, inputs, out_name
 

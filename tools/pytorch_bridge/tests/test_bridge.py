@@ -50,6 +50,44 @@ class IrTests(unittest.TestCase):
         self.assertIn("return c", out)
 
 
+class NameTests(unittest.TestCase):
+    """Every name of a model file goes into the source as one identifier."""
+
+    def _module(self, **over):
+        field = {"module": "m", "input": "a", "dtype": "f32", "op": "c",
+                 "operand": "a", "output": "c", "shape": (1, 16), "label": "c"}
+        field.update(over)
+        m = MindModule(name=field["module"])
+        m.add_input(field["input"], (1, 16), field["dtype"])
+        m.add_op(MindOp(name=field["label"], kind=OpKind.RELU, inputs=(field["operand"],),
+                        output=field["op"], shape=field["shape"]))
+        m.set_output(field["output"])
+        return m
+
+    def test_identifiers_are_emitted(self):
+        self.assertIn("let c: tensor<1x16xf32> = relu(a)", self._module().emit())
+
+    def test_other_text_is_refused_in_every_place(self):
+        for place in ("module", "input", "dtype", "op", "operand", "output"):
+            with self.subTest(place=place), self.assertRaises(ValueError):
+                self._module(**{place: "two words"}).emit()
+
+    def test_a_shape_holds_sizes_only(self):
+        with self.assertRaises(ValueError):
+            self._module(shape=("two words",)).emit()
+
+    def test_a_label_stays_on_its_comment_line(self):
+        self.assertIn("// conv1/weights:0", self._module(label="conv1/weights:0").emit())
+        with self.assertRaises(ValueError):
+            self._module(label="two\nlines").emit()
+
+    def test_value_sigils_of_the_dumps_are_not_part_of_the_name(self):
+        hlo = "%c = f32[16,16] add(%a)\nROOT %d = f32[16,16] add(%c)"
+        out = jax_to_mind(hlo_text=hlo).module.emit()
+        self.assertIn("let d: tensor<16x16xf32> = add(c)", out)
+        self.assertNotIn("%", out)
+
+
 class PytorchBridgeTests(unittest.TestCase):
     def _write_textual(self, body: str) -> Path:
         import tempfile

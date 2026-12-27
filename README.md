@@ -295,7 +295,7 @@ print(result.unsupported)             # ops routed to AI-assist proof pass
 ```
 
 Includes `build_unsat_prompt()` for AI-assisted resolution of UNSAT
-typecheck failures. 11 unit tests under `tools/pytorch_bridge/tests/`.
+typecheck failures. 16 unit tests under `tools/pytorch_bridge/tests/`.
 
 ## GPU backend profile
 
