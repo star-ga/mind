@@ -1,0 +1,389 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The type record of a function (the MIND twin of src/ir/compact/v3/
+// signature_record.rs): the declaration `fn <name>` directly after its FnDef,
+// written when a parameter or the written result has a type other than i64.
+// A type is written in the canonical text of the host, an alias as its target. A
+// text of more than two bytes for each source byte is not covered: the writer
+// then refuses the module. So the texts fit in a string table that is sized from
+// the source.
+//
+// The plan of one function, an i64 block: [0] typed, [1] covered, [2] params,
+// [3] has result, [4] number of types, then (address, length) of each text.
+
+import std.vec;
+import nb_ast;
+import nb_lex_kinds;
+import nb_lex_main;
+import nbt_extern_decl;
+import nb_strtab_index;
+import nb_type_alias;
+import nb_sig_alias;
+import nb_sig_form;
+
+// The index past the `{` that ends the header at `i`; a `//` comment is skipped.
+pub fn sigr_header_end(src: i64, i: i64, hi: i64) -> i64 {
+    let mut p: i64 = i;
+    let mut comment: i64 = 0;
+    let mut end: i64 = hi;
+    let mut stop: i64 = hi;
+    while p < stop {
+        let c: i64 = __mind_load_i8(src + p) & 255;
+        comment = sigr_in_comment(src, p, c, comment);
+        if sigr_opens(c, comment) == 1 {
+            end = p + 1;
+            stop = p;
+        }
+        p = p + 1;
+    }
+    end
+}
+
+// 1 while the byte at `p` is inside of a `//` comment.
+pub fn sigr_in_comment(src: i64, p: i64, c: i64, comment: i64) -> i64 {
+    if c == 10 {
+        return 0;
+    }
+    if c == 47 {
+        if (__mind_load_i8(src + p + 1) & 255) == 47 {
+            return 1;
+        }
+    }
+    comment
+}
+
+pub fn sigr_opens(c: i64, comment: i64) -> i64 {
+    if c == 123 {
+        return 1 - comment;
+    }
+    0
+}
+
+// The bytes of the word src[lo..hi) as one number, the first byte lowest; 0 for a longer text.
+pub fn sigr_pack(src: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo > 7 {
+        return 0;
+    }
+    let mut w: i64 = 0;
+    let mut p: i64 = hi - 1;
+    while p >= lo {
+        w = w * 256 + (__mind_load_i8(src + p) & 255);
+        p = p - 1;
+    }
+    w
+}
+
+// Put one byte at `at`; -1 when `at` is -1 or the buffer is full.
+pub fn sigr_put(out: i64, at: i64, cap: i64, c: i64) -> i64 {
+    if at < 0 {
+        return 0 - 1;
+    }
+    if at >= cap {
+        return 0 - 1;
+    }
+    __mind_store_i8(out + at, c);
+    at + 1
+}
+
+pub fn sigr_copy(out: i64, at: i64, cap: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    let mut w: i64 = at;
+    let mut p: i64 = lo;
+    while p < hi {
+        w = sigr_put(out, w, cap, __mind_load_i8(src + p) & 255);
+        p = p + 1;
+    }
+    w
+}
+
+// One word of a type: `Tensor` as `tensor`, `usize` as `u64`, each other as it is. -1 for a `usize` in a file
+// that gives the name a meaning of its own.
+pub fn sigr_name_word(out: i64, at: i64, cap: i64, src: i64, a: i64, b: i64, aliases: i64) -> i64 {
+    let word: i64 = sigr_pack(src, a, b);
+    if word == 125823003551060 {
+        let v: i64 = sigr_put(out, at, cap, 116);
+        return sigr_copy(out, v, cap, src, a + 1, b);
+    }
+    if word != 435845428085 {
+        return sigr_copy(out, at, cap, src, a, b);
+    }
+    if sigr_own(aliases) == 1 {
+        return 0 - 1;
+    }
+    let x: i64 = sigr_put(out, at, cap, 117);
+    let y: i64 = sigr_put(out, x, cap, 54);
+    sigr_put(out, y, cap, 52)
+}
+
+// The bytes of one token that is no alias, as the host writes them. `a` and `b` are its
+// span in the source, `lo` the start of the type that `t` was cut from.
+pub fn sigr_token(out: i64, at: i64, cap: i64, src: i64, t: Vec, i: i64, lo: i64, aliases: i64) -> i64 {
+    let k: i64 = tok_kind(t, i);
+    let a: i64 = lo + tok_lo(t, i);
+    let b: i64 = lo + tok_hi(t, i);
+    let mut w: i64 = at;
+    if sigr_drop(t, src + lo, i) == 1 {
+        return w;
+    }
+    if k == tk_arrow() {
+        w = sigr_put(out, w, cap, 32);
+    }
+    if k == tk_lbracket() {
+        if sigr_bare(t, src + lo, i) == 1 {
+            w = sigr_put(out, w, cap, 38);
+        }
+    }
+    if k == tk_int() {
+        return sigr_copy(out, w, cap, src, lo + sigr_int_lo(t, src + lo, i), b);
+    }
+    sigr_name_word(out, w, cap, src, a, b, aliases)
+}
+
+// The canonical text of the type src[lo..hi) from `at` of `out`: the tokens joined, with
+// the spaces of the host, rewritten by the rules of nb_sig_form.mind, an alias as its target. Returns the new end, or
+// -1 when the text is longer than `cap` or a form is not covered (nb_sig_form.mind).
+pub fn sigr_render(out: i64, at: i64, cap: i64, src: i64, lo: i64, hi: i64, aliases: i64, depth: i64) -> i64 {
+    if depth > 16 {
+        return 0 - 1;
+    }
+    let base: i64 = src + lo;
+    let toks: Vec = lex(base, hi - lo);
+    if sigr_form(toks, base) == 0 {
+        return 0 - 1;
+    }
+    let n: i64 = tok_count(toks);
+    let mut w: i64 = at;
+    let mut i: i64 = 0;
+    let mut dims: i64 = 0;
+    while i < n {
+        if tok_kind(toks, i) != tk_eof() {
+            let a: i64 = lo + tok_lo(toks, i);
+            let b: i64 = lo + tok_hi(toks, i);
+            let mut row: i64 = 0 - 1;
+            // A text that is full is not expanded further: the work stays within `cap`.
+            if w >= 0 {
+                if sigr_named(toks, base, i, dims) == 1 {
+                    row = sigr_follow(src, a, b, aliases);
+                }
+            }
+            if row >= 0 {
+                // The host keeps the name of an element type that is no name.
+                if sigr_is_dtype(toks, base, i) > sigr_one_name(src, __mind_load_i64(row + 16), __mind_load_i64(row + 24)) {
+                    w = 0 - 1;
+                } else {
+                    w = sigr_render(out, w, cap, src, __mind_load_i64(row + 16), __mind_load_i64(row + 24), aliases, depth + 1);
+                }
+            } else {
+                w = sigr_token(out, w, cap, src, toks, i, lo, aliases);
+                let space: i64 = sigr_space(toks, i, sigr_pack(src, a, b));
+                if space > sigr_drop(toks, base, i) {
+                    w = sigr_put(out, w, cap, 32);
+                }
+            }
+            if sigr_shapeless(toks, base, i) == 1 {
+                let open: i64 = sigr_put(out, w, cap, 91);
+                w = sigr_put(out, open, cap, 93);
+            }
+            dims = sigr_dims(toks, base, i, dims);
+        }
+        i = i + 1;
+    }
+    w
+}
+
+// A text that does not fit: the plan is not covered, the text is empty.
+pub fn sigr_fit(plan: i64, len: i64) -> i64 {
+    if len < 0 {
+        __mind_store_i64(plan + 8, 0);
+        return 0;
+    }
+    len
+}
+
+// Add the text (out, len) to the plan; one other than `i64` makes the function typed.
+pub fn sigr_add(plan: i64, out: i64, len: i64) -> i64 {
+    let n: i64 = __mind_load_i64(plan + 32);
+    __mind_store_i64(plan + 40 + n * 16, out);
+    __mind_store_i64(plan + 48 + n * 16, len);
+    __mind_store_i64(plan + 32, n + 1);
+    if len != 3 {
+        __mind_store_i64(plan, 1);
+        return n;
+    }
+    if sigr_pack(out, 0, 3) != 3421801 {
+        __mind_store_i64(plan, 1)
+    }
+    n
+}
+
+// Put the type src[lo..hi) into the plan as its canonical text. A text of more than
+// two bytes for each source byte (of the alias target) and 128 more, which an alias
+// inside of a type can need, is not covered.
+pub fn sigr_word(plan: i64, src: i64, lo: i64, hi: i64, aliases: i64) -> i64 {
+    let row: i64 = sigr_follow(src, lo, hi, aliases);
+    let a: i64 = sigr_lo(row, lo);
+    let b: i64 = sigr_hi(row, hi);
+    let cap: i64 = (b - a) * 2 + 128;
+    let out: i64 = __mind_alloc(cap + 8);
+    let got: i64 = sigr_render(out, 0, cap, src, a, b, aliases, 0);
+    let len: i64 = sigr_fit(plan, got);
+    sigr_add(plan, out, len)
+}
+
+// The index of the token behind the type that starts at `from`: the first `,`, `{`
+// or end outside of every bracket, at most `end`.
+pub fn sigr_type_end(t: Vec, from: i64, end: i64) -> i64 {
+    let mut i: i64 = from;
+    let mut d: i64 = 0;
+    let mut r: i64 = end;
+    while i < r {
+        let k: i64 = tok_kind(t, i);
+        if d <= 0 {
+            if (k - tk_comma()) * (k - tk_lbrace()) * (k - tk_eof()) == 0 {
+                r = i;
+            }
+        }
+        d = nxd_depth(d, k);
+        i = i + 1;
+    }
+    r
+}
+
+pub fn sigr_plan(src: i64, fn_node: i64, aliases: i64) -> i64 {
+    let lo: i64 = ast_span_lo(fn_node);
+    let end: i64 = sigr_header_end(src, lo, ast_span_hi(fn_node));
+    let base: i64 = src + lo;
+    let toks: Vec = lex(base, end - lo);
+    let plan: i64 = __mind_alloc(56 + tok_count(toks) * 16);
+    __mind_store_i64(plan, 0);
+    __mind_store_i64(plan + 8, 1);
+    __mind_store_i64(plan + 16, 0);
+    __mind_store_i64(plan + 24, 0);
+    __mind_store_i64(plan + 32, 0);
+    if tok_kind(toks, 2) != tk_lparen() {
+        return plan;
+    }
+    let rp: i64 = nxd_close(toks, 2);
+    let mut p: i64 = nxd_param(toks, 3, rp);
+    while p > 0 {
+        let q: i64 = sigr_type_end(toks, p, rp);
+        let _w: i64 = sigr_word(plan, src, lo + tok_lo(toks, p), lo + tok_hi(toks, q - 1), aliases);
+        __mind_store_i64(plan + 16, __mind_load_i64(plan + 16) + 1);
+        p = nxd_param(toks, q, rp);
+    }
+    let r: i64 = nxd_ret(toks, rp);
+    if r > 0 {
+        let q: i64 = sigr_type_end(toks, r, tok_count(toks));
+        let _r: i64 = sigr_word(plan, src, lo + tok_lo(toks, r), lo + tok_hi(toks, q - 1), aliases);
+        __mind_store_i64(plan + 24, 1)
+    }
+    // A type that is not covered counts as typed, so that the module is refused.
+    if __mind_load_i64(plan + 8) == 0 {
+        __mind_store_i64(plan, 1)
+    }
+    plan
+}
+
+// The bytes `fn <name>` of `fn_node` in a buffer of their own.
+pub fn sigr_name(src: i64, fn_node: i64) -> i64 {
+    let leaf: i64 = ast_child0(fn_node);
+    let lo: i64 = ast_span_lo(leaf);
+    let n: i64 = ast_span_hi(leaf) - lo;
+    let b: i64 = __mind_alloc(n + 8);
+    __mind_store_i8(b, 102);
+    __mind_store_i8(b + 1, 110);
+    __mind_store_i8(b + 2, 32);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(b + 3 + i, __mind_load_i8(src + lo + i));
+        i = i + 1;
+    }
+    b
+}
+
+pub fn sigr_name_len(fn_node: i64) -> i64 {
+    let leaf: i64 = ast_child0(fn_node);
+    3 + ast_span_hi(leaf) - ast_span_lo(leaf)
+}
+
+// Intern the strings of the record, in the order of the host's collect pass:
+// the name, each param type, the result type. Returns the number of records.
+// `aliases` < 0: the caller writes no records.
+pub fn sigr_intern(strbuf: i64, offs: i64, ccell: i64, src: i64, fn_node: i64, aliases: i64) -> i64 {
+    if aliases < 0 {
+        return 0;
+    }
+    let plan: i64 = sigr_plan(src, fn_node, aliases);
+    if __mind_load_i64(plan) == 0 {
+        return 0;
+    }
+    let _n: i64 = intern_span(strbuf, offs, ccell, sigr_name(src, fn_node), 0, sigr_name_len(fn_node));
+    let k: i64 = __mind_load_i64(plan + 32);
+    let mut i: i64 = 0;
+    while i < k {
+        let _t: i64 = intern_span(strbuf, offs, ccell, __mind_load_i64(plan + 40 + i * 16), 0, __mind_load_i64(plan + 48 + i * 16));
+        i = i + 1;
+    }
+    1
+}
+
+// The record as values that are written one after the other as uleb: [0] their
+// number (0 for no record), then opcode 0x25, name, param count, each param type,
+// result flag and type, no varargs, no hints, the C convention. A type that is
+// not covered sets `ok_cell` to 0.
+pub fn sigr_record(strbuf: i64, offs: i64, ncount: i64, src: i64, fn_node: i64, aliases: i64, ok_cell: i64) -> i64 {
+    let plan: i64 = sigr_plan(src, fn_node, aliases);
+    let k: i64 = __mind_load_i64(plan + 32);
+    let out: i64 = __mind_alloc(64 + k * 8);
+    __mind_store_i64(out, 0);
+    if __mind_load_i64(plan) == 0 {
+        return out;
+    }
+    let leaf: i64 = ast_child0(fn_node);
+    // Not covered: a type that the renderer refuses, and a record of a name that two
+    // functions have (the host then writes none where their types differ).
+    if __mind_load_i64(plan + 8) * (2 - sigr_twins(aliases, src, ast_span_lo(leaf), ast_span_hi(leaf))) <= 0 {
+        __mind_store_i64(ok_cell, 0);
+        return out;
+    }
+    let params: i64 = __mind_load_i64(plan + 16);
+    let has_ret: i64 = __mind_load_i64(plan + 24);
+    __mind_store_i64(out + 8, 37);
+    __mind_store_i64(out + 16, nbst_find(strbuf, offs, ncount, sigr_name(src, fn_node), 0, sigr_name_len(fn_node), 0));
+    __mind_store_i64(out + 24, params);
+    let mut at: i64 = 4;
+    let mut i: i64 = 0;
+    while i < k {
+        if i == params {
+            __mind_store_i64(out + at * 8, 1);
+            at = at + 1;
+        }
+        __mind_store_i64(out + at * 8, nbst_find(strbuf, offs, ncount, __mind_load_i64(plan + 40 + i * 16), 0, __mind_load_i64(plan + 48 + i * 16), 0));
+        at = at + 1;
+        i = i + 1;
+    }
+    let tail: i64 = 4 - has_ret;
+    let mut z: i64 = 0;
+    while z < tail {
+        __mind_store_i64(out + at * 8, 0);
+        at = at + 1;
+        z = z + 1;
+    }
+    __mind_store_i64(out, at - 1);
+    out
+}
+
+// The number of records of the functions among `items`.
+pub fn sigr_count(src: i64, items_addr: i64, items_len: i64, aliases: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut n: i64 = 0;
+    while i < items_len {
+        let item: i64 = __mind_load_i64(items_addr + i * 8);
+        if ast_kind(item) == ast_fn_def() {
+            n = n + __mind_load_i64(sigr_plan(src, item, aliases));
+        }
+        i = i + 1;
+    }
+    n
+}

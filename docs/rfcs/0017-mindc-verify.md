@@ -340,10 +340,34 @@ Rules:
 
 ### 4.9 The `signatures_without_types` key
 
-A mic@3 body holds the name of each parameter and the value ids of a function. It does
-not hold the declared types of the parameters and of the result, unless a type record
-stands directly after the function: a declaration with the name `fn ` + the name of the
-function. No compiler up to 0.10.6 writes such a record.
+A mic@3 body holds the name of each parameter and the value ids of a function. The
+declared types of the parameters and of the result are in a type record directly after the
+function: a declaration with the name `fn ` + the name of the function. Each type is in
+the form that the compiler writes it (`[T]` as `&[T]`, `usize` as `u64`), an alias as its
+target and an imported type with its module; the element type of a tensor that is an alias
+of no name keeps the alias name. A missing result is not written: the bytes of
+`fn f(a: i64) { a }` and of `fn f(a: i64) -> i64 { a }` are equal.
+
+- A compiler writes the record for each function whose signature has a type other than
+  `i64`, also for a function inside of a function and for an instance of a generic.
+- Where two functions have one name in one scope, neither has a record. The compiler
+  written in MIND refuses such a module when one of the two has a type other than `i64`,
+  and it refuses a signature that it cannot write in the same bytes.
+- No compiler up to 0.10.8 writes such a record, and the body does not say which compiler
+  made it. So this check states no type of a function that has no record.
+- A record that does not stand directly after the function that it names, that has not one
+  type for each parameter, or that holds only `i64` is refused with its name. So is one that
+  is not on each function of that name with as many parameters.
+- Each type text is in the form that a compiler writes, with no other blank and no other
+  spelling: else `the types of \`f\` are no types: \`Vec<u64\``. A name shaped like a scalar
+  that the language does not have (`q64`, `u7`) is refused the same way, unless the file
+  declares a struct of that name. The body lists no other type names, so any other name is
+  read as a name of the program.
+- A record whose types, or whose function names with all the names around them, are larger
+  than the decode budget of the file is refused: `the types of \`f\` unfold to more than the
+  file can mean`.
+- The v0x04 layout has the types in its own signature declarations and has no record. This
+  check does not read those declarations, so it counts each such function.
 
 Both JSON reports print `signatures_without_types`: the number of functions, at any
 depth, that hold a parameter or a result value and no type record. When it is not 0, the
@@ -360,12 +384,9 @@ note: the types of its signatures are not in the file: 2 function(s) hold a para
   `fn main() { print("hi"); }` counts as one function.
 - The types of a function that the file calls but does not hold, such as a std function,
   are not in the file either, and the count does not include it.
-- What follows from it: `fn lt(a: i64, b: i64)` and `fn lt(a: u64, b: u64)` with one
-  body can have one `trace_hash`, although `lt(-1, 1)` differs. The hash binds the
-  bytes, and those bytes do not name the types. To know the types, read the source.
-- A narrow type (`i8`, `i16`, `u8`, `u16`) in a signature leaves a conversion in the
-  body, so its effect is in the bytes. The function still counts: its signature has no
-  record.
+- In a file of a compiler up to 0.10.8, `fn lt(a: i64, b: i64)` and
+  `fn lt(a: u64, b: u64)` with one body can have one `trace_hash`, although `lt(-1, 1)`
+  differs. To know the types of such a file, read the source.
 - The report of an SSA fault (exit 1) has neither the key nor the line.
 - `tests/mic3_unchanged_proofs.rs` compares, for the modules of this repository, the
   MLIR text made from the decoded bytes with the text made from the live module. The

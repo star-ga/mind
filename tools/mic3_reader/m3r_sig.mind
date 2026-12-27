@@ -1,0 +1,371 @@
+// tools/mic3_reader/m3r_sig.mind — the type records of the functions: the declaration
+// `fn <name>` directly after the FnDef of `<name>`, whose tokens are the types of the
+// parameters and of the result. A module without one is read as before.
+//
+//   m3r_sig_check(c)         refuse a record that does not fit (errors 40 .. 48)
+//   m3r_sig_count(c, list)   the type records of one stream
+//
+// The state `s` is [ module | table | slots | length of all keys | first record ]. A
+// scope is [ outer scope | name | length of the key | hash of the key, -1: not known ].
+// The key of a function holds the names around it: `outer inner`. A row of the table is
+// [ next row | scope | record ].
+
+import m3r_mem;
+import m3r_wire;
+import m3r_shape;
+import m3r_text;
+import m3r_sig_type;
+
+// 1 for a declaration whose name starts with `fn `.
+fn m3r_sig_is(c: i64, node: i64) -> i64 {
+    if m3r_op(node) != 37 {
+        return 0;
+    }
+    let p: i64 = m3r_rank_addr(c, m3r_fa(node, 0));
+    if m3r_rank_len(c, m3r_fa(node, 0)) < 3 {
+        return 0;
+    }
+    if m3r_b(p, 0) == 102 && m3r_b(p, 1) == 110 && m3r_b(p, 2) == 32 {
+        return 1;
+    }
+    return 0;
+}
+
+// 1 when `node` is the type record of a function with the name `rank`.
+fn m3r_sig_of(c: i64, node: i64, rank: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    if m3r_sig_is(c, node) == 0 {
+        return 0;
+    }
+    let decl: i64 = m3r_fa(node, 0);
+    if m3r_cmp(m3r_rank_addr(c, decl) + 3, m3r_rank_len(c, decl) - 3, m3r_rank_addr(c, rank), m3r_rank_len(c, rank)) == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+pub fn m3r_sig_count(c: i64, stream: i64) -> i64 {
+    let mut n: i64 = 0;
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        n = n + m3r_sig_is(c, node);
+        node = m3r_next(node);
+    }
+    return n;
+}
+
+// ===== Keys =====
+
+fn m3r_sig_scope(c: i64, outer: i64, rank: i64) -> i64 {
+    let e: i64 = m3r_cells(c, 4);
+    let mut n: i64 = m3r_rank_len(c, rank);
+    if outer != 0 {
+        if m3r_g(outer, 2) > 0 {
+            n = n + 1 + m3r_g(outer, 2);
+        }
+    }
+    m3r_s(e, 0, outer);
+    m3r_s(e, 1, rank);
+    m3r_s(e, 2, n);
+    m3r_s(e, 3, 0 - 1);
+    return e;
+}
+
+fn m3r_sig_step(h: i64, b: i64) -> i64 {
+    return (h * 263 + b + 1) % 2305843009213693;
+}
+
+fn m3r_sig_hash(c: i64, scope: i64) -> i64 {
+    if scope == 0 {
+        return 0;
+    }
+    if m3r_g(scope, 3) >= 0 {
+        return m3r_g(scope, 3);
+    }
+    let mut h: i64 = m3r_sig_hash(c, m3r_g(scope, 0));
+    let p: i64 = m3r_rank_addr(c, m3r_g(scope, 1));
+    let n: i64 = m3r_rank_len(c, m3r_g(scope, 1));
+    if m3r_g(scope, 2) > n {
+        h = m3r_sig_step(h, 32);
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        h = m3r_sig_step(h, m3r_b(p, i));
+        i = i + 1;
+    }
+    return m3r_s(scope, 3, h);
+}
+
+// The byte `back` places before the end of the key: `at` is [ scope | bytes behind it ].
+fn m3r_sig_byte(c: i64, at: i64, back: i64) -> i64 {
+    let mut scope: i64 = m3r_g(at, 0);
+    let mut i: i64 = m3r_rank_len(c, m3r_g(scope, 1)) - 1 - (back - m3r_g(at, 1));
+    if i == 0 - 1 {
+        return 32;
+    }
+    while i < 0 {
+        m3r_s(at, 1, m3r_g(at, 1) + m3r_rank_len(c, m3r_g(scope, 1)) + 1);
+        scope = m3r_s(at, 0, m3r_g(scope, 0));
+        i = m3r_rank_len(c, m3r_g(scope, 1)) - 1 - (back - m3r_g(at, 1));
+        if i == 0 - 1 {
+            return 32;
+        }
+    }
+    return m3r_b(m3r_rank_addr(c, m3r_g(scope, 1)), i);
+}
+
+fn m3r_sig_same(c: i64, a: i64, b: i64) -> i64 {
+    let n: i64 = m3r_g(a, 2);
+    if n != m3r_g(b, 2) || m3r_sig_hash(c, a) != m3r_sig_hash(c, b) {
+        return 0;
+    }
+    let x: i64 = m3r_zeros(4);
+    m3r_s(x, 0, a);
+    m3r_s(x, 2, b);
+    let mut back: i64 = 0;
+    while back < n && m3r_sig_byte(c, x, back) == m3r_sig_byte(c, x + 16, back) {
+        back = back + 1;
+    }
+    __mind_free(x);
+    if back == n {
+        return 1;
+    }
+    return 0;
+}
+
+// ===== The table =====
+
+// The slot of a key. The table is made for the first record, by the size of the input.
+fn m3r_sig_slot(s: i64, scope: i64) -> i64 {
+    let c: i64 = m3r_g(s, 0);
+    if m3r_g(s, 1) == 0 {
+        let mut n: i64 = 64;
+        while n < m3r_g(c, 1) / 32 {
+            n = n * 2;
+        }
+        let t: i64 = m3r_cells(c, n);
+        let mut i: i64 = 0;
+        while i < n {
+            m3r_s(t, i, 0);
+            i = i + 1;
+        }
+        m3r_s(s, 1, t);
+        m3r_s(s, 2, n)
+    }
+    return m3r_g(s, 1) + 8 * (m3r_sig_hash(c, scope) % m3r_g(s, 2));
+}
+
+// The record that the table has for a key, or 0.
+fn m3r_sig_find(s: i64, scope: i64) -> i64 {
+    let mut row: i64 = m3r_g(m3r_sig_slot(s, scope), 0);
+    while row != 0 {
+        if m3r_sig_same(m3r_g(s, 0), m3r_g(row, 1), scope) == 1 {
+            return m3r_g(row, 2);
+        }
+        row = m3r_g(row, 0);
+    }
+    return 0;
+}
+
+fn m3r_sig_put(s: i64, scope: i64, node: i64) -> i64 {
+    let slot: i64 = m3r_sig_slot(s, scope);
+    let row: i64 = m3r_cells(m3r_g(s, 0), 3);
+    m3r_s(row, 0, m3r_g(slot, 0));
+    m3r_s(row, 1, scope);
+    m3r_s(row, 2, node);
+    return m3r_s(slot, 0, row);
+}
+
+// 1 when two records hold the same types.
+fn m3r_sig_equal(a: i64, b: i64) -> i64 {
+    if m3r_fb(a, 1) != m3r_fb(b, 1) || m3r_fa(a, 2) != m3r_fa(b, 2) {
+        return 0;
+    }
+    if m3r_fa(a, 2) == 1 && m3r_fb(a, 2) != m3r_fb(b, 2) {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < m3r_fb(a, 1) {
+        if m3r_g(m3r_fa(a, 1), i) != m3r_g(m3r_fa(b, 1), i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    return 1;
+}
+
+// ===== One record =====
+
+// Charge `n` bytes to the budget of the parse.
+fn m3r_sig_pay(c: i64, n: i64) -> i64 {
+    if m3r_g(c, 6) < n {
+        return 0;
+    }
+    m3r_s(c, 6, m3r_g(c, 6) - n);
+    return 1;
+}
+
+fn m3r_sig_is_i64(c: i64, rank: i64) -> i64 {
+    return m3r_ty_is(m3r_rank_addr(c, rank), m3r_rank_len(c, rank), "i64");
+}
+
+// Read the type text `rank` of the record `name`. 1 when it is a type.
+fn m3r_sig_type_ok(c: i64, name: i64, rank: i64) -> i64 {
+    let answer: i64 = m3r_sig_text(c, rank);
+    if answer == 1 {
+        return m3r_fail(c, 47, name, rank);
+    }
+    if answer == 2 {
+        return m3r_fail(c, 42, name, 0);
+    }
+    return 1;
+}
+
+// The types of the record `node` of a function with `arity` parameters.
+fn m3r_sig_types(c: i64, node: i64, arity: i64) -> i64 {
+    let name: i64 = m3r_fa(node, 0);
+    let n: i64 = m3r_fb(node, 1);
+    let ret: i64 = m3r_fa(node, 2);
+    // No varargs, no hint, the C convention and no binding.
+    if m3r_fa(node, 3) != 0 || m3r_fb(node, 4) != 0 || m3r_fa(node, 5) != 0 || m3r_g(node, 14) != 0 {
+        return m3r_fail(c, 44, name, 0);
+    }
+    if n != arity {
+        return m3r_fail(c, 45, name, (n << 32) | arity);
+    }
+    let mut plain: i64 = 1;
+    if ret == 1 {
+        plain = m3r_sig_is_i64(c, m3r_fb(node, 2));
+    }
+    let mut i: i64 = 0;
+    while i < n && plain == 1 {
+        plain = m3r_sig_is_i64(c, m3r_g(m3r_fa(node, 1), i));
+        i = i + 1;
+    }
+    if plain == 1 {
+        return m3r_fail(c, 46, name, 0);
+    }
+    i = 0;
+    while i < n {
+        if m3r_sig_type_ok(c, name, m3r_g(m3r_fa(node, 1), i)) == 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    if ret == 1 {
+        return m3r_sig_type_ok(c, name, m3r_fb(node, 2));
+    }
+    return 1;
+}
+
+// Put the record `node` of the function `scope` into the table.
+fn m3r_sig_declare(s: i64, node: i64, scope: i64, arity: i64) -> i64 {
+    let c: i64 = m3r_g(s, 0);
+    let name: i64 = m3r_fa(node, 0);
+    let n: i64 = m3r_rank_len(c, name);
+    let mut i: i64 = 3;
+    while i < n && m3r_b(m3r_rank_addr(c, name), i) != 32 {
+        i = i + 1;
+    }
+    // A name of a source is not empty and holds no space, which parts the keys.
+    if n == 3 || i < n {
+        return m3r_fail(c, 41, name, 0);
+    }
+    if m3r_sig_pay(c, m3r_g(scope, 2)) == 0 {
+        return m3r_fail(c, 42, name, 0);
+    }
+    if m3r_sig_types(c, node, arity) == 0 {
+        return 0;
+    }
+    let old: i64 = m3r_sig_find(s, scope);
+    if old != 0 {
+        if m3r_sig_equal(old, node) == 0 {
+            return m3r_fail(c, 43, name, 0);
+        }
+        return 1;
+    }
+    m3r_sig_put(s, scope, node);
+    if m3r_g(s, 4) < 0 {
+        m3r_s(s, 4, name)
+    }
+    return 1;
+}
+
+// ===== The streams =====
+
+// `pass` 0 reads each record of a stream and of the streams in it. `pass` 1 asks each
+// function that has none for its key: the emitter writes a record behind each function
+// that its table knows, so one that the file does not hold is refused.
+fn m3r_sig_walk(s: i64, stream: i64, scope: i64, pass: i64) -> i64 {
+    let c: i64 = m3r_g(s, 0);
+    let mut taken: i64 = 0;
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        if op == 21 {
+            taken = m3r_sig_function(s, node, scope, pass);
+        } else {
+            if pass == 0 && node != taken && m3r_sig_is(c, node) == 1 {
+                m3r_fail(c, 40, m3r_fa(node, 0), 0)
+            }
+            let mut i: i64 = 0;
+            while m3r_kind(c, op, i) != 0 && m3r_err(c) == 0 {
+                if m3r_kind(c, op, i) == 66 {
+                    m3r_sig_walk(s, m3r_fa(node, i), scope, pass)
+                }
+                i = i + 1;
+            }
+        }
+        if m3r_err(c) != 0 {
+            return 0;
+        }
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+// One function, its body first. Returns its record, or 0.
+fn m3r_sig_function(s: i64, node: i64, outer: i64, pass: i64) -> i64 {
+    let c: i64 = m3r_g(s, 0);
+    let arity: i64 = m3r_fb(node, 1);
+    let scope: i64 = m3r_sig_scope(c, outer, m3r_fa(node, 0));
+    m3r_s(s, 3, m3r_g(s, 3) + m3r_g(scope, 2));
+    m3r_sig_walk(s, m3r_fa(node, 4), scope, pass);
+    if m3r_err(c) != 0 {
+        return 0;
+    }
+    let next: i64 = m3r_next(node);
+    if m3r_sig_of(c, next, m3r_fa(node, 0)) == 1 {
+        if pass == 0 {
+            m3r_sig_declare(s, next, scope, arity)
+        }
+        return next;
+    }
+    if pass == 1 {
+        let known: i64 = m3r_sig_find(s, scope);
+        if known != 0 {
+            if m3r_fb(known, 1) == arity {
+                m3r_fail(c, 48, m3r_fa(node, 0), 0)
+            }
+        }
+    }
+    return 0;
+}
+
+pub fn m3r_sig_check(c: i64) -> i64 {
+    let s: i64 = m3r_zeros(5);
+    m3r_s(s, 0, c);
+    m3r_s(s, 4, 0 - 1);
+    m3r_sig_walk(s, m3r_g(c, 20), 0, 0);
+    let first: i64 = m3r_g(s, 4);
+    if m3r_err(c) == 0 && first >= 0 {
+        if m3r_sig_pay(c, m3r_g(s, 3)) == 0 {
+            m3r_fail(c, 42, first, 0)
+        } else {
+            m3r_sig_walk(s, m3r_g(c, 20), 0, 1)
+        }
+    }
+    return __mind_free(s);
+}

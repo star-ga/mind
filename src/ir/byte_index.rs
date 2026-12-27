@@ -6,8 +6,8 @@
 //!
 //! The IR reads and writes such a buffer through a bare address, `base + index`,
 //! and no instruction names N. Lowering puts one row for each access here and the
-//! MLIR step emits the check from it. The table is no part of the IR bytes, like
-//! `fn_signatures`: a decoded module has none, and is never lowered to MLIR.
+//! MLIR step emits the check from it. The table is no part of the IR bytes:
+//! a decoded module has none, and is never lowered to MLIR.
 
 use std::collections::BTreeMap;
 

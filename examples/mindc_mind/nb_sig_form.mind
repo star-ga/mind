@@ -1,0 +1,371 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The forms of a type that the writer of the type records can write as the host does.
+// The renderer (nb_sig_record.mind) joins the source tokens, the host writes the parsed
+// type. Where the two differ the renderer rewrites the tokens by the rules here; a form
+// that no rule covers refuses the module, so no other bytes come out.
+//
+// Each function reads the tokens `t` of one type and the address `src` of the text that
+// they were cut from.
+
+import std.vec;
+import nb_lex_kinds;
+import nb_lex_main;
+import nbt_extern_decl;
+import nb_sig_alias;
+
+// 1 when the `[` at `i` follows a name: the dims of a tensor, the layout of a sparse
+// tensor or the size of `Name[N]`. No word inside of it is a type.
+pub fn sigr_suffix(t: Vec, src: i64, i: i64) -> i64 {
+    if i == 0 {
+        return 0;
+    }
+    // `Tensor<f32, [2]>`: the shape stands behind a `,`.
+    if tok_kind(t, i - 1) == tk_comma() {
+        return sigr_is_dtype(t, src, i - 2);
+    }
+    if tok_kind(t, i - 1) != tk_ident() {
+        return 0;
+    }
+    let w: i64 = sigr_at_word(t, src, i - 1);
+    // `mut` and `const` are no names.
+    if w == 7632237 {
+        return 0;
+    }
+    if w == 500152823651 {
+        return 0;
+    }
+    1
+}
+
+// The number of open brackets of a name behind the token at `i`, `dims` before it.
+pub fn sigr_dims(t: Vec, src: i64, i: i64, dims: i64) -> i64 {
+    let k: i64 = tok_kind(t, i);
+    if k == tk_lbracket() {
+        return dims + sigr_suffix(t, src, i);
+    }
+    if k == tk_rbracket() {
+        if dims > 0 {
+            return dims - 1;
+        }
+    }
+    dims
+}
+
+// 1 when the word at `i` can name an alias: the element type of a tensor, or a word that
+// stands outside of the brackets of a name and opens no `<` and no `[` of its own.
+pub fn sigr_named(t: Vec, src: i64, i: i64, dims: i64) -> i64 {
+    if i >= 2 {
+        if tok_kind(t, i - 1) == tk_lt() {
+            // `tensor`
+            if sigr_at_word(t, src, i - 2) == 125823003551092 {
+                return 1;
+            }
+        }
+    }
+    if dims > 0 {
+        return 0;
+    }
+    if tok_kind(t, i + 1) == tk_lt() {
+        return 0;
+    }
+    if tok_kind(t, i + 1) == tk_lbracket() {
+        return 0;
+    }
+    1
+}
+
+// 1 when the `[` at `i` opens a slice that has no `&` of its own (`[T]`): the host
+// writes `&[T]` for it.
+pub fn sigr_bare(t: Vec, src: i64, i: i64) -> i64 {
+    if sigr_suffix(t, src, i) == 1 {
+        return 0;
+    }
+    if i > 0 {
+        let k: i64 = tok_kind(t, i - 1);
+        if k == tk_amp() {
+            return 0;
+        }
+        if k == tk_andand() {
+            return 0;
+        }
+    }
+    if i > 1 {
+        if tok_kind(t, i - 2) == tk_amp() {
+            // `& mut [T]`
+            if sigr_at_word(t, src, i - 1) == 7632237 {
+                return 0;
+            }
+        }
+    }
+    let close: i64 = nxd_close(t, i);
+    let mut d: i64 = 0;
+    let mut p: i64 = i;
+    let mut bare: i64 = 1;
+    while p < close {
+        d = nxd_depth(d, tok_kind(t, p));
+        if d == 1 {
+            if tok_kind(t, p) == tk_semi() {
+                bare = 0;
+            }
+        }
+        p = p + 1;
+    }
+    bare
+}
+
+// The space behind the token at `i`: 1 behind `,` `;` `mut` `const` `diff` and `->`, none
+// in front of a `)`.
+pub fn sigr_space(t: Vec, i: i64, word: i64) -> i64 {
+    // `(T,)` has no space before its `)`.
+    if tok_kind(t, i + 1) == tk_rparen() {
+        return 0;
+    }
+    let k: i64 = tok_kind(t, i);
+    if (k - tk_comma()) * (k - tk_semi()) * (k - tk_arrow()) == 0 {
+        return 1;
+    }
+    if word == 7632237 {
+        return 1;
+    }
+    if word == 500152823651 {
+        return 1;
+    }
+    if word == 1717987684 {
+        return 1;
+    }
+    0
+}
+
+// The first byte of the number at `i` that the host writes: `007` is 7.
+pub fn sigr_int_lo(t: Vec, src: i64, i: i64) -> i64 {
+    let mut a: i64 = tok_lo(t, i);
+    let last: i64 = tok_hi(t, i) - 1;
+    let mut more: i64 = 1;
+    while more == 1 {
+        more = 0;
+        if a < last {
+            if (__mind_load_i8(src + a) & 255) == 48 {
+                a = a + 1;
+                more = 1;
+            }
+        }
+    }
+    a
+}
+
+// 1 when the word at `i` is the element type of a tensor: `tensor<f32`, `Tensor<f32`.
+pub fn sigr_is_dtype(t: Vec, src: i64, i: i64) -> i64 {
+    if i < 2 {
+        return 0;
+    }
+    if tok_kind(t, i - 1) != tk_lt() {
+        return 0;
+    }
+    let w: i64 = sigr_at_word(t, src, i - 2);
+    // `tensor`, `Tensor`
+    if w == 125823003551092 {
+        return 1;
+    }
+    if w == 125823003551060 {
+        return 1;
+    }
+    0
+}
+
+// 1 when src[lo..hi) is one word.
+pub fn sigr_one_name(src: i64, lo: i64, hi: i64) -> i64 {
+    let mut p: i64 = lo;
+    let mut one: i64 = 1;
+    while p < hi {
+        let c: i64 = __mind_load_i8(src + p) & 255;
+        if c == 32 {
+            one = 0;
+        }
+        if c == 91 {
+            one = 0;
+        }
+        if c == 40 {
+            one = 0;
+        }
+        if c == 60 {
+            one = 0;
+        }
+        if c == 38 {
+            one = 0;
+        }
+        if c == 42 {
+            one = 0;
+        }
+        p = p + 1;
+    }
+    one
+}
+
+// 1 for a `,` that the host does not write: the last one in front of `>`, `>>` or `]`,
+// and the one between the element type and the shape of `Tensor<f32, [2]>`.
+pub fn sigr_drop(t: Vec, src: i64, i: i64) -> i64 {
+    if tok_kind(t, i) != tk_comma() {
+        return 0;
+    }
+    let k: i64 = tok_kind(t, i + 1);
+    if k == tk_gt() {
+        return 1;
+    }
+    if k == tk_shr() {
+        return 1;
+    }
+    if k == tk_rbracket() {
+        return 1;
+    }
+    if k == tk_lbracket() {
+        return sigr_is_dtype(t, src, i - 1);
+    }
+    0
+}
+
+// 1 when the element type at `i` has no shape behind it: the host writes `[]`.
+pub fn sigr_shapeless(t: Vec, src: i64, i: i64) -> i64 {
+    if sigr_is_dtype(t, src, i) == 0 {
+        return 0;
+    }
+    let k: i64 = tok_kind(t, i + 1);
+    if k == tk_gt() {
+        return 1;
+    }
+    if k == tk_shr() {
+        return 1;
+    }
+    0
+}
+
+// 0 for the `(` of `(T)`, which the host writes as `T`, and of `(A, B,)`: only the
+// tuple of one keeps its last `,`.
+pub fn sigr_paren_ok(t: Vec, i: i64) -> i64 {
+    let close: i64 = nxd_close(t, i);
+    if close <= i + 1 {
+        return 1;
+    }
+    let mut d: i64 = 0;
+    let mut p: i64 = i;
+    let mut commas: i64 = 0;
+    while p < close {
+        d = nxd_depth(d, tok_kind(t, p));
+        if d == 1 {
+            if tok_kind(t, p) == tk_comma() {
+                commas = commas + 1;
+            }
+        }
+        p = p + 1;
+    }
+    if commas == 0 {
+        return 0;
+    }
+    if tok_kind(t, close - 1) == tk_comma() {
+        if commas > 1 {
+            return 0;
+        }
+    }
+    1
+}
+
+// 1 when the element type of a tensor at `p` is covered: a name that is written small,
+// then its dims, or nothing, or the `, [` of the `Tensor` form.
+pub fn sigr_dtype_ok(t: Vec, src: i64, p: i64) -> i64 {
+    if tok_kind(t, p) != tk_ident() {
+        return 0;
+    }
+    let w: i64 = sigr_at_word(t, src, p);
+    // `sparse`: not covered.
+    if w == 111546514632819 {
+        return 0;
+    }
+    if sigr_upper_dtype(w) == 1 {
+        return 0;
+    }
+    if tok_kind(t, p + 1) == tk_lbracket() {
+        return 1;
+    }
+    if sigr_shapeless(t, src, p) == 1 {
+        return 1;
+    }
+    sigr_drop(t, src, p + 1)
+}
+
+// 1 for `BF16`, `F16`, `F32`, `F64`, `I32`, `I64` and `Q16`: the host writes them small.
+pub fn sigr_upper_dtype(w: i64) -> i64 {
+    if w == 909198914 {
+        return 1;
+    }
+    if w == 3551558 {
+        return 1;
+    }
+    if w == 3289926 {
+        return 1;
+    }
+    if w == 3421766 {
+        return 1;
+    }
+    if w == 3289929 {
+        return 1;
+    }
+    if w == 3421769 {
+        return 1;
+    }
+    if w == 3551569 {
+        return 1;
+    }
+    0
+}
+
+// 0 for the legacy `Tensor[..]`, and for a tensor whose element type is not covered.
+pub fn sigr_word_ok(t: Vec, src: i64, i: i64) -> i64 {
+    let w: i64 = sigr_at_word(t, src, i);
+    if w == 125823003551060 {
+        if tok_kind(t, i + 1) != tk_lt() {
+            return 0;
+        }
+        return sigr_dtype_ok(t, src, i + 2);
+    }
+    if w == 125823003551092 {
+        if tok_kind(t, i + 1) == tk_lt() {
+            return sigr_dtype_ok(t, src, i + 2);
+        }
+    }
+    1
+}
+
+// 0 when the token at `i` belongs to a form that is not covered: a function pointer type,
+// and a dotted name, which the host of a project writes as the type of its module.
+pub fn sigr_form_at(t: Vec, src: i64, i: i64) -> i64 {
+    let k: i64 = tok_kind(t, i);
+    if k == tk_kw_fn() {
+        return 0;
+    }
+    if k == tk_dot() {
+        return 0;
+    }
+    if k == tk_lparen() {
+        return sigr_paren_ok(t, i);
+    }
+    if k == tk_ident() {
+        return sigr_word_ok(t, src, i);
+    }
+    1
+}
+
+// 1 when each token of the type is covered.
+pub fn sigr_form(t: Vec, src: i64) -> i64 {
+    let n: i64 = tok_count(t);
+    let mut i: i64 = 0;
+    let mut ok: i64 = 1;
+    while i < n {
+        if sigr_form_at(t, src, i) == 0 {
+            ok = 0;
+        }
+        i = i + 1;
+    }
+    ok
+}

@@ -14,11 +14,12 @@ import nb_lex_kinds;
 import nb_lex_words;
 import nb_parse_words;
 import nb_parse_skip;
+import nb_sig_alias;
 
 // A growing table (nb_table.mind). Row: [0..1] name span, [2..3] target span,
 // [4] state, [5] width code. A count of -1 marks a table that refuses the module.
 pub fn alias_alloc() -> i64 {
-    nbtb_new(6, 256, 2)
+    nbtb_new(6, 256, 3)
 }
 // The first extra word of the handle: the struct table of the module when the pass over the
 // functions serves the native emitter (nb_value_width.mind), 0 when it serves the note.
@@ -210,6 +211,8 @@ pub fn alias_collect_step(toks: Vec, src: i64, pos: i64, depth: i64, tab: i64) -
                     }
                 }
             }
+            // A target of more than one word, for the type records only.
+            let _c: i64 = sigr_note(toks, src, pos, tab);
         }
         if is_module_kw(src, lo, hi) == 1 {
             if tok_kind(toks, pos + 2) == tk_lbrace() {
@@ -266,7 +269,9 @@ pub fn alias_collect_scan(toks: Vec, src: i64, pos: i64, transparent: i64, tab: 
 }
 
 pub fn alias_build_from_tokens(toks: Vec, src: i64) -> i64 {
-    alias_collect_scan(toks, src, 0, 0, alias_alloc())
+    let tab: i64 = alias_collect_scan(toks, src, 0, 0, alias_alloc());
+    let _o: i64 = sigr_note_file(toks, src, tab);
+    tab
 }
 
 // State 1 marks a row that is being resolved, so a chain visits each row one time and

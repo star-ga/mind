@@ -1080,8 +1080,7 @@ pub fn parse_mic3_prefix(data: &[u8]) -> Result<ParsedMic3Prefix, Mic3Error> {
         // Imported-extern names are lowering-only. mic@3 does not carry them: unknown, not empty.
         #[cfg(feature = "std-surface")]
         imported_extern_names: None,
-        // The other lowering-only side-tables (signatures, struct field types, the accesses
-        // to `bytes[N]` buffers) are never serialised either: a parsed module has them empty.
+        // Other side-tables are not serialised. The records fill the signatures, below.
         ..IRModule::new()
     };
 
@@ -1136,6 +1135,7 @@ pub fn parse_mic3_prefix(data: &[u8]) -> Result<ParsedMic3Prefix, Mic3Error> {
         }
     }
 
+    super::signature_record::take(&mut module, charge_decode)?; // It reads the structs.
     // Reconcile `next_id` with the ids in the decoded top-level stream (the
     // `instruction_id_bound` fold `next_sequential_id` uses): an understated wire
     // value would size the dense tables of `canonicalize_module` too small and
