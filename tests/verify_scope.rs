@@ -673,7 +673,6 @@ fn verify_says_which_signatures_have_no_types_in_the_file() {
     let art = unattested(&dir, "types_plain", SELF_CONTAINED);
     let module = parse_mic3_envelope(&std::fs::read(art).expect("read")).expect("decode");
     checked_types(&dir, "types_none", &module, 2);
-    // A record counts for its own function only; a misplaced one is refused (below).
     let with = |records: &[(&str, &str)]| {
         let mut m = module.clone();
         for (function, record) in records {

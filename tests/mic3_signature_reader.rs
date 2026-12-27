@@ -6,6 +6,8 @@
 
 #![cfg(feature = "std-surface")]
 
+mod common;
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
@@ -345,8 +347,7 @@ fn a_record_that_unfolds_past_the_file_is_refused() {
 #[test]
 fn verify_names_the_function_of_a_refused_record() {
     let _alone = alone();
-    let dir = std::env::temp_dir().join(format!("mic3_reader_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("scratch");
+    let dir = common::scratch_dir("mic3_signature_reader");
     let path = dir.join("damaged.mic3");
     std::fs::write(&path, one_parameter("Vec<u64")).expect("write");
     let said = "the types of `f` are no types: `Vec<u64`";
@@ -362,4 +363,25 @@ fn verify_names_the_function_of_a_refused_record() {
         assert!(shown.contains(said), "json {json}: {shown}");
     }
     std::fs::remove_dir_all(&dir).expect("remove scratch");
+}
+
+#[test]
+fn a_record_holds_types_only_and_one_list_of_them() {
+    let _alone = alone();
+    let mut varargs = record("f", vec!["u64".to_string()], None);
+    if let Instr::ExternFnDecl { is_varargs, .. } = &mut varargs {
+        *is_varargs = true;
+    }
+    let typed = |ty: &str| record("f", vec![ty.to_string()], None);
+    let one = || function("f", 1, vec![]);
+    for (instrs, said) in [
+        (vec![one(), varargs], "holds more than types"),
+        (
+            vec![one(), typed("u64"), one(), typed("f64")],
+            "has two different type lists",
+        ),
+    ] {
+        let error = parse_mic3(&file(instrs)).expect_err(said);
+        assert!(error.message.contains(said), "{}", error.message);
+    }
 }

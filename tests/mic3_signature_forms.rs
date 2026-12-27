@@ -6,6 +6,8 @@
 
 #![cfg(feature = "std-surface")]
 
+mod common;
+
 use libmind::ast::{SparseLayout, TypeAnn};
 use libmind::ir::compact::{emit_mic3, parse_mic3};
 use libmind::ir::{IRModule, Instr, ValueId};
@@ -148,8 +150,7 @@ fn each_type_that_is_written_is_read_as_the_same_type() {
 #[cfg(feature = "mlir-build")]
 #[test]
 fn verify_takes_a_file_with_a_sparse_tensor_of_each_element() {
-    let dir = std::env::temp_dir().join(format!("mic3_forms_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("scratch");
+    let dir = common::scratch_dir("mic3_signature_forms");
     let mindc = |args: &[&std::ffi::OsStr]| {
         let mut run = std::process::Command::new(env!("CARGO_BIN_EXE_mindc"));
         let out = run.args(args).output().expect("run mindc");
