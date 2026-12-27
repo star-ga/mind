@@ -270,7 +270,7 @@ impl Stores<'_> {
     }
 
     /// Report a map or a set in a place of a map or a set with other parts, or a map with float
-    /// values in a place of the record `Map`, whose functions read words.
+    /// values in a place of the record `Map` or of `map` alone, whose reads give words.
     pub(super) fn other_map(&mut self, node: &Node, found: &Ty, want: Want) -> bool {
         if self.other_read(node, found, want) {
             return true;
@@ -285,7 +285,8 @@ impl Stores<'_> {
             TypeAnn::Ref { target, .. } => target,
             place => place,
         };
-        let words = matches!(place, TypeAnn::Named(name) if name.rsplit('.').next() == Some("Map"));
+        let words = matches!(place, TypeAnn::Named(name)
+            if matches!(name.rsplit('.').next(), Some("Map" | "map")));
         let float = kind == "map" && is_float(&parts[1]);
         let differs = keyed(place).is_some() && self.other_class(place, found);
         if !(differs || words && float) {

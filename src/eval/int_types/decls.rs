@@ -421,7 +421,7 @@ impl Schemas {
     }
 
     /// Is `path` a variant of an enum of the module, or of the project without a built-in name?
-    fn declares(&self, path: &str) -> bool {
+    pub(super) fn declares(&self, path: &str) -> bool {
         let built_in = path.starts_with("Result::") || path.starts_with("Option::");
         self.payloads.contains_key(path) || (!built_in && self.payload(path).is_some())
     }

@@ -50,7 +50,11 @@ impl Typer<'_> {
         let Ty::Is(of) = owner else {
             return None;
         };
-        let (kind, types) = keyed(of)?;
+        // `map` alone, with no type of that name in the program, is a map of words.
+        let word = generic("map", vec![TypeAnn::ScalarI64, TypeAnn::ScalarI64]).ann();
+        let bare =
+            matches!(of, TypeAnn::Named(name) if name == "map" && !self.decls.declares(name));
+        let (kind, types) = keyed(if bare { &word } else { of })?;
         let found = map_methods::method(kind, method)?;
         if found.added && map_methods::is_own(kind, method, args.len()) {
             return None;
