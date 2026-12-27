@@ -14,7 +14,7 @@
 // then-branch unconditionally), so every guarded function would return its input
 // and an interpreted check would pass vacuously. The native backend evaluates the
 // f64 branches correctly, so the gate is build-and-run: exit code 0 == every KAT
-// passed, and stdout is the number of passed checks (44).
+// passed, and stdout is the number of passed checks (48).
 
 import std.detmath;
 
@@ -86,6 +86,31 @@ fn is_neg_inf(x: f64) -> i64 {
         return 1;
     }
     return 0;
+}
+
+// 1 when the bits of got are at most `ulps` f64 steps from the bits want: the
+// correctly rounded value, computed with 80 decimal digits. Both arguments of a
+// check have the same sign.
+fn chk_bits(got: f64, want: i64, ulps: i64) -> i64 {
+    let mut d: i64 = __mind_f64_to_bits(got) - want;
+    if d < 0 {
+        d = 0 - d;
+    }
+    if d <= ulps {
+        return 1;
+    }
+    return 0;
+}
+
+// exp over its whole range, within the stated 1 ulp. The number of checks that
+// passed, of 4. The last one is exact and needs the term 1/14! of the series.
+fn kat_exp_bits() -> i64 {
+    let mut ok: i64 = 0;
+    ok = ok + chk_bits(exp(100.0), 5256625774849891317, 1);
+    ok = ok + chk_bits(exp(700.0), 9155136748776909966, 1);
+    ok = ok + chk_bits(exp(707.0), 9200763308350998110, 1);
+    ok = ok + chk_bits(exp(0.346), 4609044218666567887, 0);
+    return ok;
 }
 
 // A NaN for edge tests, synthesised only here (never in the shipped surface):
@@ -204,6 +229,10 @@ pub fn main() -> i64 {
     fails = fails + chk_ulp(det_sqrt(2.0), 1.415213562373095, 2.0);
     ran = ran + 1;
     fails = fails + chk_ulp(sin(0.5235987755982988), 0.51, 4.0);
+
+    // --- exp: the last bits ---
+    ran = ran + 4;
+    fails = fails + (4 - kat_exp_bits());
 
     print(ran - fails);
     return fails;
