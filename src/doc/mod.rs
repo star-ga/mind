@@ -596,8 +596,8 @@ fn render_index_html(docs: &[FileDoc], out_dir: &Path, base_dir: &Path) -> Resul
 
     for fd in docs {
         let stem = file_rel_stem(&fd.path, base_dir);
-        let display = stem.replace('/', "::");
-        let href = format!("{stem}.html");
+        let display = html_escape(&stem.replace('/', "::"));
+        let href = html::page_href(&stem);
         let count = fd.items.len();
         body.push_str(&format!(
             "<tr><td><a href=\"{href}\">{display}</a></td><td>{count}</td></tr>\n",
@@ -612,8 +612,8 @@ fn render_index_html(docs: &[FileDoc], out_dir: &Path, base_dir: &Path) -> Resul
             continue;
         }
         let stem = file_rel_stem(&fd.path, base_dir);
-        let display = stem.replace('/', "::");
-        let href_base = format!("{stem}.html");
+        let display = html_escape(&stem.replace('/', "::"));
+        let href_base = html::page_href(&stem);
         body.push_str(&format!(
             "<h2 class=\"mod-section\"><a href=\"{href_base}\">{display}</a></h2>\n<ul class=\"item-list\">\n"
         ));

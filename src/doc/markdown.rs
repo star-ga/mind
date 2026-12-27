@@ -19,7 +19,7 @@
 //! - Inline `code` (single backtick)
 //! - **Bold** (`**text**` or `__text__`)
 //! - *Italic* (`*text*` or `_text_`)
-//! - `[link text](url)` hyperlinks
+//! - `[link text](url)` hyperlinks (http, https, mailto, `#…` and relative targets)
 //! - Unordered lists (`- item` or `* item`)
 //!
 //! No external crate dependencies.
@@ -42,7 +42,7 @@ pub fn render_markdown(markdown: &str) -> String {
             let lang = line.trim_start().get(fence_len..).unwrap_or("").trim();
             out.push_str("<pre><code");
             if !lang.is_empty() {
-                out.push_str(&format!(" class=\"language-{lang}\""));
+                out.push_str(&format!(" class=\"language-{}\"", html_escape(lang)));
             }
             out.push('>');
             i += 1;
@@ -247,8 +247,20 @@ fn find_single_delim(chars: &[char], start: usize, delim: char) -> Option<usize>
     None
 }
 
+/// Whether a page may link to `url`: http, https, mailto, or a target with no scheme (a
+/// relative path or `#…`). A browser drops blanks and control characters from a scheme, so
+/// any text before a `:` counts as one unless a `/`, `?` or `#` comes first.
+fn link_target_allowed(url: &str) -> bool {
+    let end = url.find([':', '/', '?', '#']).unwrap_or(url.len());
+    !url[end..].starts_with(':')
+        || ["http", "https", "mailto"]
+            .iter()
+            .any(|scheme| url[..end].eq_ignore_ascii_case(scheme))
+}
+
 /// Attempt to parse `[text](url)` starting at `i`.
-/// Returns `(html_fragment, chars_consumed)` or `None`.
+/// Returns `(html_fragment, chars_consumed)`, or `None` (the text stays plain) for no link
+/// and for a target that [`link_target_allowed`] does not take.
 fn try_parse_link(chars: &[char], i: usize) -> Option<(String, usize)> {
     // Find closing `]`
     let close_bracket = chars[i + 1..].iter().position(|&c| c == ']')?;
@@ -263,6 +275,10 @@ fn try_parse_link(chars: &[char], i: usize) -> Option<(String, usize)> {
 
     let text: String = chars[i + 1..text_end].iter().collect();
     let url: String = chars[text_end + 2..url_end].iter().collect();
+
+    if !link_target_allowed(&url) {
+        return None;
+    }
 
     let consumed = url_end - i + 1;
     let html = format!(
@@ -322,6 +338,42 @@ mod tests {
         assert!(html.contains("<ul>"), "got: {html}");
         assert!(html.contains("<li>first</li>"), "got: {html}");
         assert!(html.contains("<li>second</li>"), "got: {html}");
+    }
+
+    /// A target with another scheme stays plain text, also with a blank or a control
+    /// character in the scheme; the listed schemes and relative targets are links.
+    #[test]
+    fn only_the_listed_link_targets_become_links() {
+        for url in [
+            "https://a.b/c:d",
+            "HTTP://a.b",
+            "mailto:a@b.c",
+            "#top",
+            "../x.html#a:b",
+            "x.html",
+        ] {
+            let html = render_markdown(&format!("[t]({url})"));
+            assert!(html.contains(&format!("<a href=\"{url}\">t</a>")), "{html}");
+        }
+        for url in [
+            "other:x",
+            "Other:x",
+            " other:x",
+            "ot\ther:x",
+            "data:x",
+            ":x",
+        ] {
+            let html = render_markdown(&format!("[t]({url})"));
+            assert!(!html.contains("<a "), "{url:?}: {html}");
+            assert!(html.contains(&format!("[t]({url})")), "{url:?}: {html}");
+        }
+    }
+
+    #[test]
+    fn the_language_word_of_a_fence_is_escaped() {
+        let html = render_markdown("```a\"><i>\nx\n```");
+        assert!(html.contains("language-a&quot;&gt;&lt;i&gt;\""), "{html}");
+        assert!(!html.contains("<i>"), "{html}");
     }
 
     #[test]
