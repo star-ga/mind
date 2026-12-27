@@ -196,6 +196,14 @@ impl Stores<'_> {
         if self.errs.len() > reported {
             return;
         }
+        // A text that `insert` or `add` puts where a number is declared has the rule of each
+        // collection: a warning, and a refusal where a next line reads it as a text.
+        let number = self.class(place) == Some(Class::Number);
+        let text =
+            matches!(&found, Ty::Is(ty) | Ty::Free(ty) if self.class(ty) == Some(Class::Text));
+        if number && text && matches!(method, "insert" | "add") {
+            return;
+        }
         let empty = matches!(arg, Node::MapLit { entries, .. } if entries.is_empty());
         let unknown = part == Part::Set && found == Ty::Unknown;
         let to = render_type(place);
