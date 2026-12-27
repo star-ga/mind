@@ -2,6 +2,30 @@
 import std.string;
 import std.json;
 
+extern "C" {
+    unsafe fn mmap(addr: i64, length: i64, prot: i32, flags: i32, fd: i32, offset: i64) -> i64;
+    unsafe fn mprotect(addr: i64, length: i64, prot: i32) -> i32;
+}
+
+// json.string of `n` bytes that end at a page with no page behind it: the copy
+// reads nothing behind the text.
+fn at_page_end(n: i64) -> i64 {
+    let none: i64 = 0 - 1;
+    let base: i64 = mmap(0, 8192, 3, 34, none as i32, 0);
+    let _ = mprotect(base + 4096, 4096, 0);
+    let p: i64 = base + 4096 - n;
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(p + i, 97 + i);
+        i = i + 1;
+    }
+    let s: String = String { addr: p, len: n, cap: 0 };
+    let v: Value = json.string(s);
+    print(json.jv_s_len(v.h));
+    print(__mind_load_i8(json.jv_s_addr(v.h) + n - 1));
+    0
+}
+
 fn main() -> i64 {
     let mut bad: String = "";
     bad = string_push_byte(bad, 255);
@@ -15,5 +39,7 @@ fn main() -> i64 {
     } else {
         print(1);
     }
+    let _ = at_page_end(7);
+    let _ = at_page_end(15);
     return 0;
 }

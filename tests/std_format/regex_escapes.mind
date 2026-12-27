@@ -131,6 +131,7 @@ fn main() -> i64 {
     bad = bad + probe(907, "[[=a]", "=", 1);
     bad = bad + probe(908, "[[.].]", "a", 2);
     bad = bad + probe(909, "[[.space.]]", "a", 2);
+    bad = bad + probe(910, "[[:a:b]", "b", 1);
     print(opposite("\\d", "\\D"));
     print(opposite("[\\d]", "[\\D]"));
     print(opposite("\\d", "[\\D]"));
