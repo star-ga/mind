@@ -83,9 +83,19 @@ impl Decls {
         (declared, fact): (&Fact, &Fact),
         span: Span,
     ) {
-        let holds = matches!(declared.num(), Num::Is(name) if !name.starts_with('f'));
-        if held(fact).is_some() && (holds || self.loads()) {
-            self.report(refused(RefusedKind::ReadAs(is_text(fact)), span, found.0));
+        let words = found.0.as_str();
+        let float = matches!(declared.num(), Num::Float)
+            || matches!(declared.num(), Num::Is(name) if name.starts_with('f'));
+        // The bound of a range and an index have no declared type: an address is wrong there.
+        let open = declared.is_number() && declared.num() == Num::Open;
+        let integer = words.starts_with("a number") || words.starts_with("a `bool`");
+        let holds = !float && !open && integer;
+        let address = ["a text", "an array", "a map"]
+            .iter()
+            .any(|kind| words.ends_with(&format!("this is {kind}")));
+        if held(fact).is_some() && self.loads() || address && holds {
+            let text = words.ends_with("a text");
+            self.report(refused(RefusedKind::ReadAs(text), span, found.0));
         } else {
             self.misplace(Some(found), span);
         }

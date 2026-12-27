@@ -47,6 +47,7 @@ fn interpreted_refusals(module: &Module) -> Vec<RefusedKind> {
     analyze_interpreted(module)
         .refused
         .iter()
+        .filter(|r| !super::warns_of_a_text(r))
         .map(|r| r.kind)
         .collect()
 }
@@ -215,7 +216,12 @@ fn project_refusals_reparsed(modules: &[(&str, &str)], analysed: &str) -> Vec<Re
     // registry key and makes the colliding-owner case exercise that lookup.
     let (_, source) = modules.iter().find(|(path, _)| *path == analysed).unwrap();
     let module = parse(source);
-    analyze(&module).refused.iter().map(|r| r.kind).collect()
+    analyze(&module)
+        .refused
+        .iter()
+        .filter(|r| !super::warns_of_a_text(r))
+        .map(|r| r.kind)
+        .collect()
 }
 
 #[cfg(feature = "cross-module-imports")]

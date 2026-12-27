@@ -83,7 +83,7 @@ fn declared(node: &Node) -> Vec<(&str, &'static str, Span)> {
 }
 
 /// Two structs and two constants have a rule of their own (`E2035`). Two external functions of
-/// one name are one function, a function may have the name of a struct, and an alias may repeat its
+/// one name are one function, a function may have the name of a struct or a trait, and an alias may repeat its
 /// target. Beside an alias, a struct and an
 /// enum are what the name means.
 fn allowed(first: &Item<'_>, second: &Item<'_>) -> bool {
@@ -94,9 +94,8 @@ fn allowed(first: &Item<'_>, second: &Item<'_>) -> bool {
         | (Node::TypeAlias { .. }, Node::StructDef { .. } | Node::EnumDef { .. })
         | (Node::StructDef { .. } | Node::EnumDef { .. }, Node::TypeAlias { .. }) => true,
         // A type and a function are read at places of their own.
-        (Node::StructDef { .. }, Node::FnDef(..)) | (Node::FnDef(..), Node::StructDef { .. }) => {
-            true
-        }
+        (Node::StructDef { .. } | Node::TraitDef { .. }, Node::FnDef(..))
+        | (Node::FnDef(..), Node::StructDef { .. } | Node::TraitDef { .. }) => true,
         (Node::TypeAlias { target: a, .. }, Node::TypeAlias { target: b, .. }) => a == b,
         (Node::EnumDef { variants: a, .. }, Node::EnumDef { variants: b, .. }) => {
             let shape = |all: &[crate::ast::EnumVariant]| {

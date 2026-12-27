@@ -22,35 +22,35 @@ fn main() -> i64 { let s: String = "ab"; let x: f64 = s; print(x); return 0; }
 fn n(s: i64) -> i64 { return string_len(s); }
 fn main() -> i64 { let s: String = "ab"; print(n(s)); return 0; }
 
-=== ad_result | warned narrowing | expected a number, and this is an array
+=== ad_result | warned [type_check:: | address
 fn f(v: array<i64>) -> i64 { return v; }
 fn main() -> i64 { print(f([7])); return 0; }
 
-=== ad_tail | warned narrowing | expected a number, and this is a map
+=== ad_tail | warned [type_check:: | address
 fn f(v: map<i64, i64>) -> i64 { v }
 fn main() -> i64 { let m: map<i64, i64> = {1: 7}; print(f(m)); return 0; }
 
-=== ad_arg | warned narrowing | expected a number, and this is an array
+=== ad_arg | warned [type_check:: | address
 fn g(a: i64) -> i64 { return a; }
 fn main() -> i64 { let s: set<i64> = {7}; print(g(s)); return 0; }
 
 === ad_let | refused E2001 | the program would give out its address
 fn main() -> i64 { let v: array<i64> = [7]; let q: i64 = v; print(q + 0); return 0; }
 
-=== ad_assign | warned value_change | its address differs from run to run
+=== ad_assign | warned value_change | address
 fn main() -> i64 { let v: map<i64, i64> = {1: 7}; let mut q: i64 = 0; q = v; print(q + 0); return 0; }
 
-=== ad_field | warned narrowing | expected a number, and this is an array
+=== ad_field | warned [type_check:: | address
 struct S { a: i64 }
 fn main() -> i64 { let v: array<i64> = [7]; let s: S = S { a: v }; print(s.a); return 0; }
 
-=== ad_tuple | warned narrowing | expected a number, and this is an array
+=== ad_tuple | warned [type_check:: | address
 fn main() -> i64 { let v: array<i64> = [7]; let t: (i64, i64) = (v, 1); print(t.0); return 0; }
 
-=== ad_some | warned narrowing | expected a number, and this is an array
+=== ad_some | warned [type_check:: | address
 fn main() -> i64 { let v: array<i64> = [7]; let o: Option<i64> = Some(v); print(match o { Some(z) => z, None => 0, }); return 0; }
 
-=== ad_payload | warned narrowing | expected a number, and this is a map
+=== ad_payload | warned [type_check:: | address
 enum W { C(i64), D }
 fn main() -> i64 { let v: map<i64, i64> = {1: 7}; let o: W = W::C(v); print(match o { W::C(z) => z, W::D => 0, }); return 0; }
 

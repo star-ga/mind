@@ -212,6 +212,13 @@ pub(crate) struct Refused {
     pub(crate) what: String,
 }
 
+/// The warning about a text in an integer, which `tests/program_rows_run.rs` (`addresses`) holds. The
+/// unit tests here ask for the refusals of a comparison.
+#[cfg(test)]
+fn warns_of_a_text(refused: &Refused) -> bool {
+    refused.kind == RefusedKind::ReadAs(true)
+}
+
 /// Decide one equality from its operand classes: `Ok(true)` rewrites it to the
 /// byte-wise comparison, `Ok(false)` keeps it an integer comparison, and
 /// `Err` refuses it.

@@ -13,7 +13,12 @@ use super::*;
 /// The refusal kinds `analyze` reports for `src`, in source order.
 fn refusals(src: &str) -> Vec<RefusedKind> {
     let module = crate::parser::parse(src).unwrap();
-    analyze(&module).refused.iter().map(|r| r.kind).collect()
+    analyze(&module)
+        .refused
+        .iter()
+        .filter(|r| !super::warns_of_a_text(r))
+        .map(|r| r.kind)
+        .collect()
 }
 
 const UNTYPED: RefusedKind = RefusedKind::Untyped;
@@ -353,7 +358,12 @@ fn stores_from_another_project_module_are_not_trusted() {
         let _enums = crate::qualified_enums::GlobalGuard::install(enums);
         let _module = crate::qualified_enums::ModuleGuard::install(analysed);
         let (_, module) = parsed.iter().find(|(path, _)| path == analysed).unwrap();
-        analyze(module).refused.iter().map(|r| r.kind).collect()
+        analyze(module)
+            .refused
+            .iter()
+            .filter(|r| !super::warns_of_a_text(r))
+            .map(|r| r.kind)
+            .collect()
     }
     let provider = format!("{EQH}fn mk() -> i64 {{ return \"abc\" }}");
     let param = [

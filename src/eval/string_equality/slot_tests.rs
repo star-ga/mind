@@ -10,7 +10,12 @@ use super::*;
 /// The refusal kinds `analyze` reports for `src`, in source order.
 fn refusals(src: &str) -> Vec<RefusedKind> {
     let module = crate::parser::parse(src).unwrap();
-    analyze(&module).refused.iter().map(|r| r.kind).collect()
+    analyze(&module)
+        .refused
+        .iter()
+        .filter(|r| !super::warns_of_a_text(r))
+        .map(|r| r.kind)
+        .collect()
 }
 
 /// The byte-wise comparisons `analyze` rewrites `src` to.

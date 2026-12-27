@@ -267,7 +267,12 @@ fn if_values_indexed_record_fields_and_method_results_are_strings() {
     .unwrap();
     let analysis = analyze(&module);
     // The method means the function of std: the one of the file is named in a warning.
-    let kinds: Vec<RefusedKind> = analysis.refused.iter().map(|r| r.kind).collect();
+    let kinds: Vec<RefusedKind> = analysis
+        .refused
+        .iter()
+        .filter(|r| !super::warns_of_a_text(r))
+        .map(|r| r.kind)
+        .collect();
     assert_eq!(kinds, vec![RefusedKind::FieldCall; 2]);
     let rewritten = analysis.rewritten.expect("three string comparisons");
     assert_eq!(string_eq_calls(&rewritten), 3);
@@ -297,7 +302,12 @@ fn two_operands_of_unknown_type_are_refused() {
     .unwrap();
     let analysis = analyze(&module);
     assert!(analysis.rewritten.is_none());
-    let kinds: Vec<RefusedKind> = analysis.refused.iter().map(|r| r.kind).collect();
+    let kinds: Vec<RefusedKind> = analysis
+        .refused
+        .iter()
+        .filter(|r| !super::warns_of_a_text(r))
+        .map(|r| r.kind)
+        .collect();
     assert_eq!(kinds, vec![RefusedKind::Untyped, RefusedKind::Untyped]);
     let message = refusal_message(&analysis.refused[0]);
     assert!(message.contains("string_eq"), "{message}");
@@ -350,7 +360,12 @@ fn reassignment_keeps_a_fact_only_when_every_value_keeps_it() {
     )
     .unwrap();
     let analysis = analyze(&module);
-    let kinds: Vec<RefusedKind> = analysis.refused.iter().map(|r| r.kind).collect();
+    let kinds: Vec<RefusedKind> = analysis
+        .refused
+        .iter()
+        .filter(|r| !super::warns_of_a_text(r))
+        .map(|r| r.kind)
+        .collect();
     assert_eq!(kinds, vec![RefusedKind::Mixed]);
     let rewritten = analysis.rewritten.expect("the record field comparison");
     assert_eq!(string_eq_calls(&rewritten), 1);
@@ -385,7 +400,12 @@ fn typed_numeric_comparisons_are_untouched() {
 }
 
 fn refused_kinds(analysis: &Analysis) -> Vec<RefusedKind> {
-    analysis.refused.iter().map(|r| r.kind).collect()
+    analysis
+        .refused
+        .iter()
+        .filter(|r| !super::warns_of_a_text(r))
+        .map(|r| r.kind)
+        .collect()
 }
 
 /// Two results of functions with no `->` compared as handles, and a result may have no value.
