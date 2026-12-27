@@ -124,6 +124,10 @@ pub fn check() -> i64 {
         mint = mint + composite_mismatch(src);
     }
     let mut red: i64 = bad + edited + unlisted + stale + mint + pin_missing;
+    if seed_sources_self_check() != 0 {
+        out("seed_ledger: the source list reader failed its own check\n");
+        red = red + 1;
+    }
     if vec_len(src) == 0 {
         out("seed_ledger: no seed sources parsed from _selfhost_sources.py\n");
         red = red + 1;
