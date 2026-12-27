@@ -13,7 +13,7 @@ them is `src/build/native_bridge/tool.rs`.
 | `tools/mind/<tool>.elf` | the native image (x86-64 Linux) that `mindc build --backend native` makes from the source |
 | `tools/mind/MANIFEST.txt` | one row for each image: file, size and SHA-256, with one tab between them |
 
-The images are compiled into `mindc`. A start from a folder reads the written file back, computes its SHA-256 and
+The images are compiled into `mindc`. The build of `mindc` compares each one with its row and stops at a difference. A start from a folder reads the written file back, computes its SHA-256 and
 compares it with the row: a file that is not its row does not start. A start from memory has no checksum, because the
 sealed memory file holds the bytes of `mindc` itself. A CI step builds each source and compares the bytes. `tests/mind_tool_seam.rs` builds each source and compares all bytes
 with the stored image, so a stored image is always the build of its source. No environment variable replaces an image.

@@ -6,7 +6,8 @@
 //! or a folder. And the environment of the started process.
 
 use super::fmt::{NEW, OLD, read, start};
-use super::support::{MINDC, alone, refuse_memory, script};
+use super::support::{MINDC, ROOT, alone, refuse_memory, script};
+use libmind::build::native_bridge::tool::FMT;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -214,4 +215,34 @@ fn a_tool_needs_no_temporary_folder() {
     });
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(read(&dir.path().join("a.mind")), NEW);
+}
+
+#[path = "../../build_support/pins.rs"]
+mod pins;
+
+/// The rule of `build.rs`: a stored image that is not its row stops the build of `mindc`.
+#[test]
+fn a_folder_of_images_is_right_only_when_each_file_is_its_row() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let from = Path::new(ROOT).join("tools/mind");
+    for name in ["MANIFEST.txt", FMT.file, "trailing_whitespace.elf"] {
+        std::fs::copy(from.join(name), dir.path().join(name)).expect(name);
+    }
+    let found = pins::pinned_files(dir.path()).expect("the stored images");
+    let names: Vec<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, [FMT.file, "trailing_whitespace.elf"]);
+    let place = dir.path().join("trailing_whitespace.elf");
+    let right = std::fs::read(&place).expect("read");
+    let mut wrong = right.clone();
+    wrong[right.len() / 2] ^= 1;
+    std::fs::write(&place, wrong).expect("write");
+    let why = pins::pinned_files(dir.path()).expect_err("one byte differs");
+    assert!(
+        why.contains("trailing_whitespace.elf is not the file"),
+        "{why}"
+    );
+    std::fs::write(&place, right).expect("write");
+    std::fs::write(dir.path().join("new.elf"), "x").expect("write");
+    let why = pins::pinned_files(dir.path()).expect_err("no row");
+    assert!(why.contains("new.elf has no row"), "{why}");
 }
