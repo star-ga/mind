@@ -10,6 +10,9 @@
 //! alone are equal for every other decision of the pass, so an [`Aside`] is equal to each other
 //! one.
 
+pub(super) mod fixed_numbers;
+pub(super) mod two_kinds;
+
 use super::borders::{address_sum, is_text, plain};
 use super::facts::{Decls, Env, Fact};
 use super::slots::is_record;

@@ -51,37 +51,21 @@ fn like_a_call(src: &str, span: Span, word: &str) -> bool {
     behind.is_some_and(|s| s.trim_start_matches([' ', '\t']).starts_with('('))
 }
 
-/// The written name of a function: inside of a function, the name pass puts `__in<n>` behind a
-/// name that another function has.
-fn written(name: &str, inner: bool) -> &str {
-    let number = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
-    match name.rsplit_once("__in") {
-        Some((own, n)) if inner && number(n) => own,
-        _ => name,
-    }
-}
-
 fn children(node: &Node) -> Vec<&Node> {
     let mut all = Vec::new();
     for_each_child(node, &mut |child| all.push(child));
     all
 }
 
-/// Visit `nodes` and all below them, each with the names of the functions that it can see: those
-/// of the list it stands in and of the lists around. A declaration in another function or in a
-/// `module` block beside it is not seen. A method is none of them.
-fn scan<'a>(
-    nodes: &[&'a Node],
-    around: &Seen<'a>,
-    inner: bool,
-    visit: &mut impl FnMut(&'a Node, &Seen<'a>),
-) {
+/// Visit `nodes` and all below them, each with the names of the functions of the file that it can
+/// see. A declaration in a `module` block beside it is not seen. A method is none of them.
+fn scan<'a>(nodes: &[&'a Node], around: &Seen<'a>, visit: &mut impl FnMut(&'a Node, &Seen<'a>)) {
     let mut seen = around.clone();
     for &node in nodes {
         match node {
             Node::FnDef(function, _) => {
                 let types = function.params.iter().map(|param| &param.ty);
-                seen.insert(written(&function.name, inner), Some(types.collect()));
+                seen.insert(&function.name, Some(types.collect()));
             }
             Node::ExternBlock { fns, .. } => {
                 seen.extend(fns.iter().map(|f| (f.name.as_str(), None)));
@@ -93,11 +77,11 @@ fn scan<'a>(
     for &node in nodes {
         visit(node, &seen);
         match node {
-            Node::FnDef(..) => scan(&children(node), &seen, true, visit),
+            Node::FnDef(..) => scan(&children(node), &seen, visit),
             Node::ImplBlock { methods, .. } => {
                 for method in methods {
                     visit(method, &seen);
-                    scan(&children(method), &seen, true, visit);
+                    scan(&children(method), &seen, visit);
                 }
             }
             Node::If {
@@ -106,13 +90,13 @@ fn scan<'a>(
                 else_branch,
                 ..
             } => {
-                scan(&[&**cond], &seen, inner, visit);
+                scan(&[&**cond], &seen, visit);
                 let then: Vec<&Node> = then_branch.iter().collect();
-                scan(&then, &seen, inner, visit);
+                scan(&then, &seen, visit);
                 let other: Vec<&Node> = else_branch.iter().flatten().collect();
-                scan(&other, &seen, inner, visit);
+                scan(&other, &seen, visit);
             }
-            _ => scan(&children(node), &seen, inner, visit),
+            _ => scan(&children(node), &seen, visit),
         }
     }
 }
@@ -196,14 +180,24 @@ fn fits(node: &Node, types: &[&TypeAnn], fit: impl Fn(&Node, &TypeAnn) -> bool) 
 pub(super) fn refusals(module: &Module, src: &str) -> Vec<Refusal> {
     let items: Vec<&Node> = module.items.iter().collect();
     let mut found = Vec::new();
-    scan(&items, &Seen::new(), false, &mut |node, own| {
+    scan(&items, &Seen::new(), &mut |node, own| {
         let Some((word, span)) = statement(node) else {
             return;
         };
         if !like_a_call(src, span, word) {
             return;
         }
-        let (owner, meant) = match (own.get(word), imported(module, word)) {
+        // The innermost function that a list around the statement declares comes first.
+        let inner = module
+            .spelling
+            .inner_functions
+            .iter()
+            .filter(|(place, name, _)| {
+                name == word && place.start() <= span.start() && span.end() <= place.end()
+            });
+        let inner = inner.max_by_key(|(place, ..)| place.start());
+        let inner = inner.map(|(.., types)| Some(types.iter().collect()));
+        let (owner, meant) = match (inner.as_ref().or(own.get(word)), imported(module, word)) {
             (Some(None), _) => ("the program", true),
             (Some(Some(types)), _) => {
                 let fit = |arg: &Node, ty: &TypeAnn| !is_other(arg, ty);

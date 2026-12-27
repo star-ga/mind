@@ -151,8 +151,13 @@ impl Cx<'_, '_> {
 
     /// The statements of one block, or the items of a module (`body` false).
     pub(super) fn list(&mut self, statements: &[Node], body: bool) {
+        if self.around.is_some() {
+            super::twice::list_of(statements, self.src, &mut self.found);
+        }
         for (i, statement) in statements.iter().enumerate() {
-            if i == 0 || !only_a_value(statement) {
+            // Behind such a form the operator is refused, and the statement that it begins is not.
+            let told = body && self.brace_end(statement);
+            if i == 0 || told || !only_a_value(statement) {
                 continue;
             }
             let start = statement.span().start();
@@ -164,20 +169,6 @@ impl Cx<'_, '_> {
             let prev = &statements[i - 1];
             let rest = &self.src[start..];
             if before.ends_with('}') {
-                // With a value in its first branch, the `if` reads as the left side of `-`.
-                let valued = matches!(
-                    prev,
-                    Node::If {
-                        then_branch,
-                        else_branch: Some(_),
-                        ..
-                    } if then_branch.last().is_some_and(only_a_value)
-                );
-                if rest.starts_with('-') && valued {
-                    let message = "an `if` that begins a statement ends at its `}`, so `-` here \
-                                   begins a new one: write `(if c { a } else { b }) - n`";
-                    self.refuse(statement.span(), "E2001", message);
-                }
                 continue;
             }
             // `1__0` and `1.5f32` are no names of the file, and `check` refuses them as such.

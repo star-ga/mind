@@ -5,7 +5,7 @@
 //! The list literals that give the value of an `if` or a `match`: a list that grows, or an array
 //! of the length that is written.
 
-use super::ty::Ty;
+use super::ty::{HOLE, Ty};
 use super::vec_element::grown;
 use super::{Engine, Typer};
 use crate::ast::{Literal, Node, TypeAnn};
@@ -69,6 +69,40 @@ impl Typer<'_> {
             }),
             _ => false,
         }
+    }
+
+    /// `v = [1, 2]` for a list `v` that grows, and a store of one in a field: the literal is a new
+    /// list too, not a value of the written length, so a second name of `v` is the same list. Only
+    /// a `let` gives it that type.
+    pub(super) fn new_list(&mut self, place: &Ty, value: &mut Node) {
+        let known = |args: &[TypeAnn]| !matches!(args, [TypeAnn::Named(of)] if of == HOLE);
+        let list = match place.clone().or_i64() {
+            Ty::Is(TypeAnn::Generic { name, args }) if name == "array" && known(&args) => {
+                TypeAnn::Generic { name, args }
+            }
+            _ => return,
+        };
+        let number = |e: &Node| crate::opt::fold::const_int(e).is_some();
+        let literal =
+            matches!(value, Node::ArrayLit { elements, .. } if elements.iter().all(number));
+        if self.engine != Engine::Lowering || !literal {
+            return;
+        }
+        let span = value.span();
+        let name = "__mind_new_list".to_string();
+        let read = Node::Lit(Literal::Ident(name.clone()), span);
+        let made = Node::Let {
+            name,
+            mutable: false,
+            ann: Some(list),
+            value: Box::new(std::mem::replace(value, Node::Lit(Literal::Int(0), span))),
+            span,
+        };
+        *value = Node::Block {
+            stmts: vec![made, read],
+            span,
+        };
+        self.changed = true;
     }
 
     /// The length of each value that `end` can give, where it is a literal of constants.

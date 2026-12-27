@@ -9,12 +9,14 @@
 //! computes with it as an `i64` although no type is written there: an operand, a pattern, a
 //! suffix, a value without a written type. It stays where a `u64` takes it: a written type, a
 //! `u64` beside it, a name, a tuple part or an array element without a written type that gets it
-//! directly, a loop. A cast and a hexadecimal, octal or binary literal say that the bits are
-//! wanted; `-9223372036854775808` and `0 - 9223372036854775808` are one value. Beside a float, in a pattern or as an operand, the
+//! directly, a loop. A cast says that the bits are wanted, and so does a hexadecimal, octal or
+//! binary literal in a place with a written type or in a mask; `-9223372036854775808` and
+//! `0 - 9223372036854775808` are one value. Beside a float, in a pattern or as an operand, the
 //! number itself is meant and its 64 bits are another one, so E2408 refuses it there.
 
 use super::super::canonical;
 use super::Stores;
+use super::steps::At;
 use super::types::{Ty, above_i64, const_value, integer, is_float};
 use crate::ast::{BinOp, BitOp, Literal, MatchArm, Node, Span, TypeAnn};
 use crate::eval::int_types::owners_types;
@@ -33,16 +35,26 @@ fn signed_or_narrow(ty: &TypeAnn) -> bool {
     integer(ty).is_some_and(|int| int.signed || int.bits < 64)
 }
 
-/// The number that the text at the start of `text` writes, when it is over `i64::MAX`. A radix
-/// literal reads as `0` here.
+/// The number that the text at the start of `text` writes, when it is over `i64::MAX`.
 fn wide_number(text: &str) -> Option<u64> {
-    let digits = text.chars().take_while(|c| c.is_ascii_digit() || *c == '_');
-    let number = digits
-        .filter(|c| *c != '_')
-        .collect::<String>()
-        .parse()
-        .ok();
+    let (radix, digits) = match radix(text) {
+        Some(radix) => (radix, &text[2..]),
+        None => (10, text),
+    };
+    let digits = digits.chars().filter(|c| *c != '_');
+    let digits: String = digits.take_while(|c| c.is_digit(radix)).collect();
+    let number = u64::from_str_radix(&digits, radix).ok();
     number.filter(|n| *n > i64::MAX as u64)
+}
+
+/// The base of a number that is written in another one than ten.
+fn radix(text: &str) -> Option<u32> {
+    match text.get(..2)? {
+        "0x" | "0X" => Some(16),
+        "0o" | "0O" => Some(8),
+        "0b" | "0B" => Some(2),
+        _ => None,
+    }
 }
 
 /// Whether a value of the type `ty` is a float.
@@ -140,13 +152,40 @@ impl Stores<'_> {
     /// `value` goes to a name without a written type that has the type `ty` of its first value.
     pub(super) fn untyped_name(&mut self, value: &Node, found: &Ty, ty: &TypeAnn) {
         self.literal_place(value, ty);
-        self.wide_store(value, found, ty, "a variable");
+        self.bits_store(value, found, ty, "a variable");
+    }
+
+    /// [`Stores::wide_store`] where a hexadecimal, octal or binary literal is a mask: it is written
+    /// in the bits of its place, and keeps them.
+    pub(super) fn bits_store(&mut self, value: &Node, found: &Ty, want: &TypeAnn, place: &str) {
+        if !self.mask(value, 0) {
+            self.wide_store(value, found, want, place);
+        }
+    }
+
+    fn mask(&self, value: &Node, depth: usize) -> bool {
+        match value {
+            Node::Paren(inner, _) => self.mask(inner, depth),
+            Node::Lit(Literal::Int(_), span) => radix(self.text_at(*span)).is_some(),
+            Node::Lit(Literal::Ident(name), _) if depth < 8 && self.bound(name).is_none() => {
+                const_value(name).is_some_and(|value| self.mask(&value, depth + 1))
+            }
+            _ => false,
+        }
     }
 
     /// `value` goes where no type is written: it is computed and kept as an `i64`. A name takes a
     /// literal that stands alone as a `u64`, so `direct` admits it.
     pub(super) fn wide_untyped(&mut self, value: &Node, found: &Ty, place: &str, direct: bool) {
-        if *found == Ty::High && !(direct && above_i64(value)) {
+        if *found == Ty::Int && self.steps(value, &TypeAnn::ScalarI64, At::Open) {
+            return;
+        }
+        let of_name = || match value {
+            Node::Lit(Literal::Ident(name), _) if self.bound(name).is_none() => const_value(name),
+            _ => None,
+        };
+        let alone = above_i64(value) || of_name().is_some_and(|value| above_i64(&value));
+        if *found == Ty::High && !(direct && alone) {
             self.refuse_over(value, place, "i64");
         }
     }
@@ -183,6 +222,12 @@ impl Stores<'_> {
             let ((value, own), (beside, other)) = (sides[at], sides[1 - at]);
             match other {
                 Ty::Is(_) if self.open_read(beside) => {}
+                Ty::Is(ty) | Ty::Free(ty)
+                    if !matches!(op, BinOp::Eq | BinOp::Ne)
+                        && self.steps(value, ty, At::Beside) => {}
+                Ty::Is(ty) | Ty::Free(ty) if !ordered => {
+                    self.bits_store(value, own, ty, "an operand beside a value")
+                }
                 Ty::Is(ty) | Ty::Free(ty) => {
                     self.wide_store(value, own, ty, "an operand beside a value")
                 }
@@ -201,7 +246,10 @@ impl Stores<'_> {
             self.literal_beside(how, [(left, &a), (right, &b)]);
             for (value, own, other) in [(left, &a, &b), (right, &b, &a)] {
                 if let Ty::Is(ty) | Ty::Free(ty) = other {
-                    self.wide_store(value, own, ty, "an operand beside a value");
+                    if self.steps(value, ty, At::Beside) {
+                        continue;
+                    }
+                    self.bits_store(value, own, ty, "an operand beside a value");
                 }
             }
         }
@@ -216,6 +264,7 @@ impl Stores<'_> {
             match other {
                 Ty::Is(ty) if !self.open_read(beside) => {
                     self.wide_store(value, own, ty, "an operand beside a value");
+                    self.past_counter(value, ty);
                 }
                 _ => {}
             }

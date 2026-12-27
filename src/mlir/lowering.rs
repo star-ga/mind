@@ -1284,27 +1284,19 @@ impl LoweringContext {
 
         // Same MLIR type on both arms → no widening, byte-identical path.
         //
-        // The KIND, however, is a join and must be COMMUTATIVE. This returned
-        // `then_kind` unconditionally, discarding `else_kind`, and ScalarU64/ScalarI64
-        // both map to "i64" -- so the merge took whichever arm was syntactically THEN:
-        //     if c { 1 } else { x }   -> ScalarI64 -> `>>` emits shrsi (SIGNED)
-        //     if c { x } else { 1 }   -> ScalarU64 -> `>>` emits shrui (UNSIGNED)
-        // for the same `x: u64`. The primary defect is not a wrong preference, it is
-        // that a join depended on ARM ORDER -- a determinism violation on its own terms
-        // for a compiler whose claim is order-independent byte-identity.
-        //
-        // The join is signedness ABSORPTION: I64 ⊔ U64 = U64, I32 ⊔ U32 = U32. That is
-        // commutative and associative, and it is the rule the binop path already ships
-        // (`u64_unsigned = lhs is ScalarU64 || rhs is ScalarU64`), so `1 + x` and
-        // `x + 1` were already unsigned while `if c {1} else {x}` was not. An untyped
-        // literal defaults to ScalarI64 as a CARRIER default, not a signedness vote;
-        // absorption makes it neutral without inventing literal-provenance tracking.
+        // The KIND, however, is a join and must be COMMUTATIVE: it does not depend on the order
+        // of the arms. An arm that ends in `return` hands nothing to the merge, so the other one
+        // decides alone. Of two live arms the unsigned one wins: I64 ⊔ U64 = U64, I32 ⊔ U32 =
+        // U32, which is the rule of the binop path too (`1 + x` and `x + 1`). An untyped literal
+        // defaults to ScalarI64 as a CARRIER default, not a signedness vote.
         //
         // Value strings are untouched, so no new MLIR op is emitted here; only
         // downstream variant selection changes, and only where the tags disagreed.
         #[cfg(feature = "std-surface")]
         if mlir_type(then_kind)? == mlir_type(else_kind)? {
             let joined = match (then_kind, else_kind) {
+                (_, live) if then_returns && !else_returns => live.clone(),
+                (live, _) if else_returns && !then_returns => live.clone(),
                 (ValueKind::ScalarU64, _) | (_, ValueKind::ScalarU64) => ValueKind::ScalarU64,
                 (ValueKind::ScalarU32, _) | (_, ValueKind::ScalarU32) => ValueKind::ScalarU32,
                 _ => {

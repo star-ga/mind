@@ -56,10 +56,12 @@ use crate::ir::compact::v3::collapse_receipt::CollapseReceipt;
 
 mod places;
 mod proof;
+mod receipts;
 mod rounds;
 use places::{child_stmt_lists, empty_loop, ends_without_value, is_loop, report_other_places};
 pub(super) use proof::is_word;
 use proof::{LoopTypes, Seed, build_fn_table, collapse_error, find_const_seed, runs_as_written};
+use receipts::{Receipts, record_affine_receipt, record_geometric_receipt};
 use rounds::{build_symbolic_sum, half, odd};
 
 use super::comptime::{CtFnTable, Q16Outcome, eval_const_i64, iterate_user_fixed_point};
@@ -98,18 +100,19 @@ pub fn collapse_module(
     module: &mut crate::ast::Module,
     source: &str,
     file: Option<&str>,
-) -> (Vec<Diagnostic>, Vec<CollapseReceipt>) {
+) -> (Vec<Diagnostic>, Receipts) {
     // The S3 fold runs the REAL bodies; the snapshot is paid only with a `#[collapse]` loop.
     let written = source.as_bytes().contains(&b'#') && source.contains(COLLAPSE_ATTR);
     if !written && !module_has_collapse(&module.items) {
-        return (Vec::new(), Vec::new());
+        return (Vec::new(), Receipts::default());
     }
     let (fns, types) = (build_fn_table(module), LoopTypes::of(module));
     let mut ctx = Ctx {
         source,
         file,
         diags: Vec::new(),
-        receipts: Vec::new(),
+        receipts: Receipts::default(),
+        template: None,
         fns,
         types,
         kept: Vec::new(),
@@ -127,7 +130,9 @@ struct Ctx<'a> {
     diags: Vec<Diagnostic>,
     /// Collapse receipts (S4) for every loop that folded to a single constant —
     /// the O(1) re-derivation proof the evidence chain records.
-    receipts: Vec<CollapseReceipt>,
+    receipts: Receipts,
+    /// The generic function that is walked now.
+    template: Option<String>,
     /// User function bodies for the S3 comptime fold (empty unless a
     /// `#[collapse]` loop is present).
     fns: CtFnTable,
@@ -190,9 +195,13 @@ fn module_has_collapse(items: &[Node]) -> bool {
 /// loop's preceding siblings for the constant seed).
 fn rewrite_node(node: &mut Node, ctx: &mut Ctx) {
     let is_value = !is_loop(node);
+    // The generic function around a loop stands at any depth: in a block of a module too.
+    let inner = receipts::template(node).or_else(|| ctx.template.clone());
+    let outer = std::mem::replace(&mut ctx.template, inner);
     for list in child_stmt_lists(node) {
         rewrite_stmt_list(list, is_value, ctx);
     }
+    ctx.template = outer;
 }
 
 /// Walk a statement list left-to-right, collapsing each `#[collapse]` `for`
@@ -305,49 +314,6 @@ fn try_collapse(list: &[Node], idx: usize, ctx: &mut Ctx) -> Option<Node> {
             };
             ctx.refuse(span, code, reason)
         }
-    }
-}
-
-/// Record an S4 collapse receipt for an affine sum that folded to a single
-/// constant. Only fires when `A`/`B`/`LO`/`HI` are ALL compile-time constants
-/// (the exact case `build_closed_form` emits `acc = acc + ConstI64(closed_form)`)
-/// so the recorded `constant` is byte-for-byte the literal materialised in the
-/// mic@3 body. Symbolic-bound collapses (which emit a runtime expression, not a
-/// constant) record nothing.
-fn record_affine_receipt(affine: &AffineSum, ctx: &mut Ctx) {
-    if let (Some(a), Some(b), Some(lo), Some(hi)) = (
-        eval_const_i64(&affine.a),
-        eval_const_i64(&affine.b),
-        eval_const_i64(&affine.lo),
-        eval_const_i64(&affine.hi),
-    ) {
-        ctx.receipts.push(CollapseReceipt::AffineSum {
-            a,
-            b,
-            lo,
-            hi,
-            constant: closed_form_i64(a, b, lo, hi),
-        });
-    }
-}
-
-/// Record an S4 collapse receipt for a geometric power that folded to a single
-/// factor. Only fires when `R`/`LO`/`HI` are ALL compile-time constants (the
-/// exact case `build_geometric` emits `acc = acc * ConstI64(R^n)`), so the
-/// recorded `constant` (the factor `R^(HI-LO)`) is byte-for-byte the literal in
-/// the mic@3 body.
-fn record_geometric_receipt(geo: &GeometricPow, ctx: &mut Ctx) {
-    if let (Some(r), Some(lo), Some(hi)) = (
-        eval_const_i64(&geo.r),
-        eval_const_i64(&geo.lo),
-        eval_const_i64(&geo.hi),
-    ) {
-        ctx.receipts.push(CollapseReceipt::GeometricPow {
-            r,
-            lo,
-            hi,
-            constant: geometric_pow_i64(r, lo, hi),
-        });
     }
 }
 
@@ -1043,7 +1009,8 @@ mod tests {
             source: "",
             file: None,
             diags: Vec::new(),
-            receipts: Vec::new(),
+            receipts: Receipts::default(),
+            template: None,
             fns: build_fn_table(&module),
             types: LoopTypes::default(),
             kept: Vec::new(),

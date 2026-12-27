@@ -7,17 +7,16 @@
 #[cfg(feature = "cross-module-imports")]
 use std::cell::LazyCell;
 use std::cell::{Cell, RefCell};
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::built_in_sums;
+use super::const_sign::{self, Variants, imported_below_zero};
 use super::imported_sums::{self, ImportedSum};
-use super::signed_places::imported_below_zero;
 use super::variants::Shared;
 #[cfg(feature = "cross-module-imports")]
 use super::variants::enum_of;
 use super::{Declared, Decls, Engine, NamesAt, Schemas, Typer, elaborate};
-use super::{decls::constant_types, mixed::written, ty::int_of};
+use super::{decls::constant_types, ty::int_of};
 use crate::ast::{Literal, Module, Node, Span, TypeAnn};
 use crate::eval::callees;
 
@@ -26,7 +25,7 @@ pub(in crate::eval) struct Table<'m> {
     /// The constants of the module; `None` for one without a declared type.
     constants: BTreeMap<String, Option<TypeAnn>>,
     numbers: BTreeMap<String, i64>,
-    /// The constants of the module that are written below 0.
+    /// The constants of the module with a number below 0.
     low: BTreeSet<String>,
     /// Code that must not lower, and why.
     pub(in crate::eval) refused: Cell<Option<(Span, &'static str)>>,
@@ -54,24 +53,23 @@ pub(super) fn constants<'a>(items: &'a [Node], out: &mut Vec<Const<'a>>) {
 
 /// The table of `module`, whose callees are installed (`callees::install`).
 pub(in crate::eval) fn table<'m>(module: &Module) -> Table<'m> {
+    let schemas = Schemas::new(module);
+    let variants = Variants::of(&schemas.numbers);
     let mut all = Vec::new();
     constants(&module.items, &mut all);
+    all.extend(variants.constants());
     let numbers = all.iter().filter_map(|(name, _, value)| match value {
         Node::Lit(Literal::Int(number), _) => Some(((*name).clone(), *number)),
         _ => None,
     });
-    let mut low = BTreeSet::new();
-    for (name, _, value) in &all {
-        let other = matches!(value, Node::Lit(Literal::Ident(of), _) if low.contains(of));
-        if other || written(value) == Some(Ordering::Less) {
-            low.insert((*name).clone());
-        }
-    }
     let of_other = |name: &str| {
         let number = || imported_constant(name, true).filter(|ty| int_of(ty).is_some());
         imported_constant(name, false).or_else(number)
     };
-    let schemas = Schemas::new(module);
+    let entries = all
+        .iter()
+        .map(|(name, ty, value)| ((*name).clone(), (*ty, *value)));
+    let low = const_sign::below_zero(&entries.collect(), &of_other);
     let declared = declared(module, &schemas);
     Table {
         schemas,
@@ -253,7 +251,8 @@ impl Decls for Table<'_> {
     }
 
     fn high_constant(&self, name: &str) -> bool {
-        self.numbers.get(name).is_some_and(|number| *number < 0)
+        // A signed type reads such a word as a number below 0.
+        self.numbers.get(name).is_some_and(|number| *number < 0) && !self.low.contains(name)
     }
 
     fn low_constant(&self, name: &str) -> bool {

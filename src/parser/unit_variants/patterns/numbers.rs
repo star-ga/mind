@@ -12,6 +12,8 @@
 
 mod ends;
 
+use std::collections::BTreeSet;
+
 use super::super::{Enums, Refusal};
 use crate::ast::{Literal, MatchArm, Node, Pattern, Span, TypeAnn};
 use crate::eval::closures::node_children_ref;
@@ -37,8 +39,44 @@ pub(in crate::parser::unit_variants) fn check<'e>(
         src,
         ends,
         out,
+        called: BTreeSet::new(),
     };
-    numbers.list(items, false);
+    // Each walk finds more calls whose value is read, also those that end such a function; the
+    // last one, which finds no more, judges.
+    let before = numbers.out.len();
+    loop {
+        let known = numbers.called.len();
+        numbers.out.truncate(before);
+        numbers.list(items, false);
+        if numbers.called.len() == known {
+            return;
+        }
+    }
+}
+
+/// Does `node`, the end of a function, give a written number or a calculation in an arm? A call can
+/// stand there for what it does.
+fn writes_number(node: &Node) -> bool {
+    let last = |list: &[Node]| list.last().is_some_and(writes_number);
+    match node {
+        Node::Paren(inner, _) => writes_number(inner),
+        Node::Block { stmts, .. } => last(stmts),
+        Node::If {
+            then_branch,
+            else_branch: Some(other),
+            ..
+        } => last(then_branch) || last(other),
+        Node::Match { arms, .. } => arms.iter().any(|arm| {
+            let number = |body: &Node| {
+                matches!(
+                    body,
+                    Node::Lit(Literal::Int(_), _) | Node::Neg { .. } | Node::Binary { .. }
+                )
+            };
+            number(&arm.body) || writes_number(&arm.body)
+        }),
+        _ => false,
+    }
 }
 
 /// `()` as a result type.
@@ -50,11 +88,19 @@ fn is_unit(ty: &Option<TypeAnn>) -> bool {
     }
 }
 
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Called<'e> {
+    Function(&'e str),
+    Method(&'e str),
+}
+
 struct Numbers<'e, 'p, 'a> {
     enums: &'e Enums<'p, 'a>,
     src: &'e str,
     ends: Ends<'e>,
     out: &'e mut Vec<Refusal>,
+    /// The functions with a call whose value is read, and the methods.
+    called: BTreeSet<Called<'e>>,
 }
 
 impl<'e> Numbers<'e, '_, '_> {
@@ -69,7 +115,14 @@ impl<'e> Numbers<'e, '_, '_> {
     fn node(&mut self, node: &'e Node, read: bool) {
         match node {
             Node::FnDef(f, _) => {
-                let gives = f.ret_type.is_some() && !is_unit(&f.ret_type);
+                // Another file can read the value of a `pub` function.
+                let gives = match &f.ret_type {
+                    None => {
+                        self.is_read(&f.name)
+                            || f.is_pub && f.body.last().is_some_and(writes_number)
+                    }
+                    ty => !is_unit(ty),
+                };
                 self.list(&f.body, gives);
             }
             // A closure without a result type has the value of its body.
@@ -137,11 +190,32 @@ impl<'e> Numbers<'e, '_, '_> {
                 }
             }
             _ => {
+                match node {
+                    Node::Call { callee, .. } if read => {
+                        self.called.insert(Called::Function(callee));
+                    }
+                    Node::MethodCall { method, .. } if read => {
+                        self.called.insert(Called::Method(method));
+                    }
+                    _ => {}
+                }
                 for child in node_children_ref(node) {
                     self.node(child, true);
                 }
             }
         }
+    }
+
+    /// Does a call read the value of the function `name`? The function `p_pick` is the method
+    /// `pick` of a `P` too.
+    fn is_read(&self, name: &str) -> bool {
+        self.called.iter().any(|called| match called {
+            Called::Function(of) => *of == name,
+            Called::Method(of) => {
+                let before = name.strip_suffix(of);
+                before.is_some_and(|before| before.is_empty() || before.ends_with('_'))
+            }
+        })
     }
 
     /// The message for arms that are numbers, `true`, `false` and arms that take any value, when

@@ -226,7 +226,7 @@ fn the_one_name_that_is_read_again_is_carried() {
 
 #[test]
 fn a_region_that_cannot_hand_over_what_is_read_is_refused_by_name() {
-    let rows: [(&str, &str, &str); 5] = [
+    let rows: [(&str, &str, &str); 6] = [
         ("both", "region { a = 7; b = 8; } return a + b;", "`a`, `b`"),
         (
             "both_next_turn",
@@ -244,6 +244,14 @@ fn a_region_that_cannot_hand_over_what_is_read_is_refused_by_name() {
             "let mut s: i64 = 0; let mut k: i64 = 0; \
              while k < 2 { s = s + region { a = a + 1; 1 }; k = k + 1; } return s;",
             "`a`",
+        ),
+        // The jump leaves an arm whose own name hides the variable.
+        (
+            "behind_a_jump_of_an_arm",
+            "let mut k: i64 = 0; while k < 3 { k = k + 1; region { a = k; b = b + 1; } \
+             match Some(k) { Some(a) => { if a == 2 { break; } }, None => {}, } a = 0; } \
+             return a + b;",
+            "`a`, `b`",
         ),
         (
             "borrowed_after",

@@ -9,7 +9,8 @@
 //! so this pass writes the cast there.
 
 use super::floats::whole_as_float;
-use super::ty::{Int, OPEN, Ty, element, generic, int_of, is_float, merge, round};
+use super::key_texts::key_of;
+use super::ty::{Int, OPEN, Ty, element, generic, int_of, is_float, merge, parts_of_ref, round};
 use super::variants::{self, Binding};
 use super::{Engine, Typer, above_i64};
 use crate::ast::{Node, StructLitField, TypeAnn};
@@ -34,12 +35,16 @@ impl Typer<'_> {
         if signed && ty.int() == Some(Int::U64) {
             self.cast(value, place);
         }
-        // The other way: an `i32` of the back end widens with its sign before the cut to `u32`.
+        // A number that the back end holds in 32 bits has 64 of them in a place of 64 bits, and
+        // widens by its own sign before the cut to a place of the other sign.
         let unsigned = matches!(int_of(place), Some(Int::Half(NarrowScalar::Unsigned(_))));
-        if unsigned
-            && matches!(ty.int(), Some(Int::Half(NarrowScalar::Signed(_))))
-            && self.is_half(value)
-        {
+        let widens = match (ty.int(), int_of(place)) {
+            (Some(Int::Half(_)), Some(Int::Wide | Int::U64)) => true,
+            (Some(Int::Half(NarrowScalar::Signed(_))), _) => unsigned,
+            (Some(Int::Half(NarrowScalar::Unsigned(_))), _) => signed,
+            _ => false,
+        };
+        if widens && self.may_be_half(value) {
             self.cast(value, &TypeAnn::ScalarI64);
         }
     }
@@ -112,12 +117,14 @@ impl Typer<'_> {
                 let fixed = matches!(list, Ty::Is(TypeAnn::Array { .. }));
                 let of = element(list);
                 self.expr(index);
-                self.at(value, variants::written(&of));
+                let ty = self.at(value, variants::written(&of));
                 if let Ty::Is(place) = of {
                     if fixed {
                         self.float_place(value, &place);
+                        self.rounded(value, &ty, &place);
                     }
                     self.part(value, &place);
+                    self.new_list(&Ty::Is(place), value);
                 }
             }
             Node::FieldAssign {
@@ -131,6 +138,7 @@ impl Typer<'_> {
                 self.at(value, variants::written(&of));
                 if let Ty::Is(place) = of {
                     self.fill(value, &place);
+                    self.new_list(&Ty::Is(place), value);
                 }
             }
             _ => {}
@@ -146,7 +154,7 @@ impl Typer<'_> {
             return Ty::No;
         };
         let want = self.tuple_wanted(*span, names.len());
-        let parts = match self.at(value, want.as_ref()) {
+        let parts = match parts_of_ref(self.at(value, want.as_ref())) {
             Ty::Is(TypeAnn::Tuple { elements }) => elements,
             _ => Vec::new(),
         };
@@ -215,13 +223,16 @@ impl Typer<'_> {
             }
             Node::SetLit { elements, .. } => {
                 for element in elements {
-                    self.at(element, part.as_ref());
+                    let ty = self.at(element, part.as_ref());
+                    self.text_key(element, &ty, part.as_ref());
                 }
                 Ty::No
             }
             Node::MapLit { entries, .. } => {
+                let place = want.and_then(key_of);
                 for (key, value) in entries {
-                    self.expr(key);
+                    let ty = self.expr(key);
+                    self.text_key(key, &ty, place);
                     self.at(value, part.as_ref());
                 }
                 Ty::No

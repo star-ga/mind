@@ -6,7 +6,7 @@
 
 use super::decls::Declared;
 use super::keyed::TO_FLOAT;
-use super::ty::{Int, Ty, element, payload};
+use super::ty::{Int, Ty, element, parts_of_ref, payload};
 use super::{Engine, Typer};
 use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::eval::string_record::std_method;
@@ -14,11 +14,21 @@ use crate::type_checker::qualified_imports::has_module;
 
 pub(crate) mod number_calls;
 
+/// Can a name of the type `ty` be a closure? Its record has a name of its own.
+fn callable(ty: &Ty) -> bool {
+    match ty {
+        Ty::No => true,
+        Ty::Is(TypeAnn::Named(name)) => name.starts_with("__clenv_"),
+        _ => false,
+    }
+}
+
 impl Typer<'_> {
     pub(super) fn call(&mut self, node: &mut Node, want: Option<&TypeAnn>) -> Ty {
         let Node::Call { callee, args, span } = node else {
             return Ty::No;
         };
+        let at = *span;
         if callee == "__mind_string_eq" {
             args.iter_mut().for_each(|arg| drop(self.whole(arg)));
             return Ty::No;
@@ -27,9 +37,8 @@ impl Typer<'_> {
             args.iter_mut().for_each(|arg| drop(self.expr(arg)));
             return Ty::Is(TypeAnn::ScalarF64);
         }
-        // A number is not called: a local of an unsigned or narrow type hides no function.
-        let value = |ty: &Ty| matches!(ty.int(), Some(Int::U64 | Int::Half(_) | Int::Narrow(_)));
-        let bound = self.bound(callee).is_some_and(|b| !value(&b.ty)) && !has_module(*span);
+        // A value is not called: only a closure hides a function of its name.
+        let bound = self.bound(callee).is_some_and(|b| callable(&b.ty)) && !has_module(*span);
         if !bound {
             self.name_variant(callee, args, *span, want);
         }
@@ -120,7 +129,17 @@ impl Typer<'_> {
                 }
             }
         }
-        found.at(&types)
+        self.compiled(at, &found, &types)
+    }
+
+    /// The result of a call of `found` at `types`. No declaration has the type of this one, and
+    /// the back end holds a result of 32 bits in 32 bits (`is_half`).
+    fn compiled(&mut self, span: Span, found: &Declared, types: &[Ty]) -> Ty {
+        let ty = found.at(types);
+        if matches!(ty.int(), Some(Int::Half(_))) && !found.foreign {
+            self.halves.insert(span);
+        }
+        ty
     }
 
     /// Is the value of `owner.method(..)` the collection itself? It is with the `vec_push` and the
@@ -184,6 +203,7 @@ impl Typer<'_> {
         let Some(found) = self.decls.method(&function, false) else {
             return Ty::No;
         };
+        let span = *span;
         let args = args.iter_mut().zip(found.params.iter().skip(1));
         let given = args.map(|(arg, param)| self.at(arg, Some(param)));
         let full: Vec<Ty> = std::iter::once(owner).chain(given).collect();
@@ -191,12 +211,17 @@ impl Typer<'_> {
             *method = format!("#{function}");
             self.changed = true;
         }
-        found.at(&full)
+        self.compiled(span, &found, &full)
     }
 
     /// The call of a function on the name of its type, as `S.find(1)`: each argument has the type
     /// of its parameter, and the result the declared one.
-    fn type_call(&mut self, receiver: &Node, method: &str, args: &mut [Node]) -> Option<Ty> {
+    fn type_call(
+        &mut self,
+        receiver: &Node,
+        method: &str,
+        (args, span): (&mut [Node], Span),
+    ) -> Option<Ty> {
         let Node::Lit(Literal::Ident(name), _) = receiver else {
             return None;
         };
@@ -214,7 +239,7 @@ impl Typer<'_> {
             self.float_place(arg, &place);
             self.settle(arg, &place);
         }
-        Some(found.at(&[]))
+        Some(self.compiled(span, &found, &[]))
     }
 
     pub(super) fn method(&mut self, node: &mut Node) -> Ty {
@@ -227,11 +252,11 @@ impl Typer<'_> {
         else {
             return Ty::No;
         };
-        if let Some(ty) = self.type_call(receiver, method, args) {
+        if let Some(ty) = self.type_call(receiver, method, (args, *span)) {
             return ty;
         }
         let wanted = self.receiver_type(receiver, method);
-        let mut owner = self.at(receiver, wanted.as_ref());
+        let mut owner = parts_of_ref(self.at(receiver, wanted.as_ref()));
         // A function of the program with another number of parameters is what the call means.
         if let Some(function) = self.own_method(&owner, method, args.len()) {
             return self.own_call(node, owner, function);
@@ -295,7 +320,7 @@ impl Typer<'_> {
                 let full: Vec<Ty> = std::iter::once(collection.clone())
                     .chain(types.iter().cloned())
                     .collect();
-                let ret = read.unwrap_or_else(|| found.at(&full));
+                let ret = read.unwrap_or_else(|| self.compiled(*span, &found, &full));
                 // An argument has the type of its parameter; the first one is the receiver.
                 for (arg, place) in args.iter_mut().zip(found.params.iter().skip(1)) {
                     let place = self.decls.resolve(place);

@@ -12,7 +12,8 @@
 use std::collections::BTreeMap;
 
 use crate::ast::{Module, Node, TypeAnn};
-use crate::eval::int_types::{decls::constant_types, variant_type};
+use crate::eval::int_types::const_sign::Variants;
+use crate::eval::int_types::{decls::constant_types, numbers, variant_type};
 use crate::eval::type_aliases::LocalTypeAliases;
 
 type Declared<'a> = (&'a String, &'a Option<TypeAnn>, &'a Node);
@@ -38,7 +39,9 @@ pub(super) fn of(
     let _aliases = aliases.install();
     let mut all = Vec::new();
     constants(&module.items, &mut all);
-    let own = constant_types(all.iter().copied(), &|_, name| name.to_string(), &|_| None);
+    let variants = Variants::of(&numbers(module));
+    let known = all.iter().copied().chain(variants.constants());
+    let own = constant_types(known, &|_, name| name.to_string(), &|_| None);
     let mut found = BTreeMap::new();
     for (name, ty, value) in all {
         if let Some(ty) = ty.clone().or_else(|| variant_type(value)) {

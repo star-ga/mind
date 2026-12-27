@@ -161,6 +161,14 @@ impl FileNames {
         self.consts.contains(name)
     }
 
+    pub(super) fn has_enum(&self) -> bool {
+        !self.enums.is_empty()
+    }
+
+    pub(super) fn has_variant(&self, name: &str) -> bool {
+        self.enums.values().any(|variants| variants.contains(name))
+    }
+
     pub(super) fn imports(&self, name: &str) -> bool {
         self.imports.contains(name)
     }

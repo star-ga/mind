@@ -14,8 +14,8 @@
 
 use std::collections::HashMap;
 
-use super::ty::{Ty, generic, payload};
-use super::{Engine, Typer, elaborate, lowering_table};
+use super::ty::{Ty, generic, merge, payload};
+use super::{Bound, Engine, Typer, elaborate, lowering_table};
 use crate::ast::{Literal, MatchArm, Module, Node, Pattern, Span, TypeAnn};
 use crate::eval::{callees, type_aliases::LocalTypeAliases};
 use crate::type_checker::nerve_walk;
@@ -30,7 +30,7 @@ pub(super) struct State {
 
 /// The `None` of a guarded arm when a later arm reads `None` (`operand_order::match_names`): the
 /// guard and the body then start with a `let` of the written name.
-const APART: &str = "__mind_arm_None";
+const APART: &str = "__mind_arm'None";
 
 fn is_none(arm: &MatchArm) -> bool {
     matches!(&arm.pattern, Pattern::Ident(name) if name == "None" || name == APART)
@@ -72,7 +72,37 @@ pub(crate) fn with_none_variants(module: &Module) -> Option<Module> {
     elaborate(module, typer).0
 }
 
+/// The type of the name that `None` in the last arm binds, on a value of type `of`. The value is a
+/// `None` there, so nothing says what its `Some` holds: `None => None` has the type of its place.
+pub(super) fn bound(name: &str, of: Ty) -> Ty {
+    let none = matches!(name, "None") || name == APART;
+    match none && is_option(&of) {
+        true => generic("Option", vec![Ty::No.ann()]),
+        false => of,
+    }
+}
+
 impl Typer<'_> {
+    /// The value of type `ty` goes into `target`. A `let` of a bare `None` says no payload, so the
+    /// first pass finds it in the later values, and the next one binds the name with it.
+    pub(super) fn give_later(&mut self, target: &Bound, ty: &Ty) {
+        self.give(target.from, &target.ty, ty);
+        let (Some(_), Some((at, 0))) = (&target.option, target.from) else {
+            return;
+        };
+        let known = |ty: &Ty| is_option(ty) && !matches!(payload(ty, 0), Ty::No | Ty::Lit);
+        let joined = match self.widened.get(&at) {
+            Some(before) if known(ty) => merge(Ty::Is(before.clone()), ty.clone()),
+            None if known(ty) => ty.clone(),
+            _ => return,
+        };
+        let joined = joined.ann();
+        if self.widened.get(&at) != Some(&joined) {
+            self.widened.insert(at, joined);
+            self.again = true;
+        }
+    }
+
     /// The type of `value`: `of`, or an `Option` that the pass has no type for. A bare `None` does
     /// not tell its payload, and the record of a closure declares every field as an `i64`.
     pub(super) fn or_option(&self, value: &Node, of: Ty) -> Ty {
@@ -97,7 +127,10 @@ impl Typer<'_> {
             },
             _ => None,
         };
-        option.unwrap_or(of)
+        match is_option(&of) {
+            true => of,
+            false => option.unwrap_or(of),
+        }
     }
 
     /// Keep each such `Option` under the name that a `let` or a closure gives it.
@@ -107,11 +140,16 @@ impl Typer<'_> {
                 name,
                 ann: None,
                 value,
+                span,
                 ..
             } => {
                 let of = self.or_option(value, Ty::No);
                 if is_option(&of) {
-                    self.mark(name, |bound| bound.option = Some(of));
+                    let later = self.widened.get(span).cloned();
+                    self.mark(name, |bound| {
+                        bound.option = Some(of);
+                        bound.ty = later.map_or(bound.ty.clone(), Ty::Is);
+                    });
                 }
             }
             // The function of a closure is typed after the record.

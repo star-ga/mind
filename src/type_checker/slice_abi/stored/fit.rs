@@ -7,6 +7,7 @@
 use super::super::{canonical, struct_field_types};
 use super::foreign::C_ARGUMENT;
 use super::shared::Report;
+use super::steps::At;
 use super::types::{self, Ty, fault, integer, is_list, is_raw};
 use super::{ELEMENT, Stores, Want, shared};
 use crate::ast::{Literal, MatchArm, Node, Pattern, Span, TypeAnn};
@@ -131,9 +132,12 @@ impl Stores<'_> {
         if self.other_map(node, &found, want) || self.list_fault(node, &found, want) {
             return found;
         }
+        if self.steps(node, want.ty, At::Place) {
+            return found;
+        }
         self.literal_place(node, want.ty);
         self.warn_small(node, &found, want.ty);
-        self.wide_store(node, &found, want.ty, want.place);
+        self.bits_store(node, &found, want.ty, want.place);
         // The value of a constant decides for a narrower place only: a place of the same width
         // and the other sign keeps the warning of its type.
         let same = matches!(&found, Ty::Is(ty) | Ty::Free(ty)

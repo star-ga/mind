@@ -16,8 +16,6 @@ pub(super) enum Binding {
     /// A `let` whose value is the refused name of a closure. That report is the
     /// first fault, so nothing more is reported about this name.
     Refused,
-    /// A function inside a function: it can only be called.
-    Function,
 }
 
 /// A stack of lexical scope frames. Frame 0 holds the fn parameters; nested

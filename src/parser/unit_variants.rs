@@ -20,6 +20,7 @@ use crate::ast::{Literal, Module, Node, Span, TypeAnn};
 use crate::diagnostics::{Diagnostic, Span as DiagnosticSpan};
 use crate::eval::closures::node_children_mut;
 
+mod alias_heads;
 mod decl_names;
 pub(super) use decl_names::names_a_built_in_type;
 #[cfg(feature = "cross-module-imports")]
@@ -32,6 +33,8 @@ mod patterns;
 pub(crate) mod place;
 mod record_let;
 mod scoped_names;
+#[allow(unused_imports)] // `is_inner` is a question of the native lane
+pub(crate) use scoped_names::{as_written, is_inner, root};
 
 /// For each variant: the number of values, and the names of its fields when it has named ones.
 type Variants = BTreeMap<String, (usize, Vec<String>)>;
@@ -75,6 +78,7 @@ pub(super) fn desugar_by(
     }
     #[cfg(feature = "std-surface")]
     own_type_params::apply(&mut module.items);
+    alias_heads::apply(&mut module.items, p);
     #[cfg(feature = "cross-module-imports")]
     imported_sums::write_enum(module, p);
     // The enums of the project have any name, so each name can mean a variant of them.
@@ -113,8 +117,13 @@ pub(super) fn desugar_by(
     }
     // Behind the patterns: a bare name in a pattern is still told that it is a constant.
     if forms.own_names {
-        let qualified = &module.spelling.call_qualifiers;
-        scoped_names::apply(&mut module.items, qualified, &mut refused);
+        let (inner, on_const) = scoped_names::apply(
+            &mut module.items,
+            &module.spelling.call_qualifiers,
+            &mut refused,
+        );
+        module.spelling.inner_functions = inner;
+        module.spelling.on_const = on_const;
     }
     if let Some(enums) = enums
         .as_ref()

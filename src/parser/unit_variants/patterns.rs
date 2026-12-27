@@ -44,7 +44,7 @@ pub(super) fn check(
     };
     match node {
         Node::Match { arms, span, .. } => pass.one_match(arms, *span),
-        Node::Call { callee, args, span } => pass.call(callee, args.len(), *span),
+        Node::Call { callee, args, span } => pass.call(callee, args, *span),
         Node::MethodCall {
             receiver,
             method,
@@ -53,7 +53,7 @@ pub(super) fn check(
         } => {
             if let Node::Lit(Literal::Ident(owner), _) = &**receiver {
                 let spelled = format!("{owner}.{method}");
-                pass.variant_call(&spelled, args.len(), *span);
+                pass.variant_call(&spelled, args, *span);
             }
         }
         Node::StructLit { name, fields, span } => {
@@ -127,15 +127,17 @@ impl Pass<'_, '_, '_> {
 
     fn one_match(&mut self, arms: &mut [MatchArm], span: Span) {
         let last = arms.len().wrapping_sub(1);
+        let numbers = (arms.iter()).any(|arm| matches!(arm.pattern, Pattern::Literal(_)));
         for (at, arm) in arms.iter_mut().enumerate() {
             self.braced_none(&mut arm.pattern);
-            // An open bare variant name is judged by `coverage` as the last arm, and refused by
-            // the checker and the lowering before it.
+            // An open bare variant name is judged by `coverage` as the last arm, where no arm is a
+            // number, and refused by the checker and the lowering before it.
             if let Pattern::Ident(name) = &arm.pattern {
                 let variant = self.user_owner(name).is_some();
                 // A constant that hides no arm keeps its value: the checker warns of it.
                 let kept = self.names.consts.contains(name) && (arm.guard.is_some() || at == last);
-                if name != "None" && (variant && arm.guard.is_none() || !variant && kept) {
+                let judged = arm.guard.is_none() && !(numbers && at == last);
+                if name != "None" && (variant && judged || !variant && kept) {
                     continue;
                 }
             }

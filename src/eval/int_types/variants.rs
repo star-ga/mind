@@ -316,9 +316,9 @@ impl Typer<'_> {
     }
 
     /// The enum of `name` when it is a unit variant `E::X`, in a module where names are shared.
-    pub(super) fn unit_variant(&self, name: &str) -> Ty {
-        // Also where enums share a variant name: a bare arm needs the type of the value.
-        let typed = |_: &(&str, &str)| self.shared().is_some() || self.has_shared_names();
+    pub(super) fn declared_variant(&self, name: &str) -> Ty {
+        let known = || self.decls.payload(name).is_some();
+        let typed = |_: &_| known() || self.shared().is_some() || self.has_shared_names();
         let variant = name.rsplit_once("::").filter(typed);
         let known = |(owner, _): &(&str, &str)| *owner != "Option" && *owner != "Result";
         variant.filter(known).map_or(Ty::No, |(owner, _)| {

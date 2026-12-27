@@ -130,6 +130,25 @@ impl Typer<'_> {
         }
     }
 
+    /// The variant `name` as one of the enum `of` of the value, where that enum has none of this
+    /// name: an arm tests the place of a variant, so one of another enum took a value of `of`. The
+    /// check of the types refuses the path that this gives, and names the enum.
+    fn other_enum(&self, of: &Ty, name: &str, all: &BTreeSet<String>) -> Option<String> {
+        // `Ok(..)` on an `Option` has its own report.
+        let Ty::Is(ty) = of else { return None };
+        if of.is_sum() && matches!(name, "Some" | "None" | "Ok" | "Err") {
+            return None;
+        }
+        let owner = match target(ty) {
+            TypeAnn::Named(of) => self.decls.enum_key(of),
+            TypeAnn::Generic { name, .. } => name.clone(),
+            _ => return None,
+        };
+        let mut own = all.iter().filter(|v| enum_of(v) == owner).peekable();
+        let is_enum = own.peek().is_some();
+        (is_enum && own.all(|v| last(v) != name)).then(|| format!("{owner}::{name}"))
+    }
+
     /// Qualify `pattern` and the patterns below it; `true` when one of them changed.
     fn own_pattern(
         &self,
@@ -151,6 +170,10 @@ impl Typer<'_> {
                     }
                 } else if bare(path) {
                     key = owners(all, path).next().cloned().unwrap_or(key);
+                    if let Some(other) = self.other_enum(of, path, all) {
+                        *path = other;
+                        return true;
+                    }
                 }
                 for (i, arg) in args.iter_mut().enumerate() {
                     let part = match last(&key) {

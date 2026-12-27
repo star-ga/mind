@@ -68,6 +68,7 @@ use std::collections::BTreeMap;
 
 use crate::ast::{BinOp, Literal, Module, Node, Span, TypeAnn};
 
+mod addresses;
 mod borders;
 mod classify;
 mod elements;
@@ -102,11 +103,12 @@ mod walk;
 mod written;
 mod written_numbers;
 
+pub(crate) use addresses::loads_memory;
 use facts::Class;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use project::ProjectModules;
 pub(crate) use refusals::{LATER, LATER_IS_REFUSED, refusal_code, refusal_help, refusal_message};
-pub(crate) use text_keys::text_key;
+pub(crate) use text_keys::{mark as mark_text_key, text_key};
 
 /// Whether `fields` are the ones of the std `String` record. A struct of the program that is
 /// named `String` and has other fields is that struct: not compared and not typed as a string.
@@ -118,8 +120,7 @@ pub(crate) fn std_string_fields<'a>(fields: impl Iterator<Item = (&'a str, &'a T
 /// The number of an equality or a `print` operand that is rewritten -> the type of two values that
 /// compare by parts, `None` for strings.
 type Targets = BTreeMap<usize, Option<parts::Shape>>;
-/// Method call ordinal → whether its receiver is passed as the first
-/// argument (a value receiver) or names the type (`string.from(x)`).
+/// Method call ordinal → is its receiver the first argument, or the type (`string.from(x)`)?
 type MethodTargets = BTreeMap<usize, bool>;
 
 /// Deterministic preorder numbers of the original equality and method call
@@ -189,23 +190,14 @@ pub(crate) enum RefusedKind {
     Index(bool),
     /// A tuple of the second number of elements, taken apart into the first number of names.
     Names(usize, usize),
+    /// A method that changes a constant, which `Refused::what` names.
+    Constant,
     /// A cast of a value that is no number, and a cast to an enum.
     CastFrom,
     CastTo,
     /// The value of an io call (`println(x)`) that is no text and not known to be an `i64`,
     /// or a number for stderr: no backend writes it (see `io_calls`).
     PrintNumber(&'static str),
-}
-
-impl RefusedKind {
-    /// Whether this refuses a `print` operand. Only a runnable artifact
-    /// refuses one (see `print_blockers`): the interpreter prints every value.
-    pub(crate) fn is_print(self) -> bool {
-        matches!(
-            self,
-            Self::PrintAggregate(_) | Self::PrintUntyped | Self::PrintNumber(_)
-        )
-    }
 }
 
 /// A comparison that would compare string handles instead of bytes.

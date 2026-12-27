@@ -19,14 +19,14 @@ pub(crate) struct After {
 }
 
 pub(crate) fn read_after(body: &[Node], name: &str) -> After {
-    let mut walk = Live {
-        name,
-        brk: false,
-        cont: false,
-        found: After::default(),
-    };
+    let mut walk = Live::of(name);
     walk.list(body, false);
     walk.found
+}
+
+/// Does `body` read the `name` that stands around it?
+pub(crate) fn reads(body: &[Node], name: &str) -> bool {
+    Live::of(name).list(body, false)
 }
 
 struct Live<'a> {
@@ -37,7 +37,16 @@ struct Live<'a> {
     found: After,
 }
 
-impl Live<'_> {
+impl<'a> Live<'a> {
+    fn of(name: &'a str) -> Self {
+        Live {
+            name,
+            brk: false,
+            cont: false,
+            found: After::default(),
+        }
+    }
+
     /// Is the name read from the start of these statements on? A `let` of the name ends the
     /// reads of the outer variable; only a jump behind it leaves with that variable.
     fn list(&mut self, stmts: &[Node], after: bool) -> bool {
@@ -51,13 +60,17 @@ impl Live<'_> {
             return self.backwards(stmts, after);
         };
         let rest = &stmts[at + 1..];
-        let jumps = |jump: fn(&Node) -> bool| rest.iter().any(|s| nerve_walk::any(s, &jump));
-        let out = after
-            || (self.brk && jumps(|n| matches!(n, Node::Break { .. })))
-            || (self.cont && jumps(|n| matches!(n, Node::Continue { .. })));
+        let out = after || self.jumps(rest);
         self.hidden(|walk| walk.list(rest, false));
         let before = self.node(value, out);
         self.backwards(&stmts[..at], before)
+    }
+
+    /// Does a jump of `code`, where the name is another variable, go to code that reads it?
+    fn jumps(&self, code: &[Node]) -> bool {
+        let jumps = |jump: fn(&Node) -> bool| code.iter().any(|s| nerve_walk::any(s, &jump));
+        (self.brk && jumps(|n| matches!(n, Node::Break { .. })))
+            || (self.cont && jumps(|n| matches!(n, Node::Continue { .. })))
     }
 
     fn backwards(&mut self, stmts: &[Node], after: bool) -> bool {
@@ -160,7 +173,7 @@ impl Live<'_> {
                 for arm in arms {
                     if binds(&arm.pattern, self.name) {
                         self.hidden(|walk| walk.node(&arm.body, false));
-                        any |= after;
+                        any |= after || self.jumps(std::slice::from_ref(&arm.body));
                     } else {
                         let body = self.node(&arm.body, after);
                         let guard = arm.guard.as_ref();

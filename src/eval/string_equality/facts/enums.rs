@@ -210,8 +210,8 @@ impl Decls {
     /// The number of `expr` when it is made of literals and of constants with a number.
     pub(in super::super) fn constant(&self, expr: &Node, env: &Env) -> Option<i64> {
         number(expr, &|name, _span| {
-            if env.contains_key(name) {
-                return None;
+            if let Some(bound) = env.get(name) {
+                return self.fixed.get(&bound.site?.0).copied();
             }
             #[cfg(feature = "cross-module-imports")]
             if self.qualifiers.contains_key(&(_span.start(), _span.end()))

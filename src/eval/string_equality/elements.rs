@@ -167,7 +167,13 @@ impl Decls {
         };
         let judge = || {
             let key = keyed.zip(key);
-            let key = key.is_some_and(|(want, key)| self.refuses_element(want, key, env));
+            let key = key.is_some_and(|(want, key)| {
+                let refused = self.refuses_element(want, key, env);
+                if want.is_number() && !refused {
+                    self.fits(want, &self.value_fact(key, env), key, env);
+                }
+                refused
+            });
             self.refuses_element(element, value, env) || key
         };
         if sure {

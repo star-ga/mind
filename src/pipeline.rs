@@ -633,11 +633,11 @@ fn compile_source_with_name_and_limits(
     ));
 
     Ok(CompileProducts {
+        collapse_receipts: collapse_receipts.of_body(&ir),
         ir,
         #[cfg(feature = "autodiff")]
         grad,
         runnable_blockers,
-        collapse_receipts,
     })
 }
 

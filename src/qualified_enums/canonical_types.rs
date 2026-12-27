@@ -291,7 +291,7 @@ impl Registry {
     /// The source key of the project type `name` names inside `scope`: an
     /// existing source key, a qualified spelling, a type `scope` declares, or
     /// a type exactly one of `imports` exports.
-    fn declared_source(
+    pub(super) fn declared_source(
         &self,
         name: &str,
         scope: Option<&str>,

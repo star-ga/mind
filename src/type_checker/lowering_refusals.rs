@@ -37,6 +37,7 @@
 #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
 pub(crate) use super::return_checks::unit_values::units;
 mod local_enum_refusal;
+mod loop_exit;
 mod number_warnings;
 
 use std::cell::RefCell;
@@ -582,12 +583,9 @@ pub(crate) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
     found.extend(collect_match_refusals(module));
     found.extend(guard_assigns(module));
     found.extend(local_enums(module, src));
-    found.extend(number_warnings::below_zero(module));
-    found.extend(number_warnings::low_numbers(module, src));
-    found.extend(number_warnings::cut_numbers(module));
-    found.extend(number_warnings::kept_signs(module));
-    found.extend(number_warnings::one_value(module, src));
+    found.extend(number_warnings::all(module, src));
     found.extend(statement_words::refusals(module, src));
+    found.extend(loop_exit::refusals(module));
     #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
     found.extend(two_records::refusals(module));
     // Deterministic order whatever the walk order: source position, then code.
@@ -611,7 +609,7 @@ pub(crate) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
             phase: "type-check",
             code: r.code,
             severity: severity_of(r.code),
-            message: r.message,
+            message: crate::parser::unit_variants::as_written(r.message),
             span: Some(Span::from_offsets(src, start, r.span.end(), file)),
             notes: Vec::new(),
             help: Some(r.help.to_string()),

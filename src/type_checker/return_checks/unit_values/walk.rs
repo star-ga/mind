@@ -304,6 +304,8 @@ impl<'a, 'f> Walk<'a, 'f> {
                 self.visit(value, need);
                 End::Unit
             }
+            // `{ }` is an empty map only where a map can stand.
+            Node::MapLit { entries, .. } if entries.is_empty() && is_number(need.ty) => End::Unit,
             Node::Const { ty, value, .. } => {
                 self.visit(value, self.typed_or_value(ty.as_ref()));
                 End::Value
@@ -371,6 +373,11 @@ impl<'a, 'f> Walk<'a, 'f> {
         }
         end
     }
+}
+
+/// Is `ty` the type of a number or of a truth value?
+fn is_number(ty: Option<&TypeAnn>) -> bool {
+    ty.is_some_and(|ty| crate::type_checker::scalar_class_of_ann(ty).is_some())
 }
 
 /// Is `node` the written unit `()`, also in parentheses?

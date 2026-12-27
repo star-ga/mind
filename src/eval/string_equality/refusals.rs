@@ -8,6 +8,7 @@
 use super::borders::{is_struct, named};
 use super::facts::Fact;
 use super::forms;
+use super::kinds::two_kinds;
 use super::{Refused, RefusedKind};
 use crate::ast::BinOp;
 
@@ -60,6 +61,17 @@ pub(super) fn with_way(refused: Refused, facts: &[Option<Fact>; 2]) -> Refused {
             Refused { kind, ..refused }
         }
         _ => refused,
+    }
+}
+
+impl RefusedKind {
+    /// Whether this refuses a `print` operand. Only a runnable artifact
+    /// refuses one (see `print_blockers`): the interpreter prints every value.
+    pub(crate) fn is_print(self) -> bool {
+        matches!(
+            self,
+            Self::PrintAggregate(_) | Self::PrintUntyped | Self::PrintNumber(_)
+        )
     }
 }
 
@@ -215,6 +227,9 @@ fn message(refused: &Refused) -> String {
                  tuple; the binder count must match the tuple arity"
             );
         }
+        RefusedKind::Constant => {
+            return crate::type_checker::resolve::name_rules::constant_changes(&refused.what);
+        }
         RefusedKind::CastFrom => {
             let name = &refused.what;
             return format!("there is no cast of a value of {name} to this type");
@@ -266,6 +281,7 @@ pub(crate) fn refusal_code(refused: &Refused) -> &'static str {
         RefusedKind::AddressLeaves => crate::diagnostics::VALUE_CHANGE_CODE,
         RefusedKind::Names(..) => "E2620",
         RefusedKind::CastFrom | RefusedKind::CastTo => "E2016",
+        RefusedKind::Constant => crate::type_checker::resolve::UNDECLARED_ASSIGN_CODE,
         _ => crate::type_checker::lowering_refusals::E_STRING_EQUALITY_OPERAND,
     }
 }
@@ -318,6 +334,9 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
             "a place takes only a value of its declared type, and a record type is the same only by \
              its name: two records with the same fields are two types"
         }
+        RefusedKind::Place(false) if two_kinds::help(&refused.what).is_some() => {
+            two_kinds::help(&refused.what).unwrap_or_default()
+        }
         RefusedKind::Place(false) | RefusedKind::Index(false) => {
             "read the value that this place needs: a field, an element, or a `match`"
         }
@@ -355,6 +374,7 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
             "keep the value as a number (`let n: i64 = 5`), or read it out of the text; `ok` of \
              `big_parse(s)` is 0 for a text that is no number"
         }
+        RefusedKind::Constant => "a constant keeps its value: change a `let mut`",
         RefusedKind::CastTo => "write the variant (`E::A`), or choose it with a `match`",
         RefusedKind::Operator(..) | RefusedKind::Same(..) => {
             "write the operator on the parts (`a.x == b.x && a.y == b.y`), or read the parts with \

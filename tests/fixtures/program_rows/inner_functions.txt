@@ -1,0 +1,289 @@
+# A function inside a function has names, types and a link name of its own.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: the numbers that the
+# program writes. `refused`: the code, and a part of the message that `mindc check` gives.
+
+=== store_in_a_record | prints 5 30 1
+struct A { x: i64, y: i64 }
+struct B { y: i64, x: i64 }
+fn main() -> i64 {
+    let p: A = A { x: 1, y: 2 };
+    fn change(p: B) -> i64 { p.x = 5; return p.x * 100 + p.y; }
+    let b: B = B { y: 30, x: 40 };
+    let r: i64 = change(b);
+    print(r / 100);
+    print(r % 100);
+    print(p.x);
+    return 0;
+}
+
+=== field_with_the_name_len | prints 7 3
+struct L { len: i64, more: i64 }
+fn main() -> i64 {
+    let q: array<i64> = [1, 2, 3];
+    fn part(q: L) -> i64 { return q.len; }
+    print(part(L { len: 7, more: 9 }));
+    print(q.length);
+    return 0;
+}
+
+=== list_beside_a_literal | prints 15 10
+fn main() -> i64 {
+    let v = [10, 20, 30];
+    fn total(v: array<i64>) -> i64 { let mut s: i64 = 0; for x in v { s = s + x; } return s; }
+    let w: array<i64> = [1, 2, 3, 4, 5];
+    print(total(w));
+    print(v[0]);
+    return 0;
+}
+
+=== sum_of_two_i32 | prints 1
+struct Pair { a: i32, b: i32 }
+fn main() -> i64 {
+    fn below(p: Pair) -> i64 { if p.a + p.b < 0 { return 1; } return 0; }
+    print(below(Pair { a: 2000000000, b: 2000000000 }));
+    return 0;
+}
+
+=== name_of_another_width | prints 1 100
+struct A { v: i64 }
+struct N { v: i32, w: i32 }
+fn main() -> i64 {
+    let p: A = A { v: 100 };
+    fn part(p: N) -> i64 { return p.v as i64; }
+    print(part(N { v: 1, w: 2 }));
+    print(p.v);
+    return 0;
+}
+
+=== record_of_a_field | prints 40 1
+struct A { x: i64, y: i64 }
+struct B { y: i64, x: i64 }
+struct Two { a: A, b: A }
+struct Other { b: B, a: B }
+fn main() -> i64 {
+    let p: Two = Two { a: A { x: 1, y: 2 }, b: A { x: 3, y: 4 } };
+    fn part(p: Other) -> i64 { let q = p.a; return q.x; }
+    print(part(Other { b: B { y: 5, x: 6 }, a: B { y: 30, x: 40 } }));
+    print(p.a.x);
+    return 0;
+}
+
+=== function_of_std | prints 307 91
+import std.hkdf;
+fn seal(size: i64) -> i64 {
+    fn sha256(a: i64, count: i64, o: i64) -> i64 { __mind_store_i64(o, 7); return count; }
+    let o: i64 = __mind_alloc(32);
+    let done: i64 = sha256(0, size, o);
+    return done * 100 + __mind_load_i64(o);
+}
+fn main() -> i64 {
+    print(seal(3));
+    let k: String = "Jefe";
+    let m: String = "what do ya want for nothing?";
+    let o: i64 = __mind_alloc(32);
+    let done: i64 = hkdf.hmac_sha256(string_addr(k), 4, string_addr(m), 28, o);
+    print(__mind_load_i8(o) & 255);
+    return done;
+}
+
+=== call_of_std_elsewhere | prints 501 3
+import std.regex;
+fn weight(n: i64) -> i64 { fn rx_kind_any() -> i64 { return 500; } return rx_kind_any() + n; }
+fn main() -> i64 { print(weight(1)); print(regex.rx_kind_any()); return 0; }
+
+=== record_param | prints 40 1
+struct A { x: i64, y: i64 }
+struct B { y: i64, x: i64 }
+fn main() -> i64 {
+    let p: A = A { x: 1, y: 2 };
+    fn pick(p: B) -> i64 { return p.x; }
+    let b: B = B { y: 30, x: 40 };
+    print(pick(b) + 0);
+    print(p.x);
+    return 0;
+}
+
+=== depth_two_b | prints 7 40 1
+struct A { x: i64, y: i64 }
+struct B { y: i64, x: i64 }
+fn main() -> i64 {
+    let p: A = A { x: 1, y: 2 };
+    fn outer(p: B) -> i64 {
+        fn deep(p: A) -> i64 { return p.y; }
+        print(deep(A { x: 6, y: 7 }) + 0);
+        return p.x;
+    }
+    let b: B = B { y: 30, x: 40 };
+    print(outer(b) + 0);
+    print(p.x);
+    return 0;
+}
+
+=== recursion | prints 120
+fn main() -> i64 {
+    fn fact(n: i64) -> i64 { if n < 2 { return 1; } return n * fact(n - 1); }
+    print(fact(5) + 0);
+    return 0;
+}
+
+=== two_same | prints 11 22
+fn a() -> i64 { fn h() -> i64 { return 11; } return h(); }
+fn b() -> i64 { fn h() -> i64 { return 22; } return h(); }
+fn main() -> i64 { print(a()); print(b()); return 0; }
+
+=== in_method | prints 9
+struct P { v: i64 }
+trait Go { fn go(self: P) -> i64; }
+impl Go for P { fn go(self: P) -> i64 { fn plus(v: i64) -> i64 { return v + 4; } return plus(self.v); } }
+fn main() -> i64 { let p: P = P { v: 5 }; print(p.go()); return 0; }
+
+=== in_block | prints 12
+module geo { pub fn f(x: i64) -> i64 { fn twice(v: i64) -> i64 { return v * 2; } return twice(x); } }
+fn main() -> i64 { print(f(6)); return 0; }
+
+=== generic_outer | prints 5
+fn f<T>(x: T) -> T { fn g(y: T) -> T { return y; } return g(x); }
+fn main() -> i64 { print(f(5) + 0); return 0; }
+
+=== generic_inner | prints 5 7
+fn main() -> i64 { fn id<T>(y: T) -> T { return y; } let a: i64 = id(5); let b: u8 = id(7 as u8); print(a); print(b as i64); return 0; }
+
+=== generic_two | prints 5 44
+fn f<T>(x: T, y: T) -> T { fn g(a: T, b: T) -> T { return a + b; } return g(x, y); }
+fn main() -> i64 { print(f(2, 3)); print(f(200 as u8, 100 as u8) as i64); return 0; }
+
+=== generic_unsigned | prints 1 0
+fn f<T>(x: T, y: T) -> i64 { fn above(a: T, b: T) -> i64 { if a > b { return 1; } return 0; } return above(x, y); }
+fn main() -> i64 {
+    let big: u64 = 18446744073709551615;
+    let one: u64 = 1;
+    print(f(big, one));
+    print(f(0 - 1, 1));
+    return 0;
+}
+
+=== generic_narrow | prints 22 150
+fn f<T>(x: T, y: T) -> T { fn half(a: T, b: T) -> T { return (a + b) / 2; } return half(x, y); }
+fn main() -> i64 { print(f(200 as u8, 100 as u8) as i64); print(f(200, 100)); return 0; }
+
+=== block_in_const | prints 4
+const K: i64 = { fn h() -> i64 { return 4; } h() };
+fn main() -> i64 { print(K); return 0; }
+
+=== nested_nested_same | prints 3 5
+fn main() -> i64 {
+    fn h(a: i64) -> i64 { fn h(a: i64) -> i64 { return a + 1; } return h(a) + 1; }
+    if h(1) == 3 { fn h(a: i64) -> i64 { return a + 4; } print(3); print(h(1)); }
+    return 0;
+}
+
+=== call_from_sibling | prints 8
+fn main() -> i64 { fn a(x: i64) -> i64 { return b(x) * 2; } fn b(x: i64) -> i64 { return x + 1; } print(a(3) + 0); return 0; }
+
+=== fields_in_inner | prints 1 0
+struct U { a: u64 }
+fn main() -> i64 { fn big(p: U) -> i64 { if p.a > 5 { return 1; } return 0; } let p: U = U { a: 18446744073709551615 }; print(big(p) + 0); print(big(U { a: 2 }) + 0); return 0; }
+
+=== std_name | prints 1 99
+import std.json;
+fn main() -> i64 { fn jv_kind_bool() -> i64 { return 99; } print(json.jv_kind_bool()); print(jv_kind_bool()); return 0; }
+
+=== map_len_name | prints 78 2
+fn sizes(n: i64) -> i64 { fn map_len(a: i64) -> i64 { return a + 77; } return map_len(n); }
+fn main() -> i64 { print(sizes(1)); let m: map<i64, i64> = {1: 2, 3: 4}; print(m.len()); return 0; }
+
+=== unused_print_bytes | prints 34
+fn main() -> i64 { fn print_bytes(x: i64, y: i64) -> i64 { return x * 0 + y; } print("34"); return 0; }
+
+=== unused_reads_local | prints 7
+fn main() -> i64 { let k: i64 = 7; fn helper() -> i64 { return k; } print(k); return 0; }
+
+=== name | prints 3
+fn main() -> i64 { fn read(a: i64) -> i64 { return a; } print(read(3)); return 0; }
+
+=== closure_around | prints 15
+fn main() -> i64 { let k: i64 = 10; let f = |k; x: i64| -> i64 { k + x }; fn g(k: u8) -> i64 { return k as i64; } print(f(5)); return 0; }
+
+=== inner_in_closure | prints 16
+fn main() -> i64 { let k: i64 = 10; let f = |k; x: i64| -> i64 { fn inc(a: i64) -> i64 { return a + 1; } k + inc(x) }; print(f(5)); return 0; }
+
+=== lost_push | prints 3 1
+fn main() -> i64 {
+    fn fill(n: i64) -> i64 {
+        let mut v: array<i64> = [];
+        let mut i: i64 = 0;
+        while i < n { v.push(i); i = i + 1; }
+        return v.length;
+    }
+    let mut w: array<i64> = [4];
+    print(fill(3) + 0);
+    print(w.length);
+    return 0;
+}
+
+=== lost_push_field | prints 3 3
+struct Bag { items: array<i64> }
+fn main() -> i64 {
+    fn add(b: Bag, x: i64) -> i64 {
+        b.items.push(x);
+        return b.items.length;
+    }
+    let b: Bag = Bag { items: [1, 2] };
+    print(add(b, 3) + 0);
+    print(b.items.length);
+    return 0;
+}
+
+=== local_reading | refused E2001 | of the function around
+fn main() -> i64 { let k: i64 = 10; fn g(a: i64) -> i64 { return k + a; } print(g(1)); return 0; }
+
+=== enum_of_outer | refused E2330 | `enum E` is declared inside a function
+fn main() -> i64 { enum E { A, B } fn g() -> i64 { return E::B as i64; } print(g()); return 0; }
+
+=== enum_of_outer_beside | refused E2330 | `enum E` is declared inside a function
+enum E { B, A }
+fn main() -> i64 { enum E { A, B } fn g() -> i64 { return E::B as i64; } print(g()); return 0; }
+
+=== value_of_inner | refused E2037 | `g` is a function, not a value
+fn main() -> i64 { fn g(x: i64) -> i64 { return x; } let h = g; print(h(3)); return 0; }
+
+=== assign_to_inner | refused E2009 | `g`
+fn main() -> i64 { fn g(x: i64) -> i64 { return x; } g = 3; print(g(2)); return 0; }
+
+=== arity_text | refused E2 | `g`
+fn main() -> i64 { fn g(x: i64) -> i64 { return x; } print(g(2, 3)); return 0; }
+
+=== inner_struct_named | refused E2330 | `struct P` is declared inside a function
+struct P { x: i64 }
+fn b() -> i64 { struct P { y: i64, z: i64 } fn g(q: P) -> i64 { return 0; } return 0; }
+fn main() -> i64 { return b(); }
+
+=== one_name_in_two_files | prints 11 22 33
+import helper;
+fn h() -> i64 { return 33; }
+fn b() -> i64 { fn h() -> i64 { return 22; } return h(); }
+fn main() -> i64 { print(helper.a()); print(b()); print(h()); return 0; }
+--- helper
+pub fn a() -> i64 { fn h() -> i64 { return 11; } return h(); }
+
+=== record_in_an_import | prints 40 1
+import helper;
+fn main() -> i64 { print(helper.pick()); print(helper.one()); return 0; }
+--- helper
+struct A { x: i64, y: i64 }
+struct B { y: i64, x: i64 }
+pub fn one() -> i64 { return 1; }
+pub fn pick() -> i64 {
+    let p: A = A { x: 1, y: 2 };
+    fn part(p: B) -> i64 { return p.x; }
+    return part(B { y: 30, x: 40 }) + p.x - 1;
+}
+
+=== b9 | refused E2720 | is declared two times
+fn main() -> i64 { fn g(x: i64) -> i64 { return x; } fn g(x: i64) -> i64 { return x + 1; } print(g(1)); return 0; }
+
+=== b9_block | refused E2720 | is declared two times
+fn main() -> i64 { if 1 > 0 { fn g(x: i64) -> i64 { return x; } fn g(x: i64) -> i64 { return x + 1; } print(g(1)); } return 0; }
+
+=== b9_two_blocks | prints 1 2
+fn main() -> i64 { if 1 > 0 { fn g(x: i64) -> i64 { return x; } print(g(1)); } if 1 > 0 { fn g(x: i64) -> i64 { return x + 1; } print(g(1)); } return 0; }

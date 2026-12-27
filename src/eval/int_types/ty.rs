@@ -189,6 +189,15 @@ pub(crate) fn above_i64(node: &Node) -> bool {
     }
 }
 
+/// The type of an integer literal without a written one, as a variable or a constant has it.
+pub(super) fn literal_type(value: &Node) -> Option<TypeAnn> {
+    match value {
+        Node::Lit(Literal::Int(n), _) if *n < 0 => Some(TypeAnn::Named("u64".to_string())),
+        Node::Lit(Literal::Int(_), _) => Some(TypeAnn::ScalarI64),
+        _ => None,
+    }
+}
+
 /// A borrow of an integer is that integer in an operation: it has the sign and the width.
 pub(super) fn through_ref(ty: Ty) -> Ty {
     let mut of = match &ty {
@@ -200,6 +209,21 @@ pub(super) fn through_ref(ty: Ty) -> Ty {
     }
     let int = int_of(of).map(|_| Ty::Is(of.clone()));
     int.unwrap_or(ty)
+}
+
+/// A borrow of an `Option`, a `Result` or a tuple is read as that value: its parts have the types
+/// of the parts.
+pub(super) fn parts_of_ref(ty: Ty) -> Ty {
+    let mut of = match &ty {
+        Ty::Is(of @ TypeAnn::Ref { .. }) => of,
+        _ => return ty,
+    };
+    while let TypeAnn::Ref { target, .. } = of {
+        of = target;
+    }
+    let target = Ty::Is(of.clone());
+    let parts = target.is_sum() || matches!(of, TypeAnn::Tuple { .. });
+    if parts { target } else { ty }
 }
 
 /// The type of an arithmetic result: an unsigned 64-bit operand wins, then the widest one, the left of two that are equally wide.

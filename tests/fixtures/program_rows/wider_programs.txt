@@ -1,0 +1,158 @@
+# A number that goes into a wider place has the type of the place from there on, whatever gives it.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: what the program writes,
+# its lines joined by one blank.
+
+=== shifts | prints 50000 100000 0 1 -50000 -100000
+fn f(a: i32) { let x: i64 = a; print(x >> 1); print(x << 32 >> 32); print(x / 4294967296); }
+fn main() -> i64 { f(100000); let r = g(-100000); return r; }
+fn g(a: i32) -> i64 { let x: i64 = a; print(x < 4294967296); print(x / 2); print(-(-x)); return 0; }
+
+=== carried_by_a_loop | prints 10000000000
+fn f(a: i32) { let mut x: i64 = a; let mut i: i64 = 0; while i < 1 { x = x * x; i = i + 1; } print(x); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== assigned_in_a_loop | prints 20000000000
+fn f(a: i32) { let mut s: i64 = 0; for i in 0..2 { let x: i64 = a; s = s + x * x; } print(s); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== name_changed_by_a_loop | prints 10000400004
+fn f(a: i32) { let mut b = a; let mut i: i64 = 0; while i < 2 { b = b + 1; i = i + 1; } let x: i64 = b; print(x * x); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== loop_variable | prints 10000200001
+fn f(a: i32) { for i in a..(a + 2) { let x: i64 = i; if x > a { print(x * x); } } }
+fn main() -> i64 { f(100000); return 0; }
+
+=== generic | prints 10000000000
+fn id<T>(x: T) -> T { return x; }
+fn f(a: i32) { let x: i64 = id(a); print(x * x); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== closure_parameter | prints 10000000000
+fn main() -> i64 { let k: i64 = 0; let h = |k; a: i32| -> i64 { let x: i64 = a; x * x + k }; print(h(100000)); return 0; }
+
+=== inner_function | prints 10000000000
+fn main() -> i64 { fn h(a: i32) -> i64 { let x: i64 = a; return x * x; } print(h(100000)); return 0; }
+
+=== payload_name | prints 10000000000
+enum E { A(i32), B }
+fn f(e: E) { match e { E::A(n) => { let x: i64 = n; print(x * x); } E::B => {} } }
+fn main() -> i64 { f(E::A(100000)); return 0; }
+
+=== payload_of_a_parameter | prints 10000000000
+enum E { A(i64), B }
+fn f(a: i32) { let e: E = E::A(a); match e { E::A(n) => { print(n * n); } E::B => {} } }
+fn main() -> i64 { f(100000); return 0; }
+
+=== region | prints 10000000000
+fn f(a: i32) { let mut x: i64 = 0; region { x = a; } print(x * x); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== cast_back | prints 100000 10000000000
+fn f(a: i32) { let y = a as i32; let x: i64 = y; print(x); print(x * x); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== alias | prints 10000000000
+type Wide = i64;
+type Half = i32;
+fn f(a: Half) { let x: Wide = a; print(x * x); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== another_file | prints 10000000000
+use other;
+fn main() -> i64 { let x: i64 = other.give(100000); print(x * x); return 0; }
+--- other
+pub fn give(a: i32) -> i32 { return a; }
+
+=== try | prints 10000000000
+fn o(a: i32) -> Option<i32> { return Some(a); }
+fn f(a: i32) -> Option<i64> { let x: i64 = o(a)?; return Some(x * x); }
+fn main() -> i64 { print(f(100000).unwrap_or(0)); return 0; }
+
+=== match_with_names | prints 10000000000
+fn f(a: i32, n: i64) { let x: i64 = match n { 1 => { let q = a; q } _ => a }; print(x * x); }
+fn main() -> i64 { f(100000, 1); return 0; }
+
+=== nested_ifs | prints 10000000000
+fn f(a: i32, n: i64) { let x: i64 = if n > 0 { if n > 5 { a } else { a } } else { 7 }; print(x * x); }
+fn main() -> i64 { f(100000, 1); return 0; }
+
+=== return_in_a_branch | prints 10000000000
+fn f(a: i32, n: i64) -> i64 { let x: i64 = if n > 0 { a } else { return 3; }; return x * x; }
+fn main() -> i64 { print(f(100000, 1)); return 0; }
+
+=== given_on | prints 10000000000
+fn sq(x: i64) -> i64 { let y = x; return y * y; }
+fn f(a: i32) { let x: i64 = a; let y = x; let z: i64 = y; print(sq(z)); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== signs | prints -5 4294967291 -5
+fn f(a: i32, b: u32) { let x: i64 = a; let y: i64 = b; print(x); print(y); let z: i32 = b; print(z); }
+fn main() -> i64 { f(-5, 4294967291); return 0; }
+
+=== f32_let | prints 2 5
+fn f(a: f32) -> f64 { let x: f64 = a; return x * 2.0; }
+fn main() -> i64 { print(f(1.0) as i64); print(f(2.5) as i64); return 0; }
+
+=== f32_assigned | prints 5
+fn f(a: f32) -> f64 { let mut x: f64 = 1.0; x = a; return x * 2.0; }
+fn main() -> i64 { print(f(2.5) as i64); return 0; }
+
+=== f32_if | prints 5
+fn f(a: f32, c: bool) -> f64 { let x: f64 = if c { a } else { a }; return x * 2.0; }
+fn main() -> i64 { print(f(2.5, true) as i64); return 0; }
+
+=== f32_argument | prints 5
+fn g(x: f64) -> f64 { return x * 2.0; }
+fn f(a: f32) -> f64 { return g(a); }
+fn main() -> i64 { print(f(2.5) as i64); return 0; }
+
+=== f32_field | prints 5
+struct P { x: f64 }
+fn f(a: f32) -> f64 { let p = P { x: a }; return p.x * 2.0; }
+fn main() -> i64 { print(f(2.5) as i64); return 0; }
+
+=== f32_local | prints 5
+fn main() -> i64 { let a: f32 = 2.5; let x: f64 = a; print((x * 2.0) as i64); return 0; }
+
+=== local_of_a_parameter | prints 10000000000 10000200001
+fn f(a: i32) { let w: i32 = a; let x: i64 = w; print(x * x); let v: i32 = a + 1; let y: i64 = v; print(y * y); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== local_changed | prints 25 10000000000
+fn f(a: i32) { let mut w: i32 = 5; let x: i64 = w; print(x * x); w = a; let y: i64 = w; print(y * y); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== negative_in_a_loop | prints -99998 9999600004
+fn f(a: i32) { let mut b: i32 = -a; let mut i: i64 = 0; while i < 2 { b = b + 1; i = i + 1; } let x: i64 = b; print(b); print(x * x); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== if_in_a_loop | prints 100002
+fn f(a: i32, c: bool) { let mut b = if c { a } else { a }; let mut i: i64 = 0; while i < 2 { b = b + 1; i = i + 1; } print(b); }
+fn main() -> i64 { f(100000, true); return 0; }
+
+=== method | prints 10000000000
+struct P { v: i32 }
+fn p_get(p: P) -> i32 { return p.v; }
+fn main() -> i64 { let p = P { v: 100000 }; let x: i64 = p.get(); print(x * x); return 0; }
+
+=== sum_of_local_and_literal | prints 10000200001
+fn f(a: i32) { let w: i32 = a; let x: i64 = w + 1; print(x * x); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== wraps_first | prints 1410065408 1988284454838206464
+fn f(a: i32) { let x: i64 = a * a; print(x); print(x * x); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== local_wraps_first | prints 1410065408 1988284454838206464 0
+fn f(a: i32) { let w: i32 = a; let v: i32 = w * w; let x: i64 = v; print(x); print(x * x); let y: i64 = w * w; print(y - x); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== u32_local_wraps_first | prints 3705032704
+fn f(a: u32) { let w: u32 = a; let x: i64 = w + w; print(x); }
+fn main() -> i64 { f(4000000000); return 0; }
+
+=== constant_beside | prints 10000000001 4000000001
+const ONE: i64 = 1;
+fn f(a: i32, b: u32) { let w: i32 = a; let x: i64 = w; print(x * x + ONE); let v: u32 = b; let y: u64 = v; print(y + 1); }
+fn main() -> i64 { f(100000, 4000000000); return 0; }

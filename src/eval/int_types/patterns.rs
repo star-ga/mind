@@ -7,10 +7,10 @@
 use super::float_payload::Sides;
 use super::mixed::first_sign::Ask;
 use super::rebind::Read;
-use super::ty::{Int, Ty, arith, merge, payload, through_ref};
+use super::ty::{Int, Ty, arith, merge, parts_of_ref, payload, through_ref};
 use super::variants::{self, Binding};
 use super::vec_element::grown_value;
-use super::{Engine, Numbers, Typer};
+use super::{Engine, Numbers, Typer, none_arm};
 use crate::ast::{ClosureData, Literal, Node, Pattern, Span, TypeAnn};
 use crate::eval::one_tuple;
 use crate::eval::sum_methods::prelude_variant;
@@ -19,17 +19,6 @@ use crate::opt::comptime::eval_const_i64;
 /// Whether a range starts at a written number so low that no run brings it above the largest `i64`.
 pub(crate) fn starts_low(start: &Node) -> bool {
     eval_const_i64(start).is_some_and(|at| (0..=i64::MAX / 2).contains(&at))
-}
-
-/// The type of the counter of a loop over a range of the type `ty`: an `i64`, as each number that
-/// the program gives no type. It holds each value of the range, but for a range that starts at a
-/// `u64` which is no low written number: that one can go above the largest `i64`.
-pub(super) fn counter(start: &Node, ty: Ty) -> Ty {
-    match ty.int() {
-        Some(Int::U64) if !starts_low(start) => ty,
-        Some(_) => Ty::Is(TypeAnn::ScalarI64),
-        None => ty,
-    }
 }
 
 impl Typer<'_> {
@@ -44,7 +33,7 @@ impl Typer<'_> {
                 _ => match self.decls.constant(name, span) {
                     Some(ty) => Ty::Is(ty),
                     None => match self.variant_of(name) {
-                        Ty::No => self.unit_variant(name),
+                        Ty::No => self.declared_variant(name),
                         ty => ty,
                     },
                 },
@@ -219,7 +208,7 @@ impl Typer<'_> {
                 arg.clone_from(self.variants.of((*span, i)).unwrap_or(&variants::hole()));
             }
         }
-        let of = self.at(scrutinee, matched.as_ref());
+        let of = parts_of_ref(self.at(scrutinee, matched.as_ref()));
         self.none_arms(&self.or_option(scrutinee, of.clone()), arms);
         self.own_patterns(arms, &of);
         self.match_sum(scrutinee, &of, arms);
@@ -315,7 +304,10 @@ impl Typer<'_> {
     /// Bind the names of `pattern`, matched on a value of type `of`.
     pub(super) fn pattern(&mut self, pattern: &Pattern, of: Ty) {
         match pattern {
-            Pattern::Ident(name) => self.bind(name, of, false),
+            Pattern::Ident(name) => {
+                self.bind(name, none_arm::bound(name, of), false);
+                self.mark(name, |bound| bound.constant = true);
+            }
             Pattern::Tuple(parts) => {
                 let types = match of {
                     Ty::Is(TypeAnn::Tuple { elements }) => elements,

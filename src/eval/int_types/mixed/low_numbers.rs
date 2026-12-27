@@ -12,8 +12,11 @@
 //! are read here.
 // deferred: the text is not asked any more when a pattern keeps its sign.
 
+use std::collections::BTreeSet;
+
 use super::{State, noted, unsigned_name};
 use crate::ast::{BinOp, Literal, MatchArm, Module, Node, Pattern, Span};
+use crate::eval::int_types::lowering::constants;
 use crate::eval::int_types::ty::Ty;
 use crate::type_checker::nerve_walk::any;
 
@@ -75,15 +78,16 @@ fn is_low(pattern: &Pattern) -> bool {
     }
 }
 
-/// Can `node` be a number below 0? A name is one when a constant can have it: with a walk over each
-/// comparison of two names every function was typed a second time.
-fn may_be_low(node: &Node) -> bool {
+/// Can `node` be a number below 0? A name is one when it is a constant, of `own` or of another
+/// module: with a walk over each comparison of two names every function was typed a second time.
+fn may_be_low(node: &Node, own: &BTreeSet<&str>) -> bool {
     match node {
-        Node::Paren(inner, _) => may_be_low(inner),
+        Node::Paren(inner, _) => may_be_low(inner, own),
         Node::Neg { .. } => true,
         Node::Lit(Literal::Ident(name), _) | Node::FieldAccess { field: name, .. } => {
             let bare = name.rsplit('.').next().unwrap_or(name);
-            bare.starts_with(|first: char| first.is_ascii_uppercase())
+            let upper = bare.starts_with(|first: char| first.is_ascii_uppercase());
+            upper || own.contains(bare) || crate::ir::module_const_value(bare).is_some()
         }
         _ => false,
     }
@@ -141,6 +145,9 @@ fn numbers(text: &str) -> Vec<(usize, usize, bool)> {
 /// Each number of `module` that is known to be below 0 beside an unsigned value, in a comparison
 /// for equality or in a pattern. `code` is the source without its comments.
 pub(crate) fn low_numbers(module: &Module, code: &dyn Fn() -> String) -> Vec<LowNumber> {
+    let mut own = Vec::new();
+    constants(&module.items, &mut own);
+    let own = own.iter().map(|(name, ..)| name.as_str()).collect();
     let asks = |node: &Node| match node {
         Node::Match { arms, .. } => arms.iter().any(|arm| is_low(&arm.pattern)),
         Node::Binary {
@@ -148,7 +155,7 @@ pub(crate) fn low_numbers(module: &Module, code: &dyn Fn() -> String) -> Vec<Low
             left,
             right,
             ..
-        } => may_be_low(left) || may_be_low(right),
+        } => may_be_low(left, &own) || may_be_low(right, &own),
         _ => false,
     };
     // Only such a module is typed here: every other one pays for this walk alone.

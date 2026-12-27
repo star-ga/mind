@@ -187,7 +187,9 @@ impl Decls {
                 self.note_open(&declared, fact);
             }
             let kept = declared.is_number()
-                && (matches!(fact, Fact::Record(_) | Fact::Boxed(_))
+                && (matches!(fact, Fact::Record(_))
+                    || matches!(fact, Fact::Boxed(_))
+                        && self.keeps_any(callee, at, args, facts, env)
                     || is_element(callee, at, &facts[0], fact));
             if self.refuses_other_type(&declared, (arg, fact), env, Judge::Kinds) {
                 continue;

@@ -12,8 +12,7 @@ use super::NamesAt;
 use super::const_sign;
 use super::generics;
 use super::imported_sums::ImportedSum;
-use super::signed_places::signed_constant;
-use super::ty::{Ty, generic, int_of};
+use super::ty::{Ty, generic, int_of, literal_type};
 use super::variants::Shared;
 use crate::ast::{Literal, Module, Node, Span, TypeAnn};
 use crate::eval::callees::is_method;
@@ -27,8 +26,7 @@ use crate::project::std_struct_schema::bundled_struct_schema;
 /// number that both back ends read: the program is wrong, and a wrap would give it a new value.
 pub(super) fn constant_type(ty: &Option<TypeAnn>, value: &Node) -> Option<TypeAnn> {
     let Some(ty) = ty else {
-        let int = matches!(value, Node::Lit(Literal::Int(_), _)).then_some(TypeAnn::ScalarI64);
-        return int.or_else(|| variant_type(value));
+        return literal_type(value).or_else(|| variant_type(value));
     };
     let declared = resolve_active(ty);
     let holds = match (narrow_scalar_kind(&declared), value) {
@@ -51,7 +49,7 @@ pub(crate) fn constant_types<'a>(
         .map(|(name, ty, value)| (name.clone(), (ty, value)))
         .collect();
     let mut found = BTreeMap::new();
-    for (name, (ty, value)) in &all {
+    for (name, (ty, value)) in all.iter().filter(|(name, _)| !const_sign::is_variant(name)) {
         let mut of = constant_type(ty, value);
         let (mut reader, mut at) = (name.clone(), (*ty, *value));
         // A chain is at most as long as the list: a circle ends here, and the check refuses it.
@@ -67,13 +65,8 @@ pub(crate) fn constant_types<'a>(
             at = *next_one;
             of = constant_type(at.0, at.1).filter(|ty| at.0.is_some() || int_of(ty).is_none());
         }
-        let below = || signed_constant(&all, other, name);
-        let of_u64 = || const_sign::above_i64(value, name, &all, other, imported);
-        let u64_type = || of_u64().then(|| TypeAnn::Named("u64".to_string()));
-        let of = of.or_else(|| {
-            let untyped = ty.is_none();
-            untyped.then(|| below().or_else(u64_type)).flatten()
-        });
+        let of_number = || const_sign::type_of(value, name, &all, other, imported);
+        let of = of.or_else(|| ty.is_none().then(of_number).flatten());
         found.insert(name.clone(), of);
     }
     found
@@ -329,6 +322,12 @@ pub(crate) fn numbers_of(all: &Numbers, name: &str) -> Numbers {
     found
 }
 
+/// The numbers of the variants of `module`.
+#[cfg(feature = "cross-module-imports")]
+pub(crate) fn numbers_in(module: &Module) -> Numbers {
+    Schemas::new(module).numbers
+}
+
 type Fields = (Vec<String>, Vec<TypeAnn>);
 
 /// The struct and enum declarations of a module, then those of its project.
@@ -336,7 +335,7 @@ pub(in crate::eval) struct Schemas {
     /// `None` when two declarations of the name disagree.
     structs: BTreeMap<String, Option<Fields>>,
     pub(super) payloads: BTreeMap<String, Fields>,
-    numbers: Numbers,
+    pub(super) numbers: Numbers,
     /// The records that a merged module of std brings into the module of a test run.
     of_std: BTreeSet<String>,
 }

@@ -5,7 +5,7 @@
 //! `break` and `continue`. Neither takes a value.
 
 use super::{P, ParseError};
-use crate::ast::{Node, Span};
+use crate::ast::{Literal, Node, Pattern, Span};
 
 const NO_VALUE: &str = "takes no value: the literal behind it on the same line would be lost; put `;` or a new line behind the word";
 /// The spec catalog row of a missing separator.
@@ -34,6 +34,16 @@ impl P<'_> {
         let mut e = self.err(format!("`{}` {NO_VALUE}", String::from_utf8_lossy(word)));
         e.cause_code = Some(MISSING_SEPARATOR);
         Err(e)
+    }
+}
+
+impl P<'_> {
+    /// The pattern `true` or `false`, which was just read. The tree has the numbers 1 and 0 for
+    /// them, so the place is kept as the one of a literal is.
+    pub(super) fn truth_pattern(&mut self, word: &str) -> Pattern {
+        let at = Span::new(self.pos - word.len(), self.pos);
+        self.spelling.bool_literals.push((at, word == "true"));
+        Pattern::Literal(Literal::Int(i64::from(word == "true")))
     }
 }
 

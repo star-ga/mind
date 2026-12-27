@@ -21,7 +21,7 @@ impl Typer<'_> {
             _ => Some(false),
         };
         match node {
-            Node::Lit(Literal::Int(_), _) => true,
+            Node::Lit(Literal::Int(_), _) | Node::Block { .. } => true,
             Node::Lit(Literal::Ident(_), _) => named(node).unwrap_or(true),
             // A constant of a module: `m.K`.
             Node::FieldAccess { receiver, .. } => named(receiver).is_none(),
@@ -44,7 +44,7 @@ impl Typer<'_> {
             _ => return,
         };
         let wide = other.1.int() == Some(Int::Wide) && self.held_constant(other.0);
-        if wide && self.is_half(value.0) {
+        if wide && self.may_be_half(value.0) {
             self.cast(value.0, &TypeAnn::ScalarI64);
         }
     }

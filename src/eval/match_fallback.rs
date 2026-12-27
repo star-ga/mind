@@ -10,8 +10,8 @@
 //! is a buffer stays, without its length.
 
 use super::{
-    HashMap, LetTypes, LoweringContext, byte_index, collect_pattern_bindings,
-    install_let_struct_binding, loop_scope, lower_entry, lower_expr, refusals,
+    HashMap, LetTypes, Locals, LoweringContext, Of, assigned, byte_index, collect_pattern_bindings,
+    install_let_struct_binding, loop_scope, lower_entry, lower_expr, record_narrow_let, refusals,
     resolve_let_struct_binding,
 };
 use super::{TypeAnn, field_access::param_owner};
@@ -32,6 +32,13 @@ pub(super) fn lower_arms_in_order(
     if let Some(arm) = struct_patterns::unknown(arms, &ir.enum_struct_field_names) {
         lower_entry::refuse(context, "fields of an unknown variant", arm.span);
     }
+    // A first arm that always matches is the only one that runs.
+    let always = arms.first().filter(|arm| arm.guard.is_none());
+    let always = always.is_some_and(|arm| match &arm.pattern {
+        ast::Pattern::Wildcard => true,
+        ast::Pattern::Ident(n) => refusals::ident_is_catch_all(n, &ir.enum_variant_tags),
+        _ => false,
+    });
     // Unsupported pattern kind (enum variant / non-int literal) — preserve the
     // prior sequential behaviour so those matches are not regressed. Such a match
     // is already gated NON-RUNNABLE (abi_gate emits
@@ -40,16 +47,15 @@ pub(super) fn lower_arms_in_order(
     // ident (bare `x`, or a payload binding like `Some(v)`) to the scrutinee id
     // before lowering each arm body, else a body that reads the binding reaches
     // the fail-closed undefined-identifier panic (audit #9).
+    if let (true, Some(block)) = (
+        always,
+        arms.first().and_then(|arm| own_name(scrutinee, arm)),
+    ) {
+        return lower_expr(&block, ir, env, struct_env, receiver_types, context);
+    }
     let scrut_id = lower_expr(scrutinee, ir, env, struct_env, receiver_types, context);
     let mut last_id = ir.fresh();
     ir.instrs.push(Instr::ConstI64(last_id, 0));
-    // A first arm that always matches is the only one that runs.
-    let always = arms.first().filter(|arm| arm.guard.is_none());
-    let always = always.is_some_and(|arm| match &arm.pattern {
-        ast::Pattern::Wildcard => true,
-        ast::Pattern::Ident(n) => refusals::ident_is_catch_all(n, &ir.enum_variant_tags),
-        _ => false,
-    });
     for arm in arms.iter().take(if always { 1 } else { arms.len() }) {
         let mut binds: Vec<String> = Vec::new();
         collect_pattern_bindings(&arm.pattern, &mut binds);
@@ -61,7 +67,10 @@ pub(super) fn lower_arms_in_order(
         }
         let mut arm_env = env.clone();
         let mut arm_types = struct_env.clone();
+        // A name of the pattern has no width of an older name: the type pass wrote its casts.
+        let _widths = Locals::of_block();
         for name in binds {
+            record_narrow_let(&name, &None);
             // The type of a payload is not known here.
             match arm.pattern {
                 ast::Pattern::Ident(_) => {
@@ -74,6 +83,31 @@ pub(super) fn lower_arms_in_order(
         last_id = lower_expr(body, ir, &arm_env, &arm_types, receiver_types, context);
     }
     last_id
+}
+
+/// The sole arm whose body assigns the name of its pattern, as a block that starts with a `let` of
+/// that name: the assignment is one of the new name, and an older one keeps its value.
+fn own_name(scrutinee: &ast::Node, arm: &ast::MatchArm) -> Option<ast::Node> {
+    let ast::Pattern::Ident(name) = &arm.pattern else {
+        return None;
+    };
+    let assigned = assigned::in_node(&arm.body, Of::VariableOrElement);
+    if !assigned.contains(name) {
+        return None;
+    }
+    let mut stmts = vec![ast::Node::Let {
+        name: name.clone(),
+        mutable: true,
+        ann: None,
+        value: Box::new(scrutinee.clone()),
+        span: arm.span,
+    }];
+    match &arm.body {
+        ast::Node::Block { stmts: own, .. } => stmts.extend(own.iter().cloned()),
+        own => stmts.push(own.clone()),
+    }
+    let span = arm.span;
+    Some(ast::Node::Block { stmts, span })
 }
 
 /// An arm that is an assignment with no braces, as a block of that one statement.

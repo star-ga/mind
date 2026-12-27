@@ -137,7 +137,7 @@ E2037	statement		@F\n$f;\nprint(1);
 E2012	hidden_call_loop		@F\nfor f in 0..3 { print($f(1)); }
 E2012	hidden_call_arm		@F\nprint(match n { f => $f(1) });
 E2037	capture_in_const		@F\nlet g = |$f; x: i64| -> i64 { const K: i64 = f(1); x + f };\nprint(g(1));
-E2037	capture_in_functions		@F\nlet g = |$f; x: i64| -> i64 { fn f(a: i64) -> i64 { a }\nfn q(a: i64) -> i64 { f(a) }\nx + f };\nprint(g(1));
+E2037	capture_in_functions		@F\nlet g = |$f; x: i64| -> i64 { fn f(a: i64) -> i64 { a }\nfn q(a: i64) -> i64 { f(a) }\nx + $f };\nprint(g(1));
 E2037	capture_after_spaces		@F\nlet g = |   $f; x: i64| -> i64 { x };\nprint(g(1));
 E2037	alias_in_tuple		@F\nlet (g, q) = ($f, 1);\nprint(g(1) + q);
 E2037	alias_in_block		@F\nlet g = { $f };\nprint(g(1));

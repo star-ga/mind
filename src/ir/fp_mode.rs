@@ -97,9 +97,11 @@
 //! in a "strict" body without changing the bytes and breaking the hash. The
 //! verifier attests strict-FP for free.
 
-use crate::ir::{IRModule, Instr, ValueId};
-use crate::types::DType;
-use std::collections::{BTreeSet, HashMap};
+mod dtypes;
+
+use crate::ir::{IRModule, Instr};
+use dtypes::Dtypes;
+use std::collections::BTreeSet;
 
 /// RFC 0006 Track B f32 vector intrinsics whose MLIR lowering emits a
 /// contracted (`vector.fma`) and/or reassociating (`vector.reduction <add>`)
@@ -277,11 +279,8 @@ pub fn fp_contract_mode(module: &IRModule) -> FpMode {
 /// against the element type of its source that was recorded earlier in the walk.
 #[derive(Default)]
 struct FpScan {
-    /// Statically-recovered element type of each produced value. Only the subset
-    /// needed to classify a reduction source is tracked (tensor/scalar literals
-    /// plus dtype-preserving shape / elementwise ops); an entry is absent when
-    /// the dtype cannot be proven from the scanned body (e.g. an opaque param).
-    dtypes: HashMap<ValueId, DType>,
+    /// The element types that are proven in the scope that is walked now.
+    dtypes: Dtypes,
     /// #98 layer 1 — names of `extern "C"` functions declared with an `f32`/`f64`
     /// RETURN type. A `Call` to any of these is a taint: the result is a
     /// platform-`libm`-defined float that is not byte-identical across
@@ -293,6 +292,8 @@ struct FpScan {
     /// deliberately absent (the float leaves the dataflow — no reassociated
     /// result to attest).
     extern_float_rets: BTreeSet<String>,
+    /// The names of the functions that have a body in the module (same pre-pass).
+    own: BTreeSet<String>,
 }
 
 impl FpScan {
@@ -337,7 +338,10 @@ impl FpScan {
                 }
             }
             match instr {
-                Instr::FnDef { body, .. } => self.collect_extern_float_rets(body),
+                Instr::FnDef { name, body, .. } => {
+                    self.own.insert(name.clone());
+                    self.collect_extern_float_rets(body);
+                }
                 #[cfg(feature = "std-surface")]
                 Instr::While {
                     cond_instrs, body, ..
@@ -367,7 +371,7 @@ impl FpScan {
     /// dtype `instr` produces (before recursing) so downstream reductions in the
     /// same stream can resolve their source element type.
     fn instr_taints(&mut self, instr: &Instr) -> bool {
-        self.record_dtype(instr);
+        self.dtypes.record_dtype(instr);
 
         // #98 layer 1: an extern-`"C"` decl with an f32/f64 RETURN type is a
         // taint SOURCE for any `Call` to it. `extern_float_rets` is populated by
@@ -407,7 +411,8 @@ impl FpScan {
             // across substrates (host libm / PRNG), so it taints the module to
             // `Relaxed` and fails `verify --require-strict-fp`. Without this, such
             // a program forged a `strict` attestation (the wedge's core claim).
-            if NONSTRICT_BARE_BUILTINS.contains(&n) {
+            // A function of the module with such a name is no builtin: its body is walked.
+            if NONSTRICT_BARE_BUILTINS.contains(&n) && !self.own.contains(n) {
                 return true;
             }
         }
@@ -423,7 +428,7 @@ impl FpScan {
         // stay strict; a reduction whose source dtype is not statically provable
         // fails closed to taint (never a false strict). See `reduction_reassoc`.
         if let Instr::Sum { src, .. } | Instr::Mean { src, .. } = instr {
-            if self.reduction_reassoc(*src) {
+            if self.dtypes.reduction_reassoc(*src) {
                 return true;
             }
         }
@@ -441,11 +446,17 @@ impl FpScan {
         // `std-surface`-gated), so this check compiles everywhere.
         let contraction_taint = match instr {
             Instr::Dot { a, b, .. } | Instr::MatMul { a, b, .. } => {
-                self.contraction_reassoc(&[*a, *b])
+                self.dtypes.contraction_reassoc(&[*a, *b])
             }
-            Instr::Conv2d { input, filter, .. } => self.contraction_reassoc(&[*input, *filter]),
-            Instr::Conv2dGradInput { dy, filter, .. } => self.contraction_reassoc(&[*dy, *filter]),
-            Instr::Conv2dGradFilter { input, dy, .. } => self.contraction_reassoc(&[*input, *dy]),
+            Instr::Conv2d { input, filter, .. } => {
+                self.dtypes.contraction_reassoc(&[*input, *filter])
+            }
+            Instr::Conv2dGradInput { dy, filter, .. } => {
+                self.dtypes.contraction_reassoc(&[*dy, *filter])
+            }
+            Instr::Conv2dGradFilter { input, dy, .. } => {
+                self.dtypes.contraction_reassoc(&[*input, *dy])
+            }
             _ => false,
         };
         if contraction_taint {
@@ -468,7 +479,12 @@ impl FpScan {
         // fields). Missing one would be a soundness hole: a taint op hidden in a
         // loop/if condition would read as strict.
         match instr {
-            Instr::FnDef { body, .. } => self.stream_has_taint(body),
+            Instr::FnDef { body, .. } => {
+                let outer = std::mem::take(&mut self.dtypes);
+                let tainted = self.stream_has_taint(body);
+                self.dtypes = outer;
+                tainted
+            }
             // The While / If / Region control-flow variants only exist under
             // `std-surface`; in a default build they are absent, so the recursion
             // into their nested streams must be gated to keep the no-feature lib
@@ -497,125 +513,6 @@ impl FpScan {
             #[cfg(feature = "std-surface")]
             Instr::Region { body, .. } => self.stream_has_taint(body),
             _ => false,
-        }
-    }
-
-    /// Classify a reduction (`sum` / `mean`) by the element type of its source:
-    /// - integer / Q16 → associative + commutative → NOT reassociable → strict;
-    /// - IEEE float (f32/f64/f16/bf16) → reassociates at the linalg level → taint;
-    /// - dtype not statically resolvable in the scanned body → fail closed to
-    ///   taint (cannot PROVE the source is a non-reassociable integer, so never
-    ///   claim strict for it — soundness over precision).
-    fn reduction_reassoc(&self, src: ValueId) -> bool {
-        match self.dtypes.get(&src) {
-            Some(DType::I32) | Some(DType::I64) | Some(DType::Q16) => false,
-            Some(DType::F32) | Some(DType::F64) | Some(DType::F16) | Some(DType::BF16) => true,
-            None => true,
-        }
-    }
-
-    /// Classify a tensor CONTRACTION (`dot` / `matmul` / `conv*`) by the element
-    /// type of its operands — the same fail-closed, dtype-conditional rule as
-    /// [`Self::reduction_reassoc`], generalized over the (2+) operands a
-    /// contraction reduces over (a matmul's operands share their element type):
-    /// - any operand provably IEEE float (f32/f64/f16/bf16) → reassociates → taint;
-    /// - otherwise, an operand provably integer / Q16 → associative + commutative
-    ///   → NOT reassociable → strict;
-    /// - no operand statically resolvable in the scanned body → fail closed to
-    ///   taint (cannot PROVE the contraction is a non-reassociable integer, so
-    ///   never claim strict for it — soundness over precision).
-    fn contraction_reassoc(&self, operands: &[ValueId]) -> bool {
-        let mut proven_integer = false;
-        for v in operands {
-            match self.dtypes.get(v) {
-                Some(DType::F32) | Some(DType::F64) | Some(DType::F16) | Some(DType::BF16) => {
-                    return true;
-                }
-                Some(DType::I32) | Some(DType::I64) | Some(DType::Q16) => {
-                    proven_integer = true;
-                }
-                None => {}
-            }
-        }
-        !proven_integer
-    }
-
-    /// Record the element type produced by `instr`, when it can be recovered from
-    /// a literal or propagated from an already-tracked source. This is a minimal,
-    /// forward, best-effort recovery — enough to keep a *provably* integer
-    /// reduction strict without over-tainting it; any op not covered simply
-    /// leaves its result untracked, which fails closed at a downstream reduction.
-    fn record_dtype(&mut self, instr: &Instr) {
-        match instr {
-            // Literals carry their dtype directly.
-            Instr::ConstI64(dst, _) => {
-                self.dtypes.insert(*dst, DType::I64);
-            }
-            Instr::ConstF64(dst, _) => {
-                self.dtypes.insert(*dst, DType::F64);
-            }
-            Instr::ConstTensor(dst, dtype, _, _) => {
-                self.dtypes.insert(*dst, dtype.clone());
-            }
-            Instr::ConstDenseTensor { dst, dtype, .. } => {
-                self.dtypes.insert(*dst, dtype.clone());
-            }
-            // Dtype-preserving unary / shape / reduction / activation ops:
-            // the result element type equals the source element type.
-            Instr::Sum { dst, src, .. }
-            | Instr::Mean { dst, src, .. }
-            | Instr::Relu { dst, src }
-            | Instr::ReluGrad { dst, src, .. }
-            | Instr::Reshape { dst, src, .. }
-            | Instr::ExpandDims { dst, src, .. }
-            | Instr::Squeeze { dst, src, .. }
-            | Instr::Transpose { dst, src, .. }
-            | Instr::Index { dst, src, .. }
-            | Instr::Slice { dst, src, .. }
-            | Instr::Gather { dst, src, .. } => {
-                self.propagate(*dst, *src);
-            }
-            // Binary elementwise / contraction ops: both operands share the
-            // element type, so the result takes whichever operand is known.
-            Instr::BinOp { dst, lhs, rhs, .. } => {
-                self.propagate_from(*dst, &[*lhs, *rhs]);
-            }
-            Instr::Dot { dst, a, b } | Instr::MatMul { dst, a, b } => {
-                self.propagate_from(*dst, &[*a, *b]);
-            }
-            // #98 layer 3 (precision): the scalar `as f32`/`as f64` conversion and
-            // enum-payload bit-reinterpret intrinsics produce a value of a known
-            // float dtype. Recording it lets a downstream reduction over a
-            // cast-produced float resolve precisely instead of failing closed to
-            // an unknown-dtype taint. Sound either way (a float reduction still
-            // taints); this only sharpens the dtype map. `Call` is a core variant.
-            Instr::Call { dst, name, .. } => match name.as_str() {
-                "__mind_conv_f32" => {
-                    self.dtypes.insert(*dst, DType::F32);
-                }
-                "__mind_conv_f64" | "__mind_bits_to_f64" => {
-                    self.dtypes.insert(*dst, DType::F64);
-                }
-                _ => {}
-            },
-            _ => {}
-        }
-    }
-
-    /// Copy the tracked dtype of `src` onto `dst`, if `src` is known.
-    fn propagate(&mut self, dst: ValueId, src: ValueId) {
-        if let Some(dt) = self.dtypes.get(&src).cloned() {
-            self.dtypes.insert(dst, dt);
-        }
-    }
-
-    /// Assign `dst` the dtype of the first known value in `srcs`.
-    fn propagate_from(&mut self, dst: ValueId, srcs: &[ValueId]) {
-        for s in srcs {
-            if let Some(dt) = self.dtypes.get(s).cloned() {
-                self.dtypes.insert(dst, dt);
-                return;
-            }
         }
     }
 }

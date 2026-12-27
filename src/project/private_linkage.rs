@@ -510,8 +510,8 @@ fn mark_header(line: &str, names: &BTreeSet<String>) -> Option<String> {
     let rest = line.trim_start().strip_prefix("func.func @")?;
     let name = &rest[..rest.find('(')?];
     // An instance of a generic function (`id$i64`) has the linkage of its template.
-    let source = name.split_once('$').map_or(name, |(generic, _)| generic);
-    if !names.contains(source) || line.contains(INTERNAL) {
+    let templates = name.match_indices('$').map(|(at, _)| &name[..at]);
+    if !templates.chain([name]).any(|n| names.contains(n)) || line.contains(INTERNAL) {
         return None;
     }
     let head = line.trim_end().strip_suffix('{')?.trim_end();

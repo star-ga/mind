@@ -15,12 +15,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::ast::{Literal, Module, Node, Span, TypeAnn};
 use crate::eval::callees::Callees;
 use crate::eval::type_aliases::LocalTypeAliases;
-use crate::type_checker::{Pretty, TYPE_ERR_CODE, diag_from_span, nerve_walk, slice_abi};
+use crate::type_checker::{
+    Pretty, TYPE_ERR_CODE, diag_from_span, nerve_walk, scalar_class_of_ann, slice_abi,
+};
 
 #[path = "bytes_length_calls.rs"]
 mod calls;
+#[path = "bytes_numbers.rs"]
+mod numbers;
 #[path = "place_length.rs"]
 mod places;
+use numbers::is_buffer;
 
 const FOR_OVER_BUFFER_CODE: &str = "E2005";
 
@@ -38,6 +43,7 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
         returns: None,
         assigned: places::shared(module),
         names: places::Names::of(module),
+        module,
         src,
         file,
         errors,
@@ -60,6 +66,7 @@ struct Walk<'a> {
     assigned: BTreeSet<String>,
     /// What the program does with the names that take a value.
     names: places::Names,
+    module: &'a Module,
     src: &'a str,
     file: Option<&'a str>,
     errors: &'a mut Vec<Pretty>,
@@ -147,6 +154,9 @@ impl Walk<'_> {
     }
 
     fn fit(&mut self, span: Span, want: Option<&TypeAnn>, got: &Type) {
+        if is_buffer(got) && want.is_some_and(|want| scalar_class_of_ann(want).is_some()) {
+            return self.no_buffer(span, TYPE_ERR_CODE, "expected a number, and this is", got);
+        }
         let Some((m, n)) = want.zip(got.as_ref()).and_then(|(w, g)| clash(w, g)) else {
             return;
         };
@@ -264,10 +274,12 @@ impl Walk<'_> {
                     .cloned()
                     .or_else(|| constant().map(|t| self.aliases.resolve(&t)));
             }
-            Node::As { expr, ty, .. } => {
-                self.visit(expr, env, None);
-                return Some(self.aliases.resolve(ty));
-            }
+            Node::As { .. }
+            | Node::Binary { .. }
+            | Node::Bitwise { .. }
+            | Node::Neg { .. }
+            | Node::Not { .. }
+            | Node::BitNot { .. } => return self.computed(node, env),
             Node::Try { inner, .. } => {
                 return match self.visit(inner, env, None) {
                     Some(TypeAnn::Generic { args, .. }) => args.first().cloned(),
@@ -308,7 +320,7 @@ impl Walk<'_> {
                 receiver, index, ..
             } => {
                 let on = self.visit(receiver, env, None);
-                self.visit(index, env, None);
+                self.visit(index, env, Some(&TypeAnn::ScalarI64));
                 return on.as_ref().and_then(element).cloned();
             }
             Node::IndexAssign {

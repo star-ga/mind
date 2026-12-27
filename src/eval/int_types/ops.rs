@@ -4,26 +4,19 @@
 
 //! The forms where a lost integer type changes a value: an operator, a `let`, a call.
 
+use super::enum_number::gives_number;
 use super::mixed::first_sign::Ask;
-use super::open_shifts::{is_plain, joins_bits};
+use super::open_shifts::{is_plain, joined_bits, joins_bits};
 use super::shown::Lat;
+use super::two_arrays::joined;
 use super::ty::{Int, Ty, arith, int_of, is_float, number_beside, through_ref};
 use super::variants::{self, Binding};
-use super::{Engine, Numbers, Typer, above_i64, keyed};
-use crate::ast::{BinOp, BitOp, Literal, MatchArm, Node, Pattern, TypeAnn};
+use super::{Engine, Typer, above_i64, keyed};
+use crate::ast::{BinOp, BitOp, Literal, Node, TypeAnn};
 use crate::eval::declared_width::apply_narrow_kind;
 use crate::eval::operand_order::is_operand;
 use crate::eval::struct_patterns::{HIDDEN, WRONG_STRUCT};
 use crate::opt::fold::const_int;
-
-/// The last name in the `match` of [`Typer::read_number`]: no program can write it.
-const NUMBER: &str = "$number";
-
-/// Is `node` the number of an enum value already? A value that is typed again has it one time.
-fn gives_number(node: &Node) -> bool {
-    matches!(node, Node::Match { arms, .. }
-        if matches!(arms.last(), Some(MatchArm { pattern: Pattern::Ident(name), .. }) if name == NUMBER))
-}
 
 impl Typer<'_> {
     pub(super) fn let_stmt(&mut self, node: &mut Node) -> Ty {
@@ -46,12 +39,13 @@ impl Typer<'_> {
             // The parts are typed already: a copy gives their types once more.
             ty = self.keyed(&mut value.clone());
         }
-        let single = self.single(value);
+        if self.fixed_base(name, value, &ty) {
+            return Ty::No;
+        }
         if let Some(place) = self.asked.get(span).cloned() {
             ty = self.settle(value, &place).unwrap_or(ty);
         }
-        let mut open = None;
-        let written = declared.is_some();
+        let (mut open, written) = (None, declared.is_some());
         // No element type is written here: the value may give it, or a later one.
         let open_element = match &declared {
             Some(TypeAnn::Named(name)) => name == "Vec",
@@ -62,6 +56,7 @@ impl Typer<'_> {
             self.payload_declared(value, &declared, &mut ty);
             self.store(value, &ty, &declared);
             self.fill(value, &declared);
+            self.rounded(value, &ty, &declared);
             if name.starts_with(HIDDEN) && !self.same_struct(&ty, &declared) {
                 self.note_other_struct(value.span(), &ty);
                 self.decls.refuse(value.span(), WRONG_STRUCT);
@@ -89,24 +84,26 @@ impl Typer<'_> {
                 self.changed = true;
             }
         }
+        let single = self.single(value);
         if !written && self.fixed_value(value) {
             open = Some(*span);
         }
-        let half = ann.is_none() && matches!(ty.int(), Some(Int::Half(_))) && self.is_half(value);
+        let may_be_half = matches!(ty.int(), Some(Int::Half(_))) && self.may_be_half(value);
+        let half = ann.is_none() && may_be_half && self.is_half(value);
         let (ty, vec) = match open_element {
             true => self.vec_start(*span, value, ty),
             false => (ty, None),
         };
+        let table = open.and_then(|_| self.table(value));
         self.bind(name, ty, true);
         let constant = self.held_constant(value);
         self.mark(name, |bound| {
             (bound.half, bound.single, bound.constant) = (half, single, constant);
-        });
-        if let Some(bound) = self.names.get_mut(name.as_str()).and_then(|s| s.last_mut()) {
+            bound.may_be_half = may_be_half;
             bound.open = open;
             bound.from = (!written).then_some(from);
-            bound.vec = vec;
-        }
+            (bound.vec, bound.table) = (vec, table);
+        });
         Ty::No
     }
 
@@ -135,41 +132,6 @@ impl Typer<'_> {
         Ty::Is(to)
     }
 
-    /// The cast of an enum value reads the number of its variant and not the tag: `e as i64` runs
-    /// as `(match e { E::A => 7, E::B => 8, }) as i64`.
-    pub(super) fn read_number(&mut self, expr: &mut Node, mut all: Numbers) {
-        let span = expr.span();
-        if self.engine == Engine::Evaluator {
-            // Its value has no tag. Two enums of one name with other numbers: the cast stops.
-            all.retain(|path, (_, number)| crate::eval::enum_cmp::one_number(path, *number));
-        }
-        let arm = |(path, (tag, number))| {
-            let args = Vec::new();
-            let pattern = match self.engine {
-                Engine::Lowering | Engine::Updates => Pattern::Literal(Literal::Int(tag)),
-                Engine::Evaluator => Pattern::EnumVariant { path, args },
-            };
-            (pattern, Literal::Int(number))
-        };
-        // No value has another tag: this arm makes the `match` complete.
-        let rest = NUMBER.to_string();
-        let rest = (Pattern::Ident(rest.clone()), Literal::Ident(rest));
-        let arms = all.into_iter().map(arm).chain([rest]);
-        let arms = arms.map(|(pattern, body)| MatchArm {
-            pattern,
-            guard: None,
-            body: Node::Lit(body, span),
-            span,
-        });
-        let value = std::mem::replace(expr, Node::Lit(Literal::Int(0), span));
-        *expr = Node::Match {
-            scrutinee: Box::new(value),
-            arms: arms.collect(),
-            span,
-        };
-        self.changed = true;
-    }
-
     pub(super) fn assign(&mut self, name: &str, value: &mut Node) -> Ty {
         let place = self.bound(name).cloned();
         let want = place.as_ref();
@@ -177,7 +139,7 @@ impl Typer<'_> {
         let Some(target) = place else {
             return Ty::No;
         };
-        self.give(target.from, &target.ty, &ty);
+        self.give_later(&target, &ty);
         self.keep_marks(name, &target, value);
         self.payload_written(name, &target.ty, &mut ty, value);
         if let Ty::Is(place) = &target.ty {
@@ -203,6 +165,9 @@ impl Typer<'_> {
                 self.f32_taken(name, value, &ty, ann);
             }
             _ => {}
+        }
+        if target.open.is_none() {
+            self.new_list(&target.ty, value);
         }
         Ty::No
     }
@@ -245,8 +210,9 @@ impl Typer<'_> {
             self.join_sums(&l, &r, *span);
             (l, r)
         } else {
-            (self.expr(left), self.expr(right))
+            (self.operand(left), self.operand(right))
         };
+        self.note_sides(&l, &r);
         self.payload_beside([&mut *left, &mut *right], [&mut l, &mut r], *span);
         self.settle_beside((&mut **left, &mut l), (&mut **right, &mut r));
         let number = |node: &Node, own: &Ty, beside: &Ty| match (own, const_int(node)) {
@@ -294,10 +260,14 @@ impl Typer<'_> {
             return ty;
         };
         let read = Lat::join(self.lattice(left), self.lattice(right));
-        if matches!(&read, Lat::Narrow(width) if int != Int::Narrow(*width)) {
-            // The engine reads one narrow operand only: write the type of the other one.
+        let narrow = |ty: &Ty| matches!(ty.int(), Some(Int::Narrow(_)));
+        let one = matches!(&read, Lat::Narrow(width) if int != Int::Narrow(*width));
+        if one || !narrow(&ty) && (narrow(&l) || narrow(&r)) {
+            // The engine reads one narrow operand only, or a narrow one that `lattice` does not
+            // see (a name of a pattern, a field of an element): write the type of the other one.
             for (side, own) in [(&mut *left, &l), (&mut *right, &r)] {
-                if self.lattice(side) == Lat::Neutral && own.int().is_some() {
+                let writes = own.int().is_some() && (one || !narrow(own));
+                if writes && self.lattice(side) == Lat::Neutral {
                     if let Ty::Is(own) = own {
                         self.cast(side, own);
                     }
@@ -352,24 +322,19 @@ impl Typer<'_> {
             return Ty::No;
         };
         if !matches!(op, BitOp::Shl | BitOp::Shr) {
-            let (mut l, mut r) = (self.expr(left), self.expr(right));
+            let (mut l, mut r) = (self.operand(left), self.operand(right));
+            self.note_sides(&l, &r);
             self.settle_beside((&mut **left, &mut l), (&mut **right, &mut r));
             self.wide_beside((&mut **left, &l), (&mut **right, &r));
-            // Of 8 or 16 bits the result fits and asks for no width, like a literal (docs/errors.md).
-            return match arith(l, r) {
-                ty if matches!(ty.int(), Some(Int::Narrow(_))) => Ty::Lit,
-                ty => ty,
-            };
+            return joined_bits(through_ref(l), through_ref(r));
         }
         if *op == BitOp::Shr {
             self.ask_sign(left, Some(Ask::Bits));
         }
         // The left operand alone gives the type of a shift, and its width the count.
-        let (own, r) = (through_ref(self.shifted(left)), self.expr(right));
-        let l = match own.int() {
-            Some(Int::Narrow(_)) if joins_bits(left) => Ty::Lit,
-            _ => own.clone(),
-        };
+        let (own, r) = (through_ref(self.shifted(left)), self.operand(right));
+        self.note_sides(&own, &r);
+        let l = own.clone();
         let (op, wraps) = (
             *op,
             matches!(l.int(), Some(Int::Half(_))) && !self.is_half(left),
@@ -387,16 +352,13 @@ impl Typer<'_> {
             self.changed = true;
         }
         match (l.int(), &l) {
-            (Some(Int::Narrow(width)), Ty::Is(ann)) if self.lattice(left) != Lat::Narrow(width) => {
-                self.cast(left, ann);
-            }
-            // The value of `a | b` needs no cut to 8 or 16 bits, but the count is one of that width.
-            (None, _) if l == Ty::Lit && op == BitOp::Shr => {
-                if let (Some(int), Ty::Is(ann)) = (own.int(), &own) {
-                    let width = 0..i64::from(int.bits());
-                    if !self.number(right).is_some_and(|n| width.contains(&n)) {
-                        self.cast(left, ann);
-                    }
+            (Some(int @ Int::Narrow(width)), Ty::Is(ann)) => {
+                // `(a | b) >> 2` needs no cut: the value fits, and so does the written count.
+                let held = |n: i64| (0..i64::from(int.bits())).contains(&n);
+                let fits =
+                    op == BitOp::Shr && joins_bits(left) && self.number(right).is_some_and(held);
+                if !fits && self.lattice(left) != Lat::Narrow(width) {
+                    self.cast(left, ann);
                 }
             }
             (Some(Int::U64), _) if op == BitOp::Shr && !self.reads_unsigned(left) => {
@@ -431,9 +393,9 @@ impl Typer<'_> {
             } => {
                 let (mut l, mut r) = (self.shifted(left), self.shifted(right));
                 self.settle_beside((&mut **left, &mut l), (&mut **right, &mut r));
-                arith(l, r)
+                joined(l, r)
             }
-            _ => self.expr(node),
+            _ => self.operand(node),
         }
     }
 }

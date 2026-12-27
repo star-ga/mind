@@ -131,9 +131,10 @@ fn rename(pattern: &mut Pattern, from: &str, to: &str) {
     }
 }
 
-/// `n if g => b` as `__mind_arm_n if { let n = __mind_arm_n; g } => { let n = __mind_arm_n; b }`.
+/// `n if g => b` as `m if { let n = m; g } => { let n = m; b }`, where `m` is `__mind_arm'n`.
 fn set_apart(arm: &mut MatchArm, name: &str) {
-    let hidden = format!("__mind_arm_{name}");
+    // No source can write the mark, so no name of the program is this one.
+    let hidden = format!("__mind_arm'{name}");
     rename(&mut arm.pattern, name, &hidden);
     if let Some(guard) = &mut arm.guard {
         bind(guard, name, &hidden);

@@ -626,10 +626,10 @@ mod tests {
             "exported by the user"
         );
         let helper = "fn helper(x: i64) -> i64 {\n    return x + 100;\n}\n";
-        let twice = format!("{helper}{helper}fn main() -> i64 {{ return helper(4); }}\n");
-        assert!(kept(&twice, &[COPY_SEED]).is_empty(), "defined twice");
         let nested =
             format!("module inner {{\n{helper}}}\nfn main() -> i64 {{ return helper(4); }}\n");
+        let twice = format!("{helper}{nested}");
+        assert!(kept(&twice, &[COPY_SEED]).is_empty(), "defined twice");
         assert!(
             kept(&nested, &[COPY_SEED]).is_empty(),
             "not a top-level item"

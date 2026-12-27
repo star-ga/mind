@@ -23,6 +23,7 @@ use crate::eval::struct_resolver::receiver_types;
 use crate::eval::type_aliases::LocalTypeAliases;
 
 mod address_flow;
+mod argument_names;
 
 pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut Vec<Diagnostic>) {
     let aliases = LocalTypeAliases::new(&module.items);
@@ -41,6 +42,7 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
             variants.visit(node);
             let (name, arity, args, span) = match node {
                 Node::Call { callee, args, span } => {
+                    argument_names::check((callee, args, *span), src, file, errors);
                     (callee, callees.arity(callee, *span), args, span)
                 }
                 Node::MethodCall {

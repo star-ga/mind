@@ -33,6 +33,21 @@ pub(super) fn needs_branch_form(stmts: &[ast::Node], env: &HashMap<String, Value
         || assigned::stores(stmts).iter().any(reaches)
 }
 
+/// The variables that the statement `node` of a branch assigned; `instrs` are its own. A block that
+/// is a value keeps its names: only one of `env` leaves it.
+#[cfg(feature = "std-surface")]
+pub(super) fn exits(
+    node: &ast::Node,
+    instrs: &[Instr],
+    env: &HashMap<String, ValueId>,
+) -> Vec<(String, ValueId)> {
+    let mut found = super::last_region_exit_rebindings(instrs);
+    if matches!(node, ast::Node::Block { .. }) {
+        found.retain(|(name, _)| env.contains_key(name));
+    }
+    found
+}
+
 /// The low-level profile has no block in value position.
 #[cfg(not(feature = "std-surface"))]
 pub(super) fn needs_branch_form(_stmts: &[ast::Node], _env: &HashMap<String, ValueId>) -> bool {

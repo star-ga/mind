@@ -292,34 +292,44 @@ fn a_project_function_with_a_std_name_gives_its_own_type() {
     assert!(found[0].contains("E2005"), "{found:?}");
 }
 
-/// The rule is about operators. To `print` and to a store, a value of an enum with a value in a
-/// variant stays the number it was: a variable that holds it and then an integer keeps both.
+/// A value of an enum with a value in a variant is no number, also where another path or another
+/// assignment gives one: no operator, no `print` and no place of a number takes it.
 #[test]
-fn an_enum_value_stays_a_number_to_print_and_to_a_store() {
+fn an_enum_value_with_a_payload_is_no_number() {
     let head = "enum E { A, B(i64) }\nstruct S { e: E }\nfn z() -> E { return 0; }\n\
         fn show(t: i64) -> i64 { print(t); return t; }\n";
-    for (stem, body) in [
+    for (stem, body, needles) in [
+        (
+            "bit_store",
+            "let mut c = E::A; c &= 0; return 1;",
+            ["E2005", "`&`"],
+        ),
         (
             "assigned",
-            "let mut e = E::A; e = 0; print(e); if e == 0 { return 1; } return 0;",
+            "let mut e = E::A; e = 0; if e == 0 { return 1; } return 0;",
+            ["E2005", "`==`"],
         ),
         (
             "if_value",
             "let v = if 0 == 1 { E::B(1) } else { 0 }; print(v); return 1;",
+            ["lower.print_operand", "`print`"],
         ),
         (
             "match_value",
             "let v = match 0 { 1 => E::B(1), _ => 0 }; print(v); return 1;",
+            ["lower.print_operand", "`print`"],
         ),
-        ("parameter", "let mut e = E::A; e = 0; return show(e) + 1;"),
-        // Known limit: `&=` on an enum with parts is not refused yet. The program does not read `c`.
-        ("bit_store", "let mut c = E::A; c &= 0; return 1;"),
+        (
+            "parameter",
+            "let mut e = E::A; e = 0; return show(e) + 1;",
+            ["E2001", "expected a number"],
+        ),
     ] {
         let main = format!("{head}fn score() -> i64 {{ {body} }}");
-        assert_build(&format!("enum_number_{stem}"), &main, &[], 1);
+        assert_refused(&format!("enum_number_{stem}"), &main, &[], &needles);
     }
     // `print` of a value of an enum with a payload is refused by name where the value comes from a
-    // call, a field or an element. Release 0.10.6 printed the number and gave 1.
+    // call, a field or an element.
     for (stem, body) in [
         ("returned", "let x = z(); print(x); return 1;"),
         ("field", "let s = S { e: 0 }; print(s.e); return 1;"),
@@ -331,7 +341,6 @@ fn an_enum_value_stays_a_number_to_print_and_to_a_store() {
         assert_refused(&format!("enum_print_{stem}"), &main, &[], &needles);
     }
     // `==` and `+=` on such a value would take the address of its record: they are refused.
-    // `&=` is not refused yet (`bit_store` above).
     for (stem, body) in [
         (
             "assigned_enum",

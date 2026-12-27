@@ -24,13 +24,15 @@ use crate::eval::operand_order::is_operand;
 use crate::eval::sum_methods::Family;
 
 mod bare_patterns;
+mod bound;
 mod branch_lists;
 mod built_in_sums;
 pub(crate) mod calls;
-pub(in crate::eval) mod const_sign;
+pub(crate) mod const_sign;
 mod cut_numbers;
 pub(crate) mod decls;
 mod doubt;
+mod enum_number;
 mod evaluator;
 mod float_neg;
 pub(crate) mod float_payload;
@@ -38,6 +40,7 @@ mod floats;
 pub(crate) mod generics;
 mod imported_sums;
 mod items;
+mod key_texts;
 mod keyed;
 mod literal_elements;
 mod lowering;
@@ -55,6 +58,7 @@ mod rebind;
 mod shown;
 mod signed_places;
 mod std_statements;
+mod two_arrays;
 mod ty;
 pub(crate) mod unread_args;
 mod variants;
@@ -63,8 +67,11 @@ mod wide_constants;
 mod wide_counts;
 
 pub(crate) use bare_patterns::qualified as with_qualified_patterns;
+use bound::Bound;
 pub(crate) use cut_numbers::cut_numbers;
 pub(crate) use decls::Numbers;
+#[cfg(feature = "cross-module-imports")]
+pub(crate) use decls::numbers_in as numbers;
 pub(super) use decls::{Declared, Decls, Schemas};
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use decls::{numbers_of, variant_type};
@@ -77,8 +84,9 @@ pub(crate) use patterns::starts_low;
 pub(crate) use payload_owner::owners_types;
 use rebind::Read;
 pub(super) use rebind::normalize as keep_updates;
+pub(crate) use two_arrays::NAMES as ARRAY_LOOP;
 pub(crate) use ty::{Int, OPEN, Ty, above_i64, arith, element, is_float, number_beside};
-use ty::{int_of, payload};
+use ty::{int_of, parts_of_ref, payload};
 pub(crate) use wide_counts::{Notes, WideCount, source_notes};
 
 /// The engine that runs the module: each one reads the type of other operand shapes itself.
@@ -88,33 +96,6 @@ enum Engine {
     Evaluator,
     /// None: the pass writes no type, only the updates of `rebind`.
     Updates,
-}
-
-/// A name in scope.
-#[derive(Clone)]
-struct Bound {
-    ty: Ty,
-    /// The name holds the 64 bits of a payload (`float_payload`).
-    payload: bool,
-    /// A `let` made the payload of this name a float (`float_payload`); `true`: a fraction is
-    /// written for it.
-    converted: Option<bool>,
-    /// The engine records the type under the name.
-    seen: bool,
-    /// A 32-bit value of the back end (`Typer::is_half`).
-    half: bool,
-    /// The build may hold the value as a constant (`wide_constants`).
-    constant: bool,
-    /// The back end holds a float of this name at the width of its type (`Typer::single`).
-    single: bool,
-    /// The `let` with an untyped literal: an assignment may still give the type.
-    open: Option<Span>,
-    /// The binding without a written type: a later use may still give it (`variants`).
-    from: Option<variants::Binding>,
-    /// The value is an `Option` and `ty` does not say so (`none_arm`).
-    option: Option<Ty>,
-    /// The `let` of a new or unsigned `Vec` without a written element (`vec_element`).
-    vec: Option<Span>,
 }
 
 pub(super) struct Typer<'d> {
@@ -153,6 +134,14 @@ pub(super) struct Typer<'d> {
     none: none_arm::State,
     mixed: mixed::State,
     float: float_payload::State,
+    /// The calls whose result the back end holds in 32 bits and no declaration says so (`calls`).
+    halves: HashSet<Span>,
+    /// The bases of compound assignments that are fixed arrays (`two_arrays`).
+    bases: HashMap<String, Node>,
+    /// The operator that is typed next is a side of another one, and the types of the two sides of
+    /// the last one when one is an array (`two_arrays`).
+    part: bool,
+    sides: Option<[Ty; 2]>,
     /// A tuple of one element occurs (`one_tuple`).
     ones: bool,
     /// The patterns that got their enum, by the span of the arm (`bare_patterns`).
@@ -205,6 +194,10 @@ impl<'d> Typer<'d> {
             none: none_arm::State::default(),
             mixed: Default::default(),
             float: Default::default(),
+            halves: HashSet::new(),
+            bases: HashMap::new(),
+            part: false,
+            sides: None,
             ones: false,
             owned: BTreeMap::new(),
             built_in: BTreeMap::new(),
@@ -235,9 +228,7 @@ impl<'d> Typer<'d> {
                 });
             }
             let ty = self.stmts(&mut body, Read::Caller, result.as_ref());
-            if let Some(last) = body.last_mut() {
-                self.store_result(last, &ty);
-            }
+            self.last_value(&mut body, &ty);
             self.close(mark);
             let again = std::mem::take(&mut self.again) || !self.variants.settled(known);
             self.found.retain(|of| !self.mixed.marks.signed(of));
@@ -256,19 +247,7 @@ impl<'d> Typer<'d> {
         // A literal keeps its open type under the name of an operand only.
         let ty = if is_operand(name) { ty } else { ty.or_i64() };
         self.note(&ty);
-        let bound = Bound {
-            ty,
-            seen,
-            half: false,
-            constant: false,
-            single: false,
-            open: None,
-            from: None,
-            option: None,
-            vec: None,
-            payload: false,
-            converted: None,
-        };
+        let bound = Bound::new(ty, seen);
         self.names.entry(name.to_string()).or_default().push(bound);
         self.order.push(name.to_string());
     }
@@ -322,6 +301,7 @@ impl<'d> Typer<'d> {
     /// written type of its place: it decides a name that a function and a variant have.
     fn at(&mut self, node: &mut Node, want: Option<&TypeAnn>) -> Ty {
         let kept = std::mem::replace(&mut self.kept, Read::Value);
+        self.base_place(node);
         if kept != Read::Value && self.engine == Engine::Updates {
             rebind::bare(node);
         }
@@ -331,8 +311,7 @@ impl<'d> Typer<'d> {
         self.place_sum(node, want);
         let mut ty = match node {
             Node::Let { .. } => self.let_stmt(node),
-            Node::Binary { .. } => self.binary(node),
-            Node::Bitwise { .. } => self.bitwise(node),
+            Node::Binary { .. } | Node::Bitwise { .. } => self.operator(node, want),
             Node::Call { .. } => self.call(node, want),
             Node::MethodCall { .. } => self.method(node),
             Node::Match { .. } => self.match_expr(node, kept, want),
@@ -390,7 +369,6 @@ impl<'d> Typer<'d> {
                 ..
             } => {
                 let ty = self.bounds(start, end);
-                let ty = patterns::counter(start, ty);
                 self.count_wide(start);
                 self.loop_body(var, ty, body, None)
             }
@@ -454,7 +432,8 @@ impl<'d> Typer<'d> {
                 } else {
                     Family::Result
                 };
-                payload(&self.at(inner, Some(&variants::sum(family))), 0)
+                let of = self.at(inner, Some(&variants::sum(family)));
+                payload(&parts_of_ref(of), 0)
             }
             Node::StructLit { name, fields, .. } => self.struct_lit(name, fields),
             Node::Tuple { .. }

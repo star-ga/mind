@@ -52,11 +52,8 @@ pub use exported_extern::ExportedExtern;
 /// types so the import site can validate arity and per-arg types
 /// against the declaration in the source module.
 ///
-/// `Node::FnDef` and `extern "C"` function declarations populate this;
-/// struct / const / enum exports are name-only. When the imported module has
-/// an explicit `export { ... }` block (RFC 0002 surface), signatures are
-/// captured only for names that the block exports and that resolve to
-/// module-local functions or extern declarations.
+/// Functions and `extern "C"` declarations populate this; other exports are name-only. With an
+/// `export { ... }` block, only the functions that it names are here.
 #[derive(Debug, Clone)]
 pub struct ExportedFn {
     pub name: String,
@@ -65,6 +62,7 @@ pub struct ExportedFn {
     /// mistake a non-empty list for a concrete, owner-qualified function.
     pub type_params: Vec<String>,
     pub param_types: Vec<TypeAnn>,
+    pub(crate) param_names: Vec<String>,
     pub ret_type: Option<TypeAnn>,
     /// For each parameter: whether the body only reads a string given there
     /// (`string_reads`). A missing entry is no promise.
@@ -397,11 +395,12 @@ impl ModuleTable {
 pub use super::sources::{RESERVED_ROOT_STEMS, is_reserved_root_stem, module_path_of};
 
 /// The declared types of `fd`, under the name `name`.
-fn signature(name: String, fd: &FnDefData, aliases: &LocalTypeAliases) -> ExportedFn {
+pub(super) fn signature(name: String, fd: &FnDefData, aliases: &LocalTypeAliases) -> ExportedFn {
     ExportedFn {
         name,
         type_params: fd.type_params.clone(),
         param_types: fd.params.iter().map(|p| aliases.resolve(&p.ty)).collect(),
+        param_names: fd.params.iter().map(|p| p.name.clone()).collect(),
         ret_type: fd.ret_type.as_ref().map(|ty| aliases.resolve(ty)),
         read_only_params: crate::string_reads::read_only_params(fd),
     }

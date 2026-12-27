@@ -19,7 +19,7 @@
 ))]
 
 mod common;
-use common::{legs, mindc_bin, project_parity, scratch_dir};
+use common::{legs, project_parity};
 
 const T: &str = "inner_function_names_run";
 
@@ -41,26 +41,6 @@ fn refused(stem: &str, src: &str, part: &str) {
     assert!(said.contains(part), "{stem}: no {part:?} in:\n{said}");
 }
 
-/// `mindc check` accepts the text, and the build refuses it with `part` and writes no image.
-fn not_built(stem: &str, src: &str, part: &str) {
-    let (code, said) = legs::check(T, stem, src);
-    assert_eq!(code, 0, "{stem}: {said}");
-    let path = scratch_dir(T).join(format!("{stem}_build.mind"));
-    std::fs::write(&path, src).expect("write the source");
-    let exe = path.with_extension("out");
-    let out = std::process::Command::new(mindc_bin())
-        .args(["build", "--backend", "mlir", "--emit=binary", "--no-cache"])
-        .arg(format!("--out={}", exe.display()))
-        .arg(&path)
-        .output()
-        .expect("spawn mindc build");
-    let built = out.status.success() || exe.exists();
-    assert!(!built, "{stem}: it builds now, so ask for its value");
-    let said = [out.stdout, out.stderr].concat();
-    let said = String::from_utf8_lossy(&said);
-    assert!(said.contains(part), "{stem}: no {part:?} in:\n{said}");
-}
-
 /// The same as `gives` for a `score()` of a project with the module `shapes`.
 fn with_module(stem: &str, main: &str, want: i64) {
     let modules = [("shapes", SHAPES)];
@@ -76,9 +56,7 @@ fn an_unused_function_reads_what_it_likes_of_the_function_around() {
     gives("unused_const", src, 7);
     let src = "pub fn main() -> i64 { let k: i64 = 7; fn helper() -> i64 { return k; } \
                return k; }\n";
-    // deferred: the right value is 7, but the build lowers the function that nobody calls too, and
-    // finds no `k` in it. It refuses by name, as 0.10.6 did, so no wrong value comes out.
-    not_built("unused_local", src, "lower.refused_construct");
+    gives("unused_local", src, 7);
     // The control: the function is called, and no name of the file is meant.
     let src = "pub fn main() -> i64 { let k: i64 = 7; fn helper() -> i64 { return k; } \
                return helper(); }\n";

@@ -260,8 +260,10 @@ fn m3c_function(w: i64, node: i64) -> i64 {
     m3r_s(w, 14, m3r_fa(node, 0));
     m3r_s(w, 15, m3r_g(w, 16));
     let outer: i64 = m3c_const_enter(w, m3r_fa(node, 4), node);
+    let types: i64 = m3c_float_mark(w);
     m3c_walk(w, m3r_fa(node, 4));
     m3c_const_leave(w, outer, mark);
+    m3c_float_leave(w, types);
     m3r_s(w, 14, rank);
     return m3r_s(w, 15, base);
 }

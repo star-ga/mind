@@ -17,10 +17,13 @@ use crate::eval::closures::node_children_ref;
 use crate::parser::forms::Forms;
 use crate::type_checker::nerve_walk::for_each_child;
 
+mod brace_end;
 pub(crate) mod const_runs;
 mod decls;
+pub(crate) mod named;
 mod names;
 mod text;
+mod twice;
 mod values;
 
 /// A refusal: the place, the code and what to write.
@@ -70,6 +73,7 @@ impl<'m> Cx<'_, 'm> {
             self.no_value_operands(node, &node_children_ref(node));
         }
         self.values(node);
+        twice::parts(node, &mut self.found);
         let outer = (self.around, self.in_closure);
         match node {
             Node::FnDef(..) => (self.around, self.in_closure) = (Some(node), false),
@@ -158,8 +162,11 @@ pub(super) fn refusals(
     src: &str,
     file: Option<&str>,
 ) -> Vec<Diagnostic> {
+    let mut found = Vec::new();
+    twice::check(&module.items, src, &mut found);
     // The file itself is a list of statements: a value there does nothing.
-    if !forms.judged && !module.items.iter().skip(1).any(only_a_value) {
+    let judged = forms.judged || module.items.iter().skip(1).any(only_a_value);
+    if !judged && found.is_empty() {
         return Vec::new();
     }
     let mut cx = Cx {
@@ -173,7 +180,7 @@ pub(super) fn refusals(
         in_closure: false,
         unread: BTreeSet::new(),
         ifs: forms.ifs,
-        found: Vec::new(),
+        found,
     };
     cx.list(&module.items, false);
     if forms.judged {

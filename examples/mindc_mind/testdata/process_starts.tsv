@@ -91,6 +91,7 @@ examples/mindc_mind/ri_d1_frozen_profile_gate.py	mlir_exit	mindc (the Rust host 
 examples/mindc_mind/ri_d1_frozen_profile_gate.py	strace_native_build	a host tool (objdump, readelf, cc, as, objcopy, llvm-mc, patch, tar, time, prlimit, strace)
 examples/mindc_mind/ri_d1_frozen_profile_gate.py	main	bash or sh on a script; a program the test built
 examples/mindc_mind/self_host_alias_controls_smoke.py	run_elf	a program the test built
+examples/mindc_mind/self_host_andor_precedence_smoke.py	host_check	mindc (the Rust host compiler, not a seed or candidate)
 examples/mindc_mind/self_host_andor_precedence_smoke.py	live_rc	mindc (the Rust host compiler, not a seed or candidate); a program the test built
 examples/mindc_mind/self_host_andor_precedence_smoke.py	run_bytes	a program the test built
 examples/mindc_mind/self_host_andor_smoke.py	run_elf	a program the test built

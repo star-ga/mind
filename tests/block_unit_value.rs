@@ -280,24 +280,24 @@ fn each_place_refuses_a_block_with_no_value() {
     all_ok(PLACES.iter().map(row).collect());
 }
 
-/// A plain call of a function with no result is a value of type unit, and a body may end
-/// after its last `return`: both programs run as before.
+/// A plain call of a function with no result is a value of type unit. A body with a result type gives
+/// a value at each end, by its text alone.
 #[test]
-fn unit_values_and_function_ends_stay_valid() {
+fn unit_values_stay_valid_and_an_open_end_is_refused() {
     let unit = "fn give(v: i64) -> () { print(v); }\nfn none() { }\n\
         fn only(u: ()) -> i64 { return 4; }\n\
         fn run() -> i64 { let u: () = give(1); let w = none(); return only(u) + only(none()) - 4; }\n";
-    let sign = "fn sign(v: i64) -> i64 { if v > 0 { return 1; } if v <= 0 { return 3; } }\n\
+    let sign = "fn sign(v: i64) -> i64 { if v > 0 { return 1; } if v <= 0 { return 3; } ~}\n\
         fn run() -> i64 { return sign(5) + sign(0 - 5); }\n";
-    let part = "fn part(v: i64) -> i64 { if v > 1 { 5 } }\n\
+    let part = "fn part(v: i64) -> i64 { if v > 1 { 5 } ~}\n\
         fn run() -> i64 { let a: i64 = { part(9) }; return a; }\n";
     let early = "fn early(v: i64) { if v > 1 { return; } print(v); return; }\n\
         fn run() -> i64 { let a: i64 = ~{ early(1); }; return a; }\n";
     let constant = "const C: i64 = ~{ print(1); };\nfn run() -> i64 { return C; }\n";
     all_ok(vec![
         runs("unit_values", unit, 4),
-        runs("every_run_returns", sign, 4),
-        runs("end_of_a_function_with_a_result", part, 5),
+        refused("no_run_takes_the_end", sign),
+        refused("end_of_a_function_with_a_result", part),
         refused("early_return_call", early),
         refused("const", constant),
     ]);

@@ -36,7 +36,12 @@ pub(super) fn propagate_while(
     live_vars: &[(String, ValueId)],
     exit_ids: &[ValueId],
     aggs: &mut std::collections::BTreeSet<ValueId>,
-) {
+) -> Result<(), super::FrozenProfileRejection> {
+    // An operator on two arrays is lowered as a loop over its elements.
+    let of_arrays = |name: &str| name.starts_with(crate::eval::int_types::ARRAY_LOOP);
+    if live_vars.iter().any(|(name, _)| of_arrays(name)) {
+        return super::reject("binop.array_operand");
+    }
     let n = init_ids.len().min(live_vars.len()).min(exit_ids.len());
     for i in 0..n {
         let carried = [init_ids[i], live_vars[i].1, exit_ids[i]];
@@ -46,4 +51,5 @@ pub(super) fn propagate_while(
             }
         }
     }
+    Ok(())
 }

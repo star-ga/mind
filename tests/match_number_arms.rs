@@ -57,7 +57,7 @@ fn a_match_that_gives_a_value_is_refused() {
         "fn f(x: i64) -> i64 { return match x { 1 => 10 }; }",
         "fn f(x: i64) { let mut r = 0; r = match x { 1 => 10 }; }",
         "fn f(x: i64) { g(match x { 1 => 10 }); }",
-        "fn f(x: i64) -> i64 { match x { 1 => 10 } as i64 }",
+        "fn f(x: i64) -> i64 { (match x { 1 => 10 }) as i64 }",
         "fn f(x: i64) -> i64 { (match x { 1 => 10 }) }",
         "fn f(x: i64) -> i64 { if x > 0 { match x { 1 => 10 } } else { 2 } }",
         "fn f(x: i64) -> i64 { if x > 0 { 2 } else { match x { 1 => 10 } } }",
@@ -139,7 +139,7 @@ fn a_match_that_is_a_statement_is_accepted() {
 #[test]
 fn a_match_whose_arms_give_no_value_is_accepted() {
     for body in [
-        "fn f(x: i64) -> i64 { if x > 0 { match x { 1 => { print(1) }, 2 => { print(2) } } } }",
+        "fn f(x: i64) -> i64 { if x > 0 { match x { 1 => { print(1) }, 2 => { print(2) } } } return 0; }",
         "fn f(x: i64) -> i64 { match x { 1 => print(1), 2 => print(2) } }",
         "fn f(x: i64) -> i64 { let mut r = 5; match x { 1 => { r = 9; }, 2 => { r = 8; } } }",
         "fn f(x: i64) -> i64 { match x { 1 => { g(1); }, 2 => { g(2); } } }",
@@ -219,7 +219,7 @@ fn accepted_forms_keep_their_value() {
         (
             "last_form",
             0,
-            "fn main() -> i64 { let k: i64 = 1; if k > 0 { match k { 1 => { print(k) }, 2 => { print(2) } } } }",
+            "fn main() -> i64 { let k: i64 = 1; if k > 0 { match k { 1 => { print(k) }, 2 => { print(2) } } } return 0; }",
         ),
     ];
     for (case, value, body) in rows {
