@@ -1,30 +1,8 @@
-// std.ring — fixed-capacity byte ring buffer (FIFO).
-//
-// The per-connection staging buffer for the deterministic I/O reactor: bytes
-// received off a socket are pushed in, bytes to send are read out, in strict
-// FIFO order. Fixed capacity (never grows), so a connection's buffer footprint
-// is a compile-time-knowable bound — it allocates its backing block once (from
-// an arena, in the reactor) and reuses it for the connection's lifetime.
-//
-// Determinism: the byte sequence out is exactly the byte sequence in, FIFO.
-// No timing, no addresses in observable output — the returned counts and bytes
-// are pure functions of the operations performed.
-//
-// Indices `head` (bytes consumed) and `tail` (bytes produced) are monotonic
-// counters; the physical slot is `index % cap`. Length is `tail - head`, free
-// space is `cap - length`. This avoids the empty/full ambiguity of a bare
-// head==tail scheme without wasting a slot.
-//
-// Handle layout (32 bytes): [ base (i64) | cap (i64) | head (i64) | tail (i64) ].
+// std.ring — fixed-capacity FIFO. Layout: base, cap, head, tail (32 bytes).
+// Length is tail - head. ring_push stores the low 8 bits. A negative count
+// writes or reads nothing. A capacity that is not positive, or above 1 GiB, is refused.
 
-// Upper bound on a ring's capacity (1 GiB) — bounds a single connection's
-// buffer footprint. Note this bounds `len = tail - head`, NOT the absolute
-// magnitude of the monotonic `tail`/`head` counters: those are bounded by the
-// total lifetime bytes moved through one never-cleared ring (i64 saturates at
-// ~8 EiB ≈ 23 years of uninterrupted 100 Gib/s on a single connection — and
-// `ring_clear` on per-connection reuse rebases them long before that). The
-// `% cap` slot math (`pos - (pos/cap)*cap`) is exact only for `pos >= 0`,
-// which the monotonic, never-decremented counters guarantee within that bound.
+// Upper bound on a ring's capacity (1 GiB).
 fn ring_max_cap() -> i64 {
     1073741824
 }
@@ -80,6 +58,9 @@ pub fn ring_push(r: i64, byte: i64) -> i64 {
     if tail - head >= cap {
         return 0;
     }
+    if tail >= 9223372036854775807 {
+        return 0;
+    }
     let base: i64 = __mind_load_i64(r + 0);
     let slot: i64 = tail - (tail / cap) * cap;
     __mind_store_i8(base + slot, byte & 255);
@@ -106,6 +87,9 @@ pub fn ring_pop(r: i64) -> i64 {
 // actually written (min(n, free_space)), in order. Byte-at-a-time so wraparound
 // is handled correctly; the reactor batches at the syscall layer, not here.
 pub fn ring_write(r: i64, src_addr: i64, n: i64) -> i64 {
+    if n < 0 {
+        return 0;
+    }
     let mut count: i64 = 0;
     let mut done: i64 = 0;
     while done == 0 {
@@ -125,6 +109,9 @@ pub fn ring_write(r: i64, src_addr: i64, n: i64) -> i64 {
 // Read up to `n` bytes from the ring into `dst_addr`. Returns the number
 // actually read (min(n, len)), in FIFO order.
 pub fn ring_read(r: i64, dst_addr: i64, n: i64) -> i64 {
+    if n < 0 {
+        return 0;
+    }
     let mut count: i64 = 0;
     let mut done: i64 = 0;
     while done == 0 {

@@ -1,0 +1,135 @@
+import std.string;
+import std.json;
+
+fn u8at(a: i64, i: i64) -> i64 {
+    let b: i64 = __mind_load_i8(a + i);
+    if b < 0 {
+        return b + 256;
+    }
+    b
+}
+
+fn sur_ok() -> i64 {
+    let src: String = "\"\\uD83D\\uDE00\"";
+    let h: i64 = jv_parse(string_addr(src), string_len(src));
+    if h == 0 {
+        return 0;
+    }
+    if jv_s_len(h) != 4 {
+        return 0;
+    }
+    let a: i64 = jv_s_addr(h);
+    if u8at(a, 0) != 240 {
+        return 0;
+    }
+    if u8at(a, 1) != 159 {
+        return 0;
+    }
+    if u8at(a, 2) != 152 {
+        return 0;
+    }
+    if u8at(a, 3) != 128 {
+        return 0;
+    }
+    1
+}
+
+fn lone(src: String) -> i64 {
+    if jv_parse(string_addr(src), string_len(src)) == 0 {
+        return 1;
+    }
+    0
+}
+
+fn raw_soh() -> i64 {
+    let mut s: String = "";
+    s = string_push_byte(s, 34);
+    s = string_push_byte(s, 1);
+    s = string_push_byte(s, 34);
+    if jv_parse(string_addr(s), string_len(s)) == 0 {
+        return 1;
+    }
+    0
+}
+
+fn del_ok() -> i64 {
+    let mut s: String = "";
+    s = string_push_byte(s, 34);
+    s = string_push_byte(s, 127);
+    s = string_push_byte(s, 34);
+    let h: i64 = jv_parse(string_addr(s), string_len(s));
+    if h == 0 {
+        return 0;
+    }
+    if jv_s_len(h) != 1 {
+        return 0;
+    }
+    if u8at(jv_s_addr(h), 0) != 127 {
+        return 0;
+    }
+    1
+}
+
+fn bom() -> i64 {
+    let mut s: String = "";
+    s = string_push_byte(s, 239);
+    s = string_push_byte(s, 187);
+    s = string_push_byte(s, 191);
+    s = string_push_byte(s, 49);
+    if jv_parse(string_addr(s), string_len(s)) == 0 {
+        return 1;
+    }
+    0
+}
+
+fn formfeed() -> i64 {
+    let mut s: String = "";
+    s = string_push_byte(s, 12);
+    s = string_push_byte(s, 49);
+    if jv_parse(string_addr(s), string_len(s)) == 0 {
+        return 1;
+    }
+    0
+}
+
+fn dup() -> i64 {
+    let src: String = "{\"a\":1,\"b\":2,\"a\":3}";
+    let h: i64 = jv_parse(string_addr(src), string_len(src));
+    if h == 0 {
+        return 0;
+    }
+    let ka: String = "a";
+    let kb: String = "b";
+    let va: i64 = jv_get(h, string_addr(ka), string_len(ka));
+    let vb: i64 = jv_get(h, string_addr(kb), string_len(kb));
+    if jv_n_int(va) != 3 {
+        return 0;
+    }
+    if jv_n_int(vb) != 2 {
+        return 0;
+    }
+    1
+}
+
+fn add(id: i64, pass: i64, fails: i64) -> i64 {
+    if pass == 0 {
+        print(id);
+        return fails + 1;
+    }
+    fails
+}
+
+fn main() -> i64 {
+    let mut f: i64 = 0;
+    f = add(1, sur_ok(), f);
+    f = add(2, lone("\"\\uD83D\""), f);
+    f = add(3, lone("\"\\uDE00\""), f);
+    f = add(4, lone("\"\\uD800\\uD800\""), f);
+    f = add(5, raw_soh(), f);
+    f = add(6, del_ok(), f);
+    f = add(7, bom(), f);
+    f = add(8, formfeed(), f);
+    f = add(9, dup(), f);
+    print(f);
+    return 0;
+}

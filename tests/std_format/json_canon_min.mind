@@ -1,0 +1,18 @@
+// The canonical dump writes the least i64 as its 20 digits.
+import std.string;
+import std.json;
+import std.json_canon;
+
+fn main() -> i64 {
+    let v: Value = int(0 - 9223372036854775807 - 1);
+    let sb: i64 = jv_dump_canonical(v.h);
+    let n: i64 = __mind_load_i64(sb + 8);
+    let a: i64 = __mind_load_i64(sb + 0);
+    print(n);
+    let mut i: i64 = 0;
+    while i < n {
+        print(__mind_load_i8(a + i));
+        i = i + 1;
+    }
+    return 0;
+}

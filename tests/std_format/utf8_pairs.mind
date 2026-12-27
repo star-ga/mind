@@ -1,0 +1,104 @@
+import std.string;
+
+fn push_n(a: i64, b: i64, c: i64, d: i64, n: i64) -> String {
+    let mut s: String = "";
+    if n > 0 {
+        s = string_push_byte(s, a);
+    }
+    if n > 1 {
+        s = string_push_byte(s, b);
+    }
+    if n > 2 {
+        s = string_push_byte(s, c);
+    }
+    if n > 3 {
+        s = string_push_byte(s, d);
+    }
+    return s;
+}
+
+fn note(st: i64, got: i64, want: i64) -> i64 {
+    let pairs: i64 = __mind_load_i64(st);
+    let fails: i64 = __mind_load_i64(st + 8);
+    let mut nf: i64 = fails;
+    if got != want {
+        nf = fails + 1;
+    }
+    __mind_store_i64(st, pairs + 1);
+    __mind_store_i64(st + 8, nf);
+    return 0;
+}
+
+fn check(st: i64, a: i64, b: i64, c: i64, d: i64, n: i64, want: i64) -> i64 {
+    let s: String = push_n(a, b, c, d, n);
+    return note(st, string_validate_utf8(s), want);
+}
+
+fn more(st: i64) -> i64 {
+    let _ = check(st, 0, 0, 0, 0, 0, 0);
+    let _ = check(st, 104, 101, 108, 108, 5, 0);
+    let _ = check(st, 0, 0, 0, 0, 1, 0);
+    let _ = check(st, 127, 0, 0, 0, 1, 0);
+    let _ = check(st, 194, 128, 0, 0, 2, 0);
+    let _ = check(st, 223, 191, 0, 0, 2, 0);
+    let _ = check(st, 224, 160, 128, 0, 3, 0);
+    let _ = check(st, 224, 159, 191, 0, 3, -1);
+    let _ = check(st, 237, 159, 191, 0, 3, 0);
+    let _ = check(st, 237, 160, 128, 0, 3, -1);
+    let _ = check(st, 238, 128, 128, 0, 3, 0);
+    let _ = check(st, 239, 191, 189, 0, 3, 0);
+    let _ = check(st, 239, 191, 190, 0, 3, 0);
+    let _ = check(st, 239, 191, 191, 0, 3, 0);
+    let _ = check(st, 240, 144, 128, 128, 4, 0);
+    let _ = check(st, 240, 143, 191, 191, 4, -1);
+    let _ = check(st, 244, 143, 191, 191, 4, 0);
+    let _ = check(st, 244, 144, 128, 128, 4, -1);
+    let _ = check(st, 245, 128, 128, 128, 4, -1);
+    let _ = check(st, 192, 128, 0, 0, 2, -1);
+    let _ = check(st, 193, 191, 0, 0, 2, -1);
+    let _ = check(st, 224, 128, 128, 0, 3, -1);
+    let _ = check(st, 240, 128, 128, 128, 4, -1);
+    let _ = check(st, 194, 0, 0, 0, 1, -1);
+    let _ = check(st, 224, 160, 0, 0, 2, -1);
+    let _ = check(st, 240, 144, 128, 0, 3, -1);
+    let _ = check(st, 194, 32, 0, 0, 2, -1);
+    let _ = check(st, 194, 192, 0, 0, 2, -1);
+    let _ = check(st, 224, 160, 32, 0, 3, -1);
+    let _ = check(st, 240, 144, 32, 128, 4, -1);
+    let _ = check(st, 240, 144, 128, 32, 4, -1);
+    let _ = check(st, 128, 0, 0, 0, 1, -1);
+    let _ = check(st, 191, 0, 0, 0, 1, -1);
+    let _ = check(st, 255, 0, 0, 0, 1, -1);
+    let _ = check(st, 254, 0, 0, 0, 1, -1);
+    let _ = check(st, 97, 255, 0, 0, 2, -2);
+    let _ = check(st, 97, 98, 255, 0, 3, -3);
+    let _ = check(st, 255, 255, 0, 0, 2, -1);
+    let _ = check(st, 194, 128, 194, 129, 4, 0);
+    let _ = check(st, 194, 128, 255, 0, 3, -3);
+    let _ = check(st, 10, 0, 0, 0, 1, 0);
+    let _ = check(st, 13, 0, 0, 0, 1, 0);
+    let _ = check(st, 195, 169, 0, 0, 2, 0);
+    let _ = check(st, 226, 130, 172, 0, 3, 0);
+    let _ = check(st, 240, 144, 141, 136, 4, 0);
+    return 0;
+}
+
+fn main() -> i64 {
+    let st: i64 = __mind_alloc(16);
+    __mind_store_i64(st, 0);
+    __mind_store_i64(st + 8, 0);
+    let mut b: i64 = 0;
+    while b < 256 {
+        let s: String = string_push_byte("", b);
+        let mut want: i64 = 0;
+        if b >= 128 {
+            want = 0 - 1;
+        }
+        let _ = note(st, string_validate_utf8(s), want);
+        b = b + 1;
+    }
+    let _ = more(st);
+    print(__mind_load_i64(st));
+    print(__mind_load_i64(st + 8));
+    return __mind_load_i64(st + 8);
+}

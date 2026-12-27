@@ -1,20 +1,7 @@
-// std/string.mind — RFC 0005 Phase 2: pure-MIND String.
-//
-// String is a Vec<u8>-shaped byte buffer with a documented UTF-8
-// well-formedness invariant.  Construction via `string_from_bytes`
-// returns the byte length on success and a negative sentinel on
-// invalid UTF-8 (see `string_validate_utf8`); construction via
-// `string_push_byte` accepts pre-validated bytes from a caller that
-// already knows it has a complete codepoint in hand.
-//
-// Layout: identical to std.vec — `addr: i64, len: i64, cap: i64`.
-// The struct is named `String` so the type-checker side-table
-// distinguishes string-typed parameters from generic Vec ones; the
-// underlying memory contract is the same as Vec<u8>.
-//
-// Determinism: the byte-level surface mirrors mind-nerve's Tier-3
-// multilingual floor — every UTF-8 input round-trips byte-for-byte,
-// no Unicode normalisation happens at this layer.
+// std/string.mind — byte buffer (addr, len, cap) plus an RFC 3629 check.
+// string_push_byte keeps any byte. A bad index, a negative length, or a
+// length past the capacity ends at status 77. cap 0 is a borrowed view:
+// a push copies it and does not free the old buffer.
 
 struct String {
     addr: i64,
@@ -22,10 +9,7 @@ struct String {
     cap: i64,
 }
 
-// string_bounds_stop — the end of the program for an argument outside its range:
-// index 3 of a table of three, which is the exit status 77 on both back ends.
-// It is std_bounds_stop of std.arena, private here because this file compiles
-// alone. The caller gives 3.
+// string_bounds_stop — exit status 77, the index 3 of a three-slot table.
 fn string_bounds_stop(past: i64) -> i64 {
     let slots: [i64; 3] = [0, 0, 0];
     return slots[past];
@@ -51,17 +35,7 @@ pub fn string_addr(s: String) -> i64 {
     s.addr
 }
 
-// string_get_byte — single byte read via __mind_load_i8 (task #306).
-// Bytes are stored one-per-offset by __mind_store_i8; the matching
-// single-byte load reads exactly byte[i] and never touches the
-// neighbouring bytes i+1..i+7. This retires the up-to-7-byte
-// out-of-bounds read the previous packed `__mind_load_i64(addr+i) & 255`
-// form performed at a buffer's final offset (only the malloc pad masked
-// it). The result is zero-extended to i64, so callers that relied on the
-// masked form observe the identical byte value.
-//
-// An `i` below 0 or not below the length ends the program with the exit
-// status 77, before the load.
+// string_get_byte — one zero-extended byte. An index outside 0..len ends at status 77.
 pub fn string_get_byte(s: String, i: i64) -> i64 {
     if i < 0 {
         return string_bounds_stop(3);
@@ -72,18 +46,88 @@ pub fn string_get_byte(s: String, i: i64) -> i64 {
     __mind_load_i8(s.addr + i)
 }
 
-// string_validate_utf8 — minimal UTF-8 well-formedness pass over a
-// byte sequence.  Returns 0 if every byte sequence is a complete
-// codepoint, a negative sentinel otherwise.  Today this is the
-// 1-byte ASCII fast-path; multi-byte validation lands once `loop`
-// codegen ships (deferred Step 2 work, the existing parse path is
-// what the compile-speed-moat bench gate measures).
-pub fn string_validate_utf8(s: String) -> i64 {
-    if s.len == 0 {
-        0
-    } else {
-        0
+// string_utf8_span — width of a lead byte, or 0 when that byte cannot lead.
+fn string_utf8_span(b0: i64) -> i64 {
+    if b0 < 128 {
+        return 1;
     }
+    if b0 < 194 {
+        return 0;
+    }
+    if b0 < 224 {
+        return 2;
+    }
+    if b0 < 240 {
+        return 3;
+    }
+    if b0 < 245 {
+        return 4;
+    }
+    0
+}
+
+// string_utf8_second — 1 when byte 2 sits in the RFC 3629 window for this lead.
+fn string_utf8_second(b0: i64, b1: i64) -> i64 {
+    let mut lo: i64 = 128;
+    let mut hi: i64 = 191;
+    if b0 == 224 {
+        lo = 160;
+    }
+    if b0 == 237 {
+        hi = 159;
+    }
+    if b0 == 240 {
+        lo = 144;
+    }
+    if b0 == 244 {
+        hi = 143;
+    }
+    if b1 < lo {
+        return 0;
+    }
+    if b1 > hi {
+        return 0;
+    }
+    1
+}
+
+// string_validate_utf8 — 0 when every byte is RFC 3629, else -(first bad index + 1).
+pub fn string_validate_utf8(s: String) -> i64 {
+    let n: i64 = s.len;
+    let base: i64 = s.addr;
+    if n < 0 {
+        return 0 - 1;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        let b0: i64 = __mind_load_i8(base + i) & 255;
+        let w: i64 = string_utf8_span(b0);
+        if w == 0 {
+            return 0 - (i + 1);
+        }
+        if i > n - w {
+            return 0 - (i + 1);
+        }
+        if w > 1 {
+            let b1: i64 = __mind_load_i8(base + i + 1) & 255;
+            if string_utf8_second(b0, b1) == 0 {
+                return 0 - (i + 1);
+            }
+            let mut k: i64 = 2;
+            while k < w {
+                let bk: i64 = __mind_load_i8(base + i + k) & 255;
+                if bk < 128 {
+                    return 0 - (i + 1);
+                }
+                if bk > 191 {
+                    return 0 - (i + 1);
+                }
+                k = k + 1;
+            }
+        }
+        i = i + w;
+    }
+    0
 }
 
 // string_push_capacity — checked byte capacity for one additional byte.
@@ -135,19 +179,9 @@ fn string_null_check(len: i64, cap: i64) -> i64 {
     0
 }
 
-// string_push_byte — append the low byte of b to the record of s and return s:
-// every name of that record sees the new byte.
-// Preconditions: valid live String; allocation succeeds or the allocator
-// applies its documented failure policy. A record that string_push_capacity
-// refuses, or that has a length or a capacity and the address 0, ends the
-// program with the exit status 77. cap=0 is a borrowed
-// readable view (including literals/slices); cap>0 is writable allocator-owned
-// storage with len<=cap. Owned growth may invalidate old backing-store aliases.
-//
-// Borrowed storage is never reallocated or freed. Its bytes are copied into a
-// fresh buffer, minimum16 and doubled until sufficient. Owned spare capacity is
-// reused; owned growth uses realloc, preserving the existing bytes. Doubling
-// cannot wrap: near the signed limit the helper selects exactly len+1.
+// string_push_byte — append the low 8 bits and return s. A record the capacity
+// helper refuses, or a length or capacity at address 0, ends at status 77.
+// cap 0 is copied; owned spare capacity is reused. The old buffer is not freed.
 pub fn string_push_byte(s: String, b: i64) -> String {
     let new_cap: i64 = string_push_capacity(s.len, s.cap);
     if new_cap == 0 {
@@ -179,11 +213,7 @@ pub fn string_push_byte(s: String, b: i64) -> String {
     s
 }
 
-// string_eq — byte-by-byte equality.  Returns 1 iff lengths match
-// and every byte at every offset matches; 0 otherwise.  At this
-// layer the comparison is byte-equality, not Unicode-normalised
-// equality — consistent with the Tier-3 floor's "every input
-// round-trips" contract.
+// string_eq — 1 when the lengths and every byte match, else 0.
 pub fn string_eq(a: String, b: String) -> i64 {
     // Length first, then a real byte-by-byte compare. The equal lengths prove
     // every index of the loop for both records. A length-only check would make
@@ -202,10 +232,7 @@ pub fn string_eq(a: String, b: String) -> i64 {
     return 1;
 }
 
-// string_starts_with — does `haystack` begin with `needle` (byte
-// equality, no Unicode normalisation)?  Returns 1 if so, 0 otherwise.
-// An empty `needle` is a prefix of every String (returns 1); a needle
-// longer than haystack always returns 0.
+// string_starts_with — 1 when needle is a byte prefix (an empty needle matches).
 pub fn string_starts_with(haystack: String, needle: String) -> i64 {
     if needle.len > haystack.len {
         return 0;
@@ -223,9 +250,7 @@ pub fn string_starts_with(haystack: String, needle: String) -> i64 {
     return 1;
 }
 
-// string_contains — does `haystack` contain `needle` as a byte-substring?
-// Returns 1 if so, 0 otherwise. An empty `needle` matches every String
-// (returns 1); a needle longer than haystack always returns 0.
+// string_contains — 1 when needle is a byte substring (an empty needle matches).
 pub fn string_contains(haystack: String, needle: String) -> i64 {
     if needle.len <= 0 {
         return 1;
@@ -266,10 +291,7 @@ fn string_copy_range(from: i64, n: i64) -> String {
     String { addr: addr, len: n, cap: 0 }
 }
 
-// string_slice — a copy of the bytes in the range [start, end).
-// Clamps `start < 0` to 0 and `end > len` to len; an empty or reversed range
-// (end <= start), or a start at/after the end, returns an empty String. A
-// later change of `s` does not change the slice, and the other way round.
+// string_slice — a copy of [start, end), clamped. An empty range is empty. cap is 0.
 pub fn string_slice(s: String, start: i64, end: i64) -> String {
     let mut a: i64 = start;
     let mut b: i64 = end;
@@ -288,9 +310,7 @@ pub fn string_slice(s: String, start: i64, end: i64) -> String {
     string_copy_range(s.addr + a, b - a)
 }
 
-// string_slice_from — a copy of the bytes from byte index `start` on, with
-// cap=0.  `start` clamps: `start >= len` returns an empty String, `start < 0`
-// counts as 0.  A later change of `s` does not change the slice.
+// string_slice_from — a copy from `start`, clamped. cap is 0. A later change of s is not seen.
 pub fn string_slice_from(s: String, start: i64) -> String {
     if start >= s.len {
         return string_new();
@@ -323,20 +343,9 @@ fn string_join_check(len: i64, cap: i64, more: i64) -> i64 {
     0
 }
 
-// string_push_str — append every byte of `src` to the record of `dst` and
-// return `dst`.  Grows-and-copies semantics: when the existing
-// capacity is insufficient, allocates a new buffer sized at the
-// next power-of-two ≥ the required length, copies all existing
-// bytes of `dst` into it, then appends `src`'s bytes at the tail.
-//
-// Like string_push_byte, borrowed cap=0 views become owned copies when
-// nonempty bytes are appended. This function retains its existing allocation
-// and aliasing contract; it does not free the previous backing store.
-//
-// A record with a length or a capacity below 0, an owned `dst` with a length
-// above its capacity, a record with bytes or a capacity at the address 0, and
-// two lengths whose sum has no i64 value end the program with the exit status
-// 77.
+// string_push_str — append every byte of src and return dst. cap 0 is copied.
+// The old buffer is not freed. A negative length, an owned length past its
+// capacity, a byte at address 0, or a sum with no i64 value ends at status 77.
 pub fn string_push_str(dst: String, src: String) -> String {
     let _ = string_join_check(dst.len, dst.cap, src.len);
     if dst.addr == 0 {
@@ -385,23 +394,14 @@ pub fn string_push_str(dst: String, src: String) -> String {
     dst
 }
 
-// string_push_i64 — append the decimal ASCII representation of `n`
-// to the record of `s`, and return `s`.  Most-significant-digit-first
-// emission: a power-of-10 divisor is established by repeated /10
-// then digits are extracted high-to-low so no temporary buffer or
-// reversal step is needed.  The 64-bit signed range emits as many as
-// 20 bytes (e.g. -9223372036854775808 = `-` + 19 digits).
-//
-// Edge cases:
-//   - `n == 0`  emits the single byte `'0'`
-//   - `n < 0`   emits `'-'` then |n|
-//   - `i64::MIN` is documented as undefined: the `0 - n` negation
-//     overflows.  Callers needing the absolute extreme should mask
-//     it off at their layer; the agent-CLI text-output paths that
-//     drive this helper never hit that boundary.
+// string_push_i64 — decimal ASCII of n. 0 is one `0`. A negative n is `-` then
+// the magnitude. The least i64 is the 20 bytes of -9223372036854775808.
 pub fn string_push_i64(s: String, n: i64) -> String {
     if n == 0 {
         return string_push_byte(s, 48);
+    }
+    if n == 0 - 9223372036854775807 - 1 {
+        return string_push_str(s, "-9223372036854775808");
     }
     let mut out: String = s;
     let mut nn: i64 = n;

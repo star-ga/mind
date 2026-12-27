@@ -1,0 +1,47 @@
+import std.string;
+import std.json;
+
+fn nest(n: i64) -> String {
+    let mut s: String = "";
+    let mut i: i64 = 0;
+    while i < n {
+        s = string_push_byte(s, 91);
+        i = i + 1;
+    }
+    s = string_push_byte(s, 48);
+    i = 0;
+    while i < n {
+        s = string_push_byte(s, 93);
+        i = i + 1;
+    }
+    s
+}
+
+fn parses(s: String) -> i64 {
+    if jv_parse(string_addr(s), string_len(s)) == 0 {
+        return 0;
+    }
+    1
+}
+
+fn main() -> i64 {
+    let mut f: i64 = 0;
+    if parses(nest(0)) == 0 {
+        print(0);
+        f = 1;
+    }
+    if parses(nest(1)) == 0 {
+        print(1);
+        f = f + 1;
+    }
+    if parses(nest(512)) == 0 {
+        print(512);
+        f = f + 1;
+    }
+    if parses(nest(513)) == 1 {
+        print(513);
+        f = f + 1;
+    }
+    print(f);
+    return 0;
+}

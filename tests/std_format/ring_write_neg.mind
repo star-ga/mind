@@ -1,0 +1,11 @@
+import std.string;
+import std.ring;
+
+fn main() -> i64 {
+    let r: i64 = ring_new(3);
+    let src: String = "abcdef";
+    let n: i64 = ring_write(r, string_addr(src), 0 - 5);
+    print(n);
+    print(ring_len(r));
+    return 0;
+}

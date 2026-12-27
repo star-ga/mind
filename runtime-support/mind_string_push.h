@@ -123,4 +123,45 @@ MIND_EXPORT_WEAK int64_t string_push_byte(int64_t s, int64_t b) {
     return mind_string_append(s, &byte, 1);
 }
 
+// string_validate_utf8 — RFC 3629. 0 when the bytes are well-formed, else
+// -(index + 1) of the first bad sequence. Noncharacters are well-formed.
+// The pure-MIND body in std/string.mind is the same rule.
+static int mind_utf8_span(int b0) {
+    if (b0 < 128) return 1;
+    if (b0 < 194) return 0;
+    if (b0 < 224) return 2;
+    if (b0 < 240) return 3;
+    if (b0 < 245) return 4;
+    return 0;
+}
+
+MIND_EXPORT_WEAK int64_t string_validate_utf8(int64_t s) {
+    int64_t n = __mind_load_i64(s + 8);
+    int64_t base = __mind_load_i64(s);
+    int64_t i = 0;
+    if (n < 0) return -1;
+    while (i < n) {
+        int b0 = (int)(__mind_load_i8(base + i) & 255);
+        int w = mind_utf8_span(b0);
+        if (w == 0 || i > n - (int64_t)w) return -(i + 1);
+        if (w > 1) {
+            int b1 = (int)(__mind_load_i8(base + i + 1) & 255);
+            int lo = 128;
+            int hi = 191;
+            int k;
+            if (b0 == 224) lo = 160;
+            if (b0 == 237) hi = 159;
+            if (b0 == 240) lo = 144;
+            if (b0 == 244) hi = 143;
+            if (b1 < lo || b1 > hi) return -(i + 1);
+            for (k = 2; k < w; k++) {
+                int bk = (int)(__mind_load_i8(base + i + k) & 255);
+                if (bk < 128 || bk > 191) return -(i + 1);
+            }
+        }
+        i += w;
+    }
+    return 0;
+}
+
 #endif  /* MIND_STRING_PUSH_H */

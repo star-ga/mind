@@ -1,0 +1,110 @@
+import std.string;
+import std.json;
+
+fn see(src: String, exp: String) -> i64 {
+    let h: i64 = jv_parse(string_addr(src), string_len(src));
+    if h == 0 {
+        return 0;
+    }
+    let sb: i64 = jv_dump(h, 0);
+    let n: i64 = __mind_load_i64(sb + 8);
+    let a: i64 = __mind_load_i64(sb + 0);
+    if n != string_len(exp) {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if __mind_load_i8(a + i) != __mind_load_i8(string_addr(exp) + i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+fn no(src: String) -> i64 {
+    if jv_parse(string_addr(src), string_len(src)) == 0 {
+        return 1;
+    }
+    0
+}
+
+fn add(id: i64, pass: i64, fails: i64) -> i64 {
+    if pass == 0 {
+        print(id);
+        return fails + 1;
+    }
+    fails
+}
+
+fn b0() -> i64 {
+    let mut f: i64 = 0;
+    f = add(162, see("0", "0"), f);
+    f = add(10162, no("01"), f);
+    f = add(163, see("-0", "-0"), f);
+    f = add(10163, no("-01"), f);
+    f = add(164, see("0.0", "0.0"), f);
+    f = add(10164, no("00"), f);
+    f = add(165, see("0.1", "0.1"), f);
+    f = add(10165, no(".1"), f);
+    f = add(166, see("1", "1"), f);
+    f = add(10166, no("+1"), f);
+    f = add(167, see("1.0", "1.0"), f);
+    f = add(10167, no("1."), f);
+    f = add(168, see("1.5", "1.5"), f);
+    f = add(10168, no(".5"), f);
+    f = add(169, see("1.00", "1.0"), f);
+    f = add(10169, no("00.1"), f);
+    f
+}
+
+fn b1() -> i64 {
+    let mut f: i64 = 0;
+    f = add(170, see("1.50", "1.50"), f);
+    f = add(10170, no("01.5"), f);
+    f = add(171, see("1.05", "1.05"), f);
+    f = add(10171, no("1.05e"), f);
+    f = add(172, see("-1", "-1"), f);
+    f = add(10172, no("-"), f);
+    f = add(173, see("-1.5", "-1.5"), f);
+    f = add(10173, no("-.5"), f);
+    f = add(174, see("12345", "12345"), f);
+    f = add(10174, no("12345a"), f);
+    f = add(175, see("-678", "-678"), f);
+    f = add(10175, no("--1"), f);
+    f = add(176, see("0.5", "0.5"), f);
+    f = add(10176, no("0.5.1"), f);
+    f = add(177, see("1e2", "100"), f);
+    f = add(10177, no("1e"), f);
+    f
+}
+
+fn b2() -> i64 {
+    let mut f: i64 = 0;
+    f = add(178, see("1E2", "100"), f);
+    f = add(10178, no("1E"), f);
+    f = add(179, see("1e+2", "100"), f);
+    f = add(10179, no("1e+"), f);
+    f = add(180, see("1e-1", "0.1"), f);
+    f = add(10180, no("1e-"), f);
+    f = add(181, see("1.5e1", "15"), f);
+    f = add(10181, no("1.5e"), f);
+    f = add(182, see("1.5e-1", "0.15"), f);
+    f = add(10182, no("1.5e-"), f);
+    f = add(183, see("1e0", "1"), f);
+    f = add(10183, no("e1"), f);
+    f = add(184, see("0e5", "0"), f);
+    f = add(10184, no("0e"), f);
+    f = add(185, see("0.0e5", "0"), f);
+    f = add(10185, no("0.e5"), f);
+    f
+}
+
+fn main() -> i64 {
+    let mut f: i64 = 0;
+    f = f + b0();
+    f = f + b1();
+    f = f + b2();
+    print(f);
+    return 0;
+}

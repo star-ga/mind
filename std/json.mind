@@ -3,12 +3,10 @@
 // Phase 1 scope:
 //   - Top-level object / array
 //   - Strings with escape sequences: \" \\ \/ \n \t \r \b \f \uXXXX
-//   - Numbers: integers + decimals (no exponents in Phase 1)
+//   - Numbers: RFC 8259 section 6. One that the record cannot hold is refused.
 //   - true / false / null
 //   - Nested objects + arrays
 //   - Comments are NOT JSON: any //-or-/* in otherwise-valid JSON returns error (handle 0)
-//
-// Phase 2 deferred: exponent notation (1.5e10), streaming, JSON5/JSONC.
 //
 // Value representation -- JsonValue is a heap-record accessed via opaque i64 handle.
 //
@@ -35,26 +33,6 @@
 // Numbers are stored as integer + fractional parts to avoid f64 in the ABI;
 // the n_frac / n_frac_d fields encode the decimal fraction (e.g. 3.14 -> n_int=3,
 // n_frac=14, n_frac_d=100, n_neg=0, n_is_int=0).
-//
-// Public API:
-//   pub fn jv_parse(buf: i64, buf_len: i64) -> i64  -- returns root handle or 0 on error
-//   pub fn jv_dump(h: i64, pretty: i64) -> i64       -- returns String heap record
-//   pub fn jv_get(h: i64, key_addr: i64, key_len: i64) -> i64
-//   pub fn jv_get_path(h: i64, path_addr: i64, path_len: i64) -> i64
-//   pub fn jv_kind(h: i64) -> i64
-//   pub fn jv_s_addr(h: i64) -> i64
-//   pub fn jv_s_len(h: i64) -> i64
-//   pub fn jv_bval(h: i64) -> i64
-//   pub fn jv_n_int(h: i64) -> i64
-//   pub fn jv_n_frac(h: i64) -> i64
-//   pub fn jv_n_frac_d(h: i64) -> i64
-//   pub fn jv_n_neg(h: i64) -> i64
-//   pub fn jv_n_is_int(h: i64) -> i64
-//   pub fn jv_arr_len(h: i64) -> i64
-//   pub fn jv_arr_get(h: i64, i: i64) -> i64
-//   pub fn jv_tbl_len(h: i64) -> i64
-//   pub fn jv_tbl_key(h: i64, i: i64) -> i64
-//   pub fn jv_tbl_val(h: i64, i: i64) -> i64
 
 // --- Kind constants ---
 
@@ -598,23 +576,8 @@ fn jv_decode_surrogate(buf: i64, pos: i64, len: i64, cp: i64, sb: i64) -> i64 {
     if jv_load_byte(buf, pos + 1) != 117 {
         return -1;
     }
-    let l0: i64 = jv_load_byte(buf, pos + 2);
-    let l1: i64 = jv_load_byte(buf, pos + 3);
-    let l2: i64 = jv_load_byte(buf, pos + 4);
-    let l3: i64 = jv_load_byte(buf, pos + 5);
-    if jv_is_hex(l0) == 0 {
-        return -1;
-    }
-    if jv_is_hex(l1) == 0 {
-        return -1;
-    }
-    if jv_is_hex(l2) == 0 {
-        return -1;
-    }
-    if jv_is_hex(l3) == 0 {
-        return -1;
-    }
-    let lo: i64 = jv_hex_val(l0) * 4096 + jv_hex_val(l1) * 256 + jv_hex_val(l2) * 16 + jv_hex_val(l3);
+    // -1 (not four hex digits) is below the low surrogates.
+    let lo: i64 = jv_hex4(buf, pos + 2, len);
     if lo < 56320 {
         return -1;
     }
@@ -626,156 +589,263 @@ fn jv_decode_surrogate(buf: i64, pos: i64, len: i64, cp: i64, sb: i64) -> i64 {
     return pos + 6;
 }
 
+// The byte that the escape `\e` names, or -1 (RFC 8259 section 7; `\u` is apart).
+fn jv_esc_value(e: i64) -> i64 {
+    if e == 34 || e == 92 || e == 47 {
+        return e;
+    }
+    if e == 110 {
+        return 10;
+    }
+    if e == 116 {
+        return 9;
+    }
+    if e == 114 {
+        return 13;
+    }
+    if e == 98 {
+        return 8;
+    }
+    if e == 102 {
+        return 12;
+    }
+    0 - 1
+}
+
+// The four hex digits at `pos`, or -1.
+fn jv_hex4(buf: i64, pos: i64, len: i64) -> i64 {
+    if pos + 4 > len {
+        return 0 - 1;
+    }
+    let mut cp: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 4 {
+        let h: i64 = jv_load_byte(buf, pos + i);
+        if jv_is_hex(h) == 0 {
+            return 0 - 1;
+        }
+        cp = cp * 16 + jv_hex_val(h);
+        i = i + 1;
+    }
+    cp
+}
+
+// One escape, `pos` after the backslash. Returns the position after it, or -1.
+// A codepoint above the BMP is a UTF-16 surrogate pair (RFC 8259 section 7);
+// jv_decode_surrogate joins it and refuses a lone surrogate.
+fn jv_str_esc(buf: i64, pos: i64, len: i64, sb: i64) -> i64 {
+    if pos >= len {
+        return 0 - 1;
+    }
+    let e: i64 = jv_load_byte(buf, pos);
+    if e == 117 {
+        let cp: i64 = jv_hex4(buf, pos + 1, len);
+        if cp < 0 {
+            return 0 - 1;
+        }
+        return jv_decode_surrogate(buf, pos + 5, len, cp, sb);
+    }
+    let v: i64 = jv_esc_value(e);
+    if v < 0 {
+        return 0 - 1;
+    }
+    let _ = jvsb_push(sb, v);
+    pos + 1
+}
+
 fn jv_parse_string(buf: i64, i: i64, len: i64) -> i64 {
     let sb: i64 = jvsb_new();
     let mut pos: i64 = i;
-    let mut done: i64 = 0;
-    let mut ok: i64 = 1;
-    while done == 0 {
-        if pos >= len {
-            ok = 0;
-            done = 1;
+    while pos < len {
+        let b: i64 = jv_load_byte(buf, pos);
+        if b == 34 {
+            let sb_len: i64 = __mind_load_i64(sb + 8);
+            return jvpr_new(pos + 1, jv_make_string(__mind_load_i64(sb + 0), sb_len, sb_len));
+        }
+        // Control characters are invalid in JSON strings.
+        if b < 32 {
+            return jvpr_new(pos, 0);
+        }
+        if b == 92 {
+            let next: i64 = jv_str_esc(buf, pos + 1, len, sb);
+            if next < 0 {
+                return jvpr_new(pos, 0);
+            }
+            pos = next;
         } else {
-            let b: i64 = jv_load_byte(buf, pos);
-            if b == 34 {
-                // closing quote
-                pos = pos + 1;
-                done = 1;
-            } else {
-                if b == 92 {
-                    // backslash escape
-                    pos = pos + 1;
-                    if pos >= len {
-                        ok = 0;
-                        done = 1;
-                    } else {
-                        let e: i64 = jv_load_byte(buf, pos);
-                        if e == 34 {
-                            let _ = jvsb_push(sb, 34);
-                            pos = pos + 1;
-                        } else {
-                            if e == 92 {
-                                let _ = jvsb_push(sb, 92);
-                                pos = pos + 1;
-                            } else {
-                                if e == 47 {
-                                    let _ = jvsb_push(sb, 47);
-                                    pos = pos + 1;
-                                } else {
-                                    if e == 110 {
-                                        let _ = jvsb_push(sb, 10);
-                                        pos = pos + 1;
-                                    } else {
-                                        if e == 116 {
-                                            let _ = jvsb_push(sb, 9);
-                                            pos = pos + 1;
-                                        } else {
-                                            if e == 114 {
-                                                let _ = jvsb_push(sb, 13);
-                                                pos = pos + 1;
-                                            } else {
-                                                if e == 98 {
-                                                    let _ = jvsb_push(sb, 8);
-                                                    pos = pos + 1;
-                                                } else {
-                                                    if e == 102 {
-                                                        let _ = jvsb_push(sb, 12);
-                                                        pos = pos + 1;
-                                                    } else {
-                                                        if e == 117 {
-                                                            // \uXXXX
-                                                            pos = pos + 1;
-                                                            if pos + 3 < len {
-                                                                let h0: i64 = jv_load_byte(buf, pos);
-                                                                let h1: i64 = jv_load_byte(buf, pos + 1);
-                                                                let h2: i64 = jv_load_byte(buf, pos + 2);
-                                                                let h3: i64 = jv_load_byte(buf, pos + 3);
-                                                                if jv_is_hex(h0) == 1 {
-                                                                    if jv_is_hex(h1) == 1 {
-                                                                        if jv_is_hex(h2) == 1 {
-                                                                            if jv_is_hex(h3) == 1 {
-                                                                                let cp: i64 = jv_hex_val(h0) * 4096 + jv_hex_val(h1) * 256 + jv_hex_val(h2) * 16 + jv_hex_val(h3);
-                                                                                pos = pos + 4;
-                                                                                // RFC 8259 sec 7: a codepoint above the BMP is
-                                                                                // encoded as a UTF-16 surrogate pair \uD800..\uDBFF
-                                                                                // followed by \uDC00..\uDFFF. Combine them into a
-                                                                                // single scalar so we emit valid UTF-8 (not WTF-8).
-                                                                                // A lone/unpaired surrogate is a hard parse error.
-                                                                                let np: i64 = jv_decode_surrogate(buf, pos, len, cp, sb);
-                                                                                if np < 0 {
-                                                                                    ok = 0;
-                                                                                    done = 1;
-                                                                                } else {
-                                                                                    pos = np;
-                                                                                }
-                                                                            } else {
-                                                                                ok = 0;
-                                                                                done = 1;
-                                                                            }
-                                                                        } else {
-                                                                            ok = 0;
-                                                                            done = 1;
-                                                                        }
-                                                                    } else {
-                                                                        ok = 0;
-                                                                        done = 1;
-                                                                    }
-                                                                } else {
-                                                                    ok = 0;
-                                                                    done = 1;
-                                                                }
-                                                            } else {
-                                                                ok = 0;
-                                                                done = 1;
-                                                            }
-                                                        } else {
-                                                            // invalid escape
-                                                            ok = 0;
-                                                            done = 1;
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    // control characters are invalid in JSON strings
-                    if b < 32 {
-                        ok = 0;
-                        done = 1;
-                    } else {
-                        let _ = jvsb_push(sb, b);
-                        pos = pos + 1;
-                    }
+            let _ = jvsb_push(sb, b);
+            pos = pos + 1;
+        }
+    }
+    jvpr_new(pos, 0)
+}
+
+// --- Parse number (pos at a digit or '-'), RFC 8259 section 6 ---
+// Returns jvpr [pos_after, jv_number_handle] or [pos, 0] on error. A number
+// that the record cannot hold exactly is an error, never a rounded or wrapped one.
+
+// The magnitude is built as a number <= 0, so that 2^63 has room. 1 = no fit.
+fn jv_digit_in(acc: i64, d: i64) -> i64 {
+    if acc > 0 {
+        return 1;
+    }
+    if acc < 0 - 922337203685477580 {
+        return 1;
+    }
+    if acc * 10 < 0 - 9223372036854775807 - 1 + d {
+        return 1;
+    }
+    acc * 10 - d
+}
+
+// The position after the run of digits that starts at `pos`.
+fn jv_digits_end(buf: i64, pos: i64, len: i64) -> i64 {
+    let mut p: i64 = pos;
+    while p < len {
+        if jv_is_digit(jv_load_byte(buf, p)) == 0 {
+            return p;
+        }
+        p = p + 1;
+    }
+    p
+}
+
+fn jv_digits_value(buf: i64, from: i64, to: i64) -> i64 {
+    let mut acc: i64 = 0;
+    let mut p: i64 = from;
+    while p < to {
+        acc = jv_digit_in(acc, jv_load_byte(buf, p) - 48);
+        p = p + 1;
+    }
+    acc
+}
+
+fn jv_pow10(n: i64) -> i64 {
+    let mut p: i64 = 1;
+    let mut i: i64 = 0;
+    while i < n {
+        p = p * 10;
+        i = i + 1;
+    }
+    p
+}
+
+// A record from a magnitude <= 0 and a fraction <= 0. The magnitude 2^63 is
+// only the integer of a negative number.
+fn jv_signed_number(whole: i64, frac: i64, frac_d: i64, neg: i64, is_int: i64) -> i64 {
+    if whole == 0 - 9223372036854775807 - 1 {
+        if neg == 0 || frac != 0 {
+            return 0;
+        }
+    }
+    jv_make_number(0 - whole, 0 - frac, frac_d, neg, is_int)
+}
+
+// A number without an exponent keeps the fraction digits that are written.
+fn jv_plain_number(buf: i64, from: i64, int_end: i64, frac_end: i64, neg: i64) -> i64 {
+    let whole: i64 = jv_digits_value(buf, from, int_end);
+    if whole > 0 {
+        return 0;
+    }
+    if int_end == frac_end {
+        return jv_signed_number(whole, 0, 1, neg, 1);
+    }
+    let n: i64 = frac_end - int_end - 1;
+    if n > 18 {
+        return 0;
+    }
+    let frac: i64 = jv_digits_value(buf, int_end + 1, frac_end);
+    jv_signed_number(whole, frac, jv_pow10(n), neg, 0)
+}
+
+// The number that `mant` (<= 0) and the power of ten `scale` name.
+fn jv_scaled_number(mant: i64, scale: i64, neg: i64) -> i64 {
+    if mant == 0 {
+        return jv_make_number(0, 0, 1, neg, 1);
+    }
+    if scale >= 0 {
+        if scale > 18 {
+            return 0;
+        }
+        let mut whole: i64 = mant;
+        let mut i: i64 = 0;
+        while i < scale {
+            whole = jv_digit_in(whole, 0);
+            i = i + 1;
+        }
+        if whole > 0 {
+            return 0;
+        }
+        return jv_signed_number(whole, 0, 1, neg, 1);
+    }
+    if scale < 0 - 18 {
+        return 0;
+    }
+    let d: i64 = jv_pow10(0 - scale);
+    let whole: i64 = mant / d;
+    jv_signed_number(whole, mant - whole * d, d, neg, 0)
+}
+
+// The digits of [from, to) without the point and the zeros at both ends;
+// `exp` is the written exponent and `places` the count of fraction digits.
+fn jv_exp_number(buf: i64, from: i64, to: i64, exp: i64, places: i64, neg: i64) -> i64 {
+    let mut mant: i64 = 0;
+    let mut zeros: i64 = 0;
+    let mut p: i64 = from;
+    while p < to {
+        let b: i64 = jv_load_byte(buf, p);
+        if b == 48 {
+            if mant != 0 {
+                zeros = zeros + 1;
+            }
+        } else {
+            if b != 46 {
+                while zeros > 0 {
+                    mant = jv_digit_in(mant, 0);
+                    zeros = zeros - 1;
                 }
+                mant = jv_digit_in(mant, b - 48);
+            }
+        }
+        p = p + 1;
+    }
+    if mant > 0 {
+        return 0;
+    }
+    jv_scaled_number(mant, exp - places + zeros, neg)
+}
+
+// `e` is the position of the `e` or `E`. The exponent stops growing at 10^9:
+// past it no number but zero fits.
+fn jv_parse_exp(buf: i64, len: i64, from: i64, e: i64, places: i64, neg: i64) -> i64 {
+    let mut pos: i64 = e + 1;
+    let mut sign: i64 = 1;
+    if pos < len {
+        if jv_load_byte(buf, pos) == 43 {
+            pos = pos + 1;
+        } else {
+            if jv_load_byte(buf, pos) == 45 {
+                pos = pos + 1;
+                sign = 0 - 1;
             }
         }
     }
-    if ok == 0 {
-        jvpr_new(pos, 0)
-    } else {
-        let sb_addr: i64 = __mind_load_i64(sb + 0);
-        let sb_len: i64 = __mind_load_i64(sb + 8);
-        let jvs: i64 = jv_make_string(sb_addr, sb_len, sb_len);
-        jvpr_new(pos, jvs)
+    let end: i64 = jv_digits_end(buf, pos, len);
+    if end == pos {
+        return jvpr_new(end, 0);
     }
+    let mut exp: i64 = 0;
+    while pos < end {
+        if exp < 1000000000 {
+            exp = exp * 10 + jv_load_byte(buf, pos) - 48;
+        }
+        pos = pos + 1;
+    }
+    jvpr_new(end, jv_exp_number(buf, from, e, sign * exp, places, neg))
 }
-
-// --- Parse number (pos at first digit or '-') ---
-// Returns jvpr [pos_after, jv_number_handle] or [pos, 0] on error.
 
 fn jv_parse_number(buf: i64, i: i64, len: i64) -> i64 {
     let mut pos: i64 = i;
-    // Consume a leading '-'. This MUST be an if-STATEMENT, not an if-expression:
-    // a `let neg = if ... { pos = pos + 1; 1 } else { 0 }` value-if silently
-    // dropped the `pos = pos + 1` on the enclosing `let mut pos` (an outer-var
-    // mutation inside a value-position if is not reflected after the expr), so
-    // the digit loop then re-read the '-' and every negative number failed to
-    // parse. Underlying compiler codegen bug — see the KAT report repro.
     let mut neg: i64 = 0;
     if pos < len {
         if jv_load_byte(buf, pos) == 45 {
@@ -783,74 +853,47 @@ fn jv_parse_number(buf: i64, i: i64, len: i64) -> i64 {
             neg = 1;
         }
     }
-    if pos >= len {
+    let int_end: i64 = jv_digits_end(buf, pos, len);
+    if int_end == pos {
         return jvpr_new(pos, 0);
     }
-    // integer part
-    let mut int_part: i64 = 0;
-    let mut has_digit: i64 = 0;
-    let mut running: i64 = 1;
-    while running == 1 {
-        if pos >= len {
-            running = 0;
-        } else {
-            let b: i64 = jv_load_byte(buf, pos);
-            if jv_is_digit(b) == 1 {
-                int_part = int_part * 10 + (b - 48);
-                has_digit = 1;
-                pos = pos + 1;
-            } else {
-                running = 0;
-            }
-        }
-    }
-    if has_digit == 0 {
-        return jvpr_new(pos, 0);
-    }
-    // fractional part
-    let mut frac: i64 = 0;
-    let mut frac_d: i64 = 1;
-    let mut is_int: i64 = 1;
-    if pos < len {
-        if jv_load_byte(buf, pos) == 46 {
-            pos = pos + 1;
-            is_int = 0;
-            let mut frac_n: i64 = 0;
-            let mut frun: i64 = 1;
-            while frun == 1 {
-                if pos >= len {
-                    frun = 0;
-                } else {
-                    let fb: i64 = jv_load_byte(buf, pos);
-                    if jv_is_digit(fb) == 1 {
-                        frac = frac * 10 + (fb - 48);
-                        frac_d = frac_d * 10;
-                        frac_n = frac_n + 1;
-                        pos = pos + 1;
-                    } else {
-                        frun = 0;
-                    }
-                }
-            }
-            // RFC 8259: a decimal point must be followed by at least one digit;
-            // `1.` is not a valid number.
-            if frac_n == 0 {
-                return jvpr_new(pos, 0);
-            }
-        }
-    }
-    // Phase 1: reject exponent notation
-    if pos < len {
-        let nb: i64 = jv_load_byte(buf, pos);
-        if nb == 101 {
-            return jvpr_new(pos, 0);
-        }
-        if nb == 69 {
+    // No digit follows a leading zero.
+    if int_end > pos + 1 {
+        if jv_load_byte(buf, pos) == 48 {
             return jvpr_new(pos, 0);
         }
     }
-    let h: i64 = jv_make_number(int_part, frac, frac_d, neg, is_int);
-    jvpr_new(pos, h)
+    let mut end: i64 = int_end;
+    let mut places: i64 = 0;
+    if int_end < len {
+        if jv_load_byte(buf, int_end) == 46 {
+            end = jv_digits_end(buf, int_end + 1, len);
+            places = end - int_end - 1;
+            if places == 0 {
+                return jvpr_new(end, 0);
+            }
+        }
+    }
+    if end < len {
+        if jv_load_byte(buf, end) == 101 || jv_load_byte(buf, end) == 69 {
+            return jv_parse_exp(buf, len, pos, end, places, neg);
+        }
+    }
+    jvpr_new(end, jv_plain_number(buf, pos, int_end, end, neg))
+}
+
+// 1 when the three bytes after `pos` are b1, b2, b3.
+fn jv_word(buf: i64, pos: i64, len: i64, b1: i64, b2: i64, b3: i64) -> i64 {
+    if pos + 3 >= len {
+        return 0;
+    }
+    if jv_load_byte(buf, pos + 1) != b1 || jv_load_byte(buf, pos + 2) != b2 {
+        return 0;
+    }
+    if jv_load_byte(buf, pos + 3) != b3 {
+        return 0;
+    }
+    1
 }
 
 // --- Parse value ---
@@ -870,43 +913,23 @@ fn jv_parse_value(buf: i64, i: i64, len: i64, depth: i64) -> i64 {
     if b == 47 {
         return jvpr_new(pos, 0);
     }
-    // null
     if b == 110 {
-        if pos + 3 < len {
-            if jv_load_byte(buf, pos + 1) == 117 {
-                if jv_load_byte(buf, pos + 2) == 108 {
-                    if jv_load_byte(buf, pos + 3) == 108 {
-                        return jvpr_new(pos + 4, jv_make_null());
-                    }
-                }
-            }
+        if jv_word(buf, pos, len, 117, 108, 108) == 1 {
+            return jvpr_new(pos + 4, jv_make_null());
         }
         return jvpr_new(pos, 0);
     }
-    // true
     if b == 116 {
-        if pos + 3 < len {
-            if jv_load_byte(buf, pos + 1) == 114 {
-                if jv_load_byte(buf, pos + 2) == 117 {
-                    if jv_load_byte(buf, pos + 3) == 101 {
-                        return jvpr_new(pos + 4, jv_make_bool(1));
-                    }
-                }
-            }
+        if jv_word(buf, pos, len, 114, 117, 101) == 1 {
+            return jvpr_new(pos + 4, jv_make_bool(1));
         }
         return jvpr_new(pos, 0);
     }
-    // false
+    // false: the `f`, then `als`, then `e`.
     if b == 102 {
-        if pos + 4 < len {
-            if jv_load_byte(buf, pos + 1) == 97 {
-                if jv_load_byte(buf, pos + 2) == 108 {
-                    if jv_load_byte(buf, pos + 3) == 115 {
-                        if jv_load_byte(buf, pos + 4) == 101 {
-                            return jvpr_new(pos + 5, jv_make_bool(0));
-                        }
-                    }
-                }
+        if jv_word(buf, pos, len, 97, 108, 115) == 1 && pos + 4 < len {
+            if jv_load_byte(buf, pos + 4) == 101 {
+                return jvpr_new(pos + 5, jv_make_bool(0));
             }
         }
         return jvpr_new(pos, 0);
@@ -934,129 +957,96 @@ fn jv_parse_value(buf: i64, i: i64, len: i64, depth: i64) -> i64 {
 }
 
 // --- Parse array (pos after `[`) ---
+// A comma is between two values: none before the first and none after the last.
 
 fn jv_parse_array(buf: i64, i: i64, len: i64, depth: i64) -> i64 {
     let arr: i64 = jv_make_array();
     let mut pos: i64 = jv_skip_ws(buf, i, len);
-    let mut done: i64 = 0;
-    let mut ok: i64 = 1;
-    let mut first: i64 = 1;
-    while done == 0 {
-        if pos >= len {
-            ok = 0;
-            done = 1;
-        } else {
-            let b: i64 = jv_load_byte(buf, pos);
-            if b == 93 {
-                pos = pos + 1;
-                done = 1;
-            } else {
-                if b == 44 {
-                    if first == 1 {
-                        ok = 0;
-                        done = 1;
-                    } else {
-                        pos = jv_skip_ws(buf, pos + 1, len);
-                    }
-                } else {
-                    let r: i64 = jv_parse_value(buf, pos, len, depth + 1);
-                    let p2: i64 = jvpr_pos(r);
-                    let vh: i64 = jvpr_val(r);
-                    if vh == 0 {
-                        ok = 0;
-                        done = 1;
-                    } else {
-                        let _ = jv_arr_push(arr, vh);
-                        first = 0;
-                        pos = jv_skip_ws(buf, p2, len);
-                    }
-                }
-            }
+    if pos < len {
+        if jv_load_byte(buf, pos) == 93 {
+            return jvpr_new(pos + 1, arr);
         }
     }
-    if ok == 0 {
-        jvpr_new(pos, 0)
-    } else {
-        jvpr_new(pos, arr)
+    while 1 == 1 {
+        let r: i64 = jv_parse_value(buf, pos, len, depth + 1);
+        if jvpr_val(r) == 0 {
+            return jvpr_new(jvpr_pos(r), 0);
+        }
+        let _ = jv_arr_push(arr, jvpr_val(r));
+        pos = jv_skip_ws(buf, jvpr_pos(r), len);
+        if pos >= len {
+            return jvpr_new(pos, 0);
+        }
+        let b: i64 = jv_load_byte(buf, pos);
+        if b == 93 {
+            return jvpr_new(pos + 1, arr);
+        }
+        if b != 44 {
+            return jvpr_new(pos, 0);
+        }
+        pos = pos + 1;
     }
+    jvpr_new(pos, 0)
 }
 
 // --- Parse object (pos after `{`) ---
 
+// One `"key": value` at `pos` into `obj`. The record holds the position after it
+// and `obj`, or 0 on error.
+fn jv_parse_member(buf: i64, pos: i64, len: i64, depth: i64, obj: i64) -> i64 {
+    if pos >= len {
+        return jvpr_new(pos, 0);
+    }
+    if jv_load_byte(buf, pos) != 34 {
+        return jvpr_new(pos, 0);
+    }
+    let kr: i64 = jv_parse_string(buf, pos + 1, len);
+    let kh: i64 = jvpr_val(kr);
+    if kh == 0 {
+        return jvpr_new(jvpr_pos(kr), 0);
+    }
+    let cp: i64 = jv_skip_ws(buf, jvpr_pos(kr), len);
+    if cp >= len {
+        return jvpr_new(cp, 0);
+    }
+    if jv_load_byte(buf, cp) != 58 {
+        return jvpr_new(cp, 0);
+    }
+    let vr: i64 = jv_parse_value(buf, cp + 1, len, depth + 1);
+    if jvpr_val(vr) == 0 {
+        return jvpr_new(jvpr_pos(vr), 0);
+    }
+    let _ = jv_tbl_set(obj, jvstr_alloc(jv_s_addr(kh), jv_s_len(kh)), jvpr_val(vr));
+    jvpr_new(jvpr_pos(vr), obj)
+}
+
 fn jv_parse_object(buf: i64, i: i64, len: i64, depth: i64) -> i64 {
     let obj: i64 = jv_make_object();
     let mut pos: i64 = jv_skip_ws(buf, i, len);
-    let mut done: i64 = 0;
-    let mut ok: i64 = 1;
-    let mut first: i64 = 1;
-    while done == 0 {
-        if pos >= len {
-            ok = 0;
-            done = 1;
-        } else {
-            let b: i64 = jv_load_byte(buf, pos);
-            if b == 125 {
-                pos = pos + 1;
-                done = 1;
-            } else {
-                if b == 44 {
-                    if first == 1 {
-                        ok = 0;
-                        done = 1;
-                    } else {
-                        pos = jv_skip_ws(buf, pos + 1, len);
-                    }
-                } else {
-                    // key must be a string
-                    if b == 34 {
-                        let kr: i64 = jv_parse_string(buf, pos + 1, len);
-                        let kp: i64 = jvpr_pos(kr);
-                        let kh: i64 = jvpr_val(kr);
-                        if kh == 0 {
-                            ok = 0;
-                            done = 1;
-                        } else {
-                            // colon
-                            let cp: i64 = jv_skip_ws(buf, kp, len);
-                            if cp >= len {
-                                ok = 0;
-                                done = 1;
-                            } else {
-                                if jv_load_byte(buf, cp) == 58 {
-                                    let vr: i64 = jv_parse_value(buf, cp + 1, len, depth + 1);
-                                    let vp: i64 = jvpr_pos(vr);
-                                    let vh: i64 = jvpr_val(vr);
-                                    if vh == 0 {
-                                        ok = 0;
-                                        done = 1;
-                                    } else {
-                                        // Build a String heap record from the JsonValue string
-                                        let ks_addr: i64 = jv_s_addr(kh);
-                                        let ks_len: i64 = jv_s_len(kh);
-                                        let key_sh: i64 = jvstr_alloc(ks_addr, ks_len);
-                                        let _ = jv_tbl_set(obj, key_sh, vh);
-                                        first = 0;
-                                        pos = jv_skip_ws(buf, vp, len);
-                                    }
-                                } else {
-                                    ok = 0;
-                                    done = 1;
-                                }
-                            }
-                        }
-                    } else {
-                        ok = 0;
-                        done = 1;
-                    }
-                }
-            }
+    if pos < len {
+        if jv_load_byte(buf, pos) == 125 {
+            return jvpr_new(pos + 1, obj);
         }
     }
-    if ok == 0 {
-        jvpr_new(pos, 0)
-    } else {
-        jvpr_new(pos, obj)
+    while 1 == 1 {
+        let r: i64 = jv_parse_member(buf, pos, len, depth, obj);
+        if jvpr_val(r) == 0 {
+            return r;
+        }
+        pos = jv_skip_ws(buf, jvpr_pos(r), len);
+        if pos >= len {
+            return jvpr_new(pos, 0);
+        }
+        let b: i64 = jv_load_byte(buf, pos);
+        if b == 125 {
+            return jvpr_new(pos + 1, obj);
+        }
+        if b != 44 {
+            return jvpr_new(pos, 0);
+        }
+        pos = jv_skip_ws(buf, pos + 1, len);
     }
+    jvpr_new(pos, 0)
 }
 
 // --- Public parse API ---
@@ -1084,45 +1074,57 @@ pub fn jv_parse(buf: i64, buf_len: i64) -> i64 {
 
 // --- Dump (serialise) ---
 
+// The letter of the short escape of `b`, or 0.
+fn jv_esc_letter(b: i64) -> i64 {
+    if b == 34 || b == 92 {
+        return b;
+    }
+    if b == 10 {
+        return 110;
+    }
+    if b == 13 {
+        return 114;
+    }
+    if b == 9 {
+        return 116;
+    }
+    if b == 8 {
+        return 98;
+    }
+    if b == 12 {
+        return 102;
+    }
+    0
+}
+
+// A byte with no short escape: a control byte is written as \u00XX (RFC 8259
+// section 7), every other byte as it is.
+fn jv_dump_plain(sb: i64, b: i64) -> i64 {
+    if b >= 32 {
+        return jvsb_push(sb, b);
+    }
+    let _ = jvsb_push(sb, 92);
+    let _ = jvsb_push(sb, 117);
+    let _ = jvsb_push(sb, 48);
+    let _ = jvsb_push(sb, 48);
+    let _ = jvsb_push(sb, 48 + b / 16);
+    let low: i64 = b - b / 16 * 16;
+    if low < 10 {
+        return jvsb_push(sb, 48 + low);
+    }
+    jvsb_push(sb, 87 + low)
+}
+
 fn jv_dump_str_escaped(sb: i64, addr: i64, slen: i64) -> i64 {
     let mut i: i64 = 0;
     while i < slen {
         let b: i64 = jv_load_byte(addr, i);
-        if b == 34 {
-            let _ = jvsb_push(sb, 92);
-            let _ = jvsb_push(sb, 34);
+        let letter: i64 = jv_esc_letter(b);
+        if letter == 0 {
+            let _ = jv_dump_plain(sb, b);
         } else {
-            if b == 92 {
-                let _ = jvsb_push(sb, 92);
-                let _ = jvsb_push(sb, 92);
-            } else {
-                if b == 10 {
-                    let _ = jvsb_push(sb, 92);
-                    let _ = jvsb_push(sb, 110);
-                } else {
-                    if b == 13 {
-                        let _ = jvsb_push(sb, 92);
-                        let _ = jvsb_push(sb, 114);
-                    } else {
-                        if b == 9 {
-                            let _ = jvsb_push(sb, 92);
-                            let _ = jvsb_push(sb, 116);
-                        } else {
-                            if b == 8 {
-                                let _ = jvsb_push(sb, 92);
-                                let _ = jvsb_push(sb, 98);
-                            } else {
-                                if b == 12 {
-                                    let _ = jvsb_push(sb, 92);
-                                    let _ = jvsb_push(sb, 102);
-                                } else {
-                                    let _ = jvsb_push(sb, b);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            let _ = jvsb_push(sb, 92);
+            let _ = jvsb_push(sb, letter);
         }
         i = i + 1;
     }
@@ -1133,12 +1135,12 @@ fn jv_dump_digits(sb: i64, v: i64) -> i64 {
     if v == 0 {
         return jvsb_push(sb, 48);
     }
+    // Every caller gives a magnitude; the only one below 0 is 2^63, the least i64.
     if v < 0 {
-        let _ = jvsb_push(sb, 45);
-        jv_dump_pos_digits(sb, 0 - v)
-    } else {
-        jv_dump_pos_digits(sb, v)
+        let _ = jv_dump_pos_digits(sb, 0 - v / 10);
+        return jvsb_push(sb, 48 + v / 10 * 10 - v);
     }
+    jv_dump_pos_digits(sb, v)
 }
 
 fn jv_dump_pos_digits(sb: i64, v: i64) -> i64 {
@@ -1185,9 +1187,7 @@ fn jv_dump_value(sb: i64, h: i64, pretty: i64, depth: i64) -> i64 {
                 if jv_n_neg(h) == 1 {
                     let _ = jvsb_push(sb, 45);
                 }
-                // jv_dump_digits (not jv_dump_pos_digits) so an integer part of
-                // zero emits "0" rather than nothing; n_int is always >= 0 (the
-                // sign lives in n_neg), so output is unchanged for non-zero.
+                // The sign is in n_neg; n_int is the magnitude.
                 let _ = jv_dump_digits(sb, jv_n_int(h));
                 if jv_n_is_int(h) == 0 {
                     let _ = jvsb_push(sb, 46);
@@ -1511,8 +1511,8 @@ pub fn boolean(v: bool) -> Value {
 }
 
 // int — wrap a signed integer as a JSON number. The sign lives in n_neg;
-// n_int is kept non-negative (i64::MIN wraps two's-complement — a documented
-// representation limit of this JSON number record; the dump stays deterministic).
+// n_int is the magnitude; the magnitude 2^63 of the least i64 reads as i64::MIN,
+// and the dump writes it as 9223372036854775808.
 pub fn int(v: i64) -> Value {
     if v < 0 {
         return Value { h: jv_make_number(0 - v, 0, 1, 1, 1) };

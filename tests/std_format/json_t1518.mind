@@ -1,0 +1,16 @@
+import std.json;
+
+fn main() -> i64 {
+    let v: Value = int(0 - 9223372036854775807 - 1);
+    let h: i64 = v.h;
+    let sb: i64 = jv_dump(h, 0);
+    let n: i64 = __mind_load_i64(sb + 8);
+    let a: i64 = __mind_load_i64(sb + 0);
+    print(n);
+    let mut i: i64 = 0;
+    while i < n {
+        print(__mind_load_i8(a + i));
+        i = i + 1;
+    }
+    return 0;
+}

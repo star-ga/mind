@@ -1,0 +1,20 @@
+import std.string;
+import std.regex;
+
+// A repeated part that can match the empty text ends, and matches.
+fn main() -> i64 {
+    let inp: String = "aab";
+    let pats: [String; 6] = ["()*", "()+", "(a*)*", "(a|)*", "(|a)+", "(^)*"];
+    let mut i: i64 = 0;
+    while i < 6 {
+        let pat: String = pats[i];
+        let rx: i64 = rx_compile(string_addr(pat), string_len(pat));
+        if rx == 0 {
+            print(0);
+        } else {
+            print(rx_is_match(rx, string_addr(inp), string_len(inp)));
+        }
+        i = i + 1;
+    }
+    return 0;
+}

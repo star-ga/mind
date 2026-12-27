@@ -1,0 +1,58 @@
+import std.string;
+import std.json;
+
+fn see(src: String, exp: String) -> i64 {
+    let h: i64 = jv_parse(string_addr(src), string_len(src));
+    if h == 0 {
+        return 0;
+    }
+    let sb: i64 = jv_dump(h, 0);
+    let n: i64 = __mind_load_i64(sb + 8);
+    let a: i64 = __mind_load_i64(sb + 0);
+    if n != string_len(exp) {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if __mind_load_i8(a + i) != __mind_load_i8(string_addr(exp) + i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+fn no(src: String) -> i64 {
+    if jv_parse(string_addr(src), string_len(src)) == 0 {
+        return 1;
+    }
+    0
+}
+
+fn add(id: i64, pass: i64, fails: i64) -> i64 {
+    if pass == 0 {
+        print(id);
+        return fails + 1;
+    }
+    fails
+}
+
+fn b0() -> i64 {
+    let mut f: i64 = 0;
+    f = add(128, see("{\"a\":[1,2]}", "{\"a\":[1,2]}"), f);
+    f = add(10128, no("{\"a\":[1,]}"), f);
+    f = add(129, see("{\"a\":\"b\",\"c\":\"d\"}", "{\"a\":\"b\",\"c\":\"d\"}"), f);
+    f = add(10129, no("{\"a\":\"b\" \"c\":\"d\"}"), f);
+    f = add(130, see("{\"a\":1,\"a\":2}", "{\"a\":2}"), f);
+    f = add(10130, no("{\"a\":}"), f);
+    f = add(131, see("{\"a\":1,\"b\":2,\"a\":3}", "{\"a\":3,\"b\":2}"), f);
+    f = add(10131, no("{\"a\":1,}"), f);
+    f
+}
+
+fn main() -> i64 {
+    let mut f: i64 = 0;
+    f = f + b0();
+    print(f);
+    return 0;
+}
