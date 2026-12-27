@@ -47,6 +47,15 @@ fn literal(node: &Node) -> Option<i128> {
     }
 }
 
+/// Is `node` one number, also with its minus? The rules of a literal judge it.
+fn is_one(node: &Node) -> bool {
+    match node {
+        Node::Paren(inner, _) => is_one(inner),
+        Node::Neg { operand, .. } => literal(operand).is_some(),
+        _ => literal(node).is_some(),
+    }
+}
+
 fn number(node: &Node, int: &Integer) -> Result<i128, Stop> {
     if let Some(n) = literal(node) {
         return held(n, node.span(), int);
@@ -163,7 +172,7 @@ impl Stores<'_> {
     /// Refuse the calculation `value` of numbers alone for the type `ty` of its place, or of the
     /// value beside it, when a step leaves the range. `false`: nothing was refused here.
     pub(super) fn steps(&mut self, value: &Node, ty: &TypeAnn, at: At) -> bool {
-        let Some(int) = integer(ty).filter(|_| literal(value).is_none()) else {
+        let Some(int) = integer(ty).filter(|_| !is_one(value)) else {
             return false;
         };
         let (span, n) = match number(value, &int) {

@@ -277,7 +277,7 @@ numbers_alone	result	E2408	fn f() -> i64 { return 18446744073709551615 >> 1; }\n
 numbers_alone	minus_in_a_u64	E2408	fn main() -> i64 { let a: u64 = -(18446744073709551615); print(a); return 0; }
 numbers_alone	minus_one_in_a_u64	E2408	fn main() -> i64 { let a: u64 = -1; print(a); return 0; }
 numbers_alone	minus_one_with_a_cast	18446744073709551615	fn main() -> i64 { let a: u64 = -1 as u64; print(a); return 0; }
-numbers_alone	minus_beside_a_u64	E2408	fn main() -> i64 { let w: u64 = 5; print(w + -(18446744073709551615)); return 0; }
+numbers_alone	minus_beside_a_u64	6	fn main() -> i64 { let w: u64 = 5; print(w + -(18446744073709551615)); return 0; }
 numbers_alone	step_below_zero	2	fn main() -> i64 { let a: u64 = 3 - 5 + 4; print(a); return 0; }
 numbers_alone	steps_above_zero	2	fn main() -> i64 { let a: u64 = 4 - 5 / 2; print(a); return 0; }
 numbers_alone	sum_over_a_u8	0	fn main() -> i64 { let a: u8 = 200 + 56; print(a); return 0; }

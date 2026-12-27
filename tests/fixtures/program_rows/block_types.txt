@@ -77,3 +77,7 @@ fn main() -> i64 { for i in 0..2 { type T = u8; print(((300 + i * 256) as T) as 
 
 === alias_match | prints 44
 fn main() -> i64 { let n: i64 = 300; let r: i64 = match n { 300 => { type T = u8; (n as T) as i64 }, _ => 0, }; print(r); return 0; }
+
+=== u64_beside_an_i64 | warned narrowing | one type on each way that gives this value
+fn f(c: i64, a: u64, b: i64) -> i64 { let x = if c > 0 { a } else { b }; return (x / 2) as i64; }
+fn main() -> i64 { print(f(1, 10, 5)); return 0; }

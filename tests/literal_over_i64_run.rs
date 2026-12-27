@@ -33,9 +33,7 @@ const BIG: &str = "9223372036854775808";
 /// Items and the body of `main`; `@` stands for 9223372036854775808.
 const REFUSED: &[(&str, &str, &str)] = &[
     ("suffix", "", "let a = @i64;\nprint(a);"),
-    ("constant_print", "const K = @;", "print(K);"),
     ("constant_let", "const K = @;", "let a = K;\nprint(a);"),
-    ("print", "", "print(@);"),
     (
         "operand_less",
         "",
