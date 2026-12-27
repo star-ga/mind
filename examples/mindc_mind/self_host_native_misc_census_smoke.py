@@ -70,7 +70,7 @@ CASES = [
     ("a8_const_mixed", RUN, (7, b""), (7, b"")),
     ("a8_refuse_constexpr", REFUSE, None, (3, b"")),
     ("a8_refuse_float_const", REFUSE, None, "build-fail"),
-    ("a8_const_narrow_u8", RUN, (22, b""), (22, b"")),
+    ("a8_const_narrow_u8", RUN, (22, b""), "build-fail E2408"),
     ("a8_const_narrow_types", RUN, (181, b""), (181, b"")),
     ("a8_refuse_u64_const_div", REFUSE, None, (4, b"")),
     ("a8_const_usize", RUN, (8, b""), (8, b"")),
@@ -110,11 +110,11 @@ CASES = [
     ("n2_let_widths", RUN, (57, b""), (57, b"")),
     ("n2_let_fn_body", RUN, (38, b""), (38, b"")),
     # N2: assignments, 8/16-bit params and u64 bindings keep their declared type.
-    ("n2_assign_widths", RUN, (153, b""), (153, b"")),
+    ("n2_assign_widths", RUN, (153, b""), "build-fail E2408"),
     ("n2_param_widths", RUN, (107, b""), (107, b"")),
     ("n2_u64_tag", RUN, (48, b""), (48, b"")),
     ("n2_call_arith", RUN, (50, b""), (50, b"")),
-    ("n2_let_valueif_widths", RUN, (68, b""), (68, b"")),
+    ("n2_let_valueif_widths", RUN, (68, b""), "build-fail E2408"),
     # N2 fail closed: shapes the twin does not wrap fall back to the source note.
     ("n2_assign_valueif", SOURCE, (44, b""), (44, b"")),
     ("n2_u64_valueif", SOURCE, (8, b""), (8, b"")),

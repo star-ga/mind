@@ -3,11 +3,11 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! A decimal literal over the limit of `i64`. E2408 refuses it on each route where the program
-//! computes with it as an `i64` although no type is written (`REFUSED`). A place with a written
-//! integer type keeps its low bits and warns (`CUT`). `ACCEPTED` are the twins without a word: a
-//! `u64` place, the smallest `i64`, the largest one, a cast, a radix literal. Mutants: without
-//! `cut_store` in the store rule the `CUT` rows have no warning; without `wide_operands` the
-//! operand rows pass; without the `E2408` filters `mindc test` and the native build keep the
+//! computes with it as an `i64` although no type is written (`REFUSED`), and in a place with a
+//! written integer type that does not hold it (`TYPED`). `ACCEPTED` are the twins: a `u64` place,
+//! the smallest `i64`, the largest one, a cast, a radix literal. Mutants: without `literal_place`
+//! and `wide_store` in the store rule the `TYPED` rows pass; without `wide_operands` the operand
+//! rows pass; without the `E2408` filters `mindc test` and the native build keep the
 //! number.
 //!
 //! Gate: `cargo test --features "mlir-build std-surface cross-module-imports"
@@ -25,7 +25,7 @@ mod common;
 mod cut_rows;
 
 use common::{gate, mindc_bin};
-use cut_rows::CUT;
+use cut_rows::TYPED;
 use std::process::{Command, Output};
 
 const BIG: &str = "9223372036854775808";
@@ -231,7 +231,7 @@ fn text(out: &Output) -> String {
 fn a_literal_over_i64_is_refused_on_each_route() {
     let td = tempfile::tempdir().expect("tempdir");
     let mut wrong = Vec::new();
-    for (name, items, body) in REFUSED {
+    for (name, items, body) in REFUSED.iter().chain(TYPED) {
         let file = format!("{name}.mind");
         // `mindc test` needs a test function; the native lane takes a program without one.
         let program = source(items, body);
@@ -283,16 +283,17 @@ fn a_literal_over_i64_is_refused_on_each_route() {
     );
 }
 
-/// Each row builds and prints its value; `mindc check` warns when `warns`.
-fn runs(rows: &[(&str, &str, &str, &str)], warns: bool) {
+/// Each row builds and prints its value, and `mindc check` says nothing of its literal.
+#[test]
+fn the_values_that_fit_are_unchanged() {
     let td = tempfile::tempdir().expect("tempdir");
     let mut wrong = Vec::new();
     let mut ran = 0;
-    for (name, items, body, prints) in rows {
+    for (name, items, body, prints) in ACCEPTED {
         let file = format!("{name}.mind");
         std::fs::write(td.path().join(&file), source(items, body)).expect("write");
         let out = mindc(td.path(), &["check", "--no-fmt", &file]);
-        if !out.status.success() || text(&out).contains("above the largest") != warns {
+        if !out.status.success() || text(&out).contains("E2408") {
             wrong.push(format!("{name} check: {}", text(&out)));
             continue;
         }
@@ -327,14 +328,4 @@ fn runs(rows: &[(&str, &str, &str, &str)], warns: bool) {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(ran > 0, "no image ran");
-}
-
-#[test]
-fn the_values_that_fit_are_unchanged() {
-    runs(ACCEPTED, false);
-}
-
-#[test]
-fn a_typed_place_keeps_the_low_bits_and_warns() {
-    runs(CUT, true);
 }

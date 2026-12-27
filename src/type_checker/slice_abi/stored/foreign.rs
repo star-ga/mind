@@ -187,7 +187,7 @@ impl Stores<'_> {
         let Some(bits) = integer(param).map(|int| int.bits).filter(|bits| *bits < 64) else {
             return;
         };
-        // A literal is cut to the width, as in every place; one above the largest is warned.
+        // A literal is judged as in every place.
         let mut written = arg;
         while let Node::Paren(inner, _) | Node::Neg { operand: inner, .. } = written {
             written = inner;

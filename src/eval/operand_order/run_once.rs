@@ -62,11 +62,6 @@ fn act(node: &Node) -> bool {
         )
 }
 
-/// Does the evaluation of `node` call something, at any depth?
-pub(in crate::eval) fn calls(node: &Node) -> bool {
-    nerve_walk::any(node, &call)
-}
-
 /// Does `node` read a field or an element?
 pub(in crate::eval) fn reads_place(node: &Node) -> bool {
     nerve_walk::any(node, &place)
@@ -77,8 +72,8 @@ pub(in crate::eval) fn acts(node: &Node) -> bool {
     nerve_walk::any(node, &act)
 }
 
-/// Must `value` be evaluated once, into a hidden binding, before `later` runs? It must when it
-/// calls something, or when it reads a field or an element and `later` calls something or stores
+/// Must `value` be evaluated once, into a hidden binding, before `later` runs? It must when a
+/// second evaluation is seen (`acts`: a call, a store, a line of output), or when it reads a field or an element and `later` calls something or stores
 /// what is read: a field of that name, or an element.
 // shortcut: each call in `later` counts, also one that stores nothing, and a field is known by
 // its name alone; then only the bytes of the program differ. Ask what the called function does,
@@ -87,7 +82,7 @@ pub(in crate::eval) fn must_hold<'a>(
     value: &Node,
     later: impl IntoIterator<Item = &'a Node>,
 ) -> bool {
-    if calls(value) {
+    if acts(value) {
         return true;
     }
     if !reads_place(value) {
@@ -167,5 +162,6 @@ mod tests {
         assert!(must_hold(&element(), [&element_store()]));
         assert!(!must_hold(&element(), [&field_store("n")]));
         assert!(!must_hold(&*name("n"), [&element_store()]));
+        assert!(must_hold(&field_store("n"), []));
     }
 }

@@ -83,7 +83,7 @@ fn surely_prints<'m>(
     prints: &[bool],
 ) -> bool {
     let mut found = false;
-    run(nodes, false, &mut |node, in_loop| {
+    run(nodes, false, &mut Vec::new(), &mut |node, in_loop, _| {
         let call = match node {
             Node::Print { .. } => {
                 found |= !in_loop;
@@ -132,17 +132,13 @@ fn one_run<'m>(
     function: &'m FnDefData,
     runs: &[BTreeMap<&'m str, u8>],
 ) -> BTreeMap<&'m str, u8> {
-    let mut bound = BTreeSet::new();
-    bound.extend(function.params.iter().map(|p| p.name.as_str()));
-    function
-        .body
-        .iter()
-        .for_each(|n| super::names::bound(n, &mut bound));
+    let mut hidden = function.params.iter().map(|p| p.name.as_str()).collect();
     let mut found: BTreeMap<&'m str, u8> = BTreeMap::new();
     run(
         function.body.iter(),
         false,
-        &mut |node, in_loop| match node {
+        &mut hidden,
+        &mut |node, in_loop, hidden| match node {
             Node::Call { callee, .. } => {
                 if let [at] = names.targets(callee, false)[..] {
                     for (name, count) in &runs[at] {
@@ -153,7 +149,7 @@ fn one_run<'m>(
             }
             Node::Lit(Literal::Ident(name), _) => {
                 let name = name.as_str();
-                if consts.contains(name) && !bound.contains(name) {
+                if consts.contains(name) && !hidden.contains(&name) {
                     let known = found.entry(name).or_default();
                     *known = add(*known, 1, in_loop);
                 }
@@ -175,7 +171,8 @@ fn through_constants<'m>(
         let mut more = direct.clone();
         for &(of, value) in all {
             let times = counts.get(of).copied().unwrap_or(0);
-            run(std::iter::once(value), false, &mut |node, in_loop| {
+            let value = std::iter::once(value);
+            run(value, false, &mut Vec::new(), &mut |node, in_loop, _| {
                 if let Node::Lit(Literal::Ident(name), _) = node {
                     if consts.contains(name.as_str()) {
                         let count = more.entry(name.as_str()).or_default();
@@ -196,39 +193,69 @@ fn add(count: u8, times: u8, in_loop: bool) -> u8 {
     (count + times * if in_loop { 2 } else { 1 }).min(2)
 }
 
-/// `see` for each node that surely runs when `nodes` run; `true`: it stands in a loop.
+/// `see` for each node that surely runs when `nodes` run, in a scope of their own. It gets
+/// whether the node stands in a loop, and the names that a binding hides at this place.
 fn run<'m>(
     nodes: impl Iterator<Item = &'m Node>,
     in_loop: bool,
-    see: &mut dyn FnMut(&'m Node, bool),
+    hidden: &mut Vec<&'m str>,
+    see: &mut See<'_, 'm>,
 ) {
+    let outer = hidden.len();
     for node in nodes {
-        surely(node, in_loop, see);
+        surely(node, in_loop, hidden, see);
         if leaves(node) {
             break;
         }
     }
+    hidden.truncate(outer);
 }
 
-fn surely<'m>(node: &'m Node, in_loop: bool, see: &mut dyn FnMut(&'m Node, bool)) {
-    see(node, in_loop);
+type See<'a, 'm> = dyn FnMut(&'m Node, bool, &[&'m str]) + 'a;
+
+fn surely<'m>(node: &'m Node, in_loop: bool, hidden: &mut Vec<&'m str>, see: &mut See<'_, 'm>) {
+    see(node, in_loop, hidden);
     match node {
-        Node::If { cond, .. } => surely(cond, in_loop, see),
-        Node::Match { scrutinee, .. } => surely(scrutinee, in_loop, see),
-        Node::Logical { left, .. } => surely(left, in_loop, see),
+        // A binding hides the name from here to the end of its block, not in its own value.
+        Node::Let { name, value, .. } => {
+            surely(value, in_loop, hidden, see);
+            hidden.push(name);
+        }
+        Node::LetTuple { names, value, .. } => {
+            surely(value, in_loop, hidden, see);
+            hidden.extend(names.iter().map(String::as_str));
+        }
+        Node::If { cond, .. } => surely(cond, in_loop, hidden, see),
+        Node::Match {
+            scrutinee,
+            arms,
+            span,
+        } => {
+            surely(scrutinee, in_loop, hidden, see);
+            // `let P { x } = p;` is a `match` with one arm that is the whole statement.
+            if let [arm] = &arms[..] {
+                if arm.span == *span {
+                    let mut names = BTreeSet::new();
+                    pattern_names(&arm.pattern, &mut names);
+                    hidden.extend(names);
+                }
+            }
+        }
+        Node::Logical { left, .. } => surely(left, in_loop, hidden, see),
         Node::Closure(..) | Node::FnDef(..) => {}
         #[cfg(feature = "std-surface")]
         // The body can run no time.
-        Node::While { cond, .. } => surely(cond, in_loop, see),
+        Node::While { cond, .. } => surely(cond, in_loop, hidden, see),
         Node::For {
+            var,
             start,
             end,
             body,
             inclusive,
             ..
         } => {
-            surely(start, in_loop, see);
-            surely(end, in_loop, see);
+            surely(start, in_loop, hidden, see);
+            surely(end, in_loop, hidden, see);
             let turns = match (&**start, &**end) {
                 (Node::Lit(Literal::Int(a), _), Node::Lit(Literal::Int(b), _)) => {
                     b.saturating_sub(*a).saturating_add(i64::from(*inclusive))
@@ -238,13 +265,18 @@ fn surely<'m>(node: &'m Node, in_loop: bool, see: &mut dyn FnMut(&'m Node, bool)
             // A loop that can be left does not surely turn again.
             let again = turns > 1 && !body.iter().any(leaves);
             if turns > 0 {
-                run(body.iter(), in_loop || again, see);
+                hidden.push(var);
+                run(body.iter(), in_loop || again, hidden, see);
+                hidden.pop();
             }
         }
         Node::ForEach {
-            collection, body, ..
+            var,
+            collection,
+            body,
+            ..
         } => {
-            surely(collection, in_loop, see);
+            surely(collection, in_loop, hidden, see);
             let turns = match &**collection {
                 Node::ArrayLit { elements, .. } => elements.len(),
                 _ => 0,
@@ -252,11 +284,13 @@ fn surely<'m>(node: &'m Node, in_loop: bool, see: &mut dyn FnMut(&'m Node, bool)
             // A loop that can be left does not surely turn again.
             let again = turns > 1 && !body.iter().any(leaves);
             if turns > 0 {
-                run(body.iter(), in_loop || again, see);
+                hidden.push(var);
+                run(body.iter(), in_loop || again, hidden, see);
+                hidden.pop();
             }
         }
-        Node::Block { stmts, .. } => run(stmts.iter(), in_loop, see),
-        _ => run(node_children_ref(node).into_iter(), in_loop, see),
+        Node::Block { stmts, .. } => run(stmts.iter(), in_loop, hidden, see),
+        _ => run(node_children_ref(node).into_iter(), in_loop, hidden, see),
     }
 }
 

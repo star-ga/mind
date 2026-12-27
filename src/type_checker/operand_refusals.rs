@@ -5,6 +5,8 @@
 //! float in a bit or truth operator, an integer struct field mixed with a float,
 //! an index into a number, and a tensor literal with another number of elements than its shape.
 
+#[cfg(feature = "std-surface")]
+use super::slice_abi::stored::wide::{LITERAL_RANGE_CODE, place_fault};
 use super::{
     AggShape, CALL_ARITY_CODE, ClassCtx, Pretty, ScalarClass, confident_scalar_class,
     diag_from_span,
@@ -163,7 +165,7 @@ fn no_index_of_number(
 }
 
 /// A tensor literal has as many numbers as its shape says (a nested one is judged by lowering).
-/// A number above the largest of its integer element is cut to the width, with a warning.
+/// A number that its element type does not hold is refused.
 #[cfg(feature = "std-surface")]
 pub(super) fn tensor_literal(
     name: &str,
@@ -199,52 +201,26 @@ pub(super) fn tensor_literal(
             ));
         }
     }
-    warn_over(dtype, elements, src, file, errs);
+    element_literals(dtype, elements, src, file, errs);
 }
 
-/// A warning for each literal above the largest number of the element type `dtype` of a tensor:
-/// the element keeps its low bits. A negative number and a literal that writes its bits
-/// (`0xFF`) have none.
+/// Refuse each literal that the element type `dtype` of a tensor does not hold.
 #[cfg(feature = "std-surface")]
-fn warn_over(
+fn element_literals(
     dtype: &str,
     elements: &[Node],
     src: &str,
     file: Option<&str>,
     errs: &mut Vec<Pretty>,
 ) {
-    let (bits, signed): (u32, u32) = match dtype {
-        "i8" => (8, 1),
-        "i16" => (16, 1),
-        "i32" => (32, 1),
-        "u8" => (8, 0),
-        "u16" => (16, 0),
-        "u32" => (32, 0),
-        _ => return,
-    };
-    let largest = (1i64 << (bits - signed)) - 1;
+    let ty = TypeAnn::Named(dtype.to_string());
     for element in elements {
         if let Node::ArrayLit { elements, .. } = element {
-            warn_over(dtype, elements, src, file, errs);
-            continue;
+            element_literals(dtype, elements, src, file, errs);
+        } else if let Some(message) = place_fault(element, &ty, src) {
+            let code = LITERAL_RANGE_CODE;
+            errs.push(diag_from_span(src, file, message, element.span(), code));
         }
-        let Some(n) = crate::opt::fold::const_int(element).filter(|n| *n > largest) else {
-            continue;
-        };
-        let span = element.span();
-        let text = src.get(span.start()..span.end()).unwrap_or_default();
-        let written_bits = ["0x", "0X", "0b", "0B", "0o", "0O"];
-        if written_bits.iter().any(|prefix| text.starts_with(prefix)) {
-            continue;
-        }
-        let message = format!(
-            "the number {n} is above the largest `{dtype}`, {largest}: this element keeps its \
-             low {bits} bits; write `{n} as {dtype}` to say so"
-        );
-        let code = crate::diagnostics::NARROWING_CODE;
-        let mut warning = diag_from_span(src, file, message, span, code);
-        warning.severity = crate::diagnostics::Severity::Warning;
-        errs.push(warning);
     }
 }
 

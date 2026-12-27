@@ -26,7 +26,7 @@ pub(crate) fn check_stored_consts(
     errs: &mut Vec<Diagnostic>,
 ) {
     consts(items, src, file, errs);
-    named::warn(items, src, file, errs);
+    named::literals(items, src, file, errs);
     shared::judge(items, src, file, errs);
 }
 
@@ -130,9 +130,9 @@ impl Stores<'_> {
         if self.list_fault(node, &found, want) {
             return found;
         }
-        self.warn_over(node, want.ty);
+        self.literal_place(node, want.ty);
         self.warn_small(node, &found, want.ty);
-        self.cut_store(node, &found, want.ty);
+        self.wide_store(node, &found, want.ty, want.place);
         // The value of a constant decides for a narrower place only: a place of the same width
         // and the other sign keeps the warning of its type.
         let same = matches!(&found, Ty::Is(ty) | Ty::Free(ty)

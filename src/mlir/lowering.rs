@@ -5195,9 +5195,9 @@ impl LoweringContext {
                 ));
                 self.values.insert(*exit_id, ValueKind::ScalarI64);
 
-                // The region's result value was already registered by the
-                // body sub-context. Ensure the parent sees it.
-                self.values.insert(*result, ValueKind::ScalarI64);
+                // The body recorded the width and the sign of the result, which can be a name
+                // that it only reads. A result that it did not record is an `i64`.
+                self.values.entry(*result).or_insert(ValueKind::ScalarI64);
             }
             // break / continue — see `region_frames`.
             #[cfg(feature = "std-surface")]

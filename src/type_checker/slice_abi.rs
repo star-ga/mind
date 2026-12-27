@@ -24,7 +24,7 @@ mod aliases;
 mod borrow_flow;
 mod owner_assignment;
 mod provenance;
-mod stored;
+pub(super) mod stored;
 mod walk;
 #[cfg(feature = "cross-module-imports")]
 use aliases::canonical_in_owner;
