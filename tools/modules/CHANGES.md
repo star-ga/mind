@@ -2,9 +2,14 @@
 
 The newest ones stand in full at the top of INTERFACE.md. Section numbers are those of INTERFACE.md.
 
-**New in 2.8.** `std` at the head of an import is always the standard library, a `pub import` brings the
-alias of an item, and `import::self` is a note as long as the old names are taken. The details stand at
-the top of INTERFACE.md.
+**New in 2.8.** No function and no code is new.
+
+- A path that begins with `std` names the standard library and never a file of the project, with and
+  without a declared list. `src/std/vec.mind` is `crate.std.vec`, `src/std.mind` is `crate.std`.
+- The word after `as` of a `pub import` is a word of the module for an item too: with
+  `pub import b.fb as gg;` in `a`, `import a.gg;` was E2002 and names `a`.
+- `import::self` is a note up to version 0.11.0 of the compiler, because compilers took it, and the
+  error that it was after that version (section 7).
 
 **New in 2.7.** No function changes. One code is new: `import::old_name`.
 

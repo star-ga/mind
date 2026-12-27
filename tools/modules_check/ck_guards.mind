@@ -185,11 +185,12 @@ fn ck_guard_keys(t: i64) -> i64 {
     ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
     ck_toml(t, "[features]\na = []\n[x.y]\nk = 1\n[x]\ny.z = 2\n");
     ck_load(t, 2, "", "", "result 2\nerror manifest::invalid Mind.toml");
-    // Also one that the header made on its way.
+    // One that the header only made on its way takes it, as TOML 1.0 says.
     ck_toml(t, "[x.y.z]\nk = 1\n[x]\ny.w = 2\n");
-    ck_load(t, 2, "", "", "result 2\nerror manifest::invalid Mind.toml");
-    ck_toml(t, "[x.y]\nk = 1\n[x]\nw.z = 2\nw.v = 3\n");
-    ck_load(t, 2, "", "", "result 0\nnote manifest::unused_key Mind.toml\nbuild crate")
+    ck_load(t, 2, "", "", "result 0\nnote manifest::unused_key Mind.toml\nbuild crate");
+    // TOML forbids the key into the list; the compiler takes it, with a warning.
+    ck_toml(t, "[[x.y]]\nk = 1\n[x]\nw.z = 2\nw.v = 3\ny.u.t = 4\n");
+    ck_load(t, 2, "", "", "result 0\nnote manifest::forbidden Mind.toml\nnote manifest::unused_key Mind.toml\nbuild crate")
 }
 
 // A load after `mo_open` with the same path keeps the project, also when a nearer one stands there now.

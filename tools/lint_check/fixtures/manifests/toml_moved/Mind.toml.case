@@ -1,0 +1,9 @@
+# TOML allows this: `a` was only made on the way of a header.
+[package]
+name = "p"
+version = "0.1.0"
+[x.a.b]
+[x]
+a.c = 1
+[mindcraft.rules]
+"lint::trailing_whitespace" = "error"
