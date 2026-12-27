@@ -758,8 +758,8 @@ pub fn mlkem768_decaps(dk: i64, ct: i64, out_ss: i64) -> i64 {
     let kbar: i64 = __mind_alloc(32);
     keccak_shake256(jin, 1120, kbar, 32);
 
-    // Re-encrypt with r' and compare (FO check) over ALL bytes, then pick K'
-    // or Kbar by a mask (pick = -1 iff diff != 0), never by a branch.
+    // Re-encrypt with r' and compare (FO check) over ALL bytes, then pick K' or
+    // Kbar, both read, by a mask that is read back from memory after a call.
     let cprime: i64 = __mind_alloc(1088);
     mlkem_kpke_encrypt(dk + 1152, mprime, gout + 32, cprime);
     let mut diff: i64 = 0;
@@ -768,14 +768,14 @@ pub fn mlkem768_decaps(dk: i64, ct: i64, out_ss: i64) -> i64 {
         diff = diff | (__mind_load_i8(ct + i) ^ __mind_load_i8(cprime + i));
         i = i + 1;
     }
-    let pick: i64 = 0 - (((diff | (0 - diff)) >> 63) & 1);
+    __mind_store_i64(cprime, 0 - (((diff | (0 - diff)) >> 63) & 1));
+    mlkem_wipe(mprime, 32);
     let mut k: i64 = 0;
     while k < 32 {
         let a: i64 = __mind_load_i8(gout + k);
-        __mind_store_i8(out_ss + k, a ^ ((a ^ __mind_load_i8(kbar + k)) & pick & 255));
+        __mind_store_i8(out_ss + k, a ^ ((a ^ __mind_load_i8(kbar + k)) & __mind_load_i64(cprime) & 255));
         k = k + 1;
     }
-    mlkem_wipe(mprime, 32);
     mlkem_wipe(gin, 64);
     mlkem_wipe(gout, 64);
     mlkem_wipe(jin, 1120);
