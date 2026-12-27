@@ -117,6 +117,9 @@ export function decode(line) {
     const trimmed = line.trimEnd();
     if (trimmed.length === 0)
         throw new MapDecodeError("empty line");
+    // Such a frame is one line: a string field can not hold the next one.
+    if (/[\r\n]/.test(trimmed))
+        throw new MapDecodeError("a line end in a frame with no number");
     const prefix = trimmed[0];
     if (prefix === "@") {
         const { head, rest } = splitFirstWord(trimmed.slice(1));

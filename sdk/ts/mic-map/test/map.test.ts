@@ -3,7 +3,7 @@
 // MIC/MAP TypeScript SDK — STARGA Inc.
 
 import { describe, it, expect } from "vitest";
-import { encodeMap, decodeMap, MapDecodeError, type MapFrame, type MapValue } from "../src/index.js";
+import { encodeMap, decodeMap, MapDecodeError, MapEncodeError, type MapFrame, type MapValue } from "../src/index.js";
 
 // ─── Roundtrip helper ───────────────────────────────────────────────────────
 
@@ -252,5 +252,15 @@ describe("MAP — malformed input errors", () => {
 
   it("rejects err without code", () => {
     expect(() => decodeMap("=err")).toThrow(MapDecodeError);
+  });
+});
+
+describe("MAP — a frame with no number is one line", () => {
+  it("writes no field that holds a line end", () => {
+    for (const end of ["\n", "\r"]) {
+      expect(() => encodeMap({ kind: "ok", fields: { note: `a${end}=ok` } })).toThrow(MapEncodeError);
+      expect(() => decodeMap(`=ok note="a${end}b"`)).toThrow(MapDecodeError);
+    }
+    expect(decodeMap('=ok note="a b"\n')).toEqual({ kind: "ok", fields: { note: "a b" } });
   });
 });
