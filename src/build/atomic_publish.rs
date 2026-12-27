@@ -49,7 +49,7 @@ pub(crate) fn written_output(folder: &Path, dest: &Path) -> Result<PathBuf> {
 
 /// Write `data` to `dest` through a new exclusive temporary file and a rename.
 /// A requested `mode` (unix permission bits) is the creation mode, so the
-/// umask applies; with none, a replaced file keeps its exact mode. `sync`
+/// umask applies; with none, a replaced plain file keeps its exact mode (a link gives none). `sync`
 /// flushes first (the native artifact skips it).
 pub(crate) fn publish_bytes(dest: &Path, data: &[u8], mode: Option<u32>, sync: bool) -> Result<()> {
     publish_if(dest, data, mode, sync, || Ok(()))
@@ -92,7 +92,10 @@ pub(crate) fn publish_if(
             )
         })?;
     #[cfg(unix)] // a replaced file keeps its exact mode
-    let keep = mode.is_none().then(|| fs::metadata(dest).ok()).flatten();
+    let keep = mode
+        .is_none()
+        .then(|| fs::symlink_metadata(dest).ok())
+        .flatten();
     #[cfg(unix)]
     let keep = keep.filter(fs::Metadata::is_file).map(|md| {
         use std::os::unix::fs::PermissionsExt;

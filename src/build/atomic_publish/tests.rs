@@ -118,6 +118,27 @@ fn publish_keeps_the_mode_of_the_file_it_replaces() {
     assert_eq!((fs::read(&dest).unwrap(), mode), (b"NEW".to_vec(), 0o640));
 }
 
+/// A link at the destination gives no mode: the new file has the mode of a new file.
+#[test]
+fn publish_takes_no_mode_from_the_target_of_a_link() {
+    let td = TempDir::new().unwrap();
+    let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let (named, dest, fresh) = (
+        td.path().join("named"),
+        td.path().join("dest"),
+        td.path().join("fresh"),
+    );
+    fs::write(&named, "OLD").unwrap();
+    fs::set_permissions(&named, fs::Permissions::from_mode(0o666)).unwrap();
+    symlink(&named, &dest).unwrap();
+    publish_bytes(&dest, b"NEW", None, true).unwrap();
+    publish_bytes(&fresh, b"NEW", None, true).unwrap();
+    assert_eq!(fs::read(&named).unwrap(), b"OLD");
+    assert_eq!(mode(&dest), mode(&fresh));
+    // Control: the mode of the named file is not the one of a new file.
+    assert_ne!(mode(&named), mode(&fresh), "the umask is 0");
+}
+
 #[test]
 fn write_atomic_does_not_follow_a_link_at_the_old_tmp_name() {
     let td = TempDir::new().unwrap();
