@@ -2,7 +2,7 @@
 export declare const MAX_FRAME_BYTES: number;
 /**
  * Write an unsigned integer as ULEB128 into a byte array.
- * Mirrors Rust uleb128_write().
+ * Mirrors Rust uleb128_write(), which takes a u64: another value is refused.
  */
 export declare function uleb128Write(out: number[], value: bigint): void;
 /**

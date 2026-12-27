@@ -17,7 +17,7 @@ const MAX_SHAPE_DIMS = 32;
 
 /**
  * Parse mic@2 text format into a Mic2Module.
- * Faithful port of Rust parse_mic2().
+ * Follows Rust parse_mic2(), and refuses a number that is not written as a number.
  */
 export function parse(text: string): Mic2Module {
   if (text.length > MAX_INPUT_SIZE) {
@@ -30,6 +30,13 @@ export function parse(text: string): Mic2Module {
   }
 
   return new Mic2Parser(lines).parse();
+}
+
+/** An index: digits, with an optional plus sign, as Rust reads a usize. */
+function readIndex(tok: string): number | undefined {
+  if (!/^\+?\d+$/.test(tok)) return undefined;
+  const n = Number(tok);
+  return Number.isSafeInteger(n) ? n : undefined;
 }
 
 class Mic2Parser {
@@ -109,8 +116,8 @@ class Mic2Parser {
 
   private parseType(first: string, rest: string[]): void {
     const idxStr = first.slice(1);
-    const idx = parseInt(idxStr, 10);
-    if (isNaN(idx)) throw this.err(`invalid type index: ${idxStr}`);
+    const idx = readIndex(idxStr);
+    if (idx === undefined) throw this.err(`invalid type index: ${idxStr}`);
 
     if (idx !== this.types.length) {
       throw this.err(`type indices must be sequential: expected T${this.types.length}, got T${idx}`);
@@ -144,11 +151,11 @@ class Mic2Parser {
     const inputs: number[] = [];
     const params: string[] = [];
 
-    // Mirrors Rust: only non-negative usize parses go to inputs; negative
-    // numbers and non-numeric tokens go to params (used as opcode parameters).
+    // Mirrors Rust: only usize parses go to inputs; the rest goes to params
+    // (used as opcode parameters).
     for (const tok of rest) {
-      const n = parseInt(tok, 10);
-      if (!isNaN(n) && n >= 0 && String(n) === tok) {
+      const n = readIndex(tok);
+      if (n !== undefined) {
         inputs.push(n);
       } else {
         params.push(tok);
@@ -163,8 +170,13 @@ class Mic2Parser {
       }
     }
 
-    const op = parseOpcode(opcodeTok, params);
+    const bad = params.find(p => !/^[+-]?\d+$/.test(p));
+    const op = parseOpcode(opcodeTok, bad === undefined ? params : []);
     if (!op) throw this.err(`unknown opcode: ${opcodeTok}`);
+    if (bad !== undefined) throw this.err(`not a number: '${bad}'`);
+    if (op.kind === "split" && params[1] !== undefined && readIndex(params[1]) === undefined) {
+      throw this.err(`invalid split count: '${params[1]}'`);
+    }
 
     const arity = opcodeArity(op);
     if (arity !== undefined && inputs.length !== arity) {
@@ -176,8 +188,8 @@ class Mic2Parser {
 
   private parseOutput(tokens: string[]): void {
     if (tokens.length !== 2) throw this.err("invalid output: expected 'O <value_id>'");
-    const id = parseInt(tokens[1]!, 10);
-    if (isNaN(id)) throw this.err(`invalid output id: ${tokens[1]!}`);
+    const id = readIndex(tokens[1]!);
+    if (id === undefined) throw this.err(`invalid output id: ${tokens[1]!}`);
     if (id >= this.values.length) {
       throw this.err(`output references undefined value ${id} (max: ${this.values.length - 1})`);
     }
@@ -187,8 +199,8 @@ class Mic2Parser {
 
   private parseTypeRef(tok: string): number {
     if (!tok.startsWith("T")) throw this.err(`expected type ref T<idx>, got '${tok}'`);
-    const idx = parseInt(tok.slice(1), 10);
-    if (isNaN(idx)) throw this.err(`invalid type ref: ${tok}`);
+    const idx = readIndex(tok.slice(1));
+    if (idx === undefined) throw this.err(`invalid type ref: ${tok}`);
     if (idx >= this.types.length) {
       throw this.err(`type T${idx} not defined (max: T${this.types.length - 1})`);
     }
@@ -225,13 +237,10 @@ class Mic2Parser {
 
 /** Parse opcode from mic@2 text token. Mirrors Rust Opcode::parse(). */
 function parseOpcode(tok: string, params: string[]): Opcode | undefined {
+  // Each param is a signed decimal number: the caller refuses any other text.
   const firstParam = params[0];
-  const parseBigInt = (s: string | undefined, def: bigint): bigint => {
-    if (s === undefined) return def;
-    try { return BigInt(s); } catch { return def; }
-  };
-  const parseBigIntArr = (ps: string[]): bigint[] =>
-    ps.flatMap(s => { try { return [BigInt(s)]; } catch { return []; } });
+  const parseBigInt = (s: string | undefined, def: bigint): bigint => (s === undefined ? def : BigInt(s));
+  const parseBigIntArr = (ps: string[]): bigint[] => ps.map(p => BigInt(p));
 
   switch (tok) {
     case "m": return { kind: "matmul" };
@@ -253,8 +262,8 @@ function parseOpcode(tok: string, params: string[]): Opcode | undefined {
     case "cat": return { kind: "concat", axis: parseBigInt(firstParam, 0n) };
     case "split": {
       const axis = parseBigInt(firstParam, 0n);
-      const n = params[1] !== undefined ? parseInt(params[1], 10) : 2;
-      return { kind: "split", axis, n: isNaN(n) ? 2 : n };
+      const n = params[1] !== undefined ? Number(params[1]) : 2;
+      return { kind: "split", axis, n };
     }
     case "gth": return { kind: "gather", axis: parseBigInt(firstParam, 0n) };
     default:

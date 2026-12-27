@@ -123,10 +123,8 @@ describe("uleb128Read — limits", () => {
     expect(() => uleb128Read(new Uint8Array([0x01]), 1)).toThrow("ULEB128: unexpected end of buffer");
   });
 
-  it("writes a negative value as 0 (the unsigned guard)", () => {
-    const out: number[] = [];
-    uleb128Write(out, -5n);
-    expect(out).toEqual([0x00]);
+  it("refuses a value that is no u64", () => {
+    for (const value of [-5n, 1n << 64n]) expect(() => uleb128Write([], value)).toThrow(RangeError);
   });
 });
 
