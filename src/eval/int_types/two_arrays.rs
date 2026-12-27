@@ -133,12 +133,7 @@ impl Typer<'_> {
             None if high(node) => TypeAnn::Named("u64".to_string()),
             None => TypeAnn::ScalarI64,
         };
-        let count = if shift {
-            TypeAnn::ScalarI64
-        } else {
-            of.clone()
-        };
-        let of_right = r.0.unwrap_or(count);
+        let of_right = r.0.unwrap_or_else(|| of.clone());
         let Some(int) = int_of(&of).filter(|_| length == r.1 && (shift || of_right == of)) else {
             return ty;
         };

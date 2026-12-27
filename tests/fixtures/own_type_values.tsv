@@ -260,3 +260,7 @@ word_of_32_bits	value_of_a_block	400000000000000 400000000000000	fn keep<T>(x: T
 word_of_32_bits	value_of_a_match	400000000000000 400000000000000	fn plain(x: u32) -> u32 { return x; }\nfn main() -> i64 { let a: u32 = 4000000000; let b: i64 = 100000; let k: i64 = 1; print(plain(a) * (match k { 1 => b, _ => 7, })); print(plain(a) * (if k > 0 { b } else { b })); return 0; }
 own_method_first	plain_function_of_a_number	65	fn i64_byte(x: i64) -> i64 { return 3; }\nfn main() -> i64 { let n: i64 = 321; print(n.byte()); return 0; }
 own_method_first	plain_function_of_an_enum	3	enum E { A, B }\nfn e_byte(x: E) -> i64 { return 3; }\nfn main() -> i64 { let e = E::B; print(e.byte() + 0); return 0; }
+operator_on_two_arrays	shifted_literal_beside_another_type	1034 145	fn main() -> i64 { let n: [u8; 2] = [10, 1]; let b: [i64; 2] = [10, 1]; let c = ([1, 72] << n) + b; print(c[0]); print(c[1]); return 0; }
+operator_on_two_arrays	large_literal_as_a_count	16 72	fn main() -> i64 { let a: [u8; 2] = [1, 9]; let c = a << [300, 1027]; print(c[0]); print(c[1]); return 0; }
+function_under_a_local	closure_has_its_own_result	502	fn level(x: i64) -> u8 { return 200; }\nfn main() -> i64 { let k: i64 = 1; let level = |k; x: i64| -> i64 { x + k }; print(level(250) + level(250)); return 0; }
+own_method_first	byte_of_a_written_number	77	trait R { fn byte(self) -> i64; }\nimpl R for i64 { fn byte(self) -> i64 { return 77; } }\nfn main() -> i64 { print((300).byte() + 0); return 0; }

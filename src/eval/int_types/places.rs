@@ -156,9 +156,7 @@ impl Typer<'_> {
         for (i, name) in names.iter().enumerate() {
             let ty = parts.get(i).map_or(Ty::No, Ty::of);
             self.bind(name, ty, false);
-            self.mark(name, |bound| {
-                (bound.from, bound.constant) = (Some((*span, i)), true);
-            });
+            self.mark(name, |bound| bound.from = Some((*span, i)));
         }
         if self.engine == Engine::Lowering {
             // A type parameter has no value to write here.
