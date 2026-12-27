@@ -54,6 +54,16 @@ tools/mindfuzz/
   violations/              saved + minimized violations land here
 ```
 
+## What the loop does not trust
+
+A seed file and a mutated program are data. The compiled entry runs in a child
+process with a time limit, so a program that does not end or stops its process
+is a recorded `execute` violation. The `MINDFUZZ-ORACLE-PURE` line admits integer
+arithmetic only and is evaluated in the same kind of child. A seed that does not
+compile, or that violates an oracle, fails the run.
+
+`python3 ci_batch.py --self-test` checks these guards (it needs `mindc`).
+
 ## Determinism of the loop
 
 The loop is replay-stable (autorun.py-style): the mutation instruction at step
