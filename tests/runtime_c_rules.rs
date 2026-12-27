@@ -8,6 +8,7 @@
 //! - a region frame follows `__mind_free` and `__mind_realloc` of its blocks;
 //! - each thread has its own regions, and all threads share one handle table,
 //!   which is whole and free in a child process;
+//! - the worker pool runs in the process that asks, also after a raw fork;
 //! - a new handle takes a free slot without a walk over the live ones, and a
 //!   slot with no generation left is not used again.
 
@@ -41,6 +42,12 @@ static void *churn(void *arg) {
     }
     return arg;
 }
+static void *band(void *p) { *(long *)p += 1; return 0; }
+static int four_bands(void) {
+    long a[4] = {0, 0, 0, 0};
+    __mind_blas_mt_dispatch(band, (char *)a, sizeof(long), 4);
+    return a[0] == 1 && a[1] == 1 && a[2] == 1 && a[3] == 1;
+}
 static int ends(pid_t pid) {
     for (int i = 0; i < 100; i++) {
         int st = 0;
@@ -50,6 +57,15 @@ static int ends(pid_t pid) {
     kill(pid, SIGKILL);
     waitpid(pid, 0, 0);
     return 23;
+}
+static int child_ends(int raw, int runs) {
+    if (!four_bands()) return 21;
+    pid_t pid = raw ? (pid_t)__mind_sys_fork() : fork();
+    if (pid == 0) {
+        if (runs && !(four_bands() && four_bands())) _exit(3);
+        exit(0);
+    }
+    return ends(pid);
 }
 static int held;
 static void *holder(void *arg) {
@@ -93,6 +109,7 @@ int main(int argc, char **argv) {
         for (int k = 0; k < n; k++) __mind_region_enter();
         return 7;
     }
+    if (IS("fork")) return child_ends(n & 1, n & 2);
     if (IS("table")) return child_has_the_table(n);
     if (IS("cost")) {
         double few = 1e18, many = 1e18;
@@ -195,6 +212,21 @@ fn a_region_level_too_many_says_so_and_aborts() {
     let out = run(&bin, &["depth", "65"]);
     assert_eq!(out.status.signal(), Some(6), "{out:?}");
     assert_eq!(out.stderr, b"error: region nesting trap\n");
+}
+
+/// Bit 0 selects the raw system call, bit 1 a child that runs kernels.
+#[test]
+fn a_forked_child_runs_its_bands_and_ends() {
+    let bin = compile("pool_fork", HARNESS, &[]);
+    all_end_with_7(
+        &bin,
+        &[
+            &["fork", "0"],
+            &["fork", "1"],
+            &["fork", "2"],
+            &["fork", "3"],
+        ],
+    );
 }
 
 /// One thread holds the lock of the table while another one makes the process.

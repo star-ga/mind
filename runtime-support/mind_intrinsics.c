@@ -1785,6 +1785,7 @@ static struct {
     long              active;   /* # bands in the current round */
     long              finished; /* # bands completed by the pool this round */
     long              pool_n;   /* # worker threads that really started */
+    pid_t             owner;    /* the process of the threads (atomic) */
     int               stop;     /* dlclose/atexit shutdown flag (guarded by mtx) */
     pthread_t         threads[MIND_MT_POOL_MAX];
 } mind_mt = {
@@ -1839,6 +1840,22 @@ static void mind_mt_after_fork(void) {
     mind_mt.pool_n = 0;
 }
 
+/* The pool is valid only in the process that started its threads. Any other one (the
+ * child of a raw fork call runs no fork handler) starts with an empty pool. The claim
+ * -pid lets one thread of a process make the locks new while the others wait. */
+static void mind_mt_own_pool(void) {
+    pid_t me = getpid(), seen = __atomic_load_n(&mind_mt.owner, __ATOMIC_ACQUIRE);
+    while (seen != me) {
+        if (seen != -me && __atomic_compare_exchange_n(&mind_mt.owner, &seen, -me, 0,
+                                                       __ATOMIC_ACQUIRE, __ATOMIC_ACQUIRE)) {
+            mind_mt_after_fork();
+            __atomic_store_n(&mind_mt.owner, me, __ATOMIC_RELEASE);
+            return;
+        }
+        seen = __atomic_load_n(&mind_mt.owner, __ATOMIC_ACQUIRE);
+    }
+}
+
 /* Grow the pool to `want` threads, or to as many as the machine gives (mtx is
  * held). Each thread is started only while its MIND_MT_BAND_SPACE is held back,
  * so the threads never take the memory that the bands and the caller need. */
@@ -1863,6 +1880,7 @@ void __mind_blas_mt_dispatch(mind_mt_worker_fn worker, char *argbuf,
     if (n_bands <= 0) {
         return;
     }
+    mind_mt_own_pool();
     pthread_mutex_lock(&mind_mt_dispatch_lock);
     pthread_mutex_lock(&mind_mt.mtx);
     if (!mind_mt.stop && mind_mt.pool_n < n_bands) mind_mt_pool_grow(n_bands);
@@ -1889,6 +1907,8 @@ void __mind_blas_mt_dispatch(mind_mt_worker_fn worker, char *argbuf,
  * call runs every band itself. */
 __attribute__((destructor))
 static void mind_mt_pool_shutdown(void) {
+    /* no pool, or the pool of another process: nothing to join here */
+    if (__atomic_load_n(&mind_mt.owner, __ATOMIC_ACQUIRE) != getpid()) return;
     pthread_mutex_lock(&mind_mt.mtx);
     if (mind_mt.pool_n == 0) {          /* pool never created — nothing to join */
         pthread_mutex_unlock(&mind_mt.mtx);
