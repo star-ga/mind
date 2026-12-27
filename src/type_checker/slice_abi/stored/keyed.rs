@@ -11,27 +11,29 @@
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use super::super::call_signature;
-use super::types::{Ty, integer, is_float};
+use super::types::{Ty, integer, is_float, is_handle};
 use super::{Stores, Want};
 use crate::ast::{Node, Span, TypeAnn};
+use crate::diagnostics::only_warns;
 use crate::doc::render_type;
 use crate::eval::lower::map_methods::{self, Gives, Method, Part, keyed};
 use crate::type_checker::TYPE_ERR_CODE;
 
 /// What a word of a map can hold, as far as two types can be told apart.
 #[derive(PartialEq)]
-enum Class {
+pub(super) enum Class {
     Text,
     Float,
     /// An integer or a `bool`.
     Number,
     /// `array`, `map` or `set`, with the class of each part that is known.
     List(String, Vec<Option<Class>>),
-    Record,
+    /// The name of the record, without its module.
+    Record(String),
 }
 
 impl Stores<'_> {
-    fn class(&self, ty: &TypeAnn) -> Option<Class> {
+    pub(super) fn class(&self, ty: &TypeAnn) -> Option<Class> {
         Some(match ty {
             TypeAnn::Ref { target, .. } => return self.class(target),
             TypeAnn::ScalarBool => Class::Number,
@@ -47,7 +49,7 @@ impl Stores<'_> {
                     "string" | "std.string.String" => Class::Text,
                     // The record of std, or a struct of the program with that name.
                     "String" if !own || self.has_field(name, "addr") => Class::Text,
-                    _ if own => Class::Record,
+                    _ if own => Class::Record(name.rsplit('.').next().unwrap_or(name).to_string()),
                     _ => return None,
                 }
             }
@@ -118,13 +120,7 @@ impl Stores<'_> {
             let text = format!("`{method}` of a {kind} takes {takes} argument(s), not {given}");
             self.report(text, span, TYPE_ERR_CODE);
         }
-        if is_float(&parts[0]) && !args.is_empty() {
-            let text = format!(
-                "a {kind} has no keys of type `{}`: two floats that print alike can differ, and \
-                 `NaN` equals no key; use a whole number or a text as the key",
-                render_type(&parts[0])
-            );
-            self.report(text, span, TYPE_ERR_CODE);
+        if !args.is_empty() && self.no_key(ty, span) {
             return Some(Ty::Unknown);
         }
         for (at, arg) in args.iter().enumerate() {
@@ -155,6 +151,9 @@ impl Stores<'_> {
         if matches!(method, "len" | "length") {
             self.lengths.push(span);
         }
+        if found.gives != Gives::Number {
+            self.given.push(span);
+        }
         if found.gives == Gives::Value {
             self.small_reads.push((span, value.clone()));
         }
@@ -166,6 +165,69 @@ impl Stores<'_> {
             Gives::Values => Ty::Is(list(value)),
             Gives::Number => Ty::Is(TypeAnn::ScalarI64),
         })
+    }
+
+    /// Report a map or a set of the type `of` whose keys are no numbers, no variants without a
+    /// value and no texts: two equal records are two addresses, so a key would not be found.
+    pub(super) fn no_key(&mut self, of: &TypeAnn, at: Span) -> bool {
+        let Some((kind, parts)) = keyed(of) else {
+            return false;
+        };
+        let key = &parts[0];
+        let why = if is_float(key) {
+            "two floats that print alike can differ, and `NaN` equals no key"
+        } else if self.class(key) != Some(Class::Text) && is_handle(key, false, self.fields) {
+            "two equal values are two addresses, so an equal key is not found"
+        } else {
+            return false;
+        };
+        let text = format!(
+            "a {kind} has no keys of type `{}`: {why}; use a whole number or a text as the key",
+            render_type(key)
+        );
+        self.report(text, at, TYPE_ERR_CODE);
+        true
+    }
+
+    /// Report a record in a map literal where the map keeps a record of another name.
+    pub(super) fn other_record(&mut self, place: &TypeAnn, (value, found): (&Node, &Ty)) {
+        let (Some(Class::Record(own)), Ty::Is(ty)) = (self.class(place), found) else {
+            return;
+        };
+        let other = matches!(self.class(ty), Some(Class::Record(name)) if name != own);
+        if other {
+            let (to, from) = (render_type(place), render_type(ty));
+            let text = format!("the map keeps a `{to}`, and this value has the type `{from}`");
+            self.report(text, value.span(), TYPE_ERR_CODE);
+        }
+    }
+
+    /// Check the key `arg` that the function `callee` of std gets for the collection `of`: the
+    /// functions `map_..` find a key of a map with text keys by its bytes, as the methods do.
+    pub(super) fn named_key(
+        &mut self,
+        (callee, span): (&str, Span),
+        of: Option<&Ty>,
+        (arg, found): (&Node, &Ty),
+    ) {
+        let Some(Ty::Is(of)) = of else {
+            return;
+        };
+        let Some((_, parts)) = keyed(of) else {
+            return;
+        };
+        let names = ["map_get", "map_insert", "map_contains_key"];
+        let named = names
+            .iter()
+            .any(|n| super::calls::std_fn("std.map", n, callee, span));
+        let text = self.class(&parts[0]) == Some(Class::Text);
+        if named && !self.no_key(of, span) && text && self.other_class(&parts[0], found) {
+            let text = format!(
+                "`{callee}` of a `{}` takes a text as the key",
+                render_type(of)
+            );
+            self.report(text, arg.span(), TYPE_ERR_CODE);
+        }
     }
 
     /// Check one argument against the type `place` of its part.
@@ -192,8 +254,8 @@ impl Stores<'_> {
                 (arg, &found),
             );
         }
-        // One report for one argument is enough.
-        if self.errs.len() > reported {
+        // One refusal for one argument is enough; a warning before it does not stand for it.
+        if self.errs[reported..].iter().any(|e| !only_warns(e.code)) {
             return;
         }
         // A text that `insert` or `add` puts where a number is declared has the rule of each
@@ -272,7 +334,7 @@ impl Stores<'_> {
     /// Report a map or a set in a place of a map or a set with other parts, or a map with float
     /// values in a place of the record `Map` or of `map` alone, whose reads give words.
     pub(super) fn other_map(&mut self, node: &Node, found: &Ty, want: Want) -> bool {
-        if self.other_read(node, found, want) {
+        if self.number_place(node, found, want) || self.other_read(node, found, want) {
             return true;
         }
         let Ty::Is(ty) = found else {

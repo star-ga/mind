@@ -97,23 +97,26 @@ pub fn map_value_at(m: Map, i: i64) -> i64 {
 // are one key only when they are one record. A record that map_record_check
 // refuses ends the program with the exit status 77.
 pub fn map_insert(m: Map, key: i64, value: i64) -> Map {
-    map_put(m, key, 0, value, 1)
+    if map_kind(m, 1) == 2 {
+        return map_insert_str(m, key, value);
+    }
+    map_put(m, key, value, 1)
 }
 
 // map_insert_str — map_insert for string keys: two keys with the same bytes are
 // one key. A set or map of strings writes with this. The other functions with
 // `_str` read a map of strings in the same way.
 pub fn map_insert_str(m: Map, key: i64, value: i64) -> Map {
-    map_put(m, key, map_key_tag(key), value, 2)
+    map_put(m, key, value, 2)
 }
 
 // map_place — the place of `key` in `m`, or -1.
 fn map_place(m: Map, key: i64, kind: i64) -> i64 {
     let _ = map_record_check(m.keys_addr, m.vals_addr, m.len, m.cap);
-    if kind == 1 {
-        return map_find(m, key, 0, 1);
+    if map_kind(m, kind) == 1 {
+        return map_find(m, key, 1);
     }
-    return map_find(m, key, map_key_tag(key), 2);
+    return map_find(m, key, 2);
 }
 
 // map_value_or — the value at `place`, or `other` for the place -1.

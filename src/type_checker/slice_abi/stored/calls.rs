@@ -69,6 +69,14 @@ pub(super) fn std_vec(name: &str, callee: &str, span: Span) -> bool {
     std_fn("std.vec", name, callee, span)
 }
 
+/// `node` without its parentheses.
+fn bare(node: &Node) -> &Node {
+    match node {
+        Node::Paren(inner, _) => bare(inner),
+        _ => node,
+    }
+}
+
 /// Whether `callee` gives the length of a list, a text or a map of std.
 pub(super) fn std_length(callee: &str, span: Span) -> bool {
     let of = |module, name| std_fn(module, name, callee, span);
@@ -171,6 +179,8 @@ impl Stores<'_> {
             self.captured.loaded = args.first().map(Node::span);
         }
         let fits = params.len() == args.len();
+        // std holds a text, a record or a list in an `i64` parameter.
+        let words = !hidden && of_std(callee, span);
         let mut types = Vec::with_capacity(args.len());
         for (at, arg) in args.iter().enumerate() {
             let ty = params.get(at).filter(|_| fits).cloned().map(Ty::Is);
@@ -186,10 +196,16 @@ impl Stores<'_> {
             }
             let element = want.is_some_and(|want| want.place == ELEMENT);
             let part = element && matches!(callee, "Some" | "Ok" | "Err");
+            let outer = self.held.len();
+            self.held.extend(words.then(|| bare(arg).span()));
             let found = self.store(arg, ty, if part { PART } else { "an argument" });
+            self.held.truncate(outer);
             if !hidden {
                 self.warn_stored(callee, span, (types.first(), at), (arg, &found));
                 self.warn_text(callee, span, (types.first(), at), (arg, &found));
+                if at == 1 {
+                    self.named_key((callee, span), types.first(), (arg, &found));
+                }
             }
             if known || matches!(callee, "Some" | "Ok" | "Err") {
                 let param = param.as_ref().and_then(|ty| match ty {
@@ -284,14 +300,21 @@ impl Stores<'_> {
             Node::MapLit { entries, .. } => &entries[..],
             _ => &[],
         };
+        let filled = matches!(node, Node::SetLit { .. }) || !entries.is_empty();
+        if let (Ty::Is(ty), true) = (&want, filled) {
+            self.no_key(ty, node.span());
+        }
         for (key, value) in entries {
             for (at, part, place) in [(0, key, "a map key"), (1, value, "a map value")] {
                 // An `i64` of a map takes what `insert` takes.
-                match declared_at(&want, "map", at) {
+                let found = match declared_at(&want, "map", at) {
                     Some(ty) => self.store(part, Some(ty), ELEMENT),
                     None => self.store(part, types.get(at).cloned().map(Ty::Is), place),
                 };
                 self.warn_part(Some(&want), ("map", at), (part, &Ty::Unknown));
+                if let Some(ty) = types.get(at) {
+                    self.other_record(ty, (part, &found));
+                }
             }
         }
         if let Node::SetLit { elements, .. } = node {

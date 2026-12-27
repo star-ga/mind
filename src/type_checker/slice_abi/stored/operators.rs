@@ -61,18 +61,22 @@ impl Stores<'_> {
 
     /// The condition of an `if`, a `while`, an `assert` or an arm: a text, a list, a map, a set or
     /// `bytes` is no `bool`, and its address is true for each value.
-    pub(super) fn condition(&mut self, cond: &Node) {
+    pub(super) fn condition(&mut self, cond: &Node) -> Ty {
         let found = self.node(cond, None);
+        if self.condition_of_map(cond, &found) {
+            return found;
+        }
         let kind = known(&found).and_then(|ty| kind_of(ty, self.fields));
         let write = match kind {
             Some(Kind::Text) => "`string_len(s) > 0`, or `s != 0` for the null",
             Some(Kind::List | Kind::Map | Kind::Set | Kind::Bytes) => "`v.len() > 0`",
-            _ => return,
+            _ => return found,
         };
         let name = kind.map_or("", Kind::name);
         let message = format!("a condition is a `bool`, and this is {name}: write {write}");
         let (message, code) = judged(false, message, TYPE_ERR_CODE);
         self.report(message, cond.span(), code);
+        found
     }
 
     /// Refuse the operator `symbol` at `span` on `bytes`: it would calculate with the address of the

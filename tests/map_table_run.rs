@@ -143,6 +143,15 @@ fn a_record_that_a_program_fills_is_right() {
             ),
         ),
         (
+            // Each capacity that is no power of two grows to one: an index is there from 16 on.
+            "each_capacity",
+            "let mut bad: i64 = 0;\n for cap in 1..40 {\n \
+             let m: Map = Map { keys_addr: __mind_alloc(cap * 8), vals_addr: __mind_alloc(cap * 8), \
+             len: 0, cap: cap };\n for i in 0..200 { map_insert(m, i * 3, i);\n if i >= cap && (map_cap(m) & (map_cap(m) - 1)) != 0 { return 0; } }\n \
+             for i in 0..200 { if map_get(m, i * 3) != i { bad += 1; } }\n \
+             if map_len(m) != 200 { bad += 1; }\n }\n if bad == 0 { return 1; }\n return 0;",
+        ),
+        (
             "one_block",
             &format!(
                 "let p: i64 = __mind_alloc(256);\n \

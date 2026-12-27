@@ -257,6 +257,7 @@ impl Stores<'_> {
     /// The two operands of `&`, `|`, `^`, `<<` or `>>`. The count of a shift has its own type.
     pub(super) fn bits(&mut self, op: &BitOp, left: &Node, right: &Node) -> Ty {
         let (a, b) = (self.node(left, None), self.node(right, None));
+        self.beside_number([(left, &a), (right, &b)]);
         if let Some(how) = Joined::of_bits(op) {
             self.literal_beside(how, [(left, &a), (right, &b)]);
             for (value, own, other) in [(left, &a, &b), (right, &b, &a)] {

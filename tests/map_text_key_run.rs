@@ -18,7 +18,7 @@
 ))]
 
 mod common;
-use common::project_parity::{assert_build, assert_native_equal_or_refused};
+use common::project_parity::{assert_build, assert_native_equal_or_refused, assert_refused};
 
 /// `cut("xbobx")` is a new record with the bytes `bob`.
 const TEXT: &str = "import std.string;\ntype Key = String;\nstruct Bag { m: map<String, i64> }\n\
@@ -95,10 +95,15 @@ fn a_text_key_has_one_meaning_on_both_back_ends() {
     }
 }
 
-/// A struct of the program with the name `String` is a record: the key is the same record.
+/// A struct of the program with the name `String` is a record: no key of a map.
 #[test]
 fn an_own_string_is_no_text() {
     let main = "struct String { a: i64 }\nfn score() -> i64 {\n    let mut m: map<String, i64> = {};\n    \
         let s: String = String { a: 3 };\n    m.insert(s, 5);\n    return m.get(s);\n}\n";
-    assert_build("text_key_own_string", main, &[], 5);
+    assert_refused(
+        "text_key_own_string",
+        main,
+        &[],
+        &["E2001", "has no keys of type"],
+    );
 }

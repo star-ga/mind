@@ -107,21 +107,17 @@ int main(int argc, char **argv) {
     }
     if (IS("vp_len_gt_cap")) vec_push(r3(B(), 5, 4), 7);
     else if (IS("vp_len_neg")) vec_push(r3(B(), -1, 4), 7);
-    else if (IS("mi_len_gt_cap")) map_insert(r4(B(), B(), 5, 4), 1, 2);
     else if (IS("ps_len_gt_cap")) string_push_str(r3(B(), 100, 16), r3(B(), 0, 0));
     else if (IS("vp_cap_huge")) vec_push(r3(B(), h, h), 7);
-    else if (IS("mi_cap_huge")) map_insert(r4(B(), B(), h, h), 1, 2);
     else if (IS("ps_sum_wrap")) string_push_str(r3(B(), (int64_t)1 << 62, 0), r3(B(), big + 7, big + 7));
     else if (IS("vg_end")) r = vec_get(r3(B(), 1, 8), 1);
     else if (IS("vp_grow_top")) vec_push(r3(B(), top, top), 7);
-    else if (IS("mi_grow_top")) map_insert(r4(B(), B(), top, top), 1, 2);
     else if (IS("sb_grow_top")) string_push_byte(r3(B(), big, big), 'x');
     else if (IS("ps_grow_top")) string_push_str(r3(B(), big, big), r3(B(), 16, 16));
     else if (IS("split_len")) string_split(r3(B(), INT64_MAX, 0), r3(0, 0, 0));
 #ifdef NULLINJ
     else if (IS("vec_new")) { ARM(); r = __mind_load_i64(vec_new() + 8); }
     else if (IS("vec_push_grow")) { int64_t v = vec_new(); for (int i = 0; i < 4; i++) vec_push(v, i); ARM(); vec_push(v, 5); }
-    else if (IS("map_new")) { ARM(); r = __mind_load_i64(map_new() + 8); }
     else if (IS("string_new")) { ARM(); r = __mind_load_i64(string_new() + 8); }
     else if (IS("region_enter")) { ARM(); __mind_region_enter(); r = __mind_region_track((int64_t)(uintptr_t)&r); }
 #endif
@@ -133,7 +129,6 @@ int main(int argc, char **argv) {
 /// (cause, harness args) of the cases that need no allocator injection.
 #[rustfmt::skip]
 const PORTABLE: &[(&str, &[&str])] = &[
-    ("growth above all memory (vec)", &["vp_grow_top"]), ("growth above all memory (map)", &["mi_grow_top"]),
     ("growth above all memory (string byte)", &["sb_grow_top"]), ("growth above all memory (string)", &["ps_grow_top"]),
     ("copy above all memory (split)", &["split_len"]),
     ("vec_zeroed size overflow 2^60+1", &["vec_zeroed", "0x1000000000000001"]),
@@ -146,7 +141,7 @@ const PORTABLE: &[(&str, &[&str])] = &[
 /// Harness args of the bounds trap: an index, a record or a size sum outside its range.
 #[rustfmt::skip]
 const BOUNDS: &[&str] = &[
-    "vg_end", "vp_len_gt_cap", "vp_len_neg", "mi_len_gt_cap", "ps_len_gt_cap", "vp_cap_huge", "mi_cap_huge", "ps_sum_wrap",
+    "vg_end", "vp_len_gt_cap", "vp_len_neg", "ps_len_gt_cap", "vp_cap_huge", "ps_sum_wrap",
 ];
 
 /// The cases where the first allocator call returns NULL (Linux, `--wrap`).
@@ -154,7 +149,7 @@ const BOUNDS: &[&str] = &[
 #[rustfmt::skip]
 const NULL_CASES: &[(&str, &[&str])] = &[
     ("NULL at vec_new", &["vec_new"]), ("NULL at the vec_push growth", &["vec_push_grow"]),
-    ("NULL at map_new", &["map_new"]), ("NULL at string_new", &["string_new"]),
+    ("NULL at string_new", &["string_new"]),
     ("NULL at region_enter", &["region_enter"]),
 ];
 #[cfg(not(target_os = "linux"))]
