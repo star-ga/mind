@@ -374,7 +374,7 @@ impl<'d> Typer<'d> {
                 self.loop_body(var, ty, body, None)
             }
             Node::ForEach { .. } => self.for_each(node),
-            Node::Closure(data, _) => self.closure(data),
+            Node::Closure(data, span) => self.closure(data, *span),
             Node::LetTuple { .. } => self.let_tuple(node),
             Node::Assign { name, value, .. } => self.assign(name, value),
             Node::Const {

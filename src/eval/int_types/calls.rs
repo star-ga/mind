@@ -13,12 +13,15 @@ use crate::eval::string_record::std_method;
 use crate::type_checker::qualified_imports::has_module;
 
 pub(crate) mod number_calls;
+/// The type of a closure that is not yet a record: its part is the result.
+pub(super) const CLOSURE: &str = "|";
 
 /// Can a name of the type `ty` be a closure? Its record has a name of its own.
 fn callable(ty: &Ty) -> bool {
     match ty {
         Ty::No => true,
         Ty::Is(TypeAnn::Named(name)) => name.starts_with("__clenv_"),
+        Ty::Is(TypeAnn::Generic { name, .. }) => name == CLOSURE,
         _ => false,
     }
 }
@@ -47,7 +50,10 @@ impl Typer<'_> {
         let types = args.iter_mut().enumerate();
         let types: Vec<Ty> = types.map(|(i, arg)| self.at(arg, wants.get(i))).collect();
         if bound {
-            return Ty::No;
+            return match self.bound(callee).map(|bound| &bound.ty) {
+                Some(Ty::Is(TypeAnn::Generic { args, .. })) => Ty::of(&args[0]),
+                _ => Ty::No,
+            };
         }
         let found = found.or_else(|| self.number_call(callee, args, &types, *span));
         // A load or another word of the machine is an `i64`: it takes no width from the operand

@@ -42,4 +42,5 @@ tables!(
     wider_sources,
     wider_programs,
     block_values,
+    own_types,
 );

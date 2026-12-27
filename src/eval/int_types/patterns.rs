@@ -4,10 +4,11 @@
 
 //! The type of a name, a literal, a field, a loop variable, an `if` and a part of a pattern.
 
+use super::calls::CLOSURE;
 use super::float_payload::Sides;
 use super::mixed::first_sign::Ask;
 use super::rebind::Read;
-use super::ty::{Int, Ty, arith, merge, parts_of_ref, payload, through_ref};
+use super::ty::{Int, Ty, arith, generic, merge, parts_of_ref, payload, through_ref};
 use super::variants::{self, Binding};
 use super::vec_element::grown_value;
 use super::{Engine, Numbers, Typer, none_arm};
@@ -72,7 +73,9 @@ impl Typer<'_> {
         }
     }
 
-    pub(super) fn closure(&mut self, data: &mut ClosureData) -> Ty {
+    /// The value is a closure of the result that is written.
+    pub(super) fn closure(&mut self, data: &mut ClosureData, span: Span) -> Ty {
+        self.note_captures(span, &data.captures);
         let mark = self.order.len();
         let ret = data.ret_type.as_ref().map(|ty| self.decls.resolve(ty));
         let result = std::mem::replace(&mut self.variants.result, ret.clone());
@@ -84,7 +87,7 @@ impl Typer<'_> {
         self.stmts(&mut data.body, Read::Value, ret.as_ref());
         self.close(mark);
         (self.result, self.variants.result) = (outer, result);
-        Ty::No
+        ret.map_or(Ty::No, |ret| generic(CLOSURE, vec![ret]))
     }
 
     /// The type of the bounds of a `for` loop, whose comparison reads the sign of `start`.

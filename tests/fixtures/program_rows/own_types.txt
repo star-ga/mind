@@ -1,0 +1,363 @@
+# `self`, `Self`, a captured name and a new name have their own type, whatever stands outside.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: the text that the program
+# writes.
+
+=== i32_wraps | prints -2147483648 1073741824
+trait Step { fn m(self) -> i64; }
+impl Step for i32 {
+    fn m(self) -> i64 { return (self + 1) as i64; }
+}
+fn main() -> i64 {
+    let v: i32 = 2147483647;
+    print(i32_m(v));
+    print(i32_m(1073741823 as i32));
+    return 0;
+}
+
+=== u32_wraps | prints 4294967295
+trait Step { fn m(self) -> i64; }
+impl Step for u32 {
+    fn m(self) -> i64 { return (self - 1) as i64; }
+}
+fn main() -> i64 {
+    let v: u32 = 0;
+    print(u32_m(v));
+    return 0;
+}
+
+=== u8_wraps | prints 127
+trait Step { fn m(self) -> i64; }
+impl Step for u8 {
+    fn m(self) -> i64 { return ((self - 1) / 2) as i64; }
+}
+fn main() -> i64 {
+    let v: u8 = 0;
+    print(u8_m(v));
+    return 0;
+}
+
+=== u64_divides | prints 9223372036854775807
+trait Step { fn m(self) -> i64; }
+impl Step for u64 {
+    fn m(self) -> i64 { return (self / 2) as i64; }
+}
+fn main() -> i64 {
+    let v: u64 = 18446744073709551615;
+    print(u64_m(v));
+    return 0;
+}
+
+=== i32_compares | prints 0
+trait Step { fn m(self) -> i64; }
+impl Step for i32 {
+    fn m(self) -> i64 { if self + 1 > self { return 1; } return 0; }
+}
+fn main() -> i64 {
+    let v: i32 = 2147483647;
+    print(i32_m(v));
+    return 0;
+}
+
+=== u32_shifts | prints 2147483646
+trait Step { fn m(self) -> i64; }
+impl Step for u32 {
+    fn m(self) -> i64 { return ((self * 3) >> 1) as i64; }
+}
+fn main() -> i64 {
+    let v: u32 = 4294967295;
+    print(u32_m(v));
+    return 0;
+}
+
+=== result | prints 4
+trait Step { fn m(self) -> Self; }
+impl Step for u8 {
+    fn m(self) -> Self { return self; }
+}
+fn main() -> i64 {
+    let v: u8 = 235;
+    print(((u8_m(v) + 30) / 2) as i64);
+    return 0;
+}
+
+=== result_u64 | prints 9223372036854775807
+trait Step { fn m(self) -> Self; }
+impl Step for u64 {
+    fn m(self) -> Self { return self; }
+}
+fn main() -> i64 {
+    let v: u64 = 18446744073709551615;
+    print((u64_m(v) / 2) as i64);
+    return 0;
+}
+
+=== argument | prints 2
+trait Step { fn m(self, other: Self) -> i64; }
+impl Step for u8 {
+    fn m(self, other: Self) -> i64 { return ((other + 10) / 2) as i64; }
+}
+fn main() -> i64 {
+    let v: u8 = 250;
+    print(u8_m(v, v));
+    return 0;
+}
+
+=== argument_u64 | prints 5000000000000000000
+trait Step { fn m(self, other: Self) -> i64; }
+impl Step for u64 {
+    fn m(self, other: Self) -> i64 { return (other / 2) as i64; }
+}
+fn main() -> i64 {
+    let v: u64 = 10000000000000000000;
+    print(u64_m(v, v));
+    return 0;
+}
+
+=== local | prints 72
+trait Step { fn m(self) -> i64; }
+impl Step for u8 {
+    fn m(self) -> i64 { let a: Self = self;
+        let b: Self = a + a;
+        return (b / 2) as i64; }
+}
+fn main() -> i64 {
+    let v: u8 = 200;
+    print(u8_m(v));
+    return 0;
+}
+
+=== cast | prints 22
+trait Step { fn m(self) -> i64; }
+impl Step for u8 {
+    fn m(self) -> i64 { let a: i64 = 300;
+        return ((a as Self) / 2) as i64; }
+}
+fn main() -> i64 {
+    let v: u8 = 1;
+    print(u8_m(v));
+    return 0;
+}
+
+=== list | prints 2
+trait Step { fn m(self) -> i64; }
+impl Step for u8 {
+    fn m(self) -> i64 { let l: array<Self> = [self, 1];
+        return ((l[0] + 10) / 2) as i64; }
+}
+fn main() -> i64 {
+    let v: u8 = 250;
+    print(u8_m(v));
+    return 0;
+}
+
+=== float | prints 1
+trait Step { fn m(self, other: Self) -> Self; }
+impl Step for f64 {
+    fn m(self, other: Self) -> Self { return self + other; }
+}
+fn main() -> i64 {
+    let v: f64 = 1.5;
+    if f64_m(v, v) == 3.0 { print(1); }
+    return 0;
+}
+
+=== truth | prints 1
+trait Step { fn m(self) -> Self; }
+impl Step for bool {
+    fn m(self) -> Self { return !self; }
+}
+fn main() -> i64 {
+    let v: bool = false;
+    if bool_m(v) { print(1);
+    }
+    return 0;
+}
+
+=== its_own_method | prints -1073741824
+trait Step { fn m(self) -> i64; fn next(self) -> Self; }
+impl Step for i32 {
+    fn m(self) -> i64 { return (self.next() / 2) as i64; }
+    fn next(self) -> Self { return self + 1; }
+}
+fn main() -> i64 {
+    let v: i32 = 2147483647;
+    print(i32_m(v));
+    return 0;
+}
+
+=== record | prints 122
+trait Step { fn m(self, other: Self) -> Self; }
+impl Step for P {
+    fn m(self, other: Self) -> Self { return Self { a: self.a + other.a }; }
+}
+struct P { a: u8 }
+fn main() -> i64 {
+    let p = P { a: 250 };
+    print((p.m(p).a / 2) as i64);
+    return 0;
+}
+
+=== capture_of_a_block | prints 50011 50011 7
+fn main() -> i64 {
+    let n: u8 = 7;
+    let k = { let n: i64 = 100000;
+    n };
+    let f = |k;
+    x: i64| -> i64 { ((k + 20) / 2) as i64 + x };
+    print(f(1));
+    print(((k + 20) / 2) as i64 + 1);
+    print(n as i64);
+    return 0;
+}
+
+=== capture_of_a_pattern | prints 511 511 3
+enum Reading { Value(i64), Empty }
+fn main() -> i64 {
+    let v: u8 = 3;
+    let r = Reading::Value(1000);
+    let k = match r { Reading::Value(v) => v, Reading::Empty => 0 };
+    let f = |k;
+    x: i64| -> i64 { ((k + 20) / 2) as i64 + x };
+    print(f(1));
+    print(((k + 20) / 2) as i64 + 1);
+    print(v as i64);
+    return 0;
+}
+
+=== capture_of_a_tuple | prints 511 511
+const LIMIT: u8 = 1;
+fn pair() -> (i64, i64) { return (1000, 1); }
+fn main() -> i64 {
+    let (LIMIT, step) = pair();
+    let f = |LIMIT;
+    x: i64| -> i64 { ((LIMIT + 20) / 2) as i64 + x };
+    print(f(1));
+    print((LIMIT + 20) / 2 + step);
+    return 0;
+}
+
+=== capture_small_tuple | prints 8 8
+fn pair() -> (i64, u8) { return (1, 250); }
+fn main() -> i64 {
+    let (step, k) = pair();
+    let f = |k;
+    x: i64| -> i64 { ((k + 20) / 2) as i64 + x };
+    print(f(1));
+    print(((k + 20) / 2) as i64 + 1);
+    return 0;
+}
+
+=== capture_small_payload | prints 8 8
+fn some() -> Option<u8> { return Some(250); }
+fn main() -> i64 {
+    let k = match some() { Some(v) => v, None => 0 };
+    let f = |k;
+    x: i64| -> i64 { ((k + 20) / 2) as i64 + x };
+    print(f(1));
+    print(((k + 20) / 2) as i64 + 1);
+    return 0;
+}
+
+=== capture_of_an_unwrap | prints 8 8
+fn some() -> Option<u8> { return Some(250); }
+fn main() -> i64 {
+    let k = some().unwrap();
+    let f = |k;
+    x: i64| -> i64 { ((k + 20) / 2) as i64 + x };
+    print(f(1));
+    print(((k + 20) / 2) as i64 + 1);
+    return 0;
+}
+
+=== capture_of_a_list | prints 8 8
+fn main() -> i64 {
+    let l: array<u8> = [1, 250];
+    let k = l.pop();
+    let f = |k;
+    x: i64| -> i64 { ((k + 20) / 2) as i64 + x };
+    print(f(1));
+    print(((k + 20) / 2) as i64 + 1);
+    return 0;
+}
+
+=== capture_of_a_map | prints 8 8
+fn main() -> i64 {
+    let l: map<i64, u8> = {1: 250};
+    let k = l.get(1);
+    let f = |k;
+    x: i64| -> i64 { ((k + 20) / 2) as i64 + x };
+    print(f(1));
+    print(((k + 20) / 2) as i64 + 1);
+    return 0;
+}
+
+=== capture_of_a_generic | prints 8 8
+fn id<T>(x: T) -> T { return x; }
+fn main() -> i64 {
+    let q: u8 = 250;
+    let k = id(q);
+    let f = |k;
+    x: i64| -> i64 { ((k + 20) / 2) as i64 + x };
+    print(f(1));
+    print(((k + 20) / 2) as i64 + 1);
+    return 0;
+}
+
+=== capture_of_a_method | prints 8 8
+struct P { a: u8 }
+trait Q { fn give(self) -> u8; }
+impl Q for P { fn give(self) -> u8 { return self.a; } }
+fn main() -> i64 {
+    let p = P { a: 250 };
+    let k = p.give();
+    let f = |k;
+    x: i64| -> i64 { ((k + 20) / 2) as i64 + x };
+    print(f(1));
+    print(((k + 20) / 2) as i64 + 1);
+    return 0;
+}
+
+=== capture_of_a_closure | prints 8 8
+fn main() -> i64 {
+    let z: i64 = 1;
+    let g = |z;
+    y: i64| -> u8 { return 250;
+    };
+    let k = g(1);
+    let f = |k;
+    x: i64| -> i64 { ((k + 20) / 2) as i64 + x };
+    print(f(1));
+    print(((k + 20) / 2) as i64 + 1);
+    return 0;
+}
+
+=== capture_half | prints -1073741813 -1073741813
+fn main() -> i64 {
+    let t: (i32, i64) = (2147483647, 1);
+    let k = t.0;
+    let f = |k;
+    x: i64| -> i64 { ((k + 20) / 2) as i64 + x };
+    print(f(1));
+    print(((k + 20) / 2) as i64 + 1);
+    return 0;
+}
+
+=== capture_truth | prints 4
+fn main() -> i64 {
+    let q: i64 = 5;
+    let k = !(q > 7);
+    let f = |k;
+    x: i64| -> i64 { if k { x } else { 0 } };
+    print(f(4));
+    return 0;
+}
+
+=== later_name | prints 4611686018427387914 5
+fn main() -> i64 {
+    let n: u8 = 7;
+    let q: i64 = 9223372036854775807;
+    match q { n => { print((n / 2) + 11);
+    } }
+    print(n as i64 - 2);
+    return 0;
+}
