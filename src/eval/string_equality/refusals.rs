@@ -61,18 +61,40 @@ pub(super) fn with_way(refused: Refused, facts: &[Option<Fact>; 2]) -> Refused {
     }
 }
 
+/// The one switch of the forms that release 0.10 builds and release 0.11 refuses: a value whose type
+/// has another name than the declared one and that may be read rightly, a type name that nothing
+/// declares, and a parameter of `fn main` that nobody reads.
+pub(crate) const LATER_IS_REFUSED: bool = false;
+
+/// What such a warning adds to the text of the refusal.
+pub(crate) const LATER: &str = "; refused from 0.11 on";
+
 impl Refused {
     /// Whether this is a warning: the program is built as it would be without it.
     pub(crate) fn warns(&self) -> bool {
         matches!(
             self.kind,
             RefusedKind::ReadAs(_) | RefusedKind::AddressLeaves | RefusedKind::FieldCall
-        )
+        ) || !LATER_IS_REFUSED && self.is_later()
+    }
+
+    /// Whether only release 0.11 refuses this.
+    fn is_later(&self) -> bool {
+        matches!(self.kind, RefusedKind::TypeLater | RefusedKind::UnknownType)
+    }
+}
+
+/// The message for `refused`, with the release that refuses it where this one only warns.
+pub(crate) fn refusal_message(refused: &Refused) -> String {
+    let text = message(refused);
+    match refused.is_later() && refused.warns() {
+        true => text + LATER,
+        false => text,
     }
 }
 
 /// The `E2038` message for `refused`, naming the byte-wise std function.
-pub(crate) fn refusal_message(refused: &Refused) -> String {
+fn message(refused: &Refused) -> String {
     let symbol = if refused.op == BinOp::Eq { "==" } else { "!=" };
     let operands = match refused.kind {
         RefusedKind::Mixed => "a string with an operand not known to be a string",
@@ -171,11 +193,14 @@ pub(crate) fn refusal_message(refused: &Refused) -> String {
         RefusedKind::NoValue(symbol) => {
             return format!("`{symbol}` compares the results of two functions without a value");
         }
-        RefusedKind::Place(_) | RefusedKind::Type => {
+        RefusedKind::Place(_) | RefusedKind::Type | RefusedKind::TypeLater => {
             let name = &refused.what;
             return format!("expected {name}");
         }
         RefusedKind::UnknownType => {
+            if refused.what == "str" {
+                return "unknown type `str`: the type of a text is `String`".to_string();
+            }
             let parts = match refused.what.as_str() {
                 "array" | "set" | "Option" => Some("i64"),
                 "map" | "Result" => Some("i64, i64"),
@@ -252,6 +277,7 @@ pub(crate) fn refusal_message(refused: &Refused) -> String {
 /// operand, the code of a border of `super::borders` or `E2620`, and `E2038` for a comparison.
 pub(crate) fn refusal_code(refused: &Refused) -> &'static str {
     match refused.kind {
+        _ if refused.is_later() && refused.warns() => crate::diagnostics::NARROWING_CODE,
         RefusedKind::Member => crate::type_checker::lowering_refusals::E_STRING_MEMBER,
         kind if kind.is_print() => crate::type_checker::lowering_refusals::E_PRINT_OPERAND,
         RefusedKind::Operator(..)
@@ -263,7 +289,7 @@ pub(crate) fn refusal_code(refused: &Refused) -> &'static str {
         RefusedKind::Callee(code) => code,
         RefusedKind::Compare(_) | RefusedKind::Parts(_) => "E2004",
         RefusedKind::OpenPayload(_) => "E2003",
-        RefusedKind::Place(_) | RefusedKind::Type => "E2001",
+        RefusedKind::Place(_) | RefusedKind::Type | RefusedKind::TypeLater => "E2001",
         RefusedKind::UnknownType => "E2002",
         RefusedKind::ReadAs(_) | RefusedKind::FieldCall => crate::diagnostics::NARROWING_CODE,
         RefusedKind::AddressLeaves => crate::diagnostics::VALUE_CHANGE_CODE,
@@ -317,7 +343,7 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
         RefusedKind::Place(false) if refused.what.ends_with(PRINTED) => {
             "declare the list or the map with `string` elements"
         }
-        RefusedKind::Type => {
+        RefusedKind::Type | RefusedKind::TypeLater => {
             "a place takes only a value of its declared type, and a record type is the same only by \
              its name: two records with the same fields are two types"
         }

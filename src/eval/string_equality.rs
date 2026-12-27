@@ -105,7 +105,7 @@ mod written_numbers;
 use facts::Class;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use project::ProjectModules;
-pub(crate) use refusals::{refusal_code, refusal_help, refusal_message};
+pub(crate) use refusals::{LATER, LATER_IS_REFUSED, refusal_code, refusal_help, refusal_message};
 pub(crate) use text_keys::text_key;
 
 /// Whether `fields` are the ones of the std `String` record. A struct of the program that is
@@ -177,7 +177,9 @@ pub(crate) enum RefusedKind {
     ReadAs(bool),
     /// A value whose type has another name than the declared one (`elements::type_names`).
     Type,
-    /// A type name that nothing declares.
+    /// The same where the value may be read rightly: a warning until 0.11 (`LATER_IS_REFUSED`).
+    TypeLater,
+    /// A type name that nothing declares; a warning until 0.11 too.
     UnknownType,
     /// An address as a number where it does not surely leave (`certain_address`): a warning.
     AddressLeaves,

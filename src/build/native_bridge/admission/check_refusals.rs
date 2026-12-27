@@ -29,8 +29,13 @@ pub(in crate::build::native_bridge) fn refuse_checked(
     text: &str,
     path: &str,
 ) -> Result<Vec<Diagnostic>, String> {
+    // A trait with no method has no code, and the type check knows only programs without traits.
+    let mut ast = std::borrow::Cow::Borrowed(ast);
+    if ast.items.iter().any(super::empty_trait) {
+        ast.to_mut().items.retain(|n| !super::empty_trait(n));
+    }
     let (fatal, others): (Vec<_>, Vec<_>) = crate::type_checker::check_module_types_in_file(
-        ast,
+        &ast,
         text,
         Some(path),
         &crate::type_checker::TypeEnv::default(),

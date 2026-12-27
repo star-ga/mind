@@ -59,16 +59,29 @@ fn unknown_types(decls: &Decls, module: &Module, refused: &mut Vec<Refused>) {
     if found.is_empty() {
         return;
     }
-    // A route that writes only the trace has not read the modules of std that `module` imports.
+    // A route that writes only the trace has not read the modules of std that `module` imports. A
+    // name that another module of the project hands on is declared there.
     let std = crate::project::stdlib::parsed_stdlib_modules_for([module]);
-    let declared = std.iter().flat_map(|(_, module)| &module.items);
-    let of_std: BTreeSet<_> = declared
-        .filter_map(|item| match item {
-            Node::StructDef { name, .. } | Node::EnumDef { name, .. } => Some(name.as_str()),
-            _ => None,
-        })
-        .collect();
-    found.retain(|(_, name)| !of_std.contains(name.as_str()));
+    let project = crate::ir::with_global_enums(|g| g.string_project.clone());
+    let others = project.iter().flat_map(|project| &project.modules);
+    let mut declared = BTreeSet::new();
+    let modules = std.iter().map(|(_, module)| module);
+    for module in modules
+        .chain(others.map(|(_, module)| module))
+        .chain([module])
+    {
+        for item in &module.items {
+            nerve_walk::walk(item, &mut |node| {
+                if let Node::StructDef { name, .. }
+                | Node::EnumDef { name, .. }
+                | Node::TypeAlias { name, .. } = node
+                {
+                    declared.insert(name.clone());
+                }
+            });
+        }
+    }
+    found.retain(|(_, name)| !declared.contains(name));
     let unknown = |(span, name)| borders::refused(RefusedKind::UnknownType, span, name);
     refused.extend(found.into_iter().map(unknown));
 }

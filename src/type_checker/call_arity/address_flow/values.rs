@@ -52,7 +52,7 @@ pub(super) enum Val<'a> {
     Other,
     /// An integer literal that is not 0.
     Literal(Span),
-    /// A number that the source writes: 0, or a literal that a place of a number holds.
+    /// The number 0 in the source, the null value.
     Plain,
     Handle(Handle<'a>),
     /// The address of the value at the span, on a place of a number.

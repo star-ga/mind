@@ -260,11 +260,18 @@ such as a number for a tuple or a list for a text.
 
 A place of a record type takes only a value of that record: an argument, a field, a
 result, an element, a payload, a `let` with a written type and an assignment. The
-name of the type decides, not its fields: with `struct A { x: i64 }` and
-`struct B { x: i64 }` a `B` is no `A`, and two modules can each have an `A` of their
-own. Another value is `E2001` at the value: write `A { x: b.x }`. A number has one way
-to a record, the cast `n as A` for an `i64` that holds the address of an `A`, and
-`0 as A` for no record.
+name of the type decides, also in a list, a map, an `Option` and a list of lists.
+A value that is read as another word there is `E2001`: a text, a list or a float,
+and a record that has a field of `A` at another place or not at all. With
+`struct A { a: i64, b: i64 }` and `struct B { b: i64, a: i64 }` a `B` is no `A`, and
+an `array<B>` is no `array<A>`: write `A { a: b.a, b: b.b }`.
+
+These values may be read rightly, so release 0.10 builds them with the warning
+`narrowing`, and release 0.11 refuses them: a record with the same fields in the
+same order and another name, an `i64` that may hold the address of an `A` (write
+`n as A`, and `0 as A` for no record), a tuple, and a list whose whole numbers have
+another width. A number that the source writes is no address: it is `E2026` where
+the function reads the record.
 
 A list keeps the element type that it is declared with: `array<i64>` is `E2001`
 where `array<String>` is declared. Declare both with one type, or write the
@@ -272,8 +279,9 @@ elements into a new list in a loop. The declared type of a parameter is its type
 inside of the function, whatever the callers pass: a wrong call is refused at its
 argument, and the function is still judged by what it declares.
 
-A name in the type of a parameter or a result that nothing declares is `E2002`
-"unknown type": it is no `i64`. Declare it, or import the module that does.
+A name in the type of a parameter or a result that nothing declares gets the
+warning "unknown type", and release 0.11 refuses it with `E2002`: it is no `i64`.
+Declare it, or import the module that does.
 
 The named parameters of an `extern "C"` function are such places. A number
 written with literals also has to fit the width of the parameter.
@@ -870,7 +878,8 @@ The result of `fn main` is the exit status of the program, a number: write
 too, and a float gives the status 0. `E2001` refuses each other result, such as a
 text, a record, a list, an `Option` or a `Result`: its address would be the status.
 `main` has no parameter, or the two that the system fills (below). `E2001` refuses
-each other list of parameters.
+each other list of parameters where the body reads one of them. Where nobody reads
+them it is a warning, and release 0.11 refuses it.
 
 ## Native backend: `main` parameters
 

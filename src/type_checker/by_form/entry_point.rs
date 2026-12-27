@@ -8,9 +8,10 @@
 //
 // Rust today; the MIND replacement is the declaration pass of the self-hosted checker.
 
-use super::super::{TYPE_ERR_CODE, diag_from_span};
-use crate::ast::{FnDefData, Node, Span, TypeAnn};
-use crate::diagnostics::Diagnostic;
+use super::super::{TYPE_ERR_CODE, diag_from_span, nerve_walk};
+use crate::ast::{FnDefData, Literal, Node, Span, TypeAnn};
+use crate::diagnostics::{Diagnostic, NARROWING_CODE, severity_of};
+use crate::eval::string_equality::{LATER, LATER_IS_REFUSED};
 use crate::eval::type_aliases::LocalTypeAliases;
 
 /// The number types of a result, by the names that the parser keeps as names.
@@ -30,8 +31,10 @@ pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, out: &mut Vec
         }
         let aliases = LocalTypeAliases::new(items);
         let resolve = |ty: &TypeAnn| aliases.resolve_with_imports(ty);
-        let mut refuse = |at: Span, text: String| {
-            out.push(diag_from_span(src, file, text, at, TYPE_ERR_CODE));
+        let mut refuse = |at: Span, code: &'static str, text: String| {
+            let mut found = diag_from_span(src, file, text, at, code);
+            found.severity = severity_of(code);
+            out.push(found);
         };
         if let Some(param) = def
             .params
@@ -40,7 +43,11 @@ pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, out: &mut Vec
         {
             let text = "`fn main` takes no parameter, for no caller fills one: write `fn main() -> \
                  i64`, or `fn main(argc: i64, argv: i64) -> i64` for the arguments of the program";
-            refuse(param.span, text.to_string());
+            // A parameter that nobody reads changes no value of the program.
+            match LATER_IS_REFUSED || def.params.iter().any(|param| is_read(def, &param.name)) {
+                true => refuse(param.span, TYPE_ERR_CODE, text.to_string()),
+                false => refuse(param.span, NARROWING_CODE, format!("{text}{LATER}")),
+            }
         }
         if def
             .ret_type
@@ -50,9 +57,15 @@ pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, out: &mut Vec
             let text = "the result of `fn main` is the exit status of the program, a number: write \
                  `fn main() -> i64` and return the status, or `fn main()` for the status 0, and \
                  give any other value out with `print`";
-            refuse(*span, text.to_string());
+            refuse(*span, TYPE_ERR_CODE, text.to_string());
         }
     }
+}
+
+/// Does the body of `def` read `name`?
+fn is_read(def: &FnDefData, name: &str) -> bool {
+    let reads = |node: &Node| matches!(node, Node::Lit(Literal::Ident(read), _) if read == name);
+    def.body.iter().any(|item| nerve_walk::any(item, &reads))
 }
 
 /// Are the parameters of `def` the count and the address of the arguments of the program?

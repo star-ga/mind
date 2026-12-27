@@ -264,7 +264,7 @@ const ACCEPTED: &[(&str, &str)] = &[
     ),
     (
         "record_and_back",
-        "struct P { a: i64 } fn main() -> i64 { let h: i64 = P { a: 5 }; let p: P = h as P; return p.a % 3; }",
+        "struct P { a: i64 } fn main() -> i64 { let h: i64 = P { a: 5 }; let p: P = h; return p.a % 3; }",
     ),
     (
         "text_or_number",
@@ -332,7 +332,7 @@ const ACCEPTED: &[(&str, &str)] = &[
     ),
     (
         "null_record",
-        "struct P { a: i64 } fn mk(c: bool) -> P { if c { return P { a: 4 }; } return 0 as P; } fn main() -> i64 { let p = mk(true); return p.a; }",
+        "struct P { a: i64 } fn mk(c: bool) -> P { if c { return P { a: 4 }; } return 0; } fn main() -> i64 { let p = mk(true); return p.a; }",
     ),
     (
         "number_not_read",

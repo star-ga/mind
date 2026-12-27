@@ -1,7 +1,4 @@
-struct S {
-    a: i64,
-    b: i64,
-}
+struct S { a: i64, b: i64 }
 pub fn f(c: i64, d: i64, p: i64) -> S {
     if c > 0 {
         if d > 0 {
@@ -12,10 +9,8 @@ pub fn f(c: i64, d: i64, p: i64) -> S {
             };
             return r;
         }
-        return p as S;
+        return p;
     }
-    0 as S
+    0
 }
-pub fn mk(z: S) -> S {
-    z
-}
+pub fn mk(z: S) -> S { z }

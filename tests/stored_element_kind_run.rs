@@ -15,9 +15,7 @@
 
 mod common;
 
-use common::project_parity::{
-    assert_both, assert_build, assert_refused, assert_wrong_program, check, eval_passes,
-};
+use common::project_parity::{assert_both, assert_build, assert_refused, check, eval_passes};
 
 /// What the message says of a value of another kind.
 const KIND: &str = "in this collection, and this is";
@@ -189,6 +187,21 @@ const RIGHT: &[(&str, &str, i64)] = &[
         5,
     ),
     (
+        "record_same_fields",
+        r#"struct P { x: i64 } struct Q { x: i64 } fn score() -> i64 { let mut v: array<P> = [P { x: 1 }]; v[0] = Q { x: 4 }; let p: P = v[0]; return p.x; }"#,
+        4,
+    ),
+    (
+        "record_more_fields",
+        r#"struct P { x: i64 } struct Q { x: i64, y: i64 } fn score() -> i64 { let v: array<P> = [Q { x: 6, y: 2 }]; let p: P = v[0]; return p.x; }"#,
+        6,
+    ),
+    (
+        "null_record",
+        r#"struct P { x: i64 } fn score() -> i64 { let v: array<P> = [0]; return v.length; }"#,
+        1,
+    ),
+    (
         "options",
         r#"fn score() -> i64 { let mut v: array<Option<i64>> = []; v.push(Some(3)); v.push(None); return v.length; }"#,
         2,
@@ -224,46 +237,26 @@ const RIGHT: &[(&str, &str, i64)] = &[
         1,
     ),
     (
+        "computed_handle",
+        r#"struct P { x: i64 } fn score() -> i64 { let h: i64 = 0; let mut v: array<P> = []; v.push(h); return v.length; }"#,
+        1,
+    ),
+    (
         "computed_number",
         r#"struct P { x: i64 } fn score() -> i64 { let mut v: array<i64> = []; let p: P = P { x: 1 }; let n: i64 = 4; v.push(n); return v.length; }"#,
         1,
     ),
-];
-
-/// `(name, program)`: another record in a list of records, and a number, which is no record.
-const NO_RECORD: &[(&str, &str)] = &[
-    (
-        "record_same_fields",
-        r#"struct P { x: i64 } struct Q { x: i64 } fn score() -> i64 { let mut v: array<P> = [P { x: 1 }]; v[0] = Q { x: 4 }; let p: P = v[0]; return p.x; }"#,
-    ),
-    (
-        "record_more_fields",
-        r#"struct P { x: i64 } struct Q { x: i64, y: i64 } fn score() -> i64 { let v: array<P> = [Q { x: 6, y: 2 }]; let p: P = v[0]; return p.x; }"#,
-    ),
-    (
-        "null_record",
-        r#"struct P { x: i64 } fn score() -> i64 { let v: array<P> = [0]; return v.length; }"#,
-    ),
-    (
-        "computed_handle",
-        r#"struct P { x: i64 } fn score() -> i64 { let h: i64 = 0; let mut v: array<P> = []; v.push(h); return v.length; }"#,
-    ),
     (
         "negative_mark_push",
         r#"const NIL: i64 = -1; struct P { x: i64 } fn score() -> i64 { let mut v: array<P> = []; v.push(NIL); v.push(-1); return v.length; }"#,
+        2,
     ),
     (
         "negative_mark_index",
         r#"struct P { x: i64 } fn score() -> i64 { let mut v: array<P> = [P { x: 1 }]; v[0] = -1; return v.length; }"#,
+        1,
     ),
 ];
-
-#[test]
-fn a_list_of_records_takes_only_that_record() {
-    for (name, program) in NO_RECORD {
-        assert_wrong_program(&format!("kind_record_{name}"), program, &[], "E2001");
-    }
-}
 
 /// As [`RIGHT`], for the sets and maps that `mindc test` does not run.
 const BUILT: &[(&str, &str, i64)] = &[

@@ -15,9 +15,7 @@
 
 mod common;
 
-use common::project_parity::{
-    assert_both, assert_build, assert_refused, assert_wrong_program, check,
-};
+use common::project_parity::{assert_both, assert_build, assert_refused, check};
 
 /// `(name, program, modules, score)`: each one is right and stays so.
 #[allow(clippy::type_complexity)]
@@ -28,6 +26,65 @@ const RIGHT: &[(&str, &str, &[(&str, &str)], i64)] = &[
 fn score() -> i64 { let a: P = P { x: 3 }; return a.x; }"#,
         &[],
         3,
+    ),
+    (
+        "same_fields",
+        r#"struct A { x: i64 }
+struct B { x: i64 }
+fn score() -> i64 { let a: A = B { x: 4 }; return a.x; }"#,
+        &[],
+        4,
+    ),
+    (
+        "two_spellings_of_vec",
+        r#"struct A { x: Vec, k: i64 }
+struct B { x: Vec<i64>, k: i64 }
+fn score() -> i64 { let a: A = B { x: vec_new(), k: 7 }; let held: Vec = a.x; return a.k; }"#,
+        &[],
+        7,
+    ),
+    (
+        "more_fields",
+        r#"struct A { x: i64 }
+struct B { x: i64, y: i64 }
+fn score() -> i64 { let a: A = B { x: 4, y: 9 }; return a.x; }"#,
+        &[],
+        4,
+    ),
+    (
+        "more_fields_argument",
+        r#"struct A { x: i64 }
+struct B { x: i64, y: i64 }
+fn f(a: A) -> i64 { return a.x; }
+fn score() -> i64 { return f(B { x: 4, y: 1 }); }"#,
+        &[],
+        4,
+    ),
+    (
+        "more_fields_result",
+        r#"struct A { x: i64 }
+struct B { x: i64, y: i64 }
+fn mk() -> A { return B { x: 4, y: 1 }; }
+fn score() -> i64 { let a: A = mk(); return a.x; }"#,
+        &[],
+        4,
+    ),
+    (
+        "more_fields_field",
+        r#"struct A { x: i64 }
+struct B { x: i64, y: i64 }
+struct H { a: A }
+fn score() -> i64 { let h: H = H { a: B { x: 6, y: 1 } }; return h.a.x; }"#,
+        &[],
+        6,
+    ),
+    (
+        "more_fields_assignment",
+        r#"struct A { x: i64 }
+struct B { x: i64, y: i64 }
+fn score() -> i64 { let mut a: A = A { x: 1 }; a = B { x: 5, y: 2 }; return a.x; }"#,
+        &[],
+        5,
     ),
     (
         "alias",
@@ -45,6 +102,40 @@ fn last(a: P) -> i64 { return a.x; }
 fn score() -> i64 { let p: P = P { x: 9 }; return pass(p); }"#,
         &[],
         9,
+    ),
+    (
+        "nested_record",
+        r#"struct N { x: i64 }
+struct M { x: i64 }
+struct A { p: N, k: i64 }
+struct B { p: M, k: i64 }
+fn score() -> i64 { let a: A = B { p: M { x: 2 }, k: 3 }; return a.p.x + a.k; }"#,
+        &[],
+        5,
+    ),
+    (
+        "string_field",
+        r#"struct A { s: string }
+struct B { s: String, k: i64 }
+import std.string;
+fn score() -> i64 { let a: A = B { s: "ab", k: 1 }; return 2; }"#,
+        &[],
+        2,
+    ),
+    (
+        "record_of_itself",
+        r#"struct L { n: i64, next: L }
+struct K { n: i64, next: K }
+fn score() -> i64 { let a: L = K { n: 4, next: 0 }; return a.n; }"#,
+        &[],
+        4,
+    ),
+    (
+        "negative_mark",
+        r#"struct P { x: i64 }
+fn score() -> i64 { let a: P = -1; return 1; }"#,
+        &[],
+        1,
     ),
     (
         "number_as_option",
@@ -73,6 +164,36 @@ pub fn col() -> C { return C::G; }"#,
         4,
     ),
     (
+        "other_name_to_module",
+        r#"import base;
+struct T { a: i64 }
+fn score() -> i64 { return base.get(T { a: 6 }); }"#,
+        &[(
+            "base",
+            r#"pub struct S { pub a: i64 }
+pub enum C { R, G }
+pub fn mk() -> S { return S { a: 4 }; }
+pub fn get(s: S) -> i64 { return s.a; }
+pub fn col() -> C { return C::G; }"#,
+        )],
+        6,
+    ),
+    (
+        "other_name_from_module",
+        r#"import base;
+struct T { a: i64 }
+fn score() -> i64 { let s: base.S = T { a: 6 }; return s.a; }"#,
+        &[(
+            "base",
+            r#"pub struct S { pub a: i64 }
+pub enum C { R, G }
+pub fn mk() -> S { return S { a: 4 }; }
+pub fn get(s: S) -> i64 { return s.a; }
+pub fn col() -> C { return C::G; }"#,
+        )],
+        6,
+    ),
+    (
         "path_literal",
         r#"import base;
 fn score() -> i64 { let s: S = base.S { a: 5 }; return base.get(s); }"#,
@@ -91,6 +212,24 @@ pub fn col() -> C { return C::G; }"#,
 /// As [`RIGHT`], for the forms that `mindc test` does not run.
 #[allow(clippy::type_complexity)]
 const BUILT: &[(&str, &str, &[(&str, &str)], i64)] = &[
+    (
+        "a_float_of_another_width",
+        r#"struct A { x: f64, n: i64 }
+struct B { x: f32, n: i64 }
+fn score() -> i64 { let a: A = B { x: 1.5, n: 7 }; if a.x == 1.5 { return a.n; } return 9; }"#,
+        &[],
+        7,
+    ),
+    (
+        "two_enums_with_equal_variants",
+        r#"enum S { Dot, C(i64) }
+enum F { Dot, C(i64) }
+struct A { s: S }
+struct B { s: F }
+fn score() -> i64 { let a: A = B { s: F::C(7) }; return match a.s { S::Dot => 1, S::C(r) => r }; }"#,
+        &[],
+        7,
+    ),
     (
         "enum_same_variant",
         r#"enum A { P, Q }
@@ -141,6 +280,16 @@ fn score() -> i64 { let v: array<A> = [B::Q]; let a: A = v[0]; return match a { 
         2,
     ),
     (
+        "an_enum_with_parts_in_an_i64_field",
+        r#"enum S { Dot, C(i64) }
+struct A { e: i64 }
+struct B { e: S }
+fn show(s: S) -> i64 { return match s { S::Dot => 1, S::C(r) => r }; }
+fn score() -> i64 { let a: A = B { e: S::C(7) }; return show(a.e); }"#,
+        &[],
+        7,
+    ),
+    (
         "literal_into_a_name_of_a_written_type",
         r#"fn pair() -> (array<string>, i64) { let v: array<string> = []; return (v, 1); }
 fn score() -> i64 { let t: (array<string>, i64) = pair(); let names: array<string> = t.0; names.push("a"); return t.1; }"#,
@@ -177,146 +326,6 @@ pub fn sum(s: S) -> i64 { return s.a * 10 + s.b; }"#,
         34,
     ),
 ];
-
-/// `(name, program, modules)`: each field that is read stands at its place, and the record has
-/// another name.
-const OTHER_NAME: &[(&str, &str, &[(&str, &str)])] = &[
-    (
-        "two_spellings_of_vec",
-        r#"struct A { x: Vec, k: i64 }
-struct B { x: Vec<i64>, k: i64 }
-fn score() -> i64 { let a: A = B { x: vec_new(), k: 7 }; let held: Vec = a.x; return a.k; }"#,
-        &[],
-    ),
-    (
-        "more_fields",
-        r#"struct A { x: i64 }
-struct B { x: i64, y: i64 }
-fn score() -> i64 { let a: A = B { x: 4, y: 9 }; return a.x; }"#,
-        &[],
-    ),
-    (
-        "more_fields_argument",
-        r#"struct A { x: i64 }
-struct B { x: i64, y: i64 }
-fn f(a: A) -> i64 { return a.x; }
-fn score() -> i64 { return f(B { x: 4, y: 1 }); }"#,
-        &[],
-    ),
-    (
-        "more_fields_result",
-        r#"struct A { x: i64 }
-struct B { x: i64, y: i64 }
-fn mk() -> A { return B { x: 4, y: 1 }; }
-fn score() -> i64 { let a: A = mk(); return a.x; }"#,
-        &[],
-    ),
-    (
-        "more_fields_field",
-        r#"struct A { x: i64 }
-struct B { x: i64, y: i64 }
-struct H { a: A }
-fn score() -> i64 { let h: H = H { a: B { x: 6, y: 1 } }; return h.a.x; }"#,
-        &[],
-    ),
-    (
-        "more_fields_assignment",
-        r#"struct A { x: i64 }
-struct B { x: i64, y: i64 }
-fn score() -> i64 { let mut a: A = A { x: 1 }; a = B { x: 5, y: 2 }; return a.x; }"#,
-        &[],
-    ),
-    (
-        "nested_record",
-        r#"struct N { x: i64 }
-struct M { x: i64 }
-struct A { p: N, k: i64 }
-struct B { p: M, k: i64 }
-fn score() -> i64 { let a: A = B { p: M { x: 2 }, k: 3 }; return a.p.x + a.k; }"#,
-        &[],
-    ),
-    (
-        "string_field",
-        r#"struct A { s: string }
-struct B { s: String, k: i64 }
-import std.string;
-fn score() -> i64 { let a: A = B { s: "ab", k: 1 }; return 2; }"#,
-        &[],
-    ),
-    (
-        "record_of_itself",
-        r#"struct L { n: i64, next: L }
-struct K { n: i64, next: K }
-fn score() -> i64 { let a: L = K { n: 4, next: 0 }; return a.n; }"#,
-        &[],
-    ),
-    (
-        "negative_mark",
-        r#"struct P { x: i64 }
-fn score() -> i64 { let a: P = -1; return 1; }"#,
-        &[],
-    ),
-    (
-        "other_name_to_module",
-        r#"import base;
-struct T { a: i64 }
-fn score() -> i64 { return base.get(T { a: 6 }); }"#,
-        &[(
-            "base",
-            r#"pub struct S { pub a: i64 }
-pub enum C { R, G }
-pub fn mk() -> S { return S { a: 4 }; }
-pub fn get(s: S) -> i64 { return s.a; }
-pub fn col() -> C { return C::G; }"#,
-        )],
-    ),
-    (
-        "other_name_from_module",
-        r#"import base;
-struct T { a: i64 }
-fn score() -> i64 { let s: base.S = T { a: 6 }; return s.a; }"#,
-        &[(
-            "base",
-            r#"pub struct S { pub a: i64 }
-pub enum C { R, G }
-pub fn mk() -> S { return S { a: 4 }; }
-pub fn get(s: S) -> i64 { return s.a; }
-pub fn col() -> C { return C::G; }"#,
-        )],
-    ),
-    (
-        "a_float_of_another_width",
-        r#"struct A { x: f64, n: i64 }
-struct B { x: f32, n: i64 }
-fn score() -> i64 { let a: A = B { x: 1.5, n: 7 }; if a.x == 1.5 { return a.n; } return 9; }"#,
-        &[],
-    ),
-    (
-        "two_enums_with_equal_variants",
-        r#"enum S { Dot, C(i64) }
-enum F { Dot, C(i64) }
-struct A { s: S }
-struct B { s: F }
-fn score() -> i64 { let a: A = B { s: F::C(7) }; return match a.s { S::Dot => 1, S::C(r) => r }; }"#,
-        &[],
-    ),
-    (
-        "an_enum_with_parts_in_an_i64_field",
-        r#"enum S { Dot, C(i64) }
-struct A { e: i64 }
-struct B { e: S }
-fn show(s: S) -> i64 { return match s { S::Dot => 1, S::C(r) => r }; }
-fn score() -> i64 { let a: A = B { e: S::C(7) }; return show(a.e); }"#,
-        &[],
-    ),
-];
-
-#[test]
-fn a_record_of_another_name_is_refused() {
-    for (name, program, modules) in OTHER_NAME {
-        assert_wrong_program(&format!("layout_other_{name}"), program, modules, "E2001");
-    }
-}
 
 #[test]
 fn a_right_value_stays() {

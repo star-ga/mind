@@ -2,10 +2,11 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! Types at the border of a function. A place of a record type takes only a value of that record
-//! name: an argument, a field, a result, an element, a payload, a name with a written type. A list
-//! has one element type. The declared type of a parameter is its type inside of the function,
-//! whatever the callers pass, and a type name that nothing declares is refused.
+//! Types at the border of a function. A place of a record type takes no value that is read there as
+//! another word: a text, or a record with another layout. A record with the same layout and another
+//! name is read rightly and gets a warning until release 0.11. A list has one element type. The
+//! declared type of a parameter is its type inside of the function, whatever the callers pass. The
+//! rules for a list, a map or an `Option` of records stand in `records_in_a_list_run`.
 
 #![cfg(all(
     unix,
@@ -16,12 +17,13 @@
 
 mod common;
 
-use common::project_parity::{assert_both, assert_build, assert_wrong_program, check};
+use common::project_parity::{Modules, assert_both, assert_build, assert_wrong_program, check};
 use common::{require_mindc, scratch_dir};
 use std::process::Command;
 
-/// Two records with the same fields: the layout says nothing about the name.
-const DECLS: &str = "struct Grant { a: i64, b: i64 }\nstruct Other { a: i64, b: i64 }\n\
+/// `Twin` has the fields of `Grant` in their order, and `Other` has them in another one.
+const DECLS: &str = "struct Grant { a: i64, b: i64 }\nstruct Other { b: i64, a: i64 }\n\
+    struct Twin { a: i64, b: i64 }\n\
     struct Hold { g: Grant }\nenum Box { Full(Grant), Empty }\n\
     fn sum(g: Grant) -> i64 { return g.a + g.b; }\n";
 
@@ -93,9 +95,42 @@ const PLACES: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// `(name, what binds v)`: values that are no `Grant`.
+/// What a warning says that is an error from the next release on.
+const LATER: &str = "refused from 0.11 on";
+
+/// The program is taken with the warning.
+fn assert_later(name: &str, program: &str, modules: Modules) {
+    let (status, log) = check(name, program, modules);
+    assert_eq!(status, 0, "{name}:\n{log}");
+    assert!(log.contains(LATER), "{name}:\n{log}");
+}
+
+/// The places in a list, a map, an `Option` or a variant: no rule follows what is read of the record
+/// behind them, so a record of another layout is refused there. At a direct place it is refused
+/// where the next lines surely misread it, and it is named with a warning elsewhere.
+const HELD: &[&str] = &[
+    "pushed_element",
+    "stored_element",
+    "element_of_a_literal",
+    "value_of_a_map",
+    "part_of_an_option",
+];
+
+/// A record of another layout is refused or named at the place; `held`: it is refused.
+fn assert_other_layout(name: &str, program: &str, held: bool) {
+    if held {
+        return assert_wrong_program(name, program, &[], "E2001");
+    }
+    let (_, log) = check(name, program, &[]);
+    let text = "here, and this is";
+    assert!(
+        log.contains(text) && log.contains("Other"),
+        "{name}:\n{log}"
+    );
+}
+
+/// `(name, what binds v)`: values that a `Grant` place reads as another word.
 const OTHERS: &[(&str, &str)] = &[
-    ("number", "let v: i64 = 7;"),
     ("text", "let v: String = \"abcd\";"),
     ("record", "let v: Other = Other { a: 40, b: 2 };"),
 ];
@@ -110,19 +145,39 @@ fn a_place_of_a_record_type_takes_only_that_record() {
     for (place, decls, text) in PLACES {
         for (value, bind) in OTHERS {
             let name = format!("border_{place}_{value}");
-            // The assignment of a number to a record has a code of its own.
-            let own = (*place, *value) == ("assignment", "number");
-            let code = if own { "E2026" } else { "E2001" };
-            assert_wrong_program(&name, &program(decls, bind, text), &[], code);
+            let wrong = program(decls, bind, text);
+            match *value {
+                "record" => assert_other_layout(&name, &wrong, HELD.contains(place)),
+                _ => assert_wrong_program(&name, &wrong, &[], "E2001"),
+            }
         }
+        let twin = program(decls, "let v: Twin = Twin { a: 40, b: 2 };", text);
+        assert_later(&format!("border_{place}_twin_check"), &twin, &[]);
         let right = program(decls, "let v: Grant = Grant { a: 40, b: 2 };", text);
-        let name = format!("border_{place}_right");
-        // `mindc test` runs no map and no function in a function.
-        match *place {
-            "value_of_a_map" | "function_in_a_function" => assert_build(&name, &right, &[], 42),
-            _ => assert_both(&name, &right, &[], 42),
+        let (_, log) = check(&format!("border_{place}_silent"), &right, &[]);
+        assert!(!log.contains(LATER), "{place}:\n{log}");
+        for (value, source) in [("right", &right), ("twin", &twin)] {
+            let name = format!("border_{place}_{value}");
+            // `mindc test` runs no map and no function in a function.
+            match *place {
+                "value_of_a_map" | "function_in_a_function" => assert_build(&name, source, &[], 42),
+                _ => assert_both(&name, source, &[], 42),
+            }
         }
     }
+}
+
+/// A number may be the address of a record. A literal is none: also behind a name it is refused
+/// where the function reads the record.
+#[test]
+fn a_number_at_a_record_is_judged_by_what_is_known_of_it() {
+    let use_it = "return sum(VALUE);";
+    let literal = program("", "let v: i64 = 7;", use_it);
+    assert_wrong_program("border_literal_behind_a_name", &literal, &[], "E2026");
+    let kept = "let g: Grant = Grant { a: 40, b: 2 }; let v: i64 = g as i64;";
+    let address = program("", kept, use_it);
+    assert_later("border_address_check", &address, &[]);
+    assert_both("border_address", &address, &[], 42);
 }
 
 #[test]
@@ -143,12 +198,11 @@ fn a_result_of_a_record_type_is_that_record() {
             )
         };
         for (value, bind) in OTHERS {
-            assert_wrong_program(
-                &format!("border_result_{name}_{value}"),
-                &program(bind),
-                &[],
-                "E2001",
-            );
+            let stem = format!("border_result_{name}_{value}");
+            match *value {
+                "record" => assert_other_layout(&stem, &program(bind), false),
+                _ => assert_wrong_program(&stem, &program(bind), &[], "E2001"),
+            }
         }
         let right = program("let v: Grant = Grant { a: 40, b: 2 };");
         assert_both(&format!("border_result_{name}_right"), &right, &[], 42);
@@ -158,11 +212,14 @@ fn a_result_of_a_record_type_is_that_record() {
 /// The message names the place, both types and the form to write.
 #[test]
 fn the_message_says_what_to_write() {
-    let program = program("", "let v: i64 = 7;", "return sum(VALUE);");
-    let (status, log) = check("border_message", &program, &[]);
-    assert_eq!(status, 1, "{log}");
+    let number = "let g: Grant = Grant { a: 1, b: 2 }; let v: i64 = g as i64;";
+    let (_, log) = check(
+        "border_message",
+        &program("", number, "return sum(VALUE);"),
+        &[],
+    );
     for part in [
-        "main.mind:6:",
+        "main.mind:7:",
         "expected the type `Grant` here, and this is the type `i64`",
         "`Grant { a: .., b: .. }`",
         "`x as Grant`",
@@ -185,18 +242,16 @@ fn a_cast_is_the_way_from_an_address() {
     }
     let without =
         "let mut all: Vec = vec_new(); all = vec_push(all, v); return sum(vec_get(all, 0));";
-    let wrong = program("", "let v: Grant = Grant { a: 40, b: 2 };", without);
-    assert_wrong_program("border_no_cast", &wrong, &[], "E2001");
+    let plain = program("", "let v: Grant = Grant { a: 40, b: 2 };", without);
+    assert_later("border_no_cast", &plain, &[]);
 }
 
 /// `(name, declared element, bound element, literal)`.
 const LISTS: &[(&str, &str, &str, &str)] = &[
     ("text_of_numbers", "String", "i64", "[1, 2]"),
     ("numbers_of_texts", "i64", "String", "[\"a\", \"b\"]"),
-    ("records", "Grant", "Other", "[Other { a: 1, b: 2 }]"),
+    ("records", "Grant", "Other", "[Other { b: 1, a: 2 }]"),
     ("floats", "i64", "f64", "[1.5, 2.5]"),
-    ("widths", "i64", "u8", "[1, 2]"),
-    ("bools", "i64", "bool", "[true, false]"),
     ("lists_of_lists", "array<i64>", "array<String>", "[[\"a\"]]"),
 ];
 
@@ -213,6 +268,18 @@ fn a_list_has_one_element_type() {
         assert_wrong_program(&format!("border_list_{name}"), &wrong, &[], "E2001");
         let right = program(declared, "[]");
         assert_both(&format!("border_list_{name}_right"), &right, &[], 0);
+    }
+    // Each whole number has a slot of one width, so a list of narrow ones is read rightly.
+    for (name, element, literal) in [
+        ("widths", "u8", "[1, 2]"),
+        ("bools", "bool", "[true, false]"),
+    ] {
+        let source = format!(
+            "fn count(all: array<i64>) -> i64 {{ return all.length; }}\n\
+             fn score() -> i64 {{ let v: array<{element}> = {literal}; return count(v); }}\n"
+        );
+        assert_later(&format!("border_list_{name}_check"), &source, &[]);
+        assert_both(&format!("border_list_{name}"), &source, &[], 2);
     }
 }
 
@@ -243,7 +310,7 @@ fn a_call_does_not_change_the_type_of_a_parameter() {
 }
 
 #[test]
-fn a_type_name_that_nothing_declares_is_refused() {
+fn a_type_name_that_nothing_declares_is_named() {
     for (name, function) in [
         ("parameter", "fn f(x: Nothing) -> i64 { return 1; }"),
         ("element", "fn f(x: array<Nothing>) -> i64 { return 1; }"),
@@ -251,7 +318,7 @@ fn a_type_name_that_nothing_declares_is_refused() {
         ("result", "fn f(x: i64) -> Nothing { return x; }"),
     ] {
         let program = format!("{function}\nfn score() -> i64 {{ return 1; }}\n");
-        assert_wrong_program(&format!("border_unknown_{name}"), &program, &[], "E2002");
+        assert_later(&format!("border_unknown_{name}"), &program, &[]);
         let known = format!("type Nothing = i64;\n{program}");
         assert_both(&format!("border_known_{name}"), &known, &[], 1);
     }
@@ -284,7 +351,7 @@ fn a_type_name_that_nothing_declares_is_refused() {
         ("no_part", "fn g(x: Option) -> i64 { return 1; }"),
     ] {
         let program = format!("{function}\n{generic}");
-        assert_wrong_program(&format!("border_unknown_{name}"), &program, &[], "E2002");
+        assert_later(&format!("border_unknown_{name}"), &program, &[]);
     }
 }
 
@@ -297,7 +364,7 @@ const MODULES: &[(&str, &str)] = &[
     ),
     (
         "other",
-        "pub struct Grant { pub a: i64, pub b: i64 }\n\
+        "pub struct Grant { pub b: i64, pub a: i64 }\n\
          pub fn make_other() -> Grant { return Grant { a: 1, b: 2 }; }\n",
     ),
 ];
@@ -310,14 +377,13 @@ fn a_record_of_another_module_is_another_type() {
     let through = "import base;\nfn again(g: base.Grant) -> i64 { return base.sum(g); }\n\
         fn score() -> i64 { return again(base.make()); }\n";
     assert_both("border_module_through", through, MODULES, 42);
-    for (name, value) in [("number", "7"), ("text", "\"ab\"")] {
-        let wrong = format!("import base;\nfn score() -> i64 {{ return base.sum({value}); }}\n");
-        assert_wrong_program(&format!("border_module_{name}"), &wrong, MODULES, "E2001");
-    }
+    let wrong = "import base;\nfn score() -> i64 { return base.sum(\"ab\"); }\n";
+    assert_wrong_program("border_module_text", wrong, MODULES, "E2001");
     let wrong = "import base;\nimport other;\n\
         fn score() -> i64 { return base.sum(other.make_other()); }\n";
-    assert_wrong_program("border_module_other", wrong, MODULES, "E2001");
+    assert_later("border_module_other", wrong, MODULES);
     let own = "import base;\nstruct Own { a: i64, b: i64 }\n\
-        fn score() -> i64 { let o: Own = Own { a: 1, b: 2 }; return base.sum(o); }\n";
-    assert_wrong_program("border_module_own", own, MODULES, "E2001");
+        fn score() -> i64 { let o: Own = Own { a: 40, b: 2 }; return base.sum(o); }\n";
+    assert_later("border_module_own_check", own, MODULES);
+    assert_both("border_module_own", own, MODULES, 42);
 }

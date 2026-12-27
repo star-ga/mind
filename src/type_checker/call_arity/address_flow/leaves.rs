@@ -109,7 +109,8 @@ impl<'a> Flow<'a> {
                 | Val::Made(..)
                 | Val::Summed(_)),
             ) => val,
-            (Kind::Number, Val::Literal(_) | Val::Plain) => Val::Plain,
+            // A name that holds a literal is no address either.
+            (Kind::Number, val @ (Val::Literal(_) | Val::Plain)) => val,
             (Kind::Number, _) => Val::Other,
             (Kind::Handle(to), Val::Literal(span)) => Val::Wrong(span, to.what),
             (Kind::Handle(_), val @ (Val::Handle(_) | Val::Wrong(..))) => val,
