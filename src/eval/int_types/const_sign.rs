@@ -210,7 +210,7 @@ impl Scope<'_> {
             let ty = crate::ir::module_const_type(name);
             return match ty {
                 Some(ty) => cast(found.0, &ty),
-                None => Some(found),
+                None => Some(untyped(found)),
             };
         }
         let key = (self.other)(reader, name);
@@ -224,7 +224,7 @@ impl Scope<'_> {
         let found = self.number(value, key, depth)?;
         match ty {
             Some(ty) => cast(found.0, ty),
-            None => Some(found),
+            None => Some(untyped(found)),
         }
     }
 
@@ -255,6 +255,15 @@ impl Scope<'_> {
             lowered: false,
         };
         cast(scope.number(&value, name, 0)?.0, &ty)
+    }
+}
+
+/// The number of a constant without a written type, where another one reads it: one that computes
+/// with a `u64` and that an `i64` holds is an `i64` there, as the build has it.
+fn untyped((n, ty): Number) -> Number {
+    match ty.int() {
+        Some(Int::U64) if i64::try_from(n).is_ok() => (n, Ty::Is(TypeAnn::ScalarI64)),
+        _ => (n, ty),
     }
 }
 
