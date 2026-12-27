@@ -2,8 +2,8 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A value stored into a collection: a record is judged by the name of its type, of this module or
-//! of another, and an own enum named `Option` or `Result` stands where the written type
+//! A value stored into a collection: a record is judged by the layout of its declaration, of this
+//! module or of another, and an own enum named `Option` or `Result` stands where the written type
 //! names that name.
 
 #![cfg(all(
@@ -15,9 +15,7 @@
 
 mod common;
 
-use common::project_parity::{
-    assert_both, assert_build, assert_refused, assert_wrong_program, check,
-};
+use common::project_parity::{assert_both, assert_build, assert_refused, check};
 
 /// A module with two records of different layouts.
 const STORE: &[(&str, &str)] = &[(
@@ -28,7 +26,7 @@ pub fn mk(n: i64) -> P { return P { x: n }; }"#,
 )];
 
 #[test]
-fn a_record_of_another_name_is_refused() {
+fn a_record_of_another_module_and_layout_gets_a_warning() {
     for (name, program) in [
         (
             "two_of_the_module",
@@ -38,17 +36,6 @@ fn score() -> i64 {
     v.push(B { s: "abc", n: 4 });
     let p: P = v[0];
     return string_len(p.x);
-}"#,
-        ),
-        (
-            "other_field_name",
-            r#"import store;
-struct Own { u: i32 }
-fn score() -> i64 {
-    let mut v: array<P> = [];
-    v.push(Own { u: 7 });
-    let p: P = v[0];
-    return p.x;
 }"#,
         ),
         (
@@ -63,20 +50,40 @@ fn score() -> i64 {
 }"#,
         ),
     ] {
-        assert_wrong_program(&format!("stored_{name}"), program, STORE, "E2001");
+        let (status, log) = check(&format!("stored_check_{name}"), program, STORE);
+        assert_eq!(status, 0, "{name}:\n{log}");
+        assert!(log.contains("and this is"), "{name}:\n{log}");
+        assert_build(&format!("stored_{name}"), program, STORE, 3);
     }
 }
 
 #[test]
-fn a_record_of_another_module_stays() {
-    let program = r#"import store;
+fn a_record_of_another_module_and_one_layout_stays() {
+    for (name, program) in [
+        (
+            "bare_name",
+            r#"import store;
 fn score() -> i64 {
     let mut v: array<P> = [];
     v.push(mk(7));
     let p: P = v[0];
     return p.x;
-}"#;
-    assert_build("stored_bare_name", program, STORE, 7);
+}"#,
+        ),
+        (
+            "other_field_name",
+            r#"import store;
+struct Own { u: i32 }
+fn score() -> i64 {
+    let mut v: array<P> = [];
+    v.push(Own { u: 7 });
+    let p: P = v[0];
+    return p.x;
+}"#,
+        ),
+    ] {
+        assert_build(&format!("stored_{name}"), program, STORE, 7);
+    }
 }
 
 #[test]
@@ -117,20 +124,24 @@ fn score() -> i64 {
     );
 }
 
-/// A number is no record: `0 as P` is the mark for no record.
 #[test]
-fn a_named_mark_in_a_list_of_records_is_refused() {
-    let program = |mark: &str, push: &str| {
-        format!(
-            "const NONE: i64 = {mark};\nstruct P {{ x: i64 }}\nfn score() -> i64 {{\n    \
-             let mut v: array<P> = [];\n    v.push({push});\n    v.push(P {{ x: 4 }});\n    \
-             let mut n: i64 = 0;\n    let p: P = v[0];\n    \
-             if p as i64 == NONE {{ n = n + 1; }}\n    return n;\n}}"
-        )
-    };
-    let wrong = program("9223372036854775807", "NONE");
-    assert_wrong_program("stored_named_mark", &wrong, &[], "E2001");
-    assert_build("stored_null_mark", &program("0", "0 as P"), &[], 1);
+fn a_named_mark_in_a_list_of_records_stays() {
+    assert_build(
+        "stored_named_mark",
+        r#"const NONE: i64 = 9223372036854775807;
+struct P { x: i64 }
+fn score() -> i64 {
+    let mut v: array<P> = [];
+    v.push(NONE);
+    v.push(P { x: 4 });
+    let mut n: i64 = 0;
+    let p: P = v[0];
+    if p as i64 == NONE { n = n + 1; }
+    return n;
+}"#,
+        &[],
+        1,
+    );
 }
 
 #[test]
@@ -189,6 +200,11 @@ fn score() -> i64 {
 /// a warning, and gives 0.
 const OTHER_KIND: &[(&str, &str)] = &[
     (
+        "number_in_some_of_a_record",
+        r#"struct P { x: i64 }
+fn score() -> i64 { let mut v: array<Option<P>> = []; v.push(Some(43)); return 0; }"#,
+    ),
+    (
         "number_in_ok_of_a_text",
         r#"fn score() -> i64 { let mut v: array<Result<string, i64>> = []; v.push(Ok(43)); return 0; }"#,
     ),
@@ -244,7 +260,7 @@ fn score() -> i64 { let mut v: array<Option<P>> = []; v.push(Some(P { x: 4 })); 
     (
         "null_in_some_of_a_record",
         r#"struct P { x: i64 }
-fn score() -> i64 { let mut v: array<Option<P>> = []; v.push(Some(0 as P)); v.push(None); return v.length; }"#,
+fn score() -> i64 { let mut v: array<Option<P>> = []; v.push(Some(0)); v.push(None); return v.length; }"#,
         2,
     ),
     (
@@ -301,17 +317,6 @@ fn a_value_of_another_kind_that_no_line_reads_gets_a_warning() {
         assert_eq!(status, 0, "{name}:\n{log}");
         assert!(log.contains("and this is"), "{name}:\n{log}");
         assert_build(&format!("stored_kind_{name}"), program, &[], 0);
-    }
-}
-
-#[test]
-fn a_number_in_some_of_a_record_is_refused() {
-    for number in ["43", "0"] {
-        let program = format!(
-            "struct P {{ x: i64 }}\nfn score() -> i64 {{ let mut v: array<Option<P>> = []; \
-             v.push(Some({number})); return 0; }}"
-        );
-        assert_wrong_program(&format!("stored_some_{number}"), &program, &[], "E2001");
     }
 }
 

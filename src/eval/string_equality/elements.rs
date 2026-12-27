@@ -30,11 +30,9 @@ mod layout_class;
 mod names;
 mod other;
 mod printed;
-pub(super) mod type_names;
 
 use clash::{A_NUMBER, A_STRING};
 use declared::Read;
-use type_names::Judge;
 
 /// Does `node` put a value into a list, a set or a map, where the kind of the value is judged?
 /// A list of plain numbers has nothing to judge here.
@@ -206,9 +204,6 @@ impl Decls {
             _ => self.clash(want, &found, Read::Wrong, false),
         };
         let Some((want, found)) = clash else {
-            if self.refuses_other_type(want, (value, &found), env, Judge::Names) {
-                return true;
-            }
             let warned = seen.then(|| self.clash(want, &found, Read::Warned, false));
             if let Some((want, found)) = warned.flatten() {
                 let held = found == A_STRING && want == A_NUMBER;

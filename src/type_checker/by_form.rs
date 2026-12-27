@@ -12,8 +12,6 @@ use crate::ast::Module;
 use crate::diagnostics::Diagnostic;
 use crate::parser::forms::Forms;
 
-mod entry_point;
-
 type Found = Vec<Diagnostic>;
 
 /// The checks of the declarations. The first one compares constants too, not only types.
@@ -26,9 +24,6 @@ pub(super) fn declared(
 ) {
     if forms.declares {
         duplicate_structs::check(&module.items, src, file, out);
-    }
-    if forms.functions {
-        entry_point::check(&module.items, src, file, out);
     }
     if forms.types {
         alias_cycles::check(module, src, file, out);

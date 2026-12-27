@@ -126,8 +126,7 @@ impl Decls {
     /// Make each refusal outside of the places `refusals` a warning.
     fn soften(&self, refusals: &BTreeSet<(usize, usize)>) {
         for (at, found) in self.misplaced.borrow_mut().iter_mut() {
-            let by_name = found.kind == RefusedKind::Type;
-            if !found.warns() && !by_name && !refusals.contains(at) {
+            if !found.warns() && !refusals.contains(at) {
                 found.kind = RefusedKind::ReadAs(false);
             }
         }

@@ -111,12 +111,6 @@ pub(crate) fn settle(found: &mut Vec<Diagnostic>) {
             })
     });
     let place = |d: &Diagnostic| d.span.as_ref().map(|at| (at.line, at.column));
-    // A number at a name of a record type and a slice argument have a rule of their own.
-    let own = |d: &&Diagnostic| matches!(d.code, "E2026" | "E2032" | "E2034");
-    let own: BTreeSet<_> = found.iter().filter(own).filter_map(place).collect();
-    let by_name =
-        |d: &Diagnostic| d.code == "E2001" && d.message.starts_with("expected the type `");
-    found.retain(|d| !by_name(d) || place(d).is_none_or(|at| !own.contains(&at)));
     let errors = found.iter().filter(|d| !only_warns(d.code));
     let mut taken: BTreeSet<_> = errors.filter_map(place).collect();
     found.retain(|d| !only_warns(d.code) || place(d).is_none_or(|at| taken.insert(at)));

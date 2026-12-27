@@ -25,10 +25,7 @@ use super::facts::{Class, Decls, Env, Fact, tuple_parts};
 use super::slots::Contradicted;
 use super::written_numbers::Numbers;
 use super::{MethodTargets, Ordinals, Refused, RefusedKind, Targets, decide_print};
-
-mod by_declaration;
-
-use by_declaration::{is_plain_number, returns_without};
+use crate::type_checker::nerve_walk;
 
 /// What a statement list belongs to: the function whose `return` it holds
 /// (`None` at module level and in a closure).
@@ -79,11 +76,8 @@ pub(super) fn collect_targets(
     let items: Vec<&Node> = module.items.iter().collect();
     let mut decls = Decls::new(module, &items);
     decls.impls.extend(crate::eval::callees::far_impl_names());
-    let runs = [module.items.as_slice()];
-    let (targets, methods, mut refused, decls) = fixpoint(decls, ordinals, &runs);
-    let numbers = decls.pattern_numbers.take();
-    by_declaration::add_refused(decls, ordinals, module, &mut refused);
-    (targets, methods, refused, numbers)
+    let (targets, methods, refused, decls) = fixpoint(decls, ordinals, &[module.items.as_slice()]);
+    (targets, methods, refused, decls.pattern_numbers.take())
 }
 
 /// Walk `runs` (statement lists of one module, each walked in order) until a
@@ -506,4 +500,26 @@ impl<'a> Walk<'a> {
             self.push_node(child, env.clone(), scope);
         }
     }
+}
+
+/// Whether `name` is a local number without a written type.
+fn is_plain_number(env: &Env, name: &str) -> bool {
+    let bound = env.get(name);
+    bound.is_some_and(|b| b.fact.is_number() && matches!(b.site, Some((_, false))))
+}
+
+/// Whether `next` is a `return` that does not read `name`.
+fn returns_without(name: &str, next: Option<&Node>) -> bool {
+    let Some(node @ Node::Return { .. }) = next else {
+        return false;
+    };
+    let mut read = false;
+    nerve_walk::walk(node, &mut |node| {
+        read |= match node {
+            Node::Lit(Literal::Ident(read), _) => read == name,
+            Node::Call { callee, .. } => callee == name,
+            _ => false,
+        }
+    });
+    !read
 }

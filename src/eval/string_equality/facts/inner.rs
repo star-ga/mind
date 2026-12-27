@@ -11,9 +11,8 @@
 use std::collections::BTreeMap;
 
 use super::super::children_ref;
-use super::super::elements::type_names::Judge;
 use super::typed::opened;
-use super::{Decls, Env, Fact, fn_key};
+use super::{Decls, Fact, fn_key};
 use crate::ast::{Node, TypeAnn};
 
 /// The parameter types of each function in a body of `items`, by its name.
@@ -32,23 +31,11 @@ pub(super) fn params(items: &[&Node]) -> BTreeMap<String, Vec<Vec<TypeAnn>>> {
 }
 
 impl Decls {
-    /// Mark the types of the parameters of the inner function `callee` that `facts` do not fit, and
-    /// refuse an argument of another type where one function has that name.
-    pub(in super::super) fn note_inner(
-        &self,
-        callee: &str,
-        args: &[&Node],
-        facts: &[Fact],
-        env: &Env,
-    ) {
+    /// Mark the types of the parameters of the inner function `callee` that `facts` do not fit.
+    pub(in super::super) fn note_inner(&self, callee: &str, facts: &[Fact]) {
         let types = self.inner.get(callee).into_iter().flatten();
         for (ty, fact) in types.flat_map(|types| types.iter().zip(facts)) {
             self.note_shape(&self.typed_fact(ty), fact);
-        }
-        if let Some([types]) = self.inner.get(callee).map(Vec::as_slice) {
-            for (ty, given) in types.iter().zip(args.iter().copied().zip(facts)) {
-                self.refuses_other_type(&self.typed_fact(ty), given, env, Judge::Kinds);
-            }
         }
     }
 }

@@ -171,18 +171,6 @@ impl Contradicted {
         }
     }
 
-    /// Forget each store into a declared slot, so each one holds what is declared; whether there
-    /// was one.
-    pub(super) fn forget_stores(&mut self) -> bool {
-        let mut any = !std::mem::take(&mut self.params).is_empty();
-        any |= !std::mem::take(&mut self.fields).is_empty();
-        any |= !std::mem::take(&mut self.payloads).is_empty();
-        for names in [&mut self.returns, &mut self.globals] {
-            any |= !std::mem::take(names).is_empty();
-        }
-        any | !std::mem::take(&mut self.elements).is_empty()
-    }
-
     /// Join `fact` to what is known under `key`; whether that changed.
     pub(super) fn learn(&mut self, key: String, fact: Fact) -> bool {
         let before = self.learned.get(&key).cloned();
@@ -335,25 +323,4 @@ pub(super) fn holds_local(env: &Env, callee: &str) -> bool {
     env.get(callee).is_some_and(
         |bound| !matches!(&bound.fact, Fact::Record(name) if name.starts_with(CLOSURE_RECORD)),
     )
-}
-
-/// The names that `stmts` assign, but not those that a function or a closure in them assigns.
-pub(super) fn assigned_in(stmts: &[Node]) -> BTreeSet<String> {
-    let mut assigned = BTreeSet::new();
-    let mut pending: Vec<&Node> = stmts.iter().rev().collect();
-    while let Some(node) = pending.pop() {
-        match node {
-            Node::Assign { name, value, .. } => {
-                assigned.insert(name.clone());
-                pending.push(value);
-            }
-            // Each declaration owns its own assignment analysis.
-            Node::FnDef(..) | Node::Closure(..) => {}
-            _ => {
-                let children = crate::eval::closures::node_children_ref(node);
-                pending.extend(children.into_iter().rev());
-            }
-        }
-    }
-    assigned
 }

@@ -664,7 +664,7 @@ fn admit_merged_program(
     // The name checks the MLIR path runs before lowering, plus symbolic
     // dimensions read as values: each used to reach a lowering `panic!` (exit
     // 101). Lowering then runs behind a panic boundary for anything else.
-    let types = admission::refuse_checked(&ast, text, path)?;
+    admission::refuse_checked(&ast, text, path)?;
     admission::refuse_symbolic_dims_read_as_values(&ast, text, path)?;
     // A struct pattern is read as field reads, as in the MLIR route: the lowering then knows
     // each name, and the lane fence names what it does not take, with its place.
@@ -731,5 +731,5 @@ fn admit_merged_program(
         &terminal,
     )
     .map_err(|r| format!("{} ({})", r.detail, r.kind))?;
-    admission::refuse_types(types, &ast, text, path).map(|()| (ast, omit_seed))
+    Ok((ast, omit_seed))
 }

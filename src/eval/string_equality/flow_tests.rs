@@ -234,7 +234,7 @@ fn unestablished_values_handed_to_unanalysed_callees_may_come_back() {
             return 0
         }}"
     );
-    assert_eq!(refusals(&vec), [UNTYPED, RefusedKind::UnknownType]);
+    assert_eq!(refusals(&vec), vec![UNTYPED]);
     let raw = format!(
         "{mk}fn p() -> i64 {{
             let p = __mind_alloc(16)
@@ -244,7 +244,7 @@ fn unestablished_values_handed_to_unanalysed_callees_may_come_back() {
             return 0
         }}"
     );
-    assert_eq!(refusals(&raw), [UNTYPED, RefusedKind::UnknownType]);
+    assert_eq!(refusals(&raw), vec![UNTYPED]);
 }
 
 /// A cast to `string` holds a string record only from a string or the null

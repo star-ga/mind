@@ -35,7 +35,6 @@ pub(super) fn may_have_borders(module: &Module) -> bool {
     let stands = |node: &Node| {
         operator(node).is_some()
             || super::null_test::is_condition(node)
-            || one::type_names::has_typed_places(node)
             || matches!(
                 node,
                 Node::As { .. }
@@ -47,8 +46,10 @@ pub(super) fn may_have_borders(module: &Module) -> bool {
                     | Node::IndexAccess { .. }
             )
     };
-    let any = crate::type_checker::nerve_walk::any;
-    module.items.iter().any(|item| any(item, &stands))
+    module.items.iter().any(|item| {
+        matches!(item, Node::EnumDef { .. } | Node::Import { .. })
+            || crate::type_checker::nerve_walk::any(item, &stands)
+    })
 }
 
 pub(super) type Operator<'a> = (&'static str, Span, [Option<&'a Node>; 2]);
@@ -131,7 +132,7 @@ pub(super) fn refused_at(node: &Node, why: Why) -> Option<Refused> {
 }
 
 /// The name of an enum or a struct as a program writes it: `a.P`, and `P` in its own module.
-pub(super) fn shown(name: &str) -> String {
+fn shown(name: &str) -> String {
     if is_exact(&Fact::Record(name.to_string())) {
         return name.to_string();
     }
