@@ -50,6 +50,8 @@ static void *churn(void *arg) {
     return arg;
 }
 static void *band(void *p) { *(long *)p += 1; return 0; }
+static pthread_barrier_t gate;
+static void *stop(void *p) { pthread_barrier_wait(&gate); __mind_alloc_trap(); return p; }
 static int four_bands(void) {
     long a[4] = {0, 0, 0, 0};
     __mind_blas_mt_dispatch(band, (char *)a, sizeof(long), 4);
@@ -138,6 +140,13 @@ int main(int argc, char **argv) {
             __mind_gen_free(seen[k]);
         }
         return 7;
+    }
+    if (IS("stop")) {
+        pthread_t t[8];
+        pthread_barrier_init(&gate, 0, 8);
+        for (int i = 0; i < 8; i++) pthread_create(&t[i], 0, stop, 0);
+        for (int i = 0; i < 8; i++) pthread_join(t[i], 0);
+        return 8;
     }
     if (IS("scalar")) {
         __mind_blas_set_use_avx2(1);
@@ -262,6 +271,18 @@ fn a_region_level_too_many_says_so_and_aborts() {
     let out = run(&bin, &["depth", "65"]);
     assert_eq!(out.status.signal(), Some(6), "{out:?}");
     assert_eq!(out.stderr, b"error: region nesting trap\n");
+}
+
+/// The bands of a kernel can all find no memory at the same moment.
+#[test]
+fn threads_that_stop_together_write_one_line() {
+    let bin = compile("stop", HARNESS, &[]);
+    for turn in 0..200 {
+        let out = run(&bin, &["stop"]);
+        assert_eq!(out.status.code(), Some(70), "{turn}: {out:?}");
+        let line = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(line, "error: runtime allocation trap\n", "turn {turn}");
+    }
 }
 
 /// Bit 0 selects the raw system call, bit 1 a child that runs kernels.

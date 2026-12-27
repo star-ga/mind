@@ -98,6 +98,13 @@ MIND_EXPORT int64_t __mind_realloc(int64_t addr, int64_t new_bytes) {
 // The one line of the trap. MIND_WRITE is _write on MSVC and write elsewhere.
 static const char mind_alloc_trap_line[] = "error: runtime allocation trap\n";
 
+// The bands of one kernel can all stop at the same moment: the first thread writes the
+// line and ends the process, each other one waits for that end. On Windows every band
+// runs on one thread.
+#if !defined(_WIN32)
+static int mind_alloc_stopped;
+#endif
+
 #if defined(_MSC_VER) && !defined(__clang__)
 __declspec(noreturn) static void __mind_alloc_trap(void)
 #else
@@ -106,6 +113,9 @@ __attribute__((noreturn, cold)) static void __mind_alloc_trap(void)
 {
 #if defined(_WIN32)
     (void)_setmode(2, _O_BINARY);  // text mode would write 32 bytes
+#endif
+#if !defined(_WIN32)
+    while (__atomic_exchange_n(&mind_alloc_stopped, 1, __ATOMIC_ACQ_REL) != 0) pause();
 #endif
     long long w = MIND_WRITE(2, mind_alloc_trap_line, sizeof mind_alloc_trap_line - 1);
     (void)w;  // a closed stderr loses the line, never the exit
