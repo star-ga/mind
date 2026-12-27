@@ -129,15 +129,15 @@ impl Stores<'_> {
             return found;
         }
         self.literal_place(node, want.ty);
-        if want.place != C_ARGUMENT && self.refuse_known(node, want) {
-            return found;
-        }
-        self.warn_small(node, &found, want.ty);
-        self.wide_store(node, &found, want.ty, want.place);
         // The value of a constant decides for a narrower place only: a place of the same width
         // and the other sign keeps the warning of its type.
         let same = matches!(&found, Ty::Is(ty) | Ty::Free(ty)
             if integer(ty).zip(integer(want.ty)).is_some_and(|(a, b)| a.bits == b.bits));
+        if !same && want.place != C_ARGUMENT && self.refuse_known(node, want) {
+            return found;
+        }
+        self.warn_small(node, &found, want.ty);
+        self.wide_store(node, &found, want.ty, want.place);
         if !same && self.constant_fits(node, want.ty) {
             return found;
         }

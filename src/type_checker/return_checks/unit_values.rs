@@ -34,6 +34,9 @@ const UNDECLARED: &str = "=";
 /// The part that says: it gives no value, and each run of it comes back.
 const COMES_BACK: &str = ".";
 
+/// The type of a parameter `x: T` of a generic function: it takes a value and unit.
+const ANY: &str = "<any>";
+
 const NO_VALUE: &str = "type mismatch: this has no value (its type is unit)";
 
 /// Is `message` a report of this rule?
@@ -130,7 +133,7 @@ impl<'a> Facts<'a> {
     fn has_value(&self, ann: &TypeAnn) -> bool {
         match self.resolve(ann) {
             TypeAnn::Tuple { elements } => !elements.is_empty(),
-            TypeAnn::Named(name) => name != "unit",
+            TypeAnn::Named(name) => !matches!(name.as_str(), "unit" | ANY),
             _ => true,
         }
     }

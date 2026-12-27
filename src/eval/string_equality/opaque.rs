@@ -198,7 +198,7 @@ impl Decls {
                     None => {
                         // A list of std keeps a `bool` as an integer.
                         if is_bool(&declared) {
-                            self.truth_place(&declared, fact, arg, env);
+                            self.truth_place(&declared, fact, arg);
                         }
                         self.fits(&declared, fact, arg, env);
                     }

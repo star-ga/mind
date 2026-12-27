@@ -4,8 +4,11 @@
 
 //! What a call of a function gives, by the ways through its body.
 
+use std::collections::BTreeSet;
+
+use super::super::ANY;
 use super::loops::tries;
-use super::{End, Facts, Walk};
+use super::{End, Facts, NOTHING, Need, Walk};
 use crate::ast::{FnDefData, Node, Param, TypeAnn};
 
 impl<'a, 'f> Walk<'a, 'f> {
@@ -35,6 +38,28 @@ impl<'a, 'f> Walk<'a, 'f> {
         let mut walk = Walk::new(facts);
         let end = walk.body(&def.params, def.ret_type.as_ref(), &def.body);
         end == End::Never && walk.returns == (false, false, false) && !def.body.iter().any(tries)
+    }
+
+    /// The calls of `items` that stand in a place whose written type is unit: `let u: () = f();`
+    /// reads no value of `f`.
+    pub(in super::super) fn dropped(
+        facts: &'f Facts<'a>,
+        items: &'a [Node],
+    ) -> BTreeSet<(usize, usize)> {
+        let mut walk = Walk::new(facts);
+        for item in items {
+            walk.visit(item, NOTHING);
+        }
+        walk.dropped
+    }
+
+    pub(super) fn note_dropped(&mut self, call: &Node, need: Need<'_>) {
+        let of = need.ty.map(|ann| self.facts.resolve(ann));
+        let any = matches!(of, Some(TypeAnn::Named(name)) if name == ANY);
+        if of.is_some_and(|ann| !any && !self.facts.has_value(ann)) {
+            self.dropped
+                .insert((call.span().start(), call.span().end()));
+        }
     }
 
     /// Does `def`, which has no result type, give a value on one of its ways?

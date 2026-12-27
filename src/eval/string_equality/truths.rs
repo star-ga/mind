@@ -4,17 +4,18 @@
 
 //! A `bool` is a truth value and no number, and a number is no truth value.
 //!
-//! Both run as an integer, so a `bool` place kept 256 and one reader of it saw its low bit and
-//! another one the whole number. A condition, an operand of `!`, `&&` and `||` and each place of
-//! the type `bool` take a `bool` (E2001), a place of a number type takes no `bool` (E2001), and no
-//! other operator takes one (E2005), but `==` and `!=` with another `bool` (E2004). A written 0
-//! and 1 are right as truth values, and so is what a predicate of std gives.
+//! Both run as an integer, so a `bool` place kept 256, and `b == true` and `b as i64` read another
+//! value than `if b`: each place of the type `bool` takes a `bool` (E2001), and so do a prefix `-`
+//! and `~` (E2005). A written 0 and 1 are right as truth values, and so is what a predicate of std
+//! gives. The other forms have the right value for each input: a number as a condition is the
+//! test `n != 0`, and a `bool` or a plain enum as a number is what its cast gives. This release
+//! warns there (`value_change`), and release 0.11 refuses them.
 
 use super::borders::{Operator, is_struct, plain, refused};
 use super::facts::{Decls, Env, Fact};
 use super::kinds::{By, Num};
 use super::parts::text;
-use super::{Refused, RefusedKind};
+use super::{Refused, RefusedKind, Soon};
 use crate::ast::{Node, Span};
 use crate::opt::fold::const_int;
 
@@ -58,121 +59,112 @@ pub(super) fn is_count(fact: &Fact) -> bool {
         }
 }
 
-/// Are they values of two enums? Two modules can write one enum with two names, so the last part
-/// of the names decides.
-pub(super) fn other_enum(a: &Fact, b: &Fact) -> bool {
-    let name = |fact: &Fact| match fact {
-        Fact::Enum(of, _) => of.name.rsplit(['.', ':']).next().map(str::to_string),
-        Fact::Boxed(name) => name.rsplit(['.', ':']).next().map(str::to_string),
-        _ => None,
-    };
-    name(a).zip(name(b)).is_some_and(|(a, b)| a != b)
+/// The refusal of an index with `fact` that is a float.
+pub(super) fn float_index(fact: &Fact, span: Span) -> Option<Refused> {
+    let float = fact.num().is_float();
+    float.then(|| refused(RefusedKind::IndexKind, span, text(fact)))
 }
 
-/// The refusal of an index with `fact` that is no integer.
-pub(super) fn index_kind(fact: &Fact, span: Span) -> Option<Refused> {
-    let kind = is_bool(fact) || fact.num().is_float();
-    kind.then(|| refused(RefusedKind::IndexKind, span, text(fact)))
+/// The warning for an index with `fact` that is a `bool`: it reads the element 1 or 0.
+pub(super) fn truth_index(fact: &Fact, span: Span) -> Option<Refused> {
+    is_bool(fact).then(|| refused(RefusedKind::Soon(Soon::Index), span, text(fact)))
 }
 
 impl Decls {
-    /// Is `node` the call of a predicate of std?
-    fn answers(&self, node: &Node, env: &Env) -> bool {
-        let callee = match node {
-            Node::Paren(inner, _) => return self.answers(inner, env),
-            Node::Call { callee, .. } => callee.clone(),
-            Node::MethodCall {
-                receiver, method, ..
-            } => {
-                let of = self.value_fact(receiver, env);
-                let callee = self.method_callee(receiver, &of, method, env);
-                callee.unwrap_or_else(|| method.to_string())
-            }
-            _ => return false,
-        };
-        let name = callee.rsplit('.').next().unwrap_or(&callee);
-        let method = matches!(node, Node::MethodCall { method, .. }
-            if matches!(method.as_str(), "contains" | "contains_key" | "is_empty"));
-        method || PREDICATES.contains(&name) && self.is_opaque(&callee, env)
-    }
-
-    /// Is `node`, with `fact`, no truth value?
-    pub(super) fn no_truth(&self, node: &Node, fact: &Fact, env: &Env) -> bool {
-        is_count(fact) && !self.answers(node, env)
+    /// What the call of the function `callee` of std gives, when it answers 1 or 0.
+    pub(super) fn answer(&self, callee: &str, env: &Env) -> Option<Fact> {
+        let name = callee.rsplit('.').next().unwrap_or(callee);
+        let answers = PREDICATES.contains(&name) && self.is_opaque(callee, env);
+        answers.then(|| Fact::number(Num::Literal(0, 1)))
     }
 
     /// Record `value` where `declared` is a `bool` and it is a number, or the other way round.
-    pub(super) fn truth_place(&self, declared: &Fact, fact: &Fact, value: &Node, env: &Env) {
-        let to_bool = is_bool(declared) && self.no_truth(value, fact, env);
+    pub(super) fn truth_place(&self, declared: &Fact, fact: &Fact, value: &Node) {
+        let to_bool = is_bool(declared) && is_count(fact);
         let to_number = is_written(declared.num()) && is_bool(fact) && fact.by() < By::Path;
-        if to_bool || to_number && !self.answers(value, env) {
+        if to_bool || to_number {
+            let kind = match to_bool {
+                true => RefusedKind::Truth,
+                false => RefusedKind::Soon(Soon::Number),
+            };
             let what = format!("{}, and this is {}", text(declared), text(fact));
-            self.report(refused(RefusedKind::Truth(to_bool), value.span(), what));
+            self.report(refused(kind, value.span(), what));
         }
     }
 
     /// Record the condition or the operand `node` when it is no truth value. A float has a rule of
-    /// its own, and a struct in a condition would be the address of its record.
-    pub(super) fn truth(&self, node: &Node, fact: &Fact, env: &Env) {
-        if !fact.num().is_float() && self.no_truth(node, fact, env) {
+    /// its own, and so have an `Option` and a `Result`.
+    pub(super) fn truth(&self, node: &Node, fact: &Fact) {
+        if !fact.num().is_float() && is_count(fact) || is_struct(fact) {
             let what = format!("a `bool`, and this is {}", text(fact));
-            self.report(refused(RefusedKind::Truth(true), node.span(), what));
+            let kind = RefusedKind::Soon(Soon::Condition);
+            self.report(refused(kind, node.span(), what));
         }
     }
 
-    /// The refusal of the operator `of` on truth values, on two enums, on an enum without values
-    /// or on a negative of an unsigned number; `facts` are those of its operands.
+    /// The refusal of the operator `of` that no value of its operands, with `facts`, has: a prefix
+    /// `-` or `~` on a `bool`, and `==` or `!=` on two enums or on a record and a number.
     pub(super) fn on_truths(
         &self,
-        (symbol, span, operands): Operator<'_>,
+        (symbol, span, _): Operator<'_>,
         facts: &[Option<Fact>; 2],
-        env: &Env,
     ) -> Option<Refused> {
-        let all = || facts.iter().flatten();
-        // What a predicate gives is 0 or 1: right as a truth value and as a number.
-        let truth = |at: usize| {
-            let both = operands[at].zip(facts[at].as_ref());
-            both.is_some_and(|(node, fact)| is_bool(fact) && !self.answers(node, env))
-        };
-        match symbol {
-            "!" | "&&" | "||" => {
-                for (node, fact) in operands.iter().zip(facts) {
-                    if let (Some(node), Some(fact)) = (node, fact) {
-                        self.truth(node, fact, env);
-                    }
-                }
-                None
+        match (symbol, facts) {
+            ("-" | "~", [Some(fact), None]) if is_bool(fact) => {
+                Some(refused(RefusedKind::OnTruth(symbol), span, String::new()))
             }
-            "==" | "!=" => {
-                let [Some(a), Some(b)] = facts else {
-                    return None;
-                };
+            ("==" | "!=", [Some(a), Some(b)]) => {
                 // No address is a number that the source writes; 0 is the null, and a number below
                 // it the mark that ends a list.
                 let written = |fact: &Fact| matches!(fact.num(), Num::Literal(n, m) if n == m);
                 let mark = |fact: &Fact| matches!(fact.num(), Num::Literal(n, _) if n <= 0);
                 let null = mark(a) || mark(b);
                 let address = is_struct(a) && written(b) || is_struct(b) && written(a);
-                let number = |fact: &Fact| is_written(fact.num()) || written(fact);
-                let truth = truth(0) && number(b) || truth(1) && number(a);
-                let differ = truth || other_enum(a, b) || address && !null;
+                let enums = self.other_enum(a, b, None) && self.other_enum(b, a, None);
                 let names = || format!("{} and {}", text(a), text(b));
-                differ.then(|| refused(RefusedKind::Compare(symbol), span, names()))
+                (enums || address && !null)
+                    .then(|| refused(RefusedKind::Compare(symbol), span, names()))
             }
-            _ if truth(0) || truth(1) => {
-                Some(refused(RefusedKind::OnTruth(symbol), span, String::new()))
+            _ => None,
+        }
+    }
+
+    /// The warning for the operator `of` on operands with `facts` that no other rule refuses.
+    pub(super) fn soon(
+        &self,
+        (symbol, span, operands): Operator<'_>,
+        facts: &[Option<Fact>; 2],
+    ) -> Option<Refused> {
+        let all = || facts.iter().flatten();
+        let warn = |kind, what| Some(refused(RefusedKind::Soon(kind), span, what));
+        match symbol {
+            "!" | "&&" | "||" => {
+                for (node, fact) in operands.iter().zip(facts) {
+                    if let (Some(node), Some(fact)) = (node, fact) {
+                        self.truth(node, fact);
+                    }
+                }
+                None
             }
+            "==" | "!=" => {
+                let number = |fact: &Fact| {
+                    let literal = matches!(fact.num(), Num::Literal(n, m) if n == m);
+                    is_written(fact.num()) || literal
+                };
+                let mixed = all().any(is_bool) && all().any(number);
+                mixed.then(|| warn(Soon::OnTruth(symbol), String::new()))?
+            }
+            _ if all().any(is_bool) => warn(Soon::OnTruth(symbol), String::new()),
             _ if all().any(|fact| plain(fact).is_some()) => {
                 let fact = all().find(|fact| plain(fact).is_some())?;
-                let name = super::borders::named(fact)?;
-                Some(refused(RefusedKind::OnEnum(symbol), span, name))
+                warn(Soon::OnEnum(symbol), super::borders::named(fact)?)
             }
             // `-(9223372036854775808)` is one written number.
             "-" if facts[1].is_none()
                 && all().any(is_unsigned)
                 && operands[0].is_some_and(|node| const_int(node).is_none()) =>
             {
-                Some(refused(RefusedKind::Minus, span, text(facts[0].as_ref()?)))
+                warn(Soon::Minus, text(facts[0].as_ref()?))
             }
             _ => None,
         }
@@ -194,38 +186,70 @@ pub(super) fn is_other_part(of: &Fact, from: &Fact) -> bool {
 /// The message of a refusal of this file: it names the form to write.
 pub(super) fn message(refused: &Refused) -> String {
     let what = &refused.what;
-    match refused.kind {
-        RefusedKind::Truth(true) => format!("expected {what}; write a comparison, `n != 0`"),
-        RefusedKind::Truth(false) => format!("expected {what}; write the cast, `b as i64`"),
-        RefusedKind::OnTruth(symbol) => format!(
-            "the operator `{symbol}` takes numbers, and an operand is a `bool`; write the cast for \
-             a number, `(b as i64)`, or `!b`, `a && b`, `a || b` and `a != b` for a truth value"
+    let soon = match refused.kind {
+        RefusedKind::Truth => return format!("expected {what}; write a comparison, `n != 0`"),
+        RefusedKind::OnTruth(symbol) => {
+            return format!(
+                "the operator `{symbol}` takes a number, and this is a `bool`; write `!b` for the \
+                 other truth value, or the cast for a number, `{symbol}(b as i64)`"
+            );
+        }
+        RefusedKind::IndexKind => {
+            return format!(
+                "an index has an integer type, and this is {what}; write a cast, `a[i as i64]`"
+            );
+        }
+        RefusedKind::Soon(soon) => soon,
+        _ => return what.clone(),
+    };
+    let (text, code) = match soon {
+        Soon::Condition => (
+            format!("expected {what}; write a comparison, `n != 0`"),
+            "E2001",
         ),
-        RefusedKind::OnEnum(symbol) => format!(
-            "the operator `{symbol}` takes numbers, and an operand is a value of {what}; write the \
-             cast to the number of the variant, `(e as i64)`"
+        Soon::Number => (
+            format!("expected {what}; write the cast, `b as i64`"),
+            "E2001",
         ),
-        RefusedKind::Minus => format!(
-            "the operator `-` does not negate a value of an unsigned type, and this is {what}; \
-             write `0 - x`, which wraps, or `-(x as i64)`"
+        Soon::OnTruth(symbol) => (
+            format!(
+                "the operator `{symbol}` takes a `bool` as the number 1 or 0 here; write the cast, \
+                 `(b as i64)`, or `!b`, `a && b`, `a || b` and `a != b` for a truth value"
+            ),
+            if matches!(symbol, "==" | "!=") {
+                "E2004"
+            } else {
+                "E2005"
+            },
         ),
-        RefusedKind::IndexKind => format!(
-            "an index has an integer type, and this is {what}; write the number, or a cast, \
-             `a[i as i64]`"
+        Soon::OnEnum(symbol) => (
+            format!(
+                "the operator `{symbol}` takes a value of {what} as its number here; write the \
+                 cast, `(e as i64)`"
+            ),
+            "E2005",
         ),
-        _ => what.clone(),
-    }
+        Soon::Minus => (
+            format!("the operator `-` wraps a value of {what} here; write `0 - x`"),
+            "E2005",
+        ),
+        Soon::Index => (
+            format!("an index has an integer type, and this is {what}; write `a[b as i64]`"),
+            "E2005",
+        ),
+    };
+    format!("{text}; release 0.11 refuses it ({code})")
 }
 
 /// Why the form of the message is needed.
 pub(super) fn help(kind: RefusedKind) -> &'static str {
     match kind {
-        RefusedKind::Truth(_) | RefusedKind::OnTruth(_) => {
+        RefusedKind::Soon(Soon::OnEnum(_)) => "only a cast reads the number of a variant",
+        RefusedKind::Soon(Soon::Minus) => "no negative number has an unsigned type",
+        RefusedKind::Arity => "the first element of a list is `v[0]`",
+        RefusedKind::IndexKind => "a float names no element",
+        _ => {
             "a `bool` is a truth value and no number; its cast gives 1 for `true` and 0 for `false`"
         }
-        RefusedKind::OnEnum(_) => "only a cast reads the number of a variant",
-        RefusedKind::Minus => "no negative number has an unsigned type",
-        RefusedKind::Arity => "the first element of a list is `v[0]`",
-        _ => "`true` and a float name no element",
     }
 }

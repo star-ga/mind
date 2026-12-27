@@ -32,7 +32,7 @@ pub fn two(a: bool, n: i64, b: bool) -> i64 {
     r
 }
 pub fn inner(n: i64) -> i64 { pick(n > 0) * 10 + pick(n > 5) }
-pub fn from_number(n: i64) -> i64 { pick(n & 4) * 10 + pick(n) }
+pub fn from_number(n: i64) -> i64 { pick((n & 4) != 0) * 10 + pick(n != 0) }
 ";
 
 /// Whole registers as a caller can leave them. The value of the `bool` is the low bit.
@@ -129,7 +129,7 @@ fn main() -> i64 { hidden(true) + shown(false) }
     }
 }
 
-/// Integers that a program gives to a `bool` parameter: each nonzero one is true.
+/// Tests of integers that a program gives to a `bool` parameter: each nonzero one is true.
 /// `[[WIDE]]` stands for the forms that the native build does not take.
 const CALLER: &str = "export { pick }
 [[TYPES]]
@@ -143,14 +143,14 @@ fn main() -> i64 {
     let none: i64 = 0;
     let neg: i64 = 0 - 4;
     let mut bad: i64 = 0;
-    if pick(six & 4) != 1 { bad = bad + 1; }
-    if pick(two) != 1 { bad = bad + 1; }
-    if pick(big) != 1 { bad = bad + 1; }
-    if pick(none) != 2 { bad = bad + 1; }
-    if pick(neg) != 1 { bad = bad + 1; }
+    if pick((six & 4) != 0) != 1 { bad = bad + 1; }
+    if pick(two != 0) != 1 { bad = bad + 1; }
+    if pick(big != 0) != 1 { bad = bad + 1; }
+    if pick(none != 0) != 2 { bad = bad + 1; }
+    if pick(neg != 0) != 1 { bad = bad + 1; }
     if pick(two > 1) != 1 { bad = bad + 1; }
-    if mid(six & 4) != 1 { bad = bad + 1; }
-    if pick(four(six)) != 1 { bad = bad + 1; }
+    if mid((six & 4) != 0) != 1 { bad = bad + 1; }
+    if pick(four(six) != 0) != 1 { bad = bad + 1; }
 [[WIDE]]    return bad;
 }
 ";
@@ -158,8 +158,8 @@ fn main() -> i64 {
 const TYPES: &str = "struct Cell { v: i64 }";
 const WIDE: &str = "    let cell: Cell = Cell { v: 4 };
     let items: [i64; 2] = [0, 4];
-    if pick(cell.v) != 1 { bad = bad + 1; }
-    if pick(items[1]) != 1 { bad = bad + 1; }
+    if pick(cell.v != 0) != 1 { bad = bad + 1; }
+    if pick(items[1] != 0) != 1 { bad = bad + 1; }
 ";
 
 const UTIL: &str = "pub fn pick(b: bool) -> i64 { if b { return 1; } return 2; }\n";
@@ -168,8 +168,8 @@ fn main() -> i64 {
     let six: i64 = 6;
     let none: i64 = 0;
     let mut bad: i64 = 0;
-    if util.pick(six & 4) != 1 { bad = bad + 1; }
-    if util.pick(none) != 2 { bad = bad + 1; }
+    if util.pick((six & 4) != 0) != 1 { bad = bad + 1; }
+    if util.pick(none != 0) != 2 { bad = bad + 1; }
     if util.pick(six > 1) != 1 { bad = bad + 1; }
     return bad;
 }
@@ -200,7 +200,7 @@ fn wrong(name: &str, files: &[(&str, &str)], backend: &str) -> Option<i32> {
 }
 
 #[test]
-fn a_nonzero_integer_given_to_a_bool_stays_true() {
+fn the_test_of_a_nonzero_integer_is_true() {
     let program = |types, wide| CALLER.replace("[[TYPES]]", types).replace("[[WIDE]]", wide);
     let whole = program(TYPES, WIDE);
     let Some(got) = wrong("whole", &[("main.mind", &whole)], "mlir") else {

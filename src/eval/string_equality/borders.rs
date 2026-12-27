@@ -21,11 +21,11 @@ use std::collections::BTreeMap;
 
 use super::facts::{CLOSURE_RECORD, Class, Decls, Env, Fact, Units, fact_class, generic};
 use super::kinds::{By, Num, has_float_arrays};
-use super::misfit::{misfit, shown, takes};
+use super::misfit::{shown, takes};
 use super::parts::{Why, is_compound, is_unit};
 use super::refusals::{is_exact, taken_by_none, with_way};
 use super::slots::{is_record, struct_key};
-use super::truths::{index_kind, other_enum};
+use super::truths::{float_index, truth_index};
 use super::{Refused, RefusedKind, elements as one};
 #[cfg(feature = "std-surface")]
 use crate::ast::BitOp;
@@ -214,7 +214,7 @@ impl Decls {
     /// Record a value with `fact` that stands where `declared` is declared and does not fit.
     pub(super) fn place(&self, declared: &Fact, fact: &Fact, value: &Node, env: &Env) {
         self.note_open(declared, fact);
-        self.truth_place(declared, fact, value, env);
+        self.truth_place(declared, fact, value);
         self.fits(declared, fact, value, env);
     }
 
@@ -231,10 +231,10 @@ impl Decls {
         }
         if !(self.is_address(value) && is_record(fact)) {
             let constant = plain(declared).and_then(|_| self.constant(value, env));
-            let found = misfit(declared, fact, constant);
+            let found = self.misfit(declared, fact, constant, Some(value));
             let to_bool = declared.is_number() && declared.num().most() == 1;
             if found.is_some()
-                && !other_enum(declared, fact)
+                && !self.other_enum(declared, fact, Some(value))
                 && (self.keeps(declared, fact, value, env) || to_bool && self.is_truth(fact, 1))
             {
                 return;
@@ -359,19 +359,30 @@ impl Decls {
 
     pub(super) fn operator(&self, node: &Node, env: &Env) -> Option<Refused> {
         let (symbol, span, operands) = operator(node)?;
-        let equality = matches!(symbol, "==" | "!=");
         if self.table_result(node, env).is_some() {
             return None;
         }
         let facts = operands.map(|operand| operand.map(|node| self.value_fact(node, env)));
         let facts = self.meeting(operands, facts, env);
-        if let Some(found) = self.on_truths((symbol, span, operands), &facts, env) {
-            return Some(found);
-        }
+        let of = (symbol, span, operands);
+        let found = self.on_truths(of, &facts);
+        let found = found.or_else(|| self.on_facts(node, of, &facts, env));
+        found.or_else(|| self.soon(of, &facts))
+    }
+
+    /// The refusal of the operator of `node` on operands with `facts`.
+    fn on_facts(
+        &self,
+        node: &Node,
+        (symbol, span, operands): Operator<'_>,
+        facts: &[Option<Fact>; 2],
+        env: &Env,
+    ) -> Option<Refused> {
+        let equality = matches!(symbol, "==" | "!=");
         if has_float_arrays(symbol, facts.iter().flatten()) {
             return None;
         }
-        if let Some((kind, what)) = taken_by_none(symbol, &facts) {
+        if let Some((kind, what)) = taken_by_none(symbol, facts) {
             return Some(refused(kind, span, what));
         }
         // `c != 0` and `!c` ask for the null that ends a list; an address is no number else.
@@ -400,17 +411,17 @@ impl Decls {
         {
             return None;
         }
-        if matches!(&facts, [Some(left), Some(right)] if address_sum(symbol, left, right).is_some())
+        if matches!(facts, [Some(left), Some(right)] if address_sum(symbol, left, right).is_some())
         {
             return None;
         }
-        if uses_text(symbol, &facts, null) {
+        if uses_text(symbol, facts, null) {
             return Some(refused(RefusedKind::Text(symbol), span, String::new()));
         }
         if let (true, [Some(left), Some(right)]) = (equality, operands) {
             if let Some(shape) = self.compared(left, right, env) {
                 let found = shape.err().and_then(|why| refused_at(node, why));
-                return found.map(|refused| with_way(refused, &facts));
+                return found.map(|refused| with_way(refused, facts));
             }
         }
         // A value of one of two enums is this variant or it is not.
@@ -421,7 +432,7 @@ impl Decls {
             return None;
         }
         // The variants of an enum with written numbers stand in order, unless these do not rise.
-        let two = matches!(&facts, [Some(Fact::Enum(a, _)), Some(Fact::Enum(b, _))] if a != b);
+        let two = matches!(facts, [Some(Fact::Enum(a, _)), Some(Fact::Enum(b, _))] if a != b);
         let orders = orders && !two;
         for fact in facts.iter().flatten() {
             // A result declared `-> ()` that is a number is calculated with, as before.
@@ -447,7 +458,7 @@ impl Decls {
             if let (Some(name), false) = (named(fact), takes) {
                 let later = equality && matches!(fact, Fact::Elems(_, _));
                 let refused = refused(RefusedKind::Operator(symbol, later), span, name);
-                return Some(with_way(refused, &facts));
+                return Some(with_way(refused, facts));
             }
         }
         // A type that is not known is no reason for a refusal: the operator stays.
@@ -520,13 +531,15 @@ impl Decls {
         let of = self.value_fact(receiver, env);
         let fact = self.value_fact(index, env);
         let counts = matches!(of, Fact::Elems(_, _) | Fact::Vec(_) | Fact::Str(_));
-        if let Some(found) = index_kind(&fact, index.span()).filter(|_| counts) {
+        if let Some(found) = float_index(&fact, index.span()).filter(|_| counts) {
             return Some(found);
         }
         let unit = matches!(fact, Fact::Enum(..)) && plain(&fact).is_none();
-        (counts && (unit || is_record(&fact)))
-            .then(|| named(&fact))?
+        let name = (counts && (unit || is_record(&fact))).then(|| named(&fact));
+        let found = name.flatten();
+        found
             .map(|name| refused(RefusedKind::Index(unit), index.span(), name))
+            .or_else(|| truth_index(&fact, index.span()).filter(|_| counts))
     }
 
     /// Record a pattern of `declared` for a value with `fact`. Two enums of one name in two modules
@@ -552,7 +565,7 @@ impl Decls {
                 Fact::Record(_) | Fact::Boxed(_) | Fact::Enum(..),
             ) if declared != fact => named(fact),
             (Fact::Enum(a, _), Fact::Enum(b, _)) if a != b => named(fact),
-            _ => return self.misplace(misfit(declared, fact, None), span),
+            _ => return self.misplace(self.misfit(declared, fact, None, None), span),
         };
         let texts = named(declared).zip(found);
         let text = texts.map(|(a, b)| (format!("a value of {a}, and this is {b}"), false));

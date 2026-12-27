@@ -105,7 +105,6 @@ fn a_number_type_takes_a_value_of_a_plain_enum() {
         ("return num(back(2));", 12),
         ("let s = S { k: 1, e: 2 }; return num(s.e);", 12),
         ("let a: [E; 2] = [0, 2]; return num(a[1]);", 12),
-        ("return num(T::Yes);", 11),
         // 7 is the number of no variant: the last arm takes it, as in 0.10.6.
         ("return match id(7) { E::X => 10, E::Y => 11, _ => 9, };", 9),
         ("return match 7 { E::X => 10, _ => 9, };", 9),
@@ -114,7 +113,7 @@ fn a_number_type_takes_a_value_of_a_plain_enum() {
             11,
         ),
         (
-            "let n = if id(1) == 1 { E::Y } else { T::No }; return n + 1;",
+            "let n = if id(1) == 1 { E::Y } else { E::X }; return n + 1;",
             2,
         ),
         (
@@ -131,9 +130,9 @@ fn an_operator_and_a_cast_take_a_value_of_a_plain_enum() {
         ("return (E::Z as f64 + 0.5) as i64;", 2),
         ("let e = mk(1); let x = e as f64; return x as i64;", 2),
         ("let e = mk(1); let x = e as f32; return x as i64;", 2),
-        ("if E::Y == T::Yes { return 3; } return 4;", 3),
-        ("if E::Y != T::Yes { return 3; } return 4;", 4),
-        ("if T::Yes < E::Z { return 3; } return 4;", 3),
+        ("if E::Y == mk(0) { return 3; } return 4;", 3),
+        ("if E::Y != mk(0) { return 3; } return 4;", 4),
+        ("if E::Y < E::Z { return 3; } return 4;", 3),
         ("if E::Y == 1 { return 3; } return 4;", 3),
         ("let n = id(2); if n == mk(1) { return 3; } return 4;", 3),
         ("if E::Y != 1 { return 3; } return 4;", 4),
@@ -237,6 +236,8 @@ fn every_other_enum_is_refused_as_a_number() {
         ),
         ("n_number", "E2001", "let e: N = 5; return 1;"),
         ("more_variants", "E2001", "let t: T = mk(1); return 1;"),
+        ("fewer_variants", "E2001", "return num(T::Yes);"),
+        ("two_plain", "E2004", "return (E::Y == T::Yes) as i64;"),
         (
             "pattern_other",
             "E2001",

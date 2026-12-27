@@ -19,11 +19,24 @@ use crate::doc::render_type;
 use crate::opt::fold::const_int;
 use crate::type_checker::TYPE_ERR_CODE;
 
+/// The place of an element, a key or a value of a collection.
+pub(super) const PART: &str = "a part";
+
 /// The least and the largest number of the integer type `ty`.
 fn range(ty: &TypeAnn) -> Option<(i128, i128)> {
     let int = integer(ty)?;
     let top = 1i128 << (int.bits - u32::from(int.signed));
     Some((if int.signed { -top } else { 0 }, top - 1))
+}
+
+/// The value of a bound that the source writes.
+fn number(bound: &Node) -> Option<i128> {
+    let word = const_int(bound)?;
+    Some(if above_i64(bound) {
+        (word as u64).into()
+    } else {
+        word.into()
+    })
 }
 
 impl Stores<'_> {
@@ -34,7 +47,11 @@ impl Stores<'_> {
             return false;
         };
         let (place, ty) = (want.place, render_type(want.ty));
-        if let Some((first, last)) = self.run_of(node) {
+        // A place of 64 bits and the other sign keeps the warning of its type, and so does a part of
+        // a collection.
+        let narrow = integer(want.ty).is_some_and(|int| int.bits < 64);
+        let part = want.place == PART;
+        if let Some((first, last)) = self.run_of(node).filter(|_| narrow && !part) {
             if first < low || last > high {
                 let message = format!(
                     "this counter runs from {first} to {last}, and {place} of type `{ty}` holds \
@@ -45,7 +62,6 @@ impl Stores<'_> {
             }
         }
         // A constant without a written type is judged by its value, where the place is narrower.
-        let narrow = integer(want.ty).is_some_and(|int| int.bits < 64);
         if !narrow || self.constant_judged(node, want.ty) != Some(false) {
             return false;
         }
@@ -60,11 +76,10 @@ impl Stores<'_> {
     /// Note the values of the counter `var`, which the next scope binds, where the source writes
     /// both bounds and no statement gives the name another value.
     pub(super) fn runs_over(&mut self, var: &str, (start, end): (&Node, &Node), body: &[Node]) {
-        let bounds = const_int(start).zip(const_int(end));
+        let bounds = number(start).zip(number(end));
         if let Some((first, end)) = bounds.filter(|(first, end)| first < end) {
             if !assigned(body).contains(var) {
-                self.runs
-                    .push((self.names.len(), first.into(), i128::from(end) - 1));
+                self.runs.push((self.names.len(), first, end - 1));
             }
         }
     }

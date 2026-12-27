@@ -37,13 +37,15 @@ impl Stores<'_> {
         }
         for (param, arg) in params.iter().zip(args) {
             let found = self.store(arg, Some(Ty::Is(param.clone())), "an argument");
-            self.other_class(param, &found, arg);
+            // A `Vec` or a `Map` of std keeps a text as its address, as `vec_push(v, "a")` does.
+            let keeps = matches!(name.as_str(), "Vec" | "Map");
+            self.other_class(param, &found, arg, keeps);
         }
         Some(ret.map_or(Ty::Unknown, Ty::Is))
     }
 
     /// Refuse a float for an integer, an integer for a float and a text for one of the two.
-    fn other_class(&mut self, param: &TypeAnn, found: &Ty, arg: &Node) {
+    fn other_class(&mut self, param: &TypeAnn, found: &Ty, arg: &Node, keeps_text: bool) {
         let (Ty::Is(ty) | Ty::Free(ty)) = found else {
             return;
         };
@@ -51,7 +53,7 @@ impl Stores<'_> {
         let number = |ty: &TypeAnn| is_float(ty) || integer(ty).is_some();
         let other = is_float(param) && integer(ty).is_some()
             || integer(param).is_some() && is_float(ty)
-            || number(param) && text;
+            || number(param) && text && !keeps_text;
         if other {
             let (param, ty) = (render_type(param), render_type(ty));
             let way = match text {

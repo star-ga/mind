@@ -148,7 +148,7 @@ fn scalar_branch_returns_remain_valid_when_each_path_has_a_value() {
 
 #[test]
 fn typed_branch_return_without_a_value_is_refused_before_lowering() {
-    let source = "fn main(x: i64) -> i64 { if x { return; } return 1; }\n";
+    let source = "fn main(x: i64) -> i64 { if x != 0 { return; } return 1; }\n";
     let error = compile(source, &[]).expect_err("typed branch return must carry a value");
     assert!(error.contains("return type mismatch"), "{error}");
     assert!(error.contains("no value"), "{error}");

@@ -64,7 +64,10 @@ fn a_c_parameter_takes_a_value_of_another_integer_type_with_one_warning() {
         ("let x: i64 = 0 - 1; close(x);", "value_change"),
         ("let n: i64 = take(1); close(n);", "value_change"),
         ("let mut n: i64 = 4294967296; close(n);", "value_change"),
-        ("let n: i64 = 4294967296; n = 1; close(n);", "value_change"),
+        (
+            "let mut n: i64 = 4294967296; n = 1; close(n);",
+            "value_change",
+        ),
         ("for i in 0..3 { close(i); }", "value_change"),
         ("let mut n = 0; n = n + 1; close(n);", "value_change"),
         ("let n = take(1); toupper(n + 1);", "value_change"),

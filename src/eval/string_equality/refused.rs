@@ -58,21 +58,37 @@ pub(crate) enum RefusedKind {
     /// A cast of a value that is no number, and a cast to an enum.
     CastFrom,
     CastTo,
-    /// This operator, but for `!`, `&&` and `||`, on a `bool`.
+    /// A prefix `-` or `~` on a `bool`.
     OnTruth(&'static str),
-    /// An operator that calculates or orders, on an enum without values.
-    OnEnum(&'static str),
-    /// A prefix `-` on a number of an unsigned type.
-    Minus,
+    /// A form that reads a number as a truth value, or a `bool` or a plain enum as its number: a
+    /// warning. It has the right value for each input, and release 0.11 refuses it.
+    Soon(Soon),
     /// A method of a list or a map with another number of arguments than it takes.
     Arity,
-    /// An index that is a `bool` or a float.
+    /// An index that is a float.
     IndexKind,
-    /// `true`: a number where a `bool` is needed; `false`: a `bool` where a number is.
-    Truth(bool),
+    /// A number in a place of the type `bool`.
+    Truth,
     /// The value of an io call (`println(x)`) that is no text and not known to be an `i64`,
     /// or a number for stderr: no backend writes it (see `io_calls`).
     PrintNumber(&'static str),
+}
+
+/// The forms of [`RefusedKind::Soon`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Soon {
+    /// A number as a condition or as an operand of `!`, `&&` and `||`.
+    Condition,
+    /// A `bool` in a place of a number type.
+    Number,
+    /// This operator on a `bool` that stands for 1 or 0.
+    OnTruth(&'static str),
+    /// This operator on a plain enum that stands for its number.
+    OnEnum(&'static str),
+    /// A prefix `-` on a number of an unsigned type: it wraps.
+    Minus,
+    /// An index that is a `bool`.
+    Index,
 }
 
 impl RefusedKind {

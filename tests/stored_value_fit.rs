@@ -163,7 +163,7 @@ fn a_sign_or_a_width_is_not_lost() {
             format!("let n: {into} = s.v; return 1"),
             format!("let mut n: {into} = 1; n = s.v; return 1"),
             format!("let n: [{into}; 1] = [s.v]; return 1"),
-            format!("let n: Vec<{into}> = [1]; n[0] = s.v; return 1"),
+            format!("let mut n: Vec<{into}> = [1]; n[0] = s.v; return 1"),
         ] {
             let source = format!("{head}fn g(s: S) -> i64 {{ {last} }}\n");
             assert_eq!(codes(&source), [want], "{source}");

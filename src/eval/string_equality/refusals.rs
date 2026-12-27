@@ -66,7 +66,10 @@ impl Refused {
     pub(crate) fn warns(&self) -> bool {
         matches!(
             self.kind,
-            RefusedKind::ReadAs(_) | RefusedKind::AddressLeaves | RefusedKind::FieldCall
+            RefusedKind::ReadAs(_)
+                | RefusedKind::AddressLeaves
+                | RefusedKind::FieldCall
+                | RefusedKind::Soon(_)
         )
     }
 }
@@ -179,10 +182,9 @@ pub(crate) fn refusal_message(refused: &Refused) -> String {
             return "an address leaves here as a number, and it differs from run to run".into();
         }
         RefusedKind::FieldCall => return refused.what.clone(),
-        RefusedKind::Truth(_)
+        RefusedKind::Truth
         | RefusedKind::OnTruth(_)
-        | RefusedKind::OnEnum(_)
-        | RefusedKind::Minus
+        | RefusedKind::Soon(_)
         | RefusedKind::Arity
         | RefusedKind::IndexKind => return truths::message(refused),
         RefusedKind::ReadAs(false) => {
@@ -250,17 +252,13 @@ pub(crate) fn refusal_code(refused: &Refused) -> &'static str {
         | RefusedKind::Text(_)
         | RefusedKind::OperatorUnknown(_)
         | RefusedKind::Index(_) => "E2005",
-        RefusedKind::OnTruth(_)
-        | RefusedKind::OnEnum(_)
-        | RefusedKind::Minus
-        | RefusedKind::Arity
-        | RefusedKind::IndexKind => "E2005",
+        RefusedKind::OnTruth(_) | RefusedKind::Arity | RefusedKind::IndexKind => "E2005",
         RefusedKind::Callee(code) => code,
         RefusedKind::Compare(_) | RefusedKind::Parts(_) => "E2004",
         RefusedKind::OpenPayload(_) => "E2003",
-        RefusedKind::Place(_) | RefusedKind::Truth(_) => "E2001",
+        RefusedKind::Place(_) | RefusedKind::Truth => "E2001",
         RefusedKind::ReadAs(_) | RefusedKind::FieldCall => crate::diagnostics::NARROWING_CODE,
-        RefusedKind::AddressLeaves => crate::diagnostics::VALUE_CHANGE_CODE,
+        RefusedKind::AddressLeaves | RefusedKind::Soon(_) => crate::diagnostics::VALUE_CHANGE_CODE,
         RefusedKind::Names(..) => "E2620",
         RefusedKind::CastFrom | RefusedKind::CastTo => "E2016",
         _ => crate::type_checker::lowering_refusals::E_STRING_EQUALITY_OPERAND,
@@ -359,10 +357,9 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
             "`string_push_str(a, b)` returns the joined text; compare strings with `==` or \
              `string_eq(a, b)` from std.string"
         }
-        kind @ (RefusedKind::Truth(_)
+        kind @ (RefusedKind::Truth
         | RefusedKind::OnTruth(_)
-        | RefusedKind::OnEnum(_)
-        | RefusedKind::Minus
+        | RefusedKind::Soon(_)
         | RefusedKind::Arity
         | RefusedKind::IndexKind) => truths::help(kind),
         RefusedKind::Callee(code) if code != "E2038" => {

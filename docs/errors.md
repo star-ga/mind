@@ -371,20 +371,26 @@ write `s as i64`.
 `std.bignum.BigInt` and `std.rational.Rat` take no operator, also beside an integer: use their
 functions. The compiler uses `E2005` for a call with a wrong number of arguments too.
 
-A `bool` is a truth value and no number. A condition, a guard, an operand of `!`, `&&` and `||` and a
-place of the type `bool` take a `bool`: a number there is `E2001`, and the message names the
-comparison, `n != 0`. A place of a number type takes no `bool` (`E2001`): write `b as i64`. Every other
-operator on a `bool` is `E2005`, and `==` or `!=` of a `bool` and a number is `E2004`. A written 0 and 1
-stand for `false` and `true`, and what a predicate of std gives (`string_eq(a, b)`, `m.contains(k)`) is
-right as a truth value and as a number. A struct in a condition is `E2001`: write `p != 0`.
+A `bool` is a truth value and no number. A place of the type `bool` (a binding, an argument, a
+result, a field, an element, a payload) takes no number: it is `E2001`, for `b == true` and `b as
+i64` read another value than `if b`, and the message names the comparison, `n != 0`. A prefix `-` or
+`~` on a `bool` is `E2005`. A written 0 and 1 stand for `false` and `true`, and what a predicate of
+std gives (`string_eq(a, b)`, `m.contains(k)`) is right as a truth value and as a number.
 
-A prefix `-` on a value of an unsigned type is `E2005`: write `0 - x`, which wraps. An index that is a
-`bool` or a float is `E2005`, and so is a method of a list or a map with another number of arguments,
-as `v.pop(0)`. The arguments of `S.k(x)`, a call on the name of a type, are judged as those of
-`s_k(x)`.
+These forms have the right value and get the warning `value_change`; release 0.11 refuses them: a
+number or a record as a condition or as an operand of `!`, `&&` and `||` (it is the test `n != 0`),
+a `bool` in a place of a number type, under an operator or as an index (it is 1 or 0: write
+`b as i64`), a plain enum under an operator that calculates or orders (it is its number: write
+`e as i64`), and a prefix `-` on a value of an unsigned type (it wraps: write `0 - x`).
 
-A function that declares no result gives no value: a call whose value is read is `E2001`, also where
-the body ends in an expression, as in `fn raw(x: u64) { x }`. Write `fn raw(x: u64) -> u64`.
+An index that is a float is `E2005`, and so is a method of a list or a map with another number of
+arguments, as `v.pop(0)`. The arguments of `S.k(x)`, a call on the name of a type, are judged as
+those of `s_k(x)`.
+
+A function that declares no result tells its caller no type, and the call reads an `i64`. A call
+whose value is read is `E2001` where that changes the value or the type is not seen, as in `fn
+raw(x: u64) { x }`: write `fn raw(x: u64) -> u64`. An `i64`, a `bool`, a text and an enum are read
+rightly and stay.
 
 `E2402` refuses a store into a part of a constant: `A[0] = 5` with `const A: [i64; 2] = [1, 2]`. Each
 use of a constant gives a new value: bind one, `let mut a = A;`. An assignment to a name that a `let`
@@ -409,9 +415,8 @@ number made from it:
 - `E2005`, at the operator: every operator (`+ - * / % == != < <= > >= & | ^ << >> && ||`
   and the unary `-`, `!` and `~`) on a struct, an enum with a value in a variant, a tuple, an
   array, a map, a `Vec`, an `Option` or a `Result`, and every operator but `==` and `!=` on an
-  enum without values that is not plain. On a plain enum (no variant holds a value, and the number
-  of each one is its place, as in `enum E { X, Y }`) an operator that calculates or orders is
-  `E2005` too: write `(e as i64) + 1`. Another enum without values
+  enum without values that is not plain. A plain enum is a number in 0.10: no variant holds a value,
+  and the number of each one is its place, as in `enum E { X, Y }`. Another enum without values
   runs as the place, so an operator on it stays only where the places give the answer of the
   numbers for each value: `<`, `<=`, `>` and `>=` of two values where the numbers rise in the list
   (`Low = 1, Mid = 5`), `e == 0`, `!e` and `if e` where only the first variant has the number 0,
@@ -452,19 +457,19 @@ number made from it:
   condition, a pattern). For an enum without values write the number: `E::B as i64`. A plain enum
   stands where a number is expected, but for a `bool` or an integer type that is too narrow for the
   number of its last variant: for a `bool` write `e == E::X` or a `match`. A value of another enum
-  never stands for one, whatever the numbers are, nor a `Result` for an `Option` or a tuple of two
-  parts for one of three. In a `match` on an
+  stands for one only where each variant that it can be has the same name, number and payload in
+  both; a `Result` never stands for an `Option`, nor a tuple of two parts for one of three. In a `match` on an
   integer the pattern `E::B` is the written number of `B`, where the type of the integer holds it.
   A list or a map of std keeps a value of the enum as an integer, and what `vec_get` and `map_get`
   give is that value again: `vec_get(v, 0) == E::B`, `let e: E = vec_get(v, 0);` and a pattern take
   it. A program with such a list matches on the enum: a pattern on another integer is `E2001`
   there, and so is one on `vec_get(v, 0)` where the program also casts a value of `E` to a number,
-  for a list can hold both. Then read the element as `v[0]`. A number stands where a plain enum is expected, but for a constant that is the number of no
+  for a list can hold both. Then read the element as `v[0]`. A number, and such a value of another enum, stands where a plain enum is expected, but for a constant that is the number of no
   variant (`let e: E = 7;`), and a variant in a pattern stands for its number. The address of a
   struct stands where an integer of 64 bits is expected. Where `main` surely prints it or gives it
   back, it is refused (`E2001`); any other way out is a warning (`value_change`). It is not stored in
   the name of the struct itself (`p = p + 8`).
-- `E2004`: `==` and `!=` of an enum and a value of another type (a plain enum takes a number), and of two tuples,
+- `E2004`: `==` and `!=` of an enum and a value of another type (a plain enum takes a number and an enum with the same variants), and of two tuples,
   `Option` or `Result` values whose types differ in a part or in the number of parts.
 - `E2003`: `==` and `!=` of two `Option` or `Result` values of which none gives the type of a
   payload, as in `None == None`: declare the type of one value.

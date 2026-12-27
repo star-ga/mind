@@ -208,8 +208,9 @@ impl Decls {
 fn count(name: &str) -> Fact {
     Fact::number(match name {
         "len" | "length" | "cap" | "addr" => Num::Is("i64"),
-        "is_empty" | "contains" | "contains_key" | "contains_key_str" | "has" | "is_some"
-        | "is_none" | "is_ok" | "is_err" => Num::Is("bool"),
+        "is_some" | "is_none" | "is_ok" | "is_err" => Num::Is("bool"),
+        // The functions of std behind them give the number 1 or 0: a truth value too.
+        "is_empty" | "contains" | "contains_key" | "contains_key_str" | "has" => Num::Literal(0, 1),
         _ => Num::Open,
     })
 }

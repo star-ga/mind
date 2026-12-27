@@ -34,7 +34,7 @@ impl Stores<'_> {
         };
         if let Some(part) = argument(of, kind, at) {
             self.literal_place(value, part);
-            let (ty, place) = (part, "a part");
+            let (ty, place) = (part, super::range::PART);
             if !self.refuse_known(value, super::Want { ty, place }) {
                 self.warn_cut(value, found, part);
             }

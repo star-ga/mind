@@ -111,7 +111,7 @@ use facts::Class;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use project::ProjectModules;
 pub(crate) use refusals::{refusal_code, refusal_help, refusal_message};
-pub(crate) use refused::{Refused, RefusedKind};
+pub(crate) use refused::{Refused, RefusedKind, Soon};
 pub(crate) use text_keys::text_key;
 
 /// Whether `fields` are the ones of the std `String` record. A struct of the program that is

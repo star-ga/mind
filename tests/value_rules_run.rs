@@ -139,7 +139,7 @@ fn judge(rule: &str, refused: usize, runs: usize) {
 
 #[test]
 fn a_function_without_a_declared_result_gives_no_value() {
-    judge("undeclared", 9, 1);
+    judge("undeclared", 11, 4);
 }
 
 #[test]
@@ -149,7 +149,7 @@ fn a_number_is_rounded_once_for_an_f32() {
 
 #[test]
 fn a_place_of_an_enum_takes_no_other_enum() {
-    judge("other_enum", 13, 1);
+    judge("other_enum", 20, 2);
 }
 
 #[test]
@@ -158,13 +158,13 @@ fn a_tuple_has_the_parts_that_its_place_declares() {
 }
 
 #[test]
-fn a_bool_is_no_number_and_a_number_is_no_bool() {
-    judge("truth", 34, 2);
+fn a_place_of_the_type_bool_takes_no_number() {
+    judge("truth", 16, 22);
 }
 
 #[test]
-fn an_enum_and_a_record_are_no_numbers() {
-    judge("enum_number", 7, 2);
+fn a_record_is_no_number_and_an_enum_only_with_a_warning() {
+    judge("enum_number", 6, 6);
 }
 
 #[test]
@@ -189,12 +189,12 @@ fn a_method_of_a_list_gets_its_number_of_arguments() {
 
 #[test]
 fn a_built_program_draws_no_random_tensor() {
-    judge("random", 1, 1);
+    judge("random", 3, 1);
 }
 
 #[test]
 fn an_index_is_an_integer() {
-    judge("index", 2, 1);
+    judge("index", 1, 2);
 }
 
 /// The function of the other file gives no value, so the one that ends in its call has none.
@@ -224,20 +224,18 @@ fn the_end_of_a_function_of_another_file_gives_no_value() {
 #[test]
 fn the_message_names_the_form_to_write() {
     let rows = [
-        ("if n { return 1; }", "n != 0"),
-        ("let k: i64 = n > 2; return k;", "as i64"),
-        ("return -(n > 2);", "as i64"),
+        ("let b: bool = n; if b { return 1; }", "n != 0"),
+        ("return (-(n > 2)) as i64;", "as i64"),
         ("A[0] = 5; return n;", "let mut a = A;"),
-        ("let a: i8 = 200; return a as i64;", "(200) as i8"),
-        ("let u = n as u8; return (-u) as i64;", "0 - x"),
-        ("let v: array<i64> = [4]; return v[n > 2];", "a[i as i64]"),
-        ("return g(n);", "fn g(..) -> i64"),
+        ("let a: i8 = 200; return a as i64;", "200 as i8"),
+        ("let v: array<i64> = [4]; return v[1.5];", "a[i as i64]"),
+        ("return g(n) as i64;", "fn g(..) -> "),
     ];
     for (at, (body, form)) in rows.iter().enumerate() {
         let dir = scratch_dir("value_rules").join(format!("text_{at}"));
         std::fs::create_dir_all(&dir).expect("a folder");
         let source = format!(
-            "const A: [i64; 2] = [1, 2]; fn g(x: i64) {{ x }}\nfn f(n: i64) -> i64 {{ {body} return 0; }}\n"
+            "const A: [i64; 2] = [1, 2]; fn g(x: i64) {{ x as u8 }}\nfn f(n: i64) -> i64 {{ {body} return 0; }}\n"
         );
         std::fs::write(dir.join("main.mind"), source).expect("write the program");
         let (status, log) = mindc(&dir, &["check", "--no-fmt", "main.mind"]);

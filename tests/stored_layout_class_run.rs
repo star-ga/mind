@@ -54,13 +54,6 @@ fn score() -> i64 { let a: A = B { s: F::R("ab") }; return match a.s { S::Dot =>
         7,
     ),
     (
-        "other_enum_with_values",
-        r#"enum A { X(i64), Y }
-enum B { Z, W(i64) }
-fn score() -> i64 { let mut v: array<A> = []; v.push(B::W(1)); return 0; }"#,
-        0,
-    ),
-    (
         "shorter_enum_in_a_list_of_records",
         r#"enum A { Dot, C(i64) } enum B { Dot } struct H { a: A } struct G { a: B } fn score() -> i64 { let mut v: array<H> = []; v.push(G { a: B::Dot }); return 3; }"#,
         3,
