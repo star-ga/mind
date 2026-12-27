@@ -10,8 +10,8 @@
 //! it, and `u8 + u8` of two elements does not start to wrap. A name without written type
 //! arguments that gets a collection of each kind has none.
 
-use super::ty::{Int, Ty, int_of, merge, through_ref};
-use super::{Declared, Typer};
+use super::ty::{Int, Ty, int_of, is_float, merge, through_ref};
+use super::{Declared, Engine, Typer};
 use crate::ast::{Node, Span, TypeAnn};
 use crate::eval::string_record::std_method;
 
@@ -216,7 +216,10 @@ impl Typer<'_> {
                 first => first,
             };
             let takes = first == of || bare(&crate::doc::render_type(&first)) == bare(&name);
-            takes.then_some(function)
+            // A plain function with such a name is a method of a record or an enum alone.
+            let number = int_of(&of).is_some() || is_float(&of) || of == TypeAnn::ScalarBool;
+            (takes && (!number || self.engine != Engine::Lowering || self.decls.of_impl(&function)))
+                .then_some(function)
         })
     }
 
