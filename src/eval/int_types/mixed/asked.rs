@@ -17,6 +17,14 @@ fn is_wide(node: &Node) -> bool {
         Node::Paren(inner, _) => is_wide(inner),
         Node::Lit(Literal::Int(n), _) => *n >= 0,
         Node::Neg { operand, .. } => is_wide(operand),
+        _ => is_length(node),
+    }
+}
+
+/// Is `node` the length of a list, a map or a text? It is an `i64` that is never below 0.
+pub(super) fn is_length(node: &Node) -> bool {
+    match node {
+        Node::Paren(inner, _) => is_length(inner),
         Node::MethodCall { method, .. } => matches!(method.as_str(), "len" | "length"),
         Node::Call { callee, .. } => callee.ends_with("_len"),
         _ => false,

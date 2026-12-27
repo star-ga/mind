@@ -26,7 +26,7 @@
 # source examples/mindc_mind/testdata/guard_run_rows/ROWS.txt files=1 sha256=236539e718dab53e2279b82af28c4fa681f34cb6a425ee83f6f0a25b6e1681c6
 # source tests/xsi_quant/*.rs files=3 sha256=5b23a76c7f35b6fe750e3bb9bd83c634eefa195428092421cae475f06e1686e1
 # source tests/native_canaries/*.mind files=47 sha256=3ad742403100cdc7e80c1c5ab70539bde6d65176084496e7adc45e6f707fcfc4
-# source tests/native_lane_refusal_keys.rs files=1 sha256=38b45f311841f9fcd136d02d33ee8cd9ccd99ba2ee38966035e89a313a3d2b1b
+# source tests/native_lane_refusal_keys.rs files=1 sha256=3df17457e6d0facdc7100a1bac0add8948ee03ebbe9a8d1fd5e80b0c52341928
 # source examples/mindc_mind/testdata/lane_keys.txt files=1 sha256=4c9d61fd0e9fe828f1f09dff146ecd37a0162f3b20aea84471a561bc4b69d444
 construct	profile	what	check	check-mind	native-x86-64	mlir-x86-64	mlir-arm64	interpreter
 control/block_arg	strict-int	block expression as call argument	works LC:control/block_arg	works CD:control/block_arg	refused lane.source.block LC:control/block_arg ; gap native-only-gap: lane.source.block	no test	no test	no test

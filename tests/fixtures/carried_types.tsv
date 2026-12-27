@@ -118,3 +118,46 @@ value_of_a_later_payload	f3	7	fn f(u: u8) -> i64 { let mut o = None; o = Some(u)
 value_of_a_later_payload	f21	4000	fn f(u: u32) -> i64 { let mut o = None; if u > 0 { o = Some(u); } return match o { Some(v) => v * 1000, None => 9, }; }\nfn main() -> i64 { print(f(4)); return 0; }
 value_of_a_later_payload	f22	E2408	fn f(u: u64) -> i64 { let mut o = None; if u > 0 { o = Some(u); } return match o { Some(v) => -3 + v - v, None => 9, }; }\nfn main() -> i64 { print(f(4)); return 0; }
 value_of_a_later_payload	f23	4	fn f(u: u64) -> i64 { let mut o = None; if u > 0 { o = Some(u); } return match o { Some(v) => (v - 1) as i64, None => 9, }; }\nfn main() -> i64 { print(f(5)); return 0; }
+value_of_a_later_payload	g_a2	E2408	fn f(u: u8) -> i64 { let mut o = None; o = Some([u, u]); return match o { Some(a) => a[0] * 1000, None => 9, }; }\nfn main() -> i64 { print(f(4)); return 0; }
+value_of_a_later_payload	g_a3	E2408	fn f(u: u8) -> i64 { let mut o = None; o = Some(u); let mut l: i64 = 0; for i in 0..o.unwrap() { l = i * 1000; } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
+value_of_a_later_payload	g_a4	E2408	fn f(u: u8) -> i64 { let mut o = None; o = Some(u); let x = o.unwrap(); let y = x; return y * 1000; }\nfn main() -> i64 { print(f(4)); return 0; }
+value_of_a_later_payload	g_a5	E2408	fn mx<T>(a: T, b: T) -> T { if a > b { return a; } return b; }\nfn f(u: u8) -> i64 { let mut o = None; o = Some(u); return match o { Some(v) => mx(v, 1000) as i64, None => 9, }; }\nfn main() -> i64 { print(f(4)); return 0; }
+value_of_a_later_payload	g_a6	E2408	fn f(u: u8) -> i64 { let mut o = None; o = Some(Some(u)); return match o { Some(p) => match p { Some(v) => v * 1000, None => 1, }, None => 9, }; }\nfn main() -> i64 { print(f(4)); return 0; }
+value_of_a_later_payload	g_a7	E2408	fn g(u: u8) -> Option<i64> { let mut o = None; o = Some(u); let v = o?; return Some(v * 1000); }\nfn main() -> i64 { print(g(4).unwrap()); return 0; }
+value_of_a_later_payload	g_a8	E2408	fn f(u: u8) -> i64 { let mut o = None; o = Some(u); let mut s = 0; match o { Some(v) => { s = v * 1000; }, None => { s = 9; }, } return s; }\nfn main() -> i64 { print(f(4)); return 0; }
+value_of_a_later_payload	g_a9	E2408	import cnt;\nfn main() -> i64 { print(cnt.f(4)); return 0; }\n--- cnt.mind\npub fn f(u: u8) -> i64 { let mut o = None; if u > 0 { o = Some(u); } return match o { Some(v) => v * 1000, None => 9, }; }\npub fn g(u: u64) -> u64 { return u; }
+value_of_a_later_payload	g_a10	E2001	import cnt;\nfn main() -> i64 { let mut x = cnt.g(4); let d = 0 - 4; x = d; print(x / 2); return 0; }\n--- cnt.mind\npub fn g(u: u64) -> u64 { return u; }
+type_of_a_variable	g_b1	E2001	fn f(u: u64, d: i64) -> i64 { let mut x = u; { x = d; } return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -4)); return 0; }
+type_of_a_variable	g_b2	E2001	fn f(u: u64, d: i64) -> i64 { let mut x = u; x = { d }; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -4)); return 0; }
+type_of_a_variable	g_b3	E2001	fn f(u: u64, d: i64) -> i64 { let mut x = u; x = match u { 1 => 5, _ => d, }; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -4)); return 0; }
+type_of_a_variable	g_b4	E2001	fn f(u: u64, d: i64) -> i64 { let v: array<u64> = [u]; let mut x = v[0]; x = d; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -4)); return 0; }
+type_of_a_variable	g_b5	3	fn f(u: u64, d: i64) -> i64 { let mut x = u; x = d as u64; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, 6)); return 0; }
+type_of_a_variable	g_b6	-2 1	fn f(u: u64, d: i64) -> i64 { let mut x = u; if d < 0 { let mut x = d; x = d; print(x / 2); } return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -4)); return 0; }
+type_of_a_variable	g_b7	E2001	fn f(u: u32, d: u64) -> i64 { let mut x = u; x = d; return x as i64; }\nfn main() -> i64 { print(f(3, 5000000000)); return 0; }
+type_of_a_variable	g_b8	1	fn f(u: u64) -> i64 { let v: array<i64> = [1, 2, 3]; let mut x = u; x = v.len(); return (x / 2) as i64; }\nfn main() -> i64 { print(f(9)); return 0; }
+type_of_a_variable	g_b9	1	fn f(u: usize) -> i64 { let v: array<i64> = [1, 2, 3]; let mut x = u; x = v.len(); return (x / 2) as i64; }\nfn main() -> i64 { print(f(9)); return 0; }
+type_of_a_variable	g_b10	4	fn f(n: u64) -> i64 { let v: array<i64> = [1, 2, 3]; let mut l = 0; for i in 0..n { l = (i + v.len()) as i64; } return l; }\nfn main() -> i64 { print(f(2)); return 0; }
+type_of_a_variable	g_b11	E2001	struct S { a: u64 }\nfn f(s: S, d: i64) -> i64 { let mut x = s.a; x = d; return (x / 2) as i64; }\nfn main() -> i64 { print(f(S { a: 3 }, -4)); return 0; }
+type_of_a_variable	g_b12	E2001	fn f(u: u64, d: i64) -> i64 { let (a, b) = (u, d); let mut x = a; x = b; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -4)); return 0; }
+type_of_a_variable	g_b13	E2001	type W = u64;\nfn f(u: W, d: i64) -> i64 { let mut x = u; x = d; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -4)); return 0; }
+type_of_a_variable	g_b14	E2001	fn id<T>(a: T) -> T { return a; }\nfn f(u: u64, d: i64) -> i64 { let mut x = id(u); x = d; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -4)); return 0; }
+type_of_a_variable	g_b15	E2001	fn f(a: array<u64>, d: i64) -> i64 { let mut r = 0; for x in a { let mut y = x; y = d; r = (y / 2) as i64; } return r; }\nfn main() -> i64 { print(f([3], -4)); return 0; }
+type_of_a_variable	g_b16	E2001	fn f(u: u64, d: i64) -> i64 { let k: u64 = u; let mut x = k + 1; x = d; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -4)); return 0; }
+type_of_a_variable	g_b17	E2001	fn f(u: u64, d: i64) -> i64 { let mut x = u >> 1; x = d; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -4)); return 0; }
+type_of_a_variable	g_b18	E2001	fn f(u: u64, d: i64, c: i64) -> i64 { let mut x = if c > 0 { u } else { 5 }; x = d; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -4, 1)); return 0; }
+type_of_a_variable	g_b19	E2001	fn f(u: u64, d: i64) -> i64 { let mut x = u; x = d; x = u; x = d; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -4)); return 0; }
+number_on_one_way	g_c1	1003	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { l = i; l += if i > 1 { 1000 } else { 0 }; } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_on_one_way	g_c2	E2408	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { let mut m = i; m += if i > 1 { 1000 } else { 0 }; l = m; } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_on_one_way	g_c3	E2408	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { l = (if i > 1 { 1000 } else { 0 }) + i; } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_on_one_way	g_c4	E2408	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { l = i + (if i > 2 { 1000 } else if i > 1 { 5 } else { 0 }); } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_on_one_way	g_c5	E2408	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { l = i + (match i { 0 => 0, 3 => { let q = 1; 1000 }, _ => 1, }); } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_on_one_way	g_c6	1003	fn f(n: u8) -> i64 { let k = 1000; let mut l: i64 = 0; for i in 0..n { l = i + (if i > 1 { k } else { 0 }); } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_on_one_way	g_c7	E2408	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { l = i + (if i > 1 { return 1003; } else { 1000 }); } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_on_one_way	g_c8	E2408	fn f(n: i8) -> i64 { let mut l: i64 = 0; for i in 0..n { l = i - (if i > 1 { 1000 } else { 0 }); } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_on_one_way	g_c9	E2408	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { l = i % (if i > 1 { 1000 } else { 1 }); } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_on_one_way	g_c10	E2408	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { l = if i == { 300 } { 7 } else { 1 }; } return l; }\nfn main() -> i64 { print(f(45)); return 0; }
+number_in_a_later_payload	g_d1	4	fn f(u: u8) -> i64 { let mut o = None; o = Some(u); let mut q: Option<u8> = None; q = o; return match q { Some(v) => v as i64, None => 9, }; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_in_a_later_payload	g_d2	E2408	fn f(u: u8) -> i64 { let mut o = None; let mut q = None; o = Some(u); q = Some(300); if u > 9 { q = o; } return match q { Some(v) => v as i64, None => 9, }; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_in_a_later_payload	g_d3	E2408	fn f(u: u8) -> i64 { let mut o = None; o = Some(300); if u > 9 { let t = (u, 1); o = Some(t.0); } return match o { Some(v) => v as i64, None => 9, }; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_in_a_later_payload	g_d4	5	fn f(u: u64) -> i64 { let mut o = None; o = Some(u); let mut c = 0; match o { Some(v) => { while v > c { c = c + 1; } }, None => {}, } return c as i64; }\nfn main() -> i64 { print(f(5)); return 0; }
+number_in_a_later_payload	g_d5	E2408	fn f(u: u8) -> i64 { let mut o = Err("x"); if u > 9 { o = Ok(u); } else { o = Ok(300); } return match o { Ok(v) => v as i64, Err(e) => 9, }; }\nfn main() -> i64 { print(f(4)); return 0; }

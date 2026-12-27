@@ -7,6 +7,7 @@
 //! as one that stands there alone, and so has each number of a calculation of literals.
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
+use super::asked::is_length;
 use super::counted::Origin;
 use super::unheld::{Form, What, name_of};
 use crate::ast::{BinOp, BitOp, Literal, Node, Span, TypeAnn};
@@ -200,6 +201,9 @@ impl Typer<'_> {
         int: Int,
         one_way: bool,
     ) -> Option<(Span, What)> {
+        if int == Int::U64 && ty.int() == Some(Int::Wide) && is_length(node) {
+            return None;
+        }
         // A number that the place makes an `i64` counts as one.
         let is_type = matches!(ty.int(), Some(Int::Wide));
         if let Some((low, high)) = range(node).filter(|_| !is_type) {
