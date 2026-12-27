@@ -1,7 +1,7 @@
 # The value of a region, a block, an `if`, a `match`, a call or a `?` keeps its own type, and a
 # place of a wider type takes it as a number of that type.
 # One section is one program, read by tests/program_rows_run.rs. `prints`: what the program writes,
-# its lines joined by one blank.
+# its lines joined by one blank. `stops`: the code and a part of the message of the refused build.
 
 === region_u32 | prints 8000000002 1
 fn f(t: u32) -> i64 { let v: i64 = region { let q: u32 = t + 1; q }; print(v * 2); return v / 4000000000; }
@@ -121,7 +121,7 @@ fn f(a: i32) -> Option<i64> { let v: i64 = o(a)?; return Some(v * v); }
 fn g(a: u32) -> Result<i64, i64> { let v: i64 = r(a)?; return Ok(v * 2); }
 fn main() -> i64 { print(f(100000).unwrap_or(0)); print(g(4000000000).unwrap_or(0)); return 0; }
 
-=== try_f32 | prints 5
+=== try_f32 | stops E6009 | a float stands beside the payload of an `Option` or a `Result`
 fn o(a: f32) -> Option<f32> { return Some(a); }
 fn f(a: f32) -> Option<i64> { let v: f64 = o(a)?; return Some((v * 2.0) as i64); }
 fn main() -> i64 { print(f(2.5).unwrap_or(0)); return 0; }
@@ -133,3 +133,7 @@ fn main() -> i64 { f(100000); return 0; }
 === while_in_a_region | prints 10000400004
 fn f(t: i32) { let v: i64 = region { let mut q = t; let mut i: i64 = 0; while i < 2 { q = q + 1; i = i + 1; } q }; print(v * v); }
 fn main() -> i64 { f(100000); return 0; }
+
+=== region_not_read_in_a_loop | prints 5 6
+fn f(b: i32, t: u32) { print(b); for i in 0..2 { let u: i32 = b; let v: i64 = region { let q: u32 = ~t; q }; } let k: i64 = t; print(k); }
+fn main() -> i64 { f(5, 6); return 0; }
