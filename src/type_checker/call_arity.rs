@@ -17,7 +17,7 @@ mod variant_parts;
 
 use super::{CALL_ARITY_CODE, diag_from_span};
 use crate::ast::{Literal, Module, Node, TypeAnn};
-use crate::diagnostics::Diagnostic;
+use crate::diagnostics::{Diagnostic, Severity, only_warns};
 use crate::eval::callees::Callees;
 use crate::eval::struct_resolver::receiver_types;
 use crate::eval::type_aliases::LocalTypeAliases;
@@ -134,7 +134,11 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
     }
     address_flow::check(module, (&aliases, &callees), src, file, errors);
     for (span, message, code) in variants.found {
-        errors.push(diag_from_span(src, file, message, span, code));
+        let mut found = diag_from_span(src, file, message, span, code);
+        if only_warns(code) {
+            found.severity = Severity::Warning;
+        }
+        errors.push(found);
     }
 }
 

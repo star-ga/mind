@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::uses::{self, Uses};
 use super::{Stores, canonical, types::Ty};
-use crate::ast::{ClosureData, Node, Span, StructLitField, TypeAnn};
+use crate::ast::{ClosureData, Module, Span, StructLitField, TypeAnn};
 
 /// The type of each captured name, by the record of its closure. The function that holds a
 /// closure is checked before the function that the closure became.
@@ -20,14 +20,17 @@ pub(crate) struct Captured {
     pub(super) builders: BTreeSet<String>,
     /// What the function that is checked does with its names.
     pub(super) uses: Uses,
+    /// Where an address surely leaves the program as a number.
+    pub(super) leaves: BTreeSet<usize>,
     /// The address of the last load or store.
     pub(super) loaded: Option<Span>,
 }
 
 impl Captured {
-    pub(crate) fn of(items: &[Node]) -> Self {
+    pub(crate) fn of(module: &Module) -> Self {
         let mut found = Captured::default();
-        uses::builders(items, &mut found.builders);
+        uses::builders(&module.items, &mut found.builders);
+        found.leaves = crate::certain_address::certain(module);
         found
     }
 

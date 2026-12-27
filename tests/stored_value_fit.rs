@@ -216,7 +216,7 @@ fn a_constant_fits_its_written_type() {
     }
 }
 
-/// Raw memory is no list, and a list is no number.
+/// Raw memory is no list, and a list in a number is an address: both warn.
 #[test]
 fn a_list_takes_no_number() {
     for source in [
@@ -228,7 +228,7 @@ fn a_list_takes_no_number() {
     }
     let handle = "fn hold(x: i64) -> i64 { let xs: array<i64> = [x]; return xs }\n\
                   fn main() -> i64 { let ys: array<i64> = hold(8); return ys.get(0) }\n";
-    assert_eq!(codes(handle), ["E2001", "narrowing"]);
+    assert_eq!(codes(handle), ["value_change", "narrowing"]);
     assert_eq!(
         body("let z: i64 = __mind_vec_zeroed(4); let v: array<i64> = [];"),
         Vec::<String>::new()

@@ -28,6 +28,7 @@ pub(super) mod foreign;
 mod generic;
 mod kinds;
 mod lists;
+mod operators;
 mod parts;
 mod shared;
 mod small_sum;
@@ -61,6 +62,8 @@ struct Bound {
     constant: Option<foreign::Constant>,
     /// What a number holds.
     held: addresses::Held,
+    /// The value, when it is a list, a `Some`, an `Ok` or an `Err` of written numbers (`parts`).
+    literal: Option<Node>,
 }
 
 struct Stores<'a> {
@@ -251,7 +254,8 @@ impl Stores<'_> {
                 let constant = self.fixed(name, ann.as_ref(), value, *mutable);
                 let written = ann.is_some();
                 self.bind(name, ann.map_or_else(|| found.free(), Ty::Is), written);
-                self.fix(constant, held);
+                let literal = self.literal_of(name, value, *mutable);
+                self.fix(constant, held, literal);
             }
             Node::LetTuple { names, value, .. } => {
                 let of = self.node(value, None);
@@ -342,6 +346,7 @@ impl Stores<'_> {
                 self.wide_operands(*op, sides);
                 self.small_operands(sides);
                 self.bytes_operand(binop_display(op), node.span(), &sides);
+                self.text_beside_number(*op, sides);
                 return a.binary(op, b);
             }
             Node::Bitwise {

@@ -9,12 +9,13 @@
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use super::super::StructFieldTypes;
-use super::addresses::Held;
+use super::addresses::{Held, Slip};
 use super::foreign::Constant;
 use super::kinds::{Kind, kind_of};
 use super::types::{Ty, integer, is_float};
+use super::uses::plain as unparen;
 use super::{Bound, Stores, Want};
-use crate::ast::{Node, TypeAnn};
+use crate::ast::{Literal, Node, TypeAnn};
 use crate::doc::render_type;
 use crate::eval::int_types::generics::HOLE;
 use crate::type_checker::TYPE_ERR_CODE;
@@ -54,6 +55,14 @@ fn unfit<'t>(
         _ => !(text(want) && number(found) || number(want) && text(found)),
     };
     (!fits).then_some((want, found))
+}
+
+/// The written numbers of a value against the type of its place.
+enum Parts {
+    Fit,
+    /// This one does not fit.
+    Over(i128),
+    Unknown,
 }
 
 /// Does the source write the parts of `node` here? Then each part was judged at its own place.
@@ -103,6 +112,7 @@ impl Stores<'_> {
             written,
             constant: None,
             held: Held::Number,
+            literal: None,
         });
     }
 
@@ -110,36 +120,122 @@ impl Stores<'_> {
         self.names.iter().rev().find(|bound| bound.name == name)
     }
 
-    /// Refuse `node` of the type `found` where one of its parts does not fit the type of its
-    /// place. `true` when this value has its report.
-    pub(super) fn part_fault(&mut self, node: &Node, found: &Ty, want: Want) -> bool {
+    /// What is wrong with a part of `node`, a value of the type `found` that goes into its place as
+    /// a whole. A value whose parts the source writes is judged by them.
+    pub(super) fn part_fault(&self, node: &Node, found: &Ty, want: Want) -> Option<Slip> {
         let (Ty::Is(found), false) = (found, written_here(node)) else {
-            return false;
+            return None;
         };
         let whole = matches!(
             kind_of(want.ty, self.fields),
             Some(Kind::Sum | Kind::List | Kind::Map | Kind::Set)
         );
-        let Some((a, b)) = unfit(want.ty, found, self.fields).filter(|_| whole) else {
-            return false;
+        let (a, b) = unfit(want.ty, found, self.fields).filter(|_| whole)?;
+        let (part, of) = (render_type(a), render_type(b));
+        let (sure, why) = match self.known_parts(node, want) {
+            Parts::Fit => return None,
+            Parts::Over(n) => (
+                true,
+                format!(
+                    "its part {n} does not fit the type `{part}`; write `{n} as {part}` for the low bits"
+                ),
+            ),
+            Parts::Unknown => {
+                // The bits of a float are no integer, and no address fits 32 bits.
+                let small = |ty: &TypeAnn| integer(ty).is_some_and(|int| int.bits < 64);
+                let text = |ty: &TypeAnn| kind_of(ty, self.fields) == Some(Kind::Text);
+                let sure = is_float(a) || is_float(b) || text(a) && small(b) || text(b) && small(a);
+                let why = format!(
+                    "a part of the type `{of}` can hold what the type `{part}` does not; give the \
+                     place the type `{}`, or write each part with a cast, `(x as {part})`",
+                    render_type(found)
+                );
+                (sure, why)
+            }
         };
         let message = format!(
-            "{} of type `{}` cannot hold this value of type `{}`: a part of the type `{}` does not \
-             fit the type `{}`; take the value apart and write each part with a cast",
+            "{} of type `{}` gets this value of type `{}` as a whole: {why}",
             want.place,
             render_type(want.ty),
-            render_type(found),
-            render_type(b),
-            render_type(a)
+            render_type(found)
         );
-        self.report(message, node.span(), TYPE_ERR_CODE);
-        true
+        Some(Slip {
+            sure,
+            message,
+            code: TYPE_ERR_CODE,
+        })
+    }
+
+    /// The parts of `node`, a name of a literal that nothing changes, against the type of its place.
+    fn known_parts(&self, node: &Node, want: Want) -> Parts {
+        let Node::Lit(Literal::Ident(name), span) = unparen(node) else {
+            return Parts::Unknown;
+        };
+        let value = match self.bound(name) {
+            // The function that gets the list here can change it, and so can another one before.
+            Some(bound) => {
+                let given = self.captured.uses.given.get(name).copied().unwrap_or(0);
+                let here = usize::from(want.place == "an argument");
+                bound.literal.clone().filter(|_| given <= here)
+            }
+            None => self.module_value(name, *span),
+        };
+        value.map_or(Parts::Unknown, |value| self.judge_parts(&value, want.ty))
+    }
+
+    fn judge_parts(&self, value: &Node, want: &TypeAnn) -> Parts {
+        let all = |parts: &[Node], ty: &TypeAnn| {
+            let each = parts.iter().map(|part| self.judge_parts(part, ty));
+            each.fold(Parts::Fit, |all, part| match (all, part) {
+                (Parts::Over(n), _) | (_, Parts::Over(n)) => Parts::Over(n),
+                (Parts::Unknown, _) | (_, Parts::Unknown) => Parts::Unknown,
+                _ => Parts::Fit,
+            })
+        };
+        match (unparen(value), want) {
+            (
+                Node::ArrayLit { elements, .. },
+                TypeAnn::Array { element, .. } | TypeAnn::Slice { element, .. },
+            ) => all(elements, element),
+            (Node::ArrayLit { elements, .. }, TypeAnn::Generic { args, .. }) if args.len() == 1 => {
+                all(elements, &args[0])
+            }
+            (Node::Call { callee, args, .. }, TypeAnn::Generic { args: types, .. }) => {
+                let ty = types.get(usize::from(callee == "Err"));
+                ty.map_or(Parts::Unknown, |ty| all(args, ty))
+            }
+            (part, ty) => {
+                let number = self.constant(part, 0).map(Constant::number);
+                let Some((n, int)) = number.zip(integer(ty)) else {
+                    return Parts::Unknown;
+                };
+                let top = 1i128 << (int.bits - u32::from(int.signed));
+                let low = if int.signed { -top } else { 0 };
+                if (low..top).contains(&n) {
+                    Parts::Fit
+                } else {
+                    Parts::Over(n)
+                }
+            }
+        }
+    }
+
+    /// `value`, the first value of `name`, when it is a literal whose parts nothing changes.
+    pub(super) fn literal_of(&self, name: &str, value: &Node, mutable: bool) -> Option<Node> {
+        let literal = match unparen(value) {
+            Node::ArrayLit { .. } => true,
+            Node::Call { callee, .. } => matches!(callee.as_str(), "Some" | "Ok" | "Err"),
+            _ => false,
+        };
+        let stays =
+            !mutable && !self.assigned.contains(name) && !self.captured.uses.changed.contains(name);
+        (literal && stays).then(|| value.clone())
     }
 
     /// What is known of the value of the name that was just bound.
-    pub(super) fn fix(&mut self, constant: Option<Constant>, held: Held) {
+    pub(super) fn fix(&mut self, constant: Option<Constant>, held: Held, literal: Option<Node>) {
         let bound = self.names.last_mut().expect("the name just bound");
-        (bound.constant, bound.held) = (constant, held);
+        (bound.constant, bound.held, bound.literal) = (constant, held, literal);
     }
 
     /// The name `name` gets `value` of the type `found`: it can carry an address from here on, and

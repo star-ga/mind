@@ -34,7 +34,7 @@ pub(crate) use sign_change::TWO_RECORDS_CODE;
 pub(crate) use sign_change::{
     BELOW_ZERO_CODE, LOST_CHANGE_CODE, NARROWING_CODE, NO_VALUE_CODE, ONE_VALUE_CODE,
     PUSH_ALIAS_CODE, READ_AS_ADDRESS, SIGN_CHANGE_CODE, STATEMENT_WORD_CODE, VALUE_CHANGE_CODE,
-    only_warns, settle, severity_of,
+    judged, only_warns, settle, severity_of,
 };
 pub(crate) use sign_change::{INFINITE_FLOAT_CODE, UNKNOWN_ATTRIBUTE_CODE, report_sign_changes};
 

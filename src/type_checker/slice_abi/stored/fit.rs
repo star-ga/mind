@@ -5,6 +5,7 @@
 //! Compare the type of a value with its place, and report one fault one time.
 
 use super::super::{canonical, struct_field_types};
+use super::addresses::Slip;
 use super::foreign::C_ARGUMENT;
 use super::shared::Report;
 use super::types::{self, Ty, fault, integer, is_list, is_raw};
@@ -127,10 +128,22 @@ impl Stores<'_> {
             self.report(message, node.span(), TYPE_ERR_CODE);
             return found;
         }
-        if self.crossed(node, &found, want)
-            || self.list_fault(node, &found, want)
-            || self.part_fault(node, &found, want)
-        {
+        let slip = self.slip(node, &found, want);
+        if let Some(Slip { sure: true, .. }) = slip {
+            self.slipped(slip, node.span());
+            return found;
+        }
+        let reported = self.errs.len();
+        let found = self.fit_kind(node, found, want);
+        // What the check cannot decide is said where no other rule says more.
+        if self.errs.len() == reported {
+            self.slipped(slip, node.span());
+        }
+        found
+    }
+
+    fn fit_kind(&mut self, node: &Node, found: Ty, want: Want) -> Ty {
+        if self.list_fault(node, &found, want) {
             return found;
         }
         self.warn_over(node, want.ty);

@@ -212,6 +212,8 @@ const WARNED: &[&str] = &[
     "assignment_no_type",
     "field",
     "field_assignment",
+    "vec",
+    "map",
     "text_parameter",
     "text_field",
     "if_value",

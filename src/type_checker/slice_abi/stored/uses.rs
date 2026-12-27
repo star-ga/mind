@@ -12,7 +12,7 @@ use super::super::call_signature;
 use super::types::{integer, is_float, is_raw};
 use crate::ast::{BinOp, FnDefData, Literal, Node, Span, TypeAnn};
 use crate::opt::fold::const_int;
-use crate::type_checker::nerve_walk::walk;
+use crate::type_checker::nerve_walk::{for_each_child, straight, walk};
 
 type Place = (usize, usize);
 
@@ -26,6 +26,11 @@ pub(super) struct Uses {
     pub(super) filled: BTreeSet<String>,
     /// The names whose value the program follows: a method, an index, a loop, an argument.
     pub(super) followed: BTreeSet<String>,
+    /// The first values of the names that the straight line of the body surely follows.
+    pub(super) follows: BTreeSet<Place>,
+    /// How often a name is an argument, and the names whose parts the body can change.
+    pub(super) given: BTreeMap<String, usize>,
+    pub(super) changed: BTreeSet<String>,
     /// The first value of each `let`.
     pub(super) lets: BTreeSet<Place>,
     /// Those of a name that only loads of the machine read: it holds an address on purpose.
@@ -76,9 +81,22 @@ impl Uses {
                         reads.entry(name).or_default().1 += 1;
                     }
                 }
-                Node::MethodCall { receiver: of, .. }
-                | Node::IndexAccess { receiver: of, .. }
-                | Node::ForEach { collection: of, .. } => uses.follow(of),
+                Node::IndexAssign { receiver: of, .. } | Node::Ref { inner: of, .. } => {
+                    uses.changes(of);
+                }
+                Node::MethodCall {
+                    receiver: of,
+                    method,
+                    ..
+                } => {
+                    uses.follow(of);
+                    if !matches!(method.as_str(), "len" | "length" | "get") {
+                        uses.changes(of);
+                    }
+                }
+                Node::IndexAccess { receiver: of, .. } | Node::ForEach { collection: of, .. } => {
+                    uses.follow(of)
+                }
                 Node::Binary {
                     op: BinOp::Eq | BinOp::Ne,
                     left,
@@ -94,13 +112,23 @@ impl Uses {
                 _ => {}
             });
         }
+        let surely = surely_followed(body);
         for (name, value) in lets {
             uses.lets.insert(value);
+            if surely.contains(name) {
+                uses.follows.insert(value);
+            }
             if reads.get(name).is_some_and(|(all, loads)| all == loads) {
                 uses.loaded.insert(value);
             }
         }
         uses
+    }
+
+    fn changes(&mut self, node: &Node) {
+        if let Node::Lit(Literal::Ident(name), _) = plain(node) {
+            self.changed.insert(name.clone());
+        }
     }
 
     fn follow(&mut self, node: &Node) {
@@ -114,6 +142,9 @@ impl Uses {
         let params = call_signature(callee, span).map_or(Vec::new(), |found| found.0);
         for (at, arg) in args.iter().enumerate() {
             self.follow(arg);
+            if let Node::Lit(Literal::Ident(name), _) = plain(arg) {
+                *self.given.entry(name.clone()).or_default() += 1;
+            }
             let Some(name) = base(arg) else {
                 continue;
             };
@@ -125,11 +156,49 @@ impl Uses {
     }
 }
 
-fn plain(node: &Node) -> &Node {
+pub(super) fn plain(node: &Node) -> &Node {
     match node {
         Node::Paren(inner, _) => plain(inner),
         node => node,
     }
+}
+
+/// The names whose value the straight line of `body` reads as an address: with a method, an index,
+/// a loop, a `match` or a function that takes a text or a list.
+fn surely_followed(body: &[Node]) -> BTreeSet<&str> {
+    fn visit<'a>(node: &'a Node, out: &mut BTreeSet<&'a str>) {
+        let mut follow = |of: &'a Node| {
+            if let Node::Lit(Literal::Ident(name), _) = plain(of) {
+                out.insert(name);
+            }
+        };
+        match node {
+            Node::MethodCall { receiver: of, .. }
+            | Node::IndexAccess { receiver: of, .. }
+            | Node::FieldAccess { receiver: of, .. } => follow(of),
+            Node::Call { callee, args, .. }
+                if callee.starts_with("string_") || callee.starts_with("vec_") =>
+            {
+                args.iter().take(1).for_each(follow);
+            }
+            Node::ForEach { collection, .. } => {
+                follow(collection);
+                return visit(collection, out);
+            }
+            Node::Match { scrutinee, .. } => {
+                follow(scrutinee);
+                return visit(scrutinee, out);
+            }
+            Node::If { cond, .. } => return visit(cond, out),
+            Node::While { .. } | Node::For { .. } | Node::Logical { .. } => return,
+            Node::Closure(..) | Node::FnDef(..) => return,
+            _ => {}
+        }
+        for_each_child(node, &mut |child| visit(child, out));
+    }
+    let mut out = BTreeSet::new();
+    straight(body).iter().for_each(|stmt| visit(stmt, &mut out));
+    out
 }
 
 /// The functions of `items` that give the address of memory which they fill themselves.

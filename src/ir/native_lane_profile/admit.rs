@@ -172,8 +172,8 @@ impl Source<'_> {
             Node::IndexAccess {
                 receiver, index, ..
             } => {
-                let index = self.node(index, env)?;
-                arrays::read(receiver, index, env)
+                let ty = self.node(index, env)?;
+                arrays::read(receiver, (index, ty), env)
             }
             Node::Assign { name, value, .. } => {
                 let old = *env.get(name).ok_or_else(|| arrays::not_scalar(name, env))?;

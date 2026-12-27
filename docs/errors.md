@@ -149,7 +149,8 @@ These are type-checking refusals before artifact emission. See
 declares: with `enum S { A, B(i64, i64), }` the calls `S::B(1)`, `S::B(1, 2, 3)` and
 `S::A(1)`. A `match` pattern that names another number of parts, such as `S::B(x)`, is
 `E2001`. The position is the first letter of the call or of the pattern. The path of a variant
-with parts is no value, so `return S::B;` is `E2007` too: write `S::B(1, 2)`.
+with parts is no value, so `return S::B;` is `E2007` too where a pattern reads a part and no line
+gives one, and else a warning: write `S::B(1, 2)`.
 
 A pattern or a value that names no part of its enum, or two enums, is `E2008`:
 write the variant with its enum, `E::A`. A bare name in a pattern binds every
@@ -283,8 +284,18 @@ A function that returns the parameter gets none, but for a `pub fn`. A store int
 element reaches the caller and gets none.
 
 `E2402` refuses the call `f(&mut k)` of such a function of the same file where `k` is read
-afterwards: `k` has its old value there. Take the new value at the call, `k = f(&mut k)`. A call
-in another file is not seen.
+afterwards: `k` has its old value there. Take the new value at the call, `k = f(&mut k)`, or
+`p.x = f(&mut p.x)` for a field. A read of another field or element is right. Where the call, the
+change or the read stands in a branch or a loop, it is a warning. A call in another file is not
+seen.
+
+A form of which the check cannot decide whether its value is right is not refused in this release:
+it gets the warning `value_change`, which says that release 0.11 refuses it. These are: the address
+of a list, a map, a set or `bytes` in an `i64` (a place of the type `array<i64>` reads it back), a
+number of 64 bits or new memory in the place of a text, a record, an `Option`, a tuple or an enum,
+an `Option<i64>` for an `Option<u8>` and a list for one of a narrower type, a text or a list as a
+condition, and `bytes` under a comparison or beside a number. A list of written numbers is judged
+by each number: `let a = [1, 3]; let b: [u8; 2] = a;` is right, and 300 in it is `E2001`.
 
 A float literal above the largest `f64` value (about 1.8e308), as `1e999`, is
 infinite. It gets the warning `infinite_float`.

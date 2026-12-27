@@ -38,7 +38,12 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
             for (name, span) in walk.lost {
                 let at = function.params.iter().position(|p| p.name == name);
                 let known = changed.entry(function.name.clone()).or_default();
-                known.extend(at.map(|at| (at, name.clone())));
+                let sets = |n: &Node| matches!(n, Node::Assign { name: to, .. } if *to == name);
+                known.extend(at.map(|at| calls::Lost {
+                    at,
+                    param: name.clone(),
+                    surely: nerve_walk::straight(&function.body).iter().any(sets),
+                }));
                 if walk.given.contains(&name) && !function.is_pub {
                     continue;
                 }

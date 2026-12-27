@@ -14,6 +14,7 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 use crate::ast::{EnumVariant, Literal, MatchArm, Module, Node, Pattern, Span, TypeAnn};
+use crate::diagnostics::judged;
 use crate::eval::callees::Callees;
 use crate::eval::sum_methods::{Family, prelude_variant};
 use crate::eval::type_aliases::LocalTypeAliases;
@@ -141,7 +142,38 @@ impl<'a> Variants<'a> {
             "variant `{name}` has {parts} part(s), and this value gives none; write `{name}({})`",
             values.join(", ")
         );
-        self.found.push((span, message, PARTS_CODE));
+        let (message, code) = judged(self.reads_missing_part(path), message, PARTS_CODE);
+        self.found.push((span, message, code));
+    }
+
+    /// Does the file read a part of the variant `path` that no line of it gives? A value without
+    /// its parts that a pattern reads by the variant alone is right.
+    fn reads_missing_part(&self, path: &str) -> bool {
+        let last = |path: &str| path.rsplit(['.', ':']).next().map(str::to_string);
+        let of = last(path);
+        let gives = |node: &Node| matches!(node, Node::Call { callee, .. } if last(callee) == of);
+        let reads = |node: &Node| match node {
+            Node::Match { arms, .. } => arms.iter().any(|arm| match &arm.pattern {
+                Pattern::EnumVariant { path, args } if last(path) == of => args.iter().any(|arg| {
+                    let Pattern::Ident(name) = arg else {
+                        return false;
+                    };
+                    let own =
+                        |node: &Node| matches!(node, Node::Lit(Literal::Ident(n), _) if n == name);
+                    arm.guard
+                        .iter()
+                        .chain([&arm.body])
+                        .any(|code| nerve_walk::any(code, &own))
+                }),
+                _ => false,
+            }),
+            _ => false,
+        };
+        let items = &self.module.items;
+        let predeclared = matches!(path, "Some" | "Ok" | "Err");
+        predeclared
+            || items.iter().any(|item| nerve_walk::any(item, &reads))
+                && !items.iter().any(|item| nerve_walk::any(item, &gives))
     }
 
     /// Does the bare name `callee` mean a function, a builtin or a value of the file?
