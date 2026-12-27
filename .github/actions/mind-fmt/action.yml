@@ -198,14 +198,22 @@ runs:
           rm -f -- .mind-fmt.0.tmp; : > .mind-fmt.0.tmp; r=0; wait "$a" || r=$?
           [ "$r" = 1 ] && cmp x.mind x.before && grep -qF "removed or replaced the new file" x.err || { cat x.err; fail "a replaced new file: exit $r"; }; cd ..; rm -rf two
         fi
-        # An editor saves a longer text after the last read, before the file is opened: no end of it stays.
+        # An editor saves a longer text after the last read, before the file is cut: no end of it stays.
         if command -v strace > /dev/null; then
           cases=$((cases + 1)); echo 'fn  f( ){ g( 1 ) }' > a.mind; chgrp "$other" a.mind; "$F" --stdin < a.mind > "$D/want"
           cp -p a.mind "$D/keep"; strace -qq -o "$D/trace" -e trace=openat "$F" a.mind || fail "the trace of a write"
-          n=$(grep -n 'O_TRUNC\|O_WRONLY|O_NOFOLLOW' "$D/trace" | grep '"a.mind"' | tail -1 | cut -d: -f1); [ -n "$n" ] || fail "no open of the source in the trace"
+          n=$(grep -n '"/proc/self/fd/[0-9]*", .*O_TRUNC' "$D/trace" | tail -1 | cut -d: -f1); [ -n "$n" ] || fail "no cut of the source in the trace"
+          if grep O_TRUNC "$D/trace" | grep '"a.mind"' > /dev/null; then fail "the source is cut by its name"; fi
           cat "$D/keep" > a.mind; strace -qq -o /dev/null -e trace=openat -e inject=openat:delay_enter=1500000:when="$n" "$F" a.mind 2> "$D/err" & a=$!; sleep 0.7
           printf '// a save by an editor that is much longer than the formatted text of this file is\n' > a.mind; wait "$a" || { cat "$D/err"; fail "a save before the open: status"; }
           cmp a.mind "$D/want" || { cat a.mind; fail "a save before the open: the file is a mix"; }
+          # The folder of the path becomes another one during the write: the file that was read gets the text, and the other one stays.
+          cases=$((cases + 1)); mkdir one two; echo 'fn  f( ){ g( 1 ) }' > one/a.mind; chgrp "$other" one/a.mind; "$F" --stdin < one/a.mind > "$D/want"; cp -p one/a.mind two/a.mind; ln -s one d
+          strace -qq -o "$D/trace" -e trace=openat "$F" d/a.mind || fail "the trace of a write below a link"
+          n=$(grep -n '"/proc/self/fd/[0-9]*", .*O_TRUNC' "$D/trace" | tail -1 | cut -d: -f1); [ -n "$n" ] || fail "no cut below a link in the trace"
+          cp -p two/a.mind one/a.mind; strace -qq -o /dev/null -e trace=openat -e inject=openat:delay_enter=1500000:when="$n" "$F" d/a.mind 2> "$D/err" & a=$!; sleep 0.7
+          ln -sfn two d; wait "$a" || { cat "$D/err"; fail "a changed folder: status"; }
+          cmp one/a.mind "$D/want" && [ "$(cat two/a.mind)" = 'fn  f( ){ g( 1 ) }' ] && [ -z "$(find . -name '*.fmt-keep')" ] || fail "a changed folder: the write went to another file"; rm -rf one two d
         fi
         # Files of another group are written in batches. A run that is killed at any step of a batch loses no text: each file
         # is old or new, or the complete new text is beside it. The counts show that the kills met each step.

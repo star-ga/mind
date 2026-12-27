@@ -1,0 +1,125 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The files that one batch of writes in place holds (fmt_in_place).
+//
+// batch: [0] mem  [8] entries  [16] bytes of the texts
+// entry: [0] path  [8] its length  [16] state of the file  [24] old text  [32] its length
+//        [40] new text  [48] its length  [56] name of the kept file  [64] pin  [72] result
+//        [80] name for the user  [88] its length  [96] 1 when the kept file stays
+//        [104] 1 when the new text is in the old file  [112] 1 when its folder was synced
+//        [120] result of that sync  [128] open folder  [136] name in it  [144] open old file, or
+//        its error  [152] state of the folder
+
+import front_buf;
+import front_mem;
+import fmt_replace;
+import fmt_sys;
+
+// A killed run leaves at most this many kept files.
+fn most_files() -> i64 {
+    32
+}
+
+fn most_bytes() -> i64 {
+    16777216
+}
+
+pub fn batch_new(m: i64) -> i64 {
+    let b: i64 = mem_zeroed(m, 24);
+    __mind_store_i64(b, mem_new());
+    batch_clear(b);
+    b
+}
+
+pub fn batch_clear(b: i64) -> i64 {
+    mem_reset(__mind_load_i64(b));
+    __mind_store_i64(b + 8, grow_new(__mind_load_i64(b)));
+    __mind_store_i64(b + 16, 0);
+    0
+}
+
+pub fn batch_len(b: i64) -> i64 {
+    grow_len(__mind_load_i64(b + 8))
+}
+
+pub fn batch_get(b: i64, i: i64) -> i64 {
+    grow_get(__mind_load_i64(b + 8), i)
+}
+
+pub fn batch_is_full(b: i64) -> i64 {
+    if batch_len(b) >= most_files() || __mind_load_i64(b + 16) >= most_bytes() {
+        return 1;
+    }
+    0
+}
+
+// Does the file at `path` wait in the batch, by this name or by another one?
+pub fn batch_holds(b: i64, m: i64, path: i64) -> i64 {
+    if batch_len(b) == 0 {
+        return 0;
+    }
+    let s: i64 = stat_new(m);
+    if stat_path(s, path, 1) < 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < batch_len(b) {
+        if is_same_file(s, __mind_load_i64(batch_get(b, i) + 16)) == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+fn put_copy(m: i64, e: i64, slot: i64, a: i64, len: i64) -> i64 {
+    let to: i64 = mem_alloc(m, len + 1);
+    bytes_copy(to, a, len);
+    __mind_store_i8(to + len, 0);
+    __mind_store_i64(e + slot, to);
+    __mind_store_i64(e + slot + 8, len);
+    0
+}
+
+// Add the file `path`, with the name `shown` for the user. The texts are copied.
+pub fn batch_add(b: i64, shown: i64, shown_len: i64, path: i64, path_len: i64, old: i64, old_len: i64, a: i64, len: i64) -> i64 {
+    let m: i64 = __mind_load_i64(b);
+    let e: i64 = mem_zeroed(m, 160);
+    put_copy(m, e, 0, path, path_len);
+    put_copy(m, e, 24, old, old_len);
+    put_copy(m, e, 40, a, len);
+    put_copy(m, e, 80, shown, shown_len);
+    let s: i64 = stat_new(m);
+    __mind_store_i64(e + 16, s);
+    __mind_store_i64(e + 64, 0 - 1);
+    __mind_store_i64(e + 72, stat_path(s, path, 1));
+    __mind_store_i64(e + 128, 0 - 1);
+    __mind_store_i64(e + 136, __mind_load_i64(e) + folder_len(path, path_len));
+    __mind_store_i64(e + 144, 0 - 1);
+    __mind_store_i64(e + 152, stat_new(m));
+    __mind_store_i64(b + 16, __mind_load_i64(b + 16) + old_len + len);
+    grow_push(__mind_load_i64(b + 8), e)
+}
+
+pub fn entry_result(e: i64) -> i64 {
+    __mind_load_i64(e + 72)
+}
+
+pub fn end_with(e: i64, r: i64) -> i64 {
+    __mind_store_i64(e + 72, r);
+    r
+}
+
+pub fn entry_dir(e: i64) -> i64 {
+    __mind_load_i64(e + 128)
+}
+
+pub fn entry_name(e: i64) -> i64 {
+    __mind_load_i64(e + 136)
+}
+
+pub fn entry_fd(e: i64) -> i64 {
+    __mind_load_i64(e + 144)
+}

@@ -11,131 +11,73 @@
 // old files, sync those, remove the kept files. An end between two steps leaves each file with
 // its old text or its new text, or with the complete new text beside it.
 //
-// batch: [0] mem  [8] entries  [16] bytes of the texts
-// entry: [0] path  [8] its length  [16] state of the file  [24] old text  [32] its length
-//        [40] new text  [48] its length  [56] name of the kept file  [64] pin  [72] result
-//        [80] name for the user  [88] its length  [96] 1 when the kept file stays
-//        [104] 1 when the new text is in the old file  [112] 1 when its folder was synced
-//        [120] result of that sync
+// The folder of a file and the file are opened one time, when its kept file is made. Each name is
+// read from that open folder, and the old file is written through the open file that was compared:
+// a folder of the path that changes during the run leads no write to another file.
+//
+// The entries of a batch are in fmt_batch.
 
 import front_buf;
 import front_mem;
+import fmt_batch;
 import fmt_replace;
 import fmt_stream;
 import fmt_sys;
 
-// A killed run leaves at most this many kept files.
-fn most_files() -> i64 {
-    32
-}
-
-fn most_bytes() -> i64 {
-    16777216
-}
-
-pub fn batch_new(m: i64) -> i64 {
-    let b: i64 = mem_zeroed(m, 24);
-    __mind_store_i64(b, mem_new());
-    batch_clear(b);
-    b
-}
-
-pub fn batch_clear(b: i64) -> i64 {
-    mem_reset(__mind_load_i64(b));
-    __mind_store_i64(b + 8, grow_new(__mind_load_i64(b)));
-    __mind_store_i64(b + 16, 0);
-    0
-}
-
-pub fn batch_len(b: i64) -> i64 {
-    grow_len(__mind_load_i64(b + 8))
-}
-
-pub fn batch_get(b: i64, i: i64) -> i64 {
-    grow_get(__mind_load_i64(b + 8), i)
-}
-
-pub fn batch_is_full(b: i64) -> i64 {
-    if batch_len(b) >= most_files() || __mind_load_i64(b + 16) >= most_bytes() {
-        return 1;
-    }
-    0
-}
-
-// Does the file at `path` wait in the batch, by this name or by another one?
-pub fn batch_holds(b: i64, m: i64, path: i64) -> i64 {
-    if batch_len(b) == 0 {
-        return 0;
-    }
-    let s: i64 = stat_new(m);
-    if stat_path(s, path, 1) < 0 {
-        return 0;
-    }
-    let mut i: i64 = 0;
-    while i < batch_len(b) {
-        if is_same_file(s, __mind_load_i64(batch_get(b, i) + 16)) == 1 {
-            return 1;
-        }
-        i = i + 1;
-    }
-    0
-}
-
-fn put_copy(m: i64, e: i64, slot: i64, a: i64, len: i64) -> i64 {
-    let to: i64 = mem_alloc(m, len + 1);
-    bytes_copy(to, a, len);
-    __mind_store_i8(to + len, 0);
-    __mind_store_i64(e + slot, to);
-    __mind_store_i64(e + slot + 8, len);
-    0
-}
-
-// Add the file `path`, with the name `shown` for the user. The texts are copied.
-pub fn batch_add(b: i64, shown: i64, shown_len: i64, path: i64, path_len: i64, old: i64, old_len: i64, a: i64, len: i64) -> i64 {
-    let m: i64 = __mind_load_i64(b);
-    let e: i64 = mem_zeroed(m, 128);
-    put_copy(m, e, 0, path, path_len);
-    put_copy(m, e, 24, old, old_len);
-    put_copy(m, e, 40, a, len);
-    put_copy(m, e, 80, shown, shown_len);
-    let s: i64 = stat_new(m);
-    __mind_store_i64(e + 16, s);
-    __mind_store_i64(e + 64, 0 - 1);
-    __mind_store_i64(e + 72, stat_path(s, path, 1));
-    __mind_store_i64(b + 16, __mind_load_i64(b + 16) + old_len + len);
-    grow_push(__mind_load_i64(b + 8), e)
-}
-
-pub fn entry_result(e: i64) -> i64 {
-    __mind_load_i64(e + 72)
-}
-
-fn end_with(e: i64, r: i64) -> i64 {
-    __mind_store_i64(e + 72, r);
-    r
-}
-
 // Does the file of the entry have this text? See `is_still`.
 fn holds_old(m: i64, e: i64) -> i64 {
-    is_still(m, __mind_load_i64(e), __mind_load_i64(e + 24), __mind_load_i64(e + 32), __mind_load_i64(e + 40), __mind_load_i64(e + 48))
+    is_still(m, entry_dir(e), entry_name(e), __mind_load_i64(e + 24), __mind_load_i64(e + 32), __mind_load_i64(e + 40), __mind_load_i64(e + 48))
 }
 
 fn holds_new(m: i64, e: i64) -> i64 {
-    is_still(m, __mind_load_i64(e), __mind_load_i64(e + 40), __mind_load_i64(e + 48), __mind_load_i64(e + 40), __mind_load_i64(e + 48))
+    is_still(m, entry_dir(e), entry_name(e), __mind_load_i64(e + 40), __mind_load_i64(e + 48), __mind_load_i64(e + 40), __mind_load_i64(e + 48))
+}
+
+fn close_slot(e: i64, slot: i64) -> i64 {
+    if __mind_load_i64(e + slot) >= 0 {
+        close_file(__mind_load_i64(e + slot))
+    }
+    __mind_store_i64(e + slot, 0 - 1);
+    0
+}
+
+// Open the folder of the entry and the old file in it. The file must be the one that the batch
+// took. An error of the open of the file goes to its slot: a file that is not open to this user
+// is replaced by a rename.
+fn open_entry(m: i64, e: i64) -> i64 {
+    let path: i64 = __mind_load_i64(e);
+    let dir: i64 = open_place(buf_new(m), path, entry_name(e) - path);
+    if dir < 0 {
+        return dir;
+    }
+    __mind_store_i64(e + 128, dir);
+    let r: i64 = stat_open(__mind_load_i64(e + 152), dir);
+    if r < 0 {
+        return r;
+    }
+    let fd: i64 = open_both(dir, entry_name(e));
+    if fd < 0 && fd != 0 - 13 && fd != 0 - 1 {
+        return fd;
+    }
+    __mind_store_i64(e + 144, fd);
+    let s: i64 = stat_new(m);
+    let mut same: i64 = 0;
+    if fd < 0 {
+        same = stat_in(s, dir, entry_name(e));
+    } else {
+        same = stat_open(s, fd);
+    }
+    if same == 0 && is_same_file(s, __mind_load_i64(e + 16)) == 0 {
+        return err_changed();
+    }
+    same
 }
 
 // Open the kept file `fd` a second time and cut it. ext4 sends a file that was cut to the disk
 // at its close and does not wait. A file with no such start is sent by its own sync, and then
 // each file of a batch waits for a commit of its own. With no `/proc` only the time is lost.
-fn cut_kept(m: i64, fd: i64) -> i64 {
-    let b: i64 = buf_new(m);
-    buf_push_str(b, "/proc/self/fd/");
-    buf_push_i64(b, fd);
-    open_cut(buf_to_cstr(b), 1)
-}
-
 fn fill_kept(m: i64, fd: i64, a: i64, len: i64) -> i64 {
-    let cut: i64 = cut_kept(m, fd);
+    let cut: i64 = open_cut(m, fd);
     if cut == 0 - 24 || cut == 0 - 23 {
         return cut;
     }
@@ -150,17 +92,17 @@ fn fill_kept(m: i64, fd: i64, a: i64, len: i64) -> i64 {
     r
 }
 
-// Remove the kept file, when it is still the one of this run, and give its number back.
+// Remove the kept file, when it is still the one of this run, and give all numbers back.
 fn drop_kept(m: i64, e: i64) -> i64 {
     let pin: i64 = __mind_load_i64(e + 64);
     if pin >= 0 {
         if __mind_load_i64(e + 96) == 0 {
-            remove_ours(m, __mind_load_i64(e + 56), pin)
+            remove_ours(m, entry_dir(e), __mind_load_i64(e + 56), pin)
         }
-        close_file(pin)
     }
-    __mind_store_i64(e + 64, 0 - 1);
-    0
+    close_slot(e, 64);
+    close_slot(e, 144);
+    close_slot(e, 128)
 }
 
 // Make the file that keeps the new text. Its name is taken by one run only, so a second run at
@@ -173,16 +115,23 @@ fn make_kept(m: i64, e: i64) -> i64 {
     if len - folder_len(path, len) > 245 {
         return err_long();
     }
-    let kept: i64 = kept_name(buf_new(m), path, len);
-    __mind_store_i64(e + 56, kept);
-    let fd: i64 = make_file(kept, stat_mode(__mind_load_i64(e + 16)) & 511);
+    let mut fd: i64 = open_entry(m, e);
+    if fd == 0 {
+        let name: i64 = entry_name(e);
+        let kept: i64 = kept_name(buf_new(m), name, len - folder_len(path, len));
+        __mind_store_i64(e + 56, kept);
+        fd = make_file(entry_dir(e), kept, stat_mode(__mind_load_i64(e + 16)) & 511);
+    }
     if fd == 0 - 17 {
+        fd = err_kept();
         if holds_old(m, e) == 1 {
-            return 1;
+            fd = 1;
         }
-        return err_kept();
+        drop_kept(m, e);
+        return fd;
     }
     if fd < 0 {
+        drop_kept(m, e);
         return fd;
     }
     __mind_store_i64(e + 64, fd);
@@ -194,13 +143,12 @@ fn make_kept(m: i64, e: i64) -> i64 {
 }
 
 fn same_folder(e: i64, g: i64) -> i64 {
-    let n: i64 = folder_len(__mind_load_i64(e), __mind_load_i64(e + 8));
-    bytes_eq(__mind_load_i64(e), n, __mind_load_i64(g), folder_len(__mind_load_i64(g), __mind_load_i64(g + 8)))
+    is_same_file(__mind_load_i64(e + 152), __mind_load_i64(g + 152))
 }
 
 // The entry of the new name must be on the disk before the old file changes. Each folder is
 // synced one time for the entries `from` to `i`.
-fn sync_folder_of(b: i64, m: i64, from: i64, i: i64) -> i64 {
+fn sync_folder_of(b: i64, from: i64, i: i64) -> i64 {
     let e: i64 = batch_get(b, i);
     let mut k: i64 = from;
     while k < i {
@@ -210,16 +158,16 @@ fn sync_folder_of(b: i64, m: i64, from: i64, i: i64) -> i64 {
         }
         k = k + 1;
     }
-    let r: i64 = sync_folder(m, __mind_load_i64(e), __mind_load_i64(e + 8));
+    let r: i64 = sync_place(entry_dir(e));
     __mind_store_i64(e + 112, 1);
     __mind_store_i64(e + 120, r);
     r
 }
 
-// Write the text into the file that is there, with no new file number. The file is always cut,
+// Write the text into the open file `old`, which keeps its file number. The file is always cut,
 // so no end of a text that another program saved stays.
-fn put_into(path: i64, a: i64, len: i64) -> i64 {
-    let fd: i64 = open_cut(path, 0);
+fn put_into(m: i64, old: i64, a: i64, len: i64) -> i64 {
+    let fd: i64 = open_cut(m, old);
     if fd < 0 {
         return fd;
     }
@@ -233,10 +181,10 @@ fn put_into(path: i64, a: i64, len: i64) -> i64 {
 
 // The write of the new text failed with `r`: put the old text back. When that fails too, the
 // kept file stays.
-fn put_back(e: i64, r: i64) -> i64 {
-    let path: i64 = __mind_load_i64(e);
+fn put_back(m: i64, e: i64, r: i64) -> i64 {
+    let old: i64 = entry_fd(e);
     __mind_store_i64(e + 104, 0);
-    if put_into(path, __mind_load_i64(e + 24), __mind_load_i64(e + 32)) < 0 || sync_file(path) < 0 {
+    if put_into(m, old, __mind_load_i64(e + 24), __mind_load_i64(e + 32)) < 0 || sync_open(old) < 0 {
         __mind_store_i64(e + 96, 1);
         return err_kept();
     }
@@ -248,41 +196,39 @@ fn put_back(e: i64, r: i64) -> i64 {
 // The bytes of the old file are read again directly before the write. A save by another program
 // between that read and the end of the write is lost: no call used here does both in one step.
 fn write_entry(m: i64, e: i64) -> i64 {
-    let path: i64 = __mind_load_i64(e);
-    let mut r: i64 = same_entry(m, path, __mind_load_i64(e + 16));
-    // The old file is not open to this user. A rename gives the new file the owner and group of
-    // this user, which is what `mindc fmt` always did here.
-    let mut by_name: i64 = 0;
-    if r == 0 - 13 || r == 0 - 1 {
-        by_name = 1;
-        r = 0;
-    }
-    if r == 0 {
-        r = holds_old(m, e);
-    }
+    let mut r: i64 = holds_old(m, e);
     if r != 0 {
         return r;
     }
-    if by_name == 1 {
+    if entry_fd(e) < 0 {
+        // The old file is not open to this user. A rename gives the new file the owner and group of
+        // this user, which is what `mindc fmt` always did here.
         let kept: i64 = __mind_load_i64(e + 56);
-        r = still_ours(m, kept, __mind_load_i64(e + 64));
+        r = still_ours(m, entry_dir(e), kept, __mind_load_i64(e + 64));
         if r == 0 {
-            r = rename_file(kept, path);
+            r = rename_in(entry_dir(e), kept, entry_name(e));
         }
         return r;
     }
-    r = put_into(path, __mind_load_i64(e + 40), __mind_load_i64(e + 48));
+    // A save by a rename puts another file at the name: that one stays.
+    if still_ours(m, entry_dir(e), entry_name(e), entry_fd(e)) != 0 {
+        return err_changed();
+    }
+    r = put_into(m, entry_fd(e), __mind_load_i64(e + 40), __mind_load_i64(e + 48));
+    if r - err_proc() == 0 {
+        return r;
+    }
     if r < 0 {
-        return put_back(e, r);
+        return put_back(m, e, r);
     }
     __mind_store_i64(e + 104, 1);
     0
 }
 
-fn sync_entry(e: i64) -> i64 {
-    let r: i64 = sync_file(__mind_load_i64(e));
+fn sync_entry(m: i64, e: i64) -> i64 {
+    let r: i64 = sync_open(entry_fd(e));
     if r < 0 {
-        return put_back(e, r);
+        return put_back(m, e, r);
     }
     0
 }
@@ -310,13 +256,13 @@ fn step(b: i64, m: i64, from: i64, to: i64, n: i64) -> i64 {
         } else if entry_result(e) == 0 {
             if n == 1 {
                 // The folder first: its commit takes the new files with it.
-                end_with(e, sync_folder_of(b, m, from, i))
+                end_with(e, sync_folder_of(b, from, i))
             } else if n == 2 {
                 end_with(e, sync_open(__mind_load_i64(e + 64)))
             } else if n == 3 {
                 end_with(e, write_entry(m, e))
             } else if __mind_load_i64(e + 104) == 1 {
-                end_with(e, sync_entry(e))
+                end_with(e, sync_entry(m, e))
             }
         }
         i = i + 1;

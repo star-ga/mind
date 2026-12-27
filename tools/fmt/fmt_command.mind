@@ -13,6 +13,7 @@
 import front_buf;
 import front_mem;
 import fmt_args;
+import fmt_batch;
 import fmt_core;
 import fmt_diff;
 import fmt_in_place;

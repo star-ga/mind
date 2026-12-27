@@ -140,6 +140,11 @@ to you, the rename is used, and the file gets your owner and group. A file that 
 name of the kept file, so the command says so and exits with status 1. No run removes a kept file that it did not make,
 also when it is equal to the source: move it or delete it.
 
+The folder of the file is opened one time, and each file of a write is named from that open folder. So a folder of the
+path that another program changes during the run leads no write to another file. The old file is written through the open
+file that was compared with the source, never by its name: the formatter opens it again through `/proc/self/fd`. On a
+system with no `/proc` it says so, exits with status 1 and changes nothing.
+
 ## Where an image starts
 
 On Linux `mindc` writes the image to a sealed file in memory (`memfd_create`) and starts it from there. No folder is
