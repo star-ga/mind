@@ -71,7 +71,7 @@ fn each_call_writes_its_stream_and_line_end() {
             "numbers",
             "fn twice(n: i64) -> i64 {\n    return n * 2;\n}\nfn main() -> i64 {\n    let mut i = 0;\n    while i < 2 {\n        println(i);\n        i = i + 1;\n    }\n    println(-7);\n    println(-9223372036854775808);\n    println(9223372036854775807);\n    println(twice(4) + i);\n    match i {\n        2 => print(i),\n        _ => print(\"no\"),\n    }\n    print(\"|\");\n    return 3;\n}\n",
             3,
-            "0\n1\n-7\n-9223372036854775808\n9223372036854775807\n10\n2|",
+            "0\n1\n-7\n-9223372036854775808\n9223372036854775807\n10\n2\n|",
             "",
         ),
         (

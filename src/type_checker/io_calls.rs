@@ -3,8 +3,9 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! The signature `(value) -> unit` of the four write functions of the `io` module (see
-//! `resolve::io_calls`), checked at every call: another number of values is E2007, and a
-//! result in a place that expects another type than unit is E2001.
+//! `resolve::io_calls`), checked at every call: another number of values is E2007 (`print` takes
+//! more than one, as its statement does), and a result in a place that expects another type than
+//! unit is E2001.
 //!
 //! The type inference has no type `unit`, so this walk carries what each position asks for,
 //! and which names hold the result of such a call.
@@ -152,7 +153,7 @@ impl<'a> Uses<'a> {
                 for arg in args {
                     self.node(arg, true);
                 }
-                if args.len() != 1 {
+                if args.is_empty() || args.len() > 1 && callee != "print" {
                     let got = args.len();
                     let message = format!("function `{callee}` expects 1 argument(s); got {got}");
                     self.error(message, *span, IO_ARITY_CODE);
