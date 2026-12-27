@@ -298,23 +298,31 @@ pub fn const_is_computed(toks: Vec, buf: i64, np: i64) -> i64 {
     0
 }
 
+// 1 when token `p` starts the declaration of a computed constant.
+pub fn const_computed_at(toks: Vec, buf: i64, p: i64) -> i64 {
+    if tok_kind_of(toks, p) == tk_ident() {
+        if is_const_kw(buf, tok_lo_of(toks, p), tok_hi_of(toks, p)) == 1 {
+            if tok_kind(toks, p + 1) == tk_ident() {
+                return const_is_computed(toks, buf, p + 1);
+            }
+        }
+    }
+    0
+}
+
 // 1 when a constant of the module is computed: no trace of the module is that of the
 // reference (nb_twin_refuse.mind), so the twin refuses it and the image has the hash of
-// its source.
+// its source. The twin takes no `return` inside a loop, so `p` ends this one.
 pub fn const_any_computed(toks: Vec, buf: i64) -> i64 {
     let end: i64 = tok_end(toks);
     let mut p: i64 = 0;
-    while p + 2 < end {
-        if tok_kind_of(toks, p) == tk_ident() {
-            if is_const_kw(buf, tok_lo_of(toks, p), tok_hi_of(toks, p)) == 1 {
-                if tok_kind(toks, p + 1) == tk_ident() {
-                    if const_is_computed(toks, buf, p + 1) == 1 {
-                        return 1;
-                    }
-                }
-            }
-        }
+    let mut found: i64 = 0;
+    while p < end {
+        found = const_computed_at(toks, buf, p);
         p = p + 1;
+        if found == 1 {
+            p = end;
+        }
     }
-    0
+    found
 }

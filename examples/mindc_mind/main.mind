@@ -13481,7 +13481,7 @@ pub fn selftest_mic3_module_nfn(src_addr: i64, src_len: i64, strbuf: i64, offs: 
         return es_new();
     }
     let _ar: i64 = alias_resolve_all(alias_tab, src_addr, 0);
-    if alias_count(alias_tab) < 0 || twr_module(tokens, src_addr, alias_tab) != 0 {
+    if twr_module(tokens, src_addr, alias_tab) != 0 {
         return es_new();
     }
     let _rr: i64 = alias_annotate_returns(src_addr, alias_tab, alias_frt, alias_fns, alias_n, 0);
