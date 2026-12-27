@@ -1,0 +1,29 @@
+# Copyright 2026 STARGA Inc.
+# Licensed under the Apache License, Version 2.0.
+name: std-edges
+description: "Run tests/std_edges: what the functions of std do at the edge of their ranges."
+# MLIR back end only: the native back end compiles the std of its seed. Without an argument the program runs the value
+# checks and prints how many groups passed. With the number of a stop case it prints `armed` and makes one call that must
+# end the program with the exit status 77.
+runs:
+  using: composite
+  steps:
+    - shell: bash -e {0}
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/std-edges"
+        rm -rf "$W"; cp -r tests/std_edges "$W"
+        ( cd "$W" && "$M" build --backend mlir --target cpu --emit binary --no-cache --out program ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; echo "::error::std-edges does not build"; exit 1; }
+        r=0; ( cd "$W" && timeout 60 ./program ) > "$W/out" 2> "$W/err" || r=$?
+        cat "$W/out" "$W/err"
+        [ "$r" = 0 ] || { echo "::error::std-edges: exit $r, the id of the first failed check, want 0"; exit 1; }
+        [ "$(cat "$W/out")" = "std_edges_groups_passed 1" ] || { echo "::error::std-edges: want 1 passed group"; exit 1; }
+        stops=0; n=0
+        for ((k = 1; k <= stops; k++)); do
+          r=0; ( cd "$W" && timeout 60 ./program "$k" ) > "$W/out" 2> "$W/err" || r=$?
+          [ "$r" = 77 ] && [ "$(cat "$W/out")" = armed ] || { cat "$W/out" "$W/err"; echo "::error::std-edges: stop case $k: exit $r, want 77 after the line armed"; exit 1; }
+          n=$((n + 1))
+        done
+        [ "$n" = "$stops" ] || { echo "::error::std-edges: $n stop cases ran, want $stops"; exit 1; }
+        echo "std-edges: 1 group of value checks, $n calls stop with exit status 77"

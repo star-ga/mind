@@ -80,4 +80,6 @@ runs:
     - uses: ./.github/actions/mind-loops
     # The exact arithmetic modules have their own test project.
     - uses: ./.github/actions/std-bignum
+    # What std does at the edge of its ranges, also a stop with exit status 77.
+    - uses: ./.github/actions/std-edges
     - uses: ./.github/actions/mind-fmt

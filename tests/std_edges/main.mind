@@ -1,0 +1,56 @@
+// What the functions of std do at the edge of their ranges. The program built in
+// this directory has two forms. Without an argument it runs the value checks
+// (exit 0 = all passed, else the id of the first failed check). With the number
+// of a stop case it prints `armed` and makes one call that must end the program
+// with the exit status 77; a call that returns prints `not stopped`.
+
+import std.arena;
+
+// arena_remaining is what one arena_alloc can still take: allocations are
+// rounded up to 8 bytes, so it is a multiple of 8 and at most the free bytes.
+fn check_arena() -> i64 {
+    let a: i64 = arena_new(10);
+    if arena_remaining(a) != 8 || arena_alloc(a, 9) != 0 {
+        return 1;
+    }
+    if arena_alloc(a, arena_remaining(a)) == 0 || arena_remaining(a) != 0 {
+        return 2;
+    }
+    let b: i64 = arena_new(16);
+    if arena_remaining(b) != 16 || arena_alloc(b, 1) == 0 || arena_remaining(b) != 8 {
+        return 3;
+    }
+    let c: i64 = arena_new(7);
+    if arena_remaining(c) != 0 || arena_alloc(c, 1) != 0 {
+        return 4;
+    }
+    let d: i64 = arena_new(23);
+    if arena_remaining(d) != 16 || arena_alloc(d, 16) == 0 || arena_remaining(d) != 0 {
+        return 5;
+    }
+    0
+}
+
+// The number that argv 1 spells, or 0 without an argument.
+fn case_number() -> i64 {
+    if __mind_argc() < 2 {
+        return 0;
+    }
+    let p: i64 = __mind_argv(1);
+    let mut n: i64 = 0;
+    let mut i: i64 = 0;
+    while (__mind_load_i8(p + i) & 255) != 0 {
+        n = n * 10 + (__mind_load_i8(p + i) & 255) - 48;
+        i = i + 1;
+    }
+    n
+}
+
+fn main() -> i64 {
+    let rc: i64 = check_arena();
+    // CI requires this count, so a run that skipped a group cannot pass.
+    if rc == 0 {
+        print("std_edges_groups_passed ", 1);
+    }
+    rc
+}
