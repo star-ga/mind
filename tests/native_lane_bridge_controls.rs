@@ -355,8 +355,8 @@ fn ten_refused_sources_keep_their_key_when_the_word_stands_in_a_comment() {
             "lane.source.cast",
         ),
         (
-            "fn f(a: i64, a: i64) -> i64 { return 1; }\n",
-            "lane.source.duplicate_parameter",
+            "fn main() -> i64 { extern const X: i64; return 0; }\n",
+            "lane.source.extern_const",
         ),
         (
             "#[inline]\nconst K: i64 = 7;\n",

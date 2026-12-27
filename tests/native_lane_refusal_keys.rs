@@ -108,11 +108,6 @@ const ROWS: &[Row] = &[
     ),
     row("lane.source.const_attributes", "#[inline] ", ""),
     row("lane.source.const_type", "const U = h();", "const U = 1;"),
-    row(
-        "lane.source.duplicate_parameter",
-        "fn f(a: i64, a: i64)",
-        "fn f(a: i64, b: i64)",
-    ),
     row("lane.source.enum", "enum E { A, B } ", ""),
     row("lane.source.extern_const", "extern const X: i64; ", ""),
     row(
@@ -169,6 +164,10 @@ const ROWS: &[Row] = &[
 /// ones by editing lowered IR. A key moves to `ROWS` once a program reaches it.
 const UNREACHABLE: &[(&str, &str)] = &[
     (
+        "lane.source.duplicate_parameter",
+        "the parser refuses two parameters of one name first (E2720)",
+    ),
+    (
         "lane.source.print_argument",
         "only a compiler with the nbprint1 mark reaches it, the committed seeds predate the mark and refuse lane.source.print first; profile unit test print_needs_the_print_mark_and_its_argument_contract",
     ),
@@ -210,7 +209,7 @@ const UNREACHABLE: &[(&str, &str)] = &[
     ),
     (
         "lane.ir.parameter_binding",
-        "lowering binds parameters in declared order; duplicates refuse as lane.source.duplicate_parameter",
+        "lowering binds parameters in declared order; the parser refuses duplicates (E2720)",
     ),
     (
         "lane.ir.semantic_type",
@@ -422,7 +421,8 @@ fn every_lane_key_has_a_fixture_row_or_an_unreachable_entry() {
     }
     for entry in std::fs::read_dir(fixture_dir()).unwrap() {
         let path = entry.unwrap().path();
-        if !fixtures.contains(&path) {
+        let kept = UNREACHABLE.iter().any(|(key, _)| path == fixture_path(key));
+        if !kept && !fixtures.contains(&path) {
             errors.push(format!("{} belongs to no row", path.display()));
         }
     }
