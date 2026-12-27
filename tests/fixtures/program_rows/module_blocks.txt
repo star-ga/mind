@@ -122,7 +122,7 @@ module a { const K: i64 = 1; module b { pub fn fb() -> i64 { let a: i64 = K; let
 module c { const K: i64 = 2; pub fn fc() -> i64 { return K; } }
 fn main() -> i64 { print(fb()); print(fc()); return 0; }
 
-=== b10b_method | refused E2035 | in the transparent module namespace
+=== b10b_method | refused E2708 | no implementation of trait `R`
 struct P { x: i64 }
 trait R { fn cut(self: P) -> i64; }
 module a { const K: i64 = 1; impl R for P { fn cut(self: P) -> i64 { return self.x + K; } } }

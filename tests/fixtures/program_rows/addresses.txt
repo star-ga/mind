@@ -70,15 +70,15 @@ fn main() -> i64 { let l: array<i64> = [0]; print(string_push_i64("", "ab")); re
 struct S { a: i64 }
 fn main() -> i64 { let v: String = "ab"; let s: S = S { a: v }; print(s.a); return 0; }
 
-=== ad_bytes | refused E2001 | this is a value of type `bytes`
+=== ad_bytes | warned value_change | this is a value of type `bytes`
 fn f(v: bytes) -> i64 { return v; }
 fn main() -> i64 { print(f(b"ab")); return 0; }
 
-=== ad_bytes_fixed | refused E2001 | this is a value of type `bytes`
+=== ad_bytes_fixed | warned value_change | this is a value of type `bytes`
 fn f(v: bytes[4]) -> i64 { let q: i64 = v; return q; }
 fn main() -> i64 { let p = bytes[4].zero(); print(f(p)); return 0; }
 
-=== ad_bytes_plus | refused E2005 | does not take a value of type `bytes`
+=== ad_bytes_plus | warned value_change | does not take `bytes`
 fn f(v: bytes) -> i64 { return v + 1; }
 fn main() -> i64 { print(f(b"ab")); return 0; }
 

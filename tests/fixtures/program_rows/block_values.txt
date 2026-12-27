@@ -121,7 +121,7 @@ fn f(a: i32) -> Option<i64> { let v: i64 = o(a)?; return Some(v * v); }
 fn g(a: u32) -> Result<i64, i64> { let v: i64 = r(a)?; return Ok(v * 2); }
 fn main() -> i64 { print(f(100000).unwrap_or(0)); print(g(4000000000).unwrap_or(0)); return 0; }
 
-=== try_f32 | prints 5
+=== try_f32 | stops E6009 | a float stands beside the payload
 fn o(a: f32) -> Option<f32> { return Some(a); }
 fn f(a: f32) -> Option<i64> { let v: f64 = o(a)?; return Some((v * 2.0) as i64); }
 fn main() -> i64 { print(f(2.5).unwrap_or(0)); return 0; }

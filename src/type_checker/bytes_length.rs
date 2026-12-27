@@ -155,7 +155,10 @@ impl Walk<'_> {
 
     fn fit(&mut self, span: Span, want: Option<&TypeAnn>, got: &Type) {
         if is_buffer(got) && want.is_some_and(|want| scalar_class_of_ann(want).is_some()) {
-            return self.no_buffer(span, TYPE_ERR_CODE, "expected a number, and this is", got);
+            // 64 bits hold the address, and a function of std reads the buffer there.
+            let word = want.is_some_and(numbers::is_word);
+            let what = "expected a number, and this is";
+            return self.no_buffer(span, TYPE_ERR_CODE, what, got, word);
         }
         let Some((m, n)) = want.zip(got.as_ref()).and_then(|(w, g)| clash(w, g)) else {
             return;
@@ -320,7 +323,8 @@ impl Walk<'_> {
                 receiver, index, ..
             } => {
                 let on = self.visit(receiver, env, None);
-                self.visit(index, env, Some(&TypeAnn::ScalarI64));
+                // No address is an index.
+                self.visit(index, env, Some(&TypeAnn::ScalarI32));
                 return on.as_ref().and_then(element).cloned();
             }
             Node::IndexAssign {

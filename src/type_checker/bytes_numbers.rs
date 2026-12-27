@@ -19,15 +19,29 @@ pub(super) fn is_buffer(ty: &Type) -> bool {
     matches!(ty, Some(TypeAnn::Named(name)) if name == "bytes" || name.starts_with("bytes["))
 }
 
+/// An address has 64 bits.
+pub(super) fn is_word(ty: &TypeAnn) -> bool {
+    *ty == TypeAnn::ScalarI64
+        || matches!(ty, TypeAnn::Named(n) if matches!(n.as_str(), "u64" | "isize" | "usize"))
+}
+
 impl Walk<'_> {
     /// Refuse a value of the type `of` at `span` when it is a buffer, which `what` names. A file
     /// that loads from addresses itself means the address of the buffer: it gets a warning.
-    pub(super) fn no_buffer(&mut self, span: Span, code: &'static str, what: &str, of: &Type) {
+    /// So does a place that holds the address, where `warns` is `true`.
+    pub(super) fn no_buffer(
+        &mut self,
+        span: Span,
+        code: &'static str,
+        what: &str,
+        of: &Type,
+        warns: bool,
+    ) {
         if !is_buffer(of) {
             return;
         }
         let message = format!("{what} {BUFFER}");
-        if !loads_memory(self.module) {
+        if !warns && !loads_memory(self.module) {
             return self.refuse(span, code, message);
         }
         let mut warning = diag_from_span(self.src, self.file, message, span, VALUE_CHANGE_CODE);
@@ -41,11 +55,8 @@ impl Walk<'_> {
             Node::As { expr, ty, span } => {
                 let of = self.visit(expr, env, None);
                 let ty = self.aliases.resolve(ty);
-                // An address has 64 bits.
-                let wide =
-                    matches!(&ty, TypeAnn::Named(n) if matches!(n.as_str(), "u64" | "isize"));
-                if !wide && ty != TypeAnn::ScalarI64 && scalar_class_of_ann(&ty).is_some() {
-                    self.no_buffer(*span, "E2016", "this cast does not take", &of);
+                if !is_word(&ty) && scalar_class_of_ann(&ty).is_some() {
+                    self.no_buffer(*span, "E2016", "this cast does not take", &of, false);
                 }
                 Some(ty)
             }
@@ -63,15 +74,10 @@ impl Walk<'_> {
                 self.visit(right, env, None);
                 None
             }
-            // Two buffers are compared by their addresses, a warning of `slice_abi::stored`.
+            // `slice_abi::stored` judges an operator between two values: the sum with a number can
+            // be an address again, and a comparison is one of the addresses.
             #[cfg(feature = "std-surface")]
-            Node::Binary {
-                op, left, right, ..
-            } if matches!(
-                op,
-                BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge
-            ) =>
-            {
+            Node::Binary { left, right, .. } | Node::Bitwise { left, right, .. } => {
                 self.visit(left, env, None);
                 self.visit(right, env, None);
                 None
@@ -79,7 +85,13 @@ impl Walk<'_> {
             _ => {
                 nerve_walk::for_each_child(node, &mut |child| {
                     let of = self.visit(child, env, None);
-                    self.no_buffer(child.span(), "E2005", "this operator does not take", &of);
+                    self.no_buffer(
+                        child.span(),
+                        "E2005",
+                        "this operator does not take",
+                        &of,
+                        false,
+                    );
                 });
                 None
             }

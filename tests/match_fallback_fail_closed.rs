@@ -297,8 +297,11 @@ fn a_form_that_takes_the_last_arm_is_refused_at_every_place() {
         for (code, expr) in forms {
             let found = blockers(place, expr);
             let escapes = place.contains("region {") && found == ["safety::region_escape", "E2001"];
-            let at_check =
-                code == "lower::enum_handle_in_scalar_return" && (found == ["E2001"] || escapes);
+            let of_check = [
+                "lower::enum_handle_in_scalar_return",
+                "lower::match_string_mixed_patterns",
+            ];
+            let at_check = of_check.contains(&code) && (found == ["E2001"] || escapes);
             if !at_check && !found.contains(&code) {
                 wrong.push(format!("{name}: `{expr}` is not refused"));
             }

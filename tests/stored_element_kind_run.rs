@@ -22,6 +22,11 @@ const KIND: &str = "in this collection, and this is";
 
 /// `(name, program)`: each one is refused.
 const REFUSED: &[(&str, &str)] = &[
+    // Two equal tuples are two addresses, so the set finds neither.
+    (
+        "set_of_tuples",
+        r#"fn score() -> i64 { let mut s: set<(i64, i64)> = {(1, 2)}; return 1; }"#,
+    ),
     // Nothing but the store itself asks for the check of these three.
     (
         "push_into_an_empty_list",
@@ -260,11 +265,6 @@ const RIGHT: &[(&str, &str, i64)] = &[
 
 /// As [`RIGHT`], for the sets and maps that `mindc test` does not run.
 const BUILT: &[(&str, &str, i64)] = &[
-    (
-        "set_of_tuples",
-        r#"fn score() -> i64 { let mut s: set<(i64, i64)> = {(1, 2)}; return 1; }"#,
-        1,
-    ),
     (
         "map_record",
         r#"struct P { x: i64 } fn score() -> i64 { let mut m: map<i64, P> = {}; m.insert(1, P { x: 9 }); let p: P = m.get(1); return p.x; }"#,

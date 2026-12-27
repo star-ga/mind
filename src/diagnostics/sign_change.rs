@@ -92,8 +92,8 @@ pub(crate) fn severity_of(code: &str) -> Severity {
 }
 
 /// Drop each warning that stands at the place of an error, or of an earlier warning. Then drop
-/// the report "expected a number" (E2001) on an expression that E2036 refuses already: that one
-/// names the element and its type.
+/// the report of a value that is no number (E2001) in an expression that E2036 refuses already:
+/// that one names the element and its type.
 #[cfg(feature = "std-surface")]
 pub(crate) fn settle(found: &mut Vec<Diagnostic>) {
     let whole = |d: &Diagnostic| d.span.as_ref().map(|at| (at.line, at.column, at.length));
@@ -109,10 +109,16 @@ pub(crate) fn settle(found: &mut Vec<Diagnostic>) {
     });
     let elements = found.iter().filter(|d| d.code == "E2036");
     let elements: BTreeSet<_> = elements.filter_map(whole).collect();
+    let within = |at: &(usize, usize, usize)| {
+        let holds =
+            |e: &(usize, usize, usize)| e.0 == at.0 && e.1 <= at.1 && at.1 + at.2 <= e.1 + e.2;
+        elements.iter().any(holds)
+    };
+    let of_value = |text: &str| {
+        text.starts_with("expected a number") || text.contains(" gets the address of ")
+    };
     found.retain(|d| {
-        d.code != "E2001"
-            || !d.message.starts_with("expected a number")
-            || whole(d).is_none_or(|at| !elements.contains(&at))
+        d.code != "E2001" || !of_value(&d.message) || whole(d).is_none_or(|at| !within(&at))
     });
     // A tuple of one where its element is meant is named at its own place; the rule about
     // numbers says it a second time about the value around it.
