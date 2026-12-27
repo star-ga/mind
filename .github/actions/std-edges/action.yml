@@ -26,4 +26,10 @@ runs:
           n=$((n + 1))
         done
         [ "$n" = "$stops" ] || { echo "::error::std-edges: $n stop cases ran, want $stops"; exit 1; }
-        echo "std-edges: 4 groups of value checks, $n calls stop with exit status 77"
+        # The native program of std.ring. MINDC_STD_DIR gives it the std of this tree, not the one of the native seed.
+        N="$RUNNER_TEMP/std-edges-native"; S="$PWD/std"
+        rm -rf "$N"; cp -r tests/std_edges_native "$N"
+        ( cd "$N" && MINDC_STD_DIR="$S" "$M" build --backend native --target cpu --emit binary --no-cache --out program ) > "$N/build.log" 2>&1 || { cat "$N/build.log"; echo "::error::std-edges-native does not build"; exit 1; }
+        r=0; ( cd "$N" && timeout 60 ./program ) > "$N/out" 2> "$N/err" || r=$?
+        [ "$r" = 0 ] && [ "$(cat "$N/out")" = "ring_native_checks_passed 6" ] || { cat "$N/out" "$N/err"; echo "::error::std-edges-native: exit $r, want 0 and 6 passed checks"; exit 1; }
+        echo "std-edges: 4 groups of value checks, $n calls stop with exit status 77, 6 native checks of std.ring"

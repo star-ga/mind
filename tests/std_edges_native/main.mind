@@ -1,0 +1,32 @@
+// std.ring in a program of the native back end: a full ring takes no byte and
+// reads none, also from the address 0. Exit 0 = all passed, else the number of
+// the first failed check. A read of the source before the question for room ends
+// this program with a signal; the MLIR back end would drop that unused read.
+
+import std.ring;
+
+fn main() -> i64 {
+    let r: i64 = ring_new(3);
+    let src: i64 = __mind_alloc(8);
+    __mind_store_i64(src, 84148994);
+    if ring_write(r, src, 4) != 3 {
+        return 1;
+    }
+    if ring_write(r, 0, 4) != 0 {
+        return 2;
+    }
+    if ring_len(r) != 3 {
+        return 3;
+    }
+    if ring_pop(r) != 2 {
+        return 4;
+    }
+    if ring_write(r, src + 3, 2) != 1 {
+        return 5;
+    }
+    if ring_pop(r) != 3 || ring_pop(r) != 4 || ring_pop(r) != 5 {
+        return 6;
+    }
+    print("ring_native_checks_passed 6");
+    0
+}
