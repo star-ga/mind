@@ -68,3 +68,15 @@ fn the_index_answers_as_the_walk_did() {
     same(&kept);
     assert!(table.exported_fn_candidate_refs("twice").is_empty());
 }
+
+// Mutants: `read_only_params` is never compared; it is compared when one side has none.
+#[test]
+fn two_files_differ_by_the_strings_that_they_hand_on_and_std_does_not() {
+    let with = |read_only_params| ExportedFn {
+        read_only_params,
+        ..function("same", &[])
+    };
+    let (reads, hands_on, of_std) = (with(vec![true]), with(vec![false]), with(Vec::new()));
+    assert_ne!(reads, hands_on);
+    assert!(reads == of_std && of_std == hands_on);
+}

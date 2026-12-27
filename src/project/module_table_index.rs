@@ -58,14 +58,17 @@ impl super::ModuleTable {
     }
 }
 
-/// Two modules give one function when their declarations are the same. What a body does with a
-/// string is no part of that: a call would lose its function for the text of another one.
+/// Two modules give one function when their declarations are the same and, between two files,
+/// their bodies hand on the same strings. A std module has no answer for that (the loader reads no
+/// body of it): a call would lose its function for the text of another one.
 impl PartialEq for ExportedFn {
     fn eq(&self, other: &Self) -> bool {
+        let (one, two) = (&self.read_only_params, &other.read_only_params);
         self.name == other.name
             && self.type_params == other.type_params
             && self.param_types == other.param_types
             && self.ret_type == other.ret_type
+            && (one.is_empty() || two.is_empty() || one == two)
     }
 }
 
