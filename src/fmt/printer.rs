@@ -26,7 +26,7 @@ use crate::ast::{Module, Node};
 use crate::parser::directives::{active_set, directive_of};
 use crate::parser::{TriviaKind, TriviaStream, is_part};
 use crate::project::MindcraftFormatConfig;
-use crate::type_checker::nerve_walk::any;
+use crate::type_checker::nerve_walk::{any, walk};
 
 mod exprs;
 mod items;
@@ -94,6 +94,8 @@ struct Printer<'a> {
     cfg: &'a MindcraftFormatConfig,
     indent: usize,
     module: &'a Module,
+    /// The names of the enums of the file, at any depth.
+    enums: HashSet<&'a str>,
     /// An `import` stands somewhere in the file, so a name can be an enum of another file.
     has_import: bool,
     /// The source as written.
@@ -159,11 +161,20 @@ pub(super) fn print_module(parsed: &Parsed, cfg: &MindcraftFormatConfig, src: &s
     let (module, trivia, code) = parsed;
     let lines = LineIndex::build(src);
     let is_import = |node: &Node| matches!(node, Node::Import { .. });
+    let mut enums = HashSet::new();
+    for item in &module.items {
+        walk(item, &mut |node| {
+            if let Node::EnumDef { name, .. } = node {
+                enums.insert(name.as_str());
+            }
+        });
+    }
     let mut p = Printer {
         out: String::with_capacity(src.len() + src.len() / 8),
         cfg,
         indent: 0,
         module,
+        enums,
         has_import: module.items.iter().any(|item| any(item, &is_import)),
         src,
         code,

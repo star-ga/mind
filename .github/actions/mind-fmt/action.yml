@@ -135,6 +135,9 @@ runs:
         [ "$(grep -c '^@@' "$D/$cases/mind.out")" = 1 ] || fail "a diff above its bound has more than one hunk"
         both "a diff of one line in many" '{ seq 20000 | sed "s/.*/let a = 1/"; echo "let b=2"; seq 20000 | sed "s/.*/let a = 1/"; } > a.mind' --diff .
         [ "$(wc -l < "$D/$cases/mind.out")" = 12 ] || fail "a diff of one line in many has another size"
+        # An enum counts at any depth of the file.
+        both "an enum in a function" 'printf "fn f() {\n enum E { A, B }\n let  x = E .c;\n}\n" > a.mind' a.mind
+        grep -qF 'E .c' "$D/$cases/mind/t/a.mind" || fail "an enum in a function: the file is not formatted"
         alone() { # name, words of the message: the MIND formatter in ., with its own answer and the source as it was
           name="$1"; words="$2"; shift 2; cases=$((cases + 1)); cp -p a.mind "$D/before"; r=0
           "$@" > "$D/out" 2> "$D/err" || r=$?

@@ -7,7 +7,7 @@
 // pr: [0] parser state  [8] text without comments  [16] length  [24] source as written
 //     [32] output  [40] token reader  [48] one-line text  [56] column of the indent
 //     [64] width of one indent  [72] first line whose comments are not written yet
-//     [80] first comment that is not written yet  [88] items of the module
+//     [80] first comment that is not written yet
 //     [96] line of the last offset  [104] the `// mind:` lines that the compiler reads in the
 //     source  [112] 1 while the output has only comments with no empty line  [120] 1 when the
 //     source has an import, -1 when that is not known yet  [128] 1 when the next node is a
@@ -32,8 +32,8 @@ pub fn pr_new(m: i64) -> i64 {
     p
 }
 
-// Begin the text of the module `items` of the parser `st` in the buffer `out`.
-pub fn pr_open(p: i64, st: i64, items: i64, out: i64, width: i64) -> i64 {
+// Begin the text of the module of the parser `st` in the buffer `out`.
+pub fn pr_open(p: i64, st: i64, out: i64, width: i64) -> i64 {
     __mind_store_i64(p, st);
     __mind_store_i64(p + 8, st_text(st));
     __mind_store_i64(p + 16, st_len(st));
@@ -43,7 +43,6 @@ pub fn pr_open(p: i64, st: i64, items: i64, out: i64, width: i64) -> i64 {
     __mind_store_i64(p + 64, width);
     __mind_store_i64(p + 72, 0);
     __mind_store_i64(p + 80, 0);
-    __mind_store_i64(p + 88, items);
     __mind_store_i64(p + 96, 0);
     __mind_store_i64(p + 104, active_set(st_src(st), st_len(st)));
     __mind_store_i64(p + 112, 1);
@@ -66,9 +65,6 @@ pub fn pr_out(p: i64) -> i64 {
 }
 pub fn pr_reader(p: i64) -> i64 {
     __mind_load_i64(p + 40)
-}
-pub fn pr_items(p: i64) -> i64 {
-    __mind_load_i64(p + 88)
 }
 
 pub fn pr_put(p: i64, s: String) -> i64 {
@@ -310,21 +306,9 @@ pub fn has_separator(p: i64, id: i64) -> i64 {
     0
 }
 
-fn is_enum_name(p: i64, from: i64, to: i64) -> i64 {
-    let st: i64 = pr_st(p);
-    let l: i64 = pr_items(p);
-    let mut i: i64 = 0;
-    while i < ivec_len(l) {
-        let item: i64 = ivec_get(l, i);
-        if node_is(st, item, nk_enum_def()) == 1 {
-            let name: i64 = node_a(st, item);
-            if bytes_eq(stab_addr(st_stab(st), name), stab_len(st_stab(st), name), pr_text(p) + from, to - from) == 1 {
-                return 1;
-            }
-        }
-        i = i + 1;
-    }
-    0
+// Does the file declare an enum with the name of the node `id`, at any depth? The parser marked it.
+fn is_enum_name(st: i64, id: i64) -> i64 {
+    (stab_marks(st_stab(st), node_a(st, id)) >> 2) & 1
 }
 
 // Can the source name an enum of another file? Only a file with an import can.
@@ -389,5 +373,5 @@ pub fn is_split_path(p: i64, id: i64) -> i64 {
     if bytes_eq(text + from, to - from, whole.addr, whole.len) == 1 || is_path(text, from, to) == 1 {
         return 1;
     }
-    is_enum_name(p, from, to) | has_import(p)
+    is_enum_name(st, id) | has_import(p)
 }
