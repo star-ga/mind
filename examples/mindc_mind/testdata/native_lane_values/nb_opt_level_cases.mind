@@ -53,9 +53,19 @@ fn opt_line_cases(b: i64) -> i64 {
         return c2;
     }
     __mind_store_i8(b + 26, 13);
+    __mind_store_i8(b + 27, 10);
     let c3: i64 = opt_case(b, 0, 40, 8, 3);
     if c3 != 0 {
         return c3;
+    }
+    __mind_store_i8(b + 27, 120);
+    let c13: i64 = opt_case(b, 0, 40, 0, 13);
+    if c13 != 0 {
+        return c13;
+    }
+    let c14: i64 = opt_case(b, 0, 27, 8, 14);
+    if c14 != 0 {
+        return c14;
     }
     __mind_store_i8(b + 26, 120);
     let c4: i64 = opt_case(b, 0, 40, 0, 4);

@@ -17,10 +17,10 @@ const ALLOC_BUMP: &str = "// mind: native_alloc = bump";
 const ALLOC_RET0: &str = "// mind: native_alloc = ret0";
 
 /// The directives that the comment `text` spells, as a set: 1 = full, 2 = bump, 4 = ret0.
-/// One carriage return is a part of the line end, and the reader of `full` stops at the first one.
+/// One carriage return is a part of the line end.
 pub(crate) fn directive_of(text: &str) -> u8 {
     match text.strip_suffix('\r').unwrap_or(text) {
-        text if text.split('\r').next() == Some(OPT_FULL) => 1,
+        OPT_FULL => 1,
         ALLOC_BUMP => 2,
         ALLOC_RET0 => 4,
         _ => 0,
@@ -117,7 +117,6 @@ mod tests {
             "// mind: native_alloc = bump",
             "// mind: native_alloc = ret0\nlet a = 1",
             "// mind: native_opt = full\r\nlet a = 1",
-            "// mind: native_opt = full\r x \nlet a = 1",
             "// text\n//\n// mind: native_alloc = bump\r\n",
         ] {
             assert_eq!(reasons(source), [None], "{source:?}");
@@ -147,6 +146,7 @@ mod tests {
             ("// mind: native_opt = full\t\r\n", "blanks stand behind"),
             ("// mind: native_alloc = bumb\n", "unknown"),
             ("// mind: native_alloc = bump\r x\n", "unknown"),
+            ("// mind: native_opt = full\r x\n", "unknown"),
             ("//mind: native_alloc = bump\n", "unknown"),
             ("//  mind:native_opt=full\n", "unknown"),
             ("// a\n// mind: native_opt = full\n", "first line"),

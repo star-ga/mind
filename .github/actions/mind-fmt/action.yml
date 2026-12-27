@@ -21,7 +21,7 @@ runs:
         rm -rf "$W"; mkdir -p "$W"; cp -r tools/front tools/fmt tools/fmt_check tools/fmt_tool "$W/"
         fail() { echo "::error::mind-fmt: $1"; exit 1; }
         # The formatter repeats the rule by which the compiler reads a line `// mind:` (tools/fmt/fmt_directive.mind).
-        N=examples/mindc_mind; RULE=3c323722237ab7b60f3b839ed5ca0d8a04faf956c7f7b4edaaa99008526fc70b
+        N=examples/mindc_mind; RULE=b585f18294581257657678142f7152ef964fbc0564cbcf1e9df953da6cf25325
         rule=$( { sed -n '/^pub fn nbo_directive_full/,/^}/p' "$N/nb_opt_level.mind"; sed -n '/^pub fn nbas_dir_eq/,/^pub fn nbas_is_free/p' "$N/nb_alloc_select.mind"; } | sha256sum | cut -c1-64)
         [ "$rule" = "$RULE" ] || fail "the compiler reads the // mind: lines by another rule: change fmt_directive.mind, then RULE to $rule"
         [ "$(grep -l 4207609350952333103 "$N"/*.mind | wc -l)" = 2 ] || fail "a third part of the compiler reads // mind: lines: add its rule to fmt_directive.mind"

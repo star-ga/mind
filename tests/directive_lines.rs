@@ -50,9 +50,6 @@ const FORMS: &[Form] = &[
     ("@\r\n", BUMP, None),
     ("@\r\n", RET0, None),
     ("@\r\n", FULL, None),
-    // The reader of this line stops at the first carriage return, the reader of the other two does not.
-    ("@\r x\n", FULL, None),
-    ("@\r x\n", BUMP, Some(("1:1", "its text is unknown"))),
     ("// text\n//\n@\n", BUMP, None),
     ("// text\n@\n// text\n", RET0, None),
     ("\n@\n", BUMP, Some(("2:1", "an empty line ends"))),
