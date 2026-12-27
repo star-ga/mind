@@ -199,15 +199,21 @@ impl crate::ir::IRModule {
     /// The functions that hold a parameter or a result value and no type record. The last
     /// value of a function with no written result is a result value too: the bytes are equal.
     /// The record of a function `f` is the declaration `fn f` directly after its
-    /// `FnDef`: no source name holds a space. A function without the record keeps
+    /// `FnDef`, with one type for each parameter: no source name holds a space. The check
+    /// does not compare the types with the body. A function without the record keeps
     /// the types of its signature out of the bytes, so a reader must not state them.
     pub fn signatures_without_types(&self) -> usize {
-        fn typed(name: &str, next: Option<&crate::ir::Instr>) -> bool {
+        fn typed(name: &str, params: usize, next: Option<&crate::ir::Instr>) -> bool {
             #[cfg(feature = "std-surface")]
-            if let Some(crate::ir::Instr::ExternFnDecl { name: decl, .. }) = next {
-                return decl.strip_prefix("fn ") == Some(name);
+            if let Some(crate::ir::Instr::ExternFnDecl {
+                name: decl,
+                param_types,
+                ..
+            }) = next
+            {
+                return decl.strip_prefix("fn ") == Some(name) && param_types.len() == params;
             }
-            let _ = (name, next);
+            let _ = (name, params, next);
             false
         }
         fn count(instrs: &[crate::ir::Instr]) -> usize {
@@ -219,7 +225,7 @@ impl crate::ir::IRModule {
                     ..
                 } => {
                     let has_type = !params.is_empty() || ret_id.is_some();
-                    usize::from(has_type && !typed(name, instrs.get(i + 1)))
+                    usize::from(has_type && !typed(name, params.len(), instrs.get(i + 1)))
                 }
                 _ => 0,
             };

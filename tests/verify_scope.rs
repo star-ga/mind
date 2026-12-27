@@ -694,6 +694,14 @@ fn verify_says_which_signatures_have_no_types_in_the_file() {
         m
     };
     checked_types(&dir, "types_one", &with(&[("double", "fn double")]), 1);
+    // A record with no type for the parameter does not hold the types of the signature.
+    let mut short = with(&[("double", "fn double")]);
+    for instr in &mut short.instrs {
+        if let Instr::ExternFnDecl { param_types, .. } = instr {
+            param_types.clear();
+        }
+    }
+    checked_types(&dir, "types_short", &short, 2);
     checked_types(&dir, "types_other", &with(&[("double", "fn f")]), 2);
     checked_types(
         &dir,
