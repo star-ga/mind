@@ -454,7 +454,7 @@ fn returned_record_array_resolver_controls_refuse_without_artifacts() {
         ),
         (
             "bag-record-array",
-            "struct Item { value: i64 }\nstruct Bag { items: [Item; 1] }\nfn main(b: Bag) -> i64 { return b.items[0].value; }\n",
+            "struct Item { value: i64 }\nstruct Bag { items: [Item; 1] }\nfn first(b: Bag) -> i64 { return b.items[0].value; }\n",
             "E6009",
         ),
     ];
@@ -548,7 +548,7 @@ fn fixed_array_capability_gate_is_operation_scoped_and_project_aware() {
     let opaque_rhs_so = root.join("opaque_rhs.so");
     std::fs::write(
         &opaque_rhs,
-        "struct S { xs: [u8; 1] }\nfn main(s: S) -> i64 { s.xs[0] = \"x\"; return s.xs[0] }\n",
+        "struct S { xs: [u8; 1] }\nfn put(s: S) -> i64 { s.xs[0] = \"x\"; return s.xs[0] }\n",
     )
     .expect("write opaque narrow assignment control");
     let out = run(
@@ -576,7 +576,7 @@ fn fixed_array_capability_gate_is_operation_scoped_and_project_aware() {
     let mutation_so = root.join("mutation.so");
     std::fs::write(
         &mutation,
-        "struct S { xs: [u64; 2] }\nfn main(s: S) -> i64 { s.xs[1] = 3; return 0 }\n",
+        "struct S { xs: [u64; 2] }\nfn put(s: S) -> i64 { s.xs[1] = 3; return 0 }\n",
     )
     .expect("write mutation control");
     let out = run(
@@ -605,7 +605,7 @@ fn fixed_array_capability_gate_is_operation_scoped_and_project_aware() {
     let loop_mutation = root.join("loop_mutation.mind");
     std::fs::write(
         &loop_mutation,
-        "struct S { xs: [u64; 2] }\nfn main(s: S) -> i64 { for i in 0..1 { s.xs[i] = 3 } return 0 }\n",
+        "struct S { xs: [u64; 2] }\nfn put(s: S) -> i64 { for i in 0..1 { s.xs[i] = 3 } return 0 }\n",
     )
     .expect("write loop mutation control");
     for (flag, output) in [
@@ -636,7 +636,7 @@ fn fixed_array_capability_gate_is_operation_scoped_and_project_aware() {
     let array_read = root.join("array_read.mind");
     std::fs::write(
         &array_read,
-        "struct S { xs: [u64; 2] }\nfn main(s: S) -> i64 { let values = [s.xs[1]]; return 0 }\n",
+        "struct S { xs: [u64; 2] }\nfn put(s: S) -> i64 { let values = [s.xs[1]]; return 0 }\n",
     )
     .expect("write array read control");
     for (flag, output) in [
