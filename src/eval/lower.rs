@@ -83,6 +83,7 @@ mod lower_import_consts;
 #[cfg(feature = "std-surface")]
 #[path = "map_calls.rs"]
 mod map_calls;
+#[cfg(feature = "std-surface")]
 #[path = "map_methods.rs"]
 pub(crate) mod map_methods;
 #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]

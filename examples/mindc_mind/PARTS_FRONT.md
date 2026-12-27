@@ -187,7 +187,7 @@ writes that leave a region, and the writes and exits that leave an expression.
 - `nb_fn_order.mind`: The order of the functions of an image, `main` first. Moved out of
   `main.mind` unchanged.
 - `nb_list_text.mind`: The functions of a growing list `array<T>` as MIND text, in words. The words
-  come from the text lines: `testdata/native_list_rows/text_words.py`.
+  come from the text lines: `_native_rows.py --write-list-text`.
 - `nb_list_tok.mind`: A program with a type `array<T>`: the source with that text in front of the
   program, one token for each list type, and the long form of `for x in list`.
 - `nb_list_type.mind`, `nb_list_walk.mind`, `nb_list_pass.mind`: The list pass. `parse` calls it once: it

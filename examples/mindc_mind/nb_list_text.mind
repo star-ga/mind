@@ -13,8 +13,8 @@
 // 0..length ends the program with the exit status 77. `pop` of an empty list gives 0.
 //
 // The words below are the text in the lines that start with `//|`, 8 bytes in each,
-// the first byte lowest. testdata/native_list_rows/text_words.py writes the words from the
-// lines, and --check compares the two. The last line of the text is no function: a
+// the first byte lowest. `_native_rows.py --write-list-text` writes the words from the
+// lines, and its row test compares the two. The last line of the text is no function: a
 // `for x in list` takes its tokens from there (nb_list_tok.mind).
 // PART RULE: intrinsics and other parts only.
 //

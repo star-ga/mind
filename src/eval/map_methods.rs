@@ -118,7 +118,6 @@ pub(crate) fn takes_map(params: &[TypeAnn]) -> bool {
 }
 
 /// Does `receiver.name(..)` with `given` arguments on a `kind` mean a function of the program?
-#[cfg(feature = "std-surface")]
 pub(in crate::eval) fn is_own(kind: &str, name: &str, given: usize) -> bool {
     use crate::eval::callees::{program_has, signature_of};
 
