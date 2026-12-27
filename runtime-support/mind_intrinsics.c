@@ -118,6 +118,15 @@
 #  define MIND_EXPORT_WEAK __attribute__((weak))
 #endif
 
+// MIND_EXPORT_LINK: a function that only the code of the same program calls. It
+// links as before, and a library does not list it. The names that a library
+// does list are in docs/compiler/NATIVE_C_ABI_CONTRACT.md.
+#if defined(_WIN32) || defined(_WIN64)
+#  define MIND_EXPORT_LINK
+#else
+#  define MIND_EXPORT_LINK __attribute__((visibility("hidden")))
+#endif
+
 // MIND_TLS: one copy of a static for each thread.
 #if defined(_MSC_VER) && !defined(__clang__)
 #  define MIND_TLS __declspec(thread)
@@ -1748,6 +1757,10 @@ static MIND_TLS int             mind_region_depth = 0;
 #include <stdint.h>
 
 typedef void *(*mind_mt_worker_fn)(void *);
+
+/* The stop of a kernel that got no memory for its scratch panels. */
+MIND_EXPORT_LINK
+void __mind_blas_scratch_trap(void) { __mind_alloc_trap(); }
 
 #if defined(_WIN32) || defined(_WIN64)
 /* Windows (MSVC ships no <pthread.h> / <unistd.h>): run every band serially on

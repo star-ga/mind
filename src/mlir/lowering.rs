@@ -6535,6 +6535,7 @@ impl LoweringContext {
         line(&format!(
             "    %{p}_pb = llvm.call @malloc(%{p}_pbn) : (i64) -> !llvm.ptr"
         ));
+        line(&div_trap::scratch_guard(p));
         // C-scratch column stride (NC) and packed strides as i64 for GEP math.
         line(&format!("    %{p}_ncc = arith.constant {NC} : i64"));
         line(&format!("    %{p}_kcc = arith.constant {KC} : i64"));
@@ -7947,6 +7948,7 @@ impl LoweringContext {
         line(&format!(
             "    %{p}_pb = llvm.call @malloc(%{p}_pbn) : (i64) -> !llvm.ptr"
         ));
+        line(&div_trap::scratch_guard(p));
         line(&format!("    %{p}_ncc = arith.constant {nc} : i64"));
         line(&format!("    %{p}_kcc = arith.constant {KC} : i64"));
         line(&format!("    %{p}_mrc = arith.constant {mr} : i64"));
@@ -10698,10 +10700,8 @@ pub fn lower_ir_to_mlir_with_entry(
     }
     // W2-trap: the `@__mind_div_trap` trampoline, iff a guard was emitted.
     div_trap::append_trampoline(&ctx, &mut out)?;
-    // Heap-allocation externs for the int8 BLIS macro-kernel's scratch panels
-    // (C-scratch / packed-A / packed-B). Emitted once, before any function body
-    // that calls @malloc / @free, so the `llvm.call`s resolve. Declared only
-    // when the blocked kernel was actually lowered.
+    // Heap externs of the scratch panels of the blocked kernels, once, before any
+    // function body that calls @malloc / @free, so the `llvm.call`s resolve.
     // Declare @malloc/@free iff the assembled module actually references them.
     // `needs_malloc` is a fast-path hint set where the int8 BLIS blocked kernel is
     // lowered, but it can fail to propagate to this module-assembler ctx when the

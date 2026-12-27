@@ -33,6 +33,13 @@ pub(super) const MIND_NULL_CALL_EXIT_CODE: i32 = 78;
 /// `@__mind_div_trap`'s, once, when the module text names it.
 const NULL_CALL_TRAP_CALL: &str = "llvm.call @__mind_null_call_trap()";
 
+/// Process exit status of a failed allocation (docs/errors.md).
+const MIND_ALLOC_TRAP_EXIT_CODE: i32 = 70;
+
+/// The call of [`scratch_guard`]. Its trampoline is weak: the body of the runtime,
+/// which also writes the line of the trap, takes its place where it is linked.
+const SCRATCH_TRAP_CALL: &str = "llvm.call @__mind_blas_scratch_trap()";
+
 impl LoweringContext {
     /// The one lowering of an integer `/` or `%` (`op`: `arith.divsi`, `divui`, `remsi`, `remui`)
     /// of `lhs` by `rhs`; `known` is the value of a constant divisor. A zero divisor traps, and
@@ -109,6 +116,23 @@ impl LoweringContext {
     }
 }
 
+/// The check of the three scratch panels `%<p>_cs`, `_pa` and `_pb` of a blocked
+/// kernel: when `@malloc` gave none for one of them, the process stops with the
+/// allocation trap of the runtime (exit status 70) before a panel is used.
+#[cfg(feature = "std-surface")]
+pub(super) fn scratch_guard(p: &str) -> String {
+    format!(
+        "    %{p}_nul = llvm.mlir.zero : !llvm.ptr\n    \
+         %{p}_csx = llvm.icmp \"eq\" %{p}_cs, %{p}_nul : !llvm.ptr\n    \
+         %{p}_pax = llvm.icmp \"eq\" %{p}_pa, %{p}_nul : !llvm.ptr\n    \
+         %{p}_pbx = llvm.icmp \"eq\" %{p}_pb, %{p}_nul : !llvm.ptr\n    \
+         %{p}_x2 = arith.ori %{p}_csx, %{p}_pax : i1\n    \
+         %{p}_x3 = arith.ori %{p}_x2, %{p}_pbx : i1\n    \
+         scf.if %{p}_x3 {{\n      \
+         {SCRATCH_TRAP_CALL} : () -> ()\n    }}"
+    )
+}
+
 /// Define the internal `@__mind_div_trap` trampoline once iff a division trap
 /// guard was emitted (authoritative buffer scan, like `@malloc`). It calls libc
 /// `_exit(MIND_DIV_TRAP_EXIT_CODE)`. A module with no integer division emits
@@ -127,9 +151,16 @@ pub(super) fn append_trampoline(
     for (call, code) in [
         (DIV_TRAP_CALL, MIND_DIV_TRAP_EXIT_CODE),
         (NULL_CALL_TRAP_CALL, MIND_NULL_CALL_EXIT_CODE),
+        (SCRATCH_TRAP_CALL, MIND_ALLOC_TRAP_EXIT_CODE),
     ] {
         if references(call) {
-            out.push_str(&trampoline(ctx, call, code, decl_done)?);
+            out.push_str(&match trampoline(ctx, call, code, decl_done) {
+                // A program that takes both exit names keeps the stop of the runtime.
+                Err(_) if call == SCRATCH_TRAP_CALL => {
+                    "  llvm.func @__mind_blas_scratch_trap()\n".to_string()
+                }
+                text => text?,
+            });
             decl_done = true;
         }
     }
@@ -207,8 +238,12 @@ fn trampoline(
         None => format!("    llvm.call @{sym}(%0) : ({param}) -> ()\n"),
         Some(r) => format!("    %1 = llvm.call @{sym}(%0) : ({param}) -> {r}\n"),
     };
+    let linkage = match trap_call {
+        SCRATCH_TRAP_CALL => "weak hidden",
+        _ => "internal",
+    };
     Ok(format!(
-        "{decl}  llvm.func internal {trap}() {{\n    \
+        "{decl}  llvm.func {linkage} {trap}() {{\n    \
          %0 = llvm.mlir.constant({code} : {param}) : {param}\n\
          {call}    llvm.unreachable\n  }}\n"
     ))

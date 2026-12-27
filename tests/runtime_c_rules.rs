@@ -10,7 +10,9 @@
 //!   which is whole and free in a child process;
 //! - the worker pool runs in the process that asks, also after a raw fork;
 //! - a new handle takes a free slot without a walk over the live ones, and a
-//!   slot with no generation left is not used again.
+//!   slot with no generation left is not used again;
+//! - a matrix kernel with no memory for its scratch stops with status 70, also
+//!   in an object that is linked with the C library alone.
 
 #![cfg(all(
     target_os = "linux",
@@ -152,6 +154,28 @@ int main(int argc, char **argv) {
 }
 "#;
 
+/// Two matrix products by the kernels of a library; `malloc` of this program
+/// gives no block of 64 KiB or more while `argv[2]` is 1.
+const SCRATCH_HOST: &str = r#"
+#include <dlfcn.h>
+#include <stdint.h>
+#include <stdlib.h>
+extern void *__libc_malloc(size_t);
+static volatile int none = 0;
+void *malloc(size_t n) { return none && n >= 65536 ? 0 : __libc_malloc(n); }
+typedef int64_t (*mm)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t);
+int main(int argc, char **argv) {
+    void *lib = dlopen(argv[1], RTLD_NOW);
+    mm f = lib ? (mm)dlsym(lib, argv[3]) : 0;
+    if (!f) return 2;
+    int64_t a = (int64_t)calloc(65536, 4), b = (int64_t)calloc(65536, 4), c = (int64_t)calloc(65536, 4);
+    none = argv[2][0] == '1';
+    int64_t rc = f(a, b, c, 256, 256, 256);
+    none = 0;
+    return rc == 0 ? 7 : 8;
+}
+"#;
+
 fn runtime_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime-support")
 }
@@ -240,4 +264,79 @@ fn a_forked_child_reads_and_makes_handles() {
 fn a_new_handle_costs_the_same_beside_many_and_never_equals_an_old_one() {
     let bin = compile("handles", HARNESS, &["-O2"]);
     all_end_with_7(&bin, &[&["cost"], &["spent"]]);
+}
+
+#[test]
+fn a_matrix_kernel_with_no_scratch_memory_stops_with_70() {
+    let dir = common::scratch_dir("runtime_c_rules");
+    let (src, lib) = (dir.join("mm.mind"), dir.join("mm.so"));
+    let kernel = |name: &str, call: &str| {
+        format!(
+            "pub fn {name}(a: i64, b: i64, c: i64, m: i64, k: i64, n: i64) -> i64 {{ \
+             {call}(a, b, c, m, k, n) }}\n"
+        )
+    };
+    let text = kernel("q16", "__mind_blas_matmul_mm_q16_v")
+        + &kernel("int8", "__mind_blas_matmul_mm_i8_v")
+        + &kernel("q16_mt", "__mind_blas_matmul_mm_q16_mt_v")
+        + &kernel("int8_mt", "__mind_blas_matmul_mm_i8_mt_v");
+    std::fs::write(&src, text).unwrap();
+    let built = Command::new(common::require_mindc())
+        .arg(&src)
+        .arg("--emit-shared")
+        .arg(&lib)
+        .output()
+        .expect("run mindc");
+    assert!(built.status.success(), "{built:?}");
+    let host = compile("scratch_host", SCRATCH_HOST, &["-rdynamic"]);
+    let lib = lib.to_str().unwrap();
+    // The threaded Q16.16 kernel takes no scratch panel.
+    for (name, code, line) in [
+        ("q16", 70, "error: runtime allocation trap\n"),
+        ("int8", 70, "error: runtime allocation trap\n"),
+        ("int8_mt", 70, "error: runtime allocation trap\n"),
+        ("q16_mt", 7, ""),
+    ] {
+        let right = run(&host, &[lib, "0", name]);
+        assert_eq!(right.status.code(), Some(7), "{name}: {right:?}");
+        let none = run(&host, &[lib, "1", name]);
+        assert_eq!(none.status.code(), Some(code), "{name}: {none:?}");
+        assert_eq!(none.stderr, line.as_bytes(), "{name}");
+    }
+}
+
+/// `-z defs` refuses a name that neither the object nor the C library has.
+#[test]
+fn a_kernel_object_needs_the_c_library_alone() {
+    let dir = common::scratch_dir("runtime_c_rules");
+    let (src, obj, lib) = (dir.join("ob.mind"), dir.join("ob.o"), dir.join("ob.so"));
+    let kernel = |name: &str, of: &str| {
+        format!(
+            "pub fn {name}(a: i64, b: i64, c: i64, m: i64, k: i64, n: i64) -> i64 {{ \
+             __mind_blas_matmul_mm_{of}_v(a, b, c, m, k, n) }}\n"
+        )
+    };
+    std::fs::write(&src, kernel("q16", "q16") + &kernel("int8", "i8")).unwrap();
+    let built = Command::new(common::require_mindc())
+        .arg(&src)
+        .arg("--emit-obj")
+        .arg(&obj)
+        .output()
+        .expect("run mindc");
+    assert!(built.status.success(), "{built:?}");
+    let linked = Command::new(which::which("clang").expect("clang is required"))
+        .args(["-shared", "-Wl,-z,defs"])
+        .arg(&obj)
+        .arg("-o")
+        .arg(&lib)
+        .output()
+        .expect("run clang");
+    assert!(linked.status.success(), "{linked:?}");
+    let host = compile("object_host", SCRATCH_HOST, &["-rdynamic"]);
+    for name in ["q16", "int8"] {
+        for (none, code) in [("0", 7), ("1", 70)] {
+            let out = run(&host, &[lib.to_str().unwrap(), none, name]);
+            assert_eq!(out.status.code(), Some(code), "{name} {none}: {out:?}");
+        }
+    }
 }
