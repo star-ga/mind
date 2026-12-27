@@ -5,9 +5,11 @@ import std.string;
 import std.bignum;
 import std.bignum_text;
 
+// string_f64_stop — end the program with the exit status 77: no argument has a place below 0. LLVM 18
+// takes no module with an array and a function with two returns (std_bounds_stop of std.arena).
 pub fn string_f64_stop(past: i64) -> i64 {
-    let slots: [i64; 3] = [0, 0, 0];
-    return slots[past];
+    let _ = __mind_argv(-1);
+    return past;
 }
 
 pub fn string_f64_inf() -> i64 {

@@ -6,9 +6,11 @@ import std.string;
 import std.string_text;
 import std.string_utf8;
 
+// ed_stop — end the program with the exit status 77: no argument has a place below 0. LLVM 18
+// takes no module with an array and a function with two returns (std_bounds_stop of std.arena).
 fn ed_stop(past: i64) -> i64 {
-    let slots: [i64; 3] = [0, 0, 0];
-    return slots[past];
+    let _ = __mind_argv(-1);
+    return past;
 }
 
 fn ed_at(s: String, i: i64) -> i64 {
