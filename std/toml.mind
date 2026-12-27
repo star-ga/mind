@@ -32,8 +32,9 @@
 // bytes for one byte of an array of small numbers.
 //
 // A float holds what a 64-bit float holds; a larger one and one that would
-// become zero are refused. A byte order mark at the start is skipped. A date
-// may be in year 0000 and a second may be 60, as RFC 3339 writes them.
+// become zero are refused (toml_read_manifest takes the latter as zero). A byte
+// order mark at the start is skipped. A date may be in year 0000 and a second
+// may be 60, as RFC 3339 writes them.
 
 import std.arena;
 import std.string;
@@ -202,8 +203,8 @@ pub fn tv_float_neg(h: i64) -> i64 {
 // The f64 nearest to the float, a half to the even one; -0.0, inf and -inf keep
 // their sign, and every nan is the one NaN of the language.
 pub fn tv_float_value(h: i64) -> f64 {
-    let class: i64 = tv_float_class(h);
-    __mind_bits_to_f64(toml_float_bits(h + 8, class, __mind_load_i64(h + 136)))
+    let _ = tv_float_class(h);
+    __mind_bits_to_f64(toml_float_of(h))
 }
 
 // 1 when the value is exactly (tv_float_int * tv_float_frac_d + tv_float_frac)
@@ -260,32 +261,17 @@ pub fn tv_offset_minutes(h: i64) -> i64 {
 
 // --- reading ---
 
-// The line (from 1) and the column in bytes (from 1) of the place `pos`.
-fn toml_put_place(r: i64, buf: i64, pos: i64) -> i64 {
-    let mut line: i64 = 1;
-    let mut start: i64 = 0;
-    let mut i: i64 = 0;
-    while i < pos {
-        if __mind_load_i8(buf + i) == 10 {
-            line = line + 1;
-            start = i + 1;
-        }
-        i = i + 1;
-    }
-    __mind_store_i64(r + 16, pos);
-    __mind_store_i64(r + 24, line);
-    __mind_store_i64(r + 32, pos - start + 1);
-    0
-}
-
-// Read `buf_len` bytes into the empty table `root`. Returns the answer record:
-// root or 0, error code, byte position, line, column.
-fn toml_answer(buf: i64, buf_len: i64, root: i64, nest: i64, parts: i64) -> i64 {
-    let t: i64 = toml_reader(buf, buf_len);
-    let _ = toml_limits(t, nest, parts);
-    let r: i64 = toml_zeroed(40);
+// Read the bytes of the reader `t`. Returns the answer record: root or 0, error
+// code, byte position, line, column, and the key of a tolerated form.
+fn toml_answer(t: i64, buf: i64) -> i64 {
+    let root: i64 = tv_make_tbl();
+    let r: i64 = toml_zeroed(48);
     if toml_document(t, root) == 0 {
         __mind_store_i64(r + 0, root);
+        if __mind_load_i64(t + 112) != 0 {
+            let _ = toml_put_place(r, buf, __mind_load_i64(t + 112));
+            __mind_store_i64(r + 40, __mind_load_i64(t + 120))
+        }
         return r;
     }
     __mind_store_i64(r + 8, __mind_load_i64(t + 24));
@@ -295,14 +281,29 @@ fn toml_answer(buf: i64, buf_len: i64, root: i64, nest: i64, parts: i64) -> i64 
 
 // toml_read -- parse a document and keep the answer.
 pub fn toml_read(buf: i64, buf_len: i64) -> i64 {
-    toml_answer(buf, buf_len, tv_make_tbl(), 9223372036854775807, 9223372036854775807)
+    toml_answer(toml_reader(buf, buf_len), buf)
 }
 
 // toml_read_within -- toml_read that also refuses a document with more than
-// `nest` arrays and inline tables one in the other (code 25) or a key of more
-// than `parts` parts (code 26).
+// `nest` arrays and inline tables one in the other (code 25) or a dotted key of
+// more than `parts` parts (code 26); a key of one part is always taken.
 pub fn toml_read_within(buf: i64, buf_len: i64, nest: i64, parts: i64) -> i64 {
-    toml_answer(buf, buf_len, tv_make_tbl(), nest, parts)
+    let t: i64 = toml_reader(buf, buf_len);
+    let _ = toml_limits(t, nest, parts);
+    toml_answer(t, buf)
+}
+
+// toml_read_manifest -- a document as the compiler reads a Mind.toml: at most 79
+// arrays and inline tables one in the other and 79 parts of a key, and a float
+// too small for 64 bits is zero. It also takes a dotted key into a `[[name]]`
+// list and a `[header]` for a table that a dotted key used, which TOML forbids:
+// then toml_err_code is 0, toml_err_pos, _line and _col give the first such
+// place and toml_err_reason its key. They are 0 and "" otherwise.
+pub fn toml_read_manifest(buf: i64, buf_len: i64) -> i64 {
+    let t: i64 = toml_reader(buf, buf_len);
+    let _ = toml_limits(t, 79, 79);
+    let _ = toml_put_word(t, 104, 1);
+    toml_answer(t, buf)
 }
 
 // The root table, or 0 for a refused document.
@@ -313,7 +314,8 @@ pub fn toml_root(r: i64) -> i64 {
 pub fn toml_err_code(r: i64) -> i64 {
     __mind_load_i64(r + 8)
 }
-// The byte, line and column of the error; 0 for an accepted document.
+// The byte, line and column of the error; 0 for an accepted document, but for a
+// form that toml_read_manifest tolerates.
 pub fn toml_err_pos(r: i64) -> i64 {
     __mind_load_i64(r + 16)
 }
@@ -325,6 +327,9 @@ pub fn toml_err_col(r: i64) -> i64 {
 }
 // Why, as a text record: address, length, capacity.
 pub fn toml_err_reason(r: i64) -> i64 {
+    if toml_err_code(r) == 0 && toml_err_pos(r) != 0 {
+        return __mind_load_i64(r + 40);
+    }
     let why: String = toml_reason(toml_err_code(r));
     toml_str_alloc(string_addr(why), string_len(why))
 }
@@ -333,8 +338,7 @@ pub fn toml_err_reason(r: i64) -> i64 {
 // `buf` is the i64 base address of UTF-8 bytes; `buf_len` is the byte count.
 // Returns the i64 handle of the root table, or 0 when the document is refused.
 pub fn toml_parse(buf: i64, buf_len: i64) -> i64 {
-    let r: i64 = toml_answer(buf, buf_len, tv_make_tbl(), 9223372036854775807, 9223372036854775807);
-    toml_root(r)
+    toml_root(toml_read(buf, buf_len))
 }
 
 // toml_get -- dotted-path lookup.

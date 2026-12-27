@@ -33,7 +33,7 @@ fn toml_depth_of(v: i64) -> i64 {
 // A new array or table below `v`, or 0 after the error `code`.
 fn toml_below(t: i64, v: i64, kind: i64, marks: i64, code: i64) -> i64 {
     let depth: i64 = toml_depth_of(v) + 1;
-    if depth > toml_depth_cap() {
+    if depth > toml_deepest(t, toml_depth_cap()) {
         let _ = toml_fail(t, code);
         return 0;
     }
@@ -86,7 +86,7 @@ fn toml_enter(t: i64, v: i64, key: i64, dotted: i64, at: i64) -> i64 {
     if toml_is_aot(x) == 1 {
         // A header goes on into the last element; a dotted key adds nothing
         // to a table that `[[ ]]` defines.
-        if dotted == 1 {
+        if dotted == 1 && toml_tolerated(t, at, key) == 0 {
             let _ = toml_fail_at(t, 18, at);
             return 0;
         }
@@ -101,7 +101,7 @@ fn toml_enter(t: i64, v: i64, key: i64, dotted: i64, at: i64) -> i64 {
             let _ = toml_fail_at(t, 18, at);
             return 0;
         }
-        let _ = toml_put_word(x, 112, toml_by_dot());
+        let _ = toml_put_word(x, 112, toml_after_dot(t, toml_marks(x)));
     }
     x
 }
@@ -144,7 +144,7 @@ fn toml_pair(t: i64, v: i64) -> i64 {
     if x == 0 {
         return 0 - 1;
     }
-    if toml_member(here, key) != 0 || (dots > 0 && toml_marks(here) != toml_by_dot()) {
+    if toml_member(here, key) != 0 || (dots > 0 && toml_dot_ends(t, here, at) == 0) {
         return toml_fail_at(t, 18, at);
     }
     toml_add(here, key, x)
@@ -243,7 +243,7 @@ fn toml_value_here(t: i64, depth: i64) -> i64 {
         return toml_scalar(0, 0, s, depth);
     }
     if c == 91 || c == 123 {
-        if depth > toml_depth_cap() {
+        if depth > toml_deepest(t, toml_depth_cap()) {
             let _ = toml_fail(t, 23);
             return 0;
         }
@@ -309,7 +309,7 @@ fn toml_table_of(t: i64, here: i64, key: i64, start: i64) -> i64 {
         }
         return fresh;
     }
-    if toml_kind_of(x) != toml_tbl_kind() || toml_marks(x) != toml_implicit() {
+    if toml_kind_of(x) != toml_tbl_kind() || toml_header_opens(t, x, start, key) == 0 {
         let _ = toml_fail_at(t, 18, start);
         return 0;
     }
@@ -385,6 +385,10 @@ pub fn toml_document(t: i64, root: i64) -> i64 {
         if toml_failed(t) == 0 {
             let _ = toml_blank(t);
         }
+    }
+    // Both kinds of word 112 and 128: the compiler refuses the second one.
+    if toml_failed(t) == 0 && toml_get_word(t, 112) != 0 && toml_get_word(t, 128) != 0 {
+        let _ = toml_fail_at(t, 18, toml_get_word(t, 128));
     }
     if toml_failed(t) == 1 {
         return 0 - 1;

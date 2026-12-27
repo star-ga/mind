@@ -228,3 +228,14 @@ pub fn toml_float_bits(text: i64, class: i64, neg: i64) -> i64 {
     }
     bits
 }
+
+// The bits of the float value `h`, computed once: word 48 is 1 when word 56
+// holds them.
+pub fn toml_float_of(h: i64) -> i64 {
+    if toml_get_word(h, 48) == 0 {
+        let bits: i64 = toml_float_bits(h + 8, toml_get_word(h, 128), toml_get_word(h, 136));
+        let _ = toml_put_word(h, 56, bits);
+        let _ = toml_put_word(h, 48, 1);
+    }
+    toml_get_word(h, 56)
+}

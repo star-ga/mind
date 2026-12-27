@@ -1,18 +1,19 @@
 // std/toml_scan.mind -- the reader of std.toml: place, errors, lines and
 // comments.
 //
-// A reader is a record of 7 words: bytes, length, position, error code, error
-// position, and two digit lists that toml_number fills when it needs them.
-// The first error stands; a reader that has one gives nothing more.
+// A reader is a record of words: bytes, length, position, error code, error
+// position (0..32), two digit lists that toml_number fills when it needs them
+// (40, 48), the line of the last question (56..72), the limits of a caller
+// (80..96) and the words of toml_read_manifest (104..128, see toml_value). The
+// first error stands; a reader that has one gives nothing more.
 //
-// The error texts are those of the reader of tools/modules, one code each
-// (toml_reason). Codes 14, 23 and 24 are of this reader alone.
+// Each code of an error has one text (toml_reason).
 
 import std.string;
 import std.toml_value;
 
 pub fn toml_reader(buf: i64, len: i64) -> i64 {
-    let t: i64 = toml_zeroed(104);
+    let t: i64 = toml_zeroed(136);
     let _ = toml_put_word(t, 0, buf);
     let _ = toml_put_word(t, 8, len);
     let _ = toml_limits(t, 9223372036854775807, 9223372036854775807);
@@ -115,6 +116,24 @@ pub fn toml_adv(t: i64, n: i64) -> i64 {
 }
 
 // --- lines ---
+
+// The line (from 1) and the column in bytes (from 1) of the place `pos`.
+pub fn toml_put_place(r: i64, buf: i64, pos: i64) -> i64 {
+    let mut line: i64 = 1;
+    let mut start: i64 = 0;
+    let mut i: i64 = 0;
+    while i < pos {
+        if __mind_load_i8(buf + i) == 10 {
+            line = line + 1;
+            start = i + 1;
+        }
+        i = i + 1;
+    }
+    __mind_store_i64(r + 16, pos);
+    __mind_store_i64(r + 24, line);
+    __mind_store_i64(r + 32, pos - start + 1);
+    0
+}
 
 pub fn toml_ws(t: i64) -> i64 {
     while toml_at(t) == 32 || toml_at(t) == 9 {

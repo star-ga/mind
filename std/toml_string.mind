@@ -1,5 +1,5 @@
-// std/toml_string.mind -- keys, the four string forms of TOML 1.0 and the
-// escapes.
+// std/toml_string.mind -- keys, the four string forms of TOML 1.0, the escapes,
+// and the rules of toml_read_manifest at the end.
 //
 // The string functions start at the opening quote and give a text record, or 0 after
 // an error. A multi-line string writes each line end (LF or CR LF) as LF.
@@ -250,4 +250,82 @@ fn toml_key_text(t: i64) -> i64 {
         return 0;
     }
     toml_str_alloc(toml_get_word(t, 0) + from, toml_pos(t) - from)
+}
+
+// --- the compiler's reading of a Mind.toml (toml_read_manifest) ---
+//
+// The words of a reader for it: 104 is 1, 112 the byte of the first form that
+// TOML forbids and the compiler takes, 120 the key of that form, 128 the byte of
+// the first dotted key that ends at a table that only a header had made. The
+// compiler takes a document with one of these two, not with both. 0 is none.
+
+// The most tables one in the other: `cap` in a reader of TOML. For the compiler
+// 79 lists with keys of 79 parts fit into 8192.
+pub fn toml_deepest(t: i64, cap: i64) -> i64 {
+    if toml_get_word(t, 104) == 1 {
+        return 8192;
+    }
+    cap
+}
+
+// Keep a form that TOML forbids, at the byte `at`, about the key `key`. 0 in a
+// reader of TOML, which refuses it.
+pub fn toml_tolerated(t: i64, at: i64, key: i64) -> i64 {
+    if toml_get_word(t, 104) == 0 {
+        return 0;
+    }
+    if toml_get_word(t, 112) == 0 {
+        let _ = toml_put_word(t, 112, at);
+        let _ = toml_put_word(t, 120, key);
+    }
+    1
+}
+
+// The mark of a table with the mark `marks` when a dotted key goes through it.
+pub fn toml_after_dot(t: i64, marks: i64) -> i64 {
+    if toml_get_word(t, 104) == 1 && (marks == toml_implicit() || marks == toml_passed()) {
+        return toml_passed();
+    }
+    toml_by_dot()
+}
+
+// 1 when the dotted key at the byte `at` may add its value to the table `v`.
+pub fn toml_dot_ends(t: i64, v: i64, at: i64) -> i64 {
+    let marks: i64 = toml_get_word(v, 112);
+    if marks == toml_passed() {
+        if toml_get_word(t, 128) == 0 {
+            let _ = toml_put_word(t, 128, at);
+        }
+        return 1;
+    }
+    if marks == toml_by_dot() {
+        return 1;
+    }
+    0
+}
+
+// 1 when the header at the byte `at` may open the table `x`, which is there.
+pub fn toml_header_opens(t: i64, x: i64, at: i64, key: i64) -> i64 {
+    if toml_get_word(x, 112) == toml_implicit() {
+        return 1;
+    }
+    if toml_get_word(x, 112) == toml_passed() {
+        return toml_tolerated(t, at, key);
+    }
+    0
+}
+
+// 1 when a float out of range may stand: none for a reader of TOML; for the
+// compiler one that is too small (`top`, the power of ten above its first digit,
+// is not above 0), which is zero with its sign.
+pub fn toml_float_held(t: i64, r: i64, range: i64, top: i64) -> i64 {
+    if range == 0 {
+        return 1;
+    }
+    if toml_get_word(t, 104) == 0 || top > 0 {
+        return 0;
+    }
+    let _ = toml_put_word(r, 48, 1);
+    let _ = toml_put_word(r, 56, toml_get_word(r, 136) * (0 - 9223372036854775807 - 1));
+    1
 }

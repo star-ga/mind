@@ -8,6 +8,7 @@
 // 128 float class 136 float sign 144 float integer 152 float fraction
 // 160 float fraction scale       168 float has integer and fraction parts
 // 176 byte where the value starts 184 its line 192 byte of its key 200 its line
+// A float keeps its f64 bits at 56, with 1 at 48, once they are computed.
 // Words 0..96 are what the accessors of std.toml read. Depth counts the arrays
 // and tables above a value; the document table has depth 0.
 //
@@ -45,6 +46,12 @@ pub fn toml_closed() -> i64 {
 
 pub fn toml_aot() -> i64 {
     16
+}
+
+// A table made on the way of a header that a dotted key then went through or
+// ended at, in a reader of toml_read_manifest.
+pub fn toml_passed() -> i64 {
+    32
 }
 
 pub fn toml_get_word(h: i64, at: i64) -> i64 {

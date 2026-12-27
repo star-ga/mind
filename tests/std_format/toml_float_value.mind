@@ -123,6 +123,40 @@ fn part5() -> i64 {
     n
 }
 
+// The bits of `a` as the compiler reads it: a float too small is zero.
+fn small_bits(doc: String) -> i64 {
+    let r: i64 = toml_read_manifest(string_addr(doc), string_len(doc));
+    __mind_f64_to_bits(tv_float_value(toml_get(toml_root(r), string_addr("a"), 1)))
+}
+
+fn part6() -> i64 {
+    let low: i64 = 0 - 9223372036854775807 - 1;
+    let mut n: i64 = 0;
+    n = n + row(54, small_bits("a = 1e-400"), 0);
+    n = n + row(55, small_bits("a = -1e-400"), low);
+    n = n + row(56, small_bits("a = 2.4703282292062327e-324"), 0);
+    n = n + row(57, small_bits("a = -2e-324"), low);
+    n = n + row(58, small_bits("a = 5e-324"), 1);
+    n = n + row(59, small_bits("a = 0.001"), 4562254508917369340);
+    n
+}
+
+// One value asked 1000000 times: its bits are computed once.
+fn many() -> i64 {
+    let text: String = "a = 0.1";
+    let root: i64 = toml_parse(string_addr(text), string_len(text));
+    let v: i64 = toml_get(root, string_addr("a"), 1);
+    let mut i: i64 = 0;
+    let mut same: i64 = 0;
+    while i < 1000000 {
+        if __mind_f64_to_bits(tv_float_value(v)) == 4591870180066957722 {
+            same = same + 1;
+        }
+        i = i + 1;
+    }
+    same
+}
+
 fn main() -> i64 {
     let mut n: i64 = 0;
     n = n + part0();
@@ -131,7 +165,9 @@ fn main() -> i64 {
     n = n + part3();
     n = n + part4();
     n = n + part5();
-    print(53);
+    n = n + part6();
+    print(59);
     print(n);
+    print(many());
     return 0;
 }

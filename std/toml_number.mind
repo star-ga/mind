@@ -282,7 +282,7 @@ fn toml_finite(t: i64, r: i64, at: i64) -> i64 {
         return r;
     }
     let scale: i64 = toml_exponent(r + 8) - places + cut;
-    if toml_in_range(t, sig, scale) < 0 {
+    if toml_float_held(t, r, toml_in_range(t, sig, scale), scale + n) == 0 {
         let _ = toml_fail_at(t, 14, at);
         return 0;
     }
