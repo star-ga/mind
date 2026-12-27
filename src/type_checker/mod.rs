@@ -4150,7 +4150,7 @@ fn check_module_types_in_file_impl(
     for item in &module.items {
         if let Node::FnDef(fd, span) = item {
             let name = &fd.name;
-            if name.starts_with("__mind_") {
+            if name.starts_with("__mind_") && !crate::number_fns::own(name, src) {
                 errs.push(diag_from_span(
                     src,
                     file,
@@ -4193,9 +4193,6 @@ fn check_module_types_in_file_impl(
                     *span,
                     "E2031",
                 ));
-            }
-            if let Some(message) = crate::number_fns::taken(name, src) {
-                errs.push(diag_from_span(src, file, message, *span, "E2031"));
             }
         }
     }

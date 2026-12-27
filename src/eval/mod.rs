@@ -3364,7 +3364,7 @@ fn fn_table_install(m: &Module) -> HashMap<String, UserFn> {
             // E2023 defence-in-depth: never let a user `fn __mind_*` shadow a reserved
             // intrinsic on the interpreter oracle. The type checker rejects such a module
             // (E2023); this guard keeps the table honest if a path bypasses the checker.
-            if name.starts_with("__mind_") {
+            if crate::number_fns::reserved(name) {
                 continue;
             }
             table.insert(

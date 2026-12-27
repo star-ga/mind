@@ -14,9 +14,9 @@ A program calls these six functions without an `import`. Their source is
 A function, a constant or an import of the program with one of these names wins
 over the function here.
 
-The functions of `std/num.mind` have the names `num_abs_i64`, `num_min_i64` and
-so on. A program may not declare a function with one of those ten names (E2031):
-a call of `abs` would run it.
+The functions of `std/num.mind` have names that start with `__mind_num_`. No
+program may define a `__mind_` name (E2023), so no function of a program
+replaces them by accident.
 
 ## Arguments
 

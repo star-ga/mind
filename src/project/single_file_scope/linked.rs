@@ -80,7 +80,9 @@ fn functions(files: &[PathBuf], base: &Path) -> Option<Linked> {
             });
         }
         // No program defines a `__mind_` name; a declaration of one names the runtime.
-        let names = names.into_iter().filter(|n| !n.starts_with("__mind_"));
+        let names = names
+            .into_iter()
+            .filter(|n| !crate::number_fns::reserved(n));
         let owner = module_path_of(file, base);
         out.functions
             .extend(names.map(|name| (name, owner.clone())));

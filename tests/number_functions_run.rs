@@ -13,7 +13,6 @@
 ))]
 
 mod common;
-
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -249,25 +248,26 @@ fn an_import_of_std_wins() {
     assert_eq!(run(&dir, "p.mind", "mlir"), want);
 }
 
-/// A program function with a name of `std.num` would be called in place of `abs`.
+/// The names behind the six calls are the compiler's own: a program may have these.
 #[test]
-fn a_function_with_a_name_of_std_num_is_refused() {
-    for name in ["num_abs_i64", "num_abs_f64", "num_pow_i64"] {
-        let program = |name: &str| {
-            format!(
-                "fn {name}(x: i64) -> i64 {{\n    return x + 100;\n}}\n\
-                 fn main() -> i64 {{\n    print(abs(-5));\n    return 0;\n}}\n"
-            )
-        };
-        let dir = folder(
-            &format!("taken_{name}"),
-            &[("p.mind", &program(name)), ("r.mind", &program("mine"))],
-        );
-        let out = mindc(&dir, &["check", "--no-fmt", "p.mind"]);
-        assert!(!out.status.success(), "{name}: accepted");
-        assert!(text(&out).contains("E2031"), "{name}:\n{}", text(&out));
-        assert_eq!(run(&dir, "r.mind", "mlir"), (vec![5], Some(0)), "{name}");
-    }
+fn a_function_named_like_one_of_std_num_keeps_both_values() {
+    let own = "fn num_abs_i64(x: i64) -> i64 {\n    return x + 100;\n}\n\
+               fn num_pow_i64(a: i64, b: i64) -> i64 {\n    return a + b;\n}\n\
+               fn num_clamp_f64(x: f64) -> f64 {\n    return x;\n}\n";
+    let bits = |v: f64| v.to_bits() as i64;
+    prints(
+        "like_std",
+        own,
+        "",
+        &[
+            ("num_abs_i64(-5)", 95),
+            ("abs(-5)", 5),
+            ("num_pow_i64(2, 5)", 7),
+            ("pow(2, 5)", 32),
+            ("__mind_f64_to_bits(num_clamp_f64(9.0))", bits(9.0)),
+            ("__mind_f64_to_bits(clamp(9.0, 0.0, 1.0))", bits(1.0)),
+        ],
+    );
 }
 
 const MANIFEST: &str =

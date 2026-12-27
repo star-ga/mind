@@ -294,6 +294,8 @@ fn first_call(items: &[libmind::ast::Node], externs: bool) -> Option<String> {
     use libmind::ast::Node;
     for item in items {
         let found = match item {
+            // A program reaches `std.num` through `abs`: its own names are the compiler's.
+            Node::FnDef(fd, _) if fd.name == "__mind_num_abs_i64" => scalar_call("abs", &fd.params),
             Node::FnDef(fd, _) if fd.is_pub => scalar_call(&fd.name, &fd.params),
             Node::ExternBlock { fns, .. } if externs => {
                 fns.iter().find_map(|f| scalar_call(&f.name, &f.params))

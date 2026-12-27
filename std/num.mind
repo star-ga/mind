@@ -16,24 +16,25 @@
 // number and -0.0 before 0.0. A result is always one of the arguments, bit for
 // bit, or 0.0 for `abs` of -0.0, so no NaN is made here.
 //
+// The names start with `__mind_`, which no program may define (E2023).
 // Each function stands alone: none calls another, so a function of the program
 // with a short name changes nothing here.
 
-pub fn num_abs_i64(x: i64) -> i64 {
+pub fn __mind_num_abs_i64(x: i64) -> i64 {
     if x < 0 {
         return 0 - x;
     }
     return x;
 }
 
-pub fn num_min_i64(a: i64, b: i64) -> i64 {
+pub fn __mind_num_min_i64(a: i64, b: i64) -> i64 {
     if b < a {
         return b;
     }
     return a;
 }
 
-pub fn num_max_i64(a: i64, b: i64) -> i64 {
+pub fn __mind_num_max_i64(a: i64, b: i64) -> i64 {
     if a < b {
         return b;
     }
@@ -41,7 +42,7 @@ pub fn num_max_i64(a: i64, b: i64) -> i64 {
 }
 
 // min(max(x, lo), hi): `hi` wins when `lo` is above it.
-pub fn num_clamp_i64(x: i64, lo: i64, hi: i64) -> i64 {
+pub fn __mind_num_clamp_i64(x: i64, lo: i64, hi: i64) -> i64 {
     let mut y: i64 = x;
     if y < lo {
         y = lo;
@@ -54,7 +55,7 @@ pub fn num_clamp_i64(x: i64, lo: i64, hi: i64) -> i64 {
 
 // By squaring. A negative exponent has no integer result: the program stops as
 // a division by zero does (docs/errors.md, exit status 79).
-pub fn num_pow_i64(base: i64, exp: i64) -> i64 {
+pub fn __mind_num_pow_i64(base: i64, exp: i64) -> i64 {
     if exp < 0 {
         return base / (exp - exp);
     }
@@ -73,7 +74,7 @@ pub fn num_pow_i64(base: i64, exp: i64) -> i64 {
 
 // Euclid. A remainder keeps the common divisors, so the signs need no care
 // before the end.
-pub fn num_gcd_i64(a: i64, b: i64) -> i64 {
+pub fn __mind_num_gcd_i64(a: i64, b: i64) -> i64 {
     let mut x: i64 = a;
     let mut y: i64 = b;
     while y != 0 {
@@ -88,7 +89,7 @@ pub fn num_gcd_i64(a: i64, b: i64) -> i64 {
 }
 
 // A NaN is returned as it is.
-pub fn num_abs_f64(x: f64) -> f64 {
+pub fn __mind_num_abs_f64(x: f64) -> f64 {
     if x < 0.0 {
         return 0.0 - x;
     }
@@ -99,7 +100,7 @@ pub fn num_abs_f64(x: f64) -> f64 {
 }
 
 // The first of two NaNs; else a number beats a NaN.
-pub fn num_min_f64(a: f64, b: f64) -> f64 {
+pub fn __mind_num_min_f64(a: f64, b: f64) -> f64 {
     if b != b {
         return a;
     }
@@ -120,7 +121,7 @@ pub fn num_min_f64(a: f64, b: f64) -> f64 {
 }
 
 // A NaN beats a number; of two NaNs, the first.
-pub fn num_max_f64(a: f64, b: f64) -> f64 {
+pub fn __mind_num_max_f64(a: f64, b: f64) -> f64 {
     if a != a {
         return a;
     }
@@ -140,8 +141,8 @@ pub fn num_max_f64(a: f64, b: f64) -> f64 {
 }
 
 // min(max(x, lo), hi) in the order above: a NaN `x` gives `hi`.
-pub fn num_clamp_f64(x: f64, lo: f64, hi: f64) -> f64 {
-    // Is `lo` the larger of x and lo, by the rule of num_max_f64?
+pub fn __mind_num_clamp_f64(x: f64, lo: f64, hi: f64) -> f64 {
+    // Is `lo` the larger of x and lo, by the rule of __mind_num_max_f64?
     let mut raised: i64 = 0;
     if x == x {
         if lo != lo {
@@ -161,7 +162,7 @@ pub fn num_clamp_f64(x: f64, lo: f64, hi: f64) -> f64 {
     } else {
         x
     };
-    // min(y, hi), by the rule of num_min_f64.
+    // min(y, hi), by the rule of __mind_num_min_f64.
     if hi != hi {
         return y;
     }

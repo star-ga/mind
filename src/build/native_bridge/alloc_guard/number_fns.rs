@@ -2,10 +2,11 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! Native lane: name each number call as the MLIR build does and append the functions named.
+//! Native lane: give each number call a function name that the program does not declare, and
+//! append those functions. The native compiler reads any `__mind_` call as an intrinsic.
 
 #[cfg(feature = "cross-module-imports")]
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[cfg(not(feature = "cross-module-imports"))]
 pub(crate) fn route(sources: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
@@ -34,7 +35,9 @@ pub(crate) fn route(mut sources: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
     let Some(std_source) = crate::project::stdlib::std_source(crate::number_fns::MODULE) else {
         return sources;
     };
-    let mut named = BTreeSet::new();
+    let mut own = BTreeSet::new();
+    crate::number_fns::declared(&module.items, &mut own);
+    let mut named = BTreeMap::new();
     let targets = crate::eval::int_types::calls::number_calls::targets(&module);
     let mut start = 0;
     for source in &mut sources {
@@ -48,16 +51,20 @@ pub(crate) fn route(mut sources: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
             };
             if text[*at..].starts_with(written) {
                 let at = at - start;
-                source.splice(at..at + written.len(), target.bytes());
-                named.insert(target.clone());
+                let mut free = target.trim_start_matches("__mind_").to_string();
+                while own.contains(&free) {
+                    free.push('_');
+                }
+                source.splice(at..at + written.len(), free.bytes());
+                named.insert(target.clone(), free);
             }
         }
         start = end + 1;
     }
     if let Some(last) = sources.last_mut() {
-        for name in &named {
+        for (name, free) in &named {
             if let Some(body) = definition(std_source, name) {
-                last.extend_from_slice(body.as_bytes());
+                last.extend_from_slice(body.replacen(name, free, 1).as_bytes());
             }
         }
     }
