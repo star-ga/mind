@@ -11,7 +11,7 @@
 
 use super::mixed::first_sign::Ask;
 use super::ty::{Int, Ty, width};
-use super::{Engine, Typer};
+use super::{Engine, Typer, above_i64};
 use crate::ast::{BinOp, BitOp, Literal, Node, TypeAnn};
 use crate::eval::closures::node_children_ref;
 use crate::eval::declared_width::NarrowScalar;
@@ -241,7 +241,8 @@ impl Typer<'_> {
         for arg in args {
             self.ask_sign(arg, Some(Ask::Shown));
             let ty = self.expr(arg);
-            if ty.int() == Some(Int::U64) && !crate::eval::unsigned::is_u64(arg) {
+            let above = ty == Ty::Lit && above_i64(arg);
+            if (above || ty.int() == Some(Int::U64)) && !crate::eval::unsigned::is_u64(arg) {
                 self.cast(arg, &TypeAnn::Named("u64".to_string()));
             }
             let all = self.numbers(&ty);

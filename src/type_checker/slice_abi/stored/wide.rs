@@ -31,16 +31,26 @@ fn signed_or_narrow(ty: &TypeAnn) -> bool {
     integer(ty).is_some_and(|int| int.signed || int.bits < 64)
 }
 
-/// The number that the text at the start of `text` writes, when it is over `i64::MAX`. A radix
-/// literal reads as `0` here.
+/// The number that the text at the start of `text` writes, when it is over `i64::MAX`.
 fn wide_number(text: &str) -> Option<u64> {
-    let digits = text.chars().take_while(|c| c.is_ascii_digit() || *c == '_');
-    let number = digits
-        .filter(|c| *c != '_')
-        .collect::<String>()
-        .parse()
-        .ok();
+    let (radix, digits) = match radix(text) {
+        Some(radix) => (radix, &text[2..]),
+        None => (10, text),
+    };
+    let digits = digits.chars().filter(|c| *c != '_');
+    let digits: String = digits.take_while(|c| c.is_digit(radix)).collect();
+    let number = u64::from_str_radix(&digits, radix).ok();
     number.filter(|n| *n > i64::MAX as u64)
+}
+
+/// The base of a number that is written in another one than ten.
+fn radix(text: &str) -> Option<u32> {
+    match text.get(..2)? {
+        "0x" | "0X" => Some(16),
+        "0o" | "0O" => Some(8),
+        "0b" | "0B" => Some(2),
+        _ => None,
+    }
 }
 
 /// Whether a value of the type `ty` is a float.
@@ -144,6 +154,10 @@ impl Stores<'_> {
         let (Some((span, number)), Some(int)) = (self.over(value, 0), integer(want)) else {
             return;
         };
+        // A mask is written in the bits of its place.
+        if radix(self.text_at(span)).is_some() {
+            return;
+        }
         let largest = (1u64 << (int.bits - u32::from(int.signed))) - 1;
         let ty = crate::doc::render_type(want);
         let message = format!(
@@ -157,7 +171,15 @@ impl Stores<'_> {
     /// `value` goes where no type is written: it is computed and kept as an `i64`. A name takes a
     /// literal that stands alone as a `u64`, so `direct` admits it.
     pub(super) fn wide_untyped(&mut self, value: &Node, found: &Ty, place: &str, direct: bool) {
-        if *found == Ty::High && !(direct && above_i64(value)) {
+        if *found == Ty::Int && self.steps(value, &TypeAnn::ScalarI64) {
+            return;
+        }
+        let of_name = || match value {
+            Node::Lit(Literal::Ident(name), _) if self.bound(name).is_none() => const_value(name),
+            _ => None,
+        };
+        let alone = above_i64(value) || of_name().is_some_and(|value| above_i64(&value));
+        if *found == Ty::High && !(direct && alone) {
             self.refuse_over(value, place, "i64");
         }
     }
@@ -194,6 +216,8 @@ impl Stores<'_> {
             let ((value, own), (beside, other)) = (sides[at], sides[1 - at]);
             match other {
                 Ty::Is(_) if self.open_read(beside) => {}
+                Ty::Is(ty) | Ty::Free(ty)
+                    if !matches!(op, BinOp::Eq | BinOp::Ne) && self.steps(value, ty) => {}
                 Ty::Is(ty) if ordered => {
                     self.wide_store(value, own, ty, "an operand beside a value")
                 }
@@ -213,6 +237,9 @@ impl Stores<'_> {
         if !matches!(op, BitOp::Shl | BitOp::Shr) {
             for (value, own, other) in [(left, &a, &b), (right, &b, &a)] {
                 if let Ty::Is(ty) | Ty::Free(ty) = other {
+                    if self.steps(value, ty) {
+                        continue;
+                    }
                     self.cut_store(value, own, ty);
                 }
             }
