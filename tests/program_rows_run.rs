@@ -43,4 +43,5 @@ tables!(
     wider_programs,
     block_values,
     own_types,
+    part_types,
 );
