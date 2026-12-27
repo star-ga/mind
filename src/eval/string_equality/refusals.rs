@@ -11,6 +11,8 @@ use super::forms;
 use super::{Refused, RefusedKind};
 use crate::ast::BinOp;
 
+mod later;
+pub(crate) use later::{LATER, LATER_IS_REFUSED};
 #[cfg(feature = "std-surface")]
 mod float_prints;
 #[cfg(feature = "std-surface")]
@@ -61,14 +63,6 @@ pub(super) fn with_way(refused: Refused, facts: &[Option<Fact>; 2]) -> Refused {
     }
 }
 
-/// The one switch of the forms that release 0.10 builds and release 0.11 refuses: a value whose type
-/// has another name than the declared one and that may be read rightly, a type name that nothing
-/// declares, and a parameter of `fn main` that nobody reads.
-pub(crate) const LATER_IS_REFUSED: bool = false;
-
-/// What such a warning adds to the text of the refusal.
-pub(crate) const LATER: &str = "; refused from 0.11 on";
-
 impl Refused {
     /// Whether this is a warning: the program is built as it would be without it.
     pub(crate) fn warns(&self) -> bool {
@@ -76,11 +70,6 @@ impl Refused {
             self.kind,
             RefusedKind::ReadAs(_) | RefusedKind::AddressLeaves | RefusedKind::FieldCall
         ) || !LATER_IS_REFUSED && self.is_later()
-    }
-
-    /// Whether only release 0.11 refuses this.
-    fn is_later(&self) -> bool {
-        matches!(self.kind, RefusedKind::TypeLater | RefusedKind::UnknownType)
     }
 }
 
@@ -197,25 +186,7 @@ fn message(refused: &Refused) -> String {
             let name = &refused.what;
             return format!("expected {name}");
         }
-        RefusedKind::UnknownType => {
-            if refused.what == "str" {
-                return "unknown type `str`: the type of a text is `String`".to_string();
-            }
-            let parts = match refused.what.as_str() {
-                "array" | "set" | "Option" => Some("i64"),
-                "map" | "Result" => Some("i64, i64"),
-                _ => None,
-            };
-            if let Some(parts) = parts {
-                let name = &refused.what;
-                return format!("`{name}` is no type without its parts: write `{name}<{parts}>`");
-            }
-            return format!(
-                "unknown type `{0}`: declare it (`struct {0} {{ .. }}`, `enum {0} {{ .. }}` or \
-                 `type {0} = i64;`), or import the module that declares it",
-                refused.what
-            );
-        }
+        RefusedKind::UnknownType => return later::unknown_type(&refused.what),
         RefusedKind::AddressLeaves => {
             return "an address leaves here as a number, and it differs from run to run".into();
         }

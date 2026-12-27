@@ -31,6 +31,7 @@ mod names;
 mod other;
 mod printed;
 pub(super) mod type_names;
+mod type_text;
 
 use clash::{A_NUMBER, A_STRING};
 use declared::Read;
