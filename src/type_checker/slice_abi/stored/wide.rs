@@ -44,7 +44,7 @@ fn wide_number(text: &str) -> Option<u64> {
 }
 
 /// The base of a number that is written in another one than ten.
-fn radix(text: &str) -> Option<u32> {
+pub(super) fn radix(text: &str) -> Option<u32> {
     match text.get(..2)? {
         "0x" | "0X" => Some(16),
         "0o" | "0O" => Some(8),

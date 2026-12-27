@@ -11,7 +11,7 @@
 
 use super::Stores;
 use super::types::{Integer, above_i64, integer};
-use super::wide::LITERAL_RANGE_CODE;
+use super::wide::{LITERAL_RANGE_CODE, radix};
 use crate::ast::{BinOp, BitOp, Literal, Node, Span, TypeAnn};
 use crate::diagnostics::VALUE_CHANGE_CODE;
 use crate::doc::render_type;
@@ -84,6 +84,8 @@ fn number(node: &Node, int: &Integer) -> Result<i128, Stop> {
                 BinOp::Add => a + b,
                 BinOp::Sub => a - b,
                 BinOp::Mul => a.checked_mul(b).ok_or(None)?,
+                // The smallest number divided by -1 wraps (docs/determinism.md).
+                BinOp::Div if int.signed && b == -1 && a == ends(int).0 => a,
                 BinOp::Div => a.checked_div(b).ok_or(None)?,
                 BinOp::Mod => a.checked_rem(b).ok_or(None)?,
                 _ => return Err(None),
@@ -167,12 +169,43 @@ fn low_bits(n: i128, int: &Integer) -> i128 {
 }
 
 impl Stores<'_> {
+    /// Is `node` made of numbers with `+ - * & | ^ <<` alone, each decimal one a value of the type?
+    /// `Some(true)`: and one of them is written as a mask, in base 16, 8 or 2.
+    fn masked(&self, node: &Node, int: &Integer) -> Option<bool> {
+        let both = |a: &Node, b: &Node| Some(self.masked(a, int)? | self.masked(b, int)?);
+        match node {
+            Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => self.masked(inner, int),
+            Node::Lit(Literal::Int(_), span) => {
+                let text = self.src.get(span.start()..span.end()).unwrap_or_default();
+                let mask = radix(text).is_some();
+                (mask || held(literal(node)?, *span, int).is_ok()).then_some(mask)
+            }
+            Node::Binary {
+                op: BinOp::Add | BinOp::Sub | BinOp::Mul,
+                left,
+                right,
+                ..
+            } => both(left, right),
+            Node::Bitwise {
+                op: BitOp::Shl | BitOp::And | BitOp::Or | BitOp::Xor,
+                left,
+                right,
+                ..
+            } => both(left, right),
+            _ => None,
+        }
+    }
+
     /// Refuse the calculation `value` of numbers alone for the type `ty` of its place, or of the
     /// value beside it, when a step leaves the range. `false`: nothing was refused here.
     pub(super) fn steps(&mut self, value: &Node, ty: &TypeAnn) -> bool {
         let Some(int) = integer(ty).filter(|_| literal(value).is_none()) else {
             return false;
         };
+        // A mask is written in the bits of its place, and these operators keep the low bits.
+        if self.masked(value, &int) == Some(true) {
+            return false;
+        }
         let (span, n) = match number(value, &int) {
             Err(Some(stop)) => stop,
             Err(None) if reads_high(value) && (int.signed || int.bits < 64) => {
