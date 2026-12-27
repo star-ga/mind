@@ -9,11 +9,14 @@
 // fixtures/BASELINE.tsv: one listed line is known and prints nothing; an unlisted line,
 // an edited line, a line listed under another rule and a line listed under another file
 // still print (fixtures/EXPECT_BASE.tsv). A baseline that admits everything fails here.
+// The guard arm scans fixtures/deep (one file below level 24) and checks the path
+// escape and the rule 5 list.
 // Part of the public-text gate; main.mind is the entry.
 
 import ptg_mem;
 import ptg_data;
 import ptg_scan;
+import ptg_rep;
 
 // 1 when the output line [la, la+ln) starts with "file:line:rule:" of the row [rs, re).
 fn ptg_row_is_line(eb: i64, rs: i64, re: i64, la: i64, ln: i64) -> i64 {
@@ -107,7 +110,8 @@ fn ptg_unexpected(ctx: i64, eb: i64, en: i64) -> i64 {
     return bad;
 }
 
-// Number of rule 5 output lines that do not end in the redaction mark; printed.
+// Number of output lines that show a match although their file line holds a rule 5
+// finding; printed.
 fn ptg_unredacted(ctx: i64) -> i64 {
     let o: i64 = ptg_cg(ctx, 13);
     let on: i64 = ptg_cg(ctx, 14);
@@ -116,20 +120,80 @@ fn ptg_unredacted(ctx: i64) -> i64 {
     while ls < on {
         let le: i64 = ptg_find_byte(o, ls, on, 10);
         let mut k: i64 = ls;
-        let mut is5: i64 = 0;
         while k < le {
             if ptg_eq(o, k, le, ":R5-private-name:") == 1 {
-                is5 = 1;
+                bad = bad + ptg_shown(o, on, ls, k + 1 - ls);
             }
             k = k + 1;
         }
-        if is5 == 1 {
-            if ptg_eq(o, le - 10, le, "<redacted>") == 0 {
-                bad = bad + 1;
-                ptg_out("selftest UNREDACTED a rule 5 line shows its match\n")
+        ls = le + 1;
+    }
+    return bad;
+}
+
+// Number of lines with the prefix [at, at+pn) that do not end in the mark.
+fn ptg_shown(o: i64, on: i64, at: i64, pn: i64) -> i64 {
+    let mut bad: i64 = 0;
+    let mut ls: i64 = 0;
+    while ls < on {
+        let le: i64 = ptg_find_byte(o, ls, on, 10);
+        if le - ls >= pn {
+            if ptg_range_eq(o + ls, pn, o + at, pn) == 1 {
+                if ptg_eq(o, le - 10, le, "<redacted>") == 0 {
+                    bad = bad + 1;
+                    ptg_out("selftest UNREDACTED a line with a rule 5 finding shows a match\n")
+                }
             }
         }
         ls = le + 1;
+    }
+    return bad;
+}
+
+// The guards beside the fixtures: a folder that is not read, the path of a finding,
+// the rule 5 list. Returns the number that fail, each one printed.
+fn ptg_guards(ctx: i64, data: i64) -> i64 {
+    let mut bad: i64 = 0;
+    ptg_reset(ctx, ptg_cat(data, "/fixtures/deep"));
+    if ptg_scan_tree(ctx) != 2 {
+        bad = bad + 1;
+        ptg_out("selftest FAIL: a folder below level 24 is not an error\n")
+    }
+    ptg_reset(ctx, ptg_cat(data, "/fixtures/no-such-folder"));
+    if ptg_scan_tree(ctx) != 2 {
+        bad = bad + 1;
+        ptg_out("selftest FAIL: a root that does not open is not an error\n")
+    }
+    ptg_reset(ctx, data);
+    let path: i64 = ptg_lit_copy("two\nlines.md");
+    ptg_cs(ctx, 18, path);
+    ptg_cs(ctx, 19, ptg_cstr_len(path));
+    ptg_cs(ctx, 20, path);
+    ptg_cs(ctx, 21, 3);
+    ptg_cs(ctx, 22, 1);
+    ptg_cs(ctx, 37, 0);
+    ptg_report(ctx, "R3-et-al", 0, 1);
+    let out: i64 = ptg_cg(ctx, 13);
+    let len: i64 = ptg_cg(ctx, 14);
+    if ptg_find_byte(out, 0, len, 10) != len - 1 {
+        bad = bad + 1;
+        ptg_out("selftest FAIL: a newline of a file name reaches the output\n")
+    }
+    if ptg_load(ctx, ptg_cat(data, "/PRIVATE_TERMS.tsv"), 1048576, 44) != 0 {
+        bad = bad + 1;
+        ptg_out("selftest FAIL: cannot read PRIVATE_TERMS.tsv\n")
+    } else {
+        if ptg_rows(ptg_cg(ctx, 44), ptg_cg(ctx, 45)) != 0 {
+            bad = bad + 1;
+            ptg_out("selftest FAIL: the committed PRIVATE_TERMS.tsv lists a name\n")
+        }
+    }
+    let row: i64 = ptg_lit_copy("5\tnot-a-digest\tnote\n");
+    ptg_cs(ctx, 6, row);
+    ptg_cs(ctx, 7, ptg_cstr_len(row));
+    if ptg_rule5_names(ctx) >= 0 {
+        bad = bad + 1;
+        ptg_out("selftest FAIL: a malformed rule 5 row counts as a name\n")
     }
     return bad;
 }
@@ -245,6 +309,8 @@ pub fn ptg_selftest(ctx: i64, data: i64) -> i64 {
     let base_known: i64 = ptg_cg(ctx, 17);
     let base_missing: i64 = ptg_missing(ctx, bb, bn);
     let base_extra: i64 = ptg_unexpected(ctx, bb, bn);
+    let guards: i64 = ptg_guards(ctx, data);
+    ptg_err_num("selftest guards failed: ", guards);
     ptg_err_num("selftest bad files: ", bad_files);
     ptg_err_num("selftest bad rows expected: ", want);
     ptg_err_num("selftest bad findings: ", found);
@@ -291,7 +357,7 @@ pub fn ptg_selftest(ctx: i64, data: i64) -> i64 {
         ptg_out("pubtext_gate selftest FAIL: baseline arm prints wrong findings\n");
         return 1;
     }
-    if missing + extra + uncovered + unredacted + good_found != 0 {
+    if missing + extra + uncovered + unredacted + good_found + guards != 0 {
         ptg_out("pubtext_gate selftest FAIL\n");
         return 1;
     }

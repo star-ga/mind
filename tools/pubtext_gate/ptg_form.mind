@@ -1,0 +1,153 @@
+// tools/pubtext_gate/ptg_form.mind — what starts a URL and which host is judged.
+//
+// The forms of rule 1: a scheme and its slashes, a bare "www." word, a "//" link
+// target, a bracketed address, and the host as a browser reads it.
+// Part of the public-text gate; main.mind is the entry.
+
+import ptg_mem;
+
+// Length of a scheme with its colon at `i`, or 0.
+pub fn ptg_scheme(a: i64, i: i64, n: i64) -> i64 {
+    if ptg_eqi(a, i, n, "https:") == 1 {
+        return 6;
+    }
+    if ptg_eqi(a, i, n, "http:") == 1 {
+        return 5;
+    }
+    if ptg_eqi(a, i, n, "ftps:") == 1 {
+        return 5;
+    }
+    if ptg_eqi(a, i, n, "ftp:") == 1 {
+        return 4;
+    }
+    return 0;
+}
+
+// The end of the run of '/' and '\' that starts at `i`.
+pub fn ptg_run_slash(a: i64, i: i64, n: i64) -> i64 {
+    let mut k: i64 = i;
+    while k < n {
+        if ptg_b(a, k) != 47 {
+            if ptg_b(a, k) != 92 {
+                return k;
+            }
+        }
+        k = k + 1;
+    }
+    return n;
+}
+
+// 1 when a bare "www." at `i` starts a word that a renderer turns into a link.
+pub fn ptg_www_start(a: i64, i: i64, n: i64) -> i64 {
+    if ptg_eqi(a, i, n, "www.") == 0 {
+        return 0;
+    }
+    if i == 0 {
+        return 1;
+    }
+    let c: i64 = ptg_b(a, i - 1);
+    if ptg_is_alnum(c) == 1 {
+        return 0;
+    }
+    if c == 46 || c == 45 || c == 95 || c == 47 || c == 92 || c == 64 {
+        return 0;
+    }
+    return 1;
+}
+
+// 1 when "//" at `i` starts a link target: after ( " ' < or after "]: ".
+pub fn ptg_bare_slashes(a: i64, i: i64, n: i64) -> i64 {
+    if i < 1 || i + 2 > n {
+        return 0;
+    }
+    if ptg_b(a, i) != 47 || ptg_b(a, i + 1) != 47 {
+        return 0;
+    }
+    let c: i64 = ptg_b(a, i - 1);
+    if c == 40 || c == 34 || c == 39 || c == 60 {
+        return 1;
+    }
+    if c == 32 && i >= 3 {
+        if ptg_b(a, i - 2) == 58 && ptg_b(a, i - 3) == 93 {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// 1 when the host at `i` is a bracketed IPv6 address.
+pub fn ptg_ip_literal(a: i64, i: i64, n: i64) -> i64 {
+    if i >= n || ptg_b(a, i) != 91 {
+        return 0;
+    }
+    let mut k: i64 = i + 1;
+    while k < n {
+        let c: i64 = ptg_lower(ptg_b(a, k));
+        if c == 58 {
+            return 1;
+        }
+        if ptg_is_digit(c) == 0 {
+            if c < 97 || c > 102 {
+                return 0;
+            }
+        }
+        k = k + 1;
+    }
+    return 0;
+}
+
+// The host length without its trailing dots and trailing punctuation marks (the
+// UTF-8 sequences that start with C2, E2 or E3: quotes, dashes, ellipsis).
+pub fn ptg_trim_host(a: i64, s: i64, len: i64) -> i64 {
+    let mut hn: i64 = len;
+    let mut more: i64 = 1;
+    while more == 1 {
+        more = 0;
+        if hn >= 1 {
+            if ptg_b(a, s + hn - 1) == 46 {
+                hn = hn - 1;
+                more = 1;
+            }
+        }
+        if more == 0 && hn >= 2 {
+            if ptg_b(a, s + hn - 2) == 194 {
+                hn = hn - 2;
+                more = 1;
+            }
+        }
+        if more == 0 && hn >= 3 {
+            let c: i64 = ptg_b(a, s + hn - 3);
+            if c == 226 || c == 227 {
+                hn = hn - 3;
+                more = 1;
+            }
+        }
+    }
+    return hn;
+}
+
+// 1 when the host is a real name and no template.
+pub fn ptg_judged(a: i64, s: i64, hn: i64, need_dot: i64) -> i64 {
+    if hn <= 0 {
+        return 0;
+    }
+    let dot: i64 = ptg_find_byte(a, s, s + hn, 46);
+    if need_dot == 1 && dot == s + hn {
+        return 0;
+    }
+    let first: i64 = ptg_b(a, s);
+    if ptg_is_alnum(first) == 1 || first >= 128 {
+        return 1;
+    }
+    if dot == s + hn {
+        return 0;
+    }
+    let mut k: i64 = s;
+    while k < s + hn {
+        if ptg_is_alnum(ptg_b(a, k)) == 1 {
+            return 1;
+        }
+        k = k + 1;
+    }
+    return 0;
+}

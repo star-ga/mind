@@ -16,13 +16,15 @@ pub fn ptg_scan_line(ctx: i64, a: i64, n: i64) -> i64 {
     ptg_cs(ctx, 20, a);
     ptg_cs(ctx, 21, n);
     ptg_cs(ctx, 30, 0);
+    ptg_cs(ctx, 37, 0);
+    // First: it marks a line whose other findings must print no excerpt.
+    ptg_scan_private(ctx, a, n);
     ptg_scan_urls(ctx, a, n);
     ptg_scan_ids(ctx, a, n);
     ptg_scan_etal(ctx, a, n);
     ptg_scan_source(ctx, a, n);
     ptg_scan_byname(ctx, a, n);
     ptg_scan_phrases(ctx, a, n);
-    ptg_scan_private(ctx, a, n);
     return 0;
 }
 
@@ -64,7 +66,12 @@ pub fn ptg_scan_file(ctx: i64, rel_a: i64, rel_n: i64) -> i64 {
 pub fn ptg_scan_tree(ctx: i64) -> i64 {
     ptg_cs(ctx, 32, 0);
     ptg_cs(ctx, 36, 0);
+    ptg_cs(ctx, 38, 0);
     ptg_walk(ctx, 0, 0, 0);
+    if ptg_cg(ctx, 38) == 1 {
+        ptg_err("pubtext_gate: a folder in scope was not read (it does not open, or lies below level 24)\n");
+        return 2;
+    }
     if ptg_cg(ctx, 36) == 1 {
         ptg_err("pubtext_gate: more than 4096 files in scope\n");
         return 2;

@@ -256,7 +256,8 @@ pub fn ptg_err_num(label: String, n: i64) -> i64 {
 // 22 line number 23 baseline on  24 files seen  25 line scratch (4096 bytes)
 // 26 file buf    27 file cap     28 root addr   29 root len  30 cover end
 // 31 path list   32 path count   33 host scratch 34 path scratch 35 hash scratch
-// 36 file suffix mode (reserved)
+// 36 more files than the list holds   37 the line holds a private name
+// 38 a folder in scope was not read
 
 pub fn ptg_cg(ctx: i64, k: i64) -> i64 {
     return __mind_load_i64(ctx + 8 * k);

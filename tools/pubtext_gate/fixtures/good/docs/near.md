@@ -18,3 +18,7 @@ The unauthorized implementation pass and the authorized implementation passes ar
 The local CLIs are not the phrase, and a Local CLI Use note is plain text.
 A user part names no host: https://user@star.ga/x and https://user:pw@www.github.com/star-ga/mind.
 An at sign in the path is not user information: https://star.ga/a@b and https://github.com/star-ga/x?u=a@b.
+A code note // see below, a quoted "//comment" and (//) alone are not links.
+Templates name no host: https://<host>, https://... and https://%s/x stay clean.
+Marks after an owned address: https://star.ga… and “https://star.ga” stay clean.
+The words http: and www. alone are not addresses, and ftp: is a scheme name.

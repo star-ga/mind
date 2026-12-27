@@ -1,9 +1,12 @@
 // tools/pubtext_gate/ptg_url.mind — rule 1 (URL host not on the allow list) and the
 // URL forms of rule 2 (arXiv and DOI hosts).
 //
-// A URL is "http://" or "https://" (any case), optional user information up to the
-// last '@' of the authority (never the host), a host, an optional port and an
-// optional path. A host that does not start with a letter or digit is a template
+// A URL is "http:", "https:", "ftp:" or "ftps:" (any case) and a run of '/' or '\',
+// a bare "www." word, or "//" at the start of a link target; then optional user
+// information up to the last '@' of the authority (never the host), a host, an
+// optional port and an optional path. The host is judged whole, '%' and non-ASCII
+// bytes included. A form with fewer than two slashes needs a dot in its host. A
+// host that starts with no letter or digit and has no dot is a template
 // ("https://<host>", "https://...") and is not judged. ALLOW_HOSTS.tsv rows are
 // "entry<TAB>kind<TAB>reason"; an entry without '/' is a host (exact or any
 // subdomain), an entry with '/' is host plus path prefix, matched on a path
@@ -13,6 +16,7 @@
 import ptg_mem;
 import ptg_data;
 import ptg_rep;
+import ptg_form;
 
 fn ptg_host_char(c: i64) -> i64 {
     if ptg_is_alnum(c) == 1 {
@@ -25,6 +29,12 @@ fn ptg_host_char(c: i64) -> i64 {
         return 1;
     }
     if c == 95 {
+        return 1;
+    }
+    if c == 37 {
+        return 1;
+    }
+    if c >= 128 {
         return 1;
     }
     return 0;
@@ -203,96 +213,116 @@ fn ptg_host_ok(ctx: i64, h: i64, hn: i64, p: i64, pn: i64) -> i64 {
     return 0;
 }
 
+// Report the URL that starts at `i` when its host or path is not admitted.
+fn ptg_verdict(ctx: i64, a: i64, i: i64, hs: i64, hn: i64, ps: i64, pe: i64) -> i64 {
+    if hn > 500 {
+        ptg_report(ctx, "R1-url-host", i, pe - i);
+        ptg_cs(ctx, 30, pe);
+        return 0;
+    }
+    let hb: i64 = ptg_cg(ctx, 33);
+    let mut k: i64 = 0;
+    while k < hn {
+        __mind_store_i8(hb + k, ptg_lower(ptg_b(a, hs + k)));
+        k = k + 1;
+    }
+    let mut pn: i64 = pe - ps;
+    if pn > 1000 {
+        pn = 1000;
+    }
+    let pb: i64 = ptg_cg(ctx, 34);
+    let mut q: i64 = 0;
+    while q < pn {
+        __mind_store_i8(pb + q, ptg_lower(ptg_b(a, ps + q)));
+        q = q + 1;
+    }
+    let mut hit: i64 = 0;
+    if ptg_host_is(hb, hn, "arxiv.org") == 1 {
+        hit = 1;
+        ptg_report(ctx, "R2-arxiv", i, pe - i)
+    } else {
+        if ptg_host_is(hb, hn, "doi.org") == 1 {
+            hit = 1;
+            ptg_report(ctx, "R2-doi", i, pe - i)
+        } else {
+            if ptg_host_ok(ctx, hb, hn, pb, pn) == 0 {
+                hit = 1;
+                ptg_report(ctx, "R1-url-host", i, pe - i)
+            }
+        }
+    }
+    if hit == 1 {
+        ptg_cs(ctx, 30, pe)
+    }
+    return 0;
+}
+
+// Judge the URL at `i` whose authority starts at `from`; returns where to go on.
+fn ptg_judge_url(ctx: i64, a: i64, n: i64, i: i64, from: i64, need_dot: i64) -> i64 {
+    let hs: i64 = ptg_userinfo_skip(a, from, n);
+    if ptg_ip_literal(a, hs, n) == 1 {
+        let end: i64 = ptg_find_byte(a, hs, n, 93);
+        ptg_report(ctx, "R1-url-host", i, end - i);
+        ptg_cs(ctx, 30, end);
+        return end;
+    }
+    let he: i64 = ptg_run_host(a, hs, n);
+    let mut ps: i64 = he;
+    if ps < n {
+        if ptg_b(a, ps) == 58 {
+            ps = ps + 1;
+            while ps < n {
+                if ptg_is_digit(ptg_b(a, ps)) == 0 {
+                    break
+                }
+                ps = ps + 1;
+            }
+        }
+    }
+    let mut pe: i64 = ps;
+    if ps < n {
+        if ptg_b(a, ps) == 47 {
+            pe = ptg_run_path(a, ps, n);
+        }
+    }
+    let hn: i64 = ptg_trim_host(a, hs, he - hs);
+    if ptg_judged(a, hs, hn, need_dot) == 1 {
+        ptg_verdict(ctx, a, i, hs, hn, ps, pe)
+    }
+    if pe > i {
+        return pe;
+    }
+    return i + 1;
+}
+
 // Judge every URL of the line [a, a+n).
 pub fn ptg_scan_urls(ctx: i64, a: i64, n: i64) -> i64 {
     let mut i: i64 = 0;
     while i < n {
-        let mut sl: i64 = 0;
-        if ptg_lower(ptg_b(a, i)) == 104 {
-            if ptg_eqi(a, i, n, "https://") == 1 {
-                sl = 8;
+        let mut from: i64 = 0 - 1;
+        let mut need_dot: i64 = 1;
+        let sch: i64 = ptg_scheme(a, i, n);
+        if sch > 0 {
+            let end: i64 = ptg_run_slash(a, i + sch, n);
+            if end > i + sch {
+                from = end;
+                if end >= i + sch + 2 {
+                    need_dot = 0;
+                }
+            }
+        } else {
+            if ptg_www_start(a, i, n) == 1 {
+                from = i;
             } else {
-                if ptg_eqi(a, i, n, "http://") == 1 {
-                    sl = 7;
+                if ptg_bare_slashes(a, i, n) == 1 {
+                    from = i + 2;
                 }
             }
         }
-        if sl == 0 {
+        if from < 0 {
             i = i + 1;
         } else {
-            let hs: i64 = ptg_userinfo_skip(a, i + sl, n);
-            let he: i64 = ptg_run_host(a, hs, n);
-            let mut ps: i64 = he;
-            if ps < n {
-                if ptg_b(a, ps) == 58 {
-                    ps = ps + 1;
-                    while ps < n {
-                        if ptg_is_digit(ptg_b(a, ps)) == 0 {
-                            break
-                        }
-                        ps = ps + 1;
-                    }
-                }
-            }
-            let mut pe: i64 = ps;
-            if ps < n {
-                if ptg_b(a, ps) == 47 {
-                    pe = ptg_run_path(a, ps, n);
-                }
-            }
-            let mut hn: i64 = he - hs;
-            if hn > 0 {
-                if ptg_is_alnum(ptg_b(a, hs)) == 1 {
-                    if hn > 500 {
-                        hn = 500;
-                    }
-                    let hb: i64 = ptg_cg(ctx, 33);
-                    let mut k: i64 = 0;
-                    while k < hn {
-                        __mind_store_i8(hb + k, ptg_lower(ptg_b(a, hs + k)));
-                        k = k + 1;
-                    }
-                    while hn > 0 {
-                        if ptg_b(hb, hn - 1) != 46 {
-                            break
-                        }
-                        hn = hn - 1;
-                    }
-                    let mut pn: i64 = pe - ps;
-                    if pn > 1000 {
-                        pn = 1000;
-                    }
-                    let pb: i64 = ptg_cg(ctx, 34);
-                    let mut q: i64 = 0;
-                    while q < pn {
-                        __mind_store_i8(pb + q, ptg_lower(ptg_b(a, ps + q)));
-                        q = q + 1;
-                    }
-                    let mut hit: i64 = 0;
-                    if ptg_host_is(hb, hn, "arxiv.org") == 1 {
-                        hit = 1;
-                        ptg_report(ctx, "R2-arxiv", i, pe - i)
-                    } else {
-                        if ptg_host_is(hb, hn, "doi.org") == 1 {
-                            hit = 1;
-                            ptg_report(ctx, "R2-doi", i, pe - i)
-                        } else {
-                            if ptg_host_ok(ctx, hb, hn, pb, pn) == 0 {
-                                hit = 1;
-                                ptg_report(ctx, "R1-url-host", i, pe - i)
-                            }
-                        }
-                    }
-                    if hit == 1 {
-                        ptg_cs(ctx, 30, pe)
-                    }
-                }
-            }
-            if pe > i + sl {
-                i = pe;
-            } else {
-                i = i + sl;
-            }
+            i = ptg_judge_url(ctx, a, n, i, from, need_dot);
         }
     }
     return 0;

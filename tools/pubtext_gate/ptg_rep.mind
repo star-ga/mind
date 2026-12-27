@@ -67,6 +67,22 @@ fn ptg_put_lit(ctx: i64, at: i64, lit: String) -> i64 {
     return ptg_put(ctx, at, lit.addr, lit.len);
 }
 
+// Append the path of the current file, control bytes as spaces: a newline in a
+// file name must not start a line of the output.
+fn ptg_put_path(ctx: i64, at: i64) -> i64 {
+    let end: i64 = ptg_put(ctx, at, ptg_cg(ctx, 18), ptg_cg(ctx, 19));
+    let line: i64 = ptg_cg(ctx, 25);
+    let mut k: i64 = at;
+    while k < end {
+        let c: i64 = ptg_b(line, k);
+        if c < 32 || c == 127 {
+            __mind_store_i8(line + k, 32)
+        }
+        k = k + 1;
+    }
+    return end;
+}
+
 // The excerpt: up to 100 bytes of the line around the match, control bytes as spaces.
 fn ptg_put_excerpt(ctx: i64, at: i64, pos: i64, mlen: i64) -> i64 {
     let a: i64 = ptg_cg(ctx, 20);
@@ -116,9 +132,13 @@ fn ptg_flush_line(ctx: i64, len: i64) -> i64 {
 }
 
 // Report one finding of `rule` at byte `pos` of the current line. A negative
-// `mlen` redacts the excerpt (the private-name rule never prints the match).
+// `mlen` redacts the excerpt (the private-name rule never prints the match) and
+// marks the line (slot 37): no later finding of that line prints an excerpt.
 pub fn ptg_report_n(ctx: i64, ra: i64, rn: i64, pos: i64, mlen: i64) -> i64 {
     ptg_cs(ctx, 16, ptg_cg(ctx, 16) + 1);
+    if mlen < 0 {
+        ptg_cs(ctx, 37, 1)
+    }
     let mode: i64 = ptg_cg(ctx, 12);
     let mut hex: i64 = 0;
     if ptg_cg(ctx, 23) == 1 {
@@ -126,7 +146,7 @@ pub fn ptg_report_n(ctx: i64, ra: i64, rn: i64, pos: i64, mlen: i64) -> i64 {
     }
     if mode == 2 {
         // mint: "file<TAB>rule<TAB>sha256<LF>"
-        let mut m: i64 = ptg_put(ctx, 0, ptg_cg(ctx, 18), ptg_cg(ctx, 19));
+        let mut m: i64 = ptg_put_path(ctx, 0);
         m = ptg_put_lit(ctx, m, "\t");
         m = ptg_put(ctx, m, ra, rn);
         m = ptg_put_lit(ctx, m, "\t");
@@ -140,7 +160,7 @@ pub fn ptg_report_n(ctx: i64, ra: i64, rn: i64, pos: i64, mlen: i64) -> i64 {
             return 0;
         }
     }
-    let mut at: i64 = ptg_put(ctx, 0, ptg_cg(ctx, 18), ptg_cg(ctx, 19));
+    let mut at: i64 = ptg_put_path(ctx, 0);
     at = ptg_put_lit(ctx, at, ":");
     let num: i64 = __mind_alloc(32);
     let d: i64 = ptg_utoa(num, ptg_cg(ctx, 22));
@@ -148,7 +168,7 @@ pub fn ptg_report_n(ctx: i64, ra: i64, rn: i64, pos: i64, mlen: i64) -> i64 {
     at = ptg_put_lit(ctx, at, ":");
     at = ptg_put(ctx, at, ra, rn);
     at = ptg_put_lit(ctx, at, ":");
-    if mlen < 0 {
+    if ptg_cg(ctx, 37) == 1 {
         at = ptg_put_lit(ctx, at, "<redacted>");
     } else {
         at = ptg_put_excerpt(ctx, at, pos, mlen);

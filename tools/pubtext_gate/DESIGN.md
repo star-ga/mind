@@ -10,19 +10,21 @@ It reads the Markdown files under `docs/` and the root files `ROADMAP*.md` / `ro
 
 | Rule | Finding |
 |------|---------|
-| R1 | An `http://` or `https://` URL whose host is not on `ALLOW_HOSTS.tsv` |
+| R1 | A URL (`http:`, `https:`, `ftp:`, `ftps:`, a bare `www.` word, a `//` link target) whose host is not on `ALLOW_HOSTS.tsv` |
 | R2 | An arXiv id (`arxiv.org`, `arXiv:<id>`, `arXiv NNNN.NNNN`) or a DOI (`doi.org/`, `doi:10.`, bare `10.NNNN/x`) |
 | R3 | An attribution form: `et al`; `Source:` followed by a term not on `ALLOW_TERMS.tsv`; `by <Name>` on a line that says paper or preprint |
 | R4 | Agent-instruction text: the phrases of `RULE_PHRASES.tsv` |
-| R5 | The private provenance repository name (digests in `PRIVATE_TERMS.tsv`, plain names from `--leak-terms`) |
+| R5 | A private name (digest rows from `--private-terms`, plain names from `--leak-terms`; the committed `PRIVATE_TERMS.tsv` holds none) |
 
 Allowed: `Based on recent research`, `Source: recent research`, problem names, the
 integration targets of `ALLOW_TERMS.tsv` (for example KiCad). A rule 5 finding prints
-`<redacted>` instead of the excerpt, so a CI log never shows the name.
+`<redacted>` instead of the excerpt, and so does every other finding of that line, so a
+CI log never shows the name. Control bytes of a file path print as spaces.
 
 Output: one line per finding, `file:line:rule:excerpt`, in path order. Exit 0 clean, 1 on a
-finding, 2 on a usage error (bad flag, unreadable or empty data file, no Markdown file in
-scope: a gate that read nothing is not a pass).
+finding, 2 on a usage error (bad flag, unreadable or empty data file, no rule 5 name, no
+Markdown file in scope, or a folder in scope that was not read: a gate that read nothing is
+not a pass).
 
 ## Files
 
@@ -30,11 +32,11 @@ scope: a gate that read nothing is not a pass).
 |------|------|
 | `main.mind` | entry, flags, exit code |
 | `ptg_mem.mind`, `ptg_data.mind` | byte primitives, TSV rows |
-| `ptg_url.mind`, `ptg_ids.mind`, `ptg_attr.mind`, `ptg_phr.mind` | the rules |
+| `ptg_url.mind`, `ptg_form.mind`, `ptg_ids.mind`, `ptg_attr.mind`, `ptg_phr.mind` | the rules |
 | `ptg_walk.mind`, `ptg_scan.mind`, `ptg_rep.mind` | scope, scan, report and baseline |
 | `ptg_self.mind` | the self-test |
 | `ALLOW_HOSTS.tsv`, `ALLOW_TERMS.tsv`, `RULE_PHRASES.tsv`, `PRIVATE_TERMS.tsv` | data, one row per entry, each row with a reason or note |
-| `fixtures/bad`, `fixtures/good`, `fixtures/EXPECT.tsv`, `fixtures/PRIVATE_TERMS.tsv` | planted controls |
+| `fixtures/bad`, `fixtures/good`, `fixtures/deep`, `fixtures/EXPECT.tsv`, `fixtures/PRIVATE_TERMS.tsv` | planted controls |
 | `fixtures/base`, `fixtures/BASELINE.tsv`, `fixtures/EXPECT_BASE.tsv` | baseline control of the self-test |
 
 Every module is under 400 lines. The tool is pure MIND, built with the native back end of
@@ -51,7 +53,9 @@ line listed under another file must still print. A baseline that admits too much
 the self-test. The good fixtures hold the allowed forms and the near misses of every rule
 (`metal`, `et alia`, `resource:`, `in-source:`, `local client`, a version path that looks like
 a DOI, a template URL, a made-up private name that differs by one letter). The fixtures use a
-made-up private name; the real name appears nowhere in the tree, only its digest.
+made-up private name. The guard arm requires status 2 for a folder below level 24 and for a
+root that does not open, one output line for a path with a newline, no row in the committed
+`PRIVATE_TERMS.tsv`, and a refusal of a malformed digest row.
 
 ## Baseline
 
@@ -86,9 +90,10 @@ pull requests and on dispatch, and its job `docs-claims` is already a required r
    `mindc build --backend native --release --emit=binary --out=$RUNNER_TEMP/pubtext_gate`.
 4. It runs `pubtext_gate --selftest --data <data dir>` first; a red self-test stops the job
    before the real scan.
-5. It runs `pubtext_gate --root . --data <data dir>` (strict, no baseline),
-   and adds `--leak-terms <file>` when the secret is set (fork pull requests have no secret:
-   the digest arm still runs).
+5. It runs `pubtext_gate --root . --data <data dir>` (strict, no baseline) with
+   `--private-terms <file>` (or `--leak-terms <file>`) written from the CI secret. A run
+   with neither ends with status 2, so a job without the secret (a fork pull request) does
+   not report a clean rule 5.
 6. `docs-claims.yml` gets one step `uses: ./.github/actions/pubtext-gate`. The gate-wiring lint
    (`scripts/check_gate_wiring.py`) lists the step so a deleted step is a build error, and the
    `docs-claims` row of `required-ci-jobs.tsv` already covers the job.
@@ -128,4 +133,5 @@ use the same two lines with their own baseline file, which they mint once.
 - A URL host is the text after the last `@` of the authority (`https://star.ga@evil.example/x` is judged
   as `evil.example`); a backslash ends the authority, as in a browser.
 - Symbolic links are not followed. A file over 8 MiB is a usage error, never cut.
+- A link target with no scheme is read only as `//host` after `(`, a quote, `<` or `]: `.
 - The baseline matches the exact line bytes; a reflowed legacy line is a new finding.

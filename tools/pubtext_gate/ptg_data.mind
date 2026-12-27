@@ -94,3 +94,47 @@ pub fn ptg_rows(buf: i64, n: i64) -> i64 {
     }
     return c;
 }
+
+// 1 when [s, e) is all decimal digits, or all lower-case hex digits when `hex`.
+fn ptg_all_digits(buf: i64, s: i64, e: i64, hex: i64) -> i64 {
+    if e <= s {
+        return 0;
+    }
+    let mut k: i64 = s;
+    while k < e {
+        let c: i64 = ptg_b(buf, k);
+        if ptg_is_digit(c) == 0 {
+            if hex == 0 || c < 97 || c > 102 {
+                return 0;
+            }
+        }
+        k = k + 1;
+    }
+    return 1;
+}
+
+// The names rule 5 can find: the digest rows "length<TAB>64 hex<TAB>note" plus the
+// plain names. -1 when a digest row has another form: a row that can never match
+// must not count as a list.
+pub fn ptg_rule5_names(ctx: i64) -> i64 {
+    let b: i64 = ptg_cg(ctx, 6);
+    let n: i64 = ptg_cg(ctx, 7);
+    let mut rs: i64 = 0;
+    let mut c: i64 = 0;
+    while rs < n {
+        let re: i64 = ptg_row_end(b, n, rs);
+        if ptg_row_live(b, rs, re) == 1 {
+            let t1: i64 = ptg_field_end(b, rs, re);
+            let t2: i64 = ptg_field_end(b, t1 + 1, re);
+            if ptg_all_digits(b, rs, t1, 0) == 0 || t2 - t1 - 1 != 64 {
+                return 0 - 1;
+            }
+            if ptg_all_digits(b, t1 + 1, t2, 1) == 0 {
+                return 0 - 1;
+            }
+            c = c + 1;
+        }
+        rs = ptg_row_next(b, n, rs);
+    }
+    return c + ptg_rows(ptg_cg(ctx, 8), ptg_cg(ctx, 9));
+}
