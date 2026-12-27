@@ -123,7 +123,7 @@ fn compile_win_branch(dir: &Path, header: &str) -> Result<(), String> {
     // MIND_EXPORT is empty: the host clang has no dllexport for an ELF target, and the export attribute is not the branch under test.
     let tu = format!(
         "#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n#include <io.h>\n#include <fcntl.h>\n{}\n\
-         #define MIND_EXPORT\n\
+         #define MIND_EXPORT\n#define MIND_LINK_ONLY\n\
          #include \"mind_alloc_guard.h\"\n",
         win_write_define() + BOUNDS_TRAP
     );

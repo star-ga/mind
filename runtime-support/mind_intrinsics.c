@@ -118,13 +118,13 @@
 #  define MIND_EXPORT_WEAK __attribute__((weak))
 #endif
 
-// MIND_EXPORT_LINK: a function that only the code of the same program calls. It
-// links as before, and a library does not list it. The names that a library
-// does list are in docs/compiler/NATIVE_C_ABI_CONTRACT.md.
+// MIND_LINK_ONLY, after MIND_EXPORT: only the code of the same program calls the
+// function. It links as before, and a library does not list it. The names that a
+// library does list are in docs/compiler/NATIVE_C_ABI_CONTRACT.md.
 #if defined(_WIN32) || defined(_WIN64)
-#  define MIND_EXPORT_LINK
+#  define MIND_LINK_ONLY
 #else
-#  define MIND_EXPORT_LINK __attribute__((visibility("hidden")))
+#  define MIND_LINK_ONLY __attribute__((visibility("hidden")))
 #endif
 
 // MIND_TLS: one copy of a static for each thread.
@@ -213,7 +213,7 @@ static int mind_decimal_i64(char *out, int64_t value) {
     return mind_decimal(out, value < 0 ? ~(uint64_t)value + 1ULL : (uint64_t)value, value < 0);
 }
 
-MIND_EXPORT int64_t __mind_assert_fail(int64_t msg, int64_t span_start, int64_t span_end) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_assert_fail(int64_t msg, int64_t span_start, int64_t span_end) {
     static const char head[] = "mind: assertion failed at source span ";
     char line[sizeof(head) + 48];
     int len = (int)sizeof(head) - 1;
@@ -279,7 +279,7 @@ __attribute__((noreturn)) static void __mind_oob_trap(void)
 // out-of-range index TRAPS, it is never redirected to element 0 or len-1.
 // Declared (i64,i64)->i64 to match the auto-generated extern signature
 // (`func.func private @__mind_oob_check(i64, i64) -> i64`).
-MIND_EXPORT int64_t __mind_oob_check(int64_t idx, int64_t len) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_oob_check(int64_t idx, int64_t len) {
     if ((uint64_t)idx >= (uint64_t)len) {
         __mind_oob_trap();
     }
@@ -299,7 +299,7 @@ MIND_EXPORT int64_t __mind_oob_check(int64_t idx, int64_t len) {
 // run time. No deterministic / byte-identity-critical path may consume this; it
 // exists solely so the evidence layer can stamp real time. The i64 argument is
 // an unused placeholder to match the auto-generated `(i64) -> i64` extern shape.
-MIND_EXPORT int64_t __mind_now_ns(int64_t _unused) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_now_ns(int64_t _unused) {
     (void)_unused;
     struct timespec ts;
 #if defined(_WIN32) || defined(_WIN64)
@@ -337,8 +337,8 @@ __attribute__((constructor)) static void mind_args_capture(int argc, char **argv
 #else
 #  define MIND_ARGS_READY() (fputs("__mind_argc/__mind_argv: this C library gives constructors no argc/argv\n", stderr), abort())
 #endif
-MIND_EXPORT int64_t __mind_argc(void) { MIND_ARGS_READY(); return mind_argc_slot; }
-MIND_EXPORT int64_t __mind_argv(int64_t i) { if (i < 0) __mind_oob_trap(); MIND_ARGS_READY(); if (i > mind_argc_slot) __mind_oob_trap(); return mind_argv_slot[i]; }
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_argc(void) { MIND_ARGS_READY(); return mind_argc_slot; }
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_argv(int64_t i) { if (i < 0) __mind_oob_trap(); MIND_ARGS_READY(); if (i > mind_argc_slot) __mind_oob_trap(); return mind_argv_slot[i]; }
 
 MIND_EXPORT int64_t __mind_load_i64(int64_t addr) {
     int64_t val;
@@ -407,7 +407,7 @@ MIND_EXPORT int64_t __mind_store_i16(int64_t addr, int64_t val) {
 
 // __mind_read(fd, buf_addr, count, offset) — POSIX read/pread.
 // offset == -1 means "use current stream position" (plain read).
-MIND_EXPORT int64_t __mind_read(int64_t fd, int64_t buf_addr, int64_t count, int64_t offset) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_read(int64_t fd, int64_t buf_addr, int64_t count, int64_t offset) {
     if (buf_addr == 0 || count <= 0) return 0;
     void *buf = (void *)(uintptr_t)buf_addr;
     if (offset < 0) {
@@ -418,7 +418,7 @@ MIND_EXPORT int64_t __mind_read(int64_t fd, int64_t buf_addr, int64_t count, int
 
 // __mind_write(fd, buf_addr, count, offset) — POSIX write/pwrite.
 // offset == -1 means "use current stream position" (plain write).
-MIND_EXPORT int64_t __mind_write(int64_t fd, int64_t buf_addr, int64_t count, int64_t offset) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_write(int64_t fd, int64_t buf_addr, int64_t count, int64_t offset) {
     if (buf_addr == 0 || count <= 0) return 0;
     void *buf = (void *)(uintptr_t)buf_addr;
     if (offset < 0) {
@@ -450,135 +450,135 @@ static int64_t mind_raw_syscall(int64_t nr, int64_t a0, int64_t a1,
 }
 #endif
 
-MIND_EXPORT int64_t __mind_sys_openat(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_openat(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     return mind_raw_syscall(257, a0, a1, a2, a3, 0, 0);
 }
-MIND_EXPORT int64_t __mind_sys_close(int64_t a0) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_close(int64_t a0) {
     return mind_raw_syscall(3, a0, 0, 0, 0, 0, 0);
 }
-MIND_EXPORT int64_t __mind_sys_fstat(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_fstat(int64_t a0, int64_t a1) {
     return mind_raw_syscall(5, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_newfstatat(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_newfstatat(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     return mind_raw_syscall(262, a0, a1, a2, a3, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_fsync(int64_t a0) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_fsync(int64_t a0) {
     return mind_raw_syscall(74, a0, 0, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_flock(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_flock(int64_t a0, int64_t a1) {
     return mind_raw_syscall(73, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_fcntl(int64_t a0, int64_t a1, int64_t a2) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_fcntl(int64_t a0, int64_t a1, int64_t a2) {
     return mind_raw_syscall(72, a0, a1, a2, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_lseek(int64_t a0, int64_t a1, int64_t a2) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_lseek(int64_t a0, int64_t a1, int64_t a2) {
     return mind_raw_syscall(8, a0, a1, a2, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_unlinkat(int64_t a0, int64_t a1, int64_t a2) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_unlinkat(int64_t a0, int64_t a1, int64_t a2) {
     return mind_raw_syscall(263, a0, a1, a2, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_renameat(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_renameat(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     return mind_raw_syscall(264, a0, a1, a2, a3, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_umask(int64_t a0) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_umask(int64_t a0) {
     return mind_raw_syscall(95, a0, 0, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_getuid(void) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_getuid(void) {
     return mind_raw_syscall(102, 0, 0, 0, 0, 0, 0);
 }
 
 // The table of the checked handles is whole and its lock is free in the child.
 static inline void mind_genref_hold(void);
 static inline void mind_genref_let(void);
-MIND_EXPORT int64_t __mind_sys_fork(void) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_fork(void) {
     mind_genref_hold();
     int64_t pid = mind_raw_syscall(57, 0, 0, 0, 0, 0, 0);
     mind_genref_let();  // in both processes
     return pid;
 }
 
-MIND_EXPORT int64_t __mind_sys_pipe2(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_pipe2(int64_t a0, int64_t a1) {
     return mind_raw_syscall(293, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_dup2(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_dup2(int64_t a0, int64_t a1) {
     return mind_raw_syscall(33, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_close_range(int64_t a0, int64_t a1, int64_t a2) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_close_range(int64_t a0, int64_t a1, int64_t a2) {
     return mind_raw_syscall(436, a0, a1, a2, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_execveat(int64_t a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_execveat(int64_t a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
     return mind_raw_syscall(322, a0, a1, a2, a3, a4, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_wait4(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_wait4(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     return mind_raw_syscall(61, a0, a1, a2, a3, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_waitid(int64_t a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_waitid(int64_t a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
     return mind_raw_syscall(247, a0, a1, a2, a3, a4, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_kill(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_kill(int64_t a0, int64_t a1) {
     return mind_raw_syscall(62, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_setpgid(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_setpgid(int64_t a0, int64_t a1) {
     return mind_raw_syscall(109, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_getpgid(int64_t a0) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_getpgid(int64_t a0) {
     return mind_raw_syscall(121, a0, 0, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_prctl(int64_t a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_prctl(int64_t a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
     return mind_raw_syscall(157, a0, a1, a2, a3, a4, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_getrlimit(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_getrlimit(int64_t a0, int64_t a1) {
     return mind_raw_syscall(97, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_setrlimit(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_setrlimit(int64_t a0, int64_t a1) {
     return mind_raw_syscall(160, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_rt_sigaction(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_rt_sigaction(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     return mind_raw_syscall(13, a0, a1, a2, a3, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_nanosleep(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_nanosleep(int64_t a0, int64_t a1) {
     return mind_raw_syscall(35, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_clock_gettime(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_clock_gettime(int64_t a0, int64_t a1) {
     return mind_raw_syscall(228, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_memfd_create(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_memfd_create(int64_t a0, int64_t a1) {
     return mind_raw_syscall(319, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_fchdir(int64_t a0) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_fchdir(int64_t a0) {
     return mind_raw_syscall(81, a0, 0, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_getdents64(int64_t a0, int64_t a1, int64_t a2) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_getdents64(int64_t a0, int64_t a1, int64_t a2) {
     return mind_raw_syscall(217, a0, a1, a2, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_exit_group(int64_t a0) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_exit_group(int64_t a0) {
     return mind_raw_syscall(231, a0, 0, 0, 0, 0, 0);
 }
 #endif
@@ -613,17 +613,17 @@ static MIND_OUT_OF_LINE int mind_decimal(char *out, uint64_t mag, int negative) 
 }
 
 // The sign and 20 digits go out in one write.
-MIND_EXPORT void printI64(int64_t value) {
+MIND_EXPORT MIND_LINK_ONLY void printI64(int64_t value) {
     char out[24];
     MIND_WRITE(1, out, (size_t)mind_decimal_i64(out, value));
 }
 
-MIND_EXPORT void printU64(uint64_t value) {
+MIND_EXPORT MIND_LINK_ONLY void printU64(uint64_t value) {
     char out[24];
     MIND_WRITE(1, out, (size_t)mind_decimal(out, value, 0));
 }
 
-MIND_EXPORT void printNewline(void) {
+MIND_EXPORT MIND_LINK_ONLY void printNewline(void) {
     char nl = '\n';
     MIND_WRITE(1, &nl, 1);
 }
@@ -1759,7 +1759,7 @@ static MIND_TLS int             mind_region_depth = 0;
 typedef void *(*mind_mt_worker_fn)(void *);
 
 /* The stop of a kernel that got no memory for its scratch panels. */
-MIND_EXPORT_LINK
+MIND_LINK_ONLY
 void __mind_blas_scratch_trap(void) { __mind_alloc_trap(); }
 
 #if defined(_WIN32) || defined(_WIN64)
@@ -1768,6 +1768,7 @@ void __mind_blas_scratch_trap(void) { __mind_alloc_trap(); }
  * owner-computes, each band writes a disjoint row range, so the result is
  * independent of thread count. Keeps __mind_blas_mt_dispatch defined so emitted
  * MT kernels link on Windows; the deterministic output is unchanged. */
+MIND_LINK_ONLY
 void __mind_blas_mt_dispatch(mind_mt_worker_fn worker, char *argbuf,
                              long struct_bytes, long n_bands) {
     if (n_bands <= 0) {
@@ -1888,6 +1889,7 @@ static void mind_mt_pool_grow(long want) {
     while (n > 0) munmap(held[--n], MIND_MT_BAND_SPACE);
 }
 
+MIND_LINK_ONLY
 void __mind_blas_mt_dispatch(mind_mt_worker_fn worker, char *argbuf,
                              long struct_bytes, long n_bands) {
     if (n_bands <= 0) {

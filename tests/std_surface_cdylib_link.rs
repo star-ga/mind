@@ -205,11 +205,18 @@ fn cdylib_has_no_undefined_mind_symbols() {
         "pthread_cond_wait",
         "pthread_cond_signal",
         "pthread_cond_broadcast",
-        // The child of a fork starts with an empty pool (glibc links the second name).
+        // The child of a fork starts with an empty pool and a whole table of checked
+        // handles (glibc links the second name). The first lock of the table sets its
+        // handler one time.
+        "pthread_once",
         "pthread_atfork",
         "__register_atfork",
         "pthread_mutex_init",
         "pthread_cond_init",
+        // The pool knows the process that started its threads.
+        "getpid",
+        // Each thread has its own region stack: the loader gives its address.
+        "__tls_get_addr",
         "sysconf",
         // Same class: the pool holds address space back while it starts a thread.
         "mmap",
@@ -231,6 +238,42 @@ fn cdylib_has_no_undefined_mind_symbols() {
              Full undefined list: {undefined:#?}"
         );
     }
+}
+
+/// A library lists the functions of the program and the runtime names of
+/// docs/compiler/NATIVE_C_ABI_CONTRACT.md, and no other name.
+#[test]
+fn cdylib_lists_its_functions_and_the_documented_names() {
+    let so = build_test_so("listed_names");
+    let nm_out = Command::new("nm")
+        .args(["-D", "--defined-only"])
+        .arg(so.as_os_str())
+        .output()
+        .expect("nm not found on PATH");
+    let text = String::from_utf8_lossy(&nm_out.stdout);
+    let doc = include_str!("../docs/compiler/NATIVE_C_ABI_CONTRACT.md");
+    let at = doc
+        .find("### Names of the runtime in a library")
+        .expect("the list");
+    let documented: Vec<&str> = doc[at..].split('`').skip(1).step_by(2).collect();
+    let listed: Vec<&str> = text
+        .lines()
+        .filter_map(|line| line.split_whitespace().last())
+        .collect();
+    for own in ["make_vec", "make_and_push", "vec_push", "__mind_alloc"] {
+        assert!(listed.contains(&own), "{own} is not in the library");
+    }
+    let known = |name: &str| {
+        documented.iter().any(|d| match d.strip_suffix('*') {
+            Some(start) => name.starts_with(start),
+            None => *d == name,
+        })
+    };
+    let other: Vec<&str> = listed
+        .into_iter()
+        .filter(|name| !["make_vec", "make_and_push", "main"].contains(name) && !known(name))
+        .collect();
+    assert!(other.is_empty(), "names that no document lists: {other:?}");
 }
 
 /// #306 regression: the runtime-support shim must DEFINE the MLIR

@@ -135,7 +135,7 @@ static MIND_OUT_OF_LINE int64_t mind_alloc_checked(int64_t bytes) {
 // The body does not call mind_alloc_checked: the NULL-injection probe of
 // tests/std_surface_vec_zeroed.rs cannot reach this export, so a call there
 // would be a site that no probe turns red (tests/alloc_checked_sites.rs does).
-MIND_EXPORT int64_t __mind_alloc_checked(int64_t bytes) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_alloc_checked(int64_t bytes) {
     if (bytes <= 0) return 0;
     int64_t p = __mind_alloc(bytes);
     if (p == 0) __mind_alloc_trap();
