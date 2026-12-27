@@ -48,7 +48,7 @@ What runs:
      path is exercised. With MINDC_NATIVE_ELF=stage1 every natively built
      generated program must build and exit with the model's value, and every
      fixture must either do so or be refused (exit 3, no artifact) by a fence
-     other than the shadow guard (native profile, closure); the range-for
+     other than the shadow guard (native profile, closure); the range-for variable
      fixtures (BRIDGE_UNPROVEN) must be refused by the shadow guard. The
      embedded default seed (no MINDC_NATIVE_ELF; MINDC_BIN built from this tree)
      is held to the contract its own bytes select: a seed carrying the mark is a
@@ -475,11 +475,11 @@ EMBEDDED_SEED_DEFECT = {
 }
 
 
-# Fixtures whose shadow the Rust bridge guard keeps unproven (range-for variables
-# and bodies): refused with native.loop_body_shadow / native.block_shadow
-# whatever compiler runs. And the fixture the guard sees no shadow in at all.
-BRIDGE_UNPROVEN = {"for_body_let_shadows_var", "nested_for_same_var", "for_var_shadows_param",
-                   "for_var_shadows_outer_let", "for_continue_branch_let_var"}
+# Fixtures whose shadow the Rust bridge guard keeps unproven (a range-for variable
+# with the name of an outer binding): refused with native.loop_body_shadow /
+# native.block_shadow whatever compiler runs. A `let` in the body of a range for is
+# proven. And the fixture the guard sees no shadow in at all.
+BRIDGE_UNPROVEN = {"nested_for_same_var", "for_var_shadows_param", "for_var_shadows_outer_let"}
 NO_GUARD_SHADOW = ({"sibling_fors_reuse_var", "for_continue_step", "comment_let_before_assign_continue",
                     "comment_for_before_assign_break", "comment_let_mut_before_assign_break",
                     "comment_slashes_in_string_line"}
