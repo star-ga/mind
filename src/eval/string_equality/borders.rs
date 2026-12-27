@@ -334,7 +334,7 @@ impl Decls {
             // The way that holds it is looked for behind a fault only: each place of a file comes here.
             if let Some(found) = found {
                 let span = self.holder(value, fact, env).span();
-                self.misplace_address(found, fact, span);
+                self.misplace_address(found, (declared, fact), span);
             }
         }
     }

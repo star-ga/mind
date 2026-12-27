@@ -130,9 +130,21 @@ pub fn stops(row: &str, main: &str, files: Files, code: &str, said: &str) {
     }
 }
 
-/// Each program of a table, as [`gives`], [`refused`] and [`stops`] judge it. A section
-/// `=== name | prints 1 2`, `=== name | refused CODE | text` or `=== name | stops CODE | text`
-/// holds one program; a line `--- lib` in it starts the file `lib.mind`.
+/// `mindc check` accepts the program with a warning that has `said`.
+pub fn warned(row: &str, main: &str, files: Files, code: &str, said: &str) {
+    let dir = write(row, main, files);
+    let check = mindc(&dir, &["check", "--no-fmt"]);
+    let log = text(&check);
+    assert!(check.status.success(), "{row}: check\n{log}");
+    let at = log
+        .lines()
+        .any(|l| [code, said].iter().all(|part| l.contains(part)));
+    assert!(at, "{row}: check: {code} {said:?}\n{log}");
+}
+
+/// Each program of a table, as [`gives`], [`refused`], [`warned`] and [`stops`] judge it. A section
+/// `=== name | prints 1 2`, or `=== name | refused CODE | text` with `warned` or `stops` in the
+/// place of `refused`, holds one program; a line `--- lib` in it starts the file `lib.mind`.
 pub fn table(rule: &str, text: &str) {
     let sections: Vec<&str> = text.split("\n=== ").skip(1).collect();
     assert!(sections.len() > 5, "{rule} has {} programs", sections.len());
@@ -147,6 +159,7 @@ pub fn table(rule: &str, text: &str) {
         match (want.split_once(' '), parts.next()) {
             (Some(("prints", numbers)), None) => gives(&row, main, &files, numbers),
             (Some(("refused", code)), Some(said)) => refused(&row, main, &files, code, said),
+            (Some(("warned", code)), Some(said)) => warned(&row, main, &files, code, said),
             (Some(("stops", code)), Some(said)) => stops(&row, main, &files, code, said),
             _ => panic!("{row}: no answer in {head:?}"),
         }

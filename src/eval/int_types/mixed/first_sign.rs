@@ -198,6 +198,8 @@ impl Typer<'_> {
         for ((side, _), (other, of), seen) in [(left, right, op), (right, left, mirrored(op))] {
             let ask = match (written(other), seen) {
                 (_, BinOp::Div | BinOp::Mod) => Ask::Bits,
+                // `at == -1` asks whether the search found nothing.
+                (Some(Ordering::Less), BinOp::Eq | BinOp::Ne) => Ask::Shown,
                 _ if !is_order(op) => return,
                 (Some(Ordering::Less), _) | (Some(Ordering::Equal), BinOp::Lt | BinOp::Ge) => {
                     Ask::Below

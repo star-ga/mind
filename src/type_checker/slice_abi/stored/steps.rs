@@ -119,17 +119,24 @@ fn reads_high(node: &Node) -> bool {
 }
 
 /// Is `node` a sum, a difference or a product of numbers alone? Its low bits are the ones of the
-/// whole number, whatever step leaves the range.
-fn keeps_low_bits(node: &Node) -> bool {
+/// whole number, whatever step leaves the range. So are those of a quotient of two numbers that
+/// `int` holds.
+fn keeps_low_bits(node: &Node, int: &Integer) -> bool {
     match node {
-        Node::Paren(inner, _) => keeps_low_bits(inner),
+        Node::Paren(inner, _) => keeps_low_bits(inner, int),
         Node::Neg { operand, .. } => literal(operand).is_some(),
         Node::Binary {
             op: BinOp::Add | BinOp::Sub | BinOp::Mul,
             left,
             right,
             ..
-        } => keeps_low_bits(left) && keeps_low_bits(right),
+        } => keeps_low_bits(left, int) && keeps_low_bits(right, int),
+        Node::Binary {
+            op: BinOp::Div,
+            left,
+            right,
+            ..
+        } => number(left, int).is_ok() && number(right, int).is_ok(),
         _ => literal(node).is_some(),
     }
 }
@@ -172,7 +179,7 @@ impl Stores<'_> {
             At::Beside => n < 0 && !int.signed,
             At::Open => false,
         };
-        if at == At::Beside && int.bits == 32 || taken && keeps_low_bits(value) {
+        if at == At::Beside && int.bits == 32 || taken && keeps_low_bits(value, &int) {
             return false;
         }
         let ((low, high), ty) = (ends(&int), render_type(ty));

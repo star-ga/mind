@@ -6,11 +6,14 @@
 //!
 //! The branches of an `if`, the arms of a `match` and the assignments of a variable give one value,
 //! and it has one type. A float beside an integer handed on its bits, a text beside a number its
-//! address, and an `i64` beside a `u64` lost its sign. Only a value that is read is judged, and only
-//! kinds that are known: a `bool` beside 0 or 1, and a text beside the null 0, stay.
+//! address. An `i64` beside a `u64` loses its sign above the largest `i64` only: a warning. Only a
+//! value that is read is judged, and only kinds that are known: a `bool` beside 0 or 1, and a text
+//! beside the null 0, stay.
 
 use std::rc::Rc;
 
+use super::super::RefusedKind;
+use super::super::borders::refused;
 use super::super::facts::{Decls, Env, Fact};
 use super::Num;
 use crate::ast::{Literal, Node, Span};
@@ -265,7 +268,12 @@ impl Decls {
                 kind.name(),
                 other.name()
             );
-            self.misplace(Some((text, false)), span);
+            let signs = [Kind::Signed, Kind::Unsigned];
+            if signs.contains(&kind) && signs.contains(&other) {
+                self.report(refused(RefusedKind::ReadAs(false), span, text));
+            } else {
+                self.misplace(Some((text, false)), span);
+            }
         }
     }
 }

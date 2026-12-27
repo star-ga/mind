@@ -1,7 +1,8 @@
 # A text, a list, a map, a set and a buffer run as an address. It goes into a number by a cast that
-# says so, and nowhere else.
+# says so. A number of 64 bits holds the address, and a function of std reads it there, so such a
+# place has a warning; every other place refuses it.
 # One section is one program, read by tests/program_rows_run.rs. `prints`: the numbers that the
-# program writes. `refused`: the code, and a part of the message that `mindc check` gives.
+# program writes. `refused` and `warned`: the code, and a part of the message that `mindc check` gives.
 
 === t_match | refused E2001 | expected a number, and this is a text
 fn f(s: String, n: i64) -> i64 { match n { 0 => 0, _ => s, } }
@@ -11,42 +12,49 @@ fn main() -> i64 { let x: i64 = f("abc", 1); print(x as i64); return 0; }
 fn f(s: String, n: i64) -> i64 { return 1 + (if n > 0 { s } else { 0 }); }
 fn main() -> i64 { let x: i64 = f("abc", 1); print(x as i64); return 0; }
 
-=== t_let | refused E2001 | expected a number, and this is a text
+=== t_let | warned narrowing | expected a number, and this is a text
 fn main() -> i64 { let s: String = "ab"; let x: i64 = s; print(x as i64); return 0; }
 
-=== ad_result | refused E2001 | expected a number, and this is an array
+=== t_narrow | refused E2001 | expected a number, and this is a text
+fn main() -> i64 { let s: String = "ab"; let x: i32 = s; print(x as i64); return 0; }
+
+=== ad_read_there | prints 2
+fn n(s: i64) -> i64 { return string_len(s); }
+fn main() -> i64 { let s: String = "ab"; print(n(s)); return 0; }
+
+=== ad_result | warned narrowing | expected a number, and this is an array
 fn f(v: array<i64>) -> i64 { return v; }
 fn main() -> i64 { print(f([7])); return 0; }
 
-=== ad_tail | refused E2001 | expected a number, and this is a map
+=== ad_tail | warned narrowing | expected a number, and this is a map
 fn f(v: map<i64, i64>) -> i64 { v }
 fn main() -> i64 { let m: map<i64, i64> = {1: 7}; print(f(m)); return 0; }
 
-=== ad_arg | refused E2001 | expected a number, and this is an array
+=== ad_arg | warned narrowing | expected a number, and this is an array
 fn g(a: i64) -> i64 { return a; }
 fn main() -> i64 { let s: set<i64> = {7}; print(g(s)); return 0; }
 
-=== ad_let | refused E2001 | expected a number, and this is an array
+=== ad_let | warned narrowing | expected a number, and this is an array
 fn main() -> i64 { let v: array<i64> = [7]; let q: i64 = v; print(q + 0); return 0; }
 
-=== ad_assign | refused E2001 | expected a number, and this is a map
+=== ad_assign | warned narrowing | expected a number, and this is a map
 fn main() -> i64 { let v: map<i64, i64> = {1: 7}; let mut q: i64 = 0; q = v; print(q + 0); return 0; }
 
-=== ad_field | refused E2001 | expected a number, and this is an array
+=== ad_field | warned narrowing | expected a number, and this is an array
 struct S { a: i64 }
 fn main() -> i64 { let v: array<i64> = [7]; let s: S = S { a: v }; print(s.a); return 0; }
 
-=== ad_tuple | refused E2001 | expected a number, and this is an array
+=== ad_tuple | warned narrowing | expected a number, and this is an array
 fn main() -> i64 { let v: array<i64> = [7]; let t: (i64, i64) = (v, 1); print(t.0); return 0; }
 
-=== ad_some | refused E2001 | expected a number, and this is an array
+=== ad_some | warned narrowing | expected a number, and this is an array
 fn main() -> i64 { let v: array<i64> = [7]; let o: Option<i64> = Some(v); print(match o { Some(z) => z, None => 0, }); return 0; }
 
-=== ad_payload | refused E2001 | expected a number, and this is a map
+=== ad_payload | warned narrowing | expected a number, and this is a map
 enum W { C(i64), D }
 fn main() -> i64 { let v: map<i64, i64> = {1: 7}; let o: W = W::C(v); print(match o { W::C(z) => z, W::D => 0, }); return 0; }
 
-=== ad_closure | refused E2001 | expected a number, and this is an array
+=== ad_closure | warned narrowing | expected a number, and this is an array
 fn main() -> i64 { let v: array<i64> = [7]; let k: i64 = 0; let c = |k; a: i64| -> i64 { a + k }; print(c(v)); return 0; }
 
 === ad_range | refused E2001 | expected a number, and this is an array
@@ -55,10 +63,10 @@ fn main() -> i64 { let v: array<i64> = [7]; let mut s: i64 = 0; for i in 0..v { 
 === ad_key | refused E2001 | expected a number, and this is a value of two types
 fn main() -> i64 { let v: map<i64, i64> = {1: 7}; let n: i64 = 1; let w = if n > 0 { v } else { 0 }; let mut m: map<i64, i64> = {}; m.insert(w, 3); print(m.get(7)); return 0; }
 
-=== ad_text_arg | refused E2001 | expected a number, and this is a text
+=== ad_text_arg | warned narrowing | expected a number, and this is a text
 fn main() -> i64 { let l: array<i64> = [0]; print(string_push_i64("", "ab")); return 0; }
 
-=== ad_text_field | refused E2001 | expected a number, and this is a text
+=== ad_text_field | warned narrowing | expected a number, and this is a text
 struct S { a: i64 }
 fn main() -> i64 { let v: String = "ab"; let s: S = S { a: v }; print(s.a); return 0; }
 

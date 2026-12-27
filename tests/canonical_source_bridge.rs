@@ -135,20 +135,20 @@ fn function_local_value_ids_are_scoped_independently() {
 
 #[test]
 fn branch_calls_are_bound_at_their_original_ast_spans() {
-    let source = "fn inc(x: i64) -> i64 { return x; }\nfn main(x: i64) -> i64 { if x { return inc(x); } return x; }\n";
+    let source = "fn inc(x: i64) -> i64 { return x; }\nfn pick(x: i64) -> i64 { if x { return inc(x); } return x; }\n";
     let ir = compile(source, &[]).expect("branch call canonical source");
     assert!(find_call(&ir.instrs).is_some());
 }
 
 #[test]
 fn scalar_branch_returns_remain_valid_when_each_path_has_a_value() {
-    let source = "fn main(x: i64) -> i64 { if x { return 1; } return x; }\n";
+    let source = "fn pick(x: i64) -> i64 { if x { return 1; } return x; }\n";
     compile(source, &[]).expect("each scalar branch return has a value");
 }
 
 #[test]
 fn typed_branch_return_without_a_value_is_refused_before_lowering() {
-    let source = "fn main(x: i64) -> i64 { if x { return; } return 1; }\n";
+    let source = "fn pick(x: i64) -> i64 { if x { return; } return 1; }\n";
     let error = compile(source, &[]).expect_err("typed branch return must carry a value");
     assert!(error.contains("return type mismatch"), "{error}");
     assert!(error.contains("no value"), "{error}");
@@ -179,7 +179,7 @@ fn comparison_placeholder_is_unknown_and_refused_as_a_producer() {
 
 #[test]
 fn every_explicit_branch_return_requires_a_checked_producer() {
-    let source = "fn main(x: i64) -> i64 { if x { return 1 == 1; } return 1; }\n";
+    let source = "fn pick(x: i64) -> i64 { if x { return 1 == 1; } return 1; }\n";
     let error = compile(source, &[]).expect_err("branch comparison producer must refuse");
     assert!(error.contains("checked producer"), "{error}");
 }

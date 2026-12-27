@@ -7,6 +7,7 @@
 use super::RefusedKind;
 use super::borders::{is_text, refused};
 use super::facts::{Class, Decls, Env, Fact, fact_class};
+use super::kinds::Num;
 use crate::ast::{Module, Node, Span};
 use crate::eval::string_record::std_method;
 use crate::type_checker::nerve_walk;
@@ -73,10 +74,17 @@ impl Decls {
         kept && !(of_numbers && self.written_type(args[0], env).is_some())
     }
 
-    /// [`Decls::misplace`] of a value with `fact`. A file that loads from addresses itself means the
-    /// address of a text or a list: it gets a warning.
-    pub(super) fn misplace_address(&self, found: (String, bool), fact: &Fact, span: Span) {
-        if held(fact).is_some() && self.loads() {
+    /// [`Decls::misplace`] of a value with `fact` where `declared` stands. A number of 64 bits holds
+    /// the address, and `string_len(n)` reads it rightly there; a file that loads from addresses
+    /// itself means it: both get a warning.
+    pub(super) fn misplace_address(
+        &self,
+        found: (String, bool),
+        (declared, fact): (&Fact, &Fact),
+        span: Span,
+    ) {
+        let holds = matches!(declared.num(), Num::Is("i64" | "u64" | "isize" | "usize"));
+        if held(fact).is_some() && (holds || self.loads()) {
             self.report(refused(RefusedKind::ReadAs(is_text(fact)), span, found.0));
         } else {
             self.misplace(Some(found), span);
