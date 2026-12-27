@@ -4,7 +4,7 @@
 // y: i8 = 100; y = y + 100 -> 200 wraps to -56. 149 - 56 + 60 = 153.
 fn main() -> i64 {
     let mut x: u8 = 1;
-    x = x + 300;
+    x = x + (300 as u8);
     let mut y: i8 = 100;
     y = y + 100;
     let mut i: i64 = 0;

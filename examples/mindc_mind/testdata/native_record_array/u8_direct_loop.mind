@@ -15,6 +15,6 @@ fn total(p: Packet) -> i64 {
 }
 
 fn main() -> i64 {
-    let p: Packet = Packet { pre: 5, bytes: [0, 128, 255, 300], post: 7 };
+    let p: Packet = Packet { pre: 5, bytes: [0, 128, 255, 300 as u8], post: 7 };
     return total(p) / 4 + p.pre + p.post;
 }
