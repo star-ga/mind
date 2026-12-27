@@ -92,6 +92,10 @@ fn the_short_way_gives_the_hash_of_the_whole_std() {
     }
 }
 
+/// Two functions, so that the text for a program that names one is not the whole one.
+const WHOLE: &str =
+    "fn helper() -> i64 {\n    return 1;\n}\nfn other() -> i64 {\n    return 2;\n}\n";
+
 /// The std texts of each run of the compiler for the `program`, which wrote the note `wrote`.
 fn runs_of(
     own: bool,
@@ -99,7 +103,7 @@ fn runs_of(
     module: &str,
     wrote: impl Fn(Hash) -> (u32, Hash),
 ) -> Vec<String> {
-    let std = [b"fn helper() -> i64 {\n    return 1;\n}\n".to_vec()];
+    let std = [WHOLE.as_bytes().to_vec()];
     let user = crate::parser::parse(module).expect("the program parses");
     let right = oracle_trace_hash(&std, &user).expect("the reference hash");
     let runs = std::cell::RefCell::new(Vec::new());
@@ -121,8 +125,8 @@ fn runs(program: &str, module: &str, wrote: impl Fn(Hash) -> (u32, Hash)) -> Vec
 // Mutants: a source note counts; a call of an empty function counts; `kept` or `own` is not asked.
 #[test]
 fn the_compiler_reads_the_std_that_the_program_names() {
-    let whole = "fn helper() -> i64 {\n    return 1;\n}\n".to_string();
-    let short = "fn helper(){}\n".to_string();
+    let whole = WHOLE.to_string();
+    let short = "fn helper(){}\nfn other(){}\n".to_string();
     let right = |hash| (1, hash);
     assert_eq!(runs(USER, USER, right), std::slice::from_ref(&short));
     let both = [short, whole.clone()];
@@ -174,4 +178,18 @@ fn a_function_stays_with_all_that_it_calls() {
             assert!(top && has("fn low(n") && !has("fn far(n"), "{text}");
         }
     }
+}
+
+/// No hash from a short std when the program calls a function that went.
+// Mutant: the reached functions are not compared with the ones that went.
+#[test]
+fn a_call_of_what_went_gives_no_hash() {
+    let std = [WHOLE.as_bytes().to_vec()];
+    let short = super::reached::shorten(&std, USER.as_bytes()).expect("the short texts");
+    let hash = |text: &str| {
+        let user = crate::parser::parse(text).expect("the program parses");
+        super::trace_hash(&short.hashed, &user, &short.gone).is_ok()
+    };
+    assert!(hash(USER), "the control");
+    assert!(!hash(&USER.replace('3', "helper()")));
 }
