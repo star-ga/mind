@@ -123,7 +123,9 @@ def _x509_manifest_state():
     for alg in ('ec', 'rsa', 'pss', 'p384'):
         p = 'path_' + alg
         CASES.append((p, [p+'_leaf', p+'_inter'], [p+'_root'], 'path.example.com', NOW, 0))
-    for suffix, want in [('expired', -6), ('future', -5), ('badku', -11), ('badeku', -11), ('wrongkey', -3)]:
+    # path_badku has a keyUsage with no bit set, so it does not parse (-1,
+    # RFC 5280 4.2.1.3); a missing keyCertSign is in tests/x509_cert_rules.mind.
+    for suffix, want in [('expired', -6), ('future', -5), ('badku', -1), ('badeku', -11), ('wrongkey', -3)]:
         CASES.append(('inter_'+suffix, ['path_ec_leaf', 'path_'+suffix], ['path_ec_root'], 'path.example.com', NOW, want))
         CASES.append(('alternate_'+suffix, ['path_ec_leaf', 'path_'+suffix, 'path_ec_inter'], ['path_ec_root'], 'path.example.com', NOW, 0))
     CASES += [

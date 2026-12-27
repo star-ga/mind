@@ -119,8 +119,8 @@ name after one dot; another base refuses the certificate (-1, §4.2.1.10).
 A certificate has at most 1000 extensions (-18).
 A breach does not parse (-1). A leaf keyUsage must assert
 digitalSignature, and keyCertSign only with `cA` TRUE (§4.2.1.3, -11); an
-issuer needs `cA` (-9) and keyCertSign (-11), so a usage with no bit set
-allows nothing.
+issuer needs `cA` (-9) and keyCertSign (-11). A usage with no bit set does not
+parse (-1).
 
 `x509_load_anchors(bytes, length)` decodes an in-memory concatenated DER or PEM
 bundle to an owned blob (positive address), or returns a negative error. It
