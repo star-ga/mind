@@ -97,3 +97,131 @@ fn main() -> i64 { print(P0.add(4)); return 0; }
 const A: [i64; 3] = [1, 2, 3];
 fn g(v: [i64; 3]) -> i64 { let mut w = v; w[0] = 9; return w[0]; }
 fn main() -> i64 { print(g(A)); print(A[0]); return 0; }
+
+=== b3 | refused E2009 | is a constant, and a constant does not change
+const M: map<i64, i64> = {1: 2};
+fn row_insert(a: i64) -> i64 { return a; }
+fn main() -> i64 { M.insert(1, 9); print(M.get(1)); return 0; }
+
+=== b3_set | refused E2009 | is a constant, and a constant does not change
+const S: set<i64> = {1};
+fn vec_add(a: i64) -> i64 { return a; }
+fn main() -> i64 { S.add(3); print(S.len()); return 0; }
+
+=== b3_rec | refused E2009 | is a constant, and a constant does not change
+struct P { v: array<i64> }
+const P0: P = P { v: [1, 2] };
+fn do_push(a: i64) -> i64 { return a; }
+fn main() -> i64 { P0.v.push(3); print(P0.v.length); return 0; }
+
+=== b4 | refused E2009 | is a constant, and a constant does not change
+struct P { s: String }
+const P0: P = P { s: "ab" };
+fn main() -> i64 { P0.s.push_str("cd"); print(P0.s); return 0; }
+
+=== b4_byte | refused E2009 | is a constant, and a constant does not change
+const S: String = "ab";
+fn main() -> i64 { S.push_byte(99); print(S); return 0; }
+
+=== b4_i64 | refused E2009 | is a constant, and a constant does not change
+const S: String = "ab";
+fn main() -> i64 { S.push_i64(99); print(S); return 0; }
+
+=== b5_insert | refused E2009 | is a constant, and a constant does not change
+fn main() -> i64 { const M: map<i64, i64> = {1: 2}; M.insert(1, 9); print(M.get(1)); return 0; }
+
+=== b5_push | refused E2009 | is a constant, and a constant does not change
+fn main() -> i64 { const L: array<i64> = [1, 2]; L.push(9); print(L.length); return 0; }
+
+=== b5_rec | refused E2009 | is a constant, and a constant does not change
+struct P { v: array<i64> }
+fn main() -> i64 { const P0: P = P { v: [1, 2] }; P0.v.push(9); print(P0.v.length); return 0; }
+
+=== b5_inner | refused E2009 | is a constant, and a constant does not change
+fn main() -> i64 { fn g() -> i64 { const L: array<i64> = [1, 2]; L.push(9); return L.length; } print(g()); return 0; }
+
+=== b5_closure | refused E2009 | is a constant, and a constant does not change
+fn main() -> i64 { const L: array<i64> = [1, 2]; let c = |L; a: i64| -> i64 { L.push(a); L.length }; print(c(3)); return 0; }
+
+=== b5_text | refused E2009 | is a constant, and a constant does not change
+fn main() -> i64 { const L: String = "ab"; L.push_str("c"); print(L); return 0; }
+
+=== b5_shadow | prints 3
+fn main() -> i64 { const L: array<i64> = [1, 2]; if 1 > 0 { let mut L: array<i64> = [1, 2]; L.push(9); print(L.length); } return 0; }
+
+=== b5_copy | prints 3 9 1 2
+fn main() -> i64 { const L: array<i64> = [1, 2]; let mut a = L; a.push(9); a[0] = 9; print(a.length); print(a[0]); print(L[0]); print(L.length); return 0; }
+
+=== b5_copymap | prints 9 2
+fn main() -> i64 { const M: map<i64, i64> = {1: 2}; let mut m = M; m.insert(1, 9); print(m.get(1)); print(M.get(1)); return 0; }
+
+=== b5_fn | prints 9 2
+fn main() -> i64 { const M: map<i64, i64> = {1: 2}; let m = map_insert(M, 1, 9); print(map_get(m, 1)); print(M.get(1)); return 0; }
+
+=== b5_textfn | prints aba
+fn main() -> i64 { const M: String = "a"; let m = string_push_byte(M, 98); print(m); print(M); return 0; }
+
+=== b6 | prints 5
+import b;
+const P0: P = P { x: 1 };
+fn main() -> i64 { print(P0.set(4)); return 0; }
+--- b
+pub struct P { x: i64 }
+pub trait T { fn set(self: P, n: i64) -> i64; }
+impl T for P { fn set(self: P, n: i64) -> i64 { return self.x + n; } }
+
+=== b6_add | prints 5
+import b;
+const P0: P = P { x: 1 };
+fn main() -> i64 { print(P0.add(4)); return 0; }
+--- b
+pub struct P { x: i64 }
+pub trait T { fn add(self: P, n: i64) -> i64; }
+impl T for P { fn add(self: P, n: i64) -> i64 { return self.x + n; } }
+
+=== b6_own | prints 5
+struct P { x: i64 }
+trait T { fn push(self: P, n: i64) -> i64; }
+impl T for P { fn push(self: P, n: i64) -> i64 { return self.x + n; } }
+const P0: P = P { x: 1 };
+fn main() -> i64 { print(P0.push(4)); return 0; }
+
+=== b6_import_const | refused E2009 | is a constant, and a constant does not change
+import b;
+fn main() -> i64 { M.insert(1, 4); print(M.get(1)); return 0; }
+--- b
+pub const M: map<i64, i64> = {1: 2};
+
+=== b6_import_field | refused E2009 | is a constant, and a constant does not change
+import b;
+const P0: P = P { v: [1, 2] };
+fn main() -> i64 { P0.v.push(4); print(P0.v.length); return 0; }
+--- b
+pub struct P { v: array<i64> }
+
+=== b6_alias | refused E2009 | is a constant, and a constant does not change
+type L = array<i64>;
+const A: L = [1, 2];
+fn main() -> i64 { A.push(4); print(A.length); return 0; }
+
+=== b6_untyped | refused E2009 | is a constant, and a constant does not change
+const A = {1: 2};
+fn main() -> i64 { A.insert(1, 4); print(A.get(1)); return 0; }
+
+=== b6_remove | refused E2009 | is a constant, and a constant does not change
+const L: array<i64> = [1, 2];
+fn main() -> i64 { L.remove(0); print(L.length); return 0; }
+
+=== b6_clear | refused E2009 | is a constant, and a constant does not change
+const L: array<i64> = [1, 2];
+fn main() -> i64 { L.clear(); print(L.length); return 0; }
+
+=== b6_set | refused E2009 | is a constant, and a constant does not change
+const L: array<i64> = [1, 2];
+fn main() -> i64 { L.set(0, 4); print(L[0]); return 0; }
+
+=== b6_qual | refused E2009 | is a constant, and a constant does not change
+import b;
+fn main() -> i64 { b.M.insert(1, 4); print(b.M.get(1)); return 0; }
+--- b
+pub const M: map<i64, i64> = {1: 2};

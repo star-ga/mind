@@ -29,6 +29,7 @@ use super::written_numbers::note_number_given;
 use imported::Imported;
 
 mod closures;
+mod constants;
 pub(super) mod enums;
 mod imported;
 mod payloads;
@@ -336,6 +337,8 @@ pub(super) struct Decls {
     pub(super) qualifiers: BTreeMap<(usize, usize), String>,
     /// The span of each `true` and `false`: the parser gives them as the numbers 1 and 0.
     pub(super) bools: BTreeSet<(usize, usize)>,
+    /// The constants of the module and of its functions (see [`constants`]).
+    constants: constants::Constants,
     /// The records of the closures (see [`closures::environments`]).
     closures: BTreeSet<String>,
     /// Values at a place of another type (see [`super::borders`]), by their span.
@@ -417,6 +420,7 @@ impl Decls {
             project_consts: Default::default(),
             qualifiers: enums::qualifiers(module),
             bools: enums::bools(module),
+            constants: constants::Constants::of(module),
             closures: closures::environments(module),
             misplaced: Default::default(),
             handed: Default::default(),
@@ -489,31 +493,6 @@ impl Decls {
         }
         decls.variant_fns = decls.sum_fns(module);
         decls
-    }
-
-    /// The facts of the module-level bindings `globals`, whose values read `known`.
-    fn const_facts(
-        &mut self,
-        globals: &[&Node],
-        known: BTreeMap<String, Option<Fact>>,
-        empty: &Env,
-    ) -> BTreeMap<String, Option<Fact>> {
-        self.consts = known;
-        let mut consts = BTreeMap::new();
-        for item in globals {
-            let (name, fact) = match item {
-                Node::Const {
-                    name, ty, value, ..
-                } => (name, self.let_fact(ty.as_ref(), value, empty)),
-                Node::Let {
-                    name, ann, value, ..
-                } => (name, self.let_fact(ann.as_ref(), value, empty)),
-                Node::ExternConst { name, ty, .. } => (name, self.typed_fact(ty)),
-                _ => continue,
-            };
-            merge(&mut consts, fn_key(name), Some(fact));
-        }
-        consts
     }
 
     pub(super) fn field_ty(&self, owner: &str, field: &str) -> Option<TypeAnn> {

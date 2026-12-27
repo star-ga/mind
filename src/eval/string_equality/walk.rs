@@ -267,9 +267,10 @@ impl<'a> Walk<'a> {
     }
 
     fn node(&mut self, node: &'a Node, env: Env, scope: Rc<Scope<'a>>) {
-        self.decls
-            .record_flows(node, &env, scope.owner, &mut self.flows);
-        if let Some(mut refused) = self.decls.border(node, &env) {
+        let decls = &self.decls;
+        decls.record_flows(node, &env, scope.owner, &mut self.flows);
+        let found = decls.change_of_constant(node, &env);
+        if let Some(mut refused) = found.or_else(|| decls.border(node, &env)) {
             refused.function = scope.owner.map(str::to_string);
             self.refused.push(refused);
             if super::borders::is_operator(node) {
@@ -280,11 +281,10 @@ impl<'a> Walk<'a> {
             // A store into a binding: a local one in scope (`local_fact`), or
             // a module-level one.
             Node::Assign { name, value, .. } => {
-                self.decls
-                    .record_local_assign(name, value, &env, &mut self.flows);
-                self.decls
-                    .record_global_assign(name, value, &env, &mut self.flows);
-                self.decls.move_table(name, value, &env, &mut self.flows);
+                let (decls, flows) = (&self.decls, &mut self.flows);
+                decls.record_local_assign(name, value, &env, flows);
+                decls.record_global_assign(name, value, &env, flows);
+                decls.move_table(name, value, &env, flows);
                 self.push_node(value, env, &scope);
             }
             Node::Block { stmts, .. } => self.push_block(stmts, env, &scope),

@@ -28,11 +28,6 @@ const SCALARS: [&str; 13] = [
     "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "isize", "f32", "f64", "bool",
 ];
 
-/// The methods that change a list, a map, a set or a text where it stands.
-const CHANGES: [&str; 9] = [
-    "push", "pop", "insert", "add", "set", "remove", "clear", "append", "extend",
-];
-
 /// What a path is wrong by.
 pub(super) enum Fault {
     /// The head names an enum, which has no such variant.
@@ -148,25 +143,12 @@ impl Resolver<'_> {
                 .is_some_and(|file| file.constant(name) || imported(name, Member::Constant))
     }
 
-    /// Refuse a store in a part of a constant, and a method that changes it: `A[0] = 9`,
-    /// `A.f = 9`, `A.push(9)`. Each read of a constant makes a value, so the store changed one
-    /// that nothing else reads.
+    /// Refuse a store in a part of a constant: `A[0] = 9`, `A.f = 9`. Each read of a constant
+    /// makes a value, so the store changed one that nothing else reads. A method that changes one
+    /// is refused where the types are known (`eval::string_equality`).
     pub(super) fn check_change(&mut self, node: &Node) {
         let (place, span) = match node {
             Node::IndexAssign { receiver, span, .. } | Node::FieldAssign { receiver, span, .. } => {
-                (receiver, *span)
-            }
-            Node::MethodCall {
-                receiver,
-                method,
-                span,
-                ..
-            } if CHANGES.contains(&method.as_str()) => {
-                // A method of the program with this name says itself what it does.
-                let own = format!("_{method}");
-                if self.syms.fns.iter().any(|name| name.ends_with(&own)) {
-                    return;
-                }
                 (receiver, *span)
             }
             _ => return,
@@ -251,6 +233,14 @@ impl Resolver<'_> {
     }
 }
 
+/// The message for a store in the constant `name`.
+pub(crate) fn constant_changes(name: &str) -> String {
+    format!(
+        "cannot assign to `{name}`: `{name}` {CONSTANT}; write its value in a `let mut` with \
+         another name and change that"
+    )
+}
+
 /// Say what is wrong and what to write, in the place of the general text of the name pass.
 pub(super) fn explain(mut report: Diagnostic, name: &str) -> Diagnostic {
     let Some(file) = file_names::current() else {
@@ -259,10 +249,7 @@ pub(super) fn explain(mut report: Diagnostic, name: &str) -> Diagnostic {
     if report.code == UNDECLARED_ASSIGN_CODE
         && (file.constant(name) || imported(name, Member::Constant))
     {
-        report.message = format!(
-            "cannot assign to `{name}`: `{name}` {CONSTANT}; bind `let mut` with another name \
-             and assign that"
-        );
+        report.message = constant_changes(name);
     } else if matches!(report.code, UNKNOWN_IDENT_CODE | UNKNOWN_CALL_CODE) {
         if let Some((head, _)) = name.split_once("::") {
             report.message = format!(

@@ -253,3 +253,27 @@ fn main() -> i64 { let x: i64 = f(Reading::Value(7), 1); print(x as i64); return
 enum Reading { Value(i64), Empty, }
 fn g(n: i64) -> Reading { match n { 0 => Reading::Empty, _ => Reading::Value(n), } }
 fn main() -> i64 { let x: i64 = match g(7) { Reading::Value(x) => x, Reading::Empty => 0, }; print(x); return 0; }
+
+=== e_vecpush | refused E2001 | expected a number, and this is a value of the type `E`
+enum E { A(i64), B }
+fn main() -> i64 { let mut l: array<i64> = [0]; l = vec_push(l, E::A(7)); let r: i64 = l[1]; print(r); return 0; }
+
+=== e_vecset | refused E2001 | expected a number, and this is a value of the type `E`
+enum E { A(i64), B }
+fn main() -> i64 { let mut l: array<i64> = [0]; vec_set(l, 0, E::A(7)); print(l[0]); return 0; }
+
+=== e_mapins | refused E2001 | expected a number, and this is a value of the type `E`
+enum E { A(i64), B }
+fn main() -> i64 { let mut m: map<i64, i64> = {}; m = map_insert(m, 1, E::A(7)); print(m.get(1)); return 0; }
+
+=== e_pushi | refused E2001 | expected a number, and this is a value of the type `E`
+enum E { A(i64), B }
+fn main() -> i64 { let e: E = E::A(7); let s: String = string_push_i64("", e); print(s); return 0; }
+
+=== e_keep | prints 7
+enum E { A(i64), B }
+fn main() -> i64 { let mut l = vec_new(); l = vec_push(l, E::A(7)); let e: E = vec_get(l, 0); print(match e { E::A(x) => x, E::B => 0, }); return 0; }
+
+=== e_keep2 | prints 7
+enum E { A(i64), B }
+fn main() -> i64 { let mut l: array<E> = []; l = vec_push(l, E::A(7)); print(match l[0] { E::A(x) => x, E::B => 0, }); return 0; }

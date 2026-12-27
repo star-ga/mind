@@ -719,7 +719,6 @@ impl<'a> Resolver<'a> {
             }
             Node::Assert { cond, .. } => self.walk(cond),
             Node::MethodCall { receiver, args, .. } => {
-                self.check_change(node);
                 // The method name is a member, not a binding. Resolve the
                 // receiver and the value arguments only.
                 //
