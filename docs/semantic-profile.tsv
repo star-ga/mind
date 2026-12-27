@@ -8,7 +8,7 @@
 # source tests/cross_substrate_identity/*/reference_hashes.toml files=41 sha256=0a1735c6b47a8f160f500a006d5bf08160fc7ce2dd07dd4663a4e72d8fbeb1cd
 # source tests/native_canaries/fixtures/*/reference_hashes.toml files=21 sha256=41abab01577e72c8d794690e55c3ed511c5a9836bc80e12e801d7fe8414276dc
 # source docs/identity_coverage.toml files=1 sha256=73e0901398dbef116eecca9862471c11e663e791a46d992692baf63a0d94b2f9
-# source std/*.mind files=81 sha256=66f8f2d55d6de84e24610e568ec890e48882e075a77ef7c3922520d6f822e831
+# source std/*.mind files=81 sha256=968d76541deb4491970aa94664ae6e52fa0c413757a4bec69e2c290f483a0073
 # source src/intrinsics.rs files=1 sha256=8908e1a65a15fc87e13b558cad319374356001ac9cfa32c8c80c2bbfe32e4ada
 # source src/ast/mod.rs files=1 sha256=57abc1883c1ae2537e1fbd570f670b72ffa2dbee991b09d5cf29861f4f906581
 # source src/types/value.rs files=1 sha256=0fc0d4d830ad2778110e8a715860deee7f21cbb440023eeb1d86ab90c698bd7e
@@ -20,7 +20,7 @@
 # source examples/mindc_mind/native_lane_value_shapes_smoke.py files=1 sha256=283f17289aa098cdce763424511879c458266216a613c532bb8f099ca63228d0
 # source examples/mindc_mind/native_canary_gate.py files=1 sha256=d42659452a4cf71ebb5733fe2279723659647bc84f5ea78e40f67d55a224cdf4
 # source tests/cross_substrate_identity.rs files=1 sha256=1e4ebb310577f4a30116f715ad845082b2c36f1d9fbbe90364fd8de0445ac536
-# source .github/actions/std-example-programs/action.yml files=1 sha256=c24a913f68fc266a97640b93b4ce3d3b819bb054d89f3ec69f708c2080dd573b
+# source .github/actions/std-example-programs/action.yml files=1 sha256=d4b57a29f5e0bdb9e48a4be33421f709924127b11237d9fd19567f31b8e1eea7
 # source examples/mindc_mind/_value_shape_data.py files=1 sha256=c1349cd2399dd167f36ea6b859f99ce3389cab51eee024931bf31d452317a787
 # source examples/mindc_mind/testdata/native_libc_rows/ROWS.txt files=1 sha256=8d86b85b3ee0bcce4d888226057d836d52d6369bf8346c4c6dec301ebc4a8bf9
 # source examples/mindc_mind/testdata/guard_run_rows/ROWS.txt files=1 sha256=236539e718dab53e2279b82af28c4fa681f34cb6a425ee83f6f0a25b6e1681c6
