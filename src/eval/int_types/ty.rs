@@ -34,7 +34,7 @@ pub(crate) enum Int {
 /// The part of a type that no declaration gives (the error of `Ok(1)`).
 pub(crate) const HOLE: &str = "?";
 /// The part of a type that is a literal so far (the `5` of `Some(5)`): see [`Ty::Lit`].
-pub(super) const OPEN: &str = "?i";
+pub(crate) const OPEN: &str = "?i";
 
 pub(super) fn int_of(ty: &TypeAnn) -> Option<Int> {
     match (narrow_scalar_kind(ty), ty) {

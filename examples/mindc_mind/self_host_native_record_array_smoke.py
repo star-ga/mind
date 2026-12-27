@@ -200,7 +200,7 @@ def main() -> int:
             raise AssertionError("record return extent mutation did not refuse")
         print("  PASS discriminating return-extent mutation refuses")
 
-        u8_value_mutated = _source("u8_direct_loop").replace(b"300]", b"301]")
+        u8_value_mutated = _source("u8_direct_loop").replace(b"300 as u8]", b"301 as u8]")
         u8_value_elf = _compile(lib, u8_value_mutated)
         if not u8_value_elf or u8_value_elf == seen["u8_direct_loop"]:
             raise AssertionError("u8 value mutation did not change native bytes")
@@ -208,7 +208,7 @@ def main() -> int:
             raise AssertionError("u8 value mutation did not change executed result to 119")
         print("  PASS discriminating u8 value mutation exit=119")
 
-        u8_kind_mutated = _source("u8_direct_loop").replace(b"[u8; 4]", b"[i64; 4]")
+        u8_kind_mutated = _source("u8_direct_loop").replace(b"[u8; 4]", b"[i64; 4]").replace(b" as u8]", b"]")
         u8_kind_elf = _compile(lib, u8_kind_mutated)
         if not u8_kind_elf or u8_kind_elf == seen["u8_direct_loop"]:
             raise AssertionError("u8->i64 descriptor mutation did not change bytes")

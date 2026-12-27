@@ -9,6 +9,47 @@
 
 use super::types::{Ty, integer, is_float};
 use crate::ast::{BinOp, BitOp, TypeAnn};
+use crate::eval::int_types::OPEN;
+use crate::eval::int_types::generics::HOLE;
+
+/// The type of a value that is a `left` or a `right`: of two integer types the one that holds both,
+/// also as a part of an `Option`, a `Result` or a tuple. A part that is open takes the other one.
+/// The elements of two lists have one type each, for a list is shared.
+fn one_type(left: &TypeAnn, right: &TypeAnn) -> Option<TypeAnn> {
+    let open = |ty: &TypeAnn| matches!(ty, TypeAnn::Named(name) if name == HOLE || name == OPEN);
+    let all = |left: &[TypeAnn], right: &[TypeAnn]| {
+        let pairs = left.iter().zip(right);
+        let parts = pairs.map(|(left, right)| one_type(left, right));
+        parts.collect::<Option<Vec<_>>>()
+    };
+    match (left, right) {
+        (left, right) if left == right => Some(left.clone()),
+        (TypeAnn::Named(name), other) | (other, TypeAnn::Named(name)) if name == HOLE => {
+            Some(other.clone())
+        }
+        (one, other) | (other, one) if open(one) => integer(other).map(|_| other.clone()),
+        (
+            TypeAnn::Generic { name, args: a },
+            TypeAnn::Generic {
+                name: other,
+                args: b,
+            },
+        ) if name == other && matches!(&name[..], "Option" | "Result") => {
+            let (name, args) = (name.clone(), all(a, b)?);
+            Some(TypeAnn::Generic { name, args })
+        }
+        (TypeAnn::Tuple { elements: a }, TypeAnn::Tuple { elements: b }) if a.len() == b.len() => {
+            all(a, b).map(|elements| TypeAnn::Tuple { elements })
+        }
+        (left, right) => {
+            integer(left).zip(integer(right))?;
+            match Ty::Is(left.clone()).wider(Ty::Is(right.clone()), false) {
+                Ty::Is(ty) => Some(ty),
+                _ => None,
+            }
+        }
+    }
+}
 
 impl Ty {
     /// The type that a `let` without a written type holds: an integer type, marked.
@@ -70,8 +111,18 @@ impl Ty {
                 Ty::Is(ty)
             }
             (Ty::Float, Ty::Is(ty)) | (Ty::Is(ty), Ty::Float) if is_float(&ty) => Ty::Is(ty),
+            (Ty::Is(left), Ty::Is(right)) => one_type(&left, &right).map_or(Ty::Unknown, Ty::Is),
             _ => Ty::Unknown,
         }
+    }
+
+    /// Whether these are two integer types: a value of one or the other has the wider one.
+    pub(super) fn differs(&self, other: &Ty) -> bool {
+        let int = |ty: &Ty| match ty {
+            Ty::Is(ty) | Ty::Free(ty) => integer(ty),
+            _ => None,
+        };
+        int(self).zip(int(other)).is_some_and(|(a, b)| a != b)
     }
 
     /// The type of `self + other`, as the program runs it: the one of two integer types that

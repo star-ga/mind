@@ -69,6 +69,7 @@ pub(super) fn literals(items: &[Node], src: &str, file: Option<&str>, errs: &mut
         captured: &mut Default::default(),
         open: Vec::new(),
         mixed: None,
+        widened: None,
         names: Vec::new(),
         assigned: Default::default(),
         result: None,

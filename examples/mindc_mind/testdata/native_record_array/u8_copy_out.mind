@@ -4,7 +4,7 @@ struct Packet {
 }
 
 fn main() -> i64 {
-    let p: Packet = Packet { bytes: [0, 128, 255, 300], sibling: 17 };
+    let p: Packet = Packet { bytes: [0, 128, 255, 300 as u8], sibling: 17 };
     let copied = p.bytes;
     return copied[0] + copied[2] / 2 + copied[3] / 4 + p.sibling;
 }

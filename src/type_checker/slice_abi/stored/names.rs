@@ -37,6 +37,26 @@ impl Stores<'_> {
         self.names.iter().rev().find(|bound| bound.name == name)
     }
 
+    /// The type of an `if` or a `match` on `head` that gives a `left` or a `right`.
+    pub(super) fn either(&mut self, head: &Node, left: Ty, right: Ty) -> Ty {
+        if left.differs(&right) {
+            self.widened = Some(head.span());
+        }
+        left.merge(right)
+    }
+
+    /// Whether `value` is an `if` or a `match` whose arms have two integer types.
+    fn widens(&self, value: &Node) -> bool {
+        match value {
+            Node::Paren(inner, _) => self.widens(inner),
+            Node::If { cond: head, .. }
+            | Node::Match {
+                scrutinee: head, ..
+            } => self.widened == Some(head.span()),
+            _ => false,
+        }
+    }
+
     /// Whether `node` has 64 bits, although the type that is known of it has fewer: `&`, `|` and
     /// `^` of 8 or 16 bits give a value without a width, and a constant without a written type is
     /// an `i64`. A narrow value beside one gives its own width again.
@@ -111,7 +131,13 @@ impl Stores<'_> {
                 let constant = self.fixed(name, ann.as_ref(), value, *mutable);
                 let written = ann.is_some();
                 let widthless = !written && self.widthless(value);
-                self.bind(name, ann.map_or_else(|| found.free(), Ty::Is), written);
+                // Two types of its arms say the type as a written one does.
+                let found = if self.widens(value) {
+                    found
+                } else {
+                    found.free()
+                };
+                self.bind(name, ann.map_or(found, Ty::Is), written);
                 let bound = self.names.last_mut().expect("the name just bound");
                 (bound.constant, bound.widthless) = (constant, widthless);
             }
