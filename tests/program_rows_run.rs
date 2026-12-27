@@ -46,4 +46,6 @@ tables!(
     print_order,
     statement_exits,
     arm_names,
+    record_order,
+    run_order,
 );

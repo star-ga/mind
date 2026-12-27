@@ -366,12 +366,12 @@ impl Order {
                 receiver, index, ..
             } => {
                 self.base(receiver, later, out);
-                if reads(index, later) {
+                if reads(index, later) || run_once::seen(index) {
                     self.name(index, out);
                 }
             }
             _ => {
-                if reads(node, later) {
+                if reads(node, later) || run_once::seen(node) {
                     self.name(node, out);
                 }
             }

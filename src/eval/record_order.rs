@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use super::{HashMap, LoweringContext, coerce_enum_field_to_bits, lower_expr};
 use crate::ast::{self, StructLitField, TypeAnn};
-use crate::eval::operand_order::run_once::{acts, reads_place};
+use crate::eval::operand_order::run_once::{acts, reads_place, seen, stops};
 use crate::ir::{IRModule, Instr, ValueId};
 
 /// The values of `written` by field name, evaluated in written order. Empty when the declared
@@ -28,17 +28,20 @@ pub(super) fn early<'a>(
     }
     let at = |field: &StructLitField| places.get(field.name.as_str()).copied();
     let ordered: Vec<_> = written.iter().map(|field| (at(field), field)).collect();
+    // Two values that can both stop the program: the first one written does.
     let clash = |a: &StructLitField, b: &StructLitField| {
-        acts(&a.value) && (acts(&b.value) || reads_place(&b.value))
-            || acts(&b.value) && reads_place(&a.value)
+        let (a, b) = (&a.value, &b.value);
+        acts(a) && (seen(b) || reads_place(b))
+            || acts(b) && (seen(a) || reads_place(a))
+            || stops(a) && stops(b)
     };
-    let seen = ordered.iter().enumerate().any(|(i, (first_at, first))| {
+    let in_order = !ordered.iter().enumerate().any(|(i, (first_at, first))| {
         ordered[i + 1..].iter().any(|(then_at, then)| {
             matches!((first_at, then_at), (Some(f), Some(t)) if t < f) && clash(first, then)
         })
     });
     let mut done = BTreeMap::new();
-    if seen {
+    if !in_order {
         for field in written.iter().filter(|field| at(field).is_some()) {
             done.entry(field.name.as_str())
                 .or_insert_with(|| value(field));

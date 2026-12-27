@@ -1,0 +1,47 @@
+# What a program does is seen in the written order, and each part of it runs one time.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: what the program
+# writes, its lines joined by one blank. `ends`: the exit status, and what it writes before.
+
+=== end_with_a_print | prints p3
+fn main() -> i64 { let mut n: i64 = 0; for i in 0..{ print("p"); 3 } { n = n + 1; } print(n); return 0; }
+
+=== end_with_a_store | prints 2 9
+struct P { a: i64 }
+fn main() -> i64 { let mut p: P = P { a: 1 }; let mut n: i64 = 0; for i in 0..{ p.a = p.a + 1; p.a } { n = n + 1; p.a = 9; } print(n); print(p.a); return 0; }
+
+=== end_with_an_element_store | prints 2 9
+fn main() -> i64 { let v: array<i64> = [1, 2]; let mut n: i64 = 0; for i in 0..{ v[0] = v[0] + 1; v[0] } { n = n + 1; v[0] = 9; } print(n); print(v[0]); return 0; }
+
+=== end_over_a_list | prints 3
+fn main() -> i64 { let v: array<i64> = [1, 2]; let mut n: i64 = 0; for i in 0..{ let mut t: i64 = 0; for e in v { t = t + e; } t } { n = n + 1; v[0] = 9; } print(n); return 0; }
+
+=== start_with_a_print | prints p3
+fn main() -> i64 { let mut n: i64 = 0; for i in { print("p"); 0 }..3 { n = n + 1; } print(n); return 0; }
+
+=== end_with_an_assert | ends 77 | 1
+fn main() -> i64 { let z: i64 = 0; print(1); for i in 0..{ assert z > 0; 3 } { print(2); } return 0; }
+
+=== division_before_a_block | ends 79 | 1
+fn f(z: i64) -> i64 { let mut s: i64 = 0; let r: i64 = 10 / z + { s = 1; print(777); 2 }; return r + s; }
+fn main() -> i64 { print(1); print(f(0)); return 0; }
+
+=== remainder_before_a_block | ends 79 | 1
+fn f(z: i64) -> i64 { let mut s: i64 = 0; let r: i64 = 10 % z * { s = 1; print(777); 2 }; return r + s; }
+fn main() -> i64 { print(1); print(f(0)); return 0; }
+
+=== division_in_an_index_before_a_block | ends 79 | 1
+fn f(z: i64) -> i64 { let v: array<array<i64>> = [[1, 2]]; let mut s: i64 = 0; let r: i64 = v[10 / z][{ s = 1; print(777); 0 }]; return r + s; }
+fn main() -> i64 { print(1); print(f(0)); return 0; }
+
+=== division_behind_a_block | ends 79 | 1 777
+fn f(z: i64) -> i64 { let mut s: i64 = 0; let r: i64 = { s = 1; print(777); 2 } + 10 / z; return r + s; }
+fn main() -> i64 { print(1); print(f(0)); return 0; }
+
+=== division_before_a_block_that_runs | prints 777 8
+fn f(z: i64) -> i64 { let mut s: i64 = 0; let r: i64 = 10 / z + { s = 1; print(777); 2 }; return r + s; }
+fn main() -> i64 { print(f(2)); return 0; }
+
+=== division_as_an_argument_before_a_block | ends 79 | 1
+fn add(a: i64, b: i64) -> i64 { return a + b; }
+fn f(z: i64) -> i64 { let mut s: i64 = 0; let r: i64 = add(10 / z, { s = 1; print(777); 2 }); return r + s; }
+fn main() -> i64 { print(1); print(f(0)); return 0; }

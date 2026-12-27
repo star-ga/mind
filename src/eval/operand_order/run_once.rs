@@ -67,11 +67,6 @@ fn act(node: &Node) -> bool {
         )
 }
 
-/// Does the evaluation of `node` call something, at any depth?
-pub(in crate::eval) fn calls(node: &Node) -> bool {
-    nerve_walk::any(node, &call)
-}
-
 /// Does `node` read a field or an element?
 pub(in crate::eval) fn reads_place(node: &Node) -> bool {
     nerve_walk::any(node, &place)
@@ -116,15 +111,13 @@ pub(in crate::eval) fn must_hold<'a>(
     value: &Node,
     later: impl IntoIterator<Item = &'a Node>,
 ) -> bool {
-    if calls(value) {
+    if acts(value) {
         return true;
     }
     if !reads_place(value) {
         return false;
     }
-    let element = nerve_walk::any(value, &|node: &Node| {
-        matches!(node, Node::IndexAccess { .. } | Node::SliceRange { .. })
-    });
+    let of_element = nerve_walk::any(value, &element);
     let same_field = |stored: &String| {
         nerve_walk::any(
             value,
@@ -133,7 +126,7 @@ pub(in crate::eval) fn must_hold<'a>(
     };
     let changed = |node: &Node| match node {
         Node::FieldAssign { field, .. } => same_field(field),
-        Node::IndexAssign { .. } => element,
+        Node::IndexAssign { .. } => of_element,
         _ => call(node),
     };
     later

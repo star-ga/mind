@@ -1,0 +1,82 @@
+# The fields of a record literal are evaluated in the order in which they are written.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: what the program
+# writes, its lines joined by one blank. `ends`: the exit status, and what it writes before.
+
+=== calls | prints 7 8 1 2
+struct P { x: i64, y: i64 }
+fn say(n: i64, r: i64) -> i64 { print(n); return r; }
+fn main() -> i64 { let p: P = P { y: say(7, 2), x: say(8, 1) }; print(p.x); print(p.y); return 0; }
+
+=== loop_over_a_list_before_a_store | prints 1 6 100
+struct P { a: i64, b: i64 }
+fn poke(v: array<i64>) -> i64 { v[0] = 100; return 1; }
+fn main() -> i64 { let xs: array<i64> = [1, 2, 3]; let r: P = P { b: { let mut t: i64 = 0; for v in xs { t = t + v; } t }, a: poke(xs) }; print(r.a); print(r.b); print(xs[0]); return 0; }
+
+=== loop_over_a_list_behind_a_store | prints 105 1
+struct P { a: i64, b: i64 }
+fn poke(v: array<i64>) -> i64 { v[0] = 100; return 1; }
+fn main() -> i64 { let xs: array<i64> = [1, 2, 3]; let r: P = P { b: poke(xs), a: { let mut t: i64 = 0; for v in xs { t = t + v; } t } }; print(r.a); print(r.b); return 0; }
+
+=== element_before_a_store | prints 1 5
+struct P { a: i64, b: i64 }
+fn poke(v: array<i64>) -> i64 { v[0] = 9; return 1; }
+fn main() -> i64 { let xs: array<i64> = [5, 2]; let r: P = P { b: xs[0], a: poke(xs) }; print(r.a); print(r.b); return 0; }
+
+=== index_loop_before_a_store | prints 1 7
+struct P { a: i64, b: i64 }
+fn poke(v: array<i64>) -> i64 { v[0] = 9; return 1; }
+fn main() -> i64 { let xs: array<i64> = [5, 2]; let r: P = P { b: { let mut t: i64 = 0; for i in 0..2 { t = t + xs[i]; } t }, a: poke(xs) }; print(r.a); print(r.b); return 0; }
+
+=== division_before_a_call | ends 79 | 1
+struct P { x: i64, y: i64 }
+fn say() -> i64 { print(7); return 1; }
+fn main() -> i64 { let z: i64 = 0; print(1); let r: P = P { y: 10 / z, x: say() }; print(r.x + r.y); return 0; }
+
+=== division_behind_a_call | ends 79 | 1 7
+struct P { x: i64, y: i64 }
+fn say() -> i64 { print(7); return 1; }
+fn main() -> i64 { let z: i64 = 0; print(1); let r: P = P { y: say(), x: 1 / z }; print(r.x + r.y); return 0; }
+
+=== remainder_before_a_call | ends 79 | 1
+struct P { x: i64, y: i64 }
+fn say() -> i64 { print(7); return 1; }
+fn main() -> i64 { let z: i64 = 0; print(1); let r: P = P { y: 10 % z, x: say() }; print(r.x + r.y); return 0; }
+
+=== narrow_fields | ends 79 | 7
+struct P { x: u8, y: i64 }
+fn say() -> i64 { print(7); return 1; }
+fn main() -> i64 { let z: i64 = 0; let r: P = P { y: say(), x: (1 / z) as u8 }; print(r.y); return 0; }
+
+=== variant_with_names | ends 79 | 7
+enum E { A { x: i64, y: i64 }, B }
+fn say() -> i64 { print(7); return 1; }
+fn main() -> i64 { let z: i64 = 0; let r: E = E::A { y: say(), x: 1 / z }; match r { E::A { x: x, y: y } => { print(x + y); } E::B => {} } return 0; }
+
+=== nested_record | ends 79 | 7
+struct Q { v: i64 }
+struct P { x: i64, q: Q }
+fn say() -> i64 { print(7); return 1; }
+fn main() -> i64 { let z: i64 = 0; let r: P = P { q: Q { v: say() }, x: 1 / z }; print(r.x); return 0; }
+
+=== constant_divisor | prints 7 5 2
+struct P { x: i64, y: i64 }
+fn say(n: i64) -> i64 { print(7); return n; }
+fn main() -> i64 { let k: i64 = 10; let r: P = P { y: say(2), x: k / 2 }; print(r.x); print(r.y); return 0; }
+
+=== three_fields | prints 3 1 2 1 2 3
+struct P { a: i64, b: i64, c: i64 }
+fn say(n: i64) -> i64 { print(n); return n; }
+fn main() -> i64 { let r: P = P { c: say(3), a: say(1), b: say(2) }; print(r.a); print(r.b); print(r.c); return 0; }
+
+=== block_with_a_print | prints 4 5 2 1
+struct P { x: i64, y: i64 }
+fn main() -> i64 { let r: P = P { y: { print(4); 1 }, x: { print(5); 2 } }; print(r.x); print(r.y); return 0; }
+
+=== names | prints 1 2
+struct P { x: i64, y: i64 }
+fn main() -> i64 { let a: i64 = 1; let b: i64 = 2; let r: P = P { y: b, x: a }; print(r.x); print(r.y); return 0; }
+
+=== written_as_declared | ends 79 | 7
+struct P { x: i64, y: i64 }
+fn say() -> i64 { print(7); return 1; }
+fn main() -> i64 { let z: i64 = 0; let r: P = P { x: say(), y: 1 / z }; print(r.x + r.y); return 0; }
