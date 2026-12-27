@@ -161,10 +161,12 @@ impl FileNames {
         self.consts.contains(name)
     }
 
+    #[cfg(feature = "std-surface")]
     pub(super) fn has_enum(&self) -> bool {
         !self.enums.is_empty()
     }
 
+    #[cfg(feature = "cross-module-imports")]
     pub(super) fn has_variant(&self, name: &str) -> bool {
         self.enums.values().any(|variants| variants.contains(name))
     }

@@ -104,7 +104,7 @@ pub(super) fn declaring<'s>(
     found.pop_first().filter(|_| found.is_empty())
 }
 
-/// Has the module `of` the function `name` without `pub`?
+/// Has the module `of` the function or the constant `name` without `pub`?
 fn unshown(of: &str, name: &str) -> bool {
     crate::project::active_module_table::with(|t| t.is_some_and(|t| t.is_unshown(of, name)))
 }
@@ -245,6 +245,51 @@ pub(super) fn bind_bare_imported_calls(
                 bindings.insert_imported_call(owner, module, &name);
             } else if let Some(module) = given.first() {
                 bindings.insert_std_imported_call(owner, module, &name);
+            }
+        }
+    }
+}
+
+/// Bind the bare constants `owner` may reference from the exported constants
+/// of the project modules its own imports select, mirroring the type checker's
+/// lexical-then-imported order for unqualified names. Bundled `std` modules
+/// keep their established resolution and are not bound here. A constant without `pub` hides none
+/// that another import gives out.
+pub(super) fn bind_bare_imported_values(
+    owner: &str,
+    imports: &[Vec<String>],
+    scope: &ProjectScope,
+    linked_owners: &BTreeSet<String>,
+    bindings: &mut EvalBindings,
+) {
+    let targets = || {
+        let of = |import: &Vec<String>| scope.resolve_import_path(owner, import);
+        imports.iter().filter_map(of)
+    };
+    let given = |module: &str, name: &str| {
+        !unshown(module, name)
+            && crate::project::active_module_table::exports(module, name) == Some(true)
+    };
+    for import in imports {
+        let Some(target) = scope.resolve_import_path(owner, import) else {
+            continue;
+        };
+        if target == owner || target.starts_with("std.") || !linked_owners.contains(target) {
+            continue;
+        }
+        let Some(source) = scope
+            .sources()
+            .iter()
+            .find(|source| source.module_path() == target)
+        else {
+            continue;
+        };
+        for item in top_level::refs(&source.module().items) {
+            if let Node::Const { name, .. } = item {
+                let hidden = unshown(target, name) && targets().any(|other| given(other, name));
+                if !hidden && scope.resolves_imported_symbol(owner, import, name) {
+                    bindings.insert_imported_value(owner, target, name);
+                }
             }
         }
     }

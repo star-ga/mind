@@ -137,3 +137,12 @@ pub fn warned(row: &str, main: &str, files: Files, code: &str, said: &str) {
     assert_eq!(named, !code.is_empty(), "{row}: a warning\n{log}");
     assert!(log.contains(code) && log.contains(said), "{row}\n{log}");
 }
+
+/// `mindc test` runs each test function of the program, and none fails.
+pub fn tested(row: &str, main: &str, files: Files, count: usize) {
+    let out = mindc(&write(row, main, files), &["test", "main.mind"]);
+    let log = text(&out);
+    assert!(out.status.success(), "{row}: mindc test\n{log}");
+    let all = format!("{count} passed; 0 failed");
+    assert!(log.contains(&all), "{row}: {all}\n{log}");
+}

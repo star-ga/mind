@@ -25,6 +25,7 @@ thread_local! {
 
 /// From here on this thread parses the joined files of a native build. The build has a rule of
 /// its own for a name of two files.
+#[cfg(feature = "std-surface")]
 pub(crate) fn of_joined_files() {
     JOINED.set(true);
 }

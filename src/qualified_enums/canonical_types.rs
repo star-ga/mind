@@ -290,7 +290,7 @@ impl Registry {
 
     /// The source key of the project type `name` names inside `scope`: an
     /// existing source key, a qualified spelling, a type `scope` declares, or
-    /// a type exactly one of `imports` exports.
+    /// a type exactly one of `imports` gives (`meant_sources`).
     pub(super) fn declared_source(
         &self,
         name: &str,
@@ -314,9 +314,8 @@ impl Registry {
         if !self.exported_types.may_give(name) || self.is_type_param(name, scope, imports) {
             return None;
         }
-        let given = |import: &String| self.exported_types.given_by(import, name);
-        let hits: BTreeSet<&String> = imports.iter().filter_map(given).collect();
-        (hits.len() == 1).then(|| hits.into_iter().next().cloned())?
+        let hits = self.meant_sources(name, imports);
+        (hits.len() == 1).then(|| hits.into_iter().next())?
     }
 }
 

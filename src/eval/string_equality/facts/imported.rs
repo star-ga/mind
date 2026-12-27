@@ -14,7 +14,7 @@ use crate::ast::{Module, TypeAnn};
 use crate::project::stdlib::imported_std_extras;
 use crate::type_checker::{FnSignature, std_fn_signatures};
 
-use super::{Decls, Ret};
+use super::{Decls, Fact, Ret};
 
 #[cfg(feature = "cross-module-imports")]
 mod visible;
@@ -27,6 +27,30 @@ pub(super) struct Imported {
     /// The std modules that the module imports.
     extras: BTreeSet<&'static str>,
     bundled: OnceCell<BTreeMap<&'static str, &'static FnSignature>>,
+}
+
+/// The module of the one constant of another module that the bare `name` can mean.
+#[cfg(feature = "cross-module-imports")]
+pub(super) fn const_owner(name: &str) -> Option<String> {
+    let mut types = crate::project::active_module_table::owned_consts::bare_types(name);
+    let (owner, _) = types.pop()?;
+    types.is_empty().then_some(owner)
+}
+
+impl Decls {
+    /// The fact of the constant of another module that the bare `name` means here: where the
+    /// modules that declare one do not agree, that of the one import which gives it.
+    pub(super) fn project_const(&self, name: &str) -> Option<&Fact> {
+        let shared = self.project_consts.get(name)?;
+        #[cfg(feature = "cross-module-imports")]
+        if *shared == Fact::Unknown {
+            let given = crate::project::active_module_table::owned_consts::declared_by(name);
+            if let [key] = &given[..] {
+                return self.project_consts.get(key).or(Some(shared));
+            }
+        }
+        Some(shared)
+    }
 }
 
 impl Imported {

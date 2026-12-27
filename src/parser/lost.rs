@@ -24,6 +24,7 @@ mod names;
 mod text;
 mod twice;
 mod values;
+#[cfg(feature = "std-surface")]
 pub(crate) use twice::of_joined_files;
 
 /// A refusal: the place, the code and what to write.

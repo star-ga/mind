@@ -295,7 +295,7 @@ A record of the file and one of an import with the same name, that both have a f
 for the same method (`List` with `list_add`, twice), get the warning `two_records`:
 `value.add(..)` can call the wrong one. Rename one of the two records.
 
-A function, a struct or an enum without `pub` is an item of its own file. A use in another
+An item without `pub` is an item of its own file. A use in another
 file gets the warning `private_item`, which names the item and its module: write `pub`
 before it. Release 0.11 refuses it. Such an item hides no other one: the name is the `pub`
 item of another import, or what the compiler or std gives without an import.

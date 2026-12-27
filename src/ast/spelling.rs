@@ -96,6 +96,9 @@ pub struct SourceSpelling {
     /// that its block names: `string_len` can be of `string` and of a struct `String`. The check
     /// of the number of arguments of a method call reads them, after the blocks are dropped.
     pub impl_functions: std::collections::BTreeMap<String, String>,
+    /// Where each constant and each type alias without `pub` starts: these nodes have no
+    /// `is_pub`. A module that is put together from others names none here.
+    pub private_starts: std::collections::BTreeSet<usize>,
 }
 
 /// Does `;` end the list whose last statement is `last` and whose `}` is in `form`? `braces` is
@@ -110,6 +113,12 @@ pub(crate) fn ends_in_semicolon(braces: &[Span], last: &Node, form: Span) -> boo
 }
 
 impl SourceSpelling {
+    /// Is `item`, a constant or a type alias, written with `pub`?
+    #[cfg(feature = "cross-module-imports")]
+    pub(crate) fn is_pub(&self, item: &Node) -> bool {
+        !self.private_starts.contains(&item.span().start())
+    }
+
     /// What a module keeps when items of other files join it: the words of its literals.
     pub(crate) fn literals(self) -> Self {
         Self {

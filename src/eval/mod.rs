@@ -96,7 +96,7 @@ pub mod traits;
 pub(crate) mod truth;
 #[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
 pub(crate) mod type_aliases;
-#[cfg(feature = "std-surface")]
+#[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
 pub(crate) mod type_names;
 // RFC 0005 P0f Step 2 — pre-pass that builds a span-keyed side-table of `FieldAccess` receiver
 // struct types so lowering can resolve chained access, fn returns, and struct-typed parameters.

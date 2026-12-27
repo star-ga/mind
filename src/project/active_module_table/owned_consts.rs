@@ -24,6 +24,7 @@ use crate::ir::GlobalEnums;
 #[cfg(feature = "std-surface")]
 use crate::parser::import_words::Meant;
 use crate::parser::import_words::Words;
+use crate::project::module_table::ModuleTable;
 #[cfg(feature = "std-surface")]
 use crate::qualified_enums::{GlobalGuard, ModuleGuard};
 
@@ -42,9 +43,40 @@ pub(crate) fn key(owner: &str, name: &str) -> String {
 pub(crate) fn declared_by(name: &str) -> Vec<String> {
     let current = crate::qualified_enums::current_module_path();
     let targets = super::collision_targets(current.as_deref()).unwrap_or_default();
-    let mut keys: Vec<String> = targets.iter().map(|owner| key(owner, name)).collect();
-    keys.retain(|key| crate::ir::project_consts::project_const_value(key).is_some());
-    keys
+    let mut owners: Vec<String> = targets.into_iter().collect();
+    owners.retain(|of| crate::ir::project_consts::project_const_value(&key(of, name)).is_some());
+    keep_given(name, &mut owners, |owner| owner);
+    owners.iter().map(|owner| key(owner, name)).collect()
+}
+
+/// Of several declarations of the constant `name`, by their modules: those that an import of the
+/// lowered module gives out, else those of its imports without `pub`, else all.
+fn keep_given<T>(name: &str, found: &mut Vec<T>, owner: impl Fn(&T) -> &String) {
+    if found.len() < 2 {
+        return;
+    }
+    let targets = import_targets();
+    let of_import = |one: &T| targets.contains(owner(one));
+    let out = |one: &T| {
+        let kept = |table: &ModuleTable| table.is_unshown(owner(one), name);
+        of_import(one) && !super::with(|table| table.is_some_and(kept))
+    };
+    if found.iter().any(out) {
+        found.retain(out);
+    } else if found.iter().any(of_import) {
+        found.retain(of_import);
+    }
+}
+
+/// The module that declares the constant `name`, where it is the only one of the project.
+pub(crate) fn lone_owner(name: &str) -> Option<String> {
+    crate::ir::project_consts::project_const_value(name)?;
+    super::with(|table| {
+        let symbols = table?.all_exported_symbol_refs();
+        let mut owners = symbols.into_iter().filter(|(_, known)| *known == name);
+        let (owner, _) = owners.next()?;
+        owners.next().is_none().then(|| owner.to_string())
+    })
 }
 
 /// Does a module that the lowered one imports declare the constant `name`? The bare names of
@@ -95,6 +127,7 @@ fn recorded_owner(span: Span) -> Option<String> {
 
 /// `consts`, the constants of the module that is lowered, with each name that exactly one
 /// module that it imports declares and exports: that one, and not the one of the project table.
+/// A constant without `pub` counts only where no other import gives the name out.
 pub(crate) fn for_reader(mut consts: BTreeMap<String, Node>) -> BTreeMap<String, Node> {
     let current = crate::qualified_enums::current_module_path();
     // Where the readers of an own constant have the number of its `abs`, `min` or `max`, this
@@ -109,7 +142,7 @@ pub(crate) fn for_reader(mut consts: BTreeMap<String, Node>) -> BTreeMap<String,
     let Some(targets) = super::collision_targets(current.as_deref()) else {
         return consts;
     };
-    let mut found: BTreeMap<String, Vec<Node>> = BTreeMap::new();
+    let mut found: BTreeMap<String, Vec<(&String, Node)>> = BTreeMap::new();
     for owner in &targets {
         let names = super::with(|table| {
             let module = table.and_then(|table| table.get(owner));
@@ -120,13 +153,14 @@ pub(crate) fn for_reader(mut consts: BTreeMap<String, Node>) -> BTreeMap<String,
         for name in names {
             let complete = key(owner, &name);
             if let Some(value) = crate::ir::project_consts::project_const_value(&complete) {
-                found.entry(name).or_default().push(value);
+                found.entry(name).or_default().push((owner, value));
             }
         }
     }
     for (name, mut values) in found {
+        keep_given(&name, &mut values, |(owner, _)| owner);
         let last = values.pop();
-        if let (Some(value), true) = (last, values.is_empty()) {
+        if let (Some((_, value)), true) = (last, values.is_empty()) {
             consts.entry(name).or_insert(value);
         }
     }
@@ -162,11 +196,19 @@ pub(crate) fn type_at(span: crate::ast::Span, name: &str) -> Option<Option<crate
     }))
 }
 
+/// The declared types of the constants that the bare `name` of another module can mean, each with
+/// its module.
+pub(crate) fn bare_types(name: &str) -> Vec<(String, TypeAnn)> {
+    let mut types = crate::qualified_enums::imported_const_declared_types(name);
+    keep_given(name, &mut types, |(owner, _)| owner);
+    types
+}
+
 /// The declared type of a constant of another module that is written without its module. `None` when
 /// the modules do not agree on it.
 #[cfg(feature = "std-surface")]
 pub(crate) fn bare_type(name: &str) -> Option<crate::ast::TypeAnn> {
-    let mut types = crate::qualified_enums::imported_const_declared_types(name)
+    let mut types = bare_types(name)
         .into_iter()
         .map(|(owner, ty)| crate::qualified_enums::canonical_type_from(&ty, &owner));
     let first = types.next()?;
