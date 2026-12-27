@@ -245,7 +245,7 @@ pub fn main() -> i64 {
     ran = ran + 1;
     fails = fails + (1 - is_nan(det_sqrt(0.0 - 4.0)));
 
-    // --- pow: exact on the integer path, <= 4 ulp otherwise ---
+    // --- pow: exact on the integer path, within 4 ulp on the two roots ---
     ran = ran + 1;
     fails = fails + (1 - chk_abs(pow(2.0, 10.0), 1024.0, 0.0));
     ran = ran + 1;

@@ -152,7 +152,7 @@ pub fn exp(x: f64) -> f64 {
 // ---------------------------------------------------------------------------
 // log (natural logarithm)
 //
-// Accuracy: <= 1 ulp on the certified range.  Method: binary reduction of x to
+// Accuracy: <= 3 ulp (measured), within 1 on most x.  Method: binary reduction of x to
 // m in [sqrt(2)/2, sqrt(2)) with x = m*2^k, then the odd atanh series in
 // s = (m-1)/(m+1) summed as a fixed left-fold.
 //
@@ -258,8 +258,8 @@ pub fn det_sqrt(x: f64) -> f64 {
 // pow(x, y) = x^y.  A whole exponent in [-1024, 1024] is computed by repeated
 // multiplication (exact rounding sequence, correct for x < 0 too); where x^-n
 // passes below 1 / f64::MAX the exponent is divided into two halves.
-// Otherwise for x > 0 it is exp(y * log(x)) and inherits ~<= 3 ulp from the two
-// kernels.
+// Otherwise for x > 0 it is exp(y * log(x)): its error grows with |y * log(x)|,
+// to 1348 ulp for pow(7, 350.5).
 //
 // Domain: pow(x, 0) = 1 for all x; whole y in [-1024, 1024]; else x > 0.
 // pow(0, y>0) = 0; pow(0, y<0) = +inf; pow(x<0, non-integer y) returns the
