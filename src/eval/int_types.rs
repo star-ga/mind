@@ -80,14 +80,13 @@ pub(super) use lowering::{elaborate_instance, table as lowering_table};
 pub(crate) use mixed::{below_zero, first_sign::kept_signs, low_numbers::low_numbers};
 pub(crate) use names_at::{NamesAt, names_at};
 pub(crate) use other_struct::other_structs;
-pub(crate) use patterns::starts_low;
-pub(crate) use payload_owner::owners_types;
 use rebind::Read;
 pub(super) use rebind::normalize as keep_updates;
 pub(crate) use two_arrays::NAMES as ARRAY_LOOP;
 pub(crate) use ty::{Int, OPEN, Ty, above_i64, arith, element, is_float, number_beside};
 use ty::{held, int_of, parts_of_ref, payload};
 pub(crate) use wide_counts::{Notes, WideCount, source_notes};
+pub(crate) use {open_shifts::joined_bits, patterns::starts_low, payload_owner::owners_types};
 
 /// The engine that runs the module: each one reads the type of other operand shapes itself.
 #[derive(Clone, Copy, PartialEq, Eq)]

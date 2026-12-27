@@ -104,6 +104,12 @@ pub(crate) fn bind(
         let ty = type_of(arg).filter(|ty| mangle_suffix(ty).is_some())?;
         found.insert(&fd.type_params[0], ty);
     }
+    // The part of a list or a map has its type in the body too. A signed word needs no name there.
+    if held.iter().any(|(_, ty)| *ty != TypeAnn::ScalarI64) {
+        for (name, ty) in held {
+            found.entry(name).or_insert(ty);
+        }
+    }
     // A parameter of a parameter's type needs a type; one that stands only in the body stays
     // a name there, as release 0.10.6 took it.
     let unbound = |tp: &String| {

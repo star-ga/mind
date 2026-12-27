@@ -21,6 +21,8 @@ use crate::eval::closures::node_children_ref;
 #[path = "generic_scope_calculated.rs"]
 mod calculated;
 pub(crate) use calculated::calculated;
+#[cfg(feature = "std-surface")]
+pub(crate) use calculated::of_bits;
 #[path = "generic_records.rs"]
 pub(crate) mod records;
 

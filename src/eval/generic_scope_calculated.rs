@@ -10,6 +10,9 @@ use std::collections::HashMap;
 use super::infer_concrete_arg_type;
 use crate::ast::{Node, TypeAnn};
 
+#[cfg(feature = "std-surface")]
+use crate::eval::int_types::{Ty, arith, joined_bits, number_beside};
+
 /// The type of `left op right` for an operator that gives the type of its operands.
 pub(crate) fn calculated(
     left: &Node,
@@ -22,13 +25,35 @@ pub(crate) fn calculated(
     if l == r {
         return Some(l);
     }
-    joined((left, l), (right, r))
+    #[cfg(feature = "std-surface")]
+    return joined((left, l), (right, r), arith);
+    #[cfg(not(feature = "std-surface"))]
+    None
+}
+
+/// The type of `left & right`, `left | right` or `left ^ right`.
+#[cfg(feature = "std-surface")]
+pub(crate) fn of_bits(
+    left: &Node,
+    right: &Node,
+    bindings: &HashMap<String, TypeAnn>,
+    fn_returns: &HashMap<String, TypeAnn>,
+) -> Option<TypeAnn> {
+    let of = |node| infer_concrete_arg_type(node, bindings, fn_returns);
+    let (l, r) = (of(left)?, of(right)?);
+    if l == r {
+        return Some(l);
+    }
+    joined((left, l), (right, r), joined_bits)
 }
 
 /// Two integers of different types. A number that is written takes the type of the other side.
 #[cfg(feature = "std-surface")]
-fn joined((left, l): (&Node, TypeAnn), (right, r): (&Node, TypeAnn)) -> Option<TypeAnn> {
-    use crate::eval::int_types::{Ty, arith, number_beside};
+fn joined(
+    (left, l): (&Node, TypeAnn),
+    (right, r): (&Node, TypeAnn),
+    meet: fn(Ty, Ty) -> Ty,
+) -> Option<TypeAnn> {
     use crate::eval::type_aliases::resolve_active;
     use crate::opt::fold::const_int;
     let (l, r) = (Ty::Is(resolve_active(&l)), Ty::Is(resolve_active(&r)));
@@ -38,13 +63,8 @@ fn joined((left, l): (&Node, TypeAnn), (right, r): (&Node, TypeAnn)) -> Option<T
     let side = |node: &Node, own: &Ty, beside: &Ty| {
         const_int(node).map_or_else(|| own.clone(), |n| number_beside(n, beside))
     };
-    match arith(side(left, &l, &r), side(right, &r, &l)) {
+    match meet(side(left, &l, &r), side(right, &r, &l)) {
         Ty::Is(ty) => Some(ty),
         _ => None,
     }
-}
-
-#[cfg(not(feature = "std-surface"))]
-fn joined(_: (&Node, TypeAnn), _: (&Node, TypeAnn)) -> Option<TypeAnn> {
-    None
 }

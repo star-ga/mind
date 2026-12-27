@@ -722,7 +722,7 @@ pub(crate) fn infer_concrete_arg_type(
         ast::Node::Bitwise {
             op, left, right, ..
         } => {
-            let ty = generic_scope::calculated(left, right, bindings, fn_returns)?;
+            let ty = generic_scope::of_bits(left, right, bindings, fn_returns)?;
             match op {
                 ast::BitOp::Shl | ast::BitOp::Shr => {
                     infer_concrete_arg_type(left, bindings, fn_returns)
