@@ -16,6 +16,7 @@
 // tls13rl_pend_release. Same checks, same order and same error codes as the
 // single function this was cut from.
 
+import std.arena;
 import std.tls13_client_core;
 import std.tls13_client_kex;
 
@@ -54,7 +55,8 @@ pub fn tls13rl_pend_len(pend: i64) -> i64 {
 pub fn tls13rl_pend_release(pend: i64) -> i64 {
     let plain: i64 = __mind_load_i64(pend + 16);
     if plain != 0 {
-        __mind_free(plain)
+        // The decrypted record does not stay in the freed block.
+        std_wipe_free(plain, tls13ci_max_record())
     }
     __mind_free(pend);
     0
