@@ -169,6 +169,15 @@ runs:
         }
         big > a.mind; chmod 640 a.mind; kept "a file of another group"
         { echo "fn  f( ){ g( 1 ) }"; printf '\n\n\n\n'; } > a.mind; kept "a shorter text in a file of another group"
+        # That file is not open to the user, so a new file takes its place: the new group gets no right that not everybody had.
+        cases=$((cases + 1)); big > a.mind; chgrp "$other" a.mind; chmod 460 a.mind; "$F" a.mind > "$D/out" 2> "$D/err" || { cat "$D/err"; fail "a closed file of another group: exit $?"; }
+        [ "$(stat -c '%g %a' a.mind)" = "$(id -g) 400" ] || fail "a closed file of another group: $(stat -c '%g %a' a.mind)"; rm -f -- a.mind
+        for bits in 664 640 604; do cases=$((cases + 1)); big > a.mind; chmod "$bits" a.mind; "$F" a.mind > "$D/out" 2> "$D/err" || { cat "$D/err"; fail "mode $bits: exit $?"; }; [ "$(stat -c '%g %a' a.mind)" = "$(id -g) $bits" ] || fail "mode $bits is not kept"; done
+        # A closed file of another owner in the group of the user: the new file keeps the rights of the group.
+        if sudo -n true 2> "$D/err"; then
+          cases=$((cases + 1)); big > a.mind; chmod 640 a.mind; sudo -n chown "$(( $(id -u) + 1 ))" a.mind; "$F" a.mind > "$D/out" 2> "$D/err" || { cat "$D/err"; fail "a closed file of another owner: exit $?"; }
+          [ "$(stat -c '%u %g %a' a.mind)" = "$(id -u) $(id -g) 640" ] || fail "a closed file of another owner: $(stat -c '%u %g %a' a.mind)"; rm -f -- a.mind
+        else echo "NOT RUN: a file of another owner needs sudo"; fi
         # A file of the same name is stepped over and stays.
         cases=$((cases + 1)); big > a.mind; echo left > .mind-fmt.0.tmp; "$F" a.mind > "$D/out" 2> "$D/err" || fail "a left file"
         [ "$(cat .mind-fmt.0.tmp)" = left ] && "$F" --check a.mind || fail "a left file is not stepped over"; rm -f -- .mind-fmt.0.tmp

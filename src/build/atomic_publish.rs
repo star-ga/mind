@@ -49,7 +49,7 @@ pub(crate) fn written_output(folder: &Path, dest: &Path) -> Result<PathBuf> {
 
 /// Write `data` to `dest` through a new exclusive temporary file and a rename.
 /// A requested `mode` (unix permission bits) is the creation mode, so the
-/// umask applies; with none, a replaced plain file keeps its exact mode (a link gives none). `sync`
+/// umask applies; with none, a replaced plain file gives it (`kept_mode`; a link gives none). `sync`
 /// flushes first (the native artifact skips it).
 pub(crate) fn publish_bytes(dest: &Path, data: &[u8], mode: Option<u32>, sync: bool) -> Result<()> {
     publish_if(dest, data, mode, sync, || Ok(()))
@@ -66,6 +66,10 @@ pub(crate) fn publish_if(
     refuse_special(dest)?;
     let dir = dest.parent().filter(|p| !p.as_os_str().is_empty());
     let dir = dir.unwrap_or(Path::new("."));
+    #[cfg(unix)] // with no `mode`, the file that is replaced gives it
+    let old = mode.is_none().then(|| fs::symlink_metadata(dest).ok());
+    #[cfg(unix)]
+    let old = old.flatten().filter(fs::Metadata::is_file);
     let mut refusal = None;
     let (mut file, tmp) = (0..128)
         .find_map(|_| {
@@ -78,7 +82,7 @@ pub(crate) fn publish_if(
             #[cfg(unix)]
             std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NOFOLLOW);
             #[cfg(unix)]
-            if let Some(bits) = mode {
+            if let Some(bits) = mode.or(old.is_some().then_some(0o600)) {
                 std::os::unix::fs::OpenOptionsExt::mode(&mut options, bits);
             }
             let opened = options.open(&tmp).map(|f| (f, tmp));
@@ -91,21 +95,14 @@ pub(crate) fn publish_if(
                 dest.display()
             )
         })?;
-    #[cfg(unix)] // a replaced file keeps its exact mode
-    let keep = mode
-        .is_none()
-        .then(|| fs::symlink_metadata(dest).ok())
-        .flatten();
-    #[cfg(unix)]
-    let keep = keep.filter(fs::Metadata::is_file).map(|md| {
-        use std::os::unix::fs::PermissionsExt;
-        md.permissions().mode() & 0o777
-    });
     let staged = (|| -> Result<()> {
         file.write_all(data)?;
         #[cfg(unix)]
-        if let Some(bits) = keep {
-            use std::os::unix::fs::PermissionsExt;
+        if let Some(old) = &old {
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            let new = file.metadata()?;
+            let same = (old.uid() == new.uid(), old.gid() == new.gid());
+            let bits = kept_mode(old.mode() & 0o777, same.0, same.1);
             file.set_permissions(fs::Permissions::from_mode(bits))?;
         }
         #[cfg(not(unix))]
@@ -133,6 +130,21 @@ pub(crate) fn publish_if(
         .with_context(|| format!("reopen {}", dest.display()))?;
     lock_briefly(&reader).with_context(|| format!("lock {}", dest.display()))?;
     Ok(())
+}
+
+/// The mode of the new file that replaces one with the mode `bits`. In another group, the
+/// group and the others get only the rights that all three classes had. In the same group
+/// they keep theirs; with another owner each has at most the rights of the old owner, who
+/// is one of them now. So nobody gains a right.
+/// MIND twin: `kept_rights` in tools/fmt/fmt_replace.mind.
+#[cfg(unix)]
+fn kept_mode(bits: u32, same_owner: bool, same_group: bool) -> u32 {
+    let owner = bits >> 6;
+    match (same_owner, same_group) {
+        (true, true) => bits,
+        (false, true) => bits & (owner * 0o111),
+        (_, false) => (owner << 6) | (bits & (bits >> 3) & owner) * 0o11,
+    }
 }
 
 /// The publish locks only wait out a writer descriptor that a concurrent fork
