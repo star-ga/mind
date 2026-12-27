@@ -1078,14 +1078,6 @@ pub fn verify_module(module: &IRModule) -> Result<(), IrVerifyError> {
         }
     }
 
-    // A module is well-formed if it has either at least one `Instr::Output`
-    // *or* a non-empty `IRModule.exports` set (RFC 0002 deliverable 1 —
-    // an export-only module's contract surface is the export declaration,
-    // not an SSA output).
-    if !saw_output && module.exports.is_empty() {
-        return Err(IrVerifyError::MissingOutput);
-    }
-
     if module.next_id < max_seen {
         return Err(IrVerifyError::NextIdOutOfSync {
             found: module.next_id,
@@ -1114,6 +1106,15 @@ pub fn verify_module(module: &IRModule) -> Result<(), IrVerifyError> {
     // on a conflict or malformed node — a corruption may not masquerade as absence.
     #[cfg(feature = "std-surface")]
     check_value_types_scope(&module.instrs, &module.value_types, &[])?;
+
+    // A module is well-formed if it has either at least one `Instr::Output`
+    // *or* a non-empty `IRModule.exports` set (RFC 0002 deliverable 1 —
+    // an export-only module's contract surface is the export declaration,
+    // not an SSA output). This is the LAST check: `mindc verify` takes a module
+    // with no Output, so this error must mean that every other rule holds.
+    if !saw_output && module.exports.is_empty() {
+        return Err(IrVerifyError::MissingOutput);
+    }
 
     Ok(())
 }

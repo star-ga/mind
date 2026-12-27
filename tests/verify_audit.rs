@@ -304,3 +304,60 @@ fn conv2d_undefined_input_rejected() {
         IrVerifyError::UseBeforeDefinition { value, .. } if value == phantom
     ));
 }
+
+// --- A module with no Output ---
+
+/// `mindc verify` over the artifact with these bytes: exit status and all text.
+#[cfg(feature = "std-surface")]
+fn verify_bytes(name: &str, hex: &str) -> (Option<i32>, String) {
+    let bytes: Vec<u8> = (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("hex"))
+        .collect();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join(name);
+    std::fs::write(&path, bytes).expect("write artifact");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_mindc"))
+        .arg("verify")
+        .arg(&path)
+        .output()
+        .expect("spawn mindc verify");
+    let text = [out.stdout, out.stderr].concat();
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&text).into_owned(),
+    )
+}
+
+#[cfg(feature = "std-surface")]
+#[test]
+fn a_module_with_no_output_keeps_every_other_rule() {
+    let rows = [
+        (
+            "dense_count",
+            "4d49433302001400012a000001000400000000",
+            "shape element count 4 != data length 0",
+        ),
+        (
+            "row_of_no_value",
+            "4d494333030014000101000200000001050101",
+            "names a value not defined in its owning scope",
+        ),
+        (
+            "row_of_no_value_in_a_function",
+            "4d494333030101661400011500000000010100020105010100000000",
+            "names a value not defined in its owning scope",
+        ),
+    ];
+    for (name, hex, reason) in rows {
+        let (code, text) = verify_bytes(name, hex);
+        assert_eq!(code, Some(1), "{name}: {text}");
+        assert!(text.contains(reason), "{name}: {text}");
+    }
+    // Control: a function alone, with no fault, has no Output and passes.
+    let (code, text) = verify_bytes(
+        "sum_in_a_function",
+        "4d49433302010166140003150000000002010002050100020001000100021300000000",
+    );
+    assert_eq!(code, Some(0), "{text}");
+}

@@ -24,7 +24,8 @@ The IR verifier (`src/ir/verify.rs`) enforces SSA discipline and basic operand
 sanity:
 
 - Every SSA value is defined exactly once and before it is used.
-- An `Output` instruction must be present.
+- An `Output` instruction or an export must be present. This is the last check, so a
+  module without one still has each other rule checked.
 - `next_id` must be in sync with the highest defined value.
 - Numeric operands (axes, etc.) are checked for obviously invalid values.
 
