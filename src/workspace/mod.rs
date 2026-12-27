@@ -27,6 +27,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::project::manifest_keys::toml_forms::as_toml;
+
 mod members;
 use members::{
     canonicalize_best_effort, check_patterns, expand_glob_pattern, glob_match_prefix, warn_outside,
@@ -226,7 +228,7 @@ pub fn resolve_workspace_members(root: &Path) -> Result<Vec<WorkspaceMember>, Wo
     let text = fs::read_to_string(&manifest_path).map_err(|e| {
         WorkspaceError::ManifestError(format!("cannot read {}: {e}", manifest_path.display()))
     })?;
-    let raw: RawManifest = toml::from_str(&text).map_err(|e| {
+    let raw: RawManifest = toml::from_str(&as_toml(&text, &manifest_path)).map_err(|e| {
         WorkspaceError::ManifestError(format!("parse error in {}: {e}", manifest_path.display()))
     })?;
 
@@ -349,7 +351,7 @@ fn load_member(
     let text = fs::read_to_string(&manifest_path)
         .map_err(|_| WorkspaceError::MissingMemberManifest(dir.to_path_buf()))?;
 
-    let raw: RawManifest = toml::from_str(&text).map_err(|e| {
+    let raw: RawManifest = toml::from_str(&as_toml(&text, &manifest_path)).map_err(|e| {
         WorkspaceError::ManifestError(format!("parse error in {}: {e}", manifest_path.display()))
     })?;
 

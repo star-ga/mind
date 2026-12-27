@@ -780,7 +780,7 @@ pub fn find_project_root() -> Result<PathBuf> {
 /// Load project manifest from Mind.toml
 pub fn load_manifest(project_root: &Path) -> Result<ProjectManifest> {
     let manifest_path = project_root.join("Mind.toml");
-    let content = fs::read_to_string(&manifest_path)
+    let content = manifest_keys::toml_forms::text(&manifest_path)
         .with_context(|| format!("Failed to read {}", manifest_path.display()))?;
 
     // The TOML error is in the message, not on the context chain: `mindc build` renders only

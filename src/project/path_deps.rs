@@ -127,7 +127,8 @@ fn parse(dir: &Path) -> Result<(ProjectManifest, Vec<u8>)> {
     let path = dir.join("Mind.toml");
     let bytes = fs::read(&path).map_err(|e| anyhow!("cannot read {}: {e}", path.display()))?;
     let text = std::str::from_utf8(&bytes).map_err(|e| anyhow!("{}: {e}", path.display()))?;
-    let manifest = toml::from_str(text).map_err(|e| anyhow!("{}: {e}", path.display()))?;
+    let manifest = toml::from_str(&super::manifest_keys::toml_forms::as_toml(text, &path))
+        .map_err(|e| anyhow!("{}: {e}", path.display()))?;
     Ok((manifest, bytes))
 }
 
