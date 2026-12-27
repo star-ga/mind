@@ -13,14 +13,12 @@
 use std::collections::{BTreeMap, HashSet};
 
 use super::counted::{Made, is_arithmetic};
-use super::{State, noted};
-use crate::ast::{BinOp, Literal, Module, Node, Span, TypeAnn};
+use crate::ast::{BinOp, Node, Span, TypeAnn};
 use crate::eval::int_types::decls::Declared;
 use crate::eval::int_types::ty::{Int, Ty, above_i64, element, int_of, payload};
 use crate::eval::int_types::{Bound, Engine, Typer};
 use crate::opt::fold::const_int;
 use crate::type_checker::binop_display;
-use crate::type_checker::nerve_walk::any;
 
 /// What does not fit.
 #[derive(Clone)]
@@ -64,8 +62,8 @@ pub(crate) struct Unheld {
 #[derive(Default)]
 pub(crate) struct Places {
     /// The type check asks: a lowering notes nothing.
-    asked: bool,
-    kept: BTreeMap<(usize, usize), Unheld>,
+    pub(super) asked: bool,
+    pub(super) kept: BTreeMap<(usize, usize), Unheld>,
     pass: BTreeMap<(usize, usize), Unheld>,
     /// The `let` of each variable that gets a counter later.
     made: HashSet<Span>,
@@ -388,51 +386,4 @@ fn ends(value: &Node) -> Vec<&Node> {
         Node::Match { arms, .. } => arms.iter().flat_map(|arm| ends(&arm.body)).collect(),
         other => vec![other],
     }
-}
-
-/// Is `node` the bound of a range that is an `i64` by its form?
-fn is_wide(node: &Node) -> bool {
-    match node {
-        Node::Paren(inner, _) => is_wide(inner),
-        Node::Lit(Literal::Int(n), _) => *n >= 0,
-        Node::Neg { operand, .. } => is_wide(operand),
-        Node::MethodCall { method, .. } => matches!(method.as_str(), "len" | "length"),
-        Node::Call { callee, .. } => callee.ends_with("_len"),
-        _ => false,
-    }
-}
-
-/// Is `value` a sum that does not say each payload?
-fn opens_a_sum(value: &Node) -> bool {
-    match value {
-        Node::Paren(inner, _) => opens_a_sum(inner),
-        Node::Lit(Literal::Ident(name), _) => matches!(name.as_str(), "None" | "Option::None"),
-        Node::Call { callee, .. } => {
-            matches!(callee.rsplit("::").next(), Some("Some" | "Ok" | "Err"))
-        }
-        _ => false,
-    }
-}
-
-/// Each such place of `module`.
-pub(crate) fn unheld_places(module: &Module) -> Vec<Unheld> {
-    let asks = |node: &Node| match node {
-        Node::For { start, end, .. } => !is_wide(start) || !is_wide(end),
-        Node::Let {
-            mutable: true,
-            ann: None,
-            value,
-            ..
-        } => opens_a_sum(value),
-        _ => false,
-    };
-    // Only such a function is typed here: every other one pays for this walk alone.
-    if !module.items.iter().any(|item| any(item, &asks)) {
-        return Vec::new();
-    }
-    let asked = |at: usize| any(&module.items[at], &asks);
-    let mut state = State::default();
-    state.unheld.asked = true;
-    let found = noted(module, &asked, state).unheld;
-    found.kept.into_values().collect()
 }

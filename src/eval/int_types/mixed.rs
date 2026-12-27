@@ -10,6 +10,7 @@
 //! every `u64`, and refuses `u == -1` and a pattern `-1` (`low_numbers`). Two unsigned sides and two
 //! signed sides stay as they are, so `u == -1 as u64` finds that mark.
 
+pub(super) mod asked;
 pub(super) mod counted;
 pub(super) mod first_sign;
 pub(super) mod low_numbers;
