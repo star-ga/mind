@@ -11,6 +11,7 @@ import nb_ast;
 import nb_lex_kinds;
 import nb_parse_node;
 import nb_parse_result;
+import nb_const_names;
 
 // ===== Pratt precedence table =====
 
@@ -83,6 +84,85 @@ pub fn infix_prec(kind: i64) -> i64 {
         return 7;
     }
     0
+}
+
+// 1 arithmetic, 2 `&`, 3 `|`, 4 `^`, 5 a shift, 0 each other operator.
+pub fn op_class(kind: i64) -> i64 {
+    if kind == tk_amp() {
+        return 2;
+    }
+    if kind == tk_pipe() {
+        return 3;
+    }
+    if kind == tk_caret() {
+        return 4;
+    }
+    if kind == tk_shl() {
+        return 5;
+    }
+    if kind == tk_shr() {
+        return 5;
+    }
+    let prec: i64 = infix_prec(kind);
+    if prec == 5 {
+        return 1;
+    }
+    if prec == 7 {
+        return 1;
+    }
+    0
+}
+
+// 1 when an operand that `inner` made needs parentheses beside `outer` (E1106): a bit operator
+// beside arithmetic or beside another bit operator, and a chain of shifts. `left` is 1 for the
+// left operand, where `&`, `|` and `^` chain with themselves.
+pub fn op_mix(outer: i64, inner: i64, left: i64) -> i64 {
+    let o: i64 = op_class(outer);
+    let i: i64 = op_class(inner);
+    if o == 0 {
+        return 0;
+    }
+    if i == 0 {
+        return 0;
+    }
+    if o != i {
+        return 1;
+    }
+    if o == 1 {
+        return 0;
+    }
+    if o == 5 {
+        return 1;
+    }
+    1 - left
+}
+
+// The one switch of this front end: 1 turns the warning of E1106 into the refusal of 0.11.
+pub fn mix_refused() -> i64 {
+    0
+}
+
+// The node of `lhs k rhs`, where the operator `k` stands at token `pos`. `lhs_op` is the operator
+// that made `lhs`, or 0; `rhs_op` likewise. A mix with no parentheses is a warning, or a refusal.
+pub fn join_binop(toks: Vec, pos: i64, lhs: i64, rhs: i64, lhs_op: i64, rhs_op: i64) -> i64 {
+    let k: i64 = tok_kind(toks, pos);
+    let lo: i64 = ast_span_lo(lhs);
+    let hi: i64 = ast_span_hi(rhs);
+    let left: i64 = op_mix(k, lhs_op, 1);
+    let right: i64 = op_mix(k, rhs_op, 0);
+    if left + right != 0 {
+        if mix_refused() == 1 {
+            let _r: i64 = cn_mix_put(toks, tok_lo(toks, pos));
+            return ast_new_leaf(ast_unsupported(), lo, hi);
+        }
+    }
+    if left == 1 {
+        let _a: i64 = cn_mix_warn(toks, lo, hi);
+    }
+    if right == 1 {
+        let _b: i64 = cn_mix_warn(toks, lo, hi);
+    }
+    ast_new_binop(lo, hi, lhs, rhs, tk_to_op(k))
 }
 
 pub fn tk_to_op(kind: i64) -> i64 {

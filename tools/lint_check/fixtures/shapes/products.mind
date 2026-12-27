@@ -24,7 +24,7 @@ fn many(a: i32, b: i32) -> i32 {
     let q1: i32 = (a + b) as i32;
     let q2: i32 = (((a * b))) as i32;
     let q3 = a * b;
-    let q4: i32 = a & b * a;
+    let q4: i32 = a & (b * a);
     let q5: i32 = ((a * b) >> 16) + a * b;
     let q6: i32 = -5 * a;
     let q7: i32 = a / 2 % 3;

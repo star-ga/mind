@@ -137,7 +137,7 @@ fn comments(trivia: &TriviaStream) -> Vec<(usize, &str)> {
 ///
 /// It is the derived `Debug` text, so a field that is added to the tree is compared too, with
 /// no list to keep.
-fn shape(node: &Node) -> String {
+pub(crate) fn shape(node: &Node) -> String {
     let mut text = NoSpans::default();
     write!(text, "{node:?}").expect("writing to a string cannot fail");
     text.out

@@ -177,7 +177,7 @@ ARMS = [
      "pub fn f(a: i64, b: i64) -> i64 { a >> b }"),
     ("d  bit-precedence",
      "bitwise precedence mix (a & b | c)",
-     "pub fn f(a: i64, b: i64, c: i64) -> i64 { a & b | c }"),
+     "pub fn f(a: i64, b: i64, c: i64) -> i64 { (a & b) | c }"),
     ("c  call-expr-args",
      "call with expression args",
      "fn add(a: i64, b: i64) -> i64 { a + b }\n"

@@ -12,7 +12,7 @@ invariant Safe {
     }
     /* a block note */
     also: plain words 
-    q(c: i32) -> i32 { c * c >> 16 }
+    q(c: i32) -> i32 { (c * c) >> 16 }
 }
 fn f() -> i64 {
     let k = 1;  
