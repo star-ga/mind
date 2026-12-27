@@ -36,9 +36,11 @@ pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, errs: &mut Ve
             continue;
         };
         let other = (one.ty, one.text) != (last.ty, last.text);
-        let own = || any(seen(one.scope, one.name), &|node| reads(node, one.name));
-        let far = outside(items, one.name);
-        if other && (own() || far.iter().any(|item| reads_free(item, one.name))) {
+        let read = || {
+            let mut readers = readers(items, one.scope, one.name).into_iter();
+            readers.any(|item| reads_free(item, one.name))
+        };
+        if other && read() {
             let name = one.name;
             errs.push(diag_from_span(
                 src,
@@ -100,7 +102,8 @@ fn enums(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnosti
                 _ => {}
             }
         }
-        let found = |f: &Node| any(vec![f], &|n| casts(n, name, f, scope));
+        let of = Of { name, items, scope };
+        let found = |f: &Node| any(vec![f], &|n| of.casts(n, f));
         if functions.into_iter().any(found) {
             errs.push(diag_from_span(
                 src,
@@ -141,23 +144,72 @@ fn collect_enums<'a>(items: &'a [Node], all: &mut Vec<Enum<'a>>) {
     }
 }
 
-/// Is `node` a cast of a named value in `function` that can be of the enum `name`? A local that
-/// is declared as another type, or made from a number, is not: `n as i32` stays right.
-fn casts(node: &Node, name: &str, function: &Node, scope: &[Node]) -> bool {
-    let Node::As { expr, .. } = node else {
-        return false;
-    };
-    let mut inner = expr.as_ref();
-    while let Node::Paren(next, _) = inner {
-        inner = next;
-    }
-    match inner {
-        Node::Lit(Literal::Ident(value), _) if value.contains("::") => owner_is(value, name),
-        Node::Lit(Literal::Ident(local), _) => {
-            let kinds = bindings(function, local, name, scope);
-            kinds.is_empty() || kinds.contains(&true)
+/// An enum by its name, with the file and with the block that declares it.
+struct Of<'a> {
+    name: &'a str,
+    items: &'a [Node],
+    scope: &'a [Node],
+}
+
+impl Of<'_> {
+    /// Is `node` a cast in `function` of a value that can be of the enum, or the print of one? A
+    /// value that is declared as another type, or made from a number, is not: `n as i32` stays.
+    fn casts(&self, node: &Node, function: &Node) -> bool {
+        match node {
+            Node::As { expr, .. } => self.gives(expr, function),
+            Node::Print { args, .. } => args.iter().any(|arg| self.gives(arg, function)),
+            _ => false,
         }
-        _ => false,
+    }
+
+    /// Can `value` be of the enum? A call, a field and an element are what their declaration says.
+    fn gives(&self, value: &Node, function: &Node) -> bool {
+        let last = |list: &[Node]| list.last().is_some_and(|end| self.gives(end, function));
+        match value {
+            Node::Paren(inner, _) => self.gives(inner, function),
+            Node::Lit(Literal::Ident(path), _) if path.contains("::") => owner_is(path, self.name),
+            Node::Lit(Literal::Ident(local), _) => {
+                let kinds = bindings(function, local, self.name, self.scope);
+                kinds.is_empty() || kinds.contains(&true)
+            }
+            Node::Call { callee, .. } => self.declared(callee),
+            Node::MethodCall {
+                receiver, method, ..
+            } => self.declared(method) || self.gives(receiver, function),
+            Node::FieldAccess {
+                receiver, field, ..
+            } => self.declared(field) || self.gives(receiver, function),
+            Node::IndexAccess { receiver, .. } => self.gives(receiver, function),
+            Node::Block { stmts, .. } => last(stmts),
+            Node::If {
+                then_branch,
+                else_branch,
+                ..
+            } => last(then_branch) || last(else_branch.as_deref().unwrap_or_default()),
+            Node::Match { arms, .. } => arms.iter().any(|arm| self.gives(&arm.body, function)),
+            Node::Try { inner, .. } | Node::Ref { inner, .. } => self.gives(inner, function),
+            _ => false,
+        }
+    }
+
+    /// Does the file declare a function, a method or a field `written` whose type names the enum?
+    fn declared(&self, written: &str) -> bool {
+        let bare = written.rsplit([':', '.']).next().unwrap_or(written);
+        let is = |name: &str| {
+            let of = name.strip_suffix(bare);
+            of.is_some_and(|of| of.is_empty() || of.ends_with('_'))
+        };
+        owner_is(written, self.name)
+            || any(self.items.iter().collect(), &|node| match node {
+                Node::FnDef(data, _) => {
+                    is(&data.name) && data.ret_type.iter().any(|ty| type_is(ty, self.name))
+                }
+                Node::StructDef { fields, .. } => {
+                    let mut own = fields.iter().filter(|field| field.name == bare);
+                    own.any(|field| type_is(&field.ty, self.name))
+                }
+                _ => false,
+            })
     }
 }
 
@@ -197,8 +249,14 @@ fn bindings(function: &Node, local: &str, name: &str, scope: &[Node]) -> Vec<boo
     found.into_inner()
 }
 
+/// Is `ty` the enum `name`, or has it a part of that type?
 fn type_is(ty: &TypeAnn, name: &str) -> bool {
-    matches!(ty, TypeAnn::Named(n) if n.rsplit(['.', ':']).next() == Some(name))
+    let found = std::cell::Cell::new(false);
+    crate::eval::type_aliases::each_name(ty.clone(), &|n| {
+        found.set(found.get() || n.rsplit(['.', ':']).next() == Some(name));
+        None
+    });
+    found.get()
 }
 
 fn value_can_be(value: &Node, name: &str, scope: &[Node]) -> bool {
@@ -237,6 +295,7 @@ fn reads_free(item: &Node, name: &str) -> bool {
             let own = function.params.iter().any(|param| param.name == name);
             !own && crate::eval::name_reads::reads(&function.body, name)
         }
+        Node::ImplBlock { methods, .. } => methods.iter().any(|method| reads_free(method, name)),
         _ => any(vec![item], &|node| reads(node, name)),
     }
 }

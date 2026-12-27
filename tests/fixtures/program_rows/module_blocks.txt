@@ -96,3 +96,75 @@ fn main() -> i64 { print(K); return 0; }
 module first { const K: i64 = 1; pub fn one() -> i64 { return 1; } }
 module second { const K: i64 = 2; }
 fn main() -> i64 { let K: i64 = 7; print(one()); print(K); return 0; }
+
+=== b10b_let | prints 5 2
+module a { const K: i64 = 1; module b { pub fn fb() -> i64 { let K: i64 = 5; return K; } } }
+module c { const K: i64 = 2; pub fn fc() -> i64 { return K; } }
+fn main() -> i64 { print(fb()); print(fc()); return 0; }
+
+=== b10b_param | prints 5 2
+module a { const K: i64 = 1; module b { pub fn fb(K: i64) -> i64 { return K; } } }
+module c { const K: i64 = 2; pub fn fc() -> i64 { return K; } }
+fn main() -> i64 { print(fb(5)); print(fc()); return 0; }
+
+=== b10b_loop | prints 3 2
+module a { const K: i64 = 1; module b { pub fn fb() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } return s; } } }
+module c { const K: i64 = 2; pub fn fc() -> i64 { return K; } }
+fn main() -> i64 { print(fb()); print(fc()); return 0; }
+
+=== b10b_mut | prints 6 2
+module a { const K: i64 = 1; module b { pub fn fb() -> i64 { let mut K: i64 = 5; K = K + 1; return K; } } }
+module c { const K: i64 = 2; pub fn fc() -> i64 { return K; } }
+fn main() -> i64 { print(fb()); print(fc()); return 0; }
+
+=== b10b_read | refused E2035 | in the transparent module namespace
+module a { const K: i64 = 1; module b { pub fn fb() -> i64 { let a: i64 = K; let K: i64 = 5; return K + a; } } }
+module c { const K: i64 = 2; pub fn fc() -> i64 { return K; } }
+fn main() -> i64 { print(fb()); print(fc()); return 0; }
+
+=== b10b_method | refused E2035 | in the transparent module namespace
+struct P { x: i64 }
+trait R { fn cut(self: P) -> i64; }
+module a { const K: i64 = 1; impl R for P { fn cut(self: P) -> i64 { return self.x + K; } } }
+module c { const K: i64 = 2; pub fn fc() -> i64 { return K; } }
+fn main() -> i64 { let p: P = P { x: 1 }; print(p.cut()); print(fc()); return 0; }
+
+=== b10a_call | refused E2035 | in the transparent module namespace
+module a { enum E { P, Q } fn mk() -> E { return E::Q; } pub fn fb() -> i64 { return mk() as i64; } }
+module c { enum E { Q, P } pub fn fc() -> i64 { return 0; } }
+fn main() -> i64 { print(fb()); return 0; }
+
+=== b10a_elem | refused E2035 | in the transparent module namespace
+module a { enum E { P, Q } pub fn fb() -> i64 { let l: [E; 2] = [E::P, E::Q]; return l[1] as i64; } }
+module c { enum E { Q, P } pub fn fc() -> i64 { return 0; } }
+fn main() -> i64 { print(fb()); return 0; }
+
+=== b10a_field | refused E2035 | in the transparent module namespace
+module a { enum E { P, Q } struct R { e: E } pub fn fb() -> i64 { let r: R = R { e: E::Q }; return r.e as i64; } }
+module c { enum E { Q, P } pub fn fc() -> i64 { return 0; } }
+fn main() -> i64 { print(fb()); return 0; }
+
+=== b10a_tuple | refused E2035 | in the transparent module namespace
+module a { enum E { P, Q } pub fn fb() -> i64 { let t: (E, i64) = (E::Q, 1); return t.0 as i64; } }
+module c { enum E { Q, P } pub fn fc() -> i64 { return 0; } }
+fn main() -> i64 { print(fb()); return 0; }
+
+=== b10a_if | refused E2035 | in the transparent module namespace
+module a { enum E { P, Q } pub fn fb(n: i64) -> i64 { return (if n > 0 { E::Q } else { E::P }) as i64; } }
+module c { enum E { Q, P } pub fn fc() -> i64 { return 0; } }
+fn main() -> i64 { print(fb(1)); return 0; }
+
+=== b10a_match | refused E2035 | in the transparent module namespace
+module a { enum E { P, Q } pub fn fb(n: i64) -> i64 { return (match n { 1 => E::Q, _ => E::P, }) as i64; } }
+module c { enum E { Q, P } pub fn fc() -> i64 { return 0; } }
+fn main() -> i64 { print(fb(1)); return 0; }
+
+=== b10a_print | refused E2035 | in the transparent module namespace
+module a { enum E { P, Q } pub fn fb() -> i64 { print(E::Q); return 0; } }
+module c { enum E { Q, P } pub fn fc() -> i64 { return 0; } }
+fn main() -> i64 { fb(); return 0; }
+
+=== b10a_other | prints 5 9 3
+module a { enum E { P, Q } fn cnt(e: E) -> i32 { return 5; } struct R { n: i32 } pub fn fb() -> i64 { let r: R = R { n: 9 }; let l: [i32; 2] = [3, 4]; print(cnt(E::Q) as i64); print(r.n as i64); return l[0] as i64; } }
+module c { enum E { Q, P } pub fn fc() -> i64 { return 0; } }
+fn main() -> i64 { print(fb()); return 0; }
