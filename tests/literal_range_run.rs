@@ -131,6 +131,9 @@ fn a_literal_that_fits_has_the_width_of_its_neighbour() {
 
 /// Items and the body of `main`; each program has a literal that its type does not hold.
 const REFUSED: &[(&str, &str)] = &[
+    // `& | ^` have the type of their operands.
+    ("", "let u: u8 = 44; print((u | 1) * 1000);"),
+    ("", "let u: u8 = 44; let mut j = u & 15; j = 300; print(j);"),
     ("", "let u: u8 = 1; print(((u & 15) + u) * 1000);"),
     (
         "",
@@ -194,7 +197,7 @@ const RIGHT: &[(&str, &str, i64)] = &[
     ("", "let x: i8 = -128; return x as i64;", -128),
     ("", "let p: i32 = 5; return p + 3000000000;", 3000000005),
     ("const K = 1000;", "let u: u8 = 44; return u + K;", 1044),
-    // A constant without a written type is an `i64`, and `& | ^` of narrow values have no width.
+    // A constant without a written type is an `i64`.
     (
         "const K = 5;",
         "let u: u8 = 44; return (u + K) * 1000;",
@@ -202,7 +205,7 @@ const RIGHT: &[(&str, &str, i64)] = &[
     ),
     (
         "",
-        "let u: u8 = 44; let mut j = u & 15; let r = (u | 1) * 1000 + j * 1000; j = 300; return r + j;",
+        "let u: u8 = 44; let j = (u & 15) as i64; return ((u | 1) as i64) * 1000 + j * 1000 + 300;",
         57300,
     ),
     // Beside 64 bits an order answers for the numbers.

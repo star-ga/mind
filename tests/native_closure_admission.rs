@@ -40,11 +40,25 @@ fn roots(names: &[&str]) -> Vec<String> {
     names.iter().map(|s| (*s).to_string()).collect()
 }
 
+/// One module of the items of two texts: the parser refuses a name that one text declares twice,
+/// and a module that is put together has to meet the same rule in the closure.
+fn joined(first: &str, second: &str) -> libmind::ast::Module {
+    let mut module = libmind::parser::parse(first).expect("fixture must parse");
+    let other = libmind::parser::parse(second).expect("fixture must parse");
+    module.items.extend(other.items);
+    module
+}
+
 fn lane(source: &str) -> Result<(), libmind::ir::native_closure::ClosureRejection> {
-    let ast = libmind::parser::parse(source).unwrap();
-    let ir = lower(source);
+    lane_of(&libmind::parser::parse(source).unwrap())
+}
+
+fn lane_of(
+    ast: &libmind::ast::Module,
+) -> Result<(), libmind::ir::native_closure::ClosureRejection> {
+    let ir = libmind::eval::lower_to_ir(ast).expect("fixture must lower");
     let bindings = BTreeMap::from([("__mind_alloc".into(), 1)]);
-    admit_native_lane_closure(&ast, &ir, "main", &BTreeSet::new(), &bindings)
+    admit_native_lane_closure(ast, &ir, "main", &BTreeSet::new(), &bindings)
 }
 
 #[test]
@@ -76,8 +90,13 @@ fn candidate_rejects_forged_intrinsic_and_wrong_arity_including_dead_bodies() {
 fn candidate_rejects_unknown_dead_callee_and_retains_duplicate_guard() {
     let src = "fn main() -> i64 { return 7; }\nfn dead() -> i64 { return absent(); }";
     assert_eq!(lane(src).unwrap_err().kind, "closure.unresolved_edge");
-    let src = "fn helper() -> i64 { return 1; }\nfn helper() -> i64 { return 2; }\nfn main() -> i64 { return helper(); }";
-    assert_eq!(lane(src).unwrap_err().kind, "closure.duplicate_definition");
+    let (first, second) = (
+        "fn helper() -> i64 { return 1; }",
+        "fn helper() -> i64 { return 2; }\nfn main() -> i64 { return helper(); }",
+    );
+    assert!(libmind::parser::parse(&format!("{first}\n{second}")).is_err());
+    let twice = lane_of(&joined(first, second)).unwrap_err();
+    assert_eq!(twice.kind, "closure.duplicate_definition");
 }
 
 #[test]
@@ -393,11 +412,11 @@ fn top_level_calls_are_roots() {
 /// never have its first definition walked while the compiler runs its last.
 #[test]
 fn the_entry_point_refuses_ambiguity_before_walking() {
-    const SRC: &str = "fn v() -> i64 {\n    return 10;\n}\n\n\
-                       fn v() -> i64 {\n    return 20 / 2;\n}\n\n\
-                       fn main() -> i64 {\n    return v();\n}\n";
-    let ast = libmind::parser::parse(SRC).expect("parses");
-    let ir = lower(SRC);
+    let ast = joined(
+        "fn v() -> i64 {\n    return 10;\n}\n",
+        "fn v() -> i64 {\n    return 20 / 2;\n}\n\nfn main() -> i64 {\n    return v();\n}\n",
+    );
+    let ir = libmind::eval::lower_to_ir(&ast).expect("fixture must lower");
     let err = admit_native_closure(&ast, &ir, "main", &BTreeSet::new())
         .expect_err("duplicate must refuse at the entry point");
     assert_eq!(err.kind, "closure.duplicate_definition");

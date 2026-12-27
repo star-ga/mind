@@ -57,9 +57,8 @@ impl Stores<'_> {
         }
     }
 
-    /// Whether `node` has 64 bits, although the type that is known of it has fewer: `&`, `|` and
-    /// `^` of 8 or 16 bits give a value without a width, and a constant without a written type is
-    /// an `i64`. A narrow value beside one gives its own width again.
+    /// Whether `node` has 64 bits, although the type that is known of it has fewer: a constant
+    /// without a written type is an `i64`. A narrow value beside a literal gives its own width.
     pub(super) fn widthless(&self, node: &Node) -> bool {
         match node {
             Node::Paren(inner, _)
@@ -70,8 +69,8 @@ impl Stores<'_> {
                 left,
                 ..
             } => self.widthless(left),
-            Node::Bitwise { .. } => true,
-            Node::Binary {
+            Node::Bitwise { left, right, .. }
+            | Node::Binary {
                 op: BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod,
                 left,
                 right,
