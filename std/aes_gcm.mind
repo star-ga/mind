@@ -322,51 +322,49 @@ pub fn aes128_encrypt_block(key_addr: i64, in_addr: i64, out_addr: i64) -> i64 {
 // 1 bit falls off the right end.
 // ---------------------------------------------------------------------------
 
-// ghash_mul — out(16 bytes) = x(16) * y(16) in GF(2^128).
-// Constant-time: x is the running GHASH value and y is the hash key H, both
-// secret, so both conditional steps use the mask form of gf_mul (no branch).
-fn ghash_mul(x: i64, y: i64, out: i64) -> i64 {
-    let z: i64 = __mind_alloc(32);
-    let v: i64 = z + 16;
-    let mut k: i64 = 0;
-    while k < 16 {
-        __mind_store_i8(z + k, 0);
-        __mind_store_i8(v + k, __mind_load_i8(y + k));
-        k = k + 1;
-    }
-
+// The 8 bytes at p as one big-endian word.
+fn ghash_word(p: i64) -> i64 {
+    let mut v: i64 = 0;
     let mut i: i64 = 0;
-    while i < 128 {
-        let byteidx: i64 = i / 8;
-        let bit: i64 = (__mind_load_i8(x + byteidx) >> (7 - (i % 8))) & 1;
-        // Z ^= V iff the bit is set (mask = 0xFF iff bit, else 0x00).
-        let mask: i64 = (0 - bit) & 255;
-        let mut j: i64 = 0;
-        while j < 16 {
-            __mind_store_i8(z + j, __mind_load_i8(z + j) ^ (__mind_load_i8(v + j) & mask));
-            j = j + 1;
-        }
-        // V = V >> 1 (big-endian 128-bit shift), capturing the ejected LSB.
-        let mut carry: i64 = 0;
-        let mut m: i64 = 0;
-        while m < 16 {
-            let cur: i64 = __mind_load_i8(v + m);
-            let newb: i64 = ((cur >> 1) | (carry << 7)) & 255;
-            carry = cur & 1;
-            __mind_store_i8(v + m, newb);
-            m = m + 1;
-        }
-        // Reduce by R = 0xe1 iff a 1 bit fell off the right end.
-        __mind_store_i8(v + 0, __mind_load_i8(v + 0) ^ (225 & (0 - carry)));
+    while i < 8 {
+        v = (v << 8) | (__mind_load_i8(p + i) & 255);
         i = i + 1;
     }
+    v
+}
 
+// ghash_mul — out(16 bytes) = x(16) * y(16) in GF(2^128).
+// Constant-time: x is the running GHASH value and y is the hash key H, both
+// secret. Z and V are two 64-bit words each, bit 0 of the field element in the
+// top bit of the high word. Each step adds V under a mask made of one bit of x
+// and folds R into V under a mask made of the bit that left it, each mask on
+// whole words. No jump and no address depends on x or y.
+fn ghash_mul(x: i64, y: i64, out: i64) -> i64 {
+    let mut vh: i64 = ghash_word(y);
+    let mut vl: i64 = ghash_word(y + 8);
+    let mut zh: i64 = 0;
+    let mut zl: i64 = 0;
+    // R = 0xE1 in the top byte; a right shift brings a zero into the top bit.
+    let r: i64 = 225 << 56;
+    let top: i64 = 9223372036854775807;
+    let mut i: i64 = 0;
+    while i < 128 {
+        let bit: i64 = (__mind_load_i8(x + (i >> 3)) >> (7 - (i & 7))) & 1;
+        let mask: i64 = (0 - bit);
+        zh = zh ^ (vh & mask);
+        zl = zl ^ (vl & mask);
+        let carry: i64 = vl & 1;
+        let fold: i64 = r & (0 - carry);
+        vl = ((vl >> 1) & top) | (vh << 63);
+        vh = ((vh >> 1) & top) ^ fold;
+        i = i + 1;
+    }
     let mut o: i64 = 0;
-    while o < 16 {
-        __mind_store_i8(out + o, __mind_load_i8(z + o));
+    while o < 8 {
+        __mind_store_i8(out + o, (zh >> (56 - 8 * o)) & 255);
+        __mind_store_i8(out + 8 + o, (zl >> (56 - 8 * o)) & 255);
         o = o + 1;
     }
-    gcm_wipe_free(z, 32);
     0
 }
 
