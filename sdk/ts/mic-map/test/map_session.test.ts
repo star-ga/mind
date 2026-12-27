@@ -123,3 +123,11 @@ describe("MAP session — the server", () => {
     expect(run.stdout.split("\n")).toEqual([...LINES.filter(([mark]) => mark === "<").map(([, text]) => text), ""]);
   });
 });
+
+// docs/security.md says that the locked dependencies of this package are audited.
+describe("MAP package — its CI job", () => {
+  it("audits the locked dependencies", () => {
+    const workflow = readFileSync(new URL("../../../../.github/workflows/map-sdk.yml", import.meta.url), "utf8");
+    expect(workflow).toMatch(/^ +run: npm audit$/m);
+  });
+});
