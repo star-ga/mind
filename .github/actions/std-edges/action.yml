@@ -18,7 +18,7 @@ runs:
         r=0; ( cd "$W" && timeout 60 ./program ) > "$W/out" 2> "$W/err" || r=$?
         cat "$W/out" "$W/err"
         [ "$r" = 0 ] || { echo "::error::std-edges: exit $r, the id of the first failed check, want 0"; exit 1; }
-        [ "$(cat "$W/out")" = "std_edges_groups_passed 1" ] || { echo "::error::std-edges: want 1 passed group"; exit 1; }
+        [ "$(cat "$W/out")" = "std_edges_groups_passed 2" ] || { echo "::error::std-edges: want 2 passed groups"; exit 1; }
         stops=0; n=0
         for ((k = 1; k <= stops; k++)); do
           r=0; ( cd "$W" && timeout 60 ./program "$k" ) > "$W/out" 2> "$W/err" || r=$?
@@ -26,4 +26,4 @@ runs:
           n=$((n + 1))
         done
         [ "$n" = "$stops" ] || { echo "::error::std-edges: $n stop cases ran, want $stops"; exit 1; }
-        echo "std-edges: 1 group of value checks, $n calls stop with exit status 77"
+        echo "std-edges: 2 groups of value checks, $n calls stop with exit status 77"

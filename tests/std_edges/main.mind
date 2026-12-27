@@ -5,6 +5,7 @@
 // with the exit status 77; a call that returns prints `not stopped`.
 
 import std.arena;
+import std.ring;
 
 // arena_remaining is what one arena_alloc can still take: allocations are
 // rounded up to 8 bytes, so it is a multiple of 8 and at most the free bytes.
@@ -31,6 +32,32 @@ fn check_arena() -> i64 {
     0
 }
 
+// ring_write asks for room before it reads a byte: a full ring takes none and
+// reads none, also from the address 0.
+fn check_ring() -> i64 {
+    let r: i64 = ring_new(3);
+    if ring_write(r, 0, 0) != 0 || ring_write(r, 0, 0 - 1) != 0 {
+        return 11;
+    }
+    let src: i64 = __mind_alloc(5);
+    for i in 0..5 {
+        __mind_store_i8(src + i, i + 1);
+    }
+    if ring_write(r, src, 5) != 3 || ring_len(r) != 3 {
+        return 12;
+    }
+    if ring_write(r, 0, 4) != 0 || ring_len(r) != 3 {
+        return 13;
+    }
+    if ring_pop(r) != 1 || ring_write(r, src + 3, 2) != 1 {
+        return 14;
+    }
+    if ring_pop(r) != 2 || ring_pop(r) != 3 || ring_pop(r) != 4 || ring_pop(r) != 0 - 1 {
+        return 15;
+    }
+    0
+}
+
 // The number that argv 1 spells, or 0 without an argument.
 fn case_number() -> i64 {
     if __mind_argc() < 2 {
@@ -47,10 +74,13 @@ fn case_number() -> i64 {
 }
 
 fn main() -> i64 {
-    let rc: i64 = check_arena();
+    let mut rc: i64 = check_arena();
+    if rc == 0 {
+        rc = check_ring();
+    }
     // CI requires this count, so a run that skipped a group cannot pass.
     if rc == 0 {
-        print("std_edges_groups_passed ", 1);
+        print("std_edges_groups_passed ", 2);
     }
     rc
 }
