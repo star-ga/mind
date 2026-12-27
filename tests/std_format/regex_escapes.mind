@@ -122,6 +122,15 @@ fn main() -> i64 {
     bad = bad + probe(81, "((a)", "a", 2);
     bad = bad + probe(82, "a)", "a", 2);
     bad = bad + probe(900, "[\\t-\\n]", "n", 0);
+    bad = bad + probe(901, "[[.]+", "a[.b", 1);
+    bad = bad + probe(902, "[[:]", ":", 1);
+    bad = bad + probe(903, "[^[:]", "a", 1);
+    bad = bad + probe(904, "[a[=]", "=", 1);
+    bad = bad + probe(905, "[[.]", "x", 0);
+    bad = bad + probe(906, "[[::]", ":", 1);
+    bad = bad + probe(907, "[[=a]", "=", 1);
+    bad = bad + probe(908, "[[.].]", "a", 2);
+    bad = bad + probe(909, "[[.space.]]", "a", 2);
     print(opposite("\\d", "\\D"));
     print(opposite("[\\d]", "[\\D]"));
     print(opposite("\\d", "[\\D]"));
