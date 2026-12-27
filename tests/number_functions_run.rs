@@ -1,8 +1,7 @@
 // Copyright 2026 STARGA Inc.
 // Licensed under the Apache License, Version 2.0.
 
-//! `abs`, `min`, `max`, `pow`, `gcd` and `clamp`: functions of `std/num.mind` that a program
-//! calls without an import, on both back ends, with the same bits.
+//! `abs`, `min`, `max`, `pow`, `gcd` and `clamp` (`std/num.mind`), called without an import.
 //!
 //! Gate: `cargo test --no-default-features --features
 //!        "mlir-build std-surface cross-module-imports" --test number_functions_run`
@@ -94,7 +93,6 @@ fn prints(case: &str, decls: &str, lets: &str, rows: &[(&str, i64)]) {
 }
 
 const MIN: i64 = i64::MIN;
-
 #[test]
 fn integers_have_the_value_of_the_rule_at_the_limits() {
     let lets = "    let m: i64 = -9223372036854775807 - 1;\n";
@@ -180,8 +178,7 @@ fn floats_have_the_bits_of_the_total_order() {
     prints("float", "", lets, &rows);
 }
 
-/// The type of an argument chooses the function, wherever the value comes from. A whole number
-/// that the source writes is a float beside a float.
+/// The type of an argument chooses the function, wherever the value comes from.
 #[test]
 fn a_float_argument_is_known_by_its_declaration() {
     let decls = "struct P {\n    v: f64,\n    w: i64,\n}\nfn h() -> f64 {\n    return -2.5;\n}\n\
@@ -252,8 +249,7 @@ fn an_import_of_std_wins() {
     assert_eq!(run(&dir, "p.mind", "mlir"), want);
 }
 
-/// The names behind the six calls belong to `std.num`: a function of the program that had one
-/// would be called in place of `abs`.
+/// A program function with a name of `std.num` would be called in place of `abs`.
 #[test]
 fn a_function_with_a_name_of_std_num_is_refused() {
     for name in ["num_abs_i64", "num_abs_f64", "num_pow_i64"] {
@@ -301,7 +297,7 @@ fn every_module_of_a_project_calls_them() {
     }
 }
 
-/// The values of a constant and of a test body, and the narrow widths, on the MLIR build.
+/// Constants, test bodies and narrow widths, on the MLIR build.
 #[test]
 fn constants_tests_and_narrow_values_call_them() {
     let source = "const K: i64 = abs(-5) + gcd(4, 6) + pow(2, 3) + clamp(9, 0, 4) + min(1, 2) + max(1, 2);\n\
@@ -323,7 +319,6 @@ fn constants_tests_and_narrow_values_call_them() {
     assert!(text(&out).contains("1 passed"), "{}", text(&out));
 }
 
-/// Each refused call with what its text says, beside the form that it names.
 const REFUSED: &[(&str, &str, &str, &str)] = &[
     (
         "arity",

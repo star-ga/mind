@@ -350,8 +350,7 @@ const PRIMITIVE_CONV_NAMES: &[&str] = &[
 /// Function names the compiler lowers as builtin intrinsics and therefore
 /// RESERVES against user `fn` definitions (E2031). Kept intentionally tiny —
 /// only names actually lowered specially. `sqrt` → IEEE `llvm.intr.sqrt`
-/// (roadmap 17.5): one name, one meaning, with no resolution rule to carry. Extend
-/// ONLY for a new name-matched lowering, and list it in the spec's reserved table.
+/// (roadmap 17.5). Extend ONLY for a new name-matched lowering, and list it in the spec.
 const RESERVED_BUILTIN_INTRINSIC_FNS: &[&str] = &["sqrt"];
 
 /// A range-slice `receiver[start..end]` (#263 surface 1) whose `start` or
