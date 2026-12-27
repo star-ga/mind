@@ -218,7 +218,7 @@ fn change(h: i64, name: String, how: i64) -> i64 {
     let k: i64 = __mind_alloc(64);
     let kn: i64 = string_len(name);
     for i in 0..kn {
-        __mind_store_i8(k + i, string_get_byte(name, i));
+        __mind_store_i8(k + i, string_get_byte(name, i))
     }
     let gone: i64 = mrec_remove(h, k, kn);
     if gone != 0 || how == 0 {
