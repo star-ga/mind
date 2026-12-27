@@ -39,6 +39,9 @@ impl Typer<'_> {
             // The parts are typed already: a copy gives their types once more.
             ty = self.keyed(&mut value.clone());
         }
+        if self.fixed_base(name, value, &ty) {
+            return Ty::No;
+        }
         let single = self.single(value);
         if let Some(place) = self.asked.get(span).cloned() {
             ty = self.settle(value, &place).unwrap_or(ty);

@@ -136,6 +136,8 @@ pub(super) struct Typer<'d> {
     float: float_payload::State,
     /// The calls whose result the back end holds in 32 bits and no declaration says so (`calls`).
     halves: HashSet<Span>,
+    /// The bases of compound assignments that are fixed arrays (`two_arrays`).
+    bases: HashMap<String, Node>,
     /// The operator that is typed next is a side of another one, and the types of the two sides of
     /// the last one when one is an array (`two_arrays`).
     part: bool,
@@ -193,6 +195,7 @@ impl<'d> Typer<'d> {
             mixed: Default::default(),
             float: Default::default(),
             halves: HashSet::new(),
+            bases: HashMap::new(),
             part: false,
             sides: None,
             ones: false,
@@ -313,6 +316,7 @@ impl<'d> Typer<'d> {
     /// written type of its place: it decides a name that a function and a variant have.
     fn at(&mut self, node: &mut Node, want: Option<&TypeAnn>) -> Ty {
         let kept = std::mem::replace(&mut self.kept, Read::Value);
+        self.base_place(node);
         if kept != Read::Value && self.engine == Engine::Updates {
             rebind::bare(node);
         }

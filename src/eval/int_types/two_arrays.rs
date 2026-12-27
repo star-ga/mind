@@ -147,6 +147,31 @@ impl Typer<'_> {
         Ty::Is(whole)
     }
 
+    /// `let name = value;` where `name` is the base of a compound assignment (`parser::compound`)
+    /// and a fixed array: a store in it is one in its place, so each read of the name is `value`.
+    pub(super) fn fixed_base(&mut self, name: &str, value: &mut Node, ty: &Ty) -> bool {
+        let fixed = matches!(ty, Ty::Is(TypeAnn::Array { .. }));
+        if !fixed || !crate::parser::is_part_name(name) {
+            return false;
+        }
+        let place = std::mem::replace(value, zero(value.span()));
+        self.bases.insert(name.to_string(), place);
+        self.changed = true;
+        true
+    }
+
+    /// Write the place of such a name.
+    pub(super) fn base_place(&mut self, node: &mut Node) {
+        let place = match &*node {
+            Node::Lit(Literal::Ident(name), _) if !self.bases.is_empty() => self.bases.get(name),
+            _ => None,
+        };
+        if let Some(place) = place.cloned() {
+            *node = place;
+            self.changed = true;
+        }
+    }
+
     /// The array that `node`, of the type `ty`, is: `None` for one that has no length here.
     fn fixed(&self, node: &Node, ty: &Ty) -> Option<Fixed> {
         let (of, length) = match ty {
