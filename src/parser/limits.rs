@@ -142,19 +142,25 @@ impl<'a> P<'a> {
 
 /// Each `<` of `b` in source order, with the offset after its `>`, or 0 when none closes it.
 fn angle_pairs(b: &[u8]) -> Vec<(usize, usize)> {
+    const PART: usize = 256;
     let (mut pairs, mut open) = (Vec::new(), Vec::new());
-    for (at, c) in b.iter().enumerate() {
-        match c {
-            b'<' => {
-                open.push(pairs.len());
-                pairs.push((at, 0));
-            }
-            b'>' => {
-                if let Some(last) = open.pop() {
-                    pairs[last].1 = at + 1;
+    // Most parts of a text have no bracket, and `contains` passes over such a part at once.
+    let parts = b.chunks(PART).enumerate();
+    for (n, part) in parts.filter(|(_, part)| part.contains(&b'<') || part.contains(&b'>')) {
+        for (i, c) in part.iter().enumerate() {
+            let at = n * PART + i;
+            match c {
+                b'<' => {
+                    open.push(pairs.len());
+                    pairs.push((at, 0));
                 }
+                b'>' => {
+                    if let Some(last) = open.pop() {
+                        pairs[last].1 = at + 1;
+                    }
+                }
+                _ => {}
             }
-            _ => {}
         }
     }
     pairs
