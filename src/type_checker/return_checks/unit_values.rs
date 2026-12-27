@@ -260,6 +260,7 @@ pub(in crate::type_checker) fn check(
     facts.braces.sort_unstable_by_key(|b| b.end());
     open_ends::open_ends(&facts, module, src, file, errs);
     open_ends::reads(module, &judged, src, file, errs);
+    open_ends::brace_ends(module, src, file, errs);
     let found = Walk::find(&facts, &module.items);
     for &span in &found {
         let text = format!(

@@ -62,7 +62,13 @@ fn no_literal_of(pattern: &Pattern, truth: bool, fact: &Fact) -> Option<(String,
         }
         _ => return None,
     };
-    Some((text.to_string(), false))
+    Some((text.to_string(), truth))
+}
+
+/// Has a `match` with these arms one for every other value?
+fn takes_the_rest(arms: &[MatchArm]) -> bool {
+    let rest = |a: &MatchArm| matches!(a.pattern, Pattern::Wildcard | Pattern::Ident(_));
+    arms.iter().any(|a| a.guard.is_none() && rest(a))
 }
 
 /// Is `declared` an own enum with the name of a built-in sum, and `fact` that sum?
@@ -208,11 +214,24 @@ impl Decls {
 
     /// Record each enum variant and each number in `pattern` that stands for a value of another
     /// type than `of`, which has `fact`. A pattern has no span: the one of `of` stands for it.
-    pub(super) fn check_pattern(&self, arm: &MatchArm, fact: Fact, of: &Node, env: &Env) {
+    pub(super) fn check_pattern(
+        &self,
+        (arm, arms): (&MatchArm, &[MatchArm]),
+        fact: Fact,
+        of: &Node,
+        env: &Env,
+    ) {
         let (pattern, span) = (&arm.pattern, of.span());
         let written = self.bools.range((arm.span.start(), 0)..).next();
         let truth = written.is_some_and(|(at, _)| *at == arm.span.start());
-        self.misplace(no_literal_of(pattern, truth, &fact), arm.span);
+        match no_literal_of(pattern, truth, &fact) {
+            // Without an arm for the rest, a `true` on a number leaves values without one.
+            Some((text, true)) if !takes_the_rest(arms) => {
+                self.misplace(Some((text, false)), arm.span);
+            }
+            Some((text, _)) => self.later(&text, arm.span),
+            None => {}
+        }
         let open = self.may_be_address(of, &fact, env);
         let mut pending = vec![(pattern, fact, open)];
         while let Some((pattern, fact, open)) = pending.pop() {

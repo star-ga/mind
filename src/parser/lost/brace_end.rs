@@ -2,14 +2,16 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! E2001 for an operator behind the closing brace of a form that begins a statement.
+//! An operator behind the closing brace of a form that begins a statement.
 //!
-//! An `if`, a `match`, a block, a `region`, a `while` and a `for` end there at their `}`, so nothing
-//! takes the value: `while c { } - 3` gave -3 and `{ 10 } - 3` gave 7. On the next line the
-//! operator begins a statement of its own, and in parentheses the form is an operand.
+//! An `if`, a `match`, a block, a `region`, a `while` and a `for` end there at their `}`, so a later
+//! release refuses the operator: on the next line it begins a statement of its own, and in
+//! parentheses the form is an operand. This release builds it as before and warns, but for `-`
+//! behind an `if` that gives a value, which is E2001 as before.
 
 use super::{Cx, Node};
 use crate::ast::Span;
+use crate::type_checker::nerve_walk::walk;
 
 /// The words that begin such a form.
 const WORDS: [&str; 5] = ["if", "match", "region", "while", "for"];
@@ -47,41 +49,95 @@ fn leftmost(node: &Node) -> &Node {
     }
 }
 
-impl Cx<'_, '_> {
-    /// Does the text at `at` begin with one of these forms?
-    fn begins_with_a_form(&self, at: Span) -> bool {
-        let text = self.src.get(at.start()..at.end()).unwrap_or_default();
-        let word = |word: &str| {
-            let behind = text.strip_prefix(word);
-            behind.is_some_and(|rest| rest.starts_with([' ', '\t', '\n', '{', '(']))
-        };
-        text.ends_with('}') && (text.starts_with('{') || WORDS.iter().any(|w| word(w)))
-    }
+/// Does the text at `at` begin with one of these forms?
+fn begins_with_a_form(src: &str, at: Span) -> bool {
+    let text = src.get(at.start()..at.end()).unwrap_or_default();
+    let word = |word: &str| {
+        let behind = text.strip_prefix(word);
+        behind.is_some_and(|rest| rest.starts_with([' ', '\t', '\n', '{', '(']))
+    };
+    text.ends_with('}') && (text.starts_with('{') || WORDS.iter().any(|w| word(w)))
+}
 
-    /// Refuse the operator behind the form that begins `statement`. `true`: there is one.
+/// The operator behind the form that begins `statement`, its place, and the form.
+fn behind<'s>(src: &'s str, statement: &Node) -> Option<(&'s str, Span, Span)> {
+    let form = leftmost(statement).span();
+    if form.start() != statement.span().start() || !begins_with_a_form(src, form) {
+        return None;
+    }
+    let behind = src.get(form.end()..).unwrap_or_default();
+    let sign = operator(behind)?;
+    let blanks = behind.len() - behind.trim_start_matches([' ', '\t']).len();
+    let at = form.end() + blanks;
+    Some((sign, Span::new(at, at + sign.len()), form))
+}
+
+/// How a message names the form at `form`, and how it is written as an operand.
+fn named(src: &str, form: Span) -> (String, String) {
+    let first = &src[form.start()..form.end()];
+    match WORDS.into_iter().find(|word| first.starts_with(word)) {
+        Some(word) => (format!("`{word}`"), format!("({word} .. {{ .. }})")),
+        None => ("block".to_string(), "({ .. })".to_string()),
+    }
+}
+
+/// Is it `-` behind an `if` whose first branch gives a value? 0.10.8 refused that one.
+fn refused_before(statement: &Node, sign: &str) -> bool {
+    matches!(
+        leftmost(statement),
+        Node::If {
+            then_branch,
+            else_branch: Some(_),
+            ..
+        } if sign.starts_with('-') && then_branch.last().is_some_and(super::only_a_value)
+    )
+}
+
+/// The warnings of the type check: each such operator that this release still builds.
+pub(crate) fn later(items: &[Node], src: &str) -> Vec<(Span, String)> {
+    let mut found = Vec::new();
+    for item in items {
+        walk(item, &mut |node| {
+            let lists = match node {
+                Node::FnDef(function, _) => vec![&function.body[..]],
+                Node::Closure(closure, _) => vec![&closure.body[..]],
+                _ => super::lists(node),
+            };
+            for statement in lists.into_iter().flatten() {
+                let Some((sign, at, form)) = behind(src, statement) else {
+                    continue;
+                };
+                if refused_before(statement, sign) {
+                    continue;
+                }
+                let (what, shown) = named(src, form);
+                let message = format!(
+                    "`{sign}` stands behind the `}}` of a {what} that begins a statement: it is \
+                     built as before, and from 0.11 on this is refused; write `{shown} {sign} ..` \
+                     for one value, or begin the next statement on a new line"
+                );
+                found.push((at, message));
+            }
+        });
+    }
+    found
+}
+
+impl Cx<'_, '_> {
+    /// Is there an operator behind the form that begins `statement`? Refuse it where 0.10.8 did.
     pub(super) fn brace_end(&mut self, statement: &Node) -> bool {
-        let form = leftmost(statement).span();
-        if form.start() != statement.span().start() || !self.begins_with_a_form(form) {
+        let Some((sign, at, form)) = behind(self.src, statement) else {
             return false;
+        };
+        if refused_before(statement, sign) {
+            let (what, shown) = named(self.src, form);
+            let message = format!(
+                "a {what} that begins a statement ends at its `}}`, and nothing takes its value, so \
+                 `{sign}` cannot stand here: write `{shown} {sign} ..` for a value, or begin the \
+                 next statement on a new line"
+            );
+            self.refuse(at, "E2001", message);
         }
-        let behind = self.src.get(form.end()..).unwrap_or_default();
-        let Some(sign) = operator(behind) else {
-            return false;
-        };
-        let blanks = behind.len() - behind.trim_start_matches([' ', '\t']).len();
-        let at = form.end() + blanks;
-        let first = &self.src[form.start()..form.end()];
-        let word = WORDS.into_iter().find(|word| first.starts_with(word));
-        let (what, shown) = match word {
-            Some(word) => (format!("`{word}`"), format!("({word} .. {{ .. }})")),
-            None => ("block".to_string(), "({ .. })".to_string()),
-        };
-        let message = format!(
-            "a {what} that begins a statement ends at its `}}`, and nothing takes its value, so \
-             `{sign}` cannot stand here: write `{shown} {sign} ..` for a value, or begin the next \
-             statement on a new line"
-        );
-        self.refuse(Span::new(at, at + sign.len()), "E2001", message);
         true
     }
 }

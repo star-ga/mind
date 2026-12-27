@@ -431,7 +431,7 @@ impl Decls {
             } => {
                 let fact = self.value_fact(scrutinee, env);
                 for arm in arms {
-                    self.check_pattern(arm, fact.clone(), scrutinee, env);
+                    self.check_pattern((arm, arms), fact.clone(), scrutinee, env);
                     self.guard(arm, fact.clone(), env);
                 }
                 None

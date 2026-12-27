@@ -116,6 +116,13 @@ pub(super) fn open_ends<'a>(
     }
 }
 
+/// Warn at each operator behind the brace of a form that begins a statement: this release builds it.
+pub(super) fn brace_ends(module: &Module, src: &str, file: Option<&str>, errs: &mut Vec<Pretty>) {
+    for (at, text) in crate::parser::lost::brace_end::later(&module.items, src) {
+        warn(src, file, text, at, errs);
+    }
+}
+
 fn warn(src: &str, file: Option<&str>, text: String, at: Span, errs: &mut Vec<Pretty>) {
     let mut warning = diag_from_span(src, file, text, at, NO_VALUE_CODE);
     warning.severity = Severity::Warning;

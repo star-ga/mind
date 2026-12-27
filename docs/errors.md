@@ -83,19 +83,23 @@ The branches of an `if`, the arms of a `match` and the assignments of a variable
 `E2001` refuses a float beside an integer, a text beside a number, and an `i64` beside a `u64` where
 no type is written: `let x = if c { 1.5 } else { 2 };`. Write `2.0` or a cast. A whole number that
 is assigned to a float variable becomes that float, a `bool` is 0 or 1 where a number is
-expected, and 0 beside a text is the null.
+expected, and 0 beside a text is the null. A `bool` beside an integer in a `let` without a type has
+the warning `value_change`, and from 0.11 on it is `E2001`.
 
 `E2401` refuses a `break` or a `continue` that stands in the body of no loop. The condition of a
 `while` and the range of a `for` are no part of the body: an exit there belongs to the loop around.
 
-An operator behind the closing brace of a form that begins a statement, on the same line, is
-`E2001`: `while c { } - 3`, `{ 10 } - 3`, `match n { .. } + 1`. Nothing takes the value of the form.
+An operator behind the closing brace of a form that begins a statement, on the same line, as in
+`while c { } - 3`, `{ 10 } - 3` or `match n { .. } + 1`, is built as before with the warning
+`no_value`, and from 0.11 on it is refused. `-` behind an `if` that gives a value is `E2001`.
 Write `({ 10 }) - 3`, or begin the next statement on a new line.
 
 A `match` without an arm is refused (`match::non_exhaustive`). A number beside the variants of an
 enum takes the variant at that place, and the arms together have to take each variant.
-A pattern has the type of the matched value (`E2001`): no `true` for an integer, no number for a
-`bool`, no variant of an enum for a text, an `Option` or a number. A plain enum is a number, as
+A pattern has the type of the matched value (`E2001`): no variant of an enum for a text or an
+`Option`, and no `true` for an integer or a float in a `match` without an arm for every other value.
+A number for a `bool`, and `true` for a number with such an arm, have the warning `value_change`, and
+from 0.11 on they are `E2001`. A plain enum is a number, as
 below, and a whole number fits a float (`2` fits 2.0). An integer that `vec_get` gives may be the
 address of a value, so it takes the pattern of an enum.
 

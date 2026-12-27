@@ -268,7 +268,10 @@ fn if_values_indexed_record_fields_and_method_results_are_strings() {
     let analysis = analyze(&module);
     // The method means the function of std: the one of the file is named in a warning.
     let kinds: Vec<RefusedKind> = analysis.refused.iter().map(|r| r.kind).collect();
-    assert_eq!(kinds, vec![RefusedKind::FieldCall; 2]);
+    assert_eq!(
+        kinds,
+        vec![RefusedKind::Said(crate::diagnostics::NARROWING_CODE); 2]
+    );
     let rewritten = analysis.rewritten.expect("three string comparisons");
     assert_eq!(string_eq_calls(&rewritten), 3);
 }

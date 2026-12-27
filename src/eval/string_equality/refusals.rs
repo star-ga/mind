@@ -78,7 +78,7 @@ impl Refused {
     pub(crate) fn warns(&self) -> bool {
         matches!(
             self.kind,
-            RefusedKind::ReadAs(_) | RefusedKind::AddressLeaves | RefusedKind::FieldCall
+            RefusedKind::ReadAs(_) | RefusedKind::AddressLeaves | RefusedKind::Said(_)
         )
     }
 }
@@ -190,7 +190,7 @@ pub(crate) fn refusal_message(refused: &Refused) -> String {
         RefusedKind::AddressLeaves => {
             return "an address leaves here as a number, and it differs from run to run".into();
         }
-        RefusedKind::FieldCall => return refused.what.clone(),
+        RefusedKind::Said(_) => return refused.what.clone(),
         RefusedKind::ReadAs(false) => {
             let name = &refused.what;
             return format!(
@@ -263,7 +263,8 @@ pub(crate) fn refusal_code(refused: &Refused) -> &'static str {
         RefusedKind::Compare(_) | RefusedKind::Parts(_) => "E2004",
         RefusedKind::OpenPayload(_) => "E2003",
         RefusedKind::Place(_) => "E2001",
-        RefusedKind::ReadAs(_) | RefusedKind::FieldCall => crate::diagnostics::NARROWING_CODE,
+        RefusedKind::ReadAs(_) => crate::diagnostics::NARROWING_CODE,
+        RefusedKind::Said(code) => code,
         RefusedKind::AddressLeaves => crate::diagnostics::VALUE_CHANGE_CODE,
         RefusedKind::Names(..) => "E2620",
         RefusedKind::CastFrom | RefusedKind::CastTo => "E2016",
@@ -331,7 +332,10 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
              `big_to_i64(big_parse(s).value)` from std.bignum and std.bignum_text"
         }
         RefusedKind::AddressLeaves => "write a number, as a field or an element of the value",
-        RefusedKind::FieldCall => "write the field or call the function by name",
+        RefusedKind::Said(crate::diagnostics::NARROWING_CODE) => {
+            "write the field or call the function by name"
+        }
+        RefusedKind::Said(_) => "write one type: a cast, as `x as i64`, or the number itself",
         RefusedKind::Compare(_) => {
             "compare two values of one enum, or the number of a variant: `e as i64 == 6`"
         }

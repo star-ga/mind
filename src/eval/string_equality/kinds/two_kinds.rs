@@ -11,6 +11,8 @@
 
 use std::rc::Rc;
 
+use super::super::RefusedKind;
+use super::super::borders::refused;
 use super::super::facts::{Decls, Env, Fact};
 use super::Num;
 use crate::ast::{Literal, Node, Span};
@@ -254,18 +256,37 @@ impl Decls {
             .iter()
             .filter_map(|(fact, at)| Some((Kind::of(fact)?, at)));
         let kinds: Vec<_> = kinds.collect();
-        let clash = kinds.iter().enumerate().find_map(|(at, (kind, span))| {
-            let mut before = kinds[..at].iter();
-            let other = before.find(|(other, _)| !kind.meets(*other, reader))?;
-            Some((*kind, other.0, **span))
-        });
-        if let Some((kind, other, span)) = clash {
+        let clash = |reader: Reader| {
+            kinds.iter().enumerate().find_map(|(at, (kind, span))| {
+                let mut before = kinds[..at].iter();
+                let other = before.find(|(other, _)| !kind.meets(*other, reader))?;
+                Some((*kind, other.0, **span))
+            })
+        };
+        // A `bool` is 0 or 1 beside an integer on each way, so a `let` without a type gets a
+        // warning only.
+        let lenient = match reader {
+            Reader::Name => Reader::Other,
+            reader => reader,
+        };
+        if let Some((kind, other, span)) = clash(lenient) {
             let text = format!(
                 "{ONE}, and this one gives {}, beside {}",
                 kind.name(),
                 other.name()
             );
             self.misplace(Some((text, false)), span);
+        } else if let Some((kind, other, span)) = clash(reader) {
+            let (kind, other) = (kind.name(), other.name());
+            let text = format!("this way gives {kind}, beside {other} on another one");
+            self.later(&text, span);
         }
+    }
+
+    /// A form that a later release refuses: warn, and build it as before.
+    pub(in super::super) fn later(&self, what: &str, span: Span) {
+        let text = format!("{what}; from 0.11 on this is refused");
+        let kind = RefusedKind::Said(crate::diagnostics::VALUE_CHANGE_CODE);
+        self.report(refused(kind, span, text));
     }
 }
