@@ -264,7 +264,6 @@ impl Stores<'_> {
             match other {
                 Ty::Is(ty) if !self.open_read(beside) => {
                     self.wide_store(value, own, ty, "an operand beside a value");
-                    self.past_counter(value, ty);
                 }
                 _ => {}
             }

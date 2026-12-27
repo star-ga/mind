@@ -21,6 +21,17 @@ pub(crate) fn starts_low(start: &Node) -> bool {
     eval_const_i64(start).is_some_and(|at| (0..=i64::MAX / 2).contains(&at))
 }
 
+/// The type of the counter of a loop over a range of the type `ty`: an `i64`, as each number that
+/// the program gives no type. It holds each value of the range, but for a range that starts at a
+/// `u64` which is no low written number: that one can go above the largest `i64`.
+pub(super) fn counter(start: &Node, ty: Ty) -> Ty {
+    match ty.int() {
+        Some(Int::U64) if !starts_low(start) => ty,
+        Some(_) => Ty::Is(TypeAnn::ScalarI64),
+        None => ty,
+    }
+}
+
 impl Typer<'_> {
     pub(super) fn literal(&self, literal: &Literal, span: Span) -> Ty {
         match literal {

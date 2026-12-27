@@ -120,9 +120,9 @@ each_case_has_an_arm	truth_values_for_a_number	E2001	fn pick(n: i64) -> i64 {\nm
 each_case_has_an_arm	value_that_a_print_reads	match::non_exhaustive	fn pick(n: i64) {\nmatch n {\n1 => 5,\n2 => 6,\n}\n}\nfn main() -> i64 {\nprint(pick(1));\nprint(pick(7));\nreturn 0;\n}
 each_case_has_an_arm	name_that_is_no_variant	1 5	enum C { R, G, B }\nfn pick(n: i64) -> i64 { match n { 0 => 1, b => b, } }\nfn main() -> i64 { print(pick(0)); print(pick(5)); let c = C::R; return 0; }
 each_case_has_an_arm	value_that_nobody_reads	3	fn show(n: i64) { match n { 1 => { print(3); }, 2 => { print(4); }, } }\nfn main() -> i64 { show(1); show(9); return 0; }
-bound_of_a_counter	end_over_a_u8	E2408	fn keep<T>(x: T) -> T {\nreturn x;\n}\nfn main() -> i64 {\nlet s: u8 = 254;\nfor i in s..258 {\nprint(keep(i));\n}\nreturn 0;\n}
-bound_of_a_counter	start_under_a_u8	E2408	fn main() -> i64 { let e: u8 = 3; for i in -1..e { print(i); } return 0; }
-bound_of_a_counter	end_over_an_i8	E2408	fn main() -> i64 { let s: i8 = 126; for i in s..130 { print(i); } return 0; }
+bound_of_a_counter	end_over_a_u8	254 255 256 257	fn keep<T>(x: T) -> T {\nreturn x;\n}\nfn main() -> i64 {\nlet s: u8 = 254;\nfor i in s..258 {\nprint(keep(i));\n}\nreturn 0;\n}
+bound_of_a_counter	start_under_a_u8	-1 0 1 2	fn main() -> i64 { let e: u8 = 3; for i in -1..e { print(i); } return 0; }
+bound_of_a_counter	end_over_an_i8	126 127 128 129	fn main() -> i64 { let s: i8 = 126; for i in s..130 { print(i); } return 0; }
 bound_of_a_counter	all_of_a_u8	254 255	fn main() -> i64 { let s: u8 = 254; for i in s..256 { print(i); } return 0; }
 bound_of_a_counter	wider_bound	254 255 256 257	fn main() -> i64 { let s: u8 = 254; for i in (s as i64)..258 { print(i); } return 0; }
 result_of_a_bit_operator	and_beside_a_literal	44 44 -56	fn f(a: u8, b: u8) -> i64 { return ((a & b) + 100) as i64; }\nfn g(a: u8, b: u8) -> i64 { let c = (a | b) + 100; return c as i64; }\nfn h(a: i8, b: i8) -> i64 { return ((a ^ b) + 100) as i64; }\nfn main() -> i64 { print(f(200, 200)); print(g(200, 200)); print(h(100, 0)); return 0; }
@@ -249,8 +249,8 @@ each_case_has_an_arm	method_nobody_reads	3 1	struct S { q: i64 }\ntrait T { fn s
 each_case_has_an_arm	imported_that_prints	5 1	import util;\nfn main() -> i64 { util.show(1); util.show(7); print(1); return 0; }\n//// util.mind\npub fn show(n: i64) { match n { 1 => { print(5); } 2 => { print(6); } } }
 each_case_has_an_arm	with_an_arm_for_the_rest	5 9	fn pick(n: i64) { if n > 0 { match n { 1 => 5, _ => 9, } } else { 3 } }\nfn main() -> i64 { print(pick(1)); print(pick(7)); return 0; }
 each_case_has_an_arm	value_of_an_import	E2003	import util;\nfn main() -> i64 { print(util.pick(7)); return 0; }\n//// util.mind\npub fn pick(n: i64) { match n { 1 => 5, 2 => 6, } }
-bound_of_a_counter	one_behind_the_end_of_a_u8	E2408	fn main() -> i64 { let s: u8 = 254; for i in s..257 { print(i); } return 0; }
-bound_of_a_counter	one_below_an_i8	E2408	fn main() -> i64 { let e: i8 = -126; for i in -129..e { print(i); } return 0; }
+bound_of_a_counter	one_behind_the_end_of_a_u8	254 255 256	fn main() -> i64 { let s: u8 = 254; for i in s..257 { print(i); } return 0; }
+bound_of_a_counter	one_below_an_i8	-129 -128 -127	fn main() -> i64 { let e: i8 = -126; for i in -129..e { print(i); } return 0; }
 bound_of_a_counter	all_below_an_i8	-128 -127	fn main() -> i64 { let e: i8 = -126; for i in -128..e { print(i); } return 0; }
 key_by_its_type	addresses_at_a_place_of_texts	1 20	fn join(a: string, b: string) -> string { let mut out: string = string_new(); out = string_push_str(out, a); return string_push_str(out, b); }\nfn main() -> i64 { let h: i64 = join("k", "1") as i64; let k: i64 = join("k", "1") as i64; let m: map<string, i64> = { h: 10, k: 20 }; let n: i64 = m.len(); print(n); let v: i64 = m.get("k1"); print(v); return 0; }
 sign_of_a_constant	shift_to_the_right	1 -4	const A: i64 = -8;\nconst B = A >> 1;\nfn five() -> u64 { return 5; }\nfn main() -> i64 { let u: u64 = five(); print(u > B); print(B); return 0; }

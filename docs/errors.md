@@ -101,9 +101,8 @@ A pattern has the type of the matched value (`E2001`): no `true` for an integer,
 below, and a whole number fits a float (`2` fits 2.0). An integer that `vec_get` gives may be the
 address of a value, so it takes the pattern of an enum.
 
-The counter of `for i in a..b` has the type of the bounds: with `b` of the type `i32`, `i * i` has 32
-bits. For a wider calculation write `(i as i64) * (i as i64)`. A written bound that this type does
-not hold is `E2408`, as 258 beside a `u8`; the end may be one behind the largest number, `s..256`.
+The counter of `for i in a..b` is an `i64`, as each number that the program gives no type: with `b`
+of the type `i32`, `i * i` has 64 bits. A range that starts at a `u64` has a `u64` counter.
 
 A calculation of numbers alone runs in the type of its place, and no step of it leaves the range of
 that type: `(200 + 100) / 2` in a `u8`, `-1` in a `u64` and `18446744073709551615 >> 1` beside an
@@ -531,8 +530,8 @@ number made from it:
 a name, `1 + 2` and `(5)`. `E2408` refuses a number outside of the range of `i64`:
 `enum E { A = 18446744073709551615 }`, and the variant after one with the largest `i64`.
 `E2720` refuses a second declaration of a name: two functions, a function and an external
-function, a struct, an enum or a constant beside a function in one list of items, two different
-aliases or enums, two parameters of one function, and two fields of one struct. The message gives
+function, an enum or a constant beside a function in one list of items, two different aliases or
+enums, two parameters of one function, and two fields of one struct. The message gives
 the line of the first one. The items of a file, of each `module` block and of each block of a function
 are a list of their own.
 An alias may stand beside a struct or an enum of its name, which is then what the name means. Two
