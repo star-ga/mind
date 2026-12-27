@@ -130,6 +130,25 @@ fn a_name_in_a_folder_that_is_no_regular_file_is_refused_at_once() {
     }
 }
 
+/// `mindc test` and `mindc doc` walk a folder too.
+#[test]
+fn a_walk_for_tests_or_pages_reads_only_a_regular_file() {
+    let dir = common::scratch_dir("test_doc_pipe");
+    pipe(&dir.join("x.mind"));
+    let source = "#[test]\nfn holds() -> bool {\n    1 == 1\n}\n";
+    std::fs::write(dir.join("y.mind"), source).expect("write");
+    for (command, code) in [("test", 0), ("doc", 1)] {
+        let (found, text) = mindc(&dir, &[command, "."], None);
+        assert_eq!(found, Some(code), "{command}: {text}");
+        let words = "x.mind: it is no regular file";
+        let doc_words = "x.mind: cannot read: it is no regular file";
+        assert!(
+            text.contains(words) || text.contains(doc_words),
+            "{command}: {text}"
+        );
+    }
+}
+
 /// A folder with its own project boundary and one source with the layout of `mindc fmt`.
 fn small_folder(name: &str) -> PathBuf {
     let dir = common::scratch_dir(name);
