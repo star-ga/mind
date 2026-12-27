@@ -227,10 +227,6 @@ fn escape_string(sb: i64, addr: i64, len: i64) -> i64 {
     0
 }
 
-// ---------------------------------------------------------------------------
-// Integer rendering (n_int is always >= 0; sign lives in n_neg).
-// ---------------------------------------------------------------------------
-
 fn dump_indent(sb: i64, depth: i64) -> i64 {
     let mut i: i64 = 0;
     while i < depth {
@@ -314,6 +310,10 @@ fn dump_value(sb: i64, h: i64, pretty: i64, depth: i64) -> i64 {
             return 0 - 1;
         }
         if json.jv_n_frac(h) != 0 {
+            return 0 - 1;
+        }
+        // Python reads an exponent as a float and writes `100000.0`: refused.
+        if pretty == 1 && json.jv_n_exp(h) == 1 {
             return 0 - 1;
         }
         if json.jv_n_neg(h) == 1 {

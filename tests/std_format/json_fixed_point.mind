@@ -26,6 +26,10 @@ fn main() -> i64 {
     let _ = show("-0.0000");
     let _ = show("0.010");
     let _ = show("15e-1");
+    // Nineteen fraction digits, as far as they are exact.
+    let _ = show("0.1234567890123456789");
+    let _ = show("-7.9223372036854775807");
+    let _ = show("1.0000000000000000000");
     // Control bytes come back as escapes.
     let _ = show("\"\\u001F\\u000a\\u0001\"");
     return 0;

@@ -649,8 +649,7 @@ pub fn smoke_jv_make_number(n_int: i64, n_frac: i64, n_frac_d: i64, n_neg: i64, 
                 "KAT 8: 1.0 must dump as \"1.0\", not \"1.\""
             );
 
-            // KAT 9: the record holds two fraction digits for "1.00", and the
-            // dump writes both. A dump of the dump is then equal to it.
+            // KAT 9: "1.00" keeps both digits, so a dump of the dump is equal.
             let one_dot_zero_zero = parse(b"1.00");
             assert!(one_dot_zero_zero != 0, "KAT 9: `1.00` must parse");
             assert_eq!(
