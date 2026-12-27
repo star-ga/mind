@@ -266,3 +266,85 @@ function_under_a_local	closure_has_its_own_result	502	fn level(x: i64) -> u8 { r
 own_method_first	byte_of_a_written_number	77	trait R { fn byte(self) -> i64; }\nimpl R for i64 { fn byte(self) -> i64 { return 77; } }\nfn main() -> i64 { print((300).byte() + 0); return 0; }
 sign_of_a_constant	small_u64_goes_below_zero	-4 3 1	const T: u64 = 16;\nconst P = T / 4;\nconst Q = P - 8;\nfn five() -> u64 { return 5; }\nfn main() -> i64 { let d: i64 = -12; print(Q); print(d / Q); let u: u64 = five(); print(u > Q); return 0; }
 sign_of_a_constant	wrapped_u64_is_read_again	6 1	const A: u64 = 0;\nconst X = A - 1;\nconst Y = X + 7;\nfn main() -> i64 { print(Y); print(X > 5); return 0; }
+numbers_alone	beside_an_i64	E2408	fn main() -> i64 { let k: i64 = 300; print((18446744073709551615 >> 1) + k); return 0; }
+numbers_alone	beside_a_u64	9223372036854776107	fn main() -> i64 { let k: u64 = 300; print((18446744073709551615 >> 1) + k); return 0; }
+numbers_alone	shifted_in_an_i64	E2408	fn main() -> i64 { let a: i64 = -(9223372036854775808 >> 60); print(a); return 0; }
+numbers_alone	shifted_by_a_value	E2408	fn main() -> i64 { let n: i64 = 60; let a: i64 = 9223372036854775808 >> n; print(a); return 0; }
+numbers_alone	shifted_by_a_value_in_a_u64	8	fn main() -> i64 { let n: i64 = 60; let a: u64 = 9223372036854775808 >> n; print(a); return 0; }
+numbers_alone	masked_after_the_shift	E2408	fn main() -> i64 { let k: i64 = 300; print((18446744073709551615 >> 1) & k); return 0; }
+numbers_alone	argument	E2408	fn f(a: i64) -> i64 { return a; }\nfn main() -> i64 { print(f(18446744073709551615 >> 1)); return 0; }
+numbers_alone	result	E2408	fn f() -> i64 { return 18446744073709551615 >> 1; }\nfn main() -> i64 { print(f()); return 0; }
+numbers_alone	minus_in_a_u64	E2408	fn main() -> i64 { let a: u64 = -(18446744073709551615); print(a); return 0; }
+numbers_alone	minus_one_in_a_u64	E2408	fn main() -> i64 { let a: u64 = -1; print(a); return 0; }
+numbers_alone	minus_one_with_a_cast	18446744073709551615	fn main() -> i64 { let a: u64 = -1 as u64; print(a); return 0; }
+numbers_alone	minus_beside_a_u64	E2408	fn main() -> i64 { let w: u64 = 5; print(w + -(18446744073709551615)); return 0; }
+numbers_alone	step_below_zero	E2408	fn main() -> i64 { let a: u64 = 3 - 5 + 4; print(a); return 0; }
+numbers_alone	steps_above_zero	2	fn main() -> i64 { let a: u64 = 4 - 5 / 2; print(a); return 0; }
+numbers_alone	sum_over_a_u8	E2408	fn main() -> i64 { let a: u8 = 200 + 56; print(a); return 0; }
+numbers_alone	sum_that_a_u8_holds	255	fn main() -> i64 { let a: u8 = 200 + 55; print(a); return 0; }
+numbers_alone	first_step_over_a_u8	E2408	fn main() -> i64 { let a: u8 = 200 + 100 - 100; print(a); return 0; }
+numbers_alone	largest_i64_and_one	E2408	fn main() -> i64 { let a: i64 = 9223372036854775807 + 1; print(a); return 0; }
+numbers_alone	without_a_place	E2408	fn main() -> i64 { let a = 4611686018427387904 * 2; print(a); return 0; }
+numbers_alone	under_print	E2408	fn main() -> i64 { print(-9223372036854775807 - 2); return 0; }
+numbers_alone	smallest_i64	-9223372036854775808 -128	fn main() -> i64 { let a: i64 = -9223372036854775808; print(a); let b: i8 = -128; print(b); return 0; }
+numbers_alone	largest_u64	18446744073709551615	fn main() -> i64 { let a: u64 = 9223372036854775807 + 9223372036854775808; print(a); return 0; }
+numbers_alone	above_the_largest_u64	E2408	fn main() -> i64 { let a: u64 = 18446744073709551615 + 1; print(a); return 0; }
+numbers_alone	part_over_an_i8	E2408	fn main() -> i64 { let a: i8 = -(300 / 3); print(a); return 0; }
+numbers_alone	shift_keeps_low_bits	-128 -2 4	fn main() -> i64 { let a: i8 = 64 << 1; print(a); let b: i8 = -(1 << 9); print(b); let c: u8 = (129 << 1) * 2; print(c); return 0; }
+numbers_alone	step_behind_a_shift	E2408	fn main() -> i64 { let a: i8 = -((64 << 1) - 1); print(a); return 0; }
+numbers_alone	remainder	99	fn main() -> i64 { let a: i8 = 99 % 100 + 0 * 7; print(a); return 0; }
+numbers_alone	constant	E2408	const A: i64 = 9223372036854775807 + 1;\nfn main() -> i64 { print(A); return 0; }
+numbers_alone	name_of_a_constant	144	const K: u8 = 200;\nfn main() -> i64 { let a: u8 = K + K; print(a); return 0; }
+number_is_never_cut	hexadecimal	18446744073709551615 9223372036854775808	fn main() -> i64 { print(0xFFFFFFFFFFFFFFFF); print((0x8000_0000_0000_0000)); return 0; }
+number_is_never_cut	decimal	18446744073709551615	fn main() -> i64 { print(18446744073709551615); return 0; }
+number_is_never_cut	binary	18446744073709551615	fn main() -> i64 { print(0b1111111111111111111111111111111111111111111111111111111111111111); return 0; }
+number_is_never_cut	constant	18446744073709551615 1	const A = 0xFFFFFFFFFFFFFFFF;\nfn main() -> i64 { print(A); let u: u64 = 5; print(u < A); return 0; }
+number_is_never_cut	decimal_constant	18446744073709551615	const A = 18446744073709551615;\nfn main() -> i64 { print(A); return 0; }
+number_is_never_cut	mask_in_an_i64	-1 5 -2	fn main() -> i64 { let a: i64 = 0xFFFFFFFFFFFFFFFF; print(a); let b: i64 = 5; print(b & 0xFFFFFFFFFFFFFFFF); print(b ^ 0xFFFFFFFFFFFFFFFB); return 0; }
+number_is_never_cut	divided	E2408	fn main() -> i64 { let a = 0xFFFFFFFFFFFFFFFF / 2; print(a); return 0; }
+number_is_never_cut	less_beside_an_i64	E2408	fn main() -> i64 { let k: i64 = 5; print(k < 0xFFFFFFFFFFFFFFFF); return 0; }
+number_is_never_cut	shifted_beside_an_i64	E2408	fn main() -> i64 { let k: i64 = 5; print((0xFFFFFFFFFFFFFFFF >> 1) + k); return 0; }
+result_of_a_bit_operator	complement	170 14 171 170 65450	fn main() -> i64 { let a: u8 = 85; print(~(a | a)); print(~(a & a) + 100); print(~(a ^ 1)); print(~((a | a) + 0)); let b: u16 = 85; print(~(b | b)); return 0; }
+result_of_a_bit_operator	minus_of_the_smallest	-128 1	fn main() -> i64 { let a: i8 = -128; print(-(a | a)); let b: u8 = 85; print(~(b | b) > 0); return 0; }
+number_is_never_cut	divided_constant	E2408	const A = 0xFFFFFFFFFFFFFFFF;\nfn main() -> i64 { print(A / 2); return 0; }
+numbers_alone	smallest_as_a_difference	-9223372036854775808 -128	fn main() -> i64 { let a: i64 = 0 - 9223372036854775808; print(a); let b: i8 = 0 - 128; print(b); return 0; }
+numbers_alone	difference_below_an_i8	E2408	fn main() -> i64 { let b: i8 = 0 - 129; print(b); return 0; }
+numbers_alone	zero_minus_one_in_a_u64	E2408	fn main() -> i64 { let b: u64 = 0 - 1; print(b); return 0; }
+base_of_a_compound_place	field_index	8 100	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[swap(c)] += 7; print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	field_index_plain	7 100	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[swap(c)] = 7; print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	field_rhs	1 100	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[0] += swap(c); print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	field_rhs_sum	8 100	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[0] += swap(c) + 7; print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	field_rhs_plain	0 100	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[0] = swap(c); print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	field_both	2 100	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn one(b: Bag) -> i64 { b.xs = [100, 300]; return 1; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[swap(c)] += one(c); print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	field_no_change	8 8	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn idx() -> i64 { return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[idx()] += 7; print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	nested_index	8 100	struct Bag { xs: array<i64> }\nstruct Out { b: Bag }\nfn swap(o: Out) -> i64 { o.b = Bag { xs: [100, 200] }; return 0; }\nfn swapx(o: Out) -> i64 { o.b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Out = Out { b: Bag { xs: [1, 2] } }; let q: array<i64> = c.b.xs; c.b.xs[swap(c)] += 7; print(q[0]); print(c.b.xs[0]); return 0; }
+base_of_a_compound_place	nested_index_x	8 100	struct Bag { xs: array<i64> }\nstruct Out { b: Bag }\nfn swap(o: Out) -> i64 { o.b = Bag { xs: [100, 200] }; return 0; }\nfn swapx(o: Out) -> i64 { o.b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Out = Out { b: Bag { xs: [1, 2] } }; let q: array<i64> = c.b.xs; c.b.xs[swapx(c)] += 7; print(q[0]); print(c.b.xs[0]); return 0; }
+base_of_a_compound_place	nested_rhs	8 100	struct Bag { xs: array<i64> }\nstruct Out { b: Bag }\nfn swap(o: Out) -> i64 { o.b = Bag { xs: [100, 200] }; return 0; }\nfn swapx(o: Out) -> i64 { o.b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Out = Out { b: Bag { xs: [1, 2] } }; let q: array<i64> = c.b.xs; c.b.xs[0] += swap(c) + 7; print(q[0]); print(c.b.xs[0]); return 0; }
+base_of_a_compound_place	lists_index	8 100	fn swap(l: array<array<i64>>) -> i64 { l[0] = [100, 200]; return 0; }\nfn main() -> i64 { let l: array<array<i64>> = [[1, 2], [3, 4]]; let q: array<i64> = l[0]; l[0][swap(l)] += 7; print(q[0]); print(l[0][0]); return 0; }
+base_of_a_compound_place	lists_index_plain	7 100	fn swap(l: array<array<i64>>) -> i64 { l[0] = [100, 200]; return 0; }\nfn main() -> i64 { let l: array<array<i64>> = [[1, 2], [3, 4]]; let q: array<i64> = l[0]; l[0][swap(l)] = 7; print(q[0]); print(l[0][0]); return 0; }
+base_of_a_compound_place	lists_rhs	8 100	fn swap(l: array<array<i64>>) -> i64 { l[0] = [100, 200]; return 0; }\nfn main() -> i64 { let l: array<array<i64>> = [[1, 2], [3, 4]]; let q: array<i64> = l[0]; l[0][0] += swap(l) + 7; print(q[0]); print(l[0][0]); return 0; }
+base_of_a_compound_place	lists_outer_call	8 8	fn swap(l: array<array<i64>>) -> i64 { l[0] = [100, 200]; return 0; }\nfn idx() -> i64 { return 0; }\nfn main() -> i64 { let l: array<array<i64>> = [[1, 2], [3, 4]]; let q: array<i64> = l[0]; l[idx()][idx()] += 7; print(q[0]); print(l[0][0]); return 0; }
+base_of_a_compound_place	lists_both	8 100	fn swap(l: array<array<i64>>) -> i64 { l[0] = [100, 200]; return 0; }\nfn idx() -> i64 { return 0; }\nfn main() -> i64 { let l: array<array<i64>> = [[1, 2], [3, 4]]; let q: array<i64> = l[0]; l[idx()][swap(l)] += 7; print(q[0]); print(l[0][0]); return 0; }
+base_of_a_compound_place	record_rhs	2 100	struct P { x: i64 }\nstruct Out { p: P }\nfn swap(o: Out) -> i64 { o.p = P { x: 100 }; return 1; }\nfn main() -> i64 { let c: Out = Out { p: P { x: 1 } }; let q: P = c.p; c.p.x += swap(c); print(q.x); print(c.p.x); return 0; }
+base_of_a_compound_place	record_rhs_plain	1 100	struct P { x: i64 }\nstruct Out { p: P }\nfn swap(o: Out) -> i64 { o.p = P { x: 100 }; return 1; }\nfn main() -> i64 { let c: Out = Out { p: P { x: 1 } }; let q: P = c.p; c.p.x = swap(c); print(q.x); print(c.p.x); return 0; }
+base_of_a_compound_place	element_field_rhs	8 100	struct P { x: i64 }\nfn swap(l: array<P>) -> i64 { l[0] = P { x: 100 }; return 0; }\nfn main() -> i64 { let l: array<P> = [P { x: 1 }, P { x: 2 }]; let q: P = l[0]; l[0].x += swap(l) + 7; print(q.x); print(l[0].x); return 0; }
+base_of_a_compound_place	element_field_index	1 107	struct P { x: i64 }\nfn swap(l: array<P>) -> i64 { l[0] = P { x: 100 }; return 0; }\nfn main() -> i64 { let l: array<P> = [P { x: 1 }, P { x: 2 }]; let q: P = l[0]; l[swap(l)].x += 7; print(q.x); print(l[0].x); return 0; }
+base_of_a_compound_place	element_field_index_plain	1 7	struct P { x: i64 }\nfn swap(l: array<P>) -> i64 { l[0] = P { x: 100 }; return 0; }\nfn main() -> i64 { let l: array<P> = [P { x: 1 }, P { x: 2 }]; let q: P = l[0]; l[swap(l)].x = 7; print(q.x); print(l[0].x); return 0; }
+base_of_a_compound_place	fixed_index	1 9	struct Bag { fs: [i64; 2] }\nfn at(b: Bag) -> i64 { b.fs = [100, 200]; return 0; }\nfn idx() -> i64 { return 1; }\nfn main() -> i64 { let c: Bag = Bag { fs: [1, 2] }; c.fs[idx()] += 7; print(c.fs[0]); print(c.fs[1]); return 0; }
+base_of_a_compound_place	fixed_index_change	107 200	struct Bag { fs: [i64; 2] }\nfn at(b: Bag) -> i64 { b.fs = [100, 200]; return 0; }\nfn idx() -> i64 { return 1; }\nfn main() -> i64 { let c: Bag = Bag { fs: [1, 2] }; c.fs[at(c)] += 7; print(c.fs[0]); print(c.fs[1]); return 0; }
+base_of_a_compound_place	fixed_plain	1 9	struct Bag { fs: [i64; 2] }\nfn at(b: Bag) -> i64 { b.fs = [100, 200]; return 0; }\nfn idx() -> i64 { return 1; }\nfn main() -> i64 { let c: Bag = Bag { fs: [1, 2] }; c.fs[idx()] = 9; print(c.fs[0]); print(c.fs[1]); return 0; }
+base_of_a_compound_place	block_index	8 9	fn main() -> i64 { let mut a: array<i64> = [1, 2]; let q = a; a[{ a = [9, 9]; 0 }] += 7; print(q[0]); print(a[0]); return 0; }
+base_of_a_compound_place	block_rhs	8 9	fn main() -> i64 { let mut a: array<i64> = [1, 2]; let q = a; a[0] += { a = [9, 9]; 7 }; print(q[0]); print(a[0]); return 0; }
+base_of_a_compound_place	minus	-6 100	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[swap(c)] -= 7; print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	times	7 100	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[swap(c)] *= 7; print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	divided	0 100	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[swap(c)] /= 7; print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	remainder	1 100	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[swap(c)] %= 7; print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	and	1 100	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[swap(c)] &= 7; print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	or	7 100	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[swap(c)] |= 7; print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	exclusive_or	6 100	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[swap(c)] ^= 7; print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	shifted_left	128 100	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[swap(c)] <<= 7; print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	shifted_right	0 100	struct Bag { xs: array<i64> }\nfn swap(b: Bag) -> i64 { b.xs = [100, 200]; return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; let q: array<i64> = c.xs; c.xs[swap(c)] >>= 7; print(q[0]); print(c.xs[0]); return 0; }
+base_of_a_compound_place	index_once	5 8 2	struct Bag { xs: array<i64> }\nfn idx(b: Bag) -> i64 { print(5); return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; c.xs[idx(c)] += 7; print(c.xs[0]); print(c.xs[1]); return 0; }
+base_of_a_compound_place	in_a_loop	13 2	struct Bag { xs: array<i64> }\nfn idx(b: Bag, i: i64) -> i64 { return i % 2; }\nfn main() -> i64 { let c: Bag = Bag { xs: [1, 2] }; for i in 0..3 { if i != 1 { c.xs[idx(c, i)] += 6; } } print(c.xs[0]); print(c.xs[1]); return 0; }
+base_of_a_compound_place	fixed_field_in_a_loop	4 2	struct Bag { fs: [i64; 2] }\nfn idx() -> i64 { return 0; }\nfn main() -> i64 { let c: Bag = Bag { fs: [1, 2] }; for i in 0..3 { c.fs[idx()] += 1; } print(c.fs[0]); print(c.fs[1]); return 0; }
+base_of_a_compound_place	narrow_wraps	44	struct Bag { xs: array<u8> }\nfn idx() -> i64 { return 0; }\nfn main() -> i64 { let c: Bag = Bag { xs: [200, 2] }; let k: u8 = 100; c.xs[idx()] += k; print(c.xs[0]); return 0; }

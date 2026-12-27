@@ -130,6 +130,9 @@ impl Stores<'_> {
         if self.list_fault(node, &found, want) {
             return found;
         }
+        if self.steps(node, want.ty) {
+            return found;
+        }
         self.warn_over(node, want.ty);
         self.warn_small(node, &found, want.ty);
         self.cut_store(node, &found, want.ty);

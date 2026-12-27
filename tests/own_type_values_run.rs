@@ -90,6 +90,9 @@ rules!(
     match_on_a_record,
     each_case_has_an_arm,
     bound_of_a_counter,
+    numbers_alone,
+    number_is_never_cut,
+    base_of_a_compound_place,
     word_of_32_bits,
     names_of_a_block,
 );

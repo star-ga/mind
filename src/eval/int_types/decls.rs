@@ -12,7 +12,7 @@ use super::NamesAt;
 use super::const_sign;
 use super::generics;
 use super::imported_sums::ImportedSum;
-use super::ty::{Ty, generic, int_of};
+use super::ty::{Ty, generic, int_of, literal_type};
 use super::variants::Shared;
 use crate::ast::{Literal, Module, Node, Span, TypeAnn};
 use crate::eval::callees::is_method;
@@ -26,8 +26,7 @@ use crate::project::std_struct_schema::bundled_struct_schema;
 /// number that both back ends read: the program is wrong, and a wrap would give it a new value.
 pub(super) fn constant_type(ty: &Option<TypeAnn>, value: &Node) -> Option<TypeAnn> {
     let Some(ty) = ty else {
-        let int = matches!(value, Node::Lit(Literal::Int(_), _)).then_some(TypeAnn::ScalarI64);
-        return int.or_else(|| variant_type(value));
+        return literal_type(value).or_else(|| variant_type(value));
     };
     let declared = resolve_active(ty);
     let holds = match (narrow_scalar_kind(&declared), value) {

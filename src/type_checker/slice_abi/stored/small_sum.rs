@@ -193,7 +193,7 @@ impl Stores<'_> {
     pub(super) fn printed(&mut self, args: &[Node]) {
         for arg in args {
             let found = self.node(arg, None);
-            self.wide_untyped(arg, &found, "`print` of a value", false);
+            self.wide_untyped(arg, &found, "`print` of a value", true);
             self.warn_small(arg, &found, &TypeAnn::ScalarI64);
         }
     }

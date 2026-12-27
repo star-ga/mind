@@ -100,6 +100,11 @@ The counter of `for i in a..b` has the type of the bounds: with `b` of the type 
 bits. For a wider calculation write `(i as i64) * (i as i64)`. A written bound that this type does
 not hold is `E2408`, as 258 beside a `u8`; the end may be one behind the largest number, `s..256`.
 
+A calculation of numbers alone runs in the type of its place, and no step of it leaves the range of
+that type: `200 + 100` in a `u8`, `-1` in a `u64`, `9223372036854775807 + 1` in an `i64` and
+`18446744073709551615 >> 1` beside an `i64` are `E2408`. The name of a constant and a cast are no
+numbers alone, and `<<` keeps the low bits.
+
 An operator on two arrays `[T; N]` gives for each element what it gives for two values of `T`: the
 sign and the width are those of `T`, and a division by 0 stops the program. Two arrays with elements
 of two types have no operator (`E2005`); the counts of a shift may have any integer type.
@@ -361,11 +366,13 @@ constant, an argument, a result, an element, a field, a payload, an assignment) 
 of the place, with a warning at the literal: 18446744073709551615 in an `i64` is -1. So does such
 a literal as an operand of `==`, `!=`, `+`, `-`, `*`, `&`, `|` or `^` beside a signed or a narrower
 value: these give the same low bits for both readings. `E2408` refuses it under `<`, `<=`, `>`,
-`>=`, `/` and `%` beside such a value or another literal, in a pattern, as a loop bound, under
-`print`, and in a value without a written type that is more than the literal itself
-(`let a = 9223372036854775808 / 2`). Such a program computed with a negative number. Write
-`9223372036854775808u64`, or `9223372036854775808u64 as i64` for the `i64` with the same 64 bits.
-A cast, a hexadecimal, octal or binary literal, `& | ^`, `-9223372036854775808` and
+`>=`, `/` and `%` beside such a value or another literal, in a pattern, as a loop bound, and in a
+value without a written type that is more than the literal itself (`let a = 9223372036854775808 / 2`).
+Such a program computed with a negative number. Write `9223372036854775808u64`, or
+`9223372036854775808u64 as i64` for the `i64` with the same 64 bits. A number is never cut: `print`
+of a literal shows it, and a constant without a written type holds it as a `u64`. A hexadecimal,
+octal or binary literal is as a decimal one, but in a place with a written type it is a mask of bits
+and keeps them without a warning. A cast, `-9223372036854775808` and
 `0 - 9223372036854775808` stay as they are. An array element without a written type keeps the
 64 bits of its literal: read it into a `u64`. A list or a map of `u64` or `usize`, and one whose
 type no declaration says, takes such a literal without a word.

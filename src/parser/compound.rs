@@ -7,7 +7,9 @@
 //! The tree holds the place two times, so a part of it that runs code would run two times, and a
 //! nested one would double the tree at each level. Such a part gets a `let` of its own before the
 //! statement: `a[f()] += v` is `let t = f(); a[t] = a[t] + v`. The parts keep the order of the
-//! source, from left to right, and all of them run before the value. A place of names, literals
+//! source, from left to right, and all of them run before the value. A base that `f` can change is
+//! read before it: `c.xs[f(c)] += v` stores in the list that `c.xs` was. A fixed array is no list
+//! but a part of its place, so the typer writes the place again (`int_types`). A place of names, literals
 //! and operators gets no `let`.
 
 use super::{BitToken, P, ParseError};
@@ -98,50 +100,95 @@ fn is_plain(node: &Node) -> bool {
     }
 }
 
-/// The parts of `place` that are evaluated, in the order of the source. The variable at its root
-/// and the names of its fields are no values.
-fn parts<'n>(place: &'n mut Node, out: &mut Vec<&'n mut Node>) {
+/// The variable at the root of `place`.
+#[cfg(feature = "std-surface")]
+fn root(place: &Node) -> Option<&String> {
     match place {
-        Node::Lit(..) => {}
-        Node::Paren(inner, _) | Node::Ref { inner, .. } => parts(inner, out),
-        Node::FieldAccess { receiver, .. } => parts(receiver, out),
-        Node::IndexAccess {
-            receiver, index, ..
-        } => {
-            parts(receiver, out);
-            out.push(index);
+        Node::Lit(Literal::Ident(name), _) => Some(name),
+        Node::Paren(inner, _)
+        | Node::FieldAccess {
+            receiver: inner, ..
         }
-        _ => out.push(place),
+        | Node::IndexAccess {
+            receiver: inner, ..
+        } => root(inner),
+        _ => None,
     }
 }
 
+/// Does `later` assign the variable at the root of `base`?
+#[cfg(feature = "std-surface")]
+fn assigns_root(later: &Node, base: &Node) -> bool {
+    use crate::eval::operand_order::assigned::{Of, in_node};
+    root(base).is_some_and(|name| in_node(later, Of::Variable).contains(name))
+}
+
+/// The low-level profile has no block in value position.
+#[cfg(not(feature = "std-surface"))]
+fn assigns_root(_later: &Node, _base: &Node) -> bool {
+    false
+}
+
+/// Can `later`, which runs behind the place `base`, make another list or record of it? A variable
+/// changes by an assignment only, a field or an element also by a call.
+fn moves(base: &Node, later: &Node) -> bool {
+    let held = match base {
+        Node::Paren(inner, _) => return moves(inner, later),
+        Node::FieldAccess { .. } | Node::IndexAccess { .. } => !is_plain(later),
+        _ => false,
+    };
+    held || assigns_root(later, base)
+}
+
 impl Places {
-    /// Give each part of `place` that runs code a name, and each part before it that a later one
-    /// could change.
-    fn name_parts(&mut self, place: &mut Node) {
-        let mut found = Vec::new();
-        parts(place, &mut found);
-        let Some(last) = found.iter().rposition(|part| !is_plain(part)) else {
-            return;
-        };
-        for part in found.into_iter().take(last + 1) {
-            if matches!(part, Node::Lit(lit, _) if !matches!(lit, Literal::Ident(_))) {
-                continue;
+    /// Give each part of `place` that runs code a name, and the base of an index before it: the
+    /// base is read before the index, and the index before the value `right`.
+    fn name_parts(&mut self, place: &mut Node, right: &Node) {
+        self.name_in(place);
+        if let Node::IndexAccess { receiver, .. } = place {
+            if assigns_root(right, receiver) {
+                self.name(receiver);
             }
-            let span = part.span();
-            let name = format!("{PLACE_PART}{}", self.next);
-            self.next += 1;
-            // The read has no text of its own: a table by span has `m.f(x)` as written with `m`.
-            let at = Span::new(span.start(), span.start());
-            let read = Node::Lit(Literal::Ident(name.clone()), at);
-            self.lets.push(Node::Let {
-                name,
-                mutable: false,
-                ann: None,
-                value: Box::new(std::mem::replace(part, read)),
-                span,
-            });
         }
+    }
+
+    fn name_in(&mut self, place: &mut Node) {
+        match place {
+            Node::Paren(inner, _)
+            | Node::Ref { inner, .. }
+            | Node::FieldAccess {
+                receiver: inner, ..
+            } => self.name_in(inner),
+            Node::IndexAccess {
+                receiver, index, ..
+            } => {
+                self.name_in(receiver);
+                if !is_plain(index) {
+                    if moves(receiver, index) {
+                        self.name(receiver);
+                    }
+                    self.name(index);
+                }
+            }
+            _ if !is_plain(place) => self.name(place),
+            _ => {}
+        }
+    }
+
+    fn name(&mut self, part: &mut Node) {
+        let span = part.span();
+        let name = format!("{PLACE_PART}{}", self.next);
+        self.next += 1;
+        // The read has no text of its own: a table by span has `m.f(x)` as written with `m`.
+        let at = Span::new(span.start(), span.start());
+        let read = Node::Lit(Literal::Ident(name.clone()), at);
+        self.lets.push(Node::Let {
+            name,
+            mutable: false,
+            ann: None,
+            value: Box::new(std::mem::replace(part, read)),
+            span,
+        });
     }
 }
 
@@ -210,7 +257,7 @@ impl P<'_> {
                     .to_string(),
             ));
         }
-        self.places.name_parts(&mut place);
+        self.places.name_parts(&mut place, &right);
         let value = Box::new(op.node(place.clone(), right, span));
         Ok(match place {
             Node::IndexAccess {
