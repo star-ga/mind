@@ -44,4 +44,5 @@ tables!(
     block_values,
     print_arms,
     print_order,
+    statement_exits,
 );

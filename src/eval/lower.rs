@@ -5540,6 +5540,8 @@ pub(super) fn lower_expr_inner(
                         }
                     }
                     other => {
+                        #[cfg(feature = "std-surface")]
+                        let start = fn_ir.instrs.len();
                         // An implicit tail expression is the function's return
                         // value even though it has no `Node::Return` wrapper.
                         // Give array literals the same declared-return context
@@ -5582,51 +5584,12 @@ pub(super) fn lower_expr_inner(
                             context,
                         );
                         ret_id = Some(id);
-                        // Gap C: an `if` or a region gives its outer assignments to
-                        // `fn_env`, so subsequent statements see those writes.
+                        // The exits of THIS statement: a loop, an `if` or a region gives its
+                        // outer assignments to `fn_env`; a statement that emits nothing has
+                        // none, and the instruction before it belongs to an older one.
                         #[cfg(feature = "std-surface")]
-                        if let Some(last @ (Instr::If { .. } | Instr::Region { .. })) =
-                            fn_ir.instrs.last()
-                        {
-                            for (bname, bid) in region_exit_rebindings(last) {
-                                fn_env.insert(bname, bid);
-                            }
-                        }
-                        // RFC 0005 Gap 1: if the emitted statement was an
-                        // `Instr::While`, thread live_vars back into `fn_env`
-                        // so code after the loop uses the post-loop SSA ids.
-                        // The While emitter appends a trailing ConstI64(unit,0)
-                        // after the While instr itself, so we check the
-                        // second-to-last instruction for the While node.
-                        #[cfg(feature = "std-surface")]
-                        {
-                            let n = fn_ir.instrs.len();
-                            if n >= 2 {
-                                if let Instr::While {
-                                    live_vars,
-                                    exit_ids,
-                                    ..
-                                } = &fn_ir.instrs[n - 2]
-                                {
-                                    // F2: rebind to the loop EXIT id (dominating
-                                    // ^while_after block arg), not the
-                                    // body-internal post_id.
-                                    for (k, (vname, _post)) in live_vars.iter().enumerate() {
-                                        // #5(ii): a genuine loop-carried var must
-                                        // pre-exist in `fn_env` (you cannot
-                                        // `Assign` an undeclared name); the only
-                                        // names that do NOT are the synthesized
-                                        // `for`/`foreach` hidden counters, which
-                                        // must not leak into the enclosing scope.
-                                        if !fn_env.contains_key(vname) {
-                                            continue;
-                                        }
-                                        let exit =
-                                            exit_ids.get(k).copied().unwrap_or(live_vars[k].1);
-                                        fn_env.insert(vname.clone(), exit);
-                                    }
-                                }
-                            }
+                        for (nm, eid) in stmt_exit_rebindings(&fn_ir.instrs[start..], &fn_env) {
+                            fn_env.insert(nm, eid);
                         }
                     }
                 }

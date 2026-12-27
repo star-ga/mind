@@ -1,0 +1,89 @@
+# A statement changes a variable only by what it does itself, never by an older `if` or loop.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: what the program
+# writes, its lines joined by one blank. `ends`: the exit status, and what it writes before.
+
+=== name_behind_if | prints 7
+fn main() -> i64 { let c: bool = true; let k: i64 = 7; let mut x: i64 = 0; if c { x = 1; } x = k; k; print(x); return 0; }
+
+=== name_behind_while | prints 7
+fn main() -> i64 { let k: i64 = 7; let mut x: i64 = 0; while x < 3 { x = x + 1; } x = k; k; print(x); return 0; }
+
+=== name_behind_for | prints 7
+fn main() -> i64 { let k: i64 = 7; let mut x: i64 = 0; for i in 0..3 { x = x + i; } x = k; k; print(x); return 0; }
+
+=== name_behind_for_each | prints 7
+fn main() -> i64 { let v: array<i64> = [1, 2]; let k: i64 = 7; let mut x: i64 = 0; for e in v { x = x + e; } x = k; k; print(x); return 0; }
+
+=== name_behind_match | prints 7
+fn main() -> i64 { let k: i64 = 7; let mut x: i64 = 0; match k { 7 => { x = 1; } _ => { x = 2; } } x = k; k; print(x); return 0; }
+
+=== name_behind_region | prints 7
+fn main() -> i64 { let k: i64 = 7; let mut x: i64 = 0; region { x = 1; } x = k; k; print(x); return 0; }
+
+=== block_behind_if | prints 7
+fn main() -> i64 { let c: bool = true; let k: i64 = 7; let mut x: i64 = 0; if c { x = 1; } let x: i64 = k; { let t: i64 = x; } print(x); return 0; }
+
+=== block_behind_while | prints 7
+fn main() -> i64 { let k: i64 = 7; let mut x: i64 = 0; while x < 3 { x = x + 1; } let x: i64 = k; { let t: i64 = x; } print(x); return 0; }
+
+=== block_behind_match | prints 7
+fn main() -> i64 { let k: i64 = 7; let mut x: i64 = 0; match k { 7 => { x = 1; } _ => {} } let x: i64 = k; { let t: i64 = x; } print(x); return 0; }
+
+=== empty_block | prints 7
+fn main() -> i64 { let c: bool = true; let k: i64 = 7; let mut x: i64 = 0; if c { x = 1; } x = k; {} print(x); return 0; }
+
+=== name_in_parentheses | prints 7
+fn main() -> i64 { let c: bool = true; let k: i64 = 7; let mut x: i64 = 0; if c { x = 1; } x = k; (k); print(x); return 0; }
+
+=== name_of_the_variable | prints 7
+fn main() -> i64 { let c: bool = true; let k: i64 = 7; let mut x: i64 = 0; if c { x = 1; } x = k; x; print(x); return 0; }
+
+=== two_names | prints 7 9
+fn main() -> i64 { let c: bool = true; let k: i64 = 7; let mut x: i64 = 0; let mut y: i64 = 0; if c { x = 1; y = 2; } x = k; y = 9; k; y; print(x); print(y); return 0; }
+
+=== number_statement | prints 7
+fn main() -> i64 { let k: i64 = 7; let mut x: i64 = 0; while x < 3 { x = x + 1; } x = k; 5; print(x); return 0; }
+
+=== name_at_the_end | prints 7
+fn f(k: i64, c: bool) -> i64 { let mut x: i64 = 0; if c { x = 1; } x = k; x }
+fn main() -> i64 { print(f(7, true)); return 0; }
+
+=== in_a_loop | prints 21
+fn main() -> i64 { let c: bool = true; let k: i64 = 7; let mut s: i64 = 0; for i in 0..3 { let mut x: i64 = 0; if c { x = 1; } x = k; k; s = s + x; } print(s); return 0; }
+
+=== in_a_branch | prints 7
+fn main() -> i64 { let c: bool = true; let k: i64 = 7; let mut x: i64 = 0; if k > 0 { if c { x = 1; } x = k; k; } print(x); return 0; }
+
+=== in_a_closure | prints 7
+fn main() -> i64 { let c: i64 = 1; let f = |c; k: i64| -> i64 { let mut x: i64 = 0; if c > 0 { x = 1; } x = k; k; x }; print(f(7)); return 0; }
+
+=== in_an_inner_block | prints 7
+fn main() -> i64 { let c: bool = true; let k: i64 = 7; let mut x: i64 = 0; { if c { x = 1; } x = k; k; } print(x); return 0; }
+
+=== text | prints new
+fn main() -> i64 { let c: bool = true; let k: String = "new"; let mut s: String = "a"; if c { s = "old"; } s = k; k; print(s); return 0; }
+
+=== f64 | prints 7
+fn main() -> i64 { let c: bool = true; let k: f64 = 7.5; let mut x: f64 = 0.0; if c { x = 1.0; } x = k; k; print(x as i64); return 0; }
+
+=== record | prints 7
+struct P { a: i64 }
+fn main() -> i64 { let c: bool = true; let k: P = P { a: 7 }; let mut p: P = P { a: 0 }; if c { p = P { a: 1 }; } p = k; k; print(p.a); return 0; }
+
+=== if_keeps_its_write | prints 1
+fn main() -> i64 { let c: bool = true; let mut x: i64 = 0; if c { x = 1; } print(x); return 0; }
+
+=== while_keeps_its_write | prints 3
+fn main() -> i64 { let mut x: i64 = 0; while x < 3 { x = x + 1; } print(x); return 0; }
+
+=== block_keeps_its_write | prints 4
+fn main() -> i64 { let c: bool = true; let mut x: i64 = 0; if c { x = 1; } { x = 4; } print(x); return 0; }
+
+=== loop_in_a_block_keeps_its_write | prints 3
+fn main() -> i64 { let c: bool = true; let mut x: i64 = 0; if c { x = 1; } { while x < 3 { x = x + 1; } } print(x); return 0; }
+
+=== region_keeps_its_write | prints 5
+fn main() -> i64 { let mut x: i64 = 0; region { x = 5; } print(x); return 0; }
+
+=== if_value_keeps_its_write | prints 1
+fn main() -> i64 { let c: bool = true; let mut x: i64 = 0; if c { x = 1; 5 } else { 6 }; print(x); return 0; }
