@@ -1,0 +1,376 @@
+# A number that goes into a wider place has the type of the place from there on: it widens by the
+# sign of its own type, and every calculation behind it runs in the type of the place.
+# One section is one program, read by tests/program_rows_run.rs. Each function `t` puts a number of
+# one type into a place of another one, and prints it, its square, its double, and for an `i64`
+# whether it is below 2^32. `prints`: what the program writes, its lines joined by one blank.
+
+=== param_let | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn t0(a: i8) {  let x: i64 = a; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let x: i64 = a; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let x: u32 = a; print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let x: i64 = a; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let x: i32 = a; print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let x: i64 = a; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t6(a: u32) {  let x: u64 = a; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_argcalc | prints 10000 1 1 2 1 10000000000 1 1 2 1 1410065408 1 1 2 3600000000 1 1 2 1 1983905792 1 1 2 -2446744073709551616 1 1 2 1 16000000000000000000 1 1 2
+fn sq0(x: i64) -> i64 { return x * x; }
+fn t0(a: i8) {  print(sq0(a)); let x: i64 = 1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn sq1(x: i64) -> i64 { return x * x; }
+fn t1(a: i32) {  print(sq1(a)); let x: i64 = 1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn sq2(x: u32) -> u32 { return x * x; }
+fn t2(a: i32) {  print(sq2(a)); let x: u32 = 1; print(x); print(x * x); print(x + x); }
+fn sq3(x: i64) -> i64 { return x * x; }
+fn t3(a: u16) {  print(sq3(a)); let x: i64 = 1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn sq4(x: i32) -> i32 { return x * x; }
+fn t4(a: u32) {  print(sq4(a)); let x: i32 = 1; print(x); print(x * x); print(x + x); }
+fn sq5(x: i64) -> i64 { return x * x; }
+fn t5(a: u32) {  print(sq5(a)); let x: i64 = 1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn sq6(x: u64) -> u64 { return x * x; }
+fn t6(a: u32) {  print(sq6(a)); let x: u64 = 1; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_result_tail | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn r0(a: i8) -> i64 {  a }
+fn t0(a: i8) { let x: i64 = r0(a); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn r1(a: i32) -> i64 {  a }
+fn t1(a: i32) { let x: i64 = r1(a); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn r2(a: i32) -> u32 {  a }
+fn t2(a: i32) { let x: u32 = r2(a); print(x); print(x * x); print(x + x); }
+fn r3(a: u16) -> i64 {  a }
+fn t3(a: u16) { let x: i64 = r3(a); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn r4(a: u32) -> i32 {  a }
+fn t4(a: u32) { let x: i32 = r4(a); print(x); print(x * x); print(x + x); }
+fn r5(a: u32) -> i64 {  a }
+fn t5(a: u32) { let x: i64 = r5(a); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn r6(a: u32) -> u64 {  a }
+fn t6(a: u32) { let x: u64 = r6(a); print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_let_mut | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn t0(a: i8) {  let mut x: i64 = 1; x = a; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let mut x: i64 = 1; x = a; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let mut x: u32 = 1; x = a; print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let mut x: i64 = 1; x = a; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let mut x: i32 = 1; x = a; print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let mut x: i64 = 1; x = a; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t6(a: u32) {  let mut x: u64 = 1; x = a; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_assign_open | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn t0(a: i8) {  let mut x: i64 = 1; if a == a { x = a; } print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let mut x: i64 = 1; if a == a { x = a; } print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let mut x: u32 = 1; if a == a { x = a; } print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let mut x: i64 = 1; if a == a { x = a; } print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let mut x: i32 = 1; if a == a { x = a; } print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let mut x: i64 = 1; if a == a { x = a; } print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t6(a: u32) {  let mut x: u64 = 1; if a == a { x = a; } print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_field | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+struct R0 { g: i64 }
+fn t0(a: i8) {  let r: R0 = R0 { g: a }; let x = r.g; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+struct R1 { g: i64 }
+fn t1(a: i32) {  let r: R1 = R1 { g: a }; let x = r.g; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+struct R2 { g: u32 }
+fn t2(a: i32) {  let r: R2 = R2 { g: a }; let x = r.g; print(x); print(x * x); print(x + x); }
+struct R3 { g: i64 }
+fn t3(a: u16) {  let r: R3 = R3 { g: a }; let x = r.g; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+struct R4 { g: i32 }
+fn t4(a: u32) {  let r: R4 = R4 { g: a }; let x = r.g; print(x); print(x * x); print(x + x); }
+struct R5 { g: i64 }
+fn t5(a: u32) {  let r: R5 = R5 { g: a }; let x = r.g; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+struct R6 { g: u64 }
+fn t6(a: u32) {  let r: R6 = R6 { g: a }; let x = r.g; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_field_store | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+struct R0 { g: i64 }
+fn t0(a: i8) {  let mut r: R0 = R0 { g: 1 }; r.g = a; let x = r.g; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+struct R1 { g: i64 }
+fn t1(a: i32) {  let mut r: R1 = R1 { g: 1 }; r.g = a; let x = r.g; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+struct R2 { g: u32 }
+fn t2(a: i32) {  let mut r: R2 = R2 { g: 1 }; r.g = a; let x = r.g; print(x); print(x * x); print(x + x); }
+struct R3 { g: i64 }
+fn t3(a: u16) {  let mut r: R3 = R3 { g: 1 }; r.g = a; let x = r.g; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+struct R4 { g: i32 }
+fn t4(a: u32) {  let mut r: R4 = R4 { g: 1 }; r.g = a; let x = r.g; print(x); print(x * x); print(x + x); }
+struct R5 { g: i64 }
+fn t5(a: u32) {  let mut r: R5 = R5 { g: 1 }; r.g = a; let x = r.g; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+struct R6 { g: u64 }
+fn t6(a: u32) {  let mut r: R6 = R6 { g: 1 }; r.g = a; let x = r.g; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_elem | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn t0(a: i8) {  let r: [i64; 2] = [1, a]; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let r: [i64; 2] = [1, a]; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let r: [u32; 2] = [1, a]; let x = r[1]; print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let r: [i64; 2] = [1, a]; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let r: [i32; 2] = [1, a]; let x = r[1]; print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let r: [i64; 2] = [1, a]; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t6(a: u32) {  let r: [u64; 2] = [1, a]; let x = r[1]; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_elem_store | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn t0(a: i8) {  let mut r: [i64; 2] = [1, 1]; r[1] = a; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let mut r: [i64; 2] = [1, 1]; r[1] = a; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let mut r: [u32; 2] = [1, 1]; r[1] = a; let x = r[1]; print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let mut r: [i64; 2] = [1, 1]; r[1] = a; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let mut r: [i32; 2] = [1, 1]; r[1] = a; let x = r[1]; print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let mut r: [i64; 2] = [1, 1]; r[1] = a; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t6(a: u32) {  let mut r: [u64; 2] = [1, 1]; r[1] = a; let x = r[1]; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_list | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn t0(a: i8) {  let r: array<i64> = [1, a]; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let r: array<i64> = [1, a]; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let r: array<u32> = [1, a]; let x = r[1]; print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let r: array<i64> = [1, a]; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let r: array<i32> = [1, a]; let x = r[1]; print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let r: array<i64> = [1, a]; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t6(a: u32) {  let r: array<u64> = [1, a]; let x = r[1]; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_push | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn t0(a: i8) {  let mut r: array<i64> = [1]; r.push(a); let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let mut r: array<i64> = [1]; r.push(a); let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let mut r: array<u32> = [1]; r.push(a); let x = r[1]; print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let mut r: array<i64> = [1]; r.push(a); let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let mut r: array<i32> = [1]; r.push(a); let x = r[1]; print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let mut r: array<i64> = [1]; r.push(a); let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t6(a: u32) {  let mut r: array<u64> = [1]; r.push(a); let x = r[1]; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_arg | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn id0(x: i64) -> i64 { return x; }
+fn t0(a: i8) {  let x = id0(a); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn id1(x: i64) -> i64 { return x; }
+fn t1(a: i32) {  let x = id1(a); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn id2(x: u32) -> u32 { return x; }
+fn t2(a: i32) {  let x = id2(a); print(x); print(x * x); print(x + x); }
+fn id3(x: i64) -> i64 { return x; }
+fn t3(a: u16) {  let x = id3(a); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn id4(x: i32) -> i32 { return x; }
+fn t4(a: u32) {  let x = id4(a); print(x); print(x * x); print(x + x); }
+fn id5(x: i64) -> i64 { return x; }
+fn t5(a: u32) {  let x = id5(a); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn id6(x: u64) -> u64 { return x; }
+fn t6(a: u32) {  let x = id6(a); print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_payload | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn t0(a: i8) {  let r: Option<i64> = Some(a); let x = match r { Some(y) => y, None => 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let r: Option<i64> = Some(a); let x = match r { Some(y) => y, None => 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let r: Option<u32> = Some(a); let x = match r { Some(y) => y, None => 1 }; print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let r: Option<i64> = Some(a); let x = match r { Some(y) => y, None => 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let r: Option<i32> = Some(a); let x = match r { Some(y) => y, None => 1 }; print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let r: Option<i64> = Some(a); let x = match r { Some(y) => y, None => 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t6(a: u32) {  let r: Option<u64> = Some(a); let x = match r { Some(y) => y, None => 1 }; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_payload_calc | prints 10000 1 1 2 1 10000000000 1 1 2 1 1410065408 1 1 2 3600000000 1 1 2 1 1983905792 1 1 2 -2446744073709551616 1 1 2 1 16000000000000000000 1 1 2
+fn t0(a: i8) {  let r: Option<i64> = Some(a); match r { Some(y) => { print(y * y); } None => {} } let x: i64 = 1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let r: Option<i64> = Some(a); match r { Some(y) => { print(y * y); } None => {} } let x: i64 = 1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let r: Option<u32> = Some(a); match r { Some(y) => { print(y * y); } None => {} } let x: u32 = 1; print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let r: Option<i64> = Some(a); match r { Some(y) => { print(y * y); } None => {} } let x: i64 = 1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let r: Option<i32> = Some(a); match r { Some(y) => { print(y * y); } None => {} } let x: i32 = 1; print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let r: Option<i64> = Some(a); match r { Some(y) => { print(y * y); } None => {} } let x: i64 = 1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t6(a: u32) {  let r: Option<u64> = Some(a); match r { Some(y) => { print(y * y); } None => {} } let x: u64 = 1; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_tuple | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn t0(a: i8) {  let r: (i64, i64) = (1, a); let x = r.1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let r: (i64, i64) = (1, a); let x = r.1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let r: (u32, u32) = (1, a); let x = r.1; print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let r: (i64, i64) = (1, a); let x = r.1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let r: (i32, i32) = (1, a); let x = r.1; print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let r: (i64, i64) = (1, a); let x = r.1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t6(a: u32) {  let r: (u64, u64) = (1, a); let x = r.1; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_let_tuple | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn t0(a: i8) {  let r: (i64, i64) = (1, a); let (z, x) = r; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let r: (i64, i64) = (1, a); let (z, x) = r; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let r: (u32, u32) = (1, a); let (z, x) = r; print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let r: (i64, i64) = (1, a); let (z, x) = r; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let r: (i32, i32) = (1, a); let (z, x) = r; print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let r: (i64, i64) = (1, a); let (z, x) = r; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t6(a: u32) {  let r: (u64, u64) = (1, a); let (z, x) = r; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_map | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 18446744073709451616 10000000000 18446744073709351616 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn t0(a: i8) {  let mut r: map<i64, i64> = map_new(); r.insert(1, a); let x: i64 = r.get(1); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let mut r: map<i64, i64> = map_new(); r.insert(1, a); let x: i64 = r.get(1); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let mut r: map<i64, u32> = map_new(); r.insert(1, a); let x: u32 = r.get(1); print(x); print(x * x); print(x + x); }
+fn t3(a: i32) {  let mut r: map<i64, u64> = map_new(); r.insert(1, a); let x: u64 = r.get(1); print(x); print(x * x); print(x + x); }
+fn t4(a: u16) {  let mut r: map<i64, i64> = map_new(); r.insert(1, a); let x: i64 = r.get(1); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t5(a: u32) {  let mut r: map<i64, i32> = map_new(); r.insert(1, a); let x: i32 = r.get(1); print(x); print(x * x); print(x + x); }
+fn t6(a: u32) {  let mut r: map<i64, i64> = map_new(); r.insert(1, a); let x: i64 = r.get(1); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t7(a: u32) {  let mut r: map<i64, u64> = map_new(); r.insert(1, a); let x: u64 = r.get(1); print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(-100000); t4(60000); t5(4000000000); t6(4000000000); t7(4000000000); return 0; }
+
+=== param_if | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn t0(a: i8) {  let x: i64 = if a == a { a } else { a }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let x: i64 = if a == a { a } else { a }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let x: u32 = if a == a { a } else { a }; print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let x: i64 = if a == a { a } else { a }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let x: i32 = if a == a { a } else { a }; print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let x: i64 = if a == a { a } else { a }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t6(a: u32) {  let x: u64 = if a == a { a } else { a }; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_if_lit | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn t0(a: i8) {  let x: i64 = if a == a { a } else { 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let x: i64 = if a == a { a } else { 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let x: u32 = if a == a { a } else { 1 }; print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let x: i64 = if a == a { a } else { 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let x: i32 = if a == a { a } else { 1 }; print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let x: i64 = if a == a { a } else { 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t6(a: u32) {  let x: u64 = if a == a { a } else { 1 }; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_match | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn t0(a: i8) {  let x: i64 = match 1 { 1 => a, _ => 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let x: i64 = match 1 { 1 => a, _ => 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let x: u32 = match 1 { 1 => a, _ => 1 }; print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let x: i64 = match 1 { 1 => a, _ => 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let x: i32 = match 1 { 1 => a, _ => 1 }; print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let x: i64 = match 1 { 1 => a, _ => 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t6(a: u32) {  let x: u64 = match 1 { 1 => a, _ => 1 }; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_while | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn t0(a: i8) {  let mut x: i64 = 1; let mut i: i64 = 0; while i < 2 { x = a; i = i + 1; } print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let mut x: i64 = 1; let mut i: i64 = 0; while i < 2 { x = a; i = i + 1; } print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let mut x: u32 = 1; let mut i: i64 = 0; while i < 2 { x = a; i = i + 1; } print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let mut x: i64 = 1; let mut i: i64 = 0; while i < 2 { x = a; i = i + 1; } print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let mut x: i32 = 1; let mut i: i64 = 0; while i < 2 { x = a; i = i + 1; } print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let mut x: i64 = 1; let mut i: i64 = 0; while i < 2 { x = a; i = i + 1; } print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t6(a: u32) {  let mut x: u64 = 1; let mut i: i64 = 0; while i < 2 { x = a; i = i + 1; } print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== param_closure | prints 10000 1 1 2 1 10000000000 1 1 2 1 1410065408 1 1 2 3600000000 1 1 2 1 1983905792 1 1 2 -2446744073709551616 1 1 2 1
+fn t0(a: i8) {  let k: i64 = a; let h = |k; j: i64| -> i64 { k * k }; let x: i64 = 1; print(h(1)); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let k: i64 = a; let h = |k; j: i64| -> i64 { k * k }; let x: i64 = 1; print(h(1)); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: i32) {  let k: u32 = a; let h = |k; j: i64| -> u32 { k * k }; let x: u32 = 1; print(h(1)); print(x); print(x * x); print(x + x); }
+fn t3(a: u16) {  let k: i64 = a; let h = |k; j: i64| -> i64 { k * k }; let x: i64 = 1; print(h(1)); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t4(a: u32) {  let k: i32 = a; let h = |k; j: i64| -> i32 { k * k }; let x: i32 = 1; print(h(1)); print(x); print(x * x); print(x + x); }
+fn t5(a: u32) {  let k: i64 = a; let h = |k; j: i64| -> i64 { k * k }; let x: i64 = 1; print(h(1)); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); return 0; }
+
+=== param_compound | prints -100 10000 -200 1 -100000 10000000000 -200000 1 60000 3600000000 120000 1 4000000000 -2446744073709551616 8000000000 1
+fn t0(a: i8) {  let mut x: i64 = 0; x += a; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t1(a: i32) {  let mut x: i64 = 0; x += a; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t2(a: u16) {  let mut x: i64 = 0; x += a; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn t3(a: u32) {  let mut x: i64 = 0; x += a; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(60000); t3(4000000000); return 0; }
+
+=== param_result | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn r0(a: i8) -> i64 {  return a; }
+fn t0(a: i8) { let x: i64 = r0(a); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn r1(a: i32) -> i64 {  return a; }
+fn t1(a: i32) { let x: i64 = r1(a); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn r2(a: i32) -> u32 {  return a; }
+fn t2(a: i32) { let x: u32 = r2(a); print(x); print(x * x); print(x + x); }
+fn r3(a: u16) -> i64 {  return a; }
+fn t3(a: u16) { let x: i64 = r3(a); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn r4(a: u32) -> i32 {  return a; }
+fn t4(a: u32) { let x: i32 = r4(a); print(x); print(x * x); print(x + x); }
+fn r5(a: u32) -> i64 {  return a; }
+fn t5(a: u32) { let x: i64 = r5(a); print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn r6(a: u32) -> u64 {  return a; }
+fn t6(a: u32) { let x: u64 = r6(a); print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== call_field | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn give0(a: i8) -> i8 { return a; }
+struct R0 { g: i64 }
+fn t0(a: i8) {  let r: R0 = R0 { g: give0(a) }; let x = r.g; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give1(a: i32) -> i32 { return a; }
+struct R1 { g: i64 }
+fn t1(a: i32) {  let r: R1 = R1 { g: give1(a) }; let x = r.g; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give2(a: i32) -> i32 { return a; }
+struct R2 { g: u32 }
+fn t2(a: i32) {  let r: R2 = R2 { g: give2(a) }; let x = r.g; print(x); print(x * x); print(x + x); }
+fn give3(a: u16) -> u16 { return a; }
+struct R3 { g: i64 }
+fn t3(a: u16) {  let r: R3 = R3 { g: give3(a) }; let x = r.g; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give4(a: u32) -> u32 { return a; }
+struct R4 { g: i32 }
+fn t4(a: u32) {  let r: R4 = R4 { g: give4(a) }; let x = r.g; print(x); print(x * x); print(x + x); }
+fn give5(a: u32) -> u32 { return a; }
+struct R5 { g: i64 }
+fn t5(a: u32) {  let r: R5 = R5 { g: give5(a) }; let x = r.g; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give6(a: u32) -> u32 { return a; }
+struct R6 { g: u64 }
+fn t6(a: u32) {  let r: R6 = R6 { g: give6(a) }; let x = r.g; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== call_elem | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn give0(a: i8) -> i8 { return a; }
+fn t0(a: i8) {  let r: [i64; 2] = [1, give0(a)]; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give1(a: i32) -> i32 { return a; }
+fn t1(a: i32) {  let r: [i64; 2] = [1, give1(a)]; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give2(a: i32) -> i32 { return a; }
+fn t2(a: i32) {  let r: [u32; 2] = [1, give2(a)]; let x = r[1]; print(x); print(x * x); print(x + x); }
+fn give3(a: u16) -> u16 { return a; }
+fn t3(a: u16) {  let r: [i64; 2] = [1, give3(a)]; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give4(a: u32) -> u32 { return a; }
+fn t4(a: u32) {  let r: [i32; 2] = [1, give4(a)]; let x = r[1]; print(x); print(x * x); print(x + x); }
+fn give5(a: u32) -> u32 { return a; }
+fn t5(a: u32) {  let r: [i64; 2] = [1, give5(a)]; let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give6(a: u32) -> u32 { return a; }
+fn t6(a: u32) {  let r: [u64; 2] = [1, give6(a)]; let x = r[1]; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== call_push | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn give0(a: i8) -> i8 { return a; }
+fn t0(a: i8) {  let mut r: array<i64> = [1]; r.push(give0(a)); let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give1(a: i32) -> i32 { return a; }
+fn t1(a: i32) {  let mut r: array<i64> = [1]; r.push(give1(a)); let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give2(a: i32) -> i32 { return a; }
+fn t2(a: i32) {  let mut r: array<u32> = [1]; r.push(give2(a)); let x = r[1]; print(x); print(x * x); print(x + x); }
+fn give3(a: u16) -> u16 { return a; }
+fn t3(a: u16) {  let mut r: array<i64> = [1]; r.push(give3(a)); let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give4(a: u32) -> u32 { return a; }
+fn t4(a: u32) {  let mut r: array<i32> = [1]; r.push(give4(a)); let x = r[1]; print(x); print(x * x); print(x + x); }
+fn give5(a: u32) -> u32 { return a; }
+fn t5(a: u32) {  let mut r: array<i64> = [1]; r.push(give5(a)); let x = r[1]; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give6(a: u32) -> u32 { return a; }
+fn t6(a: u32) {  let mut r: array<u64> = [1]; r.push(give6(a)); let x = r[1]; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== call_payload | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn give0(a: i8) -> i8 { return a; }
+fn t0(a: i8) {  let r: Option<i64> = Some(give0(a)); let x = match r { Some(y) => y, None => 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give1(a: i32) -> i32 { return a; }
+fn t1(a: i32) {  let r: Option<i64> = Some(give1(a)); let x = match r { Some(y) => y, None => 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give2(a: i32) -> i32 { return a; }
+fn t2(a: i32) {  let r: Option<u32> = Some(give2(a)); let x = match r { Some(y) => y, None => 1 }; print(x); print(x * x); print(x + x); }
+fn give3(a: u16) -> u16 { return a; }
+fn t3(a: u16) {  let r: Option<i64> = Some(give3(a)); let x = match r { Some(y) => y, None => 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give4(a: u32) -> u32 { return a; }
+fn t4(a: u32) {  let r: Option<i32> = Some(give4(a)); let x = match r { Some(y) => y, None => 1 }; print(x); print(x * x); print(x + x); }
+fn give5(a: u32) -> u32 { return a; }
+fn t5(a: u32) {  let r: Option<i64> = Some(give5(a)); let x = match r { Some(y) => y, None => 1 }; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give6(a: u32) -> u32 { return a; }
+fn t6(a: u32) {  let r: Option<u64> = Some(give6(a)); let x = match r { Some(y) => y, None => 1 }; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }
+
+=== call_tuple | prints -100 10000 -200 1 -100000 10000000000 -200000 1 4294867296 1410065408 4294767296 60000 3600000000 120000 1 -294967296 1983905792 -589934592 4000000000 -2446744073709551616 8000000000 1 4000000000 16000000000000000000 8000000000
+fn give0(a: i8) -> i8 { return a; }
+fn t0(a: i8) {  let r: (i64, i64) = (1, give0(a)); let x = r.1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give1(a: i32) -> i32 { return a; }
+fn t1(a: i32) {  let r: (i64, i64) = (1, give1(a)); let x = r.1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give2(a: i32) -> i32 { return a; }
+fn t2(a: i32) {  let r: (u32, u32) = (1, give2(a)); let x = r.1; print(x); print(x * x); print(x + x); }
+fn give3(a: u16) -> u16 { return a; }
+fn t3(a: u16) {  let r: (i64, i64) = (1, give3(a)); let x = r.1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give4(a: u32) -> u32 { return a; }
+fn t4(a: u32) {  let r: (i32, i32) = (1, give4(a)); let x = r.1; print(x); print(x * x); print(x + x); }
+fn give5(a: u32) -> u32 { return a; }
+fn t5(a: u32) {  let r: (i64, i64) = (1, give5(a)); let x = r.1; print(x); print(x * x); print(x + x); print(x < 4294967296); }
+fn give6(a: u32) -> u32 { return a; }
+fn t6(a: u32) {  let r: (u64, u64) = (1, give6(a)); let x = r.1; print(x); print(x * x); print(x + x); }
+fn main() -> i64 { t0(-100); t1(-100000); t2(-100000); t3(60000); t4(4000000000); t5(4000000000); t6(4000000000); return 0; }

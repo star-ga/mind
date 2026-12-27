@@ -38,4 +38,7 @@ tables!(
     module_blocks,
     block_types,
     addresses,
+    wider_places,
+    wider_sources,
+    wider_programs,
 );
