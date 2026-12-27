@@ -302,11 +302,7 @@ impl ModuleTable {
     pub(crate) fn program_has(&self, name: &str, params: usize) -> bool {
         let std = |path: &str| path.trim_start_matches("crate.").starts_with("std.");
         let mut files = self.modules.values().filter(|m| !std(&m.module_path));
-        files.any(|m| {
-            m.fn_params
-                .get(name)
-                .is_some_and(|found| found.0.len() == params)
-        })
+        files.any(|m| (m.fn_params.get(name)).is_some_and(|f| f.0.len() == params))
     }
 
     /// The number of parameters of the function `name`, and whether an `impl` gives it. `None`

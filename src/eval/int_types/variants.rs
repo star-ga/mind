@@ -294,9 +294,7 @@ impl Typer<'_> {
 
     /// The type that the method `unwrap`, `is_ok`, .. wants of its receiver.
     pub(super) fn receiver_type(&self, receiver: &Node, method: &str) -> Option<TypeAnn> {
-        let shared = self
-            .shared()
-            .filter(|_| self.of_variant(receiver, method))?;
+        let shared = (self.shared()).filter(|_| self.of_variant(receiver, method))?;
         let variant = match receiver {
             Node::Paren(inner, _) => return self.receiver_type(inner, method),
             Node::Call { callee, .. } => callee,
