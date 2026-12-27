@@ -19,8 +19,8 @@ mod spelling;
 pub use crate::target::CallConv;
 pub use extern_decl::{ExternBinding, ExternFn};
 pub use span::{Span, Spanned};
-pub use spelling::SourceSpelling;
 pub(crate) use spelling::ends_in_semicolon;
+pub use spelling::{ArgumentNames, SourceSpelling};
 
 /// Storage layout for a sparse tensor.
 ///

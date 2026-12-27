@@ -17,7 +17,7 @@ use crate::eval::closures::node_children_ref;
 use crate::parser::forms::Forms;
 use crate::type_checker::nerve_walk::for_each_child;
 
-mod brace_end;
+pub(crate) mod brace_end;
 pub(crate) mod const_runs;
 mod decls;
 pub(crate) mod named;
@@ -33,6 +33,9 @@ struct Cx<'a, 'm> {
     src: &'a str,
     names: Names<'m>,
     items: &'m [Node],
+    /// The calls that are written with a module.
+    qualified: &'m [(Span, String)],
+    argument_names: &'m crate::ast::ArgumentNames,
     /// The function or the closure around, for the names that it binds.
     around: Option<&'m Node>,
     in_closure: bool,
@@ -176,6 +179,8 @@ pub(super) fn refusals(
             false => Names::default(),
         },
         items: &module.items,
+        qualified: &module.spelling.call_qualifiers,
+        argument_names: &module.spelling.argument_names,
         around: None,
         in_closure: false,
         unread: BTreeSet::new(),

@@ -16,7 +16,6 @@
 
 use super::super::canonical;
 use super::Stores;
-use super::steps::At;
 use super::types::{Ty, above_i64, const_value, integer, is_float};
 use crate::ast::{BinOp, BitOp, Literal, MatchArm, Node, Span, TypeAnn};
 use crate::eval::int_types::owners_types;
@@ -48,7 +47,7 @@ fn wide_number(text: &str) -> Option<u64> {
 }
 
 /// The base of a number that is written in another one than ten.
-fn radix(text: &str) -> Option<u32> {
+pub(super) fn radix(text: &str) -> Option<u32> {
     match text.get(..2)? {
         "0x" | "0X" => Some(16),
         "0o" | "0O" => Some(8),
@@ -187,7 +186,7 @@ impl Stores<'_> {
     /// `value` goes where no type is written: it is computed and kept as an `i64`. A name takes a
     /// literal that stands alone as a `u64`, so `direct` admits it.
     pub(super) fn wide_untyped(&mut self, value: &Node, found: &Ty, place: &str, direct: bool) {
-        if *found == Ty::Int && self.steps(value, &TypeAnn::ScalarI64, At::Open) {
+        if *found == Ty::Int && self.steps(value, &TypeAnn::ScalarI64) {
             return;
         }
         let of_name = || match value {
@@ -237,8 +236,7 @@ impl Stores<'_> {
                     if matches!(op, BinOp::Eq | BinOp::Ne)
                         && integer(ty).is_some_and(|of| of.bits < 64) => {}
                 Ty::Is(ty) | Ty::Free(ty)
-                    if !matches!(op, BinOp::Eq | BinOp::Ne)
-                        && self.steps(value, ty, At::Beside) => {}
+                    if !matches!(op, BinOp::Eq | BinOp::Ne) && self.steps(value, ty) => {}
                 Ty::Is(_) | Ty::Free(_) if !ordered && self.mask(value, 0) => {}
                 Ty::Is(ty) | Ty::Free(ty) if matches!(op, BinOp::Ne | BinOp::Sub) => {
                     self.wide_kept(value, own, ty);
@@ -262,7 +260,7 @@ impl Stores<'_> {
             self.literal_beside(how, [(left, &a), (right, &b)]);
             for (value, own, other) in [(left, &a, &b), (right, &b, &a)] {
                 if let Ty::Is(ty) | Ty::Free(ty) = other {
-                    if !self.steps(value, ty, At::Beside) && !self.mask(value, 0) {
+                    if !self.steps(value, ty) && !self.mask(value, 0) {
                         self.wide_kept(value, own, ty);
                     }
                 }

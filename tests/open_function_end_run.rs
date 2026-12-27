@@ -2,10 +2,11 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A function with a result type gives a value at each end, or it is refused (E2001) by `mindc
-//! check`, both builds and `mindc test`. The text alone decides: `return`, an endless loop and a
-//! call that never comes back end a way, and an `if` without `else`, a `while` and a `for` do not.
-//! A function without a result type may give a value on one way: the read of it is warned.
+//! A function with a result type that can come to its end without a value is built, with the warning
+//! `no_value` at its closing brace, or at a `return;`, on `mindc check` and the builds, and a later
+//! release refuses it. Such an end gives 0; behind a `;` the value of the last expression stays.
+//! Where no line of the function gives a value and a call reads its result, the program is refused
+//! (E2001), also on `mindc test`. A function without a result type may give a value on one way.
 //!
 //! Gate: `cargo test --no-default-features --features
 //!        "mlir-build std-surface cross-module-imports" --test open_function_end_run`
@@ -103,6 +104,8 @@ fn warned(stem: &str, src: &str, value: i32, needle: &str) {
         said.contains("no_value") && said.contains(needle),
         "{stem}: check does not warn\n{said}"
     );
+    let later = said.contains("from 0.11 on this is refused");
+    assert!(later || needle != END, "{stem}: no word about 0.11\n{said}");
     let (built, said, _) = mlir(&format!("{stem}-w"), src);
     assert!(built && said.contains(needle), "{stem}: MLIR build\n{said}");
 }
@@ -110,12 +113,10 @@ fn warned(stem: &str, src: &str, value: i32, needle: &str) {
 const END: &str = "can come to its end without a value";
 
 #[test]
-fn a_function_that_can_come_to_its_end_without_a_value_is_refused() {
+fn a_function_that_can_come_to_its_end_without_a_value_is_warned() {
     let grade = "fn grade(p: i64) -> i64 {\n    if p >= 90 { return 1; }\n    if p >= 50 { return 2; }\n}\n";
     let src = format!("{grade}fn main() -> i64 {{ return grade(12) + 3; }}\n");
-    refused("if_returns", &src, "E2001", END);
-    let twin = src.replace("return 2; }", "return 2; } return 0;");
-    right("if_returns_twin", &twin, 3);
+    warned("if_returns", &src, 3, END);
     let (_, said) = check(T, "position", &src);
     assert!(
         said.contains(":4:1:"),
@@ -156,70 +157,70 @@ fn a_function_that_can_come_to_its_end_without_a_value_is_refused() {
     ];
     for (stem, f) in cases {
         let src = format!("{f}\nfn main() -> i64 {{ f(5); return 0; }}\n");
-        refused(stem, &src, "E2001", END);
+        warned(stem, &src, 0, END);
+        // Where no way gives a value, the read of the result is the fault.
+        if !matches!(stem, "one_guard" | "guards_beside_a_let") {
+            let src = format!("{f}\nfn main() -> i64 {{ return f(5); }}\n");
+            refused(
+                &format!("{stem}-read"),
+                &src,
+                "E2001",
+                "no value is read here",
+            );
+        }
     }
 }
 
-/// The text decides, and not the runs: an end that no run takes and one whose value nothing reads
-/// are refused too. The twin ends in a value, or declares no result.
+/// Catches: a right program refused for an end that no run of it takes, and a setter whose
+/// result nothing reads.
 #[test]
-fn an_open_end_that_no_run_takes_is_refused() {
+fn a_right_program_with_an_open_end_is_built_and_warned() {
     let cases = [
         (
             "ladder",
             "fn g(s: i64) -> i64 { if s >= 90 { return 4; } if s >= 0 { return 3; } }\n\
              fn main() -> i64 { return g(95) + g(10); }",
             7,
-            ("return 3; } }", "return 3; } return 0; }"),
         ),
         (
             "recursion",
             "fn g(n: i64) -> i64 { if n >= 2 { return n * g(n - 1); } if n >= 0 { return 1; } }\n\
              fn main() -> i64 { return g(4); }",
             24,
-            ("return 1; } }", "return 1; } return 0; }"),
         ),
         (
             "let_beside_the_guard",
             "fn g(n: i64) -> i64 { let k = n; if n > 0 { return k; } }\n\
              fn main() -> i64 { return g(5); }",
             5,
-            ("return k; } }", "return k; } return 0; }"),
         ),
         (
             "setter",
             "struct P { x: i64 }\nfn set(p: P, k: i64) -> i64 { p.x = k; }\n\
              fn main() -> i64 { let p = P { x: 1 }; set(p, 7); return p.x; }",
             7,
-            ("k: i64) -> i64", "k: i64)"),
         ),
         (
             "unused_let_of_the_result",
             "fn g(k: i64) -> i64 { let n = k + 1; }\n\
              fn main() -> i64 { let r = g(1); return 4; }\nfn id(r: i64) -> i64 { return r; }",
             4,
-            ("let n = k + 1; }", "let n = k + 1; n }"),
         ),
         (
             "push_then_let",
             "fn g(v: array<i64>) -> i64 { v.push(1); let n = v.length; }\n\
              fn main() -> i64 { let v: array<i64> = []; g(v); return v.length; }",
             1,
-            ("let n = v.length; }", "let n = v.length; n }"),
         ),
         (
             "loop_of_pushes",
             "fn g(v: array<i64>, n: i64) -> i64 { for i in 0..n { v.push(i); } }\n\
              fn main() -> i64 { let v: array<i64> = []; g(v, 3); return v.length; }",
             3,
-            ("n: i64) -> i64", "n: i64)"),
         ),
     ];
-    for (stem, src, value, (open, closed)) in cases {
-        refused(stem, src, "E2001", END);
-        let twin = src.replace(open, closed);
-        assert_ne!(twin, src, "{stem}: the twin");
-        right(&format!("{stem}-twin"), &twin, value);
+    for (stem, src, value) in cases {
+        warned(stem, src, value, END);
     }
 }
 
@@ -254,6 +255,7 @@ fn a_function_without_a_result_type_may_give_a_value_on_one_way() {
 
 #[test]
 fn a_read_of_a_result_that_no_way_gives_is_refused() {
+    const READ: &str = "no value is read here";
     let set = "struct P { x: i64 }\nfn set(p: P, k: i64) -> i64 { p.x = k; }\n";
     let sum = "fn f(k: i64) -> i64 { let n = k + 1; }\n";
     let cases = [
@@ -275,14 +277,14 @@ fn a_read_of_a_result_that_no_way_gives_is_refused() {
         ),
     ];
     for (stem, src) in &cases {
-        refused(stem, &format!("{src}\n"), "E2001", END);
+        refused(stem, &format!("{src}\n"), "E2001", READ);
     }
-    // The way of `g` through the call is not the fault: `f` is.
+    // Only one way of `g` ends in the call: the read is warned.
     let one = format!(
         "{sum}fn g(k: i64) -> i64 {{ if k > 0 {{ k }} else {{ f(1) }} }}\n\
          fn main() -> i64 {{ return g(5); }}\n"
     );
-    refused("one_way_calls", &one, "E2001", END);
+    warned("one_way_calls", &one, 5, "may give no value here");
 }
 
 #[test]
@@ -328,6 +330,8 @@ fn a_function_with_a_value_at_each_end_stays_right() {
     for (stem, f, value) in cases {
         let src = format!("{f}\nfn main() -> i64 {{ return f(5); }}\n");
         right(stem, &src, value);
+        let (_, said) = check(T, &format!("{stem}-q"), &src);
+        assert!(!said.contains("no_value"), "{stem}: a warning\n{said}");
     }
     // A function that never comes back has no end.
     let spin =
@@ -336,9 +340,10 @@ fn a_function_with_a_value_at_each_end_stays_right() {
     assert_eq!(status, 0, "spin: check\n{said}");
 }
 
-/// What the statements before the last `if` do is no part of the rule. The twin has an `else`.
+/// What the statements before the last `if` do is no part of the rule: each one is warned, and each
+/// run of these gives a value. The twin has an `else` and no warning.
 #[test]
-fn a_last_guard_behind_other_statements_is_an_open_end() {
+fn a_last_guard_behind_other_statements_is_an_open_end_and_is_warned() {
     let cases = [
         (
             "let_between",
@@ -373,7 +378,7 @@ fn a_last_guard_behind_other_statements_is_an_open_end() {
     ];
     for (stem, f, value, want) in cases {
         let src = format!("{f}\nfn main() -> i64 {{ return {value}; }}\n");
-        refused(stem, &src, "E2001", END);
+        warned(stem, &src, want, END);
         // The last `if` closes with ` } }`.
         let at = src.find(" } }\n").expect("the last guard");
         let twin = format!(

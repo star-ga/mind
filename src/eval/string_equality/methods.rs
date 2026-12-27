@@ -277,7 +277,11 @@ impl Decls {
              `{value}.{method}` for the field or `{function}(..)` for the function"
         );
         let at = receiver.span();
-        let warning = refused(RefusedKind::FieldCall, at, text);
+        let warning = refused(
+            RefusedKind::Said(crate::diagnostics::NARROWING_CODE),
+            at,
+            text,
+        );
         // The key is reversed, so this warning never hides a refusal at the same place.
         let at = (at.end(), at.start());
         self.misplaced.borrow_mut().entry(at).or_insert(warning);
@@ -332,7 +336,11 @@ impl Decls {
              write `{function}(..)` for it"
         );
         let at = receiver.span();
-        let warning = refused(RefusedKind::FieldCall, at, text);
+        let warning = refused(
+            RefusedKind::Said(crate::diagnostics::NARROWING_CODE),
+            at,
+            text,
+        );
         let at = (at.end(), at.start());
         self.misplaced.borrow_mut().entry(at).or_insert(warning);
     }

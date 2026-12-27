@@ -184,8 +184,8 @@ pub(crate) enum RefusedKind {
     UnknownType,
     /// An address as a number where it does not surely leave (`certain_address`): a warning.
     AddressLeaves,
-    /// A call that reads a field, and the function that it does not call: a warning in `what`.
-    FieldCall,
+    /// A warning with this code, whose text is `what`: the program is built as without it.
+    Said(&'static str),
     /// An index that is no number; `true` as for [`Self::Place`].
     Index(bool),
     /// A tuple of the second number of elements, taken apart into the first number of names.

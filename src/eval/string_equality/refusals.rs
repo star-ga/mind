@@ -13,7 +13,7 @@ use super::{Refused, RefusedKind};
 use crate::ast::BinOp;
 
 mod later;
-pub(crate) use later::{LATER, LATER_IS_REFUSED};
+pub(crate) use later::{LATER, LATER_IS_REFUSED, refusal_message};
 #[cfg(feature = "std-surface")]
 mod float_prints;
 #[cfg(feature = "std-surface")]
@@ -80,17 +80,8 @@ impl Refused {
     pub(crate) fn warns(&self) -> bool {
         matches!(
             self.kind,
-            RefusedKind::ReadAs(_) | RefusedKind::AddressLeaves | RefusedKind::FieldCall
+            RefusedKind::ReadAs(_) | RefusedKind::AddressLeaves | RefusedKind::Said(_)
         ) || !LATER_IS_REFUSED && self.is_later()
-    }
-}
-
-/// The message for `refused`, with the release that refuses it where this one only warns.
-pub(crate) fn refusal_message(refused: &Refused) -> String {
-    let text = message(refused);
-    match refused.is_later() && refused.warns() {
-        true => text + LATER,
-        false => text,
     }
 }
 
@@ -202,7 +193,7 @@ fn message(refused: &Refused) -> String {
         RefusedKind::AddressLeaves => {
             return "an address leaves here as a number, and it differs from run to run".into();
         }
-        RefusedKind::FieldCall => return refused.what.clone(),
+        RefusedKind::Said(_) => return refused.what.clone(),
         RefusedKind::ReadAs(false) => {
             let name = &refused.what;
             return format!(
@@ -277,7 +268,8 @@ pub(crate) fn refusal_code(refused: &Refused) -> &'static str {
         RefusedKind::OpenPayload(_) => "E2003",
         RefusedKind::Place(_) | RefusedKind::Type | RefusedKind::TypeLater => "E2001",
         RefusedKind::UnknownType => "E2002",
-        RefusedKind::ReadAs(_) | RefusedKind::FieldCall => crate::diagnostics::NARROWING_CODE,
+        RefusedKind::ReadAs(_) => crate::diagnostics::NARROWING_CODE,
+        RefusedKind::Said(code) => code,
         RefusedKind::AddressLeaves => crate::diagnostics::VALUE_CHANGE_CODE,
         RefusedKind::Names(..) => "E2620",
         RefusedKind::CastFrom | RefusedKind::CastTo => "E2016",
@@ -350,7 +342,10 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
         }
         RefusedKind::UnknownType => "a name that no declaration gives a type is not an `i64`",
         RefusedKind::AddressLeaves => "write a number, as a field or an element of the value",
-        RefusedKind::FieldCall => "write the field or call the function by name",
+        RefusedKind::Said(crate::diagnostics::NARROWING_CODE) => {
+            "write the field or call the function by name"
+        }
+        RefusedKind::Said(_) => "write one type: a cast, as `x as i64`, or the number itself",
         RefusedKind::Compare(_) => {
             "compare two values of one enum, or the number of a variant: `e as i64 == 6`"
         }

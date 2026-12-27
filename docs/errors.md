@@ -74,42 +74,51 @@ both parenthesised forms, and `mindc check --fix` writes the one that keeps the 
 word takes a value. Before, the literal was a statement of its own that no program reaches, so its value was lost
 without a word. Put `;` or a new line behind the word.
 
-A function with a result type gives a value at each end, or it is `E2001` at its closing brace.
-The text alone decides: `return`, `break`, an endless loop and a call that never comes back end a
-way. An `if` without `else`, a `while`, a `for`, a store and an expression with `;` behind it give
-no value: `fn f() -> i64 { 2; }` is refused, and so is a list of guards that no run leaves. Write
-`return <value>;` at the end. `return;` in such a function is `E2001` at the `return`. A function
-without a result type may give a value on one way only: a read of it has the warning `no_value`.
+A function with a result type gives a value at each end. One that can come to its end without a value
+is built, with the warning `no_value` at its closing brace, and a later release, from 0.11 on, refuses
+it. The text alone decides: `return`, `break`, an endless loop and a call that never comes back end a
+way. An `if` without `else`, a `while`, a `for`, a store and an expression with `;` behind it give no
+value. Such an end gives 0, or an empty value; behind a `;` the function still gives the value of that
+expression. `return;` in such a function has the same warning at the `return`. A call whose value is
+read is `E2001` where no line of the function gives a value. Write `return <value>;` at the end. A
+function without a result type may give a value on one way only: a read of it has the warning
+`no_value`.
 
 The branches of an `if`, the arms of a `match` and the assignments of a variable give one type.
 `E2001` refuses a float beside an integer, a text beside a number, and an `i64` beside a `u64` where
 no type is written: `let x = if c { 1.5 } else { 2 };`. Write `2.0` or a cast. A whole number that
 is assigned to a float variable becomes that float, a `bool` is 0 or 1 where a number is
-expected, and 0 beside a text is the null.
+expected, and 0 beside a text is the null. A `bool` beside an integer in a `let` without a type has
+the warning `value_change`, and from 0.11 on it is `E2001`.
 
 `E2401` refuses a `break` or a `continue` that stands in the body of no loop. The condition of a
 `while` and the range of a `for` are no part of the body: an exit there belongs to the loop around.
 
-An operator behind the closing brace of a form that begins a statement, on the same line, is
-`E2001`: `while c { } - 3`, `{ 10 } - 3`, `match n { .. } + 1`. Nothing takes the value of the form.
-Write `({ 10 }) - 3`, or begin the next statement on a new line.
+An operator behind the closing brace of a form that begins a statement, on the same line, as in
+`while c { } - 3`, `{ 10 } - 3` or `match n { .. } + 1`, is built as before with the warning
+`no_value` where the value of that line is dropped, and from 0.11 on it is refused. Where that value
+goes out, as in the last line of a block, and for `-` behind an `if` that gives a value, it is
+`E2001`. Write `({ 10 }) - 3`, or begin the next statement on a new line.
 
 A `match` without an arm is refused (`match::non_exhaustive`). A number beside the variants of an
 enum takes the variant at that place, and the arms together have to take each variant.
-A pattern has the type of the matched value (`E2001`): no `true` for an integer, no number for a
-`bool`, no variant of an enum for a text, an `Option` or a number. A plain enum is a number, as
+A pattern has the type of the matched value (`E2001`): no variant of an enum for a text or an
+`Option`, and no `true` for an integer or a float in a `match` without an arm for every other value.
+A number for a `bool`, and `true` for a number with such an arm, have the warning `value_change`, and
+from 0.11 on they are `E2001`. A plain enum is a number, as
 below, and a whole number fits a float (`2` fits 2.0). An integer that `vec_get` gives may be the
 address of a value, so it takes the pattern of an enum.
 
 The counter of `for i in a..b` is an `i64`, as each number that the program gives no type: with `b`
 of the type `i32`, `i * i` has 64 bits. A range that starts at a `u64` has a `u64` counter.
 
-A calculation of numbers alone runs in the type of its place, and no step of it leaves the range of
-that type: `(200 + 100) / 2` in a `u8`, `-1` in a `u64` and `18446744073709551615 >> 1` beside an
-`i64` are `E2408`, and so is `9223372036854775807 + 1` where no type is written. A sum, a difference
-or a product in a place with a written type (`let x: u8 = 200 + 100`) keeps the low bits with the
-warning `narrowing`; a later release refuses it. The name of a constant and a cast are no numbers
-alone, and `<<` keeps the low bits.
+A calculation of numbers alone runs in the type of its place (without a place in an `i64`) and wraps
+two's-complement: no step of it is refused. Where the mathematical result of the whole does not fit
+the place, as `255 + 1` in a `u8`, `9223372036854775807 + 1` in an `i64` or `-1` in a `u64`, it has
+the warning `value_change`, and from 0.11 on it is refused; write `-1 as u64` for all bits. A number
+above the largest `i64` under `/`, `%` or `>>` of an `i64` is `E2408`. A single number that does not
+fit its place keeps its own rule. The name of a constant and a cast are no
+numbers alone, and `<<` keeps the low bits.
 
 An operator on two arrays `[T; N]` gives for each element what it gives for two values of `T`: the
 sign and the width are those of `T`, and a division by 0 stops the program. Two arrays with elements

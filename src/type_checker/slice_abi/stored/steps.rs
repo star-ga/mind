@@ -2,19 +2,19 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A calculation of numbers alone runs in the type of its place, and no step of it leaves the range
-//! of that type: `(200 + 100) / 2` for a `u8`, `-(3)` for a `u64` and `18446744073709551615 >> 1` for an
-//! `i64` are refused at the number or the step (`E2408`). In a place of a written type a sum, a
-//! difference or a product keeps its low bits, with a warning (`literal_place`); a later release
-//! refuses it. One number that stands alone keeps the rules of its place (`wide`), and a shift to
-//! the left takes its low bits.
+//! A calculation of numbers alone runs in the type of its place and wraps there, as integers do
+//! (`docs/determinism.md`): a step of it is never refused. Where the mathematical result of the
+//! whole does not fit, `200 + 100` for a `u8`, it has a warning (a later release refuses it). Only
+//! a number above an `i64` under `/`, `%` or `>>` of an `i64` is E2408, for 0.10.8 gave a wrong
+//! value there. One number that stands alone keeps the rules of its place (`wide`).
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use super::Stores;
 use super::types::{Integer, above_i64, integer};
-use super::wide::LITERAL_RANGE_CODE;
+use super::wide::{LITERAL_RANGE_CODE, radix};
 use crate::ast::{BinOp, BitOp, Literal, Node, Span, TypeAnn};
+use crate::diagnostics::VALUE_CHANGE_CODE;
 use crate::doc::render_type;
 
 /// Why a calculation has no number: it is not made of numbers alone, or this step at the span
@@ -47,15 +47,6 @@ fn literal(node: &Node) -> Option<i128> {
     }
 }
 
-/// Is `node` one number, also with its minus? The rules of a literal judge it.
-fn is_one(node: &Node) -> bool {
-    match node {
-        Node::Paren(inner, _) => is_one(inner),
-        Node::Neg { operand, .. } => literal(operand).is_some(),
-        _ => literal(node).is_some(),
-    }
-}
-
 fn number(node: &Node, int: &Integer) -> Result<i128, Stop> {
     if let Some(n) = literal(node) {
         return held(n, node.span(), int);
@@ -82,11 +73,20 @@ fn number(node: &Node, int: &Integer) -> Result<i128, Stop> {
             right,
             span,
         } => {
-            let (a, b) = (number(left, int)?, number(right, int)?);
+            // A name or a call on either side, and this is no calculation of numbers alone: it
+            // has the type of that value, so no step of it is judged against this one. Both
+            // sides are asked first, for a number in front of a name is not alone either.
+            let (a, b) = (number(left, int), number(right, int));
+            if matches!(a, Err(None)) || matches!(b, Err(None)) {
+                return Err(None);
+            }
+            let (a, b) = (a?, b?);
             let n = match op {
                 BinOp::Add => a + b,
                 BinOp::Sub => a - b,
                 BinOp::Mul => a.checked_mul(b).ok_or(None)?,
+                // The smallest number divided by -1 wraps (docs/determinism.md).
+                BinOp::Div if int.signed && b == -1 && a == ends(int).0 => a,
                 BinOp::Div => a.checked_div(b).ok_or(None)?,
                 BinOp::Mod => a.checked_rem(b).ok_or(None)?,
                 _ => return Err(None),
@@ -100,13 +100,65 @@ fn number(node: &Node, int: &Integer) -> Result<i128, Stop> {
             ..
         } => {
             let count = literal(right).ok_or(None)?.rem_euclid(i128::from(int.bits));
-            let n = number(left, int)?;
+            // `<<` gives the same low bits for both readings of a number above an `i64`.
+            let mask = literal(left).filter(|_| *op == BitOp::Shl);
+            let n = mask.map_or_else(|| number(left, int), Ok)?;
             Ok(match op {
                 BitOp::Shr => n >> count,
                 _ => low_bits(n << count, int),
             })
         }
         _ => Err(None),
+    }
+}
+
+/// Is there a division, a remainder or a shift to the right in `node`? Only those read the bits
+/// that a narrower type cuts, so without one 0.10.8 gave the wrapped value of the type.
+fn divides(node: &Node) -> bool {
+    match node {
+        Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => divides(inner),
+        Node::Binary {
+            op, left, right, ..
+        } => matches!(op, BinOp::Div | BinOp::Mod) || divides(left) || divides(right),
+        Node::Bitwise {
+            op, left, right, ..
+        } => *op == BitOp::Shr || divides(left) || divides(right),
+        _ => false,
+    }
+}
+
+/// The mathematical value of `node`; `None` where it is not the one that wrapping steps give.
+fn math(node: &Node) -> Option<i128> {
+    match node {
+        Node::Paren(inner, _) => math(inner),
+        Node::Neg { operand, .. } => math(operand)?.checked_neg(),
+        Node::Binary {
+            op, left, right, ..
+        } => {
+            let (a, b) = (math(left)?, math(right)?);
+            match op {
+                BinOp::Add => a.checked_add(b),
+                BinOp::Sub => a.checked_sub(b),
+                BinOp::Mul => a.checked_mul(b),
+                BinOp::Div if a >= 0 && b > 0 => Some(a / b),
+                BinOp::Mod if a >= 0 && b > 0 => Some(a % b),
+                _ => None,
+            }
+        }
+        Node::Bitwise {
+            op, left, right, ..
+        } => {
+            let (a, b) = (math(left)?, math(right)?);
+            let count = u32::try_from(b).ok().filter(|count| *count < 128);
+            match op {
+                BitOp::Shl => a.checked_mul(1i128.checked_shl(count?)?),
+                BitOp::Shr => (a >= 0).then_some(a >> count?),
+                BitOp::And => Some(a & b),
+                BitOp::Or => Some(a | b),
+                BitOp::Xor => Some(a ^ b),
+            }
+        }
+        _ => literal(node),
     }
 }
 
@@ -127,41 +179,6 @@ fn reads_high(node: &Node) -> bool {
     }
 }
 
-/// Is `node` a sum, a difference or a product of numbers alone? Its low bits are the ones of the
-/// whole number, whatever step leaves the range. So are those of a quotient of two numbers that
-/// `int` holds.
-fn keeps_low_bits(node: &Node, int: &Integer) -> bool {
-    match node {
-        Node::Paren(inner, _) => keeps_low_bits(inner, int),
-        Node::Neg { operand, .. } => literal(operand).is_some(),
-        Node::Binary {
-            op: BinOp::Add | BinOp::Sub | BinOp::Mul,
-            left,
-            right,
-            ..
-        } => keeps_low_bits(left, int) && keeps_low_bits(right, int),
-        Node::Binary {
-            op: BinOp::Div,
-            left,
-            right,
-            ..
-        } => number(left, int).is_ok() && number(right, int).is_ok(),
-        _ => literal(node).is_some(),
-    }
-}
-
-/// Where a calculation of numbers alone stands.
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum At {
-    /// In a place of a written type: a sum keeps the low bits there, and `literal_place` warns.
-    Place,
-    /// Beside a value. One of 32 bits makes the calculation an `i64`, and `u + (0 - 1)` of an
-    /// unsigned value is a subtraction.
-    Beside,
-    /// Where no type is written.
-    Open,
-}
-
 fn low_bits(n: i128, int: &Integer) -> i128 {
     let (whole, (_, high)) = (1i128 << int.bits, ends(int));
     let n = n.rem_euclid(whole);
@@ -169,12 +186,43 @@ fn low_bits(n: i128, int: &Integer) -> i128 {
 }
 
 impl Stores<'_> {
+    /// Is `node` made of numbers with `+ - * & | ^ <<` alone, each decimal one a value of the type?
+    /// `Some(true)`: and one of them is written as a mask, in base 16, 8 or 2.
+    fn masked(&self, node: &Node, int: &Integer) -> Option<bool> {
+        let both = |a: &Node, b: &Node| Some(self.masked(a, int)? | self.masked(b, int)?);
+        match node {
+            Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => self.masked(inner, int),
+            Node::Lit(Literal::Int(_), span) => {
+                let text = self.src.get(span.start()..span.end()).unwrap_or_default();
+                let mask = radix(text).is_some();
+                (mask || held(literal(node)?, *span, int).is_ok()).then_some(mask)
+            }
+            Node::Binary {
+                op: BinOp::Add | BinOp::Sub | BinOp::Mul,
+                left,
+                right,
+                ..
+            } => both(left, right),
+            Node::Bitwise {
+                op: BitOp::Shl | BitOp::And | BitOp::Or | BitOp::Xor,
+                left,
+                right,
+                ..
+            } => both(left, right),
+            _ => None,
+        }
+    }
+
     /// Refuse the calculation `value` of numbers alone for the type `ty` of its place, or of the
     /// value beside it, when a step leaves the range. `false`: nothing was refused here.
-    pub(super) fn steps(&mut self, value: &Node, ty: &TypeAnn, at: At) -> bool {
-        let Some(int) = integer(ty).filter(|_| !is_one(value)) else {
+    pub(super) fn steps(&mut self, value: &Node, ty: &TypeAnn) -> bool {
+        let Some(int) = integer(ty).filter(|_| literal(value).is_none()) else {
             return false;
         };
+        // A mask is written in the bits of its place, and these operators keep the low bits.
+        if self.masked(value, &int) == Some(true) {
+            return false;
+        }
         let (span, n) = match number(value, &int) {
             Err(Some(stop)) => stop,
             Err(None) if reads_high(value) && (int.signed || int.bits < 64) => {
@@ -183,15 +231,27 @@ impl Stores<'_> {
             }
             _ => return false,
         };
-        let taken = match at {
-            At::Place => true,
-            At::Beside => n < 0 && !int.signed,
-            At::Open => false,
-        };
-        if at == At::Beside && int.bits == 32 || taken && keeps_low_bits(value, &int) {
-            return false;
-        }
         let ((low, high), ty) = (ends(&int), render_type(ty));
+        // A number above an `i64` had the wrong sign under `/`, `%` and `>>`.
+        if !(int.signed && divides(value) && reads_high(value)) {
+            let result = math(value);
+            if result.is_some_and(|result| held(result, span, &int).is_ok()) {
+                return true;
+            }
+            let written = match result.filter(|&result| !int.signed && result < 0) {
+                Some(below) => format!("`{below} as {ty}`"),
+                None => format!(
+                    "another type at a number, as in `{}u64`, and cast the result",
+                    n.unsigned_abs().min(u64::MAX.into())
+                ),
+            };
+            let message = format!(
+                "this calculation of numbers gives {n}, which is no `{ty}` ({low} to {high}): it \
+                 wraps, as before, and from 0.11 on this is refused; write {written}"
+            );
+            self.report(message, span, VALUE_CHANGE_CODE);
+            return true;
+        }
         let message = format!(
             "a calculation of numbers alone has the type of its place: {n} is no `{ty}` ({low} to \
              {high}); name another type at a number, as in `{}u64`, and cast the result",

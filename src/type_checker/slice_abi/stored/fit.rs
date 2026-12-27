@@ -8,7 +8,6 @@ use super::super::{canonical, struct_field_types};
 use super::addresses::Slip;
 use super::foreign::C_ARGUMENT;
 use super::shared::Report;
-use super::steps::At;
 use super::types::{self, Ty, fault, integer, is_list, is_raw};
 use super::{ELEMENT, Stores, Want, shared};
 use crate::ast::{Literal, MatchArm, Node, Pattern, Span, TypeAnn};
@@ -150,7 +149,7 @@ impl Stores<'_> {
         if self.other_map(node, &found, want) || self.list_fault(node, &found, want) {
             return found;
         }
-        if self.steps(node, want.ty, At::Place) {
+        if self.steps(node, want.ty) {
             return found;
         }
         self.literal_place(node, want.ty);

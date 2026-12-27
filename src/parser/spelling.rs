@@ -179,4 +179,24 @@ impl P<'_> {
             self.spelling.module_attrs.push((span, attrs));
         }
     }
+
+    /// An argument of a call. `name = value` is read as `value`, and the name is kept by the place
+    /// of the value.
+    pub(super) fn parse_call_arg(&mut self) -> Result<Node, ParseError> {
+        let saved = self.pos;
+        if self.try_ident().is_some() {
+            let name = Span::new(saved, self.pos);
+            self.skip_ws();
+            if self.at(b'=') && !(self.pos + 1 < self.b.len() && self.b[self.pos + 1] == b'=') {
+                self.pos += 1;
+                self.skip_ws();
+                let value = self.inner_expr()?;
+                let at = (value.span().start(), value.span().end());
+                self.spelling.argument_names.insert(at, name);
+                return Ok(value);
+            }
+            self.pos = saved;
+        }
+        self.inner_expr()
+    }
 }

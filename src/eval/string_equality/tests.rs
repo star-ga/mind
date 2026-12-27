@@ -273,7 +273,10 @@ fn if_values_indexed_record_fields_and_method_results_are_strings() {
         .filter(|r| !super::warns_of_a_text(r))
         .map(|r| r.kind)
         .collect();
-    assert_eq!(kinds, vec![RefusedKind::FieldCall; 2]);
+    assert_eq!(
+        kinds,
+        vec![RefusedKind::Said(crate::diagnostics::NARROWING_CODE); 2]
+    );
     let rewritten = analysis.rewritten.expect("three string comparisons");
     assert_eq!(string_eq_calls(&rewritten), 3);
 }

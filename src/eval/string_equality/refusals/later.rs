@@ -4,7 +4,7 @@
 
 //! The forms that release 0.10 builds with a warning and that release 0.11 refuses.
 
-use super::{Refused, RefusedKind};
+use super::{Refused, RefusedKind, message};
 
 /// The one switch of the forms that release 0.10 builds and release 0.11 refuses: a value whose type
 /// has another name than the declared one and that may be read rightly, a type name that nothing
@@ -18,6 +18,15 @@ impl Refused {
     /// Whether only release 0.11 refuses this.
     pub(super) fn is_later(&self) -> bool {
         matches!(self.kind, RefusedKind::TypeLater | RefusedKind::UnknownType)
+    }
+}
+
+/// The message for `refused`, with the release that refuses it where this one only warns.
+pub(crate) fn refusal_message(refused: &Refused) -> String {
+    let text = message(refused);
+    match refused.is_later() && refused.warns() {
+        true => text + LATER,
+        false => text,
     }
 }
 
