@@ -15,7 +15,7 @@ fn main() -> i64 { let x: i64 = f("abc", 1); print(x as i64); return 0; }
 === t_let | warned narrowing | expected a number, and this is a text
 fn main() -> i64 { let s: String = "ab"; let x: i64 = s; print(x as i64); return 0; }
 
-=== t_float | refused E2001 | expected a number, and this is a text
+=== t_float | refused E2001 | gets the address of a text here
 fn main() -> i64 { let s: String = "ab"; let x: f64 = s; print(x); return 0; }
 
 === ad_read_there | prints 2
@@ -86,7 +86,7 @@ fn main() -> i64 { print(f(b"ab")); return 0; }
 fn f(v: bytes) -> i64 { return -v; }
 fn main() -> i64 { print(f(b"ab")); return 0; }
 
-=== ad_bytes_narrow | refused E2016 | does not take a value of type `bytes`
+=== ad_bytes_narrow | refused E2016 | a cast of a byte string to `u8` gives its address
 fn f(v: bytes) -> i64 { return (v as u8) as i64; }
 fn main() -> i64 { print(f(b"ab")); return 0; }
 

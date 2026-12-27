@@ -214,18 +214,28 @@ fn a_chain_of_4096_alias_names_ends_at_its_target() {
     assert!(!held(b"C4095"), "the record holds the alias name");
 }
 
-/// Two functions of one name have no record, so none states a wrong type.
+/// Two functions of one name have no record: the build refuses them, whatever their types are.
 #[test]
-fn two_types_under_one_name_give_no_record() {
+fn two_types_under_one_name_are_refused() {
     let dir = common::scratch_dir("verify_scope");
-    let source = "module a { pub fn g(x: u64) -> i64 { 1 } }\n\
-                  module b { pub fn g(x: f64) -> i64 { 1 } }\n\
-                  fn main() -> i64 { 0 }\n";
-    let bytes = bytes_of(&dir, "twins", source);
-    let records = bytes.windows(4).filter(|w| w == b"fn g").count();
-    assert_eq!(records, 0, "a record under a name of two functions");
-    let module = parse_mic3(&bytes).expect("decode");
-    assert_eq!(module.signatures_without_types(), 3, "both `g` and `main`");
+    for second in ["f64", "u64"] {
+        let source = format!(
+            "module a {{ pub fn g(x: u64) -> i64 {{ 1 }} }}\n\
+             module b {{ pub fn g(x: {second}) -> i64 {{ 1 }} }}\n\
+             fn main() -> i64 {{ 0 }}\n"
+        );
+        let path = common::scratch_src_in(&dir, "twins.mind", &source);
+        let made = dir.join("twins.mic3");
+        let out = Command::new(common::mindc_bin())
+            .arg(&path)
+            .arg("--emit-mic3")
+            .arg(&made)
+            .output()
+            .expect("spawn mindc");
+        assert!(!out.status.success(), "{second}: {}", output_text(&out));
+        assert!(output_text(&out).contains("E2035"), "{second}");
+        assert!(!made.exists(), "{second}: an artifact");
+    }
 }
 
 /// In a project an imported type is written with its target or with its module.

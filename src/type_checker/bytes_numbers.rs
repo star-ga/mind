@@ -63,6 +63,19 @@ impl Walk<'_> {
                 self.visit(right, env, None);
                 None
             }
+            // Two buffers are compared by their addresses, a warning of `slice_abi::stored`.
+            #[cfg(feature = "std-surface")]
+            Node::Binary {
+                op, left, right, ..
+            } if matches!(
+                op,
+                BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge
+            ) =>
+            {
+                self.visit(left, env, None);
+                self.visit(right, env, None);
+                None
+            }
             _ => {
                 nerve_walk::for_each_child(node, &mut |child| {
                     let of = self.visit(child, env, None);

@@ -384,22 +384,22 @@ fn main() -> i64 {
 == narrow_lt an order test of a narrow parameter reads the sign bit of an address | nondeterministic
 -- main.mind
 fn neg(x: i32) -> bool { return x < 0; }
-fn main() -> i64 { let s: string = "abc"; if neg(s) { print("n"); } else { print("p"); } return 0; }
+fn main() -> i64 { let s: string = "abc"; if neg(s as i64 as i32) { print("n"); } else { print("p"); } return 0; }
 
 == narrow_le the same with at most 0 | nondeterministic
 -- main.mind
 fn low(x: i32) -> bool { return x <= 0; }
-fn main() -> i64 { let s: string = "abc"; print(low(s)); return 0; }
+fn main() -> i64 { let s: string = "abc"; print(low(s as i64 as i32)); return 0; }
 
 == narrow_gt the same with more than 0 | nondeterministic
 -- main.mind
 fn high(x: i32) -> bool { return x > 0; }
-fn main() -> i64 { let s: string = "abc"; print(high(s)); return 0; }
+fn main() -> i64 { let s: string = "abc"; print(high(s as i64 as i32)); return 0; }
 
 == narrow_ge the same with at least 0, with 0 on the left | nondeterministic
 -- main.mind
 fn high(x: i32) -> bool { return 0 <= x; }
-fn main() -> i64 { let s: string = "abc"; print(high(s)); return 0; }
+fn main() -> i64 { let s: string = "abc"; print(high(s as i64 as i32)); return 0; }
 
 == narrow_result an order test of a narrow result | nondeterministic
 -- main.mind

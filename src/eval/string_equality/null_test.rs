@@ -32,9 +32,15 @@ impl Decls {
         let fact = self.value_fact(cond, env);
         // The null reaches no value that the source shows to be built.
         let null = self.may_be_null(&fact) && !self.shown_record(cond);
-        if !self.is_truth(&fact, i64::MAX) && !null {
-            self.place(&Fact::NUMBER, &fact, cond, env);
+        if self.is_truth(&fact, i64::MAX) || null {
+            return;
         }
+        // An address is true for each value, and release 0.10 runs the program so: a warning.
+        if let Some(what) = super::addresses::held(&fact) {
+            let found = format!("a number, and this is {what}");
+            return self.report(refused(RefusedKind::ReadAs(false), cond.span(), found));
+        }
+        self.place(&Fact::NUMBER, &fact, cond, env);
     }
 
     /// May the `Option` or `Result` with `fact` be the null handle? A place that declares one and got

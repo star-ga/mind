@@ -107,7 +107,7 @@ pub(in super::super) fn is_integer(fact: &Fact) -> bool {
 /// Why a value with the second fact does not fit where the first one is declared.
 type Misfit<'a> = dyn Fn(&Fact, &Fact) -> Option<(String, bool)> + 'a;
 
-/// The first part of a tuple with `facts` that does not fit where `declared` is declared: `part`
+/// A part of a tuple with `facts` that does not fit where `declared` is declared: `part`
 /// finds a value of another type, and here is a float where an integer stands, or the reverse.
 pub(in super::super) fn in_tuple(
     declared: &[Fact],
@@ -122,8 +122,12 @@ pub(in super::super) fn in_tuple(
         let text = format!("{want} in this part, and this is {have}: write a cast, as `x as i64`");
         mixed.then_some((text, false))
     };
-    let mut pairs = declared.iter().zip(facts);
-    pairs.find_map(|(a, b)| part(a, b).or_else(|| kinds(a, b)))
+    let judge = |(a, b): &(&Fact, &Fact)| part(a, b).or_else(|| kinds(a, b));
+    // An address in an integer is a warning only, so it hides no other part.
+    let address = |(_, b): &(&Fact, &Fact)| super::super::addresses::held(b).is_some();
+    let mut others = declared.iter().zip(facts).filter(|pair| !address(pair));
+    let other = others.find_map(|pair| judge(&pair));
+    other.or_else(|| declared.iter().zip(facts).find_map(|pair| judge(&pair)))
 }
 
 fn payload_key(name: &str) -> String {

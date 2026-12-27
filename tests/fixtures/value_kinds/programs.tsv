@@ -167,8 +167,8 @@ method_result	i32_fn_mixed	runs 1000000000000	fn n() -> i32 { return 1000000; }\
 method_result	u32_fn_mixed_plus	runs 5000000000	fn n() -> u32 { return 4000000000; }\nfn main() -> i64 { let k: i64 = 1000000000; let r: i64 = n() + k; print(r); return 0; }
 method_result	i32_var_mixed	runs 1000000000000	fn f(n: i32) -> i64 { let k: i64 = 1000000; return n * k; }\nfn main() -> i64 { print(f(1000000)); return 0; }
 method_result	u8_field_mixed	runs 1001	struct P { a: i64, b: u8 }\nfn main() -> i64 { let p = P { a: 1000, b: 1 }; print(p.a + p.b); return 0; }
-method_result	u32_name_wrap	runs 2	fn g(k: u32) -> u32 { return k; }\nfn f() -> i64 { let mut a = g(1); for i in 0..2 { a = 4294967298; } return a as i64; }\nfn main() -> i64 { print(f()); return 0; }
-method_result	u8_name_wrap	runs 44	fn g(k: u8) -> u8 { return k; }\nfn f() -> i64 { let mut a = g(1); a = 300; return a as i64; }\nfn main() -> i64 { print(f()); return 0; }
+method_result	u32_name_wrap	refused E2408	fn g(k: u32) -> u32 { return k; }\nfn f() -> i64 { let mut a = g(1); for i in 0..2 { a = 4294967298; } return a as i64; }\nfn main() -> i64 { print(f()); return 0; }
+method_result	u8_name_wrap	refused E2408	fn g(k: u8) -> u8 { return k; }\nfn f() -> i64 { let mut a = g(1); a = 300; return a as i64; }\nfn main() -> i64 { print(f()); return 0; }
 method_result	trait_u8_mixed	runs 1200	struct M { x: i64 }\ntrait T { fn n(m: M) -> u8; }\nimpl T for M { fn n(m: M) -> u8 { return 200; } }\nfn main() -> i64 { let m = M { x: 1 }; let k: i64 = 1000; print(m.n() + k); return 0; }
 method_result	trait_loop	runs 3000000000000	struct M { x: i64 }\ntrait T { fn n(m: M) -> i32; }\nimpl T for M { fn n(m: M) -> i32 { return 1000000; } }\nfn main() -> i64 { let m = M { x: 1 }; let k: i64 = 1000000; let mut s: i64 = 0; for i in 0..3 { s = s + m.n() * k; } print(s); return 0; }
 method_result	trait_param_k	runs 1000000000000	struct M { x: i64 }\ntrait T { fn n(m: M) -> i32; }\nimpl T for M { fn n(m: M) -> i32 { return 1000000; } }\nfn f(k: i64) -> i64 { let m = M { x: 1 }; return m.n() * k; }\nfn main() -> i64 { print(f(1000000)); return 0; }
