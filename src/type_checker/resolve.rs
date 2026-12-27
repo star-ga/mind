@@ -354,8 +354,7 @@ impl<'a> Resolver<'a> {
     /// Pure sibling of `ident_resolvable`/`call_resolvable`/`is_fn_value_call`: no I/O and no
     /// diagnostic emission; the caller owns the `Unresolved` push.
     fn is_undeclared_assign(&self, name: &str) -> bool {
-        let bound = self.scopes.binding(name);
-        matches!(bound, None | Some(Binding::Function)) && !self.syms.name_resolvable(name)
+        !self.scopes.contains(name) && !self.syms.name_resolvable(name)
     }
 
     /// Classify a qualified `Enum::Variant` value/constructor path. Returns
@@ -410,7 +409,6 @@ impl<'a> Resolver<'a> {
     /// statements), then pop.
     fn walk_block(&mut self, stmts: &[Node]) {
         self.scopes.push();
-        self.own_functions(stmts);
         for s in stmts {
             self.walk(s);
         }
@@ -599,17 +597,7 @@ impl<'a> Resolver<'a> {
                 // runtime output with no diagnostic. Flag the undeclared target.
                 if self.is_undeclared_assign(name) || self.constant_place(name) {
                     let suggestion = suggest(name, &self.scopes, self.syms);
-                    self.out.push(Unresolved {
-                        name: name.clone(),
-                        span: *span,
-                        is_call: false,
-                        suggestion,
-                        variant_of: None,
-                        undeclared_assign: true,
-                        fn_value_call: false,
-                        non_fn_call: false,
-                        closure: false,
-                    });
+                    self.report_place(name, *span, suggestion);
                 }
             }
             Node::For {
@@ -754,6 +742,7 @@ impl<'a> Resolver<'a> {
             Node::FieldAssign {
                 receiver, value, ..
             } => {
+                self.check_change(node);
                 self.walk(receiver);
                 self.walk(value);
             }
@@ -779,6 +768,7 @@ impl<'a> Resolver<'a> {
                 value,
                 ..
             } => {
+                self.check_change(node);
                 self.walk(receiver);
                 self.walk(index);
                 self.walk(value);
@@ -831,12 +821,13 @@ impl<'a> Resolver<'a> {
 
             Node::Const { value, .. } => self.walk_closure_names(std::slice::from_ref(value)),
 
-            Node::FnDef(function, _) => self.inner_function(function),
             // ── Leaf / non-reference nodes ────────────────────────────────
             // Declarations and constructs that introduce no resolvable
             // references inside a fn body (or are handled at module level).
-            // #267: closures are desugared before the resolver runs.
+            // #267: closures are desugared before the resolver runs, and the parser takes a
+            // function out of the function around it.
             Node::Closure(..)
+            | Node::FnDef(..)
             // #268: trait/impl are desugared (impls to free fns, traits dropped)
             // before the resolver runs.
             | Node::TraitDef { .. }

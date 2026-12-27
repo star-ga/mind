@@ -19,14 +19,14 @@ pub(crate) struct After {
 }
 
 pub(crate) fn read_after(body: &[Node], name: &str) -> After {
-    let mut walk = Live {
-        name,
-        brk: false,
-        cont: false,
-        found: After::default(),
-    };
+    let mut walk = Live::of(name);
     walk.list(body, false);
     walk.found
+}
+
+/// Does `body` read the `name` that stands around it?
+pub(crate) fn reads(body: &[Node], name: &str) -> bool {
+    Live::of(name).list(body, false)
 }
 
 struct Live<'a> {
@@ -37,7 +37,16 @@ struct Live<'a> {
     found: After,
 }
 
-impl Live<'_> {
+impl<'a> Live<'a> {
+    fn of(name: &'a str) -> Self {
+        Live {
+            name,
+            brk: false,
+            cont: false,
+            found: After::default(),
+        }
+    }
+
     /// Is the name read from the start of these statements on? A `let` of the name ends the
     /// reads of the outer variable; only a jump behind it leaves with that variable.
     fn list(&mut self, stmts: &[Node], after: bool) -> bool {

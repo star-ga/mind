@@ -29,9 +29,9 @@ use super::written_numbers::note_number_given;
 use imported::Imported;
 
 mod closures;
+mod constants;
 pub(super) mod enums;
 mod imported;
-mod inner;
 mod payloads;
 pub(super) mod typed;
 
@@ -42,8 +42,8 @@ pub(super) enum Fact {
     Str(Aside<By>),
     /// A record of the named struct.
     Record(String),
-    /// A value of the named enum with a value in a variant: the address of a record to an
-    /// operator, a cast and a place, and a number to `print` and beside a number on another path.
+    /// A value of the named enum with a value in a variant: the address of a record, also
+    /// where another path gives a number.
     Boxed(String),
     /// An `array<T>`, `[T; N]`, `&[T]`, `set<T>` or tensor; the fact is what one element is, and
     /// beside it whether the declared type has no length: an operator would add two addresses.
@@ -174,7 +174,10 @@ pub(super) fn join(a: Fact, b: Fact) -> Fact {
         // A path without a value, or with a written unit, takes nothing away from the other one.
         (Fact::Tuple(p, _), v) | (v, Fact::Tuple(p, _)) if p.is_empty() => join(Fact::UNIT, v),
         (Fact::NotStr(_), one) | (one, Fact::NotStr(_)) if path && is_record(&one) => one,
-        (Fact::NotStr(_), Fact::Boxed(_)) | (Fact::Boxed(_), Fact::NotStr(_)) => Fact::NUMBER,
+        // On one path the value is the address of the record: it is no number.
+        (Fact::NotStr(_), boxed @ Fact::Boxed(_)) | (boxed @ Fact::Boxed(_), Fact::NotStr(_)) => {
+            boxed
+        }
         (a, b) if may_be_str(&a) || may_be_str(&b) => Fact::MaybeStr,
         (a, b) if holds_str(&a) || holds_str(&b) => Fact::Unknown,
         // An address that a program counts on, or its null.
@@ -308,8 +311,6 @@ pub(super) struct Decls {
     /// Local function → declared parameter types; `None` when two
     /// declarations disagree.
     pub(super) params: BTreeMap<String, Option<Vec<TypeAnn>>>,
-    /// Function in a function → the parameter types of each one of that name.
-    inner: BTreeMap<String, Vec<Vec<TypeAnn>>>,
     /// Extern function → declared parameter types ([`Self::opaque`] knows every callee whose body
     /// this module does not analyse).
     pub(super) opaque_params: BTreeMap<String, Vec<TypeAnn>>,
@@ -337,6 +338,8 @@ pub(super) struct Decls {
     /// The span of each `true` and `false` (1 and 0 in the tree), and `kinds::fixed_numbers`.
     pub(super) bools: BTreeSet<(usize, usize)>,
     pub(super) fixed: BTreeMap<usize, i64>,
+    /// The constants of the module and of its functions (see [`constants`]).
+    constants: constants::Constants,
     /// The records of the closures (see [`closures::environments`]).
     closures: BTreeSet<String>,
     /// Values at a place of another type (see [`super::borders`]), by their span.
@@ -408,7 +411,6 @@ impl Decls {
             returns: BTreeMap::new(),
             owners: BTreeMap::new(),
             params: BTreeMap::new(),
-            inner: inner::params(items),
             opaque_params: BTreeMap::new(),
             imported: Imported::of(module),
             contradicted,
@@ -420,6 +422,7 @@ impl Decls {
             qualifiers: enums::qualifiers(module),
             bools: enums::bools(module),
             fixed: super::kinds::fixed_numbers::of(module),
+            constants: constants::Constants::of(module),
             closures: closures::environments(module),
             misplaced: Default::default(),
             handed: Default::default(),
@@ -492,31 +495,6 @@ impl Decls {
         }
         decls.variant_fns = decls.sum_fns(module);
         decls
-    }
-
-    /// The facts of the module-level bindings `globals`, whose values read `known`.
-    fn const_facts(
-        &mut self,
-        globals: &[&Node],
-        known: BTreeMap<String, Option<Fact>>,
-        empty: &Env,
-    ) -> BTreeMap<String, Option<Fact>> {
-        self.consts = known;
-        let mut consts = BTreeMap::new();
-        for item in globals {
-            let (name, fact) = match item {
-                Node::Const {
-                    name, ty, value, ..
-                } => (name, self.let_fact(ty.as_ref(), value, empty)),
-                Node::Let {
-                    name, ann, value, ..
-                } => (name, self.let_fact(ann.as_ref(), value, empty)),
-                Node::ExternConst { name, ty, .. } => (name, self.typed_fact(ty)),
-                _ => continue,
-            };
-            merge(&mut consts, fn_key(name), Some(fact));
-        }
-        consts
     }
 
     pub(super) fn field_ty(&self, owner: &str, field: &str) -> Option<TypeAnn> {

@@ -10,7 +10,7 @@
 //! is a buffer stays, without its length.
 
 use super::{
-    HashMap, LetTypes, LoweringContext, NARROW_LOCALS, NarrowLocalsGuard, Of, assigned, byte_index,
+    HashMap, LetTypes, LoweringContext, Locals, Of, assigned, byte_index,
     collect_pattern_bindings, install_let_struct_binding, loop_scope, lower_entry, lower_expr,
     record_narrow_let, refusals, resolve_let_struct_binding,
 };
@@ -68,7 +68,7 @@ pub(super) fn lower_arms_in_order(
         let mut arm_env = env.clone();
         let mut arm_types = struct_env.clone();
         // A name of the pattern has no width of an older name: the type pass wrote its casts.
-        let _widths = NarrowLocalsGuard(NARROW_LOCALS.with(|n| n.borrow().clone()));
+        let _widths = Locals::of_block();
         for name in binds {
             record_narrow_let(&name, &None);
             // The type of a payload is not known here.

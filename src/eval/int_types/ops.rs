@@ -39,12 +39,10 @@ impl Typer<'_> {
             // The parts are typed already: a copy gives their types once more.
             ty = self.keyed(&mut value.clone());
         }
-        let single = self.single(value);
         if let Some(place) = self.asked.get(span).cloned() {
             ty = self.settle(value, &place).unwrap_or(ty);
         }
-        let mut open = None;
-        let written = declared.is_some();
+        let (mut open, written) = (None, declared.is_some());
         // No element type is written here: the value may give it, or a later one.
         let open_element = match &declared {
             Some(TypeAnn::Named(name)) => name == "Vec",
@@ -55,6 +53,7 @@ impl Typer<'_> {
             self.payload_declared(value, &declared, &mut ty);
             self.store(value, &ty, &declared);
             self.fill(value, &declared);
+            self.rounded(value, &ty, &declared);
             if name.starts_with(HIDDEN) && !self.same_struct(&ty, &declared) {
                 self.note_other_struct(value.span(), &ty);
                 self.decls.refuse(value.span(), WRONG_STRUCT);
@@ -82,6 +81,7 @@ impl Typer<'_> {
                 self.changed = true;
             }
         }
+        let single = self.single(value);
         if !written && self.fixed_value(value) {
             open = Some(*span);
         }

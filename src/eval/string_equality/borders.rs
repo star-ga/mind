@@ -19,6 +19,7 @@
 
 use std::collections::BTreeMap;
 
+use super::addresses::held;
 use super::facts::{CLOSURE_RECORD, Class, Decls, Env, Fact, Units, fact_class, generic};
 use super::kinds::{By, Num, has_float_arrays, two_kinds};
 use super::parts::{Why, is_compound, is_unit};
@@ -242,7 +243,11 @@ pub(super) fn address_sum(symbol: &str, left: &Fact, right: &Fact) -> Option<Num
 
 /// The first part of a value with `fact` that does not fit where `declared` is declared: an enum
 /// or a record where a number is, and a number or another enum where an enum is.
-fn misfit(declared: &Fact, fact: &Fact, constant: Option<i64>) -> Option<(String, bool)> {
+pub(super) fn misfit(
+    declared: &Fact,
+    fact: &Fact,
+    constant: Option<i64>,
+) -> Option<(String, bool)> {
     let part = |declared: &Fact, fact: &Fact| misfit(declared, fact, None);
     let (number, most) = match declared.num().most() {
         1 => match fact {
@@ -274,6 +279,9 @@ fn misfit(declared: &Fact, fact: &Fact, constant: Option<i64>) -> Option<(String
         ) => {
             let text = format!("{number}, and this is a value of {}", named(fact)?);
             Some((text, matches!(fact, Fact::Enum(..)) && most > 1))
+        }
+        (Fact::NotStr(_), fact) if !is_unit(declared) => {
+            Some((format!("{number}, and this is {}", held(fact)?), false))
         }
         (Fact::Enum(a, _), Fact::Enum(b, _)) if a == b => None,
         (Fact::Enum(..), _) => {
@@ -308,6 +316,7 @@ impl Decls {
         self.place_payload(declared, value, env);
         let built = self.wanted_variant(declared, value, env);
         let fact = built.as_ref().unwrap_or(fact);
+        self.fits_each_way(declared, fact, value, env);
         let number = self.as_number(declared, fact, value, env);
         let fact = number.as_ref().unwrap_or(fact);
         self.note_shape(declared, fact);
@@ -323,7 +332,11 @@ impl Decls {
             {
                 return;
             }
-            self.misplace(found, value.span());
+            // The way that holds it is looked for behind a fault only: each place of a file comes here.
+            if let Some(found) = found {
+                let span = self.holder(value, fact, env).span();
+                self.misplace_address(found, fact, span);
+            }
         }
     }
 
@@ -483,7 +496,7 @@ impl Decls {
         {
             return None;
         }
-        if uses_text(symbol, &facts, null) {
+        if uses_text(symbol, &facts, null) || self.text_on_a_way(symbol, operands, &facts, env) {
             return Some(refused(RefusedKind::Text(symbol), span, String::new()));
         }
         if let (true, [Some(left), Some(right)]) = (equality, operands) {
@@ -603,36 +616,6 @@ impl Decls {
         (counts && (unit || is_record(&fact)))
             .then(|| named(&fact))?
             .map(|name| refused(RefusedKind::Index(unit), index.span(), name))
-    }
-
-    /// Record a pattern of `declared` for a value with `fact`. Two enums of one name in two modules
-    /// have other tags, so an arm of the other one never matches: it is no wrong value.
-    pub(super) fn pattern_place(&self, declared: &Fact, fact: &Fact, span: Span) {
-        let found = match (declared, fact) {
-            (
-                Fact::Record(a) | Fact::Boxed(a) | Fact::Enum(Units { name: a, .. }, _),
-                Fact::Record(b) | Fact::Boxed(b) | Fact::Enum(Units { name: b, .. }, _),
-            ) if a.rsplit('.').next() == b.rsplit('.').next() => None,
-            // An arm of the enum that the value has not is not taken.
-            (Fact::Enum(..), Fact::Enums) => None,
-            // Nor is one that a number has not.
-            (Fact::Enum(..), other) if other.is_number() && plain(declared).is_some() => None,
-            (Fact::Enum(..), Fact::Str(_)) => super::patterns::value_name(fact),
-            (Fact::Record(_) | Fact::Boxed(_), other)
-                if !is_record(other) || matches!(other, Fact::Sum(..)) =>
-            {
-                super::patterns::value_name(other)
-            }
-            (
-                Fact::Record(_) | Fact::Boxed(_),
-                Fact::Record(_) | Fact::Boxed(_) | Fact::Enum(..),
-            ) if declared != fact => named(fact),
-            (Fact::Enum(a, _), Fact::Enum(b, _)) if a != b => named(fact),
-            _ => return self.misplace(misfit(declared, fact, None), span),
-        };
-        let texts = named(declared).zip(found);
-        let text = texts.map(|(a, b)| (format!("a value of {a}, and this is {b}"), false));
-        self.misplace(text, span);
     }
 }
 

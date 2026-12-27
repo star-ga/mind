@@ -113,10 +113,11 @@ impl Typer<'_> {
                 let fixed = matches!(list, Ty::Is(TypeAnn::Array { .. }));
                 let of = element(list);
                 self.expr(index);
-                self.at(value, variants::written(&of));
+                let ty = self.at(value, variants::written(&of));
                 if let Ty::Is(place) = of {
                     if fixed {
                         self.float_place(value, &place);
+                        self.rounded(value, &ty, &place);
                     }
                     self.part(value, &place);
                     self.new_list(&Ty::Is(place), value);

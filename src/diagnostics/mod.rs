@@ -191,7 +191,7 @@ impl Diagnostic {
             phase,
             code,
             severity: Severity::Error,
-            message: message.into(),
+            message: crate::parser::unit_variants::as_written(message.into()),
             span: None,
             notes: Vec::new(),
             help: None,

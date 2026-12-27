@@ -143,6 +143,31 @@ impl Resolver<'_> {
                 .is_some_and(|file| file.constant(name) || imported(name, Member::Constant))
     }
 
+    /// Refuse a store in a part of a constant: `A[0] = 9`, `A.f = 9`. Each read of a constant
+    /// makes a value, so the store changed one that nothing else reads. A method that changes one
+    /// is refused where the types are known (`eval::string_equality`).
+    pub(super) fn check_change(&mut self, node: &Node) {
+        let (place, span) = match node {
+            Node::IndexAssign { receiver, span, .. } | Node::FieldAssign { receiver, span, .. } => {
+                (receiver, *span)
+            }
+            _ => return,
+        };
+        if let Some(name) =
+            crate::parser::unit_variants::root(place).filter(|name| self.constant_place(name))
+        {
+            self.report_place(name, span, None);
+        }
+    }
+
+    /// Report the place `name` of an assignment, which is no variable.
+    pub(super) fn report_place(&mut self, name: &str, span: Span, suggestion: Option<String>) {
+        self.report(name, span, false, Fault::Nothing);
+        if let Some(last) = self.out.last_mut() {
+            (last.undeclared_assign, last.suggestion) = (true, suggestion);
+        }
+    }
+
     pub(super) fn report(&mut self, name: &str, span: Span, is_call: bool, fault: Fault) {
         self.out.push(Unresolved {
             name: name.to_string(),
@@ -208,6 +233,14 @@ impl Resolver<'_> {
     }
 }
 
+/// The message for a store in the constant `name`.
+pub(crate) fn constant_changes(name: &str) -> String {
+    format!(
+        "cannot assign to `{name}`: `{name}` {CONSTANT}; write its value in a `let mut` with \
+         another name and change that"
+    )
+}
+
 /// Say what is wrong and what to write, in the place of the general text of the name pass.
 pub(super) fn explain(mut report: Diagnostic, name: &str) -> Diagnostic {
     let Some(file) = file_names::current() else {
@@ -216,10 +249,7 @@ pub(super) fn explain(mut report: Diagnostic, name: &str) -> Diagnostic {
     if report.code == UNDECLARED_ASSIGN_CODE
         && (file.constant(name) || imported(name, Member::Constant))
     {
-        report.message = format!(
-            "cannot assign to `{name}`: `{name}` {CONSTANT}; bind `let mut` with another name \
-             and assign that"
-        );
+        report.message = constant_changes(name);
     } else if matches!(report.code, UNKNOWN_IDENT_CODE | UNKNOWN_CALL_CODE) {
         if let Some((head, _)) = name.split_once("::") {
             report.message = format!(

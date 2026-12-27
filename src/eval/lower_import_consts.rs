@@ -23,39 +23,7 @@
 //! stays unreachable for every imported constant name resolution accepted —
 //! and a constant is never silently emitted as `const 0`.
 
-use std::borrow::Cow;
-
-use super::{HashMap, ast};
-use crate::ir::ValueId;
-
-type Scope<'a> = (
-    Cow<'a, HashMap<String, ValueId>>,
-    Cow<'a, HashMap<String, String>>,
-);
-
-/// The variables under which the constant expression `value` is lowered. Its names are those of
-/// its module, not of the place that reads the constant: a parameter, a `let` or a loop variable
-/// with the name of a constant that `value` reads is no part of it.
-pub(super) fn module_scope<'a>(
-    value: &ast::Node,
-    env: &'a HashMap<String, ValueId>,
-    types: &'a HashMap<String, String>,
-) -> Scope<'a> {
-    let hidden =
-        |name: &str| env.contains_key(name) && crate::ir::module_const_value(name).is_some();
-    let reads = |node: &ast::Node| matches!(node, ast::Node::Lit(ast::Literal::Ident(name), _) if hidden(name));
-    if !crate::type_checker::nerve_walk::any(value, &reads) {
-        return (Cow::Borrowed(env), Cow::Borrowed(types));
-    }
-    let (mut env, mut types) = (env.clone(), types.clone());
-    crate::type_checker::nerve_walk::walk(value, &mut |node| {
-        if let ast::Node::Lit(ast::Literal::Ident(name), _) = node {
-            env.remove(name);
-            types.remove(name);
-        }
-    });
-    (Cow::Owned(env), Cow::Owned(types))
-}
+use super::ast;
 
 /// Inline `name`'s constant value through `lower`, or `None` when `name` is
 /// not a module/project constant. Cycles (`const A = B; const B = A`) fail

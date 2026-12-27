@@ -130,3 +130,38 @@ fn legitimate_enum_programs_still_compile() {
         "enum Mode { On, Off }\nfn use_m(m: Mode) -> i64 { 1 }\npub fn caller() -> i64 { use_m(Mode::On) }",
     );
 }
+
+/// The gate alone, for a module that no check has seen: a value that only one path, a list, a
+/// field, a payload, a tuple or a branch gives is known by its declaration.
+#[test]
+fn the_gate_knows_an_enum_value_by_its_declaration() {
+    let found = |body: &str| {
+        let src = format!(
+            "enum R {{ V(i64), N }}\nenum O {{ One(R), No }}\nstruct H {{ last: R }}\ntype Num = i64;\n{body}\n"
+        );
+        let module = libmind::parser::parse(&src).expect(body);
+        let found = libmind::eval::abi_gate::check_enum_handle_scalar_return(&module, &src, None);
+        found.iter().filter(|report| report.code == CODE).count()
+    };
+    for body in [
+        "fn f(v: array<R>, n: i64) -> i64 { match n { 0 => 0, _ => v[0], } }",
+        "fn f(h: H, n: i64) -> i64 { match n { 0 => 0, _ => h.last, } }",
+        "fn f(r: R, n: i64) -> u64 { match n { 0 => 0, _ => r, } }",
+        "fn f(r: R, n: i64) -> Num { match n { 0 => 0, _ => r, } }",
+        "fn f(o: O) -> i64 { match o { O::One(r) => r, O::No => 0, } }",
+        "fn f(o: Option<R>) -> i64 { return match o { Some(r) => r, None => 0, }; }",
+        "fn f(n: i64) -> i64 { let (a, b) = (R::V(n), 2); return match b { 0 => 0, _ => a, }; }",
+        "fn f(n: i64) -> i64 { let mut q: i64 = 0; if n > 0 { q = R::V(n); } return q; }",
+        "fn f(v: array<R>) -> i64 { for r in v { return r; } return 0; }",
+    ] {
+        assert_eq!(found(body), 1, "{body}");
+    }
+    for body in [
+        "fn f(v: array<R>) -> i64 { match v[0] { R::V(x) => x, R::N => 0, } }",
+        "fn f(o: O) -> i64 { match o { O::One(r) => 1, O::No => 0, } }",
+        "fn f(n: i64) -> R { let q = R::V(n); return q; }",
+        "fn f(n: i64) -> i64 { let mut q: i64 = 0; if n > 0 { let q = R::V(n); } return q; }",
+    ] {
+        assert_eq!(found(body), 0, "{body}");
+    }
+}

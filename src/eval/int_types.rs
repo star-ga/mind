@@ -225,9 +225,7 @@ impl<'d> Typer<'d> {
                 });
             }
             let ty = self.stmts(&mut body, Read::Caller, result.as_ref());
-            if let Some(last) = body.last_mut() {
-                self.store_result(last, &ty);
-            }
+            self.last_value(&mut body, &ty);
             self.close(mark);
             let again = std::mem::take(&mut self.again) || !self.variants.settled(known);
             self.found.retain(|of| !self.mixed.marks.signed(of));

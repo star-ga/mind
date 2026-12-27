@@ -5269,15 +5269,7 @@ fn diag_from_span(
     code: &'static str,
 ) -> Pretty {
     let span = Span::from_offsets(src, span.start(), span.end(), file);
-    Pretty {
-        phase: "type-check",
-        code,
-        severity: Severity::Error,
-        message: msg,
-        span: Some(span),
-        notes: Vec::new(),
-        help: None,
-    }
+    Pretty::error("type-check", code, msg).with_span(span)
 }
 
 fn diag_from_type_err(src: &str, file: Option<&str>, err: TypeErrSpan) -> Pretty {

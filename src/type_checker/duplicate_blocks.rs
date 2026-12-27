@@ -8,7 +8,7 @@
 //! of a name is the one that each block reads. So a block whose own declaration would give another
 //! value is refused. Two declarations in one list are refused by the parser (`E2720`).
 
-use super::{any, diag_from_span, owner_is};
+use super::{any, diag_from_span, owner_is, readers};
 use crate::ast::{EnumVariant, Node, Pattern, Span, TypeAnn};
 use crate::diagnostics::Diagnostic;
 use crate::eval::type_names::each_type;
@@ -29,15 +29,16 @@ pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, errs: &mut Ve
         else {
             continue;
         };
+        let users = || readers(items, scope, name);
         let what = match (node, last.0) {
             (Node::FnDef(..), Node::FnDef(..)) => "function",
             (Node::TypeAlias { target: a, .. }, Node::TypeAlias { target: b, .. })
-                if a != b && writes(scope, name) =>
+                if a != b && writes(users(), name) =>
             {
                 "type alias"
             }
             (Node::EnumDef { variants: a, .. }, Node::EnumDef { variants: b, .. })
-                if other_value(a, b, scope, name) =>
+                if other_value(a, b, &users(), name) =>
             {
                 "enum"
             }
@@ -71,8 +72,8 @@ fn collect<'a>(items: &'a [Node], all: &mut Vec<Declared<'a>>) {
     }
 }
 
-/// Does a declaration of `scope` write `name` as a type?
-fn writes(scope: &[Node], name: &str) -> bool {
+/// Does one of these declarations write `name` as a type?
+fn writes(users: Vec<&Node>, name: &str) -> bool {
     let found = std::cell::Cell::new(false);
     let note = |ty: &TypeAnn| {
         crate::eval::type_aliases::each_name(ty.clone(), &|written| {
@@ -80,16 +81,14 @@ fn writes(scope: &[Node], name: &str) -> bool {
             None
         })
     };
-    let own = scope
-        .iter()
-        .filter(|item| !matches!(item, Node::Block { .. }));
-    own.for_each(|item| each_type(&mut item.clone(), &note));
+    let users = users.into_iter();
+    users.for_each(|item| each_type(&mut item.clone(), &note));
     found.get()
 }
 
-/// Would the enum with the variants `last` give the block `scope` another value than `own`? The
+/// Would the enum with the variants `last` give `users` another value than `own`? The
 /// parts of a variant differ in a type, or in their order where the block gives them by place.
-fn other_value(own: &[EnumVariant], last: &[EnumVariant], scope: &[Node], name: &str) -> bool {
+fn other_value(own: &[EnumVariant], last: &[EnumVariant], users: &[&Node], name: &str) -> bool {
     let of = |variant: &EnumVariant| last.iter().find(|v| v.name == variant.name);
     let parts = |variant: &EnumVariant| {
         let types = variant.field_names.iter().zip(&variant.payload);
@@ -107,8 +106,8 @@ fn other_value(own: &[EnumVariant], last: &[EnumVariant], scope: &[Node], name: 
     let other_order = own
         .iter()
         .any(|v| of(v).is_none_or(|b| v.field_names != b.field_names));
-    (other_types && any(scope, &|node| names_variant(node, name, true)))
-        || (other_order && any(scope, &|node| names_variant(node, name, false)))
+    let names = |fields| any(users.to_vec(), &|node| names_variant(node, name, fields));
+    (other_types && names(true)) || (other_order && names(false))
 }
 
 /// Does `node` make or test a variant of the enum `name`? With `fields` also by the names of its

@@ -370,8 +370,8 @@ pub(crate) fn narrow_opt(
 // the evaluator needs the same map or it goes wide again one statement after
 // the declaration. The scoping rules below are the ones `lower.rs` already
 // uses: a fn body starts from an EMPTY map seeded with its own narrow params
-// (`enter_narrow_scope`), and a block snapshots/restores
-// (`NarrowLocalsGuard`).
+// (`FunctionScope`), and a block snapshots/restores
+// (`Locals::of_block`).
 //
 // Only genuinely-narrowing declarations are recorded, so the map is EMPTY for
 // the overwhelming majority of modules and every scope operation below is an

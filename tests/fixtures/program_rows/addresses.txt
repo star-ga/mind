@@ -1,0 +1,97 @@
+# A text, a list, a map, a set and a buffer run as an address. It goes into a number by a cast that
+# says so, and nowhere else.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: the numbers that the
+# program writes. `refused`: the code, and a part of the message that `mindc check` gives.
+
+=== t_match | refused E2001 | expected a number, and this is a text
+fn f(s: String, n: i64) -> i64 { match n { 0 => 0, _ => s, } }
+fn main() -> i64 { let x: i64 = f("abc", 1); print(x as i64); return 0; }
+
+=== t_plus | refused E2005 | takes numbers and not a text
+fn f(s: String, n: i64) -> i64 { return 1 + (if n > 0 { s } else { 0 }); }
+fn main() -> i64 { let x: i64 = f("abc", 1); print(x as i64); return 0; }
+
+=== t_let | refused E2001 | expected a number, and this is a text
+fn main() -> i64 { let s: String = "ab"; let x: i64 = s; print(x as i64); return 0; }
+
+=== ad_result | refused E2001 | expected a number, and this is an array
+fn f(v: array<i64>) -> i64 { return v; }
+fn main() -> i64 { print(f([7])); return 0; }
+
+=== ad_tail | refused E2001 | expected a number, and this is a map
+fn f(v: map<i64, i64>) -> i64 { v }
+fn main() -> i64 { let m: map<i64, i64> = {1: 7}; print(f(m)); return 0; }
+
+=== ad_arg | refused E2001 | expected a number, and this is an array
+fn g(a: i64) -> i64 { return a; }
+fn main() -> i64 { let s: set<i64> = {7}; print(g(s)); return 0; }
+
+=== ad_let | refused E2001 | expected a number, and this is an array
+fn main() -> i64 { let v: array<i64> = [7]; let q: i64 = v; print(q + 0); return 0; }
+
+=== ad_assign | refused E2001 | expected a number, and this is a map
+fn main() -> i64 { let v: map<i64, i64> = {1: 7}; let mut q: i64 = 0; q = v; print(q + 0); return 0; }
+
+=== ad_field | refused E2001 | expected a number, and this is an array
+struct S { a: i64 }
+fn main() -> i64 { let v: array<i64> = [7]; let s: S = S { a: v }; print(s.a); return 0; }
+
+=== ad_tuple | refused E2001 | expected a number, and this is an array
+fn main() -> i64 { let v: array<i64> = [7]; let t: (i64, i64) = (v, 1); print(t.0); return 0; }
+
+=== ad_some | refused E2001 | expected a number, and this is an array
+fn main() -> i64 { let v: array<i64> = [7]; let o: Option<i64> = Some(v); print(match o { Some(z) => z, None => 0, }); return 0; }
+
+=== ad_payload | refused E2001 | expected a number, and this is a map
+enum W { C(i64), D }
+fn main() -> i64 { let v: map<i64, i64> = {1: 7}; let o: W = W::C(v); print(match o { W::C(z) => z, W::D => 0, }); return 0; }
+
+=== ad_closure | refused E2001 | expected a number, and this is an array
+fn main() -> i64 { let v: array<i64> = [7]; let k: i64 = 0; let c = |k; a: i64| -> i64 { a + k }; print(c(v)); return 0; }
+
+=== ad_range | refused E2001 | expected a number, and this is an array
+fn main() -> i64 { let v: array<i64> = [7]; let mut s: i64 = 0; for i in 0..v { s = s + 1; if s > 50 { return s; } } print(s); return 0; }
+
+=== ad_key | refused E2001 | expected a number, and this is a value of two types
+fn main() -> i64 { let v: map<i64, i64> = {1: 7}; let n: i64 = 1; let w = if n > 0 { v } else { 0 }; let mut m: map<i64, i64> = {}; m.insert(w, 3); print(m.get(7)); return 0; }
+
+=== ad_text_arg | refused E2001 | expected a number, and this is a text
+fn main() -> i64 { let l: array<i64> = [0]; print(string_push_i64("", "ab")); return 0; }
+
+=== ad_text_field | refused E2001 | expected a number, and this is a text
+struct S { a: i64 }
+fn main() -> i64 { let v: String = "ab"; let s: S = S { a: v }; print(s.a); return 0; }
+
+=== ad_bytes | refused E2001 | this is a value of type `bytes`
+fn f(v: bytes) -> i64 { return v; }
+fn main() -> i64 { print(f(b"ab")); return 0; }
+
+=== ad_bytes_fixed | refused E2001 | this is a value of type `bytes`
+fn f(v: bytes[4]) -> i64 { let q: i64 = v; return q; }
+fn main() -> i64 { let p = bytes[4].zero(); print(f(p)); return 0; }
+
+=== ad_bytes_plus | refused E2005 | does not take a value of type `bytes`
+fn f(v: bytes) -> i64 { return v + 1; }
+fn main() -> i64 { print(f(b"ab")); return 0; }
+
+=== ad_bytes_minus | refused E2005 | does not take a value of type `bytes`
+fn f(v: bytes) -> i64 { return -v; }
+fn main() -> i64 { print(f(b"ab")); return 0; }
+
+=== ad_bytes_narrow | refused E2016 | does not take a value of type `bytes`
+fn f(v: bytes) -> i64 { return (v as u8) as i64; }
+fn main() -> i64 { print(f(b"ab")); return 0; }
+
+=== ad_bytes_index | refused E2001 | this is a value of type `bytes`
+fn f(v: bytes) -> i64 { let l: array<i64> = [0, 1]; return l[v]; }
+fn main() -> i64 { print(f(b"ab")); return 0; }
+
+=== ad_cast | prints 1 1 1 1
+fn main() -> i64 { let s: String = "ab"; let l: array<i64> = [7]; let m: map<i64, i64> = {1: 7}; let b: bytes = b"ab"; if s as i64 > 0 { print(1); } if l as i64 > 0 { print(1); } if m as i64 > 0 { print(1); } if b as i64 > 0 { print(1); } return 0; }
+
+=== ad_reads | prints 7 7 2 1
+fn main() -> i64 { let s: String = "ab"; let l: array<i64> = [7]; let m: map<i64, i64> = {1: 7}; print(l[0]); print(m.get(1)); print(string_len(s)); let n: i64 = 1; print(match n { 0 => 0, _ => l.length, }); return 0; }
+
+=== ad_null | prints 0
+fn f(v: bytes) -> i64 { if v == 0 { return 1; } return 0; }
+fn main() -> i64 { print(f(b"ab")); return 0; }

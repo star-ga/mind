@@ -23,7 +23,7 @@
 //!   produces a `TypeAnn` passing `is_named_narrow_sig_ty` (a `Named` 8/16-bit
 //!   integer). Its leaf sources are, exhaustively:
 //!   1. `NARROW_LOCALS` entries — inserted by `record_narrow_let` /
-//!      `enter_narrow_scope` / the match-payload bind desugar, ALWAYS from a
+//!      `FunctionScope` / the match-payload bind desugar, ALWAYS from a
 //!      declared `TypeAnn` occurring in the module AST (a `let`/param/`const`
 //!      annotation, or a `Generic` argument of a declared `Option<…>`/
 //!      `Result<…>`/tuple annotation).

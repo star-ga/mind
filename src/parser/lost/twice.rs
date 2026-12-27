@@ -4,7 +4,8 @@
 
 //! One name, two declarations: the tree keeps both, and each pass took the one that it met.
 //!
-//! A file, and each `module` block, has one list of names for its items of every kind. The
+//! A file, each `module` block and each block of a function has one list of names for its items of
+//! every kind. The
 //! parameters of a function, the fields of a struct and of a variant, and the functions of an
 //! `impl` have a list each. `true` and `false` are literals wherever they are read, so neither
 //! is a name.
@@ -27,11 +28,18 @@ struct Item<'a> {
 
 /// The items of a file, and those of each block in it.
 pub(super) fn check(items: &[Node], src: &str, found: &mut Vec<Refusal>) {
-    let mut names: BTreeMap<&str, Item<'_>> = BTreeMap::new();
     for node in items {
         if let Node::Block { stmts, .. } = node {
             check(stmts, src, found);
         }
+    }
+    list_of(items, src, found);
+}
+
+/// The declarations of one list: of a file, or of the statements of one block of a function.
+pub(super) fn list_of(items: &[Node], src: &str, found: &mut Vec<Refusal>) {
+    let mut names: BTreeMap<&str, Item<'_>> = BTreeMap::new();
+    for node in items {
         fields(node, found);
         for (name, kind, span) in declared(node) {
             keyword(name, span, found);

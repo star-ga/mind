@@ -7,7 +7,10 @@
 //! A float constant beside an `f32` is an `f32`, as in `let a: f32 = 0.1`, so the build no
 //! longer stops at `x * 2.0` or `x > 2.9`. The tree evaluator holds every float as an `f64`:
 //! each result of `f32` arithmetic is rounded for it. Both act only on a number that the back
-//! end holds as an `f32`: the value of an `if`, a `match` or an element can be held wider.
+//! end holds as an `f32`: the value of a `match` or an element of a list can be held wider.
+//!
+//! A value that goes into an `f32` is rounded there ([`Typer::rounded`]): its type decides, and
+//! not the form of the expression.
 
 use super::ty::{Ty, above_i64, is_float};
 use super::{Engine, Typer};
@@ -71,7 +74,60 @@ impl Typer<'_> {
             Node::Binary { left, right, .. } => self.single(left) || self.single(right),
             Node::Lit(Literal::Float(_), _) => true,
             Node::As { .. } | Node::Call { .. } | Node::FieldAccess { .. } => true,
+            Node::If {
+                then_branch,
+                else_branch: Some(branch),
+                ..
+            } => [then_branch, branch].iter().all(|b| self.single_block(b)),
+            Node::Block { stmts, .. } => self.single_block(stmts),
+            // A part of a fixed array has the type of the array.
+            Node::IndexAccess { receiver, .. } => match &**receiver {
+                Node::Lit(Literal::Ident(name), _) => self
+                    .bound(name)
+                    .is_some_and(|b| matches!(b.ty, Ty::Is(TypeAnn::Array { .. }))),
+                _ => false,
+            },
             _ => false,
+        }
+    }
+
+    /// [`Self::single`] for the value of a block; one with names of its own is not known here.
+    fn single_block(&self, stmts: &[Node]) -> bool {
+        matches!(stmts, [value] if self.single(value))
+    }
+
+    /// `value`, of the type `ty`, goes into a place of the type `place`: into an `f32` it goes as
+    /// the nearest `f32`. A value of a type that is not known here stays: the build rounds a
+    /// number of 64 bits there or stops.
+    pub(super) fn rounded(&mut self, value: &mut Node, ty: &Ty, place: &TypeAnn) {
+        let wide = match ty {
+            // Its parts can be wider than the type that they give together.
+            Ty::Is(ty) if is_f32(ty) => !Self::ends(value).is_empty() && !self.single(value),
+            Ty::Is(ty) => is_float(ty),
+            _ => false,
+        };
+        if !is_f32(place) {
+            return;
+        }
+        if wide {
+            return self.cast(value, &TypeAnn::ScalarF32);
+        }
+        // One path gives an `f32` and another one a constant.
+        let ends = Self::ends(value).into_iter();
+        for end in ends.filter(|end| is_constant(end)) {
+            self.cast(end, &TypeAnn::ScalarF32);
+        }
+    }
+
+    /// The last statement of a function, whose value is the result. The back end rounds the value
+    /// of a `return` itself.
+    pub(super) fn last_value(&mut self, body: &mut [Node], ty: &Ty) {
+        let Some(last) = body.last_mut() else {
+            return;
+        };
+        self.store_result(last, ty);
+        if let (false, Some(place)) = (matches!(last, Node::Return { .. }), self.result.clone()) {
+            self.rounded(last, ty, &place);
         }
     }
 
@@ -101,11 +157,9 @@ impl Typer<'_> {
 
     /// The assignment of `value` to `name`, of the declared type `place`.
     pub(super) fn f32_taken(&mut self, name: &str, value: &mut Node, ty: &Ty, place: &TypeAnn) {
-        let single = self.single(value);
-        if !single {
+        self.rounded(value, ty, place);
+        if !self.single(value) {
             self.mark(name, |bound| bound.single = false);
-        } else if self.engine == Engine::Evaluator && is_f32(place) && !holds_f32(ty) {
-            self.cast(value, &TypeAnn::ScalarF32);
         }
     }
 }

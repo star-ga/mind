@@ -7,10 +7,11 @@
 
 use crate::ast::{Literal, MatchArm, Node, Pattern, Span};
 
-use super::borders::{named, refused};
-use super::facts::{Decls, Env, Fact, Payload, tuple_parts};
+use super::borders::{misfit, named, plain, refused};
+use super::facts::{Decls, Env, Fact, Payload, Units, tuple_parts};
 use super::kinds::{By, Num, two_kinds::note_payload};
 use super::parts::{Shape, is_unit};
+use super::slots::is_record;
 use super::{PRINT_TEXT, RefusedKind};
 
 /// Rewrite a `print` operand that the walk decided. A string goes to `PRINT_TEXT`. An `i64` goes
@@ -244,5 +245,35 @@ impl Decls {
                 }
             }
         }
+    }
+
+    /// Record a pattern of `declared` for a value with `fact`. Two enums of one name in two modules
+    /// have other tags, so an arm of the other one never matches: it is no wrong value.
+    pub(super) fn pattern_place(&self, declared: &Fact, fact: &Fact, span: Span) {
+        let found = match (declared, fact) {
+            (
+                Fact::Record(a) | Fact::Boxed(a) | Fact::Enum(Units { name: a, .. }, _),
+                Fact::Record(b) | Fact::Boxed(b) | Fact::Enum(Units { name: b, .. }, _),
+            ) if a.rsplit('.').next() == b.rsplit('.').next() => None,
+            // An arm of the enum that the value has not is not taken.
+            (Fact::Enum(..), Fact::Enums) => None,
+            // Nor is one that a number has not.
+            (Fact::Enum(..), other) if other.is_number() && plain(declared).is_some() => None,
+            (Fact::Enum(..), Fact::Str(_)) => value_name(fact),
+            (Fact::Record(_) | Fact::Boxed(_), other)
+                if !is_record(other) || matches!(other, Fact::Sum(..)) =>
+            {
+                value_name(other)
+            }
+            (
+                Fact::Record(_) | Fact::Boxed(_),
+                Fact::Record(_) | Fact::Boxed(_) | Fact::Enum(..),
+            ) if declared != fact => named(fact),
+            (Fact::Enum(a, _), Fact::Enum(b, _)) if a != b => named(fact),
+            _ => return self.misplace(misfit(declared, fact, None), span),
+        };
+        let texts = named(declared).zip(found);
+        let text = texts.map(|(a, b)| (format!("a value of {a}, and this is {b}"), false));
+        self.misplace(text, span);
     }
 }

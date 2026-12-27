@@ -1,0 +1,79 @@
+# A `type` of a block of a function holds from its place to the end of the block, and hides one
+# of the file. A function inside a function does not see it.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: the numbers that the
+# program writes. `refused`: the code, and a part of the message that `mindc check` gives.
+
+=== alias_f32 | prints 100000001490
+fn main() -> i64 { fn g(a: f64) -> f64 { type H = f32; let x: H = a; return x as f64; } print((g(0.1) * 1000000000000.0) as i64); return 0; }
+
+=== alias_u8 | prints 44
+fn main() -> i64 { type T = u8; let a: i64 = 300; print((a as T) as i64); return 0; }
+
+=== alias_block | prints 44 300
+type T = u16;
+fn main() -> i64 { let a: i64 = 300; if a > 0 { type T = u8; print((a as T) as i64); } print((a as T) as i64); return 0; }
+
+=== alias_chain | prints 44
+fn main() -> i64 { type T = u8; type U = T; let a: i64 = 300; let b: U = a as U; print(b as i64); return 0; }
+
+=== alias_two | prints 44 300
+fn f(a: i64) -> i64 { type T = u8; return (a as T) as i64; }
+fn g(a: i64) -> i64 { type T = u16; return (a as T) as i64; }
+fn main() -> i64 { print(f(300)); print(g(300)); return 0; }
+
+=== alias_hygiene | prints 300 44
+type A = u16;
+fn main() -> i64 { let a: i64 = 300; type B = A; if a > 0 { type A = u8; print((a as B) as i64); print((a as A) as i64); } return 0; }
+
+=== alias_inner_file | prints 300 44
+type T = u16;
+fn main() -> i64 { type T = u8; fn g(a: i64) -> i64 { return (a as T) as i64; } print(g(300)); let a: i64 = 300; print((a as T) as i64); return 0; }
+
+=== alias_inner_none | refused E2001 | is a `type` of the function around
+fn main() -> i64 { type T = u8; fn g(a: i64) -> i64 { return (a as T) as i64; } print(g(300)); return 0; }
+
+=== alias_inner_param | refused E2001 | is a `type` of the function around
+fn main() -> i64 { type T = u8; fn g(a: T) -> i64 { return a as i64; } print(g(44)); return 0; }
+
+=== alias_inner_own | prints 7 0
+fn main() -> i64 { type T = u8; fn g<T>(a: T) -> T { return a; } print(g(7)); let c: T = 1; print(c as i64 - 1 + 0); return 0; }
+
+=== alias_early | refused E2001 | is read above its `type` in this block
+fn main() -> i64 { let x: T = 3; type T = u8; print(x as i64); return 0; }
+
+=== alias_twice | refused E2720 | is declared two times
+fn main() -> i64 { type T = u8; type T = u16; let x: T = 3; print(x as i64); return 0; }
+
+=== alias_nested | refused E2001 | is a `type` of this block and another type inside of it
+fn main() -> i64 { type T = u8; if 1 > 0 { struct T { x: i64 } let t: T = T { x: 1 }; print(t.x); } return 0; }
+
+=== alias_list | prints 44
+fn main() -> i64 { type T = u8; let mut l: array<T> = []; let a: i64 = 300; l.push(a as T); print(l[0] as i64); return 0; }
+
+=== alias_fixed | prints 44 1
+fn main() -> i64 { type V = [u8; 2]; let a: i64 = 300; let v: V = [a as u8, 1]; print(v[0] as i64); print(v[1] as i64); return 0; }
+
+=== alias_closure | prints 45
+fn main() -> i64 { type T = u8; let k: i64 = 1; let c = |k; a: i64| -> i64 { (a as T) as i64 + k }; print(c(300)); return 0; }
+
+=== alias_closure_p | prints 45
+fn main() -> i64 { type T = u8; let k: i64 = 1; let c = |k; a: T| -> i64 { a as i64 + k }; let a: i64 = 300; print(c(a as T)); return 0; }
+
+=== alias_struct | prints 7
+struct P { x: i64 }
+fn main() -> i64 { type Q = P; let p: Q = Q { x: 7 }; print(p.x); return 0; }
+
+=== alias_const | prints 44
+fn main() -> i64 { type T = u8; const K: T = 44; print(K as i64); return 0; }
+
+=== alias_method | prints 44
+struct P { x: i64 }
+trait R { fn cut(self: P) -> i64; }
+impl R for P { fn cut(self: P) -> i64 { type T = u8; return (self.x as T) as i64; } }
+fn main() -> i64 { let p: P = P { x: 300 }; print(p.cut()); return 0; }
+
+=== alias_loop | prints 44 44
+fn main() -> i64 { for i in 0..2 { type T = u8; print(((300 + i * 256) as T) as i64); } return 0; }
+
+=== alias_match | prints 44
+fn main() -> i64 { let n: i64 = 300; let r: i64 = match n { 300 => { type T = u8; (n as T) as i64 }, _ => 0, }; print(r); return 0; }

@@ -403,11 +403,11 @@ fn the_entry_point_refuses_ambiguity_before_walking() {
     assert_eq!(err.kind, "closure.duplicate_definition");
 }
 
-/// A reachable function nested inside an UNREACHABLE parent keeps its parent in
-/// the restricted module, so the closure and the restriction agree about what a
-/// definition is.
+/// A reachable function that is written inside an UNREACHABLE one is a function of
+/// the module under a name of its own, so the closure and the restriction agree
+/// about what a definition is.
 #[test]
-fn a_reachable_nested_definition_keeps_its_enclosing_parent() {
+fn a_reachable_inner_function_does_not_need_the_one_around_it() {
     let ir = lower(
         "fn outer() -> i64 {\n    fn inner() -> i64 {\n        return 5;\n    }\n    \
          return inner();\n}\n\n\
@@ -415,11 +415,11 @@ fn a_reachable_nested_definition_keeps_its_enclosing_parent() {
     );
     let mut keep = BTreeSet::new();
     keep.insert("main".to_string());
-    keep.insert("inner".to_string());
+    keep.insert("inner$in1".to_string());
     let restricted = restrict_to_reachable(&ir, &keep);
     let kept = defined_fn_names(&restricted);
     assert!(
-        kept.contains("inner"),
-        "a kept nested definition must survive restriction, got {kept:?}"
+        kept.contains("inner$in1") && !kept.contains("outer"),
+        "a kept inner function must survive restriction, got {kept:?}"
     );
 }

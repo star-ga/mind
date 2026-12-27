@@ -46,13 +46,13 @@ pub use scalar_return::check_enum_handle_scalar_return;
 #[path = "abi_gate_tensor.rs"]
 mod tensor_admission;
 
-/// The functions and the enums of `items`, those of a `module { .. }` block too.
+/// The functions, the enums and the structs of `items`, those of a `module { .. }` block too.
 fn declarations(items: &[Node]) -> Vec<&Node> {
     let mut found = Vec::new();
     for item in items {
         match item {
             Node::Block { stmts, .. } => found.extend(declarations(stmts)),
-            Node::FnDef(..) | Node::EnumDef { .. } => found.push(item),
+            Node::FnDef(..) | Node::EnumDef { .. } | Node::StructDef { .. } => found.push(item),
             _ => {}
         }
     }

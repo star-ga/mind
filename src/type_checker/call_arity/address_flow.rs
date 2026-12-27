@@ -7,7 +7,7 @@
 //!
 //! Such a value is an address: `let n: i64 = "12"; return n % 100;` in `main` differs from run
 //! to run. The library keeps an address in an `i64` on purpose, computes with it and gives it
-//! back to a function that reads it, so neither the place nor the arithmetic is refused. The
+//! back to a function that reads it, so neither the place nor the arithmetic is refused here. The
 //! value is followed through names, arithmetic, casts, the fields of a local record, the parts
 //! of a tuple and the functions of the module, to the places where a number leaves the program
 //! (see `leaves`). It is E2001 only on the straight line of `main` (see `certain_address`) and a

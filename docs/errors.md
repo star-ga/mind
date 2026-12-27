@@ -126,18 +126,16 @@ beside this form:
 A call of a method of an `impl` with another number of arguments has the code of a function call
 (`E2005`).
 
-`E1108` ("Nesting too deep", in force in the spec catalog) refuses source that
-nests deeper than 256 levels (rule R-DEPTH). A level is one open form: the body
-block of an item, a `{ }` block, a parenthesis, a brace expression, the argument
-list of a call, an index, a prefix operator, a `&` of a type, a parenthesis type,
-a pattern parenthesis, an `else if` link. A name, a literal, a plain type name, a
-statement keyword and an item header are no level. In a function body, `return`
-with 255 nested parentheses is the deepest that parses (256 levels with the block);
-in a const initializer, a header type or a bare `mind eval` expression 256 pass.
-The token that opens level 257 gets `E1108` with `nesting is deeper than the
-parser limit of 256`: the brace of a block (a loop, a closure, a `region`, an `if`
-value and an `else if` too) or the opening token of an empty form (`()`, `[]`,
-`S {}`, `f()`). A prefix operator, a `&` or `*` of a type and an index are refused at
+`E1108` ("Nesting too deep", in force in the spec catalog) refuses source that nests deeper than 256
+levels (rule R-DEPTH). A level is one open form: the body block of an item, a `{ }` block, a
+parenthesis, a brace expression, the argument list of a call, an index, a prefix operator, a `&` of
+a type, a parenthesis type, a pattern parenthesis, an `else if` link. A name, a literal, a plain
+type name, a statement keyword and an item header are no level. In a function body, `return` with
+255 nested parentheses is the deepest that parses (256 levels with the block); in a const
+initializer, a header type or a bare `mind eval` expression 256 pass. The token that opens level 257
+gets `E1108` with `nesting is deeper than the parser limit of 256`: the brace of a block (a loop, a
+closure, a `region`, an `if` value and an `else if` too) or the opening token of an empty form
+(`()`, `[]`, `S {}`, `f()`). A prefix operator, a `&` or `*` of a type and an index are refused at
 the first token in the form. A block with no expression is a level too. The tests
 `nesting_limit_boundary_is_pinned` and `boundary_fixtures_t096_and_t097` pin it.
 
@@ -185,47 +183,53 @@ declares: with `enum S { A, B(i64, i64), }` the calls `S::B(1)`, `S::B(1, 2, 3)`
 `S::A(1)`. A `match` pattern that names another number of parts, such as `S::B(x)`, is
 `E2001`. The position is the first letter of the call or of the pattern.
 
-A pattern or a value that names no part of its enum, or two enums, is `E2008`:
-write the variant with its enum, `E::A`. A bare name in a pattern binds every
-value, so the name of a variant or of a constant there is `E2301`: write `E::A`,
-or `x if x == LIMIT`. A guard that assigns a name of its own pattern which the arm
-reads is `E2320`: bind a new `let` in the guard (a guard that only computes and assigns
-names of its pattern is not refused). An `enum` that is declared inside a function and used
-there, and a `struct` inside a function beside another type with its name, are `E2330`: declare
-the type at the top level of the module. A change of a collection used as a
-value (`let n = v.push(1);`), an insert in a variable as the last expression of a
-function with a result, and the read of a function with a number as its result that
-ends in such a change are `E2300`: write the change as a statement of its own, then
-the value.
+A pattern or a value that names no part of its enum, or two enums, is `E2008`: write the variant
+with its enum, `E::A`. A bare name in a pattern binds every value, so the name of a variant or of a
+constant there is `E2301`: write `E::A`, or `x if x == LIMIT`. A guard that assigns a name of its
+own pattern which the arm reads is `E2320`: bind a new `let` in the guard (a guard that only
+computes and assigns names of its pattern is not refused). An `enum` that is declared inside a
+function and used there, and a `struct` inside a function beside another type with its name, are
+`E2330`: declare the type at the top level of the module. A change of a collection used as a value
+(`let n = v.push(1);`), an insert in a variable as the last expression of a function with a result,
+and the read of a function with a number as its result that ends in such a change are `E2300`: write
+the change as a statement of its own, then the value.
 
 A record literal names every field of its struct one time: `P { a: 1, b: 2 }`. One that leaves
 out a field (also the last one), names a field that the struct does not have, or names a field
 twice is `E2001`. `*` does not take a `String` operand (`E2005`); `for c in s` over a `String`
 gives its bytes.
 
-Two forms stop a build, while `mindc check` accepts them: `print` of an enum value with a
-payload (`lower.print_operand`), and a function with a scalar result that returns an enum
-value, written as a constructor, a name or a call (`lower::enum_handle_in_scalar_return`).
-Both wrote the address of the value. Where `mindc check` knows that the returned value is an
-enum, it refuses the function itself with `E2001`.
+An enum value with a payload, a text, a list, a map, a set and `bytes` run as an address and are no
+number, also where only one path of an `if` or a `match` gives one: `E2001` at a place that takes a
+number (a result, an argument, a `let`, a field, an element) and `E2005` at an operator. Read a part
+(`match r { E::V(x) => x, E::Empty => 0 }`, `l[0]`, `string_len(s)`), or write a cast, `s as i64`;
+the enum has none. In a file that calls `__mind_load_*` or `__mind_store_*` itself a text, a list
+and `bytes` get a warning. The build stops at a `print` of such a value (`lower.print_operand`) and
+at an enum as a scalar result (`lower::enum_handle_in_scalar_return`).
 
-`E2035` rejects duplicate struct declarations in one source module. Inline
-`module { ... }` blocks are transparent declaration lists and share that
-namespace. Separate project files may declare structs with the same name. It
-also rejects two `const` declarations of one name with different values in that
-namespace when a block reads the value that the last declaration replaces, and
-two `enum` declarations of one name with different variants when a block casts
-a value of the one that the last declaration replaces.
+A constant does not change. `E2009` refuses a store in it, in a part of it and by a method (`A[0] =
+9`, `P.x += 9`, `L.push(9)`), and an assignment to a name that no `let` declares. Write the value in
+a `let mut` with another name and change that one.
 
-A `match` on a struct reads the fields by the names in its pattern:
-`P { y, x: w } => w * 10 + y`. The pattern names a field at most one time, with a
-new name, `_`, the pattern of the struct in the field, or a literal of its integer,
-`bool` or `String` type; a field that it does not name is not read, and a guard
-tests every other value. Every other form is refused at its arm: `..`, a field
-that is unknown or named two times, an arm of another form (`match::struct_pattern`);
-a `match` in which each arm has a guard or a literal (`match::non_exhaustive`). A
-matched value of another type is refused in the build (`E6009`) and in
-`mindc test`.
+A function inside a function sees the functions, the types and the constants of the file and the
+functions of its block, and no variable, constant or `type` of the function around (`E2001`): give
+it an argument. A `type` of a block holds from its line to the end of the block.
+
+`E2035` rejects duplicate struct declarations in one source module. Inline `module { ... }` blocks
+are transparent declaration lists and share that namespace. Separate project files may declare
+structs with the same name. It also rejects two `const` declarations of one name with different
+values in that namespace when a block reads the value that the last declaration replaces, and two
+`enum` declarations of one name with different variants when a block casts a value of the one that
+the last declaration replaces, or prints it. A block inside of a block reads the names around it, at
+every depth.
+
+A `match` on a struct reads the fields by the names in its pattern: `P { y, x: w } => w * 10 + y`.
+The pattern names a field at most one time, with a new name, `_`, the pattern of the struct in the
+field, or a literal of its integer, `bool` or `String` type; a field that it does not name is not
+read, and a guard tests every other value. Every other form is refused at its arm: `..`, a field
+that is unknown or named two times, an arm of another form (`match::struct_pattern`); a `match` in
+which each arm has a guard or a literal (`match::non_exhaustive`). A matched value of another type
+is refused in the build (`E6009`) and in `mindc test`.
 
 A `match` on numbers or `bool`s whose value is read has an arm that is sure to run:
 an open arm without a guard, or both `true` and `false`. Without one it is refused
@@ -253,30 +257,26 @@ one: `for k in m { v.push(k); }`. An empty `{}` and `map<K, V>.new()` stand for 
 empty list, and a set and a map stand for each other. An assignment to a field or an
 element is `E2034`.
 
-A value of the same width and the other sign is not refused in this release: a
-`u64` into an `i64`, an `i64` into a `u64` or a `usize`, an `i32` into a `u32`,
-and so on for 16 and 8 bits. It gets the warning `sign_change`, which names the
-cast, and the place reads its bits with its own sign. Release 0.11 refuses it,
-so write the cast: `return x as i64`. A warning does not change the exit
-status, and a place that has an error gets no warning.
+A value of the same width and the other sign is not refused in this release: a `u64` into an `i64`,
+an `i64` into a `u64` or a `usize`, an `i32` into a `u32`, and so on for 16 and 8 bits. It gets the
+warning `sign_change`, which names the cast, and the place reads its bits with its own sign. Release
+0.11 refuses it, so write the cast: `return x as i64`. A warning does not change the exit status,
+and a place that has an error gets no warning.
 
-The named parameters of an `extern "C"` function are such places, with one
-difference: a value of any other integer type that is computed while the
-program runs is not refused in this release. The function gets its low bits, and
-the warning `value_change` (or `sign_change` for the same width) names the cast.
-Release 0.11 refuses it. A constant (a literal, a constant, an immutable `let` of
-one) that the width of the parameter cannot hold is refused.
-One narrower place is also not refused in this release: an integer of a `let`
-without a written type, as in `let mut x = 0`, or of the counter of a `for` range
-with no written bound. It gets the warning `narrowing`, which names the cast, and
-a value that the place cannot hold is cut. Arithmetic on such values keeps this
-rule until an operand with a written type is as wide as the result: `x + 1` does,
-`x + n` with `n: i64` is refused. A part of a tuple, a list or a struct is
-refused as before. Release 0.11 refuses these forms too.
-A calculation on integers of less than 64 bits has the width of its operands, also
-where the result goes into 64 bits: with `a` and `b` of the type `u8`,
-`let n: i64 = a + b` holds the low 8 bits of the sum. The warning `value_change`
-names each such calculation; `(a as i64) + b` keeps the whole number.
+The named parameters of an `extern "C"` function are such places, with one difference: a value of
+any other integer type that is computed while the program runs is not refused in this release. The
+function gets its low bits, and the warning `value_change` (or `sign_change` for the same width)
+names the cast. Release 0.11 refuses it. A constant (a literal, a constant, an immutable `let` of
+one) that the width of the parameter cannot hold is refused. One narrower place is also not refused
+in this release: an integer of a `let` without a written type, as in `let mut x = 0`, or of the
+counter of a `for` range with no written bound. It gets the warning `narrowing`, which names the
+cast, and a value that the place cannot hold is cut. Arithmetic on such values keeps this rule until
+an operand with a written type is as wide as the result: `x + 1` does, `x + n` with `n: i64` is
+refused. A part of a tuple, a list or a struct is refused as before. Release 0.11 refuses these
+forms too. A calculation on integers of less than 64 bits has the width of its operands, also where
+the result goes into 64 bits: with `a` and `b` of the type `u8`, `let n: i64 = a + b` holds the low
+8 bits of the sum. The warning `value_change` names each such calculation; `(a as i64) + b` keeps
+the whole number.
 
 A text where a list or a map holds `u64`, `usize` or `isize`, or holds `i64` in
 a part or through `vec_push`, `vec_set` or `map_insert`, gets the warning
@@ -290,8 +290,8 @@ class (number or plain enum; float; text; tuple of one; tuple or record; tagged;
 list; map). There `E2001` refuses another class, such as `Some(43)` for a tuple;
 a field of another class is refused only where a next line reads it.
 
-The named parameters of an `extern "C"` function are such places. A number
-written with literals also has to fit the width of the parameter.
+The named parameters of an `extern "C"` function are such places. A number written with literals
+also has to fit the width of the parameter.
 
 The result of a call of an `extern "C"` function has its declared type, as the
 result of a function of the program has.
@@ -482,7 +482,8 @@ a name, `1 + 2` and `(5)`. `E2408` refuses a number outside of the range of `i64
 `E2720` refuses a second declaration of a name: two functions, a function and an external
 function, a struct, an enum or a constant beside a function in one list of items, two different
 aliases or enums, two parameters of one function, and two fields of one struct. The message gives
-the line of the first one. The items of a file and of each `module` block are a list of their own.
+the line of the first one. The items of a file, of each `module` block and of each block of a function
+are a list of their own.
 An alias may stand beside a struct or an enum of its name, which is then what the name means. Two
 structs and two constants are `E2035`, and so are two functions, two different aliases that a block
 writes, and two enums whose parts a block would read in another way, in two blocks of one file.
@@ -814,13 +815,11 @@ nearest even, the conversion `x as f32` emits): `let c = 1.5; let a: f32 = c` an
 `let a: f32 = 0.1` both hold the `f32` nearest the value. On the MLIR backend in 0.10.3 the rule applies
 at a `return` in a `-> f32` fn and at an argument to an `f32` parameter. It also
 applies at an `extern "C"` `f32` argument, a `let` and an assignment. A `let` or
-an assignment converts only a proven `f64` value. The compiler proves a literal,
-an `f64` parameter, the result of a MIND fn declared `-> f64`, an `as f64` cast,
-and `+ - * / %` over one of them. In a branch or a loop body, it does not prove an `f64` parameter or
-call result yet. Such a value is a build error (`mlir-opt` type mismatch), never
-a wrong value. A top-level `let` declared `f32` converts the same way. `mindc
-test` rounds at a `let`, a parameter and a return. It does not round an
-assignment yet.
+an assignment converts each value of the type `f64`, whatever expression gives it: a
+literal, a variable, an `if`, a `match`, a block, an element or a field. A store in
+an element of a `[f32; N]` converts too, and so does a constant whose type is an alias
+of `f32`. A top-level `let` declared `f32` converts the same way, and `mindc test`
+gives the same values.
 
 On every backend and in `mindc test` an `i32`/`u32` result of `+`, `-`, `*`, `/` or `<<`
 wraps at 32 bits, for a parameter and for a local variable (with `a: u32 = 0` and `b: u32 = 1`,

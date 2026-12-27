@@ -609,7 +609,7 @@ pub(crate) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
             phase: "type-check",
             code: r.code,
             severity: severity_of(r.code),
-            message: r.message,
+            message: crate::parser::unit_variants::as_written(r.message),
             span: Some(Span::from_offsets(src, start, r.span.end(), file)),
             notes: Vec::new(),
             help: Some(r.help.to_string()),

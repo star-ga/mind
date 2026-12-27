@@ -33,24 +33,12 @@ pub(super) fn has_function(node: &Node) -> bool {
 }
 
 /// The variable that a place as `a.b[i]` starts with.
-pub(super) fn root(node: &Node) -> Option<&str> {
+pub(crate) fn root(node: &Node) -> Option<&str> {
     match node {
         Node::Lit(Literal::Ident(name), _) => Some(name),
         Node::Paren(inner, _) | Node::Ref { inner, .. } => root(inner),
         Node::FieldAccess { receiver, .. } | Node::IndexAccess { receiver, .. } => root(receiver),
         _ => None,
-    }
-}
-
-/// The names of the functions of the file, outside of other functions.
-pub(super) fn functions(items: &[Node], names: &mut BTreeSet<String>) {
-    for item in items {
-        match item {
-            Node::FnDef(function, _) => _ = names.insert(function.name.clone()),
-            Node::ExternBlock { fns, .. } => names.extend(fns.iter().map(|f| f.name.clone())),
-            Node::Block { stmts, .. } => functions(stmts, names),
-            _ => {}
-        }
     }
 }
 

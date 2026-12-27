@@ -8,8 +8,8 @@
 //! was.
 
 use super::Flow;
-use super::facts::Kind;
-use super::values::{Handle, NEG, SUM, Val};
+use super::facts::{Kind, TEXT};
+use super::values::{Handle, SUM, Val};
 use crate::ast::{Node, Span};
 use crate::diagnostics::VALUE_CHANGE_CODE;
 use crate::type_checker::{SCALAR_INTO_STRUCT_CODE, TYPE_ERR_CODE};
@@ -39,11 +39,11 @@ impl<'a> Flow<'a> {
         self.found.insert(at.start(), (at, message, code));
     }
 
-    /// `val` is printed. An address as it is written is not looked at here: `print` reads it.
+    /// `val` is printed. A text as it is written is not looked at here: `print` reads it.
     pub(super) fn shown(&mut self, val: &Val<'a>) {
         let always = self.asides == 0;
         match val {
-            Val::Address(at, what @ (SUM | NEG)) => self.leaves(*at, what, true),
+            Val::Address(at, what) if *what != TEXT => self.leaves(*at, what, true),
             Val::Maybe(at) => self.leaves(*at, SUM, false),
             Val::Params(bits) if always => self.now.shown |= bits,
             Val::Made(bits, true) if always => self.now.made |= bits,
