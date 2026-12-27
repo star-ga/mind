@@ -351,20 +351,19 @@ impl Registry {
     ) {
         let imports = module_imports(module);
         let visible = self.visible_enum_keys(&imports, current_module_path().as_deref());
+        let seen = |key: &str| {
+            let owner = key.rsplit_once("::").map(|(owner, _)| owner);
+            owner.is_some_and(|owner| visible.contains(owner))
+        };
         for (key, tag) in &self.variant_tags {
-            if key
-                .rsplit_once("::")
-                .is_some_and(|(owner, _)| visible.contains(owner))
-            {
+            if seen(key) {
                 ir.enum_variant_tags.insert(key.clone(), *tag);
             }
         }
         for (key, payload) in &self.payload_types {
-            if key
-                .rsplit_once("::")
-                .is_some_and(|(owner, _)| visible.contains(owner))
-            {
-                ir.enum_payload_types.insert(key.clone(), payload.clone());
+            if seen(key) {
+                let types = crate::eval::slice_abi::lists::all(payload);
+                ir.enum_payload_types.insert(key.clone(), types);
             }
         }
         for key in &visible {
@@ -376,10 +375,7 @@ impl Registry {
             }
         }
         for (key, fields) in &self.struct_field_names {
-            if key
-                .rsplit_once("::")
-                .is_some_and(|(owner, _)| visible.contains(owner))
-            {
+            if seen(key) {
                 ir.enum_struct_field_names
                     .insert(key.clone(), fields.clone());
             }

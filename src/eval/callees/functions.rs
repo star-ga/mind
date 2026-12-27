@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use super::Callee;
+#[cfg(feature = "cross-module-imports")]
+use super::lists;
 use crate::ast::Module;
 #[cfg(feature = "cross-module-imports")]
 use crate::ast::TypeAnn;
@@ -113,7 +115,7 @@ impl Functions {
         Callee {
             owner: Some(owner.clone()),
             params: f.param_types.clone(),
-            ret: named.or_else(|| f.ret_type.clone()),
+            ret: (named.as_ref().or(f.ret_type.as_ref())).map(lists::listed),
             ..Callee::default()
         }
     }

@@ -63,6 +63,8 @@ use crate::ast::{self, Node, TypeAnn};
 enum TypeLeaf<'a> {
     Scalar(&'a str),
     TensorDtype(&'a str),
+    /// The name before the arguments of a generic type.
+    Head(&'a str),
 }
 
 type LeafPred = fn(TypeLeaf<'_>) -> bool;
@@ -77,6 +79,7 @@ fn is_narrow_name(name: &str) -> bool {
 fn is_narrow_leaf(leaf: TypeLeaf<'_>) -> bool {
     match leaf {
         TypeLeaf::Scalar(n) | TypeLeaf::TensorDtype(n) => is_narrow_name(n),
+        TypeLeaf::Head(_) => false,
     }
 }
 
@@ -86,7 +89,7 @@ fn is_narrow_leaf(leaf: TypeLeaf<'_>) -> bool {
 fn is_non_f64_float_scalar(leaf: TypeLeaf<'_>) -> bool {
     match leaf {
         TypeLeaf::Scalar(n) => matches!(n, "f32" | "F32" | "f16" | "F16" | "bf16" | "BF16"),
-        TypeLeaf::TensorDtype(_) => false,
+        TypeLeaf::TensorDtype(_) | TypeLeaf::Head(_) => false,
     }
 }
 
@@ -112,7 +115,9 @@ fn ty_mentions(pred: LeafPred, ty: &TypeAnn) -> bool {
         TypeAnn::Ref { target, .. } => ty_mentions(pred, target),
         TypeAnn::RawPtr { pointee, .. } => ty_mentions(pred, pointee),
         TypeAnn::SparseTensor { element, .. } => ty_mentions(pred, element),
-        TypeAnn::Generic { args, .. } => args.iter().any(|t| ty_mentions(pred, t)),
+        TypeAnn::Generic { name, args } => {
+            pred(TypeLeaf::Head(name)) || args.iter().any(|t| ty_mentions(pred, t))
+        }
         TypeAnn::Tuple { elements } => elements.iter().any(|t| ty_mentions(pred, t)),
         TypeAnn::FnPtr { params, ret } => {
             params.iter().any(|t| ty_mentions(pred, t))
@@ -288,6 +293,13 @@ pub(crate) fn module_mentions_non_f64_float(module: &ast::Module) -> bool {
         .items
         .iter()
         .any(|n| node_mentions(is_non_f64_float_scalar, n))
+}
+
+/// `true` when a type annotation in the module writes `Vec<T>`, at any depth.
+#[cfg(feature = "std-surface")]
+pub(crate) fn module_mentions_vec(module: &ast::Module) -> bool {
+    let is_vec: LeafPred = |leaf| matches!(leaf, TypeLeaf::Head("Vec"));
+    module.items.iter().any(|n| node_mentions(is_vec, n))
 }
 
 /// True when `ty` is a declared builtin `Option<…>`/`Result<…>` generic with

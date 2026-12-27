@@ -230,21 +230,22 @@ fn a_type_parameter_in_a_container_keeps_its_type() {
             1,
             key,
         ),
+    ]);
+    both(&[
         (
             "vector",
             "",
             "let xs: Vec<u64> = [18446744073709551610, 9]; let mut n: i64 = 0; \
              for v in xs { if v > 100 { n = n + 1; } } return n;",
             1,
-            "vec_len",
+        ),
+        (
+            "given_literal_first",
+            "fn add<T>(x: T, y: T) -> T { return x + y; }",
+            "let a: u8 = 200; return (add(100, a) / 4) as i64;",
+            11,
         ),
     ]);
-    both(&[(
-        "given_literal_first",
-        "fn add<T>(x: T, y: T) -> T { return x + y; }",
-        "let a: u8 = 200; return (add(100, a) / 4) as i64;",
-        11,
-    )]);
 }
 
 /// The count of a 32-bit shift is taken modulo 32, and an `i32` with a `u32` has 64 bits.

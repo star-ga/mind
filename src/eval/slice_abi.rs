@@ -6,6 +6,8 @@
 
 use crate::ast::TypeAnn;
 
+pub(crate) mod lists;
+
 /// `array<T>` is the public std.vec heap record. Slice parameters carry that
 /// same handle, while distinct sentinels keep borrowed capabilities visible to
 /// lowering so a slice cannot inherit ownership operations such as `push`.
@@ -24,6 +26,11 @@ pub(crate) fn unmarked(owner: &str) -> &str {
 pub(crate) fn vec_param_sentinel(ty: &TypeAnn) -> Option<&'static str> {
     match ty {
         TypeAnn::Generic { name, .. } if name == "array" => Some(ARRAY_VEC_SENTINEL),
+        // A borrow of a list is the handle too; only one with `mut` gives the right to append.
+        TypeAnn::Ref { mutable, target } => match vec_param_sentinel(target)? {
+            ARRAY_VEC_SENTINEL if !mutable => Some(SLICE_VEC_SENTINEL),
+            of => Some(of),
+        },
         TypeAnn::Slice { mutable: true, .. } => Some(MUT_SLICE_VEC_SENTINEL),
         TypeAnn::Slice { mutable: false, .. } => Some(SLICE_VEC_SENTINEL),
         _ => None,

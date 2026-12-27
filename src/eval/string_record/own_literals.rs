@@ -10,18 +10,26 @@
 //! field, an array element or a result becomes `__mind_string_record("..")`,
 //! the same call that the MLIR build puts there. An argument of a call needs
 //! none: a `string` or `String` parameter gets a record when it is bound. A
-//! module without a push is evaluated as written.
+//! module without a push is evaluated as written, with one name for a list (`lists`), as in a
+//! build.
 
 use std::collections::BTreeSet;
 
 use crate::ast::{Literal, Module, Node, TypeAnn};
 use crate::eval::closures::node_children_mut;
+use crate::eval::slice_abi::lists;
 use crate::type_checker::nerve_walk;
 
 pub(super) const RECORD_FN: &str = "__mind_string_record";
 
-/// `module` with a record behind each such literal; `None` when it has no push.
+/// `module` with `array<T>` for `Vec<T>` and a record behind each such literal; `None` when it
+/// has none of both.
 pub(super) fn own_literals(module: &Module) -> Option<Module> {
+    let listed = lists::normalize(module);
+    records(listed.as_ref().unwrap_or(module)).or(listed)
+}
+
+fn records(module: &Module) -> Option<Module> {
     if !module
         .items
         .iter()

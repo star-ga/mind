@@ -122,11 +122,11 @@ pub(crate) fn receiver_types(module: &Module, more: Option<Vec<String>>) -> Fiel
             // struct?" filter runs in the second pass below, after
             // all struct names are known, since a field's struct may
             // be declared textually later.
-            for f in fields {
-                if let Some(t) = unwrap_to_named(&f.ty) {
+            for (f, ty) in fields.iter().map(|f| (f, aliases.resolve(&f.ty))) {
+                if let Some(t) = unwrap_to_named(&ty) {
                     field_types.insert((name.clone(), f.name.clone()), t.to_string());
                 }
-                if let Some(desc) = binders::type_desc(&f.ty, &field_types) {
+                if let Some(desc) = binders::field_desc(&ty, &field_types) {
                     let key = (name.clone(), binders::field_desc_key(&f.name));
                     field_types.insert(key, desc);
                 }
@@ -154,7 +154,7 @@ pub(crate) fn receiver_types(module: &Module, more: Option<Vec<String>>) -> Fiel
         for (sname, (fnames, ftypes)) in g.structs.iter().chain(&g.qualified_structs) {
             for owner in std::iter::once(sname.as_str()).chain(sname.strip_prefix("crate.")) {
                 for (fname, fty) in fnames.iter().zip(ftypes) {
-                    if let Some(desc) = binders::type_desc(fty, &field_types) {
+                    if let Some(desc) = binders::field_desc(fty, &field_types) {
                         let key = (owner.to_string(), binders::field_desc_key(fname));
                         field_types.entry(key).or_insert(desc);
                     }

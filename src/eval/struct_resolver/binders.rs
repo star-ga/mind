@@ -62,6 +62,15 @@ pub(super) fn type_desc(ty: &TypeAnn, aliases: &FieldTypes) -> Option<String> {
     }
 }
 
+/// The description of the type of a field. A fixed array of records in a record has none: no
+/// back end places it, and the read of its element says so.
+pub(super) fn field_desc(ty: &TypeAnn, aliases: &FieldTypes) -> Option<String> {
+    match ty {
+        TypeAnn::Array { .. } => None,
+        ty => type_desc(ty, aliases),
+    }
+}
+
 /// An unknown slot stays empty; a tuple inside of a tuple is not tracked.
 fn tuple_desc(slots: impl Iterator<Item = Option<String>>) -> String {
     let slots: Vec<String> = slots
@@ -113,9 +122,9 @@ fn desc_of(
             ..
         } => {
             let owner = desc(receiver)?;
-            match owner.strip_prefix('{') {
-                Some(value) if method == "get" => return Some(value.to_string()),
-                _ => method_type(&owner, method, args, vars, returns, field_types)
+            match element_read(&owner, method, returns) {
+                Some(value) => return Some(value.to_string()),
+                None => method_type(&owner, method, args, vars, returns, field_types)
                     .and_then(|ty| type_desc(&ty, field_types)),
             }
         }
@@ -151,6 +160,29 @@ fn desc_of(
         _ => None,
     };
     found.or_else(|| known(infer_struct(expr, vars, returns, field_types).as_ref()))
+}
+
+/// The part that `method` of a list or a map with the description `owner` gives, unless an
+/// `impl` of the program has a method of that name.
+fn element_read<'d>(owner: &'d str, method: &str, returns: &Callees) -> Option<&'d str> {
+    let (kind, part) = match owner.strip_prefix('[') {
+        Some(element) => ("array", element),
+        None => ("map", owner.strip_prefix('{')?),
+    };
+    let gives = method == "get" || kind == "array" && matches!(method, "pop" | "remove");
+    (gives && returns.impl_meant(kind, method).is_none()).then_some(part)
+}
+
+/// The description of what `receiver.method(..)` reads out of a list or a map.
+pub(super) fn read_of(
+    receiver: &Node,
+    method: &str,
+    vars: &HashMap<String, String>,
+    returns: &Callees,
+    field_types: &FieldTypes,
+) -> Option<String> {
+    let owner = desc_of(receiver, vars, returns, field_types)?;
+    element_read(&owner, method, returns).map(str::to_string)
 }
 
 /// The description of the element of the collection `expr`.

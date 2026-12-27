@@ -121,7 +121,7 @@ use super::string_equality::text_key;
 #[cfg(feature = "std-surface")]
 use crate::eval::slice_abi::{
     ARRAY_VEC_SENTINEL, MUT_SLICE_VEC_SENTINEL, SLICE_VEC_SENTINEL, is_mutable_vec_handle_sentinel,
-    unmarked, vec_param_sentinel,
+    lists, unmarked, vec_param_sentinel,
 };
 
 #[cfg(feature = "std-surface")]
@@ -139,7 +139,7 @@ mod array_surface;
 #[path = "hidden_const.rs"]
 mod hidden_const;
 #[cfg(feature = "std-surface")]
-use array_surface::receiver_collection_sentinel;
+use array_surface::{array_element_track, receiver_collection_sentinel};
 #[cfg(feature = "std-surface")]
 #[path = "byte_index.rs"]
 mod byte_index;
@@ -167,7 +167,7 @@ use field_access::receiver_struct_type;
 pub(crate) mod fixed_array_struct;
 #[cfg(feature = "std-surface")]
 use fixed_array_struct::{
-    fixed_array_cell_type, fixed_array_field_unsupported, lower_fixed_array_field_index_access,
+    fixed_array_cell_supported_in, fixed_array_cell_type, lower_fixed_array_field_index_access,
     lower_fixed_array_field_index_assign, lower_struct_field_value, store_fixed_array_field,
     store_helper_for_width, struct_field_type, struct_layout,
 };
@@ -989,7 +989,7 @@ pub(crate) fn install_enum_prelude_and_globals(ir: &mut IRModule, module: &ast::
                     .or_insert_with(|| field_names.clone());
                 ir.struct_field_types
                     .entry(key.to_string())
-                    .or_insert_with(|| field_types.clone());
+                    .or_insert_with(|| lists::all(field_types));
             }
         }
     });
@@ -2422,7 +2422,7 @@ fn callee_vec_lit_param(callee: &str, idx: usize) -> bool {
         if let Some(param_types) = crate::type_checker::cm_imported_fn_param_types(callee) {
             return param_types
                 .get(idx)
-                .map(|ty| vec_param_sentinel(ty).is_some())
+                .map(|ty| vec_param_sentinel(&lists::listed(ty)).is_some())
                 .unwrap_or(false);
         }
     }
@@ -2810,13 +2810,7 @@ fn field_access_scalar_ty(
     else {
         return None;
     };
-    let sname = receiver_types
-        .get(span)
-        .cloned()
-        .or_else(|| receiver_struct_type(base, ir, struct_env))?;
-    let sname = struct_key_for(ir, &sname);
-    let idx = ir.struct_defs.get(sname)?.iter().position(|f| f == field)?;
-    ir.struct_field_types.get(sname)?.get(idx).cloned()
+    sum_types::declared_field_type(base, field, span, ir, struct_env, receiver_types).cloned()
 }
 
 /// The bit width (`8`/`16`) of a Named 8/16-bit narrow integer type, else `None`.
@@ -3319,18 +3313,8 @@ fn index_element_narrow_ty(
         }
         // Struct FIELD `b.items[i]` of declared type `array<T>` → `T` verbatim
         // from the struct field-type table.
-        ast::Node::FieldAccess {
-            receiver: base,
-            field,
-            span,
-        } => {
-            let sname = receiver_types
-                .get(span)
-                .cloned()
-                .or_else(|| receiver_struct_type(base, ir, struct_env))?;
-            let sname = struct_key_for(ir, &sname);
-            let idx = ir.struct_defs.get(sname)?.iter().position(|f| f == field)?;
-            match ir.struct_field_types.get(sname)?.get(idx)? {
+        ast::Node::FieldAccess { .. } => {
+            match field_access_scalar_ty(receiver, ir, struct_env, receiver_types)? {
                 TypeAnn::Generic { name, args } if name == "array" => args.first()?.clone(),
                 _ => return None,
             }
@@ -3389,18 +3373,6 @@ fn element_type_sentinel(ty: &TypeAnn) -> Option<String> {
         _ if is_set_surface_ty(ty) => Some(set_sentinel_for(ty).to_string()),
         _ if vec_param_sentinel(ty).is_some() => Some(vec_param_sentinel(ty)?.to_string()),
         TypeAnn::Named(n) => Some(n.clone()),
-        _ => None,
-    }
-}
-
-/// Element tracking value for an `array<T>` annotation (the `T` sentinel), or
-/// None. Stored under the `__elem__<name>` struct_env key so a for-each over an
-/// IDENT array recovers the element type the array sentinel drops.
-#[cfg(feature = "std-surface")]
-fn array_element_track(ty: &TypeAnn) -> Option<String> {
-    match ty {
-        TypeAnn::Generic { name, args } if name == "array" => element_type_sentinel(args.first()?),
-        TypeAnn::Slice { element, .. } => element_type_sentinel(element),
         _ => None,
     }
 }
@@ -8528,24 +8500,13 @@ pub(super) fn lower_expr_inner(
             // aggregates, while an unsupported struct field would otherwise
             // panic before the structured capability diagnostic is available.
             #[cfg(feature = "std-surface")]
-            if let ast::Node::FieldAccess {
-                receiver: owner,
-                field,
-                span,
-            } = receiver.as_ref()
+            if field_access_scalar_ty(receiver, ir, struct_env, receiver_types)
+                .and_then(|ty| Some(fixed_array_cell_type(&ty)?.0.clone()))
+                .is_some_and(|cell| !fixed_array_cell_supported_in(&cell, ir))
             {
-                let owner_name = receiver_types
-                    .get(span)
-                    .cloned()
-                    .or_else(|| receiver_struct_type(owner, ir, struct_env));
-                if let Some(owner_name) = owner_name {
-                    let owner_key = struct_key_for(ir, &owner_name);
-                    if fixed_array_field_unsupported(ir, owner_key, field) {
-                        let unit = ir.fresh();
-                        ir.instrs.push(Instr::ConstI64(unit, 0));
-                        return unit;
-                    }
-                }
+                let unit = ir.fresh();
+                ir.instrs.push(Instr::ConstI64(unit, 0));
+                return unit;
             }
             // `arr[i] = v` on a vec-sentinel (`array<T>`) receiver → std.vec
             // `vec_set`. A const array stays read-only (placeholder), preserving
