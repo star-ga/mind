@@ -218,14 +218,21 @@ pub fn arr_part_open(src: i64, p: i64, hi: i64) -> i64 {
 
 // p when no `;` stands in src[p..hi), or 0.
 pub fn arr_no_length(src: i64, p: i64, hi: i64) -> i64 {
-    let mut q: i64 = p;
-    while q < hi {
-        if load_byte(src, q) == 59 {
-            return 0;
-        }
-        q = q + 1;
+    if arr_byte_at(src, p, hi, 59) == hi {
+        return p;
     }
-    p
+    0
+}
+
+// The place of the first byte b in src[p..hi), or hi.
+pub fn arr_byte_at(src: i64, p: i64, hi: i64, b: i64) -> i64 {
+    if p >= hi {
+        return hi;
+    }
+    if load_byte(src, p) == b {
+        return p;
+    }
+    arr_byte_at(src, p + 1, hi, b)
 }
 
 // 1 iff the element type that starts at src[p] is `i64`.
@@ -332,58 +339,51 @@ pub fn vec_read_word(node: i64) -> i64 {
     ast_child2(node)
 }
 
-// The place behind the `,` that ends the part of a signature that starts at src[p], or 0 at the
-// `)` that ends the parameters.
-pub fn arr_next_param(src: i64, p: i64) -> i64 {
-    let mut q: i64 = p;
-    let mut open: i64 = 0;
-    while open >= 0 {
-        let c: i64 = load_byte(src, q);
-        if (c - 40) * (c - 91) * (c - 60) == 0 {
-            open = open + 1;
-        }
-        if (c - 41) * (c - 93) == 0 {
-            open = open - 1;
-        }
-        // The `>` of `->` closes nothing.
-        if c == 62 {
-            open = open - ((load_byte(src, q - 1) != 45) as i64);
-        }
-        q = q + 1;
-        if (c - 44) * (c - 44) + open * open == 0 {
-            return q;
-        }
+// 1 for a byte that opens a bracket, -1 for one that closes it. The `>` of `->` closes nothing.
+pub fn arr_bracket(src: i64, p: i64) -> i64 {
+    let c: i64 = load_byte(src, p);
+    if (c - 40) * (c - 91) * (c - 60) == 0 {
+        return 1;
+    }
+    if (c - 41) * (c - 93) == 0 {
+        return 0 - 1;
+    }
+    if c == 62 {
+        return 0 - ((load_byte(src, p - 1) != 45) as i64);
     }
     0
 }
 
+// The end of the parameter that starts at src[p], `open` brackets deep: the place of its `,`, or
+// minus the place of the `)` behind the last one.
+pub fn arr_param_end(src: i64, p: i64, open: i64) -> i64 {
+    if load_byte(src, p) == 44 {
+        if open == 0 {
+            return p;
+        }
+    }
+    let now: i64 = open + arr_bracket(src, p);
+    if now < 0 {
+        return 0 - p;
+    }
+    arr_param_end(src, p + 1, now)
+}
+
 // 1 iff parameter i of the function whose name ends at src[p] is a list.
 pub fn arr_param_is_list(src: i64, p: i64, i: i64) -> i64 {
-    let mut q: i64 = p;
-    while load_byte(src, q) != 40 {
-        q = q + 1;
+    if load_byte(src, p) != 40 {
+        return arr_param_is_list(src, p + 1, i);
     }
-    q = q + 1;
-    let mut k: i64 = 0;
-    while k < i {
-        q = arr_next_param(src, q);
-        if q == 0 {
+    arr_param_list_at(src, p + 1, i)
+}
+pub fn arr_param_list_at(src: i64, p: i64, i: i64) -> i64 {
+    let end: i64 = arr_param_end(src, p, 0);
+    if i > 0 {
+        if end < 0 {
             return 0;
         }
-        k = k + 1;
+        return arr_param_list_at(src, end + 1, i - 1);
     }
-    while load_byte(src, q) != 58 {
-        if load_byte(src, q) == 41 {
-            return 0;
-        }
-        q = q + 1;
-    }
-    let mut hi: i64 = arr_next_param(src, q + 1) - 1;
-    if hi < 0 {
-        hi = q + 1;
-        while load_byte(src, hi) != 41 {
-            hi = hi + 1;
-        }
-    }
-    (arr_list_part(src, q + 1, hi) != 0) as i64
+    let hi: i64 = end * ((end > 0) as i64 * 2 - 1);
+    (arr_list_part(src, arr_byte_at(src, p, hi, 58) + 1, hi) != 0) as i64
 }
