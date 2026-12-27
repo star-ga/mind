@@ -28,11 +28,11 @@ runs:
         diff examples/bimap_pairs/expected_stdout.txt "$W/bimap_pairs.out" || { echo "::error::bimap_pairs: stdout differs from examples/bimap_pairs/expected_stdout.txt"; exit 1; }
         pass=$((pass + 1)); echo "ok bimap_pairs"
         run_example detmath_kat
-        printf '48\n' > "$W/detmath_kat.want"
-        cmp -s "$W/detmath_kat.want" "$W/detmath_kat.out" || { echo "::error::detmath_kat: stdout is not exactly 48 (passed checks)"; exit 1; }
+        printf '84\n' > "$W/detmath_kat.want"
+        cmp -s "$W/detmath_kat.want" "$W/detmath_kat.out" || { echo "::error::detmath_kat: stdout is not exactly 84 (passed checks)"; exit 1; }
         pass=$((pass + 1)); echo "ok detmath_kat"
         [ "$pass" = 3 ] || { echo "::error::std examples: $pass programs passed, want 3"; exit 1; }
-        echo "std examples: 3 programs passed (halbach_q16 4 checks, bimap_pairs 6 lines, detmath_kat 48 checks)"
+        echo "std examples: 3 programs passed (halbach_q16 4 checks, bimap_pairs 6 lines, detmath_kat 84 checks)"
     # Every example builds, or the first line of its file says that it does not and names the command that works today.
     # The step runs these commands for each file, so a line that is no longer true is red. Three planted files are the red
     # controls. examples/mindc_mind is the source of the compiler and has its own gates.

@@ -255,42 +255,136 @@ pub fn det_sqrt(x: f64) -> f64 {
 // ---------------------------------------------------------------------------
 // pow
 //
-// pow(x, y) = x^y.  For an exact small-integer exponent the result is computed
-// by repeated multiplication (exact rounding sequence, correct for x < 0 too);
-// otherwise for x > 0 it is exp(y * log(x)) and inherits ~<= 3 ulp from the two
+// pow(x, y) = x^y.  A whole exponent in [-1024, 1024] is computed by repeated
+// multiplication (exact rounding sequence, correct for x < 0 too); where x^-n
+// passes below 1 / f64::MAX the exponent is divided into two halves.
+// Otherwise for x > 0 it is exp(y * log(x)) and inherits ~<= 3 ulp from the two
 // kernels.
 //
-// Domain: pow(x, 0) = 1 for all x; integer y in [-1024, 1024]; else x > 0.
+// Domain: pow(x, 0) = 1 for all x; whole y in [-1024, 1024]; else x > 0.
 // pow(0, y>0) = 0; pow(0, y<0) = +inf; pow(x<0, non-integer y) returns the
 // deterministic sentinel 0.0 (undefined real result, NOT a NaN); NaN in either
-// argument propagates that argument's bits.
+// argument propagates that argument's bits.  With an infinite argument the
+// result is that of IEEE 754 pow, except that the sentinel holds for x = -inf
+// and a non-integer y.
 // ---------------------------------------------------------------------------
+
+// 1 when x is +inf or -inf: no other f64 but 0 is its own half. No NaN arises.
+fn is_inf(x: f64) -> i64 {
+    if x == 0.0 {
+        return 0;
+    }
+    if x * 0.5 == x {
+        return 1;
+    }
+    return 0;
+}
+
+// 1 when the finite y is a whole number; every f64 of magnitude 2^52 or more is.
+fn whole(y: f64) -> i64 {
+    if absf(y) >= 4503599627370496.0 {
+        return 1;
+    }
+    if ((y as i64) as f64) == y {
+        return 1;
+    }
+    return 0;
+}
+
+// 1 when the finite y is an odd whole number; no f64 of magnitude 2^53 or more is.
+fn odd_whole(y: f64) -> i64 {
+    if absf(y) >= 9007199254740992.0 {
+        return 0;
+    }
+    if whole(y) == 0 {
+        return 0;
+    }
+    let n: i64 = y as i64;
+    if n % 2 != 0 {
+        return 1;
+    }
+    return 0;
+}
+
+// x^-n for 0 < n <= 1024: the reciprocal of x^n. Where x^n passes f64::MAX,
+// x^-n can still be above 0, so 1 is divided by each half of the power.
+fn recip_powi(x: f64, n: i64) -> f64 {
+    let p: f64 = powi(x, n);
+    if is_inf(p) == 0 {
+        return 1.0 / p;
+    }
+    let half: i64 = n / 2;
+    return (1.0 / powi(x, half)) / powi(x, n - half);
+}
+
+// x^y for an infinite y and an x that is no NaN.
+fn pow_inf_exponent(x: f64, y: f64) -> f64 {
+    let ax: f64 = absf(x);
+    if ax == 1.0 {
+        return 1.0;
+    }
+    if ax > 1.0 {
+        if y > 0.0 {
+            return inf();
+        }
+        return 0.0;
+    }
+    if y > 0.0 {
+        return 0.0;
+    }
+    return inf();
+}
+
+// x^y for an infinite x and a finite y that is not 0.
+fn pow_inf_base(x: f64, y: f64) -> f64 {
+    if x < 0.0 {
+        if whole(y) == 0 {
+            return 0.0;
+        }
+    }
+    let mut r: f64 = 0.0;
+    if y > 0.0 {
+        r = inf();
+    }
+    if x < 0.0 {
+        if odd_whole(y) == 1 {
+            return r * (0.0 - 1.0);
+        }
+    }
+    return r;
+}
+
 pub fn pow(x: f64, y: f64) -> f64 {
+    // First: x^0 is 1 for every x, a NaN included.
+    if y == 0.0 {
+        return 1.0;
+    }
     if x != x {
         return x;
     }
     if y != y {
         return y;
     }
-    if y == 0.0 {
-        return 1.0;
+    if is_inf(y) == 1 {
+        return pow_inf_exponent(x, y);
+    }
+    if is_inf(x) == 1 {
+        return pow_inf_base(x, y);
     }
     // Exact-integer exponent fast path: exact for the rounding sequence and
     // valid for a negative base.
-    let yi: i64 = rnd_to_i64(y);
-    if (yi as f64) == y {
-        if yi >= 0 {
-            if yi <= 1024 {
+    if absf(y) <= 1024.0 {
+        let yi: i64 = rnd_to_i64(y);
+        if (yi as f64) == y {
+            if yi >= 0 {
                 return powi(x, yi);
             }
-        } else {
-            if yi >= 0 - 1024 {
-                return 1.0 / powi(x, 0 - yi);
-            }
+            return recip_powi(x, 0 - yi);
         }
     }
     if x > 0.0 {
-        return det_exp(y * det_log_core(x));
+        // The guarded exp: y * log(x) can be far past its range.
+        return exp(y * det_log_core(x));
     }
     if x == 0.0 {
         if y > 0.0 {
@@ -298,7 +392,7 @@ pub fn pow(x: f64, y: f64) -> f64 {
         }
         return inf();
     }
-    // x < 0 with a non-integer exponent: undefined over the reals.
+    // x < 0 outside the whole exponents above: the sentinel.
     return 0.0;
 }
 
