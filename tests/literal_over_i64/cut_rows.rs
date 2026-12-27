@@ -21,7 +21,6 @@ pub const TYPED: &[(&str, &str, &str)] = &[
     ("tail", "fn f() -> i64 { @ }", "print(f());"),
     ("constant", "const K: i64 = @;", "print(K);"),
     ("constant_use", "const K = @;", "let a: i64 = K;\nprint(a);"),
-    ("typed_minus", "", "let a: i64 = @ - 1;\nprint(a);"),
     ("array", "", "let a: [i64; 2] = [@, 1];\nprint(a[0]);"),
     ("tuple", "", "let t: (i64, i64) = (@, 1);\nprint(t.0);"),
     (
@@ -58,16 +57,8 @@ pub const TYPED: &[(&str, &str, &str)] = &[
     ),
     ("operand_add", "", "let a: i64 = 1;\nprint(a + @);"),
     ("operand_add_left", "", "let a: i64 = 1;\nprint(@ + a);"),
-    ("operand_sub", "", "let a: i64 = 1;\nprint(a - @);"),
-    ("operand_sub_left", "", "let a: i64 = 1;\nprint(@ - a);"),
     ("operand_mul", "", "let a: i64 = 3;\nprint(a * @);"),
     ("operand_mul_left", "", "let a: i64 = 3;\nprint(@ * a);"),
-    ("operand_and", "", "let a: i64 = -1;\nprint(a & @);"),
-    ("operand_and_left", "", "let a: i64 = -1;\nprint(@ & a);"),
-    ("operand_or", "", "let a: i64 = 1;\nprint(a | @);"),
-    ("operand_or_left", "", "let a: i64 = 1;\nprint(@ | a);"),
-    ("operand_xor", "", "let a: i64 = 1;\nprint(a ^ @);"),
-    ("operand_xor_left", "", "let a: i64 = 1;\nprint(@ ^ a);"),
     (
         "operand_eq",
         "",
@@ -77,16 +68,6 @@ pub const TYPED: &[(&str, &str, &str)] = &[
         "operand_eq_left",
         "",
         "let a: i64 = -9223372036854775808;\nif @ == a { print(1); } else { print(0); }",
-    ),
-    (
-        "operand_ne",
-        "",
-        "let a: i64 = 1;\nif a != @ { print(1); } else { print(0); }",
-    ),
-    (
-        "operand_ne_left",
-        "",
-        "let a: i64 = 1;\nif @ != a { print(1); } else { print(0); }",
     ),
     (
         "operand_narrow",

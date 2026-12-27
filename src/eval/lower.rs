@@ -10764,7 +10764,7 @@ pub(crate) fn desugar_match_to_if(
                                     stmts.push(ast::Node::Let {
                                         name: name.clone(),
                                         mutable: false,
-                                        ann: None,
+                                        ann: hidden_const::part_ann(field_types, (i, j), name),
                                         value: Box::new(load_i64(elem_addr)),
                                         span,
                                     });

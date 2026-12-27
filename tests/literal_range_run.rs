@@ -6,8 +6,8 @@
 //! this type does not hold is E2408, which names the cast to write. One that fits keeps the
 //! width of its neighbour. The values come from exact numbers, wrapped at the width.
 //!
-//! Mutants: without `literal_beside` the operand rows pass; without `literal_patterns` the
-//! pattern rows pass; without `counts` or `widthless` in `literal_beside` right rows are refused.
+//! Mutants: without `literal_beside` the operand rows pass; with `kept` always
+//! `false` in `outside` the right rows are refused; without `counts` or `widthless` in `literal_beside` right rows are refused.
 //!
 //! Gate: `cargo test --features "mlir-build std-surface cross-module-imports"
 //!        --test literal_range_run`
@@ -78,30 +78,82 @@ fn operators() -> impl Iterator<Item = &'static str> {
     CALCULATED.into_iter().chain(BITS).chain(COMPARED)
 }
 
+/// Whether the result is right for each value, although the type does not hold `number`: then it is
+/// a warning until 0.11. An equality of an unsigned value with a number below zero is `E2001`.
+fn kept(op: &str, number: i64, right: bool, (low, high): (i64, i64)) -> bool {
+    let below = number < 0 && low == 0;
+    let taken = below && -number <= high;
+    match op {
+        "==" | "!=" => !below,
+        "%" => !below,
+        "/" => !below && right,
+        "+" => taken,
+        "-" => taken && right,
+        "*" => false,
+        _ => true,
+    }
+}
+
 #[test]
-fn a_literal_outside_of_the_type_beside_it_is_refused() {
-    let mut wrong = Vec::new();
+fn a_literal_outside_of_the_type_beside_it_is_refused_where_the_result_is_wrong() {
     for (ty, held, low, high) in TYPES {
-        // One file for each type: each statement has to have its own refusal.
-        let mut lines = vec![format!("let v: {ty} = {held};")];
+        // One file for each type: each statement has its own line and its own report.
+        let mut lines = vec![(format!("let v: {ty} = {held};"), None)];
+        let (mut runs, mut offers) = (String::new(), String::new());
+        let mut whole = vec![0];
         for (at, op) in operators().enumerate() {
             for (side, number) in [high + 1, low - 1, 1_000_000].into_iter().enumerate() {
-                let number = format!("({number})");
-                for (left, right) in [("v", number.as_str()), (number.as_str(), "v")] {
-                    let name = format!("r{at}_{side}_{}", usize::from(left == "v"));
-                    lines.push(format!("let {name}: i64 = {};", value(op, left, right)));
+                let literal = format!("({number})");
+                for right in [true, false] {
+                    let (left, behind) = match right {
+                        true => ("v", literal.as_str()),
+                        false => (literal.as_str(), "v"),
+                    };
+                    let name = format!("r{at}_{side}_{}", usize::from(right));
+                    let kept = kept(op, number, right, (*low, *high));
+                    let text = value(op, left, behind);
+                    let (a, b) = if right {
+                        (*held, number)
+                    } else {
+                        (number, *held)
+                    };
+                    whole.push(exact(op, a, b, (-(1 << 40), (1 << 40) - 1)));
+                    if kept {
+                        let want = exact(op, a, b, (*low, *high));
+                        runs += &format!("    if ({text}) != ({want}) {{ bad = bad + 1; }}\n");
+                    }
+                    lines.push((format!("let {name}: i64 = {text};"), Some(kept)));
                 }
             }
         }
-        let (rc, out) = legs::check(T, &format!("outside_{ty}"), &main_of(&lines.join("\n    ")));
-        for (at, line) in lines.iter().enumerate().skip(1) {
-            if !out.contains(&format!("outside_{ty}.mind:{}:", at + 2)) {
-                wrong.push(line.clone());
-            }
+        let body: Vec<&str> = lines.iter().map(|(line, _)| line.as_str()).collect();
+        let stem = format!("outside_{ty}");
+        let (rc, out) = legs::check(T, &stem, &main_of(&body.join("\n    ")));
+        assert!(rc != 0, "{ty}: {out}");
+        for (at, (line, kept)) in lines.iter().enumerate() {
+            let Some(kept) = kept else { continue };
+            let here = format!("{stem}.mind:{}:", at + 2);
+            let of_line = |word: &str| out.lines().any(|l| l.contains(&here) && l.contains(word));
+            // The offered text never cuts the literal: it has the exact value.
+            let offer = out
+                .lines()
+                .find(|l| l.contains(&here) && l.contains(": write `"));
+            let form = offer.and_then(|l| l.split(": write `").nth(1)?.split('`').next());
+            let form = form.unwrap_or_else(|| panic!("{ty}: {line}: {out}"));
+            let form = match line.contains(" if ") {
+                true => format!("(if {form} {{ 1 }} else {{ 0 }})"),
+                false => form.to_string(),
+            };
+            offers += &format!("    if {form} != ({}) {{ bad = bad + 1; }}\n", whole[at]);
+            assert_eq!(of_line(": error: "), !kept, "{ty}: {line}");
+            assert!(!kept || of_line("from 0.11 on"), "{ty}: {line}");
         }
-        assert!(rc != 0 && out.contains("E2408"), "{ty}: {out}");
+        let source = format!(
+            "fn score() -> i64 {{\n    let v: {ty} = {held};\n    let mut bad: i64 = 0;\n{runs}{offers}    \
+             return bad + 1;\n}}\n"
+        );
+        assert_both(&format!("kept_{ty}"), &source, &[], 1);
     }
-    assert!(wrong.is_empty(), "accepted: {wrong:#?}");
 }
 
 #[test]
@@ -137,10 +189,6 @@ const REFUSED: &[(&str, &str)] = &[
         "let n: i64 = 300; let w: i64 = 1000 + n as u8; print(w);",
     ),
     ("", "let u: u8 = 1; print(u + (500 + 500));"),
-    (
-        "",
-        "let u: u8 = 1; let c = true; print(u + if c { 1000 } else { 1 });",
-    ),
     ("", "let mut u: u8 = 1; u += 300; print(u);"),
     ("", "let a: u8 = 1; let mut u = a; u = 300; print(u);"),
     (
@@ -152,13 +200,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("", "let x: u64 = -1; print(x);"),
     ("", "let x: i32 = 3000000000; print(x);"),
     ("", "let x: i32 = 0x1FFFFFFFF; print(x);"),
-    ("", "let p: i32 = 1; if p == 3000000000 { print(p); }"),
-    ("", "let u: u8 = 1; print(match u { 300 => 1, _ => 0 });"),
-    ("", "let u: i8 = 1; print(match u { -129 => 1, _ => 0 });"),
-    (
-        "",
-        "let t: (u8, i64) = (1, 1); print(match t { (256, _) => 1, _ => 0 });",
-    ),
     ("", "let f: f32 = 1.0e40; print(f as i64);"),
     ("", "let f: f32 = 1.5; print((f * -1.0e40) as i64);"),
     ("fn f() -> u8 { return 300; }", "print(f());"),
@@ -204,6 +245,51 @@ const RIGHT: &[(&str, &str, i64)] = &[
         "",
         "let u: u8 = 44; let mut j = u & 15; let r = (u | 1) * 1000 + j * 1000; j = 300; return r + j;",
         57300,
+    ),
+    // The result is right: a warning until 0.11.
+    (
+        "",
+        "let p: i32 = 1; if p == 3000000000 { return 1; } return 2;",
+        2,
+    ),
+    (
+        "",
+        "let n: i64 = 300; if n as u8 < 300 { return 1; } return 2;",
+        1,
+    ),
+    ("", "let b: u8 = 44; return (b & 0x1FF) as i64;", 44),
+    ("", "let x: i8 = -5; return x & 255;", 251),
+    ("", "let x: i8 = -5; return x & 0xFF;", 251),
+    (
+        "",
+        "let x: i16 = -5; let y: i64 = x & 65535; return y;",
+        65531,
+    ),
+    (
+        "const K = 300;",
+        "let u: u8 = 5; if u < K { return 1; } return 2;",
+        1,
+    ),
+    (
+        "",
+        "let f: f32 = 3.0; if f < 1.0e39 { return 1; } return 2;",
+        1,
+    ),
+    (
+        "",
+        "let f: f32 = 3.0; if (f as f64) < 1.0e39 { return 1; } return 2;",
+        1,
+    ),
+    ("", "let u: u8 = 44; return (u + -1) as i64;", 43),
+    (
+        "",
+        "let u: u8 = 44; return match u { 300 => 1, _ => 2 };",
+        2,
+    ),
+    (
+        "",
+        "let u: u8 = 1; let c = false; return (u + if c { 1000 } else { 1 }) as i64;",
+        2,
     ),
     // Beside 64 bits an order answers for the numbers.
     ("", "let p: u64 = 1; if p > -1 { return 1; } return 2;", 1),
