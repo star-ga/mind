@@ -5190,6 +5190,7 @@ impl LoweringContext {
                 // The body recorded the width and the sign of the result, which can be a name
                 // that it only reads. A result that it did not record is an `i64`.
                 self.values.entry(*result).or_insert(ValueKind::ScalarI64);
+                self.i1_values.extend(body_sub.i1_values);
             }
             // break / continue — see `region_frames`.
             #[cfg(feature = "std-surface")]

@@ -1,0 +1,135 @@
+# The value of a region, a block, an `if`, a `match`, a call or a `?` keeps its own type, and a
+# place of a wider type takes it as a number of that type.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: what the program writes,
+# its lines joined by one blank.
+
+=== region_u32 | prints 8000000002 1
+fn f(t: u32) -> i64 { let v: i64 = region { let q: u32 = t + 1; q }; print(v * 2); return v / 4000000000; }
+fn main() -> i64 { print(f(4000000000)); return 0; }
+
+=== region_not_read | prints 7
+fn f(b: i32, t: u32) { let v: i64 = region { let q: u32 = ~t; q }; print(b); }
+fn main() -> i64 { f(7, 1); return 0; }
+
+=== region_i32 | prints -200002 10000200001
+fn f(t: i32) { let v: i64 = region { let q: i32 = t - 1; q }; print(v * 2); print(v * v); }
+fn main() -> i64 { f(-100000); return 0; }
+
+=== region_direct | prints 10000000000
+fn f(t: i32) { let v: i64 = region { t }; print(v * v); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== region_assigned | prints 10000000000
+fn f(t: i32) { let mut v: i64 = 1; v = region { t + 0 }; print(v * v); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== region_into_u64 | prints 8000000000
+fn f(t: u32) { let v: u64 = region { t }; print(v * 2); }
+fn main() -> i64 { f(4000000000); return 0; }
+
+=== region_other_sign | prints -5 4294967291
+fn f(t: u32, s: i32) { let v: i32 = region { t }; print(v); let w: u32 = region { s }; print(w); }
+fn main() -> i64 { f(4294967291, -5); return 0; }
+
+=== region_own_width | prints 1410065408 1
+fn f(t: i32) { let v: i32 = region { t }; let w = region { t }; print(v * v); print(w * w == v * v); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== region_in_a_sum | prints 10000100000
+fn f(t: i32) { let k: i64 = 10000000000; print(region { t } as i64 + k); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== region_argument_and_result | prints 10000000000 -5
+fn sq(x: i64) -> i64 { return x * x; }
+fn g(t: i32) -> i64 { return region { t }; }
+fn f(t: i32) { print(sq(region { t })); }
+fn main() -> i64 { f(100000); print(g(-5)); return 0; }
+
+=== region_in_a_loop | prints 20000000000
+fn f(t: i32) { let mut s: i64 = 0; for i in 0..2 { let v: i64 = region { t }; s = s + v * v; } print(s); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== region_in_an_if | prints 10000000000 1
+fn f(t: i32, c: bool) { let v: i64 = if c { region { t } } else { 1 }; print(v * v); }
+fn main() -> i64 { f(100000, true); f(100000, false); return 0; }
+
+=== if_in_a_region | prints 10000000000 4
+fn f(t: i32, c: bool) { let v: i64 = region { if c { t } else { 2 } }; print(v * v); }
+fn main() -> i64 { f(100000, true); f(100000, false); return 0; }
+
+=== region_in_a_region | prints 10000000000
+fn f(t: i32) { let v: i64 = region { let q: i64 = region { t }; q }; print(v * v); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== region_with_a_list | prints 10000000000
+fn f(t: i32) { let v: i64 = region { let l: array<i32> = [t, 2]; l[0] }; print(v * v); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== region_u64 | prints 9223372036854775807 18446744073709551615
+fn f(t: u64) { let v = region { t }; print(v / 2); print(v); }
+fn main() -> i64 { f(0xFFFFFFFFFFFFFFFF); return 0; }
+
+=== region_f64 | prints 5 2
+fn f(t: f64) { let v: f64 = region { t * 2.0 }; print(v as i64); let w = region { t }; print(w as i64); }
+fn main() -> i64 { f(2.5); return 0; }
+
+=== region_bool | prints 1 0 7
+fn f(a: i64) { let c: bool = region { a > 2 }; print(c); let d = region { a > 5 }; print(d); if c { print(7); } }
+fn main() -> i64 { f(3); return 0; }
+
+=== region_i64_and_text | prints 9 abc
+fn main() -> i64 { let v: i64 = region { let q = 4; q + 5 }; print(v); let s: String = region { "abc" }; print(s); return 0; }
+
+=== region_f32 | prints 5
+fn f(t: f32) { let v: f64 = region { t }; print((v * 2.0) as i64); }
+fn main() -> i64 { f(2.5); return 0; }
+
+=== block | prints 10000200001 8000000002
+fn f(t: i32, u: u32) { let v: i64 = { let q: i32 = t + 1; q }; print(v * v); let w: i64 = { let q = u + 1; q }; print(w * 2); }
+fn main() -> i64 { f(100000, 4000000000); return 0; }
+
+=== block_f32 | prints 5
+fn f(t: f32) { let v: f64 = { let q: f32 = t; q }; print((v * 2.0) as i64); }
+fn main() -> i64 { f(2.5); return 0; }
+
+=== if | prints 10000200001 8000000002
+fn f(t: i32, u: u32, c: bool) { let v: i64 = if c { let q = t + 1; q } else { t }; print(v * v); let w: i64 = if c { u + 1 } else { let q = u; q }; print(w * 2); }
+fn main() -> i64 { f(100000, 4000000000, true); return 0; }
+
+=== if_f32 | prints 5
+fn f(t: f32, c: bool) { let v: f64 = if c { let q = t; q } else { t }; print((v * 2.0) as i64); }
+fn main() -> i64 { f(2.5, true); return 0; }
+
+=== match | prints 10000200001 8000000002
+fn f(t: i32, u: u32, n: i64) { let v: i64 = match n { 1 => { let q = t + 1; q } _ => t }; print(v * v); let w: i64 = match n { 1 => u + 1, _ => u }; print(w * 2); }
+fn main() -> i64 { f(100000, 4000000000, 1); return 0; }
+
+=== match_f32 | prints 5
+fn f(t: f32, n: i64) { let v: f64 = match n { 1 => t, _ => { let q = t; q } }; print((v * 2.0) as i64); }
+fn main() -> i64 { f(2.5, 1); return 0; }
+
+=== inner_function | prints 10000200001 5
+fn main() -> i64 { fn h(a: i32) -> i32 { return a + 1; } fn k(a: f32) -> f32 { return a; } let v: i64 = h(100000); print(v * v); let w: f64 = k(2.5); print((w * 2.0) as i64); return 0; }
+
+=== closure_call | prints 10000200001
+fn main() -> i64 { let k: i32 = 1; let h = |k; a: i32| -> i32 { a + k }; let v: i64 = h(100000); print(v * v); return 0; }
+
+=== try | prints 10000200001 8000000002
+fn o(a: i32) -> Option<i32> { return Some(a + 1); }
+fn r(a: u32) -> Result<u32, i64> { return Ok(a + 1); }
+fn f(a: i32) -> Option<i64> { let v: i64 = o(a)?; return Some(v * v); }
+fn g(a: u32) -> Result<i64, i64> { let v: i64 = r(a)?; return Ok(v * 2); }
+fn main() -> i64 { print(f(100000).unwrap_or(0)); print(g(4000000000).unwrap_or(0)); return 0; }
+
+=== try_f32 | prints 5
+fn o(a: f32) -> Option<f32> { return Some(a); }
+fn f(a: f32) -> Option<i64> { let v: f64 = o(a)?; return Some((v * 2.0) as i64); }
+fn main() -> i64 { print(f(2.5).unwrap_or(0)); return 0; }
+
+=== while_in_a_block | prints 10000400004
+fn f(t: i32) { let v: i64 = { let mut q = t; let mut i: i64 = 0; while i < 2 { q = q + 1; i = i + 1; } q }; print(v * v); }
+fn main() -> i64 { f(100000); return 0; }
+
+=== while_in_a_region | prints 10000400004
+fn f(t: i32) { let v: i64 = region { let mut q = t; let mut i: i64 = 0; while i < 2 { q = q + 1; i = i + 1; } q }; print(v * v); }
+fn main() -> i64 { f(100000); return 0; }
