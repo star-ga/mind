@@ -3,7 +3,7 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! The exit status of a program whose `main` gives an `f64` or an `f32` is 0. The status of a
-//! `main` with another result does not move.
+//! `main` with another number does not move. A `main` with any other result or parameter is refused.
 //!
 //! Gate: `cargo test --no-default-features --features
 //!        "mlir-build std-surface cross-module-imports" --test main_float_status_run`
@@ -118,9 +118,68 @@ fn another_result_keeps_its_status() {
             assert_eq!(status, want, "{source}");
         }
     }
-    // The status of a `Result` comes from where its value stands: only that it is not made 0.
-    let result = "fn main() -> Result<i64, i64> { return Result::Ok(3); }";
-    if let Some((status, _)) = built("result", false, &[("main", result)]) {
-        assert_ne!(status, 0, "{result}");
+}
+
+/// The one value of the status is a number. An address left the program as the status before.
+#[test]
+fn a_main_with_another_result_or_parameter_is_refused() {
+    for (name, source) in [
+        ("text", "fn main() -> String { return \"abc\"; }"),
+        ("result", "fn main() -> Result<i64, i64> { return Ok(3); }"),
+        ("option", "fn main() -> Option<i64> { return Some(3); }"),
+        (
+            "record",
+            "struct P { a: i64 }\nfn main() -> P { return P { a: 3 }; }",
+        ),
+        ("list", "fn main() -> array<i64> { return [3]; }"),
+        ("pair", "fn main() -> (i64, i64) { return (3, 4); }"),
+        (
+            "alias",
+            "type Text = String;\nfn main() -> Text { return \"abc\"; }",
+        ),
+        ("one_parameter", "fn main(n: i64) -> i64 { return n; }"),
+        (
+            "text_parameter",
+            "fn main(argc: i64, argv: String) -> i64 { return argc; }",
+        ),
+        (
+            "three_parameters",
+            "fn main(a: i64, b: i64, c: i64) -> i64 { return a; }",
+        ),
+    ] {
+        let dir = folder(&format!("refused_{name}"), false, &[("main", source)]);
+        let routes: [&[&str]; 3] = [
+            &["check", "main.mind"],
+            &["build", "--backend", "mlir", "main.mind"],
+            &["build", "--backend", "native", "main.mind"],
+        ];
+        for args in routes {
+            let out = mindc(&dir, args);
+            let log = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert!(!out.status.success(), "{name}: {args:?}\n{log}");
+            assert!(!log.contains("panicked"), "{name}: {args:?}\n{log}");
+            // Its lane takes this one, so the type error is the one reason there.
+            if name == "text" && args[2..].first() == Some(&"native") {
+                assert!(log.contains("(native.type_mismatch)"), "{log}");
+            }
+            // The native build names a form outside of its lane first.
+            if args[2..].first() != Some(&"native") {
+                assert!(log.contains("E2001"), "{name}: {args:?}\n{log}");
+                assert!(log.contains("fn main() -> i64"), "{name}: {args:?}\n{log}");
+            }
+        }
+    }
+}
+
+/// The system fills the count and the address of the arguments, so this form stays.
+#[test]
+fn a_main_with_the_arguments_of_the_program_is_kept() {
+    let source = "fn main(argc: i64, argv: i64) -> i64 { if argv == 0 { return 9; } return argc; }";
+    if let Some((status, _)) = built("arguments", false, &[("main", source)]) {
+        assert_eq!(status, 1, "{source}");
     }
 }

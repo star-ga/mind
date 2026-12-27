@@ -20,7 +20,7 @@ use common::{gate, require_mindc, scratch_dir};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const RECORD: &str = "struct P { a: i64 }\nfn find(k: i64) -> P { return 0; }\n";
+const RECORD: &str = "struct P { a: i64 }\nfn find(k: i64) -> P { return 0 as P; }\n";
 
 /// Each program prints this and ends with status 0.
 const WARNED: &[(&str, &str, &str, &str)] = &[

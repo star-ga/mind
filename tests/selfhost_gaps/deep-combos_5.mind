@@ -1,4 +1,7 @@
-struct S { a: i64, b: i64 }
+struct S {
+    a: i64,
+    b: i64,
+}
 pub fn f(c: i64, s: i64, t: i64) -> S {
     if c > 0 {
         let r: S = if s > t {
@@ -8,6 +11,8 @@ pub fn f(c: i64, s: i64, t: i64) -> S {
         };
         return r;
     }
-    0
+    0 as S
 }
-pub fn mk(z: S) -> S { z }
+pub fn mk(z: S) -> S {
+    z
+}

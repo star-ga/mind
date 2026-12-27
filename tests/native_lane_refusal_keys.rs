@@ -153,7 +153,7 @@ const ROWS: &[Row] = &[
     row("lane.type.generic", "Vec<i64>", "i64"),
     row("lane.type.int_width", "let x: i32", "let x: i64"),
     row("lane.type.mismatch", "let x: f64 = 1;", "let x: f64 = 1.0;"),
-    row("lane.type.named", "Foo", "i64"),
+    row("lane.type.named", "string", "i64"),
     row("lane.type.non_f64_float", "let x: f32", "let x: f64"),
     row("lane.type.raw_pointer", "*const i64", "i64"),
     row("lane.type.reference", "&i64", "i64"),

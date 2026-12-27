@@ -14,7 +14,7 @@
 
 mod common;
 
-use common::project_parity::assert_build;
+use common::project_parity::{assert_build, assert_wrong_program};
 
 /// Two plain enums with other variant names.
 const TWO_ENUMS: &str = "enum A { P, Q }\nenum B { R, S }\n";
@@ -172,12 +172,12 @@ fn score() -> i64 { let a: A = B::Q; return match a { A::P => 1, A::Q => 2, }; }
 }
 
 #[test]
-fn a_record_of_the_same_layout_stays() {
-    for (name, program, score) in SAME_LAYOUT {
+fn a_record_of_the_same_layout_and_another_name_is_refused() {
+    for (name, program, _) in SAME_LAYOUT {
         let program = format!("{TWO_RECORDS}{program}");
-        assert_build(&format!("same_layout_{name}"), &program, &[], *score);
+        assert_wrong_program(&format!("same_layout_{name}"), &program, &[], "E2001");
     }
-    for (name, program, score) in OF_A_MODULE {
-        assert_build(&format!("same_layout_{name}"), program, BASE, *score);
+    for (name, program, _) in OF_A_MODULE {
+        assert_wrong_program(&format!("same_layout_{name}"), program, BASE, "E2001");
     }
 }

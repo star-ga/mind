@@ -2,9 +2,9 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A record of another layout at a place with a declared type is a warning. It is E2001 where a
-//! local gets such a literal and a line that runs next reads a field of another type from it. A
-//! literal with a module path names the fields of that module's struct.
+//! A record of another name at a place with a declared type is E2001, whatever its layout is and
+//! whatever is read of it. An enum with parts at the place of another one is a warning. A literal
+//! with a module path names the fields of that module's struct.
 
 #![cfg(all(
     unix,
@@ -15,7 +15,9 @@
 
 mod common;
 
-use common::project_parity::{assert_both, assert_build, assert_refused, check, eval_passes};
+use common::project_parity::{
+    Modules, assert_both, assert_build, assert_refused, check, eval_passes,
+};
 
 /// `(name, program)`: each one built, and read a field of another type.
 const REFUSED: &[(&str, &str)] = &[
@@ -47,10 +49,8 @@ fn score() -> i64 { let a: A = B { p: M { x: 7.5 } }; return a.p.x; }"#,
     ),
 ];
 
-/// `(name, program)`: each one gives 7 and is built with a warning. A read through an argument or
-/// a result is refused where its value is used (`stored_record_call_run`); the reads that give a
-/// wrong value with a warning only stand in `stored_record_known_limits_run`.
-const WARNED: &[(&str, &str)] = &[
+/// `(name, program)`: no line of these reads a wrong word, and the type is another one.
+const OTHER_NAME: &[(&str, &str)] = &[
     (
         "a_read_that_nothing_uses",
         r#"struct A { x: i64 }
@@ -199,46 +199,54 @@ fn score() -> i64 { let mut v: array<A> = []; v.push(B { x: 0, k: 7 }); let a: A
 ];
 
 #[test]
-fn another_layout_that_no_line_reads_wrongly_gets_a_warning() {
-    for (name, program) in WARNED {
-        let (status, log) = check(&format!("layout_warn_check_{name}"), program, &[]);
-        assert_eq!(status, 0, "{name}:\n{log}");
-        assert!(
-            log.contains("and this is") && log.contains("main.mind:"),
-            "{name}:\n{log}"
-        );
-        assert_both(&format!("layout_warned_{name}"), program, &[], 7);
+fn another_record_that_no_line_reads_wrongly_is_refused() {
+    for (name, program) in OTHER_NAME {
+        assert_other(name, program, &[]);
     }
-}
-
-#[test]
-fn a_record_stored_by_a_call_of_std_gets_a_warning() {
-    let program = r#"struct A { x: i64 }
+    let by_call = r#"struct A { x: i64 }
 struct B { y: f64, z: i64 }
 fn score() -> i64 { let mut v: Vec<A> = vec_new(); v = vec_push(v, B { y: 7.5, z: 2 }); return 7; }"#;
-    let (status, log) = check("layout_warn_check_vec_call", program, &[]);
-    assert_eq!(status, 0, "{log}");
-    assert!(log.contains("and this is"), "{log}");
-    assert_build("layout_warned_vec_call", program, &[], 7);
+    assert_other("vec_call", by_call, &[]);
 }
 
 #[test]
-fn a_record_given_to_a_function_that_reads_no_field_keeps_the_value() {
+fn a_record_given_to_a_function_that_reads_no_field_is_refused() {
     let base = "pub struct S { pub a: i64 }\npub fn seven(s: S) -> i64 { return 7; }";
     let program = r#"import base;
 struct T { a: f64 }
 fn score() -> i64 { return base.seven(T { a: 7.5 }); }"#;
-    assert_build(
-        "layout_warned_module_argument",
-        program,
-        &[("base", base)],
-        7,
-    );
+    assert_other("module_argument", program, &[("base", base)]);
+    let right = "import base;\nfn score() -> i64 { return base.seven(base.S { a: 7 }); }";
+    assert_build("layout_module_argument_right", right, &[("base", base)], 7);
 }
 
 /// `(name, program)`: each one gets a warning, is built and gives 7. An enum with parts is the
 /// address of its value.
 const OTHER_PARTS: &[(&str, &str)] = &[
+    (
+        "another_enum_in_a_variable",
+        r#"enum E1 { Dot, C(i64) }
+enum E2 { P(i64), Q }
+fn score() -> i64 { let e: E1 = E2::P(5); return 7; }"#,
+    ),
+    (
+        "a_record_as_a_result",
+        r#"enum E1 { Dot, C(i64) }
+struct A { x: i64 }
+fn mk() -> E1 { return A { x: 5 }; }
+fn score() -> i64 { let e: E1 = mk(); return 7; }"#,
+    ),
+    (
+        "a_variant_that_both_enums_have_in_a_list",
+        r#"enum A { Dot, C(i64) }
+enum B { Dot, C(i64), Sq(i64) }
+fn score() -> i64 { let mut v: array<A> = []; v.push(B::C(7)); let a: A = v[0]; return match a { A::Dot => 1, A::C(r) => r }; }"#,
+    ),
+];
+
+/// `(name, program)`: another value at the place of a record, and a number at the place of an enum
+/// with parts, which is an address.
+const OTHER_KIND: &[(&str, &str)] = &[
     (
         "a_plain_enum_as_a_record",
         r#"enum E { P, Q }
@@ -267,30 +275,11 @@ struct B { e: E2 }
 fn score() -> i64 { let a: A = B { e: E2::C(7) }; return match a.e { E1::Dot => 1, E1::C(r) => r }; }"#,
     ),
     (
-        "another_enum_in_a_variable",
-        r#"enum E1 { Dot, C(i64) }
-enum E2 { P(i64), Q }
-fn score() -> i64 { let e: E1 = E2::P(5); return 7; }"#,
-    ),
-    (
         "a_plain_enum_as_an_argument",
         r#"enum E1 { Dot, C(i64) }
 enum E2 { P, Q }
 fn f(e: E1) -> i64 { return 7; }
 fn score() -> i64 { return f(E2::Q); }"#,
-    ),
-    (
-        "a_record_as_a_result",
-        r#"enum E1 { Dot, C(i64) }
-struct A { x: i64 }
-fn mk() -> E1 { return A { x: 5 }; }
-fn score() -> i64 { let e: E1 = mk(); return 7; }"#,
-    ),
-    (
-        "a_variant_that_both_enums_have_in_a_list",
-        r#"enum A { Dot, C(i64) }
-enum B { Dot, C(i64), Sq(i64) }
-fn score() -> i64 { let mut v: array<A> = []; v.push(B::C(7)); let a: A = v[0]; return match a { A::Dot => 1, A::C(r) => r }; }"#,
     ),
     (
         "a_tuple_in_a_list_of_records",
@@ -315,6 +304,13 @@ fn score() -> i64 { let h: H = H { a: E1::C(5) }; return 7; }"#,
 ];
 
 #[test]
+fn a_value_of_another_kind_is_refused() {
+    for (name, program) in OTHER_KIND {
+        assert_other(name, program, &[]);
+    }
+}
+
+#[test]
 fn a_value_that_the_build_reads_rightly_or_not_at_all_gets_a_warning() {
     for (name, program) in OTHER_PARTS {
         let (status, log) = check(&format!("layout_parts_check_{name}"), program, &[]);
@@ -332,16 +328,18 @@ const SHAPES: &[(&str, &str)] = &[(
 
 #[test]
 fn an_enum_of_another_module_in_another_place_gets_a_warning() {
-    for (name, element) in [("other_enum", "geo.Shape"), ("record", "geo.P")] {
-        let program = format!(
+    let program = |element: &str| {
+        format!(
             "import geo;\nfn score() -> i64 {{ let mut v: array<{element}> = []; \
              v.push(geo.Form.X(3)); return v.length; }}"
-        );
-        let (status, log) = check(&format!("enum_warn_check_{name}"), &program, SHAPES);
-        assert_eq!(status, 0, "{name}:\n{log}");
-        assert!(log.contains("and this is"), "{name}:\n{log}");
-        assert_both(&format!("enum_warned_{name}"), &program, SHAPES, 1);
-    }
+        )
+    };
+    let shape = program("geo.Shape");
+    let (status, log) = check("enum_warn_check_other_enum", &shape, SHAPES);
+    assert_eq!(status, 0, "{log}");
+    assert!(log.contains("and this is"), "{log}");
+    assert_both("enum_warned_other_enum", &shape, SHAPES, 1);
+    assert_other("enum_of_another_module", &program("geo.P"), SHAPES);
 }
 
 /// Two modules with a struct `S`; `other.S` has a field that the other one has not.
@@ -350,18 +348,27 @@ const TWO: &[(&str, &str)] = &[
     ("other", r#"pub struct S { pub b: i64, pub a: i64 }"#),
 ];
 
+fn assert_other(name: &str, program: &str, modules: Modules) {
+    let (status, log) = check(&format!("layout_check_{name}"), program, modules);
+    assert_eq!(status, 1, "{name}:\n{log}");
+    assert!(
+        log.contains("E2001") && log.contains("here, and this is"),
+        "{name}:\n{log}"
+    );
+    assert_refused(
+        &format!("layout_build_{name}"),
+        program,
+        modules,
+        &["E2001"],
+    );
+    let (ok, log) = eval_passes(&format!("layout_test_{name}"), program, modules, 0);
+    assert!(!ok && log.contains("here, and this is"), "{name}:\n{log}");
+}
+
 #[test]
 fn another_layout_is_refused() {
     for (name, program) in REFUSED {
-        let (status, log) = check(&format!("layout_check_{name}"), program, &[]);
-        assert_eq!(status, 1, "{name}:\n{log}");
-        assert!(
-            log.contains("E2001") && log.contains("here, and this is"),
-            "{name}:\n{log}"
-        );
-        assert_refused(&format!("layout_build_{name}"), program, &[], &["E2001"]);
-        let (ok, log) = eval_passes(&format!("layout_test_{name}"), program, &[], 0);
-        assert!(!ok && log.contains("here, and this is"), "{name}:\n{log}");
+        assert_other(name, program, &[]);
     }
 }
 

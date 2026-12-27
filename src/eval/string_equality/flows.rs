@@ -265,7 +265,7 @@ impl Decls {
     /// The scope of the body of the closure `data` in `env`. A capture keeps its fact unless the
     /// closure assigns it; it is the closure's own copy, so no store reaches its binding.
     pub(super) fn closure_env(&self, data: &ClosureData, env: &Env) -> Env {
-        let assigned = super::assigned_in(&data.body);
+        let assigned = super::slots::assigned_in(&data.body);
         let captured = data
             .captures
             .iter()
@@ -331,7 +331,7 @@ impl Decls {
         } else {
             let types = self.opaque_types(callee);
             if types.is_none() {
-                self.note_inner(callee, &facts);
+                self.note_inner(callee, args, &facts, env);
             }
             self.place_handed(callee, types.as_deref().unwrap_or(&[]), args, &facts, env);
             self.escape_flows(callee, args, env, out);
