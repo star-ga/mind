@@ -196,6 +196,8 @@ place.param.other.fn.after
 place.param.other.fn.before
 place.struct.lit
 place.two.loops
+scope.name
+scope.name.let
 scope.plain
 trace.break
 trace.continue
@@ -268,6 +270,7 @@ x.nest.same.read
 x.nest.three
 x.next.end.shared
 x.no.turn.down
+x.of.const
 x.other.const
 x.other.const.body
 x.param

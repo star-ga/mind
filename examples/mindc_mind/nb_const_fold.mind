@@ -11,10 +11,14 @@
 
 import std.vec;
 import nb_ast;
+import nb_const_names;
 import nb_float_lit;
 import nb_lex_kinds;
+import nb_lex_words;
+import nb_paren;
 import nb_parse_const;
 import nb_parse_expr;
+import nb_parse_node;
 import nb_parse_result;
 import nb_parse_words;
 import nb_value_elem;
@@ -233,4 +237,80 @@ pub fn const_fold_at(toks: Vec, buf: i64, np: i64, out: i64) -> i64 {
         return 0;
     }
     const_fold_node(buf, pr_node(read), out)
+}
+
+// ===== A constant with no value =====
+
+// The declaration that a use of the name buf[nlo..nhi) reads: one with a value, else one of
+// an integer type with none, which const_use then refuses by name. -1: no such declaration.
+pub fn const_named(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
+    let np: i64 = const_decl(toks, buf, nlo, nhi);
+    if np >= 0 {
+        return np;
+    }
+    if const_name_may(toks, buf, nlo, nhi) == 0 {
+        return 0 - 1;
+    }
+    let r: i64 = const_find_from(toks, buf, 0, nlo, nhi);
+    if r < 0 {
+        return 0 - 1;
+    }
+    if const_find_from(toks, buf, r + 1, nlo, nhi) >= 0 {
+        return 0 - 1;
+    }
+    if tok_kind(toks, r + 1) != tk_colon() {
+        return 0 - 1;
+    }
+    if tok_kind(toks, r + 2) != tk_ident() {
+        return 0 - 1;
+    }
+    if const_type_is_int(buf, tok_lo(toks, r + 2), tok_hi(toks, r + 2)) == 0 {
+        return 0 - 1;
+    }
+    r
+}
+
+// The use at buf[lo..hi) of a constant with no value: the refusal has the place of the use.
+pub fn const_no_value(toks: Vec, lo: i64, hi: i64) -> i64 {
+    let _r: i64 = cn_refuse_put(toks, 134, lo);
+    ast_new_leaf(ast_unsupported(), lo, hi)
+}
+
+// ===== The trace hash =====
+
+// 1 when the constant with NAME at `np` has an operator in its value. The reference records
+// that operation, and the tree here holds the one number that it gives.
+pub fn const_is_computed(toks: Vec, buf: i64, np: i64) -> i64 {
+    if const_lit_readable(toks, buf, np) == 1 {
+        return 0;
+    }
+    if const_fold_at(toks, buf, np, __mind_alloc(8)) == 0 {
+        return 0;
+    }
+    let read: ParseResult = parse_expr(toks, np + 4, buf);
+    if ast_kind(paren_inner(pr_node(read))) == ast_binop() {
+        return 1;
+    }
+    0
+}
+
+// 1 when a constant of the module is computed: no trace of the module is that of the
+// reference (nb_twin_refuse.mind), so the twin refuses it and the image has the hash of
+// its source.
+pub fn const_any_computed(toks: Vec, buf: i64) -> i64 {
+    let end: i64 = tok_end(toks);
+    let mut p: i64 = 0;
+    while p + 2 < end {
+        if tok_kind_of(toks, p) == tk_ident() {
+            if is_const_kw(buf, tok_lo_of(toks, p), tok_hi_of(toks, p)) == 1 {
+                if tok_kind(toks, p + 1) == tk_ident() {
+                    if const_is_computed(toks, buf, p + 1) == 1 {
+                        return 1;
+                    }
+                }
+            }
+        }
+        p = p + 1;
+    }
+    0
 }

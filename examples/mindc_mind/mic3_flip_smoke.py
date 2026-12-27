@@ -218,6 +218,8 @@ RECORD_BINDING_CASES = [
 # REFUSES it (no bytes, fail closed). Each pin is red when the emitter admits the form: an admitted
 # form must then prove byte equality as a row of RECORD_BINDING_CASES.
 RECORD_BINDING_REFUSED_CASES = [
+    # A constant with an operator in its value: the reference records the operation.
+    ('computed-const', 'const B: i64 = 7;\nconst A: i64 = 2 + 3 * 4;\nfn main() -> i64 { return A; }\n'),
     ('returning-inner-if-else',
      'pub fn probe(w:i64,a:i64)->i64{let mut s:i64=a;if w!=0{s=s+1;if w==5{s=7;}else{s=8;}return s;}s}\n'),
     ('returning-if-else-assign-if',
