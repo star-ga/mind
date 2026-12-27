@@ -7,7 +7,7 @@
 // Phase 1 scope:
 //   - Request line + Host + caller-supplied extra headers + body
 //   - Response status-line + headers + Content-Length-bounded body
-//   - Bounds: a header block of 32,768 bytes, a body of 8 MiB, 120 seconds for
+//   - Bounds: a header block of 32,768 bytes, a body of 256 MiB, 120 seconds for
 //     each read or write; a response past one of them is an error (0)
 //   - Interop: hand http_body_addr/http_body_len straight to jv_parse
 //
@@ -559,14 +559,15 @@ fn http_lens_ok(a: i64, b: i64, c: i64) -> i64 {
     1
 }
 
-// Bounds: the header block and the body of a response in bytes, as in std.https,
-// and the seconds that one read or write waits for the peer.
+// Bounds: the header block and the body of a response in bytes, and the seconds that one
+// read or write waits for the peer. A larger length is refused before the body is read. The
+// buffer grows with the bytes that arrive, never by the length that the peer names.
 fn http_max_header() -> i64 {
     32768
 }
 
 fn http_max_body() -> i64 {
-    8388608
+    268435456
 }
 
 fn http_wait_seconds() -> i64 {

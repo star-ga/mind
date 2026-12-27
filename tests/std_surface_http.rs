@@ -487,9 +487,31 @@ assert r != 0 and http.http_body_len(r) == 2, r
 for head in [b"X: " + b"a" * 40000 + b"\r\n" + length, length + length,
              b"Content-Length: 18446744073709551618\r\n", b"Content-Length: 0000000000000000002\r\n"]:
     assert call(b"/", reply(head))[0] == 0, head[:40]
-big = 8 * 1024 * 1024
-assert call(b"/", reply(b"Content-Length: %d\r\n" % big, b"a" * big))[0] != 0
-assert call(b"/", reply(b"Content-Length: %d\r\n" % (big + 1), b"a" * (big + 1)))[0] == 0
+import resource, sys
+def named(length):
+    """The answer for a response that names `length` and sends no body, and what the server reads next."""
+    srv = socket.create_server(("127.0.0.1", 0)); srv.settimeout(20); seen = [None]
+    def serve():
+        conn, _ = srv.accept(); conn.settimeout(10); conn.recv(65536)
+        conn.sendall(reply(b"Content-Length: %d\r\n" % length, b""))
+        try: seen[0] = conn.recv(1)
+        except TimeoutError: seen[0] = "the client waits"
+        conn.close()
+    t = threading.Thread(target=serve); t.start()
+    h, p = create_string_buffer(b"127.0.0.1"), create_string_buffer(b"/")
+    r = http.http_get(addressof(h), 9, srv.getsockname()[1], addressof(p), 1, 0, 0)
+    t.join(); srv.close()
+    return r, seen[0]
+peak = lambda: resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+bound = 256 * 1024 * 1024
+before = peak()
+assert named(bound + 1) == (0, b""), "the client ends the connection itself"
+assert named(bound) == (0, "the client waits"), "the control: the bound itself is no refusal"
+assert peak() - before < 64 * 1024 * 1024, "the named length takes no memory"
+http.http_body_addr.restype = c_int64; http.http_body_addr.argtypes = [c_int64]
+body = bytes(range(256)) * (9 * 4096)
+r, _ = call(b"/", reply(b"Content-Length: %d\r\n" % len(body), body))
+assert r != 0 and ctypes.string_at(http.http_body_addr(r), http.http_body_len(r)) == body, r
 for f in [net.tcp_connect, net.tcp_limit_wait, net.tcp_read]: f.restype = c_int64
 net.tcp_connect.argtypes = net.tcp_limit_wait.argtypes = [c_int64]*2; net.tcp_read.argtypes = [c_int64]*3
 srv = socket.create_server(("127.0.0.1", 0)); h = create_string_buffer(b"127.0.0.1")
