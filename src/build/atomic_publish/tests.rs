@@ -191,17 +191,28 @@ fn confine_dir_refuses_a_link_that_leads_outside_and_creates_nothing_behind_it()
 }
 
 #[test]
-fn confine_dir_allows_an_inside_link_and_a_linked_root() {
+fn confine_dir_refuses_an_inside_link_and_allows_a_linked_root() {
     let td = TempDir::new().unwrap();
     let root = td.path().join("proj");
-    fs::create_dir_all(root.join("real_target")).unwrap();
-    symlink(root.join("real_target"), root.join("target")).unwrap();
-    let got = confine_dir(&root, &root.join("target/debug"), true).unwrap();
-    assert!(got.is_dir());
-    assert!(got.starts_with(root.canonicalize().unwrap()));
+    fs::create_dir_all(root.join("kept")).unwrap();
+    fs::create_dir_all(root.join("target")).unwrap();
+    for link in ["target/debug", "out"] {
+        symlink(root.join("kept"), root.join(link)).unwrap();
+        for (dir, create) in [(link.to_string(), true), (format!("{link}/a/b"), false)] {
+            let err = confine_dir(&root, &root.join(dir), create).unwrap_err();
+            let text = format!("{err:#}");
+            assert!(text.contains("goes through the link"), "{text}");
+            assert!(
+                text.contains(&root.join(link).display().to_string()),
+                "{text}"
+            );
+        }
+    }
+    assert_eq!(fs::read_dir(root.join("kept")).unwrap().count(), 0);
     let alias = td.path().join("alias");
     symlink(&root, &alias).unwrap();
-    confine_dir(&alias, &alias.join("target/debug"), true).unwrap();
+    let got = confine_dir(&alias, &alias.join("target/release"), true).unwrap();
+    assert_eq!(got, root.canonicalize().unwrap().join("target/release"));
 }
 
 #[test]
@@ -247,11 +258,12 @@ fn clear_output_links_clears_each_spelling_of_the_output_operand() {
 #[test]
 fn confine_dir_returns_the_canonical_folder_and_refuses_one_others_can_write() {
     let td = TempDir::new().unwrap();
+    let real = td.path().join("real_proj");
+    fs::create_dir_all(&real).unwrap();
     let root = td.path().join("proj");
-    fs::create_dir_all(root.join("real_target")).unwrap();
-    symlink(root.join("real_target"), root.join("target")).unwrap();
+    symlink(&real, &root).unwrap();
     let got = confine_dir(&root, &root.join("target/debug"), true).unwrap();
-    assert_eq!(got, root.canonicalize().unwrap().join("real_target/debug"));
+    assert_eq!(got, real.canonicalize().unwrap().join("target/debug"));
     let mode = fs::metadata(&got).unwrap().permissions().mode() & 0o777;
     assert_eq!(
         mode & 0o022,
