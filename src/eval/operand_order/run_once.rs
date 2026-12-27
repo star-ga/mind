@@ -4,7 +4,7 @@
 
 //! What a second evaluation, or another order, can change.
 
-use crate::ast::Node;
+use crate::ast::{BinOp, Literal, Node};
 use crate::type_checker::nerve_walk;
 
 /// A call of a function, of a method or of a tensor operation.
@@ -34,12 +34,17 @@ fn call(node: &Node) -> bool {
     )
 }
 
-/// A read of memory that a store or a call can change.
-fn place(node: &Node) -> bool {
+/// A read of an element: a loop over a list reads each one.
+fn element(node: &Node) -> bool {
     matches!(
         node,
-        Node::FieldAccess { .. } | Node::IndexAccess { .. } | Node::SliceRange { .. }
+        Node::IndexAccess { .. } | Node::SliceRange { .. } | Node::ForEach { .. }
     )
+}
+
+/// A read of memory that a store or a call can change.
+fn place(node: &Node) -> bool {
+    element(node) || matches!(node, Node::FieldAccess { .. })
 }
 
 /// A call, or a store into a field or an element.
@@ -77,9 +82,33 @@ pub(in crate::eval) fn acts(node: &Node) -> bool {
     nerve_walk::any(node, &act)
 }
 
+/// Can the evaluation of `node` stop the program by itself: at a division, at an element that a
+/// list does not have, or in a loop without an end?
+pub(in crate::eval) fn stops(node: &Node) -> bool {
+    let divides = |right: &Node| match right {
+        Node::Lit(Literal::Int(number), _) => *number == 0,
+        Node::Lit(Literal::Float(_), _) => false,
+        _ => true,
+    };
+    nerve_walk::any(node, &|node: &Node| match node {
+        Node::Binary {
+            op: BinOp::Div | BinOp::Mod,
+            right,
+            ..
+        } => divides(right),
+        Node::While { .. } => true,
+        _ => element(node),
+    })
+}
+
+/// Can one see whether `node` ran before or after a line of output?
+pub(in crate::eval) fn seen(node: &Node) -> bool {
+    acts(node) || stops(node)
+}
+
 /// Must `value` be evaluated once, into a hidden binding, before `later` runs? It must when it
-/// calls something, or when it reads a field or an element and `later` calls something or stores
-/// what is read: a field of that name, or an element.
+/// calls, writes or stores something, or when it reads a field or an element and `later` calls
+/// something or stores what is read: a field of that name, or an element.
 // shortcut: each call in `later` counts, also one that stores nothing, and a field is known by
 // its name alone; then only the bytes of the program differ. Ask what the called function does,
 // and the type of the receiver, when both are known here.

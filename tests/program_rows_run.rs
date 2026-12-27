@@ -43,4 +43,5 @@ tables!(
     wider_programs,
     block_values,
     print_arms,
+    print_order,
 );

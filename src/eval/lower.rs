@@ -42,6 +42,9 @@ pub(crate) use collection_result::{method_of_record, unread_ends};
 #[path = "for_hygiene.rs"]
 mod for_hygiene;
 #[cfg(feature = "std-surface")]
+#[path = "print_call.rs"]
+pub(super) mod print_call;
+#[cfg(feature = "std-surface")]
 #[path = "record_order.rs"]
 mod record_order;
 #[cfg(feature = "std-surface")]
@@ -8813,65 +8816,9 @@ pub(super) fn lower_expr_inner(
         // using the existing String-literal lowering, so they prefix the value
         // on the same line without breaking numeric parseability.
         #[cfg(feature = "std-surface")]
-        ast::Node::Print { args, .. } => {
-            for arg in args {
-                match super::string_equality::print_text(arg) {
-                    // A string literal or a proven string value (see
-                    // `string_equality`): its `{addr,len,cap}` record's bytes go
-                    // out via `print_bytes(addr, len)` — no newline, so the next
-                    // numeric arg stays parseable on its own line. No pointer
-                    // bits reach stdout: only string BYTES and decimal i64s.
-                    Some(text) => {
-                        let rec = lower_expr(text, ir, env, struct_env, receiver_types, context);
-                        // addr = __mind_load_i64(rec + 0)
-                        let addr = ir.fresh();
-                        ir.instrs.push(Instr::legacy_call(
-                            addr,
-                            "__mind_load_i64".to_string(),
-                            vec![rec],
-                        ));
-                        // len = __mind_load_i64(rec + 8)
-                        let off8 = ir.fresh();
-                        ir.instrs.push(Instr::ConstI64(off8, 8));
-                        let len_addr = ir.fresh();
-                        ir.instrs.push(Instr::BinOp {
-                            dst: len_addr,
-                            op: BinOp::Add,
-                            lhs: rec,
-                            rhs: off8,
-                        });
-                        let len = ir.fresh();
-                        ir.instrs.push(Instr::legacy_call(
-                            len,
-                            "__mind_load_i64".to_string(),
-                            vec![len_addr],
-                        ));
-                        // print_bytes(addr, len) — result discarded.
-                        let sink = ir.fresh();
-                        ir.instrs.push(Instr::legacy_call(
-                            sink,
-                            "print_bytes".to_string(),
-                            vec![addr, len],
-                        ));
-                    }
-                    // A number: printI64(v) or printU64(v), then printNewline() — one value per line.
-                    None => {
-                        let v = lower_expr(arg, ir, env, struct_env, receiver_types, context);
-                        let sink = ir.fresh();
-                        let print = super::unsigned::print_function(arg);
-                        ir.instrs.push(Instr::legacy_call(sink, print, vec![v]));
-                        let nl = ir.fresh();
-                        ir.instrs
-                            .push(Instr::legacy_call(nl, "printNewline".to_string(), vec![]));
-                    }
-                }
-            }
-            // `print(...)` is a statement; its value is discarded. Return the
-            // explicit unit placeholder.
-            let id = ir.fresh();
-            ir.instrs.push(Instr::ConstI64(id, 0));
-            id
-        }
+        ast::Node::Print { args, .. } => print_call::lower(args, ir, |arg, ir| {
+            lower_expr(arg, ir, env, struct_env, receiver_types, context)
+        }),
         // Without std-surface the runtime print helpers / extern-call
         // declaration machinery are absent, so keep the historical drop:
         // emit the unit placeholder explicitly (byte-identical to the old

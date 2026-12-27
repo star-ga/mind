@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 
 use crate::ast::{Literal, MatchArm, Module, Node};
 use crate::eval::closures::{node_children_mut, node_children_ref};
+use crate::eval::lower::print_call::operand_mut;
 use crate::parser::is_part_name;
 
 pub(crate) mod assigned;
@@ -330,8 +331,8 @@ impl Order {
                 later.extend(effects(operand));
             }
             self.lift(operands[at], out);
-            if !later.is_empty() && (reads(operands[at], &later) || run_once::acts(operands[at])) {
-                self.name(operands[at], out);
+            if !later.is_empty() && (reads(operands[at], &later) || run_once::seen(operands[at])) {
+                self.name(operand_mut(operands[at]), out);
             }
         }
     }
