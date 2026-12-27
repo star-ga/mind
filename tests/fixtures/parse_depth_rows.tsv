@@ -14,7 +14,7 @@ pattern	2	0	fn main() -> i64 {\n    match 1 {\n        	(	1	,)	 => 0,\n        _
 else_if	2	16	fn main() -> i64 {\n    if 0 == 1 { return 0 }	 else if 0 == 1 { return 0 }			\n    return 1\n}\n
 if_value	1	10	fn main() -> i64 {\n    let a = 	if 1 == 1 { 	1	 } else { 2 }	\n    return 0\n}\n
 if_in_head	1	3	fn main() -> i64 {\n    let a = 	if 	1 == 1	 { 1 == 1 } else { 1 == 2 }	\n    return 0\n}\n
-if_in_return	1	10	fn main() -> i64 {\n    return 	if 1 == 1 { return 	1	 } else { 2 }	\n}\n
+if_in_return	1	3	fn main() -> i64 {\n    return 	if 1 == 1 { return 	1	 } else { 2 }	\n}\n
 closure	1	11	fn main() -> i64 {\n    let f = 	|;| -> i64 { 	1	 }	\n    return 0\n}\n
 const_paren	0	0	const X: i64 = 	(	1	)	\nfn main() -> i64 { return 0 }\n
 ref_param	0	1	fn g(x: 	&	i64		) -> i64 { return 0 }\nfn main() -> i64 { return 0 }\n
