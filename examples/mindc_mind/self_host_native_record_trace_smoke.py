@@ -242,14 +242,14 @@ def _reference_consumes(mindc: pathlib.Path, source: bytes, path: pathlib.Path) 
     command = [str(mindc), "check", "--no-fmt", "--no-lint", str(path)]
     path.write_bytes(source)
     checked = subprocess.run(command, capture_output=True, timeout=60, check=False)
-    if checked.returncode != 0:
-        raise AssertionError(
-            f"{path.name}: reference check refused: {checked.stderr[-800:]!r}"
-        )
+    # `wrong_owner` gives a record of the wrong owner: its array has 3 elements where 2 are declared.
+    owner, typed = path.stem == "wrong_owner", b"type_check::E2001" in checked.stdout + checked.stderr
+    if (checked.returncode != 0) != owner or typed != owner:
+        raise AssertionError(f"{path.name}: reference check, status {checked.returncode}: {checked.stderr[-800:]!r}")
     path.write_bytes(source + b"\nfn deliberately_malformed( {\n")
     malformed = subprocess.run(command, capture_output=True, timeout=60, check=False)
     path.write_bytes(source)
-    if malformed.returncode == 0:
+    if malformed.returncode == 0 or b"type_check::E2001" in malformed.stdout + malformed.stderr:
         raise AssertionError(f"{path.name}: reference check did not consume its input")
     print(f"  PASS reference consumes {path.name} and rejects its malformed control")
 
