@@ -53,6 +53,8 @@ const PLACES: &[Row] = &[
         while i < 2 && a[i].x < 9 { i = i + 1; } return i; }", 2),
     ("sum", "fn score() -> i64 { let a = mk(); let mut s = 0; \
         for i in 0..a.len() { s = s + a[i].x * a[i].y; } return s; }", 14),
+    ("list_in_the_record_of_a_payload", "struct B { n: i64, v: LIST<P> }\nenum E { A(LIST<B>), N }\n\
+        fn score() -> i64 { match E::A([B { n: 1, v: mk() }]) { E::A(w) => { return w[0].v[1].y; } E::N => { return 0; } } }", 4),
     ("list_in_each_pass", "fn score() -> i64 { let mut a: LIST<LIST<P>> = []; a.push(mk()); a.push(mk()); \
         let mut s = 0; for r in a { s = s + r[1].y; } return s; }", 8),
     ("inner_name", "fn score() -> i64 { let a = mk(); if a[0].x == 1 { let a: LIST<Q> = [Q { a: 5, x: 9 }]; \
@@ -127,6 +129,10 @@ const LISTS: &[Row] = &[
     ("each", "fn f(v: LIST<i64>) -> i64 { let mut s = 0; for x in v { s = s + x; } return s; }\nfn score() -> i64 { return f([4, 5]); }", 9),
     ("field", "struct B { v: LIST<i64> }\nfn score() -> i64 { let mut b = B { v: [4] }; b.v.push(5); return b.v[0] + b.v[1] + b.v.len(); }", 11),
     ("texts", "fn score() -> i64 { let mut v: LIST<String> = []; v.push(\"hello\"); v.push(\"a\"); if v[1] == \"a\" { return v[0].len(); } return 0; }", 5),
+    ("each_text_of_a_borrow", "fn f(v: &LIST<string>) -> i64 { for s in v { return s.len(); } return 0; }\n\
+        fn score() -> i64 { let v: LIST<string> = [\"hello\"]; return f(&v); }", 5),
+    ("each_list_of_a_borrow", "fn f(v: &LIST<LIST<i64>>) -> i64 { for r in v { return r[1]; } return 0; }\n\
+        fn score() -> i64 { let v: LIST<LIST<i64>> = [[5, 6]]; return f(&v); }", 6),
     ("bytes_wrap", "fn score() -> i64 { let v: LIST<u8> = [200, 100]; let n = v[0] + v[1]; return n as i64; }", 44),
 ];
 
@@ -316,9 +322,10 @@ fn an_element_without_the_field_is_refused() {
 #[test]
 fn right_programs_with_a_vec_stay() {
     #[rustfmt::skip]
-    let rows: [Row; 3] = [
+    let rows: [Row; 4] = [
         ("push_in_a_value", "fn score() -> i64 { let mut v: Vec<i64> = vec_new(); v.push(4); let w = v.push(5); return v.get(0) + w.get(1); }", 9),
         ("constant", "const T: Vec<i64> = [4, 5];\nfn score() -> i64 { return T[0] + T[1]; }", 9),
+        ("own_record_and_method", "struct Vec { a: i64, b: i64 }\nfn vec_push(v: Vec, k: i64) -> i64 { return v.a + k; }\nfn score() -> i64 { let v: Vec<i64> = Vec { a: 3, b: 4 }; return v.push(6); }", 9),
         ("own_record", "struct Vec { a: i64, b: i64 }\nfn score() -> i64 { let v: Vec = Vec { a: 5, b: 7 }; return v.a + v.b; }", 12),
     ];
     for (stem, main, expected) in rows {
