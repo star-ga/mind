@@ -1,13 +1,16 @@
 // tools/pubtext_gate/ptg_url.mind — rule 1 (URL host not on the allow list) and the
 // URL forms of rule 2 (arXiv and DOI hosts).
 //
-// A URL is "http:", "https:", "ftp:" or "ftps:" (any case) and a run of '/' or '\',
-// a bare "www." word, or "//" at the start of a link target; then optional user
-// information up to the last '@' of the authority (never the host), a host, an
-// optional port and an optional path. The host is judged whole, '%' and non-ASCII
-// bytes included. A form with fewer than two slashes needs a dot in its host. A
-// host that starts with no letter or digit and has no dot is a template
-// ("https://<host>", "https://...") and is not judged. ALLOW_HOSTS.tsv rows are
+// A URL is "http:", "https:", "ftp:" or "ftps:" (any case) and any run of '/' or
+// '\', a bare "www." word, or two slashes at the start of a link target; then
+// optional user information up to the last '@' of the authority (never the host),
+// a host (delimited by ptg_auth), an optional port and an optional path. The host
+// is judged whole: a byte other than a letter, digit, '.', '-', '_', '%' or a
+// non-ASCII byte is a finding. A form with fewer than two slashes needs a dot in its
+// host. A host that starts with no letter or digit and has no dot is a template
+// ("https://<host>", "https://...") and is not judged. A path with a ".." segment
+// is admitted by a whole-host row only. Each line is judged as written and, when
+// that is clean, as ptg_dec decodes it. ALLOW_HOSTS.tsv rows are
 // "entry<TAB>kind<TAB>reason"; an entry without '/' is a host (exact or any
 // subdomain), an entry with '/' is host plus path prefix, matched on a path
 // segment boundary. A leading "www." on the URL host is ignored.
@@ -17,6 +20,8 @@ import ptg_mem;
 import ptg_data;
 import ptg_rep;
 import ptg_form;
+import ptg_auth;
+import ptg_dec;
 
 fn ptg_host_char(c: i64) -> i64 {
     if ptg_is_alnum(c) == 1 {
@@ -72,17 +77,6 @@ fn ptg_url_stop(c: i64) -> i64 {
     return 0;
 }
 
-fn ptg_run_host(a: i64, i: i64, n: i64) -> i64 {
-    let mut k: i64 = i;
-    while k < n {
-        if ptg_host_char(ptg_b(a, k)) == 0 {
-            return k;
-        }
-        k = k + 1;
-    }
-    return n;
-}
-
 fn ptg_run_path(a: i64, i: i64, n: i64) -> i64 {
     let mut k: i64 = i;
     while k < n {
@@ -94,39 +88,16 @@ fn ptg_run_path(a: i64, i: i64, n: i64) -> i64 {
     return n;
 }
 
-// The authority of a URL ends at '/', '?', '#', a backslash (browsers read it as '/')
-// or a stop byte. Text up to the last '@' inside the authority is user information
-// ("https://star.ga@evil.example/x" has the host evil.example), so the host starts after
-// that '@'. Returns the start of the real host; `s` itself when there is no '@'.
-fn ptg_userinfo_skip(a: i64, s: i64, n: i64) -> i64 {
-    let mut k: i64 = s;
-    let mut at: i64 = 0 - 1;
-    while k < n {
-        let c: i64 = ptg_b(a, k);
-        if c == 47 {
-            break
-        }
-        if c == 63 {
-            break
-        }
-        if c == 35 {
-            break
-        }
-        if c == 92 {
-            break
-        }
-        if ptg_url_stop(c) == 1 {
-            break
-        }
-        if c == 64 {
-            at = k;
+// 1 when every byte of the lower-case host at `h` can be part of a host name.
+fn ptg_plain_host(h: i64, hn: i64) -> i64 {
+    let mut k: i64 = 0;
+    while k < hn {
+        if ptg_host_char(ptg_b(h, k)) == 0 {
+            return 0;
         }
         k = k + 1;
     }
-    if at >= 0 {
-        return at + 1;
-    }
-    return s;
+    return 1;
 }
 
 fn ptg_host_is(h: i64, hn: i64, lit: String) -> i64 {
@@ -245,7 +216,11 @@ fn ptg_verdict(ctx: i64, a: i64, i: i64, hs: i64, hn: i64, ps: i64, pe: i64) -> 
             hit = 1;
             ptg_report(ctx, "R2-doi", i, pe - i)
         } else {
-            if ptg_host_ok(ctx, hb, hn, pb, pn) == 0 {
+            let mut ok: i64 = 0;
+            if ptg_plain_host(hb, hn) == 1 {
+                ok = ptg_host_ok(ctx, hb, hn, pb, pn);
+            }
+            if ok == 0 {
                 hit = 1;
                 ptg_report(ctx, "R1-url-host", i, pe - i)
             }
@@ -257,16 +232,45 @@ fn ptg_verdict(ctx: i64, a: i64, i: i64, hs: i64, hn: i64, ps: i64, pe: i64) -> 
     return 0;
 }
 
+// The other reading of a user part that holds a byte no host can hold: the link
+// stops there, and the text before it is the host.
+fn ptg_judge_cut(ctx: i64, a: i64, i: i64, from: i64, hs: i64, need_dot: i64) -> i64 {
+    let cut: i64 = ptg_user_cut(a, from, hs);
+    if cut == hs {
+        return 0;
+    }
+    let he: i64 = ptg_host_end(a, from, cut);
+    let hn: i64 = ptg_trim_host(a, from, he - from);
+    if ptg_judged(a, from, hn, need_dot) == 1 {
+        ptg_verdict(ctx, a, i, from, hn, he, he)
+    }
+    return 0;
+}
+
 // Judge the URL at `i` whose authority starts at `from`; returns where to go on.
 fn ptg_judge_url(ctx: i64, a: i64, n: i64, i: i64, from: i64, need_dot: i64) -> i64 {
-    let hs: i64 = ptg_userinfo_skip(a, from, n);
+    let op: i64 = ptg_opener(a, i);
+    let ae: i64 = ptg_auth_end(a, from, n, op);
+    let hs: i64 = ptg_userinfo_skip(a, from, ae);
+    ptg_judge_cut(ctx, a, i, from, hs, need_dot);
     if ptg_ip_literal(a, hs, n) == 1 {
         let end: i64 = ptg_find_byte(a, hs, n, 93);
         ptg_report(ctx, "R1-url-host", i, end - i);
         ptg_cs(ctx, 30, end);
         return end;
     }
-    let he: i64 = ptg_run_host(a, hs, n);
+    let he: i64 = ptg_host_end(a, hs, ae);
+    let hn: i64 = ptg_trim_host(a, hs, he - hs);
+    // A scheme and two slashes in a value that its line does not close: the address
+    // goes on in the next line, so its host is not the one that is written.
+    if op >= 256 && ae == n && need_dot == 0 {
+        ptg_report(ctx, "R1-url-host", i, n - i);
+        ptg_cs(ctx, 30, n);
+        return n;
+    }
+    if ptg_judged(a, hs, hn, need_dot) == 0 {
+        return i + 1;
+    }
     let mut ps: i64 = he;
     if ps < n {
         if ptg_b(a, ps) == 58 {
@@ -285,10 +289,11 @@ fn ptg_judge_url(ctx: i64, a: i64, n: i64, i: i64, from: i64, need_dot: i64) -> 
             pe = ptg_run_path(a, ps, n);
         }
     }
-    let hn: i64 = ptg_trim_host(a, hs, he - hs);
-    if ptg_judged(a, hs, hn, need_dot) == 1 {
-        ptg_verdict(ctx, a, i, hs, hn, ps, pe)
+    let mut seen: i64 = pe;
+    if ptg_dotdot(a, ps, n) == 1 {
+        seen = ps;
     }
+    ptg_verdict(ctx, a, i, hs, hn, ps, seen);
     if pe > i {
         return pe;
     }
@@ -296,26 +301,23 @@ fn ptg_judge_url(ctx: i64, a: i64, n: i64, i: i64, from: i64, need_dot: i64) -> 
 }
 
 // Judge every URL of the line [a, a+n).
-pub fn ptg_scan_urls(ctx: i64, a: i64, n: i64) -> i64 {
+fn ptg_scan_view(ctx: i64, a: i64, n: i64) -> i64 {
     let mut i: i64 = 0;
     while i < n {
         let mut from: i64 = 0 - 1;
         let mut need_dot: i64 = 1;
         let sch: i64 = ptg_scheme(a, i, n);
         if sch > 0 {
-            let end: i64 = ptg_run_slash(a, i + sch, n);
-            if end > i + sch {
-                from = end;
-                if end >= i + sch + 2 {
-                    need_dot = 0;
-                }
+            from = ptg_run_slash(a, i + sch, n);
+            if from >= i + sch + 2 {
+                need_dot = 0;
             }
         } else {
             if ptg_www_start(a, i, n) == 1 {
                 from = i;
             } else {
                 if ptg_bare_slashes(a, i, n) == 1 {
-                    from = i + 2;
+                    from = ptg_run_slash(a, i, n);
                 }
             }
         }
@@ -324,6 +326,24 @@ pub fn ptg_scan_urls(ctx: i64, a: i64, n: i64) -> i64 {
         } else {
             i = ptg_judge_url(ctx, a, n, i, from, need_dot);
         }
+    }
+    return 0;
+}
+
+// Rule 1 over the line as written; when that is clean, over the line as a reader
+// decodes it. The excerpt and the baseline digest stay those of the written line.
+pub fn ptg_scan_urls(ctx: i64, a: i64, n: i64) -> i64 {
+    let before: i64 = ptg_cg(ctx, 16);
+    ptg_scan_view(ctx, a, n);
+    if ptg_cg(ctx, 16) != before {
+        return 0;
+    }
+    let out: i64 = ptg_cg(ctx, 46);
+    let m: i64 = ptg_decode(a, n, out);
+    if ptg_range_eq(a, n, out, m) == 0 {
+        let cover: i64 = ptg_cg(ctx, 30);
+        ptg_scan_view(ctx, out, m);
+        ptg_cs(ctx, 30, cover)
     }
     return 0;
 }

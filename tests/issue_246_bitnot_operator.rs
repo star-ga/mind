@@ -14,7 +14,7 @@
 
 //! rfn-mind #246 surface: the `~` unary bitwise-NOT operator.
 //!
-//! `~` was not in the parser, so `seen_mask & ~required` (bundle.mind:345)
+//! `~` was not in the parser, so `seen_mask & ~required` (in rfn-mind)
 //! failed with E1001 "unexpected `~`". It is now a prefix operator:
 //! parser (`~expr`), type-checker (int -> int), interpreter (two's-complement
 //! `!n`), formatter (`~`), and native lowering desugars `~x` to `(-1) - x`

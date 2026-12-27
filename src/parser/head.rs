@@ -57,6 +57,9 @@ fn literal_operand(bound: &Node) -> Option<Span> {
     }
 }
 
+/// The reader of the head of an `if`: `head_expr`, or `value_head` in value position.
+pub(super) type HeadForm<'a> = fn(&mut P<'a>) -> Result<Node, ParseError>;
+
 impl P<'_> {
     /// Parse an expression of a head. A name followed by `{ }` there is not a record literal.
     pub(super) fn head_expr(&mut self) -> Result<Node, ParseError> {
@@ -66,6 +69,12 @@ impl P<'_> {
     /// The value of a `match`. Arms follow it, so in `Name { } {` the first braces are a record.
     pub(super) fn match_head(&mut self) -> Result<Node, ParseError> {
         self.in_head(Head::Match, Self::parse_expr)
+    }
+
+    /// The head of an `if` value. The value gave its atom frame back for its block, so the head is
+    /// a level of its own: an `if` in the head of an `if` is one level deeper, like each other form.
+    pub(super) fn value_head(&mut self) -> Result<Node, ParseError> {
+        self.nest(Self::head_expr)
     }
 
     /// A bound of a counting `for`, or its collection: a head expression (row 192), one atom

@@ -257,7 +257,7 @@ pub fn ptg_err_num(label: String, n: i64) -> i64 {
 // 26 file buf    27 file cap     28 root addr   29 root len  30 cover end
 // 31 path list   32 path count   33 host scratch 34 path scratch 35 hash scratch
 // 36 more files than the list holds   37 the line holds a private name
-// 38 a folder in scope was not read
+// 38 a folder in scope was not read   46 decoded line buffer
 
 pub fn ptg_cg(ctx: i64, k: i64) -> i64 {
     return __mind_load_i64(ctx + 8 * k);
@@ -284,6 +284,7 @@ pub fn ptg_ctx_new() -> i64 {
     ptg_cs(ctx, 26, __mind_alloc(8388608 + 16));
     ptg_cs(ctx, 15, 4194304);
     ptg_cs(ctx, 13, __mind_alloc(4194304 + 16));
+    ptg_cs(ctx, 46, __mind_alloc(8388608 + 16));
     return ctx;
 }
 

@@ -15,7 +15,7 @@
 //! Issue #263 surface 2: pointer-sized integer suffixes (`0usize`, `3isize`).
 //!
 //! Issue #205 wired the width suffixes `u8`..`i64`; `usize`/`isize` were still
-//! missing, so `0usize` (rfn-mind memory.mind:69, a match-arm literal) lexed as
+//! missing, so `0usize` (in rfn-mind, a match-arm literal) lexed as
 //! `0` then the identifier `usize` and died with E2002 "unknown identifier
 //! usize". The suffix is now consumed at a word boundary and desugared into the
 //! existing `expr as usize` cast — value = the digits, type = the suffix. The

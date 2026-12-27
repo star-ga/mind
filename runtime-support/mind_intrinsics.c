@@ -134,6 +134,12 @@
 #  define MIND_TLS _Thread_local
 #endif
 
+// mind_io_count(c): the count of one Windows read or write call, which takes an
+// unsigned int. At most INT_MAX, so a larger count is a short read or write.
+static inline unsigned mind_io_count(size_t c) {
+    return c > 0x7fffffff ? 0x7fffffffu : (unsigned)c;
+}
+
 // POSIX I/O: Windows has _read / _write in <io.h> and lacks pread/pwrite.
 // Emulate pread/pwrite via _lseeki64+_read/_write — non-atomic, matches
 // the existing single-threaded runtime use.
@@ -149,19 +155,19 @@ typedef long long mind_off_t;
 static ssize_t mind_pread_emu(int fd, void *buf, size_t count, mind_off_t off) {
     long long cur = _lseeki64(fd, 0, SEEK_CUR);
     if (cur < 0 || _lseeki64(fd, off, SEEK_SET) < 0) return -1;
-    int r = _read(fd, buf, (unsigned)count);
+    int r = _read(fd, buf, mind_io_count(count));
     _lseeki64(fd, cur, SEEK_SET);
     return (ssize_t)r;
 }
 static ssize_t mind_pwrite_emu(int fd, const void *buf, size_t count, mind_off_t off) {
     long long cur = _lseeki64(fd, 0, SEEK_CUR);
     if (cur < 0 || _lseeki64(fd, off, SEEK_SET) < 0) return -1;
-    int r = _write(fd, buf, (unsigned)count);
+    int r = _write(fd, buf, mind_io_count(count));
     _lseeki64(fd, cur, SEEK_SET);
     return (ssize_t)r;
 }
-#  define MIND_READ(fd, b, c)      _read((fd), (b), (unsigned)(c))
-#  define MIND_WRITE(fd, b, c)     _write((fd), (b), (unsigned)(c))
+#  define MIND_READ(fd, b, c)      _read((fd), (b), mind_io_count((size_t)(c)))
+#  define MIND_WRITE(fd, b, c)     _write((fd), (b), mind_io_count((size_t)(c)))
 #  define MIND_PREAD(fd, b, c, o)  mind_pread_emu((fd), (b), (c), (mind_off_t)(o))
 #  define MIND_PWRITE(fd, b, c, o) mind_pwrite_emu((fd), (b), (c), (mind_off_t)(o))
 // `_O_BINARY` is load-bearing: Windows CRT descriptors default to TEXT mode,
@@ -635,14 +641,18 @@ MIND_EXPORT MIND_LINK_ONLY void printNewline(void) {
 //   [addr | len | cap]  at 8-byte stride.
 // ---------------------------------------------------------------------------
 
+// The runtime calls the static mind_* body of a weak name, so a function of the
+// program with that name changes no other function of the runtime.
+
 // Allocate a new Vec heap record with addr=0, len=0, cap=0.
-MIND_EXPORT_WEAK int64_t vec_new(void) {
+static int64_t mind_vec_new(void) {
     int64_t rec = mind_alloc_checked(24); // 3 × i64
     __mind_store_i64(rec,      0);  // addr
     __mind_store_i64(rec + 8,  0);  // len
     __mind_store_i64(rec + 16, 0);  // cap
     return rec;
 }
+MIND_EXPORT_WEAK int64_t vec_new(void) { return mind_vec_new(); }
 
 MIND_EXPORT_WEAK int64_t vec_len(int64_t v) {
     return __mind_load_i64(v + 8);
@@ -676,7 +686,7 @@ MIND_EXPORT_WEAK int64_t vec_set(int64_t v, int64_t i, int64_t value) {
 // vec_addr (or any other raw address into the buffer) is valid only until the
 // next operation that can grow or free the buffer. A record with cap 0 owns
 // no buffer, and its addr is never freed.
-MIND_EXPORT_WEAK int64_t vec_push(int64_t v, int64_t value) {
+static int64_t mind_vec_push(int64_t v, int64_t value) {
     int64_t len  = __mind_load_i64(v + 8);
     int64_t cap  = __mind_load_i64(v + 16);
     int64_t base = __mind_load_i64(v);
@@ -700,6 +710,7 @@ MIND_EXPORT_WEAK int64_t vec_push(int64_t v, int64_t value) {
     __mind_store_i64(v + 8, len + 1);
     return v;
 }
+MIND_EXPORT_WEAK int64_t vec_push(int64_t v, int64_t value) { return mind_vec_push(v, value); }
 
 // vec_pop — remove and return the last element (8-byte i64 stride). An empty
 // vec clamps to 0 (mandatory: never underflow len or OOB-read at index -1).
@@ -758,13 +769,14 @@ MIND_EXPORT int64_t __mind_vec_zeroed(int64_t n) {
 // ---------------------------------------------------------------------------
 
 // string_new — empty String heap record, all fields zero.
-MIND_EXPORT_WEAK int64_t string_new(void) {
+static int64_t mind_string_new(void) {
     int64_t rec = mind_alloc_checked(24); // 3 × i64
     __mind_store_i64(rec,      0);  // addr
     __mind_store_i64(rec + 8,  0);  // len
     __mind_store_i64(rec + 16, 0);  // cap
     return rec;
 }
+MIND_EXPORT_WEAK int64_t string_new(void) { return mind_string_new(); }
 
 // string_len — current byte length.
 MIND_EXPORT_WEAK int64_t string_len(int64_t s) {
@@ -868,19 +880,21 @@ static int64_t mind_string_copy(int64_t base, int64_t n) {
 // end>len to len; an empty or reversed range (end<=start), or a start at/after
 // the end, returns an empty String (string_new(), addr 0). A later change of
 // `s` does not change the slice, and the other way round.
-MIND_EXPORT_WEAK int64_t string_slice(int64_t s, int64_t start, int64_t end) {
+static int64_t mind_string_slice(int64_t s, int64_t start, int64_t end) {
     int64_t len = __mind_load_i64(s + 8);
     if (start < 0) start = 0;
     if (end > len) end = len;
     if (end <= start || start >= len) {
-        return string_new();
+        return mind_string_new();
     }
     return mind_string_copy(__mind_load_i64(s) + start, end - start);
 }
 
+MIND_EXPORT_WEAK int64_t string_slice(int64_t s, int64_t start, int64_t end) { return mind_string_slice(s, start, end); }
+
 // string_slice_from — a copy of the bytes from `start` on (see string_slice).
 MIND_EXPORT_WEAK int64_t string_slice_from(int64_t s, int64_t start) {
-    return string_slice(s, start, INT64_MAX);
+    return mind_string_slice(s, start, INT64_MAX);
 }
 
 // string_push_str — append the bytes of src to the record dst; returns dst.
@@ -975,24 +989,24 @@ MIND_EXPORT_WEAK int64_t string_split(int64_t s, int64_t sep) {
     int64_t slen    = __mind_load_i64(s + 8);
     int64_t sepaddr = __mind_load_i64(sep);
     int64_t seplen  = __mind_load_i64(sep + 8);
-    int64_t out = vec_new();
+    int64_t out = mind_vec_new();
     const unsigned char *sp   = (const unsigned char *)(uintptr_t)saddr;
     const unsigned char *sepp = (const unsigned char *)(uintptr_t)sepaddr;
     if (seplen <= 0) {
-        return vec_push(out, string_from_range(saddr, slen));
+        return mind_vec_push(out, string_from_range(saddr, slen));
     }
     int64_t start = 0;
     int64_t i = 0;
     while (seplen <= slen - i) {
         if (memcmp(sp + i, sepp, (size_t)seplen) == 0) {
-            out = vec_push(out, string_from_range(saddr + start, i - start));
+            out = mind_vec_push(out, string_from_range(saddr + start, i - start));
             i += seplen;
             start = i;
         } else {
             i++;
         }
     }
-    return vec_push(out, string_from_range(saddr + start, slen - start));
+    return mind_vec_push(out, string_from_range(saddr + start, slen - start));
 }
 
 // string_trim(s) -> a String with leading/trailing ASCII whitespace removed.
@@ -1017,16 +1031,16 @@ MIND_EXPORT_WEAK int64_t string_trim(int64_t s) {
 // values (each element is one i64 byte, 0..255). Used by the static-type call
 // `string.from_utf8_bytes(buf)` where `buf` is a growable `bytes` buffer.
 MIND_EXPORT_WEAK int64_t string_from_utf8_bytes(int64_t v) {
-    int64_t n = vec_len(v);
+    int64_t n = __mind_load_i64(v + 8);
     if (n <= 0) {
-        return string_new();
+        return mind_string_new();
     }
     mind_check_view(v);
     // One buffer of the capacity that n pushes onto string_new() give.
     int64_t cap = mind_string_cap_for(0, 0, n);
     int64_t buf = mind_alloc_checked(cap);
     for (int64_t i = 0; i < n; i++) {
-        __mind_store_i8(buf + i, vec_get(v, i));
+        __mind_store_i8(buf + i, __mind_load_i64(__mind_load_i64(v) + i * 8));
     }
     int64_t rec = mind_alloc_checked(24);
     __mind_store_i64(rec, buf);
@@ -1040,11 +1054,11 @@ MIND_EXPORT_WEAK int64_t string_from_utf8_bytes(int64_t v) {
 // 8-byte i64 STRIDE (matches string_from_utf8_bytes and sha256.hash's
 // `__mind_load_i64(data + ci*8) & 255`), NOT packed bytes. Empty -> empty vec.
 MIND_EXPORT_WEAK int64_t string_to_utf8_bytes(int64_t s) {
-    int64_t v = vec_new();
+    int64_t v = mind_vec_new();
     int64_t n = __mind_load_i64(s + 8);
     mind_check_view(s);
     for (int64_t i = 0; i < n; i++) {
-        v = vec_push(v, string_get_byte(s, i));
+        v = mind_vec_push(v, __mind_load_i8(__mind_load_i64(s) + i));
     }
     return v;
 }
@@ -1105,10 +1119,11 @@ static int mind_blas_use_avx2 = 0;
 //
 // Returns the previous value so the harness can save/restore.  Argument:
 //   0 -> force scalar path
-//   1 -> force AVX2 path (no-ops to scalar if AVX2 wasn't detected at load)
+//   1 -> AVX2 path (the scalar path stays on a CPU that has no AVX2 and FMA)
+static int mind_blas_cpu_has_avx2_fma(void);
 MIND_EXPORT int __mind_blas_set_use_avx2(int v) {
     int prev = mind_blas_use_avx2;
-    mind_blas_use_avx2 = (v != 0) ? 1 : 0;
+    mind_blas_use_avx2 = (v != 0 && mind_blas_cpu_has_avx2_fma()) ? 1 : 0;
     return prev;
 }
 

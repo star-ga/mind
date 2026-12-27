@@ -161,7 +161,8 @@ vulnerability reports about:
   not retired by association with Ed25519; unrelated key-agreement and transport
   primitives are untouched by this change.
   Signing is **never enabled by
-  default**, and the `signature.*` keys sort *after* the hashed body so an unsigned
+  default** (`--emit-evidence --require-signature` fails, and writes no file, when the
+  two keys are not set), and the `signature.*` keys sort *after* the hashed body so an unsigned
   artifact stays byte-identical. An **unsigned** artifact is tamper-evident but says
   nothing about *who* produced it — do not treat the bare chain as proof of origin.
   When a signature is present, verify it against a **trusted-key allowlist**

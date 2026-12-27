@@ -29,7 +29,11 @@ pub(super) fn check_fmt(
             out.push(unformattable(path, line, col, &reason.to_string()));
             return;
         }
-        Err(_) => return, // parse error — let type-check surface it
+        Err(crate::fmt::FmtError::ParseError(_)) => return, // let type-check surface it
+        Err(why) => {
+            out.push(unformattable(path, 1, 1, &why.to_string()));
+            return;
+        }
     };
 
     if formatted == source {

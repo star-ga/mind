@@ -420,7 +420,7 @@ fn shadowing_non_collection_add_is_not_refused() {
 
 #[test]
 fn bare_none_in_non_final_position_is_refused() {
-    // The exact collision reported in #237 CASE 3 (mind-flow src/sema.mind).
+    // The exact collision reported in #237 CASE 3 (a tag match of mind-flow).
     let got = refusals(
         "fn classify(x: i64) -> i64 {\n\
          \x20   return match x { None => 1, 0 => 2, _ => 3 };\n\

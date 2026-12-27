@@ -15,7 +15,8 @@
 //     [144] manifest of the project or 0  [152] dependencies  [160] count of the opened std modules
 //     [168] current folder  [176] level of an error of the project  [184] 1 = no set
 //     [192] number of the maps of now  [200] errors before the last link  [208] 1 = the files
-//     come from a list  [216] folder of [224], the files in which targets of links are searched
+//     come from a list  [216] folder of [224], the map of the files below it in which targets of
+//     links are searched, or 0 before the first link (mo_full.mind)
 //     [232] 1 = one file with no module around it  [240] result of `mo_open`: 1 found, 2 none,
 //     3 refused  [248] its path  [256] path, [264] address and [272] length of the text of the
 //     named file  [280] 0 empty, 1 opened, 2 a set of the caller, 3 loaded
@@ -134,6 +135,7 @@ pub fn mo_reset(mo: i64) -> i64 {
     mo_put(mo, 200, 0);
     mo_put(mo, 208, 0);
     mo_put(mo, 216, 0);
+    mo_put(mo, 224, 0);
     let mut i: i64 = 232;
     while i < 288 {
         mo_put(mo, i, 0);

@@ -434,8 +434,8 @@ fn collect_relevant_deps(manifest: &ProjectManifest) -> Result<Vec<(String, DepK
 // ---------------------------------------------------------------------------
 
 fn load_lockfile(path: &Path) -> Result<MindLock> {
-    let text =
-        fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let text = crate::fmt::replace::read_source(path)
+        .with_context(|| format!("cannot read {}", path.display()))?;
     let lock: MindLock =
         toml::from_str(&text).with_context(|| format!("cannot parse {}", path.display()))?;
     Ok(lock)

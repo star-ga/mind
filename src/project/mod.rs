@@ -303,13 +303,13 @@ pub enum RuleSeverity {
 }
 
 /// RFC 0007 §5 — formatter settings. Zero-config gives the canonical
-/// layout; this block exists for deliberate house styles. Values are
-/// validated by ``mindc fmt`` at configuration-load time.
+/// layout; this block exists for deliberate house styles. ``mindc fmt`` and
+/// ``mindc check`` refuse a value out of its range (``fmt::in_range``).
 #[derive(Debug, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct MindcraftFormatConfig {
     /// Indent width in spaces. Canonical default 4; values <1 or >16
-    /// are rejected at load time.
+    /// are rejected by the two commands.
     #[serde(default = "default_format_indent")]
     pub indent_width: u8,
     /// Soft column limit for line wrapping. Canonical default 100.
@@ -780,8 +780,8 @@ pub fn find_project_root() -> Result<PathBuf> {
 /// Load project manifest from Mind.toml
 pub fn load_manifest(project_root: &Path) -> Result<ProjectManifest> {
     let manifest_path = project_root.join("Mind.toml");
-    let content = fs::read_to_string(&manifest_path)
-        .with_context(|| format!("Failed to read {}", manifest_path.display()))?;
+    let content = crate::fmt::replace::read_source(&manifest_path)
+        .map_err(|e| anyhow!("Failed to read {}: {e}", manifest_path.display()))?;
 
     // The TOML error is in the message, not on the context chain: `mindc build` renders only
     // the outermost error, which would hide which key was not recognised.

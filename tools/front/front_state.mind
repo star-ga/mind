@@ -14,8 +14,8 @@
 //     [208] count of lines  [216] first dot and [224] last `::` of the last dotted name
 //     [232] names of the last arguments  [240] comma after the last list  [248] `...`
 //     [256] shapes of the nodes (front_shape)  [264] `invariant` blocks
-//     [272], [280] text buffers of front_shape
-//     [288] to [312] not used
+//     [272], [280] text buffers of front_shape  [288] pairs of `<` and `>` or 0 (front_lex)
+//     [296] to [312] not used
 //     [320] start of the statement that is an expression or an assignment, or -1
 //
 // node: 11 words: kind, start, end, a, b, c, d, e, f, g, written `pub`. Number 1 is the first node.
@@ -104,6 +104,7 @@ pub fn st_open(st: i64, addr: i64, len: i64) -> i64 {
     __mind_store_i64(st + 192, grow_new(m));
     __mind_store_i64(st + 264, grow_new(m));
     __mind_store_i64(st + 320, 0 - 1);
+    __mind_store_i64(st + 288, 0);
     0
 }
 

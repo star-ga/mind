@@ -16,7 +16,7 @@ runs:
       working-directory: ${{ github.workspace }}
       run: |
         set -euo pipefail
-        CASES=1585; FILES=1600; GOLDEN=24
+        CASES=1590; FILES=1600; GOLDEN=24
         M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mind-fmt"
         rm -rf "$W"; mkdir -p "$W"; cp -r tools/front tools/fmt tools/fmt_check tools/fmt_tool "$W/"
         fail() { echo "::error::mind-fmt: $1"; exit 1; }
@@ -135,7 +135,9 @@ runs:
         [ "$(grep -c '^@@' "$D/$cases/mind.out")" = 1 ] || fail "a diff above its bound has more than one hunk"
         both "a diff of one line in many" '{ seq 20000 | sed "s/.*/let a = 1/"; echo "let b=2"; seq 20000 | sed "s/.*/let a = 1/"; } > a.mind' --diff .
         [ "$(wc -l < "$D/$cases/mind.out")" = 12 ] || fail "a diff of one line in many has another size"
-        # An enum counts at any depth of the file.
+        # SIZE: a new text has a bound, and an enum counts at any depth.
+        both "a text above its bound" "printf \"$P\" > Mind.toml; sed -i 's/indent_width = 2/indent_width = 16/' Mind.toml; { echo 'fn f(x: bool) {'; seq 200 | sed 's/.*/if x {/'; seq 600 | sed 's/.*/0;/'; seq 201 | sed 's/.*/}/'; } > a.mind" a.mind
+        grep -qF 'the new text would have more than' "$D/$cases/mind.err" || fail "a text above its bound is not refused"
         both "an enum in a function" 'printf "fn f() {\n enum E { A, B }\n let  x = E .c;\n}\n" > a.mind' a.mind
         grep -qF 'E .c' "$D/$cases/mind/t/a.mind" || fail "an enum in a function: the file is not formatted"
         alone() { # name, words of the message: the MIND formatter in ., with its own answer and the source as it was
@@ -167,6 +169,15 @@ runs:
         }
         big > a.mind; chmod 640 a.mind; kept "a file of another group"
         { echo "fn  f( ){ g( 1 ) }"; printf '\n\n\n\n'; } > a.mind; kept "a shorter text in a file of another group"
+        # That file is not open to the user, so a new file takes its place: the new group gets no right that not everybody had.
+        cases=$((cases + 1)); big > a.mind; chgrp "$other" a.mind; chmod 460 a.mind; "$F" a.mind > "$D/out" 2> "$D/err" || { cat "$D/err"; fail "a closed file of another group: exit $?"; }
+        [ "$(stat -c '%g %a' a.mind)" = "$(id -g) 400" ] || fail "a closed file of another group: $(stat -c '%g %a' a.mind)"; rm -f -- a.mind
+        for bits in 664 640 604; do cases=$((cases + 1)); big > a.mind; chmod "$bits" a.mind; "$F" a.mind > "$D/out" 2> "$D/err" || { cat "$D/err"; fail "mode $bits: exit $?"; }; [ "$(stat -c '%g %a' a.mind)" = "$(id -g) $bits" ] || fail "mode $bits is not kept"; done
+        # A closed file of another owner in the group of the user: the new file keeps the rights of the group.
+        if sudo -n true 2> "$D/err"; then
+          cases=$((cases + 1)); big > a.mind; chmod 640 a.mind; sudo -n chown "$(( $(id -u) + 1 ))" a.mind; "$F" a.mind > "$D/out" 2> "$D/err" || { cat "$D/err"; fail "a closed file of another owner: exit $?"; }
+          [ "$(stat -c '%u %g %a' a.mind)" = "$(id -u) $(id -g) 640" ] || fail "a closed file of another owner: $(stat -c '%u %g %a' a.mind)"; rm -f -- a.mind
+        else echo "NOT RUN: a file of another owner needs sudo"; fi
         # A file of the same name is stepped over and stays.
         cases=$((cases + 1)); big > a.mind; echo left > .mind-fmt.0.tmp; "$F" a.mind > "$D/out" 2> "$D/err" || fail "a left file"
         [ "$(cat .mind-fmt.0.tmp)" = left ] && "$F" --check a.mind || fail "a left file is not stepped over"; rm -f -- .mind-fmt.0.tmp
@@ -249,6 +260,9 @@ runs:
           [ "$r $(grep -c 'would reformat' "$D/err") $(grep -c 'execve(.*= 0$' "$D/trace")" = "1 40 3" ] || { cat "$D/trace"; fail "40 files with the word invariant: exit $r, not 3 starts"; }
         fi
         cd "$D/own"; rm -rf -- "$D/own/batch"
+        # A name in a folder that is no regular file is refused at once: a pipe with no writer has no end.
+        cases=$((cases + 1)); mkdir pipe; mkfifo pipe/x.mind; r=0; timeout 5 "$F" --check pipe 2> "$D/err" || r=$?
+        [ "$r" = 1 ] && grep -qxF "error[fmt]: pipe/x.mind: cannot read: it is no regular file" "$D/err" || { cat "$D/err"; fail "a pipe in a folder: exit $r"; }; rm -rf pipe
         # A long name has no room for the name of a kept file, so no write in place is made.
         cases=$((cases + 1)); long=$(printf 'n%.0s' $(seq 244)).mind; big > "$long"; chgrp "$other" "$long"; cp "$long" "$D/before"; r=0; "$F" "$long" > "$D/out" 2> "$D/err" || r=$?
         [ "$r" = 1 ] && grep -qF "a name of at most 245 bytes" "$D/err" && cmp "$long" "$D/before" && [ -z "$(find . -name '.mind-fmt.*' -o -name '*.fmt-keep')" ] || { cat "$D/err"; fail "a long name: exit $r"; }; rm -f -- "$long"

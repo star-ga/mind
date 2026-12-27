@@ -73,14 +73,58 @@ pub fn which_text(b: i64, old: i64, old_len: i64, a: i64, len: i64) -> i64 {
     err_changed()
 }
 
-// A new file in the open folder `dir`, whose name goes to `b`. Returns its number or -errno.
-fn open_temporary(b: i64, dir: i64, mode: i64) -> i64 {
+// The rights `mode` for a file of another group: the owner keeps his, and the group and the
+// others get only what all three classes had, so nobody gains a right.
+fn rights_of_all(mode: i64) -> i64 {
+    let all: i64 = mode & (mode >> 3) & (mode >> 6) & 7;
+    (mode & 448) + all * 9
+}
+
+// The rights of the old file `s` for a new file with the owner and group of `t`. In the same
+// group each class keeps its rights. With another owner the group and the others have at most
+// the rights of the old owner, who is one of them now.
+fn kept_rights(s: i64, t: i64) -> i64 {
+    let mode: i64 = stat_mode(s) & 511;
+    if stat_gid(s) - stat_gid(t) != 0 {
+        return rights_of_all(mode);
+    }
+    if stat_uid(s) - stat_uid(t) != 0 {
+        return mode & (mode >> 6) * 73;
+    }
+    mode
+}
+
+// Make the file `name` in the open folder `dir` with the rights that it can have in the place of
+// the old file `s`. Its state goes to `t`. The owner and the group of a new file are known when it
+// is there, so it is made with the fewest rights first. When it can have more, the empty file is
+// made again: no call used here changes the rights of a file. Returns its number or -errno.
+pub fn make_like(m: i64, dir: i64, name: i64, s: i64, t: i64) -> i64 {
+    let few: i64 = rights_of_all(stat_mode(s) & 511);
+    let fd: i64 = make_file(dir, name, few);
+    if fd < 0 {
+        return fd;
+    }
+    let r: i64 = stat_open(t, fd);
+    if r == 0 && kept_rights(s, t) - few == 0 {
+        return fd;
+    }
+    remove_ours(m, dir, name, fd);
+    close_file(fd);
+    if r < 0 {
+        return r;
+    }
+    make_file(dir, name, kept_rights(s, t))
+}
+
+// A new file in the open folder `dir`, whose name goes to `b`, in the place of the file `s`. Its
+// owner and group go to `t`. Returns its number or -errno.
+fn open_temporary(m: i64, b: i64, dir: i64, s: i64, t: i64) -> i64 {
     let mut k: i64 = 0;
     let mut fd: i64 = 0 - 17;
     // Another run uses the same names, so a name that exists is stepped over. No run removes the
     // file of another one.
     while fd == 0 - 17 && k < 4096 {
-        fd = make_file(dir, temporary_name(b, k), mode);
+        fd = make_like(m, dir, temporary_name(b, k), s, t);
         k = k + 1;
     }
     fd
@@ -131,23 +175,18 @@ fn replace_in(m: i64, dir: i64, name: i64, old: i64, old_len: i64, a: i64, len: 
         return r;
     }
     let b: i64 = buf_new(m);
-    let fd: i64 = open_temporary(b, dir, stat_mode(s) & 511);
+    let t: i64 = stat_new(m);
+    let fd: i64 = open_temporary(m, b, dir, s, t);
     if fd < 0 {
         return fd;
     }
     let pin: i64 = mem_zeroed(m, 8);
-    let t: i64 = stat_new(m);
-    let mut e: i64 = __mind_sys_fstat(fd, t);
-    if e == 0 && has_other_owner(s, t) == 1 {
+    if has_other_owner(s, t) == 1 {
         remove_ours(m, dir, buf_addr(b), fd);
         __mind_sys_close(fd);
         return err_owner();
     }
-    if e == 0 {
-        e = fill_new(fd, a, len, pin);
-    } else {
-        __mind_store_i64(pin, fd)
-    }
+    let mut e: i64 = fill_new(fd, a, len, pin);
     // The last look before the file changes.
     if e == 0 {
         e = is_still(m, dir, name, old, old_len, a, len);

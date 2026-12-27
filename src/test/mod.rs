@@ -194,7 +194,7 @@ pub fn run_tests(opts: &TestOptions) -> Result<TestRunSummary, TestError> {
     let mut eval_support = BTreeMap::new();
     let mut parse_failures: Vec<(PathBuf, String)> = Vec::new();
     for path in &source_files {
-        let text = match fs::read_to_string(path) {
+        let text = match crate::fmt::replace::read_source(path) {
             Ok(t) => t,
             Err(e) => {
                 eprintln!("warning[test]: cannot read {}: {e}", path.display());

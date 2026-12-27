@@ -196,7 +196,7 @@ fn word_value(st: i64, c: i64) -> i64 {
         st_level(st, 0 - 1);
         let mut n: i64 = 0;
         if w - w_if() == 0 {
-            n = parse_if(st, 0);
+            n = parse_if(st, 0, 1);
         } else {
             n = parse_region(st);
         }
@@ -209,26 +209,11 @@ fn word_value(st: i64, c: i64) -> i64 {
 // `map<K, V>.new(..)`, `set<T>..`, `array<T>..`: a call of `map_new`. 0 = something else.
 fn collection_call(st: i64, start: i64, kind: i64) -> i64 {
     let back: i64 = st_pos(st);
-    let mut depth: i64 = 0;
-    let mut more: i64 = 1;
-    while more == 1 {
-        if at_end(st) == 1 {
-            st_set_pos(st, back);
-            return 0;
-        }
-        let c: i64 = peek(st);
-        st_skip(st, 1);
-        if c == 60 {
-            depth = depth + 1;
-        }
-        if c == 62 {
-            depth = depth - 1;
-            if depth == 0 {
-                more = 0;
-            }
-        }
+    let close: i64 = angle_end(st, back);
+    if close == 0 {
+        return 0;
     }
-    let close: i64 = st_pos(st);
+    st_set_pos(st, close);
     skip_blanks(st);
     let mut method: i64 = 0;
     if eat(st, 46) == 1 {

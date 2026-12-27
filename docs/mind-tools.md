@@ -137,7 +137,9 @@ five steps, and each step ends for all its files before the next one starts:
 A run that is killed during a batch leaves at most 32 files `.NAME.fmt-keep`. For each file, either it or the source has
 the text in full: the source when the run ended before it opened the source, the kept file later. The next run does not
 format a file with a kept text. It names both and exits with status 1. A write that fails puts the old text back. When the old file is not open for writing
-to you, the rename is used, and the file gets your owner and group. A file that would be written in place and has a name of more than 245 bytes is not written: there is no room for the
+to you, the rename is used, and the file gets your owner and group. In another group than before, the group and the
+others then have only the rights that the owner, the group and the others all had: 0460 becomes 0400, and 0664 becomes
+0644. In the same group they keep their rights, each at most those of the old owner: 0640 stays 0640. A file that would be written in place and has a name of more than 245 bytes is not written: there is no room for the
 name of the kept file, so the command says so and exits with status 1. No run removes a kept file that it did not make,
 also when it is equal to the source: move it or delete it.
 

@@ -118,6 +118,17 @@ mod tests {
     }
 
     #[test]
+    fn each_operator_that_the_text_writer_names_reads_back() {
+        let kinds = ["add", "sub", "mul", "div", "mod", "lt", "le", "gt", "ge"];
+        for kind in kinds.into_iter().chain(["eq", "ne"]) {
+            let text = format!("mic@1\nT0 f32\nN0 const.i64 1 T0\nN1 {kind} N0 N0 T0\nO N1\n");
+            let module = parse_mic(&text).unwrap_or_else(|e| panic!("{kind}: {}", e.message));
+            assert!(emit_mic(&module).contains(&format!("N1 {kind} N0 N0 ")));
+        }
+        assert!(parse_mic("mic@1\nT0 f32\nN0 const.i64 1 T0\nN1 pow N0 N0 T0\nO N1\n").is_err());
+    }
+
+    #[test]
     fn test_roundtrip_tensor() {
         let mut module = IRModule::new();
         let v0 = module.fresh();

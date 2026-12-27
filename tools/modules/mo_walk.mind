@@ -179,6 +179,7 @@ fn mo_walk(mo: i64, folder: i64, root: i64, out: i64) -> i64 {
 // The sources of a project below the folder of its entry, by the bytes of the full path.
 pub fn mo_walk_project(mo: i64, folder: i64, root: i64, out: i64) -> i64 {
     mo_maps_clear(mo);
+    mo_links_below(mo, root);
     let r: i64 = mo_walk(mo, folder, root, out);
     mo_maps_clear(mo);
     if r < 0 {

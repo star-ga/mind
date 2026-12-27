@@ -18,6 +18,9 @@
 //! Each case starts `mind-ai`, loads a module, sends one request and dumps the
 //! module. The whole output is compared, so a line that must stay is checked
 //! in every case.
+//!
+//! The last cases hold the byte limit of a module, the text of an answer, the
+//! mode words and what `check`, `verify` and `lint` say.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -218,4 +221,125 @@ fn insert_keeps_the_heredoc_body() {
     let after = format!("{before}\nN3 const.i64 3 T0\n");
     let request = "patch.insert <<EOF\nN3 const.i64 3 T0\nEOF";
     check(&before, request, "ok id=N3", &after);
+}
+
+/// Load `module` and send `requests`; the answers after the one of the load.
+fn after_load(module: &str, requests: &str) -> String {
+    let got = answers(&format!("@1 load.mic <<EOF\n{module}\nEOF\n{requests}"));
+    got.split_once('\n')
+        .expect("the answer of the load")
+        .1
+        .to_string()
+}
+
+#[test]
+fn a_replace_keeps_one_line_for_the_target() {
+    let module = "mic@1\nT0 f32";
+    let request = "@2 patch.replace T0 <<EOF\nT0 f32\nT0 f32\nEOF\n";
+    let got = after_load(module, &format!("{}@3 query.stats\n", request.repeat(3)));
+    assert!(!got.contains(" ok\n"), "{got}");
+    assert!(got.ends_with("=3 ok nodes=0 types=1 symbols=0\n"), "{got}");
+    // A target that two lines of the module define is not replaced.
+    let got = after_load("mic@1\nT0 f32\nT0 f32", "@2 patch.replace T0 T0 i64\n");
+    assert!(got.starts_with("=2 err "), "{got}");
+}
+
+#[test]
+fn a_module_has_a_byte_limit() {
+    let body = format!("#{}\n", "a".repeat(1_000_000)).repeat(15);
+    let insert = format!("@2 patch.insert <<EOF\n{body}EOF\n");
+    let got = after_load("mic@1", &format!("{}@3 query.stats\n", insert.repeat(5)));
+    assert_eq!(got.matches("=2 ok id=N?").count(), 4, "{got}");
+    assert!(got.contains("=2 err code=E105 "), "{got}");
+}
+
+#[test]
+fn an_answer_holds_no_line_end_and_no_end_mark_of_a_request() {
+    let module = "mic@1\nT0 f32";
+    for command in ["query.node", "patch.delete"] {
+        let got = after_load(module, &format!("@2 {command} <<EOF\nX\nY\nEOF\n"));
+        assert_eq!(got, "=2 err msg=\"node not found\"\n", "{command}");
+    }
+    let got = after_load(module, "@2 say\"it now\n");
+    assert_eq!(got, "=2 err code=E005 msg=\"unknown command\"\n");
+    for request in ["patch.insert EOF", "patch.insert <<EOF\nx\rEOF\nEOF"] {
+        let got = after_load(module, &format!("@2 {request}\n@3 dump\n"));
+        assert!(got.starts_with("=2 err "), "{request}: {got}");
+        assert!(got.ends_with("=3 ok <<EOF\nmic@1\nT0 f32\nEOF\n"), "{got}");
+    }
+}
+
+#[test]
+fn a_mode_word_that_the_server_does_not_know_is_refused() {
+    let status = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_mind-ai"))
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .expect("run mind-ai")
+            .status
+            .code()
+    };
+    assert_eq!(status(&["--mode", "no_io,no_unsafe,pure_only"]), Some(0));
+    for args in [&["--mode", "noio"][..], &["--mode"], &["--mode=no_io"]] {
+        assert_eq!(status(args), Some(2), "{args:?}");
+    }
+    assert!(answers("@1 hello mode=no_io\n").starts_with("=1 ok "));
+    assert!(answers("@1 hello mode=no_io,no_net\n").starts_with("=1 err "));
+}
+
+#[test]
+fn every_mode_holds_because_no_command_reaches_outside() {
+    let source = [
+        include_str!("../src/bin/mind-ai.rs"),
+        include_str!("../src/bin/mind-ai/guards.rs"),
+        include_str!("../src/bin/mind-ai/check.rs"),
+        include_str!("../src/bin/mind-ai/capped_line.rs"),
+    ];
+    for text in source {
+        let product = text.split("#[cfg(test)]").next().expect("product lines");
+        for reach in [
+            "fs::",
+            "net::",
+            "use std::{",
+            "process::Command",
+            "File::",
+            "unsafe {",
+        ] {
+            assert!(!product.contains(reach), "the server uses {reach}");
+        }
+    }
+}
+
+#[test]
+fn check_and_verify_read_the_module() {
+    for module in [
+        "mic@1\nN0 add N7 N7 T9\nO N0",
+        "mic@1\nN0 const.i64 1 T0\nN0 const.i64 2 T0\nO N0",
+        "mic@1\nT0 [f32;LONG]\nN0 const.tensor T0\nO N0",
+    ] {
+        let module = module.replace("LONG", &"d".repeat(300));
+        for command in ["check", "verify"] {
+            let got = after_load(&module, &format!("@2 {command}\n"));
+            assert!(
+                got.starts_with("=2 ok diags=1 <<EOF\nE:"),
+                "{command}: {got}"
+            );
+            assert!(got.ends_with("\nEOF\n") && got.len() < 400, "{got}");
+        }
+    }
+    // A node whose number holds the text of another one is defined.
+    let module = "mic@1\nN99 const.i64 1 T0\nN0 add N99 N99 T0\nO N0";
+    assert_eq!(after_load(module, "@2 check\n"), "=2 ok diags=0\n");
+}
+
+#[test]
+fn lint_names_the_nodes_without_a_use() {
+    let module = "mic@1\nN0 const.i64 1 T0\nN1 const.i64 2 T0\nO N0";
+    let hint = "=2 ok hints=1 <<EOF\nH:line 3:node N1 has no use\nEOF\n";
+    assert_eq!(after_load(module, "@2 lint\n"), hint);
+    let used = module.replace("O N0", "O N0\nO N1");
+    assert_eq!(after_load(&used, "@2 lint\n"), "=2 ok hints=0\n");
+    let got = after_load("mic@1\nN0 nothing", "@2 lint\n");
+    assert!(got.starts_with("=2 err "), "{got}");
 }

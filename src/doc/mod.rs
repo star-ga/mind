@@ -244,7 +244,7 @@ fn collect_mind_files(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
 
 /// Extract [`FileDoc`] from one source file.
 fn extract_file_doc(path: &Path) -> Result<FileDoc, String> {
-    let source = fs::read_to_string(path).map_err(|e| format!("cannot read: {e}"))?;
+    let source = crate::fmt::replace::read_source(path).map_err(|e| format!("cannot read: {e}"))?;
 
     let (module, trivia) =
         parse_with_trivia(&source).map_err(|errs| format!("parse error: {}", errs[0].message))?;

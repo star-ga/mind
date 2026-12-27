@@ -26,15 +26,12 @@ pub mod gitignore;
 mod own_scope;
 pub mod reporter;
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::fmt::replace::replace_source;
+use crate::fmt::replace::{read_source, replace_source};
 use crate::lint::rules::register_defaults;
 use crate::lint::{check_source as lint_source, mind_twin::agree, rule::RuleRegistry};
-use crate::project::{
-    MindcraftConfig, ProjectManifest, RuleSeverity, governing_project_root, load_manifest,
-};
+use crate::project::{MindcraftConfig, ProjectManifest, RuleSeverity};
 use crate::type_checker::check_module_types_in_file;
 #[cfg(feature = "std-surface")]
 use crate::type_checker::const_values::cycles;
@@ -194,7 +191,10 @@ pub fn run_check(opts: &CheckOptions) -> i32 {
         return run_check_fix(opts);
     }
 
-    let project = load_check_project();
+    let project = match early_failure::load_project(opts.run_fmt) {
+        Ok(project) => project,
+        Err(e) => return early_failure::report(opts.reporter, None, &e),
+    };
     let config = project
         .as_ref()
         .map(|(_, m)| m.mindcraft.clone())
@@ -290,7 +290,13 @@ const MAX_FIX_ITERATIONS: usize = 5;
 /// Re-check until no fixable diagnostics remain or `MAX_FIX_ITERATIONS` is
 /// reached.  Prints a summary line and returns the exit code.
 fn run_check_fix(opts: &CheckOptions) -> i32 {
-    let project = load_check_project();
+    let project = match early_failure::load_project(opts.run_fmt) {
+        Ok(project) => project,
+        Err(e) => {
+            eprintln!("{e}");
+            return 1;
+        }
+    };
     let config = project
         .as_ref()
         .map(|(_, m)| m.mindcraft.clone())
@@ -352,7 +358,7 @@ fn run_check_fix(opts: &CheckOptions) -> i32 {
     }
 
     // Final pass: collect remaining unfixable diagnostics.
-    let read = |path: &PathBuf| Some((path.clone(), fs::read_to_string(path).ok()?));
+    let read = |path: &PathBuf| Some((path.clone(), read_source(path).ok()?));
     let written: Vec<(PathBuf, String)> = files.iter().filter_map(read).collect();
     let found = check_files(&written, &config, &registry, opts);
     #[cfg(feature = "cross-module-imports")]
@@ -382,7 +388,7 @@ fn capture_sources(files: &[PathBuf]) -> Result<Vec<(PathBuf, String)>, String> 
     files
         .iter()
         .map(|path| {
-            fs::read_to_string(path)
+            read_source(path)
                 .map(|source| (path.clone(), source))
                 .map_err(|err| format!("{}: {err}", path.display()))
         })
@@ -406,7 +412,7 @@ fn fix_file_iteratively(
     let mut any_written = false;
 
     for _iter in 0..MAX_FIX_ITERATIONS {
-        let source = fs::read_to_string(path).map_err(|e| format!("cannot read: {e}"))?;
+        let source = read_source(path).map_err(|e| format!("cannot read: {e}"))?;
         agree(&[(path, &source)], opts.run_lint)?;
 
         let diags = check_file(path, &source, config, registry, opts);
@@ -484,18 +490,6 @@ fn fix_file_iteratively(
     }
 
     Ok(FixResult::DidNotConverge)
-}
-
-// ---------------------------------------------------------------------------
-// Project and config loading
-// ---------------------------------------------------------------------------
-
-/// The project that governs the current directory (the root `mindc build`
-/// takes there) and its manifest, read once for the config and the file set.
-fn load_check_project() -> Option<(PathBuf, ProjectManifest)> {
-    let root = governing_project_root().ok()?;
-    let manifest = load_manifest(&root).ok()?;
-    Some((root, manifest))
 }
 
 // ---------------------------------------------------------------------------

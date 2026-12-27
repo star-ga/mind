@@ -58,10 +58,16 @@ struct Rule {
 }
 
 impl GitignoreFilter {
-    /// Load rules from a file; silently skips unreadable files.
+    /// Load rules from a file. One that cannot be read gives no rule and a note.
     pub fn load_file(&mut self, path: &Path) {
-        let Ok(text) = std::fs::read_to_string(path) else {
-            return;
+        let text = match crate::fmt::replace::read_source(path) {
+            Ok(text) => text,
+            Err(e) => {
+                if e.kind() != io::ErrorKind::NotFound {
+                    eprintln!("note[check]: {} gives no rules: {e}", path.display());
+                }
+                return;
+            }
         };
         for raw in text.lines() {
             self.add_line(raw);

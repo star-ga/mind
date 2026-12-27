@@ -94,6 +94,11 @@ extern "C" {
     // Writes [entry kind flags, address of the name]. 0 at the end.
     unsafe fn mind_fs_readdir(dirp: i64, record: *mut u8) -> i64;
     unsafe fn mind_fs_closedir(dirp: i64) -> i64;
+    // The calls of a removal: a folder is a descriptor, or -100 for the working directory.
+    unsafe fn mind_fs_walk_open(dirfd: i64, name: *const u8) -> i64;
+    unsafe fn mind_fs_walk_list(fd: i64) -> i64;
+    unsafe fn mind_fs_walk_identity(fd: i64, record: *mut u8) -> i64;
+    unsafe fn mind_fs_walk_remove(dirfd: i64, name: *const u8, is_dir: i64) -> i64;
     unsafe fn memset(ptr: *mut u8, value: i32, num: i64) -> *mut u8;
     unsafe fn is_dir_fd(fd: i64) -> i64;
 }
@@ -146,6 +151,15 @@ fn fs_vec_copy_rec(old_addr: i64, na: i64, old_len: i64, ci: i64) -> i64 {
         __mind_store_i64(na + ci * 8, __mind_load_i64(old_addr + ci * 8));
         fs_vec_copy_rec(old_addr, na, old_len, ci + 1)
     }
+}
+
+// A record of three words that are 0: an empty string, listing or FileStat.
+fn fs_record_new() -> i64 {
+    let rec: i64 = __mind_alloc(24);
+    __mind_store_i64(rec + 0, 0);
+    __mind_store_i64(rec + 8, 0);
+    __mind_store_i64(rec + 16, 0);
+    rec
 }
 
 // Push entry_h into the Vec<DirEntry> record at vec_h.
@@ -259,10 +273,7 @@ pub fn dir_vec_get(v: i64, i: i64) -> i64 {
 // (ptr 0, len 0, cap 0) is the only correct answer for a directory on
 // every filesystem.
 pub fn read_to_string(path_addr: i64) -> i64 {
-    let rec: i64 = __mind_alloc(24);
-    __mind_store_i64(rec + 0, 0);
-    __mind_store_i64(rec + 8, 0);
-    __mind_store_i64(rec + 16, 0);
+    let rec: i64 = fs_record_new();
     let fd: i64 = mind_fs_open(path_addr as *const u8, 0);
     if fd < 0 {
         return rec;
@@ -441,10 +452,7 @@ fn fs_readdir_rec(vec_h: i64, dirp: i64) -> i64 {
 // read_dir — list entries in directory at path_addr.
 // Returns a Vec<DirEntry> heap record. Excludes "." and "..".
 pub fn read_dir(path_addr: i64) -> i64 {
-    let vec_h: i64 = __mind_alloc(24);
-    __mind_store_i64(vec_h + 0, 0);
-    __mind_store_i64(vec_h + 8, 0);
-    __mind_store_i64(vec_h + 16, 0);
+    let vec_h: i64 = fs_record_new();
     let dirp: i64 = mind_fs_opendir(path_addr as *const u8);
     if dirp == 0 {
         return vec_h;
@@ -527,54 +535,117 @@ pub fn remove_file(path_addr: i64) -> i64 {
     }
 }
 
-// Internal: remove entries in vec_h for directory at path_addr.
-fn fs_remove_recursive_entries(path_addr: i64, plen: i64, vec_h: i64, idx: i64) -> i64 {
-    let n: i64 = dir_vec_len(vec_h);
-    if idx >= n {
-        1
+// Levels of a removal that keep their folder open. Below them the folder above is closed
+// while one of its folders is emptied, so a deep tree needs no more descriptors.
+fn fs_walk_open_levels() -> i64 {
+    16
+}
+
+// A folder of the walk is a record: [0] descriptor or -1, [8] DIR* or 0, [16] device, [24] inode.
+fn fs_walk_new(fd: i64) -> i64 {
+    let dir: i64 = __mind_alloc(32);
+    __mind_store_i64(dir, fd);
+    __mind_store_i64(dir + 8, 0);
+    dir
+}
+
+fn fs_walk_close(dir: i64) -> i64 {
+    let dirp: i64 = __mind_load_i64(dir + 8);
+    if dirp != 0 {
+        let _ = mind_fs_closedir(dirp);
     } else {
-        let entry: i64 = dir_vec_get(vec_h, idx);
-        let ename_addr: i64 = direntry_name_addr(entry);
-        let ename_len: i64 = direntry_name_len(entry);
-        let full_len: i64 = plen + 1 + ename_len;
-        let full: i64 = __mind_alloc(full_len + 1);
-        let _ = fs_copy_bytes(path_addr, full, plen);
-        __mind_store_i8(full + plen, 47);
-        let _ = fs_copy_bytes(ename_addr, full + plen + 1, ename_len);
-        __mind_store_i8(full + full_len, 0);
-        let sub_ok: i64 = remove_recursive(full);
-        let rest_ok: i64 = fs_remove_recursive_entries(path_addr, plen, vec_h, idx + 1);
-        if sub_ok == 1 {
-            rest_ok
-        } else {
-            0
+        let _ = close(__mind_load_i64(dir) as i32);
+    }
+    __mind_store_i64(dir + 8, 0);
+    __mind_store_i64(dir, 0 - 1)
+}
+
+// Internal: open the folder above `child`. -1 when it is not the one recorded in `parent`.
+fn fs_walk_up(child: i64, parent: i64) -> i64 {
+    let up: i64 = __mind_alloc(8);
+    // The bytes of ".." and a NUL.
+    __mind_store_i64(up, 11822);
+    let fd: i64 = mind_fs_walk_open(__mind_load_i64(child), up as *const u8);
+    if fd < 0 {
+        return 0 - 1;
+    }
+    let id: i64 = __mind_alloc(16);
+    if mind_fs_walk_identity(fd, id as *mut u8) == 0 {
+        if __mind_load_i64(id) == __mind_load_i64(parent + 16) {
+            if __mind_load_i64(id + 8) == __mind_load_i64(parent + 24) {
+                return fd;
+            }
         }
+    }
+    let _ = close(fd as i32);
+    0 - 1
+}
+
+// Internal: close `parent` while `child` is emptied, when the way back up is open.
+fn fs_walk_park(parent: i64, child: i64) -> i64 {
+    if mind_fs_walk_identity(__mind_load_i64(parent), (parent + 16) as *mut u8) != 0 {
+        return 0;
+    }
+    let up: i64 = fs_walk_up(child, parent);
+    if up < 0 {
+        return 0;
+    }
+    let _ = close(up as i32);
+    fs_walk_close(parent)
+}
+
+// Internal: remove the entries of the open folder `dir` from `idx` on.
+fn fs_remove_entries(dir: i64, vec_h: i64, idx: i64, level: i64) -> i64 {
+    if idx >= dir_vec_len(vec_h) {
+        0
+    } else {
+        let _ = fs_remove_at(dir, direntry_name_addr(dir_vec_get(vec_h, idx)), level);
+        fs_remove_entries(dir, vec_h, idx + 1, level)
     }
 }
 
-// remove_recursive — remove a file or directory tree.
-pub fn remove_recursive(path_addr: i64) -> i64 {
-    let rec: i64 = fs_stat_record(path_addr, 0);
-    if __mind_load_i64(rec + 24) == 0 {
-        return 0;
-    }
-    let is_dir: i64 = fs_is_kind(rec, s_ifdir());
-    if is_dir == 0 {
-        return remove_file(path_addr);
-    }
-    let vec_h: i64 = read_dir(path_addr);
-    let plen: i64 = fs_cstr_len(path_addr);
-    let ok: i64 = fs_remove_recursive_entries(path_addr, plen, vec_h, 0);
-    if ok == 1 {
-        let dr: i64 = rmdir(path_addr as *const u8) as i64;
-        if dr == 0 {
-            1
-        } else {
-            0
+// Internal: remove everything in `dir`, a folder that is open and stands in `parent`.
+fn fs_empty_dir(parent: i64, dir: i64, level: i64) -> i64 {
+    let dirp: i64 = mind_fs_walk_list(__mind_load_i64(dir));
+    __mind_store_i64(dir + 8, dirp);
+    if dirp != 0 {
+        let vec_h: i64 = fs_record_new();
+        let _ = fs_readdir_rec(vec_h, dirp);
+        if level >= fs_walk_open_levels() {
+            let _ = fs_walk_park(parent, dir);
         }
+        let _ = fs_remove_entries(dir, vec_h, 0, level + 1);
+        if __mind_load_i64(parent) == 0 - 1 {
+            __mind_store_i64(parent, fs_walk_up(dir, parent))
+        }
+    }
+    fs_walk_close(dir)
+}
+
+// Internal: remove the entry `name` of the folder `parent`: a file or a link itself, or a
+// tree. Each step names an entry of an open folder, and a link is never opened. An empty
+// folder goes without a read right: only the last step decides the result.
+fn fs_remove_at(parent: i64, name: i64, level: i64) -> i64 {
+    let file: i64 = mind_fs_walk_remove(__mind_load_i64(parent), name as *const u8, 0);
+    if file == 0 {
+        return 1;
+    }
+    let fd: i64 = mind_fs_walk_open(__mind_load_i64(parent), name as *const u8);
+    if fd >= 0 {
+        let _ = fs_empty_dir(parent, fs_walk_new(fd), level);
+    }
+    let dir: i64 = mind_fs_walk_remove(__mind_load_i64(parent), name as *const u8, 1);
+    if dir == 0 {
+        1
     } else {
         0
     }
+}
+
+// remove_recursive — remove a file or directory tree. Links in the tree are removed,
+// never followed. Returns 1 when the tree is gone.
+pub fn remove_recursive(path_addr: i64) -> i64 {
+    fs_remove_at(fs_walk_new(0 - 100), path_addr, 0)
 }
 
 // fs_rename — rename / move a file or directory. Returns 1 on success.
@@ -615,10 +686,7 @@ pub fn fs_stat(path_addr: i64) -> i64 {
 // canonicalize — resolve path to absolute form.
 // Returns a String heap record [addr, len, cap]. Empty on error.
 pub fn canonicalize(path_addr: i64) -> i64 {
-    let rec: i64 = __mind_alloc(24);
-    __mind_store_i64(rec + 0, 0);
-    __mind_store_i64(rec + 8, 0);
-    __mind_store_i64(rec + 16, 0);
+    let rec: i64 = fs_record_new();
     let out: i64 = __mind_alloc(4096);
     let _ = memset(out as *mut u8, 0, 4096);
     let rp: i64 = realpath(path_addr as *const u8, out as *mut u8) as i64;

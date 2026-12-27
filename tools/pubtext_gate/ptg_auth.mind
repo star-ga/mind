@@ -1,0 +1,265 @@
+// tools/pubtext_gate/ptg_auth.mind — where the host of a URL starts and ends.
+//
+// The host is judged as a browser delimits it. It ends at '/', '\', '?', '#', ':',
+// at the byte that closes what opened the URL, or at a byte that no browser host
+// can hold (blank, '<', '>', '[', ']', '^', '|'). Every other byte belongs to it.
+// Part of the public-text gate; main.mind is the entry.
+
+import ptg_mem;
+
+// The last byte before `i` that is no blank, or -1.
+fn ptg_before(a: i64, i: i64) -> i64 {
+    let mut j: i64 = i - 1;
+    while j >= 0 {
+        if ptg_is_space(ptg_b(a, j)) == 0 {
+            break
+        }
+        j = j - 1;
+    }
+    return j;
+}
+
+// 1 when the '<' at `j` opens a link destination: after "](" or "]:".
+fn ptg_angle_target(a: i64, j: i64) -> i64 {
+    let k: i64 = ptg_before(a, j);
+    if k < 1 {
+        return 0;
+    }
+    let c: i64 = ptg_b(a, k);
+    if c != 40 && c != 58 {
+        return 0;
+    }
+    if ptg_b(a, k - 1) == 93 {
+        return 1;
+    }
+    return 0;
+}
+
+// What opened the URL at `i`: the byte that closes it (0: a bare word), plus 256
+// when a blank does not end it (the quoted value of an attribute, and a "<...>"
+// link destination).
+pub fn ptg_opener(a: i64, i: i64) -> i64 {
+    let j: i64 = ptg_before(a, i);
+    if j < 0 {
+        return 0;
+    }
+    let c: i64 = ptg_b(a, j);
+    if c == 34 || c == 39 {
+        let k: i64 = ptg_before(a, j);
+        if k >= 0 {
+            if ptg_b(a, k) == 61 {
+                return c + 256;
+            }
+        }
+    }
+    if j != i - 1 {
+        return 0;
+    }
+    if c == 34 || c == 39 || c == 96 {
+        return c;
+    }
+    // Only a link destination ends at ')': elsewhere the text after it is part of
+    // the address.
+    if c == 40 && j >= 1 {
+        if ptg_b(a, j - 1) == 93 {
+            return 41;
+        }
+    }
+    if c == 91 {
+        return 93;
+    }
+    if c == 60 {
+        return 62 + 256 * ptg_angle_target(a, j);
+    }
+    if c == 61 {
+        return 62;
+    }
+    return 0;
+}
+
+// The end of the authority from `s`: '/', '\', '?', '#', the closer of the opener
+// (parentheses balanced) and a blank, unless the opener lets blanks in.
+pub fn ptg_auth_end(a: i64, s: i64, n: i64, op: i64) -> i64 {
+    let close: i64 = op & 255;
+    let mut depth: i64 = 0;
+    let mut k: i64 = s;
+    while k < n {
+        let c: i64 = ptg_b(a, k);
+        if c == 47 || c == 92 || c == 63 || c == 35 {
+            return k;
+        }
+        if op < 256 {
+            if ptg_is_space(c) == 1 {
+                return k;
+            }
+        }
+        if c == 40 {
+            depth = depth + 1;
+        }
+        if c == close && close != 0 {
+            if close != 41 || depth == 0 {
+                return k;
+            }
+            depth = depth - 1;
+        }
+        k = k + 1;
+    }
+    return n;
+}
+
+// The start of the host: after the last '@' of the authority [s, e), else `s`.
+// "https://star.ga@evil.example/x" has the host evil.example.
+pub fn ptg_userinfo_skip(a: i64, s: i64, e: i64) -> i64 {
+    let mut k: i64 = e - 1;
+    while k >= s {
+        if ptg_b(a, k) == 64 {
+            return k + 1;
+        }
+        k = k - 1;
+    }
+    return s;
+}
+
+// 1 for a byte that no browser host can hold.
+fn ptg_no_host_byte(c: i64) -> i64 {
+    if c == 60 || c == 62 || c == 91 || c == 93 || c == 94 || c == 124 {
+        return 1;
+    }
+    return ptg_is_space(c);
+}
+
+// The first such byte in the user part [s, e), or `e`. A reader that stops the link
+// there takes the text before it as the host.
+pub fn ptg_user_cut(a: i64, s: i64, e: i64) -> i64 {
+    let mut k: i64 = s;
+    while k < e {
+        if ptg_no_host_byte(ptg_b(a, k)) == 1 {
+            return k;
+        }
+        k = k + 1;
+    }
+    return e;
+}
+
+// The end of the host in [s, e).
+pub fn ptg_host_end(a: i64, s: i64, e: i64) -> i64 {
+    let mut k: i64 = s;
+    while k < e {
+        let c: i64 = ptg_b(a, k);
+        if c == 58 || ptg_no_host_byte(c) == 1 {
+            return k;
+        }
+        if c == 38 {
+            if ptg_eq(a, k, e, "&lt;") == 1 || ptg_eq(a, k, e, "&gt;") == 1 {
+                return k;
+            }
+            if ptg_eq(a, k, e, "&nbsp;") == 1 {
+                return k;
+            }
+        }
+        k = k + 1;
+    }
+    return e;
+}
+
+// The length of the sentence mark that ends the host [s, s+len), or 0: an ASCII
+// mark, or one of the listed quotes, dashes, stops and brackets in UTF-8.
+fn ptg_mark_len(a: i64, s: i64, len: i64) -> i64 {
+    if len < 1 {
+        return 0;
+    }
+    let c: i64 = ptg_b(a, s + len - 1);
+    if c == 46 || c == 44 || c == 59 || c == 33 || c == 42 || c == 126 || c == 95 {
+        return 1;
+    }
+    if c == 41 || c == 125 || c == 34 || c == 39 || c == 96 {
+        return 1;
+    }
+    if c < 128 || len < 2 {
+        return 0;
+    }
+    if ptg_b(a, s + len - 2) == 194 {
+        if c == 171 || c == 187 || c == 160 {
+            return 2;
+        }
+    }
+    if len < 3 {
+        return 0;
+    }
+    let lead: i64 = ptg_b(a, s + len - 3);
+    let mid: i64 = ptg_b(a, s + len - 2);
+    if lead == 226 && mid == 128 {
+        if c == 147 || c == 148 || c == 166 || c == 185 || c == 186 {
+            return 3;
+        }
+        if c >= 152 && c <= 159 {
+            return 3;
+        }
+    }
+    if lead == 227 && mid == 128 {
+        if c == 129 || c == 130 || (c >= 140 && c <= 145) {
+            return 3;
+        }
+    }
+    if lead == 239 && mid == 188 {
+        if c == 129 || c == 136 || c == 137 || c == 140 || c == 154 || c == 155 {
+            return 3;
+        }
+    }
+    return 0;
+}
+
+// The host length without the sentence marks that end it.
+pub fn ptg_trim_host(a: i64, s: i64, len: i64) -> i64 {
+    let mut hn: i64 = len;
+    let mut m: i64 = ptg_mark_len(a, s, hn);
+    while m > 0 {
+        hn = hn - m;
+        m = ptg_mark_len(a, s, hn);
+    }
+    return hn;
+}
+
+// 1 when [s, s+len) is a ".." path segment, plain or percent coded.
+fn ptg_is_dotdot(a: i64, s: i64, len: i64) -> i64 {
+    let e: i64 = s + len;
+    if len == 2 {
+        return ptg_eqi(a, s, e, "..");
+    }
+    if len == 4 {
+        if ptg_eqi(a, s, e, ".%2e") == 1 {
+            return 1;
+        }
+        return ptg_eqi(a, s, e, "%2e.");
+    }
+    if len == 6 {
+        return ptg_eqi(a, s, e, "%2e%2e");
+    }
+    return 0;
+}
+
+// 1 when the path from `s` to its query or the next blank has a ".." segment: a
+// browser then opens another path than the one that is written.
+pub fn ptg_dotdot(a: i64, s: i64, n: i64) -> i64 {
+    let mut seg: i64 = s;
+    let mut k: i64 = s;
+    while k <= n {
+        let mut c: i64 = 32;
+        if k < n {
+            c = ptg_b(a, k);
+        }
+        let last: i64 = ptg_is_space(c) + (c == 63) + (c == 35);
+        let cut: i64 = (c == 47) + (c == 92) + (c == 41) + (c == 93) + (c == 34) + (c == 39) + (c == 96) + (c == 60) + (c == 62) + (c == 124);
+        if last > 0 || cut > 0 {
+            if ptg_is_dotdot(a, seg, k - seg) == 1 {
+                return 1;
+            }
+            seg = k + 1;
+        }
+        if last > 0 {
+            return 0;
+        }
+        k = k + 1;
+    }
+    return 0;
+}

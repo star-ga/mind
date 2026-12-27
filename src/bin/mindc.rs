@@ -498,6 +498,9 @@ struct CompileArgs {
     /// `--emit-evidence`.
     #[arg(long = "evidence-attr", value_name = "KEY=VALUE")]
     evidence_attr: Vec<String>,
+    /// Fail, and write no evidence file, without both keys of the supported signature.
+    #[arg(long, requires = "emit_evidence")]
+    require_signature: bool,
     /// Compile a NON-DETERMINISTIC program (one that calls a PRNG / wall-clock /
     /// stdin builtin such as `random()` / `now()`). MIND programs are
     /// deterministic by default — such a program is REJECTED fail-loud unless this
@@ -1090,12 +1093,7 @@ fn run_mindc_test(
 fn detect_workspace_root() -> Option<std::path::PathBuf> {
     use libmind::project::governing_project_root;
     let root = governing_project_root().ok()?;
-    let text = std::fs::read_to_string(root.join("Mind.toml")).ok()?;
-    if text.contains("[workspace]") {
-        Some(root)
-    } else {
-        None
-    }
+    libmind::project::toolchain_pin::is_workspace_manifest(&root).then_some(root)
 }
 /// Build all workspace members (or a filtered subset) in topological order.
 #[allow(clippy::too_many_arguments)]
@@ -1653,6 +1651,9 @@ fn emit_evidence_if_requested(
         // an unrelated post-quantum primitive is not.
         (None, None) => mldsa_seed.map(SigningKey::MlDsa65),
     };
+    if signed_profile::demand_unmet(cli.require_signature, signing_key.as_ref()) {
+        process::exit(1);
+    }
     let sig_label = match &signing_key {
         Some(SigningKey::PqcHybrid { .. }) => ", pqc-hybrid-ml-dsa-87-slh-dsa-256s-signed",
         Some(SigningKey::Ed25519(_)) | Some(SigningKey::Hybrid { .. }) => {

@@ -27,7 +27,7 @@ pub fn flow_statement(st: i64, w: i64) -> i64 {
         return parse_return(st);
     }
     if w - w_if() == 0 {
-        return parse_if(st, 0);
+        return parse_if(st, 0, 0);
     }
     if w - w_while() == 0 || w - w_loop() == 0 {
         return parse_while(st, w);
@@ -77,11 +77,14 @@ pub fn parse_return(st: i64) -> i64 {
 }
 
 // `chained`: this `if` is written after `else`. Each such link is one nesting level.
-pub fn parse_if(st: i64, chained: i64) -> i64 {
+// `own`: 1 for an `if` value. It gave its frame back for its block, so its head is a level.
+pub fn parse_if(st: i64, chained: i64, own: i64) -> i64 {
     let start: i64 = st_pos(st);
     take_word(st);
     skip_lines(st);
+    st_level(st, own);
     let cond: i64 = parse_head(st);
+    st_level(st, 0 - own);
     if cond < 0 {
         return 0 - 1;
     }
@@ -101,7 +104,7 @@ pub fn parse_if(st: i64, chained: i64) -> i64 {
             if outer < 0 {
                 return 0 - 1;
             }
-            let n: i64 = parse_if(st, 1);
+            let n: i64 = parse_if(st, 1, 0);
             nest_out(st, outer);
             if n < 0 {
                 return 0 - 1;

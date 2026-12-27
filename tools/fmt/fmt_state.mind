@@ -11,7 +11,7 @@
 //     [96] line of the last offset  [104] the `// mind:` lines that the compiler reads in the
 //     source  [112] 1 while the output has only comments with no empty line  [120] 1 when the
 //     source has an import, -1 when that is not known yet  [128] 1 when the next node is a
-//     statement: nothing reads its value. `emit` takes it
+//     statement: nothing reads its value. `emit` takes it  [136] most bytes of the output
 
 import front_buf;
 import front_kinds;
@@ -25,11 +25,26 @@ import fmt_flat;
 import fmt_token;
 
 pub fn pr_new(m: i64) -> i64 {
-    let p: i64 = mem_zeroed(m, 136);
+    let p: i64 = mem_zeroed(m, 144);
     let r: i64 = reader_new(m);
     __mind_store_i64(p + 40, r);
     __mind_store_i64(p + 48, flat_new(m, r));
     p
+}
+
+// The most bytes of the new text for a source of `len` bytes: 64 for each byte and 1 MiB more. Each
+// line gets the whole indent of its depth, so the new text can be longer than the source.
+// src/fmt/printer.rs has the same rule.
+pub fn most_text(len: i64) -> i64 {
+    len * 64 + 1048576
+}
+
+// Is the output larger than that? Then it is not complete, and nobody may use it.
+pub fn is_too_large(p: i64) -> i64 {
+    if buf_len(pr_out(p)) > __mind_load_i64(p + 136) {
+        return 1;
+    }
+    0
 }
 
 // Begin the text of the module of the parser `st` in the buffer `out`.
@@ -47,6 +62,7 @@ pub fn pr_open(p: i64, st: i64, out: i64, width: i64) -> i64 {
     __mind_store_i64(p + 104, active_set(st_src(st), st_len(st)));
     __mind_store_i64(p + 112, 1);
     __mind_store_i64(p + 120, 0 - 1);
+    __mind_store_i64(p + 136, most_text(st_len(st)));
     buf_reserve(out, st_len(st) + st_len(st) / 4 + 64);
     0
 }
@@ -93,7 +109,11 @@ pub fn put_names(p: i64, l: i64) -> i64 {
     0
 }
 
+// Behind the bound no indent is written any more: the rest of the text grows with the source only.
 pub fn put_indent(p: i64) -> i64 {
+    if is_too_large(p) == 1 {
+        return 0;
+    }
     buf_push_spaces(__mind_load_i64(p + 32), __mind_load_i64(p + 56))
 }
 

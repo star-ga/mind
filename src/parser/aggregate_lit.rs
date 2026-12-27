@@ -20,26 +20,11 @@ impl P<'_> {
         start: usize,
     ) -> Result<Option<Node>, ParseError> {
         let saved = self.pos;
-        // Consume a balanced `<…>` (handles nested generics like
-        // `map<string, array<string>>`).
-        debug_assert!(self.at(b'<'));
-        let mut depth: i32 = 0;
-        loop {
-            if self.at_end() {
-                self.pos = saved;
-                return Ok(None);
-            }
-            let c = self.b[self.pos];
-            self.pos += 1;
-            if c == b'<' {
-                depth += 1;
-            } else if c == b'>' {
-                depth -= 1;
-                if depth == 0 {
-                    break;
-                }
-            }
-        }
+        // A balanced `<…>` (nested generics like `map<string, array<string>>` too).
+        let Some(end) = self.angle_end(saved) else {
+            return Ok(None);
+        };
+        self.pos = end;
         self.skip_ws();
         if !self.eat(b'.') {
             self.pos = saved;

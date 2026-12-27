@@ -139,6 +139,86 @@ fn publish_takes_no_mode_from_the_target_of_a_link() {
     assert_ne!(mode(&named), mode(&fresh), "the umask is 0");
 }
 
+/// The rows are (old mode, same owner, same group, new mode).
+#[test]
+fn the_kept_mode_is_cut_only_where_somebody_would_gain_a_right() {
+    for (old, owner, group, new) in [
+        (0o460, true, true, 0o460),
+        (0o604, true, true, 0o604),
+        (0o660, false, true, 0o660),
+        (0o664, false, true, 0o664),
+        (0o640, false, true, 0o640),
+        (0o604, false, true, 0o604),
+        (0o460, false, true, 0o440),
+        (0o406, false, true, 0o404),
+        (0o664, true, false, 0o644),
+        (0o660, true, false, 0o600),
+        (0o460, false, false, 0o400),
+        (0o777, false, false, 0o777),
+    ] {
+        let got = super::kept_mode(old, owner, group);
+        assert_eq!(got, new, "from {old:o}: {got:o}");
+    }
+}
+
+/// A file of another owner in the group of this process keeps the rights of the group.
+/// Only root can make such a file.
+#[test]
+fn a_new_owner_in_the_same_group_keeps_the_rights_of_the_group() {
+    use std::os::unix::fs::{MetadataExt, chown};
+    // SAFETY: geteuid(2) has no argument and no error.
+    let user = unsafe { libc::geteuid() };
+    if user != 0 {
+        eprintln!("NOT RUN: only root gives a file another owner");
+        return;
+    }
+    let td = TempDir::new().unwrap();
+    let dest = td.path().join("lock");
+    for (old, new) in [(0o660, 0o660), (0o664, 0o664), (0o460, 0o440)] {
+        fs::write(&dest, "OLD").unwrap();
+        chown(&dest, Some(user + 1), None).unwrap();
+        fs::set_permissions(&dest, fs::Permissions::from_mode(old)).unwrap();
+        publish_bytes(&dest, b"NEW", None, true).unwrap();
+        let md = fs::metadata(&dest).unwrap();
+        assert_eq!((md.uid(), md.mode() & 0o777), (user, new), "from {old:o}");
+    }
+}
+
+/// The file of another group: after the publish the group of this process has no right
+/// that it did not have. The rows need a second group; root has any.
+#[test]
+fn a_new_group_gets_only_the_rights_that_everybody_had() {
+    use std::os::unix::fs::{MetadataExt, chown};
+    let td = TempDir::new().unwrap();
+    let dest = td.path().join("manifest");
+    fs::write(&dest, "OLD").unwrap();
+    let own = fs::metadata(&dest).unwrap().gid();
+    let mut groups = [0; 128];
+    // SAFETY: getgroups(2) writes at most 128 ids to the array.
+    let n = unsafe { libc::getgroups(128, groups.as_mut_ptr()) };
+    let root = [own + 1]
+        .into_iter()
+        .filter(|_| unsafe { libc::geteuid() } == 0);
+    let known = groups[..usize::try_from(n).unwrap()].iter().copied();
+    let Some(other) = known.chain(root).find(|g| *g != own) else {
+        eprintln!("NOT RUN: this user has one group only");
+        return;
+    };
+    for (old, new) in [
+        (0o460, 0o400),
+        (0o640, 0o600),
+        (0o664, 0o644),
+        (0o604, 0o600),
+    ] {
+        chown(&dest, None, Some(other)).unwrap();
+        fs::set_permissions(&dest, fs::Permissions::from_mode(old)).unwrap();
+        publish_bytes(&dest, b"NEW", None, true).unwrap();
+        let md = fs::metadata(&dest).unwrap();
+        assert_eq!(md.gid(), own, "the new file has the group of the process");
+        assert_eq!(md.mode() & 0o777, new, "from {old:o}");
+    }
+}
+
 #[test]
 fn write_atomic_does_not_follow_a_link_at_the_old_tmp_name() {
     let td = TempDir::new().unwrap();

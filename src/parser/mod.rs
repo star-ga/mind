@@ -116,12 +116,6 @@ pub struct ParseError {
     pub cause_code: Option<&'static str>,
 }
 
-impl std::fmt::Display for ParseError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "at offset {}: {}", self.offset, self.message)
-    }
-}
-
 pub(crate) struct P<'a> {
     src: &'a str,
     b: &'a [u8],
@@ -183,6 +177,8 @@ pub(crate) struct P<'a> {
     /// `( e )` is the node of `e`: the guard of `check --fix` compares two trees.
     transparent_parens: bool,
     links: std::collections::BTreeMap<(String, String), String>,
+    /// Each `<` of the text with the end of its pair, made by the first `angle_end`.
+    angles: Option<Vec<(usize, usize)>>,
 }
 
 /// The closed set of statement-leading keywords `parse_stmt` dispatches on.
@@ -333,6 +329,7 @@ impl<'a> P<'a> {
             mixed: Vec::new(),
             transparent_parens: false,
             links: Default::default(),
+            angles: None,
         }
     }
 
@@ -1268,7 +1265,7 @@ impl<'a> P<'a> {
             Some(StmtKw::For) => return self.parse_for(Vec::new()),
             Some(StmtKw::Print) => return self.parse_print(),
             Some(StmtKw::Let) => return self.parse_let(),
-            Some(StmtKw::If) => return self.parse_if_expr(),
+            Some(StmtKw::If) => return self.parse_if_expr(Self::head_expr),
             // RFC 0005 Gap 1: `while` statement — gated to std-surface so the
             // default-build hot path stays byte-identical.
             #[cfg(feature = "std-surface")]
@@ -2593,11 +2590,11 @@ impl<'a> P<'a> {
         Ok(Node::Print { args, span })
     }
 
-    fn parse_if_expr(&mut self) -> Result<Node, ParseError> {
+    fn parse_if_expr(&mut self, head: head::HeadForm<'a>) -> Result<Node, ParseError> {
         let start = self.pos;
         self.pos += 2; // "if"
         self.skip_ws_and_newlines();
-        let cond = self.head_expr()?;
+        let cond = head(self)?;
         self.skip_ws_and_newlines();
         self.nest(|p| p.expect(b'{'))?;
         let then_branch = self.parse_fn_body_stmts()?;
@@ -2608,7 +2605,7 @@ impl<'a> P<'a> {
         let else_branch = if self.eat_keyword("else") {
             self.skip_ws_and_newlines();
             if self.at_keyword(b"if") {
-                let nested = self.nest(Self::parse_if_expr)?;
+                let nested = self.nest(|p| p.parse_if_expr(Self::head_expr))?;
                 Some(vec![nested])
             } else {
                 self.expect(b'{')?;
@@ -3280,7 +3277,7 @@ impl<'a> P<'a> {
         }
         // If expression in expression position
         if self.at_keyword(b"if") {
-            return self.blocked(Self::parse_if_expr);
+            return self.blocked(|p| p.parse_if_expr(Self::value_head));
         }
         // Phase 10.7: `match` expression. Fast-path: every primary parse pays
         // for the keyword check, so short-circuit on the leading byte first

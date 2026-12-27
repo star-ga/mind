@@ -23,7 +23,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 pub use crate::fmt::diff::{print_unified_diff, unified_diff_str};
-use crate::fmt::replace::replace_source;
+use crate::fmt::replace::{open_regular, read_source, replace_source};
 use crate::project::{MindcraftFormatConfig, governing_project_root, load_manifest};
 
 pub(crate) mod mind_tool;
@@ -118,13 +118,20 @@ pub fn run_fmt(paths: &[String], check: bool, diff: bool, stdin: bool, fix: bool
 }
 
 /// The options of the `Mind.toml` that governs the current directory, or the defaults. One that
-/// cannot be read is an error: with another indent width each file would change.
+/// cannot be read is an error, and so is an option out of its range: with another indent width each
+/// file would change.
 fn load_fmt_config() -> Result<MindcraftFormatConfig, String> {
     let Ok(root) = governing_project_root() else {
         return Ok(MindcraftFormatConfig::default());
     };
     let path = root.join("Mind.toml");
-    fs::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let refused = |why: &dyn std::fmt::Display| format!("cannot read {}: {why}", path.display());
+    let mut text = Vec::new();
+    let read = open_regular(&path).and_then(|mut file| file.read_to_end(&mut text));
+    read.map_err(|e| refused(&e))?;
+    if let Some(why) = crate::fmt::options_refusal(&String::from_utf8_lossy(&text)) {
+        return Err(refused(&why));
+    }
     Ok(load_manifest(&root).map_or_else(|_| Default::default(), |m| m.mindcraft.format))
 }
 
@@ -188,7 +195,7 @@ fn process_file(
     diff: bool,
     cfg: &MindcraftFormatConfig,
 ) -> Result<FileResult, String> {
-    let src = fs::read_to_string(path).map_err(|e| format!("cannot read: {e}"))?;
+    let src = read_source(path).map_err(|e| format!("cannot read: {e}"))?;
     mind_tool::check_kept(path)?;
 
     let formatted = format_source(&src, cfg).map_err(|e| format!("format error: {e}"))?;

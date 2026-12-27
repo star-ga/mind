@@ -31,7 +31,8 @@
 //! # Start server on TCP port
 //! mind-ai --tcp 8080
 //!
-//! # Restricted mode
+//! # Name the restrictions that the client counts on. Each of them holds in
+//! # every session; a word that is none of them ends the server with status 2.
 //! mind-ai --mode no_io,no_unsafe
 //! ```
 
@@ -40,6 +41,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 #[path = "mind-ai/capped_line.rs"]
 mod capped_line;
+#[path = "mind-ai/check.rs"]
+mod check;
+#[path = "mind-ai/guards.rs"]
+mod guards;
 
 /// Extension trait for poison-safe mutex locking.
 ///
@@ -112,45 +117,15 @@ const MAX_LINE_BYTES: usize = 1024 * 1024; // 1 MiB
 /// otherwise grow without bound. Exceeding this is `E102`.
 const MAX_SESSION_BYTES: usize = 16 * 1024 * 1024; // 16 MiB
 
-/// Maximum number of MIC nodes a loaded module may contain. Bounds the work of
-/// per-node validation/patch scans and the memory held by the resident module.
-/// Exceeding this (on `load.mic` or after a `patch.*`) is `E103`.
-const MAX_MODULE_NODES: usize = 1_000_000;
-
 /// Maximum number of mutating `patch.*` operations permitted per session.
 /// Bounds the amortised cost of repeated whole-module rewrites and caps the
 /// rate at which a peer can grow the resident module. Exceeding this is `E104`.
 const MAX_PATCH_OPS: u64 = 100_000;
 
-/// Session mode flags
-#[derive(Debug, Clone, Default)]
-struct SessionMode {
-    no_io: bool,
-    no_unsafe: bool,
-    pure_only: bool,
-}
-
-impl SessionMode {
-    fn parse(s: &str) -> Self {
-        let mut mode = SessionMode::default();
-        for flag in s.split(',') {
-            match flag.trim() {
-                "no_io" => mode.no_io = true,
-                "no_unsafe" => mode.no_unsafe = true,
-                "pure_only" => mode.pure_only = true,
-                _ => {}
-            }
-        }
-        mode
-    }
-}
-
 /// Session state
 struct Session {
     /// Sequence counter
     seq: u64,
-    /// Session mode
-    mode: SessionMode,
     /// Current module (MIC format)
     module: Option<String>,
     /// Node count
@@ -159,30 +134,19 @@ struct Session {
     type_count: usize,
     /// Symbol count
     symbol_count: usize,
-    /// Diagnostics
-    diagnostics: Vec<Diagnostic>,
     /// Number of mutating `patch.*` operations applied this session.
     /// Enforced against `MAX_PATCH_OPS` for DoS hardening.
     patch_ops: u64,
-}
-
-#[derive(Debug, Clone)]
-struct Diagnostic {
-    severity: char, // E, W, I, H
-    node: String,
-    message: String,
 }
 
 impl Session {
     fn new() -> Self {
         Self {
             seq: 0,
-            mode: SessionMode::default(),
             module: None,
             node_count: 0,
             type_count: 0,
             symbol_count: 0,
-            diagnostics: Vec::new(),
             patch_ops: 0,
         }
     }
@@ -202,19 +166,6 @@ impl Session {
                 self.symbol_count += 1;
             }
         }
-    }
-
-    /// Count the MIC nodes in `mic` without mutating session state.
-    ///
-    /// Used to enforce `MAX_MODULE_NODES` before a candidate module is accepted
-    /// into the session (on `load.mic` and after any `patch.*` mutation).
-    fn count_nodes(mic: &str) -> usize {
-        mic.lines()
-            .filter(|line| {
-                let line = line.trim();
-                line.starts_with('N') && !line.starts_with("N ")
-            })
-            .count()
     }
 }
 
@@ -237,7 +188,12 @@ fn target_error(seq: u64, node_id: &str) -> String {
     if node_id.is_empty() {
         return format!("={} err code=E006 msg=\"missing node id\"", seq);
     }
-    format!("={} err msg=\"node {} not found\"", seq, node_id)
+    let name = if guards::echoable(node_id) {
+        format!("node {node_id}")
+    } else {
+        "node".to_string()
+    };
+    format!("={seq} err msg=\"{name} not found\"")
 }
 
 /// Protocol handler
@@ -316,18 +272,22 @@ impl MapServer {
             "bye" => self.handle_bye(seq),
             "load.mic" => self.handle_load_mic(seq, args),
             "dump" => self.handle_dump(seq, args),
-            "check" => self.handle_check(seq),
-            "verify" => self.handle_verify(seq, args),
-            "lint" => self.handle_lint(seq, args),
+            "check" | "verify" => self.with_module(seq, check::check),
+            "lint" => self.with_module(seq, check::lint),
             "patch.insert" => self.handle_patch_insert(seq, args),
             "patch.delete" => self.handle_patch_delete(seq, args),
             "patch.replace" => self.handle_patch_replace(seq, args),
             "query.node" => self.handle_query_node(seq, args),
             "query.stats" => self.handle_query_stats(seq),
-            _ => Some(format!(
-                "={} err code=E005 msg=\"unknown command: {}\"",
-                seq, cmd
-            )),
+            _ => {
+                let name = if guards::echoable(cmd) {
+                    format!(": {cmd}")
+                } else {
+                    String::new()
+                };
+                let msg = format!("={seq} err code=E005 msg=\"unknown command{name}\"");
+                Some(msg)
+            }
         }
     }
 
@@ -337,7 +297,7 @@ impl MapServer {
         // Parse args
         let mut mic_ver = 1u32;
         let mut map_ver = 1u32;
-        let mut mode = SessionMode::default();
+        let mut modes_known = true;
 
         for arg in args.split_whitespace() {
             if let Some(val) = arg.strip_prefix("mic=") {
@@ -345,7 +305,7 @@ impl MapServer {
             } else if let Some(val) = arg.strip_prefix("map=") {
                 map_ver = val.parse().unwrap_or(1);
             } else if let Some(val) = arg.strip_prefix("mode=") {
-                mode = SessionMode::parse(val);
+                modes_known &= guards::known_modes(val);
             }
         }
 
@@ -357,7 +317,11 @@ impl MapServer {
             ));
         }
 
-        session.mode = mode;
+        if !modes_known {
+            let msg = "unknown mode: the modes are no_io, no_unsafe and pure_only";
+            return Some(format!("={seq} err msg=\"{msg}\""));
+        }
+
         session.seq = seq;
 
         Some(format!(
@@ -369,7 +333,6 @@ impl MapServer {
     fn handle_bye(&self, seq: u64) -> Option<String> {
         let mut session = self.session.lock_or_recover();
         session.module = None;
-        session.diagnostics.clear();
         // Reset the per-session patch-rate budget on session teardown.
         session.patch_ops = 0;
         Some(format!("={} ok", seq))
@@ -377,11 +340,6 @@ impl MapServer {
 
     fn handle_load_mic(&self, seq: u64, args: &str) -> Option<String> {
         let mut session = self.session.lock_or_recover();
-
-        // Check mode
-        if session.mode.no_io {
-            // In no_io mode, only inline MIC is allowed (which is what we're doing)
-        }
 
         // For heredoc, args would contain the MIC content after <<EOF processing
         // In this simple implementation, we just take the content directly
@@ -396,17 +354,12 @@ impl MapServer {
             ));
         }
 
-        // Budget: bound the resident module node count before accepting it.
-        let nodes = Session::count_nodes(mic_content);
-        if nodes > MAX_MODULE_NODES {
-            return Some(budget_error(
-                seq,
-                "E103",
-                format!(
-                    "module too large: {} nodes (max {})",
-                    nodes, MAX_MODULE_NODES
-                ),
-            ));
+        // Budget: bound the resident module before accepting it.
+        if let Err(resp) = guards::no_end_mark(seq, mic_content)
+            .and_then(|()| guards::module_bytes(seq, mic_content.len()))
+            .and_then(|()| guards::module_nodes(seq, mic_content))
+        {
+            return Some(resp);
         }
 
         session.module = Some(mic_content.to_string());
@@ -444,68 +397,14 @@ impl MapServer {
         }
     }
 
-    fn handle_check(&self, seq: u64) -> Option<String> {
-        let mut session = self.session.lock_or_recover();
-        session.diagnostics.clear();
-
-        match &session.module {
-            Some(mic) => {
-                // Perform basic validation
-                let mut errors = Vec::new();
-
-                for (i, line) in mic.lines().enumerate() {
-                    let line = line.trim();
-                    if line.is_empty() || line.starts_with('#') {
-                        continue;
-                    }
-
-                    // Check for undefined references
-                    if line.starts_with('N') {
-                        // Extract node references and check they're defined
-                        // This is a simplified check
-                        if line.contains("N99") || line.contains("N98") {
-                            errors.push(Diagnostic {
-                                severity: 'E',
-                                node: format!("line {}", i + 1),
-                                message: "undefined reference".to_string(),
-                            });
-                        }
-                    }
-                }
-
-                session.diagnostics = errors.clone();
-
-                if errors.is_empty() {
-                    Some(format!("={} ok diags=0", seq))
-                } else {
-                    let diag_strs: Vec<String> = errors
-                        .iter()
-                        .map(|d| format!("{}:{}:{}", d.severity, d.node, d.message))
-                        .collect();
-                    Some(format!(
-                        "={} ok diags={} <<EOF\n{}\nEOF",
-                        seq,
-                        errors.len(),
-                        diag_strs.join("\n")
-                    ))
-                }
-            }
-            None => Some(format!("={} err msg=\"no module loaded\"", seq)),
-        }
-    }
-
-    fn handle_verify(&self, seq: u64, _args: &str) -> Option<String> {
-        // Same as check for now
-        self.handle_check(seq)
-    }
-
-    fn handle_lint(&self, seq: u64, _args: &str) -> Option<String> {
+    /// Answer a request that only reads the loaded module.
+    fn with_module(&self, seq: u64, answer: fn(u64, &str) -> String) -> Option<String> {
         let session = self.session.lock_or_recover();
 
-        match &session.module {
-            Some(_) => Some(format!("={} ok hints=0", seq)),
-            None => Some(format!("={} err msg=\"no module loaded\"", seq)),
-        }
+        Some(match &session.module {
+            Some(mic) => answer(seq, mic),
+            None => format!("={seq} err msg=\"no module loaded\""),
+        })
     }
 
     /// Charge one mutating patch operation against the per-session rate budget.
@@ -528,25 +427,6 @@ impl MapServer {
         Ok(())
     }
 
-    /// Reject a candidate module that would exceed the node budget.
-    ///
-    /// Returns `Err(response)` with a structured `E103` error when committing
-    /// `new_mic` would push the resident module past `MAX_MODULE_NODES`.
-    fn guard_module_nodes(seq: u64, new_mic: &str) -> Result<(), String> {
-        let nodes = Session::count_nodes(new_mic);
-        if nodes > MAX_MODULE_NODES {
-            return Err(budget_error(
-                seq,
-                "E103",
-                format!(
-                    "module too large: {} nodes (max {})",
-                    nodes, MAX_MODULE_NODES
-                ),
-            ));
-        }
-        Ok(())
-    }
-
     fn handle_patch_insert(&self, seq: u64, args: &str) -> Option<String> {
         let mut session = self.session.lock_or_recover();
 
@@ -558,7 +438,6 @@ impl MapServer {
             Some(mic) => {
                 // Parse after=N<id> and the node definition
                 // Simplified: just append to module
-                let mut new_mic = mic.clone();
 
                 // Find the node content (after heredoc marker or directly)
                 let node_content = if args.contains("<<EOF") {
@@ -576,7 +455,15 @@ impl MapServer {
                     None
                 };
 
-                // Simple append for now
+                // Simple append for now. The size is asked before the copy is made.
+                let bytes = mic.len() + node_content.len() + 2;
+                if let Err(resp) = guards::no_end_mark(seq, node_content)
+                    .and_then(|()| guards::module_bytes(seq, bytes))
+                {
+                    return Some(resp);
+                }
+                let mut new_mic = String::with_capacity(bytes);
+                new_mic.push_str(mic);
                 if !new_mic.ends_with('\n') {
                     new_mic.push('\n');
                 }
@@ -584,19 +471,18 @@ impl MapServer {
                 new_mic.push('\n');
 
                 // Budget: reject if this insert grows the module past the cap.
-                if let Err(resp) = Self::guard_module_nodes(seq, &new_mic) {
+                if let Err(resp) = guards::module_nodes(seq, &new_mic) {
                     return Some(resp);
                 }
 
+                session.count_entries(&new_mic);
                 session.module = Some(new_mic);
-                let mic_ref = session.module.as_ref().unwrap().clone();
-                session.count_entries(&mic_ref);
 
                 // Extract new node ID from content
                 let new_id = node_content
                     .split_whitespace()
                     .next()
-                    .filter(|s| s.starts_with('N'))
+                    .filter(|s| s.starts_with('N') && guards::echoable(s))
                     .unwrap_or("N?");
 
                 Some(format!("={} ok id={}", seq, new_id))
@@ -621,16 +507,21 @@ impl MapServer {
                 // Check if node has dependents
                 let mut words = rest.iter().flat_map(|line| line.split_whitespace());
                 if words.any(|word| word == node_id) {
-                    return Some(format!("={} err msg=\"{} has dependents\"", seq, node_id));
+                    let name = if guards::echoable(node_id) {
+                        node_id
+                    } else {
+                        "node"
+                    };
+                    return Some(format!("={seq} err msg=\"{name} has dependents\""));
                 }
                 if found.is_empty() {
                     return Some(target_error(seq, node_id));
                 }
 
                 // Remove the node line
-                session.module = Some(rest.join("\n"));
-                let mic_ref = session.module.as_ref().unwrap().clone();
-                session.count_entries(&mic_ref);
+                let new_mic = rest.join("\n");
+                session.count_entries(&new_mic);
+                session.module = Some(new_mic);
 
                 Some(format!("={} ok", seq))
             }
@@ -651,11 +542,15 @@ impl MapServer {
                 let args = args.trim();
                 let (node_id, new) = args.split_once(char::is_whitespace).unwrap_or((args, ""));
                 let new = new.trim();
-                if !mic.lines().any(|line| defines(line, node_id)) {
-                    return Some(target_error(seq, node_id));
-                }
-                if !new.lines().any(|line| defines(line, node_id)) {
-                    return Some(format!("={} err msg=\"missing node content\"", seq));
+                let bytes = match guards::replaced_bytes(seq, mic, node_id, new) {
+                    Ok(Some(bytes)) => bytes,
+                    Ok(None) => return Some(target_error(seq, node_id)),
+                    Err(resp) => return Some(resp),
+                };
+                if let Err(resp) =
+                    guards::no_end_mark(seq, new).and_then(|()| guards::module_bytes(seq, bytes))
+                {
+                    return Some(resp);
                 }
 
                 // Replace the node line
@@ -666,13 +561,12 @@ impl MapServer {
                     .join("\n");
 
                 // Budget: a replacement body may introduce new nodes; bound it.
-                if let Err(resp) = Self::guard_module_nodes(seq, &new_mic) {
+                if let Err(resp) = guards::module_nodes(seq, &new_mic) {
                     return Some(resp);
                 }
 
+                session.count_entries(&new_mic);
                 session.module = Some(new_mic);
-                let mic_ref = session.module.as_ref().unwrap().clone();
-                session.count_entries(&mic_ref);
 
                 Some(format!("={} ok", seq))
             }
@@ -731,15 +625,15 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
 
     // Parse arguments
-    let mut _mode = SessionMode::default();
     let mut tcp_port: Option<u16> = None;
 
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
-            "--mode" if i + 1 < args.len() => {
-                _mode = SessionMode::parse(&args[i + 1]);
-                i += 2;
+            "--mode" if args.get(i + 1).is_some_and(|w| guards::known_modes(w)) => i += 2,
+            word if word.starts_with("--mode") => {
+                eprintln!("--mode takes no_io, no_unsafe or pure_only, joined by commas");
+                std::process::exit(2);
             }
             "--tcp" if i + 1 < args.len() => {
                 tcp_port = args[i + 1].parse().ok();
@@ -751,7 +645,9 @@ fn main() {
                 println!("Usage: mind-ai [OPTIONS]");
                 println!();
                 println!("Options:");
-                println!("  --mode <mode>   Set restricted mode (no_io,no_unsafe,pure_only)");
+                println!(
+                    "  --mode <mode>   Name restrictions (no_io,no_unsafe,pure_only); each always holds"
+                );
                 println!("  --tcp <port>    Start TCP server on port");
                 println!("  --help          Show this help");
                 return;
@@ -911,6 +807,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use guards::{MAX_MODULE_NODES, count_nodes, module_nodes};
 
     #[test]
     fn test_hello() {
@@ -1014,10 +911,9 @@ mod tests {
         for _ in 0..=MAX_MODULE_NODES {
             module.push_str("N0 const.i64 0 T0\n");
         }
-        assert_eq!(Session::count_nodes(&module), MAX_MODULE_NODES + 1);
+        assert_eq!(count_nodes(&module), MAX_MODULE_NODES + 1);
 
-        let resp = MapServer::guard_module_nodes(2, &module)
-            .expect_err("over-limit module must be rejected");
+        let resp = module_nodes(2, &module).expect_err("over-limit module must be rejected");
         assert!(
             resp.starts_with("=2 err"),
             "got: {}",
@@ -1039,9 +935,9 @@ mod tests {
         for _ in 0..MAX_MODULE_NODES {
             module.push_str("N0 const.i64 0 T0\n");
         }
-        assert_eq!(Session::count_nodes(&module), MAX_MODULE_NODES);
+        assert_eq!(count_nodes(&module), MAX_MODULE_NODES);
         assert!(
-            MapServer::guard_module_nodes(2, &module).is_ok(),
+            module_nodes(2, &module).is_ok(),
             "boundary module must pass the node budget"
         );
     }

@@ -550,8 +550,9 @@ const UNREGISTERED_WORLD_INTRINSICS: &[&str] = &[
     // claiming these read only "the filesystem" would omit the clock.
     "stat",
     "lstat",
-    "mind_fs_stat",    // runtime-support: the same three fields, read by name
-    "mind_fs_readdir", // runtime-support: `readdir`
+    "mind_fs_stat",          // runtime-support: the same three fields, read by name
+    "mind_fs_readdir",       // runtime-support: `readdir`
+    "mind_fs_walk_identity", // runtime-support: device and inode of a folder
     // Kernel-assigned identifiers handed back through an out-buffer. The dead
     // return is a trap: `let _ = getsockname(...)` in std/net.mind net_getsockname_port still
     // yields a kernel-chosen ephemeral port via the buffer.

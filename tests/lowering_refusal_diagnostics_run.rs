@@ -379,7 +379,7 @@ fn nested_argument_under_same_binding_rebind_refused_by_check_and_build() {
 
 #[test]
 fn bare_none_non_final_refused_by_check_and_build() {
-    // The exact collision reported in #237 CASE 3 (mind-flow `src/sema.mind`).
+    // The exact collision reported in #237 CASE 3 (a tag match of mind-flow).
     assert_refused(
         "bare_none",
         "E2301",

@@ -23,6 +23,7 @@ mod dep_imports;
 #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
 mod runtime_std;
 mod std_modules;
+mod std_of_dep;
 
 /// [`resolve_sources`] for a BUILD: the same set plus the modules of each path
 /// dependency the closure reaches. A build keys its cache on this set and
@@ -216,6 +217,7 @@ pub(super) fn import_closure(
         primary_len,
         |path| walked_targets(path, &by_key, &by_stem),
     )?;
+    std_of_dep::check(deps, &walked, &included, primary_len)?;
     // One object file per stem: a dependency file that shares its stem with
     // another member would overwrite that member's object.
     let mut stems = BTreeMap::<&OsStr, usize>::new();

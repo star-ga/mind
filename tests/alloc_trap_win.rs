@@ -97,7 +97,7 @@ fn the_export_macro_is_defined_before_the_header_include() {
     let early = format!("{GUARD_INCLUDE}\n{src}");
     assert!(check_export_before_include(&early).is_err());
 }
-/// The `MIND_WRITE` line of the `_WIN32` branch, read from the runtime source.
+/// The `MIND_WRITE` line of the `_WIN32` branch with the count that it calls, read from the runtime source.
 fn win_write_define() -> String {
     let src = read_runtime("mind_intrinsics.c");
     let line = src
@@ -108,7 +108,12 @@ fn win_write_define() -> String {
         line.contains("_write("),
         "the first MIND_WRITE is not the _WIN32 one: {line}"
     );
-    line.to_string()
+    // The line calls the byte count of the runtime: its text comes along.
+    let count = src
+        .find("static inline unsigned mind_io_count(")
+        .expect("mind_io_count");
+    let end = src[count..].find("\n}\n").expect("the end of the count") + 3;
+    format!("{}{line}", &src[count..count + end])
 }
 /// Compile the `_WIN32` branch of the trap with clang `-fsyntax-only` against stub
 /// `<io.h>`, `<fcntl.h>` and `<malloc.h>`; the `MIND_WRITE` line is the runtime's own.

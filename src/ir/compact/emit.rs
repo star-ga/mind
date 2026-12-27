@@ -447,7 +447,7 @@ impl Default for MicEmitter {
     }
 }
 
-fn binop_str(op: BinOp) -> &'static str {
+pub(super) fn binop_str(op: BinOp) -> &'static str {
     match op {
         BinOp::Add => "add",
         BinOp::Sub => "sub",

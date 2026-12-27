@@ -17,6 +17,10 @@ fn at_cwd() -> i64 {
 fn flags_read() -> i64 {
     524288
 }
+// O_NONBLOCK: the open of a pipe comes back at once.
+fn flag_no_wait() -> i64 {
+    2048
+}
 fn flags_folder() -> i64 {
     589824
 }
@@ -49,8 +53,14 @@ pub fn err_long() -> i64 {
 pub fn err_owner() -> i64 {
     0 - 20009
 }
+pub fn err_range() -> i64 {
+    0 - 20012
+}
 pub fn err_proc() -> i64 {
     0 - 20010
+}
+pub fn err_no_regular() -> i64 {
+    0 - 20011
 }
 pub fn err_folder() -> i64 {
     0 - 20006
@@ -116,28 +126,48 @@ pub fn path_kind(s: i64, path: i64, follow: i64) -> i64 {
     0
 }
 
-// Add the bytes of the open file `fd` to the buffer, and close it. Returns 0 or -errno.
-fn read_and_close(s: i64, fd: i64, b: i64) -> i64 {
+// Add the bytes of the open file `fd` to the buffer. Its state goes to `s`. A pipe and a device
+// can have no end, so only a regular file is read. Returns 0 or -errno.
+fn read_open(s: i64, fd: i64, b: i64) -> i64 {
+    let r: i64 = __mind_sys_fstat(fd, s);
+    if r < 0 {
+        return r;
+    }
+    let kind: i64 = mode_type(stat_mode(s));
+    if kind == 4 {
+        return 0 - 21;
+    }
+    if kind != 8 {
+        return err_no_regular();
+    }
+    read_stream(fd, b, __mind_load_i64(s + 48) + 1)
+}
+
+// Add the bytes of the file `name` in the open folder `folder` to the buffer. `flags` are those
+// of the open. Returns 0 or -errno.
+fn read_at(s: i64, folder: i64, name: i64, flags: i64, b: i64) -> i64 {
+    // The open waits for nobody: a pipe with no writer would hold it for ever.
+    let mut fd: i64 = __mind_sys_openat(folder, name, flags | flag_no_wait(), 0);
+    if fd == 0 - 11 {
+        // Another program holds a lease on the file and ends it now. Only a file has a lease.
+        fd = __mind_sys_openat(folder, name, flags, 0);
+    }
     if fd < 0 {
         return fd;
     }
-    let mut size: i64 = 0;
-    if __mind_sys_fstat(fd, s) == 0 {
-        size = __mind_load_i64(s + 48) + 1;
-    }
-    let r: i64 = read_stream(fd, b, size);
+    let r: i64 = read_open(s, fd, b);
     __mind_sys_close(fd);
     r
 }
 
 // Add the bytes of the file `path` to the buffer. Returns 0 or -errno.
 pub fn read_file(s: i64, path: i64, b: i64) -> i64 {
-    read_and_close(s, open_file(path), b)
+    read_at(s, at_cwd(), path, flags_read(), b)
 }
 
 // The same for the file `name` in the open folder `folder`. It follows no link.
 pub fn read_in(s: i64, folder: i64, name: i64, b: i64) -> i64 {
-    read_and_close(s, __mind_sys_openat(folder, name, flags_read() | flag_no_link(), 0), b)
+    read_at(s, folder, name, flags_read() | flag_no_link(), b)
 }
 
 // Do the states `s` and `t` belong to one file?
@@ -235,8 +265,14 @@ fn push_own_error(b: i64, r: i64) -> i64 {
     if r - err_long() == 0 {
         return 1 + buf_push_str(b, "the file has another owner or group, so it is written in place, and that needs a name of at most 245 bytes");
     }
+    if r - err_range() == 0 {
+        return 1 + buf_push_str(b, "in `[mindcraft.format]`, `indent_width` must be 1 to 16 and `max_line_length` 40 to 65535");
+    }
     if r - err_proc() == 0 {
         return 1 + buf_push_str(b, "the file has another owner or group, so it is written in place, and that needs `/proc`");
+    }
+    if r - err_no_regular() == 0 {
+        return 1 + buf_push_str(b, "it is no regular file");
     }
     if r - err_folder() == 0 {
         return 1 + buf_push_str(b, "the name of the folder is not known");
@@ -255,7 +291,7 @@ pub fn push_errno(b: i64, r: i64) -> i64 {
 }
 
 pub fn open_file(path: i64) -> i64 {
-    __mind_sys_openat(at_cwd(), path, flags_read(), 0)
+    __mind_sys_openat(at_cwd(), path, flags_read() | flag_no_wait(), 0)
 }
 
 pub fn open_folder(path: i64) -> i64 {

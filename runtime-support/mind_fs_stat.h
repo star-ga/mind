@@ -109,6 +109,49 @@ MIND_EXPORT int64_t mind_fs_readdir(int64_t dirp, int64_t out_addr) {
 MIND_EXPORT int64_t mind_fs_closedir(int64_t dirp) {
     return (int64_t)closedir((DIR *)(uintptr_t)dirp);
 }
+
+// The calls of a removal of a tree. Each one names an entry of an open folder, so a
+// folder that is replaced by a link in between is never followed. `dirfd` is a
+// descriptor, or -100 for the working directory; -1, a closed folder, fails.
+static int mind_fs_folder(int64_t dirfd) {
+    return dirfd == -100 ? AT_FDCWD : (int)dirfd;
+}
+
+// Opens the folder `name` for a walk, never through a link. The descriptor, or -1.
+MIND_EXPORT int64_t mind_fs_walk_open(int64_t dirfd, int64_t name_addr) {
+    if (dirfd == -1 || name_addr == 0) {
+        return -1;
+    }
+    int flags = O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW;
+    return (int64_t)openat(mind_fs_folder(dirfd), (const char *)(uintptr_t)name_addr, flags);
+}
+
+// The listing of an open folder, for mind_fs_readdir; it owns `fd` when it is not 0.
+MIND_EXPORT int64_t mind_fs_walk_list(int64_t fd) {
+    return (int64_t)(uintptr_t)fdopendir((int)fd);
+}
+
+// out[0] = device, out[1] = inode of the open folder. Returns 0, or -1.
+MIND_EXPORT int64_t mind_fs_walk_identity(int64_t fd, int64_t out_addr) {
+    int64_t *out = (int64_t *)(uintptr_t)out_addr;
+    struct stat st;
+    if (fstat((int)fd, &st) != 0) {
+        return -1;
+    }
+    out[0] = (int64_t)st.st_dev;
+    out[1] = (int64_t)st.st_ino;
+    return 0;
+}
+
+// Removes the entry `name`: an empty folder when is_dir != 0, else a file or a link
+// itself. Returns 0, or -1.
+MIND_EXPORT int64_t mind_fs_walk_remove(int64_t dirfd, int64_t name_addr, int64_t is_dir) {
+    if (dirfd == -1 || name_addr == 0) {
+        return -1;
+    }
+    int flags = is_dir != 0 ? AT_REMOVEDIR : 0;
+    return (int64_t)unlinkat(mind_fs_folder(dirfd), (const char *)(uintptr_t)name_addr, flags);
+}
 #endif
 #endif  /* MIND_FS_STAT */
 

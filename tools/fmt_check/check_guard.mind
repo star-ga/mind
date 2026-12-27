@@ -47,9 +47,14 @@ fn width_cases(t: i64) -> i64 {
     width_is(t, "mindcraft.\"format\".indent_width = 1_2\n", "12");
     width_is(t, "[x]\na = [1, [2, \"]\"], # c\n 'y']\nb = \"\"\"\n[mindcraft.format]\nindent_width = 7\n\"\"\"\n", "4");
     width_is(t, "[format]\nindent_width = 2\n", "4");
-    width_is(t, "[mindcraft.format]\nindent_width = 255\n", "255");
-    width_is(t, "[mindcraft.format]\nindent_width = 256\n", "4");
-    width_is(t, "[mindcraft.format]\nindent_width = -1\n", "4");
+    width_is(t, "[mindcraft.format]\nindent_width = 255\n", "-20012");
+    width_is(t, "[mindcraft.format]\nindent_width = 17\n", "-20012");
+    width_is(t, "[mindcraft.format]\nindent_width = 0\n", "-20012");
+    width_is(t, "[mindcraft.format]\nindent_width = 99999999999999999999\n", "-20012");
+    width_is(t, "[mindcraft.format]\nmax_line_length = 39\n", "-20012");
+    width_is(t, "[mindcraft.format]\nmax_line_length = 40\n", "4");
+    width_is(t, "[mindcraft.format]\nindent_width = 256\n", "-20012");
+    width_is(t, "[mindcraft.format]\nindent_width = -1\n", "-20012");
     width_is(t, "[mindcraft.format]\nindent_width = 02\n", "4");
     width_is(t, "[mindcraft.format]\nindent_width = 2\nindent_width = 3\n", "4");
     width_is(t, "[mindcraft.format]\nindent_width = 2\nother = 1\n", "4");

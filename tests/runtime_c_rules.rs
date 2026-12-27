@@ -11,6 +11,8 @@
 //! - the worker pool runs in the process that asks, also after a raw fork;
 //! - a new handle takes a free slot without a walk over the live ones, and a
 //!   slot with no generation left is not used again;
+//! - the kernel path, the byte count of a Windows call and the names that the
+//!   runtime calls stay right for each caller;
 //! - a matrix kernel with no memory for its scratch stops with status 70, also
 //!   in an object that is linked with the C library alone.
 
@@ -28,6 +30,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const HARNESS: &str = r#"
+#ifdef NO_AVX2_CPU
+#define __builtin_cpu_supports(x) 0
+#endif
 #include "mind_intrinsics.c"
 #include <signal.h>
 #include <sys/wait.h>
@@ -134,6 +139,14 @@ int main(int argc, char **argv) {
         }
         return 7;
     }
+    if (IS("scalar")) {
+        __mind_blas_set_use_avx2(1);
+        return __mind_blas_get_use_avx2() ? 8 : 7;
+    }
+#ifdef IO_COUNT
+    if (IS("count"))
+        return mind_io_count((size_t)1 << 32) == 0x7fffffffu && mind_io_count(10) == 10 && mind_io_count(0) == 0 ? 7 : 8;
+#endif
     __mind_region_enter();
     int64_t p = __mind_region_track(__mind_alloc(64));
     int64_t q = __mind_region_track(__mind_alloc(64));
@@ -151,6 +164,19 @@ int main(int argc, char **argv) {
     for (int k = 0; k < 64; k++) if (live[k] != 90) return 9;
     free(live);
     return 7;
+}
+"#;
+
+/// A program whose own `vec_push` keeps nothing, linked with the runtime.
+const OWN_NAME: &str = r#"
+#include <stdint.h>
+int64_t vec_push(int64_t v, int64_t x) { (void)x; return v; }
+int64_t vec_len(int64_t v), string_new(void), string_push_byte(int64_t s, int64_t b);
+int64_t string_split(int64_t s, int64_t sep), string_to_utf8_bytes(int64_t s);
+static int64_t str(const char *c) { int64_t s = string_new(); while (*c) s = string_push_byte(s, *c++); return s; }
+int main(void) {
+    if (vec_len(string_split(str("1,2,3"), str(","))) != 3) return 1;
+    return vec_len(string_to_utf8_bytes(str("abcde"))) == 5 ? 7 : 2;
 }
 "#;
 
@@ -264,6 +290,35 @@ fn a_forked_child_reads_and_makes_handles() {
 fn a_new_handle_costs_the_same_beside_many_and_never_equals_an_old_one() {
     let bin = compile("handles", HARNESS, &["-O2"]);
     all_end_with_7(&bin, &[&["cost"], &["spent"]]);
+}
+
+#[test]
+fn the_vector_path_needs_the_cpu_feature() {
+    let bin = compile("path", HARNESS, &["-DNO_AVX2_CPU"]);
+    all_end_with_7(&bin, &[&["scalar"]]);
+}
+
+#[test]
+fn the_byte_count_of_a_windows_call_does_not_wrap() {
+    let bin = compile("count", HARNESS, &["-DIO_COUNT"]);
+    all_end_with_7(&bin, &[&["count"]]);
+    let text = std::fs::read_to_string(runtime_dir().join("mind_intrinsics.c")).unwrap();
+    let uses = text
+        .lines()
+        .filter(|l| l.contains("mind_io_count(") && !l.starts_with("//"));
+    assert_eq!(uses.count(), 5, "one rule, four calls");
+}
+
+#[test]
+fn a_function_of_the_program_changes_no_function_of_the_runtime() {
+    let runtime = runtime_dir().join("mind_intrinsics.c");
+    let bin = compile("own_name", OWN_NAME, &[runtime.to_str().unwrap()]);
+    all_end_with_7(&bin, &[&[]]);
+    // The map is MIND: it calls no function of a list, so a program changes none of its results.
+    for part in ["mind_map", "mind_map_text", "mind_map_table"] {
+        let text = std::fs::read_to_string(runtime_dir().join(format!("{part}.mind"))).unwrap();
+        assert!(!text.contains("vec_push("), "{part} calls vec_push");
+    }
 }
 
 #[test]

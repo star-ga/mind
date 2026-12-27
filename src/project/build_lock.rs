@@ -7,6 +7,7 @@
 //! a held lock lets a later process lock a different inode.
 
 use crate::build::atomic_publish::publish_bytes;
+use crate::fmt::replace::read_source;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -54,7 +55,7 @@ pub(crate) fn toml_string(text: &str) -> String {
 }
 
 pub(super) fn is_temporary_manifest(path: &Path) -> bool {
-    fs::read_to_string(path).is_ok_and(|text| text.starts_with(TEMPORARY_MANIFEST_MARKER))
+    read_source(path).is_ok_and(|text| text.starts_with(TEMPORARY_MANIFEST_MARKER))
 }
 
 /// Remove `path` when it is a leftover temporary manifest; true when it was.
@@ -88,7 +89,7 @@ pub(crate) fn remove_leftover(path: &Path) -> io::Result<bool> {
 /// manifest is empty between its creation and its write.
 pub(crate) fn clear_temporary_manifest(root: &Path) -> io::Result<bool> {
     let path = root.join("Mind.toml");
-    match fs::read_to_string(&path) {
+    match read_source(&path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
         Ok(text) if text.is_empty() || text.starts_with(TEMPORARY_MANIFEST_MARKER) => {
             let _lock = ProjectBuildLock::acquire(root)?;

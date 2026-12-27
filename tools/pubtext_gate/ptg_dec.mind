@@ -1,0 +1,200 @@
+// tools/pubtext_gate/ptg_dec.mind — one line as a Markdown or HTML reader hands it on.
+//
+// Resolved: character references (every numeric one, and the named ones that spell
+// an ASCII mark), backslash escapes of ASCII punctuation, and the tabs inside a
+// quoted attribute value. A decoded quote, parenthesis, blank or control is written
+// as '!': it is part of the address and closes nothing. A name that is not listed
+// stays as written, and rule 1 refuses a host that holds '&'.
+// The output is never longer than the input.
+// Part of the public-text gate; main.mind is the entry.
+
+import ptg_mem;
+
+fn ptg_is_punct(c: i64) -> i64 {
+    if c < 33 || c > 126 {
+        return 0;
+    }
+    return 1 - ptg_is_alnum(c);
+}
+
+// The byte that stands for a decoded ASCII value.
+fn ptg_plain(v: i64) -> i64 {
+    if v < 33 || v == 127 {
+        return 33;
+    }
+    if v == 34 || v == 39 || v == 96 || v == 40 || v == 41 {
+        return 33;
+    }
+    return v;
+}
+
+// Write the code point `v` at out+w and return the next offset. A browser drops a
+// tab and a line break from an address.
+fn ptg_emit(out: i64, w: i64, v: i64) -> i64 {
+    if v == 9 || v == 10 || v == 13 {
+        return w;
+    }
+    if v < 128 {
+        __mind_store_i8(out + w, ptg_plain(v));
+        return w + 1;
+    }
+    if v < 2048 {
+        __mind_store_i8(out + w, 192 + (v >> 6));
+        __mind_store_i8(out + w + 1, 128 + (v & 63));
+        return w + 2;
+    }
+    if v < 65536 {
+        __mind_store_i8(out + w, 224 + (v >> 12));
+        __mind_store_i8(out + w + 1, 128 + ((v >> 6) & 63));
+        __mind_store_i8(out + w + 2, 128 + (v & 63));
+        return w + 3;
+    }
+    __mind_store_i8(out + w, 240 + ((v >> 18) & 7));
+    __mind_store_i8(out + w + 1, 128 + ((v >> 12) & 63));
+    __mind_store_i8(out + w + 2, 128 + ((v >> 6) & 63));
+    __mind_store_i8(out + w + 3, 128 + (v & 63));
+    return w + 4;
+}
+
+fn ptg_radix_digit(c: i64) -> i64 {
+    if ptg_is_digit(c) == 1 {
+        return c - 48;
+    }
+    let l: i64 = ptg_lower(c);
+    if l >= 97 && l <= 102 {
+        return l - 87;
+    }
+    return 99;
+}
+
+// The numeric reference at `i` ("&#..." or "&#x..."): its value times 16 plus its
+// length, or 0 when there is no digit. The ';' is optional, as in HTML.
+fn ptg_num_ref(a: i64, i: i64, n: i64) -> i64 {
+    let mut k: i64 = i + 2;
+    let mut radix: i64 = 10;
+    if k < n {
+        if ptg_lower(ptg_b(a, k)) == 120 {
+            radix = 16;
+            k = k + 1;
+        }
+    }
+    let start: i64 = k;
+    let mut v: i64 = 0;
+    while k < n {
+        let d: i64 = ptg_radix_digit(ptg_b(a, k));
+        if d >= radix {
+            break
+        }
+        v = v * radix + d;
+        if v > 1114111 {
+            v = 1114111;
+        }
+        k = k + 1;
+    }
+    if k == start {
+        return 0;
+    }
+    if k < n {
+        if ptg_b(a, k) == 59 {
+            k = k + 1;
+        }
+    }
+    let len: i64 = k - i;
+    if len > 4095 {
+        return 0;
+    }
+    return v * 4096 + len;
+}
+
+// The same for the reference named at `i`, when the name spells an ASCII mark.
+fn ptg_named_ref(a: i64, i: i64, n: i64) -> i64 {
+    let j: i64 = i + 1;
+    if ptg_eq(a, j, n, "amp;") == 1 { return 38 * 4096 + 5; }
+    if ptg_eq(a, j, n, "apos;") == 1 { return 39 * 4096 + 6; }
+    if ptg_eq(a, j, n, "ast;") == 1 { return 42 * 4096 + 5; }
+    if ptg_eq(a, j, n, "bsol;") == 1 { return 92 * 4096 + 6; }
+    if ptg_eq(a, j, n, "colon;") == 1 { return 58 * 4096 + 7; }
+    if ptg_eq(a, j, n, "comma;") == 1 { return 44 * 4096 + 7; }
+    if ptg_eq(a, j, n, "commat;") == 1 { return 64 * 4096 + 8; }
+    if ptg_eq(a, j, n, "equals;") == 1 { return 61 * 4096 + 8; }
+    if ptg_eq(a, j, n, "excl;") == 1 { return 33 * 4096 + 6; }
+    if ptg_eq(a, j, n, "gt;") == 1 { return 62 * 4096 + 4; }
+    if ptg_eq(a, j, n, "lowbar;") == 1 { return 95 * 4096 + 8; }
+    if ptg_eq(a, j, n, "lpar;") == 1 { return 40 * 4096 + 6; }
+    if ptg_eq(a, j, n, "lt;") == 1 { return 60 * 4096 + 4; }
+    if ptg_eq(a, j, n, "num;") == 1 { return 35 * 4096 + 5; }
+    if ptg_eq(a, j, n, "percnt;") == 1 { return 37 * 4096 + 8; }
+    if ptg_eq(a, j, n, "period;") == 1 { return 46 * 4096 + 8; }
+    if ptg_eq(a, j, n, "plus;") == 1 { return 43 * 4096 + 6; }
+    if ptg_eq(a, j, n, "quest;") == 1 { return 63 * 4096 + 7; }
+    if ptg_eq(a, j, n, "quot;") == 1 { return 34 * 4096 + 6; }
+    if ptg_eq(a, j, n, "rpar;") == 1 { return 41 * 4096 + 6; }
+    if ptg_eq(a, j, n, "semi;") == 1 { return 59 * 4096 + 6; }
+    if ptg_eq(a, j, n, "sol;") == 1 { return 47 * 4096 + 5; }
+    if ptg_eq(a, j, n, "NewLine;") == 1 { return 10 * 4096 + 9; }
+    if ptg_eq(a, j, n, "Tab;") == 1 { return 9 * 4096 + 5; }
+    return 0;
+}
+
+// The reference at the '&' of `i`: value times 4096 plus length, or 0.
+fn ptg_ref(a: i64, i: i64, n: i64) -> i64 {
+    if i + 1 >= n {
+        return 0;
+    }
+    if ptg_b(a, i + 1) == 35 {
+        return ptg_num_ref(a, i, n);
+    }
+    return ptg_named_ref(a, i, n);
+}
+
+// Decode the line [a, a+n) into `out` and return the decoded length.
+pub fn ptg_decode(a: i64, n: i64, out: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut w: i64 = 0;
+    let mut quote: i64 = 0;
+    let mut eq: i64 = 0;
+    while i < n {
+        let c: i64 = ptg_b(a, i);
+        let mut r: i64 = 0;
+        if c == 38 {
+            r = ptg_ref(a, i, n);
+        }
+        let mut esc: i64 = 0;
+        if c == 92 && i + 1 < n {
+            esc = ptg_is_punct(ptg_b(a, i + 1));
+        }
+        if r != 0 {
+            w = ptg_emit(out, w, r >> 12);
+            i = i + (r & 4095);
+        } else {
+            if esc == 1 {
+                w = ptg_emit(out, w, ptg_b(a, i + 1));
+                i = i + 2;
+            } else {
+                if c != 9 || quote == 0 {
+                    __mind_store_i8(out + w, c);
+                    w = w + 1;
+                }
+                i = i + 1;
+            }
+        }
+        if quote != 0 {
+            if c == quote {
+                quote = 0;
+            }
+        } else {
+            if eq == 1 {
+                if c == 34 || c == 39 {
+                    quote = c;
+                }
+            }
+        }
+        if c != 32 && c != 9 {
+            eq = 0;
+            if c == 61 {
+                eq = 1;
+            }
+        }
+    }
+    return w;
+}
