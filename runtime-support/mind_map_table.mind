@@ -48,6 +48,18 @@ fn map_kept(m: Map, kind: i64) -> i64 {
     return head;
 }
 
+// map_kind — the kind that a call for keys of the kind `kind` means: a table of
+// texts is read by the bytes of the key, also through a name for words.
+fn map_kind(m: Map, kind: i64) -> i64 {
+    let head: i64 = map_head(m);
+    if head != 0 {
+        if __mind_load_i64(head + 16) == 2 {
+            return 2;
+        }
+    }
+    return kind;
+}
+
 // map_slot — the place in the index at `index` (`words` long) of the key `key`
 // with the tag `tag`, else that of the free word where its walk ends.
 fn map_slot(keys: i64, index: i64, words: i64, key: i64, tag: i64, kind: i64) -> i64 {

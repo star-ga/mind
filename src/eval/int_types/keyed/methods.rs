@@ -118,6 +118,33 @@ impl Typer<'_> {
         })
     }
 
+    /// A function of `std.map` on a map or a set with text keys is the one for texts, so it finds
+    /// the key that a method finds.
+    pub(in crate::eval::int_types) fn by_text(
+        &mut self,
+        found: &Declared,
+        callee: &mut String,
+        types: &[Ty],
+    ) {
+        let (Engine::Lowering, Some("std.map"), Some(Ty::Is(of))) =
+            (self.engine, found.owner.as_deref(), types.first())
+        else {
+            return;
+        };
+        let name = callee.rsplit(['.', ':']).next().unwrap_or_default();
+        let Some((_, parts)) = keyed(of) else {
+            return;
+        };
+        let key = Ty::Is(self.decls.resolve(&parts[0]));
+        let std = |name: &str| name == "string" || self.decls.is_std(name, "std.string.String");
+        if matches!(name, "map_insert" | "map_get" | "map_contains_key")
+            && key.name().is_some_and(std)
+        {
+            callee.push_str("_str");
+            self.changed = true;
+        }
+    }
+
     /// Give the word of the rewritten call `node` its type.
     pub(in crate::eval::int_types) fn keyed_result(&mut self, node: &mut Node, word: Option<Word>) {
         if self.engine != Engine::Lowering {

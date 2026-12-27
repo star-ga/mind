@@ -73,6 +73,7 @@ impl Typer<'_> {
             let what = "call with a wrong number of arguments";
             self.decls.refuse(*span, what);
         }
+        self.by_text(&found, callee, &types);
         if let Some(ty) = self.vec_call(callee, &found, &types) {
             return ty;
         }
