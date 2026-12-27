@@ -154,7 +154,7 @@ arms_that_take_each_value	int_statement	6	fn main() -> i64 { let k: i64 = 3; let
 pattern_of_the_matched_type	int_match_enum_payload	E2001	enum E { A, B(i64, i64) }\nfn main() -> i64 { let v: i64 = 3; print(match v { E::B(x, y) => x, _ => 0, }); return 0; }
 pattern_of_the_matched_type	int_match_enum	E2001	enum E { A, B(i64, i64) }\nfn main() -> i64 { let v: i64 = 0; print(match v { E::A => 5, _ => 0, }); return 0; }
 pattern_of_the_matched_type	option_match_enum	E2001	enum E { A(i64), B }\nfn main() -> i64 { let v: Option<i64> = Some(3); print(match v { E::A(x) => x + 10, _ => 0, }); return 0; }
-pattern_of_the_matched_type	enum_match_option	E2001	enum E { A(i64), B }\nfn main() -> i64 { let v = E::A(3); print(match v { Some(x) => x + 10, _ => 0, }); return 0; }
+pattern_of_the_matched_type	enum_match_option	E2008	enum E { A(i64), B }\nfn main() -> i64 { let v = E::A(3); print(match v { Some(x) => x + 10, _ => 0, }); return 0; }
 pattern_of_the_matched_type	text_match_enum	E2001	enum E { A(i64), B }\nfn main() -> i64 { let v: string = "ab"; print(match v { E::A(x) => x + 10, _ => 0, }); return 0; }
 pattern_of_the_matched_type	u8_payload_of_option_named	E2001	enum E { A(i64), B }\nfn f(v: Option<i64>) -> i64 { return match v { E::A(x) => x + 10, E::B => 1, }; }\nfn main() -> i64 { print(f(None)); return 0; }
 pattern_of_the_matched_type	declared_number	E2001	enum E { A(i64), B }\nfn f(n: i64) -> i64 { return match n { E::A(x) => x, _ => 0, }; }\nfn main() -> i64 { print(f(3)); return 0; }
