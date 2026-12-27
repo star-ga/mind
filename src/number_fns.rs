@@ -16,36 +16,41 @@ pub(crate) const MODULE: &str = "std.num";
 pub(crate) type NumberFn = (&'static str, usize, &'static str, Option<&'static str>);
 
 pub(crate) const NUMBER_FNS: [NumberFn; 6] = [
-    ("abs", 1, "num_abs_i64", Some("num_abs_f64")),
-    ("clamp", 3, "num_clamp_i64", Some("num_clamp_f64")),
-    ("gcd", 2, "num_gcd_i64", None),
-    ("max", 2, "num_max_i64", Some("num_max_f64")),
-    ("min", 2, "num_min_i64", Some("num_min_f64")),
-    ("pow", 2, "num_pow_i64", None),
+    ("abs", 1, "__mind_num_abs_i64", Some("__mind_num_abs_f64")),
+    (
+        "clamp",
+        3,
+        "__mind_num_clamp_i64",
+        Some("__mind_num_clamp_f64"),
+    ),
+    ("gcd", 2, "__mind_num_gcd_i64", None),
+    ("max", 2, "__mind_num_max_i64", Some("__mind_num_max_f64")),
+    ("min", 2, "__mind_num_min_i64", Some("__mind_num_min_f64")),
+    ("pow", 2, "__mind_num_pow_i64", None),
 ];
 
 pub(crate) fn find(name: &str) -> Option<&'static NumberFn> {
     NUMBER_FNS.iter().find(|f| f.0 == name)
 }
 
-/// Why `source` may not declare `name`: a `std.num` function has it, and a number call
-/// would run the function of the program instead.
-pub(crate) fn taken(name: &str, source: &str) -> Option<String> {
-    let used = NUMBER_FNS
-        .iter()
-        .find(|f| f.2 == name || f.3 == Some(name))?;
+/// Is `name` in the compiler's own namespace, where no program defines a function? The
+/// functions of `std.num` are in it and are still emitted as functions.
+pub(crate) fn reserved(name: &str) -> bool {
+    let number = |f: &NumberFn| f.2 == name || f.3 == Some(name);
+    name.starts_with("__mind_") && !NUMBER_FNS.iter().any(number)
+}
+
+/// Is `name`, in `source`, a definition that `std.num` itself makes?
+pub(crate) fn own(name: &str, source: &str) -> bool {
     #[cfg(feature = "std-surface")]
-    if crate::project::stdlib::std_source(MODULE).is_some_and(|own| own == source) {
-        return None;
-    }
-    Some(format!(
-        "`{name}` is the name of the std function behind `{}`; rename this function",
-        used.0
-    ))
+    return !reserved(name)
+        && crate::project::stdlib::std_source(MODULE).is_some_and(|own| own == source);
+    #[cfg(not(feature = "std-surface"))]
+    false
 }
 
 /// The names that `items` give a function, a constant or a variant with a payload.
-fn declared(items: &[Node], out: &mut BTreeSet<String>) {
+pub(crate) fn declared(items: &[Node], out: &mut BTreeSet<String>) {
     for item in items {
         match item {
             Node::FnDef(function, _) => out.extend([function.name.clone()]),

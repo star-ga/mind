@@ -712,7 +712,7 @@ impl LoweringContext {
     ) -> Result<(), MlirLowerError> {
         #[cfg(feature = "std-surface")]
         if matches!(kind, ValueKind::ScalarF32 | ValueKind::ScalarF64)
-            && name.starts_with("__mind_")
+            && crate::number_fns::reserved(name)
             && !crate::ir::fp_mode::STRICT_FLOAT_INTRINSICS.contains(&name)
             && !crate::ir::fp_mode::RELAXED_F32_INTRINSICS.contains(&name)
         {
