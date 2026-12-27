@@ -134,6 +134,8 @@ fn a_result_of_a_record_type_is_that_record() {
             "branch",
             "if 1 == 1 { return v; } return Grant { a: 1, b: 2 };",
         ),
+        // The value of the body is an arm that gives a local.
+        ("arm", "if 1 == 1 { v } else { Grant { a: 1, b: 2 } }"),
     ] {
         let program = |bind: &str| {
             format!(
