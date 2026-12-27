@@ -82,6 +82,22 @@ impl Drop for MethodRecvGuard {
     }
 }
 
+/// A type of the module keeps its methods, and so does an `impl` of the module for one of std.
+fn keeps_its_methods(name: &str, mangled: &str) -> bool {
+    METHOD_RECV_TYPES.with(|cell| {
+        let installed = cell.borrow();
+        let own = |i: &Installed| i.own.contains(name) || i.impls.contains(mangled);
+        installed.as_ref().is_some_and(own)
+    })
+}
+
+/// Does `method` of a value of the type `of` mean the function of std, where this file has a
+/// function `mangled` of that name too?
+pub(super) fn std_beside_own(of: &str, method: &str, mangled: &str) -> bool {
+    let own = |name: &str| keeps_its_methods(name, mangled);
+    intra_lookup_fn(mangled).is_some() && Callees::std_params_of(of, method, own).is_some()
+}
+
 /// The int or float class of the arguments of `receiver.method(args)` against
 /// `{type}_{method}` (RFC 0011); `receiver_records` judges the first parameter.
 pub(super) fn check_method_call(
@@ -100,14 +116,7 @@ pub(super) fn check_method_call(
     let Some(sig) = intra_lookup_fn(&mangled) else {
         return;
     };
-    // A type of the module keeps its methods, and so does an `impl` of the module for one of std.
-    let own = |name: &str| {
-        METHOD_RECV_TYPES.with(|cell| {
-            let installed = cell.borrow();
-            let own = |i: &Installed| i.own.contains(name) || i.impls.contains(&mangled);
-            installed.as_ref().is_some_and(own)
-        })
-    };
+    let own = |name: &str| keeps_its_methods(name, &mangled);
     // A method of a value of std means the function of std: its parameters judge the arguments.
     let params: Vec<Option<TypeAnn>> = match Callees::std_params_of(&of, method, own) {
         Some(Some(std)) => std,

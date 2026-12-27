@@ -12,6 +12,7 @@ use super::words::unsigned_element;
 use super::{ELEMENT, Stores, Want};
 use crate::ast::{Node, Span, TypeAnn};
 use crate::diagnostics::NARROWING_CODE;
+use crate::type_checker::receiver_types::std_beside_own;
 
 /// The words for a text that a call of std stores where the element or the key is an `i64`.
 const HELD_TEXT: &str = "expected a number in this collection, and this is a string: the place \
@@ -227,7 +228,9 @@ impl Stores<'_> {
             return found;
         }
         let name = function(&of, method).unwrap_or_default();
-        let known = call_signature(&name, span);
+        // The signature of a function of this file says nothing where the method of std runs.
+        let std = matches!(&of, Ty::Is(TypeAnn::Named(of)) if std_beside_own(of, method, &name));
+        let known = call_signature(&name, span).filter(|_| !std);
         if let Some((params, ret)) = known.filter(|(params, _)| params.len() == args.len() + 1) {
             if std_length(&name, span) {
                 self.lengths.push(span);
