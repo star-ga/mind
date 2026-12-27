@@ -17,7 +17,8 @@
 //!   (`identity::require_trusted_project_dir`): a folder of another user, or one
 //!   that others can write, does not supply sources;
 //! - its `Mind.toml` must load, its `[mind]` pin must admit this compiler and its
-//!   entry must stay inside the folder;
+//!   entry must stay inside the folder; one below a name that no tree hash reads gets a
+//!   warning;
 //! - then `Mind.lock` must match the manifest and the tree of each dependency
 //!   (`dep_roots_locked`), so a source that changed after `mindc lock` is not built.
 
@@ -164,6 +165,21 @@ pub(crate) fn resolve_dep(base: &Path, name: &str, raw: &str) -> Result<DepRoot>
     let entry = &package.build.entry;
     let entry_path =
         super::sources::resolve_project_entry(&dir, entry).map_err(|e| fail(e.to_string()))?;
+    let below = entry_path.strip_prefix(&dir).unwrap_or(&entry_path);
+    if let Some(part) = below
+        .iter()
+        .filter_map(|part| part.to_str())
+        .find(|part| crate::deps::NEVER_HASHED.contains(part))
+    {
+        // deferred: a refusal. Such a package was built, and a patch release stops no such program:
+        // return the error in 0.11.
+        let why = format!(
+            "its entry \"{entry}\" is below `{part}`, a name that the hash of Mind.lock leaves out: \
+             a change of its sources is not seen"
+        );
+        let text = fail(why).to_string();
+        crate::diagnostics::release_notice::warn("deps", "deps.entry_not_hashed", &text);
+    }
     let root = entry_path.parent().unwrap_or(&dir).to_path_buf();
     let files = super::sources::collect_sources(&dir, entry).map_err(|e| fail(e.to_string()))?;
     Ok(DepRoot {

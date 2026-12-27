@@ -36,6 +36,7 @@ mod tree_hash;
 use git_cmd::run_git;
 use guard::{added_file_note, check_keys, copy_dir_all, path_dep_tree, refuse_dash_ref};
 use staleness::{check_lockfile_staleness, requested_name, same_entries};
+pub(crate) use tree_hash::NEVER_HASHED;
 pub use tree_hash::compute_tree_sha256;
 
 // ---------------------------------------------------------------------------

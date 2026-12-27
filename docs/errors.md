@@ -669,6 +669,7 @@ These forms build in 0.10. Each one gives one line on stderr, once in a run, and
 |---|---|---|
 | `native.trace_note_unverifiable` | A native image whose trace note the reference cannot recompute. A note that differs from the recomputed one is refused now. | Report the program. |
 | `workspace.member_outside_root` | A `[workspace]` member that resolves outside the workspace root. | Move the member into the root, or make it a path dependency. |
+| `deps.entry_not_hashed` | A path dependency with its `[build] entry` below `.git` or `.mind_tree_sha256`: the hash of `Mind.lock` leaves both out, so a change of its sources is not seen. | Move the entry out of that folder. |
 | `deps.key_characters` | A `[dependencies]` key that does not match `[a-zA-Z][a-zA-Z0-9_-]*`. A key with a slash, a backslash or a control character, `.` and `..` are refused now. | Rename the key. |
 | `deps.unchecked_transport` | A git address with `http://` or `git://`. Transports other than these two, `https`, `ssh` and `file` are refused now. | Use `https://` or `ssh`. |
 | `deps.address_user_info` | A git address with a user name or a password in it. No message shows them. | Use a git credential helper. |

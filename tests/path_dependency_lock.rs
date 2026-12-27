@@ -20,7 +20,8 @@
 //! 8. a dependency module keeps its own module name: an enum read across the
 //!    two packages in a build and in a single-file compile, and a dependency
 //!    module that reads the world is seen by the determinism veto, by the
-//!    module name it has in its package.
+//!    module name it has in its package;
+//! 9. an entry below a name that the lock hash leaves out gets a warning.
 
 #![cfg(all(unix, feature = "mlir-build", feature = "cross-module-imports"))]
 
@@ -236,6 +237,45 @@ fn a_manifest_with_only_a_git_dependency_has_no_path_source_to_lock() {
         let (built, code) = build(&app, "t");
         assert!(built.status.success(), "{backend}: {}", stderr(&built));
         assert_eq!(code, Some(7), "{backend}");
+    }
+}
+
+/// The tree hash leaves out two names at each depth. A module below one could change
+/// after the lock with no drift, so an entry there gets a warning with the reason. The build
+/// goes on in this release.
+#[test]
+fn an_entry_below_a_name_the_lock_hash_leaves_out_gets_a_warning() {
+    for backend in backends() {
+        for folder in [".mind_tree_sha256", "a/.git/x"] {
+            let td = TempDir::new().unwrap();
+            let app = two_packages(td.path(), backend);
+            let lib = manifest("helper", backend, "")
+                .replace("src/main.mind", &format!("{folder}/main.mind"));
+            write(td.path(), "lib/Mind.toml", &lib);
+            write(td.path(), &format!("lib/{folder}/main.mind"), LIB_MAIN);
+            write(td.path(), &format!("lib/{folder}/helper.mind"), HELPER);
+            lock(&app);
+            let (built, code) = build(&app, "t");
+            let err = stderr(&built);
+            assert!(
+                err.contains("deps.entry_not_hashed")
+                    && err.contains("the hash of Mind.lock leaves out"),
+                "{backend}: {err}"
+            );
+            assert_eq!(code, Some(42), "{backend}: {err}");
+        }
+        // Control: the same layout below a hidden name that the hash reads builds.
+        let td = TempDir::new().unwrap();
+        let app = two_packages(td.path(), backend);
+        let lib = manifest("helper", backend, "").replace("src/main.mind", ".kept/main.mind");
+        write(td.path(), "lib/Mind.toml", &lib);
+        write(td.path(), "lib/.kept/main.mind", LIB_MAIN);
+        write(td.path(), "lib/.kept/helper.mind", HELPER);
+        lock(&app);
+        let (built, code) = build(&app, "t");
+        assert!(built.status.success(), "{backend}: {}", stderr(&built));
+        assert!(!stderr(&built).contains("entry_not_hashed"), "{backend}");
+        assert_eq!(code, Some(42), "{backend}");
     }
 }
 
