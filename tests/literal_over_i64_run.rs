@@ -33,7 +33,6 @@ const BIG: &str = "9223372036854775808";
 /// Items and the body of `main`; `@` stands for 9223372036854775808.
 const REFUSED: &[(&str, &str, &str)] = &[
     ("suffix", "", "let a = @i64;\nprint(a);"),
-    ("constant_let", "const K = @;", "let a = K;\nprint(a);"),
     (
         "operand_less",
         "",
@@ -96,6 +95,9 @@ const REFUSED: &[(&str, &str, &str)] = &[
 
 /// Items, the body of `main` and what the program prints.
 const ACCEPTED: &[(&str, &str, &str, &str)] = &[
+    ("constant_let", "const K = @;", "let a = K;\nprint(a);", BIG),
+    ("constant_print", "const K = @;", "print(K);", BIG),
+    ("print", "", "print(@);", BIG),
     ("u64_let", "", "let a: u64 = @;\nprint(a);", BIG),
     // An element without a written type keeps the bits for the `u64` that reads it.
     (

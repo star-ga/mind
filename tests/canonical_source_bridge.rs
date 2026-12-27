@@ -291,7 +291,8 @@ fn unknown_aggregate_call_argument_is_refused_without_producer_metadata() {
 fn unknown_aggregate_return_is_refused_without_producer_metadata() {
     let source = "fn main() -> i64 { return [1]; }\n";
     let error = compile(source, &[]).expect_err("aggregate return producer must refuse");
-    assert!(error.contains("producer type"), "{error}");
+    // The check names it before the producers are asked.
+    assert!(error.contains("gets the address of a list"), "{error}");
 }
 
 #[test]
