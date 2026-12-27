@@ -2,8 +2,8 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! Stored values of another layout that are accepted with a warning and give a wrong value, or two
-//! values. Each row here is a known limit: the right answer is a refusal.
+//! Stored values of another type that are accepted with a warning and give two values. Each row here
+//! is a known limit: the right answer is a refusal.
 
 #![cfg(all(
     unix,
@@ -14,35 +14,6 @@
 
 mod common;
 use common::project_parity::{assert_build, check, eval_passes};
-
-const DECLS: &str = "struct A { x: i64 }\nstruct B { y: f64, x: i64 }\nstruct H { a: A }\n";
-
-/// Known limit: 0 for 4; the read stands behind a second name or in a field of the record.
-/// Refused: `return a.x`.
-const LOST_READS: &[(&str, &str)] = &[
-    (
-        "field_of_a_literal",
-        r#"fn score() -> i64 { let h: H = H { a: B { y: 7.5, x: 4 } }; return h.a.x; }"#,
-    ),
-    (
-        "assigned_field",
-        r#"fn score() -> i64 { let mut h: H = H { a: A { x: 1 } }; h.a = B { y: 7.5, x: 4 }; return h.a.x; }"#,
-    ),
-    (
-        "second_name",
-        r#"fn score() -> i64 { let a: A = B { y: 7.5, x: 4 }; let got: i64 = a.x; return got; }"#,
-    ),
-    (
-        "second_name_of_an_argument",
-        r#"fn f(a: A) -> i64 { let got: i64 = a.x; return got; }
-fn score() -> i64 { return f(B { y: 7.5, x: 4 }); }"#,
-    ),
-    (
-        "second_name_of_a_result",
-        r#"fn mk() -> A { return B { y: 7.5, x: 4 }; }
-fn score() -> i64 { let a: A = mk(); let got: i64 = a.x; return got; }"#,
-    ),
-];
 
 /// `(name, program, built, tested)`. Known limit: an `Ok` is never an `Option`, so E2001 would be
 /// right. The build reads the payload, and `mindc test` takes the arm `None`.
@@ -78,14 +49,6 @@ fn assert_two(stem: &str, program: &str, built: i64, tested: i64) {
     assert_build(stem, program, &[], built);
     let (ok, log) = eval_passes(stem, program, &[], tested);
     assert!(ok, "{stem}: mindc test gives {tested}:\n{log}");
-}
-
-#[test]
-fn a_read_behind_a_second_name_or_in_a_field_is_not_refused() {
-    for (name, program) in LOST_READS {
-        let program = format!("{DECLS}{program}");
-        assert_two(&format!("limit_lost_{name}"), &program, 0, 4);
-    }
 }
 
 #[test]

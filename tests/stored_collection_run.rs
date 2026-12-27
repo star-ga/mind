@@ -73,7 +73,7 @@ fn score() -> i64 {
         (
             "other_field_name",
             r#"import store;
-struct Own { u: i32 }
+struct Own { u: i64 }
 fn score() -> i64 {
     let mut v: array<P> = [];
     v.push(Own { u: 7 });

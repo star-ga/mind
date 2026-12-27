@@ -30,6 +30,7 @@ mod layout_class;
 mod names;
 mod other;
 mod printed;
+mod same_layout;
 pub(super) mod type_names;
 mod type_text;
 

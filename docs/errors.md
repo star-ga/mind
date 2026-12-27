@@ -266,14 +266,14 @@ such as a number for a tuple or a list for a text.
 A place of a record type takes only a value of that record: an argument, a field, a
 result, an element, a payload, a `let` with a written type and an assignment. The
 name of the type decides, also in a list, a map, an `Option` and a list of lists.
-A value that is read as another word there is `E2001`: a text, a list or a float,
-and a record that has a field of `A` at another place or not at all. With
-`struct A { a: i64, b: i64 }` and `struct B { b: i64, a: i64 }` a `B` is no `A`, and
-an `array<B>` is no `array<A>`: write `A { a: b.a, b: b.b }`.
+Another layout is `E2001`, whatever the program reads: a field of `A` with another
+kind, width or sign, at another place, or missing. So is a text, a list or a float.
+With `struct A { a: i64, b: i64 }` and `struct B { b: i64, a: i64 }` a `B` is no `A`,
+and an `array<B>` is no `array<A>`: write `A { a: b.a, b: b.b }`.
 
 These values may be read rightly, so release 0.10 builds them with the warning
-`narrowing`, and release 0.11 refuses them: a record with the same fields in the
-same order and another name, an `i64` that may hold the address of an `A` (write
+`narrowing`, and release 0.11 refuses them: a record of another name that has each
+field of `A` at its place with its type, an `i64` that may hold the address of an `A` (write
 `n as A`, and `0 as A` for no record), a tuple, and a list whose whole numbers have
 another width. A number that the source writes is no address: it is `E2026` where
 the function reads the record.

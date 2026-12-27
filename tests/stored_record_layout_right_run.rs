@@ -213,14 +213,6 @@ pub fn col() -> C { return C::G; }"#,
 #[allow(clippy::type_complexity)]
 const BUILT: &[(&str, &str, &[(&str, &str)], i64)] = &[
     (
-        "a_float_of_another_width",
-        r#"struct A { x: f64, n: i64 }
-struct B { x: f32, n: i64 }
-fn score() -> i64 { let a: A = B { x: 1.5, n: 7 }; if a.x == 1.5 { return a.n; } return 9; }"#,
-        &[],
-        7,
-    ),
-    (
         "two_enums_with_equal_variants",
         r#"enum S { Dot, C(i64) }
 enum F { Dot, C(i64) }
@@ -278,16 +270,6 @@ enum B { P, Q }
 fn score() -> i64 { let v: array<A> = [B::Q]; let a: A = v[0]; return match a { A::P => 1, A::Q => 2, }; }"#,
         &[],
         2,
-    ),
-    (
-        "an_enum_with_parts_in_an_i64_field",
-        r#"enum S { Dot, C(i64) }
-struct A { e: i64 }
-struct B { e: S }
-fn show(s: S) -> i64 { return match s { S::Dot => 1, S::C(r) => r }; }
-fn score() -> i64 { let a: A = B { e: S::C(7) }; return show(a.e); }"#,
-        &[],
-        7,
     ),
     (
         "literal_into_a_name_of_a_written_type",
