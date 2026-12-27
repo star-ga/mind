@@ -283,6 +283,11 @@ so the cache entry can be verified offline.
 `mindc lock` regenerates `Mind.lock` from the current manifest without
 building. It exits non-zero if any git dep cannot be fetched.
 
+An entry of a git dependency holds the full commit id in `rev`. When the manifest
+names a tag, a branch or a short revision, the entry also holds that name in
+`requested` (`"tag:v1.2"`, `"branch:main"`, `"rev:abc1234"`). A build refuses the lock
+as stale when the full commit id, or that name, is not the one of the manifest.
+
 ### 4.4 Walk modules in topological order
 
 Within a single package, modules are ordered by import graph. A `use` statement

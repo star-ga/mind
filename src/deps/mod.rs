@@ -20,7 +20,6 @@
 //! - **AP-2** (optional lockfile): `Mind.lock` is *mandatory*. `mindc build`
 //!   fails with a clear message if it is absent or stale.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -32,9 +31,11 @@ use crate::project::{ProjectManifest, path_deps::as_read};
 mod address;
 mod git_cmd;
 mod guard;
+mod staleness;
 mod tree_hash;
 use git_cmd::run_git;
 use guard::{added_file_note, check_keys, copy_dir_all, path_dep_tree, refuse_dash_ref};
+use staleness::{check_lockfile_staleness, requested_name, same_entries};
 pub use tree_hash::compute_tree_sha256;
 
 // ---------------------------------------------------------------------------
@@ -109,6 +110,9 @@ pub struct LockEntry {
     /// Full 40-char commit SHA (git deps only; empty string for path deps).
     #[serde(default)]
     pub rev: String,
+    /// The `tag:`, `branch:` or short `rev:` that `Mind.toml` names (none for a full commit id).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested: Option<String>,
     /// SHA-256 of the canonical directory tree (both path and git deps).
     pub tree_sha256: String,
 }
@@ -257,7 +261,7 @@ pub fn run_lock(
         }
         let existing = load_lockfile(&lock_path)
             .map_err(|e| DepError::Io(format!("cannot read Mind.lock: {e}")))?;
-        if existing.dependencies != new_lock.dependencies {
+        if !same_entries(&existing.dependencies, &new_lock.dependencies) {
             return Err(DepError::LockStale(
                 "Mind.lock is stale (--check). Run 'mindc lock' to update it.".to_string(),
             ));
@@ -450,62 +454,6 @@ fn write_lockfile(path: &Path, lock: &MindLock) -> Result<(), DepError> {
 // Internal helpers — staleness and verification
 // ---------------------------------------------------------------------------
 
-fn check_lockfile_staleness(
-    relevant: &[(String, DepKind)],
-    lock: &MindLock,
-) -> Result<(), DepError> {
-    let lock_names: BTreeSet<&str> = lock.dependencies.iter().map(|e| e.name.as_str()).collect();
-    let manifest_names: BTreeSet<&str> = relevant.iter().map(|(n, _)| n.as_str()).collect();
-
-    let missing: Vec<&str> = manifest_names
-        .iter()
-        .copied()
-        .filter(|n| !lock_names.contains(n))
-        .collect();
-    let extra: Vec<&str> = lock_names
-        .iter()
-        .copied()
-        .filter(|n| !manifest_names.contains(n))
-        .collect();
-
-    if !missing.is_empty() || !extra.is_empty() {
-        let mut msg = "Mind.lock is stale relative to Mind.toml.".to_string();
-        if !missing.is_empty() {
-            msg.push_str(&format!(
-                "\n  Missing from Mind.lock: {}",
-                missing.join(", ")
-            ));
-        }
-        if !extra.is_empty() {
-            msg.push_str(&format!(
-                "\n  Extra in Mind.lock (not in manifest): {}",
-                extra.join(", ")
-            ));
-        }
-        msg.push_str("\nRun 'mindc lock' to update.");
-        return Err(DepError::LockStale(msg));
-    }
-
-    for (name, kind) in relevant {
-        if let Some(entry) = lock.dependencies.iter().find(|e| &e.name == name) {
-            let expected = match kind {
-                DepKind::Path(path) => format!("path:{path}"),
-                DepKind::Git { url, .. } => format!("git+{url}"),
-            };
-            if entry.source != expected {
-                return Err(DepError::LockStale(format!(
-                    "Mind.lock entry for '{}' has source '{}' but Mind.toml names '{}'. \
-                     Run 'mindc lock' to update.",
-                    name,
-                    address::hide(&entry.source, &entry.source),
-                    address::hide(&expected, &expected)
-                )));
-            }
-        }
-    }
-    Ok(())
-}
-
 fn verify_entry(
     project_root: &Path,
     entry: &LockEntry,
@@ -605,6 +553,7 @@ fn resolve_dep_to_lock_entry(
                 name: name.to_string(),
                 source: format!("path:{path_spec}"),
                 rev: String::new(),
+                requested: None,
                 tree_sha256,
             })
         }
@@ -667,6 +616,7 @@ fn resolve_git_dep(
         name: name.to_string(),
         source: format!("git+{url}"),
         rev: full_sha,
+        requested: requested_name(rev, tag, branch),
         tree_sha256,
     };
     let cache_dir = git_cache_dir(&entry).map_err(|e| DepError::Io(format!("cache dir: {e}")))?;
@@ -915,6 +865,7 @@ mod h1_cache_traversal_tests {
             name: "victim".into(),
             source: source.into(),
             rev: rev.into(),
+            requested: None,
             tree_sha256: String::new(),
         }
     }
