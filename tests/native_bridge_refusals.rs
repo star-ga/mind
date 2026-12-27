@@ -223,20 +223,6 @@ const LOOP_BODY_SHADOW_CASES: &[(&str, &str, &str)] = &[
         "`a`",
     ),
     (
-        // native 3, MLIR 5 (`for` loop).
-        "for_body_let",
-        "fn main() -> i64 {\n    let mut x: i64 = 5;\n    for i in 0..2 {\n        \
-         let mut x: i64 = 7;\n        x = 3;\n    }\n    return x;\n}\n",
-        "`x`",
-    ),
-    (
-        // native 10, MLIR 30: the body's `let i` clobbers the induction variable.
-        "let_shadows_for_variable",
-        "fn main() -> i64 {\n    let mut s: i64 = 0;\n    for i in 0..3 {\n        \
-         let i: i64 = 10;\n        s = s + i;\n    }\n    return s;\n}\n",
-        "`i`",
-    ),
-    (
         // native 101, MLIR 47: a nested `for i` re-binds the outer `i`.
         "nested_for_same_variable",
         "fn main() -> i64 {\n    let mut s: i64 = 0;\n    for i in 0..3 {\n        \
@@ -373,20 +359,34 @@ fn a_loop_body_binding_shadowing_an_enclosing_name_is_refused() {
 
 #[test]
 fn the_first_probe_names_the_inner_let_line() {
-    // `for_body_let`: a `for` body is never a proven shape, so this stays a
-    // refusal whatever compiler runs.
+    // A `for` that binds the counter of an outer `for` again is never a proven shape, so
+    // this stays a refusal whatever compiler runs.
     let (name, src, _) = LOOP_BODY_SHADOW_CASES[4];
-    assert_eq!(name, "for_body_let");
+    assert_eq!(name, "nested_for_same_variable");
     let stderr = assert_refused("outer_let_line", src, "native.loop_body_shadow");
     assert!(
         stderr.contains("main.mind:4:"),
-        "inner `let` line:\n{stderr}"
+        "line of the inner loop:\n{stderr}"
     );
 }
 
 /// Shapes the guard must NOT refuse. Each builds natively and exits with the
 /// value the MLIR build of the same source exits with (measured).
 const LOOP_BODY_SHADOW_CONTROLS: &[(&str, &str, i32)] = &[
+    (
+        // The `let` of the body of a range `for` is a name of its own: native 5, MLIR 5.
+        "for_body_let",
+        "fn main() -> i64 {\n    let mut x: i64 = 5;\n    for i in 0..2 {\n        \
+         let mut x: i64 = 7;\n        x = 3;\n    }\n    return x;\n}\n",
+        5,
+    ),
+    (
+        // The same for the counter of the loop: native 30, MLIR 30.
+        "let_shadows_for_variable",
+        "fn main() -> i64 {\n    let mut s: i64 = 0;\n    for i in 0..3 {\n        \
+         let i: i64 = 10;\n        s = s + i;\n    }\n    return s;\n}\n",
+        30,
+    ),
     (
         // A parameter re-declared at the function's top level (one frame with
         // the parameters), then written from a nested `if`: native 40, MLIR 40.
