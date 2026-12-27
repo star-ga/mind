@@ -20,6 +20,8 @@ use crate::opt::ir_canonical::instruction_operands;
 
 #[path = "verify_ids.rs"]
 mod ids;
+#[path = "verify_operands.rs"]
+mod operands;
 #[path = "verify_scope.rs"]
 mod scope;
 use scope::{DefSink, Scope};
@@ -796,7 +798,7 @@ pub enum IrVerifyError {
     /// The module's `next_id` counter does not match the SSA IDs in use.
     #[error("next_id {found} is smaller than required {expected}")]
     NextIdOutOfSync { found: usize, expected: usize },
-    /// Operand validation failed (e.g., a negative axis or stride).
+    /// Operand validation failed (e.g., a stride of 0).
     #[error("invalid operand in instruction {instr_index}: {message}")]
     InvalidOperand { instr_index: usize, message: String },
     /// B1 canonical semantic metadata is malformed, incomplete, or attached
@@ -1021,6 +1023,7 @@ pub fn verify_module(module: &IRModule) -> Result<(), IrVerifyError> {
 
     for (idx, instr) in module.instrs.iter().enumerate() {
         validate_operands(idx, instr, &defined)?;
+        operands::check_literals(idx, instr)?;
 
         if let Some(dst) = instruction_dst(instr) {
             if !defined.insert(dst) {
@@ -1078,14 +1081,6 @@ pub fn verify_module(module: &IRModule) -> Result<(), IrVerifyError> {
         }
     }
 
-    // A module is well-formed if it has either at least one `Instr::Output`
-    // *or* a non-empty `IRModule.exports` set (RFC 0002 deliverable 1 —
-    // an export-only module's contract surface is the export declaration,
-    // not an SSA output).
-    if !saw_output && module.exports.is_empty() {
-        return Err(IrVerifyError::MissingOutput);
-    }
-
     if module.next_id < max_seen {
         return Err(IrVerifyError::NextIdOutOfSync {
             found: module.next_id,
@@ -1115,6 +1110,17 @@ pub fn verify_module(module: &IRModule) -> Result<(), IrVerifyError> {
     #[cfg(feature = "std-surface")]
     check_value_types_scope(&module.instrs, &module.value_types, &[])?;
 
+    operands::check_nested_literals(&module.instrs)?;
+
+    // A module is well-formed if it has either at least one `Instr::Output`
+    // *or* a non-empty `IRModule.exports` set (RFC 0002 deliverable 1 —
+    // an export-only module's contract surface is the export declaration,
+    // not an SSA output). This is the LAST check: `mindc verify` takes a module
+    // with no Output, so this error must mean that every other rule holds.
+    if !saw_output && module.exports.is_empty() {
+        return Err(IrVerifyError::MissingOutput);
+    }
+
     Ok(())
 }
 
@@ -1142,16 +1148,9 @@ fn validate_operands(
             check_defined(*lhs)?;
             check_defined(*rhs)?;
         }
-        Instr::Sum { src, axes, .. } | Instr::Mean { src, axes, .. } => {
-            check_defined(*src)?;
-            if axes.iter().any(|axis| *axis < 0) {
-                return Err(IrVerifyError::InvalidOperand {
-                    instr_index,
-                    message: "axes must be non-negative".to_string(),
-                });
-            }
-        }
-        Instr::Reshape { src, .. }
+        Instr::Sum { src, .. }
+        | Instr::Mean { src, .. }
+        | Instr::Reshape { src, .. }
         | Instr::ExpandDims { src, .. }
         | Instr::Squeeze { src, .. }
         | Instr::Transpose { src, .. }
@@ -1168,65 +1167,21 @@ fn validate_operands(
             check_defined(*a)?;
             check_defined(*b)?;
         }
-        Instr::Conv2d {
-            input,
-            filter,
-            stride_h,
-            stride_w,
-            ..
-        } => {
+        Instr::Conv2d { input, filter, .. } => {
             check_defined(*input)?;
             check_defined(*filter)?;
-            if *stride_h == 0 || *stride_w == 0 {
-                return Err(IrVerifyError::InvalidOperand {
-                    instr_index,
-                    message: "conv2d strides must be positive".to_string(),
-                });
-            }
         }
-        Instr::Conv2dGradInput {
-            dy,
-            filter,
-            stride_h,
-            stride_w,
-            ..
-        } => {
+        Instr::Conv2dGradInput { dy, filter, .. } => {
             check_defined(*dy)?;
             check_defined(*filter)?;
-            if *stride_h == 0 || *stride_w == 0 {
-                return Err(IrVerifyError::InvalidOperand {
-                    instr_index,
-                    message: "conv2d_grad_input strides must be positive".to_string(),
-                });
-            }
         }
-        Instr::Conv2dGradFilter {
-            input,
-            dy,
-            stride_h,
-            stride_w,
-            ..
-        } => {
+        Instr::Conv2dGradFilter { input, dy, .. } => {
             check_defined(*input)?;
             check_defined(*dy)?;
-            if *stride_h == 0 || *stride_w == 0 {
-                return Err(IrVerifyError::InvalidOperand {
-                    instr_index,
-                    message: "conv2d_grad_filter strides must be positive".to_string(),
-                });
-            }
         }
-        Instr::Gather {
-            src, indices, axis, ..
-        } => {
+        Instr::Gather { src, indices, .. } => {
             check_defined(*src)?;
             check_defined(*indices)?;
-            if *axis < 0 {
-                return Err(IrVerifyError::InvalidOperand {
-                    instr_index,
-                    message: "axis must be non-negative".to_string(),
-                });
-            }
         }
         Instr::Output(id) => {
             check_defined(*id)?;

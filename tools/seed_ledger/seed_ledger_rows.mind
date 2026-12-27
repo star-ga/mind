@@ -77,25 +77,66 @@ fn push_assign(v: Vec, buf: i64, len: i64, key: String) -> Vec {
 }
 
 // Seed sources in composition order: std seed modules, main, parts, driver.
+// A source text without one of these four lists gives no source at all: the
+// check is then red. A position of -1 is never used as a start.
 pub fn seed_sources(src: i64) -> Vec {
+    if src == 0 {
+        return vec_new();
+    }
     let buf: i64 = s_addr(src);
     let len: i64 = s_len(src);
     let mut v: Vec = vec_new();
+    let mut lists: i64 = 0;
     let std_key: String = "\nNATIVE_STD_MODULES = (";
     let std_at: i64 = find(buf, len, 0, std_key);
     if std_at >= 0 {
         let std_end: i64 = find(buf, len, std_at, "\n)");
         v = push_tokens(v, buf, std_at + string_len(std_key), std_end, "std/", ".mind");
+        if std_end >= 0 && vec_len(v) > 0 {
+            lists = lists + 1;
+        }
     }
+    let before_main: i64 = vec_len(v);
     v = push_assign(v, buf, len, "\nMAIN = ");
+    if vec_len(v) > before_main {
+        lists = lists + 1;
+    }
+    let before_parts: i64 = vec_len(v);
     let parts_at: i64 = find(buf, len, 0, "\nCOMPILER_COMPONENTS");
     if parts_at >= 0 {
         let open: i64 = find(buf, len, parts_at, "for name in (");
-        let close: i64 = find(buf, len, open, "))");
-        v = push_tokens(v, buf, open, close, "examples/mindc_mind/", "");
+        if open >= 0 {
+            let close: i64 = find(buf, len, open, "))");
+            v = push_tokens(v, buf, open, close, "examples/mindc_mind/", "");
+        }
     }
+    if vec_len(v) > before_parts {
+        lists = lists + 1;
+    }
+    let before_driver: i64 = vec_len(v);
     v = push_assign(v, buf, len, "\nDRIVER = ");
+    if vec_len(v) > before_driver {
+        lists = lists + 1;
+    }
+    if lists != 4 {
+        return vec_new();
+    }
     return v;
+}
+
+// 0 when a complete list gives its four sources and a list whose parts have no
+// "for name in (" gives none.
+pub fn seed_sources_self_check() -> i64 {
+    let whole: String = "\nNATIVE_STD_MODULES = (\"a\"\n)\nMAIN = \"m\"\nCOMPILER_COMPONENTS = f(x for name in (\"p\"))\nDRIVER = \"d\"\n";
+    let cut: String = "\nNATIVE_STD_MODULES = (\"a\"\n)\nMAIN = \"m\"\nCOMPILER_COMPONENTS = f((\"p\"))\nDRIVER = \"d\"\n";
+    let mut wrong: i64 = 0;
+    if vec_len(seed_sources(slice_of(whole))) != 4 {
+        wrong = wrong + 1;
+    }
+    if vec_len(seed_sources(slice_of(cut))) != 0 {
+        wrong = wrong + 1;
+    }
+    return wrong;
 }
 
 // ---- the ledger ---------------------------------------------------------------

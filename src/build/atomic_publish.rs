@@ -49,7 +49,7 @@ pub(crate) fn written_output(folder: &Path, dest: &Path) -> Result<PathBuf> {
 
 /// Write `data` to `dest` through a new exclusive temporary file and a rename.
 /// A requested `mode` (unix permission bits) is the creation mode, so the
-/// umask applies; with none, a replaced file keeps its exact mode. `sync`
+/// umask applies; with none, a replaced plain file keeps its exact mode (a link gives none). `sync`
 /// flushes first (the native artifact skips it).
 pub(crate) fn publish_bytes(dest: &Path, data: &[u8], mode: Option<u32>, sync: bool) -> Result<()> {
     publish_if(dest, data, mode, sync, || Ok(()))
@@ -92,7 +92,10 @@ pub(crate) fn publish_if(
             )
         })?;
     #[cfg(unix)] // a replaced file keeps its exact mode
-    let keep = mode.is_none().then(|| fs::metadata(dest).ok()).flatten();
+    let keep = mode
+        .is_none()
+        .then(|| fs::symlink_metadata(dest).ok())
+        .flatten();
     #[cfg(unix)]
     let keep = keep.filter(fs::Metadata::is_file).map(|md| {
         use std::os::unix::fs::PermissionsExt;
@@ -158,11 +161,14 @@ pub(crate) fn make_dirs(dir: &Path) -> std::io::Result<()> {
 
 /// Make `dir` (below `root`) and return it canonical; every writer uses that
 /// path. The deepest existing folder must resolve inside `root`: a link that
-/// leads outside is refused BEFORE anything is created behind it. Each folder
+/// leads outside is refused BEFORE anything is created behind it. A link below
+/// `root` that stays inside is refused too: it can name a folder that the project
+/// does not track, so a derived path is made of plain names only. Each folder
 /// below `root` must pass `identity::distrust` (unless `MINDC_TRUST_DIR` names
 /// `root`): a folder another uid can write lets it swap a lower one for a link.
 /// `create = false` only checks.
 pub(crate) fn confine_dir(root: &Path, dir: &Path, create: bool) -> Result<PathBuf> {
+    let given = root;
     let root = if root.as_os_str().is_empty() {
         Path::new(".")
     } else {
@@ -175,15 +181,24 @@ pub(crate) fn confine_dir(root: &Path, dir: &Path, create: bool) -> Result<PathB
         let real = path
             .canonicalize()
             .with_context(|| format!("cannot resolve {}", path.display()))?;
-        if real.starts_with(&canonical_root) {
-            return Ok(real);
+        if !real.starts_with(&canonical_root) {
+            return Err(anyhow!(
+                "output folder {} resolves outside the project root {} (to {})",
+                path.display(),
+                canonical_root.display(),
+                real.display()
+            ));
         }
-        Err(anyhow!(
-            "output folder {} resolves outside the project root {} (to {})",
-            path.display(),
-            canonical_root.display(),
-            real.display()
-        ))
+        let mut below = path.ancestors().take_while(|part| *part != given);
+        if let Some(link) = below.find(|part| part.is_symlink()) {
+            return Err(anyhow!(
+                "output folder {} goes through the link {} (to {}): put a plain folder there",
+                path.display(),
+                link.display(),
+                real.display()
+            ));
+        }
+        Ok(real)
     };
     let mut existing = dir;
     while fs::symlink_metadata(existing).is_err() {

@@ -104,7 +104,7 @@ one of these in its place: `absent`, `invalid`, `malformed`, `unsupported`,
 | `--json` | Emit the report as a JSON object (incl. `trace_hash_valid`, `ssa_valid`, `signature`, `provenance_authenticated`, `signatures_without_types`, `scope`) instead of human-readable text. `provenance_authenticated` is the signer trust verdict (§4.8), not the verdict of the run |
 | `--require-strict-fp` | Fail (exit 1) unless the FP-contract mode is `strict` (no FMA-contraction / f32-reassociation). Fail-closed on `relaxed` / `unknown` / unattested, and when the body calls code that this `mindc` can not judge (§4.10) |
 | `--require-deterministic` | Fail (exit 1) unless the artifact is `deterministic`. The mode is RE-DERIVED from the hashed body (not the forgeable MAP field), so this is fail-closed against a tampered `determinism` label. A body that can show a memory address is `nondeterministic` (docs/determinism.md, "Memory addresses"). It fails too when the body calls code that this `mindc` can not judge, except functions of the project that the emitter judged (§4.10) |
-| `--signer-pubkey <hex>` | Trust anchor: pin the expected signer key(s) (repeatable; also `MIND_EVIDENCE_VERIFY_PUBKEYS`). Pinning makes a valid signature REQUIRED — an unsigned / signature-stripped artifact fails closed. A trusted signature authenticates every MAP entry except `signature.*` |
+| `--signer-pubkey <hex>` | Trust anchor: pin the expected signer key(s) (repeatable; also `MIND_EVIDENCE_VERIFY_PUBKEYS`). Pinning makes a valid signature REQUIRED — an unsigned / signature-stripped artifact fails closed. One signer is a pair of keys: the first ML-DSA-87 pin goes with the first SLH-DSA pin, the second with the second, so a signature with the two halves of two signers is refused. For a signer who changes one key, give the kept key in both pairs. A trusted signature authenticates every MAP entry except `signature.*` |
 | `--require-signed` | Fail (exit 1) unless the artifact carries a VALID signature in the supported profile, `pqc-hybrid-ml-dsa-87-slh-dsa-256s` (any signer). A valid signature outside that profile, such as standalone ML-DSA-65, fails with `verify.outside_signed_profile`, and so does a pinned `--signer-pubkey` that meets one. Weaker than `--signer-pubkey`, which also requires the signer be pinned/trusted; use this for an "every artifact must be signed" policy without a specific key allowlist |
 
 **Not shipped** (documented in earlier drafts; superseded or deferred — see *Shipping status*):
@@ -316,7 +316,7 @@ The attested JSON report prints `provenance_authenticated` (a boolean) and
 | Key | Question it answers |
 |---|---|
 | `signature` | Is the embedded signature cryptographically valid? The value names the scheme when it is valid, else the failure kind (`absent`, `invalid`, `malformed`, `unsupported`, `retired (<scheme>)`). It says nothing about who signed. |
-| `provenance_authenticated` | Is the signer trusted? It is `true` only when all of these hold: the signature is valid, the `trace_hash` matches the body, at least one signer key is pinned (`--signer-pubkey` or `MIND_EVIDENCE_VERIFY_PUBKEYS`), and every signer key of the artifact is in the pinned set. For the `pqc-hybrid-ml-dsa-87-slh-dsa-256s` scheme that means both keys, ML-DSA-87 and SLH-DSA. |
+| `provenance_authenticated` | Is the signer trusted? It is `true` only when all of these hold: the signature is valid, the `trace_hash` matches the body, at least one signer key is pinned (`--signer-pubkey` or `MIND_EVIDENCE_VERIFY_PUBKEYS`), and one pinned signer owns both keys of the artifact, ML-DSA-87 and SLH-DSA (the pins of one signer are at the same place in their two lists). |
 
 Rules:
 
@@ -588,7 +588,7 @@ a build step; conflating them obscures the audit trail. The correct model is:
    in the body or the intrinsic table, `partial` otherwise. The value is derived from
    the decoded body on every run, never read from the artifact.
 10. `provenance_authenticated` (§4.8) is `true` only when the signature is valid,
-   the `trace_hash` matches, a pin is set and every signer key is pinned. On each
+   the `trace_hash` matches, and its two keys are the pinned pair of one signer. On each
    row of `tests/verify_json_provenance.rs` a non-zero exit status comes with
    `false`, and the text report and the JSON report give the same verdict.
 

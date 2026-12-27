@@ -23,6 +23,10 @@ fn flags_folder() -> i64 {
 fn flags_create_new() -> i64 {
     524481
 }
+// O_NOFOLLOW: a link at the last part of a path is no file here.
+fn flag_no_link() -> i64 {
+    131072
+}
 
 pub fn err_no_file() -> i64 {
     0 - 2
@@ -44,6 +48,9 @@ pub fn err_long() -> i64 {
 }
 pub fn err_owner() -> i64 {
     0 - 20009
+}
+pub fn err_proc() -> i64 {
+    0 - 20010
 }
 pub fn err_folder() -> i64 {
     0 - 20006
@@ -81,6 +88,15 @@ pub fn stat_path(s: i64, path: i64, follow: i64) -> i64 {
     __mind_sys_newfstatat(at_cwd(), path, s, (1 - follow) * 256)
 }
 
+// The state of the entry `name` in the open folder `folder`. That of a link is its own.
+pub fn stat_in(s: i64, folder: i64, name: i64) -> i64 {
+    __mind_sys_newfstatat(folder, name, s, 256)
+}
+
+pub fn stat_open(s: i64, fd: i64) -> i64 {
+    __mind_sys_fstat(fd, s)
+}
+
 // 1 a file, 2 a folder, 3 a link, 0 another thing, -errno when there is none.
 pub fn path_kind(s: i64, path: i64, follow: i64) -> i64 {
     let r: i64 = stat_path(s, path, follow);
@@ -100,9 +116,8 @@ pub fn path_kind(s: i64, path: i64, follow: i64) -> i64 {
     0
 }
 
-// Add the bytes of the file `path` to the buffer. Returns 0 or -errno.
-pub fn read_file(s: i64, path: i64, b: i64) -> i64 {
-    let fd: i64 = open_file(path);
+// Add the bytes of the open file `fd` to the buffer, and close it. Returns 0 or -errno.
+fn read_and_close(s: i64, fd: i64, b: i64) -> i64 {
     if fd < 0 {
         return fd;
     }
@@ -113,6 +128,16 @@ pub fn read_file(s: i64, path: i64, b: i64) -> i64 {
     let r: i64 = read_stream(fd, b, size);
     __mind_sys_close(fd);
     r
+}
+
+// Add the bytes of the file `path` to the buffer. Returns 0 or -errno.
+pub fn read_file(s: i64, path: i64, b: i64) -> i64 {
+    read_and_close(s, open_file(path), b)
+}
+
+// The same for the file `name` in the open folder `folder`. It follows no link.
+pub fn read_in(s: i64, folder: i64, name: i64, b: i64) -> i64 {
+    read_and_close(s, __mind_sys_openat(folder, name, flags_read() | flag_no_link(), 0), b)
 }
 
 // Do the states `s` and `t` belong to one file?
@@ -210,6 +235,9 @@ fn push_own_error(b: i64, r: i64) -> i64 {
     if r - err_long() == 0 {
         return 1 + buf_push_str(b, "the file has another owner or group, so it is written in place, and that needs a name of at most 245 bytes");
     }
+    if r - err_proc() == 0 {
+        return 1 + buf_push_str(b, "the file has another owner or group, so it is written in place, and that needs `/proc`");
+    }
     if r - err_folder() == 0 {
         return 1 + buf_push_str(b, "the name of the folder is not known");
     }
@@ -234,27 +262,63 @@ pub fn open_folder(path: i64) -> i64 {
     __mind_sys_openat(at_cwd(), path, flags_folder(), 0)
 }
 
-// Make the new file `path` with exactly this mode: the mask of the process does not count.
-// The result is -17 when the name is taken.
-pub fn make_file(path: i64, mode: i64) -> i64 {
+// The folder of the file `path`, whose name begins at the byte `n`, open as a place only (O_PATH):
+// that needs no right to read its names. Each file of a write is named from it, so a folder of the
+// path that changes during the run leads no read, no write and no rename to another place.
+pub fn open_place(b: i64, path: i64, n: i64) -> i64 {
+    buf_set_len(b, 0);
+    buf_push_bytes(b, path, n);
+    buf_push_str(b, ".");
+    __mind_sys_openat(at_cwd(), buf_to_cstr(b), 2686976, 0)
+}
+
+// Make the new file `name` in the open folder `folder` with exactly this mode: the mask of the
+// process does not count. The result is -17 when the name is taken.
+pub fn make_file(folder: i64, name: i64, mode: i64) -> i64 {
     let mask: i64 = __mind_sys_umask(0);
-    let fd: i64 = __mind_sys_openat(at_cwd(), path, flags_create_new(), mode);
+    let fd: i64 = __mind_sys_openat(folder, name, flags_create_new(), mode);
     __mind_sys_umask(mask);
     fd
 }
 
-// Open the file that is there to write, and cut it. `follow` = 0 follows no link at the last
-// part of the path.
-pub fn open_cut(path: i64, follow: i64) -> i64 {
-    __mind_sys_openat(at_cwd(), path, 524801 + (1 - follow) * 131072, 0)
+// Open the file `name` in the open folder `folder` for reads and writes. It follows no link.
+pub fn open_both(folder: i64, name: i64) -> i64 {
+    __mind_sys_openat(folder, name, 524290 | flag_no_link(), 0)
+}
+
+// Open the file that is open at `fd` a second time, to write, and cut it. No call here cuts an
+// open file, so `/proc` gives the same file: no name of the file has a part in it.
+pub fn open_cut(m: i64, fd: i64) -> i64 {
+    let b: i64 = buf_new(m);
+    let s: i64 = stat_new(m);
+    let t: i64 = stat_new(m);
+    buf_push_str(b, "/proc/self/fd/");
+    buf_push_i64(b, fd);
+    let same: i64 = buf_to_cstr(b);
+    if stat_open(s, fd) < 0 || stat_path(t, same, 1) < 0 || is_same_file(s, t) == 0 {
+        return err_proc();
+    }
+    __mind_sys_openat(at_cwd(), same, 524801, 0)
 }
 
 pub fn sync_open(fd: i64) -> i64 {
     __mind_sys_fsync(fd)
 }
 
-pub fn rename_file(from: i64, to: i64) -> i64 {
-    __mind_sys_renameat(at_cwd(), from, at_cwd(), to)
+// Sync the open folder `folder`.
+pub fn sync_place(folder: i64) -> i64 {
+    let here: String = ".";
+    let fd: i64 = __mind_sys_openat(folder, here.addr, flags_folder(), 0);
+    if fd < 0 {
+        return fd;
+    }
+    let r: i64 = __mind_sys_fsync(fd);
+    __mind_sys_close(fd);
+    r
+}
+
+pub fn rename_in(folder: i64, from: i64, to: i64) -> i64 {
+    __mind_sys_renameat(folder, from, folder, to)
 }
 
 pub fn close_file(fd: i64) -> i64 {

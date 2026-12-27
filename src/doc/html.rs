@@ -55,12 +55,29 @@ footer{margin-top:2rem;font-size:.8rem;color:#484f58;border-top:1px solid #21262
        padding-top:.8rem}
 "#;
 
+/// The link target of page `stem` (a relative path): each byte that is not a plain URL
+/// character is percent-encoded, so a file name never ends the attribute or adds a scheme.
+pub fn page_href(stem: &str) -> String {
+    let mut out = String::with_capacity(stem.len() + 5);
+    for b in stem.bytes() {
+        match b {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'/' | b'.' | b'-' | b'_' | b'~' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out.push_str(".html");
+    out
+}
+
 /// Produce a complete HTML page.
 ///
-/// - `title` is used in `<title>` and the breadcrumb.
+/// - `title` is plain text, used in `<title>` and the breadcrumb; it is escaped here.
 /// - `body` is the raw HTML content (already escaped where needed).
 /// - `root_prefix` is the relative path back to the doc root (e.g. `"../../"`).
 pub fn page(title: &str, body: &str, root_prefix: &str) -> String {
+    let title = super::html_escape(title);
     let breadcrumb = if !root_prefix.is_empty() {
         format!(
             "<nav class=\"breadcrumb\"><a href=\"{root_prefix}index.html\">Index</a> / {title}</nav>\n"

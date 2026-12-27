@@ -64,7 +64,7 @@ pub fn fm_message(f: i64) -> i64 {
 fn print_module(f: i64, st: i64, items: i64) -> i64 {
     let p: i64 = __mind_load_i64(f + 16);
     let out: i64 = buf_new(__mind_load_i64(f + 32));
-    pr_open(p, st, items, out, __mind_load_i64(f + 56));
+    pr_open(p, st, out, __mind_load_i64(f + 56));
     let count: i64 = ivec_len(items);
     let mut i: i64 = 0;
     while i < count {

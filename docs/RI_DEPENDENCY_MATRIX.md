@@ -104,7 +104,7 @@ GLOBAL_DEFAULT_NATIVE flips only when ALL hold:
   `trait\nGreet` fall to the generic message; (c) most real corpus failures (23/26 single-file
   examples) hit the generic bucket anyway. The **truly-exact** fix is to have
   `selftest_native_elf_u` return `{error_kind, source_lo, source_hi}` recorded at its fail-close
-  sites and render THAT (tracked separately) — a FORTRESS main.mind slice. Also deferred: the
+  sites and render THAT (tracked separately) — a slice of its own in main.mind. Also deferred: the
   scan is per-byte tail recursion (no TCO in the dialect) so a very large fail-closing program
   can exhaust the stack — bound it. Gate today: `self_host_native_diag_smoke.py` (CI-wired) —
   itself weak (exact-spelling only; audit #8).

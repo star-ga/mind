@@ -224,6 +224,21 @@ def case_bare_vendor_name_outside_the_artifact_still_passes() -> None:
               f"gate exited {r.returncode}; stdout={r.stdout.strip()[:200]!r}")
 
 
+def case_file_path_of_a_component_without_public_source_is_red() -> None:
+    """The name of a component is a public word, a file inside one is not."""
+    name = "mind-" + "runtime"
+    for text, red in ((f"see `{name}/{'src'}/a.rs`", True), (f"the commercial `{name}`", False)):
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            scratch_gate_repo(repo)
+            (repo / "ANATOMY.md").write_text("# Repository Anatomy\n")
+            (repo / "README.md").write_text(f"# Readme\n\n{text}\n")
+            git("add", "ANATOMY.md", "README.md", cwd=repo)
+            r = run_gate(repo)
+            check(f"component text {'with' if red else 'without'} a file path: {'RED' if red else 'PASS'}",
+                  (r.returncode != 0) == red, f"exit {r.returncode}; {r.stdout.strip()[:200]!r}")
+
+
 def case_missing_artifact_fails_closed() -> None:
     """A rule with nothing to scan asserted nothing. An untracked ANATOMY.md
     must be a RED gate, never a quiet pass over an evaporated scope -- the same
@@ -660,6 +675,7 @@ def main() -> int:
         case_anatomy_failed_render_keeps_the_previous_index,
         case_bare_vendor_name_in_generated_index_is_red,
         case_bare_vendor_name_outside_the_artifact_still_passes,
+        case_file_path_of_a_component_without_public_source_is_red,
         case_missing_artifact_fails_closed,
         case_committed_anatomy_names_no_model,
         case_author_identity_guard_rejects_trailing_dot_and_accepts_exact,

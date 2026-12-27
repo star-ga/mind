@@ -29,6 +29,7 @@ _MAGIC = (
     b"\xde\xc0\x17\x0b",
     b"\x64\x86",  # COFF object, x86-64 and ARM64
     b"\x64\xaa",
+    b"\x4c\x01",  # COFF object, 32 bit x86
     b"\x03\x02\x23\x07",  # SPIR-V, both byte orders
     b"\x07\x23\x02\x03",
     b"\x50\xed\x55\xba",  # CUDA
@@ -40,7 +41,14 @@ _MAGIC = (
     b"7z\xbc\xaf\x27\x1c",
     b"\x28\xb5\x2f\xfd",
     b"Rar!\x1a\x07",
+    b"\x04\x22\x4d\x18",  # LZ4 frame
+    b"\xed\xab\xee\xdb",  # RPM
+    b"MSCF",  # cabinet
+    b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",  # OLE2, which an msi is
 )
+# Known by the name only, because the first HEAD bytes hold no mark: a brotli stream has none, that of
+# an iso image is at 32769, that of a dmg is in its last 512 bytes, and an lzma stream begins with
+# settings that a text can have too.
 _BZIP2 = re.compile(rb"BZh[1-9]1AY&SY")
 #: How many first bytes :func:`is_native` needs.
 HEAD = 4096

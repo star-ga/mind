@@ -295,7 +295,7 @@ print(result.unsupported)             # ops routed to AI-assist proof pass
 ```
 
 Includes `build_unsat_prompt()` for AI-assisted resolution of UNSAT
-typecheck failures. 11 unit tests under `tools/pytorch_bridge/tests/`.
+typecheck failures. 16 unit tests under `tools/pytorch_bridge/tests/`.
 
 ## GPU backend profile
 
@@ -377,7 +377,7 @@ lanes pending RFC 0021 step 5 demotion to `mind-model@2`. See
 ## Testing
 
 The MIND compiler includes a comprehensive test suite with 7,513+ tests
-(`#[test]` / `#[tokio::test]` across `src/` and `tests/`) in 1046+ test files
+(`#[test]` / `#[tokio::test]` across `src/` and `tests/`) in 1048+ test files
 covering parsing, type checking, IR generation, MLIR lowering, and execution.
 Both figures are RE-DERIVED from the tree by `scripts/check_claims.py`
 (`[counts]` in `config/capabilities.toml`): the Docs Claims gate fails if the

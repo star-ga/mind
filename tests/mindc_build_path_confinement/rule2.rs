@@ -70,7 +70,7 @@ fn a_foreign_owned_manifest_does_not_govern() {
 }
 
 #[test]
-fn a_foreign_owned_git_bound_does_not_govern() {
+fn a_foreign_owned_git_bounds_no_project_and_does_not_stop_the_build() {
     let td = TempDir::new().unwrap();
     let home = td.path().join("home");
     fs::create_dir_all(&home).unwrap();
@@ -87,8 +87,50 @@ fn a_foreign_owned_git_bound_does_not_govern() {
     }
     let entry = shared.join("vdir/w.mind");
     let out = run_in(&other_home, &home, &["build", entry.to_str().unwrap()], &[]);
-    assert_refused_naming(&out, ".git");
+    assert_standalone(&out, "shared/.git");
     assert_eq!(snapshot(&v), before, "outside file changed");
+}
+
+/// The build ran as a one-file build, and it named the `.git` that bounds no project.
+fn assert_standalone(out: &Output, git: &str) {
+    let err = stderr(out);
+    assert!(err.contains("note: no project boundary"), "{err}");
+    assert!(err.contains(git), "{err}");
+    assert!(!err.contains("error[build]"), "{err}");
+    common::judge_native_build(out);
+}
+
+/// Any account can make an entry in a folder that all can write, so a `.git` there does
+/// not decide whether a one-file build below it runs. A trusted `.git` keeps its bound.
+#[test]
+fn a_git_in_a_folder_others_can_write_does_not_stop_a_one_file_build() {
+    let td = TempDir::new().unwrap();
+    let home = td.path().join("home");
+    let shared = td.path().join("shared");
+    let own = shared.join("own");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(shared.join(".git")).unwrap();
+    fs::create_dir_all(own.join("w")).unwrap();
+    fs::write(own.join("w/x.mind"), MAIN7).unwrap();
+    for dir in [&own, &own.join("w")] {
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    fs::set_permissions(&shared, fs::Permissions::from_mode(0o777)).unwrap();
+    let entry = own.join("w/x.mind");
+    let build = || run_in(&home, &home, &["build", entry.to_str().unwrap()], &[]);
+    assert_standalone(&build(), "shared/.git");
+    // Control: a `.git` in a folder of the user bounds the project, and its manifest governs.
+    fs::create_dir(own.join(".git")).unwrap();
+    fs::set_permissions(own.join(".git"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(own.join("Mind.toml"), manifest("own", "output = \"a/b\"")).unwrap();
+    fs::set_permissions(own.join("Mind.toml"), fs::Permissions::from_mode(0o644)).unwrap();
+    let out = build();
+    assert!(
+        !stderr(&out).contains("no project boundary"),
+        "{}",
+        stderr(&out)
+    );
+    assert_refused_naming(&out, "[build] output");
 }
 
 #[test]

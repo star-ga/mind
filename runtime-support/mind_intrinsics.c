@@ -118,6 +118,22 @@
 #  define MIND_EXPORT_WEAK __attribute__((weak))
 #endif
 
+// MIND_LINK_ONLY, after MIND_EXPORT: only the code of the same program calls the
+// function. It links as before, and a library does not list it. The names that a
+// library does list are in docs/compiler/NATIVE_C_ABI_CONTRACT.md.
+#if defined(_WIN32) || defined(_WIN64)
+#  define MIND_LINK_ONLY
+#else
+#  define MIND_LINK_ONLY __attribute__((visibility("hidden")))
+#endif
+
+// MIND_TLS: one copy of a static for each thread.
+#if defined(_MSC_VER) && !defined(__clang__)
+#  define MIND_TLS __declspec(thread)
+#else
+#  define MIND_TLS _Thread_local
+#endif
+
 // POSIX I/O: Windows has _read / _write in <io.h> and lacks pread/pwrite.
 // Emulate pread/pwrite via _lseeki64+_read/_write — non-atomic, matches
 // the existing single-threaded runtime use.
@@ -197,7 +213,7 @@ static int mind_decimal_i64(char *out, int64_t value) {
     return mind_decimal(out, value < 0 ? ~(uint64_t)value + 1ULL : (uint64_t)value, value < 0);
 }
 
-MIND_EXPORT int64_t __mind_assert_fail(int64_t msg, int64_t span_start, int64_t span_end) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_assert_fail(int64_t msg, int64_t span_start, int64_t span_end) {
     static const char head[] = "mind: assertion failed at source span ";
     char line[sizeof(head) + 48];
     int len = (int)sizeof(head) - 1;
@@ -263,7 +279,7 @@ __attribute__((noreturn)) static void __mind_oob_trap(void)
 // out-of-range index TRAPS, it is never redirected to element 0 or len-1.
 // Declared (i64,i64)->i64 to match the auto-generated extern signature
 // (`func.func private @__mind_oob_check(i64, i64) -> i64`).
-MIND_EXPORT int64_t __mind_oob_check(int64_t idx, int64_t len) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_oob_check(int64_t idx, int64_t len) {
     if ((uint64_t)idx >= (uint64_t)len) {
         __mind_oob_trap();
     }
@@ -283,7 +299,7 @@ MIND_EXPORT int64_t __mind_oob_check(int64_t idx, int64_t len) {
 // run time. No deterministic / byte-identity-critical path may consume this; it
 // exists solely so the evidence layer can stamp real time. The i64 argument is
 // an unused placeholder to match the auto-generated `(i64) -> i64` extern shape.
-MIND_EXPORT int64_t __mind_now_ns(int64_t _unused) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_now_ns(int64_t _unused) {
     (void)_unused;
     struct timespec ts;
 #if defined(_WIN32) || defined(_WIN64)
@@ -321,8 +337,8 @@ __attribute__((constructor)) static void mind_args_capture(int argc, char **argv
 #else
 #  define MIND_ARGS_READY() (fputs("__mind_argc/__mind_argv: this C library gives constructors no argc/argv\n", stderr), abort())
 #endif
-MIND_EXPORT int64_t __mind_argc(void) { MIND_ARGS_READY(); return mind_argc_slot; }
-MIND_EXPORT int64_t __mind_argv(int64_t i) { if (i < 0) __mind_oob_trap(); MIND_ARGS_READY(); if (i > mind_argc_slot) __mind_oob_trap(); return mind_argv_slot[i]; }
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_argc(void) { MIND_ARGS_READY(); return mind_argc_slot; }
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_argv(int64_t i) { if (i < 0) __mind_oob_trap(); MIND_ARGS_READY(); if (i > mind_argc_slot) __mind_oob_trap(); return mind_argv_slot[i]; }
 
 MIND_EXPORT int64_t __mind_load_i64(int64_t addr) {
     int64_t val;
@@ -391,7 +407,7 @@ MIND_EXPORT int64_t __mind_store_i16(int64_t addr, int64_t val) {
 
 // __mind_read(fd, buf_addr, count, offset) — POSIX read/pread.
 // offset == -1 means "use current stream position" (plain read).
-MIND_EXPORT int64_t __mind_read(int64_t fd, int64_t buf_addr, int64_t count, int64_t offset) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_read(int64_t fd, int64_t buf_addr, int64_t count, int64_t offset) {
     if (buf_addr == 0 || count <= 0) return 0;
     void *buf = (void *)(uintptr_t)buf_addr;
     if (offset < 0) {
@@ -402,7 +418,7 @@ MIND_EXPORT int64_t __mind_read(int64_t fd, int64_t buf_addr, int64_t count, int
 
 // __mind_write(fd, buf_addr, count, offset) — POSIX write/pwrite.
 // offset == -1 means "use current stream position" (plain write).
-MIND_EXPORT int64_t __mind_write(int64_t fd, int64_t buf_addr, int64_t count, int64_t offset) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_write(int64_t fd, int64_t buf_addr, int64_t count, int64_t offset) {
     if (buf_addr == 0 || count <= 0) return 0;
     void *buf = (void *)(uintptr_t)buf_addr;
     if (offset < 0) {
@@ -434,129 +450,135 @@ static int64_t mind_raw_syscall(int64_t nr, int64_t a0, int64_t a1,
 }
 #endif
 
-MIND_EXPORT int64_t __mind_sys_openat(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_openat(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     return mind_raw_syscall(257, a0, a1, a2, a3, 0, 0);
 }
-MIND_EXPORT int64_t __mind_sys_close(int64_t a0) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_close(int64_t a0) {
     return mind_raw_syscall(3, a0, 0, 0, 0, 0, 0);
 }
-MIND_EXPORT int64_t __mind_sys_fstat(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_fstat(int64_t a0, int64_t a1) {
     return mind_raw_syscall(5, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_newfstatat(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_newfstatat(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     return mind_raw_syscall(262, a0, a1, a2, a3, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_fsync(int64_t a0) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_fsync(int64_t a0) {
     return mind_raw_syscall(74, a0, 0, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_flock(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_flock(int64_t a0, int64_t a1) {
     return mind_raw_syscall(73, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_fcntl(int64_t a0, int64_t a1, int64_t a2) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_fcntl(int64_t a0, int64_t a1, int64_t a2) {
     return mind_raw_syscall(72, a0, a1, a2, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_lseek(int64_t a0, int64_t a1, int64_t a2) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_lseek(int64_t a0, int64_t a1, int64_t a2) {
     return mind_raw_syscall(8, a0, a1, a2, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_unlinkat(int64_t a0, int64_t a1, int64_t a2) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_unlinkat(int64_t a0, int64_t a1, int64_t a2) {
     return mind_raw_syscall(263, a0, a1, a2, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_renameat(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_renameat(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     return mind_raw_syscall(264, a0, a1, a2, a3, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_umask(int64_t a0) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_umask(int64_t a0) {
     return mind_raw_syscall(95, a0, 0, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_getuid(void) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_getuid(void) {
     return mind_raw_syscall(102, 0, 0, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_fork(void) {
-    return mind_raw_syscall(57, 0, 0, 0, 0, 0, 0);
+// The table of the checked handles is whole and its lock is free in the child.
+static inline void mind_genref_hold(void);
+static inline void mind_genref_let(void);
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_fork(void) {
+    mind_genref_hold();
+    int64_t pid = mind_raw_syscall(57, 0, 0, 0, 0, 0, 0);
+    mind_genref_let();  // in both processes
+    return pid;
 }
 
-MIND_EXPORT int64_t __mind_sys_pipe2(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_pipe2(int64_t a0, int64_t a1) {
     return mind_raw_syscall(293, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_dup2(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_dup2(int64_t a0, int64_t a1) {
     return mind_raw_syscall(33, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_close_range(int64_t a0, int64_t a1, int64_t a2) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_close_range(int64_t a0, int64_t a1, int64_t a2) {
     return mind_raw_syscall(436, a0, a1, a2, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_execveat(int64_t a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_execveat(int64_t a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
     return mind_raw_syscall(322, a0, a1, a2, a3, a4, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_wait4(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_wait4(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     return mind_raw_syscall(61, a0, a1, a2, a3, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_waitid(int64_t a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_waitid(int64_t a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
     return mind_raw_syscall(247, a0, a1, a2, a3, a4, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_kill(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_kill(int64_t a0, int64_t a1) {
     return mind_raw_syscall(62, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_setpgid(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_setpgid(int64_t a0, int64_t a1) {
     return mind_raw_syscall(109, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_getpgid(int64_t a0) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_getpgid(int64_t a0) {
     return mind_raw_syscall(121, a0, 0, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_prctl(int64_t a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_prctl(int64_t a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4) {
     return mind_raw_syscall(157, a0, a1, a2, a3, a4, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_getrlimit(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_getrlimit(int64_t a0, int64_t a1) {
     return mind_raw_syscall(97, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_setrlimit(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_setrlimit(int64_t a0, int64_t a1) {
     return mind_raw_syscall(160, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_rt_sigaction(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_rt_sigaction(int64_t a0, int64_t a1, int64_t a2, int64_t a3) {
     return mind_raw_syscall(13, a0, a1, a2, a3, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_nanosleep(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_nanosleep(int64_t a0, int64_t a1) {
     return mind_raw_syscall(35, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_clock_gettime(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_clock_gettime(int64_t a0, int64_t a1) {
     return mind_raw_syscall(228, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_memfd_create(int64_t a0, int64_t a1) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_memfd_create(int64_t a0, int64_t a1) {
     return mind_raw_syscall(319, a0, a1, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_fchdir(int64_t a0) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_fchdir(int64_t a0) {
     return mind_raw_syscall(81, a0, 0, 0, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_getdents64(int64_t a0, int64_t a1, int64_t a2) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_getdents64(int64_t a0, int64_t a1, int64_t a2) {
     return mind_raw_syscall(217, a0, a1, a2, 0, 0, 0);
 }
 
-MIND_EXPORT int64_t __mind_sys_exit_group(int64_t a0) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_exit_group(int64_t a0) {
     return mind_raw_syscall(231, a0, 0, 0, 0, 0, 0);
 }
 #endif
@@ -591,17 +613,17 @@ static MIND_OUT_OF_LINE int mind_decimal(char *out, uint64_t mag, int negative) 
 }
 
 // The sign and 20 digits go out in one write.
-MIND_EXPORT void printI64(int64_t value) {
+MIND_EXPORT MIND_LINK_ONLY void printI64(int64_t value) {
     char out[24];
     MIND_WRITE(1, out, (size_t)mind_decimal_i64(out, value));
 }
 
-MIND_EXPORT void printU64(uint64_t value) {
+MIND_EXPORT MIND_LINK_ONLY void printU64(uint64_t value) {
     char out[24];
     MIND_WRITE(1, out, (size_t)mind_decimal(out, value, 0));
 }
 
-MIND_EXPORT void printNewline(void) {
+MIND_EXPORT MIND_LINK_ONLY void printNewline(void) {
     char nl = '\n';
     MIND_WRITE(1, &nl, 1);
 }
@@ -645,10 +667,6 @@ MIND_EXPORT_WEAK int64_t vec_set(int64_t v, int64_t i, int64_t value) {
     int64_t base = __mind_load_i64(v);
     return __mind_store_i64(base + i * 8, value);
 }
-
-// Defined with the region frames below: a growth path calls it before it frees
-// a buffer, so a region that tracks that buffer frees the new one instead.
-static void mind_region_retarget(int64_t old_ptr, int64_t new_ptr);
 
 // vec_push — append value, growing the backing store with doubling policy.
 //
@@ -1458,14 +1476,15 @@ MIND_EXPORT int64_t __mind_blas_dot_l1_q16(int64_t a_addr, int64_t b_addr, int64
 //
 // Design choices:
 //   - MIND_REGION_STACK_DEPTH 64: 64 nested `region { }` levels is well
-//     beyond any plausible MIND program; a stack overflow panics via abort().
+//     beyond any plausible MIND program; one more level writes one fixed line
+//     on stderr and aborts.
 //   - Initial frame capacity 8: doubles on overflow (doubling policy).
 //   - All allocations use malloc/realloc/free directly (no __mind_alloc
 //     indirection) so that region-interior ptrs are NOT themselves tracked
 //     as region allocations — the frame storage is outside the region model.
 //
-// Thread safety: not required.  MIND programs are single-threaded until
-// RFC 0011 (async).  The stack is a plain static array.
+// Threads: each thread has its own stack, so a host can call region code from
+// many threads.  A region belongs to the thread that opened it.
 // ---------------------------------------------------------------------------
 
 #define MIND_REGION_STACK_DEPTH 64
@@ -1477,217 +1496,12 @@ typedef struct {
     int64_t  cap;    /* allocated capacity of ptrs[]       */
 } MindRegionFrame;
 
-static MindRegionFrame mind_region_stack[MIND_REGION_STACK_DEPTH];
-static int             mind_region_depth = 0;
+static MIND_TLS MindRegionFrame mind_region_stack[MIND_REGION_STACK_DEPTH];
+static MIND_TLS int             mind_region_depth = 0;
 
 #include "mind_growth.h"
 
-// ---------------------------------------------------------------------------
-// RFC 0010 Phase J-B — GenRef generation-checked references (Tier 3).
-//
-// A GenRef<T> is a 64-bit opaque handle that packs a slot index and a
-// generation counter, giving safe access to long-lived heap allocations
-// that can outlive the scope that created them.
-//
-// Handle encoding (little-endian):
-//   bits [63:32] — slot index  (uint32_t, zero-based into genref_table)
-//   bits [31: 0] — generation  (uint32_t, increments on every gen_free)
-//
-// This packing fits comfortably in the i64 ABI (RFC 0005 Option C) and
-// keeps both fields accessible with a single i64 extraction.
-//
-// Generation table layout:
-//   A growable array of GenRefSlot structs.  Initial capacity 16; doubles
-//   on overflow.  The table itself uses direct malloc/realloc — it is NOT
-//   tracked by __mind_region_track so the frame storage sits outside the
-//   region model.
-//
-// Wrap-around (RFC 0010 §7):
-//   The generation counter is 32 bits.  After 2^32 frees of a single slot
-//   the counter wraps to 0.  On wrap, the runtime aborts deterministically
-//   (abort()) rather than silently passing a stale-gen check.  In practice,
-//   exhausting a 32-bit counter at a single slot would require sustained
-//   allocation+free at >1 GHz for over 4 seconds — unreachable in any real
-//   workload.  Choosing 32 bits (not 64) keeps the packed handle within a
-//   single i64 with no side table, which matches the i64 ABI throughout.
-//
-// Thread safety: none required.  MIND programs are single-threaded until
-// RFC 0011 (async).  The table is a plain static pointer.
-// ---------------------------------------------------------------------------
-
-#define MIND_GENREF_INIT_CAP 16
-
-typedef struct {
-    void    *ptr;        /* live allocation, or NULL when the slot is free */
-    uint32_t generation; /* bumped on every gen_free of this slot          */
-    int      in_use;     /* 1 if the slot holds a live allocation          */
-} GenRefSlot;
-
-static GenRefSlot *genref_table   = NULL;
-static uint32_t    genref_cap     = 0;
-static uint32_t    genref_len     = 0;
-
-// Lazy initialise the table on first use.
-//
-// Generation counters are initialised to 1, not 0.  This ensures that the
-// packed handle for slot 0 at its first allocation is genref_pack(0, 1) = 1,
-// which is non-zero and distinguishable from the null handle (0).
-// The invariant is: a valid live handle is always non-zero.
-static void genref_ensure_init(void) {
-    if (genref_table != NULL) return;
-    genref_table = (GenRefSlot *)malloc(
-        (size_t)MIND_GENREF_INIT_CAP * sizeof(GenRefSlot));
-    if (!genref_table) abort();
-    for (uint32_t i = 0; i < MIND_GENREF_INIT_CAP; ++i) {
-        genref_table[i].ptr        = NULL;
-        genref_table[i].generation = 1; /* start at 1 so pack(slot,gen)!=0 */
-        genref_table[i].in_use     = 0;
-    }
-    genref_cap = MIND_GENREF_INIT_CAP;
-    genref_len = 0;
-}
-
-// Pack (slot, gen) into a single i64 handle.
-// bits [63:32] = slot index, bits [31:0] = generation.
-static inline int64_t genref_pack(uint32_t slot, uint32_t gen) {
-    return (int64_t)(((uint64_t)slot << 32) | (uint64_t)gen);
-}
-
-// Unpack slot index from a handle.
-static inline uint32_t genref_slot(int64_t handle) {
-    return (uint32_t)((uint64_t)(unsigned long long)handle >> 32);
-}
-
-// Unpack generation from a handle.
-static inline uint32_t genref_gen(int64_t handle) {
-    return (uint32_t)((uint64_t)(unsigned long long)handle & 0xFFFFFFFFu);
-}
-
-// __mind_gen_alloc(bytes) — allocate `bytes` bytes on the heap and return a
-// packed (slot, generation) handle.
-//
-// On success: returns a non-zero handle that encodes the slot and its current
-// generation counter.  The slot is reused from the free-list when available;
-// a new slot is appended when the table is full.
-//
-// On allocation failure: aborts deterministically — MIND does not model OOM
-// as a recoverable condition at the GenRef tier (matching region OOM policy).
-//
-// Returns 0 on invalid input (bytes <= 0) — callers should treat handle 0
-// as a null/invalid GenRef.
-MIND_EXPORT int64_t __mind_gen_alloc(int64_t bytes) {
-    if (bytes <= 0) return 0;
-
-    genref_ensure_init();
-
-    void *p = (void *)(uintptr_t)__mind_alloc(bytes); /* zeroed */
-    if (!p) abort(); /* deterministic OOM panic */
-
-    /* Scan for a free slot first (reuse freed slots). */
-    uint32_t slot;
-    int found_free = 0;
-    for (uint32_t i = 0; i < genref_len; ++i) {
-        if (!genref_table[i].in_use) {
-            slot = i;
-            found_free = 1;
-            break;
-        }
-    }
-
-    if (!found_free) {
-        /* No free slot — grow the table or append a new slot. */
-        if (genref_len >= genref_cap) {
-            uint32_t new_cap = genref_cap * 2;
-            GenRefSlot *t = (GenRefSlot *)realloc(
-                genref_table, (size_t)new_cap * sizeof(GenRefSlot));
-            if (!t) abort();
-            /* Initialise new slots with generation = 1 (not 0) so that
-             * genref_pack(slot, 1) is always non-zero for any slot index. */
-            for (uint32_t k = genref_cap; k < new_cap; ++k) {
-                t[k].ptr        = NULL;
-                t[k].generation = 1;
-                t[k].in_use     = 0;
-            }
-            genref_table = t;
-            genref_cap   = new_cap;
-        }
-        slot = genref_len++;
-    }
-
-    /* Populate the slot.  The generation counter is NOT reset on reuse —
-     * it retains the value it had when the slot was last freed, so stale
-     * handles (that hold the old generation) continue to return 0 on deref.
-     */
-    genref_table[slot].ptr    = p;
-    genref_table[slot].in_use = 1;
-
-    return genref_pack(slot, genref_table[slot].generation);
-}
-
-// __mind_gen_deref(handle) — check the handle's generation against the slot's
-// current generation.
-//
-// Returns the live pointer as i64 when the generations match (the allocation
-// is still live), or 0 when they differ (the allocation was freed, or the
-// handle is stale from a slot reuse).
-//
-// Returning 0 (not panicking) matches the Phase J-B design: the caller's
-// match/if guard branches on zero and handles the dangling case safely.
-// The type-checker emits `safety::genref_unchecked_deref` when the return
-// value of gen_deref is used without such a guard.
-MIND_EXPORT int64_t __mind_gen_deref(int64_t handle) {
-    if (handle == 0) return 0;
-
-    uint32_t slot = genref_slot(handle);
-    uint32_t gen  = genref_gen(handle);
-
-    if (genref_table == NULL || slot >= genref_len) return 0;
-    if (genref_table[slot].generation != gen) return 0;
-    if (!genref_table[slot].in_use)           return 0;
-
-    return (int64_t)(uintptr_t)genref_table[slot].ptr;
-}
-
-// __mind_gen_free(handle) — free the allocation at `slot` and increment the
-// generation counter so that any surviving handles with the old generation
-// return 0 from __mind_gen_deref.
-//
-// Calling gen_free on an already-freed handle (generation mismatch) is a
-// no-op — double-free is silently ignored rather than aborting, because the
-// MIND programmer may not be able to prevent a duplicate free in all code
-// paths (the type-checker's genref_unchecked_deref diagnostic is the
-// compile-time signal; the runtime makes the double-free harmless).
-//
-// Generation wrap-around (RFC 0010 §7): after 2^32 frees of a single slot
-// the 32-bit counter wraps to 0.  The runtime aborts on wrap rather than
-// silently creating a window where a 4-billion-calls-stale handle passes the
-// check.  This condition is unreachable in practice.
-MIND_EXPORT int64_t __mind_gen_free(int64_t handle) {
-    if (handle == 0) return 0;
-
-    uint32_t slot = genref_slot(handle);
-    uint32_t gen  = genref_gen(handle);
-
-    if (genref_table == NULL || slot >= genref_len) return 0;
-
-    /* Only free if the handle's generation matches the slot's current gen
-     * AND the slot is in use.  Stale-handle free is a no-op. */
-    if (genref_table[slot].generation != gen) return 0;
-    if (!genref_table[slot].in_use)           return 0;
-
-    free(genref_table[slot].ptr);
-    genref_table[slot].ptr    = NULL;
-    genref_table[slot].in_use = 0;
-
-    /* Increment generation.  Wrap-around guard: abort on overflow rather
-     * than silently cycling back to a previously-valid generation. */
-    if (genref_table[slot].generation == 0xFFFFFFFFu) {
-        abort(); /* generation counter wrap — RFC 0010 §7 */
-    }
-    genref_table[slot].generation++;
-
-    return 0;
-}
+#include "mind_genref.h"
 
 /* ─────────────────────────────────────────────────────────────────────────
  * Deterministic thread-pool dispatcher for the multithreaded Q16.16 GEMM /
@@ -1714,12 +1528,17 @@ MIND_EXPORT int64_t __mind_gen_free(int64_t handle) {
 
 typedef void *(*mind_mt_worker_fn)(void *);
 
+/* The stop of a kernel that got no memory for its scratch panels. */
+MIND_LINK_ONLY
+void __mind_blas_scratch_trap(void) { __mind_alloc_trap(); }
+
 #if defined(_WIN32) || defined(_WIN64)
 /* Windows (MSVC ships no <pthread.h> / <unistd.h>): run every band serially on
  * the calling thread. Byte-identical to the pooled MT path by construction —
  * owner-computes, each band writes a disjoint row range, so the result is
  * independent of thread count. Keeps __mind_blas_mt_dispatch defined so emitted
  * MT kernels link on Windows; the deterministic output is unchanged. */
+MIND_LINK_ONLY
 void __mind_blas_mt_dispatch(mind_mt_worker_fn worker, char *argbuf,
                              long struct_bytes, long n_bands) {
     if (n_bands <= 0) {
@@ -1750,6 +1569,7 @@ static struct {
     long              active;   /* # bands in the current round */
     long              finished; /* # bands completed by the pool this round */
     long              pool_n;   /* # worker threads that really started */
+    pid_t             owner;    /* the process of the threads (atomic) */
     int               stop;     /* dlclose/atexit shutdown flag (guarded by mtx) */
     pthread_t         threads[MIND_MT_POOL_MAX];
 } mind_mt = {
@@ -1804,6 +1624,22 @@ static void mind_mt_after_fork(void) {
     mind_mt.pool_n = 0;
 }
 
+/* The pool is valid only in the process that started its threads. Any other one (the
+ * child of a raw fork call runs no fork handler) starts with an empty pool. The claim
+ * -pid lets one thread of a process make the locks new while the others wait. */
+static void mind_mt_own_pool(void) {
+    pid_t me = getpid(), seen = __atomic_load_n(&mind_mt.owner, __ATOMIC_ACQUIRE);
+    while (seen != me) {
+        if (seen != -me && __atomic_compare_exchange_n(&mind_mt.owner, &seen, -me, 0,
+                                                       __ATOMIC_ACQUIRE, __ATOMIC_ACQUIRE)) {
+            mind_mt_after_fork();
+            __atomic_store_n(&mind_mt.owner, me, __ATOMIC_RELEASE);
+            return;
+        }
+        seen = __atomic_load_n(&mind_mt.owner, __ATOMIC_ACQUIRE);
+    }
+}
+
 /* Grow the pool to `want` threads, or to as many as the machine gives (mtx is
  * held). Each thread is started only while its MIND_MT_BAND_SPACE is held back,
  * so the threads never take the memory that the bands and the caller need. */
@@ -1823,11 +1659,13 @@ static void mind_mt_pool_grow(long want) {
     while (n > 0) munmap(held[--n], MIND_MT_BAND_SPACE);
 }
 
+MIND_LINK_ONLY
 void __mind_blas_mt_dispatch(mind_mt_worker_fn worker, char *argbuf,
                              long struct_bytes, long n_bands) {
     if (n_bands <= 0) {
         return;
     }
+    mind_mt_own_pool();
     pthread_mutex_lock(&mind_mt_dispatch_lock);
     pthread_mutex_lock(&mind_mt.mtx);
     if (!mind_mt.stop && mind_mt.pool_n < n_bands) mind_mt_pool_grow(n_bands);
@@ -1854,6 +1692,8 @@ void __mind_blas_mt_dispatch(mind_mt_worker_fn worker, char *argbuf,
  * call runs every band itself. */
 __attribute__((destructor))
 static void mind_mt_pool_shutdown(void) {
+    /* no pool, or the pool of another process: nothing to join here */
+    if (__atomic_load_n(&mind_mt.owner, __ATOMIC_ACQUIRE) != getpid()) return;
     pthread_mutex_lock(&mind_mt.mtx);
     if (mind_mt.pool_n == 0) {          /* pool never created — nothing to join */
         pthread_mutex_unlock(&mind_mt.mtx);

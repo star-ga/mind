@@ -33,6 +33,7 @@ fn mean_divides_by_the_number_of_averaged_elements() {
         &[
             "tensor.mean(x, axes=[0])",
             "tensor.mean(x, axes=[1])",
+            "tensor.mean(x, axes=[-1])",
             "tensor.mean(x, axes=[0,1])",
             "tensor.mean(x, axes=[1], keepdims=true)",
             "tensor.mean(x)",
@@ -49,6 +50,7 @@ fn sum_gives_each_source_element_its_gradient() {
             "tensor.sum(x)",
             "tensor.sum(x, axes=[0])",
             "tensor.sum(x, axes=[1])",
+            "tensor.sum(x, axes=[-2])",
             "tensor.sum(x, axes=[0,1])",
             "tensor.sum(x, axes=[1], keepdims=true)",
             "tensor.sum(tensor.sum(x, axes=[1]) * tensor.sum(x, axes=[1]))",

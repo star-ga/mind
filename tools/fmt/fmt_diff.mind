@@ -7,6 +7,8 @@
 // The edit script comes from the table of longest common subsequences, read from the end: equal
 // lines stay, and an inserted line goes before a deleted one when both are as good. The table
 // has one bit for each cell and is made 32 cells at one time. The equal lines at the end need no cells: the way back takes them first.
+// A table has at most `most_cells`. For more, the equal lines at the start need no cells either, and when
+// that is not enough, all other lines are one change. src/fmt/diff.rs has the same rule.
 
 import front_buf;
 import front_mem;
@@ -32,15 +34,20 @@ fn line_names(m: i64, t: i64, a: i64, len: i64) -> i64 {
     l
 }
 
-// For each line name the places of that name in `new`: `first[name]` and `after[place]`, both
+// 2^28 pairs of an old and a new line: a table of 32 MiB.
+fn most_cells() -> i64 {
+    268435456
+}
+
+// For each line name the places of that name in the `m` lines of `new` behind line `from`: `first[name]` and `after[place]`, both
 // one more than the place, 0 = none.
-fn places(mem: i64, new: i64, m: i64, names: i64) -> i64 {
+fn places(mem: i64, new: i64, from: i64, m: i64, names: i64) -> i64 {
     let p: i64 = mem_alloc(mem, 16);
     let first: i64 = mem_zeroed(mem, (names + 1) * 8);
     let after: i64 = mem_zeroed(mem, (m + 1) * 8);
     let mut j: i64 = 0;
     while j < m {
-        let at: i64 = first + grow_get(new, j) * 8;
+        let at: i64 = first + grow_get(new, from + j) * 8;
         __mind_store_i64(after + j * 8, __mind_load_i64(at));
         __mind_store_i64(at, j + 1);
         j = j + 1;
@@ -66,7 +73,7 @@ fn flip_places(p: i64, mask: i64, name: i64) -> i64 {
 // where the common part grows by that new line. So where the two lines differ, 1 says that an
 // insert is as good as a delete, or better. The row `v` gives the next one with the matches `x`:
 // `(v + (v & x)) | (v - (v & x))`, with the carry from word to word.
-fn insert_cells(mem: i64, old: i64, n: i64, p: i64, m: i64) -> i64 {
+fn insert_cells(mem: i64, old: i64, from: i64, n: i64, p: i64, m: i64) -> i64 {
     let words: i64 = (m + 31) >> 5;
     let bits: i64 = mem_alloc(mem, n * words * 4 + 8);
     let mask: i64 = mem_zeroed(mem, words * 8 + 8);
@@ -79,8 +86,17 @@ fn insert_cells(mem: i64, old: i64, n: i64, p: i64, m: i64) -> i64 {
     }
     let mut i: i64 = 0;
     let mut out: i64 = bits;
+    let mut last: i64 = 0;
     while i < n {
-        flip_places(p, mask, grow_get(old, i));
+        // The mask of the line before stays when this line is equal to it.
+        let name: i64 = grow_get(old, from + i);
+        if name - last != 0 {
+            if last != 0 {
+                flip_places(p, mask, last)
+            }
+            flip_places(p, mask, name);
+            last = name;
+        }
         let mut carry: i64 = 0;
         w = 0;
         while w < words {
@@ -94,10 +110,18 @@ fn insert_cells(mem: i64, old: i64, n: i64, p: i64, m: i64) -> i64 {
             out = out + 4;
             w = w + 1;
         }
-        flip_places(p, mask, grow_get(old, i));
         i = i + 1;
     }
     bits
+}
+
+fn push_edits(e: i64, edit: i64, count: i64) -> i64 {
+    let mut k: i64 = 0;
+    while k < count {
+        grow_push(e, edit);
+        k = k + 1;
+    }
+    0
 }
 
 // The edits from the last to the first: 0 keep, 1 delete, 2 insert.
@@ -110,20 +134,33 @@ fn edits_back(mem: i64, old: i64, new: i64, names: i64) -> i64 {
         i = i - 1;
         j = j - 1;
     }
-    let m: i64 = j;
+    let mut same: i64 = 0;
+    if i * j > most_cells() {
+        while same < i && same < j && grow_get(old, same) - grow_get(new, same) == 0 {
+            same = same + 1;
+        }
+    }
+    if (i - same) * (j - same) > most_cells() {
+        push_edits(e, 2, j - same);
+        push_edits(e, 1, i - same);
+        i = same;
+        j = same;
+    }
+    let m: i64 = j - same;
     let words: i64 = (m + 31) >> 5;
-    let bits: i64 = insert_cells(mem, old, i, places(mem, new, m, names), m);
-    while i > 0 || j > 0 {
+    let bits: i64 = insert_cells(mem, old, same, i - same, places(mem, new, same, m, names), m);
+    while i > same || j > same {
         let mut edit: i64 = 1;
-        if i == 0 {
+        if i == same {
             edit = 2;
         }
-        if i > 0 && j > 0 {
+        if i > same && j > same {
             if grow_get(old, i - 1) - grow_get(new, j - 1) == 0 {
                 edit = 0;
             } else {
-                let word: i64 = __mind_load_i32(bits + ((i - 1) * words + ((j - 1) >> 5)) * 4);
-                edit = 1 + ((word >> ((j - 1) & 31)) & 1);
+                let k: i64 = j - same - 1;
+                let word: i64 = __mind_load_i32(bits + ((i - same - 1) * words + (k >> 5)) * 4);
+                edit = 1 + ((word >> (k & 31)) & 1);
             }
         }
         grow_push(e, edit);
@@ -134,6 +171,7 @@ fn edits_back(mem: i64, old: i64, new: i64, names: i64) -> i64 {
             j = j - 1;
         }
     }
+    push_edits(e, 0, same);
     e
 }
 

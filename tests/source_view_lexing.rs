@@ -100,7 +100,28 @@ fn bidi_control_outside_string_is_refused() {
             libmind::parser::parse(&in_comment).expect_err("bidi in a comment must be refused");
         assert!(format!("{err:?}").contains("bidirectional"), "{err:?}");
         assert!(format_source(&in_comment, &MindcraftFormatConfig::default()).is_err());
+        let in_code = format!("fn main() -> i64 {{\n    return {bidi}0\n}}\n");
+        assert!(libmind::parser::parse(&in_code).is_err());
     }
+}
+
+/// A carriage return with no line feed behind it can show a new line that the program has not:
+/// refused in a comment and in a string. CR LF, the escape and a blank of code stay.
+#[test]
+fn a_lone_carriage_return_in_a_comment_or_a_string_is_refused() {
+    for src in [
+        "fn main() -> i64 {\n    // note\r    text\n    return 1\n}\n",
+        "fn main() -> i64 {\n    let s = \"a\rb\"\n    return 1\n}\n",
+    ] {
+        let err = libmind::parser::parse(src).expect_err("a lone carriage return is refused");
+        assert_eq!(src.as_bytes()[err[0].offset], b'\r');
+        assert!(err[0].message.contains("carriage return"), "{err:?}");
+        assert!(format_source(src, &MindcraftFormatConfig::default()).is_err());
+    }
+    let good = "fn main() -> i64 {\r\n    // note\r\n    let s = \"a\\rb\"\r    return 1\r\n}\r\n";
+    let body = main_body(good);
+    assert_eq!(let_str(&body, "s").as_deref(), Some("a\rb"));
+    assert_eq!(first_return_int(&body), Some(1));
 }
 
 /// Control: a bidi character inside a string literal is data and still parses.

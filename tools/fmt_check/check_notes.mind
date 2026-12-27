@@ -95,7 +95,7 @@ fn set_is(t: i64, before: String, k: i64, after: String, want: String) -> i64 {
 fn set_cases(t: i64) -> i64 {
     set_is(t, "", 1, "", "1");
     set_is(t, "", 1, "\n", "1");
-    set_is(t, "", 1, "\rx\n", "1");
+    set_is(t, "", 1, "\rx\n", "0");
     set_is(t, "", 1, " \n", "0");
     set_is(t, "", 1, "x", "0");
     set_is(t, "//\n", 1, "\n", "0");

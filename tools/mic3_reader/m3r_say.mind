@@ -9,6 +9,7 @@
 import m3r_mem;
 import m3r_wire;
 import m3r_shape;
+import m3r_text;
 
 pub fn m3r_t(fd: i64, s: String) -> i64 {
     return m3r_bytes(fd, s.addr, s.len);
@@ -115,8 +116,15 @@ fn m3r_n(fd: i64, before: String, v: i64, after: String) -> i64 {
     return m3r_t(fd, after);
 }
 
+// A string of the artifact, with each control character as an escape.
+fn m3r_string(fd: i64, p: i64, n: i64) -> i64 {
+    let s: i64 = m3r_shown(p, n);
+    m3r_bytes(fd, s + 8, m3r_g(s, 0));
+    return __mind_free(s);
+}
+
 fn m3r_rank(c: i64, fd: i64, rank: i64) -> i64 {
-    return m3r_bytes(fd, m3r_rank_addr(c, rank), m3r_rank_len(c, rank));
+    return m3r_string(fd, m3r_rank_addr(c, rank), m3r_rank_len(c, rank));
 }
 
 fn m3r_say_magic(c: i64, fd: i64) -> i64 {
@@ -272,7 +280,7 @@ pub fn m3r_say_tail(c: i64, fd: i64) -> i64 {
     }
     let key: i64 = m3r_g(m3r_g(c, 37), 0);
     m3r_t(fd, "MAP key `");
-    m3r_bytes(fd, key, m3r_g(m3r_g(c, 37), 1));
+    m3r_string(fd, key, m3r_g(m3r_g(c, 37), 1));
     if code == 36 {
         return m3r_t(fd, "` appears more than once");
     }

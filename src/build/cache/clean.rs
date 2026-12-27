@@ -49,8 +49,8 @@ pub fn clean_cache(
 }
 
 /// Wipe ALL `.cache/` subdirectories under `target/` for every target+optimize
-/// combination that exists on disk. A link at any level is skipped; a
-/// `target/` that resolves outside the project is refused.
+/// combination that exists on disk. A link below `target/` is skipped; a
+/// `target/` that is a link is refused.
 pub fn clean_all_caches(project_root: &Path) -> Result<()> {
     let _lock = crate::project::build_lock::ProjectBuildLock::acquire(project_root)
         .context("lock project before cache cleanup")?;
@@ -58,7 +58,7 @@ pub fn clean_all_caches(project_root: &Path) -> Result<()> {
     if fs::symlink_metadata(&target_link).is_err() {
         return Ok(());
     }
-    // An inside link (`target -> build/target`) is allowed, as for a build.
+    // A `target` that is a link is refused, as for a build.
     let target_dir = confine_dir(project_root, &target_link, false)?;
     for target_entry in fs::read_dir(&target_dir)?.flatten() {
         let target_path = target_entry.path();

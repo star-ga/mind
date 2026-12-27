@@ -28,3 +28,14 @@ Status: BACKLOG. Local CLI note follows.
 A link https://star.ga@evil.outside-host.dev/x names a user, not the host.
 A form https://user:secret@mallory.outside-host.dev:8080/y has a password part.
 A form https://evil.outside-host.dev\@star.ga/z ends the authority at the backslash.
+A percent form https://star.ga%2eoutside-host.dev/p is judged whole.
+A wide full stop https://star.ga。outside-host.dev/p is judged whole.
+An underscore start https://_x.outside-host.dev/p is a host.
+A bracket form https://[2001:db8::1]/p is a host.
+A link [text](//outside-host.dev/p) with no scheme.
+One slash https:/outside-host.dev/p is still a link.
+Backslashes https:\\outside-host.dev\p are slashes to a browser.
+A bare www.outside-host.dev/paper address.
+Another scheme ftp://outside-host.dev/p is a link.
+A long host https://star.ga—outside-host.dev/p keeps a dash inside.
+Beside https://outside-host.dev/p stands zz-fixture-private-repo here.

@@ -172,7 +172,10 @@ def stage_candidate(
     ok, detail = oracles.compile_so(src, out_so)
     if not ok:
         return None
-    digest = oracles.canonical_output_hash(out_so, oracles.CANON_ENTRY)
+    try:
+        digest = oracles.canonical_output_hash(out_so, oracles.CANON_ENTRY)
+    except oracles.RunFailure:
+        return None
     if digest is None:
         return None
     stage_dir.mkdir(parents=True, exist_ok=True)
@@ -209,7 +212,15 @@ def run(
     sp.write_text(code)
     verdicts = apply_oracles(sp, work)
     print(f"  step 0 (seed): " + ", ".join(f"{v.name}={'ok' if v.ok else 'FAIL'}" for v in verdicts))
-    if stage_dir is not None and first_violation(verdicts, "preserve") is None:
+    if not verdicts[0].ok:
+        print(f"  !! the seed does not compile, nothing was fuzzed: {verdicts[0].detail[:200]}")
+        return 4
+    viol = first_violation(verdicts, "preserve")
+    if viol is not None:
+        path = save_violation(0, seed_name, code, viol, work, "preserve")
+        print(f"  !! VIOLATION on the seed ({viol.name}): {viol.detail}\n  !! saved -> {path}")
+        return 3
+    if stage_dir is not None:
         cid = stage_candidate(stage_dir, seed_name, 0, code, work)
         if cid:
             print(f"  step 0 staged as candidate '{cid}'")
@@ -309,7 +320,7 @@ def inject_fault() -> int:
         print("  Fault B: could not emit evidence to tamper (skipped)")
 
     print(f"\n[mindfuzz] sanity: {caught}/2 injected faults caught.")
-    return 0 if caught >= 1 else 1
+    return 0 if caught == 2 else 1
 
 
 def main() -> int:

@@ -90,13 +90,12 @@ impl<'a> Printer<'a> {
         let Some(field) = rest.trim_start().strip_prefix('.') else {
             return false;
         };
-        let is_enum = |item: &Node| matches!(item, Node::EnumDef { name: n, .. } if n == name);
         let counts = match literal {
             Literal::Int(_) if matches!(name, "true" | "false") => true,
             Literal::Int(_) => field.starts_with(|c: char| c.is_ascii_digit()),
             Literal::Ident(_) => {
                 let is_path = name == "tensor" || name.contains([':', '.']);
-                is_path || self.has_import || self.module.items.iter().any(is_enum)
+                is_path || self.has_import || self.enums.contains(name)
             }
             _ => false,
         };

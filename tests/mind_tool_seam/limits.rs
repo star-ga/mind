@@ -4,7 +4,8 @@
 
 //! The time limit and the size limit hold for each tool.
 
-use super::support::{alone, script};
+use super::support::{alone, row, script};
+use libmind::build::native_bridge::tool::Tool;
 use std::process::Command;
 use std::time::Instant;
 
@@ -35,6 +36,35 @@ fn a_tool_that_hangs_crashes_or_prints_too_much_is_an_error() {
     );
     let zeros = "cat >/dev/null; exec /usr/bin/head -c 4097 /dev/zero";
     fails(zeros, &["more than 4096 bytes"]);
+}
+
+/// The numbers of docs/mind-tools.md, as the tool itself sees them: `ulimit` counts KiB.
+#[test]
+fn a_tool_has_the_documented_limits() {
+    let _alone = alone();
+    let docs = include_str!("../../docs/mind-tools.md");
+    assert!(docs.contains("an address space of 1,280 MiB (`RLIMIT_AS`)"));
+    assert!(docs.contains("600 s of processor time and 4 GiB of address space"));
+    let shown = script("cat >/dev/null; ulimit -v >&2; exit 3", 20, 4096).expect_err("status 3");
+    assert!(shown.trim_end().ends_with(" 1310720"), "{shown}");
+    // The shell itself is the image: a script has no file to read when the image is in memory.
+    let shell = std::fs::read("/bin/sh").expect("read the shell");
+    let manifest = row("sh", &shell);
+    let command = |text: &str| {
+        let tool = Tool {
+            file: "sh",
+            image: &shell,
+            manifest: &manifest,
+            seconds: 20,
+            answer_bytes: 1,
+        };
+        tool.command(&["-c".into(), text.into()], &[])
+    };
+    let is =
+        |what: &str, number: u32| command(&format!("[ $(ulimit {what}) = {number} ]; exit $?"));
+    assert_eq!(is("-v", 4 << 20), Ok(0));
+    assert_eq!(is("-t", 600), Ok(0));
+    assert_eq!(is("-t", 601), Ok(1), "the control");
 }
 
 #[test]

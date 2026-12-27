@@ -2,34 +2,37 @@
 
 Each oracle compiles / inspects a mutated MIND program and returns whether it
 holds. A FAILING oracle is a candidate compiler bug (a "violation" in the method).
+MIND's cross-substrate byte-identity gives an exact differential oracle; the
+determinism and reference oracles are its single-host proxies.
 
-The whole point of MIND-Fuzz vs the method's original C/Rust/Swift target: MIND's
-cross-substrate BYTE-IDENTITY gives a differential oracle no other compiler has
--- exact, free, no float flakiness. The local proxies for that wedge are the
-determinism + reference oracles below; the real avx2==neon check needs neon
-hardware / CI and is left as an explicit hook (cross_substrate_hook).
-
-Oracles implemented here (all LOCAL, single-host):
-  1. determinism      compile the SAME program twice -> mic@3 + MLIR + .so hashes
-                      must match. A mismatch = non-determinism bug (wedge proxy).
-  2. reference        for the Q16.16 dot/gemv kernels, call the compiled symbol
-                      via ctypes and compare to a scalar integer reference.
-  3. verify           run `mindc verify` on the emitted mic@3 evidence artifact
-                      (RFC 0017/0021 SSA + trace_hash). Non-zero / invalid = IR bug.
-  4. mic3_roundtrip   emit mic@3, re-emit, require a byte fixed point (codec bug).
+Oracles (all LOCAL, single-host):
+  1. determinism      compile the SAME program twice -> mic@3, .so and MLIR
+                      hashes must match.
+  2. reference        compare the compiled entry with the seed's integer mirror,
+                      or a Q16.16 dot kernel with a scalar integer reference.
+  3. verify           `mindc verify` on the emitted evidence artifact.
+  4. mic3_roundtrip   emit mic@3, re-emit, require a byte fixed point.
   5. compile          a program that SHOULD compile but errors / crashes mindc.
+  6. execute          a compiled entry that does not end, or stops its process.
 
-cross_substrate_hook is the seam for oracle (0): the real wedge check that the
-avx2 artifact hash equals the neon artifact hash. It is STUBBED here (returns a
-"deferred" verdict) because it needs a second substrate; CI / the cluster wires
-the real comparison in.
+The fuzzed program is untrusted input twice over: its compiled code runs only in
+a child process with a time limit, and the mirror written in its source is read
+as a syntax tree, never executed.
+
+cross_substrate_hook is the seam for oracle (0), avx2 == neon: it stages the
+host hash and the CI matrix asserts the equality.
 """
 
 from __future__ import annotations
 
+import ast
 import ctypes
 import hashlib
+import json
+import os
+import resource
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,9 +56,7 @@ def _run(args: list[str], timeout_s: int = 120) -> subprocess.CompletedProcess:
     )
 
 
-# --------------------------------------------------------------------------- #
-# 5. compile-success
-# --------------------------------------------------------------------------- #
+# ---- 5. compile-success
 def compile_so(src: Path, out_so: Path) -> tuple[bool, str]:
     """Compile to a shared lib. Returns (ok, stderr_tail). Crash (rc<0) is a bug."""
     try:
@@ -67,30 +68,27 @@ def compile_so(src: Path, out_so: Path) -> tuple[bool, str]:
     return p.returncode == 0, p.stderr[-400:]
 
 
-# --------------------------------------------------------------------------- #
-# 1. determinism (local proxy for cross-substrate byte-identity)
-# --------------------------------------------------------------------------- #
+def _emit_twice(src: Path, a: Path, b: Path, flag: str) -> tuple[str, str] | str:
+    """The hashes of two emissions of `src`, or why one of them failed."""
+    for dst in (a, b):
+        dst.unlink(missing_ok=True)
+        try:
+            p = _run([str(src), flag, str(dst)])
+        except subprocess.TimeoutExpired:
+            return "TIMEOUT"
+        if p.returncode != 0 or not dst.exists():
+            return f"emit failed rc={p.returncode}"
+    return _sha(a), _sha(b)
+
+
+# ---- 1. determinism (local proxy for cross-substrate byte-identity)
 def oracle_determinism(src: Path, work: Path) -> OracleVerdict:
     """Compile the SAME program twice; mic@3, MLIR and .so hashes must match."""
-    hashes: dict[str, tuple[str, str]] = {}
-    for tag, args, produces in (
-        ("mic3", ["--emit-mic3", "{out}"], True),
-        ("so", ["--emit-shared", "{out}"], True),
-    ):
-        a = work / f"det_a.{tag}"
-        b = work / f"det_b.{tag}"
-        for dst in (a, b):
-            real = [arg.format(out=str(dst)) for arg in args]
-            try:
-                p = _run([str(src), *real])
-            except subprocess.TimeoutExpired:
-                return OracleVerdict("determinism", False, f"{tag}: TIMEOUT")
-            if p.returncode != 0 or not dst.exists():
-                return OracleVerdict(
-                    "determinism", False, f"{tag}: emit failed rc={p.returncode}"
-                )
-        ha, hb = _sha(a), _sha(b)
-        hashes[tag] = (ha, hb)
+    for tag, flag in (("mic3", "--emit-mic3"), ("so", "--emit-shared")):
+        got = _emit_twice(src, work / f"det_a.{tag}", work / f"det_b.{tag}", flag)
+        if isinstance(got, str):
+            return OracleVerdict("determinism", False, f"{tag}: {got}")
+        ha, hb = got
         if ha != hb:
             return OracleVerdict(
                 "determinism",
@@ -109,9 +107,7 @@ def oracle_determinism(src: Path, work: Path) -> OracleVerdict:
         if p.returncode != 0:
             # --emit-mlir may require a feature; treat absence as non-applicable,
             # not a violation.
-            return OracleVerdict(
-                "determinism", True, f"mic3+so deterministic (mlir emit skipped)"
-            )
+            return OracleVerdict("determinism", True, "mic3+so deterministic (mlir emit skipped)")
         mlir_hashes.append(hashlib.sha256(p.stdout.encode()).hexdigest())
     if mlir_hashes[0] != mlir_hashes[1]:
         return OracleVerdict(
@@ -120,33 +116,17 @@ def oracle_determinism(src: Path, work: Path) -> OracleVerdict:
             f"NON-DETERMINISM in MLIR: {mlir_hashes[0][:16]} != {mlir_hashes[1][:16]}",
         )
 
-    return OracleVerdict(
-        "determinism", True, f"mic3/so/mlir all byte-identical across two compiles"
-    )
+    return OracleVerdict("determinism", True, "mic3/so/mlir all byte-identical across two compiles")
 
 
-# --------------------------------------------------------------------------- #
-# 4. mic@3 round-trip fixed point
-# --------------------------------------------------------------------------- #
+# ---- 4. mic@3 round-trip fixed point
 def oracle_mic3_roundtrip(src: Path, work: Path) -> OracleVerdict:
-    """Emit mic@3 twice from source; require a byte fixed point.
-
-    A full parse->re-emit CLI path is not exposed, so the available fixed-point
-    check is emit-stability of the canonical artifact (compact::v3::emit_mic3).
-    A divergence here is a codec / serialization bug.
-    """
-    a = work / "rt_a.mic3"
-    b = work / "rt_b.mic3"
-    for dst in (a, b):
-        try:
-            p = _run([str(src), "--emit-mic3", str(dst)])
-        except subprocess.TimeoutExpired:
-            return OracleVerdict("mic3_roundtrip", False, "TIMEOUT")
-        if p.returncode != 0 or not dst.exists():
-            return OracleVerdict(
-                "mic3_roundtrip", False, f"emit failed rc={p.returncode}"
-            )
-    ha, hb = _sha(a), _sha(b)
+    """Emit mic@3 twice from source; require a byte fixed point. No parse and
+    re-emit CLI path exists, so this is emit-stability of the artifact."""
+    got = _emit_twice(src, work / "rt_a.mic3", work / "rt_b.mic3", "--emit-mic3")
+    if isinstance(got, str):
+        return OracleVerdict("mic3_roundtrip", False, got)
+    ha, hb = got
     if ha != hb:
         return OracleVerdict(
             "mic3_roundtrip", False, f"mic@3 not a fixed point: {ha[:16]} != {hb[:16]}"
@@ -154,9 +134,7 @@ def oracle_mic3_roundtrip(src: Path, work: Path) -> OracleVerdict:
     return OracleVerdict("mic3_roundtrip", True, f"mic@3 fixed point ({ha[:16]})")
 
 
-# --------------------------------------------------------------------------- #
-# 3. mindc verify (RFC 0017/0021 SSA + trace_hash)
-# --------------------------------------------------------------------------- #
+# ---- 3. mindc verify (RFC 0017/0021 SSA + trace_hash)
 def oracle_verify(src: Path, work: Path) -> OracleVerdict:
     """Emit an evidence artifact and run `mindc verify` on it."""
     ev = work / "ev.mic3"
@@ -181,9 +159,7 @@ def oracle_verify(src: Path, work: Path) -> OracleVerdict:
     return OracleVerdict("verify", True, "evidence chain intact (trace_hash valid)")
 
 
-# --------------------------------------------------------------------------- #
-# 2. reference oracle (Q16.16 dot kernels via ctypes)
-# --------------------------------------------------------------------------- #
+# ---- 2. reference oracle (Q16.16 dot kernels via ctypes)
 class _Lcg:
     """Byte-for-byte the LCG in tests/cross_substrate_identity.rs."""
 
@@ -232,67 +208,141 @@ _REF_KERNELS = {
 
 
 def _wrap_i64(v: int) -> int:
-    """Two's-complement wrap an arbitrary Python int into the signed i64 range,
-    matching MIND's wrapping integer semantics so the scalar mirror agrees with
-    the compiled kernel on overflow / truncation."""
+    """Wrap into the signed i64 range, as MIND integer arithmetic does."""
     v &= 0xFFFFFFFFFFFFFFFF
     return v - 2**64 if v >= 2**63 else v
 
 
-def _read_pure_oracle(src: Path) -> str | None:
-    """A seed may declare a Python scalar mirror of its `f(i64)->i64` body with a
-    line `// MINDFUZZ-ORACLE-PURE: <python expr over a>`. The expr is evaluated
-    over the canonical signed-i32 arg window and compared to the compiled `f`,
-    making the reference oracle LIVE on scalar seeds (not only BLAS kernels).
+# Compiled code and seed mirrors are evaluated in a child, never in this process.
+CALL_LIMIT_S = 30  # wall time for one child: all calls into one symbol
+_CHILD = "--evaluate"
+_ABSENT = 3
 
-    This is only meaningful while the program still computes the seed's function
-    — i.e. under [preserve] mutations. For [semantics] mutations the loop's
-    first_violation() already skips the reference oracle, so a changed value is
-    not flagged. The directive survives mutation because the template/LLM keep
-    the comment; if it is ever dropped, the oracle simply skips (returns ok)."""
+
+class RunFailure(Exception):
+    """A compiled entry or a mirror did not end, or it stopped its process."""
+
+
+def _in_child(what: str, label: str, work: Path, count: int, *request) -> list[int] | None:
+    """`count` integers from a child with a time limit and no inherited
+    environment. None when the symbol is absent; RunFailure otherwise."""
+    answer = work.resolve() / "child_answer.json"
+    answer.unlink(missing_ok=True)
+    env = {k: os.environ[k] for k in ("LD_LIBRARY_PATH",) if k in os.environ}
+    try:
+        p = subprocess.run(
+            [sys.executable, "-I", str(Path(__file__).resolve()), _CHILD],
+            input=json.dumps([what, str(answer), *request]),
+            text=True, timeout=CALL_LIMIT_S, env=env, cwd=answer.parent,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    except subprocess.TimeoutExpired:
+        raise RunFailure(f"{label} did not end in {CALL_LIMIT_S} s") from None
+    if p.returncode == _ABSENT:
+        return None
+    if p.returncode != 0 or not answer.exists():
+        raise RunFailure(f"{label} stopped its process (status {p.returncode})")
+    values = json.loads(answer.read_text())
+    if len(values) != count or not all(type(v) is int for v in values):
+        raise RunFailure(f"{label} gave a malformed answer")
+    return values
+
+
+def call_compiled(out_so: Path, sym: str, rows: list) -> list[int] | None:
+    """`sym(i64, ...) -> i64` once per row of `rows` (a list inside a row becomes
+    an i32 buffer). None when the library has no `sym`."""
+    so = out_so.resolve()
+    return _in_child("call", f"compiled {sym}", so.parent, len(rows), str(so), sym, rows)
+
+
+def _symbol_values(so: str, sym: str, rows: list) -> list[int] | None:
+    lib = ctypes.CDLL(so)
+    try:
+        f = lib[sym]
+    except (AttributeError, KeyError, ValueError):
+        return None
+    f.restype = ctypes.c_int64
+    values = []
+    for row in rows:
+        bufs = [(ctypes.c_int32 * len(a))(*a) if isinstance(a, list) else a for a in row]
+        f.argtypes = [ctypes.c_int64] * len(bufs)
+        values.append(int(f(*[ctypes.addressof(b) if isinstance(b, ctypes.Array) else b for b in bufs])))
+    return values
+
+
+# Integer arithmetic, comparisons, `x if c else y`, and these five calls.
+_MIRROR_CALLS = {"abs": abs, "min": min, "max": max, "sum": sum, "range": range}
+_MIRROR_NODES = (
+    ast.Expression, ast.Constant, ast.Name, ast.Load, ast.Store, ast.IfExp, ast.Call,
+    ast.BinOp, ast.UnaryOp, ast.BoolOp, ast.Compare, ast.GeneratorExp, ast.comprehension,
+    ast.operator, ast.unaryop, ast.boolop, ast.cmpop,
+)
+_NOT_INTEGER = (ast.Pow, ast.Div, ast.MatMult, ast.Is, ast.IsNot, ast.In, ast.NotIn)
+
+
+def _mirror_tree(expr: str) -> ast.Expression:
+    """Parse a mirror and refuse the whole text if any node of it, reached or
+    not, is outside integer arithmetic."""
+    if len(expr) > 2000:
+        raise ValueError("the mirror is too long")
+    tree = ast.parse(expr, mode="eval")
+    for n in ast.walk(tree):
+        if (not isinstance(n, _MIRROR_NODES) or isinstance(n, _NOT_INTEGER)
+                or (isinstance(n, ast.Constant) and type(n.value) is not int)
+                or (isinstance(n, ast.Call) and (n.keywords or not (
+                    isinstance(n.func, ast.Name) and n.func.id in _MIRROR_CALLS)))):
+            raise ValueError(f"not integer arithmetic: {type(n).__name__}")
+    return tree
+
+
+def _mirror_values(expr: str, args: list[int]) -> list[int]:
+    code = compile(_mirror_tree(expr), "<mirror>", "eval")
+    names = {"__builtins__": {}, **_MIRROR_CALLS}
+    # `a` lives in the globals so generator scopes can resolve it.
+    return [_wrap_i64(int(eval(code, {**names, "a": a}))) for a in args]
+
+
+def _child() -> int:
+    what, answer, *request = json.load(sys.stdin)
+    for limit, value in ((resource.RLIMIT_CORE, 0), (resource.RLIMIT_AS, 4 << 30),
+                         (resource.RLIMIT_FSIZE, 1 << 20)):
+        resource.setrlimit(limit, (value, value))
+    values = (_mirror_values if what == "mirror" else _symbol_values)(*request)
+    if values is None:
+        return _ABSENT
+    Path(answer).write_text(json.dumps(values))
+    return 0
+
+
+def _read_pure_oracle(src: Path) -> str | None:
+    """The seed's `// MINDFUZZ-ORACLE-PURE: <expr over a>` line, the scalar
+    mirror of its `f(i64)->i64`. None when there is none: the oracle skips."""
     try:
         text = src.read_text()
     except OSError:
         return None
-    for line in text.splitlines():
-        s = line.strip()
-        marker = "// MINDFUZZ-ORACLE-PURE:"
-        if s.startswith(marker):
-            return s[len(marker):].strip()
-    return None
+    marker = "// MINDFUZZ-ORACLE-PURE:"
+    lines = (line.strip() for line in text.splitlines())
+    return next((s[len(marker):].strip() for s in lines if s.startswith(marker)), None)
 
 
 def _scalar_reference(out_so: Path, src: Path) -> OracleVerdict | None:
-    """If the seed declares a pure-Python mirror, drive the compiled `f(i64)->i64`
-    over the canonical arg vector and require equality. Returns None when there is
-    no directive or no `f` symbol (skip), so the caller can fall through to the
-    BLAS-kernel reference checks."""
+    """Compare the compiled `f` with the seed's mirror over the canonical args.
+    None when there is no mirror or no `f`, so the caller tries the kernels."""
     expr = _read_pure_oracle(src)
     if expr is None:
         return None
-    try:
-        lib = ctypes.CDLL(str(out_so))
-    except OSError as e:
-        return OracleVerdict("reference", False, f"dlopen failed: {e}")
-    try:
-        f = lib["f"]
-    except (AttributeError, KeyError, ValueError):
-        return None
-    f.restype = ctypes.c_int64
-    f.argtypes = [ctypes.c_int64]
-    # the same deterministic signed-i32 window the canonical driver uses, so the
-    # mirror exercises positive, negative and zero argument paths.
     args = _canon_args()
-    for a in args:
-        try:
-            # safe names live in GLOBALS so generator-expression scopes (which do
-            # not see eval-locals) can still resolve sum/range/min in the mirror.
-            _g = {"__builtins__": {}, "abs": abs, "min": min,
-                  "max": max, "sum": sum, "range": range}
-            want = _wrap_i64(int(eval(expr, _g, {"a": a})))
-        except Exception as e:  # a malformed directive is an oracle bug, surface it
-            return OracleVerdict("reference", False, f"bad MINDFUZZ-ORACLE-PURE '{expr}': {e}")
-        got = int(f(a))
+    try:
+        _mirror_tree(expr)
+        wants = _in_child("mirror", "the mirror", out_so.parent, len(args), expr, args)
+    except (ValueError, SyntaxError, RecursionError, RunFailure) as e:
+        # a refused mirror is a finding of its own, surface it
+        return OracleVerdict("mirror", False, f"MINDFUZZ-ORACLE-PURE '{expr[:200]}' refused: {e}")
+    gots = call_compiled(out_so, "f", [[a] for a in args])
+    if gots is None:
+        return None
+    for a, got, want in zip(args, gots, wants):
         if got != want:
             return OracleVerdict(
                 "reference",
@@ -304,141 +354,83 @@ def _scalar_reference(out_so: Path, src: Path) -> OracleVerdict | None:
 
 
 def oracle_reference(out_so: Path, seed: int = 0xDEADBEEF, src: Path | None = None) -> OracleVerdict:
-    """For each known dot symbol present in the .so, kernel(a,b,n) must equal a
-    scalar integer reference. Symbols not present are skipped (mutation may have
-    renamed/removed them); the oracle only asserts on symbols it can find.
-
-    If `src` carries a `// MINDFUZZ-ORACLE-PURE:` directive, the scalar `f` is
-    additionally checked against that Python mirror (the live scalar reference)."""
-    if src is not None:
-        sv = _scalar_reference(out_so, src)
-        if sv is not None:
-            return sv
-
+    """The scalar mirror of `src` if it declares one, else each known dot symbol
+    against its scalar integer reference (absent symbols are skipped)."""
     try:
-        lib = ctypes.CDLL(str(out_so))
-    except OSError as e:
-        return OracleVerdict("reference", False, f"dlopen failed: {e}")
-
-    checked = []
-    for sym, (n, ref) in _REF_KERNELS.items():
-        fn = getattr(lib, sym, None)
-        if fn is None or not hasattr(lib, sym):
-            continue
-        try:
-            f = lib[sym]
-        except (AttributeError, KeyError):
-            continue
-        f.restype = ctypes.c_int64
-        f.argtypes = [ctypes.c_int64, ctypes.c_int64, ctypes.c_int64]
-        a, b = _make_pair_q16(n, seed)
-        abuf = (ctypes.c_int32 * n)(*a)
-        bbuf = (ctypes.c_int32 * n)(*b)
-        got = f(
-            ctypes.cast(abuf, ctypes.c_void_p).value,
-            ctypes.cast(bbuf, ctypes.c_void_p).value,
-            n,
-        )
-        want = ref(a, b)
-        if got != want:
-            return OracleVerdict(
-                "reference",
-                False,
-                f"symbol {sym}: kernel={got} != scalar_ref={want} "
-                f"(vector path diverged from scalar oracle)",
-            )
-        checked.append(sym)
+        if src is not None:
+            sv = _scalar_reference(out_so, src)
+            if sv is not None:
+                return sv
+        checked = []
+        for sym, (n, ref) in _REF_KERNELS.items():
+            a, b = _make_pair_q16(n, seed)
+            got = call_compiled(out_so, sym, [[a, b, n]])
+            if got is None:
+                continue
+            want = ref(a, b)
+            if got[0] != want:
+                return OracleVerdict(
+                    "reference",
+                    False,
+                    f"symbol {sym}: kernel={got[0]} != scalar_ref={want} "
+                    f"(vector path diverged from scalar oracle)",
+                )
+            checked.append(sym)
+    except RunFailure as e:
+        return OracleVerdict("execute", False, str(e))
 
     if not checked:
         return OracleVerdict("reference", True, "no reference-checkable symbol present (skipped)")
     return OracleVerdict("reference", True, f"kernels match scalar ref: {','.join(checked)}")
 
 
-# --------------------------------------------------------------------------- #
-# 0. cross-substrate byte-identity -- THE WEDGE. Now REAL via the CI matrix.
-# --------------------------------------------------------------------------- #
-# The wedge oracle (avx2 artifact == neon artifact) cannot be decided on a
-# single host. Instead of stubbing it, MIND-Fuzz STAGES every survivor as a
-# candidate cross-substrate workload: the surviving program plus the host's
-# canonical output hash. The committed staging dir is read back and replayed by
-# `mindfuzz_staged_corpus_replay` in `tests/mindfuzz_cross_substrate.rs` — the
-# named consumer; nothing else in the tree reads staged/ — which the EXISTING
-# `cross_substrate_identity` CI job runs on BOTH the avx2 (ubuntu-24.04) and
-# neon (ubuntu-24.04-arm) runners. Each runner recompiles the survivor,
-# recomputes its output hash and asserts it equals the committed reference — so
-# the neon runner asserts byte-identity against the avx2-blessed hash. That IS
-# the wedge check (RFC 0015 §3.1), enforced on real ARM hardware every CI run.
-
-# The canonical driver: a survivor that exposes the scalar entry `f(i64)->i64`
-# is exercised over a fixed, deterministic argument vector (the same LCG as
-# tests/cross_substrate_identity.rs) and the returns are hashed as i64-LE bytes.
-# This pins an ISA-relevant value (the integer-SSA lowering result) that MUST be
-# identical on avx2 and neon. The argument set + entry symbol are part of the
-# staged manifest so the Rust gate replays them byte-for-byte: `canon_args()` and
-# `canonical_output_hash()` in tests/mindfuzz_cross_substrate.rs are the
-# line-for-line Rust twins of `_canon_args()` / `canonical_output_hash()` below.
-# Changing the LCG, the window, or the hash input here WITHOUT changing them
-# there silently decouples the generator from its only consumer.
+# ---- 0. cross-substrate byte-identity -- THE WEDGE, asserted on the CI matrix.
+# avx2 == neon cannot be decided on one host. MIND-Fuzz STAGES every survivor
+# (the program plus the host's canonical output hash) into the committed staging
+# dir; `mindfuzz_staged_corpus_replay` in tests/mindfuzz_cross_substrate.rs, the
+# named and only consumer of staged/, replays it on both runners (RFC 0015 §3.1).
+#
+# The canonical driver calls the scalar entry `f(i64)->i64` over a fixed argument
+# vector and hashes the returns as i64-LE bytes. `canon_args()` and
+# `canonical_output_hash()` in that Rust test are the line-for-line twins of the
+# two functions below: change the LCG, the window or the hash input in BOTH.
 CANON_ENTRY = "f"
 CANON_ARG_SEED = 0xDEADBEEF
 CANON_ARG_COUNT = 64
 
 
 def _canon_args(seed: int = CANON_ARG_SEED, count: int = CANON_ARG_COUNT) -> list[int]:
-    """Deterministic i64 argument vector for the canonical driver. Uses the same
-    LCG as the cross-substrate gate, sampling a full signed-i32 window per arg so
-    the entry exercises positive, negative and zero paths."""
+    """The canonical argument vector: the gate's LCG over the signed-i32 window."""
     g = _Lcg(seed)
-    out: list[int] = []
-    for _ in range(count):
-        v = g.u32()
-        out.append(v - 2**32 if v >= 2**31 else v)
-    return out
+    return [v - 2**32 if v >= 2**31 else v for v in (g.u32() for _ in range(count))]
 
 
 def canonical_output_hash(out_so: Path, entry: str = CANON_ENTRY) -> str | None:
-    """Call `entry(i64)->i64` over the canonical arg vector and sha256 the
-    concatenated i64-LE returns. Returns None if the symbol is absent (the
-    survivor is not canonical-drivable, e.g. a buffer kernel). The returns are
-    the exact bytes that must match across substrates."""
-    try:
-        lib = ctypes.CDLL(str(out_so))
-    except OSError:
+    """sha256 over the i64-LE returns of `entry` over the canonical args. None if
+    the symbol is absent (e.g. a buffer kernel); RunFailure if it does not end or
+    stops. The returns are the bytes that must match across substrates."""
+    values = call_compiled(out_so, entry, [[a] for a in _canon_args()])
+    if values is None:
         return None
-    try:
-        f = lib[entry]
-    except (AttributeError, KeyError, ValueError):
-        return None
-    f.restype = ctypes.c_int64
-    f.argtypes = [ctypes.c_int64]
     h = hashlib.sha256()
-    for a in _canon_args():
-        r = int(f(a)) & 0xFFFFFFFFFFFFFFFF
-        h.update(r.to_bytes(8, "little"))
+    for r in values:
+        h.update((r & 0xFFFFFFFFFFFFFFFF).to_bytes(8, "little"))
     return h.hexdigest()
 
 
 def cross_substrate_hook(src: Path, out_so: Path | None = None) -> OracleVerdict:
-    """Wedge oracle. On a single host this STAGES the candidate (it cannot decide
-    avx2==neon alone), so it never raises a false violation here; the equality is
-    asserted on the CI matrix by tests/mindfuzz_cross_substrate.rs. When `out_so`
-    is the survivor's compiled lib and it exposes the canonical entry, the
-    verdict carries the host output hash that gets committed as the reference."""
+    """Wedge oracle. One host cannot decide avx2==neon, so this STAGES the
+    survivor and, when it has the canonical entry, carries the host hash."""
     if out_so is None or not out_so.exists():
-        return OracleVerdict(
-            "cross_substrate",
-            True,
-            "STAGED: survivor recorded; avx2==neon asserted on the CI matrix.",
-        )
-    digest = canonical_output_hash(out_so)
+        return OracleVerdict("cross_substrate", True, "STAGED: survivor recorded; avx2==neon asserted on the CI matrix.")
+    try:
+        digest = canonical_output_hash(out_so)
+    except RunFailure as e:
+        return OracleVerdict("execute", False, str(e))
     if digest is None:
-        return OracleVerdict(
-            "cross_substrate",
-            True,
-            "STAGED: no canonical entry; covered by determinism/mic@3 only.",
-        )
-    return OracleVerdict(
-        "cross_substrate",
-        True,
-        f"STAGED host_hash={digest} (asserted avx2==neon on the CI matrix)",
-    )
+        return OracleVerdict("cross_substrate", True, "STAGED: no canonical entry; covered by determinism/mic@3 only.")
+    return OracleVerdict("cross_substrate", True, f"STAGED host_hash={digest} (asserted avx2==neon on the CI matrix)")
+
+
+if __name__ == "__main__" and sys.argv[1:] == [_CHILD]:
+    raise SystemExit(_child())

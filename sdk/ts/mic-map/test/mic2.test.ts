@@ -300,3 +300,30 @@ describe("MIC v2 — empty graph", () => {
     expect(emit(mod)).toBe("mic@2\nO 0");
   });
 });
+
+describe("MIC v2 — an index is written as a number", () => {
+  const head = "mic@2\nT0 f32 4\na x T0\n";
+  it.each([
+    ["a negative output", `${head}O -1`],
+    ["an output with a tail", `${head}O 0x`],
+    ["a negative type reference", "mic@2\nT0 f32 4\na x T-1\nO 0"],
+    ["a type reference with a tail", "mic@2\nT0 f32 4\na x T0x\nO 0"],
+    ["an axis that is no number", `${head}s 0 x\nO 1`],
+    ["an axis in hexadecimal", `${head}s 0 0x1\nO 1`],
+    ["a split count that is negative", `${head}split -1 -2 0\nO 1`],
+  ])("refuses %s", (_, text) => {
+    expect(() => parse(text)).toThrow(Mic2ParseError);
+  });
+
+  it("keeps a plus sign, as the Rust reader does", () => {
+    expect(parse(`${head}O +0`).output).toBe(0);
+  });
+
+  it("writes no name that is not one token", () => {
+    const arg = (name: string): Mic2Module => ({
+      symbols: [], types: [{ dtype: "f32", shape: [] }], values: [{ kind: "arg", name, typeIdx: 0 }], output: 0,
+    });
+    expect(() => emit(arg("x T0\nO 0"))).toThrow("one token");
+    expect(emit(arg("x"))).toContain("a x T0");
+  });
+});

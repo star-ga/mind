@@ -10,10 +10,11 @@ export const MAX_FRAME_BYTES = 16 * 1024 * 1024;
 
 /**
  * Write an unsigned integer as ULEB128 into a byte array.
- * Mirrors Rust uleb128_write().
+ * Mirrors Rust uleb128_write(), which takes a u64: another value is refused.
  */
 export function uleb128Write(out: number[], value: bigint): void {
-  let v = value < 0n ? 0n : value; // unsigned guard
+  if (value < 0n || value >> 64n !== 0n) throw new RangeError(`not a u64 value: ${value}`);
+  let v = value;
   do {
     let byte = Number(v & 0x7fn);
     v >>= 7n;

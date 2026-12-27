@@ -24,9 +24,12 @@ The IR verifier (`src/ir/verify.rs`) enforces SSA discipline and basic operand
 sanity:
 
 - Every SSA value is defined exactly once and before it is used.
-- An `Output` instruction must be present.
+- An `Output` instruction or an export must be present. This is the last check, so a
+  module without one still has each other rule checked.
 - `next_id` must be in sync with the highest defined value.
-- Numeric operands (axes, etc.) are checked for obviously invalid values.
+- At every nesting depth, the strides of a convolution are not 0 and the axis of a
+  `Gather` is not negative. An axis of `Sum` or `Mean` can be negative: it counts from
+  the last axis, and the lowering checks it against the rank.
 
 The verifier never panics on malformed IR; it returns structured
 `IrVerifyError` values for deterministic diagnostics.

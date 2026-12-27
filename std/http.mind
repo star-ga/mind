@@ -7,6 +7,8 @@
 // Phase 1 scope:
 //   - Request line + Host + caller-supplied extra headers + body
 //   - Response status-line + headers + Content-Length-bounded body
+//   - Bounds: a header block of 32,768 bytes, a body of 8 MiB, 120 seconds for
+//     each read or write; a response past one of them is an error (0)
 //   - Interop: hand http_body_addr/http_body_len straight to jv_parse
 //
 // Phase 1 explicitly OUT OF SCOPE (fail loudly, never silently mis-parse):
@@ -153,39 +155,36 @@ fn http_ci_contains(h_addr: i64, h_len: i64, t_addr: i64, t_len: i64) -> i64 {
 }
 
 // http_parse_uint — parse a leading run of decimal digits (skipping any
-// leading spaces) into an i64.  Returns -1 if no digit is present.
+// leading spaces) into an i64.  Returns -1 if no digit is present, or more
+// than 18, which an i64 may not hold.
 fn http_parse_uint(addr: i64, len: i64) -> i64 {
-    let mut i: i64 = 0;
-    while i < len {
-        if http_lb(addr, i) == 32 {
-            i = i + 1;
-        } else {
-            i = len + 1;
-        }
+    let mut start: i64 = 0;
+    while start < len && http_lb(addr, start) == 32 {
+        start = start + 1;
     }
-    // `i` overshot to len+1 once the first non-space was seen; recover it.
-    let start: i64 = if i > len {
-        i - len - 1
-    } else {
-        len
-    };
     let mut p: i64 = start;
     let mut v: i64 = 0;
-    let mut any: i64 = 0;
-    while p < len {
-        let b: i64 = http_lb(addr, p);
-        if http_is_digit(b) == 1 {
-            v = v * 10 + (b - 48);
-            any = 1;
-            p = p + 1;
-        } else {
-            p = len;
-        }
+    while p < len && p - start < 19 && http_is_digit(http_lb(addr, p)) == 1 {
+        v = v * 10 + (http_lb(addr, p) - 48);
+        p = p + 1;
     }
-    if any == 0 {
+    if p == start || p - start > 18 {
         return -1;
     }
     v
+}
+
+// http_bytes_in — 1 iff each of the `len` bytes at `addr` is in low..=high.
+fn http_bytes_in(addr: i64, len: i64, low: i64, high: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < len {
+        let b: i64 = http_lb(addr, i);
+        if b < low || b > high {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
 }
 
 // ---------------------------------------------------------------------------
@@ -257,8 +256,7 @@ fn http_ivec_push(h: i64, val: i64) -> i64 {
 }
 
 // ---------------------------------------------------------------------------
-// Request-literal builders (pushed byte-by-byte, matching io.mind / json.mind
-// which never rely on string-literal codegen for wire bytes)
+// Request-literal builders
 // ---------------------------------------------------------------------------
 
 fn http_push_crlf(s: String) -> String {
@@ -314,64 +312,18 @@ fn http_push_host_key(s: String) -> String {
 
 // "Content-Type: " (67 111 110 116 101 110 116 45 84 121 112 101 58 32)
 fn http_push_content_type_key(s: String) -> String {
-    let mut o: String = string_push_byte(s, 67);
-    o = string_push_byte(o, 111);
-    o = string_push_byte(o, 110);
-    o = string_push_byte(o, 116);
-    o = string_push_byte(o, 101);
-    o = string_push_byte(o, 110);
-    o = string_push_byte(o, 116);
-    o = string_push_byte(o, 45);
-    o = string_push_byte(o, 84);
-    o = string_push_byte(o, 121);
-    o = string_push_byte(o, 112);
-    o = string_push_byte(o, 101);
-    o = string_push_byte(o, 58);
-    o = string_push_byte(o, 32);
-    o
+    string_push_str(s, "Content-Type: ")
 }
 
 // "Content-Length: " (67 111 110 116 101 110 116 45 76 101 110 103 116 104 58 32)
 fn http_push_content_length_key(s: String) -> String {
-    let mut o: String = string_push_byte(s, 67);
-    o = string_push_byte(o, 111);
-    o = string_push_byte(o, 110);
-    o = string_push_byte(o, 116);
-    o = string_push_byte(o, 101);
-    o = string_push_byte(o, 110);
-    o = string_push_byte(o, 116);
-    o = string_push_byte(o, 45);
-    o = string_push_byte(o, 76);
-    o = string_push_byte(o, 101);
-    o = string_push_byte(o, 110);
-    o = string_push_byte(o, 103);
-    o = string_push_byte(o, 116);
-    o = string_push_byte(o, 104);
-    o = string_push_byte(o, 58);
-    o = string_push_byte(o, 32);
-    o
+    string_push_str(s, "Content-Length: ")
 }
 
 // "Connection: close\r\n\r\n"
 // (67 111 110 110 101 99 116 105 111 110 58 32 99 108 111 115 101 13 10 13 10)
 fn http_push_connection_close(s: String) -> String {
-    let mut o: String = string_push_byte(s, 67);
-    o = string_push_byte(o, 111);
-    o = string_push_byte(o, 110);
-    o = string_push_byte(o, 110);
-    o = string_push_byte(o, 101);
-    o = string_push_byte(o, 99);
-    o = string_push_byte(o, 116);
-    o = string_push_byte(o, 105);
-    o = string_push_byte(o, 111);
-    o = string_push_byte(o, 110);
-    o = string_push_byte(o, 58);
-    o = string_push_byte(o, 32);
-    o = string_push_byte(o, 99);
-    o = string_push_byte(o, 108);
-    o = string_push_byte(o, 111);
-    o = string_push_byte(o, 115);
-    o = string_push_byte(o, 101);
+    let mut o: String = string_push_str(s, "Connection: close");
     o = http_push_crlf(o);
     o = http_push_crlf(o);
     o
@@ -607,10 +559,42 @@ fn http_lens_ok(a: i64, b: i64, c: i64) -> i64 {
     1
 }
 
+// Bounds: the header block and the body of a response in bytes, as in std.https,
+// and the seconds that one read or write waits for the peer.
+fn http_max_header() -> i64 {
+    32768
+}
+
+fn http_max_body() -> i64 {
+    8388608
+}
+
+fn http_wait_seconds() -> i64 {
+    120
+}
+
+// http_request_ok — 1 iff the parts of the request line and of the header fields
+// that http_do writes hold no byte that ends their line or their field: a path that
+// begins with `/`, of bytes 33..=126, a host of the same bytes, and a content type
+// of bytes 32..=126.
+fn http_request_ok(host: i64, host_len: i64, path: i64, path_len: i64, ct: i64, ct_len: i64) -> i64 {
+    if path_len < 1 || host_len < 0 || ct_len < 0 {
+        return 0;
+    }
+    if http_lb(path, 0) != 47 {
+        return 0;
+    }
+    http_bytes_in(path, path_len, 33, 126) & http_bytes_in(host, host_len, 33, 126) & http_bytes_in(ct, ct_len, 32, 126)
+}
+
 // http_do — build the request, open one connection, write it, read and parse
-// the response, and return a 56-byte response record (or 0 on any
-// transport/parse failure or a Phase-1-unsupported response shape).
+// the response, and return a 56-byte response record (or 0 on a request part that
+// http_request_ok refuses, before a connection is opened, on any transport/parse
+// failure, past a bound, or on a Phase-1-unsupported response shape).
 fn http_do(is_post: i64, host_addr: i64, host_len: i64, port: i64, path_addr: i64, path_len: i64, extra_headers_addr: i64, extra_headers_len: i64, content_type_addr: i64, content_type_len: i64, body_addr: i64, body_len: i64) -> i64 {
+    if http_request_ok(host_addr, host_len, path_addr, path_len, content_type_addr, content_type_len) == 0 {
+        return 0;
+    }
     // --- Build request bytes ---
     let mut req: String = string_new();
     if is_post == 1 {
@@ -644,6 +628,10 @@ fn http_do(is_post: i64, host_addr: i64, host_len: i64, port: i64, path_addr: i6
     if conn == 0 {
         return 0;
     }
+    if tcp_limit_wait(conn, http_wait_seconds()) == 0 {
+        tcp_close(conn);
+        return 0;
+    }
     let req_base: i64 = string_addr(req);
     let req_total: i64 = string_len(req);
     let mut written: i64 = 0;
@@ -673,6 +661,10 @@ fn http_do(is_post: i64, host_addr: i64, host_len: i64, port: i64, path_addr: i6
         if hdr_end >= 0 {
             reading = 0;
         }
+        if hdr_end > http_max_header() || hdr_end < 0 && string_len(buf) > http_max_header() {
+            tcp_close(conn);
+            return 0;
+        }
     }
     let body_start: i64 = hdr_end + 4;
 
@@ -695,6 +687,7 @@ fn http_do(is_post: i64, host_addr: i64, host_len: i64, port: i64, path_addr: i6
     let keys_addr: i64 = __mind_load_i64(keys + 0);
     let vals_addr: i64 = __mind_load_i64(vals + 0);
     let mut content_length: i64 = -1;
+    let mut lengths: i64 = 0;
     let mut te_chunked: i64 = 0;
     let mut hi: i64 = 0;
     while hi < hdr_count {
@@ -706,6 +699,7 @@ fn http_do(is_post: i64, host_addr: i64, host_len: i64, port: i64, path_addr: i6
         let vl: i64 = __mind_load_i64(vrec + 8);
         if http_ci_eq(na, nl, string_addr(cl_lit), string_len(cl_lit)) == 1 {
             content_length = http_parse_uint(va, vl);
+            lengths = lengths + 1;
         }
         if http_ci_eq(na, nl, string_addr(te_lit), string_len(te_lit)) == 1 {
             if http_ci_contains(va, vl, string_addr(chunk_lit), string_len(chunk_lit)) == 1 {
@@ -714,13 +708,13 @@ fn http_do(is_post: i64, host_addr: i64, host_len: i64, port: i64, path_addr: i6
         }
         hi = hi + 1;
     }
-    // Phase 1: chunked bodies and length-less bodies are unsupported -> fail
-    // loudly (return 0) rather than guess a body length.
+    // Phase 1: chunked bodies, length-less bodies and two lengths are unsupported
+    // -> fail loudly (return 0) rather than guess a body length.
     if te_chunked == 1 {
         tcp_close(conn);
         return 0;
     }
-    if content_length < 0 {
+    if content_length < 0 || content_length > http_max_body() || lengths > 1 {
         tcp_close(conn);
         return 0;
     }

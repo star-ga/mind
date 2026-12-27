@@ -135,3 +135,44 @@ describe("framing — readFrames", () => {
     expect(frames.length).toBe(0);
   });
 });
+
+// ─── cost of the reader ─────────────────────────────────────────────────────
+
+describe("framing — the reader copies in line with its input", () => {
+  it("copies a small multiple of a frame that comes in small chunks", async () => {
+    const payload = new Uint8Array(1 << 20).fill(7);
+    const frame = framePayload(payload);
+    const chunks: Uint8Array[] = [];
+    for (let at = 0; at < frame.length; at += 1024) chunks.push(frame.subarray(at, at + 1024));
+    const set = Uint8Array.prototype.set;
+    let copied = 0;
+    Uint8Array.prototype.set = function (this: Uint8Array, source: ArrayLike<number>, at?: number): void {
+      copied += source.length;
+      set.call(this, source, at);
+    };
+    let frames: Uint8Array[];
+    try {
+      frames = await collectFrames(streamOf(...chunks));
+    } finally {
+      delete (Uint8Array.prototype as { set?: unknown }).set;
+    }
+    expect(frames).toEqual([payload]);
+    expect(copied).toBeGreaterThan(0);
+    expect(copied).toBeLessThan(8 * frame.length);
+  });
+
+  it("keeps a frame when the source uses its chunk again", async () => {
+    const chunk = framePayload("ab");
+    const source = new ReadableStream<Uint8Array>({
+      start(ctrl) {
+        ctrl.enqueue(chunk.subarray(0, 5));
+      },
+      pull(ctrl) {
+        chunk[4] = 0x7a;
+        ctrl.enqueue(chunk.subarray(5));
+        ctrl.close();
+      },
+    }, { highWaterMark: 0 });
+    expect(await collectFrames(source)).toEqual([new TextEncoder().encode("ab")]);
+  });
+});

@@ -12,7 +12,8 @@
 //!    project boundary (owner, others, group) or the build stops before it
 //!    writes.
 //! 2. mindc makes build folders with mode 0755, whatever the umask.
-//! 3. The path a writer uses is the canonical path of the checked folder.
+//! 3. A build folder is made of plain folders: a link below the project root is
+//!    refused, also one that stays inside the project.
 //! 4. A tool output operand in any of its four spellings is cleared of a link.
 //! 5. A manifest edit never writes through a link, hard or soft.
 //!
@@ -213,48 +214,56 @@ fn mlir_build_folders_and_cache_are_made_0755_under_a_group_writable_umask() {
 }
 
 // ---------------------------------------------------------------------------
-// Rule 3: the writer uses the canonical path of the checked folder
+// Rule 3: a build folder is made of plain folders below the project root
 // ---------------------------------------------------------------------------
 
+/// The folder the link names is inside the project, but the build did not make it.
 #[cfg(feature = "std-surface")]
 #[test]
-fn the_native_artifact_is_written_at_the_canonical_folder() {
-    let td = TempDir::new().unwrap();
-    let root = project(td.path(), "c", "native");
-    chmod(&root.join("real_target"), 0o755);
-    symlink(root.join("real_target"), root.join("target")).unwrap();
-    let out = run(&root, "022", &["build"]);
-    let err = stderr(&out);
-    let image = common::judge_native_build(&out);
-    assert!(root.join("real_target/debug").is_dir(), "{err}");
-    let wrote = err
-        .lines()
-        .find(|l| l.contains("native: wrote"))
-        .unwrap_or("");
-    assert!(!image || wrote.contains("/real_target/debug/c"), "{err}");
+fn a_build_folder_that_goes_through_a_link_is_refused_and_takes_no_file() {
+    for backend in BACKENDS {
+        for (link, to) in [("target", "kept"), ("target/debug", "../kept")] {
+            let td = TempDir::new().unwrap();
+            let root = project(td.path(), "c", backend);
+            chmod(&root.join("kept"), 0o755);
+            fs::write(root.join("kept/c"), "KEPT\n").unwrap();
+            if link != "target" {
+                chmod(&root.join("target"), 0o755);
+            }
+            symlink(to, root.join(link)).unwrap();
+            let out = run(&root, "022", &["build"]);
+            let err = stderr(&out);
+            assert_ne!(out.status.code(), Some(0), "{backend} {link}: {err}");
+            assert!(err.contains("goes through the link"), "{backend}: {err}");
+            assert!(err.contains(&format!("/{link} (to ")), "{backend}: {err}");
+            let kept: Vec<_> = fs::read_dir(root.join("kept")).unwrap().flatten().collect();
+            assert_eq!(kept.len(), 1, "{backend} {link}: {kept:?}");
+            assert_eq!(fs::read(root.join("kept/c")).unwrap(), b"KEPT\n");
+            // Control: with a plain folder at the link the same project gets past it.
+            fs::remove_file(root.join(link)).unwrap();
+            let again = stderr(&run(&root, "022", &["build"]));
+            assert!(!again.contains("goes through the link"), "{again}");
+            assert!(root.join("target/debug").is_dir(), "{backend}: {again}");
+        }
+    }
 }
 
 #[cfg(feature = "mlir-build")]
 #[test]
-fn the_project_build_reports_the_canonical_artifact_path() {
+fn an_object_folder_that_is_a_link_is_refused_and_takes_no_file() {
     if !mlir_tools_present() {
         return;
     }
     let td = TempDir::new().unwrap();
-    let root = project(td.path(), "c", "mlir");
-    chmod(&root.join("real_target"), 0o755);
-    symlink(root.join("real_target"), root.join("target")).unwrap();
-    let out = run(&root, "022", &["build", "--verbose"]);
-    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    let text = String::from_utf8_lossy(&out.stdout).into_owned() + &stderr(&out);
-    // `Output:` is printed by the project build, `Out:` by the orchestrator.
-    for label in ["Output:", "Out:"] {
-        let reported = text.lines().find(|l| l.trim_start().starts_with(label));
-        let canonical = reported.is_some_and(|l| l.contains("/real_target/debug/c"));
-        assert!(canonical, "{label} is not the canonical path:\n{text}");
-    }
-    // The object folder is the third checked folder; the link line names it.
-    assert!(text.contains("/real_target/obj/main.o"), "{text}");
+    let root = project(td.path(), "o", "mlir");
+    chmod(&root.join("kept"), 0o755);
+    chmod(&root.join("target"), 0o755);
+    symlink("../kept", root.join("target/obj")).unwrap();
+    let out = run(&root, "022", &["build"]);
+    let err = stderr(&out);
+    assert_ne!(out.status.code(), Some(0), "{err}");
+    assert!(err.contains("goes through the link"), "{err}");
+    assert_eq!(fs::read_dir(root.join("kept")).unwrap().count(), 0, "{err}");
 }
 
 // ---------------------------------------------------------------------------

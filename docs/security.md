@@ -80,6 +80,13 @@ The TypeScript SDK (`sdk/ts/mic-map`) is audited with `npm audit`, and the
 Python benchmark harnesses pin floors at the first release that patches every
 fixed advisory for their dependency (`benchmarks/*/requirements.txt`).
 
+### Files that a build trusts
+
+The build cache takes an entry only with a key in the user's cache folder, and a build holds a lock file
+while it runs. On Linux and macOS the key must be a file of the user that no group and no other account can
+read, the lock file is made with the mode 0600, and neither is opened through a link. On Windows the access
+list of the folder that holds the file is the guard: `mindc` does not read an owner or a list.
+
 ## Sandboxed Execution
 
 For untrusted model evaluation:

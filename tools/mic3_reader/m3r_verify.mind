@@ -1,11 +1,9 @@
 // tools/mic3_reader/m3r_verify.mind — the two verify passes of the host over a
 // decoded module: check_ssa_well_formed, then verify_module.
 //
-// Two rules are stricter than the host of this release, on purpose:
-//   * the rules on dense constants and value_types rows also hold for a module
-//     with no Output and no export (the host stops before them);
-//   * the axis and stride rules also hold inside nested streams
-//     (m3r_strict.mind).
+// The rules on dense constants and value_types rows also hold for a module with no
+// Output and no export, and the axis and stride rules also hold inside nested
+// streams (m3r_strict.mind), as in the host.
 //
 //   let v: i64 = m3r_scope_new(c);
 //   m3r_check_ssa(v)       // 0, or 101 / 102

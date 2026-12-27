@@ -74,9 +74,10 @@ fn the_windows_binary_mode_call_stands_before_the_write() {
         );
     }
 }
-/// The bounds trap stands in front of the header in the runtime, and its checks call it.
-const BOUNDS_TRAP: &str =
-    "\n__attribute__((noreturn)) static void __mind_oob_trap(void) { _Exit(77); }";
+/// The bounds trap stands in front of the header in the runtime, and its checks call it. The
+/// frame rule of the regions stands behind it: the free and the move of a block call it.
+const BOUNDS_TRAP: &str = "\n__attribute__((noreturn)) static void __mind_oob_trap(void) { _Exit(77); }\n\
+     static void mind_region_retarget(int64_t a, int64_t b) { (void)a; (void)b; }";
 const EXPORT_DEFINE: &str = "define MIND_EXPORT";
 const GUARD_INCLUDE: &str = "#include \"mind_alloc_guard.h\"";
 /// Why `MIND_EXPORT` is not defined before the header include, or Ok. The header is
@@ -122,7 +123,7 @@ fn compile_win_branch(dir: &Path, header: &str) -> Result<(), String> {
     // MIND_EXPORT is empty: the host clang has no dllexport for an ELF target, and the export attribute is not the branch under test.
     let tu = format!(
         "#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n#include <io.h>\n#include <fcntl.h>\n{}\n\
-         #define MIND_EXPORT\n\
+         #define MIND_EXPORT\n#define MIND_LINK_ONLY\n\
          #include \"mind_alloc_guard.h\"\n",
         win_write_define() + BOUNDS_TRAP
     );

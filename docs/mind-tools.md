@@ -13,7 +13,7 @@ them is `src/build/native_bridge/tool.rs`.
 | `tools/mind/<tool>.elf` | the native image (x86-64 Linux) that `mindc build --backend native` makes from the source |
 | `tools/mind/MANIFEST.txt` | one row for each image: file, size and SHA-256, with one tab between them |
 
-The images are compiled into `mindc`. A start from a folder reads the written file back, computes its SHA-256 and
+The images are compiled into `mindc`. The build of `mindc` compares each one with its row and stops at a difference. A start from a folder reads the written file back, computes its SHA-256 and
 compares it with the row: a file that is not its row does not start. A start from memory has no checksum, because the
 sealed memory file holds the bytes of `mindc` itself. A CI step builds each source and compares the bytes. `tests/mind_tool_seam.rs` builds each source and compares all bytes
 with the stored image, so a stored image is always the build of its source. No environment variable replaces an image.
@@ -100,7 +100,8 @@ written is an error with exit status 1.
   status 1.
 - **No text is lost**, also when the tool is killed or the disk is full. See "A write of a file".
 - **When `mindc` ends, the tool ends.** The kernel does this, so a killed `mindc fmt` writes nothing more.
-- It has no time limit, because it does the work of the whole command.
+- It gets 600 s of processor time and 4 GiB of address space. At a limit the kernel ends the tool or gives it no more
+  memory, and then the formatter in Rust does the whole run.
 - It can use only the system calls that `tests/mind_tool_seam/image.rs` names for it. No call starts a process or opens
   a connection.
 
@@ -140,6 +141,11 @@ to you, the rename is used, and the file gets your owner and group. A file that 
 name of the kept file, so the command says so and exits with status 1. No run removes a kept file that it did not make,
 also when it is equal to the source: move it or delete it.
 
+The folder of the file is opened one time, and each file of a write is named from that open folder. So a folder of the
+path that another program changes during the run leads no write to another file. The old file is written through the open
+file that was compared with the source, never by its name: the formatter opens it again through `/proc/self/fd`. On a
+system with no `/proc` it says so, exits with status 1 and changes nothing.
+
 ## Where an image starts
 
 On Linux `mindc` writes the image to a sealed file in memory (`memfd_create`) and starts it from there. No folder is
@@ -161,12 +167,13 @@ native back end follow the same rules.
 
 ## Limits
 
-These hold for a tool with a request, and for the formatter in the compare mode.
+These hold for a tool with a request, and for the formatter in the compare mode. `mindc` sets them; a lower limit of the
+caller stays.
 
 | Limit | Value | At the limit |
 |---|---|---|
 | time | 120 s | the kernel ends the tool (`SIGALRM`). One second later `mindc` ends a tool that is stopped and gets no signal. The command fails |
-| memory | the arena of the image, 768 MiB. The bounded profile: an address space of about 1.2 GiB | the tool ends by a signal and the command fails |
+| memory | an address space of 1,280 MiB (`RLIMIT_AS`). The arena of the image is 768 MiB of it | the tool ends by a signal or with status 70, and the command fails |
 | answer | 256 MiB | the command fails |
 
 ## Compare mode

@@ -2,16 +2,18 @@
 // Licensed under the STARGA MIC/MAP License, Version 1.0 (see LICENSE).
 // MIC/MAP TypeScript SDK — STARGA Inc.
 import { MicbError } from "./errors.js";
-import { dtypeToByte, dtypeFromByte, opcodeToByte, } from "./types.js";
+import { dtypeToByte, dtypeFromByte, opcodeToByte, isName, isCustomName, } from "./types.js";
 import { uleb128Write, uleb128Read, sleb128Write, sleb128Read, } from "./varint.js";
 /** MIC-B v2 magic bytes: ASCII "MICB". Mirrors Rust MICB_MAGIC. */
 export const MICB_MAGIC = new Uint8Array([0x4d, 0x49, 0x43, 0x42]);
 /** MIC-B v2 version byte. Mirrors Rust MICB_VERSION. */
 export const MICB_VERSION = 0x02;
+/** Largest MIC-B input. Mirrors Rust MAX_MICB_INPUT. */
+export const MAX_MICB_INPUT = 10 * 1024 * 1024;
 /**
  * Encode a Mic2Module to MIC-B binary format.
  * Output is deterministic: same module → same bytes.
- * Faithful port of Rust emit_micb().
+ * Follows Rust emit_micb() for a module without a MAP section.
  */
 export function encodeBinary(module) {
     const out = [];
@@ -21,10 +23,19 @@ export function encodeBinary(module) {
 }
 /**
  * Decode a MIC-B binary buffer to Mic2Module.
- * Faithful port of Rust parse_micb().
+ * Takes the one byte form that encodeBinary() writes for a module; unlike Rust parse_micb() it
+ * reads no MAP section.
  */
 export function decodeBinary(bytes) {
-    return new MicbDecoder(bytes).decode();
+    if (bytes.length > MAX_MICB_INPUT) {
+        throw new MicbError(`input too large: ${bytes.length} bytes (max ${MAX_MICB_INPUT})`);
+    }
+    const module = new MicbDecoder(bytes).decode();
+    const canonical = encodeBinary(module);
+    if (canonical.length !== bytes.length || canonical.some((b, i) => b !== bytes[i])) {
+        throw new MicbError("not the byte form of this module (a long number, or another string table)");
+    }
+    return module;
 }
 // ─── Encoder ────────────────────────────────────────────────────────────────
 class MicbEncoder {
@@ -159,6 +170,8 @@ class MicbDecoder {
     buf;
     strings = [];
     pos = 0;
+    /** Table entries that can name an opcode: each is read once, not once for each node. */
+    opcodeNames = new Set();
     constructor(buf) {
         this.buf = buf;
     }
@@ -172,6 +185,10 @@ class MicbDecoder {
         const output = this.readUleb();
         if (values.length > 0 && output >= values.length) {
             throw new MicbError(`output ${output} out of bounds (max ${values.length - 1})`);
+        }
+        if (this.pos !== this.buf.length) {
+            const what = this.buf[this.pos] === 0x4d ? "a MAP section, which this package does not read" : "bytes";
+            throw new MicbError(`${what} after the module`);
         }
         return { symbols, types, values, output };
     }
@@ -195,17 +212,29 @@ class MicbDecoder {
     }
     decodeStringTable() {
         const n = this.readUleb();
-        const result = [];
-        const decoder = new TextDecoder();
+        // One entry for each name, so that two equal names are never compared character by character.
+        const names = new Set();
+        const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
         for (let i = 0; i < n; i++) {
             const len = this.readUleb();
             if (this.pos + len > this.buf.length)
                 throw new MicbError("truncated string table");
             const bytes = this.buf.slice(this.pos, this.pos + len);
-            result.push(decoder.decode(bytes));
+            let name;
+            try {
+                name = decoder.decode(bytes);
+            }
+            catch {
+                throw new MicbError(`string ${i} is not UTF-8`);
+            }
+            if (!isName(name))
+                throw new MicbError(`string ${i} is not one token: ${JSON.stringify(name)}`);
+            if (names.has(name))
+                throw new MicbError(`string ${i} is in the table a second time`);
+            names.add(name);
             this.pos += len;
         }
-        return result;
+        return [...names];
     }
     decodeSymbolTable() {
         const n = this.readUleb();
@@ -334,7 +363,13 @@ class MicbDecoder {
                 const idx = this.readUleb();
                 if (idx >= this.strings.length)
                     throw new MicbError(`custom opcode name index ${idx} out of bounds`);
-                return { kind: "custom", name: this.strings[idx] };
+                const name = this.strings[idx];
+                if (!this.opcodeNames.has(idx)) {
+                    if (!isCustomName(name))
+                        throw new MicbError(`${JSON.stringify(name)} can not name an opcode`);
+                    this.opcodeNames.add(idx);
+                }
+                return { kind: "custom", name };
             }
             default: throw new MicbError(`unknown opcode byte: ${b}`);
         }

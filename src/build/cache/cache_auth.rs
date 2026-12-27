@@ -11,6 +11,8 @@
 //! An entry that this user's compiler did not write fails the check and
 //! reads as a miss. A key that is missing, a link, another user's file, or
 //! readable by others turns the cache off (fail closed: a fresh compile).
+//! The owner, the mode and the open that follows no link are tests of a Unix
+//! host. On Windows the access list of the user's cache folder guards the key.
 
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};

@@ -6,13 +6,14 @@
 //   R3  an attribution form: "et al", "Source: <not an allowed term>", "by <Name>"
 //       next to "paper" or "preprint"
 //   R4  agent-instruction phrases (RULE_PHRASES.tsv)
-//   R5  the private repository name (digests in PRIVATE_TERMS.tsv; never printed)
+//   R5  a private name (given by the run; never printed)
 //
 // One line per finding on stdout: file:line:rule:excerpt. Exit 0 clean, 1 on a finding,
 // 2 on a usage error (bad flag, unreadable or empty data file, no file in scope).
 //
-//   pubtext_gate [--root DIR] [--data DIR] [--baseline FILE] [--leak-terms FILE]
-//   pubtext_gate [--root DIR] [--data DIR] --mint-baseline
+//   pubtext_gate [--root DIR] [--data DIR] [--baseline FILE] [--private-terms FILE]
+//                [--leak-terms FILE]
+//   pubtext_gate [--root DIR] [--data DIR] [--private-terms FILE] --mint-baseline
 //   pubtext_gate --selftest [--data DIR]
 //
 // --root     repository to scan (default ".")
@@ -20,7 +21,10 @@
 //            PRIVATE_TERMS.tsv and fixtures/ (default ROOT/tools/pubtext_gate)
 // --baseline findings listed there (file, rule, sha256 of the line) count as known
 //            and do not fail the run; the summary on stderr keeps the three counts
-// --leak-terms plain-text names (one per line) checked as rule 5, for a CI secret
+// --private-terms digest rows of rule 5 (length, sha256, note) from a path outside
+//            the tree; default DATA/PRIVATE_TERMS.tsv, which holds no row
+// --leak-terms plain-text names (one per line) checked as rule 5, for a CI secret.
+//            A scan with no rule 5 name from either source is a usage error (2)
 // --mint-baseline print baseline rows for every finding instead of the findings
 // --selftest run the planted fixtures (bad must be found exactly, good must be clean)
 //
@@ -35,7 +39,7 @@ import ptg_scan;
 import ptg_self;
 
 fn ptg_usage() -> i64 {
-    ptg_err("usage: pubtext_gate [--root DIR] [--data DIR] [--baseline FILE] [--leak-terms FILE] [--mint-baseline]\n");
+    ptg_err("usage: pubtext_gate [--root DIR] [--data DIR] [--baseline FILE] [--private-terms FILE] [--leak-terms FILE] [--mint-baseline]\n");
     ptg_err("       pubtext_gate --selftest [--data DIR]\n");
     return 2;
 }
@@ -88,6 +92,7 @@ fn main() -> i64 {
     let mut data: i64 = 0;
     let mut base: i64 = 0;
     let mut leak: i64 = 0;
+    let mut own: i64 = 0;
     let mut selftest: i64 = 0;
     let mut mint: i64 = 0;
     let mut i: i64 = 1;
@@ -113,7 +118,11 @@ fn main() -> i64 {
                             if ptg_flag(i, "--leak-terms") == 1 {
                                 leak = __mind_argv(i + 1);
                             } else {
-                                return ptg_usage();
+                                if ptg_flag(i, "--private-terms") == 1 {
+                                    own = __mind_argv(i + 1);
+                                } else {
+                                    return ptg_usage();
+                                }
                             }
                         }
                     }
@@ -140,10 +149,22 @@ fn main() -> i64 {
     if selftest == 1 {
         return ptg_selftest(ctx, data);
     }
-    if ptg_need(ctx, data, "PRIVATE_TERMS.tsv", 6, 1) != 0 {
+    if own == 0 {
+        own = ptg_cat(data, "/PRIVATE_TERMS.tsv");
+    }
+    if ptg_opt(ctx, own, 6) != 0 {
         return 2;
     }
     if ptg_opt(ctx, leak, 8) != 0 {
+        return 2;
+    }
+    let names: i64 = ptg_rule5_names(ctx);
+    if names < 0 {
+        ptg_err("pubtext_gate: a rule 5 digest row is not length<TAB>sha256<TAB>note\n");
+        return 2;
+    }
+    if names == 0 {
+        ptg_err("pubtext_gate: rule 5 has no name to look for: give --private-terms or --leak-terms\n");
         return 2;
     }
     if ptg_opt(ctx, base, 10) != 0 {

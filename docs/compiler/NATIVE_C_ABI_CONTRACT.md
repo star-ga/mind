@@ -129,3 +129,24 @@ namespace conflicts, unsupported aggregates/callbacks/data imports, stable
 identity, exact native-byte comparison and adjacent resource bounds. A regression
 asserts that descriptor acceptance still leaves native C admission refused.
 These tests validate contract infrastructure, not a native C runtime.
+
+### Names of the runtime in a library
+
+A library that `mindc` builds lists the functions of the program and these names
+of the runtime. No other runtime name is in the list on Linux and macOS.
+
+| Names | Use |
+|---|---|
+| `__mind_alloc`, `__mind_calloc`, `__mind_realloc`, `__mind_free`, `__mind_vec_zeroed` | memory that a host gives to a function or takes from it |
+| `__mind_load_*`, `__mind_store_*` | one value at an address |
+| `vec_*`, `map_*`, `mapstr_keys`, `string_*`, `__mind_string_eq` | the records of `std.vec`, `std.map` and `std.string` |
+| `__mind_open`, `read_to_string`, `is_dir_fd`, `print_bytes` | the files of `std.fs` and the output of `std.io` |
+| `__mind_region_*`, `__mind_gen_*` | regions and checked handles |
+| `__mind_blas_*` | the kernels of `std.blas` and the switch of their path |
+
+A host asks for a name that its own source writes. It never takes a symbol name
+from outside text, because a lookup also finds the names of the C library.
+
+Each thread has its own regions, and a lock guards the table of the checked
+handles. Two threads of a host can call functions that use `region { }` or
+checked handles at the same time. A region belongs to the thread that opened it.

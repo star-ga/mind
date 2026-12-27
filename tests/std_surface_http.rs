@@ -410,4 +410,98 @@ print("ok")
         let result = py(&script);
         assert_eq!(result, "ok", "http_post_round_trip: {result}");
     }
+
+    /// Load both libraries, and give `get(path, reply)`: the answer of `http_get` for a server that
+    /// sends `reply`, and the request that the server read (`None`: no connection came).
+    const BOUND_HARNESS: &str = r#"
+import ctypes, socket, threading
+from ctypes import c_int64, addressof, create_string_buffer
+net  = ctypes.CDLL(NET_SO,  mode=ctypes.RTLD_GLOBAL)
+http = ctypes.CDLL(HTTP_SO, mode=ctypes.RTLD_GLOBAL)
+http.http_get.restype = c_int64; http.http_get.argtypes = [c_int64]*7
+http.http_post.restype = c_int64; http.http_post.argtypes = [c_int64]*11
+http.http_body_len.restype = c_int64; http.http_body_len.argtypes = [c_int64]
+OK = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi"
+def call(path, reply=OK, ctype=None, host=b"127.0.0.1"):
+    srv = socket.create_server(("127.0.0.1", 0)); srv.settimeout(20 if reply else 0.3)
+    seen = [None]
+    def serve():
+        try: conn, _ = srv.accept()
+        except OSError: return
+        conn.settimeout(5); seen[0] = conn.recv(65536)
+        try: conn.sendall(reply)
+        except OSError: pass
+        conn.close()
+    t = threading.Thread(target=serve); t.start()
+    p, h, c = create_string_buffer(path), create_string_buffer(host), create_string_buffer(ctype or b"")
+    port = srv.getsockname()[1]
+    if ctype is None: r = http.http_get(addressof(h), len(host), port, addressof(p), len(path), 0, 0)
+    else: r = http.http_post(addressof(h), len(host), port, addressof(p), len(path), 0, 0, addressof(c), len(ctype), addressof(p), 0)
+    t.join(); srv.close()
+    return r, seen[0]
+"#;
+
+    fn run_bounds(tag: &str, cases: &str) {
+        let Some((net_so, http_so)) = compile_pair(tag) else {
+            return;
+        };
+        let script =
+            format!("NET_SO = {net_so:?}\nHTTP_SO = {http_so:?}\n{BOUND_HARNESS}\n{cases}");
+        assert_eq!(py(&script), "ok", "{tag}");
+    }
+
+    /// The path, the host and the content type stay inside their line: another byte is refused
+    /// before a connection is opened.
+    #[test]
+    fn a_request_part_with_a_byte_outside_its_line_opens_no_connection() {
+        run_bounds(
+            "http_request_parts",
+            r#"
+r, seen = call(b"/a?b=%20~!")
+assert r != 0 and seen.startswith(b"GET /a?b=%20~! HTTP/1.1\r\nHost: "), (r, seen)
+r, seen = call(b"/a", ctype=b"text/plain; charset=utf-8")
+assert r != 0 and b"\r\nContent-Type: text/plain; charset=utf-8\r\n" in seen, (r, seen)
+for path in [b"", b"a", b"/a b", b"/a\r\nX: y", b"/a\n", b"/\x00", b"/\x7f", b"/\xc3\xa9"]:
+    assert call(path, reply=b"") == (0, None), path
+for ctype in [b"text/plain\r\nX: y", b"a\x00", b"a\tb"]:
+    assert call(b"/a", reply=b"", ctype=ctype) == (0, None), ctype
+assert call(b"/a", reply=b"", host=b"127.0.0.1\x00\r\nX: y") == (0, None)
+print("ok")
+"#,
+        );
+    }
+
+    /// A response past a bound is an error: the header block, the body, the digits and the count of
+    /// the lengths, and the time of one read.
+    #[test]
+    fn a_response_past_a_bound_is_refused() {
+        run_bounds(
+            "http_response_bounds",
+            r#"
+def reply(head, body=b"hi"): return b"HTTP/1.1 200 OK\r\n" + head + b"\r\n" + body
+length = b"Content-Length: 2\r\n"
+r, _ = call(b"/", reply(b"X: " + b"a" * 30000 + b"\r\n" + length))
+assert r != 0 and http.http_body_len(r) == 2, r
+r, _ = call(b"/", reply(b"Content-Length: 000000000000000002\r\n"))
+assert r != 0 and http.http_body_len(r) == 2, r
+for head in [b"X: " + b"a" * 40000 + b"\r\n" + length, length + length,
+             b"Content-Length: 18446744073709551618\r\n", b"Content-Length: 0000000000000000002\r\n"]:
+    assert call(b"/", reply(head))[0] == 0, head[:40]
+big = 8 * 1024 * 1024
+assert call(b"/", reply(b"Content-Length: %d\r\n" % big, b"a" * big))[0] != 0
+assert call(b"/", reply(b"Content-Length: %d\r\n" % (big + 1), b"a" * (big + 1)))[0] == 0
+for f in [net.tcp_connect, net.tcp_limit_wait, net.tcp_read]: f.restype = c_int64
+net.tcp_connect.argtypes = net.tcp_limit_wait.argtypes = [c_int64]*2; net.tcp_read.argtypes = [c_int64]*3
+srv = socket.create_server(("127.0.0.1", 0)); h = create_string_buffer(b"127.0.0.1")
+s = net.tcp_connect(addressof(h), srv.getsockname()[1])
+assert s != 0 and net.tcp_limit_wait(s, 0) == 0 and net.tcp_limit_wait(s, 1) == 1
+b = create_string_buffer(8)
+assert net.tcp_read(s, addressof(b), 8) == -1
+print("ok")
+"#,
+        );
+        let source = super::HTTP_MIND_SRC;
+        let limit = source.find("tcp_limit_wait(conn").expect("a wait limit");
+        assert!(limit < source.find("tcp_write(conn").expect("the first write"));
+    }
 }

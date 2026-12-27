@@ -131,6 +131,11 @@ int main(int argc, char **argv) {
     else if (IS("string_from_utf8_bytes_big")) { int64_t v = vec_new(); for (int i = 0; i < 40; i++) vec_push(v, 65 + i); ARM(); U(string_from_utf8_bytes(v)); }
     else if (IS("read_to_string")) { ARM(); U(read_to_string((int64_t)(uintptr_t)argv[3])); }
     else if (IS("region_enter")) { ARM(); __mind_region_enter(); r = __mind_region_track((int64_t)(uintptr_t)&r); }
+    else if (IS("gen_alloc_first")) { ARM(); r = __mind_gen_alloc(8); }
+    else if (IS("gen_alloc_grow")) {
+        for (int i = 0; i < MIND_GENREF_INIT_CAP; i++) __mind_gen_alloc(8);
+        ARM(); r = __mind_gen_alloc(8);
+    }
     else if (IS("region_track_grow")) {
         __mind_region_enter();
         for (int i = 0; i < MIND_REGION_FRAME_INIT_CAP; i++) __mind_region_track(1000 + i);

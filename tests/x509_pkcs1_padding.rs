@@ -168,3 +168,77 @@ fn pkcs1_verify_refuses_full_padding_em() {
     assert_eq!(call(&valid_em(256, &msg)), 1, "positive control");
     assert_eq!(call(&full_padding_em(256)), 0, "EM = 00 01 FF..FF");
 }
+
+type SearchFn = unsafe extern "C" fn(i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64;
+type RecordsFn = unsafe extern "C" fn(i64, i64) -> i64;
+
+/// A certificate record (36 words, the slot map of std/x509_path.mind) over `base`: an RSA CA key
+/// with a modulus of 256 bytes at 0 and the exponent at 256, and a signature of zeros at 272.
+fn rsa_record(base: &[u8], exponent: &[u8]) -> [i64; 36] {
+    let mut rec = [0i64; 36];
+    rec[0] = base.as_ptr() as i64;
+    rec[1] = base.len() as i64;
+    rec[3] = 1; // one byte is signed
+    (rec[5], rec[7]) = (1, 1); // issuer and subject: the first byte of `base`
+    rec[8] = 1; // RSA PKCS#1 v1.5 with SHA-256
+    rec[11] = i64::MAX;
+    (rec[12], rec[14], rec[15], rec[16]) = (1, 256, 256, exponent.len() as i64);
+    (rec[19], rec[20]) = (272, 256);
+    (rec[21], rec[22], rec[23]) = (1, 1, -1); // a CA with no path length
+    rec
+}
+
+fn rsa_bytes(exponent: &[u8]) -> Vec<u8> {
+    let mut base = vec![0u8; 528];
+    base[..256].fill(0xFF);
+    base[256..256 + exponent.len()].copy_from_slice(exponent);
+    base
+}
+
+/// The holder of a key selects its exponent. One above 2^31 - 1 is a key refusal (-14) and no
+/// check; the largest one below it is checked (-3, the signature is of zeros).
+#[test]
+fn an_rsa_exponent_above_31_bits_is_a_key_refusal() {
+    let Some(so) = build_x509_so() else { return };
+    let lib = unsafe { Library::new(so).expect("dlopen x509 .so") };
+    let verify: Symbol<RecordsFn> = unsafe { lib.get(b"x509_verify_cert_sig\0").unwrap() };
+    for (exponent, want) in [
+        (&[0x01u8, 0x00, 0x01][..], -3),
+        (&[0x7F, 0xFF, 0xFF, 0xFF], -3),
+        (&[0x01, 0x00, 0x00, 0x00, 0x01], -14),
+        (&[0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF], -14),
+    ] {
+        let base = rsa_bytes(exponent);
+        for algorithm in [1, 2] {
+            let mut rec = rsa_record(&base, exponent);
+            (rec[8], rec[9]) = (algorithm, 32);
+            let at = rec.as_ptr() as i64;
+            let got = unsafe { verify(at, at) };
+            assert_eq!(got, want, "exponent {exponent:02x?}, algorithm {algorithm}");
+        }
+    }
+}
+
+/// The search has one bound for the work of its RSA checks: the multiplications of 64 checks with
+/// the exponent 65537 (17 each). An exponent of 31 one bits costs 60, so 18 checks spend it.
+#[test]
+fn the_rsa_work_of_one_path_search_has_a_bound() {
+    let Some(so) = build_x509_so() else { return };
+    let lib = unsafe { Library::new(so).expect("dlopen x509 .so") };
+    let search: Symbol<SearchFn> = unsafe { lib.get(b"x509_path_search\0").unwrap() };
+    for (exponent, want) in [
+        (&[0x01u8, 0x00, 0x01][..], (-3, 20)),
+        (&[0x7F, 0xFF, 0xFF, 0xFF], (-13, 18)),
+    ] {
+        let base = rsa_bytes(exponent);
+        let leaf = rsa_record(&base, exponent);
+        let anchors = [leaf; 20];
+        let mut path = [0i64; 9];
+        (path[0], path[8]) = (leaf.as_ptr() as i64, 64 * 17);
+        let mut left = 64i64;
+        let (recs, anchors) = (leaf.as_ptr() as i64, anchors.as_ptr() as i64);
+        let (path, budget) = (path.as_mut_ptr() as i64, &mut left as *mut i64 as i64);
+        let got = unsafe { search(recs, 1, anchors, 20, path, 1, 1, 0, budget) };
+        assert_eq!((got, 64 - left), want, "exponent {exponent:02x?}");
+    }
+}

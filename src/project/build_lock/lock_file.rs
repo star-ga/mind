@@ -61,7 +61,8 @@ fn replace(old: File, path: &Path) -> io::Result<Option<File>> {
 }
 
 /// Open or make the file at `path` with mode 0600, never through a link, and tell whether a group
-/// or other mode bit lets another account open it (and so hold a lock on it).
+/// or other mode bit lets another account open it (and so hold a lock on it). The mode is a rule of
+/// a Unix host; on Windows the file has the access list of its folder, and the answer is `false`.
 fn open_private(path: &Path) -> io::Result<(File, bool)> {
     crate::build::atomic_publish::clear_link(path)?;
     let mut options = OpenOptions::new();

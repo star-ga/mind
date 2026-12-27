@@ -10,6 +10,13 @@ export class Mic2ParseError extends Error {
         this.line = line;
     }
 }
+/** Typed error for a module that can not be written as mic@2 text with the same meaning. */
+export class Mic2EmitError extends Error {
+    constructor(message) {
+        super(`mic@2 emit error: ${message}`);
+        this.name = "Mic2EmitError";
+    }
+}
 /** Typed error for MIC-B binary codec failures. */
 export class MicbError extends Error {
     constructor(message) {

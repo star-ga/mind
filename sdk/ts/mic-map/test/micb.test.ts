@@ -2,7 +2,7 @@
 // Licensed under the STARGA MIC/MAP License, Version 1.0 (see LICENSE).
 // MIC/MAP TypeScript SDK — STARGA Inc.
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -209,5 +209,60 @@ describe("MIC-B — string table deduplication", () => {
     const bytes = encodeBinary(mod);
     const decoded = decodeBinary(bytes);
     expect(modulesEqual(mod, decoded)).toBe(true);
+  });
+});
+
+describe("MIC-B — one byte form for one module", () => {
+  // MICB, version 2, one string "x", no symbol, one type f32 of rank 0, one arg x, output 0.
+  const bytes = [0x4d, 0x49, 0x43, 0x42, 2, 1, 1, 0x78, 0, 1, 1, 0, 1, 0, 0, 0, 0];
+
+  it("reads the form that the writer makes", () => {
+    const module = decodeBinary(new Uint8Array(bytes));
+    expect(Array.from(encodeBinary(module))).toEqual(bytes);
+  });
+
+  it.each([
+    ["a byte after the module", [...bytes, 0], "bytes after the module"],
+    ["a MAP section", [...bytes, 0x4d, 0], "MAP section"],
+    ["a long form of a number", [...bytes.slice(0, -1), 0x80, 0], "not the byte form"],
+    ["a string that no entry uses", [...bytes.slice(0, 5), 2, 1, 0x78, 1, 0x79, ...bytes.slice(8)], "not the byte form"],
+    ["a name with a line end", [...bytes.slice(0, 7), 0x0a, ...bytes.slice(8)], "not one token"],
+    ["a name that is not UTF-8", [...bytes.slice(0, 7), 0xff, ...bytes.slice(8)], "not UTF-8"],
+  ])("refuses %s", (_, input, message) => {
+    expect(() => decodeBinary(new Uint8Array(input))).toThrow(message);
+  });
+
+  it("refuses an input above its limit", () => {
+    expect(() => decodeBinary(new Uint8Array(10 * 1024 * 1024 + 1))).toThrow("input too large");
+  });
+});
+
+describe("MIC-B — a name is read once, however many nodes use it", () => {
+  const name = "n".repeat(4096);
+  const node = { kind: "node" as const, op: { kind: "custom" as const, name }, inputs: [] };
+  const moduleOf = (nodes: number) =>
+    encodeBinary({ symbols: [], types: [], values: Array(nodes).fill(node), output: 0 });
+
+  /** The characters that the reader gives to a pattern while it decodes. */
+  function charactersTested(bytes: Uint8Array): number {
+    const spy = vi.spyOn(RegExp.prototype, "test");
+    try {
+      decodeBinary(bytes);
+      return spy.mock.calls.reduce((sum, [text]) => sum + String(text).length, 0);
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it("does the same work on a name for 2 nodes and for 200", () => {
+    const few = charactersTested(moduleOf(2));
+    expect(few).toBeGreaterThanOrEqual(name.length);
+    expect(charactersTested(moduleOf(200))).toBe(few);
+  });
+
+  it("refuses a name that is in the table two times", () => {
+    // Two strings "x", no symbol, no type, no value, output 0.
+    const bytes = [0x4d, 0x49, 0x43, 0x42, 2, 2, 1, 0x78, 1, 0x78, 0, 0, 0, 0];
+    expect(() => decodeBinary(new Uint8Array(bytes))).toThrow("a second time");
   });
 });

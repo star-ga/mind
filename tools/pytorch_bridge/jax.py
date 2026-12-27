@@ -111,7 +111,7 @@ def _parse_hlo_line(
     if "=" not in line:
         return None
     lhs, _, rhs = line.partition("=")
-    out = lhs.strip()
+    out = lhs.strip().removeprefix("ROOT ").lstrip("%")
     rhs = rhs.strip()
     # f32[16,16] dot(%a, %b), ...
     bracket = rhs.find("[")
@@ -128,7 +128,7 @@ def _parse_hlo_line(
         return None
     op_name = op_part[:paren].strip()
     args_str = op_part[paren + 1 :].rstrip(")")
-    in_names = [a.strip() for a in args_str.split(",") if a.strip()]
+    in_names = [a.strip().lstrip("%") for a in args_str.split(",") if a.strip()]
     try:
         shape = [int(s) for s in shape_str.split(",") if s.strip()]
     except ValueError:

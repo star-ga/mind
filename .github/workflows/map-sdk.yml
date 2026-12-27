@@ -64,6 +64,11 @@ jobs:
         working-directory: sdk/ts/mic-map
         run: npm ci --ignore-scripts
 
+      - name: Audit the locked dependencies
+        # docs/security.md says that the package is audited: this is the step that does it.
+        working-directory: sdk/ts/mic-map
+        run: npm audit
+
       - name: Typecheck
         working-directory: sdk/ts/mic-map
         run: npm run typecheck

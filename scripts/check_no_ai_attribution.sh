@@ -118,6 +118,19 @@ if [ -n "$hits" ]; then
   echo "agent client list, a shelled-out CLI backend) are fine."
   exit 1
 fi
+# A public text can name a component of STARGA, never a file inside a component whose source is
+# not public: a reader can not open it. Same corpus as above.
+layout=$(git grep -nE '\bmind-(runtime|law|agents)/src/' -- "${PATHSPEC[@]}")
+rc=$?
+if [ "$rc" -gt 1 ]; then
+  echo "::error::git grep failed (rc=$rc) - the layout rule did not run; refusing to pass."
+  exit 1
+fi
+if [ -n "$layout" ]; then
+  echo "::error::a file path of a component whose source is not public; name what it does:"
+  echo "$layout"
+  exit 1
+fi
 # ---------------------------------------------------------------------------
 # ARTIFACT SCAN - deliberately a DIFFERENT strength from the scan above.
 #

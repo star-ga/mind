@@ -67,6 +67,64 @@ pub fn m3r_utf8(p: i64, n: i64) -> i64 {
     return 1;
 }
 
+// The code point at p[i .. n) when a text must not hold it as it is, else -1: a control character
+// (U+0000 to U+001F, U+007F to U+009F), and a character that changes the direction or has no width
+// (U+200B to U+200F, U+202A to U+202E, U+2066 to U+2069). The list is that of `printable` in
+// src/bin/mindc/verify_text.rs.
+fn m3r_control(p: i64, i: i64, n: i64) -> i64 {
+    let v: i64 = m3r_b(p, i);
+    if v < 32 || v == 127 {
+        return v;
+    }
+    if v == 194 && i + 1 < n && m3r_b(p, i + 1) < 160 {
+        return m3r_b(p, i + 1);
+    }
+    if v != 226 || i + 2 >= n {
+        return 0 - 1;
+    }
+    let c: i64 = 8192 + (m3r_b(p, i + 1) - 128) * 64 + m3r_b(p, i + 2) - 128;
+    if c >= 8203 && c <= 8207 || c >= 8234 && c <= 8238 || c >= 8294 && c <= 8297 {
+        return c;
+    }
+    return 0 - 1;
+}
+
+// The n bytes at p, which are UTF-8, as a new block [length | bytes] with each such character as
+// `\u{..}`: a string of an artifact cannot add a line to a report or drive a terminal.
+pub fn m3r_shown(p: i64, n: i64) -> i64 {
+    let out: i64 = m3r_alloc(6 * n + 16);
+    let to: i64 = out + 8;
+    let digits: String = "0123456789abcdef";
+    let mut at: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let c: i64 = m3r_control(p, i, n);
+        if c < 0 {
+            __mind_store_i8(to + at, m3r_b(p, i));
+            at = at + 1;
+            i = i + 1;
+        } else {
+            __mind_store_i8(to + at, 92);
+            __mind_store_i8(to + at + 1, 117);
+            __mind_store_i8(to + at + 2, 123);
+            at = at + 3;
+            let mut shift: i64 = 12;
+            while shift >= 0 {
+                if c >> shift != 0 || shift == 0 {
+                    __mind_store_i8(to + at, m3r_b(digits.addr, (c >> shift) & 15));
+                    at = at + 1;
+                }
+                shift = shift - 4;
+            }
+            __mind_store_i8(to + at, 125);
+            at = at + 1;
+            i = i + m3r_utf8_step(p, i, n);
+        }
+    }
+    m3r_s(out, 0, at);
+    return out;
+}
+
 // Byte order of two ranges: -1, 0 or 1.
 pub fn m3r_cmp(a: i64, an: i64, b: i64, bn: i64) -> i64 {
     let n: i64 = m3r_min(an, bn);

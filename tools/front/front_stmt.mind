@@ -35,6 +35,9 @@ pub fn parse_source(st: i64) -> i64 {
         buf_push_str(err_begin(st, 3), "the source is not valid UTF-8");
         return 0 - 1;
     }
+    if st_err(st) != 0 {
+        return 0 - 1;
+    }
     let from: i64 = list_begin(st);
     skip_lines(st);
     while at_end(st) == 0 {

@@ -33,18 +33,26 @@ export function dtypeFromByte(b) {
     };
     return map[b];
 }
+const OPCODE_TOKENS = {
+    matmul: "m", add: "+", sub: "-", mul: "*", div: "/",
+    relu: "r", softmax: "s", sigmoid: "sig", tanh: "th", gelu: "gelu",
+    layernorm: "ln", transpose: "t", reshape: "rshp",
+    sum: "sum", mean: "mean", max: "max",
+    concat: "cat", split: "split", gather: "gth",
+};
 /** Map opcode kind to MIC v2 text token. Mirrors Rust Opcode::as_token(). */
 export function opcodeToken(op) {
-    const map = {
-        matmul: "m", add: "+", sub: "-", mul: "*", div: "/",
-        relu: "r", softmax: "s", sigmoid: "sig", tanh: "th", gelu: "gelu",
-        layernorm: "ln", transpose: "t", reshape: "rshp",
-        sum: "sum", mean: "mean", max: "max",
-        concat: "cat", split: "split", gather: "gth",
-    };
     if (op.kind === "custom")
         return op.name;
-    return map[op.kind] ?? op.kind;
+    return OPCODE_TOKENS[op.kind] ?? op.kind;
+}
+/** True when `s` is one token of mic@2 text: not empty, and no white space as Rust splits it. */
+export function isName(s) {
+    return /^[^\s\u0085]+$/.test(s);
+}
+/** True when `s` can name a custom opcode: it opens a line, so it is no other entry of the text. */
+export function isCustomName(s) {
+    return isName(s) && !/^(#|T\d+$|[SOap]$)/.test(s) && !Object.values(OPCODE_TOKENS).includes(s);
 }
 /** Convert opcode to binary byte. Mirrors Rust Opcode::to_byte(). */
 export function opcodeToByte(op) {

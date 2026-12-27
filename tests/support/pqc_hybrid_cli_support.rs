@@ -177,3 +177,5 @@ pub(super) fn assert_bad_32_byte_seed(env_name: &str, seed: &str, label: &str, d
 
 #[path = "pqc_lone_leg_controls.rs"]
 mod lone_leg;
+#[path = "pqc_one_signer.rs"]
+mod one_signer;

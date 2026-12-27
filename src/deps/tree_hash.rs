@@ -15,8 +15,9 @@ use anyhow::{Context, Result, anyhow};
 /// One file of a tree: its path relative to the root (`/` separators) and its SHA-256.
 pub(super) type TreeFile = (String, String);
 
-/// Left out of every tree hash, at any depth.
-const NEVER_HASHED: [&str; 2] = [".git", ".mind_tree_sha256"];
+/// Left out of every tree hash, at any depth. A file below one can change with no drift, so an
+/// entry there gets a warning (`project::path_deps`).
+pub(crate) const NEVER_HASHED: [&str; 2] = [".git", ".mind_tree_sha256"];
 
 /// Most files one dependency tree may hold; a larger tree is refused, not hashed.
 const MAX_TREE_FILES: usize = 200_000;

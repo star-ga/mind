@@ -4,7 +4,7 @@
 
 //! A tool that is a whole command of `mindc` (docs/mind-tools.md, "A tool that is a command").
 
-use super::{Captured, Tool};
+use super::{COMMAND_SECONDS, COMMAND_SPACE, Captured, Tool};
 use crate::build::native_bridge::child;
 use std::ffi::OsString;
 use std::process::Stdio;
@@ -33,7 +33,7 @@ impl Tool<'_> {
     /// on the streams of `mindc`. So is that of a run that the user stopped. Each other run prints
     /// nothing: the formatter in Rust can do the whole run again, and its output is one piece.
     ///
-    /// It has no time limit, because it does the work of `mindc`.
+    /// Its limit of time is the processor time that it uses, because it does the work of `mindc`.
     pub fn command(&self, args: &[OsString], input: &[u8]) -> Result<i32, NoAnswer> {
         // A caller that ignores this signal would take the exit status of the tool away.
         #[cfg(unix)]
@@ -45,7 +45,7 @@ impl Tool<'_> {
             let mut cmd = crate::project::child_env::command(path);
             cmd.args(args).env_clear();
             #[cfg(target_os = "linux")]
-            end_with_this_process(&mut cmd);
+            hold(&mut cmd);
             cmd.stdin(Stdio::piped());
             cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
         });
@@ -73,12 +73,15 @@ impl Tool<'_> {
             hand_on(&run, 1);
         }
         let how = child::describe_reaped(&child::Reaped::Exited(run.status));
-        // A tool that cannot get its memory ends by a signal, or with status 70.
+        // A tool that cannot get its memory ends by a signal, or with status 70. SIGXCPU is the end
+        // of its processor time.
         Err(NoAnswer {
             why: format!(
                 "the MIND tool `{}` did not come to its end: it {how}. Its memory can have ended: \
-                 it needs about 1.2 GiB of address space (`ulimit -v`)",
-                self.file
+                 it needs about 1.2 GiB of address space (`ulimit -v`) and gets at most {} GiB. It \
+                 gets {COMMAND_SECONDS} s of processor time",
+                self.file,
+                COMMAND_SPACE >> 30
             ),
             is_stopped,
         })
@@ -124,15 +127,17 @@ fn hand_on(run: &std::process::Output, code: i32) -> i32 {
     code
 }
 
-/// The kernel ends the tool when `mindc` ends. Without this a killed `mindc fmt` would go on to
-/// write files.
+/// The kernel ends the tool above its limits, and when `mindc` ends: without the second rule a
+/// killed `mindc fmt` would go on to write files.
 #[cfg(target_os = "linux")]
-fn end_with_this_process(cmd: &mut std::process::Command) {
+fn hold(cmd: &mut std::process::Command) {
     use std::os::unix::process::CommandExt as _;
     let parent = std::process::id();
-    // SAFETY: `prctl`, `getppid` and the error value are async-signal-safe.
+    // SAFETY: `prctl`, `getppid`, `at_most` and the error value are async-signal-safe.
     unsafe {
         cmd.pre_exec(move || {
+            super::at_most(libc::RLIMIT_AS as i32, COMMAND_SPACE)?;
+            super::at_most(libc::RLIMIT_CPU as i32, COMMAND_SECONDS)?;
             if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
                 return Err(std::io::Error::last_os_error());
             }

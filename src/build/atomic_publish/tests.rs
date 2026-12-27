@@ -118,6 +118,27 @@ fn publish_keeps_the_mode_of_the_file_it_replaces() {
     assert_eq!((fs::read(&dest).unwrap(), mode), (b"NEW".to_vec(), 0o640));
 }
 
+/// A link at the destination gives no mode: the new file has the mode of a new file.
+#[test]
+fn publish_takes_no_mode_from_the_target_of_a_link() {
+    let td = TempDir::new().unwrap();
+    let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let (named, dest, fresh) = (
+        td.path().join("named"),
+        td.path().join("dest"),
+        td.path().join("fresh"),
+    );
+    fs::write(&named, "OLD").unwrap();
+    fs::set_permissions(&named, fs::Permissions::from_mode(0o666)).unwrap();
+    symlink(&named, &dest).unwrap();
+    publish_bytes(&dest, b"NEW", None, true).unwrap();
+    publish_bytes(&fresh, b"NEW", None, true).unwrap();
+    assert_eq!(fs::read(&named).unwrap(), b"OLD");
+    assert_eq!(mode(&dest), mode(&fresh));
+    // Control: the mode of the named file is not the one of a new file.
+    assert_ne!(mode(&named), mode(&fresh), "the umask is 0");
+}
+
 #[test]
 fn write_atomic_does_not_follow_a_link_at_the_old_tmp_name() {
     let td = TempDir::new().unwrap();
@@ -170,17 +191,28 @@ fn confine_dir_refuses_a_link_that_leads_outside_and_creates_nothing_behind_it()
 }
 
 #[test]
-fn confine_dir_allows_an_inside_link_and_a_linked_root() {
+fn confine_dir_refuses_an_inside_link_and_allows_a_linked_root() {
     let td = TempDir::new().unwrap();
     let root = td.path().join("proj");
-    fs::create_dir_all(root.join("real_target")).unwrap();
-    symlink(root.join("real_target"), root.join("target")).unwrap();
-    let got = confine_dir(&root, &root.join("target/debug"), true).unwrap();
-    assert!(got.is_dir());
-    assert!(got.starts_with(root.canonicalize().unwrap()));
+    fs::create_dir_all(root.join("kept")).unwrap();
+    fs::create_dir_all(root.join("target")).unwrap();
+    for link in ["target/debug", "out"] {
+        symlink(root.join("kept"), root.join(link)).unwrap();
+        for (dir, create) in [(link.to_string(), true), (format!("{link}/a/b"), false)] {
+            let err = confine_dir(&root, &root.join(dir), create).unwrap_err();
+            let text = format!("{err:#}");
+            assert!(text.contains("goes through the link"), "{text}");
+            assert!(
+                text.contains(&root.join(link).display().to_string()),
+                "{text}"
+            );
+        }
+    }
+    assert_eq!(fs::read_dir(root.join("kept")).unwrap().count(), 0);
     let alias = td.path().join("alias");
     symlink(&root, &alias).unwrap();
-    confine_dir(&alias, &alias.join("target/debug"), true).unwrap();
+    let got = confine_dir(&alias, &alias.join("target/release"), true).unwrap();
+    assert_eq!(got, root.canonicalize().unwrap().join("target/release"));
 }
 
 #[test]
@@ -226,11 +258,12 @@ fn clear_output_links_clears_each_spelling_of_the_output_operand() {
 #[test]
 fn confine_dir_returns_the_canonical_folder_and_refuses_one_others_can_write() {
     let td = TempDir::new().unwrap();
+    let real = td.path().join("real_proj");
+    fs::create_dir_all(&real).unwrap();
     let root = td.path().join("proj");
-    fs::create_dir_all(root.join("real_target")).unwrap();
-    symlink(root.join("real_target"), root.join("target")).unwrap();
+    symlink(&real, &root).unwrap();
     let got = confine_dir(&root, &root.join("target/debug"), true).unwrap();
-    assert_eq!(got, root.canonicalize().unwrap().join("real_target/debug"));
+    assert_eq!(got, real.canonicalize().unwrap().join("target/debug"));
     let mode = fs::metadata(&got).unwrap().permissions().mode() & 0o777;
     assert_eq!(
         mode & 0o022,

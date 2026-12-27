@@ -373,8 +373,9 @@ enum Command {
         /// Trust anchor: pin the expected signer public key(s) as hex (repeatable).
         /// When set, EVERY signer key of a signed artifact MUST be in this allowlist, or
         /// verify fails (exit 1). Hybrid scheme: pin `signature.mldsa87_pubkey` AND
-        /// `signature.slhdsa_pubkey`. Scheme `ml-dsa-65`: pin `signature.mldsa_pubkey`.
-        /// A retired Ed25519 key (`signature.pubkey`) is never trusted. Add keys with
+        /// `signature.slhdsa_pubkey` of ONE signer: the first ML-DSA-87 pin goes with the
+        /// first SLH-DSA pin, the second with the second. A lone `ml-dsa-65` signature and
+        /// a retired Ed25519 key (`signature.pubkey`) are never trusted. Add keys with
         /// `MIND_EVIDENCE_VERIFY_PUBKEYS` too (comma/space-separated hex).
         /// Pinning a key makes a signature REQUIRED: an unsigned (or signature-stripped)
         /// artifact is rejected fail-closed even if its trace_hash is intact, so the pin
@@ -1960,8 +1961,8 @@ fn run_verify(
     trusted: &[Vec<u8>],
 ) -> i32 {
     use libmind::ir::compact::{
-        CollapseVerifyStatus, Determinism, EvidenceError, Mic3NonCanonical, TraceHashKind,
-        mic3_canonical_check, mic3_evidence_report, parse_mic3_envelope,
+        CollapseVerifyStatus, Determinism, EvidenceError, TraceHashKind, mic3_canonical_check,
+        mic3_evidence_report, parse_mic3_envelope,
     };
     use libmind::ir::{IrVerifyError, check_ssa_well_formed, verify_module};
 
@@ -1991,19 +1992,18 @@ fn run_verify(
     // documented as a hard gate of `mindc verify`, with ZERO call sites outside its
     // own unit tests.
     //
-    // `Unparseable` is deliberately NOT fatal here: canonicality is undecidable on a
-    // body that does not decode, and the parse/SSA path immediately below reports the
-    // authoritative diagnostic for it. Every other variant fails closed.
-    if let Err(nc) = mic3_canonical_check(&bytes) {
-        if !matches!(nc, Mic3NonCanonical::Unparseable) {
-            eprintln!(
-                "error[verify]: {artifact} is not in canonical mic@3 form: {nc}\n  \
-                 the artifact's literal bytes differ from the canonical re-emission of \
-                 the IR they decode to, so a signature or trace_hash over it would not \
-                 identify these exact bytes (fail-closed)"
-            );
-            return 1;
-        }
+    // A body that does not decode goes on to the parse/SSA step below, which refuses it
+    // and names the fault. A body that decodes and has no canonical re-emission ends here,
+    // as every other variant does.
+    let decodes = || parse_mic3_envelope(&bytes).is_ok();
+    if let Some(nc) = artifact_input::not_canonical(mic3_canonical_check(&bytes), decodes) {
+        eprintln!(
+            "error[verify]: {artifact} is not in canonical mic@3 form: {nc}\n  \
+             the artifact's literal bytes differ from the canonical re-emission of \
+             the IR they decode to, so a signature or trace_hash over it would not \
+             identify these exact bytes (fail-closed)"
+        );
+        return 1;
     }
 
     // SSA well-formedness (RFC 0017, second static-verification slice): parse
@@ -2146,25 +2146,10 @@ fn run_verify(
             let extras = verify_text::map_extras(&bytes);
             // Signer trust verdict, computed ONCE before either report so the JSON
             // field cannot disagree with the exit status. Only a signature of the
-            // signed profile counts, and it proves the EMBEDDED key signed: the verdict
-            // also needs a pinned allowlist holding EVERY signer key (both legs).
-            // `all()` over an empty key set is vacuously true, so guard it.
-            let signer_keys: Vec<&[u8]> = match &sig_status {
-                SignatureStatus::Valid(v) if v.scheme == signed_profile::SIGNED_PROFILE => [
-                    v.ed25519_pubkey.as_ref().map(|pk| pk.as_slice()),
-                    v.mldsa_pubkey.as_deref(),
-                    v.mldsa87_pubkey.as_deref(),
-                    v.slhdsa_pubkey.as_deref(),
-                ]
-                .into_iter()
-                .flatten()
-                .collect(),
-                _ => Vec::new(),
-            };
-            let all_trusted = !signer_keys.is_empty()
-                && signer_keys
-                    .iter()
-                    .all(|pk| trusted.iter().any(|t| t.as_slice() == *pk));
+            // signed profile counts, and it proves the EMBEDDED keys signed: the verdict
+            // also needs a pinned signer that owns both keys.
+            let all_trusted = matches!(&sig_status, SignatureStatus::Valid(v)
+                if v.scheme == signed_profile::SIGNED_PROFILE && pins::one_signer(trusted, v));
 
             if json {
                 // Hand-formatted JSON keeps the binary free of a serde dependency
@@ -2280,7 +2265,8 @@ fn run_verify(
                 if let SignatureStatus::Valid(v) = &sig_status {
                     if !trusted.is_empty() && !all_trusted {
                         eprintln!(
-                            "error[verify]: signer key is NOT in the trusted allowlist (--signer-pubkey / MIND_EVIDENCE_VERIFY_PUBKEYS) — refusing to report valid"
+                            "error[verify]: signer key is NOT in the trusted allowlist (--signer-pubkey / MIND_EVIDENCE_VERIFY_PUBKEYS) — refusing to report valid. {}",
+                            pins::ONE_SIGNER
                         );
                         signed_profile::print_signer_keys("artifact", v);
                         return 1;

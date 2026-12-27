@@ -1523,9 +1523,10 @@ fn compile_sources(
         .filter(|_| !explicit_sources && opts.emit != EmitKind::Object)
         .zip(native_refs.as_ref());
     #[cfg(feature = "cross-module-imports")]
-    let kept = source_root.and_then(|(root, called)| {
-        unreached::leave_out(snapshot, entry_path, root, &dep_roots, called)
-    });
+    let kept = source_root
+        .map(|(root, called)| unreached::leave_out(snapshot, entry_path, root, &dep_roots, called))
+        .transpose()?
+        .flatten();
     #[cfg(feature = "cross-module-imports")]
     let snapshot = kept.as_ref().unwrap_or(snapshot);
     #[cfg(feature = "cross-module-imports")]
@@ -1534,7 +1535,6 @@ fn compile_sources(
     // once, before the per-file compile loop, and set it at project
     // scope so each file's existing single-file pipeline resolves
     // symbols declared in sibling files. Gated; restores after the loop.
-    // The per-file compile signature is unchanged (moat held).
     #[cfg(feature = "cross-module-imports")]
     let (project_table_guard, _instances) = {
         // Module-key root: an explicit-sources set can span subtrees OUTSIDE

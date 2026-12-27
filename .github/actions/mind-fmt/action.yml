@@ -21,7 +21,7 @@ runs:
         rm -rf "$W"; mkdir -p "$W"; cp -r tools/front tools/fmt tools/fmt_check tools/fmt_tool "$W/"
         fail() { echo "::error::mind-fmt: $1"; exit 1; }
         # The formatter repeats the rule by which the compiler reads a line `// mind:` (tools/fmt/fmt_directive.mind).
-        N=examples/mindc_mind; RULE=3c323722237ab7b60f3b839ed5ca0d8a04faf956c7f7b4edaaa99008526fc70b
+        N=examples/mindc_mind; RULE=b585f18294581257657678142f7152ef964fbc0564cbcf1e9df953da6cf25325
         rule=$( { sed -n '/^pub fn nbo_directive_full/,/^}/p' "$N/nb_opt_level.mind"; sed -n '/^pub fn nbas_dir_eq/,/^pub fn nbas_is_free/p' "$N/nb_alloc_select.mind"; } | sha256sum | cut -c1-64)
         [ "$rule" = "$RULE" ] || fail "the compiler reads the // mind: lines by another rule: change fmt_directive.mind, then RULE to $rule"
         [ "$(grep -l 4207609350952333103 "$N"/*.mind | wc -l)" = 2 ] || fail "a third part of the compiler reads // mind: lines: add its rule to fmt_directive.mind"
@@ -130,6 +130,14 @@ runs:
         both "the width of the project" "mkdir s; printf \"$P\" > Mind.toml; echo \"\$bad\" > s/a.mind" s
         grep -q '^  g(1)' "$D/$cases/mind/t/s/a.mind" || fail "the width of Mind.toml is not used"
         both "a Mind.toml that others can write" "printf \"$P\" > Mind.toml; chmod 666 Mind.toml; echo \"\$bad\" > a.mind" a.mind
+        # DIFF: a table of the lines has a bound. Above it the equal lines at the start need no cells, and then all other lines are one change.
+        both "a diff of many changed lines" 'for i in $(seq 17000); do echo "let a=$i"; done > a.mind' --diff .
+        [ "$(grep -c '^@@' "$D/$cases/mind.out")" = 1 ] || fail "a diff above its bound has more than one hunk"
+        both "a diff of one line in many" '{ seq 20000 | sed "s/.*/let a = 1/"; echo "let b=2"; seq 20000 | sed "s/.*/let a = 1/"; } > a.mind' --diff .
+        [ "$(wc -l < "$D/$cases/mind.out")" = 12 ] || fail "a diff of one line in many has another size"
+        # An enum counts at any depth of the file.
+        both "an enum in a function" 'printf "fn f() {\n enum E { A, B }\n let  x = E .c;\n}\n" > a.mind' a.mind
+        grep -qF 'E .c' "$D/$cases/mind/t/a.mind" || fail "an enum in a function: the file is not formatted"
         alone() { # name, words of the message: the MIND formatter in ., with its own answer and the source as it was
           name="$1"; words="$2"; shift 2; cases=$((cases + 1)); cp -p a.mind "$D/before"; r=0
           "$@" > "$D/out" 2> "$D/err" || r=$?
@@ -190,14 +198,22 @@ runs:
           rm -f -- .mind-fmt.0.tmp; : > .mind-fmt.0.tmp; r=0; wait "$a" || r=$?
           [ "$r" = 1 ] && cmp x.mind x.before && grep -qF "removed or replaced the new file" x.err || { cat x.err; fail "a replaced new file: exit $r"; }; cd ..; rm -rf two
         fi
-        # An editor saves a longer text after the last read, before the file is opened: no end of it stays.
+        # An editor saves a longer text after the last read, before the file is cut: no end of it stays.
         if command -v strace > /dev/null; then
           cases=$((cases + 1)); echo 'fn  f( ){ g( 1 ) }' > a.mind; chgrp "$other" a.mind; "$F" --stdin < a.mind > "$D/want"
           cp -p a.mind "$D/keep"; strace -qq -o "$D/trace" -e trace=openat "$F" a.mind || fail "the trace of a write"
-          n=$(grep -n 'O_TRUNC\|O_WRONLY|O_NOFOLLOW' "$D/trace" | grep '"a.mind"' | tail -1 | cut -d: -f1); [ -n "$n" ] || fail "no open of the source in the trace"
+          n=$(grep -n '"/proc/self/fd/[0-9]*", .*O_TRUNC' "$D/trace" | tail -1 | cut -d: -f1); [ -n "$n" ] || fail "no cut of the source in the trace"
+          if grep O_TRUNC "$D/trace" | grep '"a.mind"' > /dev/null; then fail "the source is cut by its name"; fi
           cat "$D/keep" > a.mind; strace -qq -o /dev/null -e trace=openat -e inject=openat:delay_enter=1500000:when="$n" "$F" a.mind 2> "$D/err" & a=$!; sleep 0.7
           printf '// a save by an editor that is much longer than the formatted text of this file is\n' > a.mind; wait "$a" || { cat "$D/err"; fail "a save before the open: status"; }
           cmp a.mind "$D/want" || { cat a.mind; fail "a save before the open: the file is a mix"; }
+          # The folder of the path becomes another one during the write: the file that was read gets the text, and the other one stays.
+          cases=$((cases + 1)); mkdir one two; echo 'fn  f( ){ g( 1 ) }' > one/a.mind; chgrp "$other" one/a.mind; "$F" --stdin < one/a.mind > "$D/want"; cp -p one/a.mind two/a.mind; ln -s one d
+          strace -qq -o "$D/trace" -e trace=openat "$F" d/a.mind || fail "the trace of a write below a link"
+          n=$(grep -n '"/proc/self/fd/[0-9]*", .*O_TRUNC' "$D/trace" | tail -1 | cut -d: -f1); [ -n "$n" ] || fail "no cut below a link in the trace"
+          cp -p two/a.mind one/a.mind; strace -qq -o /dev/null -e trace=openat -e inject=openat:delay_enter=1500000:when="$n" "$F" d/a.mind 2> "$D/err" & a=$!; sleep 0.7
+          ln -sfn two d; wait "$a" || { cat "$D/err"; fail "a changed folder: status"; }
+          cmp one/a.mind "$D/want" && [ "$(cat two/a.mind)" = 'fn  f( ){ g( 1 ) }' ] && [ -z "$(find . -name '*.fmt-keep')" ] || fail "a changed folder: the write went to another file"; rm -rf one two d
         fi
         # Files of another group are written in batches. A run that is killed at any step of a batch loses no text: each file
         # is old or new, or the complete new text is beside it. The counts show that the kills met each step.

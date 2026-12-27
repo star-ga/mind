@@ -86,7 +86,8 @@ fn broadcast(l: &Dense, r: &Dense, f: impl Fn(f64, f64) -> f64) -> Dense {
 }
 
 fn reduce(x: &Dense, axes: &[i64], keepdims: bool, mean: bool) -> Dense {
-    let gone = |i: usize| axes.is_empty() || axes.contains(&(i as i64));
+    let rank = x.dims.len();
+    let gone = |i: usize| axes.is_empty() || axes.iter().any(|a| from_end(*a, rank) == i);
     let all = x.dims.iter().enumerate();
     let kept = all.map(|(i, &n)| if gone(i) { 1 } else { n }).collect();
     let mut sum = Dense::build(kept, |_| 0.0);

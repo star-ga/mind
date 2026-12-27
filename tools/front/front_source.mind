@@ -23,6 +23,7 @@ import front_mem;
 import front_buf;
 import front_state;
 import front_scan;
+import front_view;
 
 // The offset after the character literal at `i`, or 0 when it is not one.
 fn char_literal_end(a: i64, i: i64, len: i64) -> i64 {
@@ -87,19 +88,6 @@ fn next_mark(a: i64, from: i64, len: i64) -> i64 {
     len
 }
 
-fn fill_blanks(a: i64, from: i64, to: i64) -> i64 {
-    let mut i: i64 = from;
-    while i + 8 <= to {
-        __mind_store_i64(a + i, 2314885530818453536);
-        i = i + 8;
-    }
-    while i < to {
-        __mind_store_i8(a + i, 32);
-        i = i + 1;
-    }
-    0
-}
-
 fn scan_lines(st: i64, a: i64, len: i64) -> i64 {
     let starts: i64 = st_starts(st);
     grow_push(starts, 0);
@@ -145,6 +133,7 @@ fn string_lines(st: i64, start: i64, end: i64) -> i64 {
 fn step_string(st: i64, text: i64, start: i64, len: i64) -> i64 {
     let end: i64 = string_end(text, start, len);
     string_lines(st, start, end);
+    view_string(st, text, start, end, len);
     end
 }
 
@@ -155,7 +144,14 @@ fn step_note(st: i64, text: i64, start: i64, len: i64) -> i64 {
     grow_push(notes, line_of(st, start));
     grow_push(notes, start);
     grow_push(notes, end - start);
+    view_text(st, text, start, end, len);
     fill_blanks(text, start, end);
+    end
+}
+
+fn step_range(st: i64, text: i64, start: i64, len: i64) -> i64 {
+    let end: i64 = range_end(text, start, len);
+    view_text(st, text, start, end, len);
     end
 }
 
@@ -226,7 +222,7 @@ fn step_space(st: i64, text: i64, from: i64, len: i64, ranges: i64) -> i64 {
                 if b != 47 || c != 42 || ranges == 0 {
                     return p;
                 }
-                p = range_end(text, p, len);
+                p = step_range(st, text, p, len);
             }
         }
     }
@@ -260,7 +256,7 @@ fn step_braces(st: i64, text: i64, from: i64, len: i64, code: i64) -> i64 {
             p = p + 1;
         } else {
             if code == 0 && b == 47 && __mind_load_i8(text + p + 1) == 42 {
-                p = range_end(text, p, len);
+                p = step_range(st, text, p, len);
             } else {
                 p = step_code(st, text, p, len);
             }
@@ -291,11 +287,13 @@ fn step_value(st: i64, text: i64, from: i64, len: i64) -> i64 {
             }
         }
         if b == 47 && __mind_load_i8(text + p + 1) == 47 && p >= quoted {
+            view_text(st, text, from, p, len);
             return step_note(st, text, p, len);
         }
         p = p + 1;
         b = __mind_load_i8(text + p);
     }
+    view_text(st, text, from, p, len);
     p
 }
 

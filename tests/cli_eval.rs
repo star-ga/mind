@@ -46,3 +46,37 @@ fn mind_eval_basic_expr() {
     assert!(trimmed.contains("--- Result ---"), "{trimmed}");
     assert!(trimmed.ends_with("14"), "{trimmed}");
 }
+
+/// Each kind of failed evaluation ends with a status that is not 0.
+#[test]
+fn mind_eval_reports_an_error_in_its_status() {
+    let binary = crate::common::mind_bin();
+    if !binary.exists() {
+        crate::common::gate::skipped("cli_eval", "the mind binary is not built");
+        return;
+    }
+    for (source, want) in [
+        ("let x: i64 = 1\nx + y", 1),
+        (
+            "let x: Tensor[f32,(2,3)] = 0\nlet y: Tensor[f32,(4,5)] = 0\nx + y",
+            1,
+        ),
+        ("7 / 0", 79),
+        ("let = ", 2),
+        ("7 / 2", 0),
+    ] {
+        let output = Command::new(&binary)
+            .args(["eval", source])
+            .output()
+            .expect("failed to execute mind binary");
+        assert_eq!(output.status.code(), Some(want), "{source}: {output:?}");
+    }
+    let file = crate::common::scratch_dir("cli_eval").join("a_file.txt");
+    std::fs::write(&file, "a file, not a folder").unwrap();
+    let output = Command::new(&binary)
+        .args(["eval", "1 + 2", "--emit-mlir-file"])
+        .arg(file.join("out.mlir"))
+        .output()
+        .expect("failed to execute mind binary");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+}

@@ -92,7 +92,7 @@ MIND_HOT_INLINE int64_t mind_string_set(int64_t s, int64_t base, int64_t len, in
 // __mind_string_record(lit) — a new record with the fields of the read-only
 // record of a String literal. The compiler calls it where a change can reach
 // the literal; the bytes stay shared until the first push copies them (cap 0).
-MIND_EXPORT int64_t __mind_string_record(int64_t lit) {
+MIND_EXPORT MIND_LINK_ONLY int64_t __mind_string_record(int64_t lit) {
     return mind_string_set(mind_alloc_checked(24), __mind_load_i64(lit),
                            __mind_load_i64(lit + 8), __mind_load_i64(lit + 16));
 }

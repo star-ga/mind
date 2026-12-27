@@ -14,6 +14,9 @@
 //! 2. a git URL changed in `Mind.toml` after the lock: refused as stale, before
 //!    the cache is read; the same URL as the lock reaches the cache check;
 //! 3. a cached build does not skip the lock check.
+//!
+//! 4. a name that a file of the package takes from a file that nothing imports does not go to a
+//!    dependency that declares it too: the build stops and names it.
 
 #![cfg(all(unix, feature = "mlir-build", feature = "cross-module-imports"))]
 
@@ -240,5 +243,80 @@ fn a_cache_hit_does_not_skip_the_lock_check() {
         assert!(err.contains("Mind.lock not found"), "{backend}: {err}");
         write(&app, "Mind.lock", &lock_text);
         assert_retarget_refused(&app, backend, true);
+    }
+}
+
+const LIMITS: &str = "pub const MAX_ITEMS: i64 = 7;\n";
+const SIZE_1: &str = "pub fn size() -> i64 {\n    return 1;\n}\n";
+const SIZE_2: &str = "pub fn size() -> i64 {\n    return 2;\n}\n";
+const NOTHING: &str = "pub fn nothing() -> i64 {\n    return 0;\n}\n";
+
+/// `<base>/app` with these files, and the module `helper` of its dependency.
+fn app_with(base: &Path, files: &[(&str, &str)], helper: &str) -> PathBuf {
+    let app = packages(base, "mlir");
+    write(base, "lib1/src/helper.mind", helper);
+    for (name, text) in files {
+        write(base, &format!("app/src/{name}"), text);
+    }
+    lock(&app);
+    app
+}
+
+#[test]
+fn a_dependency_does_not_take_the_name_of_a_root_file() {
+    if !backends().contains(&"mlir") {
+        return;
+    }
+    let main =
+        "import helper;\n\nfn main() -> i64 {\n    return MAX_ITEMS + helper.nothing();\n}\n";
+    let helper = format!("{NOTHING}\npub const MAX_ITEMS: i64 = 99;\n");
+    let files = [("main.mind", main), ("limits.mind", LIMITS)];
+    let td = TempDir::new().unwrap();
+    let err = refused(&app_with(td.path(), &files, &helper), "t", false);
+    assert!(err.contains("both declare `MAX_ITEMS`"), "{err}");
+    // The same with one more name of the file that another root file has too.
+    let limits = format!("{LIMITS}\n{SIZE_1}");
+    let with_other = format!("import other;\n{main}");
+    let files = [
+        ("main.mind", with_other.as_str()),
+        ("limits.mind", &limits),
+        ("other.mind", SIZE_2),
+    ];
+    let td = TempDir::new().unwrap();
+    let err = refused(&app_with(td.path(), &files, &helper), "t", false);
+    assert!(err.contains("both declare `MAX_ITEMS`"), "{err}");
+    // Control: the constant has one owner.
+    let files = [("main.mind", main), ("limits.mind", LIMITS)];
+    let one_owner = helper.replace("MAX_ITEMS", "MAX_OTHER");
+    let td = TempDir::new().unwrap();
+    builds(
+        &app_with(td.path(), &files, &one_owner),
+        "t",
+        false,
+        7,
+        "mlir",
+    );
+}
+
+/// A root file that no root file uses changes nothing, also with a name of the dependency, and
+/// also when the program names the function of the dependency by its module or by an import.
+#[test]
+fn an_unused_root_file_with_a_name_of_a_dependency_is_no_part_of_the_build() {
+    if !backends().contains(&"mlir") {
+        return;
+    }
+    let main = "import helper;\n\nfn main() -> i64 {\n    return helper.nothing() + 5;\n}\n";
+    let helper = format!("{NOTHING}\n{SIZE_2}");
+    let owned = "import helper;\n\nfn main() -> i64 {\n    return helper.size() + 5;\n}\n";
+    for (main, want) in [(main, 5), (owned, 7)] {
+        let files = [("main.mind", main), ("draft.mind", SIZE_1)];
+        let td = TempDir::new().unwrap();
+        builds(
+            &app_with(td.path(), &files, &helper),
+            "t",
+            false,
+            want,
+            "mlir",
+        );
     }
 }

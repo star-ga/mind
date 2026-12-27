@@ -349,3 +349,53 @@ fn find_html_containing(dir: &std::path::Path, needle: &str) -> Option<PathBuf> 
     }
     None
 }
+
+// ---------------------------------------------------------------------------
+// Text of a source file and a file name stay text in every page
+// ---------------------------------------------------------------------------
+
+const MARKUP_SRC: &str = r#"/// See [the note](other:void).
+///
+/// ```x"><i data-marker="1
+/// let a = 1;
+/// ```
+/// Control: <i data-control="1">
+pub fn vk_f(a: i64) -> i64 {
+    a
+}
+"#;
+
+#[test]
+fn doc_escapes_source_text_and_file_names_in_every_page() {
+    let dir = tempdir().expect("tempdir");
+    // `<` cannot stand in a file name on Windows.
+    let stem = if cfg!(windows) { "a b" } else { "a<b>k" };
+    fs::create_dir(dir.path().join("vendor")).unwrap();
+    fs::write(dir.path().join(format!("vendor/{stem}.mind")), MARKUP_SRC).unwrap();
+    fs::write(dir.path().join("top.mind"), DOC_SRC).unwrap();
+    let out = mindc()
+        .args(["doc", "--out", "pages"])
+        .current_dir(dir.path())
+        .output()
+        .expect("spawn mindc doc");
+    assert!(out.status.success(), "{out:?}");
+    let pages = dir.path().join("pages");
+    let page = fs::read_to_string(pages.join(format!("vendor/{stem}.html"))).unwrap();
+    let index = fs::read_to_string(pages.join("index.html")).unwrap();
+    // Control: a normal paragraph of the same comment is there, escaped.
+    assert!(
+        page.contains("&lt;i data-control=&quot;1&quot;&gt;"),
+        "{page}"
+    );
+    assert!(index.contains("vk_f"), "{index}");
+    for text in [&page, &index] {
+        assert!(!text.contains("<i data-"), "{text}");
+        assert!(!text.contains("href=\"other:"), "{text}");
+        assert!(!text.contains("<b>"), "{text}");
+    }
+    let href = if cfg!(windows) { "a%20b" } else { "a%3Cb%3Ek" };
+    assert!(
+        index.contains(&format!("href=\"vendor/{href}.html\"")),
+        "{index}"
+    );
+}

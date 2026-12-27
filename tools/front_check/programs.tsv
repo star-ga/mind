@@ -388,3 +388,14 @@ PNT05	ACCEPT	let z = 6./2
 PNT06	ACCEPT	let z = 12./a
 PNT07	ACCEPT	let z = 1./ 4e0
 PNT08	ACCEPT	let z = 6.*2
+VEW01	REFUSE	// a\r b\n
+VEW02	REFUSE	let a = 1 // a\r\r\n
+VEW03	REFUSE	let s = "a\rb"
+VEW04	REFUSE	invariant i { /* a\rb */ d: 1 }
+VEW05	REFUSE	invariant i { d: a\rb }
+VEW06	ACCEPT	// a\r\nlet a = "b\r\nc"\r\n// d\r
+VEW07	ACCEPT	fn f() -> i64 {\r    1\r}\r
+VEW08	REFUSE	// a \xe2\x80\xae b\n
+VEW09	REFUSE	// a \xe2\x81\xa6 b\n
+VEW10	REFUSE	invariant i { d: a\xe2\x80\xaab }
+VEW11	ACCEPT	let a = "\xe2\x80\xae" // \xe2\x80\xa8\n

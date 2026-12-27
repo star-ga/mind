@@ -80,6 +80,7 @@ fn type_cases(t: i64) -> i64 {
 fn text_cases(t: i64) -> i64 {
     says(t, "extern\rconst A: i64", "offset 7: expected `\"C\"` after `extern`");
     says(t, "extern \tconst A: i64", "ok");
+    says(t, "let a = 1 // a\r b\n", "offset 14: carriage return with no line feed behind it in a comment or a string; an editor can show a new line there (a string takes `\\r`)");
     value_starts(t, "let a = \"x\"", 8);
     value_starts(t, "let a = b\"x\"", 9);
     value_starts(t, "let a = b\"x\" + 1", 9);

@@ -6,7 +6,8 @@ bytes. The bytes are those of the index, not of the working file: they are what 
 records, and in a clean checkout both are the same. The list is read from the index too.
 
 A hit passes only as a row of ``scripts/native_allowed.tsv``: exact path, SHA-256 of the whole
-file and a reason in ASCII words, tab separated. A symbolic link is judged by its own name and its target
+file and a reason in ASCII words, tab separated. A row of a ``.gitattributes`` with ``filter=`` is
+refused: a checkout would hold other bytes than the index. A symbolic link is judged by its own name and its target
 text and can not be listed. A submodule entry and an unmerged path are refused, because their
 bytes can not be judged.
 
@@ -33,6 +34,7 @@ from native_code import HEAD, is_native  # noqa: E402
 LIST_PATH = b"scripts/native_allowed.tsv"
 _SHA = re.compile(r"[0-9a-f]{64}")
 _REASON = re.compile(rb"[ -~]*[A-Za-z][ -~]*")  # a blank that no reader sees is no reason
+_FILTER = re.compile(rb"^[ \t]*[^\s#].*[ \t]filter=", re.MULTILINE)  # a row of .gitattributes, no comment line
 
 
 class Unreadable(Exception):
@@ -153,6 +155,8 @@ def scan(root: Path) -> tuple[list[str], int, list[bytes]]:
                     failures.append(f"{_show(path)}: {error}")
                     break  # the answer stream may be out of step now
                 judged += 1
+                if path.rsplit(b"/", 1)[-1] == b".gitattributes" and _FILTER.search(data):
+                    failures.append(f"{_show(path)}: a filter attribute, a checkout would hold other bytes than the index")
                 native = is_native(path.decode("utf-8", "surrogateescape"), data[:HEAD])
                 if path not in rows:
                     if native:
@@ -189,6 +193,7 @@ _HEADS = (
     b"\x50\xed\x55\xba", b"MTLB", b"PK\x03\x04", b"PK\x05\x06", b"\xfd7zXZ\0", b"7z\xbc\xaf\x27\x1c",
     b"\x28\xb5\x2f\xfd", b"Rar!\x1a\x07", b"BZh11AY&SY", b"BZh91AY&SY", bytes(257) + b"ustar",
     *(b"\xcb%c\r\n\1" % version + bytes(11) for version in range(0x0C, 0x10)),
+    b"\x4c\x01", b"\x04\x22\x4d\x18", b"\xed\xab\xee\xdb", b"MSCF", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
     b"MZ" + bytes(58) + b"\x40\0\0\0PE\0\0", b"MZ" + bytes(58) + b"\xff\xff\0\0",
 )
 _ENDINGS = (
@@ -256,6 +261,9 @@ def _plants():
     yield "hash of 65 digits", keep.replace(b"\ta planted", b"0\ta planted"), lambda p: None, "64 lower case hex"
     for wide in (b"ok/*.elf", b"ok/", b"ok"):
         yield f"row {wide!r} is one path", keep + _row(wide, _ELF), add(b"ok/b.elf", _ELF), unnamed
+    yield "attribute row", keep, add(b".gitattributes", b"# *.dat filter=x\n*.txt text\n"), None
+    for row in (b"*.dat filter=lfs diff=lfs\n", b"# note\n*.bin\t-text filter=x\n"):
+        yield f"filter attribute {row!r}", keep, add(b"sub/.gitattributes", row), "filter attribute"
     yield "comment and blank", b"# note\n\n" + keep, lambda p: None, None
     for name in odd:
         yield f"odd name text {name!r}", keep, add(name, b"text\n"), None

@@ -34,38 +34,67 @@ enum Edit {
     Insert,
 }
 
+/// The most pairs of an old and a new line that one table holds, with one bit for each: 32 MiB.
+/// tools/fmt/fmt_diff.mind has the same bound, so both formatters print one text.
+const MOST_CELLS: usize = 1 << 28;
+
 /// Compute the diff between `old` and `new` via LCS (O(n*m) DP).
 ///
 /// Builds the longest-common-subsequence table, then backtracks to produce
 /// a flat `Edit` sequence aligned with `old` (deletes and keeps) and `new`
-/// (inserts and keeps).
+/// (inserts and keeps). The equal lines at the end need no cells. Above [`MOST_CELLS`] the equal
+/// lines at the start need none either, and when that is not enough, all other lines are one change.
 fn compute_lcs_diff(old: &[&str], new: &[&str]) -> Vec<Edit> {
-    let n = old.len();
-    let m = new.len();
+    let equal = |(a, b): &(&&str, &&str)| a == b;
+    let pairs_back = old.iter().rev().zip(new.iter().rev());
+    let tail = pairs_back.take_while(equal).count();
+    let (n, m) = (old.len() - tail, new.len() - tail);
+    let is_large = |n: usize, m: usize| n.saturating_mul(m) > MOST_CELLS;
+    let mut head = 0;
+    if is_large(n, m) {
+        head = old[..n].iter().zip(&new[..m]).take_while(equal).count();
+    }
+    let (old, new) = (&old[head..n], &new[head..m]);
+    // The edits from the last to the first.
+    let mut edits = vec![Edit::Keep; tail];
+    if is_large(old.len(), new.len()) {
+        edits.resize(edits.len() + new.len(), Edit::Insert);
+        edits.resize(edits.len() + old.len(), Edit::Delete);
+    } else {
+        push_edits_back(old, new, &mut edits);
+    }
+    edits.resize(edits.len() + head, Edit::Keep);
+    edits.reverse();
+    edits
+}
 
-    // dp[i][j] = length of LCS of old[..i] and new[..j].
-    // Flat row-major layout: index as dp[i * (m+1) + j].
-    let mut dp = vec![0u32; (n + 1) * (m + 1)];
-    for i in 1..=n {
-        for j in 1..=m {
-            dp[i * (m + 1) + j] = if old[i - 1] == new[j - 1] {
-                dp[(i - 1) * (m + 1) + (j - 1)] + 1
+/// Add the edits from `old` to `new`, from the last to the first.
+fn push_edits_back(old: &[&str], new: &[&str], edits: &mut Vec<Edit>) {
+    let m = new.len();
+    // `row[j]` is the length of the LCS of the old lines up to here and `new[..j]`. A bit says that
+    // an insert at its pair is as good as a delete, or better.
+    let (mut above, mut row) = (vec![0u32; m + 1], vec![0u32; m + 1]);
+    let mut inserts = vec![0u64; (old.len() * m).div_ceil(64)];
+    for (i, line) in old.iter().enumerate() {
+        for (j, other) in new.iter().enumerate() {
+            row[j + 1] = if line == other {
+                above[j] + 1
             } else {
-                dp[(i - 1) * (m + 1) + j].max(dp[i * (m + 1) + (j - 1)])
+                let cell = i * m + j;
+                inserts[cell / 64] |= u64::from(row[j] >= above[j + 1]) << (cell % 64);
+                row[j].max(above[j + 1])
             };
         }
+        std::mem::swap(&mut above, &mut row);
     }
-
-    // Backtrack to build the edit sequence (reversed, then flipped).
-    let mut edits: Vec<Edit> = Vec::with_capacity(n + m);
-    let mut i = n;
-    let mut j = m;
+    let (mut i, mut j) = (old.len(), m);
     while i > 0 || j > 0 {
+        let cell = (i.max(1) - 1) * m + j.max(1) - 1;
         if i > 0 && j > 0 && old[i - 1] == new[j - 1] {
             edits.push(Edit::Keep);
             i -= 1;
             j -= 1;
-        } else if j > 0 && (i == 0 || dp[i * (m + 1) + (j - 1)] >= dp[(i - 1) * (m + 1) + j]) {
+        } else if j > 0 && (i == 0 || (inserts[cell / 64] >> (cell % 64)) & 1 == 1) {
             edits.push(Edit::Insert);
             j -= 1;
         } else {
@@ -73,8 +102,6 @@ fn compute_lcs_diff(old: &[&str], new: &[&str]) -> Vec<Edit> {
             i -= 1;
         }
     }
-    edits.reverse();
-    edits
 }
 
 /// Build the unified-diff string from an edit script.

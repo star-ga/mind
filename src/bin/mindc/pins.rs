@@ -5,10 +5,31 @@
 //! The signer-key allowlist of `mindc verify`: `--signer-pubkey` flags and the
 //! `MIND_EVIDENCE_VERIFY_PUBKEYS` variable (comma or space separated hex).
 
+use libmind::ir::compact::VerifiedScheme;
+
 const ENV: &str = "MIND_EVIDENCE_VERIFY_PUBKEYS";
 
 /// Public key sizes a pin can hold: ML-DSA-87, SLH-DSA-SHAKE-256s, ML-DSA-65.
-const PIN_LENS: [usize; 3] = [2592, 64, 1952];
+const PIN_LENS: [usize; 3] = [MLDSA87_LEN, SLHDSA_LEN, 1952];
+const MLDSA87_LEN: usize = 2592;
+const SLHDSA_LEN: usize = 64;
+
+/// The pairing rule of [`one_signer`], for the refusal text.
+pub(super) const ONE_SIGNER: &str = "A signer is a pair of keys: the first ML-DSA-87 pin goes \
+     with the first SLH-DSA pin, the second with the second, and so on";
+
+/// True when ONE pinned signer owns both keys of `v`. Pins of one kind keep their
+/// order, and the pins at the same place are one signer, so two halves of two
+/// signers are not a signature of either. A pin with no partner trusts nothing.
+pub(super) fn one_signer(pins: &[Vec<u8>], v: &VerifiedScheme) -> bool {
+    let (Some(mldsa), Some(slhdsa)) = (&v.mldsa87_pubkey, &v.slhdsa_pubkey) else {
+        return false;
+    };
+    let of_len = |len: usize| pins.iter().filter(move |pin| pin.len() == len);
+    of_len(MLDSA87_LEN)
+        .zip(of_len(SLHDSA_LEN))
+        .any(|(m, s)| m == mldsa && s == slhdsa)
+}
 
 /// Decode a hex string (optional `0x` prefix, case-insensitive) into bytes.
 /// Returns `None` on odd length or on any byte that is not a hex digit.

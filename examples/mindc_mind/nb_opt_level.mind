@@ -9,7 +9,7 @@
 // the compiler never reads an environment variable: line 1 of the user region
 // reading exactly
 //     // mind: native_opt = full
-// (then a newline, a carriage return or the end of the source) selects Full
+// (then a newline, CR LF or the end of the source) selects Full
 // (= Basic + LICM + LSRA); no such line, or any other spelling, is Off.
 // The attribute form `#[native_opt(full)]` on the entry fn is not used: the
 // native front door refuses every attributed fn (lane.source.function_contract)
@@ -55,7 +55,13 @@ pub fn nbo_directive_full(buf: i64, lo: i64, hi: i64) -> i64 {
     if t == 10 {
         return 1;
     }
-    if t == 13 {
+    if t != 13 {
+        return 0;
+    }
+    if hi - lo == 27 {
+        return 1;
+    }
+    if ((tail >> 24) & 255) == 10 {
         return 1;
     }
     0
