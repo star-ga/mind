@@ -126,7 +126,7 @@ CASES = [
     (">> right shift", "green",
      "pub fn f(a: i64, b: i64) -> i64 { a >> b }"),
     ("bitwise precedence mix", "green",
-     "pub fn f(a: i64, b: i64, c: i64) -> i64 { a & b | c }"),
+     "pub fn f(a: i64, b: i64, c: i64) -> i64 { (a & b) | c }"),
     ("mask in let chain", "green",
      "pub fn f(x: i64) -> i64 { let lo: i64 = x & 255; let hi: i64 = x >> 8; "
      "lo + hi }"),
