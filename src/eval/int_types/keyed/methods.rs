@@ -52,8 +52,12 @@ impl Typer<'_> {
         };
         // `map` alone, with no type of that name in the program, is a map of words.
         let word = generic("map", vec![TypeAnn::ScalarI64, TypeAnn::ScalarI64]).ann();
-        let bare =
-            matches!(of, TypeAnn::Named(name) if name == "map" && !self.decls.declares(name));
+        let own = |name: &str| {
+            let schemas = self.decls.schemas();
+            let variant = |path: &String| path.starts_with(&format!("{name}::"));
+            schemas.fields(name, None).is_some() || schemas.variants().any(variant)
+        };
+        let bare = matches!(of, TypeAnn::Named(name) if name == "map" && !own(name));
         let (kind, types) = keyed(if bare { &word } else { of })?;
         let found = map_methods::method(kind, method)?;
         if found.added && map_methods::is_own(kind, method, args.len()) {
