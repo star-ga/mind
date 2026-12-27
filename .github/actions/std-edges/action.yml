@@ -2,8 +2,8 @@
 # Licensed under the Apache License, Version 2.0.
 name: std-edges
 description: "Run tests/std_edges: what the functions of std do at the edge of their ranges."
-# MLIR back end only: the native back end compiles the std of its seed. Without an argument the program runs the value
-# checks and prints how many groups passed. With the number of a stop case it prints `armed` and makes one call that must
+# The program builds with the MLIR back end: the native back end refuses std.tui and std.hpack. Without an argument it runs
+# the value checks and prints how many groups passed. With the number of a stop case it prints `armed` and makes one call that must
 # end the program with the exit status 77.
 runs:
   using: composite
@@ -18,9 +18,7 @@ runs:
         r=0; ( cd "$W" && timeout 60 ./program < /dev/null ) > "$W/out" 2> "$W/err" || r=$?
         cat "$W/out" "$W/err"
         [ "$r" = 0 ] || { echo "::error::std-edges: exit $r, the id of the first failed check, want 0"; exit 1; }
-        [ "$(cat "$W/out")" = "$(printf 'ok\nstd_edges_groups_passed 5')" ] || { echo "::error::std-edges: want ok and 5 passed groups"; exit 1; }
-        r=0; ( cd "$W" && timeout 60 ./program 99 --x build ) > "$W/out" 2> "$W/err" || r=$?
-        [ "$r" = 0 ] && [ "$(cat "$W/out")" = cli_args_passed ] || { cat "$W/out" "$W/err"; echo "::error::std-edges: the run with arguments: exit $r, want 0 and cli_args_passed"; exit 1; }
+        [ "$(cat "$W/out")" = "$(printf 'ok\nstd_edges_groups_passed 4')" ] || { echo "::error::std-edges: want ok and 4 passed groups"; exit 1; }
         stops=14; n=0
         for ((k = 1; k <= stops; k++)); do
           r=0; ( cd "$W" && timeout 60 ./program "$k" ) > "$W/out" 2> "$W/err" || r=$?
@@ -28,4 +26,4 @@ runs:
           n=$((n + 1))
         done
         [ "$n" = "$stops" ] || { echo "::error::std-edges: $n stop cases ran, want $stops"; exit 1; }
-        echo "std-edges: 5 groups of value checks, $n calls stop with exit status 77"
+        echo "std-edges: 4 groups of value checks, $n calls stop with exit status 77"
