@@ -37,7 +37,7 @@ fn main() -> i64 { let s: set<i64> = {7}; print(g(s)); return 0; }
 === ad_let | refused E2001 | the program would give out its address
 fn main() -> i64 { let v: array<i64> = [7]; let q: i64 = v; print(q + 0); return 0; }
 
-=== ad_assign | warned narrowing | expected a number, and this is a map
+=== ad_assign | warned value_change | its address differs from run to run
 fn main() -> i64 { let v: map<i64, i64> = {1: 7}; let mut q: i64 = 0; q = v; print(q + 0); return 0; }
 
 === ad_field | warned narrowing | expected a number, and this is an array
