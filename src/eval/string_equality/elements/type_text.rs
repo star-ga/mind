@@ -74,6 +74,10 @@ impl Decls {
             }
             _ => format!("a type is the same by its name, so make a value of the type `{name}`"),
         };
-        format!("the type `{name}` here, and this is the type `{given}`: {way}")
+        let place = match self.other_field_in(want, found) {
+            Some(field) => format!("the field `{field}` is not at its place with its type there; "),
+            None => String::new(),
+        };
+        format!("the type `{name}` here, and this is the type `{given}`: {place}{way}")
     }
 }

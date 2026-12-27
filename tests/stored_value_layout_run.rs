@@ -87,13 +87,6 @@ fn score() -> i64 { let a: A = B { p: [M { v: 3 }, M { v: 4 }] }; let n: N = a.p
         4,
     ),
     (
-        "tuple_field",
-        r#"struct A { p: (N, i32) }
-struct B { p: (M, i64) }
-fn score() -> i64 { let a: A = B { p: (M { v: 6 }, 1) }; let t: (N, i32) = a.p; let n: N = t.0; return n.v; }"#,
-        6,
-    ),
-    (
         "list_of_itself",
         r#"struct L { n: i64, kids: array<L> }
 struct K { n: i64, kids: array<K> }
@@ -105,13 +98,6 @@ fn score() -> i64 { let a: L = K { n: 4, kids: [K { n: 3, kids: [] }] }; let k: 
         r#"struct W { w: i64 }
 fn score() -> i64 { let a: W = M { v: 9 }; return a.w; }"#,
         9,
-    ),
-    (
-        "other_integer_type",
-        r#"struct A { x: i64 }
-struct B { x: i32 }
-fn score() -> i64 { let mut v: array<A> = []; v.push(B { x: 4 }); let a: A = v[0]; return a.x; }"#,
-        4,
     ),
     (
         "reference_field",

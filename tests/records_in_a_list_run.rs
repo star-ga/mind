@@ -99,7 +99,7 @@ fn program(holder: &(&str, &str, &str, &str), place: (&str, &str), record: &str)
 }
 
 /// The program is refused, and the text names both types.
-fn assert_named(name: &str, program: &str, modules: Modules, types: [&str; 2]) {
+fn assert_named(name: &str, program: &str, modules: Modules, types: [&str; 3]) {
     let (status, log) = check(&format!("{name}_check"), program, modules);
     assert_eq!(status, 1, "{name}:\n{log}");
     for ty in types {
@@ -123,7 +123,7 @@ fn a_holder_of_another_record_is_refused_at_each_place() {
         for (place, decls, body) in PLACES {
             let name = format!("held_{}_{place}", holder.0);
             let wrong = program(holder, (decls, body), "Bar");
-            assert_named(&name, &wrong, &[], ["Foo", "Bar"]);
+            assert_named(&name, &wrong, &[], ["Foo", "Bar", "`Foo.a`"]);
         }
     }
 }
@@ -150,7 +150,7 @@ fn a_result_and_a_store_take_only_that_record() {
             literal(record)
         )
     };
-    assert_named("held_result", &result("Bar"), &[], ["Foo", "Bar"]);
+    assert_named("held_result", &result("Bar"), &[], ["Foo", "Bar", ".a`"]);
     assert_right("held_result_right", &result("Foo"), &[], false);
     for (name, store) in [
         ("push", "v.push(LIT); let r: Foo = v[1]; return r.a;"),
@@ -166,7 +166,7 @@ fn a_result_and_a_store_take_only_that_record() {
             &format!("held_{name}_record"),
             &store("Bar"),
             &[],
-            ["Foo", "Bar"],
+            ["Foo", "Bar", ".a`"],
         );
         assert_right(&format!("held_{name}_right"), &store("Foo"), &[], false);
     }
@@ -177,7 +177,7 @@ fn a_result_and_a_store_take_only_that_record() {
             literal(record)
         )
     };
-    assert_named("held_insert", &insert("Bar"), &[], ["Foo", "Bar"]);
+    assert_named("held_insert", &insert("Bar"), &[], ["Foo", "Bar", ".a`"]);
     assert_right("held_insert_right", &insert("Foo"), &[], false);
 }
 
@@ -202,7 +202,7 @@ fn a_holder_of_another_record_is_refused_through_a_module() {
             &format!("held_far_{name}"),
             &program(wrong),
             BASE,
-            ["Foo", "Bar"],
+            ["Foo", "Bar", ".a`"],
         );
         assert_right(
             &format!("held_far_{name}_right"),

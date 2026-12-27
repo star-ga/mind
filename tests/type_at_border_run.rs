@@ -105,30 +105,6 @@ fn assert_later(name: &str, program: &str, modules: Modules) {
     assert!(log.contains(LATER), "{name}:\n{log}");
 }
 
-/// The places in a list, a map, an `Option` or a variant: no rule follows what is read of the record
-/// behind them, so a record of another layout is refused there. At a direct place it is refused
-/// where the next lines surely misread it, and it is named with a warning elsewhere.
-const HELD: &[&str] = &[
-    "pushed_element",
-    "stored_element",
-    "element_of_a_literal",
-    "value_of_a_map",
-    "part_of_an_option",
-];
-
-/// A record of another layout is refused or named at the place; `held`: it is refused.
-fn assert_other_layout(name: &str, program: &str, held: bool) {
-    if held {
-        return assert_wrong_program(name, program, &[], "E2001");
-    }
-    let (_, log) = check(name, program, &[]);
-    let text = "here, and this is";
-    assert!(
-        log.contains(text) && log.contains("Other"),
-        "{name}:\n{log}"
-    );
-}
-
 /// `(name, what binds v)`: values that a `Grant` place reads as another word.
 const OTHERS: &[(&str, &str)] = &[
     ("text", "let v: String = \"abcd\";"),
@@ -145,11 +121,7 @@ fn a_place_of_a_record_type_takes_only_that_record() {
     for (place, decls, text) in PLACES {
         for (value, bind) in OTHERS {
             let name = format!("border_{place}_{value}");
-            let wrong = program(decls, bind, text);
-            match *value {
-                "record" => assert_other_layout(&name, &wrong, HELD.contains(place)),
-                _ => assert_wrong_program(&name, &wrong, &[], "E2001"),
-            }
+            assert_wrong_program(&name, &program(decls, bind, text), &[], "E2001");
         }
         let twin = program(decls, "let v: Twin = Twin { a: 40, b: 2 };", text);
         assert_later(&format!("border_{place}_twin_check"), &twin, &[]);
@@ -199,10 +171,7 @@ fn a_result_of_a_record_type_is_that_record() {
         };
         for (value, bind) in OTHERS {
             let stem = format!("border_result_{name}_{value}");
-            match *value {
-                "record" => assert_other_layout(&stem, &program(bind), false),
-                _ => assert_wrong_program(&stem, &program(bind), &[], "E2001"),
-            }
+            assert_wrong_program(&stem, &program(bind), &[], "E2001");
         }
         let right = program("let v: Grant = Grant { a: 40, b: 2 };");
         assert_both(&format!("border_result_{name}_right"), &right, &[], 42);
@@ -383,7 +352,7 @@ fn a_record_of_another_module_is_another_type() {
     assert_wrong_program("border_module_text", wrong, MODULES, "E2001");
     let wrong = "import base;\nimport other;\n\
         fn score() -> i64 { return base.sum(other.make_other()); }\n";
-    assert_later("border_module_other", wrong, MODULES);
+    assert_wrong_program("border_module_other", wrong, MODULES, "E2001");
     let own = "import base;\nstruct Own { a: i64, b: i64 }\n\
         fn score() -> i64 { let o: Own = Own { a: 40, b: 2 }; return base.sum(o); }\n";
     assert_later("border_module_own_check", own, MODULES);

@@ -3,8 +3,8 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! A place of a record type takes only a value of that record name, and a list has one element
-//! type (see [`super`]). A value that is surely read as another word is refused. One that may be
-//! read rightly, as a record with the same fields, gets a warning until release 0.11.
+//! type (see [`super`]). A record with another layout is refused, whatever is read of it. One whose
+//! fields stand where the declared ones do gets a warning until release 0.11.
 //!
 //! The place is an argument, a field, a result, an element, a payload, a `let` with a written type
 //! or an assignment. The names of the types decide, not their layout: two records with the same
@@ -14,7 +14,6 @@
 use std::slice::from_ref;
 
 use crate::ast::{Node, TypeAnn};
-use crate::eval::lower::fixed_array_struct::struct_field_width;
 
 use super::super::RefusedKind;
 use super::super::borders::refused;
@@ -29,19 +28,13 @@ use super::{bare, inside};
 /// The records of std that are the handle of a collection: a list or a map stands for them.
 const COLLECTIONS: &[&str] = &["Vec", "Map", "Set"];
 
-/// How far the records in the fields of two records are compared.
-const DEPTH: usize = 4;
-
 /// What a place asks of the type of a value.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in super::super) enum Judge {
     /// The name of each record, and the element type of each list.
     Names,
-    /// The kind of the value too: a text, a list, a tuple. A record of another layout gets a
-    /// warning: the rules of the layout refuse it where the next lines surely misread it.
+    /// The kind of the value too: a text, a list, a tuple.
     Kinds,
-    /// As [`Self::Kinds`], for a part of an `Option` or a `Result`: no rule follows its reads.
-    Parts,
 }
 
 /// Does `item` declare a type, or a function whose parameters or result have another type than a
@@ -69,7 +62,7 @@ pub(in super::super) fn has_typed_places(item: &Node) -> bool {
 }
 
 /// Is `fact` one of the facts of a value whose type is not known?
-fn is_open(fact: &Fact) -> bool {
+pub(super) fn is_open(fact: &Fact) -> bool {
     matches!(
         fact,
         Fact::Unknown | Fact::Any | Fact::MaybeStr | Fact::Never
@@ -130,7 +123,7 @@ fn is_whole_value(fact: &Fact) -> bool {
 
 /// A text and a record with the name of the text type: which of the two the name means is not
 /// decided here.
-fn may_be_text(a: &Fact, b: &Fact) -> bool {
+pub(super) fn may_be_text(a: &Fact, b: &Fact) -> bool {
     let named = |fact: &Fact| matches!(fact, Fact::Record(name) if matches!(bare(name), "String" | "string"));
     matches!(a, Fact::Str(_)) && named(b) || matches!(b, Fact::Str(_)) && named(a)
 }
@@ -142,7 +135,7 @@ pub(super) fn is_collection(name: &str) -> bool {
 impl Decls {
     /// Do `a` and `b` name one record? A bare name stands for the record of this module, or for
     /// the one record of that name that it sees.
-    fn one_record(&self, a: &str, b: &str) -> bool {
+    pub(super) fn one_record(&self, a: &str, b: &str) -> bool {
         if bare(a) != bare(b) {
             return false;
         }
@@ -154,59 +147,35 @@ impl Decls {
             } else {
                 (&b, &a)
             };
-            // The record of this module beside one of another module.
+            // The record of this module beside one of another module. Where the module has no name
+            // here, the declarations decide.
             let own = short != long && self.structs.contains_key(short);
-            let here = super::super::segments::entry_owner();
-            return !own || here.is_none_or(|here| *long == format!("{here}.{short}"));
+            return !own
+                || match super::super::segments::entry_owner() {
+                    Some(here) => *long == format!("{here}.{short}"),
+                    None => self.layout(short) == self.layout(long),
+                };
         }
         false
-    }
-
-    /// Is a field of the record `a` surely read as another word in a record `b`: at another place,
-    /// behind the end of `b`, or as a value of another kind?
-    fn other_layout(&self, a: &str, b: &str, depth: usize) -> bool {
-        let (Some(x), Some(y)) = (self.layout(a), self.layout(b)) else {
-            return false;
-        };
-        let width = |ty: &TypeAnn| struct_field_width(&self.resolve(ty)).0;
-        depth < DEPTH
-            && x.iter().enumerate().any(|(at, (_, t))| {
-                // The field that starts at the same byte and has no other place by its name.
-                let Some(there) = self.read_for(&x, &y, at) else {
-                    return true;
-                };
-                let u = &y[there].1;
-                let (want, found) = (self.typed_fact(t), self.typed_fact(u));
-                // The word that is read also holds what is behind a narrower field.
-                let next = y.get(there + 1).map(|(_, ty)| width(ty).min(8));
-                let covers = next.is_some_and(|next| next < width(t).min(8));
-                self.is_inline(t) != self.is_inline(u)
-                    || self.is_inline(t) && width(u) < width(t)
-                    || width(u) < width(t) && covers
-                    || self.other_type(&want, &found, Judge::Parts, depth + 1) == Read::Wrong
-                    || want.is_number()
-                        && found.is_number()
-                        && other_number(want.num(), found.num()) == Read::Wrong
-            })
     }
 
     /// How a value with `found` is read as one of the declared type `want`, by the names of the
     /// records in it, their layout and the element type of a list. Two records with one layout are
     /// read rightly and are two types: [`Read::Warned`].
-    fn other_type(&self, want: &Fact, found: &Fact, judge: Judge, depth: usize) -> Read {
+    fn other_type(&self, want: &Fact, found: &Fact, judge: Judge) -> Read {
         let unit = matches!(found, Fact::Tuple(parts, _) if parts.is_empty());
         if is_open(found) || found.is_elsewhere() || unit || may_be_text(want, found) {
             return Read::Right;
         }
-        let parts = |a: &Fact, b: &Fact| self.other_type(a, b, judge, depth);
-        let element = |a: &Fact, b: &Fact| self.other_element(a, b, depth);
+        let parts = |a: &Fact, b: &Fact| self.other_type(a, b, judge);
+        let element = |a: &Fact, b: &Fact| self.other_element(a, b);
         match (want, found) {
             (Fact::Record(name), _) if name.starts_with(CLOSURE_RECORD) => Read::Right,
             // A literal of a record that nothing declares has a refusal of its own.
             (Fact::Record(a), Fact::Record(b)) => {
                 let known = self.knows_struct(b) || b.starts_with(CLOSURE_RECORD);
                 match known && !self.one_record(a, b) {
-                    true if self.other_layout(a, b, depth) => Read::Wrong,
+                    true if self.other_field(a, b).is_some() => Read::Wrong,
                     true => Read::Warned,
                     false => Read::Right,
                 }
@@ -216,6 +185,9 @@ impl Decls {
                     true => Read::Right,
                     false => Read::Wrong,
                 }
+            }
+            (Fact::Record(a), Fact::Tuple(b, _)) if b.len() > 1 && self.other_parts(a, b) => {
+                Read::Wrong
             }
             (Fact::Record(_), _) => match found.num() {
                 Num::NoValue(_) => Read::Right,
@@ -231,6 +203,10 @@ impl Decls {
             }
             (Fact::Elems(a, _) | Fact::Vec(a), Fact::Elems(b, _) | Fact::Vec(b)) => element(a, b),
             (Fact::Map(a, k), Fact::Map(b, l)) => element(a, b).max(element(&k.0, &l.0)),
+            // A read of a part that is not there is a read behind the value.
+            (Fact::Tuple(a, _), Fact::Tuple(b, _)) if a.len() > b.len() && b.len() > 1 => {
+                Read::Wrong
+            }
             (Fact::Tuple(a, _), Fact::Tuple(b, _)) => {
                 let each = a.iter().zip(b).map(|(a, b)| parts(a, b));
                 each.max().unwrap_or(Read::Right)
@@ -243,11 +219,11 @@ impl Decls {
 
     /// [`Self::other_type`] for the elements of two lists: each other type counts there, for the
     /// function that takes the list reads and stores elements of its own type in it.
-    fn other_element(&self, want: &Fact, found: &Fact, depth: usize) -> Read {
+    fn other_element(&self, want: &Fact, found: &Fact) -> Read {
         if is_open(want) || is_open(found) || may_be_text(want, found) {
             return Read::Right;
         }
-        let element = |a: &Fact, b: &Fact| self.other_element(a, b, depth);
+        let element = |a: &Fact, b: &Fact| self.other_element(a, b);
         let list = |fact: &Fact| match fact {
             Fact::Record(name) => is_collection(name),
             fact => is_list(fact),
@@ -274,8 +250,8 @@ impl Decls {
             (_, Fact::NotStr(_)) if matches!(found.num(), Num::Open | Num::Literal(..)) => {
                 Read::Right
             }
-            _ if list(want) && list(found) => self.other_type(want, found, Judge::Names, depth),
-            (Fact::Record(_), Fact::Record(_)) => self.other_type(want, found, Judge::Names, depth),
+            _ if list(want) && list(found) => self.other_type(want, found, Judge::Names),
+            (Fact::Record(_), Fact::Record(_)) => self.other_type(want, found, Judge::Names),
             (Fact::Str(_), _) | (_, Fact::Str(_)) => Read::Wrong,
             // An `i64` may hold the address of a list or a record.
             _ if want.num().is_float() || found.num().is_float() => Read::Wrong,
@@ -306,11 +282,7 @@ impl Decls {
         judge: Judge,
     ) -> Read {
         let mixed = matches!(found, Fact::Mixed | Fact::Enums | Fact::MaybeStr);
-        let records = matches!((want, found), (Fact::Record(_), Fact::Record(_)));
-        let read = match self.other_type(want, found, judge, 0) {
-            read if records && judge == Judge::Kinds => read.min(Read::Warned),
-            read => read,
-        };
+        let read = self.other_type(want, found, judge);
         if !mixed && read == Read::Right {
             return read;
         }
@@ -355,7 +327,9 @@ impl Decls {
                 })
             }
             // What is written out here has no type of its own: each part is judged at its place.
-            (Node::Tuple { elements, .. }, Fact::Tuple(parts, _)) => {
+            (Node::Tuple { elements, .. }, Fact::Tuple(parts, _))
+                if read != Read::Wrong || parts.len() == elements.len() =>
+            {
                 let parts = parts.iter().zip(elements);
                 return parts.fold(Read::Right, |read, (want, node)| {
                     part(want, node, judge).max(read)
@@ -380,7 +354,7 @@ impl Decls {
                     _ => None,
                 };
                 let given = of.zip(args.first());
-                given.map_or(Read::Right, |(of, arg)| part(of, arg, Judge::Parts))
+                given.map_or(Read::Right, |(of, arg)| part(of, arg, judge))
             }
             _ => Read::Right,
         };
