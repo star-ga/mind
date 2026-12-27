@@ -303,11 +303,14 @@ impl Stores<'_> {
         for (key, value) in entries {
             for (at, part, place) in [(0, key, "a map key"), (1, value, "a map value")] {
                 // An `i64` of a map takes what `insert` takes.
-                match declared_at(&want, "map", at) {
+                let found = match declared_at(&want, "map", at) {
                     Some(ty) => self.store(part, Some(ty), ELEMENT),
                     None => self.store(part, types.get(at).cloned().map(Ty::Is), place),
                 };
                 self.warn_part(Some(&want), ("map", at), (part, &Ty::Unknown));
+                if let Some(ty) = types.get(at) {
+                    self.other_record(ty, (part, &found));
+                }
             }
         }
         if let Node::SetLit { elements, .. } = node {

@@ -103,11 +103,12 @@ impl Stores<'_> {
     /// The body of a loop over `collection`: the variable of one over a map or a set is a key.
     pub(super) fn each(&mut self, var: &str, collection: &Node, body: &[Node]) {
         let of = self.node(collection, None);
-        let given = self.of_map(collection);
         let key = match &of {
             Ty::Is(ty) => keyed(ty).map(|(_, parts)| parts[0].clone()),
             _ => None,
         };
+        // A key comes out of the map too, whatever expression the map is.
+        let given = key.is_some() || self.of_map(collection);
         let ty = match key {
             // A number keeps the type that it had: none.
             Some(key) if integer(&key).is_none() => Ty::Is(key),

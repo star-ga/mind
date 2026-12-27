@@ -189,6 +189,19 @@ impl Stores<'_> {
         true
     }
 
+    /// Report a record in a map literal where the map keeps a record of another name.
+    pub(super) fn other_record(&mut self, place: &TypeAnn, (value, found): (&Node, &Ty)) {
+        let (Some(Class::Record(own)), Ty::Is(ty)) = (self.class(place), found) else {
+            return;
+        };
+        let other = matches!(self.class(ty), Some(Class::Record(name)) if name != own);
+        if other {
+            let (to, from) = (render_type(place), render_type(ty));
+            let text = format!("the map keeps a `{to}`, and this value has the type `{from}`");
+            self.report(text, value.span(), TYPE_ERR_CODE);
+        }
+    }
+
     /// Check the key `arg` that the function `callee` of std gets for the collection `of`: the
     /// functions `map_..` find a key of a map with text keys by its bytes, as the methods do.
     pub(super) fn named_key(

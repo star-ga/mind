@@ -188,6 +188,11 @@ fn a_text_or_a_record_that_a_map_gives_is_no_number() {
             "loop_place",
             format!("{set}\n for x in a.union(a) {{ t = x; }}\n return t;"),
         ),
+        (
+            "loop_key",
+            "let m: map<String, i64> = {\"a\": 1};\n let mut t: i64 = 0;\n for k in m { t += k; }\n return t;"
+                .to_string(),
+        ),
         ("bits", format!("{TEXTS}\n return m.get_or(1, \"x\") & 7;")),
         (
             "get",
@@ -230,6 +235,10 @@ fn a_record_of_another_name_is_another_type() {
             (
                 "other_default",
                 "let m: map<i64, B> = {};\n let b: B = m.get_or(1, A { x: 7 });\n return b.z;",
+            ),
+            (
+                "other_literal",
+                "let m: map<i64, B> = {1: A { x: 7 }};\n return m.len();",
             ),
             (
                 "other_insert",
