@@ -4,23 +4,22 @@
 
 //! The report of a failed evaluation of the `mind` command.
 
-use libmind::diagnostics::capability::GRADIENT_NOT_PROVIDED;
 use libmind::eval;
 
-/// A failed one-shot evaluation: the report, then, for an integer division
-/// trap, the exit status 79 of a compiled build, and for a gradient that is not
-/// provided 1 (docs/errors.md).
-pub(crate) fn report_eval_failure(err: eval::EvalError, src: &str, module: &libmind::ast::Module) {
+/// A failed one-shot evaluation: the report, then the exit status 1, or 79 for
+/// an integer division trap, as in a compiled build (docs/errors.md).
+pub(crate) fn report_eval_failure(
+    err: eval::EvalError,
+    src: &str,
+    module: &libmind::ast::Module,
+) -> ! {
     let trap = err.is_div_trap();
-    let no_gradient = matches!(&err, eval::EvalError::TypeError { diagnostics, .. }
-        if diagnostics.iter().any(|d| d.code == GRADIENT_NOT_PROVIDED));
     report_eval_error(err, src, module);
-    if trap {
-        std::process::exit(eval::int_div::DIV_TRAP_EXIT_CODE);
-    }
-    if no_gradient {
-        std::process::exit(1);
-    }
+    std::process::exit(if trap {
+        eval::int_div::DIV_TRAP_EXIT_CODE
+    } else {
+        1
+    })
 }
 
 pub(crate) fn report_eval_error(err: eval::EvalError, src: &str, _module: &libmind::ast::Module) {

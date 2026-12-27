@@ -415,11 +415,11 @@ fn run_eval_once(src: &str, emit_opts: EmitOpts, exec_mode: eval::ExecMode) {
                         Ok(ir) => ir,
                         Err(eval::LoweringFailure::Materialization(err)) => {
                             eprintln!("error[materialization]: {err}");
-                            return;
+                            std::process::exit(1);
                         }
                         Err(refused) => {
                             eprintln!("error[lower.refused_construct]: {refused}");
-                            return;
+                            std::process::exit(1);
                         }
                     };
                     // deferred: this `mind`-binary AOT/preview path emits artifacts from RAW
@@ -529,8 +529,10 @@ fn run_eval_once(src: &str, emit_opts: EmitOpts, exec_mode: eval::ExecMode) {
                                     .unwrap_or_else(|| std::path::Path::new("."));
                                 if let Err(e) = std::fs::create_dir_all(parent) {
                                     eprintln!("Failed to create directories for {}: {e}", path);
+                                    std::process::exit(1);
                                 } else if let Err(e) = std::fs::write(path_ref, &mlir_text) {
                                     eprintln!("Failed to write MLIR to {}: {e}", path);
+                                    std::process::exit(1);
                                 }
                             }
                         }
