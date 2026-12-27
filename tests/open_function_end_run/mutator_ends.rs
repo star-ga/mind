@@ -51,7 +51,9 @@ fn a_let_that_its_own_function_never_reads_is_no_read() {
     super::right("unused_let", &src, 1);
     for stem in ["unused_let", "unused_let-t"] {
         let (_, said) = check(T, &format!("{stem}-q"), &src);
-        assert!(!said.contains("no_value"), "{stem}: a warning\n{said}");
+        // `put` is warned at its brace; nothing is said about a read.
+        let read = said.contains(DOUBT) || said.contains("no value is read here");
+        assert!(!read, "{stem}: a warning at the read\n{said}");
     }
 }
 

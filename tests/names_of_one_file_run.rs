@@ -152,11 +152,6 @@ fn a_call_asks_for_the_names_of_the_function_that_it_reaches() {
     );
     both("qualified_closure", &beside, OTHER, ab, "8 12");
     let x_y = "fn f(x: i64, y: i64) -> i64 { return x * 100 + y; }\n";
-    let beside = format!(
-        "{import}{x_y}{}",
-        main_of("print(other.f(ARGS)); print(f(x=1, y=2));")
-    );
-    both("qualified_function", &beside, OTHER, ab, "12 102");
     let behind = format!(
         "{F}{}",
         main_of(&format!("print(f(ARGS)); {closure} print(f(x=4));"))

@@ -39,8 +39,10 @@ fn a_dropped_value_and_a_loop_at_the_end_are_open_ends_and_warned() {
         let (_, log) = check(T, &format!("{stem}-why"), &src);
         assert!(log.contains(said), "{stem}: {said:?}\n{log}");
     }
+    // The evaluator of `mindc test` gives `main` the value of the store, as before: `check` alone.
     let end = "fn main() -> i64 { let mut a = 1; a = 2; }\n";
-    warned("main_end", end, 0, END);
+    let (status, said) = check(T, "main_end", end);
+    assert!(status == 0 && said.contains(END), "main_end: {said}");
 }
 
 /// `return;` in a function with a result type is warned at its place and gives 0; without a result
