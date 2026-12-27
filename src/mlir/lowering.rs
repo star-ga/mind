@@ -1286,12 +1286,20 @@ impl LoweringContext {
         //
         // The KIND, however, is a join and must be COMMUTATIVE: it does not depend on the order
         // of the arms. An arm that ends in `return` hands nothing to the merge, so the other one
-        // decides alone. Of two live arms the unsigned one wins: I64 ⊔ U64 = U64, I32 ⊔ U32 =
-        // U32, which is the rule of the binop path too (`1 + x` and `x + 1`). An untyped literal
-        // defaults to ScalarI64 as a CARRIER default, not a signedness vote.
-        //
-        // Value strings are untouched, so no new MLIR op is emitted here; only
-        // downstream variant selection changes, and only where the tags disagreed.
+        // decides alone. Of two live arms the unsigned one wins: I64 ⊔ U64 = U64, which is the
+        // rule of the binop path too (`1 + x` and `x + 1`). An untyped literal defaults to
+        // ScalarI64 as a CARRIER default, not a signedness vote. An I32 and a U32 meet in I64
+        // (`if_value::two_signs`); no other pair gets an MLIR op here.
+        #[cfg(feature = "std-surface")]
+        if let Some(column) = if_value::two_signs(
+            (then_kind, else_kind),
+            (then_val, else_val),
+            (&mut *t_buf, &mut *e_buf),
+            (then_returns, else_returns),
+            (lbl, col),
+        ) {
+            return Ok(column);
+        }
         #[cfg(feature = "std-surface")]
         if mlir_type(then_kind)? == mlir_type(else_kind)? {
             let joined = match (then_kind, else_kind) {
@@ -3097,16 +3105,17 @@ impl LoweringContext {
                             // 32-bit physical (i64/u64/pointer/None, or i1) keeps the
                             // historical identity same-type bitcast below, so its
                             // emitted bytes are byte-identical.
-                            if phys == "i32" {
+                            // `as u64` of a comparison is one bit: 0 or 1, and a `u64` from here on.
+                            if phys == "i32" || (is_i1 && unsigned) {
                                 let src_signed = matches!(src_kind, Some(ValueKind::ScalarI32));
-                                let ext = if src_signed {
+                                let ext = if src_signed && !is_i1 {
                                     "arith.extsi"
                                 } else {
                                     "arith.extui"
                                 };
                                 self.emit_line(&format!(
-                                    "    %{0} = {1} %{2} : i32 to i64",
-                                    dst.0, ext, src.0
+                                    "    %{0} = {ext} %{1} : {phys} to i64",
+                                    dst.0, src.0
                                 ));
                                 let kind = if unsigned {
                                     ValueKind::ScalarU64
@@ -3120,7 +3129,7 @@ impl LoweringContext {
                                 "    %{0} = arith.bitcast %{1} : {2} to {2}",
                                 dst.0, src.0, phys
                             ));
-                            if unsigned && !is_i1 {
+                            if unsigned {
                                 // u64 target: tag `ScalarU64` (unsigned op
                                 // selection) regardless of the integer source kind.
                                 self.values.insert(*dst, ValueKind::ScalarU64);

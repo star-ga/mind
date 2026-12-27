@@ -48,4 +48,5 @@ tables!(
     arm_names,
     record_order,
     run_order,
+    number_steps,
 );

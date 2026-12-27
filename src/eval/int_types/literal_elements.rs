@@ -21,8 +21,9 @@ impl Typer<'_> {
             Node::ArrayLit { elements, .. } => elements,
             Node::IndexAccess { .. } => {
                 let list = matches!(ty, Ty::Is(TypeAnn::Generic { name, .. }) if name == "array");
-                let unsigned = element(ty.clone()).int() == Some(Int::U64);
-                return self.engine == Engine::Lowering && list && unsigned;
+                let int = element(ty.clone()).int();
+                let read = matches!(int, Some(Int::U64 | Int::Narrow(_)));
+                return self.engine == Engine::Lowering && list && read;
             }
             _ => return false,
         };

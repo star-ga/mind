@@ -1,0 +1,154 @@
+# A number keeps its width and its sign in each step, also when it goes into another type.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: what the program
+# writes, its lines joined by one blank. `ends`: the exit status, and what it writes before.
+
+=== comparison_as_u64_divided | prints 9223372036854775807
+fn f(a: i64, b: i64) -> i64 { let u: u64 = (a < b) as u64; let q: u64 = (u - 2) / 2; return q as i64; }
+fn main() -> i64 { print(f(1, 2)); return 0; }
+
+=== comparison_as_u64_shifted | prints 15 5
+fn f(a: i64) -> i64 { let hit: u64 = (a == 0) as u64; print(((hit - 2) >> 60) as i64); print(((hit - 2) % 10) as i64); return 0; }
+fn main() -> i64 { f(0); return 0; }
+
+=== comparison_as_u64_compared | prints 1 0
+fn f(a: i64) -> i64 { let hit: u64 = (a == 0) as u64; if hit - 2 > 100 { return 1; } return 0; }
+fn main() -> i64 { print(f(0)); print(f(5) - 1); return 0; }
+
+=== comparison_as_u64_false | prints 9223372036854775807
+fn f(a: i64, b: i64) -> i64 { let u: u64 = (a < b) as u64; return ((u - 1) / 2) as i64; }
+fn main() -> i64 { print(f(2, 1)); return 0; }
+
+=== comparison_as_u64_printed | prints 18446744073709551615
+fn f(a: i64) { let u: u64 = (a == 0) as u64; print(u - 2); }
+fn main() -> i64 { f(0); return 0; }
+
+=== comparison_as_u64_in_place | prints 9223372036854775807
+fn f(a: i64) -> i64 { return (((a == 0) as u64 - 2) / 2) as i64; }
+fn main() -> i64 { print(f(0)); return 0; }
+
+=== and_as_u64 | prints 9223372036854775807
+fn f(a: i64, b: i64) -> i64 { let u: u64 = (a < b && b > 0) as u64; return ((u - 2) / 2) as i64; }
+fn main() -> i64 { print(f(1, 2)); return 0; }
+
+=== bool_parameter_as_u64 | prints 9223372036854775807
+fn f(c: bool) -> i64 { let u: u64 = c as u64; return ((u - 2) / 2) as i64; }
+fn main() -> i64 { print(f(true)); return 0; }
+
+=== bool_local_as_u64 | prints 9223372036854775807
+fn f(a: i64) -> i64 { let c: bool = a > 0; let u: u64 = c as u64; return ((u - 2) / 2) as i64; }
+fn main() -> i64 { print(f(1)); return 0; }
+
+=== comparison_as_u64_in_a_loop | prints 3
+fn main() -> i64 { let mut n: u64 = 0; for i in 0..5 { n = n + (i > 1) as u64; } print(n); return 0; }
+
+=== comparison_as_i64 | prints 0
+fn f(a: i64) -> i64 { let u: i64 = (a == 0) as i64; return (u - 2) / 2; }
+fn main() -> i64 { print(f(0)); return 0; }
+
+=== comparison_as_u32 | prints 2147483647
+fn f(a: i64) -> i64 { let u: u32 = (a == 0) as u32; return ((u - 2) / 2) as i64; }
+fn main() -> i64 { print(f(0)); return 0; }
+
+=== comparison_as_u8 | prints 127
+fn f(a: i64) -> i64 { let u: u8 = (a == 0) as u8; return ((u - 2) / 2) as i64; }
+fn main() -> i64 { print(f(0)); return 0; }
+
+=== u32_let_i32 | prints -294967296
+fn f(u: u32) -> i64 { let v: i32 = u; return v as i64; }
+fn main() -> i64 { print(f(4000000000)); return 0; }
+
+=== u32_assigned_to_i32 | prints -294967296
+fn f(u: u32) -> i64 { let mut v: i32 = 0; v = u; return v as i64; }
+fn main() -> i64 { print(f(4000000000)); return 0; }
+
+=== u32_let_i16 | refused E2001 | a variable of type `i16`
+fn f(u: u32) -> i64 { let v: i16 = u; return v as i64; }
+fn main() -> i64 { print(f(4294967295)); return 0; }
+
+=== u32_let_i8 | refused E2001 | a variable of type `i8`
+fn f(u: u32) -> i64 { let v: i8 = u; return v as i64; }
+fn main() -> i64 { print(f(200)); return 0; }
+
+=== u32_cast_i32 | prints -294967296
+fn f(u: u32) -> i64 { let v: i32 = u as i32; return v as i64; }
+fn main() -> i64 { print(f(4000000000)); return 0; }
+
+=== u32_sum_let_i32 | prints -294967295
+fn f(u: u32) -> i64 { let v: i32 = u + 1; return v as i64; }
+fn main() -> i64 { print(f(4000000000)); return 0; }
+
+=== u32_result_let_i32 | prints -294967296
+fn g() -> u32 { return 4000000000; }
+fn main() -> i64 { let v: i32 = g(); print(v as i64); return 0; }
+
+=== u32_let_i32_divided | prints -147483648
+fn f(u: u32) -> i64 { let v: i32 = u; return (v / 2) as i64; }
+fn main() -> i64 { print(f(4000000000)); return 0; }
+
+=== u32_let_i64 | prints 4000000000
+fn f(u: u32) -> i64 { let v: i64 = u; return v; }
+fn main() -> i64 { print(f(4000000000)); return 0; }
+
+=== i32_let_u32 | prints 4294967289
+fn f(i: i32) -> i64 { let v: u32 = i; return v as i64; }
+fn main() -> i64 { print(f(-7)); return 0; }
+
+=== i32_let_i64 | prints -7
+fn f(i: i32) -> i64 { let v: i64 = i; return v; }
+fn main() -> i64 { print(f(-7)); return 0; }
+
+=== u32_to_an_i32_parameter | prints -294967296
+fn g(v: i32) -> i64 { return v as i64; }
+fn f(u: u32) -> i64 { return g(u); }
+fn main() -> i64 { print(f(4000000000)); return 0; }
+
+=== u32_to_an_i32_result | prints -294967296
+fn g(u: u32) -> i32 { return u; }
+fn main() -> i64 { print(g(4000000000) as i64); return 0; }
+
+=== i32_and_u32_branches | prints -5 4294967295 4294967295 -5
+fn f(c: bool, a: i32, b: u32) -> i64 { return if c { a } else { b }; }
+fn g(c: bool, a: u32, b: i32) -> i64 { return if c { a } else { b }; }
+fn main() -> i64 { print(f(true, -5, 10)); print(f(false, -5, 4294967295)); print(g(true, 4294967295, 7)); print(g(false, 10, -5)); return 0; }
+
+=== i32_and_u32_arms | prints -5 4294967295
+fn f(n: i64, a: i32, b: u32) -> i64 { let x: i64 = match n { 1 => a, _ => b }; return x; }
+fn main() -> i64 { print(f(1, -5, 10)); print(f(2, -5, 4294967295)); return 0; }
+
+=== i32_and_u32_branches_open | prints -4 4294967296 1 0
+fn f(c: bool, a: i32, b: u32) { let x = if c { a } else { b }; print(x + 1); }
+fn g(c: bool, a: i32, b: u32) { print((if c { a } else { b }) < 0); }
+fn main() -> i64 { f(true, -5, 10); f(false, -5, 4294967295); g(true, -5, 10); g(false, -5, 4294967295); return 0; }
+
+=== i32_and_u32_assigned | prints -5 4294967295
+fn f(c: bool, a: i32, b: u32) -> i64 { let mut x: i64 = 0; if c { x = a; } else { x = b; } return x; }
+fn main() -> i64 { print(f(true, -5, 10)); print(f(false, -5, 4294967295)); return 0; }
+
+=== u32_constant_beside_i32 | prints 1 0 4294967305 1 0 4294967294
+const M: u32 = 4294967295;
+fn f(a: i32) { print(a < M); print(a == M); print(a + M); }
+fn main() -> i64 { f(10); f(-1); return 0; }
+
+=== i32_beside_u32_constant_at_the_left | prints 1 0 4294967285
+const M: u32 = 4294967295;
+fn f(a: i32) { print(M > a); print(M == a); print(M - a); }
+fn main() -> i64 { f(10); return 0; }
+
+=== i32_constant_beside_u32 | prints 1 1 5 1 1 4294967290
+const N: i32 = -5;
+const L: i32 = -2147483648;
+fn f(b: u32) { print(b > N); print(b > L); print(b + N); }
+fn main() -> i64 { f(10); f(4294967295); return 0; }
+
+=== u32_constant_beside_u32 | prints 9 0 1
+const M: u32 = 4294967295;
+fn f(a: u32) { print(a + M); print(a > M); print(a < M); }
+fn main() -> i64 { f(10); return 0; }
+
+=== row_of_u8 | prints 44
+fn sum(x: u8, y: u8) -> i64 { let m = [[x, y], [x, y]]; let r = m[0]; let s: i64 = r[0] + r[1]; return s; }
+fn main() -> i64 { print(sum(200, 100)); return 0; }
+
+=== row_of_i16 | prints -25536
+fn sum(x: i16, y: i16) -> i64 { let m = [[x, y], [y, x]]; let r = m[1]; let s: i64 = r[0] + r[1]; return s; }
+fn main() -> i64 { print(sum(20000, 20000)); return 0; }
