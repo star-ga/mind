@@ -1,7 +1,8 @@
-// std/x509_name.mind — RFC 6125 hostname matching, IPv4/IPv6 literal parsing,
-// and RFC 5280 §4.2.1.10 name constraints validation (DNS & IP subtrees).
+// std/x509_name.mind — RFC 6125 hostname matching and IPv4/IPv6 literal
+// parsing. Name constraints are implemented in std.x509_nc.
 
 import std.x509_der;
+import std.x509_nc;
 
 // ---------------------------------------------------------------------------
 // Case folding and byte comparison.
@@ -29,24 +30,40 @@ pub fn xb_ci_eq(a: i64, la: i64, b: i64, lb: i64) -> i64 {
     ok
 }
 
-pub fn x509_ci_eq(a: i64, la: i64, b: i64, lb: i64) -> i64 {
-    if la != lb {
-        return 0;
-    }
-    let mut i: i64 = 0;
-    while i < la {
-        let mut ca: i64 = __mind_load_i8(a + i) & 255;
-        let mut cb: i64 = __mind_load_i8(b + i) & 255;
-        if ca >= 65 && ca <= 90 {
-            ca = ca + 32;
-        }
-        if cb >= 65 && cb <= 90 {
-            cb = cb + 32;
-        }
-        if ca != cb {
+// Name ::= SEQUENCE OF SET SIZE (1..MAX) OF SEQUENCE { type OID, value }
+// (RFC 5280 §4.1.2.4): 1 iff the content off..lim has that shape, each length in
+// DER.
+pub fn x509_rdn_ok(cert: i64, off: i64, lim: i64) -> i64 {
+    let t: i64 = __mind_alloc(24);
+    let mut p: i64 = off;
+    while p < lim {
+        if x509_open(cert, p, lim, 49, t) != 0 {
             return 0;
         }
-        i = i + 1;
+        let mut a: i64 = p + __mind_load_i64(t + 8);
+        let end: i64 = a + __mind_load_i64(t + 16);
+        if a == end {
+            return 0;
+        }
+        while a < end {
+            if x509_open(cert, a, end, 48, t) != 0 {
+                return 0;
+            }
+            let oid: i64 = a + __mind_load_i64(t + 8);
+            let next: i64 = oid + __mind_load_i64(t + 16);
+            if x509_open(cert, oid, next, 6, t) != 0 || __mind_load_i64(t + 16) < 1 {
+                return 0;
+            }
+            let value: i64 = oid + __mind_load_i64(t + 8) + __mind_load_i64(t + 16);
+            if der_tlv(cert, value, next, t) != 0 {
+                return 0;
+            }
+            if value + __mind_load_i64(t + 8) + __mind_load_i64(t + 16) != next {
+                return 0;
+            }
+            a = next;
+        }
+        p = end;
     }
     1
 }
@@ -54,30 +71,17 @@ pub fn x509_ci_eq(a: i64, la: i64, b: i64, lb: i64) -> i64 {
 // ---------------------------------------------------------------------------
 // RFC 6125 DNS-identity matching (SAN dNSName only; CN fallback NOT used).
 // ASCII case-insensitive; wildcards only as a complete LEFT-MOST label
-// ("*.example.com"); partial wildcards (e.g. "w*w.example.com") never match.
+// ("*.example.com") with at least two labels behind the star, so "*.test"
+// matches nothing; partial wildcards (e.g. "w*w.example.com") never match.
 // IDNA: names are compared in wire A-label form, no U-label conversion.
 // ---------------------------------------------------------------------------
 
-// 1 iff p[0..n) is one or more non-empty dot-separated labels.
-fn x509_dns_labels_ok(p: i64, n: i64) -> i64 {
-    if n < 1 {
-        return 0;
-    }
-    if xb(p, 0) == 46 || xb(p, n - 1) == 46 {
-        return 0;
-    }
-    let mut k: i64 = 1;
-    while k < n {
-        if xb(p, k) == 46 && xb(p, k - 1) == 46 {
-            return 0;
-        }
-        k = k + 1;
-    }
-    1
-}
-
 pub fn x509_dns_match(pat: i64, pat_len: i64, host: i64, host_len: i64) -> i64 {
     if pat_len < 1 || host_len < 1 {
+        return 0;
+    }
+    // a DNS-ID is non-empty labels, with no dot at either end (RFC 5280 §4.2.1.6)
+    if x509_dns_labels(pat, pat_len) == 0 {
         return 0;
     }
     // find '*' in pattern
@@ -107,8 +111,8 @@ pub fn x509_dns_match(pat: i64, pat_len: i64, host: i64, host_len: i64) -> i64 {
     if xb(pat, 1) != 46 {
         return 0;
     }
-    // the labels after "*." must all be non-empty: "*.", "*..x" and "*.x." are not DNS-IDs
-    if x509_dns_labels_ok(pat + 2, pat_len - 2) == 0 {
+    // two or more non-empty labels behind "*.": "*.test" is not a DNS-ID
+    if x509_dns_labels(pat + 2, pat_len - 2) < 2 {
         return 0;
     }
     // host must be <label> + pat[1..], label nonempty and without '.'
@@ -343,213 +347,26 @@ pub fn x509_san_match(cert: i64, off: i64, lim: i64, host: i64, host_len: i64) -
 }
 
 // ---------------------------------------------------------------------------
-// RFC 5280 §4.2.1.10 Name Constraints validation.
+// Public names of this module that std.x509_nc implements.
 // ---------------------------------------------------------------------------
 
-pub fn x509_nc_dns_match(base: i64, base_len: i64, name: i64, name_len: i64) -> i64 {
-    if base_len < 1 || name_len < 1 {
-        return 0;
-    }
-    if (__mind_load_i8(base) & 255) == 46 {
-        if name_len <= base_len {
-            return 0;
-        }
-        let off: i64 = name_len - base_len;
-        return x509_ci_eq(base, base_len, name + off, base_len);
-    }
-    if name_len == base_len {
-        return x509_ci_eq(base, base_len, name, name_len);
-    }
-    if name_len > base_len + 1 {
-        let off2: i64 = name_len - base_len;
-        if (__mind_load_i8(name + off2 - 1) & 255) == 46 {
-            return x509_ci_eq(base, base_len, name + off2, base_len);
-        }
-    }
-    0
+pub fn x509_ci_eq(a: i64, la: i64, b: i64, lb: i64) -> i64 {
+    x509_text_ci_eq(a, la, b, lb)
 }
 
 pub fn x509_sub_tlv(cert: i64, pos: i64, lim: i64, out3: i64) -> i64 {
-    if pos < 0 || lim < 2 || pos > lim - 2 {
-        return 1;
-    }
-    let tag: i64 = __mind_load_i8(cert + pos) & 255;
-    let b1: i64 = __mind_load_i8(cert + pos + 1) & 255;
-    let mut hlen: i64 = 2;
-    let mut clen: i64 = 0;
-    if b1 < 128 {
-        clen = b1;
-    } else {
-        if b1 == 128 {
-            return 1;
-        }
-        let n: i64 = b1 & 127;
-        if n < 1 || n > 3 || pos + 2 + n > lim {
-            return 1;
-        }
-        hlen = 2 + n;
-        let mut i: i64 = 0;
-        while i < n {
-            clen = (clen << 8) | (__mind_load_i8(cert + pos + 2 + i) & 255);
-            i = i + 1;
-        }
-    }
-    if pos + hlen + clen > lim {
-        return 1;
-    }
-    __mind_store_i64(out3 + 0, tag);
-    __mind_store_i64(out3 + 8, hlen);
-    __mind_store_i64(out3 + 16, clen);
-    0
+    x509_bounded_tlv(cert, pos, lim, out3)
+}
+
+pub fn x509_nc_dns_match(base: i64, base_len: i64, name: i64, name_len: i64) -> i64 {
+    x509_constraints_dns_match(base, base_len, name, name_len)
 }
 
 pub fn x509_nc_scan(cert: i64, start: i64, len: i64, name: i64, nlen: i64, ntag: i64, excluded: i64) -> i64 {
-    let t: i64 = __mind_alloc(24);
-    let mut p: i64 = start;
-    let end: i64 = start + len;
-    let mut result: i64 = 0;
-    while p < end {
-        if x509_sub_tlv(cert, p, end, t) != 0 || __mind_load_i64(t) != 48 {
-            return -1;
-        }
-        let content: i64 = p + __mind_load_i64(t + 8);
-        let stop: i64 = content + __mind_load_i64(t + 16);
-        p = stop;
-        if x509_sub_tlv(cert, content, stop, t) != 0 {
-            return -1;
-        }
-        let tag: i64 = __mind_load_i64(t);
-        let base: i64 = cert + content + __mind_load_i64(t + 8);
-        let blen: i64 = __mind_load_i64(t + 16);
-        let next: i64 = content + __mind_load_i64(t + 8) + blen;
-        if tag != 130 && tag != 135 {
-            return -12;
-        }
-        if blen < 1 {
-            return -1;
-        }
-        if tag == 135 && blen != 8 && blen != 32 {
-            return -1;
-        }
-        // RFC 5280 profile: minimum zero and maximum absent.
-        if next < stop {
-            if x509_sub_tlv(cert, next, stop, t) != 0 {
-                return -1;
-            }
-            if __mind_load_i64(t) != 128 || __mind_load_i64(t + 16) != 1 {
-                return -12;
-            }
-            if (__mind_load_i8(cert + next + __mind_load_i64(t + 8)) & 255) != 0 {
-                return -12;
-            }
-            if next + __mind_load_i64(t + 8) + 1 != stop {
-                return -12;
-            }
-        }
-        if tag == ntag {
-            result = result | 1;
-            if tag == 130 {
-                if x509_nc_dns_match(base, blen, name, nlen) == 1 {
-                    result = result | 2;
-                }
-                // A wildcard SAN cannot bypass a narrower excluded subtree.
-                if excluded == 1 && nlen > 2 && (__mind_load_i8(name) & 255) == 42 && (__mind_load_i8(name + 1) & 255) == 46 {
-                    if x509_nc_dns_match(name + 1, nlen - 1, base, blen) == 1 {
-                        result = result | 2;
-                    }
-                }
-            } else {
-                if blen == nlen * 2 {
-                    let mut ni: i64 = 0;
-                    let mut match_ip: i64 = 1;
-                    while ni < nlen {
-                        let mask: i64 = __mind_load_i8(base + nlen + ni) & 255;
-                        if ((__mind_load_i8(name + ni) & 255) & mask) != ((__mind_load_i8(base + ni) & 255) & mask) {
-                            match_ip = 0;
-                        }
-                        ni = ni + 1;
-                    }
-                    if match_ip == 1 {
-                        result = result | 2;
-                    }
-                }
-            }
-        }
-    }
-    result
+    x509_constraints_scan(cert, start, len, name, nlen, ntag, excluded)
 }
 
 #[protection]
 pub fn x509_check_name_constraints(p_cert: i64, nc_off: i64, nc_len: i64, c_cert: i64, san_off: i64, san_len: i64) -> i64 {
-    if nc_len < 2 {
-        return -1;
-    }
-    let t: i64 = __mind_alloc(24);
-    let nc_lim: i64 = nc_off + nc_len;
-    if x509_sub_tlv(p_cert, nc_off, nc_lim, t) != 0 || __mind_load_i64(t) != 48 {
-        return -1;
-    }
-    let mut p: i64 = nc_off + __mind_load_i64(t + 8);
-    let end: i64 = p + __mind_load_i64(t + 16);
-    if end != nc_lim || p == end {
-        return -1;
-    }
-    let mut perm_off: i64 = 0;
-    let mut perm_len: i64 = 0;
-    let mut excl_off: i64 = 0;
-    let mut excl_len: i64 = 0;
-    while p < end {
-        if x509_sub_tlv(p_cert, p, end, t) != 0 {
-            return -1;
-        }
-        let tag: i64 = __mind_load_i64(t);
-        let hlen: i64 = __mind_load_i64(t + 8);
-        let clen: i64 = __mind_load_i64(t + 16);
-        if clen < 1 {
-            return -1;
-        }
-        if tag == 160 && perm_len == 0 && excl_len == 0 {
-            perm_off = p + hlen;
-            perm_len = clen;
-        } else {
-            if tag == 161 && excl_len == 0 {
-                excl_off = p + hlen;
-                excl_len = clen;
-            } else {
-                return -1;
-            }
-        }
-        let valid: i64 = x509_nc_scan(p_cert, p + hlen, clen, 0, 0, 0, 0);
-        if valid < 0 {
-            return valid;
-        }
-        p = p + hlen + clen;
-    }
-    let san_lim: i64 = san_off + san_len;
-    let mut sp: i64 = san_off;
-    while sp < san_lim {
-        if x509_sub_tlv(c_cert, sp, san_lim, t) != 0 {
-            return -1;
-        }
-        let stag: i64 = __mind_load_i64(t);
-        let shlen: i64 = __mind_load_i64(t + 8);
-        let sclen: i64 = __mind_load_i64(t + 16);
-        let name: i64 = c_cert + sp + shlen;
-        let ex: i64 = x509_nc_scan(p_cert, excl_off, excl_len, name, sclen, stag, 1);
-        if ex < 0 {
-            return ex;
-        }
-        if (ex & 2) != 0 {
-            return -17;
-        }
-        let pe: i64 = x509_nc_scan(p_cert, perm_off, perm_len, name, sclen, stag, 0);
-        if pe < 0 {
-            return pe;
-        }
-        if pe == 1 {
-            return -17;
-        }
-        sp = sp + shlen + sclen;
-    }
-    0
+    x509_constraints_check(p_cert, nc_off, nc_len, c_cert, san_off, san_len)
 }

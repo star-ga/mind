@@ -50,7 +50,9 @@ COMBINED="${OUT%.so}.combined.mind"
     grep -vE "$STD_IMPORTS" "$ROOT/std/x509_der.mind"
     grep -vE "$STD_IMPORTS" "$ROOT/std/x509_ext.mind"
     grep -vE "$STD_IMPORTS" "$ROOT/std/x509_name.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_nc.mind"
     grep -vE "$STD_IMPORTS" "$ROOT/std/x509_sig.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_record.mind"
     grep -vE "$STD_IMPORTS" "$ROOT/std/x509_path.mind"
     grep -vE "$STD_IMPORTS" "$ROOT/std/x509.mind"
 } > "$COMBINED"
@@ -85,7 +87,9 @@ mkdir -p "$WORK/src"
     grep -vE "$STD_IMPORTS" "$ROOT/std/x509_der.mind"
     grep -vE "$STD_IMPORTS" "$ROOT/std/x509_ext.mind"
     grep -vE "$STD_IMPORTS" "$ROOT/std/x509_name.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_nc.mind"
     grep -vE "$STD_IMPORTS" "$ROOT/std/x509_sig.mind"
+    grep -vE "$STD_IMPORTS" "$ROOT/std/x509_record.mind"
     grep -vE "$STD_IMPORTS" "$ROOT/std/x509_path.mind"
     grep -vE "$STD_IMPORTS" "$ROOT/std/x509.mind"
     cat "$HERE/native_head.mind"
@@ -596,7 +600,7 @@ emit "$WORK/hkdf.so" "$STD/sha256.mind" "$(strip "$STD/hkdf.mind" '^import std\.
 # tls13_hs.so reuse X509_SET below.
 X509_SET=()
 for m in sha512 ecdsa_p256 x509_p384 x509_bignum rsa_pss x509_bundle x509_der \
-         x509_ext x509_name x509_sig x509_path x509; do
+         x509_ext x509_name x509_nc x509_sig x509_record x509_path x509; do
   X509_SET+=("$(strip "$STD/$m.mind" "$STD_IMPORTS")")
 done
 emit "$WORK/x509.so" "$STD/sha256.mind" "${X509_SET[@]}"

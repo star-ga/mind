@@ -95,7 +95,9 @@ pub fn build_x509_so() -> Option<&'static PathBuf> {
             "x509_der",
             "x509_ext",
             "x509_name",
+            "x509_nc",
             "x509_sig",
+            "x509_record",
             "x509_path",
             "x509",
         ] {

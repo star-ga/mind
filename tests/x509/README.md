@@ -83,9 +83,44 @@ below it. Every non-anchor certificate in the path is checked for signature,
 validity, CA/pathLen, key usage and name constraints. A leaf under an expired
 anchor therefore verifies (return 0); a leaf under a valid anchor via an
 expired intermediate fails closed with -6. A chain, anchor or hostname pointer
-<= 0 is refused with -1. A DNS wildcard is legal only as the complete
-left-most label `*.` followed by non-empty labels (`*.`, `*..example.com` and
-`*.example.com.` never match).
+<= 0 is refused with -1.
+
+The leaf must parse. A certificate of the bag that does not parse, breaks an
+encoding rule or has an unsupported algorithm is never used or trusted and does
+not stop the search (RFC 8446 §4.4.2); its refusal is returned only when no
+good path is left (`tests/x509_bag_rules.mind`).
+
+A DNS wildcard is legal only as the complete left-most label `*.` followed by
+two or more non-empty labels (RFC 6125 §6.4.3 and RFC 9525 §6.3 give the
+left-most-label rule; the two-label minimum is the policy of this library).
+`*.example.com` matches `a.example.com`, not `example.com` and not
+`a.b.example.com`. `*.test`, `*..example.com` and `*.example.com.` match
+nothing. No public-suffix list is consulted.
+
+Encoding rules of RFC 5280 that the parser keeps (`tests/x509_rfc_rules.mind`,
+`tests/x509_cert_rules.mind`):
+a time names a date and time of day that exist, with seconds 00..59
+(§4.1.2.5; a leap second is refused by this library); no extension appears twice (§4.2); a BOOLEAN is 0x00 or 0xFF and a
+known extension value is one element with nothing after it (DER);
+basicConstraints is `cA` then `pathLenConstraint`, the latter non-negative,
+minimal and only with `cA` TRUE (§4.2.1.9); keyUsage has 0..7 zero unused
+bits. A certificate is version 1, 2 or 3, version 1
+by absence, with unique identifiers only from version 2 and extensions only in
+version 3; Validity holds two times; after the key nothing but [1], [2], [3],
+each once (§4.1); lengths are in the shortest form. A dNSName with an empty
+label or a dot at an end matches no host and fails name constraints (-17).
+Issuer and subject are sequences of RDNs, each a non-empty SET of
+(type OID, value) pairs (§4.1.2.4); the serial number is a DER INTEGER, the
+extended key usage a list of OIDs, a unique identifier a DER BIT STRING. An EC
+key has two fields in its algorithm and in SubjectPublicKeyInfo, in whole
+octets (-14, RFC 5480 §2.2). A dNSName constraint base, permitted or excluded,
+is at most 253 bytes of labels of 1..63 letters, digits, `-` or `_`, or such a
+name after one dot; another base refuses the certificate (-1, §4.2.1.10).
+A certificate has at most 1000 extensions (-18).
+A breach does not parse (-1). A leaf keyUsage must assert
+digitalSignature, and keyCertSign only with `cA` TRUE (§4.2.1.3, -11); an
+issuer needs `cA` (-9) and keyCertSign (-11). A usage with no bit set does not
+parse (-1).
 
 `x509_load_anchors(bytes, length)` decodes an in-memory concatenated DER or PEM
 bundle to an owned blob (positive address), or returns a negative error. It

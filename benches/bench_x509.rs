@@ -165,7 +165,7 @@ fn build_x509_so() -> Option<&'static PathBuf> {
         let mut combined = String::new();
         for m in [
             "sha256", "sha512", "ecdsa_p256", "x509_p384", "x509_bignum", "rsa_pss",
-            "x509_bundle", "x509_der", "x509_ext", "x509_name", "x509_sig", "x509_path",
+            "x509_bundle", "x509_der", "x509_ext", "x509_name", "x509_nc", "x509_sig", "x509_record", "x509_path",
             "x509",
         ] {
             let Ok(src) = std::fs::read_to_string(std_dir.join(format!("{m}.mind"))) else {

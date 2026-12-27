@@ -133,6 +133,8 @@ x509_der	no	bundled
 x509_evidence	no	bundled
 x509_ext	no	bundled
 x509_name	no	bundled
+x509_nc	no	bundled
 x509_p384	no	bundled
 x509_path	no	bundled
+x509_record	no	bundled
 x509_sig	no	bundled

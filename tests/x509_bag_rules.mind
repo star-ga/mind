@@ -1,0 +1,269 @@
+// The certificate bag of `x509_verify_server_chain` (RFC 8446 §4.4.2) on the
+// signed fixtures of tests/x509/testdata: a bag certificate that breaks a rule
+// is never used and does not stop the search; the leaf keeps each rule.
+// `main` returns the number of the first check that fails and prints each one.
+//
+// Certificates: path_ec_leaf, path_ec_inter, path_ec_root; month = the
+// intermediate with notBefore in month 13, critical = its keyUsage renamed to
+// an unknown critical extension, cut = one byte short.
+
+import std.string;
+import std.x509;
+
+fn nibble(c: i64) -> i64 {
+    if c >= 97 {
+        return c - 87;
+    }
+    c - 48
+}
+
+fn hex_leaf() -> String {
+    "308201743082011aa0030201020202232b300a06082a8648ce3d04030230183116301406035504030c0d706174685f656320696e746572301e170d3236313030363038353232395a170d3239303731323038353232395a30173115301306035504030c0c706174685f6563206c6561663059301306072a8648ce3d020106082a8648ce3d03010703420004d3a40baea651e9b03a9eeb6b180a9080ab647aa5ff966ae31bda4c30196ba454178fb444d4ff972ca560dc065345627e29608976d6b2a333d512148cb4b2dad8a3553053300c0603551d130101ff04023000300e0603551d0f0101ff04040302078030160603551d250101ff040c300a06082b06010505070301301b0603551d11041430128210706174682e6578616d706c652e636f6d300a06082a8648ce3d04030203480030450220603368de0fcc170fcb5d1ad4658da47df5cb82631bfefb629b6bf470dd592508022100fd9c46cfb8d423bf8af30fdae561f7f05b43097bef8c1f9f9695045c574f3f22"
+}
+
+fn hex_good() -> String {
+    "308201443081eba0030201020202232a300a06082a8648ce3d04030230173115301306035504030c0c706174685f656320726f6f74301e170d3236313030363038353232395a170d3239303731323038353232395a30183116301406035504030c0d706174685f656320696e7465723059301306072a8648ce3d020106082a8648ce3d030107034200045ac89f96b82e45d9257fb87b38a0896e4f3fe54a37411da76e722a642c30cdd73dd65eafdc97b29b097db0c8b50c2606af860a44e6db86b7d301344733201482a326302430120603551d130101ff040830060101ff020100300e0603551d0f0101ff040403020204300a06082a8648ce3d040302034800304502210084eddf2b1993d22ac3de9788fb54e4da6ed14d7d3b900e9b1e27966c7b921c33022037a354fceed398d3408538617b442821edc2bf7b6671862b931b9c64ce2d1b41"
+}
+
+fn hex_root() -> String {
+    "308201443081eaa00302010202022329300a06082a8648ce3d04030230173115301306035504030c0c706174685f656320726f6f74301e170d3236313030363038353232395a170d3239303731323038353232395a30173115301306035504030c0c706174685f656320726f6f743059301306072a8648ce3d020106082a8648ce3d030107034200048c38ef0338cb738fa1d2cf71a08418317c59ec9c7d2fc92a5a8fdcb51fce49619bd8921569f92b00a081008a8ce38ee41f332c043e1a6f91ef3b32066bb00437a326302430120603551d130101ff040830060101ff020103300e0603551d0f0101ff040403020204300a06082a8648ce3d04030203490030460221008b87f4c6293ac8182baa0af9e90b0db8cd3aa1654fa74a38e02f171f4e488d94022100efdbb9af6af8554891c3e7330ff6f4d5502feeecba12e8e7171923f8278405ad"
+}
+
+fn hex_month() -> String {
+    "308201443081eba0030201020202232a300a06082a8648ce3d04030230173115301306035504030c0c706174685f656320726f6f74301e170d3236313330363038353232395a170d3239303731323038353232395a30183116301406035504030c0d706174685f656320696e7465723059301306072a8648ce3d020106082a8648ce3d030107034200045ac89f96b82e45d9257fb87b38a0896e4f3fe54a37411da76e722a642c30cdd73dd65eafdc97b29b097db0c8b50c2606af860a44e6db86b7d301344733201482a326302430120603551d130101ff040830060101ff020100300e0603551d0f0101ff040403020204300a06082a8648ce3d040302034800304502210084eddf2b1993d22ac3de9788fb54e4da6ed14d7d3b900e9b1e27966c7b921c33022037a354fceed398d3408538617b442821edc2bf7b6671862b931b9c64ce2d1b41"
+}
+
+fn hex_critical() -> String {
+    "308201443081eba0030201020202232a300a06082a8648ce3d04030230173115301306035504030c0c706174685f656320726f6f74301e170d3236313030363038353232395a170d3239303731323038353232395a30183116301406035504030c0d706174685f656320696e7465723059301306072a8648ce3d020106082a8648ce3d030107034200045ac89f96b82e45d9257fb87b38a0896e4f3fe54a37411da76e722a642c30cdd73dd65eafdc97b29b097db0c8b50c2606af860a44e6db86b7d301344733201482a326302430120603551d130101ff040830060101ff020100300e0603551d7f0101ff040403020204300a06082a8648ce3d040302034800304502210084eddf2b1993d22ac3de9788fb54e4da6ed14d7d3b900e9b1e27966c7b921c33022037a354fceed398d3408538617b442821edc2bf7b6671862b931b9c64ce2d1b41"
+}
+
+fn hex_cut() -> String {
+    "308201443081eba0030201020202232a300a06082a8648ce3d04030230173115301306035504030c0c706174685f656320726f6f74301e170d3236313030363038353232395a170d3239303731323038353232395a30183116301406035504030c0d706174685f656320696e7465723059301306072a8648ce3d020106082a8648ce3d030107034200045ac89f96b82e45d9257fb87b38a0896e4f3fe54a37411da76e722a642c30cdd73dd65eafdc97b29b097db0c8b50c2606af860a44e6db86b7d301344733201482a326302430120603551d130101ff040830060101ff020100300e0603551d0f0101ff040403020204300a06082a8648ce3d040302034800304502210084eddf2b1993d22ac3de9788fb54e4da6ed14d7d3b900e9b1e27966c7b921c33022037a354fceed398d3408538617b442821edc2bf7b6671862b931b9c64ce2d1b"
+}
+
+fn hex_leafmonth() -> String {
+    "308201743082011aa0030201020202232b300a06082a8648ce3d04030230183116301406035504030c0d706174685f656320696e746572301e170d3236313330363038353232395a170d3239303731323038353232395a30173115301306035504030c0c706174685f6563206c6561663059301306072a8648ce3d020106082a8648ce3d03010703420004d3a40baea651e9b03a9eeb6b180a9080ab647aa5ff966ae31bda4c30196ba454178fb444d4ff972ca560dc065345627e29608976d6b2a333d512148cb4b2dad8a3553053300c0603551d130101ff04023000300e0603551d0f0101ff04040302078030160603551d250101ff040c300a06082b06010505070301301b0603551d11041430128210706174682e6578616d706c652e636f6d300a06082a8648ce3d04030203480030450220603368de0fcc170fcb5d1ad4658da47df5cb82631bfefb629b6bf470dd592508022100fd9c46cfb8d423bf8af30fdae561f7f05b43097bef8c1f9f9695045c574f3f22"
+}
+
+fn hex_leafcritical() -> String {
+    "308201743082011aa0030201020202232b300a06082a8648ce3d04030230183116301406035504030c0d706174685f656320696e746572301e170d3236313030363038353232395a170d3239303731323038353232395a30173115301306035504030c0c706174685f6563206c6561663059301306072a8648ce3d020106082a8648ce3d03010703420004d3a40baea651e9b03a9eeb6b180a9080ab647aa5ff966ae31bda4c30196ba454178fb444d4ff972ca560dc065345627e29608976d6b2a333d512148cb4b2dad8a3553053300c0603551d130101ff04023000300e0603551d7f0101ff04040302078030160603551d250101ff040c300a06082b06010505070301301b0603551d11041430128210706174682e6578616d706c652e636f6d300a06082a8648ce3d04030203480030450220603368de0fcc170fcb5d1ad4658da47df5cb82631bfefb629b6bf470dd592508022100fd9c46cfb8d423bf8af30fdae561f7f05b43097bef8c1f9f9695045c574f3f22"
+}
+
+// Append the certificate `text` to the blob as entry `i`; returns its end.
+fn put(blob: i64, i: i64, at: i64, text: String) -> i64 {
+    let n: i64 = string_len(text) / 2;
+    let a: i64 = string_addr(text);
+    let mut k: i64 = 0;
+    while k < n {
+        let hi: i64 = nibble(__mind_load_i8(a + 2 * k) & 255);
+        let lo: i64 = nibble(__mind_load_i8(a + 2 * k + 1) & 255);
+        __mind_store_i8(blob + at + k, hi * 16 + lo);
+        k = k + 1;
+    }
+    __mind_store_i64(blob + 8 + 16 * i, at);
+    __mind_store_i64(blob + 16 + 16 * i, n);
+    at + n
+}
+
+// The verdict of the chain `certs` under the fixture root at the fixture clock.
+fn verdict(certs: i64, count: i64) -> i64 {
+    let anchors: i64 = __mind_alloc(2048);
+    __mind_store_i64(anchors, 1);
+    put(anchors, 0, 24, hex_root());
+    __mind_store_i64(certs, count);
+    let host: String = "path.example.com";
+    let name: i64 = __mind_alloc(64);
+    let mut j: i64 = 0;
+    while j < string_len(host) {
+        __mind_store_i8(name + j, __mind_load_i8(string_addr(host) + j));
+        j = j + 1;
+    }
+    __mind_store_i8(name + j, 0);
+    x509_verify_server_chain(certs, anchors, name, 1792140749)
+}
+
+fn expect(first: i64, id: i64, label: String, got: i64, want: i64) -> i64 {
+    if got != want {
+        print(label);
+    }
+    if first == 0 && got != want {
+        return id;
+    }
+    first
+}
+
+fn case_1() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 40;
+    at = put(c, 0, at, hex_leaf());
+    at = put(c, 1, at, hex_good());
+    verdict(c, 2)
+}
+
+fn case_2() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 56;
+    at = put(c, 0, at, hex_leaf());
+    at = put(c, 1, at, hex_month());
+    at = put(c, 2, at, hex_good());
+    verdict(c, 3)
+}
+
+fn case_3() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 56;
+    at = put(c, 0, at, hex_leaf());
+    at = put(c, 1, at, hex_good());
+    at = put(c, 2, at, hex_month());
+    verdict(c, 3)
+}
+
+fn case_4() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 72;
+    at = put(c, 0, at, hex_leaf());
+    at = put(c, 1, at, hex_month());
+    at = put(c, 2, at, hex_good());
+    at = put(c, 3, at, hex_month());
+    verdict(c, 4)
+}
+
+fn case_5() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 40;
+    at = put(c, 0, at, hex_leaf());
+    at = put(c, 1, at, hex_month());
+    verdict(c, 2)
+}
+
+fn case_6() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 56;
+    at = put(c, 0, at, hex_leaf());
+    at = put(c, 1, at, hex_critical());
+    at = put(c, 2, at, hex_good());
+    verdict(c, 3)
+}
+
+fn case_7() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 56;
+    at = put(c, 0, at, hex_leaf());
+    at = put(c, 1, at, hex_good());
+    at = put(c, 2, at, hex_critical());
+    verdict(c, 3)
+}
+
+fn case_8() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 72;
+    at = put(c, 0, at, hex_leaf());
+    at = put(c, 1, at, hex_critical());
+    at = put(c, 2, at, hex_good());
+    at = put(c, 3, at, hex_critical());
+    verdict(c, 4)
+}
+
+fn case_9() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 40;
+    at = put(c, 0, at, hex_leaf());
+    at = put(c, 1, at, hex_critical());
+    verdict(c, 2)
+}
+
+fn case_10() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 56;
+    at = put(c, 0, at, hex_leaf());
+    at = put(c, 1, at, hex_cut());
+    at = put(c, 2, at, hex_good());
+    verdict(c, 3)
+}
+
+fn case_11() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 56;
+    at = put(c, 0, at, hex_leaf());
+    at = put(c, 1, at, hex_good());
+    at = put(c, 2, at, hex_cut());
+    verdict(c, 3)
+}
+
+fn case_12() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 72;
+    at = put(c, 0, at, hex_leaf());
+    at = put(c, 1, at, hex_cut());
+    at = put(c, 2, at, hex_good());
+    at = put(c, 3, at, hex_cut());
+    verdict(c, 4)
+}
+
+fn case_13() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 40;
+    at = put(c, 0, at, hex_leaf());
+    at = put(c, 1, at, hex_cut());
+    verdict(c, 2)
+}
+
+fn case_14() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 40;
+    at = put(c, 0, at, hex_leafmonth());
+    at = put(c, 1, at, hex_good());
+    verdict(c, 2)
+}
+
+fn case_15() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 40;
+    at = put(c, 0, at, hex_leafcritical());
+    at = put(c, 1, at, hex_good());
+    verdict(c, 2)
+}
+
+fn case_16() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 24;
+    at = put(c, 0, at, hex_leaf());
+    verdict(c, 1)
+}
+
+fn case_17() -> i64 {
+    let c: i64 = __mind_alloc(16384);
+    let mut at: i64 = 152;
+    at = put(c, 0, at, hex_leaf());
+    at = put(c, 1, at, hex_good());
+    at = put(c, 2, at, hex_good());
+    at = put(c, 3, at, hex_good());
+    at = put(c, 4, at, hex_good());
+    at = put(c, 5, at, hex_good());
+    at = put(c, 6, at, hex_good());
+    at = put(c, 7, at, hex_good());
+    at = put(c, 8, at, hex_good());
+    verdict(c, 9)
+}
+
+fn main() -> i64 {
+    let mut f: i64 = 0;
+    f = expect(f, 1, "1\n", case_1(), 0);
+    f = expect(f, 2, "2\n", case_2(), 0);
+    f = expect(f, 3, "3\n", case_3(), 0);
+    f = expect(f, 4, "4\n", case_4(), 0);
+    f = expect(f, 5, "5\n", case_5(), 0 - 1);
+    f = expect(f, 6, "6\n", case_6(), 0);
+    f = expect(f, 7, "7\n", case_7(), 0);
+    f = expect(f, 8, "8\n", case_8(), 0);
+    f = expect(f, 9, "9\n", case_9(), 0 - 12);
+    f = expect(f, 10, "10\n", case_10(), 0);
+    f = expect(f, 11, "11\n", case_11(), 0);
+    f = expect(f, 12, "12\n", case_12(), 0);
+    f = expect(f, 13, "13\n", case_13(), 0 - 1);
+    f = expect(f, 14, "14\n", case_14(), 0 - 1);
+    f = expect(f, 15, "15\n", case_15(), 0 - 12);
+    f = expect(f, 16, "16\n", case_16(), 0 - 7);
+    f = expect(f, 17, "17\n", case_17(), 0 - 13);
+    f
+}
