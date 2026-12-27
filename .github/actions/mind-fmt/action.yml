@@ -130,6 +130,11 @@ runs:
         both "the width of the project" "mkdir s; printf \"$P\" > Mind.toml; echo \"\$bad\" > s/a.mind" s
         grep -q '^  g(1)' "$D/$cases/mind/t/s/a.mind" || fail "the width of Mind.toml is not used"
         both "a Mind.toml that others can write" "printf \"$P\" > Mind.toml; chmod 666 Mind.toml; echo \"\$bad\" > a.mind" a.mind
+        # DIFF: a table of the lines has a bound. Above it the equal lines at the start need no cells, and then all other lines are one change.
+        both "a diff of many changed lines" 'for i in $(seq 17000); do echo "let a=$i"; done > a.mind' --diff .
+        [ "$(grep -c '^@@' "$D/$cases/mind.out")" = 1 ] || fail "a diff above its bound has more than one hunk"
+        both "a diff of one line in many" '{ seq 20000 | sed "s/.*/let a = 1/"; echo "let b=2"; seq 20000 | sed "s/.*/let a = 1/"; } > a.mind' --diff .
+        [ "$(wc -l < "$D/$cases/mind.out")" = 12 ] || fail "a diff of one line in many has another size"
         alone() { # name, words of the message: the MIND formatter in ., with its own answer and the source as it was
           name="$1"; words="$2"; shift 2; cases=$((cases + 1)); cp -p a.mind "$D/before"; r=0
           "$@" > "$D/out" 2> "$D/err" || r=$?

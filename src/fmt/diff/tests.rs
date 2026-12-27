@@ -315,3 +315,28 @@ fn diff_applies_back_to_the_new_text_for_scattered_edits() {
         }
     }
 }
+
+/// One bit for each pair of these lines would be 200 MB, and the file has one change.
+#[test]
+fn one_changed_line_of_many_needs_no_large_table() {
+    let diff = diff_of(40_000, &[20_000]);
+    assert!(
+        diff.starts_with("@@ -19997,7 +19997,7 @@\n l19997\n"),
+        "{diff}"
+    );
+    assert_eq!(diff.lines().count(), 9);
+}
+
+/// Above the bound all lines between the equal ones at both ends are one change.
+#[test]
+fn many_changed_lines_are_one_change() {
+    let changed: Vec<usize> = (5..17_005).collect();
+    let diff = diff_of(17_010, &changed);
+    let count = |mark: char| diff.lines().filter(|l| l.starts_with(mark)).count();
+    assert_eq!(
+        [count('@'), count('-'), count('+'), count(' ')],
+        [1, 17_000, 17_000, 6]
+    );
+    assert!(diff.starts_with("@@ -2,17006 +2,17006 @@\n l2\n l3\n l4\n-l5\n-l6\n"));
+    assert!(diff.ends_with("+L17004\n l17005\n l17006\n l17007\n"));
+}
