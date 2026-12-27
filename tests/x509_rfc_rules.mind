@@ -5,7 +5,6 @@
 import std.string;
 import std.x509_ext;
 import std.x509_name;
-import std.x509_nc;
 
 fn nibble(c: i64) -> i64 {
     if c >= 97 {
@@ -219,6 +218,28 @@ fn check_dots() -> i64 {
     f
 }
 
+fn check_old_names() -> i64 {
+    let mut f: i64 = 0;
+    f = expect(f, 161, "161\n", old_dns_match("example.com", "a.example.com"), 1);
+    f = expect(f, 162, "162\n", old_scan("a00f300d820b6578616d706c652e636f6d", "example.org"), 1);
+    f
+}
+
+// The names std.x509_name gave in 0.10.8 still answer.
+fn old_dns_match(base: String, name: String) -> i64 {
+    x509_nc_dns_match(string_addr(base), string_len(base), string_addr(name), string_len(name))
+}
+
+fn old_scan(constraints: String, name: String) -> i64 {
+    let c: i64 = bytes(constraints);
+    let n: i64 = string_len(constraints) / 2;
+    let t: i64 = __mind_alloc(24);
+    if x509_sub_tlv(c, 0, n, t) != 0 {
+        return 0 - 100;
+    }
+    x509_nc_scan(c, __mind_load_i64(t + 8), __mind_load_i64(t + 16), string_addr(name), string_len(name), 130, 0)
+}
+
 fn check_constraints() -> i64 {
     let mut f: i64 = 0;
     f = expect(f, 101, "101\n", constrained("3011a00f300d820b6578616d706c652e636f6d", "820d612e6578616d706c652e636f6d"), 0);
@@ -262,6 +283,10 @@ fn main() -> i64 {
     let r6: i64 = check_dots();
     if f == 0 {
         f = r6;
+    }
+    let r7: i64 = check_old_names();
+    if f == 0 {
+        f = r7;
     }
     f
 }

@@ -6,7 +6,6 @@ import std.arena;
 import std.x509_der;
 import std.x509_ext;
 import std.x509_name;
-import std.x509_nc;
 import std.x509_record;
 import std.x509_sig;
 

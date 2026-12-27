@@ -1,7 +1,8 @@
 // std/x509_name.mind — RFC 6125 hostname matching and IPv4/IPv6 literal
-// parsing. Name constraints are std.x509_nc.
+// parsing. Name constraints are implemented in std.x509_nc.
 
 import std.x509_der;
+import std.x509_nc;
 
 // ---------------------------------------------------------------------------
 // Case folding and byte comparison.
@@ -29,28 +30,6 @@ pub fn xb_ci_eq(a: i64, la: i64, b: i64, lb: i64) -> i64 {
     ok
 }
 
-pub fn x509_ci_eq(a: i64, la: i64, b: i64, lb: i64) -> i64 {
-    if la != lb {
-        return 0;
-    }
-    let mut i: i64 = 0;
-    while i < la {
-        let mut ca: i64 = __mind_load_i8(a + i) & 255;
-        let mut cb: i64 = __mind_load_i8(b + i) & 255;
-        if ca >= 65 && ca <= 90 {
-            ca = ca + 32;
-        }
-        if cb >= 65 && cb <= 90 {
-            cb = cb + 32;
-        }
-        if ca != cb {
-            return 0;
-        }
-        i = i + 1;
-    }
-    1
-}
-
 // ---------------------------------------------------------------------------
 // RFC 6125 DNS-identity matching (SAN dNSName only; CN fallback NOT used).
 // ASCII case-insensitive; wildcards only as a complete LEFT-MOST label
@@ -58,28 +37,6 @@ pub fn x509_ci_eq(a: i64, la: i64, b: i64, lb: i64) -> i64 {
 // matches nothing; partial wildcards (e.g. "w*w.example.com") never match.
 // IDNA: names are compared in wire A-label form, no U-label conversion.
 // ---------------------------------------------------------------------------
-
-// The count of dot-separated labels of p[0..n), 0 when one of them is empty.
-pub fn x509_dns_labels(p: i64, n: i64) -> i64 {
-    if n < 1 {
-        return 0;
-    }
-    if xb(p, 0) == 46 || xb(p, n - 1) == 46 {
-        return 0;
-    }
-    let mut count: i64 = 1;
-    let mut k: i64 = 1;
-    while k < n {
-        if xb(p, k) == 46 {
-            if xb(p, k - 1) == 46 {
-                return 0;
-            }
-            count = count + 1;
-        }
-        k = k + 1;
-    }
-    count
-}
 
 pub fn x509_dns_match(pat: i64, pat_len: i64, host: i64, host_len: i64) -> i64 {
     if pat_len < 1 || host_len < 1 {
@@ -352,43 +309,26 @@ pub fn x509_san_match(cert: i64, off: i64, lim: i64, host: i64, host_len: i64) -
 }
 
 // ---------------------------------------------------------------------------
-// One TLV inside [pos, lim), for name constraints and anchor bundles.
+// Public names of this module that std.x509_nc implements.
 // ---------------------------------------------------------------------------
 
+pub fn x509_ci_eq(a: i64, la: i64, b: i64, lb: i64) -> i64 {
+    x509_text_ci_eq(a, la, b, lb)
+}
+
 pub fn x509_sub_tlv(cert: i64, pos: i64, lim: i64, out3: i64) -> i64 {
-    if pos < 0 || lim < 2 || pos > lim - 2 {
-        return 1;
-    }
-    let tag: i64 = __mind_load_i8(cert + pos) & 255;
-    let b1: i64 = __mind_load_i8(cert + pos + 1) & 255;
-    let mut hlen: i64 = 2;
-    let mut clen: i64 = 0;
-    if b1 < 128 {
-        clen = b1;
-    } else {
-        if b1 == 128 {
-            return 1;
-        }
-        let n: i64 = b1 & 127;
-        if n < 1 || n > 3 || pos + 2 + n > lim {
-            return 1;
-        }
-        hlen = 2 + n;
-        let mut i: i64 = 0;
-        while i < n {
-            clen = (clen << 8) | (__mind_load_i8(cert + pos + 2 + i) & 255);
-            i = i + 1;
-        }
-        // DER: the shortest length form
-        if clen < 128 || (clen >> (8 * (n - 1))) == 0 {
-            return 1;
-        }
-    }
-    if pos + hlen + clen > lim {
-        return 1;
-    }
-    __mind_store_i64(out3 + 0, tag);
-    __mind_store_i64(out3 + 8, hlen);
-    __mind_store_i64(out3 + 16, clen);
-    0
+    x509_bounded_tlv(cert, pos, lim, out3)
+}
+
+pub fn x509_nc_dns_match(base: i64, base_len: i64, name: i64, name_len: i64) -> i64 {
+    x509_constraints_dns_match(base, base_len, name, name_len)
+}
+
+pub fn x509_nc_scan(cert: i64, start: i64, len: i64, name: i64, nlen: i64, ntag: i64, excluded: i64) -> i64 {
+    x509_constraints_scan(cert, start, len, name, nlen, ntag, excluded)
+}
+
+#[protection]
+pub fn x509_check_name_constraints(p_cert: i64, nc_off: i64, nc_len: i64, c_cert: i64, san_off: i64, san_len: i64) -> i64 {
+    x509_constraints_check(p_cert, nc_off, nc_len, c_cert, san_off, san_len)
 }
