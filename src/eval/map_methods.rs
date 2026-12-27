@@ -82,6 +82,19 @@ pub(crate) fn method(kind: &str, name: &str) -> Option<Method> {
     })
 }
 
+/// The name and the parts of a map or a set, also behind a borrow.
+pub(crate) fn keyed(of: &TypeAnn) -> Option<(&str, &[TypeAnn])> {
+    match of {
+        TypeAnn::Ref { target, .. } => keyed(target),
+        TypeAnn::Generic { name, args }
+            if name == "map" && args.len() == 2 || name == "set" && args.len() == 1 =>
+        {
+            Some((name, args))
+        }
+        _ => None,
+    }
+}
+
 /// The names of the functions of the program that a call of the added method `name` of a `kind`
 /// means before the one of the language ([`takes_map`]).
 pub(crate) fn own_names(kind: &str, name: &str) -> Vec<String> {

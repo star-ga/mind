@@ -15,7 +15,7 @@ use super::types::{Ty, integer, is_float};
 use super::{Stores, Want};
 use crate::ast::{Node, Span, TypeAnn};
 use crate::doc::render_type;
-use crate::eval::lower::map_methods::{self, Gives, Method, Part};
+use crate::eval::lower::map_methods::{self, Gives, Method, Part, keyed};
 use crate::type_checker::TYPE_ERR_CODE;
 
 /// What a word of a map can hold, as far as two types can be told apart.
@@ -28,19 +28,6 @@ enum Class {
     /// `array`, `map` or `set`, with the class of each part that is known.
     List(String, Vec<Option<Class>>),
     Record,
-}
-
-/// The name and the parts of a map or a set, also behind a borrow.
-fn keyed(of: &TypeAnn) -> Option<(&str, &[TypeAnn])> {
-    match of {
-        TypeAnn::Ref { target, .. } => keyed(target),
-        TypeAnn::Generic { name, args }
-            if name == "map" && args.len() == 2 || name == "set" && args.len() == 1 =>
-        {
-            Some((name, args))
-        }
-        _ => None,
-    }
 }
 
 impl Stores<'_> {
@@ -196,7 +183,7 @@ impl Stores<'_> {
         let word = *place == TypeAnn::ScalarI64;
         let literal = matches!(arg, Node::MapLit { .. } | Node::SetLit { .. });
         let reported = self.errs.len();
-        let found = self.node(arg, Some(want).filter(|_| word || literal));
+        let found = self.node(arg, (word || literal).then_some(want));
         if part != Part::Set {
             let at = usize::from(part == Part::Value);
             self.warn_part(

@@ -10,11 +10,11 @@
 //! beside it, whatever expression the receiver is, and refuses a read without one.
 
 use super::super::decls::Declared;
-use super::super::floats::whole_as_float;
+use super::super::floats::{is_f32, whole_as_float};
 use super::super::ty::{Ty, generic, is_float};
 use super::super::{Engine, Typer};
 use crate::ast::{Literal, Node, Span, TypeAnn};
-use crate::eval::lower::map_methods::{self, Gives, Part};
+use crate::eval::lower::map_methods::{self, Gives, Part, keyed};
 
 const TO_WORD: &str = "__mind_f64_to_bits";
 pub(in crate::eval::int_types) const TO_FLOAT: &str = "__mind_bits_to_f64";
@@ -23,24 +23,6 @@ pub(in crate::eval::int_types) const TO_FLOAT: &str = "__mind_bits_to_f64";
 pub(in crate::eval::int_types) enum Word {
     Float(TypeAnn),
     Collection(TypeAnn),
-}
-
-/// The name and the type arguments of a map or a set, also behind a borrow.
-fn keyed(of: &TypeAnn) -> Option<(&str, &[TypeAnn])> {
-    match of {
-        TypeAnn::Ref { target, .. } => keyed(target),
-        TypeAnn::Generic { name, args }
-            if name == "map" && args.len() == 2 || name == "set" && args.len() == 1 =>
-        {
-            Some((name, args))
-        }
-        _ => None,
-    }
-}
-
-/// Has the float type `ty` 32 bits?
-fn single(ty: &TypeAnn) -> bool {
-    !matches!(ty, TypeAnn::ScalarF64) && !matches!(ty, TypeAnn::Named(name) if name == "f64")
 }
 
 fn call(node: &mut Node, callee: &str) {
@@ -137,7 +119,7 @@ impl Typer<'_> {
             Some(Word::Float(ty)) => {
                 call(node, TO_FLOAT);
                 self.changed = true;
-                if single(&ty) {
+                if is_f32(&ty) {
                     self.cast(node, &ty);
                 }
             }
@@ -154,7 +136,7 @@ impl Typer<'_> {
             return;
         }
         whole_as_float(value);
-        if single(place) {
+        if is_f32(place) {
             // The word of an `f32` is that of its value: a constant is rounded first.
             self.cast(value, place);
             self.cast(value, &TypeAnn::ScalarF64);

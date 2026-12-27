@@ -244,19 +244,10 @@ impl Stores<'_> {
         for (at, arg) in args.iter().enumerate() {
             let (target, place) = match (method, args.len(), at) {
                 ("push", 1, 0) | ("set", 2, 1) => (Some(of.element()), ELEMENT),
-                // A map or a set keeps its declared types too: another value in it is read as
-                // a number that no line gives.
-                ("insert", 2, _) => (declared_at(&of, "map", at), ELEMENT),
-                ("add" | "insert", 1, 0) => (declared_at(&of, "set", at), ELEMENT),
                 ("unwrap_or", 1, 0) => (Some(of.payload(0)), "a payload"),
                 _ => (None, ELEMENT),
             };
-            let found = self.store(arg, target, place);
-            match (method, args.len()) {
-                ("insert", 2) => self.warn_part(Some(&of), ("map", at), (arg, &found)),
-                ("add" | "insert", 1) => self.warn_part(Some(&of), ("set", 0), (arg, &found)),
-                _ => {}
-            }
+            self.store(arg, target, place);
         }
         let found = of.method(method, args.len());
         if matches!(method, "len" | "length") && found != Ty::Unknown {
