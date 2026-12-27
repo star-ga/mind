@@ -163,7 +163,7 @@ mod arm_facts;
 mod byte_index;
 #[cfg(feature = "std-surface")]
 #[path = "field_access.rs"]
-mod field_access;
+pub(super) mod field_access;
 #[cfg(feature = "std-surface")]
 #[path = "for_each.rs"]
 mod for_each;
@@ -5110,7 +5110,7 @@ pub(super) fn lower_expr_inner(
                     }
                 }
                 #[cfg(feature = "std-surface")]
-                if let Some(n) = field_access::param_owner(&param.ty) {
+                if let Some(n) = super::traits::owner_of(param) {
                     fn_struct_env
                         .entry(param.name.clone())
                         .or_insert_with(|| n.to_string());

@@ -61,7 +61,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(in crate::eval) mod calls;
 
+#[cfg(feature = "std-surface")]
+use super::lower::field_access::param_owner;
+use super::lower::generic_instance::{retype, substitute};
 use super::trait_signatures;
+#[cfg(feature = "std-surface")]
+use crate::ast::Param;
 use crate::ast::{FnDefData, Module, Node, Span, TypeAnn};
 use crate::diagnostics::{Diagnostic, Span as DiagSpan};
 
@@ -260,7 +265,9 @@ pub fn desugar_traits(module: &mut Module, source: &str, file: Option<&str>) -> 
                 reap_threshold: None,
                 attrs: Vec::new(),
             };
-            synthesized.push(Node::FnDef(Box::new(lifted), m_span));
+            let mut lifted = Node::FnDef(Box::new(lifted), m_span);
+            own_type(&mut lifted, type_name);
+            synthesized.push(lifted);
             let of = type_name.clone();
             module.spelling.impl_functions.insert(fn_name, of);
         }
@@ -318,6 +325,48 @@ pub fn desugar_traits(module: &mut Module, source: &str, file: Option<&str>) -> 
     module.items.extend(synthesized);
 
     diags
+}
+
+/// In a method of `type_name`, `self`, `Self` and that name are the type itself: a number has its
+/// width and its sign there, as in every other function.
+fn own_type(method: &mut Node, type_name: &str) {
+    let own = type_of(type_name);
+    let of = |name: &str| (name == "Self" || name == type_name).then(|| own.clone());
+    retype(method, &|ty| substitute(ty, &of));
+}
+
+/// The type that `name` writes.
+fn type_of(name: &str) -> TypeAnn {
+    let number = NUMBERS.iter().find(|(known, _)| *known == name);
+    number.map_or_else(|| TypeAnn::Named(name.to_string()), |(_, ty)| ty.clone())
+}
+
+/// The types with a word of their own in the tree.
+const NUMBERS: [(&str, TypeAnn); 6] = [
+    ("i32", TypeAnn::ScalarI32),
+    ("i64", TypeAnn::ScalarI64),
+    ("u32", TypeAnn::ScalarU32),
+    ("f32", TypeAnn::ScalarF32),
+    ("f64", TypeAnn::ScalarF64),
+    ("bool", TypeAnn::ScalarBool),
+];
+
+/// The name of the type `ty`: a method `m` of it is the function `<name>_m`.
+#[cfg(feature = "std-surface")]
+pub(super) fn type_name(ty: &TypeAnn) -> Option<&str> {
+    let number = NUMBERS.iter().find(|(_, known)| known == ty);
+    match ty {
+        TypeAnn::Named(name) => Some(name),
+        _ => number.map(|(name, _)| *name),
+    }
+}
+
+/// The type name that a method call on the parameter `param` reads: `self` may be a number.
+#[cfg(feature = "std-surface")]
+pub(super) fn owner_of(param: &Param) -> Option<&str> {
+    let receiver = param.name == "self";
+    let own = receiver.then(|| type_name(&param.ty)).flatten();
+    own.or_else(|| param_owner(&param.ty))
 }
 
 /// Fail-closed diagnostic constructor (#268 Phase 1).

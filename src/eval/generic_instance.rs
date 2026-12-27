@@ -153,16 +153,21 @@ pub(crate) fn instantiate(template: &Node, name: &str, bound: &Bound) -> Option<
         let given = |name: &str| bound.iter().find(|(tp, _)| tp == name);
         substitute(ty, &|name| given(name).map(|(_, to)| to.clone()))
     };
+    retype(&mut item, &at);
+    Some(item)
+}
+
+/// Replace each type `ty` that the function `item` writes by `at(ty)`.
+pub(crate) fn retype(item: &mut Node, at: &dyn Fn(&TypeAnn) -> TypeAnn) {
     #[cfg(feature = "std-surface")]
-    crate::eval::type_names::each_type(&mut item, &at);
+    crate::eval::type_names::each_type(item, at);
     // Without the std surface only the signature is rewritten: a body that names a type
     // parameter is refused by the caller.
     #[cfg(not(feature = "std-surface"))]
-    if let Node::FnDef(data, _) = &mut item {
+    if let Node::FnDef(data, _) = item {
         data.params.iter_mut().for_each(|p| p.ty = at(&p.ty));
         data.ret_type.iter_mut().for_each(|ty| *ty = at(ty));
     }
-    Some(item)
 }
 
 /// `ty` with each name that `of` knows replaced, in every part of it.

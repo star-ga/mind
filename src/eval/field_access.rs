@@ -535,7 +535,7 @@ pub(super) fn word_at(
 /// The `struct_env` owner of a parameter of type `ty`: a named type, or the
 /// string type a borrowed string names.
 #[cfg(feature = "std-surface")]
-pub(super) fn param_owner(ty: &TypeAnn) -> Option<&str> {
+pub(in crate::eval) fn param_owner(ty: &TypeAnn) -> Option<&str> {
     match ty {
         TypeAnn::Named(n) => Some(n),
         _ => string_type_name(ty),
