@@ -198,7 +198,10 @@ note              = '"11 unit tests under tools/pytorch_bridge/tests/" — exact
 # evidence records of governance verdicts). Raised 76 -> 81, measured on the tree:
 # std/cpu_affinity.mind and std/cpu_affinity_sys.mind, and the exact arithmetic
 # modules std/bignum.mind, std/bignum_text.mind and std/rational.mind.
-declared  = 81
+# Raised 81 -> 87: std/string_text.mind, std/string_utf8.mind,
+# std/string_edit.mind, std/string_f64.mind, std/string_f64_core.mind and
+# std/string_f64_parse.mind.
+declared  = 87
 mode      = "floor"
 floor_tolerance = 4
 kind      = "glob_count"

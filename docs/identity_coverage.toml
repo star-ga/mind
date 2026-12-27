@@ -206,6 +206,24 @@ name = "string"
 workload = "bimap-phf"
 source = "examples/bimap_currency/main.mind"
 [[module]]
+name = "string_edit"
+reason = "no workload imports it"
+[[module]]
+name = "string_f64"
+reason = "no workload imports it"
+[[module]]
+name = "string_f64_core"
+reason = "no workload imports it"
+[[module]]
+name = "string_f64_parse"
+reason = "no workload imports it"
+[[module]]
+name = "string_text"
+reason = "no workload imports it"
+[[module]]
+name = "string_utf8"
+reason = "no workload imports it"
+[[module]]
 name = "time"
 reason = "no workload imports it"
 [[module]]

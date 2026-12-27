@@ -1,0 +1,373 @@
+// Strings built from the byte checks in std.string_text.
+// Trim, replace, repeat, ASCII case, pad, hex, the decimal of an i64, the lists
+// of lines and parts, and the Result parsers.
+
+import std.string;
+import std.string_text;
+import std.string_utf8;
+
+fn ed_stop(past: i64) -> i64 {
+    let slots: [i64; 3] = [0, 0, 0];
+    return slots[past];
+}
+
+fn ed_at(s: String, i: i64) -> i64 {
+    return string_get_byte(s, i) & 255;
+}
+
+fn ed_copy(s: String) -> String {
+    return string_slice_from(s, 0);
+}
+
+pub fn string_trim_start(s: String) -> String {
+    let i: i64 = string_trim_start_at(s);
+    if i >= string_len(s) {
+        return string_new();
+    }
+    return string_slice_from(s, i);
+}
+
+pub fn string_trim_end(s: String) -> String {
+    let j: i64 = string_trim_end_at(s);
+    if j <= 0 {
+        return string_new();
+    }
+    return string_slice(s, 0, j);
+}
+
+pub fn string_replace(s: String, from: String, to: String) -> String {
+    if string_len(from) == 0 {
+        return ed_copy(s);
+    }
+    let hl: i64 = string_len(s);
+    let nl: i64 = string_len(from);
+    let mut out: String = string_new();
+    let mut i: i64 = 0;
+    while i < hl {
+        if i + nl <= hl {
+            if string_matches_at(s, i, from) == 1 {
+                out = string_push_str(out, to);
+                i = i + nl;
+            } else {
+                out = string_push_byte(out, ed_at(s, i));
+                i = i + 1;
+            }
+        } else {
+            out = string_push_byte(out, ed_at(s, i));
+            i = i + 1;
+        }
+    }
+    return out;
+}
+
+pub fn string_repeat(s: String, n: i64) -> String {
+    if n <= 0 {
+        return string_new();
+    }
+    let len: i64 = string_len(s);
+    if len == 0 {
+        return string_new();
+    }
+    if n > 9223372036854775807 / len {
+        let dead: i64 = ed_stop(3);
+        return string_new();
+    }
+    let mut out: String = string_new();
+    let mut i: i64 = 0;
+    while i < n {
+        out = string_push_str(out, s);
+        i = i + 1;
+    }
+    return out;
+}
+
+fn ed_map(b: i64, upper: i64) -> i64 {
+    if upper == 1 {
+        if b >= 97 {
+            if b <= 122 {
+                return b - 32;
+            }
+        }
+        return b;
+    }
+    if b >= 65 {
+        if b <= 90 {
+            return b + 32;
+        }
+    }
+    return b;
+}
+
+fn ed_case(s: String, upper: i64) -> String {
+    let mut out: String = string_new();
+    let n: i64 = string_len(s);
+    let mut i: i64 = 0;
+    while i < n {
+        out = string_push_byte(out, ed_map(ed_at(s, i), upper));
+        i = i + 1;
+    }
+    return out;
+}
+
+pub fn string_to_upper(s: String) -> String {
+    return ed_case(s, 1);
+}
+
+pub fn string_to_lower(s: String) -> String {
+    return ed_case(s, 0);
+}
+
+fn ed_pad(out: String, pad: String, need: i64) -> String {
+    let pl: i64 = string_len(pad);
+    let mut acc: String = out;
+    let mut i: i64 = 0;
+    while i < need {
+        acc = string_push_byte(acc, ed_at(pad, i % pl));
+        i = i + 1;
+    }
+    return acc;
+}
+
+pub fn string_pad_left(s: String, width: i64, pad: String) -> String {
+    let n: i64 = string_len(s);
+    if width <= n {
+        return ed_copy(s);
+    }
+    if string_len(pad) == 0 {
+        return ed_copy(s);
+    }
+    let mut out: String = string_new();
+    out = ed_pad(out, pad, width - n);
+    out = string_push_str(out, s);
+    return out;
+}
+
+pub fn string_pad_right(s: String, width: i64, pad: String) -> String {
+    let n: i64 = string_len(s);
+    if width <= n {
+        return ed_copy(s);
+    }
+    if string_len(pad) == 0 {
+        return ed_copy(s);
+    }
+    let mut out: String = ed_copy(s);
+    out = ed_pad(out, pad, width - n);
+    return out;
+}
+
+fn ed_hex_char(n: i64) -> i64 {
+    if n < 10 {
+        return 48 + n;
+    }
+    return 87 + n;
+}
+
+pub fn string_hex(s: String) -> String {
+    let mut out: String = string_new();
+    let n: i64 = string_len(s);
+    let mut i: i64 = 0;
+    while i < n {
+        let b: i64 = ed_at(s, i);
+        out = string_push_byte(out, ed_hex_char(b / 16));
+        out = string_push_byte(out, ed_hex_char(b % 16));
+        i = i + 1;
+    }
+    return out;
+}
+
+pub fn string_from_hex(s: String) -> String {
+    if string_hex_ok(s) == 0 {
+        let dead: i64 = ed_stop(3);
+        return string_new();
+    }
+    let mut out: String = string_new();
+    let n: i64 = string_len(s);
+    let mut i: i64 = 0;
+    while i < n {
+        let hi: i64 = string_hex_val(ed_at(s, i));
+        let lo: i64 = string_hex_val(ed_at(s, i + 1));
+        out = string_push_byte(out, hi * 16 + lo);
+        i = i + 2;
+    }
+    return out;
+}
+
+pub fn string_hex_err(s: String) -> String {
+    if string_hex_code(s) == 1 {
+        return ed_copy("hex text needs an even number of digits: write 0a, not 0");
+    }
+    return ed_copy("hex text uses digits 0-9 and letters a-f: write 0a, not 0g");
+}
+
+pub fn string_from_i64(n: i64) -> String {
+    if n == 0 {
+        return ed_copy("0");
+    }
+    if n == 0 - 9223372036854775807 - 1 {
+        return ed_copy("-9223372036854775808");
+    }
+    let mut neg: i64 = 0;
+    let mut v: i64 = n;
+    if n < 0 {
+        neg = 1;
+        v = 0 - n;
+    }
+    let mut rev: String = string_new();
+    while v > 0 {
+        rev = string_push_byte(rev, 48 + (v % 10));
+        v = v / 10;
+    }
+    let mut out: String = string_new();
+    if neg == 1 {
+        out = string_push_byte(out, 45);
+    }
+    let mut i: i64 = string_len(rev);
+    while i > 0 {
+        i = i - 1;
+        out = string_push_byte(out, ed_at(rev, i));
+    }
+    return out;
+}
+
+pub fn string_char_at(s: String, index: i64) -> String {
+    let start: i64 = string_char_byte(s, index);
+    if start < 0 {
+        let dead: i64 = ed_stop(3);
+        return string_new();
+    }
+    let w: i64 = string_utf8_width(s, start);
+    return string_slice(s, start, start + w);
+}
+
+// The characters in reverse order, in one pass over the bytes each way.
+pub fn string_reverse(s: String) -> String {
+    let n: i64 = string_len(s);
+    let mut starts: array<i64> = array<i64>.new();
+    let mut i: i64 = 0;
+    while i < n {
+        starts.push(i);
+        i = i + string_utf8_width(s, i);
+    }
+    let mut out: String = string_new();
+    let mut end: i64 = n;
+    let mut k: i64 = starts.len();
+    while k > 0 {
+        k = k - 1;
+        let start: i64 = starts[k];
+        let mut j: i64 = start;
+        while j < end {
+            out = string_push_byte(out, ed_at(s, j));
+            j = j + 1;
+        }
+        end = start;
+    }
+    return out;
+}
+
+pub fn string_line_at(s: String, index: i64) -> String {
+    let start: i64 = string_line_start(s, index);
+    if start < 0 {
+        let dead: i64 = ed_stop(3);
+        return string_new();
+    }
+    return string_slice(s, start, string_line_end(s, index));
+}
+
+pub fn string_parse_i64_err(s: String) -> String {
+    let c: i64 = string_parse_i64_code(s);
+    if c == 1 {
+        return ed_copy("empty text: write digits, such as 0");
+    }
+    if c == 2 {
+        return ed_copy("no digits: write a sign and digits, such as -1");
+    }
+    if c == 3 {
+        return ed_copy("'_' is not a digit: write 1000, not 1_000");
+    }
+    if c == 4 {
+        return ed_copy("not a digit: write an optional sign and digits, such as 42");
+    }
+    if c == 5 {
+        return ed_copy("outside i64: write a value from -9223372036854775808 to 9223372036854775807");
+    }
+    return ed_copy("");
+}
+
+// The lines without their ends. LF, CR and CR LF each end one line.
+pub fn string_lines(s: String) -> array<String> {
+    let mut out: array<String> = array<String>.new();
+    let n: i64 = string_len(s);
+    let mut start: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let b: i64 = string_get_byte(s, i) & 255;
+        let mut past: i64 = 0;
+        if b == 10 {
+            past = i + 1;
+        }
+        if b == 13 {
+            past = i + 1;
+            if past < n {
+                if (string_get_byte(s, past) & 255) == 10 {
+                    past = past + 1;
+                }
+            }
+        }
+        if past == 0 {
+            i = i + 1;
+        } else {
+            out.push(string_slice(s, start, i));
+            start = past;
+            i = past;
+        }
+    }
+    if start < n {
+        out.push(string_slice(s, start, n))
+    }
+    return out;
+}
+
+pub fn string_join(parts: array<String>, sep: String) -> String {
+    let mut out: String = string_new();
+    let n: i64 = parts.len();
+    let mut i: i64 = 0;
+    while i < n {
+        if i > 0 {
+            out = string_push_str(out, sep);
+        }
+        out = string_push_str(out, parts[i]);
+        i = i + 1;
+    }
+    return out;
+}
+
+pub fn string_split_all(s: String, sep: String) -> array<String> {
+    let mut out: array<String> = array<String>.new();
+    if string_len(sep) == 0 {
+        out.push(string_slice_from(s, 0));
+        return out;
+    }
+    let mut start: i64 = 0;
+    let mut at: i64 = string_find_from(s, sep, 0);
+    while at >= 0 {
+        out.push(string_slice(s, start, at));
+        start = at + string_len(sep);
+        at = string_find_from(s, sep, start);
+    }
+    out.push(string_slice_from(s, start));
+    return out;
+}
+
+pub fn string_parse_i64(s: String) -> Result<i64, String> {
+    if string_parse_i64_ok(s) == 0 {
+        return Err(string_parse_i64_err(s));
+    }
+    return Ok(string_parse_i64_value(s));
+}
+
+pub fn string_parse_hex(s: String) -> Result<String, String> {
+    if string_hex_ok(s) == 0 {
+        return Err(string_hex_err(s));
+    }
+    return Ok(string_from_hex(s));
+}

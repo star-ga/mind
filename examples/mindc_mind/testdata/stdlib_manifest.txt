@@ -39,12 +39,12 @@
 #     python3 examples/mindc_mind/stdlib_manifest_lint.py --print-seed-sha256
 #
 # SEED_COUNT 21
-# BUNDLED_COUNT 82
-# TOTAL_COUNT 82
+# BUNDLED_COUNT 88
+# TOTAL_COUNT 88
 #
 # Every module is `bundled`: STDLIB_MIND_SOURCES is exhaustive over std/*.mind,
 # and tests/std_bundled_module_table.rs fails when a shipped module has no row.
-# 61 modules are not `seed`: the frozen native compiler cannot see them until a
+# 67 modules are not `seed`: the frozen native compiler cannot see them until a
 # reseed. See docs/RI_DEPENDENCY_MATRIX.md row 14.
 #
 # module	native_seed	bundled
@@ -107,6 +107,12 @@ rsa_pss	no	bundled
 sha256	seed	bundled
 sha512	no	bundled
 string	seed	bundled
+string_edit	no	bundled
+string_f64	no	bundled
+string_f64_core	no	bundled
+string_f64_parse	no	bundled
+string_text	no	bundled
+string_utf8	no	bundled
 time	seed	bundled
 tls13_client_api	no	bundled
 tls13_client_core	no	bundled

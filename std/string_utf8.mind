@@ -1,0 +1,222 @@
+// UTF-8 characters and lines, as indexes. A well-formed scalar is one
+// character. Any other byte is one broken character, and the scan resumes
+// at the next byte. Builders that return a String live in string_edit.
+
+import std.string;
+
+fn u8_at(s: String, i: i64) -> i64 {
+    return string_get_byte(s, i) & 255;
+}
+
+fn u8_cont(b: i64) -> i64 {
+    if b >= 128 {
+        if b < 192 {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+pub fn string_utf8_continuation(b: i64) -> i64 {
+    return u8_cont(b);
+}
+
+pub fn string_utf8_width(s: String, i: i64) -> i64 {
+    let n: i64 = string_len(s);
+    if i < 0 {
+        return 0;
+    }
+    if i >= n {
+        return 0;
+    }
+    let b0: i64 = u8_at(s, i);
+    if b0 < 128 {
+        return 1;
+    }
+    let mut need: i64 = 1;
+    if b0 >= 194 {
+        if b0 <= 223 {
+            need = 2;
+        }
+    }
+    if b0 >= 224 {
+        if b0 <= 239 {
+            need = 3;
+        }
+    }
+    if b0 >= 240 {
+        if b0 <= 244 {
+            need = 4;
+        }
+    }
+    if need == 1 {
+        return 1;
+    }
+    if i + need > n {
+        return 1;
+    }
+    let b1: i64 = u8_at(s, i + 1);
+    if u8_cont(b1) == 0 {
+        return 1;
+    }
+    if need >= 3 {
+        if u8_cont(u8_at(s, i + 2)) == 0 {
+            return 1;
+        }
+    }
+    if need == 4 {
+        if u8_cont(u8_at(s, i + 3)) == 0 {
+            return 1;
+        }
+    }
+    if b0 == 224 {
+        if b1 < 160 {
+            return 1;
+        }
+    }
+    if b0 == 237 {
+        if b1 >= 160 {
+            return 1;
+        }
+    }
+    if b0 == 240 {
+        if b1 < 144 {
+            return 1;
+        }
+    }
+    if b0 == 244 {
+        if b1 >= 144 {
+            return 1;
+        }
+    }
+    return need;
+}
+
+pub fn string_char_count(s: String) -> i64 {
+    let n: i64 = string_len(s);
+    let mut i: i64 = 0;
+    let mut c: i64 = 0;
+    while i < n {
+        let w: i64 = string_utf8_width(s, i);
+        if w <= 0 {
+            return c;
+        }
+        i = i + w;
+        c = c + 1;
+    }
+    return c;
+}
+
+pub fn string_char_byte(s: String, index: i64) -> i64 {
+    if index < 0 {
+        return 0 - 1;
+    }
+    let n: i64 = string_len(s);
+    let mut i: i64 = 0;
+    let mut k: i64 = 0;
+    while i < n {
+        if k == index {
+            return i;
+        }
+        let w: i64 = string_utf8_width(s, i);
+        if w <= 0 {
+            return 0 - 1;
+        }
+        i = i + w;
+        k = k + 1;
+    }
+    return 0 - 1;
+}
+
+fn u8_break(b: i64) -> i64 {
+    if b == 10 {
+        return 1;
+    }
+    if b == 13 {
+        return 1;
+    }
+    return 0;
+}
+
+pub fn string_line_count(s: String) -> i64 {
+    let n: i64 = string_len(s);
+    if n == 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    let mut c: i64 = 0;
+    while i < n {
+        while i < n {
+            if u8_break(u8_at(s, i)) == 1 {
+                break
+            }
+            i = i + 1;
+        }
+        c = c + 1;
+        if i < n {
+            let b: i64 = u8_at(s, i);
+            i = i + 1;
+            if b == 13 {
+                if i < n {
+                    if u8_at(s, i) == 10 {
+                        i = i + 1;
+                    }
+                }
+            }
+        }
+    }
+    return c;
+}
+
+pub fn string_line_start(s: String, index: i64) -> i64 {
+    if index < 0 {
+        return 0 - 1;
+    }
+    let n: i64 = string_len(s);
+    if n == 0 {
+        return 0 - 1;
+    }
+    let mut i: i64 = 0;
+    let mut k: i64 = 0;
+    while i < n {
+        let start: i64 = i;
+        while i < n {
+            if u8_break(u8_at(s, i)) == 1 {
+                break
+            }
+            i = i + 1;
+        }
+        if k == index {
+            return start;
+        }
+        k = k + 1;
+        if i < n {
+            let b: i64 = u8_at(s, i);
+            i = i + 1;
+            if b == 13 {
+                if i < n {
+                    if u8_at(s, i) == 10 {
+                        i = i + 1;
+                    }
+                }
+            }
+        }
+    }
+    return 0 - 1;
+}
+
+pub fn string_line_end(s: String, index: i64) -> i64 {
+    let start: i64 = string_line_start(s, index);
+    if start < 0 {
+        return 0 - 1;
+    }
+    let n: i64 = string_len(s);
+    let mut i: i64 = start;
+    while i < n {
+        if u8_break(u8_at(s, i)) == 1 {
+            return i;
+        }
+        i = i + 1;
+    }
+    return n;
+}

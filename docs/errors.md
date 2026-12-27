@@ -359,7 +359,10 @@ since each of its values is 0; a record beside an integer and under `!`, where i
 address (`p == 0`, `!p`, `p + 8`, `p & 7`); two arrays under `+ - * / % & | ^ << >>`
 (element by element for two `[T; n]`); a field, an enum without values and a tensor.
 Two strings have `==` and `!=` only: `< <= > >=` and `+` on two strings are `E2005` too, since
-they used their addresses. Join them with `string_push_str(a, b)` from std.string.
+they used their addresses. Join them with `string_push_str(a, b)` from std.string. Order the
+bytes with `string_cmp(a, b)` from std.string_text: negative when the first byte row is smaller,
+zero when the rows are equal, positive when the first is larger. Leading and trailing
+space, tab, LF and CR drop with `s.trim()`; a call `string_trim(s)` is `E2003`.
 
 A text beside a number is `E2005` under `* / % & | ^ << >>`, under `< <= > >=` and under the unary
 `-` and `~`: a string runs as the address of its record. `-` on two strings is refused too. Keep the

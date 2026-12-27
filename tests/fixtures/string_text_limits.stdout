@@ -1,0 +1,176 @@
+eq_empty 1
+ne_empty 0
+eq_one 1
+ne_one 1
+eq_len 0
+cmp_empty 0
+cmp_one -1
+cmp_rev 1
+cmp_eq 0
+cmp_pref -1
+trim_empty 
+trim_sp 
+trim_one a
+trim_both a
+trim_start a 
+trim_end  	
+a
+trim_vt_eq 1
+trim_vt_len 3
+find_empty_h -1
+find_empty_n 0
+find_one 0
+find_miss -1
+find_ov 0
+find_ov2 0
+has_empty 1
+has_miss 0
+has_one 1
+start_empty 1
+start_miss 0
+end_empty 1
+end_one 1
+end_miss 0
+end_long 0
+split_empty 
+split_one a
+split_sep a|b|
+split_allsep ||
+split_nosep ab
+split_ov |a
+split_eq_method 1
+lines_empty 0
+lines_one a
+lines_nl a
+lines_blank a||b
+lines_crlf a|b
+lines_cr 
+rep_empty_from abc
+rep_miss abc
+rep_ov ba
+rep_ov2 bb
+rep_ov3 xba
+rep_one b
+repeat_empty 
+repeat_zero 
+repeat_neg 
+repeat_one ab
+repeat_3 ababab
+upper_empty 
+upper_one A
+upper_keep A1
+lower_one z
+lower_utf é
+join0 
+join1 a
+join3 a,,b
+join_nosep ab
+rev_empty 
+rev_one a
+rev_two ba
+rev_utf 1
+chars_empty 0
+chars_one 1
+chars_e 1
+chars_bad 4
+walk_e 1
+walk_bad 1
+for_bytes 0
+for_in 195
+i64_0 0
+i64_min -9223372036854775808
+i64_max 9223372036854775807
+pi_empty empty text: write digits, such as 0
+pi_plus no digits: write a sign and digits, such as -1
+pi_minus no digits: write a sign and digits, such as -1
+pi_one ok 7
+pi_sign ok -42
+pi_us '_' is not a digit: write 1000, not 1_000
+pi_sp not a digit: write an optional sign and digits, such as 42
+pi_max ok 9223372036854775807
+pi_over outside i64: write a value from -9223372036854775808 to 9223372036854775807
+pi_min ok -9223372036854775808
+pi_under outside i64: write a value from -9223372036854775808 to 9223372036854775807
+pi_zero ok 0
+hex_empty 
+hex_one 41
+hex_two 6162
+hex_back Ab
+hex_err_odd hex text needs an even number of digits: write 0a, not 0
+hex_err_bad hex text uses digits 0-9 and letters a-f: write 0a, not 0g
+pad_l_empty xxx
+pad_l_one xyxa
+pad_l_wide abcd
+pad_l_nopad a
+pad_r_one axyx
+dig_empty 0
+dig_one 1
+dig_no 0
+dig_two 1
+asc_empty 1
+asc_no 0
+sp_one 1
+sp_no 0
+al_one 1
+lo_one 1
+up_one 1
+up_no 0
+long_len 10000
+long_eq 1
+long_cmp 0
+long_cmp_b -1
+long_find 9998
+long_miss -1
+long_has 1
+long_start 1
+long_end 1
+long_chars 10000
+long_walk 1
+long_rep_len 5000
+long_rep_sum 490000
+long_split_n 10001
+long_split_0 0
+long_lines 5000
+long_line0 a
+long_upper 10000
+long_hex 20000
+long_hex_rt 1
+long_pad 10000
+long_repeat 10000
+long_join 5000
+long_rev0 98
+long_dig 1
+long_dig_no 0
+long_pi outside i64: write a value from -9223372036854775808 to 9223372036854775807
+f_1_5 1.5
+f_0_1 0.1
+f_0_3 0.3
+f_2 2.0
+f_10 10.0
+f_1000 1000.0
+f_tiny 0.0000001
+f_neg -1.5
+f_neg0 -0.0
+f_0 0.0
+f_inf inf
+f_ninf -inf
+f_nan NaN
+f_pay NaN
+pf_pay ok 9221120237041090560
+pf_empty empty text: write a number, such as 0.0
+pf_us '_' is not a digit: write 1000.0, not 1_000
+pf_dot no digits: write a number, such as 0.0
+pf_exp not a decimal number: write digits, a point and an optional exponent, such as -1.5e2
+pf_1e2 ok 4636737291354636288
+pf_1E2 ok 4636737291354636288
+pf_inf ok 9218868437227405312
+pf_ninf ok -4503599627370496
+pf_10k ok 9218868437227405312
+pf_tiny10k ok 0
+pf_one ok 0
+f_sub 0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005
+f_pi 3.141592653589793
+f_sum 0.30000000000000004
+f_max 179769313486231570000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0
+f_pow2 0.00000005960464477539063
+bad 0

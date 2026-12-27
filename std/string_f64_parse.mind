@@ -1,0 +1,384 @@
+// A decimal text to the nearest f64, ties to even. NaN reads as the one quiet NaN.
+
+import std.string;
+import std.bignum;
+import std.bignum_text;
+import std.string_f64_core;
+
+fn f64_nan() -> i64 {
+    return 9221120237041090560;
+}
+
+fn f64_at(s: String, i: i64) -> i64 {
+    return string_get_byte(s, i) & 255;
+}
+
+fn f64_code(s: String) -> i64 {
+    if string_eq(s, "NaN") == 1 {
+        return 0;
+    }
+    if string_eq(s, "inf") == 1 {
+        return 0;
+    }
+    if string_eq(s, "+inf") == 1 {
+        return 0;
+    }
+    if string_eq(s, "-inf") == 1 {
+        return 0;
+    }
+    let n: i64 = string_len(s);
+    if n == 0 {
+        return 1;
+    }
+    let mut i: i64 = 0;
+    let b0: i64 = f64_at(s, 0);
+    if b0 == 43 {
+        i = 1;
+    }
+    if b0 == 45 {
+        i = 1;
+    }
+    if i == n {
+        return 2;
+    }
+    let mut saw: i64 = 0;
+    let mut dot: i64 = 0;
+    while i < n {
+        let b: i64 = f64_at(s, i);
+        if b == 101 {
+            break
+        }
+        if b == 69 {
+            break
+        }
+        if b == 95 {
+            return 3;
+        }
+        if b == 46 {
+            if dot == 1 {
+                return 4;
+            }
+            dot = 1;
+        } else {
+            if b < 48 {
+                return 4;
+            }
+            if b > 57 {
+                return 4;
+            }
+            saw = 1;
+        }
+        i = i + 1;
+    }
+    if saw == 0 {
+        return 2;
+    }
+    if i < n {
+        i = i + 1;
+        if i < n {
+            let b: i64 = f64_at(s, i);
+            if b == 43 {
+                i = i + 1;
+            }
+            if b == 45 {
+                i = i + 1;
+            }
+        }
+        if i == n {
+            return 4;
+        }
+        while i < n {
+            let b: i64 = f64_at(s, i);
+            if b < 48 {
+                return 4;
+            }
+            if b > 57 {
+                return 4;
+            }
+            i = i + 1;
+        }
+    }
+    return 0;
+}
+
+pub fn string_parse_f64_code(s: String) -> i64 {
+    return f64_code(s);
+}
+
+pub fn string_parse_f64_ok(s: String) -> i64 {
+    if f64_code(s) == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+fn f64_exp_of(s: String) -> i64 {
+    let n: i64 = string_len(s);
+    let mut i: i64 = 0;
+    let mut found: i64 = 0;
+    while i < n {
+        let b: i64 = f64_at(s, i);
+        if b == 101 {
+            found = 1;
+            i = i + 1;
+            break
+        }
+        if b == 69 {
+            found = 1;
+            i = i + 1;
+            break
+        }
+        i = i + 1;
+    }
+    if found == 0 {
+        return 0;
+    }
+    let mut eneg: i64 = 0;
+    if i < n {
+        let b: i64 = f64_at(s, i);
+        if b == 43 {
+            i = i + 1;
+        }
+        if b == 45 {
+            eneg = 1;
+            i = i + 1;
+        }
+    }
+    let mut acc: i64 = 0;
+    while i < n {
+        let b: i64 = f64_at(s, i);
+        if acc > 10000 {
+            acc = 10001;
+        } else {
+            acc = acc * 10 + (b - 48);
+            if acc > 10000 {
+                acc = 10001;
+            }
+        }
+        i = i + 1;
+    }
+    if eneg == 1 {
+        return 0 - acc;
+    }
+    return acc;
+}
+
+fn f64_frac_len(s: String) -> i64 {
+    let n: i64 = string_len(s);
+    let mut i: i64 = 0;
+    let mut dot: i64 = 0;
+    let mut count: i64 = 0;
+    while i < n {
+        let b: i64 = f64_at(s, i);
+        if b == 101 {
+            break
+        }
+        if b == 69 {
+            break
+        }
+        if b == 46 {
+            dot = 1;
+        } else {
+            if dot == 1 {
+                count = count + 1;
+            }
+        }
+        i = i + 1;
+    }
+    return count;
+}
+
+fn f64_add_chunk(acc: BigInt, chunk: i64, width: i64) -> BigInt {
+    let p: BigInt = string_f64_pow10(width);
+    let scaled: BigInt = big_mul(acc, p);
+    big_free(p);
+    big_free(acc);
+    let dig: BigInt = big_from_i64(chunk);
+    let sum: BigInt = big_add(scaled, dig);
+    big_free(scaled);
+    big_free(dig);
+    return sum;
+}
+
+fn f64_digits_of(s: String) -> BigInt {
+    let n: i64 = string_len(s);
+    let mut i: i64 = 0;
+    if n > 0 {
+        let b0: i64 = f64_at(s, 0);
+        if b0 == 43 {
+            i = 1;
+        }
+        if b0 == 45 {
+            i = 1;
+        }
+    }
+    let mut acc: BigInt = big_zero();
+    let mut chunk: i64 = 0;
+    let mut width: i64 = 0;
+    while i < n {
+        let b: i64 = f64_at(s, i);
+        if b == 101 {
+            break
+        }
+        if b == 69 {
+            break
+        }
+        if b >= 48 {
+            if b <= 57 {
+                chunk = chunk * 10 + (b - 48);
+                width = width + 1;
+                if width == 9 {
+                    acc = f64_add_chunk(acc, chunk, 9);
+                    chunk = 0;
+                    width = 0;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    if width > 0 {
+        acc = f64_add_chunk(acc, chunk, width);
+    }
+    return acc;
+}
+
+// floor(log10(|value|)) from the written digits and exponent.
+// A zero significand returns -1000000.
+fn f64_place(s: String) -> i64 {
+    let n: i64 = string_len(s);
+    let mut i: i64 = 0;
+    if n > 0 {
+        let b0: i64 = f64_at(s, 0);
+        if b0 == 43 {
+            i = 1;
+        }
+        if b0 == 45 {
+            i = 1;
+        }
+    }
+    let mut dot: i64 = 0;
+    let mut saw: i64 = 0;
+    let mut int_span: i64 = 0;
+    let mut frac_lead: i64 = 0;
+    while i < n {
+        let b: i64 = f64_at(s, i);
+        if b == 101 {
+            break
+        }
+        if b == 69 {
+            break
+        }
+        if b == 46 {
+            dot = 1;
+        } else {
+            if b >= 48 {
+                if b <= 57 {
+                    if saw == 0 {
+                        if b == 48 {
+                            if dot == 1 {
+                                frac_lead = frac_lead + 1;
+                            }
+                        } else {
+                            saw = 1;
+                            if dot == 0 {
+                                int_span = 1;
+                            }
+                        }
+                    } else {
+                        if dot == 0 {
+                            int_span = int_span + 1;
+                        }
+                    }
+                }
+            }
+        }
+        i = i + 1;
+    }
+    if saw == 0 {
+        return 0 - 1000000;
+    }
+    let exp: i64 = f64_exp_of(s);
+    if int_span > 0 {
+        return exp + int_span - 1;
+    }
+    return exp - (frac_lead + 1);
+}
+
+pub fn string_parse_f64_bits(s: String) -> i64 {
+    if string_parse_f64_ok(s) == 0 {
+        let dead: i64 = string_f64_stop(3);
+        return dead;
+    }
+    if string_eq(s, "NaN") == 1 {
+        return f64_nan();
+    }
+    if string_eq(s, "inf") == 1 {
+        return string_f64_inf();
+    }
+    if string_eq(s, "+inf") == 1 {
+        return string_f64_inf();
+    }
+    if string_eq(s, "-inf") == 1 {
+        return string_f64_signed(string_f64_inf(), 1);
+    }
+    let mut neg: i64 = 0;
+    if string_len(s) > 0 {
+        if f64_at(s, 0) == 45 {
+            neg = 1;
+        }
+    }
+    let exp: i64 = f64_exp_of(s);
+    let place: i64 = f64_place(s);
+    if place == 0 - 1000000 {
+        return string_f64_signed(0, neg);
+    }
+    if exp > 10000 {
+        return string_f64_signed(string_f64_inf(), neg);
+    }
+    if exp < 0 - 10000 {
+        return string_f64_signed(0, neg);
+    }
+    // 1e309 is past the largest finite f64. 1e-325 is below the smallest one.
+    if place >= 309 {
+        return string_f64_signed(string_f64_inf(), neg);
+    }
+    if place <= 0 - 325 {
+        return string_f64_signed(0, neg);
+    }
+    let digits: BigInt = f64_digits_of(s);
+    let frac: i64 = f64_frac_len(s);
+    let bits: i64 = string_f64_digits_bits(digits, exp - frac, neg);
+    big_free(digits);
+    return bits;
+}
+
+// What a code of `string_parse_f64_code` says, and the form to write.
+pub fn string_parse_f64_code_text(code: i64) -> String {
+    if code == 0 {
+        return "";
+    }
+    if code == 1 {
+        return "empty text: write a number, such as 0.0";
+    }
+    if code == 2 {
+        return "no digits: write a number, such as 0.0";
+    }
+    if code == 3 {
+        return "'_' is not a digit: write 1000.0, not 1_000";
+    }
+    return "not a decimal number: write digits, a point and an optional exponent, such as -1.5e2";
+}
+
+pub fn string_parse_f64_err(s: String) -> String {
+    return string_parse_f64_code_text(f64_code(s));
+}
+
+// Ok holds the bits of the f64. A built-in Result cannot store an f64:
+// that form is refused, because the payload holds an integer. Read the
+// number with __mind_bits_to_f64.
+pub fn string_parse_f64(s: String) -> Result<i64, String> {
+    if string_parse_f64_ok(s) == 0 {
+        return Err(string_parse_f64_err(s));
+    }
+    return Ok(string_parse_f64_bits(s));
+}
