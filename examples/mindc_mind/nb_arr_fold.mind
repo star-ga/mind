@@ -9,12 +9,19 @@
 // overflow does not fold, so the element stays a runtime value. This is the
 // mirror of the Rust oracle `opt::fold::const_int` (src/opt/fold.rs), arm by arm.
 //
+// The second part is the type of a list, `Vec<T>` or `array<T>`, that a parameter has.
+//
 // AST kinds and binop tags are the main.mind tables (a part cannot call a
 // main.mind fn): int literal 1, binop 3, paren 12, neg 14; op tags add 1,
 // sub 2, mul 3, div 4 (node aux, +48).
 
 import nb_ast;
+import nb_emit_core;
 import nb_float_lit;
+import nb_lex_scan;
+import nb_names;
+import nb_paren;
+import nb_value_elem;
 
 pub fn arr_fold_max() -> i64 {
     9223372036854775807
@@ -167,4 +174,216 @@ pub fn arr_elem_int(src: i64, elem: i64) -> i64 {
         return ast_child0(elem);
     }
     parse_int_span(src, ast_span_lo(elem), ast_span_hi(elem), 0)
+}
+
+// ===== The type of a list =====
+
+// Where the element type of the list type src[lo..hi) starts: `Vec<T>`, `array<T>`, the slice
+// `[T]` and a borrow of one of them. 0 when the type is no list: `[T; N]` is a fixed array.
+pub fn arr_list_part(src: i64, lo: i64, hi: i64) -> i64 {
+    if lo >= hi {
+        return 0;
+    }
+    let c: i64 = load_byte(src, lo);
+    if (c - 38) * (c - 32) == 0 {
+        return arr_list_part(src, lo + 1, hi);
+    }
+    if c == 91 {
+        return arr_no_length(src, lo + 1, hi);
+    }
+    // The words "Vec" and "array", each with the `<` behind it.
+    let w: i64 = __mind_load_i64(src + lo);
+    if (w & 16777215) == 6514006 {
+        return arr_part_open(src, lo + 3, hi);
+    }
+    if (w & 1099511627775) == 521325933153 {
+        return arr_part_open(src, lo + 5, hi);
+    }
+    0
+}
+
+// The place behind the `<` that src[p..hi) starts with, or 0.
+pub fn arr_part_open(src: i64, p: i64, hi: i64) -> i64 {
+    if p >= hi {
+        return 0;
+    }
+    if load_byte(src, p) == 60 {
+        return p + 1;
+    }
+    if is_space(load_byte(src, p)) == 1 {
+        return arr_part_open(src, p + 1, hi);
+    }
+    0
+}
+
+// p when no `;` stands in src[p..hi), or 0.
+pub fn arr_no_length(src: i64, p: i64, hi: i64) -> i64 {
+    if arr_byte_at(src, p, hi, 59) == hi {
+        return p;
+    }
+    0
+}
+
+// The place of the first byte b in src[p..hi), or hi.
+pub fn arr_byte_at(src: i64, p: i64, hi: i64, b: i64) -> i64 {
+    if p >= hi {
+        return hi;
+    }
+    if load_byte(src, p) == b {
+        return p;
+    }
+    arr_byte_at(src, p + 1, hi, b)
+}
+
+// 1 iff the element type that starts at src[p] is `i64`.
+pub fn arr_part_is_i64(src: i64, p: i64) -> i64 {
+    if is_space(load_byte(src, p)) == 1 {
+        return arr_part_is_i64(src, p + 1);
+    }
+    if (__mind_load_i64(src + p) & 16777215) != 3421801 {
+        return 0;
+    }
+    1 - is_alnum(load_byte(src, p + 3))
+}
+
+// The mark (vec_read_mark in nb_value_elem.mind) of an element read of `base`, the name of a
+// parameter: 2 for a list of i64, 4 for a list of another type, because the reference gives its
+// element a width, and for `(xs)[i]`, which it reads with an ArrayLoad, 3 when one of `lets` has
+// the name too, and 0 when it is no list.
+pub fn arr_param_mark(src: i64, fn_node: i64, base: i64, lets: i64) -> i64 {
+    if ast_kind(base) != ast_ident() {
+        return 0;
+    }
+    let params: i64 = ast_child1(fn_node);
+    let p: i64 = resolve_param(params, ast_aux(fn_node) / 2, src, ast_span_lo(base), ast_span_hi(base));
+    if p < 0 {
+        return 0;
+    }
+    let ty: i64 = ast_child1(__mind_load_i64(params + p * 8));
+    if ty == 0 {
+        return 0;
+    }
+    let part: i64 = arr_list_part(src, ast_span_lo(ty), ast_span_hi(ty));
+    if part == 0 {
+        return 0;
+    }
+    if lets != 0 {
+        return 3;
+    }
+    if load_byte(src, ast_span_hi(base)) == 41 {
+        return 4;
+    }
+    4 - 2 * arr_part_is_i64(src, part)
+}
+
+// What `let r = xs;` adds in arr_lets_at for a read of r at src[at]: 1000 when xs is a vector, and
+// the word of an assignment too when a read of xs is refused. Only a name before `at` counts, so
+// the walk from name to name ends.
+pub fn arr_let_mark(src: i64, fn_node: i64, init: i64, at: i64) -> i64 {
+    if ast_kind(init) != ast_ident() {
+        return 0;
+    }
+    if ast_span_lo(init) >= at {
+        return 0;
+    }
+    let mark: i64 = vec_read_mark(src, fn_node, init);
+    if mark == 2 {
+        return 1000;
+    }
+    if (mark - 3) * (mark - 4) == 0 {
+        return 1000000001000;
+    }
+    0
+}
+
+// Give the index reads of an expression their marks: the read, its base and its index.
+pub fn vec_mark_reads(src: i64, fn_node: i64, node0: i64) -> i64 {
+    let node: i64 = paren_inner(node0);
+    let k: i64 = ast_kind(node);
+    if (k - ast_neg()) * (k - ast_not()) * (k - ast_cast()) == 0 {
+        return vec_mark_reads(src, fn_node, ast_child0(node));
+    }
+    if (k - ast_array_lit()) * (k - ast_call()) == 0 {
+        return vec_mark_all(src, fn_node, ast_child1(node), ast_aux(node));
+    }
+    if (k - ast_index()) * (k - ast_binop()) != 0 {
+        return 0;
+    }
+    if k == ast_index() {
+        if ast_child2(node) == 0 {
+            __mind_store_i64(node + 40, vec_read_mark(src, fn_node, ast_child0(node)))
+        }
+    }
+    let _l: i64 = vec_mark_reads(src, fn_node, ast_child0(node));
+    vec_mark_reads(src, fn_node, ast_child1(node))
+}
+
+// The same for each of the n nodes of a list: the elements of a literal, the arguments of a call.
+pub fn vec_mark_all(src: i64, fn_node: i64, nodes: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let _m: i64 = vec_mark_reads(src, fn_node, __mind_load_i64(nodes + i * 8));
+        i = i + 1;
+    }
+    0
+}
+
+// ===== The name of the call that reads an element =====
+
+// The word of an index read in the table of the emitter: its mark, and for a vector the index of
+// the name "vec_get" behind it. An emitter of a branch has no table of names.
+pub fn vec_read_word(node: i64) -> i64 {
+    if ast_child2(node) == 2 {
+        return 2 + 8 * ast_aux(node);
+    }
+    ast_child2(node)
+}
+
+// 1 for a byte that opens a bracket, -1 for one that closes it. The `>` of `->` closes nothing.
+pub fn arr_bracket(src: i64, p: i64) -> i64 {
+    let c: i64 = load_byte(src, p);
+    if (c - 40) * (c - 91) * (c - 60) == 0 {
+        return 1;
+    }
+    if (c - 41) * (c - 93) == 0 {
+        return 0 - 1;
+    }
+    if c == 62 {
+        return 0 - ((load_byte(src, p - 1) != 45) as i64);
+    }
+    0
+}
+
+// The end of the parameter that starts at src[p], `open` brackets deep: the place of its `,`, or
+// minus the place of the `)` behind the last one.
+pub fn arr_param_end(src: i64, p: i64, open: i64) -> i64 {
+    if load_byte(src, p) == 44 {
+        if open == 0 {
+            return p;
+        }
+    }
+    let now: i64 = open + arr_bracket(src, p);
+    if now < 0 {
+        return 0 - p;
+    }
+    arr_param_end(src, p + 1, now)
+}
+
+// 1 iff parameter i of the function whose name ends at src[p] is a list.
+pub fn arr_param_is_list(src: i64, p: i64, i: i64) -> i64 {
+    if load_byte(src, p) != 40 {
+        return arr_param_is_list(src, p + 1, i);
+    }
+    arr_param_list_at(src, p + 1, i)
+}
+pub fn arr_param_list_at(src: i64, p: i64, i: i64) -> i64 {
+    let end: i64 = arr_param_end(src, p, 0);
+    if i > 0 {
+        if end < 0 {
+            return 0;
+        }
+        return arr_param_list_at(src, end + 1, i - 1);
+    }
+    let hi: i64 = end * ((end > 0) as i64 * 2 - 1);
+    (arr_list_part(src, arr_byte_at(src, p, hi, 58) + 1, hi) != 0) as i64
 }

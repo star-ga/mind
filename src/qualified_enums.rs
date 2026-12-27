@@ -351,16 +351,14 @@ impl Registry {
     ) {
         let imports = module_imports(module);
         let visible = self.visible_enum_keys(&imports, current_module_path().as_deref());
-        let seen = |key: &str| {
-            let owner = key.rsplit_once("::").map(|(owner, _)| owner);
-            owner.is_some_and(|owner| visible.contains(owner))
-        };
+        let seen = |key: &str| (key.rsplit_once("::")).is_some_and(|(of, _)| visible.contains(of));
         for (key, tag) in &self.variant_tags {
             if seen(key) {
                 ir.enum_variant_tags.insert(key.clone(), *tag);
             }
         }
-        for (key, payload) in &self.payload_types {
+        let here = crate::ir::with_global_enums(crate::project::std_struct_schema::payloads_here);
+        for (key, payload) in here.as_ref().unwrap_or(&self.payload_types) {
             if seen(key) {
                 let types = crate::eval::slice_abi::lists::all(payload);
                 ir.enum_payload_types.insert(key.clone(), types);

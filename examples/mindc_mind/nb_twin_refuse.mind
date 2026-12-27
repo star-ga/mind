@@ -21,6 +21,7 @@
 import nb_arr_fold;
 import nb_ast;
 import nb_const_fold;
+import nb_lastdef;
 import std.vec;
 import nb_narrow_code;
 import nb_paren;
@@ -58,14 +59,45 @@ pub fn twr_let(src: i64, stmt: i64) -> i64 {
     0
 }
 
-// The arguments [i, n) of a call. The type of the parameter is not known here, so a
-// literal counts as one of integers when no element is a visible float.
-pub fn twr_args(src: i64, args: i64, n: i64, i: i64) -> i64 {
+// 1 iff one of the arguments [i, n) is an array literal.
+pub fn twr_has_list(args: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    if ast_kind(paren_inner(__mind_load_i64(args + i * 8))) == ast_array_lit() {
+        return 1;
+    }
+    twr_has_list(args, n, i + 1)
+}
+
+// Where the name of the called function ends in its declaration, when one of the n arguments is an
+// array literal and the function is one of this module. Else 0.
+pub fn twr_callee(src: i64, frt: i64, call: i64, args: i64, n: i64) -> i64 {
+    if twr_has_list(args, n, 0) == 0 {
+        return 0;
+    }
+    let name: i64 = ast_child0(call);
+    let k: i64 = nbfx_scan(frt, src, ast_span_lo(name), ast_span_hi(name), frt_count(frt), 0);
+    if k < 0 {
+        return 0;
+    }
+    frt_name_hi(frt, k)
+}
+
+// The arguments [i, n) of a call of the function whose name ends at src[callee]. A literal for a
+// parameter that is a list is a vector in the reference. Without `callee` the type of the parameter
+// is not known, so a literal counts as one of integers when no element is a visible float.
+pub fn twr_args(src: i64, args: i64, n: i64, i: i64, callee: i64) -> i64 {
     if i >= n {
         return 0;
     }
     let lit: i64 = paren_inner(__mind_load_i64(args + i * 8));
     if ast_kind(lit) == ast_array_lit() {
+        if callee != 0 {
+            if arr_param_is_list(src, callee, i) == 1 {
+                let _l: i64 = twr_poison(lit);
+            }
+        }
         if twr_nested(lit) + twr_any_float(ast_child1(lit), ast_aux(lit), 0) + arrlit_all_int(src, ast_child1(lit), ast_aux(lit), 0) == 0 {
             let _p: i64 = twr_poison(lit);
         }
@@ -74,7 +106,7 @@ pub fn twr_args(src: i64, args: i64, n: i64, i: i64) -> i64 {
             let _f: i64 = twr_poison(lit);
         }
     }
-    twr_args(src, args, n, i + 1)
+    twr_args(src, args, n, i + 1, callee)
 }
 
 // 1 iff the first element is an array: both build it in the same way.

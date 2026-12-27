@@ -34,7 +34,7 @@ pub(crate) fn struct_schema(fields: &[Field], aliases: &LocalTypeAliases) -> Str
 }
 
 /// Find the structs whose bare name has several layouts in the project, and write the owner
-/// into every struct field that names one, so a chained read uses the layout of its owner.
+/// into every struct field and payload that names one, so a chained read uses the layout of its owner.
 #[cfg(feature = "cross-module-imports")]
 pub(crate) fn own_layouts(enums: &mut crate::ir::GlobalEnums) {
     let bare = |key: &str| {
@@ -76,6 +76,8 @@ pub(crate) fn own_layouts(enums: &mut crate::ir::GlobalEnums) {
     if enums.owned_layouts.is_empty() {
         return;
     }
+    let far = unseen_owners(&enums.owned_layouts, &enums.qualified);
+    enums.owned_layouts.extend(far);
     for (key, schema) in &mut enums.qualified_structs {
         let imports = &enums.qualified.module_imports;
         let owned = owned_schema(&enums.owned_layouts, imports, key, schema);
@@ -84,6 +86,86 @@ pub(crate) fn own_layouts(enums: &mut crate::ir::GlobalEnums) {
         }
         *schema = owned;
     }
+    let registry = &enums.qualified;
+    let payloads = registry.payloads_of_owners(&|ty, module| {
+        let imports = registry.module_imports.get(module);
+        let imports = imports.map_or(&[][..], Vec::as_slice);
+        own_type(&enums.owned_layouts, module, imports, ty)
+    });
+    std::sync::Arc::make_mut(&mut enums.qualified).payload_types = payloads;
+}
+
+/// The name of a struct whose owner is not known: no struct has it, so a read is refused.
+#[cfg(feature = "cross-module-imports")]
+fn of_several(name: &str) -> String {
+    format!("{name} of several modules")
+}
+
+/// A mark `module>Name>owner` for each struct of `layouts` that `module` names although it sees
+/// no type of that name: the one that its imports reach, or [`of_several`] when they reach more.
+#[cfg(feature = "cross-module-imports")]
+fn unseen_owners(
+    layouts: &BTreeSet<String>,
+    registry: &crate::qualified_enums::Registry,
+) -> Vec<String> {
+    let imports = &registry.module_imports;
+    let names = layouts
+        .iter()
+        .filter_map(|key| Some(key.rsplit_once('.')?.1));
+    let names: BTreeSet<&str> = names.collect();
+    let mut marks = Vec::new();
+    for (module, first) in imports.iter().filter(|(m, _)| !m.starts_with("std.")) {
+        let mut reached = BTreeSet::new();
+        let mut pending: Vec<&String> = first.iter().collect();
+        while let Some(import) = pending.pop() {
+            let paths = [canonical_module(import), import.clone()];
+            let found = paths.iter().find_map(|path| imports.get_key_value(path));
+            if let Some((_, next)) = found.filter(|(path, _)| reached.insert(*path)) {
+                pending.extend(next);
+            }
+        }
+        let unseen = |name: &&&str| registry.source_of(name, Some(module)).is_none();
+        for name in names.iter().filter(unseen) {
+            let keys = reached.iter().map(|path| format!("{path}.{name}"));
+            let keys: Vec<String> = keys.filter(|key| layouts.contains(key)).collect();
+            let owner = match keys.as_slice() {
+                [] => continue,
+                [key] => key.clone(),
+                _ => of_several(name),
+            };
+            marks.push(format!("{module}>{name}>{owner}"));
+        }
+    }
+    marks
+}
+
+/// The payload types for the module that is compiled, where a name has several layouts: a struct
+/// that the module of the enum does not see is the one that this module sees, or [`of_several`].
+#[cfg(feature = "cross-module-imports")]
+pub(crate) fn payloads_here(
+    enums: &crate::ir::GlobalEnums,
+) -> Option<BTreeMap<String, Vec<TypeAnn>>> {
+    let (layouts, registry) = (&enums.owned_layouts, &enums.qualified);
+    if layouts.is_empty() {
+        return None;
+    }
+    let module = crate::qualified_enums::current_module_path()?;
+    let imports = registry.module_imports.get(&module);
+    let imports = imports.map_or(&[][..], Vec::as_slice);
+    let several = |name: &str| layouts.iter().any(|key| key.ends_with(&format!(".{name}")));
+    Some(registry.payloads_of_owners(&|ty, owner| {
+        crate::eval::type_aliases::each_name(ty.clone(), &|name| {
+            if registry.source_of(name, Some(owner)).is_some() || !several(name) {
+                return None;
+            }
+            let named = TypeAnn::Named(name.to_string());
+            let here = own_type(layouts, &module, imports, &named);
+            Some(match here == named {
+                true => TypeAnn::Named(of_several(name)),
+                false => here,
+            })
+        })
+    }))
 }
 
 /// The schema of the struct `key` with the owners of `layouts` written into its field types.
@@ -156,11 +238,21 @@ pub(crate) fn own_type(
                 Some((qualifier, tail)) => {
                     qualified_owner(layouts, module, imports, qualifier, tail)
                 }
-                None => own.or_else(|| {
-                    let found: Vec<String> = imports.iter().filter_map(of).collect();
-                    let open = |key: &&String| !layouts.contains(&format!("!{key}"));
-                    only(found.iter().filter(open)).or_else(|| only(found.iter()))
-                }),
+                None => own
+                    .or_else(|| {
+                        let found: Vec<String> = imports.iter().filter_map(of).collect();
+                        let open = |key: &&String| !layouts.contains(&format!("!{key}"));
+                        only(found.iter().filter(open)).or_else(|| only(found.iter()))
+                    })
+                    .or_else(|| {
+                        let mark = format!("{module}>{name}>");
+                        let marks = layouts.range(mark.clone()..);
+                        marks
+                            .into_iter()
+                            .next()?
+                            .strip_prefix(&mark)
+                            .map(str::to_string)
+                    }),
             };
             TypeAnn::Named(key.unwrap_or_else(|| name.clone()))
         }

@@ -473,23 +473,6 @@ pub fn arr_is_vec(src: i64, init: i64) -> i64 {
     1 - arrlit_all_int(src, ast_child1(a), ast_aux(a), 0)
 }
 
-// Give the index reads of an expression their marks: the read, its base and its index.
-pub fn vec_mark_reads(src: i64, fn_node: i64, node0: i64) -> i64 {
-    let node: i64 = paren_inner(node0);
-    if ast_kind(node) == ast_binop() {
-        let _l: i64 = vec_mark_reads(src, fn_node, ast_child0(node));
-        return vec_mark_reads(src, fn_node, ast_child1(node));
-    }
-    if ast_kind(node) != ast_index() {
-        return 0;
-    }
-    if ast_child2(node) == 0 {
-        __mind_store_i64(node + 40, vec_read_mark(src, fn_node, ast_child0(node)))
-    }
-    let _b: i64 = vec_mark_reads(src, fn_node, ast_child0(node));
-    vec_mark_reads(src, fn_node, ast_child1(node))
-}
-
 pub fn vec_read_mark(src: i64, fn_node: i64, base0: i64) -> i64 {
     let base: i64 = paren_inner(base0);
     if arr_is_vec(src, base) == 1 {
@@ -506,7 +489,7 @@ pub fn vec_read_mark(src: i64, fn_node: i64, base0: i64) -> i64 {
     let hi: i64 = ast_span_hi(base);
     let lets: i64 = arr_lets_of(ast_child0(body), ast_aux(body), src, fn_node, lo, hi, 0);
     if lets % 1000000000 < 1000 {
-        return 0;
+        return arr_param_mark(src, fn_node, base0, lets);
     }
     if lets >= 1000000000000 {
         return 4;
@@ -550,7 +533,7 @@ pub fn arr_lets_at(stmt: i64, src: i64, fn_node: i64, lo: i64, hi: i64) -> i64 {
             if fn_node == 0 {
                 return 1;
             }
-            return 1 + 1000 * arr_is_row(src, fn_node, init);
+            return 1 + 1000 * arr_is_row(src, fn_node, init) + arr_let_mark(src, fn_node, init, lo);
         }
         return 1001 + 1000000 * arr_typed(src, ast_span_hi(name)) + 1000000000 * arr_is_rows(init);
     }

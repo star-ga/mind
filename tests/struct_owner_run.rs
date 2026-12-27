@@ -9,7 +9,7 @@
 
 mod common;
 
-use common::project_parity::{Modules, assert_both};
+use common::project_parity::{Modules, Outcome, assert_both, build_outcome, can_build};
 
 /// A struct of the program with the name of a private struct of std, in another field order.
 #[test]
@@ -177,4 +177,154 @@ pub fn fb(x: i64) -> i64 {
 }
 ";
     assert_both("owner_generic_fn", CALLS, &[("a", a), ("b", b)], 22);
+}
+
+/// The records of a far module `ka`, beside a `P` of the reader or of `kb` with the fields in
+/// another order. `READ` reads `x` of the first record `w[0]`. Each program gives the right value
+/// or is refused by name, and the ways in `MUST_BUILD` build.
+#[test]
+fn a_record_of_another_module_keeps_its_layout() {
+    if !can_build() {
+        return;
+    }
+    const FAR: &str = "import ka;\n";
+    const KA: &str = "pub struct P { y: i64, x: i64 }\n\
+        pub struct R { n: i64, v: LIST<P> }\npub type Ps = LIST<P>;\n\
+        pub enum E { V(LIST<P>), S { w: LIST<P>, k: i64 }, L(LIST<LIST<P>>), T(R), A(Ps), O(Option<LIST<P>>), One(P), N }\n\
+        pub fn ls() -> LIST<P> { return [P { y: 20, x: 10 }]; }\n\
+        pub fn r() -> R { return R { n: 1, v: ls() }; }\npub fn o() -> Option<LIST<P>> { return Some(ls()); }\n\
+        pub fn m() -> map<i64, P> { let mut z: map<i64, P> = map_new(); z.insert(1, P { y: 20, x: 10 }); return z; }\n\
+        pub fn e(k: i64) -> E { if k == 0 { return E::V(ls()); } if k == 1 { return E::S { w: ls(), k: 1 }; } \
+        if k == 2 { return E::L([ls()]); } if k == 3 { return E::T(r()); } if k == 4 { return E::A(ls()); } \
+        if k == 5 { return E::O(o()); } if k == 6 { return E::One(P { y: 20, x: 10 }); } return E::N; }\n";
+    const OWN: &str = "struct P { x: i64, y: i64 }\n";
+    const KB: &str =
+        "pub struct P { x: i64, y: i64 }\npub fn sum(p: P) -> i64 { return p.x + p.y; }\n";
+    #[rustfmt::skip]
+    const WAYS: &[(&str, &str)] = &[
+        ("payload", "match ka.e(0) { ka.E::V(w) => { READ } _ => {} }"),
+        ("named_payload", "match ka.e(1) { ka.E::S { w, k } => { READ } _ => {} }"),
+        ("list_in_a_list", "match ka.e(2) { ka.E::L(q) => { let w = q[0]; READ } _ => {} }"),
+        ("field_of_a_payload", "match ka.e(3) { ka.E::T(q) => { let w = q.v; READ } _ => {} }"),
+        ("alias", "match ka.e(4) { ka.E::A(w) => { READ } _ => {} }"),
+        ("option_in_a_payload", "match ka.e(5) { ka.E::O(q) => { match q { Some(w) => { READ } None => {} } } _ => {} }"),
+        ("option", "match ka.o() { Some(w) => { READ } None => {} }"),
+        ("field", "let b = ka.r(); let w = b.v; READ"),
+        ("result", "let w = ka.ls(); READ"),
+    ];
+    #[rustfmt::skip]
+    const READS: &[(&str, &str)] = &[
+        ("read", "if w[0].x == 10 { return 1; }"),
+        ("store", "w[0].x = 99; if w[0].y == 20 && w[0].x == 99 { return 1; }"),
+        ("name", "let q = w[0]; if q.x == 10 { return 1; }"),
+        ("each", "for q in w { if q.x == 10 { return 1; } }"),
+    ];
+    #[rustfmt::skip]
+    let direct = [
+        ("nested_index", "match ka.e(2) { ka.E::L(w) => { if w[0][0].x == 10 { return 1; } } _ => {} }"),
+        ("nested_field", "match ka.e(3) { ka.E::T(w) => { if w.v[0].x == 10 { return 1; } } _ => {} }"),
+        ("one_record", "match ka.e(6) { ka.E::One(w) => { if w.x == 10 { return 1; } } _ => {} }"),
+        ("map_value", "let z = ka.m(); let q = z.get(1); if q.x == 10 { return 1; }"),
+    ];
+    const MUST_BUILD: &[&str] = &[
+        "payload",
+        "named_payload",
+        "alias",
+        "field",
+        "result",
+        "map",
+    ];
+    let mut rows: Vec<(String, String)> = Vec::new();
+    for (way, open) in WAYS {
+        for (read, text) in READS {
+            rows.push((format!("{way}_{read}"), open.replace("READ", text)));
+        }
+    }
+    rows.extend(direct.map(|(stem, text)| (stem.to_string(), text.to_string())));
+    for (i, (stem, body)) in rows.iter().enumerate() {
+        // Each program runs with one name of the list and one owner of the other `P`: the
+        // names and the owners take turns.
+        let list = ["array", "Vec"][(i / 4 + i) % 2];
+        let score = format!("fn score() -> i64 {{ {body} return 2; }}\n");
+        let ka = KA.replace("LIST", list);
+        let own = format!("{FAR}{OWN}{score}");
+        let import = ["import ka;\nimport kb;\n", "import kb;\nimport ka;\n"][(i / 4 + i / 2) % 2];
+        let two = format!("{import}{score}");
+        for (of, main, modules) in [
+            ("own", own, &[("ka", ka.as_str())][..]),
+            ("two", two, &[("ka", ka.as_str()), ("kb", KB)][..]),
+        ] {
+            match build_outcome(&format!("{of}_{stem}"), &main, modules) {
+                Outcome::Score(1) => {}
+                Outcome::Refused(log) => {
+                    let way = stem.rsplit_once('_').map_or("", |(way, _)| way);
+                    assert!(!MUST_BUILD.contains(&way), "{of}_{stem}: must build\n{log}");
+                }
+                Outcome::Score(value) => panic!("{of}_{stem}: a wrong field, score {value}"),
+                Outcome::Crash(log) => panic!("{of}_{stem}: {log}"),
+            }
+        }
+    }
+}
+
+/// The module `ka` of the enum names a record `P` that it does not import. Its imports lead to one
+/// `P`, or the reader sees one: that is the record. With two of them the read is refused.
+#[test]
+fn a_payload_names_a_record_that_its_module_does_not_import() {
+    if !can_build() {
+        return;
+    }
+    const READ: &str =
+        "{ ka.E::V(w) => { if w[0].x == 10 { return 1; } } ka.E::N => {} } return 2; }\n";
+    const ENUM: &str = "pub enum E { V(array<P>), N }\n";
+    const ONE: &str = "pub struct P { y: i64, x: i64 }\n\
+        pub fn ls() -> array<P> { return [P { y: 20, x: 10 }]; }\n";
+    const OTHER: &str =
+        "pub struct P { x: i64, y: i64 }\npub fn sum(p: P) -> i64 { return p.x + p.y; }\n";
+    let ka = format!("import kd;\n{ENUM}pub fn f() -> E {{ return E::V(ls_of()); }}\n");
+    let far = format!(
+        "import ka;\nstruct P {{ x: i64, y: i64 }}\nfn score() -> i64 {{ match ka.f() {READ}"
+    );
+    let made = |imports: &str| {
+        format!("{imports}import ka;\nfn score() -> i64 {{ match ka.E::V(kc.ls()) {READ}")
+    };
+    let kd = "import kc;\npub fn ls_of() -> array<kc.P> { return kc.ls(); }\n";
+    let both = format!("import kb;\n{kd}");
+    let rows: [(&str, &str, Modules, bool); 4] = [
+        ("one", &far, &[("ka", &ka), ("kd", kd), ("kc", ONE)], true),
+        (
+            "two",
+            &far,
+            &[("ka", &ka), ("kd", &both), ("kc", ONE), ("kb", OTHER)],
+            false,
+        ),
+        (
+            "seen",
+            &made("import kc;\nimport kd;\n"),
+            &[
+                ("ka", ENUM),
+                ("kc", ONE),
+                (
+                    "kd",
+                    "import kb;\npub fn one() -> i64 { return kb.sum(kb.P { x: 1, y: 0 }); }\n",
+                ),
+                ("kb", OTHER),
+            ],
+            true,
+        ),
+        (
+            "several",
+            &made("import kc;\nimport kb;\n"),
+            &[("ka", ENUM), ("kc", ONE), ("kb", OTHER)],
+            false,
+        ),
+    ];
+    for (stem, main, modules, builds) in rows {
+        match build_outcome(&format!("unseen_{stem}"), main, modules) {
+            Outcome::Score(1) => {}
+            Outcome::Refused(log) => assert!(!builds, "{stem}: must build\n{log}"),
+            Outcome::Score(value) => panic!("{stem}: a wrong field, score {value}"),
+            Outcome::Crash(log) => panic!("{stem}: {log}"),
+        }
+    }
 }

@@ -4543,7 +4543,7 @@ pub fn collect_expr_strings(strbuf: i64, offs: i64, ccell: i64, src: i64, node: 
         let rb: i64 = collect_expr_strings(strbuf, offs, ccell, src, ast_child0(node), ebuf, en);
         let ri: i64 = collect_expr_strings(strbuf, offs, ccell, src, ast_child1(node), ebuf, en);
         if ast_child2(node) == 2 {
-            return intern_vec_get_name(strbuf, offs, ccell);
+            return intern_vec_get_at(strbuf, offs, ccell, node);
         }
         return ri;
     }
@@ -11602,8 +11602,7 @@ pub fn field_rewrite_expr(node: i64, src: i64, srt: i64, fn_node: i64, load_lo: 
         // Canonical record-array read: resolve `recv.field` against the exact
         // declared owner/schema, lower the field value to the reference
         // `__mind_load_i64(recv + field_index*8)` pointer, and leave the outer
-        // index for flatten_expr_env's ordinary ArrayLoad descriptor. This
-        // closes the trace path without changing the MIC3 byte grammar.
+        // index for flatten_expr_env's ordinary ArrayLoad descriptor.
         let field: i64 = paren_inner(ast_child0(node));
         if ast_kind(field) == ast_field() {
             let key: i64 = fixed_field_array_key(fn_node, src, srt, field);
@@ -11728,6 +11727,7 @@ pub fn field_rewrite_expr(node: i64, src: i64, srt: i64, fn_node: i64, load_lo: 
         let _sf: i64 = field_rewrite_slit_fields(ast_child1(node), ast_aux(node), 0, src, srt, fn_node, load_lo, load_hi);
         return node;
     }
+    let _m: i64 = vec_mark_reads(src, fn_node, node);
     node
 }
 
@@ -14239,12 +14239,12 @@ pub fn emit_mic3_tree_run(s: EmitState, nodes: i64, n_nodes: i64, vidbuf: i64, s
         let index_slot: i64 = __mind_load_i64(nodes + i * 32 + 24);
         let base_vid: i64 = __mind_load_i64(vidbuf + base_slot * 8);
         let index_vid: i64 = __mind_load_i64(vidbuf + index_slot * 8);
-        if __mind_load_i64(nodes + i * 32 + 8) == 2 {
+        if (__mind_load_i64(nodes + i * 32 + 8) & 7) == 2 {
             // An element of a vector -> OP_CALL (0x16): dst || name_idx(vec_get) || uleb(2) ||
             // base_vid || index_vid.
             let sg1: EmitState = es_push(s, 22);
             let sg2: EmitState = emit_uleb128(sg1, dst);
-            let sg3: EmitState = emit_uleb128(sg2, vec_get_name_find(strbuf, offs, n_strings, 0));
+            let sg3: EmitState = emit_uleb128(sg2, vec_get_at(__mind_load_i64(nodes + i * 32 + 8), strbuf, offs, n_strings));
             let sg4: EmitState = emit_uleb128(sg3, 2);
             let sg5: EmitState = emit_uleb128(sg4, base_vid);
             let sg6: EmitState = emit_uleb128(sg5, index_vid);
@@ -15626,7 +15626,7 @@ pub fn flatten_ast_lv(node: i64, buf: i64, params_addr: i64, n_params: i64, node
         }
         let slot: i64 = nb_ntab_slot(nodes, cursor);
         __mind_store_i64(nodes + slot * 32 + 0, 8);
-        __mind_store_i64(nodes + slot * 32 + 8, ast_child2(node));
+        __mind_store_i64(nodes + slot * 32 + 8, vec_read_word(node));
         __mind_store_i64(nodes + slot * 32 + 16, base_slot);
         __mind_store_i64(nodes + slot * 32 + 24, index_slot);
         __mind_store_i64(cursor, slot + 1);
@@ -16200,7 +16200,7 @@ pub fn flatten_expr_env(node: i64, src: i64, params_addr: i64, n_params: i64, no
         }
         let slot: i64 = nb_ntab_slot(nodes, cursor);
         __mind_store_i64(nodes + slot * 32 + 0, 8);
-        __mind_store_i64(nodes + slot * 32 + 8, ast_child2(node));
+        __mind_store_i64(nodes + slot * 32 + 8, vec_read_word(node));
         __mind_store_i64(nodes + slot * 32 + 16, base_slot);
         __mind_store_i64(nodes + slot * 32 + 24, index_slot);
         __mind_store_i64(cursor, slot + 1);
@@ -43745,7 +43745,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
             return alias_env_refusal();
         }
         if alias_srt(aliases) == 0 {
-            let _tw: i64 = twr_args(src, args, n, 0);
+            let _tw: i64 = twr_args(src, args, n, 0, twr_callee(src, frt, node, args, n));
         }
         let w: i64 = alias_call_return_code(src, aliases, frt, node);
         __mind_store_i64(node + 56, w);
