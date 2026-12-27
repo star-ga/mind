@@ -89,7 +89,7 @@ fn assert_site(source: &str, key: &str, mlir: &str, plain: &str, compiler: Optio
 }
 
 const FOR_SHADOW: &str = "fn main() -> i64 {\n    let mut x: i64 = 5;\n    for i in 0..2 {\n        \
-                          let mut x: i64 = 7;\n        x = 3;\n    }\n    return x;\n}\n";
+                          let mut x = 7;\n        x = 3;\n    }\n    return x;\n}\n";
 
 /// native_bridge.rs, the entry `main(argc, argv)` that the seed does not bind. The seed is fed the
 /// recorded image of a parameterless `main`, so its entry has no binding.

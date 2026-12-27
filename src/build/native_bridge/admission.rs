@@ -103,7 +103,7 @@ pub(super) fn refuse_entry_main_with_params(
 /// scoped-nested-bindings mark (`seed::compiler_scopes_nested_bindings`); it
 /// is asked only when a shadow exists. When it does, the shapes `shadow` marks
 /// `proven` (a plain `let` over an outer `let` or parameter across statement
-/// `if`/`else` blocks and `while` loops only) are admitted; every other shadow
+/// `if`/`else` blocks, `while` and range `for` loops) are admitted; every other shadow
 /// is still refused. A compiler without the mark merges nested bindings, so
 /// nothing is admitted.
 ///
@@ -627,10 +627,10 @@ mod tests {
                 "{src}: {got:?}"
             );
         }
-        // A `for` anywhere between the two bindings makes the pair unproven,
-        // even when the inner frame is an `if`.
         let mixed = "fn f() -> i64 { let x: i64 = 1; for i in 0..2 { if 1 { let x: i64 = 2; } } return x; }";
-        assert_eq!(proven(mixed), [("x".to_string(), false)]);
+        assert_eq!(proven(mixed), [("x".to_string(), true)]);
+        let each = "fn f(v: i64) { let x: i64 = 1; for i in v { let x: i64 = 2; } }"; // for-each
+        assert_eq!(proven(each), [("x".to_string(), false)]);
     }
 
     #[test]

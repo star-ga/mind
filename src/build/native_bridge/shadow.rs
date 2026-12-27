@@ -37,13 +37,13 @@
 //! Each finding also says whether its shape is PROVEN to be scoped correctly by
 //! a compiler whose `main.mind` gives every nested `let` its own storage
 //! (`Shadow::proven`): a plain `let` re-declaring an outer `let` or parameter,
-//! both annotated with a scalar type the proof exercises (`i64`, `i32`, `f64`),
-//! where every frame between the two was opened by a statement-level `if` /
-//! `else` block or a `while` loop. Those shapes are what
+//! both annotated with a scalar type the proof exercises (`i64`, `i32`, `f64`;
+//! a range counter is one), with only statement-level `if` / `else`, `while`
+//! and range `for` frames between the two. Those shapes are what
 //! `examples/mindc_mind/self_host_native_shadow_scope_smoke.py` generates and
 //! checks against a lexically scoped model (block depths 1-4, with `break`,
-//! `continue` and `return`; the MLIR build agrees).
-//! Everything else -- `for` / for-each variables and bodies, `match` bindings
+//! `continue`, `return`); range `for` rows: `testdata/native_for_scope`.
+//! Everything else -- a `for` variable that re-declares, for-each, `match` bindings
 //! and arms, closures, bare `{ }` blocks, regions, tuple `let`s, a binding
 //! inside an expression (a value-`if` branch), an unannotated `let` or any
 //! other type (structs, strings, references, tensors) and any node this walk
@@ -77,13 +77,13 @@ pub(super) struct Shadow {
 }
 
 /// What opened a lexical frame. Only statement-level `if`/`else` blocks and
-/// `while` loops are frames the scoping proof covers.
+/// `while` and range `for` loops are frames the scoping proof covers.
 #[derive(Clone, Copy, PartialEq)]
 enum FrameKind {
     Module,
     FnTop,
     IfBranch,
-    While,
+    Loop,
     Other,
 }
 
@@ -177,10 +177,10 @@ impl<'a> Walk<'a> {
             let proven = scalar
                 && kind == "let"
                 && outer.scalar
-                && matches!(outer.kind, "let" | "parameter")
+                && matches!(outer.kind, "let" | "parameter" | "for variable")
                 && self.kinds[at + 1..]
                     .iter()
-                    .all(|k| matches!(k, FrameKind::IfBranch | FrameKind::While));
+                    .all(|k| matches!(k, FrameKind::IfBranch | FrameKind::Loop));
             self.found.push(Shadow {
                 name: name.to_string(),
                 fn_name: self.fn_name.to_string(),
@@ -212,17 +212,12 @@ impl<'a> Walk<'a> {
         for h in header {
             self.expr(h);
         }
-        // Only a `while` (no induction variable) is a frame the proof covers.
-        let kind = if var.is_none() {
-            FrameKind::While
-        } else {
-            FrameKind::Other
-        };
-        self.push(kind);
+        self.push(FrameKind::Loop);
         if let Some((name, span)) = var {
-            self.bind(name, span, "for variable");
+            // Two header expressions: a range, whose counter is an i64.
+            self.bind_as(name, span, "for variable", header.len() == 2);
         }
-        self.scoped(body, kind);
+        self.scoped(body, FrameKind::Loop);
         self.pop();
         self.loop_depth -= 1;
     }
@@ -320,7 +315,11 @@ impl<'a> Walk<'a> {
                 collection,
                 body,
                 span,
-            } => self.looped(&[collection.as_ref()], Some((var, *span)), body),
+            } => {
+                self.push(FrameKind::Other); // for-each is not proven
+                self.looped(&[collection.as_ref()], Some((var, *span)), body);
+                self.pop();
+            }
             Node::Match {
                 scrutinee, arms, ..
             } => {
