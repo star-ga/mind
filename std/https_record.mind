@@ -120,7 +120,7 @@ pub fn tls13rl_handle_record(state: i64, rec_addr: i64, rec_len: i64, pend: i64)
     if ver_lo != 3 {
         return tls13c_fail(state, tls13ci_err_record());
     }
-    if rtype == tls13ci_ct_handshake() && rlen > 16384 {
+    if rtype == tls13ci_ct_handshake() && (rlen < 1 || rlen > 16384) {
         return tls13c_fail(state, tls13ci_err_record());
     }
     if rlen > tls13ci_max_record() {

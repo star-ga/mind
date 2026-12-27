@@ -75,6 +75,24 @@ fn tls13ct_rx_send(state: i64, seq: i64, g: i64, n: i64) -> i64 {
     0
 }
 
+// A client that waits for the ServerHello refuses a handshake record with no
+// bytes (RFC 8446 5.1). 0 when it does.
+fn tls13ct_rx_empty_hs(state: i64) -> i64 {
+    let entropy: i64 = tls13ct_config(state, 0, 1700000000, 0);
+    let out: i64 = __mind_alloc(8192);
+    let n: i64 = tls13c_build_client_hello(state, entropy, 192, out);
+    if n < 0 || tls13c_seal_client_hello(state, out, n) != 0 {
+        return 1;
+    }
+    tls13c_read_out(state, out, 8192);
+    let sn: i64 = tls13ct_plain_record(out, 0, out);
+    tls13c_feed(state, out, sn);
+    if tls13c_pump(state) >= 0 {
+        return 2;
+    }
+    0
+}
+
 // Read up to `n` bytes and check them against the stream starting at `g`.
 fn tls13ct_rx_take(state: i64, g: i64, n: i64) -> i64 {
     let out: i64 = __mind_alloc(n);
@@ -91,7 +109,100 @@ fn tls13ct_rx_take(state: i64, g: i64, n: i64) -> i64 {
     0
 }
 
+// The limits of a protected record (RFC 8446 5, 5.1, 5.2, 5.4), for both
+// readers. A record whose TLSInnerPlaintext is `size` bytes: `used` bytes of
+// content, the type byte `kind` behind them, then zeros. It is sealed under a
+// zero key with the cipher of `suite`, so that no writer refuses it first, and
+// opened by the reader of the client, or for `raw` by tls13_record_open.
+fn tls13ct_rx_inner(suite: i64, size: i64, used: i64, kind: i64, raw: i64) -> i64 {
+    let key: i64 = __mind_alloc(32);
+    let iv: i64 = __mind_alloc(12);
+    let nonce: i64 = __mind_alloc(12);
+    let inner: i64 = __mind_alloc(size + 1);
+    let rec: i64 = __mind_alloc(size + 21);
+    let out: i64 = __mind_alloc(size + 1);
+    tls13c_zero(key, 32);
+    tls13c_zero(iv, 12);
+    tls13c_zero(inner, size + 1);
+    let mut i: i64 = 0;
+    while i < used {
+        __mind_store_i8(inner + i, 7);
+        i = i + 1;
+    }
+    if used < size { __mind_store_i8(inner + used, kind); }
+    __mind_store_i8(rec, 23);
+    __mind_store_i8(rec + 1, 3);
+    __mind_store_i8(rec + 2, 3);
+    tls13c_put_be16(rec + 3, size + 16);
+    tls13_record_nonce(iv, 0, nonce);
+    if suite == 4865 {
+        aes128_gcm_encrypt(key, nonce, inner, size, rec, 5, rec + 5, rec + 5 + size);
+    } else {
+        chacha20_poly1305_encrypt(key, nonce, inner, size, rec, 5, rec + 5, rec + 5 + size);
+    }
+    if raw == 1 { return tls13_record_open(key, iv, 0, rec, size + 21, out); }
+    tls13ci_record_open(suite, key, iv, 0, rec, size + 21, out)
+}
+
+// 0, or the number of the first limit that the reader of `suite` misses.
+fn tls13ct_rx_limits(suite: i64) -> i64 {
+    let no: i64 = 0 - 1;
+    // Content of 2^14 bytes and one more; padding up to 2^14 + 1 and one more.
+    if tls13ct_rx_inner(suite, 16385, 16384, 23, 0) != (16384 << 8) + 23 { return 230; }
+    if tls13ct_rx_inner(suite, 16386, 16385, 23, 0) != no { return 231; }
+    if tls13ct_rx_inner(suite, 16385, 0, 23, 0) != 23 { return 232; }
+    if tls13ct_rx_inner(suite, 16386, 0, 23, 0) != no { return 233; }
+    // An encrypted_record of 2^14 + 256 bytes and one more.
+    if tls13ct_rx_inner(suite, 16624, 0, 23, 0) != no || tls13ct_rx_inner(suite, 16625, 0, 23, 0) != no { return 234; }
+    // Empty content: application data yes, alert and handshake no, also padded.
+    if tls13ct_rx_inner(suite, 1, 0, 23, 0) != 23 || tls13ct_rx_inner(suite, 1, 0, 22, 0) != no || tls13ct_rx_inner(suite, 1, 0, 21, 0) != no { return 235; }
+    if tls13ct_rx_inner(suite, 5, 0, 22, 0) != no || tls13ct_rx_inner(suite, 5, 0, 21, 0) != no { return 236; }
+    if tls13ct_rx_inner(suite, 2, 1, 22, 0) != 256 + 22 || tls13ct_rx_inner(suite, 2, 1, 21, 0) != 256 + 21 { return 237; }
+    // No type byte, and a type that is none of the three.
+    if tls13ct_rx_inner(suite, 1, 0, 0, 0) != no || tls13ct_rx_inner(suite, 8, 0, 0, 0) != no { return 238; }
+    if tls13ct_rx_inner(suite, 2, 1, 1, 0) != no || tls13ct_rx_inner(suite, 2, 1, 20, 0) != no || tls13ct_rx_inner(suite, 2, 1, 24, 0) != no || tls13ct_rx_inner(suite, 2, 1, 151, 0) != no { return 239; }
+    tls13ct_rx_sent(suite)
+}
+
+// 0 when the writer of the client refuses what no peer may receive.
+fn tls13ct_rx_sent(suite: i64) -> i64 {
+    let key: i64 = __mind_alloc(32);
+    let iv: i64 = __mind_alloc(12);
+    let data: i64 = __mind_alloc(8);
+    let rec: i64 = __mind_alloc(64);
+    tls13c_zero(key, 32);
+    tls13c_zero(iv, 12);
+    tls13c_zero(data, 8);
+    let bad: i64 = tls13c_err_inval();
+    if tls13ci_record_seal(suite, key, iv, 0, data, 3, 0, rec) != bad || tls13ci_record_seal(suite, key, iv, 0, data, 3, 20, rec) != bad { return 240; }
+    if tls13ci_record_seal(suite, key, iv, 0, data, 3, 24, rec) != bad || tls13ci_record_seal(suite, key, iv, 0, data, 3, 278, rec) != bad { return 241; }
+    if tls13ci_record_seal(suite, key, iv, 0, data, 0, 22, rec) != bad || tls13ci_record_seal(suite, key, iv, 0, data, 0, 21, rec) != bad { return 242; }
+    if tls13ci_record_seal(suite, key, iv, 0, data, 0, 23, rec) != 22 || tls13ci_record_seal(suite, key, iv, 0, data, 1, 21, rec) != 23 { return 243; }
+    if tls13ci_record_seal(suite, key, iv, 0, data, 1, 22, rec) != 23 || tls13ci_record_seal(suite, key, iv, 0, data, 3, 23, rec) != 25 { return 244; }
+    0
+}
+
 pub fn tls13ct_run_rx(f: i64, size: i64) -> i64 {
+    // AES-128-GCM and ChaCha20-Poly1305, then the reader without a bound.
+    let aes: i64 = tls13ct_rx_limits(4865);
+    if aes != 0 {
+        return aes;
+    }
+    let chacha: i64 = tls13ct_rx_limits(4867);
+    if chacha != 0 {
+        return chacha + 20;
+    }
+    if tls13ct_rx_inner(4865, 16624, 0, 23, 1) != 0 - 1 || tls13ct_rx_inner(4865, 16625, 0, 23, 1) != 0 - 1 || tls13ct_rx_inner(4865, 16386, 0, 23, 1) != 0 - 1 {
+        return 270;
+    }
+    if tls13ct_rx_inner(4865, 16385, 0, 23, 1) != 23 || tls13ct_rx_inner(4865, 1, 0, 22, 1) != 0 - 1 {
+        return 271;
+    }
+    // An empty plaintext handshake record ends the connection.
+    let early: i64 = __mind_alloc(tls13c_state_size());
+    if tls13ct_rx_empty_hs(early) != 0 {
+        return 272;
+    }
     let state: i64 = __mind_alloc(tls13c_state_size());
     let c: i64 = tls13ct_rx_connect(f, size, state);
     if c != 0 {
