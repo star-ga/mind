@@ -45,12 +45,10 @@ struct Scope {
     /// The type parameters of the functions that are open here.
     type_params: Vec<String>,
     in_function: bool,
-    /// Is this the scope of a function inside a function, outside of its closures?
-    inner_fn: bool,
+    inner_fn: bool, // of a function inside a function, outside of its closures
     /// Is a function inside this one? Only then are the `locals` collected.
     nests: bool,
-    /// The names that are bound here.
-    locals: BTreeSet<String>,
+    locals: BTreeSet<String>, // the names that are bound here
     /// The names of a function around, which a function inside does not see.
     hidden: BTreeSet<String>,
 }
@@ -76,21 +74,21 @@ type Inner = (Span, String, Vec<TypeAnn>);
 type OnConst = BTreeMap<(usize, usize), String>;
 
 struct Walk<'o> {
-    /// How many functions inside functions there are up to here.
-    count: usize,
-    /// The functions inside of the item that is walked, for the list of that item.
+    count: usize, // of the functions inside functions up to here
+    // The functions inside of the item that is walked, for the list of that item.
     lifted: Vec<Node>,
     seen: Vec<Inner>,
     /// The method calls on a constant of a function, by their places.
     on_const: OnConst,
-    /// The constants and the unit variants of the file.
-    of_file: BTreeSet<String>,
+    of_file: BTreeSet<String>, // the constants and the unit variants
     file_types: BTreeSet<String>,
     /// The places of the names that are written with a module.
     qualified: BTreeSet<(usize, usize)>,
     /// The places of the functions inside functions that nothing names. At the end of its block
     /// one of them is still here when it has a name that it does not see.
     unused: BTreeSet<(usize, usize)>,
+    /// The types of a function that a function inside of it reads, by their places.
+    outer_types: OnConst,
     out: &'o mut Vec<Refusal>,
 }
 
@@ -373,12 +371,13 @@ impl Walk<'_> {
 
 /// Write each read `const` of a function as a `let`, give the inner functions names of their
 /// own, and collect what is refused. `qualified` are the names written with a module. The inner
-/// functions come back with the places where they are seen, and the method calls on a constant.
+/// functions come back with the places where they are seen, then the method calls on a constant
+/// and the types of a function that one inside of it reads.
 pub(super) fn apply(
     items: &mut Vec<Node>,
     qualified: &[(Span, String)],
     out: &mut Vec<Refusal>,
-) -> (Vec<Inner>, OnConst) {
+) -> (Vec<Inner>, OnConst, OnConst) {
     let (mut values, mut types) = (Vec::new(), Vec::new());
     file_values(items, &mut values);
     block_names::file_types(items, &mut types);
@@ -393,8 +392,9 @@ pub(super) fn apply(
         file_types: types.into_iter().collect(),
         qualified: qualified.collect(),
         unused: BTreeSet::new(),
+        outer_types: OnConst::new(),
         out,
     };
     walk.items(items);
-    (walk.seen, walk.on_const)
+    (walk.seen, walk.on_const, walk.outer_types)
 }

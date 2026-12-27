@@ -1,5 +1,6 @@
 # A `type` of a block of a function holds from its place to the end of the block, and hides one
-# of the file. A function inside a function does not see it.
+# of the file. A function inside a function reads the one of the file; where the file has none, it
+# reads the one of the function around, with a warning.
 # One section is one program, read by tests/program_rows_run.rs. `prints`: the numbers that the
 # program writes. `refused`: the code, and a part of the message that `mindc check` gives.
 
@@ -29,11 +30,27 @@ fn main() -> i64 { let a: i64 = 300; type B = A; if a > 0 { type A = u8; print((
 type T = u16;
 fn main() -> i64 { type T = u8; fn g(a: i64) -> i64 { return (a as T) as i64; } print(g(300)); let a: i64 = 300; print((a as T) as i64); return 0; }
 
-=== alias_inner_none | refused E2001 | is a `type` of the function around
+=== alias_inner_none | prints 44
 fn main() -> i64 { type T = u8; fn g(a: i64) -> i64 { return (a as T) as i64; } print(g(300)); return 0; }
 
-=== alias_inner_param | refused E2001 | is a `type` of the function around
+=== alias_inner_param | prints 44
 fn main() -> i64 { type T = u8; fn g(a: T) -> i64 { return a as i64; } print(g(44)); return 0; }
+
+=== alias_inner_word | prints 42
+fn main() -> i64 { type W = i64; fn h(x: W) -> i64 { let y: W = x; y + 1 } print(h(41)); return 0; }
+
+=== alias_inner_float | prints 1000
+fn main() -> i64 { type W = f64; fn h(x: W) -> W { return x * 2.5; } print((h(4.0) * 100.0) as i64); return 0; }
+
+=== alias_inner_each | prints 10 3
+fn g() -> i64 { type W = f64; fn h(x: W) -> W { return x * 2.5; } return h(4.0) as i64; }
+fn main() -> i64 { type W = i64; fn k(x: W) -> W { return x / 2; } print(g()); print(k(7)); return 0; }
+
+=== alias_inner_deep | prints 44
+fn main() -> i64 { type T = u8; fn g(a: i64) -> i64 { fn h(b: i64) -> i64 { return (b as T) as i64; } return h(a); } print(g(300)); return 0; }
+
+=== alias_inner_both | refused E2001 | a function inside has a type of that name too
+fn main() -> i64 { type T = u8; fn g(a: T) -> i64 { struct T { x: i64 } let t: T = T { x: 1 }; return t.x; } print(g(44)); return 0; }
 
 === alias_inner_own | prints 7 0
 fn main() -> i64 { type T = u8; fn g<T>(a: T) -> T { return a; } print(g(7)); let c: T = 1; print(c as i64 - 1 + 0); return 0; }

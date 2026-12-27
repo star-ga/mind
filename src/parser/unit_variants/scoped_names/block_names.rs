@@ -159,10 +159,13 @@ impl Walk<'_> {
             } else if rest.iter().any(inside) {
                 "is a `type` of this block and another type inside of it: give one another name"
             } else if !self.file_types.contains(name.as_str())
-                && self.lifted[from..].iter().any(|node| writes(node, name))
+                && self.lifted[from..].iter().any(|node| {
+                    writes(node, name)
+                        && matches!(node, Node::FnDef(f, _) if f.body.iter().any(inside))
+                })
             {
-                "is a `type` of the function around, and a function inside a function does not \
-                 see it: declare it in the function or in the file"
+                "is a `type` of the function around, and a function inside has a type of that \
+                 name too: give one another name"
             } else {
                 let read = |ty: &TypeAnn| {
                     each_name(ty.clone(), &|written| {
@@ -171,6 +174,17 @@ impl Walk<'_> {
                 };
                 rest.iter_mut()
                     .for_each(|node| walk(node, &mut |node| own_types(node, &read)));
+                // A function inside of the block reads the file; without a type there, this one.
+                if !self.file_types.contains(name.as_str()) {
+                    for node in &mut self.lifted[from..] {
+                        if writes(node, name) {
+                            self.outer_types
+                                .insert((span.start(), span.end()), name.clone());
+                            each_type(node, &read);
+                            walk(node, &mut |node| own_types(node, &read));
+                        }
+                    }
+                }
                 continue;
             };
             let message = format!("`{name}` {fault}");

@@ -39,6 +39,8 @@ pub(crate) use super::return_checks::unit_values::units;
 mod local_enum_refusal;
 mod loop_exit;
 mod number_warnings;
+#[cfg(feature = "std-surface")]
+mod outer_types;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -586,6 +588,8 @@ pub(crate) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
     found.extend(number_warnings::all(module, src));
     found.extend(statement_words::refusals(module, src));
     found.extend(loop_exit::refusals(module));
+    #[cfg(feature = "std-surface")]
+    found.extend(outer_types::warnings(module));
     #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
     found.extend(two_records::refusals(module));
     // Deterministic order whatever the walk order: source position, then code.

@@ -230,8 +230,9 @@ A constant does not change. `E2009` refuses a store in it, in a part of it and b
 a `let mut` with another name and change that one.
 
 A function inside a function sees the functions, the types and the constants of the file and the
-functions of its block, and no variable, constant or `type` of the function around (`E2001`): give
-it an argument. A `type` of a block holds from its line to the end of the block.
+functions of its block, and no variable or constant of the function around (`E2001`): give it an
+argument. It reads a `type` of the function around with a warning now, and release 0.11 refuses
+that: declare the `type` in the function inside or in the file. A `type` of a block holds from its line to the end of the block.
 
 `E2035` rejects duplicate struct declarations in one source module. Inline `module { ... }` blocks
 are transparent declaration lists and share that namespace. Separate project files may declare

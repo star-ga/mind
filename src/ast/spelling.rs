@@ -103,6 +103,8 @@ pub struct SourceSpelling {
     /// The place of each method call on a `const` of a function, or on a part of it, and the name
     /// of that constant: the parser writes the constant as a `let`.
     pub on_const: std::collections::BTreeMap<(usize, usize), String>,
+    /// The place and the name of each `type` of a function that a function inside of it reads.
+    pub outer_types: std::collections::BTreeMap<(usize, usize), String>,
 }
 
 /// Does `;` end the list whose last statement is `last` and whose `}` is in `form`? `braces` is
