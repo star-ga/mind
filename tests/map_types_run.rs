@@ -245,3 +245,43 @@ fn a_record_of_another_name_is_another_type() {
          let b: B = m.get_or(1, B { y: 7, z: 8 });\n return of_b(m) * b.y;",
     )]);
 }
+
+#[test]
+fn a_record_or_a_list_is_no_key() {
+    refused(
+        &[
+            (
+                "number_by_name",
+                "let m: map<String, i64> = {};\n return map_get(m, 5000);",
+            ),
+            (
+                "record_key",
+                "let mut m: map<A, i64> = {};\n m.insert(A { x: 1 }, 5);\n return m.len();",
+            ),
+            (
+                "record_in_a_set",
+                "let mut s: set<A> = {};\n s.add(A { x: 1 });\n return s.len();",
+            ),
+            (
+                "list_key",
+                "let k: array<i64> = [1];\n let mut m: map<array<i64>, i64> = {};\n m.insert(k, 5);\n return m.len();",
+            ),
+            (
+                "key_in_a_literal",
+                "let k: A = A { x: 1 };\n let m: map<A, i64> = {k: 5};\n return m.len();",
+            ),
+        ],
+        "key",
+    );
+    holds(&[
+        (
+            "variant_key",
+            "let mut m: map<Color, i64> = {};\n m.insert(Color.Blue, 1);\n m.insert(Color.Blue, 1);\n \
+             return m.len() * m.get(Color.Blue);",
+        ),
+        (
+            "bool_key",
+            "let mut m: map<bool, i64> = {};\n m.insert(true, 1);\n return m.get(true);",
+        ),
+    ]);
+}

@@ -17,7 +17,7 @@
 
 mod common;
 use common::legs::{self, Native};
-use common::project_parity::assert_build;
+use common::project_parity::assert_refused;
 
 const TARGET: &str = "text_key_surface_run";
 
@@ -260,7 +260,6 @@ fn other_keys_and_own_functions_stay_as_they_are() {
     check("numbers", NUMBER_KEYS, 192);
     check("null_key", NULL_KEY, 2);
     check("own_name", OWN_FUNCTION_OF_THE_RUNTIME_NAME, 106);
-    check("own_string", OWN_STRING_RECORD_IN_A_LITERAL, 2);
     check("own_string_print", OWN_STRING_BEFORE_A_PRINT, 7);
 }
 
@@ -268,12 +267,24 @@ fn other_keys_and_own_functions_stay_as_they_are() {
 #[test]
 fn an_own_struct_string_takes_no_mark_from_a_text() {
     check("text_beside_own", TEXT_KEYS_BESIDE_AN_OWN_STRING, 169);
-    check("own_values", OWN_STRING_VALUES_FROM_A_FUNCTION, 21);
 }
 
-// Catches an imported record `String` that is read as a text: its two keys would be one.
+// Two equal records are two addresses, so a record `String` of the program is no key.
 #[test]
-fn an_imported_struct_string_is_a_record() {
+fn an_own_or_imported_struct_string_is_no_key() {
+    let needles = ["E2001", "has no keys of type"];
     let modules = [("shapes", SHAPES)];
-    assert_build("text_key_imported_string", IMPORTED_STRING, &modules, 22);
+    assert_refused(
+        "text_key_imported_string",
+        IMPORTED_STRING,
+        &modules,
+        &needles,
+    );
+    for (stem, src) in [
+        ("own_string", OWN_STRING_RECORD_IN_A_LITERAL),
+        ("own_values", OWN_STRING_VALUES_FROM_A_FUNCTION),
+    ] {
+        let main = src.replace("fn main()", "fn score()");
+        assert_refused(&format!("text_key_{stem}"), &main, &[], &needles);
+    }
 }

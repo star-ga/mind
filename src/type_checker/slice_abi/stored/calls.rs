@@ -199,6 +199,9 @@ impl Stores<'_> {
             if !hidden {
                 self.warn_stored(callee, span, (types.first(), at), (arg, &found));
                 self.warn_text(callee, span, (types.first(), at), (arg, &found));
+                if at == 1 {
+                    self.named_key((callee, span), types.first(), (arg, &found));
+                }
             }
             if known || matches!(callee, "Some" | "Ok" | "Err") {
                 let param = param.as_ref().and_then(|ty| match ty {
@@ -293,6 +296,10 @@ impl Stores<'_> {
             Node::MapLit { entries, .. } => &entries[..],
             _ => &[],
         };
+        let filled = matches!(node, Node::SetLit { .. }) || !entries.is_empty();
+        if let (Ty::Is(ty), true) = (&want, filled) {
+            self.no_key(ty, node.span());
+        }
         for (key, value) in entries {
             for (at, part, place) in [(0, key, "a map key"), (1, value, "a map value")] {
                 // An `i64` of a map takes what `insert` takes.

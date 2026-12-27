@@ -11,7 +11,7 @@
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use super::super::call_signature;
-use super::types::{Ty, integer, is_float};
+use super::types::{Ty, integer, is_float, is_handle};
 use super::{Stores, Want};
 use crate::ast::{Node, Span, TypeAnn};
 use crate::diagnostics::only_warns;
@@ -120,13 +120,7 @@ impl Stores<'_> {
             let text = format!("`{method}` of a {kind} takes {takes} argument(s), not {given}");
             self.report(text, span, TYPE_ERR_CODE);
         }
-        if is_float(&parts[0]) && !args.is_empty() {
-            let text = format!(
-                "a {kind} has no keys of type `{}`: two floats that print alike can differ, and \
-                 `NaN` equals no key; use a whole number or a text as the key",
-                render_type(&parts[0])
-            );
-            self.report(text, span, TYPE_ERR_CODE);
+        if !args.is_empty() && self.no_key(ty, span) {
             return Some(Ty::Unknown);
         }
         for (at, arg) in args.iter().enumerate() {
@@ -171,6 +165,56 @@ impl Stores<'_> {
             Gives::Values => Ty::Is(list(value)),
             Gives::Number => Ty::Is(TypeAnn::ScalarI64),
         })
+    }
+
+    /// Report a map or a set of the type `of` whose keys are no numbers, no variants without a
+    /// value and no texts: two equal records are two addresses, so a key would not be found.
+    pub(super) fn no_key(&mut self, of: &TypeAnn, at: Span) -> bool {
+        let Some((kind, parts)) = keyed(of) else {
+            return false;
+        };
+        let key = &parts[0];
+        let why = if is_float(key) {
+            "two floats that print alike can differ, and `NaN` equals no key"
+        } else if self.class(key) != Some(Class::Text) && is_handle(key, false, self.fields) {
+            "two equal values are two addresses, so an equal key is not found"
+        } else {
+            return false;
+        };
+        let text = format!(
+            "a {kind} has no keys of type `{}`: {why}; use a whole number or a text as the key",
+            render_type(key)
+        );
+        self.report(text, at, TYPE_ERR_CODE);
+        true
+    }
+
+    /// Check the key `arg` that the function `callee` of std gets for the collection `of`: the
+    /// functions `map_..` find a key of a map with text keys by its bytes, as the methods do.
+    pub(super) fn named_key(
+        &mut self,
+        (callee, span): (&str, Span),
+        of: Option<&Ty>,
+        (arg, found): (&Node, &Ty),
+    ) {
+        let Some(Ty::Is(of)) = of else {
+            return;
+        };
+        let Some((_, parts)) = keyed(of) else {
+            return;
+        };
+        let names = ["map_get", "map_insert", "map_contains_key"];
+        let named = names
+            .iter()
+            .any(|n| super::calls::std_fn("std.map", n, callee, span));
+        let text = self.class(&parts[0]) == Some(Class::Text);
+        if named && !self.no_key(of, span) && text && self.other_class(&parts[0], found) {
+            let text = format!(
+                "`{callee}` of a `{}` takes a text as the key",
+                render_type(of)
+            );
+            self.report(text, arg.span(), TYPE_ERR_CODE);
+        }
     }
 
     /// Check one argument against the type `place` of its part.
