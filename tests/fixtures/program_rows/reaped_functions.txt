@@ -1,0 +1,83 @@
+# `#[reap_threshold]` takes away only a function that nothing calls.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: what the program
+# writes, its lines joined by one blank. `ends`: the exit status, and what it writes before.
+
+=== main_alone | prints 42
+#[reap_threshold(0.5)]
+fn main() -> i64 { print(42); return 0; }
+
+=== main_with_a_loop | prints 6 7
+#[reap_threshold(0.5)]
+fn main() -> i64 { let mut t: i64 = 0; for i in 0..4 { t += i; } print(t); print(7); return 0; }
+
+=== called_in_while | prints 21
+#[reap_threshold(0.5)]
+fn seven() -> i64 { return 7; }
+#[reap_threshold(0.5)]
+fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0; while i < 3 { s = s + seven(); i += 1; } print(s); return 0; }
+
+=== called_in_the_head_of_while | prints 3
+#[reap_threshold(0.5)]
+fn three() -> i64 { return 3; }
+#[reap_threshold(0.5)]
+fn main() -> i64 { let mut i: i64 = 0; while i < three() { i += 1; } print(i); return 0; }
+
+=== called_in_if | prints 7
+#[reap_threshold(0.5)]
+fn seven() -> i64 { return 7; }
+#[reap_threshold(0.5)]
+fn main() -> i64 { let k: i64 = __mind_load_i64(__mind_alloc(8)); if k == k { print(seven()); } return 0; }
+
+=== called_in_else | prints 7
+#[reap_threshold(0.5)]
+fn seven() -> i64 { return 7; }
+#[reap_threshold(0.5)]
+fn f(k: i64) -> i64 { if k == 1 { return 1; } else { return seven(); } }
+#[reap_threshold(0.5)]
+fn main() -> i64 { print(f(2)); return 0; }
+
+=== called_in_match | prints 7
+#[reap_threshold(0.5)]
+fn seven() -> i64 { return 7; }
+#[reap_threshold(0.5)]
+fn f(k: i64) -> i64 { return match k { 1 => 1, _ => seven() }; }
+#[reap_threshold(0.5)]
+fn main() -> i64 { print(f(2)); return 0; }
+
+=== called_in_region | prints 7
+#[reap_threshold(0.5)]
+fn seven() -> i64 { return 7; }
+#[reap_threshold(0.5)]
+fn main() -> i64 { let mut x: i64 = 0; region { x = seven(); } print(x); return 0; }
+
+=== called_two_loops_deep | prints 28
+#[reap_threshold(0.5)]
+fn seven() -> i64 { return 7; }
+#[reap_threshold(0.5)]
+fn main() -> i64 { let mut s: i64 = 0; for i in 0..2 { for j in 0..2 { s = s + seven(); } } print(s); return 0; }
+
+=== called_directly | prints 7
+#[reap_threshold(0.5)]
+fn seven() -> i64 { return 7; }
+#[reap_threshold(0.5)]
+fn main() -> i64 { print(seven()); return 0; }
+
+=== called_in_a_closure | prints 8
+#[reap_threshold(0.5)]
+fn seven() -> i64 { return 7; }
+#[reap_threshold(0.5)]
+fn main() -> i64 { let k: i64 = 1; let f = |k; x: i64| -> i64 { seven() + x * k }; print(f(1)); return 0; }
+
+=== called_from_another_file | prints 7
+use other;
+#[reap_threshold(0.5)]
+fn main() -> i64 { print(other.seven()); return 0; }
+--- other
+#[reap_threshold(0.5)]
+pub fn seven() -> i64 { return 7; }
+
+=== nobody_calls_one | prints 1
+#[reap_threshold(0.5)]
+fn seven() -> i64 { return 7; }
+#[reap_threshold(0.5)]
+fn main() -> i64 { print(1); return 0; }

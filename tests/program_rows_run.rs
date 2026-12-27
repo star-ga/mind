@@ -49,4 +49,5 @@ tables!(
     record_order,
     run_order,
     number_steps,
+    reaped_functions,
 );

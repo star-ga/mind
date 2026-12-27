@@ -20,8 +20,8 @@ pub(super) fn module_has_reap_threshold(module: &IRModule) -> bool {
 /// Dead-expert DCE pass (REAP-style).
 ///
 /// For each `FnDef` with `reap_threshold = Some(t)`:
-///  1. Collect all `Instr::Call` sites that reference the function anywhere in the module
-///     (top-level and nested inside other `FnDef` bodies).
+///  1. Collect all `Instr::Call` sites that reference the function anywhere in the module, at
+///     any depth. A module without `main` is one file of a program and stays as it is.
 ///  2. If the function has zero `Instr::Call` references AND there are no other `FnDef` nodes in
 ///     the module that could act as implicit callers (e.g. through paths the lowerer has not yet
 ///     emitted `Instr::Call` for), the expert is considered dead and its body is replaced with a
@@ -42,23 +42,21 @@ pub(super) fn module_has_reap_threshold(module: &IRModule) -> bool {
 /// The pass is idempotent and feature-gated (only runs when `module_has_reap_threshold` returns
 /// true).
 pub(super) fn prune_dead_experts(module: &mut IRModule) {
-    // Collect names of all functions that are explicitly called via Instr::Call
-    // — both at top-level and inside any FnDef body.
-    let mut all_called: BTreeSet<String> = BTreeSet::new();
-    for instr in &module.instrs {
-        match instr {
-            Instr::Call { name, .. } => {
-                all_called.insert(name.clone());
-            }
-            Instr::FnDef { body, .. } => {
-                for bi in body {
-                    if let Instr::Call { name, .. } = bi {
-                        all_called.insert(name.clone());
-                    }
-                }
-            }
-            _ => {}
+    // Without the entry this is one file of a program: another file can call each function.
+    let entry = |instr: &Instr| matches!(instr, Instr::FnDef { name, .. } if name == "main");
+    if !module.instrs.iter().any(entry) {
+        return;
+    }
+    // The names of all functions that something calls, also in a loop or in a branch. The entry
+    // and a function that the module exports have a caller outside of it.
+    let mut all_called: BTreeSet<String> = module.exports.iter().cloned().collect();
+    all_called.insert("main".to_string());
+    let mut pending: Vec<&Instr> = module.instrs.iter().collect();
+    while let Some(instr) = pending.pop() {
+        if let Instr::Call { name, .. } = instr {
+            all_called.insert(name.clone());
         }
+        pending.extend(instr_bodies(instr).into_iter().flatten());
     }
 
     // Conservative guard: if there are any FnDef nodes WITHOUT reap_threshold
