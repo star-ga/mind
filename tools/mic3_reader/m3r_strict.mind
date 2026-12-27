@@ -1,26 +1,18 @@
 // tools/mic3_reader/m3r_strict.mind — rules on the values of a record, at the
 // top level and inside every nested stream.
 //
-// The host checks them on top-level records only. A nested record is checked
-// after every rule of the host, so an artifact that the host refuses keeps the
-// reason of the host.
+// The host is src/ir/verify_operands.rs. A nested record is checked after every
+// rule on the structure, in both, so both name the same fault of an artifact.
 
 import m3r_mem;
 import m3r_shape;
 import m3r_scope;
 
-// Axes are not negative and strides are not zero. `extra` selects the text.
+// The axis of a gather is not negative and strides are not zero. An axis of a sum
+// or a mean can be negative: it counts from the last axis, as in the language.
+// `extra` selects the text.
 pub fn m3r_operand_rules(v: i64, node: i64, idx: i64) -> i64 {
     let op: i64 = m3r_op(node);
-    if op == 5 || op == 6 {
-        let mut i: i64 = 0;
-        while i < m3r_fb(node, 2) {
-            if m3r_g(m3r_fa(node, 2), i) < 0 {
-                return m3r_bad(v, 113, 0, idx, 0);
-            }
-            i = i + 1;
-        }
-    }
     if op == 18 {
         if m3r_fa(node, 3) < 0 {
             return m3r_bad(v, 113, 0, idx, 1);

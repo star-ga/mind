@@ -116,10 +116,10 @@ fn conv2d_grad_filter_stride_zero_rejected() {
     );
 }
 
-// --- Reduction axis validation ---
+// --- Reduction axes: a negative one counts from the last axis, as in the language ---
 
 #[test]
-fn sum_negative_axis_rejected() {
+fn sum_axis_that_counts_from_the_end_passes() {
     let mut m = IRModule::new();
     let src = scalar_const(&mut m, 42);
     let dst = m.fresh();
@@ -130,14 +130,11 @@ fn sum_negative_axis_rejected() {
         keepdims: false,
     });
     m.instrs.push(Instr::Output(dst));
-    let err = verify_module(&m).unwrap_err();
-    assert!(
-        matches!(err, IrVerifyError::InvalidOperand { message, .. } if message.contains("non-negative"))
-    );
+    assert!(verify_module(&m).is_ok());
 }
 
 #[test]
-fn mean_negative_axis_rejected() {
+fn mean_axis_that_counts_from_the_end_passes() {
     let mut m = IRModule::new();
     let src = scalar_const(&mut m, 42);
     let dst = m.fresh();
@@ -148,10 +145,7 @@ fn mean_negative_axis_rejected() {
         keepdims: false,
     });
     m.instrs.push(Instr::Output(dst));
-    let err = verify_module(&m).unwrap_err();
-    assert!(
-        matches!(err, IrVerifyError::InvalidOperand { message, .. } if message.contains("non-negative"))
-    );
+    assert!(verify_module(&m).is_ok());
 }
 
 #[test]
@@ -305,7 +299,7 @@ fn conv2d_undefined_input_rejected() {
     ));
 }
 
-// --- A module with no Output ---
+// --- The same rules inside a function, and for a module with no Output ---
 
 /// `mindc verify` over the artifact with these bytes: exit status and all text.
 #[cfg(feature = "std-surface")]
@@ -360,4 +354,77 @@ fn a_module_with_no_output_keeps_every_other_rule() {
         "4d49433302010166140003150000000002010002050100020001000100021300000000",
     );
     assert_eq!(code, Some(0), "{text}");
+}
+
+#[cfg(feature = "std-surface")]
+#[test]
+fn stride_and_gather_axis_rules_hold_inside_a_function() {
+    let rows = [
+        (
+            "gather_axis",
+            "4d4943330201016614000315000000000201000212010000010100021300000000",
+            "instruction 1: axis must be non-negative",
+        ),
+        (
+            "conv_height",
+            "4d494333020101661400031500000000020100020d0100000001000100021300000000",
+            "instruction 1: conv2d strides must be positive",
+        ),
+        (
+            "conv_width",
+            "4d494333020101661400031500000000020100020d0100000100000100021300000000",
+            "instruction 1: conv2d strides must be positive",
+        ),
+        (
+            "conv_grad_input",
+            "4d494333020101661400031500000000020100020e010000010101010001000100021300000000",
+            "instruction 1: conv2d_grad_input strides must be positive",
+        ),
+        (
+            "conv_grad_filter",
+            "4d494333020101661400031500000000020100020f010000010101010100000100021300000000",
+            "instruction 1: conv2d_grad_filter strides must be positive",
+        ),
+    ];
+    for (name, hex, reason) in rows {
+        let (code, text) = verify_bytes(name, hex);
+        assert_eq!(code, Some(1), "{name}: {text}");
+        assert!(text.contains(reason), "{name}: {text}");
+    }
+}
+
+/// A program that names an axis from the end builds and verifies, at the top level and
+/// in a function.
+#[cfg(feature = "std-surface")]
+#[test]
+fn a_program_that_names_an_axis_from_the_end_verifies() {
+    let programs = [
+        (
+            "function",
+            "fn f(x: tensor<f32[2,3]>) -> tensor<f32[2]> {\n    return tensor.sum(x, axes=[-1]);\n}\n",
+        ),
+        (
+            "top",
+            "let x: tensor<f32[2,3]> = 0;\ntensor.sum(x, axes=[-1])\n",
+        ),
+        (
+            "mean",
+            "let x: tensor<f32[2,3]> = 0;\ntensor.mean(x, axes=[-2])\n",
+        ),
+    ];
+    for (name, source) in programs {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (src, art) = (dir.path().join("p.mind"), dir.path().join("p.mic3"));
+        std::fs::write(&src, source).expect("write source");
+        let mindc = || std::process::Command::new(env!("CARGO_BIN_EXE_mindc"));
+        let built = mindc()
+            .arg(&src)
+            .arg("--emit-mic3")
+            .arg(&art)
+            .output()
+            .expect("spawn mindc");
+        assert!(built.status.success(), "{name}: {built:?}");
+        let checked = mindc().arg("verify").arg(&art).output().expect("verify");
+        assert!(checked.status.success(), "{name}: {checked:?}");
+    }
 }

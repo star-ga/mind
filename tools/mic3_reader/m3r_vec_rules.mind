@@ -29,8 +29,8 @@ pub fn m3r_vectors_rules(t: i64) -> i64 {
     m3r_vector(t, "verify_rules.no_output", "4d4943330200140001010002000000", "valid", "");
     m3r_vector(t, "verify_rules.sparse_ids", "4d4943330200b9940100040184070201b89401020185070213b89401000000", "valid", "");
     m3r_vector(t, "verify_rules.sparse_twice", "4d4943330200b9940100040184070201b89401020184070213b89401000000", "verify", "single-assignment violated: value %900 is defined more than once");
-    m3r_vector(t, "verify_rules.axes5", "4d4943330200140003010002050100020001001301000000", "verify", "invalid operand in instruction 1: axes must be non-negative");
-    m3r_vector(t, "verify_rules.axes6", "4d4943330200140003010002060100020001001301000000", "verify", "invalid operand in instruction 1: axes must be non-negative");
+    m3r_vector(t, "verify_rules.axes5", "4d4943330200140003010002050100020001001301000000", "valid", "");
+    m3r_vector(t, "verify_rules.axes6", "4d4943330200140003010002060100020001001301000000", "valid", "");
     m3r_vector(t, "verify_rules.gather_axis", "4d494333020014000301000212010000051301000000", "verify", "invalid operand in instruction 1: axis must be non-negative");
     m3r_vector(t, "verify_rules.conv01", "4d49433302001400030100020d0100000001001301000000", "verify", "invalid operand in instruction 1: conv2d strides must be positive");
     m3r_vector(t, "verify_rules.conv14_01", "4d49433302001400030100020e010000010101010001001301000000", "verify", "invalid operand in instruction 1: conv2d_grad_input strides must be positive");
