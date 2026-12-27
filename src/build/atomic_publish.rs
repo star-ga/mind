@@ -143,7 +143,7 @@ fn kept_mode(bits: u32, same_owner: bool, same_group: bool) -> u32 {
     match (same_owner, same_group) {
         (true, true) => bits,
         (false, true) => bits & (owner * 0o111),
-        (_, false) => (owner << 6) | (bits & (bits >> 3) & owner) * 0o11,
+        (_, false) => (owner << 6) | ((bits & (bits >> 3) & owner) * 0o11),
     }
 }
 

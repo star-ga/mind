@@ -9,6 +9,7 @@
 
 #[cfg(feature = "std-surface")]
 use crate::build::native_bridge::tool::{FMT, NoAnswer};
+#[cfg(feature = "std-surface")]
 use crate::fmt::replace::read_source;
 use crate::lint::mind_twin::compare_mode;
 use crate::project::MindcraftFormatConfig;
