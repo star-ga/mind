@@ -1,0 +1,147 @@
+// The maps of the test of failed allocations. For each kind of map: `start_` makes
+// one with `n` pairs, `act_` makes the call that allocates, and `whole_` is 1 when
+// the map has the pairs 0..n, in order, and no other one.
+import std.map;
+import std.string;
+
+// ---- keys that are words ----
+
+pub fn start_words(n: i64) -> map<i64, i64> {
+    let mut m: map<i64, i64> = map_new();
+    for i in 0..n {
+        m.insert(i * 7, i)
+    }
+    return m;
+}
+
+pub fn act_words(m: map<i64, i64>, n: i64) -> i64 {
+    m.insert(n * 7, n);
+    return 1;
+}
+
+pub fn whole_words(m: map<i64, i64>, n: i64) -> i64 {
+    if m.len() != n || m.contains_key(n * 7) == 1 {
+        return 0;
+    }
+    for i in 0..n {
+        if map_key_at(m, i) != i * 7 || m.get(i * 7) != i {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// ---- keys that are texts ----
+
+fn text(i: i64) -> String {
+    return string_push_i64(string_push_str(string_new(), "a key "), i);
+}
+
+pub fn start_texts(n: i64) -> map<String, i64> {
+    let mut m: map<String, i64> = map_new();
+    for i in 0..n {
+        m.insert(text(i), i)
+    }
+    return m;
+}
+
+// The text is made before the first allocation is counted.
+pub fn key_of(n: i64) -> String {
+    return text(n);
+}
+
+pub fn act_texts(m: map<String, i64>, n: i64, k: String) -> i64 {
+    m.insert(k, n);
+    return 1;
+}
+
+pub fn whole_texts(m: map<String, i64>, n: i64) -> i64 {
+    if m.len() != n || m.contains_key(text(n)) == 1 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    for k in m {
+        if string_eq(k, text(i)) == 0 || m.get(text(i)) != i {
+            return 0;
+        }
+        i += 1;
+    }
+    return 1;
+}
+
+// ---- a record that the program fills itself: the first growth copies each key ----
+
+pub fn start_filled(n: i64) -> Map {
+    let keys: i64 = __mind_vec_zeroed(n);
+    let vals: i64 = __mind_vec_zeroed(n);
+    for i in 0..n {
+        let k: String = text(i);
+        __mind_store_i64(keys + i * 8, k as i64);
+        __mind_store_i64(vals + i * 8, i)
+    }
+    return Map { keys_addr: keys, vals_addr: vals, len: n, cap: n };
+}
+
+// ---- lists, and a key that the program changed after the map gave it out ----
+
+pub fn change_first(m: map<String, i64>) -> i64 {
+    for k in m {
+        let mut own: String = k;
+        own = string_push_byte(own, 33);
+        return string_len(own);
+    }
+    return 0;
+}
+
+pub fn act_keys(m: map<String, i64>, n: i64) -> i64 {
+    let ks: array<String> = m.keys();
+    if ks.len() == n && string_eq(ks[0], "a key 0") == 1 {
+        return 1;
+    }
+    return 0;
+}
+
+pub fn act_values(m: map<String, i64>, n: i64) -> i64 {
+    let vs: array<i64> = m.values();
+    if vs.len() == n && vs[n - 1] == n - 1 {
+        return 1;
+    }
+    return 0;
+}
+
+pub fn act_new() -> i64 {
+    let m: map<i64, i64> = map_new();
+    return 1 - m.len();
+}
+
+pub fn start_set(n: i64) -> set<String> {
+    let mut s: set<String> = {};
+    for i in 0..n {
+        s.add(text(i))
+    }
+    return s;
+}
+
+pub fn act_union(a: set<String>, b: set<String>, n: i64) -> i64 {
+    let u: set<String> = a.union(b);
+    if u.len() == n {
+        return 1;
+    }
+    return 0;
+}
+
+pub fn whole_set(s: set<String>, n: i64) -> i64 {
+    if s.len() != n || s.contains(text(n)) == 1 {
+        return 0;
+    }
+    for i in 0..n {
+        if s.contains(text(i)) == 0 {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+fn main() -> i64 {
+    return 0;
+}

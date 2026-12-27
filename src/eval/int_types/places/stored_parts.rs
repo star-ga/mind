@@ -122,6 +122,7 @@ impl Typer<'_> {
             return;
         };
         let list = matches!(kind, "array" | "Vec");
+        self.refuse_float_words(kind, of, found, args);
         let name = callee.rsplit(['.', ':']).next().unwrap_or(callee);
         match (found.owner.as_deref(), name, args, of) {
             (Some("std.vec"), "vec_push", [_, value], [of]) if list => self.part(value, of),

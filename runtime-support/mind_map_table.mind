@@ -1,0 +1,282 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+// mind_map_table.mind — the table of a map: its block, its index, and how a pair
+// is found, written and taken out. A part of mind_map.mind.
+
+// map_index_words — the words of the index of a table of `cap` places.
+fn map_index_words(cap: i64) -> i64 {
+    if cap < 16 {
+        return 0;
+    }
+    return cap * 2;
+}
+
+// map_head — the address of the head of a table that this file made, else 0.
+// The place of the values decides it first, so no foreign word is read.
+fn map_head(m: Map) -> i64 {
+    if m.cap < 4 {
+        return 0;
+    }
+    let head: i64 = m.keys_addr + m.cap * 8;
+    if m.vals_addr != head + 32 + map_index_words(m.cap) * 8 {
+        return 0;
+    }
+    if __mind_load_i64(head) != 5567398146092485953 {
+        return 0;
+    }
+    if __mind_load_i64(head + 8) != m.keys_addr {
+        return 0;
+    }
+    return head;
+}
+
+// map_kept — the head when the table holds keys of the kind `kind` (1 a word,
+// 2 a text) and knows each of its pairs, else 0.
+fn map_kept(m: Map, kind: i64) -> i64 {
+    let head: i64 = map_head(m);
+    if head == 0 {
+        return 0;
+    }
+    if __mind_load_i64(head + 16) != kind {
+        return 0;
+    }
+    if __mind_load_i64(head + 24) != m.len {
+        return 0;
+    }
+    return head;
+}
+
+// map_slot — the place in the index at `index` (`words` long) of the key `key`
+// with the tag `tag`, else that of the free word where its walk ends.
+fn map_slot(keys: i64, index: i64, words: i64, key: i64, tag: i64, kind: i64) -> i64 {
+    let mut at: i64 = tag & (words - 1);
+    let mut word: i64 = __mind_load_i64(index + at * 8);
+    while word != 0 {
+        if ((word >> 32) & 4294967295) == tag {
+            let own: i64 = __mind_load_i64(keys + (word & 4294967295) * 8 - 8);
+            if kind == 1 {
+                if own == key {
+                    return at;
+                }
+            } else {
+                if map_own_eq(own, key) == 1 {
+                    return at;
+                }
+            }
+        }
+        at = (at + 1) & (words - 1);
+        word = __mind_load_i64(index + at * 8);
+    }
+    return at;
+}
+
+// map_find — the place of the first pair with the key `key`, or -1. `tag` is
+// the tag of a text key; the one of a word is made only when an index is read.
+fn map_find(m: Map, key: i64, tag: i64, kind: i64) -> i64 {
+    let head: i64 = map_kept(m, kind);
+    if head != 0 && m.cap >= 16 {
+        let mut mark: i64 = tag;
+        if kind == 1 {
+            mark = map_mix(key);
+        }
+        let at: i64 = map_slot(m.keys_addr, head + 32, m.cap * 2, key, mark, kind);
+        return (__mind_load_i64(head + 32 + at * 8) & 4294967295) - 1;
+    }
+    let keys: i64 = m.keys_addr;
+    let len: i64 = m.len;
+    let mut i: i64 = 0;
+    while i < len {
+        let own: i64 = __mind_load_i64(keys + i * 8);
+        if kind == 1 {
+            if own == key {
+                return i;
+            }
+        } else {
+            if head != 0 {
+                if map_own_tag(own, 2) == tag {
+                    if map_own_eq(own, key) == 1 {
+                        return i;
+                    }
+                }
+            } else {
+                if map_str_key_eq(own, key) == 1 {
+                    return i;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    return 0 - 1;
+}
+
+// map_index_add — write the pair at `place` with the tag `tag` into the first
+// free word of its walk.
+fn map_index_add(index: i64, words: i64, tag: i64, place: i64) -> i64 {
+    let mut at: i64 = tag & (words - 1);
+    while __mind_load_i64(index + at * 8) != 0 {
+        at = (at + 1) & (words - 1);
+    }
+    __mind_store_i64(index + at * 8, (tag << 32) | (place + 1));
+    return at;
+}
+
+// map_rebuild — a new table of `cap` places (a power of two from 4 on) with the
+// pairs of `m`, for keys of the kind `kind`. The old table is free when this
+// file made it; the arrays of a program stay.
+fn map_rebuild(m: Map, cap: i64, kind: i64) -> i64 {
+    if cap > 2147483648 {
+        // The index holds 32 bits of a place: no address space has this block.
+        return __mind_vec_zeroed(9223372036854775807);
+    }
+    let words: i64 = map_index_words(cap);
+    let old: i64 = map_head(m);
+    // The first `texts` keys are copies of the map already.
+    let mut texts: i64 = 0;
+    if old != 0 {
+        if __mind_load_i64(old + 16) == 2 {
+            texts = __mind_load_i64(old + 24);
+        }
+    }
+    // Zeroed words: the index is empty. Without memory the program ends (70).
+    let keys: i64 = __mind_vec_zeroed(cap * 2 + words + 4);
+    let head: i64 = keys + cap * 8;
+    let vals: i64 = head + 32 + words * 8;
+    __mind_store_i64(head, 5567398146092485953);
+    __mind_store_i64(head + 8, keys);
+    __mind_store_i64(head + 16, kind);
+    __mind_store_i64(head + 24, m.len);
+    let from: i64 = m.keys_addr;
+    let len: i64 = m.len;
+    let mut i: i64 = 0;
+    while i < len {
+        let mut own: i64 = __mind_load_i64(from + i * 8);
+        if kind == 2 && i >= texts {
+            own = map_own_key(own, map_key_tag(own));
+        }
+        __mind_store_i64(keys + i * 8, own);
+        __mind_store_i64(vals + i * 8, __mind_load_i64(m.vals_addr + i * 8));
+        if words > 0 {
+            map_index_add(head + 32, words, map_own_tag(own, kind), i)
+        }
+        i = i + 1;
+    }
+    __mind_store_i64(m, keys);
+    __mind_store_i64(m + 8, vals);
+    __mind_store_i64(m + 24, cap);
+    if old != 0 {
+        let _ = __mind_free(from);
+    }
+    return head;
+}
+
+// map_put — the pair of `key` gets `value` and keeps its place and its key, else
+// it goes behind the last one.
+fn map_put(m: Map, key: i64, tag: i64, value: i64, kind: i64) -> Map {
+    let _ = map_record_check(m.keys_addr, m.vals_addr, m.len, m.cap);
+    if m.cap > 576460752303423487 {
+        let _ = map_bounds_stop(3);
+    }
+    if m.len == m.cap && m.cap > 8796093022208 {
+        // No address space holds the next table: the program ends as for an
+        // allocation without memory, before a word of the record is read.
+        let _ = __mind_vec_zeroed(9223372036854775807);
+    }
+    let found: i64 = map_find(m, key, tag, kind);
+    if found >= 0 {
+        __mind_store_i64(m.vals_addr + found * 8, value);
+        return m;
+    }
+    let mut head: i64 = map_kept(m, kind);
+    if m.len >= m.cap {
+        let mut grown: i64 = 4;
+        while grown < m.cap * 2 {
+            grown = grown * 2;
+        }
+        head = map_rebuild(m, grown, kind);
+    } else {
+        if head == 0 && map_head(m) != 0 {
+            head = map_rebuild(m, m.cap, kind);
+        }
+    }
+    let place: i64 = m.len;
+    let mut own: i64 = key;
+    if kind == 2 {
+        own = map_own_key(key, tag);
+    }
+    __mind_store_i64(m.keys_addr + place * 8, own);
+    __mind_store_i64(m.vals_addr + place * 8, value);
+    __mind_store_i64(m + 16, place + 1);
+    if head != 0 {
+        __mind_store_i64(head + 24, place + 1);
+        if m.cap >= 16 {
+            map_index_add(head + 32, m.cap * 2, map_own_tag(own, kind), place)
+        }
+    }
+    return m;
+}
+
+// map_index_cut — take the pair at `place` with the tag `tag` out of the index:
+// each word behind it that its walk needs moves up, so no walk ends too early.
+fn map_index_cut(index: i64, words: i64, tag: i64, place: i64) -> i64 {
+    let last: i64 = words - 1;
+    let mut hole: i64 = tag & last;
+    while (__mind_load_i64(index + hole * 8) & 4294967295) != place + 1 {
+        hole = (hole + 1) & last;
+    }
+    let mut at: i64 = (hole + 1) & last;
+    let mut word: i64 = __mind_load_i64(index + at * 8);
+    while word != 0 {
+        let home: i64 = (word >> 32) & last;
+        if ((at - home) & last) >= ((at - hole) & last) {
+            __mind_store_i64(index + hole * 8, word);
+            hole = at;
+        }
+        at = (at + 1) & last;
+        word = __mind_load_i64(index + at * 8);
+    }
+    __mind_store_i64(index + hole * 8, 0);
+    return hole;
+}
+
+// map_cut — take the pair at `place` out: the pairs behind it move up by one, so
+// the order of the others stays. The cost is that of the pairs behind it.
+fn map_cut(m: Map, place: i64) -> Map {
+    if place < 0 {
+        return m;
+    }
+    let keys: i64 = m.keys_addr;
+    let last: i64 = m.len - 1;
+    let mut head: i64 = map_head(m);
+    if head != 0 {
+        if __mind_load_i64(head + 24) != m.len {
+            head = map_rebuild(m, m.cap, __mind_load_i64(head + 16));
+            return map_cut(m, place);
+        }
+        if m.cap >= 16 {
+            let index: i64 = head + 32;
+            let words: i64 = m.cap * 2;
+            let own: i64 = __mind_load_i64(keys + place * 8);
+            let tag: i64 = map_own_tag(own, __mind_load_i64(head + 16));
+            map_index_cut(index, words, tag, place);
+            let mut at: i64 = 0;
+            while at < words && place < last {
+                let word: i64 = __mind_load_i64(index + at * 8);
+                if (word & 4294967295) > place {
+                    __mind_store_i64(index + at * 8, word - 1)
+                }
+                at = at + 1;
+            }
+        }
+        __mind_store_i64(head + 24, last)
+    }
+    let mut i: i64 = place;
+    while i < last {
+        __mind_store_i64(keys + i * 8, __mind_load_i64(keys + i * 8 + 8));
+        __mind_store_i64(m.vals_addr + i * 8, __mind_load_i64(m.vals_addr + i * 8 + 8));
+        i = i + 1;
+    }
+    __mind_store_i64(m + 16, last);
+    return m;
+}

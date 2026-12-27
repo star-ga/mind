@@ -24,6 +24,7 @@ mod ends;
 mod fit;
 pub(super) mod foreign;
 mod generic;
+mod keyed;
 mod lists;
 mod names;
 mod shared;
@@ -44,7 +45,7 @@ struct Want<'t> {
     place: &'static str,
 }
 
-/// The one place that takes the handle of an aggregate for a number without another report.
+/// The one place that takes the handle of an aggregate for a number with no other report.
 const ELEMENT: &str = "an array element";
 
 struct Stores<'a> {
@@ -54,9 +55,8 @@ struct Stores<'a> {
     /// The names that some statement of the function assigns.
     assigned: BTreeSet<String>,
     result: Option<TypeAnn>,
-    open: Vec<String>, // the type parameters of the function
-    /// The calls that give the length of a list.
-    lengths: Vec<Span>,
+    open: Vec<String>,  // its type parameters
+    lengths: Vec<Span>, // the calls that give the length of a list
     /// The reads of a list or a map whose value takes each 64-bit literal beside it.
     open_reads: Vec<Span>,
     /// The reads by a function of std that gives an `i64`, with the smaller type of their value.

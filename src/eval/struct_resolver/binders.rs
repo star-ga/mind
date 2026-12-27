@@ -122,8 +122,13 @@ fn desc_of(
             ..
         } => {
             let owner = desc(receiver)?;
-            match element_read(&owner, method, returns) {
-                Some(value) => return Some(value.to_string()),
+            if let Some(value) = element_read(&owner, method, returns) {
+                return Some(value.to_string());
+            }
+            // A function of the program with that name says itself what it gives.
+            let values = method == "values" && returns.returns_of("map_values").is_none();
+            match owner.strip_prefix('{').filter(|_| values) {
+                Some(value) => return Some(format!("[{value}")),
                 None => method_type(&owner, method, args, vars, returns, field_types)
                     .and_then(|ty| type_desc(&ty, field_types)),
             }
@@ -135,6 +140,8 @@ fn desc_of(
         Node::IndexAccess { receiver, .. } => {
             desc(receiver).and_then(|all| all.strip_prefix(['[', '{']).map(str::to_string))
         }
+        // The type that the integer pass writes beside a collection.
+        Node::As { ty, .. } if matches!(ty, TypeAnn::Generic { .. }) => type_desc(ty, field_types),
         Node::Paren(inner, _) | Node::Ref { inner, .. } => return desc(inner),
         Node::Block { stmts, .. } => return only(stmts),
         // All arms agree. An arm with a name may hide what `vars` knows.
@@ -169,7 +176,12 @@ fn element_read<'d>(owner: &'d str, method: &str, returns: &Callees) -> Option<&
         Some(element) => ("array", element),
         None => ("map", owner.strip_prefix('{')?),
     };
-    let gives = method == "get" || kind == "array" && matches!(method, "pop" | "remove");
+    let gives = match method {
+        "get" => true,
+        "pop" | "remove" => kind == "array",
+        "get_or" => kind == "map" && returns.returns_of("map_get_or").is_none(),
+        _ => false,
+    };
     (gives && returns.impl_meant(kind, method).is_none()).then_some(part)
 }
 

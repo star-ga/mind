@@ -10,14 +10,14 @@
 /// refuses them.
 #[rustfmt::skip]
 pub(super) const FORGED: &[&str] = &[
-    "vp_cap_huge", "vp_len_neg", "vp_len_gt_cap", "vp_null_base", "mi_cap_huge",
-    "mi_len_neg", "mi_len_gt_cap", "mi_null_keys", "mi_null_vals", "sb_len_neg",
+    "vp_cap_huge", "vp_len_neg", "vp_len_gt_cap", "vp_null_base", 
+    "sb_len_neg",
     "sb_null_buf", "sb_null_view", "ps_dst_len_neg", "ps_dst_cap_neg", "ps_src_len_neg",
     "ps_len_gt_cap", "ps_sum_wrap", "ps_null_buf", "ps_null_src", "vg_below", "vg_end",
-    "vg_len_neg", "vs_end", "mk_end", "mv_end", "sg_end", "mg_scan", "mc_scan", "mgs_scan",
-    "mcs_scan", "mks_scan", "vpop_cap", "vrem_cap", "split_cap", "split_sep_cap", "trim_cap",
+    "vg_len_neg", "vs_end", "sg_end", 
+    "vpop_cap", "vrem_cap", "split_cap", "split_sep_cap", "trim_cap",
     "trim_neg", "trim_cap_neg", "trim_null", "from_cap", "to_cap",
-    "vp_len_max", "vp_cap_neg", "mi_len_max", "mi_cap_neg",
+    "vp_len_max", "vp_cap_neg", 
 ];
 
 /// Legs that need memory that no machine has, and a broken region frame: exit 70.
@@ -37,10 +37,7 @@ pub(super) const CHECKS: &[(&[&str], &str, &str, &str)] = &[
     (&["vp_len_neg"], "mind_alloc_guard.h", "len < 0 || ", ""),
     (&["vp_len_gt_cap"], "mind_alloc_guard.h", " || len > cap", ""),
     (&["vp_cap_huge"], "mind_alloc_guard.h", "if (cap > INT64_MAX / 16) __mind_oob_trap();", ""),
-    (&["mi_cap_huge"], "mind_alloc_guard.h", "if (cap > INT64_MAX / 16) __mind_oob_trap();", ""),
     (&["vp_null_base"], "mind_alloc_guard.h", "if (addr == 0 && cap > 0) __mind_oob_trap();", ""),
-    (&["mi_null_keys"], "mind_alloc_guard.h", "mind_check_record(f[0], f[2], f[3]);", ""),
-    (&["mi_null_vals"], "mind_alloc_guard.h", "mind_check_record(f[1], f[2], f[3]);", ""),
     (&["sb_len_neg"], "mind_string_push.h", "if (new_cap <= 0 && n > 0) __mind_oob_trap();", ""),
     (&["sb_null_buf"], "mind_string_push.h", "if (base == 0 && (len > 0 || cap > 0)) __mind_oob_trap();", ""),
     (&["sb_null_view"], "mind_string_push.h", "len > 0 || cap > 0", "cap > 0"),
@@ -57,14 +54,7 @@ pub(super) const CHECKS: &[(&[&str], &str, &str, &str)] = &[
     (&["vg_len_neg"], "mind_alloc_guard.h", "i < 0 || i >= len", "(uint64_t)i >= (uint64_t)len"),
     (&["vg_end"], "mind_intrinsics.c", "vec_get(int64_t v, int64_t i) {\n    mind_check_index(i, __mind_load_i64(v + 8));", "vec_get(int64_t v, int64_t i) {"),
     (&["vs_end"], "mind_intrinsics.c", "int64_t value) {\n    mind_check_index(i, __mind_load_i64(v + 8));", "int64_t value) {"),
-    (&["mk_end"], "mind_intrinsics.c", "map_key_at(int64_t m, int64_t i) {\n    mind_check_index(i, __mind_load_i64(m + 16));", "map_key_at(int64_t m, int64_t i) {"),
-    (&["mv_end"], "mind_intrinsics.c", "map_value_at(int64_t m, int64_t i) {\n    mind_check_index(i, __mind_load_i64(m + 16));", "map_value_at(int64_t m, int64_t i) {"),
     (&["sg_end"], "mind_intrinsics.c", "mind_check_index(i, __mind_load_i64(s + 8));", ""),
-    (&["mg_scan"], "mind_intrinsics.c", "map_get(int64_t m, int64_t key) {\n    mind_check_map(m);", "map_get(int64_t m, int64_t key) {"),
-    (&["mc_scan"], "mind_intrinsics.c", "map_contains_key(int64_t m, int64_t key) {\n    mind_check_map(m);", "map_contains_key(int64_t m, int64_t key) {"),
-    (&["mgs_scan"], "mind_intrinsics.c", "map_get_str(int64_t m, int64_t key) {\n    mind_check_map(m);", "map_get_str(int64_t m, int64_t key) {"),
-    (&["mcs_scan"], "mind_intrinsics.c", "map_contains_key_str(int64_t m, int64_t key) {\n    mind_check_map(m);", "map_contains_key_str(int64_t m, int64_t key) {"),
-    (&["mks_scan"], "mind_intrinsics.c", "map_keys_vec(int64_t m) {\n    mind_check_map(m);", "map_keys_vec(int64_t m) {"),
     (&["vpop_cap"], "mind_intrinsics.c", "vec_pop(int64_t v) {\n    mind_check_view(v);", "vec_pop(int64_t v) {"),
     (&["vrem_cap"], "mind_intrinsics.c", "vec_remove(int64_t v, int64_t i) {\n    mind_check_view(v);", "vec_remove(int64_t v, int64_t i) {"),
     (&["split_cap"], "mind_intrinsics.c", "    mind_check_view(s);\n    mind_check_view(sep);", "    mind_check_view(sep);"),
@@ -96,7 +86,7 @@ pub(super) const REDUNDANT: &[(&str, &str, &str)] = &[
 #[rustfmt::skip]
 pub(super) const INJECT: &[(&str, usize)] = &[
     ("vec_new", 1), ("vec_push_first", 1), ("vec_push_grow", 1), ("vec_zeroed_n", 1),
-    ("map_new", 1), ("map_insert_first", 2), ("string_new", 1), ("string_push_byte_first", 1),
+    ("string_new", 1), ("string_push_byte_first", 1),
     ("string_push_str_grow", 1), ("string_slice", 2), ("string_slice_from", 2),
     ("string_trim", 2), ("string_from_utf8_bytes", 2), ("read_to_string", 1),
     ("region_enter", 1), ("region_track_grow", 1),

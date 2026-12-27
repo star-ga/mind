@@ -48,6 +48,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const SRC: &str = r#"
+// The functions of a map are in the library because it names one of them.
+pub fn pairs(m: map<i64, i64>) -> i64 {
+    return m.len();
+}
 pub fn fill(n: i64) -> i64 {
     let xs: array<i64> = [];
     let mut i = 0;
@@ -299,7 +303,7 @@ keys = lib.map_keys(*i64(m))
 after = held()
 assert lib.vec_len(*i64(keys)) == n
 assert lib.vec_get(*i64(keys, n - 1)) == n - 1
-check_delta("map_keys", after - before, {FINAL_BYTES})
+check_delta("map_keys", after - before, n * 8)
 "#
         ),
     );

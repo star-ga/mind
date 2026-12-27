@@ -29,16 +29,24 @@ const QUOTED_INCLUDES: &[(&str, &str)] = &[
     ("mind_blas_f32_sum.h", include_str!("../../runtime-support/mind_blas_f32_sum.h")),
 ];
 
+/// The functions of a map and a set, in MIND: the parts of one source (`runtime_map`).
+pub(super) const MIND_RUNTIME_SUPPORT_MAP: [&str; 3] = [
+    include_str!("../../runtime-support/mind_map.mind"),
+    include_str!("../../runtime-support/mind_map_text.mind"),
+    include_str!("../../runtime-support/mind_map_table.mind"),
+];
+
 /// The stub with each quoted include spliced in at its include line.
 pub(super) static MIND_RUNTIME_SUPPORT_C: LazyLock<String> =
     LazyLock::new(|| splice_includes(MIND_INTRINSICS_C, QUOTED_INCLUDES));
 
-/// The function names the runtime support object defines: every
-/// `MIND_EXPORT` / `MIND_EXPORT_WEAK` definition of the whole bundle. A MIND
+/// The function names the runtime support defines: every
+/// `MIND_EXPORT` / `MIND_EXPORT_WEAK` definition of the whole bundle, and the
+/// functions of a map, whose source is MIND (`runtime_map`). A MIND
 /// function with one of these names keeps it as its object symbol (see
 /// `mlir::nobuiltin`), so a call binds as it always did.
 pub(crate) fn exported_names() -> impl Iterator<Item = &'static str> {
-    MIND_RUNTIME_SUPPORT_C.lines().filter_map(|line| {
+    let of_c = MIND_RUNTIME_SUPPORT_C.lines().filter_map(|line| {
         // The `#  define MIND_EXPORT ...` lines start with `#` and never match.
         let rest = line.trim_start().strip_prefix("MIND_EXPORT")?;
         let rest = rest.strip_prefix("_WEAK").unwrap_or(rest);
@@ -47,7 +55,16 @@ pub(crate) fn exported_names() -> impl Iterator<Item = &'static str> {
             .rsplit(char::is_whitespace)
             .next()?;
         Some(name.trim_start_matches('*')).filter(|name| !name.is_empty())
-    })
+    });
+    of_c.chain(map_names())
+}
+
+/// The `pub` functions of the runtime support that is written in MIND.
+pub(super) fn map_names() -> impl Iterator<Item = &'static str> {
+    let lines = MIND_RUNTIME_SUPPORT_MAP
+        .iter()
+        .flat_map(|part| part.lines());
+    lines.filter_map(|line| Some(line.strip_prefix("pub fn ")?.split_once('(')?.0))
 }
 
 /// `src` with every line that is exactly `#include "<name>"` for a listed

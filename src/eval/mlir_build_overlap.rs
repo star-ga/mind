@@ -11,6 +11,9 @@ use super::{
     compile_runtime_support_obj, run_clang_codegen, run_mlir_translate, write_text_file,
 };
 
+#[path = "mlir_build_runtime_map.rs"]
+pub(crate) mod runtime_map;
+
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use crate::project::link_names::runtime_defines;
 #[cfg(not(feature = "cross-module-imports"))]
@@ -35,6 +38,11 @@ pub fn build_all_with_objects(
     let parts = runtime_part_names(mlir_src, extra_objects);
     // Read on this thread: the names belong to the linked unit that is open here.
     let defines = runtime_defines();
+    // A shared library links the MIND part of the runtime as an executable does.
+    let map = match opts.emit_shared {
+        Some(_) => runtime_map::object(tools, opts.target_triple, mlir_src, extra_objects)?,
+        None => None,
+    };
     std::thread::scope(|scope| {
         let runtime_job = opts.emit_shared.map(|_| {
             scope.spawn(|| compile_runtime_support_obj(tools, opts.target_triple, &parts, &defines))
@@ -82,6 +90,7 @@ pub fn build_all_with_objects(
                 BuildError::Internal("runtime-support compile thread panicked".into())
             })??;
             let mut extra = vec![runtime_obj.path().to_path_buf()];
+            extra.extend(map.iter().map(|object| object.path().to_path_buf()));
             extra.extend(extra_objects.iter().cloned());
             run_clang_codegen(&llvm_ir, tools, opts.target_triple, path, true, &extra)?;
         }

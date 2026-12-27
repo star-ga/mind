@@ -247,6 +247,7 @@ impl Typer<'_> {
 
     fn fill_in(&mut self, value: &mut Node, place: &TypeAnn) {
         self.set_elements(value, place);
+        self.float_entries(value, place);
         // A fixed array of floats only: a list that grows keeps its whole numbers, no build
         // stores a float in it.
         if let (TypeAnn::Array { element, .. }, Node::ArrayLit { elements, .. }) =

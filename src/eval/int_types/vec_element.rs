@@ -13,6 +13,7 @@
 use super::ty::{Int, Ty, int_of, merge};
 use super::{Declared, Typer};
 use crate::ast::{Node, Span, TypeAnn};
+use crate::eval::lower::map_methods;
 use crate::eval::string_record::std_method;
 
 /// `vec`, `map` or `set` for a value, or a borrow of one, that is a collection.
@@ -81,11 +82,10 @@ pub(super) fn grown_value(ty: &Ty) -> Option<TypeAnn> {
 /// The number of arguments of a method that the language has itself.
 fn language_arguments(prefix: &str, method: &str) -> Option<usize> {
     match (prefix, method) {
-        (_, "len" | "length") => Some(0),
-        ("vec", "get" | "push") | ("map", "get" | "contains_key") => Some(1),
-        ("vec", "set") | ("map", "insert") => Some(2),
-        ("set", "contains" | "has" | "add" | "insert") => Some(1),
-        _ => None,
+        ("vec", "len" | "length") => Some(0),
+        ("vec", "get" | "push") => Some(1),
+        ("vec", "set") => Some(2),
+        _ => map_methods::method(prefix, method).map(|found| found.takes.len()),
     }
 }
 

@@ -541,6 +541,11 @@ not part of this change.
 
 ## 9. `runtime-support/mind_intrinsics.c` — the weak `vec_*` / `map_*` / `string_*` fallbacks
 
+The functions of a map left this file: `runtime-support/mind_map.mind` has them
+in MIND, and a build links them into each program that names one. The text below
+is about the `vec_*` and `string_*` functions, and its counts are of the time
+before that.
+
 **Capability.** C implementations of 40 std-surface functions across
 `vec_*` (9), `map_*` (14) and `string_*` (17), each declared
 `MIND_EXPORT_WEAK` (`__attribute__((weak))` on ELF/Mach-O). The

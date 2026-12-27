@@ -5,9 +5,10 @@
 //! The fact of a method call, a field and a `?`.
 
 use crate::ast::{Literal, Node};
+use crate::eval::lower::map_methods::{self, Gives};
 
 use super::facts::{Decls, Env, Fact, join};
-use super::kinds::Num;
+use super::kinds::{Aside, Num};
 use super::slots::holds_local;
 
 /// Collection methods whose result is one element (a map's value).
@@ -87,6 +88,17 @@ impl Decls {
             }
             // A tensor, whose methods give a number or a tensor.
             Fact::Elems(element, _) if **element == Fact::Never => return Fact::NUMBER,
+            Fact::Map(..) if self.map_fact(&receiver_fact, method).is_some() => {
+                let known = self.map_fact(&receiver_fact, method);
+                return known.unwrap_or(Fact::Unknown);
+            }
+            // The methods that only a set has, and that give a set.
+            Fact::Elems(..)
+                if matches!(method, "union" | "intersection" | "difference")
+                    && !self.own_of_map(method) =>
+            {
+                return receiver_fact;
+            }
             Fact::Elems(element, _) | Fact::Map(element, _) if method != "clone" => {
                 return if ELEMENT_METHODS.contains(&method) {
                     self.contradicted.element((**element).clone())
@@ -142,6 +154,34 @@ impl Decls {
             // The runtime library supplies `trim`; the build refuses any other name.
             Some(_) if receiver_fact == Fact::STR && method == "trim" => Fact::STR,
             _ => Fact::Unknown,
+        }
+    }
+
+    /// Has the program a function that a later method `method` of a map or a set still means?
+    fn own_of_map(&self, method: &str) -> bool {
+        let names = map_methods::own_names("set", method);
+        let added = |name: &String| map_methods::is_added(name);
+        let own = |name: &String| self.call_ret(name).is_some();
+        names.iter().any(|name| added(name) && own(name))
+    }
+
+    /// The fact of `method` of the map `of`, where it gives a value, a list or the map itself.
+    fn map_fact(&self, of: &Fact, method: &str) -> Option<Fact> {
+        let Fact::Map(value, Aside(key)) = of else {
+            return None;
+        };
+        if self.own_of_map(method) {
+            return None;
+        }
+        let list = |of: &Fact| Fact::Elems(Box::new(of.clone()), Aside(true));
+        let found = map_methods::method("map", method)?;
+        let value = || self.contradicted.element((**value).clone());
+        match found.gives {
+            Gives::Value => Some(value()),
+            Gives::Keys => Some(list(key)),
+            Gives::Values => Some(list(&value())),
+            Gives::Same if found.added => Some(of.clone()),
+            Gives::Same | Gives::Number => None,
         }
     }
 

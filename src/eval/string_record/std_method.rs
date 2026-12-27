@@ -104,6 +104,9 @@ pub(in crate::eval) fn of_collection(name: &str, method: &str) -> Option<String>
         other => other,
     };
     let function = format!("{prefix}_{method}");
+    if crate::eval::lower::map_methods::is_added(&function) {
+        return None;
+    }
     runtime_support_exports()
         .contains(function.as_str())
         .then_some(function)
@@ -117,6 +120,7 @@ pub(in crate::eval) fn names_of_methods() -> impl Iterator<Item = &'static str> 
     let of = |name: &&str| {
         let kind = name.split_once('_').map(|(kind, _)| kind);
         matches!(kind, Some("string" | "vec" | "map"))
+            && !crate::eval::lower::map_methods::is_added(name)
     };
     runtime_support_exports().iter().copied().filter(of)
 }

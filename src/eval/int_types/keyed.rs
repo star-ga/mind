@@ -8,6 +8,9 @@
 //! with a memory fault, and `s.len()` had no method. The keys and the values tell the type when
 //! each one is a whole number or a text. Where they do not, the name stays without a type.
 
+mod methods;
+pub(super) use methods::TO_FLOAT;
+
 use super::Typer;
 use super::ty::{Ty, above_i64, generic};
 use crate::ast::{Literal, Node, TypeAnn};

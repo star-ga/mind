@@ -13,7 +13,7 @@ use super::ty::{Ty, above_i64, is_float};
 use super::{Engine, Typer};
 use crate::ast::{Literal, Node, TypeAnn};
 
-fn is_f32(ty: &TypeAnn) -> bool {
+pub(super) fn is_f32(ty: &TypeAnn) -> bool {
     matches!(ty, TypeAnn::ScalarF32) || matches!(ty, TypeAnn::Named(name) if name == "f32")
 }
 

@@ -5,6 +5,7 @@
 //! A call and a method call: the types that their arguments and their result have.
 
 use super::decls::Declared;
+use super::keyed::TO_FLOAT;
 use super::ty::{Int, Ty, element, payload};
 use super::{Engine, Typer};
 use crate::ast::{Literal, Node, Span, TypeAnn};
@@ -21,6 +22,10 @@ impl Typer<'_> {
         if callee == "__mind_string_eq" {
             args.iter_mut().for_each(|arg| drop(self.whole(arg)));
             return Ty::No;
+        }
+        if callee == TO_FLOAT && self.engine == Engine::Lowering {
+            args.iter_mut().for_each(|arg| drop(self.expr(arg)));
+            return Ty::Is(TypeAnn::ScalarF64);
         }
         // A number is not called: a local of an unsigned or narrow type hides no function.
         let value = |ty: &Ty| matches!(ty.int(), Some(Int::U64 | Int::Half(_) | Int::Narrow(_)));
@@ -246,6 +251,10 @@ impl Typer<'_> {
             self.settle(last, &place);
         }
         self.method_count(&owner, method, args, *span);
+        if let Some((ty, word)) = self.keyed_method(&owner, receiver, method, args, *span) {
+            self.keyed_result(node, word);
+            return ty;
+        }
         let collection = owner.clone();
         if let Some(ty) = self.vec_method(&mut owner, method) {
             return ty;
