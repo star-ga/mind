@@ -3,7 +3,7 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! What a loop, a branch, a jump and a match hand on: the value and its type, or a refusal by
-//! name. The programs and their answers stand in two tables of `tests/fixtures`. The build
+//! name. The programs and their answers stand in three tables of `tests/fixtures`. The build
 //! with MLIR gives each answer. The native back end gives it too, or refuses the program by name.
 //!
 //! Gate: `cargo test --no-default-features --features
@@ -21,9 +21,10 @@ use std::path::Path;
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-const TABLES: [&str; 2] = [
+const TABLES: [&str; 3] = [
     include_str!("fixtures/carried_values.tsv"),
     include_str!("fixtures/carried_numbers.tsv"),
+    include_str!("fixtures/carried_types.tsv"),
 ];
 
 /// How many rows of one rule run at one time.
@@ -184,4 +185,8 @@ rules!(
     number_beside_a_counter,
     later_payload_of_a_result,
     answer_of_std,
+    number_on_one_way,
+    number_in_a_later_payload,
+    value_of_a_later_payload,
+    type_of_a_variable,
 );

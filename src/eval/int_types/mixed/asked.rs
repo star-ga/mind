@@ -5,6 +5,7 @@
 //! Which functions the check types for the numbers that a type does not hold (`unheld`).
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
+use super::held::ends;
 use super::unheld::Unheld;
 use super::{State, noted};
 use crate::ast::{Literal, Module, Node};
@@ -22,20 +23,44 @@ fn is_wide(node: &Node) -> bool {
     }
 }
 
-/// Is `value` a sum that does not say each payload?
+/// Can `value` be a sum that does not say each payload?
 fn opens_a_sum(value: &Node) -> bool {
-    match value {
-        Node::Paren(inner, _) => opens_a_sum(inner),
+    ends(value).into_iter().any(|end| match end {
         Node::Lit(Literal::Ident(name), _) => matches!(name.as_str(), "None" | "Option::None"),
         Node::Call { callee, .. } => {
             matches!(callee.rsplit("::").next(), Some("Some" | "Ok" | "Err"))
         }
         _ => false,
-    }
+    })
 }
 
-/// Each such place of `module`.
-pub(crate) fn unheld_places(module: &Module) -> Vec<Unheld> {
+/// Can the first value of a variable be an integer whose type another value does not have?
+fn may_be_typed(value: &Node) -> bool {
+    !matches!(
+        value,
+        Node::Lit(Literal::Str(_) | Literal::Float(_), _)
+            | Node::ArrayLit { .. }
+            | Node::MapLit { .. }
+            | Node::SetLit { .. }
+            | Node::StructLit { .. }
+            | Node::Logical { .. }
+            | Node::Not { .. }
+    )
+}
+
+/// Can `src` have an integer that is no `i64`? A type that it writes, or one of an import.
+fn has_other_integers(src: &str) -> bool {
+    let words = [
+        "u64", "u32", "u16", "u8", "i32", "i16", "i8", "usize", "import", "use ",
+    ];
+    words.iter().any(|word| src.contains(word))
+}
+
+/// Each such place of `module`, whose text is `src`.
+pub(crate) fn unheld_places(module: &Module, src: &str) -> Vec<Unheld> {
+    if !has_other_integers(src) {
+        return Vec::new();
+    }
     let asks = |node: &Node| match node {
         Node::For { start, end, .. } => !is_wide(start) || !is_wide(end),
         Node::Let {
@@ -43,7 +68,7 @@ pub(crate) fn unheld_places(module: &Module) -> Vec<Unheld> {
             ann: None,
             value,
             ..
-        } => opens_a_sum(value),
+        } => opens_a_sum(value) || may_be_typed(value),
         _ => false,
     };
     // Only such a function is typed here: every other one pays for this walk alone.

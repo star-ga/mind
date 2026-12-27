@@ -13,8 +13,8 @@ verdict that the specification demands.
 | expressions | 68 | 61 | 7 | 47 | 46 | 75.4 % |
 | items | 49 | 34 | 15 | 28 | 17 | 50.0 % |
 | lexical | 79 | 37 | 42 | 36 | 27 | 73.0 % |
-| types | 63 | 37 | 26 | 23 | 10 | 27.0 % |
-| all | 297 | 196 | 101 | 150 | 109 | 55.6 % |
+| types | 63 | 37 | 26 | 24 | 10 | 27.0 % |
+| all | 297 | 196 | 101 | 151 | 109 | 55.6 % |
 
 ## Gaps by class
 
@@ -22,7 +22,7 @@ verdict that the specification demands.
 |---|---|
 | conformance-gap | 42 |
 | native-only-gap | 56 |
-| loose | 41 |
+| loose | 40 |
 | unkeyed-refusal | 8 |
 
 ### conformance-gap
@@ -177,7 +177,6 @@ verdict that the specification demands.
 | `types/neg_tensor_matmul_rank1` | `check accepts` | errors.md:290-293 E3002 (operation requires specific ranks); shapes.md:262-282 |
 | `types/neg_tensor_zero_dim` | `check accepts` | errors.md:310-313 E3006 (a dimension that is not positive); shapes.md:32-45 |
 | `types/neg_tuple_arity` | `check accepts` | errors.md:74-77 E2001 (type mismatch); types.md:29; grammar-syntax.ebnf:90 |
-| `types/neg_tuple_elem_type` | `check accepts` | errors.md:74-77 E2001 (type mismatch); types.md:29; types.md:57-65 |
 
 ### unkeyed-refusal
 

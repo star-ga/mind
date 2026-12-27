@@ -73,6 +73,7 @@ pub(crate) use decls::{numbers_of, variant_type};
 pub(super) use evaluator::install_fns;
 pub(super) use lowering::{elaborate_instance, table as lowering_table};
 pub(crate) use mixed::asked::unheld_places;
+pub(crate) use mixed::counted::Origin;
 pub(crate) use mixed::unheld::{Form, Unheld, What};
 pub(crate) use mixed::{below_zero, first_sign::kept_signs, low_numbers::low_numbers};
 pub(crate) use names_at::{NamesAt, names_at};
@@ -119,8 +120,8 @@ struct Bound {
     option: Option<Ty>,
     /// The type of a sum whose payloads a later value may still type (`none_arm`).
     later: Option<Ty>,
-    /// A counter of a range, or a value made of one: no program wrote its type (`mixed::counted`).
-    counter: bool,
+    /// A counter of a range, a later payload, or a value made of one: no program wrote its type.
+    unwritten: Option<Origin>,
     /// It is a `let mut`.
     changes: bool,
     /// The `let` of a new or unsigned `Vec` without a written element (`vec_element`).
@@ -236,7 +237,7 @@ impl<'d> Typer<'d> {
             from: None,
             option: None,
             later: None,
-            counter: false,
+            unwritten: None,
             changes: false,
             vec: None,
             payload: false,

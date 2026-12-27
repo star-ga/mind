@@ -10,7 +10,7 @@ use super::rebind::Read;
 use super::ty::{Int, Ty, arith, merge, payload, through_ref};
 use super::variants::{self, Binding};
 use super::vec_element::grown_value;
-use super::{Engine, Numbers, Typer, none_arm};
+use super::{Engine, Numbers, Origin, Typer, none_arm};
 use crate::ast::{ClosureData, Literal, Node, Pattern, Span, TypeAnn};
 use crate::eval::one_tuple;
 use crate::eval::sum_methods::prelude_variant;
@@ -122,11 +122,11 @@ impl Typer<'_> {
         ty: Ty,
         body: &mut [Node],
         from: Option<Binding>,
-        counted: bool,
+        counted: Option<Origin>,
     ) -> Ty {
         let mark = self.order.len();
         self.bind(var, ty, false);
-        self.mark(var, |bound| (bound.from, bound.counter) = (from, counted));
+        self.mark(var, |bound| (bound.from, bound.unwritten) = (from, counted));
         self.stmts(body, Read::Nobody, None);
         self.close(mark);
         Ty::No

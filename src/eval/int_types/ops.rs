@@ -9,7 +9,7 @@ use super::open_shifts::{is_plain, joins_bits};
 use super::shown::Lat;
 use super::ty::{Int, Ty, arith, number_beside, through_ref};
 use super::variants::{self, Binding};
-use super::{Engine, Typer, above_i64, keyed};
+use super::{Engine, Origin, Typer, above_i64, keyed};
 use crate::ast::{BinOp, BitOp, Literal, Node, TypeAnn};
 use crate::eval::declared_width::apply_narrow_kind;
 use crate::eval::operand_order::is_operand;
@@ -33,8 +33,9 @@ impl Typer<'_> {
         let declared = ann.as_ref().map(|ann| self.decls.resolve(ann));
         let want = declared.clone().or_else(|| self.variants.of(from).cloned());
         let keyed = declared.is_none() && keyed::is_literal(value);
-        let counter =
-            (declared.is_none()) && (self.counted(value) || self.mixed.unheld.is_made(*span));
+        let counted = self.counted(value).filter(|_| declared.is_none());
+        let made_later = self.mixed.unheld.made_later(*span);
+        let mut unwritten = counted.or(made_later.filter(|_| declared.is_none()));
         let mut ty = self.at(value, want.as_ref());
         if keyed {
             // The parts are typed already: a copy gives their types once more.
@@ -87,10 +88,15 @@ impl Typer<'_> {
             open = Some(*span);
         }
         let half = ann.is_none() && matches!(ty.int(), Some(Int::Half(_))) && self.is_half(value);
-        let later = self.open_sum(written, counter, &ty);
+        let later = self.open_sum(written, counted.is_some(), &ty);
+        self.unheld_start(value, &ty, unwritten);
         if later.is_some() {
-            ty = (self.widened.get(span).cloned()).map_or(ty, Ty::Is);
-            self.unheld_payload(value, &ty);
+            if let Some(whole) = self.widened.get(span).cloned().map(Ty::Is) {
+                self.unheld_payload(value, &ty, &whole);
+                let given = whole != ty;
+                unwritten = unwritten.or(given.then_some(Origin::Payload));
+                ty = whole;
+            }
         }
         let (ty, vec) = match open_element {
             true => self.vec_start(*span, value, ty),
@@ -105,7 +111,7 @@ impl Typer<'_> {
             bound.open = open;
             bound.from = (!written).then_some(from);
             bound.vec = vec;
-            (bound.later, bound.counter, bound.changes) = (later, counter, *mutable);
+            (bound.later, bound.unwritten, bound.changes) = (later, unwritten, *mutable);
         }
         Ty::No
     }

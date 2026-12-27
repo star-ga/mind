@@ -63,13 +63,13 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 
 | target | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| check | 212 | 83 | 41 | 260 | 596 |
+| check | 212 | 84 | 40 | 260 | 596 |
 | check-mind | 195 | 65 | 76 | 260 | 596 |
-| native-x86-64 | 155 | 127 | 60 | 254 | 596 |
+| native-x86-64 | 155 | 128 | 59 | 254 | 596 |
 | mlir-x86-64 | 68 | 0 | 141 | 387 | 596 |
 | mlir-arm64 | 65 | 0 | 141 | 390 | 596 |
 | interpreter | 17 | 0 | 101 | 478 | 596 |
-| all | 712 | 275 | 560 | 2029 | 3576 |
+| all | 712 | 277 | 558 | 2029 | 3576 |
 
 ## Totals by profile
 
@@ -77,7 +77,7 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 |---|---|---|---|---|---|
 | strict-int | 626 | 214 | 482 | 1636 | 2958 |
 | q16 | 8 | 4 | 0 | 90 | 102 |
-| float-strict | 78 | 54 | 69 | 273 | 474 |
+| float-strict | 78 | 56 | 67 | 273 | 474 |
 | relaxed | 0 | 3 | 9 | 30 | 42 |
 
 ## control/
@@ -386,7 +386,7 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `neg_tensor_negative_dim` | float-strict | a shape is a sequence of positive integers | `E1001`* | not supported* | not supported |
 | `neg_tensor_zero_dim` | float-strict | the verifier rejects tensors with a zero extent | not supported* | not supported* | not supported |
 | `neg_tuple_arity` | strict-int | a (i64,i64) annotation requires a two-element tuple | not supported* | not supported* | not supported |
-| `neg_tuple_elem_type` | float-strict | tuple element types must agree with the annotation | not supported* | not supported* | not supported |
+| `neg_tuple_elem_type` | float-strict | tuple element types must agree with the annotation | `E2001` | not supported* | refused |
 | `option_none` | strict-int | Option<T> None and unwrap_or | works | refused* | `lane.source.unbound`* |
 | `option_some` | strict-int | Option<T> with Some(T) | works | works | `lane.call.unknown`* |
 | `prim_bool` | strict-int | bool is a listed primitive, tested by an if | works | works | works |

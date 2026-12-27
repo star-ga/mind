@@ -5,7 +5,7 @@
 //! The body of a function, typed until no later value gives a name another type.
 
 use super::ty::{Int, Ty};
-use super::{Read, Typer, rebind};
+use super::{Origin, Read, Typer, rebind};
 use crate::ast::{FnDefData, Node};
 
 impl Typer<'_> {
@@ -65,6 +65,6 @@ impl Typer<'_> {
         };
         let ty = self.bounds(start, end);
         self.count_wide(start);
-        self.loop_body(var, ty, body, None, true)
+        self.loop_body(var, ty, body, None, Some(Origin::Counter))
     }
 }

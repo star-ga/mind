@@ -13,7 +13,9 @@
 //! The ratchet reads every `"lane.<...>"` literal in the lane profile and the
 //! native bridge sources. A key with no row and no `UNREACHABLE` entry fails, and
 //! so does a row or entry whose key is gone from the source. A change that adds
-//! a key therefore lands with its row. A key in `COMPILER_OWNED` is decided by
+//! a key therefore lands with its row. A row in `CHECKED_FIRST` holds a program that the
+//! check of both back ends refuses before the lane sees it: its build gives the code of the
+//! check, writes no artifact, and its control builds. A key in `COMPILER_OWNED` is decided by
 //! the native compiler alone: the Rust source must not name it, and its row
 //! still holds the end-to-end build check.
 
@@ -22,6 +24,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+
+#[path = "native_lane_refusal_keys/unreachable.rs"]
+mod unreachable;
+use unreachable::UNREACHABLE;
 
 struct Row {
     key: &'static str,
@@ -162,119 +168,15 @@ const ROWS: &[Row] = &[
     row("lane.type.tuple", "(i64, i64)", "i64"),
 ];
 
-/// Keys no source program reaches through `mindc build --backend native`: an
-/// earlier refusal or a lowering invariant comes first, or the bridge's
-/// lowering never produces the data the check reads. Each stays in
-/// the source as defence in depth; the unit tests in the profile reach the IR
-/// ones by editing lowered IR. A key moves to `ROWS` once a program reaches it.
-const UNREACHABLE: &[(&str, &str)] = &[
+/// The rows whose program the check refuses first, with its code. The walker keeps each key for a
+/// source that no check has read, as a seed body (`lane.source.loop_exit_scope` has a unit test for
+/// one), or for the program that stands here: the check takes two types where no code reads the value.
+const CHECKED_FIRST: &[(&str, &str, Option<&str>)] = &[
+    ("lane.source.loop_exit_scope", "E2401", None),
     (
-        "lane.source.print_argument",
-        "only a compiler with the nbprint1 mark reaches it, the committed seeds predate the mark and refuse lane.source.print first; profile unit test print_needs_the_print_mark_and_its_argument_contract",
-    ),
-    (
-        "lane.source.print_collision",
-        "only a compiler with the nbprint1 mark reaches it, the committed seeds predate the mark and refuse lane.source.print first; profile unit test print_needs_the_print_mark_and_its_argument_contract",
-    ),
-    (
-        "lane.source.print_order",
-        "only a compiler with the nbprint1 mark reaches it, the committed seeds predate the mark and refuse lane.source.print first; profile unit test print_needs_the_print_mark_and_its_argument_contract",
-    ),
-    (
-        "lane.source.duplicate_function",
-        "the bridge's ambiguity guard refuses a duplicate definition first (closure.duplicate_definition)",
-    ),
-    (
-        "lane.ir.aggregate_metadata",
-        "module value types come only from aggregates, which the source walker refuses",
-    ),
-    (
-        "lane.ir.function_binding",
-        "lowering emits one function per admitted top-level fn, with its declared parameters",
-    ),
-    (
-        "lane.ir.loop_arity",
-        "lowering builds a loop's live, init and exit lists from one list",
-    ),
-    (
-        "lane.ir.loop_binding",
-        "lowering carries each loop variable once and passes all of them at every exit",
-    ),
-    (
-        "lane.ir.loop_exit_scope",
-        "lane.source.loop_exit_scope refuses a break or continue outside a loop first",
-    ),
-    (
-        "lane.ir.nested_function",
-        "lane.source.nested_function refuses a nested fn first",
-    ),
-    (
-        "lane.ir.parameter_binding",
-        "lowering binds parameters in declared order; duplicates refuse as lane.source.duplicate_parameter",
-    ),
-    (
-        "lane.ir.semantic_type",
-        "the bridge lowers without a canonical plan, so no function carries semantic-type metadata",
-    ),
-    (
-        "lane.ir.ssa",
-        "lowering of an admitted program is well-formed SSA; only a lowering defect reaches it",
-    ),
-    (
-        "lane.ir.unsupported",
-        "every construct lowering to these instructions refuses at the source first",
-    ),
-    (
-        "lane.ir.untyped_value",
-        "every value an admitted program's lowering reads is defined before use",
-    ),
-    (
-        "lane.ir.array",
-        "the IR walker admits ConstArray and ArrayLoad before its catch-all, so it never asks names.rs to name them",
-    ),
-    (
-        "lane.ir.array_base",
-        "the source walker admits a read only from a let-bound array literal, which lowers to the ConstArray the load reads",
-    ),
-    (
-        "lane.ir.array_store",
-        "an element store refuses at the source first (lane.source.index_store)",
-    ),
-    (
-        "lane.ir.region",
-        "a region block refuses at the source first (lane.source.region)",
-    ),
-    (
-        "lane.ir.simd",
-        "source lowering emits no vector instruction; only IR parsed from text carries one",
-    ),
-    (
-        "lane.ir.sparse_attr",
-        "source lowering emits no sparse attribute; only IR parsed from text carries one",
-    ),
-    (
-        "lane.ir.tensor",
-        "every tensor construct refuses at the source first (lane.type.tensor, lane.source.tensor)",
-    ),
-    (
-        "lane.source.try",
-        "`?` parses only in a function returning Result or Option, and that signature refuses first (lane.type.generic)",
-    ),
-    (
-        "lane.source.unsupported",
-        "names.rs names every construct the source walker's catch-all passes it; its fallback is defence in depth",
-    ),
-    (
-        "lane.type.unsupported",
-        "names.rs renames every annotation the scalar check refuses; its fallback names only types that check admits",
-    ),
-    (
-        "lane.seed.unparsed",
-        "every std seed module the bridge reads parses; the seed unit tests reach it with a module that does not",
-    ),
-    (
-        "lane.seed.lowering",
-        "a reached seed function is lowered only after the source walk admits it; only a lowering defect reaches it",
+        "lane.type.branch_mismatch",
+        "E2001",
+        Some("fn main() -> i64 { let c = 1; if c { 1 } else { 2.0 }\nreturn 0; }\n"),
     ),
 ];
 
@@ -453,7 +355,7 @@ fn every_lane_key_has_a_fixture_row_or_an_unreachable_entry() {
 /// `lane.extern.compiler_unmarked` row keeps the lane marker alone.
 #[cfg(all(feature = "std-surface", target_os = "linux", target_arch = "x86_64"))]
 mod build {
-    use super::{ROWS, fixture_path, repo};
+    use super::{CHECKED_FIRST, ROWS, fixture_path, repo};
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
 
@@ -502,6 +404,24 @@ mod build {
         }
     }
 
+    /// What is wrong with the refusal of the lane for the program of `key`, if anything is.
+    fn lane_fault(key: &str, refused: &Built) -> Option<String> {
+        let exact = format!("outside candidate native-lane-v1 ({key})");
+        let named = refused.stderr.contains(&exact);
+        let right = refused.artifact.is_none()
+            && refused.code == Some(3)
+            && named
+            && refused.stderr.contains("No artifact written.");
+        (!right).then(|| {
+            let (artifact, text) = (refused.artifact.is_some(), refused.stderr.trim());
+            format!(
+                "row `{key}`: want exit 3 with `{exact}` and `No artifact written.`, got exit \
+                 {:?}, an artifact: {artifact}: {text}",
+                refused.code
+            )
+        })
+    }
+
     #[test]
     fn every_row_refuses_with_its_exact_key_and_its_control_builds() {
         let mut errors = Vec::new();
@@ -514,23 +434,23 @@ mod build {
             let extern_mark =
                 row.key.starts_with("lane.extern.") && row.key != "lane.extern.compiler_unmarked";
             let refused = build(&source, extern_mark);
-            let exact = format!("outside candidate native-lane-v1 ({})", row.key);
-            if refused.artifact.is_some() || refused.code == Some(0) {
-                errors.push(format!(
-                    "row `{}`: expected refusal, got artifact (exit {:?})",
-                    row.key, refused.code
-                ));
-            } else if refused.code != Some(3)
-                || !refused.stderr.contains(&exact)
-                || !refused.stderr.contains("No artifact written.")
-            {
-                errors.push(format!(
-                    "row `{}`: want exit 3 with `{exact}` and `No artifact written.`, got \
-                     exit {:?}: {}",
-                    row.key,
-                    refused.code,
-                    refused.stderr.trim()
-                ));
+            let checked = CHECKED_FIRST.iter().find(|(key, ..)| *key == row.key);
+            if let Some((_, code, reaches)) = checked {
+                if refused.artifact.is_some()
+                    || refused.code != Some(3)
+                    || !refused.stderr.contains(code)
+                {
+                    let (exit, text) = (refused.code, refused.stderr.trim());
+                    errors.push(format!(
+                        "row `{}`: want {code} of the check, got exit {exit:?}: {text}",
+                        row.key
+                    ));
+                }
+                if let Some(source) = reaches {
+                    errors.extend(lane_fault(row.key, &build(source, false)));
+                }
+            } else {
+                errors.extend(lane_fault(row.key, &refused));
             }
             let control = build(&source.replacen(row.refused, row.control, 1), extern_mark);
             let elf = control

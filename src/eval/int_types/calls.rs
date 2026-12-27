@@ -239,6 +239,9 @@ impl Typer<'_> {
         {
             self.unheld_element(last, ty, &owner, made);
         }
+        if let ("unwrap_or", [last], [ty]) = (method.as_str(), &args[..], &types[..]) {
+            self.unheld_or(last, ty, &owner, made);
+        }
         if let ("push" | "set", Some(last), Ty::Is(place)) =
             (method.as_str(), args.last_mut(), element(owner.clone()))
         {

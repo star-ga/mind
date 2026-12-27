@@ -164,10 +164,13 @@ impl Way {
     fn of(fact: &Fact, at: Span) -> Way {
         let parts = match fact {
             Fact::Sum(ok, err, _) => vec![(1, &**ok), (2, &**err)],
+            Fact::Tuple(parts, _) => (3..).zip(parts).collect(),
             fact => vec![(0, fact)],
         };
         let kinds = parts.into_iter();
         let kinds = kinds.filter_map(|(part, fact)| Some((part, Kind::of(fact)?)));
+        // Of the parts of a tuple only two integer types are judged here.
+        let kinds = kinds.filter(|(part, kind)| *part < 3 || matches!(kind, Kind::Integer(_)));
         let (kinds, payload) = (kinds.collect(), false);
         Way { kinds, payload, at }
     }
