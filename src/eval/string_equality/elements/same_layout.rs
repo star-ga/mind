@@ -141,9 +141,17 @@ impl Decls {
                     && same(a, b)
                     && same(e, g)
             }
-            (Fact::Enum(a, _), Fact::Enum(b, _)) => self.same_enum(&a.name, &b.name),
+            (Fact::Enum(a, _), Fact::Enum(b, _)) => self.same_numbers(&a.name, &b.name),
             (Fact::Boxed(a), Fact::Boxed(b)) => self.same_enum(a, b),
             _ => false,
+        }
+    }
+
+    /// Is each variant of the plain enum `b` a number that is one of the plain enum `a`, too?
+    fn same_numbers(&self, a: &str, b: &str) -> bool {
+        match self.tags(a).zip(self.tags(b)) {
+            Some((a, b)) => b.iter().all(|(tag, number)| a.get(tag) == Some(number)),
+            None => self.same_enum(a, b),
         }
     }
 
