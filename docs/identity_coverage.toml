@@ -263,10 +263,16 @@ reason = "no workload imports it"
 name = "x509_name"
 reason = "no workload imports it"
 [[module]]
+name = "x509_nc"
+reason = "no workload imports it"
+[[module]]
 name = "x509_p384"
 reason = "no workload imports it"
 [[module]]
 name = "x509_path"
+reason = "no workload imports it"
+[[module]]
+name = "x509_record"
 reason = "no workload imports it"
 [[module]]
 name = "x509_sig"

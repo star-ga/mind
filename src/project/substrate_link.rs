@@ -164,8 +164,10 @@ pub const SUBSTRATE_MODULES: &[&str] = &[
     "std.x509_evidence",
     "std.x509_ext",
     "std.x509_name",
+    "std.x509_nc",
     "std.x509_p384",
     "std.x509_path",
+    "std.x509_record",
     "std.x509_sig",
 ];
 

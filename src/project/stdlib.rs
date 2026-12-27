@@ -138,8 +138,10 @@ pub const STDLIB_MIND_SOURCES: &[(&str, &str)] = &[
     ("std.x509_evidence", include_str!("../../std/x509_evidence.mind")),
     ("std.x509_ext", include_str!("../../std/x509_ext.mind")),
     ("std.x509_name", include_str!("../../std/x509_name.mind")),
+    ("std.x509_nc", include_str!("../../std/x509_nc.mind")),
     ("std.x509_p384", include_str!("../../std/x509_p384.mind")),
     ("std.x509_path", include_str!("../../std/x509_path.mind")),
+    ("std.x509_record", include_str!("../../std/x509_record.mind")),
     ("std.x509_sig", include_str!("../../std/x509_sig.mind")),
 ];
 

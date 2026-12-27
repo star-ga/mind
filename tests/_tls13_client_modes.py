@@ -36,7 +36,7 @@ def _tls13_client_api():
     import tempfile
     ROOT = Path(__file__).resolve().parent.parent
     FIX = ROOT / 'tests/fixtures/tls13_client'
-    MODULES = 'sha256 sha512 hkdf ecdsa_p256 x509_p384 x509_bundle x509_der x509_bignum x509_ext x509_name x509_sig x509_path x509 tls13_keyschedule aes_gcm chacha20_poly1305 tls13_record tls13_finished rsa_pss x25519 keccak mlkem768 x25519mlkem768 tls13_handshake tls13_client_core tls13_client_hello tls13_client_api https_url https_http1 https_record https_io dns net entropy https'.split()
+    MODULES = 'sha256 sha512 hkdf ecdsa_p256 x509_p384 x509_bundle x509_der x509_bignum x509_ext x509_name x509_nc x509_sig x509_record x509_path x509 tls13_keyschedule aes_gcm chacha20_poly1305 tls13_record tls13_finished rsa_pss x25519 keccak mlkem768 x25519mlkem768 tls13_handshake tls13_client_core tls13_client_hello tls13_client_api https_url https_http1 https_record https_io dns net entropy https'.split()
     MATRIX = [(s,g,r,m) for s in (0x1301,0x1303) for g in (29,4588) for r in (0,1) for m in (0,1,2)]
     def fixture(s,g,r,m):
         return FIX / (f'{s:04x}-{g:04x}-hrr{r}' + (f'-tamper{m}' if m else '') + '.bin')

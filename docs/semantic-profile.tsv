@@ -462,8 +462,10 @@ std/x509_der	strict-int	import of `std.x509_der`	no test	no test	no test	no test
 std/x509_evidence	strict-int	import of `std.x509_evidence`	no test	no test	no test	no test	no test	no test
 std/x509_ext	strict-int	import of `std.x509_ext`	no test	no test	no test	no test	no test	no test
 std/x509_name	strict-int	import of `std.x509_name`	no test	no test	no test	no test	no test	no test
+std/x509_nc	strict-int	import of `std.x509_nc`	no test	no test	no test	no test	no test
 std/x509_p384	strict-int	import of `std.x509_p384`	no test	no test	no test	no test	no test	no test
 std/x509_path	strict-int	import of `std.x509_path`	no test	no test	no test	no test	no test	no test
+std/x509_record	strict-int	import of `std.x509_record`	no test	no test	no test	no test	no test
 std/x509_sig	strict-int	import of `std.x509_sig`	no test	no test	no test	no test	no test	no test
 kernel/__mind_blas_dot_f32	float-strict	call of `__mind_blas_dot_f32`	no test	no test	no test	no test	no test	no test
 kernel/__mind_blas_dot_f32_v	float-strict	call of `__mind_blas_dot_f32_v`	no test	no test	refused lane.call.unknown NC:dot-f32-v-4093	works XS:dot-f32-v-4093	works XS:dot-f32-v-4093	no test
