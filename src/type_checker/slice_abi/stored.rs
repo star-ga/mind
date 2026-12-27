@@ -15,7 +15,9 @@ use std::collections::BTreeSet;
 use super::{StructFieldTypes, canonical};
 use crate::ast::{FnDefData, Node, Span, TypeAnn};
 use crate::diagnostics::Diagnostic;
+use crate::type_checker::binop_display;
 
+mod addresses;
 mod calls;
 mod captured;
 mod closed;
@@ -25,12 +27,16 @@ mod fit;
 pub(super) mod foreign;
 mod generic;
 mod keyed;
+mod kinds;
 mod lists;
 mod names;
+mod operators;
+mod parts;
 mod shared;
 mod small_sum;
 mod steps;
 mod types;
+mod uses;
 pub(crate) mod wide;
 mod width;
 mod words;
@@ -48,6 +54,8 @@ struct Want<'t> {
 
 /// The one place that takes the handle of an aggregate for a number with no other report.
 const ELEMENT: &str = "an array element";
+/// The payload of an `Option` or a `Result` that is one.
+const PART: &str = "a part of an array element";
 
 struct Stores<'a> {
     fields: &'a StructFieldTypes,
@@ -82,6 +90,7 @@ pub(crate) fn check_stored(
     file: Option<&str>,
     errs: &mut Vec<Diagnostic>,
 ) {
+    let outer = std::mem::replace(&mut captured.uses, uses::Uses::of(&fd.body));
     let mut stores = Stores {
         fields,
         captured,
@@ -103,6 +112,7 @@ pub(crate) fn check_stored(
         stores.bind(&param.name, Ty::Is(canonical(&param.ty)), true);
     }
     stores.body(&fd.body);
+    stores.captured.uses = outer;
 }
 
 impl Stores<'_> {
@@ -153,7 +163,7 @@ impl Stores<'_> {
                     self.closed_loop(cond, then_branch);
                     return Ty::Unknown;
                 }
-                self.node(cond, None);
+                self.condition(cond);
                 // Without an `else` the form has no value.
                 let want = want.filter(|_| else_branch.is_some());
                 let want = want.filter(|_| !self.reported(node.span()));
@@ -254,14 +264,7 @@ impl Stores<'_> {
                 end,
                 body,
                 ..
-            } => {
-                let (from, to) = (self.node(start, None), self.node(end, None));
-                self.wide_range((start, &from), (end, &to));
-                let ty = from.arith(to, true);
-                let high = ty == Ty::High && [start, end].iter().any(|at| types::above_i64(at));
-                let ty = if high { Ty::u64() } else { ty.counted() };
-                self.count(var, start, ty, body);
-            }
+            } => self.range(var, (start, end), body),
             Node::ForEach {
                 var,
                 collection,
@@ -271,21 +274,12 @@ impl Stores<'_> {
                 let ty = self.node(collection, None).element();
                 self.scope(var, ty, body);
             }
+            Node::Assert { cond, .. } => self.condition(cond),
             Node::While { cond, body, .. } => {
-                self.node(cond, None);
+                self.condition(cond);
                 self.stmts(body, None);
             }
-            Node::Closure(data, _) => {
-                let mark = self.names.len();
-                let ret = data.ret_type.as_ref().map(canonical);
-                let outer = std::mem::replace(&mut self.result, ret);
-                for param in &data.params {
-                    self.bind(&param.name, Ty::Is(canonical(&param.ty)), true);
-                }
-                self.body(&data.body);
-                self.result = outer;
-                self.names.truncate(mark);
-            }
+            Node::Closure(data, _) => self.closure(data),
             Node::FnDef(fd, _) => {
                 let (fields, captured) = (self.fields, &mut *self.captured);
                 check_stored(fd, fields, captured, self.src, self.file, self.errs);
@@ -294,8 +288,11 @@ impl Stores<'_> {
                 op, left, right, ..
             } => {
                 let (a, b) = (self.node(left, None), self.node(right, None));
-                self.wide_operands(*op, [(left, &a), (right, &b)]);
-                self.small_operands([(left, &a), (right, &b)]);
+                let sides = [(&**left, &a), (&**right, &b)];
+                self.wide_operands(*op, sides);
+                self.small_operands(sides);
+                self.bytes_operand(binop_display(op), node.span(), &sides);
+                self.text_beside_number(*op, sides);
                 return a.binary(op, b);
             }
             Node::Bitwise {
@@ -317,7 +314,14 @@ impl Stores<'_> {
                 };
             }
             Node::Neg { operand, .. } | Node::BitNot { operand, .. } => {
-                return self.node(operand, None);
+                let found = self.node(operand, None);
+                let symbol = if matches!(node, Node::Neg { .. }) {
+                    "-"
+                } else {
+                    "~"
+                };
+                self.bytes_operand(symbol, node.span(), &[(operand, &found)]);
+                return found;
             }
             Node::As { expr, ty, span } => return self.cast_type(expr, ty, *span),
             Node::Print { args, .. } => self.printed(args),

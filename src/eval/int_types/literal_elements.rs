@@ -8,10 +8,32 @@
 
 use super::ty::{Int, Ty, element};
 use super::{Engine, Typer, above_i64};
-use crate::ast::{Node, TypeAnn};
+use crate::ast::{Literal, Node, TypeAnn};
 use crate::eval::declared_width::apply_narrow_kind;
 
 impl Typer<'_> {
+    /// Does the lowering read an element of the list `value`, a `let` without a written type, as
+    /// an `i64`? A literal with a number above `i64::MAX` is a list of `u64`, and no text says so
+    /// at the read: the pass writes the type there.
+    pub(super) fn unread_list(&self, value: &Node) -> bool {
+        let tail = |stmts: &[Node]| stmts.last().is_some_and(|last| self.unread_list(last));
+        match value {
+            Node::Paren(inner, _) => self.unread_list(inner),
+            Node::ArrayLit { elements, .. } => elements
+                .iter()
+                .any(|e| above_i64(e) || matches!(e, Node::ArrayLit { .. }) && self.unread_list(e)),
+            Node::Lit(Literal::Ident(name), _) => self.bound(name).is_some_and(|b| !b.seen),
+            Node::Block { stmts, .. } => tail(stmts),
+            Node::If {
+                then_branch,
+                else_branch,
+                ..
+            } => tail(then_branch) || else_branch.as_deref().is_some_and(tail),
+            Node::Match { arms, .. } => arms.iter().any(|arm| self.unread_list(&arm.body)),
+            _ => false,
+        }
+    }
+
     /// Does `let x = value`, whose type is `ty`, need that type written? Each element has the
     /// integer type of the literal, or is a written number that the type holds: with a signed
     /// value beside an unsigned one no one type reads both.

@@ -187,8 +187,15 @@ fn a_function_with_the_name_of_a_statement_word() {
     );
 }
 
-/// A new value for a `&mut` parameter is a value of the function: the program reads it there,
-/// and the variable of the caller keeps its own.
+/// The check refuses the text with `E2402`.
+fn loses(stem: &str, src: &str) {
+    let (code, said) = legs::check(T, stem, src);
+    assert_eq!(code, 1, "{stem}: {said}");
+    assert!(said.contains("E2402"), "{stem}: {said}");
+}
+
+/// A new value for a `&mut` parameter is a value of the function: the program reads it there. The
+/// variable of the caller keeps its own, so a caller that reads it afterwards is refused.
 #[test]
 fn a_new_value_for_a_mut_parameter_stays_in_the_function() {
     for (stem, src, want) in [
@@ -232,11 +239,17 @@ fn a_new_value_for_a_mut_parameter_stays_in_the_function() {
             "fn inc(p: &mut i64) -> i64 {{ {store}; p }}\n\
              pub fn main() -> i64 {{ let mut x: i64 = 5; inc(&mut x); return x; }}\n"
         );
-        gives(&format!("caller_keeps_{i}"), &src, 5);
+        loses(&format!("caller_keeps_{i}"), &src);
+        let taken = src.replace("inc(&mut x); return", "x = inc(&mut x); return");
+        gives(
+            &format!("caller_takes_{i}"),
+            &taken,
+            if i == 2 { 4 } else { 6 },
+        );
     }
     let src = "struct S { a: i64 }\nfn set(p: &mut S) { p = S { a: 2 } }\n\
                pub fn main() -> i64 { let mut s = S { a: 1 }; set(&mut s); return s.a; }\n";
-    gives("caller_keeps_record", src, 1);
+    loses("caller_keeps_record", src);
     let src = "struct S { a: i64 }\nfn set(p: &mut S) { p.a = 6 }\n\
                fn own(p: i64) -> i64 { p = p + 1; p }\n\
                pub fn main() -> i64 { let mut s = S { a: 1 }; set(&mut s); return s.a + own(1); }\n";

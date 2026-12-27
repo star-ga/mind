@@ -203,7 +203,6 @@ const WARNED: &[&str] = &[
     "let",
     "record",
     "parentheses",
-    "bool",
     "divisor",
     "result",
     "tail",

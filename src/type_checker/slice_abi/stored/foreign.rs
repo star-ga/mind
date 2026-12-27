@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::super::aliases::{const_record, foreign_params};
 use super::Stores;
 use super::types::{Ty, above_i64, integer};
-use crate::ast::{BinOp, BitOp, ExternBinding, Literal, Node, TypeAnn};
+use crate::ast::{BinOp, BitOp, ExternBinding, Literal, Node, Span, TypeAnn};
 use crate::doc::render_type;
 use crate::type_checker::{TYPE_ERR_CODE, nerve_walk};
 
@@ -225,6 +225,12 @@ impl Stores<'_> {
             Some(ty) => placed(found, ty),
             None => Some(found),
         }
+    }
+
+    /// The value of the constant `name` of a module, as it is written.
+    pub(super) fn module_value(&self, name: &str, span: Span) -> Option<Node> {
+        let found = constants::of_module(name, span).unwrap_or_else(|| const_record(name, 0));
+        found.map(|(_, value)| value)
     }
 
     pub(super) fn constant(&self, node: &Node, depth: usize) -> Option<Constant> {

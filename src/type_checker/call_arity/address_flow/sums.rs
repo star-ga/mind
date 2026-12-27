@@ -23,7 +23,7 @@ impl<'a> Flow<'a> {
             BinOp::Mod if self.written_int(right) == Some(16) => l.product(&r).doubtful(),
             BinOp::Mul if self.rounds(left, right) => l.product(&r).doubtful(),
             BinOp::Mul | BinOp::Div | BinOp::Mod => l.product(&r),
-            BinOp::Add => match (l.text_at(), r.text_at()) {
+            BinOp::Add => match (l.record_at(), r.record_at()) {
                 (None, Some(at)) if l.may_be_number() => Val::Summed(Some(at)),
                 (Some(at), None) if r.may_be_number() => Val::Summed(Some(at)),
                 _ => l.plus(r),

@@ -256,10 +256,10 @@ fn a_wider_operand_of_any_form_leaves_the_result_unwrapped() {
     ]);
 }
 
-/// `&`, `|` and `^` of 8- or 16-bit operands give a value of the type of the operands: arithmetic
-/// over it and a literal wraps at that width.
+/// `&`, `|` and `^` have the type of their operands, so arithmetic over a result of 8 or 16 bits
+/// wraps at that width. Two small types that do not hold each other give an `i64`.
 #[test]
-fn a_bitwise_result_has_the_type_of_its_operands() {
+fn a_bitwise_result_has_the_width_of_its_operands() {
     both(&[
         ("and_wraps", "let a: u8 = 4;", "((a & 15) - 7) % 11 == 0"),
         (
@@ -272,6 +272,17 @@ fn a_bitwise_result_has_the_type_of_its_operands() {
             "xor_variables",
             "let a: u8 = 240; let b: u8 = 15;",
             "((a ^ b) + 11) / 2 == 5",
+        ),
+        ("shifted", "let a: u8 = 200;", "((a & 255) << 1) / 2 == 72"),
+        (
+            "two_signs",
+            "let a: u8 = 200; let b: i8 = 100;",
+            "(a | b) + 100 == 336",
+        ),
+        (
+            "wider_holds",
+            "let a: u8 = 200; let b: u16 = 65535;",
+            "(a | b) + 1 == 0",
         ),
         ("field_wraps", "let s: S = mk();", "(s.n & 255) + 10 == 9"),
         (

@@ -48,6 +48,55 @@ pub(super) fn exits(
     found
 }
 
+/// What the function `name` gives for its tail `value`: a narrow result has its declared width, and
+/// a `main` without a result type gives 0, the status of a program that came to its end, whatever
+/// its last statement computes.
+#[cfg(feature = "std-surface")]
+pub(super) fn result(
+    name: &str,
+    declared: &Option<ast::TypeAnn>,
+    value: ValueId,
+    ir: &mut IRModule,
+) -> ValueId {
+    let given = super::mask_narrow_ret(ir, value);
+    let declared = declared
+        .as_ref()
+        .map(crate::eval::type_aliases::resolve_active);
+    let unit = match declared {
+        None => true,
+        Some(ast::TypeAnn::Named(ty)) => ty == "unit",
+        Some(ast::TypeAnn::Tuple { elements }) => elements.is_empty(),
+        Some(_) => false,
+    };
+    if name != "main" || !unit || gives_zero(&ir.instrs, given) {
+        return given;
+    }
+    let zero = ir.fresh();
+    ir.instrs.push(Instr::ConstI64(zero, 0));
+    zero
+}
+
+/// Is `value` the 0 of a statement without a value, in each branch?
+#[cfg(feature = "std-surface")]
+fn gives_zero(instrs: &[Instr], value: ValueId) -> bool {
+    instrs.iter().rev().any(|instr| match instr {
+        Instr::ConstI64(dst, 0) => *dst == value,
+        Instr::If {
+            dst,
+            then_instrs,
+            then_result,
+            else_instrs,
+            else_result,
+            ..
+        } => {
+            *dst == value
+                && gives_zero(then_instrs, *then_result)
+                && gives_zero(else_instrs, *else_result)
+        }
+        _ => false,
+    })
+}
+
 /// The low-level profile has no block in value position.
 #[cfg(not(feature = "std-surface"))]
 pub(super) fn needs_branch_form(_stmts: &[ast::Node], _env: &HashMap<String, ValueId>) -> bool {

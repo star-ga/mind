@@ -5,9 +5,12 @@
 //! The warning `lost_change`: a `&mut` parameter gets a new value. Only the name in the function
 //! has it, the caller sees nothing. A store into a field or an element reaches the caller. A
 //! function that reads the parameter in a `return` or in its tail gives the value back itself:
-//! it is not warned.
+//! it is not warned, unless another file can call it. A call whose variable is read afterwards is
+//! refused (`calls`).
 // Rust today; the MIND replacement is the name pass of the self-hosted front end.
 #![cfg(feature = "std-surface")]
+
+mod calls;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,8 +21,11 @@ use crate::diagnostics::{LOST_CHANGE_CODE, Severity};
 /// The `&mut` parameters that are seen at one place; `true`: the target is one number or `bool`.
 type Lent = BTreeMap<String, bool>;
 
-/// One warning for each parameter of each function, at its first assignment.
+/// One warning for each parameter of each function, at its first assignment, and a refusal of each
+/// call that loses the value.
 pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut Vec<Pretty>) {
+    let mut changed = calls::Changed::new();
+    let mut functions: Vec<&FnDefData> = Vec::new();
     for item in &module.items {
         nerve_walk::walk(item, &mut |node| {
             let Node::FnDef(function, _) = node else {
@@ -28,8 +34,17 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
             let mut walk = Walk::default();
             let gives = function.ret_type.is_some();
             walk.list(&function.body, &lent(function), gives);
+            functions.push(function);
             for (name, span) in walk.lost {
-                if walk.given.contains(&name) {
+                let at = function.params.iter().position(|p| p.name == name);
+                let known = changed.entry(function.name.clone()).or_default();
+                let sets = |n: &Node| matches!(n, Node::Assign { name: to, .. } if *to == name);
+                known.extend(at.map(|at| calls::Lost {
+                    at,
+                    param: name.clone(),
+                    surely: nerve_walk::straight(&function.body).iter().any(sets),
+                }));
+                if walk.given.contains(&name) && !function.is_pub {
                     continue;
                 }
                 let message = format!(
@@ -41,6 +56,11 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
                 errors.push(warning);
             }
         });
+    }
+    if !changed.is_empty() {
+        for function in functions {
+            calls::check(function, &changed, (src, file), errors);
+        }
     }
 }
 

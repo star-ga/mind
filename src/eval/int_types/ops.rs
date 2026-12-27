@@ -95,7 +95,8 @@ impl Typer<'_> {
             false => (ty, None),
         };
         let table = open.and_then(|_| self.table(value));
-        self.bind(name, ty, true);
+        let seen = ann.is_some() || !self.unread_list(value);
+        self.bind(name, ty, seen);
         let constant = self.held_constant(value);
         self.mark(name, |bound| {
             (bound.half, bound.single, bound.constant) = (half, single, constant);
@@ -369,8 +370,8 @@ impl Typer<'_> {
         // The count gives no sign to the value: beside a signed or narrow one a `u64` is written
         // as the `i64` of its bits. The engine finds a `u64` in more forms than this pass reads.
         let count = r.int() == Some(Int::U64) && self.number(right).is_none();
-        let signed = is_plain(left, &own)
-            || matches!(own.int(), Some(Int::Wide | Int::Half(_) | Int::Narrow(_)));
+        let signed = is_plain(left, &l)
+            || matches!(l.int(), Some(Int::Wide | Int::Half(_) | Int::Narrow(_)));
         if signed && (count || self.reads_unsigned(right)) {
             self.cast(right, &TypeAnn::ScalarI64);
         }

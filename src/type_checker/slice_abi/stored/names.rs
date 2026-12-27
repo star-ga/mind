@@ -7,7 +7,7 @@
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use super::types::{self, Ty, const_value};
-use super::{Stores, Want, canonical, foreign};
+use super::{Stores, Want, addresses, canonical, foreign};
 use crate::ast::{BinOp, BitOp, Literal, Node};
 use crate::opt::fold::const_int;
 
@@ -18,6 +18,10 @@ pub(super) struct Bound {
     pub(super) written: bool,
     /// The value, when the source fixes it: an immutable `let` that nothing assigns.
     pub(super) constant: Option<foreign::Constant>,
+    /// What a number holds.
+    pub(super) held: addresses::Held,
+    /// The value, when it is a list, a `Some`, an `Ok` or an `Err` of written numbers (`parts`).
+    pub(super) literal: Option<Node>,
     /// The value has 64 bits, although its parts have fewer: see [`Stores::widthless`].
     pub(super) widthless: bool,
 }
@@ -29,6 +33,8 @@ impl Stores<'_> {
             ty,
             written,
             constant: None,
+            held: addresses::Held::Number,
+            literal: None,
             widthless: false,
         });
     }
@@ -117,8 +123,9 @@ impl Stores<'_> {
                 });
                 let found = self.node(value, want);
                 if let Some(ty) = &ann {
-                    self.fit_list(name, ty, value);
+                    self.fit_list((name, *mutable), ty, value);
                 }
+                let held = self.held(value);
                 if ann.is_none() {
                     self.mixed_arms(value);
                     self.wide_untyped(value, &found, "a variable without a written type", true);
@@ -137,8 +144,12 @@ impl Stores<'_> {
                     found.free()
                 };
                 self.bind(name, ann.map_or(found, Ty::Is), written);
-                let bound = self.names.last_mut().expect("the name just bound");
-                (bound.constant, bound.widthless) = (constant, widthless);
+                let literal = self.literal_of(name, value, *mutable);
+                self.fix(constant, held, literal);
+                self.names
+                    .last_mut()
+                    .expect("the name just bound")
+                    .widthless = widthless;
             }
             Node::LetTuple { names, value, .. } => {
                 let of = self.node(value, None);
@@ -152,6 +163,7 @@ impl Stores<'_> {
                 let widthless = bound.is_some_and(|bound| bound.widthless);
                 let written = target.as_ref().filter(|(written, _)| *written);
                 let found = self.store(value, written.map(|(_, ty)| ty.clone()), "a variable");
+                self.taken(name, value, &found);
                 // A name of a constant without a written type is an `i64`.
                 match target.map(|(written, ty)| (written, ty.unmarked())) {
                     Some((false, Ty::Is(ty))) if !widthless => {

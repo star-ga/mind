@@ -9,7 +9,7 @@ use super::super::call_signature;
 use super::generic::{function, instance, sum};
 use super::types::{Ty, qualified, variant_types};
 use super::words::unsigned_element;
-use super::{ELEMENT, Stores, Want};
+use super::{ELEMENT, PART, Stores, Want};
 use crate::ast::{Node, Span, TypeAnn};
 use crate::diagnostics::NARROWING_CODE;
 use crate::type_checker::receiver_types::std_beside_own;
@@ -32,17 +32,13 @@ fn prelude_payload(want: &TypeAnn, variant: &str) -> Option<TypeAnn> {
     }
 }
 
-/// Whether `callee` at `span` is the function `name` of the module `module` of std, and no
-/// function of the program that has its name.
+/// The module of the function `callee` at `span`; `None` for a function of this file.
 #[cfg(feature = "cross-module-imports")]
-pub(super) fn std_fn(module: &str, name: &str, callee: &str, span: Span) -> bool {
+fn owner(callee: &str, span: Span) -> Option<String> {
     use crate::project::active_module_table::lookup_visible_fn_owned;
     use crate::project::active_module_table::{QualifiedFn, lookup_qualified_fn};
     use crate::type_checker::intra_lookup_fn;
-    if callee != name {
-        return false;
-    }
-    let owner = match lookup_qualified_fn(span, callee) {
+    match lookup_qualified_fn(span, callee) {
         QualifiedFn::Found(owner, _) => Some(owner),
         QualifiedFn::Missing => None,
         QualifiedFn::Bare if intra_lookup_fn(callee).is_some() => None,
@@ -50,13 +46,23 @@ pub(super) fn std_fn(module: &str, name: &str, callee: &str, span: Span) -> bool
             let here = crate::qualified_enums::current_module_path();
             lookup_visible_fn_owned(here.as_deref(), callee).and_then(|(owner, _)| owner)
         }
-    };
-    owner.is_some_and(|owner| owner == module)
+    }
 }
 
 #[cfg(not(feature = "cross-module-imports"))]
-pub(super) fn std_fn(_module: &str, _name: &str, _callee: &str, _span: Span) -> bool {
-    false
+fn owner(_callee: &str, _span: Span) -> Option<String> {
+    None
+}
+
+/// Whether `callee` at `span` is the function `name` of the module `module` of std, and no
+/// function of the program that has its name.
+pub(super) fn std_fn(module: &str, name: &str, callee: &str, span: Span) -> bool {
+    callee == name && owner(callee, span).is_some_and(|owner| owner == module)
+}
+
+/// Whether `callee` at `span` is a function of std.
+pub(super) fn of_std(callee: &str, span: Span) -> bool {
+    owner(callee, span).is_some_and(|owner| owner.starts_with("std."))
 }
 
 pub(super) fn std_vec(name: &str, callee: &str, span: Span) -> bool {
@@ -64,7 +70,7 @@ pub(super) fn std_vec(name: &str, callee: &str, span: Span) -> bool {
 }
 
 /// Whether `callee` gives the length of a list, a text or a map of std.
-fn std_length(callee: &str, span: Span) -> bool {
+pub(super) fn std_length(callee: &str, span: Span) -> bool {
     let of = |module, name| std_fn(module, name, callee, span);
     of("std.vec", "vec_len") || of("std.string", "string_len") || of("std.map", "map_len")
 }
@@ -161,6 +167,9 @@ impl Stores<'_> {
         if !hidden && std_length(callee, span) {
             self.lengths.push(span);
         }
+        if callee.starts_with("__mind_load_") || callee.starts_with("__mind_store_") {
+            self.captured.loaded = args.first().map(Node::span);
+        }
         let fits = params.len() == args.len();
         let mut types = Vec::with_capacity(args.len());
         for (at, arg) in args.iter().enumerate() {
@@ -175,7 +184,9 @@ impl Stores<'_> {
             if !known {
                 self.narrow_payload(callee, at, arg, ty.as_ref().unwrap_or(&Ty::Unknown));
             }
-            let found = self.store(arg, ty, "an argument");
+            let element = want.is_some_and(|want| want.place == ELEMENT);
+            let part = element && matches!(callee, "Some" | "Ok" | "Err");
+            let found = self.store(arg, ty, if part { PART } else { "an argument" });
             if !hidden {
                 self.warn_stored(callee, span, (types.first(), at), (arg, &found));
                 self.warn_text(callee, span, (types.first(), at), (arg, &found));

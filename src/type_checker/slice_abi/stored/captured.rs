@@ -5,26 +5,56 @@
 //! The names that a closure captures. Its record holds each one in a slot of 64 bits, so the
 //! declared field says `i64`; the value has the type that the name has where the closure stands.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use super::uses::{self, Uses};
 use super::{Stores, canonical, types::Ty};
-use crate::ast::{Span, StructLitField, TypeAnn};
+use crate::ast::{ClosureData, Module, Span, StructLitField, TypeAnn};
 
 /// The type of each captured name, by the record of its closure. The function that holds a
 /// closure is checked before the function that the closure became.
 #[derive(Default)]
-pub(crate) struct Captured(BTreeMap<(String, String), Ty>);
+pub(crate) struct Captured {
+    types: BTreeMap<(String, String), Ty>,
+    /// The functions of the file that give memory which they fill (`addresses`).
+    pub(super) builders: BTreeSet<String>,
+    /// What the function that is checked does with its names.
+    pub(super) uses: Uses,
+    /// Where an address surely leaves the program as a number.
+    pub(super) leaves: BTreeSet<usize>,
+    /// The address of the last load or store.
+    pub(super) loaded: Option<Span>,
+}
 
 impl Captured {
+    pub(crate) fn of(module: &Module) -> Self {
+        let mut found = Captured::default();
+        uses::builders(&module.items, &mut found.builders);
+        found.leaves = crate::certain_address::certain(module);
+        found
+    }
+
     fn read(&self, of: &Ty, field: &str) -> Option<Ty> {
         let Ty::Is(TypeAnn::Named(name)) = of else {
             return None;
         };
-        self.0.get(&(name.clone(), field.to_string())).cloned()
+        self.types.get(&(name.clone(), field.to_string())).cloned()
     }
 }
 
 impl Stores<'_> {
+    pub(super) fn closure(&mut self, data: &ClosureData) {
+        let mark = self.names.len();
+        let ret = data.ret_type.as_ref().map(canonical);
+        let outer = std::mem::replace(&mut self.result, ret);
+        for param in &data.params {
+            self.bind(&param.name, Ty::Is(canonical(&param.ty)), true);
+        }
+        self.body(&data.body);
+        self.result = outer;
+        self.names.truncate(mark);
+    }
+
     pub(super) fn field(&self, of: &Ty, field: &str) -> Ty {
         let captured = self.captured.read(of, field);
         captured.unwrap_or_else(|| of.field(field, self.fields))
@@ -40,7 +70,7 @@ impl Stores<'_> {
             let found = self.store(&field.value, Some(ty), "a field");
             if closure {
                 let at = (name.to_string(), field.name.clone());
-                self.captured.0.insert(at, found);
+                self.captured.types.insert(at, found);
             }
         }
         if closure { Ty::Unknown } else { owner }

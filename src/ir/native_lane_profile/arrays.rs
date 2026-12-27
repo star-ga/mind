@@ -11,6 +11,7 @@
 
 use super::types::{Check, LaneProfileRejection, Ty, equal, reject};
 use crate::ast::{Literal, Node, TypeAnn};
+use crate::eval::int_types::above_i64;
 use crate::ir::{ArrayType, ValueId};
 use crate::types::{DType, ScalarType, SemanticType};
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,6 +20,11 @@ use std::collections::{BTreeMap, BTreeSet};
 /// never collides with a scalar binding, and it scopes with the env.
 fn key(name: &str) -> String {
     format!("[]{name}")
+}
+
+/// Env key of an element above `i64::MAX`.
+fn high(name: &str, at: usize) -> String {
+    format!("[u64]{name}[{at}")
 }
 
 /// An element the compiler bakes as a constant: an integer constant
@@ -52,14 +58,23 @@ pub(super) fn bind(
         }
         Some(_) => return reject("lane.type.array"),
     }
+    shadow(name, env);
     env.remove(name);
     env.insert(key(name), Ty::I64);
+    // A number above `i64::MAX` makes it a list of `u64`, and this lane reads an `i64`.
+    if ann.is_none() {
+        for (at, _) in elements.iter().enumerate().filter(|(_, e)| above_i64(e)) {
+            env.insert(high(name, at), Ty::I64);
+        }
+    }
     Ok(())
 }
 
 /// A scalar binding named `name` hides an outer array of that name.
 pub(super) fn shadow(name: &str, env: &mut BTreeMap<String, Ty>) {
     env.remove(&key(name));
+    let own = format!("[u64]{name}[");
+    env.retain(|key, _| !key.starts_with(&own));
 }
 
 /// The refusal for a name with no scalar binding: an array used as a value,
@@ -73,12 +88,21 @@ pub(super) fn not_scalar(name: &str, env: &BTreeMap<String, Ty>) -> LaneProfileR
 }
 
 /// `base[index]`: an element read from an array binding, typed i64.
-pub(super) fn read(base: &Node, index: Ty, env: &BTreeMap<String, Ty>) -> Check<Ty> {
+pub(super) fn read(base: &Node, (at, index): (&Node, Ty), env: &BTreeMap<String, Ty>) -> Check<Ty> {
     match base {
         Node::Lit(Literal::Ident(name), _)
             if !env.contains_key(name) && env.contains_key(&key(name)) =>
         {
             equal(index, Ty::I64)?;
+            let own = format!("[u64]{name}[");
+            let fixed = crate::opt::fold::const_int(at).and_then(|at| usize::try_from(at).ok());
+            let is_high = match fixed {
+                Some(at) => env.contains_key(&high(name, at)),
+                None => env.keys().any(|key| key.starts_with(&own)),
+            };
+            if is_high {
+                return reject("lane.type.int_width");
+            }
             Ok(Ty::I64)
         }
         _ => reject("lane.source.index"),

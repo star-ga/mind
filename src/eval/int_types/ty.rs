@@ -65,6 +65,13 @@ pub(super) fn width(kind: NarrowScalar) -> u32 {
     }
 }
 
+/// Does the type `a` hold each value of the type `b`?
+pub(super) fn holds(a: NarrowScalar, b: NarrowScalar) -> bool {
+    a == b
+        || width(a) > width(b)
+            && (matches!(a, NarrowScalar::Signed(_)) || matches!(b, NarrowScalar::Unsigned(_)))
+}
+
 pub(crate) fn is_float(ty: &TypeAnn) -> bool {
     match ty {
         TypeAnn::ScalarF64 | TypeAnn::ScalarF32 => true,
@@ -154,7 +161,8 @@ pub(super) fn payload(of: &Ty, at: usize) -> Ty {
     }
 }
 
-/// The type of an element of a collection.
+/// The type of an element of a collection. A byte of `bytes` has none: it is read as an `i64`
+/// from 0 to 255, so `(b[0] << 8) | b[1]` is a number of two bytes.
 pub(crate) fn element(of: Ty) -> Ty {
     match of {
         Ty::Is(TypeAnn::Array { element, .. } | TypeAnn::Slice { element, .. }) => Ty::of(&element),
@@ -224,6 +232,21 @@ pub(super) fn parts_of_ref(ty: Ty) -> Ty {
     let target = Ty::Is(of.clone());
     let parts = target.is_sum() || matches!(of, TypeAnn::Tuple { .. });
     if parts { target } else { ty }
+}
+
+/// The type of a parameter: a borrow of an `Option` or a `Result` gives the payload of that sum,
+/// and one of a float is that float.
+pub(super) fn held(ty: TypeAnn) -> Ty {
+    let mut of = &ty;
+    while let TypeAnn::Ref { target, .. } = of {
+        of = target;
+    }
+    let own = Ty::Is(of.clone());
+    if own.is_sum() || is_float(of) {
+        own
+    } else {
+        Ty::Is(ty)
+    }
 }
 
 /// The type of an arithmetic result: an unsigned 64-bit operand wins, then the widest one, the left of two that are equally wide.

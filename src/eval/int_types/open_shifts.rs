@@ -10,10 +10,10 @@
 //! the value again. An `i64` place needs no word: each engine shifts a plain literal at 64 bits. A
 //! `u64` place needs one only where an operator reads the sign of a shifted value.
 
-use super::ty::{Int, Ty, arith, element, int_of};
+use super::ty::{Int, Ty, arith, element, holds as small_holds, int_of};
 use super::{Engine, Typer};
 use crate::ast::{BinOp, BitOp, Literal, Node, TypeAnn};
-use crate::eval::declared_width::{NarrowScalar, apply_narrow_kind};
+use crate::eval::declared_width::apply_narrow_kind;
 use crate::eval::struct_resolver::pattern_names;
 
 impl Typer<'_> {
@@ -213,21 +213,13 @@ pub(super) fn is_plain(node: &Node, ty: &Ty) -> bool {
 /// The type of `a & b`, `a | b` or `a ^ b`: the one of the operands, so an operator behind it wraps
 /// at that width. Of two small types of which none holds the other one it is an `i64`.
 pub(super) fn joined_bits(left: Ty, right: Ty) -> Ty {
-    let small = |ty: &Ty| match ty.int() {
-        Some(Int::Narrow(kind)) => Some(kind),
-        _ => None,
-    };
-    let apart = match (small(&left), small(&right)) {
-        (Some(NarrowScalar::Signed(signed)), Some(NarrowScalar::Unsigned(unsigned)))
-        | (Some(NarrowScalar::Unsigned(unsigned)), Some(NarrowScalar::Signed(signed))) => {
-            signed <= unsigned
+    match (left.int(), right.int()) {
+        (Some(Int::Narrow(a)), Some(Int::Narrow(b)))
+            if !small_holds(a, b) && !small_holds(b, a) =>
+        {
+            Ty::Is(TypeAnn::ScalarI64)
         }
-        _ => false,
-    };
-    if apart {
-        Ty::Is(TypeAnn::ScalarI64)
-    } else {
-        arith(left, right)
+        _ => arith(left, right),
     }
 }
 

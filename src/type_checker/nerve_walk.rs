@@ -249,3 +249,14 @@ pub fn any<F: Fn(&Node) -> bool>(node: &Node, pred: &F) -> bool {
     });
     found
 }
+
+/// The statements of `body` that surely run when it does: up to the first one that can leave it.
+#[cfg(feature = "std-surface")]
+pub fn straight(body: &[Node]) -> &[Node] {
+    let leaves = |node: &Node| {
+        matches!(node, Node::Return { .. } | Node::Try { .. })
+            || matches!(node, Node::Call { callee, .. } if callee == "panic")
+    };
+    let end = body.iter().position(|stmt| any(stmt, &leaves));
+    &body[..end.map_or(body.len(), |at| at + 1)]
+}

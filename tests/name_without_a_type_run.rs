@@ -59,11 +59,6 @@ fn numbers((_, bits, signed, x): Of) -> Vec<i128> {
 /// `declarations` and `body` hold `$T` for the type, `$V` for the value, `$P` for the prints and `#`
 /// for the end of a name.
 fn way(name: &str, declarations: &str, body: &str) {
-    way_as(name, declarations, body, |of| of);
-}
-
-/// [`way`] with the type in which `x` calculates.
-fn way_as(name: &str, declarations: &str, body: &str, calculates: fn(Of) -> Of) {
     let mut functions = String::new();
     let mut calls = String::new();
     let mut expected = Vec::new();
@@ -78,7 +73,7 @@ fn way_as(name: &str, declarations: &str, body: &str, calculates: fn(Of) -> Of) 
         functions += &fill(declarations);
         functions += &fill(&format!("\nfn run#() {{ {body} }}\n"));
         calls += &fill("run#(); ");
-        expected.extend(numbers(calculates(of)).iter().map(ToString::to_string));
+        expected.extend(numbers(of).iter().map(ToString::to_string));
     }
     let main = format!("{functions}\nfn score() -> i64 {{ {calls}return 1; }}\n");
     let Some(text) = printed_text(&format!("untyped_{name}"), &main) else {
@@ -133,25 +128,19 @@ fn a_part_of_a_value_has_its_type() {
     );
 }
 
-/// `vec_get` and `map_get` give a number of 64 bits, whatever the collection holds.
-fn of_64_bits((ty, _, _, value): Of) -> Of {
-    (ty, 64, ty != "u64", value)
-}
-
+/// `vec_get` and `map_get` give the type of the element or of the value.
 #[test]
-fn what_std_gives_back_is_a_number_of_64_bits() {
-    way_as(
+fn what_std_gives_back_has_the_type_of_the_element() {
+    way(
         "vec_get",
         "",
         "let mut v: Vec<$T> = vec_new(); v = vec_push(v, $V); let x = vec_get(v, 0); $P",
-        of_64_bits,
     );
-    way_as(
+    way(
         "map_get",
         "",
         "let mut m: map<i64, $T> = map_new(); m = map_insert(m, 1, $V); \
          let x = map_get(m, 1); $P",
-        of_64_bits,
     );
 }
 

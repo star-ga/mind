@@ -1,0 +1,303 @@
+# One program on a line: the rule, a name, what is wanted, the source with \n for a line end. Read by tests/value_kinds_run.rs.
+bits	u8_and_shift	runs 144	fn main() -> i64 { let u: u8 = 200; print(((u & 255) << 1) as i64); return 0; }
+bits	u8_and_minus	runs 254	fn main() -> i64 { let a: u8 = 1; print(((a & a) - 3) as i64); return 0; }
+bits	u8_xor_shift	runs 158	fn main() -> i64 { let u: u8 = 200; let w: u8 = 7; print(((u ^ w) << 1) as i64); return 0; }
+bits	u8_or_mul	runs 144	fn f(u: u8, w: u8) -> i64 { return ((u | w) * 2) as i64; }\nfn main() -> i64 { print(f(200, 8)); return 0; }
+bits	i8_or_plus	runs -128	fn f(u: i8, w: i8) -> i64 { return ((u | w) + 1) as i64; }\nfn main() -> i64 { print(f(120, 7)); return 0; }
+bits	u16_xor_mul	runs 34464	fn f(u: u16, w: u16) -> i64 { return ((u ^ w) * 2) as i64; }\nfn main() -> i64 { print(f(50000, 0)); return 0; }
+bits	u8_hash_loop	runs 87	fn main() -> i64 { let w: u8 = 7; let mut h: u8 = 5; for i in 0..4 { h = ((h ^ w) * 31) >> 1; } print(h); return 0; }
+bits	u8_hash_let	runs 120	fn f(h: u8, w: u8) -> i64 { let t = (h ^ w) * 31; if t == 184 { return 1; } return t as i64; }\nfn main() -> i64 { print(f(200, 64)); return 0; }
+bits	u8_and_cmp	runs 1	fn f(u: u8) -> i64 { if (u & 255) + 100 < 60 { return 1; } return 0; }\nfn main() -> i64 { print(f(200)); return 0; }
+bits	u8_field	runs 144	struct P { u: u8 }\nfn main() -> i64 { let p = P { u: 200 }; print(((p.u & 255) * 2) as i64); return 0; }
+bits	u8_elem	runs 144	fn main() -> i64 { let p: [u8; 2] = [200, 1]; print(((p[0] & 255) * 2) as i64); return 0; }
+bits	bytes_elem	runs 150	fn main() -> i64 { let b: bytes = [100]; let r = (b[0] + 200) / 2; print(r as i64); return 0; }
+bits	bytes_elem_i	runs 150	fn main() -> i64 { let b: bytes[2] = [100, 1]; print(((b[0] + 200) / 2) as i64); return 0; }
+bits	u8_not_plus	runs 1	fn f(u: u8) -> i64 { return (~u + 2) as i64; }\nfn main() -> i64 { print(f(0)); return 0; }
+bits	u8_not	runs 255	fn f(u: u8) -> i64 { return (~u) as i64; }\nfn main() -> i64 { print(f(0)); return 0; }
+bits	u32_and_mul	runs 0	fn f(u: u32, w: u32) -> i64 { return ((u & w) * 2) as i64; }\nfn main() -> i64 { print(f(2147483648, 2147483648)); return 0; }
+bits	i32_xor_plus	runs -2147483648	fn f(u: i32, w: i32) -> i64 { return ((u ^ w) + 1) as i64; }\nfn main() -> i64 { print(f(2147483647, 0)); return 0; }
+bits	u8_shift_div	runs 72	fn f(u: u8) -> i64 { return ((u << 1) / 2) as i64; }\nfn main() -> i64 { print(f(200)); return 0; }
+bits	u8_shr_plus	runs 44	fn f(u: u8) -> i64 { return ((u >> 0) + 100) as i64; }\nfn main() -> i64 { print(f(200)); return 0; }
+bits	u8_plain	runs 44	fn f(u: u8) -> i64 { return (u + 100) as i64; }\nfn main() -> i64 { print(f(200)); return 0; }
+bits	string_byte	runs 300	import std.string;\nfn main() -> i64 { let s: String = "d"; print(string_get_byte(s, 0) + 200); return 0; }
+text_as_number	text_i32	refused E2001	fn main() -> i64 { let n: i32 = "12"; print(n as i64); return 0; }
+text_as_number	text_u8	refused E2001	fn main() -> i64 { let n: u8 = "12"; print(n as i64); return 0; }
+text_as_number	text_f64	refused E2001	fn main() -> i64 { let n: f64 = "12"; print(n as i64); return 0; }
+text_as_number	text_bool	refused E2001	fn main() -> i64 { let n: bool = "12"; if n { print(1); } else { print(0); } return 0; }
+text_as_number	text_i32_arg	refused E2001	fn f(n: i32) -> i64 { return n as i64; }\nfn main() -> i64 { print(f("12")); return 0; }
+text_as_number	text_i32_ret	refused E2001	fn f() -> i32 { return "12"; }\nfn main() -> i64 { print(f() as i64); return 0; }
+text_as_number	text_i32_field	refused E2001	struct P { n: i32 }\nfn main() -> i64 { let p = P { n: "12" }; print(p.n as i64); return 0; }
+text_as_number	int_text	refused E2001	import std.string;\nfn main() -> i64 { let n: String = 12; print(string_len(n)); return 0; }
+text_as_number	text_i8	refused E2001	fn main() -> i64 { let n: i8 = "12"; print(n as i64); return 0; }
+text_as_number	text_u32	refused E2001	fn main() -> i64 { let n: u32 = "12"; print(n as i64); return 0; }
+text_as_number	text_f32	refused E2001	fn main() -> i64 { let n: f32 = "12"; print(n as i64); return 0; }
+text_as_number	text_assign	refused E2001	fn main() -> i64 { let mut n: i32 = 4; n = "12"; print(n as i64); return 0; }
+text_as_number	text_loop	refused E2001	fn main() -> i64 { let mut s: i64 = 0; for i in 0..2 { let n: i32 = "12"; s = s + n as i64; } print(s); return 0; }
+text_as_number	text_if	refused E2001	fn f(c: i64) -> i32 { return if c > 0 { "ab" } else { 5 }; }\nfn main() -> i64 { print(f(1) as i64); return 0; }
+text_as_number	text_payload	refused E2001	fn main() -> i64 { let a: Option<i32> = Some("12"); print(match a { Some(v) => v as i64, None => 0, }); return 0; }
+text_as_number	text_cast	refused E2016	fn main() -> i64 { let n: i64 = "12" as i64; print(n); return 0; }
+text_as_number	text_cast32	refused E2016	fn main() -> i64 { let n: i32 = "12" as i32; print(n as i64); return 0; }
+text_as_number	const_text	refused E2001	const K: i32 = "12";\nfn main() -> i64 { print(K as i64); return 0; }
+text_as_number	text_cond	warned value_change	fn main() -> i64 { if "ab" { print(1); } else { print(0); } return 0; }
+text_as_number	array_i32	refused E2001	fn main() -> i64 { let a: array<i64> = [4]; let n: i32 = a; print(n as i64); return 0; }
+text_as_number	set_kind_ret	warned value_change	fn f() -> i64 { let m: set<string> = { "ab", "cd" }; let n: set<i64> = m; let mut s: i64 = 0; for x in n { s = s + x; } return s; }\nfn main() -> i64 { print(f()); return 0; }
+text_as_number	struct_plus_int_ret	warned value_change	struct P { x: i64 }\nfn f() -> i64 { let p = P { x: 1 }; let n = p + 1; return n; }\nfn main() -> i64 { print(f()); return 0; }
+text_as_number	text_plus_int	warned value_change	fn f(p: string) -> i64 { let n = p + 1; return n; }\nfn main() -> i64 { print(f("ab")); return 0; }
+text_as_number	text_eq_int	warned value_change	fn f(p: string) -> i64 { if p == 1 { return 1; } return 0; }\nfn main() -> i64 { print(f("ab")); return 0; }
+text_as_number	text_if_b	warned value_change	fn f(p: string) -> i64 { if p { return 1; } return 0; }\nfn main() -> i64 { print(f("")); return 0; }
+text_as_number	unused_text_i32	refused E2001	fn f() -> i64 { let n: i32 = "12"; if n > 0 { return 1; } return 0; }\nfn main() -> i64 { print(f()); return 0; }
+text_as_number	option_cast	warned value_change	fn f() -> i64 { let o: Option<i64> = Some(4); return o as i64; }\nfn main() -> i64 { print(f()); return 0; }
+text_as_number	list_cast	warned value_change	fn f() -> i64 { let o: array<i64> = [4]; return o as i64; }\nfn main() -> i64 { print(f()); return 0; }
+text_as_number	text_cast_f64	refused E2016	fn f() -> f64 { return "ab" as f64; }\nfn main() -> i64 { print(f() as i64); return 0; }
+text_as_number	text_int	unbuilt lower.print_operand	fn main() -> i64 { let n: i64 = "12"; print(n); return 0; }
+text_as_number	text_i64_assign	unbuilt lower.print_operand	fn main() -> i64 { let mut n: i64 = 4; n = "12"; print(n); return 0; }
+text_as_number	text_elem	refused E2001	fn main() -> i64 { let a: [i32; 2] = ["12", 5]; print(a[0] as i64); return 0; }
+text_as_number	text_elem_u8	refused E2036	fn main() -> i64 { let mut a: [u8; 2] = [1, 5]; a[0] = "ab"; print(a[0] as i64); return 0; }
+text_as_number	record_i32	refused E2001	struct P { x: i64 }\nfn main() -> i64 { let n: i32 = P { x: 4 }; print(n as i64); return 0; }
+text_as_number	option_i32	refused E2001	fn main() -> i64 { let a: Option<i64> = Some(4); let n: i32 = a; print(n as i64); return 0; }
+text_as_number	enum_i32	refused E2001	enum E { A(i64), B }\nfn main() -> i64 { let n: i32 = E::A(4); print(n as i64); return 0; }
+text_as_number	enum_f64	refused E2001	enum E { A, B }\nfn main() -> i64 { let n: f64 = E::B; print((n * 10.0) as i64); return 0; }
+text_as_number	record_f64	refused E2001	struct P { x: i64 }\nfn main() -> i64 { let n: f64 = P { x: 4 }; print(n as i64); return 0; }
+text_as_number	record_bool	refused E2001	struct P { x: i64 }\nfn main() -> i64 { let n: bool = P { x: 4 }; if n { print(1); } else { print(0); } return 0; }
+text_as_number	text_i64_assign_ret	unbuilt lower.print_operand	fn f() -> i64 { let mut n: i64 = 4; n = "12"; return n; }\nfn main() -> i64 { print(f()); return 0; }
+text_as_number	text_i64_let_ret	unbuilt lower.print_operand	fn f() -> i64 { let n: i64 = "12"; return n; }\nfn main() -> i64 { print(f()); return 0; }
+text_as_number	struct_plus_int_let	refused E2001	struct P { x: i64 }\nfn main() -> i64 { let p = P { x: 1 }; let n: i64 = p + 1; print(n); return 0; }
+text_as_number	array_plus_int	refused E2005	fn f(p: array<i64>) -> i64 { let n = p + 1; return n; }\nfn main() -> i64 { let a: array<i64> = [1]; print(f(a)); return 0; }
+number_as_address	int_text_b	refused E2001	import std.string;\nfn main() -> i64 { let k: i64 = 12; let n: String = k; print(string_len(n)); return 0; }
+number_as_address	int_array_lit	refused E2001	fn main() -> i64 { let n: array<i64> = 0; print(n.len()); return 0; }
+number_as_address	int_array_mem	warned value_change	fn mk(n: i64) -> array<i64> { return __mind_alloc(n); }\nfn main() -> i64 { let a: array<i64> = mk(64); print(a.len() + 50); return 0; }
+number_as_address	int_record	warned value_change	struct P { x: i64 }\nfn main() -> i64 { let k: i64 = __mind_alloc(64); let p: P = k; print(p.x + 50); return 0; }
+number_as_address	int_option	warned value_change	fn f(v: i64) -> Option<i64> { return v; }\nfn main() -> i64 { print(match f(__mind_alloc(64)) { Some(v) => v + 50, None => 60, }); return 0; }
+number_as_address	pop_option	warned value_change	fn f(v: array<i64>) -> Option<i64> { return v.pop(); }\nfn main() -> i64 { let a: array<i64> = [7]; print(match f(a) { Some(v) => v, None => 0, }); return 0; }
+number_as_address	int_map	warned narrowing	fn main() -> i64 { let k: i64 = __mind_alloc(64); let m: map<i64, i64> = k; print(m.len() + 50); return 0; }
+number_as_address	null_text_len	warned value_change	import std.string;\nfn main() -> i64 { let s: string = __mind_alloc(64); print(string_len(s) + 50); return 0; }
+number_as_address	i64_array_field	warned narrowing	struct S { xs: array<i64>, k: i64 }\nfn f() -> i64 { let k: i64 = __mind_alloc(64); let s = S { xs: k, k: 1 }; return s.xs.len(); }\nfn main() -> i64 { print(f() + 50); return 0; }
+number_as_address	i64_text_field	warned value_change	import std.string;\nstruct S { t: String }\nfn main() -> i64 { let k: i64 = __mind_alloc(64); let s = S { t: k }; print(string_len(s.t) + 50); return 0; }
+number_as_address	i64_text_ret	warned value_change	import std.string;\nfn f() -> String { return __mind_alloc(64); }\nfn main() -> i64 { print(string_len(f()) + 50); return 0; }
+number_as_address	i64_text_arg	warned value_change	import std.string;\nfn f(s: String) -> i64 { return string_len(s); }\nfn main() -> i64 { let k: i64 = __mind_alloc(64); print(f(k) + 50); return 0; }
+number_as_address	i64_record_arg	warned value_change	struct P { x: i64 }\nfn f(s: P) -> i64 { return s.x; }\nfn main() -> i64 { let k: i64 = __mind_alloc(64); print(f(k) + 50); return 0; }
+number_as_address	i64_enum	warned value_change	enum E { A(i64), B }\nfn main() -> i64 { let k: i64 = __mind_alloc(64); let e: E = k; print(match e { E::A(x) => x + 50, E::B => 60, }); return 0; }
+number_as_address	i64_tuple	warned value_change	fn f() -> (i64, i64) { return __mind_alloc(64); }\nfn main() -> i64 { print(f().1 + 50); return 0; }
+number_as_address	i64_option_let	warned value_change	fn main() -> i64 { let k: i64 = __mind_alloc(64); let o: Option<i64> = k; print(match o { Some(v) => v + 50, None => 60, }); return 0; }
+number_as_address	i64_option_loop	warned value_change	fn main() -> i64 { let mut o: Option<i64> = None; for i in 0..2 { o = __mind_alloc(64); } print(match o { Some(v) => v + 50, None => 60, }); return 0; }
+number_as_address	int_array	refused E2001	fn main() -> i64 { let k: i64 = 12; let n: array<i64> = k; print(n.len()); return 0; }
+number_as_address	i64_fixed_array	refused E2001	fn f(a: [i64; 2]) -> i64 { return a[0]; }\nfn main() -> i64 { let k: i64 = __mind_alloc(64); print(f(k) + 50); return 0; }
+number_as_address	handle_arg	runs 3	fn n(h: i64) -> i64 { let v: array<i64> = h; return v.len(); }\nfn main() -> i64 { let v: array<i64> = [4, 5, 6]; print(n(v)); return 0; }
+number_as_address	handle_cast	runs 3	fn n(h: i64) -> i64 { let v: array<i64> = h; return v.len(); }\nfn main() -> i64 { let v: array<i64> = [4, 5, 6]; print(n(v as i64)); return 0; }
+number_as_address	handle_field	runs 3	struct Q { h: i64 }\nfn main() -> i64 { let v: array<i64> = [4, 5, 6]; let q = Q { h: v }; let w: array<i64> = q.h; print(w.len()); return 0; }
+number_as_address	handle_text	runs 3	import std.string;\nfn n(h: i64) -> i64 { let s: String = h; return string_len(s); }\nfn main() -> i64 { let t: String = "abc"; print(n(t)); return 0; }
+number_as_address	handle_record	runs 7	struct P { x: i64 }\nfn n(h: i64) -> i64 { let p: P = h; return p.x; }\nfn main() -> i64 { let p = P { x: 7 }; print(n(p as i64)); return 0; }
+number_as_address	handle_map	runs 1	fn n(h: i64) -> i64 { let m: map<i64, i64> = h; return m.len(); }\nfn main() -> i64 { let mut m: map<i64, i64> = {}; m.insert(2, 3); print(n(m)); return 0; }
+number_as_address	condition	runs 1	fn main() -> i64 { let v: array<i64> = [4]; if v { print(1); } else { print(0); } return 0; }
+number_as_address	null_tested	runs 7	fn main() -> i64 { let v: array<i64> = 0; if v as i64 == 0 { print(7); } else { print(v.len()); } return 0; }
+library_read	vec_get_fn	runs 22	import std.vec;\nfn f(m: Vec<u8>) -> i64 { return ((vec_get(m, 0) + 100) / 2) as i64; }\nfn main() -> i64 { let mut m: Vec<u8> = vec_new(); m = vec_push(m, 200); print(f(m)); return 0; }
+library_read	vec_get_u8	runs 44 22	import std.vec;\nfn main() -> i64 { let mut m: Vec<u8> = vec_new(); m = vec_push(m, 200); let w: u8 = vec_get(m, 0) + 100; print(w as i64); print(((vec_get(m, 0) + 100) / 2) as i64); return 0; }
+library_read	vec_get_i8	runs -56	import std.vec;\nfn main() -> i64 { let mut m: Vec<i8> = vec_new(); m = vec_push(m, 100); print((vec_get(m, 0) + 100) as i64); return 0; }
+library_read	vec_get_u32	runs 0	import std.vec;\nfn main() -> i64 { let mut m: Vec<u32> = vec_new(); m = vec_push(m, 4294967295); print(((vec_get(m, 0) + 1) / 2) as i64); return 0; }
+library_read	map_get_std_u8	runs 22	import std.map;\nfn main() -> i64 { let mut m: map<i64, u8> = {}; m.insert(1, 200); print(((map_get(m, 1) + 100) / 2) as i64); return 0; }
+library_read	vec_get_loop	runs 22	import std.vec;\nfn main() -> i64 { let mut m: Vec<u8> = vec_new(); m = vec_push(m, 200); let mut s: i64 = 0; for i in 0..1 { s = s + ((vec_get(m, i) + 100) / 2) as i64; } print(s); return 0; }
+library_read	u64_vec_get	runs 0 6148914691236517205	import std.vec;\nfn main() -> i64 { let mut v: Vec<u64> = vec_new(); v = vec_push(v, 18446744073709551615); if vec_get(v, 0) < 1 { print(1); } else { print(0); } print(vec_get(v, 0) / 3); return 0; }
+list_of_u64	list_u64_untyped_print	runs 18446744073709551615	fn main() -> i64 { let a = [18446744073709551615, 1]; print(a[0]); return 0; }
+list_of_u64	list_u64_direct	runs 6148914691236517205	fn main() -> i64 { let a = [1, 18446744073709551615]; print(a[1] / 3); return 0; }
+list_of_u64	list_u64_cmp	runs 0	fn main() -> i64 { let a = [1, 18446744073709551615]; if a[1] < 5 { print(1); } else { print(0); } return 0; }
+list_of_u64	list_u64_untyped_shift	runs 1	fn main() -> i64 { let a = [18446744073709551615, 1]; print((a[0] >> 63) as i64); return 0; }
+list_of_u64	list_u64_untyped_f64	runs 1	fn main() -> i64 { let a = [18446744073709551615, 1]; let f: f64 = a[0] as f64; if f > 1.0 { print(1); } else { print(0); } return 0; }
+list_of_u64	list_u64_untyped_loop	runs 0	fn main() -> i64 { let a = [18446744073709551615, 1]; let mut n: i64 = 0; for x in a { if x < 1 { n = n + 1; } } print(n); return 0; }
+list_of_u64	list_u64_untyped	runs 6148914691236517205	fn main() -> i64 { let a = [1, 18446744073709551615]; let x: u64 = a[1]; print(x / 3); return 0; }
+list_of_u64	let_u64_untyped	runs 6148914691236517205	fn main() -> i64 { let a = 18446744073709551615; print(a / 3); return 0; }
+list_of_u64	low	runs -2	fn main() -> i64 { let a = [1, 2]; print(a[0] - 3); return 0; }
+list_of_u64	typed	runs 6148914691236517205	fn main() -> i64 { let a: array<u64> = [18446744073709551615, 1]; print(a[0] / 3); return 0; }
+list_of_u64	second	runs 18446744073709551615 6148914691236517205	fn main() -> i64 { let a = [18446744073709551615, 1]; let b = a; print(b[0]); print(b[0] / 3); return 0; }
+list_of_u64	nested	runs 18446744073709551615	fn main() -> i64 { let a = [[18446744073709551615, 1], [2, 3]]; print(a[0][0]); return 0; }
+list_of_u64	nested_div	runs 6148914691236517205	fn main() -> i64 { let a = [[18446744073709551615, 1], [2, 3]]; let r = a[0]; print(r[0] / 3); return 0; }
+list_of_u64	branch	runs 18446744073709551615	fn main() -> i64 { let c: i64 = 1; let a = if c > 0 { [18446744073709551615, 1] } else { [2, 3] }; print(a[0]); return 0; }
+list_of_u64	direct	runs 6148914691236517205	fn main() -> i64 { print([18446744073709551615, 1][0] / 3); return 0; }
+list_of_u64	store	runs 6148914691236517205	fn main() -> i64 { let mut a = [1, 18446744073709551615]; a[0] = a[1]; print(a[0] / 3); return 0; }
+list_of_u64	for	runs 6148914691236517205 0	fn main() -> i64 { let a = [18446744073709551615, 1]; for x in a { print(x / 3); } return 0; }
+list_of_u64	tuple	runs 18446744073709551615	fn main() -> i64 { let a = (18446744073709551615, 1); print(a.0); return 0; }
+list_of_u64	map	runs 18446744073709551615	fn main() -> i64 { let m = {1: 18446744073709551615}; print(m.get(1)); return 0; }
+list_of_u64	native_low	runs 1	fn main() -> i64 { let a = [18446744073709551615, 1]; print(a[1]); return 0; }
+parts	option_narrow	warned value_change	fn mk(k: i64) -> Option<u8> { let r: Option<i64> = Some(k); return r; }\nfn main() -> i64 { print(match mk(300) { Some(x) => x as i64, None => 0, }); return 0; }
+parts	option_none_start	warned value_change	fn mk(k: i64) -> Option<u8> { let mut r = None; if k > 5 { r = Some(k); } return r; }\nfn main() -> i64 { print(match mk(300) { Some(x) => x as i64, None => 0, }); return 0; }
+parts	const_array	refused E2001	const T: [i64; 2] = [300, 1];\nfn main() -> i64 { let b: [u8; 2] = T; print(b[0] as i64); return 0; }
+parts	array_let	refused E2001	fn main() -> i64 { let t: [i64; 2] = [300, 1]; let b: [u8; 2] = t; print(b[0] as i64); return 0; }
+parts	array_arg	refused E2001	fn f(b: [u8; 2]) -> i64 { return b[0] as i64; }\nfn main() -> i64 { let t: [i64; 2] = [300, 1]; print(f(t)); return 0; }
+parts	array_ret	warned value_change	fn f(t: [i64; 2]) -> [u8; 2] { return t; }\nfn main() -> i64 { print(f([300, 1])[0] as i64); return 0; }
+parts	result_narrow	warned value_change	fn g(k: i64) -> Result<i64, i64> { return Ok(k); }\nfn f(k: i64) -> Result<u8, i64> { return g(k); }\nfn main() -> i64 { print(match f(300) { Ok(x) => x as i64, Err(e) => 0, }); return 0; }
+parts	tuple_narrow	runs 44	fn f(k: i64) -> (i64, i64) { return (k, 1); }\nfn main() -> i64 { let t: (u8, i64) = f(300); print(t.0 as i64); return 0; }
+parts	vec_narrow	refused E2001	fn f(k: i64) -> array<i64> { let a: array<i64> = [k]; return a; }\nfn main() -> i64 { let b: array<u8> = f(300); print(b[0] as i64); return 0; }
+parts	option_sign	runs 6148914691236517205	fn g(k: i64) -> Option<i64> { return Some(k); }\nfn main() -> i64 { let o: Option<u64> = g(-1); print(match o { Some(x) => x / 3, None => 0, }); return 0; }
+parts	map_value_kind	warned value_change	fn main() -> i64 { let m: map<i64, string> = {}; m.insert(1, "ab"); let n: map<i64, i64> = m; print(n.get(1)); return 0; }
+parts	map_insert_kind	refused E2001	fn main() -> i64 { let mut m: map<i64, string> = {}; m.insert(1, 5); print(m.len()); return 0; }
+parts	map_literal_kind	refused E2001	fn main() -> i64 { let m: map<i64, i64> = { 1: "ab" }; print(m.get(1)); return 0; }
+parts	set_kind	refused E2001	fn main() -> i64 { let mut m: set<string> = {}; m.insert(5); print(m.len()); return 0; }
+parts	set_place	warned value_change	fn main() -> i64 { let m: set<string> = { "ab", "cd" }; let n: set<i64> = m; for x in n { print(x); } return 0; }
+parts	known_let	runs 3	fn main() -> i64 { let a = [1, 3]; let b: [u8; 2] = a; print(b[1] as i64); return 0; }
+parts	known_arg	runs 3	fn f(x: [u8; 3]) -> i64 { return x[1] as i64; }\nfn main() -> i64 { let a = [1, 3, 5]; print(f(a)); return 0; }
+parts	known_const	runs 3	const T: [i64; 3] = [1, 2, 3];\nfn main() -> i64 { let b: [u8; 3] = T; print(b[2] as i64); return 0; }
+parts	known_return	runs 3	fn f() -> [u8; 2] { let a = [1, 3]; return a; }\nfn main() -> i64 { let b: [u8; 2] = f(); print(b[1] as i64); return 0; }
+parts	known_field	runs 3	struct S { t: [u8; 2] }\nfn main() -> i64 { let a = [1, 3]; let s = S { t: a }; print(s.t[1] as i64); return 0; }
+parts	known_some	runs 3	fn main() -> i64 { let o: Option<i64> = Some(3); let p: Option<u8> = o; print(match p { Some(x) => x as i64, None => 0, }); return 0; }
+parts	known_over	refused E2001	fn main() -> i64 { let a = [1, 300]; let b: [u8; 2] = a; print(b[1] as i64); return 0; }
+parts	known_float	refused E2001	fn main() -> i64 { let a: [i64; 2] = [1, 3]; let b: [f64; 2] = a; print(b[1] as i64); return 0; }
+payload	none_default_f64	runs 9	fn main() -> i64 { let o = None; print(o.unwrap_or(9.5) as i64); return 0; }
+payload	none_default_ref	runs 9	fn f(r: &Option<f64>) -> i64 { return r.unwrap_or(9.5) as i64; }\nfn main() -> i64 { let o: Option<f64> = None; print(f(&o)); return 0; }
+payload	none_default_u8	runs 22	fn main() -> i64 { let r = Err(4); print(((r.unwrap_or(200 as u8) + 100) / 2) as i64); return 0; }
+payload	ref_option_u64	runs 6148914691236517205	fn f(r: &Option<u64>) -> u64 { return match r { Some(x) => x / 3, None => 0, }; }\nfn main() -> i64 { let o: Option<u64> = Some(18446744073709551615); print(f(&o)); return 0; }
+payload	none_default_ref_some	unbuilt E6009	fn f(r: &Option<f64>) -> i64 { return r.unwrap_or(9.5) as i64; }\nfn main() -> i64 { let o: Option<f64> = Some(4.5); print(f(&o)); return 0; }
+payload	none_default_u64	runs 6148914691236517205	fn main() -> i64 { let o = None; let u: u64 = 18446744073709551615; print(o.unwrap_or(u) / 3); return 0; }
+payload	ref_match_f64	unbuilt E6009	fn f(r: &Option<f64>) -> i64 { return match r { Some(x) => x as i64, None => 0, }; }\nfn main() -> i64 { let o: Option<f64> = Some(4.5); print(f(&o)); return 0; }
+payload	ref_u64	runs 0	fn f(r: &u64) -> i64 { if r < 1 { return 1; } return 0; }\nfn main() -> i64 { let o: u64 = 18446744073709551615; print(f(&o)); return 0; }
+payload	ref_f64	runs 1	fn f(r: &f64) -> i64 { if r < -1.0 { return 1; } return 0; }\nfn main() -> i64 { let o: f64 = -2.0; print(f(&o)); return 0; }
+payload	ref_u8	runs 22	fn f(r: &u8) -> i64 { return ((r + 100) / 2) as i64; }\nfn main() -> i64 { let o: u8 = 200; print(f(&o)); return 0; }
+payload	typed_b	runs 9	fn main() -> i64 { let o: Option<i64> = None; print(o.unwrap_or(9)); return 0; }
+payload	later	runs 3	fn main() -> i64 { let mut o = None; o = Some(3); print(o.unwrap_or(9)); return 0; }
+payload	later_f	runs 3	fn main() -> i64 { let mut o = None; let c: i64 = 1; if c > 0 { o = Some(3); } print(o.unwrap_or(9.5) as i64); return 0; }
+payload	int	runs 8	fn main() -> i64 { let o = None; print(o.unwrap_or(7) + 1); return 0; }
+payload	ref	runs -3	fn f(r: &Option<i64>) -> i64 { return r.unwrap_or(2) - 5; }\nfn main() -> i64 { let o: Option<i64> = None; print(f(&o)); return 0; }
+payload	ref_u8_b	runs 22	fn f(r: &Option<u8>) -> i64 { return ((r.unwrap_or(1) + 100) / 2) as i64; }\nfn main() -> i64 { let o: Option<u8> = Some(200); print(f(&o)); return 0; }
+payload	ref_match	runs 4	fn f(r: &Option<i64>) -> i64 { return match r { Some(x) => x, None => 0, }; }\nfn main() -> i64 { let o: Option<i64> = Some(4); print(f(&o)); return 0; }
+payload	ref_pass	runs 4	fn g(r: &Option<i64>) -> i64 { return r.unwrap_or(0); }\nfn f(r: &Option<i64>) -> i64 { return g(r); }\nfn main() -> i64 { let o: Option<i64> = Some(4); print(f(&o)); return 0; }
+payload	ref_result	runs 4	fn f(r: &Result<i64, String>) -> i64 { if r.is_ok() { return r.unwrap(); } return 0; }\nfn main() -> i64 { let o: Result<i64, String> = Ok(4); print(f(&o)); return 0; }
+payload	text	runs ab	fn main() -> i64 { let o = None; print(o.unwrap_or("ab")); return 0; }
+method_result	trait_i32_mixed_plus	runs 5000000000	struct M { x: i64 }\ntrait T { fn n(m: M) -> u32; }\nimpl T for M { fn n(m: M) -> u32 { return 4000000000; } }\nfn main() -> i64 { let m = M { x: 1 }; let k: i64 = 1000000000; print(m.n() + k); return 0; }
+method_result	i32_result_mixed	runs 1000000000000	struct M { x: i64 }\ntrait T { fn n(m: M) -> i32; }\nimpl T for M { fn n(m: M) -> i32 { return 1000000; } }\nfn main() -> i64 { let m = M { x: 1 }; let k: i64 = 1000000; print(m.n() * k); return 0; }
+method_result	i32_result_i64	runs 1000000000000	fn n() -> i32 { return 1000000; }\nfn main() -> i64 { let k: i64 = 1000000; print(n() as i64 * k); return 0; }
+method_result	i32_fn_mixed	runs 1000000000000	fn n() -> i32 { return 1000000; }\nfn main() -> i64 { let k: i64 = 1000000; print(n() * k); return 0; }
+method_result	u32_fn_mixed_plus	runs 5000000000	fn n() -> u32 { return 4000000000; }\nfn main() -> i64 { let k: i64 = 1000000000; let r: i64 = n() + k; print(r); return 0; }
+method_result	i32_var_mixed	runs 1000000000000	fn f(n: i32) -> i64 { let k: i64 = 1000000; return n * k; }\nfn main() -> i64 { print(f(1000000)); return 0; }
+method_result	u8_field_mixed	runs 1001	struct P { a: i64, b: u8 }\nfn main() -> i64 { let p = P { a: 1000, b: 1 }; print(p.a + p.b); return 0; }
+method_result	u32_name_wrap	runs 2	fn g(k: u32) -> u32 { return k; }\nfn f() -> i64 { let mut a = g(1); for i in 0..2 { a = 4294967298; } return a as i64; }\nfn main() -> i64 { print(f()); return 0; }
+method_result	u8_name_wrap	runs 44	fn g(k: u8) -> u8 { return k; }\nfn f() -> i64 { let mut a = g(1); a = 300; return a as i64; }\nfn main() -> i64 { print(f()); return 0; }
+method_result	trait_u8_mixed	runs 1200	struct M { x: i64 }\ntrait T { fn n(m: M) -> u8; }\nimpl T for M { fn n(m: M) -> u8 { return 200; } }\nfn main() -> i64 { let m = M { x: 1 }; let k: i64 = 1000; print(m.n() + k); return 0; }
+method_result	trait_loop	runs 3000000000000	struct M { x: i64 }\ntrait T { fn n(m: M) -> i32; }\nimpl T for M { fn n(m: M) -> i32 { return 1000000; } }\nfn main() -> i64 { let m = M { x: 1 }; let k: i64 = 1000000; let mut s: i64 = 0; for i in 0..3 { s = s + m.n() * k; } print(s); return 0; }
+method_result	trait_param_k	runs 1000000000000	struct M { x: i64 }\ntrait T { fn n(m: M) -> i32; }\nimpl T for M { fn n(m: M) -> i32 { return 1000000; } }\nfn f(k: i64) -> i64 { let m = M { x: 1 }; return m.n() * k; }\nfn main() -> i64 { print(f(1000000)); return 0; }
+method_result	let	runs 2000000000000	struct M { x: i64 }\ntrait T { fn n(m: M) -> i32; }\nimpl T for M { fn n(m: M) -> i32 { return 2000000; } }\nfn main() -> i64 { let m = M { x: 1 }; let k: i64 = 1000000; let a = m.n(); print(a * k); return 0; }
+method_result	wrap	runs 1385447424	struct M { x: i64 }\ntrait T { fn n(m: M) -> i32; }\nimpl T for M { fn n(m: M) -> i32 { return 2000000; } }\nfn main() -> i64 { let m = M { x: 1 }; print(m.n() * m.n()); return 0; }
+method_result	type_call	runs 2000000000000	struct M { x: i64 }\ntrait T { fn n(m: M) -> i32; }\nimpl T for M { fn n(m: M) -> i32 { return 2000000; } }\nfn main() -> i64 { let m = M { x: 1 }; let k: i64 = 1000000; print(M.n(m) * k); return 0; }
+method_result	left	runs 2000000000000	struct M { x: i64 }\ntrait T { fn n(m: M) -> i32; }\nimpl T for M { fn n(m: M) -> i32 { return 2000000; } }\nfn main() -> i64 { let m = M { x: 1 }; let k: i64 = 1000000; print(k * (m.n())); return 0; }
+method_result	loop	runs -4364279808	struct M { x: i64 }\ntrait T { fn n(m: M) -> i32; }\nimpl T for M { fn n(m: M) -> i32 { return 2000000; } }\nfn main() -> i64 { let m = M { x: 1 }; let mut s = m.n(); let mut t: i64 = 0; for i in 0..3 { t = t + m.n() * 1000000; } print(t); return 0; }
+method_result	count	runs 3	struct M { x: i64 }\ntrait T { fn n(m: M) -> i32; }\nimpl T for M { fn n(m: M) -> i32 { return 3; } }\nfn main() -> i64 { let m = M { x: 1 }; let mut s: i64 = 0; for i in 0..m.n() { s = s + 1; } print(s); return 0; }
+method_result	neg	runs -2000000	struct M { x: i64 }\ntrait T { fn n(m: M) -> i32; }\nimpl T for M { fn n(m: M) -> i32 { return 2000000; } }\nfn main() -> i64 { let m = M { x: 1 }; print(-m.n()); return 0; }
+method_result	cmp	runs 1	struct M { x: i64 }\ntrait T { fn n(m: M) -> i32; }\nimpl T for M { fn n(m: M) -> i32 { return 2000000; } }\nfn main() -> i64 { let m = M { x: 1 }; let k: i64 = 4294967296; if m.n() < k { print(1); } else { print(0); } return 0; }
+method_result	field	runs 2000000	struct M { x: i64 }\ntrait T { fn n(m: M) -> i32; }\nimpl T for M { fn n(m: M) -> i32 { return 2000000; } }\nstruct Q { a: i32, b: i64 }\nfn main() -> i64 { let m = M { x: 1 }; let q = Q { a: m.n(), b: 1 }; print(q.a); return 0; }
+negative_zero	neg_zero_ret2	runs -9223372036854775808	fn h() -> [f64; 2] { return [-0.0, -0.0]; }\nfn main() -> i64 { let a: [f64; 2] = h(); print(__mind_f64_to_bits(a[0])); return 0; }
+negative_zero	neg_zero_div	runs 1	fn h() -> [f64; 2] { return [-0.0, -0.0]; }\nfn main() -> i64 { let a: [f64; 2] = h(); if 1.0 / a[1] < 0.0 { print(1); } else { print(0); } return 0; }
+negative_zero	neg_zero_arg	runs -9223372036854775808	fn g(a: [f64; 2]) -> i64 { return __mind_f64_to_bits(a[0]); }\nfn main() -> i64 { print(g([-0.0, -0.0])); return 0; }
+negative_zero	neg_zero_f32	runs 1	fn h() -> [f32; 2] { return [-0.0, -0.0]; }\nfn main() -> i64 { let a: [f32; 2] = h(); let x: f32 = a[1]; let y: f64 = x as f64; if 1.0 / y < 0.0 { print(1); } else { print(0); } return 0; }
+negative_zero	neg_zero_loop	runs 3	fn h() -> [f64; 3] { return [-0.0, -0.0, -0.0]; }\nfn main() -> i64 { let a: [f64; 3] = h(); let mut n: i64 = 0; for i in 0..3 { if 1.0 / a[i] < 0.0 { n = n + 1; } } print(n); return 0; }
+negative_zero	int_neg_zero	runs 1	fn main() -> i64 { let a: [f64; 1] = [-0]; if 1.0 / a[0] > 0.0 { print(1); } else { print(0); } return 0; }
+negative_zero	neg_zero_let	runs -9223372036854775808	fn main() -> i64 { let a: [f64; 2] = [-0.0, -0.0]; print(__mind_f64_to_bits(a[0])); return 0; }
+negative_zero	neg_zero_mixed	runs -9223372036854775808	fn h() -> [f64; 2] { return [-0.0, 1.0]; }\nfn main() -> i64 { let a: [f64; 2] = h(); print(__mind_f64_to_bits(a[0])); return 0; }
+negative_zero	neg_zero_const	runs -9223372036854775808	const T: [f64; 2] = [-0.0, -0.0];\nfn main() -> i64 { print(__mind_f64_to_bits(T[0])); return 0; }
+negative_zero	neg_zero_param	runs -9223372036854775808	fn h(z: f64) -> f64 { return -z; }\nfn main() -> i64 { print(__mind_f64_to_bits(h(0.0))); return 0; }
+negative_zero	index	runs 1	const T: [f64; 3] = [-0.0, -0.0, -0.0];\nfn f(i: i64) -> i64 { if 1.0 / T[i] < 0.0 { return 1; } return 0; }\nfn main() -> i64 { print(f(2)); return 0; }
+negative_zero	two	runs 1 1	const T: [f64; 2] = [-0.0, -0.0];\nconst U: [f64; 2] = [3.0, 4.0];\nfn f(i: i64) -> i64 { if 1.0 / T[i] < 0.0 { return 1; } return 0; }\nfn g(i: i64) -> i64 { if 1.0 / U[i] < 1.0 { return 1; } return 0; }\nfn main() -> i64 { print(f(1)); print(g(1)); return 0; }
+negative_zero	plus	runs 0	fn h() -> [f64; 2] { return [0.0, 0.0]; }\nfn main() -> i64 { let a: [f64; 2] = h(); if 1.0 / a[1] < 0.0 { print(1); } else { print(0); } return 0; }
+negative_zero	store_b	runs 5	fn h() -> [f64; 2] { return [-0.0, -0.0]; }\nfn main() -> i64 { let mut a: [f64; 2] = h(); a[0] = 5.0; print(a[0] as i64); return 0; }
+negative_zero	loop_b	runs 8	fn h(i: i64) -> i64 { let a: [f64; 2] = [-0.0, -0.0]; if 1.0 / a[i] < 0.0 { return 2; } return 0; }\nfn main() -> i64 { let mut s: i64 = 0; for i in 0..4 { s = s + h(i % 2); } print(s); return 0; }
+negative_zero	scalar	runs 1	fn main() -> i64 { let x: f64 = -0; if 1.0 / x > 0.0 { print(1); } else { print(0); } return 0; }
+negative_zero	scalar_neg	runs 0	fn main() -> i64 { let x: f64 = -0.0; if 1.0 / x > 0.0 { print(1); } else { print(0); } return 0; }
+negative_zero	grid	runs 1	const T: [f32; 4] = [-0.0, -0.0, -0.0, -0.0];\nfn f(i: i64) -> i64 { let y: f64 = T[i] as f64; if 1.0 / y < 0.0 { return 1; } return 0; }\nfn main() -> i64 { print(f(3)); return 0; }
+unit_main	main_unit_tail	exits 0	fn g() -> i64 { return 5; }\nfn main() { g(); }
+unit_main	main_unit_value	exits 0	fn main() { 5 }
+unit_main	main_unit_call	exits 0	fn g(a: i64) -> i64 { return a; }\nfn main() { let x: i64 = g(5); g(x); }
+unit_main	main_unit_written	exits 0	fn g(a: i64) -> i64 { return a; }\nfn main() -> () { g(6); }
+unit_main	main_unit_ifvalue	exits 0	fn g(a: i64) -> i64 { return a; }\nfn main() { let x: i64 = 5; if x > 2 { g(7); } else { g(8); } }
+unit_main	main_unit_pop	exits 0	fn main() { let mut a: array<i64> = [1, 6]; a.pop(); }
+unit_main	main_unit_string	exits 0	import std.string;\nfn main() { let mut a: String = "abc"; string_len(a); }
+unit_main	main_unit_if	exits 0	fn main() { let x: i64 = 5; if x > 2 { print(1); } }
+unit_main	main_unit_assign	exits 0	fn main() { let mut x: i64 = 5; x = 9; }
+unit_main	main_unit_for	exits 0	fn main() { let mut x: i64 = 5; for i in 0..3 { x = x + i; } }
+unit_main	main_unit_match	exits 0	fn main() { let x: i64 = 5; match x { 5 => { print(1); }, _ => { print(2); }, } }
+unit_main	main_unit_return	exits 0	fn g(a: i64) -> i64 { return a; }\nfn main() { if g(1) > 0 { return; } g(7); }
+unit_main	main_unit_loopcall	exits 0	fn g(a: i64) -> i64 { return a; }\nfn main() { for i in 0..3 { g(7); } }
+unit_main	main_unit_push	exits 0	fn main() { let mut a: array<i64> = [1]; a.push(4); }
+unit_main	i64	exits 5	fn g() -> i64 { return 5; }\nfn main() -> i64 { g() }
+unit_main	unit	exits 0	fn g() -> i64 { return 5; }\nfn main() -> unit { g(); }
+unit_main	alias	exits 0	type U = unit;\nfn g() -> i64 { return 5; }\nfn main() -> U { g(); }
+unit_main	f64	exits 0	fn g() -> f64 { return 5.5; }\nfn main() { g(); }
+unit_main	print	runs 4	fn main() { print(4); }
+unit_main	early	exits 0	fn g() -> i64 { return 5; }\nfn main() { let c: i64 = g(); if c > 3 { return; } g(); }
+unit_main	while	exits 0	fn g() -> i64 { return 5; }\nfn main() { let mut c: i64 = 0; while c < 3 { c = c + 1; g(); } }
+unit_main	other	runs 5	fn g() { let x: i64 = 5; print(x); }\nfn main() { g(); }
+unit_main	list	exits 0	fn g() -> array<i64> { return [1, 2]; }\nfn main() { g(); }
+bytes	bytes_mod	refused E2005	fn f(p: bytes, q: bytes) -> i64 { return p % q; }\nfn main() -> i64 { let a: bytes = [1, 2]; let b: bytes = [3, 4]; print(f(a, b)); return 0; }
+bytes	bytes_minus	warned value_change	fn f(p: bytes, q: bytes) -> i64 { return p - q; }\nfn main() -> i64 { let a: bytes = [1, 2]; let b: bytes = [3, 4]; print(f(a, b)); return 0; }
+bytes	bytes_xor	refused E2005	fn main() -> i64 { let a: bytes = [1, 2]; let b: bytes = [3, 4]; let c: i64 = a ^ b; print(c); return 0; }
+bytes	bytes_plus_int	warned value_change	fn f(p: bytes) -> i64 { return p + 1; }\nfn main() -> i64 { let a: bytes = [1, 2]; print(f(a)); return 0; }
+bytes	bytes_eq	warned value_change	fn f(p: bytes, q: bytes) -> i64 { if p == q { return 1; } return 0; }\nfn main() -> i64 { let a: bytes = [1, 2]; let b: bytes = [1, 2]; print(f(a, b)); return 0; }
+bytes	bytes_lt	warned value_change	fn f(p: bytes, q: bytes) -> i64 { if p < q { return 1; } return 0; }\nfn main() -> i64 { let a: bytes = [9, 2]; let b: bytes = [1, 2]; print(f(a, b) * 10 + f(b, a)); return 0; }
+bytes	bytes_shift	refused E2005	fn f(p: bytes, q: bytes) -> i64 { return p << q; }\nfn main() -> i64 { let a: bytes = [1, 2]; let b: bytes = [3, 4]; print(f(a, b)); return 0; }
+bytes	bytes_fixed_minus	warned value_change	fn f(p: bytes[2], q: bytes[2]) -> i64 { return p - q; }\nfn main() -> i64 { let a: bytes[2] = [1, 2]; let b: bytes[2] = [3, 4]; print(f(a, b)); return 0; }
+bytes	offset	runs 1	fn main() -> i64 { let b: bytes = [1, 2]; let c: bytes = b; if b == c { print(1); } else { print(0); } return 0; }
+list_as_number	list_i64_ret	warned value_change	fn f() -> i64 { let x: array<i64> = [7]; return x; }\nfn main() -> i64 { print(f()); return 0; }
+list_as_number	map_i64	refused E2001	fn main() -> i64 { let m: map<i64, i64> = {}; let x: i64 = m; print(x); return 0; }
+list_as_number	set_i64_arg	warned value_change	fn g(x: i64) -> i64 { return x; }\nfn main() -> i64 { let m: set<i64> = {}; print(g(m)); return 0; }
+list_as_number	list_i64_field	warned value_change	struct P { x: i64 }\nfn main() -> i64 { let a: array<i64> = [7]; let p = P { x: a }; print(p.x); return 0; }
+list_as_number	list_i64_loop	warned value_change	fn main() -> i64 { let a: array<i64> = [7]; let mut s: i64 = 0; for i in 0..2 { s = a; } print(s); return 0; }
+list_as_number	list_i64_payload	warned value_change	fn f(a: array<i64>) -> Option<i64> { return Some(a); }\nfn main() -> i64 { let a: array<i64> = [7]; print(match f(a) { Some(v) => v, None => 0, }); return 0; }
+list_as_number	list_i64_elem	refused E2001	fn main() -> i64 { let a: array<i64> = [7]; let b: [i64; 2] = [a, 1]; print(b[0]); return 0; }
+list_as_number	fixed_i64	refused E2001	fn main() -> i64 { let a: [i64; 2] = [7, 8]; let x: i64 = a; print(x); return 0; }
+variant_parts	parts_none_one	refused E2007	enum S { A, B(i64) }\nfn f(k: i64) -> S { if k > 0 { return S::B; } return S::A; }\nfn main() -> i64 { print(match f(1) { S::A => 5, S::B(a) => a + 40, }); return 0; }
+variant_parts	parts_none	refused E2007	enum S { A, B(i64, i64) }\nfn main() -> i64 { let s = S::B; print(match s { S::A => 0, S::B(a, b) => a + b, }); return 0; }
+variant_parts	parts_none_loop	refused E2007	enum S { A, B(i64) }\nfn main() -> i64 { let mut s = S::A; for i in 0..2 { s = S::B; } print(match s { S::A => 5, S::B(a) => a + 40, }); return 0; }
+variant_parts	parts_few	refused E2007	enum S { A, B(i64, i64) }\nfn main() -> i64 { let s = S::B(1); print(match s { S::A => 0, S::B(a, b) => a + b, }); return 0; }
+variant_parts	parts_named_none	refused E2005	enum S { A, B { w: i64 } }\nfn main() -> i64 { let s = S::B; print(match s { S::A => 5, S::B { w } => w + 40, }); return 0; }
+variant_parts	parts_many	refused E2007	enum S { A, B(i64) }\nfn main() -> i64 { let s = S::B(1, 2); print(match s { S::A => 0, S::B(a) => a, }); return 0; }
+variant_parts	push_two	unbuilt E6009	fn main() -> i64 { let mut v: array<i64> = [1]; v.push(1, 2); print(v.len()); return 0; }
+variant_parts	ok	runs 5 42	enum S { A, B(i64) }\nfn f(k: i64) -> S { if k > 0 { return S::B(2); } return S::A; }\nfn main() -> i64 { print(match f(0) { S::A => 5, S::B(a) => a + 40, }); print(match f(1) { S::A => 5, S::B(a) => a + 40, }); return 0; }
+variant_parts	alias_b	refused E2007	enum S { A, B(i64) }\ntype F = S;\nfn main() -> i64 { let s = F::B; print(match s { S::A => 5, S::B(a) => a + 40, }); return 0; }
+variant_parts	arg	refused E2007	enum S { A, B(i64) }\nfn g(s: S) -> i64 { return match s { S::A => 5, S::B(a) => a + 40, }; }\nfn main() -> i64 { print(g(S::B)); return 0; }
+variant_parts	some	refused E2007	fn main() -> i64 { let o: Option<i64> = Some; print(o.unwrap_or(1)); return 0; }
+variant_parts	pattern	runs 2	enum S { A, B(i64) }\nfn main() -> i64 { let s = S::B(4); print(match s { S::A => 1, S::B => 2, }); return 0; }
+variant_parts	bare	refused E2007	enum S { A, B(i64) }\nfn f() -> S { return B; }\nfn main() -> i64 { print(match f() { S::A => 5, S::B(a) => a + 40, }); return 0; }
+variant_parts	bare_const	runs 7	const B: i64 = 7;\nenum S { A, B(i64) }\nfn main() -> i64 { print(B); return 0; }
+variant_parts	bare_loop	runs 3	enum S { A, B(i64) }\nfn main() -> i64 { let mut s: i64 = 0; for B in 0..3 { s = s + B; } print(s); return 0; }
+variant_parts	bare_unit	runs 5	enum S { A, B(i64) }\nfn f() -> S { return A; }\nfn main() -> i64 { print(match f() { S::A => 5, S::B(a) => a + 40, }); return 0; }
+variant_parts	tag_only	runs 2	enum S { A, B(i64) }\nfn main() -> i64 { let s = S::B; print(match s { S::A => 1, S::B => 2, }); return 0; }
+variant_parts	tag_beside_parts	runs 2	enum S { A, B(i64) }\nfn read(s: S) -> i64 { return match s { S::A => 1, S::B(x) => x, }; }\nfn tag(s: S) -> i64 { return match s { S::A => 1, S::B(_) => 2, }; }\nfn main() -> i64 { let k = read(S::B(3)); print(tag(S::B)); return 0; }
+lent_parameter	mut_param_read	warned value_change	fn bump(n: &mut i64) -> bool { n = n + 1; return n > 3; }\nfn main() -> i64 { let mut k: i64 = 3; let over: bool = bump(&mut k); if over { print(k); } else { print(0); } return 0; }
+lent_parameter	mut_param	refused E2402	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn main() -> i64 { let mut x: i64 = 5; print(inc(&mut x)); print(x); return 0; }
+lent_parameter	mut_param_stmt	refused E2402	fn inc(p: &mut i64) { p = p + 1; }\nfn main() -> i64 { let mut x: i64 = 5; inc(&mut x); print(x); return 0; }
+lent_parameter	mut_param_loop	warned value_change	fn inc(p: &mut i64) -> bool { p = p + 1; return true; }\nfn main() -> i64 { let mut x: i64 = 5; for i in 0..3 { if inc(&mut x) { } } print(x); return 0; }
+lent_parameter	mut_param_text	refused E2402	fn inc(p: &mut string) -> i64 { p = "xy"; return 0; }\nfn main() -> i64 { let mut x: string = "ab"; let r: i64 = inc(&mut x); print(x); return 0; }
+lent_parameter	mut_param_ret	refused E2402	fn bump(n: &mut i64) -> i64 { n = n + 1; return n; }\nfn main() -> i64 { let mut k: i64 = 5; let r: i64 = bump(&mut k); print(k); return 0; }
+lent_parameter	mut_param_if	warned value_change	fn bump(n: &mut i64) -> i64 { if n > 0 { n = n + 1; } return n * 2; }\nfn main() -> i64 { let mut k: i64 = 5; let r: i64 = bump(&mut k); print(k); return 0; }
+lent_parameter	mut_param_record	refused E2402	struct P { x: i64 }\nfn bump(p: &mut P) -> i64 { p = P { x: 6 }; return p.x; }\nfn main() -> i64 { let mut k = P { x: 5 }; let r: i64 = bump(&mut k); print(k.x); return 0; }
+lent_parameter	mut_param_deref	refused E1001	fn inc(p: &mut i64) { *p = *p + 1; }\nfn main() -> i64 { let mut x: i64 = 5; inc(&mut x); print(x); return 0; }
+lent_parameter	mut_param_f64	refused E2402	fn inc(p: &mut f64) -> i64 { p = p + 1.0; return 0; }\nfn main() -> i64 { let mut x: f64 = 5.0; let r: i64 = inc(&mut x); print(x as i64); return 0; }
+lent_parameter	mut_param_array	refused E1001	fn inc(p: &mut [i64; 2]) -> i64 { p[0] = 9; return 0; }\nfn main() -> i64 { let mut x: [i64; 2] = [5, 6]; let r: i64 = inc(&mut x); print(x[0]); return 0; }
+lent_parameter	taken	runs 6	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn main() -> i64 { let mut x: i64 = 5; x = inc(&mut x); print(x); return 0; }
+lent_parameter	end	runs 6	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn main() -> i64 { let mut x: i64 = 5; print(inc(&mut x)); return 0; }
+lent_parameter	loop_taken	runs 8	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn main() -> i64 { let mut x: i64 = 5; for i in 0..3 { x = inc(&mut x); } print(x); return 0; }
+lent_parameter	loop_lost	runs 6 6 6	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn main() -> i64 { let mut x: i64 = 5; for i in 0..3 { print(inc(&mut x)); } return 0; }
+lent_parameter	branch_b	runs 6	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn main() -> i64 { let mut x: i64 = 5; if x > 3 { print(inc(&mut x)); } else { print(x); } return 0; }
+lent_parameter	reset	runs 6 0	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn main() -> i64 { let mut x: i64 = 5; print(inc(&mut x)); x = 0; print(x); return 0; }
+lent_parameter	same_line	refused E2402	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn main() -> i64 { let mut x: i64 = 5; print(inc(&mut x) + x); return 0; }
+lent_parameter	early_b	runs 6	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn f(c: i64) -> i64 { let mut x: i64 = 5; if c > 0 { return inc(&mut x); } return x; }\nfn main() -> i64 { print(f(1)); return 0; }
+lent_parameter	field_b	runs 6	struct P { x: i64 }\nfn set(p: &mut P) -> i64 { p.x = 6; return 0; }\nfn main() -> i64 { let mut k = P { x: 5 }; let r: i64 = set(&mut k); print(k.x); return 0; }
+lent_parameter	break	runs 5	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn main() -> i64 { let mut x: i64 = 5; while x < 9 { if inc(&mut x) > 5 { break; } x = 0; } print(x); return 0; }
+lent_parameter	field_taken	runs 7	struct P { x: i64, y: i64 }\nfn f(n: &mut i64) -> i64 { n = n + 1; return n; }\nfn main() -> i64 { let mut p = P { x: 1, y: 5 }; p.x = f(&mut p.x); print(p.x + p.y); return 0; }
+lent_parameter	element_taken	runs 10	fn f(n: &mut i64) -> i64 { n = n + 1; return n; }\nfn main() -> i64 { let mut a: [i64; 2] = [1, 8]; a[0] = f(&mut a[0]); print(a[0] + a[1]); return 0; }
+lent_parameter	other_field	runs 9	struct P { x: i64, y: i64 }\nfn f(n: &mut i64) -> i64 { n = n + 1; return n; }\nfn main() -> i64 { let mut p = P { x: 1, y: 7 }; let r = f(&mut p.x); print(r + p.y); return 0; }
+lent_parameter	other_element	runs 10	fn f(n: &mut i64) -> i64 { n = n + 1; return n; }\nfn main() -> i64 { let mut a: [i64; 2] = [1, 8]; let r = f(&mut a[0]); print(r + a[1]); return 0; }
+lent_parameter	same_field	refused E2402	struct P { x: i64, y: i64 }\nfn f(n: &mut i64) -> i64 { n = n + 1; return n; }\nfn main() -> i64 { let mut p = P { x: 1, y: 7 }; let r = f(&mut p.x); print(r + p.x); return 0; }
+lent_parameter	same_element	refused E2402	fn f(n: &mut i64) -> i64 { n = n + 1; return n; }\nfn main() -> i64 { let mut a: [i64; 2] = [1, 8]; let r = f(&mut a[1]); print(r + a[1]); return 0; }
+lent_parameter	any_element	runs 10	fn f(n: &mut i64) -> i64 { n = n + 1; return n; }\nfn main() -> i64 { let mut a: [i64; 2] = [1, 8]; let i: i64 = 0; let r = f(&mut a[i]); print(r + a[1]); return 0; }
+lent_parameter	loop_new	runs 6	fn f(n: &mut i64) -> i64 { n = n + 1; return n; }\nfn main() -> i64 { let mut k = 0; let mut s = 0; for i in 0..3 { k = i; s = s + f(&mut k); } print(s); return 0; }
+lent_parameter	while_new	runs 6	fn f(n: &mut i64) -> i64 { n = n + 1; return n; }\nfn main() -> i64 { let mut k = 0; let mut s = 0; let mut i = 0; while i < 3 { k = i; s = s + f(&mut k); i = i + 1; } print(s); return 0; }
+lent_parameter	way_not_taken	runs 1	fn f(n: &mut i64, c: i64) -> i64 { if c > 0 { n = 9; } return n; }\nfn main() -> i64 { let mut k: i64 = 1; let r = f(&mut k, 0); print(k); return 0; }
+lent_parameter	call_not_made	runs 1	fn f(n: &mut i64) -> i64 { n = n + 1; return n; }\nfn main() -> i64 { let mut k: i64 = 1; let c: i64 = 0; if c > 0 { print(f(&mut k)); } print(k); return 0; }
+lent_float	f64_b	runs 2	fn f(r: &f64) -> f64 { return r; }\nfn main() -> i64 { let o: f64 = 2.0; let x: f64 = f(&o); print(x as i64); return 0; }
+lent_float	f32	runs 3	fn f(r: &f32) -> f32 { return r + 1.0; }\nfn main() -> i64 { let o: f32 = 2.0; let x: f32 = f(&o); print(x as i64); return 0; }
+lent_float	f64_int	refused E2001	fn f(r: &f64) -> i64 { return r as i64; }\nfn main() -> i64 { let k: i64 = 2; print(f(&k)); return 0; }
+lent_float	f64_neg	runs 2	fn f(r: &f64) -> f64 { return -r; }\nfn main() -> i64 { let o: f64 = -2.0; print(f(&o) as i64); return 0; }
+lent_float	f64_lit	runs 1	fn f(r: &f64, s: &f64) -> i64 { if r * 2.0 > s { return 1; } return 0; }\nfn main() -> i64 { let o: f64 = 2.0; let p: f64 = 3.0; print(f(&o, &p)); return 0; }
+text_as_number	text_length	runs 2	import std.string;\nfn main() -> i64 { let s: String = "12"; let n: i64 = string_len(s); print(n); return 0; }
+text_as_number	text_null	runs 1	fn main() -> i64 { let s: String = "12"; if s != 0 { print(1); } return 0; }
+number_as_address	list_of_one	runs 7	fn main() -> i64 { let k: i64 = 7; let v: array<i64> = [k]; print(v[0]); return 0; }
+number_as_address	some_of_number	runs 7	fn main() -> i64 { let k: i64 = 7; let o: Option<i64> = Some(k); print(o.unwrap_or(0)); return 0; }
+bytes	elements_mod	runs 1	fn main() -> i64 { let p: bytes = [7]; let q: bytes = [3]; print((p[0] % q[0]) as i64); return 0; }
+bytes	two_bytes	runs 513	fn main() -> i64 { let b: bytes = [2, 1]; print(((b[0] << 8) | b[1]) as i64); return 0; }
+list_as_number	length	runs 3	fn f(v: array<i64>) -> i64 { return v.len(); }\nfn main() -> i64 { print(f([1, 2, 3])); return 0; }

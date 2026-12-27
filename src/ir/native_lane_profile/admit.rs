@@ -190,11 +190,11 @@ impl Source<'_> {
             Node::IndexAccess {
                 receiver, index, ..
             } => {
-                let index = self.node(index, env)?;
+                let ty = self.node(index, env)?;
                 if self.is_list(receiver, env) {
-                    return equal(index, Ty::I64).map(|()| Ty::I64);
+                    return equal(ty, Ty::I64).map(|()| Ty::I64);
                 }
-                arrays::read(receiver, index, env)
+                arrays::read(receiver, (index, ty), env)
             }
             Node::IndexAssign {
                 receiver,

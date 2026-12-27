@@ -10,7 +10,7 @@ use super::facts;
 use crate::ast::Span;
 
 /// What a message names a number that is made from an address.
-pub(super) const SUM: &str = "a number combined with a text";
+pub(super) const SUM: &str = "a number combined with a text or a record";
 /// The same for `0 - s`: with another address it gives a number again.
 pub(super) const NEG: &str = "a number taken from a text";
 
@@ -216,6 +216,16 @@ impl Val<'_> {
     pub(super) fn text_at(&self) -> Option<Span> {
         match self {
             Val::Handle(handle) if handle.what == facts::TEXT => Some(handle.span),
+            _ => None,
+        }
+    }
+
+    /// Where the text or the record stands, when this value is one: `+` and `-` take its address.
+    pub(super) fn record_at(&self) -> Option<Span> {
+        match self {
+            Val::Handle(handle) if matches!(handle.what, facts::TEXT | facts::RECORD) => {
+                Some(handle.span)
+            }
             _ => None,
         }
     }
