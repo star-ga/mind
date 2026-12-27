@@ -86,6 +86,67 @@ fn a_preset_git_dir_does_not_reach_the_child_git() {
     );
 }
 
+/// The child run of the next test: the environment sets one git setting.
+fn child_sees_no_setting() {
+    let dir = common::scratch_dir("vid-source-setting");
+    git_ok(&dir, &["init", "-q"]);
+    let seen = git_stdout(&dir, &["config", "--get", "vid.probe"]);
+    let control = Command::new("git")
+        .current_dir(&dir)
+        .args(["config", "--get", "vid.probe"])
+        .output();
+    std::fs::remove_dir_all(&dir).ok();
+    let control = control.expect("spawn git").stdout;
+    assert_eq!(control, b"outside\n", "control: a plain git sees it");
+    assert_eq!(seen, None, "a setting of the environment reached git");
+}
+
+#[test]
+fn a_git_setting_of_the_environment_does_not_reach_the_child_git() {
+    if std::env::var_os("VID_SOURCE_CHILD").is_some() {
+        return child_sees_no_setting();
+    }
+    let name = "a_git_setting_of_the_environment_does_not_reach_the_child_git";
+    let out = Command::new(std::env::current_exe().expect("test exe"))
+        .args([name, "--exact"])
+        .env("VID_SOURCE_CHILD", "1")
+        .env("GIT_CONFIG_COUNT", "1")
+        .env("GIT_CONFIG_KEY_0", "vid.probe")
+        .env("GIT_CONFIG_VALUE_0", "outside")
+        .output()
+        .expect("spawn the child test");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success() && text.contains("1 passed"),
+        "child: {text}"
+    );
+}
+
+/// A tracked file with the assume-unchanged or the skip-worktree bit is read by its bytes:
+/// equal bytes are clean and new bytes are dirty, where `git status` prints nothing.
+#[test]
+fn a_change_in_a_file_with_an_index_bit_is_dirty() {
+    for bit in ["--assume-unchanged", "--skip-worktree"] {
+        let dir = common::scratch_dir(&format!("vid-index-bit{bit}"));
+        git_ok(&dir, &["init", "-q", "-b", "main"]);
+        std::fs::create_dir(dir.join("sub")).expect("mkdir");
+        let file = dir.join("sub/a b.txt");
+        std::fs::write(&file, "one\n").expect("write");
+        std::fs::write(dir.join("c.txt"), "one\n").expect("write");
+        git_ok(&dir, &["add", "."]);
+        git_ok(&dir, &["commit", "-q", "-m", "one"]);
+        git_ok(&dir, &["update-index", bit, "sub/a b.txt"]);
+        assert!(!tracked_dirty(&dir), "{bit}: equal bytes");
+        std::fs::write(&file, "two\n").expect("write");
+        assert_eq!(plain_status(&dir), "", "{bit}: control, git is silent");
+        assert!(tracked_dirty(&dir), "{bit}: new bytes");
+        std::fs::remove_file(&file).expect("rm");
+        let sparse = bit == "--skip-worktree";
+        assert_eq!(tracked_dirty(&dir), !sparse, "{bit}: no file");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
 /// Run `git` in `dir` with a fixed identity; the call must succeed. Returns stdout.
 fn git_ok(dir: &std::path::Path, args: &[&str]) -> String {
     let id = ["-c", "user.name=t", "-c", "user.email=t@t"];

@@ -3,12 +3,18 @@
 
 //! Version identity commit choice, included by `build.rs` and `tests/version_id_source.rs`.
 
-/// Run `git` in `root`, no repository chosen by the environment and no index file written
-/// by git (the build script watches `.git/index`); `None` when it fails.
+/// Run `git` in `root`, no repository and no setting (`GIT_CONFIG*`) chosen by the
+/// environment and no index file written by git (the build script watches `.git/index`);
+/// `None` when it fails.
 pub fn git_stdout(root: &std::path::Path, args: &[&str]) -> Option<String> {
     let mut cmd = std::process::Command::new("git");
     for var in "GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR".split(' ') {
         cmd.env_remove(var);
+    }
+    for (var, _) in std::env::vars_os() {
+        if var.to_string_lossy().starts_with("GIT_CONFIG") {
+            cmd.env_remove(var);
+        }
     }
     cmd.env("GIT_OPTIONAL_LOCKS", "0");
     let out = cmd.current_dir(root).args(args).output().ok()?;
@@ -72,6 +78,28 @@ pub fn git_rerun_paths(root: &std::path::Path) -> Vec<String> {
 pub fn tracked_dirty(root: &std::path::Path) -> bool {
     let args = "-c core.fileMode=false status --porcelain --untracked-files=no";
     git_stdout(root, &args.split(' ').collect::<Vec<_>>()).is_none_or(|s| !s.trim().is_empty())
+        || marked_file_differs(root)
+}
+
+/// `git status` skips a file whose index entry has the assume-unchanged or skip-worktree bit
+/// (`ls-files -v` prints a lower-case letter or `S`), so the bytes of such a file are compared
+/// here. A skip-worktree file that is not there is a sparse checkout, not a change.
+fn marked_file_differs(root: &std::path::Path) -> bool {
+    let Some(files) = git_stdout(root, &["ls-files", "-v", "-s", "-z"]) else {
+        return true;
+    };
+    // One entry: `<letter> <mode> <id> <stage>\t<path>`.
+    files.split('\0').any(|entry| {
+        let marked = entry.starts_with(|c: char| c == 'S' || c.is_ascii_lowercase());
+        let Some((head, path)) = entry.split_once('\t').filter(|_| marked) else {
+            return false;
+        };
+        if entry.starts_with(['S', 's']) && !root.join(path).exists() {
+            return false;
+        }
+        let now = git_stdout(root, &["hash-object", "--", path]);
+        now.is_none_or(|id| head.split(' ').nth(2) != Some(id.trim()))
+    })
 }
 
 /// The paths that `cargo:rerun-if-changed` takes for the tracked files. A file that exists
