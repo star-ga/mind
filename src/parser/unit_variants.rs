@@ -117,12 +117,13 @@ pub(super) fn desugar_by(
     }
     // Behind the patterns: a bare name in a pattern is still told that it is a constant.
     if forms.own_names {
-        let inner = scoped_names::apply(
+        let (inner, on_const) = scoped_names::apply(
             &mut module.items,
             &module.spelling.call_qualifiers,
             &mut refused,
         );
         module.spelling.inner_functions = inner;
+        module.spelling.on_const = on_const;
     }
     if let Some(enums) = enums
         .as_ref()

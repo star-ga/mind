@@ -35,7 +35,7 @@ pub(crate) struct Forms {
     pub(crate) matches: bool,
     pub(crate) closures: bool,
     pub(crate) ifs: bool,
-    /// A `const` that is not one of the file, or a function inside a function.
+    /// A `const` or a `type` that is not one of the file, or a function inside a function.
     pub(crate) own_names: bool,
     /// A node that the pass about lost values judges, or that holds a list of statements.
     pub(crate) judged: bool,
@@ -90,6 +90,11 @@ impl Forms {
                     self.function(&function.attrs);
                     function.body.iter().for_each(|n| self.node(n));
                 }
+                Node::TypeAlias { .. } => {
+                    let own_names = self.own_names;
+                    self.node(item);
+                    self.own_names = own_names;
+                }
                 _ => self.node(item),
             }
         }
@@ -135,6 +140,7 @@ impl Forms {
                 self.attributes |= !attrs.is_empty();
             }
             Node::TypeAlias { attrs, .. } => {
+                self.own_names = true;
                 (self.types, self.declares, self.variants) = (true, true, true);
                 self.attributes |= !attrs.is_empty();
             }

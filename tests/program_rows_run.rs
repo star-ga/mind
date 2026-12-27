@@ -36,4 +36,5 @@ tables!(
     single_floats,
     constant_types,
     module_blocks,
+    block_types,
 );

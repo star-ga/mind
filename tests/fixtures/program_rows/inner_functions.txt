@@ -278,3 +278,12 @@ pub fn pick() -> i64 {
     fn part(p: B) -> i64 { return p.x; }
     return part(B { y: 30, x: 40 }) + p.x - 1;
 }
+
+=== b9 | refused E2720 | is declared two times
+fn main() -> i64 { fn g(x: i64) -> i64 { return x; } fn g(x: i64) -> i64 { return x + 1; } print(g(1)); return 0; }
+
+=== b9_block | refused E2720 | is declared two times
+fn main() -> i64 { if 1 > 0 { fn g(x: i64) -> i64 { return x; } fn g(x: i64) -> i64 { return x + 1; } print(g(1)); } return 0; }
+
+=== b9_two_blocks | prints 1 2
+fn main() -> i64 { if 1 > 0 { fn g(x: i64) -> i64 { return x; } print(g(1)); } if 1 > 0 { fn g(x: i64) -> i64 { return x + 1; } print(g(1)); } return 0; }

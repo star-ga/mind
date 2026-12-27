@@ -18,6 +18,22 @@ use crate::eval::type_aliases::each_name;
 
 /// Replace each type written in `node` by `f` of it, and so the name of each struct literal.
 pub(crate) fn each_type(node: &mut Node, f: &dyn Fn(&TypeAnn) -> TypeAnn) {
+    if let Node::FnDef(fd, _) = node {
+        // `T` of the function is no alias `T` of the file.
+        let _open = super::open_params::enter(&fd.type_params);
+        let one = |ty: &mut TypeAnn| *ty = f(ty);
+        fd.params.iter_mut().for_each(|param| one(&mut param.ty));
+        fd.ret_type.iter_mut().for_each(one);
+        fd.body.iter_mut().for_each(|stmt| each_type(stmt, f));
+    }
+    own_types(node, f);
+    for child in node_children_mut(node) {
+        each_type(child, f);
+    }
+}
+
+/// [`each_type`] for the types of `node` itself, which is no function.
+pub(crate) fn own_types(node: &mut Node, f: &dyn Fn(&TypeAnn) -> TypeAnn) {
     let one = |ty: &mut TypeAnn| *ty = f(ty);
     match node {
         Node::Let { ann: Some(ty), .. }
@@ -34,17 +50,11 @@ pub(crate) fn each_type(node: &mut Node, f: &dyn Fn(&TypeAnn) -> TypeAnn) {
             let payloads = variants.iter_mut().flat_map(|v| v.payload.iter_mut());
             payloads.for_each(one);
         }
-        Node::FnDef(fd, _) => {
-            // `T` of the function is no alias `T` of the file.
-            let _open = super::open_params::enter(&fd.type_params);
-            fd.params.iter_mut().for_each(|param| one(&mut param.ty));
-            fd.ret_type.iter_mut().for_each(one);
-            fd.body.iter_mut().for_each(|stmt| each_type(stmt, f));
+        Node::Closure(closure, _) => {
+            closure.params.iter_mut().for_each(|p| one(&mut p.ty));
+            closure.ret_type.iter_mut().for_each(one);
         }
         _ => {}
-    }
-    for child in node_children_mut(node) {
-        each_type(child, f);
     }
 }
 

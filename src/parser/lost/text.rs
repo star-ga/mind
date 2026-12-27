@@ -151,6 +151,9 @@ impl Cx<'_, '_> {
 
     /// The statements of one block, or the items of a module (`body` false).
     pub(super) fn list(&mut self, statements: &[Node], body: bool) {
+        if self.around.is_some() {
+            super::twice::list_of(statements, self.src, &mut self.found);
+        }
         for (i, statement) in statements.iter().enumerate() {
             if i == 0 || !only_a_value(statement) {
                 continue;

@@ -19,6 +19,7 @@
 //
 // Rust today; the MIND replacement is the name pass of the self-hosted front end.
 
+mod block_names;
 mod nodes;
 mod own_name;
 
@@ -27,6 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::Refusal;
 use crate::ast::{FnDefData, Literal, Node, Pattern, Span, TypeAnn};
 use crate::eval::closures::node_children_mut;
+use block_names::Given;
 pub(crate) use nodes::root;
 use nodes::{file_values, has_function, unused_functions, uses};
 pub(crate) use own_name::{as_written, is_inner};
@@ -34,8 +36,8 @@ pub(crate) use own_name::{as_written, is_inner};
 /// What the names at one place of a function are.
 #[derive(Default, Clone)]
 struct Scope {
-    /// The constants of the function that are seen here.
-    consts: BTreeSet<String>,
+    /// The constants of the function that are seen here, with a value that a store can change.
+    consts: BTreeMap<String, Given>,
     /// The constants of a function around, which are not seen here.
     outer: BTreeSet<String>,
     /// The names of the functions inside functions that are seen here.
@@ -70,14 +72,20 @@ impl Scope {
 /// that it declares.
 type Inner = (Span, String, Vec<TypeAnn>);
 
+/// The place of a method call -> the constant of a function that it, or a part of it, is called on.
+type OnConst = BTreeMap<(usize, usize), String>;
+
 struct Walk<'o> {
     /// How many functions inside functions there are up to here.
     count: usize,
     /// The functions inside of the item that is walked, for the list of that item.
     lifted: Vec<Node>,
     seen: Vec<Inner>,
+    /// The method calls on a constant of a function, by their places.
+    on_const: OnConst,
     /// The constants and the unit variants of the file.
     of_file: BTreeSet<String>,
+    file_types: BTreeSet<String>,
     /// The places of the names that are written with a module.
     qualified: BTreeSet<(usize, usize)>,
     /// The places of the functions inside functions that nothing names. At the end of its block
@@ -124,6 +132,7 @@ impl Walk<'_> {
     /// The statements of one block, each with the names of the ones before it.
     fn list(&mut self, statements: &mut Vec<Node>, around: &Scope) {
         let mut scope = around.clone();
+        let from = self.lifted.len();
         if scope.in_function {
             unused_functions(statements, &mut self.unused);
             self.own_functions(statements, &mut scope);
@@ -155,7 +164,9 @@ impl Walk<'_> {
                 _ => None,
             };
             if let Some((name, ann, value, span)) = found {
-                scope.consts.insert(name.clone());
+                scope
+                    .consts
+                    .insert(name.clone(), block_names::given(&ann, &value));
                 *statement = Node::Let {
                     name,
                     mutable: false,
@@ -167,6 +178,7 @@ impl Walk<'_> {
         }
         if scope.in_function {
             self.lift(statements, &scope.type_params);
+            self.own_aliases(statements, from);
         }
     }
 
@@ -183,7 +195,7 @@ impl Walk<'_> {
             .type_params
             .extend(function.type_params.iter().cloned());
         inner.outer.extend(around.outer.iter().cloned());
-        inner.outer.extend(around.consts.iter().cloned());
+        inner.outer.extend(around.consts.keys().cloned());
         inner.hidden.extend(around.hidden.iter().cloned());
         inner.hidden.extend(around.locals.iter().cloned());
         function.params.iter().for_each(|p| inner.bind(&p.name));
@@ -254,19 +266,22 @@ impl Walk<'_> {
                 }
             }
             Node::Assign { name, span, .. } => {
-                if scope.consts.contains(name.as_str()) || scope.outer.contains(name.as_str()) {
+                if scope.consts.contains_key(name.as_str()) || scope.outer.contains(name.as_str()) {
                     self.keeps(name, *span);
                 } else if scope.hidden.contains(name.as_str()) {
                     self.around(name, *span);
                 }
             }
             Node::IndexAssign { receiver, span, .. } | Node::FieldAssign { receiver, span, .. } => {
-                if let Some(name) = root(receiver).filter(|name| scope.consts.contains(*name)) {
+                if let Some(name) = root(receiver).filter(|name| scope.consts.contains_key(*name)) {
                     let name = name.to_string();
                     self.keeps(&name, *span);
                 }
             }
             _ => {}
+        }
+        if !scope.consts.is_empty() {
+            self.give(node, scope);
         }
         match node {
             Node::FnDef(function, at) => self.function(function, *at, scope),
@@ -282,13 +297,12 @@ impl Walk<'_> {
                 };
                 inner.outer.clone_from(&scope.outer);
                 inner.hidden.clone_from(&scope.hidden);
-                for name in &scope.consts {
-                    let set = if closure.captures.contains(name) {
-                        &mut inner.consts
+                for (name, value) in &scope.consts {
+                    if closure.captures.contains(name) {
+                        inner.consts.insert(name.clone(), value.clone());
                     } else {
-                        &mut inner.outer
-                    };
-                    set.insert(name.clone());
+                        inner.outer.insert(name.clone());
+                    }
                 }
                 closure.params.iter().for_each(|p| inner.bind(&p.name));
                 self.list(&mut closure.body, &inner);
@@ -359,25 +373,28 @@ impl Walk<'_> {
 
 /// Write each read `const` of a function as a `let`, give the inner functions names of their
 /// own, and collect what is refused. `qualified` are the names written with a module. The inner
-/// functions come back with the places where they are seen.
+/// functions come back with the places where they are seen, and the method calls on a constant.
 pub(super) fn apply(
     items: &mut Vec<Node>,
     qualified: &[(Span, String)],
     out: &mut Vec<Refusal>,
-) -> Vec<Inner> {
-    let mut values = Vec::new();
+) -> (Vec<Inner>, OnConst) {
+    let (mut values, mut types) = (Vec::new(), Vec::new());
     file_values(items, &mut values);
+    block_names::file_types(items, &mut types);
     let of_file = values.into_iter().collect();
     let qualified = qualified.iter().map(|(at, _)| (at.start(), at.end()));
     let mut walk = Walk {
         count: 0,
         lifted: Vec::new(),
         seen: Vec::new(),
+        on_const: OnConst::new(),
         of_file,
+        file_types: types.into_iter().collect(),
         qualified: qualified.collect(),
         unused: BTreeSet::new(),
         out,
     };
     walk.items(items);
-    walk.seen
+    (walk.seen, walk.on_const)
 }
