@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::ast::{Module, Node, Span};
+use crate::ast::{ArgumentNames, Module, Node, Span};
 use crate::diagnostics::Diagnostic;
 use crate::parser::lost::named::{first_name, message, misnamed};
 use crate::project::stdlib::bundled_module_ast;
@@ -25,6 +25,8 @@ pub(super) struct Own<'m> {
     externs: BTreeSet<&'m str>,
     /// The places of the calls that are written with a module.
     written: BTreeSet<(usize, usize)>,
+    /// The names that arguments are written with.
+    names: &'m ArgumentNames,
 }
 
 impl<'m> Own<'m> {
@@ -34,6 +36,7 @@ impl<'m> Own<'m> {
             fns: BTreeMap::new(),
             externs: BTreeSet::new(),
             written: written.map(|(at, _)| (at.start(), at.end())).collect(),
+            names: &module.spelling.argument_names,
         };
         own.add(&module.items);
         own
@@ -67,11 +70,11 @@ pub(super) fn check(
     file: Option<&str>,
     errors: &mut Vec<Diagnostic>,
 ) {
-    if first_name(src, args).is_none() {
+    if first_name(src, own.names, args).is_none() {
         return;
     }
     let judge = |params: &[&str], errors: &mut Vec<Diagnostic>| {
-        if let Some((at, name, param)) = misnamed(src, args, params) {
+        if let Some((at, name, param)) = misnamed(src, own.names, args, params) {
             let (said, at) = (message(name, param), args[at].span());
             errors.push(diag_from_span(src, file, said, at, "E1107"));
         }

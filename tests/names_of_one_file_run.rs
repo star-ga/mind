@@ -170,6 +170,27 @@ fn a_call_asks_for_the_names_of_the_function_that_it_reaches() {
     both("inner_beside", &both_names, &[], ab, "12 102");
     let local = format!("{F}{}", main_of("let f: i64 = 3; print(f(ARGS) + f - 3);"));
     both("local_of_the_name", &local, &[], ab, "12");
+    // A method of a type of another file is not known here, so the call is taken by its places.
+    let lib: Files = &[(
+        "other",
+        "pub struct P { v: i64 }\npub trait T { fn sub(self: P, x: i64, y: i64) -> i64; }\nimpl T for P { fn sub(self: P, x: i64, y: i64) -> i64 { return self.v + x - y; } }\npub fn mk(v: i64) -> P { return P { v: v }; }\n",
+    )];
+    let body = main_of("let p = other.mk(5); print(p.sub(x = 2, y = 1));");
+    gives(
+        "reaches_imported_method",
+        &format!("{import}{body}"),
+        lib,
+        "6",
+    );
+    // A comment in front of a value is no name of it.
+    let noted =
+        main_of("print(f(\n // b =\n 5, /* a = */ 2)); print(string_len(\n // text =\n \"ab\"));");
+    gives("reaches_comment", &format!("{F}{noted}"), &[], "52 2");
+    let noted = format!(
+        "enum E {{ V(i64), N }}\n{}",
+        main_of("let e = E::V(\n // a =\n 4); match e { E::V(x) => print(x), E::N => print(0), }")
+    );
+    gives("reaches_comment_variant", &noted, &[], "4");
 }
 
 #[test]

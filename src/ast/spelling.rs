@@ -103,7 +103,13 @@ pub struct SourceSpelling {
     /// The place of each method call on a `const` of a function, or on a part of it, and the name
     /// of that constant: the parser writes the constant as a `let`.
     pub on_const: std::collections::BTreeMap<(usize, usize), String>,
+    /// The place of each name that an argument is written with (`f(name = value)`), by the place
+    /// of its value. Only these are names: a comment or another `=` in front of a value is none.
+    pub argument_names: ArgumentNames,
 }
+
+/// [`SourceSpelling::argument_names`].
+pub type ArgumentNames = std::collections::BTreeMap<(usize, usize), Span>;
 
 /// Does `;` end the list whose last statement is `last` and whose `}` is in `form`? `braces` is
 /// [`SourceSpelling::semicolon_braces`]. Of the braces that end after `last`, its own is the

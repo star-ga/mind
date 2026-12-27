@@ -3926,25 +3926,6 @@ impl<'a> P<'a> {
         Ok(Node::Call { callee, args, span })
     }
 
-    /// Parse a call argument, handling `name=expr` keyword syntax by skipping the name.
-    fn parse_call_arg(&mut self) -> Result<Node, ParseError> {
-        // Try to detect keyword arg: ident followed by '=' (but not '==')
-        let saved = self.pos;
-        if let Some(name) = self.try_ident() {
-            self.skip_ws();
-            if self.at(b'=') && !(self.pos + 1 < self.b.len() && self.b[self.pos + 1] == b'=') {
-                // keyword arg — skip name=, parse the value
-                self.pos += 1; // skip '='
-                self.skip_ws();
-                let _ = name; // drop the keyword name
-                return self.inner_expr();
-            }
-            // Not a keyword arg — restore position
-            self.pos = saved;
-        }
-        self.inner_expr()
-    }
-
     fn try_ident(&mut self) -> Option<String> {
         let start = self.pos;
         if self.pos >= self.b.len()

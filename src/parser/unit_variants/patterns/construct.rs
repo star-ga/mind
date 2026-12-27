@@ -78,11 +78,12 @@ impl Pass<'_, '_, '_> {
     /// The names of the arguments of a variant: its fields, in their order, where it has names.
     fn named(&mut self, key: &str, fields: &[String], args: &[Node]) {
         use crate::parser::lost::named::{first_name, message, misnamed, no_names};
-        let Some((first, name)) = first_name(self.src, args) else {
+        let given = &self.names.arguments;
+        let Some((first, name)) = first_name(self.src, given, args) else {
             return;
         };
         let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
-        let (at, said) = match misnamed(self.src, args, &fields) {
+        let (at, said) = match misnamed(self.src, given, args, &fields) {
             Some((at, name, field)) => (at, message(name, field)),
             None if fields.is_empty() => (first, no_names(name, key)),
             None => return,

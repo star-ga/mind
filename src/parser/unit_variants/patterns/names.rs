@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::ast::{FnDefData, Literal, Node, Pattern, TypeAnn};
+use crate::ast::{ArgumentNames, FnDefData, Literal, Node, Pattern, TypeAnn};
 use crate::eval::closures::node_children_ref;
 use crate::parser::unit_variants::{Enums, walk};
 
@@ -32,11 +32,16 @@ pub(in crate::parser) struct Names {
     pub(super) tails: BTreeSet<usize>,
     /// The matches on a parameter, with the type that the parameter is declared with.
     pub(super) typed: BTreeMap<usize, String>,
+    /// The names that arguments are written with.
+    pub(super) arguments: ArgumentNames,
 }
 
 impl Names {
-    pub(in crate::parser) fn of(items: &mut [Node]) -> Self {
-        let mut names = Names::default();
+    pub(in crate::parser) fn of(items: &mut [Node], arguments: &ArgumentNames) -> Self {
+        let mut names = Names {
+            arguments: arguments.clone(),
+            ..Names::default()
+        };
         for item in items {
             if let Node::FnDef(function, _) = item {
                 if let Some(Node::Match { span, .. }) = function.body.last() {
