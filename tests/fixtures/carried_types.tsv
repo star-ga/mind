@@ -72,7 +72,7 @@ type_of_a_variable	d7	E2001	fn f(u: u64, d: i64, c: i64) -> i64 { let mut x = u;
 type_of_a_variable	d8	-2	fn f(u: u64, d: i64) -> i64 { let mut x: i64 = u as i64; x = d; return x / 2; }\nfn main() -> i64 { print(f(3, -4)); return 0; }
 type_of_a_variable	d9	2	fn f(u: u64) -> i64 { let mut x = u; x = 4; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3)); return 0; }
 type_of_a_variable	d10	E2001	fn f(u: u64, d: i64) -> i64 { let mut x = u; x = d - 1; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -3)); return 0; }
-type_of_a_variable	d11	E2408	fn f(u: u64, d: i64) -> i64 { let mut x = u; x = -4; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -3)); return 0; }
+type_of_a_variable	d11	9223372036854775806	fn f(u: u64, d: i64) -> i64 { let mut x = u; x = -4; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -3)); return 0; }
 type_of_a_variable	d12	9	fn f(u: u64, d: u32) -> i64 { let mut x = u; x = d; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, 18)); return 0; }
 type_of_a_variable	d13	E2001	struct S { a: i64 }\nfn f(u: u64, s: S) -> i64 { let mut x = u; x = s.a; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, S { a: -4 })); return 0; }
 type_of_a_variable	d14	E2001	fn f(u: u8, d: i64) -> i64 { let mut x = u; x = d; return x as i64; }\nfn main() -> i64 { print(f(3, 1000)); return 0; }

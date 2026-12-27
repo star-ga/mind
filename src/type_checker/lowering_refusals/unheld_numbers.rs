@@ -37,6 +37,8 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
         origin,
     } = place;
     let code = match what {
+        // The bits of -1 are a mark that programs keep in a `u64`.
+        What::Number(n) if n < 0 && ty == "u64" && origin == Origin::First => VALUE_CHANGE_CODE,
         What::Number(_) => "E2408",
         What::Type(_) => "E2001",
         What::Minus => "E2005",

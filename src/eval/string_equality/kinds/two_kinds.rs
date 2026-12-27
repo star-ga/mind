@@ -53,6 +53,8 @@ enum Reader {
     Float,
     /// The place of a result, an argument or a field: it has a declared type.
     Placed,
+    /// An element of an integer type: its own rule refuses a text there.
+    Element,
     /// An operator, a condition or a `print` reads the value as it is.
     Other,
 }
@@ -136,6 +138,7 @@ impl Kind {
         let one_way = |a: Kind, b: Kind| match (a, b) {
             (Kind::Float, Kind::Written(_) | Kind::Above) => at == Reader::Float,
             (Kind::Float, b) => b == Kind::Float,
+            (Kind::Text, _) if at == Reader::Element => true,
             (Kind::Text, b) => matches!(b, Kind::Text | Kind::Written(Some(0))),
             (Kind::Truth, Kind::Written(Some(0 | 1)) | Kind::Answer) => true,
             (Kind::Truth, b) => at != Reader::Name || b == Kind::Truth,
@@ -303,10 +306,20 @@ impl Decls {
             Node::Block { .. } | Node::Region { .. } => {}
             Node::FnDef(..) | Node::Closure(..) => {}
             _ => {
-                let at = Reader::of(node);
+                let at = match node {
+                    Node::IndexAssign { receiver, .. } if self.holds_integers(receiver, env) => {
+                        Reader::Element
+                    }
+                    node => Reader::of(node),
+                };
                 for_each_child(node, &mut |child| self.read_in(child, env, true, at));
             }
         }
+    }
+
+    /// Is `list` a list of integers?
+    fn holds_integers(&self, list: &Node, env: &Env) -> bool {
+        matches!(self.value_fact(list, env), Fact::Elems(of, _) if is_integer(&of))
     }
 
     /// Each end of `node` that gives its value, with the place.

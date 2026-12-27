@@ -107,11 +107,20 @@ bits. For a wider calculation write `(i as i64) * (i as i64)`. No program writes
 it does not hold is refused beside the counter and beside a value made of it (`let m = i;`,
 `[i, 5]`): `E2408` for a number, as `i * 1000` or `m = 1000` with a `u8`, `E2001` for a value of
 another type that would be cut, and `E2005` for `-i` of an unsigned type. Write `(i as i64) * 1000`,
-or the type at the `let`.
+or the type at the `let`. A number that an `if`, a `match` or a block gives counts as one that stands
+there alone: `i + (if c { 1000 } else { 0 })` is `E2408` at the 1000.
+
+A variable without a written type has the type of its first value: `let mut x = u;` with a `u64` is a
+`u64`. A later value that this type does not hold is `E2001` at the store, as an `i64` in a `u64` or the
+reverse, and a number is `E2408`. Write the type at the `let`, as `let mut x: i64 = u as i64;`. A number
+below 0 in such a `u64` is its bits, with the warning `value_change`. A variable that starts at a number
+and gets a `u64` later is a `u64`.
 
 `let mut o = None;`, `Err(0)` and `Ok(0)` do not say each payload: a later `Some`, `Ok` or `Err` gives
 it. Of two integer types the payload has the one that holds both. A number that it does not hold is
 `E2408`, and an `i64` beside a `u64` is `E2001`: write the cast in the payload, as `Some(x as i64)`.
+Each part of a tuple and each inner `Some` counts alone. What a `match`, `unwrap` or `unwrap_or` reads out
+of such a sum follows the rules of a counter: with a later `Some(u)` of a `u8`, `v + 300` is `E2408`.
 
 The length of a fixed buffer is part of its type. A `bytes[N]` where a `bytes[M]` with
 another length is wanted is `E2001`: an argument, a `let` with a written type, an
