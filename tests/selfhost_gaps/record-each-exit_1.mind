@@ -1,0 +1,19 @@
+// The shape of deep-combos_5, with a record at each exit in place of the cast of a number.
+struct S {
+    a: i64,
+    b: i64,
+}
+pub fn f(c: i64, s: i64, t: i64) -> S {
+    if c > 0 {
+        let r: S = if s > t {
+            mk(S { a: s, b: t })
+        } else {
+            mk(S { a: t, b: s })
+        };
+        return r;
+    }
+    mk(S { a: 0, b: 0 })
+}
+pub fn mk(z: S) -> S {
+    z
+}
