@@ -91,7 +91,6 @@ impl<'a> Scope<'a> {
 #[cfg(feature = "std-surface")]
 struct Reading<'m> {
     table: &'m mut Table,
-    structs: &'m std::collections::BTreeMap<String, Vec<String>>,
     charge: Charge,
     /// The length of all keys, of the functions with and without a record.
     keys: usize,
@@ -222,7 +221,7 @@ impl Reading<'_> {
             return Err(refuse(function, "holds no type other than i64"));
         }
         let type_of = |text: &String| {
-            written::read(text, self.structs, self.charge).map_err(|refused| match refused {
+            written::read(text, self.charge).map_err(|refused| match refused {
                 written::Refused::Size => too_large(function),
                 written::Refused::Form => Mic3Error {
                     message: format!(
@@ -242,7 +241,6 @@ impl Reading<'_> {
 pub(super) fn take(module: &mut IRModule, charge: Charge) -> Result<(), Mic3Error> {
     let mut reading = Reading {
         table: &mut module.fn_signatures,
-        structs: &module.struct_defs,
         charge,
         keys: 0,
         first: None,

@@ -227,44 +227,6 @@ fn m3r_ty_scalar(p: i64, n: i64) -> i64 {
     return m3r_ty_is(p, n, "i32") + m3r_ty_is(p, n, "i64") + m3r_ty_is(p, n, "f32") + m3r_ty_is(p, n, "f64") + m3r_ty_is(p, n, "bool") + m3r_ty_is(p, n, "u32");
 }
 
-// `q64`, `u7`, `f128`: the name of a scalar that the language does not have.
-fn m3r_ty_no_scalar(p: i64, n: i64) -> i64 {
-    let first: i64 = m3r_b(p, 0);
-    if n < 2 || (first != 105 && first != 117 && first != 102 && first != 113) {
-        return 0;
-    }
-    let mut i: i64 = 1;
-    while i < n {
-        if m3r_ty_is_digit(m3r_b(p, i)) == 0 {
-            return 0;
-        }
-        i = i + 1;
-    }
-    let small: i64 = m3r_ty_is(p, n, "i8") + m3r_ty_is(p, n, "i16") + m3r_ty_is(p, n, "u8") + m3r_ty_is(p, n, "u16");
-    let wide: i64 = m3r_ty_is(p, n, "u64") + m3r_ty_is(p, n, "f16") + m3r_ty_is(p, n, "q16");
-    return 1 - small - wide;
-}
-
-// Does the file declare a struct of this name? The registry is in name order.
-fn m3r_ty_struct(c: i64, p: i64, n: i64) -> i64 {
-    let mut lo: i64 = 0;
-    let mut hi: i64 = m3r_g(c, 25);
-    while lo < hi {
-        let mid: i64 = (lo + hi) / 2;
-        let rank: i64 = m3r_g(m3r_g(m3r_g(c, 24), mid), 0);
-        let order: i64 = m3r_cmp(m3r_rank_addr(c, rank), m3r_rank_len(c, rank), p, n);
-        if order == 0 {
-            return 1;
-        }
-        if order < 0 {
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
-    return 0;
-}
-
 // A scalar, or a name of the module or of a module path, with its arguments.
 fn m3r_ty_named(r: i64, depth: i64) -> i64 {
     let p: i64 = m3r_g(r, 0) + m3r_g(r, 2);
@@ -291,11 +253,6 @@ fn m3r_ty_named(r: i64, depth: i64) -> i64 {
             return m3r_ty_pay(r, n + size);
         }
         m3r_s(r, 2, behind)
-    }
-    if m3r_ty_no_scalar(p, n) == 1 {
-        if m3r_ty_struct(m3r_g(r, 4), p, n) == 0 {
-            return m3r_ty_no(r, 1);
-        }
     }
     return m3r_ty_pay(r, m3r_ty_name() + n);
 }

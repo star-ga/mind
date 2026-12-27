@@ -180,3 +180,42 @@ fn verify_takes_a_file_with_a_sparse_tensor_of_each_element() {
     }
     std::fs::remove_dir_all(&dir).expect("remove scratch");
 }
+
+/// Each file that the writer makes is read by `verify`, whatever the letters of a type name.
+#[test]
+fn the_writer_makes_no_file_that_verify_refuses() {
+    let dir = common::scratch_dir("mic3_signature_names");
+    let programs = [
+        "enum q1 { A, B }\nfn f(a: q1) -> i64 { return 1; }",
+        "enum f1 { A, B }\nfn f(a: f1) -> f1 { return a; }",
+        "enum u7 { N, V(i64) }\nfn f(a: u7) -> i64 { return 1; }",
+        "enum q1 { A, B }\nfn f(a: Vec<q1>) -> i64 { return 1; }",
+        "module m {\n    enum q1 { A, B }\n    pub fn f(a: q1) -> i64 { return 1; }\n}",
+        "trait q1 { fn x(a: i64) -> i64; }\nfn f(a: &q1) -> i64 { return 1; }",
+        "fn f() -> i64 {\n    struct u7 { x: i64 }\n    fn h(a: u7) -> i64 { return 1; }\n    return 2;\n}",
+        "fn f(a: u24) -> i64 { return 1; }",
+        "fn f(a: i1, b: u1) -> i64 { return 1; }",
+        "fn f(a: q32) -> f128 { return a; }",
+    ];
+    let mut bad = Vec::new();
+    for (at, program) in programs.iter().enumerate() {
+        let file = dir.join(format!("n{at}.mind"));
+        let text = format!("{program}\nfn main() -> i64 {{ return 0; }}\n");
+        std::fs::write(&file, text).expect("write");
+        for flag in ["--emit-mic3", "--emit-evidence"] {
+            let art = dir.join(format!("n{at}{flag}.out"));
+            let mut steps = vec![vec![file.as_os_str(), flag.as_ref(), art.as_os_str()]];
+            steps.push(vec!["verify".as_ref(), art.as_os_str()]);
+            for args in steps {
+                let mut run = std::process::Command::new(env!("CARGO_BIN_EXE_mindc"));
+                let out = run.args(&args).output().expect("run mindc");
+                if !out.status.success() {
+                    let why = String::from_utf8_lossy(&out.stderr);
+                    bad.push(format!("{program} {flag}: {why}"));
+                    break;
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}

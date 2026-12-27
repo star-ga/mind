@@ -159,8 +159,7 @@ fn a_form_that_no_source_parser_reads_back_keeps_its_structure() {
 }
 
 /// Texts that no writer gives. Each one is refused by the name of the function.
-const DAMAGED: [&str; 34] = [
-    "q64",
+const DAMAGED: [&str; 31] = [
     "",
     "u64 ",
     "i64 ",
@@ -168,9 +167,7 @@ const DAMAGED: [&str; 34] = [
     "Vec<u64",
     "))((\u{7}",
     "u64\u{7}",
-    "u7",
     "tensor<f32[]>x",
-    "Vec<q64>",
     "Vec<i64,>",
     "Vec<i64,u8>",
     "[i64]",
@@ -215,15 +212,15 @@ fn a_damaged_type_text_is_refused_with_the_function() {
 }
 
 #[test]
-fn a_struct_of_the_module_may_have_the_name_of_no_scalar() {
+fn a_name_with_the_letters_of_a_scalar_is_a_name() {
     let _alone = alone();
-    let mut module = IRModule::new();
-    module.instrs = vec![
-        function("f", 1, vec![]),
-        record("f", vec!["q64".to_string()], None),
-    ];
-    module.struct_defs.insert("q64".into(), vec![]);
-    parse_mic3(&emit_mic3(&module)).expect("a struct q64");
+    for name in [
+        "q1", "q64", "u7", "u24", "i1", "f1", "f128", "Vec<q1>", "&q1",
+    ] {
+        let bytes = one_parameter(name);
+        let module = parse_mic3(&bytes).expect(name);
+        assert_eq!(emit_mic3(&module), bytes, "{name}: other bytes");
+    }
 }
 
 #[test]

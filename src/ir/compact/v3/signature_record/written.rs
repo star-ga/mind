@@ -5,7 +5,6 @@
 //! gives and no other one. A source parser is no substitute: it takes blanks and
 //! other spellings, and it cannot read `&[T; N]`, which an alias target gives.
 
-use std::collections::BTreeMap;
 use std::mem::size_of;
 
 use crate::ast::{SparseLayout, TypeAnn};
@@ -16,11 +15,6 @@ use super::read::Charge;
 
 /// The most types inside of each other, as the parser limit of the instructions.
 const MAX_DEPTH: usize = 256;
-/// The names of the form `q64` that are types.
-const SCALARS: [&str; 12] = [
-    "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f16", "f32", "f64", "q16",
-];
-
 pub(super) enum Refused {
     /// The text is no written type.
     Form,
@@ -29,16 +23,8 @@ pub(super) enum Refused {
 }
 
 /// The type of `text`, which must be one written type and nothing else.
-pub(super) fn read(
-    text: &str,
-    structs: &BTreeMap<String, Vec<String>>,
-    charge: Charge,
-) -> Result<TypeAnn, Refused> {
-    let mut r = Reader {
-        rest: text,
-        structs,
-        charge,
-    };
+pub(super) fn read(text: &str, charge: Charge) -> Result<TypeAnn, Refused> {
+    let mut r = Reader { rest: text, charge };
     let ty = r.ty(0)?;
     if r.rest.is_empty() {
         Ok(ty)
@@ -49,7 +35,6 @@ pub(super) fn read(
 
 struct Reader<'a> {
     rest: &'a str,
-    structs: &'a BTreeMap<String, Vec<String>>,
     charge: Charge,
 }
 
@@ -235,7 +220,8 @@ impl<'a> Reader<'a> {
         })
     }
 
-    /// A scalar, or a name of the module or of a module path, with its arguments.
+    /// A scalar of the closed list, or else a name of the program or of a module path, with
+    /// its arguments. The letters of a name say nothing: `q1` can be an enum or a trait.
     fn named(&mut self, depth: usize) -> Result<TypeAnn, Refused> {
         let name = self.path()?;
         let scalar = match name {
@@ -265,9 +251,6 @@ impl<'a> Reader<'a> {
                 return Ok(TypeAnn::Named(format!("{name}[{size}]")));
             }
             self.rest = behind;
-        }
-        if no_scalar(name) && !self.structs.contains_key(name) {
-            return Err(Refused::Form);
         }
         self.owned(name).map(TypeAnn::Named)
     }
@@ -326,11 +309,4 @@ impl<'a> Reader<'a> {
         }
         self.named(depth)
     }
-}
-
-/// `q64`, `u7`, `f128`: the name of a scalar that the language does not have.
-fn no_scalar(name: &str) -> bool {
-    let shaped = name.strip_prefix(['i', 'u', 'f', 'q']);
-    let shaped = shaped.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-    shaped && !SCALARS.contains(&name)
 }

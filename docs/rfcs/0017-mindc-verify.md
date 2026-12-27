@@ -359,10 +359,9 @@ of no name keeps the alias name. A missing result is not written: the bytes of
   type for each parameter, or that holds only `i64` is refused with its name. So is one that
   is not on each function of that name with as many parameters.
 - Each type text is in the form that a compiler writes, with no other blank and no other
-  spelling: else `the types of \`f\` are no types: \`Vec<u64\``. A name shaped like a scalar
-  that the language does not have (`q64`, `u7`) is refused the same way, unless the file
-  declares a struct of that name. The body lists no other type names, so any other name is
-  read as a name of the program.
+  spelling: else `the types of \`f\` are no types: \`Vec<u64\``. The scalars are a closed
+  list of words. Each other word is a name of the program, whatever its letters: `q1`,
+  `u24` and `f128` can name an enum, a trait or a type that no declaration has.
 - A record whose types, or whose function names with all the names around them, are larger
   than the decode budget of the file is refused: `the types of \`f\` unfold to more than the
   file can mean`.
