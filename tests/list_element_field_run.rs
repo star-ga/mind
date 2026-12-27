@@ -15,7 +15,9 @@
 ))]
 
 mod common;
-use common::project_parity::{Modules, assert_build, assert_refused, check, eval_passes};
+use common::project_parity::{
+    Modules, assert_build, assert_refused, check, eval_passes, printed_text,
+};
 
 /// A record with a record in it, and a list of two of them. `LIST` is the name of the list type.
 const HEAD: &str = "struct Q { a: i64, x: i64 }\nstruct P { x: i64, y: i64, q: Q }\n\
@@ -216,6 +218,51 @@ fn a_list_of_another_module() {
             ("argument", ARGUMENT, 9),
         ] {
             assert_build(&format!("{list}_{stem}"), main, modules, expected);
+        }
+    }
+}
+
+/// A borrow without `mut` reads the list: no store and no `push` goes through it. One with `mut`
+/// writes into the list of the caller.
+#[test]
+fn a_borrow_without_mut_only_reads_the_list() {
+    let score = "fn score() -> i64 { let mut a: LIST<i64> = [1]; let k = f(BORROW); return a[0] + a.len() + k; }";
+    for (stem, stmt, right) in [
+        ("read", "return a[0] + a.len();", 4),
+        ("store", "a[0] = 7; return 0;", 8),
+        ("add", "a[0] += 7; return 0;", 9),
+        ("push", "a.push(7); return 0;", 3),
+    ] {
+        for list in ["array", "Vec"] {
+            for (of, borrow) in [("&", "&a"), ("&mut ", "&mut a")] {
+                let source = format!("fn f(a: {of}LIST<i64>) -> i64 {{ {stmt} }}\n{score}");
+                let main = with(list, &source.replace("BORROW", borrow));
+                let stem = format!("{list}_{stem}_{}", of.len());
+                if of == "&" && !stmt.starts_with("return") {
+                    assert_refused(&stem, &main, &[], &["error"]);
+                } else {
+                    assert_build(&stem, &main, &[], right);
+                }
+            }
+        }
+    }
+}
+
+/// The length and an element of a list are printed as numbers, with each name of the list.
+#[test]
+fn the_length_of_a_list_is_printed() {
+    let source = "struct B { v: LIST<i64> }\nfn f(v: LIST<i64>, r: &LIST<i64>, b: B) -> i64 {\n    \
+        print(v.length()); print(r.length); print(b.v.length()); print(b.v.length);\n    \
+        let n = v.length; print(n); print(v.length() + v[0]); print(v.len());\n    return 0;\n}\n\
+        fn score() -> i64 { let v: LIST<i64> = [5, 6]; return f(v, &v, B { v: v }); }";
+    for list in ["array", "Vec"] {
+        let main = with(list, source);
+        if let Some(text) = printed_text(&format!("{list}_length"), &main) {
+            assert_eq!(
+                text.split_whitespace().collect::<Vec<_>>(),
+                ["2", "2", "2", "2", "2", "7", "2"],
+                "{list}"
+            );
         }
     }
 }

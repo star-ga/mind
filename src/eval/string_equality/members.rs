@@ -82,6 +82,7 @@ impl Decls {
             return self.call_fact(&own, &given, env);
         }
         match &receiver_fact {
+            Fact::Vec(_) if method == "length" => return count(method),
             Fact::Vec(element) if ELEMENT_METHODS.contains(&method) => {
                 return self.contradicted.element((**element).clone());
             }
@@ -156,6 +157,7 @@ impl Decls {
             Fact::Record(owner) => self
                 .declared_field_fact(&owner, field)
                 .unwrap_or(Fact::Unknown),
+            Fact::Vec(_) if field == "length" => count(field),
             Fact::Vec(_) => (self.declared_field_fact("Vec", field)).unwrap_or(Fact::Unknown),
             Fact::Str(_) if STRING_RECORD_FIELDS.contains(&field) => count(field),
             Fact::Elems(_, _) | Fact::Map(..) if field == "length" || field == "len" => {
