@@ -1960,8 +1960,8 @@ fn run_verify(
     trusted: &[Vec<u8>],
 ) -> i32 {
     use libmind::ir::compact::{
-        CollapseVerifyStatus, Determinism, EvidenceError, Mic3NonCanonical, TraceHashKind,
-        mic3_canonical_check, mic3_evidence_report, parse_mic3_envelope,
+        CollapseVerifyStatus, Determinism, EvidenceError, TraceHashKind, mic3_canonical_check,
+        mic3_evidence_report, parse_mic3_envelope,
     };
     use libmind::ir::{IrVerifyError, check_ssa_well_formed, verify_module};
 
@@ -1991,19 +1991,18 @@ fn run_verify(
     // documented as a hard gate of `mindc verify`, with ZERO call sites outside its
     // own unit tests.
     //
-    // `Unparseable` is deliberately NOT fatal here: canonicality is undecidable on a
-    // body that does not decode, and the parse/SSA path immediately below reports the
-    // authoritative diagnostic for it. Every other variant fails closed.
-    if let Err(nc) = mic3_canonical_check(&bytes) {
-        if !matches!(nc, Mic3NonCanonical::Unparseable) {
-            eprintln!(
-                "error[verify]: {artifact} is not in canonical mic@3 form: {nc}\n  \
-                 the artifact's literal bytes differ from the canonical re-emission of \
-                 the IR they decode to, so a signature or trace_hash over it would not \
-                 identify these exact bytes (fail-closed)"
-            );
-            return 1;
-        }
+    // A body that does not decode goes on to the parse/SSA step below, which refuses it
+    // and names the fault. A body that decodes and has no canonical re-emission ends here,
+    // as every other variant does.
+    let decodes = || parse_mic3_envelope(&bytes).is_ok();
+    if let Some(nc) = artifact_input::not_canonical(mic3_canonical_check(&bytes), decodes) {
+        eprintln!(
+            "error[verify]: {artifact} is not in canonical mic@3 form: {nc}\n  \
+             the artifact's literal bytes differ from the canonical re-emission of \
+             the IR they decode to, so a signature or trace_hash over it would not \
+             identify these exact bytes (fail-closed)"
+        );
+        return 1;
     }
 
     // SSA well-formedness (RFC 0017, second static-verification slice): parse
