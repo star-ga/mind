@@ -37,6 +37,11 @@ pub(crate) const STATEMENT_WORD_CODE: &str = "statement_word";
 pub(crate) const ONE_VALUE_CODE: &str = "one_value";
 pub(crate) const TWO_RECORDS_CODE: &str = "two_records";
 
+/// What a report says of a number that a place would follow as an address.
+#[cfg(feature = "std-surface")]
+pub(crate) const READ_AS_ADDRESS: &str =
+    " cannot hold a number: it would be read as the address of ";
+
 /// Whether `code` is one of these warnings.
 pub(crate) fn only_warns(code: &str) -> bool {
     matches!(
@@ -75,6 +80,14 @@ pub(crate) fn severity_of(code: &str) -> Severity {
 #[cfg(feature = "std-surface")]
 pub(crate) fn settle(found: &mut Vec<Diagnostic>) {
     let whole = |d: &Diagnostic| d.span.as_ref().map(|at| (at.line, at.column, at.length));
+    // A number in the place of an address: the rule of the place names the form to write, and the
+    // flow of the addresses says it a second time.
+    let told = found.iter().filter(|d| d.message.contains(READ_AS_ADDRESS));
+    let told: BTreeSet<_> = told.filter_map(whole).collect();
+    found.retain(|d| {
+        !d.message.starts_with("type mismatch: expected a ")
+            || whole(d).is_none_or(|at| !told.contains(&at))
+    });
     let elements = found.iter().filter(|d| d.code == "E2036");
     let elements: BTreeSet<_> = elements.filter_map(whole).collect();
     found.retain(|d| {

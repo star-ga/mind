@@ -41,8 +41,8 @@ text_as_number	const_text	refused E2001	const K: i32 = "12";\nfn main() -> i64 {
 text_as_number	text_cond	refused E2001	fn main() -> i64 { if "ab" { print(1); } else { print(0); } return 0; }
 text_as_number	array_i32	refused E2001	fn main() -> i64 { let a: array<i64> = [4]; let n: i32 = a; print(n as i64); return 0; }
 text_as_number	set_kind_ret	refused E2001	fn f() -> i64 { let m: set<string> = { "ab", "cd" }; let n: set<i64> = m; let mut s: i64 = 0; for x in n { s = s + x; } return s; }\nfn main() -> i64 { print(f()); return 0; }
-text_as_number	struct_plus_int_ret	refused E2001	struct P { x: i64 }\nfn f() -> i64 { let p = P { x: 1 }; let n = p + 1; return n; }\nfn main() -> i64 { print(f()); return 0; }
-text_as_number	text_plus_int	refused E2001	fn f(p: string) -> i64 { let n = p + 1; return n; }\nfn main() -> i64 { print(f("ab")); return 0; }
+text_as_number	struct_plus_int_ret	warned value_change	struct P { x: i64 }\nfn f() -> i64 { let p = P { x: 1 }; let n = p + 1; return n; }\nfn main() -> i64 { print(f()); return 0; }
+text_as_number	text_plus_int	warned value_change	fn f(p: string) -> i64 { let n = p + 1; return n; }\nfn main() -> i64 { print(f("ab")); return 0; }
 text_as_number	text_eq_int	refused E2038	fn f(p: string) -> i64 { if p == 1 { return 1; } return 0; }\nfn main() -> i64 { print(f("ab")); return 0; }
 text_as_number	text_if_b	refused E2001	fn f(p: string) -> i64 { if p { return 1; } return 0; }\nfn main() -> i64 { print(f("")); return 0; }
 text_as_number	unused_text_i32	refused E2001	fn f() -> i64 { let n: i32 = "12"; if n > 0 { return 1; } return 0; }\nfn main() -> i64 { print(f()); return 0; }

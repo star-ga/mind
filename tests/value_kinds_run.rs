@@ -7,7 +7,8 @@
 //!
 //! `fixtures/value_kinds/programs.tsv` has one program on a line: the rule, a name, what is wanted
 //! and the source, with `\n` for a line end. What is wanted: `refused CODE` (the check and both
-//! back ends), `unbuilt CODE` (both back ends), `runs OUTPUT` or `exits STATUS`. The native back
+//! back ends), `unbuilt CODE` (both back ends), `warned CODE` (the check takes it with that warning),
+//! `runs OUTPUT` or `exits STATUS`. The native back
 //! end may refuse a program that runs, and names the form then. Each rule has programs that are
 //! refused or gave another value, and valid ones beside them that stay.
 //!
@@ -102,6 +103,14 @@ fn refusal(row: &Row, dir: &Path) -> Option<String> {
     None
 }
 
+/// What is wrong with the warning of `row`.
+fn warning(row: &Row, dir: &Path) -> Option<String> {
+    let out = mindc(dir, &["check", "--no-fmt", "main.mind"]);
+    let log = text(&out);
+    let warned = out.status.success() && log.contains(row.want);
+    (!warned).then(|| format!("check: {}\n{log}", out.status))
+}
+
 /// What is wrong with the run of `row` on each back end.
 fn run(row: &Row, dir: &Path) -> Option<String> {
     for backend in ["mlir", "native"] {
@@ -158,6 +167,7 @@ fn holds(rules: &[&str]) {
         std::fs::write(dir.join("main.mind"), &row.source).expect("write source");
         let fault = match row.kind {
             "refused" | "unbuilt" => refusal(row, &dir),
+            "warned" => warning(row, &dir),
             "runs" | "exits" => run(row, &dir),
             kind => panic!("{}: what is `{kind}`?", row.name),
         };

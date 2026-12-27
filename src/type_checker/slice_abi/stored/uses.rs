@@ -66,6 +66,7 @@ impl Uses {
                         raw.insert(name.as_str());
                     }
                     lets.push((name.as_str(), place(value.span())));
+                    lets.push((name.as_str(), place(plain(value).span())));
                 }
                 Node::Lit(Literal::Ident(name), _) => reads.entry(name).or_default().0 += 1,
                 Node::Call { callee, args, span } => {

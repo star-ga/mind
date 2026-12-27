@@ -60,6 +60,9 @@ fn unfit<'t>(
 fn written_here(node: &Node) -> bool {
     match node {
         Node::Paren(inner, _) => written_here(inner),
+        Node::Binary { left, right, .. } | Node::Bitwise { left, right, .. } => {
+            written_here(left) && written_here(right)
+        }
         Node::Call { callee, .. } => matches!(callee.as_str(), "Some" | "Ok" | "Err"),
         Node::ArrayLit { .. }
         | Node::MapLit { .. }

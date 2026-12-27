@@ -33,7 +33,7 @@ pub(super) fn kind_of(ty: &TypeAnn, fields: &StructFieldTypes) -> Option<Kind> {
         TypeAnn::Tuple { elements } if elements.len() > 1 => Kind::Tuple,
         TypeAnn::Generic { name, .. } => match name.as_str() {
             "array" | "Vec" => Kind::List,
-            "map" => Kind::Map,
+            "map" | "Map" => Kind::Map,
             "set" => Kind::Set,
             "Option" | "Result" => Kind::Sum,
             _ => return None,

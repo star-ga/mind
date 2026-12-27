@@ -15,6 +15,7 @@
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
+use super::super::call_signature;
 use super::calls::{of_std, std_length};
 use super::generic::function;
 use super::kinds::{Kind, kind_of};
@@ -22,10 +23,9 @@ use super::types::{Ty, integer, is_float, is_raw};
 use super::uses::place;
 use super::{ELEMENT, PART, Stores, Want};
 use crate::ast::{Literal, Node, Span, TypeAnn};
+use crate::diagnostics::READ_AS_ADDRESS;
 use crate::doc::render_type;
-use crate::type_checker::{
-    ENUM_VARIANTS, SCALAR_INTO_STRUCT_CODE, TYPE_ERR_CODE, enum_variants_of,
-};
+use crate::type_checker::{SCALAR_INTO_STRUCT_CODE, TYPE_ERR_CODE, enum_variants_of};
 
 const OPERATOR_CODE: &str = "E2005";
 const CAST_CODE: &str = "E2016";
@@ -60,36 +60,22 @@ pub(super) enum Held {
     Address,
 }
 
-/// Does the source call `node` by the name of a variant of some enum? A later use of the name
-/// that holds it can give the type then.
-fn names_a_variant(node: &Node) -> bool {
-    match node {
-        Node::Paren(inner, _) => names_a_variant(inner),
-        Node::Call { callee, .. } => {
-            let of = |all: &Vec<String>| all.contains(callee);
-            matches!(callee.as_str(), "Some" | "Ok" | "Err")
-                || ENUM_VARIANTS.with(|t| t.borrow().as_ref().is_some_and(|t| t.values().any(of)))
+/// Has the program a function with the name of a variant of `ty`? Then the type of a place decides
+/// what a call of that name means, and a name can hold the variant where a number is known of it.
+fn beside_function(ty: &TypeAnn, span: Span) -> bool {
+    let function = |name: &str| call_signature(name, span).is_some();
+    match ty {
+        TypeAnn::Ref { target, .. } => beside_function(target, span),
+        TypeAnn::Named(name) => {
+            enum_variants_of(name).is_some_and(|all| all.iter().any(|variant| function(variant)))
         }
-        _ => false,
-    }
-}
-
-/// Does the source call `node` by the name of a variant of the type `ty`? With a function of that
-/// name the type of the place decides.
-fn names_variant(node: &Node, ty: &TypeAnn) -> bool {
-    match (node, ty) {
-        (Node::Paren(inner, _), ty) => names_variant(inner, ty),
-        (Node::Call { callee, .. }, TypeAnn::Named(name)) => {
-            enum_variants_of(name).is_some_and(|all| all.iter().any(|variant| variant == callee))
-        }
-        (Node::Call { callee, .. }, _) => matches!(callee.as_str(), "Some" | "Ok" | "Err"),
-        _ => false,
+        _ => ["Some", "Ok", "Err"].into_iter().any(function),
     }
 }
 
 impl Stores<'_> {
     pub(super) fn held(&mut self, value: &Node) -> Held {
-        if self.carries(value) || names_a_variant(value) {
+        if self.carries(value) {
             Held::Address
         } else if self.is_new_memory(value) {
             Held::Raw
@@ -245,7 +231,7 @@ impl Stores<'_> {
     /// nothing stands and a written number are refused; the flow of the addresses judges a written
     /// argument (`call_arity::address_flow`).
     fn number_as_address(&mut self, node: &Node, kind: Kind, want: Want) -> bool {
-        if matches!(want.place, ELEMENT | PART) || names_variant(node, want.ty) {
+        if matches!(want.place, ELEMENT | PART) || beside_function(want.ty, node.span()) {
             return false;
         }
         let raw = self.is_new_memory(node);
@@ -271,7 +257,7 @@ impl Stores<'_> {
         }
         let ty = render_type(want.ty);
         let message = format!(
-            "{} of type `{ty}` cannot hold a number: it would be read as the address of {}; {}",
+            "{} of type `{ty}`{READ_AS_ADDRESS}{}; {}",
             want.place,
             kind.name(),
             kind.value(&ty, fixed.is_some())
