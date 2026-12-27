@@ -39,6 +39,9 @@ use crate::type_checker::resolve;
 mod check_refusals;
 pub(super) use check_refusals::refuse_checked;
 
+mod lists;
+pub(super) use lists::refuse_lists;
+
 mod lower_guard;
 pub(super) use lower_guard::empty_trait;
 use lower_guard::lower_without_panicking;
@@ -88,16 +91,13 @@ pub(super) fn refuse_entry_main_with_params(
 
 /// Refuse a binding that re-declares a name from an enclosing scope.
 ///
-/// The frozen native compiler resolves variables by name across nested
-/// blocks, so it merges such a binding into the outer one. Inside a loop:
-/// `let mut x = 5; while k < 2 { k = k + 1; let mut x = 7; x = 3; } return x;`
-/// built natively and exited 3 where the MLIR build exits 5
-/// (`native.loop_body_shadow`). Outside any loop, a write from a further-nested
-/// block lands on the outer binding: `let mut x = 5; if c { let mut x = 9;
-/// if c { x = 40; } } return x;` exited 40 natively, 5 under MLIR
-/// (`native.block_shadow`). Refused, with every offending binding named, until
-/// the seed scopes nested bindings. The scope rules are in `shadow`; when
-/// unsure they refuse.
+/// The frozen native compiler resolves variables by name across nested blocks, so it merges such a
+/// binding into the outer one. Inside a loop: `let mut x = 5; while k < 2 { k = k + 1; let mut x =
+/// 7; x = 3; } return x;` built natively and exited 3 where the MLIR build exits 5
+/// (`native.loop_body_shadow`). Outside any loop, a write from a further-nested block lands on the
+/// outer binding: `let mut x = 5; if c { let mut x = 9; if c { x = 40; } } return x;` exited 40
+/// natively, 5 under MLIR (`native.block_shadow`). Refused, with every offending binding named,
+/// until the seed scopes nested bindings. The scope rules are in `shadow`; when unsure they refuse.
 ///
 /// `compiler_scopes` reports whether the compiler that will run carries the
 /// scoped-nested-bindings mark (`seed::compiler_scopes_nested_bindings`); it

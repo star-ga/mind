@@ -1,0 +1,13 @@
+// The name `array` in front of `<` writes no list type, but the compiler puts its list functions in front of
+// the text. Each form here is one of the class of the trace hash, so only the rule that a text which did not
+// come in is never proven keeps the note at the hash of the source (check_trace_rows).
+fn under(array: i64, n: i64) -> i64 {
+    if array < n {
+        return 1;
+    }
+    return 0;
+}
+
+fn main() -> i64 {
+    return under(1, 2);
+}

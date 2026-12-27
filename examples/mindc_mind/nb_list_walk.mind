@@ -1,0 +1,372 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The list pass: each form on a growing list becomes a call of a function of the list text
+// (nb_list_text.mind), in the tree, before any lowering reads it.
+//
+//   [a, b]  where a list is wanted   __mind_list_of([a, b], 2), and [] is __mind_list_new()
+//   v[i]                             __mind_list_get(v, i)
+//   v[i] = x                         __mind_list_set(v, i, x)
+//   v.push(x), v.pop(), v.len()      __mind_list_push(v, x), .._pop(v), .._len(v)
+//   array<i64>.new()                 __mind_list_new()
+//
+// So the lowering sees functions of i64 and has no form of its own for a list. The pass
+// types each value (nb_list_type.mind) and is a check too: a list where another value is
+// taken, another value where a list is taken, and a method that no list has are refused
+// with a key and the place. A program with no list text in front of it is not walked.
+//
+// The parser gives two parents one node in some forms (`x += y`, a `continue` with the step
+// of its loop), so a node may be seen a second time, as the call that it became.
+// PART RULE: std.* and other parts only.
+
+import nb_ast;
+import nb_emit_core;
+import nb_list_type;
+import nb_parse_node;
+import nb_parse_result;
+
+// ===== Writing a call =====
+
+pub fn nbgl_args(a: i64, b: i64, c: i64) -> i64 {
+    let v: i64 = __mind_alloc(24);
+    __mind_store_i64(v, a);
+    __mind_store_i64(v + 8, b);
+    __mind_store_i64(v + 16, c);
+    v
+}
+
+// `node` is from now on a call of fn k of the list text.
+pub fn nbgl_call(w: i64, node: i64, k: i64, args: i64, n: i64) -> i64 {
+    let nm: i64 = nbgl_f_name(w, k);
+    __mind_store_i64(node, ast_call());
+    __mind_store_i64(node + 24, ast_new_leaf(ast_ident(), ast_span_lo(nm), ast_span_hi(nm)));
+    __mind_store_i64(node + 32, args);
+    __mind_store_i64(node + 40, 0);
+    __mind_store_i64(node + 48, n);
+    __mind_store_i64(node + 56, 0);
+    0
+}
+
+// ===== Expressions =====
+
+// Walk the value `node` in a place that takes `want` (nbgl_fit). Returns its type.
+pub fn nbgl_value(w: i64, node: i64, want: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    nbgl_fit(w, node, nbgl_visit(w, node, want), want)
+}
+
+// n values from `addr`, `step` words apart, the value at word `off` of each one.
+pub fn nbgl_values(w: i64, addr: i64, n: i64, step: i64, off: i64, want: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let _v: i64 = nbgl_value(w, __mind_load_i64(addr + (i * step + off) * 8), want);
+        i = i + 1;
+    }
+    0
+}
+
+// `[a, b, ..]`: a new list where a list is wanted, else a fixed array. The elements are stored
+// by the literal itself, and the list takes that block as it is: its capacity is its length.
+pub fn nbgl_literal(w: i64, node: i64, want: i64) -> i64 {
+    let n: i64 = ast_aux(node);
+    let elems: i64 = ast_child1(node);
+    if want <= 0 {
+        return nbgl_values(w, elems, n, 1, 0, 0);
+    }
+    if ast_child0(node) == 1 {
+        return nbgl_values(w, elems, n, 1, 0, 0);
+    }
+    let _e: i64 = nbgl_values(w, elems, n, 1, 0, nbgl_elem(__mind_load_i64(w), want));
+    if n == 0 {
+        let _z: i64 = nbgl_call(w, node, nbgl_f_new(), 0, 0);
+        return want;
+    }
+    let lo: i64 = ast_span_lo(node);
+    let hi: i64 = ast_span_hi(node);
+    let block: i64 = ast_new_array_lit(lo, hi, elems, n);
+    __mind_store_i64(block + 56, 0);
+    let _c: i64 = nbgl_call(w, node, nbgl_f_of(), nbgl_args(block, syn_intlit_at(n, lo, hi), 0), 2);
+    want
+}
+
+// `[]`: the parser refuses the two brackets as a value. Where a list is wanted they are a new one.
+pub fn nbgl_empty(w: i64, node: i64, want: i64) -> i64 {
+    let src: i64 = __mind_load_i64(w);
+    let lo: i64 = ast_span_lo(node);
+    if want <= 0 {
+        return 0;
+    }
+    if load_byte(src, lo) != 91 {
+        return 0;
+    }
+    if nbgl_solid(src, lo + 1) != ast_span_hi(node) - 1 {
+        return 0;
+    }
+    let _z: i64 = nbgl_call(w, node, nbgl_f_new(), 0, 0);
+    want
+}
+
+// `base[i]`: the element of a list, or an element of another value.
+pub fn nbgl_index(w: i64, node: i64) -> i64 {
+    let base: i64 = ast_child0(node);
+    let i: i64 = ast_child1(node);
+    let t: i64 = nbgl_value(w, base, 0 - 1);
+    let _i: i64 = nbgl_value(w, i, 0);
+    if t <= 0 {
+        return 0;
+    }
+    let _c: i64 = nbgl_call(w, node, nbgl_f_get(), nbgl_args(base, i, 0), 2);
+    nbgl_elem(__mind_load_i64(w), t)
+}
+
+// `base[i] = x;`
+pub fn nbgl_store(w: i64, node: i64) -> i64 {
+    let base: i64 = ast_child0(node);
+    let i: i64 = ast_child1(node);
+    let x: i64 = ast_child2(node);
+    let t: i64 = nbgl_value(w, base, 0 - 1);
+    let _i: i64 = nbgl_value(w, i, 0);
+    if t <= 0 {
+        return nbgl_value(w, x, 0);
+    }
+    let _x: i64 = nbgl_value(w, x, nbgl_elem(__mind_load_i64(w), t));
+    let _c: i64 = nbgl_call(w, node, nbgl_f_set(), nbgl_args(base, i, x), 3);
+    0
+}
+
+// `recv.name(..)`. The parser keeps the arguments in the last word of the node. A method of
+// another value, or one that no list has, stays as it is: the lowering refuses it (24).
+pub fn nbgl_method_call(w: i64, node: i64) -> i64 {
+    let src: i64 = __mind_load_i64(w);
+    let recv: i64 = ast_child0(node);
+    let args: i64 = __mind_load_i64(node + 56);
+    let k: i64 = nbgl_method(src, node);
+    if nbgl_is_ctor(src, recv, k) == 1 {
+        let _n: i64 = nbgl_call(w, node, k, 0, 0);
+        return ast_span_lo(recv);
+    }
+    let t: i64 = nbgl_value(w, recv, 0 - 1);
+    if t <= 0 {
+        return 0;
+    }
+    if k <= nbgl_f_new() {
+        return 0;
+    }
+    let e: i64 = nbgl_elem(src, t);
+    let n: i64 = ast_aux(node);
+    if n == 0 {
+        let _a: i64 = nbgl_call(w, node, k, nbgl_args(recv, 0, 0), 1);
+        return nbgl_gives(k, e, t);
+    }
+    let a: i64 = __mind_load_i64(args);
+    if n == 1 {
+        let _v: i64 = nbgl_value(w, a, nbgl_arg_want(k, e));
+        let _b: i64 = nbgl_call(w, node, k, nbgl_args(recv, a, 0), 2);
+        return nbgl_gives(k, e, t);
+    }
+    let b: i64 = __mind_load_i64(args + 8);
+    let _i: i64 = nbgl_value(w, a, 0);
+    let _x: i64 = nbgl_value(w, b, e);
+    let _c: i64 = nbgl_call(w, node, k, nbgl_args(recv, a, b), 3);
+    0
+}
+
+// A call. The arguments of a fn of the user region have the types of its parameters, those of
+// any other fn are no lists. A fn of the list text comes from the head of a `for x in list`, or
+// from a node that the pass wrote before: its first argument is a list.
+pub fn nbgl_plain_call(w: i64, node: i64, want: i64) -> i64 {
+    let src: i64 = __mind_load_i64(w);
+    let args: i64 = ast_child1(node);
+    let n: i64 = ast_aux(node);
+    let f: i64 = nbgl_fn(w, ast_child0(node));
+    if f == 0 {
+        return nbgl_values(w, args, n, 1, 0, 0);
+    }
+    if nbgl_is_own(w, f) == 1 {
+        return nbgl_own_call(w, node, args, n, want);
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        let _a: i64 = nbgl_value(w, __mind_load_i64(args + i * 8), nbgl_param(src, f, i));
+        i = i + 1;
+    }
+    nbgl_result(src, f)
+}
+
+pub fn nbgl_own_call(w: i64, node: i64, args: i64, n: i64, want: i64) -> i64 {
+    let callee: i64 = ast_child0(node);
+    if nbgl_calls(w, callee, nbgl_f_of()) + nbgl_calls(w, callee, nbgl_f_new()) > 0 {
+        return want * nbgl_positive(want);
+    }
+    let first: i64 = __mind_load_i64(args);
+    let t: i64 = nbgl_value(w, first, 0 - 1);
+    if t <= 0 {
+        return nbgl_refuse(w, 17, ast_span_lo(first));
+    }
+    let e: i64 = nbgl_elem(__mind_load_i64(w), t);
+    let _r: i64 = nbgl_values(w, args + 8, n - 1, 1, 0, 0 - 1);
+    if nbgl_calls(w, callee, nbgl_f_push()) == 1 {
+        return t;
+    }
+    if nbgl_calls(w, callee, nbgl_f_get()) + nbgl_calls(w, callee, nbgl_f_pop()) == 0 {
+        return 0;
+    }
+    e
+}
+
+// An `if`: its value has the type of the branch that ends in its place.
+pub fn nbgl_if(w: i64, node: i64, want: i64) -> i64 {
+    let _c: i64 = nbgl_value(w, ast_child0(node), 0);
+    let t: i64 = nbgl_value(w, ast_child1(node), want);
+    if ast_child2(node) == 0 {
+        return 0;
+    }
+    let u: i64 = nbgl_value(w, ast_child2(node), want);
+    if t == nbgl_never() {
+        return u;
+    }
+    t
+}
+
+// The kinds with one value in child0 that is no list.
+pub fn nbgl_one(k: i64) -> i64 {
+    if k == ast_neg() {
+        return 1;
+    }
+    if k == ast_not() {
+        return 1;
+    }
+    if k == ast_cast() {
+        return 1;
+    }
+    if k == ast_field() {
+        return 1;
+    }
+    if k == ast_deref() {
+        return 1;
+    }
+    if k == ast_addr_of() {
+        return 1;
+    }
+    0
+}
+
+pub fn nbgl_visit(w: i64, node: i64, want: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_ident() {
+        return nbgl_name_type(w, node);
+    }
+    if k == ast_call() {
+        return nbgl_plain_call(w, node, want);
+    }
+    if k == ast_binop() {
+        let _l: i64 = nbgl_value(w, ast_child0(node), 0);
+        let _r: i64 = nbgl_value(w, ast_child1(node), 0);
+        return 0;
+    }
+    if k == ast_index() {
+        return nbgl_index(w, node);
+    }
+    if k == ast_method() {
+        return nbgl_method_call(w, node);
+    }
+    if k == ast_array_lit() {
+        return nbgl_literal(w, node, want);
+    }
+    if k == ast_paren() {
+        return nbgl_value(w, ast_child0(node), want);
+    }
+    if k == ast_if() {
+        return nbgl_if(w, node, want);
+    }
+    if k == ast_block() {
+        return nbgl_block(w, node, want);
+    }
+    if k == ast_unsupported() {
+        return nbgl_empty(w, node, want);
+    }
+    if nbgl_one(k) == 1 {
+        let _o: i64 = nbgl_value(w, ast_child0(node), 0);
+        return 0;
+    }
+    if k == ast_struct_lit() {
+        return nbgl_values(w, ast_child1(node), ast_aux(node), 3, 2, 0);
+    }
+    if k == ast_enum_ctor() {
+        return nbgl_value(w, ast_child1(node), 0) * 0;
+    }
+    nbgl_statement(w, node, k)
+}
+
+// ===== Statements =====
+
+pub fn nbgl_statement(w: i64, node: i64, k: i64) -> i64 {
+    if k == ast_let() {
+        return nbgl_let(w, node);
+    }
+    if k == ast_assign() {
+        let _a: i64 = nbgl_value(w, ast_child2(node), nbgl_name_type(w, ast_child0(node)));
+        return 0;
+    }
+    if k == ast_index_assign() {
+        return nbgl_store(w, node) * 0;
+    }
+    if k == ast_while() {
+        let _c: i64 = nbgl_value(w, ast_child0(node), 0);
+        let _b: i64 = nbgl_value(w, ast_child1(node), 0 - 1);
+        return 0;
+    }
+    if k == ast_return() {
+        let _r: i64 = nbgl_value(w, ast_child0(node), __mind_load_i64(w + 56));
+        return nbgl_never();
+    }
+    if k == ast_break() {
+        return nbgl_never();
+    }
+    if k == ast_continue() {
+        return nbgl_never();
+    }
+    if (k - ast_field_assign()) * (k - ast_deref_assign()) == 0 {
+        let _t: i64 = nbgl_value(w, ast_child0(node), 0);
+        let _v: i64 = nbgl_value(w, ast_child2(node), 0);
+    }
+    0
+}
+
+// A `let` names its value from the next statement on. With a type the value has that type.
+pub fn nbgl_let(w: i64, node: i64) -> i64 {
+    let ty: i64 = ast_child1(node);
+    let mut want: i64 = 0 - 1;
+    if ty != 0 {
+        want = nbgl_leaf(__mind_load_i64(w), ty);
+    }
+    let t: i64 = nbgl_value(w, ast_child2(node), want);
+    let _b: i64 = nbgl_bind(w, ast_child0(node), t * nbgl_positive(t));
+    0
+}
+
+// The statements of a block. Its names end with it. The last one is its value.
+pub fn nbgl_block(w: i64, node: i64, want: i64) -> i64 {
+    let scope: i64 = __mind_load_i64(w + 8);
+    let at: i64 = ast_child0(node);
+    let n: i64 = ast_aux(node);
+    let mut t: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        t = nbgl_value(w, __mind_load_i64(at + i * 8), nbgl_stmt_want(i, n, want));
+        i = i + 1;
+    }
+    __mind_store_i64(w + 8, scope);
+    t
+}
+
+// What statement i of n takes: `want` for the last one, any value for the others.
+pub fn nbgl_stmt_want(i: i64, n: i64, want: i64) -> i64 {
+    if i == n - 1 {
+        return want;
+    }
+    0 - 1
+}

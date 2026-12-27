@@ -681,13 +681,13 @@ fn admit_merged_program(
             admission::lane_rejection_site(&r, text, seed_text)
         )
     };
-    // Specific guards own their pinned kinds. The lane fence still runs
-    // on a program those guards accept, and it still refuses first for
-    // every other construct. `lane_guards_before_fence` names a whole-array
-    // binop `binop.array_operand` before the source fence below.
+    // Specific guards own their pinned kinds. The lane fence still runs on a program those guards
+    // accept, and it still refuses first for every other construct. `lane_guards_before_fence`
+    // names a whole-array binop `binop.array_operand` before the source fence below.
     let lowering =
         admission::lane_guards_before_fence(path, &ast, text, merged, std_sources, reserved)?;
     crate::build::native_scope::refuse_non_seed_std_imports(&ast, text, path, std_modules)?;
+    admission::refuse_lists(&ast, seed::compiler_lowers_lists(bounded)).map_err(lane_error)?;
     // enforced-by: RI-D1-PROFILE
     crate::ir::native_lane_profile::profile_lane_admits_source_seeded(&ast, seed, extern_fixed)
         .map_err(lane_error)?;

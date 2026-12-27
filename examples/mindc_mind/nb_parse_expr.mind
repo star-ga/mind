@@ -303,12 +303,15 @@ pub fn parse_postfix_one(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResul
         let mopen: i64 = pos + 3;
         if tok_kind(toks, mopen) == tk_rparen() {
             let mnode0: i64 = mc_new_method(mrecv_lo, tok_hi(toks, mopen), recv, m_lo, m_hi, 0);
+            __mind_store_i64(mnode0 + 56, 0);
             return pr_new(mopen + 1, mnode0);
         }
         let margs: ParseResult = parse_args_rest(toks, mopen, buf, vec_new());
         let m_after: i64 = pr_pos(margs);
         let m_argc: i64 = ast_aux(pr_node(margs));
         let mnode: i64 = mc_new_method(mrecv_lo, tok_hi(toks, m_after), recv, m_lo, m_hi, m_argc);
+        // The arguments, for the list pass only (nb_list_walk.mind). No other reader takes this word.
+        __mind_store_i64(mnode + 56, ast_child0(pr_node(margs)));
         return pr_new(m_after + 1, mnode);
     }
     let field_lo: i64 = tok_lo(toks, pos + 1);

@@ -1,0 +1,36 @@
+// A list from `[]`, a literal and a function; push, pop, len, read, store and `for x in v`.
+// Constructs of this file (native_canaries/CONSTRUCTS.tsv): ForEach, IndexAssign, MethodCall.
+fn sum(v: array<i64>) -> i64 {
+    let mut s: i64 = 0;
+    for i in 0..v.len() {
+        s = s + v[i];
+    }
+    return s;
+}
+fn squares(n: i64) -> array<i64> {
+    let mut out: array<i64> = [];
+    for i in 0..n {
+        out.push(i * i)
+    }
+    return out;
+}
+fn main() -> i64 {
+    let mut v: array<i64> = [];
+    v.push(3);
+    v.push(4);
+    v[0] = 9;
+    print(v.len());
+    print(v[1]);
+    let x: i64 = v.pop();
+    print(x);
+    print(sum(v));
+    let q = squares(10);
+    print(sum(q));
+    for y in q {
+        print(y);
+    }
+    let w: array<i64> = [q[1] + 5, 2, q[3]];
+    print(sum(w));
+    print(w[w.len() - 1]);
+    return 0;
+}

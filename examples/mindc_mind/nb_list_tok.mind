@@ -1,0 +1,376 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The growing list `array<T>` in the token stream of a native compile.
+//
+// nbgl_used asks if the user region writes the type `array<..>`. Only then the stage
+// driver calls nbgl_splice, which makes a new source image and its tokens:
+//
+//   [std text][text of the list functions][user text]
+//
+// The std tokens stay, the tokens of nb_list_text.mind follow, and each user token moves by
+// the length of that text. Two forms are written as the parser reads them:
+//
+// - A list type is ONE token with the text of the whole type, so it stands in each place
+//   that takes a type of one word: a parameter, a result, a `let`, `array<i64>.new()`.
+// - `for x in E {` over a list is `let C = E; let N = len(C); for I in 0..N { let x =
+//   get(C, I);`. E and its length are read one time, before the first round, as in the MLIR
+//   route. The three hidden names are pieces of the source with a blank inside, so no name
+//   of a program is equal to one: C is `x in E`, N is `for x in E` and I is `in E`.
+//
+// A program with no list type keeps its tokens, its image and its source offsets.
+// PART RULE: std.* and other parts only.
+
+import std.vec;
+import nb_emit_core;
+import nb_lane_keys;
+import nb_lex_kinds;
+import nb_lex_main;
+import nb_list_text;
+import nb_parse_words;
+import nb_std_trim_scan;
+
+// The mark of a compiler that lowers a growing list. The host bridge admits `array<T>` only
+// for a compiler that carries these bytes ("nblist01"). A compatibility mark, no signature.
+pub fn nb_cap_list_v1() -> i64 {
+    3544460945779352174
+}
+
+// 1 iff token i is the word `array` with a `<` behind it.
+pub fn nbgl_opens(src: i64, ta: i64, i: i64) -> i64 {
+    if nbst_kind(ta, i) != tk_ident() {
+        return 0;
+    }
+    let lo: i64 = __mind_load_i64(ta + i * 24 + 8);
+    if __mind_load_i64(ta + i * 24 + 16) - lo != 5 {
+        return 0;
+    }
+    // "array" as a little-endian word of five bytes
+    if (__mind_load_i64(src + lo) & 1099511627775) != 521325933153 {
+        return 0;
+    }
+    if nbst_kind(ta, i + 1) != tk_lt() {
+        return 0;
+    }
+    1
+}
+
+// 1 iff token j is a word of a list type that the pass takes: `array` or `i64`.
+pub fn nbgl_type_word(src: i64, ta: i64, j: i64) -> i64 {
+    let lo: i64 = __mind_load_i64(ta + j * 24 + 8);
+    let hi: i64 = __mind_load_i64(ta + j * 24 + 16);
+    if is_ident_i64(src, lo, hi) == 1 {
+        return 1;
+    }
+    nbgl_opens(src, ta, j)
+}
+
+// What token j does to the count of the open `<`; 9 for a token of no such type.
+pub fn nbgl_angle(src: i64, ta: i64, j: i64) -> i64 {
+    let k: i64 = nbst_kind(ta, j);
+    if k == tk_ident() {
+        return 9 - 9 * nbgl_type_word(src, ta, j);
+    }
+    if k == tk_lt() {
+        return 1;
+    }
+    if k == tk_gt() {
+        return 0 - 1;
+    }
+    if k == tk_shr() {
+        return 0 - 2;
+    }
+    9
+}
+
+// The token behind the list type that opens at token i, or -1 for a list of other elements: its
+// tokens stay as they are, and the parser refuses them. The stream ends with a token of kind 0,
+// so the walk stops.
+pub fn nbgl_type_end(src: i64, ta: i64, i: i64) -> i64 {
+    let mut depth: i64 = 1;
+    let mut j: i64 = i + 2;
+    while depth > 0 {
+        let d: i64 = nbgl_angle(src, ta, j);
+        depth = depth + d;
+        if d == 9 {
+            depth = 0 - 9;
+        }
+        j = j + 1;
+    }
+    if depth != 0 {
+        return 0 - 1;
+    }
+    j
+}
+
+// 1 iff a token of the user region starts a list type.
+pub fn nbgl_used(toks: Vec, src: i64, user_lo: i64) -> i64 {
+    let ta: i64 = vec_addr(toks);
+    let n: i64 = tok_count(toks);
+    let mut used: i64 = 0;
+    let mut i: i64 = nbst_split(ta, 0, n, user_lo);
+    while i < n {
+        if nbgl_opens(src, ta, i) == 1 {
+            used = 1;
+            i = n;
+        }
+        i = i + 1;
+    }
+    used
+}
+
+// ===== The new token stream =====
+//
+// State words: +0 old source, +8 old token address, +16 old token count, +24 +32 +40 the new
+// vector, +48 how far a user token moves, +56 the end of the list text in the new source.
+
+pub fn nbgl_put(st: i64, kind: i64, lo: i64, hi: i64) -> i64 {
+    let v: Vec = Vec { addr: __mind_load_i64(st + 24), len: __mind_load_i64(st + 32), cap: __mind_load_i64(st + 40) };
+    let r: Vec = push_token(v, kind, lo, hi);
+    __mind_store_i64(st + 24, vec_addr(r));
+    __mind_store_i64(st + 32, vec_len(r));
+    __mind_store_i64(st + 40, vec_cap(r));
+    0
+}
+
+pub fn nbgl_lo(st: i64, i: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(st + 8) + i * 24 + 8) + __mind_load_i64(st + 48)
+}
+
+pub fn nbgl_hi(st: i64, i: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(st + 8) + i * 24 + 16) + __mind_load_i64(st + 48)
+}
+
+// The places of `0`, `=` and the two names in the last line of the list text, counted back from
+// its end: `// 0 = __mind_list_len( __mind_list_get(` and a line feed.
+pub fn nbgl_at_zero() -> i64 {
+    38
+}
+pub fn nbgl_at_eq() -> i64 {
+    36
+}
+pub fn nbgl_at_len() -> i64 {
+    34
+}
+pub fn nbgl_at_get() -> i64 {
+    17
+}
+
+// A token of the last line of the list text, `back` bytes in front of its end.
+pub fn nbgl_put_text(st: i64, kind: i64, back: i64, len: i64) -> i64 {
+    let lo: i64 = __mind_load_i64(st + 56) - back;
+    nbgl_put(st, kind, lo, lo + len)
+}
+
+// The `{` of a `for x in E {` over a value at token i, or -1: a range has `..` in its head.
+pub fn nbgl_each_end(st: i64, i: i64) -> i64 {
+    let src: i64 = __mind_load_i64(st);
+    let ta: i64 = __mind_load_i64(st + 8);
+    if nbst_kind(ta, i) != tk_ident() {
+        return 0 - 1;
+    }
+    let lo: i64 = __mind_load_i64(ta + i * 24 + 8);
+    if is_ident_for(src, lo, __mind_load_i64(ta + i * 24 + 16)) == 0 {
+        return 0 - 1;
+    }
+    if nbst_kind(ta, i + 1) != tk_ident() {
+        return 0 - 1;
+    }
+    // "in" as a little-endian word of two bytes
+    if __mind_load_i64(ta + i * 24 + 64) - __mind_load_i64(ta + i * 24 + 56) != 2 {
+        return 0 - 1;
+    }
+    if (__mind_load_i64(src + __mind_load_i64(ta + i * 24 + 56)) & 65535) != 28265 {
+        return 0 - 1;
+    }
+    nbgl_head_end(ta, i + 3)
+}
+
+// The token `{` behind the value that starts at token a, or -1 with a `..` or a `;` in front.
+pub fn nbgl_head_end(ta: i64, a: i64) -> i64 {
+    let mut j: i64 = a;
+    let mut end: i64 = 0;
+    while end == 0 {
+        end = nbgl_head_step(ta, j);
+        j = j + 1;
+    }
+    if end < 0 {
+        return 0 - 1;
+    }
+    if j - 1 == a {
+        return 0 - 1;
+    }
+    j - 1
+}
+
+// 1 at the `{`, -1 at a token that ends the search, else 0.
+pub fn nbgl_head_step(ta: i64, j: i64) -> i64 {
+    let k: i64 = nbst_kind(ta, j);
+    if k == tk_lbrace() {
+        return 1;
+    }
+    if k == tk_eof() {
+        return 0 - 1;
+    }
+    if k == tk_semi() {
+        return 0 - 1;
+    }
+    if k == tk_dot() {
+        if nbst_kind(ta, j + 1) == tk_dot() {
+            return 0 - 1;
+        }
+    }
+    0
+}
+
+// Write the head of `for x in E {` (tokens i to b) in its long form. Returns the token behind it.
+pub fn nbgl_each(st: i64, i: i64, b: i64) -> i64 {
+    let e_hi: i64 = nbgl_hi(st, b - 1);
+    let c_lo: i64 = nbgl_lo(st, i + 1);
+    let n_lo: i64 = nbgl_lo(st, i);
+    let i_lo: i64 = nbgl_lo(st, i + 2);
+    let _a: i64 = nbgl_put(st, tk_kw_let(), n_lo, n_lo + 3);
+    let _b: i64 = nbgl_put(st, tk_ident(), c_lo, e_hi);
+    let _c: i64 = nbgl_put_text(st, tk_eq(), nbgl_at_eq(), 1);
+    let _d: i64 = nbgl_range(st, i + 3, b);
+    let _e: i64 = nbgl_put(st, tk_semi(), e_hi, e_hi);
+    let _f: i64 = nbgl_put(st, tk_kw_let(), n_lo, n_lo + 3);
+    let _g: i64 = nbgl_put(st, tk_ident(), n_lo, e_hi);
+    let _h: i64 = nbgl_put_text(st, tk_eq(), nbgl_at_eq(), 1);
+    let _j: i64 = nbgl_put_text(st, tk_ident(), nbgl_at_len(), 15);
+    let _k: i64 = nbgl_put_text(st, tk_lparen(), nbgl_at_len() - 15, 1);
+    let _l: i64 = nbgl_put(st, tk_ident(), c_lo, e_hi);
+    let _m: i64 = nbgl_put(st, tk_rparen(), e_hi, e_hi);
+    let _n: i64 = nbgl_put(st, tk_semi(), e_hi, e_hi);
+    let _o: i64 = nbgl_put(st, tk_ident(), n_lo, n_lo + 3);
+    let _p: i64 = nbgl_put(st, tk_ident(), i_lo, e_hi);
+    let _q: i64 = nbgl_put(st, tk_ident(), i_lo, i_lo + 2);
+    let _r: i64 = nbgl_put_text(st, tk_int(), nbgl_at_zero(), 1);
+    let _s: i64 = nbgl_put(st, tk_dot(), i_lo, i_lo);
+    let _t: i64 = nbgl_put(st, tk_dot(), i_lo, i_lo);
+    let _u: i64 = nbgl_put(st, tk_ident(), n_lo, e_hi);
+    let _v: i64 = nbgl_put(st, tk_lbrace(), nbgl_lo(st, b), nbgl_hi(st, b));
+    let _w: i64 = nbgl_put(st, tk_kw_let(), n_lo, n_lo + 3);
+    let _x: i64 = nbgl_put(st, tk_ident(), c_lo, nbgl_hi(st, i + 1));
+    let _y: i64 = nbgl_put_text(st, tk_eq(), nbgl_at_eq(), 1);
+    nbgl_each_read(st, c_lo, i_lo, e_hi, b)
+}
+
+// `get(C, I);`, the read of a round.
+pub fn nbgl_each_read(st: i64, c_lo: i64, i_lo: i64, e_hi: i64, b: i64) -> i64 {
+    let _a: i64 = nbgl_put_text(st, tk_ident(), nbgl_at_get(), 15);
+    let _b: i64 = nbgl_put_text(st, tk_lparen(), nbgl_at_get() - 15, 1);
+    let _c: i64 = nbgl_put(st, tk_ident(), c_lo, e_hi);
+    let _d: i64 = nbgl_put(st, tk_comma(), e_hi, e_hi);
+    let _e: i64 = nbgl_put(st, tk_ident(), i_lo, e_hi);
+    let _f: i64 = nbgl_put(st, tk_rparen(), e_hi, e_hi);
+    let _g: i64 = nbgl_put(st, tk_semi(), e_hi, e_hi);
+    b + 1
+}
+
+// Write the user token i, or the form that starts there. Returns the next token.
+pub fn nbgl_step(st: i64, i: i64) -> i64 {
+    let ta: i64 = __mind_load_i64(st + 8);
+    if nbgl_opens(__mind_load_i64(st), ta, i) == 1 {
+        let e: i64 = nbgl_type_end(__mind_load_i64(st), ta, i);
+        if e > 0 {
+            let _t: i64 = nbgl_put(st, tk_ident(), nbgl_lo(st, i), nbgl_hi(st, e - 1));
+            return e;
+        }
+    }
+    let b: i64 = nbgl_each_end(st, i);
+    if b > 0 {
+        return nbgl_each(st, i, b);
+    }
+    let _c: i64 = nbgl_put(st, nbst_kind(ta, i), nbgl_lo(st, i), nbgl_hi(st, i));
+    i + 1
+}
+
+pub fn nbgl_range(st: i64, a: i64, b: i64) -> i64 {
+    let mut i: i64 = a;
+    while i < b {
+        i = nbgl_step(st, i);
+    }
+    0
+}
+
+// Append the tokens [a, b) of ta, each `by` bytes further on.
+pub fn nbgl_copy(st: i64, ta: i64, a: i64, b: i64, by: i64) -> i64 {
+    let mut i: i64 = a;
+    while i < b {
+        let t: i64 = ta + i * 24;
+        let _p: i64 = nbgl_put(st, __mind_load_i64(t), __mind_load_i64(t + 8) + by, __mind_load_i64(t + 16) + by);
+        i = i + 1;
+    }
+    0
+}
+
+pub fn nbgl_bytes(from: i64, to: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(to + i, __mind_load_i8(from + i));
+        i = i + 1;
+    }
+    0
+}
+
+// The new image of a program with a list type: +0 the source, +8 its length, +16 the first
+// user byte, +24 +32 +40 the tokens.
+pub fn nbgl_splice(toks: Vec, src: i64, src_len: i64, user_lo: i64) -> i64 {
+    let by: i64 = nbgl_text_len();
+    let out: i64 = __mind_alloc(src_len + by + 16);
+    let _a: i64 = nbgl_bytes(src, out, user_lo);
+    let _b: i64 = nbgl_text_put(out + user_lo);
+    let _c: i64 = nbgl_bytes(src + user_lo, out + user_lo + by, src_len - user_lo);
+    __mind_store_i64(out + src_len + by, 0);
+    __mind_store_i64(out + src_len + by + 8, 0);
+    let ta: i64 = vec_addr(toks);
+    let n: i64 = tok_count(toks);
+    let first: i64 = nbst_split(ta, 0, n, user_lo);
+    let st: i64 = __mind_alloc(64);
+    let cap: i64 = n * 3 + 4096;
+    __mind_store_i64(st, src);
+    __mind_store_i64(st + 8, ta);
+    __mind_store_i64(st + 16, n);
+    __mind_store_i64(st + 24, __mind_alloc(cap * 8));
+    __mind_store_i64(st + 32, 0);
+    __mind_store_i64(st + 40, cap);
+    __mind_store_i64(st + 48, by);
+    __mind_store_i64(st + 56, user_lo + by);
+    let _d: i64 = nbgl_copy(st, ta, 0, first, 0);
+    let own: Vec = lex(out + user_lo, by);
+    let _e: i64 = nbgl_copy(st, vec_addr(own), 0, tok_end(own), user_lo);
+    let _f: i64 = nbgl_range(st, first, n);
+    let r: i64 = __mind_alloc(48);
+    __mind_store_i64(r, out);
+    __mind_store_i64(r + 8, src_len + by);
+    __mind_store_i64(r + 16, user_lo + by);
+    __mind_store_i64(r + 24, __mind_load_i64(st + 24));
+    __mind_store_i64(r + 32, __mind_load_i64(st + 32));
+    __mind_store_i64(r + 40, __mind_load_i64(st + 40));
+    r
+}
+
+// The place of a refusal is a byte of the new source. The report reads the source of the
+// caller: a user byte moves back, and a byte of the list text is the first user byte.
+// `cell` holds the reason word, or is 0.
+pub fn nbgl_place(cell: i64, user_lo: i64) -> i64 {
+    if cell == 0 {
+        return 0;
+    }
+    let word: i64 = __mind_load_i64(cell);
+    if word < nb_lane_floor() {
+        return 0;
+    }
+    let site: i64 = word % 4294967296;
+    if site < user_lo {
+        return 0;
+    }
+    if site < user_lo + nbgl_text_len() {
+        __mind_store_i64(cell, word - site + user_lo);
+        return 0;
+    }
+    __mind_store_i64(cell, word - nbgl_text_len());
+    0
+}

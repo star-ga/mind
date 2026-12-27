@@ -1,0 +1,128 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The entry of the list pass. `parse` (nb_parse_top.mind) calls nbgl_pass once behind the last
+// item, so the native lowering and the trace twin read one tree. The pass runs only when
+// the list text stands in the source: its nine functions are in the item list, in the order
+// of nb_list_text.mind, and the items of the user region follow.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_emit_core;
+import nb_lane_scan;
+import nb_lastdef;
+import nb_list_type;
+import nb_list_walk;
+
+pub fn nbgl_text_fns() -> i64 {
+    9
+}
+
+// 1 iff the item is the first function of the list text, `__mind_list_new`.
+pub fn nbgl_is_first(src: i64, item: i64) -> i64 {
+    if ast_kind(item) != ast_fn_def() {
+        return 0;
+    }
+    let lo: i64 = ast_span_lo(ast_child0(item));
+    if ast_span_hi(ast_child0(item)) - lo != 15 {
+        return 0;
+    }
+    // "__mind_l" and "ist_new" as little-endian words
+    if __mind_load_i64(src + lo) != 7809070704261685087 {
+        return 0;
+    }
+    if (__mind_load_i64(src + lo + 8) & 72057594037927935) != 33607046950843241 {
+        return 0;
+    }
+    1
+}
+
+// The number of the first item of the list text, or -1.
+pub fn nbgl_text_at(src: i64, items: i64, n: i64) -> i64 {
+    let mut at: i64 = 0 - 1;
+    let mut i: i64 = 0;
+    while i < n {
+        if nbgl_is_first(src, __mind_load_i64(items + i * 8)) == 1 {
+            at = i;
+            i = n;
+        }
+        i = i + 1;
+    }
+    at
+}
+
+// The fns of items [at, n), with the table that a lookup by name reads. Returns their count.
+pub fn nbgl_collect(src: i64, items: i64, at: i64, n: i64, tab: i64) -> i64 {
+    let mut m: i64 = 0;
+    let mut i: i64 = at;
+    while i < n {
+        let item: i64 = __mind_load_i64(items + i * 8);
+        if ast_kind(item) == ast_fn_def() {
+            __mind_store_i64(tab + m * 8, item);
+            m = m + 1;
+        }
+        i = i + 1;
+    }
+    nb_last_def_attach(src, tab, m)
+}
+
+// What the last statement of the fn f takes: its result, or any value when f gives none.
+pub fn nbgl_tail_want(src: i64, f: i64, result: i64) -> i64 {
+    if result > 0 {
+        return result;
+    }
+    let p: i64 = nbls_ret_lo(src, f);
+    if p < 0 {
+        return 0 - 1;
+    }
+    // "unit" as a little-endian word of four bytes
+    if (__mind_load_i64(src + p) & 4294967295) == 1953066613 {
+        return 0 - 1;
+    }
+    0
+}
+
+pub fn nbgl_walk_fn(w: i64, f: i64) -> i64 {
+    let src: i64 = __mind_load_i64(w);
+    let params: i64 = ast_child1(f);
+    let n: i64 = ast_aux(f) / 2;
+    __mind_store_i64(w + 8, 0);
+    let mut i: i64 = 0;
+    while i < n {
+        let p: i64 = __mind_load_i64(params + i * 8);
+        let _b: i64 = nbgl_bind(w, ast_child0(p), nbgl_leaf(src, ast_child1(p)));
+        i = i + 1;
+    }
+    let result: i64 = nbgl_result(src, f);
+    __mind_store_i64(w + 56, result);
+    nbgl_value(w, ast_child2(f), nbgl_tail_want(src, f, result))
+}
+
+// Rewrite the lists of the user region. Returns the reason word of the first refusal, or 0.
+pub fn nbgl_pass(src: i64, items: i64, n: i64) -> i64 {
+    let at: i64 = nbgl_text_at(src, items, n);
+    if at < 0 {
+        return 0;
+    }
+    if at + nbgl_text_fns() > n {
+        return 0;
+    }
+    let tab: i64 = __mind_alloc((n - at + 1) * 8);
+    let m: i64 = nbgl_collect(src, items, at, n, tab);
+    let w: i64 = __mind_alloc(64);
+    __mind_store_i64(w, src);
+    __mind_store_i64(w + 8, 0);
+    __mind_store_i64(w + 16, 0);
+    __mind_store_i64(w + 24, tab);
+    __mind_store_i64(w + 32, m);
+    __mind_store_i64(w + 40, items + at * 8);
+    __mind_store_i64(w + 48, ast_span_hi(__mind_load_i64(tab + (nbgl_text_fns() - 1) * 8)));
+    __mind_store_i64(w + 56, 0);
+    let mut i: i64 = nbgl_text_fns();
+    while i < m {
+        let _f: i64 = nbgl_walk_fn(w, __mind_load_i64(tab + i * 8));
+        i = i + 1;
+    }
+    __mind_load_i64(w + 16)
+}

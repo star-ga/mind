@@ -182,8 +182,8 @@ unit/mixed_if	lane.type.mismatch	fn u() -> unit { } fn f(c: i64) -> i64 { if c {
 unit/const_decl	lane.type.mismatch	const U: unit = 0; fn main() -> i64 { return 1; }
 unit/struct_unit	lane.source.top_level	struct unit { x: i64 } fn f(p: unit) -> i64 { return p.x; } fn main() -> i64 { return 1; }
 unit/alias_unit	lane.source.top_level	type unit = i64; fn f() -> unit { return 5; } fn main() -> i64 { return f(); }
-unit/call_effect	lane.type.mismatch	fn f(p: i64) -> unit { __mind_store_i64(p, 7); } fn main() -> i64 { let p = __mind_alloc(8); f(p); return __mind_load_i64(p); }
-unit/store_tail	lane.type.mismatch	fn f(p: i64) -> unit { __mind_store_i64(p, 7) } fn main() -> i64 { let p = __mind_alloc(8); f(p); return __mind_load_i64(p); }
+unit/call_effect	7	fn f(p: i64) -> unit { __mind_store_i64(p, 7); } fn main() -> i64 { let p = __mind_alloc(8); f(p); return __mind_load_i64(p); }
+unit/store_tail	7	fn f(p: i64) -> unit { __mind_store_i64(p, 7) } fn main() -> i64 { let p = __mind_alloc(8); f(p); return __mind_load_i64(p); }
 entry/u_let	lane.type.named	fn g(x: i64) -> i64 { return x; } fn main() -> unit { let x = g(7); }
 entry/u_arr	lane.type.named	fn main() -> unit { let a = [7, 8]; let y = a[1]; }
 entry/u_callret	lane.type.named	fn h() -> unit { } fn main() -> unit { return h(); }

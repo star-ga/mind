@@ -199,7 +199,7 @@ fn main() -> i64 {
 }
 ```
 
-The native back end refuses the program, and `mindc test` does not run `vec_push` yet.
+The native back end refuses the program, and `mindc test` does not run `vec_push` yet. With `v.push(4);` in the place of the assignment the native back end builds it: it takes `array<i64>` as a local, a parameter and a result, with a literal, `array<i64>.new()`, `push`, `pop`, `len`, `get`, `set`, `v[i]`, `v[i] = x` and `for x in v`, and an index outside of the list ends the program with the exit status 77, as in Q11. A list with another element type is refused by name.
 
 ### Q10 — Ownership / aliasing — **empirical**
 - CURRENT_RUST_MLIR = a fixed-array assignment copies the container while preserving the identity of record elements. The measured discriminators are: mutating a copied `[Item; 1]` element through a record function is visible through the original (`99`); mutating a scalar fixed-array field through a copied `Bag` is visible through the owner (`5`); replacing the copied container's record element leaves the original unchanged (`42`); left-to-right record-call evaluation remains `1212`.

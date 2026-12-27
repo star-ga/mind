@@ -1,0 +1,22 @@
+// 100000 values pushed one by one and taken back: each growth keeps the elements.
+fn main() -> i64 {
+    let v: array<i64> = array<i64>.new();
+    for i in 0..100000 {
+        v.push(i * i - 7)
+    }
+    let mut bad: i64 = 0;
+    for i in 0..v.len() {
+        if v[i] != i * i - 7 {
+            bad = bad + 1;
+        }
+    }
+    let mut s: i64 = 0;
+    while v.len() > 0 {
+        s = (s * 31 + v.pop()) % 1000003;
+    }
+    print(bad);
+    print(s);
+    print(v.pop());
+    v.push(5);
+    return v[0] + v.len();
+}
