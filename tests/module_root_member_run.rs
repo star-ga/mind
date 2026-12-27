@@ -15,9 +15,7 @@
 ))]
 
 mod common;
-use common::project_parity::{
-    Modules, assert_both, assert_build, assert_refused, check, eval_passes,
-};
+use common::project_parity::{Modules, assert_both, assert_build, assert_refused, check};
 use common::{require_mindc, scratch_dir};
 use std::process::Command;
 
@@ -30,12 +28,10 @@ fn accepted(stem: &str, main: &str, modules: Modules) {
     assert_eq!(status, 0, "{stem}: check\n{log}");
 }
 
+/// The check, the build and `mindc test` know the root file by the name `main`.
 fn runs(stem: &str, main: &str, modules: Modules, expected: i64) {
     accepted(stem, main, modules);
-    assert_build(stem, main, modules, expected);
-    // `mindc test` does not know the root file by the name `main`, as in 0.10.6: it says so.
-    let (passed, log) = eval_passes(stem, main, modules, expected);
-    assert!(!passed && log.contains("E2002"), "{stem}: {log}");
+    assert_both(stem, main, modules, expected);
 }
 
 #[test]
