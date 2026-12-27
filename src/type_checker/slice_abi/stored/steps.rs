@@ -13,6 +13,7 @@ use super::Stores;
 use super::types::{Integer, above_i64, integer};
 use super::wide::LITERAL_RANGE_CODE;
 use crate::ast::{BinOp, BitOp, Literal, Node, Span, TypeAnn};
+use crate::diagnostics::VALUE_CHANGE_CODE;
 use crate::doc::render_type;
 
 /// Why a calculation has no number: it is not made of numbers alone, or this step at the span
@@ -99,6 +100,40 @@ fn number(node: &Node, int: &Integer) -> Result<i128, Stop> {
     }
 }
 
+/// The value of `node` as 0.10.8 calculated it, in 64 bits, where that is the value of the numbers:
+/// no step leaves an `i64`, and a division, a remainder and a shift take no number below 0.
+fn exact(node: &Node) -> Option<i128> {
+    let word = |n: i128| i64::try_from(n).ok().map(i128::from);
+    match node {
+        Node::Paren(inner, _) => exact(inner),
+        Node::Neg { operand, .. } => word(-exact(operand)?),
+        Node::Binary {
+            op, left, right, ..
+        } => {
+            let (a, b) = (exact(left)?, exact(right)?);
+            let whole = a >= 0 && b > 0;
+            word(match op {
+                BinOp::Add => a + b,
+                BinOp::Sub => a - b,
+                BinOp::Mul => a.checked_mul(b)?,
+                BinOp::Div if whole => a / b,
+                BinOp::Mod if whole => a % b,
+                _ => return None,
+            })
+        }
+        Node::Bitwise {
+            op: BitOp::Shr,
+            left,
+            right,
+            ..
+        } => {
+            let (a, count) = (exact(left)?, literal(right)?);
+            (a >= 0 && (0..8).contains(&count)).then(|| a >> count)
+        }
+        _ => word(literal(node)?),
+    }
+}
+
 /// Does a step of `node` read the sign of a number above the largest `i64`? Its other operand can
 /// be a value: `9223372036854775808 >> n`.
 fn reads_high(node: &Node) -> bool {
@@ -137,7 +172,19 @@ impl Stores<'_> {
             }
             _ => return false,
         };
+        // The result is a value of the type, and it is the one that was built: a warning.
+        let kept = exact(value).is_some_and(|result| held(result, span, &int).is_ok());
         let ((low, high), ty) = (ends(&int), render_type(ty));
+        if kept {
+            let message = format!(
+                "a step of this calculation of numbers gives {n}, which is no `{ty}` ({low} to \
+                 {high}): from 0.11 on this is refused; name another type at a number, as in \
+                 `{}u64`, and cast the result",
+                n.unsigned_abs().min(u64::MAX.into())
+            );
+            self.report(message, span, VALUE_CHANGE_CODE);
+            return true;
+        }
         let message = format!(
             "a calculation of numbers alone has the type of its place: {n} is no `{ty}` ({low} to \
              {high}); name another type at a number, as in `{}u64`, and cast the result",

@@ -41,6 +41,9 @@ enum Kind {
     Integer,
 }
 
+/// One end of a value: what it is, its place, and whether it is a constant of 0 or more.
+type Way = (Fact, Span, bool);
+
 /// Who reads the value.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Reader {
@@ -165,11 +168,11 @@ impl Decls {
         let mut ways = Vec::new();
         self.ways(value, env, &mut ways);
         // An integer that is stored in a float variable becomes that float.
-        let whole = |(fact, _): &(Fact, Span)| is_integer(fact);
+        let whole = |(fact, ..): &Way| is_integer(fact);
         if Kind::of(&bound.fact) == Some(Kind::Float) && ways.iter().all(whole) {
             return;
         }
-        ways.insert(0, (bound.fact.clone(), value.span()));
+        ways.insert(0, (bound.fact.clone(), value.span(), false));
         self.judge(&ways, Reader::Typed);
     }
 
@@ -216,8 +219,8 @@ impl Decls {
     }
 
     /// Each end of `node` that gives its value, with the place.
-    fn ways(&self, node: &Node, env: &Env, out: &mut Vec<(Fact, Span)>) {
-        let list = |stmts: &[Node], out: &mut Vec<(Fact, Span)>| {
+    fn ways(&self, node: &Node, env: &Env, out: &mut Vec<Way>) {
+        let list = |stmts: &[Node], out: &mut Vec<Way>| {
             let Some((last, init)) = stmts.split_last() else {
                 return;
             };
@@ -247,21 +250,35 @@ impl Decls {
                 }
             }
             _ if is_payload(self, node, env) => {}
-            _ => out.push((self.value_fact(node, env), node.span())),
+            _ => {
+                let fixed = self.constant(node, env).is_some_and(|n| n >= 0);
+                out.push((self.value_fact(node, env), node.span(), fixed));
+            }
         }
     }
 
-    fn judge(&self, ways: &[(Fact, Span)], reader: Reader) {
+    fn judge(&self, ways: &[Way], reader: Reader) {
         let kinds = ways
             .iter()
-            .filter_map(|(fact, at)| Some((Kind::of(fact)?, at)));
+            .filter_map(|(fact, at, fixed)| Some((Kind::of(fact)?, at, *fixed)));
         let kinds: Vec<_> = kinds.collect();
-        let clash = |reader: Reader| {
-            kinds.iter().enumerate().find_map(|(at, (kind, span))| {
-                let mut before = kinds[..at].iter();
-                let other = before.find(|(other, _)| !kind.meets(*other, reader))?;
-                Some((*kind, other.0, **span))
-            })
+        // `spare`: an `i64` constant of 0 or more beside a `u64` is no clash.
+        let clash = |reader: Reader, spare: bool| {
+            let fits = |a: (Kind, bool), b: (Kind, bool)| {
+                let pair =
+                    |a: (Kind, bool), b: Kind| a.1 && a.0 == Kind::Signed && b == Kind::Unsigned;
+                spare && (pair(a, b.0) || pair(b, a.0))
+            };
+            kinds
+                .iter()
+                .enumerate()
+                .find_map(|(at, (kind, span, fixed))| {
+                    let mut before = kinds[..at].iter();
+                    let other = before.find(|(other, _, was)| {
+                        !kind.meets(*other, reader) && !fits((*kind, *fixed), (*other, *was))
+                    })?;
+                    Some((*kind, other.0, **span))
+                })
         };
         // A `bool` is 0 or 1 beside an integer on each way, so a `let` without a type gets a
         // warning only.
@@ -269,14 +286,14 @@ impl Decls {
             Reader::Name => Reader::Other,
             reader => reader,
         };
-        if let Some((kind, other, span)) = clash(lenient) {
+        if let Some((kind, other, span)) = clash(lenient, true) {
             let text = format!(
                 "{ONE}, and this one gives {}, beside {}",
                 kind.name(),
                 other.name()
             );
             self.misplace(Some((text, false)), span);
-        } else if let Some((kind, other, span)) = clash(reader) {
+        } else if let Some((kind, other, span)) = clash(reader, false) {
             let (kind, other) = (kind.name(), other.name());
             let text = format!("this way gives {kind}, beside {other} on another one");
             self.later(&text, span);
