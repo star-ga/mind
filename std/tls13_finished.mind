@@ -36,6 +36,7 @@
 // Buffer layout: one byte per offset, matching the composed modules.
 // Determinism: pure integer arithmetic, no floats, no clocks, no external calls.
 
+import std.arena;
 import std.sha256;
 import std.hkdf;
 import std.tls13_keyschedule;
@@ -91,11 +92,12 @@ pub fn tls13_finished_check(finished_key_addr: i64, transcript_hash_addr: i64, r
         diff = diff | (__mind_load_i8(expected + i) ^ __mind_load_i8(received_vd_addr + i));
         i = i + 1;
     }
+    let mut same: i64 = 0;
     if diff == 0 {
-        1
-    } else {
-        0
+        same = 1;
     }
+    std_wipe_free(expected, 32);
+    same
 }
 
 // ---------------------------------------------------------------------------
@@ -111,6 +113,7 @@ pub fn tls13_finished_from_secret(base_secret_addr: i64, transcript_hash_addr: i
     let fk: i64 = __mind_alloc(32);
     tls13_finished_key(base_secret_addr, fk);
     hmac_sha256(fk, 32, transcript_hash_addr, 32, out_addr);
+    std_wipe_free(fk, 32);
     0
 }
 
@@ -225,7 +228,9 @@ pub fn tls13_hs_cert_verify_content(thash_addr: i64, out_addr: i64) -> i64 {
 pub fn tls13_hs_verify_server_finished(server_hs_traffic_secret_addr: i64, thash_addr: i64, received_vd_addr: i64) -> i64 {
     let fk: i64 = __mind_alloc(32);
     tls13_finished_key(server_hs_traffic_secret_addr, fk);
-    tls13_finished_check(fk, thash_addr, received_vd_addr)
+    let same: i64 = tls13_finished_check(fk, thash_addr, received_vd_addr);
+    std_wipe_free(fk, 32);
+    same
 }
 
 // ---------------------------------------------------------------------------

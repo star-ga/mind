@@ -1,0 +1,211 @@
+// TEST-ONLY program of tests/std_p256_ecdh.rs: published vectors, edge scalars
+// and refused points of std.p256_ecdh. Writes "ran <cases> bad <first id>" to
+// stdout, id 0 when every case held.
+//
+// Vectors 1 and 2 are COUNT 0 and 1 of the ECC CDH primitive of NIST CAVS 14.1
+// (SP 800-56A), curve P-256. The other cases are made for the rules here.
+
+import std.p256_ecdh;
+
+fn pr_digit(c: i64) -> i64 {
+    if c >= 97 {
+        c - 87
+    } else {
+        c - 48
+    }
+}
+
+// A fresh buffer (zero after the bytes) of the hex pairs of `s`.
+fn pr_hex(s: String) -> i64 {
+    let out: i64 = __mind_alloc(128);
+    let mut i: i64 = 0;
+    while i < 128 {
+        __mind_store_i8(out + i, 0);
+        i = i + 1;
+    }
+    i = 0;
+    while i < s.len / 2 {
+        let hi: i64 = pr_digit(__mind_load_i8(s.addr + 2 * i) & 255);
+        let lo: i64 = pr_digit(__mind_load_i8(s.addr + 2 * i + 1) & 255);
+        __mind_store_i8(out + i, hi * 16 + lo);
+        i = i + 1;
+    }
+    out
+}
+
+fn pr_same(a: i64, b: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut r: i64 = 1;
+    while i < n {
+        if (__mind_load_i8(a + i) & 255) != (__mind_load_i8(b + i) & 255) {
+            r = 0;
+        }
+        i = i + 1;
+    }
+    r
+}
+
+// t: {cases run, first failing id}.
+fn pr_check(t: i64, id: i64, ok: i64) -> i64 {
+    __mind_store_i64(t, __mind_load_i64(t) + 1);
+    if ok != 1 && __mind_load_i64(t + 8) == 0 {
+        __mind_store_i64(t + 8, id)
+    }
+    0
+}
+
+// The public key of sk is `public` (65 bytes in hex), or sk is refused when
+// `public` is empty and the output is zero.
+fn pr_public(t: i64, id: i64, sk: String, public: String) -> i64 {
+    let out: i64 = __mind_alloc(65);
+    let ok: i64 = p256ct_public(pr_hex(sk), out);
+    let mut want: i64 = 1;
+    if public.len == 0 {
+        want = 0;
+    }
+    let mut r: i64 = pr_same(out, pr_hex(public), 65);
+    if ok != want {
+        r = 0;
+    }
+    pr_check(t, id, r)
+}
+
+// The shared secret of sk and the `len` bytes of `peer` is `shared` (32 bytes
+// in hex), or the case is refused when `shared` is empty and the output is zero.
+fn pr_shared(t: i64, id: i64, sk: String, peer: String, len: i64, shared: String) -> i64 {
+    let out: i64 = __mind_alloc(32);
+    let ok: i64 = p256ct_shared(pr_hex(sk), pr_hex(peer), len, out);
+    let mut want: i64 = 1;
+    if shared.len == 0 {
+        want = 0;
+    }
+    let mut r: i64 = pr_same(out, pr_hex(shared), 32);
+    if ok != want {
+        r = 0;
+    }
+    pr_check(t, id, r)
+}
+
+fn pr_vectors(t: i64) -> i64 {
+    pr_public(t, 1, "7d7dc5f71eb29ddaf80d6214632eeae03d9058af1fb6d22ed80badb62bc1a534", "04ead218590119e8876b29146ff89ca61770c4edbbf97d38ce385ed281d8a6b23028af61281fd35e2fa7002523acc85a429cb06ee6648325389f59edfce1405141");
+    pr_shared(t, 2, "7d7dc5f71eb29ddaf80d6214632eeae03d9058af1fb6d22ed80badb62bc1a534", "04700c48f77f56584c5cc632ca65640db91b6bacce3a4df6b42ce7cc838833d287db71e509e3fd9b060ddb20ba5c51dcc5948d46fbf640dfe0441782cab85fa4ac", 65, "46fc62106420ff012e54a434fbdd2d25ccc5852060561e68040dd7778997bd7b");
+    pr_public(t, 3, "38f65d6dce47676044d58ce5139582d568f64bb16098d179dbab07741dd5caf5", "04119f2f047902782ab0c9e27a54aff5eb9b964829ca99c06b02ddba95b0a3f6d08f52b726664cac366fc98ac7a012b2682cbd962e5acb544671d41b9445704d1d");
+    pr_shared(t, 4, "38f65d6dce47676044d58ce5139582d568f64bb16098d179dbab07741dd5caf5", "04809f04289c64348c01515eb03d5ce7ac1a8cb9498f5caa50197e58d43a86a7aeb29d84e811197f25eba8f5194092cb6ff440e26d4421011372461f579271cda3", 65, "057d636096cb80b67a8c038c890e887d1adfa4195e9b3ce241c8a778c59cda67")
+}
+
+// d = 1 gives G and d = n-1 gives -G; both share the x of G with the peer G.
+fn pr_scalars(t: i64) -> i64 {
+    let one: String = "0000000000000000000000000000000000000000000000000000000000000001";
+    let n_1: String = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550";
+    let n: String = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551";
+    let zero: String = "0000000000000000000000000000000000000000000000000000000000000000";
+    let ones: String = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
+    let g: String = "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5";
+    let neg_g: String = "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296b01cbd1c01e58065711814b583f061e9d431cca994cea1313449bf97c840ae0a";
+    let gx: String = "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296";
+    pr_public(t, 11, one, g);
+    pr_public(t, 12, n_1, neg_g);
+    pr_public(t, 13, zero, "");
+    pr_public(t, 14, n, "");
+    pr_public(t, 15, ones, "");
+    pr_shared(t, 16, one, g, 65, gx);
+    pr_shared(t, 17, n_1, g, 65, gx);
+    pr_shared(t, 18, zero, g, 65, "");
+    pr_shared(t, 19, n, g, 65, "");
+    pr_shared(t, 20, ones, g, 65, "")
+}
+
+// Refused peers, and beside them the points that are the same numbers mod p:
+// (0, y0) and (x1, 5) are on the curve, so only the range check refuses
+// (p, y0) and (x1, p + 5).
+fn pr_peers(t: i64) -> i64 {
+    let one: String = "0000000000000000000000000000000000000000000000000000000000000001";
+    let gx: String = "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296";
+    let g: String = "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5";
+    // The last bit of y turned.
+    pr_shared(t, 31, one, "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f4", 65, "");
+    pr_shared(t, 32, one, "026b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", 65, "");
+    pr_shared(t, 33, one, "056b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", 65, "");
+    pr_shared(t, 34, one, g, 33, "");
+    pr_shared(t, 35, one, g, 64, "");
+    pr_shared(t, 36, one, g, 66, "");
+    pr_shared(t, 37, one, "00", 1, "");
+    pr_shared(t, 38, one, "0400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000", 65, "");
+    // x = 0 is on the curve; x = p is the same number mod p.
+    pr_shared(t, 39, one, "04000000000000000000000000000000000000000000000000000000000000000066485c780e2f83d72433bd5d84a06bb6541c2af31dae871728bf856a174f93f4", 65, "0000000000000000000000000000000000000000000000000000000000000000");
+    pr_shared(t, 40, one, "04ffffffff00000001000000000000000000000000ffffffffffffffffffffffff66485c780e2f83d72433bd5d84a06bb6541c2af31dae871728bf856a174f93f4", 65, "");
+    // y = 5 is on the curve; y = p + 5 is the same number mod p.
+    pr_shared(t, 41, one, "04d7325d7646cd60d80a92738ceb345f844cffaf35841022cab176f692de8de1d70000000000000000000000000000000000000000000000000000000000000005", 65, "d7325d7646cd60d80a92738ceb345f844cffaf35841022cab176f692de8de1d7");
+    pr_shared(t, 42, one, "04d7325d7646cd60d80a92738ceb345f844cffaf35841022cab176f692de8de1d7ffffffff00000001000000000000000000000001000000000000000000000004", 65, "");
+    pr_shared(t, 43, one, "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296ffffffff00000001000000000000000000000000ffffffffffffffffffffffff", 65, "");
+    pr_shared(t, 44, one, g, 65, gx)
+}
+
+// The private scalar of 64 random bytes: the first 32 when in range, else the
+// second 32, else none.
+fn pr_pick(t: i64, id: i64, first: String, second: String, ok: i64, out: String) -> i64 {
+    let rand: i64 = __mind_alloc(64);
+    let a: i64 = pr_hex(first);
+    let b: i64 = pr_hex(second);
+    let mut i: i64 = 0;
+    while i < 32 {
+        __mind_store_i8(rand + i, __mind_load_i8(a + i));
+        __mind_store_i8(rand + 32 + i, __mind_load_i8(b + i));
+        i = i + 1;
+    }
+    let got: i64 = __mind_alloc(32);
+    let mut r: i64 = 0;
+    if p256ct_pick_scalar(rand, got) == ok {
+        r = 1;
+    }
+    if ok == 1 && pr_same(got, pr_hex(out), 32) != 1 {
+        r = 0;
+    }
+    pr_check(t, id, r)
+}
+
+fn pr_picks(t: i64) -> i64 {
+    let two: String = "0000000000000000000000000000000000000000000000000000000000000002";
+    let three: String = "0000000000000000000000000000000000000000000000000000000000000003";
+    let n: String = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551";
+    let zero: String = "0000000000000000000000000000000000000000000000000000000000000000";
+    pr_pick(t, 51, two, three, 1, two);
+    pr_pick(t, 52, n, three, 1, three);
+    pr_pick(t, 53, zero, three, 1, three);
+    pr_pick(t, 54, two, n, 1, two);
+    pr_pick(t, 55, n, zero, 0, zero)
+}
+
+fn pr_put_dec(dst: i64, v: i64) -> i64 {
+    let mut div: i64 = 1;
+    while v / div >= 10 {
+        div = div * 10;
+    }
+    let mut n: i64 = 0;
+    while div > 0 {
+        __mind_store_i8(dst + n, 48 + (v / div) % 10);
+        n = n + 1;
+        div = div / 10;
+    }
+    n
+}
+
+fn main() -> i64 {
+    let t: i64 = __mind_alloc(16);
+    __mind_store_i64(t, 0);
+    __mind_store_i64(t + 8, 0);
+    pr_vectors(t);
+    pr_scalars(t);
+    pr_peers(t);
+    pr_picks(t);
+    let line: i64 = __mind_alloc(64);
+    // "ran " and " bad "
+    __mind_store_i64(line, 544104818);
+    let mut n: i64 = 4 + pr_put_dec(line + 4, __mind_load_i64(t));
+    __mind_store_i64(line + n, 139123057184);
+    n = n + 5;
+    n = n + pr_put_dec(line + n, __mind_load_i64(t + 8));
+    __mind_store_i8(line + n, 10);
+    __mind_write(1, line, n + 1, 0 - 1);
+    0
+}

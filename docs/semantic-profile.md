@@ -63,19 +63,19 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 
 | target | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| check | 212 | 83 | 41 | 260 | 596 |
-| check-mind | 195 | 65 | 76 | 260 | 596 |
-| native-x86-64 | 155 | 127 | 60 | 254 | 596 |
-| mlir-x86-64 | 68 | 0 | 141 | 387 | 596 |
-| mlir-arm64 | 65 | 0 | 141 | 390 | 596 |
-| interpreter | 17 | 0 | 101 | 478 | 596 |
-| all | 712 | 275 | 560 | 2029 | 3576 |
+| check | 212 | 83 | 41 | 264 | 600 |
+| check-mind | 195 | 65 | 76 | 264 | 600 |
+| native-x86-64 | 155 | 127 | 60 | 258 | 600 |
+| mlir-x86-64 | 68 | 0 | 141 | 391 | 600 |
+| mlir-arm64 | 65 | 0 | 141 | 394 | 600 |
+| interpreter | 17 | 0 | 101 | 482 | 600 |
+| all | 712 | 275 | 560 | 2053 | 3600 |
 
 ## Totals by profile
 
 | profile | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| strict-int | 626 | 214 | 482 | 1636 | 2958 |
+| strict-int | 626 | 214 | 482 | 1660 | 2982 |
 | q16 | 8 | 4 | 0 | 90 | 102 |
 | float-strict | 78 | 54 | 69 | 273 | 474 |
 | relaxed | 0 | 3 | 9 | 30 | 42 |
@@ -483,7 +483,7 @@ No test on any target: `isize`, `usize`.
 
 No cell works and none is refused: interpreter.
 
-No test on any target: `aes_gcm`, `arena`, `async`, `bignum`, `bignum_text`, `blas`, `chacha20_poly1305`, `cli`, `cpu_affinity`, `cpu_affinity_sys`, `dns`, `ecdsa_p256`, `entropy`, `evidence`, `evidence_mic`, `fs`, `fs_checked`, `hkdf`, `hpack`, `http`, `http2_frame`, `https`, `https_http1`, `https_io`, `https_probe`, `https_record`, `https_url`, `io_canon`, `iouring`, `keccak`, `llvm`, `mic_record`, `mic_record_table`, `mic_record_wire`, `mic_results`, `mlir`, `mlkem768`, `net`, `os_evidence`, `posix`, `posix_sys`, `process`, `procgroup`, `procgroup_sys`, `procgroup_text`, `rational`, `reactor`, `regex`, `ring`, `rsa_pss`, `sha256`, `sha512`, `time`, `tls13_client_api`, `tls13_client_core`, `tls13_client_hello`, `tls13_finished`, `tls13_handshake`, `tls13_keyschedule`, `tls13_record`, `toml`, `tui`, `x25519`, `x25519mlkem768`, `x509`, `x509_bignum`, `x509_bundle`, `x509_der`, `x509_evidence`, `x509_ext`, `x509_name`, `x509_p384`, `x509_path`, `x509_sig`.
+No test on any target: `aes_gcm`, `arena`, `async`, `bignum`, `bignum_text`, `blas`, `chacha20_poly1305`, `cli`, `cpu_affinity`, `cpu_affinity_sys`, `dns`, `ecdsa_p256`, `entropy`, `evidence`, `evidence_mic`, `fs`, `fs_checked`, `hkdf`, `hpack`, `http`, `http2_frame`, `https`, `https_errors`, `https_http1`, `https_io`, `https_probe`, `https_record`, `https_url`, `io_canon`, `iouring`, `keccak`, `llvm`, `mic_record`, `mic_record_table`, `mic_record_wire`, `mic_results`, `mlir`, `mlkem768`, `net`, `os_evidence`, `p256_ecdh`, `p256_field`, `posix`, `posix_sys`, `process`, `procgroup`, `procgroup_sys`, `procgroup_text`, `rational`, `reactor`, `regex`, `ring`, `rsa_pss`, `sha256`, `sha512`, `time`, `tls13_client_api`, `tls13_client_core`, `tls13_client_hello`, `tls13_client_kex`, `tls13_finished`, `tls13_handshake`, `tls13_keyschedule`, `tls13_record`, `toml`, `tui`, `x25519`, `x25519mlkem768`, `x509`, `x509_bignum`, `x509_bundle`, `x509_der`, `x509_evidence`, `x509_ext`, `x509_name`, `x509_p384`, `x509_path`, `x509_sig`.
 
 ## kernel/
 

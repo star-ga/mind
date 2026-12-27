@@ -17,6 +17,7 @@
 // single function this was cut from.
 
 import std.tls13_client_core;
+import std.tls13_client_kex;
 
 // A fresh zeroed pending-payload record.
 pub fn tls13rl_pend_new() -> i64 {
@@ -83,6 +84,25 @@ fn tls13rl_skip_tickets(msg: i64, len: i64) -> i64 {
     rc
 }
 
+// `rc`, or the plain refusal when `rc` says that the first answer shows no TLS
+// 1.3 and a record of TLS 1.3 came behind it: after any change_cipher_spec
+// records, one of type 23 in the bytes that have been read and not taken.
+pub fn tls13rl_first_answer(state: i64, rc: i64) -> i64 {
+    if rc != tls13ci_err_version() {
+        return rc;
+    }
+    let buf: i64 = state + 29816;
+    let len: i64 = tls13c_load_i64(state + 160);
+    let mut at: i64 = 0;
+    while at + 5 <= len && tls13c_u8(buf + at) == tls13ci_ct_change_cipher_spec() {
+        at = at + 5 + tls13c_be16(buf + at + 3);
+    }
+    if at < len && tls13c_u8(buf + at) == tls13ci_ct_app_data() {
+        return tls13c_fail(state, tls13ci_err_hs());
+    }
+    rc
+}
+
 pub fn tls13rl_handle_record(state: i64, rec_addr: i64, rec_len: i64, pend: i64) -> i64 {
     if rec_len < 5 {
         return tls13c_fail(state, tls13ci_err_record());
@@ -129,6 +149,14 @@ pub fn tls13rl_handle_record(state: i64, rec_addr: i64, rec_len: i64, pend: i64)
             return 0;
         }
         if rtype == tls13ci_ct_alert() {
+            // protocol_version (70) as the first answer to a ClientHello that
+            // offers TLS 1.3 only: it shows no TLS 1.3. After a
+            // HelloRetryRequest (flag 2) or a part of a ServerHello the peer
+            // has spoken TLS 1.3, and the alert is one like the others.
+            let fresh: i64 = (tls13c_load_i64(state + 64) & 2) | tls13c_load_i64(state + 184);
+            if rlen == 2 && tls13c_u8(rec_addr + 6) == 70 && fresh == 0 {
+                return tls13c_fail(state, tls13ci_err_version());
+            }
             return tls13c_fail(state, tls13ci_err_alert());
         }
         if rtype != tls13ci_ct_handshake() {

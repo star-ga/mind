@@ -2,3 +2,4 @@
 # One line per file: path, first commit, reason (tab-separated). CI is red
 # when a drifted file has no line, or a line names a file that does not drift.
 # Empty on main and on a tag commit: the land step refuses a non-empty list.
+examples/mindc_mind/testdata/stdlib_manifest.txt	c522ee3ce	four std modules of the TLS key exchange are added to the list

@@ -1,0 +1,364 @@
+// TEST-ONLY. The cases of the program that tls_peer.mind starts: the key
+// exchange and the refusals of the client. Writes "ran <cases> bad <id>" to
+// stdout, id 0 when every case held.
+
+// ---------------------------------------------------------------------------
+// Cases
+// ---------------------------------------------------------------------------
+
+// The first hello of each flag set: groups and shares on the wire.
+fn rk_first_hello(t: i64) -> i64 {
+    let ch: i64 = __mind_alloc(16640);
+    rk_client(21, ch);
+    rk_check(t, 101, rk_groups(ch, "11ec001d0017") & rk_shares(ch, "11ec04c0001d0020"));
+    rk_client(1, ch);
+    rk_check(t, 102, rk_groups(ch, "001d11ec") & rk_shares(ch, "001d002011ec04c0"));
+    rk_client(0, ch);
+    rk_check(t, 103, rk_groups(ch, "001d") & rk_shares(ch, "001d0020"));
+    rk_client(4, ch);
+    rk_check(t, 104, rk_groups(ch, "001d0017") & rk_shares(ch, "001d0020"));
+    rk_client(5, ch);
+    rk_check(t, 105, rk_groups(ch, "001d11ec0017") & rk_shares(ch, "001d002011ec04c0"));
+    rk_check(t, 111, rk_eq(tls13c_entropy_need(0), 96));
+    rk_check(t, 112, rk_eq(tls13c_entropy_need(1), 192));
+    rk_check(t, 113, rk_eq(tls13c_entropy_need(4), 160));
+    rk_check(t, 114, rk_eq(tls13c_entropy_need(21), 256));
+    rk_check(t, 115, rk_eq(tls13c_entropy_need(8), 96));
+    rk_entropy_short(t, 116, 21);
+    rk_entropy_short(t, 117, 4)
+}
+
+// One byte less entropy than the need is refused at the start.
+fn rk_entropy_short(t: i64, id: i64, flags: i64) -> i64 {
+    let anchors: i64 = __mind_alloc(8);
+    rk_fill(anchors, 0, 8);
+    let state: i64 = __mind_alloc(tls13c_state_size());
+    let rc: i64 = tls13c_init(state, rk_entropy(), tls13c_entropy_need(flags) - 1, anchors, 4, anchors, 1, 1700000000, 0, flags);
+    let mut refused: i64 = 0;
+    if rc == tls13c_err_entropy() {
+        refused = 1;
+    }
+    rk_check(t, id, refused)
+}
+
+// The code -20 of a first answer built by `kind`: 0 TLS 1.2 with `tail`,
+// 1 the alert `desc`.
+fn rk_first_answer(kind: i64, tail: String, desc: i64) -> i64 {
+    let ch: i64 = __mind_alloc(16640);
+    let state: i64 = rk_client(21, ch);
+    let out: i64 = __mind_alloc(256);
+    let mut n: i64 = 0;
+    if kind == 0 {
+        n = rk_old(out, tail);
+    } else {
+        n = rk_alert(out, desc);
+    }
+    rk_code(state, out, n)
+}
+
+// A client that was asked for secp256r1 and then gets `kind`: 0 the old hello,
+// 1 the alert protocol_version.
+fn rk_after_retry(kind: i64) -> i64 {
+    let ch: i64 = __mind_alloc(16640);
+    let state: i64 = rk_client(21, ch);
+    let out: i64 = __mind_alloc(256);
+    if rk_code(state, out, rk_retry(out, ch, 23)) != 0 {
+        return 1;
+    }
+    if rk_second(state, 21, ch) != 1 {
+        return 1;
+    }
+    let mut n: i64 = 0;
+    if kind == 0 {
+        n = rk_old(out, "0707070707070707");
+    } else {
+        n = rk_alert(out, 70);
+    }
+    rk_code(state, out, n)
+}
+
+// Half of a TLS 1.3 ServerHello, then the alert protocol_version.
+fn rk_after_half() -> i64 {
+    let ch: i64 = __mind_alloc(16640);
+    let state: i64 = rk_client(21, ch);
+    let whole: i64 = __mind_alloc(256);
+    let key: i64 = __mind_alloc(32);
+    rk_fill(key, 9, 32);
+    rk_sh(whole, ch, 29, key, 32);
+    let out: i64 = __mind_alloc(256);
+    let n: i64 = rk_record(out, 22, whole + 5, 20);
+    if rk_code(state, out, n) != 0 {
+        return 1;
+    }
+    rk_code(state, out, rk_alert(out, 70))
+}
+
+fn rk_no_tls13(t: i64) -> i64 {
+    rk_check(t, 201, rk_eq(rk_first_answer(0, "0707070707070707", 0), 0 - 20));
+    rk_check(t, 202, rk_eq(rk_first_answer(0, "444f574e47524401", 0), 0 - 5));
+    rk_check(t, 203, rk_eq(rk_first_answer(0, "444f574e47524400", 0), 0 - 5));
+    rk_check(t, 204, rk_eq(rk_first_answer(0, "444f574e47524402", 0), 0 - 20));
+    rk_check(t, 205, rk_eq(rk_first_answer(0, "454f574e47524401", 0), 0 - 20));
+    rk_check(t, 206, rk_eq(rk_first_answer(0, "444f574e47525401", 0), 0 - 20));
+    rk_check(t, 207, rk_eq(rk_first_answer(1, "", 70), 0 - 20));
+    rk_check(t, 208, rk_eq(rk_first_answer(1, "", 40), 0 - 5));
+    rk_check(t, 209, rk_eq(rk_after_retry(1), 0 - 5));
+    rk_check(t, 210, rk_eq(rk_after_retry(0), 0 - 5));
+    rk_check(t, 211, rk_eq(rk_after_half(), 0 - 5))
+}
+
+// The client's status after a ServerHello for `group` with n key bytes; 0 - 5
+// and the like when refused. `retry` asks for the group first.
+fn rk_share_case(flags: i64, retry: i64, group: i64, key: i64, n: i64) -> i64 {
+    let ch: i64 = __mind_alloc(16640);
+    let state: i64 = rk_client(flags, ch);
+    let out: i64 = __mind_alloc(4096);
+    if retry == 1 {
+        if rk_code(state, out, rk_retry(out, ch, group)) != 0 {
+            return 0 - 100;
+        }
+        if rk_second(state, flags, ch) != 1 {
+            return 0 - 101;
+        }
+    }
+    let code: i64 = rk_code(state, out, rk_sh(out, ch, group, key, n));
+    if code != 0 {
+        return code;
+    }
+    tls13c_status(state)
+}
+
+fn rk_lengths(t: i64) -> i64 {
+    let hybrid: i64 = __mind_alloc(1200);
+    rk_fill(hybrid, 5, 1200);
+    let wait_ee: i64 = tls13c_st_wait_ee();
+    rk_check(t, 301, rk_eq(rk_share_case(21, 0, 4588, hybrid, 1120), wait_ee));
+    rk_check(t, 302, rk_eq(rk_share_case(21, 0, 4588, hybrid, 1121), 0 - 5));
+    rk_check(t, 303, rk_eq(rk_share_case(21, 0, 4588, hybrid, 1119), 0 - 5));
+    let point: i64 = __mind_alloc(80);
+    rk_base_point(point);
+    __mind_store_i8(point + 65, 0);
+    rk_check(t, 304, rk_eq(rk_share_case(21, 1, 23, point, 65), wait_ee));
+    rk_check(t, 305, rk_eq(rk_share_case(21, 1, 23, point, 66), 0 - 5));
+    rk_check(t, 306, rk_eq(rk_share_case(21, 1, 23, point, 64), 0 - 5));
+    rk_check(t, 307, rk_eq(rk_share_case(21, 1, 23, point, 33), 0 - 5));
+    // secp256r1 that nobody asked for.
+    rk_check(t, 308, rk_eq(rk_share_case(21, 0, 23, point, 65), 0 - 5));
+    __mind_store_i8(point, 2);
+    rk_check(t, 309, rk_eq(rk_share_case(21, 1, 23, point, 65), 0 - 5));
+    rk_base_point(point);
+    __mind_store_i8(point + 64, rk_u8(point + 64) ^ 1);
+    rk_check(t, 310, rk_eq(rk_share_case(21, 1, 23, point, 65), 0 - 5));
+    // x25519 and the hybrid group after a retry for them (flag 8).
+    let x: i64 = __mind_alloc(32);
+    rk_fill(x, 9, 32);
+    rk_check(t, 311, rk_eq(rk_share_case(8, 1, 29, x, 32), wait_ee));
+    rk_check(t, 312, rk_eq(rk_share_case(9, 1, 4588, hybrid, 1120), wait_ee))
+}
+
+// The status after a retry for `group`: hrr, or the https code of the refusal.
+fn rk_retry_case(flags: i64, group: i64) -> i64 {
+    let ch: i64 = __mind_alloc(16640);
+    let state: i64 = rk_client(flags, ch);
+    let out: i64 = __mind_alloc(256);
+    let code: i64 = rk_code(state, out, rk_retry(out, ch, group));
+    if code != 0 {
+        return code;
+    }
+    tls13c_status(state)
+}
+
+fn rk_retries(t: i64) -> i64 {
+    let hrr: i64 = tls13c_st_hrr();
+    rk_check(t, 401, rk_eq(rk_retry_case(21, 23), hrr));
+    rk_check(t, 402, rk_eq(rk_retry_case(4, 23), hrr));
+    rk_check(t, 403, rk_eq(rk_retry_case(12, 23), hrr));
+    // secp256r1 was not listed.
+    rk_check(t, 404, rk_eq(rk_retry_case(0, 23), 0 - 5));
+    rk_check(t, 405, rk_eq(rk_retry_case(1, 23), 0 - 5));
+    rk_check(t, 406, rk_eq(rk_retry_case(8, 23), 0 - 5));
+    rk_check(t, 407, rk_eq(rk_retry_case(9, 23), 0 - 5));
+    // A group that had a share, or that the client does not have.
+    rk_check(t, 408, rk_eq(rk_retry_case(21, 29), 0 - 5));
+    rk_check(t, 409, rk_eq(rk_retry_case(21, 4588), 0 - 5));
+    rk_check(t, 410, rk_eq(rk_retry_case(21, 24), 0 - 5));
+    rk_check(t, 411, rk_eq(rk_retry_case(8, 29), hrr));
+    rk_check(t, 412, rk_eq(rk_retry_case(9, 4588), hrr));
+    rk_check(t, 413, rk_eq(rk_retry_case(8, 4588), 0 - 5));
+    rk_check(t, 414, rk_eq(rk_retry_case(0, 29), 0 - 5));
+    rk_check(t, 415, rk_eq(rk_retry_case(12, 4588), 0 - 5))
+}
+
+// The share of the second hello is the public key of the entropy bytes that
+// belong to secp256r1: behind the random, the session id, the x25519 key and,
+// with flag 1, the hybrid bytes.
+fn rk_own_bytes(t: i64, id: i64, flags: i64, at: i64) -> i64 {
+    let ch: i64 = __mind_alloc(16640);
+    let state: i64 = rk_client(flags, ch);
+    let out: i64 = __mind_alloc(256);
+    rk_code(state, out, rk_retry(out, ch, 23));
+    if rk_second(state, flags, ch) != 1 {
+        return rk_check(t, id, 0);
+    }
+    let sk: i64 = __mind_alloc(32);
+    let public: i64 = __mind_alloc(65);
+    p256ct_pick_scalar(rk_entropy() + at, sk);
+    p256ct_public(sk, public);
+    let body: i64 = rk_ext(ch, 51);
+    rk_check(t, id, rk_shares(ch, "00170041") & rk_same(body + 6, public, 65))
+}
+
+// 1 when the 32 bytes of the secp256r1 scalar in the state are zero.
+fn rk_scalar_zero(state: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut any: i64 = 0;
+    while i < 32 {
+        any = any | rk_u8(state + 63112 + i);
+        i = i + 1;
+    }
+    rk_eq(any, 0)
+}
+
+fn rk_wiped(t: i64) -> i64 {
+    let ch: i64 = __mind_alloc(16640);
+    let out: i64 = __mind_alloc(256);
+    let state: i64 = rk_client(21, ch);
+    rk_code(state, out, rk_retry(out, ch, 23));
+    rk_second(state, 21, ch);
+    rk_check(t, 501, 1 - rk_scalar_zero(state));
+    tls13c_close(state);
+    rk_check(t, 502, rk_scalar_zero(state));
+    let failed: i64 = rk_client(21, ch);
+    rk_code(failed, out, rk_retry(out, ch, 23));
+    rk_second(failed, 21, ch);
+    rk_code(failed, out, rk_alert(out, 40));
+    rk_check(t, 503, rk_scalar_zero(failed))
+}
+
+fn rk_name_is(t: i64, code: i64, name: String) -> i64 {
+    rk_check(t, 600 - code, rk_is(https_error_name(code), name))
+}
+
+fn rk_names(t: i64) -> i64 {
+    rk_name_is(t, 0, "https_ok");
+    rk_name_is(t, 0 - 1, "https_err_url");
+    rk_name_is(t, 0 - 2, "https_err_ca_bundle");
+    rk_name_is(t, 0 - 3, "https_err_connect");
+    rk_name_is(t, 0 - 4, "https_err_entropy");
+    rk_name_is(t, 0 - 5, "https_err_tls");
+    rk_name_is(t, 0 - 6, "https_err_hostname");
+    rk_name_is(t, 0 - 7, "https_err_cert_validity");
+    rk_name_is(t, 0 - 8, "https_err_unknown_anchor");
+    rk_name_is(t, 0 - 9, "https_err_chain");
+    rk_name_is(t, 0 - 10, "https_err_cert_verify");
+    rk_name_is(t, 0 - 11, "https_err_unsupported_key");
+    rk_name_is(t, 0 - 12, "https_err_truncated");
+    rk_name_is(t, 0 - 13, "https_err_body_too_large");
+    rk_name_is(t, 0 - 14, "https_err_response");
+    rk_name_is(t, 0 - 15, "https_err_io");
+    rk_name_is(t, 0 - 16, "https_err_timeout");
+    rk_name_is(t, 0 - 17, "https_err_request");
+    rk_name_is(t, 0 - 18, "https_err_header_too_large");
+    rk_name_is(t, 0 - 19, "https_err_request_headers");
+    rk_name_is(t, 0 - 20, "https_err_no_tls13");
+    rk_name_is(t, 0 - 21, "https_err_unknown");
+    rk_check(t, 651, rk_eq(https_err_no_tls13(), 0 - 20));
+    rk_check(t, 652, rk_has(https_error_text(0 - 20), "not authenticated"));
+    rk_check(t, 653, rk_has(https_error_text(0 - 20), "never answer this with an older TLS or with http"))
+}
+
+// A burst of `records` change_cipher_spec records of one byte, then the
+// ServerHello, all in one go: the client reads to the end.
+fn rk_burst(records: i64) -> i64 {
+    let ch: i64 = __mind_alloc(16640);
+    let state: i64 = rk_client(0, ch);
+    let data: i64 = __mind_alloc(records * 6 + 256);
+    let one: i64 = __mind_alloc(1);
+    __mind_store_i8(one, 1);
+    let mut at: i64 = 0;
+    let mut i: i64 = 0;
+    while i < records {
+        at = at + rk_record(data + at, 20, one, 1);
+        i = i + 1;
+    }
+    let key: i64 = __mind_alloc(32);
+    rk_fill(key, 9, 32);
+    at = at + rk_sh(data + at, ch, 29, key, 32);
+    let code: i64 = rk_code(state, data, at);
+    if code != 0 {
+        return code;
+    }
+    tls13c_status(state)
+}
+
+// The ServerHello of `group` in records of one byte; returns their count, or 0
+// when the client did not read to its end.
+fn rk_one_byte_records(flags: i64, group: i64, key: i64, n: i64) -> i64 {
+    let ch: i64 = __mind_alloc(16640);
+    let state: i64 = rk_client(flags, ch);
+    let whole: i64 = __mind_alloc(4096);
+    let total: i64 = rk_sh(whole, ch, group, key, n) - 5;
+    let data: i64 = __mind_alloc(total * 6);
+    let mut i: i64 = 0;
+    while i < total {
+        rk_record(data + 6 * i, 22, whole + 5 + i, 1);
+        i = i + 1;
+    }
+    if rk_code(state, data, total * 6) != 0 {
+        return 0;
+    }
+    if tls13c_status(state) != tls13c_st_wait_ee() {
+        return 0;
+    }
+    total
+}
+
+fn rk_small_records(t: i64) -> i64 {
+    let wait_ee: i64 = tls13c_st_wait_ee();
+    rk_check(t, 701, rk_eq(rk_burst(65), wait_ee));
+    rk_check(t, 702, rk_eq(rk_burst(200), wait_ee));
+    rk_check(t, 703, rk_eq(rk_burst(5000), wait_ee));
+    let key: i64 = __mind_alloc(1200);
+    rk_fill(key, 9, 1200);
+    rk_check(t, 704, rk_eq(rk_one_byte_records(0, 29, key, 32), 122));
+    rk_check(t, 705, rk_eq(rk_one_byte_records(21, 4588, key, 1120), 1210))
+}
+
+fn rk_put_dec(dst: i64, v: i64) -> i64 {
+    let mut div: i64 = 1;
+    while v / div >= 10 {
+        div = div * 10;
+    }
+    let mut n: i64 = 0;
+    while div > 0 {
+        __mind_store_i8(dst + n, 48 + (v / div) % 10);
+        n = n + 1;
+        div = div / 10;
+    }
+    n
+}
+
+fn main() -> i64 {
+    let t: i64 = __mind_alloc(16);
+    rk_fill(t, 0, 16);
+    rk_first_hello(t);
+    rk_no_tls13(t);
+    rk_tls13_signs(t);
+    rk_pre13_bounds(t);
+    rk_lengths(t);
+    rk_retries(t);
+    rk_own_bytes(t, 451, 21, 192);
+    rk_own_bytes(t, 452, 4, 96);
+    rk_own_bytes(t, 453, 29, 192);
+    rk_wiped(t);
+    rk_names(t);
+    rk_small_records(t);
+    let line: i64 = __mind_alloc(64);
+    let mut n: i64 = rk_hex("72616e20", line);
+    n = n + rk_put_dec(line + n, __mind_load_i64(t));
+    n = n + rk_hex("2062616420", line + n);
+    n = n + rk_put_dec(line + n, __mind_load_i64(t + 8));
+    n = n + rk_hex("0a", line + n);
+    __mind_write(1, line, n, 0 - 1);
+    0
+}

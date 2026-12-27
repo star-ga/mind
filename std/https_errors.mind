@@ -1,0 +1,189 @@
+// std/https_errors.mind — the name and the words of each std.https error code,
+// and the code of a refusal of the TLS client.
+//
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The codes are in std/https_url.mind; -20 is here. https_error_name(code)
+// and https_error_text(code) are pure; docs/std-https.md has the same table.
+
+import std.https_url;
+import std.tls13_client_api;
+import std.tls13_client_kex;
+
+// The first answer shows no TLS 1.3.
+pub fn https_err_no_tls13() -> i64 {
+    0 - 20
+}
+
+// The name of an error code of std.https, or "https_err_unknown".
+pub fn https_error_name(code: i64) -> String {
+    if code == 0 {
+        return "https_ok";
+    }
+    if code == 0 - 1 {
+        return "https_err_url";
+    }
+    if code == 0 - 2 {
+        return "https_err_ca_bundle";
+    }
+    if code == 0 - 3 {
+        return "https_err_connect";
+    }
+    if code == 0 - 4 {
+        return "https_err_entropy";
+    }
+    if code == 0 - 5 {
+        return "https_err_tls";
+    }
+    if code == 0 - 6 {
+        return "https_err_hostname";
+    }
+    if code == 0 - 7 {
+        return "https_err_cert_validity";
+    }
+    if code == 0 - 8 {
+        return "https_err_unknown_anchor";
+    }
+    if code == 0 - 9 {
+        return "https_err_chain";
+    }
+    if code == 0 - 10 {
+        return "https_err_cert_verify";
+    }
+    if code == 0 - 11 {
+        return "https_err_unsupported_key";
+    }
+    if code == 0 - 12 {
+        return "https_err_truncated";
+    }
+    if code == 0 - 13 {
+        return "https_err_body_too_large";
+    }
+    if code == 0 - 14 {
+        return "https_err_response";
+    }
+    if code == 0 - 15 {
+        return "https_err_io";
+    }
+    if code == 0 - 16 {
+        return "https_err_timeout";
+    }
+    if code == 0 - 17 {
+        return "https_err_request";
+    }
+    if code == 0 - 18 {
+        return "https_err_header_too_large";
+    }
+    if code == 0 - 19 {
+        return "https_err_request_headers";
+    }
+    if code == 0 - 20 {
+        return "https_err_no_tls13";
+    }
+    "https_err_unknown"
+}
+
+// One sentence about the code and a hint for the caller.
+pub fn https_error_text(code: i64) -> String {
+    if code == 0 {
+        return "No error. Hint: read https_status and the body.";
+    }
+    if code == 0 - 1 {
+        return "The URL is not an https URL this client accepts. Hint: use https://name[:port][/path] with a DNS name.";
+    }
+    if code == 0 - 2 {
+        return "The CA bundle file could not be read or is not a bundle. Hint: pass a PEM bundle path to https_get_ca.";
+    }
+    if code == 0 - 3 {
+        return "The host did not resolve or accepted no TCP connection. Hint: check the name, port and network; safe to retry.";
+    }
+    if code == 0 - 4 {
+        return "The kernel entropy source failed. Hint: no connection was secured; fix the system and retry.";
+    }
+    if code == 0 - 5 {
+        return "The TLS handshake or a record failed (an alert, a malformed message, no common group or cipher). Hint: the server may need a feature this client does not have.";
+    }
+    if code == 0 - 6 {
+        return "Wrong host name: the server certificate does not name the host. Hint: check the URL; never skip the check.";
+    }
+    if code == 0 - 7 {
+        return "A certificate of the path is expired or not yet valid. Hint: check the system clock and the server certificate.";
+    }
+    if code == 0 - 8 {
+        return "Unknown issuer: no path leads to an anchor of the CA bundle. Hint: add the issuer to the bundle given to https_get_ca if you trust it.";
+    }
+    if code == 0 - 9 {
+        return "The certificate chain is refused (CA flag, key usage, EKU, length, name constraint or signature). Hint: the server certificate must be for server use.";
+    }
+    if code == 0 - 10 {
+        return "The server's proof of its private key does not verify. Hint: do not retry without care; the peer may not be the server.";
+    }
+    if code == 0 - 11 {
+        return "Unsupported leaf key: only an RSA-2048 leaf is verified. Hint: the server needs an RSA-2048 certificate for this client.";
+    }
+    if code == 0 - 12 {
+        return "The connection ended before the record or the response was complete. Hint: the request may have been acted on; do not count it.";
+    }
+    if code == 0 - 13 {
+        return "The response body is larger than https_max_body. Hint: ask for a smaller range.";
+    }
+    if code == 0 - 14 {
+        return "The HTTP response is malformed or uses a framing this client refuses. Hint: the server must send Content-Length, chunked or a clean close.";
+    }
+    if code == 0 - 15 {
+        return "A socket read or write failed. Hint: check the network; a request already written may have been acted on.";
+    }
+    if code == 0 - 16 {
+        return "The request passed https_deadline_s seconds. Hint: check the server; a request already written may have been acted on.";
+    }
+    if code == 0 - 17 {
+        return "The request body or content type is refused. Hint: at most https_max_request_body bytes and a printable content type.";
+    }
+    if code == 0 - 18 {
+        return "The response header block is larger than https_max_header_bytes. Hint: the server sends too much header data.";
+    }
+    if code == 0 - 19 {
+        return "The request header block is refused. Hint: name: value lines ending in CRLF, without the headers the client writes itself.";
+    }
+    if code == 0 - 20 {
+        return "The first answer shows no TLS 1.3 (a ServerHello of TLS 1.2 or older, or the alert protocol_version). It is not authenticated: the server or the path sent it. Hint: enable TLS 1.3 on the server; never answer this with an older TLS or with http.";
+    }
+    "Unknown code. Hint: use https_error(r) of a std.https response."
+}
+
+// Name a TLS refusal: the chain verdict, the leaf key and end of stream decide.
+pub fn https_tls_error(state: i64, rc: i64) -> i64 {
+    if rc == tls13c_err_version() {
+        return https_err_no_tls13();
+    }
+    if rc == tls13c_err_chain() {
+        let v: i64 = tls13c_verdict(state);
+        if v == 0 - 8 || v == 0 - 15 {
+            return https_err_hostname();
+        }
+        if v == 0 - 5 || v == 0 - 6 {
+            return https_err_cert_validity();
+        }
+        if v == 0 - 7 {
+            return https_err_unknown_anchor();
+        }
+        return https_err_chain();
+    }
+    let kind: i64 = tls13c_leaf_key_kind(state);
+    let nlen: i64 = tls13c_leaf_rsa_len(state);
+    if rc == tls13c_err_cv() {
+        if kind != 1 || nlen != 256 {
+            return https_err_unsupported_key();
+        }
+        return https_err_cert_verify();
+    }
+    if rc == tls13c_err_ovf() && kind == 1 && nlen > 256 {
+        return https_err_unsupported_key();
+    }
+    if rc == tls13c_err_eof() {
+        return https_err_truncated();
+    }
+    https_err_tls()
+}

@@ -1,0 +1,326 @@
+// TEST-ONLY. With tls_cases.mind, one program of tests/std_https_rules.rs:
+// this part drives the sans-IO TLS 1.3 client and builds server messages.
+
+import std.https;
+import std.p256_ecdh;
+
+// ---------------------------------------------------------------------------
+// Tally and bytes
+// ---------------------------------------------------------------------------
+
+// t: {cases run, first failing id}.
+fn rk_check(t: i64, id: i64, ok: i64) -> i64 {
+    __mind_store_i64(t, __mind_load_i64(t) + 1);
+    if ok != 1 && __mind_load_i64(t + 8) == 0 {
+        __mind_store_i64(t + 8, id)
+    }
+    0
+}
+
+fn rk_eq(a: i64, b: i64) -> i64 {
+    let mut r: i64 = 0;
+    if a == b {
+        r = 1;
+    }
+    r
+}
+
+fn rk_u8(p: i64) -> i64 {
+    __mind_load_i8(p) & 255
+}
+
+fn rk_same(a: i64, b: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut r: i64 = 1;
+    while i < n {
+        if rk_u8(a + i) != rk_u8(b + i) {
+            r = 0;
+        }
+        i = i + 1;
+    }
+    r
+}
+
+fn rk_copy(dst: i64, src: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(dst + i, __mind_load_i8(src + i));
+        i = i + 1;
+    }
+    n
+}
+
+fn rk_fill(dst: i64, v: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(dst + i, v);
+        i = i + 1;
+    }
+    n
+}
+
+fn rk_digit(c: i64) -> i64 {
+    if c >= 97 {
+        c - 87
+    } else {
+        c - 48
+    }
+}
+
+// The bytes of a string of lower-case hex pairs at out; returns their count.
+fn rk_hex(s: String, out: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < s.len / 2 {
+        __mind_store_i8(out + i, rk_digit(rk_u8(s.addr + 2 * i)) * 16 + rk_digit(rk_u8(s.addr + 2 * i + 1)));
+        i = i + 1;
+    }
+    s.len / 2
+}
+
+fn rk_is(s: String, want: String) -> i64 {
+    let mut r: i64 = 0;
+    if s.len == want.len {
+        r = rk_same(s.addr, want.addr, want.len);
+    }
+    r
+}
+
+// 1 when `part` occurs in `s`.
+fn rk_has(s: String, part: String) -> i64 {
+    let mut i: i64 = 0;
+    let mut r: i64 = 0;
+    while i + part.len <= s.len {
+        if rk_same(s.addr + i, part.addr, part.len) == 1 {
+            r = 1;
+        }
+        i = i + 1;
+    }
+    r
+}
+
+// ---------------------------------------------------------------------------
+// The client
+// ---------------------------------------------------------------------------
+
+// Entropy bytes: byte i is (7 i + 3) mod 256.
+fn rk_entropy() -> i64 {
+    let p: i64 = __mind_alloc(512);
+    let mut i: i64 = 0;
+    while i < 512 {
+        __mind_store_i8(p + i, (i * 7 + 3) & 255);
+        i = i + 1;
+    }
+    p
+}
+
+// Move the client's pending output to out; returns the count.
+fn rk_drain(state: i64, out: i64) -> i64 {
+    tls13c_read_out(state, out, 16640)
+}
+
+// A client for "localhost" with no anchor, its first hello record at out.
+fn rk_client(flags: i64, out: i64) -> i64 {
+    let ent: i64 = rk_entropy();
+    let need: i64 = tls13c_entropy_need(flags);
+    let anchors: i64 = __mind_alloc(8);
+    rk_fill(anchors, 0, 8);
+    let host: i64 = __mind_alloc(16);
+    rk_hex("6c6f63616c686f737400", host);
+    let state: i64 = __mind_alloc(tls13c_state_size());
+    tls13c_init(state, ent, need, anchors, 4, host, 9, 1700000000, 0, flags);
+    let ch: i64 = __mind_alloc(8192);
+    let n: i64 = tls13c_build_client_hello(state, ent, need, ch);
+    tls13c_seal_client_hello(state, ch, n);
+    rk_drain(state, out);
+    state
+}
+
+// Build, seal and take out the second hello; its record at out.
+fn rk_second(state: i64, flags: i64, out: i64) -> i64 {
+    let ent: i64 = rk_entropy();
+    let ch: i64 = __mind_alloc(8192);
+    let n: i64 = tls13c_build_client_hello2(state, ent, tls13c_entropy_need(flags), ch);
+    if n < 1 {
+        return 0;
+    }
+    if tls13c_seal_client_hello2(state, ch, n) != 0 {
+        return 0;
+    }
+    rk_drain(state, out);
+    1
+}
+
+// The body of extension `kind` of the hello record at rec, or 0.
+fn rk_ext(rec: i64, kind: i64) -> i64 {
+    let msg: i64 = rec + 5;
+    let sid: i64 = rk_u8(msg + 38);
+    let suites: i64 = tls13c_be16(msg + 39 + sid);
+    let comp: i64 = 41 + sid + suites;
+    let mut at: i64 = comp + 1 + rk_u8(msg + comp);
+    let end: i64 = at + 2 + tls13c_be16(msg + at);
+    at = at + 2;
+    let mut found: i64 = 0;
+    while at < end {
+        if tls13c_be16(msg + at) == kind {
+            found = msg + at + 4;
+        }
+        at = at + 4 + tls13c_be16(msg + at + 2);
+    }
+    found
+}
+
+// 1 when supported_groups of the hello at rec is the hex string `groups`.
+fn rk_groups(rec: i64, groups: String) -> i64 {
+    let want: i64 = __mind_alloc(64);
+    let n: i64 = rk_hex(groups, want);
+    let body: i64 = rk_ext(rec, 10);
+    let mut r: i64 = 0;
+    if tls13c_be16(body) == n {
+        r = rk_same(body + 2, want, n);
+    }
+    r
+}
+
+// The (group, length) pairs of key_share as 4 bytes each, against `shares`.
+fn rk_shares(rec: i64, shares: String) -> i64 {
+    let want: i64 = __mind_alloc(64);
+    let n: i64 = rk_hex(shares, want);
+    let body: i64 = rk_ext(rec, 51);
+    let end: i64 = body + 2 + tls13c_be16(body);
+    let mut at: i64 = body + 2;
+    let mut got: i64 = 0;
+    let mut r: i64 = 1;
+    while at < end {
+        if got + 4 > n || rk_same(at, want + got, 4) != 1 {
+            r = 0;
+        }
+        got = got + 4;
+        at = at + 4 + tls13c_be16(at + 2);
+    }
+    r & rk_eq(got, n)
+}
+
+// ---------------------------------------------------------------------------
+// Server messages
+// ---------------------------------------------------------------------------
+
+fn rk_record(out: i64, kind: i64, data: i64, n: i64) -> i64 {
+    __mind_store_i8(out, kind);
+    __mind_store_i8(out + 1, 3);
+    __mind_store_i8(out + 2, 3);
+    tls13c_put_be16(out + 3, n);
+    rk_copy(out + 5, data, n);
+    5 + n
+}
+
+// A ServerHello record of TLS 1.3 at out: the echoed session id of the hello
+// at rec, the 32-byte random and the body of key_share.
+fn rk_hello13(out: i64, rec: i64, random: i64, share: i64, n: i64) -> i64 {
+    let msg: i64 = __mind_alloc(4096);
+    rk_hex("020000000303", msg);
+    rk_copy(msg + 6, random, 32);
+    __mind_store_i8(msg + 38, 32);
+    rk_copy(msg + 39, rec + 5 + 39, 32);
+    rk_hex("130100", msg + 71);
+    tls13c_put_be16(msg + 74, 10 + n);
+    rk_hex("002b000203040033", msg + 76);
+    tls13c_put_be16(msg + 84, n);
+    rk_copy(msg + 86, share, n);
+    let len: i64 = 86 + n;
+    tls13c_put_be16(msg + 2, len - 4);
+    rk_record(out, 22, msg, len)
+}
+
+// A ServerHello that selects `group` with the n key bytes.
+fn rk_sh(out: i64, rec: i64, group: i64, key: i64, n: i64) -> i64 {
+    let random: i64 = __mind_alloc(32);
+    rk_fill(random, 7, 32);
+    let share: i64 = __mind_alloc(4 + n);
+    tls13c_put_be16(share, group);
+    tls13c_put_be16(share + 2, n);
+    rk_copy(share + 4, key, n);
+    rk_hello13(out, rec, random, share, 4 + n)
+}
+
+// A HelloRetryRequest for `group`.
+fn rk_retry(out: i64, rec: i64, group: i64) -> i64 {
+    let random: i64 = __mind_alloc(32);
+    rk_hex("cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c", random);
+    let share: i64 = __mind_alloc(2);
+    tls13c_put_be16(share, group);
+    rk_hello13(out, rec, random, share, 2)
+}
+
+// A ServerHello of TLS 1.2 (no extension), its random ending in the 8 bytes of
+// the hex string `tail`.
+fn rk_old(out: i64, tail: String) -> i64 {
+    let msg: i64 = __mind_alloc(64);
+    rk_hex("020000260303", msg);
+    rk_fill(msg + 6, 7, 32);
+    rk_hex(tail, msg + 30);
+    rk_hex("00c02f00", msg + 38);
+    rk_record(out, 22, msg, 42)
+}
+
+// A ServerHello of TLS 1.2 form with the cipher suite `suite` and, when `ext`
+// is not negative, one empty extension of that type.
+fn rk_old_sign(out: i64, suite: i64, ext: i64) -> i64 {
+    let msg: i64 = __mind_alloc(64);
+    rk_hex("020000260303", msg);
+    rk_fill(msg + 6, 7, 32);
+    __mind_store_i8(msg + 38, 0);
+    tls13c_put_be16(msg + 39, suite);
+    __mind_store_i8(msg + 41, 0);
+    let mut len: i64 = 42;
+    if ext >= 0 {
+        tls13c_put_be16(msg + 42, 4);
+        tls13c_put_be16(msg + 44, ext);
+        tls13c_put_be16(msg + 46, 0);
+        len = 48;
+    }
+    tls13c_put_be16(msg + 2, len - 4);
+    rk_record(out, 22, msg, len)
+}
+
+fn rk_alert(out: i64, desc: i64) -> i64 {
+    let body: i64 = __mind_alloc(2);
+    __mind_store_i8(body, 2);
+    __mind_store_i8(body + 1, desc);
+    rk_record(out, 21, body, 2)
+}
+
+// The base point of secp256r1, uncompressed, at out.
+fn rk_base_point(out: i64) -> i64 {
+    rk_hex("046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296", out);
+    rk_hex("4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", out + 33);
+    65
+}
+
+// Feed [data, data+n) as the driver does: one pump after each read. The first
+// refusal, or 0.
+fn rk_feed(state: i64, data: i64, n: i64) -> i64 {
+    let mut at: i64 = 0;
+    let mut rc: i64 = 0;
+    while rc == 0 && at < n {
+        let mut k: i64 = n - at;
+        if k > tls13c_in_space(state) {
+            k = tls13c_in_space(state);
+        }
+        rc = tls13c_feed(state, data + at, k);
+        if rc == 0 {
+            rc = tls13c_pump(state);
+        }
+        at = at + k;
+    }
+    rc
+}
+
+// The https code of the answer [data, data+n) to the client, 0 when accepted.
+fn rk_code(state: i64, data: i64, n: i64) -> i64 {
+    let rc: i64 = rk_feed(state, data, n);
+    let mut code: i64 = 0;
+    if rc != 0 {
+        code = https_tls_error(state, rc);
+    }
+    code
+}

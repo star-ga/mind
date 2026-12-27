@@ -1,27 +1,15 @@
 # Identity coverage list: what the cross-substrate identity suite pins.
 #
-# tests/cross_substrate_identity/ pins workloads to committed hashes. This file
-# names each std/ module (one per std/*.mind file) and each __mind_blas_* kernel
-# of the intrinsic registry (STD_SURFACE_INTRINSICS in src/intrinsics.rs)
+# tests/cross_substrate_identity/ pins workloads to committed hashes. This file names each std/ module (one per std/*.mind file) and each __mind_blas_* kernel of the intrinsic registry (STD_SURFACE_INTRINSICS in src/intrinsics.rs)
 # exactly once, as one of:
-#   covered      `workload` = a directory of tests/cross_substrate_identity/.
-#                A module also names `source`, the file of that workload that
-#                holds `import std.<name>`. A kernel name must appear in the
-#                manifest.toml of its workload.
+#   covered      `workload` = a directory of tests/cross_substrate_identity/. A module also names `source`, the file of that workload that holds `import std.<name>`. A kernel name must appear in the manifest.toml of its workload.
 #   not covered  `reason` = one line.
-# Module coverage means a workload imports the module directly; it does not say
-# that every function of the module is pinned. This list records coverage only.
-# It is not a correctness proof.
+# Module coverage means a workload imports the module directly; it does not say that every function of the module is pinned. This list records coverage only. It is not a correctness proof.
 #
-# scripts/check_claims.py (docs-claims job) fails when an item is missing, listed
-# twice or unknown, when a row has both or neither of `workload` and `reason`,
-# or when a workload, source or kernel link does not hold. Its mutation proof is
-# tests/check_claims_gate_tests.py.
+# scripts/check_claims.py (docs-claims job) fails when an item is missing, listed twice or unknown, when a row has both or neither of `workload` and `reason`, or when a workload, source or kernel link does not hold. Its mutation
+# proof is tests/check_claims_gate_tests.py.
 #
-# deferred: a "no workload imports it" reason is not re-derived from the workload
-# sources by the check, only the covered links are; upgrade path: scan every
-# workload source for `import std.*` and compare.
-
+# deferred: a "no workload imports it" reason is not re-derived from the workload sources by the check, only the covered links are; upgrade path: scan every workload source for `import std.*` and compare.
 
 [[module]]
 name = "aes_gcm"
@@ -94,6 +82,9 @@ reason = "no workload imports it"
 name = "https"
 reason = "no workload imports it"
 [[module]]
+name = "https_errors"
+reason = "no workload imports it"
+[[module]]
 name = "https_http1"
 reason = "no workload imports it"
 [[module]]
@@ -160,6 +151,12 @@ reason = "no workload imports it"
 name = "os_evidence"
 reason = "no workload imports it"
 [[module]]
+name = "p256_ecdh"
+reason = "no workload imports it"
+[[module]]
+name = "p256_field"
+reason = "no workload imports it"
+[[module]]
 name = "posix"
 reason = "no workload imports it"
 [[module]]
@@ -213,6 +210,9 @@ name = "tls13_client_core"
 reason = "no workload imports it"
 [[module]]
 name = "tls13_client_hello"
+reason = "no workload imports it"
+[[module]]
+name = "tls13_client_kex"
 reason = "no workload imports it"
 [[module]]
 name = "tls13_finished"

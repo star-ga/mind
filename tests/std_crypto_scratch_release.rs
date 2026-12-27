@@ -32,6 +32,9 @@ const MODULES: &[(&str, &str)] = &[
     ("x509_p384", SHARED.1),
     ("tls13_keyschedule", SHARED.1),
     ("tls13_client_hello", SHARED.1),
+    ("tls13_client_kex", SHARED.1),
+    ("tls13_finished", SHARED.1),
+    ("p256_ecdh", SHARED.1),
     ("tls13_record", SHARED.1),
 ];
 
@@ -100,11 +103,38 @@ fn check_fn(name: &str, body: &str, helper: &str) -> Vec<String> {
     if frees != 0 {
         bad.push(format!("{name}: bare __mind_free (use {helper})"));
     }
+    bad.extend(wrong_sizes(name, body, helper));
     if let Some(first) = body.find("__mind_alloc(") {
         if has_word(&body[first..], "return") {
             bad.push(format!(
                 "{name}: a return after an allocation skips the release"
             ));
+        }
+    }
+    bad
+}
+
+/// Each buffer is wiped over the length that was allocated.
+fn wrong_sizes(name: &str, body: &str, helper: &str) -> Vec<String> {
+    let mut bad = Vec::new();
+    for line in body.lines() {
+        let Some((lhs, rhs)) = line.split_once("= __mind_alloc(") else {
+            continue;
+        };
+        let var = lhs
+            .trim()
+            .trim_start_matches("let ")
+            .trim_start_matches("mut ");
+        let var = var.split(':').next().unwrap_or("").trim();
+        let size = rhs
+            .trim()
+            .trim_end_matches(';')
+            .strip_suffix(')')
+            .unwrap_or("");
+        // A buffer with no wipe at all is found by the count of the calls.
+        let wiped = body.contains(&format!("{helper}({var}, "));
+        if wiped && !body.contains(&format!("{helper}({var}, {size})")) {
+            bad.push(format!("{name}: {var} is not wiped over {size} bytes"));
         }
     }
     bad
@@ -144,6 +174,8 @@ fn rule_positive_controls() {
     assert_eq!(check_fn("f", early, "x_wipe_free").len(), 1);
     let clean = "    if a { return 1; }\n    let t: i64 = __mind_alloc(16);\n    x_wipe_free(t, 16);\n    0\n";
     assert!(check_fn("f", clean, "x_wipe_free").is_empty());
+    let short = "    let t: i64 = __mind_alloc(16);\n    x_wipe_free(t, 8);\n    0\n";
+    assert_eq!(check_fn("f", short, "x_wipe_free").len(), 1);
     let no_zero = "    __mind_free(p);\n    0\n";
     assert_eq!(check_fn("x_wipe_free", no_zero, "x_wipe_free").len(), 1);
     // The parser sees the functions of a real module.
@@ -162,7 +194,7 @@ fn the_shared_helper_zeroes_then_frees() {
     let bad = check_fn(&found[0].0, &found[0].1, SHARED.1);
     assert!(bad.is_empty(), "{bad:?}");
     let users = MODULES.iter().filter(|(_, h)| *h == SHARED.1).count();
-    assert_eq!(users, 8, "the modules that share the helper");
+    assert_eq!(users, 11, "the modules that share the helper");
 }
 
 #[test]
@@ -181,4 +213,43 @@ fn every_scratch_buffer_is_wiped_and_freed() {
         "scratch-buffer violations:\n{}",
         all.join("\n")
     );
+}
+
+/// The functions of larger modules that hold a secret block: each call that
+/// releases it, with the number of places.
+const BLOCKS: &[(&str, &str, &str, usize)] = &[
+    ("tls13_client_core", "tls13ci_record_seal", "(nonce, 12)", 1),
+    (
+        "tls13_client_core",
+        "tls13ci_record_seal",
+        "(inner, inner_len)",
+        1,
+    ),
+    ("tls13_client_core", "tls13ci_record_open", "(nonce, 12)", 1),
+    (
+        "tls13_client_core",
+        "tls13ci_record_open",
+        "(inner, ct_len)",
+        3,
+    ),
+    ("https", "tls13c_consume_hs_messages", "(fin, 36)", 2),
+];
+
+#[test]
+fn each_secret_block_is_wiped_over_its_length() {
+    for (module, name, call, places) in BLOCKS {
+        let fns = functions(&strip_comments(&source(module)));
+        let body = &fns
+            .iter()
+            .find(|(n, _)| n == name)
+            .unwrap_or_else(|| panic!("std/{module}.mind has no fn {name}"))
+            .1;
+        let found = body.matches(&format!("{}{call}", SHARED.1)).count();
+        assert_eq!(found, *places, "{module}::{name}: {}{call}", SHARED.1);
+        let var = call.trim_start_matches('(').split(',').next().unwrap_or("");
+        assert!(
+            !body.contains(&format!("__mind_free({var})")),
+            "{module}::{name}: {var} is released without a wipe"
+        );
+    }
 }

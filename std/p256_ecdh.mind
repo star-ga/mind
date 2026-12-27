@@ -1,0 +1,295 @@
+// std/p256_ecdh.mind — ECDH on NIST P-256 (secp256r1) for the key exchange of
+// std.tls13_client. Constant time in the secret scalar: a ladder of a fixed
+// 256 steps with one double and one add each, masked selects, and one complete
+// addition formula that also doubles and takes infinity (Renes, Costello,
+// Batina 2015, algorithm 4, a = -3). No branch, index or loop count depends on
+// the scalar or a value made from it, but for the refusal of one not in range.
+//
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A scalar is 32 big-endian bytes, 1 <= d < n. A public key is the 65-byte
+// uncompressed point of SEC 1 (4, x, y). The shared secret is the x coordinate
+// (SEC 1 3.3.1, NIST SP 800-56A ECC CDH). A peer point that has another length
+// or first byte, a coordinate not below p, or is not on the curve is refused;
+// the point at infinity has no 65-byte form and is refused with them.
+//
+// A point in memory is X, Y, Z (80 bytes each), in Montgomery form; infinity
+// is (0, 1, 0). Work buffers are wiped before release.
+
+import std.arena;
+import std.p256_field;
+
+// r = p + q. `ws` is 968 bytes: t0..t4, x3, y3, z3 and the field scratch.
+fn p256ct_point_add(r: i64, p: i64, q: i64, bm: i64, ws: i64) -> i64 {
+    let t0: i64 = ws;
+    let t1: i64 = ws + 80;
+    let t2: i64 = ws + 160;
+    let t3: i64 = ws + 240;
+    let t4: i64 = ws + 320;
+    let x3: i64 = ws + 400;
+    let y3: i64 = ws + 480;
+    let z3: i64 = ws + 560;
+    let w: i64 = ws + 640;
+    p256ct_mul(t0, p, q, w);
+    p256ct_mul(t1, p + 80, q + 80, w);
+    p256ct_mul(t2, p + 160, q + 160, w);
+    p256ct_add(t3, p, p + 80, w);
+    p256ct_add(t4, q, q + 80, w);
+    p256ct_mul(t3, t3, t4, w);
+    p256ct_add(t4, t0, t1, w);
+    p256ct_sub(t3, t3, t4, w);
+    p256ct_add(t4, p + 80, p + 160, w);
+    p256ct_add(x3, q + 80, q + 160, w);
+    p256ct_mul(t4, t4, x3, w);
+    p256ct_add(x3, t1, t2, w);
+    p256ct_sub(t4, t4, x3, w);
+    p256ct_add(x3, p, p + 160, w);
+    p256ct_add(y3, q, q + 160, w);
+    p256ct_mul(x3, x3, y3, w);
+    p256ct_add(y3, t0, t2, w);
+    p256ct_sub(y3, x3, y3, w);
+    p256ct_mul(z3, bm, t2, w);
+    p256ct_sub(x3, y3, z3, w);
+    p256ct_add(z3, x3, x3, w);
+    p256ct_add(x3, x3, z3, w);
+    p256ct_sub(z3, t1, x3, w);
+    p256ct_add(x3, t1, x3, w);
+    p256ct_mul(y3, bm, y3, w);
+    p256ct_add(t1, t2, t2, w);
+    p256ct_add(t2, t1, t2, w);
+    p256ct_sub(y3, y3, t2, w);
+    p256ct_sub(y3, y3, t0, w);
+    p256ct_add(t1, y3, y3, w);
+    p256ct_add(y3, t1, y3, w);
+    p256ct_add(t1, t0, t0, w);
+    p256ct_add(t0, t1, t0, w);
+    p256ct_sub(t0, t0, t2, w);
+    p256ct_mul(t1, t4, y3, w);
+    p256ct_mul(t2, t0, y3, w);
+    p256ct_mul(y3, x3, z3, w);
+    p256ct_add(y3, y3, t2, w);
+    p256ct_mul(x3, t3, x3, w);
+    p256ct_sub(x3, x3, t1, w);
+    p256ct_mul(z3, t4, z3, w);
+    p256ct_mul(t1, t3, t0, w);
+    p256ct_add(z3, z3, t1, w);
+    p256ct_copy(r, x3);
+    p256ct_copy(r + 80, y3);
+    p256ct_copy(r + 160, z3);
+    0
+}
+
+fn p256ct_zero(p: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(p + i, 0);
+        i = i + 1;
+    }
+    0
+}
+
+// r2 = R^2 mod p (R = 2^280): 1 doubled 560 times. `w` is 240 bytes.
+fn p256ct_r2(r2: i64, w: i64) -> i64 {
+    p256ct_zero(r2, 80);
+    __mind_store_i64(r2, 1);
+    let mut i: i64 = 0;
+    while i < 560 {
+        p256ct_add(r2, r2, r2, w);
+        i = i + 1;
+    }
+    0
+}
+
+// The curve data of one operation: b and 1 in Montgomery form and R^2.
+// `k` is 320 bytes (b 0, one 80, r2 160, plain 1 at 240), `w` 328 bytes.
+fn p256ct_consts(k: i64, w: i64) -> i64 {
+    p256ct_r2(k + 160, w);
+    p256ct_zero(k + 240, 80);
+    __mind_store_i64(k + 240, 1);
+    p256ct_mul(k + 80, k + 240, k + 160, w);
+    p256ct_put_b(w + 288);
+    p256ct_from_be(k, w + 288);
+    p256ct_mul(k, k, k + 160, w);
+    0
+}
+
+// The Montgomery point (x, y, 1) of the 64 bytes x || y. `k` as above.
+fn p256ct_load_point(out: i64, xy: i64, k: i64, w: i64) -> i64 {
+    p256ct_from_be(out, xy);
+    p256ct_mul(out, out, k + 160, w);
+    p256ct_from_be(out + 80, xy + 32);
+    p256ct_mul(out + 80, out + 80, k + 160, w);
+    p256ct_copy(out + 160, k + 80);
+    0
+}
+
+// 1 when (x, y, 1) in `pt` satisfies y^2 = x^3 - 3x + b. `ws` is 968 bytes.
+fn p256ct_on_curve(pt: i64, k: i64, ws: i64) -> i64 {
+    let l: i64 = ws;
+    let r: i64 = ws + 80;
+    let t: i64 = ws + 160;
+    let w: i64 = ws + 640;
+    p256ct_mul(l, pt + 80, pt + 80, w);
+    p256ct_mul(r, pt, pt, w);
+    p256ct_mul(r, r, pt, w);
+    p256ct_add(t, pt, pt, w);
+    p256ct_add(t, t, pt, w);
+    p256ct_sub(r, r, t, w);
+    p256ct_add(r, r, k, w);
+    let mut diff: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 10 {
+        diff = diff | (__mind_load_i64(l + i * 8) ^ __mind_load_i64(r + i * 8));
+        i = i + 1;
+    }
+    let mut ok: i64 = 0;
+    if diff == 0 {
+        ok = 1;
+    }
+    ok
+}
+
+// out = the affine coordinates of d * base as 64 big-endian bytes (x, then y);
+// d is 32 bytes. 1 when the result is a point, 0 for infinity (not reachable
+// with 1 <= d < n). `ws` is 2048 bytes: r 0, t 240, zinv 480, ax 560, ay 640,
+// the field and addition scratch from 1024.
+fn p256ct_mul_point(out: i64, d: i64, base: i64, k: i64, ws: i64) -> i64 {
+    let r: i64 = ws;
+    let t: i64 = ws + 240;
+    let zinv: i64 = ws + 480;
+    let a: i64 = ws + 560;
+    let w: i64 = ws + 1024;
+    p256ct_zero(r, 240);
+    p256ct_copy(r + 80, k + 80);
+    let mut bit: i64 = 255;
+    while bit >= 0 {
+        p256ct_point_add(r, r, r, k, w);
+        p256ct_point_add(t, r, base, k, w);
+        let b: i64 = ((__mind_load_i8(d + 31 - (bit >> 3)) & 255) >> (bit & 7)) & 1;
+        p256ct_cmov(r, t, b);
+        p256ct_cmov(r + 80, t + 80, b);
+        p256ct_cmov(r + 160, t + 160, b);
+        bit = bit - 1;
+    }
+    // zinv = Z^(p - 2). The exponent is public.
+    p256ct_load_p(t);
+    __mind_store_i64(t, __mind_load_i64(t) - 2);
+    p256ct_copy(zinv, k + 80);
+    let mut i: i64 = 279;
+    while i >= 0 {
+        p256ct_mul(zinv, zinv, zinv, w);
+        if ((__mind_load_i64(t + (i / 28) * 8) >> (i % 28)) & 1) == 1 {
+            p256ct_mul(zinv, zinv, r + 160, w)
+        }
+        i = i - 1;
+    }
+    let mut any: i64 = 0;
+    let mut j: i64 = 0;
+    while j < 10 {
+        any = any | __mind_load_i64(r + 160 + j * 8);
+        j = j + 1;
+    }
+    p256ct_mul(a, r, zinv, w);
+    p256ct_mul(a, a, k + 240, w);
+    p256ct_to_be(out, a);
+    p256ct_mul(a, r + 80, zinv, w);
+    p256ct_mul(a, a, k + 240, w);
+    p256ct_to_be(out + 32, a);
+    ((any | (0 - any)) >> 63) & 1
+}
+
+// Choose the private scalar from 64 random bytes: the first of the two 32-byte
+// candidates that is in [1, n-1], written to out32. 1, or 0 when neither is
+// (probability about 2^-64), and then out32 is not a key.
+pub fn p256ct_pick_scalar(rand64: i64, out32: i64) -> i64 {
+    let w: i64 = __mind_alloc(272);
+    let first: i64 = p256ct_scalar_ok(rand64, w);
+    let second: i64 = p256ct_scalar_ok(rand64 + 32, w);
+    let mask: i64 = 0 - first;
+    let mut i: i64 = 0;
+    while i < 32 {
+        let a: i64 = __mind_load_i8(rand64 + i) & 255;
+        let b: i64 = __mind_load_i8(rand64 + 32 + i) & 255;
+        __mind_store_i8(out32 + i, b ^ (mask & (a ^ b)));
+        i = i + 1;
+    }
+    std_wipe_free(w, 272);
+    first | second
+}
+
+// The public key d * G of the 32-byte scalar at sk32, 65 bytes at out65. 1, or
+// 0 when sk32 is not in [1, n-1] (out65 is then zero).
+pub fn p256ct_public(sk32: i64, out65: i64) -> i64 {
+    let ws: i64 = __mind_alloc(2496);
+    let ok: i64 = p256ct_public_in(sk32, out65, ws);
+    std_wipe_free(ws, 2496);
+    ok
+}
+
+// ws: the ladder scratch 0..2048, then k.
+fn p256ct_public_in(sk32: i64, out65: i64, ws: i64) -> i64 {
+    p256ct_zero(out65, 65);
+    if p256ct_scalar_ok(sk32, ws) != 1 {
+        return 0;
+    }
+    let k: i64 = ws + 2048;
+    let base: i64 = __mind_alloc(240);
+    let g: i64 = __mind_alloc(64);
+    p256ct_consts(k, ws + 1024);
+    p256ct_put_g(g);
+    p256ct_load_point(base, g, k, ws + 1024);
+    let ok: i64 = p256ct_mul_point(out65 + 1, sk32, base, k, ws);
+    __mind_store_i8(out65, 4);
+    std_wipe_free(g, 64);
+    std_wipe_free(base, 240);
+    ok
+}
+
+// The shared secret of the 32-byte scalar at sk32 and the peer's public key at
+// [peer, peer+len): 32 bytes at out32. 1, or 0 when the scalar is out of range
+// or the peer point is refused (out32 is then zero).
+pub fn p256ct_shared(sk32: i64, peer: i64, len: i64, out32: i64) -> i64 {
+    let ws: i64 = __mind_alloc(2496);
+    let ok: i64 = p256ct_shared_in(sk32, peer, len, out32, ws);
+    std_wipe_free(ws, 2496);
+    ok
+}
+
+// The peer point is public data: its refusals branch.
+fn p256ct_shared_in(sk32: i64, peer: i64, len: i64, out32: i64, ws: i64) -> i64 {
+    p256ct_zero(out32, 32);
+    if len != 65 {
+        return 0;
+    }
+    if (__mind_load_i8(peer) & 255) != 4 {
+        return 0;
+    }
+    if p256ct_scalar_ok(sk32, ws) != 1 {
+        return 0;
+    }
+    let k: i64 = ws + 2048;
+    let w: i64 = ws + 1024;
+    p256ct_from_be(ws, peer + 1);
+    p256ct_from_be(ws + 80, peer + 33);
+    if (p256ct_below_p(ws, w) & p256ct_below_p(ws + 80, w)) != 1 {
+        return 0;
+    }
+    let base: i64 = __mind_alloc(240);
+    let xy: i64 = __mind_alloc(64);
+    p256ct_consts(k, w);
+    p256ct_load_point(base, peer + 1, k, w);
+    let mut ok: i64 = p256ct_on_curve(base, k, ws);
+    if ok == 1 {
+        ok = p256ct_mul_point(xy, sk32, base, k, ws);
+        let mut i: i64 = 0;
+        while i < 32 {
+            __mind_store_i8(out32 + i, __mind_load_i8(xy + i));
+            i = i + 1;
+        }
+    }
+    std_wipe_free(xy, 64);
+    std_wipe_free(base, 240);
+    ok
+}

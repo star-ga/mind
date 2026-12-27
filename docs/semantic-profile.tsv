@@ -1,5 +1,5 @@
 # Made by scripts/semantic_profile.py --write. Do not edit by hand. How to read it: docs/semantic-profile.md.
-# version 1 cells=48e73124e9fdf5e22f8c26163c5ccbc704fa305fb5fb7a0c8b965350d8fb3f58
+# version 2 cells=1e1f7795896f62a06938acfd97bc189a1b18e75d60fe2a9a6a07d1fef9d9168b
 # source tests/lang_conformance/ROWS.tsv files=1 sha256=02cc8a87e3a5d14a1b9920f17c7e8c8fa22d88e9a5311b0fe02ed6f7325d87e2
 # source tests/lang_conformance/KNOWN_GAPS.tsv files=1 sha256=9b66ade930719adb05c69ce6473280f806811c542066418b3da2dd25e9297678
 # source tests/lang_conformance/CD_KNOWN_GAPS.tsv files=1 sha256=a661f2e61b1cb4090a06f8ed572441b0eb1486852b37310083287fbde01b2d01
@@ -7,8 +7,8 @@
 # source examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv files=1 sha256=011f6bcec34adfcdf6b3dcecca2116432232881205ddc6ae646cb884c76ca010
 # source tests/cross_substrate_identity/*/reference_hashes.toml files=41 sha256=0a1735c6b47a8f160f500a006d5bf08160fc7ce2dd07dd4663a4e72d8fbeb1cd
 # source tests/native_canaries/fixtures/*/reference_hashes.toml files=21 sha256=41abab01577e72c8d794690e55c3ed511c5a9836bc80e12e801d7fe8414276dc
-# source docs/identity_coverage.toml files=1 sha256=73e0901398dbef116eecca9862471c11e663e791a46d992692baf63a0d94b2f9
-# source std/*.mind files=81 sha256=d2333ca99a6ad8511e6650c7e59fd8d62456e548c03f780984bab7206e3e651e
+# source docs/identity_coverage.toml files=1 sha256=6590aad651cf3aa1424a2ae56a4b1906be632e4fbbe58197faaa84eeca84f9e2
+# source std/*.mind files=85 sha256=785983a8fcee75360013e26f2f5515e6f4179f57c0e2b944cb96e61ca80f742b
 # source src/intrinsics.rs files=1 sha256=8908e1a65a15fc87e13b558cad319374356001ac9cfa32c8c80c2bbfe32e4ada
 # source src/ast/mod.rs files=1 sha256=57abc1883c1ae2537e1fbd570f670b72ffa2dbee991b09d5cf29861f4f906581
 # source src/types/value.rs files=1 sha256=0fc0d4d830ad2778110e8a715860deee7f21cbb440023eeb1d86ab90c698bd7e
@@ -407,6 +407,7 @@ std/hpack	strict-int	import of `std.hpack`	no test	no test	no test	no test	no te
 std/http	strict-int	import of `std.http`	no test	no test	no test	no test	no test	no test
 std/http2_frame	strict-int	import of `std.http2_frame`	no test	no test	no test	no test	no test	no test
 std/https	strict-int	import of `std.https`	no test	no test	no test	no test	no test	no test
+std/https_errors	strict-int	import of `std.https_errors`	no test	no test	no test	no test	no test	no test
 std/https_http1	strict-int	import of `std.https_http1`	no test	no test	no test	no test	no test	no test
 std/https_io	strict-int	import of `std.https_io`	no test	no test	no test	no test	no test	no test
 std/https_probe	strict-int	import of `std.https_probe`	no test	no test	no test	no test	no test	no test
@@ -428,6 +429,8 @@ std/mlir	strict-int	import of `std.mlir`	no test	no test	no test	no test	no test
 std/mlkem768	strict-int	import of `std.mlkem768`	no test	no test	no test	no test	no test	no test
 std/net	strict-int	import of `std.net`	no test	no test	no test	no test	no test	no test
 std/os_evidence	strict-int	import of `std.os_evidence`	no test	no test	no test	no test	no test	no test
+std/p256_ecdh	strict-int	import of `std.p256_ecdh`	no test	no test	no test	no test	no test	no test
+std/p256_field	strict-int	import of `std.p256_field`	no test	no test	no test	no test	no test	no test
 std/posix	strict-int	import of `std.posix`	no test	no test	no test	no test	no test	no test
 std/posix_sys	strict-int	import of `std.posix_sys`	no test	no test	no test	no test	no test	no test
 std/process	strict-int	import of `std.process`	no test	no test	no test	no test	no test	no test
@@ -446,6 +449,7 @@ std/time	strict-int	import of `std.time`	no test	no test	no test	no test	no test
 std/tls13_client_api	strict-int	import of `std.tls13_client_api`	no test	no test	no test	no test	no test	no test
 std/tls13_client_core	strict-int	import of `std.tls13_client_core`	no test	no test	no test	no test	no test	no test
 std/tls13_client_hello	strict-int	import of `std.tls13_client_hello`	no test	no test	no test	no test	no test	no test
+std/tls13_client_kex	strict-int	import of `std.tls13_client_kex`	no test	no test	no test	no test	no test	no test
 std/tls13_finished	strict-int	import of `std.tls13_finished`	no test	no test	no test	no test	no test	no test
 std/tls13_handshake	strict-int	import of `std.tls13_handshake`	no test	no test	no test	no test	no test	no test
 std/tls13_keyschedule	strict-int	import of `std.tls13_keyschedule`	no test	no test	no test	no test	no test	no test
