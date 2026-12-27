@@ -14,9 +14,13 @@ A program calls these six functions without an `import`. Their source is
 A function, a constant or an import of the program with one of these names wins
 over the function here.
 
+The functions of `std/num.mind` have the names `num_abs_i64`, `num_min_i64` and
+so on. A program may not declare a function with one of those ten names (E2031):
+a call of `abs` would run it.
+
 ## Arguments
 
-All arguments are integers, or all are `f64`. A whole number that the source
+All arguments are integers, or all are `f64` (`abs(sqrt(x))` is an `f64` call). A whole number that the source
 writes is a float beside a float, as at any `f64` parameter. An integer narrower
 than 64 bits is widened to `i64`, and the result is an `i64`.
 

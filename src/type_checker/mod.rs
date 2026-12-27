@@ -350,10 +350,8 @@ const PRIMITIVE_CONV_NAMES: &[&str] = &[
 /// Function names the compiler lowers as builtin intrinsics and therefore
 /// RESERVES against user `fn` definitions (E2031). Kept intentionally tiny —
 /// only names actually lowered specially. `sqrt` → IEEE `llvm.intr.sqrt`
-/// (roadmap 17.5). One name, one meaning: a reader (human or LLM) can assume
-/// `sqrt` is ALWAYS the correctly-rounded intrinsic, with no whole-program
-/// resolution rule to carry. Extend ONLY when adding a new name-matched builtin
-/// lowering, and list the name in the language spec's reserved-identifier table.
+/// (roadmap 17.5): one name, one meaning, with no resolution rule to carry. Extend
+/// ONLY for a new name-matched lowering, and list it in the spec's reserved table.
 const RESERVED_BUILTIN_INTRINSIC_FNS: &[&str] = &["sqrt"];
 
 /// A range-slice `receiver[start..end]` (#263 surface 1) whose `start` or
@@ -4196,6 +4194,9 @@ fn check_module_types_in_file_impl(
                     *span,
                     "E2031",
                 ));
+            }
+            if let Some(message) = crate::number_fns::taken(name, src) {
+                errs.push(diag_from_span(src, file, message, *span, "E2031"));
             }
         }
     }

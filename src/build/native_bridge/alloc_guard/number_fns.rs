@@ -2,24 +2,16 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! `abs`, `min`, `max`, `pow`, `gcd` and `clamp` in the native-lane user image.
-//!
-//! The marked native compiler reads text, and its std image holds no `std.num`. So the image
-//! gets what the MLIR build gets from the integer pass: each call of a number function takes
-//! the name of the `std.num` function for its arguments, and the source of each function that
-//! is named is appended after the last user source. No line moves. An image with no such call
-//! is returned unchanged, byte for byte.
+//! Native lane: name each number call as the MLIR build does and append the functions named.
 
 #[cfg(feature = "cross-module-imports")]
 use std::collections::BTreeSet;
 
-/// No std bundle in this build, so no `std.num`: admission refuses the calls.
 #[cfg(not(feature = "cross-module-imports"))]
 pub(crate) fn route(sources: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
     sources
 }
 
-/// The source of one function of `std.num`, from its `pub fn` line to its closing brace.
 #[cfg(feature = "cross-module-imports")]
 fn definition<'a>(source: &'a str, name: &str) -> Option<&'a str> {
     let start = source.find(&format!("\npub fn {name}("))?;
@@ -50,13 +42,11 @@ pub(crate) fn route(mut sources: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
         // From the last call to the first: a longer name moves what stands after it.
         let inside = targets.iter().rev();
         for (at, target) in inside.filter(|(at, _)| *at >= start && *at < end) {
-            let spelled = text[*at..].split(|c: char| !(c.is_alphanumeric() || c == '_'));
-            let Some(written) = spelled.into_iter().next() else {
+            let meant = |f: &&crate::number_fns::NumberFn| f.2 == target || f.3 == Some(target);
+            let Some((written, ..)) = crate::number_fns::NUMBER_FNS.iter().find(meant) else {
                 continue;
             };
-            let meant = crate::number_fns::find(written)
-                .is_some_and(|f| f.int == target || f.float == Some(target.as_str()));
-            if meant {
+            if text[*at..].starts_with(written) {
                 let at = at - start;
                 source.splice(at..at + written.len(), target.bytes());
                 named.insert(target.clone());

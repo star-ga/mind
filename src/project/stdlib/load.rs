@@ -200,7 +200,9 @@ pub fn std_import_roots(module: &Module) -> Vec<String> {
     }
     let mut out = Vec::new();
     walk(&module.items, &mut out);
-    crate::number_fns::add_import(module, &mut out);
+    if crate::number_fns::calls_one(module) {
+        out.push(crate::number_fns::MODULE.to_string());
+    }
     out
 }
 

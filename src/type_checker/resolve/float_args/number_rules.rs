@@ -2,9 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The arguments and the result of `abs`, `min`, `max`, `pow`, `gcd` and `clamp`
-//! (`crate::number_fns`), where the program gives no function of that name.
-//
+//! Arguments and result of a number function (`crate::number_fns`).
 // Rust today; the MIND replacement is the call rule of the self-hosted checker.
 
 use super::super::super::{
@@ -36,8 +34,7 @@ pub(super) fn result_class(callee: &str, args: &[Node], ctx: &ClassCtx) -> Optio
     int.then_some(ScalarClass::Int)
 }
 
-/// Refuse a call with another number of arguments, a float for `gcd` or `pow`, or an integer
-/// beside a float.
+/// Refuses a wrong count, a float for `gcd` or `pow`, and an integer beside a float.
 pub(super) fn check(
     callee: &str,
     args: &[Node],
@@ -53,10 +50,10 @@ pub(super) fn check(
     let mut refuse = |message: String, at: Span, code| {
         errs.push(diag_from_span(src, file, message, at, code));
     };
-    if args.len() != found.arity {
+    if args.len() != found.1 {
         let message = format!(
             "function `{callee}` expects {} argument(s); got {}",
-            found.arity,
+            found.1,
             args.len()
         );
         return refuse(message, span, "E2005");
@@ -65,7 +62,7 @@ pub(super) fn check(
     let Some(first_float) = args.iter().find(float) else {
         return;
     };
-    if found.float.is_none() {
+    if found.3.is_none() {
         let message = format!(
             "`{callee}` takes integers and this is a float value; write the argument \
              `as i64`, or for a float power import std.detmath and call its `pow`"

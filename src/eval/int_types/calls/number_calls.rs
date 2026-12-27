@@ -2,9 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A call of `abs`, `min`, `max`, `pow`, `gcd` or `clamp` that nothing else declares is a call
-//! of a function of `std.num`: the integer pass writes its name, for the types of the
-//! arguments. The lowering and the evaluator run this pass, so both run the same function.
+//! Writes the `std.num` function into a number call; lowering and the evaluator run this pass.
 
 use std::collections::BTreeMap;
 
@@ -28,15 +26,14 @@ fn single(ty: &TypeAnn) -> bool {
     matches!(ty, TypeAnn::ScalarF32) || matches!(ty, TypeAnn::Named(name) if name == "f32")
 }
 
-/// An intrinsic that gives an `f64`: the pass has no declaration of its result.
+/// A word that gives an `f64`: the pass has no declaration of its result.
 fn float_word(arg: &Node) -> bool {
     matches!(arg, Node::Call { callee, .. }
-        if callee == "__mind_bits_to_f64" || callee == "__mind_conv_f64")
+        if ["sqrt", "__mind_bits_to_f64", "__mind_conv_f64"].contains(&callee.as_str()))
 }
 
 impl Typer<'_> {
-    /// The declaration of the `std.num` function that the call means, with its name written
-    /// into `callee`. `None`: the call is not one of the six, or an argument is no number.
+    /// The `std.num` function the call means, its name written into `callee`.
     pub(super) fn number_call(
         &mut self,
         callee: &mut String,
@@ -54,7 +51,7 @@ impl Typer<'_> {
         }
         let typed = |ty: &Ty| matches!(ty, Ty::Is(ty) if is_float(ty));
         let float = types.iter().any(typed) || args.iter().any(float_word);
-        let target = named.float.filter(|_| float).unwrap_or(named.int);
+        let target = named.3.filter(|_| float).unwrap_or(named.2);
         let found = self.decls.callee(target, Span::new(0, 0))?;
         if types.iter().any(|ty| ty.int() == Some(Int::U64)) {
             self.decls.refuse(span, UNSIGNED);
@@ -69,7 +66,7 @@ impl Typer<'_> {
         if float && types.iter().any(|ty| ty.int().is_some()) {
             self.decls.refuse(span, MIXED);
         }
-        if float && named.float.is_none() {
+        if float && named.3.is_none() {
             self.decls.refuse(span, INTEGERS);
         }
         *callee = target.to_string();
@@ -78,8 +75,7 @@ impl Typer<'_> {
     }
 }
 
-/// Where `module` calls a number function that the pass names, and that name: by the place of
-/// the call in the text. The native build writes the name there, as its compiler reads text.
+/// Each call by its place in the text, with the name this pass gives it.
 pub(crate) fn targets(module: &Module) -> Vec<(usize, String)> {
     let aliases = LocalTypeAliases::new(&module.items);
     let _aliases = aliases.install();

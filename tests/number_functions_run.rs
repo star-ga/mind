@@ -198,11 +198,12 @@ fn a_float_argument_is_known_by_its_declaration() {
          print(__mind_f64_to_bits(abs(__mind_bits_to_f64(-4611686018427387904))));\n    \
          print(__mind_f64_to_bits(abs(if p.w < 0 {{ p.v }} else {{ h() }})));\n    \
          print(__mind_f64_to_bits(max(p.v, 0)));\n    \
+         print(__mind_f64_to_bits(abs(sqrt(6.25))));\n    \
          return 0;\n}}\n"
     );
     let dir = folder("declared", &[("p.mind", &source)]);
     let bits = |v: f64| v.to_bits() as i64;
-    let want = [2.5, 3.0, 2.5, 5.0, 1.5, 3.0, 2.0, 2.5, 0.0];
+    let want = [2.5, 3.0, 2.5, 5.0, 1.5, 3.0, 2.0, 2.5, 0.0, 2.5];
     let mut want: Vec<i64> = want.iter().map(|v| bits(*v)).collect();
     want[1] = 3;
     let (got, status) = run(&dir, "p.mind", "mlir");
@@ -240,6 +241,37 @@ fn a_function_of_the_program_wins() {
             ("gcd(12, 18)", 6),
         ],
     );
+}
+
+#[test]
+fn an_import_of_std_wins() {
+    let source = "import std.detmath;\nfn main() -> i64 {\n    \
+                  print(__mind_f64_to_bits(pow(2.0, 2.0)));\n    return 0;\n}\n";
+    let dir = folder("imported", &[("p.mind", source)]);
+    let want = (vec![4.0_f64.to_bits() as i64], Some(0));
+    assert_eq!(run(&dir, "p.mind", "mlir"), want);
+}
+
+/// The names behind the six calls belong to `std.num`: a function of the program that had one
+/// would be called in place of `abs`.
+#[test]
+fn a_function_with_a_name_of_std_num_is_refused() {
+    for name in ["num_abs_i64", "num_abs_f64", "num_pow_i64"] {
+        let program = |name: &str| {
+            format!(
+                "fn {name}(x: i64) -> i64 {{\n    return x + 100;\n}}\n\
+                 fn main() -> i64 {{\n    print(abs(-5));\n    return 0;\n}}\n"
+            )
+        };
+        let dir = folder(
+            &format!("taken_{name}"),
+            &[("p.mind", &program(name)), ("r.mind", &program("mine"))],
+        );
+        let out = mindc(&dir, &["check", "--no-fmt", "p.mind"]);
+        assert!(!out.status.success(), "{name}: accepted");
+        assert!(text(&out).contains("E2031"), "{name}:\n{}", text(&out));
+        assert_eq!(run(&dir, "r.mind", "mlir"), (vec![5], Some(0)), "{name}");
+    }
 }
 
 const MANIFEST: &str =
