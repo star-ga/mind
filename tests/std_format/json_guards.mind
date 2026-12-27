@@ -1,0 +1,882 @@
+// Each limit of the parser has a text here that only its rule refuses.
+import std.json;
+
+fn put(p: i64, at: i64, b: i64) -> i64 {
+    __mind_store_i8(p + at, b);
+    at + 1
+}
+
+// 1 when the first `n` of the `len` bytes at p are not what `want` says.
+fn see(p: i64, n: i64, want: i64) -> i64 {
+    let mut got: i64 = 0;
+    if jv_parse(p, n) != 0 {
+        got = 1;
+    }
+    if got == want {
+        return 0;
+    }
+    1
+}
+
+fn c0() -> i64 {
+    let p: i64 = __mind_alloc(21);
+    let mut at: i64 = 0;
+    at = put(p, at, 49);
+    at = put(p, at, 56);
+    at = put(p, at, 52);
+    at = put(p, at, 52);
+    at = put(p, at, 54);
+    at = put(p, at, 55);
+    at = put(p, at, 52);
+    at = put(p, at, 52);
+    at = put(p, at, 48);
+    at = put(p, at, 55);
+    at = put(p, at, 51);
+    at = put(p, at, 55);
+    at = put(p, at, 48);
+    at = put(p, at, 57);
+    at = put(p, at, 53);
+    at = put(p, at, 53);
+    at = put(p, at, 49);
+    at = put(p, at, 54);
+    at = put(p, at, 49);
+    at = put(p, at, 54);
+    if see(p, 20, 0) == 1 {
+        print(0);
+    }
+    see(p, 20, 0)
+}
+
+fn c1() -> i64 {
+    let p: i64 = __mind_alloc(23);
+    let mut at: i64 = 0;
+    at = put(p, at, 91);
+    at = put(p, at, 51);
+    at = put(p, at, 54);
+    at = put(p, at, 56);
+    at = put(p, at, 57);
+    at = put(p, at, 51);
+    at = put(p, at, 52);
+    at = put(p, at, 56);
+    at = put(p, at, 56);
+    at = put(p, at, 49);
+    at = put(p, at, 52);
+    at = put(p, at, 55);
+    at = put(p, at, 52);
+    at = put(p, at, 49);
+    at = put(p, at, 57);
+    at = put(p, at, 49);
+    at = put(p, at, 48);
+    at = put(p, at, 51);
+    at = put(p, at, 50);
+    at = put(p, at, 51);
+    at = put(p, at, 50);
+    at = put(p, at, 93);
+    if see(p, 22, 0) == 1 {
+        print(1);
+    }
+    see(p, 22, 0)
+}
+
+fn c2() -> i64 {
+    let p: i64 = __mind_alloc(22);
+    let mut at: i64 = 0;
+    at = put(p, at, 45);
+    at = put(p, at, 49);
+    at = put(p, at, 56);
+    at = put(p, at, 52);
+    at = put(p, at, 52);
+    at = put(p, at, 54);
+    at = put(p, at, 55);
+    at = put(p, at, 52);
+    at = put(p, at, 52);
+    at = put(p, at, 48);
+    at = put(p, at, 55);
+    at = put(p, at, 51);
+    at = put(p, at, 55);
+    at = put(p, at, 48);
+    at = put(p, at, 57);
+    at = put(p, at, 53);
+    at = put(p, at, 53);
+    at = put(p, at, 49);
+    at = put(p, at, 54);
+    at = put(p, at, 49);
+    at = put(p, at, 55);
+    if see(p, 21, 0) == 1 {
+        print(2);
+    }
+    see(p, 21, 0)
+}
+
+fn c3() -> i64 {
+    let p: i64 = __mind_alloc(20);
+    let mut at: i64 = 0;
+    at = put(p, at, 57);
+    at = put(p, at, 50);
+    at = put(p, at, 50);
+    at = put(p, at, 51);
+    at = put(p, at, 51);
+    at = put(p, at, 55);
+    at = put(p, at, 50);
+    at = put(p, at, 48);
+    at = put(p, at, 51);
+    at = put(p, at, 54);
+    at = put(p, at, 56);
+    at = put(p, at, 53);
+    at = put(p, at, 52);
+    at = put(p, at, 55);
+    at = put(p, at, 55);
+    at = put(p, at, 53);
+    at = put(p, at, 56);
+    at = put(p, at, 48);
+    at = put(p, at, 57);
+    if see(p, 19, 0) == 1 {
+        print(3);
+    }
+    see(p, 19, 0)
+}
+
+fn c4() -> i64 {
+    let p: i64 = __mind_alloc(21);
+    let mut at: i64 = 0;
+    at = put(p, at, 45);
+    at = put(p, at, 57);
+    at = put(p, at, 50);
+    at = put(p, at, 50);
+    at = put(p, at, 51);
+    at = put(p, at, 51);
+    at = put(p, at, 55);
+    at = put(p, at, 50);
+    at = put(p, at, 48);
+    at = put(p, at, 51);
+    at = put(p, at, 54);
+    at = put(p, at, 56);
+    at = put(p, at, 53);
+    at = put(p, at, 52);
+    at = put(p, at, 55);
+    at = put(p, at, 55);
+    at = put(p, at, 53);
+    at = put(p, at, 56);
+    at = put(p, at, 48);
+    at = put(p, at, 57);
+    if see(p, 20, 0) == 1 {
+        print(4);
+    }
+    see(p, 20, 0)
+}
+
+fn c5() -> i64 {
+    let p: i64 = __mind_alloc(22);
+    let mut at: i64 = 0;
+    at = put(p, at, 57);
+    at = put(p, at, 50);
+    at = put(p, at, 50);
+    at = put(p, at, 51);
+    at = put(p, at, 51);
+    at = put(p, at, 55);
+    at = put(p, at, 50);
+    at = put(p, at, 48);
+    at = put(p, at, 51);
+    at = put(p, at, 54);
+    at = put(p, at, 56);
+    at = put(p, at, 53);
+    at = put(p, at, 52);
+    at = put(p, at, 55);
+    at = put(p, at, 55);
+    at = put(p, at, 53);
+    at = put(p, at, 56);
+    at = put(p, at, 48);
+    at = put(p, at, 57);
+    at = put(p, at, 46);
+    at = put(p, at, 53);
+    if see(p, 21, 0) == 1 {
+        print(5);
+    }
+    see(p, 21, 0)
+}
+
+fn c6() -> i64 {
+    let p: i64 = __mind_alloc(23);
+    let mut at: i64 = 0;
+    at = put(p, at, 45);
+    at = put(p, at, 57);
+    at = put(p, at, 50);
+    at = put(p, at, 50);
+    at = put(p, at, 51);
+    at = put(p, at, 51);
+    at = put(p, at, 55);
+    at = put(p, at, 50);
+    at = put(p, at, 48);
+    at = put(p, at, 51);
+    at = put(p, at, 54);
+    at = put(p, at, 56);
+    at = put(p, at, 53);
+    at = put(p, at, 52);
+    at = put(p, at, 55);
+    at = put(p, at, 55);
+    at = put(p, at, 53);
+    at = put(p, at, 56);
+    at = put(p, at, 48);
+    at = put(p, at, 57);
+    at = put(p, at, 101);
+    at = put(p, at, 48);
+    if see(p, 22, 0) == 1 {
+        print(6);
+    }
+    see(p, 22, 0)
+}
+
+fn c7() -> i64 {
+    let p: i64 = __mind_alloc(23);
+    let mut at: i64 = 0;
+    at = put(p, at, 49);
+    at = put(p, at, 101);
+    at = put(p, at, 49);
+    at = put(p, at, 56);
+    at = put(p, at, 52);
+    at = put(p, at, 52);
+    at = put(p, at, 54);
+    at = put(p, at, 55);
+    at = put(p, at, 52);
+    at = put(p, at, 52);
+    at = put(p, at, 48);
+    at = put(p, at, 55);
+    at = put(p, at, 51);
+    at = put(p, at, 55);
+    at = put(p, at, 48);
+    at = put(p, at, 57);
+    at = put(p, at, 53);
+    at = put(p, at, 53);
+    at = put(p, at, 49);
+    at = put(p, at, 54);
+    at = put(p, at, 49);
+    at = put(p, at, 56);
+    if see(p, 22, 0) == 1 {
+        print(7);
+    }
+    see(p, 22, 0)
+}
+
+fn c8() -> i64 {
+    let p: i64 = __mind_alloc(24);
+    let mut at: i64 = 0;
+    at = put(p, at, 49);
+    at = put(p, at, 101);
+    at = put(p, at, 45);
+    at = put(p, at, 49);
+    at = put(p, at, 56);
+    at = put(p, at, 52);
+    at = put(p, at, 52);
+    at = put(p, at, 54);
+    at = put(p, at, 55);
+    at = put(p, at, 52);
+    at = put(p, at, 52);
+    at = put(p, at, 48);
+    at = put(p, at, 55);
+    at = put(p, at, 51);
+    at = put(p, at, 55);
+    at = put(p, at, 48);
+    at = put(p, at, 57);
+    at = put(p, at, 53);
+    at = put(p, at, 53);
+    at = put(p, at, 49);
+    at = put(p, at, 54);
+    at = put(p, at, 49);
+    at = put(p, at, 55);
+    if see(p, 23, 0) == 1 {
+        print(8);
+    }
+    see(p, 23, 0)
+}
+
+fn c9() -> i64 {
+    let p: i64 = __mind_alloc(24);
+    let mut at: i64 = 0;
+    at = put(p, at, 57);
+    at = put(p, at, 50);
+    at = put(p, at, 50);
+    at = put(p, at, 51);
+    at = put(p, at, 51);
+    at = put(p, at, 55);
+    at = put(p, at, 50);
+    at = put(p, at, 48);
+    at = put(p, at, 51);
+    at = put(p, at, 54);
+    at = put(p, at, 56);
+    at = put(p, at, 53);
+    at = put(p, at, 52);
+    at = put(p, at, 55);
+    at = put(p, at, 55);
+    at = put(p, at, 53);
+    at = put(p, at, 56);
+    at = put(p, at, 48);
+    at = put(p, at, 55);
+    at = put(p, at, 57);
+    at = put(p, at, 101);
+    at = put(p, at, 45);
+    at = put(p, at, 49);
+    if see(p, 23, 0) == 1 {
+        print(9);
+    }
+    see(p, 23, 0)
+}
+
+fn c10() -> i64 {
+    let p: i64 = __mind_alloc(24);
+    let mut at: i64 = 0;
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 101);
+    at = put(p, at, 45);
+    at = put(p, at, 53);
+    if see(p, 23, 0) == 1 {
+        print(10);
+    }
+    see(p, 23, 0)
+}
+
+fn c11() -> i64 {
+    let p: i64 = __mind_alloc(23);
+    let mut at: i64 = 0;
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 57);
+    at = put(p, at, 101);
+    at = put(p, at, 48);
+    if see(p, 22, 0) == 1 {
+        print(11);
+    }
+    see(p, 22, 0)
+}
+
+fn c12() -> i64 {
+    let p: i64 = __mind_alloc(23);
+    let mut at: i64 = 0;
+    at = put(p, at, 45);
+    at = put(p, at, 57);
+    at = put(p, at, 50);
+    at = put(p, at, 50);
+    at = put(p, at, 51);
+    at = put(p, at, 51);
+    at = put(p, at, 55);
+    at = put(p, at, 50);
+    at = put(p, at, 48);
+    at = put(p, at, 51);
+    at = put(p, at, 54);
+    at = put(p, at, 56);
+    at = put(p, at, 53);
+    at = put(p, at, 52);
+    at = put(p, at, 55);
+    at = put(p, at, 55);
+    at = put(p, at, 53);
+    at = put(p, at, 56);
+    at = put(p, at, 48);
+    at = put(p, at, 56);
+    at = put(p, at, 46);
+    at = put(p, at, 49);
+    if see(p, 22, 0) == 1 {
+        print(12);
+    }
+    see(p, 22, 0)
+}
+
+fn c13() -> i64 {
+    let p: i64 = __mind_alloc(20);
+    let mut at: i64 = 0;
+    at = put(p, at, 57);
+    at = put(p, at, 50);
+    at = put(p, at, 50);
+    at = put(p, at, 51);
+    at = put(p, at, 51);
+    at = put(p, at, 55);
+    at = put(p, at, 50);
+    at = put(p, at, 48);
+    at = put(p, at, 51);
+    at = put(p, at, 54);
+    at = put(p, at, 56);
+    at = put(p, at, 53);
+    at = put(p, at, 52);
+    at = put(p, at, 55);
+    at = put(p, at, 55);
+    at = put(p, at, 53);
+    at = put(p, at, 56);
+    at = put(p, at, 48);
+    at = put(p, at, 56);
+    if see(p, 19, 0) == 1 {
+        print(13);
+    }
+    see(p, 19, 0)
+}
+
+fn c14() -> i64 {
+    let p: i64 = __mind_alloc(5);
+    let mut at: i64 = 0;
+    at = put(p, at, 49);
+    at = put(p, at, 101);
+    at = put(p, at, 49);
+    at = put(p, at, 57);
+    if see(p, 4, 0) == 1 {
+        print(14);
+    }
+    see(p, 4, 0)
+}
+
+fn c15() -> i64 {
+    let p: i64 = __mind_alloc(6);
+    let mut at: i64 = 0;
+    at = put(p, at, 49);
+    at = put(p, at, 101);
+    at = put(p, at, 45);
+    at = put(p, at, 49);
+    at = put(p, at, 57);
+    if see(p, 5, 0) == 1 {
+        print(15);
+    }
+    see(p, 5, 0)
+}
+
+fn c16() -> i64 {
+    let p: i64 = __mind_alloc(22);
+    let mut at: i64 = 0;
+    at = put(p, at, 49);
+    at = put(p, at, 46);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    if see(p, 21, 0) == 1 {
+        print(16);
+    }
+    see(p, 21, 0)
+}
+
+fn c17() -> i64 {
+    let p: i64 = __mind_alloc(20);
+    let mut at: i64 = 0;
+    at = put(p, at, 57);
+    at = put(p, at, 50);
+    at = put(p, at, 50);
+    at = put(p, at, 51);
+    at = put(p, at, 51);
+    at = put(p, at, 55);
+    at = put(p, at, 50);
+    at = put(p, at, 48);
+    at = put(p, at, 51);
+    at = put(p, at, 54);
+    at = put(p, at, 56);
+    at = put(p, at, 53);
+    at = put(p, at, 52);
+    at = put(p, at, 55);
+    at = put(p, at, 55);
+    at = put(p, at, 53);
+    at = put(p, at, 56);
+    at = put(p, at, 48);
+    at = put(p, at, 55);
+    if see(p, 19, 1) == 1 {
+        print(17);
+    }
+    see(p, 19, 1)
+}
+
+fn c18() -> i64 {
+    let p: i64 = __mind_alloc(21);
+    let mut at: i64 = 0;
+    at = put(p, at, 45);
+    at = put(p, at, 57);
+    at = put(p, at, 50);
+    at = put(p, at, 50);
+    at = put(p, at, 51);
+    at = put(p, at, 51);
+    at = put(p, at, 55);
+    at = put(p, at, 50);
+    at = put(p, at, 48);
+    at = put(p, at, 51);
+    at = put(p, at, 54);
+    at = put(p, at, 56);
+    at = put(p, at, 53);
+    at = put(p, at, 52);
+    at = put(p, at, 55);
+    at = put(p, at, 55);
+    at = put(p, at, 53);
+    at = put(p, at, 56);
+    at = put(p, at, 48);
+    at = put(p, at, 56);
+    if see(p, 20, 1) == 1 {
+        print(18);
+    }
+    see(p, 20, 1)
+}
+
+fn c19() -> i64 {
+    let p: i64 = __mind_alloc(5);
+    let mut at: i64 = 0;
+    at = put(p, at, 49);
+    at = put(p, at, 101);
+    at = put(p, at, 49);
+    at = put(p, at, 56);
+    if see(p, 4, 1) == 1 {
+        print(19);
+    }
+    see(p, 4, 1)
+}
+
+fn c20() -> i64 {
+    let p: i64 = __mind_alloc(6);
+    let mut at: i64 = 0;
+    at = put(p, at, 49);
+    at = put(p, at, 101);
+    at = put(p, at, 45);
+    at = put(p, at, 49);
+    at = put(p, at, 56);
+    if see(p, 5, 1) == 1 {
+        print(20);
+    }
+    see(p, 5, 1)
+}
+
+fn c21() -> i64 {
+    let p: i64 = __mind_alloc(23);
+    let mut at: i64 = 0;
+    at = put(p, at, 48);
+    at = put(p, at, 101);
+    at = put(p, at, 49);
+    at = put(p, at, 56);
+    at = put(p, at, 52);
+    at = put(p, at, 52);
+    at = put(p, at, 54);
+    at = put(p, at, 55);
+    at = put(p, at, 52);
+    at = put(p, at, 52);
+    at = put(p, at, 48);
+    at = put(p, at, 55);
+    at = put(p, at, 51);
+    at = put(p, at, 55);
+    at = put(p, at, 48);
+    at = put(p, at, 57);
+    at = put(p, at, 53);
+    at = put(p, at, 53);
+    at = put(p, at, 49);
+    at = put(p, at, 54);
+    at = put(p, at, 49);
+    at = put(p, at, 56);
+    if see(p, 22, 1) == 1 {
+        print(21);
+    }
+    see(p, 22, 1)
+}
+
+fn c22() -> i64 {
+    let p: i64 = __mind_alloc(4);
+    let mut at: i64 = 0;
+    at = put(p, at, 34);
+    at = put(p, at, 31);
+    at = put(p, at, 34);
+    if see(p, 3, 0) == 1 {
+        print(22);
+    }
+    see(p, 3, 0)
+}
+
+fn c23() -> i64 {
+    let p: i64 = __mind_alloc(4);
+    let mut at: i64 = 0;
+    at = put(p, at, 34);
+    at = put(p, at, 32);
+    at = put(p, at, 34);
+    if see(p, 3, 1) == 1 {
+        print(23);
+    }
+    see(p, 3, 1)
+}
+
+fn c24() -> i64 {
+    let p: i64 = __mind_alloc(15);
+    let mut at: i64 = 0;
+    at = put(p, at, 34);
+    at = put(p, at, 92);
+    at = put(p, at, 117);
+    at = put(p, at, 100);
+    at = put(p, at, 56);
+    at = put(p, at, 51);
+    at = put(p, at, 100);
+    at = put(p, at, 92);
+    at = put(p, at, 110);
+    at = put(p, at, 100);
+    at = put(p, at, 101);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 34);
+    if see(p, 14, 0) == 1 {
+        print(24);
+    }
+    see(p, 14, 0)
+}
+
+fn c25() -> i64 {
+    let p: i64 = __mind_alloc(15);
+    let mut at: i64 = 0;
+    at = put(p, at, 34);
+    at = put(p, at, 92);
+    at = put(p, at, 117);
+    at = put(p, at, 100);
+    at = put(p, at, 56);
+    at = put(p, at, 51);
+    at = put(p, at, 100);
+    at = put(p, at, 92);
+    at = put(p, at, 120);
+    at = put(p, at, 100);
+    at = put(p, at, 101);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 34);
+    if see(p, 14, 0) == 1 {
+        print(25);
+    }
+    see(p, 14, 0)
+}
+
+fn c26() -> i64 {
+    let p: i64 = __mind_alloc(15);
+    let mut at: i64 = 0;
+    at = put(p, at, 34);
+    at = put(p, at, 92);
+    at = put(p, at, 117);
+    at = put(p, at, 100);
+    at = put(p, at, 56);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 92);
+    at = put(p, at, 117);
+    at = put(p, at, 101);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 34);
+    if see(p, 14, 0) == 1 {
+        print(26);
+    }
+    see(p, 14, 0)
+}
+
+fn c27() -> i64 {
+    let p: i64 = __mind_alloc(15);
+    let mut at: i64 = 0;
+    at = put(p, at, 34);
+    at = put(p, at, 92);
+    at = put(p, at, 117);
+    at = put(p, at, 100);
+    at = put(p, at, 56);
+    at = put(p, at, 51);
+    at = put(p, at, 100);
+    at = put(p, at, 92);
+    at = put(p, at, 117);
+    at = put(p, at, 100);
+    at = put(p, at, 101);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 34);
+    if see(p, 14, 1) == 1 {
+        print(27);
+    }
+    see(p, 14, 1)
+}
+
+fn c28() -> i64 {
+    let p: i64 = __mind_alloc(15);
+    let mut at: i64 = 0;
+    at = put(p, at, 34);
+    at = put(p, at, 92);
+    at = put(p, at, 117);
+    at = put(p, at, 100);
+    at = put(p, at, 56);
+    at = put(p, at, 51);
+    at = put(p, at, 100);
+    at = put(p, at, 92);
+    at = put(p, at, 117);
+    at = put(p, at, 100);
+    at = put(p, at, 101);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 34);
+    if see(p, 7, 0) == 1 {
+        print(28);
+    }
+    see(p, 7, 0)
+}
+
+fn c29() -> i64 {
+    let p: i64 = __mind_alloc(9);
+    let mut at: i64 = 0;
+    at = put(p, at, 34);
+    at = put(p, at, 92);
+    at = put(p, at, 117);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 52);
+    at = put(p, at, 49);
+    at = put(p, at, 34);
+    if see(p, 4, 0) == 1 {
+        print(29);
+    }
+    see(p, 4, 0)
+}
+
+fn c30() -> i64 {
+    let p: i64 = __mind_alloc(9);
+    let mut at: i64 = 0;
+    at = put(p, at, 34);
+    at = put(p, at, 92);
+    at = put(p, at, 117);
+    at = put(p, at, 48);
+    at = put(p, at, 48);
+    at = put(p, at, 52);
+    at = put(p, at, 49);
+    at = put(p, at, 34);
+    if see(p, 3, 0) == 1 {
+        print(30);
+    }
+    see(p, 3, 0)
+}
+
+fn c31() -> i64 {
+    let p: i64 = __mind_alloc(5);
+    let mut at: i64 = 0;
+    at = put(p, at, 110);
+    at = put(p, at, 117);
+    at = put(p, at, 108);
+    at = put(p, at, 108);
+    if see(p, 3, 0) == 1 {
+        print(31);
+    }
+    see(p, 3, 0)
+}
+
+fn c32() -> i64 {
+    let p: i64 = __mind_alloc(5);
+    let mut at: i64 = 0;
+    at = put(p, at, 116);
+    at = put(p, at, 114);
+    at = put(p, at, 117);
+    at = put(p, at, 101);
+    if see(p, 2, 0) == 1 {
+        print(32);
+    }
+    see(p, 2, 0)
+}
+
+fn c33() -> i64 {
+    let p: i64 = __mind_alloc(6);
+    let mut at: i64 = 0;
+    at = put(p, at, 102);
+    at = put(p, at, 97);
+    at = put(p, at, 108);
+    at = put(p, at, 115);
+    at = put(p, at, 101);
+    if see(p, 4, 0) == 1 {
+        print(33);
+    }
+    see(p, 4, 0)
+}
+
+fn c34() -> i64 {
+    let p: i64 = __mind_alloc(4);
+    let mut at: i64 = 0;
+    at = put(p, at, 34);
+    at = put(p, at, 97);
+    at = put(p, at, 34);
+    if see(p, 2, 0) == 1 {
+        print(34);
+    }
+    see(p, 2, 0)
+}
+
+fn main() -> i64 {
+    let mut bad: i64 = 0;
+    bad = bad + c0();
+    bad = bad + c1();
+    bad = bad + c2();
+    bad = bad + c3();
+    bad = bad + c4();
+    bad = bad + c5();
+    bad = bad + c6();
+    bad = bad + c7();
+    bad = bad + c8();
+    bad = bad + c9();
+    bad = bad + c10();
+    bad = bad + c11();
+    bad = bad + c12();
+    bad = bad + c13();
+    bad = bad + c14();
+    bad = bad + c15();
+    bad = bad + c16();
+    bad = bad + c17();
+    bad = bad + c18();
+    bad = bad + c19();
+    bad = bad + c20();
+    bad = bad + c21();
+    bad = bad + c22();
+    bad = bad + c23();
+    bad = bad + c24();
+    bad = bad + c25();
+    bad = bad + c26();
+    bad = bad + c27();
+    bad = bad + c28();
+    bad = bad + c29();
+    bad = bad + c30();
+    bad = bad + c31();
+    bad = bad + c32();
+    bad = bad + c33();
+    bad = bad + c34();
+    print(bad);
+    return 0;
+}

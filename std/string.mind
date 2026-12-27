@@ -1,7 +1,6 @@
 // std/string.mind — byte buffer (addr, len, cap) plus an RFC 3629 check.
 // string_push_byte keeps any byte. A bad index, a negative length, or a
-// length past the capacity ends at status 77. cap 0 is a borrowed view:
-// a push copies it and does not free the old buffer.
+// length past the capacity ends at status 77. A push copies a cap 0 view.
 
 struct String {
     addr: i64,
@@ -181,7 +180,8 @@ fn string_null_check(len: i64, cap: i64) -> i64 {
 
 // string_push_byte — append the low 8 bits and return s. A record the capacity
 // helper refuses, or a length or capacity at address 0, ends at status 77.
-// cap 0 is copied; owned spare capacity is reused. The old buffer is not freed.
+// cap 0 is copied; owned spare capacity is reused. Owned growth uses realloc:
+// an older alias of the buffer must not be read after it.
 pub fn string_push_byte(s: String, b: i64) -> String {
     let new_cap: i64 = string_push_capacity(s.len, s.cap);
     if new_cap == 0 {

@@ -1,0 +1,32 @@
+// The first dump keeps the fraction digits of the writer, and a dump of a dump
+// is equal to it.
+import std.string;
+import std.json;
+
+fn once(p: i64, n: i64) -> i64 {
+    let h: i64 = jv_parse(p, n);
+    jv_dump(h, 0)
+}
+
+fn show(src: String) -> i64 {
+    let a: i64 = once(string_addr(src), string_len(src));
+    let b: i64 = once(__mind_load_i64(a + 0), __mind_load_i64(a + 8));
+    let n: i64 = __mind_load_i64(b + 8);
+    print(n);
+    let mut i: i64 = 0;
+    while i < n {
+        print(__mind_load_i8(__mind_load_i64(b + 0) + i));
+        i = i + 1;
+    }
+    0
+}
+
+fn main() -> i64 {
+    let _ = show("1.00000");
+    let _ = show("-0.0000");
+    let _ = show("0.010");
+    let _ = show("15e-1");
+    // Control bytes come back as escapes.
+    let _ = show("\"\\u001F\\u000a\\u0001\"");
+    return 0;
+}

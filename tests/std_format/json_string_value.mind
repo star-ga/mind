@@ -1,0 +1,19 @@
+// Bytes that are no UTF-8 give no JSON value from code either.
+import std.string;
+import std.json;
+
+fn main() -> i64 {
+    let mut bad: String = "";
+    bad = string_push_byte(bad, 255);
+    let v: Value = json.string(bad);
+    print(v.h);
+    let o: Value = json.insert(json.object_new(), bad, json.null());
+    print(o.h);
+    let w: Value = json.string("ok");
+    if w.h == 0 {
+        print(0);
+    } else {
+        print(1);
+    }
+    return 0;
+}

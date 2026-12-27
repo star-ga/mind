@@ -164,31 +164,15 @@ fn rx_cls_range_addr(cls: i64) -> i64 {
 fn rx_cls_matches(cls: i64, c: i64) -> i64 {
     let count: i64 = rx_cls_count(cls);
     let raddr: i64 = rx_cls_range_addr(cls);
+    let negated: i64 = rx_cls_negated(cls);
     let mut i: i64 = 0;
-    let mut matched: i64 = 0;
     while i < count {
-        let lo: i64 = __mind_load_i64(raddr + i * 16);
-        let hi: i64 = __mind_load_i64(raddr + i * 16 + 8);
-        if c >= lo {
-            if c <= hi {
-                matched = 1;
-                i = count;
-            } else {
-                i = i + 1;
-            }
-        } else {
-            i = i + 1;
+        if c >= __mind_load_i64(raddr + i * 16) && c <= __mind_load_i64(raddr + i * 16 + 8) {
+            return 1 - negated;
         }
+        i = i + 1;
     }
-    if rx_cls_negated(cls) == 1 {
-        if matched == 1 {
-            0
-        } else {
-            1
-        }
-    } else {
-        matched
-    }
+    negated
 }
 
 // --- Range-pair builder (dynamic array of i64 pairs) ---
@@ -353,54 +337,140 @@ fn rx_frag_merge_patches(a: i64, b: i64) -> i64 {
     0
 }
 
-// One class escape. Returns the position after it, or -1 when the escape is cut off.
-fn rx_class_escape(pat: i64, len: i64, pos: i64, ranges: i64) -> i64 {
-    let npos: i64 = pos + 1;
-    if npos >= len {
+// Escapes: \d \w \s and their complements \D \W \S, \n, \t, and a backslash
+// before a byte that is no ASCII letter and no digit (that byte). Every other
+// escape is refused, and so are [:name:], [.x.] and [=x=] in a class.
+fn rx_is_set(e: i64) -> i64 {
+    if e == 100 || e == 119 || e == 115 {
+        return 1;
+    }
+    if e == 68 || e == 87 || e == 83 {
+        return 2;
+    }
+    0
+}
+
+fn rx_is_alnum(e: i64) -> i64 {
+    if (e >= 48 && e <= 57) || (e >= 65 && e <= 90) || (e >= 97 && e <= 122) {
+        return 1;
+    }
+    0
+}
+
+// The byte that the escape of `e` names, or -1.
+fn rx_esc_byte(e: i64) -> i64 {
+    if e == 110 {
+        return 10;
+    }
+    if e == 116 {
+        return 9;
+    }
+    // deferred: backreference \1..\9 — upgrade path: sub-match spans in rx_run
+    if rx_is_alnum(e) == 1 {
         return 0 - 1;
     }
-    let e: i64 = rx_load_byte(pat, npos);
-    let n2: i64 = npos + 1;
+    e
+}
+
+// The ranges of the set `\e`, for e of d, w, s.
+fn rx_set_ranges(e: i64, ranges: i64) -> i64 {
     if e == 100 {
-        let _ = rx_ranges_push(ranges, 48, 57);
-        return n2;
+        return rx_ranges_push(ranges, 48, 57);
     }
     if e == 119 {
         let _ = rx_ranges_push(ranges, 97, 122);
         let _ = rx_ranges_push(ranges, 65, 90);
         let _ = rx_ranges_push(ranges, 48, 57);
-        let _ = rx_ranges_push(ranges, 95, 95);
-        return n2;
+        return rx_ranges_push(ranges, 95, 95);
     }
-    if e == 115 {
-        let _ = rx_ranges_push(ranges, 32, 32);
-        let _ = rx_ranges_push(ranges, 9, 9);
-        let _ = rx_ranges_push(ranges, 10, 10);
-        let _ = rx_ranges_push(ranges, 13, 13);
-        return n2;
-    }
-    let _ = rx_ranges_push(ranges, e, e);
-    n2
+    let _ = rx_ranges_push(ranges, 32, 32);
+    let _ = rx_ranges_push(ranges, 9, 10);
+    rx_ranges_push(ranges, 13, 13)
 }
 
-// One literal or range. An inverted range (hi < lo, and hi is not `]`) returns -1.
-fn rx_class_range(pat: i64, len: i64, pos: i64, ranges: i64, b: i64) -> i64 {
-    if pos + 2 < len {
-        if rx_load_byte(pat, pos + 1) == 45 {
-            let hi: i64 = rx_load_byte(pat, pos + 2);
-            if hi == 93 {
-                let _ = rx_ranges_push(ranges, b, b);
-                return pos + 1;
-            }
-            if b <= hi {
-                let _ = rx_ranges_push(ranges, b, hi);
-                return pos + 3;
-            }
+// Every byte that the set `\D`, `\W` or `\S` holds, as ranges.
+fn rx_rest_ranges(e: i64, ranges: i64) -> i64 {
+    if e == 68 {
+        let _ = rx_ranges_push(ranges, 0, 47);
+        return rx_ranges_push(ranges, 58, 255);
+    }
+    if e == 87 {
+        let _ = rx_ranges_push(ranges, 0, 47);
+        let _ = rx_ranges_push(ranges, 58, 64);
+        let _ = rx_ranges_push(ranges, 91, 94);
+        let _ = rx_ranges_push(ranges, 96, 96);
+        return rx_ranges_push(ranges, 123, 255);
+    }
+    let _ = rx_ranges_push(ranges, 0, 8);
+    let _ = rx_ranges_push(ranges, 11, 12);
+    let _ = rx_ranges_push(ranges, 14, 31);
+    rx_ranges_push(ranges, 33, 255)
+}
+
+// The class member at `pos`: its byte, 256 + e for a set `\e`, or -1.
+fn rx_class_char(pat: i64, len: i64, pos: i64) -> i64 {
+    let b: i64 = rx_load_byte(pat, pos);
+    if b == 91 && pos + 1 < len {
+        let k: i64 = rx_load_byte(pat, pos + 1);
+        if k == 58 || k == 46 || k == 61 {
             return 0 - 1;
         }
     }
-    let _ = rx_ranges_push(ranges, b, b);
-    pos + 1
+    if b != 92 {
+        return b;
+    }
+    if pos + 1 >= len {
+        return 0 - 1;
+    }
+    let e: i64 = rx_load_byte(pat, pos + 1);
+    if rx_is_set(e) != 0 {
+        return 256 + e;
+    }
+    rx_esc_byte(e)
+}
+
+fn rx_class_width(pat: i64, pos: i64) -> i64 {
+    if rx_load_byte(pat, pos) == 92 {
+        return 2;
+    }
+    1
+}
+
+// One member or range. Returns the position after it, or -1.
+fn rx_class_member(pat: i64, len: i64, pos: i64, ranges: i64) -> i64 {
+    let lo: i64 = rx_class_char(pat, len, pos);
+    if lo < 0 {
+        return 0 - 1;
+    }
+    let next: i64 = pos + rx_class_width(pat, pos);
+    let mut dash: i64 = 0;
+    if next + 1 < len {
+        if rx_load_byte(pat, next) == 45 && rx_load_byte(pat, next + 1) != 93 {
+            dash = 1;
+        }
+    }
+    if lo >= 256 {
+        // A set is no end of a range.
+        if dash == 1 {
+            return 0 - 1;
+        }
+        if rx_is_set(lo - 256) == 1 {
+            let _ = rx_set_ranges(lo - 256, ranges);
+        } else {
+            let _ = rx_rest_ranges(lo - 256, ranges);
+        }
+        return next;
+    }
+    if dash == 0 {
+        let _ = rx_ranges_push(ranges, lo, lo);
+        return next;
+    }
+    let hi: i64 = rx_class_char(pat, len, next + 1);
+    if hi < lo || hi > 255 {
+        return 0 - 1;
+    }
+    let _ = rx_ranges_push(ranges, lo, hi);
+    next + 1 + rx_class_width(pat, next + 1)
 }
 
 fn rx_class_done(cls_tbl: i64, ranges: i64, negated: i64, pos: i64, ok: i64) -> i64 {
@@ -432,12 +502,7 @@ fn rx_parse_class(pat: i64, i: i64, len: i64, cls_tbl: i64) -> i64 {
         }
     }
     // A ] right after [ or [^ is a member. A later ] closes the class.
-    if pos < len {
-        if rx_load_byte(pat, pos) == 93 {
-            let _ = rx_ranges_push(ranges, 93, 93);
-            pos = pos + 1;
-        }
-    }
+    let first: i64 = pos;
     let mut done: i64 = 0;
     let mut ok: i64 = 1;
     while done == 0 {
@@ -445,16 +510,11 @@ fn rx_parse_class(pat: i64, i: i64, len: i64, cls_tbl: i64) -> i64 {
             ok = 0;
             done = 1;
         } else {
-            let b: i64 = rx_load_byte(pat, pos);
-            if b == 93 {
+            if rx_load_byte(pat, pos) == 93 && pos != first {
                 pos = pos + 1;
                 done = 1;
             } else {
-                let npos: i64 = if b == 92 {
-                    rx_class_escape(pat, len, pos, ranges)
-                } else {
-                    rx_class_range(pat, len, pos, ranges, b)
-                };
+                let npos: i64 = rx_class_member(pat, len, pos, ranges);
                 if npos < 0 {
                     ok = 0;
                     done = 1;
@@ -498,10 +558,10 @@ fn rx_mark(kind: i64, c: i64) -> i64 {
     f
 }
 
-fn rx_one_class(cls_tbl: i64, ranges: i64) -> i64 {
+fn rx_one_class(cls_tbl: i64, ranges: i64, negated: i64) -> i64 {
     let rlen: i64 = __mind_load_i64(ranges + 8);
     let raddr: i64 = __mind_load_i64(ranges + 0);
-    let cls: i64 = rx_cls_alloc(0, raddr, rlen);
+    let cls: i64 = rx_cls_alloc(negated, raddr, rlen);
     let idx: i64 = __mind_load_i64(cls_tbl + 8);
     let _ = rx_cls_tbl_push(cls_tbl, cls);
     let st: i64 = rx_st_alloc(rx_kind_class(), 0, 0, 0, idx);
@@ -524,54 +584,34 @@ fn rx_compile_class(pat: i64, pat_len: i64, cs: i64, pos: i64) -> i64 {
     f
 }
 
-fn rx_is_shorthand(e: i64) -> i64 {
-    if e == 100 {
-        return 1;
-    }
-    if e == 119 {
-        return 1;
-    }
-    if e == 115 {
-        return 1;
-    }
-    0
-}
-
 fn rx_compile_escape(pat: i64, pat_len: i64, cs: i64, pos: i64) -> i64 {
     if pos + 1 >= pat_len {
         return 0;
     }
     let e: i64 = rx_load_byte(pat, pos + 1);
     let _ = rx_cs_set_pos(cs, pos + 2);
-    if rx_is_shorthand(e) == 1 {
+    let set: i64 = rx_is_set(e);
+    if set != 0 {
         let ranges: i64 = rx_list_new();
-        let _ = rx_class_escape(pat, pat_len, pos, ranges);
-        return rx_one_class(rx_cs_cls_tbl(cs), ranges);
+        // 68, 87, 83 are the upper case letters: the same ranges, negated.
+        let lower: i64 = if set == 1 {
+            e
+        } else {
+            e + 32
+        };
+        let _ = rx_set_ranges(lower, ranges);
+        return rx_one_class(rx_cs_cls_tbl(cs), ranges, set - 1);
     }
-    // deferred: backreference \1..\9 — upgrade path: sub-match spans in rx_run
-    if e >= 49 {
-        if e <= 57 {
-            let _ = rx_cs_set_pos(cs, 0 - 1);
-            return 0;
-        }
+    let v: i64 = rx_esc_byte(e);
+    if v < 0 {
+        let _ = rx_cs_set_pos(cs, 0 - 1);
+        return 0;
     }
-    rx_mark(rx_kind_char(), e)
+    rx_mark(rx_kind_char(), v)
 }
 
 fn rx_is_bare(b: i64) -> i64 {
-    if b == 42 {
-        return 1;
-    }
-    if b == 43 {
-        return 1;
-    }
-    if b == 63 {
-        return 1;
-    }
-    if b == 124 {
-        return 1;
-    }
-    if b == 41 {
+    if b == 42 || b == 43 || b == 63 || b == 124 || b == 41 {
         return 1;
     }
     0
@@ -913,18 +953,9 @@ fn rx_close_anchors(cur: i64, pos: i64, inp_len: i64) -> i64 {
     while ai < alen {
         let st: i64 = rx_sq_get(cur, ai);
         let k: i64 = rx_st_kind(st);
-        if k == rx_kind_anchor_start() {
-            if pos == 0 {
-                let _ = rx_sq_add_eps(cur, rx_st_out1(st));
-                alen = rx_sq_len(cur);
-            }
-        } else {
-            if k == rx_kind_anchor_end() {
-                if pos == inp_len {
-                    let _ = rx_sq_add_eps(cur, rx_st_out1(st));
-                    alen = rx_sq_len(cur);
-                }
-            }
+        if (k == rx_kind_anchor_start() && pos == 0) || (k == rx_kind_anchor_end() && pos == inp_len) {
+            let _ = rx_sq_add_eps(cur, rx_st_out1(st));
+            alen = rx_sq_len(cur);
         }
         ai = ai + 1;
     }
@@ -934,17 +965,13 @@ fn rx_close_anchors(cur: i64, pos: i64, inp_len: i64) -> i64 {
 fn rx_is_match_state(q: i64) -> i64 {
     let len: i64 = rx_sq_len(q);
     let mut i: i64 = 0;
-    let mut found: i64 = 0;
     while i < len {
-        let st: i64 = rx_sq_get(q, i);
-        if rx_st_kind(st) == rx_kind_match() {
-            found = 1;
-            i = len;
-        } else {
-            i = i + 1;
+        if rx_st_kind(rx_sq_get(q, i)) == rx_kind_match() {
+            return 1;
         }
+        i = i + 1;
     }
-    found
+    0
 }
 
 // Run NFA on inp[start..] and return end position if a match is found, else -1.

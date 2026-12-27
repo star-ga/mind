@@ -135,8 +135,8 @@ fn batch2(st: i64) -> i64 {
     let _ = probe(st, "a{2}", "aa", 0);
     let _ = probe(st, "a{1,2}", "a{1,2}", 1);
     let _ = probe(st, "a{1,2}", "aa", 0);
-    let _ = probe(st, "\\n", "n", 1);
-    let _ = probe(st, "\\n", "\n", 0);
+    let _ = probe(st, "\\n", "n", 0);
+    let _ = probe(st, "\\n", "\n", 1);
     let _ = probe(st, "\\.", ".", 1);
     let _ = probe(st, "\\.", "a", 0);
     let _ = probe(st, "\\*", "*", 1);
@@ -152,8 +152,8 @@ fn batch2(st: i64) -> i64 {
 
 fn batch3(st: i64) -> i64 {
     let _ = probe(st, "[a-z", "a", 2);
-    let _ = probe(st, "[[:digit:]]", "5", 0);
-    let _ = probe(st, "[[:digit:]]", ":]", 1);
+    let _ = probe(st, "[[:digit:]]", "5", 2);
+    let _ = probe(st, "[[:digit:]]", ":]", 2);
     let _ = probe(st, "\\w", "9", 1);
     let _ = probe(st, "\\d", "0", 1);
     let _ = probe(st, "\\s", "x", 0);

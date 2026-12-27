@@ -1,0 +1,27 @@
+// A sequence that the length cuts is refused although the bytes behind it would
+// complete it, and each later byte is a continuation byte.
+import std.string;
+
+fn check(b0: i64, b1: i64, b2: i64, b3: i64, n: i64) -> i64 {
+    let p: i64 = __mind_alloc(4);
+    __mind_store_i8(p, b0);
+    __mind_store_i8(p + 1, b1);
+    __mind_store_i8(p + 2, b2);
+    __mind_store_i8(p + 3, b3);
+    let s: String = String { addr: p, len: n, cap: 0 };
+    print(string_validate_utf8(s));
+    return 0;
+}
+
+fn main() -> i64 {
+    let _ = check(226, 130, 172, 0, 3);
+    let _ = check(226, 130, 172, 0, 2);
+    let _ = check(194, 128, 0, 0, 1);
+    let _ = check(240, 159, 152, 128, 3);
+    let _ = check(97, 226, 130, 172, 3);
+    let _ = check(226, 130, 192, 0, 3);
+    let _ = check(226, 130, 255, 0, 3);
+    let _ = check(240, 159, 152, 192, 4);
+    let _ = check(240, 159, 192, 128, 4);
+    return 0;
+}

@@ -4,7 +4,9 @@
 
 //! `std` text formats at RUN time: each program in `tests/std_format/` prints
 //! what its `.out` file holds, on the MLIR back end, and on the native back end
-//! when the native back end takes the program.
+//! when the native back end takes the program. A program with `import
+//! std.string` runs the C runtime's twin of that module, so two programs also
+//! run against the MIND bodies under other names.
 
 #![cfg(all(
     unix,
@@ -59,4 +61,20 @@ fn each_format_program_prints_its_answer() {
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+#[test]
+fn the_mind_bodies_of_std_string_answer_as_the_runtime_does() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let body = std::fs::read_to_string(root.join("std/string.mind")).expect("std.string");
+    for name in ["utf8_pairs", "utf8_ends", "string_min"] {
+        let source = root.join("tests/std_format").join(name);
+        let program = std::fs::read_to_string(source.with_extension("mind")).expect("program");
+        let joined = format!("{body}\n{}", program.replace("import std.string;", ""));
+        let dir = tempfile::tempdir().expect("tempdir");
+        let renamed = dir.path().join("body.mind");
+        std::fs::write(&renamed, joined.replace("string_", "body_string_")).expect("write");
+        std::fs::copy(source.with_extension("out"), renamed.with_extension("out")).expect("out");
+        assert_eq!(judge(&renamed, "mlir"), None, "{name}");
+    }
 }
