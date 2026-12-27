@@ -5,17 +5,20 @@ build a prompt from (current program, one mutation instruction) and ask an
 off-the-shelf LLM to rewrite the program. The instruction is chosen by a COUNTER
 (iteration % N), never at random, so a run replays byte-for-byte.
 
-LLM call: `env -u ANTHROPIC_API_KEY claude -p "<prompt>"` (the local Claude CLI).
-gemini --yolo is flaky in non-trusted dirs, so we use claude. If the LLM step
-fails, times out, or returns something that does not look like a MIND program, we
-FALL BACK to a deterministic template mutator so the LOOP is always demonstrable
-(the fallback is recorded in the step log).
+LLM call: the local `claude` CLI in print mode, with the prompt on stdin. The
+prompt carries program text from a source file, so the call has no tools, one
+turn, no settings and an empty working folder, and ANTHROPIC_API_KEY is unset.
+If the LLM step fails, times out, or returns something that does not look like a
+MIND program, we FALL BACK to a deterministic template mutator so the LOOP is
+always demonstrable (the fallback is recorded in the step log).
 """
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -87,17 +90,36 @@ def load_instructions(path: Path) -> list[str]:
     return out
 
 
+# The program text in the prompt is data, so the call can do nothing but answer.
+LLM_ARGV = (
+    "claude", "-p",
+    "--tools", "",
+    "--strict-mcp-config",
+    "--setting-sources", "",
+    "--settings", "{}",
+    "--safe-mode",
+    "--disable-slash-commands",
+    "--no-session-persistence",
+    "--max-turns", "1",
+)
+
+
 def llm_mutate(code: str, instruction: str, timeout_s: int = 120) -> str | None:
     """Call the local claude CLI. Returns cleaned text or None on any failure."""
     prompt = PROMPT_TEMPLATE.format(instruction=instruction, code=code)
+    env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
     try:
-        proc = subprocess.run(
-            ["env", "-u", "ANTHROPIC_API_KEY", "claude", "-p", prompt],
-            capture_output=True,
-            text=True,
-            timeout=timeout_s,
-        )
-    except (subprocess.TimeoutExpired, FileNotFoundError):
+        with tempfile.TemporaryDirectory(prefix="mindfuzz_llm_") as empty:
+            proc = subprocess.run(
+                list(LLM_ARGV),
+                input=prompt,
+                cwd=empty,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+            )
+    except (subprocess.TimeoutExpired, OSError):
         return None
     if proc.returncode != 0:
         return None

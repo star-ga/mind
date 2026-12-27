@@ -83,7 +83,9 @@ python3 fuzz_loop.py --seed seeds/scalar_arith.mind --iters 8 --no-llm
 python3 fuzz_loop.py --inject-fault
 ```
 
-The LLM step calls `env -u ANTHROPIC_API_KEY claude -p "<prompt>"`. If the LLM
+The LLM step calls the `claude` CLI in print mode with the prompt on stdin, with
+`ANTHROPIC_API_KEY` unset. The prompt carries program text, so the call has no
+tools, one turn, no settings and an empty working folder. If the LLM
 call fails, times out, or returns something that does not look like a MIND
 program, the loop falls back to the deterministic template mutator (recorded as
 `[template-fallback]` in the step log) so the loop is always demonstrable.
