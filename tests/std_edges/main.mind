@@ -6,6 +6,7 @@
 
 import std.arena;
 import std.ring;
+import std.hpack;
 
 // arena_remaining is what one arena_alloc can still take: allocations are
 // rounded up to 8 bytes, so it is a multiple of 8 and at most the free bytes.
@@ -41,7 +42,7 @@ fn check_ring() -> i64 {
     }
     let src: i64 = __mind_alloc(5);
     for i in 0..5 {
-        __mind_store_i8(src + i, i + 1);
+        __mind_store_i8(src + i, i + 1)
     }
     if ring_write(r, src, 5) != 3 || ring_len(r) != 3 {
         return 12;
@@ -54,6 +55,56 @@ fn check_ring() -> i64 {
     }
     if ring_pop(r) != 2 || ring_pop(r) != 3 || ring_pop(r) != 4 || ring_pop(r) != 0 - 1 {
         return 15;
+    }
+    0
+}
+
+// The result of hpack_decode for the block of the first `n` of four bytes, with
+// a new dynamic table of 256 bytes.
+fn decoded(n: i64, b0: i64, b1: i64, b2: i64, b3: i64) -> i64 {
+    let blk: i64 = __mind_alloc(4);
+    __mind_store_i8(blk, b0);
+    __mind_store_i8(blk + 1, b1);
+    __mind_store_i8(blk + 2, b2);
+    __mind_store_i8(blk + 3, b3);
+    let state: i64 = __mind_alloc(296);
+    hpack_dyn_init(state, 256);
+    let out: i64 = __mind_alloc(512);
+    hpack_decode(blk, n, state, out, 512)
+}
+
+// A dynamic table size update (0x20: size 0) stands only before the first field
+// of a block (RFC 7541, 4.2), and a block length below 0 is a decode error.
+// 0x82 is the indexed field `:method: GET`, 0x10 0x00 0x00 an empty literal.
+fn check_hpack() -> i64 {
+    if decoded(2, 130, 32, 0, 0) != 0 - 1 || decoded(3, 130, 130, 32, 0) != 0 - 1 {
+        return 21;
+    }
+    if decoded(2, 32, 130, 0, 0) != 1 || decoded(3, 32, 32, 130, 0) != 1 {
+        return 22;
+    }
+    if decoded(4, 16, 0, 0, 32) != 0 - 1 || decoded(4, 32, 16, 0, 0) != 1 {
+        return 23;
+    }
+    if decoded(0 - 1, 130, 0, 0, 0) != 0 - 1 || decoded(0 - 9223372036854775807, 130, 0, 0, 0) != 0 - 1 {
+        return 24;
+    }
+    if decoded(0, 130, 0, 0, 0) != 0 || decoded(1, 32, 0, 0, 0) != 0 {
+        return 25;
+    }
+    // The next block of the same table can start with an update again.
+    let blk: i64 = __mind_alloc(2);
+    __mind_store_i8(blk, 130);
+    let state: i64 = __mind_alloc(296);
+    hpack_dyn_init(state, 256);
+    let out: i64 = __mind_alloc(512);
+    if hpack_decode(blk, 1, state, out, 512) != 1 {
+        return 26;
+    }
+    __mind_store_i8(blk, 32);
+    __mind_store_i8(blk + 1, 130);
+    if hpack_decode(blk, 2, state, out, 512) != 1 {
+        return 27;
     }
     0
 }
@@ -78,9 +129,12 @@ fn main() -> i64 {
     if rc == 0 {
         rc = check_ring();
     }
+    if rc == 0 {
+        rc = check_hpack();
+    }
     // CI requires this count, so a run that skipped a group cannot pass.
     if rc == 0 {
-        print("std_edges_groups_passed ", 2);
+        print("std_edges_groups_passed ", 3);
     }
     rc
 }

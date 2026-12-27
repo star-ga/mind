@@ -930,12 +930,12 @@ fn hpack_do_literal(ctx: i64, prefix_bits: i64, add: i64) -> i64 {
     1
 }
 
-// hpack_do_szupd — §6.3 dynamic table size update (001xxxxx): a 5-bit-prefix
-// new maximum size; emits no header field.
+// hpack_do_szupd — §6.3 size update (001xxxxx), a 5-bit-prefix new maximum size:
+// no field, and only before the first field of a block (§4.2; ctx+40 bytes out).
 fn hpack_do_szupd(ctx: i64) -> i64 {
     let out2: i64 = __mind_alloc(16);
     let rc: i64 = hpack_int_decode(__mind_load_i64(ctx), __mind_load_i64(ctx + 8), __mind_load_i64(ctx + 16), 5, out2);
-    if rc != 0 {
+    if rc != 0 || __mind_load_i64(ctx + 40) != 0 {
         __mind_free(out2);
         return 2;
     }
@@ -999,7 +999,7 @@ pub fn hpack_decode(block_addr: i64, block_len: i64, dyn_table_state_addr: i64, 
     }
     __mind_free(ctx);
     __mind_free(blob);
-    if err == 1 {
+    if err == 1 || block_len < 0 {
         return 0 - 1;
     }
     pairs
