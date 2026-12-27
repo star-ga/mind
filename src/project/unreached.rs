@@ -14,6 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use anyhow::{Result, anyhow};
+
 use super::path_deps::{DepRoot, module_key};
 use super::single_file_scope::link_import_map;
 use super::source_snapshot::SourceSnapshot;
@@ -63,6 +65,27 @@ fn words(text: &str) -> BTreeSet<&str> {
         .collect()
 }
 
+/// Does `text` write `name` with no owner? `helper.name` and an import that lists `name` say which
+/// one they mean.
+fn writes_alone(text: &str, name: &str) -> bool {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut alone = false;
+    for line in text.lines() {
+        let at_import = line.trim_start().starts_with("import ");
+        for (at, _) in line.match_indices(name) {
+            let (before, after) = (&line[..at], &line[at + name.len()..]);
+            if before.ends_with(is_word) || after.starts_with(is_word) {
+                continue;
+            }
+            if at_import {
+                return false;
+            }
+            alone |= !before.trim_end().ends_with('.');
+        }
+    }
+    alone
+}
+
 /// The names that `module` binds as its own locals, never calls and reads nowhere else: where it
 /// writes such a name, it means its local and not the item of a sibling.
 fn own_locals(module: &Module) -> BTreeSet<&str> {
@@ -107,26 +130,51 @@ fn reached(entry: &str, parsed: &[(String, Module)]) -> BTreeSet<String> {
     found
 }
 
+/// One file that is not part of the program.
+struct LeftOut {
+    path: PathBuf,
+    module: String,
+    /// The name of it that another file declares too.
+    shared: String,
+    /// A name that another file of its package takes from it, and that only another package
+    /// declares too: without the file, that name would mean the one of the other package.
+    taken: Option<String>,
+}
+
 /// The sources of the program without each file that no import reaches and that declares a name
 /// of another file; `None` when there is no such file. The C code of the build calls `c_calls`.
+/// A file that its own package uses under a name of another package is an error.
 pub(super) fn leave_out(
     snapshot: &SourceSnapshot,
     entry: &Path,
     root: &Path,
     dep_roots: &[DepRoot],
     c_calls: &BTreeSet<String>,
-) -> Option<SourceSnapshot> {
+) -> Result<Option<SourceSnapshot>> {
     let files: Vec<(&Path, &str)> = snapshot.iter().collect();
-    let out = left_out(&files, entry, root, dep_roots, c_calls)?;
+    let Some(out) = left_out(&files, entry, root, dep_roots, c_calls) else {
+        return Ok(None);
+    };
+    for LeftOut { module, taken, .. } in &out {
+        if let Some(name) = taken {
+            return Err(anyhow!(
+                "`{module}` and a path dependency both declare `{name}`, another file of the package \
+                 writes `{name}`, and nothing imports `{module}`: import the module that it means, or \
+                 rename one of the two"
+            ));
+        }
+    }
     say(&out, "it is not part of this build");
-    let paths = out.into_iter().map(|(path, _, _)| path).collect();
-    Some(snapshot.without(&paths))
+    let paths = out.into_iter().map(|file| file.path).collect();
+    Ok(Some(snapshot.without(&paths)))
 }
 
 /// Name each file that is `out`, and what that means for the command.
-fn say(out: &[(PathBuf, String, String)], so: &str) {
-    for (_, module, name) in out {
-        eprintln!("note: `{module}` is not imported and declares `{name}` of another module: {so}");
+fn say(out: &[LeftOut], so: &str) {
+    for LeftOut { module, shared, .. } in out {
+        eprintln!(
+            "note: `{module}` is not imported and declares `{shared}` of another module: {so}"
+        );
     }
 }
 
@@ -160,19 +208,19 @@ pub fn default_source_set(
     }
     if let Some(out) = left_out(&files, &entry, root, &[], &BTreeSet::new()) {
         say(&out, "a build leaves it out, and so does this check");
-        set.retain(|path| !out.iter().any(|(left, _, _)| left == path));
+        set.retain(|path| !out.iter().any(|left| left.path == *path));
     }
     Some(set)
 }
 
-/// The path, the module and the shared name of each file that is not part of the program.
+/// Each file that is not part of the program.
 fn left_out(
     files: &[(&Path, &str)],
     entry: &Path,
     root: &Path,
     dep_roots: &[DepRoot],
     c_calls: &BTreeSet<String>,
-) -> Option<Vec<(PathBuf, String, String)>> {
+) -> Option<Vec<LeftOut>> {
     if files.len() < 2 {
         return None;
     }
@@ -204,14 +252,26 @@ fn left_out(
         });
         found.next()
     };
+    let writes = |other: usize, name: &String| {
+        words[other].contains(name.as_str()) && !locals[other].contains(name.as_str())
+    };
+    // The dependency of a file, `None` for a file of the root package.
+    let package = |at: usize| {
+        let of = |dep: &DepRoot| files[at].0.starts_with(&dep.root);
+        dep_roots.iter().position(of)
+    };
+    let taken = |at: usize| {
+        let here = || others(at).filter(|other| package(*other) == package(at));
+        let one_here = |name: &&String| !here().any(|other| declared[other].all.contains(*name));
+        let mut names = declared[at].all.iter().filter(one_here);
+        names.find(|name| {
+            here().any(|other| writes(other, name) && writes_alone(files[other].1, name))
+        })
+    };
     // A name that no other file declares and that another file writes: that file uses this one.
     let used = |at: usize| {
         let own = |name: &&String| !others(at).any(|other| declared[other].all.contains(*name));
-        let written = |name: &String| {
-            others(at).any(|other| {
-                words[other].contains(name.as_str()) && !locals[other].contains(name.as_str())
-            })
-        };
+        let written = |name: &String| others(at).any(|other| writes(other, name));
         let from_c = |name: &String| c_calls.contains(name);
         declared[at].all.iter().any(from_c) || declared[at].all.iter().filter(own).any(written)
     };
@@ -220,7 +280,12 @@ fn left_out(
         // A `std` module of the project is imported as `std.<m>`, which `reached` does not map.
         if !module.starts_with("crate.std.") && !reached.contains(module) && !used(at) {
             if let Some(name) = shared(at) {
-                out.push((files[at].0.to_path_buf(), module.clone(), name.clone()));
+                out.push(LeftOut {
+                    path: files[at].0.to_path_buf(),
+                    module: module.clone(),
+                    shared: name.clone(),
+                    taken: taken(at).cloned(),
+                });
             }
         }
     }
