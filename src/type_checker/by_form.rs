@@ -12,6 +12,7 @@ use crate::ast::Module;
 use crate::diagnostics::Diagnostic;
 use crate::parser::forms::Forms;
 
+#[cfg(feature = "std-surface")]
 mod entry_point;
 
 type Found = Vec<Diagnostic>;
@@ -27,6 +28,7 @@ pub(super) fn declared(
     if forms.declares {
         duplicate_structs::check(&module.items, src, file, out);
     }
+    #[cfg(feature = "std-surface")]
     if forms.functions {
         entry_point::check(&module.items, src, file, out);
     }

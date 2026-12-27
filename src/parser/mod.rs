@@ -3933,7 +3933,12 @@ impl<'a> P<'a> {
             .dotted_ident()
             .ok_or_else(|| self.err("expected pattern".into()))?;
         match name.as_str() {
+            #[cfg(feature = "std-surface")]
             "true" | "false" => return Ok(self.truth_pattern(&name)),
+            #[cfg(not(feature = "std-surface"))]
+            "true" | "false" => {
+                return Ok(Pattern::Literal(Literal::Int((name == "true").into())));
+            }
             _ => {}
         }
         // A module-qualified enum variant is resolved against the importing

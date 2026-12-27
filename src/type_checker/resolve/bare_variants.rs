@@ -139,6 +139,9 @@ pub(in crate::type_checker) fn pattern_code(name: &str) -> &'static str {
 fn no_variant(owner: &str, variant: &str) -> Option<String> {
     let names = super::file_names::current()?;
     let of_file = names.variant(owner, variant).map(|(_, has)| has);
+    #[cfg(not(feature = "std-surface"))]
+    let of_project = || None;
+    #[cfg(feature = "std-surface")]
     let of_project = || {
         let head = format!("{owner}::");
         let is_own = |key: &&String| key.strip_prefix(&head).is_some_and(|v| !v.contains(':'));
