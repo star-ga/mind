@@ -43,9 +43,6 @@ fn changes(facts: &Facts<'_>, ty: &TypeAnn) -> bool {
 
 /// The same for the result of `callee`, which is no function of this file.
 fn far_changes(facts: &Facts<'_>, callee: &str) -> bool {
-    if matches!(callee, "print" | "println" | "eprint" | "eprintln") {
-        return false;
-    }
     #[cfg(feature = "cross-module-imports")]
     if let Some(found) = crate::type_checker::cm_lookup_fn(callee) {
         return found.ret_type.is_some_and(|ty| changes(facts, &ty));
@@ -73,7 +70,7 @@ impl<'f> Values<'f, '_> {
         stmts.last().is_some_and(|last| match last {
             Node::Let { .. } | Node::LetTuple { .. } | Node::Assign { .. } => false,
             Node::While { .. } | Node::For { .. } | Node::ForEach { .. } => false,
-            Node::Return { .. } | Node::Assert { .. } => false,
+            Node::Return { .. } | Node::Assert { .. } | Node::Print { .. } => false,
             last => self.changes(last, depth),
         })
     }
@@ -126,6 +123,9 @@ impl<'f> Values<'f, '_> {
                 let mut of = fields.filter(|((_, name), _)| name == field).peekable();
                 of.peek().is_none() || of.any(|(_, ty)| changes(self.facts, ty))
             }
+            Node::IndexAccess { receiver, .. } | Node::IndexAssign { receiver, .. } => {
+                self.changes(receiver, d)
+            }
             // The collection that it changed: `m.insert(k, v)` at the end.
             Node::MethodCall {
                 receiver, method, ..
@@ -170,7 +170,8 @@ fn is_misread(facts: &Facts<'_>, def: &FnDefData, known: &BTreeSet<String>) -> b
         bound,
         known,
     };
-    values.end(&def.body, 0) || returned.iter().any(|value| values.changes(value, 0))
+    Walk::ends_in_value(facts, def) && values.end(&def.body, 0)
+        || returned.iter().any(|value| values.changes(value, 0))
 }
 
 /// The functions of the file whose value is misread, under the names of their calls.

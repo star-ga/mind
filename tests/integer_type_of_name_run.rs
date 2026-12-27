@@ -114,13 +114,13 @@ fn a_negative_literal_divides_in_the_unsigned_type() {
         &[
             (
                 "u8",
-                "fn f(a: u8) -> i64 { return (a / -1) as i64; }\n\
+                "fn f(a: u8) -> i64 { return (a / (-1 as u8)) as i64; }\n\
                  fn score() -> i64 { f(5) }",
                 0,
             ),
             (
                 "u32_rem",
-                "fn score() -> i64 { let a: u32 = 5; (a % -1) as i64 }",
+                "fn score() -> i64 { let a: u32 = 5; (a % (-1 as u32)) as i64 }",
                 5,
             ),
             (

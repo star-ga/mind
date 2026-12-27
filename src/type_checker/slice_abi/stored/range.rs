@@ -94,10 +94,11 @@ impl Stores<'_> {
         Some((run.1, run.2))
     }
 
-    /// The operands of `/` or `%`: a number below zero beside a `u64` is read as the large number
+    /// The operands of `/`, `%` or an order: a number below zero beside a `u64` is read as the large number
     /// with the same bits.
     pub(super) fn below_zero(&mut self, op: BinOp, sides: [(&Node, &Ty); 2]) {
-        if !matches!(op, BinOp::Div | BinOp::Mod) {
+        let adds = matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul);
+        if adds || matches!(op, BinOp::Eq | BinOp::Ne) {
             return;
         }
         for at in 0..2 {

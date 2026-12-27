@@ -123,7 +123,7 @@ fn f64_loop_runs() {
 /// (before: it stayed an `f64` constant, so `return a` in a `-> f32` fn was an
 /// `mlir-opt` type error). `t_f32_widen` reads the rounded `f32` value back
 /// through `f64`, so a value that only changed its label cannot pass. The
-/// narrow integer lets wrap at the declared width (docs/errors.md).
+/// narrow integer lets hold the low bits that their casts give (docs/errors.md).
 #[test]
 fn typed_let_takes_the_declared_width() {
     const LETS: &str = "pub fn t_f32_let() -> f32 {\n    let a: f32 = 1.5\n    return a + a\n}\n\
@@ -131,9 +131,9 @@ fn typed_let_takes_the_declared_width() {
         pub fn t_f32_expr() -> f32 {\n    let a: f32 = 0.1 * 3.0\n    return a\n}\n\
         pub fn t_f32_widen() -> f64 {\n    let a: f32 = 0.1\n    return a as f64\n}\n\
         pub fn t_f64_let() -> f64 {\n    let b: f64 = 0.1\n    return b\n}\n\
-        pub fn t_i8_wrap() -> i64 {\n    let a: i8 = 300\n    return a\n}\n\
-        pub fn t_u16_wrap() -> i64 {\n    let b: u16 = 70000\n    return b\n}\n\
-        pub fn t_i8_neg_wrap() -> i64 {\n    let c: i8 = -129\n    return c\n}\n";
+        pub fn t_i8_wrap() -> i64 {\n    let a: i8 = 300 as i8\n    return a\n}\n\
+        pub fn t_u16_wrap() -> i64 {\n    let b: u16 = 70000 as u16\n    return b\n}\n\
+        pub fn t_i8_neg_wrap() -> i64 {\n    let c: i8 = -129 as i8\n    return c\n}\n";
     let dir = common::scratch_dir("typed-let-width");
     let (src, so) = (dir.join("t.mind"), dir.join("t.so"));
     std::fs::write(&src, LETS).expect("write src");

@@ -301,14 +301,11 @@ impl Decls {
         }
     }
 
-    /// The fact of the result of `callee(args)`. A callee whose body is not
-    /// analysed here may give back, as an integer, a string an earlier call
-    /// handed it (see `Decls::escape_flows`).
+    /// The fact of the result of `callee(args)`. A callee whose body is not analysed here may give
+    /// back, as an integer, a string an earlier call handed it (see `Decls::escape_flows`).
     pub(super) fn call_fact(&self, callee: &str, args: &Args, env: &Env) -> Fact {
-        if let Some(answer) = self.answer(callee, env) {
-            return answer;
-        }
-        let fact = self.declared_call_fact(callee, args, env);
+        let answer = self.answer(callee, env);
+        let fact = answer.unwrap_or_else(|| self.declared_call_fact(callee, args, env));
         if fact == Fact::NUMBER && !is_unit(&fact) && self.returns_escaped(callee, env) {
             Fact::MaybeStr
         } else {

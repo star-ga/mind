@@ -8,8 +8,9 @@
 //! it. In a place, a hexadecimal, octal or binary literal writes bits: `0xFF` stands in an `i8`,
 //! and `0x1FF` does not. Beside a value it is the number that it writes.
 //!
-//! An operand beside 32 or 64 bits has a wider type of its own (`p + 3000000000` is an `i64`),
-//! so it loses nothing: only a comparison with it is refused, which could have one answer only.
+//! An operand beside 32 bits has a wider type of its own (`p + 3000000000` is an `i64`), so it
+//! loses nothing: only a comparison with it is refused, which could have one answer only. Beside
+//! 64 bits `wide_operands` decides, and `number_below_zero` for a number below zero.
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
@@ -155,8 +156,8 @@ impl Stores<'_> {
             let (Ty::Is(ty) | Ty::Free(ty)) = of else {
                 continue;
             };
-            // The counter of a loop and a word of a list have 64 bits, whatever type is known.
-            if self.counts(beside) || self.open_read(beside) {
+            // These have 64 bits, whatever type is known of them.
+            if self.counts(beside) || self.open_read(beside) || self.widthless(beside) {
                 continue;
             }
             let mut found = Vec::new();
@@ -199,7 +200,7 @@ fn beside_fault(how: Joined, node: &Node, ty: &TypeAnn, src: &str) -> Option<Str
         return place_fault(node, ty, src);
     }
     let of = integer(ty)?;
-    if of.bits >= 32 && how != Joined::Compared {
+    if of.bits == 64 || of.bits == 32 && how != Joined::Compared {
         return None;
     }
     let found = whole(node, src).or_else(|| {

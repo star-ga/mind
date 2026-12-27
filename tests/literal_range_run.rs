@@ -7,7 +7,7 @@
 //! width of its neighbour. The values come from exact numbers, wrapped at the width.
 //!
 //! Mutants: without `literal_beside` the operand rows pass; without `literal_patterns` the
-//! pattern rows pass; without `counts` in `literal_beside` the counter row is refused.
+//! pattern rows pass; without `counts` or `widthless` in `literal_beside` right rows are refused.
 //!
 //! Gate: `cargo test --features "mlir-build std-surface cross-module-imports"
 //!        --test literal_range_run`
@@ -131,6 +131,7 @@ fn a_literal_that_fits_has_the_width_of_its_neighbour() {
 
 /// Items and the body of `main`; each program has a literal that its type does not hold.
 const REFUSED: &[(&str, &str)] = &[
+    ("", "let u: u8 = 1; print(((u & 15) + u) * 1000);"),
     (
         "",
         "let n: i64 = 300; let w: i64 = 1000 + n as u8; print(w);",
@@ -152,7 +153,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("", "let x: i32 = 3000000000; print(x);"),
     ("", "let x: i32 = 0x1FFFFFFFF; print(x);"),
     ("", "let p: i32 = 1; if p == 3000000000 { print(p); }"),
-    ("", "let p: u64 = 1; if p > -1 { print(p); }"),
     ("", "let u: u8 = 1; print(match u { 300 => 1, _ => 0 });"),
     ("", "let u: i8 = 1; print(match u { -129 => 1, _ => 0 });"),
     (
@@ -194,6 +194,19 @@ const RIGHT: &[(&str, &str, i64)] = &[
     ("", "let x: i8 = -128; return x as i64;", -128),
     ("", "let p: i32 = 5; return p + 3000000000;", 3000000005),
     ("const K = 1000;", "let u: u8 = 44; return u + K;", 1044),
+    // A constant without a written type is an `i64`, and `& | ^` of narrow values have no width.
+    (
+        "const K = 5;",
+        "let u: u8 = 44; return (u + K) * 1000;",
+        49000,
+    ),
+    (
+        "",
+        "let u: u8 = 44; let mut j = u & 15; let r = (u | 1) * 1000 + j * 1000; j = 300; return r + j;",
+        57300,
+    ),
+    // Beside 64 bits an order answers for the numbers.
+    ("", "let p: u64 = 1; if p > -1 { return 1; } return 2;", 1),
     // The counter of a loop has 64 bits, whatever type its bounds have.
     (
         "",

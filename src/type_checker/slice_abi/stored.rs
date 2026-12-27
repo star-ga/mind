@@ -211,54 +211,7 @@ impl Stores<'_> {
     /// Walk a statement or a plain value and give the type of its value.
     fn value(&mut self, node: &Node) -> Ty {
         match node {
-            Node::Let {
-                name,
-                ann,
-                value,
-                mutable,
-                ..
-            } => {
-                let ann = ann.as_ref().map(canonical);
-                let want = ann.as_ref().map(|ty| Want {
-                    ty,
-                    place: "a variable",
-                });
-                let found = self.node(value, want);
-                if let Some(ty) = &ann {
-                    self.fit_list(name, ty, value);
-                }
-                if ann.is_none() {
-                    self.mixed_arms(value);
-                    self.wide_untyped(value, &found, "a variable without a written type", true);
-                    self.mixed_list(value);
-                }
-                let high = types::above_i64(value);
-                let found = if high { Ty::u64() } else { found.fixed() };
-                // Read before the name is bound: `let x = x + 1` reads the outer `x`.
-                let constant = self.fixed(name, ann.as_ref(), value, *mutable);
-                let written = ann.is_some();
-                self.bind(name, ann.map_or_else(|| found.free(), Ty::Is), written);
-                self.names.last_mut().expect("the name just bound").constant = constant;
-            }
-            Node::LetTuple { names, value, .. } => {
-                let of = self.node(value, None);
-                for (at, name) in names.iter().enumerate() {
-                    self.bind(name, of.part(at).free(), false);
-                }
-            }
-            Node::Assign { name, value, .. } => {
-                let target = self
-                    .bound(name)
-                    .map(|bound| (bound.written, bound.ty.clone()));
-                let written = target.as_ref().filter(|(written, _)| *written);
-                let found = self.store(value, written.map(|(_, ty)| ty.clone()), "a variable");
-                // A name of a constant without a written type is an `i64`.
-                match target.map(|(written, ty)| (written, ty.unmarked())) {
-                    Some((false, Ty::Is(ty))) => self.untyped_name(value, &found, &ty),
-                    Some((false, Ty::Int)) => self.wide_untyped(value, &found, "a variable", false),
-                    _ => {}
-                }
-            }
+            Node::Let { .. } | Node::LetTuple { .. } | Node::Assign { .. } => self.named(node),
             Node::IndexAssign {
                 receiver,
                 index,

@@ -53,7 +53,7 @@ fn score() -> i64 {
 #[test]
 fn a_constant_has_its_declared_width() {
     let main = "const K: u8 = 200 + 100;
-const L: i8 = 200;
+const L: i8 = 200 as i8;
 const IN: u8 = 7;
 const NEG: i32 = -3;
 const WIDE: i64 = 200 + 100;

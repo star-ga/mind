@@ -325,9 +325,9 @@ A literal is never cut. `E2408` refuses one that its type does not hold in a pla
 number type (a binding, a constant, an argument, a result, an element, a key, a field, a payload, an
 assignment), in a pattern and beside a value: `300` for a `u8`, `-1` for a `u64`, `1.0e40` for an
 `f32`. The text names the range and the cast: `300 as u8` is 44. In a place a hexadecimal, octal or
-binary literal writes bits: `0xFF` in an `i8` is -1, and `0x1FF` is refused. Beside 32 or 64 bits
-only a comparison is refused; a calculation such as `p + 3000000000` has 64 bits. A calculation of
-literals only in a place (`let x: u8 = 200 + 100`) still keeps the low bits.
+binary literal writes bits: `0xFF` in an `i8` is -1, and `0x1FF` is refused. Beside 32 bits only a
+comparison is refused; a calculation such as `p + 3000000000` has 64 bits. A calculation of literals
+only in a place (`let x: u8 = 200 + 100`) still keeps the low bits.
 
 A decimal literal above 9223372036854775807 needs a `u64`. Without one, `E2408` also refuses it
 beside another literal, as a loop bound beside a signed value, under `print`, and in a value without
@@ -336,7 +336,7 @@ a written type that is more than the literal itself (`let a = 922337203685477580
 9223372036854775808` stays. An array element without a written type keeps the 64 bits of its
 literal, and a list or a map of `u64`, `usize` or no declared type takes it.
 
-A number below zero beside a `u64` is `E2408` under `/` and `%` too. A constant without a written
+A number below zero beside a `u64` is `E2408` under `/`, `%`, `<`, `<=`, `>` and `>=`. A constant without a written
 type that a narrower place cannot hold is `E2001`, and so is the counter of a `for` with two written
 bounds that leave the type of the place.
 
@@ -608,7 +608,8 @@ has no gradient that this compiler provides. The message names the operation and
 stands at its place, for `mindc check`, `mindc test`, `mind eval` and every build.
 [`docs/autodiff.md`](./autodiff.md) lists these operations.
 
-The value of a constant is worked out where the constant is read. A call in it to a
+The value of a constant is worked out where the constant is read. A binding of its name hides it from
+the binding to the end of the block, not before and not behind. A call in it to a
 function that is one expression over `i64` is computed in the constant's module, with
 each argument and the result converted to `i64` as the call converts them. Any other
 call is bound from the reading module. A build refuses

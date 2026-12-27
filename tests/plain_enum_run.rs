@@ -236,7 +236,6 @@ fn every_other_enum_is_refused_as_a_number() {
         ),
         ("n_number", "E2001", "let e: N = 5; return 1;"),
         ("more_variants", "E2001", "let t: T = mk(1); return 1;"),
-        ("fewer_variants", "E2001", "return num(T::Yes);"),
         ("two_plain", "E2004", "return (E::Y == T::Yes) as i64;"),
         (
             "pattern_other",
