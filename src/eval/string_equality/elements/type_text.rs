@@ -1,0 +1,79 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! The words of a refusal by the name of a type (see [`super::type_names`]): the declared type, the
+//! type of the value, and the form to write.
+
+use super::super::borders::shown;
+use super::super::facts::{CLOSURE_RECORD, Decls, Fact};
+use super::super::kinds::{Family, Num};
+use super::type_names::is_collection;
+
+/// How a program writes the type of a value with `fact`.
+fn written(fact: &Fact) -> String {
+    let of = |parts: &[Fact]| parts.iter().map(written).collect::<Vec<_>>().join(", ");
+    match fact {
+        Fact::Str(_) => "String".to_string(),
+        Fact::NotStr(_) => match fact.num() {
+            Num::Is(name) => name.to_string(),
+            Num::Float => "f64".to_string(),
+            Num::NoValue(_) => "()".to_string(),
+            _ => "i64".to_string(),
+        },
+        Fact::Record(name) if name.starts_with(CLOSURE_RECORD) => "closure".to_string(),
+        Fact::Record(name) | Fact::Boxed(name) => shown(name),
+        Fact::Enum(of, _) => shown(&of.name),
+        Fact::Elems(element, _) if **element == Fact::Never => "bytes".to_string(),
+        Fact::Elems(element, _) => format!("array<{}>", written(element)),
+        Fact::Vec(element) => format!("Vec<{}>", written(element)),
+        Fact::Map(value, key) => format!("map<{}, {}>", written(&key.0), written(value)),
+        Fact::Tuple(parts, _) => format!("({})", of(parts)),
+        Fact::Sum(ok, err, family) => match family.0.0 {
+            Family::Result => format!("Result<{}, {}>", written(ok), written(err)),
+            _ => format!("Option<{}>", written(ok)),
+        },
+        Fact::Pointer(_) => "fn".to_string(),
+        _ => "_".to_string(),
+    }
+}
+
+impl Decls {
+    /// The two types, and the form to write.
+    pub(super) fn other_text(&self, want: &Fact, found: &Fact) -> String {
+        let (name, given) = (written(want), written(found));
+        let way = match want {
+            Fact::Record(of) if !is_collection(of) => {
+                let fields = self.layout(of).unwrap_or_default();
+                let mut fields: Vec<_> = (fields.iter().take(3))
+                    .map(|(field, _)| format!("{field}: .."))
+                    .collect();
+                if self.layout(of).is_some_and(|all| all.len() > 3) {
+                    fields.push("..".to_string());
+                }
+                let literal = format!("write `{name} {{ {} }}`", fields.join(", "));
+                match found.num() {
+                    Num::Literal(low, high) if low == high => {
+                        format!("{literal}, or `0 as {name}` for no record")
+                    }
+                    num if found.is_number() && num.is_wide() => format!(
+                        "{literal}, or the cast `x as {name}` where the number is the address of \
+                         a `{name}`"
+                    ),
+                    _ => literal,
+                }
+            }
+            Fact::Elems(..) | Fact::Vec(_) | Fact::Map(..) => format!(
+                "a collection has one element type: declare this one as `{name}`, or write each \
+                 element into a new `{name}` in a loop"
+            ),
+            Fact::Str(_) if found.is_number() && found.num().is_wide() => {
+                "write a text, or the cast `x as String` \
+                 where the number is the handle of a text"
+                    .to_string()
+            }
+            _ => format!("a type is the same by its name, so make a value of the type `{name}`"),
+        };
+        format!("the type `{name}` here, and this is the type `{given}`: {way}")
+    }
+}

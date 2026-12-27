@@ -11,6 +11,7 @@ use crate::ast::{Node, Span, TypeAnn};
 use crate::project::link_names;
 use crate::test::std_import_fns::std_link_set::AMBIENT_STD;
 
+use super::elements::type_names::Judge;
 use super::elements::{is_element, stores_element};
 use super::facts::{Decls, Env, Fact, Ret};
 use super::kinds::SCALAR_NAMES;
@@ -188,6 +189,9 @@ impl Decls {
             let kept = declared.is_number()
                 && (matches!(fact, Fact::Record(_) | Fact::Boxed(_))
                     || is_element(callee, at, &facts[0], fact));
+            if self.refuses_other_type(&declared, (arg, fact), env, Judge::Kinds) {
+                continue;
+            }
             if !stored && !kept {
                 match self.written_element(callee, at, args, facts, env) {
                     Some(element) => {

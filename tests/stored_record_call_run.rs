@@ -239,12 +239,13 @@ fn a_record_that_is_read_rightly_or_perhaps_not_at_all_is_warned() {
 }
 
 #[test]
-fn arms_with_records_of_one_layout_are_not_warned() {
+fn arms_with_records_of_one_layout_are_warned_of_the_next_release() {
     let program = r#"struct A { x: i64, y: i64 }
 struct C { x: i64, y: i64 }
 fn pick(k: i64) -> i64 { let a: A = if k > 0 { A { x: 7, y: 2 } } else { C { x: 3, y: 4 } }; return a.x; }
 fn score() -> i64 { return pick(1); }"#;
     let (status, log) = check("record_call_check_one_layout", program, &[]);
     assert_eq!(status, 0, "{log}");
-    assert!(!log.contains("here, and this is"), "{log}");
+    assert_eq!(log.matches("refused from 0.11 on").count(), 1, "{log}");
+    assert_build("record_call_one_layout", program, &[], 7);
 }

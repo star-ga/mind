@@ -15,6 +15,7 @@ use super::super::kinds::SCALAR_NAMES;
 use super::super::{Refused, RefusedKind};
 use super::bare;
 use super::other::named_elsewhere;
+use super::type_names::Judge;
 
 /// Is `ty` an integer of 64 bits, a word that may hold an address?
 fn is_wide(ty: &TypeAnn) -> bool {
@@ -78,7 +79,9 @@ impl Decls {
         env: &Env,
     ) {
         self.place_stored(declared, fact, value, env);
-        self.judge_value(declared, (value, fact), env, Read::Wrong);
+        if !self.refuses_other_type(declared, (value, fact), env, Judge::Kinds) {
+            self.judge_value(declared, (value, fact), env, Read::Wrong);
+        }
     }
 
     /// [`Self::stores_contradiction`] for such a place.
@@ -105,12 +108,11 @@ impl Decls {
     fn stores_and_judges(&self, declared: &Fact, value: &Node, env: &Env, most: Read) -> bool {
         let stored = self.stores_contradiction(declared, value, env);
         // Only the place of a value with parts reads the value again.
-        if matches!(
-            declared,
-            Fact::Record(_) | Fact::Boxed(_) | Fact::Tuple(..) | Fact::Sum(..)
-        ) {
+        if !matches!(declared, Fact::NotStr(_) | Fact::Any) {
             let found = self.value_for(declared, value, env);
-            self.judge_value(declared, (value, &found), env, most);
+            if !self.refuses_other_type(declared, (value, &found), env, Judge::Kinds) {
+                self.judge_value(declared, (value, &found), env, most);
+            }
         }
         stored
     }
@@ -120,9 +122,9 @@ impl Decls {
     pub(in super::super) fn report(&self, found: Refused) {
         let at = (found.span.start(), found.span.end());
         let mut all = self.misplaced.borrow_mut();
-        let stays = all
-            .get(&at)
-            .is_some_and(|old| !old.warns() || found.warns());
+        // The rule of the names says more than another refusal of the place.
+        let more = |old: &Refused| found.kind == RefusedKind::Type && old.kind != found.kind;
+        let stays = (all.get(&at)).is_some_and(|old| found.warns() || !old.warns() && !more(old));
         if !stays {
             all.insert(at, found);
         }

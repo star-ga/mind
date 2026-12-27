@@ -11,6 +11,8 @@ use super::forms;
 use super::{Refused, RefusedKind};
 use crate::ast::BinOp;
 
+mod later;
+pub(crate) use later::{LATER, LATER_IS_REFUSED};
 #[cfg(feature = "std-surface")]
 mod float_prints;
 #[cfg(feature = "std-surface")]
@@ -67,12 +69,21 @@ impl Refused {
         matches!(
             self.kind,
             RefusedKind::ReadAs(_) | RefusedKind::AddressLeaves | RefusedKind::FieldCall
-        )
+        ) || !LATER_IS_REFUSED && self.is_later()
+    }
+}
+
+/// The message for `refused`, with the release that refuses it where this one only warns.
+pub(crate) fn refusal_message(refused: &Refused) -> String {
+    let text = message(refused);
+    match refused.is_later() && refused.warns() {
+        true => text + LATER,
+        false => text,
     }
 }
 
 /// The `E2038` message for `refused`, naming the byte-wise std function.
-pub(crate) fn refusal_message(refused: &Refused) -> String {
+fn message(refused: &Refused) -> String {
     let symbol = if refused.op == BinOp::Eq { "==" } else { "!=" };
     let operands = match refused.kind {
         RefusedKind::Mixed => "a string with an operand not known to be a string",
@@ -171,10 +182,11 @@ pub(crate) fn refusal_message(refused: &Refused) -> String {
         RefusedKind::NoValue(symbol) => {
             return format!("`{symbol}` compares the results of two functions without a value");
         }
-        RefusedKind::Place(_) => {
+        RefusedKind::Place(_) | RefusedKind::Type | RefusedKind::TypeLater => {
             let name = &refused.what;
             return format!("expected {name}");
         }
+        RefusedKind::UnknownType => return later::unknown_type(&refused.what),
         RefusedKind::AddressLeaves => {
             return "an address leaves here as a number, and it differs from run to run".into();
         }
@@ -236,6 +248,7 @@ pub(crate) fn refusal_message(refused: &Refused) -> String {
 /// operand, the code of a border of `super::borders` or `E2620`, and `E2038` for a comparison.
 pub(crate) fn refusal_code(refused: &Refused) -> &'static str {
     match refused.kind {
+        _ if refused.is_later() && refused.warns() => crate::diagnostics::NARROWING_CODE,
         RefusedKind::Member => crate::type_checker::lowering_refusals::E_STRING_MEMBER,
         kind if kind.is_print() => crate::type_checker::lowering_refusals::E_PRINT_OPERAND,
         RefusedKind::Operator(..)
@@ -247,7 +260,8 @@ pub(crate) fn refusal_code(refused: &Refused) -> &'static str {
         RefusedKind::Callee(code) => code,
         RefusedKind::Compare(_) | RefusedKind::Parts(_) => "E2004",
         RefusedKind::OpenPayload(_) => "E2003",
-        RefusedKind::Place(_) => "E2001",
+        RefusedKind::Place(_) | RefusedKind::Type | RefusedKind::TypeLater => "E2001",
+        RefusedKind::UnknownType => "E2002",
         RefusedKind::ReadAs(_) | RefusedKind::FieldCall => crate::diagnostics::NARROWING_CODE,
         RefusedKind::AddressLeaves => crate::diagnostics::VALUE_CHANGE_CODE,
         RefusedKind::Names(..) => "E2620",
@@ -300,6 +314,10 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
         RefusedKind::Place(false) if refused.what.ends_with(PRINTED) => {
             "declare the list or the map with `string` elements"
         }
+        RefusedKind::Type | RefusedKind::TypeLater => {
+            "a place takes only a value of its declared type, and a record type is the same only by \
+             its name: two records with the same fields are two types"
+        }
         RefusedKind::Place(false) | RefusedKind::Index(false) => {
             "read the value that this place needs: a field, an element, or a `match`"
         }
@@ -311,6 +329,7 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
             "read the text back with `x as string`; for the number that is written in it use \
              `big_to_i64(big_parse(s).value)` from std.bignum and std.bignum_text"
         }
+        RefusedKind::UnknownType => "a name that no declaration gives a type is not an `i64`",
         RefusedKind::AddressLeaves => "write a number, as a field or an element of the value",
         RefusedKind::FieldCall => "write the field or call the function by name",
         RefusedKind::Compare(_) => {

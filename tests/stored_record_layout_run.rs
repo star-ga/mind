@@ -15,7 +15,9 @@
 
 mod common;
 
-use common::project_parity::{assert_both, assert_build, assert_refused, check, eval_passes};
+use common::project_parity::{
+    assert_both, assert_build, assert_refused, assert_wrong_program, check, eval_passes,
+};
 
 /// `(name, program)`: each one built, and read a field of another type.
 const REFUSED: &[(&str, &str)] = &[
@@ -179,12 +181,6 @@ struct B { y: f64, x: i64 }
 fn score() -> i64 { let mut a: A = B { y: 7.5, x: 4 }; a = A { x: 7 }; return a.x; }"#,
     ),
     (
-        "record_in_a_list",
-        r#"struct A { x: i64 }
-struct B { y: f64, z: i64 }
-fn score() -> i64 { let mut v: array<A> = []; v.push(B { y: 7.5, z: 2 }); return 7; }"#,
-    ),
-    (
         "handle_of_a_text_in_an_i64",
         r#"struct A { x: i64, k: i64 }
 struct B { x: string, k: i64 }
@@ -198,6 +194,29 @@ fn score() -> i64 { let mut v: array<A> = []; v.push(B { x: 0, k: 7 }); let a: A
     ),
 ];
 
+/// `(name, program)`: a list holds records of its element type only, whatever a line reads of them.
+const IN_A_LIST: &[(&str, &str)] = &[
+    (
+        "record_in_a_list",
+        r#"struct A { x: i64 }
+struct B { y: f64, z: i64 }
+fn score() -> i64 { let mut v: array<A> = []; v.push(B { y: 7.5, z: 2 }); return 7; }"#,
+    ),
+    (
+        "vec_call",
+        r#"struct A { x: i64 }
+struct B { y: f64, z: i64 }
+fn score() -> i64 { let mut v: Vec<A> = vec_new(); v = vec_push(v, B { y: 7.5, z: 2 }); return 7; }"#,
+    ),
+];
+
+#[test]
+fn a_record_of_another_layout_in_a_list_is_refused() {
+    for (name, program) in IN_A_LIST {
+        assert_wrong_program(&format!("layout_in_a_list_{name}"), program, &[], "E2001");
+    }
+}
+
 #[test]
 fn another_layout_that_no_line_reads_wrongly_gets_a_warning() {
     for (name, program) in WARNED {
@@ -209,17 +228,6 @@ fn another_layout_that_no_line_reads_wrongly_gets_a_warning() {
         );
         assert_both(&format!("layout_warned_{name}"), program, &[], 7);
     }
-}
-
-#[test]
-fn a_record_stored_by_a_call_of_std_gets_a_warning() {
-    let program = r#"struct A { x: i64 }
-struct B { y: f64, z: i64 }
-fn score() -> i64 { let mut v: Vec<A> = vec_new(); v = vec_push(v, B { y: 7.5, z: 2 }); return 7; }"#;
-    let (status, log) = check("layout_warn_check_vec_call", program, &[]);
-    assert_eq!(status, 0, "{log}");
-    assert!(log.contains("and this is"), "{log}");
-    assert_build("layout_warned_vec_call", program, &[], 7);
 }
 
 #[test]

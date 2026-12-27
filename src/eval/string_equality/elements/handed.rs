@@ -55,7 +55,8 @@ impl Decls {
     ) {
         let at = (value.span().start(), value.span().end());
         let kind = self.misplaced.borrow().get(&at).map(|found| found.kind);
-        if matches!(declared, Fact::Record(_)) && kind == Some(RefusedKind::ReadAs(false)) {
+        let warned = [RefusedKind::ReadAs(false), RefusedKind::TypeLater];
+        if matches!(declared, Fact::Record(_)) && kind.is_some_and(|kind| warned.contains(&kind)) {
             self.handed.borrow_mut().push(Handed {
                 at,
                 function: fn_key(function).to_string(),
