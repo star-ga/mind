@@ -48,7 +48,12 @@ impl Gen {
                     "+", "-", "*", "&", "|", "^", "+", "-", "==", "!=", "<", "<=", ">", ">=", "&&",
                     "||",
                 ]);
-                format!("{} {op}{g} {}", self.expr(d), self.expr(d))
+                let (l, r) = (self.expr(d), self.expr(d));
+                // A bit operator beside another one or beside arithmetic needs parentheses.
+                match op.as_str() {
+                    "&" | "|" | "^" => format!("(({l}) {op}{g} ({r}))"),
+                    _ => format!("{l} {op}{g} {r}"),
+                }
             }
             6 => format!(
                 "{} {}{g}(({}) | 1)",
@@ -57,7 +62,7 @@ impl Gen {
                 self.expr(d)
             ),
             7 => format!(
-                "{} {} (({}) & 7)",
+                "(({}) {} (({}) & 7))",
                 self.expr(d),
                 self.pick(&["<<", ">>"]),
                 self.expr(d)
