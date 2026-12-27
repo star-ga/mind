@@ -477,12 +477,12 @@ pub fn hpack_int_decode(buf: i64, len: i64, pos: i64, prefix_bits: i64, out2: i6
         } else {
             let b: i64 = __mind_load_i8(buf + p);
             p = p + 1;
-            value = value + ((b & 127) << m);
-            m = m + 7;
-            if m > 56 {
-                // More than 8 continuation bytes cannot fit in i64.
+            if m > 56 || (b & 127) > ((9223372036854775807 - value) >> m) {
                 err = 1;
                 cont = 0;
+            } else {
+                value = value + ((b & 127) << m);
+                m = m + 7;
             }
             if (b & 128) == 0 {
                 cont = 0;

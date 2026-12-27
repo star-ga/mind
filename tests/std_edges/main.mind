@@ -76,6 +76,28 @@ fn decoded(n: i64, b0: i64, b1: i64, b2: i64, b3: i64) -> i64 {
     hpack_decode(blk, n, state, out, 512)
 }
 
+// The integer of prefix 0x7F and `n` - 1 continuation bytes: the first one
+// `low`, then 0x80 (or 0xFF when `high` is above 1), the last one `high`.
+// -1 when the decoder refuses it.
+fn int_of(low: i64, n: i64, high: i64) -> i64 {
+    let buf: i64 = __mind_alloc(16);
+    let out: i64 = __mind_alloc(16);
+    __mind_store_i8(buf, 127);
+    __mind_store_i8(buf + 1, low);
+    for i in 2..n - 1 {
+        if high > 1 {
+            __mind_store_i8(buf + i, 255)
+        } else {
+            __mind_store_i8(buf + i, 128)
+        }
+    }
+    __mind_store_i8(buf + n - 1, high);
+    if hpack_int_decode(buf, n, 0, 7, out) != 0 {
+        return 0 - 1;
+    }
+    __mind_load_i64(out)
+}
+
 // A dynamic table size update (0x20: size 0) stands only before the first field
 // of a block (RFC 7541, 4.2), and a block length below 0 is a decode error.
 // 0x82 is the indexed field `:method: GET`, 0x10 0x00 0x00 an empty literal.
@@ -94,6 +116,15 @@ fn check_hpack() -> i64 {
     }
     if decoded(0, 130, 0, 0, 0) != 0 || decoded(1, 32, 0, 0, 0) != 0 {
         return 25;
+    }
+    // An integer of up to 2^63 - 1 decodes (RFC 7541, 5.1); 2^63 and a tenth
+    // continuation byte do not.
+    let top: i64 = 9223372036854775807;
+    if int_of(128, 10, 1) != 72057594037928063 || int_of(128, 10, 127) != top {
+        return 28;
+    }
+    if int_of(129, 10, 127) != 0 - 1 || int_of(129, 10, 63) != 4611686018427387904 || int_of(128, 11, 0) != 0 - 1 {
+        return 29;
     }
     // The next block of the same table can start with an update again.
     let blk: i64 = __mind_alloc(2);
