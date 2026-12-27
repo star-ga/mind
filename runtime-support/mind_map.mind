@@ -65,14 +65,14 @@ pub fn map_vals_addr(m: Map) -> i64 {
 }
 
 // map_key_at — the key at the place `i`, map_value_at — its value. An `i` below 0
-// or not below the length ends the program with the exit status 77, before the
-// load.
+// or not below the length ends the program with the exit status 77 and the line of
+// each index outside its range, before the load.
 pub fn map_key_at(m: Map, i: i64) -> i64 {
     if i < 0 {
-        return map_bounds_stop(3);
+        return map_index_stop();
     }
     if i >= m.len {
-        return map_bounds_stop(3);
+        return map_index_stop();
     }
     if map_kept(m, 2) != 0 {
         return map_given_key(m.keys_addr + i * 8);
@@ -82,10 +82,10 @@ pub fn map_key_at(m: Map, i: i64) -> i64 {
 
 pub fn map_value_at(m: Map, i: i64) -> i64 {
     if i < 0 {
-        return map_bounds_stop(3);
+        return map_index_stop();
     }
     if i >= m.len {
-        return map_bounds_stop(3);
+        return map_index_stop();
     }
     __mind_load_i64(m.vals_addr + i * 8)
 }
