@@ -74,9 +74,10 @@ fn the_windows_binary_mode_call_stands_before_the_write() {
         );
     }
 }
-/// The bounds trap stands in front of the header in the runtime, and its checks call it.
-const BOUNDS_TRAP: &str =
-    "\n__attribute__((noreturn)) static void __mind_oob_trap(void) { _Exit(77); }";
+/// The bounds trap stands in front of the header in the runtime, and its checks call it. The
+/// frame rule of the regions stands behind it: the free and the move of a block call it.
+const BOUNDS_TRAP: &str = "\n__attribute__((noreturn)) static void __mind_oob_trap(void) { _Exit(77); }\n\
+     static void mind_region_retarget(int64_t a, int64_t b) { (void)a; (void)b; }";
 const EXPORT_DEFINE: &str = "define MIND_EXPORT";
 const GUARD_INCLUDE: &str = "#include \"mind_alloc_guard.h\"";
 /// Why `MIND_EXPORT` is not defined before the header include, or Ok. The header is

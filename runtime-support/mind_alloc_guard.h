@@ -69,21 +69,28 @@ MIND_EXPORT int64_t __mind_alloc(int64_t bytes) {
 // __mind_calloc: the `bytes[N].zero()` surface, the same as __mind_alloc.
 MIND_EXPORT int64_t __mind_calloc(int64_t bytes) { return __mind_alloc(bytes); }
 
+// Defined with the region frames: a free and a move of a block tell each open
+// frame, so a region exit frees a live block one time and no other block.
+static void mind_region_retarget(int64_t old_ptr, int64_t new_ptr);
+
+MIND_EXPORT int64_t __mind_free(int64_t addr) {
+    mind_region_retarget(addr, 0);
+    free((void *)(uintptr_t)addr);
+    return 0;
+}
+
 MIND_EXPORT int64_t __mind_realloc(int64_t addr, int64_t new_bytes) {
     if (new_bytes <= 0) {
         if (addr == 0 && new_bytes == 0) return __mind_alloc(24);
-        if (addr != 0 && new_bytes == 0) free((void *)(uintptr_t)addr);
+        if (addr != 0 && new_bytes == 0) __mind_free(addr);
         return 0;
     }
     if (addr == 0) return __mind_alloc(new_bytes);
     size_t at = mind_room((void *)(uintptr_t)addr);
     if (at > (size_t)new_bytes) at = (size_t)new_bytes;
-    return mind_clear_rest(realloc((void *)(uintptr_t)addr, (size_t)new_bytes), at);
-}
-
-MIND_EXPORT int64_t __mind_free(int64_t addr) {
-    free((void *)(uintptr_t)addr);
-    return 0;
+    void *p = realloc((void *)(uintptr_t)addr, (size_t)new_bytes);
+    if (p != NULL) mind_region_retarget(addr, (int64_t)(uintptr_t)p);
+    return mind_clear_rest(p, at);
 }
 
 #define MIND_ALLOC_EXIT_CODE 70

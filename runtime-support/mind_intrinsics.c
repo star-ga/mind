@@ -118,6 +118,13 @@
 #  define MIND_EXPORT_WEAK __attribute__((weak))
 #endif
 
+// MIND_TLS: one copy of a static for each thread.
+#if defined(_MSC_VER) && !defined(__clang__)
+#  define MIND_TLS __declspec(thread)
+#else
+#  define MIND_TLS _Thread_local
+#endif
+
 // POSIX I/O: Windows has _read / _write in <io.h> and lacks pread/pwrite.
 // Emulate pread/pwrite via _lseeki64+_read/_write — non-atomic, matches
 // the existing single-threaded runtime use.
@@ -645,10 +652,6 @@ MIND_EXPORT_WEAK int64_t vec_set(int64_t v, int64_t i, int64_t value) {
     int64_t base = __mind_load_i64(v);
     return __mind_store_i64(base + i * 8, value);
 }
-
-// Defined with the region frames below: a growth path calls it before it frees
-// a buffer, so a region that tracks that buffer frees the new one instead.
-static void mind_region_retarget(int64_t old_ptr, int64_t new_ptr);
 
 // vec_push — append value, growing the backing store with doubling policy.
 //
@@ -1688,14 +1691,15 @@ MIND_EXPORT int64_t __mind_blas_dot_l1_q16(int64_t a_addr, int64_t b_addr, int64
 //
 // Design choices:
 //   - MIND_REGION_STACK_DEPTH 64: 64 nested `region { }` levels is well
-//     beyond any plausible MIND program; a stack overflow panics via abort().
+//     beyond any plausible MIND program; one more level writes one fixed line
+//     on stderr and aborts.
 //   - Initial frame capacity 8: doubles on overflow (doubling policy).
 //   - All allocations use malloc/realloc/free directly (no __mind_alloc
 //     indirection) so that region-interior ptrs are NOT themselves tracked
 //     as region allocations — the frame storage is outside the region model.
 //
-// Thread safety: not required.  MIND programs are single-threaded until
-// RFC 0011 (async).  The stack is a plain static array.
+// Threads: each thread has its own stack, so a host can call region code from
+// many threads.  A region belongs to the thread that opened it.
 // ---------------------------------------------------------------------------
 
 #define MIND_REGION_STACK_DEPTH 64
@@ -1707,8 +1711,8 @@ typedef struct {
     int64_t  cap;    /* allocated capacity of ptrs[]       */
 } MindRegionFrame;
 
-static MindRegionFrame mind_region_stack[MIND_REGION_STACK_DEPTH];
-static int             mind_region_depth = 0;
+static MIND_TLS MindRegionFrame mind_region_stack[MIND_REGION_STACK_DEPTH];
+static MIND_TLS int             mind_region_depth = 0;
 
 #include "mind_growth.h"
 

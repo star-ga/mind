@@ -11,9 +11,10 @@
 #ifndef MIND_GROWTH_H
 #define MIND_GROWTH_H
 
-// mind_region_retarget(old, new) — a growth path replaced buffer `old` by
-// `new`. Every live frame entry that tracks `old` now tracks `new`, so the
-// region exit frees the new buffer once and never frees the old one again.
+// mind_region_retarget(old, new) — a growth path or __mind_realloc replaced
+// buffer `old` by `new`, or __mind_free freed it (`new` is 0). Every live frame
+// entry that tracks `old` now tracks `new`, so the region exit frees the new
+// buffer once and never frees the old one again. It skips an entry of 0.
 // Scans frames in a fixed order; no-op outside a region or when old == new.
 static void mind_region_retarget(int64_t old_ptr, int64_t new_ptr) {
     if (old_ptr == 0 || old_ptr == new_ptr) return;
@@ -29,10 +30,13 @@ static void mind_region_retarget(int64_t old_ptr, int64_t new_ptr) {
 
 // __mind_region_enter() — push a new allocation-tracking frame.
 //
-// Returns 0 (unit i64). Called at the entry of every `region { }` block.
+// Returns 0 (unit i64). Called at the entry of every `region { }` block. A
+// region past MIND_REGION_STACK_DEPTH writes one fixed line, then aborts.
+static const char mind_region_trap_line[] = "error: region nesting trap\n";
 MIND_EXPORT int64_t __mind_region_enter(void) {
     if (mind_region_depth >= MIND_REGION_STACK_DEPTH) {
-        /* region nesting overflow — abort deterministically */
+        long long w = MIND_WRITE(2, mind_region_trap_line, sizeof mind_region_trap_line - 1);
+        (void)w;  // a closed stderr loses the line, never the abort
         abort();
     }
     MindRegionFrame *f = &mind_region_stack[mind_region_depth];
