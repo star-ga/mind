@@ -95,7 +95,11 @@ pub fn build_all_with_objects(
 
 /// The parts of the runtime object that a program selects by a name, with their define: the raw
 /// syscall twins. Any other program keeps its object bytes.
-pub(super) const RUNTIME_PARTS: [(&str, &str); 1] = [("__mind_sys_", "-DMIND_RAW_SYSCALLS=1")];
+pub(super) const RUNTIME_PARTS: [(&str, &str); 2] = [
+    ("__mind_sys_", "-DMIND_RAW_SYSCALLS=1"),
+    // Compiled only when named, so no other library imports its libc calls.
+    ("mind_fs_", "-DMIND_FS_STAT=1"),
+];
 
 /// The names of `RUNTIME_PARTS` that the MLIR `text` or a linked object holds.
 pub fn runtime_part_names(text: &str, objects: &[std::path::PathBuf]) -> String {

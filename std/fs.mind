@@ -77,7 +77,8 @@ pub fn s_ifreg() -> i64 {
 // ---------------------------------------------------------------------------
 
 extern "C" {
-    unsafe fn open(pathname: *const u8, flags: i32, mode: i32) -> i32;
+    // runtime-support: how = 0 reads, 1 creates or truncates, 2 appends.
+    unsafe fn mind_fs_open(pathname: *const u8, how: i64) -> i64;
     unsafe fn close(fd: i32) -> i32;
     unsafe fn read(fd: i32, buf: *mut u8, count: i64) -> i64;
     unsafe fn write(fd: i32, buf: *const u8, count: i64) -> i64;
@@ -86,12 +87,13 @@ extern "C" {
     unsafe fn rmdir(pathname: *const u8) -> i32;
     unsafe fn rename(oldpath: *const u8, newpath: *const u8) -> i32;
     unsafe fn mkdir(pathname: *const u8, mode: i32) -> i32;
-    unsafe fn stat(pathname: *const u8, statbuf: *mut u8) -> i32;
-    unsafe fn lstat(pathname: *const u8, statbuf: *mut u8) -> i32;
+    // runtime-support: writes size, mode and time as three 8-byte words.
+    unsafe fn mind_fs_stat(pathname: *const u8, follow: i64, record: *mut u8) -> i64;
     unsafe fn realpath(path: *const u8, resolved: *mut u8) -> *mut u8;
-    unsafe fn opendir(name: *const u8) -> *mut u8;
-    unsafe fn readdir(dirp: *mut u8) -> *mut u8;
-    unsafe fn closedir(dirp: *mut u8) -> i32;
+    unsafe fn mind_fs_opendir(name: *const u8) -> i64;
+    // Writes [entry kind flags, address of the name]. 0 at the end.
+    unsafe fn mind_fs_readdir(dirp: i64, record: *mut u8) -> i64;
+    unsafe fn mind_fs_closedir(dirp: i64) -> i64;
     unsafe fn memset(ptr: *mut u8, value: i32, num: i64) -> *mut u8;
     unsafe fn is_dir_fd(fd: i64) -> i64;
 }
@@ -174,16 +176,27 @@ fn fs_vec_push(vec_h: i64, entry_h: i64) -> i64 {
     0
 }
 
-fn fs_stat_size(buf: i64) -> i64 {
-    __mind_load_i64(buf + 48)
+// A FileStat record [size, mode, mtime] of path, and in `found` whether the
+// system knows the path. follow == 0 describes a symbolic link itself.
+fn fs_stat_record(path_addr: i64, follow: i64) -> i64 {
+    let rec: i64 = __mind_alloc(32);
+    let r: i64 = mind_fs_stat(path_addr as *const u8, follow, rec as *mut u8);
+    let found: i64 = if r == 0 {
+        1
+    } else {
+        0
+    };
+    __mind_store_i64(rec + 24, found);
+    rec
 }
 
-fn fs_stat_mode(buf: i64) -> i64 {
-    __mind_load_i64(buf + 24) & 65535
-}
-
-fn fs_stat_mtime(buf: i64) -> i64 {
-    __mind_load_i64(buf + 88)
+// 1 when the path exists and its file type is `kind` (s_ifdir or s_ifreg).
+fn fs_is_kind(rec: i64, kind: i64) -> i64 {
+    if (__mind_load_i64(rec + 8) & s_ifmt()) == kind {
+        1
+    } else {
+        0
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -250,7 +263,7 @@ pub fn read_to_string(path_addr: i64) -> i64 {
     __mind_store_i64(rec + 0, 0);
     __mind_store_i64(rec + 8, 0);
     __mind_store_i64(rec + 16, 0);
-    let fd: i64 = open(path_addr as *const u8, o_rdonly() as i32, 0) as i64;
+    let fd: i64 = mind_fs_open(path_addr as *const u8, 0);
     if fd < 0 {
         return rec;
     }
@@ -341,8 +354,7 @@ pub fn write_string(path_addr: i64, buf_addr: i64, buf_len: i64) -> i64 {
     if buf_len < 0 {
         return 0;
     }
-    let flags: i64 = o_wronly() + o_creat() + o_trunc();
-    let fd: i64 = open(path_addr as *const u8, flags as i32, 420) as i64;
+    let fd: i64 = mind_fs_open(path_addr as *const u8, 1);
     if fd < 0 {
         return 0;
     }
@@ -365,8 +377,7 @@ pub fn append_string(path_addr: i64, buf_addr: i64, buf_len: i64) -> i64 {
     if buf_len < 0 {
         return 0;
     }
-    let flags: i64 = o_wronly() + o_creat() + o_append();
-    let fd: i64 = open(path_addr as *const u8, flags as i32, 420) as i64;
+    let fd: i64 = mind_fs_open(path_addr as *const u8, 2);
     if fd < 0 {
         return 0;
     }
@@ -385,12 +396,11 @@ pub fn append_string(path_addr: i64, buf_addr: i64, buf_len: i64) -> i64 {
 
 // Populate vec_h by reading all entries from dirp, skipping "." and "..".
 fn fs_readdir_rec(vec_h: i64, dirp: i64) -> i64 {
-    let ep: i64 = readdir(dirp as *mut u8) as i64;
-    if ep == 0 {
+    let ep: i64 = __mind_alloc(16);
+    if mind_fs_readdir(dirp, ep as *mut u8) == 0 {
         0
     } else {
-        let d_type: i64 = __mind_load_i8(ep + 18);
-        let name_ptr: i64 = ep + 19;
+        let name_ptr: i64 = __mind_load_i64(ep + 8);
         let b0: i64 = __mind_load_i8(name_ptr);
         let b1: i64 = __mind_load_i8(name_ptr + 1);
         let skip: i64 = if b0 == 46 {
@@ -414,19 +424,10 @@ fn fs_readdir_rec(vec_h: i64, dirp: i64) -> i64 {
         if skip == 0 {
             let name_len: i64 = fs_cstr_len(name_ptr);
             let name_copy: i64 = fs_heap_copy(name_ptr, name_len);
-            let flags: i64 = if d_type == dt_dir() {
-                1
-            } else {
-                if d_type == dt_reg() {
-                    2
-                } else {
-                    0
-                }
-            };
             let entry: i64 = __mind_alloc(24);
             __mind_store_i64(entry + 0, name_copy);
             __mind_store_i64(entry + 8, name_len);
-            __mind_store_i64(entry + 16, flags);
+            __mind_store_i64(entry + 16, __mind_load_i64(ep));
             let _ = fs_vec_push(vec_h, entry);
         }
         fs_readdir_rec(vec_h, dirp)
@@ -444,12 +445,12 @@ pub fn read_dir(path_addr: i64) -> i64 {
     __mind_store_i64(vec_h + 0, 0);
     __mind_store_i64(vec_h + 8, 0);
     __mind_store_i64(vec_h + 16, 0);
-    let dirp: i64 = opendir(path_addr as *const u8) as i64;
+    let dirp: i64 = mind_fs_opendir(path_addr as *const u8);
     if dirp == 0 {
         return vec_h;
     }
     let _ = fs_readdir_rec(vec_h, dirp);
-    let _ = closedir(dirp as *mut u8);
+    let _ = mind_fs_closedir(dirp);
     vec_h
 }
 
@@ -499,14 +500,7 @@ pub fn mkdir_p(path_addr: i64, mode: i64) -> i64 {
     }
     let work: i64 = fs_heap_copy(path_addr, plen);
     let _ = fs_mkdir_p_walk(work, plen, 1, mode);
-    let buf: i64 = __mind_alloc(144);
-    let _ = memset(buf as *mut u8, 0, 144);
-    let sr: i64 = stat(path_addr as *const u8, buf as *mut u8) as i64;
-    if sr == 0 {
-        1
-    } else {
-        0
-    }
+    __mind_load_i64(fs_stat_record(path_addr, 1) + 24)
 }
 
 // fs_rmdir — remove an empty directory. Returns 1 on success.
@@ -560,18 +554,11 @@ fn fs_remove_recursive_entries(path_addr: i64, plen: i64, vec_h: i64, idx: i64) 
 
 // remove_recursive — remove a file or directory tree.
 pub fn remove_recursive(path_addr: i64) -> i64 {
-    let buf: i64 = __mind_alloc(144);
-    let _ = memset(buf as *mut u8, 0, 144);
-    let sr: i64 = lstat(path_addr as *const u8, buf as *mut u8) as i64;
-    if sr != 0 {
+    let rec: i64 = fs_stat_record(path_addr, 0);
+    if __mind_load_i64(rec + 24) == 0 {
         return 0;
     }
-    let mode: i64 = __mind_load_i64(buf + 24) & 65535;
-    let is_dir: i64 = if (mode & s_ifmt()) == s_ifdir() {
-        1
-    } else {
-        0
-    };
+    let is_dir: i64 = fs_is_kind(rec, s_ifdir());
     if is_dir == 0 {
         return remove_file(path_addr);
     }
@@ -605,44 +592,15 @@ pub fn fs_rename(from_addr: i64, to_addr: i64) -> i64 {
 // ---------------------------------------------------------------------------
 
 pub fn exists(path_addr: i64) -> i64 {
-    let buf: i64 = __mind_alloc(144);
-    let _ = memset(buf as *mut u8, 0, 144);
-    let r: i64 = stat(path_addr as *const u8, buf as *mut u8) as i64;
-    if r == 0 {
-        1
-    } else {
-        0
-    }
+    __mind_load_i64(fs_stat_record(path_addr, 1) + 24)
 }
 
 pub fn is_dir(path_addr: i64) -> i64 {
-    let buf: i64 = __mind_alloc(144);
-    let _ = memset(buf as *mut u8, 0, 144);
-    let r: i64 = stat(path_addr as *const u8, buf as *mut u8) as i64;
-    if r != 0 {
-        return 0;
-    }
-    let mode: i64 = __mind_load_i64(buf + 24) & 65535;
-    if (mode & s_ifmt()) == s_ifdir() {
-        1
-    } else {
-        0
-    }
+    fs_is_kind(fs_stat_record(path_addr, 1), s_ifdir())
 }
 
 pub fn is_file(path_addr: i64) -> i64 {
-    let buf: i64 = __mind_alloc(144);
-    let _ = memset(buf as *mut u8, 0, 144);
-    let r: i64 = stat(path_addr as *const u8, buf as *mut u8) as i64;
-    if r != 0 {
-        return 0;
-    }
-    let mode: i64 = __mind_load_i64(buf + 24) & 65535;
-    if (mode & s_ifmt()) == s_ifreg() {
-        1
-    } else {
-        0
-    }
+    fs_is_kind(fs_stat_record(path_addr, 1), s_ifreg())
 }
 
 // ---------------------------------------------------------------------------
@@ -651,20 +609,7 @@ pub fn is_file(path_addr: i64) -> i64 {
 
 // fs_stat — return a FileStat heap record [size, mode, mtime] for path.
 pub fn fs_stat(path_addr: i64) -> i64 {
-    let rec: i64 = __mind_alloc(24);
-    __mind_store_i64(rec + 0, 0);
-    __mind_store_i64(rec + 8, 0);
-    __mind_store_i64(rec + 16, 0);
-    let buf: i64 = __mind_alloc(144);
-    let _ = memset(buf as *mut u8, 0, 144);
-    let r: i64 = stat(path_addr as *const u8, buf as *mut u8) as i64;
-    if r != 0 {
-        return rec;
-    }
-    __mind_store_i64(rec + 0, fs_stat_size(buf));
-    __mind_store_i64(rec + 8, fs_stat_mode(buf));
-    __mind_store_i64(rec + 16, fs_stat_mtime(buf));
-    rec
+    fs_stat_record(path_addr, 1)
 }
 
 // canonicalize — resolve path to absolute form.

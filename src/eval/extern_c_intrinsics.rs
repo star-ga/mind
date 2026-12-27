@@ -17,6 +17,7 @@ pub(crate) fn is_extern_c_intrinsic(name: &str) -> bool {
     matches!(
         name,
         "open"
+            | "mind_fs_open"
             | "lseek"
             | "read"
             | "close"
@@ -44,6 +45,7 @@ pub(crate) fn is_runtime_string_fn(name: &str) -> bool {
 pub(crate) fn eval_extern_c_intrinsic(name: &str, args: &[i64]) -> Result<i64, String> {
     match (name, args) {
         ("open", [path_addr, flags, mode]) => open_rdonly(*path_addr, *flags, *mode),
+        ("mind_fs_open", [path_addr, how]) => open_rdonly(*path_addr, *how, 0),
         ("lseek", [fd, offset, whence]) => lseek_fake_fd(*fd, *offset, *whence),
         ("read", [fd, buf_addr, count]) => read_fake_fd(*fd, *buf_addr, *count),
         ("close", [fd]) => close_fake_fd(*fd),
