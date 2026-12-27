@@ -91,7 +91,7 @@ pub fn parse_expr(toks: Vec, pos: i64, buf: i64) -> ParseResult {
 // this with no_struct=1 so an `Ident {` head is NOT mis-read as a struct-lit.
 pub fn parse_expr_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseResult {
     let prim: ParseResult = parse_postfix_ns(toks, pos, buf, no_struct);
-    parse_pratt_ns(toks, pr_pos(prim), buf, pr_node(prim), 1, no_struct)
+    parse_pratt_ns(toks, pr_pos(prim), buf, pr_node(prim), 1, no_struct, 0)
 }
 
 // Postfix wrapper around parse_primary: after a primary is parsed, greedily
@@ -332,12 +332,13 @@ pub fn parse_postfix_end(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResul
 }
 
 pub fn parse_pratt(toks: Vec, pos: i64, buf: i64, lhs: i64, min_prec: i64) -> ParseResult {
-    parse_pratt_ns(toks, pos, buf, lhs, min_prec, 0)
+    parse_pratt_ns(toks, pos, buf, lhs, min_prec, 0, 0)
 }
 
 // no_struct propagates to every RHS operand: in `i < n` condition position the
-// `n` is still condition position, so `n { ... }` is NOT a struct-lit either.
-pub fn parse_pratt_ns(toks: Vec, pos: i64, buf: i64, lhs: i64, min_prec: i64, no_struct: i64) -> ParseResult {
+// `n` is still condition position, so `n { ... }` is NOT a struct-lit either. `lhs_op` is the
+// operator that made `lhs` here, or 0 for an operand.
+pub fn parse_pratt_ns(toks: Vec, pos: i64, buf: i64, lhs: i64, min_prec: i64, no_struct: i64, lhs_op: i64) -> ParseResult {
     if at_eof(toks, pos) == 1 {
         return pr_new(pos, lhs);
     }
@@ -351,7 +352,7 @@ pub fn parse_pratt_ns(toks: Vec, pos: i64, buf: i64, lhs: i64, min_prec: i64, no
     }
 
     let rhs_prim: ParseResult = parse_postfix_ns(toks, pos + 1, buf, no_struct);
-    let rhs_full: ParseResult = parse_pratt_ns(toks, pr_pos(rhs_prim), buf, pr_node(rhs_prim), prec + 1, no_struct);
+    let rhs_full: ParseResult = parse_pratt_ns(toks, pr_pos(rhs_prim), buf, pr_node(rhs_prim), prec + 1, no_struct, 0);
 
     let lhs_lo: i64 = ast_span_lo(lhs);
     let rhs_hi: i64 = ast_span_hi(pr_node(rhs_full));
@@ -363,15 +364,19 @@ pub fn parse_pratt_ns(toks: Vec, pos: i64, buf: i64, lhs: i64, min_prec: i64, no
     // comparison (`a > 0 && b > 0` == `(a>0) && (b>0)`).
     if k == tk_andand() {
         let comb_a: i64 = desugar_andand(lhs_lo, rhs_hi, lhs, pr_node(rhs_full));
-        return parse_pratt_ns(toks, pr_pos(rhs_full), buf, comb_a, min_prec, no_struct);
+        return parse_pratt_ns(toks, pr_pos(rhs_full), buf, comb_a, min_prec, no_struct, k);
     }
     if k == tk_oror() {
         let comb_o: i64 = desugar_oror(lhs_lo, rhs_hi, lhs, pr_node(rhs_full));
-        return parse_pratt_ns(toks, pr_pos(rhs_full), buf, comb_o, min_prec, no_struct);
+        return parse_pratt_ns(toks, pr_pos(rhs_full), buf, comb_o, min_prec, no_struct, k);
     }
 
-    let op_tag: i64 = tk_to_op(k);
-    let combined: i64 = ast_new_binop(lhs_lo, rhs_hi, lhs, pr_node(rhs_full), op_tag);
+    // The first operator of the right operand, when it has one.
+    let mut rhs_op: i64 = 0;
+    if pr_pos(rhs_full) > pr_pos(rhs_prim) {
+        rhs_op = tok_kind(toks, pr_pos(rhs_prim));
+    }
+    let combined: i64 = join_binop(toks, pos, lhs, pr_node(rhs_full), lhs_op, rhs_op);
 
-    parse_pratt_ns(toks, pr_pos(rhs_full), buf, combined, min_prec, no_struct)
+    parse_pratt_ns(toks, pr_pos(rhs_full), buf, combined, min_prec, no_struct, k)
 }

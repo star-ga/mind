@@ -3,6 +3,27 @@ import std.string;
 import std.json;
 import std.json_canon;
 
+// 1 when both dumps refuse the value.
+fn refused(h: i64) -> i64 {
+    if jv_dump_canonical(h) == 0 && jv_dump_pretty_py(h) == 0 {
+        return 1;
+    }
+    0
+}
+
+// 2 when both dumps take the value of the text, 1 when only the canonical does.
+fn of_text(t: String) -> i64 {
+    let h: i64 = jv_parse(string_addr(t), string_len(t));
+    let mut n: i64 = 0;
+    if jv_dump_canonical(h) != 0 {
+        n = n + 1;
+    }
+    if jv_dump_pretty_py(h) != 0 {
+        n = n + 1;
+    }
+    n
+}
+
 fn main() -> i64 {
     let v: Value = int(0 - 9223372036854775807 - 1);
     let sb: i64 = jv_dump_canonical(v.h);
@@ -14,5 +35,20 @@ fn main() -> i64 {
         print(__mind_load_i8(a + i));
         i = i + 1;
     }
+    // A string record that code builds from bytes that are no UTF-8: refused
+    // by both dumps, as a value and as a key.
+    let p: i64 = __mind_alloc(2);
+    __mind_store_i8(p, 193);
+    __mind_store_i8(p + 1, 129);
+    let s: i64 = json.jv_make_string(p, 2, 2);
+    print(refused(s));
+    let o: i64 = json.jv_make_object();
+    let _ = json.jv_tbl_set(o, json.jvstr_alloc(p, 2), json.jv_make_null());
+    print(refused(o));
+    // The Python form of a number with an exponent is a float: refused there.
+    // The canonical dump writes its integer value.
+    print(of_text("1e5"));
+    print(of_text("1.0e0"));
+    print(of_text("100000"));
     return 0;
 }

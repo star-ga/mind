@@ -160,6 +160,12 @@ writes that leave a region, and the writes and exits that leave an expression.
   the home path. The value path takes such a write only from a statement.
 - `nbt_extern_decl.mind`: The declarations of an `extern "C"` block, read from its tokens: the
   header clauses, each name, parameter and result type, and the record count of the mic@3 note.
+- `nb_sig_alias.mind`: The type aliases whose target is more than one word, for the type
+  record of a function.
+- `nb_sig_form.mind`: The forms of a type that the writer of the type records writes as the
+  host does; a module with another form is refused.
+- `nb_sig_record.mind`: The mic@3 type record of a function: the declaration `fn <name>` after
+  its FnDef when a parameter or the written result has a type other than `i64`.
 - `nb_entry_stub.mind`: The program start of an image whose program calls `main`: the test for
   such a call and the stub that calls `main` once and ends the process with its result.
 - `nb_parse_top.mind`: The item chain and the public entries `parse` and `parse_native`.

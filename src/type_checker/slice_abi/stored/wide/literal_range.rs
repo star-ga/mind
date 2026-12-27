@@ -18,6 +18,7 @@ use super::super::Stores;
 use super::super::types::{Integer, Ty, integer};
 use super::LITERAL_RANGE_CODE;
 use crate::ast::{BinOp, BitOp, Literal, MatchArm, Node, Span, TypeAnn};
+use crate::diagnostics::NARROWING_CODE;
 use crate::doc::render_type;
 use crate::opt::fold::const_int;
 
@@ -48,6 +49,23 @@ fn whole(node: &Node, src: &str) -> Option<Whole> {
     }
 }
 
+/// The value that `Some(x).unwrap()`, `Ok(x).unwrap()` or `Err(x).unwrap_err()` gives: `x`.
+fn taken(node: &Node) -> &Node {
+    match node {
+        Node::Paren(inner, _) => taken(inner),
+        Node::MethodCall {
+            receiver, method, ..
+        } => match &**receiver {
+            Node::Call { callee, args, .. } => match (&method[..], &callee[..], &args[..]) {
+                ("unwrap", "Some" | "Ok", [value]) | ("unwrap_err", "Err", [value]) => taken(value),
+                _ => node,
+            },
+            _ => node,
+        },
+        _ => node,
+    }
+}
+
 fn limits(of: Integer) -> (i128, i128) {
     let top = 1i128 << (of.bits - u32::from(of.signed));
     (if of.signed { -top } else { 0 }, top - 1)
@@ -69,7 +87,7 @@ fn outside(number: i128, of: Integer, ty: &str) -> Option<String> {
 
 /// The fault of the literal `node` in a place of the type `ty`, with the words for it.
 pub(crate) fn place_fault(node: &Node, ty: &TypeAnn, src: &str) -> Option<String> {
-    let name = render_type(ty);
+    let (node, name) = (taken(node), render_type(ty));
     if let Some(number) = past_f32(node, ty) {
         return Some(format!(
             "the literal {number:e} is outside the range of `{name}`: the largest finite value is \
@@ -82,6 +100,35 @@ pub(crate) fn place_fault(node: &Node, ty: &TypeAnn, src: &str) -> Option<String
         return None;
     }
     outside(found.number, of, &name)
+}
+
+/// The value of a calculation of literals only, or the first step of it that `of` does not hold.
+fn steps(node: &Node, of: Integer, src: &str) -> Option<Result<i128, i128>> {
+    let value = match node {
+        Node::Paren(inner, _) => return steps(inner, of, src),
+        Node::Binary {
+            op, left, right, ..
+        } => {
+            let (left, right) = (steps(left, of, src)?, steps(right, of, src)?);
+            let (Ok(a), Ok(b)) = (left, right) else {
+                return Some(left.and(right));
+            };
+            match op {
+                BinOp::Add => a.checked_add(b)?,
+                BinOp::Sub => a.checked_sub(b)?,
+                BinOp::Mul => a.checked_mul(b)?,
+                BinOp::Div => a.checked_div(b)?,
+                _ => return None,
+            }
+        }
+        _ => return whole(node, src).map(|of| Ok(of.number)),
+    };
+    let (low, high) = limits(of);
+    Some(if (low..=high).contains(&value) {
+        Ok(value)
+    } else {
+        Err(value)
+    })
 }
 
 /// A float literal for the type `ty` that is finite, and whose nearest `f32` is not.
@@ -145,6 +192,17 @@ impl Stores<'_> {
     pub(in super::super) fn literal_place(&mut self, value: &Node, ty: &TypeAnn) {
         if let Some(message) = place_fault(value, ty, self.src) {
             self.report(message, value.span(), LITERAL_RANGE_CODE);
+        } else if let Some(of) = integer(ty) {
+            if let Some(Err(number)) = steps(value, of, self.src) {
+                let ((low, high), name) = (limits(of), render_type(ty));
+                let message = format!(
+                    "a step of this calculation gives {number}, outside the range of `{name}`, \
+                     {low} to {high}: the place keeps the low {} bits; write `(..) as {name}` to \
+                     say so, a later release refuses it without the cast",
+                    of.bits
+                );
+                self.report(message, value.span(), NARROWING_CODE);
+            }
         }
     }
 

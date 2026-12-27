@@ -293,7 +293,12 @@ fn a_list_of_both_signs_warns() {
         ("literal_behind", "i64", "[x, 1]", false),
         ("literal_first", "i64", "[1, x]", false),
         ("one_sign", "u64", "[x, y]", false),
-        ("unknown", "i64", "[x, y, if y > 0 { x } else { y }]", false),
+        (
+            "one_of_both",
+            "i64",
+            "[x, y, if y > 0 { x } else { y }]",
+            true,
+        ),
     ] {
         let source = format!(
             "fn f(x: u64, y: {ty}) -> i64 {{\n    let v = {list}\n    if v[0] > 5 {{ return 1 }}\n    \

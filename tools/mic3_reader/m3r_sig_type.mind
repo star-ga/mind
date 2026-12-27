@@ -1,0 +1,369 @@
+// tools/mic3_reader/m3r_sig_type.mind — the strict reader of the written form of a type:
+// the texts that a compiler writes into a type record and no other one. The same grammar
+// as src/ir/compact/v3/signature_record/written.rs, function by function.
+//
+//   m3r_sig_text(c, rank)   0 a type, 1 no written type, 2 larger than the budget
+//
+// The state `r` is [ text | length | cursor | answer | module ]. The first refusal is
+// sticky: every read after it takes nothing.
+
+import m3r_mem;
+import m3r_wire;
+import m3r_text;
+
+// The bytes that the host takes for one type, one name and one dimension.
+fn m3r_ty_node() -> i64 {
+    return 56;
+}
+
+fn m3r_ty_name() -> i64 {
+    return 24;
+}
+
+fn m3r_ty_dim() -> i64 {
+    return 16;
+}
+
+fn m3r_ty_no(r: i64, why: i64) -> i64 {
+    if m3r_g(r, 3) == 0 {
+        m3r_s(r, 3, why)
+    }
+    return 0;
+}
+
+fn m3r_ty_pay(r: i64, bytes: i64) -> i64 {
+    let c: i64 = m3r_g(r, 4);
+    if m3r_g(c, 6) < bytes {
+        return m3r_ty_no(r, 2);
+    }
+    m3r_s(c, 6, m3r_g(c, 6) - bytes);
+    return 1;
+}
+
+// The byte at the cursor, or 0 at the end and behind a refusal.
+fn m3r_ty_byte(r: i64) -> i64 {
+    if m3r_g(r, 3) != 0 || m3r_g(r, 2) >= m3r_g(r, 1) {
+        return 0;
+    }
+    return m3r_b(m3r_g(r, 0), m3r_g(r, 2));
+}
+
+fn m3r_ty_eat_byte(r: i64) -> i64 {
+    m3r_s(r, 2, m3r_g(r, 2) + 1);
+    return 1;
+}
+
+fn m3r_ty_eat(r: i64, token: String) -> i64 {
+    let at: i64 = m3r_g(r, 2);
+    if m3r_g(r, 3) != 0 || m3r_g(r, 1) - at < token.len {
+        return 0;
+    }
+    if m3r_cmp(m3r_g(r, 0) + at, token.len, token.addr, token.len) != 0 {
+        return 0;
+    }
+    m3r_s(r, 2, at + token.len);
+    return 1;
+}
+
+fn m3r_ty_need(r: i64, token: String) -> i64 {
+    if m3r_ty_eat(r, token) == 1 {
+        return 1;
+    }
+    return m3r_ty_no(r, 1);
+}
+
+fn m3r_ty_is_digit(b: i64) -> i64 {
+    if b >= 48 && b <= 57 {
+        return 1;
+    }
+    return 0;
+}
+
+fn m3r_ty_in_word(b: i64) -> i64 {
+    if m3r_ty_is_digit(b) == 1 || b == 95 || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) {
+        return 1;
+    }
+    return 0;
+}
+
+// The length of the run of digits, or of word bytes, at the cursor: at least 1.
+fn m3r_ty_run(r: i64, digits: i64) -> i64 {
+    let from: i64 = m3r_g(r, 2);
+    let mut more: i64 = 1;
+    while more == 1 {
+        let b: i64 = m3r_ty_byte(r);
+        if digits == 1 {
+            more = m3r_ty_is_digit(b);
+        } else {
+            more = m3r_ty_in_word(b);
+        }
+        m3r_s(r, 2, m3r_g(r, 2) + more)
+    }
+    if m3r_g(r, 2) == from {
+        return m3r_ty_no(r, 1);
+    }
+    return m3r_g(r, 2) - from;
+}
+
+fn m3r_ty_word(r: i64) -> i64 {
+    if m3r_ty_is_digit(m3r_ty_byte(r)) == 1 {
+        return m3r_ty_no(r, 1);
+    }
+    return m3r_ty_run(r, 0);
+}
+
+// A number as a writer prints it, with no leading zero, of at most `top`.
+fn m3r_ty_number(r: i64, top: String) -> i64 {
+    let at: i64 = m3r_g(r, 0) + m3r_g(r, 2);
+    let n: i64 = m3r_ty_run(r, 1);
+    if n == 0 || (n > 1 && m3r_b(at, 0) == 48) || n > top.len {
+        return m3r_ty_no(r, 1);
+    }
+    if n == top.len {
+        if m3r_cmp(at, n, top.addr, n) > 0 {
+            return m3r_ty_no(r, 1);
+        }
+    }
+    return n;
+}
+
+// `a`, or a module path `a.b.c`. Returns its length.
+fn m3r_ty_path(r: i64) -> i64 {
+    let from: i64 = m3r_g(r, 2);
+    m3r_ty_word(r);
+    while m3r_ty_eat(r, ".") == 1 {
+        m3r_ty_word(r)
+    }
+    return m3r_g(r, 2) - from;
+}
+
+// One item of a list: 0 a type, 1 a dimension of a tensor, 2 one of a sparse tensor.
+fn m3r_ty_item(r: i64, what: i64, depth: i64) -> i64 {
+    if what == 0 {
+        return m3r_ty_any(r, depth + 1);
+    }
+    if what == 2 {
+        m3r_ty_pay(r, m3r_ty_dim());
+        if m3r_ty_is_digit(m3r_ty_byte(r)) == 1 {
+            return m3r_ty_number(r, "18446744073709551615");
+        }
+        return m3r_ty_word(r);
+    }
+    let mut n: i64 = 0;
+    if m3r_ty_is_digit(m3r_ty_byte(r)) == 1 {
+        n = m3r_ty_run(r, 1);
+    } else {
+        n = m3r_ty_word(r);
+    }
+    return m3r_ty_pay(r, m3r_ty_name() + n);
+}
+
+// The items up to `close`, separated by `, `.
+fn m3r_ty_list(r: i64, close: String, what: i64, depth: i64) -> i64 {
+    if m3r_ty_eat(r, close) == 1 {
+        return 1;
+    }
+    m3r_ty_item(r, what, depth);
+    while m3r_ty_eat(r, ", ") == 1 {
+        m3r_ty_item(r, what, depth)
+    }
+    return m3r_ty_need(r, close);
+}
+
+// After the element of an array: `; N]`.
+fn m3r_ty_array(r: i64) -> i64 {
+    m3r_ty_pay(r, m3r_ty_node());
+    m3r_ty_need(r, "; ");
+    m3r_ty_number(r, "4294967295");
+    return m3r_ty_need(r, "]");
+}
+
+// After `(`: `()`, `(T,)` or `(T, U)`.
+fn m3r_ty_tuple(r: i64, depth: i64) -> i64 {
+    if m3r_ty_eat(r, ")") == 1 {
+        return 1;
+    }
+    m3r_ty_any(r, depth + 1);
+    if m3r_ty_eat(r, ",)") == 1 {
+        return 1;
+    }
+    m3r_ty_need(r, ", ");
+    m3r_ty_any(r, depth + 1);
+    while m3r_ty_eat(r, ", ") == 1 {
+        m3r_ty_any(r, depth + 1)
+    }
+    return m3r_ty_need(r, ")");
+}
+
+// `dtype[dims]>` of a tensor.
+fn m3r_ty_tensor(r: i64) -> i64 {
+    m3r_ty_pay(r, m3r_ty_name() + m3r_ty_path(r));
+    m3r_ty_need(r, "[");
+    m3r_ty_list(r, "]", 1, 0);
+    return m3r_ty_need(r, ">");
+}
+
+// After `tensor<sparse[`.
+fn m3r_ty_sparse(r: i64, depth: i64) -> i64 {
+    let row: i64 = m3r_ty_eat(r, "csr], ");
+    if row == 0 && m3r_ty_eat(r, "csc], ") == 0 && m3r_ty_eat(r, "coo], ") == 0 {
+        m3r_ty_need(r, "bsr], ")
+    }
+    m3r_ty_any(r, depth + 1);
+    m3r_ty_need(r, "[");
+    m3r_ty_list(r, "]", 2, 0);
+    return m3r_ty_need(r, ">");
+}
+
+pub fn m3r_ty_is(p: i64, n: i64, name: String) -> i64 {
+    if m3r_cmp(p, n, name.addr, name.len) == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+// The scalars that are no names: nothing can follow them.
+fn m3r_ty_scalar(p: i64, n: i64) -> i64 {
+    return m3r_ty_is(p, n, "i32") + m3r_ty_is(p, n, "i64") + m3r_ty_is(p, n, "f32") + m3r_ty_is(p, n, "f64") + m3r_ty_is(p, n, "bool") + m3r_ty_is(p, n, "u32");
+}
+
+// `q64`, `u7`, `f128`: the name of a scalar that the language does not have.
+fn m3r_ty_no_scalar(p: i64, n: i64) -> i64 {
+    let first: i64 = m3r_b(p, 0);
+    if n < 2 || (first != 105 && first != 117 && first != 102 && first != 113) {
+        return 0;
+    }
+    let mut i: i64 = 1;
+    while i < n {
+        if m3r_ty_is_digit(m3r_b(p, i)) == 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    let small: i64 = m3r_ty_is(p, n, "i8") + m3r_ty_is(p, n, "i16") + m3r_ty_is(p, n, "u8") + m3r_ty_is(p, n, "u16");
+    let wide: i64 = m3r_ty_is(p, n, "u64") + m3r_ty_is(p, n, "f16") + m3r_ty_is(p, n, "q16");
+    return 1 - small - wide;
+}
+
+// Does the file declare a struct of this name? The registry is in name order.
+fn m3r_ty_struct(c: i64, p: i64, n: i64) -> i64 {
+    let mut lo: i64 = 0;
+    let mut hi: i64 = m3r_g(c, 25);
+    while lo < hi {
+        let mid: i64 = (lo + hi) / 2;
+        let rank: i64 = m3r_g(m3r_g(m3r_g(c, 24), mid), 0);
+        let order: i64 = m3r_cmp(m3r_rank_addr(c, rank), m3r_rank_len(c, rank), p, n);
+        if order == 0 {
+            return 1;
+        }
+        if order < 0 {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return 0;
+}
+
+// A scalar, or a name of the module or of a module path, with its arguments.
+fn m3r_ty_named(r: i64, depth: i64) -> i64 {
+    let p: i64 = m3r_g(r, 0) + m3r_g(r, 2);
+    let n: i64 = m3r_ty_path(r);
+    if m3r_g(r, 3) != 0 {
+        return 0;
+    }
+    if m3r_ty_scalar(p, n) == 1 {
+        return 1;
+    }
+    if m3r_ty_eat(r, "<") == 1 {
+        m3r_ty_pay(r, m3r_ty_name() + n);
+        return m3r_ty_list(r, ">", 0, depth);
+    }
+    // `bytes[32]`: the size is a part of the name. Any other `[` opens the shape of a
+    // sparse tensor.
+    let behind: i64 = m3r_g(r, 2);
+    if m3r_ty_eat(r, "[") == 1 {
+        let mut size: i64 = 0;
+        while m3r_ty_is_digit(m3r_ty_byte(r)) == 1 {
+            size = size + m3r_ty_eat_byte(r);
+        }
+        if size > 0 && m3r_ty_eat(r, "]") == 1 {
+            return m3r_ty_pay(r, n + size);
+        }
+        m3r_s(r, 2, behind)
+    }
+    if m3r_ty_no_scalar(p, n) == 1 {
+        if m3r_ty_struct(m3r_g(r, 4), p, n) == 0 {
+            return m3r_ty_no(r, 1);
+        }
+    }
+    return m3r_ty_pay(r, m3r_ty_name() + n);
+}
+
+// After `&[` or `&mut [`: a slice `T]`, or a reference to an array `T; N]`.
+fn m3r_ty_bracket(r: i64, depth: i64) -> i64 {
+    m3r_ty_any(r, depth + 1);
+    if m3r_ty_eat(r, "]") == 1 {
+        return 1;
+    }
+    return m3r_ty_array(r);
+}
+
+// After `extern "C" fn(`.
+fn m3r_ty_pointer(r: i64, depth: i64) -> i64 {
+    m3r_ty_list(r, ")", 0, depth);
+    if m3r_ty_eat(r, " -> ") == 1 {
+        return m3r_ty_any(r, depth + 1);
+    }
+    return 1;
+}
+
+fn m3r_ty_any(r: i64, depth: i64) -> i64 {
+    if m3r_g(r, 3) != 0 || depth >= m3r_max_depth() {
+        return m3r_ty_no(r, 1);
+    }
+    m3r_ty_pay(r, m3r_ty_node());
+    if m3r_ty_eat(r, "extern \"C\" fn(") == 1 {
+        return m3r_ty_pointer(r, depth);
+    }
+    if m3r_ty_eat(r, "*const ") == 1 || m3r_ty_eat(r, "*mut ") == 1 {
+        return m3r_ty_any(r, depth + 1);
+    }
+    if m3r_ty_eat(r, "&mut [") == 1 || m3r_ty_eat(r, "&[") == 1 {
+        return m3r_ty_bracket(r, depth);
+    }
+    if m3r_ty_eat(r, "&mut ") == 1 || m3r_ty_eat(r, "&") == 1 {
+        return m3r_ty_any(r, depth + 1);
+    }
+    if m3r_ty_eat(r, "[") == 1 {
+        m3r_ty_any(r, depth + 1);
+        return m3r_ty_array(r);
+    }
+    if m3r_ty_eat(r, "(") == 1 {
+        return m3r_ty_tuple(r, depth);
+    }
+    if m3r_ty_eat(r, "diff tensor<") == 1 {
+        return m3r_ty_tensor(r);
+    }
+    if m3r_ty_eat(r, "tensor<sparse[") == 1 {
+        return m3r_ty_sparse(r, depth);
+    }
+    if m3r_ty_eat(r, "tensor<") == 1 {
+        return m3r_ty_tensor(r);
+    }
+    return m3r_ty_named(r, depth);
+}
+
+pub fn m3r_sig_text(c: i64, rank: i64) -> i64 {
+    let r: i64 = m3r_zeros(5);
+    m3r_s(r, 0, m3r_rank_addr(c, rank));
+    m3r_s(r, 1, m3r_rank_len(c, rank));
+    m3r_s(r, 4, c);
+    m3r_ty_any(r, 0);
+    if m3r_g(r, 2) < m3r_g(r, 1) {
+        m3r_ty_no(r, 1)
+    }
+    let answer: i64 = m3r_g(r, 3);
+    __mind_free(r);
+    return answer;
+}

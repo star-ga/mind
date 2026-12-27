@@ -90,8 +90,8 @@ def nfn_mic3(src: str):
     fn.argtypes = [ctypes.c_int64] * 5
     sb = src.encode()
     sc = ctypes.create_string_buffer(sb, len(sb))
-    strbuf = ctypes.create_string_buffer(1 << 18)
-    offs = (ctypes.c_int64 * 8192)()
+    strbuf = ctypes.create_string_buffer((1 << 18) + len(sb) * 9 // 4)  # as the native driver sizes them
+    offs = (ctypes.c_int64 * (8192 + len(sb) // 2 + len(sb) // 8))()
     cc = (ctypes.c_int64 * 1)()
     es = fn(
         ctypes.cast(sc, ctypes.c_void_p).value,
@@ -213,7 +213,8 @@ RECORD_BINDING_CASES = [
     ('falling-assign-if-then-else',
      'pub fn probe(w:i64,a:i64)->i64{let mut s:i64=a;if w!=0{s=s+1;if w==5{s=7;}}else{s=s+2;}s}\n'),
 ]
-
+RECORD_BINDING_CASES.extend((f'signature-form-{n}', f'{d}\npub fn f(x: {t}) -> i64 {{ 1 }}\n') for n, (d, t) in enumerate([('', '[i64]'), ('', 'Vec<i64,>'), ('', 'Tensor<f32, [2, 3]>'), ('type F = f32;', 'tensor<F[2]>'), ('type N = i64;', 'tensor<f32[N]>'), ('type Vec = u64;', 'Vec<i64>'), ('', '[u8; 007]'), (''.join(['type C0 = u64;\n'] + [f'type C{i} = C{i - 1};\n' for i in range(1, 4096)]), 'C4095')]))  # a form that the host writes anew, and a chain of 4,096 names
+RECORD_BINDING_CASES.append(('signature-aliases', 'type R = [f64; 4];\ntype I = u64;\ntype S = R;\ntype U = S;\ntype P = (i64, I);\ntype O = (I,);\ntype G = Vec<Vec<I>>;\ntype E = Result<I, i64>;\ntype H = &I;\ntype A = [I; 2];\npub fn a(x: R) -> U { x }\npub fn b(x: P, y: O) -> i64 { 1 }\npub fn c(x: G, y: E) -> i64 { 1 }\npub fn d(x: [R; 2], y: Option<R>) -> i64 { 1 }\npub fn e(x: &[S], y: H) -> i64 { 1 }\npub fn f(x: A, y: usize, z: Late) -> i64 { 1 }\ntype Late = [usize; 3];\ntype C0 = [I; 2];\n' + ''.join(f'type C{n} = C{n - 1};\n' for n in range(1, 66)) + 'pub fn g(x: C65, y: Option<C65>) -> i64 { 1 }\n'))  # each alias form, and a chain of 65 names
 # Else forms in or around a returning block: the reference accepts each one and the self-host emitter
 # REFUSES it (no bytes, fail closed). Each pin is red when the emitter admits the form: an admitted
 # form must then prove byte equality as a row of RECORD_BINDING_CASES.
@@ -245,6 +246,7 @@ RECORD_BINDING_REFUSED_CASES = [
     ('literal-print-call', 'fn h() -> String { return "x"; }\npub fn probe() -> i64 { print(h()); return 0; }\n'),
     ('literal-let-string-print', 'fn h(t: i64) -> String { return "x"; }\npub fn probe() -> i64 { let s: String = h(1); print(s); return 0; }\n'),
     ('literal-let-untyped-print', 'fn h() -> String { return "x"; }\npub fn probe() -> i64 { let s = h(); print(s); return 0; }\n'),
+    ('type-in-brackets', 'fn h() -> (i64) { 1 }\npub fn probe() -> i64 { h() }\n'), ('own-usize', 'struct usize { a: i64 }\npub fn f(x: usize) -> i64 { 1 }\n'), ('own-usize-param', 'fn g<usize>(y: usize) -> i64 { 1 }\npub fn f(x: usize) -> i64 { 1 }\n'),
     ('literal-struct-lit', 'struct P { x: i64 }\npub fn probe() -> i64 { let p: P = P { x: 1 }; print("s"); return p.x; }\n'),
 ]
 

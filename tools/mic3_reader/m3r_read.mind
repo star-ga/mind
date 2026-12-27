@@ -14,6 +14,7 @@ import m3r_shape;
 import m3r_list;
 import m3r_type;
 import m3r_bound;
+import m3r_sig;
 
 // Read one field of kind `kind` into the cells at `f`.
 fn m3r_field(c: i64, kind: i64, f: i64, depth: i64) -> i64 {
@@ -362,6 +363,9 @@ pub fn m3r_open(addr: i64, len: i64) -> i64 {
         if m3r_list(c, 84, table) > 0 {
             m3r_s(c, 23, 1)
         }
+    }
+    if m3r_err(c) == 0 {
+        m3r_sig_check(c)
     }
     if m3r_err(c) != 0 {
         return c;

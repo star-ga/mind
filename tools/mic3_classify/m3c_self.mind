@@ -102,11 +102,14 @@ fn m3c_check(t: i64, name: String, hex: String, form: i64, want: String) -> i64 
     let got: i64 = m3r_writer(0 - 1, 4096);
     let c: i64 = m3r_open(data, n);
     let mut good: i64 = 0;
-    if m3r_err(c) == 0 {
-        m3c_say_form(c, got, m3r_g(t, 3), form);
-        if m3r_cmp(m3r_g(got, 0), m3r_g(got, 2), want.addr, want.len) == 0 {
-            good = 1;
-        }
+    // An artifact that does not decode has a verdict and no label.
+    if m3r_err(c) != 0 {
+        m3r_judge(c, got)
+    } else {
+        m3c_say_form(c, got, m3r_g(t, 3), form)
+    }
+    if m3r_cmp(m3r_g(got, 0), m3r_g(got, 2), want.addr, want.len) == 0 {
+        good = 1;
     }
     m3r_free(c);
     m3r_writer_free(got);

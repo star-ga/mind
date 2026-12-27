@@ -1,0 +1,117 @@
+// tools/mic3_reader/m3r_sig_say.mind — the text of the errors 40 .. 48 (m3r_sig.mind), word
+// for word the text of the host compiler.
+
+import m3r_mem;
+import m3r_wire;
+import m3r_say;
+
+// The number of the character at p[i] when `mindc verify` prints it as `\u{..}`: a control
+// character, or a mark that changes the direction of a line. Else -1.
+fn m3r_sig_hidden(p: i64, i: i64) -> i64 {
+    let b: i64 = m3r_b(p, i);
+    if b < 32 || b == 127 {
+        return b;
+    }
+    if b == 194 && m3r_b(p, i + 1) < 160 {
+        return m3r_b(p, i + 1);
+    }
+    if b != 226 {
+        return 0 - 1;
+    }
+    let v: i64 = 8192 + (m3r_b(p, i + 1) & 63) * 64 + (m3r_b(p, i + 2) & 63);
+    if (v >= 8203 && v <= 8207) || (v >= 8234 && v <= 8238) || (v >= 8294 && v <= 8297) {
+        return v;
+    }
+    return 0 - 1;
+}
+
+fn m3r_sig_digit(fd: i64, digits: String, at: i64) -> i64 {
+    return m3r_bytes(fd, digits.addr + at, 1);
+}
+
+fn m3r_sig_hex(fd: i64, v: i64) -> i64 {
+    if v > 15 {
+        m3r_sig_hex(fd, v / 16)
+    }
+    return m3r_sig_digit(fd, "0123456789abcdef", v % 16);
+}
+
+// The text (p, n), or its first 80 characters and three dots.
+fn m3r_sig_shown(fd: i64, p: i64, n: i64) -> i64 {
+    let mut chars: i64 = 0;
+    let mut hidden: i64 = 0 - 1;
+    let mut i: i64 = 0;
+    while i < n {
+        // A byte 10xxxxxx continues a character.
+        if (m3r_b(p, i) & 192) != 128 {
+            chars = chars + 1;
+            hidden = m3r_sig_hidden(p, i);
+            if hidden >= 0 && chars <= 80 {
+                m3r_t(fd, "\\u{");
+                m3r_sig_hex(fd, hidden);
+                m3r_t(fd, "}")
+            }
+        }
+        if chars > 80 {
+            return m3r_t(fd, "...");
+        }
+        if hidden < 0 {
+            m3r_bytes(fd, p + i, 1)
+        }
+        i = i + 1;
+    }
+    return n;
+}
+
+fn m3r_sig_name(c: i64, fd: i64, rank: i64, skip: i64) -> i64 {
+    return m3r_sig_shown(fd, m3r_rank_addr(c, rank) + skip, m3r_rank_len(c, rank) - skip);
+}
+
+fn m3r_sig_what(fd: i64, code: i64, counts: i64) -> i64 {
+    if code == 40 {
+        return m3r_t(fd, "names no function directly before it");
+    }
+    if code == 41 {
+        return m3r_t(fd, "is on a name that no source gives");
+    }
+    if code == 43 {
+        return m3r_t(fd, "has two different type lists");
+    }
+    if code == 44 {
+        return m3r_t(fd, "holds more than types");
+    }
+    if code == 45 {
+        m3r_t(fd, "holds ");
+        m3r_dec(fd, counts >> 32);
+        m3r_t(fd, " parameter types, the function has ");
+        m3r_dec(fd, counts & 4294967295);
+        return m3r_t(fd, " parameters");
+    }
+    if code == 46 {
+        return m3r_t(fd, "holds no type other than i64");
+    }
+    return m3r_t(fd, "is not on each function of that name");
+}
+
+pub fn m3r_sig_say(c: i64, fd: i64) -> i64 {
+    let code: i64 = m3r_err(c);
+    // The name of the record starts with `fn `. Error 48 has the name of a function.
+    let mut skip: i64 = 3;
+    if code == 48 {
+        skip = 0;
+    }
+    if code == 42 || code == 47 {
+        m3r_t(fd, "the types of `");
+        m3r_sig_name(c, fd, m3r_g(c, 4), skip);
+        if code == 42 {
+            return m3r_t(fd, "` unfold to more than the file can mean");
+        }
+        m3r_t(fd, "` are no types: `");
+        m3r_sig_name(c, fd, m3r_g(c, 5), 0);
+        return m3r_t(fd, "`");
+    }
+    m3r_t(fd, "type record `fn ");
+    m3r_sig_name(c, fd, m3r_g(c, 4), skip);
+    m3r_t(fd, "` ");
+    return m3r_sig_what(fd, code, m3r_g(c, 5));
+}

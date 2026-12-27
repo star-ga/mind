@@ -904,7 +904,7 @@ pub fn main() -> i64 {
     // Front-end: lex -> parse, then the rule pass (check_rules.mind) and typecheck (main.mind).
     let toks: Vec = lex(src, src_len);
     let ast_root: i64 = parse(toks, src);
-    let report: String = string_push_str(ckr_pass(a, toks, src, src_len), typecheck(ast_root, src));
+    let report: String = string_push_str(ckr_pass(a, toks, src, src_len, ast_root), typecheck(ast_root, src));
 
     // Emit in the selected reporter shape. json/lsp parse the human report's
     // "ERROR: <msg> at span [lo,hi)" lines into structured diagnostics with

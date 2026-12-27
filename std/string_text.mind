@@ -1,0 +1,365 @@
+// Byte text that does not build a new String: order, search, classes, hex
+// checks and i64 parsing. Builders that return a String live in string_edit.
+// A String is a row of bytes. Whitespace is space, tab, LF and CR.
+
+import std.string;
+
+fn tx_stop(past: i64) -> i64 {
+    let slots: [i64; 3] = [0, 0, 0];
+    return slots[past];
+}
+
+fn tx_at(s: String, i: i64) -> i64 {
+    return string_get_byte(s, i) & 255;
+}
+
+pub fn string_cmp(a: String, b: String) -> i64 {
+    let mut n: i64 = string_len(a);
+    if string_len(b) < n {
+        n = string_len(b);
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        let ab: i64 = tx_at(a, i);
+        let bb: i64 = tx_at(b, i);
+        if ab < bb {
+            return 0 - 1;
+        }
+        if ab > bb {
+            return 1;
+        }
+        i = i + 1;
+    }
+    if string_len(a) < string_len(b) {
+        return 0 - 1;
+    }
+    if string_len(a) > string_len(b) {
+        return 1;
+    }
+    return 0;
+}
+
+pub fn string_byte_is_ws(b: i64) -> i64 {
+    if b == 32 {
+        return 1;
+    }
+    if b == 9 {
+        return 1;
+    }
+    if b == 10 {
+        return 1;
+    }
+    if b == 13 {
+        return 1;
+    }
+    return 0;
+}
+
+pub fn string_trim_start_at(s: String) -> i64 {
+    let n: i64 = string_len(s);
+    let mut i: i64 = 0;
+    while i < n {
+        if string_byte_is_ws(tx_at(s, i)) == 0 {
+            return i;
+        }
+        i = i + 1;
+    }
+    return n;
+}
+
+pub fn string_trim_end_at(s: String) -> i64 {
+    let mut j: i64 = string_len(s);
+    while j > 0 {
+        if string_byte_is_ws(tx_at(s, j - 1)) == 0 {
+            return j;
+        }
+        j = j - 1;
+    }
+    return 0;
+}
+
+// 1 when the bytes of `needle` stand in `hay` at `at_i`. The caller keeps them inside.
+pub fn string_matches_at(hay: String, at_i: i64, needle: String) -> i64 {
+    let n: i64 = string_len(needle);
+    let mut k: i64 = 0;
+    while k < n {
+        if tx_at(hay, at_i + k) != tx_at(needle, k) {
+            return 0;
+        }
+        k = k + 1;
+    }
+    return 1;
+}
+
+// The first byte index at or after `from` where `needle` stands, or -1.
+pub fn string_find_from(hay: String, needle: String, from: i64) -> i64 {
+    let nl: i64 = string_len(needle);
+    let hl: i64 = string_len(hay);
+    let mut i: i64 = from;
+    if i < 0 {
+        i = 0;
+    }
+    while i <= hl - nl {
+        if string_matches_at(hay, i, needle) == 1 {
+            return i;
+        }
+        i = i + 1;
+    }
+    return 0 - 1;
+}
+
+pub fn string_find(hay: String, needle: String) -> i64 {
+    return string_find_from(hay, needle, 0);
+}
+
+pub fn string_ends_with(hay: String, needle: String) -> i64 {
+    let nl: i64 = string_len(needle);
+    let hl: i64 = string_len(hay);
+    if nl == 0 {
+        return 1;
+    }
+    if nl > hl {
+        return 0;
+    }
+    return string_matches_at(hay, hl - nl, needle);
+}
+
+fn tx_class(kind: i64, b: i64) -> i64 {
+    if kind == 1 {
+        if b >= 48 {
+            if b <= 57 {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    if kind == 2 {
+        if b < 128 {
+            return 1;
+        }
+        return 0;
+    }
+    if kind == 3 {
+        return string_byte_is_ws(b);
+    }
+    if kind == 4 {
+        if b >= 65 {
+            if b <= 90 {
+                return 1;
+            }
+        }
+        if b >= 97 {
+            if b <= 122 {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    if kind == 5 {
+        if b >= 97 {
+            if b <= 122 {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    if b >= 65 {
+        if b <= 90 {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+fn tx_all(s: String, kind: i64, empty_ok: i64) -> i64 {
+    let n: i64 = string_len(s);
+    if n == 0 {
+        return empty_ok;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if tx_class(kind, tx_at(s, i)) == 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    return 1;
+}
+
+pub fn string_is_digit(s: String) -> i64 {
+    return tx_all(s, 1, 0);
+}
+
+pub fn string_is_ascii(s: String) -> i64 {
+    return tx_all(s, 2, 1);
+}
+
+pub fn string_is_space(s: String) -> i64 {
+    return tx_all(s, 3, 0);
+}
+
+pub fn string_is_alpha(s: String) -> i64 {
+    return tx_all(s, 4, 0);
+}
+
+pub fn string_is_lower(s: String) -> i64 {
+    return tx_all(s, 5, 0);
+}
+
+pub fn string_is_upper(s: String) -> i64 {
+    return tx_all(s, 6, 0);
+}
+
+// The value of one hex digit byte, or -1.
+pub fn string_hex_val(b: i64) -> i64 {
+    if b >= 48 {
+        if b <= 57 {
+            return b - 48;
+        }
+    }
+    if b >= 97 {
+        if b <= 102 {
+            return b - 87;
+        }
+    }
+    if b >= 65 {
+        if b <= 70 {
+            return b - 55;
+        }
+    }
+    return 0 - 1;
+}
+
+pub fn string_hex_ok(s: String) -> i64 {
+    let n: i64 = string_len(s);
+    if n % 2 != 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if string_hex_val(tx_at(s, i)) < 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    return 1;
+}
+
+pub fn string_hex_code(s: String) -> i64 {
+    let n: i64 = string_len(s);
+    if n % 2 != 0 {
+        return 1;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if string_hex_val(tx_at(s, i)) < 0 {
+            return 2;
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn tx_lim() -> i64 {
+    return 922337203685477580;
+}
+
+fn tx_acc(s: String) -> i64 {
+    let n: i64 = string_len(s);
+    let mut i: i64 = 0;
+    let mut neg: i64 = 0;
+    if n > 0 {
+        let b0: i64 = tx_at(s, 0);
+        if b0 == 43 {
+            i = 1;
+        }
+        if b0 == 45 {
+            neg = 1;
+            i = 1;
+        }
+    }
+    let mut acc: i64 = 0;
+    while i < n {
+        let d: i64 = tx_at(s, i) - 48;
+        if neg == 0 {
+            acc = acc * 10 + d;
+        } else {
+            acc = acc * 10 - d;
+        }
+        i = i + 1;
+    }
+    return acc;
+}
+
+pub fn string_parse_i64_code(s: String) -> i64 {
+    let n: i64 = string_len(s);
+    if n == 0 {
+        return 1;
+    }
+    let mut i: i64 = 0;
+    let mut neg: i64 = 0;
+    let b0: i64 = tx_at(s, 0);
+    if b0 == 43 {
+        i = 1;
+    }
+    if b0 == 45 {
+        neg = 1;
+        i = 1;
+    }
+    if i == n {
+        return 2;
+    }
+    let mut acc: i64 = 0;
+    let lim: i64 = tx_lim();
+    while i < n {
+        let b: i64 = tx_at(s, i);
+        if b == 95 {
+            return 3;
+        }
+        if b < 48 {
+            return 4;
+        }
+        if b > 57 {
+            return 4;
+        }
+        let d: i64 = b - 48;
+        if neg == 0 {
+            if acc > lim {
+                return 5;
+            }
+            if acc == lim {
+                if d > 7 {
+                    return 5;
+                }
+            }
+            acc = acc * 10 + d;
+        } else {
+            if acc < 0 - lim {
+                return 5;
+            }
+            if acc == 0 - lim {
+                if d > 8 {
+                    return 5;
+                }
+            }
+            acc = acc * 10 - d;
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+pub fn string_parse_i64_ok(s: String) -> i64 {
+    if string_parse_i64_code(s) == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+pub fn string_parse_i64_value(s: String) -> i64 {
+    if string_parse_i64_ok(s) == 0 {
+        let dead: i64 = tx_stop(3);
+        return dead;
+    }
+    return tx_acc(s);
+}

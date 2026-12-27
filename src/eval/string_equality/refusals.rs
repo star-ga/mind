@@ -162,7 +162,7 @@ fn message(refused: &Refused) -> String {
         RefusedKind::Strings(symbol) => {
             return format!(
                 "the operator `{symbol}` does not order two strings: a string has `==` and \
-                 `!=` only"
+                 `!=` only; order the bytes with `string_cmp(a, b)` from std.string_text"
             );
         }
         RefusedKind::Text("*") => return forms::TIMES.to_string(),

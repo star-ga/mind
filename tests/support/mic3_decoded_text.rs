@@ -29,11 +29,10 @@ const MIN_COMPARED: usize = 1_619;
 /// An unlisted module of the corpus for the planted fault.
 const PLANT: &str = "examples/collatz.mind";
 /// A listed module for the planted fault.
-const LISTED_PLANT: &str = "examples/cos_dottie.mind";
-/// A module whose text needs the other modules of its project, and one of a project whose own
-/// type is not in its bytes.
+const LISTED_PLANT: &str = "examples/detmath_kat/main.mind";
+/// Two modules whose text needs the other modules of their project.
 const PROJECT_PLANT: &str = "tools/diag/diag_cause.mind";
-const PROJECT_LISTED: &str = "tests/fixtures/string_eq_module_scope/src/k.mind";
+const PROJECT_TYPED: &str = "tests/fixtures/string_eq_module_scope/src/k.mind";
 
 /// The compiler in MIND: a `mindc` with debug assertions needs minutes for its MLIR text, so this
 /// one file is compared in a release run only (the self-host job of CI).
@@ -311,12 +310,16 @@ fn a_changed_fact_in_the_decoded_module_is_seen() {
 
     // The facts of the other modules of a project do not hide a fact of the module itself.
     let modules = |rel| other_modules(rel).expect("a project").1.len();
-    assert!(modules(PROJECT_PLANT) > 0 && modules(PROJECT_LISTED) > 0);
+    assert!(modules(PROJECT_PLANT) > 0 && modules(PROJECT_TYPED) > 0);
     assert!(run(PROJECT_PLANT, none).is_none(), "the control is equal");
     assert!(run(PROJECT_PLANT, change_type).is_some(), "an own type");
     assert!(
-        run(PROJECT_LISTED, none).is_some(),
-        "a type it does not have"
+        run(PROJECT_TYPED, none).is_none(),
+        "its types are in the bytes"
+    );
+    assert!(
+        run(PROJECT_TYPED, change_type).is_some(),
+        "a type of its own"
     );
 
     // A listed module differs, and the types of its source close the difference. When another

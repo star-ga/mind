@@ -29,7 +29,7 @@
 mod before_0_10_7;
 pub mod cli;
 mod diff;
-mod guard;
+pub(crate) mod guard;
 mod printer;
 pub(crate) mod replace;
 pub(crate) mod tokens;

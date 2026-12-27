@@ -65,6 +65,11 @@ Every diagnostic carries a stable code for the Core v1 pipeline phase:
 the word `assert` and has a `(` behind it. Before, it was read as `assert !(c)`, so an assert of a false
 condition passed. Write `assert c` or `assert(c, "message")`. `assert !(c)`, with a blank, asserts the opposite.
 
+`E1106` names a bit operator (`& | ^ << >>`) beside another bit operator or beside `+ - * / %` with no
+parentheses, and a chain of shifts; `&`, `|` and `^` chain with themselves, and `x & 3 == 2` is `(x & 3) == 2`.
+In 0.10 it is a warning: the program builds with the value it had. It is an error from 0.11 on. The text gives
+both parenthesised forms, and `mindc check --fix` writes the one that keeps the value.
+
 `E1103` refuses a struct literal behind `break` or `continue` on the same line, as in `break P { a: 1 }`. Neither
 word takes a value. Before, the literal was a statement of its own that no program reaches, so its value was lost
 without a word. Put `;` or a new line behind the word.
@@ -343,6 +348,10 @@ one, their signs differ:
   equally wide types of 8 or 16 bits.
 - Every other result is an `i64`: `&`, `|` and `^`, and an `i32` beside a `u32`.
 
+The two values of an `if`, the arms of a `match` and the elements of an array without a
+written type have one type by the same rule, also inside an `Option`, a `Result` or a
+tuple: of a `u8` and an `i64` it is `i64`, and a `u8` place refuses it (`E2001`).
+
 An integer literal, and a constant without a written type, takes the type of its
 place. A literal above 9223372036854775807 gives the type `u64` to a variable, a
 loop variable or a tuple part without a written type. The result of a generic
@@ -355,7 +364,8 @@ assignment), in a pattern and beside a value: `300` for a `u8`, `-1` for a `u64`
 `f32`. The text names the range and the cast: `300 as u8` is 44. In a place a hexadecimal, octal or
 binary literal writes bits: `0xFF` in an `i8` is -1, and `0x1FF` is refused. Beside 32 bits only a
 comparison is refused; a calculation such as `p + 3000000000` has 64 bits. A calculation of literals
-only in a place (`let x: u8 = 200 + 100`) still keeps the low bits.
+only with a step outside of the type of its place (`let x: u8 = 200 + 100`) keeps the low bits, with
+the warning `narrowing`; a later release refuses it.
 
 A decimal literal above 9223372036854775807 needs a `u64`. Without one, `E2408` also refuses it
 beside another literal, as a loop bound beside a signed value, under `print`, and in a value without
@@ -382,7 +392,10 @@ since each of its values is 0; a record beside an integer and under `!`, where i
 address (`p == 0`, `!p`, `p + 8`, `p & 7`); two arrays under `+ - * / % & | ^ << >>`
 (element by element for two `[T; n]`); a field, an enum without values and a tensor.
 Two strings have `==` and `!=` only: `< <= > >=` and `+` on two strings are `E2005` too, since
-they used their addresses. Join them with `string_push_str(a, b)` from std.string.
+they used their addresses. Join them with `string_push_str(a, b)` from std.string. Order the
+bytes with `string_cmp(a, b)` from std.string_text: negative when the first byte row is smaller,
+zero when the rows are equal, positive when the first is larger. Leading and trailing
+space, tab, LF and CR drop with `s.trim()`; a call `string_trim(s)` is `E2003`.
 
 A text beside a number is `E2005` under `* / % & | ^ << >>`, under `< <= > >=` and under the unary
 `-` and `~`: a string runs as the address of its record. `-` on two strings is refused too. Keep the

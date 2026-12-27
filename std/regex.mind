@@ -107,31 +107,20 @@ fn rx_list_new() -> i64 {
 fn rx_cls_tbl_push(tbl: i64, cls: i64) -> i64 {
     let old_len: i64 = __mind_load_i64(tbl + 8);
     let old_cap: i64 = __mind_load_i64(tbl + 16);
-    let old_dat: i64 = __mind_load_i64(tbl + 0);
-    let new_cap: i64 = if old_cap == 0 {
-        4
-    } else {
-        if old_len < old_cap {
-            old_cap
-        } else {
-            old_cap * 2
-        }
-    };
-    let new_dat: i64 = if new_cap == old_cap {
-        old_dat
-    } else {
+    if old_len >= old_cap {
+        let new_cap: i64 = old_cap * 2 + 4;
         let d: i64 = __mind_alloc(new_cap * 8);
+        let old_dat: i64 = __mind_load_i64(tbl + 0);
         let mut ci: i64 = 0;
         while ci < old_len {
             __mind_store_i64(d + ci * 8, __mind_load_i64(old_dat + ci * 8));
             ci = ci + 1;
         }
-        d
-    };
-    __mind_store_i64(new_dat + old_len * 8, cls);
-    __mind_store_i64(tbl + 0, new_dat);
+        __mind_store_i64(tbl + 0, d);
+        __mind_store_i64(tbl + 16, new_cap)
+    }
+    __mind_store_i64(__mind_load_i64(tbl + 0) + old_len * 8, cls);
     __mind_store_i64(tbl + 8, old_len + 1);
-    __mind_store_i64(tbl + 16, new_cap);
     0
 }
 
@@ -139,8 +128,7 @@ fn rx_cls_tbl_get(tbl: i64, i: i64) -> i64 {
     __mind_load_i64(__mind_load_i64(tbl + 0) + i * 8)
 }
 
-// --- Character class records ---
-// Layout: [negated(i64) | count(i64) | range_addr(i64)] where range_addr
+// --- Character class records: [negated | count | range_addr], where range_addr
 // points to count*2 i64 values: [lo0, hi0, lo1, hi1, ...].
 
 fn rx_cls_alloc(negated: i64, pairs_addr: i64, pairs_count: i64) -> i64 {
@@ -407,14 +395,35 @@ fn rx_rest_ranges(e: i64, ranges: i64) -> i64 {
     rx_ranges_push(ranges, 33, 255)
 }
 
+// 1 for a closed [:name:], [.x.] or [=x=] (x any byte) at `pos`. Else `[` is a member.
+fn rx_is_bracket_name(pat: i64, len: i64, pos: i64) -> i64 {
+    if pos + 3 >= len {
+        return 0;
+    }
+    let k: i64 = rx_load_byte(pat, pos + 1);
+    if k != 58 && k != 46 && k != 61 {
+        return 0;
+    }
+    let mut p: i64 = pos + 2;
+    if k != 58 {
+        p = p + 1;
+    }
+    while p + 1 < len && (rx_is_alnum(rx_load_byte(pat, p)) == 1 || rx_load_byte(pat, p) == 45) {
+        p = p + 1;
+    }
+    if p > pos + 2 && p + 1 < len {
+        if rx_load_byte(pat, p) == k && rx_load_byte(pat, p + 1) == 93 {
+            return 1;
+        }
+    }
+    0
+}
+
 // The class member at `pos`: its byte, 256 + e for a set `\e`, or -1.
 fn rx_class_char(pat: i64, len: i64, pos: i64) -> i64 {
     let b: i64 = rx_load_byte(pat, pos);
-    if b == 91 && pos + 1 < len {
-        let k: i64 = rx_load_byte(pat, pos + 1);
-        if k == 58 || k == 46 || k == 61 {
-            return 0 - 1;
-        }
+    if b == 91 && rx_is_bracket_name(pat, len, pos) == 1 {
+        return 0 - 1;
     }
     if b != 92 {
         return b;
@@ -1081,18 +1090,14 @@ pub fn rx_find_all(rx_h: i64, inp_addr: i64, inp_len: i64) -> i64 {
     out
 }
 
-// rx_capture -- return the substring matched by capture group `group`.
-// group=0 means the whole match.
-// Returns a String-builder-shaped heap record [addr | len | cap] with the bytes.
-// Returns an empty sb handle if no match.
+// rx_capture -- the bytes of group 0, the whole first match, as a builder record
+// [addr | len | cap]; empty when nothing matches. Another group is refused with 0:
+// the simulation does not keep where a group starts and ends.
 pub fn rx_capture(rx_h: i64, inp_addr: i64, inp_len: i64, group: i64) -> i64 {
-    // For group=0: find the first match and return the matched bytes.
-    // Capture groups > 0: not fully implemented in Phase 1 NFA sim without
-    // sub-match tracking; return empty string for group > 0.
-    let sb: i64 = rx_list_new();
     if group != 0 {
-        return sb;
+        return 0;
     }
+    let sb: i64 = rx_list_new();
     let mut start: i64 = 0;
     let mut done: i64 = 0;
     let mut end: i64 = 0;

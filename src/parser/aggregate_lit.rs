@@ -120,7 +120,9 @@ impl P<'_> {
         self.skip_ws_and_newlines();
         self.expect(b')')?;
         let span = Span::new(start, self.pos);
-        if items.len() == 1 && !comma {
+        if items.len() == 1 && !comma && self.transparent_parens {
+            Ok(items.remove(0))
+        } else if items.len() == 1 && !comma {
             Ok(Node::Paren(
                 Box::new(items.into_iter().next().unwrap()),
                 span,

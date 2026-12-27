@@ -1137,12 +1137,11 @@ pub struct IRModule {
     /// parameter and the return slot — emitting `f64`/`f32` where the source
     /// declared a scalar float, instead of the default `i64` ABI. Without it
     /// the emitter cannot recover the param/return types, because `Instr::FnDef`
-    /// carries only `(name, ValueId)` pairs (no type). Modelled exactly on
-    /// `repr_c_structs`: a pure lowering-only side-table, never serialised into
-    /// mic@3 (like `enum_variant_tags`), so there is no wire-format change and
-    /// the byte-identity oracle is unaffected. `BTreeMap` keeps iteration
-    /// deterministic. Gated; the default + keystone artifacts (no scalar float)
-    /// leave it empty so existing trace_hashes are unchanged.
+    /// carries only `(name, ValueId)` pairs (no type). The mic@3 writer puts a
+    /// type record behind each function whose signature has a type other than
+    /// `i64`, and the parser reads it back into this table
+    /// (`ir::compact::v3::signature_record`). A signature of `i64` alone writes
+    /// nothing. `BTreeMap` keeps iteration deterministic. Gated.
     #[cfg(feature = "std-surface")]
     pub fn_signatures:
         std::collections::BTreeMap<String, (Vec<crate::ast::TypeAnn>, Option<crate::ast::TypeAnn>)>,

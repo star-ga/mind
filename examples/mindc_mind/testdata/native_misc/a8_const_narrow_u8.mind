@@ -1,8 +1,7 @@
-// A8: a narrow-typed const inlines as a value of its type. The declared u8 keeps
-// the low 8 bits of 300, so K reads as 44 on both backends: 44 / 2 = 22. The
-// const is the last item, without its `;`.
+// A8: a narrow-typed const inlines as a value of its type. K is a u8 with the
+// value 44 on both backends: 44 / 2 = 22. The const is the last item, without its `;`.
 fn main() -> i64 {
     K / 2
 }
 
-const K: u8 = 300
+const K: u8 = 44

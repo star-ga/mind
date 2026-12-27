@@ -1,0 +1,52 @@
+// A pattern that ends in the middle of a form is refused, and nothing behind it
+// is read: it ends at the end of a page that has no page behind it.
+import std.regex;
+
+extern "C" {
+    unsafe fn mmap(addr: i64, length: i64, prot: i32, flags: i32, fd: i32, offset: i64) -> i64;
+    unsafe fn mprotect(addr: i64, length: i64, prot: i32) -> i32;
+}
+
+fn page_end() -> i64 {
+    let none: i64 = 0 - 1;
+    let base: i64 = mmap(0, 8192, 3, 34, none as i32, 0);
+    let _ = mprotect(base + 4096, 4096, 0);
+    base + 4096
+}
+
+// The `n` first bytes of the little-endian word `w` as a pattern: 1 if refused.
+fn refused(end: i64, n: i64, w: i64) -> i64 {
+    let q: i64 = __mind_alloc(8);
+    __mind_store_i64(q, w);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(end - n + i, __mind_load_i8(q + i));
+        i = i + 1;
+    }
+    if rx_compile(end - n, n) == 0 {
+        return 1;
+    }
+    0
+}
+
+fn main() -> i64 {
+    let e: i64 = page_end();
+    print(refused(e, 2, 23649));
+    print(refused(e, 2, 23643));
+    print(refused(e, 3, 6054235));
+    print(refused(e, 2, 24872));
+    print(refused(e, 1, 40));
+    print(refused(e, 1, 91));
+    print(refused(e, 2, 24923));
+    print(refused(e, 3, 2974043));
+    print(refused(e, 2, 23387));
+    print(refused(e, 3, 3824475));
+    print(refused(e, 4, 1631214427));
+    print(refused(e, 5, 250739317595));
+    print(refused(e, 3, 3038043));
+    print(refused(e, 5, 199198923611));
+    print(refused(e, 2, 24155));
+    print(refused(e, 3, 8151336));
+    print(refused(e, 4, 1546477915));
+    return 0;
+}

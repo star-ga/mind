@@ -12,7 +12,7 @@
 // Rust today; the MIND replacement is the name pass of the self-hosted front end.
 
 use super::unit_variants::{self, names_a_built_in_type};
-use super::{Code, P};
+use super::{Code, P, operator_mix};
 use crate::ast::{Attribute, Literal, Module, Node};
 use crate::diagnostics::{Diagnostic, Span as DiagnosticSpan};
 use crate::type_checker::nerve_walk::for_each_child;
@@ -185,6 +185,9 @@ pub(crate) fn parse_with_forms(
         // opts OUT (fmt/doc/lint). The E2017-E2020 bijectivity diagnostics carry
         // their real E-code + span here (the raw adapter folds the code into the
         // message string, `ParseError` having no code field).
+        Ok(_) if operator_mix::MIXED_IS_REFUSED && !p.mixed.is_empty() => {
+            Err(operator_mix::refusals(&p.mixed, src, file))
+        }
         Ok(mut m) => {
             let (forms, diags) = unit_variants::desugar_by(Forms::of, &mut m, &p, src, file);
             if diags.is_empty() {

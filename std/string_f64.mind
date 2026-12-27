@@ -1,0 +1,217 @@
+// Shortest fixed-point text of an f64. A finite value has a digit on each side
+// of the point, no exponent, and the fewest significant digits that read back to
+// the same bits, the nearest of those. inf, -inf, NaN and -0.0 are spelled that
+// way. Every NaN prints NaN. std.string_f64_parse reads the text back.
+
+import std.string;
+import std.bignum;
+import std.bignum_text;
+import std.string_f64_core;
+
+fn f64_lsr(x: i64, n: i64) -> i64 {
+    if n <= 0 {
+        return x;
+    }
+    if n >= 64 {
+        return 0;
+    }
+    if x >= 0 {
+        return x >> n;
+    }
+    let y: i64 = (x >> 1) & 9223372036854775807;
+    if n == 1 {
+        return y;
+    }
+    return y >> (n - 1);
+}
+
+fn f64_le_pow10(num: BigInt, den: BigInt, exp: i64) -> i64 {
+    if exp >= 0 {
+        let p: BigInt = string_f64_pow10(exp);
+        let left: BigInt = big_mul(p, den);
+        big_free(p);
+        let cmp: i64 = big_cmp(left, num);
+        big_free(left);
+        if cmp <= 0 {
+            return 1;
+        }
+        return 0;
+    }
+    let p: BigInt = string_f64_pow10(0 - exp);
+    let right: BigInt = big_mul(num, p);
+    big_free(p);
+    let cmp: i64 = big_cmp(den, right);
+    big_free(right);
+    if cmp <= 0 {
+        return 1;
+    }
+    return 0;
+}
+
+fn f64_floor_log10(num: BigInt, den: BigInt) -> i64 {
+    let e2: i64 = f64_floor_log2(num, den);
+    let mut est: i64 = (e2 * 315653) / 1048576;
+    while f64_le_pow10(num, den, est + 1) == 1 {
+        est = est + 1;
+    }
+    while f64_le_pow10(num, den, est) == 0 {
+        est = est - 1;
+    }
+    return est;
+}
+
+fn f64_scaled(num: BigInt, den: BigInt, scale: i64) -> BigInt {
+    if scale >= 0 {
+        let p: BigInt = string_f64_pow10(scale);
+        let n: BigInt = big_mul(num, p);
+        big_free(p);
+        let q: BigInt = string_f64_round_div(n, den);
+        big_free(n);
+        return q;
+    }
+    let p: BigInt = string_f64_pow10(0 - scale);
+    let d: BigInt = big_mul(den, p);
+    big_free(p);
+    let q: BigInt = string_f64_round_div(num, d);
+    big_free(d);
+    return q;
+}
+
+fn f64_zeros(n: i64) -> String {
+    let mut s: String = string_new();
+    let mut i: i64 = 0;
+    while i < n {
+        s = string_push_byte(s, 48);
+        i = i + 1;
+    }
+    return s;
+}
+
+fn f64_render(digits: BigInt, exp10: i64, neg: i64) -> String {
+    let text: String = big_to_string(digits);
+    let n: i64 = string_len(text);
+    let point: i64 = exp10 + 1;
+    let mut body: String = string_new();
+    if point <= 0 {
+        body = string_push_str(body, "0.");
+        body = string_push_str(body, f64_zeros(0 - point));
+        body = string_push_str(body, text);
+    } else {
+        if point >= n {
+            body = string_push_str(body, text);
+            body = string_push_str(body, f64_zeros(point - n));
+            body = string_push_str(body, ".0");
+        } else {
+            body = string_push_str(body, string_slice(text, 0, point));
+            body = string_push_byte(body, 46);
+            body = string_push_str(body, string_slice_from(text, point));
+        }
+    }
+    if neg == 1 {
+        let mut out: String = string_new();
+        out = string_push_byte(out, 45);
+        out = string_push_str(out, body);
+        return out;
+    }
+    return body;
+}
+
+// The text of digits * 10^(exp10 - k + 1) when it reads back to `bits`, else empty.
+// k digits that round up to 10^k are one digit more to the left.
+fn f64_try(digits: BigInt, k: i64, exp10: i64, neg: i64, bits: i64) -> String {
+    let tenk: BigInt = string_f64_pow10(k);
+    let tenkm: BigInt = string_f64_pow10(k - 1);
+    let mut text: String = string_new();
+    if big_cmp(digits, tenkm) >= 0 {
+        if big_cmp(digits, tenk) == 0 {
+            if string_f64_digits_bits(tenkm, exp10 - k + 2, neg) == bits {
+                text = f64_render(tenkm, exp10 + 1, neg);
+            }
+        } else {
+            if string_f64_digits_bits(digits, exp10 - k + 1, neg) == bits {
+                text = f64_render(digits, exp10, neg);
+            }
+        }
+    }
+    big_free(tenk);
+    big_free(tenkm);
+    return text;
+}
+
+// The shortest text. At a power of two the gap below is half the gap above, so
+// the nearest k digits can fall outside it while the next k digits up read back.
+fn f64_format_ratio(num: BigInt, den: BigInt, neg: i64, bits: i64) -> String {
+    let exp10: i64 = f64_floor_log10(num, den);
+    let narrow_below: i64 = bits & 4503599627370495;
+    let mut k: i64 = 1;
+    while k <= 17 {
+        let digits: BigInt = f64_scaled(num, den, (k - 1) - exp10);
+        let mut text: String = f64_try(digits, k, exp10, neg, bits);
+        if string_len(text) == 0 {
+            if narrow_below == 0 {
+                let one: BigInt = big_one();
+                let up: BigInt = big_add(digits, one);
+                text = f64_try(up, k, exp10, neg, bits);
+                big_free(one);
+                big_free(up)
+            }
+        }
+        big_free(digits);
+        if string_len(text) > 0 {
+            return text;
+        }
+        k = k + 1;
+    }
+    let dead: i64 = string_f64_stop(3);
+    return string_new();
+}
+
+pub fn string_from_f64_bits(bits: i64) -> String {
+    let sign: i64 = f64_lsr(bits, 63);
+    let exp: i64 = f64_lsr(bits, 52) & 2047;
+    let frac: i64 = bits & 4503599627370495;
+    if exp == 2047 {
+        if frac == 0 {
+            if sign == 1 {
+                return "-inf";
+            }
+            return "inf";
+        }
+        return "NaN";
+    }
+    if exp == 0 {
+        if frac == 0 {
+            if sign == 1 {
+                return "-0.0";
+            }
+            return "0.0";
+        }
+    }
+    let mut mant: i64 = frac;
+    let mut e2: i64 = 0 - 1074;
+    if exp != 0 {
+        mant = frac + 4503599627370496;
+        e2 = exp - 1023 - 52;
+    }
+    let base: BigInt = big_from_i64(mant);
+    if e2 >= 0 {
+        let num: BigInt = big_shl(base, e2);
+        let den: BigInt = big_one();
+        big_free(base);
+        let text: String = f64_format_ratio(num, den, sign, bits);
+        big_free(num);
+        big_free(den);
+        return text;
+    }
+    let one: BigInt = big_one();
+    let den: BigInt = big_shl(one, 0 - e2);
+    big_free(one);
+    let text: String = f64_format_ratio(base, den, sign, bits);
+    big_free(base);
+    big_free(den);
+    return text;
+}
+
+pub fn string_from_f64(x: f64) -> String {
+    return string_from_f64_bits(__mind_f64_to_bits(x));
+}

@@ -1,0 +1,390 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The type aliases whose target is more than one word, for the type record of a
+// function: an array, a tuple, a slice, a reference, a generic type, a dotted
+// name. The table of scalar aliases (nb_type_alias.mind) does not hold them, so
+// no other pass reads these rows. A row has the layout of a scalar row: the name
+// span, then the target span.
+
+import std.vec;
+import nb_lex_kinds;
+import nb_lastdef;
+import nb_table;
+import nbt_extern_decl;
+
+// The third extra word of the scalar table: the table of these aliases, 0 for none.
+pub fn sigr_rows_of(aliases: i64) -> i64 {
+    __mind_load_i64(aliases + nbtb_head() + 16)
+}
+
+// The index behind the closer of the bracket that opens at `p`; `p` when none closes it.
+pub fn sigr_past(t: Vec, p: i64) -> i64 {
+    let mut i: i64 = p;
+    let mut d: i64 = 0;
+    let mut r: i64 = p;
+    let mut n: i64 = tok_count(t) - 1;
+    while i < n {
+        d = nxd_depth(d, tok_kind(t, i));
+        if d <= 0 {
+            r = i + 1;
+            n = i;
+        }
+        i = i + 1;
+    }
+    r
+}
+
+// The bytes of the word at `p` as one number, the first byte lowest; 0 for a longer word.
+pub fn sigr_at_word(t: Vec, src: i64, p: i64) -> i64 {
+    let lo: i64 = tok_lo(t, p);
+    let hi: i64 = tok_hi(t, p);
+    if hi - lo > 7 {
+        return 0;
+    }
+    let mut w: i64 = 0;
+    let mut q: i64 = hi - 1;
+    while q >= lo {
+        w = w * 256 + (__mind_load_i8(src + q) & 255);
+        q = q - 1;
+    }
+    w
+}
+
+// The index behind the type of a function pointer whose `fn` is at `p`.
+pub fn sigr_stop_fn(t: Vec, src: i64, p: i64) -> i64 {
+    let after: i64 = sigr_past(t, p + 1);
+    if tok_kind(t, after) == tk_arrow() {
+        return sigr_stop(t, src, after + 1);
+    }
+    after
+}
+
+// The index behind a name, its dotted parts and its generic arguments.
+pub fn sigr_stop_name(t: Vec, p: i64) -> i64 {
+    let mut i: i64 = p + 1;
+    while tok_kind(t, i) == tk_dot() {
+        i = i + 2;
+    }
+    if tok_kind(t, i) == tk_lt() {
+        return sigr_past(t, i);
+    }
+    i
+}
+
+// The index of the token behind the type that starts at `p`, or `p` when no type starts there.
+pub fn sigr_stop(t: Vec, src: i64, p: i64) -> i64 {
+    let k: i64 = tok_kind(t, p);
+    if k == tk_amp() {
+        if sigr_at_word(t, src, p + 1) == 7632237 {
+            return sigr_stop(t, src, p + 2);
+        }
+        return sigr_stop(t, src, p + 1);
+    }
+    if k == tk_andand() {
+        return sigr_stop(t, src, p + 1);
+    }
+    if k == tk_star() {
+        return sigr_stop(t, src, p + 2);
+    }
+    if k == tk_lparen() {
+        return sigr_past(t, p);
+    }
+    if k == tk_lbracket() {
+        return sigr_past(t, p);
+    }
+    if k == tk_kw_fn() {
+        return sigr_stop_fn(t, src, p);
+    }
+    if k != tk_ident() {
+        return p;
+    }
+    let w: i64 = sigr_at_word(t, src, p);
+    if w == 1717987684 {
+        return sigr_stop(t, src, p + 1);
+    }
+    if w == 121437607458917 {
+        return sigr_stop(t, src, p + 2);
+    }
+    sigr_stop_name(t, p)
+}
+
+// The table of these aliases, made on the first use. Its first extra word is 1 when the
+// file gives the name `usize` a meaning of its own, the second holds the function names.
+pub fn sigr_table(aliases: i64) -> i64 {
+    if sigr_rows_of(aliases) == 0 {
+        __mind_store_i64(aliases + nbtb_head() + 16, nbtb_new(6, 16, 2))
+    }
+    sigr_rows_of(aliases)
+}
+
+// 1 when a struct, an enum or a type parameter of the file has the name `usize`.
+pub fn sigr_own(aliases: i64) -> i64 {
+    if aliases <= 0 {
+        return 0;
+    }
+    if sigr_rows_of(aliases) == 0 {
+        return 0;
+    }
+    __mind_load_i64(sigr_rows_of(aliases) + nbtb_head())
+}
+
+// 1 when `usize` stands in the list of type parameters that opens at `p`.
+pub fn sigr_own_param(t: Vec, src: i64, p: i64) -> i64 {
+    let n: i64 = tok_count(t);
+    let mut i: i64 = p;
+    let mut found: i64 = 0;
+    let mut d: i64 = 0;
+    while i < n {
+        d = nxd_depth(d, tok_kind(t, i));
+        if sigr_at_word(t, src, i) == 435845428085 {
+            found = 1;
+        }
+        if d <= 0 {
+            i = n;
+        }
+        i = i + 1;
+    }
+    found
+}
+
+// 1 when the word at `i` declares the name `usize`: `struct`, `enum` or a type parameter.
+pub fn sigr_own_at(t: Vec, src: i64, i: i64) -> i64 {
+    let k: i64 = tok_kind(t, i);
+    if k == tk_kw_fn() {
+        if tok_kind(t, i + 2) == tk_lt() {
+            return sigr_own_param(t, src, i + 2);
+        }
+        return 0;
+    }
+    if k != tk_ident() {
+        return 0;
+    }
+    let w: i64 = sigr_at_word(t, src, i);
+    // `struct`, `enum`
+    if w != 127970521019507 {
+        if w != 1836412517 {
+            return 0;
+        }
+    }
+    if sigr_at_word(t, src, i + 1) == 435845428085 {
+        return 1;
+    }
+    0
+}
+
+// Note in the table what the records need of the whole file: whether it gives `usize` a
+// meaning of its own, and the name of each function outside of every `{`.
+pub fn sigr_note_file(t: Vec, src: i64, aliases: i64) -> i64 {
+    let n: i64 = tok_count(t) - 1;
+    let names: i64 = nbtb_new(2, 64, 0);
+    let mut i: i64 = 0;
+    let mut found: i64 = 0;
+    let mut depth: i64 = 0;
+    while i < n {
+        let k: i64 = tok_kind(t, i);
+        if sigr_own_at(t, src, i) == 1 {
+            found = 1;
+        }
+        if k == tk_lbrace() {
+            depth = depth + 1;
+        }
+        if k == tk_rbrace() {
+            depth = depth - 1;
+        }
+        if depth <= 0 {
+            if k == tk_kw_fn() {
+                let _r: i64 = sigr_note_name(t, i + 1, names);
+            }
+        }
+        i = i + 1;
+    }
+    __mind_store_i64(sigr_table(aliases) + nbtb_head() + 8, names);
+    if found == 1 {
+        __mind_store_i64(sigr_table(aliases) + nbtb_head(), 1)
+    }
+    found
+}
+
+pub fn sigr_note_name(t: Vec, p: i64, names: i64) -> i64 {
+    if tok_kind(t, p) != tk_ident() {
+        return 0;
+    }
+    let r: i64 = nbtb_add(names);
+    __mind_store_i64(r, tok_lo(t, p));
+    __mind_store_i64(r + 8, tok_hi(t, p));
+    1
+}
+
+// The number of functions outside of every `{` whose name is src[lo..hi).
+pub fn sigr_twins(aliases: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    if aliases <= 0 {
+        return 0;
+    }
+    if sigr_rows_of(aliases) == 0 {
+        return 0;
+    }
+    let names: i64 = __mind_load_i64(sigr_rows_of(aliases) + nbtb_head() + 8);
+    if names == 0 {
+        return 0;
+    }
+    let mut k: i64 = 0;
+    let mut n: i64 = 0;
+    while k < nbtb_count(names) {
+        let r: i64 = nbtb_row(names, k);
+        n = n + span_bytes_equal(src, lo, hi, __mind_load_i64(r), __mind_load_i64(r + 8));
+        k = k + 1;
+    }
+    n
+}
+
+// 1 for `i32`, `i64`, `f32`, `f64`, `bool` and `u32`, which are no names of an alias.
+pub fn sigr_scalar(src: i64, lo: i64, hi: i64) -> i64 {
+    let mut w: i64 = 0;
+    let mut p: i64 = hi - 1;
+    if hi - lo > 4 {
+        return 0;
+    }
+    while p >= lo {
+        w = w * 256 + (__mind_load_i8(src + p) & 255);
+        p = p - 1;
+    }
+    if w == 3289961 {
+        return 1;
+    }
+    if w == 3421801 {
+        return 1;
+    }
+    if w == 3289958 {
+        return 1;
+    }
+    if w == 3421798 {
+        return 1;
+    }
+    if w == 1819242338 {
+        return 1;
+    }
+    if w == 3289973 {
+        return 1;
+    }
+    0
+}
+
+// Put the alias of the `type` word at `pos` into the table, when it has a target.
+pub fn sigr_note(t: Vec, src: i64, pos: i64, aliases: i64) -> i64 {
+    if tok_kind(t, pos + 1) != tk_ident() {
+        return 0;
+    }
+    if tok_kind(t, pos + 2) != tk_eq() {
+        return 0;
+    }
+    let from: i64 = pos + 3;
+    let stop: i64 = sigr_stop(t, src, from);
+    if stop <= from {
+        return 0;
+    }
+    let r: i64 = nbtb_add(sigr_table(aliases));
+    __mind_store_i64(r, tok_lo(t, pos + 1));
+    __mind_store_i64(r + 8, tok_hi(t, pos + 1));
+    __mind_store_i64(r + 16, tok_lo(t, from));
+    __mind_store_i64(r + 24, tok_hi(t, stop - 1));
+    1
+}
+
+// The address of the last row of `rows` whose name is src[lo..hi), or -1.
+pub fn sigr_find(rows: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    let mut k: i64 = nbtb_count(rows) - 1;
+    let mut found: i64 = 0 - 1;
+    while k >= 0 {
+        let r: i64 = nbtb_row(rows, k);
+        if span_bytes_equal(src, lo, hi, __mind_load_i64(r), __mind_load_i64(r + 8)) == 1 {
+            found = r;
+            k = 0;
+        }
+        k = k - 1;
+    }
+    found
+}
+
+// The address of the alias row of the name src[lo..hi), or -1; a part of a dotted name is
+// no alias. A row holds the name span, then the target span. Of a row of the scalar table
+// and a row of the wider targets, the later one counts.
+pub fn sigr_alias(src: i64, lo: i64, hi: i64, aliases: i64) -> i64 {
+    if aliases <= 0 {
+        return 0 - 1;
+    }
+    if (__mind_load_i8(src + hi) & 255) == 46 {
+        return 0 - 1;
+    }
+    if (__mind_load_i8(src + lo - 1) & 255) == 46 {
+        return 0 - 1;
+    }
+    if sigr_scalar(src, lo, hi) == 1 {
+        return 0 - 1;
+    }
+    let one: i64 = sigr_find(aliases, src, lo, hi);
+    if sigr_rows_of(aliases) == 0 {
+        return one;
+    }
+    let wide: i64 = sigr_find(sigr_rows_of(aliases), src, lo, hi);
+    if wide < 0 {
+        return one;
+    }
+    if one >= 0 {
+        if __mind_load_i64(one) > __mind_load_i64(wide) {
+            return one;
+        }
+    }
+    wide
+}
+
+// The last alias row in the chain of the name src[lo..hi); -1 when it is no alias, and for a
+// chain that comes back to itself: a chain has at most one step for each row.
+pub fn sigr_follow(src: i64, lo: i64, hi: i64, aliases: i64) -> i64 {
+    let mut left: i64 = sigr_steps(aliases);
+    let mut last: i64 = 0 - 1;
+    let mut k: i64 = sigr_alias(src, lo, hi, aliases);
+    while k >= 0 {
+        last = k;
+        k = sigr_next(src, k, aliases, left);
+        left = left - 1;
+    }
+    if left < 0 {
+        return 0 - 1;
+    }
+    last
+}
+
+// The number of alias rows, of both tables.
+pub fn sigr_steps(aliases: i64) -> i64 {
+    if aliases <= 0 {
+        return 0;
+    }
+    if sigr_rows_of(aliases) == 0 {
+        return nbtb_count(aliases);
+    }
+    nbtb_count(aliases) + nbtb_count(sigr_rows_of(aliases))
+}
+
+// The row that the target of the row `k` names, or -1; none when no step is left.
+pub fn sigr_next(src: i64, k: i64, aliases: i64, left: i64) -> i64 {
+    if left < 0 {
+        return 0 - 1;
+    }
+    sigr_alias(src, __mind_load_i64(k + 16), __mind_load_i64(k + 24), aliases)
+}
+
+pub fn sigr_lo(row: i64, lo: i64) -> i64 {
+    if row < 0 {
+        return lo;
+    }
+    __mind_load_i64(row + 16)
+}
+
+pub fn sigr_hi(row: i64, hi: i64) -> i64 {
+    if row < 0 {
+        return hi;
+    }
+    __mind_load_i64(row + 24)
+}
