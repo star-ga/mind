@@ -207,19 +207,13 @@ impl Typer<'_> {
         }
         whole.push(bind(&out, true, &types[0], read(&left)));
         self.bind(&out, Ty::Is(types[0].clone()), true);
-        let mut turns = Node::For {
-            var: at.clone(),
-            start: Box::new(zero(span)),
-            end: Box::new(Node::Lit(Literal::Int(length_of(&types[0])), span)),
-            body: vec![Node::IndexAssign {
-                receiver: Box::new(read(&out)),
-                index: Box::new(read(&at)),
-                value: Box::new(each),
-                span,
-            }],
-            attrs: Vec::new(),
+        let into = Node::IndexAssign {
+            receiver: Box::new(read(&out)),
+            index: Box::new(read(&at)),
+            value: Box::new(each),
             span,
         };
+        let mut turns = for_each_index(at.clone(), &types[0], into);
         self.expr(&mut turns);
         self.close(mark);
         whole.push(turns);
@@ -238,10 +232,20 @@ fn high(node: &Node) -> bool {
     }
 }
 
-fn length_of(ty: &TypeAnn) -> i64 {
-    match ty {
+/// `for at in 0..N { body }` for the array type `ty`.
+fn for_each_index(at: String, ty: &TypeAnn, body: Node) -> Node {
+    let span = body.span();
+    let length = match ty {
         TypeAnn::Array { length, .. } => i64::from(*length),
         _ => 0,
+    };
+    Node::For {
+        var: at,
+        start: Box::new(zero(span)),
+        end: Box::new(Node::Lit(Literal::Int(length), span)),
+        body: vec![body],
+        attrs: Vec::new(),
+        span,
     }
 }
 
