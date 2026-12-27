@@ -9,12 +9,12 @@
 //! 1. The artifact name (`[build] output`, `[targets.<t>] output`, and on every
 //!    route `[package] name`) is ONE normal path component, and the manifest
 //!    `entry` stays inside the project root on the native route too.
-//! 2. A governing `Mind.toml` or `.git` bound that another user owns, or that
-//!    sits in a directory other users can write, is refused. A bare scan stops
-//!    at the home directory and at a mount point.
+//! 2. A governing `Mind.toml` that another user owns, or that sits in a
+//!    directory other users can write, is refused. Such a `.git` bounds no
+//!    project. A bare scan stops at the home directory and at a mount point.
 //! 3. Artifact and cache files are published through a new exclusive temporary
 //!    file plus a rename, never through a link, and a derived output folder that
-//!    resolves outside the project root is refused.
+//!    goes through a link below the project root is refused.
 //!
 //! Every test asserts on bytes, mode and size of a file OUTSIDE the project, so
 //! a test that never reaches the build cannot pass by accident. The cases that

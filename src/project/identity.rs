@@ -324,7 +324,16 @@ pub(crate) fn find_project_root_for_file_checked_at(
     find_project_root_governed(entry_dir, invocation_dir, manifest_governs)
 }
 
-/// [`find_project_root_for_file_checked_at`] with the manifest rule given.
+/// Say once that a `.git` which fails the trust rule bounds no project.
+fn note_no_boundary(why: &anyhow::Error) {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    SAID.call_once(|| eprintln!("note: no project boundary, the search goes on above it: {why}"));
+}
+
+/// [`find_project_root_for_file_checked_at`] with the manifest rule given. Any account can
+/// put a `.git` into a shared folder above the entry, so one that fails the trust rule is
+/// no boundary: it neither bounds the search nor stops the build. A manifest that would
+/// govern keeps its refusal.
 fn find_project_root_governed(
     entry_dir: &Path,
     invocation_dir: Option<&Path>,
@@ -340,17 +349,19 @@ fn find_project_root_governed(
     let mut probe = entry_dir.clone();
     loop {
         if probe.join(".git").exists() {
-            git_root = Some(probe.clone());
-            break;
+            match require_trusted_project_dir(&probe, ".git") {
+                Ok(()) => {
+                    git_root = Some(probe.clone());
+                    break;
+                }
+                Err(why) => note_no_boundary(&why),
+            }
         }
         if !probe.pop() {
             break;
         }
     }
 
-    if let Some(root) = &git_root {
-        require_trusted_project_dir(root, ".git")?;
-    }
     match git_root {
         Some(root) => {
             let mut current = entry_dir.clone();
