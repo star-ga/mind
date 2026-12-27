@@ -106,8 +106,28 @@ impl Typer<'_> {
             Ty::Is(ty) => is_float(ty),
             _ => false,
         };
-        if wide && is_f32(place) {
-            self.cast(value, &TypeAnn::ScalarF32);
+        if !is_f32(place) {
+            return;
+        }
+        if wide {
+            return self.cast(value, &TypeAnn::ScalarF32);
+        }
+        // One path gives an `f32` and another one a constant.
+        let ends = Self::ends(value).into_iter();
+        for end in ends.filter(|end| is_constant(end)) {
+            self.cast(end, &TypeAnn::ScalarF32);
+        }
+    }
+
+    /// The last statement of a function, whose value is the result. The back end rounds the value
+    /// of a `return` itself.
+    pub(super) fn last_value(&mut self, body: &mut [Node], ty: &Ty) {
+        let Some(last) = body.last_mut() else {
+            return;
+        };
+        self.store_result(last, ty);
+        if let (false, Some(place)) = (matches!(last, Node::Return { .. }), self.result.clone()) {
+            self.rounded(last, ty, &place);
         }
     }
 

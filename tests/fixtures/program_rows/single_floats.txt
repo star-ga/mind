@@ -133,3 +133,32 @@ fn main() -> i64 { print((helper.K as f64 * 1000000000.0) as i64); return 0; }
 --- helper
 type Half = f32;
 pub const K: Half = 0.1;
+
+=== f32_last | prints 100000001490
+fn g() -> f32 { 0.1 }
+fn main() -> i64 { print(((g() as f64) * 1000000000000.0) as i64); return 0; }
+
+=== f32_last_param | prints 100000001490
+fn g(x: f64) -> f32 { x }
+fn main() -> i64 { print(((g(0.1) as f64) * 1000000000000.0) as i64); return 0; }
+
+=== f32_if_mix | prints 100000001490 700000000000 699999988079
+fn main() -> i64 { let c: bool = 1 > 0; let a: f32 = 0.1; let b: f32 = if c { a } else { 0.7 }; print(((b as f64) * 1000000000000.0) as i64); print((0.7 * 1000000000000.0) as i64); let d: f32 = if !c { a } else { 0.7 }; print(((d as f64) * 1000000000000.0) as i64); return 0; }
+
+=== f32_method | prints 100000001490
+struct P { x: f64 }
+trait R { fn cut(self: P) -> f32; }
+impl R for P { fn cut(self: P) -> f32 { self.x } }
+fn main() -> i64 { let p: P = P { x: 0.1 }; print(((p.cut() as f64) * 1000000000000.0) as i64); return 0; }
+
+=== f32_neg | prints -100000001490
+fn g() -> f32 { -0.1 }
+fn main() -> i64 { print(((g() as f64) * 1000000000000.0) as i64); return 0; }
+
+=== f32_arith | prints 300000011920
+fn g(x: f64) -> f32 { x + 0.2 }
+fn main() -> i64 { print(((g(0.1) as f64) * 1000000000000.0) as i64); return 0; }
+
+=== f32_block | prints 100000001490
+fn g(x: f64) -> f32 { { x } }
+fn main() -> i64 { print(((g(0.1) as f64) * 1000000000000.0) as i64); return 0; }

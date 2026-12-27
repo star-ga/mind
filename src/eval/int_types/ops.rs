@@ -49,8 +49,7 @@ impl Typer<'_> {
         if let Some(place) = self.asked.get(span).cloned() {
             ty = self.settle(value, &place).unwrap_or(ty);
         }
-        let mut open = None;
-        let written = declared.is_some();
+        let (mut open, written) = (None, declared.is_some());
         // No element type is written here: the value may give it, or a later one.
         let open_element = match &declared {
             Some(TypeAnn::Named(name)) => name == "Vec",
