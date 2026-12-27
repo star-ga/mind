@@ -71,11 +71,15 @@ impl LoopTypes {
             end,
             body,
             span,
+            inclusive,
             ..
         } = node
         else {
             return Err("not a range loop");
         };
+        if *inclusive {
+            return Err("its end is the last value: the closed forms count up to the end");
+        }
         if body
             .iter()
             .any(|stmt| matches!(stmt, Node::Assign { name, .. } if name == var))

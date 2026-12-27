@@ -2948,9 +2948,9 @@ fn check_scalar_class_stmt(
             check_scalar_classes(body, ret_class, &mut inner, src, file, errs);
         }
         Node::For { var, body, .. } | Node::ForEach { var, body, .. } => {
+            operand_refusals::range_bounds(node, ctx, src, file, errs);
             let mut inner = ctx.clone();
-            // The loop variable shadows any same-named binding: drop what is known of
-            // the outer one (its shape, its struct and its class) for the body.
+            // The loop variable shadows a same-named binding: drop its shape, struct and class.
             inner.classes.remove(var);
             inner.aggs.remove(var);
             inner.structs.remove(var);

@@ -16,8 +16,9 @@
 //! executable, the native executable and the `mindc test` evaluator. `want` is
 //! computed by hand (written in the comment of each row). The native route is
 //! pinned per row: it either runs and agrees, or it names the `lane.` key that
-//! refuses the form. Row 212 (`..=`) is covered for the form that has an exact
-//! desugar and refused, with its reason, for the rest.
+//! refuses the form. `a..=b` includes `b` for a literal end and for an expression
+//! end, also when `b` is the largest value of its type. The native route refuses
+//! each `..=` by name (`failed`), because its frozen compiler reads `=` as the end.
 
 #![cfg(all(
     unix,
@@ -220,12 +221,13 @@ fn inclusive_range_with_a_literal_end() {
 }
 
 #[test]
-fn inclusive_range_with_a_computed_end_is_refused_with_its_reason() {
-    // `a..=b` cannot become `a..b + 1` for each b (b + 1 wraps at the largest value)
-    refused(
+fn inclusive_range_with_a_computed_end() {
+    // 0..=3 is 6
+    row(
         "incl_computed",
         "    let b: i64 = 3;\n    let mut s: i64 = 0;\n    for x in 0..=b {\n        s = s + x;\n    }\n    return s;\n",
-        "inclusive",
+        6,
+        "failed",
     );
 }
 
@@ -242,12 +244,13 @@ fn the_bound_reads_the_variable_that_the_loop_shadows() {
 }
 
 #[test]
-fn inclusive_range_at_the_largest_value_is_refused() {
-    // 9223372036854775807 + 1 wraps: a loop that would be empty must not be built
-    refused(
+fn inclusive_range_at_the_largest_value_reaches_it_and_ends() {
+    // three turns, the last on the largest value: no step goes past it
+    row(
         "incl_max",
-        "    let mut s: i64 = 0;\n    for x in 0..=9223372036854775807 {\n        s = s + 1;\n    }\n    return s;\n",
-        "inclusive",
+        "    let mut s: i64 = 0;\n    let mut last: i64 = 0;\n    for x in 9223372036854775805..=9223372036854775807 {\n        s = s + 1;\n        last = x;\n    }\n    return s + (last - 9223372036854775805);\n",
+        5,
+        "failed",
     );
 }
 
@@ -259,12 +262,12 @@ fn turns(ty: &str, a: &str, end: &str) -> String {
 }
 
 #[test]
-fn inclusive_range_at_the_largest_unsigned_value_is_refused() {
-    // 18446744073709551615 + 1 wraps to 0: the loop ran 0 times, right is 6
+fn inclusive_range_at_the_largest_unsigned_value_reaches_it_and_ends() {
+    // 18446744073709551610 ..= max is 6 turns
     let body = turns("u64", "18446744073709551610", "18446744073709551615");
-    refused("incl_max_u64", &body, "inclusive");
+    row("incl_max_u64", &body, 6, "refused:lane.type.int_width");
     let hex = turns("u64", "18446744073709551610", "0xFFFFFFFFFFFFFFFF");
-    refused("incl_max_hex", &hex, "inclusive");
+    row("incl_max_hex", &hex, 6, "refused:lane.type.int_width");
 }
 
 #[test]
@@ -291,12 +294,13 @@ fn inclusive_range_beside_the_largest_values_keeps_its_count() {
 }
 
 #[test]
-fn inclusive_range_at_the_largest_u64_value_is_refused() {
-    // this literal is kept as -1: one past it would be 0, a loop that runs no time
-    refused(
-        "incl_max_u64",
+fn inclusive_range_at_the_largest_u64_value_reaches_it_and_ends() {
+    // this literal is kept as -1: one past it would be 0, so the loop stops on the end
+    row(
+        "incl_max_u64_lit",
         "    let a: u64 = 18446744073709551610;\n    let mut s: i64 = 0;\n    for x in a..=18446744073709551615 {\n        s = s + 1;\n    }\n    return s;\n",
-        "inclusive",
+        6,
+        "refused:lane.type.int_width",
     );
 }
 

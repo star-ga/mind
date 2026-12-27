@@ -516,8 +516,7 @@ pub enum Node {
     /// `attrs` carries any statement-level attributes written before the loop
     /// (`#[collapse]`, RFC "Salov loop-collapse" S1). Empty for every loop that
     /// carries no annotation, so existing sources lower byte-identically — the
-    /// affine-sum collapse pass (`opt::collapse`) fires ONLY on a loop whose
-    /// `attrs` contains `collapse`.
+    /// affine-sum collapse pass (`opt::collapse`) fires ONLY on a loop whose `attrs` has it.
     For {
         var: String,
         start: Box<Node>,
@@ -525,10 +524,11 @@ pub enum Node {
         body: Vec<Node>,
         attrs: Vec<Attribute>,
         span: Span,
+        /// `a..=b` that `a..b + 1` cannot say: `end` is then the last value of `var`.
+        inclusive: bool,
     },
-    /// For-each loop: `for x in collection { body }` over an `array<T>` (a
-    /// std.vec handle). Lowers to an indexed `while` over `vec_len` / `vec_get`,
-    /// flat-desugared (no nested Block) so loop-carried SSA is preserved.
+    /// For-each loop: `for x in collection { body }` over an `array<T>` (a std.vec
+    /// handle): an indexed `while`, with no nested Block, so loop-carried SSA stays.
     ForEach {
         var: String,
         collection: Box<Node>,

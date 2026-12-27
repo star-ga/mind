@@ -184,14 +184,19 @@ impl P<'_> {
         Ok(Some(inclusive))
     }
 
-    /// The exclusive end of `a..=end`. Exact only for an integer literal end: `a..=b` is
-    /// `a..b + 1` except at the largest value, where `b + 1` wraps and the loop would be empty.
-    pub(super) fn exclusive_end(&self, end: Node) -> Result<Node, ParseError> {
+    /// The bound of a counting loop and whether it stays inclusive. A literal `a..=b`
+    /// is `a..b + 1`. Another end, and the largest value of a width (`b + 1` wraps and
+    /// the loop would be empty), stays `b` and is counted by the loop itself.
+    pub(super) fn range_end(&self, end: Node, inclusive: bool) -> Result<(Node, bool), ParseError> {
+        if !inclusive {
+            return Ok((end, false));
+        }
         let next = match &end {
-            // The word of a literal above `i64::MAX` is negative; no number follows `u64::MAX`.
+            // The word of a literal above `i64::MAX` is negative and stays a word; -1 is
+            // `u64::MAX`, which no number follows.
             Node::Lit(Literal::Int(-1), _) => None,
             Node::Lit(Literal::Int(n), span) if *n < 0 => {
-                return Ok(Node::Lit(Literal::Int(n + 1), *span));
+                return Ok((Node::Lit(Literal::Int(n + 1), *span), false));
             }
             Node::Lit(Literal::Int(n), _) => n.checked_add(1),
             Node::Neg { operand, .. } => match **operand {
@@ -199,24 +204,26 @@ impl P<'_> {
                 Node::Lit(Literal::Int(n), _) if n >= 0 || n == i64::MIN => {
                     Some(1i64.wrapping_sub(n))
                 }
+                Node::Lit(Literal::Int(_), _) => {
+                    return Err(
+                        self.err("an inclusive range ends in a number of no integer type".into())
+                    );
+                }
                 _ => None,
             },
             _ => None,
         };
         let Some(next) = next else {
-            return Err(self.err(
-                "inclusive range `a..=b` needs an integer literal end here; \
-                 write `a..b + 1` for another end (`b + 1` is the same loop unless b is the largest value)"
-                    .into(),
-            ));
+            return Ok((end, true));
         };
         let span = end.span();
-        Ok(match next.checked_neg() {
+        let next = match next.checked_neg() {
             Some(magnitude) if next < 0 => Node::Neg {
                 operand: Box::new(Node::Lit(Literal::Int(magnitude), span)),
                 span,
             },
             _ => Node::Lit(Literal::Int(next), span),
-        })
+        };
+        Ok((next, false))
     }
 }

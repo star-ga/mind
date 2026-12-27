@@ -24,9 +24,7 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
-use common::project_parity::{
-    Outcome, assert_both_true, assert_build, assert_refused, build_outcome,
-};
+use common::project_parity::{Outcome, assert_both_true, assert_build, build_outcome};
 use common::{gate, require_mindc, scratch_dir};
 
 /// The module that the rows import.
@@ -361,17 +359,16 @@ fn a_usize_of_the_program_keeps_its_meaning() {
     }
 }
 
-/// No number follows the highest one: an inclusive range up to it is refused, never empty.
+/// No number follows the highest one: the loop reaches it and ends, and is not empty.
 #[test]
-fn an_inclusive_range_up_to_the_highest_number_is_refused() {
-    let program = |end: &str| {
+fn an_inclusive_range_up_to_the_highest_number_reaches_it_and_ends() {
+    let program = |end: &str, turns: &str| {
         format!(
             "fn score() -> i64 {{ let mut n: i64 = 0; \
              for i in 18446744073709551613..={end} {{ n = n + 1; }} \
-             if n == 2 {{ return 1; }} return 0; }}"
+             if n == {turns} {{ return 1; }} return 0; }}"
         )
     };
-    let top = program("18446744073709551615");
-    assert_refused("range_top", &top, &[], &["inclusive range"]);
-    assert_both_true("range_below", &program("18446744073709551614"), &[]);
+    assert_both_true("range_top", &program("18446744073709551615", "3"), &[]);
+    assert_both_true("range_below", &program("18446744073709551614", "2"), &[]);
 }

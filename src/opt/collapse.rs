@@ -99,8 +99,7 @@ pub fn collapse_module(
     source: &str,
     file: Option<&str>,
 ) -> (Vec<Diagnostic>, Vec<CollapseReceipt>) {
-    // The S3 fold runs the user's REAL bodies (collapse == loop by construction).
-    // The snapshot is only paid when a `#[collapse]` loop is present.
+    // The S3 fold runs the REAL bodies; the snapshot is paid only with a `#[collapse]` loop.
     let written = source.as_bytes().contains(&b'#') && source.contains(COLLAPSE_ATTR);
     if !written && !module_has_collapse(&module.items) {
         return (Vec::new(), Vec::new());
@@ -541,6 +540,7 @@ fn build_symbolic_pow(geo: &GeometricPow, unsigned: bool, sp: Span) -> Node {
         body: vec![step_pow, step_base, step_exp],
         attrs: Vec::new(),
         span: sp,
+        inclusive: false,
     };
 
     let stmts = vec![

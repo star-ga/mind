@@ -9352,6 +9352,7 @@ pub(super) fn lower_expr_inner(
             // already-rewritten). Lowering ignores the attribute channel.
             attrs: _,
             span,
+            inclusive,
         } => lower_out_of_line(|| {
             // ---- Hygiene gate (audit #4 / #5i) --------------------------------
             //
@@ -9385,7 +9386,8 @@ pub(super) fn lower_expr_inner(
                 loop_start::reads(end, &set)
             };
             let body_declares_var = body_redeclares(body, var);
-            let needs_hygiene = env.contains_key(var)
+            let needs_hygiene = *inclusive
+                || env.contains_key(var)
                 || hides_constant(var, end, ir)
                 || body_assigns_var
                 || body_declares_var
@@ -9419,18 +9421,8 @@ pub(super) fn lower_expr_inner(
                     value: Box::new(ctr_ident.clone()),
                     span: *span,
                 };
-                // `__for_i = __for_i + 1` — makes the counter loop-carried and is
-                // the step that a body `continue` must run first.
-                let incr = ast::Node::Assign {
-                    name: ctr_var.clone(),
-                    value: Box::new(ast::Node::Binary {
-                        op: ast::BinOp::Add,
-                        left: Box::new(ctr_ident.clone()),
-                        right: Box::new(ast::Node::Lit(Literal::Int(1), *span)),
-                        span: *span,
-                    }),
-                    span: *span,
-                };
+                // The step makes the counter loop-carried; a body `continue` runs it first.
+                let (test, incr) = for_hygiene::counter_step(&ctr_var, &end_var, *inclusive, *span);
                 // Inject the COUNTER step (not a `VAR` step) before each in-scope
                 // `continue` in the USER body; `elem_bind`/`incr` carry no continue.
                 let mut user_body: Vec<ast::Node> = body.clone();
@@ -9440,9 +9432,8 @@ pub(super) fn lower_expr_inner(
                 while_body.extend(user_body);
                 while_body.push(incr);
 
-                // Condition `__for_i < __for_end`.
                 let cond = ast::Node::Binary {
-                    op: ast::BinOp::Lt,
+                    op: test,
                     left: Box::new(ctr_ident),
                     right: Box::new(ast::Node::Lit(Literal::Ident(end_var.clone()), *span)),
                     span: *span,

@@ -75,6 +75,11 @@ assignment, a `return`, a field, an element, a payload, and the values of one `i
 `match`. `for x in b` over a `bytes[N]` buffer is `E2005`; write the index loop
 `for i in 0..N { let x = b[i]; }`.
 
+`for i in a..=b` counts `b`. `a` is read first, and each bound is read once. When
+`b` is the largest value of its type the loop reaches `b` and ends, and `b < a`
+runs zero times. A bound of `a..b` or `a..=b` that is a float is `E2005`: write it
+`as i64`. The native back end refuses `..=` (`native.inclusive_range`).
+
 A signature in a `trait` ends with `;`: `trait T { fn get(p: P) -> i64; }`. Four codes stand
 beside this form:
 

@@ -32,6 +32,11 @@ fn loop_no_form(p: i64, id: i64) -> i64 {
 
 // 1 a sum, 2 a power, 3 a map, 0 none of them. The parts of the loop are in the shape.
 fn loop_form(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    // `a..=b` that keeps `b` in the tree: the closed forms count up to the end, not to it.
+    if node_f(st, id) == 1 && node_c(st, id) - node_g(st, id) == 0 {
+        return 0;
+    }
     if loop_is_sum(p, id) == 0 {
         return 1;
     }

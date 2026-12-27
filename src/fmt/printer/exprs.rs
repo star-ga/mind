@@ -259,10 +259,11 @@ pub(super) fn emit(p: &mut Printer, node: &Node) {
             body,
             attrs,
             span,
+            inclusive,
         } => {
             emit_attrs(p, attrs);
             p.push(&format!("for {var} in "));
-            emit_range(p, start, end);
+            emit_range(p, start, end, *inclusive);
             p.push(" ");
             emit_block(p, body, span.end());
         }

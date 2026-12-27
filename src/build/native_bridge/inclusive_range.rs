@@ -62,7 +62,13 @@ pub(super) fn refuse(ast: &Module, text: &str, origins: &[(String, usize)]) -> R
     let mut rendered = Vec::new();
     for item in &ast.items {
         walk(item, &mut |node| {
-            let Node::For { start, end, .. } = node else {
+            let Node::For {
+                start,
+                end,
+                inclusive,
+                ..
+            } = node
+            else {
                 return;
             };
             // Only directly behind the start: a `..=` further on can stand in a comment.
@@ -70,20 +76,28 @@ pub(super) fn refuse(ast: &Module, text: &str, origins: &[(String, usize)]) -> R
             if !rest.trim_start().starts_with("..=") {
                 return;
             }
+            // A literal that stayed exclusive in the tree is the end of the form to write.
             let next = match &**end {
-                Node::Lit(Literal::Int(n), _) => *n,
+                _ if *inclusive => None,
+                Node::Lit(Literal::Int(n), _) => Some(*n),
                 Node::Neg { operand, .. } => match **operand {
-                    Node::Lit(Literal::Int(n), _) => n.wrapping_neg(),
-                    _ => return,
+                    Node::Lit(Literal::Int(n), _) => Some(n.wrapping_neg()),
+                    _ => None,
                 },
-                _ => return,
+                _ => None,
             };
-            // A literal above 2^63 - 1 is in the tree as its bits: written back without a sign.
-            let next = match source(end.span()).starts_with('-') {
-                true => next.to_string(),
-                false => (next as u64).to_string(),
+            let from = source(start.span());
+            let help = match next {
+                // A literal above 2^63 - 1 is in the tree as its bits: written without a sign.
+                Some(next) if source(end.span()).starts_with('-') => {
+                    format!("write `{from}..{next}`{MLIR_OR}")
+                }
+                Some(next) => format!("write `{from}..{}`{MLIR_OR}", next as u64),
+                None => format!(
+                    "below the largest value of its type, write `{from}..{} + 1`{MLIR_OR}",
+                    source(end.span())
+                ),
             };
-            let help = format!("write `{}..{next}`{MLIR_OR}", source(start.span()));
             let message = "the native compiler does not take `..=`".to_string();
             let span = Span::new(start.span().start(), end.span().end());
             rendered.push(render_at(CODE, message, help, span, text, origins));

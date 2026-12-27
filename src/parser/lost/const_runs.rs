@@ -221,13 +221,17 @@ fn surely<'m>(node: &'m Node, in_loop: bool, see: &mut dyn FnMut(&'m Node, bool)
         // The body can run no time.
         Node::While { cond, .. } => surely(cond, in_loop, see),
         Node::For {
-            start, end, body, ..
+            start,
+            end,
+            body,
+            inclusive,
+            ..
         } => {
             surely(start, in_loop, see);
             surely(end, in_loop, see);
             let turns = match (&**start, &**end) {
                 (Node::Lit(Literal::Int(a), _), Node::Lit(Literal::Int(b), _)) => {
-                    b.saturating_sub(*a)
+                    b.saturating_sub(*a).saturating_add(i64::from(*inclusive))
                 }
                 _ => 0,
             };
