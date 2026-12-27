@@ -216,7 +216,13 @@ fn x509_bag_refusal(recs: i64, count: i64, bad: i64) -> i64 {
                 j = j + 1;
             }
             if issues == 1 {
-                return __mind_load_i64(b + 272);
+                // a bag refusal is negative; never let a lost one mean success
+                let e: i64 = __mind_load_i64(b + 272);
+                return if e < 0 {
+                    e
+                } else {
+                    -1
+                };
             }
         }
         i = i + 1;

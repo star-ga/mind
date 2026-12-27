@@ -105,10 +105,7 @@ pub fn x509_time_unix(buf: i64, off: i64, len: i64, tag: i64, out_unix: i64) -> 
             year = year + 1900;
         }
     }
-    if mo < 1 || mo > 12 {
-        return 1;
-    }
-    if dy < 1 || dy > x509_month_days(year, mo) {
+    if mo < 1 || mo > 12 || dy < 1 || dy > x509_month_days(year, mo) {
         return 1;
     }
     if hh > 23 || minutes > 59 || seconds > 59 {
@@ -131,10 +128,7 @@ fn x509_ext_whole(cert: i64, pos: i64, lim: i64, tag: i64, t: i64) -> i64 {
     if der_tlv(cert, pos, lim, t) != 0 {
         return 1;
     }
-    if __mind_load_i64(t + 0) != tag {
-        return 1;
-    }
-    if pos + __mind_load_i64(t + 8) + __mind_load_i64(t + 16) != lim {
+    if __mind_load_i64(t + 0) != tag || pos + __mind_load_i64(t + 8) + __mind_load_i64(t + 16) != lim {
         return 1;
     }
     0
@@ -228,7 +222,12 @@ pub fn x509_ext_key_usage(cert: i64, off: i64, lim: i64, rec: i64) -> i64 {
     }
     __mind_store_i64(rec + 192, 1);
     // has_ku
-    __mind_store_i64(rec + 200, xb(cert, content + 1));
+    // the first data byte; a BIT STRING with none asserts no usage
+    let mut ku0: i64 = 0;
+    if clen >= 2 {
+        ku0 = xb(cert, content + 1);
+    }
+    __mind_store_i64(rec + 200, ku0);
     0
 }
 

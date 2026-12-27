@@ -2,9 +2,8 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! `tests/x509_rfc_rules.mind`: the RFC 5280 and RFC 6125 rules of std for
-//! times, names and extensions, built with the MLIR back end and run. Its exit
-//! status is the number of the first rule that does not hold.
+//! The MIND rule programs of `std.x509` (`tests/x509_*_rules.mind`), built with
+//! the MLIR back end and run. Each exit status is the first rule that fails.
 
 #![cfg(all(
     unix,
@@ -17,9 +16,8 @@ mod common;
 
 use std::process::Command;
 
-#[test]
-fn time_name_and_extension_rules_hold() {
-    let dir = common::scratch_dir("x509_rfc_rules");
+fn rules_hold(name: &str, source: &str) {
+    let dir = common::scratch_dir(name);
     std::fs::create_dir_all(&dir).expect("create project dir");
     std::fs::write(
         dir.join("Mind.toml"),
@@ -28,18 +26,33 @@ fn time_name_and_extension_rules_hold() {
          sources = [\"main.mind\"]\n",
     )
     .expect("write Mind.toml");
-    std::fs::write(dir.join("main.mind"), include_str!("x509_rfc_rules.mind"))
-        .expect("write main.mind");
+    std::fs::write(dir.join("main.mind"), source).expect("write main.mind");
     let out = Command::new(common::mindc_bin())
         .args(["build", "--backend", "mlir"])
         .current_dir(&dir)
         .output()
         .expect("spawn mindc build");
-    if !common::gate::compiled("x509_rfc_rules", &out) {
+    if !common::gate::compiled(name, &out) {
         return;
     }
     let run = Command::new(dir.join("target").join("debug").join("p"))
         .output()
         .expect("run the built executable");
-    assert_eq!(run.status.code(), Some(0), "first failing rule");
+    let failing = String::from_utf8_lossy(&run.stdout);
+    assert_eq!(run.status.code(), Some(0), "failing rules: {failing}");
+}
+
+#[test]
+fn time_name_and_extension_rules_hold() {
+    rules_hold("x509_rfc_rules", include_str!("x509_rfc_rules.mind"));
+}
+
+#[test]
+fn certificate_rules_hold() {
+    rules_hold("x509_cert_rules", include_str!("x509_cert_rules.mind"));
+}
+
+#[test]
+fn bag_rules_hold() {
+    rules_hold("x509_bag_rules", include_str!("x509_bag_rules.mind"));
 }

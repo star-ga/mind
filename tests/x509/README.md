@@ -88,7 +88,7 @@ expired intermediate fails closed with -6. A chain, anchor or hostname pointer
 The leaf must parse. A certificate of the bag that does not parse, breaks an
 encoding rule or has an unsupported algorithm is never used or trusted and does
 not stop the search (RFC 8446 §4.4.2); its refusal is returned only when no
-good path is left (`tests/x509_bag_rules.rs`).
+good path is left (`tests/x509_bag_rules.mind`).
 
 A DNS wildcard is legal only as the complete left-most label `*.` followed by
 two or more non-empty labels (RFC 6125 §6.4.3 and RFC 9525 §6.3 give the
@@ -97,13 +97,19 @@ left-most-label rule; the two-label minimum is the policy of this library).
 `a.b.example.com`. `*.test`, `*..example.com` and `*.example.com.` match
 nothing. No public-suffix list is consulted.
 
-Encoding rules of RFC 5280 that the parser keeps (`tests/x509_rfc_rules.mind`):
+Encoding rules of RFC 5280 that the parser keeps (`tests/x509_rfc_rules.mind`,
+`tests/x509_cert_rules.mind`):
 a time names a date and time of day that exist, with seconds 00..59
-(§4.1.2.5); no extension appears twice (§4.2); a BOOLEAN is 0x00 or 0xFF and a
+(§4.1.2.5; a leap second is refused by this library); no extension appears twice (§4.2); a BOOLEAN is 0x00 or 0xFF and a
 known extension value is one element with nothing after it (DER);
 basicConstraints is `cA` then `pathLenConstraint`, the latter non-negative,
 minimal and only with `cA` TRUE (§4.2.1.9); keyUsage has 0..7 zero unused
-bits. A breach does not parse (-1). A leaf keyUsage must assert
+bits. A certificate is version 1, 2 or 3, version 1
+by absence, with unique identifiers only from version 2 and extensions only in
+version 3; Validity holds two times; after the key nothing but [1], [2], [3],
+each once (§4.1); lengths are in the shortest form. A dNSName with an empty
+label or a dot at an end matches no host and fails name constraints (-17).
+A breach does not parse (-1). A leaf keyUsage must assert
 digitalSignature, and keyCertSign only with `cA` TRUE (§4.2.1.3, -11); an
 issuer needs `cA` (-9) and keyCertSign (-11), so a usage with no bit set
 allows nothing.

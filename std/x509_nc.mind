@@ -162,6 +162,11 @@ pub fn x509_check_name_constraints(p_cert: i64, nc_off: i64, nc_len: i64, c_cert
         let shlen: i64 = __mind_load_i64(t + 8);
         let sclen: i64 = __mind_load_i64(t + 16);
         let name: i64 = c_cert + sp + shlen;
+        // A constrained dNSName that is not in preferred syntax is outside
+        // every subtree rule, so it is refused (RFC 5280 §4.2.1.10).
+        if stag == 130 && x509_dns_labels(name, sclen) == 0 {
+            return -17;
+        }
         let ex: i64 = x509_nc_scan(p_cert, excl_off, excl_len, name, sclen, stag, 1);
         if ex < 0 {
             return ex;

@@ -17,10 +17,7 @@ pub fn x509_max_anchors() -> i64 {
 pub fn der_tlv(buf: i64, pos: i64, limit: i64, out3: i64) -> i64 {
     // pos > limit - 2 and not pos + 2 > limit: the sum has no i64 value at the end
     // of the range.
-    if pos < 0 || limit < 2 {
-        return 1;
-    }
-    if pos > limit - 2 {
+    if pos < 0 || limit < 2 || pos > limit - 2 {
         return 1;
     }
     let tag: i64 = __mind_load_i8(buf + pos) & 255;
@@ -31,10 +28,7 @@ pub fn der_tlv(buf: i64, pos: i64, limit: i64, out3: i64) -> i64 {
         clen = l0;
     } else {
         let nb: i64 = l0 & 127;
-        if nb < 1 {
-            return 1;
-        }
-        if nb > 3 {
+        if nb < 1 || nb > 3 {
             return 1;
         }
         hlen = 2 + nb;
@@ -48,6 +42,10 @@ pub fn der_tlv(buf: i64, pos: i64, limit: i64, out3: i64) -> i64 {
             i = i + 1;
         }
         clen = acc;
+        // DER: the shortest length form (X.690 §10.1)
+        if acc < 128 || (acc >> (8 * (nb - 1))) == 0 {
+            return 1;
+        }
     }
     if pos + hlen + clen > limit {
         return 1;
