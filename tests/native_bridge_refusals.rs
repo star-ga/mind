@@ -363,8 +363,10 @@ fn a_loop_body_binding_shadowing_an_enclosing_name_is_refused() {
 fn the_first_probe_names_the_inner_binding_line() {
     // A `for` variable that declares a name again is never a proven shape, so this
     // stays a refusal whatever compiler runs.
-    let (name, src, _) = LOOP_BODY_SHADOW_CASES[6];
-    assert_eq!(name, "nested_for_same_variable");
+    let (_, src, _) = LOOP_BODY_SHADOW_CASES
+        .iter()
+        .find(|case| case.0 == "nested_for_same_variable")
+        .expect("the case stands in the list");
     let stderr = assert_refused("outer_let_line", src, "native.loop_body_shadow");
     assert!(
         stderr.contains("main.mind:4:"),
