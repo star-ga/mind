@@ -34,7 +34,7 @@ pub(crate) fn struct_schema(fields: &[Field], aliases: &LocalTypeAliases) -> Str
 }
 
 /// Find the structs whose bare name has several layouts in the project, and write the owner
-/// into every struct field that names one, so a chained read uses the layout of its owner.
+/// into every struct field and payload that names one, so a chained read uses the layout of its owner.
 #[cfg(feature = "cross-module-imports")]
 pub(crate) fn own_layouts(enums: &mut crate::ir::GlobalEnums) {
     let bare = |key: &str| {
@@ -84,6 +84,13 @@ pub(crate) fn own_layouts(enums: &mut crate::ir::GlobalEnums) {
         }
         *schema = owned;
     }
+    let registry = &enums.qualified;
+    let payloads = registry.payloads_of_owners(&|ty, module| {
+        let imports = registry.module_imports.get(module);
+        let imports = imports.map_or(&[][..], Vec::as_slice);
+        own_type(&enums.owned_layouts, module, imports, ty)
+    });
+    std::sync::Arc::make_mut(&mut enums.qualified).payload_types = payloads;
 }
 
 /// The schema of the struct `key` with the owners of `layouts` written into its field types.

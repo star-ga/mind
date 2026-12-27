@@ -51,21 +51,7 @@ pub(crate) fn resolve_owner_types(
     }
     #[cfg(not(feature = "std-surface"))]
     let _ = parsed;
-    let owners: BTreeMap<&str, &str> = registry
-        .type_keys
-        .iter()
-        .filter_map(|(source, key)| Some((key.as_str(), source.rsplit_once('.')?.0)))
-        .collect();
-    let mut payloads = registry.payload_types.clone();
-    for (variant, types) in &mut payloads {
-        let owner = variant.rsplit_once("::").and_then(|(of, _)| owners.get(of));
-        let Some(owner) = owner.filter(|owner| !owner.starts_with("std.")) else {
-            continue;
-        };
-        for ty in types {
-            *ty = registry.owner_meaning(ty, owner);
-        }
-    }
+    let payloads = registry.payloads_of_owners(&|ty, owner| registry.owner_meaning(ty, owner));
     let mut targets = registry.alias_targets.clone();
     for (source, target) in &mut targets {
         let owner = source.rsplit_once('.').map(|(owner, _)| owner);
@@ -103,6 +89,27 @@ pub(crate) fn hidden_number_in(
 }
 
 impl Registry {
+    /// The payload types of each variant, each type as `read` gives it for the module that declares
+    /// the enum. Those of std stay.
+    pub(crate) fn payloads_of_owners(
+        &self,
+        read: &dyn Fn(&TypeAnn, &str) -> TypeAnn,
+    ) -> BTreeMap<String, Vec<TypeAnn>> {
+        let mut payloads = self.payload_types.clone();
+        for (source, key) in &self.type_keys {
+            let owner = source.rsplit_once('.').map_or("", |(owner, _)| owner);
+            if owner.starts_with("std.") {
+                continue;
+            }
+            let first = format!("{key}::");
+            let all = payloads.range_mut(first.clone()..);
+            for (_, types) in all.take_while(|(variant, _)| variant.starts_with(&first)) {
+                types.iter_mut().for_each(|ty| *ty = read(ty, owner));
+            }
+        }
+        payloads
+    }
+
     /// `ty`, written in module `owner`, with each alias in it replaced by its target.
     fn owner_meaning(&self, ty: &TypeAnn, owner: &str) -> TypeAnn {
         each_name(ty.clone(), &|name| {
