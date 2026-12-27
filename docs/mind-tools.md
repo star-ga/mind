@@ -100,7 +100,8 @@ written is an error with exit status 1.
   status 1.
 - **No text is lost**, also when the tool is killed or the disk is full. See "A write of a file".
 - **When `mindc` ends, the tool ends.** The kernel does this, so a killed `mindc fmt` writes nothing more.
-- It has no time limit, because it does the work of the whole command.
+- It gets 600 s of processor time and 4 GiB of address space. At a limit the kernel ends the tool or gives it no more
+  memory, and then the formatter in Rust does the whole run.
 - It can use only the system calls that `tests/mind_tool_seam/image.rs` names for it. No call starts a process or opens
   a connection.
 
@@ -166,12 +167,13 @@ native back end follow the same rules.
 
 ## Limits
 
-These hold for a tool with a request, and for the formatter in the compare mode.
+These hold for a tool with a request, and for the formatter in the compare mode. `mindc` sets them; a lower limit of the
+caller stays.
 
 | Limit | Value | At the limit |
 |---|---|---|
 | time | 120 s | the kernel ends the tool (`SIGALRM`). One second later `mindc` ends a tool that is stopped and gets no signal. The command fails |
-| memory | the arena of the image, 768 MiB. The bounded profile: an address space of about 1.2 GiB | the tool ends by a signal and the command fails |
+| memory | an address space of 1,280 MiB (`RLIMIT_AS`). The arena of the image is 768 MiB of it | the tool ends by a signal or with status 70, and the command fails |
 | answer | 256 MiB | the command fails |
 
 ## Compare mode

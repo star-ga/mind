@@ -6,7 +6,7 @@
 //! the run, unless the user stopped it, and each file holds its old text or its new text.
 
 use super::fmt::{NEW, OLD, fmt, read, start};
-use super::support::{alone, build, refuse_memory, row};
+use super::support::{alone, build_stored, refuse_memory, row};
 use libmind::build::native_bridge::tool::{FMT, NoAnswer, Tool};
 use std::io::Write as _;
 use std::os::unix::process::CommandExt as _;
@@ -121,7 +121,7 @@ fn rest_after_warning(stderr: &[u8], words: &str) -> String {
 fn another_exit_status_or_a_signal_is_no_answer() {
     let _alone = alone();
     let run = |body: &str| {
-        let image = build(&format!("fn main() -> i64 {{\n    {body}\n}}\n"));
+        let image = build_stored(&format!("fn main() -> i64 {{\n    {body}\n}}\n"));
         let manifest = row("t.elf", &image);
         let tool = Tool {
             file: "t.elf",

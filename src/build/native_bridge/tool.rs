@@ -21,8 +21,16 @@ pub use command::NoAnswer;
 mod image;
 use image::Image;
 
+/// The most address space of a run with a request, and of a run as the command: `RLIMIT_AS`. An
+/// image has 768 MiB in its arena and maps more memory on demand, so only the kernel ends its growth.
+const REQUEST_SPACE: u64 = 1280 << 20;
+const COMMAND_SPACE: u64 = 4 << 30;
+
+/// The most processor time of a run as the command. A wait for a person at stdin costs none.
+const COMMAND_SECONDS: u64 = 600;
+
 /// The native image of one tool, the manifest that pins it in the row `file`, and what one
-/// run under limits may use. The memory limit is the fixed arena of the image.
+/// run under limits may use besides `REQUEST_SPACE`.
 pub struct Tool<'a> {
     pub file: &'a str,
     pub image: &'a [u8],
@@ -83,6 +91,25 @@ fn parse(answer: &[u8]) -> Option<Answer> {
         status: i64::from_le_bytes(*status),
         body: body.to_vec(),
     })
+}
+
+/// Lower the limit `what` of this process to `most`; a lower one stays. The kernel ends the process
+/// one step above. Each call is async-signal-safe.
+#[cfg(unix)]
+fn at_most(what: i32, most: u64) -> std::io::Result<()> {
+    // SAFETY: `now` lives over both calls, and each reads or writes one `rlimit`.
+    unsafe {
+        let mut now: libc::rlimit = std::mem::zeroed();
+        if libc::getrlimit(what as _, &mut now) != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        now.rlim_cur = now.rlim_cur.min(most as _);
+        now.rlim_max = now.rlim_max.min((most + 1) as _);
+        match libc::setrlimit(what as _, &now) {
+            0 => Ok(()),
+            _ => Err(std::io::Error::last_os_error()),
+        }
+    }
 }
 
 impl Tool<'_> {
@@ -173,7 +200,7 @@ impl Tool<'_> {
                     libc::sigaddset(&mut alarm, libc::SIGALRM);
                     libc::sigprocmask(libc::SIG_UNBLOCK, &alarm, std::ptr::null_mut());
                     libc::alarm(seconds);
-                    Ok(())
+                    at_most(libc::RLIMIT_AS as i32, REQUEST_SPACE)
                 });
             }
         }

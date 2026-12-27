@@ -7,7 +7,7 @@
 // A shell script stands in as an image here.
 #![cfg(unix)]
 
-use super::support::{ROOT, alone, build, row, tool_source};
+use super::support::{ROOT, alone, build_stored, row, tool_source};
 use libmind::build::native_bridge::tool::{TRAILING_WHITESPACE, Tool};
 use libmind::lint::mind_twin::compare;
 use libmind::lint::rules::trailing_whitespace::findings;
@@ -118,7 +118,7 @@ fn the_mind_rule_gives_the_findings_of_the_rust_rule_and_a_mutant_does_not() {
         ("remove trailing spaces/tabs", "remove trailing spaces/Tabs"),
     ] {
         assert_eq!(source.matches(right).count(), 1, "{right}");
-        let image = build(&source.replace(right, wrong));
+        let image = build_stored(&source.replace(right, wrong));
         let manifest = row("mutant.elf", &image);
         let mutant = Tool {
             file: "mutant.elf",
