@@ -13,7 +13,7 @@
 //! and so does one that its function does not name. The evaluator has a scope for each of them
 //! and runs both forms.
 
-use crate::ast::{EnumVariant, Field, Module, Node, Pattern, Span, TypeAnn};
+use crate::ast::{EnumVariant, Field, FnDefData, Module, Node, Pattern, Span, TypeAnn};
 use crate::eval::type_aliases::LocalTypeAliases;
 use crate::type_checker::nerve_walk;
 
@@ -99,49 +99,48 @@ fn written_beside(src: &str, function: Span, own: Span, name: &str) -> bool {
 /// Each inner `enum` that its function names, with the position of the declaration.
 fn used(module: &Module) -> Vec<(String, Span)> {
     let mut found = Vec::new();
-    for item in &module.items {
-        nerve_walk::walk(item, &mut |node| {
-            let Node::FnDef(fd, around) = node else {
-                return;
-            };
-            let inner = functions_in(module, *around);
-            let code = || inner.iter().flat_map(|f| &f.body).chain(&fd.body);
-            for stmt in &fd.body {
-                nerve_walk::walk(stmt, &mut |own| {
-                    let Node::EnumDef {
-                        name,
-                        variants,
-                        span,
-                        ..
-                    } = own
-                    else {
-                        return;
-                    };
-                    // A value of the function with that name is no use of the `enum`.
-                    let value = fd.params.iter().any(|param| &param.name == name)
-                        || fd.body.iter().any(|code| binds(code, name));
-                    if !same_as_taken(module, name, variants)
-                        && code().any(|code| names(code, name, value))
-                    {
-                        found.push((name.clone(), *span));
-                    }
-                });
-            }
-        });
+    // No `enum` in a function: the functions of the file are not asked for one by one.
+    let all = functions(module);
+    let is_enum = |node: &Node| matches!(node, Node::EnumDef { .. });
+    let holds = |f: &FnDefData| f.body.iter().any(|stmt| nerve_walk::any(stmt, &is_enum));
+    for (fd, around) in all.iter().filter(|(fd, _)| holds(fd)) {
+        // The parser made each function in this one a function of the file, and it keeps its
+        // place.
+        let inside = |at: &Span| at.start() > around.start() && at.end() < around.end();
+        let inner = all.iter().filter(|(_, at)| inside(at));
+        let code = || inner.clone().flat_map(|(f, _)| &f.body).chain(&fd.body);
+        for stmt in &fd.body {
+            nerve_walk::walk(stmt, &mut |own| {
+                let Node::EnumDef {
+                    name,
+                    variants,
+                    span,
+                    ..
+                } = own
+                else {
+                    return;
+                };
+                // A value of the function with that name is no use of the `enum`.
+                let value = fd.params.iter().any(|param| &param.name == name)
+                    || fd.body.iter().any(|code| binds(code, name));
+                if !same_as_taken(module, name, variants)
+                    && code().any(|code| names(code, name, value))
+                {
+                    found.push((name.clone(), *span));
+                }
+            });
+        }
     }
     found
 }
 
-/// The functions that are written in the function at `around`: the parser made each one a function
-/// of the file, and it keeps its place.
-fn functions_in(module: &Module, around: Span) -> Vec<&crate::ast::FnDefData> {
+/// The functions of the file and of its blocks, with their places.
+fn functions(module: &Module) -> Vec<(&FnDefData, Span)> {
     let mut found = Vec::new();
     for item in &module.items {
         nerve_walk::walk(item, &mut |node| {
             if let Node::FnDef(function, at) = node {
-                if at.start() > around.start() && at.end() < around.end() {
-                    found.push(&**function);
-                }
+                found.push((&**function, *at));
             }
         });
     }
