@@ -3560,10 +3560,10 @@ impl LoweringContext {
                         // to the i64 ABI return slot (same reason as the explicit
                         // `Instr::Return` arm). A `-> bool` fn keeps the i64 ABI,
                         // so this stays `i64` regardless of `ret_abi`.
-                        Some(rid) if sub.i1_values.contains(rid) => fn_text.push_str(&format!(
-                            "    %bext{0} = arith.extui %{0} : i1 to i64\n    return %bext{0} : i64\n",
-                            rid.0
-                        )),
+                        Some(rid) if sub.i1_values.contains(rid) => {
+                            let to = ("i1", "i64");
+                            fn_text.push_str(&sub.converted_return("bext", *rid, "extui", to));
+                        }
                         // RFC 0012 §5.1 + NARROW-INT ABI: return the value, first
                         // reconciling its real SSA width with the declared result
                         // slot. An i64-wide value falling into an `-> i32` result
@@ -3584,28 +3584,12 @@ impl LoweringContext {
                                 _ => "i64",
                             };
                             if ret_abi == "i32" && val_ty == "i64" {
-                                fn_text.push_str(&format!(
-                                    "    %nret{0} = arith.trunci %{0} : i64 to i32\n    return %nret{0} : i32\n",
-                                    rid.0
-                                ));
+                                let to = ("i64", "i32");
+                                fn_text.push_str(&sub.converted_return("nret", *rid, "trunci", to));
                             } else if ret_abi == "i64" && val_ty == "i32" {
-                                let ext = if matches!(
-                                    sub.values.get(rid),
-                                    Some(ValueKind::ScalarU32)
-                                ) {
-                                    "extui"
-                                } else {
-                                    "extsi"
-                                };
-                                fn_text.push_str(&format!(
-                                    "    %nret{0} = arith.{1} %{0} : i32 to i64\n    return %nret{0} : i64\n",
-                                    rid.0, ext
-                                ));
+                                fn_text.push_str(&sub.widened_return(*rid));
                             } else {
-                                fn_text.push_str(&format!(
-                                    "    return %{} : {}\n",
-                                    rid.0, ret_abi
-                                ));
+                                fn_text.push_str(&format!("    return %{} : {}\n", rid.0, ret_abi));
                             }
                         }
                         // No trailing value: synthesise a zero at the return ABI

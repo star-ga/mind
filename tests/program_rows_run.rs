@@ -50,4 +50,5 @@ tables!(
     run_order,
     number_steps,
     reaped_functions,
+    same_returns,
 );

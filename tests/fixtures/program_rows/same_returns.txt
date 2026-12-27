@@ -1,0 +1,64 @@
+# A function may return one value in more than one place.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: what the program
+# writes, its lines joined by one blank. `ends`: the exit status, and what it writes before.
+
+=== narrow_array | prints 4 3
+fn keep(p: [i32; 2], c: i64) -> [i32; 2] { if c > 0 { return p; } return p; }
+fn main() -> i64 { let a: [i32; 2] = [3, 4]; let b: [i32; 2] = keep(a, 1); let d: [i32; 2] = keep(a, 0); print(b[1] as i64); print(d[0] as i64); return 0; }
+
+=== i32_to_i64 | prints -7 -7
+fn widen(a: i32, c: i64) -> i64 { if c > 0 { return a; } return a; }
+fn main() -> i64 { let x: i32 = -7; print(widen(x, 1)); print(widen(x, 0)); return 0; }
+
+=== u32_to_i64 | prints 4000000000 4000000000
+fn widen(a: u32, c: i64) -> i64 { if c > 0 { return a; } return a; }
+fn main() -> i64 { print(widen(4000000000, 1)); print(widen(4000000000, 0)); return 0; }
+
+=== comparison | prints 1 0
+fn over(x: i64) -> bool { let b: bool = x > 0; if x > 5 { return b; } return b; }
+fn main() -> i64 { print(over(7)); print(over(-1)); return 0; }
+
+=== i64_to_i32 | prints 7 7
+fn pick(c: i64) -> i32 { let y: i32 = 7; if c > 0 { return y; } return y; }
+fn main() -> i64 { print(pick(1) as i64); print(pick(0) as i64); return 0; }
+
+=== tail | prints -7 -7
+fn widen(a: i32, c: i64) -> i64 { if c > 0 { return a; } a }
+fn main() -> i64 { let x: i32 = -7; print(widen(x, 1)); print(widen(x, 0)); return 0; }
+
+=== tail_comparison | prints 1 0
+fn over(x: i64) -> bool { let b: bool = x > 0; if x > 5 { return b; } b }
+fn main() -> i64 { print(over(7)); print(over(-1)); return 0; }
+
+=== tail_i32 | prints 7 7
+fn pick(c: i64) -> i32 { let y: i32 = 7; if c > 0 { return y; } y }
+fn main() -> i64 { print(pick(1) as i64); print(pick(0) as i64); return 0; }
+
+=== tail_array | prints 4 3
+fn keep(p: [i32; 2], c: i64) -> [i32; 2] { if c > 0 { return p; } p }
+fn main() -> i64 { let a: [i32; 2] = [3, 4]; let b: [i32; 2] = keep(a, 1); let d: [i32; 2] = keep(a, 0); print(b[1] as i64); print(d[0] as i64); return 0; }
+
+=== three | prints -7 -7 -7
+fn widen(a: i32, c: i64) -> i64 { if c > 1 { return a; } if c > 0 { return a; } return a; }
+fn main() -> i64 { let x: i32 = -7; print(widen(x, 2)); print(widen(x, 1)); print(widen(x, 0)); return 0; }
+
+=== else | prints 5 5
+fn pick(a: i32, c: i64) -> i64 { if c > 0 { return a; } else { return a; } }
+fn main() -> i64 { print(pick(5, 1)); print(pick(5, 0)); return 0; }
+
+=== loop | prints 5 5
+fn pick(a: i32, n: i64) -> i64 { let mut i: i64 = 0; while i < n { if i == 1 { return a; } i = i + 1; } return a; }
+fn main() -> i64 { print(pick(5, 9)); print(pick(5, 0)); return 0; }
+
+=== match | prints 5 5 5
+fn pick(a: i32, n: i64) -> i64 { match n { 1 => { return a; } 2 => { return a; } _ => { return a; } } }
+fn main() -> i64 { print(pick(5, 1)); print(pick(5, 2)); print(pick(5, 3)); return 0; }
+
+=== f32 | prints 2 2
+fn pick(a: f32, c: i64) -> f32 { if c > 0 { return a; } return a; }
+fn main() -> i64 { print(pick(2.5, 1) as i64); print(pick(2.5, 0) as i64); return 0; }
+
+=== two_functions | prints 5 5 6 6
+fn f(a: i32, c: i64) -> i64 { if c > 0 { return a; } return a; }
+fn g(a: i32, c: i64) -> i64 { if c > 0 { return a; } return a; }
+fn main() -> i64 { print(f(5, 1)); print(f(5, 0)); print(g(6, 1)); print(g(6, 0)); return 0; }

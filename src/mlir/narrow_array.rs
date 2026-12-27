@@ -6,6 +6,7 @@
 //! `[u32; N]` slot of a signature keeps 4-byte elements, the layout that code
 //! outside sees, so the array is converted where it crosses that slot.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -24,6 +25,8 @@ pub(super) struct NarrowArrays {
     slots: Rc<BTreeMap<String, Slots>>,
     /// The function of this body declares a narrow array result.
     narrow_result: bool,
+    /// How often this function converted a value for a `return`, for the names of these.
+    pub(super) returned: Rc<RefCell<BTreeMap<ValueId, usize>>>,
 }
 
 fn unsigned_elements(ty: &TypeAnn) -> Option<bool> {
@@ -46,6 +49,7 @@ pub(super) fn of_module(module: &IRModule) -> NarrowArrays {
     NarrowArrays {
         slots: Rc::new(slots.collect()),
         narrow_result: false,
+        returned: Rc::default(),
     }
 }
 
@@ -96,6 +100,7 @@ impl LoweringContext {
         params: &[(String, ValueId)],
         signature: &mut [String],
     ) {
+        self.narrow_arrays.returned = Rc::default();
         let table = Rc::clone(&self.narrow_arrays.slots);
         let Some((slots, result)) = table.get(name) else {
             return;
@@ -172,7 +177,7 @@ impl LoweringContext {
     /// The `return` of the tensor `v` at the declared result type.
     pub(super) fn return_tensor(&mut self, v: ValueId) -> Result<(), super::MlirLowerError> {
         if let Some(shape) = self.narrowed_result(v) {
-            let (out, input) = (format!("an{}", v.0), v.0.to_string());
+            let (out, input) = (self.return_name("an", v), v.0.to_string());
             self.convert_array(&out, &input, &shape, ("i64", "i32"), "arith.trunci");
             let ty = tensor_type(&shape, "i32");
             self.emit_line(&format!("    return %{out} : {ty}"));
