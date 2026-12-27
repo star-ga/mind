@@ -150,6 +150,21 @@ pub fn intern_vec_get_name(strbuf: i64, offs: i64, ccell: i64) -> i64 {
     n
 }
 
+// The same for the read `node` of an element: the node keeps the index of the name plus 1.
+pub fn intern_vec_get_at(strbuf: i64, offs: i64, ccell: i64, node: i64) -> i64 {
+    let at: i64 = intern_vec_get_name(strbuf, offs, ccell);
+    __mind_store_i64(node + 48, at + 1);
+    at
+}
+
+// The index of the name for a read with the word `word` (vec_read_word in nb_arr_fold.mind).
+pub fn vec_get_at(word: i64, strbuf: i64, offs: i64, n: i64) -> i64 {
+    if word > 7 {
+        return word / 8 - 1;
+    }
+    vec_get_name_find(strbuf, offs, n, 0)
+}
+
 // ===== mic@3 typed-cast synthetic names =====
 //
 // Rust lowers every supported scalar cast to `__mind_conv_TARGET`, where TARGET is

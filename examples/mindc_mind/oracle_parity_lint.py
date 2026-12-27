@@ -230,16 +230,16 @@ ARMS = [
     ("i  let-literal",
      "let-bound String literal (const.str, wire 0x05)",
      'pub fn f() -> i64 { let s: String = "abc"; return 7; }'),
+    ("x  list-param", "elements of a list that is a parameter: calls of vec_get",
+     "pub fn f(xs: Vec<i64>, k: i64) -> i64 { if xs[0] > k { return -xs[1]; } let ys = xs; ys[2] }\n"
+     "pub fn g(xs: &array<i64>) -> bool { xs[0] == 1 && xs[xs[1]] == 2 }"),
 ]
 
 # i64-REFERENCES arms — NATIVE-ELF-ONLY constructs, parity-by-REFUSAL.
 # The mic@3 nfn emitter has NO lowering for ast_addr_of / ast_deref /
 # ast_deref_assign (kinds 30/31/32): its fail-closed default arms must emit an
-# EMPTY buf for any ref-bearing fn. These arms pin that contract so the three
-# native-ELF emit arms are not silently uncovered here: a NON-EMPTY emit for a
-# ref construct would be an unreviewed mic@3 surface (DRIFT, exit 1). The Rust
-# oracle is NOT consulted for these (the assertion is about MIND's refusal,
-# not byte parity — there are no reviewed oracle bytes for a refused surface).
+# EMPTY buf for any ref-bearing fn. A NON-EMPTY emit for one of these arms would be
+# an unreviewed mic@3 surface (DRIFT, exit 1). The Rust oracle is NOT consulted.
 REFUSAL_ARMS = [
     ("r  addr-of",
      "`&x` address-of (native-ELF-only; mic@3 must fail closed EMPTY)",
@@ -253,6 +253,10 @@ REFUSAL_ARMS = [
     ("r  field-store",
      "`p.x = v` struct field store (native-ELF-only; mic@3 must fail closed EMPTY)",
      "struct P { x: i64 }\npub fn f() -> i64 { let mut p: P = P { x: 1 }; p.x = 7; return p.x; }"),
+    ("r  list-of-bytes", "an element with a width, which the reference masks",
+     "pub fn f(xs: Vec<u8>) -> u8 { xs[0] }"),
+    ("r  list-argument", "a literal for a parameter that is a list: a vector in the reference",
+     "pub fn g(k: i64, xs: Vec<i64>) -> i64 { k }\npub fn f() -> i64 { g(1, [1, 2]) }"),
 ]
 
 
