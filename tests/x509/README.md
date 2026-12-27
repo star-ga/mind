@@ -113,8 +113,9 @@ Issuer and subject are sequences of RDNs, each a non-empty SET of
 (type OID, value) pairs (§4.1.2.4); the serial number is a DER INTEGER, the
 extended key usage a list of OIDs, a unique identifier a DER BIT STRING. An EC
 key has two fields in its algorithm and in SubjectPublicKeyInfo, in whole
-octets (-14, RFC 5480 §2.2). A dNSName constraint base is a name, or a name
-after one dot; another base refuses the certificate (§4.2.1.10).
+octets (-14, RFC 5480 §2.2). A dNSName constraint base, permitted or excluded,
+is at most 253 bytes of labels of 1..63 letters, digits, `-` or `_`, or such a
+name after one dot; another base refuses the certificate (-1, §4.2.1.10).
 A certificate has at most 1000 extensions (-18).
 A breach does not parse (-1). A leaf keyUsage must assert
 digitalSignature, and keyCertSign only with `cA` TRUE (§4.2.1.3, -11); an

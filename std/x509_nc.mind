@@ -26,6 +26,39 @@ pub fn x509_text_ci_eq(a: i64, la: i64, b: i64, lb: i64) -> i64 {
     1
 }
 
+// 1 iff p[0..n) can be a DNS name in a constraint: at most 253 bytes, in
+// labels of 1..63 letters, digits, '-' or '_', with a dot between them.
+pub fn x509_dns_base_ok(p: i64, n: i64) -> i64 {
+    if n < 1 || n > 253 {
+        return 0;
+    }
+    let mut label: i64 = 0;
+    let mut k: i64 = 0;
+    while k < n {
+        let c: i64 = xb(p, k);
+        if c == 46 {
+            if label == 0 {
+                return 0;
+            }
+            label = 0;
+        } else {
+            let letter: i64 = c | 32;
+            if !((letter >= 97 && letter <= 122) || (c >= 48 && c <= 57) || c == 45 || c == 95) {
+                return 0;
+            }
+            label = label + 1;
+            if label > 63 {
+                return 0;
+            }
+        }
+        k = k + 1;
+    }
+    if label == 0 {
+        return 0;
+    }
+    1
+}
+
 // The count of dot-separated labels of p[0..n), 0 when one of them is empty.
 pub fn x509_dns_labels(p: i64, n: i64) -> i64 {
     if n < 1 {
@@ -167,7 +200,7 @@ pub fn x509_constraints_scan(cert: i64, start: i64, len: i64, name: i64, nlen: i
             if (__mind_load_i8(base) & 255) == 46 {
                 dot = 1;
             }
-            if x509_dns_labels(base + dot, blen - dot) == 0 {
+            if x509_dns_base_ok(base + dot, blen - dot) == 0 {
                 return -1;
             }
         }
