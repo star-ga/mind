@@ -8,4 +8,7 @@ examples/mindc_mind/nb_lane_keys.mind	0305871a8	an i64 constant may be an expres
 examples/mindc_mind/nb_parse_primary.mind	0305871a8	an i64 constant may be an expression; the seed advance comes once, at the end
 examples/mindc_mind/nb_twin_refuse.mind	0305871a8	an i64 constant may be an expression; the seed advance comes once, at the end
 examples/mindc_mind/nb_const_fold.mind	d212e5a82	new part, not in the seed yet
+examples/mindc_mind/nb_const_zero.mind	c2066289a	new part, not in the seed yet
+examples/mindc_mind/nb_parse_item.mind	c2066289a	a constant that divides by zero is refused; the seed advance comes once, at the end
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_const_fold.mind	d212e5a82	new part, no G2 row (as for the other parts)
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_const_zero.mind	c2066289a	new part, no G2 row (as for the other parts)
