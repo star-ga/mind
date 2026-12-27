@@ -124,12 +124,16 @@ fn the_compiler_reads_the_std_that_the_program_names() {
     let whole = "fn helper() -> i64 {\n    return 1;\n}\n".to_string();
     let short = "fn helper(){}\n".to_string();
     let right = |hash| (1, hash);
-    assert_eq!(runs(USER, USER, right), [short.clone()]);
+    assert_eq!(runs(USER, USER, right), std::slice::from_ref(&short));
     let both = [short, whole.clone()];
     assert_eq!(runs(USER, USER, |hash| (2, hash)), both, "a source note");
     assert_eq!(runs(USER, USER, |_| (1, [7; 32])), both, "another note");
     let calls = USER.replace('3', "helper()");
-    assert_eq!(runs(&calls, &calls, right), [whole.clone()], "a named one");
+    assert_eq!(
+        runs(&calls, &calls, right),
+        std::slice::from_ref(&whole),
+        "a named one"
+    );
     // The text does not name the function that the lowering calls.
     assert_eq!(runs(USER, &calls, right), both, "a call of what is gone");
     // What the class of the trace hash does not have costs no second run.
@@ -138,7 +142,11 @@ fn the_compiler_reads_the_std_that_the_program_names() {
         format!("fn b(x: bool) -> i64 {{\n    return 1;\n}}\n{USER}"),
         USER.replace("return 3", "let a: [i64; 1] = [3]; return a[0]"),
     ] {
-        assert_eq!(runs(&other, &other, right), [whole.clone()], "{other}");
+        assert_eq!(
+            runs(&other, &other, right),
+            std::slice::from_ref(&whole),
+            "{other}"
+        );
     }
     // Another compiler than the one that ships gets what it always got.
     assert_eq!(runs_of(false, USER, USER, right), [whole]);
