@@ -179,9 +179,20 @@ impl Stores<'_> {
             }
             _ => return false,
         };
-        // The result is a value of the type, and it is the one that was built: a warning.
-        let kept = exact(value).is_some_and(|result| held(result, span, &int).is_ok());
+        // The result is a value of the type, and it is the one that was built: a warning. So is a
+        // number below 0 in a place without a sign, the common way to write all bits.
+        let result = exact(value);
+        let kept = result.is_some_and(|result| held(result, span, &int).is_ok());
+        let below = result.filter(|&result| !int.signed && result < 0);
         let ((low, high), ty) = (ends(&int), render_type(ty));
+        if let Some(below) = below {
+            let message = format!(
+                "{below} is no `{ty}` ({low} to {high}): it is built as before, with the bits of \
+                 the number below 0, and from 0.11 on this is refused; write `{below} as {ty}`"
+            );
+            self.report(message, span, VALUE_CHANGE_CODE);
+            return true;
+        }
         if kept {
             let message = format!(
                 "a step of this calculation of numbers gives {n}, which is no `{ty}` ({low} to \

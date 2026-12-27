@@ -108,8 +108,11 @@ bits. For a wider calculation write `(i as i64) * (i as i64)`. A written bound t
 not hold is `E2408`, as 258 beside a `u8`; the end may be one behind the largest number, `s..256`.
 
 A calculation of numbers alone runs in the type of its place, and no step of it leaves the range of
-that type: `200 + 100` in a `u8`, `-1` in a `u64`, `9223372036854775807 + 1` in an `i64` and
-`18446744073709551615 >> 1` beside an `i64` are `E2408`. The name of a constant and a cast are no
+that type: `200 + 100` in a `u8`, `9223372036854775807 + 1` in an `i64` and
+`18446744073709551615 >> 1` beside an `i64` are `E2408`. A number below 0 in a place of an unsigned
+type, as `-1` or `0 - 1` in a `u64`, and a step that leaves the type while the result fits it, as
+`300 - 100` in a `u8`, are built as before with the warning `value_change`, and from 0.11 on they
+are refused: write `-1 as u64`. The name of a constant and a cast are no
 numbers alone, and `<<` keeps the low bits.
 
 An operator on two arrays `[T; N]` gives for each element what it gives for two values of `T`: the
