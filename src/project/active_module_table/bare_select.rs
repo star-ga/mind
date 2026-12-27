@@ -6,10 +6,9 @@
 
 use std::collections::BTreeSet;
 
-use super::{ACTIVE_RESOLVED_IMPORTS, COLLISION_IMPORTS, ResolvedImportMap};
-use super::{admitted_import, bare_module_visible, collision_targets};
+use super::{ResolvedImportMap, admitted_import, bare_module_visible, collision_targets};
 use crate::project::link_names::{hides_private, meant};
-use crate::project::module_table::{ExportedFn, ModuleTable, members::functions_given};
+use crate::project::module_table::{ExportedFn, ModuleTable, members::functions_imported};
 use crate::project::program_names::is_variant;
 use crate::test::std_import_fns::std_link_set::AMBIENT_STD;
 
@@ -17,39 +16,23 @@ use crate::test::std_import_fns::std_link_set::AMBIENT_STD;
 /// in a file that `owner` does not import: take each candidate out that is no declaration of
 /// `owner` and that no import of it gives. An import of a module gives one that is `shown`, also
 /// one that it gives on (never a C function, which has no `pub`); `use side.Ok` names it in every
-/// case, and `use side.f` gives no `Ok`.
-/// `false` for each other name, and where nothing is known of the imports.
+/// case, and `use side.f` gives no `Ok`. `false` for each other name, and for an unknown `owner`.
 pub(super) fn keep_variant<T>(
-    owner: Option<&str>,
-    name: &str,
+    table: &ModuleTable,
+    (owner, name): (Option<&str>, &str),
     shown: impl Fn(&str) -> bool,
     candidates: &mut Vec<(&str, &T)>,
 ) -> bool {
-    if !is_variant(name) || collision_targets(owner).is_none() {
+    if !is_variant(name) || candidates.is_empty() {
         return false;
     }
-    let mut given = BTreeSet::new();
-    let mut add = |((reader, path), target): (&(String, Vec<String>), &String)| {
-        let last = path.last().map(String::as_str);
-        let written = path.join(".");
-        let of_target = written.strip_suffix(last.unwrap_or_default());
-        let of_target = of_target.and_then(|module| module.strip_suffix('.'));
-        let bare = |module: &str| module.trim_start_matches("crate.").to_string();
-        let item = target.rsplit('.').next() != last
-            || of_target.is_some_and(|module| bare(module) == bare(target));
-        if owner != Some(reader.as_str()) || item && last != Some(name) {
-            return;
-        }
-        if item || shown(target) {
-            given.insert(target.clone());
-        }
-        let on = functions_given(target, name).into_iter();
-        given.extend(on.filter(|module| shown(module)));
+    let Some(given) = owner.and_then(|owner| functions_imported(table, owner, name)) else {
+        return false;
     };
-    for map in [&ACTIVE_RESOLVED_IMPORTS, &COLLISION_IMPORTS] {
-        map.with(|map| map.borrow().iter().flatten().for_each(&mut add));
-    }
-    candidates.retain(|(module, _)| owner == Some(*module) || given.contains(*module));
+    candidates.retain(|(module, _)| {
+        let of_import = given.get(*module);
+        owner == Some(*module) || of_import.is_some_and(|item| *item || shown(module))
+    });
     true
 }
 
@@ -69,7 +52,7 @@ pub(super) fn drop_private(
         return candidates.retain(|(module, _)| *module == one);
     }
     let shown = |module: &str| module.starts_with("std.") || !table.is_unshown(module, name);
-    if keep_variant(owner, name, shown, candidates) {
+    if keep_variant(table, (owner, name), shown, candidates) {
         return;
     }
     program_first(owner, candidates);

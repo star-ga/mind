@@ -9,7 +9,7 @@
 //!
 //! Mutants, each one turns its test red: `own_variant::check` that returns at once; `of_variant`
 //! without `function`; `of_compiler` without the variants; `keep_variant` that returns at once,
-//! that takes an import of an item for one of the module, or that forgets `functions_given`.
+//! that takes an import of an item for one of the module, or that forgets what a module gives on.
 
 #![cfg(all(
     unix,
@@ -106,7 +106,7 @@ fn of_variants(result: &str, made: &str) -> String {
 /// The ways to see `b` without its functions: nobody imports it, only another import does, or an
 /// import names another item of it.
 const Y: &str = "pub fn y() -> i64 { return 1; }\n";
-const APART: [(&str, &str, &str); 4] = [
+const APART: [(&str, &str, &str); 6] = [
     ("alone", "", Y),
     (
         "behind",
@@ -115,7 +115,12 @@ const APART: [(&str, &str, &str); 4] = [
     ),
     ("item", "use b.z;\n", Y),
     ("passed_item", "import a;\n", "pub use b.z;\n"),
+    ("item_beside_passed", "use a.y;\n", PASSES),
+    ("item_of_passed", "use a.z;\n", PASSES),
 ];
+const PASSES: &str = "pub import b;\npub fn y() -> i64 { return 1; }\n";
+/// Its list gives on a function of an import without `pub`.
+const LISTS: &str = "export { Ok, y }\nimport b;\npub fn y() -> i64 { return 1; }\n";
 
 #[test]
 fn a_function_of_a_file_that_is_not_imported_leaves_the_variant() {
@@ -219,6 +224,8 @@ fn an_import_gives_the_function_in_each_form() {
         ("item_without_pub", "use b.Ok;\n", Y, &hidden),
         ("passed_on", "import a;\n", "pub import b;\n", &b),
         ("item_passed_on", "import a;\n", "pub use b.Ok;\n", &b),
+        ("item_of_passed", "use a.Ok;\n", PASSES, &b),
+        ("listed", "import a;\n", LISTS, &b),
     ] {
         for (at, face) in FACES.iter().enumerate() {
             let main = format!("{import}{}", main_of(&face.replace("NAME", "Ok")));

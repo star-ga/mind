@@ -414,7 +414,7 @@ pub(crate) fn visible_externs(owner: Option<&str>) -> Vec<super::module_table::E
             by_name
                 .into_iter()
                 .filter_map(|(name, mut candidates)| {
-                    bare_select::keep_variant(owner, name, |_| false, &mut candidates);
+                    bare_select::keep_variant(table, (owner, name), |_| false, &mut candidates);
                     if let Some(owner) = owner {
                         let mut owned = candidates.iter().filter(|(module, _)| *module == owner);
                         if let Some((_, function)) = owned.next() {
