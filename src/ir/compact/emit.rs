@@ -474,6 +474,34 @@ fn binop_str(op: BinOp) -> &'static str {
     }
 }
 
+/// The operator with the name `kind`: the reader takes each name that [`binop_str`] writes.
+pub(super) fn binop_of(kind: &str) -> Option<BinOp> {
+    let ops = [
+        BinOp::Add,
+        BinOp::Sub,
+        BinOp::Mul,
+        BinOp::Div,
+        BinOp::Mod,
+        BinOp::Lt,
+        BinOp::Le,
+        BinOp::Gt,
+        BinOp::Ge,
+        BinOp::Eq,
+        BinOp::Ne,
+        #[cfg(feature = "std-surface")]
+        BinOp::BitAnd,
+        #[cfg(feature = "std-surface")]
+        BinOp::BitOr,
+        #[cfg(feature = "std-surface")]
+        BinOp::BitXor,
+        #[cfg(feature = "std-surface")]
+        BinOp::Shl,
+        #[cfg(feature = "std-surface")]
+        BinOp::Shr,
+    ];
+    ops.into_iter().find(|op| binop_str(*op) == kind)
+}
+
 fn format_type(dtype: &DType, shape: &[ShapeDim]) -> String {
     if shape.is_empty() {
         dtype.as_str().to_string()

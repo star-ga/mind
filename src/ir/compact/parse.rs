@@ -308,10 +308,7 @@ impl<'a> MicParser<'a> {
         let instr = match kind {
             "const.i64" => self.parse_const_i64(value_id, args)?,
             "const.tensor" => self.parse_const_tensor(value_id, args)?,
-            "add" => self.parse_binop(value_id, BinOp::Add, args)?,
-            "sub" => self.parse_binop(value_id, BinOp::Sub, args)?,
-            "mul" => self.parse_binop(value_id, BinOp::Mul, args)?,
-            "div" => self.parse_binop(value_id, BinOp::Div, args)?,
+
             "sum" => self.parse_reduction(value_id, true, args)?,
             "mean" => self.parse_reduction(value_id, false, args)?,
             "relu" => self.parse_relu(value_id, args)?,
@@ -328,7 +325,10 @@ impl<'a> MicParser<'a> {
             "index" => self.parse_index(value_id, args)?,
             "slice" => self.parse_slice(value_id, args)?,
             "gather" => self.parse_gather(value_id, args)?,
-            _ => return Err(self.error(format!("unknown node kind: {}", kind))),
+            _ => match super::emit::binop_of(kind) {
+                Some(op) => self.parse_binop(value_id, op, args)?,
+                None => return Err(self.error(format!("unknown node kind: {kind}"))),
+            },
         };
 
         self.nodes.insert(id, true);

@@ -299,8 +299,9 @@ fn every_mode_holds_because_no_command_reaches_outside() {
     for text in source {
         let product = text.split("#[cfg(test)]").next().expect("product lines");
         for reach in [
-            "std::fs",
-            "std::net",
+            "fs::",
+            "net::",
+            "use std::{",
             "process::Command",
             "File::",
             "unsafe {",

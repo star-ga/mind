@@ -371,12 +371,12 @@ fn angle_pairs(st: i64) -> i64 {
         if c == 60 {
             grow_push(open, grow_len(pairs) + 1);
             grow_push(pairs, i);
-            grow_push(pairs, 0);
+            grow_push(pairs, 0)
         }
         if c == 62 && grow_len(open) > 0 {
             let last: i64 = grow_len(open) - 1;
             grow_set(pairs, grow_get(open, last), i + 1);
-            grow_cut(open, last);
+            grow_cut(open, last)
         }
         i = i + 1;
     }
@@ -387,7 +387,7 @@ fn angle_pairs(st: i64) -> i64 {
 // call pairs all of them in one pass, so a file with many `set<` is not read for each.
 pub fn angle_end(st: i64, open: i64) -> i64 {
     if __mind_load_i64(st + 288) == 0 {
-        __mind_store_i64(st + 288, angle_pairs(st));
+        __mind_store_i64(st + 288, angle_pairs(st))
     }
     let pairs: i64 = __mind_load_i64(st + 288);
     let mut low: i64 = 0;
