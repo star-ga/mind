@@ -372,7 +372,8 @@ Such a program computed with a negative number. Write `9223372036854775808u64`, 
 `9223372036854775808u64 as i64` for the `i64` with the same 64 bits. A number is never cut: `print`
 of a literal shows it, and a constant without a written type holds it as a `u64`. A hexadecimal,
 octal or binary literal is as a decimal one, but in a place with a written type it is a mask of bits
-and keeps them without a warning. A cast and `-9223372036854775808` stay as they are. An array element without a written type keeps the
+and keeps them without a warning. A cast, `-9223372036854775808` and
+`0 - 9223372036854775808` stay as they are. An array element without a written type keeps the
 64 bits of its literal: read it into a `u64`. A list or a map of `u64` or `usize`, and one whose
 type no declaration says, takes such a literal without a word.
 

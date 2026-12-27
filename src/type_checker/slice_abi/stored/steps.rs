@@ -56,6 +56,15 @@ fn number(node: &Node, int: &Integer) -> Result<i128, Stop> {
             let n = literal(operand).map_or_else(|| number(operand, int), Ok)?;
             held(-n, *span, int)
         }
+        // `0 - 128` is the number that is written, as `-128` is.
+        Node::Binary {
+            op: BinOp::Sub,
+            left,
+            right,
+            span,
+        } if literal(left) == Some(0) && literal(right).is_some() => {
+            held(-literal(right).unwrap_or(0), *span, int)
+        }
         Node::Binary {
             op,
             left,
