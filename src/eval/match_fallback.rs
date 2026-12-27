@@ -10,9 +10,9 @@
 //! is a buffer stays, without its length.
 
 use super::{
-    HashMap, LetTypes, LoweringContext, Locals, Of, assigned, byte_index,
-    collect_pattern_bindings, install_let_struct_binding, loop_scope, lower_entry, lower_expr,
-    record_narrow_let, refusals, resolve_let_struct_binding,
+    HashMap, LetTypes, Locals, LoweringContext, Of, assigned, byte_index, collect_pattern_bindings,
+    install_let_struct_binding, loop_scope, lower_entry, lower_expr, record_narrow_let, refusals,
+    resolve_let_struct_binding,
 };
 use super::{TypeAnn, field_access::param_owner};
 use crate::ast;
