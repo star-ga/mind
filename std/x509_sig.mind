@@ -110,7 +110,7 @@ pub fn rsa_pkcs1_sha256_verify(n_addr: i64, n_len: i64, e: i64, sig_addr: i64, s
         return 0;
     }
     // RFC 8017: a valid RSA public exponent is odd and >= 3 (3/17/65537).
-    if e < 3 || (e & 1) == 0 {
+    if e < 3 || e > rsa_max_exponent() || (e & 1) == 0 {
         return 0;
     }
     if msg_len < 0 {
@@ -426,6 +426,20 @@ pub fn x509_ecdsa_sig_parse48(cert: i64, sig_off: i64, sig_len: i64, out_r: i64,
     0
 }
 
+// x509_sig_cost — how many modular multiplications one check under the key of the
+// record costs: 0 for a key that is no RSA key, and for one that the check refuses.
+pub fn x509_sig_cost(prec: i64) -> i64 {
+    let e_len: i64 = __mind_load_i64(prec + 128);
+    if __mind_load_i64(prec + 96) != 1 || e_len < 1 || e_len > 8 {
+        return 0;
+    }
+    let e: i64 = bytes_be_to_i64(__mind_load_i64(prec + 0) + __mind_load_i64(prec + 120), e_len);
+    if e < 3 || e > rsa_max_exponent() {
+        return 0;
+    }
+    modexp_cost(e)
+}
+
 // ---------------------------------------------------------------------------
 // x509_verify_cert_sig — verify child's signatureValue over its
 // tbsCertificate under the issuer's SPKI.  Returns 0 ok /
@@ -452,6 +466,9 @@ pub fn x509_verify_cert_sig(crec: i64, prec: i64) -> i64 {
             return -14;
         }
         let e_val: i64 = bytes_be_to_i64(pbase + e_off, e_len);
+        if e_val < 0 || e_val > rsa_max_exponent() {
+            return -14;
+        }
         let rc: i64 = rsa_pkcs1_sha256_verify(pbase + __mind_load_i64(prec + 104), __mind_load_i64(prec + 112), e_val, cbase + sig_off, sig_len, cbase + tbs_off, tbs_len);
         if rc == 1 {
             return 0;
@@ -469,6 +486,9 @@ pub fn x509_verify_cert_sig(crec: i64, prec: i64) -> i64 {
             return -14;
         }
         let e_val2: i64 = bytes_be_to_i64(pbase + e_off2, e_len2);
+        if e_val2 < 0 || e_val2 > rsa_max_exponent() {
+            return -14;
+        }
         let salt: i64 = __mind_load_i64(crec + 72);
         // RFC 8017 §9.1.2: sLen <= emLen - hLen - 2, with emLen = the issuer modulus
         // length and hLen = 32 (SHA-256).
