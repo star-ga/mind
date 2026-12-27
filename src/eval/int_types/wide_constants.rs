@@ -21,7 +21,7 @@ impl Typer<'_> {
             _ => Some(false),
         };
         match node {
-            Node::Lit(Literal::Int(_), _) => true,
+            Node::Lit(Literal::Int(_), _) | Node::Block { .. } => true,
             Node::Lit(Literal::Ident(_), _) => named(node).unwrap_or(true),
             // A constant of a module: `m.K`.
             Node::FieldAccess { receiver, .. } => named(receiver).is_none(),

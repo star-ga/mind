@@ -304,7 +304,10 @@ impl Typer<'_> {
     /// Bind the names of `pattern`, matched on a value of type `of`.
     pub(super) fn pattern(&mut self, pattern: &Pattern, of: Ty) {
         match pattern {
-            Pattern::Ident(name) => self.bind(name, none_arm::bound(name, of), false),
+            Pattern::Ident(name) => {
+                self.bind(name, none_arm::bound(name, of), false);
+                self.mark(name, |bound| bound.constant = true);
+            }
             Pattern::Tuple(parts) => {
                 let types = match of {
                     Ty::Is(TypeAnn::Tuple { elements }) => elements,
