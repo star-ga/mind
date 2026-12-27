@@ -222,3 +222,26 @@ fn a_text_or_a_record_that_a_map_gives_is_no_number() {
         ),
     ]);
 }
+
+#[test]
+fn a_record_of_another_name_is_another_type() {
+    refused(
+        &[
+            (
+                "other_default",
+                "let m: map<i64, B> = {};\n let b: B = m.get_or(1, A { x: 7 });\n return b.z;",
+            ),
+            (
+                "other_insert",
+                "let mut m: map<i64, B> = {};\n m.insert(1, A { x: 7 });\n return m.len();",
+            ),
+            ("other_map", "let m: map<i64, A> = {};\n return of_b(m);"),
+        ],
+        "type",
+    );
+    holds(&[(
+        "own_record",
+        "let mut m: map<i64, B> = {};\n m.insert(1, B { y: 1, z: 2 });\n \
+         let b: B = m.get_or(1, B { y: 7, z: 8 });\n return of_b(m) * b.y;",
+    )]);
+}

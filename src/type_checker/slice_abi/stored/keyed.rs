@@ -14,6 +14,7 @@ use super::super::call_signature;
 use super::types::{Ty, integer, is_float};
 use super::{Stores, Want};
 use crate::ast::{Node, Span, TypeAnn};
+use crate::diagnostics::only_warns;
 use crate::doc::render_type;
 use crate::eval::lower::map_methods::{self, Gives, Method, Part, keyed};
 use crate::type_checker::TYPE_ERR_CODE;
@@ -27,7 +28,8 @@ pub(super) enum Class {
     Number,
     /// `array`, `map` or `set`, with the class of each part that is known.
     List(String, Vec<Option<Class>>),
-    Record,
+    /// The name of the record, without its module.
+    Record(String),
 }
 
 impl Stores<'_> {
@@ -47,7 +49,7 @@ impl Stores<'_> {
                     "string" | "std.string.String" => Class::Text,
                     // The record of std, or a struct of the program with that name.
                     "String" if !own || self.has_field(name, "addr") => Class::Text,
-                    _ if own => Class::Record,
+                    _ if own => Class::Record(name.rsplit('.').next().unwrap_or(name).to_string()),
                     _ => return None,
                 }
             }
@@ -195,8 +197,8 @@ impl Stores<'_> {
                 (arg, &found),
             );
         }
-        // One report for one argument is enough.
-        if self.errs.len() > reported {
+        // One refusal for one argument is enough; a warning before it does not stand for it.
+        if self.errs[reported..].iter().any(|e| !only_warns(e.code)) {
             return;
         }
         // A text that `insert` or `add` puts where a number is declared has the rule of each
