@@ -17,6 +17,7 @@ use crate::ast::{Node, StructLitField, TypeAnn};
 use crate::eval::declared_width::NarrowScalar;
 use crate::eval::one_tuple;
 
+mod hidden_names;
 mod stored_parts;
 
 impl Typer<'_> {

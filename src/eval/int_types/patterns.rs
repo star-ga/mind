@@ -236,6 +236,7 @@ impl Typer<'_> {
             let mark = self.order.len();
             self.mixed.enter_arm(arm);
             self.pattern(&arm.pattern, of.clone());
+            self.hide_constants(arm);
             self.ones |= one_tuple::has_one(&arm.pattern);
             // A later use of the payload types the value that is matched.
             if let Pattern::EnumVariant { path, args } = &arm.pattern {

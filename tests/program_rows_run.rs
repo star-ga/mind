@@ -44,4 +44,5 @@ tables!(
     block_values,
     own_types,
     part_types,
+    payload_names,
 );
