@@ -241,3 +241,38 @@ Design text only. It is a section of RFC 0003.
 Owned work: lifecycle rules for an exported library. This section is the single home of the lifecycle rule, and the other entries that need it cite it by this title. Initialization runs one time. A second initialization is a refusal with a fixed status, and it does not run the initialization again. Re-entry and a call from a second thread are refusals with fixed statuses. Exit permits a reload, and the next initialization after an exit runs one time again. A list of reserved names. An extern block states if its code is thread-safe.
 
 Acceptance: tests for a second initialization, a re-entry, a call from a second thread and a reload. Each refusal has a fixed status and a trap site. A single valid initialization succeeds, so the refusals are not vacuous. The status of a second initialization is the same on CPU, GPU, TPU and NPU. A substrate with no run record is UNVERIFIED.
+
+## Record storage and layout selection (2026-12-27)
+
+Status: Proposed; implementation and validation pending. Research priority P1. No performance claim. Based on recent research. One workstream under MOC-09, C-3, RFC 0010 and the entries of this document; it adds no second borrow model, allocator or image format. Existing priorities and release gates do not change.
+
+Starting point: a record in a list is an allocation of its own today, and the list holds its address. So the first gain is inline storage, before any choice between layouts.
+
+### RL-1: Records inline in one allocation
+
+Owned work: a list of records with fields of fixed width holds the records in one aligned block with a fixed stride. This form is legal only where no program can see the identity of a record. That needs the decision on the copy of a record, or a proof by the escape analysis of MOC-09. Everything else keeps the storage of today.
+
+Acceptance: the programs of the conformance corpus give equal output with the form on and off. A program that changes a record through a second name is the negative control: with the legality check disabled, its test turns red. Allocation count, peak bytes and time are reported against the storage of today.
+
+### RL-2: Disjoint fields and views
+
+Owned work: an addendum to MOC-09. A view borrows one field of all records, or a range of them, and names its owner. Two mutable views of different fields are legal. A view ends at growth, move or release of its owner, and at a suspension with no lifetime proof. A `GenRef` stays the checked way for a longer life.
+
+Acceptance: one accepted and one refused program for growth, release, overlap of two mutable views, an empty list, an absent view and a suspension. Each refusal has a mutant that turns its test red.
+
+### RL-3: Layout report
+
+Owned work: the compiler lists each loop over records with the fields that it reads and writes, the bytes that it moves and the layouts that are legal: records in a row (AoS), one array for each field (SoA), blocks of both (AoSoA) and a split of often and seldom used fields. The report changes no program.
+
+Acceptance: the report agrees with a hand-made table for a scan of one field, an update of two fields and a full traversal. With the report off, the compiled bytes do not change.
+
+### RL-4: Selected layouts
+
+Owned work: an explicit request in the source comes first; its syntax goes through the RFC process. Automatic selection comes after it. The choice depends only on the source, the target description, the compiler version and, if given, a profile file named by its SHA-256. It never depends on a clock, an address or the build machine. The original layout stays for foreign interfaces, visible addresses, escaping references and each case that is not proven. The compiler removes a conversion between two layouts where both sides agree on one.
+
+Acceptance:
+- Two builds with equal inputs give the same choice and the same bytes, on x86-64 and on AArch64 hosts.
+- Strict results have the same SHA-256 for each layout on CPU, GPU, TPU and NPU. A substrate with no run record is UNVERIFIED.
+- The C layout of an exported record does not change.
+- The record of the choice names target, offsets, strides, block width, reason and refused layouts. A checker accepts it, and a stride that was changed by hand is refused.
+- Throughput, p95 latency, cache misses, memory bandwidth, allocation count, peak bytes, conversion cost, compile time and binary size are measured against records in a row, a hand-written SoA, a hand-written AoSoA and the storage of today. A result that is slower is reported too. Automatic selection stays off until it is not slower on each case of the set.

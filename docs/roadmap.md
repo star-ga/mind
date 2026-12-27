@@ -207,6 +207,7 @@ This roadmap outlines upcoming milestones for the MIND language, runtime, and to
   compiler-first work; see the proposal below.
 
 - **Compact layout, scope allocation and checked claims (2026-12-01)** – Proposed entries in [`roadmap/2026-12-01-compact-layout.md`](roadmap/2026-12-01-compact-layout.md).
+- **Record storage and layout selection (2026-12-27)** – Proposed entries RL-1 to RL-4 in [`roadmap/2026-12-01-compact-layout.md`](roadmap/2026-12-01-compact-layout.md).
 
 - **Formal Verification** – Proof-carrying IR passes for safety-critical deployments.
   The first concrete instance is **RFC 0028 (Deterministic Field Calculus)**, below.
