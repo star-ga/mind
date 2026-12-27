@@ -11,11 +11,11 @@
 // x509_verify_server_chain is mandatory for every chain. Evidence stays
 // available after a refusal: version, suite, group, ALPN, the presented DER
 // chain and the verifier verdict (1 = unchecked, 0 = accept, <0 refusal).
-// Flags: bit0 enables hybrid; bit3 sends an empty initial key_share for HRR.
+// Flags: 1 hybrid, 4 secp256r1 (no share), 8 no share at all, 16 hybrid first.
 // HRR parks status 10: call build_client_hello2 then seal_client_hello2 once;
 // the retry keeps CH1's entropy, random, session id, identity and ALPN offer.
-// Initial entropy: random[32], session id[32], x25519 scalar[32], optionally
-// hybrid entropy[96]; the retry needs the same length. Only an RSA-2048
+// Initial entropy: random[32], session id[32], x25519 scalar[32], with 1 the
+// hybrid[96], with 4 P-256[64]; the retry needs the same length. An RSA-2048
 // rsaEncryption leaf with an RSA-PSS SHA256 CertificateVerify is implemented:
 // any other leaf key type and RSA-1024 are refused at CV, RSA-3072 and above
 // at Certificate (E_OVF). Caps: Certificate/handshake message 8192, transcript

@@ -1,0 +1,22 @@
+// TEST-ONLY program of the instruction counts of std.p256_ecdh: a 32-byte
+// scalar on stdin, one public key and one shared secret with the base point.
+
+import std.p256_ecdh;
+import std.p256_field;
+
+fn main() -> i64 {
+    let sk: i64 = __mind_alloc(32);
+    if __mind_read(0, sk, 32, 0 - 1) != 32 {
+        return 2;
+    }
+    let peer: i64 = __mind_alloc(65);
+    __mind_store_i8(peer, 4);
+    p256ct_put_g(peer + 1);
+    let out: i64 = __mind_alloc(65);
+    let ok: i64 = p256ct_public(sk, out);
+    let shared: i64 = p256ct_shared(sk, peer, 65, out + 1);
+    if ok + shared != 2 {
+        return 1;
+    }
+    0
+}

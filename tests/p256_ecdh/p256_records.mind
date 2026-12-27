@@ -1,0 +1,58 @@
+// TEST-ONLY program of tests/std_p256_ecdh.rs. stdin: records of 98 bytes
+// (scalar 32, peer length 1, peer 65). stdout: 99 bytes for each (the status of
+// p256ct_public 1, the public key 65, the status of p256ct_shared 1, the shared
+// secret 32).
+
+import std.p256_ecdh;
+
+fn pr_read(buf: i64, cap: i64) -> i64 {
+    let mut got: i64 = 0;
+    let mut going: i64 = 1;
+    while going == 1 && got < cap {
+        let n: i64 = __mind_read(0, buf + got, cap - got, 0 - 1);
+        if n <= 0 {
+            going = 0;
+        } else {
+            got = got + n;
+        }
+    }
+    got
+}
+
+fn pr_write(addr: i64, len: i64) -> i64 {
+    let mut off: i64 = 0;
+    let mut going: i64 = 1;
+    while going == 1 && off < len {
+        let n: i64 = __mind_write(1, addr + off, len - off, 0 - 1);
+        if n <= 0 {
+            going = 0;
+        } else {
+            off = off + n;
+        }
+    }
+    off
+}
+
+fn main() -> i64 {
+    let cap: i64 = 98 * 2048;
+    let input: i64 = __mind_alloc(cap);
+    let got: i64 = pr_read(input, cap);
+    if got % 98 != 0 {
+        return 2;
+    }
+    let out: i64 = __mind_alloc(99);
+    let mut at: i64 = 0;
+    while at < got {
+        let sk: i64 = input + at;
+        let len: i64 = __mind_load_i8(input + at + 32) & 255;
+        let ok_pub: i64 = p256ct_public(sk, out + 1);
+        __mind_store_i8(out, ok_pub);
+        let ok_shared: i64 = p256ct_shared(sk, input + at + 33, len, out + 67);
+        __mind_store_i8(out + 66, ok_shared);
+        if pr_write(out, 99) != 99 {
+            return 3;
+        }
+        at = at + 98;
+    }
+    0
+}

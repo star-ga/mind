@@ -1,0 +1,96 @@
+// TEST-ONLY. With tls_peer.mind and tls_cases.mind: the signs of TLS 1.3 in a
+// first answer. -20 is for a first answer that shows none of them.
+
+// The code of a first answer: a TLS 1.2 ServerHello with `suite` and `ext`,
+// or the alert protocol_version when `suite` is negative, then the bytes of the
+// hex string `behind` in the same read.
+fn rk_signed_answer(suite: i64, ext: i64, behind: String, n: i64) -> i64 {
+    let ch: i64 = __mind_alloc(16640);
+    let state: i64 = rk_client(21, ch);
+    let out: i64 = __mind_alloc(256);
+    let mut len: i64 = 0;
+    if suite < 0 {
+        len = rk_alert(out, 70);
+    } else {
+        len = rk_old_sign(out, suite, ext);
+    }
+    rk_hex(behind, out + len);
+    rk_code(state, out, len + n)
+}
+
+fn rk_sign(t: i64, id: i64, suite: i64, ext: i64, code: i64) -> i64 {
+    rk_check(t, id, rk_eq(rk_signed_answer(suite, ext, "", 0), code))
+}
+
+// A TLS 1.2 ServerHello with the legacy version `version` and an extension
+// block that says `declared` bytes and has `present`: one empty
+// ec_point_formats, then zeros.
+fn rk_shape(t: i64, id: i64, version: i64, declared: i64, present: i64, code: i64) -> i64 {
+    let ch: i64 = __mind_alloc(16640);
+    let state: i64 = rk_client(21, ch);
+    let msg: i64 = __mind_alloc(64);
+    rk_hex("02000000", msg);
+    tls13c_put_be16(msg + 4, version);
+    rk_fill(msg + 6, 7, 32);
+    rk_hex("00c02f00", msg + 38);
+    tls13c_put_be16(msg + 42, declared);
+    tls13c_put_be16(msg + 44, 11);
+    tls13c_put_be16(msg + 2, 40 + present);
+    let out: i64 = __mind_alloc(256);
+    let n: i64 = rk_record(out, 22, msg, 44 + present);
+    rk_check(t, id, rk_eq(rk_code(state, out, n), code))
+}
+
+// The bounds of an older hello: the versions 0x0300 to 0x0303 and an extension
+// block that is as long as it says.
+fn rk_pre13_bounds(t: i64) -> i64 {
+    rk_shape(t, 261, 771, 4, 4, 0 - 20);
+    rk_shape(t, 262, 768, 4, 4, 0 - 20);
+    rk_shape(t, 263, 769, 4, 4, 0 - 20);
+    rk_shape(t, 264, 770, 4, 4, 0 - 20);
+    rk_shape(t, 265, 767, 4, 4, 0 - 5);
+    rk_shape(t, 266, 772, 4, 4, 0 - 5);
+    rk_shape(t, 267, 771, 4, 5, 0 - 5);
+    rk_shape(t, 268, 771, 8, 4, 0 - 5);
+    rk_shape(t, 269, 771, 0, 0, 0 - 20)
+}
+
+// Each sign of TLS 1.3 in a first answer turns -20 into the plain refusal -5;
+// what is next to a sign is none.
+fn rk_tls13_signs(t: i64) -> i64 {
+    let plain: i64 = 49199;
+    rk_sign(t, 220, plain, 0 - 1, 0 - 20);
+    rk_sign(t, 221, 4865, 0 - 1, 0 - 5);
+    rk_sign(t, 222, 4866, 0 - 1, 0 - 5);
+    rk_sign(t, 223, 4867, 0 - 1, 0 - 5);
+    rk_sign(t, 224, 4868, 0 - 1, 0 - 5);
+    rk_sign(t, 225, 4869, 0 - 1, 0 - 5);
+    rk_sign(t, 226, 4864, 0 - 1, 0 - 20);
+    rk_sign(t, 227, 4870, 0 - 1, 0 - 20);
+    rk_sign(t, 228, 1, 0 - 1, 0 - 20);
+    rk_sign(t, 231, plain, 41, 0 - 5);
+    rk_sign(t, 232, plain, 42, 0 - 5);
+    rk_sign(t, 233, plain, 43, 0 - 5);
+    rk_sign(t, 234, plain, 44, 0 - 5);
+    rk_sign(t, 235, plain, 45, 0 - 5);
+    rk_sign(t, 236, plain, 47, 0 - 5);
+    rk_sign(t, 237, plain, 48, 0 - 5);
+    rk_sign(t, 238, plain, 49, 0 - 5);
+    rk_sign(t, 239, plain, 50, 0 - 5);
+    rk_sign(t, 240, plain, 51, 0 - 5);
+    rk_sign(t, 241, plain, 11, 0 - 20);
+    rk_sign(t, 242, plain, 23, 0 - 20);
+    rk_sign(t, 243, plain, 40, 0 - 20);
+    rk_sign(t, 244, plain, 46, 0 - 20);
+    rk_sign(t, 245, plain, 52, 0 - 20);
+    rk_sign(t, 246, plain, 65281, 0 - 20);
+    // Records behind the first answer: one of type 23 is of TLS 1.3, also
+    // behind change_cipher_spec; a handshake record is not.
+    rk_check(t, 251, rk_eq(rk_signed_answer(plain, 0 - 1, "170303000100", 6), 0 - 5));
+    rk_check(t, 252, rk_eq(rk_signed_answer(plain, 0 - 1, "140303000101140303000101170303000100", 18), 0 - 5));
+    rk_check(t, 253, rk_eq(rk_signed_answer(plain, 0 - 1, "140303000101", 6), 0 - 20));
+    rk_check(t, 254, rk_eq(rk_signed_answer(plain, 0 - 1, "160303000100", 6), 0 - 20));
+    rk_check(t, 255, rk_eq(rk_signed_answer(plain, 0 - 1, "17", 1), 0 - 5));
+    rk_check(t, 256, rk_eq(rk_signed_answer(0 - 1, 0 - 1, "170303000100", 6), 0 - 5));
+    rk_check(t, 257, rk_eq(rk_signed_answer(plain, 0 - 1, "14030300", 4), 0 - 20))
+}

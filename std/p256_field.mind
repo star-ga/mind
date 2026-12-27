@@ -1,0 +1,269 @@
+// std/p256_field.mind — the field of NIST P-256 and the scalar range test, for
+// SECRET values: no branch, no index, no early exit and no loop count depends
+// on a value. std.ecdsa_p256 has its own field code; it verifies public data,
+// may branch and must not be used for a secret.
+//
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// An element is 10 limbs of 28 bits, little-endian, in i64 words (80 bytes),
+// always fully reduced (0 <= a < p). Products are Montgomery products with
+// R = 2^280; -p^-1 mod 2^28 is 1. A product of two limbs is below 2^56 and one
+// accumulator takes at most 20 of them, so no accumulator passes 2^61.
+// Selects use masks. An output may be one of the inputs.
+
+fn p256ct_mask28() -> i64 {
+    268435455
+}
+
+// Limb i of p = 2^256 - 2^224 + 2^192 + 2^96 - 1. The index is a loop counter.
+fn p256ct_p_limb(i: i64) -> i64 {
+    let mut v: i64 = 0;
+    if i < 3 {
+        v = 268435455;
+    }
+    if i == 3 {
+        v = 4095;
+    }
+    if i == 6 {
+        v = 16777216;
+    }
+    if i == 8 {
+        v = 268435455;
+    }
+    if i == 9 {
+        v = 15;
+    }
+    v
+}
+
+// The 80 bytes of the prime, written to `m`.
+pub fn p256ct_load_p(m: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < 10 {
+        __mind_store_i64(m + i * 8, p256ct_p_limb(i));
+        i = i + 1;
+    }
+    0
+}
+
+pub fn p256ct_copy(o: i64, a: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < 10 {
+        __mind_store_i64(o + i * 8, __mind_load_i64(a + i * 8));
+        i = i + 1;
+    }
+    0
+}
+
+// o = b where bit is 1, o stays where bit is 0. `bit` is 0 or 1.
+pub fn p256ct_cmov(o: i64, b: i64, bit: i64) -> i64 {
+    let mask: i64 = 0 - bit;
+    let mut i: i64 = 0;
+    while i < 10 {
+        let x: i64 = __mind_load_i64(o + i * 8);
+        let y: i64 = __mind_load_i64(b + i * 8);
+        __mind_store_i64(o + i * 8, x ^ (mask & (x ^ y)));
+        i = i + 1;
+    }
+    0
+}
+
+// d = a - m over 10 limbs; 1 when a < m, else 0.
+fn p256ct_sub_raw(d: i64, a: i64, m: i64) -> i64 {
+    let mut borrow: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 10 {
+        let v: i64 = __mind_load_i64(a + i * 8) - __mind_load_i64(m + i * 8) - borrow;
+        borrow = (v >> 63) & 1;
+        __mind_store_i64(d + i * 8, v & p256ct_mask28());
+        i = i + 1;
+    }
+    borrow
+}
+
+// 1 when the limbs of a (each below 2^28) are a number below p, else 0. `w` is
+// 160 bytes of scratch.
+pub fn p256ct_below_p(a: i64, w: i64) -> i64 {
+    p256ct_load_p(w + 80);
+    p256ct_sub_raw(w, a, w + 80)
+}
+
+// o = s mod p for 0 <= s < 2p; `w` is 160 bytes of scratch, s is not in w.
+fn p256ct_reduce_once(o: i64, s: i64, w: i64) -> i64 {
+    p256ct_load_p(w + 80);
+    let below: i64 = p256ct_sub_raw(w, s, w + 80);
+    p256ct_cmov(w, s, below);
+    p256ct_copy(o, w);
+    0
+}
+
+// o = a + b mod p. `w` is 240 bytes of scratch.
+pub fn p256ct_add(o: i64, a: i64, b: i64, w: i64) -> i64 {
+    let mut carry: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 10 {
+        let v: i64 = __mind_load_i64(a + i * 8) + __mind_load_i64(b + i * 8) + carry;
+        __mind_store_i64(w + 160 + i * 8, v & p256ct_mask28());
+        carry = v >> 28;
+        i = i + 1;
+    }
+    p256ct_reduce_once(o, w + 160, w)
+}
+
+// o = a - b mod p. `w` is 240 bytes of scratch: a - b, p and (a - b) + p.
+// Both are computed and one is selected by the borrow. A sum under a mask made
+// from the borrow is not used here: the optimizer turns it into a branch.
+pub fn p256ct_sub(o: i64, a: i64, b: i64, w: i64) -> i64 {
+    let borrow: i64 = p256ct_sub_raw(w, a, b);
+    p256ct_load_p(w + 80);
+    let mut carry: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 10 {
+        let v: i64 = __mind_load_i64(w + i * 8) + __mind_load_i64(w + 80 + i * 8) + carry;
+        __mind_store_i64(w + 160 + i * 8, v & p256ct_mask28());
+        carry = v >> 28;
+        i = i + 1;
+    }
+    p256ct_cmov(w, w + 160, borrow);
+    p256ct_copy(o, w);
+    0
+}
+
+// o = a * b * R^-1 mod p. `w` is 328 bytes of scratch: the accumulator (10
+// words) and the reduction scratch.
+pub fn p256ct_mul(o: i64, a: i64, b: i64, w: i64) -> i64 {
+    let t: i64 = w;
+    let mut k: i64 = 0;
+    while k < 11 {
+        __mind_store_i64(t + k * 8, 0);
+        k = k + 1;
+    }
+    let mut i: i64 = 0;
+    while i < 10 {
+        let ai: i64 = __mind_load_i64(a + i * 8);
+        let mut j: i64 = 0;
+        while j < 10 {
+            __mind_store_i64(t + j * 8, __mind_load_i64(t + j * 8) + ai * __mind_load_i64(b + j * 8));
+            j = j + 1;
+        }
+        let m: i64 = __mind_load_i64(t) & p256ct_mask28();
+        j = 0;
+        while j < 10 {
+            __mind_store_i64(t + j * 8, __mind_load_i64(t + j * 8) + m * p256ct_p_limb(j));
+            j = j + 1;
+        }
+        let carry: i64 = __mind_load_i64(t) >> 28;
+        j = 0;
+        while j < 10 {
+            __mind_store_i64(t + j * 8, __mind_load_i64(t + j * 8 + 8));
+            j = j + 1;
+        }
+        __mind_store_i64(t, __mind_load_i64(t) + carry);
+        i = i + 1;
+    }
+    // Normalize: the value is below 2p, so 10 limbs of 28 bits hold it.
+    let mut c: i64 = 0;
+    k = 0;
+    while k < 10 {
+        let v: i64 = __mind_load_i64(t + k * 8) + c;
+        __mind_store_i64(t + k * 8, v & p256ct_mask28());
+        c = v >> 28;
+        k = k + 1;
+    }
+    p256ct_reduce_once(o, t, w + 88)
+}
+
+// Limbs of the 32 big-endian bytes at src.
+pub fn p256ct_from_be(o: i64, src: i64) -> i64 {
+    let mut limb: i64 = 0;
+    while limb < 10 {
+        let mut v: i64 = 0;
+        let mut k: i64 = 0;
+        while k < 28 {
+            let pos: i64 = limb * 28 + k;
+            if pos < 256 {
+                let byte: i64 = __mind_load_i8(src + 31 - (pos >> 3)) & 255;
+                v = v | (((byte >> (pos & 7)) & 1) << k);
+            }
+            k = k + 1;
+        }
+        __mind_store_i64(o + limb * 8, v);
+        limb = limb + 1;
+    }
+    0
+}
+
+// The 32 big-endian bytes of a.
+pub fn p256ct_to_be(dst: i64, a: i64) -> i64 {
+    let mut n: i64 = 0;
+    while n < 32 {
+        let mut v: i64 = 0;
+        let mut k: i64 = 0;
+        while k < 8 {
+            let pos: i64 = n * 8 + k;
+            let limb: i64 = __mind_load_i64(a + (pos / 28) * 8);
+            v = v | (((limb >> (pos % 28)) & 1) << k);
+            k = k + 1;
+        }
+        __mind_store_i8(dst + 31 - n, v);
+        n = n + 1;
+    }
+    0
+}
+
+// 8 big-endian bytes from two 32-bit halves.
+fn p256ct_put8(dst: i64, hi: i64, lo: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < 4 {
+        __mind_store_i8(dst + i, (hi >> (24 - 8 * i)) & 255);
+        __mind_store_i8(dst + 4 + i, (lo >> (24 - 8 * i)) & 255);
+        i = i + 1;
+    }
+    0
+}
+
+// The curve coefficient b (FIPS 186-4 D.1.2.3), 32 big-endian bytes.
+pub fn p256ct_put_b(dst: i64) -> i64 {
+    p256ct_put8(dst, 1522939352, 2855965671);
+    p256ct_put8(dst + 8, 3018571093, 1989707452);
+    p256ct_put8(dst + 16, 1696401072, 3428036854);
+    p256ct_put8(dst + 24, 1003371582, 668098635)
+}
+
+// The base point G, x then y, 64 big-endian bytes.
+pub fn p256ct_put_g(dst: i64) -> i64 {
+    p256ct_put8(dst, 1796723186, 3777774151);
+    p256ct_put8(dst + 8, 4173129445, 1671708914);
+    p256ct_put8(dst + 16, 1996717441, 770388896);
+    p256ct_put8(dst + 24, 4104206661, 3633889942);
+    p256ct_put8(dst + 32, 1340293858, 4263149467);
+    p256ct_put8(dst + 40, 2397563722, 2081398294);
+    p256ct_put8(dst + 48, 734933847, 1798397646);
+    p256ct_put8(dst + 56, 3417718888, 935285237)
+}
+
+// The group order n, 32 big-endian bytes.
+pub fn p256ct_put_n(dst: i64) -> i64 {
+    p256ct_put8(dst, 4294967295, 0);
+    p256ct_put8(dst + 8, 4294967295, 4294967295);
+    p256ct_put8(dst + 16, 3169254061, 2803342980);
+    p256ct_put8(dst + 24, 4089039554, 4234356049)
+}
+
+// 1 when 1 <= sk < n (32 big-endian bytes), else 0; no branch on sk. `w` is
+// 272 bytes of scratch.
+pub fn p256ct_scalar_ok(sk: i64, w: i64) -> i64 {
+    p256ct_from_be(w, sk);
+    p256ct_put_n(w + 240);
+    p256ct_from_be(w + 80, w + 240);
+    let below: i64 = p256ct_sub_raw(w + 160, w, w + 80);
+    let mut any: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 10 {
+        any = any | __mind_load_i64(w + i * 8);
+        i = i + 1;
+    }
+    below & (((any | (0 - any)) >> 63) & 1)
+}

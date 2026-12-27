@@ -133,7 +133,7 @@ mindcraft   = ["mindc lint src/", "mindc lint --rule"]
 # Keep this section conservative: only declare counts a maintainer is willing
 # to have block a commit. Floor + tolerance keep the false-positive rate low.
 [counts.rust_test_files]
-declared          = 1040
+declared          = 1046
 mode              = "floor"
 # Ratchet bound: `declared` may sit at most this far below the tree before the
 # gate demands it be raised. A floor that is never re-raised turns its slack
@@ -201,7 +201,7 @@ note              = '"11 unit tests under tools/pytorch_bridge/tests/" — exact
 # Raised 81 -> 87: std/string_text.mind, std/string_utf8.mind,
 # std/string_edit.mind, std/string_f64.mind, std/string_f64_core.mind and
 # std/string_f64_parse.mind.
-declared  = 87
+declared  = 94
 mode      = "floor"
 floor_tolerance = 4
 kind      = "glob_count"

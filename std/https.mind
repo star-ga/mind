@@ -23,9 +23,9 @@
 // must pause and never count it as a result). std.https_probe
 // https_probe(url, url_len, timeout_ms) resolves the host and opens and
 // closes one TCP connection, with a distinct code per failure. Fail closed:
-//   - the server profile is TLS 1.3, X25519, AES-128-GCM or ChaCha20-Poly1305,
-//     and an RSA-2048 leaf with an rsa_pss_rsae_sha256 CertificateVerify; an
-//     ECDSA, RSA-3072+ or other leaf key is refused (https_err_unsupported_key);
+//   - TLS 1.3, X25519MLKEM768, X25519 or secp256r1 (flags 21), AES-128-GCM or
+//     ChaCha20-Poly1305, and an RSA-2048 leaf with rsa_pss_rsae_sha256; another
+//     leaf key is refused (https_err_unsupported_key), an older TLS by name;
 //   - the chain must reach a bundle anchor (RFC 5280 path, validity at the
 //     system clock, basicConstraints / keyUsage / EKU) and name the host
 //     (RFC 6125); revocation (CRL, OCSP) is NOT checked;
@@ -42,7 +42,7 @@
 // executable), tests/std_https_loopback.rs (a loopback TLS 1.3 server in
 // MIND) and tests/std_https_openssl.rs (openssl s_server).
 // Modules: tls13_client_core (state layout, transcript, record protection),
-// tls13_client_hello (hellos, HelloRetryRequest, traffic keys),
+// tls13_client_hello (hellos), tls13_client_kex (groups, P-256, keys),
 // tls13_client_api (constants, accessors, application data, the
 // EncryptedExtensions and Certificate parsers), https_record (open one record,
 // act on its content type), https_io (clocks, request deadline, socket time
@@ -63,6 +63,7 @@ import std.tls13_finished;
 import std.rsa_pss;
 import std.https_url;
 import std.https_http1;
+import std.https_errors;
 import std.https_record;
 import std.https_io;
 import std.dns;
@@ -77,10 +78,10 @@ pub fn tls13c_pump(state: i64) -> i64 {
     if st == tls13ci_st_closed() {
         return tls13ci_err_closed();
     }
-    let mut guard: i64 = 0;
+    // Each turn takes one whole record out of the buffer, so the loop ends; it
+    // leaves no whole record behind, however many small ones a read held.
     let mut rc: i64 = 0;
-    while guard < 64 {
-        guard = guard + 1;
+    while rc == 0 {
         let in_len: i64 = tls13c_load_i64(state + 160);
         if in_len < 5 {
             return 0;
@@ -110,12 +111,9 @@ pub fn tls13c_pump(state: i64) -> i64 {
         }
         tls13c_store_i64(state + 160, rem);
         rc = tls13c_handle_record(state, rec, rec_len);
-        __mind_free(rec);
-        if rc != 0 {
-            return rc;
-        }
+        __mind_free(rec)
     }
-    0
+    rc
 }
 
 #[protection]
@@ -347,17 +345,21 @@ pub fn tls13c_consume_hs_messages(state: i64, data_addr: i64, data_len: i64) -> 
                             tls13c_derive_app_keys(state);
                             let arc2: i64 = tls13c_transcript_append(state, fin, flen);
                             if arc2 != 0 {
+                                std_wipe_free(fin, 36);
                                 return tls13c_fail(state, arc2);
                             }
                             let rec: i64 = __mind_alloc(tls13ci_max_record());
                             let suite: i64 = tls13c_load_i64(state + 40);
                             let seq: i64 = tls13c_load_i64(state + 128);
                             let rlen: i64 = tls13ci_record_seal(suite, state + 4160, state + 81928, seq, fin, flen, tls13ci_ct_handshake(), rec);
+                            std_wipe_free(fin, 36);
                             if rlen < 0 {
+                                __mind_free(rec);
                                 return tls13c_fail(state, rlen);
                             }
                             tls13c_store_i64(state + 128, seq + 1);
                             let orc: i64 = tls13c_out_append(state, rec, rlen);
+                            __mind_free(rec);
                             if orc != 0 {
                                 return tls13c_fail(state, orc);
                             }
@@ -388,7 +390,7 @@ pub fn tls13c_handle_record(state: i64, rec_addr: i64, rec_len: i64) -> i64 {
         }
     }
     tls13rl_pend_release(pend);
-    rc
+    tls13rl_first_answer(state, rc)
 }
 
 // ---------------------------------------------------------------------------
@@ -445,38 +447,6 @@ fn https_anchor_wire(blob: i64) -> i64 {
     __mind_store_i64(rec, w);
     __mind_store_i64(rec + 8, total);
     rec
-}
-
-// Name a TLS refusal: the chain verdict, the leaf key and end of stream decide.
-fn https_tls_error(state: i64, rc: i64) -> i64 {
-    if rc == tls13c_err_chain() {
-        let v: i64 = tls13c_verdict(state);
-        if v == 0 - 8 || v == 0 - 15 {
-            return https_err_hostname();
-        }
-        if v == 0 - 5 || v == 0 - 6 {
-            return https_err_cert_validity();
-        }
-        if v == 0 - 7 {
-            return https_err_unknown_anchor();
-        }
-        return https_err_chain();
-    }
-    let kind: i64 = tls13c_leaf_key_kind(state);
-    let nlen: i64 = tls13c_leaf_rsa_len(state);
-    if rc == tls13c_err_cv() {
-        if kind != 1 || nlen != 256 {
-            return https_err_unsupported_key();
-        }
-        return https_err_cert_verify();
-    }
-    if rc == tls13c_err_ovf() && kind == 1 && nlen > 256 {
-        return https_err_unsupported_key();
-    }
-    if rc == tls13c_err_eof() {
-        return https_err_truncated();
-    }
-    https_err_tls()
 }
 
 // Send every pending TLS record. Returns 0 or a negative code.
@@ -685,7 +655,7 @@ fn https_request(is_post: i64, url: i64, url_len: i64, hdr: i64, hdr_len: i64, b
         tcp_close(conn);
         return hx_fail(resp, https_err_io());
     }
-    let need: i64 = tls13c_entropy_need(0);
+    let need: i64 = tls13c_entropy_need(21);
     let ent: i64 = __mind_alloc(need);
     if entropy_fill(ent, need) != 0 {
         tcp_close(conn);
@@ -693,7 +663,7 @@ fn https_request(is_post: i64, url: i64, url_len: i64, hdr: i64, hdr_len: i64, b
     }
     let state: i64 = __mind_alloc(tls13c_state_size());
     let mut result: i64 = 0;
-    if tls13c_init(state, ent, need, __mind_load_i64(wire), __mind_load_i64(wire + 8), host, hlen, unix_s, 0, 0) != 0 {
+    if tls13c_init(state, ent, need, __mind_load_i64(wire), __mind_load_i64(wire + 8), host, hlen, unix_s, 0, 21) != 0 {
         result = https_err_tls();
     } else {
         let ch: i64 = __mind_alloc(8192);
