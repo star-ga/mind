@@ -8,8 +8,10 @@
 use super::super::aliases::canonical_in_owner;
 use super::super::aliases::{const_record, int_width_of_ann};
 use super::super::{NARROW_ELEMENT_ASSIGN_CODE, StructFieldTypes, canonical, provenance};
+use super::generic::known;
 use crate::ast::{Literal, Node, Pattern, Span, TypeAnn};
 use crate::diagnostics::{NARROWING_CODE, SIGN_CHANGE_CODE};
+use crate::eval::int_types;
 pub(super) use crate::eval::int_types::above_i64;
 use crate::eval::int_types::generics::HOLE;
 use crate::type_checker::qualified_enums::variant_payload_of;
@@ -145,7 +147,7 @@ pub(super) fn pattern(pattern_: &Pattern, of: Ty, leaf: &mut dyn FnMut(&Pattern,
                 (None, _) => variant_types(path).map_or(Vec::new(), |(payload, _)| payload),
             };
             for (at, arg) in args.iter().enumerate() {
-                let ty = payload.get(at).cloned().map_or(Ty::Unknown, Ty::Is);
+                let ty = payload.get(at).cloned().map_or(Ty::Unknown, known);
                 pattern(arg, ty, leaf);
             }
         }
@@ -178,6 +180,7 @@ impl Ty {
             Ty::Int => Ty::Is(TypeAnn::ScalarI64),
             Ty::Float => Ty::Is(TypeAnn::ScalarF64),
             Ty::High | Ty::Never => Ty::Unknown,
+            Ty::Is(ty) => Ty::Is(int_types::Ty::Is(ty).or_i64().ann()),
             other => other,
         }
     }

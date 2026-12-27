@@ -52,6 +52,7 @@ fn consts(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnost
                     small_reads: Vec::new(),
                     counters: Vec::new(),
                     mixed: None,
+                    widened: None,
                     src,
                     file,
                     errs: &mut *errs,
@@ -246,6 +247,7 @@ impl Stores<'_> {
             let mark = self.names.len();
             let mut literals = Vec::new();
             types::pattern(&arm.pattern, of.clone(), &mut |leaf, ty| match leaf {
+                Pattern::Ident(name) if ty == Ty::Int => self.bind(name, ty.counted(), false),
                 Pattern::Ident(name) => self.bind(name, ty, false),
                 Pattern::Literal(Literal::Int(word)) => literals.push((*word, ty)),
                 _ => {}
@@ -254,7 +256,8 @@ impl Stores<'_> {
             if let Some(guard) = &arm.guard {
                 self.node(guard, None);
             }
-            value = value.merge(self.node(&arm.body, want));
+            let body = self.node(&arm.body, want);
+            value = self.either(read, value, body);
             self.names.truncate(mark);
         }
         value

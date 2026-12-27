@@ -77,7 +77,7 @@ pub(crate) use patterns::starts_low;
 pub(crate) use payload_owner::owners_types;
 use rebind::Read;
 pub(super) use rebind::normalize as keep_updates;
-pub(crate) use ty::{Int, Ty, above_i64, arith, element, is_float, number_beside};
+pub(crate) use ty::{Int, OPEN, Ty, above_i64, arith, element, is_float, number_beside};
 use ty::{int_of, payload};
 pub(crate) use wide_counts::{Notes, WideCount, source_notes};
 

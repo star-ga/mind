@@ -9,6 +9,7 @@ use super::super::{StructFieldTypes, call_signature};
 use super::types::{Ty, integer, is_handle, qualified};
 use super::{Stores, Want};
 use crate::ast::{Literal, Node, Span, TypeAnn};
+use crate::eval::int_types::OPEN;
 use crate::eval::int_types::generics::{HOLE, meet, replace};
 use crate::type_checker::{enum_variants_of, scalar_class_of_ann};
 
@@ -50,9 +51,11 @@ pub(super) fn instance(ret: Ty, params: &[TypeAnn], args: &[Ty], fields: &Struct
     known(replace(declared, &names, &given))
 }
 
-fn known(ty: TypeAnn) -> Ty {
+/// The type of a part: a part that a literal gives takes the type of its place.
+pub(super) fn known(ty: TypeAnn) -> Ty {
     match &ty {
         TypeAnn::Named(name) if name == HOLE => Ty::Unknown,
+        TypeAnn::Named(name) if name == OPEN => Ty::Int,
         _ => Ty::Is(ty),
     }
 }
@@ -81,9 +84,14 @@ fn open(ty: &TypeAnn, fields: &StructFieldTypes, names: &mut Vec<String>) {
     }
 }
 
-/// The type of `Some(part)`, `Ok(part)` or `Err(part)`. A number without a type gives none.
+/// The type of `Some(part)`, `Ok(part)` or `Err(part)`. A literal leaves its part open: another
+/// arm gives the type of it, and a name holds an `i64`.
 pub(super) fn sum(variant: &str, part: &Ty) -> Ty {
-    let (hole, part) = (TypeAnn::Named(HOLE.to_string()), part.clone().ann());
+    let hole = TypeAnn::Named(HOLE.to_string());
+    let part = match part {
+        Ty::Int => TypeAnn::Named(OPEN.to_string()),
+        part => part.clone().ann(),
+    };
     let (name, args) = match variant {
         "Some" => ("Option", vec![part]),
         "Ok" => ("Result", vec![part, hole]),

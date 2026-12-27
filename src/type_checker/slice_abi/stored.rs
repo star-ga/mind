@@ -65,6 +65,8 @@ struct Stores<'a> {
     counters: Vec<usize>,
     /// The last list without a written type that holds a `u64` and a signed element.
     mixed: Option<Span>,
+    /// The head of the last `if` or `match` whose arms have two integer types.
+    widened: Option<Span>,
     src: &'a str,
     file: Option<&'a str>,
     errs: &'a mut Vec<Diagnostic>,
@@ -91,6 +93,7 @@ pub(crate) fn check_stored(
         small_reads: Vec::new(),
         counters: Vec::new(),
         mixed: None,
+        widened: None,
         src,
         file,
         errs,
@@ -155,7 +158,10 @@ impl Stores<'_> {
                 let want = want.filter(|_| !self.reported(node.span()));
                 let then = self.stmts(then_branch, want);
                 return match else_branch {
-                    Some(branch) => then.merge(self.stmts(branch, want)),
+                    Some(branch) => {
+                        let other = self.stmts(branch, want);
+                        self.either(cond, then, other)
+                    }
                     None => Ty::Unknown,
                 };
             }

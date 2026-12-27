@@ -315,6 +315,10 @@ one, their signs differ:
   equally wide types of 8 or 16 bits.
 - Every other result is an `i64`: `&`, `|` and `^`, and an `i32` beside a `u32`.
 
+The two values of an `if`, the arms of a `match` and the elements of an array without a
+written type have one type by the same rule, also inside an `Option`, a `Result` or a
+tuple: of a `u8` and an `i64` it is `i64`, and a `u8` place refuses it (`E2001`).
+
 An integer literal, and a constant without a written type, takes the type of its
 place. A literal above 9223372036854775807 gives the type `u64` to a variable, a
 loop variable or a tuple part without a written type. The result of a generic
@@ -327,7 +331,8 @@ assignment), in a pattern and beside a value: `300` for a `u8`, `-1` for a `u64`
 `f32`. The text names the range and the cast: `300 as u8` is 44. In a place a hexadecimal, octal or
 binary literal writes bits: `0xFF` in an `i8` is -1, and `0x1FF` is refused. Beside 32 bits only a
 comparison is refused; a calculation such as `p + 3000000000` has 64 bits. A calculation of literals
-only in a place (`let x: u8 = 200 + 100`) still keeps the low bits.
+only with a step outside of the type of its place (`let x: u8 = 200 + 100`) keeps the low bits, with
+the warning `narrowing`; a later release refuses it.
 
 A decimal literal above 9223372036854775807 needs a `u64`. Without one, `E2408` also refuses it
 beside another literal, as a loop bound beside a signed value, under `print`, and in a value without
