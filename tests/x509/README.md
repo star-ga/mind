@@ -109,6 +109,12 @@ by absence, with unique identifiers only from version 2 and extensions only in
 version 3; Validity holds two times; after the key nothing but [1], [2], [3],
 each once (§4.1); lengths are in the shortest form. A dNSName with an empty
 label or a dot at an end matches no host and fails name constraints (-17).
+Issuer and subject are sequences of RDNs, each a non-empty SET of
+(type OID, value) pairs (§4.1.2.4); the serial number is a DER INTEGER, the
+extended key usage a list of OIDs, a unique identifier a DER BIT STRING. An EC
+key has two fields in its algorithm and in SubjectPublicKeyInfo, in whole
+octets (-14, RFC 5480 §2.2). A dNSName constraint base is a name, or a name
+after one dot; another base refuses the certificate (§4.2.1.10).
 A breach does not parse (-1). A leaf keyUsage must assert
 digitalSignature, and keyCertSign only with `cA` TRUE (§4.2.1.3, -11); an
 issuer needs `cA` (-9) and keyCertSign (-11), so a usage with no bit set

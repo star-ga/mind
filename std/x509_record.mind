@@ -3,7 +3,24 @@
 
 import std.x509_der;
 import std.x509_ext;
+import std.x509_name;
+import std.x509_nc;
 import std.x509_sig;
+
+// 1 iff the INTEGER content is in DER: not empty, no octet that can be left out.
+fn x509_int_ok(cert: i64, at: i64, len: i64) -> i64 {
+    if len < 1 {
+        return 0;
+    }
+    if len > 1 {
+        let b0: i64 = xb(cert, at);
+        let high: i64 = xb(cert, at + 1) >> 7;
+        if (b0 == 0 && high == 0) || (b0 == 255 && high == 1) {
+            return 0;
+        }
+    }
+    1
+}
 
 // The version inside [0]: one INTEGER, 1 (v2) or 2 (v3), else -1.
 fn x509_version(cert: i64, at: i64, lim: i64) -> i64 {
@@ -75,10 +92,7 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
         return -1;
     }
 
-    if der_tlv(cert, 0, n, t) != 0 {
-        return -1;
-    }
-    if __mind_load_i64(t + 0) != 48 {
+    if x509_open(cert, 0, n, 48, t) != 0 {
         return -1;
     }
     let pos: i64 = __mind_load_i64(t + 8);
@@ -87,10 +101,7 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     }
 
     // tbsCertificate SEQUENCE (full DER extent is the signed message)
-    if der_tlv(cert, pos, n, t) != 0 {
-        return -1;
-    }
-    if __mind_load_i64(t + 0) != 48 {
+    if x509_open(cert, pos, n, 48, t) != 0 {
         return -1;
     }
     let tbs_hlen: i64 = __mind_load_i64(t + 8);
@@ -105,19 +116,13 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
 
     // signatureAlgorithm SEQUENCE (follows tbs)
     let sapos: i64 = pos + tbs_hlen + tbs_clen;
-    if der_tlv(cert, sapos, n, t) != 0 {
-        return -1;
-    }
-    if __mind_load_i64(t + 0) != 48 {
+    if x509_open(cert, sapos, n, 48, t) != 0 {
         return -1;
     }
     let sa_hlen: i64 = __mind_load_i64(t + 8);
     let sa_total: i64 = sa_hlen + __mind_load_i64(t + 16);
     let sa_content: i64 = sapos + sa_hlen;
-    if der_tlv(cert, sa_content, n, t) != 0 {
-        return -1;
-    }
-    if __mind_load_i64(t + 0) != 6 {
+    if x509_open(cert, sa_content, n, 6, t) != 0 {
         return -1;
     }
     let sigoid_off: i64 = sa_content + __mind_load_i64(t + 8);
@@ -146,10 +151,7 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     }
 
     let sigpos: i64 = sapos + sa_total;
-    if der_tlv(cert, sigpos, n, t) != 0 {
-        return -1;
-    }
-    if __mind_load_i64(t + 0) != 3 {
+    if x509_open(cert, sigpos, n, 3, t) != 0 {
         return -1;
     }
     let sig_hlen: i64 = __mind_load_i64(t + 8);
@@ -185,7 +187,7 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
         }
     }
     // serialNumber INTEGER
-    if __mind_load_i64(t + 0) != 2 {
+    if __mind_load_i64(t + 0) != 2 || x509_int_ok(cert, p + __mind_load_i64(t + 8), __mind_load_i64(t + 16)) == 0 {
         return -1;
     }
     p = p + __mind_load_i64(t + 8) + __mind_load_i64(t + 16);
@@ -203,10 +205,10 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     p = p + __mind_load_i64(t + 8) + __mind_load_i64(t + 16);
 
     // issuer Name
-    if der_tlv(cert, p, tbs_end, t) != 0 {
+    if x509_open(cert, p, tbs_end, 48, t) != 0 {
         return -1;
     }
-    if __mind_load_i64(t + 0) != 48 {
+    if x509_rdn_ok(cert, p + __mind_load_i64(t + 8), p + __mind_load_i64(t + 8) + __mind_load_i64(t + 16)) == 0 {
         return -1;
     }
     __mind_store_i64(rec + 32, p);
@@ -214,10 +216,7 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     p = p + __mind_load_i64(t + 8) + __mind_load_i64(t + 16);
 
     // validity SEQUENCE { notBefore Time, notAfter Time }
-    if der_tlv(cert, p, tbs_end, t) != 0 {
-        return -1;
-    }
-    if __mind_load_i64(t + 0) != 48 {
+    if x509_open(cert, p, tbs_end, 48, t) != 0 {
         return -1;
     }
     let val_content: i64 = p + __mind_load_i64(t + 8);
@@ -242,10 +241,10 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     }
 
     // subject Name
-    if der_tlv(cert, p, tbs_end, t) != 0 {
+    if x509_open(cert, p, tbs_end, 48, t) != 0 {
         return -1;
     }
-    if __mind_load_i64(t + 0) != 48 {
+    if x509_rdn_ok(cert, p + __mind_load_i64(t + 8), p + __mind_load_i64(t + 8) + __mind_load_i64(t + 16)) == 0 {
         return -1;
     }
     __mind_store_i64(rec + 48, p);
@@ -260,10 +259,7 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     }
 
     // subjectPublicKeyInfo SEQUENCE
-    if der_tlv(cert, p, tbs_end, t) != 0 {
-        return -1;
-    }
-    if __mind_load_i64(t + 0) != 48 {
+    if x509_open(cert, p, tbs_end, 48, t) != 0 {
         return -1;
     }
     let spki: i64 = p;
@@ -276,10 +272,7 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     let alg_content: i64 = ps + __mind_load_i64(t + 8);
     let alg_end: i64 = alg_content + __mind_load_i64(t + 16);
     let alg_total: i64 = __mind_load_i64(t + 8) + __mind_load_i64(t + 16);
-    if der_tlv(cert, alg_content, alg_end, t) != 0 {
-        return -1;
-    }
-    if __mind_load_i64(t + 0) != 6 {
+    if x509_open(cert, alg_content, alg_end, 6, t) != 0 {
         return -1;
     }
     let koid_off: i64 = alg_content + __mind_load_i64(t + 8);
@@ -287,10 +280,7 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     let koid_total: i64 = __mind_load_i64(t + 8) + koid_len;
     ps = ps + alg_total;
     // subjectPublicKey BIT STRING
-    if der_tlv(cert, ps, spki_end, t) != 0 {
-        return -1;
-    }
-    if __mind_load_i64(t + 0) != 3 {
+    if x509_open(cert, ps, spki_end, 3, t) != 0 {
         return -1;
     }
     let bit_hlen: i64 = __mind_load_i64(t + 8);
@@ -323,6 +313,10 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
             }
             let crv_off: i64 = alg_content + koid_total + __mind_load_i64(t + 8);
             let crv_len: i64 = __mind_load_i64(t + 16);
+            // two fields in the algorithm and in the key, whole octets
+            if crv_off + crv_len != alg_end || ps + bit_hlen + bit_clen != spki_end || xb(cert, ps + bit_hlen) != 0 {
+                return -14;
+            }
             if oid_is_p256(cert, crv_off, crv_len) == 1 {
                 __mind_store_i64(rec + 96, 2);
                 if key_len != 65 {
@@ -377,6 +371,9 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
             return -1;
         }
         last = field;
+        if field < 3 && x509_bits_ok(cert, q + __mind_load_i64(t + 8), __mind_load_i64(t + 16)) == 0 {
+            return -1;
+        }
         let qtotal: i64 = __mind_load_i64(t + 8) + __mind_load_i64(t + 16);
         if field == 3 {
             // [3] EXPLICIT: exactly one SEQUENCE OF Extension

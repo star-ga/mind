@@ -218,6 +218,18 @@ fn check_dots() -> i64 {
     f
 }
 
+fn check_bases() -> i64 {
+    let mut f: i64 = 0;
+    f = expect(f, 171, "171\n", constrained("3011a10f300d820b6578616d706c652e636f6d", "820f7777772e6578616d706c652e636f6d"), 0 - 17);
+    f = expect(f, 172, "172\n", constrained("3012a110300e820c6578616d706c652e636f6d2e", "820f7777772e6578616d706c652e636f6d"), 0 - 1);
+    f = expect(f, 173, "173\n", constrained("3016a114301282107777772e2e6578616d706c652e636f6d", "820f7777772e6578616d706c652e636f6d"), 0 - 1);
+    f = expect(f, 174, "174\n", constrained("3012a010300e820c6578616d706c652e636f6d2e", "820f7777772e6578616d706c652e636f6d"), 0 - 1);
+    f = expect(f, 175, "175\n", constrained("3007a105300382012e", "820f7777772e6578616d706c652e636f6d"), 0 - 1);
+    f = expect(f, 176, "176\n", constrained("3012a110300e820c2e6578616d706c652e636f6d", "820f7777772e6578616d706c652e636f6d"), 0 - 17);
+    f = expect(f, 177, "177\n", constrained("3012a110300e82810b6578616d706c652e636f6d", "820f7777772e6578616d706c652e636f6d"), 0 - 1);
+    f
+}
+
 fn check_old_names() -> i64 {
     let mut f: i64 = 0;
     f = expect(f, 161, "161\n", old_dns_match("example.com", "a.example.com"), 1);
@@ -287,6 +299,10 @@ fn main() -> i64 {
     let r7: i64 = check_old_names();
     if f == 0 {
         f = r7;
+    }
+    let r8: i64 = check_bases();
+    if f == 0 {
+        f = r8;
     }
     f
 }

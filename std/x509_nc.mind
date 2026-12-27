@@ -48,6 +48,30 @@ pub fn x509_dns_labels(p: i64, n: i64) -> i64 {
     count
 }
 
+// One DER element of type `tag` at pos inside lim, its bounds in t. 0 ok / 1 not.
+pub fn x509_open(cert: i64, pos: i64, lim: i64, tag: i64, t: i64) -> i64 {
+    if der_tlv(cert, pos, lim, t) != 0 {
+        return 1;
+    }
+    if __mind_load_i64(t + 0) != tag {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the content (at, len) is a DER BIT STRING: a count of unused bits 0..7,
+// zero for an empty string, and the unused bits zero.
+pub fn x509_bits_ok(cert: i64, at: i64, len: i64) -> i64 {
+    if len < 1 {
+        return 0;
+    }
+    let unused: i64 = xb(cert, at);
+    if unused > 7 || (len == 1 && unused != 0) || (xb(cert, at + len - 1) & ((1 << unused) - 1)) != 0 {
+        return 0;
+    }
+    1
+}
+
 pub fn x509_bounded_tlv(cert: i64, pos: i64, lim: i64, out3: i64) -> i64 {
     if pos < 0 || lim < 2 || pos > lim - 2 {
         return 1;
@@ -137,6 +161,15 @@ pub fn x509_constraints_scan(cert: i64, start: i64, len: i64, name: i64, nlen: i
         }
         if blen < 1 {
             return -1;
+        }
+        if tag == 130 {
+            let mut dot: i64 = 0;
+            if (__mind_load_i8(base) & 255) == 46 {
+                dot = 1;
+            }
+            if x509_dns_labels(base + dot, blen - dot) == 0 {
+                return -1;
+            }
         }
         if tag == 135 && blen != 8 && blen != 32 {
             return -1;

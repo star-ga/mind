@@ -30,6 +30,44 @@ pub fn xb_ci_eq(a: i64, la: i64, b: i64, lb: i64) -> i64 {
     ok
 }
 
+// Name ::= SEQUENCE OF SET SIZE (1..MAX) OF SEQUENCE { type OID, value }
+// (RFC 5280 §4.1.2.4): 1 iff the content off..lim has that shape, each length in
+// DER.
+pub fn x509_rdn_ok(cert: i64, off: i64, lim: i64) -> i64 {
+    let t: i64 = __mind_alloc(24);
+    let mut p: i64 = off;
+    while p < lim {
+        if x509_open(cert, p, lim, 49, t) != 0 {
+            return 0;
+        }
+        let mut a: i64 = p + __mind_load_i64(t + 8);
+        let end: i64 = a + __mind_load_i64(t + 16);
+        if a == end {
+            return 0;
+        }
+        while a < end {
+            if x509_open(cert, a, end, 48, t) != 0 {
+                return 0;
+            }
+            let oid: i64 = a + __mind_load_i64(t + 8);
+            let next: i64 = oid + __mind_load_i64(t + 16);
+            if x509_open(cert, oid, next, 6, t) != 0 || __mind_load_i64(t + 16) < 1 {
+                return 0;
+            }
+            let value: i64 = oid + __mind_load_i64(t + 8) + __mind_load_i64(t + 16);
+            if der_tlv(cert, value, next, t) != 0 {
+                return 0;
+            }
+            if value + __mind_load_i64(t + 8) + __mind_load_i64(t + 16) != next {
+                return 0;
+            }
+            a = next;
+        }
+        p = end;
+    }
+    1
+}
+
 // ---------------------------------------------------------------------------
 // RFC 6125 DNS-identity matching (SAN dNSName only; CN fallback NOT used).
 // ASCII case-insensitive; wildcards only as a complete LEFT-MOST label
