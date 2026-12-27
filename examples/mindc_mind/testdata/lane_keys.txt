@@ -31,3 +31,4 @@
 119 lane.source.loop_exit
 124 lane.source.syntax
 133 lane.call.unknown
+134 lane.source.const_value
