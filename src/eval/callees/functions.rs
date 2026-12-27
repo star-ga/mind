@@ -9,8 +9,9 @@ use std::collections::BTreeMap;
 #[cfg(feature = "cross-module-imports")]
 use std::rc::Rc;
 
-use super::super::slice_abi::lists;
 use super::Callee;
+#[cfg(feature = "cross-module-imports")]
+use super::lists;
 use crate::ast::Module;
 #[cfg(feature = "cross-module-imports")]
 use crate::ast::TypeAnn;
@@ -38,10 +39,10 @@ impl Functions {
         }
         let _ = reader;
         let bundled = bundled_std_fn_signatures(module).cloned();
-        let of_std = |(name, params, ret): (_, Vec<_>, Option<_>)| {
+        let of_std = |(name, params, ret)| {
             let callee = Callee {
-                params: lists::all(&params),
-                ret: ret.as_ref().map(lists::listed),
+                params,
+                ret,
                 ..Callee::default()
             };
             (name, callee)
@@ -113,7 +114,7 @@ impl Functions {
         let named = self.results.get(&f.name).cloned();
         Callee {
             owner: Some(owner.clone()),
-            params: lists::all(&f.param_types),
+            params: f.param_types.clone(),
             ret: (named.as_ref().or(f.ret_type.as_ref())).map(lists::listed),
             ..Callee::default()
         }

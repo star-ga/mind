@@ -30,8 +30,8 @@ pub(crate) fn all(types: &[TypeAnn]) -> Vec<TypeAnn> {
 }
 
 /// `module` with one name for a list; `None` when it writes no `Vec<T>`. A module that declares a
-/// type `Vec` itself keeps the name, and so does a
-/// constant whose elements are numbers: its literal is a fixed array.
+/// type `Vec` itself keeps the name, and so does a constant whose elements are numbers: its
+/// literal is a fixed array.
 pub(crate) fn normalize(module: &Module) -> Option<Module> {
     let own = |item: &Node| {
         matches!(item, Node::StructDef { name, .. } | Node::EnumDef { name, .. }

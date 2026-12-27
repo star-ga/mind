@@ -130,11 +130,8 @@ fn desc_of(
         }
         Node::FieldAccess {
             receiver, field, ..
-        } => {
-            let owner = infer_struct(receiver, vars, returns, field_types)?;
-            let part = |key: String| field_types.get(&(owner.clone(), key));
-            return known(part(field_desc_key(field)).or_else(|| part(field.clone())));
-        }
+        } => infer_struct(receiver, vars, returns, field_types)
+            .and_then(|owner| field_types.get(&(owner, field_desc_key(field))).cloned()),
         Node::IndexAccess { receiver, .. } => {
             desc(receiver).and_then(|all| all.strip_prefix(['[', '{']).map(str::to_string))
         }

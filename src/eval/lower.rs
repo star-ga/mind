@@ -965,7 +965,7 @@ pub(crate) fn install_enum_prelude_and_globals(ir: &mut IRModule, module: &ast::
             ir.enum_variant_tags.insert(k.clone(), *v);
         }
         for (k, v) in &g.payload_types {
-            ir.enum_payload_types.insert(k.clone(), lists::all(v));
+            ir.enum_payload_types.insert(k.clone(), v.clone());
         }
         for (k, v) in &g.slots {
             ir.enum_payload_slots.insert(k.clone(), *v);
@@ -2422,7 +2422,7 @@ fn callee_vec_lit_param(callee: &str, idx: usize) -> bool {
         if let Some(param_types) = crate::type_checker::cm_imported_fn_param_types(callee) {
             return param_types
                 .get(idx)
-                .map(|ty| vec_param_sentinel(ty).is_some())
+                .map(|ty| vec_param_sentinel(&lists::listed(ty)).is_some())
                 .unwrap_or(false);
         }
     }

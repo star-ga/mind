@@ -15,7 +15,7 @@
 ))]
 
 mod common;
-use common::project_parity::{Modules, assert_build, assert_refused, check};
+use common::project_parity::{Modules, assert_build, assert_refused, check, eval_passes};
 
 /// A record with a record in it, and a list of two of them. `LIST` is the name of the list type.
 const HEAD: &str = "struct Q { a: i64, x: i64 }\nstruct P { x: i64, y: i64, q: Q }\n\
@@ -57,6 +57,8 @@ const PLACES: &[Row] = &[
         return a[0].x; } return a[0].x; }", 9),
     ("nested", "fn score() -> i64 { let mut a = mk(); a[0].q.x += 5; a[1].q.x = 3; \
         return a[0].q.x * 10 + a[1].q.x; }", 73),
+    ("alias_of_the_record", "type Al = P;\nstruct Far { z: i64, p: Al }\nfn far() -> Far { return Far { z: 1, p: p(3, 4) }; }\n\
+        fn score() -> i64 { let fs = [far()]; return fs[0].p.y + far().p.q.x; }", 16),
 ];
 
 #[rustfmt::skip]
@@ -164,6 +166,27 @@ fn a_vec_with_a_written_element_is_a_list() {
     run("", LISTS);
 }
 
+/// `mindc test` gives the values of a build. It refuses by name what it has not yet: `get`, `pop`,
+/// and a `push` on a list without a written type.
+#[test]
+fn the_tests_of_a_program_read_the_same_list() {
+    for (head, rows) in [(HEAD, PLACES), (HEAD, STORES), ("", FIELDS)] {
+        for (stem, source, expected) in rows {
+            for list in ["array", "Vec"] {
+                let main = with(list, &format!("{head}{source}"));
+                let (ok, log) = eval_passes(&format!("{list}_{stem}"), &main, &[], *expected);
+                if ["get", "pop", "no_written_type"].contains(stem) {
+                    assert!(log.contains("unsupported"), "{list}_{stem}: refused\n{log}");
+                } else {
+                    assert!(ok, "{list}_{stem}: mindc test must give {expected}\n{log}");
+                }
+            }
+        }
+    }
+    let wrong = with("Vec", &format!("{HEAD}{}", PLACES[0].1));
+    assert!(!eval_passes("wrong_score", &wrong, &[], 5).0);
+}
+
 /// The record, the list in a field, the result and the payload come from another module.
 #[test]
 fn a_list_of_another_module() {
@@ -176,11 +199,24 @@ fn a_list_of_another_module() {
         pub fn point(y: i64) -> P { return P { x: 0, y: y }; }\n\
         pub fn points() -> LIST<P> { return [point(1), point(2)]; }\n\
         pub fn bag() -> B { return B { n: 0, v: points() }; }\n\
-        pub fn found() -> F { return F::Some2(points()); }\n";
+        pub fn found() -> F { return F::Some2(points()); }\n\
+        pub fn bytes() -> LIST<u8> { return [200, 100]; }\n\
+        pub fn first(v: LIST<u64>) -> u64 { return v[0]; }\n\
+        pub fn sum(v: LIST<P>) -> i64 { let mut s = 0; for p in v { s = s + p.y; } return s; }\n";
+    const BARE: &str = "import kit;\nfn score() -> i64 {\n    let b = bytes();\n    \
+        let n = b[0] + b[1];\n    return points()[1].y + points().len() + n as i64;\n}\n";
+    const ARGUMENT: &str = "import kit;\nfn score() -> i64 {\n    \
+        if kit.first([18446744073709551615]) > 5 { return kit.sum([kit.point(4), kit.point(5)]); }\n    return 0;\n}\n";
     for list in ["array", "Vec"] {
         let lib = with(list, LIB);
         let modules: Modules = &[("kit", &lib)];
-        assert_build(&format!("{list}_far"), MAIN, modules, 40);
+        for (stem, main, expected) in [
+            ("far", MAIN, 40),
+            ("bare", BARE, 48),
+            ("argument", ARGUMENT, 9),
+        ] {
+            assert_build(&format!("{list}_{stem}"), main, modules, expected);
+        }
     }
 }
 

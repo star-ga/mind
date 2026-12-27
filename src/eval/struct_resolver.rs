@@ -122,11 +122,11 @@ pub(crate) fn receiver_types(module: &Module, more: Option<Vec<String>>) -> Fiel
             // struct?" filter runs in the second pass below, after
             // all struct names are known, since a field's struct may
             // be declared textually later.
-            for f in fields {
-                if let Some(t) = unwrap_to_named(&f.ty) {
+            for (f, ty) in fields.iter().map(|f| (f, aliases.resolve(&f.ty))) {
+                if let Some(t) = unwrap_to_named(&ty) {
                     field_types.insert((name.clone(), f.name.clone()), t.to_string());
                 }
-                if let Some(desc) = binders::field_desc(&f.ty, &field_types) {
+                if let Some(desc) = binders::field_desc(&ty, &field_types) {
                     let key = (name.clone(), binders::field_desc_key(&f.name));
                     field_types.insert(key, desc);
                 }
