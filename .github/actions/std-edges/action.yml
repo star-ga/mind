@@ -15,15 +15,15 @@ runs:
         M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/std-edges"
         rm -rf "$W"; cp -r tests/std_edges "$W"
         ( cd "$W" && "$M" build --backend mlir --target cpu --emit binary --no-cache --out program ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; echo "::error::std-edges does not build"; exit 1; }
-        r=0; ( cd "$W" && timeout 60 ./program ) > "$W/out" 2> "$W/err" || r=$?
+        r=0; ( cd "$W" && timeout 60 ./program < /dev/null ) > "$W/out" 2> "$W/err" || r=$?
         cat "$W/out" "$W/err"
         [ "$r" = 0 ] || { echo "::error::std-edges: exit $r, the id of the first failed check, want 0"; exit 1; }
-        [ "$(cat "$W/out")" = "std_edges_groups_passed 3" ] || { echo "::error::std-edges: want 3 passed groups"; exit 1; }
-        stops=0; n=0
+        [ "$(cat "$W/out")" = "$(printf 'ok\nstd_edges_groups_passed 4')" ] || { echo "::error::std-edges: want ok and 4 passed groups"; exit 1; }
+        stops=14; n=0
         for ((k = 1; k <= stops; k++)); do
           r=0; ( cd "$W" && timeout 60 ./program "$k" ) > "$W/out" 2> "$W/err" || r=$?
           [ "$r" = 77 ] && [ "$(cat "$W/out")" = armed ] || { cat "$W/out" "$W/err"; echo "::error::std-edges: stop case $k: exit $r, want 77 after the line armed"; exit 1; }
           n=$((n + 1))
         done
         [ "$n" = "$stops" ] || { echo "::error::std-edges: $n stop cases ran, want $stops"; exit 1; }
-        echo "std-edges: 3 groups of value checks, $n calls stop with exit status 77"
+        echo "std-edges: 4 groups of value checks, $n calls stop with exit status 77"

@@ -7,6 +7,9 @@
 import std.arena;
 import std.ring;
 import std.hpack;
+import std.io;
+import std.string;
+import std.tui;
 
 // arena_remaining is what one arena_alloc can still take: allocations are
 // rounded up to 8 bytes, so it is a multiple of 8 and at most the free bytes.
@@ -109,6 +112,105 @@ fn check_hpack() -> i64 {
     0
 }
 
+// A count of 0 or more is in range: each call returns and does what the count
+// says. The input of the program is empty. Writes `ok` and a line end.
+fn check_counts() -> i64 {
+    let buf: i64 = __mind_alloc(8);
+    __mind_store_i8(buf, 111);
+    __mind_store_i8(buf + 1, 107);
+    __mind_store_i8(buf + 2, 10);
+    if print_bytes(buf, 0) != 0 || print_bytes(buf, 3) != 3 || eprint_bytes(buf, 0) != 0 || eprint_bytes(buf, 3) != 3 {
+        return 31;
+    }
+    if file_write(stdout(), buf, 0, 0 - 1) != 0 || file_write(stderr(), buf, 3, 0 - 1) != 3 {
+        return 32;
+    }
+    if file_read(stdin(), buf, 0, 0 - 1) != 0 || read_stdin_bytes(buf, 0) != 0 || file_read(stdin(), buf, 8, 0 - 1) != 0 || read_stdin_bytes(buf, 8) != 0 {
+        return 33;
+    }
+    let mut s: String = "";
+    s = tui_cursor_up(s, 0);
+    s = tui_cursor_down(s, 12);
+    s = tui_cursor_forward(s, 345);
+    s = tui_cursor_back(s, 1);
+    s = tui_scroll_up(s, 6789);
+    s = tui_scroll_down(s, 2);
+    // ESC [ and one end byte each, and 1 + 2 + 3 + 1 + 4 + 1 digits.
+    if string_len(s) != 30 {
+        return 34;
+    }
+    if string_len(tui_text_render("", tui_text_new(1, 1, 0), buf, 0)) != 6 || string_len(tui_text_render("", tui_text_new(1, 1, 0), buf, 3)) != 9 || string_len(tui_text_render("", tui_text_new(1, 1, 31), buf, 3)) != 18 {
+        return 35;
+    }
+    let w: i64 = __mind_alloc(8);
+    let q: i64 = __mind_alloc(8);
+    if std_wipe_free(w, 0) != 0 || std_wipe_free(q, 8) != 0 {
+        return 36;
+    }
+    0
+}
+
+// A count below 0 names no result of these functions: the program must end
+// with the exit status 77. Each case makes one call.
+fn stop_tui(k: i64, buf: i64) -> i64 {
+    let s: String = "";
+    let t: Text = tui_text_new(1, 1, 0);
+    if k == 1 {
+        return string_len(tui_cursor_up(s, 0 - 1));
+    }
+    if k == 2 {
+        return string_len(tui_cursor_down(s, 0 - 1));
+    }
+    if k == 3 {
+        return string_len(tui_cursor_forward(s, 0 - 3));
+    }
+    if k == 4 {
+        return string_len(tui_cursor_back(s, 0 - 1));
+    }
+    if k == 5 {
+        return string_len(tui_scroll_up(s, 0 - 1));
+    }
+    if k == 6 {
+        return string_len(tui_scroll_down(s, 0 - 9223372036854775807));
+    }
+    if k == 7 {
+        return string_len(tui_text_render(s, t, buf, 0 - 2));
+    }
+    return string_len(tui_text_render(s, tui_text_new(1, 1, 31), buf, 0 - 1));
+}
+
+fn stop_io(k: i64, buf: i64) -> i64 {
+    if k == 9 {
+        return std_wipe_free(buf, 0 - 1);
+    }
+    if k == 10 {
+        return print_bytes(buf, 0 - 1);
+    }
+    if k == 11 {
+        return eprint_bytes(buf, 0 - 1);
+    }
+    if k == 12 {
+        return read_stdin_bytes(buf, 0 - 1);
+    }
+    if k == 13 {
+        return file_read(stdin(), buf, 0 - 1, 0 - 1);
+    }
+    return file_write(stdout(), buf, 0 - 9223372036854775807, 0 - 1);
+}
+
+fn stop_case(k: i64) -> i64 {
+    let buf: i64 = __mind_alloc(8);
+    __mind_store_i64(buf, 0);
+    print("armed");
+    if k <= 8 {
+        print(stop_tui(k, buf));
+    } else {
+        print(stop_io(k, buf));
+    }
+    print("not stopped");
+    0
+}
+
 // The number that argv 1 spells, or 0 without an argument.
 fn case_number() -> i64 {
     if __mind_argc() < 2 {
@@ -125,6 +227,10 @@ fn case_number() -> i64 {
 }
 
 fn main() -> i64 {
+    let k: i64 = case_number();
+    if k != 0 {
+        return stop_case(k);
+    }
     let mut rc: i64 = check_arena();
     if rc == 0 {
         rc = check_ring();
@@ -132,9 +238,12 @@ fn main() -> i64 {
     if rc == 0 {
         rc = check_hpack();
     }
+    if rc == 0 {
+        rc = check_counts();
+    }
     // CI requires this count, so a run that skipped a group cannot pass.
     if rc == 0 {
-        print("std_edges_groups_passed ", 3);
+        print("std_edges_groups_passed ", 4);
     }
     rc
 }

@@ -194,8 +194,9 @@ pub fn std_bounds_count(n: i64, max: i64) -> i64 {
 
 // std_wipe_free — zero the n bytes at p, then release p. The crypto and TLS
 // modules release each scratch buffer through it, so no key, schedule, state or
-// plaintext stays in freed memory.
+// plaintext stays in freed memory. An n below 0 ends the program.
 pub fn std_wipe_free(p: i64, n: i64) -> i64 {
+    let _ = std_bounds_count(n, 9223372036854775807);
     let mut i: i64 = 0;
     while i + 8 <= n {
         __mind_store_i64(p + i, 0);

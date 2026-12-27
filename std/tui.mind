@@ -22,6 +22,7 @@
 // the ASCII codes of the final characters named in each doc comment
 // (e.g. 72 = 'H', 65 = 'A', 74 = 'J', 75 = 'K').
 
+import std.arena;
 import std.string;
 
 // --- private helpers -------------------------------------------------------
@@ -76,22 +77,22 @@ pub fn tui_cursor_home(s: String) -> String {
 
 // tui_cursor_up — `ESC [ <n> A` (CUU): move up n rows.
 pub fn tui_cursor_up(s: String, n: i64) -> String {
-    tui_csi_n(s, n, 65)
+    tui_csi_n(s, std_bounds_count(n, 9223372036854775807), 65)
 }
 
 // tui_cursor_down — `ESC [ <n> B` (CUD): move down n rows.
 pub fn tui_cursor_down(s: String, n: i64) -> String {
-    tui_csi_n(s, n, 66)
+    tui_csi_n(s, std_bounds_count(n, 9223372036854775807), 66)
 }
 
 // tui_cursor_forward — `ESC [ <n> C` (CUF): move right n columns.
 pub fn tui_cursor_forward(s: String, n: i64) -> String {
-    tui_csi_n(s, n, 67)
+    tui_csi_n(s, std_bounds_count(n, 9223372036854775807), 67)
 }
 
 // tui_cursor_back — `ESC [ <n> D` (CUB): move left n columns.
 pub fn tui_cursor_back(s: String, n: i64) -> String {
-    tui_csi_n(s, n, 68)
+    tui_csi_n(s, std_bounds_count(n, 9223372036854775807), 68)
 }
 
 // tui_cursor_col — `ESC [ <col> G` (CHA): move to an absolute 1-based
@@ -186,13 +187,13 @@ pub fn tui_leave_alt_screen(s: String) -> String {
 // tui_scroll_up — `ESC [ <n> S` (SU): scroll the page up n lines; new
 // blank lines appear at the bottom (83 = 'S').
 pub fn tui_scroll_up(s: String, n: i64) -> String {
-    tui_csi_n(s, n, 83)
+    tui_csi_n(s, std_bounds_count(n, 9223372036854775807), 83)
 }
 
 // tui_scroll_down — `ESC [ <n> T` (SD): scroll the page down n lines;
 // new blank lines appear at the top (84 = 'T').
 pub fn tui_scroll_down(s: String, n: i64) -> String {
-    tui_csi_n(s, n, 84)
+    tui_csi_n(s, std_bounds_count(n, 9223372036854775807), 84)
 }
 
 // ---------------------------------------------------------------------------
@@ -479,14 +480,14 @@ pub fn tui_text_render(s: String, t: Text, payload_addr: i64, payload_len: i64) 
     // on-wire bytes minimal and means unstyled Text emits exactly
     // (cursor-position + payload).
     if t.sgr_code == 0 {
-        return tui_text_push_payload_rec(s1, payload_addr, payload_len, 0);
+        return tui_text_push_payload_rec(s1, payload_addr, std_bounds_count(payload_len, 9223372036854775807), 0);
     }
     // Inline the SGR escape rather than importing std.io's
     // `string_push_ansi_sgr` — same byte sequence (ESC [ <code> m), and
     // keeps tui.mind's import surface to `std.string` only. The 109 is
     // the final 'm' (ECMA-48 SGR terminator).
     let s2: String = tui_csi_n(s1, t.sgr_code, 109);
-    let s3: String = tui_text_push_payload_rec(s2, payload_addr, payload_len, 0);
+    let s3: String = tui_text_push_payload_rec(s2, payload_addr, std_bounds_count(payload_len, 9223372036854775807), 0);
     // SGR reset: ESC [ 0 m — restores default attributes so this Text's
     // styling does not bleed into later cells.
     tui_csi_n(s3, 0, 109)
