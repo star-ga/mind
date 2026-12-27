@@ -186,6 +186,12 @@ fn score() -> i64 { let mut a: A = B { y: 7.5, x: 4 }; a = A { x: 7 }; return a.
 struct B { x: string, k: i64 }
 fn score() -> i64 { let a: A = B { x: "ab", k: 7 }; let held: i64 = a.x; return a.k; }"#,
     ),
+    (
+        "in_a_list",
+        r#"struct A { x: string, k: i64 }
+struct B { x: i64, k: i64 }
+fn score() -> i64 { let mut v: array<A> = []; v.push(B { x: 0, k: 7 }); let a: A = v[0]; return a.k; }"#,
+    ),
 ];
 
 /// `(name, program)`: a list holds records of its element type only, whatever a line reads of them.
@@ -195,12 +201,6 @@ const IN_A_LIST: &[(&str, &str)] = &[
         r#"struct A { x: i64 }
 struct B { y: f64, z: i64 }
 fn score() -> i64 { let mut v: array<A> = []; v.push(B { y: 7.5, z: 2 }); return 7; }"#,
-    ),
-    (
-        "in_a_list",
-        r#"struct A { x: string, k: i64 }
-struct B { x: i64, k: i64 }
-fn score() -> i64 { let mut v: array<A> = []; v.push(B { x: 0, k: 7 }); let a: A = v[0]; return a.k; }"#,
     ),
     (
         "vec_call",

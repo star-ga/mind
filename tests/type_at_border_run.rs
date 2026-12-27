@@ -278,7 +278,9 @@ fn a_list_has_one_element_type() {
             "fn count(all: array<i64>) -> i64 {{ return all.length; }}\n\
              fn score() -> i64 {{ let v: array<{element}> = {literal}; return count(v); }}\n"
         );
-        assert_later(&format!("border_list_{name}_check"), &source, &[]);
+        let (status, log) = check(&format!("border_list_{name}_check"), &source, &[]);
+        let warned = log.contains(" warn: ") && log.contains(&format!("array<{element}>"));
+        assert!(status == 0 && warned, "{name}:\n{log}");
         assert_both(&format!("border_list_{name}"), &source, &[], 2);
     }
 }
