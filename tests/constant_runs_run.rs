@@ -18,7 +18,7 @@
 
 mod common;
 
-use common::project_parity::{assert_both, assert_refused, check};
+use common::project_parity::{assert_both, assert_refused, assert_wrong_program, check};
 
 const PICK: &str = "fn pick() -> i64 { print(\"computing\")\n return 8 }\nconst N: i64 = pick()\n";
 const DEBUG: &str = "fn choose(debug: i64) -> i64 { if debug == 1 { print(debug) }\n return 8 }\n\
@@ -127,5 +127,56 @@ fn a_constant_that_surely_prints_again_is_refused() {
     ] {
         let main = format!("{declarations}fn score() -> i64 {{\n {body}\n}}");
         assert_refused(stem, &main, &[], &["is worked out at each use"]);
+    }
+}
+
+const TICK: &str = "fn tick() -> i64 { print(4)\n return 9 }\nconst K: i64 = tick()\n";
+
+/// A binding hides the constant from its place to the end of its block, not before and not behind.
+#[test]
+fn a_binding_hides_a_constant_only_in_its_scope() {
+    for (stem, body) in [
+        ("const_before_a_let", "print(K)\n print(K)\n let K: i64 = 1"),
+        (
+            "const_behind_a_block",
+            "{ let K: i64 = 1 }\n print(K)\n print(K)",
+        ),
+        (
+            "const_before_a_loop",
+            "print(K)\n print(K)\n for K in 0..1 { }",
+        ),
+        (
+            "const_in_its_own_let",
+            "print(K)\n let K: i64 = K + 1\n print(K)",
+        ),
+    ] {
+        let main = format!("{TICK}fn score() -> i64 {{\n {body}\n return 0\n}}");
+        assert_wrong_program(stem, &main, &[], "E2001");
+    }
+    for (stem, body, want) in [
+        ("const_behind_its_let", "let K: i64 = 1\n return K + K", 2),
+        (
+            "const_read_one_time",
+            "print(K)\n let K: i64 = 1\n return K + K",
+            2,
+        ),
+        (
+            "const_as_a_part",
+            "let (x, K) = (1, 2)\n return x + K + K",
+            5,
+        ),
+        (
+            "const_as_a_field",
+            "let Cell { n: K } = Cell { n: 2 }\n return K + K",
+            4,
+        ),
+        (
+            "const_as_a_counter",
+            "let mut s: i64 = 0\n for K in 0..3 { s = s + K + K }\n return s",
+            6,
+        ),
+    ] {
+        let main = format!("struct Cell {{ n: i64 }}\n{TICK}fn score() -> i64 {{\n {body}\n}}");
+        assert_both(stem, &main, &[], want);
     }
 }

@@ -575,7 +575,8 @@ has no gradient that this compiler provides. The message names the operation and
 stands at its place, for `mindc check`, `mindc test`, `mind eval` and every build.
 [`docs/autodiff.md`](./autodiff.md) lists these operations.
 
-The value of a constant is worked out where the constant is read. A call in it to a
+The value of a constant is worked out where the constant is read. A binding of its name hides it from
+the binding to the end of the block, not before and not behind. A call in it to a
 function that is one expression over `i64` is computed in the constant's module, with
 each argument and the result converted to `i64` as the call converts them. Any other
 call is bound from the reading module. A build refuses
