@@ -4,15 +4,15 @@
 
 //! E2001 for an operator behind the closing brace of a form that begins a statement.
 //!
-//! An `if`, a `match`, a block, a `region`, a `while` and a `for` end there at their `}`, so nothing
-//! takes the value: `while c { } - 3` gave -3 and `{ 10 } - 3` gave 7. On the next line the
+//! An `if`, a `match`, a block, a `region`, a `while`, a `for` and a `loop` end there at their `}`, so
+//! nothing takes the value: `while c { } - 3` gave -3 and `{ 10 } - 3` gave 7. On the next line the
 //! operator begins a statement of its own, and in parentheses the form is an operand.
 
 use super::{Cx, Node};
 use crate::ast::Span;
 
 /// The words that begin such a form.
-const WORDS: [&str; 5] = ["if", "match", "region", "while", "for"];
+const WORDS: [&str; 6] = ["if", "match", "region", "while", "for", "loop"];
 
 /// The operator that `text` begins with, on the same line. A `(` or a `[` begins a statement.
 fn operator(text: &str) -> Option<&str> {

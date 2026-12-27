@@ -7,28 +7,20 @@
 use super::mixed::first_sign::Ask;
 use super::open_shifts::{is_plain, joins_bits};
 use super::shown::Lat;
-use super::ty::{Int, Ty, arith, int_of, is_float, number_beside, through_ref};
+use super::ty::{Int, Ty, arith, number_beside, through_ref};
 use super::variants::{self, Binding};
-use super::{Engine, Numbers, Typer, above_i64, keyed};
-use crate::ast::{BinOp, BitOp, Literal, MatchArm, Node, Pattern, TypeAnn};
+use super::{Engine, Typer, above_i64, keyed};
+use crate::ast::{BinOp, BitOp, Literal, Node, TypeAnn};
 use crate::eval::declared_width::apply_narrow_kind;
 use crate::eval::operand_order::is_operand;
 use crate::eval::struct_patterns::{HIDDEN, WRONG_STRUCT};
 use crate::opt::fold::const_int;
 
-/// The last name in the `match` of [`Typer::read_number`]: no program can write it.
-const NUMBER: &str = "$number";
-
-/// Is `node` the number of an enum value already? A value that is typed again has it one time.
-fn gives_number(node: &Node) -> bool {
-    matches!(node, Node::Match { arms, .. }
-        if matches!(arms.last(), Some(MatchArm { pattern: Pattern::Ident(name), .. }) if name == NUMBER))
-}
-
 impl Typer<'_> {
     pub(super) fn let_stmt(&mut self, node: &mut Node) -> Ty {
         let Node::Let {
             name,
+            mutable,
             ann,
             value,
             span,
@@ -41,6 +33,8 @@ impl Typer<'_> {
         let declared = ann.as_ref().map(|ann| self.decls.resolve(ann));
         let want = declared.clone().or_else(|| self.variants.of(from).cloned());
         let keyed = declared.is_none() && keyed::is_literal(value);
+        let counter =
+            (declared.is_none()) && (self.counted(value) || self.mixed.unheld.is_made(*span));
         let mut ty = self.at(value, want.as_ref());
         if keyed {
             // The parts are typed already: a copy gives their types once more.
@@ -93,6 +87,11 @@ impl Typer<'_> {
             open = Some(*span);
         }
         let half = ann.is_none() && matches!(ty.int(), Some(Int::Half(_))) && self.is_half(value);
+        let later = self.open_sum(written, counter, &ty);
+        if later.is_some() {
+            ty = (self.widened.get(span).cloned()).map_or(ty, Ty::Is);
+            self.unheld_payload(value, &ty);
+        }
         let (ty, vec) = match open_element {
             true => self.vec_start(*span, value, ty),
             false => (ty, None),
@@ -106,78 +105,19 @@ impl Typer<'_> {
             bound.open = open;
             bound.from = (!written).then_some(from);
             bound.vec = vec;
+            (bound.later, bound.counter, bound.changes) = (later, counter, *mutable);
         }
         Ty::No
     }
 
-    pub(super) fn cast_expr(&mut self, node: &mut Node) -> Ty {
-        let Node::As { expr, ty, .. } = node else {
-            return Ty::No;
-        };
-        let from = through_ref(self.whole(expr));
-        let to = self.decls.resolve(ty);
-        if is_float(&to) {
-            self.ask_sign(expr, None);
-        }
-        // The evaluator reads no alias.
-        if self.engine == Engine::Evaluator && *ty != to {
-            *ty = to.clone();
-            self.changed = true;
-        }
-        if from.int() == Some(Int::U64) && is_float(&to) {
-            self.show_unsigned(expr);
-        }
-        let all = self.numbers(&from);
-        let written = self.engine != Engine::Updates && !gives_number(expr);
-        if written && !all.is_empty() && int_of(&to).is_some() {
-            self.read_number(expr, all);
-        }
-        Ty::Is(to)
-    }
-
-    /// The cast of an enum value reads the number of its variant and not the tag: `e as i64` runs
-    /// as `(match e { E::A => 7, E::B => 8, }) as i64`.
-    pub(super) fn read_number(&mut self, expr: &mut Node, mut all: Numbers) {
-        let span = expr.span();
-        if self.engine == Engine::Evaluator {
-            // Its value has no tag. Two enums of one name with other numbers: the cast stops.
-            all.retain(|path, (_, number)| crate::eval::enum_cmp::one_number(path, *number));
-        }
-        let arm = |(path, (tag, number))| {
-            let args = Vec::new();
-            let pattern = match self.engine {
-                Engine::Lowering | Engine::Updates => Pattern::Literal(Literal::Int(tag)),
-                Engine::Evaluator => Pattern::EnumVariant { path, args },
-            };
-            (pattern, Literal::Int(number))
-        };
-        // No value has another tag: this arm makes the `match` complete.
-        let rest = NUMBER.to_string();
-        let rest = (Pattern::Ident(rest.clone()), Literal::Ident(rest));
-        let arms = all.into_iter().map(arm).chain([rest]);
-        let arms = arms.map(|(pattern, body)| MatchArm {
-            pattern,
-            guard: None,
-            body: Node::Lit(body, span),
-            span,
-        });
-        let value = std::mem::replace(expr, Node::Lit(Literal::Int(0), span));
-        *expr = Node::Match {
-            scrutinee: Box::new(value),
-            arms: arms.collect(),
-            span,
-        };
-        self.changed = true;
-    }
-
     pub(super) fn assign(&mut self, name: &str, value: &mut Node) -> Ty {
-        let place = self.bound(name).cloned();
+        let (place, made) = (self.bound(name).cloned(), self.made(value));
         let want = place.as_ref();
         let mut ty = self.at(value, want.and_then(|bound| variants::written(&bound.ty)));
         let Some(target) = place else {
             return Ty::No;
         };
-        self.give_later(&target, &ty);
+        self.give_later(&target, value, &ty, made);
         self.keep_marks(name, &target, value);
         self.payload_written(name, &target.ty, &mut ty, value);
         if let Ty::Is(place) = &target.ty {
@@ -211,7 +151,9 @@ impl Typer<'_> {
         let (Node::Neg { operand, .. } | Node::BitNot { operand, .. }) = &mut *node else {
             return Ty::No;
         };
+        let made = self.made(operand);
         let ty = self.expr(operand);
+        self.unheld_minus(operand, &ty, made);
         self.payload_negated(operand, &ty);
         // `~a` of a `u8` has 8 bits, and `-a` of an `i8` wraps at 8 bits.
         let wraps = match ty.int() {
@@ -239,6 +181,7 @@ impl Typer<'_> {
             return Ty::No;
         };
         let op = *op;
+        let made = [self.made(left), self.made(right)];
         let (mut l, mut r) = if matches!(op, BinOp::Eq | BinOp::Ne) {
             self.place_beside(left, right);
             let (l, r) = (self.whole(left), self.whole(right));
@@ -255,6 +198,7 @@ impl Typer<'_> {
         };
         (l, r) = (number(left, &l, &r), number(right, &r, &l));
         (l, r) = (through_ref(l), through_ref(r));
+        self.unheld_operand(op, [(&**left, &l), (&**right, &r)], made);
         self.wide_beside((&mut **left, &l), (&mut **right, &r));
         self.f32_beside((&mut **left, &mut l), (&mut **right, &mut r));
         self.ask_sides(op, (left, &l), (right, &r));

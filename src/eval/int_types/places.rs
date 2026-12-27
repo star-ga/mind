@@ -23,6 +23,7 @@ impl Typer<'_> {
     /// low bits with their sign, and an engine that still has the value for a `u64` cuts it
     /// without one: the cast tells it.
     pub(super) fn store(&mut self, value: &mut Node, ty: &Ty, place: &TypeAnn) {
+        self.unheld_placed(value, place);
         let signed = matches!(
             int_of(place),
             Some(
@@ -106,13 +107,15 @@ impl Typer<'_> {
                 value,
                 ..
             } => {
+                let made = self.made(receiver);
                 let list = self.expr(receiver);
                 // A part of a fixed array of floats is a float place, one of a list that
                 // grows is not: no build stores a float in it.
                 let fixed = matches!(list, Ty::Is(TypeAnn::Array { .. }));
-                let of = element(list);
+                let of = element(list.clone());
                 self.expr(index);
-                self.at(value, variants::written(&of));
+                let ty = self.at(value, variants::written(&of));
+                self.unheld_element(value, &ty, &list, made);
                 if let Ty::Is(place) = of {
                     if fixed {
                         self.float_place(value, &place);
@@ -146,6 +149,7 @@ impl Typer<'_> {
             return Ty::No;
         };
         let want = self.tuple_wanted(*span, names.len());
+        let (counted, mark) = (self.counted(value), self.order.len());
         let parts = match self.at(value, want.as_ref()) {
             Ty::Is(TypeAnn::Tuple { elements }) => elements,
             _ => Vec::new(),
@@ -155,6 +159,7 @@ impl Typer<'_> {
             self.bind(name, ty, false);
             self.mark(name, |bound| bound.from = Some((*span, i)));
         }
+        self.count_names(counted, mark);
         if self.engine == Engine::Lowering {
             // A type parameter has no value to write here.
             let known = |ty: &TypeAnn| match ty {
@@ -182,10 +187,10 @@ impl Typer<'_> {
         };
         let from: Binding = (*span, 0);
         let want = self.variants.of(from).map(variants::list_of);
+        let counted = self.counted(collection);
         let of = self.at(collection, want.as_ref());
         self.name_collection(collection, &of);
-        let ty = round(of);
-        self.loop_body(var, ty, body, Some(from))
+        self.loop_body(var, round(of), body, Some(from), counted)
     }
 
     /// The type of a literal with parts, at a place of type `want`.
@@ -203,8 +208,10 @@ impl Typer<'_> {
                 Ty::Is(TypeAnn::Tuple { elements })
             }
             Node::ArrayLit { elements, span } => {
+                let made: Vec<_> = elements.iter().map(|e| self.made(e)).collect();
                 let types = elements.iter_mut().map(|e| self.at(e, part.as_ref()));
                 let types: Vec<Ty> = types.collect();
+                self.unheld_beside(&elements.iter().collect::<Vec<_>>(), &types, &made);
                 for pair in types.windows(2) {
                     self.join_sums(&pair[0], &pair[1], *span);
                 }
@@ -233,6 +240,7 @@ impl Typer<'_> {
     /// `value` goes into a place of the type `place`: each open shift gets the type, and each
     /// integer in a literal of it that is not narrower than the written type of its part the cast.
     pub(super) fn fill(&mut self, value: &mut Node, place: &TypeAnn) {
+        self.unheld_placed(value, place);
         self.heap_place(value, place);
         self.float_place(value, place);
         self.settle(value, place);

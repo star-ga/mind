@@ -29,6 +29,7 @@ mod exported;
 mod table_entries;
 #[cfg(feature = "cross-module-imports")]
 mod variant_problem;
+mod variant_shapes;
 #[cfg(feature = "cross-module-imports")]
 use alias_closure::resolve_qualified_alias_target;
 #[cfg(feature = "cross-module-imports")]
@@ -519,24 +520,6 @@ impl ParseScope {
             let _ = (enum_name, variant);
             None
         }
-    }
-
-    /// Add the variants that the project declares, for the parser's `unit_variants` pass: the
-    /// number of values and the field names. A variant of this file stays as it is.
-    pub(crate) fn add_variants(
-        &self,
-        shapes: &mut std::collections::BTreeMap<String, (usize, Vec<String>)>,
-    ) {
-        #[cfg(feature = "cross-module-imports")]
-        for key in self.registry.variant_tags.keys() {
-            let values = self.registry.payload_types.get(key).map_or(0, Vec::len);
-            let names = self.registry.struct_field_names.get(key);
-            shapes
-                .entry(key.clone())
-                .or_insert_with(|| (values, names.cloned().unwrap_or_default()));
-        }
-        #[cfg(not(feature = "cross-module-imports"))]
-        let _ = shapes;
     }
 
     pub(crate) fn resolve_variant(&self, name: &str, imports: &[String]) -> Option<String> {

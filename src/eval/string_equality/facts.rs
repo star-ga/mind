@@ -336,7 +336,7 @@ pub(super) struct Decls {
     pub(super) qualifiers: BTreeMap<(usize, usize), String>,
     /// The span of each `true` and `false` (1 and 0 in the tree), and `kinds::fixed_numbers`.
     pub(super) bools: BTreeSet<(usize, usize)>,
-    pub(super) fixed: BTreeMap<usize, i64>,
+    pub(super) fixed: super::kinds::fixed_numbers::Fixed,
     /// The records of the closures (see [`closures::environments`]).
     closures: BTreeSet<String>,
     /// Values at a place of another type (see [`super::borders`]), by their span.

@@ -2,9 +2,9 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The counter of `for i in a..b` is an `i64`, as each number that the program gives no type: the
-//! types of the bounds do not cut what is computed with it. A range that starts at a `u64` value
-//! has a `u64` counter, which can go above the largest `i64`.
+//! The counter of `for i in a..b` has the type of its bounds, and what is computed with it wraps at that
+//! type, in a build and in `mindc test`. A cast gives a wider calculation. A `u64` counter can go
+//! above the largest `i64`.
 //!
 //! Gate: `cargo test --features "std-surface mlir-build cross-module-imports" --test range_counter_run`
 
@@ -30,12 +30,12 @@ fn sum(ty: &str, n: i64, value: &str, total: i64) -> String {
 }
 
 #[test]
-fn the_type_of_the_end_cuts_no_product() {
+fn a_product_wraps_at_the_type_of_the_bounds() {
     for (ty, n, value, total) in [
-        ("i32", 100_000, "i * i", 333_328_333_350_000),
-        ("u32", 100_000, "i * i", 333_328_333_350_000),
-        ("i16", 300, "i * 200", 8_970_000),
-        ("u8", 200, "(i + 100)", 39_900),
+        ("i32", 100_000, "i * i", 18_103_503_627_376),
+        ("u32", 100_000, "i * i", 153_876_009_788_528),
+        ("i16", 300, "i * 200", 57_104),
+        ("u8", 200, "(i + 100)", 28_636),
         ("u64", 5, "i * i", 30),
     ] {
         assert_both(&format!("cut_{ty}"), &sum(ty, n, value, total), &[], 1);
@@ -43,23 +43,56 @@ fn the_type_of_the_end_cuts_no_product() {
 }
 
 #[test]
-fn one_less_than_the_counter_can_be_below_zero() {
+fn a_cast_gives_the_wider_product() {
+    for (ty, n, value, total) in [
+        (
+            "i32",
+            100_000,
+            "(i as i64) * (i as i64)",
+            333_328_333_350_000,
+        ),
+        (
+            "u32",
+            100_000,
+            "(i as i64) * (i as i64)",
+            333_328_333_350_000,
+        ),
+        ("i16", 300, "(i as i64) * 200", 8_970_000),
+        ("u8", 200, "(i as i64) + 100", 39_900),
+    ] {
+        assert_both(&format!("wide_{ty}"), &sum(ty, n, value, total), &[], 1);
+    }
+}
+
+/// A difference below 0 stays below 0 for a signed counter and behind a cast. For an unsigned counter it
+/// is a large number, and the check says so.
+#[test]
+fn one_less_than_the_counter() {
+    let turns = |ty: &str, body: &str, total: i64| {
+        score(&format!(
+            "let n: {ty} = 3\n    let mut t = 0\n    let v = [10, 20, 30]\n    \
+             for i in 0..n {{ {body} }}\n    if t == {total} {{ return 1 }}\n    return 0"
+        ))
+    };
     for ty in ["u8", "u32", "u64", "usize", "i32"] {
-        let turns = |body: &str, total: i64| {
-            score(&format!(
-                "let n: {ty} = 3\n    let mut t = 0\n    let v = [10, 20, 30]\n    \
-                 for i in 0..n {{ {body} }}\n    if t == {total} {{ return 1 }}\n    return 0"
-            ))
-        };
+        let i = if ty == "i32" { "i" } else { "(i as i64)" };
         for (stem, body, total) in [
-            ("high", "let d = i - 1; if d > 5 { t = t + 1 }", 0),
-            ("low", "let d = i - 1; if d < 0 { t = t + 1 }", 1),
-            ("index", "let j = i - 1; if j >= 0 { t = t + v[j] }", 30),
-            ("half", "if (i - 2) / 2 > 5 { t = t + 1 }", 0),
-            ("none", "t = t + (0 - i)", -3),
+            ("high", "let d = @ - 1; if d > 5 { t = t + 1 }", 0),
+            ("low", "let d = @ - 1; if d < 0 { t = t + 1 }", 1),
+            ("index", "let j = @ - 1; if j >= 0 { t = t + v[j] }", 30),
+            ("half", "if (@ - 2) / 2 > 5 { t = t + 1 }", 0),
+            ("none", "t = t + (0 - @)", -3),
         ] {
-            assert_both(&format!("less_{ty}_{stem}"), &turns(body, total), &[], 1);
+            let main = turns(ty, &body.replace('@', i), total);
+            assert_both(&format!("less_{ty}_{stem}"), &main, &[], 1);
         }
+    }
+    for ty in ["u8", "u32", "u64", "usize"] {
+        let main = turns(ty, "let d = i - 1; if d > 5 { t = t + 1 }", 1);
+        assert_both(&format!("wraps_{ty}"), &main, &[], 1);
+        let (rc, log) = check(&format!("wraps_check_{ty}"), &main, &[]);
+        let told = log.contains("value_change") && log.contains("`(i as i64) - 1`");
+        assert!(rc == 0 && told, "{ty}: {log}");
     }
 }
 
@@ -106,9 +139,9 @@ fn a_range_above_the_largest_i64_runs_its_turns() {
     assert_both("above_end", &main, &[], 10);
 }
 
-/// The value is an `i64`, so a place of that type loses no sign; a `u64` beside it is one still.
+/// A `u64` counter is a `u64`: a place of the type `i64` takes it with the warning for each such value.
 #[test]
-fn a_counter_with_an_unsigned_bound_goes_into_an_i64_without_a_word() {
+fn a_counter_with_an_unsigned_bound_goes_into_an_i64_with_a_warning() {
     for (stem, body, words) in [
         ("sum", "for i in 0..n { t = t + i }", 0),
         ("product", "for i in 0..n { t += i * i }", 0),

@@ -39,6 +39,7 @@ pub(crate) use super::return_checks::unit_values::units;
 mod local_enum_refusal;
 mod loop_exit;
 mod number_warnings;
+mod unheld_numbers;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -584,6 +585,7 @@ pub(crate) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
     found.extend(guard_assigns(module));
     found.extend(local_enums(module, src));
     found.extend(number_warnings::all(module, src));
+    found.extend(unheld_numbers::refusals(module, src));
     found.extend(statement_words::refusals(module, src));
     found.extend(loop_exit::refusals(module));
     #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]

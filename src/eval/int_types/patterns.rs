@@ -92,6 +92,7 @@ impl Typer<'_> {
                 let (from, to) = (self.expr(start), self.expr(end));
                 // A bound behind a borrow is that integer.
                 let (from, to) = (through_ref(from), through_ref(to));
+                self.unheld_bound((&*start, &from), (&*end, &to));
                 if let Some(ty) = self.mixed_range(start, &from, end, &to) {
                     return ty;
                 }
@@ -121,10 +122,11 @@ impl Typer<'_> {
         ty: Ty,
         body: &mut [Node],
         from: Option<Binding>,
+        counted: bool,
     ) -> Ty {
         let mark = self.order.len();
         self.bind(var, ty, false);
-        self.mark(var, |bound| bound.from = from);
+        self.mark(var, |bound| (bound.from, bound.counter) = (from, counted));
         self.stmts(body, Read::Nobody, None);
         self.close(mark);
         Ty::No
@@ -208,6 +210,7 @@ impl Typer<'_> {
                 arg.clone_from(self.variants.of((*span, i)).unwrap_or(&variants::hole()));
             }
         }
+        let counted = self.counted(scrutinee);
         let of = self.at(scrutinee, matched.as_ref());
         self.none_arms(&self.or_option(scrutinee, of.clone()), arms);
         self.own_patterns(arms, &of);
@@ -222,6 +225,7 @@ impl Typer<'_> {
             let mark = self.order.len();
             self.mixed.enter_arm(arm);
             self.pattern(&arm.pattern, of.clone());
+            self.count_names(counted, mark);
             self.ones |= one_tuple::has_one(&arm.pattern);
             // A later use of the payload types the value that is matched.
             if let Pattern::EnumVariant { path, args } = &arm.pattern {

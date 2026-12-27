@@ -12,6 +12,22 @@ use crate::ast::Node;
 use super::super::facts::{Decls, Env, Fact, tuple_parts};
 use super::super::slots::Contradicted;
 
+/// Does every way through `node` leave the list that holds it?
+fn diverges(node: &Node) -> bool {
+    let list = |stmts: &[Node]| stmts.iter().any(diverges);
+    match node {
+        Node::Return { .. } | Node::Break { .. } | Node::Continue { .. } => true,
+        Node::Block { stmts, .. } => list(stmts),
+        Node::If {
+            then_branch,
+            else_branch: Some(other),
+            ..
+        } => list(then_branch) && list(other),
+        Node::Match { arms, .. } => !arms.is_empty() && arms.iter().all(|arm| diverges(&arm.body)),
+        _ => false,
+    }
+}
+
 impl Decls {
     /// The scope after the bindings of `init`; `None` when a statement of it leaves the list.
     pub(in super::super) fn scope_after(
@@ -43,7 +59,7 @@ impl Decls {
                     env = bound;
                 }
                 // A diverging statement: the list produces no value.
-                Node::Return { .. } | Node::Break { .. } | Node::Continue { .. } => return None,
+                stmt if diverges(stmt) => return None,
                 _ => {}
             }
         }

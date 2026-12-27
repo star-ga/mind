@@ -80,7 +80,11 @@ The branches of an `if`, the arms of a `match` and the assignments of a variable
 `E2001` refuses a float beside an integer, a text beside a number, and an `i64` beside a `u64` where
 no type is written: `let x = if c { 1.5 } else { 2 };`. Write `2.0` or a cast. A whole number that
 is assigned to a float variable becomes that float, a `bool` is 0 or 1 where a number is
-expected, and 0 beside a text is the null.
+expected, and 0 beside a text is the null. Two integer types are `E2001` where no type is written and
+neither holds each value of the other one, as `i32` and `u32` or `i8` and `u8`, and a number is where
+the type beside it does not hold it, as `-4` beside a `u64`. A payload counts as each other value.
+The functions of `std` that answer yes or no, as `string_contains`, give 1 or 0 and stand beside
+`true` and `false`, also in a pattern.
 
 `E2401` refuses a `break` or a `continue` that stands in the body of no loop. The condition of a
 `while` and the range of a `for` are no part of the body: an exit there belongs to the loop around.
@@ -94,10 +98,20 @@ enum takes the variant at that place, and the arms together have to take each va
 A pattern has the type of the matched value (`E2001`): no `true` for an integer, no number for a
 `bool`, no variant of an enum for a text, an `Option` or a number. A plain enum is a number, as
 below, and a whole number fits a float (`2` fits 2.0). An integer that `vec_get` gives may be the
-address of a value, so it takes the pattern of an enum.
+address of a value, so it takes the pattern of an enum. A counter, a field, an element and the result
+of a function with an integer type are numbers and take none. `Ok` and `Err` are no patterns of an
+`Option`, and `Some` and `None` none of a `Result`.
 
 The counter of `for i in a..b` has the type of the bounds: with `b` of the type `i32`, `i * i` has 32
-bits. For a wider calculation write `(i as i64) * (i as i64)`.
+bits. For a wider calculation write `(i as i64) * (i as i64)`. No program writes that type, so what
+it does not hold is refused beside the counter and beside a value made of it (`let m = i;`,
+`[i, 5]`): `E2408` for a number, as `i * 1000` or `m = 1000` with a `u8`, `E2001` for a value of
+another type that would be cut, and `E2005` for `-i` of an unsigned type. Write `(i as i64) * 1000`,
+or the type at the `let`.
+
+`let mut o = None;`, `Err(0)` and `Ok(0)` do not say each payload: a later `Some`, `Ok` or `Err` gives
+it. Of two integer types the payload has the one that holds both. A number that it does not hold is
+`E2408`, and an `i64` beside a `u64` is `E2001`: write the cast in the payload, as `Some(x as i64)`.
 
 The length of a fixed buffer is part of its type. A `bytes[N]` where a `bytes[M]` with
 another length is wanted is `E2001`: an argument, a `let` with a written type, an

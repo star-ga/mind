@@ -14,6 +14,7 @@
 
 use std::collections::HashMap;
 
+use super::mixed::counted::Made;
 use super::ty::{Ty, generic, merge, payload};
 use super::{Bound, Engine, Typer, elaborate, lowering_table};
 use crate::ast::{Literal, MatchArm, Module, Node, Pattern, Span, TypeAnn};
@@ -83,24 +84,72 @@ pub(super) fn bound(name: &str, of: Ty) -> Ty {
 }
 
 impl Typer<'_> {
-    /// The value of type `ty` goes into `target`. A `let` of a bare `None` says no payload, so the
-    /// first pass finds it in the later values, and the next one binds the name with it.
-    pub(super) fn give_later(&mut self, target: &Bound, ty: &Ty) {
+    /// The type `ty` of a `let` without a written one, when it is a sum and a payload of it is not
+    /// known, or only a literal: `Err(0)` says nothing about the `Ok`, and an open `0`.
+    /// A payload made of a counter has no written type either: `counter`.
+    pub(super) fn open_sum(&self, written: bool, counter: bool, ty: &Ty) -> Option<Ty> {
+        let open = |at| matches!(payload(ty, at), Ty::No | Ty::Lit);
+        let parts = match ty {
+            Ty::Is(TypeAnn::Generic { args, .. }) if ty.is_sum() => args.len(),
+            _ => 0,
+        };
+        (!written && (counter || (0..parts).any(open)) && ty.is_sum()).then(|| ty.clone())
+    }
+
+    /// `value` of type `ty` goes into `target`. A `let` of a bare `None` or `Err(0)` does not say
+    /// each payload, so the first pass finds it in the later values, and the next one binds the name
+    /// with it.
+    pub(super) fn give_later(&mut self, target: &Bound, value: &Node, ty: &Ty, made: Made) {
         self.give(target.from, &target.ty, ty);
-        let (Some(_), Some((at, 0))) = (&target.option, target.from) else {
+        self.unheld_assign(target, value, ty, made);
+        let Some((at, 0)) = target.from else { return };
+        let Some(first) = target.later.as_ref().or(target.option.as_ref()) else {
             return;
         };
-        let known = |ty: &Ty| is_option(ty) && !matches!(payload(ty, 0), Ty::No | Ty::Lit);
-        let joined = match self.widened.get(&at) {
-            Some(before) if known(ty) => merge(Ty::Is(before.clone()), ty.clone()),
-            None if known(ty) => ty.clone(),
-            _ => return,
-        };
-        let joined = joined.ann();
-        if self.widened.get(&at) != Some(&joined) {
-            self.widened.insert(at, joined);
+        self.unheld_payload(value, &target.ty);
+        let before = self.widened.get(&at).map_or(first.clone(), Ty::of);
+        let joined = self.join_payloads(&before, ty, value);
+        if joined != before {
+            self.widened.insert(at, joined.ann());
             self.again = true;
         }
+    }
+
+    /// The sum `of` when a value of type `ty` goes into its name too. A payload of an integer type
+    /// has the one that holds both, and a `u64` beside a signed one has none.
+    fn join_payloads(&mut self, of: &Ty, ty: &Ty, value: &Node) -> Ty {
+        let (
+            Ty::Is(TypeAnn::Generic { name, args }),
+            Ty::Is(TypeAnn::Generic {
+                name: other,
+                args: news,
+            }),
+        ) = (of, ty)
+        else {
+            return of.clone();
+        };
+        if name != other || !of.is_sum() || args.len() != news.len() {
+            return of.clone();
+        }
+        let parts = args.iter().zip(news).map(|(before, new)| {
+            let (before, new) = (Ty::of(before), Ty::of(new));
+            match (before.int(), new.int()) {
+                (Some(a), Some(b)) => match a.join(b) {
+                    Some(int) if int == a => before,
+                    Some(int) if int == b => new,
+                    Some(_) => Ty::Is(TypeAnn::ScalarI64),
+                    None => {
+                        self.two_payloads(value, a, b);
+                        before
+                    }
+                },
+                _ if matches!(new, Ty::No | Ty::Lit | Ty::Never) => before,
+                _ if matches!(before, Ty::No | Ty::Lit | Ty::Never) => new,
+                _ => merge(before, new),
+            }
+            .ann()
+        });
+        generic(name, parts.collect())
     }
 
     /// The type of `value`: `of`, or an `Option` that the pass has no type for. A bare `None` does

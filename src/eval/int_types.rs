@@ -19,7 +19,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use crate::ast::{FnDefData, Module, Node, Pattern, Span, TypeAnn};
+use crate::ast::{Module, Node, Pattern, Span, TypeAnn};
 use crate::eval::operand_order::is_operand;
 use crate::eval::sum_methods::Family;
 
@@ -27,6 +27,7 @@ mod bare_patterns;
 mod branch_lists;
 mod built_in_sums;
 mod calls;
+mod casts;
 pub(in crate::eval) mod const_sign;
 mod cut_numbers;
 pub(crate) mod decls;
@@ -35,6 +36,7 @@ mod evaluator;
 mod float_neg;
 pub(crate) mod float_payload;
 mod floats;
+mod function;
 pub(crate) mod generics;
 mod imported_sums;
 mod items;
@@ -70,6 +72,7 @@ pub(super) use decls::{Declared, Decls, Schemas};
 pub(crate) use decls::{numbers_of, variant_type};
 pub(super) use evaluator::install_fns;
 pub(super) use lowering::{elaborate_instance, table as lowering_table};
+pub(crate) use mixed::unheld::{Form, Unheld, What, unheld_places};
 pub(crate) use mixed::{below_zero, first_sign::kept_signs, low_numbers::low_numbers};
 pub(crate) use names_at::{NamesAt, names_at};
 pub(crate) use other_struct::other_structs;
@@ -113,6 +116,12 @@ struct Bound {
     from: Option<variants::Binding>,
     /// The value is an `Option` and `ty` does not say so (`none_arm`).
     option: Option<Ty>,
+    /// The type of a sum whose payloads a later value may still type (`none_arm`).
+    later: Option<Ty>,
+    /// A counter of a range, or a value made of one: no program wrote its type (`mixed::counted`).
+    counter: bool,
+    /// It is a `let mut`.
+    changes: bool,
     /// The `let` of a new or unsigned `Vec` without a written element (`vec_element`).
     vec: Option<Span>,
 }
@@ -212,46 +221,6 @@ impl<'d> Typer<'d> {
         }
     }
 
-    fn function(&mut self, fd: &mut FnDefData) {
-        // An assignment may show that a literal binding is a `u64`: then type the body again.
-        self.unsigned.clear();
-        self.mixed.marks.start(&fd.body);
-        self.plain.clear();
-        self.widened.clear();
-        self.no_store = rebind::open_end(&fd.body);
-        self.asked.clear();
-        self.result = fd.ret_type.as_ref().map(|ty| self.decls.resolve(ty));
-        let result = self.start_function();
-        loop {
-            let mut body = fd.body.clone();
-            let known = self.variants.pass();
-            let mark = self.order.len();
-            for param in &fd.params {
-                let ty = Ty::Is(self.decls.resolve(&param.ty));
-                let half = matches!(ty.int(), Some(Int::Half(_)));
-                self.bind(&param.name, ty, true);
-                self.mark(&param.name, |bound| {
-                    (bound.half, bound.single) = (half, true)
-                });
-            }
-            let ty = self.stmts(&mut body, Read::Caller, result.as_ref());
-            if let Some(last) = body.last_mut() {
-                self.store_result(last, &ty);
-            }
-            self.close(mark);
-            let again = std::mem::take(&mut self.again) || !self.variants.settled(known);
-            self.found.retain(|of| !self.mixed.marks.signed(of));
-            if !again && self.found.is_subset(&self.unsigned) {
-                self.found.clear();
-                self.report_refused();
-                self.end_body(&mut body);
-                fd.body = body;
-                return;
-            }
-            self.unsigned.extend(self.found.drain());
-        }
-    }
-
     fn bind(&mut self, name: &str, ty: Ty, seen: bool) {
         // A literal keeps its open type under the name of an operand only.
         let ty = if is_operand(name) { ty } else { ty.or_i64() };
@@ -265,6 +234,9 @@ impl<'d> Typer<'d> {
             open: None,
             from: None,
             option: None,
+            later: None,
+            counter: false,
+            changes: false,
             vec: None,
             payload: false,
             converted: None,
@@ -382,17 +354,7 @@ impl<'d> Typer<'d> {
                 self.stmts(body, Read::Nobody, None);
                 Ty::No
             }
-            Node::For {
-                var,
-                start,
-                end,
-                body,
-                ..
-            } => {
-                let ty = self.bounds(start, end);
-                self.count_wide(start);
-                self.loop_body(var, ty, body, None)
-            }
+            Node::For { .. } => self.for_range(node),
             Node::ForEach { .. } => self.for_each(node),
             Node::Closure(data, _) => self.closure(data),
             Node::LetTuple { .. } => self.let_tuple(node),

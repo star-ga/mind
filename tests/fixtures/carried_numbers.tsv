@@ -1,0 +1,91 @@
+# What a loop, a branch, a jump and a match hand on: one row is one program, read by
+# tests/carried_values_run.rs. The right answers come from the text of the language.
+# want: the numbers that the program prints, or the code with which every engine refuses it.
+# A line `--- name.mind` in a program begins another file of the same project.
+rule	name	want	program
+number_beside_a_counter	ctr1_u8_times1000	E2408	fn main() -> i64 { let n: u8 = 4; for i in 0..n { print(i * 1000); } return 0; }
+number_beside_a_counter	ctr2_u8_plus300	E2408	fn main() -> i64 { let n: u8 = 2; for i in 0..n { print(i + 300); } return 0; }
+number_beside_a_counter	ctr3_field_u8	E2408	struct H { rows: u8 }\nfn main() -> i64 { let h = H { rows: 3 }; let mut off = 0; for r in 0..h.rows { off = r * 512; } print(off); return 0; }
+number_beside_a_counter	ctr4_left	E2408	fn main() -> i64 { let n: u8 = 4; for i in 0..n { print(1000 * i); } return 0; }
+number_beside_a_counter	ctr5_cmp	E2408	fn main() -> i64 { let n: u8 = 4; for i in 0..n { if i < 300 { print(i); } } return 0; }
+number_beside_a_counter	ctr6_neg	E2408	fn main() -> i64 { let n: u8 = 4; for i in 0..n { print(i * -1); } return 0; }
+number_beside_a_counter	ctr8_i8	E2408	fn main() -> i64 { let n: i8 = 4; for i in 0..n { print(i * 200); } return 0; }
+number_beside_a_counter	ctr9_let	E2408	fn main() -> i64 { let n: u8 = 4; for i in 0..n { let j = i; print(j * 1000); } return 0; }
+number_beside_a_counter	ctr10_nested	E2408	fn main() -> i64 { let n: u8 = 4; for i in 0..n { print((i + 1) * 1000); } return 0; }
+number_beside_a_counter	ctr13_assign	E2408	fn main() -> i64 { let n: u8 = 4; let mut s: i64 = 0; for i in 0..n { s = s + i * 1000; } print(s); return 0; }
+number_beside_a_counter	asg1_u8	E2408	fn main() -> i64 { let n: u8 = 4; for i in 0..n { let mut m = i; m = 1000; print(m); } return 0; }
+number_beside_a_counter	neg2_u32_add	E2408	fn main() -> i64 { let n: u32 = 2; for i in 0..n { print(i + -1); } return 0; }
+number_beside_a_counter	neg3_u64_add	E2408	fn main() -> i64 { let n: u64 = 2; for i in 0..n { print(i + -1); } return 0; }
+number_beside_a_counter	neg5_u8_div	E2408	fn main() -> i64 { let n: u8 = 6; for i in 4..n { print(i / -2); } return 0; }
+number_beside_a_counter	bnd1	E2408	fn f(n: u8) -> i64 { let mut c = 0; for i in n..300 { c = c + 1; if c > 1000 { break; } } return c; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_beside_a_counter	bnd2	E2408	fn f(n: u32) -> i64 { let mut c = 0; for i in -1..n { c = c + 1; } return c; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_beside_a_counter	arr1	E2408	fn main() -> i64 { let n: u8 = 2; for i in 1..n { let a = [i, 1000]; print(a[1]); } return 0; }
+number_beside_a_counter	gen1	E2408	fn mx<T>(a: T, b: T) -> T { if a > b { return a; } return b; }\nfn main() -> i64 { let n: u8 = 2; for i in 1..n { print(mx(i, 1000)); } return 0; }
+number_beside_a_counter	u8_gen_v	E2001	fn mx<T>(a: T, b: T) -> T { if a > b { return a; } return b; }\nfn f(n: u8, w: i64) -> i64 { for i in 1..n { print(mx(i, w)); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	i32_some_v	5000000000	fn f(n: i32, w: i64) -> i64 { for i in 1..n { let mut o = Some(i); o = Some(w); print(match o { Some(v) => v as i64, None => 0, }); } return 0; }\nfn main() -> i64 { return f(2, 5000000000); }
+number_beside_a_counter	i32_asgn_v	E2001	fn f(n: i32, w: i64) -> i64 { for i in 1..n { let mut m = i; m = w; print(m); } return 0; }\nfn main() -> i64 { return f(2, 5000000000); }
+number_beside_a_counter	u8_asgn_v	E2001	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut m = i; m = w; print(m); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	u8_whil_l	E2408	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut k = i; while k < 1000 { k = k + 100; } print(k); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	u8_whil_v	E2001	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut k = i; while k < w { k = k + 100; } print(k); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	u8_list_l	E2408	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut a = [i]; a.push(1000); print(a[1]); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	u8_arrset_l	E2408	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut a = [i, i]; a[1] = 1000; print(a[1]); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	u8_tup_v	E2001	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut t = (i, 1); t = (w, 2); print(t.0); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	u8_tup_l	E2408	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut t = (i, 1); t = (1000, 2); print(t.0); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	u32_neg_l	E2005	fn f(n: u32, w: i64) -> i64 { for i in 1..n { print(-i); } return 0; }\nfn main() -> i64 { return f(2, -7); }
+number_beside_a_counter	u64_add_v	E2001	fn f(n: u64, w: i64) -> i64 { for i in 1..n { print(i + w); } return 0; }\nfn main() -> i64 { return f(2, -7); }
+number_beside_a_counter	u64_acc_v	E2001	fn f(n: u64, w: i64) -> i64 { for i in 1..n { let mut s = 0; s = s + i; s = s + w; print(s); } return 0; }\nfn main() -> i64 { return f(2, -7); }
+number_beside_a_counter	u64_best_v	E2001	fn f(n: u64, w: i64) -> i64 { for i in 1..n { let mut m = 0; m = i; m = w; print(m); } return 0; }\nfn main() -> i64 { return f(2, -7); }
+number_beside_a_counter	x1	E2408	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let o = Some(i); print(match o { Some(v) => v * 1000, None => 0, }); } return 0; }
+number_beside_a_counter	x2	E2408	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let a = [i, i]; for x in a { print(x * 1000); } } return 0; }
+number_beside_a_counter	x3	E2408	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let (a, b) = (i, 5); print(a * 1000); } return 0; }
+number_beside_a_counter	x4	E2408	fn id<T>(a: T) -> T { return a; }\nfn main() -> i64 { let n: u8 = 4; for i in 1..n { print(id(i) * 1000); } return 0; }
+number_beside_a_counter	x5	E2408	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let t = (i, 5); print(t.0 * 1000); } return 0; }
+number_beside_a_counter	x6	E2408	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let a = if i > 1 { i } else { 5 }; print(a * 1000); } return 0; }
+number_beside_a_counter	x7	E2408	fn main() -> i64 { let n: u8 = 4; for i in 1..n { print(match i { k => k * 1000, }); } return 0; }
+number_beside_a_counter	x15	E2408	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let c = i * 2; print(c + 1000); } return 0; }
+number_beside_a_counter	ctr7_i32_wide	0 5000000000 10000000000 15000000000	fn main() -> i64 { let n: i32 = 4; for i in 0..n { print(i * 5000000000); } return 0; }
+number_beside_a_counter	ctr11_const	0 1000 2000 3000	const K: i64 = 1000;\nfn main() -> i64 { let n: u8 = 4; for i in 0..n { print(i * K); } return 0; }
+number_beside_a_counter	ctrv1_cast	0 1000 2000 3000	fn main() -> i64 { let n: u8 = 4; for i in 0..n { print((i as i64) * 1000); } return 0; }
+number_beside_a_counter	ctrv2_small	0 10 20 30	fn main() -> i64 { let n: u8 = 4; for i in 0..n { print(i * 10); } return 0; }
+number_beside_a_counter	ctrv3_i64	0 1000 2000 3000	fn main() -> i64 { let n = 4; for i in 0..n { print(i * 1000); } return 0; }
+number_beside_a_counter	ctrv4_i32	0 1000 2000 3000	fn main() -> i64 { let n: i32 = 4; for i in 0..n { print(i * 1000); } return 0; }
+number_beside_a_counter	ctrv5_shadow	5000	fn main() -> i64 { let n: u8 = 1; for i in 0..n { let i = 5; print(i * 1000); } return 0; }
+number_beside_a_counter	ctrv7_widen	0 1000	fn main() -> i64 { let n: u8 = 2; for i in 0..n { let j: i64 = i; print(j * 1000); } return 0; }
+number_beside_a_counter	bnd3	3	fn main() -> i64 { let n: u8 = 1; let mut c = 0; for i in 0..n { for j in i..3 { c = c + 1; } } print(c); return 0; }
+number_beside_a_counter	bnd4_u64_neg	6	fn f(n: u64) -> i64 { let mut c = 0; for i in -2..n { c = c + 1; } return c; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_beside_a_counter	bnd5_255	251	fn f(n: u8) -> i64 { let mut c = 0; for i in n..255 { c = c + 1; if c > 1000 { break; } } return c; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_beside_a_counter	mtc1	5	fn main() -> i64 { let n: u8 = 2; for i in 1..n { print(match i { 300 => 4, _ => 5, }); } return 0; }
+number_beside_a_counter	x9	6 6000	fn main() -> i64 { let n: u8 = 4; let mut s = 0; for i in 1..n { s = s + i; } print(s); print(s * 1000); return 0; }
+number_beside_a_counter	x10	6 1006	fn main() -> i64 { let n: u64 = 4; let mut s = 0; for i in 1..n { s = s + i; } print(s); print(s + 1000); return 0; }
+number_beside_a_counter	x11	1000 2000 3000	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let k = i as i64; print(k * 1000); } return 0; }
+number_beside_a_counter	x12	30	fn main() -> i64 { let v: array<i64> = [10, 20]; let mut s = 0; for i in 0..v.len() { s = s + v[i]; } print(s); return 0; }
+number_beside_a_counter	x13	3	fn main() -> i64 { let n: u8 = 4; let mut best = 0; for i in 1..n { if i > best { best = i; } } print(best); return 0; }
+number_beside_a_counter	x14	1 2 3	fn main() -> i64 { let n: u32 = 4; for i in 1..n { let mut k = i; k = k + 0; print(k); } return 0; }
+later_payload_of_a_result	res1_ok	1	fn f(u: u64, c: i64) -> i64 { let mut o = Err(0); if c > 0 { o = Ok(u); } return match o { Ok(v) => if v > 5 { 1 } else { 0 }, Err(e) => 9, }; }\nfn main() -> i64 { print(f(18446744073709551615, 1)); return 0; }
+later_payload_of_a_result	res2_half	9223372036854775807	fn f(u: u64, c: i64) -> i64 { let mut o = Err(0); if c > 0 { o = Ok(u); } return match o { Ok(v) => (v / 2) as i64, Err(e) => 9, }; }\nfn main() -> i64 { print(f(18446744073709551615, 1)); return 0; }
+later_payload_of_a_result	res3_err	9223372036854775807	fn f(u: u64, c: i64) -> i64 { let mut o = Ok(0); if c > 0 { o = Err(u); } return match o { Ok(v) => v, Err(e) => (e / 2) as i64, }; }\nfn main() -> i64 { print(f(18446744073709551615, 1)); return 0; }
+later_payload_of_a_result	res4_cut	E2408	fn f(u: u8, c: i64) -> i64 { let mut o = Err(0); if c > 0 { o = Ok(u); } else { o = Ok(300); } return match o { Ok(v) => v as i64, Err(e) => 9, }; }\nfn main() -> i64 { print(f(4, 0)); return 0; }
+later_payload_of_a_result	res5_errside	9	fn f(u: u64, c: i64) -> i64 { let mut o = Err(9); if c > 0 { o = Ok(u); } return match o { Ok(v) => 0, Err(e) => e, }; }\nfn main() -> i64 { print(f(18446744073709551615, 0)); return 0; }
+later_payload_of_a_result	res6_some_first	1	fn f(u: u64, c: i64) -> i64 { let mut o = Some(0); if c > 0 { o = Some(u); } return match o { Some(v) => if v > 5 { 1 } else { 0 }, None => 9, }; }\nfn main() -> i64 { print(f(18446744073709551615, 1)); return 0; }
+later_payload_of_a_result	res7_both	1 9223372036854775807	fn f(u: u64, c: i64) -> i64 { let mut o = Err(0); if c > 0 { o = Ok(u); } if c > 1 { o = Err(u); } return match o { Ok(v) => if v > 5 { 1 } else { 0 }, Err(e) => (e / 2) as i64, }; }\nfn main() -> i64 { print(f(18446744073709551615, 1)); print(f(18446744073709551615, 2)); return 0; }
+later_payload_of_a_result	res8_err_neg_ok	-4	fn f(u: u64, c: i64) -> i64 { let mut o = Err(-4); if c > 0 { o = Ok(u); } return match o { Ok(v) => 0, Err(e) => e, }; }\nfn main() -> i64 { print(f(18446744073709551615, 0)); return 0; }
+later_payload_of_a_result	rr2_err_text	ab	import std.string;\nfn main() -> i64 { let mut o = Ok(1); o = Err("ab"); match o { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+later_payload_of_a_result	rr3_neg_first	E2408	fn f(c: i64, u: u64) -> i64 { let mut o = Some(-4); if c > 0 { o = Some(u); } return match o { Some(v) => if v > 5 { 1 } else { 0 }, None => 9, }; }\nfn main() -> i64 { print(f(0, 9)); return 0; }
+later_payload_of_a_result	rr5_unwrap	9223372036854775807	fn f(u: u64) -> i64 { let mut o = Err(0); o = Ok(u); let k = o.unwrap(); print(k / 2); return 0; }\nfn main() -> i64 { let z = f(18446744073709551615); return 0; }
+later_payload_of_a_result	rr6_i32	-4	fn f(a: i32) -> i64 { let mut o = Err(0); o = Ok(a); return match o { Ok(v) => v as i64, Err(e) => 9, }; }\nfn main() -> i64 { print(f(-4)); return 0; }
+later_payload_of_a_result	rr10_field	2	struct S { o: Result<u64, i64> }\nfn f(u: u64) -> i64 { let mut s = S { o: Err(0) }; s.o = Ok(u); return match s.o { Ok(v) => if v > 5 { 2 } else { 0 }, Err(e) => 9, }; }\nfn main() -> i64 { print(f(18446744073709551615)); return 0; }
+answer_of_std	tru1_contains	1	import std.string;\nfn main() -> i64 { let a = "abc"; print(match a.contains("a") { true => 1, false => 0, }); return 0; }
+answer_of_std	tru2_starts	1	import std.string;\nfn f(c: i64) -> i64 { let a = "abc"; let ok = if c > 0 { a.starts_with("a") } else { false }; if ok { return 1; } return 0; }\nfn main() -> i64 { print(f(1)); return 0; }
+answer_of_std	tru3_string_eq	1	import std.string;\nfn main() -> i64 { let a = "abc"; print(match string_eq(a, "abc") { true => 1, false => 0, }); return 0; }
+answer_of_std	tru4_wild	1	import std.string;\nfn f(c: i64) -> i64 { let a = "abc"; let ok = match c { 1 => a.starts_with("a"), _ => false, }; if ok { return 1; } return 0; }\nfn main() -> i64 { print(f(1)); return 0; }
+answer_of_std	tru6_let	1	import std.string;\nfn main() -> i64 { let a = "abc"; let b = a.contains("a"); print(match b { true => 1, false => 0, }); return 0; }
+answer_of_std	tru10_is_some	1	fn main() -> i64 { let o: Option<i64> = Some(1); print(match o.is_some() { true => 1, false => 0, }); return 0; }
+answer_of_std	tru11_text_num_arm	1	import std.string;\nfn main() -> i64 { let a = "abc"; print(match a.contains("a") { 1 => 1, _ => 0, }); return 0; }
+answer_of_std	ans1	1	import std.string;\nfn main() -> i64 { let a = "abc"; let mut ok = false; ok = a.contains("a"); if ok { print(1); } else { print(0); } return 0; }
+answer_of_std	ans2	1	import std.string;\nfn main() -> i64 { let a = "abc"; let mut ok = a.contains("x"); ok = true; print(match ok { true => 1, false => 0, }); return 0; }
+answer_of_std	ans3	1	import std.map;\nfn main() -> i64 { let m = map_new(); let w = map_insert(m, 1, 5); print(match map_contains_key(w, 1) { true => 1, false => 0, }); return 0; }
+answer_of_std	ans6	1	import std.string;\nfn f(c: i64) -> i64 { let a = "abc"; let ok = if c > 0 { a.starts_with("a") && c > 0 } else { a.contains("z") }; if ok { return 1; } return 0; }\nfn main() -> i64 { print(f(1)); return 0; }
+answer_of_std	ans7	6	import std.string;\nfn f(c: i64) -> i64 { let a = "abc"; let n = if c > 0 { a.contains("a") } else { 5 }; return n + 5; }\nfn main() -> i64 { print(f(1)); return 0; }
+answer_of_std	tru9_num	E2001	import std.string;\nfn main() -> i64 { let a = "abc"; print(match string_len(a) { true => 1, false => 0, }); return 0; }
+answer_of_std	ans4	E2001	import std.string;\nfn f(c: i64) -> i64 { let a = "abc"; let x = if c > 0 { a.contains("a") } else { "ab" }; return string_len(x); }\nfn main() -> i64 { print(f(1)); return 0; }
+answer_of_std	ans5	E2001	struct B { n: i64 }\nfn b_contains(b: B, k: i64) -> i64 { return b.n + k; }\nfn main() -> i64 { let b = B { n: 4 }; print(match b.contains(3) { true => 1, false => 0, }); return 0; }

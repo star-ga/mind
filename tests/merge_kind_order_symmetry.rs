@@ -56,16 +56,6 @@ fn assert_order_symmetric(ty: &str, (other, arm): (&str, &str), op: &str, stem: 
     // that declares no result: the check does not know its type, and it lowers to an `i64`. The pass
     // that types the program writes `as u64` on such an `if`, so the ops agree by that pass; the
     // rows `branch_that_returns` of `carried_values_run` reach the merge itself.
-    //
-    // For u32 both arms are typed PARAMETERS, never a literal. That case originally paired `x: u32` against an untyped literal `1`. u32 lowers
-    // to MLIR "i32" and the literal to "i64", so the arms had DIFFERENT MLIR types, the
-    // same-type fast path never fired, and the join under test was never reached: the
-    // assertion held identically on a fixed and a broken compiler. Pairing i32 against
-    // u32 gives two arms that genuinely share "i32" and differ only in signedness, which
-    // is exactly the condition the absorption join exists for.
-    //
-    // Measured under the reverted arm-pick: i32-then -> shrsi, u32-then -> shrui. Under
-    // absorption: both shrui.
     let a_then = format!(
         "{ID}pub fn f(c: i64, a: {other}, b: {ty}) -> i64 {{\n    return ((if c == 1 {{ {arm} }} else {{ b }}) {op}) as i64;\n}}\n"
     );
@@ -96,7 +86,26 @@ fn u64_merge_is_order_independent_div() {
     assert_order_symmetric("u64", ("i64", "id(a)"), "/ 2", "u64_div");
 }
 
+/// An `i32` and a `u32` share the 32 bits and no type holds both, so neither order reaches the merge.
 #[test]
-fn u32_merge_is_order_independent_shift() {
-    assert_order_symmetric("u32", ("i32", "a"), ">> 3", "u32_shr");
+fn an_i32_beside_a_u32_is_refused_in_both_orders() {
+    for (stem, arms) in [("a", ["a", "b"]), ("b", ["b", "a"])] {
+        let [first, second] = arms;
+        let program = format!(
+            "pub fn f(c: i64, a: i32, b: u32) -> i64 {{\n    return ((if c == 1 {{ {first} }} else {{ {second} }}) >> 3) as i64;\n}}\n"
+        );
+        let dir = std::env::temp_dir().join(format!("mind_merge_sym_u32_{stem}"));
+        std::fs::create_dir_all(&dir).expect("folder");
+        let file = dir.join("case.mind");
+        std::fs::write(&file, program).expect("source");
+        let mut check = Command::new(env!("CARGO_BIN_EXE_mindc"));
+        let out = check.args(["check", "--no-fmt"]).arg(&file).output();
+        let out = out.expect("spawn mindc");
+        let log =
+            String::from_utf8_lossy(&[&out.stdout[..], &out.stderr[..]].concat()).into_owned();
+        assert!(
+            !out.status.success() && log.contains("E2001"),
+            "{stem}: {log}"
+        );
+    }
 }
