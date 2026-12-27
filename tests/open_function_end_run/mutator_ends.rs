@@ -1,5 +1,5 @@
-//! A function that ends with a push has an open end where it declares a result. Without one, the
-//! read of it is warned when only some way of it gives a value.
+//! A function that ends with a push: refused where it is read only when every way of it ends so;
+//! warned at the read when only some way does.
 
 use super::common::legs::check;
 use super::{T, mlir, refused, warned};
@@ -12,9 +12,9 @@ fn on_list(items: &str, body: &str) -> String {
     format!("{items}fn main() -> i64 {{ let v: array<i64> = []; {body} }}\n")
 }
 
-/// Catches: one way that ends in a push hidden by a way that gives a value.
+/// Catches: one way that ends in a push taken for every way.
 #[test]
-fn a_function_with_one_way_that_pushes_is_an_open_end() {
+fn a_function_with_one_way_that_pushes_is_warned_where_it_is_read() {
     let cases = [
         (
             "other_if",
@@ -39,15 +39,14 @@ fn a_function_with_one_way_that_pushes_is_an_open_end() {
         ),
     ];
     for (stem, items, body) in cases {
-        refused(stem, &on_list(items, body), "E2001", super::END);
+        warned(stem, &on_list(items, body), 5, DOUBT);
     }
 }
 
 /// Catches: a `let` taken as read because another function has a name of its spelling.
 #[test]
 fn a_let_that_its_own_function_never_reads_is_no_read() {
-    let put = PUT.replace(" -> i64", "");
-    let other = format!("{put}fn id(r: i64) -> i64 {{ return r; }}\n");
+    let other = format!("{PUT}fn id(r: i64) -> i64 {{ return r; }}\n");
     let src = on_list(&other, "let r = put(v); return v.length;");
     super::right("unused_let", &src, 1);
     for stem in ["unused_let", "unused_let-t"] {
@@ -90,7 +89,7 @@ fn a_read_of_a_push_on_every_way_stays_refused() {
 #[test]
 fn a_name_that_is_bound_twice_is_warned_and_not_refused() {
     let items = "struct S { n: i64 }\n\
-                 fn step(s: S, x: i64) { if x > 90 { return x; } s.n = s.n + x; }\n\
+                 fn step(s: S, x: i64) -> i64 { s.n = s.n + x; }\n\
                  fn check(s: S) -> i64 { return s.n; }\n";
     let main = |body: &str| format!("{items}fn main() -> i64 {{ let s = S {{ n: 0 }}; {body} }}\n");
     let cases = [
@@ -118,7 +117,11 @@ fn a_name_that_is_bound_twice_is_warned_and_not_refused() {
                 fn two(w: W) -> i64 { let r = note(w, 1); let r = w.xs.len(); return r; }\n";
     let src = on_list(note, "let w = W { xs: v }; return two(w) + 8;");
     warned("push_then_let_again", &src, 9, DOUBT);
-    let src = main("let r = step(s, 2); let y = r + 1; let r = check(s); return r + y;")
-        .replace("if x > 90 { return x; } ", "");
-    refused("read_before_the_second_let", &src, "E2001", "has no value");
+    let src = main("let r = step(s, 2); let y = r + 1; let r = check(s); return r + y;");
+    refused(
+        "read_before_the_second_let",
+        &src,
+        "E2001",
+        "no value is read here",
+    );
 }

@@ -255,11 +255,11 @@ pub(in crate::type_checker) fn check(
     // No `;` counts while `facts.unit` is made, and at the end of a function.
     facts.read_never();
     facts.read_unit();
-    let some = open_ends::on_one_way(&facts, module);
+    let judged = open_ends::judged(&facts, module);
     facts.braces.clone_from(&module.spelling.semicolon_braces);
     facts.braces.sort_unstable_by_key(|b| b.end());
     open_ends::open_ends(&facts, module, src, file, errs);
-    open_ends::reads(module, &some, src, file, errs);
+    open_ends::reads(module, &judged, src, file, errs);
     let found = Walk::find(&facts, &module.items);
     for &span in &found {
         let text = format!(

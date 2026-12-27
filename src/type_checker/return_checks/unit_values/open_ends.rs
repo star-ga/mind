@@ -2,14 +2,13 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! E2001 for a function with a result type whose text does not give a value at each end.
+//! A function with a result type that can come to its end without a value is built, with the
+//! warning `no_value` at its closing brace, and so is a `return;` in it, at its place. A later
+//! release refuses both. The text alone decides: `return`, an endless loop and a call that never
+//! comes back end a way, and an `if` without `else`, a `while` and a `for` do not.
 //!
-//! An end without a value gave 0, or read what lay around. The text alone decides, as the language
-//! says: `return`, an endless loop and a call that never comes back end a way, and an `if` without
-//! `else`, a `while` and a `for` do not. A `return;` in such a function is refused at its place.
-//!
-//! A function without a result type is no such function: where only some way of it gives a value,
-//! the place that reads the call is warned.
+//! Where no line of such a function gives a value, a call whose result is read is refused (E2001).
+//! A function without a result type may give a value on one way: the read of it is warned.
 
 use std::collections::BTreeSet;
 
@@ -20,23 +19,47 @@ use crate::diagnostics::{NO_VALUE_CODE, Severity};
 use crate::eval::lower::collection_result::{functions, value_reads};
 use crate::type_checker::{Pretty, diag_from_span};
 
-/// The functions without a result type that give a value on one of their ways.
-pub(super) fn on_one_way<'a>(facts: &Facts<'a>, module: &'a Module) -> BTreeSet<*const FnDefData> {
-    let mut some = BTreeSet::new();
+const READ: &str = "type mismatch: no value is read here";
+const LATER: &str = "from 0.11 on this is refused";
+
+/// The functions whose reads are judged.
+#[derive(Default)]
+pub(super) struct Judged {
+    /// With a result type, and no line gives a value: a read is refused.
+    none: BTreeSet<*const FnDefData>,
+    /// Without one, with a value on one way and none on another: a read is warned.
+    some: BTreeSet<*const FnDefData>,
+}
+
+/// Asked before a `;` behind a brace counts: it drops a value and gives none to refuse.
+pub(super) fn judged<'a>(facts: &Facts<'a>, module: &'a Module) -> Judged {
+    let mut found = Judged::default();
     for item in &module.items {
         nerve_walk::walk(item, &mut |node| {
             let Node::FnDef(def, span) = node else {
                 return;
             };
-            let lifted = facts.lifted.contains(&(span.start(), span.end()));
-            if !lifted && def.name != "main" && Walk::gives_on_some_way(facts, def) {
-                some.insert(&**def as *const FnDefData);
+            if facts.lifted.contains(&(span.start(), span.end())) || def.name == "main" {
+                return;
+            }
+            let typed = def.ret_type.as_ref().is_some_and(|t| facts.has_value(t));
+            let none = typed
+                && (shows_no_value(def) || ends_in_nothing(facts, def))
+                // A function that never comes back has no end.
+                && !Walk::never_returns(facts, def);
+            if none {
+                found.none.insert(&**def as *const FnDefData);
+            }
+            if Walk::gives_on_some_way(facts, def) {
+                found.some.insert(&**def as *const FnDefData);
             }
         });
     }
-    some
+    found
 }
 
+/// Warn at the closing brace of each function with a result type whose end can give no value, and at
+/// each `return;` in it.
 pub(super) fn open_ends<'a>(
     facts: &Facts<'a>,
     module: &'a Module,
@@ -57,24 +80,30 @@ pub(super) fn open_ends<'a>(
                 return;
             }
             let brace = Span::new(span.end().saturating_sub(1), span.end());
-            let open = match Walk::end_of(facts, def) {
-                End::Never => false,
-                End::Unit => true,
-                End::Value => drops_its_end(def, brace, src),
-            };
-            if open {
+            let end = Walk::end_of(facts, def);
+            let dropped = end != End::Never && drops_its_end(def, brace, src);
+            if dropped || end == End::Unit {
+                let why = match dropped {
+                    true => {
+                        ": a `;` stands behind its last expression; take the `;` away or \
+                             write `return <value>;`"
+                    }
+                    false => {
+                        ", and such a call gives 0; end it with `return <value>;` or an \
+                              expression (there an `if` needs an `else`)"
+                    }
+                };
                 let text = format!(
-                    "type mismatch: the function `{}` can come to its end without a value; end it \
-                     with `return <value>;` or with an expression that has no `;` behind it (an \
-                     `if` there needs an `else`)",
+                    "type mismatch: the function `{}` can come to its end without a value{why}; \
+                     {LATER}",
                     def.name
                 );
                 found.push((brace, text));
             }
             for at in bare_returns(&def.body) {
                 let text = format!(
-                    "return type mismatch: this `return` gives no value, and the function `{}` has a \
-                     result type; write `return <value>;`",
+                    "return type mismatch: this `return` gives no value, and the function `{}` has \
+                     a result type, so such a call gives 0; write `return <value>;`; {LATER}",
                     def.name
                 );
                 found.push((at, text));
@@ -83,8 +112,14 @@ pub(super) fn open_ends<'a>(
     }
     found.sort_unstable_by_key(|(at, _)| (at.start(), at.end()));
     for (at, text) in found {
-        errs.push(diag_from_span(src, file, text, at, TYPE_ERR_CODE));
+        warn(src, file, text, at, errs);
     }
+}
+
+fn warn(src: &str, file: Option<&str>, text: String, at: Span, errs: &mut Vec<Pretty>) {
+    let mut warning = diag_from_span(src, file, text, at, NO_VALUE_CODE);
+    warning.severity = Severity::Warning;
+    errs.push(warning);
 }
 
 /// Does `;` stand behind the last expression of `def`, so that its value is dropped?
@@ -98,7 +133,7 @@ fn drops_its_end(def: &FnDefData, brace: Span, src: &str) -> bool {
     );
     let behind = src.get(last.span().end()..brace.start());
     let behind = behind.map(|text| crate::parser::blank_comments(text).trim_start().to_string());
-    !ends_a_way && behind.is_some_and(|text| text.starts_with(';'))
+    !ends_a_way && !gives_nothing(last) && behind.is_some_and(|text| text.starts_with(';'))
 }
 
 /// The places of `return;` in `stmts`. A function and a closure in them have a result of their own.
@@ -115,31 +150,76 @@ fn bare_returns(stmts: &[Node]) -> Vec<Span> {
     found
 }
 
-/// Warn at each read of a function of `some`, which has a value on one of its ways.
+/// Is `last` a statement with no value: a binding, a store, a loop, or a block or an `if` whose
+/// branches end in one?
+fn gives_nothing(last: &Node) -> bool {
+    let ends = |stmts: &[Node]| stmts.last().is_none_or(gives_nothing);
+    match last {
+        Node::Let { .. } | Node::LetTuple { .. } | Node::Print { .. } => true,
+        Node::Assign { .. } | Node::IndexAssign { .. } | Node::FieldAssign { .. } => true,
+        Node::While { .. } | Node::For { .. } | Node::ForEach { .. } => true,
+        Node::Block { stmts, .. } => ends(stmts),
+        Node::If {
+            then_branch,
+            else_branch,
+            ..
+        } => ends(then_branch) && else_branch.as_ref().is_none_or(|branch| ends(branch)),
+        _ => false,
+    }
+}
+
+/// Is the last statement one without a value, and no `return` of the body gives one?
+fn shows_no_value(def: &FnDefData) -> bool {
+    let returns = |n: &Node| matches!(n, Node::Return { value: Some(_), .. });
+    def.body.last().is_none_or(|last| {
+        gives_nothing(last) && !def.body.iter().any(|n| nerve_walk::any(n, &returns))
+    })
+}
+
+/// Does the body end in a region, or in a call of a function of the file, that gives no value?
+/// A function of another file may never come back, so a call of one is not judged.
+fn ends_in_nothing<'a>(facts: &Facts<'a>, def: &'a FnDefData) -> bool {
+    let judged = match def.body.last() {
+        Some(Node::Region { .. }) => true,
+        Some(Node::Call { callee, .. }) => facts.fns.contains_key(&("", &**callee)),
+        _ => false,
+    };
+    judged && Walk::gives_none(facts, None, &def.params, &def.body)
+}
+
+/// Refuse each read of a function of `none`; warn at one of `some`, which has a value on one of
+/// its ways, and where only some way of a function calls one of `none`.
 pub(super) fn reads(
     module: &Module,
-    some: &BTreeSet<*const FnDefData>,
+    Judged { none, some }: &Judged,
     src: &str,
     file: Option<&str>,
     errs: &mut Vec<Pretty>,
 ) {
-    if some.is_empty() {
+    if none.is_empty() && some.is_empty() {
         return;
     }
     let mut defs = Vec::new();
     functions(&module.items, &mut defs);
-    let found = defs
-        .iter()
-        .filter(|(_, def)| some.contains(&(*def as *const FnDefData)));
-    let names: BTreeSet<String> = found.map(|(name, _)| name.clone()).collect();
-    let (_, doubted) = value_reads(module, BTreeSet::new(), names, &|_, _, _| false);
+    let names = |of: &BTreeSet<*const FnDefData>| -> BTreeSet<String> {
+        let found = defs
+            .iter()
+            .filter(|(_, def)| of.contains(&(*def as *const FnDefData)));
+        found.map(|(name, _)| name.clone()).collect()
+    };
+    let (refused, doubted) = value_reads(module, names(none), names(some), &|_, _, _| false);
+    for (name, span) in refused {
+        let text = format!(
+            "{READ}: the function `{name}` comes to its end without one; end it with \
+             `return <value>;` or an expression"
+        );
+        errs.push(diag_from_span(src, file, text, span, TYPE_ERR_CODE));
+    }
     for (name, span) in doubted {
         let text = format!(
             "`{name}(...)` may give no value here: a way of the function ends without one, and \
              such a call gives 0; end each way with a value"
         );
-        let mut warning = diag_from_span(src, file, text, span, NO_VALUE_CODE);
-        warning.severity = Severity::Warning;
-        errs.push(warning);
+        warn(src, file, text, span, errs);
     }
 }

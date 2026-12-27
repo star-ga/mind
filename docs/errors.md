@@ -69,12 +69,15 @@ condition passed. Write `assert c` or `assert(c, "message")`. `assert !(c)`, wit
 word takes a value. Before, the literal was a statement of its own that no program reaches, so its value was lost
 without a word. Put `;` or a new line behind the word.
 
-A function with a result type gives a value at each end, or it is `E2001` at its closing brace.
-The text alone decides: `return`, `break`, an endless loop and a call that never comes back end a
-way. An `if` without `else`, a `while`, a `for`, a store and an expression with `;` behind it give
-no value: `fn f() -> i64 { 2; }` is refused, and so is a list of guards that no run leaves. Write
-`return <value>;` at the end. `return;` in such a function is `E2001` at the `return`. A function
-without a result type may give a value on one way only: a read of it has the warning `no_value`.
+A function with a result type gives a value at each end. One that can come to its end without a value
+is built, with the warning `no_value` at its closing brace, and a later release, from 0.11 on, refuses
+it. The text alone decides: `return`, `break`, an endless loop and a call that never comes back end a
+way. An `if` without `else`, a `while`, a `for`, a store and an expression with `;` behind it give no
+value. Such an end gives 0, or an empty value; behind a `;` the function still gives the value of that
+expression. `return;` in such a function has the same warning at the `return`. A call whose value is
+read is `E2001` where no line of the function gives a value. Write `return <value>;` at the end. A
+function without a result type may give a value on one way only: a read of it has the warning
+`no_value`.
 
 The branches of an `if`, the arms of a `match` and the assignments of a variable give one type.
 `E2001` refuses a float beside an integer, a text beside a number, and an `i64` beside a `u64` where
