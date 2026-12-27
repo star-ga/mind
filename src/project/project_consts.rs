@@ -153,3 +153,27 @@ pub(super) fn build_project_consts(
     owned_consts::add(parsed, &mut out, &hidden);
     (out, poisoned)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The private constant of a file that nothing imports stands aside for an exported one.
+    // Mutant: `hidden` answers with no name for a program whose files declare constants.
+    #[test]
+    fn a_private_constant_stands_aside_for_the_exported_one() {
+        let parsed: Vec<(String, Module)> = [
+            ("crate.a", "pub const K: i64 = 1;\n"),
+            ("crate.b", "const K: i64 = 2;\n"),
+            (
+                "crate.main",
+                "import a;\nfn main() -> i64 {\n    return 0;\n}\n",
+            ),
+        ]
+        .into_iter()
+        .map(|(path, text)| (path.to_string(), crate::parser::parse(text).expect(path)))
+        .collect();
+        let aside = BTreeSet::from([("crate.b".to_string(), "K".to_string())]);
+        assert_eq!(hidden(&parsed), aside);
+    }
+}

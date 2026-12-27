@@ -179,3 +179,17 @@ fn a_function_stays_with_all_that_it_calls() {
         }
     }
 }
+
+/// No hash from a short std when the program calls a function that went.
+// Mutant: the reached functions are not compared with the ones that went.
+#[test]
+fn a_call_of_what_went_gives_no_hash() {
+    let std = [WHOLE.as_bytes().to_vec()];
+    let short = super::reached::shorten(&std, USER.as_bytes()).expect("the short texts");
+    let hash = |text: &str| {
+        let user = crate::parser::parse(text).expect("the program parses");
+        super::trace_hash(&short.hashed, &user, &short.gone).is_ok()
+    };
+    assert!(hash(USER), "the control");
+    assert!(!hash(&USER.replace('3', "helper()")));
+}
