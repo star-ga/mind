@@ -425,23 +425,20 @@ pub(super) fn walk_function(
     equal(walker.block(&fd.body, &mut env)?, sig.result)
 }
 
-/// User signatures and bodies; `seed` is the reached std seed tier.
-///
-/// The user image rechecks its own functions here.
-/// `print` is the selected compiler's `nbprint1` mark (`Callees::print`).
+/// User signatures and bodies: the user image rechecks its own functions here. `seed` is the
+/// reached std seed tier, `print` the selected compiler's `nbprint1` mark (`Callees::print`).
 pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) -> Check<Admitted> {
     let mut functions = Functions::new();
     for node in &source.items {
         if let Node::FnDef(fd, _) = node {
             let at = node.span().start();
+            let fault = |key| LaneProfileRejection::new(key).located(at);
             if crate::parser::unit_variants::is_inner(&fd.name) {
-                return Err(LaneProfileRejection::new("lane.source.nested_function").located(at));
+                return Err(fault("lane.source.nested_function"));
             }
             let sig = signature(fd).map_err(|r| r.in_function(&fd.name).located(at))?;
             if functions.insert(fd.name.clone(), sig).is_some() {
-                return Err(LaneProfileRejection::new("lane.source.duplicate_function")
-                    .in_function(&fd.name)
-                    .located(at));
+                return Err(fault("lane.source.duplicate_function").in_function(&fd.name));
             }
         }
     }

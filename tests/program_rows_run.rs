@@ -37,4 +37,5 @@ tables!(
     constant_types,
     module_blocks,
     block_types,
+    addresses,
 );
