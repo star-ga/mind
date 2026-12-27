@@ -171,6 +171,22 @@ fn a_receiver_is_of_the_type_of_its_method() {
     assert_build("layouts_receiver_right", &make("A", "A { x: 7 }"), &[], 7);
 }
 
+/// The text names the first field of the declared record that is another word, also of a record in it.
+#[test]
+fn the_text_names_the_first_field_that_lies_elsewhere() {
+    for (row, field) in [
+        ("other_place", "A.x"),
+        ("missing", "A.y"),
+        ("inner_record", "N.v"),
+    ] {
+        let (_, a, b, literal) = OTHER.iter().find(|(name, ..)| *name == row).expect(row);
+        let source = program((a, b, literal), (PLACES[0].1, PLACES[0].2));
+        let (_, log) = check(&format!("layouts_field_{row}"), &source, &[]);
+        let text = format!("the field `{field}` is not at its place with its type there");
+        assert!(log.contains(&text), "{row}:\n{log}");
+    }
+}
+
 /// The comparison goes to each depth, and a record that holds its own type ends it.
 #[test]
 fn a_record_deep_in_another_one_is_compared_too() {

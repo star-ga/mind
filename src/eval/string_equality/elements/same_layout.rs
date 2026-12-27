@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 use crate::ast::TypeAnn;
 use crate::eval::lower::fixed_array_struct::struct_field_width;
 
+use super::super::borders::shown;
 use super::super::facts::{Decls, Fact};
 use super::super::kinds::{Family, Num};
 use super::bare;
@@ -37,10 +38,23 @@ fn same_number(a: Num, b: Num) -> bool {
 }
 
 impl Decls {
-    /// Has the record `b` a field of the record `a` with another type, at another place, or not at
-    /// all? A record whose fields are not known is not judged.
-    pub(super) fn other_layout(&self, a: &str, b: &str) -> bool {
-        !self.same_records(RefCell::new(vec![(a.to_string(), b.to_string())]))
+    /// The first field of the record `a` that the record `b` has with another type, at another
+    /// place, or not at all, as `A.x`. A record whose fields are not known is not judged.
+    pub(super) fn other_field(&self, a: &str, b: &str) -> Option<String> {
+        self.first_other(RefCell::new(vec![(a.to_string(), b.to_string())]))
+    }
+
+    /// [`Self::other_field`] for the records in two types with parts of one form.
+    pub(super) fn other_field_in(&self, want: &Fact, found: &Fact) -> Option<String> {
+        let part = |a: &Fact, b: &Fact| self.other_field_in(a, b);
+        match (want, found) {
+            (Fact::Record(a), Fact::Record(b)) if !self.one_record(a, b) => self.other_field(a, b),
+            (Fact::Elems(a, _) | Fact::Vec(a), Fact::Elems(b, _) | Fact::Vec(b)) => part(a, b),
+            (Fact::Map(a, k), Fact::Map(b, l)) => part(a, b).or_else(|| part(&k.0, &l.0)),
+            (Fact::Sum(a, e, _), Fact::Sum(b, f, _)) => part(a, b).or_else(|| part(e, f)),
+            (Fact::Tuple(a, _), Fact::Tuple(b, _)) => a.iter().zip(b).find_map(|(a, b)| part(a, b)),
+            _ => None,
+        }
     }
 
     /// Do the parts of a tuple not stand where the record `a` has its fields?
@@ -55,28 +69,27 @@ impl Decls {
             let found = parts.next();
             found.is_some_and(|found| self.same_word(&want, found, &open))
         });
-        !(same && self.same_records(open))
+        !same || self.first_other(open).is_some()
     }
 
     /// Compare each pair of records one time, at any depth: a record can hold its own type.
-    fn same_records(&self, open: Open) -> bool {
+    fn first_other(&self, open: Open) -> Option<String> {
         let mut seen = BTreeSet::new();
         loop {
-            let Some(pair) = open.borrow_mut().pop() else {
-                return true;
-            };
-            if seen.insert(pair.clone()) && !self.same_fields(&pair.0, &pair.1, &open) {
-                return false;
+            let pair = open.borrow_mut().pop()?;
+            if !seen.insert(pair.clone()) {
+                continue;
+            }
+            if let Some(field) = self.first_field(&pair.0, &pair.1, &open) {
+                return Some(format!("{}.{field}", shown(&pair.0)));
             }
         }
     }
 
-    fn same_fields(&self, a: &str, b: &str, open: &Open) -> bool {
-        let (Some(x), Some(y)) = (self.layout(a), self.layout(b)) else {
-            return true;
-        };
+    fn first_field(&self, a: &str, b: &str, open: &Open) -> Option<String> {
+        let (x, y) = self.layout(a).zip(self.layout(b))?;
         let width = |ty: &TypeAnn| struct_field_width(&self.resolve(ty)).0;
-        x.iter().enumerate().all(|(at, (_, t))| {
+        let same = |at: usize, t: &TypeAnn| {
             // The field that starts at the same byte and has no other place by its name.
             let Some(there) = self.read_for(&x, &y, at) else {
                 return false;
@@ -87,7 +100,10 @@ impl Decls {
             inline[0] == inline[1]
                 && (!inline[0] || width(t) == width(u))
                 && self.same_word(&self.typed_fact(t), &self.typed_fact(u), open)
-        })
+        };
+        let mut fields = x.iter().enumerate();
+        let other = fields.find(|(at, (_, t))| !same(*at, t))?;
+        Some(other.1.0.clone())
     }
 
     /// Is a value with the type `found` the same word as one of the type `want`? A type that is not

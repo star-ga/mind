@@ -175,7 +175,7 @@ impl Decls {
             (Fact::Record(a), Fact::Record(b)) => {
                 let known = self.knows_struct(b) || b.starts_with(CLOSURE_RECORD);
                 match known && !self.one_record(a, b) {
-                    true if self.other_layout(a, b) => Read::Wrong,
+                    true if self.other_field(a, b).is_some() => Read::Wrong,
                     true => Read::Warned,
                     false => Read::Right,
                 }

@@ -4,8 +4,8 @@
 
 //! Programs that give a record of another layout to a place of a declared record. Each one was
 //! built with a warning. Some of them read a wrong word, and others read only the fields that stand
-//! at their place, or none. The layouts decide and not the reads, so each one is refused, and the
-//! text names the two types.
+//! at their place, or none: the value is right only as long as nobody reads the wrong field, and a
+//! record of the wrong type is a fault of the program. So each one is refused.
 
 #![cfg(all(
     unix,
