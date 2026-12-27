@@ -84,14 +84,16 @@ fn map_slot(keys: i64, index: i64, words: i64, key: i64, tag: i64, kind: i64) ->
     return at;
 }
 
-// map_find — the place of the first pair with the key `key`, or -1. `tag` is
-// the tag of a text key; the one of a word is made only when an index is read.
-fn map_find(m: Map, key: i64, tag: i64, kind: i64) -> i64 {
+// map_find — the place of the first pair with the key `key`, or -1. The tag of
+// the key is made only when an index is read.
+fn map_find(m: Map, key: i64, kind: i64) -> i64 {
     let head: i64 = map_kept(m, kind);
     if head != 0 && m.cap >= 16 {
-        let mut mark: i64 = tag;
+        let mut mark: i64 = 0;
         if kind == 1 {
             mark = map_mix(key);
+        } else {
+            mark = map_key_tag(key);
         }
         let at: i64 = map_slot(m.keys_addr, head + 32, m.cap * 2, key, mark, kind);
         return (__mind_load_i64(head + 32 + at * 8) & 4294967295) - 1;
@@ -107,10 +109,8 @@ fn map_find(m: Map, key: i64, tag: i64, kind: i64) -> i64 {
             }
         } else {
             if head != 0 {
-                if map_own_tag(own, 2) == tag {
-                    if map_own_eq(own, key) == 1 {
-                        return i;
-                    }
+                if map_own_eq(own, key) == 1 {
+                    return i;
                 }
             } else {
                 if map_str_key_eq(own, key) == 1 {
@@ -165,7 +165,7 @@ fn map_rebuild(m: Map, cap: i64, kind: i64) -> i64 {
     while i < len {
         let mut own: i64 = __mind_load_i64(from + i * 8);
         if kind == 2 && i >= texts {
-            own = map_own_key(own, map_key_tag(own));
+            own = map_own_key(own);
         }
         __mind_store_i64(keys + i * 8, own);
         __mind_store_i64(vals + i * 8, __mind_load_i64(m.vals_addr + i * 8));
@@ -185,7 +185,7 @@ fn map_rebuild(m: Map, cap: i64, kind: i64) -> i64 {
 
 // map_put — the pair of `key` gets `value` and keeps its place and its key, else
 // it goes behind the last one.
-fn map_put(m: Map, key: i64, tag: i64, value: i64, kind: i64) -> Map {
+fn map_put(m: Map, key: i64, value: i64, kind: i64) -> Map {
     let _ = map_record_check(m.keys_addr, m.vals_addr, m.len, m.cap);
     if m.cap > 576460752303423487 {
         let _ = map_bounds_stop(3);
@@ -195,7 +195,7 @@ fn map_put(m: Map, key: i64, tag: i64, value: i64, kind: i64) -> Map {
         // allocation without memory, before a word of the record is read.
         let _ = __mind_vec_zeroed(9223372036854775807);
     }
-    let found: i64 = map_find(m, key, tag, kind);
+    let found: i64 = map_find(m, key, kind);
     if found >= 0 {
         __mind_store_i64(m.vals_addr + found * 8, value);
         return m;
@@ -215,7 +215,7 @@ fn map_put(m: Map, key: i64, tag: i64, value: i64, kind: i64) -> Map {
     let place: i64 = m.len;
     let mut own: i64 = key;
     if kind == 2 {
-        own = map_own_key(key, tag);
+        own = map_own_key(key);
     }
     __mind_store_i64(m.keys_addr + place * 8, own);
     __mind_store_i64(m.vals_addr + place * 8, value);

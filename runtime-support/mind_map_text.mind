@@ -120,7 +120,8 @@ fn map_key_tag(key: i64) -> i64 {
     return map_text_tag(__mind_load_i64(key), __mind_load_i64(key + 8));
 }
 
-// map_own_tag — the tag of the key `own` that a table of the kind `kind` holds.
+// map_own_tag — the tag of the key `own` that a table of the kind `kind` holds. The
+// one of a text is made at its first use: a map without an index needs none.
 fn map_own_tag(own: i64, kind: i64) -> i64 {
     if kind == 1 {
         return map_mix(own);
@@ -128,7 +129,12 @@ fn map_own_tag(own: i64, kind: i64) -> i64 {
     if own < 4096 {
         return map_mix(own);
     }
-    return __mind_load_i64(own + 32);
+    let mut tag: i64 = __mind_load_i64(own + 32);
+    if tag == 0 {
+        tag = map_text_tag(own + 40, __mind_load_i64(own + 24));
+        __mind_store_i64(own + 32, tag)
+    }
+    return tag;
 }
 
 // map_text_copy — a text key of the map with the `len` bytes at `addr`.
@@ -153,7 +159,7 @@ fn map_text_copy(addr: i64, len: i64, tag: i64) -> i64 {
 
 // map_own_key — the key that the map keeps for the String `key`. A length below
 // 0 is no text: the program ends.
-fn map_own_key(key: i64, tag: i64) -> i64 {
+fn map_own_key(key: i64) -> i64 {
     if key < 4096 {
         return key;
     }
@@ -161,7 +167,7 @@ fn map_own_key(key: i64, tag: i64) -> i64 {
     if len < 0 {
         return map_bounds_stop(3);
     }
-    return map_text_copy(__mind_load_i64(key), len, tag);
+    return map_text_copy(__mind_load_i64(key), len, 0);
 }
 
 // map_given_key — the key at the address `at` of a table of texts, as a String
@@ -183,7 +189,6 @@ fn map_given_key(at: i64) -> i64 {
 }
 
 // map_own_eq — 1 when the key `own` of a table of texts has the bytes of `key`.
-// The tags of the two are equal already.
 fn map_own_eq(own: i64, key: i64) -> i64 {
     if own < 4096 {
         if own == key {
