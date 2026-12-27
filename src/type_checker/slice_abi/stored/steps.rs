@@ -145,6 +145,63 @@ fn exact(node: &Node) -> Option<i128> {
     }
 }
 
+/// Is there a division, a remainder or a shift to the right in `node`? Only those read the bits
+/// that a narrower type cuts, so without one 0.10.8 gave the wrapped value of the type.
+fn divides(node: &Node) -> bool {
+    match node {
+        Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => divides(inner),
+        Node::Binary {
+            op, left, right, ..
+        } => matches!(op, BinOp::Div | BinOp::Mod) || divides(left) || divides(right),
+        Node::Bitwise {
+            op, left, right, ..
+        } => *op == BitOp::Shr || divides(left) || divides(right),
+        _ => false,
+    }
+}
+
+/// The value of `node` as numbers, and whether each number in it is a value of `int`.
+fn math(node: &Node, int: &Integer) -> Option<(i128, bool)> {
+    match node {
+        Node::Paren(inner, _) => math(inner, int),
+        Node::Neg { operand, .. } => {
+            // `-128` is one number.
+            let (n, each) = math(operand, int)?;
+            let one = literal(operand).is_some_and(|n| held(-n, node.span(), int).is_ok());
+            Some((n.checked_neg()?, each || one))
+        }
+        Node::Binary {
+            op, left, right, ..
+        } => {
+            let ((a, one), (b, two)) = (math(left, int)?, math(right, int)?);
+            let n = match op {
+                BinOp::Add => a.checked_add(b)?,
+                BinOp::Sub => a.checked_sub(b)?,
+                BinOp::Mul => a.checked_mul(b)?,
+                _ => return None,
+            };
+            Some((n, one && two))
+        }
+        Node::Bitwise {
+            op, left, right, ..
+        } => {
+            let ((a, one), (b, two)) = (math(left, int)?, math(right, int)?);
+            let n = match op {
+                BitOp::Shl => a.checked_mul(1i128.checked_shl(u32::try_from(b).ok()?)?)?,
+                BitOp::And => a & b,
+                BitOp::Or => a | b,
+                BitOp::Xor => a ^ b,
+                BitOp::Shr => return None,
+            };
+            Some((n, one && two))
+        }
+        _ => {
+            let n = literal(node)?;
+            Some((n, held(n, node.span(), int).is_ok()))
+        }
+    }
+}
+
 /// Does a step of `node` read the sign of a number above the largest `i64`? Its other operand can
 /// be a value: `9223372036854775808 >> n`.
 fn reads_high(node: &Node) -> bool {
@@ -228,7 +285,16 @@ impl Stores<'_> {
             self.report(message, span, VALUE_CHANGE_CODE);
             return true;
         }
-        if kept {
+        // 0.10.8 calculated in 64 bits and cut to the type: that is the wrapped value, which is
+        // the right one by `docs/determinism.md`. A number above an `i64` under `/`, `%` or `>>`
+        // of an `i64` had the wrong sign there.
+        let high = int.signed && divides(value) && reads_high(value);
+        let built = !high && (int.bits == 64 || !divides(value) || kept);
+        let plain = math(value, &int).is_some_and(|(n, each)| each && held(n, span, &int).is_ok());
+        if built && int.bits == 64 && plain {
+            return true;
+        }
+        if built {
             let message = format!(
                 "a step of this calculation of numbers gives {n}, which is no `{ty}` ({low} to \
                  {high}): from 0.11 on this is refused; name another type at a number, as in \
