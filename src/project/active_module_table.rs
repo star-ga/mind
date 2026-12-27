@@ -394,8 +394,8 @@ pub(crate) fn visible_fns(owner: Option<&str>) -> Vec<(String, super::module_tab
     })
 }
 
-/// C ABIs follow the same captured import-owner selection as MIND functions.
-/// Unimported siblings must not erase or substitute a selected C declaration.
+/// C ABIs follow the captured import-owner selection of MIND functions: an unimported sibling must
+/// not erase or substitute a selected C declaration.
 pub(crate) fn visible_externs(owner: Option<&str>) -> Vec<super::module_table::ExportedExtern> {
     ACTIVE_RESOLVED_IMPORTS.with(|resolved| {
         let captured = captured_import_targets_from_map(resolved.borrow().as_ref(), owner);
@@ -404,8 +404,7 @@ pub(crate) fn visible_externs(owner: Option<&str>) -> Vec<super::module_table::E
             let Some(table) = table.as_ref() else {
                 return Vec::new();
             };
-            let mut by_name: BTreeMap<&str, Vec<(&str, &super::module_table::ExportedExtern)>> =
-                BTreeMap::new();
+            let mut by_name = BTreeMap::<&str, Vec<_>>::new();
             for (module, function) in table.all_exported_extern_refs() {
                 by_name
                     .entry(&function.name)
@@ -413,8 +412,9 @@ pub(crate) fn visible_externs(owner: Option<&str>) -> Vec<super::module_table::E
                     .push((module, function));
             }
             by_name
-                .into_values()
-                .filter_map(|candidates| {
+                .into_iter()
+                .filter_map(|(name, mut candidates)| {
+                    bare_select::keep_variant(owner, name, |_| false, &mut candidates);
                     if let Some(owner) = owner {
                         let mut owned = candidates.iter().filter(|(module, _)| *module == owner);
                         if let Some((_, function)) = owned.next() {

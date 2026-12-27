@@ -70,9 +70,14 @@ fn declares_pub(module: &str, name: &str) -> bool {
     ast.is_some_and(|ast| functions(ast).get(name) == Some(&true))
 }
 
+/// Is `name` a variant of the `Option` or the `Result` of the language?
+pub(crate) fn is_variant(name: &str) -> bool {
+    matches!(name, "Some" | "None" | "Ok" | "Err")
+}
+
 /// Does the compiler answer a call of `name`: a built-in one, or a variant of `Option` or `Result`?
 pub(crate) fn of_compiler(name: &str) -> bool {
-    matches!(name, "Some" | "None" | "Ok" | "Err") || BARE_BUILTINS.binary_search(&name).is_ok()
+    is_variant(name) || BARE_BUILTINS.binary_search(&name).is_ok()
 }
 
 /// The functions of `module` that a bare call in a module with the `imports` never means: they

@@ -208,12 +208,14 @@ pub(super) fn bind_bare_imported_calls(
         // `use side.name` names the item: the build takes it, with or without `pub`.
         let item = import.last().map(String::as_str);
         let item = item.filter(|last| target.rsplit('.').next() != Some(*last));
-        // A function without `pub` hides none that another import gives out.
+        // A function without `pub` hides none that another import gives out, and the import of
+        // another item gives no function that has the name of a variant (`bare_select`).
         let yields = |name: &String| {
             let mut others = imports
                 .iter()
                 .filter_map(|i| scope.resolve_import_path(owner, i));
             yielding.contains(name)
+                || item.is_some() && program_names::is_variant(name)
                 || unshown(target, name)
                     && others.any(|other| other != target && shows(other, name))
         };

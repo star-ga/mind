@@ -469,6 +469,8 @@ take them. `mindc test` refuses the same names.
 `E2003` also refuses `Some(..)`, `Ok(..)` or `Err(..)` with `unwrap_or` or another method of an
 `Option` or a `Result` behind it, in a file with a function of that name, its own one or a `pub` one
 of an import, whose result has no such method. Where the result has the method, the function runs.
+A function of a file that this one does not import, and one beside the item that `use side.f` names,
+has no say: the call builds the variant.
 
 `E2008` refuses an arm with a variant that the enum of the matched value does not have, also where
 the pattern is the bare name of a variant of another enum.
