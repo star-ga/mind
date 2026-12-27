@@ -20,6 +20,8 @@ pub(super) struct Bound {
     pub(super) constant: Option<foreign::Constant>,
     /// The value has 64 bits, although its parts have fewer: see [`Stores::widthless`].
     pub(super) widthless: bool,
+    /// A map or a set gives the value: see [`Stores::of_map`].
+    pub(super) of_map: bool,
 }
 
 impl Stores<'_> {
@@ -30,6 +32,7 @@ impl Stores<'_> {
             written,
             constant: None,
             widthless: false,
+            of_map: false,
         });
     }
 
@@ -131,6 +134,7 @@ impl Stores<'_> {
                 let constant = self.fixed(name, ann.as_ref(), value, *mutable);
                 let written = ann.is_some();
                 let widthless = !written && self.widthless(value);
+                let of_map = !written && self.of_map(value);
                 // Two types of its arms say the type as a written one does.
                 let found = if self.widens(value) {
                     found
@@ -140,6 +144,7 @@ impl Stores<'_> {
                 self.bind(name, ann.map_or(found, Ty::Is), written);
                 let bound = self.names.last_mut().expect("the name just bound");
                 (bound.constant, bound.widthless) = (constant, widthless);
+                bound.of_map = of_map;
             }
             Node::LetTuple { names, value, .. } => {
                 let of = self.node(value, None);

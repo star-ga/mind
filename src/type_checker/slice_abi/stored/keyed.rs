@@ -20,7 +20,7 @@ use crate::type_checker::TYPE_ERR_CODE;
 
 /// What a word of a map can hold, as far as two types can be told apart.
 #[derive(PartialEq)]
-enum Class {
+pub(super) enum Class {
     Text,
     Float,
     /// An integer or a `bool`.
@@ -31,7 +31,7 @@ enum Class {
 }
 
 impl Stores<'_> {
-    fn class(&self, ty: &TypeAnn) -> Option<Class> {
+    pub(super) fn class(&self, ty: &TypeAnn) -> Option<Class> {
         Some(match ty {
             TypeAnn::Ref { target, .. } => return self.class(target),
             TypeAnn::ScalarBool => Class::Number,
@@ -155,6 +155,9 @@ impl Stores<'_> {
         if matches!(method, "len" | "length") {
             self.lengths.push(span);
         }
+        if found.gives != Gives::Number {
+            self.given.push(span);
+        }
         if found.gives == Gives::Value {
             self.small_reads.push((span, value.clone()));
         }
@@ -272,7 +275,7 @@ impl Stores<'_> {
     /// Report a map or a set in a place of a map or a set with other parts, or a map with float
     /// values in a place of the record `Map` or of `map` alone, whose reads give words.
     pub(super) fn other_map(&mut self, node: &Node, found: &Ty, want: Want) -> bool {
-        if self.other_read(node, found, want) {
+        if self.number_place(node, found, want) || self.other_read(node, found, want) {
             return true;
         }
         let Ty::Is(ty) = found else {

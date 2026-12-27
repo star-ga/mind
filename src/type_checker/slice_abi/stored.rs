@@ -24,6 +24,7 @@ mod ends;
 mod fit;
 pub(super) mod foreign;
 mod generic;
+mod gives;
 mod keyed;
 mod lists;
 mod names;
@@ -61,6 +62,8 @@ struct Stores<'a> {
     open_reads: Vec<Span>,
     /// The reads by a function of std that gives an `i64`, with the smaller type of their value.
     small_reads: Vec<(Span, TypeAnn)>,
+    given: Vec<Span>, // the calls whose value a map or a set gives
+    held: Vec<Span>,  // the arguments that a function of std takes as words
     /// The counters of the loops around the statement that are an `i64`, by their place in `names`.
     counters: Vec<usize>,
     /// The last list without a written type that holds a `u64` and a signed element.
@@ -91,6 +94,8 @@ pub(crate) fn check_stored(
         lengths: Vec::new(),
         open_reads: Vec::new(),
         small_reads: Vec::new(),
+        given: Vec::new(),
+        held: Vec::new(),
         counters: Vec::new(),
         mixed: None,
         widened: None,
@@ -152,7 +157,7 @@ impl Stores<'_> {
                     self.closed_loop(cond, then_branch);
                     return Ty::Unknown;
                 }
-                self.node(cond, None);
+                self.condition(cond);
                 // Without an `else` the form has no value.
                 let want = want.filter(|_| else_branch.is_some());
                 let want = want.filter(|_| !self.reported(node.span()));
@@ -267,11 +272,10 @@ impl Stores<'_> {
                 body,
                 ..
             } => {
-                let ty = self.node(collection, None).element();
-                self.scope(var, ty, body);
+                self.each(var, collection, body);
             }
             Node::While { cond, body, .. } => {
-                self.node(cond, None);
+                self.condition(cond);
                 self.stmts(body, None);
             }
             Node::Closure(data, _) => {
@@ -295,6 +299,9 @@ impl Stores<'_> {
                 let (a, b) = (self.node(left, None), self.node(right, None));
                 self.wide_operands(*op, [(left, &a), (right, &b)]);
                 self.small_operands([(left, &a), (right, &b)]);
+                if gives::calculates(*op) {
+                    self.beside_number([(left, &a), (right, &b)]);
+                }
                 return a.binary(op, b);
             }
             Node::Bitwise {
@@ -326,10 +333,14 @@ impl Stores<'_> {
                 });
             }
             other => {
+                let truth = matches!(other, Node::Not { .. } | Node::Logical { .. });
                 crate::type_checker::nerve_walk::for_each_child(other, &mut |child| {
-                    self.node(child, None);
+                    match truth {
+                        true => self.condition(child),
+                        false => self.node(child, None),
+                    };
                 });
-                if matches!(other, Node::Not { .. } | Node::Logical { .. }) {
+                if truth {
                     return Ty::Is(TypeAnn::ScalarBool);
                 }
             }

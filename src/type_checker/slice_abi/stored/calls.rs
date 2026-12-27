@@ -36,13 +36,16 @@ fn prelude_payload(want: &TypeAnn, variant: &str) -> Option<TypeAnn> {
 /// function of the program that has its name.
 #[cfg(feature = "cross-module-imports")]
 pub(super) fn std_fn(module: &str, name: &str, callee: &str, span: Span) -> bool {
+    callee == name && owner_of(callee, span).is_some_and(|owner| owner == module)
+}
+
+/// The module of the function `callee` at `span`, when it is no function of this file.
+#[cfg(feature = "cross-module-imports")]
+fn owner_of(callee: &str, span: Span) -> Option<String> {
     use crate::project::active_module_table::lookup_visible_fn_owned;
     use crate::project::active_module_table::{QualifiedFn, lookup_qualified_fn};
     use crate::type_checker::intra_lookup_fn;
-    if callee != name {
-        return false;
-    }
-    let owner = match lookup_qualified_fn(span, callee) {
+    match lookup_qualified_fn(span, callee) {
         QualifiedFn::Found(owner, _) => Some(owner),
         QualifiedFn::Missing => None,
         QualifiedFn::Bare if intra_lookup_fn(callee).is_some() => None,
@@ -50,8 +53,12 @@ pub(super) fn std_fn(module: &str, name: &str, callee: &str, span: Span) -> bool
             let here = crate::qualified_enums::current_module_path();
             lookup_visible_fn_owned(here.as_deref(), callee).and_then(|(owner, _)| owner)
         }
-    };
-    owner.is_some_and(|owner| owner == module)
+    }
+}
+
+#[cfg(not(feature = "cross-module-imports"))]
+fn owner_of(_callee: &str, _span: Span) -> Option<String> {
+    None
 }
 
 #[cfg(not(feature = "cross-module-imports"))]
@@ -61,6 +68,14 @@ pub(super) fn std_fn(_module: &str, _name: &str, _callee: &str, _span: Span) -> 
 
 pub(super) fn std_vec(name: &str, callee: &str, span: Span) -> bool {
     std_fn("std.vec", name, callee, span)
+}
+
+/// `node` without its parentheses.
+fn bare(node: &Node) -> &Node {
+    match node {
+        Node::Paren(inner, _) => bare(inner),
+        _ => node,
+    }
 }
 
 /// Whether `callee` gives the length of a list, a text or a map of std.
@@ -162,6 +177,8 @@ impl Stores<'_> {
             self.lengths.push(span);
         }
         let fits = params.len() == args.len();
+        // std holds a text, a record or a list in an `i64` parameter.
+        let words = !hidden && owner_of(callee, span).is_some_and(|of| of.starts_with("std."));
         let mut types = Vec::with_capacity(args.len());
         for (at, arg) in args.iter().enumerate() {
             let ty = params.get(at).filter(|_| fits).cloned().map(Ty::Is);
@@ -175,7 +192,10 @@ impl Stores<'_> {
             if !known {
                 self.narrow_payload(callee, at, arg, ty.as_ref().unwrap_or(&Ty::Unknown));
             }
+            let outer = self.held.len();
+            self.held.extend(words.then(|| bare(arg).span()));
             let found = self.store(arg, ty, "an argument");
+            self.held.truncate(outer);
             if !hidden {
                 self.warn_stored(callee, span, (types.first(), at), (arg, &found));
                 self.warn_text(callee, span, (types.first(), at), (arg, &found));

@@ -49,6 +49,8 @@ fn consts(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnost
                     open: Vec::new(),
                     lengths: Vec::new(),
                     open_reads: Vec::new(),
+                    given: Vec::new(),
+                    held: Vec::new(),
                     small_reads: Vec::new(),
                     counters: Vec::new(),
                     mixed: None,
