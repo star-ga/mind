@@ -91,8 +91,11 @@ impl Typer<'_> {
             Node::Assign { name, value, .. } => (name, None, value),
             _ => return,
         };
-        let half = self.engine != Engine::Updates && self.is_half(value);
-        let half = half && eval_const_i64(value).is_none();
+        let of_half = self
+            .bound(name)
+            .is_some_and(|b| matches!(b.ty.int(), Some(Int::Half(_))));
+        let half = self.is_half(value) || (of_half && self.may_be_half(value));
+        let half = half && self.engine != Engine::Updates && eval_const_i64(value).is_none();
         if !half || !rest.iter().any(|stmt| loop_assigns(stmt, name)) {
             return;
         }
@@ -100,7 +103,9 @@ impl Typer<'_> {
             *ann = self.bound(name).map(|bound| bound.ty.clone().ann());
         }
         self.cast(value, &TypeAnn::ScalarI64);
-        self.mark(name, |bound| bound.half = false);
+        self.mark(name, |bound| {
+            (bound.half, bound.may_be_half) = (false, false)
+        });
     }
 
     /// The width that the engine finds for `node`, after the pass typed its parts.
@@ -192,6 +197,31 @@ impl Typer<'_> {
                 ty.is_some_and(|ty| matches!(super::int_of(&ty), Some(Int::Half(_))))
             }
             _ => false,
+        }
+    }
+
+    /// Can `node`, of a type of 32 bits, be such a value? No is the answer only where the back end
+    /// surely has it in 64 bits: a literal, a part of a record or a list, a cast.
+    pub(super) fn may_be_half(&self, node: &Node) -> bool {
+        match node {
+            _ if self.engine != Engine::Lowering => false,
+            Node::Lit(Literal::Ident(name), _) => {
+                self.bound(name).is_some_and(|b| b.half || b.may_be_half)
+            }
+            Node::Lit(..) => false,
+            Node::Paren(inner, _)
+            | Node::Neg { operand: inner, .. }
+            | Node::BitNot { operand: inner, .. } => self.may_be_half(inner),
+            Node::Binary { left, right, .. } | Node::Bitwise { left, right, .. } => {
+                self.may_be_half(left) || self.may_be_half(right)
+            }
+            // The names inside of a block are not known behind it.
+            Node::If { .. }
+            | Node::Match { .. }
+            | Node::Block { .. }
+            | Node::Region { .. }
+            | Node::MethodCall { .. } => true,
+            _ => self.is_half(node),
         }
     }
 

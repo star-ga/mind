@@ -35,12 +35,16 @@ impl Typer<'_> {
         if signed && ty.int() == Some(Int::U64) {
             self.cast(value, place);
         }
-        // The other way: an `i32` of the back end widens with its sign before the cut to `u32`.
+        // A number that the back end holds in 32 bits has 64 of them in a place of 64 bits, and
+        // widens by its own sign before the cut to a place of the other sign.
         let unsigned = matches!(int_of(place), Some(Int::Half(NarrowScalar::Unsigned(_))));
-        if unsigned
-            && matches!(ty.int(), Some(Int::Half(NarrowScalar::Signed(_))))
-            && self.is_half(value)
-        {
+        let widens = match (ty.int(), int_of(place)) {
+            (Some(Int::Half(_)), Some(Int::Wide | Int::U64)) => true,
+            (Some(Int::Half(NarrowScalar::Signed(_))), _) => unsigned,
+            (Some(Int::Half(NarrowScalar::Unsigned(_))), _) => signed,
+            _ => false,
+        };
+        if widens && self.may_be_half(value) {
             self.cast(value, &TypeAnn::ScalarI64);
         }
     }

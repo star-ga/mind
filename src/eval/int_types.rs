@@ -247,20 +247,7 @@ impl<'d> Typer<'d> {
         // A literal keeps its open type under the name of an operand only.
         let ty = if is_operand(name) { ty } else { ty.or_i64() };
         self.note(&ty);
-        let bound = Bound {
-            ty,
-            seen,
-            half: false,
-            constant: false,
-            single: false,
-            open: None,
-            from: None,
-            option: None,
-            vec: None,
-            table: None,
-            payload: false,
-            converted: None,
-        };
+        let bound = Bound::new(ty, seen);
         self.names.entry(name.to_string()).or_default().push(bound);
         self.order.push(name.to_string());
     }

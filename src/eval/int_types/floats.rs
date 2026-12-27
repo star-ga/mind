@@ -107,6 +107,10 @@ impl Typer<'_> {
             _ => false,
         };
         if !is_f32(place) {
+            // The build holds an `f32` in 32 bits, and a place of an `f64` has 64.
+            if holds_f32(ty) && is_float(place) && self.engine == Engine::Lowering {
+                self.cast(value, &TypeAnn::ScalarF64);
+            }
             return;
         }
         if wide {

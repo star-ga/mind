@@ -21,6 +21,8 @@ pub(super) struct Bound {
     pub(super) seen: bool,
     /// A 32-bit value of the back end (`Typer::is_half`).
     pub(super) half: bool,
+    /// The back end may hold the value in 32 bits (`Typer::may_be_half`).
+    pub(super) may_be_half: bool,
     /// The build may hold the value as a constant (`wide_constants`).
     pub(super) constant: bool,
     /// The back end holds a float of this name at the width of its type (`Typer::single`).
@@ -35,4 +37,25 @@ pub(super) struct Bound {
     pub(super) table: Option<usize>,
     /// The `let` of a new or unsigned `Vec` without a written element (`vec_element`).
     pub(super) vec: Option<Span>,
+}
+
+impl Bound {
+    /// A name of the type `ty` of which nothing else is known.
+    pub(super) fn new(ty: Ty, seen: bool) -> Self {
+        Bound {
+            ty,
+            seen,
+            half: false,
+            may_be_half: false,
+            constant: false,
+            single: false,
+            open: None,
+            from: None,
+            option: None,
+            vec: None,
+            table: None,
+            payload: false,
+            converted: None,
+        }
+    }
 }

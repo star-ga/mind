@@ -25,6 +25,9 @@ impl Typer<'_> {
         if self.held_constant(value) {
             self.mark(name, |bound| bound.constant = true);
         }
+        if self.may_be_half(value) {
+            self.mark(name, |bound| bound.may_be_half = true);
+        }
         if target.half && !self.is_half(value) {
             self.mark(name, |bound| bound.half = false);
         }

@@ -44,7 +44,7 @@ impl Typer<'_> {
             _ => return,
         };
         let wide = other.1.int() == Some(Int::Wide) && self.held_constant(other.0);
-        if wide && self.is_half(value.0) {
+        if wide && self.may_be_half(value.0) {
             self.cast(value.0, &TypeAnn::ScalarI64);
         }
     }

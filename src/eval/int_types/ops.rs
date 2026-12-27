@@ -88,7 +88,8 @@ impl Typer<'_> {
         if !written && self.fixed_value(value) {
             open = Some(*span);
         }
-        let half = ann.is_none() && matches!(ty.int(), Some(Int::Half(_))) && self.is_half(value);
+        let may_be_half = matches!(ty.int(), Some(Int::Half(_))) && self.may_be_half(value);
+        let half = ann.is_none() && may_be_half && self.is_half(value);
         let (ty, vec) = match open_element {
             true => self.vec_start(*span, value, ty),
             false => (ty, None),
@@ -98,12 +99,11 @@ impl Typer<'_> {
         let constant = self.held_constant(value);
         self.mark(name, |bound| {
             (bound.half, bound.single, bound.constant) = (half, single, constant);
-        });
-        if let Some(bound) = self.names.get_mut(name.as_str()).and_then(|s| s.last_mut()) {
+            bound.may_be_half = may_be_half;
             bound.open = open;
             bound.from = (!written).then_some(from);
             (bound.vec, bound.table) = (vec, table);
-        }
+        });
         Ty::No
     }
 
