@@ -9,6 +9,7 @@
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use super::super::StructFieldTypes;
+use super::addresses::Held;
 use super::foreign::Constant;
 use super::kinds::{Kind, kind_of};
 use super::types::{Ty, integer, is_float};
@@ -98,7 +99,7 @@ impl Stores<'_> {
             ty,
             written,
             constant: None,
-            address: false,
+            held: Held::Number,
         });
     }
 
@@ -133,20 +134,22 @@ impl Stores<'_> {
     }
 
     /// What is known of the value of the name that was just bound.
-    pub(super) fn fix(&mut self, constant: Option<Constant>, address: bool) {
+    pub(super) fn fix(&mut self, constant: Option<Constant>, held: Held) {
         let bound = self.names.last_mut().expect("the name just bound");
-        (bound.constant, bound.address) = (constant, address);
+        (bound.constant, bound.held) = (constant, held);
     }
 
     /// The name `name` gets `value` of the type `found`: it can carry an address from here on, and
     /// `None`, without a written type, gets the type of what comes later.
     pub(super) fn taken(&mut self, name: &str, value: &Node, found: &Ty) {
-        let address = self.carries(value);
+        let held = self.held(value);
         let mut names = self.names.iter_mut().rev();
         let Some(bound) = names.find(|bound| bound.name == name) else {
             return;
         };
-        bound.address |= address;
+        if bound.held != Held::Address {
+            bound.held = held;
+        }
         if let (false, Ty::Is(old), Ty::Is(new)) = (bound.written, &bound.ty, found) {
             bound.ty = Ty::Is(filled(old, new));
         }

@@ -9,7 +9,7 @@ use super::super::call_signature;
 use super::generic::{function, instance, sum};
 use super::types::{Ty, qualified, variant_types};
 use super::words::unsigned_element;
-use super::{ELEMENT, Stores, Want};
+use super::{ELEMENT, PART, Stores, Want};
 use crate::ast::{Node, Span, TypeAnn};
 use crate::diagnostics::NARROWING_CODE;
 
@@ -181,7 +181,9 @@ impl Stores<'_> {
             if !known {
                 self.narrow_payload(callee, at, arg, ty.as_ref().unwrap_or(&Ty::Unknown));
             }
-            let found = self.store(arg, ty, "an argument");
+            let element = want.is_some_and(|want| want.place == ELEMENT);
+            let part = element && matches!(callee, "Some" | "Ok" | "Err");
+            let found = self.store(arg, ty, if part { PART } else { "an argument" });
             if !hidden {
                 self.warn_stored(callee, span, (types.first(), at), (arg, &found));
                 self.warn_text(callee, span, (types.first(), at), (arg, &found));

@@ -15,21 +15,21 @@
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
-use std::collections::BTreeSet;
-
-use super::super::call_signature;
 use super::calls::{of_std, std_length};
 use super::generic::function;
 use super::kinds::{Kind, kind_of};
 use super::types::{Ty, integer, is_float, is_raw};
-use super::{ELEMENT, Stores, Want};
-use crate::ast::{BinOp, FnDefData, Literal, Node, Span, TypeAnn};
+use super::uses::place;
+use super::{ELEMENT, PART, Stores, Want};
+use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::doc::render_type;
-use crate::type_checker::nerve_walk::walk;
-use crate::type_checker::{SCALAR_INTO_STRUCT_CODE, TYPE_ERR_CODE, enum_variants_of};
+use crate::type_checker::{
+    ENUM_VARIANTS, SCALAR_INTO_STRUCT_CODE, TYPE_ERR_CODE, enum_variants_of,
+};
 
 const OPERATOR_CODE: &str = "E2005";
 const CAST_CODE: &str = "E2016";
+const ARGUMENT: &str = "an argument";
 
 /// No list has as many bytes: a user address of a 64-bit system has 47 bits.
 const LARGEST_LENGTH: i128 = 1 << 47;
@@ -50,73 +50,74 @@ fn known(ty: &Ty) -> Option<&TypeAnn> {
     }
 }
 
-/// The name at the start of an address, `p` of `p` and of `p + 8`.
-fn base(node: &Node) -> Option<&str> {
+/// What a name of a number holds.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Held {
+    Number,
+    /// New memory in which nothing stands yet.
+    Raw,
+    /// It can be the address of a value ([`Stores::carries`]).
+    Address,
+}
+
+/// Does the source call `node` by the name of a variant of some enum? A later use of the name
+/// that holds it can give the type then.
+fn names_a_variant(node: &Node) -> bool {
     match node {
-        Node::Paren(inner, _) => base(inner),
-        Node::Lit(Literal::Ident(name), _) => Some(name),
-        Node::Binary {
-            op: BinOp::Add,
-            left,
-            ..
-        } => base(left),
-        _ => None,
-    }
-}
-
-/// The names of `body` whose memory a store fills, or a function that gets the new memory.
-pub(super) fn filled(body: &[Node]) -> BTreeSet<String> {
-    let (mut names, mut raw) = (BTreeSet::new(), BTreeSet::new());
-    for stmt in body {
-        walk(stmt, &mut |node| match node {
-            Node::Let { name, value, .. } if is_raw(value) => drop(raw.insert(name.as_str())),
-            Node::Call { callee, args, span } => {
-                let stores = callee.starts_with("__mind_store_");
-                let params = call_signature(callee, *span).map_or(Vec::new(), |found| found.0);
-                for (at, arg) in args.iter().enumerate() {
-                    let Some(name) = base(arg) else {
-                        continue;
-                    };
-                    let handed = raw.contains(name) && params.get(at).is_some_and(is_number);
-                    if stores && at == 0 || handed {
-                        names.insert(name.to_string());
-                    }
-                }
-            }
-            _ => {}
-        });
-    }
-    names
-}
-
-/// The functions of `items` that give the address of memory which they fill themselves.
-pub(super) fn builders(items: &[Node], out: &mut BTreeSet<String>) {
-    let gives = |fd: &FnDefData| {
-        let last = fd.body.last().and_then(|last| match last {
-            Node::Return { value, .. } => value.as_deref(),
-            last => Some(last),
-        });
-        let name = last.and_then(base);
-        name.is_some_and(|name| filled(&fd.body).contains(name))
-    };
-    for item in items {
-        match item {
-            Node::FnDef(fd, _) if gives(fd) => drop(out.insert(fd.name.clone())),
-            Node::Block { stmts, .. } => builders(stmts, out),
-            _ => {}
+        Node::Paren(inner, _) => names_a_variant(inner),
+        Node::Call { callee, .. } => {
+            let of = |all: &Vec<String>| all.contains(callee);
+            matches!(callee.as_str(), "Some" | "Ok" | "Err")
+                || ENUM_VARIANTS.with(|t| t.borrow().as_ref().is_some_and(|t| t.values().any(of)))
         }
+        _ => false,
+    }
+}
+
+/// Does the source call `node` by the name of a variant of the type `ty`? With a function of that
+/// name the type of the place decides.
+fn names_variant(node: &Node, ty: &TypeAnn) -> bool {
+    match (node, ty) {
+        (Node::Paren(inner, _), ty) => names_variant(inner, ty),
+        (Node::Call { callee, .. }, TypeAnn::Named(name)) => {
+            enum_variants_of(name).is_some_and(|all| all.iter().any(|variant| variant == callee))
+        }
+        (Node::Call { callee, .. }, _) => matches!(callee.as_str(), "Some" | "Ok" | "Err"),
+        _ => false,
     }
 }
 
 impl Stores<'_> {
+    pub(super) fn held(&mut self, value: &Node) -> Held {
+        if self.carries(value) || names_a_variant(value) {
+            Held::Address
+        } else if self.is_new_memory(value) {
+            Held::Raw
+        } else {
+            Held::Number
+        }
+    }
+
+    fn is_new_memory(&self, node: &Node) -> bool {
+        match node {
+            Node::Paren(inner, _) => self.is_new_memory(inner),
+            Node::Lit(Literal::Ident(name), _) => self
+                .bound(name)
+                .is_some_and(|bound| bound.held == Held::Raw),
+            node => is_raw(node),
+        }
+    }
+
     /// Can the number `node` be the address of a value: what a function of std gives, memory that
     /// the program has filled, or a name of one of these?
     pub(super) fn carries(&mut self, node: &Node) -> bool {
         match node {
             Node::Paren(inner, _) => self.carries(inner),
             Node::Lit(Literal::Ident(name), _) => {
-                self.captured.filled.contains(name)
-                    || self.bound(name).is_some_and(|bound| bound.address)
+                self.captured.uses.filled.contains(name)
+                    || self
+                        .bound(name)
+                        .is_some_and(|bound| bound.held == Held::Address)
             }
             Node::Call { callee, span, .. } => {
                 let own = self.captured.builders.contains(callee);
@@ -222,7 +223,9 @@ impl Stores<'_> {
             kind,
             Kind::Text | Kind::List | Kind::Map | Kind::Set | Kind::Bytes
         );
-        if !judged || want.place == ELEMENT || kind == Kind::Text && is_word(want.ty) {
+        let kept = is_word(want.ty)
+            && (kind == Kind::Text || self.captured.uses.loaded.contains(&place(node.span())));
+        if !judged || matches!(want.place, ELEMENT | PART) || kept {
             return false;
         }
         let message = format!(
@@ -237,13 +240,33 @@ impl Stores<'_> {
         true
     }
 
+    /// A number for an `Option`, a tuple or an enum with parts is always a slip. For another type
+    /// the number can be an address that the program keeps in an `i64`, so new memory in which
+    /// nothing stands and a written number are refused; the flow of the addresses judges a written
+    /// argument (`call_arity::address_flow`).
     fn number_as_address(&mut self, node: &Node, kind: Kind, want: Want) -> bool {
-        let list = matches!(kind, Kind::List | Kind::Map | Kind::Set);
+        if matches!(want.place, ELEMENT | PART) || names_variant(node, want.ty) {
+            return false;
+        }
+        let raw = self.is_new_memory(node);
         let fixed = self.constant(node, 0).map(|constant| constant.number());
         // The null stands for "no value"; a list has -1 for a cleared one too.
-        let mark = fixed == Some(0) || list && fixed == Some(-1);
-        // A list has a rule of its own for a written number (`lists`).
-        if mark || list && fixed.is_some() || self.carries(node) {
+        let written = fixed.is_some_and(|n| n != 0) && want.place != ARGUMENT;
+        let slip = match kind {
+            Kind::Sum | Kind::Tuple | Kind::Variant => fixed != Some(0),
+            // A list has rules of its own for a written number and for new memory in a `let`.
+            Kind::List => {
+                raw && !(is_raw(node) && self.captured.uses.lets.contains(&place(node.span())))
+            }
+            Kind::Map | Kind::Set => raw,
+            // The fixed form is the memory itself.
+            Kind::Bytes => {
+                let sized = render_type(want.ty).contains('[');
+                raw && !sized || written
+            }
+            Kind::Text | Kind::Record => raw || written,
+        };
+        if !slip || self.carries(node) {
             return false;
         }
         let ty = render_type(want.ty);
@@ -269,7 +292,8 @@ impl Stores<'_> {
             Some(Kind::List | Kind::Map | Kind::Set)
         );
         let mark = self.constant(value, 0).is_some_and(|c| c.marks_no_list());
-        if list && mark && !mutable && !self.assigned.contains(name) {
+        let followed = self.captured.uses.followed.contains(name);
+        if list && mark && followed && !mutable && !self.assigned.contains(name) {
             let empty = match kind_of(ty, self.fields) {
                 Some(Kind::List) => "[]",
                 _ => "{}",
@@ -300,7 +324,8 @@ impl Stores<'_> {
             Kind::Record | Kind::Bytes => true,
             _ => false,
         };
-        if kept && is_word(to) {
+        let null = self.captured.uses.null_casts.contains(&place(span));
+        if (kept || null) && is_word(to) {
             return;
         }
         let message = format!(

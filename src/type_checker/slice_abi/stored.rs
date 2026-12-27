@@ -32,6 +32,7 @@ mod parts;
 mod shared;
 mod small_sum;
 mod types;
+mod uses;
 mod wide;
 mod width;
 mod words;
@@ -48,6 +49,8 @@ struct Want<'t> {
 
 /// The one place that takes the handle of an aggregate for a number without another report.
 const ELEMENT: &str = "an array element";
+/// The payload of an `Option` or a `Result` that is one.
+const PART: &str = "a part of an array element";
 
 struct Bound {
     name: String,
@@ -56,8 +59,8 @@ struct Bound {
     written: bool,
     /// The value, when the source fixes it: an immutable `let` that nothing assigns.
     constant: Option<foreign::Constant>,
-    /// A number that can be the address of a value (`addresses::carries`).
-    address: bool,
+    /// What a number holds.
+    held: addresses::Held,
 }
 
 struct Stores<'a> {
@@ -92,7 +95,7 @@ pub(crate) fn check_stored(
     file: Option<&str>,
     errs: &mut Vec<Diagnostic>,
 ) {
-    let outer = std::mem::replace(&mut captured.filled, addresses::filled(&fd.body));
+    let outer = std::mem::replace(&mut captured.uses, uses::Uses::of(&fd.body));
     let mut stores = Stores {
         fields,
         captured,
@@ -113,7 +116,7 @@ pub(crate) fn check_stored(
         stores.bind(&param.name, Ty::Is(canonical(&param.ty)), true);
     }
     stores.body(&fd.body);
-    stores.captured.filled = outer;
+    stores.captured.uses = outer;
 }
 
 impl Stores<'_> {
@@ -236,7 +239,7 @@ impl Stores<'_> {
                 if let Some(ty) = &ann {
                     self.fit_list((name, *mutable), ty, value);
                 }
-                let address = self.carries(value);
+                let held = self.held(value);
                 if ann.is_none() {
                     self.mixed_arms(value);
                     self.wide_untyped(value, &found, "a variable without a written type", true);
@@ -248,7 +251,7 @@ impl Stores<'_> {
                 let constant = self.fixed(name, ann.as_ref(), value, *mutable);
                 let written = ann.is_some();
                 self.bind(name, ann.map_or_else(|| found.free(), Ty::Is), written);
-                self.fix(constant, address);
+                self.fix(constant, held);
             }
             Node::LetTuple { names, value, .. } => {
                 let of = self.node(value, None);

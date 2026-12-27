@@ -7,7 +7,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Stores, addresses, canonical, types::Ty};
+use super::uses::{self, Uses};
+use super::{Stores, canonical, types::Ty};
 use crate::ast::{ClosureData, Node, Span, StructLitField, TypeAnn};
 
 /// The type of each captured name, by the record of its closure. The function that holds a
@@ -17,8 +18,8 @@ pub(crate) struct Captured {
     types: BTreeMap<(String, String), Ty>,
     /// The functions of the file that give memory which they fill (`addresses`).
     pub(super) builders: BTreeSet<String>,
-    /// The names of the function that is checked whose memory it fills.
-    pub(super) filled: BTreeSet<String>,
+    /// What the function that is checked does with its names.
+    pub(super) uses: Uses,
     /// The address of the last load or store.
     pub(super) loaded: Option<Span>,
 }
@@ -26,7 +27,7 @@ pub(crate) struct Captured {
 impl Captured {
     pub(crate) fn of(items: &[Node]) -> Self {
         let mut found = Captured::default();
-        addresses::builders(items, &mut found.builders);
+        uses::builders(items, &mut found.builders);
         found
     }
 
