@@ -498,9 +498,7 @@ struct CompileArgs {
     /// `--emit-evidence`.
     #[arg(long = "evidence-attr", value_name = "KEY=VALUE")]
     evidence_attr: Vec<String>,
-    /// Fail (exit 1), and write no evidence file, when `--emit-evidence` has no key pair
-    /// for the supported signature, the ML-DSA-87 + SLH-DSA-SHAKE-256s hybrid. Without this
-    /// flag a build with no key set writes an unsigned file.
+    /// Fail, and write no evidence file, without both keys of the supported signature.
     #[arg(long, requires = "emit_evidence")]
     require_signature: bool,
     /// Compile a NON-DETERMINISTIC program (one that calls a PRNG / wall-clock /

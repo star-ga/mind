@@ -5,7 +5,9 @@
 //! Bounds of the mic@1 text loader on untrusted input: the node id and the
 //! bracketed list arguments. Each returns an error message, never a panic.
 
+use super::emit::binop_str;
 use super::parse::MAX_NODE_COUNT;
+use crate::ir::BinOp;
 use crate::types::intern::try_intern_str;
 
 /// The longest symbolic dimension name. The interner keeps each name for the life
@@ -47,6 +49,34 @@ pub(super) fn list_body<'a>(arg: &'a str, prefix: &str) -> Result<&'a str, Strin
     arg.strip_prefix(prefix)
         .and_then(|rest| rest.strip_suffix(']'))
         .ok_or_else(|| format!("malformed list argument `{arg}`: want {prefix}...]"))
+}
+
+/// The operator with the name `kind`: the reader takes each name that [`binop_str`] writes.
+pub(super) fn binop_of(kind: &str) -> Option<BinOp> {
+    let ops = [
+        BinOp::Add,
+        BinOp::Sub,
+        BinOp::Mul,
+        BinOp::Div,
+        BinOp::Mod,
+        BinOp::Lt,
+        BinOp::Le,
+        BinOp::Gt,
+        BinOp::Ge,
+        BinOp::Eq,
+        BinOp::Ne,
+        #[cfg(feature = "std-surface")]
+        BinOp::BitAnd,
+        #[cfg(feature = "std-surface")]
+        BinOp::BitOr,
+        #[cfg(feature = "std-surface")]
+        BinOp::BitXor,
+        #[cfg(feature = "std-surface")]
+        BinOp::Shl,
+        #[cfg(feature = "std-surface")]
+        BinOp::Shr,
+    ];
+    ops.into_iter().find(|op| binop_str(*op) == kind)
 }
 
 #[cfg(test)]

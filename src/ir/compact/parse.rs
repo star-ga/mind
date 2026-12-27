@@ -325,7 +325,7 @@ impl<'a> MicParser<'a> {
             "index" => self.parse_index(value_id, args)?,
             "slice" => self.parse_slice(value_id, args)?,
             "gather" => self.parse_gather(value_id, args)?,
-            _ => match super::emit::binop_of(kind) {
+            _ => match bounds::binop_of(kind) {
                 Some(op) => self.parse_binop(value_id, op, args)?,
                 None => return Err(self.error(format!("unknown node kind: {kind}"))),
             },

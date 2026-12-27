@@ -495,8 +495,7 @@ pub fn governing_manifest(paths: &[String]) -> Result<Option<(PathBuf, super::Pr
     }
 }
 
-/// Whether `root/Mind.toml` declares `[workspace]`: `mindc` dispatches a
-/// workspace build by it.
+/// Whether `root/Mind.toml` declares `[workspace]`.
 pub fn is_workspace_manifest(root: &Path) -> bool {
     crate::fmt::replace::read_source(&root.join("Mind.toml"))
         .is_ok_and(|t| t.contains("[workspace]"))
