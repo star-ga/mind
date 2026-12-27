@@ -165,6 +165,7 @@ fn no_variant(owner: &str, variant: &str) -> Option<String> {
 }
 
 /// Has an enum of the file the variant `name`?
+#[cfg(feature = "std-surface")]
 pub(in crate::type_checker) fn is_of_the_file(name: &str) -> bool {
     super::file_names::current().is_some_and(|names| names.has_variant(name))
 }

@@ -74,16 +74,16 @@ impl Decls {
         kept && !(of_numbers && self.written_type(args[0], env).is_some())
     }
 
-    /// [`Decls::misplace`] of a value with `fact` where `declared` stands. A number of 64 bits holds
-    /// the address, and `string_len(n)` reads it rightly there; a file that loads from addresses
-    /// itself means it: both get a warning.
+    /// [`Decls::misplace`] of a value with `fact` where `declared` stands. An `i64` holds the
+    /// address, and `string_len(n)` reads it rightly there; a file that loads from addresses itself
+    /// means it. Release 0.10 takes it for each integer and `bool`: a warning.
     pub(super) fn misplace_address(
         &self,
         found: (String, bool),
         (declared, fact): (&Fact, &Fact),
         span: Span,
     ) {
-        let holds = matches!(declared.num(), Num::Is("i64" | "u64" | "isize" | "usize"));
+        let holds = matches!(declared.num(), Num::Is(name) if !name.starts_with('f'));
         if held(fact).is_some() && (holds || self.loads()) {
             self.report(refused(RefusedKind::ReadAs(is_text(fact)), span, found.0));
         } else {

@@ -1,6 +1,6 @@
 # A text, a list, a map, a set and a buffer run as an address. It goes into a number by a cast that
-# says so. A number of 64 bits holds the address, and a function of std reads it there, so such a
-# place has a warning; every other place refuses it.
+# says so. An `i64` holds the address, and a function of std reads it there, so an integer has a
+# warning; a float and every other place refuse it.
 # One section is one program, read by tests/program_rows_run.rs. `prints`: the numbers that the
 # program writes. `refused` and `warned`: the code, and a part of the message that `mindc check` gives.
 
@@ -15,8 +15,8 @@ fn main() -> i64 { let x: i64 = f("abc", 1); print(x as i64); return 0; }
 === t_let | warned narrowing | expected a number, and this is a text
 fn main() -> i64 { let s: String = "ab"; let x: i64 = s; print(x as i64); return 0; }
 
-=== t_narrow | refused E2001 | expected a number, and this is a text
-fn main() -> i64 { let s: String = "ab"; let x: i32 = s; print(x as i64); return 0; }
+=== t_float | refused E2001 | expected a number, and this is a text
+fn main() -> i64 { let s: String = "ab"; let x: f64 = s; print(x); return 0; }
 
 === ad_read_there | prints 2
 fn n(s: i64) -> i64 { return string_len(s); }
@@ -54,7 +54,7 @@ fn main() -> i64 { let v: array<i64> = [7]; let o: Option<i64> = Some(v); print(
 enum W { C(i64), D }
 fn main() -> i64 { let v: map<i64, i64> = {1: 7}; let o: W = W::C(v); print(match o { W::C(z) => z, W::D => 0, }); return 0; }
 
-=== ad_closure | warned narrowing | expected a number, and this is an array
+=== ad_closure | warned value_change | its address differs from run to run
 fn main() -> i64 { let v: array<i64> = [7]; let k: i64 = 0; let c = |k; a: i64| -> i64 { a + k }; print(c(v)); return 0; }
 
 === ad_range | refused E2001 | expected a number, and this is an array
