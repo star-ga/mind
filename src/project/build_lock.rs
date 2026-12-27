@@ -142,9 +142,27 @@ fn lock_searched_project(
 }
 
 /// A manifest that is a link stays a link: the edit and its restore publish at the
-/// canonical path, in a folder that passes the trust rule of the build folders.
+/// canonical path, inside the folder of `path` (the project root) and in a folder that
+/// passes the trust rule of the build folders. The project lock covers no other project.
 fn edit_path(path: &Path) -> io::Result<PathBuf> {
-    let real = path.canonicalize().or_else(|_| std::path::absolute(path))?;
+    let Ok(real) = path.canonicalize() else {
+        return std::path::absolute(path).and_then(trusted_edit);
+    };
+    let root = super::sources::canonical_project_root(path.parent().unwrap_or(path));
+    let root = root.map_err(io::Error::other)?;
+    if !real.starts_with(&root) {
+        return Err(io::Error::other(format!(
+            "refusing to edit {}: it is a link to {}, outside the project root {}. Put a plain \
+             Mind.toml there, or name this entry in its `[build] entry`",
+            path.display(),
+            real.display(),
+            root.display()
+        )));
+    }
+    trusted_edit(real)
+}
+
+fn trusted_edit(real: PathBuf) -> io::Result<PathBuf> {
     #[cfg(unix)]
     if let Some(dir) = real.parent().filter(|d| !super::identity::trust_dir_is(d)) {
         if let Some(why) = super::identity::distrust(dir, &fs::symlink_metadata(dir)?) {

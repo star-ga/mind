@@ -96,6 +96,37 @@ fn manifest_edit_restores_exact_bytes_during_unwind() {
     assert_eq!(fs::read(path).unwrap(), original);
 }
 
+/// The lock of a project covers no other one, so an edit through a link to a manifest
+/// outside the project root is refused and that file stays the same file.
+#[cfg(unix)]
+#[test]
+fn a_manifest_outside_the_project_root_is_not_edited() {
+    use std::os::unix::fs::{MetadataExt, symlink};
+    let base = tempfile::tempdir().unwrap();
+    let text = b"[package]\nname = \"other\"\n";
+    for (folder, taken) in [("other", false), ("app/cfg", true)] {
+        let (app, named) = (base.path().join("app"), base.path().join(folder));
+        fs::create_dir_all(&named).unwrap();
+        fs::create_dir_all(&app).unwrap();
+        let (link, file) = (app.join("Mind.toml"), named.join("Mind.toml"));
+        fs::write(&file, text).unwrap();
+        // The open handle keeps the first inode in use.
+        let first = fs::File::open(&file).unwrap();
+        let before = first.metadata().unwrap().ino();
+        let _ = fs::remove_file(&link);
+        symlink(&file, &link).unwrap();
+        let edit = ManifestEdit::replace(&link, Some(text.to_vec()), b"[build]\n");
+        match edit {
+            Ok(edit) => edit.restore().unwrap(),
+            Err(e) => assert!(e.to_string().contains("outside the project root"), "{e}"),
+        }
+        let kept = fs::metadata(&file).unwrap().ino() == before;
+        assert_eq!(kept, !taken, "{folder}: an edit publishes a new file");
+        assert_eq!(fs::read(&file).unwrap(), text);
+        assert!(link.is_symlink());
+    }
+}
+
 /// The search of `lock_cwd_project` sees a temporary manifest below a real
 /// project: a live standalone build's (its lock held, then the file
 /// removed and the lock released) or a killed build's leftover. Either way
