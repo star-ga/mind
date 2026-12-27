@@ -14,7 +14,7 @@
 // then-branch unconditionally), so every guarded function would return its input
 // and an interpreted check would pass vacuously. The native backend evaluates the
 // f64 branches correctly, so the gate is build-and-run: exit code 0 == every KAT
-// passed, and stdout is the number of passed checks (44).
+// passed, and stdout is the number of passed checks (102).
 
 import std.detmath;
 
@@ -88,6 +88,130 @@ fn is_neg_inf(x: f64) -> i64 {
     return 0;
 }
 
+// 1 when the bits of got are at most `ulps` f64 steps from the bits want: the
+// correctly rounded value, computed with 80 decimal digits. Another sign never
+// passes: the difference of the two bit patterns would not fit in an i64.
+fn chk_bits(got: f64, want: i64, ulps: i64) -> i64 {
+    let have: i64 = __mind_f64_to_bits(got);
+    if (have < 0) != (want < 0) {
+        return 0;
+    }
+    let mut d: i64 = have - want;
+    if d < 0 {
+        d = 0 - d;
+    }
+    if d <= ulps {
+        return 1;
+    }
+    return 0;
+}
+
+// exp over its whole range, to the last bit: the number of checks that passed, of
+// 13. 0.346 needs the term 1/14! of the series, -711.21 has a result below 2^-1022
+// (rounded one time), the last three need the low part of every step of the series.
+fn kat_exp_bits() -> i64 {
+    let mut ok: i64 = 0;
+    ok = ok + chk_bits(exp(100.0), 5256625774849891317, 0);
+    ok = ok + chk_bits(exp(700.0), 9155136748776909966, 0);
+    ok = ok + chk_bits(exp(707.0), 9200763308350998110, 0);
+    ok = ok + chk_bits(exp(0.346), 4609044218666567887, 0);
+    ok = ok + chk_bits(exp(1.0), 4613303445314885481, 0);
+    ok = ok + chk_bits(exp(0.5), 4610103999673009820, 0);
+    ok = ok + chk_bits(exp(2.0), 4620005356000828846, 0);
+    ok = ok + chk_bits(exp(10.0), 4671783802770883936, 0);
+    ok = ok + chk_bits(exp(0.0 - 1.0), 4600298746774613816, 0);
+    ok = ok + chk_bits(exp(0.0 - 711.21), 270169841939315, 0);
+    ok = ok + chk_bits(exp(499.64), 7853266275617105908, 0);
+    ok = ok + chk_bits(exp(518.061), 7972826922178341626, 0);
+    ok = ok + chk_bits(exp(0.0 - 0.1841), 4605667881793806948, 0);
+    return ok;
+}
+
+// pow as e^(y * log(x)), to the last bit: the number of checks that passed, of 9.
+// A lost low part of the logarithm, of the product or of exp fails at least one.
+// The last two stand just inside of the range of exp.
+fn kat_pow_bits() -> i64 {
+    let mut ok: i64 = 0;
+    ok = ok + chk_bits(pow(34.69185599826568, 0.0 - 4.149364416302652), 4511277737770084444, 0);
+    ok = ok + chk_bits(pow(68.14554422097045, 144.5900683779759), 8572829006778430640, 0);
+    ok = ok + chk_bits(pow(7.0, 350.5), 9038587527420532716, 0);
+    ok = ok + chk_bits(pow(1.1034593568748743, 0.0 - 7183.639926961681), 11731668605549655, 0);
+    ok = ok + chk_bits(pow(0.867, 3140.55), 1694682209859452052, 0);
+    ok = ok + chk_bits(pow(1.366, 0.0 - 2101.35), 348562962797343687, 0);
+    ok = ok + chk_bits(pow(1.0, __mind_bits_to_f64(9218868437227405311)), 4607182418800017408, 0);
+    ok = ok + chk_bits(pow(1.12, 6263.045442), 9218868374776162210, 0);
+    ok = ok + chk_bits(pow(1.12, 0.0 - 6574.372569), 1, 0);
+    return ok;
+}
+
+// pow where an argument is a NaN or an infinity: the number of checks that
+// passed, of 20. All results are exact, the sign of a zero included.
+fn kat_pow_limits() -> i64 {
+    let up: f64 = __mind_bits_to_f64(9218868437227405312);
+    let down: f64 = __mind_bits_to_f64(0 - 4503599627370496);
+    let nan: f64 = __mind_bits_to_f64(9221120237041090560);
+    let pinf: i64 = 9218868437227405312;
+    let ninf: i64 = 0 - 4503599627370496;
+    let one: i64 = 4607182418800017408;
+    let nzero: i64 = 0 - 9223372036854775807 - 1;
+    let mut ok: i64 = 0;
+    ok = ok + chk_bits(pow(nan, 0.0), one, 0);
+    ok = ok + chk_bits(pow(nan, 2.0), 9221120237041090560, 0);
+    ok = ok + chk_bits(pow(2.0, nan), 9221120237041090560, 0);
+    ok = ok + chk_bits(pow(1.0, up), one, 0);
+    ok = ok + chk_bits(pow(0.0 - 1.0, down), one, 0);
+    ok = ok + chk_bits(pow(2.0, up), pinf, 0);
+    ok = ok + chk_bits(pow(0.5, up), 0, 0);
+    ok = ok + chk_bits(pow(0.0 - 2.0, down), 0, 0);
+    ok = ok + chk_bits(pow(0.5, down), pinf, 0);
+    ok = ok + chk_bits(pow(up, 0.5), pinf, 0);
+    ok = ok + chk_bits(pow(up, 0.0 - 0.5), 0, 0);
+    ok = ok + chk_bits(pow(down, 1025.0), ninf, 0);
+    ok = ok + chk_bits(pow(down, 0.0 - 1025.0), nzero, 0);
+    ok = ok + chk_bits(pow(down, 9007199254740991.0), ninf, 0);
+    ok = ok + chk_bits(pow(down, 9007199254740992.0), pinf, 0);
+    ok = ok + chk_bits(pow(down, 10000000000000000000.0), pinf, 0);
+    ok = ok + chk_bits(pow(down, 4503599627370495.5), 0, 0);
+    ok = ok + chk_bits(pow(down, 0.5), 0, 0);
+    ok = ok + chk_bits(pow(nan, 0.5), 9221120237041090560, 0);
+    ok = ok + chk_bits(pow(0.0 - 2.0, nan), 9221120237041090560, 0);
+    return ok;
+}
+
+// pow of the two zeros: the number of checks that passed, of 8.
+fn kat_pow_zeros() -> i64 {
+    let up: f64 = __mind_bits_to_f64(9218868437227405312);
+    let down: f64 = __mind_bits_to_f64(0 - 4503599627370496);
+    let minus: f64 = __mind_bits_to_f64(0 - 9223372036854775807 - 1);
+    let pinf: i64 = 9218868437227405312;
+    let mut ok: i64 = 0;
+    ok = ok + chk_bits(pow(0.0, 2.0), 0, 0);
+    ok = ok + chk_bits(pow(0.0, 0.5), 0, 0);
+    ok = ok + chk_bits(pow(0.0, 0.0 - 2.0), pinf, 0);
+    ok = ok + chk_bits(pow(0.0, 0.0 - 0.5), pinf, 0);
+    ok = ok + chk_bits(pow(minus, 3.0), 0 - 9223372036854775807 - 1, 0);
+    ok = ok + chk_bits(pow(minus, 0.0 - 3.0), 0 - 4503599627370496, 0);
+    ok = ok + chk_bits(pow(minus, up), 0, 0);
+    ok = ok + chk_bits(pow(minus, down), pinf, 0);
+    return ok;
+}
+
+// pow with a result at the two ends of the f64 range: the number of checks that
+// passed, of 8. The correctly rounded values, computed with 80 decimal digits.
+fn kat_pow_range() -> i64 {
+    let pinf: i64 = 9218868437227405312;
+    let mut ok: i64 = 0;
+    ok = ok + chk_bits(pow(2.0, 10000000000000000000.0), pinf, 0);
+    ok = ok + chk_bits(pow(2.0, 0.0 - 10000000000000000000.0), 0, 0);
+    ok = ok + chk_bits(pow(2.0, 0.0 - 1023.0), 2251799813685248, 0);
+    ok = ok + chk_bits(pow(2.0, 0.0 - 1024.0), 1125899906842624, 0);
+    ok = ok + chk_bits(pow(0.0 - 2.0, 0.0 - 1024.0), 1125899906842624, 0);
+    ok = ok + chk_bits(pow(0.0 - 4.0, 0.0 - 513.0), 0 - 9223090561878065152, 0);
+    ok = ok + chk_bits(pow(10.0, 0.0 - 320.0), 2024, 0);
+    ok = ok + chk_bits(pow(0.5, 0.0 - 1024.0), pinf, 0);
+    return ok;
+}
+
 // A NaN for edge tests, synthesised only here (never in the shipped surface):
 // inf - inf is NaN by IEEE, produced without a byte-identity-sensitive divide.
 fn a_nan() -> f64 {
@@ -148,7 +272,7 @@ pub fn main() -> i64 {
     ran = ran + 1;
     fails = fails + (1 - is_nan(det_sqrt(0.0 - 4.0)));
 
-    // --- pow: exact on the integer path, <= 4 ulp otherwise ---
+    // --- pow: exact on the integer path, within 4 ulp on the two roots ---
     ran = ran + 1;
     fails = fails + (1 - chk_abs(pow(2.0, 10.0), 1024.0, 0.0));
     ran = ran + 1;
@@ -204,6 +328,22 @@ pub fn main() -> i64 {
     fails = fails + chk_ulp(det_sqrt(2.0), 1.415213562373095, 2.0);
     ran = ran + 1;
     fails = fails + chk_ulp(sin(0.5235987755982988), 0.51, 4.0);
+
+    // --- exp: the last bits ---
+    ran = ran + 13;
+    fails = fails + (13 - kat_exp_bits());
+
+    // --- pow over exp and log: the last bits ---
+    ran = ran + 9;
+    fails = fails + (9 - kat_pow_bits());
+
+    // --- pow: NaN, infinities and the ends of the range ---
+    ran = ran + 20;
+    fails = fails + (20 - kat_pow_limits());
+    ran = ran + 8;
+    fails = fails + (8 - kat_pow_zeros());
+    ran = ran + 8;
+    fails = fails + (8 - kat_pow_range());
 
     print(ran - fails);
     return fails;

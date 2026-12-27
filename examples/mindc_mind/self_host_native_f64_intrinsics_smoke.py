@@ -15,13 +15,14 @@
 Every program is compiled by a stage1 compiler ELF built from this tree's
 main.mind by the frozen pure-MIND seed, run, and its stdout words are compared
 with (a) a Python oracle that does not share code with the emitter (struct /
-math.sqrt / an IEEE re-execution of the detmath algorithm with coefficients read
-from std/detmath.mind) and (b) the same program built with `mindc build` (MLIR).
+math.sqrt / exp in 60 decimal digits / an IEEE re-execution of the detmath log)
+and (b) the same program built with `mindc build` (MLIR).
 The NaN of a sqrt (negative / NaN input) is the same canonical one.
 
 One [PASS]/[FAIL] line per word (scripts/gate_assert.py). Env: MINDC_BIN,
 W8_MAIN_MIND (stage1 source), W8_NO_MLIR=1 skips the MLIR legs.
 """
+import decimal
 import math
 import os
 import pathlib
@@ -146,39 +147,11 @@ def conv_cases(rng: random.Random):
     return cases
 
 
-# ---- detmath: extract exp/log (+ deps) from std/detmath.mind, IEEE re-execution ----
+# ---- detmath: extract exp/log (+ deps) from std/detmath.mind ----
 def detmath_fns() -> dict[str, str]:
     src = DETMATH.read_text()
     return {m.group(1): m.group(0) for m in
             re.finditer(r"^(?:pub )?fn (\w+)\(.*?^}\n", src, re.S | re.M)}
-
-
-def det_coeffs() -> list[float]:
-    body = detmath_fns()["det_exp"]
-    first = float(re.search(r"let mut t: f64 = ([0-9.eE+-]+);", body).group(1))
-    rest = [float(c) for c in re.findall(r"t = ([0-9.eE+-]+) \+ r \* t;", body)]
-    return [first] + rest
-
-
-def py_rnd(x: float) -> int:
-    return sat_f2i(x + 0.5) if x >= 0.0 else -sat_f2i(0.5 - x)
-
-
-def py_det_exp(x: float) -> float:
-    ln2_hi, ln2_lo, inv_ln2 = 0.6931467056274414, 0.00000047493250390941725, 1.4426950408889634
-    k = py_rnd(x * inv_ln2)
-    kf = float(k)
-    r = (x - kf * ln2_hi) - kf * ln2_lo
-    c = det_coeffs()
-    t = c[0]
-    for ci in c[1:]:
-        t = ci + r * t
-    y = t * 1.0
-    for _ in range(max(k, 0)):
-        y = y * 2.0
-    for _ in range(max(-k, 0)):
-        y = y / 2.0
-    return y
 
 
 def py_exp(x: float) -> float:
@@ -188,7 +161,10 @@ def py_exp(x: float) -> float:
         return math.inf
     if x <= 0.0 - 745.1332191019412:
         return 0.0
-    return py_det_exp(x)
+    # exp of std.detmath is correctly rounded on every case below (measured with 70
+    # digits), so the reference is that value: no copy of a constant or of the
+    # method stands here, and a change of the module that loses a bit is red.
+    return float(decimal.Decimal(x).exp(decimal.Context(prec=60)))
 
 
 def py_log(x: float) -> float:
@@ -215,7 +191,8 @@ def py_log(x: float) -> float:
 
 def detmath_prelude() -> str:
     f = detmath_fns()
-    return "".join(f[n] + "\n" for n in ("inf", "rnd_to_i64", "det_exp", "exp", "det_log_core", "log"))
+    return "".join(f[n] + "\n" for n in ("inf", "rnd_to_i64", "mul_err", "scale2", "exp_round", "exp_series",
+                                        "det_exp", "exp", "det_log_core", "log"))
 
 
 def detmath_cases(rng: random.Random):

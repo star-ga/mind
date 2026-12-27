@@ -9,6 +9,7 @@
 // 32-byte digests were computed with an independent SHA-256 over the
 // hand-derived preimage (see tests/std_evidence_kat/main.mind).
 
+import std.string;
 import std.mic_record;
 import std.evidence;
 import std.evidence_mic;
@@ -197,6 +198,74 @@ fn check_parent() -> i64 {
     0
 }
 
+// The result of evd_load after one entry of the 237-byte export was changed:
+// `how` 0 removes it, 1 stores it again as Bytes, 2 as an Int. 0 when an edit
+// failed. A second entry is changed the same way when `how2` is not 3.
+fn load_changed(name: String, how: i64, name2: String, how2: i64) -> i64 {
+    let a: i64 = export_bytes();
+    let h: i64 = mrec_decode(a, 237);
+    if h <= 0 || change(h, name, how) != 0 || change(h, name2, how2) != 0 {
+        return 0;
+    }
+    let e: i64 = mrec_encode(h);
+    evd_load(mrec_buf_addr(e), mrec_buf_len(e))
+}
+
+fn change(h: i64, name: String, how: i64) -> i64 {
+    if how == 3 {
+        return 0;
+    }
+    let k: i64 = __mind_alloc(64);
+    let kn: i64 = string_len(name);
+    for i in 0..kn {
+        __mind_store_i8(k + i, string_get_byte(name, i))
+    }
+    let gone: i64 = mrec_remove(h, k, kn);
+    if gone != 0 || how == 0 {
+        return gone;
+    }
+    if how == 1 {
+        return mrec_put_bytes(h, k, kn, k, 1);
+    }
+    mrec_put_int(h, k, kn, 7)
+}
+
+// A field of another type is reported as that, and a field that is not there as
+// that: the first of count, dropped, records and digest decides.
+fn check_reason() -> i64 {
+    let t: i64 = mrec_e_type();
+    let n: i64 = mrec_e_not_found();
+    let c: String = "std.evidence.count";
+    let d: String = "std.evidence.dropped";
+    let r: String = "std.evidence.records";
+    let g: String = "std.evidence.digest";
+    let v: String = "std.evidence.schema";
+    if load_changed(c, 1, c, 3) != t || load_changed(c, 0, c, 3) != n {
+        return 60;
+    }
+    if load_changed(d, 1, d, 3) != t || load_changed(d, 0, d, 3) != n {
+        return 61;
+    }
+    if load_changed(r, 2, r, 3) != t || load_changed(r, 0, r, 3) != n {
+        return 62;
+    }
+    if load_changed(g, 2, g, 3) != t || load_changed(g, 0, g, 3) != n {
+        return 63;
+    }
+    if load_changed(v, 1, v, 3) != t || load_changed(v, 0, v, 3) != n {
+        return 64;
+    }
+    if load_changed(c, 0, g, 2) != n || load_changed(c, 1, g, 0) != t || load_changed(d, 0, r, 2) != n || load_changed(r, 2, g, 0) != t {
+        return 65;
+    }
+    0
+}
+
+#[test]
+fn test_evidence_reason() {
+    assert check_reason() == 0;
+}
+
 #[test]
 fn test_evidence_parent() {
     assert check_parent() == 0;
@@ -212,9 +281,12 @@ fn main() -> i64 {
     if rc == 0 {
         rc = check_parent();
     }
+    if rc == 0 {
+        rc = check_reason();
+    }
     // CI requires this count, so a run that skipped a group cannot pass.
     if rc == 0 {
-        print("evd_load_groups_passed ", 2);
+        print("evd_load_groups_passed ", 3);
     }
     rc
 }

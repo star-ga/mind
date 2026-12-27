@@ -123,9 +123,11 @@ pub fn arena_cap(a: i64) -> i64 {
     __mind_load_i64(a + 8)
 }
 
-// Bytes still available before the next allocation would fail.
+// Bytes still available before the next allocation would fail: the largest size
+// that arena_alloc takes now, 0 when it takes none. An allocation is rounded up
+// to 8 bytes, so free bytes past the last multiple of 8 are not counted.
 pub fn arena_remaining(a: i64) -> i64 {
-    __mind_load_i64(a + 8) - __mind_load_i64(a + 16)
+    ((__mind_load_i64(a + 8) - __mind_load_i64(a + 16)) / 8) * 8
 }
 
 // High-water mark: the largest `used` value ever reached, across resets. Lets a
@@ -192,8 +194,9 @@ pub fn std_bounds_count(n: i64, max: i64) -> i64 {
 
 // std_wipe_free — zero the n bytes at p, then release p. The crypto and TLS
 // modules release each scratch buffer through it, so no key, schedule, state or
-// plaintext stays in freed memory.
+// plaintext stays in freed memory. An n below 0 ends the program.
 pub fn std_wipe_free(p: i64, n: i64) -> i64 {
+    let _ = std_bounds_count(n, 9223372036854775807);
     let mut i: i64 = 0;
     while i + 8 <= n {
         __mind_store_i64(p + i, 0);

@@ -288,12 +288,22 @@ fn evdm_load_rec(h: i64, want: i64) -> i64 {
     if mrec_int_at(h, si) != 1 {
         return evd_e_schema();
     }
+    // A field that is not there and a field of another type keep their code.
     let ci: i64 = evdm_find(h, 0, 1);
+    if ci < 0 {
+        return ci;
+    }
     let di: i64 = evdm_find(h, 2, 1);
+    if di < 0 {
+        return di;
+    }
     let ri: i64 = evdm_find(h, 4, 2);
+    if ri < 0 {
+        return ri;
+    }
     let gi: i64 = evdm_find(h, 1, 2);
-    if ci < 0 || di < 0 || ri < 0 || gi < 0 {
-        return mrec_e_not_found();
+    if gi < 0 {
+        return gi;
     }
     let count: i64 = mrec_int_at(h, ci);
     let dropped: i64 = mrec_int_at(h, di);

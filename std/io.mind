@@ -20,6 +20,10 @@
 //
 // Determinism: every input byte sequence round-trips byte-for-byte
 // (no buffering at this layer, no implicit newline conversion).
+//
+// A count below 0 names no result: the program ends (std_bounds_count).
+
+import std.arena;
 
 struct File {
     fd: i64,
@@ -53,14 +57,14 @@ pub fn file_fd(f: File) -> i64 {
 // the byte count or a negative sentinel.  Caller owns the buffer
 // lifetime — std.vec / std.string typically supplies it.
 pub fn file_read(f: File, buf_addr: i64, count: i64, offset: i64) -> i64 {
-    __mind_read(f.fd, buf_addr, count, offset)
+    __mind_read(f.fd, buf_addr, std_bounds_count(count, 9223372036854775807), offset)
 }
 
 // file_write — write `count` bytes from `buf_addr` into `f` at
 // stream offset `offset` (-1 means "current position").  Same
 // contract as `file_read` mirrored.
 pub fn file_write(f: File, buf_addr: i64, count: i64, offset: i64) -> i64 {
-    __mind_write(f.fd, buf_addr, count, offset)
+    __mind_write(f.fd, buf_addr, std_bounds_count(count, 9223372036854775807), offset)
 }
 
 // print_bytes — convenience wrapper: write `count` bytes from
@@ -68,20 +72,20 @@ pub fn file_write(f: File, buf_addr: i64, count: i64, offset: i64) -> i64 {
 // shape lets mind-nerve's streaming-tokens emit one syscall per
 // chunk without buffering at this layer.
 pub fn print_bytes(buf_addr: i64, count: i64) -> i64 {
-    __mind_write(1, buf_addr, count, 0 - 1)
+    __mind_write(1, buf_addr, std_bounds_count(count, 9223372036854775807), 0 - 1)
 }
 
 // eprint_bytes — same, to stderr.  Negative offset sentinel is the
 // "use current position" convention from `pread`/`pwrite`.
 pub fn eprint_bytes(buf_addr: i64, count: i64) -> i64 {
-    __mind_write(2, buf_addr, count, 0 - 1)
+    __mind_write(2, buf_addr, std_bounds_count(count, 9223372036854775807), 0 - 1)
 }
 
 // read_stdin_bytes — read up to `count` bytes from stdin into
 // `buf_addr` at the current position.  Returns the byte count or
 // a negative sentinel.
 pub fn read_stdin_bytes(buf_addr: i64, count: i64) -> i64 {
-    __mind_read(0, buf_addr, count, 0 - 1)
+    __mind_read(0, buf_addr, std_bounds_count(count, 9223372036854775807), 0 - 1)
 }
 
 // ---------------------------------------------------------------------------

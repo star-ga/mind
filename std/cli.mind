@@ -106,7 +106,9 @@ fn cli_args_from_os_rec(a: Args, i: i64, argc: i64) -> Args {
     cli_args_from_os_rec(args_push(a, s), i + 1, argc)
 }
 
-// args_from_os — the real OS argv as an Args value.
+// args_from_os — the real OS argv as an Args value.  Entry 0 is the program name,
+// so `args_subcommand` of it gives the program name; the first own argument is
+// `args_get(a, 1)`, present when `args_len(a) > 1`.
 pub fn args_from_os() -> Args {
     cli_args_from_os_rec(args_new(), 0, __mind_argc())
 }
