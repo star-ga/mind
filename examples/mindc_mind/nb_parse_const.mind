@@ -352,6 +352,9 @@ pub fn const_decl(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
 // the span of the declared type in words 5 and 6: the constant has that type. The name
 // that uses it stands at buf[lo..hi).
 pub fn const_use(toks: Vec, buf: i64, np: i64, lo: i64, hi: i64) -> i64 {
+    if const_readable(toks, buf, np) == 0 {
+        return const_no_value(toks, lo, hi);
+    }
     let v: i64 = const_read_init(toks, buf, np);
     let n: i64 = syn_intlit_at(v, lo, hi);
     let tlo: i64 = tok_lo(toks, np + 2);

@@ -298,14 +298,14 @@ REFUSED = [
     ("char empty ''", M("return '';"), "0B"),
     ("char unterminated", M("return 'A;"), "0B"),
     ("char multi nested in if", M("if 1>0 { return 'AB'; } return 0;"), "0B"),
-    # Top-level `const NAME: i64 = <int>;` is inlined at each use (SUPPORTED below).
-    # The boundary stays fail-closed: an initializer that is no integer literal
-    # (const-expr RHS is a later slice) refuses, a negative value of an unsigned type
-    # refuses, and a DUPLICATE decl of the same name is ambiguous -> refuse.
+    # Top-level `const NAME: i64 = <int>;` is inlined at each use (SUPPORTED below), and so is an
+    # `i64` constant expression (nb_const_fold.mind). The boundary stays fail-closed: a value that
+    # does not exist refuses, a negative value of an unsigned type refuses, and a DUPLICATE decl of
+    # the same name is ambiguous -> refuse.
     ("const negative of an unsigned type",
      "const n: u8 = -1;\nfn main()->i64{ return n as i64; }", "0B"),
-    ("const non-int RHS (const-expr later slice)",
-     "const N: i64 = 1 + 2;\nfn main()->i64{ return N; }", "0B"),
+    ("const with no value (division by zero)",
+     "const N: i64 = 1 / 0;\nfn main()->i64{ return N; }", "0B"),
     ("const duplicate decl (ambiguous)",
      "const N: i64 = 5;\nconst N: i64 = 6;\nfn main()->i64{ return N; }", "0B"),
     # A value of the declared type i64 has no element, no slot and no field, and an array or a tuple is no i64.
@@ -335,6 +335,7 @@ SUPPORTED = [
     # the module const table): a local `let N` or a param `N` of the same name
     # WINS over the const (for_var_visible leaves the ident an ast_ident so the
     # emitter's let-env/param lookup resolves it).
+    ("const expression -> value", "const N: i64 = 1 + 2;\nfn main()->i64{ return N; }", 3),
     ("const use -> value", "const N: i64 = 5;\nfn main()->i64{ return N; }", 5),
     ("const lowercase name", "const n: i64 = 5;\nfn main()->i64{ return n; }", 5),
     ("const negative", "const N: i64 = -5;\nfn main()->i64{ return N + 9; }", 4),

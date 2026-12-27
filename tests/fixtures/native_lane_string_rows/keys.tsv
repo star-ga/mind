@@ -27,6 +27,7 @@ lane.extern.unknown_symbol	64
 closure.std_symbol_collision	-
 native.block_shadow	-
 lane.call.unknown	-
+lane.source.const_value	134
 lower.materialization_refused	-
 lane.source.top_level	-
 scope.entry_does_not_parse	-

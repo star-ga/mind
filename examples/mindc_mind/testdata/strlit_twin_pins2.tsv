@@ -1,5 +1,5 @@
 # name	class	row	source (\n = newline), as strlit_twin_pins.tsv
-s01_const_ident_value	refuse	TWIN-STRLIT-TY	const N: i64 = 3;\nconst K: i64 = N;\nfn main() -> i64 { let s = "a"; return K; }\n
+s01_const_ident_value	byte	TWIN-STRLIT-TY	const N: i64 = 3;\nconst K: i64 = N;\nfn main() -> i64 { let s = "a"; return K; }\n
 s02_const_string_from_const	refuse	TWIN-STRLIT-TY	const A: String = "a";\nconst B: String = A;\nfn main() -> i64 { let t: String = B; return 0; }\n
 s03_let_u8_in_if	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; if 1 == 1 { let x: u8 = 3; return x; } return 0; }\n
 s04_let_u8_in_else	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; if 1 == 2 { return 1; } else { let x: u8 = 3; return x; } }\n
