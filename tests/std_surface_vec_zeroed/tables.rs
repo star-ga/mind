@@ -99,7 +99,7 @@ pub(super) const INJECT: &[(&str, usize)] = &[
     ("map_new", 1), ("map_insert_first", 2), ("string_new", 1), ("string_push_byte_first", 1),
     ("string_push_str_grow", 1), ("string_slice", 2), ("string_slice_from", 2),
     ("string_trim", 2), ("string_from_utf8_bytes", 2), ("read_to_string", 1),
-    ("region_enter", 1), ("region_track_grow", 1),
+    ("region_enter", 1), ("region_track_grow", 1), ("gen_alloc_first", 2), ("gen_alloc_grow", 2),
     ("string_append_grow", 1),
     ("string_record", 1),
     ("string_append_inplace", 0),
@@ -107,17 +107,20 @@ pub(super) const INJECT: &[(&str, usize)] = &[
 ];
 
 /// Checks that no `mind_alloc_checked` call site covers, as (file, text).
-/// The two region frame allocations and the `__mind_realloc` guard.
+/// The two region frame allocations, the two of the handle table and the
+/// `__mind_realloc` guard.
 #[rustfmt::skip]
 pub(super) const NULL_CHECKS: &[(&str, &str)] = &[
     ("mind_growth.h", "if (!f->ptrs) __mind_alloc_trap();"),
     ("mind_growth.h", "if (!new_ptrs) __mind_alloc_trap();"),
-    ("mind_alloc_guard.h", "    if (new_bytes <= 0) {\n        if (addr == 0 && new_bytes == 0) return __mind_alloc(24);\n        if (addr != 0 && new_bytes == 0) free((void *)(uintptr_t)addr);\n        return 0;\n    }\n"),
+    ("mind_genref.h", "if (!genref_table) __mind_alloc_trap();"),
+    ("mind_genref.h", "if (!t) __mind_alloc_trap();"),
+    ("mind_alloc_guard.h", "    if (new_bytes <= 0) {\n        if (addr == 0 && new_bytes == 0) return __mind_alloc(24);\n        if (addr != 0 && new_bytes == 0) __mind_free(addr);\n        return 0;\n    }\n"),
 ];
 
 /// (leg, file, the clearing code, the code of the mutant that does not clear).
 #[rustfmt::skip]
 pub(super) const ZERO_LEGS: &[(&str, &str, &str, &str)] = &[
-    ("gen_alloc_is_zero", "mind_intrinsics.c", "(void *)(uintptr_t)__mind_alloc(bytes); /* zeroed */", "malloc((size_t)bytes);"),
+    ("gen_alloc_is_zero", "mind_genref.h", "(void *)(uintptr_t)mind_alloc_checked(bytes); /* zeroed */", "malloc((size_t)bytes);"),
     ("large_rest_is_zero", "mind_alloc_guard.h", "mind_clear_rest(calloc(1, (size_t)bytes), (size_t)bytes)", "(int64_t)(uintptr_t)calloc(1, (size_t)bytes)"),
 ];

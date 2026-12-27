@@ -445,6 +445,11 @@ The generation counter is 64 bits. After 2^64 allocations at the same memory
 address, the counter wraps and a stale `GenRef<T>` would incorrectly pass the
 generation check.
 
+**Shipped: a slot at its last generation is retired.** The runtime counter has
+32 bits. When a slot is freed at the last value, it goes on no free list, so no
+later handle can equal an old one, and the program goes on
+(`runtime-support/mind_genref.h`). The first proposal follows.
+
 **Proposed: panic on counter wrap.** Wrap-around at a single allocation seat
 requires 2^64 frees at that address — effectively unbounded for any real
 workload. The panic-on-wrap policy is safe (no silent incorrect deref), and

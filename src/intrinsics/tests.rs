@@ -12,14 +12,16 @@ mod pinned_copies;
 
 /// Every `__mind_*` symbol `runtime-support/mind_intrinsics.c` EXPORTS, with
 /// the parts it includes (`mind_fs_read.h` holds `__mind_open`, `mind_growth.h`
-/// the `__mind_region_*` frame functions), sorted.
+/// the `__mind_region_*` frame functions, `mind_genref.h` the `__mind_gen_*`
+/// calls), sorted.
 fn exported_runtime_support_intrinsics() -> Vec<String> {
     const C_SRC: &str = include_str!("../../runtime-support/mind_intrinsics.c");
-    const C_PARTS: [&str; 4] = [
+    const C_PARTS: [&str; 5] = [
         include_str!("../../runtime-support/mind_growth.h"),
         include_str!("../../runtime-support/mind_fs_read.h"),
         include_str!("../../runtime-support/mind_alloc_guard.h"),
         include_str!("../../runtime-support/mind_string_push.h"),
+        include_str!("../../runtime-support/mind_genref.h"),
     ];
     let mut names = Vec::new();
     for line in C_SRC
@@ -63,7 +65,7 @@ fn classification_covers_every_runtime_support_intrinsic() {
         exported.len()
     );
     // Positive control: the scan reads the included parts, not only the file.
-    for name in ["__mind_open", "__mind_region_enter"] {
+    for name in ["__mind_open", "__mind_region_enter", "__mind_gen_alloc"] {
         assert!(exported.iter().any(|n| n == name), "{name} was not scanned");
     }
     let unclassified: Vec<&String> = exported
