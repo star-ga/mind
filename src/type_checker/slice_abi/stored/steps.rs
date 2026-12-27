@@ -2,10 +2,11 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A calculation of numbers alone runs in the type of its place, and no step of it leaves the range
-//! of that type: `200 + 100` for a `u8`, `-(3)` for a `u64` and `18446744073709551615 >> 1` for an
-//! `i64` are refused at the number or the step (`E2408`). One number that stands alone keeps the
-//! rules of its place (`wide`), and a shift to the left takes its low bits.
+//! A calculation of numbers alone runs in the type of its place and wraps there, as integers do
+//! (`docs/determinism.md`): a step of it is never refused. Where the mathematical result of the
+//! whole does not fit, `200 + 100` for a `u8`, it has a warning (a later release refuses it). Only
+//! a number above an `i64` under `/`, `%` or `>>` of an `i64` is E2408, for 0.10.8 gave a wrong
+//! value there. One number that stands alone keeps the rules of its place (`wide`).
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
@@ -111,40 +112,6 @@ fn number(node: &Node, int: &Integer) -> Result<i128, Stop> {
     }
 }
 
-/// The value of `node` as 0.10.8 calculated it, in 64 bits, where that is the value of the numbers:
-/// no step leaves an `i64`, and a division, a remainder and a shift take no number below 0.
-fn exact(node: &Node) -> Option<i128> {
-    let word = |n: i128| i64::try_from(n).ok().map(i128::from);
-    match node {
-        Node::Paren(inner, _) => exact(inner),
-        Node::Neg { operand, .. } => word(-exact(operand)?),
-        Node::Binary {
-            op, left, right, ..
-        } => {
-            let (a, b) = (exact(left)?, exact(right)?);
-            let whole = a >= 0 && b > 0;
-            word(match op {
-                BinOp::Add => a + b,
-                BinOp::Sub => a - b,
-                BinOp::Mul => a.checked_mul(b)?,
-                BinOp::Div if whole => a / b,
-                BinOp::Mod if whole => a % b,
-                _ => return None,
-            })
-        }
-        Node::Bitwise {
-            op: BitOp::Shr,
-            left,
-            right,
-            ..
-        } => {
-            let (a, count) = (exact(left)?, literal(right)?);
-            (a >= 0 && (0..8).contains(&count)).then(|| a >> count)
-        }
-        _ => word(literal(node)?),
-    }
-}
-
 /// Is there a division, a remainder or a shift to the right in `node`? Only those read the bits
 /// that a narrower type cuts, so without one 0.10.8 gave the wrapped value of the type.
 fn divides(node: &Node) -> bool {
@@ -160,45 +127,38 @@ fn divides(node: &Node) -> bool {
     }
 }
 
-/// The value of `node` as numbers, and whether each number in it is a value of `int`.
-fn math(node: &Node, int: &Integer) -> Option<(i128, bool)> {
+/// The mathematical value of `node`; `None` where it is not the one that wrapping steps give.
+fn math(node: &Node) -> Option<i128> {
     match node {
-        Node::Paren(inner, _) => math(inner, int),
-        Node::Neg { operand, .. } => {
-            // `-128` is one number.
-            let (n, each) = math(operand, int)?;
-            let one = literal(operand).is_some_and(|n| held(-n, node.span(), int).is_ok());
-            Some((n.checked_neg()?, each || one))
-        }
+        Node::Paren(inner, _) => math(inner),
+        Node::Neg { operand, .. } => math(operand)?.checked_neg(),
         Node::Binary {
             op, left, right, ..
         } => {
-            let ((a, one), (b, two)) = (math(left, int)?, math(right, int)?);
-            let n = match op {
-                BinOp::Add => a.checked_add(b)?,
-                BinOp::Sub => a.checked_sub(b)?,
-                BinOp::Mul => a.checked_mul(b)?,
-                _ => return None,
-            };
-            Some((n, one && two))
+            let (a, b) = (math(left)?, math(right)?);
+            match op {
+                BinOp::Add => a.checked_add(b),
+                BinOp::Sub => a.checked_sub(b),
+                BinOp::Mul => a.checked_mul(b),
+                BinOp::Div if a >= 0 && b > 0 => Some(a / b),
+                BinOp::Mod if a >= 0 && b > 0 => Some(a % b),
+                _ => None,
+            }
         }
         Node::Bitwise {
             op, left, right, ..
         } => {
-            let ((a, one), (b, two)) = (math(left, int)?, math(right, int)?);
-            let n = match op {
-                BitOp::Shl => a.checked_mul(1i128.checked_shl(u32::try_from(b).ok()?)?)?,
-                BitOp::And => a & b,
-                BitOp::Or => a | b,
-                BitOp::Xor => a ^ b,
-                BitOp::Shr => return None,
-            };
-            Some((n, one && two))
+            let (a, b) = (math(left)?, math(right)?);
+            let count = u32::try_from(b).ok().filter(|count| *count < 128);
+            match op {
+                BitOp::Shl => a.checked_mul(1i128.checked_shl(count?)?),
+                BitOp::Shr => (a >= 0).then_some(a >> count?),
+                BitOp::And => Some(a & b),
+                BitOp::Or => Some(a | b),
+                BitOp::Xor => Some(a ^ b),
+            }
         }
-        _ => {
-            let n = literal(node)?;
-            Some((n, held(n, node.span(), int).is_ok()))
-        }
+        _ => literal(node),
     }
 }
 
@@ -271,35 +231,23 @@ impl Stores<'_> {
             }
             _ => return false,
         };
-        // The result is a value of the type, and it is the one that was built: a warning. So is a
-        // number below 0 in a place without a sign, the common way to write all bits.
-        let result = exact(value);
-        let kept = result.is_some_and(|result| held(result, span, &int).is_ok());
-        let below = result.filter(|&result| !int.signed && result < 0);
         let ((low, high), ty) = (ends(&int), render_type(ty));
-        if let Some(below) = below {
+        // A number above an `i64` had the wrong sign under `/`, `%` and `>>`.
+        if !(int.signed && divides(value) && reads_high(value)) {
+            let result = math(value);
+            if result.is_some_and(|result| held(result, span, &int).is_ok()) {
+                return true;
+            }
+            let written = match result.filter(|&result| !int.signed && result < 0) {
+                Some(below) => format!("`{below} as {ty}`"),
+                None => format!(
+                    "another type at a number, as in `{}u64`, and cast the result",
+                    n.unsigned_abs().min(u64::MAX.into())
+                ),
+            };
             let message = format!(
-                "{below} is no `{ty}` ({low} to {high}): it is built as before, with the bits of \
-                 the number below 0, and from 0.11 on this is refused; write `{below} as {ty}`"
-            );
-            self.report(message, span, VALUE_CHANGE_CODE);
-            return true;
-        }
-        // 0.10.8 calculated in 64 bits and cut to the type: that is the wrapped value, which is
-        // the right one by `docs/determinism.md`. A number above an `i64` under `/`, `%` or `>>`
-        // of an `i64` had the wrong sign there.
-        let high = int.signed && divides(value) && reads_high(value);
-        let built = !high && (int.bits == 64 || !divides(value) || kept);
-        let plain = math(value, &int).is_some_and(|(n, each)| each && held(n, span, &int).is_ok());
-        if built && int.bits == 64 && plain {
-            return true;
-        }
-        if built {
-            let message = format!(
-                "a step of this calculation of numbers gives {n}, which is no `{ty}` ({low} to \
-                 {high}): from 0.11 on this is refused; name another type at a number, as in \
-                 `{}u64`, and cast the result",
-                n.unsigned_abs().min(u64::MAX.into())
+                "this calculation of numbers gives {n}, which is no `{ty}` ({low} to {high}): it \
+                 wraps, as before, and from 0.11 on this is refused; write {written}"
             );
             self.report(message, span, VALUE_CHANGE_CODE);
             return true;

@@ -108,13 +108,12 @@ The counter of `for i in a..b` has the type of the bounds: with `b` of the type 
 bits. For a wider calculation write `(i as i64) * (i as i64)`. A written bound that this type does
 not hold is `E2408`, as 258 beside a `u8`; the end may be one behind the largest number, `s..256`.
 
-A calculation of numbers alone runs in the type of its place. A step that leaves the range of that
-type wraps two's-complement, as before, with the warning `value_change`, and from 0.11 on it is
-refused: `200 + 100` in a `u8` is 44, `9223372036854775807 + 1` in an `i64` is the smallest `i64`,
-and `-1` in a `u64` has all bits, written `-1 as u64`. A 64-bit calculation whose numbers and result
-fit, as `(1 << 63) - 1`, has no warning. `18446744073709551615 >> 1` beside an `i64`, and `/` or `%`
-of such a number, are `E2408`, and so is a `/`, `%` or `>>` in a narrower type whose result does not
-fit. The name of a constant and a cast are no
+A calculation of numbers alone runs in the type of its place (without a place in an `i64`) and wraps
+two's-complement: no step of it is refused. Where the mathematical result of the whole does not fit
+the place, as `255 + 1` in a `u8`, `9223372036854775807 + 1` in an `i64` or `-1` in a `u64`, it has
+the warning `value_change`, and from 0.11 on it is refused; write `-1 as u64` for all bits. A number
+above the largest `i64` under `/`, `%` or `>>` of an `i64` is `E2408`. A single number that does not
+fit its place keeps its own rule. The name of a constant and a cast are no
 numbers alone, and `<<` keeps the low bits.
 
 An operator on two arrays `[T; N]` gives for each element what it gives for two values of `T`: the
