@@ -5,7 +5,7 @@
 //! `std` text formats at RUN time: each program in `tests/std_format/` prints
 //! what its `.out` file holds, on the MLIR back end, and on the native back end
 //! when the native back end takes the program. A program with `import
-//! std.string` runs the C runtime's twin of that module, so two programs also
+//! std.string` runs the C runtime's twin of that module, so some programs also
 //! run against the MIND bodies under other names.
 
 #![cfg(all(

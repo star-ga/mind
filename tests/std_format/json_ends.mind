@@ -1,0 +1,64 @@
+// Each text is cut before its end: refused, and nothing behind it is read.
+// Each text is written as four little-endian words. It ends at the end of a page
+// that has no page behind it, so a read behind the text ends the program.
+import std.json;
+
+extern "C" {
+    unsafe fn mmap(addr: i64, length: i64, prot: i32, flags: i32, fd: i32, offset: i64) -> i64;
+    unsafe fn mprotect(addr: i64, length: i64, prot: i32) -> i32;
+}
+
+fn page_end() -> i64 {
+    let none: i64 = 0 - 1;
+    let base: i64 = mmap(0, 8192, 3, 34, none as i32, 0);
+    let _ = mprotect(base + 4096, 4096, 0);
+    base + 4096
+}
+
+// Prints `id` and gives 1 when jv_parse does not say `want` (1 takes it).
+fn see(end: i64, id: i64, n: i64, w0: i64, w1: i64, w2: i64, w3: i64, want: i64) -> i64 {
+    let q: i64 = __mind_alloc(32);
+    __mind_store_i64(q, w0);
+    __mind_store_i64(q + 8, w1);
+    __mind_store_i64(q + 16, w2);
+    __mind_store_i64(q + 24, w3);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(end - n + i, __mind_load_i8(q + i));
+        i = i + 1;
+    }
+    let mut got: i64 = 0;
+    if jv_parse(end - n, n) != 0 {
+        got = 1;
+    }
+    if got != want {
+        print(id);
+        return 1;
+    }
+    0
+}
+
+fn main() -> i64 {
+    let e: i64 = page_end();
+    let mut bad: i64 = 0;
+    bad = bad + see(e, 0, 7, 28203814967663650, 0, 0, 0, 0);
+    bad = bad + see(e, 1, 13, 6657502466457033762, 206970381429, 0, 0, 0);
+    bad = bad + see(e, 2, 8, 6657502466457033762, 0, 0, 0, 0);
+    bad = bad + see(e, 3, 9, 6657502466457033762, 117, 0, 0, 0);
+    bad = bad + see(e, 4, 4, 812997666, 0, 0, 0, 0);
+    bad = bad + see(e, 5, 3, 7691298, 0, 0, 0, 0);
+    bad = bad + see(e, 6, 2, 23586, 0, 0, 0, 0);
+    bad = bad + see(e, 7, 2, 23586, 0, 0, 0, 0);
+    bad = bad + see(e, 8, 3, 7107950, 0, 0, 0, 0);
+    bad = bad + see(e, 9, 2, 29300, 0, 0, 0, 0);
+    bad = bad + see(e, 10, 4, 1936482662, 0, 0, 0, 0);
+    bad = bad + see(e, 11, 2, 24866, 0, 0, 0, 0);
+    bad = bad + see(e, 12, 4, 841757019, 0, 0, 0, 0);
+    bad = bad + see(e, 13, 6, 54125754655355, 0, 0, 0, 0);
+    bad = bad + see(e, 14, 4, 576791163, 0, 0, 0, 0);
+    bad = bad + see(e, 15, 2, 11825, 0, 0, 0, 0);
+    bad = bad + see(e, 16, 3, 2843953, 0, 0, 0, 0);
+    bad = bad + see(e, 17, 1, 45, 0, 0, 0, 0);
+    print(bad);
+    return 0;
+}

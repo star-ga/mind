@@ -1,0 +1,16 @@
+// Group 0 is the match. Another group is refused with 0, never an empty text.
+import std.string;
+import std.regex;
+
+fn main() -> i64 {
+    let pat: String = "(a+)(b+)";
+    let inp: String = "xaabb";
+    let rx: i64 = rx_compile(string_addr(pat), string_len(pat));
+    let whole: i64 = rx_capture(rx, string_addr(inp), string_len(inp), 0);
+    print(__mind_load_i64(whole + 8));
+    print(rx_capture(rx, string_addr(inp), string_len(inp), 1));
+    print(rx_capture(rx, string_addr(inp), string_len(inp), 2));
+    let none: i64 = 0 - 1;
+    print(rx_capture(rx, string_addr(inp), string_len(inp), none));
+    return 0;
+}

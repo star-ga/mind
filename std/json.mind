@@ -11,23 +11,11 @@
 // Value representation -- JsonValue is a heap-record accessed via opaque i64 handle.
 //
 // Heap layout of a JsonValue record (17 fields x 8 bytes = 136 bytes):
-//   offset   0  kind      -- 0=Null 1=Bool 2=Number 3=String 4=Array 5=Object
-//   offset   8  b         -- bool value (kind=1): 0=false 1=true
-//   offset  16  n_int     -- integer part of number (kind=2), i64
-//   offset  24  n_frac    -- fractional part numerator (kind=2), i64
-//   offset  32  n_frac_d  -- fractional part denominator power of 10 (kind=2), i64
-//   offset  40  n_neg     -- 1 if number is negative (kind=2)
-//   offset  48  n_is_int  -- 1 if the number is written with no fraction (1e5 too)
-//   offset  56  s_addr    -- String.addr (kind=3)
-//   offset  64  s_len     -- String.len  (kind=3)
-//   offset  72  s_cap     -- String.cap  (kind=3)
-//   offset  80  arr_addr  -- Vec.addr of i64 handles (kind=4)
-//   offset  88  arr_len   -- Vec.len
-//   offset  96  arr_cap   -- Vec.cap
-//   offset 104  tbl_keys  -- Map.keys_addr (i64 handles to String heap records)
-//   offset 112  tbl_vals  -- Map.vals_addr (i64 handles to JsonValue)
-//   offset 120  tbl_len   -- Map.len
-//   offset 128  tbl_cap   -- Map.cap
+//   0 kind (0=Null 1=Bool 2=Number 3=String 4=Array 5=Object), 8 b (bool: 0, 1)
+//   16 n_int, 24 n_frac, 32 n_frac_d (power of 10), 40 n_neg (kind=2)
+//   48 n_is_int (the value is held as an integer), 56 n_exp (written with `e`)
+//   56 s_addr, 64 s_len, 72 s_cap (kind=3); 80 arr_addr, 88 arr_len, 96 arr_cap
+//   104 tbl_keys (handles to String records), 112 tbl_vals, 120 tbl_len, 128 tbl_cap
 //
 // A String heap record is 3 x 8 bytes: [addr | len | cap].
 // Numbers are stored as integer + fractional parts to avoid f64 in the ABI;
@@ -89,6 +77,10 @@ pub fn jv_n_frac_d(h: i64) -> i64 {
 pub fn jv_n_neg(h: i64) -> i64 {
     __mind_load_i64(h + 40)
 }
+// 1 for a number that the text wrote with an exponent.
+pub fn jv_n_exp(h: i64) -> i64 {
+    __mind_load_i64(h + 56)
+}
 pub fn jv_n_is_int(h: i64) -> i64 {
     __mind_load_i64(h + 48)
 }
@@ -127,23 +119,11 @@ pub fn jv_tbl_cap(h: i64) -> i64 {
 
 fn jv_alloc() -> i64 {
     let h: i64 = __mind_alloc(136);
-    __mind_store_i64(h + 0, 0);
-    __mind_store_i64(h + 8, 0);
-    __mind_store_i64(h + 16, 0);
-    __mind_store_i64(h + 24, 0);
-    __mind_store_i64(h + 32, 0);
-    __mind_store_i64(h + 40, 0);
-    __mind_store_i64(h + 48, 0);
-    __mind_store_i64(h + 56, 0);
-    __mind_store_i64(h + 64, 0);
-    __mind_store_i64(h + 72, 0);
-    __mind_store_i64(h + 80, 0);
-    __mind_store_i64(h + 88, 0);
-    __mind_store_i64(h + 96, 0);
-    __mind_store_i64(h + 104, 0);
-    __mind_store_i64(h + 112, 0);
-    __mind_store_i64(h + 120, 0);
-    __mind_store_i64(h + 128, 0);
+    let mut i: i64 = 0;
+    while i < 136 {
+        __mind_store_i64(h + i, 0);
+        i = i + 8;
+    }
     h
 }
 
@@ -202,6 +182,10 @@ fn jv_load_byte(buf: i64, i: i64) -> i64 {
 
 fn jv_copy_bytes(src: i64, dst: i64, n: i64) -> i64 {
     let mut i: i64 = 0;
+    while i + 8 <= n {
+        __mind_store_i64(dst + i, __mind_load_i64(src + i));
+        i = i + 8;
+    }
     while i < n {
         __mind_store_i8(dst + i, __mind_load_i8(src + i));
         i = i + 1;
@@ -273,30 +257,37 @@ fn jvsb_new() -> i64 {
     h
 }
 
+fn jvsb_grow(h: i64, need: i64) -> i64 {
+    let mut cap: i64 = __mind_load_i64(h + 16);
+    if need <= cap {
+        return __mind_load_i64(h + 0);
+    }
+    if cap == 0 {
+        cap = 16;
+    }
+    while cap < need {
+        cap = cap * 2;
+    }
+    let d: i64 = __mind_alloc(cap);
+    let _ = jv_copy_bytes(__mind_load_i64(h + 0), d, __mind_load_i64(h + 8));
+    __mind_store_i64(h + 0, d);
+    __mind_store_i64(h + 16, cap);
+    d
+}
+
 fn jvsb_push(h: i64, b: i64) -> i64 {
-    let old_len: i64 = __mind_load_i64(h + 8);
-    let old_cap: i64 = __mind_load_i64(h + 16);
-    let old_dat: i64 = __mind_load_i64(h + 0);
-    let new_cap: i64 = if old_cap == 0 {
-        16
-    } else {
-        if old_len < old_cap {
-            old_cap
-        } else {
-            old_cap * 2
-        }
-    };
-    let new_dat: i64 = if new_cap == old_cap {
-        old_dat
-    } else {
-        let d: i64 = __mind_alloc(new_cap);
-        let _ = jv_copy_bytes(old_dat, d, old_len);
-        d
-    };
-    __mind_store_i8(new_dat + old_len, b);
-    __mind_store_i64(h + 0, new_dat);
-    __mind_store_i64(h + 8, old_len + 1);
-    __mind_store_i64(h + 16, new_cap);
+    let len: i64 = __mind_load_i64(h + 8);
+    let dat: i64 = jvsb_grow(h, len + 1);
+    __mind_store_i8(dat + len, b);
+    __mind_store_i64(h + 8, len + 1);
+    0
+}
+
+fn jvsb_append(h: i64, src: i64, n: i64) -> i64 {
+    let len: i64 = __mind_load_i64(h + 8);
+    let dat: i64 = jvsb_grow(h, len + n);
+    let _ = jv_copy_bytes(src, dat + len, n);
+    __mind_store_i64(h + 8, len + n);
     0
 }
 
@@ -329,30 +320,26 @@ fn jvstr_eq_h(a: i64, b: i64) -> i64 {
 
 // --- Array push ---
 
+// The next capacity of an array or a table.
+fn jv_more(cap: i64) -> i64 {
+    if cap == 0 {
+        return 4;
+    }
+    cap * 2
+}
+
 fn jv_arr_push(h: i64, elem: i64) -> i64 {
     let old_len: i64 = __mind_load_i64(h + 88);
     let old_cap: i64 = __mind_load_i64(h + 96);
-    let old_addr: i64 = __mind_load_i64(h + 80);
-    let new_cap: i64 = if old_cap == 0 {
-        4
-    } else {
-        if old_len < old_cap {
-            old_cap
-        } else {
-            old_cap * 2
-        }
-    };
-    let new_addr: i64 = if new_cap == old_cap {
-        old_addr
-    } else {
+    if old_len >= old_cap {
+        let new_cap: i64 = jv_more(old_cap);
         let a: i64 = __mind_alloc(new_cap * 8);
-        let _ = jv_copy_i64s(old_addr, a, old_len);
-        a
-    };
-    __mind_store_i64(new_addr + old_len * 8, elem);
-    __mind_store_i64(h + 80, new_addr);
+        let _ = jv_copy_i64s(__mind_load_i64(h + 80), a, old_len);
+        __mind_store_i64(h + 80, a);
+        __mind_store_i64(h + 96, new_cap)
+    }
+    __mind_store_i64(__mind_load_i64(h + 80) + old_len * 8, elem);
     __mind_store_i64(h + 88, old_len + 1);
-    __mind_store_i64(h + 96, new_cap);
     0
 }
 
@@ -368,42 +355,26 @@ fn jv_tbl_set(h: i64, key_h: i64, val_h: i64) -> i64 {
     let old_keys: i64 = __mind_load_i64(h + 104);
     let old_vals: i64 = __mind_load_i64(h + 112);
     let mut idx: i64 = 0;
-    let mut updated: i64 = 0;
     while idx < old_len {
-        let k: i64 = __mind_load_i64(old_keys + idx * 8);
-        if jvstr_eq_h(k, key_h) == 1 {
+        if jvstr_eq_h(__mind_load_i64(old_keys + idx * 8), key_h) == 1 {
             __mind_store_i64(old_vals + idx * 8, val_h);
-            updated = 1;
-            idx = old_len;
-        } else {
-            idx = idx + 1;
+            return 0;
         }
+        idx = idx + 1;
     }
-    if updated == 0 {
-        let new_cap: i64 = if old_cap == 0 {
-            4
-        } else {
-            if old_len < old_cap {
-                old_cap
-            } else {
-                old_cap * 2
-            }
-        };
-        let mut new_keys: i64 = old_keys;
-        let mut new_vals: i64 = old_vals;
-        if new_cap != old_cap {
-            new_keys = __mind_alloc(new_cap * 8);
-            let _ = jv_copy_i64s(old_keys, new_keys, old_len);
-            new_vals = __mind_alloc(new_cap * 8);
-            let _ = jv_copy_i64s(old_vals, new_vals, old_len);
-        }
-        __mind_store_i64(new_keys + old_len * 8, key_h);
-        __mind_store_i64(new_vals + old_len * 8, val_h);
-        __mind_store_i64(h + 104, new_keys);
-        __mind_store_i64(h + 112, new_vals);
-        __mind_store_i64(h + 120, old_len + 1);
+    if old_len >= old_cap {
+        let new_cap: i64 = jv_more(old_cap);
+        let keys: i64 = __mind_alloc(new_cap * 8);
+        let _ = jv_copy_i64s(old_keys, keys, old_len);
+        let vals: i64 = __mind_alloc(new_cap * 8);
+        let _ = jv_copy_i64s(old_vals, vals, old_len);
+        __mind_store_i64(h + 104, keys);
+        __mind_store_i64(h + 112, vals);
         __mind_store_i64(h + 128, new_cap)
     }
+    __mind_store_i64(__mind_load_i64(h + 104) + old_len * 8, key_h);
+    __mind_store_i64(__mind_load_i64(h + 112) + old_len * 8, val_h);
+    __mind_store_i64(h + 120, old_len + 1);
     0
 }
 
@@ -435,17 +406,11 @@ pub fn jv_tbl_val(h: i64, i: i64) -> i64 {
 
 fn jv_skip_ws(buf: i64, i: i64, len: i64) -> i64 {
     let mut pos: i64 = i;
-    let mut running: i64 = 1;
-    while running == 1 {
-        if pos >= len {
-            running = 0;
-        } else {
-            if jv_is_ws(jv_load_byte(buf, pos)) == 1 {
-                pos = pos + 1;
-            } else {
-                running = 0;
-            }
+    while pos < len {
+        if jv_is_ws(jv_load_byte(buf, pos)) == 0 {
+            return pos;
         }
+        pos = pos + 1;
     }
     pos
 }
@@ -685,7 +650,10 @@ fn jv_utf8_seq_len(addr: i64, pos: i64, len: i64) -> i64 {
 fn jv_utf8_valid(addr: i64, len: i64) -> i64 {
     let mut pos: i64 = 0;
     while pos < len {
-        let n: i64 = jv_utf8_seq_len(addr, pos, len);
+        let mut n: i64 = 1;
+        if __mind_load_i8(addr + pos) >= 128 {
+            n = jv_utf8_seq_len(addr, pos, len);
+        }
         if n == 0 {
             return 0;
         }
@@ -755,6 +723,22 @@ fn jv_signed_number(whole: i64, frac: i64, frac_d: i64, neg: i64, is_int: i64) -
     jv_make_number(0 - whole, 0 - frac, frac_d, neg, is_int)
 }
 
+// n_frac_d for `n` fraction digits of the value `frac` (<= 0), or 0 to refuse.
+// Past 18 digits two forms are exact: all zeros, which read as `.0`, and 19
+// digits from 10^18 to 2^63 - 1, where n_frac_d is 10^19 wrapped to i64.
+fn jv_frac_scale(n: i64, frac: i64) -> i64 {
+    if n <= 18 {
+        return jv_pow10(n);
+    }
+    if frac == 0 {
+        return 10;
+    }
+    if n == 19 && frac <= 0 - 1000000000000000000 && frac > 0 - 9223372036854775807 - 1 {
+        return 0 - 8446744073709551616;
+    }
+    0
+}
+
 // A number without an exponent keeps the fraction digits that are written.
 fn jv_plain_number(buf: i64, from: i64, int_end: i64, frac_end: i64, neg: i64) -> i64 {
     let whole: i64 = jv_digits_value(buf, from, int_end);
@@ -765,11 +749,12 @@ fn jv_plain_number(buf: i64, from: i64, int_end: i64, frac_end: i64, neg: i64) -
         return jv_signed_number(whole, 0, 1, neg, 1);
     }
     let n: i64 = frac_end - int_end - 1;
-    if n > 18 {
+    let frac: i64 = jv_digits_value(buf, int_end + 1, frac_end);
+    let frac_d: i64 = jv_frac_scale(n, frac);
+    if frac_d == 0 {
         return 0;
     }
-    let frac: i64 = jv_digits_value(buf, int_end + 1, frac_end);
-    jv_signed_number(whole, frac, jv_pow10(n), neg, 0)
+    jv_signed_number(whole, frac, frac_d, neg, 0)
 }
 
 // The number that `mant` (<= 0) and the power of ten `scale` name.
@@ -855,7 +840,11 @@ fn jv_parse_exp(buf: i64, len: i64, from: i64, e: i64, places: i64, neg: i64) ->
         }
         pos = pos + 1;
     }
-    jvpr_new(end, jv_exp_number(buf, from, e, sign * exp, places, neg))
+    let h: i64 = jv_exp_number(buf, from, e, sign * exp, places, neg);
+    if h != 0 {
+        __mind_store_i64(h + 56, 1)
+    }
+    jvpr_new(end, h)
 }
 
 fn jv_parse_number(buf: i64, i: i64, len: i64) -> i64 {
@@ -1133,12 +1122,8 @@ fn jv_esc_letter(b: i64) -> i64 {
     0
 }
 
-// A byte with no short escape: a control byte is written as \u00XX (RFC 8259
-// section 7), every other byte as it is.
-fn jv_dump_plain(sb: i64, b: i64) -> i64 {
-    if b >= 32 {
-        return jvsb_push(sb, b);
-    }
+// A control byte with no short escape is written as \u00XX (RFC 8259 section 7).
+fn jv_dump_u00(sb: i64, b: i64) -> i64 {
     let _ = jvsb_push(sb, 92);
     let _ = jvsb_push(sb, 117);
     let _ = jvsb_push(sb, 48);
@@ -1151,18 +1136,36 @@ fn jv_dump_plain(sb: i64, b: i64) -> i64 {
     jvsb_push(sb, 87 + low)
 }
 
+// The first position from `i` that needs an escape, or `slen`.
+fn jv_plain_end(addr: i64, i: i64, slen: i64) -> i64 {
+    let mut p: i64 = i;
+    while p < slen {
+        let b: i64 = jv_load_byte(addr, p);
+        if b < 32 || b == 34 || b == 92 {
+            return p;
+        }
+        p = p + 1;
+    }
+    p
+}
+
+// A run of plain bytes is copied in one piece.
 fn jv_dump_str_escaped(sb: i64, addr: i64, slen: i64) -> i64 {
     let mut i: i64 = 0;
     while i < slen {
-        let b: i64 = jv_load_byte(addr, i);
-        let letter: i64 = jv_esc_letter(b);
-        if letter == 0 {
-            let _ = jv_dump_plain(sb, b);
-        } else {
-            let _ = jvsb_push(sb, 92);
-            let _ = jvsb_push(sb, letter);
+        let end: i64 = jv_plain_end(addr, i, slen);
+        let _ = jvsb_append(sb, addr + i, end - i);
+        if end < slen {
+            let b: i64 = jv_load_byte(addr, end);
+            let letter: i64 = jv_esc_letter(b);
+            if letter == 0 {
+                let _ = jv_dump_u00(sb, b);
+            } else {
+                let _ = jvsb_push(sb, 92);
+                let _ = jvsb_push(sb, letter);
+            }
         }
-        i = i + 1;
+        i = end + 1;
     }
     0
 }
@@ -1215,6 +1218,10 @@ fn jv_dump_number(sb: i64, h: i64) -> i64 {
     if jv_n_is_int(h) == 0 {
         let _ = jvsb_push(sb, 46);
         let mut place: i64 = jv_n_frac_d(h) / 10;
+        // The wrapped scale of 19 digits: the fraction has all 19.
+        if jv_n_frac_d(h) < 0 {
+            place = 1000000000000000000;
+        }
         while place > 0 {
             let _ = jvsb_push(sb, 48 + jv_n_frac(h) / place % 10);
             place = place / 10;
@@ -1341,30 +1348,17 @@ pub fn jv_get_path(h: i64, path_addr: i64, path_len: i64) -> i64 {
     let mut cur: i64 = h;
     let mut seg_lo: i64 = 0;
     let mut pos: i64 = 0;
-    let mut running: i64 = 1;
-    while running == 1 {
-        if pos >= path_len {
-            let seg_len: i64 = path_len - seg_lo;
-            cur = jv_get(cur, path_addr + seg_lo, seg_len);
-            running = 0;
-        } else {
-            if (jv_load_byte(path_addr, pos)) == 46 {
-                let seg_len: i64 = pos - seg_lo;
-                let child: i64 = jv_get(cur, path_addr + seg_lo, seg_len);
-                if child == 0 {
-                    cur = 0;
-                    running = 0;
-                } else {
-                    cur = child;
-                    seg_lo = pos + 1;
-                    pos = pos + 1;
-                }
-            } else {
-                pos = pos + 1;
+    while pos < path_len {
+        if jv_load_byte(path_addr, pos) == 46 {
+            cur = jv_get(cur, path_addr + seg_lo, pos - seg_lo);
+            if cur == 0 {
+                return 0;
             }
+            seg_lo = pos + 1;
         }
+        pos = pos + 1;
     }
-    cur
+    jv_get(cur, path_addr + seg_lo, path_len - seg_lo)
 }
 
 // ===========================================================================
