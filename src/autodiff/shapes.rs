@@ -200,15 +200,17 @@ pub(super) fn permutation(perm: &[i64], rank: usize) -> Result<Vec<usize>, Strin
     linalg::normalize_permutation(&to_i32(perm)?, rank)
 }
 
-/// The number of elements that a reduction puts into one result.
+/// The number of elements that a reduction puts into one result. A negative axis
+/// counts from the end.
 pub(super) fn reduced_count(src: &[ShapeDim], axes: &[i64]) -> Option<usize> {
     let axes: Vec<i64> = if axes.is_empty() {
         (0..src.len() as i64).collect()
     } else {
         axes.to_vec()
     };
+    let from_start = |axis: &i64| axis + if *axis < 0 { src.len() as i64 } else { 0 };
     axes.iter().try_fold(1usize, |n, axis| {
-        match src.get(usize::try_from(*axis).ok()?)? {
+        match src.get(usize::try_from(from_start(axis)).ok()?)? {
             ShapeDim::Known(len) => n.checked_mul(*len),
             ShapeDim::Sym(_) => None,
         }
