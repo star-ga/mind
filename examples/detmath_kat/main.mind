@@ -14,7 +14,7 @@
 // then-branch unconditionally), so every guarded function would return its input
 // and an interpreted check would pass vacuously. The native backend evaluates the
 // f64 branches correctly, so the gate is build-and-run: exit code 0 == every KAT
-// passed, and stdout is the number of passed checks (84).
+// passed, and stdout is the number of passed checks (102).
 
 import std.detmath;
 
@@ -106,14 +106,41 @@ fn chk_bits(got: f64, want: i64, ulps: i64) -> i64 {
     return 0;
 }
 
-// exp over its whole range, within the stated 1 ulp. The number of checks that
-// passed, of 4. The last one is exact and needs the term 1/14! of the series.
+// exp over its whole range, to the last bit: the number of checks that passed, of
+// 13. 0.346 needs the term 1/14! of the series, -711.21 has a result below 2^-1022
+// (rounded one time), the last three need the low part of every step of the series.
 fn kat_exp_bits() -> i64 {
     let mut ok: i64 = 0;
-    ok = ok + chk_bits(exp(100.0), 5256625774849891317, 1);
-    ok = ok + chk_bits(exp(700.0), 9155136748776909966, 1);
-    ok = ok + chk_bits(exp(707.0), 9200763308350998110, 1);
+    ok = ok + chk_bits(exp(100.0), 5256625774849891317, 0);
+    ok = ok + chk_bits(exp(700.0), 9155136748776909966, 0);
+    ok = ok + chk_bits(exp(707.0), 9200763308350998110, 0);
     ok = ok + chk_bits(exp(0.346), 4609044218666567887, 0);
+    ok = ok + chk_bits(exp(1.0), 4613303445314885481, 0);
+    ok = ok + chk_bits(exp(0.5), 4610103999673009820, 0);
+    ok = ok + chk_bits(exp(2.0), 4620005356000828846, 0);
+    ok = ok + chk_bits(exp(10.0), 4671783802770883936, 0);
+    ok = ok + chk_bits(exp(0.0 - 1.0), 4600298746774613816, 0);
+    ok = ok + chk_bits(exp(0.0 - 711.21), 270169841939315, 0);
+    ok = ok + chk_bits(exp(499.64), 7853266275617105908, 0);
+    ok = ok + chk_bits(exp(518.061), 7972826922178341626, 0);
+    ok = ok + chk_bits(exp(0.0 - 0.1841), 4605667881793806948, 0);
+    return ok;
+}
+
+// pow as e^(y * log(x)), to the last bit: the number of checks that passed, of 9.
+// A lost low part of the logarithm, of the product or of exp fails at least one.
+// The last two stand just inside of the range of exp.
+fn kat_pow_bits() -> i64 {
+    let mut ok: i64 = 0;
+    ok = ok + chk_bits(pow(34.69185599826568, 0.0 - 4.149364416302652), 4511277737770084444, 0);
+    ok = ok + chk_bits(pow(68.14554422097045, 144.5900683779759), 8572829006778430640, 0);
+    ok = ok + chk_bits(pow(7.0, 350.5), 9038587527420532716, 0);
+    ok = ok + chk_bits(pow(1.1034593568748743, 0.0 - 7183.639926961681), 11731668605549655, 0);
+    ok = ok + chk_bits(pow(0.867, 3140.55), 1694682209859452052, 0);
+    ok = ok + chk_bits(pow(1.366, 0.0 - 2101.35), 348562962797343687, 0);
+    ok = ok + chk_bits(pow(1.0, __mind_bits_to_f64(9218868437227405311)), 4607182418800017408, 0);
+    ok = ok + chk_bits(pow(1.12, 6263.045442), 9218868374776162210, 0);
+    ok = ok + chk_bits(pow(1.12, 0.0 - 6574.372569), 1, 0);
     return ok;
 }
 
@@ -303,8 +330,12 @@ pub fn main() -> i64 {
     fails = fails + chk_ulp(sin(0.5235987755982988), 0.51, 4.0);
 
     // --- exp: the last bits ---
-    ran = ran + 4;
-    fails = fails + (4 - kat_exp_bits());
+    ran = ran + 13;
+    fails = fails + (13 - kat_exp_bits());
+
+    // --- pow over exp and log: the last bits ---
+    ran = ran + 9;
+    fails = fails + (9 - kat_pow_bits());
 
     // --- pow: NaN, infinities and the ends of the range ---
     ran = ran + 20;

@@ -83,26 +83,63 @@ fn powi(x: f64, n: i64) -> f64 {
     return r;
 }
 
+// The rounding error of a product: a * b == p + mul_err(a, b, p) for p = a * b.
+// Each factor is split into two halves of 26 bits, whose products are exact, so no
+// fused operation is used. Exact while |a| and |b| are below 2^995 and p is above
+// 2^-960 or 0; the callers stay inside of that where the error can be seen.
+fn mul_err(a: f64, b: f64, p: f64) -> f64 {
+    let ta: f64 = 134217729.0 * a;
+    let ah: f64 = ta - (ta - a);
+    let al: f64 = a - ah;
+    let tb: f64 = 134217729.0 * b;
+    let bh: f64 = tb - (tb - b);
+    let bl: f64 = b - bh;
+    return ((ah * bh - p) + ah * bl + al * bh) + al * bl;
+}
+
+// v * 2^n, exact while the result is a normal number: 32 powers in one step,
+// then one by one. At most one direction runs.
+fn scale2(v: f64, n: i64) -> f64 {
+    let mut y: f64 = v * 1.0;
+    let mut j: i64 = n;
+    while j >= 32 {
+        y = y * 4294967296.0;
+        j = j - 32;
+    }
+    while j >= 1 {
+        y = y * 2.0;
+        j = j - 1;
+    }
+    while j <= 0 - 32 {
+        y = y / 4294967296.0;
+        j = j + 32;
+    }
+    while j <= 0 - 1 {
+        y = y / 2.0;
+        j = j + 1;
+    }
+    return y;
+}
+
 // ---------------------------------------------------------------------------
 // exp
 //
-// Accuracy: <= 1 ulp on the certified range.  Method: base-2 argument
-// reduction x = k*ln2 + r with |r| <= ln2/2, a degree-15 Horner evaluation of
-// the Taylor series on the exact reciprocal factorials, then an exact
-// power-of-two rescale by k.  ln2 is split hi/lo so k*ln2_hi is exact for the
-// k this produces.
+// Accuracy: at most 1 ulp. Measured against 70 decimal digits on 22,707 arguments
+// of the whole range: correctly rounded on all but x = 2^-53, which is 1 ulp off.
+// Method: x = k*ln2 + r with |r| <= ln2/2. ln2 has three parts, k times the first
+// two is exact, and the rounding error of r is kept as c. The Taylor series on the
+// reciprocal factorials is a Horner recurrence: a plain one down to r^5, then five
+// steps that carry a high part h and a low part l, so that the leading 1 comes last
+// and is the only addition whose rounding is seen. Then an exact rescale by 2^k; a
+// result below 2^-1022 is rounded one time, before the rescale.
 //
 // Domain: finite x.  x >= 709.7827... overflows to +inf; x <= -745.1332...
 // underflows to +0; both are returned directly.  exp(+inf) = +inf,
 // exp(-inf) = 0, exp(NaN) = NaN (input propagated), exp(+-0) = 1.
 // ---------------------------------------------------------------------------
-fn det_exp(x: f64) -> f64 {
-    let ln2_hi: f64 = 0.6931467056274414;
-    let ln2_lo: f64 = 0.00000047493250390316726;
-    let inv_ln2: f64 = 1.4426950408889634;
-    let k: i64 = rnd_to_i64(x * inv_ln2);
-    let kf: f64 = k as f64;
-    let r: f64 = (x - kf * ln2_hi) - kf * ln2_lo;
+
+// e^(r + c) * 2^k for |r| <= ln2/2 and a c that is far below r.
+fn exp_series(r: f64, c: f64, k: i64) -> f64 {
     let mut t: f64 = 0.0000000000007647163731819816;
     t = 0.000000000011470745597729725 + r * t;
     t = 0.00000000016059043836821613 + r * t;
@@ -114,26 +151,57 @@ fn det_exp(x: f64) -> f64 {
     t = 0.0001984126984126984 + r * t;
     t = 0.001388888888888889 + r * t;
     t = 0.008333333333333333 + r * t;
-    t = 0.041666666666666664 + r * t;
-    t = 0.16666666666666666 + r * t;
-    t = 0.5 + r * t;
-    t = 1.0 + r * t;
-    t = 1.0 + r * t;
-    let mut y: f64 = t * 1.0;
-    let mut j: i64 = 0;
-    // Scale by 2^k as two sequential loops (at most one runs: for k >= 0 the second
-    // guard `j < -k` is false once j == k; for k < 0 the first never runs). Same
-    // multiply/divide sequence as an if/else around the two loops, written in the
-    // control-flow shape the pure-MIND native compiler lowers.
-    while j < k {
-        y = y * 2.0;
-        j = j + 1;
+    let mut p: f64 = r * t;
+    let mut h: f64 = 0.041666666666666664 + p;
+    let mut l: f64 = ((0.041666666666666664 - h) + p) + 0.0000000000000000023129646346357427;
+    // 1/3!, 1/2!, 1/1!, 1/0!: p + e is r * (h + l), and the next h + l adds the term.
+    p = r * h;
+    let mut e: f64 = mul_err(r, h, p) + r * l;
+    h = 0.16666666666666666 + p;
+    l = ((0.16666666666666666 - h) + p) + (e + 0.00000000000000000925185853854297);
+    p = r * h;
+    e = mul_err(r, h, p) + r * l;
+    h = 0.5 + p;
+    l = ((0.5 - h) + p) + e;
+    p = r * h;
+    e = mul_err(r, h, p) + r * l;
+    h = 1.0 + p;
+    l = ((1.0 - h) + p) + e;
+    p = r * h;
+    e = mul_err(r, h, p) + r * l;
+    h = 1.0 + p;
+    l = (((1.0 - h) + p) + e) + c * h;
+    return exp_round(h, l, k);
+}
+
+// (h + l) * 2^k, rounded one time.
+fn exp_round(h: f64, l: f64, k: i64) -> f64 {
+    let y: f64 = h + l;
+    if k >= 0 - 1021 {
+        return scale2(y, k);
     }
-    while j < (0 - k) {
-        y = y / 2.0;
-        j = j + 1;
+    let hi: f64 = scale2(y, k + 1022);
+    if hi >= 1.0 {
+        return scale2(hi, 0 - 1022);
     }
-    return y;
+    // Below 2^-1022 the last bit is worth 2^-1074: the sum with 1 rounds there.
+    let lo: f64 = scale2((h - y) + l, k + 1022);
+    let one: f64 = 1.0 + hi;
+    return scale2((one + (((1.0 - one) + hi) + lo)) - 1.0, 0 - 1022);
+}
+
+// e^(x + c) for -746 <= x <= 710 and a c that is far below x.
+fn det_exp(x: f64, c: f64) -> f64 {
+    let ln2_hi: f64 = 0.6931467056274414;
+    let ln2_mid: f64 = 0.0000004749325039031787;
+    let ln2_lo: f64 = 0.000000000000000000011458352726798733;
+    let inv_ln2: f64 = 1.4426950408889634;
+    let k: i64 = rnd_to_i64(x * inv_ln2);
+    let kf: f64 = k as f64;
+    let hi: f64 = x - kf * ln2_hi;
+    let mid: f64 = kf * ln2_mid;
+    let r: f64 = hi - mid;
+    return exp_series(r, (((hi - r) - mid) + kf * ln2_lo) + c, k);
 }
 
 pub fn exp(x: f64) -> f64 {
@@ -146,7 +214,7 @@ pub fn exp(x: f64) -> f64 {
     if x <= 0.0 - 745.1332191019412 {
         return 0.0;
     }
-    return det_exp(x);
+    return det_exp(x, 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -258,8 +326,10 @@ pub fn det_sqrt(x: f64) -> f64 {
 // pow(x, y) = x^y.  A whole exponent in [-1024, 1024] is computed by repeated
 // multiplication (exact rounding sequence, correct for x < 0 too); where x^-n
 // passes below 1 / f64::MAX the exponent is divided into two halves.
-// Otherwise for x > 0 it is exp(y * log(x)): its error grows with |y * log(x)|,
-// to 1348 ulp for pow(7, 350.5).
+// Otherwise for x > 0 it is exp(y * log(x)), where log(x) and the product each have
+// a high and a low part and exp takes both: at most 1 ulp, and correctly rounded on
+// all but 3 of the 36,731 cases measured against 70 decimal digits. Repeated
+// multiplication rounds at each step: 41 ulp is the most that was measured.
 //
 // Domain: pow(x, 0) = 1 for all x; whole y in [-1024, 1024]; else x > 0.
 // pow(0, y>0) = 0; pow(0, y<0) = +inf; pow(x<0, non-integer y) returns the
@@ -354,6 +424,84 @@ fn pow_inf_base(x: f64, y: f64) -> f64 {
     return r;
 }
 
+// x^y for x > 0 as e^(y * log(x)), in three steps that hand on both parts of the
+// logarithm. Here x = m * 2^k with m in [sqrt(2)/2, sqrt(2)), and s + sl is
+// (m - 1) / (m + 1) with the remainder of the division in sl.
+fn pow_positive(x: f64, y: f64) -> f64 {
+    // The logarithm is 0: no product with a y that is too large to be split.
+    if x == 1.0 {
+        return 1.0;
+    }
+    let mut k: i64 = 0;
+    let mut m: f64 = x * 1.0;
+    while m >= 1.4142135623730951 {
+        m = m / 2.0;
+        k = k + 1;
+    }
+    while m < 0.7071067811865476 {
+        m = m * 2.0;
+        k = k - 1;
+    }
+    let f: f64 = m - 1.0;
+    let d: f64 = m + 1.0;
+    let dl: f64 = m - (d - 1.0);
+    let s: f64 = f / d;
+    let p: f64 = s * d;
+    let sl: f64 = (((f - p) - mul_err(s, d, p)) - s * dl) / d;
+    return pow_log_series(k as f64, s, sl, y);
+}
+
+// log(m) = 2s + 2s * (z/3 + z^2/5 + ..) with z = s^2: a plain sum from z^12/25 down
+// to z^3/7, then the terms 1/5 and 1/3 and the products with two parts.
+fn pow_log_series(kf: f64, s: f64, sl: f64, y: f64) -> f64 {
+    let z: f64 = s * s;
+    let zl: f64 = mul_err(s, s, z) + 2.0 * s * sl;
+    let mut acc: f64 = 0.0;
+    let mut nf: f64 = 25.0;
+    while nf >= 7.0 {
+        acc = 1.0 / nf + z * acc;
+        nf = nf - 2.0;
+    }
+    let mut p: f64 = z * acc;
+    let mut h: f64 = 0.2 + p;
+    let mut l: f64 = ((0.2 - h) + p) - 0.000000000000000011102230246251566;
+    p = z * h;
+    let mut e: f64 = mul_err(z, h, p) + (z * l + zl * h);
+    h = 0.3333333333333333 + p;
+    l = ((0.3333333333333333 - h) + p) + (e + 0.00000000000000001850371707708594);
+    p = z * h;
+    e = mul_err(z, h, p) + (z * l + zl * h);
+    let s2: f64 = 2.0 * s;
+    let q: f64 = s2 * p;
+    return pow_exp(kf, s2, q, (mul_err(s2, p, q) + (s2 * e + 2.0 * sl * p)) + 2.0 * sl, y);
+}
+
+// e^(y * (kf * ln2 + a + b + c)) for the parts a, b, c of log(m), each far below
+// the one before it. h + l is the logarithm, p and its error the exponent.
+fn pow_exp(kf: f64, a: f64, b: f64, c: f64, y: f64) -> f64 {
+    let khi: f64 = kf * 0.6931467056274414;
+    let kmid: f64 = kf * 0.0000004749325039031787;
+    let mut h: f64 = khi + a;
+    let mut l: f64 = 0.0;
+    if kf != 0.0 {
+        l = (khi - h) + a;
+    }
+    let h2: f64 = h + b;
+    l = l + ((h - h2) + b);
+    let h3: f64 = h2 + kmid;
+    l = (l + ((h2 - h3) + kmid)) + (c - kf * 0.000000000000000000011458352726798733);
+    h = h3 + l;
+    l = (h3 - h) + l;
+    let p: f64 = y * h;
+    if p >= 710.0 {
+        return inf();
+    }
+    if p <= 0.0 - 746.0 {
+        return 0.0;
+    }
+    return det_exp(p, mul_err(y, h, p) + y * l);
+}
+
 pub fn pow(x: f64, y: f64) -> f64 {
     // First: x^0 is 1 for every x, a NaN included.
     if y == 0.0 {
@@ -383,8 +531,7 @@ pub fn pow(x: f64, y: f64) -> f64 {
         }
     }
     if x > 0.0 {
-        // The guarded exp: y * log(x) can be far past its range.
-        return exp(y * det_log_core(x));
+        return pow_positive(x, y);
     }
     if x == 0.0 {
         if y > 0.0 {
