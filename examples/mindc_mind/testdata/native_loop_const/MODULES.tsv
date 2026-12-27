@@ -107,15 +107,15 @@ var.and.const	8	enum E { X, A, B } const K: i64 = 7; fn main() -> i64 { for A in
 var.of.type.name	7	enum K { P, Q } const J: i64 = 7; fn main() -> i64 { for K in 0..3 {} return J; }
 var.empty	3	enum Z { } fn main() -> i64 { let mut s: i64 = 0; for A in 0..3 { s = s + A; } return s; }
 var.value.given	REFUSED	enum E { X = 0, A = 1 } fn main() -> i64 { for A in 0..3 {} return A; }
-scope.param	REFUSED	const N: i64 = 3; const M: i64 = N * N; fn w(N: i64) -> i64 { return M; } fn main() -> i64 { return w(5); }
-scope.no.param	REFUSED	const N: i64 = 3; const M: i64 = N * N; fn w() -> i64 { return M; } fn main() -> i64 { return w(); }
-scope.let	REFUSED	const N: i64 = 3; const M: i64 = N * N; fn main() -> i64 { let N: i64 = 5; return M; }
-scope.loop	REFUSED	const N: i64 = 3; const M: i64 = N * N; fn main() -> i64 { let mut r: i64 = 0; for N in 5..6 { r = M; } return r; }
-scope.loop.after	REFUSED	const N: i64 = 3; const M: i64 = N * N; fn main() -> i64 { for N in 5..6 {} return M; }
-scope.name	REFUSED	const N: i64 = 3; const M: i64 = N; fn w(N: i64) -> i64 { return M; } fn main() -> i64 { return w(5); }
-scope.name.let	REFUSED	const N: i64 = 3; const M: i64 = N; fn main() -> i64 { let N: i64 = 5; return M; }
+scope.param	9	const N: i64 = 3; const M: i64 = N * N; fn w(N: i64) -> i64 { return M; } fn main() -> i64 { return w(5); }
+scope.no.param	9	const N: i64 = 3; const M: i64 = N * N; fn w() -> i64 { return M; } fn main() -> i64 { return w(); }
+scope.let	9	const N: i64 = 3; const M: i64 = N * N; fn main() -> i64 { let N: i64 = 5; return M; }
+scope.loop	9	const N: i64 = 3; const M: i64 = N * N; fn main() -> i64 { let mut r: i64 = 0; for N in 5..6 { r = M; } return r; }
+scope.loop.after	9	const N: i64 = 3; const M: i64 = N * N; fn main() -> i64 { for N in 5..6 {} return M; }
+scope.name	3	const N: i64 = 3; const M: i64 = N; fn w(N: i64) -> i64 { return M; } fn main() -> i64 { return w(5); }
+scope.name.let	3	const N: i64 = 3; const M: i64 = N; fn main() -> i64 { let N: i64 = 5; return M; }
 scope.plain	3	const N: i64 = 3; const M: i64 = 4; fn w(M: i64) -> i64 { return N; } fn main() -> i64 { return w(5); }
-scope.match	REFUSED	const N: i64 = 3; const M: i64 = N * N; enum O { N, V(i64) } fn main() -> i64 { let o: O = O::V(5); return match o { O::V(N) => M, O::N => 0 }; }
+scope.match	9	const N: i64 = 3; const M: i64 = N * N; enum O { N, V(i64) } fn main() -> i64 { let o: O = O::V(5); return match o { O::V(N) => M, O::N => 0 }; }
 type.let	58	const K: u8 = 200; fn f() -> i64 { return ((K + K) / 3) as i64; } fn main() -> i64 { let K: i64 = 1000; return K / 100 + f(); }
 type.loop.before	48	const K: u8 = 200; fn f() -> i64 { return ((K + K) / 3) as i64; } fn main() -> i64 { for K in 0..3 {} return f(); }
 type.loop.after	48	fn main() -> i64 { for K in 0..3 {} return f(); } const K: u8 = 200; fn f() -> i64 { return ((K + K) / 3) as i64; }

@@ -1,0 +1,36 @@
+# An i64 constant with an expression as its value. One row: name, exit status or REFUSED, program.
+add	5	const A: i64 = 2 + 3; fn main() -> i64 { return A; }
+order	14	const A: i64 = 2 + 3 * 4; fn main() -> i64 { return A; }
+paren	20	const A: i64 = (2 + 3) * 4; fn main() -> i64 { return A; }
+sub_from_zero	4	const A: i64 = 0 - 5; fn main() -> i64 { return A + 9; }
+name	7	const B: i64 = 7; const A: i64 = B; fn main() -> i64 { return A; }
+name_add	10	const B: i64 = 7; const A: i64 = B + 3; fn main() -> i64 { return A; }
+name_twice	49	const B: i64 = 7; const A: i64 = B * B; fn main() -> i64 { return A; }
+div	14	const A: i64 = 100 / 7; fn main() -> i64 { return A; }
+rem_neg	1	const A: i64 = (0 - 7) % 3; fn main() -> i64 { return A + 2; }
+shl	16	const A: i64 = 1 << 4; fn main() -> i64 { return A; }
+shr_neg	6	const A: i64 = (0 - 8) >> 1; fn main() -> i64 { return A + 10; }
+bits	7	const A: i64 = (6 & 3) | (4 ^ 1); fn main() -> i64 { return A; }
+wrap	4	const A: i64 = 9223372036854775807 + 1; fn main() -> i64 { if A < 0 { return 4; } return 1; }
+minimum	4	const A: i64 = -9223372036854775807 - 1; fn main() -> i64 { if A < 0 { return 4; } return 1; }
+no_semicolon	5	const A: i64 = 2 + 3 fn main() -> i64 { return A; }
+length	5	const N: i64 = 2 + 1; fn main() -> i64 { let a: [i64; N] = [1, 2, 5]; return a[2]; }
+local_wins	9	const A: i64 = 2 + 3; fn main() -> i64 { let A: i64 = 9; return A; }
+param_wins	9	const A: i64 = 2 + 3; fn f(A: i64) -> i64 { return A; } fn main() -> i64 { return f(9); }
+unused_bad	7	const A: i64 = 1 / 0; fn main() -> i64 { return 7; }
+div_zero	REFUSED	const A: i64 = 1 / 0; fn main() -> i64 { let x = A; return 1; }
+rem_zero	REFUSED	const A: i64 = 1 % 0; fn main() -> i64 { let x = A; return 1; }
+min_by_minus_one	REFUSED	const A: i64 = (-9223372036854775807 - 1) / (0 - 1); fn main() -> i64 { let x = A; return 1; }
+shift_64	REFUSED	const A: i64 = 1 << 64; fn main() -> i64 { let x = A; return 1; }
+shift_negative	REFUSED	const A: i64 = 1 >> (0 - 1); fn main() -> i64 { let x = A; return 1; }
+two_steps	REFUSED	const C: i64 = 1; const B: i64 = C + 1; const A: i64 = B + 1; fn main() -> i64 { let x = A; return 1; }
+self_name	REFUSED	const A: i64 = A + 1; fn main() -> i64 { let x = A; return 1; }
+later_name	REFUSED	const A: i64 = B + 1; const B: i64 = 1; fn main() -> i64 { let x = A; return 1; }
+narrow	REFUSED	const A: u8 = 200 + 100; fn main() -> i64 { let x = A; return 1; }
+narrow_name	REFUSED	const B: u8 = 3; const A: i64 = B + 1; fn main() -> i64 { let x = A; return 1; }
+float	REFUSED	const A: f64 = 1.0 + 1.0; fn main() -> i64 { let x = A; return 1; }
+compare	REFUSED	const A: i64 = 1 < 2; fn main() -> i64 { let x = A; return 1; }
+call	REFUSED	fn g() -> i64 { return 1; } const A: i64 = g() + 1; fn main() -> i64 { let x = A; return 1; }
+number_above_i64	REFUSED	const A: i64 = 9223372036854775808 + 0; fn main() -> i64 { let x = A; return 1; }
+number_below_i64	REFUSED	const A: i64 = -9223372036854775809; fn main() -> i64 { let x = A; return 1; }
+number_hex_above	REFUSED	const A: i64 = 0x8000000000000001 - 1; fn main() -> i64 { let x = A; return 1; }

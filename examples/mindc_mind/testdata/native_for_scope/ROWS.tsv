@@ -1,0 +1,11 @@
+# A `let` inside a range `for` over an outer name or over the counter is a name of its own. One row: name, exit status, program.
+outer_kept	57	fn main() -> i64 { let mut s: i64 = 0; let x: i64 = 5; for i in 0..2 { let x: i64 = 26; s = s + x; } return s + x; }
+outer_written_below	19	fn main() -> i64 { let mut s: i64 = 0; let mut x: i64 = 5; for i in 0..2 { let mut x: i64 = 3; if i < 9 { x = x + 4; } s = s + x; } return s + x; }
+counter_redeclared	36	fn main() -> i64 { let mut s: i64 = 0; for i in 0..3 { let i: i64 = i + 11; s = s + i; } return s; }
+counter_written_below	23	fn main() -> i64 { let mut s: i64 = 0; for i in 0..2 { let mut i: i64 = 7; if i > 0 { i = i + 3; } s = s + i; } s = s + 3; return s; }
+counter_in_if	42	fn main() -> i64 { let mut s: i64 = 0; for i in 0..3 { if i == 1 { let i: i64 = 40; s = s + i; } s = s + i; } s = s - 1; return s; }
+end_reads_outer	4	fn main() -> i64 { let mut s: i64 = 0; let i: i64 = 3; for k in 0..i + 1 { let i: i64 = 100; s = s + 1; } return s; }
+break_after_shadow	15	fn main() -> i64 { let mut s: i64 = 0; let x: i64 = 5; for i in 0..9 { let x: i64 = i * 10; if x > 0 { break; } s = s + x; } s = s + x; return s + 10; }
+continue_after_shadow	10	fn main() -> i64 { let mut s: i64 = 0; let x: i64 = 4; for i in 0..3 { let x: i64 = i; if x < 2 { continue; } s = s + x; } return s + x * 2; }
+nested_for	48	fn main() -> i64 { let mut s: i64 = 0; let x: i64 = 8; for i in 0..2 { for j in 0..2 { let x: i64 = 10; s = s + x; } } return s + x; }
+for_in_while	17	fn main() -> i64 { let mut s: i64 = 0; let x: i64 = 1; let mut k: i64 = 0; while k < 2 { k = k + 1; for i in 0..2 { let x: i64 = 4; s = s + x; } } return s + x; }

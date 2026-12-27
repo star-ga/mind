@@ -69,6 +69,8 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   the separator, and the rewrite of the chain that a match becomes.
 - `nb_parse_const.mind`: Top-level integer and String constants, read back from the token
   stream where a name is used, and the local names that shadow one.
+- `nb_const_fold.mind`: The value of an `i64` constant whose initializer is an expression,
+  and the forms that give no value.
 - `nb_parse_primary.mind`: The recursive core, part 1: prefix and primary expressions and
   the literal forms (array, tuple, struct).
 - `nb_parse_expr.mind`: The recursive core, part 2: calls, postfix forms and the precedence

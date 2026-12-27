@@ -145,3 +145,4 @@ nbx_bind.mind	nbs_take	bound	4096	1	unnamed	extern declarations of one module, 2
 nbx_cuda_rows2.mind	nbcu_digits	bound	255	1	unnamed	a number in the text of a device program
 nbx_cuda_rows2.mind	nbcu_in_byte	bound	255	1	unnamed	a number in the text of a device program
 nbx_cuda_rows2.mind	nbcu_text_lo	bound	4096	1	sound	the bytes of a refused argument in its error line: a longer one is printed without the brackets in front of it, and it is refused all the same
+nb_const_fold.mind	const_shift_ok	bound	63	1	fits	the bits of an i64: a shift amount above 63 gives no value and the use of the constant is refused

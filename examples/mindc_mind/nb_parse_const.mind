@@ -9,6 +9,7 @@ import std.vec;
 import nb_emit_core;
 import nb_ast;
 import nb_const_names;
+import nb_const_fold;
 import nb_prim_desc;
 import nb_float_lit;
 import nb_lastdef;
@@ -65,8 +66,8 @@ pub fn const_assign_guard(toks: Vec, buf: i64, pos: i64, value: i64) -> i64 {
 //
 // FAIL-CLOSED (return -1 -> no inline): no `const NAME:` decl, a DUPLICATE decl
 // of the same name (ambiguous), a declared type that is not an integer type,
-// or an initializer that is not an integer literal with at most one `-` in
-// front of it (a const-expr RHS is a later slice).
+// or an initializer that is neither an integer literal with at most one `-` in
+// front of it nor an `i64` constant expression (nb_const_fold.mind).
 //
 // main.mind's own source has NO top-level `const` decl (const_find_from returns
 // -1 for every ident), so none of this changes any byte during self-compile.
@@ -131,6 +132,15 @@ pub fn const_lit_minus(toks: Vec, v: i64) -> i64 {
     0
 }
 
+// 1 when const_read_init reads the value of the declaration with NAME at `np`: a literal of
+// an integer type, or an `i64` expression (nb_const_fold.mind).
+pub fn const_readable(toks: Vec, buf: i64, np: i64) -> i64 {
+    if const_lit_readable(toks, buf, np) == 1 {
+        return 1;
+    }
+    const_fold_at(toks, buf, np, __mind_alloc(8))
+}
+
 // 1 when the declaration with NAME at `np` is `: <int type> = <literal> ;` and the value is one
 // that const_read_init reads, else 0.
 //
@@ -145,7 +155,7 @@ pub fn const_lit_minus(toks: Vec, v: i64) -> i64 {
 // records the same int-lit trace note. Every other declared type refuses
 // (fail closed): f32/f64/bool with an int initializer is a type error in
 // mindc-Rust (E2001), and a non-scalar type is not an int value.
-pub fn const_readable(toks: Vec, buf: i64, np: i64) -> i64 {
+pub fn const_lit_readable(toks: Vec, buf: i64, np: i64) -> i64 {
     if tok_kind(toks, np + 1) != tk_colon() {
         return 0;
     }
@@ -198,6 +208,11 @@ pub fn const_minus_fits(c: i64, bits: i64) -> i64 {
 
 // The value of a declaration that const_readable takes.
 pub fn const_read_init(toks: Vec, buf: i64, np: i64) -> i64 {
+    if const_lit_readable(toks, buf, np) == 0 {
+        let out: i64 = __mind_alloc(8);
+        let _folded: i64 = const_fold_at(toks, buf, np, out);
+        return __mind_load_i64(out);
+    }
     let v: i64 = const_lit_at(toks, np);
     let bits: i64 = parse_int_span(buf, tok_lo(toks, v), tok_hi(toks, v), 0);
     if const_lit_minus(toks, v) == 1 {
