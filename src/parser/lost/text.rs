@@ -156,7 +156,7 @@ impl Cx<'_, '_> {
         }
         for (i, statement) in statements.iter().enumerate() {
             // Behind such a form the operator is refused, and the statement that it begins is not.
-            let told = body && self.brace_end(statement);
+            let told = body && self.brace_end(&statements[i..]);
             if i == 0 || told || !only_a_value(statement) {
                 continue;
             }

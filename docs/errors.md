@@ -91,8 +91,9 @@ the warning `value_change`, and from 0.11 on it is `E2001`.
 
 An operator behind the closing brace of a form that begins a statement, on the same line, as in
 `while c { } - 3`, `{ 10 } - 3` or `match n { .. } + 1`, is built as before with the warning
-`no_value`, and from 0.11 on it is refused. `-` behind an `if` that gives a value is `E2001`.
-Write `({ 10 }) - 3`, or begin the next statement on a new line.
+`no_value` where the value of that line is dropped, and from 0.11 on it is refused. Where that value
+goes out, as in the last line of a block, and for `-` behind an `if` that gives a value, it is
+`E2001`. Write `({ 10 }) - 3`, or begin the next statement on a new line.
 
 A `match` without an arm is refused (`match::non_exhaustive`). A number beside the variants of an
 enum takes the variant at that place, and the arms together have to take each variant.

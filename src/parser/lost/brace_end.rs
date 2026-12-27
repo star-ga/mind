@@ -6,8 +6,9 @@
 //!
 //! An `if`, a `match`, a block, a `region`, a `while` and a `for` end there at their `}`, so a later
 //! release refuses the operator: on the next line it begins a statement of its own, and in
-//! parentheses the form is an operand. This release builds it as before and warns, but for `-`
-//! behind an `if` that gives a value, which is E2001 as before.
+//! parentheses the form is an operand. This release builds it as before and warns where the value
+//! of the line with the operator is dropped. Where that value goes out, as in the last line of a
+//! list, it is not the value of the text, and it is E2001, as `-` behind an `if` with a value is.
 
 use super::{Cx, Node};
 use crate::ast::Span;
@@ -93,7 +94,8 @@ fn refused_before(statement: &Node, sign: &str) -> bool {
     )
 }
 
-/// The warnings of the type check: each such operator that this release still builds.
+/// The warnings of the type check: each such operator that this release still builds. The parser
+/// refused those whose value goes out.
 pub(crate) fn later(items: &[Node], src: &str) -> Vec<(Span, String)> {
     let mut found = Vec::new();
     for item in items {
@@ -125,11 +127,20 @@ pub(crate) fn later(items: &[Node], src: &str) -> Vec<(Span, String)> {
 
 impl Cx<'_, '_> {
     /// Is there an operator behind the form that begins `statement`? Refuse it where 0.10.8 did.
-    pub(super) fn brace_end(&mut self, statement: &Node) -> bool {
+    pub(super) fn brace_end(&mut self, rest: &[Node]) -> bool {
+        let Some(statement) = rest.first() else {
+            return false;
+        };
         let Some((sign, at, form)) = behind(self.src, statement) else {
             return false;
         };
-        if refused_before(statement, sign) {
+        // The operator stands in this statement or begins the next one.
+        let lines = if statement.span().end() > at.start() {
+            1
+        } else {
+            2
+        };
+        if rest.len() <= lines || refused_before(statement, sign) {
             let (what, shown) = named(self.src, form);
             let message = format!(
                 "a {what} that begins a statement ends at its `}}`, and nothing takes its value, so \

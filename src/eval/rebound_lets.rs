@@ -114,6 +114,15 @@ fn read_below(rest: &[Node], name: &str) -> bool {
         _ => false,
     };
     for stmt in rest {
+        // `x = x + 1` reads the name before it stores it.
+        if let Node::Assign {
+            name: of, value, ..
+        } = stmt
+        {
+            if of == name && nerve_walk::any(value, &read) {
+                return true;
+            }
+        }
         if nerve_walk::any(stmt, &again) {
             return false;
         }

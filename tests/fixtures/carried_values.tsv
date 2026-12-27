@@ -170,17 +170,17 @@ number_of_a_variant	cast_payload	E2016	enum E { A(i64), B }\nfn f(e: E) -> i64 {
 number_of_a_variant	float_cast	E2016	enum E { A, B }\nfn main() -> i64 { let d: f64 = 1.0; let e = d as E; print(match e { E::A => 10, E::B => 20, }); return 0; }
 number_of_a_variant	const_ok	21	enum E { A, B }\nconst K: i64 = 1;\nfn f(e: E) -> i64 { return match e { E::A => 10, E::B => 20, }; }\nfn main() -> i64 { print(f(K as E) + 1); return 0; }
 number_of_a_variant	let_ok	20	enum E { A, B }\nfn f(e: E) -> i64 { return match e { E::A => 10, E::B => 20, }; }\nfn main() -> i64 { let n: i64 = 1; print(f(n as E)); return 0; }
-operator_behind_a_brace	while_minus	-3	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < c { i = i + 1; } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
-operator_behind_a_brace	block_tail_minus	7	fn f(c: i64) -> i64 { { 10 } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
-operator_behind_a_brace	region_tail_minus	-3	fn f(c: i64) -> i64 { region { 10 } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
-operator_behind_a_brace	match_tail_minus	7	fn f(c: i64) -> i64 { match c { 1 => 10, _ => 5, } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
-operator_behind_a_brace	for_minus	-3	fn f(c: i64) -> i64 { for i in 0..c { let z: i64 = i; } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	while_minus	E2001	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < c { i = i + 1; } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	block_tail_minus	E2001	fn f(c: i64) -> i64 { { 10 } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	region_tail_minus	E2001	fn f(c: i64) -> i64 { region { 10 } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	match_tail_minus	E2001	fn f(c: i64) -> i64 { match c { 1 => 10, _ => 5, } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	for_minus	E2001	fn f(c: i64) -> i64 { for i in 0..c { let z: i64 = i; } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
 operator_behind_a_brace	block_minus	7	fn f() -> i64 { let mut r: i64 = 7;\n{ let z: i64 = 1; }\n- 3;\nreturn r; }\nfn main() -> i64 { print(f()); return 0; }
 operator_behind_a_brace	if_tail_minus	E2001	fn f(c: i64) -> i64 { if c > 0 { 10 } else { 5 } - 3 }\nfn main() -> i64 { print(f(1)); return 0; }
 operator_behind_a_brace	region_plus_tail	E1001	fn f(c: i64) -> i64 { region { c * 2 } + 5 }\nfn main() -> i64 { print(f(10)); return 0; }
 operator_behind_a_brace	region_mul_tail	E1001	fn f(c: i64) -> i64 { region { c * 2 } * 5 }\nfn main() -> i64 { print(f(10)); return 0; }
 operator_behind_a_brace	block_in_loop	E2001	fn f(c: i64) -> i64 { let mut s: i64 = 0; for i in 0..c { { s = s + 1; } - 3; } return s; }\nfn main() -> i64 { print(f(4)); return 0; }
-operator_behind_a_brace	as_behind	10	fn f(c: i64) -> i64 { match c { 1 => 10, _ => 5, } as i64 }\nfn main() -> i64 { print(f(1)); return 0; }
+operator_behind_a_brace	as_behind	E2001	fn f(c: i64) -> i64 { match c { 1 => 10, _ => 5, } as i64 }\nfn main() -> i64 { print(f(1)); return 0; }
 operator_behind_a_brace	block_minus_line	-3	fn f(c: i64) -> i64 { { let z: i64 = 10; }\n- 3 }\nfn main() -> i64 { print(f(1)); return 0; }
 operator_behind_a_brace	block_let	7	fn main() -> i64 { let a: i64 = { 10 } - 3; print(a); return 0; }
 operator_behind_a_brace	region_let	7	fn main() -> i64 { let a: i64 = region { 10 } - 3; print(a); return 0; }
@@ -205,3 +205,6 @@ one_type_on_each_way	a_step_that_leaves_the_type	200 100 150 6 -100 255	fn main(
 one_type_on_each_way	a_result_that_leaves_the_type	E2408	fn main() -> i64 { let a: u8 = 200 + 100; print(a); return 0; }
 one_type_on_each_way	a_number_in_front_of_a_name	1000 1000 310 1000	fn f(n: i64, u: u8) -> i64 { return 1000 + n - u; }\nfn main() -> i64 { let n: i64 = 5; let u: u8 = 5; print(1000 + n - u); print((1000 + n) - u); print(300 + n + u); print(f(n, u)); return 0; }
 one_type_on_each_way	a_number_above_an_i64_beside_a_name	E2408	fn main() -> i64 { let n: i64 = 5; print(18446744073709551615 + n); return 0; }
+operator_behind_a_brace	a_line_in_the_middle	1 9	fn main() -> i64 { let mut i: i64 = 0; while i < 1 { i = i + 1; } - 3; print(i); region { i = 9; } - 3; print(i); return 0; }
+value_at_each_end	read_of_a_name_bound_twice	E2001	fn note(n: i64) -> i64 { let kept: i64 = n; }\nfn main() -> i64 { for x in 0..1 { print(x); } let mut x: i64 = note(7); x = x + 5; print(x); return 0; }
+one_type_on_each_way	a_mask_shifted_left	-16	fn main() -> i64 { let m: i64 = 0xFFFFFFFFFFFFFFFF << 4; print(m); return 0; }

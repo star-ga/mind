@@ -97,7 +97,9 @@ fn number(node: &Node, int: &Integer) -> Result<i128, Stop> {
             ..
         } => {
             let count = literal(right).ok_or(None)?.rem_euclid(i128::from(int.bits));
-            let n = number(left, int)?;
+            // `<<` gives the same low bits for both readings of a number above an `i64`.
+            let mask = literal(left).filter(|_| *op == BitOp::Shl);
+            let n = mask.map_or_else(|| number(left, int), Ok)?;
             Ok(match op {
                 BitOp::Shr => n >> count,
                 _ => low_bits(n << count, int),
