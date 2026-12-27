@@ -76,7 +76,7 @@ fn candidate_rejects_forged_intrinsic_and_wrong_arity_including_dead_bodies() {
 fn candidate_rejects_unknown_dead_callee_and_retains_duplicate_guard() {
     let src = "fn main() -> i64 { return 7; }\nfn dead() -> i64 { return absent(); }";
     assert_eq!(lane(src).unwrap_err().kind, "closure.unresolved_edge");
-    let src = "fn helper() -> i64 { return 1; }\nfn helper() -> i64 { return 2; }\nfn main() -> i64 { return helper(); }";
+    let src = "module m { fn helper() -> i64 { return 1; } }\nfn helper() -> i64 { return 2; }\nfn main() -> i64 { return helper(); }";
     assert_eq!(lane(src).unwrap_err().kind, "closure.duplicate_definition");
 }
 
@@ -393,7 +393,7 @@ fn top_level_calls_are_roots() {
 /// never have its first definition walked while the compiler runs its last.
 #[test]
 fn the_entry_point_refuses_ambiguity_before_walking() {
-    const SRC: &str = "fn v() -> i64 {\n    return 10;\n}\n\n\
+    const SRC: &str = "module m {\n    fn v() -> i64 { return 10; }\n}\n\n\
                        fn v() -> i64 {\n    return 20 / 2;\n}\n\n\
                        fn main() -> i64 {\n    return v();\n}\n";
     let ast = libmind::parser::parse(SRC).expect("parses");

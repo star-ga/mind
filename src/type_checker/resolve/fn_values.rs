@@ -30,9 +30,10 @@
 
 use std::collections::BTreeSet;
 
-use super::{Binding, FxSet, HIDES, Resolver, Unresolved};
+use super::{Binding, FN_VALUE_CALL_CODE, FxSet, Resolver, Unresolved};
 use super::{collect_shape_vars, cse, is_builtin_fn, qvalue};
 use crate::ast::{FnDefData, Literal, Node, Span};
+use crate::diagnostics::HIDDEN_CALL_CODE;
 use crate::type_checker::qualified_imports::{Member, gives, imported};
 
 /// Names declared as functions and as nothing else in the same declaration set.
@@ -76,15 +77,22 @@ fn visible_sibling_fn(name: &str) -> bool {
 }
 
 impl Unresolved {
-    /// The text of a call on a name that a value has.
-    pub fn call_text(&self) -> String {
+    /// The text and the code of a call on a name that a value has. Beside a function of that name
+    /// it is a warning: this release calls the function.
+    pub fn call_report(&self) -> (String, &'static str) {
         let name = &self.name;
-        match self.suggestion {
-            Some(_) => format!("`{name}` {HIDES} `{name}`: give the value another name"),
-            None => format!(
-                "cannot call a function value `{name}`: first-class functions are not yet supported"
-            ),
-        }
+        let text = match self.suggestion {
+            Some(_) => {
+                let text = format!(
+                    "`{name}` is a value here, and this calls the function `{name}`: give the \
+                     value another name; release 0.11 refuses this call"
+                );
+                return (text, HIDDEN_CALL_CODE);
+            }
+            None => "first-class functions are not yet supported",
+        };
+        let text = format!("cannot call a function value `{name}`: {text}");
+        (text, FN_VALUE_CALL_CODE)
     }
 
     /// The text of `FN_AS_VALUE_CODE` for a function or a closure.

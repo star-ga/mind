@@ -32,11 +32,11 @@ use serde::Serialize;
 pub(crate) use sign_change::{
     BELOW_ZERO_CODE, LOST_CHANGE_CODE, NARROWING_CODE, NO_VALUE_CODE, ONE_VALUE_CODE,
     PUSH_ALIAS_CODE, SIGN_CHANGE_CODE, STATEMENT_WORD_CODE, VALUE_CHANGE_CODE, only_warns, settle,
-    severity_of,
 };
-pub(crate) use sign_change::{INFINITE_FLOAT_CODE, UNKNOWN_ATTRIBUTE_CODE, report_sign_changes};
+pub(crate) use sign_change::{HIDDEN_CALL_CODE, INFINITE_FLOAT_CODE, UNKNOWN_ATTRIBUTE_CODE};
 #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
 pub(crate) use sign_change::{PRIVATE_ITEM_CODE, TWO_RECORDS_CODE};
+pub(crate) use sign_change::{report_sign_changes, severity_of};
 
 /// Severity level for diagnostics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

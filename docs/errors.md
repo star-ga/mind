@@ -449,12 +449,15 @@ number made from it:
 a name, `1 + 2` and `(5)`. `E2408` refuses a number outside of the range of `i64`:
 `enum E { A = 18446744073709551615 }`, and the variant after one with the largest `i64`.
 `E2720` refuses a second declaration of a name: two functions, a function and an external
-function, a struct, an enum or a constant beside a function in one list of items, two different
-aliases or enums, two parameters of one function, and two fields of one struct. The message gives
-the line of the first one. The items of a file and of each `module` block are a list of their own.
-An alias may stand beside a struct or an enum of its name, which is then what the name means. Two
-structs and two constants are `E2035`, and so are two functions, two different aliases that a block
-writes, and two enums whose parts a block would read in another way, in two blocks of one file.
+function, two different aliases or enums, two parameters of one function, and two fields of one
+struct. The message gives the line of the first one. The items of a file and of each `module` block
+are a list of their own. Two items of two kinds, such as a struct and a function, may have one name
+in this release; 0.11 refuses them. Two structs and two constants are `E2035`, and so are two
+functions, two different aliases that a block writes, and two enums whose parts a block would read
+in another way, in two blocks of one file.
+
+A call of a name that a value has, beside a function of that name (`let a = 6; a(2)`), calls the
+function and gets the warning `hidden_call`; 0.11 refuses it. Without such a function it is `E2012`.
 
 `E1007` refuses `true` or `false` as the name of a parameter, a variable, a constant, a function or
 a type. `E1107` refuses an argument `name = value` whose name is not the name of the parameter at

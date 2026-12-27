@@ -133,7 +133,9 @@ pub fn warned(row: &str, main: &str, files: Files, code: &str, said: &str) {
     let check = mindc(&write(row, main, files), &["check", "--no-fmt"]);
     let log = text(&check);
     assert!(check.status.success(), "{row}: check\n{log}");
-    let named = log.contains("private_item");
+    let named = ["private_item", "hidden_call"]
+        .iter()
+        .any(|w| log.contains(w));
     assert_eq!(named, !code.is_empty(), "{row}: a warning\n{log}");
     assert!(log.contains(code) && log.contains(said), "{row}\n{log}");
 }

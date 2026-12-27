@@ -19,7 +19,7 @@
 ))]
 
 mod common;
-use common::name_rows::{Files, gives, refused};
+use common::name_rows::{Files, gives, refused, warned};
 
 /// A function `main` with this body, which returns 0.
 fn main_of(body: &str) -> String {
@@ -121,24 +121,6 @@ fn one_list_of_names_declares_a_name_one_time() {
             "a function",
         ),
         (
-            "struct_fn",
-            "struct f { x: i64 }\nfn f(x: i64) -> i64 { return x * 2; }\n",
-            "print(f(1));",
-            "a struct",
-        ),
-        (
-            "const_fn",
-            "const f: i64 = 5;\nfn f() -> i64 { return 20; }\n",
-            "print(f() + f);",
-            "a constant",
-        ),
-        (
-            "struct_enum",
-            "struct S { x: i64 }\nenum S { A, B }\n",
-            "print(S::B as i64);",
-            "an enum",
-        ),
-        (
             "two_functions",
             "fn f() -> i64 { return 1; }\nfn f() -> i64 { return 2; }\n",
             "print(f());",
@@ -171,6 +153,32 @@ fn one_list_of_names_declares_a_name_one_time() {
     let body = "let x: i64 = 3; let x: i64 = 4; print(b(3, x));";
     let main = format!("{apart}{}", main_of(body));
     gives("lists_of_their_own", &main, &[], "7");
+    // Two kinds have one name in this release, and each use says which one it means.
+    let kinds = [
+        (
+            "struct_fn",
+            "struct f { x: i64 }\nfn f(x: i64) -> i64 { return x * 2; }\n",
+            "print(f(1));",
+            "2",
+        ),
+        (
+            "const_fn",
+            "const f: i64 = 5;\nfn f() -> i64 { return 20; }\n",
+            "print(f() + f);",
+            "25",
+        ),
+        (
+            "struct_enum",
+            "struct S { x: i64 }\nenum S { A, B }\n",
+            "print(S::B as i64);",
+            "1",
+        ),
+        ("trait_main", "trait main { }\n", "print(3);", "3"),
+    ];
+    for (row, head, body, want) in kinds {
+        let main = format!("{head}{}", main_of(body));
+        gives(&format!("kinds_{row}"), &main, &[], want);
+    }
 }
 
 #[test]
@@ -248,22 +256,35 @@ fn a_name_of_the_program_is_none_that_the_compiler_makes() {
 
 /// The call names the innermost binding, also where a function of the file has the name.
 #[test]
-fn a_call_of_a_name_that_a_value_has_is_refused() {
+fn a_call_of_a_name_that_a_value_has_is_named() {
     let head = "fn a(x: i64) -> i64 { return x * 10; }\n";
-    let param = format!("{head}fn f(a: i64) -> i64 {{ return a(2); }}\n");
+    let param = format!("{head}fn f(a: i64) -> i64 {{ return a(2) + a; }}\n");
     let rows = [
-        ("let", head, "let a: i64 = 6; print(a(2));"),
         (
-            "bound",
+            "let",
             head,
-            "let a: i64 = 6; let r: i64 = a(2); print(r);",
+            "let a: i64 = 6; let r: i64 = a(2); print(r + a);",
+            "26",
         ),
-        ("parameter", param.as_str(), "print(f(1));"),
+        (
+            "condition",
+            head,
+            "let a: i64 = 6; if a(2) > 5 { print(1); }",
+            "1",
+        ),
+        ("parameter", param.as_str(), "print(f(1));", "21"),
     ];
-    for (row, head, body) in rows {
+    for (row, head, body, want) in rows {
         let main = format!("{head}{}", main_of(body));
-        let said = "`a` is a value here, not the function `a`";
-        refused(&format!("hidden_{row}"), &main, &[], "E2012", said);
+        let row = format!("hidden_{row}");
+        gives(&row, &main, &[], want);
+        warned(
+            &row,
+            &main,
+            &[],
+            "hidden_call",
+            "this calls the function `a`",
+        );
     }
     let rows = [
         ("own_value", "let a: i64 = a(2); print(a);", "20"),
@@ -281,6 +302,7 @@ fn a_call_of_a_name_that_a_value_has_is_refused() {
     for (row, body, want) in rows {
         let main = format!("{head}{}", main_of(body));
         gives(&format!("called_{row}"), &main, &[], want);
+        warned(&format!("called_{row}"), &main, &[], "", "");
     }
 }
 

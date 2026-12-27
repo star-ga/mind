@@ -19,7 +19,6 @@ use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Mutex;
 
-#[cfg(feature = "std-surface")]
 use super::Severity;
 use super::{ColorChoice, Diagnostic, DiagnosticEmitter, DiagnosticFormat};
 use crate::type_checker::qualified_imports::PATTERN_BINDS_CODE;
@@ -37,6 +36,7 @@ pub(crate) const STATEMENT_WORD_CODE: &str = "statement_word";
 pub(crate) const ONE_VALUE_CODE: &str = "one_value";
 pub(crate) const TWO_RECORDS_CODE: &str = "two_records";
 pub(crate) const PRIVATE_ITEM_CODE: &str = "private_item";
+pub(crate) const HIDDEN_CALL_CODE: &str = "hidden_call";
 
 /// Whether `code` is one of these warnings.
 pub(crate) fn only_warns(code: &str) -> bool {
@@ -58,11 +58,11 @@ pub(crate) fn only_warns(code: &str) -> bool {
             | ONE_VALUE_CODE
             | TWO_RECORDS_CODE
             | PRIVATE_ITEM_CODE
+            | HIDDEN_CALL_CODE
     )
 }
 
 /// The severity of a diagnostic with `code`.
-#[cfg(feature = "std-surface")]
 pub(crate) fn severity_of(code: &str) -> Severity {
     if only_warns(code) {
         Severity::Warning

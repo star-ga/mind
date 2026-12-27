@@ -244,7 +244,6 @@ pub(crate) fn is_refusal(report: &Diagnostic) -> bool {
         UNKNOWN_VARIANT_CODE => {
             report.message.starts_with("unknown variant ") || has("which has no variant")
         }
-        super::FN_VALUE_CALL_CODE => has(super::HIDES),
         UNKNOWN_IDENT_CODE | UNKNOWN_CALL_CODE => has(NOTHING) || has(NOT_A_VALUE),
         _ => false,
     }

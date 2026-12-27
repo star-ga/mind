@@ -29,8 +29,6 @@ pub const UNDECLARED_ASSIGN_CODE: &str = "E2009";
 /// UNDEFINED symbol (`nm -D` shows `U f`) that fails at dlopen. Fail loud at
 /// COMPILE instead of at link.
 pub const FN_VALUE_CALL_CODE: &str = "E2012";
-/// In the text of that code where a function has the name of the value too.
-pub const HIDES: &str = "is a value here, not the function";
 
 /// Self-host-only-intrinsic diagnostic code. A call whose callee resolves (via `call_resolvable`'s
 /// blanket `__mind_*` acceptance) but is NOT one of the arity-checked, cross-backend

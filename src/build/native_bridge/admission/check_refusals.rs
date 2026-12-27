@@ -33,11 +33,7 @@ pub(in crate::build::native_bridge) fn refuse_checked(
     )
     .into_iter()
     .filter(|d| d.severity == Severity::Error)
-    .filter(|d| {
-        // A closure has a refusal of its own here: this is a call of the function behind a value.
-        let hidden = d.code == resolve::FN_VALUE_CALL_CODE && d.message.contains(resolve::HIDES);
-        hidden || NAME_FATAL_CODES.contains(&d.code) || d.code == LITERAL_RANGE_CODE
-    })
+    .filter(|d| NAME_FATAL_CODES.contains(&d.code) || d.code == LITERAL_RANGE_CODE)
     .collect();
     if fatal.is_empty() {
         return Ok(());

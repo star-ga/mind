@@ -141,7 +141,7 @@ enum/fn_payload_seed	10	enum E { B(i64), C } fn B(x: i64) -> i64 { return x + 1;
 enum/variant_builtin	8	enum E { __mind_alloc(i64), A } fn main() -> i64 { let p = __mind_alloc(8); __mind_store_i64(p, 8); return __mind_load_i64(p); }
 enum/param_call_int	lane.type.named	enum E { A, B } fn f(e: E) -> i64 { return 3; } fn main() -> i64 { return f(1); }
 enum/let_ann	lane.type.named	enum E { A, B } fn main() -> i64 { let e: E = 1; return 3; }
-enum/dup	lane.source.top_level	enum E { A } enum E { B } fn main() -> i64 { return 3; }
+enum/dup	E2720	enum E { A } enum E { B } fn main() -> i64 { return 3; }
 enum/same_as_struct	lane.source.top_level	enum E { A } struct E { x: i64 } fn main() -> i64 { return 3; }
 enum/pub	lane.source.top_level	pub enum E { A, B } fn main() -> i64 { return 3; }
 enum/named_string_unused	lane.source.top_level	enum String { A, B } fn main() -> i64 { return 3; }

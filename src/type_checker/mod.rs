@@ -4951,7 +4951,7 @@ fn check_module_types_in_file_impl(
                     } else if u.fn_value_call && !u.is_call {
                         (u.value_text(), FN_AS_VALUE_CODE)
                     } else if u.fn_value_call {
-                        (u.call_text(), resolve::FN_VALUE_CALL_CODE)
+                        u.call_report()
                     } else if u.is_call {
                         (
                             format!("unsupported call to `{}`", u.name),
@@ -4966,7 +4966,8 @@ fn check_module_types_in_file_impl(
                         };
                         (msg, resolve::UNKNOWN_IDENT_CODE)
                     };
-                    let d = diag_from_span(src, file, msg, u.span, code);
+                    let mut d = diag_from_span(src, file, msg, u.span, code);
+                    d.severity = crate::diagnostics::severity_of(code);
                     errs.push(resolve::bare_variants::explain(d, &u.name));
                 }
                 #[cfg(feature = "std-surface")]

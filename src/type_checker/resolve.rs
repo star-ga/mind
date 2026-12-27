@@ -57,7 +57,7 @@ pub(crate) mod name_rules;
 mod shape_vars;
 
 pub use codes::{
-    FN_VALUE_CALL_CODE, HIDES, SELF_HOST_ONLY_CALL_CODE, UNDECLARED_ASSIGN_CODE, UNKNOWN_CALL_CODE,
+    FN_VALUE_CALL_CODE, SELF_HOST_ONLY_CALL_CODE, UNDECLARED_ASSIGN_CODE, UNKNOWN_CALL_CODE,
     UNKNOWN_IDENT_CODE, UNKNOWN_VARIANT_CODE,
 };
 use module_syms::{ModuleSyms, collect_module_syms};
