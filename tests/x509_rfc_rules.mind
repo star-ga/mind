@@ -230,6 +230,45 @@ fn check_bases() -> i64 {
     f
 }
 
+fn hex_byte(at: i64, v: i64) -> i64 {
+    __mind_store_i8(at, v);
+    0
+}
+
+// A list of `n` extensions with distinct unknown identifiers 1.2.x.y, none
+// critical: 30 07 06 03 2a x y 04 00.
+fn many(n: i64) -> i64 {
+    let der: i64 = __mind_alloc(9 * n + 8);
+    let mut i: i64 = 0;
+    while i < n {
+        let at: i64 = der + 9 * i;
+        hex_byte(at, 48);
+        hex_byte(at + 1, 7);
+        hex_byte(at + 2, 6);
+        hex_byte(at + 3, 3);
+        hex_byte(at + 4, 42);
+        hex_byte(at + 5, i / 128);
+        hex_byte(at + 6, i % 128);
+        hex_byte(at + 7, 4);
+        hex_byte(at + 8, 0);
+        i = i + 1;
+    }
+    let rec: i64 = __mind_alloc(288);
+    let mut k: i64 = 0;
+    while k < 288 {
+        __mind_store_i64(rec + k, 0);
+        k = k + 8;
+    }
+    x509_parse_extensions(der, 0, 9 * n, rec)
+}
+
+fn check_count() -> i64 {
+    let mut f: i64 = 0;
+    f = expect(f, 181, "181\n", many(1000), 0);
+    f = expect(f, 182, "182\n", many(1001), 0 - 18);
+    f
+}
+
 fn check_old_names() -> i64 {
     let mut f: i64 = 0;
     f = expect(f, 161, "161\n", old_dns_match("example.com", "a.example.com"), 1);
@@ -303,6 +342,10 @@ fn main() -> i64 {
     let r8: i64 = check_bases();
     if f == 0 {
         f = r8;
+    }
+    let r9: i64 = check_count();
+    if f == 0 {
+        f = r9;
     }
     f
 }

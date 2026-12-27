@@ -115,6 +115,7 @@ extended key usage a list of OIDs, a unique identifier a DER BIT STRING. An EC
 key has two fields in its algorithm and in SubjectPublicKeyInfo, in whole
 octets (-14, RFC 5480 §2.2). A dNSName constraint base is a name, or a name
 after one dot; another base refuses the certificate (§4.2.1.10).
+A certificate has at most 1000 extensions (-18).
 A breach does not parse (-1). A leaf keyUsage must assert
 digitalSignature, and keyCertSign only with `cA` TRUE (§4.2.1.3, -11); an
 issuer needs `cA` (-9) and keyCertSign (-11), so a usage with no bit set

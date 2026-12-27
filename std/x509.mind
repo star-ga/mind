@@ -20,7 +20,8 @@
 //      fails closed (returns -17).
 //   2. Revocation: no CRL or OCSP revocation checking is performed.
 //   3. Capacity limits: at most 8 certificates in a chain and at most 32 trust
-//      anchors are accepted (exceeding returns -13).
+//      anchors are accepted (exceeding returns -13), and at most 1000
+//      extensions in a certificate (-18).
 //   4. Issuer matching: issuer/subject matching uses exact DER byte equality;
 //      no attribute re-ordering or canonicalization.
 //   5. Supported signatures: RSA PKCS#1 v1.5 SHA-256, RSA-PSS with explicit
