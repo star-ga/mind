@@ -350,10 +350,8 @@ const PRIMITIVE_CONV_NAMES: &[&str] = &[
 /// Function names the compiler lowers as builtin intrinsics and therefore
 /// RESERVES against user `fn` definitions (E2031). Kept intentionally tiny —
 /// only names actually lowered specially. `sqrt` → IEEE `llvm.intr.sqrt`
-/// (roadmap 17.5). One name, one meaning: a reader (human or LLM) can assume
-/// `sqrt` is ALWAYS the correctly-rounded intrinsic, with no whole-program
-/// resolution rule to carry. Extend ONLY when adding a new name-matched builtin
-/// lowering, and list the name in the language spec's reserved-identifier table.
+/// (roadmap 17.5): one name, one meaning, with no resolution rule to carry. Extend
+/// ONLY for a new name-matched lowering, and list it in the spec's reserved table.
 const RESERVED_BUILTIN_INTRINSIC_FNS: &[&str] = &["sqrt"];
 
 /// A range-slice `receiver[start..end]` (#263 surface 1) whose `start` or
@@ -2577,8 +2575,7 @@ fn confident_scalar_class(node: &Node, ctx: &ClassCtx) -> Option<ScalarClass> {
             let r = confident_scalar_class(right, ctx)?;
             (l == r).then_some(l)
         }
-        Node::Call { callee, .. } => intra_lookup_fn(callee)
-            .and_then(|sig| sig.ret_type.as_ref().and_then(scalar_class_of_ann)),
+        Node::Call { callee, args, .. } => resolve::float_args::call_class(callee, args, ctx),
         // The receiver has the struct that lowering reads. Only a float field is known here.
         #[cfg(feature = "std-surface")]
         Node::FieldAccess { field, span, .. } => {
@@ -3236,7 +3233,7 @@ fn walk_expr_class_checks(
                     }
                 }
             }
-            resolve::float_args::check(callee, args, ctx, src, file, errs);
+            resolve::float_args::check(node, ctx, src, file, errs);
             args.iter()
                 .for_each(|a| walk_expr_class_checks(a, ctx, src, file, errs));
         }
@@ -4027,6 +4024,7 @@ pub(crate) fn check_module_types_by(
     env: &TypeEnv,
 ) -> Vec<Pretty> {
     let inner = forms.functions || forms.closures;
+    let _numbers = crate::number_fns::Claims::of(module);
     resolve::module_lets::with_names(inner, || check_file(forms, module, src, file, env))
 }
 
@@ -4196,6 +4194,9 @@ fn check_module_types_in_file_impl(
                     *span,
                     "E2031",
                 ));
+            }
+            if let Some(message) = crate::number_fns::taken(name, src) {
+                errs.push(diag_from_span(src, file, message, *span, "E2031"));
             }
         }
     }

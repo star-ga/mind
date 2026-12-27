@@ -29,6 +29,8 @@
 //! with the callee is not respelled for that callee, and admission refuses it
 //! as before. Naming one guard does not block the other.
 
+pub(super) mod number_fns;
+
 use super::open_host::code_holds;
 use crate::ast::Node;
 

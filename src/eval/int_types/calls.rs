@@ -11,6 +11,8 @@ use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::eval::string_record::std_method;
 use crate::type_checker::qualified_imports::has_module;
 
+pub(crate) mod number_calls;
+
 impl Typer<'_> {
     pub(super) fn call(&mut self, node: &mut Node, want: Option<&TypeAnn>) -> Ty {
         let Node::Call { callee, args, span } = node else {
@@ -33,6 +35,7 @@ impl Typer<'_> {
         if bound {
             return Ty::No;
         }
+        let found = found.or_else(|| self.number_call(callee, args, &types, *span));
         // A load or another word of the machine is an `i64`: it takes no width from the operand
         // beside it. The names with a float or a conversion keep their own rules.
         if found.is_none()

@@ -311,7 +311,7 @@ impl<'a> Resolver<'a> {
         //      `mindc check std/ examples/` was run under both feature configs
         //      and every legitimate builtin it flagged was folded in here.
         // Anything matching none of these is a genuinely-undefined call → E2003.
-        if self.ident_resolvable(name) {
+        if self.ident_resolvable(name) || crate::number_fns::find(name).is_some() {
             return true;
         }
         // A QUALIFIED path callee (`Vec::new`, `String::with_capacity`,

@@ -131,6 +131,7 @@ pub const SUBSTRATE_MODULES: &[&str] = &[
     "std.mlir",
     "std.mlkem768",
     "std.net",
+    "std.num",
     "std.os_evidence",
     "std.posix",
     "std.posix_sys",

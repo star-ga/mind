@@ -70,6 +70,8 @@ pub(crate) mod string_reads;
 pub(crate) mod linalg;
 #[cfg(any(feature = "mlir-lowering", feature = "mlir-build"))]
 pub mod mlir;
+#[cfg_attr(not(feature = "std-surface"), allow(dead_code, unused_variables))]
+mod number_fns;
 pub mod ops;
 pub mod opt;
 pub mod parser;

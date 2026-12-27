@@ -8,20 +8,39 @@
 
 use super::super::{
     ARG_CLASS_MISMATCH_CODE, ClassCtx, Pretty, ScalarClass, confident_scalar_class, diag_from_span,
-    intra_lookup_fn,
+    intra_lookup_fn, scalar_class_of_ann,
 };
 use crate::ast::Node;
 
-/// Refuse `sqrt(x)` where `x` is an integer by its declaration, a literal or a cast.
-pub(in crate::type_checker) fn check(
+mod number_rules;
+
+/// The class of the value of a call: the declared result of a function of the file, or the
+/// class of the arguments of a number function.
+pub(in crate::type_checker) fn call_class(
     callee: &str,
     args: &[Node],
+    ctx: &ClassCtx,
+) -> Option<ScalarClass> {
+    match intra_lookup_fn(callee) {
+        Some(sig) => sig.ret_type.as_ref().and_then(scalar_class_of_ann),
+        None => number_rules::result_class(callee, args, ctx),
+    }
+}
+
+/// The rules of the calls with a float: the number functions, and `sqrt(x)`, refused where `x`
+/// is an integer by its declaration, a literal or a cast.
+pub(in crate::type_checker) fn check(
+    node: &Node,
     ctx: &ClassCtx,
     src: &str,
     file: Option<&str>,
     errs: &mut Vec<Pretty>,
 ) {
-    let [arg] = args else {
+    let Node::Call { callee, args, span } = node else {
+        return;
+    };
+    number_rules::check(callee, args, *span, ctx, src, file, errs);
+    let [arg] = args.as_slice() else {
         return;
     };
     // `sqrt` is a reserved name, so no function of the program has it (E2031).

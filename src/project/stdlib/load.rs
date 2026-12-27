@@ -184,9 +184,9 @@ fn load_override(root: &Path) -> Result<Vec<(&'static str, &'static str)>, Strin
         .collect())
 }
 
-/// The `std.<m>` import paths `module` declares at module scope (top level
-/// and transparent `module NAME { ... }` blocks), dotted. A `std` import
-/// anywhere else is refused (see [`misplaced_std_imports`]).
+/// The `std.<m>` import paths of `module`, dotted: those it declares at module
+/// scope (also in `module NAME { ... }`; elsewhere see [`misplaced_std_imports`]),
+/// and `std.num` where it calls a number function (`crate::number_fns`).
 pub fn std_import_roots(module: &Module) -> Vec<String> {
     fn walk(items: &[Node], out: &mut Vec<String>) {
         for item in items {
@@ -201,6 +201,9 @@ pub fn std_import_roots(module: &Module) -> Vec<String> {
     }
     let mut out = Vec::new();
     walk(&module.items, &mut out);
+    if crate::number_fns::calls_one(module) {
+        out.push(crate::number_fns::MODULE.to_string());
+    }
     out
 }
 

@@ -63,21 +63,21 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 
 | target | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| check | 212 | 83 | 41 | 260 | 596 |
-| check-mind | 195 | 65 | 76 | 260 | 596 |
-| native-x86-64 | 155 | 127 | 60 | 254 | 596 |
-| mlir-x86-64 | 68 | 0 | 141 | 387 | 596 |
-| mlir-arm64 | 65 | 0 | 141 | 390 | 596 |
-| interpreter | 17 | 0 | 101 | 478 | 596 |
-| all | 712 | 275 | 560 | 2029 | 3576 |
+| check | 212 | 83 | 41 | 261 | 597 |
+| check-mind | 195 | 65 | 76 | 261 | 597 |
+| native-x86-64 | 156 | 126 | 60 | 255 | 597 |
+| mlir-x86-64 | 68 | 0 | 141 | 388 | 597 |
+| mlir-arm64 | 65 | 0 | 141 | 391 | 597 |
+| interpreter | 17 | 0 | 101 | 479 | 597 |
+| all | 713 | 274 | 560 | 2035 | 3582 |
 
 ## Totals by profile
 
 | profile | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| strict-int | 626 | 214 | 482 | 1636 | 2958 |
+| strict-int | 627 | 213 | 482 | 1636 | 2958 |
 | q16 | 8 | 4 | 0 | 90 | 102 |
-| float-strict | 78 | 54 | 69 | 273 | 474 |
+| float-strict | 78 | 54 | 69 | 279 | 480 |
 | relaxed | 0 | 3 | 9 | 30 | 42 |
 
 ## control/
@@ -335,7 +335,7 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `std_core` | strict-int | core `assert` without an import | works | works | `lane.source.assert`* |
 | `std_io_import` | strict-int | import of the std.io module | works | works | works |
 | `std_map` | strict-int | import of the std.map module | works | works | works |
-| `std_math` | strict-int | math `abs` without an import | works | refused* | `lane.call.unknown`* |
+| `std_math` | strict-int | math `abs` without an import | works | refused* | works |
 | `std_string` | strict-int | import of the std.string module | works | works | works |
 | `std_tensor` | strict-int | tensor `zeros` without an import | `E2003`* | works | no test |
 | `std_vec` | strict-int | import of the std.vec module | works | works | works |
@@ -483,7 +483,7 @@ No test on any target: `isize`, `usize`.
 
 No cell works and none is refused: interpreter.
 
-No test on any target: `aes_gcm`, `arena`, `async`, `bignum`, `bignum_text`, `blas`, `chacha20_poly1305`, `cli`, `cpu_affinity`, `cpu_affinity_sys`, `dns`, `ecdsa_p256`, `entropy`, `evidence`, `evidence_mic`, `fs`, `fs_checked`, `hkdf`, `hpack`, `http`, `http2_frame`, `https`, `https_http1`, `https_io`, `https_probe`, `https_record`, `https_url`, `io_canon`, `iouring`, `keccak`, `llvm`, `mic_record`, `mic_record_table`, `mic_record_wire`, `mic_results`, `mlir`, `mlkem768`, `net`, `os_evidence`, `posix`, `posix_sys`, `process`, `procgroup`, `procgroup_sys`, `procgroup_text`, `rational`, `reactor`, `regex`, `ring`, `rsa_pss`, `sha256`, `sha512`, `time`, `tls13_client_api`, `tls13_client_core`, `tls13_client_hello`, `tls13_finished`, `tls13_handshake`, `tls13_keyschedule`, `tls13_record`, `toml`, `tui`, `x25519`, `x25519mlkem768`, `x509`, `x509_bignum`, `x509_bundle`, `x509_der`, `x509_evidence`, `x509_ext`, `x509_name`, `x509_p384`, `x509_path`, `x509_sig`.
+No test on any target: `aes_gcm`, `arena`, `async`, `bignum`, `bignum_text`, `blas`, `chacha20_poly1305`, `cli`, `cpu_affinity`, `cpu_affinity_sys`, `dns`, `ecdsa_p256`, `entropy`, `evidence`, `evidence_mic`, `fs`, `fs_checked`, `hkdf`, `hpack`, `http`, `http2_frame`, `https`, `https_http1`, `https_io`, `https_probe`, `https_record`, `https_url`, `io_canon`, `iouring`, `keccak`, `llvm`, `mic_record`, `mic_record_table`, `mic_record_wire`, `mic_results`, `mlir`, `mlkem768`, `net`, `num`, `os_evidence`, `posix`, `posix_sys`, `process`, `procgroup`, `procgroup_sys`, `procgroup_text`, `rational`, `reactor`, `regex`, `ring`, `rsa_pss`, `sha256`, `sha512`, `time`, `tls13_client_api`, `tls13_client_core`, `tls13_client_hello`, `tls13_finished`, `tls13_handshake`, `tls13_keyschedule`, `tls13_record`, `toml`, `tui`, `x25519`, `x25519mlkem768`, `x509`, `x509_bignum`, `x509_bundle`, `x509_der`, `x509_evidence`, `x509_ext`, `x509_name`, `x509_p384`, `x509_path`, `x509_sig`.
 
 ## kernel/
 
