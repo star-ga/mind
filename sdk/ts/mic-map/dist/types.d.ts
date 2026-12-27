@@ -70,6 +70,10 @@ export type Opcode = {
 };
 /** Map opcode kind to MIC v2 text token. Mirrors Rust Opcode::as_token(). */
 export declare function opcodeToken(op: Opcode): string;
+/** True when `s` is one token of mic@2 text: not empty, and no white space as Rust splits it. */
+export declare function isName(s: string): boolean;
+/** True when `s` can name a custom opcode: it opens a line, so it is no other entry of the text. */
+export declare function isCustomName(s: string): boolean;
 /** Convert opcode to binary byte. Mirrors Rust Opcode::to_byte(). */
 export declare function opcodeToByte(op: Opcode): number;
 /** Optional arity (undefined = variadic). Mirrors Rust Opcode::arity(). */

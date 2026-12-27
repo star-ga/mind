@@ -318,4 +318,12 @@ describe("MIC v2 — an index is written as a number", () => {
   it("keeps a plus sign, as the Rust reader does", () => {
     expect(parse(`${head}O +0`).output).toBe(0);
   });
+
+  it("writes no name that is not one token", () => {
+    const arg = (name: string): Mic2Module => ({
+      symbols: [], types: [{ dtype: "f32", shape: [] }], values: [{ kind: "arg", name, typeIdx: 0 }], output: 0,
+    });
+    expect(() => emit(arg("x T0\nO 0"))).toThrow("one token");
+    expect(emit(arg("x"))).toContain("a x T0");
+  });
 });

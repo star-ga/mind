@@ -1,11 +1,12 @@
 // Copyright 2026 STARGA Inc.
 // Licensed under the STARGA MIC/MAP License, Version 1.0 (see LICENSE).
 // MIC/MAP TypeScript SDK — STARGA Inc.
-import { opcodeToken } from "./types.js";
+import { opcodeToken, isName, isCustomName } from "./types.js";
+import { Mic2EmitError } from "./errors.js";
 import { MIC2_HEADER } from "./mic2_parse.js";
 /**
  * Emit a Mic2Module as canonical mic@2 text.
- * Faithful port of Rust emit_mic2().
+ * Follows Rust emit_mic2(), and refuses a name that would change the lines of the text.
  *
  * Canonicalization rules (mirrors Rust):
  * - Lines use exactly one space between tokens
@@ -14,6 +15,7 @@ import { MIC2_HEADER } from "./mic2_parse.js";
  * - Sections in order: header, symbols, types, values, output
  */
 export function emit(module) {
+    checkNames(module);
     const parts = [];
     // Header
     parts.push(MIC2_HEADER + "\n");
@@ -34,6 +36,19 @@ export function emit(module) {
     // Output — no trailing newline (canonical)
     parts.push(`O ${module.output}`);
     return parts.join("");
+}
+function checkNames(module) {
+    const names = [...module.symbols, ...module.types.flatMap(t => t.shape)];
+    for (const v of module.values) {
+        if (v.kind !== "node")
+            names.push(v.name);
+        else if (v.op.kind === "custom" && !isCustomName(v.op.name)) {
+            throw new Mic2EmitError(`${JSON.stringify(v.op.name)} can not name an opcode`);
+        }
+    }
+    const bad = names.find(n => !isName(n));
+    if (bad !== undefined)
+        throw new Mic2EmitError(`a name is one token: ${JSON.stringify(bad)}`);
 }
 function emitValue(v) {
     switch (v.kind) {
