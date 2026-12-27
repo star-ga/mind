@@ -5,6 +5,7 @@
 // with the exit status 77; a call that returns prints `not stopped`.
 
 import std.arena;
+import std.cli;
 import std.ring;
 import std.hpack;
 import std.io;
@@ -242,6 +243,39 @@ fn stop_case(k: i64) -> i64 {
     0
 }
 
+// A process that was run with no argument has no verb: the program name is not
+// one. An Args that was built by hand has no program name.
+fn check_cli() -> i64 {
+    let os: Args = args_from_os();
+    if args_len(os) != 1 || args_first_positional_idx(os) != 0 - 1 || args_subcommand_eq(os, "") != 1 {
+        return 41;
+    }
+    let own: Args = args_push(args_push(args_new(), "-v"), "build");
+    if args_first_positional_idx(own) != 1 || args_subcommand_eq(own, "build") != 1 || args_first_positional_idx(args_new()) != 0 - 1 {
+        return 42;
+    }
+    let bare: Args = args_push(args_new(), "build");
+    if args_first_positional_idx(bare) != 0 || args_subcommand_eq(bare, "build") != 1 {
+        return 45;
+    }
+    0
+}
+
+// The program run as `program 99 --x build`: the verb is `99`, also after
+// one more push. 0 when it is, and the program name stays entry 0.
+fn check_cli_args() -> i64 {
+    let os: Args = args_from_os();
+    if args_len(os) != 4 || args_first_positional_idx(os) != 1 || args_subcommand_eq(os, "99") != 1 {
+        return 43;
+    }
+    let more: Args = args_push(os, "tail");
+    if args_first_positional_idx(more) != 1 || string_len(args_get(more, 0)) == 0 {
+        return 44;
+    }
+    print("cli_args_passed");
+    0
+}
+
 // The number that argv 1 spells, or 0 without an argument.
 fn case_number() -> i64 {
     if __mind_argc() < 2 {
@@ -259,6 +293,9 @@ fn case_number() -> i64 {
 
 fn main() -> i64 {
     let k: i64 = case_number();
+    if k == 99 {
+        return check_cli_args();
+    }
     if k != 0 {
         return stop_case(k);
     }
@@ -272,9 +309,12 @@ fn main() -> i64 {
     if rc == 0 {
         rc = check_counts();
     }
+    if rc == 0 {
+        rc = check_cli();
+    }
     // CI requires this count, so a run that skipped a group cannot pass.
     if rc == 0 {
-        print("std_edges_groups_passed ", 4);
+        print("std_edges_groups_passed ", 5);
     }
     rc
 }

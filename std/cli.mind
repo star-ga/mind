@@ -38,12 +38,15 @@ struct Args {
     addrs: Vec,
     lens: Vec,
     caps: Vec,
+    first: i64,
 }
-// Parallel storage for the String fields at each argv index.
+// Parallel storage for the String fields at each argv index. `first` is the
+// index of the first entry that can be positional: 1 for the arguments of the
+// process (args_from_os), whose entry 0 is the program name, else 0.
 
 // args_new — empty Args, zero allocation.
 pub fn args_new() -> Args {
-    Args { addrs: vec_new(), lens: vec_new(), caps: vec_new() }
+    Args { addrs: vec_new(), lens: vec_new(), caps: vec_new(), first: 0 }
 }
 
 // args_len — number of argv entries.
@@ -56,7 +59,7 @@ pub fn args_len(a: Args) -> i64 {
 // the three vectors are length-invariant.
 pub fn args_push(a: Args, s: String) -> Args {
     let own: String = string_slice_from(s, 0);
-    Args { addrs: vec_push(a.addrs, own.addr), lens: vec_push(a.lens, own.len), caps: vec_push(a.caps, own.cap) }
+    Args { addrs: vec_push(a.addrs, own.addr), lens: vec_push(a.lens, own.len), caps: vec_push(a.caps, own.cap), first: a.first }
 }
 
 // args_get — reconstruct the i-th argv entry as a String value.
@@ -106,9 +109,11 @@ fn cli_args_from_os_rec(a: Args, i: i64, argc: i64) -> Args {
     cli_args_from_os_rec(args_push(a, s), i + 1, argc)
 }
 
-// args_from_os — the real OS argv as an Args value.
+// args_from_os — the real OS argv as an Args value. Entry 0 is the program name:
+// args_len counts it and args_get gives it, the positional helpers pass over it.
 pub fn args_from_os() -> Args {
-    cli_args_from_os_rec(args_new(), 0, __mind_argc())
+    let a: Args = cli_args_from_os_rec(args_new(), 0, __mind_argc());
+    Args { addrs: a.addrs, lens: a.lens, caps: a.caps, first: 1 }
 }
 
 // ---------------------------------------------------------------------------
@@ -330,7 +335,8 @@ pub fn args_subcommand_eq(a: Args, name: String) -> i64 {
 
 // args_first_positional_idx — index of the first argv entry that is
 // neither a flag nor a flag value, useful for subcommand dispatch
-// ("the program name's first argument that isn't a global flag").
+// ("the program name's first argument that isn't a global flag"). For the
+// arguments of the process the program name itself is not one.
 //
 // Phase 1 heuristic: an entry is a flag iff it starts with `-` and
 // is not the `--` separator.  Anything after `--` is positional.
@@ -339,7 +345,7 @@ pub fn args_subcommand_eq(a: Args, name: String) -> i64 {
 // of e.g. `getopt(3)` in flag-then-positional mode.
 pub fn args_first_positional_idx(a: Args) -> i64 {
     let n: i64 = args_len(a);
-    let mut i: i64 = 0;
+    let mut i: i64 = a.first;
     let mut after_sep: i64 = 0;
     while i < n {
         let s: String = args_get(a, i);
