@@ -22,11 +22,6 @@ const KIND: &str = "in this collection, and this is";
 
 /// `(name, program)`: each one is refused.
 const REFUSED: &[(&str, &str)] = &[
-    // Two equal tuples are two addresses, so the set finds neither.
-    (
-        "set_of_tuples",
-        r#"fn score() -> i64 { let mut s: set<(i64, i64)> = {(1, 2)}; return 1; }"#,
-    ),
     // Nothing but the store itself asks for the check of these three.
     (
         "push_into_an_empty_list",

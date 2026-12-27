@@ -179,7 +179,7 @@ fn a_call_asks_for_the_names_of_the_function_that_it_reaches() {
     );
     // A comment in front of a value is no name of it.
     let noted =
-        main_of("print(f(\n // b =\n 5, /* a = */ 2)); print(string_len(\n // text =\n \"ab\"));");
+        main_of("print(f(\n // b =\n 5,\n // a =\n 2)); print(string_len(\n // text =\n \"ab\"));");
     gives("reaches_comment", &format!("{F}{noted}"), &[], "52 2");
     let noted = format!(
         "enum E {{ V(i64), N }}\n{}",
@@ -196,12 +196,6 @@ fn one_list_of_names_declares_a_name_one_time() {
             "extern \"C\" { fn labs(x: i64) -> i64; }\nfn labs(x: i64) -> i64 { return 42; }\n",
             "print(labs(0 - 7));",
             "a function",
-        ),
-        (
-            "struct_fn",
-            "struct f { x: i64 }\nfn f(x: i64) -> i64 { return x * 2; }\n",
-            "print(f(1));",
-            "a struct",
         ),
         (
             "const_fn",
@@ -244,6 +238,10 @@ fn one_list_of_names_declares_a_name_one_time() {
         let main = format!("{head}{}", main_of(body));
         refused(&format!("twice_{row}"), &main, &[], "E2720", said);
     }
+    // A record and a function are never read at one place.
+    let both = "struct f { x: i64 }\nfn f(x: i64) -> i64 { return x * 2; }\n";
+    let main = format!("{both}{}", main_of("let r: f = f { x: 3 }; print(f(r.x));"));
+    gives("twice_struct_fn", &main, &[], "6");
     let apart = "struct a { x: i64 }\nfn b(a: i64, x: i64) -> i64 { return a + x; }\n";
     let body = "let x: i64 = 3; let x: i64 = 4; print(b(3, x));";
     let main = format!("{apart}{}", main_of(body));

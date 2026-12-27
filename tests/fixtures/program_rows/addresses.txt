@@ -70,11 +70,11 @@ fn main() -> i64 { let l: array<i64> = [0]; print(string_push_i64("", "ab")); re
 struct S { a: i64 }
 fn main() -> i64 { let v: String = "ab"; let s: S = S { a: v }; print(s.a); return 0; }
 
-=== ad_bytes | warned value_change | this is a value of type `bytes`
+=== ad_bytes | warned value_change | gets the address of a byte string
 fn f(v: bytes) -> i64 { return v; }
 fn main() -> i64 { print(f(b"ab")); return 0; }
 
-=== ad_bytes_fixed | warned value_change | this is a value of type `bytes`
+=== ad_bytes_fixed | warned value_change | gets the address of a byte string
 fn f(v: bytes[4]) -> i64 { let q: i64 = v; return q; }
 fn main() -> i64 { let p = bytes[4].zero(); print(f(p)); return 0; }
 

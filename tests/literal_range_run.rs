@@ -200,14 +200,14 @@ const REFUSED: &[(&str, &str)] = &[
     ),
     ("", "let u: u8 = 1; print(u * 0x1FF);"),
     ("", "let x: u8 = if true { 300 } else { 1 }; print(x);"),
-    ("", "let x: u64 = -1; print(x);"),
+    ("", "let x: u8 = -300; print(x);"),
+    ("", "let x: i32 = -2147483649; print(x);"),
     ("", "let x: i32 = 3000000000; print(x);"),
     ("", "let x: i32 = 0x1FFFFFFFF; print(x);"),
     ("", "let f: f32 = 1.0e40; print(f as i64);"),
     ("", "let f: f32 = 1.5; print((f * -1.0e40) as i64);"),
     ("fn f() -> u8 { return 300; }", "print(f());"),
     ("fn f() -> u8 { 300 }", "print(f());"),
-    ("fn f(n: u8) -> i64 { return n as i64; }", "print(f(-1));"),
     ("const N: u8 = 300;", "print(N);"),
     ("struct S { n: u8 }", "let s = S { n: 300 }; print(s.n);"),
     (
@@ -222,6 +222,13 @@ const REFUSED: &[(&str, &str)] = &[
 
 /// Items, the body of `score`, and its value: the twins, which keep their values.
 const RIGHT: &[(&str, &str, i64)] = &[
+    // All bits of the type, with a warning: release 0.11 refuses it.
+    ("", "let x: u64 = -1; return (x >> 1) as i64;", i64::MAX),
+    (
+        "fn f(n: u8) -> i64 { return n as i64; }",
+        "return f(-1);",
+        255,
+    ),
     (
         "",
         "let n: i64 = 300; return 1000 + (n as u8) as i64;",

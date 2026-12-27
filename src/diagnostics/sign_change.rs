@@ -117,8 +117,15 @@ pub(crate) fn settle(found: &mut Vec<Diagnostic>) {
     let of_value = |text: &str| {
         text.starts_with("expected a number") || text.contains(" gets the address of ")
     };
+    // The other way of a value whose first way is no element.
+    let lines: BTreeSet<_> = elements.iter().map(|at| at.0).collect();
+    let of_way = |d: &Diagnostic| {
+        d.message.starts_with("expected one type on each way")
+            && d.span.as_ref().is_some_and(|at| lines.contains(&at.line))
+    };
     found.retain(|d| {
-        d.code != "E2001" || !of_value(&d.message) || whole(d).is_none_or(|at| !within(&at))
+        let said = of_value(&d.message) && whole(d).is_some_and(|at| within(&at));
+        d.code != "E2001" || !(said || of_way(d))
     });
     // A tuple of one where its element is meant is named at its own place; the rule about
     // numbers says it a second time about the value around it.

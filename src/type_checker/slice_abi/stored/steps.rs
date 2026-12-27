@@ -47,6 +47,28 @@ fn literal(node: &Node) -> Option<i128> {
     }
 }
 
+/// The number below 0 that `node` is, as `-1` or as `0 - 1`; `true` for the second one.
+fn below_zero(node: &Node) -> Option<(i128, bool)> {
+    match node {
+        Node::Paren(inner, _) => below_zero(inner),
+        Node::Neg { operand, .. } => Some((-literal(operand)?, false)),
+        Node::Binary {
+            op: BinOp::Sub,
+            left,
+            right,
+            ..
+        } if literal(left) == Some(0) => Some((-literal(right)?, true)),
+        _ => None,
+    }
+}
+
+/// Does the rule of one number judge `node`? `0 - 1` in a type without a sign is all of its bits
+/// and says so. `-1` there gets the warning of a calculation, when half of the range holds it.
+fn is_one(node: &Node, int: &Integer) -> bool {
+    let one = below_zero(node);
+    one.is_some_and(|(n, zero)| zero || int.signed || n < -(1i128 << (int.bits - 1)))
+}
+
 fn number(node: &Node, int: &Integer) -> Result<i128, Stop> {
     if let Some(n) = literal(node) {
         return held(n, node.span(), int);
@@ -224,6 +246,9 @@ impl Stores<'_> {
         let Some(int) = integer(ty).filter(|_| literal(value).is_none()) else {
             return false;
         };
+        if is_one(value, &int) {
+            return false;
+        }
         // A mask is written in the bits of its place, and these operators keep the low bits.
         if self.masked(value, &int) == Some(true) {
             return false;
