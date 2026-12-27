@@ -64,7 +64,7 @@
 //! check time with the code the build gives it (`E6009`). For `mindc test` a method
 //! call on a string becomes the `string_<method>` call of the MLIR lowering.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::ast::{BinOp, Literal, Module, Node, Span, TypeAnn};
 
@@ -121,7 +121,6 @@ type Targets = BTreeMap<usize, Option<parts::Shape>>;
 /// Method call ordinal → whether its receiver is passed as the first
 /// argument (a value receiver) or names the type (`string.from(x)`).
 type MethodTargets = BTreeMap<usize, bool>;
-type Assigned = BTreeSet<String>;
 
 /// Deterministic preorder numbers of the original equality and method call
 /// nodes, by node address in the analysed AST.
@@ -176,6 +175,10 @@ pub(crate) enum RefusedKind {
     Place(bool),
     /// A value that may be read wrongly where a type is declared: a warning; `true` for a text.
     ReadAs(bool),
+    /// A value whose type has another name than the declared one (`elements::type_names`).
+    Type,
+    /// A type name that nothing declares.
+    UnknownType,
     /// An address as a number where it does not surely leave (`certain_address`): a warning.
     AddressLeaves,
     /// A call that reads a field, and the function that it does not call: a warning in `what`.
@@ -308,26 +311,6 @@ fn children_mut(node: &mut Node) -> Vec<&mut Node> {
         Node::Closure(data, _) => data.body.iter_mut().collect(),
         _ => super::closures::node_children_mut(node),
     }
-}
-
-fn assigned_in(stmts: &[Node]) -> Assigned {
-    let mut assigned = Assigned::new();
-    let mut pending: Vec<&Node> = stmts.iter().rev().collect();
-    while let Some(node) = pending.pop() {
-        match node {
-            Node::Assign { name, value, .. } => {
-                assigned.insert(name.clone());
-                pending.push(value);
-            }
-            // Each declaration owns its own assignment analysis.
-            Node::FnDef(..) | Node::Closure(..) => {}
-            _ => {
-                let children = super::closures::node_children_ref(node);
-                pending.extend(children.into_iter().rev());
-            }
-        }
-    }
-    assigned
 }
 
 /// Give every original equality and method call node a deterministic

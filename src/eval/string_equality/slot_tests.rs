@@ -292,24 +292,31 @@ fn a_string_record_literal_is_a_string() {
 /// result that is the collection handle still may be strings.
 #[test]
 fn counts_of_a_collection_parameter_stay_integers() {
+    // The call is refused at both arguments, and it changes nothing inside of the function.
     let calls = "pub fn probe() -> i64 { let s = \"abc\"; return same(s, s) }";
+    let inside = |src: &str| {
+        let (types, others): (Vec<_>, Vec<_>) =
+            (refusals(src).into_iter()).partition(|kind| *kind == RefusedKind::Type);
+        assert_eq!(types.len(), 2, "{src}");
+        others
+    };
     let with = |body: &str| {
         format!("fn same(p: &[i64], q: &[i64]) -> i64 {{\n{body}\nreturn 0\n}}\n{calls}")
     };
     for count in ["p.len() == q.len()", "p.is_empty() == q.is_empty()"] {
         let src = with(&format!("if {count} {{ return 1 }}"));
-        assert_eq!(refusals(&src), vec![], "{count}");
+        assert_eq!(inside(&src), vec![], "{count}");
     }
     for value in ["p[0] == q[0]", "p.push(1) == q.push(1)"] {
         let src = with(&format!("if {value} {{ return 1 }}"));
-        assert_eq!(refusals(&src), vec![UNTYPED], "{value}");
+        assert_eq!(inside(&src), vec![UNTYPED], "{value}");
     }
     let src = with("if p == q { return 1 }");
     // `Same`: two lists, so the refusal names the loop over the elements.
-    assert_eq!(refusals(&src), vec![RefusedKind::Same("==", true)]);
+    assert_eq!(inside(&src), vec![RefusedKind::Same("==", true)]);
     // A shadowing binding of unknown type is not the parameter.
     let shadowed = with("let p = g(1)\nlet q = g(2)\nif p.len() == q.len() { return 1 }");
-    assert_eq!(refusals(&shadowed), vec![UNTYPED]);
+    assert_eq!(inside(&shadowed), vec![UNTYPED]);
 }
 
 const PRINT: RefusedKind = RefusedKind::PrintUntyped;
@@ -380,11 +387,12 @@ fn another_literal_or_place_does_not_keep_the_type() {
         "let v: array<array<i64>> = [[], [1]]\nlet w = v[1]\nprint(w[0])",
         "let m: map<i64, i64> = []\nprint(m.get(1))",
         "let n: i64 = []\nprint(n)",
-        "let s: string = []\nprint(s)",
         "let b: bytes = []\nprint(b[0])",
         "let v = []\nprint(v[0])",
     ] {
         let src = format!("fn p() -> i64 {{\n{body}\nreturn 0 }}");
         assert_eq!(refusals(&src), vec![PRINT], "{src}");
     }
+    let text = "fn p() -> i64 { let s: string = []\nprint(s)\nreturn 0 }";
+    assert_eq!(refusals(text), vec![PRINT, RefusedKind::Type]);
 }

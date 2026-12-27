@@ -19,13 +19,17 @@ const NAME_FATAL_CODES: [&str; 3] = [
 /// A literal over the limit of its place: lowering would keep another number.
 const LITERAL_RANGE_CODE: &str = "E2408";
 
+/// A value of another type than the declared one.
+const TYPE_CODE: &str = "E2001";
+
 /// Refuse unresolved names and literals out of range, using the type checker's own diagnostics.
+/// The type errors are given back: [`refuse_types`] reads them behind the rules of the lane.
 pub(in crate::build::native_bridge) fn refuse_checked(
     ast: &Module,
     text: &str,
     path: &str,
-) -> Result<(), String> {
-    let fatal: Vec<Diagnostic> = crate::type_checker::check_module_types_in_file(
+) -> Result<Vec<Diagnostic>, String> {
+    let (fatal, others): (Vec<_>, Vec<_>) = crate::type_checker::check_module_types_in_file(
         ast,
         text,
         Some(path),
@@ -33,10 +37,9 @@ pub(in crate::build::native_bridge) fn refuse_checked(
     )
     .into_iter()
     .filter(|d| d.severity == Severity::Error)
-    .filter(|d| NAME_FATAL_CODES.contains(&d.code) || d.code == LITERAL_RANGE_CODE)
-    .collect();
+    .partition(|d| NAME_FATAL_CODES.contains(&d.code) || d.code == LITERAL_RANGE_CODE);
     if fatal.is_empty() {
-        return Ok(());
+        return Ok(others);
     }
     if fatal.iter().all(|d| d.code == LITERAL_RANGE_CODE) {
         return Err(format!("{}\nNo artifact written.", render(&fatal, text)));
@@ -45,5 +48,25 @@ pub(in crate::build::native_bridge) fn refuse_checked(
         "{}\n`{path}`: unresolved name(s) above; the native backend refuses a program it \
          cannot lower. No artifact written. (native.unresolved_name)",
         render(&fatal, text)
+    ))
+}
+
+/// Refuse a program that the lane takes and that has one of the type errors `found`: the check and
+/// the MLIR build refuse it too. The parameters of the entry have a key of their own.
+pub(in crate::build::native_bridge) fn refuse_types(
+    found: Vec<Diagnostic>,
+    ast: &Module,
+    text: &str,
+    path: &str,
+) -> Result<(), String> {
+    super::refuse_entry_main_with_params(ast, path)?;
+    let types: Vec<_> = found.into_iter().filter(|d| d.code == TYPE_CODE).collect();
+    if types.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{}\n`{path}`: a value of another type stands where a type is declared. No artifact \
+         written. (native.type_mismatch)",
+        render(&types, text)
     ))
 }

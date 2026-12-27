@@ -253,12 +253,27 @@ a part or through `vec_push`, `vec_set` or `map_insert`, gets the warning
 `narrowing`: read it back with `x as string`. It is `E2001` where the list or
 map begins empty and a next line prints it.
 
-`narrowing` also marks a value that can be read wrongly: other field types, an
-enum with parts for another one, a tuple or record for an `Option`, `Result` or
-such an enum (or the reverse), and in a collection another kind of one layout
-class (number or plain enum; float; text; tuple of one; tuple or record; tagged;
-list; map). There `E2001` refuses another class, such as `Some(43)` for a tuple;
-a field of another class is refused only where a next line reads it.
+`narrowing` also marks a value that can be read wrongly: an enum with parts for
+another one, a tuple or a record for an `Option`, a `Result` or such an enum, and
+an `Option` or such an enum for a tuple. `E2001` refuses a value of another kind,
+such as a number for a tuple or a list for a text.
+
+A place of a record type takes only a value of that record: an argument, a field, a
+result, an element, a payload, a `let` with a written type and an assignment. The
+name of the type decides, not its fields: with `struct A { x: i64 }` and
+`struct B { x: i64 }` a `B` is no `A`, and two modules can each have an `A` of their
+own. Another value is `E2001` at the value: write `A { x: b.x }`. A number has one way
+to a record, the cast `n as A` for an `i64` that holds the address of an `A`, and
+`0 as A` for no record.
+
+A list keeps the element type that it is declared with: `array<i64>` is `E2001`
+where `array<String>` is declared. Declare both with one type, or write the
+elements into a new list in a loop. The declared type of a parameter is its type
+inside of the function, whatever the callers pass: a wrong call is refused at its
+argument, and the function is still judged by what it declares.
+
+A name in the type of a parameter or a result that nothing declares is `E2002`
+"unknown type": it is no `i64`. Declare it, or import the module that does.
 
 The named parameters of an `extern "C"` function are such places. A number
 written with literals also has to fit the width of the parameter.
@@ -845,6 +860,15 @@ pure-MIND compiler's IR-text path (`mindc_compile` in
 `examples/mindc_mind/main.mind`, which folds a bare top-level constant
 expression) refuses a module whose fold would divide by zero or divide
 `INT_MIN` by `-1`, rather than fold it.
+
+## The entry function `main`
+
+The result of `fn main` is the exit status of the program, a number: write
+`fn main() -> i64`, or `fn main()` for the status 0. Another number type is taken
+too, and a float gives the status 0. `E2001` refuses each other result, such as a
+text, a record, a list, an `Option` or a `Result`: its address would be the status.
+`main` has no parameter, or the two that the system fills (below). `E2001` refuses
+each other list of parameters.
 
 ## Native backend: `main` parameters
 

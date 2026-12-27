@@ -2,8 +2,9 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! Stored values of another layout that are accepted with a warning and give a wrong value, or two
-//! values. Each row here is a known limit: the right answer is a refusal.
+//! A record of another name is refused where the read of it stands behind a second name. An `Ok`
+//! at the place of an `Option` is accepted with a warning and gives two values: a known limit, the
+//! right answer is a refusal.
 
 #![cfg(all(
     unix,
@@ -13,12 +14,11 @@
 ))]
 
 mod common;
-use common::project_parity::{assert_build, check, eval_passes};
+use common::project_parity::{assert_build, assert_wrong_program, check, eval_passes};
 
 const DECLS: &str = "struct A { x: i64 }\nstruct B { y: f64, x: i64 }\nstruct H { a: A }\n";
 
-/// Known limit: 0 for 4; the read stands behind a second name or in a field of the record.
-/// Refused: `return a.x`.
+/// The read stands behind a second name or in a field of the record: refused at the record.
 const LOST_READS: &[(&str, &str)] = &[
     (
         "field_of_a_literal",
@@ -81,10 +81,10 @@ fn assert_two(stem: &str, program: &str, built: i64, tested: i64) {
 }
 
 #[test]
-fn a_read_behind_a_second_name_or_in_a_field_is_not_refused() {
+fn a_read_behind_a_second_name_or_in_a_field_is_refused_at_the_record() {
     for (name, program) in LOST_READS {
         let program = format!("{DECLS}{program}");
-        assert_two(&format!("limit_lost_{name}"), &program, 0, 4);
+        assert_wrong_program(&format!("limit_lost_{name}"), &program, &[], "E2001");
     }
 }
 
