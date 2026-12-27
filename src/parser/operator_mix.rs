@@ -6,14 +6,48 @@
 //!
 //! A bit operator has no level beside another bit operator or beside arithmetic. A bit
 //! expression stands with no parentheses beside a comparison, `&&` and `||`. The parser keeps
-//! the tree it always built, so `fmt` and `lint` read such a text as before. The paths that
-//! compile or check refuse it, and `mindc check --fix` writes the parentheses of that tree.
+//! the tree it always built. Release 0.10 warns and builds that tree; release 0.11 refuses the
+//! text ([`MIXED_IS_REFUSED`]). `mindc check --fix` writes the parentheses of the tree.
 //
 // Rust today; the MIND replacement is `op_mix` of examples/mindc_mind/nb_parse_ops.mind.
 
 use super::{Code, P, PrattOp};
-use crate::diagnostics::{Diagnostic, Span};
+use crate::diagnostics::{Diagnostic, Severity, Span};
 use crate::lint::rule::Fix;
+
+/// The one switch of the Rust front end: `true` turns the warning into the refusal of 0.11.
+/// The switch of the MIND front end is `mix_refused` of examples/mindc_mind/nb_parse_ops.mind.
+pub(super) const MIXED_IS_REFUSED: bool = false;
+
+/// What a warning adds to the text of the refusal.
+const WAITS: &str = "; this is an error from 0.11 on";
+
+/// The diagnostics of the mixed operators of `source`: errors when `refused`, else warnings.
+pub fn mixed_operators(source: &str, file: Option<&str>, refused: bool) -> Vec<Diagnostic> {
+    if !source.contains(['&', '|', '^']) && !source.contains("<<") && !source.contains(">>") {
+        return Vec::new();
+    }
+    let code = Code::new(source);
+    let Some((p, _)) = reader(&code, false) else {
+        return Vec::new();
+    };
+    let mut found = refusals(&p.mixed, source, file);
+    if !refused {
+        for diagnostic in &mut found {
+            diagnostic.severity = Severity::Warning;
+            diagnostic.message.push_str(WAITS);
+        }
+    }
+    found
+}
+
+/// The warnings for `source` while a mix builds; none when the parse refuses it.
+pub(crate) fn mixed_warnings(source: &str, file: Option<&str>) -> Vec<Diagnostic> {
+    match MIXED_IS_REFUSED {
+        true => Vec::new(),
+        false => mixed_operators(source, file, false),
+    }
+}
 
 /// The operator that made an operand, and where its own two operands meet.
 #[derive(Clone, Copy)]

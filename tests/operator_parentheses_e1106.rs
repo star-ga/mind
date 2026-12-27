@@ -3,14 +3,16 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! E1106: a bit operator beside another bit operator or beside arithmetic needs parentheses
-//! (spec/v1.0/language.md, "Precedence rules"). The refusal gives both forms, and
-//! `mindc check --fix` writes the one that keeps the value the text had.
+//! (spec/v1.0/language.md, "Precedence rules"). Release 0.10 warns and builds the program with
+//! the value it had; release 0.11 refuses it. Both states give both parenthesised forms, and
+//! `mindc check --fix` writes the one that keeps the value.
 
 #![cfg(feature = "std-surface")]
 
 use std::path::Path;
 use std::process::Command;
 
+use libmind::diagnostics::Severity;
 use libmind::parser;
 
 mod common;
@@ -23,24 +25,47 @@ fn program(expression: &str) -> String {
     format!("fn f(a: i64, b: i64, c: i64, d: i64) -> i64 {{\n    return {expression};\n}}\n")
 }
 
-/// The messages of the refusals of `source`, which all have the code E1106.
-fn refused(source: &str) -> Vec<String> {
-    let Err(found) = parser::parse_with_diagnostics(source) else {
-        panic!("accepted: {source}");
-    };
-    assert!(
-        found.iter().all(|d| d.code == "E1106"),
-        "{source}: {found:?}"
-    );
-    assert!(parser::parse(source).is_err(), "`parse` accepted: {source}");
-    found.into_iter().map(|d| d.message).collect()
+const WAITS: &str = "; this is an error from 0.11 on";
+
+/// The switch of the Rust front end. The tests below hold in both of its states.
+fn refuses() -> bool {
+    include_str!("../src/parser/operator_mix.rs").contains("const MIXED_IS_REFUSED: bool = true;")
 }
 
-fn accepted(source: &str) {
+/// The texts of the E1106 refusals of `source` (release 0.11). Today the same texts are warnings,
+/// each with the release that refuses it, and the program parses. The switch says which.
+fn refused(source: &str) -> Vec<String> {
+    let errors = parser::mixed_operators(source, None, true);
+    let warnings = parser::mixed_operators(source, None, false);
+    assert!(!errors.is_empty(), "no mix: {source}");
+    assert_eq!(errors.len(), warnings.len(), "{source}");
+    for (error, warning) in errors.iter().zip(&warnings) {
+        assert_eq!((error.code, warning.code), ("E1106", "E1106"), "{source}");
+        assert_eq!(error.severity, Severity::Error, "{source}");
+        assert_eq!(warning.severity, Severity::Warning, "{source}");
+        assert_eq!(warning.message, format!("{}{WAITS}", error.message));
+    }
+    let parsed = parser::parse_with_diagnostics(source).is_ok();
+    assert_eq!(parsed, !refuses(), "{source}");
+    assert_eq!(parser::parse(source).is_ok(), !refuses(), "{source}");
+    errors.into_iter().map(|d| d.message).collect()
+}
+
+/// The parser of the compile paths takes `source`.
+fn builds(source: &str) {
     if let Err(found) = parser::parse_with_diagnostics(source) {
         panic!("refused: {source}: {found:?}");
     }
     assert!(parser::parse(source).is_ok(), "`parse` refused: {source}");
+}
+
+/// No diagnostic in either state.
+fn accepted(source: &str) {
+    for state in [true, false] {
+        let found = parser::mixed_operators(source, None, state);
+        assert!(found.is_empty(), "{source}: {found:?}");
+    }
+    builds(source);
 }
 
 /// The two forms in the text of a refusal.
@@ -50,7 +75,7 @@ fn forms(message: &str) -> (String, String) {
     (first, quoted.next().expect(message).to_string())
 }
 
-/// Refused with no parentheses, and each of the two forms that the text gives is accepted.
+/// Named with no parentheses, and each of the two forms that the text gives is not.
 fn needs_parentheses(expression: &str) {
     let messages = refused(&program(expression));
     let (first, second) = forms(&messages[0]);
@@ -144,7 +169,7 @@ fn the_text_of_a_refusal_has_both_forms() {
     assert_eq!(refused(&program("a | b & c ^ d")).len(), 2);
 }
 
-/// `fmt` and `lint` read the text as before: the refusal is one of the compile and check paths.
+/// `fmt` and `lint` read the text as before.
 #[test]
 fn the_formatter_reads_the_text() {
     let source = program("a << 2 + 1");
@@ -210,9 +235,17 @@ fn check_fix_writes_the_parentheses_that_keep_the_value() {
         };
         let file = common::scratch_dir(&format!("e1106_fix_{n}")).join("mixed.mind");
         std::fs::write(&file, wrap(before)).expect("write");
-        let (code, report) = mindc(&["check"], &file);
-        assert_eq!(code, Some(1), "{before}: {report}");
+        let (code, report) = mindc(&["check", "--no-fmt"], &file);
+        assert_eq!(code, Some(i32::from(refuses())), "{before}: {report}");
         assert!(report.contains("[type_check::E1106]"), "{report}");
+        assert_eq!(report.contains(WAITS), !refuses(), "{report}");
+        // While it waits the build goes on, says why the text must change, and gives the value
+        // of today.
+        let (code, report) = mindc(&[], &file);
+        assert_eq!(code, Some(i32::from(refuses())), "{before}: {report}");
+        assert!(report.contains("E1106"), "{before}: {report}");
+        let (code, report) = mindc(&["test"], &file);
+        assert_eq!(code, Some(i32::from(refuses())), "{before}: {report}");
 
         let (code, report) = mindc(&["check", "--fix"], &file);
         assert_eq!(code, Some(0), "{before}: {report}");
@@ -220,6 +253,8 @@ fn check_fix_writes_the_parentheses_that_keep_the_value() {
         assert_eq!(written, wrap(after), "{before}");
         let (code, report) = mindc(&["test"], &file);
         assert_eq!(code, Some(0), "{written}: {report}");
+        let (_, report) = mindc(&["check", "--no-fmt"], &file);
+        assert!(!report.contains("E1106"), "{written}: {report}");
     }
 }
 

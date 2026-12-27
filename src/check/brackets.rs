@@ -9,16 +9,18 @@ use std::path::Path;
 
 use super::CheckDiagnostic;
 use crate::fmt::replace::replace_source;
-use crate::lint::rule::Fix;
 
 const RULE: &str = "type_check::E1106";
 
-/// The edit of each diagnostic with the code `code`, if one of `codes` is E1106.
-pub(super) fn of<'a>(mut codes: impl Iterator<Item = &'a str>, source: &str) -> Option<Fix> {
-    codes
-        .any(|code| code == "E1106")
-        .then(|| crate::parser::bracket_fix(source))
-        .flatten()
+/// Give each E1106 diagnostic of `found` the edit that writes the parentheses of `source`.
+pub(super) fn attach(found: &mut [CheckDiagnostic], source: &str) {
+    if found.iter().all(|d| d.rule_id != RULE) {
+        return;
+    }
+    let fix = crate::parser::bracket_fix(source);
+    for d in found.iter_mut().filter(|d| d.rule_id == RULE) {
+        d.auto_fix.clone_from(&fix);
+    }
 }
 
 /// Write the parentheses that `fixable` asks for. `Ok(false)` when it asks for none.

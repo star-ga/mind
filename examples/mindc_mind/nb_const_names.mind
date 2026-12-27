@@ -16,7 +16,8 @@
 // type mismatch that the parser sees, or 0: a form whose value nobody takes (form_taken in
 // nb_parse_form.mind), an array literal with another count than its type (parse_let), or a refusal
 // with a key of its own (cn_refuse_put). The
-// third one is 1 when the reference parser reads the program in another way (line_joins).
+// third one is 1 when the reference parser reads the program in another way (line_joins). The
+// fourth one is the table of the places that warn (cn_mix_warn), or 0.
 
 import std.vec;
 import nb_lane_keys;
@@ -93,7 +94,7 @@ pub fn cn_visit(h: i64, toks: Vec, buf: i64, p: i64) -> i64 {
 
 // The stream with the table of its constants.
 pub fn cn_attach(toks: Vec, buf: i64) -> Vec {
-    let h: i64 = nbtb_new(2, 16, 3);
+    let h: i64 = nbtb_new(2, 16, 4);
     let n: i64 = tok_count(toks);
     let mut p: i64 = 0;
     while p + 1 < n {
@@ -180,6 +181,26 @@ pub fn cn_mix_put(toks: Vec, at: i64) -> i64 {
         return 0;
     }
     __mind_store_i64(h + nbtb_head() + 8, nb_lane_pack(124, at))
+}
+
+// Keep the expression lo..hi, which has a mixed operand, for its warning line.
+pub fn cn_mix_warn(toks: Vec, lo: i64, hi: i64) -> i64 {
+    let h: i64 = cn_table(toks);
+    if h == 0 {
+        return 0;
+    }
+    if cn_mix_rows(toks) == 0 {
+        __mind_store_i64(h + nbtb_head() + 24, nbtb_new(2, 4, 0))
+    }
+    let r: i64 = nbtb_add(cn_mix_rows(toks));
+    __mind_store_i64(r, lo);
+    __mind_store_i64(r + 8, hi);
+    1
+}
+
+// The table of the places that warn, or 0.
+pub fn cn_mix_rows(toks: Vec) -> i64 {
+    __mind_load_i64(cn_table(toks) + nbtb_head() + 24)
 }
 
 // The reason word of the place that the parser kept: with its own key, else a type mismatch (17).

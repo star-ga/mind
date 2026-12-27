@@ -9,7 +9,8 @@
 //   E1103 missing separator   its `;` missing (E1103, behind the last token), or else (E1101)
 //   E2002 unresolved name     tc_is_unknown_ident (needs the std text)
 //   E2009 undeclared target   tc_is_undeclared_assign (needs the std text)
-//   E1106 need parentheses    cn_mix_put: a bit operator beside another one or beside arithmetic
+//   E1106 need parentheses    cn_mix_warn: a bit operator beside another one or beside arithmetic
+//                             (a WARNING line; cn_mix_put refuses when mix_refused is 1)
 //   E2001 type mismatch       tc_let_infer_lit (`let x: INT = <float literal>`)
 //                             tc_let_infer_ident (`let b: i32 = <i64 name>`)
 //   E2004 dtype mismatch      tc_is_mixed_binop (<int literal> op <float literal>)
@@ -35,19 +36,51 @@ pub fn ckr_pass(a: Args, toks: Vec, src: i64, src_len: i64, root: i64) -> String
     if cut >= 0 {
         return ckr_syntax(toks, nb_lane_key_of(cut), nb_lane_site_of(cut));
     }
-    // An operator that needs parentheses: the parser kept its place (cn_mix_put).
+    // An operator that needs parentheses, when refused: the parser kept its place (cn_mix_put).
     let kept: i64 = cn_word(ast_span_hi(root));
     if nb_lane_key_of(kept) == 124 {
         return ckr_error(string_new(), 1106, nb_lane_site_of(kept), nb_lane_site_of(kept) + 1);
     }
+    let warned: String = ckr_mixes(toks, src);
     let n: i64 = tok_count(toks);
     if n > ckr_max_tokens() {
-        return string_new();
+        return warned;
     }
     let cap: i64 = 4194304;
     let std: i64 = __mind_alloc(cap + 16);
     let std_len: i64 = ckr_read_std(a, std, cap) * ckr_names_decidable(toks, n, 0, src);
-    ckr_walk(toks, n, 0, src, src_len, std, std_len, string_new())
+    ckr_walk(toks, n, 0, src, src_len, std, std_len, warned)
+}
+
+// One warning line for each mixed operand of `src` (E1106). The build of the program goes on.
+pub fn ckr_mixes(toks: Vec, src: i64) -> String {
+    let named: Vec = cn_attach(toks, src);
+    let _r: ParseResult = parse_items_rest(named, 0, src, vec_new());
+    ckr_mix_lines(cn_mix_rows(named), 0, string_new())
+}
+
+// "WARNING: E1106 at span [lo, hi): this is an error from 0.11 on" for each row of t, from k on.
+pub fn ckr_mix_lines(t: i64, k: i64, out: String) -> String {
+    if t == 0 {
+        return out;
+    }
+    if k >= nbtb_count(t) {
+        return out;
+    }
+    let head: String = ckr_word(ckr_word(out, 4199411254299869527), 17696);
+    let at: String = push_at_span(push_i64(head, 1106));
+    let lo: String = push_comma(push_i64(at, __mind_load_i64(nbtb_row(t, k))));
+    let hi: String = string_push_byte(push_i64(lo, __mind_load_i64(nbtb_row(t, k) + 8)), 41);
+    let why: String = ckr_word(ckr_word(ckr_word(ckr_word(hi, 7575181469798375482), 8246765057634017395), 2336646318805512815), 31084431493115440);
+    ckr_mix_lines(t, k + 1, push_newline(why))
+}
+
+// `s` with the bytes of `w`, the lowest first, up to its first zero byte.
+pub fn ckr_word(s: String, w: i64) -> String {
+    if w == 0 {
+        return s;
+    }
+    ckr_word(string_push_byte(s, w % 256), w / 256)
 }
 
 // The line of the syntax fault `code` at token t. A missing `;` belongs behind the token.
@@ -100,31 +133,10 @@ pub fn ckr_is_std_flag(s: String, k: i64) -> i64 {
 }
 
 pub fn ckr_flag_byte(k: i64) -> i64 {
-    if k < 2 {
-        return 45;
+    if k >= 8 {
+        return (15715 >> ((k - 8) * 8)) & 255;
     }
-    if k == 2 {
-        return 115;
-    }
-    if k == 3 {
-        return 116;
-    }
-    if k == 4 {
-        return 100;
-    }
-    if k == 5 {
-        return 45;
-    }
-    if k == 6 {
-        return 115;
-    }
-    if k == 7 {
-        return 114;
-    }
-    if k == 8 {
-        return 99;
-    }
-    61
+    (8246985252119194925 >> (k * 8)) & 255
 }
 
 // 0 when the file has a `trait` or `impl` word or a `fn (` expression, else 1.

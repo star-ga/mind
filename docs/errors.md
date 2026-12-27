@@ -65,9 +65,10 @@ Every diagnostic carries a stable code for the Core v1 pipeline phase:
 the word `assert` and has a `(` behind it. Before, it was read as `assert !(c)`, so an assert of a false
 condition passed. Write `assert c` or `assert(c, "message")`. `assert !(c)`, with a blank, asserts the opposite.
 
-`E1106` refuses a bit operator (`& | ^ << >>`) beside another bit operator or beside `+ - * / %` with no
+`E1106` names a bit operator (`& | ^ << >>`) beside another bit operator or beside `+ - * / %` with no
 parentheses, and a chain of shifts; `&`, `|` and `^` chain with themselves, and `x & 3 == 2` is `(x & 3) == 2`.
-The text gives both parenthesised forms, and `mindc check --fix` writes the one that keeps the value.
+In 0.10 it is a warning: the program builds with the value it had. It is an error from 0.11 on. The text gives
+both parenthesised forms, and `mindc check --fix` writes the one that keeps the value.
 
 `E1103` refuses a struct literal behind `break` or `continue` on the same line, as in `break P { a: 1 }`. Neither
 word takes a value. Before, the literal was a statement of its own that no program reaches, so its value was lost

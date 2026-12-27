@@ -185,7 +185,9 @@ pub(crate) fn parse_with_forms(
         // opts OUT (fmt/doc/lint). The E2017-E2020 bijectivity diagnostics carry
         // their real E-code + span here (the raw adapter folds the code into the
         // message string, `ParseError` having no code field).
-        Ok(_) if !p.mixed.is_empty() => Err(operator_mix::refusals(&p.mixed, src, file)),
+        Ok(_) if operator_mix::MIXED_IS_REFUSED && !p.mixed.is_empty() => {
+            Err(operator_mix::refusals(&p.mixed, src, file))
+        }
         Ok(mut m) => {
             let (forms, diags) = unit_variants::desugar_by(Forms::of, &mut m, &p, src, file);
             if diags.is_empty() {

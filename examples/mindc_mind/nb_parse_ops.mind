@@ -137,15 +137,30 @@ pub fn op_mix(outer: i64, inner: i64, left: i64) -> i64 {
     1 - left
 }
 
+// The one switch of this front end: 1 turns the warning of E1106 into the refusal of 0.11.
+pub fn mix_refused() -> i64 {
+    0
+}
+
 // The node of `lhs k rhs`, where the operator `k` stands at token `pos`. `lhs_op` is the operator
-// that made `lhs`, or 0; `rhs_op` likewise. A mix with no parentheses refuses the program.
+// that made `lhs`, or 0; `rhs_op` likewise. A mix with no parentheses is a warning, or a refusal.
 pub fn join_binop(toks: Vec, pos: i64, lhs: i64, rhs: i64, lhs_op: i64, rhs_op: i64) -> i64 {
     let k: i64 = tok_kind(toks, pos);
     let lo: i64 = ast_span_lo(lhs);
     let hi: i64 = ast_span_hi(rhs);
-    if op_mix(k, lhs_op, 1) + op_mix(k, rhs_op, 0) != 0 {
-        let _r: i64 = cn_mix_put(toks, tok_lo(toks, pos));
-        return ast_new_leaf(ast_unsupported(), lo, hi);
+    let left: i64 = op_mix(k, lhs_op, 1);
+    let right: i64 = op_mix(k, rhs_op, 0);
+    if left + right != 0 {
+        if mix_refused() == 1 {
+            let _r: i64 = cn_mix_put(toks, tok_lo(toks, pos));
+            return ast_new_leaf(ast_unsupported(), lo, hi);
+        }
+    }
+    if left == 1 {
+        let _a: i64 = cn_mix_warn(toks, lo, hi);
+    }
+    if right == 1 {
+        let _b: i64 = cn_mix_warn(toks, lo, hi);
     }
     ast_new_binop(lo, hi, lhs, rhs, tk_to_op(k))
 }

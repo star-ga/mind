@@ -67,7 +67,8 @@ pub(crate) mod trivia;
 mod try_family;
 pub(crate) mod unit_variants;
 pub(crate) use eval_imports::{EvalImportRef, EvalImportRefKind, EvalParsedModule};
-pub(crate) use operator_mix::{fix as bracket_fix, keeps_reading};
+pub use operator_mix::mixed_operators;
+pub(crate) use operator_mix::{fix as bracket_fix, keeps_reading, mixed_warnings};
 use operators::{BitToken, PrattOp};
 pub(crate) use source_scan::{Region, char_literal_end, scan_regions, string_literal_end};
 use trivia::Code;
@@ -4095,7 +4096,7 @@ fn parse_internal(
         // Shared raw-error expansion chokepoint; trivia parsing opts out so
         // generated bimap functions are never emitted back into user source.
         Ok(mut module) => {
-            let diags = match p.mixed.is_empty() {
+            let diags = match p.mixed.is_empty() || !operator_mix::MIXED_IS_REFUSED {
                 true => unit_variants::desugar(&mut module, &p, src, None),
                 false => operator_mix::refusals(&p.mixed, src, None),
             };

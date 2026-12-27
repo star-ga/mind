@@ -3,7 +3,7 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! The warnings for the text of a source: a `// mind: …` line that has no effect, a constant
-//! count that a shift of literals does not take as it is written, an argument of a method that no
+//! count that a shift of literals does not take as it is written, mixed operators with no parentheses, an argument of a method that no
 //! code reads, and a constant whose value may print or store. They change no image and no exit status.
 
 use crate::parser::directives::{Directive, directives};
@@ -49,6 +49,8 @@ fn warnings(source: &str, file: Option<&str>, import: Option<&str>) -> Vec<Diagn
     #[cfg(feature = "std-surface")]
     found.extend(typed_notes(source, file));
     found.extend(constants_that_act(source, file));
+    super::reset_line_index_cache();
+    found.extend(crate::parser::mixed_warnings(source, file));
     found
 }
 

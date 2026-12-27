@@ -654,11 +654,12 @@ fn check_types(path: &Path, source: &str, out: &mut Vec<CheckDiagnostic>) {
     // `parse_with_trivia` and never see the synthesised fns.
     let file_name = path.to_str();
     let directives = crate::diagnostics::inactive_directives(source, file_name);
+    let first = out.len();
     push_compiler_diags(path, directives, out);
+    brackets::attach(&mut out[first..], source);
     let mut module = match crate::parser::parse_with_diagnostics_in_file(source, file_name) {
         Ok(m) => m,
         Err(diags) => {
-            let parens = brackets::of(diags.iter().map(|d| d.code), source);
             for d in diags {
                 let (line, col) = match &d.span {
                     Some(s) => (s.line, s.column),
@@ -673,9 +674,10 @@ fn check_types(path: &Path, source: &str, out: &mut Vec<CheckDiagnostic>) {
                     rule_id: format!("type_check::{}", d.code),
                     phase: CheckPhase::TypeCheck,
                     help: None,
-                    auto_fix: parens.clone().filter(|_| d.code == "E1106"),
+                    auto_fix: None,
                 });
             }
+            brackets::attach(&mut out[first..], source);
             return;
         }
     };
