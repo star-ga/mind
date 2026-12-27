@@ -31,47 +31,52 @@ export function framePayload(payload) {
  */
 export async function* readFrames(stream) {
     const reader = stream.getReader();
-    // Buffer accumulates data across chunks (plain ArrayBuffer-backed)
+    // The bytes that are not read yet are buf[start, end). The buffer doubles when it grows, so each
+    // byte of the input is copied a small number of times, whatever the sizes of the chunks are.
     let buf = new Uint8Array(0);
+    let start = 0;
+    let end = 0;
+    /** Read until `need` bytes are there. False when the stream ends first. */
+    async function fill(need) {
+        while (end - start < need) {
+            const { done, value } = await reader.read();
+            if (done)
+                return false;
+            if (end + value.length > buf.length) {
+                const next = new Uint8Array(2 * (end - start + value.length));
+                next.set(buf.subarray(start, end));
+                buf = next;
+                end -= start;
+                start = 0;
+            }
+            buf.set(value, end);
+            end += value.length;
+        }
+        return true;
+    }
     try {
         while (true) {
-            // Read until we have at least the header
-            while (buf.length < HEADER_SIZE) {
-                const { done, value } = await reader.read();
-                if (done) {
-                    if (buf.length === 0)
-                        return; // clean end
-                    throw new FrameDecodeError("stream ended mid-header");
-                }
-                buf = concat(buf, value);
+            if (!(await fill(HEADER_SIZE))) {
+                if (end === start)
+                    return; // clean end
+                throw new FrameDecodeError("stream ended mid-header");
             }
             // Parse length from 4-byte BE u32
-            const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-            const frameLen = view.getUint32(0, false);
+            const frameLen = new DataView(buf.buffer, start, HEADER_SIZE).getUint32(0, false);
             if (frameLen === 0)
                 throw new FrameDecodeError("zero-length frame");
             if (frameLen > MAX_FRAME_SIZE)
                 throw new FrameTooLarge(frameLen, MAX_FRAME_SIZE);
-            const totalNeeded = HEADER_SIZE + frameLen;
-            // Read until we have the full frame
-            while (buf.length < totalNeeded) {
-                const { done, value } = await reader.read();
-                if (done)
-                    throw new FrameDecodeError("stream ended mid-frame");
-                buf = concat(buf, value);
-            }
-            yield buf.slice(HEADER_SIZE, totalNeeded);
-            buf = buf.slice(totalNeeded);
+            const total = HEADER_SIZE + frameLen;
+            if (!(await fill(total)))
+                throw new FrameDecodeError("stream ended mid-frame");
+            const frame = buf.slice(start + HEADER_SIZE, start + total);
+            start += total;
+            yield frame;
         }
     }
     finally {
         reader.releaseLock();
     }
-}
-function concat(a, b) {
-    const out = new Uint8Array(a.length + b.length);
-    out.set(a);
-    out.set(b, a.length);
-    return out;
 }
 //# sourceMappingURL=framing.js.map
