@@ -43,7 +43,7 @@ pub(super) struct Case<'c> {
     pub(super) names: &'c BTreeSet<String>,
     /// Those of them that no other import of the file with the import leads to.
     pub(super) bare: &'c BTreeSet<String>,
-    /// Those of them that the file which the build takes has too.
+    /// Those of them that the file which the build takes has too, or any other one if it takes none.
     pub(super) both: &'c BTreeSet<&'c String>,
 }
 

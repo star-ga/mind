@@ -104,6 +104,19 @@ fn a_name_behind_a_module_that_passes_it_on_counts() {
         ("lib/src/codec.mind", EXTRA),
     ];
     gives(&other, &[], 11);
+    // It comes from a module of std that is passed on beside the import.
+    let main = main_of(&["a"], "a.big_digit(53, 10) + a.extra()");
+    let passed = passes(&["pub import codec", "pub import std.bignum_text"]);
+    let of_std = [
+        ("app/src/main.mind", main.as_str()),
+        ("app/src/a.mind", passed.as_str()),
+        (
+            CODEC.0,
+            "pub fn big_digit(c: i64, base: i64) -> i64 {\n    return 1;\n}\n",
+        ),
+        ("lib/src/codec.mind", EXTRA),
+    ];
+    gives(&of_std, &[], 14);
 }
 
 #[test]

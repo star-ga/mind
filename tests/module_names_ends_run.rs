@@ -224,11 +224,54 @@ fn a_name_that_both_files_take_from_one_module_tells_nothing() {
     let text = module(&["import util"], "wrap_one", "extra()");
     files.truncate(3);
     files.push((OWN.0, text.as_str()));
-    let main = main_of(&["codec", "b"], "b.own() + 3");
+    let main = main_of(&["codec", "b"], "codec.wrap_one() + b.own()");
     files[0].1 = main.as_str();
     gives(
         &files,
         &[("app/src/web/codec/mod.mind", "../../net/codec.mind")],
-        3,
+        9,
     );
+}
+
+#[test]
+fn a_method_and_a_test_file_read_a_name_too() {
+    // `p.rank()` is the function `pair_rank`.
+    let rank = |x: &str| format!("pub fn pair_rank(p: i64) -> i64 {{\n    return {x};\n}}\n");
+    let (near, far) = (rank("1"), rank("2"));
+    let go = "\npub struct Pair {\n    a: i64,\n}\n\nfn go() -> i64 {\n    let p: Pair = Pair { a: 1 };\n    \
+              return p.rank();\n}\n";
+    let main = main_of(&["codec"], "go()") + go;
+    let both = ["app/src/net/codec/mod.mind", "app/src/web/codec/mod.mind"];
+    let list = listed(&[
+        "src/main.mind",
+        "src/net/codec/mod.mind",
+        "src/web/codec/mod.mind",
+    ]);
+    let mut files = [
+        ("app/src/main.mind", main.as_str()),
+        (both[0], near.as_str()),
+        (both[1], far.as_str()),
+        ("app/Mind.toml", list.as_str()),
+    ];
+    refused(&files, &both);
+    files[2].1 = EXTRA;
+    gives(&files, &[], 1);
+    // A test file beside the list has the import.
+    let plain = main_of(&[], "5");
+    files[0].1 = plain.as_str();
+    (files[1].1, files[2].1) = (ONE, TWO);
+    for (import, status) in [("codec", 1), ("src.net.codec", 0)] {
+        let test = format!(
+            "import {import};\n\n#[test]\nfn reads() -> i64 {{\n    return wrap_one() - 1;\n}}\n"
+        );
+        let beside = [&files[..], &[("app/tests/t.mind", test.as_str())]].concat();
+        let td = made(&beside, &[]);
+        for command in [&["check", "--no-fmt", "--no-lint"][..], &["test"]] {
+            let out = mindc(td.path(), "app", &[command, &["tests/t.mind"]].concat());
+            let text = log(&out);
+            assert_eq!(out.status.code(), Some(status), "{text}");
+            let named = both.iter().all(|file| text.contains(file));
+            assert_eq!(text.contains("E2046") && named, status == 1, "{text}");
+        }
+    }
 }

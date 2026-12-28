@@ -198,7 +198,6 @@ fn check_of(pool: &Pool<'_>, root: &Path, imports: &Written, owners: &[Owner<'_>
             continue;
         };
         let taken = doubt.taken.map(|at| &pool.walked[at]);
-        let foreign = taken.map(|file| given_by(file).0).unwrap_or_default();
         let behind_taken = pool.behind(doubt.taken);
         let start = imports_beside(imports, file, doubt.import);
         let from = pool.walked.iter().position(|one| one == *file).unwrap_or(0);
@@ -209,6 +208,13 @@ fn check_of(pool: &Pool<'_>, root: &Path, imports: &Written, owners: &[Owner<'_>
             if taken.is_some_and(|taken| same_module(taken, &pool.walked[other], own)) {
                 continue;
             }
+            let rest = doubt.taken.map_or(&doubt.others[..], |_| &[]).iter();
+            let rest = rest.filter(|&&at| at != other).map(|&at| &pool.walked[at]);
+            let foreign = taken
+                .into_iter()
+                .chain(rest)
+                .flat_map(|file| given_by(file).0);
+            let foreign: BTreeSet<String> = foreign.collect();
             let names = pool.gives(other, &behind_taken);
             let case = Case {
                 at,
