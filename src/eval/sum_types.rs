@@ -10,7 +10,7 @@
 //! a field and the refusal of a receiver with no known type are here too.
 
 use super::field_access::receiver_struct_type;
-use super::{HashMap, LoweringContext, struct_key_for};
+use super::{HashMap, LoweringContext, ScopeMap, struct_key_for};
 use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::eval::callees;
 use crate::eval::materialization::MaterializationRefusal;
@@ -40,7 +40,7 @@ fn family(code: &str) -> Family {
 }
 
 /// Record the code of the binding `name`, or that it is no sum.
-pub(super) fn bind(name: &str, code: Option<String>, struct_env: &mut HashMap<String, String>) {
+pub(super) fn bind(name: &str, code: Option<String>, struct_env: &mut ScopeMap<String>) {
     match code {
         Some(code) => struct_env.insert(key(name), code),
         None => struct_env.remove(&key(name)),
@@ -79,7 +79,7 @@ fn widest(codes: impl IntoIterator<Item = Option<String>>) -> Option<String> {
 pub(super) fn of_value(
     node: &Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
 ) -> Option<String> {
     let value = |n: &Node| of_value(n, ir, struct_env, receiver_types);
@@ -165,7 +165,7 @@ pub(super) fn of_value(
 pub(super) fn method_desugar(
     (receiver, method, args, span): (&Node, &str, &[Node], Span),
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
 ) -> Option<Node> {
     if !sum_methods::is_sum_method(method) {
@@ -182,7 +182,7 @@ pub(super) fn declared_field_type<'i>(
     field: &str,
     span: &Span,
     ir: &'i IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
 ) -> Option<&'i TypeAnn> {
     let owner = receiver_types

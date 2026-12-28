@@ -15,11 +15,10 @@ pub(super) fn cm_inject_visible_symbols(tenv: &mut super::TypeEnv) {
     }
     let owner = crate::qualified_enums::current_module_path();
     for sym in crate::project::active_module_table::visible_symbols(owner.as_deref()) {
-        tenv.entry(sym).or_insert(ValueType::ScalarI64);
+        tenv.insert_new(&sym, ValueType::ScalarI64);
     }
     for (_, function) in seen::fns().iter() {
-        tenv.entry(function.name.clone())
-            .or_insert(ValueType::ScalarI64);
+        tenv.insert_new(&function.name, ValueType::ScalarI64);
     }
 }
 

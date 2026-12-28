@@ -292,6 +292,8 @@ pub(in crate::project) fn add(
             found.filter(|name| known.contains(name))
         };
         let aliases = LocalTypeAliases::new(&module.items);
+        #[cfg(feature = "std-surface")]
+        let enums = variants::enums_of(module);
         for (name, ty, value) in found {
             // The module itself binds a bare `max` to one that another module of the project
             // shows, imported or not, so its reader must not compute the one of the language.
@@ -322,7 +324,7 @@ pub(in crate::project) fn add(
                 })
             });
             #[cfg(feature = "std-surface")]
-            variants::qualify(&mut value, owner, module, &project);
+            variants::qualify(&mut value, owner, &enums, &project);
             own_layouts(&mut value, &|wanted| {
                 let contested = several.contains(wanted);
                 contested.then(|| given.structure(owner, &module.items, wanted))?

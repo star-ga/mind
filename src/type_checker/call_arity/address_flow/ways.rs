@@ -5,10 +5,11 @@
 //! What the names and the elements hold at the end of a block and after the ways of an `if`, a
 //! `match` or a loop. A value is an address for sure only when each way makes it one.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::Flow;
-use super::facts::{Kind, Slot, name_of};
+use super::facts::{Kind, name_of};
+use super::names::Changes;
 use super::sums::literal;
 use super::values::Val;
 use crate::ast::{BinOp, Literal, MatchArm, Node, Span};
@@ -30,16 +31,15 @@ pub(super) fn may_leave(node: &Node) -> bool {
 /// the text stands, and whether it is there on each way.
 pub(super) type Marks<'a> = BTreeMap<(&'a str, Option<i64>), (Span, bool)>;
 
-/// What the names and the elements hold at one point.
-#[derive(Clone)]
-struct State<'a> {
-    slots: Vec<Slot<'a>>,
+/// What one way leaves in the names that it changed, and in the elements.
+struct Way<'a> {
+    names: Changes<'a>,
     marks: Marks<'a>,
 }
 
 impl<'a> Flow<'a> {
     pub(super) fn stmts(&mut self, stmts: &'a [Node]) -> Val<'a> {
-        let mark = self.slots.len();
+        let mark = self.names.len();
         let outer = (!self.texted.is_empty()).then(|| self.texted.clone());
         let asides = self.asides;
         let mut last = Val::Other;
@@ -55,48 +55,45 @@ impl<'a> Flow<'a> {
         }
         self.asides = asides;
         // The names of this block end here: the marks of a name that one of them hid come back.
-        if self.slots.len() > mark {
-            let slots = &self.slots[mark..];
-            let own = |name: &str| slots.iter().any(|slot| slot.name == name);
+        if self.names.len() > mark {
+            let own = |name: &str| self.names.is_bound_after(mark, name);
             self.texted.retain(|(array, _), _| !own(array));
             let hidden = outer.into_iter().flatten();
             self.texted
                 .extend(hidden.filter(|((array, _), _)| own(array)));
         }
-        self.slots.truncate(mark);
+        self.names.truncate(mark);
         last
     }
 
-    fn state(&self) -> State<'a> {
-        State {
-            slots: self.slots.clone(),
-            marks: self.texted.clone(),
-        }
-    }
-
-    /// Run one way from `from`, and give what it leaves.
+    /// Run one way, and give what it leaves. The names are then again what they were before it.
     fn way(
         &mut self,
-        from: &State<'a>,
+        from: &Marks<'a>,
         run: impl FnOnce(&mut Self) -> Val<'a>,
-    ) -> (State<'a>, Val<'a>) {
-        self.slots = from.slots.clone();
-        self.texted = from.marks.clone();
+    ) -> (Way<'a>, Val<'a>) {
+        let start = self.names.start_way();
+        self.texted = from.clone();
         self.asides += 1;
         let val = run(self);
         self.asides -= 1;
-        (self.state(), val)
+        let names = self.names.end_way(&start);
+        let marks = std::mem::take(&mut self.texted);
+        (Way { names, marks }, val)
     }
 
     /// The names and elements after one of the `ways` that start at `from`.
-    fn join(&mut self, from: State<'a>, ways: &[State<'a>]) {
-        self.slots = from.slots;
+    fn join(&mut self, from: Marks<'a>, ways: &[Way<'a>]) {
         if ways.is_empty() {
-            self.texted = from.marks;
+            self.texted = from;
             return;
         }
-        for (at, slot) in self.slots.iter_mut().enumerate() {
-            let mut each = ways.iter().filter_map(|way| way.slots.get(at));
+        // A name that no way changes has one value on all of them.
+        let changed = ways.iter().flat_map(|way| way.names.keys().copied());
+        for at in changed.collect::<BTreeSet<_>>() {
+            let mut each = ways
+                .iter()
+                .filter_map(|way| self.names.after(&way.names, at));
             let Some(first) = each.next() else {
                 continue;
             };
@@ -106,6 +103,9 @@ impl<'a> Flow<'a> {
                 val = val.merge(way.val.clone());
                 written = written.filter(|n| way.written == Some(*n));
             }
+            let Some(slot) = self.names.change_at(at) else {
+                continue;
+            };
             slot.written = written;
             // Ways that disagree say nothing, except of an address.
             slot.val = match val {
@@ -126,14 +126,17 @@ impl<'a> Flow<'a> {
 
     /// Code that may not run.
     fn aside(&mut self, run: impl FnOnce(&mut Self) -> Val<'a>) {
-        let from = self.state();
+        let from = self.texted.clone();
         let (after, _) = self.way(&from, run);
-        let before = from.clone();
+        let before = Way {
+            names: Changes::new(),
+            marks: from.clone(),
+        };
         self.join(from, &[before, after]);
     }
 
     pub(super) fn branches(&mut self, then: &'a [Node], other: &'a [Node]) -> Val<'a> {
-        let from = self.state();
+        let from = self.texted.clone();
         let (first, value) = self.way(&from, |flow| flow.stmts(then));
         let (second, else_value) = self.way(&from, |flow| flow.stmts(other));
         self.join(from, &[first, second]);
@@ -141,7 +144,7 @@ impl<'a> Flow<'a> {
     }
 
     pub(super) fn match_arms(&mut self, arms: &'a [MatchArm]) -> Val<'a> {
-        let from = self.state();
+        let from = self.texted.clone();
         let mut ways = Vec::with_capacity(arms.len());
         let mut value: Option<Val<'a>> = None;
         for arm in arms {
@@ -167,9 +170,9 @@ impl<'a> Flow<'a> {
             flow.stmts(body)
         };
         if sure {
-            let mark = self.slots.len();
+            let mark = self.names.len();
             run(self);
-            self.slots.truncate(mark);
+            self.names.truncate(mark);
         } else {
             self.aside(run);
         }
@@ -177,7 +180,7 @@ impl<'a> Flow<'a> {
     }
 
     /// Does the body of `while cond` run for sure: `true`, or an address that is compared with 0?
-    pub(super) fn turns(&mut self, cond: &Node) -> bool {
+    pub(super) fn turns(&self, cond: &Node) -> bool {
         match cond {
             Node::Paren(inner, _) => self.turns(inner),
             Node::Lit(Literal::Int(n), _) => *n != 0,
@@ -187,7 +190,7 @@ impl<'a> Flow<'a> {
                 right,
                 ..
             } => {
-                let slot = name_of(left).and_then(|name| self.slot(name));
+                let slot = name_of(left).and_then(|name| self.names.get(name));
                 literal(right) == Some(0)
                     && slot.is_some_and(|slot| {
                         matches!(

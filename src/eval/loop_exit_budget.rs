@@ -11,11 +11,10 @@
 //! The examples and standard-library files that lower on their own record at
 //! most 18 (measured when the limit was set), far below the limit.
 
-use std::collections::HashMap;
-
 use super::MaterializationRefusal;
 use crate::eval::lower::LoweringContext;
 use crate::ir::ValueId;
+use crate::scope_map::ScopeMap;
 
 /// Most loop-exit snapshot bindings one lowering invocation records (about
 /// 50 MB of names and value ids at the limit).
@@ -24,17 +23,11 @@ pub(crate) const LOOP_EXIT_LIVE_LIMIT: u64 = 1_000_000;
 impl LoweringContext {
     /// The name-sorted snapshot of `env` for one loop exit, charged to the
     /// budget. Empty once the invocation is refused: its IR is then discarded.
-    /// Generic over the hasher, so lowering's Fx-hashed env passes as it is.
-    pub(crate) fn loop_exit_snapshot<S>(
-        &mut self,
-        env: &HashMap<String, ValueId, S>,
-    ) -> Vec<(String, ValueId)> {
+    pub(crate) fn loop_exit_snapshot(&mut self, env: &ScopeMap<ValueId>) -> Vec<(String, ValueId)> {
         if !self.charge_loop_exit_live(env.len()) {
             return Vec::new();
         }
-        let mut live: Vec<(String, ValueId)> = env.iter().map(|(k, v)| (k.clone(), *v)).collect();
-        live.sort_by(|a, b| a.0.cmp(&b.0));
-        live
+        env.iter().map(|(k, v)| (k.clone(), *v)).collect()
     }
 
     /// Charge `bindings` names. `false` means the invocation is refused.
@@ -79,7 +72,7 @@ mod tests {
             Some(MaterializationRefusal::LoopExitLiveLimit { attempted, .. })
                 if attempted == LOOP_EXIT_LIVE_LIMIT + 1
         ));
-        let env = HashMap::from([("a".to_string(), ValueId(0))]);
+        let env = ScopeMap::from_iter([("a".to_string(), ValueId(0))]);
         assert!(
             context.loop_exit_snapshot(&env).is_empty(),
             "refused stays refused"
@@ -89,7 +82,8 @@ mod tests {
     #[test]
     fn the_snapshot_is_sorted_by_name() {
         let mut context = LoweringContext::new(Default::default());
-        let env = HashMap::from([("b".to_string(), ValueId(2)), ("a".to_string(), ValueId(1))]);
+        let env =
+            ScopeMap::from_iter([("b".to_string(), ValueId(2)), ("a".to_string(), ValueId(1))]);
         let live = context.loop_exit_snapshot(&env);
         assert_eq!(
             live,

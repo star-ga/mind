@@ -35,6 +35,7 @@ use crate::ast::{Module, Node};
 use crate::diagnostics::{ColorChoice, Diagnostic, DiagnosticEmitter, DiagnosticFormat, Span};
 use crate::project::toolchain_pin::{MLIR_OR, MLIR_RERUN_SENTENCE};
 use crate::type_checker::resolve;
+use crate::types::ValueType;
 
 mod check_refusals;
 pub(super) use check_refusals::{refuse_checked, refuse_types};
@@ -234,6 +235,7 @@ pub(super) fn refuse_symbolic_dims_read_as_values(
     path: &str,
 ) -> Result<(), String> {
     let mut found: Vec<Diagnostic> = Vec::new();
+    let bodies = resolve::Bodies::of(ast);
     for item in &ast.items {
         crate::type_checker::nerve_walk::walk(item, &mut |node| {
             let Node::FnDef(f, _) = node else { return };
@@ -250,9 +252,10 @@ pub(super) fn refuse_symbolic_dims_read_as_values(
             // Resolve WITHOUT the dimension names the type checker pre-binds:
             // what is then unresolved and IS a dimension name is a dimension
             // read as a value. Everything else keeps the type checker's verdict.
-            let injected: BTreeSet<String> = f.type_params.iter().cloned().collect();
+            let type_params = f.type_params.iter().cloned();
+            let injected = type_params.map(|name| (name, ValueType::ScalarI64));
             let params: Vec<String> = f.params.iter().map(|p| p.name.clone()).collect();
-            let (unresolved, ..) = resolve::resolve_fn_body(&f.body, &params, ast, &injected);
+            let (unresolved, ..) = bodies.resolve(&f.body, &params, &injected.collect());
             for u in unresolved {
                 if u.is_call || u.variant_of.is_some() || u.undeclared_assign {
                     continue;

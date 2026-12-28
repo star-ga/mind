@@ -16,8 +16,10 @@ use std::rc::Rc;
 use super::{Refused, RefusedKind, children_mut, children_ref, print_text};
 use crate::ast::{BinOp, FnDefData, Literal, Module, Node, Pattern, Span, TypeAnn};
 use crate::eval::module_bindings::symbol_display_name;
+use crate::type_checker::TypeEnv;
 use crate::type_checker::nerve_walk;
-use crate::type_checker::resolve::{collect_decl_names, io_calls::is_name, resolve_fn_body};
+use crate::type_checker::resolve::{Bodies, collect_decl_names, io_calls::is_name};
+use crate::types::ValueType;
 
 mod marked;
 
@@ -66,8 +68,9 @@ pub(crate) fn mark(module: &Module) -> Option<Marked> {
     let mut declared = BTreeSet::new();
     collect_decl_names(module, &mut declared);
     // The merged module of a test run qualifies a name with its owner.
-    let shown = |name: &String| symbol_display_name(name).to_string();
-    let declared: BTreeSet<String> = declared.iter().map(shown).collect();
+    let shown = |name: &String| (symbol_display_name(name).to_string(), ValueType::ScalarI64);
+    let declared: TypeEnv = declared.iter().map(shown).collect();
+    let bodies = Bodies::of(module);
     let mut marked = module.clone();
     let mut calls = Vec::new();
     let none = Rc::new(HashSet::new());
@@ -77,7 +80,7 @@ pub(crate) fn mark(module: &Module) -> Option<Marked> {
         // A position counts inside its function only: the merged module of a test run holds
         // the functions of many files.
         let found = match node {
-            Node::FnDef(fd, _) => Rc::new(calls_of(fd, module, &declared)),
+            Node::FnDef(fd, _) => Rc::new(calls_of(fd, &bodies, &declared)),
             _ => found,
         };
         match node {
@@ -108,12 +111,12 @@ fn occur_in(node: &Node) -> bool {
 }
 
 /// The calls of the four functions in the body of `fd`, by position, from the name pass.
-fn calls_of(fd: &FnDefData, module: &Module, declared: &BTreeSet<String>) -> HashSet<Span> {
+fn calls_of(fd: &FnDefData, bodies: &Bodies, declared: &TypeEnv) -> HashSet<Span> {
     if !fd.body.iter().any(occur_in) {
         return HashSet::new();
     }
     let params: Vec<String> = fd.params.iter().map(|p| p.name.clone()).collect();
-    resolve_fn_body(&fd.body, &params, module, declared).2
+    bodies.resolve(&fd.body, &params, declared).2
 }
 
 impl Marked {

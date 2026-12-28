@@ -7,7 +7,7 @@
 //! expression lowerer while retaining the same private lowering context.
 
 use super::{
-    HashMap, fixed_array, is_array_surface_ty, lower_array_surface_lit, lower_expr,
+    HashMap, ScopeMap, fixed_array, is_array_surface_ty, lower_array_surface_lit, lower_expr,
     receiver_struct_type, struct_key_for,
 };
 use crate::ast::{self, Literal, TypeAnn};
@@ -258,8 +258,8 @@ pub(super) fn lower_struct_field_value(
     field_name: &str,
     value: &ast::Node,
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
     context: &mut super::LoweringContext,
 ) -> ValueId {
@@ -387,8 +387,8 @@ pub(super) fn lower_fixed_array_field_index_assign(
     index: &ast::Node,
     value: &ast::Node,
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
     context: &mut super::LoweringContext,
 ) -> Option<ValueId> {
@@ -507,8 +507,8 @@ pub(super) fn lower_fixed_array_field_index_access(
     receiver: &ast::Node,
     index: &ast::Node,
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
     context: &mut super::LoweringContext,
 ) -> Option<ValueId> {

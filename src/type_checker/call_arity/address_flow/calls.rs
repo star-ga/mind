@@ -13,7 +13,7 @@ use crate::ast::{FnDefData, Node, Pattern, Span};
 
 impl<'a> Flow<'a> {
     pub(super) fn bind(&mut self, name: &'a str, kind: Kind<'a>, val: Val<'a>) {
-        self.slots.push(Slot {
+        self.names.push(Slot {
             name,
             kind,
             val,
@@ -21,12 +21,8 @@ impl<'a> Flow<'a> {
         });
     }
 
-    pub(super) fn slot(&mut self, name: &str) -> Option<&mut Slot<'a>> {
-        self.slots.iter_mut().rev().find(|slot| slot.name == name)
-    }
-
     pub(super) fn function(&mut self, fd: &'a FnDefData) -> Summary<'a> {
-        self.slots.clear();
+        self.names.truncate(0);
         self.now = Summary::default();
         self.in_main = fd.name == "main";
         let kind = |ty| self.facts.kind(ty, &fd.type_params);

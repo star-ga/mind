@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{HashMap, LoweringContext, coerce_enum_field_to_bits, lower_expr};
+use super::{HashMap, LoweringContext, ScopeMap, coerce_enum_field_to_bits, lower_expr};
 use crate::ast::{self, StructLitField, TypeAnn};
 use crate::eval::operand_order::run_once::{acts, reads_place};
 use crate::ir::{IRModule, Instr, ValueId};
@@ -54,8 +54,8 @@ pub(super) fn variant(
     order: &[String],
     types: Option<&Vec<TypeAnn>>,
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<ast::Span, String>,
     context: &mut LoweringContext,
 ) -> Vec<ValueId> {

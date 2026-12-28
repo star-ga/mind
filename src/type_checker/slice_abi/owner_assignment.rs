@@ -62,7 +62,11 @@ pub(crate) fn struct_field_types(
         .map(|fields| fields.as_ref().clone())
         .unwrap_or_else(global_struct_field_types);
     for (owner, fields) in local {
-        table.retain(|(known_owner, _), _| known_owner != owner);
+        // The fields of one owner stand side by side.
+        let fields_of = table.range((owner.to_string(), String::new())..);
+        let fields_of = fields_of.take_while(|((known_owner, _), _)| known_owner == owner);
+        let gone: Vec<_> = fields_of.map(|(key, _)| key.clone()).collect();
+        gone.iter().for_each(|key| drop(table.remove(key)));
         for field in fields {
             table.insert(
                 (owner.to_string(), field.name.clone()),

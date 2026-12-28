@@ -15,7 +15,7 @@
 
 use std::collections::HashSet;
 
-use super::HashMap;
+use super::ScopeMap;
 use super::assigned::{self, Of};
 use crate::ast::{Literal, Node, Span};
 use crate::eval::closures::node_children_ref;
@@ -37,10 +37,10 @@ pub(super) fn reads(node: &Node, names: &HashSet<String>) -> bool {
 pub(super) fn separate(
     cond: &Node,
     body: &[Node],
-    env: &HashMap<String, ValueId>,
+    env: &ScopeMap<ValueId>,
     ir: &mut IRModule,
     is_handle: impl Fn(&str, Span, &IRModule) -> bool,
-) -> HashMap<String, ValueId> {
+) -> ScopeMap<ValueId> {
     let mut arrays = assigned::in_list(body, Of::Array);
     arrays.retain(|name| env.contains_key(name) && !is_handle(name, cond.span(), ir));
     let mut carried = assigned::in_list(body, Of::VariableOrLocal);

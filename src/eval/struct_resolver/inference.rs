@@ -12,9 +12,8 @@
 
 //! Declaration-driven record inference used by the field-access AST walk.
 
-use std::collections::HashMap;
-
 use crate::ast::{Literal, Node, Span, TypeAnn};
+use crate::scope_map::ScopeMap;
 
 use super::{Callees, FieldTypes, binders};
 
@@ -65,7 +64,7 @@ pub(super) fn update_binding(
     struct_defs: &[String],
     returns: &Callees,
     field_types: &FieldTypes,
-    out: &mut HashMap<String, String>,
+    out: &mut ScopeMap<String>,
 ) {
     // Resolve the new value against the previous lexical binding first (`let a
     // = a` may intentionally read an outer `a`), then replace both side-table
@@ -107,7 +106,7 @@ pub(super) fn update_binding(
 
 fn infer_array_element_struct(
     expr: &Node,
-    vars: &HashMap<String, String>,
+    vars: &ScopeMap<String>,
     returns: &Callees,
     field_types: &FieldTypes,
 ) -> Option<String> {
@@ -152,7 +151,7 @@ pub(super) fn call_type(
     callee: &str,
     args: &[Node],
     span: Span,
-    vars: &HashMap<String, String>,
+    vars: &ScopeMap<String>,
     returns: &Callees,
     field_types: &FieldTypes,
 ) -> Option<TypeAnn> {
@@ -165,7 +164,7 @@ pub(super) fn method_type(
     owner: &str,
     method: &str,
     args: &[Node],
-    vars: &HashMap<String, String>,
+    vars: &ScopeMap<String>,
     returns: &Callees,
     field_types: &FieldTypes,
 ) -> Option<TypeAnn> {
@@ -183,7 +182,7 @@ pub(super) fn method_type(
 /// `None` for scalar / unresolvable / not-a-struct expressions.
 pub(super) fn infer_struct(
     expr: &Node,
-    vars: &HashMap<String, String>,
+    vars: &ScopeMap<String>,
     returns: &Callees,
     field_types: &FieldTypes,
 ) -> Option<String> {

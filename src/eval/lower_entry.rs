@@ -7,7 +7,7 @@
 
 #[cfg(feature = "cross-module-imports")]
 use super::canonical_producers;
-use super::{HashMap, IRModule, Instr, LoweringContext, ValueId, ast};
+use super::{HashMap, IRModule, Instr, LoweringContext, ScopeMap, ValueId, ast};
 use crate::eval::materialization::ConstRefusal;
 #[cfg(feature = "std-surface")]
 use crate::ir::byte_index::ByteIndexRows;
@@ -146,6 +146,7 @@ pub(super) fn call_name(
 #[cfg(feature = "cross-module-imports")]
 mod posix {
     use super::IRModule;
+    use crate::eval::callees::signature_in;
     use crate::project::active_module_table as table;
 
     pub(super) fn link_name(name: &str) -> String {
@@ -157,9 +158,9 @@ mod posix {
 
     /// The renamed symbol inherits the source name's signature, if any.
     pub(super) fn alias_signature(ir: &mut IRModule, name: &str, symbol: &str) {
-        if symbol != name {
-            if let Some(sig) = ir.fn_signatures.get(name).cloned() {
-                ir.fn_signatures.entry(symbol.to_string()).or_insert(sig);
+        if symbol != name && signature_in(ir, symbol).is_none() {
+            if let Some(signature) = signature_in(ir, name) {
+                ir.fn_signatures.insert(symbol.to_string(), signature);
             }
         }
     }
@@ -192,8 +193,8 @@ mod posix {
 pub(super) fn lower_expr(
     node: &ast::Node,
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
     context: &mut LoweringContext,
 ) -> ValueId {

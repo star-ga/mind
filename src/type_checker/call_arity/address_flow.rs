@@ -28,10 +28,11 @@ use crate::eval::type_aliases::LocalTypeAliases;
 mod calls;
 mod facts;
 mod leaves;
+mod names;
 mod sums;
 mod values;
 mod ways;
-use facts::{Facts, Kind, Slot, Summary, name_of};
+use facts::{Facts, Kind, Summary, name_of};
 use values::{Handle, Val};
 
 /// The names of the parts of a tuple that are followed.
@@ -51,7 +52,7 @@ pub(super) fn check(
         widths: BTreeMap::new(),
         done: BTreeMap::new(),
         found: BTreeMap::new(),
-        slots: Vec::new(),
+        names: names::Names::default(),
         texted: BTreeMap::new(),
         asides: 0,
         ret: Kind::Open,
@@ -93,8 +94,8 @@ struct Flow<'a> {
     widths: BTreeMap<&'a str, i64>,
     done: BTreeMap<&'a str, Summary<'a>>,
     found: BTreeMap<usize, (Span, String, &'static str)>,
-    /// The names in scope, the innermost last.
-    slots: Vec<Slot<'a>>,
+    /// The names in scope.
+    names: names::Names<'a>,
     /// The elements that got a number with a text.
     texted: ways::Marks<'a>,
     /// How many runs of code that not every path takes are open.
@@ -125,7 +126,7 @@ impl<'a> Flow<'a> {
     /// The value of `node`, whose fields the program reads or writes in place.
     fn look(&mut self, node: &'a Node) -> Val<'a> {
         match name_of(node) {
-            Some(name) => match self.slot(name) {
+            Some(name) => match self.names.get(name) {
                 Some(slot) => slot.val.clone(),
                 None => self.consts.get(name).cloned().unwrap_or(Val::Other),
             },
@@ -153,8 +154,10 @@ impl<'a> Flow<'a> {
             Node::Lit(Literal::Ident(name), _) => {
                 // From here on another name can change the fields.
                 let val = self.look(node).without_fields();
-                if let Some(slot) = self.slot(name) {
-                    slot.val = val.clone();
+                if self.names.get(name).is_some_and(|slot| slot.val != val) {
+                    if let Some(slot) = self.names.change(name) {
+                        slot.val = val.clone();
+                    }
                 }
                 return val;
             }
@@ -240,7 +243,7 @@ impl<'a> Flow<'a> {
                 self.read(&on);
                 if let Val::Handle(mut record) = on {
                     self.set_field(&mut record, field, val);
-                    if let Some(slot) = name_of(receiver).and_then(|name| self.slot(name)) {
+                    if let Some(slot) = name_of(receiver).and_then(|name| self.names.change(name)) {
                         slot.val = Val::Handle(record);
                     }
                 }
@@ -276,7 +279,7 @@ impl<'a> Flow<'a> {
                 let written = self.written_int(value);
                 self.forget(name);
                 self.bind(name, kind, val);
-                if let Some(slot) = self.slot(name) {
+                if let Some(slot) = self.names.change(name) {
                     slot.written = written;
                 }
             }
@@ -289,10 +292,10 @@ impl<'a> Flow<'a> {
             }
             Node::Assign { name, value, .. } => {
                 let val = self.expr(value);
-                let kind = self.slot(name).map(|slot| slot.kind.clone());
+                let kind = self.names.get(name).map(|slot| slot.kind.clone());
                 let val = self.place(kind.unwrap_or(Kind::Open), val);
                 self.forget(name);
-                if let Some(slot) = self.slot(name) {
+                if let Some(slot) = self.names.change(name) {
                     slot.val = val.kept().unless_record_literal();
                     slot.written = None;
                 }
@@ -364,7 +367,7 @@ impl<'a> Flow<'a> {
             Node::FnDef(..) | Node::Closure(..) | Node::ImplBlock { .. } => {}
             Node::Ref { inner, .. } => {
                 self.children(node);
-                if let Some(slot) = name_of(inner).and_then(|name| self.slot(name)) {
+                if let Some(slot) = name_of(inner).and_then(|name| self.names.change(name)) {
                     slot.val = Val::Other;
                 }
             }

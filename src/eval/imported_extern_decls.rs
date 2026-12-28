@@ -22,25 +22,25 @@
 //! Only an imported extern that this module calls is prepended. The owner's
 //! own extern block is already in the instruction stream.
 
+#[cfg(feature = "cross-module-imports")]
 use super::{extern_c_ret_token, extern_type_to_mlir_multi_for, resolve_callconv};
 use crate::ir::{IRModule, Instr};
 use std::collections::BTreeSet;
 
-/// Prepend called import-scoped extern declarations. A local function of the
-/// same name keeps the MIND signature. A declaration already in the stream
-/// (the module's own extern block) is left as it is.
-pub(super) fn prepend_imported_extern_decls(ir: &mut IRModule) {
-    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
-    prepend_called_imports(ir);
-    #[cfg(not(all(feature = "std-surface", feature = "cross-module-imports")))]
-    {
-        let _ = ir;
-    }
+/// What the calls of a lowered module need of other files: the signature of each called function
+/// of std or of another module, and the declaration of each called C function. A local function
+/// of the same name keeps the MIND signature. A declaration already in the stream (the module's
+/// own extern block) is left as it is.
+pub(super) fn declare_called(ir: &mut IRModule) {
+    let mut called = BTreeSet::new();
+    called_names(&ir.instrs, &mut called);
+    crate::eval::callees::register_called(ir, &called);
+    #[cfg(feature = "cross-module-imports")]
+    prepend_called_imports(ir, &called);
 }
 
-#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
-fn prepend_called_imports(ir: &mut IRModule) {
-    let called = called_names(&ir.instrs);
+#[cfg(feature = "cross-module-imports")]
+fn prepend_called_imports(ir: &mut IRModule, called: &BTreeSet<String>) {
     let already = declared_names(&ir.instrs);
     let empty = std::collections::BTreeMap::new();
     let imported_externs = crate::project::active_module_table::visible_externs(
@@ -82,7 +82,7 @@ fn prepend_called_imports(ir: &mut IRModule) {
     }
 }
 
-#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+#[cfg(feature = "cross-module-imports")]
 fn signature_is_primitive(ext: &crate::project::module_table::ExportedExtern) -> bool {
     ext.param_types
         .iter()
@@ -90,7 +90,7 @@ fn signature_is_primitive(ext: &crate::project::module_table::ExportedExtern) ->
         .all(crate::type_checker::extern_declarations::imported_type_is_primitive)
 }
 
-#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+#[cfg(feature = "cross-module-imports")]
 fn declared_names(instrs: &[Instr]) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     fn walk(instrs: &[Instr], names: &mut BTreeSet<String>) {
@@ -107,19 +107,15 @@ fn declared_names(instrs: &[Instr]) -> BTreeSet<String> {
     names
 }
 
-#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
-fn called_names(instrs: &[Instr]) -> BTreeSet<String> {
-    let mut names = BTreeSet::new();
-    fn walk(instrs: &[Instr], names: &mut BTreeSet<String>) {
-        for instr in instrs {
-            if let Instr::Call { name, .. } = instr {
+fn called_names(instrs: &[Instr], names: &mut BTreeSet<String>) {
+    for instr in instrs {
+        if let Instr::Call { name, .. } = instr {
+            if !names.contains(name) {
                 names.insert(name.clone());
             }
-            for body in crate::ir::instr_bodies(instr) {
-                walk(body, names);
-            }
+        }
+        for body in crate::ir::instr_bodies(instr) {
+            called_names(body, names);
         }
     }
-    walk(instrs, &mut names);
-    names
 }

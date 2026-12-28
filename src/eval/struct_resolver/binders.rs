@@ -11,9 +11,8 @@
 //! a tuple with `,` between them. The description of a binding stands under a key
 //! of its own, which only these binders read.
 
-use std::collections::HashMap;
-
 use crate::ast::{Literal, Node, TypeAnn};
+use crate::scope_map::ScopeMap;
 
 use super::inference::{
     NON_AGGREGATE_BINDING, call_type, fixed_array_element_key, infer_struct, method_type,
@@ -86,7 +85,7 @@ fn known(found: Option<&String>) -> Option<String> {
 /// The description of the value of `expr`.
 fn desc_of(
     expr: &Node,
-    vars: &HashMap<String, String>,
+    vars: &ScopeMap<String>,
     returns: &Callees,
     field_types: &FieldTypes,
 ) -> Option<String> {
@@ -189,7 +188,7 @@ fn element_read<'d>(owner: &'d str, method: &str, returns: &Callees) -> Option<&
 pub(super) fn read_of(
     receiver: &Node,
     method: &str,
-    vars: &HashMap<String, String>,
+    vars: &ScopeMap<String>,
     returns: &Callees,
     field_types: &FieldTypes,
 ) -> Option<String> {
@@ -200,7 +199,7 @@ pub(super) fn read_of(
 /// The description of the element of the collection `expr`.
 pub(super) fn element_of(
     expr: &Node,
-    vars: &HashMap<String, String>,
+    vars: &ScopeMap<String>,
     returns: &Callees,
     field_types: &FieldTypes,
 ) -> Option<String> {
@@ -213,7 +212,7 @@ pub(super) fn element_of(
 pub(super) fn facts(
     ann: Option<&TypeAnn>,
     value: Option<&Node>,
-    vars: &HashMap<String, String>,
+    vars: &ScopeMap<String>,
     returns: &Callees,
     field_types: &FieldTypes,
 ) -> Option<String> {
@@ -221,7 +220,7 @@ pub(super) fn facts(
         .or_else(|| desc_of(value?, vars, returns, field_types))
 }
 
-pub(super) fn install(name: &str, desc: Option<String>, out: &mut HashMap<String, String>) {
+pub(super) fn install(name: &str, desc: Option<String>, out: &mut ScopeMap<String>) {
     let desc = desc.unwrap_or_else(|| NON_AGGREGATE_BINDING.to_string());
     out.insert(desc_key(name), desc);
 }
@@ -231,7 +230,7 @@ pub(super) fn install(name: &str, desc: Option<String>, out: &mut HashMap<String
 pub(super) fn facts_of_assignment(
     name: &str,
     value: &Node,
-    vars: &HashMap<String, String>,
+    vars: &ScopeMap<String>,
     returns: &Callees,
     field_types: &FieldTypes,
 ) -> Option<String> {
@@ -244,7 +243,7 @@ pub(super) fn bind(
     name: &str,
     desc: Option<&str>,
     struct_defs: &[String],
-    out: &mut HashMap<String, String>,
+    out: &mut ScopeMap<String>,
 ) {
     let element = desc.and_then(|desc| desc.strip_prefix('['));
     let struct_or_unknown = |desc: Option<&str>| {
@@ -264,7 +263,7 @@ pub(super) fn bind_tuple(
     struct_defs: &[String],
     returns: &Callees,
     field_types: &FieldTypes,
-    out: &mut HashMap<String, String>,
+    out: &mut ScopeMap<String>,
 ) {
     let tuple = desc_of(value, out, returns, field_types).unwrap_or_default();
     let mut slots = tuple.strip_prefix('(').unwrap_or_default().split(',');

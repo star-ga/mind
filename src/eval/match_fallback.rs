@@ -10,9 +10,9 @@
 //! is a buffer stays, without its length.
 
 use super::{
-    HashMap, LetTypes, Locals, LoweringContext, Of, assigned, byte_index, collect_pattern_bindings,
-    install_let_struct_binding, loop_scope, lower_entry, lower_expr, record_narrow_let, refusals,
-    resolve_let_struct_binding,
+    HashMap, LetTypes, Locals, LoweringContext, Of, ScopeMap, assigned, byte_index,
+    collect_pattern_bindings, install_let_struct_binding, loop_scope, lower_entry, lower_expr,
+    record_narrow_let, refusals, resolve_let_struct_binding,
 };
 use super::{TypeAnn, field_access::param_owner};
 use crate::ast;
@@ -23,8 +23,8 @@ use crate::ir::{IRModule, Instr, ValueId};
 pub(super) fn lower_arms_in_order(
     (scrutinee, arms): (&ast::Node, &[ast::MatchArm]),
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<ast::Span, String>,
     context: &mut LoweringContext,
 ) -> ValueId {
@@ -126,7 +126,7 @@ fn bind_type(
     name: &str,
     scrutinee: &ast::Node,
     ir: &IRModule,
-    types: &mut HashMap<String, String>,
+    types: &mut ScopeMap<String>,
     receiver_types: &HashMap<ast::Span, String>,
 ) {
     let mut found = type_of(name, scrutinee, ir, types, receiver_types);
@@ -146,7 +146,7 @@ fn type_of(
     name: &str,
     value: &ast::Node,
     ir: &IRModule,
-    types: &HashMap<String, String>,
+    types: &ScopeMap<String>,
     receiver_types: &HashMap<ast::Span, String>,
 ) -> LetTypes {
     let mut values = Vec::new();
@@ -172,7 +172,7 @@ fn type_of_one(
     name: &str,
     value: &ast::Node,
     ir: &IRModule,
-    types: &HashMap<String, String>,
+    types: &ScopeMap<String>,
     receiver_types: &HashMap<ast::Span, String>,
 ) -> LetTypes {
     let mut found = resolve_let_struct_binding(name, &None, value, ir, types, receiver_types);

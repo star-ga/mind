@@ -304,9 +304,8 @@ impl Resolver<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::resolve_fn_body;
+    use super::super::Bodies;
     use super::*;
-    use std::collections::BTreeSet;
 
     /// The names that are reported in `main` of `source`, after `edit`.
     fn reported(source: &str, edit: impl Fn(&mut Vec<Node>)) -> Vec<String> {
@@ -321,7 +320,8 @@ mod tests {
             })
             .expect("the source has a main");
         edit(&mut body);
-        let (found, ..) = resolve_fn_body(&body, &["n".to_string()], &module, &BTreeSet::new());
+        let bodies = Bodies::of(&module);
+        let (found, ..) = bodies.resolve(&body, &["n".to_string()], &Default::default());
         found.into_iter().map(|u| u.name).collect()
     }
 

@@ -9,23 +9,23 @@
 //! The outer `x` cannot change while it is hidden, so [`bind`] keeps its value beside the new
 //! binding, and the exit hands over that value.
 
-use super::{HashMap, LoweringContext, ValueId};
 #[cfg(feature = "std-surface")]
 use super::{IRModule, Instr, Of, assigned, ast};
+use super::{LoweringContext, ScopeMap, ValueId};
 
 /// Starts the key of a hidden variable. No name of a program has this character.
 const HIDDEN: char = '\0';
 
 /// Bind `name`, and keep the variable of the innermost loop that the binding is the first to hide.
 pub(super) fn bind(
-    env: &mut HashMap<String, ValueId>,
+    env: &mut ScopeMap<ValueId>,
     name: &str,
     id: ValueId,
     context: &LoweringContext,
 ) {
     if context.loop_carried.iter().any(|carried| carried == name) {
         if let Some(outer) = env.get(name).copied() {
-            env.entry(format!("{HIDDEN}{name}")).or_insert(outer);
+            env.insert_new(&format!("{HIDDEN}{name}"), outer);
         }
     }
     env.insert(name.to_string(), id);
@@ -36,7 +36,7 @@ pub(super) fn bind(
 #[cfg(feature = "std-surface")]
 pub(super) fn enter(
     body: &[ast::Node],
-    env: &mut HashMap<String, ValueId>,
+    env: &mut ScopeMap<ValueId>,
     context: &mut LoweringContext,
 ) -> Vec<String> {
     env.retain(|name, _| !name.starts_with(HIDDEN));
@@ -54,7 +54,7 @@ pub(super) fn enter(
 #[cfg(feature = "std-surface")]
 pub(super) fn exit(
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
+    env: &ScopeMap<ValueId>,
     context: &mut LoweringContext,
     exit: fn(Vec<(String, ValueId)>) -> Instr,
 ) -> ValueId {

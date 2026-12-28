@@ -76,13 +76,38 @@ pub(super) fn install(module: &Module, aliases: &LocalTypeAliases) {
     ACTIVE.with(|active| active.replace(Rc::new(table)));
 }
 
-/// Register the installed signatures in `ir` (RFC 0012 §5.1) for the `func.call` of each.
+/// Register the signatures of the own functions in `ir` (RFC 0012 §5.1) for the `func.call` of
+/// each. Std and the other files have more than a thousand, so [`register_called`] adds the ones
+/// that a call names when all calls are known, and [`signature_in`] reads them before that.
 pub(super) fn register(ir: &mut IRModule) {
     let table = ACTIVE.with(|active| active.borrow().clone());
-    let concrete = |(_, callee): &(&str, Callee)| callee.type_params.is_empty();
-    for (name, callee) in table.functions.all().filter(concrete) {
-        ir.fn_signatures
-            .insert(name.to_string(), (callee.params, callee.ret));
+    let signatures = table.functions.own().filter_map(|(name, callee)| {
+        let signature = (callee.params.clone(), callee.ret.clone());
+        (callee.type_params.is_empty()).then(|| (name.clone(), signature))
+    });
+    ir.fn_signatures.extend(signatures);
+    ir.reads_callees = true;
+}
+
+/// The signature of the function `name` for a call in `ir`: one that `ir` declares, or one of
+/// another file or of std. A branch has none.
+pub(super) fn signature_in(ir: &IRModule, name: &str) -> Option<(Vec<TypeAnn>, Option<TypeAnn>)> {
+    let known = ir.fn_signatures.get(name).cloned();
+    known.or_else(|| {
+        let table = ir
+            .reads_callees
+            .then(|| ACTIVE.with(|active| active.borrow().clone()))?;
+        let callee = table.functions.get(name)?;
+        (callee.type_params.is_empty()).then_some((callee.params, callee.ret))
+    })
+}
+
+/// Add the signature of each function of another file and of std that a call of `ir` names.
+pub(super) fn register_called(ir: &mut IRModule, called: &BTreeSet<String>) {
+    for name in called {
+        if let Some(signature) = signature_in(ir, name) {
+            ir.fn_signatures.entry(name.clone()).or_insert(signature);
+        }
     }
 }
 
@@ -232,9 +257,7 @@ pub(super) fn std_params(name: &str, span: Span) -> Option<Vec<TypeAnn>> {
 
 /// Can the module call a function of another file of the program, one that is not of std?
 pub(super) fn has_foreign() -> bool {
-    let std = |owner: &String| owner.starts_with("std.");
-    let far = |callee: &Callee| !callee.local && !callee.owner.as_ref().is_none_or(std);
-    ACTIVE.with(|active| active.borrow().functions.all().any(|(_, f)| far(&f)))
+    ACTIVE.with(|active| active.borrow().functions.has_far())
 }
 
 /// The declared return type of the callee of the call at `span`.

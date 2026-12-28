@@ -4,10 +4,11 @@
 
 //! What is known of the collections in the body of a match arm.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::{collect_pattern_bindings, refusals};
 use crate::ast::{Literal, MatchArm, Node, Pattern, Span};
+use crate::scope_map::ScopeMap;
 
 /// The names of the arm are new names: nothing that is known of an older name with the same
 /// spelling holds for them. A name for the whole matched value has the facts of that value, and
@@ -16,9 +17,9 @@ pub(super) fn of(
     scrutinee: &Node,
     arm: &MatchArm,
     owners: &HashMap<Span, String>,
-    scope: &HashSet<String>,
-    types: &HashMap<String, String>,
-) -> (HashSet<String>, HashMap<String, String>) {
+    scope: &ScopeMap<()>,
+    types: &ScopeMap<String>,
+) -> (ScopeMap<()>, ScopeMap<String>) {
     let (mut inner, mut inner_types) = (scope.clone(), types.clone());
     let mut names = Vec::new();
     collect_pattern_bindings(&arm.pattern, &mut names);
@@ -30,7 +31,7 @@ pub(super) fn of(
         return (inner, inner_types);
     };
     if let Node::Lit(Literal::Ident(of), _) = scrutinee {
-        inner.extend(scope.contains(of).then(|| name.clone()));
+        inner.extend(scope.contains_key(of).then(|| (name.clone(), ())));
         inner_types.extend(types.get(of).map(|ty| (name.clone(), ty.clone())));
     }
     refusals::facts_in_binder(name, owners.get(&arm.span), &inner, &inner_types)

@@ -9,7 +9,7 @@
 use super::{
     ARRAY_VEC_SENTINEL, FIXED_BYTES_SENTINEL, HashMap, LoweringContext, MAP_SENTINEL,
     MAP_STR_SENTINEL, MUT_SLICE_VEC_SENTINEL, SET_SENTINEL, SET_STR_SENTINEL, SLICE_VEC_SENTINEL,
-    byte_index, collection_mark, collection_sentinel_for_ty, element_type_sentinel,
+    ScopeMap, byte_index, collection_mark, collection_sentinel_for_ty, element_type_sentinel,
     extract_const_i64, is_array_surface_type, is_growable_bytes_init, lower_array_surface_lit,
     lower_expr,
 };
@@ -44,7 +44,7 @@ pub(super) fn literal_owner(
 pub(super) fn bound_length(
     ann: &Option<TypeAnn>,
     value: &Node,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
 ) -> Option<String> {
     match value {
         Node::ArrayLit { elements, .. } => match ann {
@@ -70,7 +70,7 @@ const LITERAL: &str = "a literal of constants";
 /// inside of a statement (a branch, a loop) may run or not, so it ends the length of its name
 /// unless it writes a literal of that length. A name with no length is read as a record, which the
 /// back end refuses for a literal of constants: it is never read with the older length.
-pub(super) fn after(stmt: &Node, struct_env: &mut HashMap<String, String>) {
+pub(super) fn after(stmt: &Node, struct_env: &mut ScopeMap<String>) {
     let Node::Assign { name, value, .. } = stmt else {
         return inside(stmt, struct_env);
     };
@@ -93,7 +93,7 @@ pub(super) fn after(stmt: &Node, struct_env: &mut HashMap<String, String>) {
 }
 
 /// [`after`] for the assignments that `node` holds.
-fn inside(node: &Node, struct_env: &mut HashMap<String, String>) {
+fn inside(node: &Node, struct_env: &mut ScopeMap<String>) {
     if let Node::Assign { name, value, .. } = node {
         let key = length_key(name);
         // A name in `value` may be another one inside of the statement: only a literal tells.
@@ -108,7 +108,7 @@ fn inside(node: &Node, struct_env: &mut HashMap<String, String>) {
 }
 
 /// The length of `collection` when it is the name of a fixed array.
-pub(super) fn fixed_length(collection: &Node, struct_env: &HashMap<String, String>) -> Option<i64> {
+pub(super) fn fixed_length(collection: &Node, struct_env: &ScopeMap<String>) -> Option<i64> {
     let Node::Lit(Literal::Ident(name), _) = collection else {
         return None;
     };
@@ -116,7 +116,7 @@ pub(super) fn fixed_length(collection: &Node, struct_env: &HashMap<String, Strin
 }
 
 /// `receiver[i]` is itself a `std.vec` record: a row of a named array of arrays.
-pub(super) fn is_row(receiver: &Node, struct_env: &HashMap<String, String>) -> bool {
+pub(super) fn is_row(receiver: &Node, struct_env: &ScopeMap<String>) -> bool {
     let Node::Lit(Literal::Ident(name), _) = receiver else {
         return false;
     };
@@ -132,8 +132,8 @@ pub(super) fn is_row(receiver: &Node, struct_env: &HashMap<String, String>) -> b
 pub(super) fn element(
     value: &Node,
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
     context: &mut LoweringContext,
 ) -> ValueId {
@@ -151,8 +151,8 @@ pub(super) fn surface_let(
     ann: &Option<TypeAnn>,
     value: &Node,
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
     context: &mut LoweringContext,
 ) -> Option<ValueId> {
@@ -194,7 +194,7 @@ pub(super) fn array_element_track(ty: &TypeAnn) -> Option<String> {
 pub(super) fn receiver_collection_sentinel(
     receiver: &Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
 ) -> Option<&'static str> {
     match receiver {

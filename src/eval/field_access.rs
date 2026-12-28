@@ -13,7 +13,8 @@ use super::fixed_array_struct::{
 };
 use super::{
     HashMap, LoweringContext, MAP_SENTINEL, MAP_STR_SENTINEL, SET_SENTINEL, SET_STR_SENTINEL,
-    lower_expr, mask_narrow_let, receiver_collection_sentinel, struct_key_for, tuple_index,
+    ScopeMap, lower_expr, mask_narrow_let, receiver_collection_sentinel, struct_key_for,
+    tuple_index,
 };
 use crate::ast::{self, Literal, TypeAnn};
 use crate::eval::slice_abi::is_vec_handle_sentinel;
@@ -34,8 +35,8 @@ pub(super) fn lower_field_access(
     field: &str,
     span: &ast::Span,
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<ast::Span, String>,
     context: &mut LoweringContext,
 ) -> ValueId {
@@ -232,8 +233,8 @@ pub(super) fn lower_field_assign(
     value: &ast::Node,
     span: &ast::Span,
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<ast::Span, String>,
     context: &mut LoweringContext,
 ) -> ValueId {
@@ -325,7 +326,7 @@ fn resolve_field(
     field: &str,
     span: &ast::Span,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<ast::Span, String>,
 ) -> Option<FieldSlot> {
     // ── Step 1: cheap Ident-bound lookup ─────────────────────
@@ -371,7 +372,7 @@ fn resolve_string_field(
     receiver: &ast::Node,
     field: &str,
     ir: &mut IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<ast::Span, String>,
     context: &LoweringContext,
 ) -> Option<FieldSlot> {
@@ -488,7 +489,7 @@ pub(super) fn word_for(ty: &TypeAnn) -> Option<String> {
 pub(super) fn is_text(
     value: &ast::Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
 ) -> bool {
     let written = |ty: &TypeAnn| string_type_name(ty) == Some("string");
@@ -523,7 +524,7 @@ pub(super) fn is_text(
 pub(super) fn word_at(
     value: &ast::Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
 ) -> String {
     match is_text(value, ir, struct_env, receiver_types) {
@@ -554,7 +555,7 @@ pub(super) fn param_owner(ty: &TypeAnn) -> Option<&str> {
 pub(super) fn receiver_is_string(
     receiver: &ast::Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
 ) -> bool {
     match receiver {

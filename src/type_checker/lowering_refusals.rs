@@ -43,14 +43,14 @@ mod number_warnings;
 mod outer_types;
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::rc::Rc;
+use std::collections::{BTreeMap, HashSet};
 
 use super::Pretty;
 use crate::ast::{Literal, MatchArm, Module, Node, Pattern, Span as AstSpan, TypeAnn};
 use crate::diagnostics::{BELOW_ZERO_CODE, Span, severity_of};
 use crate::eval::lower;
 use crate::ir::IRModule;
+use crate::scope_map::ScopeMap;
 
 mod statement_words;
 #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
@@ -249,10 +249,10 @@ pub(crate) fn read_of_no_value(name: &str, span: AstSpan) {
 /// constraint.
 #[derive(Clone)]
 pub(crate) struct CollectionScope<'a> {
-    pub scope: &'a HashSet<String>,
+    pub scope: &'a ScopeMap<()>,
     pub struct_collection_fields: &'a HashSet<(String, String)>,
     pub struct_collection_element_fields: &'a HashSet<(String, String)>,
-    pub vtypes: &'a HashMap<String, String>,
+    pub vtypes: &'a ScopeMap<String>,
 }
 
 /// Does `receiver` name a tracked collection — a local/param of `array<T>` /
@@ -266,7 +266,7 @@ pub(crate) struct CollectionScope<'a> {
 /// not a tracked-collection mutator and passes through untouched.
 pub(crate) fn receiver_is_tracked_collection(receiver: &Node, ctx: &CollectionScope<'_>) -> bool {
     match receiver {
-        Node::Lit(Literal::Ident(v), _) => ctx.scope.contains(v),
+        Node::Lit(Literal::Ident(v), _) => ctx.scope.contains_key(v),
         Node::FieldAccess {
             receiver: base,
             field,
@@ -320,19 +320,19 @@ pub(crate) fn update_let_binding(
     name: &str,
     ann: &Option<TypeAnn>,
     value: &Node,
-    scope: &mut HashSet<String>,
-    vtypes: &mut HashMap<String, String>,
+    scope: &mut ScopeMap<()>,
+    vtypes: &mut ScopeMap<String>,
 ) {
     let inferred_struct = match value {
         Node::Lit(Literal::Ident(src), _) => vtypes.get(src).cloned(),
         _ => None,
     };
     let remains_collection = lower::let_declares_collection(ann, value)
-        || (scope.contains(name) && is_same_name_rebind(name, value));
+        || (scope.contains_key(name) && is_same_name_rebind(name, value));
     scope.remove(name);
     vtypes.remove(name);
     if remains_collection {
-        scope.insert(name.to_string());
+        scope.insert(name.to_string(), ());
     } else if let Some(TypeAnn::Named(sname)) = ann {
         vtypes.insert(name.to_string(), sname.clone());
     } else if let Some(sname) = inferred_struct {
@@ -342,8 +342,8 @@ pub(crate) fn update_let_binding(
 
 pub(crate) fn shadow_tuple_bindings(
     names: &[String],
-    scope: &mut HashSet<String>,
-    vtypes: &mut HashMap<String, String>,
+    scope: &mut ScopeMap<()>,
+    vtypes: &mut ScopeMap<String>,
 ) {
     for name in names {
         scope.remove(name);
@@ -358,9 +358,9 @@ pub(crate) fn shadow_tuple_bindings(
 pub(crate) fn facts_in_binder(
     name: &str,
     owner: Option<&String>,
-    scope: &HashSet<String>,
-    vtypes: &HashMap<String, String>,
-) -> (HashSet<String>, HashMap<String, String>) {
+    scope: &ScopeMap<()>,
+    vtypes: &ScopeMap<String>,
+) -> (ScopeMap<()>, ScopeMap<String>) {
     let (mut scope, mut vtypes) = (scope.clone(), vtypes.clone());
     if let Some(owner) = owner {
         scope.remove(name);
@@ -409,20 +409,14 @@ pub(crate) fn reject_collection_mutation_in_expr(expr: &Node, ctx: &CollectionSc
 }
 
 enum MutationWork<'a> {
-    Expr(&'a Node, Rc<HashSet<String>>, Rc<HashMap<String, String>>),
-    Stmts(
-        &'a [Node],
-        usize,
-        Rc<HashSet<String>>,
-        Rc<HashMap<String, String>>,
-    ),
+    Expr(&'a Node, ScopeMap<()>, ScopeMap<String>),
+    Stmts(&'a [Node], usize, ScopeMap<()>, ScopeMap<String>),
 }
 
 /// Exhaustive non-recursive walk. A statement-list work item carries lexical
 /// collection facts forward without growing the native stack.
 fn reject_collection_mutations(roots: Vec<&Node>, ctx: &CollectionScope<'_>) {
-    let scope = Rc::new(ctx.scope.clone());
-    let vtypes = Rc::new(ctx.vtypes.clone());
+    let (scope, vtypes) = (ctx.scope, ctx.vtypes);
     let mut work = Vec::with_capacity(roots.len().max(8));
     for root in roots.into_iter().rev() {
         work.push(MutationWork::Expr(root, scope.clone(), vtypes.clone()));
@@ -437,18 +431,10 @@ fn reject_collection_mutations(roots: Vec<&Node>, ctx: &CollectionScope<'_>) {
             match stmt {
                 Node::Let {
                     name, ann, value, ..
-                } => update_let_binding(
-                    name,
-                    ann,
-                    value,
-                    Rc::make_mut(&mut next_scope),
-                    Rc::make_mut(&mut next_vtypes),
-                ),
-                Node::LetTuple { names, .. } => shadow_tuple_bindings(
-                    names,
-                    Rc::make_mut(&mut next_scope),
-                    Rc::make_mut(&mut next_vtypes),
-                ),
+                } => update_let_binding(name, ann, value, &mut next_scope, &mut next_vtypes),
+                Node::LetTuple { names, .. } => {
+                    shadow_tuple_bindings(names, &mut next_scope, &mut next_vtypes);
+                }
                 _ => {}
             }
             work.push(MutationWork::Stmts(

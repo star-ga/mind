@@ -91,9 +91,16 @@ impl Claims {
         let mut names = BTreeSet::new();
         declared(&module.items, &mut names);
         #[cfg(feature = "cross-module-imports")]
-        names.extend(
-            crate::type_checker::bundled_std_fn_signatures(module).map(|(name, ..)| name.clone()),
-        );
+        {
+            let extras = crate::project::stdlib::imported_std_extras(module);
+            let std = crate::type_checker::std_fns(extras);
+            let given = NUMBER_FNS.iter().map(|f| f.0);
+            names.extend(
+                given
+                    .filter(|name| std.contains_key(name))
+                    .map(str::to_string),
+            );
+        }
         names.retain(|name| find(name).is_some());
         Claims(CLAIMED.with(|claimed| claimed.replace(Some(names))))
     }
