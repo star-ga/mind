@@ -1,9 +1,9 @@
 import std.string;
 
 // naes_shape_public_name_closed plus one call into the std seed outside every
-// loop. The image is open, so it keeps the seed and the private `decode`
-// collides with the public std.json `decode`. (Importing std.json itself
-// would make the `decode` call lane.call.ambiguous before omission is asked.)
+// loop. The image is open, so it keeps the seed, and the private `decode` stands
+// beside the public std.json `decode`. (Importing std.json itself would make the
+// `decode` call lane.call.ambiguous.)
 
 fn decode(a: i64) -> i64 {
     a + 1

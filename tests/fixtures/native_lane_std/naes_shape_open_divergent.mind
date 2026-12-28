@@ -1,8 +1,8 @@
 import std.sha256;
 
 // naes_shape_closed_vendored plus a call into the std seed (`sha256`) outside
-// every loop. The image is open, so it cannot omit the seed: the divergent
-// private collision still refuses closure.std_symbol_collision.
+// every loop. The image is open, so it cannot omit the seed: `sha256` runs with
+// the helpers of std, and the core below with the ones of this file.
 
 fn sha_mask32(x: i64) -> i64 {
     x & 4294967295

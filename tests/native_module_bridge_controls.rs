@@ -154,10 +154,11 @@ fn duplicate_bare_name_is_refused_by_admission_when_never_called() {
     );
 }
 
-/// A user module defining a name the std seed blob already defines is refused:
-/// the flat image would resolve it last-definition-wins with no diagnostic.
+/// A user module may define a name that the std seed blob defines too: the program does not import
+/// std.toml, so its own function runs. `closure.std_symbol_collision` stays for an imported name
+/// (`own_std_names_run.rs`) and for a compiler without the mark `nbowns01`.
 #[test]
-fn std_symbol_collision_is_refused() {
+fn a_name_of_the_std_seed_is_free_for_a_user_module() {
     let p = Project::new("stdcollide");
     // `toml_part` is a private helper of std/toml.mind.
     p.write(
@@ -169,12 +170,9 @@ fn std_symbol_collision_is_refused() {
         "import helper;\n\nfn main() -> i64 {\n    return toml_part(1, 2);\n}\n",
     );
     let (code, err, artifact) = p.build_native("src/main.mind");
-    assert_ne!(code, 0, "a std-name collision must refuse: {err}");
-    assert!(artifact.is_none());
-    assert!(
-        err.contains("closure.std_symbol_collision"),
-        "refusal must be owned by the std-collision rule: {err}"
-    );
+    assert_eq!(code, 0, "a name of std that no file imports is free: {err}");
+    let bytes = artifact.expect("artifact written");
+    assert_native_result(&p, &bytes, 1, "toml_part(1, 2) of the program == 1");
 }
 
 /// A REACHABLE imported f32 compare refuses by the fence's name, never by a parser

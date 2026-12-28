@@ -66,7 +66,7 @@ fn private_functions(ast: &Module) -> BTreeSet<String> {
 
 /// Functions defined without `pub`, and names that are `pub` or exported.
 /// A name can be in both; `private_functions` is the first minus the second.
-fn function_visibility(ast: &Module) -> (BTreeSet<String>, BTreeSet<String>) {
+pub(super) fn function_visibility(ast: &Module) -> (BTreeSet<String>, BTreeSet<String>) {
     let mut private = BTreeSet::new();
     let mut public = BTreeSet::new();
     for item in &ast.items {

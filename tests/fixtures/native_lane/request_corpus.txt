@@ -278,7 +278,7 @@ fn main() -> i64 {
     return vec_len(0);
 }
 
-=== w3_shadowed_callee | refused=native-lane-v1 (lane.call.ambiguous) in std/io.mind fn `string_push_ansi_sgr` | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_intrinsic_std_linkage.rs::a_std_function_calling_a_shadowed_name_is_refused
+=== w3_shadowed_callee | refused=native-lane-v1 (lane.string.assign) in fn `string_push_ansi_sgr` in the std region | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_intrinsic_std_linkage.rs::a_std_function_calling_a_shadowed_name_is_refused
 import std.io;
 
 fn string_push_byte(s: i64, b: i64) -> i64 {

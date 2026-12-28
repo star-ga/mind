@@ -56,9 +56,39 @@ A call resolves through one chain: user function, admitted `extern "C"`
 declaration (typed by its ABI classes under a compiler carrying `nbextc01`; the
 compiler decides which symbols exist), std seed function, compiler intrinsic. A name
 that more than one tier defines refuses `lane.call.ambiguous`; the order never
-picks a winner, because the native compiler binds a bare name to the last
-definition in the image, so a seed body's call would silently bind to a user
-function of the same name.
+picks a winner. The seed tier of a user call holds only what the program imports
+(below), so a program is refused for a name of std only when it imports that name
+and defines it too.
+
+## The names of a program beside those of std
+
+A program may define each name of std that it does not import: a function, a type or
+a constant. Its own calls mean its own definition, and a seed body keeps the one of
+std, as in the MLIR build:
+
+```mind
+import std.sha256;
+fn sha_ch(x: i64, y: i64, z: i64) -> i64 { return x + y + z; }  // also a private helper of std.sha256
+fn push(x: i64) -> i64 { return x + 3; }                        // also a function of std.json
+```
+
+The compiler does this behind its lexer (`examples/mindc_mind/nb_own_names.mind`): where
+the program declares a name that the std text declares, the std words of that name get
+a spelling that no program can write, in a copy of the source with the same offsets. A
+program that declares no such name keeps its source and its image. The compiler carries
+the mark `nbowns01`. For a compiler without the mark the host keeps each name of the seed
+refused (`closure.std_symbol_collision`, and `lane.call.ambiguous` in a reached seed body),
+because there a bare name means the last definition of the image. The sections
+[Private standard-library helpers](#private-standard-library-helpers) and
+[Exact private copies](#exact-private-copies-historical-profile) describe those refusals.
+
+Three refusals of a name stay, because the lane itself gives the name a meaning: a type
+`String` (`lane.source.top_level`), a function `print_bytes` in a program with a `print`
+statement (`lane.source.print_collision`), and `vec_new`, `vec_push`, `vec_pop`, `vec_len`,
+`vec_get` or `vec_set` in a program with an `array<i64>` (`lane.call.ambiguous`). The MLIR
+build takes each of them.
+
+## What a user call binds to
 
 A user call binds to the seed tier only when it names a public (or exported)
 function of a seed module the program imports (`import std.<m>;`), the same
@@ -79,6 +109,10 @@ the native image carries no such module. Register the module as a `seed` row
 (a reseed event) or build with `--backend mlir`.
 
 ## Private standard-library helpers
+
+The omission below holds for each compiler. The refusals of this section are those of a
+compiler without the mark `nbowns01`: with it, a program that cannot omit the seed keeps it
+and builds, and only an imported name refuses.
 
 When a private user helper collides with a positively parsed private seed
 helper, the bridge may omit the complete unused standard-library prefix.
@@ -105,8 +139,8 @@ copies are the only definitions. The identical-copy guard refuses only an
 image that cannot omit (a seed call, a string literal, a struct, a method, a
 non-primitive type, or a public or exported collision), with the unchanged
 `closure.std_symbol_collision` message. `naes_shape_closed_vendored` and
-`naes_shape_open_divergent` in `tests/native_lane_std_seed_calls.rs` pin both
-sides.
+`naes_shape_open_divergent` in `tests/native_lane_std_seed_calls.rs` run a closed
+and an open image with a compiler that carries the mark.
 
 In a closed image the visibility of a colliding seed symbol does not matter:
 omission drops the whole seed, so no seed body, public or private, is left to
@@ -119,7 +153,7 @@ colliding symbol and the first seed module that defines it, for example
 ``"`decode` collides with public std symbol `decode` defined in std/json.mind
 (closure.std_symbol_collision)"``. A name the seed reserves only textually,
 with no parsed definition, still refuses. `naes_shape_public_name_closed` and
-`naes_shape_public_name_open` pin both sides.
+`naes_shape_public_name_open` run both images with a compiler that carries the mark.
 
 ## Allocation in loops
 
@@ -232,7 +266,8 @@ to the frozen compiler, and noncolliding images never parse the seed. Calls out
 of an admitted copy must still resolve inside the user image; an open copy is
 an unresolved edge, never a binding into a seed body. The candidate lane keeps
 its own omission rule above. `tests/native_seed_copy_admission_controls.rs`
-builds and executes an exact copy and refuses divergent, public and open copies.
+builds and executes an exact copy, and, with a compiler that carries `nbowns01`, a
+divergent and a public one; it refuses an open copy.
 
 ## Regression evidence and limits
 

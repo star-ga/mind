@@ -10,7 +10,7 @@ use reached::Short;
 
 use std::collections::{BTreeSet, HashMap};
 
-use crate::ast::{Module, Node, TypeAnn};
+use crate::ast::{Literal, Module, Node, TypeAnn};
 use crate::ir::{GlobalEnums, IRModule, Instr};
 
 /// The run of the compiler, and the hash that was computed beside it: `None` is no hash.
@@ -133,23 +133,13 @@ pub fn oracle_trace_hash(std_sources: &[Vec<u8>], user: &Module) -> Result<[u8; 
 }
 
 /// [`oracle_trace_hash`] of std texts without the functions `gone`: no hash when the user functions
-/// reach one of them.
+/// reach one of them. A std function whose name the user takes leaves the value of a pruned one behind:
+/// a program with a trace hash calls no std function, so none of them means it.
 fn trace_hash(
     std_sources: &[Vec<u8>],
     user: &Module,
     gone: &BTreeSet<String>,
 ) -> Result<[u8; 32], String> {
-    let mut combined = Module::default();
-    for (i, src) in std_sources.iter().enumerate() {
-        let text = std::str::from_utf8(src).map_err(|e| format!("std seed {i}: {e}"))?;
-        let parsed =
-            crate::parser::parse(text).map_err(|_| format!("std seed {i} does not parse"))?;
-        combined.items.extend(parsed.items);
-    }
-    // The admission leaves a trait with no method out in the same way.
-    let user_items = user.items.iter();
-    let user_items = user_items.filter(|n| !super::admission::empty_trait(n));
-    combined.items.extend(user_items.cloned());
     let roots: Vec<String> = user
         .items
         .iter()
@@ -158,6 +148,22 @@ fn trace_hash(
             _ => None,
         })
         .collect();
+    let mut combined = Module::default();
+    for (i, src) in std_sources.iter().enumerate() {
+        let text = std::str::from_utf8(src).map_err(|e| format!("std seed {i}: {e}"))?;
+        let parsed =
+            crate::parser::parse(text).map_err(|_| format!("std seed {i} does not parse"))?;
+        combined
+            .items
+            .extend(parsed.items.into_iter().map(|item| match &item {
+                Node::FnDef(f, at) if roots.contains(&f.name) => Node::Lit(Literal::Int(0), *at),
+                _ => item,
+            }));
+    }
+    // The admission leaves a trait with no method out in the same way.
+    let user_items = user.items.iter();
+    let user_items = user_items.filter(|n| !super::admission::empty_trait(n));
+    combined.items.extend(user_items.cloned());
     let previous = crate::ir::with_global_enums(GlobalEnums::clone);
     crate::ir::set_global_enums(combined_struct_registry(&combined));
     let hook = std::panic::take_hook();

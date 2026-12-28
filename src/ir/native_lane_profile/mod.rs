@@ -25,6 +25,8 @@ mod signature;
 mod types;
 
 pub use admit_ir::profile_lane_admits;
+#[cfg_attr(not(feature = "std-surface"), allow(unused_imports))]
+pub(crate) use seed::imported_std_modules;
 pub use seed::{
     LaneEdges, LaneSeed, profile_lane_admits_seeded, profile_lane_admits_source_seeded,
 };

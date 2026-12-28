@@ -8,9 +8,9 @@
 //! seed's single private definition (comments and trailing spaces aside)
 //! denotes the same function whichever copy the compiler keeps.
 //!
-//! These controls pin both directions on the lane: an exact private copy builds
-//! and runs, while a divergent copy in an open image, a public copy or an open
-//! copy is refused. The unmarked compiler of the historical path is refused by
+//! A compiler with the mark `nbowns01` keeps the names of the two texts apart, so
+//! on the lane a divergent and a public copy build and run too, and only an open
+//! copy (it calls a helper that the program does not define) is refused. The unmarked compiler of the historical path is refused by
 //! its mark before any profile judges the program. On Linux x86-64 the positive
 //! case executes the real native image.
 #![cfg(all(feature = "cross-module-imports", feature = "std-surface"))]
@@ -109,21 +109,17 @@ fn divergent_copy_of_a_seed_helper_is_still_refused() {
     );
 }
 
-/// The same divergent copy in an image that keeps the seed (a call into
-/// `std.sha256`): std's own `sha_maj` callers exist, so every compiler refuses.
+/// The same divergent copy in an image that keeps the seed (a call into `std.sha256`): the callers
+/// of `sha_maj` in std keep the one of std, and the program runs its own (16, as below).
 #[test]
-fn divergent_copy_in_an_open_image_is_still_refused() {
+fn divergent_copy_in_an_open_image_runs_beside_the_one_of_std() {
     let divergent = MAJ_COPY.replace("^ (y & z)", "");
-    let (code, err, artifact, _p) = build(&format!(
+    let (code, err, artifact, p) = build(&format!(
         "{SEED_CALL}{MASK32_COPY}\n{CH_COPY}\n{divergent}\n{MAIN}"
     ));
-    assert_ne!(code, 0, "a divergent copy must refuse: {err}");
-    assert!(artifact.is_none(), "a refusal must write no artifact");
-    assert!(
-        err.contains("`sha_maj` collides with a std seed-blob symbol")
-            && err.contains("closure.std_symbol_collision"),
-        "refusal must be owned by the std-collision rule and name `sha_maj`: {err}"
-    );
+    assert_eq!(code, 0, "a private name of std is free: {err}");
+    let bytes = artifact.expect("artifact written");
+    assert_native_result(&p, &bytes, 16, "sha_maj'(5,3,6) + sha_ch(12,10,3) == 16");
 }
 
 /// The lane-marked compiler omits the seed of the closed divergent image
@@ -140,30 +136,40 @@ fn divergent_copy_in_a_closed_image_omits_the_seed_and_runs() {
     assert_native_result(&p, &bytes, 16, "sha_maj'(5,3,6) + sha_ch(12,10,3) == 16");
 }
 
-/// The seed helper is private; a public user copy is a different item and is
-/// not covered by the identity rule.
+/// The seed helper is private; a public user copy is a different item. No import gives the name, so
+/// it is free.
 #[test]
-fn public_copy_of_a_private_seed_helper_is_still_refused() {
+fn public_copy_of_a_private_seed_helper_builds_and_runs() {
     let public = MASK32_COPY.replace("fn sha_mask32", "pub fn sha_mask32");
-    let (code, err, artifact, _p) = build(&format!("{public}\n{CH_COPY}\n{MAJ_COPY}\n{MAIN}"));
-    assert_ne!(code, 0, "a public copy must refuse: {err}");
-    assert!(artifact.is_none(), "a refusal must write no artifact");
-    assert!(
-        err.contains("`sha_mask32` collides with a std seed-blob symbol"),
-        "refusal must name `sha_mask32`: {err}"
+    let (code, err, artifact, p) = build(&format!("{public}\n{CH_COPY}\n{MAJ_COPY}\n{MAIN}"));
+    assert_eq!(
+        code, 0,
+        "a public function with a private name of std: {err}"
     );
+    let bytes = artifact.expect("artifact written");
+    assert_native_result(&p, &bytes, 18, "sha_maj(5,3,6) + sha_ch(12,10,3) == 18");
+}
+
+/// An exact copy beside a call into `std.sha256`: both texts have the helper, and both run.
+#[test]
+fn exact_copies_beside_a_call_of_std_build_and_run() {
+    let source = format!("{SEED_CALL}{MASK32_COPY}\n{CH_COPY}\n{MAJ_COPY}\n{MAIN}");
+    let (code, err, artifact, p) = build(&source);
+    assert_eq!(code, 0, "exact copies in an open image: {err}");
+    let bytes = artifact.expect("artifact written");
+    assert_native_result(&p, &bytes, 18, "sha_maj(5,3,6) + sha_ch(12,10,3) == 18");
 }
 
 /// An exact copy whose callee the user does not define stays OPEN: the user
-/// closure must not silently bind `sha_mask32` to the seed's private body.
+/// function must not silently bind `sha_mask32` to the seed's private body.
 #[test]
-fn exact_copy_with_an_undefined_callee_is_refused_as_unresolved() {
+fn exact_copy_with_an_undefined_callee_is_refused_as_unknown() {
     let (code, err, artifact, _p) = build(&format!("{CH_COPY}\n{MAJ_COPY}\n{MAIN}"));
     assert_ne!(code, 0, "an open copy must refuse: {err}");
     assert!(artifact.is_none(), "a refusal must write no artifact");
     assert!(
-        err.contains("closure.unresolved_edge") && err.contains("`sha_mask32`"),
-        "refusal must be the unresolved edge to `sha_mask32`: {err}"
+        err.contains("(lane.call.unknown) in fn `sha_ch`"),
+        "refusal must be the unknown call of `sha_mask32` in `sha_ch`: {err}"
     );
 }
 

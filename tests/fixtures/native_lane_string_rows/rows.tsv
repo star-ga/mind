@@ -380,7 +380,7 @@ str_index	refuse	lane.source.index				both	run	-	String value as an index base -
 str_cast	refuse	lane.source.cast	2			both	run	S5	cast of the String value keeps today's key lane.source.cast
 str_to_free	refuse	lane.type.mismatch				both	run	-	String value as an intrinsic argument -> lane.type.mismatch
 ptr_cast_len	refuse	lane.source.binding_type	2			both	host	S3	.len is a plain i64 (S3), so this is the existing let-of-pointer-cast refusal, unchanged
-user_collide	refuse	closure.std_symbol_collision				both	host	-	symbol `string_len`: non-string refusal of the closure, unchanged; no S rule decides it. Host check names the key and prints no line.
+user_collide	admit				4	both	run	S1/S2	an own `string_len` beside the one of std: the program does not import std.string, so its name is free (native = MLIR)
 method_len	refuse	lane.source.method_call				both	run	S5	String value as a method receiver -> lane.source.method_call
 loop_template_1m	admit				64	both	run	S4	1e6 % 256; under S4 none stops the image
 loop_44000000	admit				0	both	run	S4	44000000 % 256

@@ -344,12 +344,12 @@ pub(super) enum LaneLowering {
 /// lower and let a materialization refusal preempt the fence. They do not
 /// admit anything the fence would refuse.
 ///
-/// Seed copies: an image that already contains an identical private copy of a
-/// seed helper is vendoring that helper. Omission is consulted first: when
-/// `omit_private_seed` proves the image closed, the whole seed is dropped and
-/// any other private collision binds nothing. Otherwise any other reserved name
-/// it also defines is a divergent or public collision and keeps the historical
-/// `closure.std_symbol_collision` refusal, naming the helper. A call out of
+/// Seed copies, for a compiler without `nbowns01` (with it `refused` has no private
+/// helper): an image that contains an identical private copy of a seed helper is
+/// vendoring that helper. Omission is consulted first: when `omit_private_seed` proves
+/// the image closed, the whole seed is dropped and any other private collision binds
+/// nothing. Otherwise any other seed name it defines is a divergent or public collision
+/// and keeps `closure.std_symbol_collision`, naming the helper. A call out of
 /// such a copy that the user image does not define is `closure.unresolved_edge`,
 /// not `lane.call.unknown`. A declared `extern "C"` name is a terminal edge
 /// there, as in the closure admission after the fence, which names it. An
@@ -368,7 +368,7 @@ pub(super) fn lane_guards_before_fence(
     text: &str,
     merged: &[u8],
     std_sources: &[Vec<u8>],
-    reserved: &BTreeSet<String>,
+    refused: &BTreeSet<String>,
 ) -> Result<LaneLowering, String> {
     let unterminated = super::unterminated_imports(ast, merged);
     if !unterminated.is_empty() {
@@ -381,10 +381,10 @@ pub(super) fn lane_guards_before_fence(
     if let Err(refusal) = crate::ir::native_closure::reject_ambiguous_ast(ast, &BTreeSet::new()) {
         return Err(format!("{} ({})", refusal.detail, refusal.kind));
     }
-    let copies = super::namespace::identical_private_seed_copies(ast, text, std_sources, reserved);
+    let copies = super::namespace::identical_private_seed_copies(ast, text, std_sources, refused);
     let divergent = (!copies.is_empty())
         .then(|| crate::ir::native_closure::ast_definition_counts(ast).into_keys())
-        .and_then(|mut names| names.find(|n| reserved.contains(n) && !copies.contains(n)));
+        .and_then(|mut names| names.find(|n| refused.contains(n) && !copies.contains(n)));
     let collision = |name: &str| {
         format!("`{name}` collides with a std seed-blob symbol (closure.std_symbol_collision)")
     };
@@ -401,13 +401,12 @@ pub(super) fn lane_guards_before_fence(
         if let Some(name) = &divergent {
             // Omission first (the 8b12cbee order): a closed image drops the
             // seed, so its divergent private names bind nothing.
-            let omitted =
-                super::namespace::omit_private_seed(ast, std_sources, reserved, &bindings);
+            let omitted = super::namespace::omit_private_seed(ast, std_sources, refused, &bindings);
             if !matches!(omitted, Ok(true)) {
                 return Err(collision(name));
             }
         }
-        let guarded: BTreeSet<String> = reserved.difference(&copies).cloned().collect();
+        let guarded: BTreeSet<String> = refused.difference(&copies).cloned().collect();
         if let Err(refusal) = crate::ir::native_closure::admit_native_lane_closure(
             ast, &ir, "main", &guarded, &bindings,
         ) {

@@ -61,6 +61,20 @@ fn a_wrong_note_is_refused_and_the_right_one_passes() {
     assert!(err.contains("native.trace_note_mismatch"), "{err}");
 }
 
+/// A std function whose name the program takes counts as a pruned one: the hash is the one beside a
+/// std function with another name.
+#[test]
+fn a_name_that_the_program_takes_from_std_changes_no_hash() {
+    let text =
+        "fn helper() -> i64 {\n    return 3;\n}\nfn main() -> i64 {\n    return helper();\n}\n";
+    let user = crate::parser::parse(text).expect("the program parses");
+    let hash = |name: &str| {
+        let std = format!("fn {name}() -> i64 {{\n    return 1;\n}}\n");
+        oracle_trace_hash(&[std.into_bytes()], &user).expect("the reference hash")
+    };
+    assert_eq!(hash("helper"), hash("another"));
+}
+
 /// The way without the std functions that the program can not reach gives the hash of the whole std
 /// that this compiler ships, and each of the programs has another hash.
 #[test]
