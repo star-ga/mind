@@ -334,12 +334,9 @@ fn every_shipped_std_module_imports_and_a_public_function_checks() {
             "import {module};\n\nfn probe() -> i64 {{\n    {call};\n    return 0;\n}}{MAIN_ONLY}"
         );
         let out = mindc("check", &write_program(&case, &program));
-        if module == REFUSED_CALL.0 {
-            let refused = !out.status.success() && text(&out).contains(REFUSED_CALL.1);
-            assert!(refused, "{module}: refused by its name:\n{}", text(&out));
-            continue;
-        }
-        if !out.status.success() {
+        let refused = !out.status.success() && text(&out).contains(REFUSED_CALL.1);
+        let refuses = module == REFUSED_CALL.0;
+        if refused != refuses || (!refuses && !out.status.success()) {
             failures.push(format!("{module}: `{call}`:\n{}", text(&out)));
         }
     }
@@ -544,9 +541,7 @@ fn build_project(dir: &Path, main: &str) -> Output {
 /// starts linking turns this test red until its row is removed.
 #[cfg(all(unix, feature = "mlir-build", feature = "cross-module-imports"))]
 const KNOWN_UNLINKED: &[(&str, &str, &str)] = &[
-    // std.time is a member that cannot compile yet: its call is refused by name. std.cli and std.io link
-    // now (the shim defines `__mind_argc` / `__mind_argv`, and its
-    // `print_bytes` is weak).
+    // The clock has no symbol in a back end. std.cli and std.io link now.
     (REFUSED_CALL.0, "now_ns()", REFUSED_CALL.1),
 ];
 
