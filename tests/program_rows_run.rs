@@ -52,4 +52,5 @@ tables!(
     reaped_functions,
     same_returns,
     number_methods,
+    set_and_map,
 );

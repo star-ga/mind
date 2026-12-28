@@ -1,0 +1,89 @@
+# A set and a map with the same keys stand for each other where the values of the map are numbers: a
+# set is stored as a map that holds 1 for each element. With other keys or other values they do not.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== let | prints 1 21
+struct S { m: map<i64, i64>, s: set<i64> }
+fn km(m: map<i64, i64>) -> i64 { return m.length * 10 + m.get(3); }
+fn ks(s: set<i64>) -> i64 { if s.contains(3) { return s.length; } return 0; }
+fn main() -> i64 { let m: map<i64, i64> = { 3: 4 }; let s: set<i64> = { 3, 7 }; let x: set<i64> = m; print(ks(x)); let y: map<i64, i64> = s; print(km(y)); return 0; }
+
+=== argument | prints 1 21
+struct S { m: map<i64, i64>, s: set<i64> }
+fn km(m: map<i64, i64>) -> i64 { return m.length * 10 + m.get(3); }
+fn ks(s: set<i64>) -> i64 { if s.contains(3) { return s.length; } return 0; }
+fn main() -> i64 { let m: map<i64, i64> = { 3: 4 }; let s: set<i64> = { 3, 7 }; print(ks(m)); print(km(s)); return 0; }
+
+=== result | prints 1 21
+struct S { m: map<i64, i64>, s: set<i64> }
+fn km(m: map<i64, i64>) -> i64 { return m.length * 10 + m.get(3); }
+fn ks(s: set<i64>) -> i64 { if s.contains(3) { return s.length; } return 0; }
+fn rm(s: set<i64>) -> map<i64, i64> { return s; }
+fn rs(m: map<i64, i64>) -> set<i64> { return m; }
+fn main() -> i64 { let m: map<i64, i64> = { 3: 4 }; let s: set<i64> = { 3, 7 }; print(ks(rs(m))); print(km(rm(s))); return 0; }
+
+=== field | prints 21 1
+struct S { m: map<i64, i64>, s: set<i64> }
+fn km(m: map<i64, i64>) -> i64 { return m.length * 10 + m.get(3); }
+fn ks(s: set<i64>) -> i64 { if s.contains(3) { return s.length; } return 0; }
+fn main() -> i64 { let m: map<i64, i64> = { 3: 4 }; let s: set<i64> = { 3, 7 }; let r = S { m: s, s: m }; print(km(r.m)); print(ks(r.s)); return 0; }
+
+=== assignment | prints 21 1
+struct S { m: map<i64, i64>, s: set<i64> }
+fn km(m: map<i64, i64>) -> i64 { return m.length * 10 + m.get(3); }
+fn ks(s: set<i64>) -> i64 { if s.contains(3) { return s.length; } return 0; }
+fn main() -> i64 { let m: map<i64, i64> = { 3: 4 }; let s: set<i64> = { 3, 7 }; let mut x: map<i64, i64> = {}; x = s; print(km(x)); let mut y: set<i64> = {}; y = m; print(ks(y)); return 0; }
+
+=== loop | prints 21 1 21 1
+struct S { m: map<i64, i64>, s: set<i64> }
+fn km(m: map<i64, i64>) -> i64 { return m.length * 10 + m.get(3); }
+fn ks(s: set<i64>) -> i64 { if s.contains(3) { return s.length; } return 0; }
+fn main() -> i64 { let m: map<i64, i64> = { 3: 4 }; let s: set<i64> = { 3, 7 }; for i in 0..2 { let x: map<i64, i64> = s; print(km(x)); let y: set<i64> = m; print(ks(y)); } return 0; }
+
+=== payload | prints 21
+struct S { m: map<i64, i64>, s: set<i64> }
+fn km(m: map<i64, i64>) -> i64 { return m.length * 10 + m.get(3); }
+fn ks(s: set<i64>) -> i64 { if s.contains(3) { return s.length; } return 0; }
+fn main() -> i64 { let m: map<i64, i64> = { 3: 4 }; let s: set<i64> = { 3, 7 }; let o: Option<map<i64, i64>> = Some(s); match o { Some(x) => { print(km(x)); } None => {} } return 0; }
+
+=== each_key | prints 3 7
+struct S { m: map<i64, i64>, s: set<i64> }
+fn km(m: map<i64, i64>) -> i64 { return m.length * 10 + m.get(3); }
+fn ks(s: set<i64>) -> i64 { if s.contains(3) { return s.length; } return 0; }
+fn main() -> i64 { let m: map<i64, i64> = { 3: 4 }; let s: set<i64> = { 3, 7 }; let x: map<i64, i64> = s; for k in x { print(k); } return 0; }
+
+=== a_change | prints 2 9
+struct S { m: map<i64, i64>, s: set<i64> }
+fn km(m: map<i64, i64>) -> i64 { return m.length * 10 + m.get(3); }
+fn ks(s: set<i64>) -> i64 { if s.contains(3) { return s.length; } return 0; }
+fn main() -> i64 { let m: map<i64, i64> = { 3: 4 }; let s: set<i64> = { 3, 7 }; let mut x: set<i64> = m; x.add(9); print(x.length); let mut y: map<i64, i64> = s; y.insert(3, 9); print(y.get(3)); return 0; }
+
+=== text_keys | prints 2 1
+fn main() -> i64 { let s: set<string> = { "a", "b" }; let y: map<string, i64> = s; print(y.length); if y.contains_key("b") { print(1); } return 0; }
+
+=== small_values | prints 1 1
+fn main() -> i64 { let s: set<u8> = { 3 }; let y: map<u8, u8> = s; print(y.length); if y.contains_key(3) { print(y.get(3)); } return 0; }
+
+=== wider_keys | refused E2001 | keeps the types of its parts
+fn main() -> i64 { let s: set<u8> = { 3 }; let y: map<i64, i64> = s; print(y.get(3)); return 0; }
+
+=== narrower_elements | refused E2001 | keeps the types of its parts
+fn main() -> i64 { let m: map<i64, i64> = { 300: 1 }; let y: set<u8> = m; for k in y { print(k); } return 0; }
+
+=== other_elements | refused E2001 | keeps the types of its parts
+fn main() -> i64 { let m: map<string, i64> = { "a": 1 }; let y: set<i64> = m; for k in y { print(k); } return 0; }
+
+=== a_set_for_text_values | refused E2001 | keeps the types of its parts
+fn main() -> i64 { let s: set<i64> = { 3 }; let y: map<i64, string> = s; print(y.get(3)); return 0; }
+
+=== a_set_for_float_values | refused E2001 | keeps the types of its parts
+fn main() -> i64 { let s: set<i64> = { 3 }; let y: map<i64, f64> = s; print(y.get(3)); return 0; }
+
+=== a_map_with_text_values | refused E2001 | keeps the types of its parts
+fn main() -> i64 { let mut m: map<i64, string> = { 3: "a" }; let mut x: set<i64> = m; x.add(9); print(m.get(9)); return 0; }
+
+=== a_list_for_a_map | refused E2001 | write `{}` and `insert` each entry
+fn main() -> i64 { let v: array<i64> = [3]; let y: map<i64, i64> = v; print(y.length); return 0; }
+
+=== a_list_for_a_set | refused E2001 | write `{}` and `add` each entry
+fn main() -> i64 { let v: array<i64> = [3]; let y: set<i64> = v; print(y.length); return 0; }

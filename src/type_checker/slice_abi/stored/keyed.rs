@@ -17,6 +17,7 @@ use crate::ast::{Node, Span, TypeAnn};
 use crate::diagnostics::only_warns;
 use crate::doc::render_type;
 use crate::eval::lower::map_methods::{self, Gives, Method, Part, keyed};
+use crate::eval::trait_signatures::one_name;
 use crate::type_checker::TYPE_ERR_CODE;
 
 /// What a word of a map can hold, as far as two types can be told apart.
@@ -327,6 +328,18 @@ impl Stores<'_> {
         differs
     }
 
+    /// Do the set and the map of the types `a` and `b` stand for each other? A set is stored as a map
+    /// that holds 1 for each element, so they need one key type, and the map holds numbers.
+    fn stand_for_each_other(&self, a: &TypeAnn, b: &TypeAnn) -> bool {
+        let numbers = |parts: &[TypeAnn]| match parts {
+            [_, value] => self.class(value) == Some(Class::Number),
+            _ => true,
+        };
+        keyed(a).zip(keyed(b)).is_some_and(|((_, a), (_, b))| {
+            one_name(&a[0]) == one_name(&b[0]) && numbers(a) && numbers(b)
+        })
+    }
+
     /// Report a map or a set in a place of a map or a set with other parts, or a map with float
     /// values in a place of the record `Map` or of `map` alone, whose reads give words.
     pub(super) fn other_map(&mut self, node: &Node, found: &Ty, want: Want) -> bool {
@@ -346,7 +359,10 @@ impl Stores<'_> {
         let words = matches!(place, TypeAnn::Named(name)
             if matches!(name.rsplit('.').next(), Some("Map" | "map")));
         let float = kind == "map" && is_float(&parts[1]);
-        let differs = keyed(place).is_some() && self.other_class(place, found);
+        let differs = keyed(place).is_some_and(|(of, _)| match of == kind {
+            true => self.other_class(place, found),
+            false => !self.stand_for_each_other(place, ty),
+        });
         if !(differs || words && float) {
             return false;
         }
