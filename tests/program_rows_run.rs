@@ -66,6 +66,7 @@ tables!(
     bits_on_two_ways,
     number_methods,
     set_and_map,
+    float_payloads,
     surplus_arguments,
 );
 

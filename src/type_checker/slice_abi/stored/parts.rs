@@ -141,6 +141,17 @@ fn filled(old: &TypeAnn, new: &TypeAnn) -> TypeAnn {
     }
 }
 
+/// Are `parts` the payloads at one place of the sums `want` and `found`, also of a sum in one?
+fn is_payload(want: &TypeAnn, found: &TypeAnn, parts: (&TypeAnn, &TypeAnn)) -> bool {
+    let (TypeAnn::Generic { name, args }, TypeAnn::Generic { args: others, .. }) = (want, found)
+    else {
+        return false;
+    };
+    let mut each = args.iter().zip(others);
+    matches!(&name[..], "Option" | "Result")
+        && each.any(|(a, b)| (a, b) == parts || is_payload(a, b, parts))
+}
+
 impl Stores<'_> {
     /// What is wrong with a part of `node`, a value of the type `found` that goes into its place as
     /// a whole. A value whose parts the source writes is judged by them.
@@ -166,7 +177,11 @@ impl Stores<'_> {
                 // The bits of a float are no integer, and no address fits 32 bits.
                 let small = |ty: &TypeAnn| integer(ty).is_some_and(|int| int.bits < 64);
                 let text = |ty: &TypeAnn| kind_of(ty, self.fields) == Some(Kind::Text);
+                // The build makes a float of the integer in an `Option` or a `Result`.
+                let made =
+                    is_float(a) && integer(b).is_some() && is_payload(want.ty, found, (a, b));
                 let sure = is_float(a) || is_float(b) || text(a) && small(b) || text(b) && small(a);
+                let sure = sure && !made;
                 let why = format!(
                     "a part of the type `{of}` can hold what the type `{part}` does not; give the \
                      place the type `{}`, or write each part with a cast, `(x as {part})`",

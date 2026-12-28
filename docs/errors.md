@@ -423,9 +423,9 @@ A form of which the check cannot decide whether its value is right is not refuse
 it gets the warning `value_change`, which says that release 0.11 refuses it. These are: the address
 of a list, a map, a set or `bytes` in an `i64` (a place of the type `array<i64>` reads it back), a
 number of 64 bits or new memory in the place of a text, a record, an `Option`, a tuple or an enum,
-an `Option<i64>` for an `Option<u8>` and a list for one of a narrower type, a text or a list as a
-condition, and `bytes` under a comparison or beside a number. A list of written numbers is judged
-by each number: `let a = [1, 3]; let b: [u8; 2] = a;` is right, and 300 in it is `E2001`.
+an `Option<i64>` for an `Option<u8>` or an `Option<f64>`, a list for one of a narrower type, a text
+or a list as a condition, and `bytes` under a comparison or beside a number. A list of written
+numbers is judged by each number: `let a = [1, 3]; let b: [u8; 2] = a;` is right, and 300 in it is `E2001`.
 
 A float literal above the largest `f64` value (about 1.8e308), as `1e999`, is
 infinite. It gets the warning `infinite_float`.

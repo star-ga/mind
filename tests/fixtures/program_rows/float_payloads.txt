@@ -1,0 +1,45 @@
+# An integer in an `Option` or a `Result` that goes as a whole into one with a float there: the build makes the
+# float, and the warning says that release 0.11 refuses the form. A list has no such change.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== a_name_as_a_result | prints 3
+fn three() -> Option<f64> { let o = Some(3); o }
+fn main() -> i64 { match three() { Some(x) => print(x as i64), None => print(0) } return 0; }
+
+=== a_name_as_an_argument | prints 10 -10 7
+fn f(o: Option<f64>) -> i64 { match o { Some(x) => (x * 2.5) as i64, None => 7 } }
+fn main() -> i64 { let n: i64 = 4; let o = Some(n); print(f(o)); let m = Some(0 - n); print(f(m)); let mut e = Some(4); e = None; print(f(e)); return 0; }
+
+=== a_written_type | prints 10
+fn f(o: Option<f64>) -> i64 { match o { Some(x) => (x * 2.5) as i64, None => 0 } }
+fn main() -> i64 { let o: Option<i64> = Some(4); print(f(o)); return 0; }
+
+=== a_call | prints 10 15
+fn g(n: i64) -> Option<i64> { return Some(n); }
+fn f(o: Option<f64>) -> i64 { match o { Some(x) => (x * 2.5) as i64, None => 7 } }
+fn main() -> i64 { print(f(g(4))); let o = g(6); print(f(o)); return 0; }
+
+=== a_let_and_a_field | prints 10 10
+struct S { o: Option<f64> }
+fn main() -> i64 { let o = Some(4); let p: Option<f64> = o; match p { Some(x) => print((x * 2.5) as i64), None => print(0) } let s = S { o: o }; match s.o { Some(x) => print((x * 2.5) as i64), None => print(0) } return 0; }
+
+=== a_result | prints 10 10
+fn f(o: Result<f64, i64>) -> i64 { match o { Ok(x) => (x * 2.5) as i64, Err(e) => e } }
+fn g(o: Result<i64, f64>) -> i64 { match o { Ok(x) => x, Err(e) => (e * 2.5) as i64 } }
+fn main() -> i64 { let o = Ok(4); print(f(o)); let mut p: Result<i64, i64> = Err(4); print(g(p)); return 0; }
+
+=== a_sum_in_a_sum | prints 10
+fn f(o: Option<Option<f64>>) -> i64 { match o { Some(q) => match q { Some(x) => (x * 2.5) as i64, None => 1 }, None => 7 } }
+fn main() -> i64 { let o = Some(Some(4)); print(f(o)); return 0; }
+
+=== its_warning | warned value_change | gets this value of type `Option<i64>` as a whole
+fn f(o: Option<f64>) -> i64 { match o { Some(x) => (x * 2.5) as i64, None => 0 } }
+fn main() -> i64 { let o = Some(4); print(f(o)); return 0; }
+
+=== a_list | refused E2001 | of type `array<f64>`
+fn f(l: array<f64>) -> i64 { return (l[0] * 2.5) as i64; }
+fn main() -> i64 { let l: array<i64> = [4]; print(f(l)); return 0; }
+
+=== a_list_in_a_sum | refused E2001 | of type `Option<array<f64>>`
+fn f(o: Option<array<f64>>) -> i64 { match o { Some(q) => (q[0] * 2.5) as i64, None => 7 } }
+fn main() -> i64 { let l: array<i64> = [4]; let o = Some(l); print(f(o)); return 0; }
