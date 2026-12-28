@@ -104,3 +104,52 @@ fn std_import_map_resolves_standalone_and_runs() {
         String::from_utf8_lossy(&out.stderr),
     );
 }
+
+/// What `mindc check` says about `files`, one report for each line.
+fn checked(files: &[std::path::PathBuf]) -> String {
+    let mut command = Command::new(common::require_mindc());
+    let out = command.args(["check", "--no-fmt"]).args(files).output();
+    let out = out.expect("run mindc check");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "mindc check\n{said}");
+    said
+}
+
+/// A build prints the warnings of the type check of each module that it compiles, so one in the
+/// text of std is shown to a program that only imports it, and no such build is kept in the cache.
+#[test]
+fn a_program_that_imports_std_gets_no_warning_about_the_text_of_std() {
+    let control = common::scratch_dir("std_no_warning").join("control.mind");
+    let source = "fn h(r: i64) -> i64 { return r; }\npub fn f(s: string) -> i64 { return h(s); }\n";
+    std::fs::write(&control, source).expect("write the control");
+    assert!(checked(&[control]).contains("[type_check::narrowing]"));
+
+    let std = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("std");
+    let files = std::fs::read_dir(std).expect("the folder of std");
+    let files = files.map(|file| file.expect("a file of std").path());
+    let is_mind = |path: &std::path::PathBuf| path.extension().is_some_and(|end| end == "mind");
+    let mut files: Vec<_> = files.filter(is_mind).collect();
+    files.sort();
+    assert!(files.len() > 90, "{} modules", files.len());
+    let mut parts = vec![Vec::new(); 8];
+    for (i, file) in files.into_iter().enumerate() {
+        parts[i % 8].push(file);
+    }
+    let said: Vec<String> = std::thread::scope(|scope| {
+        let runs: Vec<_> = parts.iter().map(|p| scope.spawn(|| checked(p))).collect();
+        runs.into_iter()
+            .map(|run| run.join().expect("a part"))
+            .collect()
+    });
+    // The clock of `std.time` has no function that a build can call; the warning names it.
+    let known = |line: &str| line.contains("__mind_now_ns") && line.contains("E2024");
+    let lines = said.iter().flat_map(|part| part.lines());
+    let found: Vec<&str> = lines
+        .filter(|l| l.contains("[type_check::") && !known(l))
+        .collect();
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
