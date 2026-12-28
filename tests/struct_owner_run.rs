@@ -9,7 +9,9 @@
 
 mod common;
 
-use common::project_parity::{Modules, Outcome, assert_both, build_outcome, can_build};
+use common::project_parity::{
+    Modules, Outcome, assert_both, assert_build, build_outcome, can_build,
+};
 
 /// A struct of the program with the name of a private struct of std, in another field order.
 #[test]
@@ -267,64 +269,89 @@ fn a_record_of_another_module_keeps_its_layout() {
     }
 }
 
-/// The module `ka` of the enum names a record `P` that it does not import. Its imports lead to one
-/// `P`, or the reader sees one: that is the record. With two of them the read is refused.
+/// The module `ka` writes the name `P` and sees no such record, and the program has several. The value
+/// comes from a third module, so a read is never one of the `P` of the reader: it is refused, and the
+/// text names the module and the way to write it.
 #[test]
-fn a_payload_names_a_record_that_its_module_does_not_import() {
+fn a_record_that_the_module_of_the_type_does_not_see_is_not_read() {
     if !can_build() {
         return;
     }
-    const READ: &str =
-        "{ ka.E::V(w) => { if w[0].x == 10 { return 1; } } ka.E::N => {} } return 2; }\n";
-    const ENUM: &str = "pub enum E { V(array<P>), N }\n";
-    const ONE: &str = "pub struct P { y: i64, x: i64 }\n\
-        pub fn ls() -> array<P> { return [P { y: 20, x: 10 }]; }\n";
-    const OTHER: &str =
-        "pub struct P { x: i64, y: i64 }\npub fn sum(p: P) -> i64 { return p.x + p.y; }\n";
-    let ka = format!("import kd;\n{ENUM}pub fn f() -> E {{ return E::V(ls_of()); }}\n");
-    let far = format!(
-        "import ka;\nstruct P {{ x: i64, y: i64 }}\nfn score() -> i64 {{ match ka.f() {READ}"
-    );
-    let made = |imports: &str| {
-        format!("{imports}import ka;\nfn score() -> i64 {{ match ka.E::V(kc.ls()) {READ}")
-    };
-    let kd = "import kc;\npub fn ls_of() -> array<kc.P> { return kc.ls(); }\n";
-    let both = format!("import kb;\n{kd}");
-    let rows: [(&str, &str, Modules, bool); 4] = [
-        ("one", &far, &[("ka", &ka), ("kd", kd), ("kc", ONE)], true),
-        (
-            "two",
-            &far,
-            &[("ka", &ka), ("kd", &both), ("kc", ONE), ("kb", OTHER)],
-            false,
-        ),
-        (
-            "seen",
-            &made("import kc;\nimport kd;\n"),
-            &[
-                ("ka", ENUM),
-                ("kc", ONE),
-                (
-                    "kd",
-                    "import kb;\npub fn one() -> i64 { return kb.sum(kb.P { x: 1, y: 0 }); }\n",
-                ),
-                ("kb", OTHER),
-            ],
-            true,
-        ),
-        (
-            "several",
-            &made("import kc;\nimport kb;\n"),
-            &[("ka", ENUM), ("kc", ONE), ("kb", OTHER)],
-            false,
-        ),
+    const OWN: &str = "struct P { x: i64, y: i64 }\n";
+    const KC: &str = "pub struct P { y: i64, x: i64 }\n\
+        pub fn p() -> P { return P { y: 20, x: 10 }; }\n\
+        pub fn ls() -> array<P> { return [P { y: 20, x: 10 }]; }\n\
+        pub fn gx(p: P) -> i64 { return p.x; }\n";
+    const KB: &str = "pub struct P { x: i64, y: i64 }\npub fn b() -> i64 { return 0; }\n";
+    const KZ: &str = "import ka;\nimport kc;\n\
+        pub fn e() -> ka.E { return ka.E::V(kc.ls()); }\n\
+        pub fn r() -> ka.R { return ka.R { n: 10, v: kc.p() }; }\n";
+    const TYPES: &str = "pub enum E { V(array<P>), N }\npub struct R { n: i64, v: P }\n";
+    #[rustfmt::skip]
+    const READS: [(&str, &str); 7] = [
+        ("payload", "match kz.e() { ka.E::V(w) => { if w[0].x == 10 { return 1; } } ka.E::N => {} } return 2;"),
+        ("each", "match kz.e() { ka.E::V(w) => { for q in w { if q.x == 10 { return 1; } } } ka.E::N => {} } return 2;"),
+        ("store", "match kz.e() { ka.E::V(w) => { w[0].x = 9; } ka.E::N => {} } return 2;"),
+        ("field", "let r = kz.r(); if r.v.x == 10 { return 1; } return 2;"),
+        ("parts", "let ka.R { n, v } = kz.r(); if v.x == 10 { return 1; } return 2;"),
+        ("typed", "let r = kz.r(); let q: P = r.v; if q.x == 10 { return 1; } return 2;"),
+        ("handed", "let r = kz.r(); if gx(r.v) == 10 { return 1; } return 2;"),
     ];
-    for (stem, main, modules, builds) in rows {
-        match build_outcome(&format!("unseen_{stem}"), main, modules) {
-            Outcome::Score(1) => {}
-            Outcome::Refused(log) => assert!(!builds, "{stem}: must build\n{log}"),
-            Outcome::Score(value) => panic!("{stem}: a wrong field, score {value}"),
-            Outcome::Crash(log) => panic!("{stem}: {log}"),
+    // What `ka` imports, and whether it then sees one `P`. An import of an import gives no name.
+    let kd = "import kc;\npub fn d() -> i64 { return kc.gx(kc.p()); }\n";
+    for (imports, sees) in [
+        ("", false),
+        ("import kd;\n", false),
+        ("import kc;\n", true),
+        ("use kc.P;\n", true),
+    ] {
+        let ka = format!("{imports}{TYPES}");
+        let modules: Modules = &[("ka", &ka), ("kb", KB), ("kc", KC), ("kd", kd), ("kz", KZ)];
+        for (name, read) in READS {
+            // A place with a type of the reader takes no `kc.P`, whatever `ka` imports.
+            let own = matches!(name, "typed" | "handed");
+            for (of, head) in [("own", OWN), ("kb", "import kb;\n")] {
+                let gx = "fn gx(p: P) -> i64 { return p.x; }\n";
+                let main =
+                    format!("import ka;\nimport kz;\n{head}{gx}fn score() -> i64 {{ {read} }}\n");
+                let stem = format!("unseen_{of}_{name}_{}", imports.len());
+                match build_outcome(&stem, &main, modules) {
+                    Outcome::Score(1) if sees && !own => {}
+                    Outcome::Score(2) if sees && name == "store" => {}
+                    Outcome::Refused(log) if own && sees => assert!(log.contains("E2001"), "{log}"),
+                    Outcome::Refused(log) if !sees => {
+                        let way = ["E2001", "`P (not seen in ka)`", "`import kb;` and `kb.P`"];
+                        assert!(way.iter().all(|part| log.contains(part)), "{stem}: {log}");
+                    }
+                    Outcome::Refused(log) => panic!("{stem}: must build\n{log}"),
+                    Outcome::Score(value) => panic!("{stem}: a wrong field, score {value}"),
+                    Outcome::Crash(log) => panic!("{stem}: {log}"),
+                }
+            }
         }
     }
+}
+
+/// What does not ask for the layout stays: a value that is only held, a type parameter of the name,
+/// and a name that has one layout in the program.
+#[test]
+fn a_name_that_its_module_does_not_see_may_be_written() {
+    const KC: &str =
+        "pub struct P { y: i64, x: i64 }\npub fn p() -> P { return P { y: 20, x: 10 }; }\n";
+    const KA: &str = "pub struct R { n: i64, v: P }\nfn id<P>(x: P) -> P { return x; }\n\
+        pub fn same(n: i64) -> i64 { return id(n); }\n";
+    let score = |read: &str| {
+        format!("fn score() -> i64 {{ let r = ka.R {{ n: 7, v: kc.p() }}; return {read}; }}\n")
+    };
+    let head = "import ka;\nimport kc;\n";
+    let other = format!(
+        "{head}struct P {{ x: i64, y: i64 }}\n{}",
+        score("ka.same(r.n)")
+    );
+    let same = format!("{head}struct P {{ y: i64, x: i64 }}\n{}", score("r.v.x"));
+    let one = format!("{head}{}", score("r.v.x"));
+    let modules: Modules = &[("ka", KA), ("kc", KC)];
+    assert_build("unseen_held", &other, modules, 7);
+    assert_build("unseen_same", &same, modules, 10);
+    assert_build("unseen_one", &one, modules, 10);
 }

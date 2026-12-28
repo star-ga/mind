@@ -17,6 +17,7 @@ use super::super::kinds::{Family, Num};
 use super::bare;
 use super::declared::Read;
 use super::type_names::{is_collection, is_open, may_be_text};
+use super::unseen::is_unseen;
 
 /// The pairs of records whose fields are still to compare.
 type Open = RefCell<Vec<(String, String)>>;
@@ -126,6 +127,7 @@ impl Decls {
             (Fact::Record(name), _) | (_, Fact::Record(name)) if is_collection(name) => {
                 list(want) && list(found)
             }
+            (Fact::Record(a), Fact::Record(b)) if is_unseen(b) => is_unseen(a),
             (Fact::Record(a), Fact::Record(b)) => {
                 if !self.one_record(a, b) {
                     open.borrow_mut().push((a.clone(), b.clone()));

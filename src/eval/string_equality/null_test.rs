@@ -60,10 +60,11 @@ impl Decls {
         }
     }
 
-    /// The refusal of the operator `node`.
+    /// The refusal of the operator `node`, or of the field that it reads.
     pub(super) fn on_operands(&self, node: &Node, env: &Env) -> Option<Refused> {
         self.null_test(node, env)
             .or_else(|| self.operator(node, env))
+            .or_else(|| self.unseen_field(node, env))
     }
 
     /// The refusal of `node` when it asks an `Option` or a `Result` for the null.

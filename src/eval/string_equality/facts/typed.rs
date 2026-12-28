@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use crate::ast::{Node, TypeAnn};
 
+use super::super::elements::unseen::is_unseen;
 use super::super::kinds::{Aside, By, Family, Num, SCALAR_NAMES};
 use super::super::parts::is_unit;
 use super::super::slots::is_record;
@@ -116,7 +117,7 @@ impl Decls {
                     return number(name);
                 }
                 self.enum_fact(&n).unwrap_or_else(|| {
-                    if self.knows_struct(&n) {
+                    if self.knows_struct(&n) || is_unseen(&n) {
                         Fact::Record(n)
                     } else {
                         // A type parameter, or a name that is refused at its declaration.
@@ -187,7 +188,11 @@ impl Decls {
             || name.contains('.')
             || self.structs.contains_key(name)
             || name.parse::<crate::types::DType>().is_ok();
-        !known && self.typed_fact(&TypeAnn::Named(name.to_string())) == Fact::Any
+        let unknown = |fact: Fact| match fact {
+            Fact::Record(of) => is_unseen(&of),
+            fact => fact == Fact::Any,
+        };
+        !known && unknown(self.typed_fact(&TypeAnn::Named(name.to_string())))
     }
 
     /// The fact of the written type of that field, whatever is stored there: a store is judged by

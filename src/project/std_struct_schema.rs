@@ -95,77 +95,65 @@ pub(crate) fn own_layouts(enums: &mut crate::ir::GlobalEnums) {
     std::sync::Arc::make_mut(&mut enums.qualified).payload_types = payloads;
 }
 
-/// The name of a struct whose owner is not known: no struct has it, so a read is refused.
+/// What stands in the name of a struct that nobody can tell between the written name and its module.
+const UNSEEN: &str = " (not seen in ";
+
+/// The name of a struct that `module` writes as `name` and does not see. No struct has it, so a
+/// read is refused.
 #[cfg(feature = "cross-module-imports")]
-fn of_several(name: &str) -> String {
-    format!("{name} of several modules")
+fn unseen(name: &str, module: &str) -> String {
+    let module = module.strip_prefix("crate.").unwrap_or(module);
+    let module = if module == "crate" { "main" } else { module };
+    format!("{name}{UNSEEN}{})", module.replace('.', "/"))
 }
 
-/// A mark `module>Name>owner` for each struct of `layouts` that `module` names although it sees
-/// no type of that name: the one that its imports reach, or [`of_several`] when they reach more.
+/// The written name and the module of a name that [`own_layouts`] gave to a struct that nobody can
+/// tell; `None` for the name of a struct.
+pub(crate) fn unseen_parts(name: &str) -> Option<(&str, String)> {
+    let (name, module) = name.strip_suffix(')')?.split_once(UNSEEN)?;
+    Some((name, module.replace('/', ".")))
+}
+
+/// What the mark of [`unseen_owners`] gives for the bare `name`, written in `module`.
+#[cfg(feature = "cross-module-imports")]
+pub(crate) fn marked(layouts: &BTreeSet<String>, module: &str, name: &str) -> Option<String> {
+    let mark = format!("{module}>{name}>");
+    let next = layouts.range(mark.clone()..).next()?;
+    next.strip_prefix(&mark).map(str::to_string)
+}
+
+/// A mark `module>Name>owner` for each name of a struct of `layouts`: the struct that `module` means
+/// by it. A name that the module does not see has no owner: a value of it comes from another module,
+/// and neither the imports nor the reader say from which one.
 #[cfg(feature = "cross-module-imports")]
 fn unseen_owners(
     layouts: &BTreeSet<String>,
     registry: &crate::qualified_enums::Registry,
 ) -> Vec<String> {
-    let imports = &registry.module_imports;
+    let of_std: BTreeSet<&str> = (layouts.iter().filter(|key| key.starts_with("std.")))
+        .filter_map(|key| Some(key.rsplit_once('.')?.1))
+        .collect();
     let names = layouts
         .iter()
         .filter_map(|key| Some(key.rsplit_once('.')?.1));
-    let names: BTreeSet<&str> = names.collect();
+    let names: BTreeSet<&str> = names.filter(|name| !of_std.contains(name)).collect();
+    let modules = registry.module_imports.keys();
     let mut marks = Vec::new();
-    for (module, first) in imports.iter().filter(|(m, _)| !m.starts_with("std.")) {
-        let mut reached = BTreeSet::new();
-        let mut pending: Vec<&String> = first.iter().collect();
-        while let Some(import) = pending.pop() {
-            let paths = [canonical_module(import), import.clone()];
-            let found = paths.iter().find_map(|path| imports.get_key_value(path));
-            if let Some((_, next)) = found.filter(|(path, _)| reached.insert(*path)) {
-                pending.extend(next);
-            }
-        }
-        let unseen = |name: &&&str| registry.source_of(name, Some(module)).is_none();
-        for name in names.iter().filter(unseen) {
-            let keys = reached.iter().map(|path| format!("{path}.{name}"));
-            let keys: Vec<String> = keys.filter(|key| layouts.contains(key)).collect();
-            let owner = match keys.as_slice() {
-                [] => continue,
-                [key] => key.clone(),
-                _ => of_several(name),
+    for module in modules.filter(|module| !module.starts_with("std.")) {
+        let imports = &registry.module_imports[module];
+        for name in &names {
+            let named = TypeAnn::Named(name.to_string());
+            let owner = match own_type(layouts, module, imports, &named) {
+                TypeAnn::Named(key) if key != **name => Some(key),
+                _ => match registry.meaning_of(name, module) {
+                    Some(source) => source.filter(|key| layouts.contains(key)),
+                    None => Some(unseen(name, module)),
+                },
             };
-            marks.push(format!("{module}>{name}>{owner}"));
+            marks.extend(owner.map(|owner| format!("{module}>{name}>{owner}")));
         }
     }
     marks
-}
-
-/// The payload types for the module that is compiled, where a name has several layouts: a struct
-/// that the module of the enum does not see is the one that this module sees, or [`of_several`].
-#[cfg(feature = "cross-module-imports")]
-pub(crate) fn payloads_here(
-    enums: &crate::ir::GlobalEnums,
-) -> Option<BTreeMap<String, Vec<TypeAnn>>> {
-    let (layouts, registry) = (&enums.owned_layouts, &enums.qualified);
-    if layouts.is_empty() {
-        return None;
-    }
-    let module = crate::qualified_enums::current_module_path()?;
-    let imports = registry.module_imports.get(&module);
-    let imports = imports.map_or(&[][..], Vec::as_slice);
-    let several = |name: &str| layouts.iter().any(|key| key.ends_with(&format!(".{name}")));
-    Some(registry.payloads_of_owners(&|ty, owner| {
-        crate::eval::type_aliases::each_name(ty.clone(), &|name| {
-            if registry.source_of(name, Some(owner)).is_some() || !several(name) {
-                return None;
-            }
-            let named = TypeAnn::Named(name.to_string());
-            let here = own_type(layouts, &module, imports, &named);
-            Some(match here == named {
-                true => TypeAnn::Named(of_several(name)),
-                false => here,
-            })
-        })
-    }))
 }
 
 /// The schema of the struct `key` with the owners of `layouts` written into its field types.
@@ -244,15 +232,7 @@ pub(crate) fn own_type(
                         let open = |key: &&String| !layouts.contains(&format!("!{key}"));
                         only(found.iter().filter(open)).or_else(|| only(found.iter()))
                     })
-                    .or_else(|| {
-                        let mark = format!("{module}>{name}>");
-                        let marks = layouts.range(mark.clone()..);
-                        marks
-                            .into_iter()
-                            .next()?
-                            .strip_prefix(&mark)
-                            .map(str::to_string)
-                    }),
+                    .or_else(|| marked(layouts, module, name)),
             };
             TypeAnn::Named(key.unwrap_or_else(|| name.clone()))
         }

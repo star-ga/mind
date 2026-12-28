@@ -357,8 +357,7 @@ impl Registry {
                 ir.enum_variant_tags.insert(key.clone(), *tag);
             }
         }
-        let here = crate::ir::with_global_enums(crate::project::std_struct_schema::payloads_here);
-        for (key, payload) in here.as_ref().unwrap_or(&self.payload_types) {
+        for (key, payload) in &self.payload_types {
             if seen(key) {
                 let types = crate::eval::slice_abi::lists::all(payload);
                 ir.enum_payload_types.insert(key.clone(), types);

@@ -324,6 +324,13 @@ kind, width or sign, at another place, or missing. So is a text, a list or a flo
 With `struct A { a: i64, b: i64 }` and `struct B { b: i64, a: i64 }` a `B` is no `A`,
 and an `array<B>` is no `array<A>`: write `A { a: b.a, b: b.b }`.
 
+A type names a record that its module declares or imports. Where a field, a payload or a
+result names a record that its module does not see, and the program has several records of
+that name, nobody can tell which one the value is. The value may be stored and handed on.
+A read or a store of a field of it, and a place with a known record, are `E2001`: the text
+shows the type as `P (not seen in lib)`. In `lib`, import the module of the record and write
+its name with the module, as `import geo;` and `geo.P`.
+
 These values may be read rightly, so release 0.10 builds them with the warning
 `narrowing`, and release 0.11 refuses them: a record of another name that has each
 field of `A` at its place with its type, an `i64` that may hold the address of an `A` (write
