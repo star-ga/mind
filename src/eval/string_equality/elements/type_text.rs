@@ -5,9 +5,9 @@
 //! The words of a refusal by the name of a type (see [`super::type_names`]): the declared type, the
 //! type of the value, and the form to write.
 
-use super::super::borders::shown;
 use super::super::facts::{CLOSURE_RECORD, Decls, Fact};
 use super::super::kinds::{Family, Num};
+use super::super::misfit::shown;
 use super::type_names::is_collection;
 
 /// How a program writes the type of a value with `fact`.

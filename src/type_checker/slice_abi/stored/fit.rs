@@ -27,7 +27,6 @@ pub(crate) fn check_stored_consts(
     errs: &mut Vec<Diagnostic>,
 ) {
     consts(items, src, file, errs);
-    named::literals(items, src, file, errs);
     shared::judge(items, src, file, errs);
 }
 
@@ -69,8 +68,6 @@ fn consts(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnost
         }
     }
 }
-
-mod named;
 
 const LIST: &str = "a list";
 
@@ -154,12 +151,15 @@ impl Stores<'_> {
             return found;
         }
         self.literal_place(node, want.ty);
-        self.warn_small(node, &found, want.ty);
-        self.bits_store(node, &found, want.ty, want.place);
         // The value of a constant decides for a narrower place only: a place of the same width
         // and the other sign keeps the warning of its type.
         let same = matches!(&found, Ty::Is(ty) | Ty::Free(ty)
             if integer(ty).zip(integer(want.ty)).is_some_and(|(a, b)| a.bits == b.bits));
+        if !same && want.place != C_ARGUMENT && self.refuse_known(node, want) {
+            return found;
+        }
+        self.warn_small(node, &found, want.ty);
+        self.bits_store(node, &found, want.ty, want.place);
         if !same && self.constant_fits(node, want.ty) {
             return found;
         }

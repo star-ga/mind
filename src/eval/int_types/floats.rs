@@ -12,6 +12,8 @@
 //! A value that goes into an `f32` is rounded there ([`Typer::rounded`]): its type decides, and
 //! not the form of the expression.
 
+pub(super) mod single;
+
 use super::ty::{Ty, above_i64, is_float};
 use super::{Engine, Typer};
 use crate::ast::{Literal, Node, TypeAnn};
@@ -68,6 +70,9 @@ impl Typer<'_> {
     pub(super) fn float_place(&mut self, value: &mut Node, place: &TypeAnn) {
         if is_float(place) {
             self.note_inexact(value, is_f32(place));
+            if is_f32(place) {
+                self.round_once(value);
+            }
             self.changed |= whole_as_float(value);
         }
     }
@@ -155,6 +160,7 @@ impl Typer<'_> {
         } else {
             return;
         };
+        self.round_once(value);
         self.cast(value, &TypeAnn::ScalarF32);
         *of = other.clone();
     }

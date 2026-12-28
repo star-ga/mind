@@ -17,7 +17,7 @@ impl Typer<'_> {
         let from = through_ref(self.whole(expr));
         let to = self.decls.resolve(ty);
         if is_float(&to) {
-            self.ask_sign(expr, None);
+            self.float_cast(expr, &to);
         }
         // The evaluator reads no alias.
         if self.engine == Engine::Evaluator && *ty != to {

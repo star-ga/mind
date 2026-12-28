@@ -245,7 +245,7 @@ variant_parts	parts_none_loop	refused E2007	enum S { A, B(i64) }\nfn main() -> i
 variant_parts	parts_few	refused E2007	enum S { A, B(i64, i64) }\nfn main() -> i64 { let s = S::B(1); print(match s { S::A => 0, S::B(a, b) => a + b, }); return 0; }
 variant_parts	parts_named_none	refused E2005	enum S { A, B { w: i64 } }\nfn main() -> i64 { let s = S::B; print(match s { S::A => 5, S::B { w } => w + 40, }); return 0; }
 variant_parts	parts_many	refused E2007	enum S { A, B(i64) }\nfn main() -> i64 { let s = S::B(1, 2); print(match s { S::A => 0, S::B(a) => a, }); return 0; }
-variant_parts	push_two	unbuilt E6009	fn main() -> i64 { let mut v: array<i64> = [1]; v.push(1, 2); print(v.len()); return 0; }
+variant_parts	push_two	refused E2005	fn main() -> i64 { let mut v: array<i64> = [1]; v.push(1, 2); print(v.len()); return 0; }
 variant_parts	ok	runs 5 42	enum S { A, B(i64) }\nfn f(k: i64) -> S { if k > 0 { return S::B(2); } return S::A; }\nfn main() -> i64 { print(match f(0) { S::A => 5, S::B(a) => a + 40, }); print(match f(1) { S::A => 5, S::B(a) => a + 40, }); return 0; }
 variant_parts	alias_b	refused E2007	enum S { A, B(i64) }\ntype F = S;\nfn main() -> i64 { let s = F::B; print(match s { S::A => 5, S::B(a) => a + 40, }); return 0; }
 variant_parts	arg	refused E2007	enum S { A, B(i64) }\nfn g(s: S) -> i64 { return match s { S::A => 5, S::B(a) => a + 40, }; }\nfn main() -> i64 { print(g(S::B)); return 0; }

@@ -84,11 +84,11 @@ fn silent_mismatch_admission_refusals() {
             "lane.alloc.size_positive",
         ),
         (
-            "fn f(b: bool) -> i64 { return !b; } fn main() -> i64 { return f(2); }",
+            "fn f(b: bool) -> i64 { return !b; } fn main() -> i64 { return f(true); }",
             "lane.bool.width",
         ),
         (
-            "fn f(b: bool) -> i64 { return b == true; } fn main() -> i64 { return f(3); }",
+            "fn f(b: bool) -> i64 { return b == true; } fn main() -> i64 { return f(true); }",
             "lane.bool.width",
         ),
         (
@@ -96,11 +96,11 @@ fn silent_mismatch_admission_refusals() {
             "lane.bool.width",
         ),
         (
-            "fn f(b: bool) -> i64 { let c = b; return !c; } fn main() -> i64 { return f(2); }",
+            "fn f(b: bool) -> i64 { let c = b; return !c; } fn main() -> i64 { return f(true); }",
             "lane.bool.width",
         ),
         (
-            "fn f(b: bool) -> i64 { return -b; } fn main() -> i64 { return f(true); }",
+            "fn f(b: bool) -> i64 { return 0 - b; } fn main() -> i64 { return f(true); }",
             "lane.bool.width",
         ),
         ("fn main() -> f64 { return 1.0; }", "lane.entry.f64_result"),

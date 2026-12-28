@@ -7,11 +7,11 @@
 
 use crate::ast::{Literal, MatchArm, Node, Pattern, Span};
 
-use super::borders::{misfit, named, plain, refused};
+use super::borders::{named, plain, refused};
 use super::facts::typed::Args;
 use super::facts::{Decls, Env, Fact, Payload, Units, tuple_parts};
 use super::kinds::{Aside, By, Family, Num, two_kinds::note_payload};
-use super::parts::{Shape, is_unit};
+use super::parts::{Shape, is_unit, text};
 use super::slots::is_record;
 use super::sums::Variant;
 use super::written_numbers::{held, numbered, reads_element, tail};
@@ -252,7 +252,19 @@ impl Decls {
     /// last ones have no slot. Fewer names read their own parts. `type_checker::one_tuple` judges
     /// `(T,)`.
     pub(super) fn count_names(&self, fact: &Fact, names: usize, span: Span) {
-        let Fact::Tuple(parts, _) = fact else { return };
+        let Fact::Tuple(parts, _) = fact else {
+            // A number, a text, a record and an enum have no parts to take: a name got a piece of
+            // memory behind an address.
+            let known = !matches!(fact.num(), Num::Open | Num::NoValue(_) | Num::Address);
+            let whole = fact.is_number() && known
+                || matches!(
+                    fact,
+                    Fact::Str(_) | Fact::Record(_) | Fact::Boxed(_) | Fact::Enum(..)
+                )
+                || matches!(fact, Fact::Sum(..));
+            let text = format!("a tuple of {names} parts, and this is {}", text(fact));
+            return self.misplace(whole.then_some((text, false)), span);
+        };
         if parts.len() > 1 && names > parts.len() {
             let kind = RefusedKind::Names(names, parts.len());
             self.report(refused(kind, span, String::new()));
@@ -342,7 +354,7 @@ impl Decls {
                 Fact::Record(_) | Fact::Boxed(_) | Fact::Enum(..),
             ) if declared != fact => named(fact),
             (Fact::Enum(a, _), Fact::Enum(b, _)) if a != b => named(fact),
-            _ => return self.misplace(misfit(declared, fact, None), span),
+            _ => return self.misplace(self.misfit(declared, fact, None, None), span),
         };
         let texts = named(declared).zip(found);
         let text = texts.map(|(a, b)| (format!("a value of {a}, and this is {b}"), false));

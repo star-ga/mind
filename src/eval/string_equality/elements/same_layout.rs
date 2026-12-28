@@ -11,9 +11,9 @@ use std::collections::BTreeSet;
 use crate::ast::TypeAnn;
 use crate::eval::lower::fixed_array_struct::struct_field_width;
 
-use super::super::borders::shown;
 use super::super::facts::{Decls, Fact};
 use super::super::kinds::{Family, Num};
+use super::super::misfit::shown;
 use super::bare;
 use super::declared::Read;
 use super::type_names::{is_collection, is_open, may_be_text};

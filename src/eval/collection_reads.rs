@@ -221,9 +221,31 @@ pub(crate) type Reads = Vec<(String, Span)>;
 /// one of the second kind too.
 pub(crate) fn value_reads(
     module: &ast::Module,
-    mut every: BTreeSet<String>,
-    mut some: BTreeSet<String>,
+    every: BTreeSet<String>,
+    some: BTreeSet<String>,
     far: &dyn Fn(&str, Option<&str>, bool) -> bool,
+) -> (Reads, Reads) {
+    reads_of(module, (every, some), far, true)
+}
+
+/// The reads of the functions `names` of `module` and of those of other files that `far` tells. A
+/// function that ends in a call of one of them reads its value.
+pub(crate) fn plain_reads(
+    module: &ast::Module,
+    names: BTreeSet<String>,
+    far: &dyn Fn(&str, Option<&str>, bool) -> bool,
+) -> Reads {
+    let (mut refused, doubted) = reads_of(module, (names, BTreeSet::new()), far, false);
+    refused.extend(doubted);
+    refused
+}
+
+/// [`value_reads`]; with `chained`, a function that ends in such a call is one of them.
+fn reads_of(
+    module: &ast::Module,
+    (mut every, mut some): (BTreeSet<String>, BTreeSet<String>),
+    far: &dyn Fn(&str, Option<&str>, bool) -> bool,
+    chained: bool,
 ) -> (Reads, Reads) {
     let types = build_field_access_types(module);
     let aliases = LocalTypeAliases::new(&module.items);
@@ -245,12 +267,14 @@ pub(crate) fn value_reads(
         target(node, &types).is_some_and(|(name, span)| none(&name, span, names, any))
     };
     some.extend(every.iter().cloned());
-    chain(&defs, &mut some, false, &|node, names| {
-        call(node, names, true)
-    });
-    chain(&defs, &mut every, true, &|node, names| {
-        call(node, names, false)
-    });
+    if chained {
+        chain(&defs, &mut some, false, &|node, names| {
+            call(node, names, true)
+        });
+        chain(&defs, &mut every, true, &|node, names| {
+            call(node, names, false)
+        });
+    }
     // The functions whose last value goes on to their own readers.
     let passes: BTreeSet<*const ast::FnDefData> = (defs.iter())
         .filter(|(name, _)| some.contains(name))

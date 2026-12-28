@@ -11,6 +11,8 @@ mod names;
 mod operands;
 mod results;
 
+use std::collections::BTreeSet;
+
 use super::{End, Facts};
 use crate::ast::{BinOp, Literal, Node, Param, Span, TypeAnn};
 use loops::is_endless;
@@ -58,6 +60,8 @@ pub(super) struct Walk<'a, 'f> {
     /// Has the form that was read last a value on one of its ways?
     one_way: bool,
     found: Vec<Span>,
+    /// The calls in a place whose written type is unit.
+    dropped: BTreeSet<(usize, usize)>,
 }
 
 impl<'a, 'f> Walk<'a, 'f> {
@@ -70,6 +74,7 @@ impl<'a, 'f> Walk<'a, 'f> {
             returns: (false, false, false),
             one_way: false,
             found: Vec::new(),
+            dropped: BTreeSet::new(),
         }
     }
 
@@ -316,6 +321,7 @@ impl<'a, 'f> Walk<'a, 'f> {
                 if let Node::MethodCall { receiver, .. } = node {
                     self.visit(receiver, VALUE);
                 }
+                self.note_dropped(node, need);
                 self.arguments(node, args, need);
                 self.end_of_call(node, need)
             }

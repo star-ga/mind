@@ -552,7 +552,7 @@ pub(crate) fn qualified_import_fn(
 
 #[path = "unread_calls.rs"]
 mod unread_calls;
-pub(crate) use unread_calls::{any_unread_end, unread_end};
+pub(crate) use unread_calls::{any_unread_end, function_says, unread_end};
 
 /// True when a module of the program that `items` imports has a `pub` or exported function
 /// `name`.

@@ -66,7 +66,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::ast::{BinOp, Literal, Module, Node, Span, TypeAnn};
+use crate::ast::{BinOp, Literal, Module, Node, TypeAnn};
 
 mod addresses;
 mod borders;
@@ -80,14 +80,18 @@ mod forms;
 pub(crate) mod io_calls;
 mod kinds;
 mod members;
+mod method_arity;
 mod methods;
+mod misfit;
 mod null_test;
 mod opaque;
 mod parts;
 mod patterns;
 #[cfg(feature = "cross-module-imports")]
 mod project;
+mod random_tensor;
 mod refusals;
+mod refused;
 #[cfg(test)]
 mod segment_tests;
 pub mod segments;
@@ -99,6 +103,7 @@ mod tables;
 #[cfg(test)]
 mod tests;
 mod text_keys;
+mod truths;
 mod walk;
 mod written;
 mod written_numbers;
@@ -108,6 +113,7 @@ use facts::Class;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use project::ProjectModules;
 pub(crate) use refusals::{LATER, LATER_IS_REFUSED, refusal_code, refusal_help, refusal_message};
+pub(crate) use refused::{Refused, RefusedKind, Soon};
 pub(crate) use text_keys::{mark as mark_text_key, text_key};
 
 /// Whether `fields` are the ones of the std `String` record. A struct of the program that is
@@ -133,83 +139,6 @@ struct Ordinals {
     /// each key of a set or map literal. Their numbers follow the equalities',
     /// so one target set holds all.
     print_args: BTreeMap<usize, usize>,
-}
-
-/// Why a comparison is refused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum RefusedKind {
-    /// A string compared with an operand not known to be a string.
-    Mixed,
-    /// Two operands, neither of a known type.
-    Untyped,
-    /// A string literal pattern against a scrutinee not known to be a string.
-    Pattern,
-    /// A call of a function that another module refuses with this code (see `project`).
-    Callee(&'static str),
-    /// `s.length` on a string: no record has that member, and no backend lowers the read.
-    Member,
-    /// `5 as string`, or another literal than the null handle `0`: no string record is there.
-    Cast,
-    /// A `print` operand of the named aggregate kind, written as its handle.
-    PrintAggregate(&'static str),
-    /// A `print` operand whose type is not known, so it may be a string.
-    PrintUntyped,
-    /// This operator on a record, named by `Refused::function`; `true`: no backend builds it yet.
-    Operator(&'static str, bool),
-    /// [`Self::Operator`] for `==` and `!=` on a value whose address a cast to `i64` gives.
-    Same(&'static str, bool),
-    /// An order operator or `+` on two strings: it compared or added their addresses.
-    Strings(&'static str),
-    /// An operator that calculated with the address of a string.
-    Text(&'static str),
-    /// `==` or `!=` by parts where the type of one side or of a part is not known.
-    OperatorUnknown(&'static str),
-    /// `==` or `!=` on an enum and another type, which `Refused::function` names.
-    Compare(&'static str),
-    /// `==` or `!=` on two tuples, `Option` or `Result` values whose types differ.
-    Parts(&'static str),
-    /// `==` or `!=` on `Option` or `Result` values of which none gives the type of a payload.
-    OpenPayload(&'static str),
-    /// `==` or `!=` on two results without a value (see `kinds::Num::NoValue`).
-    NoValue(&'static str),
-    /// A value where another type is expected; `true` for a variant that a cast makes a number.
-    Place(bool),
-    /// A value that may be read wrongly where a type is declared: a warning; `true` for a text.
-    ReadAs(bool),
-    /// A value whose type has another name than the declared one (`elements::type_names`).
-    Type,
-    /// The same where the value may be read rightly: a warning until 0.11 (`LATER_IS_REFUSED`).
-    TypeLater,
-    /// A type name that nothing declares; a warning until 0.11 too.
-    UnknownType,
-    /// An address as a number where it does not surely leave (`certain_address`): a warning.
-    AddressLeaves,
-    /// A warning with this code, whose text is `what`: the program is built as without it.
-    Said(&'static str),
-    /// An index that is no number; `true` as for [`Self::Place`].
-    Index(bool),
-    /// A tuple of the second number of elements, taken apart into the first number of names.
-    Names(usize, usize),
-    /// A method that changes a constant, which `Refused::what` names.
-    Constant,
-    /// A cast of a value that is no number, and a cast to an enum.
-    CastFrom,
-    CastTo,
-    /// The value of an io call (`println(x)`) that is no text and not known to be an `i64`,
-    /// or a number for stderr: no backend writes it (see `io_calls`).
-    PrintNumber(&'static str),
-}
-
-/// A comparison that would compare string handles instead of bytes.
-pub(crate) struct Refused {
-    pub(crate) op: BinOp,
-    pub(crate) kind: RefusedKind,
-    pub(crate) span: Span,
-    /// The function whose body holds the comparison (`None` at module level
-    /// and in a closure); for [`RefusedKind::Callee`], the function called.
-    pub(crate) function: Option<String>,
-    /// What a refusal of `borders` names: the type of the value, or both types.
-    pub(crate) what: String,
 }
 
 /// The warning about a text in an integer, which `tests/program_rows_run.rs` (`addresses`) holds. The
@@ -587,8 +516,8 @@ pub(crate) fn normalize(module: &Module) -> Option<Module> {
     }
 }
 
-/// The `print` operands of `module` no runnable artifact prints correctly,
-/// as runnable-artifact blockers: an aggregate value, or a value whose type
+/// Each `tensor.rand` of `module`, and the `print` operands that no runnable artifact prints
+/// correctly, as runnable-artifact blockers: an aggregate value, or a value whose type
 /// is not known. `mindc check` and the interpreter accept them.
 #[cfg(feature = "std-surface")]
 pub(crate) fn print_blockers(
@@ -597,12 +526,13 @@ pub(crate) fn print_blockers(
     file: Option<&str>,
 ) -> Vec<crate::diagnostics::Diagnostic> {
     use crate::diagnostics::{Diagnostic, Span as DiagSpan};
+    let random = random_tensor::blockers(module, src, file);
     let marked = io_calls::mark(module);
     let module = marked.as_ref().map_or(module, |m| &m.module);
     if !module.items.iter().any(|item| {
         crate::type_checker::nerve_walk::any(item, &|n| matches!(n, Node::Print { .. }))
     }) {
-        return Vec::new();
+        return random;
     }
     let analysis = analyze(module);
     let mut refused = analysis.refused;
@@ -611,14 +541,12 @@ pub(crate) fn print_blockers(
         let normalized = analysis.rewritten.as_ref().unwrap_or(module);
         refused.extend(marked.refused(normalized, &refused));
     }
-    refused
-        .into_iter()
-        .filter(|r| r.kind.is_print())
-        .map(|r| {
-            let span = DiagSpan::from_offsets(src, r.span.start(), r.span.end(), file);
-            Diagnostic::error("lower", refusal_code(&r), refusal_message(&r))
-                .with_span(span)
-                .with_help(refusal_help(&r))
-        })
-        .collect()
+    let prints = refused.into_iter().filter(|r| r.kind.is_print());
+    let prints = prints.map(|r| {
+        let span = DiagSpan::from_offsets(src, r.span.start(), r.span.end(), file);
+        Diagnostic::error("lower", refusal_code(&r), refusal_message(&r))
+            .with_span(span)
+            .with_help(refusal_help(&r))
+    });
+    random.into_iter().chain(prints).collect()
 }

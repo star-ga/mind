@@ -12,7 +12,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{StructFieldTypes, canonical};
+use super::{StructFieldTypes, call_signature, canonical};
 use crate::ast::{FnDefData, Node, Span, TypeAnn};
 use crate::diagnostics::Diagnostic;
 use crate::type_checker::binop_display;
@@ -33,8 +33,10 @@ mod lists;
 mod names;
 mod operators;
 mod parts;
+mod range;
 mod shared;
 mod small_sum;
+mod static_call;
 mod steps;
 mod types;
 mod uses;
@@ -299,6 +301,7 @@ impl Stores<'_> {
             } => {
                 let ((a, b), whole) = self.both_sides(left, right);
                 let sides = [(&**left, &whole[0]), (&**right, &whole[1])];
+                self.below_zero(*op, sides);
                 self.wide_operands(*op, sides);
                 self.small_operands(sides);
                 self.bytes_operand(binop_display(op), node.span(), &sides);

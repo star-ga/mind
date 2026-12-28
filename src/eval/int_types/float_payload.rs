@@ -42,6 +42,8 @@ enum Leaf {
 
 #[derive(Default)]
 pub(super) struct State {
+    /// The literals that an `f32` rounds in another way (`floats::single`).
+    pub(super) rounded: super::floats::single::Rounded,
     /// Is the value that was typed last the read of a payload?
     last: bool,
     /// The number of branches around the statement.
@@ -274,6 +276,7 @@ impl Typer<'_> {
         self.cast(&mut value, &width(narrow));
         let mut other = args.remove(0);
         if narrow {
+            self.round_once(&mut other);
             self.cast(&mut other, &width(true));
         }
         let arm = |family: Family, success: bool, args: Vec<Pattern>, body: Node| {
