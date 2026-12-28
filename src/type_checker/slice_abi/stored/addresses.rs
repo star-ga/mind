@@ -64,7 +64,8 @@ impl Slip {
 }
 
 /// Does the source write a number here: `5`, `-5`, `2 + 3`, `true`? No address of a value is
-/// written, so such a number is surely wrong where one is followed.
+/// written, so such a number is surely wrong where one is followed. A program can compare a -1
+/// that it wrote as a mark, so that one has a warning.
 fn is_literal(node: &Node) -> bool {
     match node {
         Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => is_literal(inner),
@@ -353,7 +354,7 @@ impl Stores<'_> {
         Some(Slip {
             // No build has a fixed array out of a number.
             sure: narrow
-                || written && (follows || is_literal(node))
+                || written && (follows || fixed != Some(-1) && is_literal(node))
                 || matches!(want.ty, TypeAnn::Array { .. }),
             message,
             code,

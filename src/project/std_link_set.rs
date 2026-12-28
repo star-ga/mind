@@ -66,6 +66,10 @@ pub(crate) fn in_no_build(module: &str, name: &str) -> bool {
     AMBIENT_STD.contains(&module) && !runtime_support_exports().contains(name)
 }
 
+/// The functions of `std.vec` that the runtime support has since release 0.10.9. A function of the
+/// program with such a name was the one that a bare call means, in each file, and it stays that.
+pub(crate) const LATE_RUNTIME_FNS: [&str; 2] = ["vec_free", "vec_zeroed"];
+
 /// What a native build of one program links from std.
 pub(crate) struct StdLinkSet {
     linked: BTreeSet<&'static str>,

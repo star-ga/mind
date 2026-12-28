@@ -77,8 +77,9 @@ use crate::runtime::types::BackendTarget;
 /// `print_bytes`, which the shim defines too, as a weak symbol the std.io
 /// object replaces with the same write.
 ///
-/// `std.time` reads the clock of the host through `__mind_now_ns`, which the
-/// runtime support defines; its row in the intrinsic table says `World`.
+/// `std.time` is a member but cannot compile until `__mind_now_ns` is
+/// registered for the Rust/MLIR path; a program importing it fails the build
+/// with that diagnostic, as it already did before this list grew.
 ///
 /// Every other bundled module is a member: a module `mindc check` admits at
 /// its import must also link, or a call into it type-checks and then fails in

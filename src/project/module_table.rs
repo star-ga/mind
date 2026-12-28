@@ -494,7 +494,7 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
     } else {
         for item in &items {
             match item {
-                Node::FnDef(fd, _) if in_no_build(module_path, &fd.name) => {}
+                Node::FnDef(fd, _) if !fd.is_pub && in_no_build(module_path, &fd.name) => {}
                 Node::FnDef(fd, _) => {
                     if !fd.is_pub {
                         unshown.push(fd.name.clone());

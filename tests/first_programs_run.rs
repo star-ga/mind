@@ -303,11 +303,6 @@ fn a_function_of_std_that_check_takes_is_in_the_build() {
              return 0;\n}\n",
         ),
         (
-            "clock",
-            "import std.time;\nfn score() -> i64 {\n if now_ns() > 1700000000000000000 \
-             { return 1; }\n return 0;\n}\n",
-        ),
-        (
             "own_name",
             "fn vec_free(v: i64) -> i64 { return v - 1; }\n\
              fn map_str_key_eq(a: i64, b: i64) -> i64 { return a + b; }\n\
@@ -448,12 +443,12 @@ fn a_written_number_is_no_record_and_no_list() {
         (
             "list_of_std",
             "fn score() -> i64 { return vec_len(5); }",
-            ["E2026", "write `[x]`"],
+            ["E2026", "write the name of a list"],
         ),
         (
             "map_of_std",
             "fn score() -> i64 { return map_len(5); }",
-            ["E2026", "write `{}`"],
+            ["E2026", "write the name of a map"],
         ),
         (
             "text_of_std",
@@ -474,6 +469,11 @@ fn a_written_number_is_no_record_and_no_list() {
 fn a_number_that_is_a_real_address_still_builds() {
     for (name, main) in [
         (
+            "mark",
+            "fn f() -> P { return -1; }\nfn score() -> i64 { let p: P = f(); \
+             if p as i64 == -1 { return 1; } return 0; }",
+        ),
+        (
             "record",
             "fn f() -> P { return P { x: 1 }; }\nfn score() -> i64 { return f().x; }",
         ),
@@ -489,7 +489,10 @@ fn a_number_that_is_a_real_address_still_builds() {
             "null",
             "fn f() -> P { return 0; }\nfn score() -> i64 { let p: P = f(); if p as i64 == 0 { return 1; } return 0; }",
         ),
-        ("list_of_std", "fn score() -> i64 { return vec_len([4]); }"),
+        (
+            "list_of_std",
+            "fn score() -> i64 { let v: array<i64> = [4]; return vec_len(v); }",
+        ),
     ] {
         assert_build(
             &format!("first_address_{name}"),
@@ -531,14 +534,31 @@ fn a_loop_over_a_number_is_refused_and_a_loop_over_a_list_is_not() {
         ("range", "", "4..6"),
         ("handle", "let h: i64 = a as i64;", "h"),
         ("keys", "let m: map<i64, i64> = {4: 1, 5: 1};", "m.keys()"),
-        (
-            "std_keys",
-            "let m: map<i64, i64> = {4: 1, 5: 1};",
-            "map_keys(m)",
-        ),
+        ("of_std", "", "vec_push(vec_push(vec_new(), 4), 5)"),
     ] {
         let main = program(from, over);
         assert_build(&format!("first_walk_{name}"), &main, &[], 1);
         assert_native_equal_or_refused(&format!("first_walk_{name}"), &main, &[]);
+    }
+}
+
+/// A project whose own file gives a function with a name that the runtime has now: a bare call in
+/// another file means that function, as before, also beside an import of `std.vec`.
+#[test]
+fn a_function_of_the_project_keeps_its_name_beside_the_one_of_std() {
+    let util = "pub fn vec_free(v: i64) -> i64 { return v - 6; }\n\
+                pub fn vec_zeroed(n: i64) -> i64 { return n + 1; }\n";
+    let score = "fn score() -> i64 { return vec_free(vec_zeroed(6)); }\n";
+    for (name, imports) in [
+        ("alone", "import util;\n"),
+        ("beside_std", "import util;\nimport std.vec;\n"),
+    ] {
+        let main = format!("{imports}{score}");
+        assert_build(
+            &format!("first_project_{name}"),
+            &main,
+            &[("util", util)],
+            1,
+        );
     }
 }

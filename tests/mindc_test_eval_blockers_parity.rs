@@ -18,9 +18,9 @@
 //! * a struct `const` is re-materialised FRESH at every use (the compiled
 //!   build inlines the literal, so two uses never share one record: 121,
 //!   not a leaked 131);
-//! * an ambient std fn that the runtime support does NOT link (`vec_free`)
-//!   is refused, the way the compiled build fails to link it — ambient
-//!   admission is exactly the linkable surface.
+//! * an ambient std fn that the runtime support does NOT link
+//!   (`vec_bounds_stop`) is refused by its name, as the compiled build refuses
+//!   it: ambient admission is exactly the linkable surface.
 //!
 //! Each positive case is ONE program with a `fn score() -> i64`. The
 //! interpreter leg runs it under `mindc test` with the expected score; the
@@ -293,8 +293,8 @@ fn ambient_std_admits_only_what_runtime_support_links() {
          mindc test must refuse it:\n{out}"
     );
     assert!(
-        out.contains("unsupported operation"),
-        "expected the same refusal the unlinked call gives:\n{out}"
+        out.contains("`vec_bounds_stop` names nothing here"),
+        "expected the refusal by name:\n{out}"
     );
     // The linkable control keeps passing: ambient admission is the linkable
     // surface, not nothing.

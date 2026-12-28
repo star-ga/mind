@@ -24,7 +24,7 @@ use std::rc::Rc;
 use super::program_names::given_without_import;
 use super::stdlib::bundled_module_ast;
 use crate::ast::{FnDefData, Module, Node, TypeAnn};
-use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, in_no_build};
+use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, LATE_RUNTIME_FNS, in_no_build};
 use crate::type_checker::cross_module_types::seen::Scope;
 
 mod calls;
@@ -259,7 +259,7 @@ impl LinkNames {
         }
         let ambient = AMBIENT_STD.contains(&module);
         for (name, fd) in found {
-            if in_no_build(module, &name) {
+            if in_no_build(module, &name) || LATE_RUNTIME_FNS.contains(&&*name) {
                 continue;
             }
             if fd.is_pub && self.program.contains_key(&name) {

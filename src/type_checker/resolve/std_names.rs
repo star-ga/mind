@@ -117,16 +117,17 @@ pub(super) fn private_of(_name: &str) -> Option<&'static str> {
     None
 }
 
-/// The functions of an ambient `module` that the runtime support does not give.
+/// The functions without `pub` of an ambient `module` that the runtime support does not give.
 #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
 fn private_fns(module: &str) -> Option<FxSet> {
     let ast = AMBIENT_STD
         .contains(&module)
         .then(|| crate::project::stdlib::bundled_module_ast(module))??;
-    let (mut fns, mut values) = (FxSet::default(), FxSet::default());
-    super::collect_non_fn_decl_names(ast, &mut values, &mut fns);
-    fns.retain(|name| in_no_build(module, name));
-    Some(fns)
+    let private = ast.items.iter().filter_map(|item| match item {
+        crate::ast::Node::FnDef(def, _) if !def.is_pub => Some(def.name.clone()),
+        _ => None,
+    });
+    Some(private.filter(|name| in_no_build(module, name)).collect())
 }
 
 /// Does a std module that needs no import declare the function `name`?

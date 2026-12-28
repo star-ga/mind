@@ -188,8 +188,8 @@ fn assert_interpreter_refuses(stem: &str, program: &str) {
     );
     assert!(
         out.contains(&format!("test {stem}::parity ... FAILED"))
-            && out.contains("unsupported operation"),
-        "expected the refusal an unlinked call gives:\n{out}"
+            && out.contains("names nothing here"),
+        "expected the refusal by name:\n{out}"
     );
 }
 
