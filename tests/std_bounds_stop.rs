@@ -217,6 +217,8 @@ fn a_value_outside_ends_with_77_and_no_output() {
         ("count_above", "arena", "std_bounds_count(6, 5)", true),
         ("the_stop", "arena", "std_bounds_stop()", true),
         ("wipe_below", "arena", "std_wipe_free(p, 0 - 1)", true),
+        // The one call of std.io: an MLIR build takes the function of the C runtime for it.
+        ("print_below", "io", "print_bytes(p, 0 - 1)", true),
         ("eprint_below", "io", "eprint_bytes(p, 0 - 1)", true),
         (
             "sha3_length",
