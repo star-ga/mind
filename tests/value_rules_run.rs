@@ -143,7 +143,7 @@ fn judge(rule: &str, refused: usize, runs: usize) {
 
 #[test]
 fn a_function_without_a_declared_result_gives_what_an_i64_holds() {
-    judge("undeclared", 19, 11);
+    judge("undeclared", 19, 12);
 }
 
 #[test]
@@ -313,7 +313,12 @@ fn the_name_that_a_closure_takes_hides_a_constant() {
                 fn main() -> i64 { let mut p = P { x: 1 }; \
                 let f = |p; k: i64| -> i64 { p.x = k; p.x }; print(f(7)); return 0; }\n";
     write_project(&dir, &[("main.mind", main)]);
-    let (_, log) = mindc(&dir, &["check", "--no-fmt", "."]);
+    // The native build reads the closure as it is written, the check reads the function made of it.
+    let (_, log, _) = build(&dir, "native");
+    assert!(
+        log.contains("lane."),
+        "it names the form that it does not take\n{log}"
+    );
     assert!(!log.contains("E2402"), "{log}");
 }
 
