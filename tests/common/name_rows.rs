@@ -8,11 +8,16 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::time::Duration;
 
+use super::run_limit::output_within;
 use super::{gate, require_mindc, scratch_dir};
 
 /// The other files of a program: the path without `.mind`, and the text.
 pub type Files<'a> = &'a [(&'a str, &'a str)];
+
+/// The time that an image has.
+const LIMIT: Duration = Duration::from_secs(20);
 
 const MANIFEST: &str =
     "[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"main.mind\"\n";
@@ -58,8 +63,8 @@ fn build(dir: &Path, backend: &str) -> (Output, PathBuf) {
 
 /// What the image writes before it ends with `status`, its lines joined by one blank.
 fn printed(row: &str, exe: &Path, status: i32) -> String {
-    let ran = Command::new("timeout").arg("20").arg(exe).output();
-    let ran = ran.expect("run the image");
+    let ran = output_within(&mut Command::new(exe), LIMIT);
+    let ran = ran.unwrap_or_else(|cut| panic!("{row}: no end in {LIMIT:?}\n{}", text(&cut)));
     assert_eq!(
         ran.status.code(),
         Some(status),

@@ -17,6 +17,9 @@
 
 mod common;
 use common::name_rows::table;
+use common::run_limit::{Awake, output_within};
+use std::process::Command;
+use std::time::Duration;
 
 /// The programs of one rule; the test has the name of the table.
 macro_rules! tables {
@@ -61,3 +64,26 @@ tables!(
     number_class,
     number_in_bool,
 );
+
+/// A pause of the test and its image together, longer than the limit, takes one short look from it.
+#[test]
+fn a_pause_of_the_test_is_not_time_of_the_image() {
+    let mut left = Awake::new(Duration::from_secs(20)).after(Duration::from_secs(30));
+    let look = Duration::from_millis(100);
+    let mut count = 0;
+    while let Some(awake) = left {
+        left = awake.after(look);
+        count += 1;
+    }
+    assert_eq!(count, 199, "looks to the end of the limit");
+}
+
+/// An image that does not end is stopped at the limit, and what it wrote is kept.
+#[test]
+fn an_image_that_does_not_end_is_stopped() {
+    let mut command = Command::new("sh");
+    let command = command.args(["-c", "echo 7; exec sleep 60"]);
+    let cut = output_within(command, Duration::from_secs(2)).expect_err("a stop");
+    assert_eq!(cut.stdout, b"7\n");
+    assert!(!cut.status.success());
+}
