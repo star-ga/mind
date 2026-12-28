@@ -338,7 +338,7 @@ fn check_constraints() -> i64 {
     f = expect(f, 110, "110\n", constrained("3011a10f300d820b6578616d706c652e636f6d", "82107777772e6578616d706c652e6f72672f"), 0 - 17);
     f = expect(f, 111, "111\n", constrained("3011a10f300d820b6578616d706c652e636f6d", "820d2a2e6578616d706c652e6f7267"), 0);
     f = expect(f, 112, "112\n", constrained("3011a10f300d820b6578616d706c652e636f6d", "820e772a2e6578616d706c652e6f7267"), 0 - 17);
-    f = expect(f, 109, "109\n", constrained("3000", "820b6578616d706c652e6f7267"), 0 - 1);
+    f = expect(f, 113, "113\n", constrained("3000", "820b6578616d706c652e6f7267"), 0 - 1);
     f
 }
 
