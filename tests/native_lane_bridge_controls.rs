@@ -356,7 +356,7 @@ fn ten_refused_sources_keep_their_key_when_the_word_stands_in_a_comment() {
         ),
         (
             "fn f(a: i64, a: i64) -> i64 { return 1; }\n",
-            "lane.source.duplicate_parameter",
+            "error[type-check][E2720]",
         ),
         (
             "#[inline]\nconst K: i64 = 7;\n",
@@ -386,7 +386,9 @@ fn ten_refused_sources_keep_their_key_when_the_word_stands_in_a_comment() {
         let case = Case::new(true);
         let (build, binary) = case.build_within(&source, Some("120"));
         let stderr = String::from_utf8_lossy(&build.stderr);
-        assert_eq!(build.status.code(), Some(3), "{key}: {stderr}");
+        // A name that is declared two times stops the reader of the source, before the lane.
+        let status = if key.contains("E2720") { 1 } else { 3 };
+        assert_eq!(build.status.code(), Some(status), "{key}: {stderr}");
         assert!(stderr.contains(key), "{key}: {stderr}");
         assert!(!stderr.contains("E2502"), "{key}: {stderr}");
         assert!(

@@ -68,7 +68,10 @@ fn a_return_without_a_value_in_a_function_with_a_result_is_warned() {
     }
     let src = "fn f(n: i64) { if n > 5 { return; } print(n); }\n\
                fn main() -> i64 { f(9); return 4; }\n";
-    right("bare_return_twin", src, 4);
+    // The native back end refuses a bare `return` without a key of its own (`entry/return` in
+    // tests/fixtures/native_lane_declarations/rows.tsv).
+    let (built, log, exe) = mlir("bare_return_twin", src);
+    assert!(built && exe == Some(4), "{log}");
     let (_, log) = check(T, "bare_return_twin-q", src);
     assert!(!log.contains("no_value"), "a warning\n{log}");
 }

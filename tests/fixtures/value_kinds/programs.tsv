@@ -40,7 +40,7 @@ text_as_number	text_cast32	refused E2016	fn main() -> i64 { let n: i32 = "12" as
 text_as_number	const_text	refused E2001	const K: i32 = "12";\nfn main() -> i64 { print(K as i64); return 0; }
 text_as_number	text_cond	warned value_change	fn main() -> i64 { if "ab" { print(1); } else { print(0); } return 0; }
 text_as_number	array_i32	refused E2001	fn main() -> i64 { let a: array<i64> = [4]; let n: i32 = a; print(n as i64); return 0; }
-text_as_number	set_kind_ret	warned value_change	fn f() -> i64 { let m: set<string> = { "ab", "cd" }; let n: set<i64> = m; let mut s: i64 = 0; for x in n { s = s + x; } return s; }\nfn main() -> i64 { print(f()); return 0; }
+text_as_number	set_kind_ret	refused E2001	fn f() -> i64 { let m: set<string> = { "ab", "cd" }; let n: set<i64> = m; let mut s: i64 = 0; for x in n { s = s + x; } return s; }\nfn main() -> i64 { print(f()); return 0; }
 text_as_number	struct_plus_int_ret	warned value_change	struct P { x: i64 }\nfn f() -> i64 { let p = P { x: 1 }; let n = p + 1; return n; }\nfn main() -> i64 { print(f()); return 0; }
 text_as_number	text_plus_int	warned value_change	fn f(p: string) -> i64 { let n = p + 1; return n; }\nfn main() -> i64 { print(f("ab")); return 0; }
 text_as_number	text_eq_int	warned value_change	fn f(p: string) -> i64 { if p == 1 { return 1; } return 0; }\nfn main() -> i64 { print(f("ab")); return 0; }
@@ -127,11 +127,11 @@ parts	result_narrow	warned value_change	fn g(k: i64) -> Result<i64, i64> { retur
 parts	tuple_narrow	runs 44	fn f(k: i64) -> (i64, i64) { return (k, 1); }\nfn main() -> i64 { let t: (u8, i64) = f(300); print(t.0 as i64); return 0; }
 parts	vec_narrow	refused E2001	fn f(k: i64) -> array<i64> { let a: array<i64> = [k]; return a; }\nfn main() -> i64 { let b: array<u8> = f(300); print(b[0] as i64); return 0; }
 parts	option_sign	runs 6148914691236517205	fn g(k: i64) -> Option<i64> { return Some(k); }\nfn main() -> i64 { let o: Option<u64> = g(-1); print(match o { Some(x) => x / 3, None => 0, }); return 0; }
-parts	map_value_kind	warned value_change	fn main() -> i64 { let m: map<i64, string> = {}; m.insert(1, "ab"); let n: map<i64, i64> = m; print(n.get(1)); return 0; }
+parts	map_value_kind	refused E2001	fn main() -> i64 { let m: map<i64, string> = {}; m.insert(1, "ab"); let n: map<i64, i64> = m; print(n.get(1)); return 0; }
 parts	map_insert_kind	refused E2001	fn main() -> i64 { let mut m: map<i64, string> = {}; m.insert(1, 5); print(m.len()); return 0; }
 parts	map_literal_kind	refused E2001	fn main() -> i64 { let m: map<i64, i64> = { 1: "ab" }; print(m.get(1)); return 0; }
 parts	set_kind	refused E2001	fn main() -> i64 { let mut m: set<string> = {}; m.insert(5); print(m.len()); return 0; }
-parts	set_place	warned value_change	fn main() -> i64 { let m: set<string> = { "ab", "cd" }; let n: set<i64> = m; for x in n { print(x); } return 0; }
+parts	set_place	refused E2001	fn main() -> i64 { let m: set<string> = { "ab", "cd" }; let n: set<i64> = m; for x in n { print(x); } return 0; }
 parts	known_let	runs 3	fn main() -> i64 { let a = [1, 3]; let b: [u8; 2] = a; print(b[1] as i64); return 0; }
 parts	known_arg	runs 3	fn f(x: [u8; 3]) -> i64 { return x[1] as i64; }\nfn main() -> i64 { let a = [1, 3, 5]; print(f(a)); return 0; }
 parts	known_const	runs 3	const T: [i64; 3] = [1, 2, 3];\nfn main() -> i64 { let b: [u8; 3] = T; print(b[2] as i64); return 0; }

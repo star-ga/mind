@@ -29,7 +29,12 @@ pub(in crate::build::native_bridge) fn declared_twice(
     found: &[Diagnostic],
     path: &str,
 ) -> Option<String> {
-    let twice = found.iter().find(|d| d.code == "E2720")?;
+    // A parameter or a field that stands two times is a fault of its own file.
+    let item = |d: &&Diagnostic| {
+        d.message
+            .contains("is declared two times: as a function here")
+    };
+    let twice = found.iter().find(|d| d.code == "E2720").filter(item)?;
     let name = twice.message.split('`').nth(1)?;
     Some(format!(
         "`{path}`: `{name}` is defined two times in the linked closure, and a native image has one \

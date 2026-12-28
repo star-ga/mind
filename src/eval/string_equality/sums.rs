@@ -128,9 +128,16 @@ impl Decls {
             (Fact::Map(..), "map_new") => true,
             _ => false,
         };
-        let of_std = fits && args.is_empty() && self.is_opaque(callee, env);
-        let untyped = || matches!(self.value_fact(value, env), Fact::Any | Fact::Unknown);
-        (of_std && untyped()).then(|| to.clone())
+        if !fits || !args.is_empty() {
+            return None;
+        }
+        let made = match self.value_fact(value, env) {
+            Fact::Any | Fact::Unknown => self.is_opaque(callee, env),
+            // `new` of a type `vec` of the program is no `new` of a list: the place says which.
+            Fact::Record(name) => callee.strip_suffix("_new") == name.rsplit(['.', ':']).next(),
+            _ => false,
+        };
+        made.then(|| to.clone())
     }
 
     /// Where the written type wants the variant, a call of its name builds it, also beside a

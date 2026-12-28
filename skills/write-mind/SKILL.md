@@ -439,16 +439,16 @@ The native back end refuses this one; repair: `--backend mlir`.
 
 ```mind mlir
 fn main() -> i64 {
-    let v: array<i64> = array<i64>.new();
-    print(v.len());
+    let s = {1, 2};
+    print(s.len());
     return 0;
 }
 ```
 ```refusal native
-is outside candidate native-lane-v1 (lane.call.unknown)
+is outside candidate native-lane-v1 (lane.source.set)
 ```
 ```output
-0
+2
 ```
 
 ```mind mlir
