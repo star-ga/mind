@@ -44,6 +44,8 @@ pub struct LaneSeed<'a> {
     binds_externs: bool,
     /// The selected compiler carries the `nbprint1` mark (`with_print`).
     print: bool,
+    /// The selected compiler carries the `nbowns01` mark (`with_own_names`).
+    own_names: bool,
 }
 
 impl<'a> LaneSeed<'a> {
@@ -54,6 +56,7 @@ impl<'a> LaneSeed<'a> {
             parsed: OnceCell::new(),
             binds_externs: false,
             print: false,
+            own_names: false,
         }
     }
 
@@ -70,6 +73,17 @@ impl<'a> LaneSeed<'a> {
     pub fn with_print(mut self, print: bool) -> Self {
         self.print = print;
         self
+    }
+
+    /// Let a program define a function with the name of one that a reached seed body calls: only for
+    /// a selected compiler that carries the `nbowns01` mark, in which the seed body calls its own.
+    pub fn with_own_names(mut self, own_names: bool) -> Self {
+        self.own_names = own_names;
+        self
+    }
+
+    pub fn own_names(&self) -> bool {
+        self.own_names
     }
 
     pub fn modules(&self) -> &'a [&'a str] {
@@ -207,16 +221,7 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
             user.insert(def.name.as_str(), &**def);
         }
     }
-    let mut imported = BTreeSet::new();
-    for item in &source.items {
-        crate::type_checker::nerve_walk::walk(item, &mut |n| {
-            if let Node::Import { path, .. } = n {
-                if path.len() > 1 && path[0] == "std" {
-                    imported.insert(path[1].as_str());
-                }
-            }
-        });
-    }
+    let imported = imported_std_modules(source);
     let mut wanted = BTreeSet::new();
     calls(&source.items, &mut wanted);
     wanted.retain(|n| intrinsic_arity(n).is_none());
@@ -266,8 +271,8 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
         }
         let sig = signature(found.def).map_err(|r| refuse(r, found))?;
         // A seed body's call reaches the seed definition even when the user
-        // image defines the same name; the body walk then refuses it as
-        // `lane.call.ambiguous` rather than letting the user copy rebind it.
+        // image defines the same name; for a compiler without `nbowns01` the
+        // body walk then refuses it as `lane.call.ambiguous`.
         let mut next = BTreeSet::new();
         calls(&found.def.body, &mut next);
         called.extend(next.iter().cloned());
@@ -295,50 +300,7 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
     Ok(reached)
 }
 
-/// The part of the user image a seed body's calls collide with.
-struct Shadow {
-    user: Functions,
-    externs: Functions,
-}
-
-impl Shadow {
-    /// The chain a reached seed body resolves its calls against.
-    fn callees<'a>(&'a self, tier: &'a Functions) -> Callees<'a> {
-        Callees {
-            user: &self.user,
-            externs: &self.externs,
-            seed: tier,
-            print: false,
-        }
-    }
-}
-
 impl Reached<'_> {
-    /// The user functions and admitted externs a seed body's calls collide
-    /// with, and the seed declarations it binds. A seed body sees only these
-    /// of the user image, so a user function or extern named like a reached
-    /// seed function, or a function named like a bound seed declaration,
-    /// refuses as `lane.call.ambiguous`; any other user name stays unknown to
-    /// it. A user declaration of a bound seed declaration's name is the same
-    /// symbol, not an ambiguity; the compiler decides whether they agree.
-    fn shadow(&self, facts: &Admitted) -> Shadow {
-        let named = |table: &Functions| -> Functions {
-            table
-                .iter()
-                .filter(|(name, _)| {
-                    self.tier.contains_key(*name) || self.externs.contains_key(*name)
-                })
-                .map(|(name, sig)| (name.clone(), sig.clone()))
-                .collect()
-        };
-        let mut externs = named(&facts.externs);
-        externs.extend(self.externs.clone());
-        Shadow {
-            user: named(&facts.user),
-            externs,
-        }
-    }
-
     /// The source leg for every reached seed body: its parameters only.
     // shortcut: seed module constants (json/toml `MAX_DEPTH`) are not bound, so
     // a reached body reading one refuses `lane.source.unbound`; bind them when
@@ -431,7 +393,7 @@ pub fn profile_lane_admits_source_seeded(
     extern_fixed: bool,
 ) -> Check<()> {
     let (reached, facts) = admitted(source, seed, extern_fixed)?;
-    let shadow = reached.shadow(&facts);
+    let shadow = reached.shadow(&facts, seed.own_names);
     reached.walk(shadow.callees(&reached.tier), seed)
 }
 
@@ -443,7 +405,7 @@ pub fn profile_lane_admits_seeded(
     extern_fixed: bool,
 ) -> Check<LaneEdges> {
     let (reached, facts) = admitted(source, seed, extern_fixed)?;
-    let shadow = reached.shadow(&facts);
+    let shadow = reached.shadow(&facts, seed.own_names);
     let seed_callees = shadow.callees(&reached.tier);
     reached.walk(seed_callees, seed)?;
     let callees = facts.callees(&reached.visible);
@@ -461,13 +423,20 @@ pub fn profile_lane_admits_seeded(
             .map(|(n, sig)| (n.clone(), sig.arity()))
             .collect()
     };
+    // A name of both texts is a node of the user image: only the seed bodies mean the seed one.
+    let mut seed_edges = arity(&reached.tier);
+    seed_edges.retain(|name, _| !facts.user.contains_key(name));
     Ok(LaneEdges {
         externs: arity(&facts.externs),
-        seed: arity(&reached.tier),
+        seed: seed_edges,
         seed_externs: arity(&reached.externs),
         print,
     })
 }
+
+#[path = "seed_names.rs"]
+mod names;
+pub(crate) use names::imported_std_modules;
 
 #[cfg(test)]
 #[path = "seed_tests.rs"]

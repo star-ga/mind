@@ -49,6 +49,8 @@ mod open_host;
 #[cfg(feature = "std-surface")]
 mod outcome;
 #[cfg(feature = "std-surface")]
+mod own_names;
+#[cfg(feature = "std-surface")]
 mod seed;
 #[cfg(feature = "std-surface")]
 mod shadow;
@@ -363,9 +365,8 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
 
     // Admission and emission use the same captured, composed user region. The lane check walks
     // every retained user body, including uncalled functions, and each reached seed body
-    // (`LaneSeed`). Seed-name collisions refuse (a user function that is an exact private copy of a
-    // private seed helper is not a collision; see `namespace::identical_private_seed_copies`). The
-    // compiler's own refusal is a second fence, with no backend fallback.
+    // (`LaneSeed`). A function with a name of the seed is refused only where `own_names::refused`
+    // says so. The compiler's own refusal is a second fence, with no backend fallback.
     open_host::host_open_errors(&mut user_sources);
     let fence_source = crate::build::native_image::compose_user_region(&user_sources);
     // MARK FIRST: the compiler judges a source with the word `raw_memory` before each check below.
@@ -429,7 +430,8 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     }
     let seed = crate::ir::native_lane_profile::LaneSeed::new(&std_modules, &std_sources)
         .binding_seed_externs(seed::compiler_binds_seed_externs(layout.is_some()))
-        .with_print(print);
+        .with_print(print)
+        .with_own_names(seed::compiler_keeps_own_names(layout.is_some()));
     let (merged_ast, omit_seed) = match admit_merged_program(
         &paths[0],
         &fence_source,
@@ -651,11 +653,10 @@ fn admit_merged_program(
             admission::lane_rejection_site(&r, text, seed_text)
         )
     };
-    // Specific guards own their pinned kinds. The lane fence still runs on a program those guards
-    // accept, and it still refuses first for every other construct. `lane_guards_before_fence`
-    // names a whole-array binop `binop.array_operand` before the source fence below.
+    let refused = own_names::refused(&ast, seed, reserved);
+    // Specific guards own their pinned kinds: a whole-array binop, for one. The lane fence follows.
     let lowering =
-        admission::lane_guards_before_fence(path, &ast, text, merged, std_sources, reserved)?;
+        admission::lane_guards_before_fence(path, &ast, text, merged, std_sources, &refused)?;
     crate::build::native_scope::refuse_non_seed_std_imports(&ast, text, path, std_modules)?;
     admission::refuse_lists(&ast, seed::compiler_lowers_lists(bounded)).map_err(lane_error)?;
     // enforced-by: RI-D1-PROFILE
@@ -683,11 +684,9 @@ fn admit_merged_program(
     let mut bindings = namespace::intrinsic_bindings(&ir);
     bindings.extend(edges.externs);
     bindings.extend(edges.print);
-    // Omission sees the intrinsic and extern bindings only: a seed call
-    // keeps the seed.
-    let omit_seed =
-        namespace::omit_private_seed_in(&ast, std_modules, std_sources, reserved, &bindings)
-            .map_err(|r| format!("{} ({})", r.detail, r.kind))?;
+    // Omission sees the intrinsic and extern bindings only: a seed call keeps the seed.
+    let omit_seed = own_names::omit_seed(&ast, seed, [reserved, &refused], &bindings)
+        .map_err(|r| format!("{} ({})", r.detail, r.kind))?;
     let empty = std::collections::BTreeSet::new();
     // Admitted seed functions are terminal edges, like intrinsics.
     let terminal: std::collections::BTreeMap<_, _> =
@@ -696,7 +695,7 @@ fn admit_merged_program(
         &ast,
         &ir,
         "main",
-        if omit_seed { &empty } else { reserved },
+        if omit_seed { &empty } else { &refused },
         &terminal,
     )
     .map_err(|r| format!("{} ({})", r.detail, r.kind))?;

@@ -199,6 +199,11 @@ pub(super) const NATIVE_PRINT_MARK: &[u8] = b"\x48\xb8nbprint1";
 /// `lane.type.generic` (`admission::lists`).
 pub(super) const NATIVE_LIST_MARK: &[u8] = b"\x48\xb8nblist01";
 
+/// Compatibility marker for the names of a program beside those of std: `nb_own_names.mind`'s
+/// `nb_cap_own_names_v1` compiles to `movabs rax, imm64` spelling `nbowns01`. Without it a program
+/// that defines a function of std keeps `closure.std_symbol_collision` (`own_names`).
+pub(super) const OWN_NAMES_MARK: &[u8] = b"\x48\xb8nbowns01";
+
 /// True when the compiler `compiler_elf(bounded)` would run carries
 /// [`SCOPED_BINDINGS_MARK`]: the `MINDC_NATIVE_ELF` override when set (an
 /// unreadable file reads as unmarked), else the embedded seed of the profile.
@@ -218,6 +223,10 @@ pub(super) fn compiler_lowers_lists(bounded: bool) -> bool {
     compiler_has_mark(bounded, NATIVE_LIST_MARK)
 }
 
+pub(super) fn compiler_keeps_own_names(bounded: bool) -> bool {
+    compiler_has_mark(bounded, OWN_NAMES_MARK)
+}
+
 pub(super) fn compiler_supports_extern_fixed(bounded: bool) -> bool {
     compiler_has_mark(bounded, EXTERN_FIXED_MARK)
 }
@@ -233,20 +242,21 @@ fn has_mark(bytes: &[u8], mark: &[u8]) -> bool {
 }
 
 /// Every compatibility mark, in the bit order of [`marks_in`].
-const MARKS: [&[u8]; 6] = [
+const MARKS: [&[u8]; 7] = [
     SCOPED_BINDINGS_MARK,
     NATIVE_LANE_V1_MARK,
     EXTERN_FIXED_MARK,
     SEED_EXTERN_MARK,
     NATIVE_PRINT_MARK,
     NATIVE_LIST_MARK,
+    OWN_NAMES_MARK,
 ];
 
 /// What every mark starts with: `movabs rax, imm64` and the `nb` of its name.
 const MARK_PREFIX: &[u8; 4] = b"\x48\xb8nb";
 
 /// Bit `i` is set when `bytes` carries `MARKS[i]`. One pass finds them all: a
-/// build asks for six marks, and one scan of the 3.4 MB seed per mark cost
+/// build asks for seven marks, and one scan of the 3.4 MB seed per mark cost
 /// 10 ms.
 fn marks_in(bytes: &[u8]) -> u8 {
     let mut found = 0;
@@ -269,7 +279,7 @@ enum Seed {
 
 /// `(marks, [(size, marks) of the default seed, of the bounded seed])`, as
 /// `build.rs` scanned the seeds it verified.
-const BUILT_SEED_MARKS: ([&[u8]; 6], [(usize, u8); 2]) =
+const BUILT_SEED_MARKS: ([&[u8]; 7], [(usize, u8); 2]) =
     include!(concat!(env!("OUT_DIR"), "/native_seed_marks.rs"));
 
 /// The marks of an embedded seed: the ones `build.rs` found, while its mark list

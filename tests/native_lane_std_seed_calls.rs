@@ -177,11 +177,10 @@ fn a_free_in_a_loop_builds_and_reclaims() {
 }
 
 #[test]
-fn a_user_name_colliding_with_the_seed_is_refused_never_preferred() {
-    refuses(
-        "user_shadows_seed_helper",
-        &["(lane.call.ambiguous) in std/sha256.mind fn `sha_compress_block`"],
-    );
+fn a_name_of_the_program_wins_unless_the_program_imports_it() {
+    // `sha_ch` is a private helper of std/sha256.mind. `sha256` calls the one of std, so the digest
+    // of the empty message begins with 0xe3; the program calls its own, which gives 0.
+    parity("user_shadows_seed_helper", 0xe3, b"");
     // A closed image omits the whole seed, so a private user fn named like a
     // PUBLIC seed function builds and runs its own body: 1 + 2 + 3.
     assert_eq!(run("user_defines_sha256", true), (6, vec![]));
@@ -191,42 +190,25 @@ fn a_user_name_colliding_with_the_seed_is_refused_never_preferred() {
         "user_defines_imported_seed_function",
         &["(lane.call.ambiguous) in fn `main` at line 8, column 12"],
     );
-    // A private collision may omit an UNUSED seed; a seed call keeps it, so
-    // the collision refuses instead of dropping the called function.
-    refuses(
-        "private_collision_with_seed_call",
-        &[
-            "source call `sha256` is not closed",
-            "closure.std_symbol_collision",
-        ],
-    );
+    // A private collision may omit an UNUSED seed; a seed call keeps it. `arena_align8` of the
+    // program gives 1 beside the digest, and the one of std/arena.mind stays with std.
+    parity("private_collision_with_seed_call", 0xe3 + 1, b"");
 }
 
 /// Vendored identical copies beside divergent private collisions. Omission
 /// runs before the identical-copy guard: the closed image drops the seed, so
 /// the divergent `sha_compress_block`, `toml_copy_bytes` and `sha_w_set` bind nothing and
 /// the vendored core hashes "abc" (exit 0). The same image plus a seed call
-/// is open and still refuses.
+/// keeps the seed, and each text calls its own functions: the same digest.
 #[test]
 fn a_closed_vendoring_image_omits_the_seed_and_runs() {
     parity("naes_shape_closed_vendored", 0, b"");
-    refuses(
-        "naes_shape_open_divergent",
-        &[
-            "`sha_compress_block` collides with a std seed-blob symbol (closure.std_symbol_collision)",
-        ],
-    );
+    parity("naes_shape_open_divergent", 0, b"");
     // The external unit's `decode` shape: a private fn named like std.json's public
     // `decode`. Closed, the seed is omitted and the user body runs (argc 1,
-    // exit 2); open, the refusal names the symbol and its std module.
+    // exit 2); open, the seed stays and the user body runs beside a call of std (8).
     assert_eq!(run("naes_shape_public_name_closed", true), (2, vec![]));
-    refuses(
-        "naes_shape_public_name_open",
-        &[
-            "`decode` collides with public std symbol `decode` defined in std/json.mind \
-           (closure.std_symbol_collision)",
-        ],
-    );
+    parity("naes_shape_public_name_open", 2 + 8, b"");
 }
 
 #[test]

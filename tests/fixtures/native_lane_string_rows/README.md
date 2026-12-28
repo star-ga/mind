@@ -75,9 +75,9 @@ lines, the program is the concatenation of each string repeated `count` times.
 - Order across families: the string family first (the whole image, the tie rule above inside it), then
   the extern family in declaration order. A string refusal at a later position therefore wins over an
   extern refusal at an earlier one (`order_extern_then_string`; `order_extern_alone` is its control).
-- Keys 25 (`lane.type.named`), 26 (`lane.source.binding_type`) and the closure keys stay with the existing
-  check of the host in 0.10.4; their five rows (`str_refused_lowercase_type`, `edge_15`, `edge_16`,
-  `ptr_cast_len`, `user_collide`) have the status `host`.
+- Keys 25 (`lane.type.named`) and 26 (`lane.source.binding_type`) stay with the existing check of the host in
+  0.10.4; their four rows (`str_refused_lowercase_type`, `edge_15`, `edge_16`, `ptr_cast_len`) have the status
+  `host`. `user_collide` was the row of the closure key: a name of std that the program does not import is free now.
 - A program that `mindc build` refuses in the host check before the compiler is fed has two rows. The row
   `<id>` (status `run`) asserts the compiler's own key and line on the direct feed; the row `<id>_host`
   (status `host`, a copy of the same program record) asserts the key that the host check prints. 32 rows
@@ -92,15 +92,15 @@ lines, the program is the concatenation of each string repeated `count` times.
 | | rows |
 |---|---|
 | all | 628 |
-| `admit` | 397 (386 `run`, 9 `outside`, 2 `carrier`) |
-| `refuse` | 212 (173 `run`, 39 `host`) |
+| `admit` | 398 (387 `run`, 9 `outside`, 2 `carrier`) |
+| `refuse` | 211 (173 `run`, 38 `host`) |
 | `by_run` | 14 |
 | `pending` (`capacity`) | 5 |
-| asserted directly (`run`) | 559 |
-| host path, not run without a mindc binary (`host`) | 39 |
+| asserted directly (`run`) | 560 |
+| host path, not run without a mindc binary (`host`) | 38 |
 | skipped | 30: `by_run` 14, `outside` 9, `capacity` 5, `carrier` 2 |
 
-`refuse` rows by key: lane.source.struct 21, lane.type.mismatch 20, lane.string.cap 19, lane.string.use 18, lane.string.equality 17, lower.materialization_refused 13, lane.call.unknown 12, lane.source.string 12, lane.string.argument 12, lane.string.result 10, lane.string.assign 9, lane.binop.non_scalar 8, lane.source.cast 7, lane.source.print_argument 4, lane.string.escape 4, lane.string.raw_newline 4, lane.source.index 3, lane.source.module_call 3, lane.type.named 3, lane.source.method_call 2, lane.source.neg_type 2, lane.string.binding 2, lane.string.const 2, scope.bounded_extern 2, closure.std_symbol_collision 1, lane.extern.unknown_symbol 1, lane.source.binding_type 1.
+`refuse` rows by key: lane.source.struct 21, lane.type.mismatch 20, lane.string.cap 19, lane.string.use 18, lane.string.equality 17, lower.materialization_refused 13, lane.call.unknown 12, lane.source.string 12, lane.string.argument 12, lane.string.result 10, lane.string.assign 9, lane.binop.non_scalar 8, lane.source.cast 7, lane.source.print_argument 4, lane.string.escape 4, lane.string.raw_newline 4, lane.source.index 3, lane.source.module_call 3, lane.type.named 3, lane.source.method_call 2, lane.source.neg_type 2, lane.string.binding 2, lane.string.const 2, scope.bounded_extern 2, lane.extern.unknown_symbol 1, lane.source.binding_type 1.
 
 The nine `outside` rows hold a construct that is not a string construct, and the frozen seed refuses
 each program (the baseline table shows exit status 3 and no key): four hold a unary `~`
@@ -216,7 +216,7 @@ python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows-self
   The `host` rows are not fed to STAGE1: with `--string-rows-mindc MINDC` each runs through
   `MINDC build PROGRAM --backend native --native-profile P` with `MINDC_NATIVE_ELF=STAGE1` (the host's own
   check runs first) and is judged like a refuse row (a failure gives exit status 1); without the option the
-  runner prints `host path, not run: 39` with the ids, a count of its own. Such a row is never a pass and is
+  runner prints `host path, not run: 38` with the ids, a count of its own. Such a row is never a pass and is
   not in `skipped`. `--string-rows-mutant` runs only `run` rows: an arm whose rows are all `host`
   (`m_r2_exact_name`) cannot be checked there, like an arm with no `run` row (exit status 2).
 - `--string-rows-baseline`: records one line per row and profile (`id profile rc key image`) and

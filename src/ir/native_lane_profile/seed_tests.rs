@@ -129,6 +129,27 @@ fn a_user_function_named_like_a_reached_seed_helper_is_ambiguous() {
     assert_eq!(err.construct, "lane.call.ambiguous");
     assert_eq!(err.seed_module.as_deref(), Some("std/sha256.mind"));
     assert_eq!(err.function.as_deref(), Some("sha_compress_block"));
+    // A compiler with the mark `nbowns01` keeps the two apart: the seed body calls the seed one,
+    // and the name is an edge of the user image.
+    let ast = crate::parser::parse(&src).unwrap();
+    let ir = crate::eval::lower_to_ir(&ast).unwrap();
+    let sources = std_sources();
+    let seed = LaneSeed::new(&MODULES, &sources).with_own_names(true);
+    let edges = profile_lane_admits_seeded(&ast, &ir, &seed, false)
+        .unwrap()
+        .seed;
+    assert!(
+        !edges.contains_key("sha_ch") && edges.contains_key("sha_maj"),
+        "{edges:?}"
+    );
+    // An imported name stays ambiguous for it.
+    let own = format!("{SHA}fn sha256(m: i64, n: i64, out: i64) -> i64 {{ return 0; }}\n");
+    let ast = crate::parser::parse(&own).unwrap();
+    let err = profile_lane_admits_source_seeded(&ast, &seed, false).unwrap_err();
+    assert_eq!(
+        (err.construct, err.seed_module),
+        ("lane.call.ambiguous", None)
+    );
 }
 
 #[test]

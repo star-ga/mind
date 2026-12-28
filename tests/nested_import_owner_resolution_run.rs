@@ -668,9 +668,9 @@ fn assert_length_one_import_runs_imported_body(mindc: &Path, project: &Path, exp
         assert_eq!(entry(), i64::from(expect), "cdylib returned the wrong body");
     }
 
-    // std/json.mind already exports `encode`. A user image that publishes the
-    // same name is a native std-symbol refusal. MLIR and cdylib still run the
-    // imported body. The native route must not publish a local-body exit.
+    // std/json.mind has a function `encode` too. The project does not import std.json, so its own
+    // name wins on the native route as on the other two, and the imported body runs. (Before, the
+    // native image had one table of names for std and program, and each name of std was refused.)
     let native_out = project.join("native-bin");
     let native = Command::new(mindc)
         .current_dir(project)
@@ -690,21 +690,15 @@ fn assert_length_one_import_runs_imported_body(mindc: &Path, project: &Path, exp
         String::from_utf8_lossy(&native.stderr)
     );
     assert!(
-        !native.status.success(),
-        "native route accepted an encode export that std already owns:\n{native_text}"
+        native.status.success() && native_out.is_file(),
+        "native route refused a name of std that the project does not import:\n{native_text}"
     );
-    assert!(
-        native_text.contains("closure.std_symbol_collision"),
-        "native route lost the std-symbol refusal:\n{native_text}"
+    let native_run = Command::new(&native_out).output().expect("run native body");
+    assert_eq!(
+        native_run.status.code(),
+        Some(expect),
+        "native route returned the wrong body"
     );
-    if native_out.is_file() {
-        let native_run = Command::new(&native_out).output().expect("run native body");
-        assert_ne!(
-            native_run.status.code(),
-            Some(11),
-            "native route returned the local body"
-        );
-    }
 }
 
 #[test]
