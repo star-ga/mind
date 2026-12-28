@@ -20,7 +20,7 @@
 use std::collections::BTreeMap;
 
 use super::addresses::held;
-use super::facts::{CLOSURE_RECORD, Class, Decls, Env, Fact, Units, fact_class, generic};
+use super::facts::{CLOSURE_RECORD, Class, Decls, Env, Fact, Units, fact_class};
 use super::kinds::{By, Num, has_float_arrays, two_kinds};
 use super::parts::{Why, is_compound, is_unit};
 use super::refusals::{is_exact, taken_by_none, with_way};
@@ -28,8 +28,10 @@ use super::slots::{is_record, struct_key};
 use super::{Refused, RefusedKind, elements as one};
 #[cfg(feature = "std-surface")]
 use crate::ast::BitOp;
-use crate::ast::{BinOp, Module, Node, Span, TypeAnn};
+use crate::ast::{BinOp, Module, Node, Span};
 use crate::type_checker::binop_display;
+
+pub(super) mod casts;
 
 /// Can a border stand in `module`? It needs an operator, a condition, a `match`, a type of its own, ..
 pub(super) fn may_have_borders(module: &Module) -> bool {
@@ -39,7 +41,8 @@ pub(super) fn may_have_borders(module: &Module) -> bool {
             || one::type_names::has_typed_places(node)
             || matches!(
                 node,
-                Node::As { .. }
+                Node::EnumDef { .. }
+                    | Node::As { .. }
                     | Node::Match { .. }
                     | Node::Tuple { .. }
                     | Node::StructLit { .. }
@@ -49,7 +52,10 @@ pub(super) fn may_have_borders(module: &Module) -> bool {
             )
     };
     let any = crate::type_checker::nerve_walk::any;
-    module.items.iter().any(|item| any(item, &stands))
+    module
+        .items
+        .iter()
+        .any(|item| matches!(item, Node::Import { .. }) || any(item, &stands))
 }
 
 pub(super) type Operator<'a> = (&'static str, Span, [Option<&'a Node>; 2]);
@@ -213,9 +219,11 @@ fn uses_text(symbol: &str, facts: &[Option<Fact>; 2], null: bool) -> bool {
 }
 
 /// The fact of a number declared as `declared` that gets a value with `fact`: an `i64` made of
-/// the address of a struct stays one, and so does the place of a variant out of a list.
+/// the address of a struct or of a list stays one, and so does the place of a variant out of a list.
 pub(super) fn kept_address(declared: Fact, fact: &Fact) -> Fact {
-    let address = fact.num() == Num::Address || is_struct(fact);
+    let list =
+        matches!(fact, Fact::Map(..)) || matches!(fact, Fact::Elems(of, _) if **of != Fact::Never);
+    let address = fact.num() == Num::Address || is_struct(fact) || list;
     match fact.by() {
         _ if declared.num() != Num::Is("i64") => declared,
         _ if address => Fact::number(Num::Address),
@@ -313,6 +321,13 @@ impl Decls {
     /// The same for an argument of a function of std, which hands a list on or not.
     pub(super) fn fits(&self, declared: &Fact, fact: &Fact, value: &Node, env: &Env) {
         self.place_payload(declared, value, env);
+        self.one_class(declared, fact, value, env);
+        self.fits_word(declared, fact, value, env);
+    }
+
+    /// The same without the class of a number: the argument of a C function keeps the rule of the
+    /// call, and no back end builds a float in the place of an integer there.
+    pub(super) fn fits_word(&self, declared: &Fact, fact: &Fact, value: &Node, env: &Env) {
         let built = self.wanted_variant(declared, value, env);
         let fact = built.as_ref().unwrap_or(fact);
         self.fits_each_way(declared, fact, value, env);
@@ -566,47 +581,6 @@ impl Decls {
         Some(refused(RefusedKind::Compare(symbol), span, names))
     }
 
-    fn cast(&self, expr: &Node, ty: &TypeAnn, span: Span, env: &Env) -> Option<Refused> {
-        let from = self.value_fact(expr, env);
-        self.note_cast(&from, &self.typed_fact(ty));
-        // A type parameter hides a type of its name.
-        if !matches!(ty, TypeAnn::Named(name) if env.contains_key(&generic("", name))) {
-            if let TypeAnn::Named(name) = self.resolve(ty) {
-                if let Some(to) = self.enum_fact(&name) {
-                    let name = named(&to)?;
-                    let name = match takes(&to, &from, self.constant(expr, env)) {
-                        Ok(true) => return None,
-                        _ if self.keeps(&to, &from, expr, env) => return None,
-                        Ok(false) => name,
-                        Err(value) => {
-                            format!("{name} from {value}, which is the number of no variant")
-                        }
-                    };
-                    return Some(refused(RefusedKind::CastTo, span, name));
-                }
-            }
-        }
-        let to = self.fact_in(ty, env);
-        // An `i64` may hold the address of a struct; a number that the source gives is none.
-        let given = self.constant(expr, env).is_some_and(|number| number != 0);
-        if matches!(to, Fact::Record(_)) && from.is_number() && given {
-            return Some(refused(RefusedKind::CastTo, span, named(&to)?));
-        }
-        // The address of a record is a number of 64 bits: `(p as i64) + 8` is the one of a part.
-        let address = match from {
-            Fact::Record(_) => is_struct(&from),
-            _ => !matches!(from, Fact::Boxed(_) | Fact::Enums | Fact::Mixed),
-        };
-        let holds = self.is_address(expr) || (address && to.num().is_wide());
-        let whole = !holds && is_record(&from) && to.is_number();
-        let ty = self.resolve(ty);
-        let float = matches!(ty, TypeAnn::ScalarF64 | TypeAnn::ScalarF32) && plain(&from).is_some();
-        let unit = matches!(from, Fact::Enum(..)) && !is_integer(&ty) && !float;
-        (whole || unit)
-            .then(|| named(&from))?
-            .map(|name| refused(RefusedKind::CastFrom, span, name))
-    }
-
     fn index(&self, receiver: &Node, index: &Node, env: &Env) -> Option<Refused> {
         let of = self.value_fact(receiver, env);
         let fact = self.value_fact(index, env);
@@ -630,17 +604,6 @@ fn same(symbol: &str, x: (&i64, &i64), y: (&i64, &i64)) -> bool {
     };
     let places = gives(x.0, y.0);
     places.is_some() && places == gives(x.1, y.1)
-}
-
-fn is_integer(ty: &TypeAnn) -> bool {
-    match ty {
-        TypeAnn::ScalarI32 | TypeAnn::ScalarI64 | TypeAnn::ScalarU32 => true,
-        TypeAnn::Named(name) => matches!(
-            name.as_str(),
-            "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" | "usize" | "isize"
-        ),
-        _ => false,
-    }
 }
 
 pub(super) fn refused(kind: RefusedKind, span: Span, what: String) -> Refused {

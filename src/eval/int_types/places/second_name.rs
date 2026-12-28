@@ -133,19 +133,28 @@ impl Typer<'_> {
         self.changed = true;
     }
 
-    /// Lend the argument `at` of the call of `callee`, which is `found`, unless the call keeps it
-    /// in a value, as `Some(x)` and `vec_push(v, x)` do.
-    pub(in super::super) fn lend_argument(
+    /// The types of the arguments of a call of `callee`, which is `found`. An argument is lent,
+    /// unless the call keeps it in a value, as `Some(x)` and `vec_push(v, x)` do.
+    pub(in super::super) fn arguments(
         &mut self,
         (callee, found): (&str, Option<&Declared>),
-        (at, arg): (usize, &Node),
-    ) {
-        let keeps = match found.map(|found| found.owner.as_deref()) {
-            Some(owner) => at > 0 && owner.is_some_and(|owner| owner.starts_with("std.")),
-            None => prelude_variant(callee).is_some() || self.decls.payload(callee).is_some(),
+        args: &mut [Node],
+        wants: &[TypeAnn],
+    ) -> Vec<Ty> {
+        let of_std = |owner: Option<&str>| owner.is_some_and(|owner| owner.starts_with("std."));
+        let makes = || prelude_variant(callee).is_some() || self.decls.payload(callee).is_some();
+        let first_kept = match found {
+            Some(found) if of_std(found.owner.as_deref()) => 1,
+            None if makes() => 0,
+            _ => args.len(),
         };
-        if !keeps {
-            self.lend(arg);
+        let mut types = Vec::with_capacity(args.len());
+        for (at, arg) in args.iter_mut().enumerate() {
+            if at < first_kept {
+                self.lend(arg);
+            }
+            types.push(self.at(arg, wants.get(at)));
         }
+        types
     }
 }

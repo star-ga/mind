@@ -49,4 +49,5 @@ tables!(
     fixed_copies,
     fixed_names,
     second_names,
+    number_class,
 );

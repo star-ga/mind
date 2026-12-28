@@ -22,7 +22,7 @@ use crate::ast::Node;
 use super::{
     COND_TYPE_MISMATCH_CODE, Pretty, RETURN_TYPE_MISMATCH_CODE, TypeEnv, ValueType,
     cond_is_boolean_intent, describe_value_type, diag_from_span, infer_expr, is_float_scalar,
-    is_int_scalar,
+    is_int_scalar, pattern_bound_idents,
 };
 
 /// Refuse each form with no value where one is needed, each unknown name in the `wrt` of a
@@ -53,10 +53,10 @@ pub(super) fn is_form(message: &str) -> bool {
 /// return type in scope (E2010) or that inspect condition position (E2011).
 /// Walks the function body's statement positions, recursing through control
 /// flow but stopping at nested `FnDef`s (which carry their own return type).
-/// Uses `env` = params + module symbols (NO body-local bindings): a value that
-/// can't be resolved yields `Err` from `infer_expr` and is skipped, so this
-/// only ever fires on confidently-typed expressions — no false positives on
-/// locals. Additive: it only pushes E2010/E2011 on the sound conditions
+/// Uses `env` = params + module symbols, without each name that a local binding
+/// hides from there on: a value that can't be resolved yields `Err` from
+/// `infer_expr` and is skipped, so this only ever fires on confidently-typed
+/// expressions — no false positives on locals. Additive: it only pushes E2010/E2011 on the sound conditions
 /// documented at each code constant.
 pub(super) fn check_return_and_cond_types(
     stmts: &[Node],
@@ -66,9 +66,28 @@ pub(super) fn check_return_and_cond_types(
     file: Option<&str>,
     errs: &mut Vec<Pretty>,
 ) {
+    let mut left: Option<TypeEnv> = None;
     for stmt in stmts {
+        let env = left.as_ref().unwrap_or(env);
         check_return_and_cond_node(stmt, ret_ty, env, src, file, errs);
+        let names = match stmt {
+            Node::Let { name, .. } => std::slice::from_ref(name),
+            Node::LetTuple { names, .. } => names,
+            _ => continue,
+        };
+        if let Some(rest) = without(env, names) {
+            left = Some(rest);
+        }
     }
+}
+
+/// `env` without `names`, which are bound again; `None` when it holds none of them.
+fn without(env: &TypeEnv, names: &[String]) -> Option<TypeEnv> {
+    names.iter().any(|name| env.contains_key(name)).then(|| {
+        let mut rest = env.clone();
+        names.iter().for_each(|name| _ = rest.remove(name));
+        rest
+    })
 }
 
 /// A returned expression whose value is a truth value whatever its operand
@@ -156,7 +175,9 @@ fn check_return_and_cond_node(
             check_cond_type(cond, env, src, file, errs);
             check_return_and_cond_types(body, ret_ty, env, src, file, errs);
         }
-        Node::For { body, .. } | Node::ForEach { body, .. } => {
+        Node::For { var, body, .. } | Node::ForEach { var, body, .. } => {
+            let rest = without(env, std::slice::from_ref(var));
+            let env = rest.as_ref().unwrap_or(env);
             check_return_and_cond_types(body, ret_ty, env, src, file, errs);
         }
         Node::Block { stmts, .. } => {
@@ -164,6 +185,10 @@ fn check_return_and_cond_node(
         }
         Node::Match { arms, .. } => {
             for arm in arms {
+                let mut names = Vec::new();
+                pattern_bound_idents(&arm.pattern, &mut names);
+                let rest = without(env, &names);
+                let env = rest.as_ref().unwrap_or(env);
                 if let Some(guard) = &arm.guard {
                     check_cond_type(guard, env, src, file, errs);
                 }

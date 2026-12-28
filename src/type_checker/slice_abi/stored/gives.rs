@@ -110,9 +110,9 @@ impl Stores<'_> {
         // A key comes out of the map too, whatever expression the map is.
         let given = key.is_some() || self.of_map(collection);
         let ty = match key {
-            // A number keeps the type that it had: none.
-            Some(key) if integer(&key).is_none() => Ty::Is(key),
-            Some(_) => Ty::Unknown,
+            // No `let` wrote the type of a number: a place that does not hold it gets a warning.
+            Some(key) if integer(&key).is_some() => Ty::Free(key),
+            Some(key) => Ty::Is(key),
             None => of.element(),
         };
         let mark = self.names.len();

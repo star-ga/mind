@@ -312,13 +312,13 @@ fn counts_of_a_collection_parameter_stay_integers() {
         let src = with(&format!("if {count} {{ return 1 }}"));
         assert_eq!(inside(&src), vec![], "{count}");
     }
-    for value in ["p[0] == q[0]", "p.push(1) == q.push(1)"] {
+    let src = with("if p[0] == q[0] { return 1 }");
+    assert_eq!(inside(&src), vec![UNTYPED]);
+    // `Same`: two lists, so the refusal names the loop over the elements. A push gives its list.
+    for value in ["p == q", "p.push(1) == q.push(1)"] {
         let src = with(&format!("if {value} {{ return 1 }}"));
-        assert_eq!(inside(&src), vec![UNTYPED], "{value}");
+        assert_eq!(inside(&src), vec![RefusedKind::Same("==", true)], "{value}");
     }
-    let src = with("if p == q { return 1 }");
-    // `Same`: two lists, so the refusal names the loop over the elements.
-    assert_eq!(inside(&src), vec![RefusedKind::Same("==", true)]);
     // A shadowing binding of unknown type is not the parameter.
     let shadowed = with("let p = g(1)\nlet q = g(2)\nif p.len() == q.len() { return 1 }");
     assert_eq!(inside(&shadowed), vec![UNTYPED]);

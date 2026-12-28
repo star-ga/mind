@@ -217,8 +217,7 @@ pub(super) fn refuse_check_time_lowering(
         module
     });
     let ast = functions.as_ref().unwrap_or(ast);
-    let mut refusals = Vec::new();
-    crate::type_checker::lowering_refusals::check(ast, text, Some(path), &mut refusals);
+    let refusals = crate::type_checker::lowering_refusals::for_native(ast, text, Some(path));
     // A warning is printed and refuses nothing.
     let refusals = crate::diagnostics::report_sign_changes(refusals, text);
     if refusals.is_empty() {

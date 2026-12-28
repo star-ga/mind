@@ -263,3 +263,16 @@ fn resolved(
 ) -> Vec<crate::ast::TypeAnn> {
     payload.iter().map(|ty| aliases.resolve(ty)).collect()
 }
+
+/// Each use of an `enum` that a function declares, as a refusal.
+pub(super) fn refusals(module: &Module, src: &str) -> Vec<super::Refusal> {
+    refused(module, src)
+        .into_iter()
+        .map(|(message, span)| super::Refusal {
+            code: super::E_LOCAL_ENUM,
+            message,
+            help: "declare the type at the top level of the module, with a name of its own",
+            span,
+        })
+        .collect()
+}

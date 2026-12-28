@@ -41,6 +41,7 @@ mod loop_exit;
 mod number_warnings;
 #[cfg(feature = "std-surface")]
 mod outer_types;
+pub(crate) use number_warnings::for_native;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -584,7 +585,7 @@ pub(crate) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
     let mut found = collect_collection_mutations(module);
     found.extend(collect_match_refusals(module));
     found.extend(guard_assigns(module));
-    found.extend(local_enums(module, src));
+    found.extend(local_enum_refusal::refusals(module, src));
     found.extend(number_warnings::all(module, src));
     found.extend(statement_words::refusals(module, src));
     found.extend(loop_exit::refusals(module));
@@ -603,7 +604,12 @@ pub(crate) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
         }
         // The class check has the same words for a tuple literal: one report for one place.
         let place = Span::from_offsets(src, r.span.start(), r.span.end(), file);
-        let known = |e: &Pretty| e.code == r.code && e.span.as_ref() == Some(&place);
+        // It judges the class of a number too, with a code for each kind of place.
+        let class = crate::eval::string_equality::refusals::is_way(r.help);
+        let known = |e: &Pretty| {
+            (e.code == r.code || class && !crate::diagnostics::only_warns(e.code))
+                && e.span.as_ref() == Some(&place)
+        };
         if errors.iter().any(known) {
             continue;
         }
@@ -619,18 +625,6 @@ pub(crate) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
             help: Some(r.help.to_string()),
         });
     }
-}
-
-fn local_enums(module: &Module, src: &str) -> Vec<Refusal> {
-    local_enum_refusal::refused(module, src)
-        .into_iter()
-        .map(|(message, span)| Refusal {
-            code: E_LOCAL_ENUM,
-            message,
-            help: "declare the type at the top level of the module, with a name of its own",
-            span,
-        })
-        .collect()
 }
 
 /// A guard that assigns a name of its pattern which the arm reads: the arm would read the

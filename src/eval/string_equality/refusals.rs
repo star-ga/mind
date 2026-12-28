@@ -8,6 +8,8 @@
 use super::borders::{is_struct, named};
 use super::facts::Fact;
 use super::forms;
+use super::kinds::number_class::WARNED;
+pub(crate) use super::kinds::number_class::{TRUTH_WANTED, is_way};
 use super::kinds::two_kinds;
 use super::{Refused, RefusedKind};
 use crate::ast::BinOp;
@@ -268,7 +270,7 @@ pub(crate) fn refusal_code(refused: &Refused) -> &'static str {
         RefusedKind::OpenPayload(_) => "E2003",
         RefusedKind::Place(_) | RefusedKind::Type | RefusedKind::TypeLater => "E2001",
         RefusedKind::UnknownType => "E2002",
-        RefusedKind::ReadAs(_) => crate::diagnostics::NARROWING_CODE,
+        RefusedKind::ReadAs(_) | RefusedKind::Said(WARNED) => crate::diagnostics::NARROWING_CODE,
         RefusedKind::Said(code) => code,
         RefusedKind::AddressLeaves => crate::diagnostics::VALUE_CHANGE_CODE,
         RefusedKind::Names(..) => "E2620",
@@ -345,6 +347,7 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
         RefusedKind::Said(crate::diagnostics::NARROWING_CODE) => {
             "write the field or call the function by name"
         }
+        RefusedKind::Said(WARNED) => WARNED,
         RefusedKind::Said(_) => "write one type: a cast, as `x as i64`, or the number itself",
         RefusedKind::Compare(_) => {
             "compare two values of one enum, or the number of a variant: `e as i64 == 6`"

@@ -1,0 +1,204 @@
+# The class of a number is the class of its place, and a cast is one of the table.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: the numbers that the
+# program writes. `refused`: the code, and a part of the message that `mindc check` gives.
+
+=== let_name | refused E2001 | an integer, and this is a float
+fn main() -> i64 { let y = 1.5; let x: i64 = y; print(x as i64); return 0; }
+
+=== let_if | refused E2001 | an integer, and this is a float
+fn main() -> i64 { let n: i64 = 1; let x: i64 = if n > 0 { 1.5 } else { 2.5 }; print(x as i64); return 0; }
+
+=== let_element | refused E2001 | an integer, and this is a float
+fn main() -> i64 { let a: [f64; 2] = [1.5, 2.5]; let x: i64 = a[1]; print(x as i64); return 0; }
+
+=== argument | refused E2001 | an integer, and this is a float
+fn f(n: i64) -> i64 { return n as i64; }
+fn main() -> i64 { let y = 1.5; print(f(y)); return 0; }
+
+=== field | refused E2001 | an integer, and this is a float
+struct P { n: i64, }
+fn main() -> i64 { let y = 1.5; let p: P = P { n: y }; print(p.n as i64); return 0; }
+
+=== result | refused E2001 | an integer, and this is a float
+fn f() -> i64 { let y = 1.5; return y; }
+fn main() -> i64 { print(f() as i64); return 0; }
+
+=== narrow | refused E2001 | an integer, and this is a float
+fn main() -> i64 { let y = 1.5; let x: u8 = y; print(x as i64); return 0; }
+
+=== truth_of_float | refused E2001 | a `bool`, and this is a float
+fn main() -> i64 { let y = 1.5; let b: bool = y; if b { print(1); } return 0; }
+
+=== float_too_long | refused E2001 | does not hold this integer
+struct P { f: f64, }
+fn main() -> i64 { let n: i64 = 9007199254740993; let mut a: array<P> = [P { f: 1.0 }]; a[0] = P { f: n }; print(a[0].f as i64); return 0; }
+
+=== float_long | prints 9007199254740994
+struct P { f: f64, }
+fn main() -> i64 { let n = 9007199254740994; let p: P = P { f: n }; print(p.f as i64); return 0; }
+
+=== parts_calculated | prints 5
+fn main() -> i64 { let a: [f64; 2] = [2 + 0, 4 + 0]; print(((a[0] / a[1]) * 10.0) as i64); return 0; }
+
+=== parts_written | prints 5
+fn main() -> i64 { let a: [f64; 2] = [2, 4]; print(((a[0] / a[1]) * 10.0) as i64); return 0; }
+
+=== float_of_integer | prints 25
+struct P { f: f64, }
+fn main() -> i64 { let n = 5; let p: P = P { f: n }; print((p.f / 2.0 * 10.0) as i64); return 0; }
+
+=== list_literal | prints 35 7
+fn main() -> i64 { let a: array<f64> = [7, 2]; print((a[0] / a[1] * 10.0) as i64); print((a[0] / a[1] * a[1]) as i64); return 0; }
+
+=== list_pushed | prints 22
+fn main() -> i64 { let mut b: array<f64> = []; b.push(9); b.push(4); print((b[0] / b[1] * 10.0) as i64); return 0; }
+
+=== list_named | prints 35
+fn main() -> i64 { let a: array<f64> = [7, 2]; let x = a[0]; let y = a[1]; print((x / y * 10.0) as i64); return 0; }
+
+=== list_get | prints 35
+fn main() -> i64 { let a: array<f64> = [7, 2]; print((a.get(0) / a.get(1) * 10.0) as i64); return 0; }
+
+=== list_field | prints 35
+struct S { v: array<f64>, }
+fn main() -> i64 { let s: S = S { v: [7, 2] }; print((s.v[0] / s.v[1] * 10.0) as i64); return 0; }
+
+=== list_rows | prints 45
+fn main() -> i64 { let a: array<f64> = [7, 2]; let mut s: f64 = 0.0; for x in a { s = s + x / 2.0; } print((s * 10.0) as i64); return 0; }
+
+=== truth_argument | prints 1 0
+fn f(b: bool) -> i64 { if b == true { return 1; } return 0; }
+fn main() -> i64 { let six: i64 = 6; print(f(six & 4)); print(f(six & 1)); return 0; }
+
+=== truth_match | prints 10 20
+fn f(b: bool) -> i64 { return match b { true => 10, false => 20, }; }
+fn main() -> i64 { let n: i64 = 2; print(f(n)); print(f(n - 2)); return 0; }
+
+=== truth_equal | prints 1
+fn same(a: bool, b: bool) -> i64 { if a == b { return 1; } return 0; }
+fn main() -> i64 { let two: i64 = 2; let one: i64 = 1; print(same(two, one)); return 0; }
+
+=== truth_let | prints 1 1
+fn main() -> i64 { let n: i64 = 4; let b: bool = n; print(b); let mut c: bool = false; c = n; print(c); return 0; }
+
+=== truth_result | prints 1
+fn f(n: i64) -> bool { return n; }
+fn main() -> i64 { print(f(4)); return 0; }
+
+=== truth_tail | prints 1
+fn f(n: i64) -> bool { n & 4 }
+fn main() -> i64 { print(f(6)); return 0; }
+
+=== truth_field | prints 1 1
+struct P { b: bool, }
+fn main() -> i64 { let n: i64 = 4; let mut p: P = P { b: n }; print(p.b); p.b = n + 1; print(p.b); return 0; }
+
+=== truth_element | prints 1 1
+fn main() -> i64 { let n: i64 = 4; let mut a: [bool; 2] = [false, n]; print(a[1]); a[0] = n; print(a[0]); return 0; }
+
+=== truth_option | prints 1
+fn main() -> i64 { let n: i64 = 4; let o: Option<bool> = Some(n); match o { Some(b) => { if b == true { print(1); } } None => print(9), } return 0; }
+
+=== truth_block | prints 1
+fn main() -> i64 { let b: bool = { let z: i64 = 4; z }; print(b); return 0; }
+
+=== truth_if | prints 1 0
+fn f(c: bool, n: i64) -> i64 { let b: bool = if c { n } else { n - n }; if b == true { return 1; } return 0; }
+fn main() -> i64 { print(f(true, 4)); print(f(false, 4)); return 0; }
+
+=== truth_kept | prints 1 0
+fn main() -> i64 { let n: i64 = 4; let b: bool = n > 3; print(b); let c: bool = !b; print(c); return 0; }
+
+=== cast_same | prints 1
+fn main() -> i64 { let t: (i64, i64) = (4, 5); let u = t; if t as i64 == u as i64 { print(1); } return 0; }
+
+=== cast_text_f64 | refused E2016 | the type `String`
+fn main() -> i64 { let s: String = "45"; print((s as f64) as i64); return 0; }
+
+=== cast_text_u8 | refused E2016 | the type `String`
+fn main() -> i64 { let s: String = "45"; print((s as u8) as i64); return 0; }
+
+=== cast_text_i32 | refused E2016 | the type `String`
+fn main() -> i64 { let s: String = "45"; print((s as i32) as i64); return 0; }
+
+=== push_list | prints 3
+fn main() -> i64 { let x: i64 = { let mut v: array<i64> = [1, 2]; let p: array<i64> = v.push(3); p[2] }; print(x); return 0; }
+
+=== hidden_parameter | prints 3 2
+fn f(x: f64) -> i64 { let x: i64 = 3; return x; }
+fn g(x: f64) -> i64 { let x: i64 = x as i64; return x; }
+fn main() -> i64 { print(f(1.5)); print(g(2.5)); return 0; }
+
+=== shown_parameter | refused E2010 | return type mismatch
+fn f(x: f64) -> i64 { { let x: i64 = 3; print(x); } return x; }
+fn main() -> i64 { print(f(1.5)); return 0; }
+
+=== truth_sum | prints 1 2
+fn main() -> i64 { let mut b: bool = true; b += true; print(b); print(true + true); return 0; }
+
+=== truth_written | prints 1 0
+fn f(b: bool) -> i64 { if b == true { return 1; } return 0; }
+fn main() -> i64 { print(f(6 & 4)); print(f(6 & 1)); return 0; }
+
+=== truth_collapsed | prints 7
+fn pick(b: bool) -> i64 { if b == true { return 7; } return 3; }
+fn main() -> i64 { let mut x: i64 = 5; #[collapse] for i in 0..100 { x = pick(x); } print(x); return 0; }
+
+=== parts_beside_a_float | prints 6 15
+fn main() -> i64 { let a: [f64; 2] = [2 + 0, 4 + 0]; print((a[0] + a[1]) as i64); let b: [f64; 2] = [1 + 2, 2.0]; print(((b[0] / b[1]) * 10.0) as i64); return 0; }
+
+=== cast_truth | prints 1 1 0
+struct S { b: bool }
+fn main() -> i64 { let n: i64 = 3; print(n as bool); let s = S { b: n as bool }; print(if s.b == true { 1 } else { 0 }); let z: i64 = 0; print(z as bool); return 0; }
+
+=== cast_truth_warned | warned narrowing | read as `n != 0`
+fn main() -> i64 { let n: i64 = 3; print(n as bool); return 0; }
+
+=== signs_of_a_loop | warned sign_change | the bounds of this loop
+fn main() -> i64 { let a: i64 = 0; let b: u64 = 3; let mut s: i64 = 0; for i in a..b { s = s + 1; } print(s); return 0; }
+
+=== key_of_a_map | warned narrowing | takes this value of type `i64`
+fn main() -> i64 { let m: map<i64, i64> = {4: 1}; for k in m { let a: i32 = k; print(a as i64); } return 0; }
+
+=== bounds_above_an_i64 | prints 10 243 0
+fn halve(x: i64) -> i64 { return x / 2; }
+fn main() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 9223372036854775800..9223372036854775810 { s = s + 1; }
+    print(s);
+    let mut p: i64 = 1;
+    #[collapse]
+    for i in 9223372036854775805..9223372036854775810 { p = p * 3; }
+    print(p);
+    let mut x: i64 = 65536;
+    #[collapse]
+    for i in 9223372036854775780..9223372036854775820 { x = halve(x); }
+    print(x);
+    return 0;
+}
+
+=== parts_of_a_let | prints 5 3
+struct S { A: i64, B: i64 }
+enum E { A, B, }
+fn main() -> i64 { let s = S { A: 7, B: 3 }; let (s, E) = (5, s); print(s); print(E.B as i64); return 0; }
+
+=== parts_of_a_variant | refused E2007 | Pair
+enum Shape { Pair(i64, i64), Empty, }
+fn other() -> i64 { let Pair: i64 = 1; return Pair; }
+fn main() -> i64 { let s: Shape = Pair(7); match s { Shape::Pair(a, b) => { print(a + b); } Shape::Empty => { print(0); } } print(other()); return 0; }
+
+=== parts_of_a_variant_all | prints 15 1
+enum Shape { Pair(i64, i64), Empty, }
+fn other() -> i64 { let Pair: i64 = 1; return Pair; }
+fn main() -> i64 { let s: Shape = Pair(7, 8); match s { Shape::Pair(a, b) => { print(a + b); } Shape::Empty => { print(0); } } print(other()); return 0; }
+
+=== function_above_an_i64 | prints 99
+fn top(x: i64) -> i64 { let a = 18446744073709551615; if a > 5 { return x / 2 + 50; } return x / 2; }
+fn main() -> i64 {
+    let mut s: i64 = 1;
+    #[collapse]
+    for i in 0..100 { s = top(s); }
+    print(s);
+    return 0;
+}

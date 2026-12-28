@@ -204,3 +204,12 @@ fn main() -> i64 {
     print(s.get(1) as i64 + s.get(2) as i64);
     return 0;
 }
+
+=== set_small_type_first | prints 305 305 1000
+fn sum(a: i16, b: i32) -> i64 { let s = { a, b }; let mut t: i64 = 0; for x in s { t = t + x as i64; } return t; }
+fn back(a: i16, b: i32) -> i64 { let s = { b, a }; let mut t: i64 = 0; for x in s { t = t + x as i64; } return t; }
+fn keyed(a: u8, b: u16) -> i64 { let m = { a: 1, b: 2 }; let mut t: i64 = 0; for k in m { t = t + k as i64; } return t; }
+fn main() -> i64 { print(sum(5, 300)); print(back(5, 300)); print(keyed(200, 800)); return 0; }
+
+=== set_wide_value_last | prints 140010
+fn main() -> i64 { let a: i16 = 5; let b: i32 = 70000; let s = { a, b }; let mut t: i64 = 0; for x in s { t = t + (x * 2) as i64; } print(t); return 0; }

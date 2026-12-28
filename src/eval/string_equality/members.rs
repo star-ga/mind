@@ -6,6 +6,7 @@
 
 use crate::ast::{Literal, Node};
 use crate::eval::lower::map_methods::{self, Gives};
+use crate::type_checker::lowering_refusals::COLLECTION_MUTATORS;
 
 use super::facts::{Decls, Env, Fact, join};
 use super::kinds::{Aside, Num};
@@ -15,7 +16,7 @@ use super::slots::holds_local;
 const ELEMENT_METHODS: &[&str] = &["get", "get_str", "last", "pop"];
 
 /// Collection methods whose result is a count, a flag, an address or the
-/// collection handle: never one element.
+/// status: never one element.
 const SCALAR_COLLECTION_METHODS: &[&str] = &[
     "len",
     "length",
@@ -26,10 +27,7 @@ const SCALAR_COLLECTION_METHODS: &[&str] = &[
     "contains_key",
     "contains_key_str",
     "has",
-    "push",
     "set",
-    "add",
-    "insert",
     "free",
 ];
 
@@ -101,6 +99,10 @@ impl Decls {
                 return receiver_fact;
             }
             Fact::Elems(element, _) | Fact::Map(element, _) if method != "clone" => {
+                // The store of `v.push(1)` gives the collection itself.
+                if COLLECTION_MUTATORS.contains(&method) {
+                    return receiver_fact.clone();
+                }
                 return if ELEMENT_METHODS.contains(&method) {
                     self.contradicted.element((**element).clone())
                 } else if SCALAR_COLLECTION_METHODS.contains(&method) {

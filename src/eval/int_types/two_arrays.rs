@@ -107,6 +107,7 @@ impl Typer<'_> {
 
     pub(super) fn operator(&mut self, node: &mut Node, want: Option<&TypeAnn>) -> Ty {
         let part = std::mem::take(&mut self.part);
+        self.held_beside(node);
         let ty = match node {
             Node::Binary { .. } => self.binary(node),
             _ => self.bitwise(node),

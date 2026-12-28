@@ -309,7 +309,7 @@ impl<'d> Typer<'d> {
         self.inside |= std_statements::holds(node);
         self.place_sum(node, want);
         let mut ty = match node {
-            Node::Let { .. } => self.let_stmt(node),
+            Node::Let { .. } => self.held_let(node),
             Node::Binary { .. } | Node::Bitwise { .. } => self.operator(node, want),
             Node::Call { .. } => self.call(node, want),
             Node::MethodCall { .. } => self.method(node),

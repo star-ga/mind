@@ -7,8 +7,11 @@
 
 use super::Refusal;
 use crate::ast::{Module, Node};
-use crate::diagnostics::{BELOW_ZERO_CODE, ONE_VALUE_CODE, SIGN_CHANGE_CODE, VALUE_CHANGE_CODE};
+use crate::diagnostics::{
+    BELOW_ZERO_CODE, Diagnostic, ONE_VALUE_CODE, SIGN_CHANGE_CODE, Severity, VALUE_CHANGE_CODE,
+};
 use crate::eval::int_types;
+use crate::eval::string_equality::refusals::TRUTH_WANTED;
 use crate::parser::blank_comments;
 use crate::type_checker::nerve_walk::for_each_child;
 
@@ -183,4 +186,21 @@ fn is_plain(node: &Node) -> bool {
             | Node::FieldAccess { .. }
             | Node::IndexAccess { .. }
     )
+}
+
+/// The refusals of [`super::check`] for the native back end. It stores a number in the place of a
+/// `bool` as it is, where the other one writes `n != 0`: the warning about it is a refusal there.
+pub(crate) fn for_native(module: &Module, src: &str, file: Option<&str>) -> Vec<Diagnostic> {
+    let mut found = Vec::new();
+    super::check(module, src, file, &mut found);
+    for one in &mut found {
+        if one.message.starts_with(TRUTH_WANTED) {
+            one.code = "native.number_in_bool";
+            one.severity = Severity::Error;
+            one.message = "the native back end does not change a number into a `bool`; write \
+                           `n != 0`, or build with `--backend mlir`"
+                .to_string();
+        }
+    }
+    found
 }

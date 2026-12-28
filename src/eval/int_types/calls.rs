@@ -47,11 +47,7 @@ impl Typer<'_> {
         }
         let found = (!bound).then(|| self.decls.callee(callee, *span)).flatten();
         let wants = self.argument_types(callee, found.as_ref(), want);
-        let mut types = Vec::with_capacity(args.len());
-        for (i, arg) in args.iter_mut().enumerate() {
-            self.lend_argument((callee, found.as_ref()), (i, arg));
-            types.push(self.at(arg, wants.get(i)));
-        }
+        let types = self.arguments((callee, found.as_ref()), args, &wants);
         if bound {
             return match self.bound(callee).map(|bound| &bound.ty) {
                 Some(Ty::Is(TypeAnn::Generic { args, .. })) => Ty::of(&args[0]),
@@ -260,6 +256,7 @@ impl Typer<'_> {
             let place = self.decls.resolve(param);
             self.at(arg, Some(&place));
             self.float_place(arg, &place);
+            self.truth_place(arg, &place);
             self.settle(arg, &place);
         }
         let ty = self.compiled(span, &found, &[]);
@@ -359,6 +356,7 @@ impl Typer<'_> {
                 for (arg, place) in args.iter_mut().zip(found.params.iter().skip(1)) {
                     let place = self.decls.resolve(place);
                     self.float_place(arg, &place);
+                    self.truth_place(arg, &place);
                     self.settle(arg, &place);
                 }
                 // The lowering makes this call itself; the evaluator needs it written.

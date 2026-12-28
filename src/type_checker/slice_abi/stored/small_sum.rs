@@ -114,6 +114,7 @@ impl Stores<'_> {
     /// The loop of `var` over the range `bounds`.
     pub(super) fn range(&mut self, var: &str, (start, end): (&Node, &Node), body: &[Node]) {
         let (from, to) = (self.node(start, None), self.node(end, None));
+        self.two_signs((start, &from), (end, &to));
         self.wide_range((start, &from), (end, &to));
         let ty = from.arith(to, true);
         let high = ty == Ty::High && [start, end].iter().any(|at| above_i64(at));

@@ -17,6 +17,8 @@ use super::{Engine, Typer};
 use crate::ast::{Literal, Node, TypeAnn};
 use crate::opt::fold::const_int;
 
+mod held;
+
 pub(super) fn is_f32(ty: &TypeAnn) -> bool {
     matches!(ty, TypeAnn::ScalarF32) || matches!(ty, TypeAnn::Named(name) if name == "f32")
 }
@@ -67,6 +69,7 @@ impl Typer<'_> {
     /// `value` goes into a variable, an argument, a field or a result of the type `place`.
     pub(super) fn float_place(&mut self, value: &mut Node, place: &TypeAnn) {
         if is_float(place) {
+            self.held_float(value);
             self.note_inexact(value, is_f32(place));
             self.changed |= whole_as_float(value);
         }

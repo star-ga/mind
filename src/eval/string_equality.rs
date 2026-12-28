@@ -87,7 +87,7 @@ mod parts;
 mod patterns;
 #[cfg(feature = "cross-module-imports")]
 mod project;
-mod refusals;
+pub(crate) mod refusals;
 #[cfg(test)]
 mod segment_tests;
 pub mod segments;

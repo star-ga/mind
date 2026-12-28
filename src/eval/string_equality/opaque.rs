@@ -200,6 +200,10 @@ impl Decls {
                         self.stores_beside(args[0], element, arg, env);
                         self.warns_unnamed(fact, arg);
                     }
+                    None if self.opaque_params.contains_key(callee) => {
+                        self.place_payload(&declared, arg, env);
+                        self.fits_word(&declared, fact, arg, env);
+                    }
                     None => self.fits(&declared, fact, arg, env),
                 }
             }
