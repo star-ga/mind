@@ -43,7 +43,7 @@ impl Stores<'_> {
         };
         let address = matches!(
             self.class(ty),
-            Some(Class::Text | Class::Record(_) | Class::List(..))
+            Some(Class::Text | Class::Record | Class::List(..))
         );
         (address && self.of_map(node)).then(|| render_type(ty))
     }

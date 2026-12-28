@@ -282,8 +282,8 @@ fn a_literal_outside_of_its_place_is_refused_once() {
         ),
         (
             "negative",
-            "let a: array<u32> = [-1]\n return 0;",
-            "`-1 as u32`",
+            "let a: array<u32> = [-3000000000]\n return 0;",
+            "`-3000000000 as u32`",
         ),
         ("in_an_argument", "return id(300);", "`300 as u8`"),
         ("bits", "let a: array<i8> = [0xFF]\n return 0;", ""),
@@ -301,6 +301,16 @@ fn a_literal_outside_of_its_place_is_refused_once() {
         assert_eq!((rc != 0, found), (refused == 1, refused), "{name}: {out}");
         assert!(out.contains(cast), "{name}: {out}");
     }
+}
+
+/// `-1` is all bits of a type without a sign: 0.10 took it, so it is a warning that names the cast.
+#[test]
+fn a_number_below_zero_in_a_list_without_a_sign_is_a_warning() {
+    let source = program("", "let a: array<u32> = [-1]\n return 0;");
+    let (rc, out) = legs::check(T, "minus_one", &source);
+    assert_eq!((rc, out.matches("E2408").count()), (0, 0), "{out}");
+    assert_eq!(out.matches("value_change").count(), 1, "{out}");
+    assert!(out.contains("`-1 as u32`"), "{out}");
 }
 
 /// No build stores a float in a list that grows: the build alone refuses it.

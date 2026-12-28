@@ -47,8 +47,8 @@ use super::slots::{Contradicted, holds_local, holds_str, is_record, struct_key};
 
 mod result_arms;
 
-/// Collection methods that store their last argument as an element.
-pub(super) const STORE_METHODS: &[&str] = &["push", "set", "insert", "add"];
+/// Collection methods whose last argument is an element: they store it, or `get_or` gives it.
+pub(super) const STORE_METHODS: &[&str] = &["push", "set", "insert", "add", "get_or"];
 
 impl Decls {
     /// Record in `out` every declared slot that `node` stores a contradicting value into. `owner`

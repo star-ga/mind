@@ -197,8 +197,8 @@ impl<'a> Variants<'a> {
         items.any(|item| nerve_walk::any(item, &named))
     }
 
-    /// Is the bare name `name` a constant of the file, or one that a loop, a pattern or a `let` of
-    /// a tuple binds?
+    /// Is the bare name `name` a constant of the program (`shades .Dark` is the one of the module
+    /// `shades`), or one that a loop, a pattern or a `let` of a tuple binds?
     fn is_bound(&self, name: &str) -> bool {
         fn in_pattern(pattern: &Pattern, name: &str) -> bool {
             match pattern {
@@ -222,6 +222,7 @@ impl<'a> Variants<'a> {
         };
         let mut items = self.module.items.iter();
         items.any(|item| nerve_walk::any(item, &binds))
+            || crate::ir::project_consts::project_const_value(name).is_some()
     }
 
     fn pattern(&mut self, pattern: &Pattern, arm: &MatchArm) {

@@ -28,8 +28,24 @@ pub(super) enum Class {
     Number,
     /// `array`, `map` or `set`, with the class of each part that is known.
     List(String, Vec<Option<Class>>),
-    /// The name of the record, without its module.
-    Record(String),
+    Record,
+}
+
+impl Class {
+    /// Two records are not told apart here: the layout decides, and the rule of the records reads
+    /// it (`eval::string_equality::elements`).
+    fn is_apart_from(&self, other: &Class) -> bool {
+        match (self, other) {
+            (Class::List(a, of_a), Class::List(b, of_b)) => {
+                let mut parts = of_a
+                    .iter()
+                    .zip(of_b)
+                    .filter_map(|(a, b)| a.as_ref().zip(b.as_ref()));
+                a != b || parts.any(|(a, b)| a.is_apart_from(b))
+            }
+            _ => self != other,
+        }
+    }
 }
 
 impl Stores<'_> {
@@ -49,7 +65,7 @@ impl Stores<'_> {
                     "string" | "std.string.String" => Class::Text,
                     // The record of std, or a struct of the program with that name.
                     "String" if !own || self.has_field(name, "addr") => Class::Text,
-                    _ if own => Class::Record(name.rsplit('.').next().unwrap_or(name).to_string()),
+                    _ if own => Class::Record,
                     _ => return None,
                 }
             }
@@ -73,16 +89,9 @@ impl Stores<'_> {
             Ty::Int | Ty::High => Some(Class::Number),
             Ty::Unknown | Ty::Never => None,
         };
-        let differ = |a: &Class, b: &Class| match (a, b) {
-            (Class::List(a, of_a), Class::List(b, of_b)) => {
-                let parts = || of_a.iter().zip(of_b);
-                a != b || parts().any(|(a, b)| a.is_some() && b.is_some() && a != b)
-            }
-            _ => a != b,
-        };
         self.class(place)
             .zip(found)
-            .is_some_and(|(a, b)| differ(&a, &b))
+            .is_some_and(|(a, b)| a.is_apart_from(&b))
     }
 
     /// The method of the language that `receiver.method(args)` means for a receiver of the type
@@ -187,19 +196,6 @@ impl Stores<'_> {
         );
         self.report(text, at, TYPE_ERR_CODE);
         true
-    }
-
-    /// Report a record in a map literal where the map keeps a record of another name.
-    pub(super) fn other_record(&mut self, place: &TypeAnn, (value, found): (&Node, &Ty)) {
-        let (Some(Class::Record(own)), Ty::Is(ty)) = (self.class(place), found) else {
-            return;
-        };
-        let other = matches!(self.class(ty), Some(Class::Record(name)) if name != own);
-        if other {
-            let (to, from) = (render_type(place), render_type(ty));
-            let text = format!("the map keeps a `{to}`, and this value has the type `{from}`");
-            self.report(text, value.span(), TYPE_ERR_CODE);
-        }
     }
 
     /// Check the key `arg` that the function `callee` of std gets for the collection `of`: the
