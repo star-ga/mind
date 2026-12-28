@@ -10,7 +10,7 @@ use crate::common::project_parity::{
 };
 
 /// The program builds and gives `want`, or for `None` it is refused with E2001 and each of `says`.
-fn row(stem: &str, main: &str, modules: Modules, want: Option<i32>, says: &[&str]) {
+pub(super) fn row(stem: &str, main: &str, modules: Modules, want: Option<i32>, says: &[&str]) {
     match (build_outcome(stem, main, modules), want) {
         (Outcome::Score(value), Some(want)) => assert_eq!(value, want, "{stem}"),
         (Outcome::Score(value), None) => panic!("{stem}: must be refused, score {value}"),

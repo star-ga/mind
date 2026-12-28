@@ -7,6 +7,8 @@
 
 #![cfg(all(unix, feature = "mlir-build", feature = "cross-module-imports"))]
 
+#[path = "struct_owner/alias_names.rs"]
+mod alias_names;
 mod common;
 #[path = "struct_owner/unseen_names.rs"]
 mod unseen_names;

@@ -16,8 +16,10 @@
 use std::collections::BTreeSet;
 
 mod behind_imports;
+mod meanings;
 mod owner_types;
 pub(crate) use behind_imports::declared_behind;
+pub(crate) use meanings::{module_imports, passed_on};
 pub(crate) use owner_types::{hidden_number_in, resolve_owner_types};
 
 use super::{Registry, current_module_path};
@@ -193,20 +195,6 @@ impl Registry {
         let mut keys = self.type_keys.iter();
         keys.find(|(_, key)| *key == name)
             .map(|(source, _)| source.clone())
-    }
-
-    /// The source key of the type that the bare `name` is in module `scope`, outside of the
-    /// functions that have a type parameter of that name. `use lib.Name` gives it too.
-    pub(crate) fn meaning_of(&self, name: &str, scope: &str) -> Option<String> {
-        let imports = self.imports_of(scope);
-        let item = |import: &String| {
-            let source = super::canonical_module(import);
-            (super::last_part(import) == name && self.declared_types.contains(&source))
-                .then_some(source)
-        };
-        let source = self.declared_source(name, Some(scope), imports);
-        let source = source.or_else(|| self.imported_source(name, imports));
-        source.or_else(|| imports.iter().find_map(item))
     }
 
     /// The numbers of the enum that `name` is in module `scope`.
