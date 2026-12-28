@@ -23,6 +23,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+#[cfg(all(feature = "std-surface", target_os = "linux", target_arch = "x86_64"))]
+#[path = "native_lane_refusal_keys/lane_build.rs"]
+mod lane_build;
 #[path = "native_lane_refusal_keys/unreachable.rs"]
 mod unreachable;
 use unreachable::{EARLIER, UNREACHABLE};
@@ -301,7 +304,7 @@ fn every_lane_key_has_a_fixture_row_or_an_unreachable_entry() {
             ));
         }
     }
-    for (key, _) in EARLIER {
+    for (key, ..) in EARLIER {
         fixtures.insert(fixture_path(key));
         if !UNREACHABLE.iter().any(|(of, _)| of == key) {
             errors.push(format!(
@@ -334,67 +337,15 @@ fn every_lane_key_has_a_fixture_row_or_an_unreachable_entry() {
     );
 }
 
-/// Runs the committed seed behind a private shim carrying the lane marker, as
-/// `native_lane_bridge_controls.rs` does, so the candidate profile is selected.
-/// An extern row's shim also carries `nbextc01`, so the extern block reaches
-/// the closed-table admission; the row's control removes the block, so the
-/// committed seed (which cannot lower an extern) never sees one. The
-/// `lane.extern.compiler_unmarked` row keeps the lane marker alone.
 #[cfg(all(feature = "std-surface", target_os = "linux", target_arch = "x86_64"))]
 mod build {
-    use super::{EARLIER, ROWS, fixture_path, repo};
-    use std::os::unix::fs::PermissionsExt;
-    use std::process::Command;
-
-    const MARK: &[u8] = b"\x48\xb8nblane02";
-    const EXTERN_MARK: &[u8] = b"\x48\xb8nbextc01";
-
-    struct Built {
-        code: Option<i32>,
-        stderr: String,
-        artifact: Option<Vec<u8>>,
-    }
-
-    fn build(source: &str, extern_mark: bool) -> Built {
-        let dir = tempfile::tempdir().unwrap();
-        let compiler = dir.path().join("marked-compiler.sh");
-        let mut shim = b"#!/bin/sh\nexec \"$MIND_NATIVE_TEST_SEED\"\n# ".to_vec();
-        shim.extend_from_slice(MARK);
-        if extern_mark {
-            shim.extend_from_slice(EXTERN_MARK);
-        }
-        shim.push(b'\n');
-        std::fs::write(&compiler, shim).unwrap();
-        std::fs::set_permissions(&compiler, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let source_path = dir.path().join("main.mind");
-        let artifact = dir.path().join("program");
-        std::fs::write(&source_path, source).unwrap();
-        let out = Command::new(env!("CARGO_BIN_EXE_mindc"))
-            .arg("build")
-            .arg(&source_path)
-            .args(["--backend", "native", "--emit", "binary", "--out"])
-            .arg(&artifact)
-            .env("MINDC_NATIVE_ELF", &compiler)
-            .env("MINDC_STD_DIR", repo().join("std"))
-            .env(
-                "MIND_NATIVE_TEST_SEED",
-                repo().join("examples/mindc_mind/testdata/selfhost_loop/stage1.elf"),
-            )
-            .env_remove("MINDC_SO")
-            .current_dir(dir.path())
-            .output()
-            .unwrap();
-        Built {
-            code: out.status.code(),
-            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-            artifact: std::fs::read(&artifact).ok(),
-        }
-    }
+    use super::lane_build::{build, lane_fault};
+    use super::{EARLIER, ROWS, fixture_path};
 
     /// The program of a key that the check of the source stops first is refused by that code.
     #[test]
     fn an_earlier_check_names_its_code_and_writes_nothing() {
-        for (key, code) in EARLIER {
+        for (key, code, reaches) in EARLIER {
             let source = std::fs::read_to_string(fixture_path(key)).expect(key);
             let refused = build(&source, false);
             let named = format!("error[type-check][{code}]");
@@ -405,6 +356,9 @@ mod build {
                 "{key}: {:?}",
                 refused.code
             );
+            if let Some(source) = reaches {
+                assert_eq!(lane_fault(key, &build(source, false)), None);
+            }
         }
     }
 
@@ -420,24 +374,7 @@ mod build {
             let extern_mark =
                 row.key.starts_with("lane.extern.") && row.key != "lane.extern.compiler_unmarked";
             let refused = build(&source, extern_mark);
-            let exact = format!("outside candidate native-lane-v1 ({})", row.key);
-            if refused.artifact.is_some() || refused.code == Some(0) {
-                errors.push(format!(
-                    "row `{}`: expected refusal, got artifact (exit {:?})",
-                    row.key, refused.code
-                ));
-            } else if refused.code != Some(3)
-                || !refused.stderr.contains(&exact)
-                || !refused.stderr.contains("No artifact written.")
-            {
-                errors.push(format!(
-                    "row `{}`: want exit 3 with `{exact}` and `No artifact written.`, got \
-                     exit {:?}: {}",
-                    row.key,
-                    refused.code,
-                    refused.stderr.trim()
-                ));
-            }
+            errors.extend(lane_fault(row.key, &refused));
             let control = build(&source.replacen(row.refused, row.control, 1), extern_mark);
             let elf = control
                 .artifact

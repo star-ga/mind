@@ -44,6 +44,7 @@ impl Typer<'_> {
         }
         let found = (!bound).then(|| self.decls.callee(callee, *span)).flatten();
         let wants = self.argument_types(callee, found.as_ref(), want);
+        let made: Vec<_> = args.iter().map(|arg| self.made(arg)).collect();
         let types = args.iter_mut().enumerate();
         let types: Vec<Ty> = types.map(|(i, arg)| self.at(arg, wants.get(i))).collect();
         if bound {
@@ -67,6 +68,7 @@ impl Typer<'_> {
             }
             return self.decls.variant(callee, &types);
         };
+        self.unheld_arguments(&found, args, &types, &made);
         self.payload_arguments(args, &found.params);
         // `vec_push(v, (43,))`: an integer slot of `std` takes the element.
         for ((arg, ty), param) in args.iter_mut().zip(&types).zip(&found.params) {
@@ -267,6 +269,7 @@ impl Typer<'_> {
         if let Some(ty) = self.type_call(receiver, method, (args, *span)) {
             return ty;
         }
+        let made = self.made(receiver);
         let wanted = self.receiver_type(receiver, method);
         let mut owner = parts_of_ref(self.at(receiver, wanted.as_ref()));
         // A name of a bare `None` is an `Option` that no type names.
@@ -280,6 +283,14 @@ impl Typer<'_> {
         let wants = self.method_types(&owner, method, args.len());
         let types = args.iter_mut().enumerate();
         let types: Vec<Ty> = types.map(|(i, arg)| self.at(arg, wants.get(i))).collect();
+        if let ("push" | "set" | "add" | "insert", Some(last), Some(ty)) =
+            (method.as_str(), args.last(), types.last())
+        {
+            self.unheld_element(last, ty, &owner, made);
+        }
+        if let ("unwrap_or", [last], [ty]) = (method.as_str(), &args[..], &types[..]) {
+            self.unheld_or(last, ty, &owner, made);
+        }
         if let ("push" | "set", Some(last), Ty::Is(place)) =
             (method.as_str(), args.last_mut(), element(owner.clone()))
         {

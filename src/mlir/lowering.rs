@@ -97,6 +97,9 @@ mod host_results;
 #[cfg(feature = "std-surface")]
 #[path = "if_value.rs"]
 mod if_value;
+#[cfg(feature = "std-surface")]
+#[path = "left_arm.rs"]
+mod left_arm;
 #[path = "script_entry.rs"]
 mod script_entry;
 // W2-trap integer-division trap: exit status, guard emission, trampoline.
@@ -1186,47 +1189,6 @@ impl LoweringContext {
     /// `t_buf`/`e_buf` are the then/else branch body buffers (extensions are
     /// appended there). `lbl`/`col` form the fresh widened-value SSA name so it
     /// never collides with a numeric id.
-    #[allow(clippy::too_many_arguments)]
-    /// If `id` is physically `i1` (a comparison result, tracked as `ScalarI64`
-    /// but recorded in `i1_values`) and flows into an i64 merge block argument,
-    /// widen it to i64 with `arith.extui` appended to the branch body, updating
-    /// the value string + kind in place. `unify_merge_kind` inspects the KIND
-    /// (which says i64) and cannot see the i1-ness, so without this a value-`if`
-    /// yielding a bare comparison (`if c { x > 10 } else { y > 100 }`) emits
-    /// `cf.br ^merge(%cmp : i64)` over an i1 value -> `'i64' vs 'i1'` mlir-opt
-    /// error. A `ScalarBool` kind becomes `ScalarI64` (a bool merges as i64). A value that is not
-    /// physically i1 gets no extui (byte-identical path), so ordinary i64 values are untouched.
-    /// Gated on `std-surface` (its only caller is the std-surface value-`if` arm,
-    /// and `i1_values` is itself std-surface-gated).
-    #[cfg(feature = "std-surface")]
-    fn widen_i1_merge_branch(
-        &self,
-        id: &ValueId,
-        val: &mut String,
-        kind: &mut ValueKind,
-        buf: &mut String,
-        tag: &str,
-        branch_returns: bool,
-    ) {
-        // A bool merges as i64: an i64-backed one already is, a physical `i1` is
-        // `extui`d below, and a returning arm (no `cf.br` edge) must not declare `i1`.
-        if matches!(*kind, ValueKind::ScalarBool) {
-            *kind = ValueKind::ScalarI64;
-        }
-        // A returning branch emits no `cf.br` edge; an `extui` appended after its
-        // `return` is illegal MLIR (same guard as `unify_merge_kind`), and its
-        // value is dead: the live edge decides the column type.
-        if branch_returns {
-            return;
-        }
-        if self.i1_values.contains(id) {
-            let name = format!("%i1w_{tag}");
-            let _ = writeln!(buf, "    {name} = arith.extui {val} : i1 to i64");
-            *val = name;
-            *kind = ValueKind::ScalarI64;
-        }
-    }
-
     // Gated on `std-surface`: its only callers are the std-surface value-`if`
     // merge column + phi loop (which also reference `i1_values`), so without the
     // surface this helper is dead. The wide arg list is the merge context
@@ -4921,6 +4883,14 @@ impl LoweringContext {
                         &format!("{lbl}_0_e"),
                         else_ends_with_return,
                     );
+                    left_arm::take_live(
+                        (then_instrs, else_instrs),
+                        (then_terminated, else_terminated),
+                        (&mut tk, &mut ek),
+                        (&mut col_then[0], &mut col_else[0]),
+                        (&mut then_body, &mut else_body),
+                        &format!("{lbl}_0"),
+                    )?;
                     let (mk, tnew, enew) = self.unify_merge_kind(
                         &tk,
                         &ek,
@@ -4968,6 +4938,14 @@ impl LoweringContext {
                         &format!("{lbl}_{idx}_e"),
                         else_ends_with_return,
                     );
+                    left_arm::take_live(
+                        (then_instrs, else_instrs),
+                        (then_terminated, else_terminated),
+                        (&mut tk, &mut ek),
+                        (&mut col_then[idx], &mut col_else[idx]),
+                        (&mut then_body, &mut else_body),
+                        &format!("{lbl}_{idx}"),
+                    )?;
                     let (mk, tnew, enew) = self.unify_merge_kind(
                         &tk,
                         &ek,

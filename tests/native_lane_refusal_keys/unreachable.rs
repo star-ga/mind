@@ -4,11 +4,16 @@
 
 //! The refusal keys of the native lane that no source program reaches, with the reason.
 
-/// Keys whose program an earlier check stops, with its code. Each one keeps its fixture.
-pub const EARLIER: &[(&str, &str)] = &[
-    ("lane.source.duplicate_parameter", "E2720"),
-    ("lane.source.loop_exit_scope", "E2401"),
-    ("lane.type.branch_mismatch", "E2001"),
+/// Keys whose program an earlier check stops, with its code. Each one keeps its fixture. The last
+/// part is a program that the check takes and the lane refuses with the key.
+pub const EARLIER: &[(&str, &str, Option<&str>)] = &[
+    ("lane.source.duplicate_parameter", "E2720", None),
+    ("lane.source.loop_exit_scope", "E2401", None),
+    (
+        "lane.type.branch_mismatch",
+        "E2001",
+        Some("fn main() -> i64 { let c = 1; if c { 1 } else { 2.0 }\nreturn 0; }\n"),
+    ),
 ];
 
 /// Keys no source program reaches through `mindc build --backend native`: an
@@ -39,7 +44,7 @@ pub const UNREACHABLE: &[(&str, &str)] = &[
     ),
     (
         "lane.type.branch_mismatch",
-        "the type check asks for one type on each way that gives a value first (E2001)",
+        "the type check asks for one type on each way of a value that code reads first (E2001)",
     ),
     (
         "lane.source.duplicate_function",

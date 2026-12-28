@@ -16,11 +16,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::forms::Forms;
 use super::{P, expand_bimap, lost};
-use crate::ast::{Literal, Module, Node, Span, TypeAnn};
+use crate::ast::{Literal, Module, Node, Span};
 use crate::diagnostics::{Diagnostic, Span as DiagnosticSpan};
 use crate::eval::closures::node_children_mut;
 
 mod alias_heads;
+mod collect;
 mod decl_names;
 pub(super) use decl_names::names_a_built_in_type;
 #[cfg(feature = "cross-module-imports")]
@@ -167,6 +168,8 @@ struct Enums<'p, 'a> {
     /// The structs and enums of this file; one hides a built-in name.
     types: BTreeSet<String>,
     aliases: BTreeMap<String, String>,
+    /// `Enum::Variant` -> its place, the number that a pattern can write for it.
+    places: BTreeMap<String, i64>,
     /// Every variant name. A bare name in this set counts as a variant.
     names: BTreeSet<String>,
 }
@@ -179,6 +182,7 @@ impl<'p, 'a> Enums<'p, 'a> {
             local: BTreeSet::new(),
             types: BTreeSet::new(),
             aliases: BTreeMap::new(),
+            places: p.enum_scope.places(),
             names: BTreeSet::new(),
         };
         let mut project = Variants::new();
@@ -205,63 +209,6 @@ impl<'p, 'a> Enums<'p, 'a> {
         this
     }
 
-    /// The declarations of this file, also those of its `module` blocks.
-    fn collect(
-        &mut self,
-        items: &[Node],
-        path: &str,
-        headers: &[(Span, String)],
-        names: &mut Vec<String>,
-    ) {
-        for item in items {
-            match item {
-                Node::EnumDef { name, variants, .. } => {
-                    let own = variants.iter().map(|v| {
-                        let shape = (v.payload.len(), v.field_names.clone());
-                        (v.name.clone(), shape)
-                    });
-                    let own: Variants = own.collect();
-                    names.extend(own.keys().cloned());
-                    self.types.insert(name.clone());
-                    if !path.is_empty() {
-                        self.declare(format!("{path}::{name}"), own.clone());
-                    }
-                    self.declare(name.clone(), own);
-                }
-                Node::StructDef { name, .. } => {
-                    self.types.insert(name.clone());
-                }
-                Node::TypeAlias {
-                    name,
-                    target: TypeAnn::Named(target),
-                    ..
-                } => {
-                    self.aliases.insert(name.clone(), target.clone());
-                }
-                Node::Block { stmts, span } => {
-                    let header = headers.iter().find(|(at, _)| at == span);
-                    let inner = match header {
-                        Some((_, name)) if path.is_empty() => name.replace('.', "::"),
-                        Some((_, name)) => format!("{path}::{name}"),
-                        None => path.to_string(),
-                    };
-                    self.collect(stmts, &inner, headers, names);
-                }
-                _ => {}
-            }
-        }
-    }
-
-    fn declare(&mut self, owner: String, own: Variants) {
-        let first = self.local.insert(owner.clone());
-        let slot = self.owners.entry(owner).or_default();
-        if first {
-            *slot = Some(own);
-        } else if slot.as_ref() != Some(&own) {
-            *slot = None;
-        }
-    }
-
     /// The enum and the variant of a spelling with an owner, and whether the project names it.
     fn split(&self, spelled: &str) -> Option<(String, String, bool)> {
         let key = self.p.module_variant_key(spelled);
@@ -284,6 +231,10 @@ impl<'p, 'a> Enums<'p, 'a> {
 
     fn variants(&self, owner: &str) -> Option<&Variants> {
         self.owners.get(owner)?.as_ref()
+    }
+
+    fn place(&self, owner: &str, variant: &str) -> Option<i64> {
+        self.places.get(&format!("{owner}::{variant}")).copied()
     }
 
     /// May `owner`, a built-in name, be an enum of an imported file? The parser of one file does not

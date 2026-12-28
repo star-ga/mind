@@ -55,8 +55,8 @@ fn is_wide(node: &Node, ty: &TypeAnn) -> bool {
 }
 
 impl Stores<'_> {
-    /// Whether `node` reads the counter of a loop, which has 64 bits with small bounds too, or a
-    /// name that a closure captures and its record holds in 64 bits.
+    /// Whether `node` reads a counter with 64 bits, or a name that a closure captures and its record
+    /// holds in 64 bits.
     pub(super) fn counts(&self, node: &Node) -> bool {
         match node {
             Node::Lit(Literal::Ident(name), _) => {
@@ -122,11 +122,12 @@ impl Stores<'_> {
     }
 
     /// The body of a loop with the counter `var` from `start`. The type `ty` is the one of the
-    /// bounds, for the places that take the counter; its value is an `i64` but for a `u64` range
-    /// that starts high.
+    /// bounds, and of the counter. That of a `u64` range that starts low is no more than an `i64` holds.
     pub(super) fn count(&mut self, var: &str, start: &Node, ty: Ty, body: &[Node]) {
         let marks = self.counters.len();
-        if !is_u64(&ty) || starts_low(start) {
+        let small = matches!(&ty, Ty::Is(ty) | Ty::Free(ty)
+            if integer(ty).is_some_and(|int| int.bits < 64));
+        if !small && (!is_u64(&ty) || starts_low(start)) {
             self.counters.push(self.names.len());
         }
         self.scope(var, ty, body);

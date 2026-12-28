@@ -10,9 +10,14 @@
 //! every `u64`, and refuses `u == -1` and a pattern `-1` (`low_numbers`). Two unsigned sides and two
 //! signed sides stay as they are, so `u == -1 as u64` finds that mark.
 
+pub(super) mod asked;
+pub(super) mod counted;
 pub(super) mod first_sign;
+mod held;
 pub(super) mod low_numbers;
+mod one_type;
 mod searches;
+pub(super) mod unheld;
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
@@ -42,6 +47,8 @@ pub(super) struct State {
     pub(super) cut: BTreeMap<(usize, usize), CutNumber>,
     /// The method calls whose result has 32 bits in the back end (`calls::half_result`).
     pub(super) half_methods: HashSet<Span>,
+    /// The numbers that a type which no program wrote does not hold.
+    pub(super) unheld: unheld::Places,
 }
 
 impl State {

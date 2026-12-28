@@ -211,7 +211,7 @@ impl Decls {
     pub(in super::super) fn constant(&self, expr: &Node, env: &Env) -> Option<i64> {
         number(expr, &|name, _span| {
             if let Some(bound) = env.get(name) {
-                return self.fixed.get(&bound.site?.0).copied();
+                return self.fixed.numbers.get(&bound.site?.0).copied();
             }
             #[cfg(feature = "cross-module-imports")]
             if self.qualifiers.contains_key(&(_span.start(), _span.end()))

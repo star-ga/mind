@@ -4,8 +4,8 @@
 
 //! What the integer pass knows of a name.
 
-use super::Ty;
 use super::variants;
+use super::{Origin, Ty};
 use crate::ast::Span;
 
 /// A name in scope.
@@ -33,6 +33,12 @@ pub(super) struct Bound {
     pub(super) from: Option<variants::Binding>,
     /// The value is an `Option` and `ty` does not say so (`none_arm`).
     pub(super) option: Option<Ty>,
+    /// The type of a sum whose payloads a later value may still type (`none_arm`).
+    pub(super) later: Option<Ty>,
+    /// A counter of a range, a later payload, or a value made of one: no program wrote its type.
+    pub(super) unwritten: Option<Origin>,
+    /// It is a `let mut`.
+    pub(super) changes: bool,
     /// The length of an array of literals (`two_arrays`).
     pub(super) table: Option<usize>,
     /// The `let` of a new or unsigned `Vec` without a written element (`vec_element`).
@@ -52,6 +58,9 @@ impl Bound {
             open: None,
             from: None,
             option: None,
+            later: None,
+            unwritten: None,
+            changes: false,
             vec: None,
             table: None,
             payload: false,

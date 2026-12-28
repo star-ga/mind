@@ -4,14 +4,13 @@
 
 //! The forms where a lost integer type changes a value: an operator, a `let`, a call.
 
-use super::enum_number::gives_number;
 use super::mixed::first_sign::Ask;
 use super::open_shifts::{is_plain, joined_bits, joins_bits};
 use super::shown::Lat;
 use super::two_arrays::joined;
-use super::ty::{Int, Ty, arith, int_of, is_float, number_beside, through_ref};
+use super::ty::{Int, Ty, arith, number_beside, through_ref};
 use super::variants::{self, Binding};
-use super::{Engine, Typer, above_i64, keyed};
+use super::{Engine, Origin, Typer, above_i64, keyed};
 use crate::ast::{BinOp, BitOp, Literal, Node, TypeAnn};
 use crate::eval::declared_width::apply_narrow_kind;
 use crate::eval::operand_order::is_operand;
@@ -22,6 +21,7 @@ impl Typer<'_> {
     pub(super) fn let_stmt(&mut self, node: &mut Node) -> Ty {
         let Node::Let {
             name,
+            mutable,
             ann,
             value,
             span,
@@ -34,6 +34,9 @@ impl Typer<'_> {
         let declared = ann.as_ref().map(|ann| self.decls.resolve(ann));
         let want = declared.clone().or_else(|| self.variants.of(from).cloned());
         let keyed = declared.is_none() && keyed::is_literal(value);
+        let counted = self.counted(value).filter(|_| declared.is_none());
+        let made_later = self.mixed.unheld.made_later(*span);
+        let mut unwritten = counted.or(made_later.filter(|_| declared.is_none()));
         let mut ty = self.at(value, want.as_ref());
         if keyed {
             // The parts are typed already: a copy gives their types once more.
@@ -90,6 +93,16 @@ impl Typer<'_> {
         }
         let may_be_half = matches!(ty.int(), Some(Int::Half(_))) && self.may_be_half(value);
         let half = ann.is_none() && may_be_half && self.is_half(value);
+        let later = self.open_sum(written, counted.is_some(), &ty);
+        self.unheld_start(value, &ty, unwritten);
+        if later.is_some() {
+            if let Some(whole) = self.widened.get(span).cloned().map(Ty::Is) {
+                self.unheld_payload(value, &ty, &whole);
+                let given = whole != ty;
+                unwritten = unwritten.or(given.then_some(Origin::Payload));
+                ty = whole;
+            }
+        }
         let (ty, vec) = match open_element {
             true => self.vec_start(*span, value, ty),
             false => (ty, None),
@@ -104,43 +117,19 @@ impl Typer<'_> {
             bound.open = open;
             bound.from = (!written).then_some(from);
             (bound.vec, bound.table) = (vec, table);
+            (bound.later, bound.unwritten, bound.changes) = (later, unwritten, *mutable);
         });
         Ty::No
     }
 
-    pub(super) fn cast_expr(&mut self, node: &mut Node) -> Ty {
-        let Node::As { expr, ty, .. } = node else {
-            return Ty::No;
-        };
-        let from = through_ref(self.whole(expr));
-        let to = self.decls.resolve(ty);
-        if is_float(&to) {
-            self.ask_sign(expr, None);
-        }
-        // The evaluator reads no alias.
-        if self.engine == Engine::Evaluator && *ty != to {
-            *ty = to.clone();
-            self.changed = true;
-        }
-        if from.int() == Some(Int::U64) && is_float(&to) {
-            self.show_unsigned(expr);
-        }
-        let all = self.numbers(&from);
-        let written = self.engine != Engine::Updates && !gives_number(expr);
-        if written && !all.is_empty() && int_of(&to).is_some() {
-            self.read_number(expr, all);
-        }
-        Ty::Is(to)
-    }
-
     pub(super) fn assign(&mut self, name: &str, value: &mut Node) -> Ty {
-        let place = self.bound(name).cloned();
+        let (place, made) = (self.bound(name).cloned(), self.made(value));
         let want = place.as_ref();
         let mut ty = self.at(value, want.and_then(|bound| variants::written(&bound.ty)));
         let Some(target) = place else {
             return Ty::No;
         };
-        self.give_later(&target, &ty);
+        self.give_later(&target, value, &ty, made);
         self.keep_marks(name, &target, value);
         self.payload_written(name, &target.ty, &mut ty, value);
         if let Ty::Is(place) = &target.ty {
@@ -177,7 +166,9 @@ impl Typer<'_> {
         let (Node::Neg { operand, .. } | Node::BitNot { operand, .. }) = &mut *node else {
             return Ty::No;
         };
+        let made = self.made(operand);
         let ty = self.expr(operand);
+        self.unheld_minus(operand, &ty, made);
         self.payload_negated(operand, &ty);
         // `~a` of a `u8` has 8 bits, and `-a` of an `i8` wraps at 8 bits.
         let wraps = match ty.int() {
@@ -205,6 +196,7 @@ impl Typer<'_> {
             return Ty::No;
         };
         let op = *op;
+        let made = [self.made(left), self.made(right)];
         let (mut l, mut r) = if matches!(op, BinOp::Eq | BinOp::Ne) {
             self.place_beside(left, right);
             let (l, r) = (self.whole(left), self.whole(right));
@@ -222,6 +214,7 @@ impl Typer<'_> {
         };
         (l, r) = (number(left, &l, &r), number(right, &r, &l));
         (l, r) = (through_ref(l), through_ref(r));
+        self.unheld_operand(op, [(&**left, &l), (&**right, &r)], made);
         self.wide_beside((&mut **left, &l), (&mut **right, &r));
         self.f32_beside((&mut **left, &mut l), (&mut **right, &mut r));
         self.ask_sides(op, (left, &l), (right, &r));

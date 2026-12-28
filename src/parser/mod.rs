@@ -2617,10 +2617,10 @@ impl<'a> P<'a> {
         } else {
             None
         };
-        let span = Span::new(start, self.pos);
         if else_branch.is_none() {
             self.pos = brace; // the lines behind `}` belong to what follows the `if`
         }
+        let span = Span::new(start, self.pos);
         Ok(Node::If {
             cond: Box::new(cond),
             then_branch,
