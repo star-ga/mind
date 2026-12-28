@@ -20,6 +20,10 @@ pub(crate) fn listed(ty: &TypeAnn) -> TypeAnn {
             name: name(of),
             args,
         },
+        TypeAnn::RawPtr { mutable, pointee } => TypeAnn::RawPtr {
+            mutable,
+            pointee: Box::new(listed(&pointee)),
+        },
         ty => ty,
     }
 }

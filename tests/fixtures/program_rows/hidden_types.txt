@@ -1,0 +1,42 @@
+# A type parameter with the name of a type of the file hides that type: its place takes each value.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: the text that the program
+# writes. In the last section the parameter is the enum itself.
+
+=== enum_with_parts | prints 6 6 6 5 7
+enum W { P(i64), Q }
+fn same<W>(x: W) -> W { return x; }
+fn main() -> i64 { let k = 5; let b: u8 = 7; print(same(5) + 1); print(same(2 + 3) + 1); print(same(k) + 1); print(same(-5) + 10); print(same(b)); return 0; }
+
+=== enum_with_parts_float | prints 5 3
+enum W { P(i64), Q }
+fn same<W>(x: W) -> W { return x; }
+fn main() -> i64 { print((same(2.5) * 2.0) as i64); if same(true) { print(3); } return 0; }
+
+=== printed_and_returned | ends 5 | 5 7 9
+enum W { P(i64), Q }
+fn same<W>(x: W) -> W { return x; }
+fn show<W>(x: W) -> i64 { print(x as i64); return 0; }
+fn main() -> i64 { let b: u8 = 7; print(same(5)); print(same(b)); show(9); return same(5); }
+
+=== struct | prints 6 5 3
+struct T { v: i64 }
+fn same<T>(x: T) -> T { return x; }
+fn main() -> i64 { print(same(5) + 1); print((same(2.5) * 2.0) as i64); if same(true) { print(3); } return 0; }
+
+=== two_and_deep | prints 6 6 6
+struct T { v: i64 }
+enum W { P(i64), Q }
+fn two<W, T>(x: W, y: T) -> W { return x; }
+fn again<W>(x: W, n: i64) -> W { if n > 0 { return again(x, n - 1); } return x; }
+fn opt<W>(x: W) -> Option<W> { return Some(x); }
+fn main() -> i64 { print(two(5, 6) + 1); print(again(5, 3) + 1); match opt(5) { Some(v) => { print(v + 1); } None => { print(0); } } return 0; }
+
+=== enum_without_parts | prints 6 5 3
+enum U { A, B }
+fn same<U>(x: U) -> U { return x; }
+fn main() -> i64 { print(same(5) + 1); print((same(2.5) * 2.0) as i64); if same(true) { print(3); } return 0; }
+
+=== the_type_itself | refused E2001 | cannot hold a number
+enum W { P(i64), Q }
+fn part(x: W) -> i64 { return match x { W::P(n) => n, W::Q => 0 }; }
+fn main() -> i64 { return part(5); }

@@ -68,6 +68,7 @@ tables!(
     set_and_map,
     float_payloads,
     surplus_arguments,
+    hidden_types,
 );
 
 /// A pause of the test and its image together, longer than the limit, takes one short look from it.

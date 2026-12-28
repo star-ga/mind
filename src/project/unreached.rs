@@ -183,14 +183,16 @@ fn say(out: &[LeftOut], so: &str) {
 pub fn default_source_set(
     project_root: &Path,
     manifest: &super::ProjectManifest,
-) -> Option<Vec<PathBuf>> {
-    let mut set = super::sources::default_source_set(project_root, manifest)?;
+) -> Result<Option<Vec<PathBuf>>> {
+    let Some(mut set) = super::sources::default_source_set(project_root, manifest)? else {
+        return Ok(None);
+    };
     let block = manifest.targets.get(manifest.build.target.as_str());
     if block.is_some_and(|target| target.sources.is_some()) {
-        return Some(set); // A declared list is the program.
+        return Ok(Some(set)); // A declared list is the program.
     }
     let Ok(entry) = super::resolve_project_entry(project_root, &manifest.build.entry) else {
-        return Some(set);
+        return Ok(Some(set));
     };
     // A file that cannot be read stays: the check reports it.
     let texts: Vec<(PathBuf, String)> = set
@@ -204,13 +206,13 @@ pub fn default_source_set(
     let root = entry.parent().unwrap_or(project_root);
     let has_c = |target: &super::TargetConfig| target.native_sources.is_some();
     if manifest.targets.values().any(has_c) {
-        return Some(set); // The C code may call a function of any file.
+        return Ok(Some(set)); // The C code may call a function of any file.
     }
     if let Some(out) = left_out(&files, &entry, root, &[], &BTreeSet::new()) {
         say(&out, "a build leaves it out, and so does this check");
         set.retain(|path| !out.iter().any(|left| left.path == *path));
     }
-    Some(set)
+    Ok(Some(set))
 }
 
 /// Each file that is not part of the program.
@@ -228,7 +230,7 @@ fn left_out(
     for (path, text) in files {
         // A file that does not parse stays in: the build reports it.
         let module = crate::parser::parse(text).ok()?;
-        parsed.push((module_key(path, root, dep_roots), module));
+        parsed.push((module_key(path, entry, root, dep_roots), module));
     }
     let at = files.iter().position(|(path, _)| *path == entry)?;
     let reached = reached(&parsed[at].0, &parsed);

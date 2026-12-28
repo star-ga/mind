@@ -29,11 +29,15 @@ const QUOTED_INCLUDES: &[(&str, &str)] = &[
     ("mind_blas_f32_sum.h", include_str!("../../runtime-support/mind_blas_f32_sum.h")), ("mind_genref.h", include_str!("../../runtime-support/mind_genref.h")),
 ];
 
-/// The functions of a map and a set, in MIND: the parts of one source (`runtime_map`).
-pub(super) const MIND_RUNTIME_SUPPORT_MAP: [&str; 3] = [
+/// The last functions of `std.vec`, in MIND: the build and `mindc test` read this one text.
+pub(crate) const MIND_VEC: &str = include_str!("../../runtime-support/mind_vec.mind");
+
+/// The functions of a map and a set and [`MIND_VEC`]: the parts of one source (`runtime_map`).
+pub(super) const MIND_RUNTIME_SUPPORT_MAP: [&str; 4] = [
     include_str!("../../runtime-support/mind_map.mind"),
     include_str!("../../runtime-support/mind_map_text.mind"),
     include_str!("../../runtime-support/mind_map_table.mind"),
+    MIND_VEC,
 ];
 
 /// The stub with each quoted include spliced in at its include line.

@@ -243,7 +243,7 @@ fn a_private_function_is_meant_where_std_gives_no_such_name() {
 }
 
 #[test]
-fn a_function_that_the_runtime_lacks_is_no_function_of_the_build() {
+fn a_function_that_the_runtime_got_late_does_not_hide_one_of_the_program() {
     let util = "pub fn vec_zeroed(n: i64) -> i64 { return n; }";
     assert_eq!(meant("", util, "vec_zeroed(0)", &[]), "vec_zeroed");
 }

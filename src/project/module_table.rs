@@ -32,6 +32,7 @@ use std::collections::BTreeMap;
 
 use crate::ast::{FnDefData, Module, Node, TypeAnn};
 use crate::eval::type_aliases::LocalTypeAliases;
+use crate::test::std_import_fns::std_link_set::in_no_build;
 
 #[path = "exported_extern.rs"]
 mod exported_extern;
@@ -40,7 +41,6 @@ pub(crate) mod foreign_aliases;
 mod index;
 #[path = "members.rs"]
 pub(crate) mod members;
-pub(crate) mod same_path;
 #[path = "module_table_units.rs"]
 mod units;
 pub use exported_extern::ExportedExtern;
@@ -490,10 +490,9 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
     } else {
         for item in &items {
             match item {
+                Node::FnDef(fd, _) if !fd.is_pub && in_no_build(module_path, &fd.name) => {}
                 Node::FnDef(fd, _) => {
-                    if !fd.is_pub {
-                        unshown.push(fd.name.clone());
-                    }
+                    unshown.extend((!fd.is_pub).then(|| fd.name.clone()));
                     exported.push(fd.name.clone());
                     exported_fns.push(signature(fd.name.clone(), fd, &aliases));
                 }

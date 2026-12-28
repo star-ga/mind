@@ -4,6 +4,7 @@
 
 //! The forms that release 0.10 builds with a warning and that release 0.11 refuses.
 
+use super::super::elements::unseen::with_way;
 use super::{Refused, RefusedKind, message};
 
 /// The one switch of the forms that release 0.10 builds and release 0.11 refuses: a value whose type
@@ -23,7 +24,7 @@ impl Refused {
 
 /// The message for `refused`, with the release that refuses it where this one only warns.
 pub(crate) fn refusal_message(refused: &Refused) -> String {
-    let text = message(refused);
+    let text = with_way(message(refused));
     match refused.is_later() && refused.warns() {
         true => text + LATER,
         false => text,

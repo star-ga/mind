@@ -103,6 +103,7 @@ impl Stores<'_> {
     /// The body of a loop over `collection`: the variable of one over a map or a set is a key.
     pub(super) fn each(&mut self, var: &str, collection: &Node, body: &[Node]) {
         let of = self.node(collection, None);
+        self.walks_a_number(collection, &of);
         let key = match &of {
             Ty::Is(ty) => keyed(ty).map(|(_, parts)| parts[0].clone()),
             _ => None,

@@ -240,7 +240,7 @@ impl Decls {
     /// The fact of the value of the operator `node`: a `bool` for a comparison of any operands, else
     /// a number.
     pub(super) fn computed(&self, node: &Node, env: &Env, depth: usize) -> Fact {
-        let of = |node: &Node| self.fact_at(node, env, depth);
+        let of = |node: &Node| self.fact_at(node, env, depth).operand();
         let kind = match node {
             Node::Binary {
                 op: BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge,

@@ -331,6 +331,11 @@ empty list, and a set and a map stand for each other where they have the same ke
 and the values of the map are numbers: a set is stored as a map that holds 1 for each
 element. An assignment to a field or an element is `E2034`.
 
+A key of a map or a set is a whole number, a `bool`, a text or a value of an enum whose
+variants hold no value. `E2001` refuses each other type of key: two equal records, lists,
+tuples or variants with a value are two addresses, so an equal key would not be found, and
+two floats that print alike can differ.
+
 A value of the same width and the other sign is not refused in this release: a `u64` into an `i64`,
 an `i64` into a `u64` or a `usize`, an `i32` into a `u32`, and so on for 16 and 8 bits. It gets the
 warning `sign_change`, which names the cast, and the place reads its bits with its own sign. Release
@@ -369,6 +374,31 @@ Another layout is `E2001`, whatever the program reads: a field of `A` with anoth
 kind, width or sign, at another place, or missing. So is a text, a list or a float.
 With `struct A { a: i64, b: i64 }` and `struct B { b: i64, a: i64 }` a `B` is no `A`,
 and an `array<B>` is no `array<A>`: write `A { a: b.a, b: b.b }`.
+
+A type names a record, an enum or an alias that its module declares or imports; a `pub import`
+of an imported module gives the types of that one too, a plain `import` does not. Where a
+field, a payload or a result names a type that its module does not see, and the program has
+several types of that name, nobody can tell which one the value is. The value may be stored
+and handed on. A read or a store of a field of it, a `match` and a `print` of it, and a place
+with a known type are `E2001`, an operator is `E2005`: the text shows the type as
+`P (not seen in lib)`. In `lib`, import the module of the type and write its name with the
+module, as `import geo;` and `geo.P`. No file can import the main one: move a type of it into a
+module of its own that both import. Where each type of that name is a number, the value is
+an `i64` there and the declaration gets a warning.
+
+A cast of such a value to an integer type gives the number of its variant, as for an enum that
+the module sees. It is `E2016` where no number is right for each type of that name: two enums
+with other numbers, a number beside an enum with written numbers (`Red = 5`), a value of another
+type on one path, and a cast to fewer than 64 bits where one of the types is a record.
+A calculation takes the number of the cast, `(r.v as i64) + 1`: with an enum value itself each
+operator is `E2005`, unless the value can be a record, whose address calculates. A comparison
+with a number is `E2005` and a place of a number is `E2001` where the number of a variant is not
+its place in the enum, or two enums have that name.
+
+A bare `String`, `Vec` or `Map` that the module does not import is the one of the language. A
+type parameter `P` hides a record `P` in its own function only. A list without a written type
+keeps the record of its first values: after `let mut a = [P { x: 1 }];` a store of a record
+with another layout in `a` is `E2001`.
 
 These values may be read rightly, so release 0.10 builds them with the warning
 `narrowing`, and release 0.11 refuses them: a record of another name that has each
@@ -775,6 +805,12 @@ with the status 77 for an `i` below 0 or from `__mind_argc()` on, on every
 backend. `__mind_argc` and `__mind_argv` lower on the MLIR backend. On the native backend only the self-host compiler
 lowers them today: `mindc build --backend native` does not admit them yet.
 
+`E2003` also refuses a call of a std function that no build has. A function without `pub` of
+`std.vec`, `std.map` or `std.string` is a part of that module alone. `now_ns` of `std.time` calls a
+symbol that no back end has: call `hio_now_unix()` of `std.https_io` for the seconds of the system
+clock, or `hio_now_mono_ms()` for the milliseconds of a duration. `mindc check` and each build
+refuse the call. `--emit-mic3` and `--emit-evidence` run nothing and keep a call of `now_ns`.
+
 `E2042` refuses a file that imports a local, non-`std` module when no
 `Mind.toml` governs it (in its directory or a parent). `mindc build <file>`
 reports `error[build][E2042]: ...`; `mindc check`, `mindc test` and
@@ -805,6 +841,29 @@ Mind.toml. The message is:
     E2044: `--backend <flag>` disagrees with `[build] backend = "<manifest>"` in Mind.toml; refusing to choose one. Remove the flag or change the manifest.
 
 Remove the flag or change the manifest.
+
+`E2046` refuses a project in which one module name means two files. `mindc check`, `mindc test`,
+`mindc run` and every build give it, and the text names both files. Two files have one module path,
+as `a.mind` and `a/mod.mind`, or `x.y.mind` and `x/y.mind`: rename one of the two. Beside the entry
+`main.mind` the files `lib.mind` and `mod.mind` have the path of their folder too: that is refused
+only when a file imports the folder, as with `import crate;`. A module of the project has the path
+of a module of a path dependency, or two dependencies have it: rename one of the two. An import of
+one word, `import codec;`, fits `net/codec.mind` and `web/codec.mind`, or `net/codec.mind` of the
+project and `codec.mind` of a dependency: write the whole path, `import net.codec;` for the file of
+the project and `import crate.codec;` for the one of the dependency. A module of the build whose
+path ends with the word is an answer too, as `web/codec/mod.mind`, in the project and in each path
+dependency, and an import of a dependency has the same rule. The path of a folder module does not
+reach its functions alone: `import util;` with `util/mod.mind` fits `net/util.mind` of the build
+too, for a function that both declare. The same holds for `import net.codec.f;` with
+`net/codec.mind` in the project and `net/codec/f.mind` in a dependency: rename one of the two. An
+import that can mean two files is accepted when the program takes no name from it that would tell
+them apart. A name that one file of the build alone has does not, and neither does one with the same
+code in each file, when that code reads no other name. A name counts when the file with the import
+reads it, also behind a word that another import has too, and when a file reads it behind a module
+that has the import: `a.f()` with `import codec;` or `pub import codec;` in `a.mind`. A call
+`p.rank()` can mean the function `other_rank`, and the text says so. A target with a `sources` list
+has the same rule for the files of the list, and the whole path starts at the folder of `Mind.toml`:
+`import src.net.codec;`. Two names of one file, as a link and its target, are one file.
 
 In a manifest-captured project, a bare cross-module name is resolved against
 the current module's exact imports. If multiple imported modules export the
@@ -1114,6 +1173,10 @@ The result of `fn main` is the exit status of the program, a number: write
 `fn main() -> i64`, or `fn main()` for the status 0. Another number type is taken
 too, and a float gives the status 0. `E2001` refuses each other result, such as a
 text, a record, a list, an `Option` or a `Result`: its address would be the status.
+A number or a `bool` that ends the body of a `main` without a result type, or a way
+of an `if`, a `match` or a block at its end, is lost: it has the warning
+`value_change`. Write `fn main() -> i64` for this status, or `;` behind the value.
+A written `0` there is the status itself and has no warning.
 `main` has no parameter, or the two that the system fills (below). `E2001` refuses
 each other list of parameters where the body reads one of them. Where nobody reads
 them it is a warning, and release 0.11 refuses it.

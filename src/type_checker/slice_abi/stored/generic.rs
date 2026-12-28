@@ -5,13 +5,14 @@
 //! The result of a call that is no call of a plain function: a method, a generic function, a
 //! constructor of the prelude and the payload that a method takes out.
 
-use super::super::{StructFieldTypes, call_signature};
+use super::super::{StructFieldTypes, call_signature, canonical};
 use super::types::{Ty, integer, is_handle, qualified};
 use super::{Stores, Want};
 use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::eval::int_types::OPEN;
 use crate::eval::int_types::generics::{HOLE, meet, replace};
-use crate::type_checker::{enum_variants_of, scalar_class_of_ann};
+use crate::eval::type_aliases::{beside_params, each_name};
+use crate::type_checker::{enum_variants_of, scalar_class_of_ann, struct_name_in_scope};
 
 /// The function that `receiver.method(..)` runs, as `eval::traits` names it.
 pub(super) fn function(receiver: &Ty, method: &str) -> Option<String> {
@@ -30,6 +31,17 @@ pub(super) fn function(receiver: &Ty, method: &str) -> Option<String> {
     }
     let bare = name.rsplit('.').next().unwrap_or(&name).to_lowercase();
     Some(format!("{bare}_{method}"))
+}
+
+/// `ty` of the signature of a function of this file with the type parameters `params`. One with the
+/// name of a struct or an enum of the file hides that type: it gets a name here that no type has, so
+/// that its place takes each value, as the place of any other type parameter.
+pub(in super::super) fn in_signature(ty: &TypeAnn, params: &[String]) -> TypeAnn {
+    let open = |name: &str| params.iter().any(|param| param == name);
+    let is_type = |name: &str| enum_variants_of(name).is_some() || struct_name_in_scope(name);
+    let apart =
+        |name: &str| (open(name) && is_type(name)).then(|| TypeAnn::Named(format!("<{name}>")));
+    each_name(beside_params(ty, &open, &canonical), &apart)
 }
 
 /// `ret` with the type parameters of `params` at the types of the arguments. A number without a

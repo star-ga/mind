@@ -36,7 +36,7 @@ use crate::eval::eval_owned_symbol;
 use crate::parser;
 
 use super::top_level;
-use std_link_set::{AMBIENT_STD, StdLinkSet};
+use std_link_set::{AMBIENT_STD, StdLinkSet, as_built};
 
 /// One loaded std module: its fns and consts, and whether all its fns are
 /// admitted under their bare names (else only the runtime-support ones).
@@ -191,14 +191,11 @@ fn load_module(name: &'static str, whole: bool) -> Result<StdModule, String> {
 
 /// Parse `src` as std module `name` into its fns, consts and call targets.
 fn parse_module(name: &'static str, src: &str, whole: bool) -> Result<StdModule, String> {
-    let parsed = parser::parse(src).map_err(|errs| {
-        format!(
-            "failed to parse bundled std module '{name}': {}",
-            errs.iter()
-                .map(|e| e.to_string())
-                .collect::<Vec<_>>()
-                .join("; ")
-        )
+    let built = parser::parse(src).and_then(|parsed| as_built(name, parsed));
+    let parsed = built.map_err(|errs| {
+        let errs: Vec<String> = errs.iter().map(ToString::to_string).collect();
+        let errs = errs.join("; ");
+        format!("failed to parse bundled std module '{name}': {errs}")
     })?;
     let mut module = StdModule {
         name,
@@ -295,7 +292,7 @@ fn resolve_program(src: &str) -> Vec<Node> {
 
 /// An explicit `import std.x509` compiles `std.sha256` from source, including
 /// the helpers `sha256` calls. Those helpers are not runtime-support exports.
-/// The ambient `std.vec` name `vec_free` stays refused: nothing imported it.
+/// A function without `pub` of the ambient `std.vec` stays refused: no build has it.
 #[cfg(test)]
 #[test]
 fn explicit_import_admits_the_modules_it_imports() {
@@ -314,8 +311,8 @@ fn explicit_import_admits_the_modules_it_imports() {
         "std.sha256 and its helpers must be admitted through import std.x509, got {names:?}"
     );
     assert!(
-        !names.contains("vec_free"),
-        "ambient vec_free must stay refused"
+        !names.contains("vec_bounds_stop"),
+        "vec_bounds_stop is a part of std.vec alone"
     );
 }
 
@@ -388,8 +385,9 @@ fn ambient_admission_ignores_import_order_and_depth() {
     let deep_last = resolve_program("import std.toml;\nimport std.tls13_handshake;\n");
     let (a, b) = (bare_fn_names(&deep_first), bare_fn_names(&deep_last));
     assert_eq!(a, b, "admission must not depend on import order");
-    assert!(a.contains("vec_len") && a.contains("map_insert") && a.contains("sha_ch"));
-    for unlinkable in ["vec_free", "vec_zeroed", "map_str_key_eq"] {
+    let linked = ["vec_len", "map_insert", "sha_ch", "vec_free", "vec_zeroed"];
+    assert!(linked.iter().all(|name| a.contains(*name)), "{a:?}");
+    for unlinkable in ["vec_bounds_stop", "map_str_key_eq"] {
         assert!(!a.contains(unlinkable), "{unlinkable} is not linkable");
     }
 }

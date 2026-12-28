@@ -18,6 +18,9 @@ use crate::diagnostics::Diagnostic;
 use crate::eval::closures::parts_mut;
 use std::collections::{BTreeMap, BTreeSet};
 
+#[cfg(feature = "std-surface")]
+pub(crate) use super::return_checks::unit_values::closed_ends::close as close_open_ends;
+
 const BINDING_HIDES_IMPORT: &str = "E2730";
 
 /// The start and the end of a path in the source.
@@ -25,6 +28,14 @@ type At = (usize, usize);
 
 /// Each path that a local takes: the words that it has for a qualifier, and its member.
 type Heads = BTreeMap<At, (String, String)>;
+
+/// The module that the evaluator runs: [`unfold`], then a 0 at each end that has no value.
+pub(crate) fn for_eval(module: &Module) -> Option<Module> {
+    let read = unfold(module);
+    #[cfg(feature = "std-surface")]
+    let read = close_open_ends(read.as_ref().unwrap_or(module), false).or(read);
+    read
+}
 
 /// Runs where the qualifiers of the file are installed. One report for each binding.
 pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errs: &mut Vec<Diagnostic>) {

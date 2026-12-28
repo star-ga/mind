@@ -8,7 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::stdlib::{bundled_module_ast, std_sources};
 use super::{LinkNames, calls};
-use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, runtime_support_exports};
+use crate::test::std_import_fns::std_link_set::{
+    AMBIENT_STD, LATE_RUNTIME_FNS, runtime_support_exports,
+};
 
 impl LinkNames {
     pub(super) fn new<'a>(
@@ -46,6 +48,7 @@ impl LinkNames {
             names.add_std(module);
         }
         let runtime = runtime_support_exports().iter().copied();
+        let runtime = runtime.filter(|n| !LATE_RUNTIME_FNS.contains(n));
         names.runtime = runtime.filter(|n| names.program.contains_key(*n)).collect();
         names.in_constants = calls::in_constants(&names, &read);
         names

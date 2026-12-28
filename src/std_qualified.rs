@@ -34,6 +34,8 @@
 //! local binding (a `let`, a parameter, a loop or match binding) spelled like a
 //! row is a value, with an import or without one.
 
+pub(crate) mod unbuilt;
+
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -75,8 +77,7 @@ const ROWS: &[(&str, &str)] = &[
     ("std.https_io", "hio_remaining_ms"),
     ("std.https_io", "hio_arm"),
     ("std.https_io", "hio_io_failure"),
-    // std.os_evidence runs procgroup_spawn, procgroup_wait_all and
-    // cpu_affinity_pin.
+    // std.os_evidence runs procgroup_spawn, procgroup_wait_all and cpu_affinity_pin.
     ("std.os_evidence", "procgroup_spawn_ev"),
     ("std.os_evidence", "procgroup_wait_all_ev"),
     ("std.os_evidence", "cpu_affinity_pin_ev"),
@@ -299,9 +300,8 @@ impl Drop for Guard {
 }
 
 /// Whether the call at `span` named `name` is a std-world call (qualified, or
-/// bare and resolving by name) in
-/// the map [`Guard`] installed. False when no guard is installed, so a path
-/// that never parsed a module cannot invent a refusal.
+/// bare and resolving by name) in the map [`Guard`] installed. False when no guard
+/// is installed, so a path that never parsed a module cannot invent a refusal.
 pub fn call_is_world(span: Span, name: &str) -> bool {
     INSTALLED.with(|slot| {
         slot.borrow()

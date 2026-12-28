@@ -8,15 +8,16 @@
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
-use crate::ast::TypeAnn;
+use crate::ast::{Node, TypeAnn};
 use crate::eval::lower::fixed_array_struct::struct_field_width;
 
-use super::super::facts::{Decls, Fact};
+use super::super::facts::{Decls, Env, Fact};
 use super::super::kinds::{Family, Num};
 use super::super::misfit::shown;
 use super::bare;
 use super::declared::Read;
-use super::type_names::{is_collection, is_open, may_be_text};
+use super::type_names::{Judge, is_collection, is_open, may_be_text};
+use super::unseen::is_unseen;
 
 /// The pairs of records whose fields are still to compare.
 type Open = RefCell<Vec<(String, String)>>;
@@ -34,6 +35,18 @@ fn same_number(a: Num, b: Num) -> bool {
         (Num::Is(a), Num::Literal(..)) => matches!(word(a), "i64" | "u64"),
         (Num::Is(a), Num::Float) => a == "f64",
         _ => true,
+    }
+}
+
+/// Is there a record in `fact`?
+fn holds_record(fact: &Fact) -> bool {
+    match fact {
+        Fact::Record(name) => !is_collection(name),
+        Fact::Elems(of, _) | Fact::Vec(of) => holds_record(of),
+        Fact::Map(of, key) => holds_record(of) || holds_record(&key.0),
+        Fact::Sum(ok, err, _) => holds_record(ok) || holds_record(err),
+        Fact::Tuple(parts, _) => parts.iter().any(holds_record),
+        _ => false,
     }
 }
 
@@ -55,6 +68,32 @@ impl Decls {
             (Fact::Tuple(a, _), Fact::Tuple(b, _)) => a.iter().zip(b).find_map(|(a, b)| part(a, b)),
             _ => None,
         }
+    }
+
+    /// Is there a record in `found` where `want` has one of another layout, or a known one for a
+    /// record that nobody can tell?
+    fn has_other_record(&self, want: &Fact, found: &Fact) -> bool {
+        let part = |a: &Fact, b: &Fact| self.has_other_record(a, b);
+        match (want, found) {
+            (Fact::Record(a), Fact::Record(b)) if is_unseen(a) || is_unseen(b) => a != b,
+            (Fact::Elems(a, _) | Fact::Vec(a), Fact::Elems(b, _) | Fact::Vec(b)) => part(a, b),
+            (Fact::Map(a, k), Fact::Map(b, l)) => part(a, b) || part(&k.0, &l.0),
+            (Fact::Sum(a, e, _), Fact::Sum(b, f, _)) => part(a, b) || part(e, f),
+            (Fact::Tuple(a, _), Fact::Tuple(b, _)) => a.iter().zip(b).any(|(a, b)| part(a, b)),
+            _ => self.other_field_in(want, found).is_some(),
+        }
+    }
+
+    /// Judge `value`, stored into a collection whose element type `want` nobody writes: its first
+    /// values say which record each read takes. Each way of an `if` or a `match` is judged.
+    pub(super) fn refuses_other_record(&self, want: &Fact, value: &Node, env: &Env) -> bool {
+        if !holds_record(want) {
+            return false;
+        }
+        let found = self.value_for(want, value, env);
+        let ways = matches!(found, Fact::Mixed | Fact::MaybeStr);
+        (ways || self.has_other_record(want, &found))
+            && self.refuses_other_type(want, (value, &found), env, Judge::Names)
     }
 
     /// Do the parts of a tuple not stand where the record `a` has its fields?
@@ -126,6 +165,7 @@ impl Decls {
             (Fact::Record(name), _) | (_, Fact::Record(name)) if is_collection(name) => {
                 list(want) && list(found)
             }
+            (Fact::Record(a), Fact::Record(b)) if is_unseen(b) => is_unseen(a),
             (Fact::Record(a), Fact::Record(b)) => {
                 if !self.one_record(a, b) {
                     open.borrow_mut().push((a.clone(), b.clone()));

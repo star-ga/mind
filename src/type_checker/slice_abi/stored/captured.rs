@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::uses::{self, Uses};
-use super::{Stores, canonical, types::Ty};
+use super::{Stores, canonical, status, types::Ty};
 use crate::ast::{ClosureData, Module, Span, StructLitField, TypeAnn};
 
 /// The type of each captured name, by the record of its closure. The function that holds a
@@ -22,6 +22,8 @@ pub(crate) struct Captured {
     pub(super) uses: Uses,
     /// Where an address surely leaves the program as a number.
     pub(super) leaves: BTreeSet<usize>,
+    /// Where a `main` without a result type ends in an expression.
+    pub(super) ends: status::Ends,
     /// The address of the last load or store.
     pub(super) loaded: Option<Span>,
 }
@@ -31,6 +33,7 @@ impl Captured {
         let mut found = Captured::default();
         uses::builders(&module.items, &mut found.builders);
         found.leaves = crate::certain_address::certain(module);
+        found.ends = status::ends(module);
         found
     }
 

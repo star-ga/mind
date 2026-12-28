@@ -104,7 +104,7 @@ fn a_bare_constant_with_two_values_stays_refused() {
 }
 
 #[test]
-fn two_files_of_one_module_path_with_one_function_name_are_refused() {
+fn two_files_of_one_module_path_are_refused() {
     assert_refused(
         "one_path_two_files",
         "import a;\nfn score() -> i64 {\n    a.v()\n}\n",
@@ -112,7 +112,7 @@ fn two_files_of_one_module_path_with_one_function_name_are_refused() {
             ("a", "pub fn v() -> i64 {\n    return 1;\n}\n"),
             ("a/mod", "pub fn v() -> i64 {\n    return 2;\n}\n"),
         ],
-        &["both give the function `v`"],
+        &["E2046", "a.mind`", "a/mod.mind`"],
     );
 }
 

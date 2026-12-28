@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 #[cfg(feature = "cross-module-imports")]
-use crate::{ast::TypeAnn, eval::int_types::Numbers, project::active_module_table::import_paths};
+use crate::{ast::TypeAnn, eval::int_types::Numbers};
 
 #[cfg(feature = "cross-module-imports")]
 mod alias_closure;
@@ -36,12 +36,12 @@ use alias_closure::resolve_qualified_alias_target;
 pub(crate) use alias_closure::writes_type;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use canonical_types::{
-    canonical_type_from, canonical_type_here, const_type_entries, declared_behind,
+    CastOf, Kinds, canonical_type_from, canonical_type_here, const_type_entries, declared_behind,
     declaring_module, each_const_type, enum_here, hidden_number_in, import_named,
-    imported_const_declared_types, type_of_owner,
+    imported_const_declared_types, module_imports, type_of_owner,
 };
 #[cfg(feature = "cross-module-imports")]
-pub(crate) use variant_problem::BareVariantProblem;
+pub(crate) use variant_problem::{BareVariantProblem, far_variant_problem};
 
 #[cfg(feature = "cross-module-imports")]
 #[derive(Clone, Debug, Default)]
@@ -60,6 +60,8 @@ pub(crate) struct Registry {
     alias_names: BTreeSet<String>,
     /// Module path -> its resolved import paths, for reading a type in its owner's scope.
     pub(crate) module_imports: BTreeMap<String, Vec<String>>,
+    /// Module path -> its `pub import` paths; a module without one has no entry.
+    passed_on: BTreeMap<String, Vec<String>>,
     /// `owner.NAME` -> the declared type of that module-level constant; `owner.f()` -> the
     /// result of a C function that `owner` declares.
     const_types: BTreeMap<String, TypeAnn>,
@@ -358,8 +360,7 @@ impl Registry {
                 ir.enum_variant_tags.insert(key.clone(), *tag);
             }
         }
-        let here = crate::ir::with_global_enums(crate::project::std_struct_schema::payloads_here);
-        for (key, payload) in here.as_ref().unwrap_or(&self.payload_types) {
+        for (key, payload) in &self.payload_types {
             if seen(key) {
                 let types = crate::eval::slice_abi::lists::all(payload);
                 ir.enum_payload_types.insert(key.clone(), types);
@@ -380,24 +381,6 @@ impl Registry {
             }
         }
     }
-}
-
-#[cfg(feature = "cross-module-imports")]
-pub(crate) fn module_imports(module: &crate::ast::Module) -> Vec<String> {
-    let owner = current_module_path();
-    let mut imports = Vec::new();
-    let mut pending: Vec<&crate::ast::Node> = module.items.iter().rev().collect();
-    while let Some(item) = pending.pop() {
-        match item {
-            // `module name { use x ... }` is a transparent Block: its imports are the file's.
-            crate::ast::Node::Block { stmts, .. } => pending.extend(stmts.iter().rev()),
-            crate::ast::Node::Import { path, .. } => {
-                imports.extend(import_paths(owner.as_deref(), path));
-            }
-            _ => {}
-        }
-    }
-    imports
 }
 
 #[cfg(feature = "cross-module-imports")]
@@ -606,13 +589,15 @@ pub(crate) fn rebuild(parsed: &[(String, crate::ast::Module)], enums: &mut crate
     let mut exported = BTreeSet::new();
     let mut declared = BTreeSet::new();
     let mut raw_alias_targets = BTreeMap::new();
-    let mut alias_imports = BTreeMap::new();
+    let (mut alias_imports, mut passed_on) = (BTreeMap::new(), BTreeMap::new());
     let mut const_types = BTreeMap::new();
     for (path, module) in parsed {
         let _module_guard = ModuleGuard::install(path.clone());
         let exports = collect_module_exports(path, module);
         let aliases = crate::eval::type_aliases::LocalTypeAliases::new(&module.items);
         alias_imports.insert(path.clone(), module_imports(module));
+        let on = canonical_types::passed_on(module);
+        passed_on.extend((!on.is_empty()).then(|| (path.clone(), on)));
         let mut explicit_exports = false;
         let mut pending: Vec<&crate::ast::Node> = module.items.iter().rev().collect();
         while let Some(item) = pending.pop() {
@@ -691,6 +676,7 @@ pub(crate) fn rebuild(parsed: &[(String, crate::ast::Module)], enums: &mut crate
     registry.alias_names = bare.map(str::to_string).collect();
     registry.alias_written = raw_alias_targets;
     registry.module_imports = alias_imports;
+    registry.passed_on = passed_on;
     registry.const_types = const_types;
     registry.note_type_params(parsed);
 

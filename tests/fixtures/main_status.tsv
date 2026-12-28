@@ -1,0 +1,65 @@
+# name, warnings, status, source
+number	1	0	fn main() { 5 }\n
+number_semicolon	0	0	fn main() { 5; }\n
+call	1	0	fn f(x: i64) -> i64 { x + 1 }\nfn main() { f(9) }\n
+call_semicolon	0	0	fn f(x: i64) -> i64 { x + 1 }\nfn main() { f(9); }\n
+call_with_a_result	0	10	fn f(x: i64) -> i64 { x + 1 }\nfn main() -> i64 { f(9) }\n
+call_of_nothing	0	0	fn g(x: i64) { print(x); }\nfn main() { g(4) }\n
+call_of_an_unwritten_result	1	0	fn g(x: i64) { x + 1 }\nfn main() { g(4) }\n
+print	0	0	fn main() { print(4) }\n
+print_semicolon	0	0	fn main() { print(4); }\n
+truth	1	0	fn main() { let a = 4; a > 3 }\n
+truth_semicolon	0	0	fn main() { let a = 4; a > 3; }\n
+truth_literal	1	0	fn main() { true }\n
+truth_with_a_result	0	1	fn main() -> i64 { let a = 4; (a > 3) as i64 }\n
+if_value	2	0	fn main() { let c = 3; if c > 2 { 5 } else { 6 } }\n
+if_semicolon	0	0	fn main() { let c = 3; if c > 2 { 5; } else { 6; } }\n
+if_chain	2	0	fn main() { let c = 3; if c > 4 { 5 } else if c > 2 { 6; } else { 7 } }\n
+if_one_way	1	0	fn main() { let c = 3; if c > 2 { 5 } }\n
+if_beside_a_print	1	0	fn main() { let c = 3; if c > 2 { 5 } else { print(1); } }\n
+match_value	2	0	fn main() { let c = 3; match c { 3 => 7, _ => { let d = c; d } } }\n
+match_print	0	0	fn main() { let c = 3; match c { 3 => print(7), _ => { print(8); } } }\n
+block	1	0	fn main() { { let a = 4; a } }\n
+block_semicolon	0	0	fn main() { { let a = 4; a; } }\n
+parentheses	1	0	fn main() { let a = 4; (a * 2) }\n
+small	1	0	fn main() { let a: u8 = 4; a }\n
+length	1	0	fn main() { let v: array<i64> = [1, 2]; v.len() }\n
+element	1	0	fn main() { let v = [4, 5]; v[1] }\n
+field	1	0	struct P { x: i64 }\nfn main() { let p = P { x: 6 }; p.x }\n
+push	0	0	fn main() { let mut v: array<i64> = [1]; v.push(4) }\n
+store	0	0	fn main() { let mut a = 4; a = 5 }\n
+loop	0	0	fn main() { let mut a = 4; while a > 0 { a = a - 1; } }\n
+return	0	5	fn main() { return 5; }\n
+written_unit	1	0	fn main() -> unit { 5 }\n
+alias_of_unit	1	0	type U = ();\nfn main() -> U { 5 }\n
+alias_of_a_number	0	5	type N = i64;\nfn main() -> N { 5 }\n
+other_function	0	0	fn g() { 5 }\nfn main() { g(); }\n
+unwritten_local	1	0	fn g(x: i64) { let y = x * 2; y }\nfn main() { g(4) }\n
+unwritten_truth	1	0	fn g(x: i64) { x > 2 }\nfn main() { g(4) }\n
+unwritten_chain	1	0	fn g(x: i64) { x + 1 }\nfn h(x: i64) { g(x) }\nfn main() { h(4) }\n
+unwritten_semicolon	0	0	fn g(x: i64) { x + 1; }\nfn main() { g(4) }\n
+unwritten_push	0	0	fn add(v: &mut array<i64>) { v.push(3) }\nfn main() { let mut v: array<i64> = [1]; add(v) }\n
+load	1	0	fn main() { let p = __mind_alloc(16); __mind_store_i64(p, 7); __mind_load_i64(p) }\n
+raw_store	0	0	fn main() { let p = __mind_alloc(16); __mind_store_i64(p, 7) }\n
+fraction	1	0	fn h() -> f64 { return 5.5; }\nfn main() { h() }\n
+fraction_repaired	0	5	fn h() -> f64 { return 5.5; }\nfn main() -> i64 { (h()) as i64 }\n
+payload	2	0	fn main() { let o: Option<i64> = Some(8); match o { Some(v) => v, None => 2 } }\n
+behind_a_return	1	0	fn main() { let c = 3; if c > 5 { return; } c }\n
+variant	1	0	enum C { R, G }\nfn main() { C::G }\n
+variant_with_a_value	0	0	enum V { One(i64), Two }\nfn main() { V::One(3) }\n
+zero	0	0	fn main() { print(1); 0 }\n
+zero_in_parentheses	0	0	fn main() { (0) }\n
+zero_beside_a_number	1	0	fn main() { let c = 3; match c { 3 => 7, _ => 0 } }\n
+zero_of_a_call	0	0	fn g(x: i64) { print(x); 0 }\nfn main() { g(4) }\n
+zero_of_a_name	1	0	fn main() { let a = 0; a }\n
+zero_calculated	1	0	fn main() { 0 + 0 }\n
+one	1	0	fn main() { print(1); 1 }\n
+far_call	1	0	import kc;\nfn main() { kc.p() }\n--- kc\npub enum P { Red, Green }\npub fn p() -> P { return P::Green; }\npub struct Q { v: P }\npub fn q() -> Q { return Q { v: P::Green }; }\npub enum S { A(i64), B }\npub fn s() -> S { return S::A(4); }\n
+far_name	1	0	import kc;\nfn main() { let a = kc.p(); a }\n--- kc\npub enum P { Red, Green }\npub fn p() -> P { return P::Green; }\npub struct Q { v: P }\npub fn q() -> Q { return Q { v: P::Green }; }\npub enum S { A(i64), B }\npub fn s() -> S { return S::A(4); }\n
+far_typed	1	0	import kc;\nfn main() { let a: kc.P = kc.p(); a }\n--- kc\npub enum P { Red, Green }\npub fn p() -> P { return P::Green; }\npub struct Q { v: P }\npub fn q() -> Q { return Q { v: P::Green }; }\npub enum S { A(i64), B }\npub fn s() -> S { return S::A(4); }\n
+far_variant	1	0	import kc;\nfn main() { kc.P::Green }\n--- kc\npub enum P { Red, Green }\npub fn p() -> P { return P::Green; }\npub struct Q { v: P }\npub fn q() -> Q { return Q { v: P::Green }; }\npub enum S { A(i64), B }\npub fn s() -> S { return S::A(4); }\n
+far_field	1	0	import kc;\nfn main() { kc.q().v }\n--- kc\npub enum P { Red, Green }\npub fn p() -> P { return P::Green; }\npub struct Q { v: P }\npub fn q() -> Q { return Q { v: P::Green }; }\npub enum S { A(i64), B }\npub fn s() -> S { return S::A(4); }\n
+far_branches	2	0	import kc;\nfn main() { if kc.p() == kc.P::Green { kc.p() } else { kc.P::Red } }\n--- kc\npub enum P { Red, Green }\npub fn p() -> P { return P::Green; }\npub struct Q { v: P }\npub fn q() -> Q { return Q { v: P::Green }; }\npub enum S { A(i64), B }\npub fn s() -> S { return S::A(4); }\n
+far_semicolon	0	0	import kc;\nfn main() { kc.p(); }\n--- kc\npub enum P { Red, Green }\npub fn p() -> P { return P::Green; }\npub struct Q { v: P }\npub fn q() -> Q { return Q { v: P::Green }; }\npub enum S { A(i64), B }\npub fn s() -> S { return S::A(4); }\n
+far_with_a_value	0	0	import kc;\nfn main() { kc.s() }\n--- kc\npub enum P { Red, Green }\npub fn p() -> P { return P::Green; }\npub struct Q { v: P }\npub fn q() -> Q { return Q { v: P::Green }; }\npub enum S { A(i64), B }\npub fn s() -> S { return S::A(4); }\n
+far_with_a_result	0	1	import kc;\nfn main() -> i64 { kc.p() as i64 }\n--- kc\npub enum P { Red, Green }\npub fn p() -> P { return P::Green; }\npub struct Q { v: P }\npub fn q() -> Q { return Q { v: P::Green }; }\npub enum S { A(i64), B }\npub fn s() -> S { return S::A(4); }\n

@@ -242,16 +242,13 @@ fn lint_project_cause(mo: i64, er: i64, text: i64) -> i64 {
     said
 }
 
-// The text of an error in the words of the compiler. Of two refusals the package says more, before
-// one of a dependency it says the place, and it does not sort the imports of a file with no project.
+// The text of an error in the words of the compiler. Before one of a dependency the package says the
+// place, and it does not sort the imports of a file with no project.
 fn lint_project_words(mo: i64, er: i64) -> i64 {
     let c: i64 = mo_er_code(er);
     let text: i64 = lint_project_copy(mo, mo_er_text(er));
     if mo_name_is(mo, c, "scope::imported_file_does_not_parse") == 1 {
         return lint_project_cause(mo, er, text);
-    }
-    if mo_name_is(mo, c, "scope::duplicate_module_path") == 1 {
-        return lint_say_cut(text, ": `", 0);
     }
     if mo_name_is(mo, c, "type_check::E2042") == 1 {
         return lint_say_sorted(text);

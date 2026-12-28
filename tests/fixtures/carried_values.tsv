@@ -97,11 +97,11 @@ one_type_on_each_way	typed_u64	5	fn f(c: i64, a: u64, b: i64) -> i64 { let x: i6
 one_type_on_each_way	ok_floats	2 1	fn f(c: i64, d: f64) -> i64 { let mut x = 1.0; if c > 0 { x = d; } return x as i64; }\nfn main() -> i64 { print(f(1, 2.5)); print(f(0, 2.5)); return 0; }
 one_type_on_each_way	whole_in_float	2	fn f(c: i64) -> i64 { let mut x = 0.5; if c > 0 { x = 2; } return x as i64; }\nfn main() -> i64 { print(f(1)); return 0; }
 one_type_on_each_way	bool_operand	8 1	fn f(c: i64) -> i64 { let x: i64 = 1 + if c > 0 { 7 } else { false }; return x; }\nfn main() -> i64 { print(f(1)); print(f(0)); return 0; }
-value_at_each_end	else_assign	55	fn w(c: i64) -> i64 { let mut x: i64 = 3; if c > 0 { 11 } else { x = 5; } }\nfn main() -> i64 { print(w(0) + 50); return 0; }
+value_at_each_end	else_assign	50	fn w(c: i64) -> i64 { let mut x: i64 = 3; if c > 0 { 11 } else { x = 5; } }\nfn main() -> i64 { print(w(0) + 50); return 0; }
 value_at_each_end	no_return	0	fn f(n: i64) -> i64 { if n > 5 { return 1; } }\nfn main() -> i64 { print(f(1)); return 0; }
 value_at_each_end	if_no_else	50	fn w(c: i64) -> i64 { if c > 0 { 11 } }\nfn main() -> i64 { print(w(0) + 50); return 0; }
 value_at_each_end	elif_return	50	fn w(n: i64) -> i64 { if n > 0 { return 1; } else if n < 0 { return 2; } }\nfn main() -> i64 { print(w(0) + 50); return 0; }
-value_at_each_end	match_arm_assign	54	fn w(c: i64) -> i64 { let mut x: i64 = 3; match c { 1 => 11, _ => { x = 4; }, } }\nfn main() -> i64 { print(w(0) + 50); return 0; }
+value_at_each_end	match_arm_assign	50	fn w(c: i64) -> i64 { let mut x: i64 = 3; match c { 1 => 11, _ => { x = 4; }, } }\nfn main() -> i64 { print(w(0) + 50); return 0; }
 value_at_each_end	f64	50	fn w(c: i64) -> f64 { if c > 0 { 1.5 } }\nfn main() -> i64 { print((w(0) + 50.0) as i64); return 0; }
 value_at_each_end	text	52	import std.string;\nfn w(c: i64) -> String { if c > 0 { return "ab"; } }\nfn main() -> i64 { print(string_len(w(1)) + 50); return 0; }
 value_at_each_end	record	54	struct P { x: i64 }\nfn w(c: i64) -> P { if c > 0 { return P { x: 4 }; } }\nfn main() -> i64 { print(w(1).x + 50); return 0; }

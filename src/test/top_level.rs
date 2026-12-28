@@ -107,7 +107,8 @@ fn is_integer(ty: &TypeAnn) -> bool {
     }
 }
 
-/// Give the declarations of an imported module their owned names.
+/// Give the declarations of an imported module their owned names. A call keeps the written name, so
+/// an end that a call of a function without a result leaves open is closed before, as in a build.
 pub(super) fn qualify_module_declarations(module: &mut Module, owner: &str, globals: bool) {
     fn qualify(items: &mut [Node], owner: &str, globals: bool) {
         for item in items {
@@ -125,6 +126,10 @@ pub(super) fn qualify_module_declarations(module: &mut Module, owner: &str, glob
                 _ => {}
             }
         }
+    }
+    #[cfg(feature = "std-surface")]
+    if let Some(closed) = crate::type_checker::local_qualifier::close_open_ends(module, false) {
+        *module = closed;
     }
     qualify(&mut module.items, owner, globals);
     #[cfg(feature = "std-surface")]

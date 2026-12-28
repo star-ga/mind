@@ -28,6 +28,35 @@ const SCALARS: [&str; 13] = [
     "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "isize", "f32", "f64", "bool",
 ];
 
+/// How a program writes the empty value of the collection or the text `head`.
+fn empty_form(head: &str) -> Option<&'static str> {
+    Some(match head {
+        "Vec" | "array" => "`vec_new()`, or `[]` where the type `array<T>` is written",
+        "String" | "string" => "`\"\"` or the text in quotes",
+        "Map" | "HashMap" | "map" => "`map_new()`, or `{}` where the type `map<K, V>` is written",
+        "Set" | "set" => "`{}` where the type `set<T>` is written",
+        _ => return None,
+    })
+}
+
+/// Does a module of the project that is not of std give a type with the name `head`?
+#[cfg(feature = "cross-module-imports")]
+fn given_by_project(head: &str) -> bool {
+    of_enum(head)
+        || crate::project::active_module_table::with(|table| {
+            table.is_some_and(|table| {
+                let all = table.all_exported_symbol_refs();
+                all.iter()
+                    .any(|(module, name)| *name == head && !module.starts_with("std."))
+            })
+        })
+}
+
+#[cfg(not(feature = "cross-module-imports"))]
+fn given_by_project(_head: &str) -> bool {
+    false
+}
+
 /// What a path is wrong by.
 pub(super) enum Fault {
     /// The head names an enum, which has no such variant.
@@ -105,6 +134,11 @@ impl Resolver<'_> {
         let flat = !rest.contains("::");
         if let Some((of, has)) = flat.then(|| file.variant(head, rest)).flatten() {
             return (!has).then(|| Fault::Variant(of.to_string()));
+        }
+        // A collection of the language has no functions behind its name, and no build knew one.
+        if !value && empty_form(head).is_some() {
+            return (!file.declares(head) && !given_by_project(head) && !unseen(&file))
+                .then_some(Fault::Nothing);
         }
         // A type that is no enum has associated functions and no member that is a value.
         // A struct of the file is the type of that name: only an `enum` could give it members,
@@ -252,13 +286,23 @@ pub(super) fn explain(mut report: Diagnostic, name: &str) -> Diagnostic {
         report.message = constant_changes(name);
     } else if matches!(report.code, UNKNOWN_IDENT_CODE | UNKNOWN_CALL_CODE) {
         if let Some((head, _)) = name.split_once("::") {
-            report.message = format!(
-                "`{name}` {NOTHING}: `{head}` is no enum and no module that this file declares \
-                 or imports"
-            );
+            report.message = match empty_form(head) {
+                Some(form) => format!(
+                    "`{name}` {NOTHING}: `{head}` has no functions behind `::`; write {form}"
+                ),
+                None => format!(
+                    "`{name}` {NOTHING}: `{head}` is no enum and no module that this file \
+                     declares or imports"
+                ),
+            };
         } else if let Some(kind) = file.only_a_type(name) {
             report.message =
                 format!("`{name}` is {kind}, {NOT_A_VALUE}, `{name} {{ .. }}` or `{name}::..`");
+        } else if let Some(module) = std_names::private_of(name) {
+            report.message = format!(
+                "`{name}` {NOTHING} here: it is a function without `pub` of `{module}`, and only \
+                 that module can call it; call a `pub fn` of `{module}` or write your own function"
+            );
         }
     }
     report

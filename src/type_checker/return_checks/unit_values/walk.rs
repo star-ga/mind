@@ -17,6 +17,7 @@ use super::{End, Facts};
 use crate::ast::{BinOp, Literal, Node, Param, Span, TypeAnn};
 use loops::is_endless;
 use names::Local;
+use operands::is_written_unit;
 
 /// What a place wants of the form in it.
 #[derive(Clone, Copy)]
@@ -25,16 +26,22 @@ struct Need<'t> {
     judged: bool,
     /// It is the end of a judged form.
     tail: bool,
+    /// It is the end of a function: a form with no value in it is an open way.
+    way: bool,
     /// Its written type, when it is known.
     ty: Option<&'t TypeAnn>,
 }
 
-const fn need(judged: bool) -> Need<'static> {
-    let (tail, ty) = (false, None);
-    Need { judged, tail, ty }
-}
-const NOTHING: Need = need(false);
-const VALUE: Need = need(true);
+const NOTHING: Need = Need {
+    judged: false,
+    tail: false,
+    way: false,
+    ty: None,
+};
+const VALUE: Need = Need {
+    judged: true,
+    ..NOTHING
+};
 
 impl Need<'_> {
     /// The need of the last statement of a list, of a branch, and inside of `( )`.
@@ -42,7 +49,7 @@ impl Need<'_> {
         Need {
             judged: false,
             tail: self.judged || self.tail,
-            ty: self.ty,
+            ..self
         }
     }
 }
@@ -54,14 +61,15 @@ pub(super) struct Walk<'a, 'f> {
     scope: usize,
     /// The result type of the function or closure around the cursor.
     result: Option<&'a TypeAnn>,
-    /// Has a `return` with a value, one with none, and one with a value of type unit been read in
-    /// it?
+    /// Has a `return` been read in it: with a value, with none, with a value of type unit?
     returns: (bool, bool, bool),
     /// Has the form that was read last a value on one of its ways?
     one_way: bool,
     found: Vec<Span>,
     /// The calls in a place whose written type is unit.
     dropped: BTreeSet<(usize, usize)>,
+    /// The statements that end a way of a function and give no value.
+    open: Vec<Span>,
 }
 
 impl<'a, 'f> Walk<'a, 'f> {
@@ -75,6 +83,7 @@ impl<'a, 'f> Walk<'a, 'f> {
             one_way: false,
             found: Vec::new(),
             dropped: BTreeSet::new(),
+            open: Vec::new(),
         }
     }
 
@@ -128,6 +137,7 @@ impl<'a, 'f> Walk<'a, 'f> {
         // The type of the parts of the end is known.
         let need = Need {
             ty: result,
+            way: true,
             ..NOTHING
         };
         let end = self.list(stmts, need, Span::new(0, 0));
@@ -178,7 +188,8 @@ impl<'a, 'f> Walk<'a, 'f> {
                         end
                     }
                     None => {
-                        self.list(then_branch, NOTHING, *span);
+                        let way = need.way;
+                        self.list(then_branch, Need { way, ..NOTHING }, *span);
                         End::Unit
                     }
                 }
@@ -373,6 +384,8 @@ impl<'a, 'f> Walk<'a, 'f> {
         );
         if !of_parts {
             self.one_way = end == End::Value;
+            let open = need.way && end == End::Unit;
+            self.open.extend(open.then(|| node.span()));
         }
         if need.judged && end == End::Unit {
             self.report(node, need.ty.is_some());
@@ -384,12 +397,4 @@ impl<'a, 'f> Walk<'a, 'f> {
 /// Is `ty` the type of a number or of a truth value?
 fn is_number(ty: Option<&TypeAnn>) -> bool {
     ty.is_some_and(|ty| crate::type_checker::scalar_class_of_ann(ty).is_some())
-}
-
-/// Is `node` the written unit `()`, also in parentheses?
-fn is_written_unit(node: &Node) -> bool {
-    match node {
-        Node::Paren(inner, _) => is_written_unit(inner),
-        node => matches!(node, Node::Tuple { elements, .. } if elements.is_empty()),
-    }
 }

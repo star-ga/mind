@@ -83,6 +83,13 @@ impl Kind {
     /// How a program writes a value of the type `ty` of this kind; `fixed`: the number is written.
     pub(super) fn value(self, ty: &str, fixed: bool) -> String {
         match self {
+            // A list and a map under the names that std gives them.
+            Kind::Record if ty == "std.vec.Vec" => {
+                "write the name of a list, as in `let v: array<i64> = [1, 2];`".to_string()
+            }
+            Kind::Record if ty == "std.map.Map" => {
+                "write the name of a map, as in `let m: map<i64, i64> = {1: 2};`".to_string()
+            }
             Kind::Text if fixed => "write the text in quotes".to_string(),
             Kind::Record if fixed => format!("write `{ty} {{ .. }}`"),
             Kind::Text | Kind::Record => {

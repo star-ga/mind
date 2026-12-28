@@ -32,9 +32,10 @@ use crate::fmt::replace::{read_source, replace_source};
 use crate::lint::rules::register_defaults;
 use crate::lint::{check_source as lint_source, mind_twin::agree, rule::RuleRegistry};
 use crate::project::{MindcraftConfig, ProjectManifest, RuleSeverity};
-use crate::type_checker::check_module_types_in_file;
+use crate::std_qualified::unbuilt;
 #[cfg(feature = "std-surface")]
 use crate::type_checker::const_values::cycles;
+use crate::type_checker::{TypeEnv, check_module_types_in_file};
 
 use gitignore::{
     build_gitignore_filter_from, collect_mind_files, find_git_root, find_git_root_from, project_set,
@@ -306,10 +307,7 @@ fn run_check_fix(opts: &CheckOptions) -> i32 {
 
     let files = match resolve_paths(&opts.paths, &config, project) {
         Ok(f) => f,
-        Err(e) => {
-            eprintln!("error[check]: {e}");
-            return 1;
-        }
+        Err(e) => return early_failure::human(&format!("error[check]: {e}")),
     };
 
     if files.is_empty() {
@@ -329,10 +327,7 @@ fn run_check_fix(opts: &CheckOptions) -> i32 {
     #[cfg(feature = "cross-module-imports")]
     let shared = match crate::project::single_file_scope::install_for_check(&captured) {
         Ok(guard) => guard,
-        Err(err) => {
-            eprintln!("{err}");
-            return 1;
-        }
+        Err(err) => return early_failure::human(&err.to_string()),
     };
 
     let (mut total_fixed_files, mut failed, mut converged) = (0usize, false, true);
@@ -540,6 +535,7 @@ fn resolve_paths(
         None
     };
 
+    let project = project.as_ref();
     if let Some(project) = project.filter(|_| paths.is_empty()) {
         if let Some(set) = project_set(project, filter.as_ref(), repo_root.as_deref())? {
             return Ok(set);
@@ -559,6 +555,9 @@ fn resolve_paths(
         }
     }
 
+    if let Some(project) = project.filter(|_| paths.iter().any(|path| Path::new(path).is_dir())) {
+        gitignore::program_refused(project, &out)?;
+    }
     out.sort(); // deterministic ordering
     Ok(out)
 }
@@ -681,11 +680,10 @@ fn check_types(path: &Path, source: &str, out: &mut Vec<CheckDiagnostic>) {
         module = read;
     }
 
-    // Salov loop-collapse S1: run the `#[collapse]` rewrite on the check path
-    // too, so an annotated-but-unprovable affine loop surfaces its `E2201`
-    // during `mindc check` (not only at build time).
-    // `mindc check` only surfaces reject diagnostics; the collapse receipts (S4)
-    // are consumed by the `--emit-evidence` build path, not the check path.
+    // Salov loop-collapse S1: run the `#[collapse]` rewrite on the check path too, so an
+    // annotated-but-unprovable affine loop surfaces its `E2201` during `mindc check` (not only at
+    // build time). `mindc check` only surfaces reject diagnostics; the collapse receipts (S4) are
+    // consumed by the `--emit-evidence` build path, not the check path.
     let (collapse_diags, _collapse_receipts) =
         crate::opt::collapse::collapse_module(&mut module, source, file_name);
     push_compiler_diags(path, collapse_diags, out);
@@ -702,12 +700,12 @@ fn check_types(path: &Path, source: &str, out: &mut Vec<CheckDiagnostic>) {
     let closures = crate::eval::desugar_closures(&mut module, source, file_name);
     push_compiler_diags(path, traits, out);
 
-    let env = crate::type_checker::TypeEnv::default();
-    let types = check_module_types_in_file(&module, source, file_name, &env);
+    let types = check_module_types_in_file(&module, source, file_name, &TypeEnv::default());
     #[cfg(feature = "std-surface")]
     let types = cycles::with_unread(types, &module, source, file_name);
     let types = crate::eval::closures::one_report(closures, types);
     push_compiler_diags(path, types, out);
+    push_compiler_diags(path, unbuilt::calls(&module, source, file_name), out);
 }
 
 /// Re-emit compiler `Diagnostic`s as `check`-schema diagnostics.

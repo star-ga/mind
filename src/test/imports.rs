@@ -32,6 +32,8 @@ use file_checks::check_file;
 #[cfg(feature = "cross-module-imports")]
 mod bare_calls;
 #[cfg(feature = "cross-module-imports")]
+mod std_text;
+#[cfg(feature = "cross-module-imports")]
 mod typecheck_paths;
 #[cfg(feature = "cross-module-imports")]
 use typecheck_paths::resolve_typecheck_imports;
@@ -339,24 +341,11 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
                 if !loaded_std.insert(owner.clone()) {
                     continue;
                 }
-                let Some(source) = crate::project::stdlib::std_source(&owner) else {
-                    return EvalSupport {
-                        setup_error: Some(format!("unresolved bundled evaluator module `{owner}`")),
-                        ..EvalSupport::default()
-                    };
-                };
-                let parsed = match crate::parser::parse_for_eval(source) {
+                let parsed = match std_text::parsed(&owner) {
                     Ok(parsed) => parsed,
-                    Err(errors) => {
+                    Err(error) => {
                         return EvalSupport {
-                            setup_error: Some(format!(
-                                "bundled evaluator parse failed for `{owner}`: {}",
-                                errors
-                                    .iter()
-                                    .map(ToString::to_string)
-                                    .collect::<Vec<_>>()
-                                    .join("; ")
-                            )),
+                            setup_error: Some(error),
                             ..EvalSupport::default()
                         };
                     }

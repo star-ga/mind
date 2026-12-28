@@ -24,6 +24,7 @@ use super::super::slots::struct_key;
 use super::super::sums::Variant;
 use super::declared::Read;
 use super::layout_class::{product_and_tagged, surely_apart};
+use super::unseen::is_unseen;
 use super::{bare, inside};
 
 /// The records of std that are the handle of a collection: a list or a map stands for them.
@@ -173,6 +174,10 @@ impl Decls {
         match (want, found) {
             (Fact::Record(name), _) if name.starts_with(CLOSURE_RECORD) => Read::Right,
             // A literal of a record that nothing declares has a refusal of its own.
+            (Fact::Record(a), Fact::Record(b)) if is_unseen(b) => match is_unseen(a) {
+                true => Read::Right,
+                false => Read::Wrong,
+            },
             (Fact::Record(a), Fact::Record(b)) => {
                 let known = self.knows_struct(b) || b.starts_with(CLOSURE_RECORD);
                 match known && !self.one_record(a, b) {
@@ -193,6 +198,8 @@ impl Decls {
             (Fact::Record(_), _) => match found.num() {
                 Num::NoValue(_) => Read::Right,
                 num if num.is_float() => Read::Wrong,
+                // A written number is the address of no record; 0 and -1 are marks for none.
+                Num::Literal(low, high) if low == high && !matches!(low, -1 | 0) => Read::Wrong,
                 _ if is_whole_value(found) => Read::Wrong,
                 _ => Read::Warned,
             },

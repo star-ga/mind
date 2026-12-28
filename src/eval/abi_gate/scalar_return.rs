@@ -21,7 +21,7 @@ use super::{PHASE, declarations};
 use crate::ast::{EnumVariant, Field, FnDefData, Literal, Module, Node, Pattern, TypeAnn};
 use crate::diagnostics::{Diagnostic, Span};
 use crate::eval::closures::node_children_ref;
-use crate::eval::type_aliases::LocalTypeAliases;
+use crate::eval::type_aliases::{LocalTypeAliases, each_name};
 
 mod values;
 use values::element;
@@ -84,10 +84,7 @@ pub fn check_enum_handle_scalar_return(
         return gate.out;
     }
     for function in &functions {
-        let result = function
-            .ret_type
-            .as_ref()
-            .map(|ty| gate.aliases.resolve(ty));
+        let result = gate.result(function);
         let known = gate.results.entry(&function.name);
         let known = known.or_insert_with(|| result.clone());
         if *known != result {
@@ -125,15 +122,25 @@ impl<'a> Gate<'a> {
         }
     }
 
+    /// `ty` of the signature of `function`. A type parameter hides the enum of its name: it gets a
+    /// name that no type has.
+    fn written(&self, function: &FnDefData, ty: &TypeAnn) -> TypeAnn {
+        let open = |name: &str| function.type_params.iter().any(|param| param == name);
+        let apart = |name: &str| open(name).then(|| TypeAnn::Named(format!("<{name}>")));
+        self.aliases.resolve(&each_name(ty.clone(), &apart))
+    }
+
+    fn result(&self, function: &FnDefData) -> Option<TypeAnn> {
+        let result = function.ret_type.as_ref();
+        result.map(|ty| self.written(function, ty))
+    }
+
     fn function(&mut self, function: &FnDefData) {
         let params = function.params.iter();
         let mut names: Names = params
-            .map(|p| (p.name.clone(), self.aliases.resolve(&p.ty)))
+            .map(|p| (p.name.clone(), self.written(function, &p.ty)))
             .collect();
-        let result = function
-            .ret_type
-            .as_ref()
-            .map(|ty| self.aliases.resolve(ty));
+        let result = self.result(function);
         let scalar = result.as_ref().is_some_and(is_bare_scalar);
         if scalar {
             let mut found = Vec::new();

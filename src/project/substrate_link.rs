@@ -77,9 +77,8 @@ use crate::runtime::types::BackendTarget;
 /// `print_bytes`, which the shim defines too, as a weak symbol the std.io
 /// object replaces with the same write.
 ///
-/// `std.time` is a member but cannot compile until `__mind_now_ns` is
-/// registered for the Rust/MLIR path; a program importing it fails the build
-/// with that diagnostic, as it already did before this list grew.
+/// `std.time` is a member without an object until `__mind_now_ns` is registered
+/// (`std_qualified::unbuilt`): a call of its function is refused.
 ///
 /// Every other bundled module is a member: a module `mindc check` admits at
 /// its import must also link, or a call into it type-checks and then fails in
@@ -456,6 +455,7 @@ pub(crate) fn compile_substrate_objects<'a>(
 ) -> Result<SubstrateArchive> {
     use crate::pipeline::{CompileOptions, lower_to_mlir};
 
+    let closure = crate::std_qualified::unbuilt::with_objects(closure);
     if closure.is_empty() {
         return Ok(SubstrateArchive {
             _dir: None,
@@ -467,8 +467,8 @@ pub(crate) fn compile_substrate_objects<'a>(
         .prefix("mind-substrate-")
         .tempdir()
         .map_err(|e| anyhow!("cannot create the substrate build directory: {e}"))?;
-    let plan = linkage_plan(sources, closure, link);
-    let _std_scope = std_only_scope(closure);
+    let plan = linkage_plan(sources, &closure, link);
+    let _std_scope = std_only_scope(&closure);
     let sub_opts = CompileOptions {
         func: None,
         enable_autodiff: false,
@@ -479,7 +479,6 @@ pub(crate) fn compile_substrate_objects<'a>(
 
     let mut objs: Vec<PathBuf> = Vec::new();
     for modname in closure {
-        let modname = *modname;
         let Some(src) = crate::project::stdlib::std_source(modname) else {
             continue;
         };

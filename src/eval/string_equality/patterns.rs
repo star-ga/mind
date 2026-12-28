@@ -334,6 +334,7 @@ impl Decls {
     /// Record a pattern of `declared` for a value with `fact`. Two enums of one name in two modules
     /// have other tags, so an arm of the other one never matches: it is no wrong value.
     pub(super) fn pattern_place(&self, declared: &Fact, fact: &Fact, span: Span) {
+        let fact = &fact.clone().beside(declared);
         let found = match (declared, fact) {
             (
                 Fact::Record(a) | Fact::Boxed(a) | Fact::Enum(Units { name: a, .. }, _),

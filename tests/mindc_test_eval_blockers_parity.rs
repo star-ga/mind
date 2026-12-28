@@ -18,9 +18,9 @@
 //! * a struct `const` is re-materialised FRESH at every use (the compiled
 //!   build inlines the literal, so two uses never share one record: 121,
 //!   not a leaked 131);
-//! * an ambient std fn that the runtime support does NOT link (`vec_free`)
-//!   is refused, the way the compiled build fails to link it — ambient
-//!   admission is exactly the linkable surface.
+//! * an ambient std fn that the runtime support does NOT link
+//!   (`vec_bounds_stop`) is refused by its name, as the compiled build refuses
+//!   it: ambient admission is exactly the linkable surface.
 //!
 //! Each positive case is ONE program with a `fn score() -> i64`. The
 //! interpreter leg runs it under `mindc test` with the expected score; the
@@ -113,13 +113,12 @@ fn score() -> i64 {
 }
 "#;
 
-/// `vec_free` is a std.vec fn the runtime support does NOT link: calling it
-/// with no import must be refused, exactly as the compiled build fails to
-/// link it. The `vec_len` control is a linkable ambient name and passes.
-const AMBIENT_VEC_FREE: &str = r#"
+/// `vec_bounds_stop` is a private fn of std.vec, so no build has it: calling it
+/// must be refused under `mindc test`, as the compiled build refuses it.
+/// The `vec_len` control is a linkable ambient name and passes.
+const AMBIENT_PRIVATE: &str = r#"
 fn score() -> i64 {
-    let v: Vec = vec_new();
-    return vec_free(v) + 5;
+    return vec_bounds_stop(0) + 5;
 }
 "#;
 
@@ -287,44 +286,43 @@ fn struct_const_materialises_fresh_at_every_use() {
 fn ambient_std_admits_only_what_runtime_support_links() {
     // The unlinkable name is refused under `mindc test` — the compiled build
     // cannot link it, and the interpreter must not pass what it cannot.
-    let (code, out) = mindc_test("ambient_vec_free", AMBIENT_VEC_FREE, 5);
+    let (code, out) = mindc_test("ambient_private", AMBIENT_PRIVATE, 5);
     assert_ne!(
         code, 0,
-        "vec_free is not in the runtime support the compiled build links; \
+        "vec_bounds_stop is not in the runtime support the compiled build links; \
          mindc test must refuse it:\n{out}"
     );
     assert!(
-        out.contains("unsupported operation"),
-        "expected the same refusal the unlinked call gives:\n{out}"
+        out.contains("`vec_bounds_stop` names nothing here"),
+        "expected the refusal by name:\n{out}"
     );
     // The linkable control keeps passing: ambient admission is the linkable
     // surface, not nothing.
     assert_interpreter("ambient_vec_len", AMBIENT_VEC_LEN_CONTROL, 5);
-    // Native leg: the artifact must FAIL TO LINK with the missing symbol. An
-    // executable names a MIND function `mind.<name>` at the object level.
-    let dir = scratch("ambient-vec-free-native");
+    // Native leg: the build refuses the name, and no linker has to say it.
+    let dir = scratch("ambient-private-native");
     fs::create_dir_all(dir.join(".git")).expect("project boundary");
     fs::write(
         dir.join("Mind.toml"),
-        "[package]\nname = \"ambient_vec_free\"\nversion = \"0.1.0\"\n\n[build]\nentry = \
+        "[package]\nname = \"ambient_private\"\nversion = \"0.1.0\"\n\n[build]\nentry = \
          \"main.mind\"\n",
     )
     .expect("write manifest");
     fs::write(
         dir.join("main.mind"),
-        format!("{AMBIENT_VEC_FREE}\nfn main() -> i64 {{\n    return score();\n}}\n"),
+        format!("{AMBIENT_PRIVATE}\nfn main() -> i64 {{\n    return score();\n}}\n"),
     )
     .expect("write entry");
     let built = common::run_build_captured(&common::require_mindc(), &dir, &[]);
     let log = text(&built);
     if built.status.success() {
-        panic!("the compiled build must not link an ambient-only vec_free call:\n{log}");
+        panic!("the compiled build must not take a call of a private std fn:\n{log}");
     }
     if common::gate::is_capability_gap(&String::from_utf8_lossy(&built.stderr)) {
         return;
     }
     assert!(
-        log.contains("undefined reference to `mind.vec_free'"),
-        "expected the linker's missing-symbol refusal:\n{log}"
+        log.contains("`vec_bounds_stop` names nothing here") && log.contains("E2003"),
+        "expected the refusal by name:\n{log}"
     );
 }

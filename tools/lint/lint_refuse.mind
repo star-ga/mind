@@ -70,6 +70,11 @@ pub fn lint_say_bad(form: i64, file: i64, bad: i64) -> i64 {
     if lint_is(lint_path_at(code), 0, lint_len(code), "type_check::E2042") == 1 {
         return lint_say_refuse(form, file, "type_check::E2042", text, "error[type-check][E2042]: ");
     }
+    // Two files for one module.
+    let two: i64 = lint_is(lint_path_at(code), 0, lint_len(code), "scope::duplicate_module_path") + lint_is(lint_path_at(code), 0, lint_len(code), "dependency::key_clash");
+    if two > 0 {
+        return lint_say_refuse(form, file, "type_check::E2046", text, "error[type-check][E2046]: ");
+    }
     // The code that the text names is the rule, as the compiler takes it: that of the first parse error.
     if lint_path_find(text, 0, "][E1001]") >= 0 {
         return lint_say_refuse(form, file, "type_check::E1001", text, "");
@@ -97,15 +102,6 @@ pub fn lint_say_list(m: i64, names: i64) -> i64 {
         i = i + 1;
     }
     i
-}
-
-// `text` up to the first `s` and `more` bytes of it.
-pub fn lint_say_cut(text: i64, s: String, more: i64) -> i64 {
-    let end: i64 = lint_path_find(text, 0, s);
-    if end < 0 {
-        return text;
-    }
-    lint_path_from(lint_path_at(text), end + more)
 }
 
 // A text that begins with "`FILE`, line L, column C: " without that place.

@@ -105,7 +105,7 @@ fn ck_dep_key_clash(t: i64) -> i64 {
 fn ck_dep_same_folder(t: i64) -> i64 {
     ck_dep_app(t, "dep-two-names-one-folder", "[dependencies]\naa = { path = \"lib\" }\nhelper = { path = \"lib\" }\n");
     ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"aa\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n");
-    ck_load(t, 2, "", "", "result 2\nerror dependency::key_clash lib/src/helper.mind");
+    ck_dep_good(t);
     ck_case(t, "dep-inside-sources");
     ck_toml(t, "[dependencies]\nhelper = { path = \"src/h\" }\n");
     ck_file(t, "src/main.mind", "import helper;\nfn main() -> i64 { helper.f() }\n");
