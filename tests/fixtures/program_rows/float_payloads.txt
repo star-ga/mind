@@ -32,8 +32,12 @@ fn main() -> i64 { let o = Ok(4); print(f(o)); let mut p: Result<i64, i64> = Err
 fn f(o: Option<Option<f64>>) -> i64 { match o { Some(q) => match q { Some(x) => (x * 2.5) as i64, None => 1 }, None => 7 } }
 fn main() -> i64 { let o = Some(Some(4)); print(f(o)); return 0; }
 
-=== its_warning | warned value_change | gets this value of type `Option<i64>` as a whole
+=== its_warning | warned value_change | give the place the type `Option<i64>` and write the cast where the value is read, `x as f64`
 fn f(o: Option<f64>) -> i64 { match o { Some(x) => (x * 2.5) as i64, None => 0 } }
+fn main() -> i64 { let o = Some(4); print(f(o)); return 0; }
+
+=== the_form_that_the_text_names | prints 10
+fn f(o: Option<i64>) -> i64 { match o { Some(x) => ((x as f64) * 2.5) as i64, None => 0 } }
 fn main() -> i64 { let o = Some(4); print(f(o)); return 0; }
 
 === a_list | refused E2001 | of type `array<f64>`

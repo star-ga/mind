@@ -182,9 +182,14 @@ impl Stores<'_> {
                     is_float(a) && integer(b).is_some() && is_payload(want.ty, found, (a, b));
                 let sure = is_float(a) || is_float(b) || text(a) && small(b) || text(b) && small(a);
                 let sure = sure && !made;
+                // No build takes a float payload, so the cast stands at the read.
+                let cast = match made {
+                    true => format!(" and write the cast where the value is read, `x as {part}`"),
+                    false => format!(", or write each part with a cast, `(x as {part})`"),
+                };
                 let why = format!(
                     "a part of the type `{of}` can hold what the type `{part}` does not; give the \
-                     place the type `{}`, or write each part with a cast, `(x as {part})`",
+                     place the type `{}`{cast}",
                     render_type(found)
                 );
                 (sure, why)
