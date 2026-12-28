@@ -85,8 +85,7 @@ pub fn vw_binop_code(aliases: i64, l: i64, r: i64, op: i64) -> i64 {
     vw_join(l, r)
 }
 
-// The type of `& | ^`. An 8 or 16 bit result has no width: `(a & b) + 100` on u8 is not
-// wrapped, `(a & b) + a` is, by a. Two such types that do not hold each other give 64 bits.
+// The type of `& | ^`: none for 8 or 16 bits, and 64 for two of them that do not hold each other.
 pub fn vw_bitwise_code(l: i64, r: i64) -> i64 {
     let c: i64 = vw_join(l, r);
     if nb_narrow_8_16(c) == 0 {
