@@ -119,14 +119,19 @@ impl Look<'_> {
         }
     }
 
-    /// May the innermost `let` of `name` bind a form that has no value?
+    /// May the innermost `let` of `name` bind a form that has no value? A part of a `let` with more
+    /// names may: [`Walk::ways`] reads the parts.
     fn names_nothing(&self, name: &str, lists: &Lists<'_>) -> bool {
-        let binds = |node: &Node| matches!(node, Node::Let { name: own, .. } if own == name);
+        let binds = |node: &Node| match node {
+            Node::Let { name: own, .. } => own == name,
+            Node::LetTuple { names, .. } => names.iter().any(|own| own == name),
+            _ => false,
+        };
         let Some(at) = lists.stmts.iter().rposition(binds) else {
             return (lists.outer).is_some_and(|outer| self.names_nothing(name, outer));
         };
         let Node::Let { value, .. } = &lists.stmts[at] else {
-            return false;
+            return true;
         };
         let before = Lists {
             stmts: &lists.stmts[..at],

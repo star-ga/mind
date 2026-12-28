@@ -154,6 +154,22 @@ fn a_call_without_a_value_gives_the_zero_of_its_warning() {
             "i64",
             "let u = h(n); match n { 1 => u, _ => { return 9; } }".into(),
         ),
+        // A part of a `let` with more names is a name too.
+        (
+            "part_in_a_branch",
+            "i64",
+            "let (a, b) = (h(n), 3); if n > 3 { return b; } else { a }".into(),
+        ),
+        (
+            "part_of_a_name",
+            "i64",
+            "let u = h(n); let (a, b) = (u, 3); if n > 3 { return b; } a".into(),
+        ),
+        (
+            "name_of_a_part",
+            "i64",
+            "let (a, b) = (h(n), 3); let c = a; if n > 3 { return b; } c".into(),
+        ),
         ("in_parentheses", "i64", format!("{cut} (h(n))")),
         (
             "branch_in_parentheses",
@@ -261,6 +277,11 @@ fn a_way_that_ends_in_an_expression_gives_its_value() {
         (
             "name_of_a_value",
             "let u = if n > 0 { 61 } else { 4 }; if n > 3 { return 9; } u",
+            false,
+        ),
+        (
+            "part_of_a_value",
+            "let (a, b) = (n + 60, 9); if n > 3 { return b; } a",
             false,
         ),
         ("in_parentheses", "if n > 3 { return 9; } (n + 60)", false),

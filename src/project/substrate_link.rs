@@ -77,8 +77,8 @@ use crate::runtime::types::BackendTarget;
 /// `print_bytes`, which the shim defines too, as a weak symbol the std.io
 /// object replaces with the same write.
 ///
-/// `std.time` is a member that no closure holds until `__mind_now_ns` is
-/// registered (`std_qualified::unbuilt`): a call of its function is refused.
+/// `std.time` is a member without an object until `__mind_now_ns` is registered
+/// (`std_qualified::unbuilt`): a call of its function is refused.
 ///
 /// Every other bundled module is a member: a module `mindc check` admits at
 /// its import must also link, or a call into it type-checks and then fails in
@@ -268,8 +268,14 @@ where
             }
         }
     }
-    imported.retain(|name| crate::std_qualified::unbuilt::has_object(name));
     imported
+}
+
+/// The modules of `closure` that a build compiles. The link names know the others too: a call of
+/// one of their functions is refused (`std_qualified::unbuilt`), and means no other function.
+pub(crate) fn with_objects(closure: &BTreeSet<&'static str>) -> BTreeSet<&'static str> {
+    let has_object = |name: &&str| crate::std_qualified::unbuilt::has_object(name);
+    closure.iter().copied().filter(has_object).collect()
 }
 
 /// The substrate objects of one build, packed into one static archive.
@@ -448,6 +454,7 @@ pub(crate) fn compile_substrate_objects<'a>(
 ) -> Result<SubstrateArchive> {
     use crate::pipeline::{CompileOptions, lower_to_mlir};
 
+    let closure = with_objects(closure);
     if closure.is_empty() {
         return Ok(SubstrateArchive {
             _dir: None,
@@ -459,8 +466,8 @@ pub(crate) fn compile_substrate_objects<'a>(
         .prefix("mind-substrate-")
         .tempdir()
         .map_err(|e| anyhow!("cannot create the substrate build directory: {e}"))?;
-    let plan = linkage_plan(sources, closure, link);
-    let _std_scope = std_only_scope(closure);
+    let plan = linkage_plan(sources, &closure, link);
+    let _std_scope = std_only_scope(&closure);
     let sub_opts = CompileOptions {
         func: None,
         enable_autodiff: false,
@@ -471,7 +478,6 @@ pub(crate) fn compile_substrate_objects<'a>(
 
     let mut objs: Vec<PathBuf> = Vec::new();
     for modname in closure {
-        let modname = *modname;
         let Some(src) = crate::project::stdlib::std_source(modname) else {
             continue;
         };

@@ -17,8 +17,16 @@
 
 mod common;
 use common::project_parity::{
-    assert_both_true, assert_build, assert_native_equal_or_refused, assert_refused, check,
+    Modules, assert_both_true, assert_build, assert_native_equal_or_refused, assert_refused, check,
+    eval_passes,
 };
+
+/// The words of the refusal of the one function of std that no back end has.
+const NO_CLOCK: [&str; 3] = [
+    "E2003",
+    "`now_ns` of `std.time` is in no build",
+    "hio_now_unix()",
+];
 
 /// Each function that std gives is in the build, also the ones that no C part of the runtime has.
 #[test]
@@ -56,14 +64,55 @@ fn a_function_of_std_that_check_takes_is_in_the_build() {
     }
 }
 
+/// The same with a program of two files: `mindc test` reads std by the imports of each file.
+#[test]
+fn a_function_of_std_has_one_meaning_in_each_file_of_a_program() {
+    const FREED: &str = "let a: Vec = vec_push(vec_new(), 4); let b: Vec = a; CALL; \
+                         return vec_len(a) + vec_len(b) + 1;";
+    const ZEROED: &str = "let at: i64 = vec_zeroed(3); if vec_zeroed(0) == 0 && \
+                          __mind_load_i64(at + 16) == 0 { return 1; } return 0;";
+    let freed = |call: &str| FREED.replace("CALL", call);
+    let of_main = |imports: &str, body: &str| {
+        let main = format!("import util;\n{imports}fn score() -> i64 {{ {body} }}\n");
+        (main, "pub fn k() -> i64 { return 1; }\n".to_string())
+    };
+    let of_module = |body: &str| {
+        let util = format!("import std.vec;\npub fn u() -> i64 {{ {body} }}\n");
+        let main = "import util;\nfn score() -> i64 { return u(); }\n";
+        (main.to_string(), util)
+    };
+    let vec = "import std.vec;\n";
+    let drops = "import std.vec;\npub fn drop_it(v: Vec) -> i64 { return vec_free(v); }\n";
+    for (name, (main, util)) in [
+        ("main", of_main(vec, &freed("vec_free(a)"))),
+        ("main_by_module", of_main(vec, &freed("vec.vec_free(a)"))),
+        ("main_no_import", of_main("", &freed("vec_free(a)"))),
+        ("module", of_module(&freed("vec_free(a)"))),
+        ("module_by_module", of_module(&freed("std.vec.vec_free(a)"))),
+        (
+            "through_a_module",
+            (of_main(vec, &freed("drop_it(a)")).0, drops.to_string()),
+        ),
+        ("zeroed_main", of_main(vec, ZEROED)),
+        ("zeroed_module", of_module(ZEROED)),
+    ] {
+        let stem = format!("first_two_files_{name}");
+        let modules = &[("util", util.as_str())];
+        assert_eq!(check(&stem, &main, modules).0, 0, "{stem}: check");
+        assert_both_true(&stem, &main, modules);
+    }
+}
+
 /// `check` and the build refuse `main` with `words`, and no tool behind them says a word.
-fn refused_by_name(stem: &str, main: &str, words: &[&str]) {
-    let (status, said) = check(stem, main, &[]);
+fn refused_by_name(stem: &str, main: &str, modules: Modules, words: &[&str]) {
+    let (status, said) = check(stem, main, modules);
     assert_ne!(status, 0, "{stem}: check takes it\n{main}");
     for word in words {
         assert!(said.contains(word), "{stem}: {word:?} is absent\n{said}");
     }
-    assert_refused(stem, main, &[], words);
+    assert_refused(stem, main, modules, words);
+    let (ok, log) = eval_passes(stem, main, modules, 1);
+    assert!(!ok, "{stem}: mindc test takes it\n{log}");
 }
 
 /// A function without `pub` of a module that no build compiles is refused by its name.
@@ -84,6 +133,7 @@ fn a_private_function_of_std_that_no_build_has_is_refused_in_check() {
         refused_by_name(
             &format!("first_private_{name}"),
             &main,
+            &[],
             &["E2003", &said, &of],
         );
     }
@@ -93,11 +143,6 @@ fn a_private_function_of_std_that_no_build_has_is_refused_in_check() {
 /// check and in each build, with the form to write.
 #[test]
 fn a_function_of_std_that_no_back_end_has_is_refused_in_check() {
-    let words = [
-        "E2003",
-        "`now_ns` of `std.time` is in no build",
-        "hio_now_unix()",
-    ];
     for (name, main) in [
         (
             "bare",
@@ -114,7 +159,92 @@ fn a_function_of_std_that_no_back_end_has_is_refused_in_check() {
              t = c.now_ns(); } return t; }\n",
         ),
     ] {
-        refused_by_name(&format!("first_clock_{name}"), main, &words);
+        refused_by_name(&format!("first_clock_{name}"), main, &[], &NO_CLOCK);
+    }
+}
+
+/// A file that imports `std.time` means the function of std by the bare name, also when a function
+/// of the program that no import of the file gives has that name.
+#[test]
+fn a_function_that_no_import_gives_does_not_stand_in_for_the_one_of_std() {
+    const CALL: &str = "pub fn b() -> i64 { return now_ns(); }";
+    const OWN: &str = "pub fn now_ns() -> i64 { return 1; }\n";
+    const KEPT: &str = "fn now_ns() -> i64 { return 1; }\n";
+    let main = "import other;\nfn score() -> i64 { return b(); }\n";
+    let of_main = format!("{main}{KEPT}");
+    let with = |imports: &str| format!("{imports}{CALL}\n");
+    let time = with("import std.time;\n");
+    let behind = with("import mid;\n");
+    let private = with("import std.time;\nimport util;\n");
+    let item = with("import std.time;\nimport util.a;\n");
+    let word = "import mid;\npub fn b() -> i64 { return mid.now_ns(); }\n";
+    let a = "pub fn a() -> i64 { return 2; }\n";
+    let (two, kept) = (format!("{OWN}{a}"), format!("{KEPT}{a}"));
+    let gives = "pub import std.time;\n";
+    let both = format!("import util;\n{main}");
+    let uses = format!("import std.time;\n{a}");
+    let rows: [(&str, &str, Modules); 8] = [
+        ("behind_a_word", main, &[("mid", &uses), ("other", word)]),
+        ("private_of_main", &of_main, &[("other", &time)]),
+        (
+            "public_not_imported",
+            &both,
+            &[("util", &two), ("other", &time)],
+        ),
+        (
+            "private_of_an_import",
+            main,
+            &[("util", &kept), ("other", &private)],
+        ),
+        ("other_item", main, &[("util", &two), ("other", &item)]),
+        ("given_on", &of_main, &[("mid", gives), ("other", &behind)]),
+        (
+            "given_on_by_word",
+            &of_main,
+            &[("mid", gives), ("other", word)],
+        ),
+        (
+            "given_on_beside_own",
+            &both,
+            &[("util", OWN), ("mid", gives), ("other", &behind)],
+        ),
+    ];
+    for (name, main, modules) in rows {
+        refused_by_name(&format!("first_clock_{name}"), main, modules, &NO_CLOCK);
+    }
+}
+
+/// The twins: an import gives the function of the program, so the call means that one, beside an
+/// import of `std.time` too.
+#[test]
+fn a_function_that_an_import_gives_stands_before_the_one_of_std() {
+    const CALL: &str = "pub fn b() -> i64 { return now_ns(); }";
+    const OWN: &str = "pub fn now_ns() -> i64 { return 1; }\n";
+    const KEPT: &str = "fn now_ns() -> i64 { return 1; }\n";
+    let main = "import other;\nfn score() -> i64 { return b(); }\n";
+    let with = |imports: &str| format!("import std.time;\n{imports}{CALL}\n");
+    let whole = with("import util;\n");
+    let passed = with("import mid;\n");
+    let item = with("use util.now_ns;\n");
+    let word = "import std.time;\nimport util as u;\npub fn b() -> i64 { return u.now_ns(); }\n";
+    let rows: [(&str, Modules); 4] = [
+        ("imported", &[("util", OWN), ("other", &whole)]),
+        (
+            "passed_on",
+            &[
+                ("util", OWN),
+                ("mid", "pub import util;\n"),
+                ("other", &passed),
+            ],
+        ),
+        ("item", &[("util", KEPT), ("other", &item)]),
+        ("word", &[("util", OWN), ("other", word)]),
+    ];
+    for (name, modules) in rows {
+        let stem = format!("first_clock_own_{name}");
+        let (status, said) = check(&stem, main, modules);
+        assert_eq!(status, 0, "{stem}:\n{said}");
+        assert_both_true(&stem, main, modules);
     }
 }
 

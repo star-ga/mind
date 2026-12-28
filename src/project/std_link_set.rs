@@ -33,6 +33,9 @@
 
 use std::collections::{BTreeSet, HashSet};
 
+use crate::ast::Node;
+use crate::parser::ParseError;
+
 /// The std modules a program calls WITHOUT an import: the compiled build
 /// resolves their `string_*` / `vec_*` / `map_*` functions through the
 /// runtime-support library it links into every artifact, and the std modules
@@ -74,8 +77,22 @@ pub(crate) fn in_no_build(module: &str, name: &str) -> bool {
 )]
 pub(crate) const LATE_RUNTIME_FNS: [&str; 2] = ["vec_free", "vec_zeroed"];
 
-/// The text of [`LATE_RUNTIME_FNS`] that a build has. `mindc test` runs it too, not the body in std.
-pub(crate) const LATE_RUNTIME_TEXT: &str = runtime_src::MIND_VEC;
+/// Give the `items` of the std `module` the functions that a build links in the place of its own:
+/// [`LATE_RUNTIME_FNS`] of `std.vec`. Each way on which `mindc test` reads std asks here, so a
+/// call has one meaning in both engines.
+pub(crate) fn as_built(module: &str, items: &mut Vec<Node>) -> Result<(), Vec<ParseError>> {
+    if module != "std.vec" {
+        return Ok(());
+    }
+    for built in crate::parser::parse(runtime_src::MIND_VEC)?.items {
+        let Node::FnDef(def, _) = &built else {
+            continue;
+        };
+        items.retain(|item| !matches!(item, Node::FnDef(own, _) if own.name == def.name));
+        items.push(built);
+    }
+    Ok(())
+}
 
 /// What a native build of one program links from std.
 pub(crate) struct StdLinkSet {
@@ -195,7 +212,7 @@ mod tests {
         for module in AMBIENT_STD {
             let ast = crate::project::stdlib::bundled_module_ast(module).expect("bundled");
             for item in &ast.items {
-                if let crate::ast::Node::FnDef(def, _) = item {
+                if let Node::FnDef(def, _) = item {
                     assert_eq!(in_no_build(module, &def.name), !def.is_pub, "{}", def.name);
                     public += usize::from(def.is_pub);
                 }
@@ -276,8 +293,8 @@ mod tests {
             );
             assert_eq!(
                 set.contains(name),
-                SUBSTRATE_MODULES.contains(name) && crate::std_qualified::unbuilt::has_object(name),
-                "{name}: linked exactly when it is a substrate member with an object"
+                SUBSTRATE_MODULES.contains(name),
+                "{name}: linked exactly when it is a substrate member"
             );
             let mut fallback = import_closure(&program, std::iter::empty());
             let mut native = native;

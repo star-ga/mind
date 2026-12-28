@@ -9,10 +9,17 @@
 //! `--emit-mic3` and `--emit-evidence` run nothing and keep the call: a label of determinism is
 //! read from it. A module with nothing else gets no object, so an import of it alone builds.
 
+#[cfg(not(feature = "cross-module-imports"))]
+use std::collections::BTreeSet;
+
 use super::QualMap;
 use crate::ast::{FnDefData, Module, Node, Span};
 use crate::diagnostics::Diagnostic;
+#[cfg(feature = "cross-module-imports")]
+use crate::project::module_table::members::{self, given_by, in_program};
 use crate::type_checker::nerve_walk::walk;
+#[cfg(feature = "cross-module-imports")]
+use crate::type_checker::qualified_imports::Member;
 use crate::type_checker::{diag_from_span, resolve};
 
 /// The module, the function, and what to write in its place. A test reads each module of std and
@@ -36,9 +43,9 @@ pub(crate) fn calls(module: &Module, src: &str, file: Option<&str>) -> Vec<Diagn
         let quals = QualMap::from_module(module);
         let mut declared = Default::default();
         resolve::collect_decl_names(module, &mut declared);
-        let own = declared.contains(*name);
+        let bare = !declared.contains(*name) && bare_means(module, of, name);
         let mut check = |span: Span| {
-            if !quals.means(span, own, of, name) {
+            if !quals.means(span, bare, of, name) {
                 return;
             }
             let text = format!(
@@ -59,49 +66,71 @@ pub(crate) fn calls(module: &Module, src: &str, file: Option<&str>) -> Vec<Diagn
 }
 
 impl QualMap {
-    /// Does the call at `span` mean the function `name` of the std module `of`? `own`: the file
-    /// declares the name itself.
-    fn means(&self, span: Span, own: bool, of: &str, name: &str) -> bool {
+    /// Does the call at `span` mean the function `name` of the std module `of`? `bare`: does a call
+    /// that names no module mean it in this file?
+    fn means(&self, span: Span, bare: bool, of: &str, name: &str) -> bool {
+        let gives = |path: &str| {
+            let given = given_by(path, name);
+            given.contains(of) || given.is_empty() && behind(path, of, name)
+        };
         match self.refs.get(&span) {
-            None => !own && !of_another_module(of, name),
+            None => bare,
             Some(qual) => match self.by_qual.get(qual) {
-                Some(paths) => paths.iter().any(|path| path == of) && !replaced(of),
-                None => qual == of && !replaced(of),
+                Some(paths) => paths.iter().any(|path| gives(path)),
+                None => gives(qual),
             },
         }
     }
 }
 
-/// Is a bare `name` in this file the function of a module that is not `of`?
-#[cfg(all(feature = "cross-module-imports", feature = "std-surface"))]
-fn of_another_module(of: &str, name: &str) -> bool {
-    use crate::project::active_module_table::{lookup_visible_fn_owned, with};
-    let owner = crate::qualified_enums::current_module_path();
-    match lookup_visible_fn_owned(owner.as_deref(), name) {
-        Some((Some(module), _)) => module != of,
-        _ => with(|table| {
-            table.is_some_and(|table| {
-                let mut all = table.all_exported_symbol_refs().into_iter();
-                all.any(|(module, have)| have == name && module != of)
-            })
-        }),
+/// Does a bare `name` in the file `module`, which has no function of that name, mean the one of the
+/// std module `of`? A function that an import gives stands first, one of the program before that of
+/// std, and std before a function of the program that no import gives (`project::link_names`).
+fn bare_means(module: &Module, of: &str, name: &str) -> bool {
+    let mut paths = Vec::new();
+    imports(&module.items, &mut paths);
+    let mut given = paths
+        .iter()
+        .flat_map(|path| given_by(path, name))
+        .peekable();
+    match given.peek() {
+        Some(_) => given.all(|module| module == of),
+        None => !in_program(name),
     }
 }
 
-#[cfg(not(all(feature = "cross-module-imports", feature = "std-surface")))]
-fn of_another_module(_of: &str, _name: &str) -> bool {
-    false
+/// The paths of the imports of `items`, also of those in a `module` block.
+fn imports(items: &[Node], out: &mut Vec<String>) {
+    for item in items {
+        match item {
+            Node::Import { path, .. } => out.push(path.join(".")),
+            Node::Block { stmts, .. } => imports(stmts, out),
+            _ => {}
+        }
+    }
 }
 
-/// Does the project have a module of its own in the place of the std module `of`?
+/// Is the function `name` behind the module of `path`, which has none itself, that of `of`?
 #[cfg(feature = "cross-module-imports")]
-fn replaced(of: &str) -> bool {
-    let own = format!("crate.{of}");
-    crate::project::active_module_table::with(|table| table.is_some_and(|t| t.get(&own).is_some()))
+fn behind(path: &str, of: &str, name: &str) -> bool {
+    let asked = (name.to_string(), Member::Function);
+    let found = members::behind(path, None);
+    found.get(&asked).is_some_and(|(module, _)| module == of)
 }
 
 #[cfg(not(feature = "cross-module-imports"))]
-fn replaced(_of: &str) -> bool {
+fn behind(_path: &str, _of: &str, _name: &str) -> bool {
+    false
+}
+
+/// Without modules of a program an import of std gives the function of its own module alone.
+#[cfg(not(feature = "cross-module-imports"))]
+fn given_by(path: &str, _name: &str) -> BTreeSet<String> {
+    BTreeSet::from([path.to_string()])
+}
+
+#[cfg(not(feature = "cross-module-imports"))]
+fn in_program(_name: &str) -> bool {
     false
 }
 
