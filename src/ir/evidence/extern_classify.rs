@@ -23,7 +23,7 @@ use crate::ir::ValueId;
 /// `__mind_argc()`: `i` is the constant 0 (`argv[0]` is the first argument or the
 /// null terminator) and no loop carries it, because a loop body names a variable by
 /// its start id. A constant below 0 counts too: the call ends the program before it
-/// reads an argument (`std_bounds_stop` in std.arena), so it has no result to vary.
+/// reads an argument (the length check of std.keccak), so it has no result to vary.
 pub(super) fn call_is_unclassified(
     name: &str,
     args: &[ValueId],

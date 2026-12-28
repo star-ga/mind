@@ -20463,7 +20463,7 @@ pub fn lower_program(ast_addr: i64, buf: i64) -> EmitState {
 }
 
 pub fn flush_to_stdout(s: EmitState) -> i64 {
-    __mind_write(1, string_addr(s.buf), string_len(s.buf), 0 - 1)
+    print_bytes(string_addr(s.buf), string_len(s.buf))
 }
 
 // ===========================================================================

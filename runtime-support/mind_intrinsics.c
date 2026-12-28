@@ -591,9 +591,10 @@ MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_exit_group(int64_t a0) {
 
 // print_bytes — convenience: write `count` bytes from `buf_addr` to stdout.
 // Corresponds to std/io.mind `print_bytes(buf_addr, count)`.
-// Weak: when a build links the std.io object, its definition (the same write)
-// is the one used, so std.io links on the MLIR path without a collision.
+// Weak: when a build links the std.io object, its definition (the same check and
+// write) is the one used, so std.io links on the MLIR path without a collision.
 MIND_EXPORT_WEAK int64_t print_bytes(int64_t buf_addr, int64_t count) {
+    if (count < 0) __mind_oob_trap();
     return __mind_write(1, buf_addr, count, -1);
 }
 

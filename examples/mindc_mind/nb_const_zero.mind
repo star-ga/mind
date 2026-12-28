@@ -43,7 +43,28 @@ pub fn const_group_end(toks: Vec, buf: i64, p: i64, depth: i64) -> i64 {
     const_group_end(toks, buf, p + 1, depth)
 }
 
-// 1 when the group whose `(` is token `p` has the value 0.
+// 1 when token `p` is the `as` of a cast.
+pub fn const_is_cast(toks: Vec, buf: i64, p: i64) -> i64 {
+    if tok_kind(toks, p) != tk_ident() {
+        return 0;
+    }
+    is_ident_as(buf, tok_lo(toks, p), tok_hi(toks, p))
+}
+
+// 1 when the chain of casts at token `p` ends in an integer, or there is none. The last cast
+// decides: `0 as f64`, `(0) as f64` and `0 as i64 as f64` give no integer to divide by, and
+// `0 as f64 as i64` gives one.
+pub fn const_stays_int(toks: Vec, buf: i64, p: i64) -> i64 {
+    if const_is_cast(toks, buf, p) == 0 {
+        return 1;
+    }
+    if const_is_cast(toks, buf, p + 2) == 1 {
+        return const_stays_int(toks, buf, p + 2);
+    }
+    const_type_is_int(buf, tok_lo(toks, p + 1), tok_hi(toks, p + 1))
+}
+
+// 1 when the group whose `(` is token `p` has the value 0 and stays an integer.
 pub fn const_group_zero(toks: Vec, buf: i64, p: i64) -> i64 {
     let end: i64 = const_group_end(toks, buf, p + 1, 1);
     if end < p + 3 {
@@ -58,7 +79,7 @@ pub fn const_group_zero(toks: Vec, buf: i64, p: i64) -> i64 {
         return 0;
     }
     if __mind_load_i64(out) == 0 {
-        return 1;
+        return const_stays_int(toks, buf, end);
     }
     0
 }
@@ -88,17 +109,6 @@ pub fn const_name_zero(toks: Vec, buf: i64, p: i64) -> i64 {
     0
 }
 
-// 1 when token `p` does not start `as f64`: a cast to a float gives no integer to divide by.
-pub fn const_stays_int(toks: Vec, buf: i64, p: i64) -> i64 {
-    if tok_kind(toks, p) != tk_ident() {
-        return 1;
-    }
-    if is_ident_as(buf, tok_lo(toks, p), tok_hi(toks, p)) == 0 {
-        return 1;
-    }
-    const_type_is_int(buf, tok_lo(toks, p + 1), tok_hi(toks, p + 1))
-}
-
 // 1 when the group whose `(` is token `p` is a cast `(x as T)` of an x with the value 0,
 // which is 0 in each integer type.
 pub fn const_cast_zero(toks: Vec, buf: i64, p: i64) -> i64 {
@@ -125,7 +135,7 @@ pub fn const_zero_at(toks: Vec, buf: i64, p: i64) -> i64 {
     }
     if k == tk_lparen() {
         if const_cast_zero(toks, buf, p) == 1 {
-            return 1;
+            return const_stays_int(toks, buf, p + 5);
         }
         return const_group_zero(toks, buf, p);
     }
