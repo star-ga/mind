@@ -17,7 +17,8 @@ over the function here.
 After `import std.math;` a call with the word of the module, `std.math.abs(x)` or
 `math.abs(x)`, is always the function here, also beside an `abs` of the program.
 Where an import of std gives the name, as `std.detmath` gives `pow`, `math.pow`
-is that function. The native back end refuses the import by name.
+is that function. The value of a constant keeps the function in each file that reads
+the constant. The native back end refuses the import by name.
 
 The functions of `std/num.mind` have names that start with `__mind_num_`. No
 program may define a `__mind_` name (E2023), so no function of a program

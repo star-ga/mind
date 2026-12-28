@@ -279,6 +279,15 @@ fn no_value<'w>(
                 }
                 continue;
             };
+            // A reader that sees no `abs` of the program would take the one of std.
+            let own = world.units[world.reader.as_str()]
+                .fns
+                .contains_key(callee.as_str());
+            if !own && crate::number_fns::of_std::unseen(callee) {
+                return Some(format!(
+                    "calls `{callee}` of `{meant}`, which this module does not see: `{callee}` is the one of std here"
+                ));
+            }
             for bound in world.bound(callee, meant) {
                 let mut seen = Seen::default();
                 if !same(world, callee, bound, meant, &mut seen) {

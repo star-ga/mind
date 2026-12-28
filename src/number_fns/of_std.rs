@@ -6,6 +6,7 @@
 //! module has no source, and the parser folds the call to `abs(x)`, which a function of the
 //! program could answer. [`named`] puts the module back into the name of the call.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{declared, find};
@@ -13,8 +14,12 @@ use crate::ast::{Module, Node, Span};
 use crate::eval::closures::parts_mut;
 use crate::parser::import_words::{Meant, Words};
 use crate::project::active_module_table::qualified::written_path;
-use crate::project::active_module_table::{lookup_visible_fn_owned, resolve_import};
+use crate::project::active_module_table::{
+    Guard, ResolvedImportMap, ResolvedImportsGuard, lookup_visible_fn_owned, resolve_import,
+};
+use crate::project::module_table::ModuleTable;
 use crate::project::stdlib::{BUILTIN_STD_MODULES, std_source};
+use crate::qualified_enums::ModuleGuard;
 use crate::type_checker::nerve_walk::{any, walk};
 
 type At = (usize, usize);
@@ -46,6 +51,11 @@ pub(crate) fn seen(name: &str) -> Option<bool> {
     let owner = crate::qualified_enums::current_module_path();
     let (of, _) = lookup_visible_fn_owned(owner.as_deref(), name)?;
     Some(of.is_some_and(|of| of.starts_with("std.")))
+}
+
+/// Is the bare call `name` in this file the number function of std, as no function is seen?
+pub(crate) fn unseen(name: &str) -> bool {
+    find(name).is_some() && seen(name).is_none()
 }
 
 /// Does `module` write a number function with such a std module? Where another import shares the
@@ -103,6 +113,31 @@ pub(crate) fn named(module: &Module) -> Option<Module> {
     let words = &mut out.spelling.call_qualifiers;
     words.retain(|(span, _)| !done.contains(&at(span)));
     (!done.is_empty()).then_some(out)
+}
+
+/// The modules `parsed` of a program for the tables of its constants, each [`named`] as it is
+/// where it is compiled: with `table`, and with the `imports` that a captured project has. The
+/// value of a constant is lowered in its reader, which knows no word of the constant's module.
+pub(crate) fn all_named<'a>(
+    table: &ModuleTable,
+    imports: Option<&ResolvedImportMap>,
+    parsed: &'a [(String, Module)],
+) -> Cow<'a, [(String, Module)]> {
+    let constant = |node: &Node| matches!(node, Node::Const { .. });
+    let asks = |module: &Module| {
+        !written(module).is_empty() && module.items.iter().any(|item| any(item, &constant))
+    };
+    if !parsed.iter().any(|(_, module)| asks(module)) {
+        return Cow::Borrowed(parsed);
+    }
+    let _table = Guard::install_legacy(table.clone());
+    let _imports = imports.map(|imports| ResolvedImportsGuard::install(imports.clone()));
+    let named = parsed.iter().map(|(path, module)| {
+        let _reader = ModuleGuard::install(path.clone());
+        let whole = asks(module).then(|| named(module)).flatten();
+        (path.clone(), whole.unwrap_or_else(|| module.clone()))
+    });
+    Cow::Owned(named.collect())
 }
 
 fn write(

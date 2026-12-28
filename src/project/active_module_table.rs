@@ -30,7 +30,7 @@ pub(crate) use qualified::{
     QualifiedFn, exports, lookup_qualified_fn, qualified_owner, taken_word, two_modules,
 };
 
-pub(super) type ResolvedImportMap = BTreeMap<(String, Vec<String>), String>;
+pub(crate) type ResolvedImportMap = BTreeMap<(String, Vec<String>), String>;
 type QualifiedImportMap = BTreeMap<(String, usize, usize, String, bool), String>;
 
 thread_local! {

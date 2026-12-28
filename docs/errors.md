@@ -724,7 +724,8 @@ each argument and the result converted to `i64` as the call converts them. Any o
 call is bound from the reading module. A build refuses
 (`lower::imported_constant_call`) the read when that can reach a function other than
 the one the constant's module means: a function of that name that the reading module
-declares, or one of a third module that the build would call, also through further
+declares, one of a third module that the build would call, or a number function as
+`abs` where the reading module does not see the one of the program, also through further
 constants. Write the value in the constant, or give one of the two functions another
 name. `mindc test` keeps the functions apart.
 
