@@ -67,25 +67,35 @@ fn trimmed(code: &str, at: Span) -> Span {
     Span::new(at.end() - value.trim_start().len(), end)
 }
 
-fn comparison(number: &str) -> String {
+/// What stands in front of `number` and behind it when it is compared with 0.
+fn comparison(number: &str) -> [&'static str; 2] {
     let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
     match number.chars().all(word) {
-        true => format!("{number} != 0"),
-        false => format!("({number}) != 0"),
+        true => ["", " != 0"],
+        false => ["(", ") != 0"],
     }
 }
 
-/// The sources of `text` with the comparison at `places`, from the last to the first.
+/// The sources of `text` with the comparison at `places`. The parts are put in and no text is
+/// replaced, for a place can stand inside of another one: `let b: bool = f(n);`.
 fn written(sources: &[Vec<u8>], text: &str, places: &[Span]) -> Vec<Vec<u8>> {
+    let parts = places.iter().flat_map(|place| {
+        let (from, end) = (place.start(), place.end());
+        let [before, behind] = comparison(&text[from..end]);
+        // At one offset the ends stand in front of the starts, and the inner end in front of the
+        // outer end.
+        [(end, end - from, behind), (from, usize::MAX, before)]
+    });
+    let mut parts: Vec<_> = parts.collect();
+    parts.sort_unstable();
     let mut start = 0;
     let texts = sources.iter().map(|source| {
         let (from, end) = (start, start + source.len());
         start = end + 1;
         let mut out = source.clone();
-        let inside = |at: &&Span| at.start() >= from && at.end() <= end;
-        for at in places.iter().rev().filter(inside) {
-            let number = comparison(&text[at.start()..at.end()]);
-            out.splice(at.start() - from..at.end() - from, number.bytes());
+        let inside = |part: &&(usize, usize, &str)| (from..=end).contains(&part.0);
+        for (at, _, part) in parts.iter().rev().filter(inside) {
+            out.splice(at - from..at - from, part.bytes());
         }
         out
     });
@@ -194,6 +204,14 @@ mod tests {
             (
                 "fn f(n: i64, t: bool) -> bool { if n > 2 { t } else { n } }",
                 "{ t } else { n != 0 }",
+            ),
+            (
+                "fn g(b: bool) -> i64 { return 2; } fn f(n: i64) -> bool { return g(n); }",
+                "return (g(n != 0)) != 0;",
+            ),
+            (
+                "fn g(b: bool) -> i64 { return 2; } fn f(n: i64) -> bool { g(g(n - 1) & 2) & g(n) }",
+                "{ (g((g((n - 1) != 0) & 2) != 0) & g(n != 0)) != 0 }",
             ),
             (
                 "fn f(n: i64) -> bool { return if n > 2 { n - 4 } else { n }; }",
