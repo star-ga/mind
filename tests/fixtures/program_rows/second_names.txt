@@ -1,0 +1,266 @@
+# A name of the type `[T; N]` that took a list is a value: each second name, stored value and new
+# list takes a copy of it. One section is one program, read by tests/program_rows_run.rs. `prints`:
+# the text that the program writes. `ends`: its exit status, and the text before the stop.
+
+=== inferred | prints 1 9 1
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    let mut c = b;
+    c[0] = 9;
+    print(b[0]);
+    print(c[0]);
+    print(a[0]);
+    return 0;
+}
+
+=== after_a_later_value | prints 1 9 1
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let q: [i64; 2] = [1, 6];
+    let mut b: [i64; 2] = a;
+    b = q;
+    let mut c = b;
+    c[0] = 9;
+    print(b[0]);
+    print(c[0]);
+    print(q[0]);
+    return 0;
+}
+
+=== stores_in_the_first_name | prints 9 1
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    let c = b;
+    b[0] = 9;
+    print(b[0]);
+    print(c[0]);
+    return 0;
+}
+
+=== third_name | prints 1 1 9 2 8
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    let mut c = b;
+    let mut d = c;
+    d[0] = 9;
+    c[1] = 8;
+    print(b[0]);
+    print(c[0]);
+    print(d[0]);
+    print(b[1]);
+    print(c[1]);
+    return 0;
+}
+
+=== of_a_block | prints 1 9 1
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = { let z = a; z };
+    let mut c = { let y = b; y };
+    c[0] = 9;
+    print(b[0]);
+    print(c[0]);
+    print(a[0]);
+    return 0;
+}
+
+=== of_a_branch | prints 1 5 9 9
+fn pick(n: i64) -> i64 {
+    let a: array<i64> = [1, 2];
+    let a2: array<i64> = [5, 6];
+    let mut b: [i64; 2] = a;
+    let mut d: [i64; 2] = a2;
+    let mut c = if n == 1 { b } else { d };
+    c[0] = 9;
+    print(if n == 1 { b[0] } else { d[0] });
+    return c[0];
+}
+fn main() -> i64 {
+    let x = pick(1);
+    let y = pick(2);
+    print(x);
+    print(y);
+    return 0;
+}
+
+=== of_an_arm | prints 1 9
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let n = a.len();
+    let mut b: [i64; 2] = a;
+    let mut c = match n { 2 => b, _ => b };
+    c[0] = 9;
+    print(b[0]);
+    print(c[0]);
+    return 0;
+}
+
+=== name_of_an_arm | prints 3 9 1 1 7 1
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    print(match b { c => c[0] + c[1] });
+    match b {
+        c => {
+            let mut d = c;
+            d[0] = 9;
+            print(d[0]);
+            print(c[0]);
+        }
+    }
+    print(b[0]);
+    match b {
+        b => {
+            b[0] = 7;
+            print(b[0]);
+        }
+    }
+    print(b[0]);
+    return 0;
+}
+
+=== as_a_new_list | prints 1 9 1 8
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    let mut l: array<i64> = b;
+    l[0] = 9;
+    print(b[0]);
+    print(l[0]);
+    l = b;
+    l[0] = 8;
+    print(b[0]);
+    print(l[0]);
+    return 0;
+}
+
+=== in_a_list_and_a_record | prints 1 9 7
+struct L { v: array<i64> }
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    let mut m: array<array<i64>> = [];
+    m.push(b);
+    m[0][0] = 9;
+    let mut f = L { v: b };
+    f.v[0] = 7;
+    print(b[0]);
+    print(m[0][0]);
+    print(f.v[0]);
+    return 0;
+}
+
+=== in_a_loop | prints 6 1 9
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    let mut c = b;
+    let mut s = 0;
+    for i in 0..3 {
+        let mut d = b;
+        d[0] = d[0] + i;
+        s = s + d[0];
+        c[0] = 9;
+    }
+    print(s);
+    print(b[0]);
+    print(c[0]);
+    return 0;
+}
+
+=== lent_to_a_function | prints 3 1 2
+fn sum(p: array<i64>) -> i64 { let mut s = 0; for x in p { s = s + x; } return s; }
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    print(sum(b));
+    print(b[0]);
+    print(b.len());
+    return 0;
+}
+
+=== records_stay_the_same | prints 9 5
+struct P { x: i64 }
+fn main() -> i64 {
+    let a: array<P> = [P { x: 1 }, P { x: 2 }];
+    let mut b: [P; 2] = a;
+    let mut c = b;
+    c[0].x = 9;
+    print(b[0].x);
+    c[1] = P { x: 5 };
+    print(b[1].x + 3);
+    return 0;
+}
+
+=== a_constant_list | prints 2 9 1
+const K: array<i64> = [1, 2];
+fn first() -> i64 {
+    let b: [i64; 2] = K;
+    return b[0];
+}
+fn main() -> i64 {
+    let mut b: [i64; 2] = K;
+    print(b[1]);
+    b[0] = 9;
+    print(b[0]);
+    print(first());
+    return 0;
+}
+
+=== a_name_of_a_constant_list | prints 2 1
+const K: array<i64> = [1, 2];
+fn main() -> i64 {
+    let k = K;
+    let b: [i64; 2] = k;
+    print(b[1]);
+    print(k[0]);
+    return 0;
+}
+
+=== a_constant_list_of_a_branch | prints 2 4
+const K: array<i64> = [1, 2];
+fn pick(n: i64) -> i64 {
+    let b: [i64; 2] = if n == 1 { K } else { [3, 4] };
+    return b[1];
+}
+fn main() -> i64 {
+    print(pick(1));
+    print(pick(2));
+    return 0;
+}
+
+=== a_constant_list_to_a_function | prints 3 2
+const K: array<i64> = [1, 2];
+fn sum(b: [i64; 2]) -> i64 { return b[0] + b[1]; }
+fn give() -> [i64; 2] { return K; }
+fn main() -> i64 {
+    print(sum(K));
+    let g = give();
+    print(g[1]);
+    return 0;
+}
+
+=== a_longer_constant_list | ends 77 5
+const K: array<i64> = [1, 2, 3];
+fn main() -> i64 {
+    print(5);
+    let b: [i64; 2] = K;
+    print(b[1]);
+    return 0;
+}
+
+=== a_constant_list_of_another_file | prints 2 9
+import shared;
+fn main() -> i64 {
+    let mut b: [i64; 2] = shared.K;
+    print(b[1]);
+    let mut c = b;
+    c[0] = 9;
+    print(b[0] * 10 - 1);
+    return 0;
+}
+--- shared
+pub const K: array<i64> = [1, 2];

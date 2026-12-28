@@ -17,7 +17,9 @@ use crate::ast::{Node, StructLitField, TypeAnn};
 use crate::eval::declared_width::NarrowScalar;
 use crate::eval::one_tuple;
 
+mod fixed_copy;
 mod hidden_names;
+mod second_name;
 mod stored_parts;
 
 impl Typer<'_> {
@@ -58,7 +60,7 @@ impl Typer<'_> {
         if matches!(int_of(&place), Some(Int::Narrow(_))) {
             self.store(value, ty, &place);
         }
-        self.fill(value, &place);
+        self.fill_place(value, ty, &place);
     }
 
     pub(super) fn constant(&mut self, value: &mut Node, place: &TypeAnn) -> Ty {
@@ -112,6 +114,7 @@ impl Typer<'_> {
                 value,
                 ..
             } => {
+                self.lend(receiver);
                 let list = self.expr(receiver);
                 // A part of a fixed array of floats is a float place, one of a list that
                 // grows is not: no build stores a float in it.
@@ -134,6 +137,7 @@ impl Typer<'_> {
                 value,
                 ..
             } => {
+                self.lend(receiver);
                 let owner = self.expr(receiver);
                 let of = self.field(&owner, field);
                 self.at(value, variants::written(&of));
@@ -191,6 +195,7 @@ impl Typer<'_> {
         };
         let from: Binding = (*span, 0);
         let want = self.variants.of(from).map(variants::list_of);
+        self.lend(collection);
         let of = self.at(collection, want.as_ref());
         self.name_collection(collection, &of);
         let ty = round(of);

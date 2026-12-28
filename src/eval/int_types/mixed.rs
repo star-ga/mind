@@ -15,7 +15,7 @@ pub(super) mod low_numbers;
 mod searches;
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::cut_numbers::{Constants, CutNumber};
 use super::ty::{Int, Ty};
@@ -42,6 +42,12 @@ pub(super) struct State {
     pub(super) cut: BTreeMap<(usize, usize), CutNumber>,
     /// The method calls whose result has 32 bits in the back end (`calls::half_result`).
     pub(super) half_methods: HashSet<Span>,
+    /// The places that read the name of a literal of constants (`places::fixed_copy`).
+    pub(super) fixed: HashSet<Span>,
+    /// The copies of a name that holds its own list for a fixed array, each with the written type.
+    pub(super) copies: HashMap<Span, TypeAnn>,
+    /// The name that is typed next is only read, or changed in place, by the code around it.
+    pub(super) lent: Option<Span>,
 }
 
 impl State {

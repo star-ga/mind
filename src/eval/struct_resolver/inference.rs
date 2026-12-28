@@ -15,6 +15,7 @@
 use std::collections::HashMap;
 
 use crate::ast::{Literal, Node, Span, TypeAnn};
+use crate::eval::type_names::FIXED_COPY;
 
 use super::{Callees, FieldTypes, binders};
 
@@ -34,6 +35,22 @@ pub(super) fn unwrap_to_named(ty: &TypeAnn) -> Option<&str> {
         TypeAnn::Slice { element, .. } => unwrap_to_named(element),
         _ => None,
     }
+}
+
+/// The type of `out` when `value` is a copy `{ .. let mut out: T = ..; .. out }` of a list for a
+/// fixed array (`int_types::places::fixed_copy`).
+pub(super) fn copied(value: &Node) -> Option<&TypeAnn> {
+    let Node::Block { stmts, .. } = value else {
+        return None;
+    };
+    let [.., Node::Lit(Literal::Ident(out), _)] = &stmts[..] else {
+        return None;
+    };
+    let mut lets = stmts.iter().filter_map(|stmt| match stmt {
+        Node::Let { name, ann, .. } if name == out => ann.as_ref(),
+        _ => None,
+    });
+    lets.next().filter(|_| out.starts_with(FIXED_COPY))
 }
 
 fn array_element_struct(ty: &TypeAnn, struct_defs: &[String]) -> Option<String> {
@@ -121,6 +138,13 @@ fn infer_array_element_struct(
                     _ => None,
                 })
             }),
+        Node::Block { .. } => match copied(expr)? {
+            TypeAnn::Generic { args: parts, .. } => {
+                unwrap_to_named(parts.first()?).map(str::to_string)
+            }
+            TypeAnn::Array { element, .. } => unwrap_to_named(element).map(str::to_string),
+            _ => None,
+        },
         Node::ArrayLit { elements, .. } if !elements.is_empty() => {
             let first = infer_struct(&elements[0], vars, returns, field_types)?;
             elements

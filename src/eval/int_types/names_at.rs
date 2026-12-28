@@ -11,9 +11,11 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use super::ty::Ty;
+use super::calls::CLOSURE;
+use super::rebind::Read;
+use super::ty::{Ty, generic};
 use super::{Engine, Typer, elaborate, lowering_table};
-use crate::ast::{Literal, Module, Node, Span, TypeAnn};
+use crate::ast::{ClosureData, Literal, Module, Node, Span, TypeAnn};
 use crate::eval::closures::node_children_ref;
 use crate::eval::type_aliases::LocalTypeAliases;
 
@@ -60,6 +62,23 @@ impl Typer<'_> {
             sink.borrow_mut()
                 .insert((span.start(), span.end()), types.collect());
         }
+    }
+
+    /// The value is a closure of the result that is written.
+    pub(super) fn closure(&mut self, data: &mut ClosureData, span: Span) -> Ty {
+        self.note_captures(span, &data.captures);
+        let mark = self.order.len();
+        let ret = data.ret_type.as_ref().map(|ty| self.decls.resolve(ty));
+        let result = std::mem::replace(&mut self.variants.result, ret.clone());
+        let outer = self.result.take();
+        for param in &data.params {
+            let ty = Ty::Is(self.decls.resolve(&param.ty));
+            self.bind(&param.name, ty, true);
+        }
+        self.stmts(&mut data.body, Read::Value, ret.as_ref());
+        self.close(mark);
+        (self.result, self.variants.result) = (outer, result);
+        ret.map_or(Ty::No, |ret| generic(CLOSURE, vec![ret]))
     }
 
     fn read_names(&self, node: &Node, found: &mut BTreeMap<String, Option<TypeAnn>>) {

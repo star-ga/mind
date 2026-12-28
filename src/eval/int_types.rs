@@ -339,9 +339,12 @@ impl<'d> Typer<'d> {
     fn other(&mut self, node: &mut Node, kept: Read, want: Option<&TypeAnn>) -> Ty {
         self.note_names(node);
         match node {
-            Node::Lit(literal, span) => self.literal(literal, *span),
+            Node::Lit(..) => self.read(node, kept),
             Node::Paren(inner, _) => self.at(inner, want),
-            Node::Ref { inner, .. } => self.at(inner, want.map(variants::target)),
+            Node::Ref { inner, .. } => {
+                self.lend(inner);
+                self.at(inner, want.map(variants::target))
+            }
             Node::As { .. } => self.cast_expr(node),
             Node::Block { stmts, .. } | Node::Region { body: stmts, .. } => {
                 self.stmts(stmts, kept, want)
@@ -391,38 +394,8 @@ impl<'d> Typer<'d> {
                 Ty::Never
             }
             Node::Break { .. } | Node::Continue { .. } => Ty::Never,
-            Node::FieldAccess {
-                receiver, field, ..
-            } => {
-                let wanted = want.and_then(|want| variants::tuple_with(field, want));
-                let owner = self.at(receiver, wanted.as_ref());
-                let ty = self.field(&owner, field);
-                if let (Engine::Lowering, Ty::Is(tuple @ TypeAnn::Tuple { .. })) =
-                    (self.engine, owner.or_i64())
-                {
-                    if ty != Ty::No {
-                        self.cast(receiver, &tuple);
-                    }
-                }
-                ty
-            }
-            Node::IndexAccess {
-                receiver, index, ..
-            } => {
-                let wanted = want.map(variants::list_of);
-                let of = self.at(receiver, wanted.as_ref());
-                self.expr(index);
-                element(of)
-            }
-            Node::SliceRange {
-                receiver,
-                start,
-                end,
-                ..
-            } => {
-                self.expr(start);
-                self.expr(end);
-                self.expr(receiver)
+            Node::FieldAccess { .. } | Node::IndexAccess { .. } | Node::SliceRange { .. } => {
+                self.part_of(node, want)
             }
             Node::Try {
                 inner, is_option, ..

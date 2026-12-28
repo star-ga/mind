@@ -47,8 +47,11 @@ impl Typer<'_> {
         }
         let found = (!bound).then(|| self.decls.callee(callee, *span)).flatten();
         let wants = self.argument_types(callee, found.as_ref(), want);
-        let types = args.iter_mut().enumerate();
-        let types: Vec<Ty> = types.map(|(i, arg)| self.at(arg, wants.get(i))).collect();
+        let mut types = Vec::with_capacity(args.len());
+        for (i, arg) in args.iter_mut().enumerate() {
+            self.lend_argument((callee, found.as_ref()), (i, arg));
+            types.push(self.at(arg, wants.get(i)));
+        }
         if bound {
             return match self.bound(callee).map(|bound| &bound.ty) {
                 Some(Ty::Is(TypeAnn::Generic { args, .. })) => Ty::of(&args[0]),
@@ -80,8 +83,8 @@ impl Typer<'_> {
                 self.whole_of(arg, ty.clone());
             }
         }
-        for (arg, place) in args.iter_mut().zip(&found.params) {
-            self.fill(arg, &self.parameter_type(&found, place));
+        for ((arg, ty), place) in args.iter_mut().zip(&types).zip(&found.params) {
+            self.fill_place(arg, ty, &self.parameter_type(&found, place));
         }
         self.stored_by_call(&found, callee, &types, args);
         if !found.foreign && found.params.len() != args.len() {
@@ -212,7 +215,10 @@ impl Typer<'_> {
         };
         let span = *span;
         let args = args.iter_mut().zip(found.params.iter().skip(1));
-        let given = args.map(|(arg, param)| self.at(arg, Some(param)));
+        let given = args.map(|(arg, param)| {
+            self.lend(arg);
+            self.at(arg, Some(param))
+        });
         let full: Vec<Ty> = std::iter::once(owner).chain(given).collect();
         if self.engine == Engine::Lowering && !method.starts_with('#') {
             *method = format!("#{function}");
@@ -274,6 +280,7 @@ impl Typer<'_> {
             return ty;
         }
         let wanted = self.receiver_type(receiver, method);
+        self.lend(receiver);
         let mut owner = parts_of_ref(self.at(receiver, wanted.as_ref()));
         // A name of a bare `None` is an `Option` that no type names.
         if owner == Ty::No {

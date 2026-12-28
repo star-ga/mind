@@ -44,7 +44,7 @@ fn calculates(node: &Node) -> bool {
     }
 }
 
-fn bare(node: &Node) -> &Node {
+pub(super) fn bare(node: &Node) -> &Node {
     match node {
         Node::Paren(inner, _) => bare(inner),
         node => node,
@@ -95,6 +95,7 @@ impl Typer<'_> {
         #[cfg(test)]
         tests::TYPED.with(|typed| typed.set(typed.get() + 1));
         self.part = calculates(bare(node));
+        self.lend(node);
         self.expr(node)
     }
 

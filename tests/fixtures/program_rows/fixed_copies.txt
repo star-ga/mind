@@ -1,0 +1,290 @@
+# A place of a fixed array takes a copy of the elements of a list, and as many as its type says.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: the text that the program
+# writes. `ends`: its exit status, and the text before the stop.
+
+=== name | prints 1 9 2
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let b: [i64; 2] = a;
+    b[0] = 9;
+    print(a[0]);
+    print(b[0]);
+    print(b[1]);
+    return 0;
+}
+
+=== back | prints 1 2 9
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let b: [i64; 2] = a;
+    a[1] = 9;
+    print(b[0]);
+    print(b[1]);
+    print(a[1]);
+    return 0;
+}
+
+=== computed | prints 1 9 2
+fn id(x: i64) -> i64 { return x; }
+fn main() -> i64 {
+    let a: array<i64> = [id(1), 2];
+    let b: [i64; 2] = a;
+    b[0] = 9;
+    print(a[0]);
+    print(b[0]);
+    print(b[1]);
+    return 0;
+}
+
+=== bytes | prints 250 9 4
+fn main() -> i64 {
+    let a: array<u8> = [250, 6];
+    let b: [u8; 2] = a;
+    b[1] = 9;
+    print(a[0] as i64);
+    print(b[1] as i64);
+    print((b[0] + 10) as i64);
+    return 0;
+}
+
+=== half | prints 1 9 2
+fn main() -> i64 {
+    let a: array<i32> = [1, 2];
+    let b: [i32; 2] = a;
+    b[0] = 9;
+    print(a[0] as i64);
+    print(b[0] as i64);
+    print(b[1] as i64);
+    return 0;
+}
+
+=== high | prints 1 9 9223372036854775807
+fn main() -> i64 {
+    let a: array<u64> = [1, 18446744073709551615];
+    let b: [u64; 2] = a;
+    b[0] = 9;
+    print(a[0] as i64);
+    print(b[0] as i64);
+    print((b[1] / 2) as i64);
+    return 0;
+}
+
+=== parameter | prints 1 1
+fn first(p: array<i64>) -> i64 {
+    let b: [i64; 2] = p;
+    b[0] = 9;
+    return p[0];
+}
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    print(first(a));
+    print(a[0]);
+    return 0;
+}
+
+=== field | prints 1 9 2
+struct S { v: array<i64> }
+fn main() -> i64 {
+    let l: array<i64> = [1, 2];
+    let s = S { v: l };
+    let b: [i64; 2] = s.v;
+    b[0] = 9;
+    print(s.v[0]);
+    print(b[0]);
+    print(b[1]);
+    return 0;
+}
+
+=== element | prints 1 9 2
+fn main() -> i64 {
+    let l: array<i64> = [1, 2];
+    let s: array<array<i64>> = [l];
+    let b: [i64; 2] = s[0];
+    b[0] = 9;
+    print(s[0][0]);
+    print(b[0]);
+    print(b[1]);
+    return 0;
+}
+
+=== call | prints 1 9 2
+fn same(l: array<i64>) -> array<i64> { return l; }
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let b: [i64; 2] = same(a);
+    b[0] = 9;
+    print(a[0]);
+    print(b[0]);
+    print(b[1]);
+    return 0;
+}
+
+=== group | prints 1 9 2
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let b: [i64; 2] = (a);
+    b[0] = 9;
+    print(a[0]);
+    print(b[0]);
+    print(b[1]);
+    return 0;
+}
+
+=== block | prints 1 9 2
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let b: [i64; 2] = { let z = a;
+    z };
+    b[0] = 9;
+    print(a[0]);
+    print(b[0]);
+    print(b[1]);
+    return 0;
+}
+
+=== branches | prints 1 9 2
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let c: array<i64> = [3, 4];
+    let b: [i64; 2] = if a[0] == 1 { a } else { c };
+    b[0] = 9;
+    print(a[0]);
+    print(b[0]);
+    print(b[1]);
+    return 0;
+}
+
+=== literals | prints 9 2
+fn main() -> i64 {
+    let one: i64 = 1;
+    let b: [i64; 2] = if one == 1 { [1, 2] } else { [3, 4] };
+    b[0] = 9;
+    print(b[0]);
+    print(b[1]);
+    return 0;
+}
+
+=== literal_name | prints 1 9 2
+fn main() -> i64 {
+    let a = [1, 2];
+    let b: [i64; 2] = a;
+    b[0] = 9;
+    print(a[0]);
+    print(b[0]);
+    print(b[1]);
+    return 0;
+}
+
+=== fixed | prints 1 9 2
+fn main() -> i64 {
+    let a: [i64; 2] = [1, 2];
+    let b: [i64; 2] = a;
+    b[0] = 9;
+    print(a[0]);
+    print(b[0]);
+    print(b[1]);
+    return 0;
+}
+
+=== alias | prints 1 9 2
+type Pair = [i64; 2];
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let b: Pair = a;
+    b[0] = 9;
+    print(a[0]);
+    print(b[0]);
+    print(b[1]);
+    return 0;
+}
+
+=== records | prints 9 6 77
+struct P { x: i64 }
+fn main() -> i64 {
+    let a: array<P> = [P { x: 5 }, P { x: 6 }];
+    let b: [P; 2] = a;
+    b[0].x = 9;
+    b[1] = P { x: 77 };
+    print(a[0].x);
+    print(a[1].x);
+    print(b[1].x);
+    return 0;
+}
+
+=== in_a_loop | prints 6 1
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut t: i64 = 0;
+    for i in 0..3 { let b: [i64; 2] = a;
+    b[0] = b[0] + i;
+    t += b[0];
+    } print(t);
+    print(a[0]);
+    return 0;
+}
+
+=== assigned | prints 1 9 2
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = [5, 5];
+    b = a;
+    b[0] = 9;
+    print(a[0]);
+    print(b[0]);
+    print(b[1]);
+    return 0;
+}
+
+=== argument | prints 9 1
+fn first(b: [i64; 2]) -> i64 {
+    b[0] = 9;
+    return b[0];
+}
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    print(first(a));
+    print(a[0]);
+    return 0;
+}
+
+=== result | prints 1 9 2
+fn fixed(l: array<i64>) -> [i64; 2] { return l; }
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let b = fixed(a);
+    b[0] = 9;
+    print(a[0]);
+    print(b[0]);
+    print(b[1]);
+    return 0;
+}
+
+=== one_time | prints 7 1 7
+fn made() -> array<i64> {
+    print(7);
+    return [1, 7];
+}
+fn main() -> i64 {
+    let b: [i64; 2] = made();
+    print(b[0]);
+    print(b[1]);
+    return 0;
+}
+
+=== shorter | ends 77 5
+fn main() -> i64 {
+    let a: array<i64> = [1];
+    print(5);
+    let b: [i64; 2] = a;
+    print(b.len());
+    return 0;
+}
+
+=== longer | ends 77 5
+fn main() -> i64 {
+    let a: array<i64> = [1, 2, 3];
+    print(5);
+    let b: [i64; 2] = a;
+    print(b.len());
+    return 0;
+}

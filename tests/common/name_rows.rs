@@ -56,13 +56,13 @@ fn build(dir: &Path, backend: &str) -> (Output, PathBuf) {
     (mindc(dir, &args), exe)
 }
 
-/// What the image writes, its lines joined by one blank.
-fn printed(row: &str, exe: &Path) -> String {
+/// What the image writes before it ends with `status`, its lines joined by one blank.
+fn printed(row: &str, exe: &Path, status: i32) -> String {
     let ran = Command::new("timeout").arg("20").arg(exe).output();
     let ran = ran.expect("run the image");
     assert_eq!(
         ran.status.code(),
-        Some(0),
+        Some(status),
         "{row}: exit status\n{}",
         text(&ran)
     );
@@ -73,16 +73,21 @@ fn printed(row: &str, exe: &Path) -> String {
 /// `mindc check` accepts the program, the MLIR image prints `want`, and the native build gives the
 /// same text or refuses the program by name.
 pub fn gives(row: &str, main: &str, files: Files, want: &str) {
+    ends(row, main, files, 0, want);
+}
+
+/// [`gives`] for a program that ends with the exit status `status`.
+pub fn ends(row: &str, main: &str, files: Files, status: i32, want: &str) {
     let dir = write(row, main, files);
     let check = mindc(&dir, &["check", "--no-fmt"]);
     assert!(check.status.success(), "{row}: check\n{}", text(&check));
     let (out, exe) = build(&dir, "mlir");
     if gate::compiled(&format!("name_rows::{row}"), &out) {
-        assert_eq!(printed(row, &exe), want, "{row}: the MLIR image");
+        assert_eq!(printed(row, &exe, status), want, "{row}: the MLIR image");
     }
     let (out, exe) = build(&dir, "native");
     if exe.exists() {
-        assert_eq!(printed(row, &exe), want, "{row}: the native image");
+        assert_eq!(printed(row, &exe, status), want, "{row}: the native image");
         return;
     }
     let said = text(&out);
@@ -142,9 +147,10 @@ pub fn warned(row: &str, main: &str, files: Files, code: &str, said: &str) {
     assert!(at, "{row}: check: {code} {said:?}\n{log}");
 }
 
-/// Each program of a table, as [`gives`], [`refused`], [`warned`] and [`stops`] judge it. A section
-/// `=== name | prints 1 2`, or `=== name | refused CODE | text` with `warned` or `stops` in the
-/// place of `refused`, holds one program; a line `--- lib` in it starts the file `lib.mind`.
+/// Each program of a table, as [`gives`], [`ends`], [`refused`], [`warned`] and [`stops`] judge
+/// it. A section `=== name | prints 1 2`, `=== name | ends 77 1 2`, or `=== name | refused CODE |
+/// text` with `warned` or `stops` in the place of `refused`, holds one program; a line `--- lib` in
+/// it starts the file `lib.mind`.
 pub fn table(rule: &str, text: &str) {
     let sections: Vec<&str> = text.split("\n=== ").skip(1).collect();
     assert!(sections.len() > 5, "{rule} has {} programs", sections.len());
@@ -158,6 +164,11 @@ pub fn table(rule: &str, text: &str) {
         let want = parts.next().unwrap_or_default();
         match (want.split_once(' '), parts.next()) {
             (Some(("prints", numbers)), None) => gives(&row, main, &files, numbers),
+            (Some(("ends", rest)), None) => {
+                let (status, text) = rest.split_once(' ').expect("a status and a text");
+                let status = status.parse().expect("a status");
+                ends(&row, main, &files, status, text);
+            }
             (Some(("refused", code)), Some(said)) => refused(&row, main, &files, code, said),
             (Some(("warned", code)), Some(said)) => warned(&row, main, &files, code, said),
             (Some(("stops", code)), Some(said)) => stops(&row, main, &files, code, said),

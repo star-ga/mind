@@ -3,8 +3,10 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! `-x` of a float. The lowering writes `-x` as `0 - x` with an integer zero, which no float
-//! operand takes: write the subtraction from `-0.0`, which changes the sign of each value.
+//! operand takes: write the subtraction from `-0.0`, which changes the sign of each value. And the
+//! width of `-x` and `~x` of an integer.
 
+use super::ty::{Int, Ty};
 use super::{Engine, Typer};
 use crate::ast::{BinOp, Literal, Node, TypeAnn};
 
@@ -37,5 +39,26 @@ impl Typer<'_> {
             span,
         };
         self.changed = true;
+    }
+
+    pub(super) fn unary(&mut self, node: &mut Node) -> Ty {
+        let (Node::Neg { operand, .. } | Node::BitNot { operand, .. }) = &mut *node else {
+            return Ty::No;
+        };
+        let ty = self.expr(operand);
+        self.payload_negated(operand, &ty);
+        // `~a` of a `u8` has 8 bits, and `-a` of an `i8` wraps at 8 bits.
+        let wraps = match ty.int() {
+            Some(Int::Narrow(_)) => true,
+            Some(Int::Half(_)) => !self.is_half(operand),
+            _ => false,
+        };
+        if let (true, Ty::Is(ann)) = (wraps, &ty) {
+            self.cast(node, ann);
+        }
+        if let Ty::Is(ann) = &ty {
+            self.float_neg(node, ann);
+        }
+        ty
     }
 }
