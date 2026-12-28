@@ -16,10 +16,11 @@ use super::dep_given::Given;
 use super::{declared_imports, module_path_of};
 use crate::ast::Node;
 use crate::project::DependencySpec;
-use crate::project::artifact::{below_target, resolve_import_module};
+use crate::project::artifact::{bare_name, below_target, resolve_import_module};
 use crate::project::path_deps::{DepRoot, resolve_dep};
 use crate::project::sources::canonical_project_root;
 use crate::project::sources::free_names::free_names;
+use crate::project::sources::module_names::TwoFiles;
 use crate::type_checker::nerve_walk;
 
 /// The modules of one package, and the resolution of an import inside it.
@@ -29,16 +30,21 @@ pub(super) struct Package<'a> {
 }
 
 impl<'a> Package<'a> {
-    fn new(dep: &'a DepRoot) -> Self {
+    pub(super) fn new(dep: &'a DepRoot) -> Self {
+        Self::of(&dep.root, &dep.files)
+    }
+
+    /// The package with the source root `root` and these `files`.
+    pub(super) fn of(root: &Path, files: &'a [PathBuf]) -> Self {
         let mut keys = BTreeMap::new();
         let mut stems = BTreeMap::<String, Vec<String>>::new();
-        for file in &dep.files {
-            let key = module_path_of(file, &dep.root);
+        for file in files {
+            let key = module_path_of(file, root);
             if key == "crate" {
                 continue;
             }
             let stem = file.file_stem().and_then(|stem| stem.to_str());
-            if let Some(stem) = stem.filter(|_| !below_target(file, &dep.root)) {
+            if let Some(stem) = stem.filter(|_| !below_target(file, root)) {
                 stems.entry(stem.to_string()).or_default().push(key.clone());
             }
             keys.insert(key, file);
@@ -46,17 +52,47 @@ impl<'a> Package<'a> {
         Self { keys, stems }
     }
 
-    pub(super) fn resolve(&self, path: &[String]) -> Option<&'a PathBuf> {
-        let key = resolve_import_module(
+    /// The module path that `path` names.
+    pub(super) fn key_of(&self, path: &[String]) -> Option<String> {
+        resolve_import_module(
             path,
             |key| self.keys.contains_key(key),
             |stem| {
                 let found = self.stems.get(stem);
                 found.and_then(|keys| (keys.len() == 1).then(|| keys[0].clone()))
             },
-        )?;
-        self.keys.get(&key).copied()
+        )
     }
+
+    pub(super) fn resolve(&self, path: &[String]) -> Option<&'a PathBuf> {
+        self.keys.get(&self.key_of(path)?).copied()
+    }
+
+    /// The files that `path` names: the one of [`Self::resolve`], or each module whose path ends
+    /// with its one word.
+    pub(super) fn named(&self, path: &[String]) -> Vec<&'a PathBuf> {
+        if let Some(file) = self.resolve(path) {
+            return vec![file];
+        }
+        let [name] = path else {
+            return Vec::new();
+        };
+        let ends = |key: &str| bare_name(key) == Some(name.as_str());
+        let named = self.keys.iter().filter(|(key, _)| ends(key));
+        named.map(|(_, file)| *file).collect()
+    }
+}
+
+/// The package `dep`, then each one that it and the root package both declare.
+pub(super) fn packages_of<'a>(
+    root: &Path,
+    dep: &'a DepRoot,
+    deps: &'a [DepRoot],
+) -> Vec<Package<'a>> {
+    let by_path = declared_by_path(root, dep);
+    let both = |next: &&DepRoot| by_path.iter().any(|one| one.dir == next.dir);
+    let seen = std::iter::once(dep).chain(deps.iter().filter(both));
+    seen.map(Package::new).collect()
 }
 
 /// The packages that `dep` declares by path, without the root package, by name.
@@ -153,7 +189,7 @@ pub(super) fn names_in<'f>(files: impl Iterator<Item = &'f PathBuf>) -> BTreeSet
 
 /// The names that `file` can give an import: what it declares and its external names; and whether
 /// it passes names of other modules on.
-fn given_by(file: &Path) -> (BTreeSet<String>, bool) {
+pub(super) fn given_by(file: &Path) -> (BTreeSet<String>, bool) {
     let text = fs::read_to_string(file).unwrap_or_default();
     let mut names = names_of(&text);
     let mut passes_on = false;
@@ -233,11 +269,7 @@ pub(super) fn check<'w>(
     let root = canonical_project_root(project_root)?;
     let members: BTreeSet<&PathBuf> = included.iter().map(|&at| &walked[at]).collect();
     for dep in deps {
-        // Its own package, then each one that it and the root package both declare.
-        let by_path = declared_by_path(&root, dep);
-        let both = |next: &&DepRoot| by_path.iter().any(|one| one.dir == next.dir);
-        let seen = std::iter::once(dep).chain(deps.iter().filter(both));
-        let packages: Vec<Package<'_>> = seen.map(Package::new).collect();
+        let packages = packages_of(&root, dep, deps);
         let own = &packages[0];
         let nested = undeclared(&root, dep, deps);
         let of_root = crate_root_names(dep);
@@ -258,7 +290,7 @@ pub(super) fn check<'w>(
             let reads = free_names(&module);
             let words = root_words(&module.items, own);
             let imports = declared_imports(&text);
-            let imported = Given::of(&module.items, &packages, walked, &global);
+            let imported = Given::of(&module.items, packages.iter(), walked, &global);
             for path in &imports {
                 let import = path.join(".");
                 if let Some(mine) = own.resolve(path) {
@@ -274,13 +306,13 @@ pub(super) fn check<'w>(
                     // With one code, or with no name read, no value can be another one.
                     let reads_it = passes_on || reads.iter().any(read);
                     if reads_it && !same_module(&walked[other], mine, own) {
-                        return Err(anyhow!(
+                        return Err(TwoFiles::error(format!(
                             "{} imports `{import}`: in its own package that is {}, but this \
                              build would take {}: rename one of the two modules",
                             at(),
                             mine.display(),
                             walked[other].display()
-                        ));
+                        )));
                     }
                     continue;
                 }

@@ -11,6 +11,8 @@ use std::collections::BTreeSet;
 #[cfg(feature = "cross-module-imports")]
 use super::{own_type, user};
 #[cfg(feature = "cross-module-imports")]
+use crate::project::sources::module_names::is_root;
+#[cfg(feature = "cross-module-imports")]
 use crate::{ast::TypeAnn, qualified_enums::Registry};
 
 /// What stands in the name of a struct that nobody can tell between the written name and its module.
@@ -69,10 +71,7 @@ fn held(layouts: &BTreeSet<String>, registry: &Registry, name: &str) -> Vec<Stri
 #[cfg(feature = "cross-module-imports")]
 pub(crate) fn choices(enums: &crate::ir::GlobalEnums, name: &str) -> (Vec<String>, bool) {
     let mut all = held(&enums.owned_layouts, &enums.qualified, name);
-    let of_main = |key: &String| {
-        key.rsplit_once('.')
-            .is_none_or(|(owner, _)| owner == "crate")
-    };
+    let of_main = |key: &String| key.rsplit_once('.').is_none_or(|(owner, _)| is_root(owner));
     let main = all.iter().any(of_main);
     all.retain(|key| !of_main(key));
     all.sort();

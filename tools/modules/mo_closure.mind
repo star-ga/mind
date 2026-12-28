@@ -20,16 +20,25 @@ fn mo_say_clash(mo: i64, code: String, f: i64, g: i64) -> i64 {
     b
 }
 
-// Add the files of a dependency. A key may live in one source root only.
+// Is `f` a file of a dependency that has the key `key`?
+fn mo_dep_has(f: i64, key: i64) -> i64 {
+    if f == 0 || mo_get(f, 56) == 0 || mo_f_key(f) != key {
+        return 0;
+    }
+    1
+}
+
+// Add the files of a dependency. A key may live in one source root only. Two dependencies on one
+// folder have one file.
 fn mo_add_dep(mo: i64, d: i64, all: i64) -> i64 {
     let l: i64 = mo_get(d, 48);
     let mut i: i64 = 0;
     while i < grow_len(l) {
         let path: i64 = grow_get(l, i);
         let key: i64 = mo_key_from(mo, path, mo_get(d, 40));
+        let twin: i64 = mo_get(mo_map(mo, path), 88);
         i = i + 1;
-        if mo_name_is(mo, key, "crate") == 0 {
-            let twin: i64 = mo_get(mo_map(mo, path), 88);
+        if mo_name_is(mo, key, "crate") == 0 && mo_dep_has(twin, key) == 0 {
             let f: i64 = mo_file_add(mo, path, mo_get(d, 40));
             mo_put(f, 56, mo_get(d, 0));
             let mut g: i64 = mo_get(mo_map(mo, key), 8);
@@ -59,7 +68,8 @@ fn mo_include(f: i64, todo: i64) -> i64 {
     0
 }
 
-// Include what the imports of a file name: each file with that key, or the one file with that name.
+// Include what the imports of a file name: each file with that key, or with the key of the one file with
+// that name.
 fn mo_follow(mo: i64, f: i64, todo: i64) -> i64 {
     let l: i64 = mo_f_imports(f);
     let mut i: i64 = 0;
@@ -67,13 +77,12 @@ fn mo_follow(mo: i64, f: i64, todo: i64) -> i64 {
         let path: i64 = mo_get(grow_get(l, i), 0);
         if mo_is_std(mo, path) == 0 {
             let mut t: i64 = mo_file_of_path(mo, path, 0);
+            if t != 0 && mo_by_stem(mo, path) == 1 {
+                t = mo_get(mo_map(mo, mo_f_key(t)), 8);
+            }
             while t != 0 {
                 mo_include(t, todo);
-                if mo_by_stem(mo, path) == 1 {
-                    t = 0;
-                } else {
-                    t = mo_get(t, 144);
-                }
+                t = mo_get(t, 144);
             }
         }
         i = i + 1;

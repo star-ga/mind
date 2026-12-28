@@ -822,6 +822,29 @@ Mind.toml. The message is:
 
 Remove the flag or change the manifest.
 
+`E2046` refuses a project in which one module name means two files. `mindc check`, `mindc test`,
+`mindc run` and every build give it, and the text names both files. Two files have one module path,
+as `a.mind` and `a/mod.mind`, or `x.y.mind` and `x/y.mind`: rename one of the two. Beside the entry
+`main.mind` the files `lib.mind` and `mod.mind` have the path of their folder too: that is refused
+only when a file imports the folder, as with `import crate;`. A module of the project has the path
+of a module of a path dependency, or two dependencies have it: rename one of the two. An import of
+one word, `import codec;`, fits `net/codec.mind` and `web/codec.mind`, or `net/codec.mind` of the
+project and `codec.mind` of a dependency: write the whole path, `import net.codec;` for the file of
+the project and `import crate.codec;` for the one of the dependency. A module of the build whose
+path ends with the word is an answer too, as `web/codec/mod.mind`, in the project and in each path
+dependency, and an import of a dependency has the same rule. The path of a folder module does not
+reach its functions alone: `import util;` with `util/mod.mind` fits `net/util.mind` of the build
+too, for a function that both declare. The same holds for `import net.codec.f;` with
+`net/codec.mind` in the project and `net/codec/f.mind` in a dependency: rename one of the two. An
+import that can mean two files is accepted when the program takes no name from it that would tell
+them apart. A name that one file of the build alone has does not, and neither does one with the same
+code in each file, when that code reads no other name. A name counts when the file with the import
+reads it, also behind a word that another import has too, and when a file reads it behind a module
+that has the import: `a.f()` with `import codec;` or `pub import codec;` in `a.mind`. A call
+`p.rank()` can mean the function `other_rank`, and the text says so. A target with a `sources` list
+has the same rule for the files of the list, and the whole path starts at the folder of `Mind.toml`:
+`import src.net.codec;`. Two names of one file, as a link and its target, are one file.
+
 In a manifest-captured project, a bare cross-module name is resolved against
 the current module's exact imports. If multiple imported modules export the
 same bare function or type name, the checker refuses it with `E2003` for a

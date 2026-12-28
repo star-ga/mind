@@ -100,6 +100,7 @@ pub use artifact::{
 };
 #[cfg(not(feature = "cross-module-imports"))]
 pub use sources::default_source_set;
+pub(crate) use sources::module_names::{TWO_FILES, TwoFiles};
 pub(crate) use sources::resolve_project_entry;
 pub use sources::{collect_sources, resolve_build_sources, resolve_sources};
 #[cfg(feature = "cross-module-imports")]
@@ -1503,7 +1504,7 @@ fn compile_sources(
         let sources = snapshot.iter().map(|(source, _)| source);
         let root = beside.unwrap_or(project_root);
         if let Some(why) = build_refusals::reserved_root_name(sources, &entry_canonical, root) {
-            return Err(anyhow!(why));
+            return Err(TwoFiles::error(why));
         }
     }
 
@@ -1529,25 +1530,24 @@ fn compile_sources(
         .flatten();
     #[cfg(feature = "cross-module-imports")]
     let snapshot = kept.as_ref().unwrap_or(snapshot);
+    // Module-key root: an explicit-sources set can span subtrees OUTSIDE
+    // the entry's parent (entry-parent keying would fail `strip_prefix`
+    // for those files and fall back to keying off the ABSOLUTE path —
+    // unstable and machine-dependent). Key such builds off the project
+    // root instead. The walk/default case keeps the entry-parent root
+    // byte-unchanged.
     #[cfg(feature = "cross-module-imports")]
-    module_table::same_path::refuse(snapshot.iter())?;
+    let module_root: &Path = if explicit_sources {
+        project_root
+    } else {
+        entry_path.parent().unwrap_or(project_root)
+    };
     // Cross-module imports D3: build the whole-project module table
     // once, before the per-file compile loop, and set it at project
     // scope so each file's existing single-file pipeline resolves
     // symbols declared in sibling files. Gated; restores after the loop.
     #[cfg(feature = "cross-module-imports")]
     let (project_table_guard, _instances) = {
-        // Module-key root: an explicit-sources set can span subtrees OUTSIDE
-        // the entry's parent (entry-parent keying would fail `strip_prefix`
-        // for those files and fall back to keying off the ABSOLUTE path —
-        // unstable and machine-dependent). Key such builds off the project
-        // root instead. The walk/default case keeps the entry-parent root
-        // byte-unchanged.
-        let src_root = if explicit_sources {
-            project_root
-        } else {
-            entry_path.parent().unwrap_or(project_root)
-        };
         // RFC 0005 Phase C — the bundled std modules the project loads (implicit set + its
         // imports) come first in the parsed-modules list, ahead of the project's own src tree,
         // so `use std.vec` works without vendored std/*.mind files. The bundle is i64-ABI and
@@ -1557,7 +1557,8 @@ fn compile_sources(
         let mut own: Vec<(String, crate::ast::Module)> = Vec::new();
         for (source, text) in snapshot.iter() {
             if let Ok(m) = crate::parser::parse(text) {
-                own.push((path_deps::module_key(source, src_root, &dep_roots), m));
+                let key = path_deps::module_key(source, entry_path, module_root, &dep_roots);
+                own.push((key, m));
             }
         }
         let mut parsed = stdlib::parsed_stdlib_modules_for(own.iter().map(|o| &o.1));
@@ -1600,12 +1601,6 @@ fn compile_sources(
         _table_guard: project_table_guard,
     };
 
-    #[cfg(feature = "cross-module-imports")]
-    let module_root: &Path = if explicit_sources {
-        project_root
-    } else {
-        entry_path.parent().unwrap_or(project_root)
-    };
     // Every std substrate module any project source imports (and the ones those
     // import), minus a module the project supplies itself: the user's
     // `std.<m>` source shadows the bundled one, as it does in the module table.
@@ -1614,7 +1609,7 @@ fn compile_sources(
         let mut closure = substrate_link::substrate_closure(snapshot.iter().map(|(_, t)| t));
         let own: Vec<String> = snapshot
             .iter()
-            .map(|(p, _)| path_deps::module_key(p, module_root, &dep_roots))
+            .map(|(p, _)| path_deps::module_key(p, entry_path, module_root, &dep_roots))
             .collect();
         substrate_link::drop_project_supplied(&mut closure, own.iter().map(String::as_str));
         let texts = snapshot.iter().map(|(_, text)| text);
@@ -1669,7 +1664,7 @@ fn compile_sources(
 
         #[cfg(feature = "cross-module-imports")]
         let _module_path_guard = crate::qualified_enums::ModuleGuard::install(
-            path_deps::module_key(source, module_root, &dep_roots),
+            path_deps::module_key(source, entry_path, module_root, &dep_roots),
         );
 
         let _linkage_guard = private_linkage::install(linkage_plan.get(source));

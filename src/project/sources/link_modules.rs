@@ -72,7 +72,7 @@ pub(in crate::project) fn one_unit_a_file<'a>(
 
 /// Add what the walk does not list: a hidden entry, which is still the program,
 /// and each link, a `(link, target)` pair, whose name a walked source imports
-/// and no walked file has. A link that nothing imports by its name adds
+/// and its target does not have. A link that nothing imports by its name adds
 /// nothing, so its target stays the one translation unit.
 pub(super) fn add_unwalked(
     sources: &mut Vec<PathBuf>,
@@ -87,9 +87,9 @@ pub(super) fn add_unwalked(
         return;
     }
     let bare = |module: &str| module.strip_prefix("crate.").unwrap_or(module).to_string();
-    let named: BTreeSet<String> = sources
+    let named: BTreeMap<String, PathBuf> = sources
         .iter()
-        .map(|file| bare(&module_path_of(file, src_dir)))
+        .map(|file| (bare(&module_path_of(file, src_dir)), file.clone()))
         .collect();
     let mut imports = BTreeSet::new();
     for file in sources.iter() {
@@ -101,18 +101,37 @@ pub(super) fn add_unwalked(
             imports.extend(paths.iter().map(|path| bare(path)));
         }
     }
-    imports.retain(|import| !named.contains(import));
+    // Two links of one name to one file are one module.
+    let mut added = BTreeSet::new();
+    let walked = sources.len();
     for (link, target) in links {
         let name = bare(&module_path_of(link, src_dir));
+        // A name that another file has too: the import can mean two files.
+        let two = named.get(&name).is_some_and(|file| file != target);
         // A link with the file name of its target is found by that name already.
-        if target == entry || link.file_stem() == target.file_stem() || named.contains(&name) {
+        let found = link.file_stem() == target.file_stem() || named.contains_key(&name);
+        if target == entry || (found && !two) {
             continue;
         }
+        // An import of one word finds a file by its name, so it can mean this link too.
+        let stem = |file: &Path| file.file_stem().and_then(OsStr::to_str).map(str::to_string);
+        let same_name = |file: &&PathBuf| *file != target && stem(file) == stem(link);
+        let rival = match named.get(&name).filter(|_| two) {
+            Some(file) => Some(file),
+            None => {
+                let mut below = sources[..walked].iter();
+                below.find(|file| file.parent() != Some(src_dir) && same_name(file))
+            }
+        };
+        let by_stem = rival
+            .and_then(|file| stem(file))
+            .is_some_and(|stem| imports.contains(&stem));
         let names = |import: &String| {
             let rest = import.strip_prefix(name.as_str());
-            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+            let own = rest.is_some_and(|rest| rest.is_empty()) || !named.contains_key(import);
+            own && rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
         };
-        if imports.iter().any(names) {
+        if (by_stem || imports.iter().any(names)) && added.insert((name.clone(), target)) {
             sources.push(link.clone());
         }
     }

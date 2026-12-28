@@ -5,6 +5,7 @@
 //! One place where a project-driver error becomes a typed [`BuildError`].
 
 use crate::diagnostics::refusal::CodedRefusal;
+use crate::project::{TWO_FILES, TwoFiles};
 
 use super::BuildError;
 
@@ -24,7 +25,10 @@ use super::BuildError;
 pub(super) fn classify_driver_error(err: anyhow::Error) -> BuildError {
     match CodedRefusal::of(&err) {
         Some(refusal) => BuildError::refused(refusal.reason().code(), refusal.message()),
-        None => BuildError::failed(format!("{err}")),
+        None => match TwoFiles::of(&err) {
+            Some(text) => BuildError::refused(TWO_FILES, text),
+            None => BuildError::failed(format!("{err}")),
+        },
     }
 }
 

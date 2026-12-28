@@ -13,9 +13,11 @@ pub fn ck_reach_cases(t: i64) -> i64 {
     ck_file(t, "src/main.mind", "import mod;\nfn main() -> i64 { mod.f() }\n");
     ck_file(t, "src/n/a.mind", "pub fn g() -> i64 { 1 }\n");
     ck_file(t, "src/n/a/mod.mind", "pub fn f() -> i64 { 42 }\n");
-    ck_load(t, 2, "", "", "result 0\nbuild crate crate.n.a");
-    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.n.a");
-    // The key brings both, and a build refuses them.
+    // The name of either file finds the module, and the module has two files.
+    ck_load(t, 2, "", "", "result 1\nerror scope::duplicate_module_path src/n/a/mod.mind:1:1\nbuild crate crate.n.a crate.n.a");
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_load(t, 1, "src/main.mind", "", "result 1\nerror scope::duplicate_module_path src/n/a/mod.mind:1:1\nbuild crate crate.n.a\nalso crate.n.a");
+    // The key brings both too.
     ck_file(t, "src/main.mind", "import n.a;\nfn main() -> i64 { a.f() }\n");
     ck_load(t, 2, "", "", "result 1\nerror scope::duplicate_module_path src/n/a/mod.mind:1:1\nbuild crate crate.n.a crate.n.a");
     // Two files with the name: it names nothing, and none of them comes.

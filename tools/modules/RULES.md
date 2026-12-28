@@ -63,6 +63,7 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
 - The hash is made over all files of the folder except `.git` and `.mind_tree_sha256`. It follows links,
   with the bound of section 2. A name counts as text: each part that is not UTF-8 as one U+FFFD, and
   `\` as `/`.
+- Two dependencies with one folder, also through a link or another spelling, have one set of files.
 - `dependency::key_clash`: one key in two source roots, or one file that lies in two of them, also when
   nothing reaches it. `dependency::file_name_clash`: only when both files are in the set.
 - What is tested for the owner: `Mind.toml` and its folder, of the project and of each dependency by
@@ -74,6 +75,8 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
 - `use a::b;` is an import. Its path is `a.b`. `mo_im_at` is the word `import` or `use`, also after
   `pub`.
 - A path of two or more words begins with a key, never with a stem.
+- A stem finds the module of its file, with each file that has the key: `import a;` with `src/n/a.mind`
+  and `src/n/a/mod.mind` is two files with one key.
 - A path that begins with `std` names the standard library, and a module of it only as a whole:
   `import std.vec.vec_new;` is E2002. It never names a file of the project, with and without a declared
   list, so `std/vec.mind` can itself `import std.vec;`. That file is `crate.std.vec`, and `std.mind` is
