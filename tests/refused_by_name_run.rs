@@ -67,21 +67,32 @@ fn a_cycle_of_constants_across_modules_is_refused() {
     assert_both("const_chain", main, &chain, 7);
 }
 
-/// Mutant: without `method_arguments` the missing index is read as some number.
+/// The check names the call of a list (E2005) before the build does, and the build names the one of a map and
+/// of a set. Mutant: without `method_arguments` the missing index is read as some number.
 #[test]
 fn a_method_of_a_collection_takes_its_number_of_arguments() {
     let needle = "method of a collection with a wrong number of arguments";
     let vec = "let a: array<i64> = [7, 8]\n";
-    for (stem, body) in [
-        ("get_none", format!("{vec} return a.get()")),
-        ("push_two", format!("{vec} a.push(1, 2)\n return a.len()")),
+    for (stem, body, needle) in [
+        (
+            "get_none",
+            format!("{vec} return a.get()"),
+            "`get` takes 1 argument, and this call gives 0",
+        ),
+        (
+            "push_two",
+            format!("{vec} a.push(1, 2)\n return a.len()"),
+            "`push` takes 1 argument, and this call gives 2",
+        ),
         (
             "map_get_none",
             "let m: map<i64, i64> = { 1: 7 }\n return m.get()".to_string(),
+            needle,
         ),
         (
             "set_has_none",
             "let s: set<i64> = { 3 }\n return s.contains()".to_string(),
+            needle,
         ),
     ] {
         let main = format!("fn score() -> i64 {{\n {body}\n}}");

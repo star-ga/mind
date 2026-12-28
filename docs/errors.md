@@ -576,7 +576,8 @@ These forms get the warning `value_change`, and release 0.11 refuses them:
 - a prefix `-` on a value of an unsigned type: it wraps. Write `0 - x`.
 
 An index that is a float is `E2005`, and so is a method of a list or a map with another number of
-arguments, as `v.pop(0)`. The arguments of `S.k(x)`, a call on the name of a type, are judged as
+arguments, as `v.pop(0)`. A method that only reads (`len`, `get`, `contains_key`) leaves a surplus
+argument, as in `m.get(k, 0)`, and the warning `unread_argument` names it. The arguments of `S.k(x)`, a call on the name of a type, are judged as
 those of `s_k(x)`.
 
 A function that declares no result tells its caller no type, and the call reads an `i64`. A call

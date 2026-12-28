@@ -44,7 +44,13 @@ impl Decls {
             return None;
         }
         let of = self.value_fact(receiver, env);
-        let wanted = takes(&of, method).filter(|wanted| *wanted != args.len())?;
+        // A method that only reads leaves a surplus argument, and a warning names it (`int_types::unread_args`).
+        let reads = matches!(
+            method,
+            "len" | "length" | "get" | "contains" | "contains_key"
+        );
+        let other = |wanted: &usize| args.len() < *wanted || args.len() > *wanted && !reads;
+        let wanted = takes(&of, method).filter(other)?;
         let count = match wanted {
             0 => "no argument".to_string(),
             1 => "1 argument".to_string(),

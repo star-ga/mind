@@ -49,13 +49,16 @@ pub(super) fn lower(
         lower_entry::refuse(context, UNTYPED, span);
         return Some(ir.fresh());
     }
-    // A method of a set with another number of arguments is no method of the language. One of a
-    // map that reads takes a surplus argument with a warning.
-    if kind == "set" && args.len() != found.takes.len() {
+    // A method that reads takes a surplus argument with a warning, but a function of the program with
+    // that number of arguments is meant first. Any other number is no method of a set.
+    let reads = matches!(found.gives, Gives::Number) && args.len() > found.takes.len();
+    let read = reads && !map_methods::is_own(kind, method, args.len());
+    if kind == "set" && args.len() != found.takes.len() && !read {
         return None;
     }
     let mut given = vec![lower(receiver, ir, context)];
     given.extend(args.iter().map(|arg| lower(arg, ir, context)));
+    given.truncate(found.takes.len() + 1);
     let function = found.function(text);
     if kind == "set" && function.starts_with("map_insert") {
         // A set is a map with the value 1.

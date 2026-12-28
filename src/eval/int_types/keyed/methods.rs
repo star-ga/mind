@@ -70,7 +70,10 @@ impl Typer<'_> {
         let types: Vec<TypeAnn> = types.iter().map(|ty| self.decls.resolve(ty)).collect();
         let float = types.get(1).filter(|value| is_float(value)).cloned();
         let read = matches!(found.gives, Gives::Value | Gives::Keys | Gives::Values);
-        if args.len() != found.takes.len() || !(found.added || read || float.is_some()) {
+        // `m.get(k, 0)` reads no second argument, and a warning says so (`unread_args`).
+        let surplus = args.len() > found.takes.len() && !found.added && read;
+        if args.len() != found.takes.len() && !surplus || !(found.added || read || float.is_some())
+        {
             return None;
         }
         let same = generic(kind, types.clone()).ann();

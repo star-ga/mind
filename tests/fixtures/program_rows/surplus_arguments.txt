@@ -1,0 +1,32 @@
+# A method that only reads leaves a surplus argument, which still runs, and a warning names it. A method that
+# changes its value and a missing argument are refused.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== of_a_list | prints 8 2
+fn main() -> i64 { let a: array<i64> = [7, 8]; print(a.get(1, 0)); print(a.len(0)); return 0; }
+
+=== of_a_map | prints 7 0 1 1
+fn main() -> i64 { let m: map<i64, i64> = { 1: 7 }; print(m.get(1, 0)); print(m.get(2, 5)); print(m.len(3)); print(m.contains_key(1, 2)); return 0; }
+
+=== of_a_map_with_texts | prints 7
+fn main() -> i64 { let m: map<string, i64> = { "a": 7 }; print(m.get("a", 0)); return 0; }
+
+=== of_a_set | prints 1 1
+fn main() -> i64 { let mut s: set<i64> = {}; s.add(4); print(s.len(1)); print(s.contains(4, 1)); return 0; }
+
+=== it_runs | prints 9 7 9 8 9 2
+fn e() -> i64 { print(9); return 0; }
+fn main() -> i64 { let m: map<i64, i64> = { 1: 7 }; print(m.get(1, e())); let a: array<i64> = [7, 8]; print(a.get(1, e())); print(a.len(e())); return 0; }
+
+=== an_own_function_takes_it | prints 41
+fn set_len(s: set<i64>, k: i64) -> i64 { return k; }
+fn main() -> i64 { let mut s: set<i64> = {}; s.add(4); print(s.len(41)); return 0; }
+
+=== the_warning | warned unread_argument | the second argument of `get` is not read
+fn main() -> i64 { let m: map<i64, i64> = { 1: 7 }; print(m.get(1, 0)); return 0; }
+
+=== a_method_that_changes | refused E2005 | `pop` takes no argument, and this call gives 1
+fn main() -> i64 { let mut a: array<i64> = [7, 8]; print(a.pop(0)); return 0; }
+
+=== a_missing_argument | refused E2005 | `get` takes 1 argument, and this call gives 0
+fn main() -> i64 { let a: array<i64> = [7, 8]; print(a.get()); return 0; }

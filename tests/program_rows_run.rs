@@ -66,6 +66,7 @@ tables!(
     bits_on_two_ways,
     number_methods,
     set_and_map,
+    surplus_arguments,
 );
 
 /// A pause of the test and its image together, longer than the limit, takes one short look from it.
