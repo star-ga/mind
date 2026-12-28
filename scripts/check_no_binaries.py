@@ -127,7 +127,7 @@ def _show(path: bytes) -> str:
 
 def changing_attributes(text: bytes) -> list[str]:
     """The words of a .gitattributes, in a row for paths or for a macro, that let a checkout hold other bytes."""
-    found = []
+    found = ["behind a NUL byte"] if b"\0" in text else []  # git ends the row there
     for line in text.removeprefix(b"\xef\xbb\xbf").split(b"\n"):
         words = _BLANK.split(line.lstrip(b" \t\r"))
         if words[0].startswith(b"#"):
@@ -281,7 +281,7 @@ def _plants():
     rows = [b"*.dat " + word + b" diff=x\n" for word in changing] + [b"# note\n*.bin\t-text\t" + word for word in changing]
     rows += [b"*.dat\r" + word + b"\r\n" for word in changing] + [b"\r*.dat text " + word for word in changing]
     rows += [b"[attr]own " + word + b"\n*.dat own\n" for word in changing] + [b'"a b"' + word for word in changing]
-    for row in rows:
+    for row in rows + [b"*.dat ident\0\n", b"*.dat eol=crlf\0\n", b"*.dat ident\0x -ident\n", b"# note\0\n"]:
         yield f"attribute row {row!r}", keep, add(b"sub/.gitattributes", row), "other bytes than the index"
     yield "attribute file in another case", keep, add(b".GitAttributes", rows[0]), "other bytes than the index"
     yield "comment and blank", b"# note\n\n" + keep, lambda p: None, None
