@@ -27,6 +27,7 @@ use std::rc::Rc;
 
 use super::super::ScalarClass;
 use super::stored::foreign::{Externs, Params};
+use super::stored::generic::in_signature;
 use super::{
     SLICE_ARG_ABI_CODE, declared_kind, intra_lookup_fn, provenance::is_collection_owner_type,
     report, scalar_class_of_ann, type_contains_slice,
@@ -176,10 +177,7 @@ pub(crate) fn call_signature(callee: &str, span: Span) -> Option<(Vec<TypeAnn>, 
     #[cfg(not(feature = "cross-module-imports"))]
     let _ = span;
     if let Some(sig) = intra_lookup_fn(callee) {
-        let read = |ty: &TypeAnn| {
-            let open = |name: &str| sig.type_params.iter().any(|param| param == name);
-            crate::eval::type_aliases::beside_params(ty, &open, &canonical)
-        };
+        let read = |ty: &TypeAnn| in_signature(ty, &sig.type_params);
         return Some((
             sig.param_types.iter().map(read).collect(),
             sig.ret_type.as_ref().map(read),

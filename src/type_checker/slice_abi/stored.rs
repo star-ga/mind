@@ -25,7 +25,7 @@ mod collections;
 mod ends;
 mod fit;
 pub(super) mod foreign;
-mod generic;
+pub(super) mod generic;
 mod gives;
 mod keyed;
 mod kinds;
