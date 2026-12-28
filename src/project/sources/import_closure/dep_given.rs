@@ -117,9 +117,9 @@ fn of_packages<'p, 'f: 'p>(
         return BTreeSet::new();
     }
     let mut names = names_given(mine);
-    // An import of one item gives that name only.
-    let stem = mine.file_stem().and_then(|stem| stem.to_str());
-    if stem != path.last().map(String::as_str) {
+    // An import of one item gives that name only. The file of a folder module has another name.
+    let key = package.key_of(path).unwrap_or_default();
+    if key.rsplit('.').next() != path.last().map(String::as_str) {
         names.retain(|name| Some(name) == path.last());
     }
     names

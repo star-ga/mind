@@ -109,3 +109,29 @@ fn a_folder_module_is_named_by_more_than_one_word_or_from_a_dependency() {
     ];
     refused(&foreign, &[NET, foreign[2].0]);
 }
+
+#[test]
+fn a_name_that_a_folder_module_gives_is_not_taken_from_the_other_import() {
+    let main = main_of(&["codec", "util"], "codec.own() + wrap_one()");
+    let own = module(&[], "own", "9");
+    let mut files = [
+        (MAIN, main.as_str()),
+        ("app/src/util.mind", ONE),
+        ("app/src/net/codec.mind", TWO),
+        ("lib/src/codec.mind", own.as_str()),
+    ];
+    for file in ["app/src/util.mind", UTIL, "app/src/util/lib.mind"] {
+        files[1].0 = file;
+        gives(&files, &[], 10);
+    }
+    // The name comes from the import with two answers.
+    files[1].1 = EXTRA;
+    let both = [files[2].0, files[3].0];
+    let far = [
+        own.as_str(),
+        "pub fn wrap_one() -> i64 {\n    return 3;\n}\n",
+    ]
+    .concat();
+    files[3].1 = far.as_str();
+    refused(&files, &both);
+}

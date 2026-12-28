@@ -47,16 +47,20 @@ impl<'a> Package<'a> {
         Self { keys, stems }
     }
 
-    pub(super) fn resolve(&self, path: &[String]) -> Option<&'a PathBuf> {
-        let key = resolve_import_module(
+    /// The module path that `path` names.
+    pub(super) fn key_of(&self, path: &[String]) -> Option<String> {
+        resolve_import_module(
             path,
             |key| self.keys.contains_key(key),
             |stem| {
                 let found = self.stems.get(stem);
                 found.and_then(|keys| (keys.len() == 1).then(|| keys[0].clone()))
             },
-        )?;
-        self.keys.get(&key).copied()
+        )
+    }
+
+    pub(super) fn resolve(&self, path: &[String]) -> Option<&'a PathBuf> {
+        self.keys.get(&self.key_of(path)?).copied()
     }
 
     /// The files that `path` names: the one of [`Self::resolve`], or each module whose path ends
