@@ -14,12 +14,13 @@ use super::slots::is_null;
 use super::{Refused, RefusedKind};
 use crate::ast::{Literal, MatchArm, Node};
 
-/// Is `node` an `if`, a `while` or an `assert` whose condition is not a written number? A condition
-/// is a place of a number (see `borders`), also in a module with no operator and no type of its own.
+/// Is `node` an `if`, a `while` or an `assert` whose condition is not a written `true` or `false`, which
+/// the parser keeps as 1 or 0? A condition is a place of a number (see `borders`), also in a module with
+/// no operator and no type of its own.
 pub(super) fn is_condition(node: &Node) -> bool {
     match node {
         Node::If { cond, .. } | Node::While { cond, .. } | Node::Assert { cond, .. } => {
-            !matches!(**cond, Node::Lit(Literal::Int(_), _))
+            !matches!(**cond, Node::Lit(Literal::Int(0 | 1), _))
         }
         _ => false,
     }

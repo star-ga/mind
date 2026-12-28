@@ -94,7 +94,15 @@ const KEPT_FOR_NOW: &[&str] = &[
     "fn main() -> i64 {\n    let x: i64 = 1;\n    if (x == 1,) && x < 2 { return 3; }\n    return 4;\n}\n", // y03_and_comma
     "fn main() -> i64 {\n    let t = tensor.zeros(f32, (5,));\n    return 43;\n}\n", // r25_shape_one
     "const N: i64 = 5;\nfn main() -> i64 {\n    let t = tensor.zeros(f32, (N,));\n    return 43;\n}\n", // r35_shape_const_one
-    "fn main() -> i64 {\n    if (5,) { return 3; }\n    return 4;\n}\n", // g04_if_int
+];
+
+/// A number as a condition is `n != 0` and has the warning of release 0.11. `(5,)` is the number 5
+/// there, so it has the warning that `5` has.
+#[rustfmt::skip]
+const WARNED: &[(&str, usize)] = &[
+    ("fn main() -> i64 {\n    if (5,) { return 3; }\n    return 4;\n}\n", 9), // g04_if_int
+    ("fn main() -> i64 {\n    if 5 { return 3; }\n    return 4;\n}\n", 8),
+    ("fn main() -> i64 {\n    if (1 == 1,) { if 5 { return 3; } }\n    return 4;\n}\n", 23),
 ];
 
 #[test]
@@ -161,18 +169,28 @@ fn right_programs_stay_accepted() {
     }
 }
 
-/// The rows of `KEPT_FOR_NOW` with a condition run too, on both engines. The two others are shapes.
+#[test]
+fn a_number_as_a_condition_has_one_warning() {
+    for (src, column) in WARNED {
+        let warned = ("value_change".to_string(), 2, *column);
+        assert_eq!(found(src), vec![warned], "{src}");
+    }
+}
+
+/// The rows of `KEPT_FOR_NOW` with a condition and the ones of `WARNED` run too, on both engines. The
+/// two others are shapes.
 #[cfg(all(feature = "mlir-build", feature = "cross-module-imports"))]
 #[test]
 fn a_kept_condition_runs() {
-    let rows = KEPT_FOR_NOW.iter().filter(|src| !src.contains("tensor."));
+    let kept = KEPT_FOR_NOW.iter().filter(|src| !src.contains("tensor."));
+    let rows = kept.chain(WARNED.iter().map(|(src, _)| src));
     let mut ran = 0;
     for (at, src) in rows.enumerate() {
         let main = src.replace("fn main() -> i64", "fn score() -> i64");
         common::project_parity::assert_both(&format!("kept_condition_{at}"), &main, &[], 3);
         ran += 1;
     }
-    assert_eq!(ran, 4, "the rows with a condition");
+    assert_eq!(ran, 6, "the rows with a condition");
 }
 
 #[test]
