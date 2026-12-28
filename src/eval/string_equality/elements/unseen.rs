@@ -64,14 +64,14 @@ fn way_of(unseen: &str) -> Option<String> {
     ))
 }
 
-/// The refusal of an operator, with the way to write the type where it names such a record.
-pub(in super::super) fn with_way(refused: Refused) -> Refused {
-    let named = refused.what.split('`').find(|part| is_unseen(part));
-    let Some(way) = named.and_then(way_of) else {
-        return refused;
-    };
-    let what = format!("{}: {way}", refused.what);
-    Refused { what, ..refused }
+/// `text` of a refusal, with the way to write the type where it names such a value and does not
+/// say it yet.
+pub(in super::super) fn with_way(text: String) -> String {
+    let named = text.split('`').find(|part| is_unseen(part));
+    match named.and_then(way_of).filter(|way| !text.contains(way)) {
+        Some(way) => format!("{text}: {way}"),
+        None => text,
+    }
 }
 
 impl Decls {

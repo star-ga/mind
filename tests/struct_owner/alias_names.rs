@@ -329,15 +329,55 @@ fn an_unseen_enum_or_text_is_not_the_type_of_the_reader() {
             }
             match build_outcome(&stem, &main, modules) {
                 Outcome::Refused(log) => {
-                    let says = UNSEEN
-                        .iter()
-                        .chain([&code])
-                        .find(|part| !log.contains(**part));
-                    assert_eq!(says, None, "{stem}: {log}");
+                    let error = format!("error[type-check][{code}]");
+                    let line = log.lines().find(|line| line.starts_with(&error));
+                    let line = line.unwrap_or_else(|| panic!("{stem}: {log}"));
+                    let missing = UNSEEN.iter().find(|part| !line.contains(**part));
+                    assert_eq!(missing, None, "{stem}: {log}");
                 }
                 Outcome::Score(value) => panic!("{stem}: must be refused, score {value}"),
                 Outcome::Crash(log) => panic!("{stem}: {log}"),
             }
         }
     }
+}
+
+/// The alias of a module stands before a record of that name in its import.
+#[test]
+fn an_alias_of_the_module_stands_before_an_imported_record() {
+    if !can_build() {
+        return;
+    }
+    let kc = kc("pub struct P { y: i64, x: i64 }\n", "P");
+    let main = format!(
+        "import ka;\n{OWN}fn score() -> i64 {{ let r = ka.mk(); let l = ka.lw(); return r.x * 10 + l[0].x; }}\n"
+    );
+    let ka = "import kc;\npub struct W { x: i64, a: i64, y: i64 }\npub type P = W;\n\
+        pub fn mk() -> P { return W { a: 1, x: 10, y: 3 }; }\n\
+        pub fn lw() -> array<P> { return [W { a: 1, x: 5, y: 3 }]; }\n";
+    row(
+        "own_alias",
+        &main,
+        &[("ka", ka), ("kc", &kc)],
+        Some(105),
+        &[],
+    );
+    let main = "import ka;\nfn score() -> i64 { return ka.one(7) + 1; }\n";
+    let ka = "import kc;\npub type P = i64;\npub fn one(a: P) -> P { return a; }\n";
+    row("own_number", main, &[("ka", ka), ("kc", &kc)], Some(8), &[]);
+}
+
+/// Where each type of the name is a number, a value of it is read as an `i64`, with a warning.
+#[test]
+fn an_unseen_name_of_numbers_only_stays_a_number() {
+    if !can_build() {
+        return;
+    }
+    let main = "import ka;\nimport kz;\ntype P = u8;\n\
+        fn score() -> i64 { let r = kz.r(); let y: P = 5; return r.v / 2 + y as i64; }\n";
+    let kc = "pub type P = i64;\npub fn p() -> P { return 10; }\n";
+    let kz = "import ka;\nimport kc;\npub fn r() -> ka.R { return ka.R { n: 1, v: kc.p() }; }\n";
+    let ka = "pub struct R { n: i64, v: P }\n";
+    let modules: Modules = &[("ka", ka), ("kc", kc), ("kz", kz)];
+    row("numbers_only", main, modules, Some(10), &[]);
 }
