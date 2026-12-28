@@ -350,6 +350,8 @@ pub(super) struct Decls {
     pub(super) addresses: std::cell::RefCell<BTreeSet<usize>>,
     /// The locals whose first value is an array of literals (see [`super::tables`]).
     pub(super) tables: std::cell::RefCell<BTreeSet<usize>>,
+    /// The parameters whose type has another name than its number (see [`super::members`]).
+    pub(super) written: std::cell::RefCell<BTreeMap<usize, String>>,
     /// What this walk finds for [`Contradicted::unfit`].
     pub(super) unfit: std::cell::RefCell<BTreeSet<String>>,
     /// What this walk finds for [`Contradicted::kept`].
@@ -430,6 +432,7 @@ impl Decls {
             kept: Default::default(),
             pattern_numbers: Default::default(),
             tables: Default::default(),
+            written: Default::default(),
             addresses: Default::default(),
             supplied: Default::default(),
             structs: BTreeMap::new(),
@@ -742,6 +745,7 @@ impl Decls {
             } else {
                 declared.clone()
             };
+            self.note_written(param, &declared);
             self.bind_site(&mut env, &param.name, typed, true, Some(declared));
         }
         self.mark_mixed(env, owner, params, type_params)
@@ -750,10 +754,5 @@ impl Decls {
     pub(super) fn fn_env(&self, fd: &FnDefData) -> Env {
         let owner = Some(fn_key(&fd.name));
         self.param_env(Env::default(), &fd.params, owner, &fd.type_params)
-    }
-
-    /// The fact for an immutable `let` (see [`Self::binding_fact`]).
-    pub(super) fn let_fact(&self, ann: Option<&TypeAnn>, value: &Node, env: &Env) -> Fact {
-        self.binding_fact(ann, value, env, 0).settled()
     }
 }

@@ -51,4 +51,5 @@ tables!(
     number_steps,
     reaped_functions,
     same_returns,
+    number_methods,
 );
