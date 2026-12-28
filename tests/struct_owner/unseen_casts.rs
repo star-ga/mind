@@ -181,6 +181,32 @@ fn a_cast_with_two_numbers_is_refused() {
     }
 }
 
+/// A list that a program fills with the numbers of such casts holds no places of variants: what is
+/// read out of it is not compared with a variant.
+#[test]
+fn a_number_of_a_cast_is_no_variant_in_a_list() {
+    if !can_build() {
+        return;
+    }
+    let own = "enum P { X = 1, Y = 7 }\n";
+    let kc = "pub enum P { Red = 5, Green = 7 }\npub fn p() -> P { return P::Green; }\n";
+    let modules: Modules = &[("ka", KA), ("kc", kc), ("kz", KZ)];
+    let program = |value: &str| {
+        let read = format!(
+            "let mut a = vec_new(); a = vec_push(a, P::X); a = vec_push(a, {value}); \
+             if vec_get(a, 1) == P::Y {{ return r.n; }} return 0;"
+        );
+        format!("import std.vec;\n{}", main_with(own, &read, 1))
+    };
+    match build_outcome("kept_cast", &program("r.v as i64"), modules) {
+        Outcome::Refused(log) => assert!(log.contains("[E2004]"), "{log}"),
+        Outcome::Score(value) => panic!("must be refused, score {value}"),
+        Outcome::Crash(log) => panic!("{log}"),
+    }
+    let twin = build_outcome("kept_variant", &program("P::Y"), modules);
+    assert!(matches!(twin, Outcome::Score(1)), "the twin must build");
+}
+
 /// The address of a record leaves with a warning and has 64 bits; a number of an enum has none.
 #[test]
 fn only_a_record_gives_the_warning_of_an_address() {
