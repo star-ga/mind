@@ -16,6 +16,102 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The semantic profile has a version.** The head of `docs/semantic-profile.tsv` holds a number and the hash of the cells. `python3 scripts/semantic_profile.py --write` gives the next number when a cell changed, and `--check` is red when a cell changed and the number did not. The example programs that CI runs with a known answer count as tests now: `std.detmath` and `std.string` read `works` on MLIR x86-64.
 - **Each system leg compares one table of 13 programs, `tests/fixtures/evidence/corpus.tsv`.** `tests/evidence_release_smoke.rs` compiles each program with the `mindc` of the leg and compares the `trace_hash` with the table, in place of one hash of one program. One changed byte in one body is red.
 
+### Changed
+
+Programs that build with 0.10.8 and give another value or another answer. Each line: the rule, and the form to write.
+
+**Values**
+
+- **`fn main()` without a result type ends with the status 0.** It ended with the value of its last expression: `fn main() { 5 }` gave 5. Write `fn main() -> i64` to end with the value. A number, a `bool` or a plain enum at such an end has the warning `value_change`. Behind a `;` there is no warning: `fn main() { f(9); }` ended with the value of `f(9)`. A written `0` needs no change.
+- **A function that comes to its end without a value gives 0, or an empty value, in a build and in `mindc test`, in each file of a program.** It gave the value of the last `let`, store, loop or call. The warning `no_value` names the end: write `return <value>;` there. A last call of a function without a result type that stands in another file has no warning yet.
+- **A number where a `bool` is declared is `n != 0`, on both back ends.** After `let b: bool = 4;` the comparison `b == true` is true and `b as i64` is 1; they were false and 4. The form has a warning: write `n != 0`.
+- **A fixed array holds elements of its own.** `let mut b: [i64; 2] = a;` with a list `a: array<i64>` copies the elements, and so does a second name of a fixed array, an argument, a field and an element. The program stops when the list has another length. To share the elements, give both names the type `array<i64>`.
+- **`self` and `Self` in the methods of a number type, a captured name, and a type parameter inside of a list or a map have the width and the sign of their type.** `self + 1` of the largest `i32` wraps to the smallest one. Write `(self as i64) + 1` for all bits.
+- **`&`, `|` and `^` of a `u8` and an `i8` give an `i64`, as the documentation says.** `(a | b) + a` was cut to 8 bits: write `((a | b) as u8) + a` for that.
+- **An `f32` literal is rounded one time, from its text.** It was rounded to an `f64` first.
+- **`std.core.max(4, 5)` is the function of std, also when another imported module has a `max`.** Write the path of the other module, as `geo.max(4, 5)`, for its function.
+
+**Names, projects and tools**
+
+- **A program may define each name of std that it does not import, on the native back end too.** `fn push`, `fn run`, `fn hash` and some 900 more were refused by a native build (`closure.std_symbol_collision`), and so was a constant with such a name. The name of the program wins and std keeps its own, as in an MLIR build. A name that the program imports and defines again stays refused. Open on native: `print_bytes` and `printI64` beside a `print`, the six `vec_` functions beside an `array<i64>`, and a struct, an enum, an alias or a trait called `String`.
+- **One module name of a project means one file.** Two files with one module path, and an import that fits two files, are refused with `E2046` and both names: write the whole path, `import net.codec;`, or rename one of the two. An import is accepted when the name that the program reads from it is in one of the files only, or has the same code in each.
+- **`lib.mind` or `mod.mind` beside `main.mind` is accepted by every command**, with and without a `sources` list, while no file imports their folder.
+- **A `.git` of another account, or in a folder that others can write, no longer stops a build.** It bounds no project, and the build names it in a note. A `Mind.toml` like that is still refused where it would govern.
+
+### Refused now
+
+0.10.8 built these programs. Each line: the form, the code, and what to write.
+
+**Numbers and values**
+
+- A float where an integer is declared, through a name, an `if` or an element (E2001). Write `x as i64`.
+- `-true` and `~true` (E2005). Write `!b` for the other truth value, or `-(b as i64)`.
+- A value of an enum with values in the place of another enum, and an `Option` in the place of a `Result` or the other way (E2001). Write a `match` that gives the wanted variant.
+- A tuple with another number of parts than its place, and a number or a record in the place of a tuple (E2001). Write each part.
+- A constant without a written type whose value its place does not hold: `const BIG = 300; let a: u8 = BIG;` (E2001). Write `BIG as u8` for the low bits.
+- An integer of 8, 16 or 32 bits beside a written number that its type does not hold, on two ways of a name without a type: `let n = if c { a } else { -1 };` with a `u8` (E2001). Write `a as i64`. The result of `&`, `|` or `^` of 8 or 16 bits stays accepted there.
+- The value of a function without a result type, where the function shows that it is no `i64`: `fn raw(x: u8) { x }` (E2001). Write `fn raw(x: u8) -> u8`.
+- An argument of `S.k(x)`, a call on the name of a type, that does not fit its parameter (E2001). Write the cast, `S.k(x as u8)`.
+- A written number in the place of a text or a record: `let s: String = 5;` (E2001). Write the text or the record; `0` stays, it is the null.
+- A struct compared with a written number other than 0: `p == 1` (E2004). Compare a field.
+- A change of a part of a constant: `A[0] = 5`, `A.x = 5` and `L.push(5)` (E2009). Write `let mut a = A;` and change `a`.
+- A method that changes a list, with an argument that it does not take: `v.pop(0)` (E2005). Write `v.pop()`, or `v[0]` for the first element. A method that only reads keeps such an argument, with the warning `unread_argument`.
+- `tensor.rand` in a built program (`lower.random_tensor`): the interpreter alone draws the numbers. Write the elements as a literal, or calculate them from a seed in a loop.
+- A set in the place of a map, or the other way, with other keys, or with texts or floats as the values of the map (E2001). With the same keys and numbers as values the two stand for each other. Write a new set in a loop: `for k in m { s.add(k); }`.
+
+**Names, types and modules**
+
+- A word that names two modules: after `import std.math; import geo.math;` the call `math.min(4, 5)`, when geo.math has a `min` (E2002). Write the whole path, `geo.math.min(4, 5)` or `std.math.min(4, 5)`, or `import geo.math as gm;` and `gm.min(4, 5)`.
+- `math.exp` and `math.pow` for floats beside an own function of that name, with `import std.math; import std.detmath;` (E2002, E2027). Write `detmath.exp(2.0)` and `detmath.pow(2.0, 3.0)`, or give the own function another name.
+- In a shared library: a constant of another file whose value calls a function of the program named `abs`, `min`, `max`, `pow`, `gcd` or `clamp` that the reading file does not see (`lower::imported_constant_call`). Import the module of that function in the reading file too, or write the value in the constant.
+- A constant that means `vec_free` or `vec_zeroed` of std.vec where a function of another file has that name. Give the function another name.
+- A function without `pub` of std.vec, std.map or std.string (E2003). Call a public function of the module.
+- A record literal `T { .. }` in a file with two imports that give a `T` with the same field names in another order or with other types (E2002). Write `module.T { .. }`.
+- A read of a field, a `match` and a `print` of a value whose type name its module does not import, where the program has several types of that name (E2001). An operator on it is E2005, and a cast is E2016 where two types of the name give two numbers. Import the module of the type and write `geo.P`; a type of the main file moves into a module of its own that both files import.
+- An import of a folder module, `util/mod.mind`, beside `net/util.mind` with a function of the same name (E2046). Rename one of the two.
+- A link in the path of a build folder, also one that stays inside of the project. Make the folder a plain one.
+
+### Changes in 0.11 (warning now)
+
+These forms keep the value that they have in 0.10.8. From 0.11 on they give another value or are refused, and the warning says so. Each line names a form with one answer in both releases.
+
+- **The bits of two small integers.** `&`, `|` and `^` of 8 or 16 bits give a value of no width: with `a: u8 = 250` and `b: u8 = 201`, `(a & b) + 127` is 327. From 0.11 on the result has the type of the operands. Write `((a & b) as i64) + 127`, or `let d: u8 = a & b; d + 127`.
+- **What std.vec and std.map read.** `vec_get`, `map_get` and the other functions give an `i64`, and a `u64` or `usize` where the collection declares it. From 0.11 on they give the type of the element, the key or the value. Write `(vec_get(v, 0) as i64) + 100`.
+- **A payload that gets its type later.** `let mut o = None; o = Some(u);` with a `u8` of 200 gives 200000 for `v * 1000`. From 0.11 on the payload is a `u8`. Write `Some(u as i64)`.
+- **The default of a sum without a payload.** `let o = None; o.unwrap_or(u) * 200` is 40000 with a `u8` of 200. From 0.11 on the default gives its type. Write `o.unwrap_or(u as i64)`.
+- **A number as a condition**, `if n`, also a written one, and **a number where a `bool` is declared**. Write `n != 0`.
+- **A `bool` as a number**, in a calculation, a comparison or a place. Write `b as i64`.
+- **A plain enum as a number**, and a value of another plain enum. Write `e as i64`, or a `match` that gives the variant.
+- **`-x` of an unsigned value.** Write `0 - x` for the wrapped number, or `-(x as i64)` for the one below 0.
+- **An assignment to a name without `mut`.** Write `let mut`.
+- **An end without a value** in a function with a result type (`no_value`). Write `return <value>;`.
+- **An integer in an `Option` or a `Result` that goes as a whole into one with a float**: `let o = Some(4);` as an `Option<f64>`. Give the place the type `Option<i64>` and write `x as f64` where the value is read.
+- **A sum or a list as a whole in the place of a narrower one**: `Option<i64>` for `Option<u8>`. Write each part with a cast.
+
+### Fixed
+
+- **A constant has one value in each file.** `pub const K: i64 = math.abs(0 - 5);` is 5 for each file that reads it, also beside an `abs` of the program or of a dependency.
+- **The fields of a record literal say which record it makes.** `T { r: 41 }` in a file with two imports that give a `T` is the one that has its fields, whatever the order of the imports is.
+- **An import of a folder module calls its own functions**, and an enum with one name in `main.mind` and in `lib.mind` has the numbers of its own file.
+- **A type name that is an alias or an enum in another module is never read as the record or the enum of the reader.** A read is right, or it is refused with the line to write.
+- **A cast of an enum value to an integer type gives the number of its variant** also where the module that writes the type does not import it.
+- **The result type of a function that names an alias of another module is the record behind the alias**, and `pub import` gives the records and the aliases of a module on, as it does for functions and constants.
+- **A method of a number has the type that it declares.** `match self.o() { Some(q) => .. }` in an `impl` for `u8` builds, also with `usize` or an alias, and a method that gives a text prints that text.
+- **A list `array<f64>` that is written with whole numbers divides as floats.**
+- **`(a | b) >> n` of a `u8` and an `i8` shifts the `i64` that the documentation names.** A count in a variable and a written one give the same value.
+- **`let n: i64 = (a & b) + 127` no longer has the warning that the result is cut to 8 bits.** It is not.
+- **The name of a pattern hides a constant list, map or set of the same name.**
+- **A `while` whose condition is a `bool` that starts as a comparison builds.**
+- **`#[collapse]` keeps a loop as it is written when a bound is above the largest `i64`.**
+- **`vec_free` and `vec_zeroed` of std.vec link.** A function of the project with one of these names keeps it: a bare call or a method such as `a.free()` in a file that imports it means that function, with or without `pub`.
+- **A call of `now_ns` of std.time, which no build has, is refused in the check (E2003).** Write `hio_now_unix()` of std.https_io for the seconds of the clock, or `hio_now_mono_ms()` for a duration.
+- **An index that is a float is refused by its name (E2005).** Write `a[x as i64]`.
+- **A map or a set takes a surplus argument of `len`, `get` and `contains_key` in each build**, with the warning `unread_argument`.
+- **An import of std gives no warning about the library's own text.**
+- **The end of the worker pool leaves a running kernel alone.** It could wait without end.
+- **`fdopendir` of std.posix asks the kernel whether a descriptor is a folder**, and reads no status record.
+- **`mindc fmt` ends at once with a message when a folder holds a pipe with the name of a source.** It waited without end.
+
 ## [0.10.8] - 2026-12-25
 
 ### Added
