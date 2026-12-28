@@ -24,7 +24,7 @@ impl Pass<'_, '_, '_> {
         if callee.contains(['.', ':']) {
             return self.variant_call(callee, args, span);
         }
-        if self.names.imports || self.names.fns.contains(callee) {
+        if self.names.imports || self.names.calls(callee, span) {
             return;
         }
         let enums = self.enums;
