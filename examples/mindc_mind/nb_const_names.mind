@@ -74,7 +74,7 @@ pub fn cn_add(h: i64, toks: Vec, t: i64) -> i64 {
     1
 }
 
-// Token p: the row of the constant that it declares.
+// Token p: the row of the constant that it declares. The type `*const u8` declares none.
 pub fn cn_visit(h: i64, toks: Vec, buf: i64, p: i64) -> i64 {
     if tok_kind(toks, p) != tk_ident() {
         return 0;
@@ -84,6 +84,9 @@ pub fn cn_visit(h: i64, toks: Vec, buf: i64, p: i64) -> i64 {
         return 0;
     }
     if tok_kind(toks, p + 1) != tk_ident() {
+        return 0;
+    }
+    if tok_kind(toks, p - 1) == tk_star() {
         return 0;
     }
     if is_const_kw(buf, tok_lo_of(toks, p), tok_hi_of(toks, p)) == 1 {
