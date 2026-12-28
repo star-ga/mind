@@ -331,6 +331,11 @@ A read or a store of a field of it, and a place with a known record, are `E2001`
 shows the type as `P (not seen in lib)`. In `lib`, import the module of the record and write
 its name with the module, as `import geo;` and `geo.P`.
 
+A bare `String`, `Vec` or `Map` that the module does not import is the one of the language. A
+type parameter `P` hides a record `P` in its own function only. A list without a written type
+keeps the record of its first values: after `let mut a = [P { x: 1 }];` a store of a record
+with another layout in `a` is `E2001`.
+
 These values may be read rightly, so release 0.10 builds them with the warning
 `narrowing`, and release 0.11 refuses them: a record of another name that has each
 field of `A` at its place with its type, an `i64` that may hold the address of an `A` (write
