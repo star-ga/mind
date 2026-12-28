@@ -172,7 +172,8 @@ pub(crate) fn mlir_unlowered_intrinsic_calls(
     src: &str,
     file: Option<&str>,
 ) -> Vec<Pretty> {
-    let mut out = Vec::new();
+    // A call of a std function that no back end has is refused on the same way.
+    let mut out = crate::std_qualified::unbuilt::calls(module, src, file);
     for item in &module.items {
         super::nerve_walk::walk(item, &mut |node| {
             if let Node::Call { callee, span, .. } = node {

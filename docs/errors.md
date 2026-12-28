@@ -655,6 +655,12 @@ with the status 77 for an `i` below 0 or from `__mind_argc()` on, on every
 backend. `__mind_argc` and `__mind_argv` lower on the MLIR backend. On the native backend only the self-host compiler
 lowers them today: `mindc build --backend native` does not admit them yet.
 
+`E2003` also refuses a call of a std function that no build has. A function without `pub` of
+`std.vec`, `std.map` or `std.string` is a part of that module alone. `now_ns` of `std.time` calls a
+symbol that no back end has: call `hio_now_unix()` of `std.https_io` for the seconds of the system
+clock, or `hio_now_mono_ms()` for the milliseconds of a duration. `mindc check` and each build
+refuse the call. `--emit-mic3` and `--emit-evidence` run nothing and keep a call of `now_ns`.
+
 `E2042` refuses a file that imports a local, non-`std` module when no
 `Mind.toml` governs it (in its directory or a parent). `mindc build <file>`
 reports `error[build][E2042]: ...`; `mindc check`, `mindc test` and

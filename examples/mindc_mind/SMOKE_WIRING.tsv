@@ -80,7 +80,7 @@ mic3_primitives_smoke	ci,keystone,preflight	gate
 mindfuzz_self_host	ci	gate	
 mod_operator_smoke	ci,keystone	gate	
 multi_let_smoke	ci	gate	
-now_ns_smoke	none	gate	RED at this commit: `mindc build` cannot lower std.time — warning[type-check][E2024] `__mind_now_ns` is not registered in STD_SURFACE_INTRINSICS, so the substrate compile for std.time fails. deferred: wire once __mind_now_ns is in the Rust/MLIR intrinsic table (or the smoke is retargeted at the native-ELF self-host path that does implement it).
+now_ns_smoke	none	gate	RED at this commit: `mindc build` refuses a call of `now_ns` (E2003), for `__mind_now_ns` is not registered in STD_SURFACE_INTRINSICS and std.time has no object. deferred: wire once __mind_now_ns is in the Rust/MLIR intrinsic table (or the smoke is retargeted at the native-ELF self-host path that does implement it).
 option_netverify	ci,keystone	gate	
 oracle_parity_lint	ci	gate	
 param_types_smoke	ci	gate	

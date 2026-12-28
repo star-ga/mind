@@ -31,10 +31,10 @@ use std::process::{Command, Output};
 
 use libmind::project::substrate_link::SUBSTRATE_MODULES;
 
-/// Members whose object cannot be compiled yet, and the diagnostic that says
-/// why. `std.time` reads the clock through `__mind_now_ns`, which the
+/// Members whose object cannot be compiled yet, a call of each, and the text
+/// that says why. `std.time` reads the clock through `__mind_now_ns`, which the
 /// Rust/MLIR intrinsic table does not register.
-const KNOWN_UNCOMPILABLE: &[(&str, &str)] = &[("std.time", "__mind_now_ns")];
+const KNOWN_UNCOMPILABLE: &[(&str, &str, &str)] = &[("std.time", "now_ns()", "__mind_now_ns")];
 
 /// Write a project with `files` (the first is the entry), build it, and return
 /// the build output.
@@ -90,9 +90,9 @@ fn build_and_run(target: &str, files: &[(&str, &str)]) -> Option<i32> {
 
 #[test]
 fn every_substrate_module_compiles_and_links_into_one_executable() {
+    // An import alone of a known exception builds too: only a call needs its object.
     let imports: String = SUBSTRATE_MODULES
         .iter()
-        .filter(|m| !KNOWN_UNCOMPILABLE.iter().any(|(k, _)| k == *m))
         .map(|m| format!("import {m};\n"))
         .collect();
     // Calls into modules that used to stay undefined at link; the exit code
@@ -240,7 +240,7 @@ fn emit_shared_links_the_substrate_archive() {
 
 #[test]
 fn known_uncompilable_members_still_fail_with_their_diagnostic() {
-    for (module, cause) in KNOWN_UNCOMPILABLE {
+    for (module, call, cause) in KNOWN_UNCOMPILABLE {
         assert!(
             SUBSTRATE_MODULES.contains(module),
             "{module} is listed as a known exception but is not a member"
@@ -256,7 +256,7 @@ fn known_uncompilable_members_still_fail_with_their_diagnostic() {
         if !common::gate::compiled("std_substrate_known_uncompilable", &probe) {
             return;
         }
-        let main = format!("import {module};\n\nfn main() -> i64 {{\n    return 0;\n}}\n");
+        let main = format!("import {module};\n\nfn main() -> i64 {{\n    return {call};\n}}\n");
         let out = build(&dir, &[("main.mind", &main)]);
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(
@@ -540,11 +540,11 @@ fn a_native_source_can_call_a_program_fn_named_like_a_std_helper() {
 }
 
 /// main imports `util` and std.sha256; `other.mind` is a declared source that
-/// main never imports. It imports std.time (which cannot compile yet) and
+/// main never imports. It calls std.time (which cannot compile yet) and
 /// defines its own private `helper`.
 const LINKED_MAIN: &str = "import util;\nimport std.sha256;\n\nfn helper(x: i64) -> i64 {\n    return x + 7;\n}\n\npub fn go() -> i64 {\n    return helper(util.one());\n}\n";
 const LINKED_UTIL: &str = "pub fn one() -> i64 {\n    return 1;\n}\n";
-const UNLINKED_OTHER: &str = "import std.time;\n\nfn helper(x: i64) -> i64 {\n    return x;\n}\n\npub fn other() -> i64 {\n    return helper(2);\n}\n";
+const UNLINKED_OTHER: &str = "import std.time;\n\nfn helper(x: i64) -> i64 {\n    return x;\n}\n\npub fn other() -> i64 {\n    return helper(now_ns());\n}\n";
 
 #[test]
 fn an_unlinked_project_source_does_not_join_a_shared_library() {

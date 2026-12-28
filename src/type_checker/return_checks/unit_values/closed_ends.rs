@@ -29,8 +29,15 @@ pub(crate) fn close(module: &Module, lowered: bool) -> Option<Module> {
     // A look at the last statements: most files have no such function and need no facts. The
     // place of a function in the list is its key: a module of the evaluator joins several files.
     let own = |name: &str, def: &FnDefData| name != "main" || def.ret_type.is_some();
+    let may_leave = |def: &FnDefData| {
+        let look = Look {
+            untyped: &untyped,
+            lowered: lowered && !is_float(def),
+        };
+        look.may_leave(&def.body, None)
+    };
     let (typed, mut some): (Vec<_>, Vec<_>) = (defs.into_iter().enumerate())
-        .filter(|(_, (name, def))| own(name, def) && may_leave(&def.body, &untyped))
+        .filter(|(_, (name, def))| own(name, def) && may_leave(def))
         .partition(|(_, (_, def))| def.ret_type.is_some());
     if typed.is_empty() && some.is_empty() {
         return None;
@@ -56,6 +63,7 @@ pub(crate) fn close(module: &Module, lowered: bool) -> Option<Module> {
     let mut closed = module.clone();
     let mut close = Close {
         lowered,
+        given: lowered,
         changed: false,
         next: 0,
     };
@@ -63,40 +71,92 @@ pub(crate) fn close(module: &Module, lowered: bool) -> Option<Module> {
     close.changed.then_some(closed)
 }
 
-/// May the last statement of `body`, on one of its ways, leave a value that no line gives?
-fn may_leave(body: &[Node], untyped: &BTreeSet<String>) -> bool {
-    let of = |node: &Node| may_leave(std::slice::from_ref(node), untyped);
-    match body.last() {
-        Some(
-            Node::Let { .. }
-            | Node::LetTuple { .. }
-            | Node::Assign { .. }
-            | Node::IndexAssign { .. },
-        ) => true,
-        Some(Node::Call { callee, .. }) => untyped.contains(callee),
-        Some(Node::MethodCall { method, .. }) => {
-            let is_it =
-                |name: &String| (name.strip_suffix(&**method)).is_some_and(|n| n.ends_with('_'));
-            untyped.iter().any(is_it)
+/// A look at the last statements of a function, without its facts: may one leave a value that no
+/// line gives? [`Walk::ways`] decides.
+struct Look<'l> {
+    /// The functions without a result type.
+    untyped: &'l BTreeSet<String>,
+    /// Does the lowering give the 0 behind a loop?
+    lowered: bool,
+}
+
+/// The statements of a list, and of the lists around it.
+struct Lists<'l> {
+    stmts: &'l [Node],
+    outer: Option<&'l Lists<'l>>,
+}
+
+impl Look<'_> {
+    fn may_leave(&self, stmts: &[Node], outer: Option<&Lists<'_>>) -> bool {
+        let lists = Lists { stmts, outer };
+        stmts.last().is_some_and(|last| self.leaves(last, &lists))
+    }
+
+    fn leaves(&self, last: &Node, lists: &Lists<'_>) -> bool {
+        let list = |stmts: &[Node]| self.may_leave(stmts, Some(lists));
+        match last {
+            Node::Let { .. } | Node::LetTuple { .. } => true,
+            Node::Assign { .. } | Node::IndexAssign { .. } => true,
+            // The lowering gives the integer 0 behind these. The evaluator has the value of the last
+            // round, of the store, or `()`.
+            Node::For { .. } | Node::ForEach { .. } | Node::While { .. } => !self.lowered,
+            Node::FieldAssign { .. } | Node::Print { .. } | Node::Assert { .. } => !self.lowered,
+            Node::Tuple { elements, .. } => !self.lowered && elements.is_empty(),
+            Node::Call { callee, .. } => self.untyped.contains(callee),
+            Node::MethodCall { method, .. } => self.untyped.iter().any(|name| {
+                (name.strip_suffix(&**method)).is_some_and(|owner| owner.ends_with('_'))
+            }),
+            Node::Lit(Literal::Ident(name), _) => self.names_nothing(name, lists),
+            Node::Paren(inner, _) => self.leaves(inner, lists),
+            Node::Block { stmts, .. } | Node::Region { body: stmts, .. } => list(stmts),
+            Node::If {
+                then_branch,
+                else_branch,
+                ..
+            } => list(then_branch) || (else_branch.as_ref()).is_some_and(|other| list(other)),
+            Node::Match { arms, .. } => arms.iter().any(|arm| self.leaves(&arm.body, lists)),
+            _ => false,
         }
-        Some(Node::Block { stmts, .. } | Node::Region { body: stmts, .. }) => {
-            may_leave(stmts, untyped)
+    }
+
+    /// May the innermost `let` of `name` bind a form that has no value?
+    fn names_nothing(&self, name: &str, lists: &Lists<'_>) -> bool {
+        let binds = |node: &Node| matches!(node, Node::Let { name: own, .. } if own == name);
+        let Some(at) = lists.stmts.iter().rposition(binds) else {
+            return (lists.outer).is_some_and(|outer| self.names_nothing(name, outer));
+        };
+        let Node::Let { value, .. } = &lists.stmts[at] else {
+            return false;
+        };
+        let before = Lists {
+            stmts: &lists.stmts[..at],
+            outer: lists.outer,
+        };
+        match &**value {
+            Node::Block { .. } | Node::Region { .. } | Node::If { .. } | Node::Match { .. } => true,
+            value => self.leaves(value, &before),
         }
-        Some(Node::If {
-            then_branch,
-            else_branch,
-            ..
-        }) => {
-            may_leave(then_branch, untyped)
-                || (else_branch.as_ref()).is_some_and(|other| may_leave(other, untyped))
-        }
-        Some(Node::Match { arms, .. }) => arms.iter().any(|arm| of(&arm.body)),
-        _ => false,
     }
 }
 
+/// `node` without the parentheses around it.
+fn bare(mut node: &mut Node) -> &mut Node {
+    while let Node::Paren(inner, _) = node {
+        node = inner;
+    }
+    node
+}
+
+/// Is the result of `def` a float? The lowering has no 0 of its own for it.
+fn is_float(def: &FnDefData) -> bool {
+    let ty = def.ret_type.as_ref();
+    matches!(ty, Some(TypeAnn::ScalarF64 | TypeAnn::ScalarF32))
+}
+
 struct Close {
+    /// Of the whole module, and of the function around the cursor.
     lowered: bool,
+    given: bool,
     changed: bool,
     /// The functions so far, as [`functions`] lists them.
     next: usize,
@@ -109,9 +169,12 @@ impl Close {
                 Node::FnDef(def, _) => {
                     let ways = open.get(&self.next);
                     self.next += 1;
-                    let zero = match &def.ret_type {
-                        Some(TypeAnn::ScalarF64 | TypeAnn::ScalarF32) => Literal::Float(0.0),
-                        _ => Literal::Int(0),
+                    let float = is_float(def);
+                    self.given = self.lowered && !float;
+                    let zero = if float {
+                        Literal::Float(0.0)
+                    } else {
+                        Literal::Int(0)
                     };
                     if let Some(open) = ways {
                         self.way(&mut def.body, open, &zero, true);
@@ -126,38 +189,45 @@ impl Close {
 
     /// Write `zero` behind the last statement of `stmts`, or of the ways inside of it.
     fn way(&mut self, stmts: &mut Vec<Node>, open: &Open, zero: &Literal, body: bool) {
-        let Some(span) = stmts.last().map(Node::span) else {
+        let Some(last) = stmts.last_mut().map(bare) else {
             return;
         };
-        if open.contains(&at(span)) {
-            if !self.lowered || leaves(stmts, body) {
-                stmts.push(Node::Lit(zero.clone(), span));
-                self.changed = true;
-            }
-            return;
+        let span = last.span();
+        if !open.contains(&at(span)) {
+            self.within(last, open, zero);
+        } else if !self.given || leaves(stmts, body) {
+            stmts.push(Node::Lit(zero.clone(), span));
+            self.changed = true;
         }
-        match stmts.last_mut() {
-            Some(Node::Block { stmts, .. } | Node::Region { body: stmts, .. }) => {
+    }
+
+    /// The ways inside of the form `last`.
+    fn within(&mut self, last: &mut Node, open: &Open, zero: &Literal) {
+        match last {
+            Node::Block { stmts, .. } | Node::Region { body: stmts, .. } => {
                 self.way(stmts, open, zero, false);
             }
-            Some(Node::If {
+            Node::If {
                 then_branch,
                 else_branch,
                 ..
-            }) => {
+            } => {
                 for branch in std::iter::once(then_branch).chain(else_branch) {
                     self.way(branch, open, zero, false);
                 }
             }
-            Some(Node::Match { arms, .. }) => {
+            Node::Match { arms, .. } => {
                 for arm in arms {
-                    let span = arm.body.span();
-                    if !matches!(arm.body, Node::Block { .. }) && open.contains(&at(span)) {
-                        let stmts = vec![arm.body.clone()];
-                        arm.body = Node::Block { stmts, span };
-                    }
-                    if let Node::Block { stmts, .. } = &mut arm.body {
-                        self.way(stmts, open, zero, false);
+                    let form = bare(&mut arm.body);
+                    let span = form.span();
+                    if open.contains(&at(span)) {
+                        let stmts = vec![form.clone()];
+                        *form = Node::Block { stmts, span };
+                        if let Node::Block { stmts, .. } = form {
+                            self.way(stmts, open, zero, false);
+                        }
+                    } else {
+                        self.within(form, open, zero);
                     }
                 }
             }
@@ -182,6 +252,7 @@ fn leaves(stmts: &[Node], body: bool) -> bool {
         }
         Some(Node::Return { .. } | Node::Break { .. } | Node::Continue { .. }) => false,
         Some(Node::FieldAssign { .. }) => false,
+        Some(Node::Tuple { elements, .. }) if elements.is_empty() => false,
         Some(Node::Block { stmts, .. }) => leaves(stmts, false),
         Some(Node::If {
             then_branch,

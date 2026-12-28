@@ -34,6 +34,8 @@
 //! local binding (a `let`, a parameter, a loop or match binding) spelled like a
 //! row is a value, with an import or without one.
 
+pub(crate) mod unbuilt;
+
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 

@@ -68,7 +68,14 @@ pub(crate) fn in_no_build(module: &str, name: &str) -> bool {
 
 /// The functions of `std.vec` that the runtime support has since release 0.10.9. A function of the
 /// program with such a name was the one that a bare call means, in each file, and it stays that.
+#[cfg_attr(
+    not(all(feature = "cross-module-imports", feature = "mlir-build")),
+    allow(dead_code)
+)]
 pub(crate) const LATE_RUNTIME_FNS: [&str; 2] = ["vec_free", "vec_zeroed"];
+
+/// The text of [`LATE_RUNTIME_FNS`] that a build has. `mindc test` runs it too, not the body in std.
+pub(crate) const LATE_RUNTIME_TEXT: &str = runtime_src::MIND_VEC;
 
 /// What a native build of one program links from std.
 pub(crate) struct StdLinkSet {
@@ -269,8 +276,8 @@ mod tests {
             );
             assert_eq!(
                 set.contains(name),
-                SUBSTRATE_MODULES.contains(name),
-                "{name}: linked exactly when it is a substrate member"
+                SUBSTRATE_MODULES.contains(name) && crate::std_qualified::unbuilt::has_object(name),
+                "{name}: linked exactly when it is a substrate member with an object"
             );
             let mut fallback = import_closure(&program, std::iter::empty());
             let mut native = native;

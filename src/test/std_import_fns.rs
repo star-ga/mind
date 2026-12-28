@@ -36,7 +36,7 @@ use crate::eval::eval_owned_symbol;
 use crate::parser;
 
 use super::top_level;
-use std_link_set::{AMBIENT_STD, StdLinkSet};
+use std_link_set::{AMBIENT_STD, LATE_RUNTIME_TEXT, StdLinkSet};
 
 /// One loaded std module: its fns and consts, and whether all its fns are
 /// admitted under their bare names (else only the runtime-support ones).
@@ -186,7 +186,13 @@ fn bind_modules(
 fn load_module(name: &'static str, whole: bool) -> Result<StdModule, String> {
     let src = crate::project::stdlib::std_source(name)
         .ok_or_else(|| format!("bundled std module '{name}' has no source"))?;
-    parse_module(name, src, whole)
+    let mut module = parse_module(name, src, whole)?;
+    if name == "std.vec" {
+        // One meaning in both engines: these functions are the ones that a build links.
+        let built = parse_module(name, LATE_RUNTIME_TEXT, whole)?;
+        module.fns.extend(built.fns);
+    }
+    Ok(module)
 }
 
 /// Parse `src` as std module `name` into its fns, consts and call targets.
