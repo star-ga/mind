@@ -1619,7 +1619,7 @@ fn compile_sources(
         substrate_link::drop_project_supplied(&mut closure, own.iter().map(String::as_str));
         let texts = snapshot.iter().map(|(_, text)| text);
         link_names::open(own.iter().cloned().zip(texts), &closure);
-        substrate_link::with_objects(&closure)
+        crate::std_qualified::unbuilt::with_objects(&closure)
     };
     // Non-`pub` fns whose names collide across modules get internal linkage
     // (see `private_linkage`); the linked std modules take part, so a project

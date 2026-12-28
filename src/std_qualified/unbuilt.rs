@@ -9,7 +9,7 @@
 //! `--emit-mic3` and `--emit-evidence` run nothing and keep the call: a label of determinism is
 //! read from it. A module with nothing else gets no object, so an import of it alone builds.
 
-#[cfg(not(feature = "cross-module-imports"))]
+#[cfg(any(not(feature = "cross-module-imports"), feature = "mlir-build"))]
 use std::collections::BTreeSet;
 
 use super::QualMap;
@@ -134,11 +134,16 @@ fn in_program(_name: &str) -> bool {
     false
 }
 
-/// Can the std module `name` be an object of a build? One with a function of [`ROWS`] can not.
+/// The std modules of `closure` that a build compiles: one with a function of [`ROWS`] has no object.
+/// The link names know it too, so a call of its function means no other function.
 #[cfg(all(feature = "cross-module-imports", feature = "mlir-build"))]
-pub(crate) fn has_object(name: &str) -> bool {
-    let mut rows = ROWS.iter().filter(|(of, ..)| *of == name);
-    !rows.any(|(of, function, _)| missing_symbol(of, function).is_some())
+pub(crate) fn with_objects(closure: &BTreeSet<&'static str>) -> BTreeSet<&'static str> {
+    let unbuilt = |module: &str| {
+        let mut rows = ROWS.iter().filter(|(of, ..)| *of == module);
+        rows.any(|(of, function, _)| missing_symbol(of, function).is_some())
+    };
+    let all = closure.iter().copied();
+    all.filter(|module| !unbuilt(module)).collect()
 }
 
 /// The runtime symbol that `name` of the std module `of` calls and no back end registers. The text

@@ -271,13 +271,6 @@ where
     imported
 }
 
-/// The modules of `closure` that a build compiles. The link names know the others too: a call of
-/// one of their functions is refused (`std_qualified::unbuilt`), and means no other function.
-pub(crate) fn with_objects(closure: &BTreeSet<&'static str>) -> BTreeSet<&'static str> {
-    let has_object = |name: &&str| crate::std_qualified::unbuilt::has_object(name);
-    closure.iter().copied().filter(has_object).collect()
-}
-
 /// The substrate objects of one build, packed into one static archive.
 ///
 /// An archive, not loose objects: the linker pulls a module's object only when
@@ -454,7 +447,7 @@ pub(crate) fn compile_substrate_objects<'a>(
 ) -> Result<SubstrateArchive> {
     use crate::pipeline::{CompileOptions, lower_to_mlir};
 
-    let closure = with_objects(closure);
+    let closure = crate::std_qualified::unbuilt::with_objects(closure);
     if closure.is_empty() {
         return Ok(SubstrateArchive {
             _dir: None,
