@@ -206,6 +206,8 @@ fn cdylib_has_no_undefined_mind_symbols() {
         "pthread_create",
         "pthread_join",
         "pthread_mutex_lock",
+        // The end of the pool asks for the lock of a round and leaves a running round alone.
+        "pthread_mutex_trylock",
         "pthread_mutex_unlock",
         "pthread_cond_wait",
         "pthread_cond_signal",
