@@ -1040,6 +1040,9 @@ The result of `fn main` is the exit status of the program, a number: write
 `fn main() -> i64`, or `fn main()` for the status 0. Another number type is taken
 too, and a float gives the status 0. `E2001` refuses each other result, such as a
 text, a record, a list, an `Option` or a `Result`: its address would be the status.
+A number or a `bool` that ends the body of a `main` without a result type, or a way
+of an `if`, a `match` or a block at its end, is lost: it has the warning
+`value_change`. Write `fn main() -> i64` for this status, or `;` behind the value.
 `main` has no parameter, or the two that the system fills (below). `E2001` refuses
 each other list of parameters where the body reads one of them. Where nobody reads
 them it is a warning, and release 0.11 refuses it.

@@ -35,6 +35,7 @@ mod operators;
 mod parts;
 mod shared;
 mod small_sum;
+mod status;
 mod steps;
 mod types;
 mod uses;

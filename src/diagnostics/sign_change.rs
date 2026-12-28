@@ -60,6 +60,12 @@ pub(crate) fn judged(sure: bool, message: String, code: &'static str) -> (String
 pub(crate) const READ_AS_ADDRESS: &str =
     " cannot hold a number: it would be read as the address of ";
 
+/// How the warning for the value begins that a `main` without a result type ends in: the native
+/// build tells it too.
+#[cfg(feature = "std-surface")]
+pub(crate) const LOST_STATUS: &str =
+    "`fn main` has no result type, so the status of the program is 0";
+
 /// Whether `code` is one of these warnings.
 pub(crate) fn only_warns(code: &str) -> bool {
     matches!(
