@@ -6,8 +6,12 @@
 //! the run, unless the user stopped it, and each file holds its old text or its new text.
 
 use super::fmt::{NEW, OLD, fmt, read, start};
-use super::support::{alone, build_stored, refuse_memory, row};
-use libmind::build::native_bridge::tool::{FMT, NoAnswer, Tool};
+use super::support::{alone, refuse_memory};
+#[cfg(feature = "cross-module-imports")]
+use super::support::{build_stored, row};
+use libmind::build::native_bridge::tool::FMT;
+#[cfg(feature = "cross-module-imports")]
+use libmind::build::native_bridge::tool::{NoAnswer, Tool};
 use std::io::Write as _;
 use std::os::unix::process::CommandExt as _;
 use std::path::Path;
@@ -117,6 +121,7 @@ fn rest_after_warning(stderr: &[u8], words: &str) -> String {
 }
 
 /// `Tool::command` accepts 0, 1 and 2 only.
+#[cfg(feature = "cross-module-imports")]
 #[test]
 fn another_exit_status_or_a_signal_is_no_answer() {
     let _alone = alone();

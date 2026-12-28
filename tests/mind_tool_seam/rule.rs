@@ -7,7 +7,9 @@
 // A shell script stands in as an image here.
 #![cfg(unix)]
 
-use super::support::{ROOT, alone, build_stored, row, tool_source};
+use super::support::{ROOT, alone, row};
+#[cfg(feature = "cross-module-imports")]
+use super::support::{build_stored, tool_source};
 use libmind::build::native_bridge::tool::{TRAILING_WHITESPACE, Tool};
 use libmind::lint::mind_twin::compare;
 use libmind::lint::rules::trailing_whitespace::findings;
@@ -87,6 +89,7 @@ fn count(files: &[(PathBuf, String)]) -> usize {
 
 /// Findings that each mutant below changes: a line feed in the upper half of a word of 8 bytes,
 /// tabs, and a last line with no line feed.
+#[cfg(feature = "cross-module-imports")]
 const DIRTY: &str = "12345 \nabcdefgh \t\nend \t";
 
 #[test]
@@ -109,7 +112,13 @@ fn the_mind_rule_gives_the_findings_of_the_rust_rule_and_a_mutant_does_not() {
     for one in &generated[..50] {
         compare(&TRAILING_WHITESPACE, std::slice::from_ref(one)).expect("one file");
     }
+    #[cfg(feature = "cross-module-imports")]
+    each_mutant_differs(&generated);
+}
 
+// A `mindc` without this feature cannot build a stored image.
+#[cfg(feature = "cross-module-imports")]
+fn each_mutant_differs(generated: &[(PathBuf, String)]) {
     let source = tool_source("trailing_whitespace.mind");
     for (right, wrong) in [
         ("c != 32 && c != 9", "c != 32"),
@@ -126,7 +135,7 @@ fn the_mind_rule_gives_the_findings_of_the_rust_rule_and_a_mutant_does_not() {
             manifest: &manifest,
             ..TRAILING_WHITESPACE
         };
-        let err = compare(&mutant, &generated).expect_err(wrong);
+        let err = compare(&mutant, generated).expect_err(wrong);
         assert!(err.contains("differs from its Rust rule"), "{err}");
         // Each file counts, not only the first one.
         let two = [("clean.mind", "a\n"), ("dirty.mind", DIRTY)];
