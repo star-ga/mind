@@ -50,3 +50,25 @@ pub(in crate::eval::lower) fn receiver_struct_type(
         _ => None,
     }
 }
+
+/// Is `receiver` a plain name without a value here? A `let` outside of a function is seen by none,
+/// and no constant and no variant has the name.
+pub(in crate::eval::lower) fn is_unbound(
+    receiver: &Node,
+    ir: &IRModule,
+    env: &HashMap<String, crate::ir::ValueId>,
+) -> bool {
+    let Node::Lit(Literal::Ident(name), _) = receiver else {
+        return false;
+    };
+    let plain = !name.contains([':', '.', '#']) && !name.starts_with("__");
+    let elsewhere = || {
+        crate::ir::module_const_value(name).is_some()
+            || crate::ir::project_consts::project_const_value(name).is_some()
+            || !matches!(
+                super::super::resolve_bare_variant(&ir.enum_variant_tags, name),
+                super::super::BareVariant::Unknown
+            )
+    };
+    plain && !env.contains_key(name) && !elsewhere()
+}
