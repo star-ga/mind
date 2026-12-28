@@ -64,3 +64,14 @@ unused_cast_one	7	const A: i64 = 5 / (1 as i64); fn main() -> i64 { return 7; }
 unused_cast_left	REFUSED:lane.source.const_value	const A: i64 = (5 as i64) / 0; fn main() -> i64 { return 7; }
 unused_cast_open	REFUSED:lane.source.const_value	const A: i64 = 5 / 0 as i64; fn main() -> i64 { return 7; }
 unused_cast_float	7	const A: f64 = 1.0 / (0 as f64); fn main() -> i64 { return 7; }
+unused_group_float	7	const A: f64 = 1.0 / (0) as f64; fn main() -> i64 { return 7; }
+unused_group_float_name	7	const Z: i64 = 0; const A: f64 = 1.0 / (Z) as f64; fn main() -> i64 { return 7; }
+unused_group_float_sum	7	const A: f64 = (1 as f64) / (2 - 2) as f64; fn main() -> i64 { return 7; }
+unused_group_float_cast	7	const Z: i64 = 0; const A: f64 = 1.0 / (Z as i64) as f64; fn main() -> i64 { return 7; }
+unused_group_float_minus	7	const A: f64 = 1.0 / -(0) as f64; fn main() -> i64 { return 7; }
+unused_group_float_two	7	const A: f64 = 1.0 / (0) as i64 as f64; fn main() -> i64 { return 7; }
+unused_float_two	7	const A: f64 = 1.0 / 0 as i64 as f64; fn main() -> i64 { return 7; }
+unused_group_int	REFUSED:lane.source.const_value	const A: i64 = 5 / (0) as i64; fn main() -> i64 { return 7; }
+unused_group_int_name	REFUSED:lane.source.const_value	const Z: i64 = 0; const A: i64 = 5 % (Z) as i64; fn main() -> i64 { return 7; }
+unused_group_int_cast	REFUSED:lane.source.const_value	const Z: i64 = 0; const A: i64 = 5 / (Z as i64) as i64; fn main() -> i64 { return 7; }
+unused_group_int_two	REFUSED:lane.source.const_value	const A: i64 = 5 / (0) as i64 as i64; fn main() -> i64 { return 7; }
