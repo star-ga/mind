@@ -30,7 +30,8 @@ const HELP: &str = "write one type: `2.0` beside a float, or a cast, as `n as f6
 
 /// The help for a refusal of this file that says `what`.
 pub(in super::super) fn help(what: &str) -> Option<&'static str> {
-    what.starts_with(ONE).then_some(HELP)
+    let own = what.starts_with(ONE).then_some(HELP);
+    own.or_else(|| super::number_class::help(what))
 }
 
 /// Is this a float or a `bool`, which no enum takes as the number of a variant?

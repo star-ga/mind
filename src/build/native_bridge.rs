@@ -37,6 +37,10 @@ use entry::{check_entry_binds_main_params, check_entry_is_not_no_main_stub};
 #[cfg(feature = "std-surface")]
 mod float_separator;
 #[cfg(feature = "std-surface")]
+mod import_end;
+#[cfg(feature = "std-surface")]
+use import_end::{unterminated_import_refusal, unterminated_imports};
+#[cfg(feature = "std-surface")]
 mod inclusive_range;
 #[cfg(feature = "std-surface")]
 mod namespace;
@@ -50,6 +54,8 @@ mod seed;
 mod shadow;
 #[cfg(feature = "std-surface")]
 pub mod tool;
+#[cfg(feature = "std-surface")]
+mod truth_places;
 
 #[cfg(feature = "std-surface")]
 /// The `native_seed` column of the committed std manifest, in FILE ORDER.
@@ -348,7 +354,10 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     }
     let extern_fixed = seed::compiler_supports_extern_fixed(layout.is_some());
     let print = seed::compiler_supports_native_print(layout.is_some());
-    // Admission and the image see number calls and dynamic alloc sizes as the MLIR build does.
+    // Admission and the image see a number at the place of a `bool`, number calls and dynamic
+    // alloc sizes as the MLIR build does.
+    let written = shadow::origins(&source_set, &paths[0], &user_sources);
+    let (user_sources, number_in_bool) = truth_places::route(user_sources, &written);
     let mut user_sources =
         alloc_guard::route_dynamic_sizes(alloc_guard::number_fns::route(user_sources), lane_v1);
 
@@ -434,6 +443,9 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
             refuse_native(&msg);
         }
     };
+    if let Some(refusal) = number_in_bool {
+        refuse_native(&refusal);
+    }
     // DIALECT FENCE: an import the frozen compiler would read as a DIFFERENT extent than the
     // admission parser did. Admission above reasoned about the Rust parse; the ELF is built from
     // the frozen parse of the same bytes, so where the two disagree on where an item ends they
@@ -454,7 +466,7 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     // A nested binding that re-declares an enclosing name would be merged into
     // the outer binding by the frozen compiler: refuse, never miscompile.
     let fence_text = String::from_utf8_lossy(&fence_source);
-    let origins = shadow::origins(&source_set, &paths[0]);
+    let origins = shadow::origins(&source_set, &paths[0], &user_sources);
     // A compiler carrying the scoped-nested-bindings mark gives each nested
     // `let` its own storage; the proven shadow shapes are then admitted.
     let bounded = layout.is_some();
@@ -578,51 +590,6 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
 }
 
 #[cfg(feature = "std-surface")]
-/// The `import`/`use` items whose extent the frozen compiler reads differently.
-///
-/// The Rust parser treats the `;` after an import path as optional; the frozen compiler's
-/// `parse_use` (`examples/mindc_mind/main.mind`, `skip_to_semi`) ends the item at the next `;`
-/// TOKEN, wherever that is. The two agree exactly when the first non-whitespace byte at or after
-/// the Rust item's end is that `;`. Anything else -- a newline then `fn main`, a comment, end of
-/// input -- makes the frozen parse swallow source the Rust parse admitted as separate items.
-///
-/// Every `Import` node is checked, at any depth (a statement-position import is consumed with the
-/// same scan). A comment between the path and its `;` is refused although harmless: over-refusal is
-/// the safe direction here.
-fn unterminated_imports(ast: &crate::ast::Module, text: &[u8]) -> Vec<String> {
-    let mut out = Vec::new();
-    for item in &ast.items {
-        crate::type_checker::nerve_walk::walk(item, &mut |node| {
-            if let crate::ast::Node::Import { span, .. } = node {
-                let end = span.end().min(text.len());
-                let start = span.start().min(end);
-                let next = text[end..].iter().find(|b| !b.is_ascii_whitespace());
-                let terminated = text[..end].last() == Some(&b';') || next == Some(&b';');
-                if !terminated {
-                    out.push(
-                        String::from_utf8_lossy(&text[start..end])
-                            .trim()
-                            .to_string(),
-                    );
-                }
-            }
-        });
-    }
-    out
-}
-
-#[cfg(feature = "std-surface")]
-fn unterminated_import_refusal(path: &str, items: &[String]) -> String {
-    format!(
-        "`{path}`: import item(s) {items:?} are not `;`-terminated. The frozen native \
-         compiler ends an `import`/`use` item at the next `;` token, so it would swallow \
-         the items that follow (including `main`) and emit a different program than the \
-         one admitted. Write the `;` (e.g. `import helper;`){MLIR_OR}. No artifact \
-         written. (native.import_not_semicolon_terminated)"
-    )
-}
-
-#[cfg(feature = "std-surface")]
 /// Admit the merged program under the lane check: ambiguity first, then the entry-rooted closure.
 ///
 /// Order is load-bearing. Reachability walks the FIRST definition of a duplicated name while the
@@ -651,7 +618,7 @@ fn admit_merged_program(
             refuse_parse(&diagnostics, text);
         }
     };
-    admission::refuse_check_time_lowering(&ast, text, path)?;
+    let class = admission::refuse_check_time_lowering(&ast, text, path)?;
     // A lowering refusal propagates as an explicit refusal. It is never
     // unwrapped and never becomes an empty successful module.
     //
@@ -664,7 +631,9 @@ fn admit_merged_program(
     // The name checks the MLIR path runs before lowering, plus symbolic
     // dimensions read as values: each used to reach a lowering `panic!` (exit
     // 101). Lowering then runs behind a panic boundary for anything else.
-    let types = admission::refuse_checked(&ast, text, path)?;
+    let mut types = admission::refuse_checked(&ast, text, path)?;
+    let new: Vec<_> = class.into_iter().filter(|d| !types.contains(d)).collect();
+    types.extend(new);
     admission::refuse_symbolic_dims_read_as_values(&ast, text, path)?;
     // A struct pattern is read as field reads, as in the MLIR route: the lowering then knows
     // each name, and the lane fence names what it does not take, with its place.

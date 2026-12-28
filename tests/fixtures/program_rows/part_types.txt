@@ -1,0 +1,215 @@
+# A type parameter has the type of the part that names it, and a literal one type for its parts.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: the text that the program
+# writes.
+
+=== u64_part | prints 1 2
+fn over<A, B>(v: array<A>, limit: B) -> i64 {
+    if v[0] > 5 { return 1; }
+    return 2;
+}
+fn main() -> i64 {
+    let a: array<u64> = [18446744073709551610, 7];
+    let b: array<u64> = [3, 7];
+    print(over(a, 1));
+    print(over(b, 1));
+    return 0;
+}
+
+=== i64_part | prints 2
+fn over<A, B>(v: array<A>, limit: B) -> i64 {
+    if v[0] > 5 { return 1; }
+    return 2;
+}
+fn main() -> i64 {
+    let a: array<i64> = [-6, 7];
+    print(over(a, 1));
+    return 0;
+}
+
+=== u8_part | prints 22
+fn mid<A, B>(v: array<A>, w: array<A>, extra: B) -> i64 {
+    return ((v[0] + w[0]) / 2) as i64;
+}
+fn main() -> i64 {
+    let a: array<u8> = [200];
+    let b: array<u8> = [100];
+    print(mid(a, b, 1));
+    return 0;
+}
+
+=== i32_part | prints -1
+fn mid<A, B>(v: array<A>, w: array<A>, extra: B) -> i64 {
+    return ((v[0] + w[0]) / 2) as i64;
+}
+fn main() -> i64 {
+    let a: array<i32> = [2147483647];
+    print(mid(a, a, 1));
+    return 0;
+}
+
+=== two_parts | prints 172 428
+fn two<A, B, C>(v: array<A>, w: array<B>, x: C) -> i64 {
+    return ((v[0] + v[1]) / 2) as i64 + ((w[0] + w[1]) / 2) as i64;
+}
+fn main() -> i64 {
+    let a: array<u8> = [200, 100];
+    let b: array<i64> = [200, 100];
+    print(two(a, b, 1));
+    print(two(b, a, 1) + 256);
+    return 0;
+}
+
+=== map_value | prints 1 2
+fn value<K, V>(m: map<K, V>, k: K) -> i64 {
+    if m.get(k) > 5 { return 1; }
+    return 2;
+}
+fn main() -> i64 {
+    let mut q: map<i64, u64> = {};
+    q.insert(1, 18446744073709551610);
+    q.insert(2, 3);
+    print(value(q, 1));
+    print(value(q, 2));
+    return 0;
+}
+
+=== or_of_two_signs | prints 201 -55
+fn same<T>(x: T) -> T { return x; }
+fn main() -> i64 {
+    let s: i8 = 1;
+    let b: u8 = 200;
+    let t: i64 = same(s | b);
+    print(t);
+    print((same(s | b) as i8) as i64);
+    return 0;
+}
+
+=== xor_of_one_sign | prints 15
+fn same<T>(x: T) -> T { return x; }
+fn main() -> i64 {
+    let s: u8 = 200;
+    let b: u8 = 7;
+    print((same(s ^ b) & 15) as i64);
+    return 0;
+}
+
+=== set_number | prints 11 2
+fn i() -> i32 { return 5; }
+fn u() -> u8 { return 250; }
+fn n() -> i8 { return -3; }
+fn w() -> i64 { return 5000000000; }
+fn main() -> i64 {
+    let s = { i(), 6 };
+    let mut t: i64 = 0;
+    for x in s { t += x as i64;
+    } print(t);
+    print(s.len());
+    return 0;
+}
+
+=== set_number_first | prints 11 2
+fn i() -> i32 { return 5; }
+fn u() -> u8 { return 250; }
+fn n() -> i8 { return -3; }
+fn w() -> i64 { return 5000000000; }
+fn main() -> i64 {
+    let s = { 6, i() };
+    let mut t: i64 = 0;
+    for x in s { t += x as i64;
+    } print(t);
+    print(s.len());
+    return 0;
+}
+
+=== set_large_number | prints 850 2
+fn i() -> i32 { return 5; }
+fn u() -> u8 { return 250; }
+fn n() -> i8 { return -3; }
+fn w() -> i64 { return 5000000000; }
+fn main() -> i64 {
+    let s = { u(), 600 };
+    let mut t: i64 = 0;
+    for x in s { t += x as i64;
+    } print(t);
+    print(s.len());
+    return 0;
+}
+
+=== set_below_zero | prints 245 2
+fn i() -> i32 { return 5; }
+fn u() -> u8 { return 250; }
+fn n() -> i8 { return -3; }
+fn w() -> i64 { return 5000000000; }
+fn main() -> i64 {
+    let s = { u(), -5 };
+    let mut t: i64 = 0;
+    for x in s { t += x as i64;
+    } print(t);
+    print(s.len());
+    return 0;
+}
+
+=== set_two_signs | prints 247 2
+fn i() -> i32 { return 5; }
+fn u() -> u8 { return 250; }
+fn n() -> i8 { return -3; }
+fn w() -> i64 { return 5000000000; }
+fn main() -> i64 {
+    let s = { n(), u() };
+    let mut t: i64 = 0;
+    for x in s { t += x as i64;
+    } print(t);
+    print(s.len());
+    return 0;
+}
+
+=== set_two_widths | prints 5000000005 2
+fn i() -> i32 { return 5; }
+fn u() -> u8 { return 250; }
+fn n() -> i8 { return -3; }
+fn w() -> i64 { return 5000000000; }
+fn main() -> i64 {
+    let s = { i(), w() };
+    let mut t: i64 = 0;
+    for x in s { t += x as i64;
+    } print(t);
+    print(s.len());
+    return 0;
+}
+
+=== set_one_value | prints 5 1
+fn i() -> i32 { return 5; }
+fn u() -> u8 { return 250; }
+fn n() -> i8 { return -3; }
+fn w() -> i64 { return 5000000000; }
+fn main() -> i64 {
+    let s = { i(), i() };
+    let mut t: i64 = 0;
+    for x in s { t += x as i64;
+    } print(t);
+    print(s.len());
+    return 0;
+}
+
+=== map_values | prints 3 11
+fn i() -> i32 { return 5; }
+fn u() -> u8 { return 250; }
+fn n() -> i8 { return -3; }
+fn w() -> i64 { return 5000000000; }
+fn main() -> i64 {
+    let s = { 1: i(), 2: 6 };
+    let mut t: i64 = 0;
+    for k in s { t += k;
+    } print(t);
+    print(s.get(1) as i64 + s.get(2) as i64);
+    return 0;
+}
+
+=== set_small_type_first | prints 305 305 1000
+fn sum(a: i16, b: i32) -> i64 { let s = { a, b }; let mut t: i64 = 0; for x in s { t = t + x as i64; } return t; }
+fn back(a: i16, b: i32) -> i64 { let s = { b, a }; let mut t: i64 = 0; for x in s { t = t + x as i64; } return t; }
+fn keyed(a: u8, b: u16) -> i64 { let m = { a: 1, b: 2 }; let mut t: i64 = 0; for k in m { t = t + k as i64; } return t; }
+fn main() -> i64 { print(sum(5, 300)); print(back(5, 300)); print(keyed(200, 800)); return 0; }
+
+=== set_wide_value_last | prints 140010
+fn main() -> i64 { let a: i16 = 5; let b: i32 = 70000; let s = { a, b }; let mut t: i64 = 0; for x in s { t = t + (x * 2) as i64; } print(t); return 0; }

@@ -4,13 +4,12 @@
 
 //! A `bool` is a truth value and no number, and a number is no truth value.
 //!
-//! Both run as an integer, so a `bool` place kept 256, and `b == true` and `b as i64` read another
-//! value than `if b`: a written number beside 0 and 1 is refused there (E2001), and so is `-true`
-//! (E2005). A written 0 and 1 are right as truth values, and so are the lowest bit `n & 1` and what
-//! a predicate of std gives. Programs that are right use the other forms: a number that is not
-//! written in a `bool` place, which `if b` reads as the test `n != 0`, a number as a condition, and
-//! a `bool` or a plain enum as a number, which is what its cast gives. This release warns there
-//! (`value_change`), and release 0.11 refuses them.
+//! Both run as an integer. A number in a `bool` place is `n != 0` there, a written one too, with a
+//! warning (`kinds::number_class`), so `b == true` and `b as i64` read what `if b` reads. A written 0
+//! and 1 are right as truth values, and so are the lowest bit `n & 1` and what a predicate of std
+//! gives. A float there is refused (E2001), and so is `-true` (E2005). Programs that are right use the
+//! other forms: a number as a condition, and a `bool` or a plain enum as a number, which is what its
+//! cast gives. This release warns there (`value_change`), and release 0.11 refuses them.
 
 use super::borders::{Operator, is_struct, plain, refused};
 use super::facts::{Decls, Env, Fact};
@@ -63,19 +62,6 @@ pub(super) fn is_count(fact: &Fact) -> bool {
         }
 }
 
-/// Do the elements with `fact`, which the source writes, hold a number that is no truth value?
-pub(super) fn holds_count(fact: &Fact) -> bool {
-    matches!(fact.num(), Num::Literal(..)) && fact.num() != Num::WIDE && is_count(fact)
-}
-
-/// Is it a number that is no truth value whatever the program runs with?
-fn is_no_truth(fact: &Fact) -> bool {
-    match fact.num() {
-        Num::Literal(low, high) => high < 0 || low > 1,
-        num => num.is_float(),
-    }
-}
-
 /// Does the bare `name` call a function of another file of the program?
 #[cfg(feature = "cross-module-imports")]
 fn is_of_program(name: &str) -> bool {
@@ -92,7 +78,7 @@ fn is_of_program(_: &str) -> bool {
 }
 
 /// Is `value` the lowest bit of a number, `n & 1`? It is 0 or 1 for each `n`.
-fn is_low_bit(value: &Node) -> bool {
+pub(super) fn is_low_bit(value: &Node) -> bool {
     match value {
         Node::Paren(inner, _) => is_low_bit(inner),
         Node::Bitwise {
@@ -269,7 +255,7 @@ fn other_truth(declared: &Fact, fact: &Fact, value: &Node) -> Option<RefusedKind
     if !is_bool(declared) || !is_count(fact) || is_low_bit(value) {
         return None;
     }
-    Some(match is_no_truth(fact) {
+    Some(match fact.num().is_float() {
         true => RefusedKind::Truth,
         false => RefusedKind::Soon(Soon::Truth),
     })
@@ -278,7 +264,7 @@ fn other_truth(declared: &Fact, fact: &Fact, value: &Node) -> Option<RefusedKind
 /// Is a value with `from` no truth value where a part of a value is a `bool`? `two_kinds` judges a
 /// float beside another kind.
 fn is_other_part(of: &Fact, from: &Fact) -> bool {
-    is_bool(of) && is_count(from) && is_no_truth(from)
+    is_bool(of) && from.num().is_float()
 }
 
 /// The message of a refusal of this file: it names the form to write.
@@ -301,16 +287,9 @@ pub(super) fn message(refused: &Refused) -> String {
         _ => return what.clone(),
     };
     let (text, code) = match soon {
-        Soon::Condition => (format!("expected {what}{NOT_ZERO}"), "E2001"),
+        Soon::Condition | Soon::Truth => (format!("expected {what}{NOT_ZERO}"), "E2001"),
         Soon::Number => (
             format!("expected {what}; write the cast, `b as i64`"),
-            "E2001",
-        ),
-        Soon::Truth => (
-            format!(
-                "expected {what}: `b == true` and `b as i64` read the number itself; write a \
-                 comparison, `n != 0`"
-            ),
             "E2001",
         ),
         Soon::OtherEnum("") => (

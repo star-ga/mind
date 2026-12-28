@@ -104,6 +104,12 @@ pub(crate) fn bind(
         let ty = type_of(arg).filter(|ty| mangle_suffix(ty).is_some())?;
         found.insert(&fd.type_params[0], ty);
     }
+    // The part of a list or a map has its type in the body too. A signed word needs no name there.
+    if held.iter().any(|(_, ty)| *ty != TypeAnn::ScalarI64) {
+        for (name, ty) in held {
+            found.entry(name).or_insert(ty);
+        }
+    }
     // A parameter of a parameter's type needs a type; one that stands only in the body stays
     // a name there, as release 0.10.6 took it.
     let unbound = |tp: &String| {
@@ -153,16 +159,21 @@ pub(crate) fn instantiate(template: &Node, name: &str, bound: &Bound) -> Option<
         let given = |name: &str| bound.iter().find(|(tp, _)| tp == name);
         substitute(ty, &|name| given(name).map(|(_, to)| to.clone()))
     };
+    retype(&mut item, &at);
+    Some(item)
+}
+
+/// Replace each type `ty` that the function `item` writes by `at(ty)`.
+pub(crate) fn retype(item: &mut Node, at: &dyn Fn(&TypeAnn) -> TypeAnn) {
     #[cfg(feature = "std-surface")]
-    crate::eval::type_names::each_type(&mut item, &at);
+    crate::eval::type_names::each_type(item, at);
     // Without the std surface only the signature is rewritten: a body that names a type
     // parameter is refused by the caller.
     #[cfg(not(feature = "std-surface"))]
-    if let Node::FnDef(data, _) = &mut item {
+    if let Node::FnDef(data, _) = item {
         data.params.iter_mut().for_each(|p| p.ty = at(&p.ty));
         data.ret_type.iter_mut().for_each(|ty| *ty = at(ty));
     }
-    Some(item)
 }
 
 /// `ty` with each name that `of` knows replaced, in every part of it.

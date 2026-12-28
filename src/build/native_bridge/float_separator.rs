@@ -34,7 +34,7 @@ fn find(module: &Module, text: &str) -> Vec<Span> {
 }
 
 /// The file that `offset` of the composed `text` lies in: its path, its start and its end.
-fn locate<'a>(
+pub(super) fn locate<'a>(
     text: &str,
     origins: &'a [(String, usize)],
     offset: usize,

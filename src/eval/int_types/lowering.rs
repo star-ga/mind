@@ -25,6 +25,8 @@ pub(in crate::eval) struct Table<'m> {
     /// The constants of the module; `None` for one without a declared type.
     constants: BTreeMap<String, Option<TypeAnn>>,
     numbers: BTreeMap<String, i64>,
+    /// The lengths of the constants that are a literal of numbers.
+    literals: BTreeMap<String, usize>,
     /// The constants of the module with a number below 0.
     low: BTreeSet<String>,
     /// Code that must not lower, and why.
@@ -51,6 +53,18 @@ pub(super) fn constants<'a>(items: &'a [Node], out: &mut Vec<Const<'a>>) {
     }
 }
 
+/// The length of `value` when it is a literal of numbers, which the build holds as one value.
+fn literal_length(value: &Node) -> Option<usize> {
+    match value {
+        Node::Paren(inner, _) => literal_length(inner),
+        Node::ArrayLit { elements, .. } if !elements.is_empty() => {
+            let number = |part: &Node| crate::opt::fold::const_int(part).is_some();
+            elements.iter().all(number).then_some(elements.len())
+        }
+        _ => None,
+    }
+}
+
 /// The table of `module`, whose callees are installed (`callees::install`).
 pub(in crate::eval) fn table<'m>(module: &Module) -> Table<'m> {
     let schemas = Schemas::new(module);
@@ -61,6 +75,10 @@ pub(in crate::eval) fn table<'m>(module: &Module) -> Table<'m> {
     let numbers = all.iter().filter_map(|(name, _, value)| match value {
         Node::Lit(Literal::Int(number), _) => Some(((*name).clone(), *number)),
         _ => None,
+    });
+    let literals = all.iter().filter_map(|(name, _, value)| {
+        let length = literal_length(value)?;
+        Some(((*name).clone(), length))
     });
     let of_other = |name: &str| {
         let number = || imported_constant(name, true).filter(|ty| int_of(ty).is_some());
@@ -74,6 +92,7 @@ pub(in crate::eval) fn table<'m>(module: &Module) -> Table<'m> {
     Table {
         schemas,
         numbers: numbers.collect(),
+        literals: literals.collect(),
         low,
         constants: constant_types(all.into_iter(), &|_, name| name.to_string(), &of_other),
         refused: Cell::new(None),
@@ -293,6 +312,14 @@ impl Decls for Table<'_> {
 
     fn enum_wanted(&self, span: Span) {
         self.enum_wanted.set(Some(span));
+    }
+
+    fn literal(&self, name: &str) -> Option<usize> {
+        let other = || crate::ir::project_consts::project_const_value(name);
+        match self.is_constant(name) {
+            true => self.literals.get(name).copied(),
+            false => literal_length(&other()?),
+        }
     }
 
     fn number(&self, name: &str) -> Option<i64> {

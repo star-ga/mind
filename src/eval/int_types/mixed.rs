@@ -21,7 +21,7 @@ pub(super) mod unheld;
 mod ways;
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::cut_numbers::{Constants, CutNumber};
 use super::ty::{Int, Ty};
@@ -50,6 +50,12 @@ pub(super) struct State {
     pub(super) half_methods: HashSet<Span>,
     /// The numbers that a type which no program wrote does not hold.
     pub(super) unheld: unheld::Places,
+    /// The places that read the name of a literal of constants (`places::fixed_copy`).
+    pub(super) fixed: HashSet<Span>,
+    /// The copies of a name that holds its own list for a fixed array, each with the written type.
+    pub(super) copies: HashMap<Span, TypeAnn>,
+    /// The name that is typed next is only read, or changed in place, by the code around it.
+    pub(super) lent: Option<Span>,
 }
 
 impl State {

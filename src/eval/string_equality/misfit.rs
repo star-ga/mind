@@ -9,9 +9,17 @@ use super::borders::{is_struct, named, plain, refused};
 use super::facts::{Class, Decls, Fact, fact_class};
 use super::kinds::{Num, two_kinds};
 use super::parts::{is_unit, text};
-use super::refusals::is_exact;
 use super::{RefusedKind, Soon, truths};
 use crate::ast::{Literal, Node};
+
+/// The exact numbers of the standard library, by their full names.
+const EXACT: [&str; 2] = ["std.bignum.BigInt", "std.rational.Rat"];
+
+/// Is it a `BigInt` or a `Rat`? They take no operator, also not beside a number: they are new,
+/// with functions.
+pub(super) fn is_exact(fact: &Fact) -> bool {
+    matches!(fact, Fact::Record(name) if EXACT.contains(&name.as_str()))
+}
 
 /// The name of an enum or a struct as a program writes it: `a.P`, and `P` in its own module.
 pub(super) fn shown(name: &str) -> String {
@@ -200,13 +208,6 @@ impl Decls {
                     format!("a value of {}, and {found}", named(declared)?),
                     false,
                 ))
-            }
-            // One of the elements that make this range is no truth value.
-            (Fact::Elems(d, _), Fact::Elems(f, _))
-                if truths::is_bool(d) && truths::holds_count(f) =>
-            {
-                let text = format!("{}; write `true` or `false`", names(d, f));
-                Some((text, false))
             }
             (Fact::Elems(d, _), Fact::Elems(f, _)) if **d != Fact::Never => part(d, f),
             (Fact::Map(d, _), Fact::Map(f, _)) | (Fact::Vec(d), Fact::Vec(f)) => part(d, f),

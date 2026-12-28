@@ -45,10 +45,11 @@ impl Typer<'_> {
         if self.fixed_base(name, value, &ty) {
             return Ty::No;
         }
+        let declared = declared.or_else(|| self.copied(value));
         if let Some(place) = self.asked.get(span).cloned() {
             ty = self.settle(value, &place).unwrap_or(ty);
         }
-        let (mut open, written) = (None, declared.is_some());
+        let (mut open, mut fixed, written) = (None, None, declared.is_some());
         // No element type is written here: the value may give it, or a later one.
         let open_element = match &declared {
             Some(TypeAnn::Named(name)) => name == "Vec",
@@ -58,13 +59,17 @@ impl Typer<'_> {
         if let Some(declared) = declared {
             self.payload_declared(value, &declared, &mut ty);
             self.store(value, &ty, &declared);
-            self.fill(value, &declared);
+            let own = self.fill_name(value, &ty, &declared);
             self.rounded(value, &ty, &declared);
             if name.starts_with(HIDDEN) && !self.same_struct(&ty, &declared) {
                 self.note_other_struct(value.span(), &ty);
                 self.decls.refuse(value.span(), WRONG_STRUCT);
             }
-            ty = Ty::Is(self.vec_kept(declared, &ty));
+            fixed = own.is_some().then(|| declared.clone());
+            ty = Ty::Is(own.unwrap_or_else(|| self.vec_kept(declared, &ty)));
+            if fixed.is_some() {
+                *ann = Some(ty.clone().ann());
+            }
         } else {
             self.note_mark(*span, value);
             if ty == Ty::Lit {
@@ -108,6 +113,7 @@ impl Typer<'_> {
             false => (ty, None),
         };
         let table = open.and_then(|_| self.table(value));
+        let literal = (!written).then(|| self.literal_length(value)).flatten();
         let seen = ann.is_some() || !self.unread_list(value);
         self.bind(name, ty, seen);
         let constant = self.held_constant(value);
@@ -118,6 +124,7 @@ impl Typer<'_> {
             bound.from = (!written).then_some(from);
             (bound.vec, bound.table) = (vec, table);
             (bound.later, bound.unwritten, bound.changes) = (later, unwritten, *mutable);
+            (bound.literal, bound.fixed) = (literal, fixed);
         });
         Ty::No
     }
@@ -125,6 +132,9 @@ impl Typer<'_> {
     pub(super) fn assign(&mut self, name: &str, value: &mut Node) -> Ty {
         let (place, made) = (self.bound(name).cloned(), self.made(value));
         let want = place.as_ref();
+        if place.as_ref().is_some_and(|bound| bound.is_fixed()) {
+            self.lend(value);
+        }
         let mut ty = self.at(value, want.and_then(|bound| variants::written(&bound.ty)));
         let Some(target) = place else {
             return Ty::No;
@@ -133,7 +143,10 @@ impl Typer<'_> {
         self.keep_marks(name, &target, value);
         self.payload_written(name, &target.ty, &mut ty, value);
         if let Ty::Is(place) = &target.ty {
-            self.fill(value, place);
+            match &target.fixed {
+                Some(written) => self.fill_again(value, &ty, (written, place)),
+                None => self.fill_place(value, &ty, place),
+            }
             if let Some(at) = target.vec {
                 self.vec_taken(at, name, place, value, &ty);
             }
@@ -160,29 +173,6 @@ impl Typer<'_> {
             self.new_list(&target.ty, value);
         }
         Ty::No
-    }
-
-    pub(super) fn unary(&mut self, node: &mut Node) -> Ty {
-        let (Node::Neg { operand, .. } | Node::BitNot { operand, .. }) = &mut *node else {
-            return Ty::No;
-        };
-        let made = self.made(operand);
-        let ty = self.expr(operand);
-        self.unheld_minus(operand, &ty, made);
-        self.payload_negated(operand, &ty);
-        // `~a` of a `u8` has 8 bits, and `-a` of an `i8` wraps at 8 bits.
-        let wraps = match ty.int() {
-            Some(Int::Narrow(_)) => true,
-            Some(Int::Half(_)) => !self.is_half(operand),
-            _ => false,
-        };
-        if let (true, Ty::Is(ann)) = (wraps, &ty) {
-            self.cast(node, ann);
-        }
-        if let Ty::Is(ann) = &ty {
-            self.float_neg(node, ann);
-        }
-        ty
     }
 
     pub(super) fn binary(&mut self, node: &mut Node) -> Ty {

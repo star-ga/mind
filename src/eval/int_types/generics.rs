@@ -9,6 +9,7 @@
 
 pub(crate) use super::ty::HOLE;
 use super::ty::{OPEN, Ty};
+use super::{Declared, Typer};
 use crate::ast::TypeAnn;
 use crate::eval::lower::generic_instance::substitute;
 
@@ -67,6 +68,14 @@ pub(crate) fn meet<'a>(param: &TypeAnn, ty: &TypeAnn, names: &'a [String], found
                 .for_each(|(param, ty)| meet(param, ty, names, found));
         }
         _ => {}
+    }
+}
+
+impl Typer<'_> {
+    /// The place of an argument of `found`: a hole stands for `T`, so a later look at the place
+    /// finds no alias `T` of this file.
+    pub(super) fn argument_place(&self, found: &Declared, ty: &TypeAnn) -> TypeAnn {
+        replace(&self.parameter_type(found, ty), &found.type_params, &vec![])
     }
 }
 

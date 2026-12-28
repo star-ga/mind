@@ -51,4 +51,13 @@ tables!(
     number_steps,
     reaped_functions,
     same_returns,
+    own_types,
+    part_types,
+    payload_names,
+    one_arm_names,
+    fixed_copies,
+    fixed_names,
+    second_names,
+    number_class,
+    number_in_bool,
 );

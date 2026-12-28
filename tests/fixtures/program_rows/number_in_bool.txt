@@ -1,0 +1,74 @@
+# A number at the place of a `bool` is `n != 0` on both back ends.
+# One section is one program, read by tests/program_rows_run.rs. `both`: the numbers that the program
+# writes in an image of each back end; the native build does not refuse it.
+
+=== written_one | both 7
+fn main() -> i64 { let verbose: bool = 1; if verbose { print(7); } return 0; }
+
+=== written_zero | both 8
+fn main() -> i64 { let verbose: bool = 0; if verbose { print(7); } else { print(8); } return 0; }
+
+=== branch | both 1
+fn main() -> i64 { let n: i64 = 4; let b: bool = n; if b { print(1); } return 0; }
+
+=== as_a_number | both 1 1 0
+fn main() -> i64 { let n: i64 = 4; let b: bool = n; print(b); print(b as i64); let c: bool = n - 4; print(c); return 0; }
+
+=== bit_operator | both 1
+fn main() -> i64 { let n: i64 = 4; let t: bool = true; let b: bool = n; let c: bool = b & t; print(c); return 0; }
+
+=== argument | both 1 0
+fn f(b: bool) -> i64 { if b { return 1; } return 0; }
+fn main() -> i64 { let six: i64 = 6; print(f(six & 4)); print(f(six & 1)); return 0; }
+
+=== result | both 1 0
+fn f(n: i64) -> bool { return n; }
+fn main() -> i64 { print(f(4)); print(f(0)); return 0; }
+
+=== last_line | both 0 1
+fn f(n: i64) -> bool {
+    if n > 9 { return false; }
+    n & 4 // the bit
+}
+fn main() -> i64 { print(f(12)); print(f(6)); return 0; }
+
+=== store | both 1
+fn main() -> i64 { let n: i64 = 4; let mut b: bool = false; b = n; print(b); return 0; }
+
+=== ends_of_an_if | both 1 0
+fn f(c: bool, n: i64) -> i64 { let b: bool = if c { n } else { 0 }; return b as i64; }
+fn main() -> i64 { print(f(true, 4)); print(f(false, 4)); return 0; }
+
+=== a_bool_beside_a_number | both 1 0 1
+fn f(t: bool, n: i64) -> bool { if n > 2 { t } else { n } }
+fn main() -> i64 { print(f(true, 4)); print(f(false, 4)); print(f(false, 2)); return 0; }
+
+=== loop | both 3
+fn main() -> i64 { let mut n: i64 = 3; let mut k: i64 = 0; let mut go: bool = n; while go { n -= 1; k += 1; go = n; } print(k); return 0; }
+
+=== inside_a_place | both 1 0
+fn t(b: bool) -> i64 { if b { return 8; } return 0; }
+fn main() -> i64 { let n: i64 = 4; let b: bool = t(n); print(b); let c: bool = t(n - 4); print(c); return 0; }
+
+=== inside_two_places | both 1 0
+fn t(b: bool) -> i64 { if b { return 8; } return 0; }
+fn main() -> i64 { let n: i64 = 4; let b: bool = t(t(n)); print(b); let c: bool = t(t(n - 4) + 0) + 0; print(c); return 0; }
+
+=== argument_inside_a_result | both 1 0 1 0
+fn t(b: bool) -> i64 { if b { return 8; } return 0; }
+fn back(n: i64) -> bool { return t(n & 2); }
+fn last(n: i64) -> bool { t(n) }
+fn main() -> i64 { print(back(6)); print(back(4)); print(last(4)); print(last(0)); return 0; }
+
+=== argument_inside_an_end | both 1 0 0 1
+fn t(b: bool) -> i64 { if b { return 8; } return 0; }
+fn f(c: bool, n: i64) -> bool { let mut b: bool = if c { t(n) } else { 0 }; if c { return b; } b = t(t(n) - 8); b }
+fn g(c: bool, n: i64) -> bool { return if c { t(n) } else { t(n - 4) }; }
+fn main() -> i64 { print(f(true, 4)); print(f(true, 0)); print(f(false, 4)); print(g(true, 4)); return 0; }
+
+=== two_arguments_inside_a_place | both 1 0
+fn both(a: bool, b: bool) -> i64 { if a && b { return 6; } return 0; }
+fn main() -> i64 { let n: i64 = 4; let m: i64 = 2; let b: bool = both(n, m) & both(m & 2, n); print(b); let c: bool = both(n, both(m - 2, n)); print(c); return 0; }
+
+=== warned | warned narrowing | read as `n != 0`
+fn main() -> i64 { let n: i64 = 4; let b: bool = n; if b { print(1); } return 0; }

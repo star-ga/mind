@@ -6,7 +6,7 @@
 
 use super::decls::Declared;
 use super::keyed::TO_FLOAT;
-use super::ty::{Int, Ty, element, parts_of_ref, payload};
+use super::ty::{Int, Ty, callable, element, parts_of_ref, payload};
 use super::{Engine, Typer};
 use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::eval::string_record::std_method;
@@ -14,14 +14,8 @@ use crate::type_checker::qualified_imports::has_module;
 
 pub(crate) mod number_calls;
 
-/// Can a name of the type `ty` be a closure? Its record has a name of its own.
-fn callable(ty: &Ty) -> bool {
-    match ty {
-        Ty::No => true,
-        Ty::Is(TypeAnn::Named(name)) => name.starts_with("__clenv_"),
-        _ => false,
-    }
-}
+/// The type of a closure that is not yet a record: its part is the result.
+pub(super) const CLOSURE: &str = "|";
 
 impl Typer<'_> {
     pub(super) fn call(&mut self, node: &mut Node, want: Option<&TypeAnn>) -> Ty {
@@ -45,10 +39,12 @@ impl Typer<'_> {
         let found = (!bound).then(|| self.decls.callee(callee, *span)).flatten();
         let wants = self.argument_types(callee, found.as_ref(), want);
         let made: Vec<_> = args.iter().map(|arg| self.made(arg)).collect();
-        let types = args.iter_mut().enumerate();
-        let types: Vec<Ty> = types.map(|(i, arg)| self.at(arg, wants.get(i))).collect();
+        let types = self.arguments((callee, found.as_ref()), args, &wants);
         if bound {
-            return Ty::No;
+            return match self.bound(callee).map(|bound| &bound.ty) {
+                Some(Ty::Is(TypeAnn::Generic { args, .. })) => Ty::of(&args[0]),
+                _ => Ty::No,
+            };
         }
         let found = found.or_else(|| self.number_call(callee, args, &types, *span));
         // A load or another word of the machine is an `i64`: it takes no width from the operand
@@ -76,8 +72,8 @@ impl Typer<'_> {
                 self.whole_of(arg, ty.clone());
             }
         }
-        for (arg, place) in args.iter_mut().zip(&found.params) {
-            self.fill(arg, &self.parameter_type(&found, place));
+        for ((arg, ty), place) in args.iter_mut().zip(&types).zip(&found.params) {
+            self.fill_place(arg, ty, &self.argument_place(&found, place));
         }
         self.stored_by_call(&found, callee, &types, args);
         if !found.foreign && found.params.len() != args.len() {
@@ -208,7 +204,10 @@ impl Typer<'_> {
         };
         let span = *span;
         let args = args.iter_mut().zip(found.params.iter().skip(1));
-        let given = args.map(|(arg, param)| self.at(arg, Some(param)));
+        let given = args.map(|(arg, param)| {
+            self.lend(arg);
+            self.at(arg, Some(param))
+        });
         let full: Vec<Ty> = std::iter::once(owner).chain(given).collect();
         if self.engine == Engine::Lowering && !method.starts_with('#') {
             *method = format!("#{function}");
@@ -250,6 +249,7 @@ impl Typer<'_> {
             let place = self.decls.resolve(param);
             self.at(arg, Some(&place));
             self.float_place(arg, &place);
+            self.truth_place(arg, &place);
             self.settle(arg, &place);
         }
         let ty = self.compiled(span, &found, &[]);
@@ -271,6 +271,7 @@ impl Typer<'_> {
         }
         let made = self.made(receiver);
         let wanted = self.receiver_type(receiver, method);
+        self.lend(receiver);
         let mut owner = parts_of_ref(self.at(receiver, wanted.as_ref()));
         // A name of a bare `None` is an `Option` that no type names.
         if owner == Ty::No {
@@ -355,8 +356,9 @@ impl Typer<'_> {
                 let ret = self.half_result(*span, &found, ret);
                 // An argument has the type of its parameter; the first one is the receiver.
                 for (arg, place) in args.iter_mut().zip(found.params.iter().skip(1)) {
-                    let place = self.decls.resolve(place);
+                    let place = self.argument_place(&found, place);
                     self.float_place(arg, &place);
+                    self.truth_place(arg, &place);
                     self.settle(arg, &place);
                 }
                 // The lowering makes this call itself; the evaluator needs it written.

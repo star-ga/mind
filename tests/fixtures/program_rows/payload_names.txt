@@ -1,0 +1,93 @@
+# The name of a payload hides the constant of that name, at each binding form.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: the text that the program
+# writes.
+
+=== hides_some | prints 3 300
+const row: map<i64, i64> = {1: 10, 2: 20, 3: 30, 4: 40};
+fn main() -> i64 {
+    let v: array<i64> = [300, 8, 9];
+    let o = Some(v);
+    match o {
+        Some(row) => { print(row.len());
+    print(row[0]);
+    }
+        None => { print(0);
+    }
+    }
+    return 0;
+}
+
+=== hides_some_value | prints 3
+const row: map<i64, i64> = {1: 10, 2: 20, 3: 30, 4: 40};
+fn main() -> i64 {
+    let v: array<i64> = [300, 8, 9];
+    let o: Option<array<i64>> = Some(v);
+    let n = match o { Some(row) => row.len(), None => 0 };
+    print(n);
+    return 0;
+}
+
+=== hides_ok | prints 3
+const row: map<i64, i64> = {1: 10, 2: 20, 3: 30, 4: 40};
+fn list() -> Result<array<i64>, i64> {
+    let v: array<i64> = [300, 8, 9];
+    return Ok(v);
+}
+fn main() -> i64 {
+    match list() {
+        Ok(row) => { print(row.len());
+    }
+        Err(e) => { print(e);
+    }
+    }
+    return 0;
+}
+
+=== hides_guard | prints 3
+const row: map<i64, i64> = {1: 10, 2: 20, 3: 30, 4: 40};
+fn main() -> i64 {
+    let v: array<i64> = [300, 8, 9];
+    let o = Some(v);
+    match o {
+        Some(row) if row.len() > 3 => { print(0);
+    }
+        Some(row) => { print(row.len());
+    }
+        None => { print(0);
+    }
+    }
+    return 0;
+}
+
+=== hides_one_arm | prints 3
+const row: map<i64, i64> = {1: 10, 2: 20, 3: 30, 4: 40};
+fn main() -> i64 {
+    let v: array<i64> = [300, 8, 9];
+    match v { row => { print(row.len());
+    } }
+    return 0;
+}
+
+=== hides_tuple | prints 3 7
+const row: map<i64, i64> = {1: 10, 2: 20, 3: 30, 4: 40};
+fn pair() -> (array<i64>, i64) {
+    let v: array<i64> = [300, 8, 9];
+    return (v, 7);
+}
+fn main() -> i64 {
+    let (row, n) = pair();
+    print(row.len());
+    print(n);
+    return 0;
+}
+
+=== hides_record | prints 3
+const row: map<i64, i64> = {1: 10, 2: 20, 3: 30, 4: 40};
+struct P { row: array<i64> }
+fn main() -> i64 {
+    let v: array<i64> = [300, 8, 9];
+    let p = P { row: v };
+    match p { P { row } => { print(row.len());
+    } }
+    return 0;
+}

@@ -14,6 +14,7 @@ use super::{Declared, Engine, Typer};
 use crate::ast::{Node, Span, TypeAnn};
 use crate::eval::lower::map_methods;
 use crate::eval::string_record::std_method;
+use crate::eval::traits::type_name;
 
 /// `vec`, `map` or `set` for a value, or a borrow of one, that is a collection.
 pub(super) fn collection_kind(owner: &Ty) -> Option<&'static str> {
@@ -39,14 +40,6 @@ fn collection(owner: &Ty) -> Option<(&'static str, &str)> {
         _ => return None,
     };
     Some((kind, name))
-}
-
-/// The name of the type `of`, when it is a name alone.
-fn named(of: &TypeAnn) -> Option<&str> {
-    match of {
-        TypeAnn::Named(name) => Some(name),
-        _ => None,
-    }
 }
 
 /// The record that holds a collection of the kind `kind`.
@@ -184,8 +177,8 @@ impl Typer<'_> {
             (Some((_, "Vec")), _) => ("array", method),
             (Some((_, name)), _) => (name, method),
             (_, owner) if method == "byte" => return self.own_byte(owner.clone().or_i64()),
-            (_, Ty::Is(TypeAnn::Ref { target, .. })) => (named(target)?, method),
-            (_, Ty::Is(of)) => (named(of)?, method),
+            (_, Ty::Is(TypeAnn::Ref { target, .. })) => (type_name(target)?, method),
+            (_, Ty::Is(of)) => (type_name(of)?, method),
             _ => return None,
         };
         let method = match (name, method) {

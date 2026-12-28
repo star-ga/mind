@@ -44,7 +44,7 @@ fn calculates(node: &Node) -> bool {
     }
 }
 
-fn bare(node: &Node) -> &Node {
+pub(super) fn bare(node: &Node) -> &Node {
     match node {
         Node::Paren(inner, _) => bare(inner),
         node => node,
@@ -95,6 +95,7 @@ impl Typer<'_> {
         #[cfg(test)]
         tests::TYPED.with(|typed| typed.set(typed.get() + 1));
         self.part = calculates(bare(node));
+        self.lend(node);
         self.expr(node)
     }
 
@@ -106,6 +107,7 @@ impl Typer<'_> {
 
     pub(super) fn operator(&mut self, node: &mut Node, want: Option<&TypeAnn>) -> Ty {
         let part = std::mem::take(&mut self.part);
+        self.held_beside(node);
         let ty = match node {
             Node::Binary { .. } => self.binary(node),
             _ => self.bitwise(node),

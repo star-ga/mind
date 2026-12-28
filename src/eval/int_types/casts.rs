@@ -19,6 +19,7 @@ impl Typer<'_> {
         if is_float(&to) {
             self.float_cast(expr, &to);
         }
+        self.truth_place(expr, &to);
         // The evaluator reads no alias.
         if self.engine == Engine::Evaluator && *ty != to {
             *ty = to.clone();

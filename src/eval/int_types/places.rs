@@ -8,16 +8,23 @@
 //! literal (an element, a tuple part, a payload, a map value) and a constant as they are written,
 //! so this pass writes the cast there.
 
-use super::floats::{is_f32, whole_as_float};
+use super::floats::is_f32;
 use super::key_texts::key_of;
-use super::ty::{Int, OPEN, Ty, element, generic, int_of, is_float, merge, parts_of_ref, round};
+use super::ty::{
+    Int, OPEN, Ty, element, generic, int_of, is_float, loses_sign, merge, parts_of_ref, round,
+    scalar,
+};
 use super::variants::{self, Binding};
 use super::{Engine, Typer, above_i64};
 use crate::ast::{Node, StructLitField, TypeAnn};
 use crate::eval::declared_width::NarrowScalar;
 use crate::eval::one_tuple;
 
+mod fixed_copy;
+mod hidden_names;
+mod second_name;
 mod stored_parts;
+pub(crate) mod truths;
 
 impl Typer<'_> {
     /// `value`, of the type `ty`, goes into a place of the type `place`. A signed place reads its
@@ -58,7 +65,8 @@ impl Typer<'_> {
         if matches!(int_of(&place), Some(Int::Narrow(_))) {
             self.store(value, ty, &place);
         }
-        self.fill(value, &place);
+        self.truth_result(value, ty, &place);
+        self.fill_place(value, ty, &place);
     }
 
     pub(super) fn constant(&mut self, value: &mut Node, place: &TypeAnn) -> Ty {
@@ -113,6 +121,7 @@ impl Typer<'_> {
                 ..
             } => {
                 let made = self.made(receiver);
+                self.lend(receiver);
                 let list = self.expr(receiver);
                 // A part of a fixed array of floats is a float place, one of a list that
                 // grows is not: no build stores a float in it.
@@ -136,6 +145,7 @@ impl Typer<'_> {
                 value,
                 ..
             } => {
+                self.lend(receiver);
                 let owner = self.expr(receiver);
                 let of = self.field(&owner, field);
                 self.at(value, variants::written(&of));
@@ -196,9 +206,12 @@ impl Typer<'_> {
         let from: Binding = (*span, 0);
         let want = self.variants.of(from).map(variants::list_of);
         let counted = self.counted(collection);
+        self.lend(collection);
         let of = self.at(collection, want.as_ref());
         self.name_collection(collection, &of);
-        self.loop_body(var, round(of), body, Some(from), counted)
+        self.held_row(var, (&**collection, &of), body);
+        let ty = round(of);
+        self.loop_body(var, ty, body, Some(from), counted)
     }
 
     /// The type of a literal with parts, at a place of type `want`.
@@ -259,6 +272,7 @@ impl Typer<'_> {
         self.unheld_placed(value, place);
         self.heap_place(value, place);
         self.float_place(value, place);
+        self.truth_place(value, place);
         self.settle(value, place);
         self.fill_in(value, place);
     }
@@ -282,7 +296,7 @@ impl Typer<'_> {
                     if is_f32(element) {
                         self.round_once(part);
                     }
-                    self.changed |= whole_as_float(part);
+                    self.part_as_float(part);
                 }
             }
         }
@@ -303,6 +317,7 @@ impl Typer<'_> {
     fn part_in(&mut self, value: &mut Node, place: &TypeAnn) {
         let place = self.decls.resolve(place);
         let Some(to) = int_of(&place) else {
+            self.truth_place(value, &place);
             return self.fill_in(value, &place);
         };
         if to.bits() == 64 || self.engine == Engine::Updates {
@@ -378,23 +393,4 @@ impl Typer<'_> {
             _ => Vec::new(),
         }
     }
-}
-
-/// Does a negative value of `from` stand in an unsigned place of the type `to`?
-fn loses_sign(from: Int, to: Int) -> bool {
-    let signed = |int| {
-        matches!(
-            int,
-            Int::Wide | Int::Narrow(NarrowScalar::Signed(_)) | Int::Half(NarrowScalar::Signed(_))
-        )
-    };
-    signed(from) && !signed(to)
-}
-
-fn scalar(ty: &TypeAnn) -> bool {
-    use TypeAnn as T;
-    matches!(
-        ty,
-        T::ScalarI32 | T::ScalarI64 | T::ScalarU32 | T::ScalarF32 | T::ScalarF64 | T::ScalarBool
-    )
 }

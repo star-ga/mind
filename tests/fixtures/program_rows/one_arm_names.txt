@@ -1,0 +1,348 @@
+# The name of the only arm of a `match` is a new name with the type of the matched value. A constant,
+# a `let` or a parameter of that name keeps its own type and its own value. One section is one
+# program, read by tests/program_rows_run.rs. `prints`: the text that the program writes.
+
+=== a_number | prints 7000 700 5 14000 5 21000 5
+const w: u8 = 5;
+fn given(u: i8) -> i64 {
+    let r = match 7 { u => u * 1000 };
+    return r * 2 + u as i64 * 100000;
+}
+fn main() -> i64 {
+    let u: u8 = 5;
+    match 7 {
+        u => { print(u * 1000); }
+    }
+    let r = match 7 { u => u * 100 };
+    print(r);
+    print(u);
+    print(given(5) % 100000);
+    print(given(5) / 100000);
+    match 7 {
+        w => { print(w * 3000); }
+    }
+    print(w);
+    return 0;
+}
+
+=== a_sum | prints 7000 700 5 14000 5 21000 5
+fn id(x: i64) -> i64 { return x; }
+const w: u8 = 5;
+fn given(u: i8) -> i64 {
+    let r = match id(3) + 4 { u => u * 1000 };
+    return r * 2 + u as i64 * 100000;
+}
+fn main() -> i64 {
+    let u: u8 = 5;
+    match id(3) + 4 {
+        u => { print(u * 1000); }
+    }
+    let r = match id(3) + 4 { u => u * 100 };
+    print(r);
+    print(u);
+    print(given(5) % 100000);
+    print(given(5) / 100000);
+    match id(3) + 4 {
+        w => { print(w * 3000); }
+    }
+    print(w);
+    return 0;
+}
+
+=== a_constant | prints 7000 700 5 14000 5 21000 5
+const SEVEN: i64 = 7;
+const w: u8 = 5;
+fn given(u: i8) -> i64 {
+    let r = match SEVEN { u => u * 1000 };
+    return r * 2 + u as i64 * 100000;
+}
+fn main() -> i64 {
+    let u: u8 = 5;
+    match SEVEN {
+        u => { print(u * 1000); }
+    }
+    let r = match SEVEN { u => u * 100 };
+    print(r);
+    print(u);
+    print(given(5) % 100000);
+    print(given(5) / 100000);
+    match SEVEN {
+        w => { print(w * 3000); }
+    }
+    print(w);
+    return 0;
+}
+
+=== an_open_name | prints 7000 700 5 14000 5 21000 5
+const w: u8 = 5;
+fn given(u: i8) -> i64 {
+    let n = 7;
+    let r = match n { u => u * 1000 };
+    return r * 2 + u as i64 * 100000;
+}
+fn main() -> i64 {
+    let u: u8 = 5;
+    let n = 7;
+    match n {
+        u => { print(u * 1000); }
+    }
+    let r = match n { u => u * 100 };
+    print(r);
+    print(u);
+    print(given(5) % 100000);
+    print(given(5) / 100000);
+    match n {
+        w => { print(w * 3000); }
+    }
+    print(w);
+    return 0;
+}
+
+=== an_element | prints 7000 700 5 14000 5 21000 5
+fn id(x: i64) -> i64 { return x; }
+const w: u8 = 5;
+fn given(u: i8) -> i64 {
+    let n: array<i64> = [id(1), 7];
+    let r = match n[1] { u => u * 1000 };
+    return r * 2 + u as i64 * 100000;
+}
+fn main() -> i64 {
+    let u: u8 = 5;
+    let n: array<i64> = [id(1), 7];
+    match n[1] {
+        u => { print(u * 1000); }
+    }
+    let r = match n[1] { u => u * 100 };
+    print(r);
+    print(u);
+    print(given(5) % 100000);
+    print(given(5) / 100000);
+    match n[1] {
+        w => { print(w * 3000); }
+    }
+    print(w);
+    return 0;
+}
+
+=== a_part | prints 7000 700 5 14000 5 21000 5
+const w: u8 = 5;
+fn given(u: i8) -> i64 {
+    let n = (1, 7);
+    let r = match n.1 { u => u * 1000 };
+    return r * 2 + u as i64 * 100000;
+}
+fn main() -> i64 {
+    let u: u8 = 5;
+    let n = (1, 7);
+    match n.1 {
+        u => { print(u * 1000); }
+    }
+    let r = match n.1 { u => u * 100 };
+    print(r);
+    print(u);
+    print(given(5) % 100000);
+    print(given(5) / 100000);
+    match n.1 {
+        w => { print(w * 3000); }
+    }
+    print(w);
+    return 0;
+}
+
+=== a_branch | prints 7000 700 5 14000 5 21000 5
+fn id(x: i64) -> i64 { return x; }
+const w: u8 = 5;
+fn given(u: i8) -> i64 {
+    let r = match if id(1) == 1 { 7 } else { 8 } { u => u * 1000 };
+    return r * 2 + u as i64 * 100000;
+}
+fn main() -> i64 {
+    let u: u8 = 5;
+    match if id(1) == 1 { 7 } else { 8 } {
+        u => { print(u * 1000); }
+    }
+    let r = match if id(1) == 1 { 7 } else { 8 } { u => u * 100 };
+    print(r);
+    print(u);
+    print(given(5) % 100000);
+    print(given(5) / 100000);
+    match if id(1) == 1 { 7 } else { 8 } {
+        w => { print(w * 3000); }
+    }
+    print(w);
+    return 0;
+}
+
+=== a_call | prints 7000 700 5 14000 5 21000 5
+fn id(x: i64) -> i64 { return x; }
+const w: u8 = 5;
+fn given(u: i8) -> i64 {
+    let r = match id(7) { u => u * 1000 };
+    return r * 2 + u as i64 * 100000;
+}
+fn main() -> i64 {
+    let u: u8 = 5;
+    match id(7) {
+        u => { print(u * 1000); }
+    }
+    let r = match id(7) { u => u * 100 };
+    print(r);
+    print(u);
+    print(given(5) % 100000);
+    print(given(5) / 100000);
+    match id(7) {
+        w => { print(w * 3000); }
+    }
+    print(w);
+    return 0;
+}
+
+=== a_cast | prints 7000 700 5 14000 5 21000 5
+const w: u8 = 5;
+fn given(u: i8) -> i64 {
+    let n: u8 = 7;
+    let r = match n as i64 { u => u * 1000 };
+    return r * 2 + u as i64 * 100000;
+}
+fn main() -> i64 {
+    let u: u8 = 5;
+    let n: u8 = 7;
+    match n as i64 {
+        u => { print(u * 1000); }
+    }
+    let r = match n as i64 { u => u * 100 };
+    print(r);
+    print(u);
+    print(given(5) % 100000);
+    print(given(5) / 100000);
+    match n as i64 {
+        w => { print(w * 3000); }
+    }
+    print(w);
+    return 0;
+}
+
+=== a_length | prints 7000 700 5 14000 5 21000 5
+fn id(x: i64) -> i64 { return x; }
+const w: u8 = 5;
+fn given(u: i8) -> i64 {
+    let n: array<i64> = [id(1), 2, 3, 4, 5, 6, 7];
+    let r = match n.len() { u => u * 1000 };
+    return r * 2 + u as i64 * 100000;
+}
+fn main() -> i64 {
+    let u: u8 = 5;
+    let n: array<i64> = [id(1), 2, 3, 4, 5, 6, 7];
+    match n.len() {
+        u => { print(u * 1000); }
+    }
+    let r = match n.len() { u => u * 100 };
+    print(r);
+    print(u);
+    print(given(5) % 100000);
+    print(given(5) / 100000);
+    match n.len() {
+        w => { print(w * 3000); }
+    }
+    print(w);
+    return 0;
+}
+
+=== the_larger | prints 7000 700 5 14000 5 21000 5
+const w: u8 = 5;
+fn given(u: i8) -> i64 {
+    let r = match max(7, 3) { u => u * 1000 };
+    return r * 2 + u as i64 * 100000;
+}
+fn main() -> i64 {
+    let u: u8 = 5;
+    match max(7, 3) {
+        u => { print(u * 1000); }
+    }
+    let r = match max(7, 3) { u => u * 100 };
+    print(r);
+    print(u);
+    print(given(5) % 100000);
+    print(given(5) / 100000);
+    match max(7, 3) {
+        w => { print(w * 3000); }
+    }
+    print(w);
+    return 0;
+}
+
+=== a_field | prints 7000 700 5 14000 5 21000 5
+struct P { x: i64 }
+const w: u8 = 5;
+fn given(u: i8) -> i64 {
+    let n: array<P> = [P { x: 7 }];
+    let r = match n[0].x { u => u * 1000 };
+    return r * 2 + u as i64 * 100000;
+}
+fn main() -> i64 {
+    let u: u8 = 5;
+    let n: array<P> = [P { x: 7 }];
+    match n[0].x {
+        u => { print(u * 1000); }
+    }
+    let r = match n[0].x { u => u * 100 };
+    print(r);
+    print(u);
+    print(given(5) % 100000);
+    print(given(5) / 100000);
+    match n[0].x {
+        w => { print(w * 3000); }
+    }
+    print(w);
+    return 0;
+}
+
+=== a_negation | prints 7000 700 5 14000 5 21000 5
+const w: u8 = 5;
+fn given(u: i8) -> i64 {
+    let n: i64 = -7;
+    let r = match -n { u => u * 1000 };
+    return r * 2 + u as i64 * 100000;
+}
+fn main() -> i64 {
+    let u: u8 = 5;
+    let n: i64 = -7;
+    match -n {
+        u => { print(u * 1000); }
+    }
+    let r = match -n { u => u * 100 };
+    print(r);
+    print(u);
+    print(given(5) % 100000);
+    print(given(5) / 100000);
+    match -n {
+        w => { print(w * 3000); }
+    }
+    print(w);
+    return 0;
+}
+
+=== a_group | prints 7000 700 5 14000 5 21000 5
+const w: u8 = 5;
+fn given(u: i8) -> i64 {
+    let n: i64 = 7;
+    let r = match (n) { u => u * 1000 };
+    return r * 2 + u as i64 * 100000;
+}
+fn main() -> i64 {
+    let u: u8 = 5;
+    let n: i64 = 7;
+    match (n) {
+        u => { print(u * 1000); }
+    }
+    let r = match (n) { u => u * 100 };
+    print(r);
+    print(u);
+    print(given(5) % 100000);
+    print(given(5) / 100000);
+    match (n) {
+        w => { print(w * 3000); }
+    }
+    print(w);
+    return 0;
+}

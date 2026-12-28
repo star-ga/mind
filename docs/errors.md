@@ -84,6 +84,17 @@ read is `E2001` where no line of the function gives a value. Write `return <valu
 function without a result type may give a value on one way only: a read of it has the warning
 `no_value`.
 
+The class of a number is the class of its place: a variable, an argument, a result, a field, an
+element or a payload. `E2001` refuses a float where an integer or a `bool` is declared, whatever
+gives it (a name without a type, an `if`, an element): write `x as i64` or `x != 0.0`. It also refuses
+an integer that the `f64` of its place does not hold. These changes give the right value and get the
+warning `narrowing`; they are refused from 0.11 on: an integer in the place of a float, also as a part
+of a literal of the type `[f64; N]` (write `n as f64`), a `bool` there, and a number in the place of a
+`bool` or in a cast to it, which is read as `n != 0`. The native back end gives a number in the place
+of a `bool` the same value and the same warning; `native.number_in_bool` refuses it, with the file and
+the line, where that back end cannot write the comparison. A list `array<f64>` that can grow keeps
+whole numbers, and each read of it is a float: `a[0] / a[1]` of 7 and 2 is 3.5.
+
 The branches of an `if`, the arms of a `match` and the assignments of a variable give one type.
 `E2001` refuses a float beside an integer and a text beside a number where no type is written:
 `let x = if c { 1.5 } else { 2 };`. Write `2.0` or a cast. A whole number that is assigned to a
@@ -532,16 +543,15 @@ write `s as i64`.
 functions. The compiler uses `E2005` for a call with a wrong number of arguments too.
 
 A `bool` is a truth value and no number. A place of the type `bool` (a binding, an argument, a
-result, a field, an element, a payload) takes no written number beside 0 and 1 and no float: it is
-`E2001`, and the message names the comparison, `n != 0`. A prefix `-` or `~` on a written `true` or
-`false` is `E2005`. A written 0 and 1 stand for `false` and `true`. The lowest bit `n & 1` and what a
-predicate of std gives (`string_eq(a, b)`, `m.contains(k)`) are 0 or 1, so they are right as a truth
-value and as a number.
+result, a field, an element, a payload) takes no float: it is `E2001`. A prefix `-` or `~` on a
+written `true` or `false` is `E2005`. A written 0 and 1 stand for `false` and `true`. The lowest bit
+`n & 1` and what a predicate of std gives (`string_eq(a, b)`, `m.contains(k)`) are 0 or 1, so they are
+right as a truth value and as a number.
 
 These forms get the warning `value_change`, and release 0.11 refuses them:
 
-- another number in a place of the type `bool`: `if b` asks `n != 0`, and `b == true` and `b as i64`
-  read the number itself. Write `n != 0`;
+- another number in a place of the type `bool`, also a written one: it is read as `n != 0`, with the
+  warning `narrowing` (`E2001` above). Write the comparison;
 - a number or a record as a condition or as an operand of `!`, `&&` and `||`: it is the test `n != 0`;
 - a `bool` in a place of a number type, as a part of a tuple too, under an operator (also a prefix
   `-` or `~`) or as an index: it is 1 or 0. Write `b as i64`;
@@ -940,7 +950,7 @@ with a fixed exit status. Where both backends (`--backend native` and
 | Exit | Event |
 |------|-------|
 | 70 | Allocation trap. Native backend, explicit layout: arena exhausted at a library site or a literal site; the program writes `error: native arena exhausted` to stderr first. MLIR backend and `--emit-shared` library: the runtime gets 0 from the allocator in a vec, map, string, region or file-reader caller, `__mind_vec_zeroed` gets a count whose byte size overflows, or a matrix kernel gets no scratch memory; the process writes the fixed line `error: runtime allocation trap` and one newline (31 bytes) to stderr in one write call, then exits at once with status 70. The line is the same bytes on every run, and the trap writes nothing to stdout. A matrix kernel in an `--emit-obj` object that is linked without the runtime writes no line. An allocation call written in user code (`__mind_alloc`, `__mind_calloc`) returns 0 instead on the MLIR backend and in a shared library. On the native backend the allocation calls of user code are `__mind_alloc` and `__mind_realloc`: each returns 0 only in a source whose leading comment block holds the opt-in line `// mind: native_alloc = ret0` (and no `// mind: native_alloc = bump` line); without that line it stops like a library site. |
-| 77 | Array index out of bounds (see [array semantics](ARRAY_SEMANTICS.md)). In the standard library: an index outside its container, a vec, map or string record that cannot be real (a length below 0 or above the capacity, bytes or a capacity at the address 0), or a length or count outside its range where the description of the function names no result. The process exits at once. MLIR backend: an index outside its container writes the line `error[E6001]: index out of bounds` to stderr first, every other stop named so far writes nothing. Also a false `assert`, `unwrap()` on `None` or `Err`, and `__mind_assert_fail`; the program writes one line to stderr first. |
+| 77 | Array index out of bounds (see [array semantics](ARRAY_SEMANTICS.md)). In the standard library: an index outside its container, a vec, map or string record that cannot be real (a length below 0 or above the capacity, bytes or a capacity at the address 0), or a length or count outside its range where the description of the function names no result. The process exits at once. MLIR backend: an index outside its container writes the line `error[E6001]: index out of bounds` to stderr first, every other stop named so far writes nothing. Also a list of another length than `N` at a place of the type `[T; N]`, a false `assert`, `unwrap()` on `None` or `Err`, and `__mind_assert_fail`; the program writes one line to stderr first. |
 | 78 | C call through a null address (`bind(.address)`, MLIR backend). The process exits at once and writes nothing. |
 | 79 | Integer division trap (below). |
 | 134 | Assert trap (`__mind_assert_fail`, one argument). Native backend. The process exits at once and writes nothing. |

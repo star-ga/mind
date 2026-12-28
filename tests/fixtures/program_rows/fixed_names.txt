@@ -1,0 +1,140 @@
+# A name of a fixed array that took a list: a second name, a later value, a use as a value or a list.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: the text that the program
+# writes. `ends`: its exit status, and the text before the stop.
+
+=== second_name | prints 1 9 1
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    let c: [i64; 2] = b;
+    c[0] = 9;
+    print(b[0]);
+    print(c[0]);
+    print(a[0]);
+    return 0;
+}
+
+=== inferred_name | prints 9 1
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    let c = b;
+    c[0] = 9;
+    print(c[0]);
+    print(a[0]);
+    return 0;
+}
+
+=== later_list | prints 1 9
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    b = a;
+    b[0] = 9;
+    print(a[0]);
+    print(b[0]);
+    return 0;
+}
+
+=== later_literal | prints 9 8 1
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    b = [7, 8];
+    b[0] = 9;
+    print(b[0]);
+    print(b[1]);
+    print(a[0]);
+    return 0;
+}
+
+=== later_fixed | prints 9 7 1
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    let c: [i64; 2] = [7, 8];
+    b = c;
+    b[0] = 9;
+    print(b[0]);
+    print(c[0]);
+    print(a[0]);
+    return 0;
+}
+
+=== later_longer | ends 77 | 5
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    let l: array<i64> = [1, 2, 3];
+    print(5);
+    b = l;
+    print(b[0]);
+    return 0;
+}
+
+=== given_on | prints 9 1
+fn first(x: [i64; 2]) -> i64 {
+    x[0] = 9;
+    return x[0];
+}
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    print(first(b));
+    print(b[0]);
+    return 0;
+}
+
+=== given_back | prints 2
+fn made() -> [i64; 2] {
+    let a: array<i64> = [1, 2];
+    let b: [i64; 2] = a;
+    return b;
+}
+fn main() -> i64 {
+    let c = made();
+    print(c[1]);
+    return 0;
+}
+
+=== as_a_list | prints 3 2
+fn sum(x: array<i64>) -> i64 { return x[0] + x[1]; }
+fn main() -> i64 {
+    let a: array<i64> = [1, 2];
+    let mut b: [i64; 2] = a;
+    print(sum(b));
+    print(b.len());
+    return 0;
+}
+
+=== texts | prints 3 2
+fn main() -> i64 {
+    let a: array<String> = ["x", "yz"];
+    let b: [String; 2] = a;
+    b[0] = "abc";
+    print(b[0].len());
+    print(b[1].len());
+    return 0;
+}
+
+=== lists | prints 1 7 3
+fn main() -> i64 {
+    let a: array<array<i64>> = [[1, 2], [3]];
+    let b: [array<i64>; 2] = a;
+    b[0] = [7, 8];
+    print(a[0][0]);
+    print(b[0][0]);
+    print(b[1][0]);
+    return 0;
+}
+
+=== record_parts | prints 6 5 6
+struct P { x: i64 }
+fn main() -> i64 {
+    let a: array<P> = [P { x: 5 }, P { x: 6 }];
+    let b: [P; 2] = a;
+    print(b[1].x);
+    for p in b { print(p.x);
+    }
+    return 0;
+}

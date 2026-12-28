@@ -4,6 +4,7 @@
 
 //! The static types of the integer pass and how two of them meet.
 
+use super::calls::CLOSURE;
 use crate::ast::{Literal, Node, TypeAnn};
 use crate::eval::declared_width::{NarrowScalar, narrow_scalar_kind};
 
@@ -354,5 +355,35 @@ pub(super) fn merge(a: Ty, b: Ty) -> Ty {
             Ty::Is(TypeAnn::Tuple { elements })
         }
         (a, b) => arith(a, b),
+    }
+}
+
+/// Does a negative value of `from` stand in an unsigned place of the type `to`?
+pub(super) fn loses_sign(from: Int, to: Int) -> bool {
+    let signed = |int| {
+        matches!(
+            int,
+            Int::Wide | Int::Narrow(NarrowScalar::Signed(_)) | Int::Half(NarrowScalar::Signed(_))
+        )
+    };
+    signed(from) && !signed(to)
+}
+
+/// A type that the language writes as one word: a number or a `bool`.
+pub(super) fn scalar(ty: &TypeAnn) -> bool {
+    use TypeAnn as T;
+    matches!(
+        ty,
+        T::ScalarI32 | T::ScalarI64 | T::ScalarU32 | T::ScalarF32 | T::ScalarF64 | T::ScalarBool
+    )
+}
+
+/// Can a name of the type `ty` be a closure? Its record has a name of its own.
+pub(super) fn callable(ty: &Ty) -> bool {
+    match ty {
+        Ty::No => true,
+        Ty::Is(TypeAnn::Named(name)) => name.starts_with("__clenv_"),
+        Ty::Is(TypeAnn::Generic { name, .. }) => name == CLOSURE,
+        _ => false,
     }
 }

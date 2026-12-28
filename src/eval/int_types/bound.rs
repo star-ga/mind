@@ -6,7 +6,7 @@
 
 use super::variants;
 use super::{Origin, Ty};
-use crate::ast::Span;
+use crate::ast::{Span, TypeAnn};
 
 /// A name in scope.
 #[derive(Clone)]
@@ -41,11 +41,20 @@ pub(super) struct Bound {
     pub(super) changes: bool,
     /// The length of an array of literals (`two_arrays`).
     pub(super) table: Option<usize>,
+    /// The length of the literal of numbers that the name stands for: no list (`fixed_copy`).
+    pub(super) literal: Option<usize>,
+    /// The written type of a name that holds its own list for a fixed array (`places::fixed_copy`).
+    pub(super) fixed: Option<TypeAnn>,
     /// The `let` of a new or unsigned `Vec` without a written element (`vec_element`).
     pub(super) vec: Option<Span>,
 }
 
 impl Bound {
+    /// A value that goes into the name is copied there (`places::fixed_copy`).
+    pub(super) fn is_fixed(&self) -> bool {
+        self.fixed.is_some() || matches!(self.ty, Ty::Is(TypeAnn::Array { .. }))
+    }
+
     /// A name of the type `ty` of which nothing else is known.
     pub(super) fn new(ty: Ty, seen: bool) -> Self {
         Bound {
@@ -62,6 +71,8 @@ impl Bound {
             unwritten: None,
             changes: false,
             vec: None,
+            literal: None,
+            fixed: None,
             table: None,
             payload: false,
             converted: None,

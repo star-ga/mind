@@ -8,7 +8,10 @@
 use super::borders::{is_struct, named};
 use super::facts::Fact;
 use super::forms;
+use super::kinds::number_class::WARNED;
+pub(crate) use super::kinds::number_class::{TRUTH_WANTED, is_way};
 use super::kinds::two_kinds;
+use super::misfit::is_exact;
 use super::{Refused, RefusedKind, truths};
 use crate::ast::BinOp;
 
@@ -21,15 +24,6 @@ pub(super) use float_prints::float_prints;
 
 /// How the refusal of the print of a stored text ends (see `elements`).
 pub(super) const PRINTED: &str = "a string that is printed";
-
-/// The exact numbers of the standard library, by their full names.
-const EXACT: [&str; 2] = ["std.bignum.BigInt", "std.rational.Rat"];
-
-/// Is it a `BigInt` or a `Rat`? They take no operator, also not beside a number: they are new,
-/// with functions.
-pub(super) fn is_exact(fact: &Fact) -> bool {
-    matches!(fact, Fact::Record(name) if EXACT.contains(&name.as_str()))
-}
 
 /// The refusal of `symbol` on operands with `facts` that no number beside them allows. Two strings
 /// have `==` and `!=` only: the others used their addresses.
@@ -268,7 +262,7 @@ pub(crate) fn refusal_code(refused: &Refused) -> &'static str {
             "E2001"
         }
         RefusedKind::UnknownType => "E2002",
-        RefusedKind::ReadAs(_) => crate::diagnostics::NARROWING_CODE,
+        RefusedKind::ReadAs(_) | RefusedKind::Said(WARNED) => crate::diagnostics::NARROWING_CODE,
         RefusedKind::Said(code) => code,
         RefusedKind::AddressLeaves | RefusedKind::Soon(_) => crate::diagnostics::VALUE_CHANGE_CODE,
         RefusedKind::Names(..) => "E2620",
@@ -345,6 +339,7 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
         RefusedKind::Said(crate::diagnostics::NARROWING_CODE) => {
             "write the field or call the function by name"
         }
+        RefusedKind::Said(WARNED) => WARNED,
         RefusedKind::Said(_) => "write one type: a cast, as `x as i64`, or the number itself",
         RefusedKind::Compare(_) => {
             "compare two values of one enum, or the number of a variant: `e as i64 == 6`"

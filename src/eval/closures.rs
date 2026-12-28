@@ -61,7 +61,7 @@ use calls::{Captured, Written, capture_name_span, rewrite_closure_calls, written
 pub(crate) use node_children::{node_children_mut, node_children_ref, parts_mut};
 
 mod capture_types;
-use capture_types::Declared;
+use capture_types::Captures;
 
 #[path = "closure_rebind.rs"]
 mod closure_rebind;
@@ -78,7 +78,7 @@ pub fn desugar_closures(module: &mut Module, source: &str, file: Option<&str>) -
     let mut synthesized: Vec<Node> = Vec::new();
     let mut diags: Vec<Diagnostic> = Vec::new();
     let written = written_names(&module.spelling);
-    let declared = Declared::of(module);
+    let captures = Captures::of(module);
     for item in module.items.iter_mut() {
         if let Node::FnDef(fd, _) = item {
             // Clone the (always-annotated) params once so the body can be
@@ -94,7 +94,7 @@ pub fn desugar_closures(module: &mut Module, source: &str, file: Option<&str>) -
                 &marks,
                 &mut synthesized,
                 &mut diags,
-                (&written, &declared),
+                (&written, &captures),
                 (source, file),
             );
         }
@@ -121,7 +121,7 @@ fn desugar_fn_body(
     marks: &[crate::ast::Attribute],
     synthesized: &mut Vec<Node>,
     diags: &mut Vec<Diagnostic>,
-    (written, declared): (&Written, &Declared),
+    (written, captures): (&Written, &Captures),
     (source, file): (&str, Option<&str>),
 ) {
     // let-name -> synthesized `__cl_{span}` fn name, in source order.
@@ -136,7 +136,6 @@ fn desugar_fn_body(
         .iter()
         .map(|p| (p.name.clone(), p.ty.clone()))
         .collect();
-    let mut types = scope.clone();
     for stmt in body.iter_mut() {
         // `let f = |caps; params| ...` — the sole Phase-1 binding shape.
         let mut is_closure_let = false;
@@ -144,8 +143,9 @@ fn desugar_fn_body(
             name, ann, value, ..
         } = stmt
         {
-            if let Node::Closure(..) = value.as_ref() {
-                let field = |name: &str| declared.field(&types, name);
+            if let Node::Closure(_, at) = value.as_ref() {
+                let at = *at;
+                let field = |name: &str| captures.field(at, name);
                 match build_closure_items(
                     value,
                     &scope,
@@ -173,7 +173,6 @@ fn desugar_fn_body(
         if is_closure_let {
             continue;
         }
-        declared.bind(&mut types, stmt);
         if let Some((name, sp)) = rebinds.first_call(stmt, &closure_fns, written) {
             diags.push(closure_rebind::rebind_diag(source, file, &name, sp));
         }
@@ -264,11 +263,8 @@ fn build_closure_items(
         }
     }
 
-    // Env struct fields = captures in SOURCE ORDER. An integer has the type of its name, as far
-    // as the text says it (`capture_types`); every other field has 64 bits.
-    // deferred: a name without a type whose value is a field, an element or the result of a
-    // method, because no type is known before the type check. upgrade path (Phase 2): admit
-    // `|k: T; ...|`, or give the field its type behind the type check.
+    // Env struct fields = captures in SOURCE ORDER. An integer has the type that its name has at
+    // the closure (`capture_types`); every other field has 64 bits.
     let fields: Vec<Field> = captures
         .iter()
         .map(|c| Field {

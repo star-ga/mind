@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::NamesAt;
 use super::const_sign;
+use super::cut_numbers::named;
 use super::generics;
 use super::imported_sums::ImportedSum;
 use super::ty::{Ty, generic, int_of, literal_type};
@@ -70,15 +71,6 @@ pub(crate) fn constant_types<'a>(
         found.insert(name.clone(), of);
     }
     found
-}
-
-/// The name that `value` only repeats.
-pub(super) fn named(value: &Node) -> Option<&str> {
-    match value {
-        Node::Paren(inner, _) => named(inner),
-        Node::Lit(Literal::Ident(name), _) => Some(name),
-        _ => None,
-    }
 }
 
 /// The enum of a constant that is a variant.
@@ -172,6 +164,10 @@ pub(in crate::eval) trait Decls {
     }
     /// The number that a constant of the module is written with.
     fn number(&self, _name: &str) -> Option<i64> {
+        None
+    }
+    /// The length of the literal of numbers that the constant `name` is written with: no list.
+    fn literal(&self, _name: &str) -> Option<usize> {
         None
     }
     /// The code at `span` has no right lowering: `what` says why.

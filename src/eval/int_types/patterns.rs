@@ -12,7 +12,7 @@ use super::ty::{Int, Ty, arith, merge, parts_of_ref, payload, through_ref};
 use super::variants::{self, Binding};
 use super::vec_element::grown_value;
 use super::{Engine, Numbers, Origin, Typer, none_arm};
-use crate::ast::{ClosureData, Literal, Node, Pattern, Span, TypeAnn};
+use crate::ast::{Literal, Node, Pattern, Span, TypeAnn};
 use crate::eval::one_tuple;
 use crate::eval::sum_methods::prelude_variant;
 use crate::opt::comptime::eval_const_i64;
@@ -60,21 +60,6 @@ impl Typer<'_> {
             true => Ty::No,
             false => ty,
         }
-    }
-
-    pub(super) fn closure(&mut self, data: &mut ClosureData) -> Ty {
-        let mark = self.order.len();
-        let ret = data.ret_type.as_ref().map(|ty| self.decls.resolve(ty));
-        let result = std::mem::replace(&mut self.variants.result, ret.clone());
-        let outer = self.result.take();
-        for param in &data.params {
-            let ty = Ty::Is(self.decls.resolve(&param.ty));
-            self.bind(&param.name, ty, true);
-        }
-        self.stmts(&mut data.body, Read::Value, ret.as_ref());
-        self.close(mark);
-        (self.result, self.variants.result) = (outer, result);
-        Ty::No
     }
 
     /// The type of the bounds of a `for` loop, whose comparison reads the sign of `start`.
@@ -213,6 +198,7 @@ impl Typer<'_> {
             }
         }
         let counted = self.counted(scrutinee);
+        let held = self.lend_matched(scrutinee);
         let of = parts_of_ref(self.at(scrutinee, matched.as_ref()));
         self.none_arms(&self.or_option(scrutinee, of.clone()), arms);
         self.own_patterns(arms, &of);
@@ -229,6 +215,8 @@ impl Typer<'_> {
             self.mixed.enter_arm(arm);
             self.pattern(&arm.pattern, of.clone());
             self.count_names(counted, mark);
+            self.fixed_arm(arm, scrutinee, &held);
+            self.hide_constants(arm);
             self.ones |= one_tuple::has_one(&arm.pattern);
             // A later use of the payload types the value that is matched.
             if let Pattern::EnumVariant { path, args } = &arm.pattern {
@@ -290,6 +278,7 @@ impl Typer<'_> {
     /// Type a value that an operator reads as a whole. The evaluator holds the parts of a tuple,
     /// so there the value of `(e,)` is its part; a compiled one is `e` already (`one_tuple`).
     pub(super) fn whole(&mut self, node: &mut Node) -> Ty {
+        self.lend(node);
         let ty = self.expr(node);
         self.whole_of(node, ty)
     }

@@ -7,6 +7,8 @@
 //! compute in `Z/2^64`. When the source does not show it, the loop runs as written and
 //! `mindc check` reports the reason: the annotated loop always has the value of the plain one.
 
+mod numbers;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::comptime::{CtFnTable, eval_const_i64};
@@ -86,6 +88,13 @@ impl LoopTypes {
         {
             return Err("the accumulator has the name of the loop variable");
         }
+        if [&**start, &**end]
+            .into_iter()
+            .chain(body)
+            .any(numbers::has_open_sign)
+        {
+            return Err("a number above the largest `i64` makes its place unsigned");
+        }
         if self.imported.any_in(node) {
             return Err("it reads a name of another module");
         }
@@ -154,8 +163,14 @@ pub(super) fn build_fn_table(module: &Module) -> CtFnTable {
             let held = fd.type_params.is_empty()
                 && fd.ret_type.as_ref().is_some_and(is_word)
                 && fd.params.iter().all(|param| is_word(&param.ty))
-                && !fd.body.iter().any(|stmt| imported.any_in(stmt));
-            let body = if held { fd.body.clone() } else { Vec::new() };
+                && !(fd.body.iter())
+                    .any(|stmt| imported.any_in(stmt) || numbers::has_open_sign(stmt));
+            let body = || {
+                numbers::truths(&fd.params)
+                    .chain(fd.body.iter().cloned())
+                    .collect()
+            };
+            let body = if held { body() } else { Vec::new() };
             let pnames = fd.params.iter().map(|p| p.name.clone()).collect();
             table.insert(fd.name.clone(), (pnames, body));
         }

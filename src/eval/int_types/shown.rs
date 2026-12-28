@@ -271,6 +271,7 @@ impl Typer<'_> {
     pub(super) fn print(&mut self, args: &mut [Node]) -> Ty {
         for arg in args {
             self.ask_sign(arg, Some(Ask::Shown));
+            self.lend(arg);
             let ty = self.expr(arg);
             let above = ty == Ty::Lit && above_i64(arg);
             if (above || ty.int() == Some(Int::U64)) && !crate::eval::unsigned::is_u64(arg) {

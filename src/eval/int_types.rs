@@ -55,7 +55,7 @@ mod ops;
 mod other_struct;
 mod patterns;
 mod payload_owner;
-mod places;
+pub(crate) mod places;
 mod rebind;
 mod shown;
 mod signed_places;
@@ -85,14 +85,13 @@ pub(crate) use mixed::unheld::{Form, Unheld, What};
 pub(crate) use mixed::{below_zero, first_sign::kept_signs, low_numbers::low_numbers};
 pub(crate) use names_at::{NamesAt, names_at};
 pub(crate) use other_struct::other_structs;
-pub(crate) use patterns::starts_low;
-pub(crate) use payload_owner::owners_types;
 use rebind::Read;
 pub(super) use rebind::normalize as keep_updates;
 pub(crate) use two_arrays::NAMES as ARRAY_LOOP;
 pub(crate) use ty::{Int, OPEN, Ty, above_i64, arith, element, is_float, number_beside};
 use ty::{int_of, parts_of_ref, payload};
 pub(crate) use wide_counts::{Notes, WideCount, source_notes};
+pub(crate) use {open_shifts::joined_bits, patterns::starts_low, payload_owner::owners_types};
 
 /// The engine that runs the module: each one reads the type of other operand shapes itself.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -277,7 +276,7 @@ impl<'d> Typer<'d> {
         self.inside |= std_statements::holds(node);
         self.place_sum(node, want);
         let mut ty = match node {
-            Node::Let { .. } => self.let_stmt(node),
+            Node::Let { .. } => self.held_let(node),
             Node::Binary { .. } | Node::Bitwise { .. } => self.operator(node, want),
             Node::Call { .. } => self.call(node, want),
             Node::MethodCall { .. } => self.method(node),
@@ -307,9 +306,12 @@ impl<'d> Typer<'d> {
     fn other(&mut self, node: &mut Node, kept: Read, want: Option<&TypeAnn>) -> Ty {
         self.note_names(node);
         match node {
-            Node::Lit(literal, span) => self.literal(literal, *span),
+            Node::Lit(..) => self.read(node, kept),
             Node::Paren(inner, _) => self.at(inner, want),
-            Node::Ref { inner, .. } => self.at(inner, want.map(variants::target)),
+            Node::Ref { inner, .. } => {
+                self.lend(inner);
+                self.at(inner, want.map(variants::target))
+            }
             Node::As { .. } => self.cast_expr(node),
             Node::Block { stmts, .. } | Node::Region { body: stmts, .. } => {
                 self.stmts(stmts, kept, want)
@@ -330,7 +332,7 @@ impl<'d> Typer<'d> {
             }
             Node::For { .. } => self.for_range(node),
             Node::ForEach { .. } => self.for_each(node),
-            Node::Closure(data, _) => self.closure(data),
+            Node::Closure(data, span) => self.closure(data, *span),
             Node::LetTuple { .. } => self.let_tuple(node),
             Node::Assign { name, value, .. } => self.assign(name, value),
             Node::Const {
@@ -348,38 +350,8 @@ impl<'d> Typer<'d> {
                 Ty::Never
             }
             Node::Break { .. } | Node::Continue { .. } => Ty::Never,
-            Node::FieldAccess {
-                receiver, field, ..
-            } => {
-                let wanted = want.and_then(|want| variants::tuple_with(field, want));
-                let owner = self.at(receiver, wanted.as_ref());
-                let ty = self.field(&owner, field);
-                if let (Engine::Lowering, Ty::Is(tuple @ TypeAnn::Tuple { .. })) =
-                    (self.engine, owner.or_i64())
-                {
-                    if ty != Ty::No {
-                        self.cast(receiver, &tuple);
-                    }
-                }
-                ty
-            }
-            Node::IndexAccess {
-                receiver, index, ..
-            } => {
-                let wanted = want.map(variants::list_of);
-                let of = self.at(receiver, wanted.as_ref());
-                self.expr(index);
-                element(of)
-            }
-            Node::SliceRange {
-                receiver,
-                start,
-                end,
-                ..
-            } => {
-                self.expr(start);
-                self.expr(end);
-                self.expr(receiver)
+            Node::FieldAccess { .. } | Node::IndexAccess { .. } | Node::SliceRange { .. } => {
+                self.part_of(node, want)
             }
             Node::Try {
                 inner, is_option, ..

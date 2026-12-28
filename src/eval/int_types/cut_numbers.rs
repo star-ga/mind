@@ -11,13 +11,21 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use super::decls::named;
 use super::ty::above_i64;
 use super::{Int, Typer, lowering, mixed};
 use crate::ast::{BinOp, Literal, Module, Node, Span, TypeAnn};
 use crate::eval::declared_width::{NarrowScalar, apply_narrow_kind};
 use crate::opt::fold::const_int;
 use crate::type_checker::nerve_walk::any;
+
+/// The name that `value` only repeats.
+pub(super) fn named(value: &Node) -> Option<&str> {
+    match value {
+        Node::Paren(inner, _) => named(inner),
+        Node::Lit(Literal::Ident(name), _) => Some(name),
+        _ => None,
+    }
+}
 
 /// The number of an expression, the value that is left of it, and its type.
 pub(crate) struct CutNumber {

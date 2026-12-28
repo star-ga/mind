@@ -537,7 +537,7 @@ fn main() -> i64 { let c: i64 = 1; let y = if c == 1 { 1.5 } else { 2.5 }; let a
 fn g(c: i64) -> i64 { let y = if c == 1 { 1.5 } else { 2.5 }; return y; }
 fn main() -> i64 { return g(1); }
 
-=== f64_into_unannotated_ret | refused=native-lane-v1 (lane.type.mismatch) | red=- | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::an_f64_value_reaching_a_non_f64_slot_is_refused
+=== f64_into_unannotated_ret | refused=E2001 | red=- | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::an_f64_value_reaching_a_non_f64_slot_is_refused
 fn h() { return 1.5; }
 fn main() -> i64 { let a: i64 = h(); return a; }
 

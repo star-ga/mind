@@ -202,11 +202,17 @@ impl Decls {
                         self.warns_unnamed(fact, arg);
                     }
                     None => {
+                        // The argument of a C function keeps the rule of the call.
+                        if self.opaque_params.contains_key(callee) {
+                            self.place_payload(&declared, arg, env);
+                            self.fits_word(&declared, fact, arg, env);
+                        } else {
+                            self.fits(&declared, fact, arg, env);
+                        }
                         // A list of std keeps a `bool` as an integer.
                         if is_bool(&declared) {
                             self.truth_place(&declared, fact, arg);
                         }
-                        self.fits(&declared, fact, arg, env);
                     }
                 }
             }

@@ -90,7 +90,7 @@ mod patterns;
 #[cfg(feature = "cross-module-imports")]
 mod project;
 mod random_tensor;
-mod refusals;
+pub(crate) mod refusals;
 mod refused;
 #[cfg(test)]
 mod segment_tests;

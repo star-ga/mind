@@ -106,13 +106,13 @@ truth	V6_minus_true_loop	warns 1	fn main() -> i64 { let mut n: i64 = 0; for i in
 truth	V6_minus_u8	warns 251	fn f(a: u8) -> i64 { let b = -a; return b as i64; }\nfn main() -> i64 { print(f(5)); return 0; }
 truth	V6_not_int	warns 0	fn f(b: i64) -> i64 { if !b { return 1; } return 0; }\nfn main() -> i64 { print(f(2)); return 0; }
 truth	V6_not_int_let	warns 0	fn f(b: i64) -> i64 { let q = !b; return q as i64; }\nfn main() -> i64 { print(f(2)); return 0; }
-truth	V8_bool_arg	refused E2001	fn g(b: bool) -> i64 { if b { return 1; } return 0; }\nfn main() -> i64 { print(g(256)); return 0; }
+truth	V8_bool_arg	warns 1	fn g(b: bool) -> i64 { if b { return 1; } return 0; }\nfn main() -> i64 { print(g(256)); return 0; }
 truth	V8_bool_cast	refused E2016	fn main() -> i64 { let n: i64 = 256; let b: bool = n as bool; if b { print(1); } else { print(0); } return 0; }
-truth	V8_bool_elem	warns 300	fn f(n: i64) -> i64 { let a: [bool; 2] = [n, 1]; return a[0] as i64; }\nfn main() -> i64 { print(f(300)); return 0; }
-truth	V8_bool_field	refused E2001	struct R { on: bool }\nfn main() -> i64 { let r = R { on: 256 }; if r.on { print(1); } else { print(0); } return 0; }
+truth	V8_bool_elem	warns 1	fn f(n: i64) -> i64 { let a: [bool; 2] = [n, 1]; return a[0] as i64; }\nfn main() -> i64 { print(f(300)); return 0; }
+truth	V8_bool_field	warns 1	struct R { on: bool }\nfn main() -> i64 { let r = R { on: 256 }; if r.on { print(1); } else { print(0); } return 0; }
 truth	V8_bool_let	warns 1	fn f(n: i64) -> i64 { let b: bool = n; if b { return 1; } return 0; }\nfn main() -> i64 { print(f(2)); return 0; }
-truth	V8_bool_let_lit	refused E2001	fn main() -> i64 { let b: bool = 2; if b == true { print(1); } else { print(0); } if b { print(1); } else { print(0); } return 0; }
-truth	V8_bool_payload	refused E2001	fn main() -> i64 { let o: Option<bool> = Some(2); print(match o { Some(true) => 1, Some(false) => 0, None => 5, }); return 0; }
+truth	V8_bool_let_lit	warns 1 1	fn main() -> i64 { let b: bool = 2; if b == true { print(1); } else { print(0); } if b { print(1); } else { print(0); } return 0; }
+truth	V8_bool_payload	refused lower::enum_match_unsupported_payload	fn main() -> i64 { let o: Option<bool> = Some(2); print(match o { Some(true) => 1, Some(false) => 0, None => 5, }); return 0; }
 truth	V8_bool_ret	warns 1	fn g(n: i64) -> bool { return n; }\nfn main() -> i64 { if g(256) { print(1); } else { print(0); } return 0; }
 truth	V8_cond_int	warns 1	fn f(n: i64) -> i64 { if n { return 1; } return 0; }\nfn main() -> i64 { print(f(256)); return 0; }
 truth	V8_while_int	warns 9	fn main() -> i64 { let mut n: i64 = 256; let mut c: i64 = 0; while n { n = n / 2; c = c + 1; } print(c); return 0; }
@@ -128,7 +128,7 @@ truth	X7_bool_order	warns 1	fn f(a: bool, b: bool) -> i64 { if a < b { return 1;
 truth	X7_bool_ret_i64	warns 1	fn f(b: bool) -> i64 { return b; }\nfn main() -> i64 { print(f(true)); return 0; }
 truth	X7_not_i64_cond	warns 10	fn f(n: i64) -> i64 { if !n { return 1; } return 0; }\nfn main() -> i64 { print(f(0) * 10 + f(2)); return 0; }
 truth	X7_or_int	warns 1	fn f(a: i64, b: i64) -> i64 { if a || b { return 1; } return 0; }\nfn main() -> i64 { print(f(256, 0)); return 0; }
-truth	p_float_bool	refused E2001	fn main() -> i64 { let b: bool = 1.5; if b { print(1); } return 0; }
+truth	p_float_bool	refused E2015	fn main() -> i64 { let b: bool = 1.5; if b { print(1); } return 0; }
 truth	p_neg_i8	runs -5 251	fn f(a: i8) -> i64 { return (-a) as i64; }\nfn g(a: u8) -> i64 { return (0 - a) as i64; }\nfn main() -> i64 { print(f(5)); print(g(5)); return 0; }
 truth	p_truth	runs 1 1 0 1	import std.string;\nstruct R { on: bool }\nfn main() -> i64 { let r = R { on: 3 > 2 }; let b: bool = 1; if r.on { print(1); } if b && r.on { print(1); } print(!b as i64); if string_eq("a", "a") { print(1); } return 0; }
 truth	r794_minus_bool	refused E2005	fn main() -> i64 { let q: bool = -true; if q { print(1); } else { print(0); } return 0; }
@@ -194,9 +194,10 @@ range	twin_order	warns 1 0 1 0	fn f(a: u64) -> i64 { if a > -1 { return 1; } ret
 truth	lowest_bit	runs 1 0 1 1 1	struct S { b: bool }\nfn odd(n: i64) -> bool { return n & 1; }\nfn bit(n: i64, k: i64) -> bool { return (n >> k) & 1; }\nfn main() -> i64 { if odd(3) { print(1); } if odd(4) { print(9); } else { print(0); } if bit(4, 2) { print(1); } let n = 3; let s = S { b: 1 & n }; if s.b == true { print(1); } let o: Option<bool> = Some(n & 1); if o.unwrap_or(false) { print(1); } return 0; }
 truth	other_bit	warns 1	fn f(n: i64) -> bool { return n & 4; }\nfn main() -> i64 { if f(6) { print(1); } return 0; }
 truth	a_remainder	warns 1 0	fn odd(n: i64) -> bool { return n % 2; }\nfn main() -> i64 { if odd(3) { print(1); } if odd(4) { print(9); } else { print(0); } return 0; }
-truth	a_name_that_starts_as_one	warns 1 0	fn main() -> i64 { let c = 3 > 2; let mut n = if c { 0 } else { 1 }; n = 5; let b: bool = n; if b { print(1); } if b == true { print(1); } else { print(0); } return 0; }
-truth	a_part_with_two	refused E2001	fn main() -> i64 { let t: (bool, i64) = (2, 7); if t.0 { print(1); } print(t.1); return 0; }
-truth	a_list_with_two	refused E2001	fn main() -> i64 { let v: array<bool> = [2, 1]; if v[0] { print(1); } return 0; }
+truth	a_name_that_starts_as_one	warns 1 1	fn main() -> i64 { let c = 3 > 2; let mut n = if c { 0 } else { 1 }; n = 5; let b: bool = n; if b { print(1); } if b == true { print(1); } else { print(0); } return 0; }
+truth	a_part_with_two	warns 1 7	fn main() -> i64 { let t: (bool, i64) = (2, 7); if t.0 { print(1); } print(t.1); return 0; }
+truth	a_payload_with_two	warns 1 0	fn f(o: Option<bool>) -> i64 { return match o { Some(b) => if b == true { 1 } else { 0 }, None => 5, }; }\nfn main() -> i64 { let o: Option<bool> = Some(2); print(f(o)); let p: Option<bool> = Some(0); print(f(p)); return 0; }
+truth	a_list_with_two	warns 1	fn main() -> i64 { let v: array<bool> = [2, 1]; if v[0] { print(1); } return 0; }
 truth	minus_true_in_parentheses	refused E2005	fn main() -> i64 { let q: bool = -(true); if q { print(1); } return 0; }
 truth	minus_bool	warns 4 -1 -2	fn main() -> i64 { let a = 3; let b = a > 2; print(5 + -b); let n: i64 = -b; print(n); let m: i64 = ~b; print(m); return 0; }
 tuple_size	bool_for_a_number	warns 11 0 4	fn f(n: i64) -> (i64, i64) { return (n * 2, n > 2); }\nfn main() -> i64 { let (a, b) = f(5); print(a + b); let k = 1; let t: (i64, i64) = (k > 2, 4); print(t.0); print(t.1); return 0; }

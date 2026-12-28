@@ -96,6 +96,13 @@ pub fn ends(row: &str, main: &str, files: Files, status: i32, want: &str) {
     }
 }
 
+/// [`gives`], and the native build makes an image.
+pub fn both(row: &str, main: &str, files: Files, want: &str) {
+    gives(row, main, files, want);
+    let exe = scratch_dir("name_rows").join(row).join("native.bin");
+    assert!(exe.exists(), "{row}: the native build refuses the program");
+}
+
 /// `mindc check` and both builds refuse the program, with no image. The check and the MLIR build
 /// give `code` and `said`.
 pub fn refused(row: &str, main: &str, files: Files, code: &str, said: &str) {
@@ -155,10 +162,10 @@ pub fn warned(row: &str, main: &str, files: Files, code: &str, said: &str) {
     assert!(at, "{row}: check: {code} {said:?}\n{log}");
 }
 
-/// Each program of a table, as [`gives`], [`ends`], [`refused`], [`warned`] and [`stops`] judge it.
-/// A section `=== name | prints 1 2`, `=== name | ends STATUS | 1 2`, or `=== name | refused CODE | text`
-/// with `warned` or `stops` in the place of `refused`, holds one program; a line `--- lib` in it
-/// starts the file `lib.mind`.
+/// Each program of a table, as [`gives`], [`both`], [`ends`], [`refused`], [`warned`] and [`stops`]
+/// judge it. A section `=== name | prints 1 2`, `=== name | ends STATUS | 1 2`, or `=== name | refused
+/// CODE | text` with `warned` or `stops` in the place of `refused`, holds one program; `both` in the
+/// place of `prints` is [`both`]. A line `--- lib` in it starts the file `lib.mind`.
 pub fn table(rule: &str, text: &str) {
     let sections: Vec<&str> = text.split("\n=== ").skip(1).collect();
     assert!(sections.len() > 5, "{rule} has {} programs", sections.len());
@@ -172,6 +179,7 @@ pub fn table(rule: &str, text: &str) {
         let want = parts.next().unwrap_or_default();
         match (want.split_once(' '), parts.next()) {
             (Some(("prints", numbers)), None) => gives(&row, main, &files, numbers),
+            (Some(("both", numbers)), None) => both(&row, main, &files, numbers),
             (Some(("ends", status)), Some(numbers)) => {
                 let status = status.parse().expect("an exit status");
                 ends(&row, main, &files, status, numbers);

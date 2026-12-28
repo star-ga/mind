@@ -15,7 +15,7 @@ use crate::ast::{Literal, Node, TypeAnn};
 use crate::scope_map::ScopeMap;
 
 use super::inference::{
-    NON_AGGREGATE_BINDING, call_type, fixed_array_element_key, infer_struct, method_type,
+    NON_AGGREGATE_BINDING, call_type, copied, fixed_array_element_key, infer_struct, method_type,
 };
 use super::{Callees, FieldTypes, pattern_names};
 
@@ -142,7 +142,10 @@ fn desc_of(
         // The type that the integer pass writes beside a collection.
         Node::As { ty, .. } if matches!(ty, TypeAnn::Generic { .. }) => type_desc(ty, field_types),
         Node::Paren(inner, _) | Node::Ref { inner, .. } => return desc(inner),
-        Node::Block { stmts, .. } => return only(stmts),
+        Node::Block { stmts, .. } => {
+            let copy = copied(expr).and_then(|ty| type_desc(ty, field_types));
+            return copy.or_else(|| only(stmts));
+        }
         // All arms agree. An arm with a name may hide what `vars` knows.
         Node::Match { arms, .. } => {
             let mut items = arms.iter().map(|arm| {

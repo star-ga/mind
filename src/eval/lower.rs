@@ -167,7 +167,7 @@ mod arm_facts;
 mod byte_index;
 #[cfg(feature = "std-surface")]
 #[path = "field_access.rs"]
-mod field_access;
+pub(super) mod field_access;
 #[cfg(feature = "std-surface")]
 #[path = "for_each.rs"]
 mod for_each;
@@ -726,7 +726,7 @@ pub(crate) fn infer_concrete_arg_type(
         ast::Node::Bitwise {
             op, left, right, ..
         } => {
-            let ty = generic_scope::calculated(left, right, bindings, fn_returns)?;
+            let ty = generic_scope::of_bits(left, right, bindings, fn_returns)?;
             match op {
                 ast::BitOp::Shl | ast::BitOp::Shr => {
                     infer_concrete_arg_type(left, bindings, fn_returns)
@@ -5071,7 +5071,7 @@ pub(super) fn lower_expr_inner(
                     }
                 }
                 #[cfg(feature = "std-surface")]
-                if let Some(n) = field_access::param_owner(&param.ty) {
+                if let Some(n) = super::traits::owner_of(param) {
                     fn_struct_env.insert_new(&param.name, n.to_string());
                 }
             }

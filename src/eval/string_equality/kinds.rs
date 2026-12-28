@@ -11,6 +11,7 @@
 //! one.
 
 pub(super) mod fixed_numbers;
+pub(crate) mod number_class;
 pub(super) mod two_kinds;
 
 use super::borders::{address_sum, is_text, plain};
@@ -343,7 +344,11 @@ impl Decls {
                 if facts.iter().any(none) {
                     return Fact::Never;
                 }
-                facts[0].num().arithmetic(facts[1].num())
+                match facts[0].num().arithmetic(facts[1].num()) {
+                    // `true + true` is the number 2.
+                    Num::Is("bool") => Num::Is("i64"),
+                    kind => kind,
+                }
             }
             Node::Neg { operand, .. } | Node::BitNot { operand, .. } => {
                 let fact = of(operand);

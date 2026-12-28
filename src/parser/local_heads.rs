@@ -111,13 +111,13 @@ fn walked(src: &[u8], module: &Module) -> (BTreeSet<usize>, Vec<(Span, Span, Str
 
 impl<'m> Walk<'m> {
     fn bind(&mut self, name: &'m str, from: usize, init: Init<'m>) {
-        let sees = (self.base, self.bound.len());
-        self.bound.push(Bound {
-            name,
-            from,
-            init,
-            sees,
-        });
+        self.bind_part(name, from, init, self.bound.len());
+    }
+
+    /// One name of a list whose values see the first `outer` bindings alone.
+    fn bind_part(&mut self, name: &'m str, from: usize, init: Init<'m>, outer: usize) {
+        #[rustfmt::skip]
+        self.bound.push(Bound { name, from, init, sees: (self.base, outer) });
     }
 
     fn each(&mut self, nodes: &'m [Node]) {
@@ -168,9 +168,10 @@ impl<'m> Walk<'m> {
                     Node::Tuple { elements, .. } => elements,
                     _ => &[],
                 };
+                let outer = self.bound.len();
                 for (at, name) in names.iter().enumerate() {
                     let init = parts.get(at).map_or(Init::Unknown, Init::Value);
-                    self.bind(name, span.start() + 3, init);
+                    self.bind_part(name, span.start() + 3, init, outer);
                 }
             }
             Node::FnDef(function, _) => self.frame(Vec::new(), &function.params, &function.body),

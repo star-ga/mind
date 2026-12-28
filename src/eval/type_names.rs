@@ -16,6 +16,9 @@ use crate::eval::closures::node_children_mut;
 #[cfg(feature = "cross-module-imports")]
 use crate::eval::type_aliases::each_name;
 
+/// The start of the names of a copy of a list for a fixed array (`int_types::places::fixed_copy`).
+pub(crate) const FIXED_COPY: &str = "__mind_fixed_";
+
 /// Replace each type written in `node` by `f` of it, and so the name of each struct literal.
 pub(crate) fn each_type(node: &mut Node, f: &dyn Fn(&TypeAnn) -> TypeAnn) {
     if let Node::FnDef(fd, _) = node {

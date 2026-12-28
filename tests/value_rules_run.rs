@@ -100,6 +100,12 @@ fn assert_runs(name: &str, dir: &Path, wanted: &str) {
     }
 }
 
+/// Does `log` hold a warning of these rules, which name release 0.11?
+fn warns(log: &str) -> bool {
+    let words = ["release 0.11 refuses it", "from 0.11 on"];
+    words.iter().any(|words| log.contains(words))
+}
+
 /// Judge each program of `rule`; `refused` and `runs` say how many there are at least.
 fn judge(rule: &str, refused: usize, runs: usize) {
     let (mut seen_refused, mut seen_runs) = (0, 0);
@@ -123,19 +129,14 @@ fn judge(rule: &str, refused: usize, runs: usize) {
                 seen_runs += 1;
                 let (status, log) = mindc(&dir, &["check", "--no-fmt", "."]);
                 assert_eq!(status, Some(0), "{name}: check refuses it\n{log}");
-                let words = [
-                    "release 0.11 refuses it",
-                    "a later release refuses it",
-                    "from 0.11 on",
-                ];
-                let told = words.iter().any(|words| log.contains(words));
+                let told = warns(&log) || log.contains("a later release refuses it");
                 assert!(told, "{name}: no warning\n{log}");
                 assert_runs(name, &dir, printed);
             }
             Some(("runs", printed)) => {
                 seen_runs += 1;
                 let (_, log) = mindc(&dir, &["check", "--no-fmt", "."]);
-                assert!(!log.contains("release 0.11"), "{name}: a warning\n{log}");
+                assert!(!warns(&log), "{name}: a warning\n{log}");
                 assert_runs(name, &dir, printed);
             }
             _ => panic!("{name}: `{wanted}` is no wanted result"),
@@ -166,8 +167,8 @@ fn a_tuple_has_the_parts_that_its_place_declares() {
 }
 
 #[test]
-fn a_place_of_the_type_bool_takes_no_number_but_a_bit() {
-    judge("truth", 12, 34);
+fn a_number_in_a_place_of_the_type_bool_is_compared_with_0() {
+    judge("truth", 7, 40);
 }
 
 #[test]
@@ -302,11 +303,7 @@ fn a_function_of_another_file_is_judged_by_its_own_file() {
         write_project(&dir, &[("util.mind", util), ("main.mind", &main)]);
         let (_, log) = mindc(&dir, &["check", "--no-fmt", "."]);
         let (kind, rest) = wanted.split_once(' ').expect("two words");
-        assert_eq!(
-            log.contains("release 0.11"),
-            kind == "warns",
-            "{name}\n{log}"
-        );
+        assert_eq!(warns(&log), kind == "warns", "{name}\n{log}");
         match kind {
             "refused" => assert_refused(name, &dir, rest),
             _ => assert_runs(name, &dir, rest),
@@ -353,7 +350,6 @@ fn the_name_that_a_closure_takes_hides_a_constant() {
 #[test]
 fn the_message_names_the_form_to_write() {
     let refused = [
-        ("let b: bool = 2; if b { return 1; }", "n != 0"),
         ("return (-true) as i64;", "as i64"),
         ("A[0] = 5; return n;", "`let mut`"),
         ("let a: i8 = 200; return a as i64;", "200 as i8"),
@@ -363,6 +359,7 @@ fn the_message_names_the_form_to_write() {
     ];
     let warned = [
         ("let b: bool = n; if b { return 1; }", "n != 0"),
+        ("let b: bool = 2; if b { return 1; }", "n != 0"),
         ("let b = n > 2; return -b;", "(b as i64)"),
         ("let t: (i64, i64) = (n, n > 2); return t.0;", "b as i64"),
         ("return h(n);", "fn h(..) -> i64"),

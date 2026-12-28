@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The types that names have at a loop with an attribute.
+//! The types that names have at a loop with an attribute, and those that a closure captures.
 //!
 //! `#[collapse]` runs before the lowering and replaces a loop only when its arithmetic is that of
 //! the closed form (`opt::collapse`). It reads the types that this pass gives to the program, so
@@ -11,14 +11,16 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use super::ty::Ty;
+use super::calls::CLOSURE;
+use super::rebind::Read;
+use super::ty::{Ty, generic};
 use super::{Engine, Typer, elaborate, lowering_table};
-use crate::ast::{Literal, Module, Node, Span, TypeAnn};
+use crate::ast::{ClosureData, Literal, Module, Node, Span, TypeAnn};
 use crate::eval::closures::node_children_ref;
 use crate::eval::type_aliases::LocalTypeAliases;
 
-/// By the span of a loop: each name that it reads, with its type; `None` when no declaration
-/// gives the type.
+/// By the span of a loop or a closure: each name that it reads or captures, with its type; `None`
+/// when no declaration gives the type.
 pub(crate) type NamesAt = BTreeMap<(usize, usize), BTreeMap<String, Option<TypeAnn>>>;
 
 pub(crate) fn names_at(module: &Module) -> NamesAt {
@@ -49,6 +51,34 @@ impl Typer<'_> {
         self.read_names(node, &mut found);
         let span = node.span();
         sink.borrow_mut().insert((span.start(), span.end()), found);
+    }
+
+    /// Record the names that the closure at `span` captures.
+    pub(super) fn note_captures(&self, span: Span, captures: &[String]) {
+        if let Some(sink) = self.decls.names_at() {
+            let types = captures
+                .iter()
+                .map(|name| (name.clone(), self.settled(name, span)));
+            sink.borrow_mut()
+                .insert((span.start(), span.end()), types.collect());
+        }
+    }
+
+    /// The value is a closure of the result that is written.
+    pub(super) fn closure(&mut self, data: &mut ClosureData, span: Span) -> Ty {
+        self.note_captures(span, &data.captures);
+        let mark = self.order.len();
+        let ret = data.ret_type.as_ref().map(|ty| self.decls.resolve(ty));
+        let result = std::mem::replace(&mut self.variants.result, ret.clone());
+        let outer = self.result.take();
+        for param in &data.params {
+            let ty = Ty::Is(self.decls.resolve(&param.ty));
+            self.bind(&param.name, ty, true);
+        }
+        self.stmts(&mut data.body, Read::Value, ret.as_ref());
+        self.close(mark);
+        (self.result, self.variants.result) = (outer, result);
+        ret.map_or(Ty::No, |ret| generic(CLOSURE, vec![ret]))
     }
 
     fn read_names(&self, node: &Node, found: &mut BTreeMap<String, Option<TypeAnn>>) {
