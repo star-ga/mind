@@ -103,6 +103,7 @@ pub(super) fn add_unwalked(
     }
     // Two links of one name to one file are one module.
     let mut added = BTreeSet::new();
+    let walked = sources.len();
     for (link, target) in links {
         let name = bare(&module_path_of(link, src_dir));
         // A name that another file has too: the import can mean two files.
@@ -112,12 +113,25 @@ pub(super) fn add_unwalked(
         if target == entry || (found && !two) {
             continue;
         }
+        // An import of one word finds a file by its name, so it can mean this link too.
+        let stem = |file: &Path| file.file_stem().and_then(OsStr::to_str).map(str::to_string);
+        let same_name = |file: &&PathBuf| *file != target && stem(file) == stem(link);
+        let rival = match named.get(&name).filter(|_| two) {
+            Some(file) => Some(file),
+            None => {
+                let mut below = sources[..walked].iter();
+                below.find(|file| file.parent() != Some(src_dir) && same_name(file))
+            }
+        };
+        let by_stem = rival
+            .and_then(|file| stem(file))
+            .is_some_and(|stem| imports.contains(&stem));
         let names = |import: &String| {
             let rest = import.strip_prefix(name.as_str());
             let own = rest.is_some_and(|rest| rest.is_empty()) || !named.contains_key(import);
             own && rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
         };
-        if imports.iter().any(names) && added.insert((name.clone(), target)) {
+        if (by_stem || imports.iter().any(names)) && added.insert((name.clone(), target)) {
             sources.push(link.clone());
         }
     }

@@ -14,12 +14,19 @@ use super::std_modules::{pub_names, pub_names_of};
 use crate::ast::Node;
 use crate::type_checker::nerve_walk;
 
+/// One import and the names that it gives.
+pub(super) struct Import {
+    /// The whole path, as it is written.
+    pub(super) path: String,
+    /// The words that a use may write before a name of the module.
+    words: Vec<String>,
+    pub(super) names: BTreeSet<String>,
+}
+
 /// The imports of one file that give names in this build.
 #[derive(Default)]
 pub(super) struct Given {
-    /// `(the words that a use may write before a name of the module, its names)`. The second
-    /// word is the whole path of the import.
-    imports: Vec<(Vec<String>, BTreeSet<String>)>,
+    pub(super) imports: Vec<Import>,
 }
 
 impl Given {
@@ -49,7 +56,11 @@ impl Given {
                     }
                     _ => of_packages(path, packages, walked, global(path)),
                 };
-                given.imports.push((words, names));
+                given.imports.push(Import {
+                    path: path.join("."),
+                    words,
+                    names,
+                });
             });
         }
         given
@@ -59,26 +70,31 @@ impl Given {
     /// is a word of two imports needs the name in both.
     pub(super) fn gives(&self, module: Option<&str>, name: &str) -> bool {
         let Some(module) = module else {
-            return self.imports.iter().any(|(_, names)| names.contains(name));
+            return self
+                .imports
+                .iter()
+                .any(|import| import.names.contains(name));
         };
         let mut named = self
             .imports
             .iter()
-            .filter(|(words, _)| words.iter().any(|word| word == module))
+            .filter(|import| import.words.iter().any(|word| word == module))
             .peekable();
-        named.peek().is_some() && named.all(|(_, names)| names.contains(name))
+        named.peek().is_some() && named.all(|import| import.names.contains(name))
     }
 
-    /// Does an import other than the one of `path` give `name`, or have the word `module` that
-    /// stands before it?
-    pub(super) fn beside(&self, path: Option<&str>, module: Option<&str>, name: &str) -> bool {
-        let mut others = self.imports.iter().filter(|(words, _)| {
-            path.is_none_or(|path| words.get(1).is_none_or(|whole| whole != path))
-        });
-        others.any(|(words, names)| match module {
-            Some(module) => words.iter().any(|word| word == module),
-            None => names.contains(name),
-        })
+    /// The imports that `module`, a word or a path before a name, can mean.
+    pub(super) fn under(&self, module: &str) -> Vec<&Import> {
+        let bare = |path: &str| path.strip_prefix("crate.").unwrap_or(path).to_string();
+        let whole = bare(module);
+        let below = format!("{whole}.");
+        let means = |import: &&Import| {
+            let path = bare(&import.path);
+            import.words.iter().any(|word| word == module)
+                || path == whole
+                || path.starts_with(&below)
+        };
+        self.imports.iter().filter(means).collect()
     }
 }
 
@@ -111,7 +127,7 @@ fn of_packages(
 }
 
 /// The names that `file` declares and shows to an import.
-fn names_given(file: &PathBuf) -> BTreeSet<String> {
+pub(super) fn names_given(file: &PathBuf) -> BTreeSet<String> {
     let text = fs::read_to_string(file).unwrap_or_default();
     let mut names = pub_names_of(&text);
     let mut here = BTreeSet::new();

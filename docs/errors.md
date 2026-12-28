@@ -695,8 +695,12 @@ one of the two. An import of one word, `import codec;`, fits `net/codec.mind` an
 whole path, `import net.codec;` for the file of the project and `import crate.codec;` for the one
 of the dependency. The same holds for `import net.codec.f;` with `net/codec.mind` in the project
 and `net/codec/f.mind` in a dependency: rename one of the two. An import that can mean two files
-is accepted when the program takes no name from it that would tell them apart. Two names of one
-file, as a link and its target, are one file.
+is accepted when the program takes no name from it that would tell them apart. A name counts when
+the file with the import reads it, also behind a word that another import has too, and when a file
+reads it behind a module that has the import: `a.f()` with `import codec;` or `pub import codec;` in
+`a.mind`. A target with a `sources` list has the same rule for the files of the list, and the whole
+path starts at the folder of `Mind.toml`: `import src.net.codec;`. Two names of one file, as a link
+and its target, are one file.
 
 In a manifest-captured project, a bare cross-module name is resolved against
 the current module's exact imports. If multiple imported modules export the

@@ -17,15 +17,13 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 
 use super::dep_copy::same_module;
-use super::dep_given::Given;
-use super::dep_imports::{Package, declared, given_by, names_in};
+use super::dep_imports::{Package, given_by};
+use super::readers::{Case, Readers};
 use super::std_modules::pub_names;
 use super::{declared_imports, module_path_of, segments, walked_targets};
-use crate::ast::Node;
+use crate::project::artifact::bare_name;
 use crate::project::path_deps::DepRoot;
-use crate::project::sources::free_names::free_names;
 use crate::project::sources::module_names::TwoFiles;
-use crate::type_checker::nerve_walk;
 
 /// The files of a build and the names that they have.
 pub(super) struct Pool<'a> {
@@ -34,7 +32,7 @@ pub(super) struct Pool<'a> {
     pub(super) primary_len: usize,
     pub(super) included: &'a BTreeSet<usize>,
     pub(super) by_key: &'a BTreeMap<String, Vec<usize>>,
-    pub(super) by_stem: &'a BTreeMap<String, Vec<usize>>,
+    pub(super) by_stem: &'a BTreeMap<String, Vec<String>>,
     pub(super) source_root: &'a Path,
     pub(super) deps: &'a [DepRoot],
 }
@@ -44,12 +42,12 @@ struct Doubt<'i> {
     import: &'i [String],
     /// The files that the build does not take for it.
     others: Vec<usize>,
-    /// The file of a dependency that the build takes.
+    /// The file that the build takes.
     taken: Option<usize>,
 }
 
 impl Pool<'_> {
-    fn global(&self, path: &[String]) -> &[usize] {
+    pub(super) fn global(&self, path: &[String]) -> &[usize] {
         walked_targets(path, self.by_key, self.by_stem)
     }
 
@@ -63,9 +61,31 @@ impl Pool<'_> {
         let has = |key: &str| key != "crate" && !files(key).is_empty();
         match crate::project::artifact::resolve_import_module(path, has, |_| None) {
             Some(key) => files(&key),
-            None if path.len() == 1 => self.by_stem.get(&path[0]).map(ours).unwrap_or_default(),
+            None if path.len() == 1 => ours(&self.of_stem(&path[0])),
             None => Vec::new(),
         }
+    }
+
+    /// The files of each module with the file name `stem`.
+    fn of_stem(&self, stem: &str) -> Vec<usize> {
+        let keys = self.by_stem.get(stem).into_iter().flatten();
+        let files = keys.filter_map(|key| self.by_key.get(key));
+        files.flatten().copied().collect()
+    }
+
+    /// The other files of the build whose module path ends with the one word of `import`, when the
+    /// build finds `taken` by its file name.
+    fn same_end(&self, import: &[String], taken: usize) -> Vec<usize> {
+        let [name] = import else {
+            return Vec::new();
+        };
+        let key = |at: usize| module_path_of(&self.walked[at], self.source_root);
+        if key(taken) == format!("crate.{name}") {
+            return Vec::new();
+        }
+        let ours = self.included.range(..self.primary_len).copied();
+        ours.filter(|&at| at != taken && bare_name(&key(at)) == Some(name.as_str()))
+            .collect()
     }
 
     fn doubt<'i>(&self, import: &'i [String]) -> Option<Doubt<'i>> {
@@ -74,12 +94,12 @@ impl Pool<'_> {
         }
         let taken = self.global(import).first().copied();
         let others = match taken {
-            Some(at) if at < self.primary_len => return None,
+            Some(at) if at < self.primary_len => self.same_end(import, at),
             Some(_) => self.own(import),
             None if import.len() == 1 => {
                 // Two names of one file are one file.
                 let mut files = BTreeSet::new();
-                let mut found = self.by_stem.get(&import[0]).cloned()?;
+                let mut found = self.of_stem(&import[0]);
                 found.retain(|&at| files.insert(self.walked[at].canonicalize().ok()));
                 found
             }
@@ -143,7 +163,7 @@ impl Pool<'_> {
         let second = second.find(|&&at| at != other).copied().unwrap_or(other);
         let two = [other.min(second), other.max(second)];
         let which = match doubt.taken {
-            Some(taken) => {
+            Some(taken) if taken >= self.primary_len => {
                 let mut deps = self.deps.iter();
                 let dep = deps.find(|dep| self.walked[taken].starts_with(&dep.root));
                 format!(
@@ -154,7 +174,7 @@ impl Pool<'_> {
                     dep.map_or("", |dep| dep.name.as_str())
                 )
             }
-            None => format!(
+            _ => format!(
                 "two files have that name, {} and {}",
                 shown(two[0]),
                 shown(two[1])
@@ -172,41 +192,6 @@ impl Pool<'_> {
             ways.join(" or ")
         ))
     }
-}
-
-/// The name of `names` that the file with the text `text` takes from `import`: it reads the name
-/// or calls it as a method of `methods`, does not declare it, and no other import of it gives it.
-/// A file that does not have the import (`None`) reads a name of another file bare.
-fn read_of(
-    text: &str,
-    import: Option<&str>,
-    names: &BTreeSet<String>,
-    methods: &BTreeSet<&String>,
-    given: impl Fn(&[Node]) -> Given,
-) -> Option<String> {
-    // A file that does not parse reads nothing: the build reports it.
-    let module = crate::parser::parse(text).ok()?;
-    let mut here = BTreeSet::new();
-    declared(&module.items, &mut here);
-    let given = given(&module.items);
-    let mut reads = free_names(&module);
-    for item in &module.items {
-        nerve_walk::walk(item, &mut |node| {
-            if let Node::MethodCall { method, .. } = node {
-                // `p.rank()` calls the function `pair_rank`.
-                let end = format!("_{method}");
-                let called = methods.iter().filter(|name| name.ends_with(&end));
-                reads.extend(called.map(|name| (None, name.as_str())));
-            }
-        });
-    }
-    let taken = reads.into_iter().find(|&(owner, name)| {
-        names.contains(name)
-            && (owner.is_none() || import.is_some())
-            && (owner.is_some() || !here.contains(name))
-            && !given.beside(import, owner, name)
-    });
-    taken.map(|(_, name)| name.to_string())
 }
 
 /// Refuse an import of the root package that two files can answer. `imports` holds the imports of
@@ -235,41 +220,28 @@ pub(super) fn check(
         .chain(pool.deps)
         .map(Package::new)
         .collect();
-    let given = |items: &[Node]| {
-        Given::of(items, &packages, pool.walked, &|path: &[String]| {
-            pool.global(path)
-        })
-    };
-    let members = pool.included.range(..pool.primary_len);
-    let members: Vec<&PathBuf> = members.map(|&at| &pool.walked[at]).collect();
-    let text = |file: &Path| fs::read_to_string(file).unwrap_or_default();
+    let readers = Readers::new(pool, imports.iter().map(|(file, _)| file), &packages);
     for (file, doubt) in doubts {
-        let import = doubt.import.join(".");
+        let Some(at) = readers.of(file) else {
+            continue;
+        };
+        let taken = doubt.taken.map(|at| &pool.walked[at]);
+        let foreign = taken.map(|file| given_by(file).0).unwrap_or_default();
         for &other in &doubt.others {
+            // With one code no value can be another one.
+            if taken.is_some_and(|taken| same_module(taken, &pool.walked[other], &packages[0])) {
+                continue;
+            }
             let names = pool.gives(other);
-            let foreign = doubt.taken.map(|at| given_by(&pool.walked[at]).0);
-            let foreign = foreign.unwrap_or_default();
-            if let Some(taken) = doubt.taken {
-                // With one code no value can be another one.
-                if same_module(&pool.walked[taken], &pool.walked[other], &packages[0]) {
-                    continue;
-                }
-            }
-            let both: BTreeSet<&String> = names.intersection(&foreign).collect();
-            if let Some(name) = read_of(&text(file), Some(&import), &names, &both, given) {
+            let case = Case {
+                at,
+                import: doubt.import,
+                taken: doubt.taken,
+                both: &names.intersection(&foreign).collect(),
+                names: &names,
+            };
+            if let Some(name) = readers.read(&case) {
                 return Err(pool.refusal(file, &doubt, other, &name));
-            }
-            // A file beside it may read a name of the dependency with no import of its own.
-            let known = names_in(members.iter().copied());
-            let bare: BTreeSet<String> = both
-                .iter()
-                .filter(|name| !known.contains(**name))
-                .map(|name| name.to_string())
-                .collect();
-            for beside in members.iter().filter(|beside| **beside != file) {
-                if let Some(name) = read_of(&text(beside), None, &bare, &both, given) {
-                    return Err(pool.refusal(file, &doubt, other, &name));
-                }
             }
         }
     }

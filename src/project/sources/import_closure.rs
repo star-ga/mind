@@ -21,6 +21,7 @@ use super::{collect_sources, module_path_of, resolve_project_entry, resolve_sour
 mod dep_copy;
 mod dep_given;
 mod dep_imports;
+mod readers;
 mod root_imports;
 #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
 mod runtime_std;
@@ -69,13 +70,13 @@ fn segments(dotted: &str) -> Vec<String> {
 fn walked_targets<'a>(
     path: &[String],
     by_key: &'a BTreeMap<String, Vec<usize>>,
-    by_stem: &'a BTreeMap<String, Vec<usize>>,
+    by_stem: &BTreeMap<String, Vec<String>>,
 ) -> &'a [usize] {
+    let of_key = |key: &String| by_key.get(key).map(Vec::as_slice).unwrap_or(&[]);
     // `std.<m>` names a walked file only as the project's own `std/<m>.mind`.
     if path.first().is_some_and(|first| first == "std") {
         let name = path.get(1).map(|module| format!("crate.std.{module}"));
-        let own = name.and_then(|key| by_key.get(&key));
-        return own.map(Vec::as_slice).unwrap_or(&[]);
+        return name.as_ref().map(of_key).unwrap_or(&[]);
     }
     let resolved = crate::project::artifact::resolve_import_module(
         path,
@@ -83,12 +84,25 @@ fn walked_targets<'a>(
         |_| None,
     );
     if let Some(key) = resolved {
-        return by_key.get(&key).map(Vec::as_slice).unwrap_or(&[]);
+        return of_key(&key);
     }
     let stem = path.first().and_then(|name| by_stem.get(name.as_str()));
-    match (path, stem) {
-        ([name], Some(found)) if name != "std" && found.len() == 1 => found,
+    match (path, stem.map(Vec::as_slice)) {
+        // Each file of the module, so that a second one is refused and not left out.
+        ([name], Some([key])) if name != "std" => of_key(key),
         _ => &[],
+    }
+}
+
+/// Add the module `key` of `file` under the file name that an import may write alone. A file below
+/// a nested `target` has none.
+fn add_stem(by_stem: &mut BTreeMap<String, Vec<String>>, file: &Path, root: &Path, key: String) {
+    let named = file.file_stem().filter(|_| !below_target(file, root));
+    if let Some(stem) = named.and_then(|stem| stem.to_str()) {
+        let keys = by_stem.entry(stem.to_string()).or_default();
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
     }
 }
 
@@ -125,12 +139,10 @@ pub(super) fn import_closure(
     let mut included = BTreeSet::new();
     let mut top_level = Vec::new();
     let mut by_key = BTreeMap::<String, Vec<usize>>::new();
-    let mut by_stem = BTreeMap::<String, Vec<usize>>::new();
+    let mut by_stem = BTreeMap::<String, Vec<String>>::new();
     for (index, path) in walked.iter().enumerate() {
-        by_key
-            .entry(module_path_of(path, source_root))
-            .or_default()
-            .push(index);
+        let key = module_path_of(path, source_root);
+        by_key.entry(key.clone()).or_default().push(index);
         // A root, or a top-level module in the entry's own directory, is a
         // member; leaving it out of the stem index keeps a bare import from
         // turning ambiguous on a file that is already in the set.
@@ -139,12 +151,7 @@ pub(super) fn import_closure(
         } else if path.parent() == Some(source_root) {
             top_level.push(index);
         } else {
-            let named = path
-                .file_stem()
-                .filter(|_| !below_target(path, source_root));
-            if let Some(stem) = named.and_then(|stem| stem.to_str()) {
-                by_stem.entry(stem.to_string()).or_default().push(index);
-            }
+            add_stem(&mut by_stem, path, source_root, key);
         }
     }
     let primary_len = walked.len();
@@ -171,14 +178,8 @@ pub(super) fn import_closure(
                     other.display()
                 )));
             }
-            by_key.entry(key).or_default().push(walked.len());
-            let named = file.file_stem().filter(|_| !nested);
-            if let Some(stem) = named.and_then(|stem| stem.to_str()) {
-                by_stem
-                    .entry(stem.to_string())
-                    .or_default()
-                    .push(walked.len());
-            }
+            by_key.entry(key.clone()).or_default().push(walked.len());
+            add_stem(&mut by_stem, file, &dep.root, key);
             walked.push(file.clone());
         }
     }
@@ -275,6 +276,52 @@ pub(super) fn import_closure(
         .enumerate()
         .filter_map(|(index, path)| included.contains(&index).then_some(path))
         .collect())
+}
+
+/// Refuse an import that two files of a declared list can answer. `root` is a file that is analysed
+/// beside the list, with its imports.
+pub(super) fn check_declared(
+    project_root: &Path,
+    sources: &[PathBuf],
+    root: Option<(&Path, &[String])>,
+) -> Result<()> {
+    let mut walked = sources.to_vec();
+    // The order of the list says nothing here.
+    walked.sort();
+    let mut by_key = BTreeMap::<String, Vec<usize>>::new();
+    let mut by_stem = BTreeMap::<String, Vec<String>>::new();
+    let mut bare = BTreeMap::<String, usize>::new();
+    for (index, file) in walked.iter().enumerate() {
+        let key = module_path_of(file, project_root);
+        if let Some(name) = bare_name(&key) {
+            *bare.entry(name.to_string()).or_default() += 1;
+        }
+        by_key.entry(key.clone()).or_default().push(index);
+        add_stem(&mut by_stem, file, project_root, key);
+    }
+    if bare.values().all(|&files| files < 2) && by_stem.values().all(|keys| keys.len() < 2) {
+        return Ok(());
+    }
+    let mut written = Vec::new();
+    for file in &walked {
+        let source = fs::read_to_string(file)
+            .map_err(|e| anyhow!("cannot read project source {}: {e}", file.display()))?;
+        written.push((file.clone(), declared_imports(&source)));
+    }
+    if let Some((file, imports)) = root {
+        let imports = imports.iter().map(|path| segments(path)).collect();
+        written.push((file.to_path_buf(), imports));
+    }
+    let pool = root_imports::Pool {
+        walked: &walked,
+        primary_len: walked.len(),
+        included: &(0..walked.len()).collect(),
+        by_key: &by_key,
+        by_stem: &by_stem,
+        source_root: project_root,
+        deps: &[],
+    };
+    root_imports::check(&pool, project_root, &written)
 }
 
 /// Does the program at `entry` import a module that `dep` has and the project itself does not?

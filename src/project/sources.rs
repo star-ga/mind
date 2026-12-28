@@ -34,6 +34,7 @@ use std::path::{Component, Path, PathBuf};
 use anyhow::{Result, anyhow};
 
 mod check_set;
+mod declared_list;
 pub(super) mod free_names;
 mod import_closure;
 mod link_modules;
@@ -41,6 +42,7 @@ pub(crate) mod module_names;
 mod test_modules;
 use crate::project::{artifact::below_target, path_deps::dep_roots_locked};
 pub use check_set::default_source_set;
+use declared_list::resolve_declared_sources;
 use import_closure::import_closure;
 pub(super) use import_closure::imports_from;
 pub use import_closure::resolve_build_sources;
@@ -320,51 +322,6 @@ pub fn module_path_of(file: &Path, src_root: &Path) -> String {
     }
 }
 
-/// Resolve a target's explicitly declared `sources = [...]` list against the
-/// project root, preserving DECLARED order (no sorting — the manifest order is
-/// the author's contract). Every declared path must exist: a missing declared
-/// source fails the build loudly, because a silently dropped module is exactly
-/// the class of bug an explicit source list exists to prevent. The manifest
-/// entry is appended when the list omits it, so the entry is always a
-/// translation unit of the build (the compile loop keys `is_entry` off it).
-fn resolve_declared_sources(
-    project_root: &Path,
-    declared: &[String],
-    entry: &str,
-) -> Result<Vec<PathBuf>> {
-    let root = canonical_project_root(project_root)?;
-    let mut sources: Vec<PathBuf> = Vec::with_capacity(declared.len() + 1);
-    for decl in declared {
-        // Contract: project-root-relative, inside the root, no duplicates.
-        // Symlink targets are canonicalised before the containment check.
-        let path = project_path(&root, decl, "declared source")?.1;
-        if !path.is_file() {
-            return Err(anyhow!(
-                "declared source not found: {} (listed as \"{}\" in Mind.toml [targets.*].sources)",
-                path.display(),
-                decl
-            ));
-        }
-        if sources.contains(&path) {
-            return Err(anyhow!(
-                "declared source \"{}\" appears more than once in Mind.toml [targets.*].sources",
-                decl
-            ));
-        }
-        sources.push(path);
-    }
-    let entry_path = resolve_project_entry(&root, entry)?;
-    let entry_canonical = entry_path.clone();
-    let entry_listed = sources
-        .iter()
-        .any(|s| s.canonicalize().unwrap_or_else(|_| s.clone()) == entry_canonical);
-    if !entry_listed {
-        sources.push(entry_canonical);
-    }
-    module_names::one_file_each(&sources, &root)?;
-    Ok(sources)
-}
-
 /// Resolve the source set for ONE build: the ordered list of `.mind` files that
 /// are translation units of it, plus whether that list came from an explicit
 /// `[targets.*].sources` declaration (which changes cross-module keying to
@@ -397,7 +354,10 @@ pub fn resolve_sources(
         return Ok((vec![entry_path], false));
     }
     match declared {
-        Some(list) => Ok((resolve_declared_sources(project_root, list, entry)?, true)),
+        Some(list) => Ok((
+            resolve_declared_sources(project_root, list, entry, None)?,
+            true,
+        )),
         None => Ok((import_closure(project_root, entry, &[], None)?, false)),
     }
 }
@@ -415,7 +375,11 @@ pub(crate) fn resolve_sources_for(
     root_imports: &[String],
 ) -> Result<(Vec<PathBuf>, bool)> {
     match declared {
-        Some(_) => resolve_sources(project_root, entry, declared, false),
+        Some(list) => {
+            let analysed = Some((root, root_imports));
+            let files = resolve_declared_sources(project_root, list, entry, analysed)?;
+            Ok((files, true))
+        }
         None => {
             let deps = dep_roots_locked(project_root)?;
             Ok((
