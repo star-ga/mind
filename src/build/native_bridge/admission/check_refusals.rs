@@ -5,8 +5,9 @@
 //! The diagnostics of the type checker that the native backend refuses on.
 
 use super::render;
-use crate::ast::Module;
+use crate::ast::{Module, Node};
 use crate::diagnostics::{Diagnostic, Severity};
+use crate::eval::string_equality::refusals::is_way;
 use crate::type_checker::resolve;
 
 /// The type-check codes whose construct lowering cannot materialise.
@@ -21,6 +22,36 @@ const LITERAL_RANGE_CODE: &str = "E2408";
 
 /// A value of another type than the declared one.
 const TYPE_CODE: &str = "E2001";
+
+/// Refuse the check-time lowering refusals (E2038, E2300, E2301) BEFORE lowering, as the type
+/// check of `mindc build` does. The bridge lowers the merged image directly; without this gate a
+/// refused construct reached lowering's backstop, which panics instead of refusing the build. A
+/// float at the place of an integer is given back, as the type errors of [`refuse_checked`] are.
+pub(in crate::build::native_bridge) fn refuse_check_time_lowering(
+    ast: &Module,
+    text: &str,
+    path: &str,
+) -> Result<Vec<Diagnostic>, String> {
+    // As in the type check a method is a function of the program: the one of a `struct vec` has the
+    // name of a function of std. The lane refuses a trait by its own key.
+    let has_methods = |item: &Node| matches!(item, Node::ImplBlock { .. });
+    let functions = ast.items.iter().any(has_methods).then(|| {
+        let mut module = ast.clone();
+        let _ = crate::eval::desugar_traits(&mut module, text, Some(path));
+        module
+    });
+    let ast = functions.as_ref().unwrap_or(ast);
+    let mut refusals = Vec::new();
+    crate::type_checker::lowering_refusals::check(ast, text, Some(path), &mut refusals);
+    // A warning is printed and refuses nothing.
+    let refusals = crate::diagnostics::report_sign_changes(refusals, text);
+    let of_class = |d: &Diagnostic| d.code == TYPE_CODE && d.help.as_deref().is_some_and(is_way);
+    let (class, refusals): (Vec<_>, Vec<_>) = refusals.into_iter().partition(of_class);
+    if refusals.is_empty() {
+        return Ok(class);
+    }
+    Err(render(&refusals, text))
+}
 
 /// Refuse unresolved names and literals out of range, using the type checker's own diagnostics.
 /// The type errors are given back: [`refuse_types`] reads them behind the rules of the lane.

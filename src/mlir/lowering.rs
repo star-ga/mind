@@ -3879,36 +3879,10 @@ impl LoweringContext {
                     self.i1_values.insert(v);
                 }
 
-                // Determine whether condition is already i1 (so we must NOT emit
-                // a spurious `arith.trunci i64 to i1` on it — that is invalid
-                // MLIR). Value-based: the cond SSA value is i1 if it is recorded
-                // in `i1_values` (a comparison result, possibly let-bound, or a
-                // bitwise bool op — both tagged into `i1_values`). NOTE: kind
-                // `ScalarBool` is NOT sufficient — a `bool` *param* is `ScalarBool`
-                // yet i64-backed at the ABI boundary, so it must take the trunci
-                // path; `i1_values` is the authoritative "physically i1" set. The
-                // instruction-shape probe (last cond instr is a comparison) is
-                // kept as a fallback for the bare-comparison case. Additive: an
-                // i64-only program whose while-cond is a non-let comparison still
-                // takes the instruction-shape branch byte-identically.
-                let cond_already_i1 = self.i1_values.contains(cond_id)
-                    || cond_instrs
-                        .last()
-                        .map(|last| {
-                            matches!(
-                                last,
-                                Instr::BinOp {
-                                    op: BinOp::Lt
-                                        | BinOp::Le
-                                        | BinOp::Gt
-                                        | BinOp::Ge
-                                        | BinOp::Eq
-                                        | BinOp::Ne,
-                                    ..
-                                }
-                            )
-                        })
-                        .unwrap_or(false);
+                // The header holds a name that the loop carries in 64 bits, whatever its start value
+                // is: `let mut go: bool = n > 0; while go { .. }`.
+                let carried = loop_args.iter().any(|a| a.init_id == cond_id.0);
+                let cond_already_i1 = !carried && loop_names::is_bit(self, *cond_id, cond_instrs);
 
                 // The cond_br passes the HEADER args into the body block AND
                 // the after block.  Both receive the same live-var values so
@@ -4726,35 +4700,7 @@ impl LoweringContext {
                     self.i1_values.insert(v);
                 }
 
-                // Determine whether the condition value is already i1 (so we must
-                // NOT emit a spurious `arith.trunci i64 to i1` on it — invalid
-                // MLIR). Value-based: i1 if recorded in `i1_values` (a comparison
-                // result, possibly let-bound, or a bitwise bool op — both tagged
-                // into `i1_values`). NOTE: kind `ScalarBool` is NOT sufficient — a
-                // `bool` *param* is `ScalarBool` yet i64-backed at the ABI boundary,
-                // so it must take the trunci path; `i1_values` is the authoritative
-                // "physically i1" set. The instruction-shape probe (last cond instr
-                // is a comparison) is the fallback for the bare-comparison case.
-                // Additive: an i64-only program with an inline-comparison if-cond
-                // still takes the instruction-shape branch byte-identically.
-                let cond_already_i1 = self.i1_values.contains(cond_id)
-                    || cond_instrs
-                        .last()
-                        .map(|last| {
-                            matches!(
-                                last,
-                                Instr::BinOp {
-                                    op: BinOp::Lt
-                                        | BinOp::Le
-                                        | BinOp::Gt
-                                        | BinOp::Ge
-                                        | BinOp::Eq
-                                        | BinOp::Ne,
-                                    ..
-                                }
-                            )
-                        })
-                        .unwrap_or(false);
+                let cond_already_i1 = loop_names::is_bit(self, *cond_id, cond_instrs);
 
                 if cond_already_i1 {
                     // Comparison result is already i1 — use it directly.

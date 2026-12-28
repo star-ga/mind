@@ -53,7 +53,7 @@ mod ops;
 mod other_struct;
 mod patterns;
 mod payload_owner;
-mod places;
+pub(crate) mod places;
 mod rebind;
 mod shown;
 mod signed_places;

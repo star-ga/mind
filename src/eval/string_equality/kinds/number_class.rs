@@ -52,7 +52,7 @@ pub(in super::super) enum Of {
 
 impl Of {
     /// The class of a number that is known: declared, calculated or written.
-    pub(in super::super) fn of(fact: &Fact) -> Option<Of> {
+    pub(in super::super) fn fact(fact: &Fact) -> Option<Of> {
         if !fact.is_number() || !matches!(fact.by(), By::Itself | By::Kept | By::Learned) {
             return None;
         }
@@ -95,7 +95,7 @@ impl Decls {
         if let (Fact::Elems(of, Aside(false)), Some(parts)) = (declared, listed(value)) {
             return self.float_parts(of, parts, env);
         }
-        let Some((place, class)) = Of::of(declared).zip(Of::of(fact)) else {
+        let Some((place, class)) = Of::fact(declared).zip(Of::fact(fact)) else {
             return;
         };
         let refuse = |what: &str| self.misplace(Some((what.to_string(), false)), value.span());
@@ -127,12 +127,12 @@ impl Decls {
     /// The parts of a literal of the type `[T; N]` with floats: an integer there is written as the
     /// float of its place (`int_types::places`).
     fn float_parts(&self, of: &Fact, parts: &[Node], env: &Env) {
-        if Of::of(of) != Some(Of::Float) {
+        if Of::fact(of) != Some(Of::Float) {
             return;
         }
         for part in parts.iter().filter(|part| !is_written(part)) {
             let fact = self.value_fact(part, env);
-            let whole = matches!(Of::of(&fact), Some(Of::Integer | Of::Truth));
+            let whole = matches!(Of::fact(&fact), Some(Of::Integer | Of::Truth));
             if whole && fact_class(&fact) == Class::NotStr {
                 self.warn_class(
                     "a float is wanted here, and this is an integer",

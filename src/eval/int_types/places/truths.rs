@@ -8,9 +8,10 @@
 //! integer went in as it is, so 4 was neither true nor false. The checker warns at each such place
 //! (`string_equality::kinds::number_class`).
 
-use super::super::{Engine, Typer};
-use crate::ast::{BinOp, Literal, Node, TypeAnn};
+use super::super::{Engine, Typer, lowering_table};
+use crate::ast::{BinOp, Literal, Module, Node, Span, TypeAnn};
 use crate::eval::int_types::ty::Ty;
+use crate::eval::type_aliases::LocalTypeAliases;
 use crate::opt::fold::const_int;
 
 fn is_bool(ty: &TypeAnn) -> bool {
@@ -101,5 +102,59 @@ impl Typer<'_> {
             span,
         };
         self.changed = true;
+    }
+}
+
+/// The numbers in the functions of `module` that this file compares with 0, by their place in the
+/// text: a compiler that reads the text and not the tree gets the comparison there. A value with
+/// branches has a place for each end that is not a comparison; one of them can be a `bool`.
+pub(crate) fn truth_places(module: &Module) -> Vec<Vec<Span>> {
+    let aliases = LocalTypeAliases::new(&module.items);
+    let _aliases = aliases.install();
+    crate::eval::callees::install(module, &aliases);
+    let (typed, _) = lowering_table(module).elaborate(module);
+    let mut found = Vec::new();
+    let functions = typed.iter().flat_map(|module| &module.items);
+    for item in functions.filter(|item| matches!(item, Node::FnDef(..))) {
+        crate::type_checker::nerve_walk::walk(item, &mut |node| {
+            if let Node::Binary {
+                op: BinOp::Ne,
+                left,
+                right,
+                span,
+            } = node
+            {
+                // The 0 that `write_truth` makes stands at the place of the number.
+                if matches!(**right, Node::Lit(Literal::Int(0), at) if at == *span) {
+                    let mut ends = Vec::new();
+                    number_ends(left, &mut ends);
+                    found.push(ends);
+                }
+            }
+        });
+    }
+    found.sort_by_key(|ends| ends.first().map(|at| (at.start(), at.end())));
+    found.dedup();
+    found
+}
+
+/// The numbers that `value` gives: those at the ends of its branches when it has some.
+fn number_ends(value: &Node, found: &mut Vec<Span>) {
+    match value {
+        Node::If {
+            then_branch,
+            else_branch: Some(other),
+            ..
+        } => {
+            for end in then_branch.last().into_iter().chain(other.last()) {
+                number_ends(end, found);
+            }
+        }
+        Node::Block { stmts, .. } => stmts.iter().last().into_iter().for_each(|end| {
+            number_ends(end, found);
+        }),
+        Node::Return { .. } => {}
+        value if is_truth(value) => {}
+        value => found.push(value.span()),
     }
 }

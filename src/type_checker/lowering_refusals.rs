@@ -41,7 +41,7 @@ mod loop_exit;
 mod number_warnings;
 #[cfg(feature = "std-surface")]
 mod outer_types;
-pub(crate) use number_warnings::for_native;
+pub(crate) use number_warnings::number_truths;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};

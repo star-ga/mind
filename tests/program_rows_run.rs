@@ -50,4 +50,5 @@ tables!(
     fixed_names,
     second_names,
     number_class,
+    number_in_bool,
 );

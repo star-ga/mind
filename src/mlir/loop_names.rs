@@ -13,7 +13,7 @@
 //! that line for a value that `addi` does not take.
 
 use super::{LoweringContext, ValueKind, tensor_type};
-use crate::ir::{BinOp, ValueId};
+use crate::ir::{BinOp, Instr, ValueId};
 
 /// One enclosing `while` loop, for `break`, `continue` and the regions of its body.
 #[derive(Clone)]
@@ -56,6 +56,24 @@ pub(super) fn wide(ctx: &mut LoweringContext, value: String) -> String {
     ctx.while_label += 1;
     ctx.emit_line(&format!("    {name} = arith.extui {value} : i1 to i64"));
     name
+}
+
+/// Is the condition `cond`, which `instrs` calculate, one bit in the text? Then the branch reads it
+/// as it is; any other number is compared with 0, for `trunci` tests its low bit only. The kind
+/// `ScalarBool` does not say it: a `bool` parameter has 64 bits. A comparison that no set names is
+/// found as the last instruction.
+pub(super) fn is_bit(ctx: &LoweringContext, cond: ValueId, instrs: &[Instr]) -> bool {
+    use BinOp::{Eq, Ge, Gt, Le, Lt, Ne};
+    let compares = |last: &Instr| {
+        matches!(
+            last,
+            Instr::BinOp {
+                op: Lt | Le | Gt | Ge | Eq | Ne,
+                ..
+            }
+        )
+    };
+    ctx.i1_values.contains(&cond) || instrs.last().is_some_and(compares)
 }
 
 /// Emit `value + 0`, the copy of a loop start, for a tensor or a float, which `addi` does not

@@ -18,7 +18,7 @@ impl Decls {
         let from = self.value_fact(expr, env);
         self.note_cast(&from, &self.typed_fact(ty));
         let to_truth = self.fact_in(ty, env).num() == Num::Is("bool");
-        if to_truth && matches!(Of::of(&from), Some(Of::Integer | Of::Float)) {
+        if to_truth && matches!(Of::fact(&from), Some(Of::Integer | Of::Float)) {
             self.warn_class("a `bool` has no cast from a number, read as `n != 0`", span);
         }
         // A type parameter hides a type of its name.

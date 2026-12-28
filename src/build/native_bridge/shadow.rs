@@ -365,6 +365,7 @@ impl<'a> Walk<'a> {
 pub(super) fn origins(
     set: &crate::build::native_scope::NativeSourceSet,
     entry: &str,
+    texts: &[Vec<u8>],
 ) -> Vec<(String, usize)> {
     match set {
         crate::build::native_scope::NativeSourceSet::SingleFile { .. } => {
@@ -374,9 +375,10 @@ pub(super) fn origins(
             let mut start = 0;
             sources
                 .iter()
-                .map(|s| {
+                .zip(texts)
+                .map(|(s, text)| {
                     let origin = (s.path.display().to_string(), start);
-                    start += s.source.len() + 1;
+                    start += text.len() + 1;
                     origin
                 })
                 .collect()

@@ -202,3 +202,28 @@ fn main() -> i64 {
     print(s);
     return 0;
 }
+
+=== loop_of_a_number | prints 3
+fn main() -> i64 { let mut n: i64 = 3; let mut k: i64 = 0; let mut go: bool = n; while go { n -= 1; k += 1; go = n; } print(k); return 0; }
+
+=== loop_of_bits | prints 3
+fn main() -> i64 { let mut n: i64 = 3; let mut k: i64 = 0; let mut go: bool = n & 7; while go { n -= 1; k += 1; go = n & 7; } print(k); return 0; }
+
+=== loop_of_a_call | prints 3
+fn same(n: i64) -> i64 { return n; }
+fn main() -> i64 { let mut n: i64 = 3; let mut k: i64 = 0; let mut go: bool = same(n); while go { n -= 1; k += 1; go = same(n); } print(k); return 0; }
+
+=== loop_of_a_comparison | prints 3
+fn main() -> i64 { let mut n: i64 = 3; let mut k: i64 = 0; let mut go: bool = n > 0; while go { n -= 1; k += 1; go = n > 0; } print(k); return 0; }
+
+=== loop_in_a_loop | prints 4 0
+fn main() -> i64 {
+    let mut n: i64 = 2;
+    let mut k: i64 = 0;
+    let mut go: bool = n > 0;
+    let mut turn: i64 = 0;
+    while turn < 2 { turn += 1; while go { n -= 1; k += 1; go = n > 0; } if turn == 1 { n = 2; } go = n > 0; }
+    print(k);
+    print(go);
+    return 0;
+}

@@ -37,7 +37,7 @@ use crate::project::toolchain_pin::{MLIR_OR, MLIR_RERUN_SENTENCE};
 use crate::type_checker::resolve;
 
 mod check_refusals;
-pub(super) use check_refusals::{refuse_checked, refuse_types};
+pub(super) use check_refusals::{refuse_check_time_lowering, refuse_checked, refuse_types};
 
 mod lists;
 pub(super) use lists::refuse_lists;
@@ -198,32 +198,6 @@ pub(super) fn render(diags: &[Diagnostic], text: &str) -> String {
         .map(|d| emitter.render_human(d, Some(text)))
         .collect::<Vec<_>>()
         .join("\n")
-}
-
-/// Refuse the check-time lowering refusals (E2038, E2300, E2301) BEFORE lowering, as the type
-/// check of `mindc build` does. The bridge lowers the merged image directly; without this gate a
-/// refused construct reached lowering's backstop, which panics instead of refusing the build.
-pub(super) fn refuse_check_time_lowering(
-    ast: &Module,
-    text: &str,
-    path: &str,
-) -> Result<(), String> {
-    // As in the type check a method is a function of the program: the one of a `struct vec` has the
-    // name of a function of std. The lane refuses a trait by its own key.
-    let has_methods = |item: &Node| matches!(item, Node::ImplBlock { .. });
-    let functions = ast.items.iter().any(has_methods).then(|| {
-        let mut module = ast.clone();
-        let _ = crate::eval::desugar_traits(&mut module, text, Some(path));
-        module
-    });
-    let ast = functions.as_ref().unwrap_or(ast);
-    let refusals = crate::type_checker::lowering_refusals::for_native(ast, text, Some(path));
-    // A warning is printed and refuses nothing.
-    let refusals = crate::diagnostics::report_sign_changes(refusals, text);
-    if refusals.is_empty() {
-        return Ok(());
-    }
-    Err(render(&refusals, text))
 }
 
 /// Refuse a symbolic tensor dimension that a function body reads as a value.

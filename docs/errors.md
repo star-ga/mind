@@ -90,7 +90,9 @@ gives it (a name without a type, an `if`, an element): write `x as i64` or `x !=
 an integer that the `f64` of its place does not hold. These changes give the right value and get the
 warning `narrowing`; they are refused from 0.11 on: an integer in the place of a float, also as a part
 of a literal of the type `[f64; N]` (write `n as f64`), a `bool` there, and a number in the place of a
-`bool` or in a cast to it, which is read as `n != 0`. A list `array<f64>` that can grow keeps whole
+`bool` or in a cast to it, which is read as `n != 0`. The native back end gives a
+number in the place of a `bool` the same value and the same warning; `native.number_in_bool` refuses
+it, with the file and the line, where that back end cannot write the comparison. A list `array<f64>` that can grow keeps whole
 numbers, and each read of it is a float: `a[0] / a[1]` of 7 and 2 is 3.5.
 
 The branches of an `if`, the arms of a `match` and the assignments of a variable give one type.

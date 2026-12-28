@@ -20,7 +20,7 @@ mod fixed_copy;
 mod hidden_names;
 mod second_name;
 mod stored_parts;
-mod truths;
+pub(crate) mod truths;
 
 impl Typer<'_> {
     /// `value`, of the type `ty`, goes into a place of the type `place`. A signed place reads its
