@@ -10,7 +10,7 @@ use super::shown::Lat;
 use super::two_arrays::joined;
 use super::ty::{Int, Ty, arith, number_beside, through_ref};
 use super::variants::{self, Binding};
-use super::{Engine, Origin, Typer, above_i64, keyed};
+use super::{Engine, Typer, above_i64, keyed};
 use crate::ast::{BinOp, BitOp, Literal, Node, TypeAnn};
 use crate::eval::declared_width::apply_narrow_kind;
 use crate::eval::operand_order::is_operand;
@@ -98,7 +98,7 @@ impl Typer<'_> {
         if later.is_some() {
             if let Some(whole) = self.later_sum(*span, &ty) {
                 self.unheld_payload(value, &ty, &whole);
-                unwritten = unwritten.or((whole != ty).then_some(Origin::Payload));
+                unwritten = unwritten.or(self.typed_later(*span, &ty));
                 ty = whole;
             }
         }

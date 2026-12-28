@@ -69,12 +69,12 @@ fn both_engines_calculate_with_all_bits() {
         );
         assert_both(&format!("later_width_{name}"), &main, &[], 7);
     }
-    // Without a payload the default is the value, and a small one gives it no width.
-    for (name, store, want) in [("or", "o = Some(u);", 40_000), ("or_bare", "", 40_000)] {
-        let main = judged(
-            &program("None", store, "return o.unwrap_or(u) * 200;"),
-            want,
-        );
+    // A default with a type gives the payload none, also behind a second name.
+    for (name, read) in [
+        ("or", "return o.unwrap_or(u) * 200;"),
+        ("or_of_a_name", "let p = o; return p.unwrap_or(u) * 200;"),
+    ] {
+        let main = judged(&program("None", "o = Some(u);", read), 40_000);
         assert_both(&format!("later_width_{name}"), &main, &[], 7);
     }
 }

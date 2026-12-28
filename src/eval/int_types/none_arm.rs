@@ -169,6 +169,12 @@ impl Typer<'_> {
         })
     }
 
+    /// Say later values more than `first` of the sum of the `let` at `at`? Then no program wrote its payload.
+    pub(super) fn typed_later(&self, at: Span, first: &Ty) -> Option<Origin> {
+        let given = self.widened.get(&at).is_some_and(|of| Ty::of(of) != *first);
+        given.then_some(Origin::Payload)
+    }
+
     /// The type `ty` of a `let` without a written one, when it is a sum and a payload of it is not
     /// known, or only a literal: `Err(0)` says nothing about the `Ok`, and an open `0`.
     /// A payload made of a counter has no written type either: `counter`.
@@ -243,11 +249,10 @@ impl Typer<'_> {
                 let of = self.or_option(value, Ty::No);
                 if is_option(&of) {
                     let later = self.later_sum(*span, &of).filter(|whole| *whole != of);
+                    let origin = self.typed_later(*span, &of);
                     self.mark(name, |bound| {
                         bound.option = Some(of);
-                        if later.is_some() {
-                            bound.unwritten = bound.unwritten.or(Some(Origin::Payload));
-                        }
+                        bound.unwritten = bound.unwritten.or(origin);
                         bound.ty = later.unwrap_or(bound.ty.clone());
                     });
                 }
