@@ -47,15 +47,6 @@ fn a_small_calculation_that_goes_into_64_bits_is_named() {
     }
 }
 
-/// The counter has the type of its bounds, so its product is cut to that width.
-#[test]
-fn a_calculation_with_a_small_counter_is_named() {
-    let body = "for i in 0..a { s = s + i * i }\n    return s";
-    let (rc, log) = check("small_sum_counter", &main_of("i32", body), &[]);
-    assert_eq!(rc, 0, "{log}");
-    assert_eq!(log.matches(WORDS).count(), 1, "{log}");
-}
-
 #[test]
 fn a_calculation_that_keeps_its_number_has_no_word() {
     for (stem, body) in [
@@ -64,10 +55,7 @@ fn a_calculation_that_keeps_its_number_has_no_word() {
         ("same_width", "let n = a + b\n    return n as i64"),
         ("quotient", "return a / b"),
         ("read", "return a"),
-        (
-            "counter",
-            "for i in 0..a { s = s + (i as i64) * i }\n    return s",
-        ),
+        ("counter", "for i in 0..a { s = s + i * i }\n    return s"),
         ("known", "let k: i32 = 5\n    return k * 200 + 1"),
         ("wide_number", "let z: i64 = a * 3000000000\n    return z"),
     ] {

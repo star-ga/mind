@@ -27,16 +27,16 @@ exit_in_a_loop_head	nested_two	6 3	fn main() -> i64 { let mut a: i64 = 0; let mu
 exit_in_a_loop_head	logical_head	11	fn main() -> i64 { let mut s: i64 = 0; for i in 0..6 { let mut j: i64 = 0; while j < 2 && { if i == 4 { break; } true } { j = j + 1; s = s + 1; } if i == 3 { s = s + 3; } } print(s); return 0; }
 exit_in_a_loop_head	carry_in_head	18 3	fn main() -> i64 { let mut s: i64 = 0; let mut seen: i64 = 0; for i in 0..6 { let mut j: i64 = 0; while { j = j + 1; s = s + 1; if i > 2 { seen = seen + 1; continue; } j < 5 } { } } print(s); print(seen); return 0; }
 exit_in_a_loop_head	break_no_loop	E2401	fn main() -> i64 { let x: i64 = 4; if x > 3 { break; } return 0; }
-type_of_a_counter	for_i32_mul	0	fn f(b: i32) -> i64 { let mut n: i64 = 0; for i in 0..b { n = (i * i) as i64; } return n; }\nfn main() -> i64 { print(f(65537)); return 0; }
-type_of_a_counter	for_u8_counter_mul	9	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let mut n: i64 = 0; for i in a..b { n = n + ((i + i) / 16) as i64; } print(n); return 0; }
+type_of_a_counter	for_i32_mul	4294967296	fn f(b: i32) -> i64 { let mut n: i64 = 0; for i in 0..b { n = (i * i) as i64; } return n; }\nfn main() -> i64 { print(f(65537)); return 0; }
+type_of_a_counter	for_u8_counter_mul	25	fn main() -> i64 { let a: u8 = 200; let b: u8 = 201; let mut n: i64 = 0; for i in a..b { n = n + ((i + i) / 16) as i64; } print(n); return 0; }
 type_of_a_counter	for_i32_counter	2147483647	fn f(a: i32, b: i32) -> i64 { let mut n: i64 = 0; for i in a..b { n = (i + 1) as i64; } return n; }\nfn main() -> i64 { print(f(2147483646, 2147483647) + 0); return 0; }
-type_of_a_counter	for_u32_sub	1	fn f(b: u32) -> i64 { let mut n: i64 = 0; for i in 0..b { if i - 1 > 5 { n = n + 1; } } return n; }\nfn main() -> i64 { print(f(3)); return 0; }
-type_of_a_counter	for_i8_counter	0	fn f(a: i8, b: i8) -> i64 { let mut n: i64 = 0; for i in a..b { if i + i > 0 { n = 1; } else { n = 0; } } return n; }\nfn main() -> i64 { print(f(100, 101)); return 0; }
-type_of_a_counter	for_u64_low	1	fn f(b: u64) -> i64 { let mut n: i64 = 0; for i in 0..b { if i - 1 > 5 { n = n + 1; } } return n; }\nfn main() -> i64 { print(f(3)); return 0; }
+type_of_a_counter	for_u32_sub	0	fn f(b: u32) -> i64 { let mut n: i64 = 0; for i in 0..b { if i - 1 > 5 { n = n + 1; } } return n; }\nfn main() -> i64 { print(f(3)); return 0; }
+type_of_a_counter	for_i8_counter	1	fn f(a: i8, b: i8) -> i64 { let mut n: i64 = 0; for i in a..b { if i + i > 0 { n = 1; } else { n = 0; } } return n; }\nfn main() -> i64 { print(f(100, 101)); return 0; }
+type_of_a_counter	for_u64_low	0	fn f(b: u64) -> i64 { let mut n: i64 = 0; for i in 0..b { if i - 1 > 5 { n = n + 1; } } return n; }\nfn main() -> i64 { print(f(3)); return 0; }
 type_of_a_counter	for_i32_ok	10 3	fn f(b: i32) -> i64 { let mut n: i64 = 0; for i in 0..b { n = n + (i as i64); } return n; }\nfn main() -> i64 { print(f(5)); let k: i32 = 3; let mut c: i32 = 0; for i in 0..k { c = c + i; } print(c); return 0; }
 type_of_a_counter	for_mixed	3	fn main() -> i64 { let b: i32 = 3; let mut s: i64 = 0; for i in 0..b { s = s + i; } print(s); return 0; }
 type_of_a_counter	for_index	60	fn main() -> i64 { let a: [i64; 3] = [10, 20, 30]; let b: u8 = 3; let mut s: i64 = 0; for i in 0..b { s = s + a[i]; } print(s); return 0; }
-type_of_a_counter	for_u16_wrap	4	fn main() -> i64 { let a: u16 = 65534; let b: u16 = 65535; let mut n: i64 = 0; for i in a..b { n = (i + 6) as i64; } print(n); return 0; }
+type_of_a_counter	for_u16_wrap	65540	fn main() -> i64 { let a: u16 = 65534; let b: u16 = 65535; let mut n: i64 = 0; for i in a..b { n = (i + 6) as i64; } print(n); return 0; }
 type_of_a_counter	for_i32_shadow	4294967296	fn f(b: i32) -> i64 { let mut n: i64 = 0; for i in 65536..b { let i = i as i64; n = i * i; } return n; }\nfn main() -> i64 { print(f(65537)); return 0; }
 branch_that_returns	if_return_u64	1	fn f(a: i64, u: u64) -> u64 { let x: i64 = if a > 0 { return u; } else { a }; if x < 0 { return 1; } return 2; }\nfn main() -> i64 { print(f(-5, 9)); return 0; }
 branch_that_returns	match_return_u64	1	fn f(a: i64, u: u64) -> u64 { let x: i64 = match a { 1 => { return u; }, _ => a, }; if x < 0 { return 1; } return 2; }\nfn main() -> i64 { print(f(-5, 9)); return 0; }
@@ -339,3 +339,16 @@ pattern_of_the_matched_type	adr14_payload	9	import std.vec;\nenum E { A(i64), B 
 pattern_of_the_matched_type	adr16_record	9	import std.vec;\nenum E { A(i64), B }\nstruct H { items: Vec }\nfn main() -> i64 { let v = vec_new(); let h = H { items: vec_push(v, E::A(9)) }; let k = h.items.get(0); print(match k { E::A(x) => x, _ => 0, }); return 0; }
 pattern_of_the_matched_type	adr27_arrE	9	enum E { A(i64), B }\nfn main() -> i64 { let mut v: array<E> = []; v.push(E::A(9)); for e in v { print(match e { E::A(x) => x, _ => 0, }); } return 0; }
 pattern_of_the_matched_type	adr30_pop	9	import std.vec;\nenum E { A(i64), B }\nstruct St { v: Vec, n: i64 }\nfn main() -> i64 { let mut s = St { v: vec_new(), n: 0 }; s.v = vec_push(s.v, E::A(9)); s.n = s.n + 1; let mut i = 0; while i < s.n { let e = vec_get(s.v, i); let r = match e { E::A(x) => x, E::B => 1, }; print(r); i = i + 1; } return 0; }
+type_of_a_counter	product_as_i64	784	fn main() -> i64 { let a: u8 = 28; let b: u8 = 29; for i in a..b { print((i * i) as i64); } return 0; }
+type_of_a_counter	product_in_a_name	784 393	fn main() -> i64 { let a: u8 = 28; let b: u8 = 29; for i in a..b { let x = i * i; print(x); print(x / 2 + 1); } return 0; }
+type_of_a_counter	product_compared	1	fn main() -> i64 { let a: u8 = 28; let b: u8 = 29; for i in a..b { if i * i > 200 { print(1); } else { print(0); } } return 0; }
+type_of_a_counter	product_of_fields	102399	struct G { w: u16, h: u16 }\nfn main() -> i64 { let g = G { w: 320, h: 320 }; let mut l: i64 = 0; for y in 0..g.h { for x in 0..g.w { l = (y * g.w + x) as i64; } } print(l); return 0; }
+type_of_a_counter	product_as_an_index	299	fn main() -> i64 { let mut v: array<i64> = []; for k in 0..300 { v.push(k); } let a: u8 = 29; let b: u8 = 30; for i in a..b { print(v[i * 10 + 9]); } return 0; }
+type_of_a_counter	name_that_gets_a_list_value	5	fn main() -> i64 { let n: i32 = 4; let p: array<i64> = [0, 0, 1, 2]; let mut s: i64 = 0; for i in 0..n { let mut j = i; while j != 0 { j = p[j]; s = s + 1; } } print(s - 1); return 0; }
+type_of_a_counter	name_that_gets_an_i64	5000000000 5000000000	fn main() -> i64 { let n: u8 = 2; let w: i64 = 5000000000; for i in 0..n { let mut m = i; m = w; print(m); } return 0; }
+number_beside_a_counter	path_of_the_variant	2000	fn main() -> i64 { let n: u8 = 3; let mut l: i64 = 0; for i in 0..n { let o = Option::Some(i); l = match o { Some(v) => v * 1000, None => 0, }; } print(l); return 0; }
+number_beside_a_counter	borrow_of_the_counter	4000 -4	fn main() -> i64 { let n: u8 = 5; let mut l: i64 = 0; let mut k: i64 = 0; for i in 4..n { let r = &i; l = r * 1000; let q = Some(i); k = match q { Some(v) => -v, None => 0, }; } print(l); print(k); return 0; }
+number_beside_a_counter	list_that_gets_a_number	4 1000 2000	fn main() -> i64 { let n: u8 = 5; for i in 4..n { let mut v = [i]; v.push(1000); print(v[0]); print(v[1]); v[0] = 2000; print(v[0]); } return 0; }
+number_beside_a_counter	tuple_and_generic	4000 4000 4000	fn id<T>(x: T) -> T { return x; }\nfn main() -> i64 { let n: u8 = 5; for i in 4..n { let t = (i, 2); print(t.0 * 1000); let m = id(i); print(m * 1000); let (a, b) = t; print(a * 1000); } return 0; }
+number_beside_a_counter	twin_of_a_small_value	E2408	fn main() -> i64 { let u: u8 = 4; let n: u8 = 5; let mut l: i64 = 0; for i in 4..n { let t = (i, u); l = t.1 * 1000; } print(l); return 0; }
+number_beside_a_counter	twin_of_a_cast	E2408	fn main() -> i64 { let n: u8 = 5; let mut l: i64 = 0; for i in 4..n { let m = i as u8; l = m * 1000; } print(l); return 0; }

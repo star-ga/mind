@@ -54,6 +54,7 @@ fn consts(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnost
                     held: Vec::new(),
                     small_reads: Vec::new(),
                     counters: Vec::new(),
+                    counted: false,
                     mixed: None,
                     widened: None,
                     src,
@@ -242,13 +243,6 @@ impl Stores<'_> {
         }
     }
 
-    pub(super) fn scope(&mut self, var: &str, ty: Ty, body: &[Node]) {
-        let mark = self.names.len();
-        self.bind(var, ty, false);
-        self.stmts(body, None);
-        self.names.truncate(mark);
-    }
-
     pub(super) fn store(&mut self, value: &Node, target: Option<Ty>, place: &'static str) -> Ty {
         let want = match &target {
             Some(Ty::Is(ty)) => Some(Want { ty, place }),
@@ -265,6 +259,7 @@ impl Stores<'_> {
         want: Option<Want>,
     ) -> Ty {
         let mut value = Ty::Never;
+        let whole = self.whole(read, of);
         for arm in arms {
             let mark = self.names.len();
             let mut literals = Vec::new();
@@ -274,6 +269,9 @@ impl Stores<'_> {
                 Pattern::Literal(Literal::Int(word)) => literals.push((*word, ty)),
                 _ => {}
             });
+            if let Some(whole) = &whole {
+                literals = self.whole_pattern(&arm.pattern, whole);
+            }
             self.wide_pattern(arm, &literals, self.open_read(read));
             if let Some(guard) = &arm.guard {
                 self.condition(guard);

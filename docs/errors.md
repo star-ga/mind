@@ -116,16 +116,12 @@ address of a value, so it takes the pattern of an enum. A counter, a field, an e
 of a function with an integer type are numbers and take none. `Ok` and `Err` are no patterns of an
 `Option`, and `Some` and `None` none of a `Result`.
 
-The counter of `for i in a..b` has the type of the bounds: with `b` of the type `i32`, `i * i` has 32
-bits. For a wider calculation write `(i as i64) * (i as i64)`. No program writes that type, so what
-it does not hold is refused beside the counter and beside a value made of it (`let m = i;`,
-`[i, 5]`): `E2408` for a number, as `i * 1000` or `m = 1000` with a `u8`, `E2001` for a value of
-another type that would be cut, and `E2005` for `-i` of an unsigned type. Write `(i as i64) * 1000`,
-or the type at the `let`. A number that an `if`, a `match` or a block gives counts as one that stands
-there alone: `i + (if c { 1000 } else { 0 })` is `E2408` at the 1000. Under a comparison such a number
-gives the right answer, `i < 300`: it has the warning `narrowing`. The end of a range may be one behind
-the largest number, `s..256`. Where the result of a calculation with a small counter goes into 64 bits,
-the warning `value_change` names it.
+The counter of `for i in a..b` is an `i64`, as each number that the program gives no type: with `b`
+of the type `i32`, `i * i` has 64 bits. A range that starts at a `u64` has a `u64` counter. No program
+writes that type, so what it does not hold is refused beside the counter and beside a value made of it
+(`let m = i;`, `[i, 5]`): `E2001` for a value of another type that would be cut, and `E2005` for `-i`.
+Write `(i as i64)`, or the type at the `let`. A number that an `if`, a `match` or a block gives counts as
+one that stands there alone.
 
 A variable without a written type has the type of its first value: `let mut x = u;` with a `u64` is a
 `u64`. A later value of a type that it does not hold, as an `i64` in a `u64` or a `u8`, or the reverse,
@@ -137,8 +133,10 @@ has the warning `value_change`: the variable takes its low bits, so `b = (b + w)
 `let mut o = None;`, `Err(0)` and `Ok(0)` do not say each payload: a later `Some`, `Ok` or `Err` gives
 it. Of two integer types the payload has the one that holds both. A number that it does not hold is
 `E2408`, and an `i64` beside a `u64` is `E2001`: write the cast in the payload, as `Some(x as i64)`.
-Each part of a tuple and each inner `Some` counts alone. What a `match`, `unwrap` or `unwrap_or` reads out
-of such a sum follows the rules of a counter: with a later `Some(u)` of a `u8`, `v + 300` is `E2408`.
+Each part of a tuple and each inner `Some` counts alone. No program wrote the type
+of what a `match`, `unwrap` or `unwrap_or` reads out of such a sum: with a later `Some(u)` of a `u8`,
+`v + 300` is `E2408`, `v < 300` has the warning `narrowing`, and `v * v` that goes into 64 bits the warning
+`value_change`. Write `(v as i64) + 300`.
 
 A calculation of numbers alone runs in the type of its place (without a place in an `i64`) and wraps
 two's-complement: no step of it is refused. Where the mathematical result of the whole does not fit

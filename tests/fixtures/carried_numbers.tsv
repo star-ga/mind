@@ -3,46 +3,46 @@
 # want: the numbers that the program prints, or the code with which every engine refuses it.
 # A line `--- name.mind` in a program begins another file of the same project.
 rule	name	want	program
-number_beside_a_counter	ctr1_u8_times1000	E2408	fn main() -> i64 { let n: u8 = 4; for i in 0..n { print(i * 1000); } return 0; }
-number_beside_a_counter	ctr2_u8_plus300	E2408	fn main() -> i64 { let n: u8 = 2; for i in 0..n { print(i + 300); } return 0; }
-number_beside_a_counter	ctr3_field_u8	E2408	struct H { rows: u8 }\nfn main() -> i64 { let h = H { rows: 3 }; let mut off = 0; for r in 0..h.rows { off = r * 512; } print(off); return 0; }
-number_beside_a_counter	ctr4_left	E2408	fn main() -> i64 { let n: u8 = 4; for i in 0..n { print(1000 * i); } return 0; }
-number_beside_a_counter	ctr5_cmp	narrowing: 0 1 2 3	fn main() -> i64 { let n: u8 = 4; for i in 0..n { if i < 300 { print(i); } } return 0; }
-number_beside_a_counter	ctr6_neg	E2408	fn main() -> i64 { let n: u8 = 4; for i in 0..n { print(i * -1); } return 0; }
-number_beside_a_counter	ctr8_i8	E2408	fn main() -> i64 { let n: i8 = 4; for i in 0..n { print(i * 200); } return 0; }
-number_beside_a_counter	ctr9_let	E2408	fn main() -> i64 { let n: u8 = 4; for i in 0..n { let j = i; print(j * 1000); } return 0; }
-number_beside_a_counter	ctr10_nested	E2408	fn main() -> i64 { let n: u8 = 4; for i in 0..n { print((i + 1) * 1000); } return 0; }
-number_beside_a_counter	ctr13_assign	E2408	fn main() -> i64 { let n: u8 = 4; let mut s: i64 = 0; for i in 0..n { s = s + i * 1000; } print(s); return 0; }
-number_beside_a_counter	asg1_u8	E2408	fn main() -> i64 { let n: u8 = 4; for i in 0..n { let mut m = i; m = 1000; print(m); } return 0; }
-number_beside_a_counter	neg2_u32_add	E2408	fn main() -> i64 { let n: u32 = 2; for i in 0..n { print(i + -1); } return 0; }
-number_beside_a_counter	neg3_u64_add	E2408	fn main() -> i64 { let n: u64 = 2; for i in 0..n { print(i + -1); } return 0; }
-number_beside_a_counter	neg5_u8_div	E2408	fn main() -> i64 { let n: u8 = 6; for i in 4..n { print(i / -2); } return 0; }
-number_beside_a_counter	bnd1	E2408	fn f(n: u8) -> i64 { let mut c = 0; for i in n..300 { c = c + 1; if c > 1000 { break; } } return c; }\nfn main() -> i64 { print(f(4)); return 0; }
-number_beside_a_counter	bnd2	E2408	fn f(n: u32) -> i64 { let mut c = 0; for i in -1..n { c = c + 1; } return c; }\nfn main() -> i64 { print(f(4)); return 0; }
-number_beside_a_counter	arr1	E2408	fn main() -> i64 { let n: u8 = 2; for i in 1..n { let a = [i, 1000]; print(a[1]); } return 0; }
-number_beside_a_counter	gen1	E2408	fn mx<T>(a: T, b: T) -> T { if a > b { return a; } return b; }\nfn main() -> i64 { let n: u8 = 2; for i in 1..n { print(mx(i, 1000)); } return 0; }
-number_beside_a_counter	u8_gen_v	E2001	fn mx<T>(a: T, b: T) -> T { if a > b { return a; } return b; }\nfn f(n: u8, w: i64) -> i64 { for i in 1..n { print(mx(i, w)); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	ctr1_u8_times1000	0 1000 2000 3000	fn main() -> i64 { let n: u8 = 4; for i in 0..n { print(i * 1000); } return 0; }
+number_beside_a_counter	ctr2_u8_plus300	300 301	fn main() -> i64 { let n: u8 = 2; for i in 0..n { print(i + 300); } return 0; }
+number_beside_a_counter	ctr3_field_u8	1024	struct H { rows: u8 }\nfn main() -> i64 { let h = H { rows: 3 }; let mut off = 0; for r in 0..h.rows { off = r * 512; } print(off); return 0; }
+number_beside_a_counter	ctr4_left	0 1000 2000 3000	fn main() -> i64 { let n: u8 = 4; for i in 0..n { print(1000 * i); } return 0; }
+number_beside_a_counter	ctr5_cmp	0 1 2 3	fn main() -> i64 { let n: u8 = 4; for i in 0..n { if i < 300 { print(i); } } return 0; }
+number_beside_a_counter	ctr6_neg	0 -1 -2 -3	fn main() -> i64 { let n: u8 = 4; for i in 0..n { print(i * -1); } return 0; }
+number_beside_a_counter	ctr8_i8	0 200 400 600	fn main() -> i64 { let n: i8 = 4; for i in 0..n { print(i * 200); } return 0; }
+number_beside_a_counter	ctr9_let	0 1000 2000 3000	fn main() -> i64 { let n: u8 = 4; for i in 0..n { let j = i; print(j * 1000); } return 0; }
+number_beside_a_counter	ctr10_nested	1000 2000 3000 4000	fn main() -> i64 { let n: u8 = 4; for i in 0..n { print((i + 1) * 1000); } return 0; }
+number_beside_a_counter	ctr13_assign	6000	fn main() -> i64 { let n: u8 = 4; let mut s: i64 = 0; for i in 0..n { s = s + i * 1000; } print(s); return 0; }
+number_beside_a_counter	asg1_u8	1000 1000 1000 1000	fn main() -> i64 { let n: u8 = 4; for i in 0..n { let mut m = i; m = 1000; print(m); } return 0; }
+number_beside_a_counter	neg2_u32_add	-1 0	fn main() -> i64 { let n: u32 = 2; for i in 0..n { print(i + -1); } return 0; }
+number_beside_a_counter	neg3_u64_add	-1 0	fn main() -> i64 { let n: u64 = 2; for i in 0..n { print(i + -1); } return 0; }
+number_beside_a_counter	neg5_u8_div	-2 -2	fn main() -> i64 { let n: u8 = 6; for i in 4..n { print(i / -2); } return 0; }
+number_beside_a_counter	bnd1	296	fn f(n: u8) -> i64 { let mut c = 0; for i in n..300 { c = c + 1; if c > 1000 { break; } } return c; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_beside_a_counter	bnd2	5	fn f(n: u32) -> i64 { let mut c = 0; for i in -1..n { c = c + 1; } return c; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_beside_a_counter	arr1	1000	fn main() -> i64 { let n: u8 = 2; for i in 1..n { let a = [i, 1000]; print(a[1]); } return 0; }
+number_beside_a_counter	gen1	1000	fn mx<T>(a: T, b: T) -> T { if a > b { return a; } return b; }\nfn main() -> i64 { let n: u8 = 2; for i in 1..n { print(mx(i, 1000)); } return 0; }
+number_beside_a_counter	u8_gen_v	1000	fn mx<T>(a: T, b: T) -> T { if a > b { return a; } return b; }\nfn f(n: u8, w: i64) -> i64 { for i in 1..n { print(mx(i, w)); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
 number_beside_a_counter	i32_some_v	5000000000	fn f(n: i32, w: i64) -> i64 { for i in 1..n { let mut o = Some(i); o = Some(w); print(match o { Some(v) => v as i64, None => 0, }); } return 0; }\nfn main() -> i64 { return f(2, 5000000000); }
-number_beside_a_counter	i32_asgn_v	E2001	fn f(n: i32, w: i64) -> i64 { for i in 1..n { let mut m = i; m = w; print(m); } return 0; }\nfn main() -> i64 { return f(2, 5000000000); }
-number_beside_a_counter	u8_asgn_v	E2001	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut m = i; m = w; print(m); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
-number_beside_a_counter	u8_whil_l	E2408	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut k = i; while k < 1000 { k = k + 100; } print(k); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
-number_beside_a_counter	u8_whil_v	E2001	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut k = i; while k < w { k = k + 100; } print(k); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
-number_beside_a_counter	u8_list_l	E2408	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut a = [i]; a.push(1000); print(a[1]); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
-number_beside_a_counter	u8_arrset_l	E2408	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut a = [i, i]; a[1] = 1000; print(a[1]); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
-number_beside_a_counter	u8_tup_v	E2001	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut t = (i, 1); t = (w, 2); print(t.0); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
-number_beside_a_counter	u8_tup_l	E2408	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut t = (i, 1); t = (1000, 2); print(t.0); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
-number_beside_a_counter	u32_neg_l	E2005	fn f(n: u32, w: i64) -> i64 { for i in 1..n { print(-i); } return 0; }\nfn main() -> i64 { return f(2, -7); }
-number_beside_a_counter	u64_add_v	E2001	fn f(n: u64, w: i64) -> i64 { for i in 1..n { print(i + w); } return 0; }\nfn main() -> i64 { return f(2, -7); }
-number_beside_a_counter	u64_acc_v	E2001	fn f(n: u64, w: i64) -> i64 { for i in 1..n { let mut s = 0; s = s + i; s = s + w; print(s); } return 0; }\nfn main() -> i64 { return f(2, -7); }
-number_beside_a_counter	u64_best_v	E2001	fn f(n: u64, w: i64) -> i64 { for i in 1..n { let mut m = 0; m = i; m = w; print(m); } return 0; }\nfn main() -> i64 { return f(2, -7); }
-number_beside_a_counter	x1	E2408	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let o = Some(i); print(match o { Some(v) => v * 1000, None => 0, }); } return 0; }
-number_beside_a_counter	x2	E2408	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let a = [i, i]; for x in a { print(x * 1000); } } return 0; }
-number_beside_a_counter	x3	E2408	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let (a, b) = (i, 5); print(a * 1000); } return 0; }
-number_beside_a_counter	x4	E2408	fn id<T>(a: T) -> T { return a; }\nfn main() -> i64 { let n: u8 = 4; for i in 1..n { print(id(i) * 1000); } return 0; }
-number_beside_a_counter	x5	E2408	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let t = (i, 5); print(t.0 * 1000); } return 0; }
-number_beside_a_counter	x6	E2408	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let a = if i > 1 { i } else { 5 }; print(a * 1000); } return 0; }
-number_beside_a_counter	x7	E2408	fn main() -> i64 { let n: u8 = 4; for i in 1..n { print(match i { k => k * 1000, }); } return 0; }
-number_beside_a_counter	x15	E2408	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let c = i * 2; print(c + 1000); } return 0; }
+number_beside_a_counter	i32_asgn_v	5000000000	fn f(n: i32, w: i64) -> i64 { for i in 1..n { let mut m = i; m = w; print(m); } return 0; }\nfn main() -> i64 { return f(2, 5000000000); }
+number_beside_a_counter	u8_asgn_v	1000	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut m = i; m = w; print(m); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	u8_whil_l	1001	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut k = i; while k < 1000 { k = k + 100; } print(k); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	u8_whil_v	1001	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut k = i; while k < w { k = k + 100; } print(k); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	u8_list_l	1000	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut a = [i]; a.push(1000); print(a[1]); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	u8_arrset_l	1000	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut a = [i, i]; a[1] = 1000; print(a[1]); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	u8_tup_v	1000	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut t = (i, 1); t = (w, 2); print(t.0); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	u8_tup_l	1000	fn f(n: u8, w: i64) -> i64 { for i in 1..n { let mut t = (i, 1); t = (1000, 2); print(t.0); } return 0; }\nfn main() -> i64 { return f(2, 1000); }
+number_beside_a_counter	u32_neg_l	-1	fn f(n: u32, w: i64) -> i64 { for i in 1..n { print(-i); } return 0; }\nfn main() -> i64 { return f(2, -7); }
+number_beside_a_counter	u64_add_v	-6	fn f(n: u64, w: i64) -> i64 { for i in 1..n { print(i + w); } return 0; }\nfn main() -> i64 { return f(2, -7); }
+number_beside_a_counter	u64_acc_v	-6	fn f(n: u64, w: i64) -> i64 { for i in 1..n { let mut s = 0; s = s + i; s = s + w; print(s); } return 0; }\nfn main() -> i64 { return f(2, -7); }
+number_beside_a_counter	u64_best_v	-7	fn f(n: u64, w: i64) -> i64 { for i in 1..n { let mut m = 0; m = i; m = w; print(m); } return 0; }\nfn main() -> i64 { return f(2, -7); }
+number_beside_a_counter	x1	1000 2000 3000	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let o = Some(i); print(match o { Some(v) => v * 1000, None => 0, }); } return 0; }
+number_beside_a_counter	x2	1000 1000 2000 2000 3000 3000	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let a = [i, i]; for x in a { print(x * 1000); } } return 0; }
+number_beside_a_counter	x3	1000 2000 3000	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let (a, b) = (i, 5); print(a * 1000); } return 0; }
+number_beside_a_counter	x4	1000 2000 3000	fn id<T>(a: T) -> T { return a; }\nfn main() -> i64 { let n: u8 = 4; for i in 1..n { print(id(i) * 1000); } return 0; }
+number_beside_a_counter	x5	1000 2000 3000	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let t = (i, 5); print(t.0 * 1000); } return 0; }
+number_beside_a_counter	x6	5000 2000 3000	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let a = if i > 1 { i } else { 5 }; print(a * 1000); } return 0; }
+number_beside_a_counter	x7	1000 2000 3000	fn main() -> i64 { let n: u8 = 4; for i in 1..n { print(match i { k => k * 1000, }); } return 0; }
+number_beside_a_counter	x15	1002 1004 1006	fn main() -> i64 { let n: u8 = 4; for i in 1..n { let c = i * 2; print(c + 1000); } return 0; }
 number_beside_a_counter	ctr7_i32_wide	0 5000000000 10000000000 15000000000	fn main() -> i64 { let n: i32 = 4; for i in 0..n { print(i * 5000000000); } return 0; }
 number_beside_a_counter	ctr11_const	0 1000 2000 3000	const K: i64 = 1000;\nfn main() -> i64 { let n: u8 = 4; for i in 0..n { print(i * K); } return 0; }
 number_beside_a_counter	ctrv1_cast	0 1000 2000 3000	fn main() -> i64 { let n: u8 = 4; for i in 0..n { print((i as i64) * 1000); } return 0; }

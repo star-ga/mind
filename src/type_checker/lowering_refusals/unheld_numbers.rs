@@ -79,11 +79,10 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
             op,
             left,
         } => {
-            let space = if op == ".." { "" } else { " " };
             let (wide, here) = (cast(src, other), written(src, this));
             match left {
-                true => format!("`{wide}{space}{op}{space}{here}`"),
-                false => format!("`{here}{space}{op}{space}{wide}`"),
+                true => format!("`{wide} {op} {here}`"),
+                false => format!("`{here} {op} {wide}`"),
             }
         }
         Form::Beside(at) if at.start() == span.start() => format!("`-{}`", cast(src, at)),

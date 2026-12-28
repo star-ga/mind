@@ -93,7 +93,6 @@ impl Typer<'_> {
                 let (from, to) = (self.expr(start), self.expr(end));
                 // A bound behind a borrow is that integer.
                 let (from, to) = (through_ref(from), through_ref(to));
-                self.unheld_bound((&*start, &from), (&*end, &to));
                 if let Some(ty) = self.mixed_range(start, &from, end, &to) {
                     return ty;
                 }
@@ -109,7 +108,7 @@ impl Typer<'_> {
             ty.or_i64()
         };
         // A field or a constant of the lowering has no mark: `show_unsigned` writes it.
-        // From a low start no counter is above the largest `i64`, so the end gets it there.
+        // The counter from a low start is an `i64` (`counter`), so the end gets it there.
         if high || ty.int() == Some(Int::U64) {
             let low = !high && starts_low(start);
             self.show_unsigned(if low { end } else { start });

@@ -24,6 +24,8 @@ pub(super) struct Bound {
     pub(super) literal: Option<Node>,
     /// The value has 64 bits, although its parts have fewer: see [`Stores::widthless`].
     pub(super) widthless: bool,
+    /// The type with 64 bits of a value that is made of a counter: see `whole`.
+    pub(super) whole: Option<Ty>,
     /// A map or a set gives the value: see [`Stores::of_map`].
     pub(super) of_map: bool,
 }
@@ -38,6 +40,7 @@ impl Stores<'_> {
             held: addresses::Held::Number,
             literal: None,
             widthless: false,
+            whole: None,
             of_map: false,
         });
     }
@@ -125,6 +128,10 @@ impl Stores<'_> {
                     place: "a variable",
                 });
                 let found = self.node(value, want);
+                let whole = match &ann {
+                    Some(_) => None,
+                    None => self.whole(value, &found),
+                };
                 if let Some(ty) = &ann {
                     self.fit_list((name, *mutable), ty, value);
                 }
@@ -152,17 +159,21 @@ impl Stores<'_> {
                 self.fix(constant, held, literal);
                 let bound = self.names.last_mut().expect("the name just bound");
                 (bound.widthless, bound.of_map) = (widthless, of_map);
+                self.mark_whole(name, whole.map(|ty| ty.fixed().free()));
             }
             Node::LetTuple { names, value, .. } => {
                 let of = self.node(value, None);
+                let whole = self.whole(value, &of);
                 for (at, name) in names.iter().enumerate() {
                     self.bind(name, of.part(at).free(), false);
+                    let whole = whole.as_ref().map(|whole| whole.part(at).free());
+                    self.mark_whole(name, whole);
                 }
             }
             Node::Assign { name, value, .. } => {
                 let bound = self.bound(name);
                 let target = bound.map(|bound| (bound.written, bound.ty.clone()));
-                let widthless = bound.is_some_and(|bound| bound.widthless);
+                let widthless = bound.is_some_and(|bound| bound.widthless || bound.whole.is_some());
                 let written = target.as_ref().filter(|(written, _)| *written);
                 let found = self.store(value, written.map(|(_, ty)| ty.clone()), "a variable");
                 self.taken(name, value, &found);

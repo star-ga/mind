@@ -2,8 +2,8 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! Which values are made of a counter of a range. Such a value has the type of the bounds, and no program
-//! wrote it: `let m = i;`, `[i, 5]`, `Some(i)`, and what is read out of them. The same holds for the
+//! Which values are made of a counter that is a `u64`: a range that starts at a `u64` gives it, and no
+//! program wrote it: `let m = i;`, `[i, 5]`, `Some(i)`, and what is read out of them. The same holds for the
 //! payload of a sum that starts with `None`: a later value gives its type.
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 

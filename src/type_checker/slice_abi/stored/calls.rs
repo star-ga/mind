@@ -201,7 +201,9 @@ impl Stores<'_> {
             let found = self.store(arg, ty, if part { PART } else { "an argument" });
             self.held.truncate(outer);
             if !hidden {
-                self.warn_stored(callee, span, (types.first(), at), (arg, &found));
+                let whole = types.first().and_then(|of| self.whole(&args[0], of));
+                let of = whole.as_ref().or(types.first());
+                self.warn_stored(callee, span, (of, at), (arg, &found));
                 self.warn_text(callee, span, (types.first(), at), (arg, &found));
                 if at == 1 {
                     self.named_key((callee, span), types.first(), (arg, &found));
@@ -234,6 +236,7 @@ impl Stores<'_> {
     /// `of[index] = value`: an element of an array, or a key and a value of a map.
     pub(super) fn index_store(&mut self, receiver: &Node, index: &Node, value: &Node) {
         let of = self.node(receiver, None);
+        let of = self.whole(receiver, &of).unwrap_or(of);
         self.store(index, declared_at(&of, "map", 0), ELEMENT);
         self.literal_key(&of, index);
         let held = declared_at(&of, "map", 1).unwrap_or_else(|| of.element());
@@ -274,10 +277,11 @@ impl Stores<'_> {
                 self.fields,
             );
         }
+        let whole = self.whole(receiver, &of).unwrap_or_else(|| of.clone());
         for (at, arg) in args.iter().enumerate() {
             let (target, place) = match (method, args.len(), at) {
-                ("push", 1, 0) | ("set", 2, 1) => (Some(of.element()), ELEMENT),
-                ("unwrap_or", 1, 0) => (Some(of.payload(0)), "a payload"),
+                ("push", 1, 0) | ("set", 2, 1) => (Some(whole.element()), ELEMENT),
+                ("unwrap_or", 1, 0) => (Some(whole.payload(0)), "a payload"),
                 _ => (None, ELEMENT),
             };
             self.store(arg, target, place);

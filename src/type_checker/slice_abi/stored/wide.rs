@@ -255,7 +255,7 @@ impl Stores<'_> {
 
     /// The two operands of `&`, `|`, `^`, `<<` or `>>`. The count of a shift has its own type.
     pub(super) fn bits(&mut self, op: &BitOp, left: &Node, right: &Node) -> Ty {
-        let (a, b) = (self.node(left, None), self.node(right, None));
+        let (own, [a, b]) = self.both_sides(left, right);
         self.beside_number([(left, &a), (right, &b)]);
         if let Some(how) = Joined::of_bits(op) {
             self.literal_beside(how, [(left, &a), (right, &b)]);
@@ -269,7 +269,7 @@ impl Stores<'_> {
             }
         }
         self.bytes_operand(bit_symbol(op), left.span(), &[(left, &a), (right, &b)]);
-        a.bitwise(op, b)
+        own.0.bitwise(op, own.1)
     }
 
     /// The bounds of a `for` loop. Without a typed bound and with a literal over the limit that

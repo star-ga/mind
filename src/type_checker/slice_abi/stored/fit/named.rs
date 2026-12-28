@@ -79,6 +79,7 @@ pub(super) fn literals(items: &[Node], src: &str, file: Option<&str>, errs: &mut
         held: Vec::new(),
         small_reads: Vec::new(),
         counters: Vec::new(),
+        counted: false,
         src,
         file,
         errs,

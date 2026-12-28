@@ -3,13 +3,13 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! A number or a value that the type of its place does not hold, where no program wrote that type: beside
-//! a value made of a counter (`counted`), which has the type of the bounds, beside and in a payload whose
-//! type a later value gives, and in a variable that has the type of its first value. Its low bits would
-//! be another number, without a word. A value of another type in such a variable is a warning until 0.11:
-//! `b = (b + w) % 256` is right. What a place holds stands in `held`.
+//! a value made of a `u64` counter (`counted`), beside and in a payload whose type a later value gives, and
+//! in a variable that has the type of its first value. Its low bits would be another number, without a
+//! word. A value of another type in such a variable is a warning until 0.11: `b = (b + w) % 256` is right.
+//! What a place holds stands in `held`.
 //!
-//! A counter was an `i64` for a long time, so `i * 1000` with `for i in 0..n` and an `n: u8` stands in
-//! programs. A value of a declared narrow type keeps its rules.
+//! Every other counter is an `i64`, so `i * 1000` with `for i in 0..n` and an `n: u8` is right. A value of
+//! a declared narrow type keeps its rules.
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use std::collections::{BTreeMap, HashMap};
@@ -251,40 +251,6 @@ impl Typer<'_> {
             let at = (left.span().start(), right.span().end());
             if let Some((int, how)) = self.mixed.unheld.grown.get(&at).cloned() {
                 self.refuse_unheld((end.span(), What::Cut), int, &how);
-            }
-        }
-    }
-
-    /// The bounds of a range: the counter has the type of the one that is no literal.
-    pub(in crate::eval::int_types) fn unheld_bound(
-        &mut self,
-        start: (&Node, &Ty),
-        end: (&Node, &Ty),
-    ) {
-        if !self.mixed.unheld.asked {
-            return;
-        }
-        for ((node, own), (other, ty), left) in [(start, end, false), (end, start, true)] {
-            let Some(int) = ty.int().filter(|int| *int != Int::Wide) else {
-                continue;
-            };
-            // `mixed_range` reads a number below 0 beside a `u64` as it is.
-            if *own != Ty::Lit || int == Int::U64 && exact(node).is_some_and(|n| n < 0) {
-                continue;
-            }
-            // No counter comes to the end: it may be one behind the largest number, `s..256`.
-            if left && exact(node).is_some_and(|n| int.holds(n - 1)) {
-                continue;
-            }
-            if let Some(found) = self.misfit(node, own, int, false) {
-                let (this, other, op) = (node.span(), other.span(), "..");
-                let form = Form::Operand {
-                    this,
-                    other,
-                    op,
-                    left,
-                };
-                self.refuse_unheld(found, int, &How::new(form, Origin::Counter));
             }
         }
     }

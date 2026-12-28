@@ -13,7 +13,6 @@ use super::types::{Ty, above_i64, integer};
 use crate::ast::{BinOp, BitOp, Literal, Node, TypeAnn};
 use crate::diagnostics::VALUE_CHANGE_CODE;
 use crate::doc::render_type;
-use crate::eval::int_types::starts_low;
 
 fn is_u64(ty: &Ty) -> bool {
     let (Ty::Is(ty) | Ty::Free(ty)) = ty else {
@@ -55,8 +54,8 @@ fn is_wide(node: &Node, ty: &TypeAnn) -> bool {
 }
 
 impl Stores<'_> {
-    /// Whether `node` reads a counter with 64 bits, or a name that a closure captures and its record
-    /// holds in 64 bits.
+    /// Whether `node` reads the counter of a loop, which has 64 bits with small bounds too, or a
+    /// name that a closure captures and its record holds in 64 bits.
     pub(super) fn counts(&self, node: &Node) -> bool {
         match node {
             Node::Lit(Literal::Ident(name), _) => {
@@ -119,19 +118,6 @@ impl Stores<'_> {
         let high = ty == Ty::High && [start, end].iter().any(|at| above_i64(at));
         let ty = if high { Ty::u64() } else { ty.counted() };
         self.count(var, start, ty, body);
-    }
-
-    /// The body of a loop with the counter `var` from `start`. The type `ty` is the one of the
-    /// bounds, and of the counter. That of a `u64` range that starts low is no more than an `i64` holds.
-    pub(super) fn count(&mut self, var: &str, start: &Node, ty: Ty, body: &[Node]) {
-        let marks = self.counters.len();
-        let small = matches!(&ty, Ty::Is(ty) | Ty::Free(ty)
-            if integer(ty).is_some_and(|int| int.bits < 64));
-        if !small && (!is_u64(&ty) || starts_low(start)) {
-            self.counters.push(self.names.len());
-        }
-        self.scope(var, ty, body);
-        self.counters.truncate(marks);
     }
 
     /// The type of `node` with what is known of its parts: a counter is the `i64` that it is, and
@@ -204,7 +190,7 @@ impl Stores<'_> {
         if !small || !wide || !can_grow(node) || self.counts(node) || self.of_constants(node) {
             return;
         }
-        if is_wide(node, ty) || self.kept(node, ty).is_some() {
+        if is_wide(node, ty) || self.kept(node, ty).is_some() || self.whole(node, found).is_some() {
             return;
         }
         let (ty, to) = (render_type(ty), render_type(want));

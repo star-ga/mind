@@ -115,8 +115,10 @@ impl Stores<'_> {
             Some(_) => Ty::Unknown,
             None => of.element(),
         };
+        let whole = self.whole(collection, &of).map(|whole| whole.element());
         let mark = self.names.len();
         self.bind(var, ty, false);
+        self.mark_whole(var, whole);
         if let Some(bound) = self.names.last_mut() {
             bound.of_map = given;
         }

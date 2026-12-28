@@ -38,6 +38,7 @@ mod small_sum;
 mod steps;
 mod types;
 mod uses;
+mod whole;
 pub(crate) mod wide;
 mod width;
 mod words;
@@ -75,6 +76,8 @@ struct Stores<'a> {
     held: Vec<Span>,  // the arguments that a function of std takes as words
     /// The counters of the loops around the statement that are an `i64`, by their place in `names`.
     counters: Vec<usize>,
+    /// The walk reads each counter as the `i64` that it is (`whole`).
+    counted: bool,
     /// The last list without a written type that holds a `u64` and a signed element.
     mixed: Option<Span>,
     /// The head of the last `if` or `match` whose arms have two integer types.
@@ -107,6 +110,7 @@ pub(crate) fn check_stored(
         given: Vec::new(),
         held: Vec::new(),
         counters: Vec::new(),
+        counted: false,
         mixed: None,
         widened: None,
         src,
@@ -293,8 +297,8 @@ impl Stores<'_> {
             Node::Binary {
                 op, left, right, ..
             } => {
-                let (a, b) = (self.node(left, None), self.node(right, None));
-                let sides = [(&**left, &a), (&**right, &b)];
+                let ((a, b), whole) = self.both_sides(left, right);
+                let sides = [(&**left, &whole[0]), (&**right, &whole[1])];
                 self.wide_operands(*op, sides);
                 self.small_operands(sides);
                 self.bytes_operand(binop_display(op), node.span(), &sides);
@@ -336,7 +340,9 @@ impl Stores<'_> {
             Node::Print { args, .. } => self.printed(args),
             Node::Lit(literal, span) => {
                 return types::literal(literal, *span, |name| {
-                    self.bound(name).map(|bound| bound.ty.clone())
+                    let whole = |bound: &Bound| bound.whole.clone().filter(|_| self.counted);
+                    self.bound(name)
+                        .map(|bound| whole(bound).unwrap_or_else(|| bound.ty.clone()))
                 });
             }
             other => {

@@ -4,9 +4,21 @@
 
 //! The body of a function, typed until no later value gives a name another type.
 
+use super::patterns::starts_low;
 use super::ty::{Int, Ty, held};
 use super::{Origin, Read, Typer, rebind};
-use crate::ast::{FnDefData, Node};
+use crate::ast::{FnDefData, Node, TypeAnn};
+
+/// The type of the counter of a loop over a range of the type `ty`: an `i64`, as each number that
+/// the program gives no type. It holds each value of the range, but for a range that starts at a
+/// `u64` which is no low written number: that one can go above the largest `i64`.
+fn counter(start: &Node, ty: Ty) -> Ty {
+    match ty.int() {
+        Some(Int::U64) if !starts_low(start) => ty,
+        Some(_) => Ty::Is(TypeAnn::ScalarI64),
+        None => ty,
+    }
+}
 
 impl Typer<'_> {
     pub(super) fn function(&mut self, fd: &mut FnDefData) {
@@ -49,7 +61,7 @@ impl Typer<'_> {
         }
     }
 
-    /// `for var in start..end`: the counter has the type of its bounds.
+    /// `for var in start..end`. No program wrote the type of a `u64` counter.
     pub(super) fn for_range(&mut self, node: &mut Node) -> Ty {
         let Node::For {
             var,
@@ -62,7 +74,9 @@ impl Typer<'_> {
             return Ty::No;
         };
         let ty = self.bounds(start, end);
+        let ty = counter(start, ty);
         self.count_wide(start);
-        self.loop_body(var, ty, body, None, Some(Origin::Counter))
+        let unwritten = (ty.int() == Some(Int::U64)).then_some(Origin::Counter);
+        self.loop_body(var, ty, body, None, unwritten)
     }
 }
