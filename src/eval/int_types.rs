@@ -79,10 +79,9 @@ pub(super) use decls::{Declared, Decls, Schemas};
 pub(crate) use decls::{numbers_of, variant_type};
 pub(super) use evaluator::install_fns;
 pub(super) use lowering::{elaborate_instance, table as lowering_table};
-pub(crate) use mixed::asked::unheld_places;
-pub(crate) use mixed::counted::Origin;
 pub(crate) use mixed::unheld::{Form, Unheld, What};
-pub(crate) use mixed::{below_zero, first_sign::kept_signs, low_numbers::low_numbers};
+pub(crate) use mixed::{asked::unheld_places, below_zero, counted::Origin, first_sign::kept_signs};
+pub(crate) use mixed::{low_numbers::low_numbers, next_types::NextValue, next_types::next_values};
 pub(crate) use names_at::{NamesAt, names_at};
 pub(crate) use other_struct::other_structs;
 use rebind::Read;
@@ -292,6 +291,7 @@ impl<'d> Typer<'d> {
         ty = self.sum_value(node).unwrap_or(ty);
         self.payload_after(node, &mut ty, want);
         self.settle_joined(node, &ty);
+        self.note_type(node, &ty);
         if kept != Read::Value {
             self.keep_update(node, kept);
         }

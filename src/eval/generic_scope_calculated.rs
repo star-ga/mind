@@ -31,7 +31,8 @@ pub(crate) fn calculated(
     None
 }
 
-/// The type of `left & right`, `left | right` or `left ^ right`.
+/// The type of `left & right`, `left | right` or `left ^ right`: the one of the operands, also where
+/// a calculation reads the value without a width.
 #[cfg(feature = "std-surface")]
 pub(crate) fn of_bits(
     left: &Node,
@@ -44,7 +45,7 @@ pub(crate) fn of_bits(
     if l == r {
         return Some(l);
     }
-    joined((left, l), (right, r), joined_bits)
+    joined((left, l), (right, r), |l, r| joined_bits(l, r, arith))
 }
 
 /// Two integers of different types. A number that is written takes the type of the other side.

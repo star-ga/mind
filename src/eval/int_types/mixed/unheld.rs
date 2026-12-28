@@ -252,6 +252,7 @@ impl Typer<'_> {
             self.mixed.unheld.forget_sum(value);
         }
         if let Some(int) = int_of(place) {
+            self.mixed.types.placed(value, int.bits(), false);
             self.unheld_cut(value, int);
         }
     }

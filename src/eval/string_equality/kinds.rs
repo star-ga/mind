@@ -11,6 +11,7 @@
 //! one.
 
 pub(super) mod fixed_numbers;
+mod num;
 pub(crate) mod number_class;
 pub(super) mod two_kinds;
 
@@ -20,6 +21,7 @@ use super::parts::is_unit;
 use super::slots::is_record;
 use crate::ast::{BinOp, BitOp, Node};
 use crate::type_checker::binop_display;
+pub(super) use num::Num;
 
 /// Scalar type names: no value of these types is a string.
 pub(super) const SCALAR_NAMES: &[&str] = &[
@@ -38,23 +40,6 @@ impl<T> PartialEq for Aside<T> {
 }
 
 impl<T> Eq for Aside<T> {}
-
-/// The type of a number, a `bool` or unit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Num {
-    /// The pass did not establish it.
-    Open,
-    /// An integer literal between these two values: it takes the type of its place.
-    Literal(i64, i64),
-    /// A float literal.
-    Float,
-    /// One of `SCALAR_NAMES`.
-    Is(&'static str),
-    /// The address of a struct or of a part of one, in an integer of 64 bits.
-    Address,
-    /// No value; `true` for the one of a statement, which the build does not give as a unit.
-    NoValue(bool),
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Family {
@@ -99,76 +84,6 @@ impl By {
     /// Is it the value of its own place, or of a reference or a list that the program reads there?
     pub(super) fn is_own(self) -> bool {
         matches!(self, By::Itself | By::Kept | By::Reference)
-    }
-}
-
-impl Num {
-    /// An integer without a declared type whose value is not known.
-    pub(super) const WIDE: Num = Num::Literal(i64::MIN, i64::MAX);
-
-    pub(super) fn is_float(self) -> bool {
-        matches!(self, Num::Float | Num::Is("f32" | "f64"))
-    }
-
-    /// Has a number of this type the 64 bits of an address?
-    pub(super) fn is_wide(self) -> bool {
-        matches!(
-            self,
-            Num::Open | Num::Address | Num::Is("i64" | "u64" | "usize" | "isize")
-        )
-    }
-
-    /// The largest number that a place of this type holds, where the places of an enum can pass it.
-    pub(super) fn most(self) -> i64 {
-        match self {
-            Num::Is("bool") => 1,
-            Num::Is("i8") => i8::MAX.into(),
-            Num::Is("u8") => u8::MAX.into(),
-            Num::Is("i16") => i16::MAX.into(),
-            Num::Is("u16") => u16::MAX.into(),
-            _ => i64::MAX,
-        }
-    }
-
-    /// Can a value of this type be `low` and `high`?
-    pub(super) fn holds(self, low: i64, high: i64) -> bool {
-        let (least, most) = match self {
-            Num::Is("i8") => (i8::MIN.into(), i8::MAX.into()),
-            Num::Is("i16") => (i16::MIN.into(), i16::MAX.into()),
-            Num::Is("i32") => (i32::MIN.into(), i32::MAX.into()),
-            Num::Is("u8") => (0, u8::MAX.into()),
-            Num::Is("u16") => (0, u16::MAX.into()),
-            Num::Is("u32") => (0, u32::MAX.into()),
-            Num::Is("u64") => (0, i64::MAX),
-            Num::Is("i64" | "usize" | "isize") => (i64::MIN, i64::MAX),
-            _ => return false,
-        };
-        least <= low && high <= most
-    }
-
-    /// The type of the arithmetic result of `self` and `other`.
-    pub(super) fn arithmetic(self, other: Num) -> Num {
-        match self.join(other) {
-            Num::Literal(..) => Num::WIDE,
-            kind => kind,
-        }
-    }
-
-    /// The type of a value that has the type `self` or `other`; a literal takes the other one.
-    pub(super) fn join(self, other: Num) -> Num {
-        match (self, other) {
-            (a, b) if a == b => a,
-            (Num::Address, to) | (to, Num::Address) if !matches!(to, Num::NoValue(_)) => to,
-            (Num::Literal(a, b), Num::Literal(c, d)) => Num::Literal(a.min(c), b.max(d)),
-            (Num::Literal(low, high), to) | (to, Num::Literal(low, high))
-                if to.holds(low, high) =>
-            {
-                to
-            }
-            (Num::Float, to) | (to, Num::Float) if to.is_float() => to,
-            (Num::NoValue(a), Num::NoValue(b)) => Num::NoValue(a || b),
-            _ => Num::Open,
-        }
     }
 }
 
@@ -258,6 +173,14 @@ impl Fact {
     /// The type of this number; `Open` for another value.
     pub(super) fn num(&self) -> Num {
         match self {
+            Fact::NotStr(kind) => kind.0.0.typed(),
+            _ => Num::Open,
+        }
+    }
+
+    /// The same, and [`Num::Bits`] for a number that asks for no width.
+    pub(super) fn width(&self) -> Num {
+        match self {
             Fact::NotStr(kind) => kind.0.0,
             _ => Num::Open,
         }
@@ -344,7 +267,7 @@ impl Decls {
                 if facts.iter().any(none) {
                     return Fact::Never;
                 }
-                match facts[0].num().arithmetic(facts[1].num()) {
+                match facts[0].width().arithmetic(facts[1].width()) {
                     // `true + true` is the number 2.
                     Num::Is("bool") => Num::Is("i64"),
                     kind => kind,
@@ -355,7 +278,7 @@ impl Decls {
                 if is_text(&fact) {
                     return Fact::Never;
                 }
-                fact.num().arithmetic(fact.num())
+                fact.width().arithmetic(fact.width())
             }
             Node::Bitwise {
                 op, left, right, ..
@@ -364,8 +287,10 @@ impl Decls {
                 if facts.iter().any(is_text) {
                     return Fact::Never;
                 }
-                let other = usize::from(!matches!(op, BitOp::Shl | BitOp::Shr));
-                facts[0].num().arithmetic(facts[other].num())
+                match matches!(op, BitOp::Shl | BitOp::Shr) {
+                    true => facts[0].width().arithmetic(facts[0].width()),
+                    false => facts[0].num().arithmetic(facts[1].num()).of_bits(),
+                }
             }
             _ => Num::Is("bool"),
         };

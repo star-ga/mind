@@ -35,6 +35,7 @@ impl Typer<'_> {
             let mut body = fd.body.clone();
             let known = self.variants.pass();
             self.mixed.unheld.pass();
+            self.mixed.types.pass += 1;
             let mark = self.order.len();
             for param in &fd.params {
                 let ty = held(self.decls.resolve(&param.ty));

@@ -233,8 +233,12 @@ impl Decls {
     }
 }
 
+/// Has `fact` an unsigned type? The bits of small integers ask for no width: a minus wraps none.
 fn is_unsigned(fact: &Fact) -> bool {
-    matches!(fact.num(), Num::Is("u8" | "u16" | "u32" | "u64" | "usize"))
+    matches!(
+        fact.width(),
+        Num::Is("u8" | "u16" | "u32" | "u64" | "usize")
+    )
 }
 
 /// Is `value` a written `true` or `false`? The parser keeps it as 1 or 0.

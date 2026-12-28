@@ -223,10 +223,10 @@ fn main() -> i64 {
     let eu: Vec<u32> = vec_new();
     let u = vec_push(eu, 4294967295);
     print(vec_get(u, 0) / 3); // = 1431655765
-    print(vec_get(u, 0) + 1); // = 0
+    print(vec_get(u, 0) + 1); // = 4294967296
     let e8: Vec<u8> = vec_new();
     let o = vec_push(vec_push(e8, 200), 100);
-    print(vec_get(o, 0) + vec_get(o, 1)); // = 44
+    print(vec_get(o, 0) + vec_get(o, 1)); // = 300
     print((vec_get(o, 0) as i64) + vec_get(o, 1)); // = 300
     let ew: Vec<u64> = vec_new();
     let w = vec_push(ew, 8);

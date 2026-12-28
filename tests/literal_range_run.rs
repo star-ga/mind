@@ -183,9 +183,8 @@ fn a_literal_that_fits_has_the_width_of_its_neighbour() {
 
 /// Items and the body of `main`; each program has a literal that its type does not hold.
 const REFUSED: &[(&str, &str)] = &[
-    // `& | ^` have the type of their operands.
-    ("", "let u: u8 = 44; print((u | 1) * 1000);"),
-    ("", "let u: u8 = 44; let mut j = u & 15; j = 300; print(j);"),
+    ("", "let u: u8 = 44; print((u >> 1) * 1000);"),
+    ("", "let u: u8 = 44; let mut j = u >> 1; j = 300; print(j);"),
     ("", "let u: u8 = 1; print(((u & 15) + u) * 1000);"),
     (
         "",
@@ -250,6 +249,13 @@ const RIGHT: &[(&str, &str, i64)] = &[
         "const K = 5;",
         "let u: u8 = 44; return (u + K) * 1000;",
         49000,
+    ),
+    // `& | ^` of 8 or 16 bits give a value of no width, and a name of it is an `i64`.
+    ("", "let u: u8 = 44; return (u | 1) * 1000;", 45000),
+    (
+        "",
+        "let u: u8 = 44; let mut j = u & 15; j = 300; return j;",
+        300,
     ),
     (
         "",

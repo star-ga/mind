@@ -35,6 +35,9 @@ pub(super) enum Kind {
     Above,
     /// The type of an integer.
     Integer(&'static str),
+    /// The same for a number that asks for no width (`Num::Bits`): beside a written number it is one
+    /// too, and beside each other kind it counts as its type.
+    Bits(&'static str),
 }
 
 /// Who reads the value.
@@ -106,12 +109,13 @@ impl Kind {
         if !fact.by().is_own() {
             return None;
         }
-        Some(match (fact, fact.num()) {
+        Some(match (fact, fact.width()) {
             (Fact::Str(_), _) => Kind::Text,
             (_, Num::Float | Num::Is("f32" | "f64")) => Kind::Float,
             (_, Num::Is("bool")) => Kind::Truth,
             (_, Num::Literal(low, high)) => Kind::Written((low == high).then_some(low)),
             (_, Num::Is(name)) if name.starts_with(['i', 'u']) => Kind::Integer(name),
+            (_, Num::Bits(name)) => Kind::Bits(name),
             _ => return None,
         })
     }
@@ -121,8 +125,10 @@ impl Kind {
             Kind::Float => "a float".to_string(),
             Kind::Text => "a text".to_string(),
             Kind::Truth | Kind::Answer => "a `bool`".to_string(),
-            Kind::Integer(name) if name.starts_with('u') => format!("a `{name}`"),
-            Kind::Integer(name) => format!("an `{name}`"),
+            Kind::Integer(name) | Kind::Bits(name) if name.starts_with('u') => {
+                format!("a `{name}`")
+            }
+            Kind::Integer(name) | Kind::Bits(name) => format!("an `{name}`"),
             Kind::Written(Some(n)) => format!("the number {n}"),
             Kind::Written(None) | Kind::Above => "an integer".to_string(),
         }
@@ -130,13 +136,21 @@ impl Kind {
 
     /// Is this a number without a fraction?
     pub(super) fn is_whole(self) -> bool {
-        matches!(self, Kind::Written(_) | Kind::Above | Kind::Integer(_))
+        matches!(
+            self,
+            Kind::Written(_) | Kind::Above | Kind::Integer(_) | Kind::Bits(_)
+        )
     }
 
     /// How a value of this kind meets one of the kind `other`, where `at` reads it.
     fn meets(self, other: Kind, at: Reader) -> Meeting {
         let never = |meets: bool| if meets { Meeting::One } else { Meeting::Never };
-        let one_way = |a: Kind, b: Kind| match (a, b) {
+        let typed = |kind| match kind {
+            Kind::Bits(name) => Kind::Integer(name),
+            kind => kind,
+        };
+        let one_way = |a: Kind, b: Kind| match (typed(a), typed(b)) {
+            _ if matches!((a, b), (Kind::Bits(_), Kind::Written(_))) => Meeting::One,
             (Kind::Float, Kind::Written(_) | Kind::Above) => never(at == Reader::Float),
             (Kind::Float, b) => never(b == Kind::Float),
             (Kind::Text, _) if at == Reader::Element => Meeting::One,
@@ -181,7 +195,8 @@ impl Way {
         let kinds = parts.into_iter();
         let kinds = kinds.filter_map(|(part, fact)| Some((part, Kind::of(fact)?)));
         // Of the parts of a tuple only two integer types are judged here.
-        let kinds = kinds.filter(|(part, kind)| *part < 3 || matches!(kind, Kind::Integer(_)));
+        let kinds = kinds
+            .filter(|(part, kind)| *part < 3 || matches!(kind, Kind::Integer(_) | Kind::Bits(_)));
         Way {
             kinds: kinds.collect(),
             payload: false,

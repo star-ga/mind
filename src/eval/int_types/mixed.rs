@@ -15,6 +15,7 @@ pub(super) mod counted;
 pub(super) mod first_sign;
 mod held;
 pub(super) mod low_numbers;
+pub(super) mod next_types;
 mod one_type;
 mod searches;
 pub(super) mod unheld;
@@ -56,6 +57,8 @@ pub(super) struct State {
     pub(super) copies: HashMap<Span, TypeAnn>,
     /// The name that is typed next is only read, or changed in place, by the code around it.
     pub(super) lent: Option<Span>,
+    /// The types of the nodes, for the rules of release 0.11.
+    pub(super) types: next_types::Types,
 }
 
 impl State {

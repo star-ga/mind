@@ -1,0 +1,49 @@
+# The result of `&`, `|` or `^` of 8 or 16 bits asks for no width: beside a written number on another way
+# it is an integer as that number is, and beside each other type it counts as its own one.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== beside_a_number_below_zero | prints 200 -1
+fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let k = a > 1; let n = if k { a & b } else { -1 }; print(n); let m = if !k { a & b } else { -1 }; print(m); return 0; }
+
+=== beside_a_large_number | prints 1000 251
+fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let k = a > 251; let n = if k { a | b } else { 1000 }; print(n); let m = if !k { a | b } else { 1000 }; print(m); return 0; }
+
+=== in_a_match | prints -1 200
+fn f(o: Option<i64>, a: u8, b: u8) -> i64 { let n = match o { Some(q) => a & b, None => -1 }; return n; }
+fn main() -> i64 { print(f(None, 250, 201)); print(f(Some(1), 250, 201)); return 0; }
+
+=== of_16_bits | prints 100000 -320
+fn main() -> i64 { let a: i16 = -300; let b: i16 = -21; let k = a > 0; let n = if k { a & b } else { 100000 }; print(n); let m = if !k { a & b } else { 100000 }; print(m); return 0; }
+
+=== a_calculation_with_it | prints 327 -1
+fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let k = a > 1; let n = if k { (a & b) + 127 } else { -1 }; print(n); let m = if !k { (a & b) + 127 } else { -1 }; print(m); return 0; }
+
+=== the_minus_of_it | prints -200 70000
+fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let k = a > 1; let n = if k { -(a & b) } else { 70000 }; print(n); let m = if !k { -(a & b) } else { 70000 }; print(m); return 0; }
+
+=== a_name_of_it | prints 200 -1
+fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let k = a > 1; let c = a & b; let n = if k { c } else { -1 }; print(n); let m = if !k { c } else { -1 }; print(m); return 0; }
+
+=== in_a_loop | prints 5
+fn main() -> i64 { let a: u8 = 250; let mut s = 0; for i in 0..4 { let t = if i > 2 { -1 } else { a & 3 }; s = s + t; } print(s); return 0; }
+
+=== in_two_payloads | prints 200 -1
+fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let k = a > 1; let o = if k { Some(a & b) } else { Some(-1) }; match o { Some(v) => print(v), None => print(0) } let p = if !k { Some(a & b) } else { Some(-1) }; match p { Some(v) => print(v), None => print(0) } return 0; }
+
+=== compared_with_a_value_of_its_type | prints 1 2 3 4
+fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let d: u8 = 200; let c = a & b; if Some(c) == Some(200) { print(1); } if Some(a & b) == Some(d) { print(2); } if (a & b, 1) == (d, 1) { print(3); } if Some(c) == Some(d) { print(4); } return 0; }
+
+=== the_minus_has_one_warning | warned value_change | write `-((a & b) as i64)`
+fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; print(-(a & b)); return 0; }
+
+=== a_typed_value_beside_a_number | refused E2001 | this one gives the number -1, beside a `u8`
+fn main() -> i64 { let a: u8 = 250; let k = a > 251; let n = if k { a } else { -1 }; print(n); return 0; }
+
+=== beside_a_signed_type | refused E2001 | this one gives an `i8`, beside a `u8`
+fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let x: i8 = -5; let k = a > 1; let n = if k { a & b } else { x }; print(n); return 0; }
+
+=== beside_a_float | refused E2001 | this one gives a float, beside a `u8`
+fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let k = a > 1; let f: f64 = if k { a & b } else { 1.5 }; print(f as i64); return 0; }
+
+=== compared_with_another_type | refused E2004 | `i64`
+fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let z: i64 = 200; let c = a & b; if Some(c) == Some(z) { print(1); } return 0; }

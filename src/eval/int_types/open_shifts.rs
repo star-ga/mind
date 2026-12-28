@@ -10,7 +10,7 @@
 //! the value again. An `i64` place needs no word: each engine shifts a plain literal at 64 bits. A
 //! `u64` place needs one only where an operator reads the sign of a shifted value.
 
-use super::ty::{Int, Ty, arith, element, holds as small_holds, int_of};
+use super::ty::{Int, Ty, arith, element, holds as small_holds, int_of, through_ref};
 use super::{Engine, Typer};
 use crate::ast::{BinOp, BitOp, Literal, Node, TypeAnn};
 use crate::eval::declared_width::apply_narrow_kind;
@@ -210,16 +210,49 @@ pub(super) fn is_plain(node: &Node, ty: &Ty) -> bool {
     *ty == Ty::Lit && !high(node)
 }
 
-/// The type of `a & b`, `a | b` or `a ^ b`: the one of the operands, so an operator behind it wraps
-/// at that width. Of two small types of which none holds the other one it is an `i64`.
-pub(crate) fn joined_bits(left: Ty, right: Ty) -> Ty {
+impl Typer<'_> {
+    /// The type of `a & b`, `a | b` or `a ^ b` of the types `l` and `r`.
+    pub(super) fn joined_type(&self, l: Ty, r: Ty) -> Ty {
+        // The integer behind a borrow gives its type to the result in this release too.
+        let borrowed = matches!(arith(l.clone(), r.clone()), Ty::Is(TypeAnn::Ref { .. }));
+        let joined = joined_bits(through_ref(l), through_ref(r), arith);
+        match borrowed {
+            true => joined,
+            false => self.bits_type(joined),
+        }
+    }
+
+    /// The type of `a & b`, `a | b` or `a ^ b` by the type `joined` of both. Of 8 or 16 bits the
+    /// result fits and asks for no width, like a literal (docs/errors.md); from release 0.11 on it
+    /// has the type of the operands.
+    pub(super) fn bits_type(&self, joined: Ty) -> Ty {
+        match joined.int() {
+            Some(Int::Narrow(_)) => self.mixed.types.by_release(Ty::Lit, joined),
+            _ => joined,
+        }
+    }
+
+    /// The type of a shift of `left`, where `own` is the type that the bits of `left` have.
+    pub(super) fn shift_type(&mut self, left: &Node, own: &Ty) -> Ty {
+        if !joins_bits(left) {
+            return own.clone();
+        }
+        let ty = self.bits_type(own.clone());
+        self.note_type(left, &ty);
+        ty
+    }
+}
+
+/// The type `join` of two operands of `&`, `|` or `^`. Of two small types of which none holds the
+/// other one it is an `i64`.
+pub(crate) fn joined_bits(left: Ty, right: Ty, join: fn(Ty, Ty) -> Ty) -> Ty {
     match (left.int(), right.int()) {
         (Some(Int::Narrow(a)), Some(Int::Narrow(b)))
             if !small_holds(a, b) && !small_holds(b, a) =>
         {
             Ty::Is(TypeAnn::ScalarI64)
         }
-        _ => arith(left, right),
+        _ => join(left, right),
     }
 }
 

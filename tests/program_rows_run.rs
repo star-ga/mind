@@ -63,6 +63,7 @@ tables!(
     second_names,
     number_class,
     number_in_bool,
+    bits_on_two_ways,
 );
 
 /// A pause of the test and its image together, longer than the limit, takes one short look from it.

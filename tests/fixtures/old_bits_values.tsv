@@ -1,0 +1,86 @@
+# Programs that compute with a `&`, a `|` or a `^` of 8 or 16 bits, or with what a collection of std
+# gives back, read by tests/old_bits_run.rs. The first has no width, the second is an `i64`; from
+# release 0.11 on they have the type of the operands and of the element.
+# want: what `value()` gives in the build and in `mindc test`. warned: the form that the warning
+# `value_change` names, `-` for none of this kind.
+rule	name	want	warned	program
+result_without_a_width	and_beside_a_literal	327	`((a & b) as i64) + 127` or `let d: u8 = a & b; d + 127`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return ((a & b) + 127) as i64; }
+result_without_a_width	or_beside_a_literal	378	`((a | 1) as i64) + 127` or `let d: u8 = a | 1; d + 127`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return ((a | 1) + 127) as i64; }
+result_without_a_width	literal_on_the_left	178	`127 + ((a ^ b) as i64)` or `let d: u8 = a ^ b; 127 + d`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return (127 + (a ^ b)) as i64; }
+result_without_a_width	name_of_a_result	327	`(c as i64) + 127` or `let d: u8 = c as u8; d + 127`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; let c = a & b; let r = c + 127; return r as i64; }
+result_without_a_width	shifted_to_the_left	400	`((a & b) as i64) << 1` or `let d: u8 = a & b; d << 1`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return ((a & b) << 1) as i64; }
+result_without_a_width	product_of_two_results	63001	`((a | b) as i64) * (a | 1)` or `let d: u8 = a | b; d * (a | 1)`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return ((a | b) * (a | 1)) as i64; }
+result_without_a_width	difference_below_zero	-3	`((a & 15) as i64) - 7` or `let d: u8 = a & 15; d - 7`	fn value() -> i64 { let a: u8 = 4; return ((a & 15) - 7) as i64; }
+result_without_a_width	minus	-200	`-((a & b) as i64)`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = -(a & b); return r as i64; }
+result_without_a_width	minus_of_the_smallest_i8	128	`-((a & a) as i64)`	fn value() -> i64 { let a: i8 = -128; let r = -(a & a); return r as i64; }
+result_without_a_width	complement	-201	`~((a & b) as i64)`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = ~(a & b); return r as i64; }
+result_without_a_width	number_above_the_type	1251	`((a | b) as i64) + 1000`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return ((a | b) + 1000) as i64; }
+result_without_a_width	number_divided	3	`1000 / ((a | b) as i64)`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return (1000 / (a | b)) as i64; }
+result_without_a_width	smallest_i8_divided	128	`((a & a) as i64) / -1`	fn value() -> i64 { let a: i8 = -128; let r = (a & a) / -1; return r as i64; }
+result_without_a_width	sixteen_bits	65536	`((a | b) as i64) + 1` or `let d: u16 = a | b; d + 1`	fn value() -> i64 { let a: u16 = 65535; let b: u16 = 1; return ((a | b) + 1) as i64; }
+result_without_a_width	two_widths	65536	`((a | b) as i64) + 1` or `let d: u16 = a | b; d + 1`	fn value() -> i64 { let a: u8 = 200; let b: u16 = 65535; return ((a | b) + 1) as i64; }
+result_without_a_width	beside_a_narrower_value	45	`((a & b) as i64) + c` or `let d: u16 = a & b; d + c`	fn value() -> i64 { let a: u16 = 300; let b: u16 = 301; let c: u8 = 1; return ((a & b) + c) as i64; }
+result_without_a_width	part_of_a_tuple	327	`(t.0 as i64) + 127` or `let d: u8 = t.0 as u8; d + 127`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; let t = (a & b, 1); return (t.0 + 127) as i64; }
+result_without_a_width	payload	327	`(x as i64) + 127` or `let d: u8 = x as u8; d + 127`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; let o = Some(a & b); return match o { Some(x) => (x + 127) as i64, None => 0, }; }
+result_without_a_width	element_of_a_list	327	`(l[0] as i64) + 127` or `let d: u8 = l[0] as u8; d + 127`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; let l = [a & b, 3]; return (l[0] + 127) as i64; }
+result_without_a_width	result_of_a_generic_function	327	`(id(a & b) as i64) + 127` or `let d: u8 = id(a & b) as u8; d + 127`	fn id<T>(x: T) -> T { return x; }\nfn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return (id(a & b) + 127) as i64; }
+result_without_a_width	value_of_an_if	327	`((if a > 5 { a & b } else { a | b }) as i64) + 127`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return ((if a > 5 { a & b } else { a | b }) + 127) as i64; }
+result_without_a_width	field_of_a_record	265	`((s.n & 255) as i64) + 10` or `let d: u8 = s.n & 255; d + 10`	struct S { n: u8 }\nfn value() -> i64 { let s: S = S { n: 255 }; return ((s.n & 255) + 10) as i64; }
+result_without_a_width	shift_of_a_result	290	`(((a | 0) >> 2) as i64) + 240` or `let d: u8 = (a | 0) >> 2; d + 240`	fn value() -> i64 { let a: u8 = 200; return (((a | 0) >> 2) + 240) as i64; }
+result_without_a_width	later_value_of_the_name	427	`let mut c: i64 = a & b;`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; let mut c = a & b; c = 300; return (c + 127) as i64; }
+result_without_a_width	compound_assignment	400	`let mut c: i64 = a & b;`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; let mut c = a & b; c += 200; return c; }
+result_without_a_width	value_for_such_a_variable	378	`((a | 1) as i64) + 127` and `let mut c: i64 = a & b;`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; let mut c = a & b; c = (a | 1) + 127; return c; }
+result_without_a_width	inner_calculation_alone	164	`((a & b) as i64) + 128` or `let d: u8 = a & b; d + 128`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return (((a & b) + 128) / 2) as i64; }
+result_without_a_width	place_of_64_bits	327	`((a & b) as i64) + 127` or `let d: u8 = a & b; d + 127`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; let n: i64 = (a & b) + 127; return n; }
+result_without_a_width	argument	327	`((a & b) as i64) + 127` or `let d: u8 = a & b; d + 127`	fn whole(n: i64) -> i64 { return n; }\nfn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return whole((a & b) + 127); }
+read_of_a_collection	element_beside_a_literal	300	`(vec_get(w, 0) as i64) + 100` or `let d: u8 = vec_get(w, 0) as u8; d + 100`	import std.vec;\nfn value() -> i64 { let e: Vec<u8> = vec_new(); let w = vec_push(vec_push(e, 200), 100); return vec_get(w, 0) + 100; }
+read_of_a_collection	two_elements	300	`(vec_get(w, 0) as i64) + vec_get(w, 1)`	import std.vec;\nfn value() -> i64 { let e: Vec<u8> = vec_new(); let w = vec_push(vec_push(e, 200), 100); return vec_get(w, 0) + vec_get(w, 1); }
+read_of_a_collection	name_of_an_element	300	`(x as i64) + 100` or `let d: u8 = x as u8; d + 100`	import std.vec;\nfn value() -> i64 { let e: Vec<u8> = vec_new(); let w = vec_push(vec_push(e, 200), 100); let x = vec_get(w, 0); return x + 100; }
+read_of_a_collection	element_of_16_bits	131070	`(vec_get(w, 0) as i64) << 1` or `let d: u16 = vec_get(w, 0) as u16; d << 1`	import std.vec;\nfn value() -> i64 { let e: Vec<u16> = vec_new(); let w = vec_push(e, 65535); return vec_get(w, 0) << 1; }
+read_of_a_collection	element_of_32_bits	4294967296	`(vec_get(w, 0) as i64) + 1` or `let d: u32 = vec_get(w, 0) as u32; d + 1`	import std.vec;\nfn value() -> i64 { let e: Vec<u32> = vec_new(); let w = vec_push(e, 4294967295); return vec_get(w, 0) + 1; }
+read_of_a_collection	signed_element_of_32_bits	2147483648	`(vec_get(w, 0) as i64) + 1` or `let d: i32 = vec_get(w, 0) as i32; d + 1`	import std.vec;\nfn value() -> i64 { let e: Vec<i32> = vec_new(); let w = vec_push(e, 2147483647); return vec_get(w, 0) + 1; }
+read_of_a_collection	minus_of_an_element	2147483648	`-(vec_get(w, 0) as i64)`	import std.vec;\nfn value() -> i64 { let e: Vec<i32> = vec_new(); let w = vec_push(e, 0 - 2147483648); return -vec_get(w, 0); }
+read_of_a_collection	beside_a_value_of_the_type	450	`(vec_get(w, 0) as i64) + b` or `let d: u8 = vec_get(w, 0) as u8; d + b`	import std.vec;\nfn value() -> i64 { let e: Vec<u8> = vec_new(); let w = vec_push(vec_push(e, 200), 100); let b: u8 = 250; return (vec_get(w, 0) + b) as i64; }
+read_of_a_collection	list_that_a_push_gives	300	`(x as i64) + 100` or `let d: u8 = x as u8; d + 100`	import std.vec;\nfn value() -> i64 { let e: Vec<u8> = vec_new(); let w = vec_push(e, 200); let mut s: i64 = 0; for x in w { s = s + (x + 100); } return s; }
+read_of_a_collection	two_values_of_a_map	8589934590	`(map_get(u, 1) as i64) + map_get(u, 1)`	import std.map;\nfn value() -> i64 { let e: map<i64, u32> = map_new(); let u = map_insert(e, 1, 4294967295); return map_get(u, 1) + map_get(u, 1); }
+read_of_a_collection	method_of_a_new_map	300	`(u.get(1) as i64) + 100` or `let d: u8 = u.get(1) as u8; d + 100`	import std.map;\nfn value() -> i64 { let e: map<i64, u8> = map_new(); let u = map_insert(e, 1, 200); return u.get(1) + 100; }
+read_of_a_collection	key_of_a_map	300	`(map_key_at(u, 0) as i64) + 100` or `let d: u8 = map_key_at(u, 0) as u8; d + 100`	import std.map;\nfn value() -> i64 { let e: map<u8, i64> = map_new(); let u = map_insert(e, 200, 1); return map_key_at(u, 0) + 100; }
+read_of_a_collection	value_at_a_place_of_a_map	65536	`(map_value_at(u, 0) as i64) + 1` or `let d: u16 = map_value_at(u, 0) as u16; d + 1`	import std.map;\nfn value() -> i64 { let e: map<i64, u16> = map_new(); let u = map_insert(e, 1, 65535); return map_value_at(u, 0) + 1; }
+read_of_a_collection	entry_of_a_set	300	`(map_key_at(s, 0) as i64) + 100` or `let d: u8 = map_key_at(s, 0) as u8; d + 100`	import std.map;\nfn value() -> i64 { let s: set<u8> = { 200, 201 }; return map_key_at(s, 0) + 100; }
+read_of_a_collection	running_sum_of_a_hash	6200	`let mut h: i64 = vec_get(w, 0);`	import std.vec;\nfn value() -> i64 { let e: Vec<u8> = vec_new(); let w = vec_push(vec_push(e, 200), 100); let mut h = vec_get(w, 0); h = h * 31; return h; }
+read_of_a_collection	number_above_the_type	1200	`(vec_get(w, 0) as i64) + 1000`	import std.vec;\nfn value() -> i64 { let e: Vec<u8> = vec_new(); let w = vec_push(vec_push(e, 200), 100); return vec_get(w, 0) + 1000; }
+value_that_does_not_change	beside_its_own_type	194	-	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; let r = (a & b) + a; return r as i64; }
+value_that_does_not_change	place_of_the_type	71	-	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; let d: u8 = (a & b) + 127; return d as i64; }
+value_that_does_not_change	cast_to_the_type	71	-	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return (((a & b) + 127) as u8) as i64; }
+value_that_does_not_change	mask_of_the_type	71	-	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return (((a & b) + 127) & 255) as i64; }
+value_that_does_not_change	result_that_fits	57	-	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return ((b & 15) + 48) as i64; }
+value_that_does_not_change	quotient	66	-	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return ((a & b) / 3) as i64; }
+value_that_does_not_change	remainder	4	-	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return ((a & b) % 7) as i64; }
+value_that_does_not_change	comparison	2	-	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; if (a & b) < 300 { if (a & b) == b - 1 { return 2; } return 1; } return 0; }
+value_that_does_not_change	shifted_to_the_right	50	-	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return ((a & b) >> 2) as i64; }
+value_that_does_not_change	sum_of_an_i64	400	-	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; let mut n: i64 = 0; n = n + (a & b); n = n + (a & b); return n; }
+value_that_does_not_change	written_cast	327	-	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return ((a & b) as i64) + 127; }
+value_that_does_not_change	written_type	71	-	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; let d: u8 = a & b; let r = d + 127; return r as i64; }
+value_that_does_not_change	two_signs	336	-	fn value() -> i64 { let a: u8 = 200; let b: i8 = 100; return ((a | b) + 100) as i64; }
+value_that_does_not_change	two_signs_shifted	472	-	fn value() -> i64 { let a: u8 = 200; let b: i8 = 100; return ((a | b) << 1) as i64; }
+value_that_does_not_change	bits_of_an_i32	-2147483556	-	fn value() -> i64 { let a: i32 = 2147483640; let b: i32 = 2147483647; let r = (a & b) + 100; return r as i64; }
+value_that_does_not_change	bits_of_a_u32	99	-	fn value() -> i64 { let a: u32 = 4294967295; let r = (a & a) + 100; return r as i64; }
+value_that_does_not_change	bits_of_an_i32_shifted	-16	-	fn value() -> i64 { let a: i32 = 2147483640; let r = (a & a) << 1; return r as i64; }
+value_that_does_not_change	bits_of_an_i64	1200	-	fn value() -> i64 { let a: i64 = 200; let r = (a & a) + 1000; return r; }
+value_that_does_not_change	cast_of_an_element	300	-	import std.vec;\nfn value() -> i64 { let e: Vec<u8> = vec_new(); let w = vec_push(vec_push(e, 200), 100); return (vec_get(w, 0) as i64) + 100; }
+value_that_does_not_change	element_in_its_type	44	-	import std.vec;\nfn value() -> i64 { let e: Vec<u8> = vec_new(); let w = vec_push(vec_push(e, 200), 100); let d: u8 = vec_get(w, 0) as u8; return (d + 100) as i64; }
+value_that_does_not_change	sum_of_elements	300	-	import std.vec;\nfn value() -> i64 { let e: Vec<u8> = vec_new(); let w = vec_push(vec_push(e, 200), 100); let mut s = 0; for i in 0..2 { s = s + vec_get(w, i); } return s; }
+value_that_does_not_change	element_of_64_bits	300	-	import std.vec;\nfn value() -> i64 { let e: Vec<i64> = vec_new(); let w = vec_push(e, 200); return vec_get(w, 0) + 100; }
+value_that_does_not_change	element_of_a_bool_list	2	-	import std.vec;\nfn value() -> i64 { let e: Vec<bool> = vec_new(); let w = vec_push(e, true); return vec_get(w, 0) + 1; }
+value_that_does_not_change	bits_of_a_float_in_a_list	3	-	import std.vec;\nfn value() -> i64 { let e: Vec<f64> = vec_new(); let w = vec_push(e, __mind_f64_to_bits(1.5)); return (__mind_bits_to_f64(vec_get(w, 0)) * 2.0) as i64; }
+value_that_does_not_change	whole_number_in_a_float_list	4	-	import std.vec;\nfn value() -> i64 { let e: Vec<f64> = vec_new(); let w = vec_push(e, 3); return vec_get(w, 0) + 1; }
+unsigned_word_of_a_collection	divided	4611686018427387909	-	import std.vec;\nfn value() -> i64 { let e: Vec<u64> = vec_new(); let w = vec_push(e, 9223372036854775818); return (vec_get(w, 0) / 2) as i64; }
+unsigned_word_of_a_collection	compared	1	-	import std.vec;\nfn value() -> i64 { let e: Vec<u64> = vec_new(); let w = vec_push(e, 9223372036854775818); if vec_get(w, 0) > 5 { return 1; } return 0; }
+unsigned_word_of_a_collection	remainder	8	-	import std.vec;\nfn value() -> i64 { let e: Vec<u64> = vec_new(); let w = vec_push(e, 9223372036854775818); return (vec_get(w, 0) % 10) as i64; }
+unsigned_word_of_a_collection	shifted	4611686018427387909	-	import std.vec;\nfn value() -> i64 { let e: Vec<u64> = vec_new(); let w = vec_push(e, 9223372036854775818); return (vec_get(w, 0) >> 1) as i64; }
+unsigned_word_of_a_collection	usize	4611686018427387909	-	import std.vec;\nfn value() -> i64 { let e: Vec<usize> = vec_new(); let w = vec_push(e, 9223372036854775818); return (vec_get(w, 0) / 2) as i64; }
+unsigned_word_of_a_collection	value_of_a_map	4611686018427387909	-	import std.map;\nfn value() -> i64 { let e: map<i64, u64> = map_new(); let u = map_insert(e, 1, 9223372036854775818); return (map_get(u, 1) / 2) as i64; }
+result_without_a_width	shifted_into_a_small_place	150	`((a & b) as i64) + 100`, with a cast of the result to the type of its place, or `let d: u8 = a & b; d + 100`	fn value() -> i64 { let a: u8 = 250; let b: u8 = 201; let p: u8 = ((a & b) + 100) >> 1; return p as i64; }
+result_without_a_width	narrower_value_in_a_wider_place	45	`((a & b) as i64) + c`, with a cast of the result to the type of its place, or `let d: u16 = a & b; d + c`	fn value() -> i64 { let a: u16 = 300; let b: u16 = 301; let c: u8 = 1; let p: u16 = (a & b) + c; return p as i64; }
+value_that_does_not_change	bits_behind_a_borrow	71	-	fn both(a: &u8, b: &u8) -> i64 { return ((a & b) + 127) as i64; }\nfn value() -> i64 { let a: u8 = 250; let b: u8 = 201; return both(&a, &b); }
+value_that_does_not_change	elements_of_an_array_of_a_type	144	-	fn value() -> i64 { let v: array<u8> = [250, 201]; let c: u8 = v[0] & v[1]; let r = c + v[0] + 206; return r as i64; }

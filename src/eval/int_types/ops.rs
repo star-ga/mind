@@ -310,7 +310,7 @@ impl Typer<'_> {
             self.note_sides(&l, &r);
             self.settle_beside((&mut **left, &mut l), (&mut **right, &mut r));
             self.wide_beside((&mut **left, &l), (&mut **right, &r));
-            return joined_bits(through_ref(l), through_ref(r));
+            return self.joined_type(l, r);
         }
         if *op == BitOp::Shr {
             self.ask_sign(left, Some(Ask::Bits));
@@ -318,7 +318,7 @@ impl Typer<'_> {
         // The left operand alone gives the type of a shift, and its width the count.
         let (own, r) = (through_ref(self.shifted(left)), self.operand(right));
         self.note_sides(&own, &r);
-        let l = own.clone();
+        let l = self.shift_type(left, &own);
         let (op, wraps) = (
             *op,
             matches!(l.int(), Some(Int::Half(_))) && !self.is_half(left),
@@ -335,7 +335,9 @@ impl Typer<'_> {
             };
             self.changed = true;
         }
-        match (l.int(), &l) {
+        match (own.int(), &own) {
+            // `(a | b) << 2` is not cut, but the count of `>>` is one of the width of `a`.
+            (Some(Int::Narrow(_)), _) if l == Ty::Lit && op == BitOp::Shl => {}
             (Some(int @ Int::Narrow(width)), Ty::Is(ann)) => {
                 // `(a | b) >> 2` needs no cut: the value fits, and so does the written count.
                 let held = |n: i64| (0..i64::from(int.bits())).contains(&n);
@@ -353,8 +355,8 @@ impl Typer<'_> {
         // The count gives no sign to the value: beside a signed or narrow one a `u64` is written
         // as the `i64` of its bits. The engine finds a `u64` in more forms than this pass reads.
         let count = r.int() == Some(Int::U64) && self.number(right).is_none();
-        let signed = is_plain(left, &l)
-            || matches!(l.int(), Some(Int::Wide | Int::Half(_) | Int::Narrow(_)));
+        let signed = is_plain(left, &own)
+            || matches!(own.int(), Some(Int::Wide | Int::Half(_) | Int::Narrow(_)));
         if signed && (count || self.reads_unsigned(right)) {
             self.cast(right, &TypeAnn::ScalarI64);
         }
@@ -377,7 +379,7 @@ impl Typer<'_> {
             } => {
                 let (mut l, mut r) = (self.shifted(left), self.shifted(right));
                 self.settle_beside((&mut **left, &mut l), (&mut **right, &mut r));
-                joined(l, r)
+                joined_bits(through_ref(l), through_ref(r), joined)
             }
             _ => self.operand(node),
         }

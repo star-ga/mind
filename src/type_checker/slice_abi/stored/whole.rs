@@ -5,13 +5,14 @@
 //! The counter of a loop is an `i64`, whatever type its bounds have, and so is what a program makes of it
 //! without a written type: `let m = if c { i } else { 0 };`, `(i, 1)`, `Some(i)`, `[i]`. This pass knows such
 //! a name by the type of the bounds, for a place of that type takes it. A number beside it, or in its place,
-//! is judged by the 64 bits that it has.
+//! is judged by the 64 bits that it has. The same holds for `a & b` of 8 or 16 bits: it asks for no width, like
+//! a literal, until release 0.11.
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use super::types::{self, Ty, integer};
 use super::{Stores, canonical};
-use crate::ast::{Literal, Node, Pattern, TypeAnn};
+use crate::ast::{BitOp, Literal, Node, Pattern, TypeAnn};
 use crate::eval::int_types::starts_low;
 use crate::type_checker::nerve_walk::any;
 
@@ -24,17 +25,36 @@ fn is_small(ty: &Ty) -> bool {
     matches!(ty, Ty::Is(ty) | Ty::Free(ty) if integer(ty).is_some_and(|int| int.bits < 64))
 }
 
+/// Is `ty` an integer of 8 or 16 bits, or a value with such a part?
+fn has_narrow(ty: &TypeAnn) -> bool {
+    match ty {
+        TypeAnn::Tuple { elements: parts } | TypeAnn::Generic { args: parts, .. } => {
+            parts.iter().any(has_narrow)
+        }
+        TypeAnn::Array { element, .. } | TypeAnn::Slice { element, .. } => has_narrow(element),
+        ty => integer(ty).is_some_and(|int| int.bits < 32),
+    }
+}
+
+fn joins(op: &BitOp) -> bool {
+    !matches!(op, BitOp::Shl | BitOp::Shr)
+}
+
 impl Stores<'_> {
-    /// The type of `node` with each counter as the `i64` that it is, when it is another one than `found`.
+    /// The type of `node` with each counter as the `i64` that it is, and each result of `&`, `|` or `^`
+    /// without a width, when it is another one than `found`.
     pub(super) fn whole(&mut self, node: &Node, found: &Ty) -> Option<Ty> {
+        let names = self.names.iter().any(|bound| bound.whole.is_some());
+        let bits = matches!(found, Ty::Is(ty) | Ty::Free(ty) if has_narrow(ty));
         // Inside of such a walk each name has that type already.
-        if self.counted || !self.names.iter().any(|bound| bound.whole.is_some()) {
+        if self.counted || !names && !bits {
             return None;
         }
         let reads = |node: &Node| match node {
             Node::Lit(Literal::Ident(name), _) => {
                 self.bound(name).is_some_and(|bound| bound.whole.is_some())
             }
+            Node::Bitwise { op, .. } => bits && joins(op),
             _ => false,
         };
         if !any(node, &reads) {
@@ -47,6 +67,16 @@ impl Stores<'_> {
         self.errs.truncate(reported);
         (self.mixed, self.widened) = (mixed, widened);
         (whole != *found).then_some(whole)
+    }
+
+    /// The type `ty` of a calculation with `op`: such a walk reads a small result of `&`, `|` or `^` as
+    /// a literal.
+    pub(super) fn open_bits(&self, op: &BitOp, ty: Ty) -> Ty {
+        let small = matches!(&ty, Ty::Is(ty) | Ty::Free(ty) if has_narrow(ty));
+        match self.counted && small && joins(op) {
+            true => Ty::Int,
+            false => ty,
+        }
     }
 
     /// The types of two operands, and what a number beside them is judged by.

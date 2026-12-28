@@ -30,6 +30,7 @@ impl Typer<'_> {
         }
         // A cast that the pass wrote stands at the place of its value.
         if let Some(int) = int_of(&to).filter(|_| *span != expr.span()) {
+            self.mixed.types.placed(expr, int.bits(), true);
             self.unheld_cut(expr, int);
         }
         let all = self.numbers(&from);
