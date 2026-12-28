@@ -352,8 +352,8 @@ impl Decls {
             return Fact::Unknown;
         }
         // A module-qualified call names the imported function by its tail.
-        let tail = callee.rsplit_once('.').map(|(_, tail)| tail);
-        if let Some((tail, ret)) = tail.and_then(|tail| Some((tail, self.call_ret(tail)?))) {
+        let tail = super::written_numbers::tail(callee);
+        if let Some(ret) = self.call_ret(tail) {
             return self.result_at(&ret, tail, args);
         }
         // Intrinsics, `tensor.` builtins, the number functions and the bare math /

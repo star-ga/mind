@@ -19,6 +19,7 @@ use super::super::RefusedKind;
 use super::super::borders::refused;
 use super::super::facts::{CLOSURE_RECORD, Decls, Env, Fact};
 use super::super::kinds::{Family, Num, SCALAR_NAMES};
+use super::super::members::is_store;
 use super::super::slots::struct_key;
 use super::super::sums::Variant;
 use super::declared::Read;
@@ -282,7 +283,11 @@ impl Decls {
         judge: Judge,
     ) -> Read {
         let mixed = matches!(found, Fact::Mixed | Fact::Enums | Fact::MaybeStr);
-        let read = self.other_type(want, found, judge);
+        let mut read = self.other_type(want, found, judge);
+        if matches!(value, Node::MethodCall { method, .. } if is_store(method)) {
+            // A function may end with `v.push(1)` whatever result it declares: a call can drop it.
+            read = read.min(Read::Warned);
+        }
         if !mixed && read == Read::Right {
             return read;
         }

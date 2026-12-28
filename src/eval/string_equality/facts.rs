@@ -617,7 +617,7 @@ impl Decls {
     /// The name of the project function that `callee` calls (`provider.eqh`, or a bare imported
     /// `eqh`), when another module declares it.
     pub(super) fn project_fn<'c>(&self, callee: &'c str) -> Option<&'c str> {
-        let name = callee.rsplit_once('.').map_or(callee, |(_, tail)| tail);
+        let name = super::written_numbers::tail(callee);
         let local = matches!(self.params.get(callee), Some(Some(_)));
         (!local && self.project_fns.contains_key(name)).then_some(name)
     }

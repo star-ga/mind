@@ -244,7 +244,7 @@ impl Decls {
 
     /// Each type parameter of `callee` -> the fact that the arguments give it.
     pub(in super::super) fn given(&self, callee: &str, args: &[Fact]) -> BTreeMap<String, Fact> {
-        let tail = callee.rsplit_once('.').map_or(callee, |(_, tail)| tail);
+        let tail = super::super::written_numbers::tail(callee);
         let types = match self.params.get(callee) {
             Some(own) => own.as_ref().map(Cow::Borrowed),
             None => (self
