@@ -16,10 +16,8 @@ use std::rc::Rc;
 use super::{Refused, RefusedKind, children_mut, children_ref, print_text};
 use crate::ast::{BinOp, FnDefData, Literal, Module, Node, Pattern, Span, TypeAnn};
 use crate::eval::module_bindings::symbol_display_name;
-use crate::type_checker::TypeEnv;
 use crate::type_checker::nerve_walk;
-use crate::type_checker::resolve::{Bodies, collect_decl_names, io_calls::is_name};
-use crate::types::ValueType;
+use crate::type_checker::resolve::{self as names, collect_decl_names, io_calls::is_name};
 
 mod marked;
 
@@ -68,12 +66,11 @@ pub(crate) fn mark(module: &Module) -> Option<Marked> {
     let mut declared = BTreeSet::new();
     collect_decl_names(module, &mut declared);
     // The merged module of a test run qualifies a name with its owner.
-    let shown = |name: &String| (symbol_display_name(name).to_string(), ValueType::ScalarI64);
-    let declared: TypeEnv = declared.iter().map(shown).collect();
-    let bodies = Bodies::of(module);
+    let shown = |name: &String| symbol_display_name(name).to_string();
+    let declared = names::around(declared.iter().map(shown));
+    let bodies = names::Bodies::of(module);
     let mut marked = module.clone();
-    let mut calls = Vec::new();
-    let none = Rc::new(HashSet::new());
+    let (mut calls, none) = (Vec::new(), Rc::new(HashSet::new()));
     let mut pending: Vec<(&mut Node, Rc<HashSet<Span>>)> = Vec::new();
     pending.extend(marked.items.iter_mut().rev().map(|n| (n, none.clone())));
     while let Some((node, found)) = pending.pop() {
@@ -111,7 +108,7 @@ fn occur_in(node: &Node) -> bool {
 }
 
 /// The calls of the four functions in the body of `fd`, by position, from the name pass.
-fn calls_of(fd: &FnDefData, bodies: &Bodies, declared: &TypeEnv) -> HashSet<Span> {
+fn calls_of(fd: &FnDefData, bodies: &names::Bodies, declared: &names::Names) -> HashSet<Span> {
     if !fd.body.iter().any(occur_in) {
         return HashSet::new();
     }

@@ -121,8 +121,7 @@ pub(crate) fn receiver_types(module: &Module, more: Option<Vec<String>>) -> Fiel
             // field whose declared type names a struct (peeling
             // `&T` / `&mut T` / `[T]` / `&[T]`). The "is this a real
             // struct?" filter runs in the second pass below, after
-            // all struct names are known, since a field's struct may
-            // be declared textually later.
+            // all struct names are known, since a field's struct may be declared textually later.
             for (f, ty) in fields.iter().map(|f| (f, aliases.resolve(&f.ty))) {
                 if let Some(t) = unwrap_to_named(&ty) {
                     field_types.insert((name.clone(), f.name.clone()), t.to_string());

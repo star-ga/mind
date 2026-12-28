@@ -136,6 +136,15 @@ fn branches(n: usize) -> String {
     format!("fn main() -> i64 {{\n    let mut s: i64 = 0;\n{locals}{ifs}    return s;\n}}\n")
 }
 
+/// The allocations of one compile of `source` when the tables of std are made.
+fn compiled(source: &str) -> usize {
+    let compile = || libmind::compile_source(source, &Default::default());
+    compile().expect("the program compiles");
+    let (products, cost) = counted(compile);
+    products.expect("the program compiles again");
+    cost
+}
+
 fn within(name: &str, program: impl Fn(usize) -> String, n: usize, limit: [usize; 2]) {
     let times = growth(name, program, n);
     let ok = times
@@ -172,4 +181,36 @@ fn four_times_the_constants_with_a_function_take_about_four_times_the_work() {
 #[test]
 fn four_times_the_locals_and_the_branches_take_about_four_times_the_work() {
     within("branches", branches, 100, [500, 500]);
+}
+
+/// The work for a program of a few lines, in the build that a user has: the std surface is on.
+/// The mark is a fixed number and not the last release, so a step that a release brought is seen
+/// again in the next one. Whoever raises a mark says why at its line.
+#[test]
+fn a_small_program_stays_below_its_fixed_mark() {
+    let marks = [
+        ("scalar", "1 + 2 * 3 - 4 / 2\n", 100),
+        (
+            "function",
+            "pub fn add(a: i64, b: i64) -> i64 { a + b }\n",
+            480,
+        ),
+        (
+            "matmul",
+            "let a: Tensor[f32,(10,20)] = 1;\nlet b: Tensor[f32,(20,30)] = 1;\n\
+             tensor.matmul(a, b)\n",
+            540,
+        ),
+        (
+            "mlp",
+            "let input: Tensor[f32,(128,256)] = 0;\nlet weight: Tensor[f32,(256,128)] = 1;\n\
+             let bias: Tensor[f32,(128)] = 0;\nlet m = tensor.matmul(input, weight);\n\
+             let biased = m + bias;\ntensor.relu(biased)\n",
+            1330,
+        ),
+    ];
+    let costs = marks.map(|(name, source, mark)| (name, compiled(source), mark));
+    println!("allocations and marks: {costs:?}");
+    let above = costs.iter().filter(|(_, cost, mark)| cost > mark);
+    assert_eq!(above.count(), 0, "above the mark: {costs:?}");
 }

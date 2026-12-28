@@ -59,7 +59,6 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
     bytes_length::check(module, src, file, errors);
 }
 
-/// The types of the names in scope.
 type Env = crate::scope_map::ScopeMap<TypeAnn>;
 type StructSchema = BTreeMap<String, TypeAnn>;
 type SchemaScope = BTreeMap<String, Option<StructSchema>>;

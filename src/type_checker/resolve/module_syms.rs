@@ -13,7 +13,12 @@ use super::{BARE_BUILTINS, FxMap, FxSet, bare_variants, collect_decl_names_into,
 use super::{Resolver, Scopes, SelfHostOnlyCall, Unresolved, closure_names};
 use super::{module_lets, scopes::Binding, std_names};
 use crate::ast::{Module, Node, Span};
-use crate::type_checker::TypeEnv;
+use crate::type_checker::{TypeEnv, ValueType};
+
+/// The type env of a caller that knows names only.
+pub(crate) fn around(names: impl Iterator<Item = String>) -> TypeEnv {
+    names.map(|name| (name, ValueType::ScalarI64)).collect()
+}
 
 /// The functions of `module` with the names that each body is resolved against. The names are
 /// those of the whole module, so they are made at its first function and read by all of them.

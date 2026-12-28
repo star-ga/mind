@@ -17,15 +17,16 @@ use std::rc::Rc;
 mod alias;
 use super::{int_types::Declared, slice_abi::lists, type_aliases::LocalTypeAliases};
 use crate::ast::{FnDefData, Literal, Module, Node, Span, TypeAnn};
-use crate::ir::IRModule;
 #[cfg(feature = "cross-module-imports")]
 mod far_impls;
 mod functions;
 mod generic;
+mod signatures;
 use alias::declared_of as of;
 use functions::Functions;
 pub(crate) use generic::impls_for_std;
 pub(in crate::eval) use generic::{impl_meant, std_beside_own, std_result};
+pub(super) use signatures::{register, register_called, signature_in};
 
 #[derive(Clone, Default)]
 struct Callee {
@@ -74,41 +75,6 @@ thread_local! {
 pub(super) fn install(module: &Module, aliases: &LocalTypeAliases) {
     let table = Callees::of_module(module, aliases);
     ACTIVE.with(|active| active.replace(Rc::new(table)));
-}
-
-/// Register the signatures of the own functions in `ir` (RFC 0012 §5.1) for the `func.call` of
-/// each. Std and the other files have more than a thousand, so [`register_called`] adds the ones
-/// that a call names when all calls are known, and [`signature_in`] reads them before that.
-pub(super) fn register(ir: &mut IRModule) {
-    let table = ACTIVE.with(|active| active.borrow().clone());
-    let signatures = table.functions.own().filter_map(|(name, callee)| {
-        let signature = (callee.params.clone(), callee.ret.clone());
-        (callee.type_params.is_empty()).then(|| (name.clone(), signature))
-    });
-    ir.fn_signatures.extend(signatures);
-    ir.reads_callees = true;
-}
-
-/// The signature of the function `name` for a call in `ir`: one that `ir` declares, or one of
-/// another file or of std. A branch has none.
-pub(super) fn signature_in(ir: &IRModule, name: &str) -> Option<(Vec<TypeAnn>, Option<TypeAnn>)> {
-    let known = ir.fn_signatures.get(name).cloned();
-    known.or_else(|| {
-        let table = ir
-            .reads_callees
-            .then(|| ACTIVE.with(|active| active.borrow().clone()))?;
-        let callee = table.functions.get(name)?;
-        (callee.type_params.is_empty()).then_some((callee.params, callee.ret))
-    })
-}
-
-/// Add the signature of each function of another file and of std that a call of `ir` names.
-pub(super) fn register_called(ir: &mut IRModule, called: &BTreeSet<String>) {
-    for name in called {
-        if let Some(signature) = signature_in(ir, name) {
-            ir.fn_signatures.entry(name.clone()).or_insert(signature);
-        }
-    }
 }
 
 fn declared(callee: Callee) -> Declared {

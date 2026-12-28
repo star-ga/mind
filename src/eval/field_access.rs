@@ -311,8 +311,7 @@ pub(super) fn lower_field_assign(
     }
 }
 
-/// The std string type: its struct name, and the `struct_env` sentinel of a
-/// string-typed binding.
+/// The std string type: its struct name, and the `struct_env` sentinel of a string-typed binding.
 const STD_STRING: &str = "String";
 
 /// A resolved field: the receiver's binding when it is a plain identifier, the

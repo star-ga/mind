@@ -1031,25 +1031,19 @@ pub struct IRModule {
     /// to its canonical field-name order (as declared in `Node::StructDef`).
     /// Populated by the lowering pass when it visits a `StructDef` and
     /// read by the `StructLit` arm to reorder literal fields into canonical
-    /// order before emitting the heap-record stores. `BTreeMap` keeps
-    /// iteration deterministic so the mic@1 round-trip + the model_hash
-    /// stay stable. Gated; the default build never populates this.
+    /// order before emitting the heap-record stores. Gated.
     #[cfg(feature = "std-surface")]
     pub struct_defs: Table<Vec<String>>,
     /// RFC 0005 Phase 6.2b Gap 2 — const-array data registry.
     /// Maps a const-array name to its element values so that fn bodies can
     /// re-emit a `ConstArray` node when they reference the name.  This is
-    /// required because fn bodies lower into a fresh `IRModule` with an
-    /// independent SSA counter, so outer module ValueIds cannot be reused.
-    /// `BTreeMap` for deterministic iteration. Gated.
+    /// required because fn bodies lower into a fresh `IRModule` with ids of its own. Gated.
     #[cfg(feature = "std-surface")]
     pub const_array_defs: Table<Vec<i64>>,
     /// Phase 17.9 — named `const NAME: [f32/f64; N]` typed dense-blob registry
     /// (f64-aggregate Tier B). Parallel to `const_array_defs`, but carries the
-    /// element `DType` + shape + per-element raw IEEE-754 bits so a fn body
-    /// (fresh SSA namespace) can re-emit a *typed* `ConstDenseTensor` on demand.
-    /// A float aggregate cannot use the i64-only `const_array_defs` (which would
-    /// silently zero every element). `BTreeMap` for deterministic iteration.
+    /// element `DType` + shape + per-element raw IEEE-754 bits, so a fn body can re-emit a *typed*
+    /// `ConstDenseTensor` on demand (the i64-only `const_array_defs` would zero each element).
     #[cfg(feature = "std-surface")]
     pub const_dense_defs: Table<(Vec<u64>, DType, Vec<ShapeDim>)>,
     /// Step D — the CANONICAL aggregate-type registry (AGGREGATE_TYPE_INVARIANT).
@@ -1145,8 +1139,7 @@ pub struct IRModule {
     /// nothing. `BTreeMap` keeps iteration deterministic. Gated.
     #[cfg(feature = "std-surface")]
     pub fn_signatures: Table<(Vec<crate::ast::TypeAnn>, Option<crate::ast::TypeAnn>)>,
-    /// A module that lowers, or a function of it: a name that `fn_signatures` does not hold yet
-    /// can be one of another file or of std (`eval::callees::signature_in`). Not a branch.
+    /// Reads this module the callees of other files too (`eval::callees::signature_in`)?
     #[cfg(feature = "std-surface")]
     #[doc(hidden)]
     pub reads_callees: bool,

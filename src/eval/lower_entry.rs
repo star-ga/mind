@@ -146,8 +146,7 @@ pub(super) fn call_name(
 #[cfg(feature = "cross-module-imports")]
 mod posix {
     use super::IRModule;
-    use crate::eval::callees::signature_in;
-    use crate::project::active_module_table as table;
+    use crate::{eval::callees::signature_in, project::active_module_table as table};
 
     pub(super) fn link_name(name: &str) -> String {
         table::link_name(
