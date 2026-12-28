@@ -9,6 +9,7 @@ use std::path::Path;
 
 use super::declared_imports;
 use super::dep_imports::{Package, declared, names_in};
+use crate::ast::Node;
 use crate::fmt::keeps_program;
 use crate::fmt::tokens::tokens;
 use crate::parser::trivia::blank_comments;
@@ -44,4 +45,25 @@ pub(super) fn same_module(one: &Path, other: &Path, own: &Package<'_>) -> bool {
     let of_package = names_in(own.keys.values().copied());
     let mut reads = free_names(&module).into_iter();
     reads.all(|(_, name)| here.contains(name) || !of_package.contains(name))
+}
+
+/// The functions that `file` declares.
+pub(super) fn functions_of(file: &Path) -> BTreeSet<String> {
+    fn add(items: &[Node], out: &mut BTreeSet<String>) {
+        for item in items {
+            match item {
+                Node::FnDef(fd, _) => {
+                    out.insert(fd.name.clone());
+                }
+                Node::Block { stmts, .. } => add(stmts, out),
+                _ => {}
+            }
+        }
+    }
+    let mut names = BTreeSet::new();
+    let text = fs::read_to_string(file).unwrap_or_default();
+    if let Ok(module) = crate::parser::parse(&text) {
+        add(&module.items, &mut names);
+    }
+    names
 }

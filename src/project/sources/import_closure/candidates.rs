@@ -12,6 +12,7 @@ use super::dep_imports::Package;
 use super::walked_targets;
 use crate::project::artifact::{bare_name, resolve_import_module};
 use crate::project::path_deps::DepRoot;
+use crate::project::sources::is_reserved_root_stem;
 
 /// The files by module path, and the module paths by file name.
 pub(super) type Names<'a> = (
@@ -49,6 +50,8 @@ pub(super) struct Doubt<'i> {
     pub(super) others: Vec<usize>,
     /// The file that the build takes.
     pub(super) taken: Option<usize>,
+    /// Those of the others that only the link step finds: it looks for functions.
+    pub(super) linked: BTreeSet<usize>,
 }
 
 impl<'a> Pool<'a> {
@@ -95,6 +98,32 @@ impl<'a> Pool<'a> {
             }
             _ => &[],
         }
+    }
+
+    /// The words of a whole module path in `import` whose file is a `mod.mind` or `lib.mind`.
+    pub(super) fn folder_module(&self, import: &[String]) -> Option<String> {
+        let path = import.join(".");
+        let words = path.strip_prefix("crate.").unwrap_or(&path);
+        let files = self.by_key.get(&format!("crate.{words}"))?;
+        let stem = |at: &usize| self.walked[*at].file_stem().and_then(|stem| stem.to_str());
+        let folder = files
+            .iter()
+            .all(|at| stem(at).is_some_and(is_reserved_root_stem));
+        folder.then(|| words.to_string())
+    }
+
+    /// The link step finds a function by the path of its file, and the path of a folder module ends
+    /// with `mod`. So for `import` it finds each file of the build whose path ends with its words.
+    fn linked(&self, import: &[String]) -> BTreeSet<usize> {
+        let Some(words) = self.folder_module(import) else {
+            return BTreeSet::new();
+        };
+        let end = format!(".{words}");
+        let whole = format!("crate{end}");
+        let ends = |key: &str| key != whole && key.ends_with(&end);
+        let keys = self.by_key.iter().filter(|(key, _)| ends(key));
+        let files = keys.flat_map(|(_, files)| files).copied();
+        files.filter(|at| self.included.contains(at)).collect()
     }
 
     /// The files of the root package that `path` names there. `crate` alone is no module.
@@ -154,6 +183,9 @@ impl<'a> Pool<'a> {
             }
         }
         others.extend(in_build);
+        let mut linked = self.linked(import);
+        linked.retain(|at| !others.contains(at));
+        others.extend(&linked);
         others.retain(|&at| Some(at) != taken);
         if others.len() + usize::from(taken.is_some()) < 2 {
             return None;
@@ -167,6 +199,7 @@ impl<'a> Pool<'a> {
             import,
             others,
             taken,
+            linked,
         })
     }
 }

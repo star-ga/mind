@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 
 use super::candidates::{Doubt, Owner, Pool};
-use super::dep_copy::same_module;
+use super::dep_copy::{functions_of, same_module};
 use super::dep_imports::{Package, given_by, packages_of};
 use super::readers::{Case, Readers};
 use super::std_modules::pub_names;
@@ -74,6 +74,16 @@ impl Pool<'_> {
         names
     }
 
+    /// The functions of the file at `other` that another file of `behind_taken` declares too.
+    fn functions_beside(&self, other: usize, behind_taken: &BTreeSet<usize>) -> BTreeSet<String> {
+        let files = behind_taken.iter().filter(|&&at| at != other);
+        let taken = files.flat_map(|&at| functions_of(&self.walked[at]));
+        let taken: BTreeSet<String> = taken.collect();
+        let mut names = functions_of(&self.walked[other]);
+        names.retain(|name| taken.contains(name));
+        names
+    }
+
     /// The import that means the file at `at` and no other one.
     fn whole_path(&self, at: usize) -> Option<String> {
         let file = &self.walked[at];
@@ -122,7 +132,10 @@ impl Pool<'_> {
         // A dependency names its own file, and two files of one name cannot both be in the build.
         let stem = |at: usize| self.walked[at].file_stem();
         let says = |at: usize| owner.is_none() || (mine(at) && stem(two[0]) != stem(two[1]));
-        let ways = two.iter().filter(|&&at| says(at)).filter_map(|&at| {
+        // The path of a folder module does not reach its functions here.
+        let said = |at: usize| Some(at) == doubt.taken && doubt.linked.contains(&other);
+        let ways = two.iter().filter(|&&at| says(at) && !said(at));
+        let ways = ways.filter_map(|&at| {
             let path = self.whole_path(at)?;
             Some(format!("`import {path};` for {}, or ", shown(at)))
         });
@@ -215,14 +228,19 @@ fn check_of(pool: &Pool<'_>, root: &Path, imports: &Written, owners: &[Owner<'_>
                 .chain(rest)
                 .flat_map(|file| given_by(file).0);
             let foreign: BTreeSet<String> = foreign.collect();
-            let names = pool.gives(other, &behind_taken);
+            let mut names = pool.gives(other, &behind_taken);
+            let mut bare = pool.gives(other, &behind_taken.union(&beside).copied().collect());
+            if doubt.linked.contains(&other) {
+                names = pool.functions_beside(other, &behind_taken);
+                bare.retain(|name| names.contains(name));
+            }
             let case = Case {
                 at,
                 import: doubt.import,
                 taken: doubt.taken,
                 both: &names.intersection(&foreign).collect(),
                 names: &names,
-                bare: &pool.gives(other, &behind_taken.union(&beside).copied().collect()),
+                bare: &bare,
             };
             if let Some(name) = readers.read(&case) {
                 return Err(pool.refusal(&found, other, &name));
