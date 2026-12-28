@@ -1702,27 +1702,27 @@ void __mind_blas_mt_dispatch(mind_mt_worker_fn worker, char *argbuf,
 }
 
 /* Pool teardown on .so unload (dlclose) / process exit: wakes every parked worker and
- * joins it, so no thread waits on code and memory that are unmapped. It runs with no
- * dispatch in flight (a caller returns only after all bands), and does nothing when the
- * pool was never created. After it no thread starts again: the caller of a late kernel
- * call runs every band itself. */
+ * joins it, so no thread waits on code and memory that are unmapped. While a round runs it
+ * leaves the pool as it is: a worker that stops before its bands leaves the caller to wait
+ * for ever, and a wait for the round never ends when a band ends the process. After a
+ * teardown no thread starts again: a late kernel call runs every band itself. */
 __attribute__((destructor))
 static void mind_mt_pool_shutdown(void) {
     /* no pool, or the pool of another process: nothing to join here */
     if (__atomic_load_n(&mind_mt.owner, __ATOMIC_ACQUIRE) != getpid()) return;
+    if (pthread_mutex_trylock(&mind_mt_dispatch_lock) != 0) return;
     pthread_mutex_lock(&mind_mt.mtx);
-    if (mind_mt.pool_n == 0) {          /* pool never created — nothing to join */
-        pthread_mutex_unlock(&mind_mt.mtx);
-        return;
-    }
-    mind_mt.stop = 1;
-    mind_mt.gen++;                      /* force every parked worker to re-check */
-    pthread_cond_broadcast(&mind_mt.wake);
     long n = mind_mt.pool_n;
+    if (n > 0) {
+        mind_mt.stop = 1;
+        mind_mt.gen++;                  /* force every parked worker to re-check */
+        pthread_cond_broadcast(&mind_mt.wake);
+        mind_mt.pool_n = 0;             /* idempotent: a second call is a no-op */
+    }
     pthread_mutex_unlock(&mind_mt.mtx);
     for (long i = 0; i < n; i++) {
         pthread_join(mind_mt.threads[i], 0);
     }
-    mind_mt.pool_n = 0;                 /* idempotent: a second call is a no-op */
+    pthread_mutex_unlock(&mind_mt_dispatch_lock);
 }
 #endif  /* !defined(_WIN32) — pthread MT pool (Linux/macOS); Windows uses the serial dispatch above */
