@@ -6,29 +6,45 @@
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
+mod types;
+
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use super::super::Facts;
 #[cfg(feature = "cross-module-imports")]
 use super::super::{UNDECLARED, UNSEEN};
-use super::names::{Held, names};
+use super::names::{Held, Names, names};
 use super::read::{Read, mentions, part_of, typed};
 use crate::ast::{BinOp, BitOp, FnDefData, Literal, Node, TypeAnn};
-use crate::eval::lower::collection_result::method_of_record;
+use crate::eval::int_types::{Int, Ty, number_beside, starts_low};
+use crate::opt::fold::const_int;
+use types::is_method;
+
+/// A name: what a line of the function gives it, or a constant of the file.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Name<'f> {
+    Own(usize),
+    Const(&'f str),
+}
+
+/// Is `ty` an integer of 8 or 16 bits?
+fn is_narrow(ty: &Ty) -> bool {
+    matches!(ty.int(), Some(Int::Narrow(_)))
+}
 
 /// The values of one function.
 pub(super) struct Values<'f, 'a> {
     facts: &'f Facts<'a>,
     /// The type parameters of the function.
     generic: &'f [String],
-    names: BTreeMap<&'f str, Vec<Held<'f>>>,
+    names: Names<'f>,
     /// The constants of the file.
     consts: &'f BTreeMap<&'f str, &'f Node>,
     /// The functions that declare no result, as far as they are read.
     known: &'f BTreeMap<String, Read>,
     /// What the names give; `None` while one is read: its own value says nothing more of it.
-    read: RefCell<BTreeMap<&'f str, Option<Read>>>,
+    read: RefCell<BTreeMap<Name<'f>, Option<Read>>>,
 }
 
 impl<'f, 'a: 'f> Values<'f, 'a> {
@@ -53,47 +69,32 @@ impl<'f, 'a: 'f> Values<'f, 'a> {
         typed(self.facts, ty, self.generic)
     }
 
-    /// The type of `node` where a line declares it.
-    fn ty(&self, node: &'f Node) -> Option<&'f TypeAnn> {
-        self.ty_at(node, 0)
-    }
-
-    /// `depth`: `let x = x[0];` with a constant `x` leads back to itself.
-    fn ty_at(&self, node: &'f Node, depth: usize) -> Option<&'f TypeAnn> {
-        if depth > 32 {
-            return None;
-        }
-        let ty = |node: &'f Node| self.ty_at(node, depth + 1);
-        match node {
-            Node::Paren(inner, _) => ty(inner),
-            Node::As { ty, .. } => Some(ty),
-            Node::Lit(Literal::Ident(name), _) => match self.names.get(name.as_str())?.as_slice() {
-                [Held::Typed(ty)] => Some(ty),
-                [Held::Value(value)] if !matches!(value, Node::Lit(..)) => ty(value),
-                [Held::Part(of, at)] => part_of(self.facts, ty(of)?, *at),
-                _ => None,
-            },
-            Node::Call { callee, .. } => match self.facts.fns.get(&("", callee.as_str()))?[..] {
-                [def] if def.type_params.is_empty() => def.ret_type.as_ref(),
-                _ => None,
-            },
-            Node::FieldAccess {
-                receiver, field, ..
-            } => match self.facts.resolve(ty(receiver)?) {
-                TypeAnn::Named(of) => {
-                    let of = self.facts.fields.get(&(of.as_str(), field.as_str()));
-                    of.copied()
-                }
-                of => part_of(self.facts, of, field.parse().ok()?),
-            },
-            Node::IndexAccess { receiver, .. } => part_of(self.facts, ty(receiver)?, 0),
-            _ => None,
-        }
-    }
-
-    fn all(&self, nodes: &'f [Node]) -> Read {
+    /// The read of a value that has the type of each of `nodes`.
+    fn all(&self, nodes: &'f [Node], both: fn(Read, Read) -> Read) -> Read {
         let all = nodes.iter().map(|node| self.read(node));
-        all.reduce(Read::join).unwrap_or(Read::Right)
+        all.reduce(both).unwrap_or(Read::Right)
+    }
+
+    /// The read of the result of an operation on `left` and `right`.
+    fn beside(&self, left: &'f Node, right: &'f Node) -> Read {
+        let (l, r) = (self.read(left), self.read(right));
+        // A float literal takes the type of an `f32` beside it.
+        let single = |read: &&Read| matches!(read, Read::Changed(Some(of)) if of == "f32");
+        if let Some(read) = [&l, &r].into_iter().find(single) {
+            return read.clone();
+        }
+        // A number that the 32 bits of the value beside it do not hold is an `i64`.
+        let number = |node: &Node, own: &Read, beside: &Read| match (own, const_int(node)) {
+            (Read::Open, Some(n)) => {
+                let is_wide = |ty: Ty| number_beside(n, &ty) != Ty::Lit;
+                match beside.int().is_some_and(is_wide) {
+                    true => Read::Right,
+                    false => Read::Open,
+                }
+            }
+            _ => own.clone(),
+        };
+        number(left, &l, &r).beside(number(right, &r, &l))
     }
 
     /// The read of the part `at` of the value of `node`.
@@ -101,31 +102,39 @@ impl<'f, 'a: 'f> Values<'f, 'a> {
         match node {
             Node::Paren(inner, _) => self.part(inner, at),
             Node::Tuple { elements, .. } if at < elements.len() => self.read(&elements[at]),
-            _ => match self.ty(node).and_then(|ty| part_of(self.facts, ty, at)) {
-                Some(ty) => self.typed(ty),
-                None => self.read(node).part(),
-            },
+            _ => {
+                let of = self.ty(node);
+                match of.as_ref().and_then(|ty| part_of(self.facts, ty, at)) {
+                    Some(ty) => self.typed(ty),
+                    None => self.read(node).part(),
+                }
+            }
         }
     }
 
     /// The same for the end of a list of statements, which is no value where it is a statement.
     pub(super) fn end(&self, stmts: &'f [Node]) -> Read {
-        stmts.last().map_or(Read::Right, |last| self.read(last))
+        stmts.last().map_or(Read::Open, |last| self.read(last))
     }
 
-    fn name(&self, name: &'f str) -> Read {
-        if let Some(read) = self.read.borrow().get(name) {
+    /// The read of the name `name` at `node`.
+    fn name(&self, node: &'f Node, name: &'f str) -> Read {
+        let key = self.names.at(node).map_or(Name::Const(name), Name::Own);
+        if let Some(read) = self.read.borrow().get(&key) {
             return read.clone().unwrap_or(Read::Right);
         }
-        self.read.borrow_mut().insert(name, None);
-        let read = match (self.names.get(name), self.consts.get(name)) {
-            (Some(held), _) => Read::agree(held.iter().map(|held| self.held(*held))),
-            (None, Some(Node::Const { ty: Some(ty), .. })) => self.typed(ty),
-            (None, Some(Node::Const { value, .. })) => self.read(value),
-            _ if name.contains("::") || name == "None" => Read::Right,
-            _ => Read::Unseen,
+        self.read.borrow_mut().insert(key, None);
+        let read = match key {
+            Name::Own(at) => self.held(self.names.held(at)),
+            Name::Const(name) => match self.consts.get(name) {
+                Some(Node::Const { ty: Some(ty), .. }) => self.typed(ty),
+                Some(Node::Const { value, .. }) => self.read(value),
+                _ if name.contains("::") || name == "None" => Read::Right,
+                _ => Read::Unseen,
+            },
         };
-        self.read.borrow_mut().insert(name, Some(read.clone()));
+        let read = read.alone();
+        self.read.borrow_mut().insert(key, Some(read.clone()));
         read
     }
 
@@ -133,9 +142,21 @@ impl<'f, 'a: 'f> Values<'f, 'a> {
         match held {
             Held::Typed(ty) => self.typed(ty),
             Held::Value(value) => self.read(value),
-            Held::Count(start, end) => self.read(start).join(self.read(end)),
+            Held::Count(start, end) => self.count(start, end),
             Held::Part(of, at) => self.part(of, at),
             Held::Unseen => Read::Unseen,
+        }
+    }
+
+    /// The counter of a loop is an `i64`, but where the range starts at a `u64`.
+    fn count(&self, start: &'f Node, end: &'f Node) -> Read {
+        match self.beside(start, end) {
+            read @ Read::Changed(_) => match read.int().and_then(|ty| ty.int()) {
+                Some(Int::U64) if starts_low(start) => Read::Right,
+                Some(Int::U64) | None => read,
+                Some(_) => Read::Right,
+            },
+            read => read,
         }
     }
 
@@ -145,9 +166,10 @@ impl<'f, 'a: 'f> Values<'f, 'a> {
             Node::Lit(Literal::Int(_), _) if crate::eval::int_types::above_i64(node) => {
                 Read::Changed(Some("u64".to_string()))
             }
-            Node::Lit(Literal::Int(_) | Literal::Str(_), _) => Read::Right,
+            Node::Lit(Literal::Int(_), _) => Read::Open,
+            Node::Lit(Literal::Str(_), _) => Read::Right,
             Node::Lit(Literal::Float(_), _) => Read::Changed(Some("f64".to_string())),
-            Node::Lit(Literal::Ident(name), _) => self.name(name),
+            Node::Lit(Literal::Ident(name), _) => self.name(node, name),
             Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => self.read(inner),
             Node::BitNot { operand: inner, .. } | Node::Ref { inner, .. } => self.read(inner),
             Node::As { ty, .. } => self.typed(ty),
@@ -157,17 +179,20 @@ impl<'f, 'a: 'f> Values<'f, 'a> {
                 left,
                 right,
                 ..
-            } => self.read(left).join(self.read(right)),
+            } => self.beside(left, right),
             Node::Binary { .. } => Read::Right,
             Node::Bitwise {
                 op, left, right, ..
             } => match op {
                 BitOp::Shl | BitOp::Shr => self.read(left),
-                _ => self.read(left).join(self.read(right)),
+                // Of 8 or 16 bits the result fits an `i64` and asks for no width.
+                _ => match self.beside(left, right) {
+                    read if read.int().is_some_and(|ty| is_narrow(&ty)) => Read::Open,
+                    read => read,
+                },
             },
-            Node::Tuple { elements, .. } | Node::ArrayLit { elements, .. } => {
-                self.all(elements).held(|_| None)
-            }
+            Node::Tuple { elements, .. } => self.all(elements, Read::with).held(|_| None),
+            Node::ArrayLit { elements, .. } => self.all(elements, Read::join).held(|_| None),
             Node::Block { stmts, .. } | Node::Region { body: stmts, .. } => self.end(stmts),
             Node::If {
                 then_branch,
@@ -179,7 +204,7 @@ impl<'f, 'a: 'f> Values<'f, 'a> {
             }
             Node::Match { arms, .. } => {
                 let ends = arms.iter().map(|arm| self.read(&arm.body));
-                ends.reduce(Read::join).unwrap_or(Read::Right)
+                ends.reduce(Read::join).unwrap_or(Read::Open)
             }
             Node::FieldAccess {
                 receiver, field, ..
@@ -198,59 +223,45 @@ impl<'f, 'a: 'f> Values<'f, 'a> {
             } => self.method(receiver, method, args),
             Node::Call { callee, args, .. } => self.call(callee, args),
             // A form that gives no value; a `return` is read by itself.
-            Node::Let { .. } | Node::LetTuple { .. } | Node::Assign { .. } => Read::Right,
-            Node::While { .. } | Node::For { .. } | Node::ForEach { .. } => Read::Right,
-            Node::Return { .. } | Node::Break { .. } | Node::Continue { .. } => Read::Right,
-            Node::Assert { .. } | Node::Print { .. } => Read::Right,
+            Node::Let { .. } | Node::LetTuple { .. } | Node::Assign { .. } => Read::Open,
+            Node::While { .. } | Node::For { .. } | Node::ForEach { .. } => Read::Open,
+            Node::Return { .. } | Node::Break { .. } | Node::Continue { .. } => Read::Open,
+            Node::Assert { .. } | Node::Print { .. } => Read::Open,
             _ => Read::Unseen,
         }
     }
 
     fn field(&self, node: &'f Node, receiver: &'f Node, field: &str) -> Read {
         if let Some(ty) = self.ty(node) {
-            return self.typed(ty);
+            return self.typed(&ty);
         }
         if let Ok(at) = field.parse() {
             return self.part(receiver, at);
         }
-        if matches!(field, "length" | "len") {
-            return Read::Right;
+        match field {
+            "length" | "len" => Read::Right,
+            // The record is not seen, or it is one of another file. A field of this name in a
+            // record of this file says nothing of it.
+            _ => Read::Unseen,
         }
-        // A record of another file.
-        if self.ty(receiver).is_some() {
-            return Read::Unseen;
-        }
-        // The type is known when each struct that has the field gives it one that agrees.
-        let fields = self.facts.fields.iter();
-        let of = fields.filter(|((_, name), _)| *name == field);
-        Read::agree(of.map(|(_, ty)| self.typed(ty)))
     }
 
     fn method(&self, receiver: &'f Node, method: &str, args: &'f [Node]) -> Read {
-        let of = self.ty(receiver).map(|ty| self.facts.resolve(ty));
-        let map = matches!(of, Some(TypeAnn::Generic { name, .. }) if name == "map");
-        // A method of the program is `fn k` of an `impl`, or the function `s_k` of the record `S`.
-        let record = match of {
-            Some(TypeAnn::Named(name)) => Some(format!("{}_{method}", name.to_lowercase())),
-            _ => None,
+        let of = self.ty(receiver);
+        let map = match of.as_ref().map(|ty| self.facts.resolve(ty)) {
+            Some(TypeAnn::Generic { name, .. }) => name == "map",
+            Some(_) => false,
+            // The method of a record that is not seen: one of this name says nothing of it.
+            None => {
+                let mut fns = self.facts.fns.iter();
+                if fns.any(|((owner, name), defs)| is_method(owner, name, defs, method)) {
+                    return Read::Unseen;
+                }
+                false
+            }
         };
-        let own = self.facts.fns.iter().filter_map(|((owner, name), defs)| {
-            let first = defs.iter().find_map(|def| def.params.first());
-            let is_method = match owner.is_empty() {
-                true => method_of_record(name, first.map(|param| &param.ty), method),
-                false => *name == method,
-            };
-            let key = match owner.is_empty() {
-                true => name.to_string(),
-                false => format!("{}_{name}", owner.to_lowercase()),
-            };
-            let of_other = record.as_ref().is_some_and(|record| *record != key);
-            (is_method && !of_other).then_some((key, defs))
-        });
-        let mut own = own.peekable();
-        if own.peek().is_some() {
-            let results = own.map(|(key, defs)| self.results(defs, &key, None));
-            return Read::agree(results);
+        if let Some((key, defs)) = of.and_then(|of| self.own(&of, method)) {
+            return self.results(&defs, &key, None);
         }
         match method {
             "len" | "length" | "cap" | "is_empty" | "contains" | "contains_key" | "has"
@@ -259,7 +270,7 @@ impl<'f, 'a: 'f> Values<'f, 'a> {
             }
             // The collection that it changed: `m.insert(k, v)` at the end.
             "insert" | "push" | "add" | "clone" => self.read(receiver),
-            "unwrap_or" => self.part(receiver, 0).join(self.all(args)),
+            "unwrap_or" => self.part(receiver, 0).join(self.all(args, Read::join)),
             "unwrap" | "expect" | "pop" | "last" | "first" => self.part(receiver, 0),
             "get" => self.part(receiver, usize::from(map)),
             _ => Read::Unseen,
@@ -294,7 +305,8 @@ impl<'f, 'a: 'f> Values<'f, 'a> {
         };
         let of = args.iter().zip(types).filter(|(_, ty)| mentions(ty, name));
         let of = of.map(|(arg, _)| self.read(arg)).reduce(Read::join);
-        of.unwrap_or(Read::Unseen).held(|_| whole.clone())
+        let of = of.unwrap_or(Read::Unseen).alone();
+        of.held(|_| whole.clone())
     }
 
     /// What the call of the function `def` of this file, whose result has the type parameter that
@@ -306,8 +318,12 @@ impl<'f, 'a: 'f> Values<'f, 'a> {
 
     fn call(&self, callee: &str, args: &'f [Node]) -> Read {
         match callee {
-            "Some" => return self.all(args).held(|of| Some(format!("Option<{of}>"))),
-            "Ok" | "Err" => return self.all(args).held(|_| None),
+            "Some" => {
+                return self
+                    .all(args, Read::with)
+                    .held(|of| Some(format!("Option<{of}>")));
+            }
+            "Ok" | "Err" => return self.all(args, Read::with).held(|_| None),
             // The type of a payload is the one that its enum declares.
             _ if callee.contains("::") => return Read::Right,
             _ => {}

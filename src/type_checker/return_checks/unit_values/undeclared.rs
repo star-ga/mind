@@ -55,7 +55,7 @@ fn constants<'f>(items: &'f [Node], out: &mut BTreeMap<&'f str, &'f Node>) {
 fn read_of<'f, 'a: 'f>(facts: &'f Facts<'a>, def: &'f FnDefData, values: &Values<'f, 'a>) -> Read {
     let mut read = match Walk::ends_in_value(facts, def) {
         true => values.end(&def.body),
-        false => Read::Right,
+        false => Read::Open,
     };
     for stmt in &def.body {
         nerve_walk::walk(stmt, &mut |node| {
@@ -67,7 +67,7 @@ fn read_of<'f, 'a: 'f>(facts: &'f Facts<'a>, def: &'f FnDefData, values: &Values
             }
         });
     }
-    read
+    read.alone()
 }
 
 fn find<'f, 'a: 'f>(facts: &'f Facts<'a>, items: &'f [Node]) -> Found<'f> {
@@ -166,7 +166,7 @@ pub(super) fn check(
 fn report(name: &str, read: &Read, src: &str, file: Option<&str>, span: Span) -> Option<Pretty> {
     let gives = "type mismatch: this call reads an `i64`, and the function";
     Some(match read {
-        Read::Right => return None,
+        Read::Right | Read::Open => return None,
         Read::Changed(ty) => {
             let (of, ty) = match ty {
                 Some(ty) => (format!("the type `{ty}`"), &**ty),

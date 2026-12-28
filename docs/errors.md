@@ -525,7 +525,10 @@ A function that declares no result tells its caller no type, and the call reads 
 whose value is read is `E2001` where the type of the value is seen and such a read changes it, as in
 `fn raw(x: u64) { x }`: write `fn raw(x: u64) -> u64`. Where no line shows the type, the call gets
 the warning `value_change`: write the type, release 0.11 refuses the call. An `i64`, a `bool`, a
-text, a record and an enum are read rightly and stay.
+text, a record and an enum are read rightly and stay. An operation of an `i64` and a narrower integer
+is an `i64` and stays: `fn g(a: i64, b: u8) { a + b }`. A function that gives an `i64` on one way and
+a narrower integer on another one gets the warning, and so does a field or a method of a record whose
+type is not seen.
 
 An assignment to a name that a `let`
 without `mut`, a parameter, a `for` or a pattern binds gets the warning `not_mutable`: release 0.11
