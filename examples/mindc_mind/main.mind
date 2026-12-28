@@ -20463,7 +20463,9 @@ pub fn lower_program(ast_addr: i64, buf: i64) -> EmitState {
 }
 
 pub fn flush_to_stdout(s: EmitState) -> i64 {
-    print_bytes(string_addr(s.buf), string_len(s.buf))
+    // No `print_bytes`: its count check stops by the program arguments, and an image that reaches
+    // them keeps a word before the first allocation, where the layout cell has to stand.
+    __mind_write(1, string_addr(s.buf), string_len(s.buf), 0 - 1)
 }
 
 // ===========================================================================
