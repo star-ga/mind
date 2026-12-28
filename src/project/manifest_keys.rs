@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+pub(crate) mod toml_forms;
+
 /// The keys `DependencySpec` reads.
 const DEPENDENCY_KEYS: [&str; 7] = ["branch", "features", "git", "path", "rev", "tag", "version"];
 

@@ -1,0 +1,135 @@
+import std.string;
+import std.toml;
+
+// The bytes of a dump record, compared with `want`.
+fn toml_t_same(sb: i64, want: String) -> i64 {
+    if __mind_load_i64(sb + 8) != string_len(want) {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(sb);
+    let mut i: i64 = 0;
+    while i < string_len(want) {
+        if (__mind_load_i8(a + i) & 255) != (string_get_byte(want, i) & 255) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// A right text: it is read, and its dump is `want`. Returns 1 when not.
+fn good(id: i64, src: String, want: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root != 0 {
+        if toml_t_same(toml_dump(root), want) == 1 {
+            return 0;
+        }
+    }
+    print(id);
+    1
+}
+
+// A wrong text: it is refused. Returns 1 when not.
+fn bad(id: i64, src: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root == 0 {
+        return 0;
+    }
+    print(id);
+    1
+}
+
+fn part0() -> i64 {
+    let mut n: i64 = 0;
+    n = n + good(1, "n = 0\n", "{n = 0}");
+    n = n + good(2, "n = +0\n", "{n = 0}");
+    n = n + good(3, "n = -0\n", "{n = 0}");
+    n = n + good(4, "n = 42\n", "{n = 42}");
+    n = n + good(5, "n = +42\n", "{n = 42}");
+    n = n + good(6, "n = -42\n", "{n = -42}");
+    n = n + good(7, "n = 1_000\n", "{n = 1000}");
+    n = n + good(8, "n = 1_2_3\n", "{n = 123}");
+    n = n + good(9, "n = 5_349_221\n", "{n = 5349221}");
+    n = n + good(10, "n = 9223372036854775807\n", "{n = 9223372036854775807}");
+    n = n + good(11, "n = -9223372036854775808\n", "{n = -9223372036854775808}");
+    n = n + good(12, "n = +9223372036854775807\n", "{n = 9223372036854775807}");
+    n = n + good(13, "n = 0xDEADbeef\n", "{n = 3735928559}");
+    n = n + good(14, "n = 0x00ff\n", "{n = 255}");
+    n = n + good(15, "n = 0o755\n", "{n = 493}");
+    n = n + good(16, "n = 0o01\n", "{n = 1}");
+    n = n + good(17, "n = 0b1101\n", "{n = 13}");
+    n = n + good(18, "n = 0b0\n", "{n = 0}");
+    n = n + good(19, "n = 0x7FFF_FFFF_FFFF_FFFF\n", "{n = 9223372036854775807}");
+    n = n + good(20, "n = 0b111111111111111111111111111111111111111111111111111111111111111\n", "{n = 9223372036854775807}");
+    n
+}
+
+fn part1() -> i64 {
+    let mut n: i64 = 0;
+    n = n + good(21, "n = 0o777777777777777777777\n", "{n = 9223372036854775807}");
+    n = n + good(22, "n = 0x0000000000000000000001\n", "{n = 1}");
+    n = n + bad(23, "n = 01\n");
+    n = n + bad(24, "n = -01\n");
+    n = n + bad(25, "n = +01\n");
+    n = n + bad(26, "n = 00\n");
+    n = n + bad(27, "n = 1__000\n");
+    n = n + bad(28, "n = _1\n");
+    n = n + bad(29, "n = 1_\n");
+    n = n + bad(30, "n = +_1\n");
+    n = n + bad(31, "n = -\n");
+    n = n + bad(32, "n = +\n");
+    n = n + bad(33, "n = 1-2\n");
+    n = n + bad(34, "n = --1\n");
+    n = n + bad(35, "n = ++1\n");
+    n = n + bad(36, "n = 1a\n");
+    n = n + bad(37, "n = 0x_1\n");
+    n = n + bad(38, "n = 0x\n");
+    n = n + bad(39, "n = 0X1\n");
+    n = n + bad(40, "n = +0x1\n");
+    n
+}
+
+fn part2() -> i64 {
+    let mut n: i64 = 0;
+    n = n + bad(41, "n = -0x1\n");
+    n = n + bad(42, "n = 0x1_\n");
+    n = n + bad(43, "n = 0xG\n");
+    n = n + bad(44, "n = 0o8\n");
+    n = n + bad(45, "n = 0O7\n");
+    n = n + bad(46, "n = 0o\n");
+    n = n + bad(47, "n = 0b2\n");
+    n = n + bad(48, "n = 0b_1\n");
+    n = n + bad(49, "n = 0B1\n");
+    n = n + bad(50, "n = 0b\n");
+    n = n + bad(51, "n = -0b1\n");
+    n = n + bad(52, "n = +0o1\n");
+    n = n + bad(53, "n = - 1\n");
+    n = n + bad(54, "n = 1 000\n");
+    n = n + bad(55, "n = 0_0\n");
+    n = n + bad(56, "n = 0x1.5\n");
+    n = n + bad(57, "n = 9223372036854775808\n");
+    n = n + bad(58, "n = -9223372036854775809\n");
+    n = n + bad(59, "n = 18446744073709551616\n");
+    n = n + bad(60, "n = 0x8000000000000000\n");
+    n
+}
+
+fn part3() -> i64 {
+    let mut n: i64 = 0;
+    n = n + bad(61, "n = 0xFFFFFFFFFFFFFFFF\n");
+    n = n + bad(62, "n = 0o1000000000000000000000\n");
+    n = n + bad(63, "n = 0b1000000000000000000000000000000000000000000000000000000000000000\n");
+    n = n + bad(64, "n = 99999999999999999999999\n");
+    n
+}
+
+fn main() -> i64 {
+    let mut n: i64 = 0;
+    n = n + part0();
+    n = n + part1();
+    n = n + part2();
+    n = n + part3();
+    print(64);
+    print(n);
+    return 0;
+}

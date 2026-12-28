@@ -36,10 +36,10 @@ column/tensor shape; only the **stage-1 structural scanner** is per-format.
 Everything downstream — indexing, columnar materialisation, `map` → `mic@x` —
 is **format-independent and shared**.
 
-This is a **separate fast path**. The existing scalar tree-builders
-`std/json.mind` (1358 lines) and `std/toml.mind` (1405 lines) stay exactly as
-they are for config/evidence files. This RFC does not modify them, and does
-not touch the byte-identity, oracle-parity, or fuzzer gates.
+This is a **separate fast path**. The existing scalar tree-builders,
+`std.json` and `std.toml`, stay the parsers for config and evidence files. This
+RFC does not modify them, and does not touch the byte-identity, oracle-parity,
+or fuzzer gates.
 
 ## Motivation
 
@@ -53,18 +53,17 @@ are the wrong shape for bulk:
   `637`), a **136-byte (17×8) heap record per value** (`std/json.mind:15`,
   `149`), a `jv_max_depth` recursion cap (`:68`). Right for a 4 KB config,
   wrong for 300 GB: ~100 MB/s single-core, heap-infeasible.
-- `std/toml.mind::toml_parse` — a TOML 1.0 **subset** parser (bare/quoted keys,
-  int/hex/bool, arrays, standard/inline tables), also scalar: a `load_byte`
-  helper (`std/toml.mind:391` = `__mind_load_i8(buf + i)`) in `while` loops
-  (`:176`, `:258`, `:282`, `:334`), a **104-byte (13×8) heap record per value**
-  (`std/toml.mind:22`), a `MAX_DEPTH` 512 recursion cap (`:50`). Same
-  ~100 MB/s class; explicitly **not** built for 100s of GB. Note it **defers
-  float, datetime, multi-line strings** (`std/toml.mind:16`) — so as a *bulk
-  numeric* source it is currently integer/bool-only until that Phase-2 float
-  work lands.
+- `std.toml` (`toml_read`, `toml_parse`) — a TOML 1.0.0 parser: every value
+  type, among them floats, the four date and time forms and multi-line strings,
+  with headers, dotted keys and inline tables. Also scalar: byte-by-byte `while`
+  loops (`std/toml_scan.mind`), a **208-byte (26×8) heap record per value**
+  (`std/toml_value.mind`), up to about 210 bytes of memory for one byte of
+  input, a depth cap of 512. Explicitly **not** built for 100s of GB. A float is
+  kept as its text and `tv_float_value` converts one value at a time, so as a
+  *bulk numeric* source it needs a materialiser of its own.
 
 There is **no CSV, TSV, NDJSON/JSONL, or TOON parser in `std` today** (verified:
-`ls std/` shows `json.mind` and `toml.mind` only; no `csv`/`tsv`/`ndjson`/
+`ls std/` shows `json.mind` and the `toml*.mind` files only; no `csv`/`tsv`/`ndjson`/
 `toon`). This RFC's stage-1 scanners for those formats do not exist yet and are
 marked design-only throughout.
 
@@ -541,7 +540,7 @@ Format-independent, written once; stable document-order column indexing
 Owner: `mind-dev` / `mind-mlir-lowering`. *DESIGN-ONLY.*
 
 **Phase 4 — remaining stage-1 classifiers.** JSON `{}[],:"`; TOON indentation
-+ `[N]`/`{fields}`; TOML (integer-only until `std/toml.mind:16` float lands).
++ `[N]`/`{fields}`; TOML.
 Each = 1 classifier + ARM sibling + 1 canary; stages 2–3 + back-half reused
 unchanged — the format-agnostic thesis proven. Gate: per-format canary +
 oracle parity. Owner: `mind-det-gemm`. *DESIGN-ONLY.*
@@ -652,8 +651,8 @@ runtime roadmap). *DESIGN-ONLY.*
   (real aarch64 for the neon line — `mind-cross-substrate` custody).
 - Column dtype coverage beyond f64 (i64 columns are associative-add, already
   bit-identical).
-- Whether TOML is worth a bulk stage-1 classifier at all, given `std/toml.mind`
-  defers floats (`:16`) — bulk-numeric TOML is integer-only until that lands.
+- Whether TOML is worth a bulk stage-1 classifier at all, beside the scalar
+  `std.toml` reader.
 - Whether the chunker lives in `.mind` std or as a compiler-side driver (leaning
   std, to keep it in the governed language surface).
 

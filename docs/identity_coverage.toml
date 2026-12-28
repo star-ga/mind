@@ -251,6 +251,30 @@ reason = "no workload imports it"
 name = "toml"
 reason = "no workload imports it"
 [[module]]
+name = "toml_date"
+reason = "no workload imports it"
+[[module]]
+name = "toml_dump"
+reason = "no workload imports it"
+[[module]]
+name = "toml_float"
+reason = "no workload imports it"
+[[module]]
+name = "toml_number"
+reason = "no workload imports it"
+[[module]]
+name = "toml_scan"
+reason = "no workload imports it"
+[[module]]
+name = "toml_string"
+reason = "no workload imports it"
+[[module]]
+name = "toml_table"
+reason = "no workload imports it"
+[[module]]
+name = "toml_value"
+reason = "no workload imports it"
+[[module]]
 name = "tui"
 reason = "no workload imports it"
 [[module]]

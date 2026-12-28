@@ -1,0 +1,331 @@
+// std/toml_string.mind -- keys, the four string forms of TOML 1.0, the escapes,
+// and the rules of toml_read_manifest at the end.
+//
+// The string functions start at the opening quote and give a text record, or 0 after
+// an error. A multi-line string writes each line end (LF or CR LF) as LF.
+
+import std.toml_value;
+import std.toml_scan;
+
+// Append the Unicode scalar `v` as UTF-8.
+fn toml_push_scalar(b: i64, v: i64) -> i64 {
+    if v < 128 {
+        return toml_sb_push(b, v);
+    }
+    if v < 2048 {
+        let _ = toml_sb_push(b, 192 + (v >> 6));
+        return toml_sb_push(b, 128 + (v & 63));
+    }
+    if v < 65536 {
+        let _ = toml_sb_push(b, 224 + (v >> 12));
+    } else {
+        let _ = toml_sb_push(b, 240 + (v >> 18));
+        let _ = toml_sb_push(b, 128 + ((v >> 12) & 63));
+    }
+    let _ = toml_sb_push(b, 128 + ((v >> 6) & 63));
+    toml_sb_push(b, 128 + (v & 63))
+}
+
+pub fn toml_hex_value(c: i64) -> i64 {
+    if c >= 48 && c <= 57 {
+        return c - 48;
+    }
+    if c >= 97 && c <= 102 {
+        return c - 87;
+    }
+    if c >= 65 && c <= 70 {
+        return c - 55;
+    }
+    0 - 1
+}
+
+// `\uXXXX` or `\UXXXXXXXX` with `n` digits: a Unicode scalar value, so no
+// surrogate and nothing above U+10FFFF.
+fn toml_unicode(t: i64, b: i64, n: i64) -> i64 {
+    let mut v: i64 = 0;
+    let mut i: i64 = 1;
+    while i <= n {
+        let h: i64 = toml_hex_value(toml_peek(t, i));
+        if h < 0 {
+            return toml_fail(t, 9);
+        }
+        v = v * 16 + h;
+        i = i + 1;
+    }
+    if v > 1114111 || (v >= 55296 && v <= 57343) {
+        return toml_fail(t, 10);
+    }
+    let _ = toml_adv(t, n + 1);
+    toml_push_scalar(b, v)
+}
+
+// The escape after a `\`.
+fn toml_escape(t: i64, b: i64) -> i64 {
+    let c: i64 = toml_at(t);
+    if c == 117 {
+        return toml_unicode(t, b, 4);
+    }
+    if c == 85 {
+        return toml_unicode(t, b, 8);
+    }
+    let mut v: i64 = 0 - 1;
+    if c == 98 {
+        v = 8;
+    }
+    if c == 116 {
+        v = 9;
+    }
+    if c == 110 {
+        v = 10;
+    }
+    if c == 102 {
+        v = 12;
+    }
+    if c == 114 {
+        v = 13;
+    }
+    if c == 34 || c == 92 {
+        v = c;
+    }
+    if v < 0 {
+        return toml_fail(t, 8);
+    }
+    let _ = toml_adv(t, 1);
+    toml_sb_push(b, v)
+}
+
+// One byte that stands for itself. A line end, a control byte or the end of
+// the input is an error.
+fn toml_plain(t: i64, b: i64) -> i64 {
+    let c: i64 = toml_at(t);
+    if c < 0 || toml_is_control(c) == 1 {
+        return toml_fail(t, 7);
+    }
+    let _ = toml_sb_push(b, c);
+    let _ = toml_adv(t, 1);
+    0
+}
+
+// A string in one line: `"..."` or `'...'`.
+pub fn toml_line_string(t: i64) -> i64 {
+    let q: i64 = toml_at(t);
+    let b: i64 = toml_sb_new();
+    let _ = toml_adv(t, 1);
+    while toml_failed(t) == 0 {
+        if toml_at(t) == q {
+            let _ = toml_adv(t, 1);
+            return b;
+        }
+        if toml_at(t) == 92 && q == 34 {
+            let _ = toml_adv(t, 1);
+            let _ = toml_escape(t, b);
+        } else {
+            let _ = toml_plain(t, b);
+        }
+    }
+    0
+}
+
+// A `\` at the end of a line: it takes the white space and line ends after it.
+// Returns 1 when it was one, else 0 with the position unchanged.
+fn toml_fold(t: i64) -> i64 {
+    let from: i64 = toml_pos(t);
+    let _ = toml_ws(t);
+    if toml_eol(t) == 0 {
+        let _ = toml_put_word(t, 16, from);
+        return 0;
+    }
+    while toml_eol(t) > 0 {
+        let _ = toml_adv(t, toml_eol(t));
+        let _ = toml_ws(t);
+    }
+    1
+}
+
+// Up to two quotes are text; three close the string, and one or two quotes may
+// stand right before them, so at most five are taken: a sixth is left, and the
+// line end that must follow refuses it. Returns 1 when the string is closed.
+fn toml_quote_run(t: i64, b: i64, q: i64) -> i64 {
+    let mut n: i64 = 0;
+    while n < 5 && toml_peek(t, n) == q {
+        n = n + 1;
+    }
+    let mut keep: i64 = n;
+    if n >= 3 {
+        keep = n - 3;
+    }
+    let mut i: i64 = 0;
+    while i < keep {
+        let _ = toml_sb_push(b, q);
+        i = i + 1;
+    }
+    let _ = toml_adv(t, n);
+    if n >= 3 {
+        return 1;
+    }
+    0
+}
+
+// A string over lines: `"""..."""` or `'''...'''`. A line end right after the
+// opening quotes is no text.
+pub fn toml_block_string(t: i64) -> i64 {
+    let q: i64 = toml_at(t);
+    let b: i64 = toml_sb_new();
+    let _ = toml_adv(t, 3);
+    let _ = toml_adv(t, toml_eol(t));
+    while toml_failed(t) == 0 {
+        if toml_at(t) == q {
+            if toml_quote_run(t, b, q) == 1 {
+                return b;
+            }
+        } else {
+            if toml_at(t) == 92 && q == 34 {
+                let _ = toml_adv(t, 1);
+                if toml_fold(t) == 0 {
+                    let _ = toml_escape(t, b);
+                }
+            } else {
+                let e: i64 = toml_eol(t);
+                if e > 0 {
+                    let _ = toml_sb_push(b, 10);
+                    let _ = toml_adv(t, e);
+                } else {
+                    let _ = toml_plain(t, b);
+                }
+            }
+        }
+    }
+    0
+}
+
+// A string value of either form.
+pub fn toml_string_value(t: i64) -> i64 {
+    let q: i64 = toml_at(t);
+    if toml_peek(t, 1) == q && toml_peek(t, 2) == q {
+        return toml_block_string(t);
+    }
+    toml_line_string(t)
+}
+
+// --- keys ---
+
+pub fn toml_is_bare(c: i64) -> i64 {
+    if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) {
+        return 1;
+    }
+    if (c >= 48 && c <= 57) || c == 45 || c == 95 {
+        return 1;
+    }
+    0
+}
+
+// One part of a key, or 0 after an error: a text record with two more words,
+// the byte where the key starts and its line.
+pub fn toml_key_part(t: i64) -> i64 {
+    let _ = toml_ws(t);
+    let at: i64 = toml_pos(t);
+    let line: i64 = toml_line_at(t, at);
+    let text: i64 = toml_key_text(t);
+    if text == 0 {
+        return 0;
+    }
+    let key: i64 = toml_zeroed(40);
+    let _ = toml_copy_words(text, key, 3);
+    let _ = toml_put_word(key, 24, at);
+    let _ = toml_put_word(key, 32, line);
+    key
+}
+
+fn toml_key_text(t: i64) -> i64 {
+    let c: i64 = toml_at(t);
+    if c == 34 || c == 39 {
+        return toml_line_string(t);
+    }
+    let from: i64 = toml_pos(t);
+    while toml_is_bare(toml_at(t)) == 1 {
+        let _ = toml_adv(t, 1);
+    }
+    if toml_pos(t) == from {
+        let _ = toml_fail(t, 3);
+        return 0;
+    }
+    toml_str_alloc(toml_get_word(t, 0) + from, toml_pos(t) - from)
+}
+
+// --- the compiler's reading of a Mind.toml (toml_read_manifest) ---
+//
+// The words of a reader for it: 104 is 1, 112 the byte of the first form that
+// TOML forbids and the compiler takes, 120 the key of that form, 128 the byte of
+// the first dotted key that ends at a table that only a header had made. The
+// compiler takes a document with one of these two, not with both. 0 is none.
+
+// The most tables one in the other: `cap` in a reader of TOML. For the compiler
+// 79 lists with keys of 79 parts fit into 8192.
+pub fn toml_deepest(t: i64, cap: i64) -> i64 {
+    if toml_get_word(t, 104) == 1 {
+        return 8192;
+    }
+    cap
+}
+
+// Keep a form that TOML forbids, at the byte `at`, about the key `key`. 0 in a
+// reader of TOML, which refuses it.
+pub fn toml_tolerated(t: i64, at: i64, key: i64) -> i64 {
+    if toml_get_word(t, 104) == 0 {
+        return 0;
+    }
+    if toml_get_word(t, 112) == 0 {
+        let _ = toml_put_word(t, 112, at);
+        let _ = toml_put_word(t, 120, key);
+    }
+    1
+}
+
+// The mark of a table with the mark `marks` when a dotted key goes through it.
+pub fn toml_after_dot(t: i64, marks: i64) -> i64 {
+    if toml_get_word(t, 104) == 1 && (marks == toml_implicit() || marks == toml_passed()) {
+        return toml_passed();
+    }
+    toml_by_dot()
+}
+
+// 1 when the dotted key at the byte `at` may add its value to the table `v`.
+pub fn toml_dot_ends(t: i64, v: i64, at: i64) -> i64 {
+    let marks: i64 = toml_get_word(v, 112);
+    if marks == toml_passed() {
+        if toml_get_word(t, 128) == 0 {
+            let _ = toml_put_word(t, 128, at);
+        }
+        return 1;
+    }
+    if marks == toml_by_dot() {
+        return 1;
+    }
+    0
+}
+
+// 1 when the header at the byte `at` may open the table `x`, which is there.
+pub fn toml_header_opens(t: i64, x: i64, at: i64, key: i64) -> i64 {
+    if toml_get_word(x, 112) == toml_implicit() {
+        return 1;
+    }
+    if toml_get_word(x, 112) == toml_passed() {
+        return toml_tolerated(t, at, key);
+    }
+    0
+}
+
+// 1 when a float out of range may stand: none for a reader of TOML; for the
+// compiler one that is too small (`top`, the power of ten above its first digit,
+// is not above 0), which is zero with its sign.
+pub fn toml_float_held(t: i64, r: i64, range: i64, top: i64) -> i64 {
+    if range == 0 {
+        return 1;
+    }
+    if toml_get_word(t, 104) == 0 || top > 0 {
+        return 0;
+    }
+    let _ = toml_put_word(r, 48, 1);
+    let _ = toml_put_word(r, 56, toml_get_word(r, 136) * (0 - 9223372036854775807 - 1));
+    1
+}

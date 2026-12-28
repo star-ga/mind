@@ -181,11 +181,11 @@ fn a_project_std_module_shadows_the_bundled_one() {
 
 #[test]
 fn a_program_helper_named_like_a_std_dependency_stays_local() {
-    // std.toml's object calls `vec_push`, which the runtime shim defines. A
+    // std.cli's object calls `vec_push`, which the runtime shim defines. A
     // program's own non-`pub` `vec_push` must not stand in for it, so it gets
     // internal linkage: never a global `T` symbol (a local one may be inlined
     // away entirely).
-    let main = "import std.toml;\n\nfn vec_push(a: i64, b: i64) -> i64 {\n    return a + b;\n}\n\nfn main() -> i64 {\n    let d: i64 = toml.toml_max_depth();\n    if d <= 0 {\n        return 1;\n    }\n    return vec_push(3, 4);\n}\n";
+    let main = "import std.toml;\nimport std.cli;\n\nfn vec_push(a: i64, b: i64) -> i64 {\n    return a + b;\n}\n\nfn main() -> i64 {\n    let d: i64 = toml.toml_max_depth();\n    if d <= 0 {\n        return 1;\n    }\n    if cli.args_len(cli.args_push(cli.args_new(), \"\")) != 1 {\n        return 2;\n    }\n    return vec_push(3, 4);\n}\n";
     let Some(code) = build_and_run("std_substrate_dependency_name", &[("main.mind", main)]) else {
         return;
     };
@@ -369,9 +369,9 @@ fn a_c_abi_export_colliding_with_a_std_helper_stays_exported() {
 
 #[test]
 fn a_sibling_helper_named_like_a_std_dependency_stays_local_in_a_cdylib() {
-    // std.toml calls the runtime's `vec_push`; a sibling module's own private
+    // std.cli calls the runtime's `vec_push`; a sibling module's own private
     // `vec_push` must not be exported in its place.
-    let main = "import util;\nimport std.toml;\n\npub fn go() -> i64 {\n    return util.u() + toml.toml_max_depth();\n}\n";
+    let main = "import util;\nimport std.toml;\nimport std.cli;\n\npub fn go() -> i64 {\n    return util.u() + toml.toml_max_depth() + cli.args_len(cli.args_push(cli.args_new(), \"\"));\n}\n";
     let util = "fn vec_push(a: i64, b: i64) -> i64 {\n    return a + b;\n}\n\npub fn u() -> i64 {\n    return vec_push(1, 2);\n}\n";
     let Some(so) = build_cdylib(
         "std_substrate_cdylib_sibling",

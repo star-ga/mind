@@ -1,0 +1,16 @@
+import std.string;
+import std.toml;
+
+fn main() -> i64 {
+    let src: String = "t = {a = 1,}\n";
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    let key: String = "t";
+    let v: i64 = toml_get(root, string_addr(key), string_len(key));
+    if v == 0 {
+        print(0);
+    } else {
+        print(1);
+        print(tv_tbl_len(v));
+    }
+    return 0;
+}

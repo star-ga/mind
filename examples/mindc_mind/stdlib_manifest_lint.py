@@ -112,7 +112,7 @@ _SEED_PRIVATE_PREFIXES = {"arena": ("arena_",), "async": ("async_", "sched_", "s
     "fs": ("fs_",), "io": ("io_",), "io_canon": ("canon_",), "iouring": ("io_", "iouring_", "sys_io_uring_"), "map": ("map_",),
     "json": ("jv_", "jvsb_", "jvstr_", "jvpr_"), "net": ("net_",), "process": ("proc_",), "reactor": ("reactor_",),
     "regex": ("rx_",), "ring": ("ring_",), "sha256": ("sha_",), "string": ("string_",), "time": ("time_",),
-    "toml": ("toml_", "tv_"), "tui": ("tui_",), "vec": ("vec_",)}
+    "toml": ("toml_", "tv_"), "toml_date": ("toml_", "tv_"), "toml_dump": ("toml_", "tv_"), "toml_float": ("toml_", "tv_"), "toml_number": ("toml_", "tv_"), "toml_scan": ("toml_", "tv_"), "toml_string": ("toml_", "tv_"), "toml_table": ("toml_", "tv_"), "toml_value": ("toml_", "tv_"), "tui": ("tui_",), "vec": ("vec_",)}
 
 
 # The input magics of the stage driver (nb_lane_keys.mind): in text, and as the decimal value of the

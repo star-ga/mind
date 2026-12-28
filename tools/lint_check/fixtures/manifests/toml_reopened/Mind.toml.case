@@ -1,0 +1,11 @@
+# TOML forbids this: a header for a table that a dotted key used. Read with a warning.
+[package]
+name = "p"
+version = "0.1.0"
+[x.a.b]
+[x]
+a.c.d = 1
+[x.a]
+k = 2
+[mindcraft.rules]
+"lint::trailing_whitespace" = "error"

@@ -181,6 +181,16 @@ fn mo_note(t: i64, path: i64, at: i64, text: String) -> i64 {
     mo_put(mo, 176, level)
 }
 
+// A form that TOML forbids and the compiler takes: the note that the compiler warns with.
+fn mo_note_form(t: i64, path: i64) -> i64 {
+    let mo: i64 = mo_get(t, 0);
+    let level: i64 = mo_get(mo, 176);
+    mo_put(mo, 176, 0);
+    let b: i64 = mo_say_toml(t, path, "manifest::forbidden", mo_get(t, 112));
+    mo_put(mo, 176, level);
+    mo_push_quoted(mo, b, "TOML 1.0 forbids this use of the key `", mo_get(t, 104), "`; a manifest with it is refused from 0.11 on")
+}
+
 fn mo_check_tables(t: i64, path: i64, root: i64) -> i64 {
     let mo: i64 = mo_get(t, 0);
     if mo_shape(t, path, root, "package!t build?t features?t targets?t dependencies?t profile?t exports?t mindcraft?t test?t workspace?t mind?t") < 0 {
@@ -294,6 +304,9 @@ fn mo_manifest_of(mo: i64, folder: i64) -> i64 {
         return 0;
     }
     let root: i64 = mo_get(t, 80);
+    if mo_get(t, 96) != 0 {
+        mo_note_form(t, path)
+    }
     if mo_check_tables(t, path, root) < 0 {
         return 0;
     }

@@ -1,0 +1,179 @@
+import std.string;
+import std.toml;
+
+// Prints the row when the code or the place is not the one given.
+fn row(id: i64, doc: String, nest: i64, parts: i64, code: i64, pos: i64) -> i64 {
+    let r: i64 = toml_read_within(string_addr(doc), string_len(doc), nest, parts);
+    if toml_err_code(r) == code && toml_err_pos(r) == pos {
+        return 0;
+    }
+    print(id);
+    print(toml_err_code(r));
+    print(toml_err_pos(r));
+    1
+}
+
+// The value of the key `a` of the document.
+fn a_of(doc: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(doc), string_len(doc));
+    tv_tbl_get(root, string_addr("a"), 1)
+}
+
+// Each side of both limits, in values, keys of pairs, headers and inline
+// tables; and the arrays that `[[headers]]` made, which no other array is.
+fn part1() -> i64 {
+    let mut n: i64 = 0;
+    n = n + row(1, "a = [[[1]]]", 3, 9, 0, 0);
+    n = n + row(2, "a = [[[[1]]]]", 3, 9, 25, 7);
+    n = n + row(3, "a = [1]", 0, 9, 25, 4);
+    n = n + row(4, "a = {b={c={d=1}}}", 3, 9, 0, 0);
+    n = n + row(5, "a = {b={c={d={}}}}", 3, 9, 25, 13);
+    n = n + row(6, "a = [{b=[1]}]", 3, 9, 0, 0);
+    n = n + row(7, "a = [{b=[{}]}]", 3, 9, 25, 9);
+    n = n + row(8, "a = [[1], [2], [3], {}, {}]\nb = [[1]]\nc = {}", 2, 9, 0, 0);
+    n = n + row(9, "[t.u.v.w]\na = [[1]]", 2, 9, 0, 0);
+    n = n + row(10, "[[t]]\n[[t.u]]\nx = [1]", 1, 9, 0, 0);
+    n = n + row(11, "a.b.c.d = [1]", 1, 9, 0, 0);
+    n = n + row(12, "a.b.c = 1", 9, 3, 0, 0);
+    n = n + row(13, "a.b.c.d = 1", 9, 3, 26, 6);
+    n = n + row(14, "a . b . c . d = 1", 9, 3, 26, 11);
+    n = n + row(15, "[a.b.c]", 9, 3, 0, 0);
+    n = n + row(16, "[a.b.c.d]", 9, 3, 26, 7);
+    n = n + row(17, "[[a.b.c]]", 9, 3, 0, 0);
+    n = n + row(18, "[[a.b.c.d]]", 9, 3, 26, 8);
+    n = n + row(19, "x = {a.b.c = 1}", 9, 3, 0, 0);
+    n = n + row(20, "x = {a.b.c.d = 1}", 9, 3, 26, 11);
+    n = n + row(21, "a.b.c = 1\nd.e.f = 2\n[g.h.i]\nj.k.l = 3", 9, 3, 0, 0);
+    n = n + row(22, "a = 1", 9, 1, 0, 0);
+    n = n + row(23, "a.b = 1", 9, 1, 26, 2);
+    n = n + row(24, "a = 1\na = 2", 9, 9, 18, 6);
+    n = n + row(25, "a = [1", 9, 9, 20, 6);
+    n = n + row(26, "a = 01", 9, 9, 12, 4);
+    n
+}
+
+// The text record `s` holds the bytes of `want`.
+fn same(s: i64, want: String) -> i64 {
+    if __mind_load_i64(s + 8) != string_len(want) {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < string_len(want) {
+        if __mind_load_i8(__mind_load_i64(s) + i) != string_get_byte(want, i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// toml_read_manifest, the reading of the compiler: its code, the line and the
+// key of the form it tolerates (0 and "" for none), and the code of toml_read.
+fn read_as(id: i64, buf: i64, len: i64, strict: i64, code: i64, line: i64, key: String) -> i64 {
+    let s: i64 = toml_read(buf, len);
+    let r: i64 = toml_read_manifest(buf, len);
+    let mut bad: i64 = 0;
+    if toml_err_code(s) != strict || toml_err_code(r) != code || toml_err_line(r) != line {
+        bad = 1;
+    }
+    if code == 0 && same(toml_err_reason(r), key) == 0 {
+        bad = 1;
+    }
+    if bad == 1 {
+        print(id);
+        print(toml_err_code(s));
+        print(toml_err_code(r));
+        print(toml_err_line(r));
+    }
+    bad
+}
+
+fn mrow(id: i64, doc: String, strict: i64, code: i64, line: i64, key: String) -> i64 {
+    read_as(id, string_addr(doc), string_len(doc), strict, code, line, key)
+}
+
+fn put(p: i64, at: i64, s: String, times: i64) -> i64 {
+    let mut n: i64 = at;
+    let mut k: i64 = 0;
+    while k < times {
+        let mut i: i64 = 0;
+        while i < string_len(s) {
+            __mind_store_i8(p + n, string_get_byte(s, i));
+            n = n + 1;
+            i = i + 1;
+        }
+        k = k + 1;
+    }
+    n
+}
+
+// 79 inline tables, one in the other, each with a key of 79 parts.
+fn deep(id: i64) -> i64 {
+    let p: i64 = __mind_alloc(20000);
+    let mut n: i64 = put(p, 0, "a = ", 1);
+    let mut i: i64 = 0;
+    while i < 79 {
+        n = put(p, n, "{", 1);
+        n = put(p, n, "k.", 78);
+        n = put(p, n, "k = ", 1);
+        i = i + 1;
+    }
+    n = put(p, n, "1", 1);
+    n = put(p, n, "}", 79);
+    read_as(id, p, n, 24, 0, 0, "")
+}
+
+// A document that TOML allows, and the two forms that the compiler takes.
+fn part2() -> i64 {
+    let mut n: i64 = 0;
+    n = n + mrow(27, "[x.a.b]\n[x]\na.c=1", 0, 0, 0, "");
+    n = n + mrow(28, "[[x.a.b]]\n[x]\na.c=1\n[x.a.d]", 0, 0, 0, "");
+    n = n + mrow(29, "[[x.a]]\n[x]\na.b.c=1", 18, 0, 3, "a");
+    n = n + mrow(30, "[x.a.b]\n[x]\na.c.d=1\n[x.a]\nk=2", 18, 0, 4, "a");
+    n = n + mrow(31, "[x.a.b]\n[x]\n'a'.c.d={}\n[x.a]", 18, 0, 4, "a");
+    n = n + mrow(32, "[x.a.b.c]\n[x]\na.b.d.e=1\n[x.a.b]", 18, 0, 4, "b");
+    n = n + mrow(33, "[[p.q]]\n[p]\nq.r.s=1\n[[x.a]]\n[x]\na.b.c=1", 18, 0, 3, "q");
+    n = n + mrow(34, "[x.a.b]\n[x]\na.c.d=1\n[x.a]\n[[y.q]]\n[y]\nq.r.s=1", 18, 0, 4, "a");
+    n = n + mrow(35, "[[x.a]]\n[x.y.z]\n[x]\na.b.c=1\ny.w=2", 18, 18, 5, "");
+    n = n + mrow(36, "[x.a.b]\n[x]\na.c=1\n[x.a]", 18, 18, 3, "");
+    n = n + mrow(37, "[x.a.b]\n[x]\na.c=1\n[y.a.b]\n[y]\na.c.d=1\n[y.a]", 18, 18, 3, "");
+    n = n + mrow(38, "[x.a]\n[x]\na.c=1", 18, 18, 3, "");
+    n = n + mrow(39, "[[x.a]]\n[x]\na.c=1", 18, 18, 3, "");
+    n = n + mrow(40, "[x.a.b]\n[x]\na=1", 18, 18, 3, "");
+    n = n + mrow(41, "[x.a.b]\n[x]\na.c=1\na.d=2", 0, 0, 0, "");
+    n = n + mrow(42, "a = {b.c=1, b.d=2}", 0, 0, 0, "");
+    n = n + mrow(43, "a = {b={}, b.c=1}", 19, 19, 1, "");
+    n
+}
+
+// Numbers and the limits of the compiler.
+fn part3() -> i64 {
+    let mut n: i64 = 0;
+    n = n + mrow(44, "a = 1e-400", 14, 0, 0, "");
+    n = n + mrow(45, "a = 1e400", 14, 14, 1, "");
+    n = n + mrow(46, "a = 18e307", 14, 14, 1, "");
+    n = n + mrow(47, "a = 9223372036854775808", 13, 13, 1, "");
+    n = n + deep(48);
+    let p: i64 = __mind_alloc(20000);
+    let mut l: i64 = put(p, 0, "a = ", 1);
+    l = put(p, l, "[", 80);
+    l = put(p, l, "]", 80);
+    n = n + read_as(49, p, l, 0, 25, 1, "");
+    l = put(p, 0, "k.", 79);
+    l = put(p, l, "k = 1", 1);
+    n = n + read_as(50, p, l, 0, 26, 1, "");
+    n
+}
+
+fn main() -> i64 {
+    print(50);
+    print(part1());
+    print(part2());
+    print(part3());
+    print(tv_arr_of_tables(a_of("[[a]]\n")));
+    print(tv_arr_of_tables(a_of("a = [{}]\n")));
+    print(tv_arr_of_tables(a_of("a = []\n")));
+    print(tv_arr_of_tables(a_of("[a]\n")));
+    print(tv_arr_of_tables(a_of("a = 16\n")));
+    return 0;
+}

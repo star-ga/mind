@@ -6,7 +6,8 @@
 //! what its `.out` file holds, on the MLIR back end, and on the native back end
 //! when the native back end takes the program. A program with `import
 //! std.string` runs the C runtime's twin of that module, so some programs also
-//! run against the MIND bodies under other names.
+//! run against the MIND bodies under other names. It ends with status 0, or with
+//! the status that its `.exit` file holds.
 
 #![cfg(all(
     unix,
@@ -39,7 +40,9 @@ fn judge(source: &Path, backend: &str) -> Option<String> {
     let run = Command::new(&exe).output().expect("run");
     let got = String::from_utf8_lossy(&run.stdout).into_owned();
     let want = std::fs::read_to_string(source.with_extension("out")).expect(".out");
-    (!run.status.success() || got != want).then(|| format!("{} got {got:?}", run.status))
+    let code = std::fs::read_to_string(source.with_extension("exit"))
+        .map_or(0, |t| t.trim().parse().expect(".exit"));
+    (run.status.code() != Some(code) || got != want).then(|| format!("{} got {got:?}", run.status))
 }
 
 #[test]

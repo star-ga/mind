@@ -1,0 +1,381 @@
+// std/toml_scan.mind -- the reader of std.toml: place, errors, lines and
+// comments.
+//
+// A reader is a record of words: bytes, length, position, error code, error
+// position (0..32), two digit lists that toml_number fills when it needs them
+// (40, 48), the line of the last question (56..72), the limits of a caller
+// (80..96) and the words of toml_read_manifest (104..128, see toml_value). The
+// first error stands; a reader that has one gives nothing more.
+//
+// Each code of an error has one text (toml_reason).
+
+import std.string;
+import std.toml_value;
+
+pub fn toml_reader(buf: i64, len: i64) -> i64 {
+    let t: i64 = toml_zeroed(136);
+    let _ = toml_put_word(t, 0, buf);
+    let _ = toml_put_word(t, 8, len);
+    let _ = toml_limits(t, 9223372036854775807, 9223372036854775807);
+    t
+}
+
+// The limits of a caller, words 88 and 96: the most arrays and inline tables
+// one in the other, and the most parts of one key. Word 80 counts the former.
+pub fn toml_limits(t: i64, nest: i64, parts: i64) -> i64 {
+    let _ = toml_put_word(t, 88, nest);
+    toml_put_word(t, 96, parts)
+}
+
+// One array or inline table more. 0 when the caller takes no further one.
+pub fn toml_nest_in(t: i64) -> i64 {
+    let open: i64 = toml_get_word(t, 80);
+    if open >= toml_get_word(t, 88) {
+        return 0;
+    }
+    let _ = toml_put_word(t, 80, open + 1);
+    1
+}
+
+pub fn toml_nest_out(t: i64) -> i64 {
+    toml_put_word(t, 80, toml_get_word(t, 80) - 1)
+}
+
+// 1 when a key that had `dots` points has more parts than the caller takes.
+pub fn toml_too_many_parts(t: i64, dots: i64) -> i64 {
+    if dots >= toml_get_word(t, 96) {
+        return 1;
+    }
+    0
+}
+
+// The line (from 1) of the byte `pos`. Words 56, 64 and 72 keep the byte of the
+// last question, the line ends before it and where its line starts, so a value
+// on the same line costs nothing and one further down only the bytes between.
+// `pos` must not stand before the line of the last question.
+pub fn toml_line_at(t: i64, pos: i64) -> i64 {
+    let mut i: i64 = toml_get_word(t, 56);
+    let mut ends: i64 = toml_get_word(t, 64);
+    if pos < toml_get_word(t, 72) {
+        let _ = std_bounds_stop();
+    }
+    while i < pos {
+        if toml_byte_at(toml_get_word(t, 0), i) == 10 {
+            ends = ends + 1;
+            let _ = toml_put_word(t, 72, i + 1);
+        }
+        i = i + 1;
+    }
+    let _ = toml_put_word(t, 56, i);
+    let _ = toml_put_word(t, 64, ends);
+    ends + 1
+}
+
+pub fn toml_fail(t: i64, code: i64) -> i64 {
+    if toml_get_word(t, 24) == 0 {
+        let _ = toml_put_word(t, 24, code);
+        let _ = toml_put_word(t, 32, toml_get_word(t, 16));
+    }
+    0 - 1
+}
+
+pub fn toml_fail_at(t: i64, code: i64, pos: i64) -> i64 {
+    if toml_get_word(t, 24) == 0 {
+        let _ = toml_put_word(t, 24, code);
+        let _ = toml_put_word(t, 32, pos);
+    }
+    0 - 1
+}
+
+pub fn toml_failed(t: i64) -> i64 {
+    if toml_get_word(t, 24) != 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn toml_pos(t: i64) -> i64 {
+    toml_get_word(t, 16)
+}
+
+// The byte `n` places after the position, -1 past the end.
+pub fn toml_peek(t: i64, n: i64) -> i64 {
+    let p: i64 = toml_get_word(t, 16) + n;
+    if p >= toml_get_word(t, 8) {
+        return 0 - 1;
+    }
+    toml_byte_at(toml_get_word(t, 0), p)
+}
+
+pub fn toml_at(t: i64) -> i64 {
+    toml_peek(t, 0)
+}
+
+pub fn toml_adv(t: i64, n: i64) -> i64 {
+    toml_put_word(t, 16, toml_get_word(t, 16) + n)
+}
+
+// --- lines ---
+
+// The line (from 1) and the column in bytes (from 1) of the place `pos`.
+pub fn toml_put_place(r: i64, buf: i64, pos: i64) -> i64 {
+    let mut line: i64 = 1;
+    let mut start: i64 = 0;
+    let mut i: i64 = 0;
+    while i < pos {
+        if __mind_load_i8(buf + i) == 10 {
+            line = line + 1;
+            start = i + 1;
+        }
+        i = i + 1;
+    }
+    __mind_store_i64(r + 16, pos);
+    __mind_store_i64(r + 24, line);
+    __mind_store_i64(r + 32, pos - start + 1);
+    0
+}
+
+pub fn toml_ws(t: i64) -> i64 {
+    while toml_at(t) == 32 || toml_at(t) == 9 {
+        let _ = toml_adv(t, 1);
+    }
+    0
+}
+
+// The length of the line end at the position (LF or CR LF), or 0.
+pub fn toml_eol(t: i64) -> i64 {
+    let c: i64 = toml_at(t);
+    if c == 10 {
+        return 1;
+    }
+    if c == 13 && toml_peek(t, 1) == 10 {
+        return 2;
+    }
+    0
+}
+
+// A byte that no comment and no string may hold as it is: every control but tab.
+pub fn toml_is_control(c: i64) -> i64 {
+    if (c >= 0 && c < 32 && c != 9) || c == 127 {
+        return 1;
+    }
+    0
+}
+
+// Spaces and one comment. Returns 0, or -1 after an error.
+pub fn toml_comment(t: i64) -> i64 {
+    let _ = toml_ws(t);
+    if toml_at(t) != 35 {
+        return 0;
+    }
+    while toml_at(t) >= 0 && toml_eol(t) == 0 {
+        if toml_is_control(toml_at(t)) == 1 {
+            return toml_fail(t, 2);
+        }
+        let _ = toml_adv(t, 1);
+    }
+    0
+}
+
+// Spaces, comments and line ends.
+pub fn toml_blank(t: i64) -> i64 {
+    let mut more: i64 = 1;
+    while more == 1 {
+        if toml_comment(t) < 0 {
+            return 0 - 1;
+        }
+        let n: i64 = toml_eol(t);
+        let _ = toml_adv(t, n);
+        if n == 0 {
+            more = 0;
+        }
+    }
+    0
+}
+
+// After a statement: spaces, a comment, then a line end or the end.
+pub fn toml_line_end(t: i64) -> i64 {
+    if toml_comment(t) < 0 {
+        return 0 - 1;
+    }
+    if toml_at(t) < 0 || toml_eol(t) > 0 {
+        return 0;
+    }
+    toml_fail(t, 6)
+}
+
+// The offset of the first byte sequence that is not UTF-8 by RFC 3629, or -1.
+// It reads the bytes as they are: no text record is made of them.
+fn toml_utf8_bad(buf: i64, len: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < len {
+        let b: i64 = __mind_load_i8(buf + i) & 255;
+        let mut wide: i64 = 1;
+        let mut low: i64 = 128;
+        let mut high: i64 = 191;
+        if b >= 128 {
+            if b < 194 || b > 244 {
+                return i;
+            }
+            wide = 2;
+            if b >= 224 {
+                wide = 3;
+            }
+            if b >= 240 {
+                wide = 4;
+            }
+            if b == 224 {
+                low = 160;
+            }
+            if b == 237 {
+                high = 159;
+            }
+            if b == 240 {
+                low = 144;
+            }
+            if b == 244 {
+                high = 143;
+            }
+        }
+        if i > len - wide {
+            return i;
+        }
+        let mut k: i64 = 1;
+        while k < wide {
+            let c: i64 = __mind_load_i8(buf + i + k) & 255;
+            if c < low || c > high {
+                return i;
+            }
+            low = 128;
+            high = 191;
+            k = k + 1;
+        }
+        i = i + wide;
+    }
+    0 - 1
+}
+
+// The document must be UTF-8 (RFC 3629); a BOM at its start is skipped.
+pub fn toml_start(t: i64) -> i64 {
+    let buf: i64 = toml_get_word(t, 0);
+    let len: i64 = toml_get_word(t, 8);
+    if len < 0 {
+        return toml_fail(t, 1);
+    }
+    let bad: i64 = toml_utf8_bad(buf, len);
+    if bad >= 0 {
+        return toml_fail_at(t, 1, bad);
+    }
+    if toml_peek(t, 0) == 239 && toml_peek(t, 1) == 187 && toml_peek(t, 2) == 191 {
+        let _ = toml_adv(t, 3);
+    }
+    0
+}
+
+// 1 when the bytes at the position are those of `w`.
+pub fn toml_is_word(t: i64, w: String) -> i64 {
+    let n: i64 = string_len(w);
+    let mut i: i64 = 0;
+    while i < n {
+        if toml_peek(t, i) != string_get_byte(w, i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// The text of an error code, "" for 0.
+pub fn toml_reason(code: i64) -> String {
+    if code <= 7 {
+        return toml_reason_text(code);
+    }
+    if code <= 17 {
+        return toml_reason_value(code);
+    }
+    toml_reason_shape(code)
+}
+
+fn toml_reason_text(code: i64) -> String {
+    if code == 0 {
+        return "";
+    }
+    if code == 1 {
+        return "the bytes are not UTF-8";
+    }
+    if code == 2 {
+        return "a control byte in a comment";
+    }
+    if code == 3 {
+        return "a key is expected here";
+    }
+    if code == 4 {
+        return "`=` is expected here";
+    }
+    if code == 5 {
+        return "a value is expected here";
+    }
+    if code == 6 {
+        return "the end of the line is expected here";
+    }
+    "a text without its closing quote, or with a control byte"
+}
+
+fn toml_reason_value(code: i64) -> String {
+    if code == 8 {
+        return "an escape that TOML does not have";
+    }
+    if code == 9 {
+        return "an escape with too few hexadecimal digits";
+    }
+    if code == 10 {
+        return "an escape that is no character";
+    }
+    if code == 11 {
+        return "a digit is expected here";
+    }
+    if code == 12 {
+        return "a number with a 0 before it";
+    }
+    if code == 13 {
+        return "the number does not fit into 64 bits";
+    }
+    if code == 14 {
+        return "the number does not fit into a 64-bit float";
+    }
+    if code == 15 {
+        return "a digit of a date or a time is expected here";
+    }
+    if code == 16 {
+        return "`-` or `:` of a date or a time is expected here";
+    }
+    "a part of a date or a time is out of its range"
+}
+
+fn toml_reason_shape(code: i64) -> String {
+    if code == 18 {
+        return "the key is given twice";
+    }
+    if code == 19 {
+        return "the key has a value already and is no table";
+    }
+    if code == 20 {
+        return "`,` or `]` is expected here";
+    }
+    if code == 21 {
+        return "`,` or `}` is expected here";
+    }
+    if code == 22 {
+        return "`]` is expected here";
+    }
+    if code == 23 {
+        return "a value is nested too deep";
+    }
+    if code == 24 {
+        return "a key has too many parts";
+    }
+    if code == 25 {
+        return "more arrays and inline tables one in the other than the caller takes";
+    }
+    "a key has more parts than the caller takes"
+}

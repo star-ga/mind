@@ -1,0 +1,103 @@
+import std.string;
+import std.toml;
+
+// `n` copies of `s`.
+fn many(s: String, n: i64) -> String {
+    let mut out: String = "";
+    let mut i: i64 = 0;
+    while i < n {
+        out = string_push_str(out, s);
+        i = i + 1;
+    }
+    out
+}
+
+fn four(a: String, b: String, c: String, d: String) -> String {
+    let mut out: String = string_push_str("", a);
+    out = string_push_str(out, b);
+    out = string_push_str(out, c);
+    string_push_str(out, d)
+}
+
+// 0 for an accepted document, else the code of the error.
+fn code(src: String) -> i64 {
+    toml_err_code(toml_read(string_addr(src), string_len(src)))
+}
+
+// 1 when the error of the document has the text `want`.
+fn why(src: String, want: String) -> i64 {
+    let r: i64 = toml_read(string_addr(src), string_len(src));
+    let text: i64 = toml_err_reason(r);
+    if __mind_load_i64(text + 8) != string_len(want) {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < string_len(want) {
+        if __mind_load_i8(__mind_load_i64(text) + i) != string_get_byte(want, i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// An accepted document is also written and read again.
+fn again(src: String) -> i64 {
+    let root: i64 = toml_parse(string_addr(src), string_len(src));
+    if root == 0 {
+        return 0;
+    }
+    let two: i64 = toml_dump_doc(root);
+    if toml_parse(__mind_load_i64(two), __mind_load_i64(two + 8)) == 0 {
+        return 0;
+    }
+    1
+}
+
+fn is(id: i64, got: i64, want: i64) -> i64 {
+    if got == want {
+        return 0;
+    }
+    print(id);
+    print(got);
+    1
+}
+
+fn part0() -> i64 {
+    let mut n: i64 = 0;
+    n = n + is(1, why(four("a = ", many("[", 513), many("]", 513), "\n"), "a value is nested too deep"), 1);
+    n = n + is(2, why(four("[", many("a.", 512), "b]", "\n"), "a key has too many parts"), 1);
+    n = n + is(3, code(four("a = ", many("[", 512), many("]", 512), "\n")), 0);
+    n = n + is(4, code(four("a = ", many("[", 513), many("]", 513), "\n")), 23);
+    n = n + is(5, again(four("a = ", many("[", 512), many("]", 512), "\n")), 1);
+    n = n + is(6, code(four("a = ", many("{b = ", 512), "1", many("}", 512))), 0);
+    n = n + is(7, code(four("a = ", many("{b = ", 513), "1", many("}", 513))), 23);
+    n = n + is(8, code(four("[", many("a.", 511), "b]", "\n")), 0);
+    n = n + is(9, code(four("[", many("a.", 512), "b]", "\n")), 24);
+    n = n + is(10, again(four("[", many("a.", 511), "b]", "\n")), 1);
+    n = n + is(11, code(four(many("a.", 512), "b = 1", "\n", "")), 0);
+    n = n + is(12, code(four(many("a.", 513), "b = 1", "\n", "")), 24);
+    n = n + is(13, code(four("[[", many("a.", 510), "b]]", "\n")), 0);
+    n = n + is(14, code(four("[[", many("a.", 511), "b]]", "\n")), 24);
+    n = n + is(15, code(four("[", many("a.", 510), "b]\nc = [1]", "\n")), 0);
+    n = n + is(16, code(four("[", many("a.", 510), "b]\nc = [[1]]", "\n")), 23);
+    n
+}
+
+fn part1() -> i64 {
+    let mut n: i64 = 0;
+    n = n + is(17, code(four("a = ", many("[", 100000), many("]", 100000), "\n")), 23);
+    n = n + is(18, code(four("[", many("a.", 99999), "b]", "\n")), 24);
+    n = n + is(19, code(four(many("a.", 99999), "b = 1", "\n", "")), 24);
+    n = n + is(20, code(four("a = ", many("[", 100000), "", "")), 23);
+    n
+}
+
+fn main() -> i64 {
+    let mut n: i64 = 0;
+    n = n + part0();
+    n = n + part1();
+    print(20);
+    print(n);
+    return 0;
+}

@@ -1,0 +1,267 @@
+// std/toml_date.mind -- the four date and time forms of TOML 1.0 (RFC 3339).
+//
+// A value keeps its text with `T` between date and time and `Z` for the zero
+// offset, both as capitals; the digits stand as written, so no fraction is cut.
+//   kind 6 offset date-time  1979-05-27T07:32:00.5-07:00
+//   kind 7 local date-time   1979-05-27T07:32:00
+//   kind 8 local date        1979-05-27
+//   kind 9 local time        07:32:00.999
+// A month has its days (29 February in leap years only), an hour is 0..23, a
+// minute 0..59, a second 0..60 (RFC 3339 allows the leap second), an offset
+// hour 0..23.
+
+import std.arena;
+import std.toml_value;
+import std.toml_scan;
+
+pub fn toml_offset_kind() -> i64 {
+    6
+}
+
+pub fn toml_local_kind() -> i64 {
+    7
+}
+
+pub fn toml_date_kind() -> i64 {
+    8
+}
+
+pub fn toml_time_kind() -> i64 {
+    9
+}
+
+fn toml_is_digit(c: i64) -> i64 {
+    if c >= 48 && c <= 57 {
+        return 1;
+    }
+    0
+}
+
+// `n` digits in `low`..`high`: their number, or -1 after an error.
+fn toml_date_part(t: i64, n: i64, low: i64, high: i64) -> i64 {
+    let at: i64 = toml_pos(t);
+    let mut v: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let c: i64 = toml_at(t);
+        if toml_is_digit(c) == 0 {
+            return toml_fail(t, 15);
+        }
+        v = v * 10 + c - 48;
+        let _ = toml_adv(t, 1);
+        i = i + 1;
+    }
+    if v < low || v > high {
+        return toml_fail_at(t, 17, at);
+    }
+    v
+}
+
+fn toml_date_mark(t: i64, c: i64) -> i64 {
+    if toml_at(t) != c {
+        return toml_fail(t, 16);
+    }
+    let _ = toml_adv(t, 1);
+    0
+}
+
+fn toml_month_days(year: i64, month: i64) -> i64 {
+    if month == 2 {
+        if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) {
+            return 29;
+        }
+        return 28;
+    }
+    if month == 4 || month == 6 || month == 9 || month == 11 {
+        return 30;
+    }
+    31
+}
+
+// `07:32:00.999`
+fn toml_clock(t: i64) -> i64 {
+    if toml_date_part(t, 2, 0, 23) < 0 || toml_date_mark(t, 58) < 0 || toml_date_part(t, 2, 0, 59) < 0 {
+        return 0 - 1;
+    }
+    if toml_date_mark(t, 58) < 0 || toml_date_part(t, 2, 0, 60) < 0 {
+        return 0 - 1;
+    }
+    if toml_at(t) == 46 {
+        let _ = toml_adv(t, 1);
+        if toml_date_part(t, 1, 0, 9) < 0 {
+            return 0 - 1;
+        }
+        while toml_is_digit(toml_at(t)) == 1 {
+            let _ = toml_adv(t, 1);
+        }
+    }
+    0
+}
+
+// `Z`, `-07:00`, or nothing: 1 when there is an offset, 0 when not, -1 after an
+// error.
+fn toml_zone(t: i64) -> i64 {
+    let c: i64 = toml_at(t);
+    if c == 90 || c == 122 {
+        let _ = toml_adv(t, 1);
+        return 1;
+    }
+    if c != 43 && c != 45 {
+        return 0;
+    }
+    let _ = toml_adv(t, 1);
+    if toml_date_part(t, 2, 0, 23) < 0 || toml_date_mark(t, 58) < 0 {
+        return 0 - 1;
+    }
+    if toml_date_part(t, 2, 0, 59) < 0 {
+        return 0 - 1;
+    }
+    1
+}
+
+// The value with the bytes from `from` to the position as its text.
+fn toml_date_new(t: i64, kind: i64, from: i64, depth: i64) -> i64 {
+    let r: i64 = toml_rec_new(kind, depth);
+    let b: i64 = toml_sb_new();
+    let mut i: i64 = from;
+    while i < toml_pos(t) {
+        let mut c: i64 = toml_byte_at(toml_get_word(t, 0), i);
+        if c == 116 || c == 32 {
+            c = 84;
+        }
+        if c == 122 {
+            c = 90;
+        }
+        let _ = toml_sb_push(b, c);
+        i = i + 1;
+    }
+    let _ = toml_put_word(r, 8, toml_get_word(b, 0));
+    let _ = toml_put_word(r, 16, toml_get_word(b, 8));
+    let _ = toml_put_word(r, 24, toml_get_word(b, 16));
+    r
+}
+
+// A date, a time or both at the position. Returns the value, or 0.
+pub fn toml_date_value(t: i64, depth: i64) -> i64 {
+    let at: i64 = toml_pos(t);
+    if toml_peek(t, 2) == 58 {
+        if toml_clock(t) < 0 {
+            return 0;
+        }
+        return toml_date_new(t, toml_time_kind(), at, depth);
+    }
+    let year: i64 = toml_date_part(t, 4, 0, 9999);
+    if year < 0 || toml_date_mark(t, 45) < 0 {
+        return 0;
+    }
+    let month: i64 = toml_date_part(t, 2, 1, 12);
+    if month < 0 || toml_date_mark(t, 45) < 0 {
+        return 0;
+    }
+    if toml_date_part(t, 2, 1, toml_month_days(year, month)) < 0 {
+        return 0;
+    }
+    let c: i64 = toml_at(t);
+    if c != 84 && c != 116 && (c != 32 || toml_is_digit(toml_peek(t, 1)) == 0) {
+        return toml_date_new(t, toml_date_kind(), at, depth);
+    }
+    let _ = toml_adv(t, 1);
+    if toml_clock(t) < 0 {
+        return 0;
+    }
+    let zone: i64 = toml_zone(t);
+    if zone < 0 {
+        return 0;
+    }
+    if zone == 1 {
+        return toml_date_new(t, toml_offset_kind(), at, depth);
+    }
+    toml_date_new(t, toml_local_kind(), at, depth)
+}
+
+// --- reading the fields of a value ---
+
+// The number of `n` digits at `from` of the text of the value.
+fn toml_field(h: i64, from: i64, n: i64) -> i64 {
+    let a: i64 = toml_get_word(h, 8);
+    let mut v: i64 = 0;
+    let mut i: i64 = from;
+    while i < from + n {
+        v = v * 10 + toml_byte_at(a, i) - 48;
+        i = i + 1;
+    }
+    v
+}
+
+// Year (`part` 0), month (1) or day (2). A local time has none: the program
+// stops.
+pub fn toml_date_field(h: i64, part: i64) -> i64 {
+    let kind: i64 = toml_get_word(h, 0);
+    if kind < toml_offset_kind() || kind > toml_date_kind() {
+        let _ = std_bounds_stop();
+    }
+    if part == 0 {
+        return toml_field(h, 0, 4);
+    }
+    toml_field(h, part * 3 + 2, 2)
+}
+
+// Where the clock starts in the text. A local date has none: the program stops.
+fn toml_clock_at(h: i64) -> i64 {
+    let kind: i64 = toml_get_word(h, 0);
+    if kind == toml_time_kind() {
+        return 0;
+    }
+    if kind != toml_offset_kind() && kind != toml_local_kind() {
+        let _ = std_bounds_stop();
+    }
+    11
+}
+
+// Hour (`part` 0), minute (1) or second (2).
+pub fn toml_time_field(h: i64, part: i64) -> i64 {
+    toml_field(h, toml_clock_at(h) + part * 3, 2)
+}
+
+// The fraction of the second in nanoseconds; more digits are cut, as TOML
+// permits.
+pub fn toml_time_nanos_of(h: i64) -> i64 {
+    let a: i64 = toml_get_word(h, 8);
+    let n: i64 = toml_get_word(h, 16);
+    let mut i: i64 = toml_clock_at(h) + 8;
+    if i >= n || toml_byte_at(a, i) != 46 {
+        return 0;
+    }
+    let mut v: i64 = 0;
+    let mut count: i64 = 0;
+    while count < 9 {
+        i = i + 1;
+        let mut d: i64 = 0;
+        if i < n && toml_byte_at(a, i) >= 48 && toml_byte_at(a, i) <= 57 {
+            d = toml_byte_at(a, i) - 48;
+        } else {
+            i = n;
+        }
+        v = v * 10 + d;
+        count = count + 1;
+    }
+    v
+}
+
+// The offset from UTC in minutes. Only an offset date-time has one: for any
+// other value the program stops.
+pub fn toml_offset_of(h: i64) -> i64 {
+    if toml_get_word(h, 0) != toml_offset_kind() {
+        let _ = std_bounds_stop();
+    }
+    let a: i64 = toml_get_word(h, 8);
+    let n: i64 = toml_get_word(h, 16);
+    if toml_byte_at(a, n - 1) == 90 {
+        return 0;
+    }
+    let minutes: i64 = toml_field(h, n - 5, 2) * 60 + toml_field(h, n - 2, 2);
+    if toml_byte_at(a, n - 6) == 45 {
+        return 0 - minutes;
+    }
+    minutes
+}

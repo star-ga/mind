@@ -159,14 +159,14 @@ fn duplicate_bare_name_is_refused_by_admission_when_never_called() {
 #[test]
 fn std_symbol_collision_is_refused() {
     let p = Project::new("stdcollide");
-    // `toml_bytes_eq` is a private helper of std/toml.mind.
+    // `toml_part` is a private helper of std/toml.mind.
     p.write(
         "src/helper.mind",
-        "pub fn toml_bytes_eq(a: i64, b: i64) -> i64 {\n    return a;\n}\n",
+        "pub fn toml_part(a: i64, b: i64) -> i64 {\n    return a;\n}\n",
     );
     p.write(
         "src/main.mind",
-        "import helper;\n\nfn main() -> i64 {\n    return toml_bytes_eq(1, 2);\n}\n",
+        "import helper;\n\nfn main() -> i64 {\n    return toml_part(1, 2);\n}\n",
     );
     let (code, err, artifact) = p.build_native("src/main.mind");
     assert_ne!(code, 0, "a std-name collision must refuse: {err}");

@@ -64,6 +64,11 @@ manifests/keys	a.mind	0	host
 manifests/keys	--reporter json a.mind	0	host	
 manifests/keys	--fix a.mind	0	host	
 manifests/last	a.mind	1	host	
+manifests/toml_moved	a.mind	1	host	
+manifests/toml_list	a.mind	1	host	
+manifests/toml_reopened	a.mind	1	host	
+manifests/toml_limits	a.mind	1	host	
+manifests/toml_both	a.mind	0	host	
 alone	body.mind	1	host	
 alone	--reporter json body.mind	1	host	
 alone	--reporter lsp body.mind	1	host	

@@ -1,0 +1,153 @@
+// std/toml_dump.mind -- values written back as TOML.
+//
+// A value is written in its value form: a table as `{k = v, ...}`, an array as
+// `[v, ...]`, a string as a basic string, a float or a date as its text. Every
+// TOML 1.0 reader takes `x = <that form>` and gets the same value.
+
+import std.string;
+import std.toml_value;
+import std.toml_string;
+
+fn toml_dump_text(sb: i64, s: String) -> i64 {
+    toml_sb_add(sb, string_addr(s), string_len(s))
+}
+
+fn toml_hex_digit(v: i64) -> i64 {
+    if v < 10 {
+        return 48 + v;
+    }
+    55 + v
+}
+
+// A basic string: the short escapes, `\u00XX` for the other controls.
+fn toml_dump_string(sb: i64, addr: i64, n: i64) -> i64 {
+    let _ = toml_sb_push(sb, 34);
+    let mut i: i64 = 0;
+    while i < n {
+        let b: i64 = toml_byte_at(addr, i);
+        let mut e: i64 = 0;
+        if b == 34 || b == 92 {
+            e = b;
+        }
+        if b == 8 {
+            e = 98;
+        }
+        if b == 9 {
+            e = 116;
+        }
+        if b == 10 {
+            e = 110;
+        }
+        if b == 12 {
+            e = 102;
+        }
+        if b == 13 {
+            e = 114;
+        }
+        if e != 0 {
+            let _ = toml_sb_push(sb, 92);
+            let _ = toml_sb_push(sb, e);
+        } else {
+            if b < 32 || b == 127 {
+                let _ = toml_sb_push(sb, 92);
+                let _ = toml_sb_push(sb, 117);
+                let _ = toml_sb_push(sb, 48);
+                let _ = toml_sb_push(sb, 48);
+                let _ = toml_sb_push(sb, toml_hex_digit(b >> 4));
+                let _ = toml_sb_push(sb, toml_hex_digit(b & 15));
+            } else {
+                let _ = toml_sb_push(sb, b);
+            }
+        }
+        i = i + 1;
+    }
+    toml_sb_push(sb, 34)
+}
+
+// A key: bare when every byte may stand bare, else a basic string.
+pub fn toml_dump_key(sb: i64, key: i64) -> i64 {
+    let addr: i64 = toml_get_word(key, 0);
+    let n: i64 = toml_get_word(key, 8);
+    let mut i: i64 = 0;
+    while i < n && toml_is_bare(toml_byte_at(addr, i)) == 1 {
+        i = i + 1;
+    }
+    if n > 0 && i == n {
+        return toml_sb_add(sb, addr, n);
+    }
+    toml_dump_string(sb, addr, n)
+}
+
+// The digits of `v <= 0`, so the least integer needs no negation.
+fn toml_dump_digits(sb: i64, v: i64) -> i64 {
+    if v <= 0 - 10 {
+        let _ = toml_dump_digits(sb, v / 10);
+    }
+    toml_sb_push(sb, 48 - (v - (v / 10) * 10))
+}
+
+fn toml_dump_int(sb: i64, v: i64) -> i64 {
+    if v < 0 {
+        let _ = toml_sb_push(sb, 45);
+        return toml_dump_digits(sb, v);
+    }
+    toml_dump_digits(sb, 0 - v)
+}
+
+fn toml_dump_array(sb: i64, tv: i64) -> i64 {
+    let _ = toml_sb_push(sb, 91);
+    let n: i64 = toml_get_word(tv, 56);
+    let mut i: i64 = 0;
+    while i < n {
+        if i > 0 {
+            let _ = toml_dump_text(sb, ", ");
+        }
+        let _ = toml_dump_value(sb, __mind_load_i64(toml_get_word(tv, 48) + i * 8));
+        i = i + 1;
+    }
+    toml_sb_push(sb, 93)
+}
+
+// `key = value` of entry `i` of a table.
+pub fn toml_dump_entry(sb: i64, tv: i64, i: i64) -> i64 {
+    let _ = toml_dump_key(sb, __mind_load_i64(toml_get_word(tv, 72) + i * 8));
+    let _ = toml_dump_text(sb, " = ");
+    toml_dump_value(sb, __mind_load_i64(toml_get_word(tv, 80) + i * 8))
+}
+
+fn toml_dump_table(sb: i64, tv: i64) -> i64 {
+    let _ = toml_sb_push(sb, 123);
+    let n: i64 = toml_get_word(tv, 88);
+    let mut i: i64 = 0;
+    while i < n {
+        if i > 0 {
+            let _ = toml_dump_text(sb, ", ");
+        }
+        let _ = toml_dump_entry(sb, tv, i);
+        i = i + 1;
+    }
+    toml_sb_push(sb, 125)
+}
+
+pub fn toml_dump_value(sb: i64, tv: i64) -> i64 {
+    let k: i64 = toml_get_word(tv, 0);
+    if k == 0 {
+        return toml_dump_string(sb, toml_get_word(tv, 8), toml_get_word(tv, 16));
+    }
+    if k == 1 {
+        return toml_dump_int(sb, toml_get_word(tv, 32));
+    }
+    if k == 2 {
+        if toml_get_word(tv, 40) == 1 {
+            return toml_dump_text(sb, "true");
+        }
+        return toml_dump_text(sb, "false");
+    }
+    if k == 3 {
+        return toml_dump_array(sb, tv);
+    }
+    if k == 4 {
+        return toml_dump_table(sb, tv);
+    }
+    toml_sb_add(sb, toml_get_word(tv, 8), toml_get_word(tv, 16))
+}

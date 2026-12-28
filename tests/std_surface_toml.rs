@@ -131,7 +131,7 @@ fn toml_parse_calls_tv_make_tbl() {
     let ir = lower_toml_mind();
     let body = fn_body(&ir, "toml_parse");
     // toml_parse must call tv_make_tbl() to construct the root table.
-    // __mind_alloc will appear in tv_alloc which is called by tv_make_tbl.
+    // __mind_alloc appears in toml_zeroed, which tv_make_tbl reaches.
     // We verify tv_make_tbl is called directly from the body.
     let make_tbl_calls = count_calls_recursive(body, "tv_make_tbl");
     assert!(

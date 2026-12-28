@@ -47,8 +47,10 @@ pub(crate) struct DepRoot {
     pub(crate) root: PathBuf,
     /// Every `.mind` file below `root`, in byte order.
     pub(crate) files: Vec<PathBuf>,
-    /// The bytes of the dependency `Mind.toml` (they place `root`).
+    /// The bytes of the dependency `Mind.toml` (they place `root`), for the key of the build.
     pub(crate) manifest: Vec<u8>,
+    /// What these bytes say. They are read one time: a second reader could take another form.
+    pub(crate) declares: ProjectManifest,
 }
 
 /// The path dependencies of the project at `project_root`, ordered by name.
@@ -131,7 +133,8 @@ fn parse(dir: &Path) -> Result<(ProjectManifest, Vec<u8>)> {
         .and_then(|mut file| file.read_to_end(&mut bytes))
         .map_err(|e| anyhow!("cannot read {}: {e}", path.display()))?;
     let text = std::str::from_utf8(&bytes).map_err(|e| anyhow!("{}: {e}", path.display()))?;
-    let manifest = toml::from_str(text).map_err(|e| anyhow!("{}: {e}", path.display()))?;
+    let manifest = toml::from_str(&super::manifest_keys::toml_forms::as_toml(text, &path))
+        .map_err(|e| anyhow!("{}: {e}", path.display()))?;
     Ok((manifest, bytes))
 }
 
@@ -191,12 +194,8 @@ pub(crate) fn resolve_dep(base: &Path, name: &str, raw: &str) -> Result<DepRoot>
         root,
         files,
         manifest,
+        declares: package,
     })
-}
-
-/// The manifest of a resolved dependency, from the bytes that placed its root.
-pub(crate) fn manifest_of(dep: &DepRoot) -> Result<super::ProjectManifest> {
-    Ok(toml::from_str(std::str::from_utf8(&dep.manifest)?)?)
 }
 
 /// The source roots of one build: the root package's and its dependencies'.

@@ -1,0 +1,11 @@
+# Both forms in one document: the compiler does not take it.
+[package]
+name = "p"
+version = "0.1.0"
+[[x.a]]
+[x.y.z]
+[x]
+a.b.c = 1
+y.w = 2
+[mindcraft.rules]
+"lint::trailing_whitespace" = "error"

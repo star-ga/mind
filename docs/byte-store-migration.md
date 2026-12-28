@@ -13,7 +13,7 @@
 
 ## Why this exists
 
-`std.string` / `std.sha256` / `std.toml` / `std.tui` currently write single
+`std.string` / `std.sha256` / `std.tui` currently write single
 bytes with `__mind_store_i64(addr + i, byte)`, where the intrinsic actually
 writes 8 bytes. Each byte-store clobbers the next 7 bytes; subsequent
 byte-stores at `i+1`, `i+2`, … overwrite that clobber. The LAST byte-store
@@ -65,16 +65,10 @@ The i64-aligned scratch stores at lines 175, 179, 245–252 (those have
 `* 8` or are full-i64-value writes into the working `w[]` and `h[]`
 arrays) are **legitimate i64 stores** — do not touch.
 
-### `std/toml.mind` — MIXED (most sites are legitimate i64 stores; only 2 are byte-stores)
+### `std.toml` — nothing to migrate
 
-| Line | Form | Action |
-|------|------|--------|
-| 129  | `__mind_store_i64(dst + i, __mind_load_i64(src + i) & 255);` | **migrate** — byte copy. Replace store with `__mind_store_i8` (load side mask is fine). |
-| 138  | `__mind_store_i64(dst + i * 8, __mind_load_i64(src + i * 8));` | **keep** — i64-aligned full-word copy. |
-| 166, 237, 269, 270 | i64-aligned stores with `* 8` offsets | **keep** — legitimate i64 stores into the keys/vals backing arrays. |
-| 498  | `__mind_store_i64(new_dat + old_len, b);` | **migrate** — byte append. Replace with `__mind_store_i8`. |
-
-The TomlValue struct header writes at lines 71–96 (`h + 0`, `h + 8`, `h + 16`, …) are i64-aligned struct ABI — **keep as `__mind_store_i64`.**
+The reader and writer in `std/toml*.mind` write a byte with `__mind_store_i8` and
+a word with `__mind_store_i64`.
 
 ### `std/tui.mind` — 0 byte-stores, 1 byte-read
 

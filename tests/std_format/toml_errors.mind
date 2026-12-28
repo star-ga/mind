@@ -1,0 +1,125 @@
+import std.string;
+import std.toml;
+
+// The text record `sb` holds `want`.
+fn toml_t_same(sb: i64, want: String) -> i64 {
+    if __mind_load_i64(sb + 8) != string_len(want) {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(sb);
+    let mut i: i64 = 0;
+    while i < string_len(want) {
+        if __mind_load_i8(a + i) != string_get_byte(want, i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// A refused document: no root, and the code, line, column and reason of the error.
+// Returns 1 and prints the number of the case when any of them differs.
+fn refused(id: i64, src: String, code: i64, line: i64, col: i64, why: String) -> i64 {
+    let r: i64 = toml_read(string_addr(src), string_len(src));
+    let mut bad: i64 = 0;
+    if toml_root(r) != 0 || toml_parse(string_addr(src), string_len(src)) != 0 {
+        bad = 1;
+    }
+    if toml_err_code(r) != code || toml_err_line(r) != line || toml_err_col(r) != col {
+        bad = 1;
+    }
+    if toml_t_same(toml_err_reason(r), why) == 0 {
+        bad = 1;
+    }
+    if bad == 1 {
+        print(id);
+        print(toml_err_code(r));
+        print(toml_err_line(r));
+        print(toml_err_col(r));
+    }
+    bad
+}
+
+fn src33() -> String {
+    let mut s: String = "";
+    s = string_push_byte(s, 97);
+    s = string_push_byte(s, 32);
+    s = string_push_byte(s, 61);
+    s = string_push_byte(s, 32);
+    s = string_push_byte(s, 49);
+    s = string_push_byte(s, 10);
+    s = string_push_byte(s, 98);
+    s = string_push_byte(s, 32);
+    s = string_push_byte(s, 61);
+    s = string_push_byte(s, 32);
+    s = string_push_byte(s, 34);
+    s = string_push_byte(s, 255);
+    s = string_push_byte(s, 34);
+    s = string_push_byte(s, 10);
+    s
+}
+
+fn part0() -> i64 {
+    let mut n: i64 = 0;
+    n = n + refused(1, "a = 1\nb = \n", 5, 2, 5, "a value is expected here");
+    n = n + refused(2, "a = 1 x\n", 6, 1, 7, "the end of the line is expected here");
+    n = n + refused(3, "a = 1\na = 2\n", 18, 2, 1, "the key is given twice");
+    n = n + refused(4, "[a]\n[a]\n", 18, 2, 1, "the key is given twice");
+    n = n + refused(5, "x = \"abc\n", 7, 1, 9, "a text without its closing quote, or with a control byte");
+    n = n + refused(6, "n = 9223372036854775808\n", 13, 1, 5, "the number does not fit into 64 bits");
+    n = n + refused(7, "n = 1e400\n", 14, 1, 5, "the number does not fit into a 64-bit float");
+    n = n + refused(8, "n = 01\n", 12, 1, 5, "a number with a 0 before it");
+    n = n + refused(9, "n = 1__2\n", 11, 1, 7, "a digit is expected here");
+    n = n + refused(10, "d = 1979-02-30\n", 17, 1, 13, "a part of a date or a time is out of its range");
+    n = n + refused(11, "d = 1979-02-3\n", 15, 1, 14, "a digit of a date or a time is expected here");
+    n = n + refused(12, "d = 07:32\n", 16, 1, 10, "`-` or `:` of a date or a time is expected here");
+    n = n + refused(13, "a = [1 2]\n", 20, 1, 8, "`,` or `]` is expected here");
+    n = n + refused(14, "t = {a = 1,}\n", 3, 1, 12, "a key is expected here");
+    n = n + refused(15, "t = {a = 1\n}\n", 21, 1, 11, "`,` or `}` is expected here");
+    n = n + refused(16, "a = 1\r", 6, 1, 6, "the end of the line is expected here");
+    n = n + refused(17, "x = 1\n# \0\n", 2, 2, 3, "a control byte in a comment");
+    n = n + refused(18, "[a\n", 22, 1, 3, "`]` is expected here");
+    n = n + refused(19, "a 1\n", 4, 1, 3, "`=` is expected here");
+    n = n + refused(20, "s = \"\\e\"\n", 8, 1, 7, "an escape that TOML does not have");
+    n
+}
+
+fn part1() -> i64 {
+    let mut n: i64 = 0;
+    n = n + refused(21, "s = \"\\u12\"\n", 9, 1, 7, "an escape with too few hexadecimal digits");
+    n = n + refused(22, "s = \"\\uD800\"\n", 10, 1, 7, "an escape that is no character");
+    n = n + refused(23, "a = 1\n[a]\n", 18, 2, 1, "the key is given twice");
+    n = n + refused(24, "a = {}\n[a.b]\n", 19, 2, 1, "the key has a value already and is no table");
+    n = n + refused(25, "a.b = 1\na.b.c = 2\n", 19, 2, 3, "the key has a value already and is no table");
+    n = n + refused(26, "x = @\n", 5, 1, 5, "a value is expected here");
+    n = n + refused(27, "a = 1\n\n  = 2\n", 3, 3, 3, "a key is expected here");
+    n = n + refused(28, "x = 1\n[a.b]\n[a]\nb.c = 1\n", 18, 4, 1, "the key is given twice");
+    n = n + refused(29, "﻿a = @\n", 5, 1, 8, "a value is expected here");
+    n = n + refused(30, "[[a]\n", 22, 1, 5, "`]` is expected here");
+    n = n + refused(31, "[[a] ]\n", 22, 1, 5, "`]` is expected here");
+    n = n + refused(32, "k0 = 1\nk1 = 1\nk2 = 1\nk3 = 1\nk4 = 1\nk5 = 1\nk6 = 1\nk7 = 1\nk8 = 1\nk9 = 1\nk10 = 1\nk11 = 1\nk12 = 1\nk13 = 1\nk14 = 1\nk15 = 1\nk16 = 1\nk17 = 1\nk18 = 1\nk19 = 1\nk20 = 1\nk21 = 1\nk22 = 1\nk23 = 1\nk24 = 1\nk25 = 1\nk26 = 1\nk27 = 1\nk28 = 1\nk29 = 1\nk30 = 1\nk31 = 1\nk32 = 1\nk33 = 1\nk34 = 1\nk35 = 1\nk36 = 1\nk37 = 1\nk38 = 1\nk39 = 1\nk40 = 1\nk41 = 1\nk42 = 1\nk43 = 1\nk44 = 1\nk45 = 1\nk46 = 1\nk47 = 1\nk48 = 1\nk49 = 1\nk50 = 1\nk51 = 1\nk52 = 1\nk53 = 1\nk54 = 1\nk55 = 1\nk56 = 1\nk57 = 1\nk58 = 1\nk59 = 1\nk60 = 1\nk61 = 1\nk62 = 1\nk63 = 1\nk64 = 1\nk65 = 1\nk66 = 1\nk67 = 1\nk68 = 1\nk69 = 1\nk70 = 1\nk71 = 1\nk72 = 1\nk73 = 1\nk74 = 1\nk75 = 1\nk76 = 1\nk77 = 1\nk78 = 1\nk79 = 1\nk80 = 1\nk81 = 1\nk82 = 1\nk83 = 1\nk84 = 1\nk85 = 1\nk86 = 1\nk87 = 1\nk88 = 1\nk89 = 1\nk90 = 1\nk91 = 1\nk92 = 1\nk93 = 1\nk94 = 1\nk95 = 1\nk96 = 1\nk97 = 1\nk98 = 1\nk99 = 1\nk100 = 1\nk101 = 1\nk102 = 1\nk103 = 1\nk104 = 1\nk105 = 1\nk106 = 1\nk107 = 1\nk108 = 1\nk109 = 1\nk110 = 1\nk111 = 1\nk112 = 1\nk113 = 1\nk114 = 1\nk115 = 1\nk116 = 1\nk117 = 1\nk118 = 1\nk119 = 1\nk120 = 1\nk121 = 1\nk122 = 1\nk123 = 1\nk124 = 1\nk125 = 1\nk126 = 1\nk127 = 1\nk0 = 1\nk1 = 1\nk2 = 1\nk3 = 1\nk4 = 1\nk5 = 1\nk6 = 1\nk7 = 1\nk8 = 1\nk9 = 1\nk10 = 1\nk11 = 1\nk12 = 1\nk13 = 1\nk14 = 1\nk15 = 1\nk16 = 1\nk17 = 1\nk18 = 1\nk19 = 1\nk20 = 1\nk21 = 1\nk22 = 1\nk23 = 1\nk24 = 1\nk25 = 1\nk26 = 1\nk27 = 1\nk28 = 1\nk29 = 1\nk30 = 1\nk31 = 1\nk32 = 1\nk33 = 1\nk34 = 1\nk35 = 1\nk36 = 1\nk37 = 1\nk38 = 1\nk39 = 1\nk40 = 1\nk41 = 1\nk42 = 1\nk43 = 1\nk44 = 1\nk45 = 1\nk46 = 1\nk47 = 1\nk48 = 1\nk49 = 1\nk50 = 1\nk51 = 1\nk52 = 1\nk53 = 1\nk54 = 1\nk55 = 1\nk56 = 1\nk57 = 1\nk58 = 1\nk59 = 1\nk60 = 1\nk61 = 1\nk62 = 1\nk63 = 1\nk64 = 1\nk65 = 1\nk66 = 1\nk67 = 1\nk68 = 1\nk69 = 1\nk70 = 1\nk71 = 1\nk72 = 1\nk73 = 1\nk74 = 1\nk75 = 1\nk76 = 1\nk77 = 1\nk78 = 1\nk79 = 1\nk80 = 1\nk81 = 1\nk82 = 1\nk83 = 1\nk84 = 1\nk85 = 1\nk86 = 1\nk87 = 1\nk88 = 1\nk89 = 1\nk90 = 1\nk91 = 1\nk92 = 1\nk93 = 1\nk94 = 1\nk95 = 1\nk96 = 1\nk97 = 1\nk98 = 1\nk99 = 1\nk100 = 1\nk101 = 1\nk102 = 1\nk103 = 1\nk104 = 1\nk105 = 1\nk106 = 1\nk107 = 1\nk108 = 1\nk109 = 1\nk110 = 1\nk111 = 1\nk112 = 1\nk113 = 1\nk114 = 1\nk115 = 1\nk116 = 1\nk117 = 1\nk118 = 1\nk119 = 1\nk120 = 1\nk121 = 1\nk122 = 1\nk123 = 1\nk124 = 1\nk125 = 1\nk126 = 1\nk127 = 1\n", 18, 129, 1, "the key is given twice");
+    n = n + refused(33, src33(), 1, 2, 6, "the bytes are not UTF-8");
+    n
+}
+
+// An accepted document: a root, and no error.
+fn accepted() -> i64 {
+    let src: String = "a = 1\n";
+    let r: i64 = toml_read(string_addr(src), string_len(src));
+    if toml_root(r) == 0 || toml_err_code(r) != 0 || toml_err_pos(r) != 0 {
+        return 1;
+    }
+    if toml_err_line(r) != 0 || toml_err_col(r) != 0 || __mind_load_i64(toml_err_reason(r) + 8) != 0 {
+        return 1;
+    }
+    0
+}
+
+fn main() -> i64 {
+    let mut n: i64 = accepted();
+    n = n + part0();
+    n = n + part1();
+    print(33);
+    print(n);
+    return 0;
+}

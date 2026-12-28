@@ -12,6 +12,7 @@ import lint_path;
 import lint_project;
 import lint_refuse;
 import lint_sort;
+import mo_state;
 
 fn lint_manifest_severity(word: i64) -> i64 {
     let mut sev: i64 = 3;
@@ -67,12 +68,31 @@ pub fn lint_manifest_config(p: i64, root: i64) -> i64 {
     c
 }
 
-// The unknown keys of the document `root` in the words of the compiler, to the standard error.
+// The warning of the compiler about a form that TOML forbids, when the manifest has one. The reader
+// of the manifest is at `p + 8` (lint_project_open); mo_toml.mind gives its words.
+fn lint_manifest_form(p: i64, o: i64) -> i64 {
+    let t: i64 = __mind_load_i64(p + 8);
+    if mo_get(t, 96) == 0 {
+        return 0;
+    }
+    let path: i64 = lint_project_manifest(p);
+    let mo: i64 = __mind_load_i64(p);
+    lint_text(o, "mindc: warning: ");
+    lint_add_bytes(o, lint_path_at(path), lint_len(path));
+    lint_text(o, ", line ");
+    lint_num(o, mo_get(t, 96));
+    lint_text(o, ": TOML 1.0 forbids this use of the key `");
+    lint_add_bytes(o, mo_name_addr(mo, mo_get(t, 104)), mo_name_len(mo, mo_get(t, 104)));
+    lint_text(o, "`; a manifest with it is refused from 0.11 on\n")
+}
+
+// The warnings of the compiler about the manifest with the document `root`, to the standard error.
 pub fn lint_manifest_warn(p: i64, root: i64) -> i64 {
     let build: i64 = lint_new();
     let top: i64 = lint_new();
     lint_project_unused(p, root, build, top);
     let o: i64 = lint_new();
+    lint_manifest_form(p, o);
     let keys: i64 = lint_sort_names(build);
     let mut i: i64 = 0;
     while i < lint_len(keys) {

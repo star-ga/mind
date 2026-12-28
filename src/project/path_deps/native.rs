@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Result, anyhow};
 
 use super::c_code::code_of;
-use super::{dep_roots, manifest_of};
+use super::dep_roots;
 use crate::ast::{ExternBinding, Literal, Node};
 use crate::eval::closures::node_children_ref;
 use crate::project::{EmitKind, ProjectManifest, resolve_build_sources};
@@ -120,7 +120,8 @@ pub(crate) fn uncompiled_c(
     };
     // A dependency that does not resolve stopped the source selection, where the build reads it.
     for dep in dep_roots(project_root).unwrap_or_default() {
-        let c_texts: Vec<String> = manifest_of(&dep)?
+        let c_texts: Vec<String> = dep
+            .declares
             .targets
             .values()
             .flat_map(|t| t.native_sources.iter().flatten())

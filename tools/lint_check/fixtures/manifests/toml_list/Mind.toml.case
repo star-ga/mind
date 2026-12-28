@@ -1,0 +1,9 @@
+# TOML forbids this: a dotted key into a list of tables. Read with a warning until 0.11.
+[package]
+name = "p"
+version = "0.1.0"
+[[x.a]]
+[x]
+a.b.c = 1
+[mindcraft.rules]
+"lint::trailing_whitespace" = "error"

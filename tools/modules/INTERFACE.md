@@ -1,17 +1,13 @@
 # The module system in MIND: interface
 
-Version 2.8. `mo_interface()` gives 2. The check command, the type check, the driver and the lint
+Version 2.9. `mo_interface()` gives 2. The check command, the type check, the driver and the lint
 tool build on it. A later change of a function, of a cell or of the meaning of a code is version 3.
 A new function, a new code or a better text is 2.9 and so on. Each one is named here.
 
-**New in 2.8.** No function and no code is new.
+**New in 2.9.** One code is new, no function.
 
-- A path that begins with `std` names the standard library and never a file of the project, with and
-  without a declared list. `src/std/vec.mind` is `crate.std.vec`, `src/std.mind` is `crate.std`.
-- The word after `as` of a `pub import` is a word of the module for an item too: with
-  `pub import b.fb as gg;` in `a`, `import a.gg;` was E2002 and names `a`.
-- `import::self` is a note up to version 0.11.0 of the compiler, because compilers took it, and the
-  error that it was after that version (section 7).
+- `Mind.toml` and `Mind.lock` are read with `std.toml` as the compiler reads them. A form that TOML
+  forbids and the compiler takes is the note `manifest::forbidden`, with line and column.
 
 Older changes stand in CHANGES.md. RULES.md has the exact rules. ANSWERS.md answers the questions of the users one by one.
 
@@ -304,6 +300,7 @@ for a file with `mo_parsed` not 0, at the first error of the front.
 | `build::reserved_root_stem` | 1 | route 2: `lib`, `main` or `mod` beside the entry | |
 | `build::duplicate_main` | 1 | route 2: a second `main` in the set | |
 | `build::not_reached` | 0 | route 2: a file is not a part of the build | |
+| `manifest::forbidden` | 0 | a form that TOML forbids and the compiler takes until 0.11: a dotted key into a `[[name]]` list, or a `[header]` for a table that a dotted key used | |
 | `manifest::invalid` | 1 | `Mind.toml` is not valid, with line and column in the text, also an unknown key in `[mind]` or `[mindcraft]`; route 2: a target that is neither a block of the manifest nor a class | |
 | `manifest::toolchain` | 1 | the version of `mo_set_version` is not in the window of `[mind]`, or a bound of it is no version. It counts when the project is read, also for one file with a local import. The window of a dependency is not tested: a note `manifest::not_checked` | host |
 | `manifest::missing` | 1 | routes 2 and 3 without a path: no `Mind.toml` in the current folder or above | host |

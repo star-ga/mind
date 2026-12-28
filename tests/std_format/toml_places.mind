@@ -1,0 +1,109 @@
+import std.string;
+import std.toml;
+
+// The bytes of `s` to `p + at`; the next free offset.
+fn put(p: i64, at: i64, s: String) -> i64 {
+    let mut i: i64 = 0;
+    while i < string_len(s) {
+        __mind_store_i8(p + at + i, string_get_byte(s, i));
+        i = i + 1;
+    }
+    at + i
+}
+
+fn key(t: i64, s: String) -> i64 {
+    tv_tbl_get(t, string_addr(s), string_len(s))
+}
+
+// Prints the row and the word when the place of `v` is not the one given.
+fn row(id: i64, v: i64, byte: i64, line: i64, kbyte: i64, kline: i64) -> i64 {
+    let mut n: i64 = 0;
+    if tv_place(v, 0) != byte {
+        n = 1;
+    }
+    if tv_place(v, 1) != line {
+        n = n + 2;
+    }
+    if tv_place(v, 2) != kbyte {
+        n = n + 4;
+    }
+    if tv_place(v, 3) != kline {
+        n = n + 8;
+    }
+    if n != 0 {
+        print(id);
+        print(n);
+        return 1;
+    }
+    0
+}
+
+// The document: keys and values of every form, a comment, a CRLF, texts over
+// more lines, tables made by a dotted key and on the way of a header, one that
+// a later header opens, and two elements of an array of tables.
+fn doc(p: i64) -> i64 {
+    let mut n: i64 = 0;
+    n = put(p, n, "# head\n");
+    n = put(p, n, "top = 1\n");
+    n = put(p, n, "  \"b c\"   =   \"x\"\r\n");
+    n = put(p, n, "text = \"\"\"\n");
+    n = put(p, n, "line\n");
+    n = put(p, n, "line\"\"\"\n");
+    n = put(p, n, "arr = [\n");
+    n = put(p, n, "  10, # c\n");
+    n = put(p, n, "  [ true ,\n");
+    n = put(p, n, "      2.5 ],\n");
+    n = put(p, n, "\n");
+    n = put(p, n, "  { a = 1, b . c = 1979-05-27 }\n");
+    n = put(p, n, "]\n");
+    n = put(p, n, "x . y = 07:32:00\n");
+    n = put(p, n, "[ p . q ]\n");
+    n = put(p, n, "r = -inf\n");
+    n = put(p, n, "[p]\n");
+    n = put(p, n, "s = '''\n");
+    n = put(p, n, "'''\n");
+    n = put(p, n, "[[ t ]]\n");
+    n = put(p, n, "u = 0x1F\n");
+    n = put(p, n, "[[t]]\n");
+    n = put(p, n, "\n");
+    n = put(p, n, "[ t . v ]\n");
+    n = put(p, n, "g . h = false\n");
+    n = put(p, n, "  g . i = 2\n");
+    n
+}
+
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(1024);
+    let root: i64 = toml_parse(p, doc(p));
+    let mut n: i64 = 0;
+    n = n + row(1, root, 0, 1, 0, 0);
+    n = n + row(2, key(root, "top"), 13, 2, 7, 2);
+    n = n + row(3, key(root, "b c"), 29, 3, 17, 3);
+    n = n + row(4, key(root, "text"), 41, 4, 34, 4);
+    n = n + row(5, key(root, "arr"), 64, 7, 58, 7);
+    n = n + row(6, tv_arr_get(key(root, "arr"), 0), 68, 8, 0, 0);
+    n = n + row(7, tv_arr_get(key(root, "arr"), 1), 78, 9, 0, 0);
+    n = n + row(8, tv_arr_get(tv_arr_get(key(root, "arr"), 1), 0), 80, 9, 0, 0);
+    n = n + row(9, tv_arr_get(tv_arr_get(key(root, "arr"), 1), 1), 93, 10, 0, 0);
+    n = n + row(10, tv_arr_get(key(root, "arr"), 2), 103, 12, 0, 0);
+    n = n + row(11, key(tv_arr_get(key(root, "arr"), 2), "a"), 109, 12, 105, 12);
+    n = n + row(12, key(tv_arr_get(key(root, "arr"), 2), "b"), 112, 12, 112, 12);
+    n = n + row(13, key(key(tv_arr_get(key(root, "arr"), 2), "b"), "c"), 120, 12, 116, 12);
+    n = n + row(14, key(root, "x"), 135, 14, 135, 14);
+    n = n + row(15, key(key(root, "x"), "y"), 143, 14, 139, 14);
+    n = n + row(16, key(root, "p"), 171, 17, 154, 15);
+    n = n + row(17, key(key(root, "p"), "q"), 152, 15, 158, 15);
+    n = n + row(18, key(key(key(root, "p"), "q"), "r"), 166, 16, 162, 16);
+    n = n + row(19, key(key(root, "p"), "s"), 179, 18, 175, 18);
+    n = n + row(20, key(root, "t"), 187, 20, 190, 20);
+    n = n + row(21, tv_arr_get(key(root, "t"), 0), 187, 20, 0, 0);
+    n = n + row(22, key(tv_arr_get(key(root, "t"), 0), "u"), 199, 21, 195, 21);
+    n = n + row(23, tv_arr_get(key(root, "t"), 1), 204, 22, 0, 0);
+    n = n + row(24, key(tv_arr_get(key(root, "t"), 1), "v"), 211, 24, 217, 24);
+    n = n + row(25, key(key(tv_arr_get(key(root, "t"), 1), "v"), "g"), 221, 25, 221, 25);
+    n = n + row(26, key(key(key(tv_arr_get(key(root, "t"), 1), "v"), "g"), "h"), 229, 25, 225, 25);
+    n = n + row(27, key(key(key(tv_arr_get(key(root, "t"), 1), "v"), "g"), "i"), 245, 26, 241, 26);
+    print(27);
+    print(n);
+    return 0;
+}

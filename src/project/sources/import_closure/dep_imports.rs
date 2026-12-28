@@ -17,7 +17,7 @@ use super::{declared_imports, module_path_of};
 use crate::ast::Node;
 use crate::project::DependencySpec;
 use crate::project::artifact::{below_target, resolve_import_module};
-use crate::project::path_deps::{DepRoot, manifest_of, resolve_dep};
+use crate::project::path_deps::{DepRoot, resolve_dep};
 use crate::project::sources::canonical_project_root;
 use crate::project::sources::free_names::free_names;
 use crate::type_checker::nerve_walk;
@@ -61,10 +61,8 @@ impl<'a> Package<'a> {
 
 /// The packages that `dep` declares by path, without the root package, by name.
 fn declared_by_path(root: &Path, dep: &DepRoot) -> Vec<DepRoot> {
-    let Ok(manifest) = manifest_of(dep) else {
-        return Vec::new();
-    };
-    let mut found: Vec<DepRoot> = manifest
+    let mut found: Vec<DepRoot> = dep
+        .declares
         .dependencies
         .iter()
         .filter_map(|(name, spec)| match spec {
