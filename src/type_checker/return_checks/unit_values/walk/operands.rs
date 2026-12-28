@@ -15,14 +15,13 @@ use crate::type_checker::nerve_walk::for_each_child;
 const NUMBER: &TypeAnn = &TypeAnn::ScalarI64;
 const OPERAND: Need<'static> = Need {
     judged: true,
-    tail: false,
     ty: Some(NUMBER),
+    ..NOTHING
 };
 /// A side of `==`: not judged alone, and the end of an imported call is asked for.
 const SIDE: Need<'static> = Need {
-    judged: false,
     tail: true,
-    ty: None,
+    ..NOTHING
 };
 
 impl<'a> Walk<'a, '_> {
@@ -121,5 +120,13 @@ impl<'a> Walk<'a, '_> {
             Node::IndexAssign { .. } | Node::Print { .. } | Node::Assert { .. } => End::Unit,
             _ => End::Value,
         }
+    }
+}
+
+/// Is `node` the written unit `()`, also in parentheses?
+pub(super) fn is_written_unit(node: &Node) -> bool {
+    match node {
+        Node::Paren(inner, _) => is_written_unit(inner),
+        node => matches!(node, Node::Tuple { elements, .. } if elements.is_empty()),
     }
 }

@@ -13,7 +13,7 @@
 use std::collections::BTreeSet;
 
 use super::walk::Walk;
-use super::{End, Facts, TYPE_ERR_CODE, nerve_walk};
+use super::{End, Facts, TYPE_ERR_CODE, at, nerve_walk};
 use crate::ast::{FnDefData, Module, Node, Span};
 use crate::diagnostics::{NO_VALUE_CODE, Severity};
 use crate::eval::lower::collection_result::{functions, value_reads};
@@ -21,6 +21,58 @@ use crate::type_checker::{Pretty, diag_from_span};
 
 const READ: &str = "type mismatch: no value is read here";
 const LATER: &str = "from 0.11 on this is refused";
+const GIVES_ZERO: &str = ", and such a call gives 0; end it with `return <value>;` or an \
+                          expression (there an `if` needs an `else`)";
+const BEHIND_LAST: &str = ": a `;` stands behind its last expression; take the `;` away or write \
+                           `return <value>;`";
+const BEHIND_A_WAY: &str = ": a `;` stands behind the last expression of a branch at its end; \
+                            take the `;` away or write `return <value>;`";
+
+/// The text for a function that can come to its end without a value.
+fn no_end(def: &FnDefData, why: &str) -> String {
+    let name = &def.name;
+    format!(
+        "type mismatch: the function `{name}` can come to its end without a value{why}; {LATER}"
+    )
+}
+
+/// Does a `;` stand behind the last expression of a way through `stmts`? `open` holds the
+/// statements that give no value without a `;` too.
+fn ends_behind(facts: &Facts, stmts: &[Node], form: Span, open: &BTreeSet<(usize, usize)>) -> bool {
+    let Some(last) = stmts.last() else {
+        return false;
+    };
+    match last {
+        _ if open.contains(&at(last.span())) => false,
+        _ if facts.ends_in_semicolon(last, form) => !ends_a_way(last) && !gives_nothing(last),
+        Node::Block { stmts, span } | Node::Region { body: stmts, span } => {
+            ends_behind(facts, stmts, *span, open)
+        }
+        Node::If {
+            then_branch,
+            else_branch: Some(other),
+            span,
+            ..
+        } => ends_behind(facts, then_branch, *span, open) || ends_behind(facts, other, *span, open),
+        Node::Match { arms, .. } => arms.iter().any(|arm| {
+            ends_behind(
+                facts,
+                std::slice::from_ref(&arm.body),
+                arm.body.span(),
+                open,
+            )
+        }),
+        _ => false,
+    }
+}
+
+/// Does `last` never hand on to the end of its list?
+fn ends_a_way(last: &Node) -> bool {
+    matches!(
+        last,
+        Node::Return { .. } | Node::While { .. } | Node::Break { .. } | Node::Continue { .. }
+    )
+}
 
 /// The functions whose reads are judged.
 #[derive(Default)]
@@ -61,13 +113,14 @@ pub(super) fn judged<'a>(facts: &Facts<'a>, module: &'a Module) -> Judged {
 /// Warn at the closing brace of each function with a result type whose end can give no value, and at
 /// each `return;` in it.
 pub(super) fn open_ends<'a>(
-    facts: &Facts<'a>,
+    facts: &mut Facts<'a>,
     module: &'a Module,
     src: &str,
     file: Option<&str>,
     errs: &mut Vec<Pretty>,
 ) {
     let mut found = Vec::new();
+    let mut open = Vec::new();
     for item in &module.items {
         nerve_walk::walk(item, &mut |node| {
             let Node::FnDef(def, span) = node else {
@@ -82,23 +135,10 @@ pub(super) fn open_ends<'a>(
             let brace = Span::new(span.end().saturating_sub(1), span.end());
             let end = Walk::end_of(facts, def);
             let dropped = end != End::Never && drops_its_end(def, brace, src);
-            if dropped || end == End::Unit {
-                let why = match dropped {
-                    true => {
-                        ": a `;` stands behind its last expression; take the `;` away or \
-                             write `return <value>;`"
-                    }
-                    false => {
-                        ", and such a call gives 0; end it with `return <value>;` or an \
-                              expression (there an `if` needs an `else`)"
-                    }
-                };
-                let text = format!(
-                    "type mismatch: the function `{}` can come to its end without a value{why}; \
-                     {LATER}",
-                    def.name
-                );
-                found.push((brace, text));
+            if dropped {
+                found.push((brace, no_end(def, BEHIND_LAST)));
+            } else if end == End::Unit {
+                open.push((brace, &**def));
             }
             for at in bare_returns(&def.body) {
                 let text = format!(
@@ -110,7 +150,23 @@ pub(super) fn open_ends<'a>(
             }
         });
     }
-    found.sort_unstable_by_key(|(at, _)| (at.start(), at.end()));
+    // A way whose last expression has a `;` still gives its value: only the others give 0.
+    let braces = std::mem::take(&mut facts.braces);
+    let ways: Vec<_> = (open.iter())
+        .map(|(_, def)| Walk::ways(facts, def))
+        .collect();
+    facts.braces = braces;
+    for ((brace, def), (end, open)) in open.into_iter().zip(ways) {
+        let open = open.into_iter().map(at).collect();
+        let behind = ends_behind(facts, &def.body, Span::new(0, 0), &open);
+        if end == End::Unit || !behind {
+            found.push((brace, no_end(def, GIVES_ZERO)));
+        }
+        if behind {
+            found.push((brace, no_end(def, BEHIND_A_WAY)));
+        }
+    }
+    found.sort_by_key(|(at, _)| (at.start(), at.end()));
     for (at, text) in found {
         warn(src, file, text, at, errs);
     }
@@ -134,13 +190,9 @@ fn drops_its_end(def: &FnDefData, brace: Span, src: &str) -> bool {
     let Some(last) = def.body.last() else {
         return false;
     };
-    let ends_a_way = matches!(
-        last,
-        Node::Return { .. } | Node::While { .. } | Node::Break { .. } | Node::Continue { .. }
-    );
     let behind = src.get(last.span().end()..brace.start());
     let behind = behind.map(|text| crate::parser::blank_comments(text).trim_start().to_string());
-    !ends_a_way && !gives_nothing(last) && behind.is_some_and(|text| text.starts_with(';'))
+    !ends_a_way(last) && !gives_nothing(last) && behind.is_some_and(|text| text.starts_with(';'))
 }
 
 /// The places of `return;` in `stmts`. A function and a closure in them have a result of their own.

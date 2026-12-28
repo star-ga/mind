@@ -70,7 +70,7 @@ pub(super) fn std_vec(name: &str, callee: &str, span: Span) -> bool {
 }
 
 /// `node` without its parentheses.
-fn bare(node: &Node) -> &Node {
+pub(super) fn bare(node: &Node) -> &Node {
     match node {
         Node::Paren(inner, _) => bare(inner),
         _ => node,

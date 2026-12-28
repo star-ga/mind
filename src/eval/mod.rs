@@ -506,6 +506,10 @@ pub fn eval_module_value_with_env_mode(
 
     let read = crate::type_checker::local_qualifier::unfold(m);
     let m = read.as_ref().unwrap_or(m);
+    #[cfg(feature = "std-surface")]
+    let closed = crate::type_checker::lowering_refusals::close_open_ends(m, false);
+    #[cfg(feature = "std-surface")]
+    let m = closed.as_ref().unwrap_or(m);
     let normalized = string_record::normalize_module(m)?;
     let m = normalized.as_ref().unwrap_or(m);
     extern_c_intrinsics::refuse_address_calls(m)?;

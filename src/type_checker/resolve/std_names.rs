@@ -22,6 +22,8 @@ use std::sync::OnceLock;
 
 use super::{FxSet, fn_values::only_fns};
 use crate::ast::Module;
+#[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
+use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, in_no_build};
 
 /// The name-level facts one std module, or a union of several, declares.
 #[derive(Default)]
@@ -102,6 +104,31 @@ fn implicit_union() -> StdNames {
     StdNames::default()
 }
 
+/// The std module that a build does not compile and that has the function `name` for itself alone:
+/// no build holds such a function, so no file can call it.
+#[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
+pub(super) fn private_of(name: &str) -> Option<&'static str> {
+    let has = |module: &&str| private_fns(module).is_some_and(|fns| fns.contains(name));
+    AMBIENT_STD.into_iter().find(has)
+}
+
+#[cfg(not(any(feature = "cross-module-imports", feature = "std-surface")))]
+pub(super) fn private_of(_name: &str) -> Option<&'static str> {
+    None
+}
+
+/// The functions of an ambient `module` that the runtime support does not give.
+#[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
+fn private_fns(module: &str) -> Option<FxSet> {
+    let ast = AMBIENT_STD
+        .contains(&module)
+        .then(|| crate::project::stdlib::bundled_module_ast(module))??;
+    let (mut fns, mut values) = (FxSet::default(), FxSet::default());
+    super::collect_non_fn_decl_names(ast, &mut values, &mut fns);
+    fns.retain(|name| in_no_build(module, name));
+    Some(fns)
+}
+
 /// Does a std module that needs no import declare the function `name`?
 #[cfg(feature = "cross-module-imports")]
 pub(crate) fn declares_fn_without_import(name: &str) -> bool {
@@ -178,7 +205,15 @@ fn module_names(module: &str) -> Option<&'static StdNames> {
         .iter()
         .position(|(name, _)| *name == module)?;
     CACHE[index]
-        .get_or_init(|| bundled_module_ast(module).map(StdNames::of))
+        .get_or_init(|| {
+            let mut names = bundled_module_ast(module).map(StdNames::of)?;
+            // What check knows of these modules is what a build links of them.
+            for name in private_fns(module).into_iter().flatten() {
+                names.names.remove(&name);
+                names.fns.remove(&name);
+            }
+            Some(names)
+        })
         .as_ref()
 }
 

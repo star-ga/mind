@@ -60,6 +60,12 @@ pub(crate) fn runtime_support_exports() -> &'static HashSet<&'static str> {
     EXPORTS.get_or_init(|| runtime_src::exported_names().collect())
 }
 
+/// Is `name`, a function of the std `module`, in no build? No object of a program has the MIND body
+/// of an ambient module: what the runtime support does not give is a private part of that source.
+pub(crate) fn in_no_build(module: &str, name: &str) -> bool {
+    AMBIENT_STD.contains(&module) && !runtime_support_exports().contains(name)
+}
+
 /// What a native build of one program links from std.
 pub(crate) struct StdLinkSet {
     linked: BTreeSet<&'static str>,
@@ -166,9 +172,25 @@ mod tests {
         ] {
             assert!(exports.contains(name), "{name} must be a shim export");
         }
-        for name in ["vec_free", "vec_zeroed", "map_str_key_eq"] {
+        for name in ["map_str_key_eq", "vec_bounds_stop", "string_utf8_span"] {
             assert!(!exports.contains(name), "{name} is not a shim export");
         }
+    }
+
+    /// What an ambient module gives to a program (`pub`) is in each build of it.
+    #[test]
+    fn the_runtime_support_has_each_public_function_of_the_ambient_modules() {
+        let mut public = 0;
+        for module in AMBIENT_STD {
+            let ast = crate::project::stdlib::bundled_module_ast(module).expect("bundled");
+            for item in &ast.items {
+                if let crate::ast::Node::FnDef(def, _) = item {
+                    assert_eq!(in_no_build(module, &def.name), !def.is_pub, "{}", def.name);
+                    public += usize::from(def.is_pub);
+                }
+            }
+        }
+        assert!(public > 30, "{public} functions were read");
     }
 
     /// The quoted includes of the runtime stub define exports of their own: the
@@ -219,7 +241,7 @@ mod tests {
         for module in ["std.toml", "std.tls13_handshake", "std.hkdf", "std.sha256"] {
             assert!(set.links_module(module), "{module} must be linked");
         }
-        assert!(set.links("std.vec", "vec_len") && !set.links("std.vec", "vec_free"));
+        assert!(set.links("std.vec", "vec_free") && !set.links("std.vec", "vec_bounds_stop"));
         let own: BTreeSet<String> = ["std.sha256".to_string()].into_iter().collect();
         let set = StdLinkSet::of_program("import std.hkdf;\n", Some(&own));
         assert!(set.links_module("std.hkdf") && !set.links_module("std.sha256"));

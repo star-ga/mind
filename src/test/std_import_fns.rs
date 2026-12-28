@@ -295,7 +295,7 @@ fn resolve_program(src: &str) -> Vec<Node> {
 
 /// An explicit `import std.x509` compiles `std.sha256` from source, including
 /// the helpers `sha256` calls. Those helpers are not runtime-support exports.
-/// The ambient `std.vec` name `vec_free` stays refused: nothing imported it.
+/// A function without `pub` of the ambient `std.vec` stays refused: no build has it.
 #[cfg(test)]
 #[test]
 fn explicit_import_admits_the_modules_it_imports() {
@@ -314,8 +314,8 @@ fn explicit_import_admits_the_modules_it_imports() {
         "std.sha256 and its helpers must be admitted through import std.x509, got {names:?}"
     );
     assert!(
-        !names.contains("vec_free"),
-        "ambient vec_free must stay refused"
+        !names.contains("vec_bounds_stop"),
+        "vec_bounds_stop is a part of std.vec alone"
     );
 }
 
@@ -389,7 +389,8 @@ fn ambient_admission_ignores_import_order_and_depth() {
     let (a, b) = (bare_fn_names(&deep_first), bare_fn_names(&deep_last));
     assert_eq!(a, b, "admission must not depend on import order");
     assert!(a.contains("vec_len") && a.contains("map_insert") && a.contains("sha_ch"));
-    for unlinkable in ["vec_free", "vec_zeroed", "map_str_key_eq"] {
+    assert!(a.contains("vec_free") && a.contains("vec_zeroed"));
+    for unlinkable in ["vec_bounds_stop", "map_str_key_eq"] {
         assert!(!a.contains(unlinkable), "{unlinkable} is not linkable");
     }
 }

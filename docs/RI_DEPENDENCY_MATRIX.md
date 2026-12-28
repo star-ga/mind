@@ -352,8 +352,7 @@ build — cannot land as a quiet one-line edit.
 2. **The 19 formerly unreachable modules** now resolve through the bundled table
    (2026-11-02) and are members of `substrate_link::SUBSTRATE_MODULES`, so the MLIR
    build path links them. `std.cli` and `std.io` (bundled before) are still not
-   linked; `std.time` is a member that cannot compile until `__mind_now_ns` is
-   registered.
+   linked; `std.time` links since `__mind_now_ns` is registered.
 3. **`STDLIB_MIND_SOURCES` is still a hand-written list** — now drift-checked against
    the manifest in both directions, but not yet *generated* from it. Making it
    data-driven needs `build.rs` codegen (`include_str!` needs literal paths), which is

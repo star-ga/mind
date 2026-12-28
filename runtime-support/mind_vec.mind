@@ -1,0 +1,28 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+// mind_vec.mind — the functions of `std.vec` that the C part of the runtime does not
+// have, written in MIND. mindc compiles it as one source with mind_map.mind.
+
+struct Vec {
+    addr: i64,
+    len: i64,
+    cap: i64,
+}
+
+// vec_zeroed — the address of a store with `n` words of 0; 0 for an `n` below 1.
+pub fn vec_zeroed(n: i64) -> i64 {
+    return __mind_vec_zeroed(n);
+}
+
+// vec_free — give the store of `v` back; returns 0. Each name of the list has the same
+// record, and it is an empty list then: no name reads or grows the store that is gone.
+pub fn vec_free(v: Vec) -> i64 {
+    let store: i64 = v.addr;
+    __mind_store_i64(v, 0);
+    __mind_store_i64(v + 8, 0);
+    __mind_store_i64(v + 16, 0);
+    __mind_free(store);
+    return 0;
+}

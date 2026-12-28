@@ -24,7 +24,7 @@ use std::rc::Rc;
 use super::program_names::given_without_import;
 use super::stdlib::bundled_module_ast;
 use crate::ast::{FnDefData, Module, Node, TypeAnn};
-use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, runtime_support_exports};
+use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, in_no_build};
 use crate::type_checker::cross_module_types::seen::Scope;
 
 mod calls;
@@ -259,9 +259,7 @@ impl LinkNames {
         }
         let ambient = AMBIENT_STD.contains(&module);
         for (name, fd) in found {
-            // The runtime support defines the functions of these modules: no object of the unit
-            // has the MIND body, and one that the runtime lacks (`vec_free`) is in no build.
-            if ambient && !runtime_support_exports().contains(name.as_str()) {
+            if in_no_build(module, &name) {
                 continue;
             }
             if fd.is_pub && self.program.contains_key(&name) {

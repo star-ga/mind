@@ -34,6 +34,8 @@
 //! `mindc check` and `mindc build` reach this gate through one function — they
 //! cannot disagree — and a refused build exits 1 having written no artifact.
 
+#[cfg(feature = "std-surface")]
+pub(crate) use super::return_checks::unit_values::closed_ends::close as close_open_ends;
 #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
 pub(crate) use super::return_checks::unit_values::units;
 mod local_enum_refusal;

@@ -104,6 +104,7 @@ pub(crate) const STD_SURFACE_INTRINSICS: &[IntrinsicSpec] = &[
     IntrinsicSpec::legacy("__mind_nerve_rt_read_stdin", 2, Det::World),
     IntrinsicSpec::legacy("__mind_nerve_rt_write_stderr", 2, Det::Open),
     IntrinsicSpec::legacy("__mind_nerve_rt_write_stdout", 2, Det::Open),
+    IntrinsicSpec::legacy("__mind_now_ns", 1, Det::World), // The clock of the host, by design: std.time.
     IntrinsicSpec::legacy("__mind_bits_to_f64", 1, Det::Pure),
     IntrinsicSpec::legacy("__mind_conv_f64", 1, Det::Pure),
     IntrinsicSpec::legacy("__mind_f64_to_bits", 1, Det::Pure),
@@ -502,11 +503,6 @@ const UNREGISTERED_WORLD_INTRINSICS: &[&str] = &[
     // byte-identity invariant forbids — so both are `World`, not just the getter.
     "__mind_blas_get_use_avx2",
     "__mind_blas_set_use_avx2",
-    // Wall-clock nanoseconds since the epoch. `runtime-support/mind_intrinsics.c`
-    // documents it as "EXPLICITLY NON-DETERMINISTIC, by design", and `std/time.mind`
-    // repeats the warning over its `now_ns()` wrapper; the classifier now says the
-    // same thing.
-    "__mind_now_ns",
     // ---- libc / POSIX symbols the shipped std declares and CALLS ----------
     //
     // These are World by the enum's own definition: each reads a channel the
