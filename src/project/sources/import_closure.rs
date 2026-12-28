@@ -12,11 +12,13 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Result, anyhow};
 
-use crate::project::artifact::{bare_name, below_target};
+use crate::project::artifact::{bare_name, below_target, resolve_import_module};
 use crate::project::path_deps::{DepRoot, dep_roots_locked};
 
 use super::module_names::{TwoFiles, one_file_each};
-use super::{collect_sources, module_path_of, resolve_project_entry, resolve_sources};
+use super::{
+    collect_sources, is_reserved_root_stem, module_path_of, resolve_project_entry, resolve_sources,
+};
 
 mod candidates;
 mod dep_copy;
@@ -93,6 +95,32 @@ fn walked_targets<'a>(
         ([name], Some([key])) if name != "std" => of_key(key),
         _ => &[],
     }
+}
+
+/// Does the import `path` name the folder `key` of two root files, by its module path or by the name
+/// of one of them? `has` knows the module paths.
+fn names_folder(path: &[String], key: &str, has: impl Fn(&str) -> bool) -> bool {
+    let root_file = |stem: &str| is_reserved_root_stem(stem).then(|| key.to_string());
+    let found = resolve_import_module(path, |one| one == key || has(one), root_file);
+    found.is_some_and(|found| found == key)
+}
+
+/// Does a file of a declared list, or the analysed one beside it, import the folder `key`?
+pub(super) fn imports_folder(
+    project_root: &Path,
+    sources: &[PathBuf],
+    analysed: Option<(&Path, &[String])>,
+    key: &str,
+) -> bool {
+    let keys = modules(sources, project_root);
+    let texts = sources
+        .iter()
+        .filter_map(|file| fs::read_to_string(file).ok());
+    let analysed = analysed.into_iter().flat_map(|(_, imports)| imports);
+    let mut paths = texts
+        .flat_map(|text| declared_imports(&text))
+        .chain(analysed.map(|path| segments(path)));
+    paths.any(|path| names_folder(&path, key, |one| keys.contains(one)))
 }
 
 /// Add the module `key` of `file` under the file name that an import may write alone. A file below
@@ -232,7 +260,7 @@ pub(super) fn import_closure(
         }
     }
     let ours = included.range(..primary_len).map(|&at| &walked[at]);
-    one_file_each(ours, source_root)?;
+    one_file_each(ours, source_root, &entry_path, |_| false)?;
     let names = (&by_key, &by_stem);
     let pool = known_deps
         .map(|_| candidates::Pool::new(&walked, primary_len, &included, names, source_root, deps));

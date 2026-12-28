@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Result, anyhow};
 
-use super::import_closure::check_declared;
+use super::import_closure::{check_declared, imports_folder};
 use super::module_names::one_file_each;
 use super::{canonical_project_root, project_path, resolve_project_entry};
 
@@ -55,7 +55,8 @@ pub(super) fn resolve_declared_sources(
     if !entry_listed {
         sources.push(entry_canonical);
     }
-    one_file_each(&sources, &root)?;
+    let imported = |key: &str| imports_folder(&root, &sources, analysed, key);
+    one_file_each(&sources, &root, &entry_path, imported)?;
     check_declared(&root, &sources, analysed)?;
     Ok(sources)
 }

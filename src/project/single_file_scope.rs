@@ -22,7 +22,7 @@ use crate::ast::Module;
 use super::active_module_table::{ResolvedImportMap, ResolvedImportsGuard};
 use super::build_refusals::{parse_cause, parse_entry};
 use super::path_deps::{DepRoot, SourceRoots, dep_roots};
-use super::sources::module_names::same_key;
+use super::sources::module_names::{same_key, second_root};
 use super::sources::{canonical_project_root, common_ancestor_dir, resolve_project_entry};
 use super::{DEFAULT_TARGET_BLOCK, find_project_root_for_file_checked, load_manifest};
 use imports::{local_import_segments, public_import_paths};
@@ -255,10 +255,7 @@ pub fn install_for_check(files: &[(PathBuf, String)]) -> Result<ProjectTableGuar
         .iter()
         .filter_map(|(path, source)| {
             let module = crate::parser::parse(source).ok()?;
-            Some((
-                super::module_table::module_path_of(path, &source_root),
-                module,
-            ))
+            Some((folder::module_name(path, &paths, &source_root), module))
         })
         .collect();
     Ok(install_parsed(parsed))
@@ -272,7 +269,7 @@ pub(crate) fn shared_names(
     let paths: Vec<PathBuf> = files.iter().map(|(path, _)| path.clone()).collect();
     let root = (paths.len() > 1).then(|| common_ancestor_dir(&paths));
     move |path| {
-        let name = super::module_table::module_path_of(path, root.as_ref()?);
+        let name = folder::module_name(path, &paths, root.as_ref()?);
         Some(crate::qualified_enums::ModuleGuard::install(name))
     }
 }
@@ -627,10 +624,11 @@ fn capture_scope(
         if path.canonicalize().unwrap_or_else(|_| path.clone()) == entry_canonical {
             continue;
         }
-        let module_path = source_root.key(path);
+        let mut module_path = source_root.key(path);
         let first = by_path.get(&module_path).map(|first| first.path.as_path());
         if let Some(first) = first.or((module_path == entry_module_path).then_some(entry)) {
-            return Err(same_key(&module_path, first, path));
+            let second = second_root(&module_path, first, path);
+            module_path = second.ok_or_else(|| same_key(&module_path, first, path))?;
         }
         let named = super::artifact::bare_name(&module_path).and(path.file_stem());
         if let Some(stem) = named.and_then(|value| value.to_str()) {

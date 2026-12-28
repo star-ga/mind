@@ -215,16 +215,16 @@ impl<'a> SourceRoots<'a> {
     /// The module key of `file`: relative to the dependency root that holds
     /// it, else to the root package's source root.
     pub(crate) fn key(&self, file: &Path) -> String {
-        module_key(file, self.primary, self.deps)
+        let mut deps = self.deps.iter();
+        let dep = deps.find(|dep| file.starts_with(&dep.root));
+        super::sources::module_path_of(file, dep.map_or(self.primary, |dep| dep.root.as_path()))
     }
 }
 
-/// [`SourceRoots::key`] for a caller that holds the two parts apart.
+/// [`SourceRoots::key`] of a file of the program of `entry`. A second root file beside the entry has
+/// a path of its own.
 #[cfg(feature = "cross-module-imports")]
-pub(crate) fn module_key(file: &Path, primary: &Path, deps: &[DepRoot]) -> String {
-    let root = deps
-        .iter()
-        .find(|dep| file.starts_with(&dep.root))
-        .map_or(primary, |dep| dep.root.as_path());
-    super::sources::module_path_of(file, root)
+pub(crate) fn module_key(file: &Path, entry: &Path, primary: &Path, deps: &[DepRoot]) -> String {
+    let key = SourceRoots::new(primary, deps).key(file);
+    super::sources::module_names::second_root(&key, entry, file).unwrap_or(key)
 }

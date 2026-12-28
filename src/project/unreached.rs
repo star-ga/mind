@@ -230,7 +230,7 @@ fn left_out(
     for (path, text) in files {
         // A file that does not parse stays in: the build reports it.
         let module = crate::parser::parse(text).ok()?;
-        parsed.push((module_key(path, root, dep_roots), module));
+        parsed.push((module_key(path, entry, root, dep_roots), module));
     }
     let at = files.iter().position(|(path, _)| *path == entry)?;
     let reached = reached(&parsed[at].0, &parsed);
