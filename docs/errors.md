@@ -312,6 +312,11 @@ one: `for k in m { v.push(k); }`. An empty `{}` and `map<K, V>.new()` stand for 
 empty list, and a set and a map stand for each other. An assignment to a field or an
 element is `E2034`.
 
+A key of a map or a set is a whole number, a `bool`, a text or a value of an enum whose
+variants hold no value. `E2001` refuses each other type of key: two equal records, lists,
+tuples or variants with a value are two addresses, so an equal key would not be found, and
+two floats that print alike can differ.
+
 A value of the same width and the other sign is not refused in this release: a `u64` into an `i64`,
 an `i64` into a `u64` or a `usize`, an `i32` into a `u32`, and so on for 16 and 8 bits. It gets the
 warning `sign_change`, which names the cast, and the place reads its bits with its own sign. Release

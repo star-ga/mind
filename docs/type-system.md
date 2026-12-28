@@ -90,6 +90,9 @@ non-slice parameters or returns are refused with `E2033` before emission.
 Slice-containing struct fields are refused with `E2033` as well.
 General lifetime and alias-exclusivity analysis remains outside this implementation.
 
+A field whose declared type is an alias of a struct holds that struct: a read of its
+fields, a store to one of them and a pattern see the struct (`type Q = P;`, `h.q.x`).
+
 Fields and indexed slots whose declared type is `array<T>`, `map<K, V>`, or
 `set<T>` retain that exact owner type on replacement. A mutator status, scalar,
 different collection kind, or collection with different type arguments is

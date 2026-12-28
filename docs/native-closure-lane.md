@@ -121,6 +121,13 @@ colliding symbol and the first seed module that defines it, for example
 with no parsed definition, still refuses. `naes_shape_public_name_closed` and
 `naes_shape_public_name_open` pin both sides.
 
+## Names that are declared again
+
+A `let` in an `if` or `else` block or in the body of a `while` or a range `for` may declare the name of an outer
+`let`, of a parameter or of the counter again: it has storage of its own, and the outer value is the same behind the
+block. The counter of a `for` with the name of a binding in scope is refused (`native.loop_body_shadow` in a loop,
+`native.block_shadow` outside of one): give it another name.
+
 ## Allocation in loops
 
 ### Allocator classes of the source tree
