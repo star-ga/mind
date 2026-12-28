@@ -260,7 +260,13 @@ pub(super) fn import_closure(
         }
     }
     let ours = included.range(..primary_len).map(|&at| &walked[at]);
-    one_file_each(ours, source_root, &entry_path, |_| false)?;
+    // Without the dependencies an import of one of their modules looks as one of the folder.
+    let imported = |key: &str| {
+        let mut paths = written.iter().flat_map(|(_, paths)| paths);
+        known_deps.is_some()
+            && paths.any(|path| names_folder(path, key, |one| by_key.contains_key(one)))
+    };
+    one_file_each(ours, source_root, &entry_path, imported)?;
     let names = (&by_key, &by_stem);
     let pool = known_deps
         .map(|_| candidates::Pool::new(&walked, primary_len, &included, names, source_root, deps));

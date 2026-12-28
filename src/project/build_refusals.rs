@@ -83,7 +83,8 @@ pub(super) fn print_gate_refusals(diags: &[Diagnostic], source_code: &str) {
 
 /// Why a source set is refused that has a non-entry file named `lib`, `main` or `mod` at its source
 /// root: that file is the crate root itself, so `use lib;` cannot reach it. A `mod.mind` in a
-/// folder is the module of that folder. `entry` is canonical.
+/// folder is the module of that folder. `entry` is canonical. Beside an entry that is a root file too
+/// such a file stays: an import of the folder is refused before (`module_names::one_file_each`).
 #[cfg(feature = "cross-module-imports")]
 pub(crate) fn reserved_root_name<'a>(
     sources: impl IntoIterator<Item = &'a Path>,
@@ -91,12 +92,14 @@ pub(crate) fn reserved_root_name<'a>(
     source_root: &Path,
 ) -> Option<String> {
     use crate::project::module_table::{is_reserved_root_stem, module_path_of};
+    use crate::project::sources::module_names::second_root;
     sources.into_iter().find_map(|source| {
         let stem = source.file_stem()?.to_str()?;
         let real = source.canonicalize();
         let is_entry = real.as_deref().unwrap_or(source) == entry;
         let at_root = is_reserved_root_stem(stem) && module_path_of(source, source_root) == "crate";
-        (at_root && !is_entry).then(|| {
+        let second = second_root("crate", entry, source).is_some();
+        (at_root && !is_entry && !second).then(|| {
             format!(
                 "module file `{}` uses the reserved crate-root name `{stem}`: it collapses to the \
                  crate root, which is `{}`, and cannot be imported as a module (`use {stem};` will \

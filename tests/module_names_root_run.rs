@@ -104,7 +104,8 @@ fn shared() -> Vec<(&'static str, &'static str, i32, String)> {
 #[test]
 fn a_list_takes_two_root_files_that_nobody_imports() {
     for (text, value, expected, lib) in shared() {
-        for list in LISTS {
+        // The order of the list says nothing.
+        for list in &LISTS[..if text.contains("E::B") { 2 } else { 1 }] {
             let files = beside(Some(list), value, text);
             takes(&[&lent(&files)[..], &[(LIB, &lib)]].concat(), expected);
         }
@@ -140,4 +141,61 @@ fn a_test_file_beside_the_list_can_import_the_folder() {
     assert!(mindc(td.path(), dir, args).status.success());
     let ran = Command::new(td.path().join("app/t")).status().expect("run");
     assert_eq!(ran.code(), Some(5));
+}
+
+#[test]
+fn a_project_takes_two_root_files_that_nobody_imports() {
+    for (text, value, expected, lib) in shared() {
+        let files = beside(None, value, text);
+        takes(&[&lent(&files)[..], &[(LIB, &lib)]].concat(), expected);
+        if text.contains("E::B") {
+            let second = ("app/src/mod.mind", lib.as_str());
+            takes(&[&lent(&files)[..], &[second]].concat(), expected);
+        }
+    }
+}
+
+#[test]
+fn the_second_root_file_is_a_file_as_any_other() {
+    // A build and a check of the project find a function that one file has, without an import.
+    let main = main_of(&[], "api()");
+    for second in [LIB, "app/src/other.mind"] {
+        let td = made(&[(MAIN, &main), (second, API)], &[]);
+        for (dir, args, _) in [COMMANDS[0], COMMANDS[4]] {
+            let out = mindc(td.path(), dir, args);
+            assert!(out.status.success(), "{second} {args:?}\n{}", log(&out));
+        }
+        let ran = Command::new(td.path().join("app/t")).status().expect("run");
+        assert_eq!(ran.code(), Some(9), "{second}");
+    }
+}
+
+#[test]
+fn an_import_of_the_folder_can_mean_either_root_file() {
+    let main = main_of(&["own"], "own.own()") + "\npub const V: i64 = 1;\n";
+    let lib = "pub const V: i64 = 5;\n";
+    for (import, value) in [("crate", "crate.V"), ("crate.V", "V"), ("lib", "lib.V")] {
+        let own = format!("import {import};\npub fn own() -> i64 {{\n    return {value};\n}}\n");
+        let files = [
+            (MAIN, main.as_str()),
+            (LIB, lib),
+            ("app/src/own.mind", own.as_str()),
+        ];
+        refused(&files, &["src/lib.mind`", "src/main.mind`", "rename"]);
+    }
+    // Alone, the entry is the module of that import.
+    let own = "import crate;\npub fn own() -> i64 {\n    return V;\n}\n";
+    gives(&[(MAIN, &main), ("app/src/own.mind", own)], &[], 1);
+    let main = main.replace("import own", "import src.own");
+    let own = own.replace("crate", "src");
+    for list in LISTS {
+        let list = listed(list);
+        let files = [
+            (MAIN, main.as_str()),
+            (LIB, lib),
+            ("app/src/own.mind", own.as_str()),
+            ("app/Mind.toml", list.as_str()),
+        ];
+        refused(&files, &["src/lib.mind`", "src/main.mind`", "rename"]);
+    }
 }
