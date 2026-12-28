@@ -9,6 +9,8 @@
 //! committed seed (which cannot lower an extern) never sees one. The
 //! `lane.extern.compiler_unmarked` row keeps the lane marker alone.
 
+#![cfg(unix)]
+
 use super::repo;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;

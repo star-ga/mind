@@ -153,27 +153,30 @@ fn lower_reap_threshold_propagated_to_ir() {
 // DCE pass: dead experts are pruned
 // ---------------------------------------------------------------------------
 
-#[test]
-fn dce_prunes_unreachable_expert() {
-    // expert_a is declared with reap_threshold but never called.
-    // After canonicalization its body should be replaced with a tombstone.
-    let src = r#"
-        #[reap_threshold(0.5)]
-        fn expert_a(x: i32) -> i32 { return x; }
-    "#;
+/// The body of `expert_a` of `src`, before and after the canonical form.
+fn expert_body(src: &str) -> (Vec<Instr>, Vec<Instr>) {
     let m = parser::parse(src).expect("parse failed");
     let mut ir = lower_to_ir(&m).expect("lowering");
+    let body = |ir: &libmind::ir::IRModule| {
+        let found = ir.instrs.iter().find_map(|instr| match instr {
+            Instr::FnDef { name, body, .. } if name == "expert_a" => Some(body.clone()),
+            _ => None,
+        });
+        found.expect("expert_a should still exist in IR (as a tombstone)")
+    };
+    let before = body(&ir);
     canonicalize_module(&mut ir);
+    (before, body(&ir))
+}
 
-    let fn_def = ir.instrs.iter().find_map(|instr| {
-        if let Instr::FnDef { name, body, .. } = instr {
-            if name == "expert_a" {
-                return Some(body.clone());
-            }
-        }
-        None
-    });
-    let body = fn_def.expect("expert_a should still exist in IR (as a tombstone)");
+const EXPERT: &str = "#[reap_threshold(0.5)]\nfn expert_a(x: i32) -> i32 { return x; }\n";
+
+#[test]
+fn dce_prunes_unreachable_expert() {
+    // The module has its entry, so it is the whole program, and nothing calls expert_a.
+    // After canonicalization its body should be replaced with a tombstone.
+    let entry = "#[reap_threshold(0.5)]\nfn main() -> i64 { return 0; }\n";
+    let (_, body) = expert_body(&format!("{EXPERT}{entry}"));
     // Body must be a single ConstI64 tombstone after DCE.
     assert_eq!(
         body.len(),
@@ -185,6 +188,14 @@ fn dce_prunes_unreachable_expert() {
         "tombstone should be ConstI64, got {:?}",
         body[0]
     );
+}
+
+/// Another file of the program can call the function of a module without `main`.
+#[test]
+fn dce_keeps_the_expert_of_a_file_without_an_entry() {
+    let (before, after) = expert_body(EXPERT);
+    assert!(before.len() > 1, "positive control: {before:?}");
+    assert_eq!(format!("{before:?}"), format!("{after:?}"));
 }
 
 #[test]

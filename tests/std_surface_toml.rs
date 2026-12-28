@@ -129,15 +129,13 @@ fn toml_mind_parses_and_lowers() {
 #[test]
 fn toml_parse_calls_tv_make_tbl() {
     let ir = lower_toml_mind();
-    let body = fn_body(&ir, "toml_parse");
-    // toml_parse must call tv_make_tbl() to construct the root table.
-    // __mind_alloc appears in toml_zeroed, which tv_make_tbl reaches.
-    // We verify tv_make_tbl is called directly from the body.
-    let make_tbl_calls = count_calls_recursive(body, "tv_make_tbl");
-    assert!(
-        make_tbl_calls >= 1,
-        "toml_parse must call tv_make_tbl at least once (for the root table); got {make_tbl_calls}"
-    );
+    let calls = |from: &str, to: &str| count_calls_recursive(fn_body(&ir, from), to) > 0;
+    // Each reader of a document ends in one function, and that one makes the root table.
+    assert!(calls("toml_parse", "toml_read"));
+    for reader in ["toml_read", "toml_read_within", "toml_read_manifest"] {
+        assert!(calls(reader, "toml_answer"), "{reader}");
+    }
+    assert!(calls("toml_answer", "tv_make_tbl"), "the root table");
 }
 
 // ─── Test 3: tv_kind_* emit constant zero / non-zero ─────────────────────────

@@ -89,10 +89,17 @@ fn module_lacks(_path: Span, _member: &str) -> bool {
     false
 }
 
-/// `module` with each path that a local wins read from the local, and with the whole name in a call
-/// of a number function that is written with its std module. `None` without both.
+#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+mod literal_owner;
+
+/// `module` with each path that a local wins read from the local, with the whole name in a call of
+/// a number function that is written with its std module, and with the module written on each record
+/// literal that its fields decide. `None` without all three.
 pub(crate) fn unfold(module: &Module) -> Option<Module> {
-    apply(module, &local_reads(module))
+    let read = apply(module, &local_reads(module));
+    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+    let read = literal_owner::write(read.as_ref().unwrap_or(module)).or(read);
+    read
 }
 
 /// The paths that a local wins. The answer needs the module table of the compile.

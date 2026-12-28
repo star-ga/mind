@@ -270,7 +270,7 @@ impl super::Registry {
     /// any other type itself. An alias whose target names no declared type
     /// (a scalar, a tensor, an unresolved or cyclic name) denotes itself, so it
     /// still counts as its own owner, as before.
-    fn denotation(&self, source: &str) -> String {
+    pub(super) fn denotation(&self, source: &str) -> String {
         let mut seen = BTreeSet::new();
         let mut current = source.to_string();
         loop {
