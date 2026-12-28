@@ -213,8 +213,12 @@ writes that leave a region, and the writes and exits that leave an expression.
 
 ## The std text in front of a program
 
-A native compile gets the whole std text in front of the user file. Two parts keep the cost
-of that text small:
+A native compile gets the whole std text in front of the user file. One part keeps the names
+of the two texts apart, and two parts keep the cost of the std text small:
+
+- `nb_own_names.mind`: Behind the lexer, where a program declares a name that std declares too,
+  the std words of that name get a spelling that no program can write. So a std body means std,
+  and the program means its own. The mark `nbowns01` stands for this rule.
 
 - `nb_std_trim.mind`: Before the first pass after the lexer, a std fn that no kept token names
   is reduced to `fn NAME ( ) { }`. The note and the image do not change: a pruned fn gives

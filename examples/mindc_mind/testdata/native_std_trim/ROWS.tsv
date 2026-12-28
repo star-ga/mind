@@ -1,12 +1,21 @@
 # The std trim and the searches of names (nb_std_trim.mind, nb_lastdef.mind): name, exit or REFUSED, program (\n is an escape).
-# slot_*: `o_append` and `stderr` have one slot of the 2,039 of the table of names. user_std*: the program replaces a std fn that another
-# std fn calls. kept_*: a std fn that always stays calls std fns that the program does not name. u64_*, usize_*, open_body: the unsigned
+# slot_*: `o_append` and `stderr` have one slot of the 2,039 of the table of names. user_std*: the program has a fn with the
+# name of a std fn that another std fn calls: that one keeps the std fn, and the program calls its own. own_*: a constant, a
+# record type and a parameter with the name of one of std, a std fn whose own parameter has the name, and an own fn beside a
+# list. kept_*: a std fn that always stays calls std fns that the program does not name. u64_*, usize_*, open_body: the unsigned
 # fence stands also when the std bodies are gone; open_body has a body with no end.
 slot_two	6	import std.fs; import std.io; fn main() -> i64 { let f: File = stderr(); return f.fd + o_append() / 256; }
 slot_two_turned	6	import std.fs; import std.io; fn main() -> i64 { let a: i64 = o_append() / 256; let f: File = stderr(); return f.fd + a; }
-user_std	7	import std.arena; fn arena_max_cap() -> i64 { return 8; } fn main() -> i64 { if arena_new(16) == 0 { return 7; } return 3; }
-user_std_below	7	import std.arena; fn main() -> i64 { if arena_new(16) == 0 { return 7; } return 3; } fn arena_max_cap() -> i64 { return 8; }
+user_std	3	import std.arena; fn arena_max_cap() -> i64 { return 8; } fn main() -> i64 { if arena_new(16) == 0 { return 7; } return 3; }
+user_std_below	3	import std.arena; fn main() -> i64 { if arena_new(16) == 0 { return 7; } return 3; } fn arena_max_cap() -> i64 { return 8; }
 user_std_not	3	import std.arena; fn main() -> i64 { if arena_new(16) == 0 { return 7; } return 3; }
+user_std_call	11	import std.arena; fn arena_max_cap() -> i64 { return 8; } fn main() -> i64 { if arena_new(16) == 0 { return 7; } return arena_max_cap() + 3; }
+user_std_other	12	import std.json; fn jv_alloc(n: i64) -> i64 { return n; } fn main() -> i64 { let v: Value = num_u64(15); return jv_n_int(v.h) - jv_alloc(3); }
+own_const	7	import std.json; const MAX_DEPTH: i64 = 7; fn main() -> i64 { if jv_max_depth() != 512 { return 1; } return MAX_DEPTH; }
+own_const_alone	7	const MAX_DEPTH: i64 = 7; fn main() -> i64 { return MAX_DEPTH; } fn arena_max_cap() -> i64 { return 8; }
+own_record	11	import std.io; struct File { a: i64, fd: i64 } fn main() -> i64 { let s: i64 = o_append() / 1024; let f: File = File { a: 4, fd: 7 }; return f.a + f.fd + s - 1; }
+own_word	9	import std.json; fn string(x: i64) -> i64 { return x + 3; } fn index(string: i64) -> i64 { return string + 1; } fn main() -> i64 { return string(5) + index(0) + jv_kind_null(); }
+own_push_list	7	fn push(x: i64) -> i64 { return x + 1; } fn main() -> i64 { let v: array<i64> = [1]; v.push(4); return push(v[1]) + v.len(); }
 kept_calls	15	import std.json; fn main() -> i64 { let v: Value = num_u64(15); return jv_n_int(v.h); }
 u64_div	REFUSED	fn main() -> i64 { let a: u64 = 18446744073709551608; let b: u64 = 4; if a / b > 4000000000000000000 { return 1; } return 2; }
 u64_rem	REFUSED	fn main() -> i64 { let a: u64 = 17; let b: u64 = 3; return (a % b) as i64; }

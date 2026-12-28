@@ -135,6 +135,7 @@ import nb_image_head;
 import nb_frame;
 import nb_std_trim_scan;
 import nb_std_trim;
+import nb_own_names;
 import nb_name_reach;
 import nb_fn_order;
 import nb_list_tok;
@@ -40506,6 +40507,7 @@ pub fn selftest_native_elf_stage(src_addr: i64, src_len: i64, user_lo: i64) -> E
     if rawmem_scan(src_addr, user_lo, lexed) == 1 {
         return es_new();
     }
+    let src: i64 = nbon_source(lexed, src_addr, src_len, user_lo);
     let tmark: i64 = nb_arena_mark();
     let far: i64 = nbnr_word(src_addr, lexed, user_lo);
     if far != 0 {
@@ -40516,23 +40518,21 @@ pub fn selftest_native_elf_stage(src_addr: i64, src_len: i64, user_lo: i64) -> E
     if cut_word(lexed, src_addr, user_lo) != 0 {
         return es_new();
     }
-    let words: i64 = nbst_trim(src_addr, user_lo, lexed);
+    let words: i64 = nbst_trim(src, user_lo, lexed);
     let _tr: i64 = nb_arena_reclaim(tmark);
     let tokens: Vec = Vec { addr: vec_addr(lexed), len: words, cap: vec_cap(lexed) };
-    if nbgl_used(tokens, src_addr, user_lo) == 0 {
-        return nb_stage_image(tokens, src_addr, src_len, user_lo, src_addr, src_len);
+    if nbgl_used(tokens, src, user_lo) == 0 {
+        return nb_stage_image(tokens, src, src_len, user_lo, src_addr, src_len);
     }
-    // A program with a type `array<T>` (nb_list_tok.mind): a new source with the list text, and the
-    // hash of the source that came in.
-    let own: i64 = nbgl_splice(tokens, src_addr, src_len, user_lo);
+    // A type `array<T>` (nb_list_tok.mind): a new source with the list text, noted as the one that came in.
+    let own: i64 = nbgl_splice(tokens, src, src_len, user_lo);
     let wide: Vec = Vec { addr: __mind_load_i64(own + 24), len: __mind_load_i64(own + 32), cap: __mind_load_i64(own + 40) };
     let es: EmitState = nb_stage_image(wide, __mind_load_i64(own), __mind_load_i64(own + 8), __mind_load_i64(own + 16), src_addr, src_len);
     let _pl: i64 = nbgl_place(nb_xcell(5), user_lo);
     es
 }
 
-// The image of the tokens of src_addr. The note of a program that is not proven has the hash of
-// the source at note_addr. A source that is not the one that came in is never proven.
+// The image of the tokens of src_addr. The note of a program that is not proven, or has the list text, is of note_addr.
 pub fn nb_stage_image(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64, note_addr: i64, note_len: i64) -> EmitState {
     let hslot: i64 = __mind_alloc(32);
     let class: i64 = __mind_alloc(8);
@@ -40544,7 +40544,7 @@ pub fn nb_stage_image(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64, no
         return es_new();
     }
     if h32 != 0 {
-        if __mind_load_i64(class) + (src_addr - note_addr) != 0 {
+        if __mind_load_i64(class) + (src_len - note_len) != 0 {
             // A form that is not proven equal to the reference: the same code, the hash of the source.
             let _ss: i64 = nb_sha256(note_addr, note_len, hslot);
             let _rc: i64 = nb_arena_reclaim(ckpt);

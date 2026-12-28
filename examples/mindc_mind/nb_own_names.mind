@@ -1,0 +1,209 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The names of a program beside the names of the standard library.
+//
+// Every native compile gets the std text in front of the user file, and the passes behind the
+// lexer have one table of names, in which the last definition counts. So a program with a function
+// `push` also took each call of `push` in a std body. A name belongs to the text that declares it:
+// a std body means the std declaration, and the program means its own.
+//
+// nbon_source runs once behind the lexer. Where the program declares a name that std declares too,
+// each std token of that name gets a spelling of its own, in a copy of the source: the last byte
+// has its high bit set. No name of a program holds such a byte, two names of std stay two names,
+// and no offset changes, so the tokens, the places of a refusal and the first user byte stay. A
+// program that declares no name of std keeps its source, and its image.
+//
+// A word of std in front of `(` is a function; in another place it is a type or a constant, or a
+// local with the same letters (`fn string(s: string)`). So the functions and the other
+// declarations have a table each. Behind a `.` stands a field or a method: no declared name.
+// PART RULE: std.* and other parts only.
+
+import std.vec;
+import nb_const_names;
+import nb_emit_core;
+import nb_lex_kinds;
+import nb_std_trim_scan;
+import nb_table;
+
+// The mark of a compiler in which a std body keeps its own names. The host bridge admits a program
+// that declares a name of std only for a compiler that carries these bytes ("nbowns01"). A
+// compatibility mark, no signature.
+pub fn nb_cap_own_names_v1() -> i64 {
+    3544459825027965550
+}
+
+// State words: +0 source, +8 token address, +16 the functions of std, +24 its types and constants,
+// +32 how many of them the program declares too. A row: the span of the name, and 1 once the program
+// declares it.
+
+// What token i declares with the name behind it: 1 a function, 2 a constant or a type, 0 nothing.
+pub fn nbon_declares(src: i64, ta: i64, i: i64) -> i64 {
+    let k: i64 = nbst_kind(ta, i);
+    if nbst_kind(ta, i + 1) != tk_ident() {
+        return 0;
+    }
+    if k == tk_kw_fn() {
+        return 1;
+    }
+    if k != tk_ident() {
+        return 0;
+    }
+    nbon_opens(nbst_tok_key(src, ta, i))
+}
+
+// 2 iff w is the key (nbst_key) of const, struct, enum or type, else 0.
+pub fn nbon_opens(w: i64) -> i64 {
+    if w == 500152823656 {
+        return 2;
+    }
+    if w == 127970521019513 {
+        return 2;
+    }
+    if w == 1836412521 {
+        return 2;
+    }
+    if w == 1701869944 {
+        return 2;
+    }
+    0
+}
+
+// Note that the program declares the name [lo, hi), when the table h of std has it.
+pub fn nbon_take(st: i64, h: i64, lo: i64, hi: i64) -> i64 {
+    let v: i64 = __mind_load_i64(cn_slot(h, __mind_load_i64(st), lo, hi));
+    if v == 0 {
+        return 0;
+    }
+    __mind_store_i64(nbtb_row(h, v - 1) + 16, 1);
+    __mind_store_i64(st + 32, __mind_load_i64(st + 32) + 1);
+    0
+}
+
+// The declaration at token i, if there is one: a row of std, or a name that the program takes.
+pub fn nbon_name(st: i64, i: i64, user: i64) -> i64 {
+    let ta: i64 = __mind_load_i64(st + 8);
+    let d: i64 = nbon_declares(__mind_load_i64(st), ta, i);
+    if d == 0 {
+        return 0;
+    }
+    let lo: i64 = __mind_load_i64(ta + i * 24 + 32);
+    let hi: i64 = __mind_load_i64(ta + i * 24 + 40);
+    if user == 1 {
+        let _f: i64 = nbon_take(st, __mind_load_i64(st + 16), lo, hi);
+        return nbon_take(st, __mind_load_i64(st + 24), lo, hi);
+    }
+    let row: i64 = nbtb_add(__mind_load_i64(st + 8 + d * 8));
+    __mind_store_i64(row, lo);
+    __mind_store_i64(row + 8, hi);
+    __mind_store_i64(row + 16, 0);
+    0
+}
+
+// Each declaration of the tokens [a, b) that stands outside of braces.
+pub fn nbon_names(st: i64, a: i64, b: i64, user: i64) -> i64 {
+    let ta: i64 = __mind_load_i64(st + 8);
+    let mut depth: i64 = 0;
+    let mut i: i64 = a;
+    while i < b {
+        // The walk meets every token of std in each compile, so the braces are asked for here (nbst_step).
+        let k: i64 = __mind_load_i64(ta + i * 24);
+        if k == 5 {
+            depth = depth + 1;
+        }
+        if k == 6 {
+            depth = depth - 1;
+        }
+        if depth == 0 {
+            let _n: i64 = nbon_name(st, i, user);
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The table in which the std word at token i is looked up.
+pub fn nbon_table(st: i64, i: i64) -> i64 {
+    let ta: i64 = __mind_load_i64(st + 8);
+    if nbst_kind(ta, i + 1) == tk_lparen() {
+        return __mind_load_i64(st + 16);
+    }
+    if i > 0 {
+        if nbst_kind(ta, i - 1) == tk_kw_fn() {
+            return __mind_load_i64(st + 16);
+        }
+    }
+    __mind_load_i64(st + 24)
+}
+
+// Give the std word at token i its own spelling in the copy `out` when the program has the name.
+pub fn nbon_word(st: i64, out: i64, i: i64) -> i64 {
+    let ta: i64 = __mind_load_i64(st + 8);
+    if nbst_kind(ta, i) != tk_ident() {
+        return 0;
+    }
+    if i > 0 {
+        if nbst_kind(ta, i - 1) == tk_dot() {
+            return 0;
+        }
+    }
+    let hi: i64 = __mind_load_i64(ta + i * 24 + 16);
+    let h: i64 = nbon_table(st, i);
+    let v: i64 = __mind_load_i64(cn_slot(h, __mind_load_i64(st), __mind_load_i64(ta + i * 24 + 8), hi));
+    if v == 0 {
+        return 0;
+    }
+    if __mind_load_i64(nbtb_row(h, v - 1) + 16) == 1 {
+        __mind_store_i8(out + hi - 1, load_byte(out, hi - 1) | 128)
+    }
+    0
+}
+
+// The bytes src[0..n) and 16 bytes of 0 behind them: a pass may read a word past the end.
+pub fn nbon_copy(src: i64, n: i64) -> i64 {
+    let out: i64 = __mind_alloc(n + 24);
+    let mut i: i64 = 0;
+    while i + 8 <= n {
+        __mind_store_i64(out + i, __mind_load_i64(src + i));
+        i = i + 8;
+    }
+    while i < n {
+        __mind_store_i8(out + i, load_byte(src, i));
+        i = i + 1;
+    }
+    __mind_store_i64(out + n, 0);
+    __mind_store_i64(out + n + 8, 0);
+    out
+}
+
+// The source of the passes behind the lexer: src itself, or the copy in which std has its own names.
+pub fn nbon_source(toks: Vec, src: i64, src_len: i64, user_lo: i64) -> i64 {
+    let ta: i64 = vec_addr(toks);
+    let ntok: i64 = tok_count(toks);
+    let n: i64 = nbst_split(ta, 0, ntok, user_lo);
+    if n == 0 {
+        return src;
+    }
+    let st: i64 = __mind_alloc(40);
+    __mind_store_i64(st, src);
+    __mind_store_i64(st + 8, ta);
+    __mind_store_i64(st + 16, nbtb_new(3, 1024, 1));
+    __mind_store_i64(st + 24, nbtb_new(3, 64, 1));
+    __mind_store_i64(st + 32, 0);
+    let _s: i64 = nbon_names(st, 0, n, 0);
+    let _f: i64 = cn_index(__mind_load_i64(st + 16), src);
+    let _o: i64 = cn_index(__mind_load_i64(st + 24), src);
+    // The last token is the end of the stream: it has no token behind it.
+    let _u: i64 = nbon_names(st, n, ntok - 1, 1);
+    if __mind_load_i64(st + 32) == 0 {
+        return src;
+    }
+    let out: i64 = nbon_copy(src, src_len);
+    let mut i: i64 = 0;
+    while i < n {
+        let _w: i64 = nbon_word(st, out, i);
+        i = i + 1;
+    }
+    out
+}
