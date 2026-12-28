@@ -60,14 +60,15 @@ pub use codes::{
     FN_VALUE_CALL_CODE, SELF_HOST_ONLY_CALL_CODE, UNDECLARED_ASSIGN_CODE, UNKNOWN_CALL_CODE,
     UNKNOWN_IDENT_CODE, UNKNOWN_VARIANT_CODE,
 };
-pub(crate) use module_syms::{Bodies, around};
+pub(crate) use module_syms::Bodies;
+#[cfg(feature = "std-surface")]
+pub(crate) use module_syms::around;
 use module_syms::{ModuleSyms, collect_enum_variants, collect_non_fn_decl_names};
 pub use shape_vars::collect_shape_vars;
 use shape_vars::is_dtype_literal_builtin;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-pub(crate) use super::TypeEnv as Names;
 use super::qualified_imports::{call as qcall, current_symbol as cse, value as qvalue};
 use crate::ast::{Literal, Module, Node, Pattern, Span};
 

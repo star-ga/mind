@@ -16,8 +16,8 @@ use std::rc::Rc;
 use super::{Refused, RefusedKind, children_mut, children_ref, print_text};
 use crate::ast::{BinOp, FnDefData, Literal, Module, Node, Pattern, Span, TypeAnn};
 use crate::eval::module_bindings::symbol_display_name;
-use crate::type_checker::nerve_walk;
 use crate::type_checker::resolve::{self as names, collect_decl_names, io_calls::is_name};
+use crate::type_checker::{TypeEnv, nerve_walk};
 
 mod marked;
 
@@ -108,7 +108,7 @@ fn occur_in(node: &Node) -> bool {
 }
 
 /// The calls of the four functions in the body of `fd`, by position, from the name pass.
-fn calls_of(fd: &FnDefData, bodies: &names::Bodies, declared: &names::Names) -> HashSet<Span> {
+fn calls_of(fd: &FnDefData, bodies: &names::Bodies, declared: &TypeEnv) -> HashSet<Span> {
     if !fd.body.iter().any(occur_in) {
         return HashSet::new();
     }
