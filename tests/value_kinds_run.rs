@@ -177,9 +177,9 @@ fn holds(rules: &[&str]) {
     assert!(faults.is_empty(), "{}", faults.join("\n----\n"));
 }
 
-/// Mutant: `&`, `|` and `^` of two small types give a value without a width.
+/// Mutant: `&`, `|` and `^` of two small types give a value of that type before release 0.11.
 #[test]
-fn a_bit_operator_gives_the_type_of_its_operands() {
+fn a_bit_operator_on_small_types_gives_no_width() {
     holds(&["bits"]);
 }
 
@@ -195,9 +195,9 @@ fn a_number_is_no_address() {
     holds(&["number_as_address"]);
 }
 
-/// Mutant: only a `u64` element keeps its type.
+/// Mutant: each element keeps its type before release 0.11, or a `u64` one does not.
 #[test]
-fn a_library_read_gives_the_type_of_the_element() {
+fn a_library_read_gives_an_i64_or_a_u64() {
     holds(&["library_read"]);
 }
 
