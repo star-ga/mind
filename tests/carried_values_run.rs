@@ -72,7 +72,7 @@ fn fault(name: &str, row: &str, program: &str) -> Option<String> {
     if project {
         std::fs::write(dir.join("Mind.toml"), MANIFEST).expect("manifest");
     }
-    // `narrowing: 5` builds with that warning and prints 5.
+    // `narrowing: 5` builds with that warning and prints 5, `!narrowing: 5` without it.
     let (warning, want) = row.split_once(": ").unzip();
     let want = want.unwrap_or(row);
     let refused = want.starts_with('E') || want.contains("::");
@@ -83,8 +83,11 @@ fn fault(name: &str, row: &str, program: &str) -> Option<String> {
     if refused != !check.status.success() || (refused && !named) {
         return Some(format!("{name}: check gives\n{log}"));
     }
-    if warning.is_some_and(|code| !log.contains(&format!("::{code}]"))) {
-        return Some(format!("{name}: check has no warning {warning:?}\n{log}"));
+    if let Some(code) = warning {
+        let none = code.strip_prefix('!');
+        if log.contains(&format!("::{}]", none.unwrap_or(code))) != none.is_none() {
+            return Some(format!("{name}: check must give {code}\n{log}"));
+        }
     }
     for backend in ["mlir", "native"] {
         let image = dir.join(format!("{backend}.out"));
