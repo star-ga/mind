@@ -572,7 +572,6 @@ pub(crate) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
     found.extend(guard_assigns(module));
     found.extend(local_enum_refusal::refusals(module, src));
     found.extend(number_warnings::all(module, src));
-    found.extend(unheld_numbers::refusals(module, src));
     found.extend(statement_words::refusals(module, src));
     found.extend(loop_exit::refusals(module));
     #[cfg(feature = "std-surface")]

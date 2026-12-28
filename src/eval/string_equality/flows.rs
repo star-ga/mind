@@ -42,7 +42,7 @@ use super::classify::{OPEN_END, lowered_args};
 use super::facts::typed::{result_key, tail_value};
 use super::facts::{Bound, CLOSURE_RECORD, Decls, Env, Fact, Ret, join};
 use super::kinds::{By, Num};
-use super::parts::is_unit;
+use super::parts::{is_unit, later_value};
 use super::slots::{Contradicted, holds_local, holds_str, struct_key};
 
 mod result_arms;
@@ -136,7 +136,7 @@ impl Decls {
         let Some((site, declared)) = bound.site else {
             return;
         };
-        let mut assigned = self.value_fact(value, env);
+        let mut assigned = later_value(bound, self.value_fact(value, env));
         if bound.fact.is_read_back() && assigned.by() != bound.fact.by() {
             out.mixed.insert(site);
         }

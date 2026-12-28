@@ -22,7 +22,9 @@ pub(super) fn all(module: &Module, src: &str) -> Vec<Refusal> {
     found.extend(cut_numbers(module));
     found.extend(kept_signs(module));
     found.extend(one_value(module, src));
-    found.extend(next_values::all(module, src));
+    let unheld = super::unheld_numbers::refusals(module, src);
+    found.extend(next_values::all(module, src, &unheld));
+    found.extend(unheld);
     found
 }
 

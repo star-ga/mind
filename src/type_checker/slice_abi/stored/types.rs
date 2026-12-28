@@ -203,7 +203,7 @@ impl Ty {
     pub(super) fn part(&self, at: usize) -> Ty {
         match self {
             Ty::Is(TypeAnn::Tuple { elements }) => {
-                elements.get(at).cloned().map_or(Ty::Unknown, Ty::Is)
+                elements.get(at).cloned().map_or(Ty::Unknown, known)
             }
             _ => Ty::Unknown,
         }
@@ -211,7 +211,7 @@ impl Ty {
 
     pub(super) fn element(&self) -> Ty {
         match self {
-            Ty::Is(ty) => element_of(ty).map_or(Ty::Unknown, Ty::Is),
+            Ty::Is(ty) => element_of(ty).map_or(Ty::Unknown, known),
             _ => Ty::Unknown,
         }
     }

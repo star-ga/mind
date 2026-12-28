@@ -211,12 +211,13 @@ pub(super) fn is_plain(node: &Node, ty: &Ty) -> bool {
 }
 
 impl Typer<'_> {
-    /// The type of `a & b`, `a | b` or `a ^ b` of the types `l` and `r`.
-    pub(super) fn joined_type(&self, l: Ty, r: Ty) -> Ty {
+    /// The type of `a & b`, `a | b` or `a ^ b` of the types `l` and `r`; with `later`, the one of
+    /// release 0.11.
+    pub(super) fn joined_type(&self, (l, r): (Ty, Ty), later: bool) -> Ty {
         // The integer behind a borrow gives its type to the result in this release too.
         let borrowed = matches!(arith(l.clone(), r.clone()), Ty::Is(TypeAnn::Ref { .. }));
         let joined = joined_bits(through_ref(l), through_ref(r), arith);
-        match borrowed {
+        match borrowed || later {
             true => joined,
             false => self.bits_type(joined),
         }

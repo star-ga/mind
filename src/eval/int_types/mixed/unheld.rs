@@ -85,7 +85,7 @@ pub(crate) struct Places {
 }
 
 impl Places {
-    pub(super) fn asked(&self) -> bool {
+    pub(in crate::eval::int_types) fn asked(&self) -> bool {
         self.asked
     }
 
@@ -105,7 +105,17 @@ impl Places {
         self.kept.append(&mut self.pass);
     }
 
+    /// The calculation at `whole` in the type `int` can need more bits.
+    pub(super) fn grows(&mut self, whole: (usize, usize), int: Int, how: How) {
+        self.grown.retain(|at, _| at.0 < whole.0 || whole.1 < at.1);
+        self.grown.insert(whole, (int, how));
+    }
+
     fn note(&mut self, (span, what): (Span, What), int: Int, how: &How) {
+        // A default of 64 bits keeps its type in each release.
+        if how.origin == Origin::Default && int.bits() == 64 {
+            return;
+        }
         let place = Unheld {
             span,
             what,
@@ -222,15 +232,13 @@ impl Typer<'_> {
             let how = How::new(form, origin);
             if let Some(found) = found.or(below) {
                 self.refuse_unheld(found, int, &how);
-            } else if origin == Origin::Payload
+            } else if origin.waits()
                 && result == Some(int)
                 && int.bits() < 64
                 && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul)
             {
                 let whole = (sides[0].0.span().start(), sides[1].0.span().end());
-                let grown = &mut self.mixed.unheld.grown;
-                grown.retain(|at, _| at.0 < whole.0 || whole.1 < at.1);
-                grown.insert(whole, (int, how));
+                self.mixed.unheld.grows(whole, int, how);
             }
         }
         for ((node, own), made) in sides.into_iter().zip(made) {
@@ -268,23 +276,18 @@ impl Typer<'_> {
                 Node::As { expr, ty, .. } if int_of(ty).is_some_and(|int| int.bits() < 64) => expr,
                 end => end,
             };
-            let Node::Binary { left, right, .. } = end else {
-                continue;
+            let (first, last) = match end {
+                Node::Binary { left, right, .. } | Node::Bitwise { left, right, .. } => {
+                    (left, right)
+                }
+                Node::Neg { operand, .. } => (operand, operand),
+                _ => continue,
             };
-            let at = (left.span().start(), right.span().end());
+            let at = (first.span().start(), last.span().end());
             let grown = self.mixed.unheld.grown.remove(&at);
             if let Some((int, how)) = grown.filter(|(int, _)| place.bits() > int.bits()) {
                 self.refuse_unheld((end.span(), What::Cut), int, &how);
             }
-        }
-    }
-
-    /// The minus of a value of the type `ty`: no unsigned type holds a number below 0.
-    pub(in crate::eval::int_types) fn unheld_minus(&mut self, operand: &Node, ty: &Ty, made: Made) {
-        let int = ty.int().filter(|int| !int.holds(-1));
-        if let (Some(int), Some(origin)) = (int, made.origin()) {
-            let how = How::new(Form::Beside(operand.span()), origin);
-            self.refuse_unheld((operand.span(), What::Minus), int, &how);
         }
     }
 
@@ -303,6 +306,10 @@ impl Typer<'_> {
                 place.insert(origin);
                 self.again = true;
             }
+        }
+        // The variable has 64 bits now, and those of the payload from 0.11 on.
+        if target.unwritten.is_some_and(Origin::waits) {
+            self.unheld_cut(value, Int::Wide);
         }
         // The payload of a sum that says it later is judged with the type of all its values.
         if target.from.is_some() && target.later.is_none() {

@@ -197,5 +197,7 @@ rules!(
     number_on_one_way,
     number_in_a_later_payload,
     value_of_a_later_payload,
+    width_of_a_later_payload,
+    default_without_a_payload,
     type_of_a_variable,
 );

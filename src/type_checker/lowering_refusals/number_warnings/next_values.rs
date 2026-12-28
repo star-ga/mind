@@ -6,7 +6,7 @@
 //! `^` of small integers and a read of a collection of std have a type of their own.
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
-use crate::ast::Module;
+use crate::ast::{Module, Span};
 use crate::diagnostics::VALUE_CHANGE_CODE;
 use crate::eval::int_types::{NextValue, next_values};
 use crate::type_checker::lowering_refusals::Refusal;
@@ -88,9 +88,17 @@ fn message(place: &NextValue, src: &str) -> String {
     )
 }
 
-pub(super) fn all(module: &Module, src: &str) -> Vec<Refusal> {
+/// The reports of `module`. A calculation in which `told` names a value has its text already: the cast at
+/// the payload that gives the type is one for each calculation with it.
+pub(super) fn all(module: &Module, src: &str, told: &[Refusal]) -> Vec<Refusal> {
     let places = next_values(module, src).into_iter();
+    let is_told = |of: &NextValue| {
+        let inside = |at: Span| of.span.start() <= at.start() && at.end() <= of.span.end();
+        told.iter()
+            .any(|one| one.code == VALUE_CHANGE_CODE && inside(one.span))
+    };
     places
+        .filter(|place| !is_told(place))
         .map(|place| Refusal {
             code: VALUE_CHANGE_CODE,
             message: message(&place, src),

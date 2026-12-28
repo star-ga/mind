@@ -42,12 +42,13 @@ impl Typer<'_> {
     }
 
     pub(super) fn unary(&mut self, node: &mut Node) -> Ty {
+        let minus = matches!(node, Node::Neg { .. });
         let (Node::Neg { operand, .. } | Node::BitNot { operand, .. }) = &mut *node else {
             return Ty::No;
         };
         let made = self.made(operand);
         let ty = self.expr(operand);
-        self.unheld_minus(operand, &ty, made);
+        self.unheld_minus(minus, operand, &ty, made);
         self.payload_negated(operand, &ty);
         // `~a` of a `u8` has 8 bits, and `-a` of an `i8` wraps at 8 bits.
         let wraps = match ty.int() {

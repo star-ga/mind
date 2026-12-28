@@ -122,7 +122,83 @@ pub(super) fn join_payloads(of: &Ty, ty: &Ty) -> Ty {
     }
 }
 
+/// The type `whole` that later values give to a sum of the type `first`, where a payload of 8, 16 or 32
+/// bits, or a part of one, keeps what `first` says of it.
+fn without_width(first: &Ty, whole: &Ty) -> Ty {
+    let firsts = match first {
+        Ty::Is(TypeAnn::Generic { args: parts, .. } | TypeAnn::Tuple { elements: parts }) => parts,
+        _ => &Vec::new(),
+    };
+    let part = |at: usize, of: &TypeAnn| {
+        let first = firsts.get(at).map_or(Ty::No, Ty::of);
+        without_width(&first, &Ty::of(of)).ann()
+    };
+    let parts = |all: &[TypeAnn]| {
+        all.iter()
+            .enumerate()
+            .map(|(at, of)| part(at, of))
+            .collect()
+    };
+    match whole {
+        Ty::Is(TypeAnn::Generic { name, args }) if whole.is_sum() => generic(name, parts(args)),
+        Ty::Is(TypeAnn::Tuple { elements }) => Ty::Is(TypeAnn::Tuple {
+            elements: parts(elements),
+        }),
+        _ if matches!(first, Ty::Is(_)) => whole.clone(),
+        Ty::Is(TypeAnn::Array { element, length }) => Ty::Is(TypeAnn::Array {
+            element: Box::new(part(0, element)),
+            length: *length,
+        }),
+        Ty::Is(TypeAnn::Generic { name, args }) if matches!(&name[..], "array" | "Vec") => {
+            generic(name, parts(args))
+        }
+        _ if whole.int().is_some_and(|int| int.bits() < 64) => first.clone(),
+        _ => whole.clone(),
+    }
+}
+
 impl Typer<'_> {
+    /// The type that later values give to the sum of the `let` at `at`, whose first value has the type
+    /// `first`. In 0.10 a later payload of 8, 16 or 32 bits has no width, so `v * 1000` is right. From 0.11
+    /// on it has its type: the check reads it so and warns (`unheld`).
+    pub(super) fn later_sum(&self, at: Span, first: &Ty) -> Option<Ty> {
+        let whole = Ty::of(self.widened.get(&at)?);
+        Some(match self.mixed.unheld.asked() {
+            true => whole,
+            false => without_width(first, &whole),
+        })
+    }
+
+    /// Say later values more than `first` of the sum of the `let` at `at`? Then no program wrote its payload.
+    pub(super) fn typed_later(&self, at: Span, first: &Ty) -> Option<Origin> {
+        let given = self.widened.get(&at).is_some_and(|of| Ty::of(of) != *first);
+        given.then_some(Origin::Payload)
+    }
+
+    /// The type of a default whose sum has no payload type. One of 8, 16 or 32 bits gives no width in 0.10, as
+    /// a later payload; the check reads its type and warns.
+    pub(super) fn default_type(&self, ty: Option<&Ty>) -> Ty {
+        let ty = ty.cloned().unwrap_or(Ty::No);
+        match self.mixed.unheld.asked() {
+            true => ty,
+            false => without_width(&Ty::No, &ty),
+        }
+    }
+
+    /// Is `sum` one whose first payload nothing says: a bare `None`, an `Err(0)`, or a name of one?
+    pub(super) fn says_no_payload(&self, sum: &Node) -> bool {
+        match sum {
+            Node::Paren(inner, _) => self.says_no_payload(inner),
+            Node::Call { callee, .. } => matches!(callee.as_str(), "Err" | "Result::Err"),
+            Node::Lit(Literal::Ident(name), _) => {
+                let ty = self.bound(name).map_or(Ty::No, |bound| bound.ty.clone());
+                let of = self.or_option(sum, ty);
+                of.is_sum() && payload(&of, 0) == Ty::No
+            }
+            _ => false,
+        }
+    }
+
     /// The type `ty` of a `let` without a written one, when it is a sum and a payload of it is not
     /// known, or only a literal: `Err(0)` says nothing about the `Ok`, and an open `0`.
     /// A payload made of a counter has no written type either: `counter`.
@@ -196,13 +272,12 @@ impl Typer<'_> {
             } => {
                 let of = self.or_option(value, Ty::No);
                 if is_option(&of) {
-                    let later = self.widened.get(span).cloned();
+                    let later = self.later_sum(*span, &of).filter(|whole| *whole != of);
+                    let origin = self.typed_later(*span, &of);
                     self.mark(name, |bound| {
                         bound.option = Some(of);
-                        if later.is_some() {
-                            bound.unwritten = bound.unwritten.or(Some(Origin::Payload));
-                        }
-                        bound.ty = later.map_or(bound.ty.clone(), Ty::Is);
+                        bound.unwritten = bound.unwritten.or(origin);
+                        bound.ty = later.unwrap_or(bound.ty.clone());
                     });
                 }
             }

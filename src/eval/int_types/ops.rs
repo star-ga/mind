@@ -4,13 +4,13 @@
 
 //! The forms where a lost integer type changes a value: an operator, a `let`, a call.
 
-use super::mixed::first_sign::Ask;
+use super::mixed::{counted::kept, first_sign::Ask};
 use super::open_shifts::{is_plain, joined_bits, joins_bits};
 use super::shown::Lat;
 use super::two_arrays::joined;
 use super::ty::{Int, Ty, arith, number_beside, through_ref};
 use super::variants::{self, Binding};
-use super::{Engine, Origin, Typer, above_i64, keyed};
+use super::{Engine, Typer, above_i64, keyed};
 use crate::ast::{BinOp, BitOp, Literal, Node, TypeAnn};
 use crate::eval::declared_width::apply_narrow_kind;
 use crate::eval::operand_order::is_operand;
@@ -101,10 +101,9 @@ impl Typer<'_> {
         let later = self.open_sum(written, counted.is_some(), &ty);
         self.unheld_start(value, &ty, unwritten);
         if later.is_some() {
-            if let Some(whole) = self.widened.get(span).cloned().map(Ty::Is) {
+            if let Some(whole) = self.later_sum(*span, &ty) {
                 self.unheld_payload(value, &ty, &whole);
-                let given = whole != ty;
-                unwritten = unwritten.or(given.then_some(Origin::Payload));
+                unwritten = unwritten.or(self.typed_later(*span, &ty));
                 ty = whole;
             }
         }
@@ -123,7 +122,8 @@ impl Typer<'_> {
             bound.open = open;
             bound.from = (!written).then_some(from);
             (bound.vec, bound.table) = (vec, table);
-            (bound.later, bound.unwritten, bound.changes) = (later, unwritten, *mutable);
+            (bound.later, bound.changes) = (later, *mutable);
+            bound.unwritten = kept(unwritten, &bound.ty);
             (bound.literal, bound.fixed) = (literal, fixed);
         });
         Ty::No
@@ -305,18 +305,21 @@ impl Typer<'_> {
         else {
             return Ty::No;
         };
+        let made = [self.made(left), self.made(right)];
         if !matches!(op, BitOp::Shl | BitOp::Shr) {
             let (mut l, mut r) = (self.operand(left), self.operand(right));
+            self.unheld_bits(*op, [(&**left, &l), (&**right, &r)], made);
             self.note_sides(&l, &r);
             self.settle_beside((&mut **left, &mut l), (&mut **right, &mut r));
             self.wide_beside((&mut **left, &l), (&mut **right, &r));
-            return self.joined_type(l, r);
+            return self.joined_type((l, r), self.reads_later(made));
         }
         if *op == BitOp::Shr {
             self.ask_sign(left, Some(Ask::Bits));
         }
         // The left operand alone gives the type of a shift, and its width the count.
         let (own, r) = (through_ref(self.shifted(left)), self.operand(right));
+        self.unheld_bits(*op, [(&**left, &own), (&**right, &r)], made);
         self.note_sides(&own, &r);
         let l = self.shift_type(left, &own);
         let (op, wraps) = (

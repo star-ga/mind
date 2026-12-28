@@ -82,6 +82,35 @@ fn written_here(node: &Node) -> bool {
     }
 }
 
+/// The type `ty` of a later payload without its integer types of 8, 16 or 32 bits, in a tuple, a list and
+/// an inner sum too: in 0.10 such a payload has no width (`int_types`, `later_sum`).
+fn without_width(ty: &TypeAnn) -> TypeAnn {
+    let each = |parts: &[TypeAnn]| parts.iter().map(without_width).collect();
+    match ty {
+        ty if integer(ty).is_some_and(|int| int.bits < 64) => TypeAnn::Named(HOLE.to_string()),
+        TypeAnn::Tuple { elements } => TypeAnn::Tuple {
+            elements: each(elements),
+        },
+        TypeAnn::Array { element, length } => TypeAnn::Array {
+            element: Box::new(without_width(element)),
+            length: *length,
+        },
+        TypeAnn::Slice { element, mutable } => TypeAnn::Slice {
+            element: Box::new(without_width(element)),
+            mutable: *mutable,
+        },
+        TypeAnn::Generic { name, args }
+            if matches!(&name[..], "Option" | "Result" | "array" | "Vec") =>
+        {
+            TypeAnn::Generic {
+                name: name.clone(),
+                args: each(args),
+            }
+        }
+        _ => ty.clone(),
+    }
+}
+
 /// `old` with the parts of `new` where it has none.
 fn filled(old: &TypeAnn, new: &TypeAnn) -> TypeAnn {
     match (old, new) {
@@ -93,7 +122,15 @@ fn filled(old: &TypeAnn, new: &TypeAnn) -> TypeAnn {
                 args: others,
             },
         ) if name == other => {
-            let mut parts: Vec<_> = args.iter().zip(others).map(|(a, b)| filled(a, b)).collect();
+            let sum = matches!(&name[..], "Option" | "Result");
+            let others: Vec<_> = (others.iter())
+                .map(|ty| if sum { without_width(ty) } else { ty.clone() })
+                .collect();
+            let mut parts: Vec<_> = args
+                .iter()
+                .zip(&others)
+                .map(|(a, b)| filled(a, b))
+                .collect();
             parts.extend(others.iter().skip(args.len()).cloned());
             TypeAnn::Generic {
                 name: name.clone(),

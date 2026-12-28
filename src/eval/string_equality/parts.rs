@@ -11,7 +11,7 @@
 //! every lowering run the same source. A part that has no `==` is refused by name.
 
 use super::borders::named;
-use super::facts::{Class, Decls, Env, Fact, fact_class};
+use super::facts::{Bound, Class, Decls, Env, Fact, fact_class};
 use super::kinds::{By, Family, Num};
 use super::slots::holds;
 use super::written_numbers::gives_number;
@@ -352,5 +352,40 @@ pub(super) fn text(fact: &Fact) -> String {
             Family::Open => "an `Option` or a `Result`".to_string(),
         },
         fact => named(fact).unwrap_or_else(|| "another type".to_string()),
+    }
+}
+
+/// The fact `later` of a value that goes into the variable `bound`: where the first value gives a payload, or
+/// a part of one, no type, a later one of 8, 16 or 32 bits gives its numbers and no type. In 0.10 such a
+/// payload has no width (`int_types`, `later_sum`): it is an `i64`, as a literal in a name is.
+pub(super) fn later_value(bound: &Bound, later: Fact) -> Fact {
+    match (&bound.fact, bound.site) {
+        (first @ Fact::Sum(..), Some((_, false))) => without_width(first, later),
+        _ => later,
+    }
+}
+
+pub(super) fn without_width(first: &Fact, later: Fact) -> Fact {
+    let part = |first: &Fact, later: Box<Fact>| Box::new(without_width(first, *later));
+    let open = *first == Fact::Never;
+    match (first, later) {
+        (Fact::Sum(a, e, _), Fact::Sum(b, f, family)) => Fact::Sum(part(a, b), part(e, f), family),
+        (_, Fact::Sum(b, f, family)) if open => Fact::Sum(part(first, b), part(first, f), family),
+        (Fact::Tuple(firsts, _), Fact::Tuple(parts, by)) if firsts.len() == parts.len() => {
+            let parts = firsts.iter().zip(parts);
+            Fact::Tuple(parts.map(|(a, b)| without_width(a, b)).collect(), by)
+        }
+        (_, Fact::Tuple(parts, by)) if open => {
+            let parts = parts.into_iter().map(|part| without_width(first, part));
+            Fact::Tuple(parts.collect(), by)
+        }
+        (first, later) => match later.num().small_range() {
+            Some((low, high))
+                if open || matches!(first.num(), Num::Literal(..) | Num::Is("i64")) =>
+            {
+                Fact::number(Num::Literal(low, high)).marked(later.by())
+            }
+            _ => later,
+        },
     }
 }

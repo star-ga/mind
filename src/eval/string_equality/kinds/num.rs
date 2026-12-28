@@ -71,17 +71,27 @@ impl Num {
     /// Can a value of this type be `low` and `high`?
     pub(in super::super) fn holds(self, low: i64, high: i64) -> bool {
         let (least, most) = match self {
+            Num::Is("u64") => (0, i64::MAX),
+            Num::Is("i64" | "usize" | "isize") => (i64::MIN, i64::MAX),
+            _ => match self.small_range() {
+                Some(range) => range,
+                None => return false,
+            },
+        };
+        least <= low && high <= most
+    }
+
+    /// The least and the largest number of an integer type of 8, 16 or 32 bits.
+    pub(in super::super) fn small_range(self) -> Option<(i64, i64)> {
+        Some(match self {
             Num::Is("i8") => (i8::MIN.into(), i8::MAX.into()),
             Num::Is("i16") => (i16::MIN.into(), i16::MAX.into()),
             Num::Is("i32") => (i32::MIN.into(), i32::MAX.into()),
             Num::Is("u8") => (0, u8::MAX.into()),
             Num::Is("u16") => (0, u16::MAX.into()),
             Num::Is("u32") => (0, u32::MAX.into()),
-            Num::Is("u64") => (0, i64::MAX),
-            Num::Is("i64" | "usize" | "isize") => (i64::MIN, i64::MAX),
-            _ => return false,
-        };
-        least <= low && high <= most
+            _ => return None,
+        })
     }
 
     /// The type of the arithmetic result of `self` and `other`.

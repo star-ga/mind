@@ -7,7 +7,7 @@
 use super::decls::Declared;
 use super::keyed::TO_FLOAT;
 use super::ty::{Int, Ty, callable, element, parts_of_ref, payload};
-use super::{Engine, Typer};
+use super::{Engine, Origin, Typer};
 use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::eval::string_record::std_method;
 use crate::type_checker::qualified_imports::has_module;
@@ -270,6 +270,7 @@ impl Typer<'_> {
             return ty;
         }
         let made = self.made(receiver);
+        let later = self.counted(receiver) == Some(Origin::Payload);
         let wanted = self.receiver_type(receiver, method);
         self.lend(receiver);
         let mut owner = parts_of_ref(self.at(receiver, wanted.as_ref()));
@@ -317,8 +318,8 @@ impl Typer<'_> {
             self.payload_call(&sum, method, types.last(), *span);
             return match method.as_str() {
                 // Nothing names the payload of a bare `None`: the default is the value.
-                "unwrap_or" if payload(&owner, 0) == Ty::No => {
-                    types.last().cloned().unwrap_or(Ty::No)
+                "unwrap_or" if payload(&owner, 0) == Ty::No && !later => {
+                    self.default_type(types.last())
                 }
                 "unwrap" | "expect" | "unwrap_or" => payload(&owner, 0),
                 "unwrap_err" => payload(&owner, 1),

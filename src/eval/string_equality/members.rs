@@ -10,6 +10,7 @@ use crate::type_checker::lowering_refusals::COLLECTION_MUTATORS;
 
 use super::facts::{Decls, Env, Fact, join};
 use super::kinds::{Aside, Num};
+use super::parts::without_width;
 use super::slots::holds_local;
 
 /// Collection methods whose result is one element (a map's value).
@@ -124,7 +125,13 @@ impl Decls {
                 "unwrap" | "expect" => return (**ok).clone(),
                 "unwrap_or" => {
                     let other = args.first().map(|a| self.fact_at(a, env, depth));
-                    return join((**ok).clone(), other.unwrap_or(Fact::Unknown));
+                    let other = other.unwrap_or(Fact::Unknown);
+                    // A sum that says no payload has no width from its default either.
+                    let other = match **ok == Fact::Never {
+                        true => without_width(ok, other),
+                        false => other,
+                    };
+                    return join((**ok).clone(), other);
                 }
                 "unwrap_err" => return (**err).clone(),
                 "is_some" | "is_none" | "is_ok" | "is_err" => return count(method),
