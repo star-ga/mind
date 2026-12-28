@@ -87,17 +87,17 @@ fn odd_dep_back(t: i64) -> i64 {
 }
 
 fn odd_dep_twice(t: i64) -> i64 {
-    let clash: String = "result 2\nerror dependency::key_clash lib/src/helper.mind";
+    let one: String = "result 0\nbuild crate crate.helper";
     ck_case(t, "odd-dep-twice");
     ck_toml(t, "[dependencies]\naa = { path = \"./lib\" }\nhelper = { path = \"lib\" }\n");
     ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"aa\"\nsource = \"path:./lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n");
     ck_file(t, "src/main.mind", "import helper;\nfn main() -> i64 { helper.f() }\n");
     odd_helper_plain(t);
     // One file in the project: a check follows the route of one file.
-    ck_names_four(t, "src/main.mind", clash, clash);
+    ck_names_four(t, "src/main.mind", one, one);
     ck_file(t, "src/b.mind", "pub fn h() -> i64 { 1 }\n");
-    ck_load(t, 0, "", "", "result 1\nnote dependency::key_clash lib/src/helper.mind\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.b crate");
-    ck_load(t, 2, "", "", clash)
+    ck_load(t, 0, "", "", "result 0\nbuild crate.b crate crate.helper");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.b crate crate.helper")
 }
 
 // `Mind.lock` is a file of that folder, so no hash that stands in it can be the right one.

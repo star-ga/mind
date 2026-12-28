@@ -63,6 +63,7 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
 - The hash is made over all files of the folder except `.git` and `.mind_tree_sha256`. It follows links,
   with the bound of section 2. A name counts as text: each part that is not UTF-8 as one U+FFFD, and
   `\` as `/`.
+- Two dependencies with one folder, also through a link or another spelling, have one set of files.
 - `dependency::key_clash`: one key in two source roots, or one file that lies in two of them, also when
   nothing reaches it. `dependency::file_name_clash`: only when both files are in the set.
 - What is tested for the owner: `Mind.toml` and its folder, of the project and of each dependency by

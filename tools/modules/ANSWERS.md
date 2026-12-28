@@ -15,7 +15,7 @@ Check and type check:
 | a named file that does not parse | Alone, with E1001 or E1108 and the result 1. The result 0 would say that no error stands | 2, 7 |
 | another file does not parse | An error only when the entry reaches it. If not, only `mo_parsed` tells it | 7 |
 | can `a.b` name the entry `a`? | Yes, when `a` declares `b`: then it is `import::self` in the entry. If not, E2002 | 5 |
-| the text of E2042 and of two files with one key | E2042: the sentence of the host. Two files: that sentence, then both paths | 7 |
+| the text of E2042 and of two files with one key | E2042: the sentence of the host. Two files: the sentence of the host, `E2046`, with both paths | 7 |
 | types in an `invariant` block or in a plain block | In a plain block: yes, in `mo_decl`. An `invariant` block has no declarations, as in the host | 3 |
 | which front? | `tools/front` of this branch. A newer one takes its place without a change here when it keeps the functions that this package calls | |
 

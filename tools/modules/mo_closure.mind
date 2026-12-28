@@ -20,16 +20,25 @@ fn mo_say_clash(mo: i64, code: String, f: i64, g: i64) -> i64 {
     b
 }
 
-// Add the files of a dependency. A key may live in one source root only.
+// Is `f` a file of a dependency that has the key `key`?
+fn mo_dep_has(f: i64, key: i64) -> i64 {
+    if f == 0 || mo_get(f, 56) == 0 || mo_f_key(f) != key {
+        return 0;
+    }
+    1
+}
+
+// Add the files of a dependency. A key may live in one source root only. Two dependencies on one
+// folder have one file.
 fn mo_add_dep(mo: i64, d: i64, all: i64) -> i64 {
     let l: i64 = mo_get(d, 48);
     let mut i: i64 = 0;
     while i < grow_len(l) {
         let path: i64 = grow_get(l, i);
         let key: i64 = mo_key_from(mo, path, mo_get(d, 40));
+        let twin: i64 = mo_get(mo_map(mo, path), 88);
         i = i + 1;
-        if mo_name_is(mo, key, "crate") == 0 {
-            let twin: i64 = mo_get(mo_map(mo, path), 88);
+        if mo_name_is(mo, key, "crate") == 0 && mo_dep_has(twin, key) == 0 {
             let f: i64 = mo_file_add(mo, path, mo_get(d, 40));
             mo_put(f, 56, mo_get(d, 0));
             let mut g: i64 = mo_get(mo_map(mo, key), 8);

@@ -5,9 +5,7 @@
 //! One module name of a project means one file (`E2046`).
 //!
 //! Where two files can answer an import of the root package, each command refuses the project
-//! with one code and both files: `check` with no path, of a file and of a folder, both back ends,
-//! `test`, and the commands of a workspace package. Beside each refusal stands the near program
-//! that keeps its value.
+//! with one code and both files. Beside each refusal stands the near program that keeps its value.
 
 #![cfg(all(unix, feature = "mlir-build", feature = "cross-module-imports"))]
 
@@ -274,10 +272,15 @@ fn a_dependency_does_not_answer_an_import_of_a_file_of_the_project() {
     files[1].1 = ONE;
     refused(&files, &both);
     files[2].0 = "lib/src/deep/codec.mind";
-    refused(
-        &files,
-        &["app/src/net/codec.mind", "lib/src/deep/codec.mind"],
-    );
+    refused(&files, &["lib/src/deep/codec.mind"]);
+    // One whole path in both packages.
+    (files[1].0, files[2].0) = ("app/src/codec.mind", "lib/src/codec.mind");
+    let one_root = [
+        "app/src/codec.mind",
+        "lib/src/codec.mind",
+        "one source root only",
+    ];
+    refused(&files, &one_root);
 }
 
 #[test]
@@ -295,21 +298,18 @@ fn an_item_path_of_the_project_is_not_a_file_of_a_dependency() {
     files[1].1 = EXTRA;
     gives(&files, &[], 2);
     // The method `p.rank()` is the function `pair_rank`.
-    let rank =
-        |value: &str| format!("pub fn pair_rank(p: i64) -> i64 {{\n    return {value};\n}}\n");
+    let rank = |x: &str| format!("pub fn pair_rank(p: i64) -> i64 {{\n    return {x};\n}}\n");
     let own = format!("{}pub fn make() -> i64 {{\n    return 0;\n}}\n", rank("1"));
+    let go = "\npub struct Pair {\n    a: i64,\n}\n\nfn go() -> i64 {\n    let p: Pair = Pair { a: 1 };\n    \
+              return p.rank();\n}\n";
+    let main = main_of(&["net.codec.make"], "go()") + go;
     let other = rank("2");
-    let main = "import net.codec.make;\n\npub struct Pair {\n    a: i64,\n}\n\nfn main() -> i64 {\n    \
-                let p: Pair = Pair { a: 1 };\n    return p.rank();\n}\n";
     let files = [
-        ("app/src/main.mind", main),
+        ("app/src/main.mind", main.as_str()),
         ("app/src/net/codec.mind", own.as_str()),
         ("lib/src/net/codec/make.mind", other.as_str()),
     ];
-    let td = TempDir::new().expect("tempdir");
-    write(td.path(), &files, &[]);
-    let out = mindc(td.path(), "app", COMMANDS[4].1);
-    assert!(log(&out).contains("`pair_rank`"), "{}", log(&out));
+    refused(&files, &["`pair_rank`", "lib/src/net/codec/make.mind"]);
 }
 
 /// The name comes through an import of the file, or a file with no import of its own reads it.
@@ -338,32 +338,13 @@ fn a_name_behind_the_file_of_the_project_counts_too() {
     refused(&beside, &both);
     // Another import gives the name, so nothing is taken from either file.
     let main = main_of(&["codec", "util"], "util.wrap_one()");
-    let util = TWO.replace('2', "3");
     let other = [
         ("app/src/main.mind", main.as_str()),
-        ("app/src/util.mind", util.as_str()),
+        ("app/src/util.mind", TWO),
         ("app/src/net/codec.mind", ONE),
         ("lib/src/codec.mind", EXTRA),
     ];
-    gives(&other, &[], 3);
-}
-
-#[test]
-fn a_module_of_the_project_and_of_a_dependency_is_refused_by_check_too() {
-    let main = main_of(&["codec"], "wrap_one()");
-    let files = [
-        ("app/src/main.mind", main.as_str()),
-        ("app/src/codec.mind", ONE),
-        ("lib/src/codec.mind", TWO),
-    ];
-    refused(
-        &files,
-        &[
-            "app/src/codec.mind",
-            "lib/src/codec.mind",
-            "one source root only",
-        ],
-    );
+    gives(&other, &[], 2);
 }
 
 #[test]
@@ -373,15 +354,12 @@ fn two_names_of_one_file_are_one_file() {
         ("app/src/main.mind", main.as_str()),
         ("app/src/net/codec.mind", ONE),
     ];
-    gives(
-        &files,
-        &[("app/src/web/codec.mind", "../net/codec.mind")],
-        1,
-    );
+    let link = [("app/src/web/codec.mind", "../net/codec.mind")];
+    gives(&files, &link, 1);
     gives(&files, &[("app/src/web", "net")], 1);
-    let main = main_of(&["a"], "wrap_one()");
+    let short = main_of(&["a"], "wrap_one()");
     let files = [
-        ("app/src/main.mind", main.as_str()),
+        ("app/src/main.mind", short.as_str()),
         ("app/src/a.mind", ONE),
     ];
     gives(&files, &[("app/src/a/mod.mind", "../a.mind")], 1);
@@ -389,7 +367,6 @@ fn two_names_of_one_file_are_one_file() {
     let manifest = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \
                     \"../lib\" }\nagain = { path = \"./../app/../near\" }\n\n[build]\nentry = \
                     \"src/main.mind\"\n";
-    let main = main_of(&["codec"], "wrap_one()");
     let files = [
         ("app/src/main.mind", main.as_str()),
         ("app/Mind.toml", manifest),

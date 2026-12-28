@@ -71,6 +71,8 @@ fn mo_check_key(mo: i64, f: i64) -> i64 {
     mo_push_quoted(mo, b, "`", mo_f_path(f), "`");
     if level == 0 {
         buf_push_str(b, ". The later one is the module, a build refuses both")
+    } else {
+        buf_push_str(b, ". An import can mean either file: rename one of the two")
     }
     0
 }
