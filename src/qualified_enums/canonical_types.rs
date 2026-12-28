@@ -16,23 +16,45 @@
 use std::collections::BTreeSet;
 
 mod behind_imports;
+mod meanings;
 mod owner_types;
 pub(crate) use behind_imports::declared_behind;
+pub(crate) use meanings::{CastOf, Kinds, module_imports, passed_on};
 pub(crate) use owner_types::{hidden_number_in, resolve_owner_types};
 
 use super::{Registry, current_module_path};
 use crate::ast::TypeAnn;
 use crate::eval::int_types::{Numbers, numbers_of};
+#[cfg(feature = "std-surface")]
+use crate::eval::type_aliases::each_name;
 
 /// `ty` as the current module (importing `imports`) writes it: project
 /// aliases resolved, other project types named by source key.
 pub(crate) fn canonical_type_here(ty: &TypeAnn, imports: &[String]) -> TypeAnn {
     let current = current_module_path();
+    let current = current.as_deref();
     crate::ir::with_global_enums(|global| {
-        global
-            .qualified
-            .canonical_type_in(ty, current.as_deref(), imports, current.as_deref())
+        let marked = marked(global, ty, current);
+        let ty = marked.as_ref().unwrap_or(ty);
+        (global.qualified).canonical_type_in(ty, current, imports, current)
     })
+}
+
+/// `ty`, written in `module`, where the project has several structs of one name: each name that the
+/// module does not see is the name of no struct (`own_layouts`), and never one of the reader.
+fn marked(global: &crate::ir::GlobalEnums, ty: &TypeAnn, module: Option<&str>) -> Option<TypeAnn> {
+    #[cfg(feature = "std-surface")]
+    {
+        let layouts = &global.owned_layouts;
+        let module = module.filter(|_| !layouts.is_empty())?;
+        let of = |name: &str| crate::project::std_struct_schema::marked(layouts, module, name);
+        Some(each_name(ty.clone(), &|name| of(name).map(TypeAnn::Named)))
+    }
+    #[cfg(not(feature = "std-surface"))]
+    {
+        let _ = (global, ty, module);
+        None
+    }
 }
 
 /// `ty` as module `owner` writes it (an imported signature or field type),
@@ -45,6 +67,8 @@ pub(crate) fn canonical_type_from(ty: &TypeAnn, owner: &str) -> TypeAnn {
 pub(crate) fn type_of_owner(ty: &TypeAnn, owner: &str, reader: Option<&str>) -> TypeAnn {
     crate::ir::with_global_enums(|global| {
         let registry = &global.qualified;
+        let marked = marked(global, ty, Some(owner));
+        let ty = marked.as_ref().unwrap_or(ty);
         registry.canonical_type_in(ty, Some(owner), registry.imports_of(owner), reader)
     })
 }
@@ -160,7 +184,7 @@ impl Registry {
     }
 
     /// The source key of the type that `name` names in module `scope`.
-    pub(crate) fn source_of(&self, name: &str, scope: Option<&str>) -> Option<String> {
+    fn source_of(&self, name: &str, scope: Option<&str>) -> Option<String> {
         if !name.contains("::") {
             let imports = scope.map_or(&[][..], |scope| self.imports_of(scope));
             let source = self.declared_source(name, scope, imports);
@@ -173,8 +197,12 @@ impl Registry {
             .map(|(source, _)| source.clone())
     }
 
-    /// The numbers of the enum that `name` is in module `scope`.
+    /// The numbers of the enum that `name` is in module `scope`. A name that its own module does not
+    /// see is each enum of the program with the written name, whatever it means in `scope`.
     pub(crate) fn numbers_of(&self, name: &str, scope: &str) -> Option<Numbers> {
+        if let Some((written, _)) = crate::project::std_struct_schema::unseen_parts(name) {
+            return Some(self.numbers_called(written));
+        }
         let named = TypeAnn::Named(name.to_string());
         let imports = self.imports_of(scope);
         match self.canonical_type_in(&named, Some(scope), imports, None) {
@@ -311,7 +339,15 @@ impl Registry {
                 return Some(local);
             }
         }
-        if !self.exported_types.may_give(name) || self.is_type_param(name, scope, imports) {
+        if self.is_type_param(name, scope, imports) {
+            return None;
+        }
+        self.imported_source(name, imports)
+    }
+
+    /// The type `name` that exactly one of `imports` exports.
+    fn imported_source(&self, name: &str, imports: &[String]) -> Option<String> {
+        if !self.exported_types.may_give(name) {
             return None;
         }
         let hits = self.meant_sources(name, imports);

@@ -170,7 +170,7 @@ impl Decls {
                 let written = |fact: &Fact| matches!(fact.num(), Num::Literal(n, m) if n == m);
                 let mark = |fact: &Fact| matches!(fact.num(), Num::Literal(n, _) if n <= 0);
                 let null = mark(a) || mark(b);
-                let address = is_struct(a) && written(b) || is_struct(b) && written(a);
+                let address = a.may_be_struct() && written(b) || b.may_be_struct() && written(a);
                 let numbers = plain(a).is_some() && plain(b).is_some();
                 let enums = !numbers && self.are_other_enums(a, b);
                 let names = || format!("{} and {}", text(a), text(b));

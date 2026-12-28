@@ -442,24 +442,13 @@ fn validate_pattern(
             }
             continue;
         }
-        let known = crate::ir::with_global_enums(|_g| {
-            #[cfg(feature = "cross-module-imports")]
-            {
-                _g.qualified.is_canonical_variant(path)
-            }
-            #[cfg(not(feature = "cross-module-imports"))]
-            {
-                false
-            }
-        });
-        if !known {
-            errors.push(super::diag_from_span(
-                src,
-                file,
-                format!("unknown module-qualified enum variant `{path}`"),
-                span,
-                super::resolve::UNKNOWN_IDENT_CODE,
-            ));
+        #[cfg(feature = "cross-module-imports")]
+        let problem = crate::qualified_enums::far_variant_problem(path, imports);
+        #[cfg(not(feature = "cross-module-imports"))]
+        let problem = Some(format!("unknown module-qualified enum variant `{path}`"));
+        if let Some(text) = problem {
+            let code = super::resolve::UNKNOWN_IDENT_CODE;
+            errors.push(super::diag_from_span(src, file, text, span, code));
         }
     }
 }

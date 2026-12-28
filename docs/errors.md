@@ -362,6 +362,31 @@ kind, width or sign, at another place, or missing. So is a text, a list or a flo
 With `struct A { a: i64, b: i64 }` and `struct B { b: i64, a: i64 }` a `B` is no `A`,
 and an `array<B>` is no `array<A>`: write `A { a: b.a, b: b.b }`.
 
+A type names a record, an enum or an alias that its module declares or imports; a `pub import`
+of an imported module gives the types of that one too, a plain `import` does not. Where a
+field, a payload or a result names a type that its module does not see, and the program has
+several types of that name, nobody can tell which one the value is. The value may be stored
+and handed on. A read or a store of a field of it, a `match` and a `print` of it, and a place
+with a known type are `E2001`, an operator is `E2005`: the text shows the type as
+`P (not seen in lib)`. In `lib`, import the module of the type and write its name with the
+module, as `import geo;` and `geo.P`. No file can import the main one: move a type of it into a
+module of its own that both import. Where each type of that name is a number, the value is
+an `i64` there and the declaration gets a warning.
+
+A cast of such a value to an integer type gives the number of its variant, as for an enum that
+the module sees. It is `E2016` where no number is right for each type of that name: two enums
+with other numbers, a number beside an enum with written numbers (`Red = 5`), a value of another
+type on one path, and a cast to fewer than 64 bits where one of the types is a record.
+A calculation takes the number of the cast, `(r.v as i64) + 1`: with an enum value itself each
+operator is `E2005`, unless the value can be a record, whose address calculates. A comparison
+with a number is `E2005` and a place of a number is `E2001` where the number of a variant is not
+its place in the enum, or two enums have that name.
+
+A bare `String`, `Vec` or `Map` that the module does not import is the one of the language. A
+type parameter `P` hides a record `P` in its own function only. A list without a written type
+keeps the record of its first values: after `let mut a = [P { x: 1 }];` a store of a record
+with another layout in `a` is `E2001`.
+
 These values may be read rightly, so release 0.10 builds them with the warning
 `narrowing`, and release 0.11 refuses them: a record of another name that has each
 field of `A` at its place with its type, an `i64` that may hold the address of an `A` (write

@@ -5,7 +5,8 @@
 //! Which value does not fit the type of its place (see [`super::borders`]).
 
 use super::addresses::held;
-use super::borders::{is_struct, named, plain, refused};
+use super::borders::{named, plain, refused};
+use super::elements::unseen::called;
 use super::facts::{Class, Decls, Fact, fact_class};
 use super::kinds::{Num, two_kinds};
 use super::parts::{is_unit, text};
@@ -99,8 +100,7 @@ impl Decls {
         let Some((to, from)) = name(to).zip(name(from)) else {
             return false;
         };
-        let last = |name: &str| name.rsplit(['.', ':']).next().map(str::to_string);
-        if last(&to) == last(&from) {
+        if called(&to) == called(&from) {
             return false;
         }
         let payload = |of: &str, name: &str| {
@@ -179,7 +179,7 @@ impl Decls {
             (Fact::NotStr(_), Fact::Tuple(parts, _)) if parts.is_empty() => None,
             (_, fact) if fact.is_elsewhere() => None,
             (to, _) if to.is_number() && plain(fact).is_some_and(|count| count - 1 <= most) => None,
-            (Fact::NotStr(_), fact) if declared.num().is_wide() && is_struct(fact) => None,
+            (Fact::NotStr(_), fact) if declared.num().is_wide() && fact.runs_wide() => None,
             (
                 Fact::NotStr(_),
                 Fact::Enum(..)

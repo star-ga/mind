@@ -92,6 +92,17 @@ impl Decls {
         }
     }
 
+    /// The struct that the literal `name { .. }` makes: `lib.R { .. }` is one of another module.
+    pub(in super::super) fn literal_struct(&self, name: &str) -> Option<String> {
+        if self.knows_struct(name) {
+            return Some(name.to_string());
+        }
+        match self.struct_fact(name) {
+            Fact::Record(name) if self.knows_struct(&name) => Some(name),
+            _ => None,
+        }
+    }
+
     /// Run `judge` and give each new refusal of it as a warning.
     pub(super) fn only_warns(&self, judge: impl FnOnce()) {
         let refusals = self.refused_places();

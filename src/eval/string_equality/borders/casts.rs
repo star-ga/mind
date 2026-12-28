@@ -15,7 +15,7 @@ use crate::ast::{Node, Span, TypeAnn};
 
 impl Decls {
     pub(super) fn cast(&self, expr: &Node, ty: &TypeAnn, span: Span, env: &Env) -> Option<Refused> {
-        let from = self.value_fact(expr, env);
+        let from = self.of_cast(self.value_fact(expr, env));
         self.note_cast(&from, &self.typed_fact(ty));
         let to_truth = self.fact_in(ty, env).num() == Num::Is("bool");
         if to_truth && matches!(Of::fact(&from), Some(Of::Integer | Of::Float)) {

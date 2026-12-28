@@ -9,6 +9,7 @@ use super::super::facts::{CLOSURE_RECORD, Decls, Fact};
 use super::super::kinds::{Family, Num};
 use super::super::misfit::shown;
 use super::type_names::is_collection;
+use super::unseen;
 
 /// How a program writes the type of a value with `fact`.
 fn written(fact: &Fact) -> String {
@@ -42,6 +43,9 @@ impl Decls {
     /// The two types, and the form to write.
     pub(super) fn other_text(&self, want: &Fact, found: &Fact) -> String {
         let (name, given) = (written(want), written(found));
+        if let Some(way) = unseen::way([found, want]) {
+            return format!("the type `{name}` here, and this is the type `{given}`: {way}");
+        }
         let way = match want {
             Fact::Record(of) if !is_collection(of) => {
                 let fields = self.layout(of).unwrap_or_default();

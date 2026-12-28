@@ -383,7 +383,7 @@ impl Decls {
         if let Some(answer) = self.of_arrays(node, (symbol, span), env) {
             return answer;
         }
-        let facts = operands.map(|operand| operand.map(|node| self.value_fact(node, env)));
+        let facts = self.operand_facts(symbol, operands, env);
         let facts = self.meeting(operands, facts, env);
         let of = (symbol, span, operands);
         let found = self.on_truths(of, &facts);
@@ -425,7 +425,7 @@ impl Decls {
         let asks = |is: &dyn Fn(&Fact) -> bool| facts.iter().flatten().any(is);
         let orders = matches!(symbol, "<" | "<=" | ">" | ">=");
         let asks_number = asks(&record) && ((equality && asks(&number)) || (orders && null));
-        let unit = |fact: &Fact| matches!(fact, Fact::Enum(..)) && plain(fact).is_none();
+        let unit = |fact: &Fact| fact.is_no_operand();
         if asks_number
             || (asks_null && facts.iter().flatten().any(handle))
             || (self.is_address(node) && !facts.iter().flatten().any(unit))

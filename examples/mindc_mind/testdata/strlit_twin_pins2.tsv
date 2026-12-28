@@ -76,7 +76,8 @@ w06_const_float_val	reject	TWIN-TC-REJECT	const K: i64 = 1.5;\nfn main() -> i64 
 w07_const_name_is_fn	byte	BYTE	const f: i64 = 1;\nfn f() -> i64 { return 2; }\nfn main() -> i64 { let s = "a"; return f(); }\n
 w08_dup_fn	emitrej	TWIN-TC-REJECT	fn f() -> i64 { return 1; }\nfn f() -> i64 { return 2; }\nfn main() -> i64 { let s = "a"; return f(); }\n
 w09_recursion	byte	BYTE	fn f(n: i64) -> i64 { if n < 1 { return 0; } return f(n - 1); }\nfn main() -> i64 { let s = "a"; return f(3); }\n
-w10_main_param	byte	BYTE	fn main(a: i64) -> i64 { let s = "a"; return a; }\n
+w10_main_param	emitrej	TWIN-TC-REJECT	fn main(a: i64) -> i64 { let s = "a"; return a; }\n
+w10_main_args	byte	BYTE	fn main(argc: i64, argv: i64) -> i64 { let s = "a"; return argc; }\n
 w11_two_main	emitrej	TWIN-TC-REJECT	fn main() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return 2; }\n
 w12_unit_fn_empty	refuse	TWIN-STRLIT-FORM	fn p() { }\nfn main() -> i64 { let s = "a"; p(); return 0; }\n
 w13_missing_return	refuse	TWIN-STRLIT-FORM	fn f() -> i64 { }\nfn main() -> i64 { let s = "a"; return 0; }\n
@@ -720,7 +721,7 @@ r9_w_letmut_false	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let mut false: i
 r9_w_letmut_true	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let mut true: i64 = 1; true = 2; return true; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r9_w_lettyped_region	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let region: i64 = 1; return region; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r9_w_param2_region	reject	TWIN-STRLIT-FORM	fn f(x: i64, region: i64) -> i64 { return region; }\nfn main() -> i64 { let s = "a"; return 0; }\n
-r9_w_param2_x	refuse	TWIN-STRLIT-FORM	fn f(x: i64, x: i64) -> i64 { return x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_param2_x	reject	TWIN-TC-REJECT	fn f(x: i64, x: i64) -> i64 { return x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r9_w_stype2_diff	reject	TWIN-STRLIT-FORM	struct P { x: i64, y: diff }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r9_w_stype2_in	reject	TWIN-STRLIT-FORM	struct P { x: i64, y: in }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r9_w_stype2_tensor	reject	TWIN-STRLIT-FORM	struct P { x: i64, y: tensor }\nfn main() -> i64 { let s = "a"; return 0; }\n
@@ -760,9 +761,11 @@ r10_grid_s4_k8_ctl	byte	BYTE	struct S0 { f0: i64, f1: i64, f2: i64, f3: i64, f4:
 r10_i_bin_14	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { return x + 18446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_i_call_14	reject	TWIN-STRLIT-FORM	fn g(y: i64) -> i64 { return y; }\nfn f() -> i64 { return g(18446744073709551616); }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_i_const_14	reject	TWIN-STRLIT-FORM	const K: i64 = 18446744073709551616;\nfn main() -> i64 { let s = "a"; return 0; }\n
-r10_i_let_13_ctl	byte	BYTE	fn f() -> i64 { let a: i64 = 18446744073709551615; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_i_let_13_ctl	emitrej	TWIN-TC-REJECT	fn f() -> i64 { let a: i64 = 18446744073709551615; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_i_let_max	byte	BYTE	fn f() -> i64 { let a: i64 = 9223372036854775807; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_i_let_14	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 18446744073709551616; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
-r10_i_ret_13_ctl	byte	BYTE	fn f() -> i64 { return 18446744073709551615; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_i_ret_13_ctl	emitrej	TWIN-TC-REJECT	fn f() -> i64 { return 18446744073709551615; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_i_ret_max	byte	BYTE	fn f() -> i64 { return 9223372036854775807; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_i_ret_14	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 18446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_not_120_ctl	byte	BYTE	fn f(x: i64) -> i64 { return ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_not_150	refuse	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { return ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
@@ -804,7 +807,8 @@ r10_v_let_3	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 184467440737095
 r10_v_let_4	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 36893488147419103232; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_let_5	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 100000000000000000000; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_let_6	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 00018446744073709551616; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
-r10_v_let_7_ctl	byte	BYTE	fn f() -> i64 { let a: i64 = 00018446744073709551615; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_let_7_ctl	emitrej	TWIN-TC-REJECT	fn f() -> i64 { let a: i64 = 00018446744073709551615; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_let_max	byte	BYTE	fn f() -> i64 { let a: i64 = 0009223372036854775807; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_let_8	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 1_8446744073709551616; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_let_9	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 18446744073709551_616; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_neg_0	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return -99999999999999999999; }\nfn main() -> i64 { let s = "a"; return 0; }\n
@@ -827,7 +831,8 @@ r10_v_ret_3	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 18446744073709551617;
 r10_v_ret_4	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 36893488147419103232; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_ret_5	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 100000000000000000000; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_ret_6	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 00018446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
-r10_v_ret_7_ctl	byte	BYTE	fn f() -> i64 { return 00018446744073709551615; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_ret_7_ctl	emitrej	TWIN-TC-REJECT	fn f() -> i64 { return 00018446744073709551615; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_ret_max	byte	BYTE	fn f() -> i64 { return 0009223372036854775807; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_ret_8	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1_8446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_ret_9	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 18446744073709551_616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_crash_chain_add_1000	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return %R<1 + >*1000%1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
@@ -959,7 +964,7 @@ n9_w_letmut_false	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let mut false: i
 n9_w_letmut_true	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let mut true: i64 = 1; true = 2; return true; }\nfn main() -> i64 { let s = 1; return 0; }\n
 n9_w_lettyped_region	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let region: i64 = 1; return region; }\nfn main() -> i64 { let s = 1; return 0; }\n
 n9_w_param2_region	emitrej	TWIN-WORD-NOLIT	fn f(x: i64, region: i64) -> i64 { return region; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_w_param2_x	limit	TWIN-WORD-NOLIT	fn f(x: i64, x: i64) -> i64 { return x; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_param2_x	emitrej	TWIN-TC-REJECT	fn f(x: i64, x: i64) -> i64 { return x; }\nfn main() -> i64 { let s = 1; return 0; }\n
 n9_w_stype2_Tensor	emitrej	TWIN-WORD-NOLIT	struct P { x: i64, y: Tensor }\nfn main() -> i64 { let s = 1; return 0; }\n
 n9_w_stype2_diff	emitrej	TWIN-WORD-NOLIT	struct P { x: i64, y: diff }\nfn main() -> i64 { let s = 1; return 0; }\n
 n9_w_stype2_in	emitrej	TWIN-WORD-NOLIT	struct P { x: i64, y: in }\nfn main() -> i64 { let s = 1; return 0; }\n

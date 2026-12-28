@@ -94,7 +94,8 @@ and will not change in incompatible ways without a major-version bump:
   types of the parameters and of the result of the function `<name>`. The record
   comes directly after the `FnDef` and counts as one record of its stream. It holds
   one type text for each parameter and the text of the written result, with no
-  varargs, no hint, the C convention and no binding. A function whose signature has
+  varargs, no hint, the C convention and no binding. A type with two names has one
+  text: the list `Vec<T>` is written as `array<T>`. A function whose signature has
   no type other than `i64` writes no record, so such a module keeps its bytes and
   its `trace_hash`. The version byte does not change: a file without records reads
   as before, and a reader that does not know the rule takes the record as a
