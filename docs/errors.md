@@ -74,15 +74,16 @@ both parenthesised forms, and `mindc check --fix` writes the one that keeps the 
 word takes a value. Before, the literal was a statement of its own that no program reaches, so its value was lost
 without a word. Put `;` or a new line behind the word.
 
-A function with a result type gives a value at each end. One that can come to its end without a value
-is built, with the warning `no_value` at its closing brace, and a later release, from 0.11 on, refuses
-it. The text alone decides: `return`, `break`, an endless loop and a call that never comes back end a
-way. An `if` without `else`, a `while`, a `for`, a store and an expression with `;` behind it give no
-value. Such an end gives 0, or an empty value; behind a `;` the function still gives the value of that
-expression. `return;` in such a function has the same warning at the `return`. A call whose value is
-read is `E2001` where no line of the function gives a value. Write `return <value>;` at the end. A
-function without a result type may give a value on one way only: a read of it has the warning
-`no_value`.
+A function with a result type gives a value at each end. One that can come to its end without a
+value is built, with the warning `no_value` at its closing brace, and a later release, from 0.11 on,
+refuses it. The text alone decides: `return`, `break`, an endless loop and a call that never comes
+back end a way. An `if` without `else`, a `while`, a `for`, a store and an expression with `;`
+behind it give no value. Such an end gives 0, or an empty value; behind a `;` the function still
+gives the value of that expression. `return;` in such a function has the same warning at the
+`return`. A call of a function in which no line gives a value is `E2001` in a place with a type: a
+`let` with a type, a result, an operand. A `let` without a type is built, gets 0, and the function
+that reads it has the warning `no_value`. Write `return <value>;` at the end. A function without a
+result type may give a value on one way only: a read of it has the warning `no_value`.
 
 The class of a number is the class of its place: a variable, an argument, a result, a field, an
 element or a payload. `E2001` refuses a float where an integer or a `bool` is declared, whatever
@@ -607,8 +608,8 @@ These forms get the warning `value_change`, and release 0.11 refuses them:
 
 An index that is a float is `E2005`, and so is a method of a list or a map with another number of
 arguments, as `v.pop(0)`. A method that only reads (`len`, `get`, `contains_key`) leaves a surplus
-argument, as in `m.get(k, 0)`, and the warning `unread_argument` names it. The arguments of `S.k(x)`, a call on the name of a type, are judged as
-those of `s_k(x)`.
+argument, as in `m.get(k, 0)`, and the warning `unread_argument` names it. The arguments of `S.k(x)`, a
+call on the name of a type, are judged as those of `s_k(x)`.
 
 A function that declares no result tells its caller no type, and the call reads an `i64`. A call
 whose value is read is `E2001` where the type of the value is seen and such a read changes it, as in
