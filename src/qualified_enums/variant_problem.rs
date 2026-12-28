@@ -15,6 +15,23 @@ pub(crate) enum BareVariantProblem {
     UnknownVariant,
 }
 
+/// Why the variant `path` of another module, with the module in front, is none in a pattern of the
+/// current module, which imports `imports`. The matched value gives a bare variant its enum, also
+/// one that this module does not see: the build has no tag for that one.
+pub(crate) fn far_variant_problem(path: &str, imports: &[String]) -> Option<String> {
+    let current = current_module_path();
+    crate::ir::with_global_enums(|g| {
+        let registry = &g.qualified;
+        if !registry.is_canonical_variant(path) {
+            return Some(format!("unknown module-qualified enum variant `{path}`"));
+        }
+        let (key, variant) = path.rsplit_once("::")?;
+        let seen = registry.visible_enum_keys(imports, Some(current.as_deref()?));
+        (!seen.contains(key))
+            .then(|| format!("enum variant `{variant}` is not visible in this module"))
+    })
+}
+
 impl Registry {
     /// Why a bare-headed `Enum::Variant` path that names ANOTHER module's enum
     /// cannot be lowered, or `None` when it resolves or names no project enum.

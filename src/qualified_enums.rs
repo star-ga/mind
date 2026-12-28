@@ -40,7 +40,7 @@ pub(crate) use canonical_types::{
     imported_const_declared_types, type_of_owner,
 };
 #[cfg(feature = "cross-module-imports")]
-pub(crate) use variant_problem::BareVariantProblem;
+pub(crate) use variant_problem::{BareVariantProblem, far_variant_problem};
 
 #[cfg(feature = "cross-module-imports")]
 #[derive(Clone, Debug, Default)]
