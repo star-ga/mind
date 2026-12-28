@@ -132,12 +132,17 @@ has the warning `value_change`: the variable takes its low bits, so `b = (b + w)
 
 `let mut o = None;`, `Err(0)` and `Ok(0)` do not say each payload: a later `Some`, `Ok` or `Err` gives
 it. Of several integer types the payload has the one that holds them all, also where one `if` or `match`
-gives them: `o = if c { Some(a) } else { Some(b) };`. A number that it does not hold is `E2408`, and an
-`i64` beside a `u64` is `E2001`, as is a value whose type nothing says beside one of fewer bits: write the
-cast in the payload, as `Some(x as i64)`. Each part of a tuple and each inner `Some` counts alone. No
-program wrote the type of what a `match`, `unwrap` or `unwrap_or` reads out of such a sum: with a later
-`Some(u)` of a `u8`, `v + 300` is `E2408`, `v < 300` has the warning `narrowing`, and `v * v` the warning
-`value_change`, for its result can need more bits. Write `(v as i64) + 300`.
+gives them: `o = if c { Some(a) } else { Some(b) };`. An `i64` beside a `u64` is `E2001`: write the cast in
+the payload, as `Some(x as i64)`. Each part of a tuple and each inner `Some` counts alone. No program wrote
+the type of what a `match`, `unwrap` or `unwrap_or` reads out of such a sum.
+
+Where that type has 8, 16 or 32 bits, the payload has no width in 0.10, as a literal has none: with a later
+`Some(u)` of a `u8` of 200, `v * 1000` is 200000 and `v + 300` is 500. A value read in place beside one with a
+width has that width, as in `o.unwrap() * u`. From 0.11 on the payload has the type `u8`. So each form that
+gives another value then, or is refused then, has the warning `value_change`: a number that the type does not
+hold in a calculation or as another payload, a result that can need more bits, a value of another type, and a
+minus. `v < 300` has the warning `narrowing`. `Some(u as i64)` has one value in both releases, without a
+warning. The payload of the first value, as in `let o = Some(u);`, has the type of `u` in each release.
 
 A calculation of numbers alone runs in the type of its place (without a place in an `i64`) and wraps
 two's-complement: no step of it is refused. Where the mathematical result of the whole does not fit

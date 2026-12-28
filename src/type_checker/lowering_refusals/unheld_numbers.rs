@@ -37,16 +37,23 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
         form,
         origin,
     } = place;
+    // In 0.10 a later payload of fewer bits has no width: the type comes with 0.11.
+    let waits = origin == Origin::Payload && !ty.ends_with("64");
     let code = match what {
+        What::Compared(_) => NARROWING_CODE,
+        _ if waits => VALUE_CHANGE_CODE,
         // The bits of -1 are a mark that programs keep in a `u64`.
         What::Number(n) if n < 0 && ty == "u64" && origin == Origin::First => VALUE_CHANGE_CODE,
         What::Number(_) => "E2408",
-        What::Compared(_) => NARROWING_CODE,
         What::Type(_) | What::Unknown => "E2001",
         What::Minus => "E2005",
         What::Below | What::Cut => VALUE_CHANGE_CODE,
     };
     let of = match form {
+        _ if waits => {
+            "from release 0.11 on a payload that starts without a type has the one of a later value of the \
+             variable, here"
+        }
         Form::Payload => "another value of this variable has a payload of the type",
         _ => match origin {
             Origin::Counter => {
@@ -72,6 +79,7 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
         What::Below => "and a difference below 0 wraps to a large number".to_string(),
     };
     let write = match form {
+        _ if waits => "the cast in the payload, as `Some(u as i64)`".into(),
         Form::Operand {
             this,
             other,

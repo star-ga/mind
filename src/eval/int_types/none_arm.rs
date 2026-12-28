@@ -122,7 +122,53 @@ pub(super) fn join_payloads(of: &Ty, ty: &Ty) -> Ty {
     }
 }
 
+/// The type `whole` that later values give to a sum of the type `first`, where a payload of 8, 16 or 32
+/// bits, or a part of one, keeps what `first` says of it.
+fn without_width(first: &Ty, whole: &Ty) -> Ty {
+    let firsts = match first {
+        Ty::Is(TypeAnn::Generic { args: parts, .. } | TypeAnn::Tuple { elements: parts }) => parts,
+        _ => &Vec::new(),
+    };
+    let part = |at: usize, of: &TypeAnn| {
+        let first = firsts.get(at).map_or(Ty::No, Ty::of);
+        without_width(&first, &Ty::of(of)).ann()
+    };
+    let parts = |all: &[TypeAnn]| {
+        all.iter()
+            .enumerate()
+            .map(|(at, of)| part(at, of))
+            .collect()
+    };
+    match whole {
+        Ty::Is(TypeAnn::Generic { name, args }) if whole.is_sum() => generic(name, parts(args)),
+        Ty::Is(TypeAnn::Tuple { elements }) => Ty::Is(TypeAnn::Tuple {
+            elements: parts(elements),
+        }),
+        _ if matches!(first, Ty::Is(_)) => whole.clone(),
+        Ty::Is(TypeAnn::Array { element, length }) => Ty::Is(TypeAnn::Array {
+            element: Box::new(part(0, element)),
+            length: *length,
+        }),
+        Ty::Is(TypeAnn::Generic { name, args }) if matches!(&name[..], "array" | "Vec") => {
+            generic(name, parts(args))
+        }
+        _ if whole.int().is_some_and(|int| int.bits() < 64) => first.clone(),
+        _ => whole.clone(),
+    }
+}
+
 impl Typer<'_> {
+    /// The type that later values give to the sum of the `let` at `at`, whose first value has the type
+    /// `first`. In 0.10 a later payload of 8, 16 or 32 bits has no width, so `v * 1000` is right. From 0.11
+    /// on it has its type: the check reads it so and warns (`unheld`).
+    pub(super) fn later_sum(&self, at: Span, first: &Ty) -> Option<Ty> {
+        let whole = Ty::of(self.widened.get(&at)?);
+        Some(match self.mixed.unheld.asked() {
+            true => whole,
+            false => without_width(first, &whole),
+        })
+    }
+
     /// The type `ty` of a `let` without a written one, when it is a sum and a payload of it is not
     /// known, or only a literal: `Err(0)` says nothing about the `Ok`, and an open `0`.
     /// A payload made of a counter has no written type either: `counter`.
@@ -196,13 +242,13 @@ impl Typer<'_> {
             } => {
                 let of = self.or_option(value, Ty::No);
                 if is_option(&of) {
-                    let later = self.widened.get(span).cloned();
+                    let later = self.later_sum(*span, &of).filter(|whole| *whole != of);
                     self.mark(name, |bound| {
                         bound.option = Some(of);
                         if later.is_some() {
                             bound.unwritten = bound.unwritten.or(Some(Origin::Payload));
                         }
-                        bound.ty = later.map_or(bound.ty.clone(), Ty::Is);
+                        bound.ty = later.unwrap_or(bound.ty.clone());
                     });
                 }
             }

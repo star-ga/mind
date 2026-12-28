@@ -315,9 +315,12 @@ impl Typer<'_> {
             let sum = self.or_option(receiver, owner.clone());
             self.payload_call(&sum, method, types.last(), *span);
             return match method.as_str() {
-                // Nothing names the payload of a bare `None`: the default is the value.
+                // Nothing names the payload of a bare `None`: the default is the value. One of fewer
+                // than 64 bits gives it no width.
                 "unwrap_or" if payload(&owner, 0) == Ty::No => {
-                    types.last().cloned().unwrap_or(Ty::No)
+                    let ty = types.last().cloned().unwrap_or(Ty::No);
+                    let small = ty.int().is_some_and(|int| int.bits() < 64);
+                    if small { Ty::No } else { ty }
                 }
                 "unwrap" | "expect" | "unwrap_or" => payload(&owner, 0),
                 "unwrap_err" => payload(&owner, 1),

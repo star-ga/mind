@@ -96,10 +96,9 @@ impl Typer<'_> {
         let later = self.open_sum(written, counted.is_some(), &ty);
         self.unheld_start(value, &ty, unwritten);
         if later.is_some() {
-            if let Some(whole) = self.widened.get(span).cloned().map(Ty::Is) {
+            if let Some(whole) = self.later_sum(*span, &ty) {
                 self.unheld_payload(value, &ty, &whole);
-                let given = whole != ty;
-                unwritten = unwritten.or(given.then_some(Origin::Payload));
+                unwritten = unwritten.or((whole != ty).then_some(Origin::Payload));
                 ty = whole;
             }
         }
@@ -163,12 +162,13 @@ impl Typer<'_> {
     }
 
     pub(super) fn unary(&mut self, node: &mut Node) -> Ty {
+        let minus = matches!(node, Node::Neg { .. });
         let (Node::Neg { operand, .. } | Node::BitNot { operand, .. }) = &mut *node else {
             return Ty::No;
         };
         let made = self.made(operand);
         let ty = self.expr(operand);
-        self.unheld_minus(operand, &ty, made);
+        self.unheld_minus(minus, operand, &ty, made);
         self.payload_negated(operand, &ty);
         // `~a` of a `u8` has 8 bits, and `-a` of an `i8` wraps at 8 bits.
         let wraps = match ty.int() {
@@ -315,8 +315,10 @@ impl Typer<'_> {
         else {
             return Ty::No;
         };
+        let made = [self.made(left), self.made(right)];
         if !matches!(op, BitOp::Shl | BitOp::Shr) {
             let (mut l, mut r) = (self.operand(left), self.operand(right));
+            self.unheld_bits(*op, [(&**left, &l), (&**right, &r)], made);
             self.note_sides(&l, &r);
             self.settle_beside((&mut **left, &mut l), (&mut **right, &mut r));
             self.wide_beside((&mut **left, &l), (&mut **right, &r));
@@ -327,6 +329,7 @@ impl Typer<'_> {
         }
         // The left operand alone gives the type of a shift, and its width the count.
         let (own, r) = (through_ref(self.shifted(left)), self.operand(right));
+        self.unheld_bits(*op, [(&**left, &own), (&**right, &r)], made);
         self.note_sides(&own, &r);
         let l = own.clone();
         let (op, wraps) = (

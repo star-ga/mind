@@ -211,9 +211,12 @@ pub(super) fn is_plain(node: &Node, ty: &Ty) -> bool {
 }
 
 /// The type of `a & b`, `a | b` or `a ^ b`: the one of the operands, so an operator behind it wraps
-/// at that width. Of two small types of which none holds the other one it is an `i64`.
+/// at that width. Of two small types of which none holds the other one it is an `i64`, and beside a value
+/// without a type 8 or 16 bits give no width.
 pub(super) fn joined_bits(left: Ty, right: Ty) -> Ty {
     match (left.int(), right.int()) {
+        (Some(Int::Narrow(_)), None) if right == Ty::No => Ty::Lit,
+        (None, Some(Int::Narrow(_))) if left == Ty::No => Ty::Lit,
         (Some(Int::Narrow(a)), Some(Int::Narrow(b)))
             if !small_holds(a, b) && !small_holds(b, a) =>
         {
