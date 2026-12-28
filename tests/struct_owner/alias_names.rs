@@ -6,7 +6,7 @@
 //! or comes through a `pub import`: each module reads its own meaning, or the read is refused.
 
 use super::unseen_names::row;
-use crate::common::project_parity::{Modules, can_build};
+use crate::common::project_parity::{Modules, Outcome, build_outcome, can_build};
 
 const OWN: &str = "struct P { x: i64, y: i64 }\nfn gx(p: P) -> i64 { return p.x; }\n";
 
@@ -234,4 +234,110 @@ fn an_alias_with_the_name_of_its_record_is_that_record() {
     let modules: Modules = &[("ka", &seen), ("kc", &kc), ("km", km), ("kz", KZ)];
     let main = format!("import ka;\nimport kz;\n{OWN}{read}");
     row("one_record_beside", &main, modules, Some(10), &[]);
+}
+
+/// A name that holds such a value on one path only is no record of the reader either.
+#[test]
+fn a_value_that_is_unseen_on_one_path_is_unseen() {
+    if !can_build() {
+        return;
+    }
+    let kc = kc("pub struct P { y: i64, x: i64 }\n", "P");
+    let ka = ka("", "P");
+    for (stem, body) in [
+        (
+            "way",
+            "let u = if r.n == 1 { V } else { P { x: 10, y: 2 } }; return gx(u);",
+        ),
+        (
+            "arm",
+            "let u = match r.n { 1 => V, _ => P { x: 10, y: 2 } }; return gx(u);",
+        ),
+        (
+            "store",
+            "let mut u = P { x: 10, y: 2 }; if r.n == 1 { u = V; } return gx(u);",
+        ),
+        (
+            "list",
+            "let mut u = [P { x: 10, y: 2 }]; if r.n == 1 { u = [V]; } return gx(u[0]);",
+        ),
+    ] {
+        for (of, value, want) in [
+            ("unseen", "r.v", None),
+            ("own", "P { x: 10, y: 3 }", Some(10)),
+        ] {
+            let body = body.replace('V', value);
+            let main = format!(
+                "import ka;\nimport kz;\n{OWN}fn score() -> i64 {{ let r = kz.r(); {body} }}\n"
+            );
+            let modules: Modules = &[("ka", &ka), ("kc", &kc), ("kz", KZ)];
+            let says = if want.is_none() { UNSEEN } else { &[] };
+            row(&format!("one_path_{stem}_{of}"), &main, modules, want, says);
+        }
+    }
+}
+
+/// Two modules have a type `P` and none of the two is a record: an unseen one is not the reader's.
+#[test]
+fn an_unseen_enum_or_text_is_not_the_type_of_the_reader() {
+    if !can_build() {
+        return;
+    }
+    let kz = "import ka;\nimport kc;\npub fn r() -> ka.R { return ka.R { n: 1, v: kc.p() }; }\n";
+    let text = "pub type P = string;\npub fn p() -> P { return \"ab\"; }\n";
+    let number = "pub type P = i64;\npub fn p() -> P { return 1; }\n";
+    let sum = "pub enum P { A(i64), B }\npub fn p() -> P { return P::A(5); }\n";
+    let plain = "pub enum P { Red, Green }\npub fn p() -> P { return P::Green; }\n";
+    let of_match = "match r.v { P::A(q) => { return q; } P::B => { return 0; } } return 1;";
+    let equal = "if r.v == P::Green { return 1; } return 0;";
+    for (stem, own, given, read, code) in [
+        (
+            "text",
+            "type P = i64;",
+            text,
+            "print(r.v); return 0;",
+            "E2001",
+        ),
+        (
+            "number",
+            "type P = string;",
+            number,
+            "print(r.v); return 0;",
+            "E2001",
+        ),
+        ("sum", "enum P { B, A(i64) }", sum, of_match, "E2001"),
+        ("plain", "enum P { Green, Red }", plain, equal, "E2005"),
+    ] {
+        let main = format!(
+            "import ka;\nimport kz;\n{own}\nfn score() -> i64 {{ let r = kz.r(); {read} }}\n"
+        );
+        for seen in [false, true] {
+            let ka = if seen {
+                "import kc;\npub struct R { n: i64, v: kc.P }\npub fn n(r: R) -> i64 { return r.n; }\n"
+            } else {
+                "pub struct R { n: i64, v: P }\npub fn n(r: R) -> i64 { return r.n; }\n"
+            };
+            let modules: Modules = &[("ka", ka), ("kc", given), ("kz", kz)];
+            let stem = format!("no_record_{stem}_{seen}");
+            if seen {
+                // The twin: the module sees the type, and the value goes through.
+                let main = format!(
+                    "import ka;\nimport kz;\n{own}\nfn score() -> i64 {{ return ka.n(kz.r()); }}\n"
+                );
+                row(&stem, &main, modules, Some(1), &[]);
+                continue;
+            }
+            match build_outcome(&stem, &main, modules) {
+                Outcome::Refused(log) => {
+                    let says = UNSEEN
+                        .iter()
+                        .chain([&code])
+                        .find(|part| !log.contains(**part));
+                    assert_eq!(says, None, "{stem}: {log}");
+                }
+                Outcome::Score(value) => panic!("{stem}: must be refused, score {value}"),
+                Outcome::Crash(log) => panic!("{stem}: {log}"),
+            }
+        }
+    }
 }

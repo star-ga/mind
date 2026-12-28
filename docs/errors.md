@@ -324,12 +324,15 @@ kind, width or sign, at another place, or missing. So is a text, a list or a flo
 With `struct A { a: i64, b: i64 }` and `struct B { b: i64, a: i64 }` a `B` is no `A`,
 and an `array<B>` is no `array<A>`: write `A { a: b.a, b: b.b }`.
 
-A type names a record that its module declares or imports. Where a field, a payload or a
-result names a record that its module does not see, and the program has several records of
-that name, nobody can tell which one the value is. The value may be stored and handed on.
-A read or a store of a field of it, and a place with a known record, are `E2001`: the text
-shows the type as `P (not seen in lib)`. In `lib`, import the module of the record and write
-its name with the module, as `import geo;` and `geo.P`.
+A type names a record, an enum or an alias that its module declares or imports; a `pub import`
+of an imported module gives the types of that one too, a plain `import` does not. Where a
+field, a payload or a result names a type that its module does not see, and the program has
+several types of that name, nobody can tell which one the value is. The value may be stored
+and handed on. A read or a store of a field of it, a `match` and a `print` of it, and a place
+with a known type are `E2001`, an operator is `E2005`: the text shows the type as
+`P (not seen in lib)`. In `lib`, import the module of the type and write its name with the
+module, as `import geo;` and `geo.P`. Where each type of that name is a number, the value is
+an `i64` there and the declaration gets a warning.
 
 A bare `String`, `Vec` or `Map` that the module does not import is the one of the language. A
 type parameter `P` hides a record `P` in its own function only. A list without a written type

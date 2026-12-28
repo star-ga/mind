@@ -60,14 +60,15 @@ pub(crate) fn own_layouts(enums: &mut crate::ir::GlobalEnums) {
     let structs = &enums.qualified_structs;
     let user_keys = structs.keys().filter(|key| user(key));
     let mut named: BTreeSet<String> = user_keys.map(|key| bare(key)).collect();
-    // The enums and the aliases with the name of a struct, or of a struct: a bare name of one has
-    // several meanings too. Of each: the name, and what it stands for.
+    // The enums and the aliases: a bare name of one may have several meanings too. Of each: the
+    // name, and what it stands for. Where each meaning is a number, `hidden_number_in` speaks.
     let others: Vec<(String, String)> = registry
         .enums_and_aliases()
         .map(|key| (bare(key), registry.behind_alias(key)))
         .collect();
-    let of_struct = others.iter().filter(|(_, end)| structs.contains_key(end));
-    named.extend(of_struct.map(|(name, _)| name.clone()));
+    let no_number = |end: &str| !registry.stands_for_number(end);
+    let other_names = others.iter().filter(|(_, end)| no_number(end));
+    named.extend(other_names.map(|(name, _)| name.clone()));
     // Fields written alike (`it: Item`) differ once their owners are written, so the names
     // with several layouts are searched again until no name is added.
     let mut layouts = BTreeSet::new();
@@ -106,13 +107,12 @@ pub(crate) fn own_layouts(enums: &mut crate::ir::GlobalEnums) {
         let hidden: Vec<String> = hidden.map(|key| format!("!{key}")).collect();
         layouts.extend(hidden);
     }
-    enums.owned_layouts = layouts;
-    if enums.owned_layouts.is_empty() {
+    several.retain(|name| named.contains(name));
+    layouts.extend(unseen_owners(&layouts, &several, registry));
+    if layouts.is_empty() {
         return;
     }
-    several.retain(|name| named.contains(name));
-    let far = unseen_owners(&enums.owned_layouts, &several, &enums.qualified);
-    enums.owned_layouts.extend(far);
+    enums.owned_layouts = layouts;
     for (key, schema) in &mut enums.qualified_structs {
         let imports = &enums.qualified.module_imports;
         let owned = owned_schema(&enums.owned_layouts, imports, key, schema);

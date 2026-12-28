@@ -191,7 +191,7 @@ pub(super) fn join(a: Fact, b: Fact) -> Fact {
         (Fact::Enums, Fact::Enum(..)) | (Fact::Enum(..), Fact::Enums) => Fact::Enums,
         // Two plain enums are two numbers.
         (a, b) if plain(&a).is_some() && plain(&b).is_some() => Fact::NUMBER,
-        _ => Fact::Mixed,
+        (a, b) => super::elements::unseen::of_two(a, b),
     }
     .marked(by)
 }

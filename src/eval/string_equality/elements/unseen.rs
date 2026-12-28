@@ -21,6 +21,13 @@ pub(in super::super) fn is_unseen(name: &str) -> bool {
     unseen_parts(name).is_some()
 }
 
+/// The fact of a value that is `a` on one path and `b`, of another kind, on the other one: where one
+/// of them is such a record, nobody can tell what it is, and a read of it is refused.
+pub(in super::super) fn of_two(a: Fact, b: Fact) -> Fact {
+    let unseen = |fact: &Fact| matches!(fact, Fact::Record(name) if is_unseen(name));
+    [a, b].into_iter().find(unseen).unwrap_or(Fact::Mixed)
+}
+
 /// The first such record in `fact`.
 fn first(fact: &Fact) -> Option<&str> {
     match fact {
@@ -35,7 +42,12 @@ fn first(fact: &Fact) -> Option<&str> {
 
 /// What to write so that the record in one of `facts` is known.
 pub(super) fn way(facts: [&Fact; 2]) -> Option<String> {
-    let (name, module) = unseen_parts(facts.into_iter().find_map(first)?)?;
+    way_of(facts.into_iter().find_map(first)?)
+}
+
+/// [`way`] for the name of such a record.
+fn way_of(unseen: &str) -> Option<String> {
+    let (name, module) = unseen_parts(unseen)?;
     #[cfg(feature = "cross-module-imports")]
     let all = crate::ir::with_global_enums(|g| choices(g, name));
     #[cfg(not(feature = "cross-module-imports"))]
@@ -46,28 +58,46 @@ pub(super) fn way(facts: [&Fact; 2]) -> Option<String> {
     let all: Vec<String> = all.iter().map(|key| shown(key)).collect();
     let all = all.join("`, `");
     Some(format!(
-        "`{module}` writes `{name}`, neither declares nor imports a record of that name, and the \
+        "`{module}` writes `{name}`, neither declares nor imports a type of that name, and the \
          program has several. In `{module}`, import the module of the right one and write its name \
          with the module (`{all}`): `import {lib};` and `{one}`"
     ))
 }
 
+/// The refusal of an operator, with the way to write the type where it names such a record.
+pub(in super::super) fn with_way(refused: Refused) -> Refused {
+    let named = refused.what.split('`').find(|part| is_unseen(part));
+    let Some(way) = named.and_then(way_of) else {
+        return refused;
+    };
+    let what = format!("{}: {way}", refused.what);
+    Refused { what, ..refused }
+}
+
 impl Decls {
-    /// The refusal of `node` when it reads or stores a field of such a value.
-    pub(in super::super) fn unseen_field(&self, node: &Node, env: &Env) -> Option<Refused> {
-        let (Node::FieldAccess { receiver, span, .. } | Node::FieldAssign { receiver, span, .. }) =
-            node
-        else {
-            return None;
+    /// The refusal of `node` when it reads or stores a field of such a value, or prints the value.
+    pub(in super::super) fn unseen_read(&self, node: &Node, env: &Env) -> Option<Refused> {
+        let (read, span, wanted) = match node {
+            Node::FieldAccess { receiver, span, .. } | Node::FieldAssign { receiver, span, .. } => {
+                (
+                    std::slice::from_ref(&**receiver),
+                    *span,
+                    "a record with known fields",
+                )
+            }
+            Node::Print { args, span } => (&args[..], *span, "a value of a known type"),
+            _ => return None,
         };
         #[cfg(feature = "cross-module-imports")]
         if crate::ir::with_global_enums(|g| g.owned_layouts.is_empty()) {
             return None;
         }
-        let of = self.value_fact(receiver, env);
-        let name = matches!(&of, Fact::Record(name) if is_unseen(name)).then(|| first(&of))??;
-        let way = way([&of, &of])?;
-        let text = format!("a record with known fields here, and this is a `{name}`: {way}");
-        Some(refused(RefusedKind::Type, *span, text))
+        let facts = read.iter().map(|value| self.value_fact(value, env));
+        let name = facts.into_iter().find_map(|fact| match fact {
+            Fact::Record(name) if is_unseen(&name) => Some(name),
+            _ => None,
+        })?;
+        let text = format!("{wanted} here, and this is a `{name}`: {}", way_of(&name)?);
+        Some(refused(RefusedKind::Type, span, text))
     }
 }

@@ -106,6 +106,12 @@ impl Registry {
         all.filter(|key| !key.starts_with("std."))
     }
 
+    /// Is `end` (see [`Self::behind_alias`]) an alias of a number?
+    pub(crate) fn stands_for_number(&self, end: &str) -> bool {
+        let number = crate::project::module_table::foreign_aliases::is_scalar;
+        self.alias_targets.get(end).is_some_and(number)
+    }
+
     /// The type that the enum or the alias `source` stands for: an alias of a number its number.
     pub(crate) fn enum_or_target(&self, source: &str) -> TypeAnn {
         let end = self.behind_alias(source);

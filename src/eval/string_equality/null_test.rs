@@ -7,6 +7,7 @@
 //! and there the test stays.
 
 use super::borders::{named, operator, refused};
+use super::elements::unseen::with_way;
 use super::facts::{Decls, Env, Fact};
 use super::kinds::By;
 use super::parts::text;
@@ -60,11 +61,11 @@ impl Decls {
         }
     }
 
-    /// The refusal of the operator `node`, or of the field that it reads.
+    /// The refusal of the operator `node`, or of the field or the printed value that it reads.
     pub(super) fn on_operands(&self, node: &Node, env: &Env) -> Option<Refused> {
         self.null_test(node, env)
-            .or_else(|| self.operator(node, env))
-            .or_else(|| self.unseen_field(node, env))
+            .or_else(|| self.operator(node, env).map(with_way))
+            .or_else(|| self.unseen_read(node, env))
     }
 
     /// The refusal of `node` when it asks an `Option` or a `Result` for the null.
