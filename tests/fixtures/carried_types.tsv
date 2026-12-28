@@ -201,3 +201,28 @@ width_of_a_later_payload	product_of_a_matched_value	value_change: 40000	fn main(
 width_of_a_later_payload	default_of_a_u8	value_change: 40000	fn main() -> i64 { let u: u8 = 200; let mut o = None; o = Some(u); print(o.unwrap_or(u) * 200); return 0; }
 width_of_a_later_payload	default_of_a_u64	9223372036854775807	fn main() -> i64 { let u: u64 = 18446744073709551615; let o = None; let k = o.unwrap_or(u); print(k / 2); return 0; }
 width_of_a_later_payload	sum_of_a_mask_and_a_u8	value_change: 144	fn main() -> i64 { let u: u8 = 200; let mut o = None; o = Some(u); match o { Some(v) => print((v & u) + u), None => print(9), } return 0; }
+default_without_a_payload	literal	value_change: 40000	fn main() -> i64 { let u: u8 = 200; let o = None; print(o.unwrap_or(u) * 200); return 0; }
+default_without_a_payload	name	value_change: 40000 40000	fn main() -> i64 { let u: u8 = 200; let o = None; let k = o.unwrap_or(u); print(k * 200); print(k * u); return 0; }
+default_without_a_payload	in_place_beside_a_u8	64	fn main() -> i64 { let u: u8 = 200; let o = None; print(o.unwrap_or(u) * u); return 0; }
+default_without_a_payload	second_name	value_change: 40000	fn main() -> i64 { let u: u8 = 200; let o = None; let p = o; print(p.unwrap_or(u) * 200); return 0; }
+default_without_a_payload	none_itself	value_change: 40000	fn main() -> i64 { let u: u8 = 200; print(None.unwrap_or(u) * 200); return 0; }
+default_without_a_payload	err	value_change: 40000	fn main() -> i64 { let u: u8 = 200; let o = Err(0); print(o.unwrap_or(u) * 200); return 0; }
+default_without_a_payload	let_mut	value_change: 40000	fn main() -> i64 { let u: u8 = 200; let mut o = None; print(o.unwrap_or(u) * 200); return 0; }
+default_without_a_payload	minus	value_change: -200	fn main() -> i64 { let u: u8 = 200; let o = None; print(-o.unwrap_or(u)); return 0; }
+default_without_a_payload	each_bit	value_change: -201	fn main() -> i64 { let u: u8 = 200; let o = None; print(~o.unwrap_or(u)); return 0; }
+default_without_a_payload	shift	value_change: 3200	fn main() -> i64 { let u: u8 = 200; let o = None; print(o.unwrap_or(u) << 4); return 0; }
+default_without_a_payload	compared	value_change: 1	fn main() -> i64 { let u: u8 = 200; let o = None; if o.unwrap_or(u) * 2 > 300 { print(1); } else { print(0); } return 0; }
+default_without_a_payload	list	value_change: 40000	fn main() -> i64 { let u: u8 = 200; let o = None; let x = [o.unwrap_or(u), 1]; print(x[0] * 200); return 0; }
+default_without_a_payload	sum_in_a_name	value_change: 800	fn main() -> i64 { let u: u8 = 200; let o = None; let mut s = o.unwrap_or(u); for i in 0..3 { s = s + u; } print(s); return 0; }
+default_without_a_payload	i8	value_change: -20000	fn main() -> i64 { let u: i8 = -100; let o = None; print(o.unwrap_or(u) * 200); return 0; }
+default_without_a_payload	u16	value_change: 12000000	fn main() -> i64 { let u: u16 = 60000; let o = None; print(o.unwrap_or(u) * 200); return 0; }
+default_without_a_payload	i32	value_change: 400000000000	fn main() -> i64 { let u: i32 = 2000000000; let o = None; print(o.unwrap_or(u) * 200); return 0; }
+default_without_a_payload	u32	value_change: 800000000000	fn main() -> i64 { let u: u32 = 4000000000; let o = None; print(o.unwrap_or(u) * 200); return 0; }
+default_without_a_payload	u64	!value_change: 6148914691236517205 18446744073709551610	fn main() -> i64 { let u: u64 = 18446744073709551615; let o = None; print(o.unwrap_or(u) / 3); let k = o.unwrap_or(u); print(k - 5); return 0; }
+default_without_a_payload	quotient	!value_change: 100	fn main() -> i64 { let u: u8 = 200; let o = None; print(o.unwrap_or(u) / 2); return 0; }
+default_without_a_payload	cast	!value_change: 40000	fn main() -> i64 { let u: u8 = 200; let o = None; print(o.unwrap_or(u as i64) * 200); return 0; }
+default_without_a_payload	declared	value_change: 64	fn main() -> i64 { let u: u8 = 200; let o: Option<u8> = None; print(o.unwrap_or(u) * u); return 0; }
+default_without_a_payload	arm_for_none	64 64	fn main() -> i64 { let u: u8 = 200; let o = None; let k = match o { Some(v) => v, None => u, }; print(k * u); print((match o { None => u, Some(v) => v, }) * u); return 0; }
+default_without_a_payload	number_on_another_way	value_change: 40000 -200	fn f(c: i64, u: u8) -> i64 { let o = None; let k = if c > 0 { o.unwrap_or(u) } else { -1 }; print(k * 200); return 0; }\nfn main() -> i64 { f(1, 200); f(0, 200); return 0; }
+default_without_a_payload	number_on_another_way_of_a_typed_sum	E2001	fn f(c: i64, u: u8) -> i64 { let o: Option<u8> = None; let k = if c > 0 { o.unwrap_or(u) } else { -1 }; print(k + 0); return 0; }\nfn main() -> i64 { f(1, 200); f(0, 200); return 0; }
+default_without_a_payload	tuple	value_change: 40000	fn main() -> i64 { let u: u8 = 200; let o = None; let (a, b) = o.unwrap_or((u, 1)); print(a * 200); return 0; }

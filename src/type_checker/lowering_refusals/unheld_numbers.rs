@@ -38,7 +38,7 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
         origin,
     } = place;
     // In 0.10 a later payload of fewer bits has no width: the type comes with 0.11.
-    let waits = origin == Origin::Payload && !ty.ends_with("64");
+    let waits = origin.waits() && !ty.ends_with("64");
     let code = match what {
         What::Compared(_) => NARROWING_CODE,
         _ if waits => VALUE_CHANGE_CODE,
@@ -50,6 +50,9 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
         What::Below | What::Cut => VALUE_CHANGE_CODE,
     };
     let of = match form {
+        _ if waits && origin == Origin::Default => {
+            "from release 0.11 on the default of a sum without a type gives its type, here"
+        }
         _ if waits => {
             "from release 0.11 on a payload that starts without a type has the one of a later value of the \
              variable, here"
@@ -59,7 +62,7 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
             Origin::Counter => {
                 "a counter and each value made of it have the type of the bounds of the loop, here"
             }
-            Origin::Payload => {
+            Origin::Payload | Origin::Default => {
                 "a payload that starts without a type has the one of a later value of the variable, here"
             }
             Origin::First => {
@@ -79,6 +82,9 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
         What::Below => "and a difference below 0 wraps to a large number".to_string(),
     };
     let write = match form {
+        _ if waits && origin == Origin::Default => {
+            "the cast in the default, as `unwrap_or(u as i64)`".into()
+        }
         _ if waits => "the cast in the payload, as `Some(u as i64)`".into(),
         Form::Operand {
             this,

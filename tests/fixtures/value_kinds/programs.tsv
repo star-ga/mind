@@ -142,7 +142,7 @@ parts	known_over	refused E2001	fn main() -> i64 { let a = [1, 300]; let b: [u8; 
 parts	known_float	refused E2001	fn main() -> i64 { let a: [i64; 2] = [1, 3]; let b: [f64; 2] = a; print(b[1] as i64); return 0; }
 payload	none_default_f64	runs 9	fn main() -> i64 { let o = None; print(o.unwrap_or(9.5) as i64); return 0; }
 payload	none_default_ref	runs 9	fn f(r: &Option<f64>) -> i64 { return r.unwrap_or(9.5) as i64; }\nfn main() -> i64 { let o: Option<f64> = None; print(f(&o)); return 0; }
-payload	none_default_u8	runs 22	fn main() -> i64 { let r = Err(4); print(((r.unwrap_or(200 as u8) + 100) / 2) as i64); return 0; }
+payload	none_default_u8	runs 150	fn main() -> i64 { let r = Err(4); print(((r.unwrap_or(200 as u8) + 100) / 2) as i64); return 0; }
 payload	ref_option_u64	runs 6148914691236517205	fn f(r: &Option<u64>) -> u64 { return match r { Some(x) => x / 3, None => 0, }; }\nfn main() -> i64 { let o: Option<u64> = Some(18446744073709551615); print(f(&o)); return 0; }
 payload	none_default_ref_some	unbuilt E6009	fn f(r: &Option<f64>) -> i64 { return r.unwrap_or(9.5) as i64; }\nfn main() -> i64 { let o: Option<f64> = Some(4.5); print(f(&o)); return 0; }
 payload	none_default_u64	runs 6148914691236517205	fn main() -> i64 { let o = None; let u: u64 = 18446744073709551615; print(o.unwrap_or(u) / 3); return 0; }

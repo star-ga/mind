@@ -112,6 +112,10 @@ impl Places {
     }
 
     fn note(&mut self, (span, what): (Span, What), int: Int, how: &How) {
+        // A default of 64 bits keeps its type in each release.
+        if how.origin == Origin::Default && int.bits() == 64 {
+            return;
+        }
         let place = Unheld {
             span,
             what,
@@ -228,7 +232,7 @@ impl Typer<'_> {
             let how = How::new(form, origin);
             if let Some(found) = found.or(below) {
                 self.refuse_unheld(found, int, &how);
-            } else if origin == Origin::Payload
+            } else if origin.waits()
                 && result == Some(int)
                 && int.bits() < 64
                 && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul)
@@ -303,7 +307,7 @@ impl Typer<'_> {
             }
         }
         // The variable has 64 bits now, and those of the payload from 0.11 on.
-        if target.unwritten == Some(Origin::Payload) {
+        if target.unwritten.is_some_and(Origin::waits) {
             self.unheld_cut(value, Int::Wide);
         }
         // The payload of a sum that says it later is judged with the type of all its values.

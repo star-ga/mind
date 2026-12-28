@@ -104,6 +104,29 @@ fn a_generic_function_and_a_list_run_under_mindc_test() {
     }
 }
 
+/// Mutant: a default gives a sum without a payload its type (`none_arm::default_type`).
+#[test]
+fn a_default_of_a_sum_without_a_payload_has_no_width() {
+    for (name, start) in [("none", "None"), ("err", "Err(0)")] {
+        let main = program(start, "", "return o.unwrap_or(u) * 200;");
+        let stem = format!("default_width_{name}");
+        assert_both(&stem, &judged(&main, 40_000), &[], 7);
+        let log = check(&stem, &main);
+        for part in [
+            "from release 0.11 on",
+            "here `u8`",
+            "as `unwrap_or(u as i64)`",
+            "::value_change]",
+        ] {
+            assert!(log.contains(part), "{name}: `{part}` is not in\n{log}");
+        }
+        let main = program(start, "", "return o.unwrap_or(u as i64) * 200;");
+        assert_both(&format!("{stem}_cast"), &judged(&main, 40_000), &[], 7);
+        let log = check(&format!("{stem}_cast"), &main);
+        assert!(!log.contains("value_change"), "{name}:\n{log}");
+    }
+}
+
 fn check(name: &str, main: &str) -> String {
     let dir = scratch_dir("later_payload_width").join(name);
     std::fs::create_dir_all(&dir).expect("folder");

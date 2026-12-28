@@ -142,7 +142,9 @@ width has that width, as in `o.unwrap() * u`. From 0.11 on the payload has the t
 gives another value then, or is refused then, has the warning `value_change`: a number that the type does not
 hold in a calculation or as another payload, a result that can need more bits, a value of another type, and a
 minus. `v < 300` has the warning `narrowing`. `Some(u as i64)` has one value in both releases, without a
-warning. The payload of the first value, as in `let o = Some(u);`, has the type of `u` in each release.
+warning. The default of a sum that gets no payload, as in `let o = None; o.unwrap_or(u) * 200`, has no width
+in 0.10 either and the type of `u` from 0.11 on: `o.unwrap_or(u as i64)` has one value in both releases. The
+payload of the first value, as in `let o = Some(u);`, has the type of `u` in each release.
 
 A calculation of numbers alone runs in the type of its place (without a place in an `i64`) and wraps
 two's-complement: no step of it is refused. Where the mathematical result of the whole does not fit

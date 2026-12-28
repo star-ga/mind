@@ -32,6 +32,19 @@ fn has_u64(ty: &Ty) -> bool {
     }
 }
 
+/// The origin `of` of a name of the type `ty`: a default of 64 bits keeps the rules of a first value.
+pub(in crate::eval::int_types) fn kept(of: Option<Origin>, ty: &Ty) -> Option<Origin> {
+    fn small(ty: &Ty) -> bool {
+        match ty {
+            Ty::Is(TypeAnn::Generic { args: parts, .. } | TypeAnn::Tuple { elements: parts }) => {
+                parts.iter().any(|part| small(&Ty::of(part)))
+            }
+            _ => ty.int().is_some_and(|int| int.bits() < 64),
+        }
+    }
+    of.filter(|of| *of != Origin::Default || small(ty))
+}
+
 /// Where a type comes from that no program wrote.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Origin {
@@ -39,6 +52,8 @@ pub(crate) enum Origin {
     Counter,
     /// A later value of a sum.
     Payload,
+    /// The default of `unwrap_or`, where nothing says the payload of the sum.
+    Default,
     /// The first value of a variable.
     First,
 }
@@ -50,6 +65,13 @@ pub(in crate::eval::int_types) enum Made {
     Of(Origin),
     /// Of a variable that starts with such a value and gets other values too.
     OfVariable(Origin),
+}
+
+impl Origin {
+    /// Has a value of 8, 16 or 32 bits with this origin no width before 0.11?
+    pub(crate) fn waits(self) -> bool {
+        matches!(self, Origin::Payload | Origin::Default)
+    }
 }
 
 impl Made {
@@ -65,7 +87,7 @@ impl Typer<'_> {
     /// Is the value of `node` made of a counter or of a later payload, and no cast gives it another type?
     /// Asked before the node is typed, for the pass writes casts of its own.
     pub(in crate::eval::int_types) fn counted(&self, node: &Node) -> Option<Origin> {
-        let mut origins = [Origin::Counter, Origin::Payload].into_iter();
+        let mut origins = [Origin::Counter, Origin::Payload, Origin::Default].into_iter();
         origins.find(|origin| self.made_of(node, &|bound| bound.unwritten == Some(*origin)))
     }
 
@@ -134,7 +156,13 @@ impl Typer<'_> {
                         | "pop"
                         | "clone"
                 );
-                hands_on && of(receiver)
+                // No name stands for the default, so it is asked as one that has this origin.
+                let default = || {
+                    let unwritten = Some(Origin::Default);
+                    let bound = Bound::new(Ty::No, false);
+                    asks(&Bound { unwritten, ..bound }) && self.says_no_payload(receiver)
+                };
+                hands_on && of(receiver) || method == "unwrap_or" && default()
             }
             Node::Call { callee, args, span } => {
                 let sum = payload_of(callee).is_some();
@@ -162,7 +190,7 @@ impl Typer<'_> {
         if counted.is_some() {
             for at in mark..self.order.len() {
                 let name = self.order[at].clone();
-                self.mark(&name, |bound| bound.unwritten = counted);
+                self.mark(&name, |bound| bound.unwritten = kept(counted, &bound.ty));
             }
         }
     }

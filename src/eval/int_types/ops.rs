@@ -4,7 +4,7 @@
 
 //! The forms where a lost integer type changes a value: an operator, a `let`, a call.
 
-use super::mixed::first_sign::Ask;
+use super::mixed::{counted::kept, first_sign::Ask};
 use super::open_shifts::{is_plain, joined_bits, joins_bits};
 use super::shown::Lat;
 use super::two_arrays::joined;
@@ -116,7 +116,8 @@ impl Typer<'_> {
             bound.open = open;
             bound.from = (!written).then_some(from);
             (bound.vec, bound.table) = (vec, table);
-            (bound.later, bound.unwritten, bound.changes) = (later, unwritten, *mutable);
+            (bound.later, bound.changes) = (later, *mutable);
+            bound.unwritten = kept(unwritten, &bound.ty);
         });
         Ty::No
     }

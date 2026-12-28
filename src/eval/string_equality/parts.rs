@@ -365,7 +365,7 @@ pub(super) fn later_value(bound: &Bound, later: Fact) -> Fact {
     }
 }
 
-fn without_width(first: &Fact, later: Fact) -> Fact {
+pub(super) fn without_width(first: &Fact, later: Fact) -> Fact {
     let part = |first: &Fact, later: Box<Fact>| Box::new(without_width(first, *later));
     let open = *first == Fact::Never;
     match (first, later) {

@@ -77,6 +77,7 @@ pub(crate) fn unheld_places(module: &Module, src: &str) -> Vec<Unheld> {
             value,
             ..
         } => opens_a_sum(value) || may_be_typed(value),
+        Node::MethodCall { method, .. } => method == "unwrap_or",
         _ => false,
     };
     // Only such a function is typed here: every other one pays for this walk alone.

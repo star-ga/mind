@@ -175,6 +175,30 @@ impl Typer<'_> {
         given.then_some(Origin::Payload)
     }
 
+    /// The type of a default whose sum has no payload type. One of 8, 16 or 32 bits gives no width in 0.10, as
+    /// a later payload; the check reads its type and warns.
+    pub(super) fn default_type(&self, ty: Option<&Ty>) -> Ty {
+        let ty = ty.cloned().unwrap_or(Ty::No);
+        match self.mixed.unheld.asked() {
+            true => ty,
+            false => without_width(&Ty::No, &ty),
+        }
+    }
+
+    /// Is `sum` one whose first payload nothing says: a bare `None`, an `Err(0)`, or a name of one?
+    pub(super) fn says_no_payload(&self, sum: &Node) -> bool {
+        match sum {
+            Node::Paren(inner, _) => self.says_no_payload(inner),
+            Node::Call { callee, .. } => matches!(callee.as_str(), "Err" | "Result::Err"),
+            Node::Lit(Literal::Ident(name), _) => {
+                let ty = self.bound(name).map_or(Ty::No, |bound| bound.ty.clone());
+                let of = self.or_option(sum, ty);
+                of.is_sum() && payload(&of, 0) == Ty::No
+            }
+            _ => false,
+        }
+    }
+
     /// The type `ty` of a `let` without a written one, when it is a sum and a payload of it is not
     /// known, or only a literal: `Err(0)` says nothing about the `Ok`, and an open `0`.
     /// A payload made of a counter has no written type either: `counter`.

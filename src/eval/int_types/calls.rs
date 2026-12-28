@@ -318,7 +318,7 @@ impl Typer<'_> {
             return match method.as_str() {
                 // Nothing names the payload of a bare `None`: the default is the value.
                 "unwrap_or" if payload(&owner, 0) == Ty::No && !later => {
-                    types.last().cloned().unwrap_or(Ty::No)
+                    self.default_type(types.last())
                 }
                 "unwrap" | "expect" | "unwrap_or" => payload(&owner, 0),
                 "unwrap_err" => payload(&owner, 1),

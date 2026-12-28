@@ -14,10 +14,10 @@ use crate::ast::{BitOp, Node, Span};
 use crate::eval::int_types::Typer;
 use crate::eval::int_types::ty::{Int, Ty};
 
-/// The type of a value that is made of such a payload.
-fn later(ty: &Ty, made: Made) -> Option<Int> {
-    let int = ty.int().filter(|int| int.bits() < 64);
-    int.filter(|_| made.origin() == Some(Origin::Payload))
+/// The type of a value that is made of such a payload, and where the type comes from.
+fn later(ty: &Ty, made: Made) -> Option<(Int, Origin)> {
+    let int = ty.int().filter(|int| int.bits() < 64)?;
+    Some((int, made.origin().filter(|of| of.waits())?))
 }
 
 impl Typer<'_> {
@@ -28,12 +28,12 @@ impl Typer<'_> {
         sides: [(&Node, &Ty); 2],
         made: [Made; 2],
     ) {
-        let how = How::new(Form::Payload, Origin::Payload);
         let [(left, l), (right, r)] = sides;
         if matches!(op, BitOp::Shl | BitOp::Shr) {
-            let Some(int) = later(l, made[0]) else {
+            let Some((int, origin)) = later(l, made[0]) else {
                 return;
             };
+            let how = How::new(Form::Payload, origin);
             // A count is taken modulo the bits of the type.
             let whole = (left.span().start(), right.span().end());
             match exact(right) {
@@ -47,9 +47,10 @@ impl Typer<'_> {
             return;
         }
         for (node, own, ty, made) in [(left, l, r, made[1]), (right, r, l, made[0])] {
-            let Some(int) = later(ty, made) else {
+            let Some((int, origin)) = later(ty, made) else {
                 continue;
             };
+            let how = How::new(Form::Payload, origin);
             // `v & 256` is 0 with each width: the value has no bit there.
             let masks = op == BitOp::And && !int.holds(-1);
             let found = self.misfit(node, own, int, false);
@@ -78,7 +79,7 @@ impl Typer<'_> {
         if !int.holds(-1) {
             let how = How::new(Form::Beside(operand.span()), origin);
             self.refuse_unheld((operand.span(), What::Minus), int, &how);
-        } else if let (true, Some(int)) = (minus, later(ty, made)) {
+        } else if let (true, Some((int, _))) = (minus, later(ty, made)) {
             let at = (operand.span().start(), operand.span().end());
             let how = How::new(Form::Payload, origin);
             self.mixed.unheld.grows(at, int, how);
