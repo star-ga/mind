@@ -56,6 +56,10 @@ fn a_calculation_that_keeps_its_number_has_no_word() {
         ("quotient", "return a / b"),
         ("read", "return a"),
         ("counter", "for i in 0..a { s = s + i * i }\n    return s"),
+        (
+            "beside_counter",
+            "for i in 0..a { let j = a - 1 - i; s = s + j }\n    return s",
+        ),
         ("known", "let k: i32 = 5\n    return k * 200 + 1"),
         ("wide_number", "let z: i64 = a * 3000000000\n    return z"),
     ] {

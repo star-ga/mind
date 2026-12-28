@@ -304,7 +304,8 @@ impl Stores<'_> {
                 let sides = [(&**left, &whole[0]), (&**right, &whole[1])];
                 self.below_zero(*op, sides);
                 self.wide_operands(*op, sides);
-                self.small_operands(sides);
+                // `n - 1 - i` calculates `n - 1` in the type of the bounds, as each release did.
+                self.small_operands([(&**left, &a), (&**right, &b)]);
                 self.bytes_operand(binop_display(op), node.span(), &sides);
                 self.text_beside_number(*op, sides);
                 if gives::calculates(*op) {
