@@ -331,8 +331,14 @@ several types of that name, nobody can tell which one the value is. The value ma
 and handed on. A read or a store of a field of it, a `match` and a `print` of it, and a place
 with a known type are `E2001`, an operator is `E2005`: the text shows the type as
 `P (not seen in lib)`. In `lib`, import the module of the type and write its name with the
-module, as `import geo;` and `geo.P`. Where each type of that name is a number, the value is
+module, as `import geo;` and `geo.P`. No file can import the main one: move a type of it into a
+module of its own that both import. Where each type of that name is a number, the value is
 an `i64` there and the declaration gets a warning.
+
+A cast of such a value to an integer type gives the number of its variant, as for an enum that
+the module sees. It is `E2016` where no number is right for each type of that name: two enums
+with other numbers, a number beside an enum with written numbers (`Red = 5`), a value of another
+type on one path, and a cast to fewer than 64 bits where one of the types is a record.
 
 A bare `String`, `Vec` or `Map` that the module does not import is the one of the language. A
 type parameter `P` hides a record `P` in its own function only. A list without a written type

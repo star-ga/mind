@@ -37,7 +37,7 @@ fn numbered(fact: &Fact) -> Option<&Units> {
 /// The key of `of` in [`super::slots::Contradicted::kept`]: other modules spell the enum with
 /// another path.
 fn key(of: &Units) -> &str {
-    of.name.rsplit(['.', ':']).next().unwrap_or(&of.name)
+    super::elements::unseen::called(&of.name)
 }
 
 /// The key of a value whose enum is not seen.

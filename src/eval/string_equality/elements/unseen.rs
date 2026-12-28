@@ -5,7 +5,8 @@
 //! A value whose record nobody can tell: the module that writes the type sees no record of that
 //! name, and the program has several. The value comes from a third module, so the record of the
 //! module that reads it is another one. A read of a field is refused, and so is a place that has a
-//! known record. The value itself may be stored and handed on.
+//! known record. The value itself may be stored and handed on, and a cast gives the number of an
+//! enum value.
 
 use crate::ast::Node;
 #[cfg(feature = "cross-module-imports")]
@@ -13,7 +14,8 @@ use crate::project::std_struct_schema::choices;
 use crate::project::std_struct_schema::unseen_parts;
 
 use super::super::borders::{refused, shown};
-use super::super::facts::{Decls, Env, Fact};
+use super::super::facts::{Decls, Env, Fact, Units};
+use super::super::kinds::{Aside, By};
 use super::super::{Refused, RefusedKind};
 
 /// Is `name` the name of such a record?
@@ -24,14 +26,45 @@ pub(in super::super) fn is_unseen(name: &str) -> bool {
 /// The fact of a value that is `a` on one path and `b`, of another kind, on the other one: where one
 /// of them is such a record, nobody can tell what it is, and a read of it is refused.
 pub(in super::super) fn of_two(a: Fact, b: Fact) -> Fact {
-    let unseen = |fact: &Fact| matches!(fact, Fact::Record(name) if is_unseen(name));
-    [a, b].into_iter().find(unseen).unwrap_or(Fact::Mixed)
+    let (one, other) = if first_own(&a).is_some() {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    let Some((written, _)) = first_own(&one).and_then(unseen_parts) else {
+        return Fact::Mixed;
+    };
+    match (&other, &one) {
+        // It is one of the types that the name may mean.
+        (Fact::Record(name) | Fact::Boxed(name) | Fact::Enum(Units { name, .. }, _), _)
+            if called(name) == written =>
+        {
+            one
+        }
+        // No cast knows the number of such a value: it stands as an enum with values, which has none.
+        (_, Fact::Record(name)) => Fact::Boxed(name.clone()),
+        _ => one,
+    }
+}
+
+/// The bare name that a program writes for the type `name`.
+pub(in super::super) fn called(name: &str) -> &str {
+    let written = unseen_parts(name).map_or(name, |(written, _)| written);
+    written.rsplit(['.', ':']).next().unwrap_or(written)
+}
+
+/// The name of such a record when a value with `fact` is one itself.
+fn first_own(fact: &Fact) -> Option<&str> {
+    match fact {
+        Fact::Record(name) | Fact::Boxed(name) => is_unseen(name).then_some(name),
+        _ => None,
+    }
 }
 
 /// The first such record in `fact`.
 fn first(fact: &Fact) -> Option<&str> {
     match fact {
-        Fact::Record(name) => is_unseen(name).then_some(name),
+        Fact::Record(_) | Fact::Boxed(_) => first_own(fact),
         Fact::Elems(of, _) | Fact::Vec(of) => first(of),
         Fact::Map(value, key) => first(&key.0).or_else(|| first(value)),
         Fact::Sum(ok, err, _) => first(ok).or_else(|| first(err)),
@@ -49,18 +82,25 @@ pub(super) fn way(facts: [&Fact; 2]) -> Option<String> {
 fn way_of(unseen: &str) -> Option<String> {
     let (name, module) = unseen_parts(unseen)?;
     #[cfg(feature = "cross-module-imports")]
-    let all = crate::ir::with_global_enums(|g| choices(g, name));
+    let (all, main) = crate::ir::with_global_enums(|g| choices(g, name));
     #[cfg(not(feature = "cross-module-imports"))]
-    let all: Vec<String> = Vec::new();
+    let (all, main) = (Vec::<String>::new(), false);
     let one = shown(all.first()?);
     let lib = all[0].rsplit_once('.')?.0;
     let lib = lib.strip_prefix("crate.").unwrap_or(lib);
     let all: Vec<String> = all.iter().map(|key| shown(key)).collect();
     let all = all.join("`, `");
+    let of_main = match main {
+        true => format!(
+            "; where the `{name}` of `main` is the right one, move it into a module of its own \
+             that `{module}` and `main` import"
+        ),
+        false => String::new(),
+    };
     Some(format!(
         "`{module}` writes `{name}`, neither declares nor imports a type of that name, and the \
          program has several. In `{module}`, import the module of the right one and write its name \
-         with the module (`{all}`): `import {lib};` and `{one}`"
+         with the module (`{all}`): `import {lib};` and `{one}`{of_main}"
     ))
 }
 
@@ -75,6 +115,25 @@ pub(in super::super) fn with_way(text: String) -> String {
 }
 
 impl Decls {
+    /// `fact` of a value that a cast reads: where the unseen name can only be an enum without values
+    /// or a number, the value is an enum value and no address.
+    pub(in super::super) fn of_cast(&self, fact: Fact) -> Fact {
+        #[cfg(feature = "cross-module-imports")]
+        if let Fact::Record(name) = &fact {
+            use crate::qualified_enums::CastOf;
+            let known = |(written, _): (&str, String)| {
+                crate::ir::with_global_enums(|g| g.qualified.cast_of(written))
+            };
+            let (name, run) = (name.clone(), None);
+            return match unseen_parts(&name).map(known) {
+                Some(CastOf::Number) => Fact::Enum(Units { name, run }, Aside(By::Itself)),
+                Some(CastOf::Several) => Fact::Boxed(name),
+                Some(CastOf::Address) | None => fact,
+            };
+        }
+        fact
+    }
+
     /// The refusal of `node` when it reads or stores a field of such a value, or prints the value.
     pub(in super::super) fn unseen_read(&self, node: &Node, env: &Env) -> Option<Refused> {
         let (read, span, wanted) = match node {
@@ -94,7 +153,7 @@ impl Decls {
         }
         let facts = read.iter().map(|value| self.value_fact(value, env));
         let name = facts.into_iter().find_map(|fact| match fact {
-            Fact::Record(name) if is_unseen(&name) => Some(name),
+            Fact::Record(name) | Fact::Boxed(name) if is_unseen(&name) => Some(name),
             _ => None,
         })?;
         let text = format!("{wanted} here, and this is a `{name}`: {}", way_of(&name)?);

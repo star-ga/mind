@@ -10,6 +10,8 @@
 #[path = "struct_owner/alias_names.rs"]
 mod alias_names;
 mod common;
+#[path = "struct_owner/unseen_casts.rs"]
+mod unseen_casts;
 #[path = "struct_owner/unseen_names.rs"]
 mod unseen_names;
 

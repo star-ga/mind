@@ -19,7 +19,7 @@ mod behind_imports;
 mod meanings;
 mod owner_types;
 pub(crate) use behind_imports::declared_behind;
-pub(crate) use meanings::{module_imports, passed_on};
+pub(crate) use meanings::{CastOf, module_imports, passed_on};
 pub(crate) use owner_types::{hidden_number_in, resolve_owner_types};
 
 use super::{Registry, current_module_path};
@@ -197,8 +197,12 @@ impl Registry {
             .map(|(source, _)| source.clone())
     }
 
-    /// The numbers of the enum that `name` is in module `scope`.
+    /// The numbers of the enum that `name` is in module `scope`. A name that its own module does not
+    /// see is each enum of the program with the written name, whatever it means in `scope`.
     pub(crate) fn numbers_of(&self, name: &str, scope: &str) -> Option<Numbers> {
+        if let Some((written, _)) = crate::project::std_struct_schema::unseen_parts(name) {
+            return Some(self.numbers_called(written));
+        }
         let named = TypeAnn::Named(name.to_string());
         let imports = self.imports_of(scope);
         match self.canonical_type_in(&named, Some(scope), imports, None) {

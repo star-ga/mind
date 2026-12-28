@@ -5,10 +5,11 @@
 //! What a bare type name means in a module: a struct, an enum or an alias, which the module
 //! declares, imports, or gets from an import that passes it on (`pub import`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::{Registry, canonical_module, current_module_path, last_part};
 use crate::ast::{Module, Node, TypeAnn};
+use crate::eval::int_types::Numbers;
 use crate::project::active_module_table::resolve_import;
 
 /// The path of each import of `module` that `counts` takes, in the order of the file; `counts` is
@@ -36,6 +37,17 @@ pub(crate) fn module_imports(module: &Module) -> Vec<String> {
 /// The imports that `module` gives on to each file that imports it.
 pub(crate) fn passed_on(module: &Module) -> Vec<String> {
     imports_that(module, |public| public)
+}
+
+/// What a cast gives of a value whose type has a name of several types, and nobody can tell which.
+pub(crate) enum CastOf {
+    /// The number of its variant, or the number that it is itself.
+    Number,
+    /// One of the types is a record, so the value may be an address.
+    Address,
+    /// No number is right for each type: two enums give two numbers to one tag, or a number of
+    /// another type is such a tag.
+    Several,
 }
 
 impl Registry {
@@ -117,5 +129,65 @@ impl Registry {
         let end = self.behind_alias(source);
         let target = self.alias_targets.get(&end).cloned();
         target.unwrap_or(TypeAnn::Named(end))
+    }
+
+    /// What each type with the bare `name` that the program can hold stands for, as
+    /// [`Self::behind_alias`] gives it.
+    fn called(&self, name: &str) -> BTreeSet<String> {
+        let held = |source: &&String| {
+            last_part(source) == name && (!source.starts_with("std.") || self.reaches_std(source))
+        };
+        let sources = self.declared_types.iter().filter(held);
+        sources.map(|source| self.behind_alias(source)).collect()
+    }
+
+    /// The numbers of each enum that is called `name` in some module, by itself or by an alias.
+    pub(super) fn numbers_called(&self, name: &str) -> Numbers {
+        let ends = self.called(name);
+        let keys: Vec<&String> = ends.iter().filter_map(|e| self.type_keys.get(e)).collect();
+        let mut found = self.numbers.clone();
+        found.retain(|path, _| {
+            let owner = path.rsplit_once("::").map(|(owner, _)| owner);
+            keys.iter().any(|key| Some(key.as_str()) == owner)
+        });
+        found
+    }
+
+    /// What a cast gives of a value whose type is called `name`. A text, a list and a float are
+    /// refused where such a value is stored.
+    pub(crate) fn cast_of(&self, name: &str) -> CastOf {
+        let (mut numbers, mut one) = (BTreeMap::new(), true);
+        let (mut address, mut integer) = (false, false);
+        for end in self.called(name) {
+            match (self.type_keys.get(&end), self.alias_targets.get(&end)) {
+                (Some(key), _) if self.boxed.contains(key) => address = true,
+                (Some(key), _) => {
+                    let head = format!("{key}::");
+                    let tags = self.variant_tags.range(head.clone()..);
+                    for (path, tag) in tags.take_while(|(path, _)| path.starts_with(&head)) {
+                        let number = self.numbers.get(path).map_or(*tag, |(_, number)| *number);
+                        one &= *numbers.entry(*tag).or_insert(number) == number;
+                    }
+                }
+                (None, Some(target)) => integer |= is_integer(target),
+                (None, None) => address = true,
+            }
+        }
+        let placed = numbers.iter().all(|(tag, number)| tag == number);
+        match one && (placed || !integer) {
+            false => CastOf::Several,
+            true if address => CastOf::Address,
+            true => CastOf::Number,
+        }
+    }
+}
+
+/// Is a value of `ty` a whole number or a `bool`, which stands where an enum is without a refusal?
+fn is_integer(ty: &TypeAnn) -> bool {
+    let named = ["i8", "i16", "u8", "u16", "u64", "usize", "isize"];
+    match ty {
+        TypeAnn::ScalarI32 | TypeAnn::ScalarI64 | TypeAnn::ScalarU32 | TypeAnn::ScalarBool => true,
+        TypeAnn::Named(name) => named.contains(&name.as_str()),
+        _ => false,
     }
 }

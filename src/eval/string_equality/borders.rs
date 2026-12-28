@@ -567,7 +567,7 @@ impl Decls {
     }
 
     fn cast(&self, expr: &Node, ty: &TypeAnn, span: Span, env: &Env) -> Option<Refused> {
-        let from = self.value_fact(expr, env);
+        let from = self.of_cast(self.value_fact(expr, env));
         self.note_cast(&from, &self.typed_fact(ty));
         // A type parameter hides a type of its name.
         if !matches!(ty, TypeAnn::Named(name) if env.contains_key(&generic("", name))) {

@@ -79,7 +79,7 @@ impl Decls {
             self.note_shape(&declared, &self.fact_at(expr, env, depth));
         }
         if declared.num() == Num::Is("i64") {
-            return kept_address(declared, &self.fact_at(expr, env, depth));
+            return kept_address(declared, &self.of_cast(self.fact_at(expr, env, depth)));
         }
         if declared != Fact::STR || is_null(expr) || self.refused_cast(expr, ty, env) {
             return declared;

@@ -64,18 +64,19 @@ fn held(layouts: &BTreeSet<String>, registry: &Registry, name: &str) -> Vec<Stri
 }
 
 /// The type that a program writes for the bare `name` that a module does not see: the ones of
-/// other modules, else those of std.
+/// other modules, else those of std. And whether the main file has one, which no file can name.
 #[cfg(feature = "cross-module-imports")]
-pub(crate) fn choices(enums: &crate::ir::GlobalEnums, name: &str) -> Vec<String> {
+pub(crate) fn choices(enums: &crate::ir::GlobalEnums, name: &str) -> (Vec<String>, bool) {
     let mut all = held(&enums.owned_layouts, &enums.qualified, name);
-    // No other file can name a type of the main one.
-    all.retain(|key| {
+    let of_main = |key: &String| {
         key.rsplit_once('.')
-            .is_some_and(|(owner, _)| owner != "crate")
-    });
+            .is_none_or(|(owner, _)| owner == "crate")
+    };
+    let main = all.iter().any(of_main);
+    all.retain(|key| !of_main(key));
     all.sort();
     let (own, std): (Vec<String>, Vec<String>) = all.into_iter().partition(|key| user(key));
-    if own.is_empty() { std } else { own }
+    (if own.is_empty() { std } else { own }, main)
 }
 
 /// A mark `module>Name>type` for each name of `several`: what `module` means by it, the struct of
