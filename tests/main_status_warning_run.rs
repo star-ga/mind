@@ -8,7 +8,8 @@
 //! call that gives nothing, `print(..)` and a `main` with a result type have no such warning.
 //!
 //! `fixtures/main_status.tsv` has one program on a line: a name, the number of warnings, the
-//! status of the program and the source, with `\n` for a line end.
+//! status of the program and the source, with `\n` for a line end. A line `--- lib` in the source
+//! starts the file `lib.mind`.
 //!
 //! Gate: `cargo test --no-default-features --features
 //!        "mlir-build std-surface cross-module-imports" --test main_status_warning_run`
@@ -29,6 +30,8 @@ use std::process::{Command, Output};
 const PROGRAMS: &str = include_str!("fixtures/main_status.tsv");
 const WARNING: &str = "value_change";
 const REPAIR: &str = "write `fn main() -> i64`";
+const MANIFEST: &str =
+    "[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"main.mind\"\n";
 
 struct Row {
     name: &'static str,
@@ -79,7 +82,13 @@ fn told(row: &Row, by: &str, log: &str) -> Option<String> {
 fn fault(row: &Row) -> Option<String> {
     let dir = scratch_dir("main_status").join(row.name);
     std::fs::create_dir_all(dir.join(".git")).expect("project boundary");
-    std::fs::write(dir.join("main.mind"), &row.source).expect("write source");
+    let mut files = row.source.split("--- ");
+    let main = files.next().unwrap_or_default();
+    std::fs::write(dir.join("main.mind"), main).expect("write source");
+    for (name, text) in files.filter_map(|file| file.split_once('\n')) {
+        std::fs::write(dir.join("Mind.toml"), MANIFEST).expect("write the manifest");
+        std::fs::write(dir.join(format!("{name}.mind")), text).expect("write the other file");
+    }
     let (out, log) = mindc(&dir, &["check", "--no-fmt", "main.mind"]);
     if !out.status.success() {
         return Some(format!(
@@ -109,7 +118,7 @@ fn fault(row: &Row) -> Option<String> {
             return Some(format!("{} by {backend}: {ran}", row.name));
         }
     }
-    let source = format!("{}#[test]\nfn holds() {{ assert(1 == 1); }}\n", row.source);
+    let source = format!("{}#[test]\nfn holds() {{ assert(1 == 1); }}\n", main);
     std::fs::write(dir.join("main.mind"), source).expect("write source");
     let (_, log) = mindc(&dir, &["test", "main.mind"]);
     told(row, "test", &log)

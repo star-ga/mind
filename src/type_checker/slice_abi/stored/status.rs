@@ -14,7 +14,7 @@ use super::types::{Ty, is_float, is_handle};
 use super::{Stores, canonical, check_stored};
 use crate::ast::{FnDefData, Literal, Module, Node, Span, TypeAnn, ends_in_semicolon};
 use crate::diagnostics::{LOST_STATUS, VALUE_CHANGE_CODE};
-use crate::type_checker::{enum_variants_of, scalar_class_of_ann};
+use crate::type_checker::{enum_variants_of, scalar_class_of_ann, split_enum_variant_path};
 
 /// Where the ways through a function end in an expression with no `;` behind it.
 #[derive(Default)]
@@ -110,13 +110,8 @@ impl Stores<'_> {
             Ty::Int | Ty::High => false,
             Ty::Float => true,
             Ty::Is(ty) | Ty::Free(ty) if scalar_class_of_ann(ty).is_some() => is_float(ty),
-            Ty::Is(ty @ TypeAnn::Named(name)) if enum_variants_of(name).is_some() => {
-                // A variant with a value is an address.
-                if is_handle(ty, false, self.fields) {
-                    return;
-                }
-                false
-            }
+            // A variant with a value is an address.
+            found if self.is_plain_enum(node, found) => false,
             _ if self.calls_a_number(node) => false,
             _ => return,
         };
@@ -128,6 +123,27 @@ impl Stores<'_> {
         );
         self.report(message, at, VALUE_CHANGE_CODE);
     }
+
+    /// Is `node`, a value of the type `found`, one of an enum without values, of this file or of
+    /// another one? A written variant of another file has no type here, but names its enum.
+    fn is_plain_enum(&self, node: &Node, found: &Ty) -> bool {
+        let name = match (found, node) {
+            (Ty::Is(TypeAnn::Named(name)), _) => name.clone(),
+            (_, Node::Lit(Literal::Ident(path), _)) => match split_enum_variant_path(path) {
+                Some((name, _)) => name,
+                None => return false,
+            },
+            _ => return false,
+        };
+        if enum_variants_of(&name).is_some() {
+            return !is_handle(&TypeAnn::Named(name), false, self.fields);
+        }
+        #[cfg(feature = "cross-module-imports")]
+        return crate::qualified_enums::enum_here(&name).is_some_and(|(_, boxed)| !boxed);
+        #[cfg(not(feature = "cross-module-imports"))]
+        false
+    }
+
     /// Is `node` a load, or a call of a function without a written result that ends in a number?
     fn calls_a_number(&mut self, node: &Node) -> bool {
         let Node::Call { callee, .. } = node else {
