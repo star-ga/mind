@@ -184,6 +184,26 @@ fn a_name_with_one_code_tells_no_two_files_apart() {
         let near = (files[1].0, texts[0].as_str());
         refused(&[files[0], near, (files[2].0, &texts[1])], &both);
     }
+    // The methods of a type, and an attribute, give it more than its code says.
+    let go = "\nfn go() -> i64 {\n    let n: N = N { a: 300 };\n    return n.shown();\n}\n";
+    let made = main_of(&["config"], "go() - 299") + go;
+    let item = "pub struct N { a: i64 }\n";
+    let methods = ["self.a", "2"].map(|value| {
+        format!(
+            "{item}trait Show {{\n    fn shown(self) -> i64;\n}}\nimpl Show for N {{\n    fn shown(self) \
+             -> i64 {{\n        return {value};\n    }}\n}}\n"
+        )
+    });
+    let far = (files[2].0, methods[1].as_str());
+    refused(&[(MAIN, &made), (files[1].0, &methods[0]), far], &both);
+    let tag = "\nfn go() -> i64 {\n    let e: E = E::B;\n    return e as i64;\n}\n";
+    let main = main_of(&["config"], "go()") + tag;
+    let plain = "pub enum E { A, B }\n";
+    let near = [plain, EXTRA].concat();
+    let near = (files[1].0, near.as_str());
+    gives(&[(MAIN, &main), near, (files[2].0, plain)], &[], 1);
+    let far = ["#[bimap]\n", plain].concat();
+    refused(&[(MAIN, &main), near, (files[2].0, &far)], &both);
     let texts = [EXTRA, ONE].map(|other| [head, "return x;\n}\n", other].concat());
     (files[1].1, files[2].1) = (texts[0].as_str(), texts[1].as_str());
     gives(&files, &[], 1);
