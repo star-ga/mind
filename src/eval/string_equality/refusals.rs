@@ -9,7 +9,7 @@ use super::borders::{is_struct, named};
 use super::facts::Fact;
 use super::forms;
 use super::kinds::two_kinds;
-use super::{Refused, RefusedKind};
+use super::{Refused, RefusedKind, truths};
 use crate::ast::BinOp;
 
 mod later;
@@ -80,7 +80,10 @@ impl Refused {
     pub(crate) fn warns(&self) -> bool {
         matches!(
             self.kind,
-            RefusedKind::ReadAs(_) | RefusedKind::AddressLeaves | RefusedKind::Said(_)
+            RefusedKind::ReadAs(_)
+                | RefusedKind::AddressLeaves
+                | RefusedKind::Said(_)
+                | RefusedKind::Soon(_)
         ) || !LATER_IS_REFUSED && self.is_later()
     }
 }
@@ -194,6 +197,11 @@ fn message(refused: &Refused) -> String {
             return "an address leaves here as a number, and it differs from run to run".into();
         }
         RefusedKind::Said(_) => return refused.what.clone(),
+        RefusedKind::Truth
+        | RefusedKind::OnTruth(_)
+        | RefusedKind::Soon(_)
+        | RefusedKind::Arity
+        | RefusedKind::IndexKind => return truths::message(refused),
         RefusedKind::ReadAs(false) => {
             let name = &refused.what;
             return format!(
@@ -263,14 +271,17 @@ pub(crate) fn refusal_code(refused: &Refused) -> &'static str {
         | RefusedKind::Text(_)
         | RefusedKind::OperatorUnknown(_)
         | RefusedKind::Index(_) => "E2005",
+        RefusedKind::OnTruth(_) | RefusedKind::Arity | RefusedKind::IndexKind => "E2005",
         RefusedKind::Callee(code) => code,
         RefusedKind::Compare(_) | RefusedKind::Parts(_) => "E2004",
         RefusedKind::OpenPayload(_) => "E2003",
-        RefusedKind::Place(_) | RefusedKind::Type | RefusedKind::TypeLater => "E2001",
+        RefusedKind::Place(_) | RefusedKind::Type | RefusedKind::TypeLater | RefusedKind::Truth => {
+            "E2001"
+        }
         RefusedKind::UnknownType => "E2002",
         RefusedKind::ReadAs(_) => crate::diagnostics::NARROWING_CODE,
         RefusedKind::Said(code) => code,
-        RefusedKind::AddressLeaves => crate::diagnostics::VALUE_CHANGE_CODE,
+        RefusedKind::AddressLeaves | RefusedKind::Soon(_) => crate::diagnostics::VALUE_CHANGE_CODE,
         RefusedKind::Names(..) => "E2620",
         RefusedKind::CastFrom | RefusedKind::CastTo => "E2016",
         RefusedKind::Constant => crate::type_checker::resolve::UNDECLARED_ASSIGN_CODE,
@@ -382,6 +393,11 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
             "`string_push_str(a, b)` returns the joined text; compare strings with `==` or \
              `string_eq(a, b)` from std.string"
         }
+        kind @ (RefusedKind::Truth
+        | RefusedKind::OnTruth(_)
+        | RefusedKind::Soon(_)
+        | RefusedKind::Arity
+        | RefusedKind::IndexKind) => truths::help(kind),
         RefusedKind::Callee(code) if code != "E2038" => {
             "`mindc check` of that module shows the place"
         }

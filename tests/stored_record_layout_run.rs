@@ -57,19 +57,6 @@ struct A { x: i64 }
 fn score() -> i64 { let a: A = E::Q; return 7; }"#,
     ),
     (
-        "another_enum_in_a_variable",
-        r#"enum E1 { Dot, C(i64) }
-enum E2 { P(i64), Q }
-fn score() -> i64 { let e: E1 = E2::P(5); return 7; }"#,
-    ),
-    (
-        "a_plain_enum_as_an_argument",
-        r#"enum E1 { Dot, C(i64) }
-enum E2 { P, Q }
-fn f(e: E1) -> i64 { return 7; }
-fn score() -> i64 { return f(E2::Q); }"#,
-    ),
-    (
         "a_record_as_a_result",
         r#"enum E1 { Dot, C(i64) }
 struct A { x: i64 }
@@ -113,17 +100,20 @@ const SHAPES: &[(&str, &str)] = &[(
 )];
 
 #[test]
-fn an_enum_of_another_module_in_another_place_gets_a_warning() {
-    for (name, element) in [("other_enum", "geo.Shape"), ("record", "geo.P")] {
-        let program = format!(
+fn an_enum_of_another_module_in_another_place_is_seen() {
+    let program = |element: &str| {
+        format!(
             "import geo;\nfn score() -> i64 {{ let mut v: array<{element}> = []; \
              v.push(geo.Form.X(3)); return v.length; }}"
-        );
-        let (status, log) = check(&format!("enum_warn_check_{name}"), &program, SHAPES);
-        assert_eq!(status, 0, "{name}:\n{log}");
-        assert!(log.contains("and this is"), "{name}:\n{log}");
-        assert_both(&format!("enum_warned_{name}"), &program, SHAPES, 1);
-    }
+        )
+    };
+    let other = program("geo.Shape");
+    assert_refused("enum_other_enum", &other, SHAPES, &["E2001", "geo.Form"]);
+    let program = program("geo.P");
+    let (status, log) = check("enum_warn_check_record", &program, SHAPES);
+    assert_eq!(status, 0, "{log}");
+    assert!(log.contains("and this is"), "{log}");
+    assert_both("enum_warned_record", &program, SHAPES, 1);
 }
 
 /// Two modules with a struct `S`; `other.S` has a field that the other one has not.

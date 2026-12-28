@@ -14,8 +14,6 @@ use super::super::super::aliases::const_record;
 use super::super::Stores;
 use super::super::types::integer;
 use crate::ast::{Literal, Node, Span, TypeAnn};
-use crate::doc::render_type;
-use crate::type_checker::TYPE_ERR_CODE;
 
 /// The constant that `name` at `span` names with its module: `None` for a name written without
 /// one, `Some(None)` when that constant cannot be read.
@@ -56,21 +54,6 @@ impl Stores<'_> {
 
     pub(in super::super) fn constant_fits(&self, node: &Node, want: &TypeAnn) -> bool {
         self.constant_judged(node, want) == Some(true)
-    }
-
-    /// A part of a list, a map or a set takes no constant that its type does not hold, as each
-    /// other place of that type. Some stores give their value no written type to fit.
-    pub(in super::super) fn refuse_unfit_part(&mut self, value: &Node, part: &TypeAnn) {
-        // A part of 64 bits keeps every bit: its type rule warns for the sign where it has one.
-        let narrow = integer(part).is_some_and(|int| int.bits < 64);
-        if !narrow || self.constant_judged(value, part) != Some(false) {
-            return;
-        }
-        let ty = render_type(part);
-        let message = format!(
-            "a part of type `{ty}` cannot hold this value of a constant: write the cast `as {ty}`"
-        );
-        self.report(message, value.span(), TYPE_ERR_CODE);
     }
 }
 

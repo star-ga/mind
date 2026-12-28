@@ -182,6 +182,11 @@ pub(super) fn has_float_arrays<'a>(
 }
 
 impl Family {
+    /// Is one an `Option` and the other a `Result`?
+    pub(super) fn is_other(self, other: Family) -> bool {
+        self != other && self != Family::Open && other != Family::Open
+    }
+
     pub(super) fn join(self, other: Family) -> Family {
         if self == other { self } else { Family::Open }
     }
@@ -260,6 +265,8 @@ impl Fact {
     pub(super) fn settled(self) -> Fact {
         let part = |fact: Box<Fact>| Box::new(fact.settled());
         match self {
+            // What `s.contains(k)` gives stays a truth value: `let found = ..; if found { }`.
+            Fact::NotStr(Aside((Num::Literal(0, 1), _))) => self,
             Fact::NotStr(Aside((Num::Literal(..), by))) => Fact::number(Num::Is("i64")).marked(by),
             Fact::NotStr(Aside((Num::Float, by))) => Fact::number(Num::Is("f64")).marked(by),
             Fact::Elems(of, list) => Fact::Elems(part(of), list),

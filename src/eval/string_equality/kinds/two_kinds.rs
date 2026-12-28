@@ -13,6 +13,7 @@
 use std::rc::Rc;
 
 use super::super::RefusedKind;
+use super::super::addresses::held;
 use super::super::borders::refused;
 use super::super::facts::{Decls, Env, Fact};
 use super::Num;
@@ -110,8 +111,8 @@ pub(in super::super) fn is_integer(fact: &Fact) -> bool {
     fact.is_number() && !is_no_integer(fact)
 }
 
-/// Why a value with the second fact does not fit where the first one is declared.
-type Misfit<'a> = dyn Fn(&Fact, &Fact) -> Option<(String, bool)> + 'a;
+/// Why the part with this number and the second fact does not fit where the first one is declared.
+type Misfit<'a> = dyn Fn(usize, &Fact, &Fact) -> Option<(String, bool)> + 'a;
 
 /// A part of a tuple with `facts` that does not fit where `declared` is declared: `part`
 /// finds a value of another type, and here is a float where an integer stands, or the reverse.
@@ -128,12 +129,12 @@ pub(in super::super) fn in_tuple(
         let text = format!("{want} in this part, and this is {have}: write a cast, as `x as i64`");
         mixed.then_some((text, false))
     };
-    let judge = |(a, b): &(&Fact, &Fact)| part(a, b).or_else(|| kinds(a, b));
+    let judge = |(at, (a, b)): (usize, (&Fact, &Fact))| part(at, a, b).or_else(|| kinds(a, b));
     // An address in an integer is a warning only, so it hides no other part.
-    let address = |(_, b): &(&Fact, &Fact)| super::super::addresses::held(b).is_some();
-    let mut others = declared.iter().zip(facts).filter(|pair| !address(pair));
-    let other = others.find_map(|pair| judge(&pair));
-    other.or_else(|| declared.iter().zip(facts).find_map(|pair| judge(&pair)))
+    let address = |(_, (_, b)): &(usize, (&Fact, &Fact))| held(b).is_some();
+    let pairs = || declared.iter().zip(facts).enumerate();
+    let other = pairs().filter(|pair| !address(pair)).find_map(judge);
+    other.or_else(|| pairs().find_map(judge))
 }
 
 fn payload_key(name: &str) -> String {

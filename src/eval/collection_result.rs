@@ -24,7 +24,7 @@ mod reads;
 pub(super) use reads::refuse_reads;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use reads::unread_ends;
-pub(crate) use reads::{functions, value_reads};
+pub(crate) use reads::{functions, plain_reads, value_reads};
 
 /// The call in a statement in parentheses, when it is a mutator.
 pub(super) fn in_parentheses(stmt: &ast::Node) -> Option<&ast::Node> {

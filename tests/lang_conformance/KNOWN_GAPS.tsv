@@ -126,8 +126,6 @@ types/neg_tensor_add_result	loose	check accepts
 types/neg_tensor_matmul_rank1	loose	check accepts
 types/neg_tensor_negative_dim	conformance-gap	E1001 for E3006
 types/neg_tensor_zero_dim	loose	check accepts
-types/neg_tuple_arity	loose	check accepts
-types/neg_tuple_elem_type	loose	check accepts
 types/option_none	native-only-gap	lane.source.unbound
 types/option_some	native-only-gap	lane.call.unknown
 types/prim_f32	native-only-gap	lane.type.non_f64_float

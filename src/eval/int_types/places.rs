@@ -8,7 +8,7 @@
 //! literal (an element, a tuple part, a payload, a map value) and a constant as they are written,
 //! so this pass writes the cast there.
 
-use super::floats::whole_as_float;
+use super::floats::{is_f32, whole_as_float};
 use super::key_texts::key_of;
 use super::ty::{Int, OPEN, Ty, element, generic, int_of, is_float, merge, parts_of_ref, round};
 use super::variants::{self, Binding};
@@ -271,11 +271,17 @@ impl Typer<'_> {
         {
             if is_float(element) {
                 for part in elements {
+                    if is_f32(element) {
+                        self.round_once(part);
+                    }
                     self.changed |= whole_as_float(part);
                 }
             }
         }
         if let TypeAnn::Tensor { dtype, .. } = place {
+            if dtype.eq_ignore_ascii_case("f32") {
+                self.round_once(value);
+            }
             self.cut_tensor(value, dtype);
         }
         for end in Self::ends(value) {

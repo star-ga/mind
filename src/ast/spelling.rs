@@ -92,6 +92,9 @@ pub struct SourceSpelling {
     /// Spans of the `vec_new()` / `map_new()` calls that the parser makes for
     /// `array<T>.new()`, `map<K, V>.new()` and `set<T>.new()`.
     pub collection_ctors: Vec<Span>,
+    /// `(span, value, nearest f32 of the text)` per float literal whose value rounds to another
+    /// `f32` than its text: a place of the type `f32` takes the third one.
+    pub single_floats: Vec<(Span, f64, f32)>,
     /// The functions that `eval::desugar_traits` makes of the `impl` blocks, each with the type
     /// that its block names: `string_len` can be of `string` and of a struct `String`. The check
     /// of the number of arguments of a method call reads them, after the blocks are dropped.

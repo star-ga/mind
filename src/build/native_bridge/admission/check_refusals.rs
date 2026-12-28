@@ -43,6 +43,11 @@ pub(in crate::build::native_bridge) fn declared_twice(
     ))
 }
 
+/// A value that the parameter of a C function cannot hold: the call would pass its low bits.
+fn is_c_argument(diag: &Diagnostic) -> bool {
+    diag.message.starts_with("a C argument of type")
+}
+
 /// Refuse unresolved names and literals out of range, using the type checker's own diagnostics.
 /// The type errors are given back: [`refuse_types`] reads them behind the rules of the lane.
 pub(in crate::build::native_bridge) fn refuse_checked(
@@ -63,11 +68,13 @@ pub(in crate::build::native_bridge) fn refuse_checked(
     )
     .into_iter()
     .filter(|d| d.severity == Severity::Error)
-    .partition(|d| NAME_FATAL_CODES.contains(&d.code) || d.code == LITERAL_RANGE_CODE);
+    .partition(|d| {
+        NAME_FATAL_CODES.contains(&d.code) || d.code == LITERAL_RANGE_CODE || is_c_argument(d)
+    });
     if fatal.is_empty() {
         return Ok(others);
     }
-    if fatal.iter().all(|d| d.code == LITERAL_RANGE_CODE) {
+    if (fatal.iter()).all(|d| d.code == LITERAL_RANGE_CODE || is_c_argument(d)) {
         return Err(format!("{}\nNo artifact written.", render(&fatal, text)));
     }
     Err(format!(

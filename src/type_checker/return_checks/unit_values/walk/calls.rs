@@ -182,7 +182,7 @@ impl<'a, 'f> Walk<'a, 'f> {
         let of = |def: &FnDefData, from: usize| -> Vec<TypeAnn> {
             let any =
                 |ann: &TypeAnn| matches!(ann, TypeAnn::Named(n) if def.type_params.contains(n));
-            let unit = || TypeAnn::Named("unit".into());
+            let unit = || TypeAnn::Named(super::super::ANY.into());
             let types = def.params[from.min(def.params.len())..].iter();
             types
                 .map(|p| if any(&p.ty) { unit() } else { p.ty.clone() })

@@ -56,6 +56,7 @@ mod paths;
 pub(crate) use eval_imports::{import_words, parse_with_imports};
 pub(crate) mod expand_bimap;
 mod export_block;
+mod float_literal;
 pub(crate) mod source_scan;
 mod sparse_type;
 mod spelling;
@@ -3548,21 +3549,7 @@ impl<'a> P<'a> {
                     .ok_or_else(|| self.err("expected exponent digits".into()))?;
                 num_str.push_str(&exp);
             }
-            // Cross-substrate byte-identity (THE WEDGE): `str::parse::<f64>()`
-            // is std's `FromStr for f64`, which is spec'd to round to the
-            // NEAREST representable value (ties-to-even) and is implemented as a
-            // pure software routine in `core` (Eisel-Lemire fast path + a
-            // big-integer slow-path fallback, since Rust 1.55). It does NOT call
-            // libc `strtod` and does NOT consult locale/platform state, so the
-            // same decimal literal yields the identical IEEE-754 bit pattern on
-            // x86, ARM, and GPU hosts. The parsed `f64` therefore does not
-            // poison constant folding / lowering. Do NOT swap this for a custom
-            // or libc routine — that would risk changing valid float bits.
-            let val: f64 = num_str
-                .parse()
-                .map_err(|_| self.err("invalid float".into()))?;
-            let span = Span::new(start, self.pos);
-            return Ok(Node::Lit(Literal::Float(val), span));
+            return self.float_literal(&num_str, start);
         }
         if let Some(float) = self.beside_a_float(&d, start)? {
             return Ok(float);
@@ -3580,14 +3567,7 @@ impl<'a> P<'a> {
                 .digit_groups()
                 .ok_or_else(|| self.err("expected exponent digits".into()))?;
             num_str.push_str(&exp);
-            // Deterministic across substrates for the same reason as the
-            // decimal-point case above: std's correctly-rounded, locale-free
-            // `f64::from_str`. See the note at the `1.0` site.
-            let val: f64 = num_str
-                .parse()
-                .map_err(|_| self.err("invalid float".into()))?;
-            let span = Span::new(start, self.pos);
-            return Ok(Node::Lit(Literal::Float(val), span));
+            return self.float_literal(&num_str, start);
         }
         let val = self.parse_i64_literal(&d)?;
         // Issue #205: integer-type suffix (`2u32`, `-1i32`, ...). Desugar to an

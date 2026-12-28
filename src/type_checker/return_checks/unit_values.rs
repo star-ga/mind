@@ -20,6 +20,7 @@
 //! value reads `u`.
 
 mod open_ends;
+mod undeclared;
 mod walk;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,6 +28,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::super::{Pretty, TYPE_ERR_CODE, diag_from_span, nerve_walk};
 use crate::ast::{EnumVariant, FnDefData, Module, Node, Span, TypeAnn};
 use walk::Walk;
+
+/// The part of [`units`] that says of a function: it declares no result and gives a value.
+#[cfg(feature = "cross-module-imports")]
+const UNDECLARED: &str = "=";
+/// The part that says it where no line shows the type of that value.
+#[cfg(feature = "cross-module-imports")]
+const UNSEEN: &str = "~";
+/// The part that says: it gives no value, and each run of it comes back.
+#[cfg(feature = "cross-module-imports")]
+const COMES_BACK: &str = ".";
+
+/// The type of a parameter `x: T` of a generic function: it takes a value and unit.
+const ANY: &str = "<any>";
 
 const NO_VALUE: &str = "type mismatch: this has no value (its type is unit)";
 
@@ -124,7 +138,7 @@ impl<'a> Facts<'a> {
     fn has_value(&self, ann: &TypeAnn) -> bool {
         match self.resolve(ann) {
             TypeAnn::Tuple { elements } => !elements.is_empty(),
-            TypeAnn::Named(name) => name != "unit",
+            TypeAnn::Named(name) => !matches!(name.as_str(), "unit" | ANY),
             _ => true,
         }
     }
@@ -211,6 +225,7 @@ pub(crate) fn units(items: &[Node]) -> Vec<(String, String)> {
     facts.read_unit();
     let fns = facts.unit.iter().filter(|(owner, _)| owner.is_empty());
     let mut units: Vec<_> = fns.map(|(_, f)| (f.to_string(), String::new())).collect();
+    units.extend(undeclared::marks(&facts, items));
     for ((owner, field), ann) in &facts.fields {
         if !facts.has_value(ann) {
             units.push((owner.to_string(), field.to_string()));
@@ -256,6 +271,7 @@ pub(in crate::type_checker) fn check(
     facts.read_never();
     facts.read_unit();
     let judged = open_ends::judged(&facts, module);
+    undeclared::check(&facts, module, src, file, errs);
     facts.braces.clone_from(&module.spelling.semicolon_braces);
     facts.braces.sort_unstable_by_key(|b| b.end());
     open_ends::open_ends(&facts, module, src, file, errs);

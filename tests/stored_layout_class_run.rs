@@ -37,13 +37,6 @@ fn score() -> i64 { let mut v: array<Option<A>> = []; v.push(Some(B::C(7))); let
         7,
     ),
     (
-        "other_enum_with_values",
-        r#"enum A { X(i64), Y }
-enum B { Z, W(i64) }
-fn score() -> i64 { let mut v: array<A> = []; v.push(B::W(1)); return 0; }"#,
-        0,
-    ),
-    (
         "tuple_with_a_text_by_call",
         r#"fn score() -> i64 { let mut v: array<(i64, i64)> = []; v = vec_push(v, ("a", 2)); let t: (i64, i64) = v[0]; return t.1; }"#,
         2,

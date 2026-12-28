@@ -30,6 +30,7 @@ impl Decls {
     pub(super) fn condition(&self, cond: &Node, env: &Env) {
         let cond = super::elements::written(cond);
         let fact = self.value_fact(cond, env);
+        self.truth(cond, &fact);
         // The null reaches no value that the source shows to be built.
         let null = self.may_be_null(&fact) && !self.shown_record(cond);
         if self.is_truth(&fact, i64::MAX) || null {

@@ -13,6 +13,8 @@
 #[cfg(feature = "std-surface")]
 mod grad_names;
 #[cfg(feature = "std-surface")]
+mod place_roots;
+#[cfg(feature = "std-surface")]
 pub(super) mod unit_values;
 #[cfg(feature = "std-surface")]
 pub(super) mod valueless;
@@ -38,6 +40,7 @@ pub(super) fn check_forms(
     let valueless = unit_values::check(module, src, file, errs);
     grad_names::check(module, src, file, errs);
     valueless::check(module, src, file, errs);
+    place_roots::check(module, src, file, errs);
     valueless
 }
 
@@ -47,6 +50,7 @@ pub(super) fn is_form(message: &str) -> bool {
     unit_values::is_no_value(message)
         || grad_names::is_unknown_tensor(message)
         || valueless::is_literal(message)
+        || place_roots::is_change(message)
 }
 
 /// Early check-phase diagnostics that need the enclosing function's declared

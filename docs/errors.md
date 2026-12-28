@@ -458,8 +458,13 @@ literal is as a decimal one there; in a place with a written type and in a mask 
 9223372036854775808` stays. An array element without a written type keeps the 64 bits of its
 literal, and a list or a map of `u64`, `usize` or no declared type takes it.
 
-A value that goes into or comes out of a variant with named fields, or of an
-enum of another module, is not checked yet: it goes into the place as by a cast.
+A number below zero beside a `u64` is `E2408` under `/` and `%`, which read it as a large number. Under
+`<`, `<=`, `>` and `>=` the answer is right and is the same for each value: it gets the warning
+`value_change`, and release 0.11 refuses it. A constant without a written type that a narrower place
+cannot hold is `E2001`. The counter of a `for` in a narrower place gets the warning of its type.
+
+A value that comes out of a variant with named fields, or of an enum of another
+module, is not checked yet: it goes into the place as by a cast.
 `mindc check` and `mindc build` refuse; `mindc test` does not refuse yet and cuts
 the value as by a cast.
 
@@ -491,6 +496,42 @@ write `s as i64`.
 
 `std.bignum.BigInt` and `std.rational.Rat` take no operator, also beside an integer: use their
 functions. The compiler uses `E2005` for a call with a wrong number of arguments too.
+
+A `bool` is a truth value and no number. A place of the type `bool` (a binding, an argument, a
+result, a field, an element, a payload) takes no written number beside 0 and 1 and no float: it is
+`E2001`, and the message names the comparison, `n != 0`. A prefix `-` or `~` on a written `true` or
+`false` is `E2005`. A written 0 and 1 stand for `false` and `true`. The lowest bit `n & 1` and what a
+predicate of std gives (`string_eq(a, b)`, `m.contains(k)`) are 0 or 1, so they are right as a truth
+value and as a number.
+
+These forms get the warning `value_change`, and release 0.11 refuses them:
+
+- another number in a place of the type `bool`: `if b` asks `n != 0`, and `b == true` and `b as i64`
+  read the number itself. Write `n != 0`;
+- a number or a record as a condition or as an operand of `!`, `&&` and `||`: it is the test `n != 0`;
+- a `bool` in a place of a number type, as a part of a tuple too, under an operator (also a prefix
+  `-` or `~`) or as an index: it is 1 or 0. Write `b as i64`;
+- a value of another plain enum where a plain enum is expected, and `==` and `!=` between them: its
+  number counts. Write a `match` that gives the variant, or compare the numbers, `a as i64 == b as
+  i64`;
+- a plain enum under an operator that calculates or orders: it is its number. Write `e as i64`;
+- a prefix `-` on a value of an unsigned type: it wraps. Write `0 - x`.
+
+An index that is a float is `E2005`, and so is a method of a list or a map with another number of
+arguments, as `v.pop(0)`. The arguments of `S.k(x)`, a call on the name of a type, are judged as
+those of `s_k(x)`.
+
+A function that declares no result tells its caller no type, and the call reads an `i64`. A call
+whose value is read is `E2001` where the type of the value is seen and such a read changes it, as in
+`fn raw(x: u64) { x }`: write `fn raw(x: u64) -> u64`. Where no line shows the type, the call gets
+the warning `value_change`: write the type, release 0.11 refuses the call. An `i64`, a `bool`, a
+text, a record and an enum are read rightly and stay.
+
+An assignment to a name that a `let`
+without `mut`, a parameter, a `for` or a pattern binds gets the warning `not_mutable`: release 0.11
+refuses it (`E2402`).
+
+`lower.random_tensor` refuses `tensor.rand` in a built program: only the interpreter draws numbers.
 
 `E2037` refuses a function name or the name of a closure at a place where a
 value must stand. They can only be called (the native back end refuses each closure):
@@ -550,7 +591,10 @@ number made from it:
   enum where an enum is expected (a `let`, an argument, a field, an element, a result, a
   condition, a pattern). For an enum without values write the number: `E::B as i64`. A plain enum
   stands where a number is expected, but for a `bool` or an integer type that is too narrow for the
-  number of its last variant: for a `bool` write `e == E::X` or a `match`. In a `match` on an
+  number of its last variant: for a `bool` write `e == E::X` or a `match`. A value of another enum
+  stands for one where each variant that it can be has the same name, number and payload in both, and
+  between two plain enums by its number, with a warning; a `Result` never stands for an `Option`, nor
+  a tuple of two parts for one of three. In a `match` on an
   integer the pattern `E::B` is the written number of `B`, where the type of the integer holds it.
   A list or a map of std keeps a value of the enum as an integer, and what `vec_get` and `map_get`
   give is that value again: `vec_get(v, 0) == E::B`, `let e: E = vec_get(v, 0);` and a pattern take
