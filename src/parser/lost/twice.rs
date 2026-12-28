@@ -5,11 +5,11 @@
 //! One name, two declarations: the tree keeps both, and each pass took the one that it met.
 //!
 //! A file, each `module` block and each block of a function has one list of names for its items of
-//! every kind. The
-//! parameters of a function, the fields of a struct and of a variant, and the functions of an
-//! `impl` have a list each. `true` and `false` are literals wherever they are read, so neither
-//! is a name.
+//! every kind. The parameters of a function, the fields of a struct and of a variant, and the
+//! functions of an `impl` have a list each. `true` and `false` are literals wherever they are read,
+//! so neither is a name.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Node, Refusal, Span};
@@ -17,6 +17,18 @@ use crate::ast::Param;
 
 const TWICE: &str = "E2720";
 const KEYWORD: &str = "E1007";
+
+thread_local! {
+    /// Several files stand in one text: each was judged alone, and its private names are its own.
+    static JOINED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// From here on this thread parses the joined files of a native build. The build has a rule of
+/// its own for a name of two files.
+#[cfg(feature = "std-surface")]
+pub(crate) fn of_joined_files() {
+    JOINED.set(true);
+}
 
 /// What an item declares: a word for the message, and the text that a second declaration of the
 /// same kind may repeat.
@@ -28,6 +40,9 @@ struct Item<'a> {
 
 /// The items of a file, and those of each block in it.
 pub(super) fn check(items: &[Node], src: &str, found: &mut Vec<Refusal>) {
+    if JOINED.get() {
+        return;
+    }
     for node in items {
         if let Node::Block { stmts, .. } = node {
             check(stmts, src, found);
@@ -82,20 +97,16 @@ fn declared(node: &Node) -> Vec<(&str, &'static str, Span)> {
     }
 }
 
-/// Two structs and two constants have a rule of their own (`E2035`). Two external functions of
-/// one name are one function, a function may have the name of a struct or a trait, and an alias may repeat its
-/// target. Beside an alias, a struct and an
-/// enum are what the name means.
+/// Two external functions of one name are one function, and an alias may repeat its target. Two
+/// structs, two constants (`E2035`) and two traits (`E2700`) have a rule of their own.
+//
+// shortcut: two items of two kinds are taken, for each use says which one it means; release 0.11
+// refuses them, because a module has one list of names.
 fn allowed(first: &Item<'_>, second: &Item<'_>) -> bool {
     match (first.node, second.node) {
-        (Node::StructDef { .. }, Node::StructDef { .. })
-        | (Node::Const { .. }, Node::Const { .. })
-        | (Node::ExternBlock { .. }, Node::ExternBlock { .. })
-        | (Node::TypeAlias { .. }, Node::StructDef { .. } | Node::EnumDef { .. })
-        | (Node::StructDef { .. } | Node::EnumDef { .. }, Node::TypeAlias { .. }) => true,
-        // A type and a function are read at places of their own.
-        (Node::StructDef { .. } | Node::TraitDef { .. }, Node::FnDef(..))
-        | (Node::FnDef(..), Node::StructDef { .. } | Node::TraitDef { .. }) => true,
+        (Node::ExternBlock { .. }, Node::ExternBlock { .. }) => true,
+        (Node::FnDef(..) | Node::ExternBlock { .. }, Node::FnDef(..))
+        | (Node::FnDef(..), Node::ExternBlock { .. }) => false,
         (Node::TypeAlias { target: a, .. }, Node::TypeAlias { target: b, .. }) => a == b,
         (Node::EnumDef { variants: a, .. }, Node::EnumDef { variants: b, .. }) => {
             let shape = |all: &[crate::ast::EnumVariant]| {
@@ -108,7 +119,7 @@ fn allowed(first: &Item<'_>, second: &Item<'_>) -> bool {
             };
             shape(a) == shape(b)
         }
-        _ => false,
+        _ => true,
     }
 }
 

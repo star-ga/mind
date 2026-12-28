@@ -8576,7 +8576,7 @@ pub(super) fn lower_expr_inner(
                         None => t,
                     };
                     let fn_name = format!("{}_{}", unmarked(bare_t).to_lowercase(), method_lc);
-                    let fn_name = crate::project::link_names::method_call(fn_name, bare_t);
+                    let fn_name = crate::project::link_names::method_call(fn_name, t);
                     let dst = ir.fresh();
                     ir.instrs.push(Instr::written_call(dst, fn_name, call_args));
                     dst
@@ -8591,16 +8591,15 @@ pub(super) fn lower_expr_inner(
                     // block above (mind-flow's `ir.MindTypeRef.memory_of(x)` →
                     // `mindtyperef_memory_of(x)`). Placed INSIDE the unresolved
                     // with-args arm so it fires only where lowering previously
-                    // PANICKED — no program that compiled before can reach it, so
-                    // existing artifacts (and the keystone) are byte-identical by
-                    // construction. The zero-arg unresolved path below is
-                    // untouched (historical const-0 placeholder).
+                    // PANICKED. The function of a list or a map is the one of std
+                    // (`by_type`), never a private one of another file.
                     #[cfg(feature = "std-surface")]
                     if !args.is_empty() {
                         if let Some(type_key) =
                             static_type_receiver_key(receiver, ir, env, struct_env)
                         {
                             let fn_name = format!("{}_{}", type_key.to_lowercase(), method);
+                            let fn_name = program_method::by_type(fn_name, type_key);
                             // No instance: the width of its result is known to no reader.
                             if generic_instance::is_generic(&fn_name) {
                                 lower_entry::refuse(context, generic_instance::UNMADE, *span);

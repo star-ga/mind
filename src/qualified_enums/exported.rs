@@ -16,6 +16,8 @@ pub(crate) struct ExportedTypes {
     all: Arc<BTreeSet<String>>,
     /// `Type` -> each exported `owner.Type`, sorted as `all` is.
     by_name: Arc<BTreeMap<String, Vec<String>>>,
+    /// Those without `pub`: a module with no `export` list gives them out too.
+    pub(super) private: BTreeSet<String>,
 }
 
 impl From<BTreeSet<String>> for ExportedTypes {
@@ -30,6 +32,7 @@ impl From<BTreeSet<String>> for ExportedTypes {
         Self {
             all: Arc::new(all),
             by_name: Arc::new(by_name),
+            private: BTreeSet::new(),
         }
     }
 }

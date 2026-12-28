@@ -102,8 +102,8 @@ def release_cases(case) -> None:
              lambda s: s + "#\n", "release limits: examples/mindc_mind/native_lane_value_shapes_smoke.py has"),
             ("programs.txt one line above its measured limit", "tests/fixtures/native_lane_string_rows/programs.txt",
              lambda s: "\n" * 3892, "programs.txt has 3892 lines"),
-            ("identity_coverage.toml one line above its measured limit", "docs/identity_coverage.toml", lambda s: "\n" * 334,
-             "identity_coverage.toml has 334 lines"),
+            ("identity_coverage.toml one line above its measured limit", "docs/identity_coverage.toml", lambda s: "\n" * 385,
+             "identity_coverage.toml has 385 lines"),
             ("check_gate_wiring_release.py one line above its measured limit", "scripts/check_gate_wiring_release.py",
              lambda s: s + "#\n", "release limits: scripts/check_gate_wiring_release.py has"),
             ("a new gate call with a --timeout above 900 s", CI, lambda s: s + NEW_CALL, "run it as shards"),
@@ -239,7 +239,7 @@ def guard_cases(case) -> None:
              f"pinned file {rel} is not the pinned text (pin {pins[rel][:12]}, bytes missing)")
     row = lambda s: s[s.index("pin\t"):s.index("\n", s.index("pin\t")) + 1]
     for label, fn in (("removed", lambda s: s.replace(row(s), "", 1)), ("written twice", lambda s: s.replace(row(s), row(s) * 2, 1))):
-        case(f"one pin row {label} -> RED", _raw(_edit("scripts/release_pins.tsv", fn)), True, "the pin rows are not exactly the 9 files")
+        case(f"one pin row {label} -> RED", _raw(_edit("scripts/release_pins.tsv", fn)), True, "the pin rows are not exactly the 10 files")
     case("a name before = with the quoted reference (a token of the table) -> PASS",
          _edit(CI, _sub(MINDC_LINE, '          MINDC_BIN="$MINDC_REL/mindc" \\\n')), False)
     # One mutant per tool: the check is removed, and the probe that only this tool reads is no longer red (the RED cases above kill it).

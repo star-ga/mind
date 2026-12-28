@@ -4,8 +4,8 @@
 
 //! An operator behind the closing brace of a form that begins a statement.
 //!
-//! An `if`, a `match`, a block, a `region`, a `while` and a `for` end there at their `}`, so a later
-//! release refuses the operator: on the next line it begins a statement of its own, and in
+//! An `if`, a `match`, a block, a `region`, a `while`, a `for` and a `loop` end there at their `}`, so a
+//! later release refuses the operator: on the next line it begins a statement of its own, and in
 //! parentheses the form is an operand. This release builds it as before and warns where the value
 //! of the line with the operator is dropped. Where that value goes out, as in the last line of a
 //! list, it is not the value of the text, and it is E2001, as `-` behind an `if` with a value is.
@@ -16,7 +16,7 @@ use crate::ast::Span;
 use crate::type_checker::nerve_walk::walk;
 
 /// The words that begin such a form.
-const WORDS: [&str; 5] = ["if", "match", "region", "while", "for"];
+const WORDS: [&str; 6] = ["if", "match", "region", "while", "for", "loop"];
 
 /// The operator that `text` begins with, on the same line. A `(` or a `[` begins a statement.
 fn operator(text: &str) -> Option<&str> {

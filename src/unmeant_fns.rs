@@ -34,6 +34,8 @@ pub(super) struct Calls {
     given: BTreeMap<String, bool>,
     /// The `pub` functions that an attribute keeps out of `given`.
     held_back: BTreeSet<String>,
+    /// The paths of all its imports.
+    imports: Vec<String>,
     /// The paths of its `pub import` lines: it may give on a name that it does not declare.
     passes: Vec<String>,
 }
@@ -62,9 +64,12 @@ impl Calls {
                     out.bare.insert(method.clone());
                 }
                 Node::Export { names, .. } => listed.extend(names.iter().cloned()),
-                Node::Import {
-                    path, public: true, ..
-                } => out.passes.push(path.join(".")),
+                Node::Import { path, public, .. } => {
+                    out.imports.push(path.join("."));
+                    if *public {
+                        out.passes.push(path.join("."));
+                    }
+                }
                 _ => {}
             });
         }
@@ -130,6 +135,29 @@ impl Calls {
             _ => None,
         }
     }
+}
+
+/// May the calls of `name` in the program module `j` mean a function without `pub` of another
+/// module? Not those that mean std, and not a bare call where an import gives the name out.
+pub(super) fn may_mean(units: &[Unit], j: usize, name: &str) -> bool {
+    let Unit { names, is_std, .. } = &units[j];
+    let given = |path: &String| {
+        let module = unit_of(units, path);
+        module.is_some_and(|k| units[k].names.calls.given.contains_key(name))
+    };
+    let of_word = |path: &String| path.rsplit('.').next() == Some(name);
+    let (calls, imports) = (&names.calls, || names.calls.imports.iter());
+    let said = calls.written.contains_key(name) || imports().any(of_word);
+    let shown = !said && imports().any(given);
+    !is_std && !names.of_std.contains(name) && !shown
+}
+
+/// Does std, or a call of a name that the compiler answers, use the symbol `name` from outside,
+/// where no call of a program module means this function?
+pub(super) fn other_calls(units: &[Unit], foreign: &[usize], pulled: &[bool], name: &str) -> bool {
+    let built_in = crate::type_checker::resolve::BARE_BUILTINS.contains(&name);
+    let uses = |j: usize| if units[j].is_std { pulled[j] } else { built_in };
+    foreign.iter().any(|&j| uses(j))
 }
 
 /// Note which calls of the source `module` mean a function of the program: such a call is a

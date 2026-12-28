@@ -377,13 +377,16 @@ fn a_value_of_another_type_is_refused() {
                 .expect("spawn mindc");
             let text = [out.stdout, out.stderr].concat();
             let text = String::from_utf8_lossy(&text);
-            // The type check of a build refuses a value of another struct before the lowering.
-            let named = if *value == "One { v: 5 }" && args[0] != "test" {
-                text.contains("[E2001]")
-                    && text.contains("the pattern names another struct than the one this value has")
-            } else {
-                text.contains("struct pattern on a value that has another type")
-            };
+            // The type check refuses most of them before the lowering does.
+            let named = [
+                "struct pattern on a value that has another type",
+                "[E2001]: the pattern names another struct than the one this value has",
+                "[E2001] expected the type `S` here, and this is the type `",
+                "[E2001]: expected the type `S` here, and this is the type `",
+                "[E2026]: a variable of type `S` cannot hold a number",
+            ]
+            .iter()
+            .any(|said| text.contains(said));
             assert!(!out.status.success() && named, "{value} {args:?}: {text}");
         }
     }

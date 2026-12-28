@@ -71,10 +71,17 @@ fn declares_const(items: &[Node], wanted: &str) -> bool {
     declaration(items, wanted).is_some()
 }
 
-/// Does the module give the constant `name` out? A private one is no value of another module.
+/// Has an import of the module the constant `name`, and does the module give it out? One without
+/// `pub` is had and not given out; one that an `export` list leaves out is neither.
+fn had(owner: &str, module: &Module, name: &str) -> (bool, bool) {
+    let exports = collect_module_exports(owner, module);
+    let has = |names: &[String]| names.iter().any(|known| known == name);
+    (has(&exports.exported), !has(&exports.unshown))
+}
+
+/// Does the module give the constant `name` out? A private one hides none of another module.
 pub(crate) fn gives_out(owner: &str, module: &Module, name: &str) -> bool {
-    let out = collect_module_exports(owner, module).exported;
-    out.iter().any(|known| known == name)
+    had(owner, module, name) == (true, true)
 }
 
 fn declares_struct(items: &[Node], wanted: &str) -> bool {
@@ -244,11 +251,16 @@ impl<'a> Imports<'a> {
     }
 
     /// The modules whose constant `name` the imports of `from`, a module that declares none
-    /// itself, give; in the order of their paths. A private constant of a module is not given.
+    /// itself, give; in the order of their paths. A constant without `pub` counts only where no
+    /// module gives the name out.
     pub(crate) fn constants(&self, from: &str, items: &[Node], name: &str) -> Vec<Found<'a>> {
         let found = self.givers(from, items, name, declares_const);
         let mut found = found.unwrap_or_default();
-        found.retain(|(path, module)| gives_out(path, module, name));
+        found.retain(|(path, module)| had(path, module, name).0);
+        let out = |(path, module): &Found| gives_out(path, module, name);
+        if found.iter().any(out) {
+            found.retain(out);
+        }
         found
     }
 

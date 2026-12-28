@@ -28,8 +28,9 @@
 //! names the `std.sha256` module even though that module also exports a
 //! `sha256` function.
 
-use super::{Binding, FxSet, Resolver, Unresolved, cse, is_builtin_fn, qvalue};
+use super::{Binding, FN_VALUE_CALL_CODE, FxSet, Resolver, Unresolved, cse, is_builtin_fn, qvalue};
 use crate::ast::{Literal, Node, Span};
+use crate::diagnostics::HIDDEN_CALL_CODE;
 use crate::type_checker::qualified_imports::{Member, gives, imported};
 
 /// Names declared as functions and as nothing else in the same declaration set.
@@ -73,6 +74,24 @@ fn visible_sibling_fn(name: &str) -> bool {
 }
 
 impl Unresolved {
+    /// The text and the code of a call on a name that a value has. Beside a function of that name
+    /// it is a warning: this release calls the function.
+    pub fn call_report(&self) -> (String, &'static str) {
+        let name = &self.name;
+        let text = match self.suggestion {
+            Some(_) => {
+                let text = format!(
+                    "`{name}` is a value here, and this calls the function `{name}`: give the \
+                     value another name; release 0.11 refuses this call"
+                );
+                return (text, HIDDEN_CALL_CODE);
+            }
+            None => "first-class functions are not yet supported",
+        };
+        let text = format!("cannot call a function value `{name}`: {text}");
+        (text, FN_VALUE_CALL_CODE)
+    }
+
     /// The text of `FN_AS_VALUE_CODE` for a function or a closure.
     pub fn value_text(&self) -> String {
         let name = &self.name;
@@ -166,6 +185,20 @@ impl Resolver<'_> {
 }
 
 impl Resolver<'_> {
+    /// `name`, where a value of the function around has it, beside a function of the file or of
+    /// an import: the innermost binding is what a call names. `limits.a(2)` names the module.
+    pub(super) fn hidden_function(&self, name: &str, span: Span) -> Option<String> {
+        let written = crate::type_checker::qualified_imports::has_module(span);
+        if written || self.scopes.binding(name) != Some(Binding::Value) {
+            return None;
+        }
+        #[cfg(feature = "cross-module-imports")]
+        let imported = || super::super::cm_lookup_fn(name).is_some();
+        #[cfg(not(feature = "cross-module-imports"))]
+        let imported = || false;
+        (self.syms.fns.contains(name) || imported()).then(|| name.to_string())
+    }
+
     /// A CALL whose callee resolves ONLY as a local lexical binding (a
     /// `let f = ...` name or a value param — a *function value*) and to nothing
     /// the backend can emit a direct call to. First-class functions do not
@@ -185,10 +218,13 @@ impl Resolver<'_> {
     /// The extern-C fn-ptr PARAM path (RFC 0010 Phase B) declares/type-checks
     /// `fn(T)->R`-typed params but never calls through the value, so this never
     /// fires there.
-    pub(super) fn is_fn_value_call(&self, name: &str) -> bool {
+    pub(super) fn is_fn_value_call(&self, name: &str, span: Span) -> bool {
         let binding = self.scopes.binding(name);
         if matches!(binding, None | Some(Binding::Refused)) {
             return false;
+        }
+        if self.hidden_function(name, span).is_some() {
+            return true;
         }
         if (self.syms.name_resolvable(name) && !self.syms.variants.no_item(name))
             || name.contains("::")

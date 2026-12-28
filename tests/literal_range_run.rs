@@ -218,6 +218,11 @@ const REFUSED: &[(&str, &str)] = &[
         "fn id<T>(x: T) -> T { return x; }",
         "let u: u8 = 1; print(id(u + 1000));",
     ),
+    // The counter of a loop has the type of its bounds.
+    (
+        "",
+        "let u: u8 = 3; let mut s = 0; for i in 1..u { s = s + i * 1000; } return s;",
+    ),
 ];
 
 /// Items, the body of `score`, and its value: the twins, which keep their values.
@@ -303,10 +308,10 @@ const RIGHT: &[(&str, &str, i64)] = &[
     ),
     // Beside 64 bits an order answers for the numbers.
     ("", "let p: u64 = 1; if p > -1 { return 1; } return 2;", 1),
-    // The counter of a loop has 64 bits, whatever type its bounds have.
+    // The counter of a loop has the type of its bounds: a cast gives the wider product.
     (
         "",
-        "let u: u8 = 3; let mut s = 0; for i in 1..u { s = s + i * 1000; } return s;",
+        "let u: u8 = 3; let mut s = 0; for i in 1..u { s = s + (i as i64) * 1000; } return s;",
         3000,
     ),
     (

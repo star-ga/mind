@@ -21,9 +21,9 @@ fn names<'a>(items: &'a [Node], out: &mut Vec<&'a str>) {
     }
 }
 
-/// The declarations, by module and name, that do not stand for their bare name: the module does
-/// not export the constant or no module imports it, and another declaration of the name is
-/// exported by a module that is imported. A std module always stands.
+/// The declarations, by module and name, that do not stand for their bare name: the constant has
+/// no `pub`, an `export` list leaves it out or no module imports its module, and a module that is
+/// imported gives another constant of the name out. A std module always stands.
 fn hidden(parsed: &[(String, Module)]) -> BTreeSet<(String, String)> {
     let mut own = Vec::new();
     let files = parsed.iter().filter(|(path, _)| !path.starts_with("std."));
@@ -35,11 +35,12 @@ fn hidden(parsed: &[(String, Module)]) -> BTreeSet<(String, String)> {
     let mut shown = BTreeSet::new();
     let mut others = Vec::new();
     for (path, module) in parsed {
-        let exported = collect_module_exports(path, module).exported;
+        let exports = collect_module_exports(path, module);
         let mut declared = Vec::new();
         names(&module.items, &mut declared);
         for name in declared {
-            let public = exported.iter().any(|known| known == name);
+            let has = |names: &[String]| names.iter().any(|known| known == name);
+            let public = has(&exports.exported) && !has(&exports.unshown);
             if public && imported.contains(path) {
                 shown.insert(name);
             } else if !path.starts_with("std.") {
@@ -114,11 +115,10 @@ pub(super) fn build_project_consts(
                         // `lower_to_ir`) always shadows first, so this only bites a
                         // name a module references WITHOUT defining locally.
                         //
-                        // Poison (not a hard build error) because collection is
-                        // visibility-blind by construction (Node::Const carries no
-                        // pub flag, finding 6): two modules sharing a PRIVATE const
-                        // name at different values — e.g. std's per-module
-                        // `MAX_DEPTH` — is legitimate and must not fail the build.
+                        // Poison (not a hard build error): two modules sharing a
+                        // PRIVATE const name at different values — e.g. std's
+                        // per-module `MAX_DEPTH` — is legitimate and must not fail
+                        // the build.
                         //
                         // Conflict is compared on the span-free LITERAL, not the
                         // whole `Node` — `ast::Node::Lit(lit, Span)` carries a source

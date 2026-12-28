@@ -119,8 +119,8 @@ CASES = [
     # N2 fail closed: shapes the twin does not wrap fall back to the source note.
     ("n2_assign_valueif", SOURCE, (44, b""), (44, b"")),
     ("n2_u64_valueif", SOURCE, (8, b""), (8, b"")),
-    # --- a local fn with the name of an extern one: its i64 is no i32 argument -
-    ("../native_scoped_fixed/sources/R18-foreign-local-name-collision", REFUSE, None, "build-fail E2001"),
+    # --- a local fn with the name of an extern one: two declarations of one name -
+    ("../native_scoped_fixed/sources/R18-foreign-local-name-collision", REFUSE, None, "build-fail E2720"),
     # --- A9: array literal elements folded by spec 3.2 (mic@3 twin == Rust) -
     ("a9_arr_fold", RUN, (44, b""), (44, b"")),
 ]

@@ -119,10 +119,9 @@ impl Decls {
         }
     }
 
-    /// Record `name = value` on a local binding in scope (see
-    /// `Decls::local_fact`): a value that contradicts a declared binding, or
-    /// whose fact an unannotated binding does not have, read in the scope of
-    /// the assignment.
+    /// Record `name = value` on a local binding in scope (see `Decls::local_fact`): a value that
+    /// contradicts a declared binding, or whose fact an unannotated binding does not have, read
+    /// in the scope of the assignment.
     pub(super) fn record_local_assign(
         &self,
         name: &str,
@@ -164,7 +163,8 @@ impl Decls {
             let after = join(bound.fact.clone(), assigned.clone());
             // `a = Ok(2)` on `Some(1)` and `a = &x` on a number change only what `==` does not see.
             let told = address || after.tells_more_than(&bound.fact);
-            if after != bound.fact || told && !after.is_exactly(&bound.fact) {
+            let other = after != bound.fact || told && !after.is_exactly(&bound.fact);
+            if other || assigned.is_read_back() {
                 out.add_local(site, assigned);
             }
         }

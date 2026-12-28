@@ -57,6 +57,35 @@ impl Int {
             Int::Narrow(kind) | Int::Half(kind) => width(kind),
         }
     }
+
+    fn is_signed(self) -> bool {
+        match self {
+            Int::U64 => false,
+            Int::Wide => true,
+            Int::Narrow(kind) | Int::Half(kind) => matches!(kind, NarrowScalar::Signed(_)),
+        }
+    }
+
+    /// Does the type hold the number `n`?
+    pub(super) fn holds(self, n: i128) -> bool {
+        let bits = self.bits() - u32::from(self.is_signed());
+        n < 1 << bits && n >= if self.is_signed() { -(1 << bits) } else { 0 }
+    }
+
+    /// The type that holds each value of `self` and of `other`; none for a `u64` beside a signed one.
+    pub(super) fn join(self, other: Int) -> Option<Int> {
+        let (small, large) =
+            match (self.bits(), self.is_signed()) <= (other.bits(), other.is_signed()) {
+                true => (self, other),
+                false => (other, self),
+            };
+        if small.is_signed() == large.is_signed()
+            || large.is_signed() && small.bits() < large.bits()
+        {
+            return Some(large);
+        }
+        (small.bits().max(large.bits()) < 64).then_some(Int::Wide)
+    }
 }
 
 pub(super) fn width(kind: NarrowScalar) -> u32 {

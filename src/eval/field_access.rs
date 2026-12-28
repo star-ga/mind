@@ -94,6 +94,9 @@ pub(super) fn lower_field_access(
                     Some(id) => *id,
                     None => refuse_invalid_field_receiver(ir, context, "struct field read", span),
                 },
+                None if receiver_struct::is_unbound(receiver, ir, env) => {
+                    refuse_invalid_field_receiver(ir, context, "struct field read", span)
+                }
                 None => lower_expr(receiver, ir, env, struct_env, receiver_types, context),
             };
             let field_addr = if offset == 0 {

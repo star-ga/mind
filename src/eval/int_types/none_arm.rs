@@ -14,8 +14,9 @@
 
 use std::collections::HashMap;
 
+use super::mixed::counted::Made;
 use super::ty::{Ty, generic, merge, payload};
-use super::{Bound, Engine, Typer, elaborate, lowering_table};
+use super::{Bound, Engine, Origin, Typer, elaborate, lowering_table};
 use crate::ast::{Literal, MatchArm, Module, Node, Pattern, Span, TypeAnn};
 use crate::eval::{callees, type_aliases::LocalTypeAliases};
 use crate::type_checker::nerve_walk;
@@ -82,23 +83,72 @@ pub(super) fn bound(name: &str, of: Ty) -> Ty {
     }
 }
 
+/// The sum `of` when a value of type `ty` goes into its name too. A payload, or a part of one, of an
+/// integer type has the one that holds both. A `u64` beside a signed one has none: the check refuses it.
+fn join_payloads(of: &Ty, ty: &Ty) -> Ty {
+    if let (Some(a), Some(b)) = (of.int(), ty.int()) {
+        return match a.join(b) {
+            Some(int) if int == b => ty.clone(),
+            Some(int) if int != a => Ty::Is(TypeAnn::ScalarI64),
+            _ => of.clone(),
+        };
+    }
+    let parts = |all: &[TypeAnn], news: &[TypeAnn]| -> Vec<TypeAnn> {
+        let pairs = all.iter().zip(news);
+        pairs
+            .map(|(of, ty)| join_payloads(&Ty::of(of), &Ty::of(ty)).ann())
+            .collect()
+    };
+    match (of, ty) {
+        (
+            Ty::Is(TypeAnn::Generic { name, args }),
+            Ty::Is(TypeAnn::Generic {
+                name: other,
+                args: news,
+            }),
+        ) if name == other && of.is_sum() && args.len() == news.len() => {
+            generic(name, parts(args, news))
+        }
+        (Ty::Is(TypeAnn::Tuple { elements }), Ty::Is(TypeAnn::Tuple { elements: news }))
+            if elements.len() == news.len() =>
+        {
+            let elements = parts(elements, news);
+            Ty::Is(TypeAnn::Tuple { elements })
+        }
+        (_, Ty::No | Ty::Lit | Ty::Never) => of.clone(),
+        (Ty::No | Ty::Lit | Ty::Never, _) => ty.clone(),
+        _ => merge(of.clone(), ty.clone()),
+    }
+}
+
 impl Typer<'_> {
-    /// The value of type `ty` goes into `target`. A `let` of a bare `None` says no payload, so the
-    /// first pass finds it in the later values, and the next one binds the name with it.
-    pub(super) fn give_later(&mut self, target: &Bound, ty: &Ty) {
+    /// The type `ty` of a `let` without a written one, when it is a sum and a payload of it is not
+    /// known, or only a literal: `Err(0)` says nothing about the `Ok`, and an open `0`.
+    /// A payload made of a counter has no written type either: `counter`.
+    pub(super) fn open_sum(&self, written: bool, counter: bool, ty: &Ty) -> Option<Ty> {
+        let open = |at| matches!(payload(ty, at), Ty::No | Ty::Lit);
+        let parts = match ty {
+            Ty::Is(TypeAnn::Generic { args, .. }) if ty.is_sum() => args.len(),
+            _ => 0,
+        };
+        (!written && (counter || (0..parts).any(open)) && ty.is_sum()).then(|| ty.clone())
+    }
+
+    /// `value` of type `ty` goes into `target`. A `let` of a bare `None` or `Err(0)` does not say
+    /// each payload, so the first pass finds it in the later values, and the next one binds the name
+    /// with it.
+    pub(super) fn give_later(&mut self, target: &Bound, value: &Node, ty: &Ty, made: Made) {
         self.give(target.from, &target.ty, ty);
-        let (Some(_), Some((at, 0))) = (&target.option, target.from) else {
+        self.unheld_assign(target, value, ty, made);
+        let Some((at, 0)) = target.from else { return };
+        let Some(first) = target.later.as_ref().or(target.option.as_ref()) else {
             return;
         };
-        let known = |ty: &Ty| is_option(ty) && !matches!(payload(ty, 0), Ty::No | Ty::Lit);
-        let joined = match self.widened.get(&at) {
-            Some(before) if known(ty) => merge(Ty::Is(before.clone()), ty.clone()),
-            None if known(ty) => ty.clone(),
-            _ => return,
-        };
-        let joined = joined.ann();
-        if self.widened.get(&at) != Some(&joined) {
-            self.widened.insert(at, joined);
+        self.unheld_payload(value, ty, &target.ty);
+        let before = self.widened.get(&at).map_or(first.clone(), Ty::of);
+        let joined = join_payloads(&before, ty);
+        if joined != before {
+            self.widened.insert(at, joined.ann());
             self.again = true;
         }
     }
@@ -148,6 +198,9 @@ impl Typer<'_> {
                     let later = self.widened.get(span).cloned();
                     self.mark(name, |bound| {
                         bound.option = Some(of);
+                        if later.is_some() {
+                            bound.unwritten = bound.unwritten.or(Some(Origin::Payload));
+                        }
                         bound.ty = later.map_or(bound.ty.clone(), Ty::Is);
                     });
                 }

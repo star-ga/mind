@@ -74,6 +74,32 @@ impl PartialEq for ExportedFn {
 
 impl Eq for ExportedFn {}
 
+impl super::ModuleTable {
+    /// Has a module of the program a function or a constant without `pub`?
+    pub(crate) fn has_unshown(&self) -> bool {
+        let has = |m: &ModuleExports| !m.unshown.is_empty() && !m.module_path.starts_with("std.");
+        self.modules.map.values().any(has)
+    }
+
+    /// The parameters of each function of the program whose name `is` takes: the module, the
+    /// function, the names, and whether it is a method of an `impl`.
+    pub(crate) fn parameters<'a>(
+        &'a self,
+        is: impl Fn(&str) -> bool + 'a,
+    ) -> impl Iterator<Item = (&'a str, &'a str, &'a [String], bool)> {
+        let mut keys: Vec<&String> = self.modules.map.keys().collect();
+        keys.retain(|key| !key.trim_start_matches("crate.").starts_with("std."));
+        keys.sort();
+        let all = keys.into_iter().flat_map(|key| {
+            let functions = self.modules.map[key].fn_params.iter();
+            functions.map(move |(name, (names, of))| {
+                (key.as_str(), name.as_str(), &names[..], of.is_some())
+            })
+        });
+        all.filter(move |(_, name, ..)| is(name))
+    }
+}
+
 fn index(map: &HashMap<String, ModuleExports>) -> ByName {
     let mut keys: Vec<&String> = map.keys().collect();
     keys.sort();

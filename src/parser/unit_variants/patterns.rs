@@ -16,6 +16,7 @@ use crate::ast::{Literal, MatchArm, Node, Pattern, Span};
 use crate::type_checker::constant_arms;
 
 mod construct;
+mod coverage;
 mod names;
 mod numbers;
 #[cfg(feature = "std-surface")]
@@ -291,110 +292,5 @@ impl Pass<'_, '_, '_> {
             };
             self.refuse(span, "E2008", message);
         }
-    }
-
-    /// The text of the type checker, where it does not look: a variant without an open arm.
-    fn coverage(&mut self, arms: &[MatchArm], span: Span) {
-        let (mut named, mut covered) = (BTreeSet::new(), BTreeSet::new());
-        let mut owners = Vec::new();
-        let mut open = false;
-        for arm in arms {
-            let spelled = match &arm.pattern {
-                Pattern::EnumStruct { path, .. } if self.of_struct(path) => return,
-                Pattern::EnumVariant { path, .. } | Pattern::EnumStruct { path, .. } => path,
-                Pattern::Ident(name) if name == "None" || self.enums.is_variant(name) => name,
-                Pattern::Ident(_) | Pattern::Wildcard if arm.guard.is_none() => {
-                    open = true;
-                    continue;
-                }
-                _ if arm.guard.is_some() => continue,
-                _ => return,
-            };
-            let variant = match self.enums.split(spelled) {
-                Some((owner, variant, _)) => {
-                    owners.push(owner);
-                    variant
-                }
-                None => spelled.clone(),
-            };
-            if arm.guard.is_none() {
-                covered.insert(variant.clone());
-            }
-            named.insert(variant);
-        }
-        let enums = self.enums;
-        let first = match owners.first() {
-            Some(owner) => match enums.variants(owner) {
-                Some(all) => Some((owner, all)),
-                None => return,
-            },
-            None => None,
-        };
-        if let Some((owner, all)) = first {
-            let other = owners
-                .iter()
-                .find(|o| enums.variants(o).is_some_and(|v| v != all));
-            if let Some(other) = other {
-                let message = format!(
-                    "the arms of this `match` name variants of `{owner}` and of `{other}`; name \
-                     the variants of one enum"
-                );
-                return self.refuse(span, "E2008", message);
-            }
-        }
-        if let Some((owner, all)) = first {
-            if let Some(declared) = self.names.typed.get(&span.start()) {
-                let other = enums.variants(declared).is_some_and(|own| own != all);
-                if other && !enums.meant(declared, owner) {
-                    let message = format!(
-                        "the value of this `match` is a `{declared}` and the arms name variants of \
-                 `{owner}`; name the variants of `{declared}`"
-                    );
-                    return self.refuse(span, "E2008", message);
-                }
-            }
-        }
-        if open || named.is_empty() {
-            return;
-        }
-        let mut candidates: Vec<_> = enums
-            .owners
-            .iter()
-            .filter_map(|(owner, all)| Some((owner, all.as_ref()?)))
-            .filter(|(_, all)| first.is_none_or(|(_, own)| own == *all))
-            .filter(|(_, all)| named.iter().all(|v| all.contains_key(v)))
-            .collect();
-        candidates.sort_by_key(|(owner, _)| !enums.local.contains(*owner));
-        if candidates
-            .iter()
-            .any(|(_, all)| all.keys().all(|v| covered.contains(v)))
-        {
-            return;
-        }
-        let Some(&(found, all)) = candidates.first() else {
-            return;
-        };
-        let owner = first.map_or(found, |(owner, _)| owner);
-        // The type checker reports this shape itself.
-        let seen = self.names.tails.contains(&span.start())
-            && enums.local.contains(owner)
-            && !owner.contains("::")
-            && arms.iter().all(|arm| {
-                matches!(&arm.pattern, Pattern::EnumVariant { path, .. } if path.contains("::"))
-            });
-        if seen {
-            return;
-        }
-        let missing: Vec<String> = all
-            .keys()
-            .filter(|v| !covered.contains(*v))
-            .map(|v| format!("`{owner}::{v}`"))
-            .collect();
-        let message = format!(
-            "non-exhaustive `match` on enum `{owner}`: missing variant(s) {}; add the missing \
-             arm(s) or a wildcard `_` arm",
-            missing.join(", ")
-        );
-        self.refuse(span, "match::non_exhaustive", message);
     }
 }

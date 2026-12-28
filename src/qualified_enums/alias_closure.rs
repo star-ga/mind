@@ -6,7 +6,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::built_in_names::has_built_in_name;
 use super::{canonical_module, last_part, qualifier_matches};
 use crate::ast::{Node, TypeAnn};
 
@@ -24,6 +23,34 @@ fn type_params(parsed: &[(String, crate::ast::Module)]) -> BTreeSet<String> {
                 }
                 _ => {}
             }
+        }
+    }
+    found
+}
+
+/// `owner.T` for each struct, enum and alias without `pub` of a module that has no `export` list.
+fn private_types(parsed: &[(String, crate::ast::Module)]) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for (owner, module) in parsed {
+        let (mut listed, mut of_module) = (false, Vec::new());
+        let mut pending: Vec<&Node> = module.items.iter().collect();
+        while let Some(item) = pending.pop() {
+            match item {
+                Node::Block { stmts, .. } => pending.extend(stmts),
+                Node::Export { .. } => listed = true,
+                Node::StructDef { name, is_pub, .. } | Node::EnumDef { name, is_pub, .. }
+                    if !is_pub =>
+                {
+                    of_module.push(format!("{owner}.{name}"));
+                }
+                Node::TypeAlias { name, .. } if !module.spelling.is_pub(item) => {
+                    of_module.push(format!("{owner}.{name}"));
+                }
+                _ => {}
+            }
+        }
+        if !listed {
+            found.extend(of_module);
         }
     }
     found
@@ -123,13 +150,37 @@ impl super::Registry {
             .iter()
             .map(|key| last_part(key).to_string());
         self.param_names = names.collect();
+        self.exported_types.private = private_types(parsed);
         self.written_types = written_types(parsed, &self.type_params, self.alias_written.keys());
+    }
+
+    /// Is `source` a struct, an enum or an alias without `pub`?
+    pub(crate) fn is_private(&self, source: &str) -> bool {
+        self.exported_types.private.contains(source)
+    }
+
+    /// Has a module of the program a struct, an enum or an alias without `pub`?
+    pub(crate) fn has_private(&self) -> bool {
+        let of_program = |source: &String| !source.starts_with("std.");
+        self.exported_types.private.iter().any(of_program)
+    }
+
+    /// The module that declares the type `name`, where it is the only one of the project.
+    pub(crate) fn lone_owner(&self, name: &str) -> Option<String> {
+        match self.exported_types.named(name) {
+            [source] => Some(source.rsplit_once('.')?.0.to_string()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn is_declared(&self, source: &str) -> bool {
+        self.declared_types.contains(source)
     }
 
     /// Does the module of `source` keep this type to itself (an export list without it)?
     #[cfg(feature = "std-surface")]
     pub(crate) fn hides(&self, source: &str) -> bool {
-        !self.exported_types.contains(source)
+        !self.exported_types.contains(source) || self.exported_types.private.contains(source)
     }
 
     /// The target of an imported alias written by its bare name: `Byte` for `pub type
@@ -178,29 +229,40 @@ impl super::Registry {
     /// fallback. An alias that re-exports a type denotes that type, so two
     /// imports that name one type are one name, not an ambiguity.
     pub(super) fn bare_denotations(&self, name: &str, imports: &[String]) -> BTreeSet<String> {
+        let meant = self.meant_sources(name, imports);
+        meant.iter().map(|source| self.denotation(source)).collect()
+    }
+
+    /// The exported sources that the bare `name` can mean through `imports`.
+    pub(super) fn meant_sources(&self, name: &str, imports: &[String]) -> BTreeSet<String> {
         if !self.exported_types.may_give(name) {
             return BTreeSet::new();
         }
-        let found: BTreeSet<String> = imports
-            .iter()
-            .filter_map(|import| {
-                if name.contains('.') {
-                    let direct = format!("{}.{name}", canonical_module(import));
-                    return self.exported_types.contains(&direct).then_some(direct);
-                }
-                self.exported_types.given_by(import, name).cloned()
-            })
-            .map(|source| self.denotation(&source))
+        // `use r.Name` names the type itself, before each module that has one of this name.
+        let named = imports.iter().filter(|import| last_part(import) == name);
+        let named = named.flat_map(|import| [canonical_module(import), import.clone()]);
+        let named: BTreeSet<String> = named
+            .filter(|source| self.exported_types.contains(source))
             .collect();
-        if !found.is_empty() || !has_built_in_name(name) {
-            return found;
+        if !named.is_empty() {
+            return named;
         }
-        // `use r.Result` names the enum itself.
-        let named = imports.iter().map(|import| canonical_module(import));
-        let named = named.filter(|source| {
-            source.rsplit('.').next() == Some(name) && self.exported_types.contains(source)
+        let given = imports.iter().filter_map(|import| {
+            if name.contains('.') {
+                let direct = format!("{}.{name}", canonical_module(import));
+                return self.exported_types.contains(&direct).then_some(direct);
+            }
+            self.exported_types.given_by(import, name).cloned()
         });
-        named.map(|source| self.denotation(&source)).collect()
+        let mut given: BTreeSet<String> = given.collect();
+        // A type without `pub` hides none that another import gives out.
+        if given
+            .iter()
+            .any(|source| !self.exported_types.private.contains(source))
+        {
+            given.retain(|source| !self.exported_types.private.contains(source));
+        }
+        given
     }
 
     /// What the declared `owner.Name` denotes: an enum its collision-safe key,
@@ -299,13 +361,19 @@ impl super::ParseScope {
         let current = self.current.as_deref();
         let source = registry.declared_source(name, current, imports)?;
         let owner = source.rsplit_once('.').map(|(owner, _)| owner);
-        let meant = registry.denotation(&source);
         // An alias of the file itself is known to the parser.
-        if owner == current || meant == source {
+        if owner == current || !registry.alias_written.contains_key(&source) {
+            return None;
+        }
+        let meant = registry.denotation(&source);
+        if meant == source {
             return None;
         }
         match meant.rsplit_once('.') {
-            Some((owner, bare)) if current == Some(owner) => Some(bare.to_string()),
+            // `crate.b::E` is the key of an enum and no name of the module `crate`.
+            Some((owner, bare)) if current == Some(owner) && !meant.contains("::") => {
+                Some(bare.to_string())
+            }
             _ => Some(meant),
         }
     }

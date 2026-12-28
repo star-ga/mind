@@ -7,11 +7,9 @@
 //! handle cannot be rebound) and CASE 3 (a non-final bare-identifier match arm
 //! whose name collides with a registered enum variant).
 //!
-//! Both refusals are CORRECT: each stands in front of a demonstrated silent
-//! miscompile. What was wrong is that they only existed during lowering, so
-//! `mindc check` exited 0 on the same source that made `mindc build` abort with
-//! rc=101 and a backtrace. An IDE saw a crash, CI saw a crash, and `check` gave
-//! a false green.
+//! Both refusals are CORRECT: each stands in front of a demonstrated silent miscompile. What was
+//! wrong is that they only existed during lowering, so `mindc check` exited 0 on the same source that
+//! made `mindc build` abort with rc=101 and a backtrace: `check` gave a false green.
 //!
 //! # Why the rules live here and not in a second copy
 //!
@@ -41,6 +39,7 @@ mod loop_exit;
 mod number_warnings;
 #[cfg(feature = "std-surface")]
 mod outer_types;
+mod unheld_numbers;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -586,6 +585,7 @@ pub(crate) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
     found.extend(guard_assigns(module));
     found.extend(local_enums(module, src));
     found.extend(number_warnings::all(module, src));
+    found.extend(unheld_numbers::refusals(module, src));
     found.extend(statement_words::refusals(module, src));
     found.extend(loop_exit::refusals(module));
     #[cfg(feature = "std-surface")]

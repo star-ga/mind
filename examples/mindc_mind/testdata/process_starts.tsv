@@ -397,11 +397,8 @@ tools/bench_pairs.py	_st_grade	a Python harness of this repository (its starts f
 tools/bench_pairs.py	git	git
 tools/bench_pairs.py	run_pair	bash or sh on a script
 tools/bench_pairs.py	same	a Python harness of this repository (its starts follow this rule)
-tools/mindfuzz/mutate.py	llm_mutate	the claude CLI, through env
+tools/mindfuzz/mutate.py	start	the claude CLI
 tools/mindfuzz/oracles.py	_run	mindc (the Rust host compiler, not a seed or candidate)
-tools/mindfuzz/oracles.py	_scalar_reference	eval of the integer mirror directive of a fuzz seed, with no builtins but abs, min, max, sum and range, for the expected value; it starts no process
-tools/mindfuzz/oracles.py	canonical_output_hash	a ctypes lookup of the built .so by the entry name (CANON_ENTRY; the one caller gives no other); it starts no process
-tools/mindfuzz/oracles.py	oracle_reference	getattr and a ctypes lookup of the built .so by the kernel names of the _REF_KERNELS table; it starts no process
 tools/test_bench_gate.py	_load_gate	loads the tracked bench_gate.py (this rule scans it) as a module, for its parsers and its median rank
 tools/test_bench_gate.py	run_capture	a Python harness of this repository (its starts follow this rule)
 tools/test_bench_gate.py	run_args	a Python harness of this repository (its starts follow this rule)
@@ -412,3 +409,8 @@ tools/test_bench_gate.py	grade	a Python harness of this repository (its starts f
 tools/test_bench_gate.py	step	bash or sh on a script
 tools/test_bench_gate.py	check_paired	a Python harness of this repository (its starts follow this rule)
 tools/test_bench_gate.py	git	git
+tools/mindfuzz/ci_batch.py	endless_program	this Python with the oracles on a program without an end, for the time limit
+tools/mindfuzz/oracles.py	_in_child	this file as a Python child with a time limit and no inherited environment
+tools/mindfuzz/oracles.py	_symbol_values	a ctypes lookup of the built .so by the entry name of the request, in the child; it starts no process
+tools/mindfuzz/oracles.py	_mirror_values	compile and eval of the checked tree of the integer mirror of a fuzz seed, in the child; it starts no process
+scripts/release_rules.py	_shown_name	eval of the one expression in the name of the job `ready` with two strings and no builtins; it starts no process

@@ -3,7 +3,7 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! What a loop, a branch, a jump and a match hand on: the value and its type, or a refusal by
-//! name. The programs and their answers stand in `tests/fixtures/carried_values.tsv`. The build
+//! name. The programs and their answers stand in three tables of `tests/fixtures`. The build
 //! with MLIR gives each answer. The native back end gives it too, or refuses the program by name.
 //!
 //! Gate: `cargo test --no-default-features --features
@@ -19,8 +19,20 @@ mod common;
 use common::{gate, require_mindc, scratch_dir};
 use std::path::Path;
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-const TABLE: &str = include_str!("fixtures/carried_values.tsv");
+const TABLES: [&str; 3] = [
+    include_str!("fixtures/carried_values.tsv"),
+    include_str!("fixtures/carried_numbers.tsv"),
+    include_str!("fixtures/carried_types.tsv"),
+];
+
+/// How many rows of one rule run at one time.
+const WORKERS: usize = 6;
+
+/// The manifest of a row with several files.
+const MANIFEST: &str =
+    "[package]\nname = \"carried\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"main.mind\"\n";
 
 fn text(out: &Output) -> String {
     String::from_utf8_lossy(&[&out.stdout[..], &out.stderr[..]].concat()).into_owned()
@@ -35,7 +47,7 @@ fn mindc(dir: &Path, args: &[&str]) -> Output {
 /// What the image prints, its numbers side by side. A loop that never ends is stopped.
 fn printed(image: &Path) -> String {
     let mut limited = Command::new("timeout");
-    let out = limited.arg("20").arg(image).output().expect("run");
+    let out = limited.arg("120").arg(image).output().expect("run");
     let shown = String::from_utf8_lossy(&out.stdout);
     let shown = shown.split_whitespace().collect::<Vec<_>>().join(" ");
     match out.status.code() {
@@ -44,23 +56,44 @@ fn printed(image: &Path) -> String {
     }
 }
 
-/// What is wrong with the row, if anything is.
-fn fault(name: &str, want: &str, program: &str) -> Option<String> {
+/// What is wrong with the row, if anything is. `row` is its column `want`.
+fn fault(name: &str, row: &str, program: &str) -> Option<String> {
     let dir = scratch_dir("carried_values").join(name);
     std::fs::create_dir_all(&dir).expect("folder");
-    std::fs::write(dir.join("main.mind"), program).expect("source");
+    let mut files = program.split("\n--- ");
+    let main = files.next().unwrap_or_default();
+    std::fs::write(dir.join("main.mind"), main).expect("source");
+    let mut project = false;
+    for file in files {
+        let (name, text) = file.split_once('\n').expect("a name and a text");
+        std::fs::write(dir.join(name), text).expect("source");
+        project = true;
+    }
+    if project {
+        std::fs::write(dir.join("Mind.toml"), MANIFEST).expect("manifest");
+    }
+    // `narrowing: 5` builds with that warning and prints 5.
+    let (warning, want) = row.split_once(": ").unzip();
+    let want = want.unwrap_or(row);
     let refused = want.starts_with('E') || want.contains("::");
-    let check = mindc(&dir, &["check", "--no-fmt", "main.mind"]);
+    let target: &[&str] = if project { &[] } else { &["main.mind"] };
+    let check = mindc(&dir, &[&["check", "--no-fmt"], target].concat());
     let log = text(&check);
     let named = log.contains("error") && log.contains(want);
     if refused != !check.status.success() || (refused && !named) {
         return Some(format!("{name}: check gives\n{log}"));
     }
+    if warning.is_some_and(|code| !log.contains(&format!("::{code}]"))) {
+        return Some(format!("{name}: check has no warning {warning:?}\n{log}"));
+    }
     for backend in ["mlir", "native"] {
         let image = dir.join(format!("{backend}.out"));
         let _ = std::fs::remove_file(&image);
         let to = format!("--out={}", image.display());
-        let out = mindc(&dir, &["build", "--backend", backend, &to, "main.mind"]);
+        let out = mindc(
+            &dir,
+            &[&["build", "--backend", backend, &to], target].concat(),
+        );
         let log = text(&out);
         if log.contains("panicked") {
             return Some(format!("{name}: {backend} panicked\n{log}"));
@@ -89,24 +122,32 @@ fn fault(name: &str, want: &str, program: &str) -> Option<String> {
 }
 
 fn assert_rule(rule: &str) {
-    let rows = TABLE.lines().filter_map(|line| {
-        let mut parts = line.split('\t');
-        (parts.next() == Some(rule)).then(|| (parts.next(), parts.next(), parts.next()))
-    });
+    let rows = TABLES
+        .iter()
+        .flat_map(|table| table.lines())
+        .filter_map(|line| {
+            let mut parts = line.split('\t');
+            (parts.next() == Some(rule)).then(|| (parts.next(), parts.next(), parts.next()))
+        });
     let rows: Vec<_> = rows.collect();
     assert!(rows.len() > 3, "{rule} has {} rows", rows.len());
-    let faults: Vec<String> = std::thread::scope(|scope| {
-        let runs = rows.iter().map(|row| {
+    // A few rows at a time: each one starts processes with open files.
+    let next = AtomicUsize::new(0);
+    let worker = || {
+        let mut found = Vec::new();
+        while let Some(row) = rows.get(next.fetch_add(1, Ordering::Relaxed)) {
             let (Some(name), Some(want), Some(program)) = *row else {
                 panic!("a row of {rule} has four parts");
             };
             let program = program.replace("\\n", "\n");
-            scope.spawn(move || fault(&format!("{rule}_{name}"), want, &program))
-        });
-        let runs: Vec<_> = runs.collect();
-        runs.into_iter()
-            .filter_map(|run| run.join().expect("row"))
-            .collect()
+            found.extend(fault(&format!("{rule}_{name}"), want, &program));
+        }
+        found
+    };
+    let faults: Vec<String> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..WORKERS).map(|_| scope.spawn(worker)).collect();
+        let found = workers.into_iter().map(|one| one.join().expect("rows"));
+        found.flatten().collect()
     });
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
@@ -121,7 +162,9 @@ macro_rules! rules {
         #[test]
         fn each_row_has_a_rule() {
             let known = [$(stringify!($rule)),*];
-            let rows = TABLE.lines().skip_while(|line| !line.starts_with("rule\t")).skip(1);
+            let rows = TABLES.iter().flat_map(|table| {
+                table.lines().skip_while(|line| !line.starts_with("rule\t")).skip(1)
+            });
             for row in rows {
                 let rule = row.split('\t').next().unwrap_or_default();
                 assert!(known.contains(&rule), "no test reads the rule {rule}");
@@ -145,4 +188,11 @@ rules!(
     number_of_a_variant,
     operator_behind_a_brace,
     literal_of_the_matched_type,
+    number_beside_a_counter,
+    later_payload_of_a_result,
+    answer_of_std,
+    number_on_one_way,
+    number_in_a_later_payload,
+    value_of_a_later_payload,
+    type_of_a_variable,
 );

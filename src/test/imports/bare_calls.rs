@@ -104,6 +104,20 @@ pub(super) fn declaring<'s>(
     found.pop_first().filter(|_| found.is_empty())
 }
 
+/// Has the module `of` the function or the constant `name` without `pub`?
+fn unshown(of: &str, name: &str) -> bool {
+    crate::project::active_module_table::with(|t| t.is_some_and(|t| t.is_unshown(of, name)))
+}
+
+/// Gives the module `of` a function `name` of its own out?
+fn shows(of: &str, name: &str) -> bool {
+    let has = crate::project::active_module_table::with(|t| {
+        let module = t?.get(of)?;
+        Some(module.exported_fns.iter().any(|f| f.name == name))
+    });
+    has == Some(true) && !unshown(of, name)
+}
+
 /// The import that `word` means for `reference` (`import_words`), as in the build. `Err` says what
 /// refuses the word, in the text of the check of a build.
 pub(super) fn meant_import<'i>(
@@ -194,9 +208,20 @@ pub(super) fn bind_bare_imported_calls(
         // `use side.name` names the item: the build takes it, with or without `pub`.
         let item = import.last().map(String::as_str);
         let item = item.filter(|last| target.rsplit('.').next() != Some(*last));
+        // A function without `pub` hides none that another import gives out, and the import of
+        // another item gives no function that has the name of a variant (`bare_select`).
+        let yields = |name: &String| {
+            let mut others = imports
+                .iter()
+                .filter_map(|i| scope.resolve_import_path(owner, i));
+            yielding.contains(name)
+                || item.is_some() && program_names::is_variant(name)
+                || unshown(target, name)
+                    && others.any(|other| other != target && shows(other, name))
+        };
         for node in top_level::refs(&source.module().items) {
             if let Node::FnDef(function, _) = node {
-                if (item == Some(function.name.as_str()) || !yielding.contains(&function.name))
+                if (item == Some(function.name.as_str()) || !yields(&function.name))
                     && scope.resolves_imported_symbol(owner, import, &function.name)
                 {
                     bindings.insert_imported_call(owner, target, &function.name);
@@ -222,6 +247,51 @@ pub(super) fn bind_bare_imported_calls(
                 bindings.insert_imported_call(owner, module, &name);
             } else if let Some(module) = given.first() {
                 bindings.insert_std_imported_call(owner, module, &name);
+            }
+        }
+    }
+}
+
+/// Bind the bare constants `owner` may reference from the exported constants
+/// of the project modules its own imports select, mirroring the type checker's
+/// lexical-then-imported order for unqualified names. Bundled `std` modules
+/// keep their established resolution and are not bound here. A constant without `pub` hides none
+/// that another import gives out.
+pub(super) fn bind_bare_imported_values(
+    owner: &str,
+    imports: &[Vec<String>],
+    scope: &ProjectScope,
+    linked_owners: &BTreeSet<String>,
+    bindings: &mut EvalBindings,
+) {
+    let targets = || {
+        let of = |import: &Vec<String>| scope.resolve_import_path(owner, import);
+        imports.iter().filter_map(of)
+    };
+    let given = |module: &str, name: &str| {
+        !unshown(module, name)
+            && crate::project::active_module_table::exports(module, name) == Some(true)
+    };
+    for import in imports {
+        let Some(target) = scope.resolve_import_path(owner, import) else {
+            continue;
+        };
+        if target == owner || target.starts_with("std.") || !linked_owners.contains(target) {
+            continue;
+        }
+        let Some(source) = scope
+            .sources()
+            .iter()
+            .find(|source| source.module_path() == target)
+        else {
+            continue;
+        };
+        for item in top_level::refs(&source.module().items) {
+            if let Node::Const { name, .. } = item {
+                let hidden = unshown(target, name) && targets().any(|other| given(other, name));
+                if !hidden && scope.resolves_imported_symbol(owner, import, name) {
+                    bindings.insert_imported_value(owner, target, name);
+                }
             }
         }
     }

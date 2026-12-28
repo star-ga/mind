@@ -104,14 +104,19 @@ LLM_ARGV = (
 )
 
 
+def start(options: tuple[str, ...], **how) -> subprocess.CompletedProcess:
+    """The one start of the mutator program; its test puts a stand-in here."""
+    return subprocess.run(["claude", *options], **how)
+
+
 def llm_mutate(code: str, instruction: str, timeout_s: int = 120) -> str | None:
     """Call the local claude CLI. Returns cleaned text or None on any failure."""
     prompt = PROMPT_TEMPLATE.format(instruction=instruction, code=code)
     env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
     try:
         with tempfile.TemporaryDirectory(prefix="mindfuzz_llm_") as empty:
-            proc = subprocess.run(
-                list(LLM_ARGV),
+            proc = start(
+                LLM_ARGV[1:],
                 input=prompt,
                 cwd=empty,
                 env=env,

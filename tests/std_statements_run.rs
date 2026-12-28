@@ -340,6 +340,8 @@ fn every_function_of_std_that_appends_keeps_its_change() {
     let new_value = ["string_slice", "string_slice_from"];
     let mut found = of_std::functions_of_std();
     found.retain(|(_, name, ..)| !new_value.contains(&name.as_str()));
+    // Each function of these two modules gives a new text and leaves its argument as it is.
+    found.retain(|(module, ..)| !matches!(module.as_str(), "string_edit" | "string_f64_parse"));
     assert_eq!(found.len(), 29, "{found:?}");
     // `mindc test` compares no two strings of `std.tui` with `==`: length and bytes.
     let same =

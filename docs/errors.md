@@ -85,11 +85,16 @@ function without a result type may give a value on one way only: a read of it ha
 `no_value`.
 
 The branches of an `if`, the arms of a `match` and the assignments of a variable give one type.
-`E2001` refuses a float beside an integer, a text beside a number, and an `i64` beside a `u64` where
-no type is written: `let x = if c { 1.5 } else { 2 };`. Write `2.0` or a cast. A whole number that
-is assigned to a float variable becomes that float, a `bool` is 0 or 1 where a number is
-expected, and 0 beside a text is the null. A `bool` beside an integer in a `let` without a type has
-the warning `value_change`, and from 0.11 on it is `E2001`.
+`E2001` refuses a float beside an integer and a text beside a number where no type is written:
+`let x = if c { 1.5 } else { 2 };`. Write `2.0` or a cast. A whole number that is assigned to a
+float variable becomes that float, a `bool` is 0 or 1 where a number is expected, and 0 beside a
+text is the null. A `bool` beside an integer in a `let` without a type has
+the warning `value_change`, and from 0.11 on it is `E2001`. Two integer types of which neither holds
+each value of the other one, as `i64` and `u64` or `i8` and `u8`, have the warning `narrowing` where no
+type is written, and from 0.11 on they are `E2001`; an `i32` beside a `u32` gives a number of 64 bits. A
+number that the type beside it does not hold, as `-4` beside a `u64`, is `E2001`. A payload counts as
+each other value. The functions of `std` that answer yes or no, as `string_contains`, give 1 or 0 and
+stand beside `true` and `false`, also in a pattern.
 
 `E2401` refuses a `break` or a `continue` that stands in the body of no loop. The condition of a
 `while` and the range of a `for` are no part of the body: an exit there belongs to the loop around.
@@ -107,10 +112,33 @@ A pattern has the type of the matched value (`E2001`): no variant of an enum for
 A number for a `bool`, and `true` for a number with such an arm, have the warning `value_change`, and
 from 0.11 on they are `E2001`. A plain enum is a number, as
 below, and a whole number fits a float (`2` fits 2.0). An integer that `vec_get` gives may be the
-address of a value, so it takes the pattern of an enum.
+address of a value, so it takes the pattern of an enum. A counter, a field, an element and the result
+of a function with an integer type are numbers and take none. `Ok` and `Err` are no patterns of an
+`Option`, and `Some` and `None` none of a `Result`.
 
-The counter of `for i in a..b` is an `i64`, as each number that the program gives no type: with `b`
-of the type `i32`, `i * i` has 64 bits. A range that starts at a `u64` has a `u64` counter.
+The counter of `for i in a..b` has the type of the bounds: with `b` of the type `i32`, `i * i` has 32
+bits. For a wider calculation write `(i as i64) * (i as i64)`. No program writes that type, so what
+it does not hold is refused beside the counter and beside a value made of it (`let m = i;`,
+`[i, 5]`): `E2408` for a number, as `i * 1000` or `m = 1000` with a `u8`, `E2001` for a value of
+another type that would be cut, and `E2005` for `-i` of an unsigned type. Write `(i as i64) * 1000`,
+or the type at the `let`. A number that an `if`, a `match` or a block gives counts as one that stands
+there alone: `i + (if c { 1000 } else { 0 })` is `E2408` at the 1000. Under a comparison such a number
+gives the right answer, `i < 300`: it has the warning `narrowing`. The end of a range may be one behind
+the largest number, `s..256`. Where the result of a calculation with a small counter goes into 64 bits,
+the warning `value_change` names it.
+
+A variable without a written type has the type of its first value: `let mut x = u;` with a `u64` is a
+`u64`. A later value of a type that it does not hold, as an `i64` in a `u64` or a `u8`, or the reverse,
+has the warning `value_change`: the variable takes its low bits, so `b = (b + w) % 256` is right. From
+0.11 on it is `E2001`. A number that the type does not hold is `E2408`. Write the type at the `let`, as
+`let mut x: i64 = u as i64;`. A number below 0 in such a `u64` is its bits, with the warning
+`value_change`. A variable that starts at a number and gets a `u64` later is a `u64`.
+
+`let mut o = None;`, `Err(0)` and `Ok(0)` do not say each payload: a later `Some`, `Ok` or `Err` gives
+it. Of two integer types the payload has the one that holds both. A number that it does not hold is
+`E2408`, and an `i64` beside a `u64` is `E2001`: write the cast in the payload, as `Some(x as i64)`.
+Each part of a tuple and each inner `Some` counts alone. What a `match`, `unwrap` or `unwrap_or` reads out
+of such a sum follows the rules of a counter: with a later `Some(u)` of a `u8`, `v + 300` is `E2408`.
 
 A calculation of numbers alone runs in the type of its place (without a place in an `i64`) and wraps
 two's-complement: no step of it is refused. Where the mathematical result of the whole does not fit
@@ -400,6 +428,13 @@ A record of the file and one of an import with the same name, that both have a f
 for the same method (`List` with `list_add`, twice), get the warning `two_records`:
 `value.add(..)` can call the wrong one. Rename one of the two records.
 
+An item without `pub` is an item of its own file. A use in another
+file gets the warning `private_item`, which names the item and its module: write `pub`
+before it. Release 0.11 refuses it. Such an item hides no other one: the name is the `pub`
+item of another import, or what the compiler or std gives without an import. `min`, `gcd` and
+`clamp` came after 0.10.8: a function without `pub` of such a name keeps it in this release, with
+the warning.
+
 `{ a }` in a `let` or a constant without a written type, an argument or a `return` is a
 set of one element where
 its type or its uses say so, else the value `a`. There it gets the warning `one_value`:
@@ -618,19 +653,28 @@ number made from it:
 a name, `1 + 2` and `(5)`. `E2408` refuses a number outside of the range of `i64`:
 `enum E { A = 18446744073709551615 }`, and the variant after one with the largest `i64`.
 `E2720` refuses a second declaration of a name: two functions, a function and an external
-function, an enum or a constant beside a function in one list of items, two different aliases or
-enums, two parameters of one function, and two fields of one struct. The message gives
-the line of the first one. The items of a file, of each `module` block and of each block of a function
-are a list of their own.
-An alias may stand beside a struct or an enum of its name, which is then what the name means. Two
-structs and two constants are `E2035`, and so are two functions, two different aliases that a block
-writes, and two enums whose parts a block would read in another way, in two blocks of one file.
+function, two different aliases or enums, two parameters of one function, and two fields of one
+struct. The message gives the line of the first one. The items of a file, of each `module` block and
+of each block of a function are a list of their own. Two items of two kinds, such as a struct and a
+function, may have one name in this release; 0.11 refuses them. Two structs and two constants are
+`E2035`, and so are two functions, two different aliases that a block writes, and two enums whose
+parts a block would read in another way, in two blocks of one file.
+
+A call of a name that a value has, beside a function of that name (`let a = 6; a(2)`), calls the
+function and gets the warning `hidden_call`; 0.11 refuses it. Without such a function it is `E2012`.
 
 `E1007` refuses `true` or `false` as the name of a parameter, a variable, a constant, a function or
 a type. `E1107` refuses an argument `name = value` whose name is not the name of the parameter at
 its place, for a call gives its values in order, and a name where the values have none: a variant
-such as `E::V(x, y)` and a method of a collection. `E2003` also refuses `Ok(..)` or `Err(..)` with
-`unwrap_or` or another method of a `Result` behind it, in a file that has a function of that name.
+such as `E::V(x, y)` and a method of a collection. For `value.method(..)` the names are those of the
+method that the type of the value has. Where the type is not known, each method of that name has to
+take them. `mindc test` refuses the same names.
+
+`E2003` also refuses `Some(..)`, `Ok(..)` or `Err(..)` with `unwrap_or` or another method of an
+`Option` or a `Result` behind it, in a file with a function of that name, its own one or a `pub` one
+of an import, whose result has no such method. Where the result has the method, the function runs.
+A function of a file that this one does not import, and one beside the item that `use side.f` names,
+has no say: the call builds the variant.
 
 `E2008` refuses an arm with a variant that the enum of the matched value does not have, also where
 the pattern is the bare name of a variant of another enum.

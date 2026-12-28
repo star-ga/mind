@@ -116,7 +116,8 @@ fn a_pattern_means_the_enum_of_the_value() {
     }
 }
 
-/// An arm that writes another enum does not give the name to it: the type of the value does.
+/// An arm that writes another enum does not give the name to it: the type of the value does. On a
+/// number no enum is meant, so nothing is ambiguous: its pattern is the one refusal.
 #[test]
 fn a_written_arm_stands_in_for_no_type() {
     let lists = "enum A { X(i64), Y, }\nenum B { X(i64), Z, }\nenum C { W, }\n";

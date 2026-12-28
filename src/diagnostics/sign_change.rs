@@ -11,7 +11,7 @@
 //! beside the one of an import; `below_zero`, `x < 0` or `x >= 0` of an unsigned `x`; `no_value`,
 //! a function that can come to its end without a value, and a read of one that may; `one_value`,
 //! `{ a }` that is no set; `two_records`, a record of the file and one of an import with one name
-//! and one method. They refuse nothing.
+//! and one method; `private_item`, an item without `pub` of another file. They refuse nothing.
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
@@ -19,7 +19,6 @@ use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Mutex;
 
-#[cfg(feature = "std-surface")]
 use super::Severity;
 use super::{ColorChoice, Diagnostic, DiagnosticEmitter, DiagnosticFormat};
 use crate::type_checker::qualified_imports::PATTERN_BINDS_CODE;
@@ -37,6 +36,8 @@ pub(crate) const UNKNOWN_ATTRIBUTE_CODE: &str = "unknown_attribute";
 pub(crate) const STATEMENT_WORD_CODE: &str = "statement_word";
 pub(crate) const ONE_VALUE_CODE: &str = "one_value";
 pub(crate) const TWO_RECORDS_CODE: &str = "two_records";
+pub(crate) const PRIVATE_ITEM_CODE: &str = "private_item";
+pub(crate) const HIDDEN_CALL_CODE: &str = "hidden_call";
 
 /// Is a form refused where the check cannot decide whether its value is right? This release
 /// refuses what is surely wrong and warns of the rest; release 0.11 refuses both.
@@ -80,11 +81,12 @@ pub(crate) fn only_warns(code: &str) -> bool {
             | BELOW_ZERO_CODE
             | ONE_VALUE_CODE
             | TWO_RECORDS_CODE
+            | PRIVATE_ITEM_CODE
+            | HIDDEN_CALL_CODE
     )
 }
 
 /// The severity of a diagnostic with `code`.
-#[cfg(feature = "std-surface")]
 pub(crate) fn severity_of(code: &str) -> Severity {
     if only_warns(code) {
         Severity::Warning

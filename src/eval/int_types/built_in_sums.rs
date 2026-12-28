@@ -13,8 +13,8 @@ use std::collections::BTreeSet;
 
 use super::variants::{enum_of, sum, target};
 use super::{Engine, Typer};
-use crate::ast::{Span, TypeAnn};
-use crate::eval::sum_methods::prelude_variant;
+use crate::ast::{Node, Span, TypeAnn};
+use crate::eval::sum_methods::{has_method, is_sum_method, prelude_variant};
 
 /// The constructors with a value of the built-in enums.
 const CONSTRUCTORS: [&str; 3] = ["Some", "Ok", "Err"];
@@ -36,6 +36,19 @@ pub(super) fn doubled(variants: &BTreeSet<String>) -> BTreeSet<&'static str> {
 }
 
 impl Typer<'_> {
+    /// Can `receiver.method(..)` be a method of the built-in sum that `receiver`, a call with the
+    /// name of its variant, builds? A function of the program with that name and with a result
+    /// that has the method is what the call names.
+    pub(super) fn of_variant(&self, receiver: &Node, method: &str) -> bool {
+        let result = |callee: &str, span| self.decls.callee(callee, span)?.ret;
+        let function = match receiver {
+            Node::Call { callee, span, .. } => result(callee, *span),
+            _ => None,
+        };
+        let has = |ret: TypeAnn| has_method(&self.decls.resolve(&ret), method);
+        is_sum_method(method) && !function.is_some_and(has)
+    }
+
     /// Can the type of a place decide what a bare call builds?
     pub(super) fn placed(&self) -> bool {
         let doubled = || self.engine != Engine::Updates && !self.decls.doubled().is_empty();

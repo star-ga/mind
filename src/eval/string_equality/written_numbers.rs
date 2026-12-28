@@ -27,7 +27,7 @@ use crate::ast::{Literal, Module, Node, Pattern, TypeAnn};
 pub(super) type Numbers = BTreeMap<usize, i64>;
 
 /// The enum of `fact` when it has a written number that is not the place of its variant.
-fn numbered(fact: &Fact) -> Option<&Units> {
+pub(super) fn numbered(fact: &Fact) -> Option<&Units> {
     match fact {
         Fact::Enum(of, _) if plain(fact).is_none() => Some(of),
         _ => None,
@@ -47,12 +47,12 @@ const UNSEEN: &str = "";
 const OPEN: &str = "[]";
 
 /// The name of `callee` without its module.
-fn tail(callee: &str) -> &str {
+pub(super) fn tail(callee: &str) -> &str {
     callee.rsplit_once('.').map_or(callee, |(_, tail)| tail)
 }
 
 /// Does the function of std `callee` give an element of its first argument?
-fn reads_element(callee: &str) -> bool {
+pub(super) fn reads_element(callee: &str) -> bool {
     matches!(
         tail(callee),
         "vec_get" | "map_get" | "map_get_str" | "map_value_at"
@@ -86,7 +86,7 @@ pub(super) fn gives_number(env: &Env) -> bool {
 }
 
 /// What the collection `fact` holds, where its type says so: its elements, or the keys of a map.
-fn held(fact: &Fact, keys: bool) -> Option<&Fact> {
+pub(super) fn held(fact: &Fact, keys: bool) -> Option<&Fact> {
     match fact {
         Fact::Map(_, of) if keys => Some(&*of.0),
         Fact::Vec(of) | Fact::Elems(of, _) | Fact::Map(of, _) if !keys => Some(&**of),
@@ -103,6 +103,12 @@ impl Fact {
 }
 
 impl Decls {
+    /// Does the program keep values of an enum with written numbers as integers?
+    pub(super) fn keeps_written_numbers(&self) -> bool {
+        let mut kept = self.contradicted.kept.iter();
+        kept.any(|(of, _)| !matches!(of.as_str(), UNSEEN | OPEN))
+    }
+
     fn keep(&self, name: &str, number: bool) {
         // Each new mark costs one more walk, and only a pattern of such an enum asks for this one.
         if matches!(name, UNSEEN | OPEN) && !self.has_written_numbers() {
@@ -168,7 +174,7 @@ impl Decls {
 
     /// Do lists and maps whose type names no element get integers, and no variant? What is read
     /// out of one is no place then.
-    fn open_lists_hold_numbers(&self) -> bool {
+    pub(super) fn open_lists_hold_numbers(&self) -> bool {
         self.keeps_as(OPEN, true) && !self.keeps_as(OPEN, false)
     }
 
@@ -183,24 +189,6 @@ impl Decls {
     pub(super) fn note_cast(&self, fact: &Fact, to: &Fact) {
         if let Some(of) = numbered(fact).filter(|_| to.is_number()) {
             self.keep(key(of), true);
-        }
-    }
-
-    /// The fact of the number that `callee(args)` gives: a function of std may read an element.
-    pub(super) fn read_back(&self, callee: &str, args: &Args, env: &Env, fact: Fact) -> Fact {
-        let keys = tail(callee) == "map_key_at";
-        let of_std = || self.is_opaque(callee, env) && self.project_fn(callee).is_none();
-        // Without an enum with written numbers nothing asks for the mark.
-        let mut kept = self.contradicted.kept.iter();
-        let asked = kept.any(|(of, _)| !matches!(of.as_str(), UNSEEN | OPEN));
-        if !(reads_element(callee) || keys) || !asked || !fact.is_number() || !of_std() {
-            return fact;
-        }
-        match args().first().and_then(|of| held(of, keys)).map(numbered) {
-            // The type of the list says that it holds something else.
-            Some(None) => fact,
-            None if self.open_lists_hold_numbers() => fact,
-            _ => fact.marked(By::Kept),
         }
     }
 

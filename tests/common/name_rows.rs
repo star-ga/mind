@@ -134,12 +134,21 @@ pub fn stops(row: &str, main: &str, files: Files, code: &str, said: &str) {
     }
 }
 
-/// `mindc check` accepts the program with a warning that has `said`.
+/// `mindc check` accepts the program with the warning `code` that has `said`; with an empty `code`
+/// it names no item without `pub` and no hidden call.
 pub fn warned(row: &str, main: &str, files: Files, code: &str, said: &str) {
     let dir = write(row, main, files);
     let check = mindc(&dir, &["check", "--no-fmt"]);
     let log = text(&check);
     assert!(check.status.success(), "{row}: check\n{log}");
+    if code.is_empty() {
+        let named = ["private_item", "hidden_call"].iter();
+        assert!(
+            !named.clone().any(|w| log.contains(w)),
+            "{row}: a warning\n{log}"
+        );
+        return;
+    }
     let at = log
         .lines()
         .any(|l| [code, said].iter().all(|part| l.contains(part)));
@@ -197,4 +206,21 @@ pub fn table(rule: &str, text: &str) {
         sections.len(),
         faults.join("\n")
     );
+}
+
+/// `mindc test` runs each test function of the program, and none fails.
+pub fn tested(row: &str, main: &str, files: Files, count: usize) {
+    let out = mindc(&write(row, main, files), &["test", "main.mind"]);
+    let log = text(&out);
+    assert!(out.status.success(), "{row}: mindc test\n{log}");
+    let all = format!("{count} passed; 0 failed");
+    assert!(log.contains(&all), "{row}: {all}\n{log}");
+}
+
+/// `mindc test` refuses the program with `code`, and no test runs.
+pub fn test_refused(row: &str, main: &str, files: Files, code: &str) {
+    let out = mindc(&write(row, main, files), &["test", "main.mind"]);
+    let log = text(&out);
+    assert!(!out.status.success() && log.contains(code), "{row}\n{log}");
+    assert!(!log.contains("1 passed"), "{row}\n{log}");
 }

@@ -8,10 +8,13 @@
 use crate::ast::{Literal, MatchArm, Node, Pattern, Span};
 
 use super::borders::{named, plain, refused};
+use super::facts::typed::Args;
 use super::facts::{Decls, Env, Fact, Payload, Units, tuple_parts};
-use super::kinds::{By, Num, two_kinds::note_payload};
+use super::kinds::{Aside, By, Family, Num, two_kinds::note_payload};
 use super::parts::{Shape, is_unit, text};
 use super::slots::is_record;
+use super::sums::Variant;
+use super::written_numbers::{held, numbered, reads_element, tail};
 use super::{PRINT_TEXT, RefusedKind};
 
 /// Rewrite a `print` operand that the walk decided. A string goes to `PRINT_TEXT`. An `i64` goes
@@ -78,31 +81,75 @@ fn is_own_sum(declared: &Fact, fact: &Fact) -> bool {
 }
 
 impl Decls {
-    /// Can the integer `of` with `fact` be the address of a value, as `vec_get` gives one? A constant,
-    /// a calculation and a name with a written number type are numbers.
+    /// The fact of the number that `callee(args)` gives. A function of std reads an element out of a list
+    /// or a map, and a load a word out of memory: that one can be the address of a value or the
+    /// place of a variant.
+    pub(super) fn read_back(&self, callee: &str, args: &Args, env: &Env, fact: Fact) -> Fact {
+        let written = self.keeps_written_numbers();
+        // A function with the name of a variant: the place decides which one the call means.
+        if !written && fact.is_number() && self.names_variant(callee) {
+            return fact.marked(By::Kept);
+        }
+        let keys = tail(callee) == "map_key_at";
+        let loads = !written && callee.starts_with("__mind_load_");
+        let of_std = || self.is_opaque(callee, env) && self.project_fn(callee).is_none();
+        if !(reads_element(callee) || keys || loads) || !fact.is_number() || !of_std() {
+            return fact;
+        }
+        let kept = match args().first().and_then(|of| held(of, keys)) {
+            // The type of the list says what it holds.
+            Some(of) => is_record(of) || numbered(of).is_some_and(|_| written),
+            None => !written || !self.open_lists_hold_numbers(),
+        };
+        if kept { fact.marked(By::Kept) } else { fact }
+    }
+
+    /// Has the function `callee` the name of a variant with values?
+    fn names_variant(&self, callee: &str) -> bool {
+        self.variant_fns.contains(callee)
+            || self.local_variant(callee)
+            || self.variant_payload(callee).is_some()
+    }
+
+    /// Can the integer `of` with `fact` be the address of a value? One that std read out of a list, also
+    /// where a name got it later. Each other integer is a number.
     fn may_be_address(&self, of: &Node, fact: &Fact, env: &Env) -> bool {
-        let written = match of {
+        let name = match of {
+            Node::Paren(inner, _) | Node::As { expr: inner, .. } => {
+                return fact.is_read_back()
+                    || self.may_be_address(inner, &self.value_fact(inner, env), env);
+            }
+            Node::Call { callee, .. } if self.names_variant(callee) => return true,
             Node::Lit(Literal::Ident(name), _) => env.get(name).and_then(|bound| bound.site),
             _ => None,
         };
-        let number = written.is_some_and(|(_, declared)| declared)
-            || super::borders::is_operator(of)
-            || self.constant(of, env).is_some();
-        fact.is_number() && fact.num().is_wide() && !number
+        let later = name.and_then(|(at, _)| self.contradicted.locals.get(&at));
+        fact.is_number()
+            && (matches!(fact.num(), Num::Open | Num::Address)
+                || fact.is_read_back()
+                || later.is_some_and(Fact::is_read_back))
     }
 
     /// Why the built-in variant `path` is no value of the type that `fact` says. An own enum can
     /// have a variant of that name, and an integer of 64 bits that a list gave can be an address.
     fn no_sum(&self, path: &str, fact: &Fact) -> Option<(String, bool)> {
-        self.builtin_variant(path)?;
-        let own = match fact {
-            Fact::Sum(..) => true,
-            Fact::Boxed(owner) => self.variant_payload(&format!("{owner}::{path}")).is_some(),
-            _ => false,
+        let variant = self.builtin_variant(path)?;
+        let name = match fact {
+            Fact::Sum(_, _, Aside((family, _))) => match (family, variant) {
+                (Family::Option, Variant::Ok | Variant::Err) => "an `Option`".to_string(),
+                (Family::Result, Variant::Some | Variant::None) => "a `Result`".to_string(),
+                _ => return None,
+            },
+            Fact::Boxed(owner) if self.variant_payload(&format!("{owner}::{path}")).is_some() => {
+                return None;
+            }
+            fact => value_name(fact)?,
         };
-        let name = value_name(fact).filter(|_| !own)?;
-        let text =
-            format!("a pattern for {name}, and `{path}` is one of an `Option` or a `Result`");
+        let of = match variant {
+            Variant::Some | Variant::None => "an `Option`: its variants are `Some(x)` and `None`",
+            Variant::Ok | Variant::Err => "a `Result`: its variants are `Ok(x)` and `Err(e)`",
+        };
+        let text = format!("a pattern for {name}, and `{path}` is one of {of}");
         Some((text, false))
     }
 
@@ -236,6 +283,7 @@ impl Decls {
         let (pattern, span) = (&arm.pattern, of.span());
         let written = self.bools.range((arm.span.start(), 0)..).next();
         let truth = written.is_some_and(|(at, _)| *at == arm.span.start());
+        let truth = truth && !self.is_answer(of, env);
         match no_literal_of(pattern, truth, &fact) {
             // Without an arm for the rest, a `true` on a number leaves values without one.
             Some((text, true)) if !takes_the_rest(arms) => {
@@ -262,6 +310,11 @@ impl Decls {
                 }
                 Pattern::Literal(Literal::Int(_)) => Some(Fact::NUMBER),
                 Pattern::EnumVariant { path, .. } if !open => {
+                    self.misplace(self.no_sum(path, &fact), span);
+                    None
+                }
+                // The parser gives a bare `None` as the name of a binding.
+                Pattern::Ident(path) if path == "None" && matches!(fact, Fact::Sum(..)) => {
                     self.misplace(self.no_sum(path, &fact), span);
                     None
                 }

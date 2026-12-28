@@ -1196,9 +1196,7 @@ impl<'a> P<'a> {
 
     fn parse_stmt_inner(&mut self) -> Result<Node, ParseError> {
         self.skip_ws_and_newlines();
-        // Phase 10.5 Tier-1: collect [attribute] lines before the dispatched item.
-        // Attributes are parsed and (per architect review) recorded but not
-        // interpreted by public mindc.
+        // The `[attribute]` lines before an item are recorded, not interpreted.
         let attrs = self.parse_attribute_list()?;
         if !attrs.is_empty() {
             return self.parse_attributed_item(attrs);
@@ -1224,6 +1222,7 @@ impl<'a> P<'a> {
         } else {
             false
         };
+        self.note_pub(is_pub);
         match kw {
             Some(StmtKw::Import) => return self.parse_import(is_pub),
             Some(StmtKw::Use) => return self.parse_use(is_pub),
@@ -1451,6 +1450,7 @@ impl<'a> P<'a> {
         } else {
             false
         };
+        self.note_pub(is_pub);
         if self.at_keyword(b"module") {
             return self.parse_module_block(attrs);
         }
@@ -2618,10 +2618,10 @@ impl<'a> P<'a> {
         } else {
             None
         };
-        let span = Span::new(start, self.pos);
         if else_branch.is_none() {
             self.pos = brace; // the lines behind `}` belong to what follows the `if`
         }
+        let span = Span::new(start, self.pos);
         Ok(Node::If {
             cond: Box::new(cond),
             then_branch,

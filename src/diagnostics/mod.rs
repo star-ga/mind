@@ -28,15 +28,16 @@ use colored::Colorize;
 
 pub(crate) use directives::{inactive_directives, warn_inactive_directives};
 use serde::Serialize;
-#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
-pub(crate) use sign_change::TWO_RECORDS_CODE;
 #[cfg(feature = "std-surface")]
 pub(crate) use sign_change::{
     BELOW_ZERO_CODE, LOST_CHANGE_CODE, NARROWING_CODE, NO_VALUE_CODE, NOT_MUTABLE_CODE,
     ONE_VALUE_CODE, PUSH_ALIAS_CODE, READ_AS_ADDRESS, SIGN_CHANGE_CODE, STATEMENT_WORD_CODE,
-    VALUE_CHANGE_CODE, judged, only_warns, settle, severity_of,
+    VALUE_CHANGE_CODE, judged, only_warns, settle,
 };
-pub(crate) use sign_change::{INFINITE_FLOAT_CODE, UNKNOWN_ATTRIBUTE_CODE, report_sign_changes};
+pub(crate) use sign_change::{HIDDEN_CALL_CODE, INFINITE_FLOAT_CODE, UNKNOWN_ATTRIBUTE_CODE};
+#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+pub(crate) use sign_change::{PRIVATE_ITEM_CODE, TWO_RECORDS_CODE};
+pub(crate) use sign_change::{report_sign_changes, severity_of};
 
 /// Severity level for diagnostics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -126,8 +127,7 @@ pub(crate) fn reset_line_index_cache() {
 /// Diagnostics-only: this feeds error/warning `line:col`, never emitted bytes, so
 /// it is outside the byte-identity wedge. The result is bit-for-bit the same
 /// (line, col) the old scan produced (char-based columns), which the type-error
-/// span tests pin. See `reset_line_index_cache` for the address-reuse caveat this
-/// cache's callers must respect.
+/// span tests pin. Its callers respect the caveat of `reset_line_index_cache`.
 fn offset_to_line_col(src: &str, offset: usize) -> (usize, usize) {
     LINE_INDEX.with(|cell| {
         let mut cell = cell.borrow_mut();

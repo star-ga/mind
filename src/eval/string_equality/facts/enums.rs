@@ -211,7 +211,7 @@ impl Decls {
     pub(in super::super) fn constant(&self, expr: &Node, env: &Env) -> Option<i64> {
         number(expr, &|name, _span| {
             if let Some(bound) = env.get(name) {
-                return self.fixed.get(&bound.site?.0).copied();
+                return self.fixed.numbers.get(&bound.site?.0).copied();
             }
             #[cfg(feature = "cross-module-imports")]
             if self.qualifiers.contains_key(&(_span.start(), _span.end()))
@@ -228,10 +228,7 @@ impl Decls {
     fn imported_number(&self, name: &str, span: Span) -> Option<i64> {
         let owner = match self.qualifiers.get(&(span.start(), span.end())) {
             Some(written) => crate::qualified_enums::import_named(written)?,
-            None => match &crate::qualified_enums::imported_const_declared_types(name)[..] {
-                [(owner, _)] => owner.clone(),
-                _ => return None,
-            },
+            None => super::imported::const_owner(name)?,
         };
         let project = super::super::project::active_modules()?;
         const_numbers(project.module(&owner)?).get(name).copied()
@@ -312,7 +309,7 @@ impl Decls {
     pub(super) fn outer_fact(&self, name: &str) -> Fact {
         let of_call = |ret| Fact::Pointer(Box::new(self.ret_fact(&ret, name)));
         // The build reads a constant of the project before a variant of the same name.
-        (self.project_consts.get(name).cloned())
+        (self.project_const(name).cloned())
             .or_else(|| self.call_ret(name).map(of_call))
             .or_else(|| self.variant_fact(name))
             // A type is no value: a call on it means `Decls::method_callee`. A name that nothing

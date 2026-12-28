@@ -6,15 +6,40 @@
 
 use std::collections::BTreeSet;
 
-use super::{ResolvedImportMap, admitted_import, bare_module_visible};
+use super::{ResolvedImportMap, admitted_import, bare_module_visible, collision_targets};
 use crate::project::link_names::{hides_private, meant};
-use crate::project::module_table::{ExportedFn, ModuleTable};
+use crate::project::module_table::{ExportedFn, ModuleTable, members::functions_imported};
+use crate::project::program_names::is_variant;
 use crate::test::std_import_fns::std_link_set::AMBIENT_STD;
+
+/// `Ok(x)` and the other variants of the language stay what they are beside a function of that name
+/// in a file that `owner` does not import: take each candidate out that is no declaration of
+/// `owner` and that no import of it gives. An import of a module gives one that is `shown`, also
+/// one that it gives on (never a C function, which has no `pub`); `use side.Ok` names it in every
+/// case, and `use side.f` gives no `Ok`. `false` for each other name, and for an unknown `owner`.
+pub(super) fn keep_variant<T>(
+    table: &ModuleTable,
+    (owner, name): (Option<&str>, &str),
+    shown: impl Fn(&str) -> bool,
+    candidates: &mut Vec<(&str, &T)>,
+) -> bool {
+    if !is_variant(name) || candidates.is_empty() {
+        return false;
+    }
+    let Some(given) = owner.and_then(|owner| functions_imported(table, owner, name)) else {
+        return false;
+    };
+    candidates.retain(|(module, _)| {
+        let of_import = given.get(*module);
+        owner == Some(*module) || of_import.is_some_and(|item| *item || shown(module))
+    });
+    true
+}
 
 /// Where the objects of the open build give each call of the bare `name` in the file to one
 /// module (`link_names`), only its function is a candidate. Else take each function without `pub`
-/// of another project module out, where std answers the name. An import of the item
-/// (`use side.name`) keeps it.
+/// of another project module out, where std or the compiler answers the name, or a module that
+/// the file imports gives it out. An import of the item (`use side.name`) keeps it.
 pub(super) fn drop_private(
     table: &ModuleTable,
     owner: Option<&str>,
@@ -26,10 +51,11 @@ pub(super) fn drop_private(
     {
         return candidates.retain(|(module, _)| *module == one);
     }
-    program_first(owner, candidates);
-    if !hides_private(name, admitted_import) {
+    let shown = |module: &str| module.starts_with("std.") || !table.is_unshown(module, name);
+    if keep_variant(table, (owner, name), shown, candidates) {
         return;
     }
+    program_first(owner, candidates);
     let item = |module: &str| {
         let mut all = imports.into_iter().flatten();
         module.rsplit('.').next() != Some(name)
@@ -39,10 +65,14 @@ pub(super) fn drop_private(
                     && path.last().is_some_and(|last| last == name)
             })
     };
-    candidates.retain(|(module, _)| {
-        let shown = module.starts_with("std.") || !table.is_unshown(module, name);
-        shown || owner == Some(*module) || item(module)
-    });
+    let given = || {
+        let targets = collision_targets(owner);
+        let imported = |module: &str| targets.as_ref().is_some_and(|all| all.contains(module));
+        (candidates.iter()).any(|(module, _)| shown(module) && imported(module))
+    };
+    if hides_private(name, admitted_import) || given() {
+        candidates.retain(|(module, _)| shown(module) || owner == Some(*module) || item(module));
+    }
 }
 
 /// In a file that is no std module, a bare name of a function of the program means that one and

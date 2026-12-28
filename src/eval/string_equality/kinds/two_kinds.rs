@@ -6,9 +6,11 @@
 //!
 //! The branches of an `if`, the arms of a `match` and the assignments of a variable give one value,
 //! and it has one type. A float beside an integer handed on its bits, a text beside a number its
-//! address. An `i64` beside a `u64` loses its sign above the largest `i64` only: a warning. Only a
-//! value that is read is judged, and only kinds that are known: a `bool` beside 0 or 1, and a text
-//! beside the null 0, stay.
+//! address. Two integer types of which none holds the other one, as `i64` and `u64`, change only the
+//! numbers that one of them does not hold: a warning. Only a value that is read is judged, and only
+//! kinds that are known: a `bool` beside 0 or 1, and a text beside the null 0, stay.
+
+mod kind;
 
 use std::rc::Rc;
 
@@ -16,9 +18,10 @@ use super::super::RefusedKind;
 use super::super::addresses::held;
 use super::super::borders::refused;
 use super::super::facts::{Decls, Env, Fact};
-use super::Num;
 use crate::ast::{Literal, Node, Span};
+use crate::eval::int_types::above_i64;
 use crate::type_checker::nerve_walk::for_each_child;
+use kind::{Kind, Meeting, Reader, Way};
 
 /// How the text of the refusal starts, after "expected ".
 const ONE: &str = "one type on each way that gives this value";
@@ -28,77 +31,6 @@ const HELP: &str = "write one type: `2.0` beside a float, or a cast, as `n as f6
 /// The help for a refusal of this file that says `what`.
 pub(in super::super) fn help(what: &str) -> Option<&'static str> {
     what.starts_with(ONE).then_some(HELP)
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    Float,
-    Text,
-    Truth,
-    /// A literal: its value, when it is known.
-    Written(Option<i64>),
-    Signed,
-    /// 64 bits without a sign.
-    Unsigned,
-    Integer,
-}
-
-/// One end of a value: what it is, its place, and for a constant whether it is 0 or more.
-type Way = (Fact, Span, Option<bool>);
-
-/// [`Way`] in short: the kind, and what the constant is.
-type Way1 = (Kind, Option<bool>);
-
-/// Who reads the value.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Reader {
-    /// A `let` without a type: the value alone says the type of the name.
-    Name,
-    /// A written type says what the ways become.
-    Typed,
-    Other,
-}
-
-impl Kind {
-    fn of(fact: &Fact) -> Option<Kind> {
-        if !fact.by().is_own() {
-            return None;
-        }
-        Some(match (fact, fact.num()) {
-            (Fact::Str(_), _) => Kind::Text,
-            (_, Num::Float | Num::Is("f32" | "f64")) => Kind::Float,
-            (_, Num::Is("bool")) => Kind::Truth,
-            (_, Num::Literal(low, high)) => Kind::Written((low == high).then_some(low)),
-            (_, Num::Is("i64" | "isize")) => Kind::Signed,
-            (_, Num::Is("u64" | "usize")) => Kind::Unsigned,
-            (_, Num::Is("i8" | "i16" | "i32" | "u8" | "u16" | "u32")) => Kind::Integer,
-            _ => return None,
-        })
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Kind::Float => "a float",
-            Kind::Text => "a text",
-            Kind::Truth => "a `bool`",
-            Kind::Signed => "an `i64`",
-            Kind::Unsigned => "a `u64`",
-            Kind::Written(_) | Kind::Integer => "an integer",
-        }
-    }
-
-    /// Can one value have both kinds, where `at` reads it?
-    fn meets(self, other: Kind, at: Reader) -> bool {
-        let one_way = |a: Kind, b: Kind| match (a, b) {
-            (Kind::Float, b) => b == Kind::Float,
-            (Kind::Text, b) => matches!(b, Kind::Text | Kind::Written(Some(0))),
-            (Kind::Truth, Kind::Written(Some(0 | 1))) => true,
-            (Kind::Truth, b) => at != Reader::Name || b == Kind::Truth,
-            (Kind::Signed, Kind::Unsigned) => at == Reader::Typed,
-            _ => true,
-        };
-        one_way(self, other) && one_way(other, self)
-    }
 }
 
 /// Is this a float or a `bool`, which no enum takes as the number of a variant?
@@ -177,11 +109,11 @@ impl Decls {
         let mut ways = Vec::new();
         self.ways(value, env, &mut ways);
         // An integer that is stored in a float variable becomes that float.
-        let whole = |(fact, ..): &Way| is_integer(fact);
-        if Kind::of(&bound.fact) == Some(Kind::Float) && ways.iter().all(whole) {
+        let whole = ways.iter().flat_map(Way::kinds).all(Kind::is_whole);
+        if whole && Kind::of(&bound.fact) == Some(Kind::Float) {
             return;
         }
-        ways.insert(0, (bound.fact.clone(), value.span(), None));
+        ways.insert(0, Way::of(&bound.fact, value.span()));
         self.judge(&ways, Reader::Typed);
     }
 
@@ -218,13 +150,19 @@ impl Decls {
             Node::FnDef(..) | Node::Closure(..) => {}
             _ => {
                 let at = match node {
-                    Node::Let { ann, .. } if ann.is_none() => Reader::Name,
-                    Node::Let { .. } => Reader::Typed,
-                    _ => Reader::Other,
+                    Node::IndexAssign { receiver, .. } if self.holds_integers(receiver, env) => {
+                        Reader::Element
+                    }
+                    node => Reader::of(node),
                 };
                 for_each_child(node, &mut |child| self.read_in(child, env, true, at));
             }
         }
+    }
+
+    /// Is `list` a list of integers?
+    fn holds_integers(&self, list: &Node, env: &Env) -> bool {
+        matches!(self.value_fact(list, env), Fact::Elems(of, _) if is_integer(&of))
     }
 
     /// Each end of `node` that gives its value, with the place.
@@ -258,60 +196,41 @@ impl Decls {
                     self.ways(&arm.body, &env, out);
                 }
             }
-            _ if is_payload(self, node, env) => {}
+            // On an `Option` the bare name is the variant, also in the arm that binds it.
+            Node::Lit(Literal::Ident(name), _) if name == "None" => {}
             _ => {
-                let fixed = self.constant(node, env).map(|n| n >= 0);
-                out.push((self.value_fact(node, env), node.span(), fixed));
+                let mut way = Way::of(&self.value_fact(node, env), node.span());
+                way.payload = is_payload(self, node, env);
+                way.sign = self.constant(node, env).map(|n| n >= 0);
+                if self.is_answer(node, env) {
+                    way.is(Kind::Answer);
+                } else if above_i64(node) {
+                    way.is(Kind::Above);
+                }
+                out.push(way);
             }
         }
     }
 
     fn judge(&self, ways: &[Way], reader: Reader) {
-        let kinds = ways
-            .iter()
-            .filter_map(|(fact, at, fixed)| Some((Kind::of(fact)?, at, *fixed)));
-        let kinds: Vec<_> = kinds.collect();
-        // `spare`: an `i64` constant of 0 or more beside a `u64` is no clash.
-        let clash = |reader: Reader, spare: bool| {
-            let fits = |a: Way1, b: Way1| {
-                let pair =
-                    |a: Way1, b: Kind| a == (Kind::Signed, Some(true)) && b == Kind::Unsigned;
-                spare && (pair(a, b.0) || pair(b, a.0))
-            };
-            kinds
-                .iter()
-                .enumerate()
-                .find_map(|(at, (kind, span, fixed))| {
-                    let mut before = kinds[..at].iter();
-                    let other = before.find(|(other, _, was)| {
-                        !kind.meets(*other, reader) && !fits((*kind, *fixed), (*other, *was))
-                    })?;
-                    Some((*kind, other.0, **span))
-                })
+        let first = |how: Meeting| {
+            ways.iter().enumerate().find_map(|(at, way)| {
+                let mut before = ways[..at].iter();
+                let (kind, other) = before.find_map(|other| way.meeting(other, reader, how))?;
+                Some((kind.name(), other.name(), way.at))
+            })
         };
-        // A `bool` is 0 or 1 beside an integer on each way, so a `let` without a type gets a
-        // warning only.
-        let lenient = match reader {
-            Reader::Name => Reader::Other,
-            reader => reader,
-        };
-        if let Some((kind, other, span)) = clash(lenient, true) {
-            let text = format!(
-                "{ONE}, and this one gives {}, beside {}",
-                kind.name(),
-                other.name()
-            );
-            // Two names of two signs may be right, a constant below 0 as a `u64` is not.
-            let signs = [Kind::Signed, Kind::Unsigned];
-            let below = |way: &(Kind, &Span, Option<bool>)| way.2 == Some(false);
-            let wrong = reader == Reader::Name && kinds.iter().any(below);
-            if !wrong && signs.contains(&kind) && signs.contains(&other) {
-                self.report(refused(RefusedKind::ReadAs(false), span, text));
-            } else {
-                self.misplace(Some((text, false)), span);
-            }
-        } else if let Some((kind, other, span)) = clash(reader, false) {
-            let (kind, other) = (kind.name(), other.name());
+        let text =
+            |kind: &str, other: &str| format!("{ONE}, and this one gives {kind}, beside {other}");
+        if let Some((kind, other, span)) = first(Meeting::Never) {
+            self.misplace(Some((text(&kind, &other), false)), span);
+        } else if let Some((kind, other, span)) = first(Meeting::Signs) {
+            self.report(refused(
+                RefusedKind::ReadAs(false),
+                span,
+                text(&kind, &other),
+            ));
+        } else if let Some((kind, other, span)) = first(Meeting::Truth) {
             let text = format!("this way gives {kind}, beside {other} on another one");
             self.later(&text, span);
         }

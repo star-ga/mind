@@ -614,11 +614,9 @@ pub(crate) fn refuse_non_seed_std_imports(
 
 /// Type-check the CAPTURED sources against the resolver's own installed scope.
 ///
-/// A seam, deliberately: parameterised by the captured set so a test can hand it
-/// bytes that differ from what is on disk and observe which the verdict followed.
-/// That is the property that matters -- the checker and the wire image must see
-/// one snapshot -- and it is not observable through the CLI, where capture and
-/// validation happen in the same instant.
+/// A seam, deliberately: a test can hand it bytes that differ from what is on disk and observe
+/// which the verdict followed. The checker and the wire image must see one snapshot, and the CLI
+/// cannot show it: there capture and validation happen in the same instant.
 ///
 /// Uses `scope.install()`, the guard the ProjectScope built at capture, carrying
 /// its table, enums and canonical module identities. Not `install_for_check`:
@@ -677,9 +675,11 @@ pub(crate) fn validate_captured(
             );
         }
     }
-    Ok(())
+    names_apart::check(sources)
 }
 
+#[cfg(feature = "cross-module-imports")]
+mod names_apart;
 #[cfg(all(test, feature = "cross-module-imports"))]
 #[path = "native_scope_tests.rs"]
 mod snapshot_identity_tests;
