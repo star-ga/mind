@@ -4,24 +4,20 @@
 
 //! One module name of a project means one file (`E2046`).
 //!
-//! Where two files can answer an import of the root package, each command refuses the project
-//! with one code and both files. Beside each refusal stands the near program that keeps its value.
+//! Each command refuses a project where two files can answer an import, with both files in the
+//! text. Beside each refusal stands the near program that keeps its value.
 
 #![cfg(all(unix, feature = "mlir-build", feature = "cross-module-imports"))]
 
 mod common;
 use common::{gate, mindc_bin};
-
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
-
 use tempfile::TempDir;
 
-/// `(path below the test folder, text)`. `app` is the project, `lib` its path dependency.
+/// `(path below the test folder, text)`, or where a link leads. `app` depends on `lib` by path.
 type Files<'a> = &'a [(&'a str, &'a str)];
-/// `(the link below the test folder, where it leads)`.
-type Links<'a> = &'a [(&'a str, &'a str)];
 
 const ONE: &str = "pub fn wrap_one() -> i64 {\n    return 1;\n}\n";
 const TWO: &str = "pub fn wrap_one() -> i64 {\n    return 2;\n}\n";
@@ -31,11 +27,7 @@ const EXTRA: &str = "pub fn extra() -> i64 {\n    return 9;\n}\n";
 const COMMANDS: &[(&str, &[&str], i32)] = &[
     ("app", &["check", "--no-fmt", "--no-lint"], 1),
     ("app", &["check", "--no-fmt", "--no-lint", "."], 1),
-    (
-        "app",
-        &["check", "--no-fmt", "--no-lint", "src/main.mind"],
-        1,
-    ),
+    ("app", &["check", "--no-fmt", "src/main.mind"], 1),
     ("app", &["check", "--no-fmt", "--reporter", "json"], 1),
     (
         "app",
@@ -58,7 +50,9 @@ fn main_of(imports: &[&str], value: &str) -> String {
     )
 }
 
-fn write(base: &Path, files: Files, links: Links) {
+fn made(files: Files, links: Files) -> TempDir {
+    let td = TempDir::new().expect("tempdir");
+    let base = td.path();
     let put = |rel: &str, text: &str| {
         let path = base.join(rel);
         fs::create_dir_all(path.parent().expect("a folder")).expect("folder");
@@ -97,6 +91,7 @@ fn write(base: &Path, files: Files, links: Links) {
         let lock = mindc(base, "app", &["lock"]);
         assert!(lock.status.success(), "{}", log(&lock));
     }
+    td
 }
 
 fn mindc(base: &Path, dir: &str, args: &[&str]) -> Output {
@@ -111,25 +106,25 @@ fn mindc(base: &Path, dir: &str, args: &[&str]) -> Output {
 }
 
 fn log(out: &Output) -> String {
-    let (out, err) = (&out.stdout, &out.stderr);
-    format!(
-        "{}{}",
-        String::from_utf8_lossy(out),
-        String::from_utf8_lossy(err)
-    )
+    let texts = [&out.stdout, &out.stderr];
+    texts.map(|text| String::from_utf8_lossy(text)).concat()
 }
 
 /// Each command refuses the project with the code and each of `needles`, and writes no program.
 #[track_caller]
 fn refused(files: Files, needles: &[&str]) {
-    let td = TempDir::new().expect("tempdir");
-    write(td.path(), files, &[]);
+    refused_with(files, &[], needles);
+}
+
+#[track_caller]
+fn refused_with(files: Files, links: Files, needles: &[&str]) {
+    let td = made(files, links);
     for (dir, args, status) in COMMANDS {
         let out = mindc(td.path(), dir, args);
         let text = log(&out);
         assert_eq!(out.status.code(), Some(*status), "{args:?}\n{text}");
-        assert!(!text.contains("panicked"), "{args:?}\n{text}");
-        assert!(!td.path().join("app/t").exists(), "{args:?}\n{text}");
+        let clean = !text.contains("panicked") && !td.path().join("app/t").exists();
+        assert!(clean, "{args:?}\n{text}");
         for needle in ["E2046"].iter().chain(needles) {
             assert!(
                 text.contains(needle),
@@ -141,9 +136,8 @@ fn refused(files: Files, needles: &[&str]) {
 
 /// `check` takes the project, and the program of the MLIR back end ends with `expected`.
 #[track_caller]
-fn gives(files: Files, links: Links, expected: i32) {
-    let td = TempDir::new().expect("tempdir");
-    write(td.path(), files, links);
+fn gives(files: Files, links: Files, expected: i32) {
+    let td = made(files, links);
     for (dir, args, _) in &COMMANDS[..3] {
         let out = mindc(td.path(), dir, args);
         assert!(out.status.success(), "{args:?}\n{}", log(&out));
@@ -294,22 +288,21 @@ fn an_item_path_of_the_project_is_not_a_file_of_a_dependency() {
     let both = ["app/src/net/codec.mind", "lib/src/net/codec/wrap_one.mind"];
     refused(&files, &both);
     gives(&files[..2], &[], 1);
-    // The file of the project has no such item, so the path means the other file.
+    // The file of the project does not give the name that is read.
     files[1].1 = EXTRA;
     gives(&files, &[], 2);
-    // The method `p.rank()` is the function `pair_rank`.
+    // The method `p.rank()` is the function `pair_rank`. No file has the item `tail`.
     let rank = |x: &str| format!("pub fn pair_rank(p: i64) -> i64 {{\n    return {x};\n}}\n");
-    let own = format!("{}pub fn make() -> i64 {{\n    return 0;\n}}\n", rank("1"));
+    let (own, other) = (rank("1"), rank("2"));
     let go = "\npub struct Pair {\n    a: i64,\n}\n\nfn go() -> i64 {\n    let p: Pair = Pair { a: 1 };\n    \
               return p.rank();\n}\n";
-    let main = main_of(&["net.codec.make"], "go()") + go;
-    let other = rank("2");
+    let main = main_of(&["net.codec.tail"], "go()") + go;
     let files = [
         ("app/src/main.mind", main.as_str()),
         ("app/src/net/codec.mind", own.as_str()),
-        ("lib/src/net/codec/make.mind", other.as_str()),
+        ("lib/src/net/codec/tail.mind", other.as_str()),
     ];
-    refused(&files, &["`pair_rank`", "lib/src/net/codec/make.mind"]);
+    refused(&files, &["`pair_rank`", "lib/src/net/codec/tail.mind"]);
 }
 
 /// The name comes through an import of the file, or a file with no import of its own reads it.
@@ -358,11 +351,21 @@ fn two_names_of_one_file_are_one_file() {
     gives(&files, &link, 1);
     gives(&files, &[("app/src/web", "net")], 1);
     let short = main_of(&["a"], "wrap_one()");
-    let files = [
+    let mut files = [
         ("app/src/main.mind", short.as_str()),
         ("app/src/a.mind", ONE),
     ];
     gives(&files, &[("app/src/a/mod.mind", "../a.mind")], 1);
+    let two = [files[0], files[1], ("app/src/b.mind", EXTRA)];
+    let link = [("app/src/a/mod.mind", "../b.mind")];
+    refused_with(&two, &link, &["app/src/a.mind", "app/src/a/mod.mind"]);
+    let linked = main_of(&["x"], "x.wrap_one()");
+    files[0].1 = linked.as_str();
+    let links = [
+        ("app/src/x.mind", "a.mind"),
+        ("app/src/x/mod.mind", "../a.mind"),
+    ];
+    gives(&files, &links, 1);
     // Two dependencies on one folder, one of them through a link and `..`.
     let manifest = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \
                     \"../lib\" }\nagain = { path = \"./../app/../near\" }\n\n[build]\nentry = \
@@ -375,7 +378,6 @@ fn two_names_of_one_file_are_one_file() {
     gives(&files, &[("near", "lib")], 1);
 }
 
-/// `tmpfs` lists the files of a folder in the order in which they were made.
 #[test]
 fn the_order_of_the_folder_says_nothing() {
     let main = main_of(&["codec", "a"], "wrap_one() + extra()");
@@ -386,9 +388,8 @@ fn the_order_of_the_folder_says_nothing() {
     let keys = [("app/src/a.mind", ONE), ("app/src/a/mod.mind", EXTRA)];
     for pair in [stems, keys] {
         let texts = [[pair[0], pair[1]], [pair[1], pair[0]]].map(|pair| {
-            let td = TempDir::new().expect("tempdir");
             let files = [pair[0], pair[1], ("app/src/main.mind", main.as_str())];
-            write(td.path(), &files, &[]);
+            let td = made(&files, &[]);
             let real = td.path().canonicalize().expect("path");
             let out = mindc(td.path(), "app", COMMANDS[4].1);
             log(&out).replace(real.to_str().expect("text"), "")

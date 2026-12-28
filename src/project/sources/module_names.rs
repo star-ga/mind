@@ -47,13 +47,12 @@ pub(crate) fn same_key(key: &str, one: &Path, other: &Path) -> anyhow::Error {
     ))
 }
 
-/// Refuse two of `files` with one module path below `root`. Two names of one file are one file.
-/// The crate root has a rule of its own (`build_refusals::reserved_root_name`).
+/// Refuse two of `files` with one module path below `root`. The walk lists one file once under one
+/// name. The crate root has a rule of its own (`build_refusals::reserved_root_name`).
 pub(super) fn one_file_each<'a>(
     files: impl IntoIterator<Item = &'a PathBuf>,
     root: &Path,
 ) -> Result<()> {
-    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let mut files: Vec<&PathBuf> = files.into_iter().collect();
     files.sort_by(|a, b| a.as_os_str().cmp(b.as_os_str()));
     let mut taken = BTreeMap::<String, &PathBuf>::new();
@@ -62,13 +61,10 @@ pub(super) fn one_file_each<'a>(
         if key == "crate" {
             continue;
         }
-        match taken.get(&key) {
-            Some(first) if real(first) != real(file) => return Err(same_key(&key, first, file)),
-            Some(_) => {}
-            None => {
-                taken.insert(key, file);
-            }
+        if let Some(first) = taken.get(&key) {
+            return Err(same_key(&key, first, file));
         }
+        taken.insert(key, file);
     }
     Ok(())
 }

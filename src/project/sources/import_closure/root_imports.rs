@@ -119,14 +119,6 @@ impl Pool<'_> {
         names
     }
 
-    /// Does `path` mean the file at `at`, which gives `names`? A path that goes on behind the
-    /// module names an item of it.
-    fn means(&self, path: &[String], at: usize, names: &BTreeSet<String>) -> bool {
-        let key = module_path_of(&self.walked[at], self.source_root);
-        let behind = key.split('.').count() - usize::from(path[0] != "crate");
-        path.get(behind).is_none_or(|item| names.contains(item))
-    }
-
     /// The import that means the file at `at` and no other one.
     fn whole_path(&self, at: usize) -> Option<String> {
         let file = &self.walked[at];
@@ -259,8 +251,7 @@ pub(super) fn check(
             let foreign = foreign.unwrap_or_default();
             if let Some(taken) = doubt.taken {
                 // With one code no value can be another one.
-                let same = same_module(&pool.walked[taken], &pool.walked[other], &packages[0]);
-                if same || !pool.means(doubt.import, other, &names) {
+                if same_module(&pool.walked[taken], &pool.walked[other], &packages[0]) {
                     continue;
                 }
             }
