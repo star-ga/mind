@@ -7,7 +7,7 @@
 //
 // std.posix keeps its public names, signatures and link names; its bodies
 // call these wrappers. The argument defaults (AT_FDCWD for open, the zero
-// rusage of waitpid and waitid), the stat mode test of fdopendir, the dirent
+// rusage of waitpid and waitid), the directory test of fdopendir, the dirent
 // cursor of readdir, the sigaction record of signal and the empty path of
 // fexecve live in std.posix. std.fs_checked opens, reads and closes its
 // directory through the same wrappers. A function in this module makes one

@@ -88,6 +88,37 @@ fn std_declares_no_call_of_one_system_layout() {
     assert!(bad.is_empty(), "std reads a layout of one system: {bad:?}");
 }
 
+/// The status record that a system call fills has the layout of its system: no function of std
+/// that gets one loads a field of it.
+#[test]
+fn no_function_of_std_loads_a_field_of_a_status_record() {
+    let std_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("std");
+    let (mut bad, mut calls) = (Vec::new(), 0);
+    for entry in std::fs::read_dir(std_dir).expect("std/") {
+        let path = entry.expect("entry").path();
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        for function in text.split("\n}\n") {
+            let code: Vec<&str> = function
+                .lines()
+                .map(|line| line.split("//").next().unwrap_or_default())
+                .collect();
+            let code = code.join("\n");
+            // `mind_fs_stat` writes three words of its own.
+            let asks = ["fstat(", "fstatat(", "statx("]
+                .iter()
+                .any(|call| code.contains(call));
+            calls += usize::from(asks);
+            if asks && code.contains("__mind_load") {
+                let name = code.split("fn ").nth(1).unwrap_or_default();
+                let name = name.split('(').next().unwrap_or_default();
+                bad.push(format!("{}: {name}", path.display()));
+            }
+        }
+    }
+    assert!(calls >= 4, "found only {calls} functions that ask for one");
+    assert!(bad.is_empty(), "a field at a fixed place: {bad:?}");
+}
+
 #[test]
 fn support_function_agrees_with_the_platform() {
     let dir = common::scratch_dir("std_fs_kind_c");
