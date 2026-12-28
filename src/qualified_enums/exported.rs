@@ -9,7 +9,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Deref;
 use std::sync::Arc;
 
+#[cfg(feature = "std-surface")]
+use super::last_part;
 use super::{canonical_module, qualifier_matches};
+#[cfg(feature = "std-surface")]
+use crate::ast::TypeAnn;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ExportedTypes {
@@ -108,6 +112,57 @@ impl ExportedTypes {
     /// the index says: its last part is the bare name of the source.
     pub(super) fn may_give(&self, name: &str) -> bool {
         name.contains('.') || self.by_name.contains_key(name)
+    }
+}
+
+#[cfg(feature = "std-surface")]
+impl super::Registry {
+    /// Do two modules give out a type of one name?
+    pub(crate) fn gives_a_name_twice(&self) -> bool {
+        let sources = self.exported_types.by_name.values();
+        sources.into_iter().any(|sources| sources.len() > 1)
+    }
+
+    /// `module.Name` for the record that a literal of the bare `name` with `fields` makes: the last
+    /// import whose record has exactly these fields, one without `pub` only where no other has
+    /// them. `None` where the bare name says it already, where no record has them, and where two
+    /// have them that lie in another way in memory.
+    pub(crate) fn literal_owner(
+        &self,
+        (name, fields): (&str, &[&str]),
+        (imports, current): (&[String], Option<&str>),
+        records: &BTreeMap<String, (Vec<String>, Vec<TypeAnn>)>,
+    ) -> Option<String> {
+        let own = |module: &str| self.declared_types.contains(&format!("{module}.{name}"));
+        // `use a.T` names the record.
+        let is_item = |import: &String| {
+            let is_type = |source: &str| self.exported_types.contains(source);
+            last_part(import) == name && (is_type(import) || is_type(&canonical_module(import)))
+        };
+        if current.is_some_and(own) || imports.iter().any(is_item) {
+            return None;
+        }
+        let given = imports.iter();
+        let given = given.filter_map(|import| self.exported_types.given_by(import, name));
+        let with_record = given.filter_map(|source| {
+            let key = self.denotation(source);
+            let record = records.get(&key)?;
+            let has = |field: &String| fields.contains(&field.as_str());
+            let fits = record.0.len() == fields.len() && record.0.iter().all(has);
+            fits.then_some((source, key, record))
+        });
+        let mut fit: Vec<_> = with_record.collect();
+        let meant = self.bare_denotations(name, imports);
+        if fit.iter().any(|(_, key, _)| meant.contains(key)) {
+            fit.retain(|(_, key, _)| meant.contains(key));
+        }
+        // An alias is no name of a literal, so the module of the record itself is written.
+        let (last, _, record) = fit.iter().rfind(|(source, key, _)| *source == key)?;
+        // The one that the bare name means needs no word.
+        let is_said = meant.len() == 1 && meant.contains(*last);
+        let one_layout = fit.iter().all(|(_, _, other)| other == record);
+        let spelled = last.strip_prefix("crate.").unwrap_or(last);
+        (one_layout && !is_said).then(|| spelled.to_string())
     }
 }
 

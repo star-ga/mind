@@ -9,7 +9,8 @@
 //! Mutants, each one turns its test red: `bare_select::drop_private` without `given`;
 //! `link_names::hides_private` without the built-in names; `import_paths` without the item;
 //! `resolve_import` without the recorded targets; the call in `lower` without `by_type`;
-//! `names_apart::check` that returns at once; `std_struct_schema::meant` without `own_type`.
+//! `names_apart::check` that returns at once; `std_struct_schema::meant` without `own_type`;
+//! `literal_owner` without the comparison of two records; `unfold` without `literal_owner::write`.
 
 #![cfg(all(
     unix,
@@ -106,6 +107,76 @@ fn a_struct_is_the_one_of_the_module_that_the_file_names() {
     let below: Files = &[("sub/pair", SIDE), ("zed", ZED)];
     let made = "let p = Pair { a: 1, b: 2 }; print(pair.first(p));";
     gives("sub_folder", &main_of("import pair;\n", made), below, "1");
+}
+
+/// Two imports give a `T`, and the fields of a literal fit one of them: that one is made, whatever
+/// the order of the imports is. The place that takes it sees its module.
+#[test]
+fn a_literal_names_the_record_that_its_fields_fit() {
+    let of = |fields: &str, end: &str, name: &str| {
+        format!("pub struct T {{ {fields} }}\npub fn {name}(t: T) -> i64 {{ return t.{end}; }}\n")
+    };
+    let (p, qr) = (of("p: i64", "p", "fp"), of("q: i64, r: i64", "r", "fr"));
+    let made = "let t = T { r: 41, q: 7 }; let u = T { p: 5 };";
+    let read = "print(t.q); print(t.r); print(u.p); print(fr(t)); print(fp(u));";
+    for (way, imports) in [
+        ("first", "import a;\nimport c;\n"),
+        ("last", "import c;\nimport a;\n"),
+    ] {
+        let files: Files = &[("a", &p), ("c", &qr)];
+        let row = |name: &str| format!("fields_{name}_{way}");
+        let main = main_of(imports, &format!("{made} {read}"));
+        gives(&row("fit"), &main, files, "7 41 5 41 5");
+        let test = format!("{imports}#[test]\nfn reads() {{ {made} assert t.r + u.p == 46; }}\n");
+        tested(&row("test_run"), &test, files, 1);
+        // Only the record without `pub` has these fields.
+        let hidden = qr.replace("pub struct", "struct");
+        let one = main_of(imports, "let t = T { q: 7, r: 41 }; print(t.r);");
+        gives(&row("private"), &one, &[("a", &p), ("c", &hidden)], "41");
+        let list = "let v = [T { q: 1, r: 2 }, T { q: 3, r: 4 }]; print(v[1].r);";
+        gives(&row("list"), &main_of(imports, list), files, "4");
+        // The words of the place, as for `c.T { .. }`.
+        let other = main_of(imports, "print(fp(T { q: 7, r: 41 }));");
+        warned(
+            &row("other"),
+            &other,
+            files,
+            "narrowing",
+            "this is the type `c.T`",
+        );
+        // One layout in both: each of the two is the same record.
+        let same = of("q: i64, r: i64", "q", "fp");
+        let files: Files = &[("a", &same), ("c", &qr)];
+        let main = main_of(
+            imports,
+            "let t = T { q: 7, r: 41 }; print(fp(t) * 100 + fr(t));",
+        );
+        gives(&row("same"), &main, files, "741");
+        // `c` gives out the record of `a`: its own module is written, for an alias makes no literal.
+        let alias = "import a;\npub type T = a.T;\n";
+        let (near, far) = (of("q: i64, r: i64", "r", "fr"), of("p: i64", "p", "fp"));
+        let files: Files = &[("a", &near), ("c", alias), ("d", &far)];
+        for (name, more) in [("alias", ""), ("alias_beside", "import d;\n")] {
+            let main = main_of(&format!("{more}{imports}"), "print(fr(T { q: 7, r: 41 }));");
+            gives(&row(name), &main, files, "41");
+        }
+
+        let said = "ambiguous bare type `T`";
+        for (name, fields) in [("turned", "r: i64, q: i64"), ("type", "q: i64, r: u8")] {
+            let other = of(fields, "q", "fp");
+            let files: Files = &[("a", &other), ("c", &qr)];
+            let main = main_of(imports, "let t = T { q: 7, r: 41 }; print(t.q);");
+            refused(&row(name), &main, files, "E2002", said);
+        }
+        let files: Files = &[("a", &p), ("c", &qr)];
+        for (name, body) in [
+            ("missing", "let t = T { r: 41 }; print(t.r);"),
+            ("unknown", "let t = T { p: 5, z: 1 }; print(t.p);"),
+            ("written_type", "let t: T = T { p: 5 }; print(t.p);"),
+        ] {
+            refused(&row(name), &main_of(imports, body), files, "E2002", said);
+        }
+    }
 }
 
 /// A record pattern names the struct that the literal and the type of the file name.

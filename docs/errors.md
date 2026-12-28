@@ -738,6 +738,9 @@ In a manifest-captured project, a bare cross-module name is resolved against
 the current module's exact imports. If multiple imported modules export the
 same bare function or type name, the checker refuses it with `E2003` for a
 call or `E2002` for a type; qualify the type or remove the conflicting import.
+A record literal says more than its name: where its fields are those of one of the
+records, `T { r: 41 }` is `c.T { r: 41 }`. Two records with these fields in another
+order or with other types stay `E2002`.
 An unimported sibling cannot supply the signature or symbol for an imported
 call. Legacy explicit multi-file checks retain their implicit project metadata
 when no manifest-captured import scope is available.
