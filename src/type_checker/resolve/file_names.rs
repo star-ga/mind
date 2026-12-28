@@ -167,6 +167,7 @@ impl FileNames {
     }
 
     #[cfg(feature = "std-surface")]
+    #[cfg(feature = "cross-module-imports")]
     pub(super) fn has_variant(&self, name: &str) -> bool {
         self.enums.values().any(|variants| variants.contains(name))
     }

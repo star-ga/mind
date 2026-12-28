@@ -87,6 +87,8 @@ impl Imported {
         if let Some((owner, _)) = self.visible.find(name).filter(|_| !name.contains('.')) {
             return Some(format!("{owner}.{name}"));
         }
+        #[cfg(not(feature = "cross-module-imports"))]
+        let _ = name;
         None
     }
 }

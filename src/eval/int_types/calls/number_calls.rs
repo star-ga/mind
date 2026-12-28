@@ -4,12 +4,9 @@
 
 //! Writes the `std.num` function into a number call; lowering and the evaluator run this pass.
 
-use std::collections::BTreeMap;
-
 use super::super::ty::{Int, Ty, is_float};
-use super::super::{Declared, Engine, Typer, lowering_table};
-use crate::ast::{Module, Node, Span, TypeAnn};
-use crate::eval::type_aliases::LocalTypeAliases;
+use super::super::{Declared, Engine, Typer};
+use crate::ast::{Node, Span, TypeAnn};
 
 const UNSIGNED: &str = "`abs`, `min`, `max`, `pow`, `gcd` and `clamp` take `i64` or `f64`, and \
                         an argument is a `u64`: write `x as i64`";
@@ -75,19 +72,31 @@ impl Typer<'_> {
     }
 }
 
-/// Each call by its place in the text, with the name this pass gives it.
-pub(crate) fn targets(module: &Module) -> Vec<(usize, String)> {
-    let aliases = LocalTypeAliases::new(&module.items);
-    let _aliases = aliases.install();
-    crate::eval::callees::install(module, &aliases);
-    let (typed, _) = lowering_table(module).elaborate(module);
-    let mut found = BTreeMap::new();
-    for item in typed.iter().flat_map(|module| &module.items) {
-        crate::type_checker::nerve_walk::walk(item, &mut |node| {
-            if let Node::Call { callee, span, .. } = node {
-                found.insert(span.start(), callee.clone());
-            }
-        });
+#[cfg(feature = "cross-module-imports")]
+pub(crate) use places::targets;
+
+#[cfg(feature = "cross-module-imports")]
+mod places {
+    use std::collections::BTreeMap;
+
+    use super::super::super::lowering_table;
+    use crate::ast::{Module, Node};
+    use crate::eval::type_aliases::LocalTypeAliases;
+
+    /// Each call by its place in the text, with the name this pass gives it.
+    pub(crate) fn targets(module: &Module) -> Vec<(usize, String)> {
+        let aliases = LocalTypeAliases::new(&module.items);
+        let _aliases = aliases.install();
+        crate::eval::callees::install(module, &aliases);
+        let (typed, _) = lowering_table(module).elaborate(module);
+        let mut found = BTreeMap::new();
+        for item in typed.iter().flat_map(|module| &module.items) {
+            crate::type_checker::nerve_walk::walk(item, &mut |node| {
+                if let Node::Call { callee, span, .. } = node {
+                    found.insert(span.start(), callee.clone());
+                }
+            });
+        }
+        found.into_iter().collect()
     }
-    found.into_iter().collect()
 }
