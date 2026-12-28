@@ -47,7 +47,8 @@ fn the_text_of_std_names_the_module_of_each_record() {
     }
 }
 
-/// Run the test `name` in a process of its own: the tables are those of the process.
+/// Run the test `name` in a process of its own: the tables are those of the process. It reads the
+/// bundled std, also while a test beside it names a folder of std in the environment.
 fn alone(name: &str, test: impl FnOnce()) {
     const ALONE: &str = "MIND_TEST_SCHEMAS_ALONE";
     if std::env::var_os(ALONE).is_some() {
@@ -58,6 +59,7 @@ fn alone(name: &str, test: impl FnOnce()) {
     let out = crate::project::child_env::command(test_program)
         .args(["--exact", &name])
         .env(ALONE, "1")
+        .env_remove("MIND_STDLIB_PATH")
         .output()
         .expect("run the test in a process of its own");
     let said = String::from_utf8_lossy(&out.stdout);
@@ -92,5 +94,28 @@ fn a_program_reads_only_the_records_of_std_that_it_names() {
             assert_eq!(compile(text), 1, "a program with a text");
             assert_eq!(compile(text), 0, "the next program with a text");
         },
+    );
+}
+
+/// A folder of std in the environment of the caller is no part of the count: a test beside this one
+/// sets it for a moment.
+// Mutant: `alone` gives its process the environment as it is.
+#[test]
+fn a_folder_of_std_in_the_environment_changes_no_count() {
+    let std = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("std");
+    let test_program = std::env::current_exe().expect("this test program");
+    let out = crate::project::child_env::command(test_program)
+        .args([
+            "--exact",
+            "project::std_struct_schema::tests::a_program_reads_only_the_records_of_std_that_it_names",
+        ])
+        .env("MIND_STDLIB_PATH", std)
+        .output()
+        .expect("run the count in a process with a folder of std");
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success() && said.contains("1 passed"),
+        "{said}{}",
+        String::from_utf8_lossy(&out.stderr)
     );
 }

@@ -66,6 +66,11 @@ const REFUSED: &[(&str, &str, &str)] = &[
         "\"a\"",
     ),
     (
+        "last_change_of_a_way",
+        "fn main() -> i64 { let k = 1; let mut n: i64 = 0; if k == 1 { n = 3; n = \"a\"; } else { n = 4; n = \"b\"; } return n % 100; }",
+        "\"a\"",
+    ),
+    (
         "field",
         "struct B { v: i64 } fn main() -> i64 { let b = B { v: \"12\" }; return b.v % 100; }",
         "\"12\"",
@@ -216,6 +221,7 @@ const WARNED: &[&str] = &[
     "assignment",
     "assignment_no_type",
     "first_of_three_ways",
+    "last_change_of_a_way",
     "field",
     "field_assignment",
     "vec",
