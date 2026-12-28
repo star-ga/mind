@@ -247,6 +247,16 @@ fn reads_of(
     far: &dyn Fn(&str, Option<&str>, bool) -> bool,
     chained: bool,
 ) -> (Reads, Reads) {
+    // The types and the tables below answer for a call, so a file without one pays for this walk alone.
+    let is_call =
+        |n: &ast::Node| matches!(n, ast::Node::Call { .. } | ast::Node::MethodCall { .. });
+    if !module
+        .items
+        .iter()
+        .any(|item| nerve_walk::any(item, &is_call))
+    {
+        return Default::default();
+    }
     let types = build_field_access_types(module);
     let aliases = LocalTypeAliases::new(&module.items);
     let qualified = qualifiers(module);

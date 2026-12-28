@@ -2025,7 +2025,7 @@ fn lower_tensor_binding(
 /// pointers and same-width casts.
 #[cfg(feature = "std-surface")]
 fn scalar_int_cast_width(ty: &TypeAnn) -> Option<u32> {
-    let ty = super::type_aliases::resolve_active(ty);
+    let ty = super::type_aliases::resolve_scalar(ty)?;
     match &ty {
         TypeAnn::ScalarI32 => Some(32),
         TypeAnn::ScalarI64 => Some(64),
@@ -2056,7 +2056,7 @@ fn scalar_int_cast_width(ty: &TypeAnn) -> Option<u32> {
 /// `TypeAnn::Named`. All map to their mask width here.
 #[cfg(feature = "std-surface")]
 fn scalar_uint_cast_width(ty: &TypeAnn) -> Option<u32> {
-    let ty = super::type_aliases::resolve_active(ty);
+    let ty = super::type_aliases::resolve_scalar(ty)?;
     match &ty {
         TypeAnn::ScalarU32 => Some(32),
         TypeAnn::Named(name) => match name.as_str() {
@@ -2086,7 +2086,7 @@ fn scalar_uint_cast_width(ty: &TypeAnn) -> Option<u32> {
 /// and as `TypeAnn::Named`.
 #[cfg(feature = "std-surface")]
 fn scalar_float_cast_width(ty: &TypeAnn) -> Option<u32> {
-    let ty = super::type_aliases::resolve_active(ty);
+    let ty = super::type_aliases::resolve_scalar(ty)?;
     match &ty {
         TypeAnn::ScalarF32 => Some(32),
         TypeAnn::ScalarF64 => Some(64),
@@ -2122,7 +2122,7 @@ fn scalar_float_cast_width(ty: &TypeAnn) -> Option<u32> {
 /// `TypeAnn::Named("u64")` (there is no `ScalarU64` variant).
 #[cfg(feature = "std-surface")]
 fn scalar_int64_cast_signed(ty: &TypeAnn) -> Option<bool> {
-    let ty = super::type_aliases::resolve_active(ty);
+    let ty = super::type_aliases::resolve_scalar(ty)?;
     match &ty {
         TypeAnn::ScalarI64 => Some(true),
         TypeAnn::Named(name) => match name.as_str() {

@@ -114,6 +114,14 @@ pub(crate) fn resolve_active(ty: &TypeAnn) -> TypeAnn {
     resolve_in_file(ty)
 }
 
+/// [`resolve_active`] for a question about a scalar. No alias makes a scalar of a tensor, so `None` says so
+/// before its shape is copied.
+#[cfg(feature = "std-surface")]
+pub(crate) fn resolve_scalar(ty: &TypeAnn) -> Option<TypeAnn> {
+    let shaped = matches!(ty, TypeAnn::Tensor { .. } | TypeAnn::DiffTensor { .. });
+    (!shaped).then(|| resolve_active(ty))
+}
+
 /// `read` of the type `ty`, in which each name that `open` takes is a type parameter of a function
 /// and no alias.
 pub(crate) fn beside_params(
