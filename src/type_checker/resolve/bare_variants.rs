@@ -103,7 +103,11 @@ pub(in crate::type_checker) fn qualified(module: &Module) -> Option<Module> {
 #[cfg(feature = "std-surface")]
 fn refused_below(pattern: &Pattern) -> bool {
     let own_enums = || super::file_names::current().is_some_and(|names| names.has_enum());
-    let of_user = |path: &str| !path.contains([':', '.']) && (!is_predeclared(path) || own_enums());
+    // A variant that the file does not see has the report of its name.
+    let of_user = |path: &str| match is_predeclared(path) {
+        true => own_enums(),
+        false => current().0.contains_key(path),
+    };
     match pattern {
         Pattern::EnumVariant { path, args } => {
             of_user(path)
@@ -139,29 +143,34 @@ pub(in crate::type_checker) fn pattern_code(name: &str) -> &'static str {
 fn no_variant(owner: &str, variant: &str) -> Option<String> {
     let names = super::file_names::current()?;
     let of_file = names.variant(owner, variant).map(|(_, has)| has);
-    #[cfg(not(feature = "std-surface"))]
-    let of_project = || None;
-    #[cfg(feature = "std-surface")]
-    let of_project = || {
-        let head = format!("{owner}::");
-        let is_own = |key: &&String| key.strip_prefix(&head).is_some_and(|v| !v.contains(':'));
-        crate::ir::with_global_enums(|g| {
-            #[cfg(feature = "cross-module-imports")]
-            let tags = &g.qualified.variant_tags;
-            #[cfg(not(feature = "cross-module-imports"))]
-            let tags = &g.variant_tags;
-            let mut own = tags.keys().filter(is_own).peekable();
-            own.peek()?;
-            Some(own.any(|key| key[head.len()..] == *variant))
-        })
-    };
-    let has = of_file.or_else(of_project)?;
+    let has = of_file.or_else(|| of_project(owner, variant))?;
     (!has).then(|| {
         format!(
             "the matched value is of the enum `{owner}`, which has no variant `{variant}`; name a \
              variant of `{owner}`"
         )
     })
+}
+
+/// Has the enum `owner` of the project the variant? `None` for an enum that no table holds.
+#[cfg(feature = "std-surface")]
+fn of_project(owner: &str, variant: &str) -> Option<bool> {
+    let head = format!("{owner}::");
+    let is_own = |key: &&String| key.strip_prefix(&head).is_some_and(|v| !v.contains(':'));
+    crate::ir::with_global_enums(|g| {
+        #[cfg(feature = "cross-module-imports")]
+        let tags = &g.qualified.variant_tags;
+        #[cfg(not(feature = "cross-module-imports"))]
+        let tags = &g.variant_tags;
+        let mut own = tags.keys().filter(is_own).peekable();
+        own.peek()?;
+        Some(own.any(|key| key[head.len()..] == *variant))
+    })
+}
+
+#[cfg(not(feature = "std-surface"))]
+fn of_project(_owner: &str, _variant: &str) -> Option<bool> {
+    None
 }
 
 /// Has an enum of the file the variant `name`?

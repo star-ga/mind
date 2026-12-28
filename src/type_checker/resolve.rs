@@ -501,7 +501,7 @@ impl<'a> Resolver<'a> {
                     (qualified_call, self.path_fault(callee, false))
                 {
                     self.report(callee, *span, true, fault);
-                } else if !qualified_call && self.is_fn_value_call(callee) {
+                } else if !qualified_call && self.is_fn_value_call(callee, *span) {
                     // Calling a function value (`let f = add1  f(41)`): the
                     // callee resolves only as a local binding and to nothing
                     // emittable. Reject at compile (E2012) rather than letting
@@ -510,7 +510,7 @@ impl<'a> Resolver<'a> {
                         name: callee.clone(),
                         span: *span,
                         is_call: true,
-                        suggestion: None,
+                        suggestion: self.hidden_function(callee, *span),
                         variant_of: None,
                         undeclared_assign: false,
                         fn_value_call: true,

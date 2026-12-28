@@ -10,8 +10,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+#[path = "members/imported.rs"]
+mod imported;
 #[path = "members/root.rs"]
 mod root;
+pub(crate) use imported::functions_imported;
 
 use super::{ModuleExports, ModuleTable, collect_module_exports, module_path_of};
 use crate::ast::{Node, TypeAnn};

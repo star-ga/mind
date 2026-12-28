@@ -5,24 +5,19 @@
 //! `name = value` as an argument is read as `value` at its place, so the name has to be the name
 //! of the parameter there.
 //!
-//! Judged here: a function, a closure and a method of the file, and a method that no function of
-//! the file can be. `patterns::construct` has the variants, and the type check has the functions
-//! of other files, whose declarations this parse does not see, and the functions inside of
-//! functions, whose places it knows.
+//! Judged here: a function and a closure of the file. `patterns::construct` has the variants, and
+//! the type check (`call_arity::argument_names`) has the functions of other files, whose
+//! declarations this parse does not see, the functions inside of functions, whose places it knows,
+//! and each method, for it knows the type of the receiver.
 
-use super::{Cx, Literal, Node};
+use super::{Cx, Node};
 use crate::ast::{ArgumentNames, Param, Span};
 use crate::type_checker::nerve_walk::walk;
 
 const CODE: &str = "E1107";
 
-/// The words that the tensor operations take; they are no names of parameters.
-const OF_TENSORS: [&str; 10] = [
-    "axes", "axis", "dim", "dims", "dtype", "keepdims", "padding", "shape", "stride", "strides",
-];
-
 /// The name that the text gives to the argument `arg`, when the parser read one there.
-pub(crate) fn written_name<'s>(src: &'s str, names: &ArgumentNames, arg: &Node) -> Option<&'s str> {
+fn written_name<'s>(src: &'s str, names: &ArgumentNames, arg: &Node) -> Option<&'s str> {
     let at = names.get(&(arg.span().start(), arg.span().end()))?;
     src.get(at.start()..at.end())
 }
@@ -68,6 +63,18 @@ pub(crate) fn first_name<'s>(
     given.find_map(|(at, arg)| Some((at, written_name(src, names, arg)?)))
 }
 
+/// The parameters of each function of `items` that `value.method(..)` can call, without the
+/// receiver.
+#[cfg(feature = "std-surface")]
+pub(crate) fn methods<'m>(items: &'m [Node], method: &str) -> Vec<Vec<&'m str>> {
+    let all = super::names::Names::of(items);
+    let targets = all.targets(method, true).into_iter();
+    let targets = targets.map(|i| names(&all.bodies()[i].params));
+    targets
+        .map(|list| list[1.min(list.len())..].to_vec())
+        .collect()
+}
+
 fn names(params: &[Param]) -> Vec<&str> {
     params.iter().map(|p| p.name.as_str()).collect()
 }
@@ -93,31 +100,6 @@ impl<'m> Cx<'_, 'm> {
         self.judge(args, &lists);
     }
 
-    /// `value.method(..)`, and `Type.method(..)`, which has no receiver.
-    pub(super) fn named_method(&mut self, receiver: &Node, method: &str, args: &[Node]) {
-        let Some((at, name)) = first_name(self.src, self.argument_names, args) else {
-            return;
-        };
-        let of_type = matches!(receiver, Node::Lit(Literal::Ident(name), _)
-            if self.names.types.contains(name.as_str()));
-        let bodies = self.names.bodies();
-        let targets = self.names.targets(method, true).into_iter();
-        let lists: Vec<Vec<&str>> = targets
-            .map(|i| {
-                let all = names(&bodies[i].params);
-                let from = usize::from(!of_type).min(all.len());
-                all[from..].to_vec()
-            })
-            .collect();
-        if !lists.is_empty() {
-            self.judge(args, &lists);
-        } else if !OF_TENSORS.contains(&name) && !self.imports() {
-            // With an import the method may be one of another file, which takes the values by
-            // place: it is not refused where the function is not known.
-            self.refuse(args[at].span(), CODE, no_names(name, method));
-        }
-    }
-
     /// Refuse the arguments when none of `lists`, the parameters of each callee that is possible,
     /// has their names in their order.
     fn judge(&mut self, args: &[Node], lists: &[Vec<&str>]) {
@@ -133,17 +115,6 @@ impl<'m> Cx<'_, 'm> {
             let said = message(name, param);
             self.refuse(args[at].span(), CODE, said);
         }
-    }
-
-    /// Has the file an `import`?
-    fn imports(&self) -> bool {
-        let mut found = false;
-        for item in self.items {
-            walk(item, &mut |node: &Node| {
-                found |= matches!(node, Node::Import { .. })
-            });
-        }
-        found
     }
 
     /// Is `name` a function that stands inside of a function of the file?

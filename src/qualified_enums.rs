@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 #[cfg(feature = "cross-module-imports")]
-use crate::{ast::TypeAnn, eval::int_types::Numbers};
+use crate::{ast::TypeAnn, eval::int_types::Numbers, project::active_module_table::import_paths};
 
 #[cfg(feature = "cross-module-imports")]
 mod alias_closure;
@@ -390,10 +390,9 @@ pub(crate) fn module_imports(module: &crate::ast::Module) -> Vec<String> {
         match item {
             // `module name { use x ... }` is a transparent Block: its imports are the file's.
             crate::ast::Node::Block { stmts, .. } => pending.extend(stmts.iter().rev()),
-            crate::ast::Node::Import { path, .. } => imports.push(
-                crate::project::active_module_table::resolve_import(owner.as_deref(), path)
-                    .unwrap_or_else(|| path.join(".")),
-            ),
+            crate::ast::Node::Import { path, .. } => {
+                imports.extend(import_paths(owner.as_deref(), path));
+            }
             _ => {}
         }
     }

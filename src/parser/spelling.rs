@@ -21,6 +21,13 @@ use super::{P, ParseError};
 use crate::ast::{Attribute, Literal, Node, Span};
 
 impl P<'_> {
+    /// Note the constant or the alias that starts here when it has no `pub`.
+    pub(super) fn note_pub(&mut self, is_pub: bool) {
+        if !is_pub && (self.at_keyword(b"const") || self.at_keyword(b"type")) {
+            self.spelling.private_starts.insert(self.pos);
+        }
+    }
+
     /// `import a.b [as c];`, after an optional `pub` (`public`) the caller consumed.
     pub(super) fn parse_import(&mut self, public: bool) -> Result<Node, ParseError> {
         let start = self.pos;

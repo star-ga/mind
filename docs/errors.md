@@ -400,6 +400,13 @@ A record of the file and one of an import with the same name, that both have a f
 for the same method (`List` with `list_add`, twice), get the warning `two_records`:
 `value.add(..)` can call the wrong one. Rename one of the two records.
 
+An item without `pub` is an item of its own file. A use in another
+file gets the warning `private_item`, which names the item and its module: write `pub`
+before it. Release 0.11 refuses it. Such an item hides no other one: the name is the `pub`
+item of another import, or what the compiler or std gives without an import. `min`, `gcd` and
+`clamp` came after 0.10.8: a function without `pub` of such a name keeps it in this release, with
+the warning.
+
 `{ a }` in a `let` or a constant without a written type, an argument or a `return` is a
 set of one element where
 its type or its uses say so, else the value `a`. There it gets the warning `one_value`:
@@ -571,19 +578,28 @@ number made from it:
 a name, `1 + 2` and `(5)`. `E2408` refuses a number outside of the range of `i64`:
 `enum E { A = 18446744073709551615 }`, and the variant after one with the largest `i64`.
 `E2720` refuses a second declaration of a name: two functions, a function and an external
-function, an enum or a constant beside a function in one list of items, two different aliases or
-enums, two parameters of one function, and two fields of one struct. The message gives
-the line of the first one. The items of a file, of each `module` block and of each block of a function
-are a list of their own.
-An alias may stand beside a struct or an enum of its name, which is then what the name means. Two
-structs and two constants are `E2035`, and so are two functions, two different aliases that a block
-writes, and two enums whose parts a block would read in another way, in two blocks of one file.
+function, two different aliases or enums, two parameters of one function, and two fields of one
+struct. The message gives the line of the first one. The items of a file, of each `module` block and
+of each block of a function are a list of their own. Two items of two kinds, such as a struct and a
+function, may have one name in this release; 0.11 refuses them. Two structs and two constants are
+`E2035`, and so are two functions, two different aliases that a block writes, and two enums whose
+parts a block would read in another way, in two blocks of one file.
+
+A call of a name that a value has, beside a function of that name (`let a = 6; a(2)`), calls the
+function and gets the warning `hidden_call`; 0.11 refuses it. Without such a function it is `E2012`.
 
 `E1007` refuses `true` or `false` as the name of a parameter, a variable, a constant, a function or
 a type. `E1107` refuses an argument `name = value` whose name is not the name of the parameter at
 its place, for a call gives its values in order, and a name where the values have none: a variant
-such as `E::V(x, y)` and a method of a collection. `E2003` also refuses `Ok(..)` or `Err(..)` with
-`unwrap_or` or another method of a `Result` behind it, in a file that has a function of that name.
+such as `E::V(x, y)` and a method of a collection. For `value.method(..)` the names are those of the
+method that the type of the value has. Where the type is not known, each method of that name has to
+take them. `mindc test` refuses the same names.
+
+`E2003` also refuses `Some(..)`, `Ok(..)` or `Err(..)` with `unwrap_or` or another method of an
+`Option` or a `Result` behind it, in a file with a function of that name, its own one or a `pub` one
+of an import, whose result has no such method. Where the result has the method, the function runs.
+A function of a file that this one does not import, and one beside the item that `use side.f` names,
+has no say: the call builds the variant.
 
 `E2008` refuses an arm with a variant that the enum of the matched value does not have, also where
 the pattern is the bare name of a variant of another enum.

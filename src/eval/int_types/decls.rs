@@ -403,15 +403,13 @@ impl Schemas {
         self.payloads.keys()
     }
 
-    /// The schema of `name`: of the module `owner` first, for a name with several layouts.
+    /// The schema of `name`: the one that the module `owner` means, for a name with several layouts.
     pub(in crate::eval) fn fields(&self, name: &str, owner: Option<&str>) -> Option<Fields> {
-        let own = owner.map(|owner| format!("{owner}.{name}"));
         crate::ir::with_global_enums(|g| {
             let qualified = |key: &str| g.qualified_structs.get(key).cloned();
-            let found = own
-                .as_deref()
-                .and_then(qualified)
-                .or_else(|| qualified(name));
+            let own = owner.map(|owner| crate::project::std_struct_schema::meant(g, owner, name));
+            let own = own.as_deref().and_then(qualified);
+            let found = own.or_else(|| qualified(name));
             let found = found.or_else(|| qualified(&format!("crate.{name}")));
             found
                 .or_else(|| self.structs.get(name).cloned().flatten())

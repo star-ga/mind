@@ -216,7 +216,8 @@ fn qualified_owner(
 }
 
 /// `ty`, written in `module`, with the owner of each struct of `layouts` that it names: the
-/// module itself, else the one import that exports the struct, else the one that declares it.
+/// module itself, else the import of the struct (`use a.S`), else the one import that gives the
+/// struct out, else the one that declares it.
 #[cfg(feature = "cross-module-imports")]
 pub(crate) fn own_type(
     layouts: &BTreeSet<String>,
@@ -239,6 +240,14 @@ pub(crate) fn own_type(
                     qualified_owner(layouts, module, imports, qualifier, tail)
                 }
                 None => own
+                    .or_else(|| {
+                        let item = |path: &&String| path.rsplit('.').next() == Some(name);
+                        let mut items = imports.iter().filter(item);
+                        items.find_map(|path| {
+                            let key = layouts.get(&canonical_module(path));
+                            key.or_else(|| layouts.get(path)).cloned()
+                        })
+                    })
                     .or_else(|| {
                         let found: Vec<String> = imports.iter().filter_map(of).collect();
                         let open = |key: &&String| !layouts.contains(&format!("!{key}"));
@@ -277,6 +286,23 @@ pub(crate) fn own_type(
         },
         other => other.clone(),
     }
+}
+
+/// The key of the struct that `module` means by `name`: its own one, else the one of [`own_type`].
+pub(crate) fn meant(g: &crate::ir::GlobalEnums, module: &str, name: &str) -> String {
+    let own = format!("{module}.{name}");
+    #[cfg(feature = "cross-module-imports")]
+    if !g.owned_layouts.is_empty() && !g.qualified_structs.contains_key(&own) {
+        let imports = g.qualified.module_imports.get(module);
+        let imports = imports.map_or(&[][..], Vec::as_slice);
+        let ty = TypeAnn::Named(name.to_string());
+        if let TypeAnn::Named(key) = own_type(&g.owned_layouts, module, imports, &ty) {
+            return key;
+        }
+    }
+    #[cfg(not(feature = "cross-module-imports"))]
+    let _ = g;
+    own
 }
 
 static SCHEMAS: OnceLock<BTreeMap<String, StructSchema>> = OnceLock::new();

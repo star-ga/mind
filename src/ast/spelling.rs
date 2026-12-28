@@ -108,6 +108,9 @@ pub struct SourceSpelling {
     /// The place of each name that an argument is written with (`f(name = value)`), by the place
     /// of its value. Only these are names: a comment or another `=` in front of a value is none.
     pub argument_names: ArgumentNames,
+    /// Where each constant and each type alias without `pub` starts: these nodes have no
+    /// `is_pub`. A module that is put together from others names none here.
+    pub private_starts: std::collections::BTreeSet<usize>,
 }
 
 /// [`SourceSpelling::argument_names`].
@@ -125,6 +128,12 @@ pub(crate) fn ends_in_semicolon(braces: &[Span], last: &Node, form: Span) -> boo
 }
 
 impl SourceSpelling {
+    /// Is `item`, a constant or a type alias, written with `pub`?
+    #[cfg(feature = "cross-module-imports")]
+    pub(crate) fn is_pub(&self, item: &Node) -> bool {
+        !self.private_starts.contains(&item.span().start())
+    }
+
     /// What a module keeps when items of other files join it: the words of its literals.
     pub(crate) fn literals(self) -> Self {
         Self {

@@ -71,7 +71,7 @@ pub const UNREACHABLE: &[(&str, &str)] = &[
     ),
     (
         "lane.ir.parameter_binding",
-        "lowering binds parameters in declared order; duplicates refuse as lane.source.duplicate_parameter",
+        "lowering binds parameters in declared order; the parser refuses duplicates (E2720)",
     ),
     (
         "lane.ir.semantic_type",

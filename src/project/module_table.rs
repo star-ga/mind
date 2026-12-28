@@ -102,10 +102,7 @@ pub struct ModuleExports {
     /// Names declared in this module's `export { ... }` block(s),
     /// sorted + deduplicated for deterministic resolution.
     pub exported: Vec<String>,
-    /// RFC 0005 Phase B — full signatures for every auto-exported
-    /// `pub fn`.  Indexed by fn name; populated only on the
-    /// auto-export path (the `export { ... }` block path stays
-    /// empty by construction).
+    /// The signature of each function in `exported` and of each method, sorted by name.
     pub exported_fns: Vec<ExportedFn>,
     /// `extern "C"` declarations. Kept off `exported_fns` so a cross-module
     /// call is not typed as an ordinary MIND `func.call`. The lowerer emits
@@ -121,11 +118,11 @@ pub struct ModuleExports {
     /// Functions that an `export { ... }` block leaves out. No import sees
     /// them, but each one is a symbol of the linked program.
     pub unexported_fns: Vec<String>,
-    /// Functions without `pub` on the auto-export path; only the four io calls read it.
+    /// Functions and constants without `pub` on the auto-export path.
     pub unshown: Vec<String>,
-    /// Each function and method of an `impl`, with its number of parameters and the type that
+    /// Each function and method of an `impl`, with the names of its parameters and the type that
     /// its `impl` names, also where the export list leaves it out: `value.name()` reaches it.
-    pub fn_params: BTreeMap<String, (usize, Option<String>)>,
+    pub fn_params: BTreeMap<String, (Vec<String>, Option<String>)>,
     /// Functions that carry `#[deterministic]` or `#[q16]` (RFC 0012 §5.1).
     pub marked: Vec<String>,
     /// Each name that the module declares, with each variant of its enums, also one that no
@@ -144,10 +141,16 @@ impl ModuleTable {
         Self::default()
     }
 
-    /// Whether `module` has `name` as a function without `pub`.
+    /// Whether `module` has `name` as a function or a constant without `pub`.
     pub(crate) fn is_unshown(&self, module: &str, name: &str) -> bool {
         let has = |m: &ModuleExports| m.unshown.iter().any(|n| n == name);
         self.modules.get(module).is_some_and(has)
+    }
+
+    /// Has a module of the program such a name?
+    pub(crate) fn has_unshown(&self) -> bool {
+        let has = |m: &ModuleExports| !m.unshown.is_empty() && !m.module_path.starts_with("std.");
+        self.modules.values().any(has)
     }
 
     pub fn len(&self) -> usize {
@@ -297,7 +300,7 @@ impl ModuleTable {
     pub(crate) fn program_has(&self, name: &str, params: usize) -> bool {
         let std = |path: &str| path.trim_start_matches("crate.").starts_with("std.");
         let mut files = self.modules.values().filter(|m| !std(&m.module_path));
-        files.any(|m| m.fn_params.get(name).is_some_and(|found| found.0 == params))
+        files.any(|m| (m.fn_params.get(name)).is_some_and(|f| f.0.len() == params))
     }
 
     /// The number of parameters of the function `name`, and whether an `impl` gives it. `None`
@@ -306,9 +309,9 @@ impl ModuleTable {
     pub(crate) fn fn_params(&self, name: &str) -> Option<(Option<usize>, bool)> {
         let mut all = self.modules.values().filter_map(|m| m.fn_params.get(name));
         let (first, of_impl) = all.next()?;
-        let start = (Some(*first), of_impl.is_some());
+        let start = (Some(first.len()), of_impl.is_some());
         Some(all.fold(start, |(count, any), (other, one)| {
-            (count.filter(|c| c == other), any || one.is_some())
+            (count.filter(|c| *c == other.len()), any || one.is_some())
         }))
     }
 
@@ -501,13 +504,13 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
                     exported_fns.push(signature(fd.name.clone(), fd, &aliases));
                 }
                 Node::StructDef { name, .. } => exported.push(name.clone()),
-                // A sibling reads a constant by its BARE name, so the name must be exported, or
-                // `cm_symbol_exported` calls it undefined (E2002). Its VALUE is in the project
-                // const table (`build_project_consts`). ExternConst / TypeAlias / EnumDef have
-                // no value there: exporting them would only move the refusal to the native
-                // compile path, without a diagnostic. Enum variants resolve through the
-                // global-enums registry, a sibling type through type resolution.
-                Node::Const { name, .. } => exported.push(name.clone()),
+                // A sibling reads a constant by its BARE name, so the name must be exported. Its
+                // VALUE is in the project const table (`build_project_consts`). The other items
+                // have no value there: enums and types resolve through their own registry.
+                Node::Const { name, .. } => {
+                    unshown.extend((!ast.spelling.is_pub(item)).then(|| name.clone()));
+                    exported.push(name.clone());
+                }
                 Node::ExternBlock {
                     callconv,
                     binding,
@@ -530,10 +533,11 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
             }
         }
     }
+    let named = |fd: &FnDefData| fd.params.iter().map(|p| p.name.clone()).collect::<Vec<_>>();
     let mut fn_params = BTreeMap::new();
     for item in &items {
         if let Node::FnDef(fd, _) = item {
-            fn_params.insert(fd.name.clone(), (fd.params.len(), None));
+            fn_params.insert(fd.name.clone(), (named(fd), None));
         }
     }
     // A method of an impl is the function that `desugar_traits` makes of it.
@@ -553,7 +557,7 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
                 if let Node::FnDef(fd, _) = method {
                     let name = format!("{}_{}", type_name.to_lowercase(), fd.name);
                     let of = Some(type_name.clone());
-                    fn_params.insert(name.clone(), (fd.params.len(), of));
+                    fn_params.insert(name.clone(), (named(fd), of));
                     if given {
                         exported_fns.push(signature(name, fd, &aliases));
                     }
@@ -569,8 +573,7 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
     }
     exported.sort();
     exported.dedup();
-    // By name, so that resolution is deterministic across file orderings, as for `exported`. A
-    // name is unique within a module (the parser rejects duplicates).
+    // The order of the files decides nothing: sorted as `exported` is.
     exported_fns.sort_by(|a, b| a.name.cmp(&b.name));
     // A MIND function and an extern of one name are not one ABI: the extern record goes.
     exported_externs.retain(|ext| exported_fns.iter().all(|fun| fun.name != ext.name));

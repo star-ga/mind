@@ -70,7 +70,6 @@ pub(super) fn imported(_name: &str, _kind: Member) -> bool {
 }
 
 /// Is the name at `span` written with a module, so that it is no local name?
-#[cfg(feature = "std-surface")]
 pub(crate) fn has_module(span: crate::ast::Span) -> bool {
     #[cfg(feature = "cross-module-imports")]
     {

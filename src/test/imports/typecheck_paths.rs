@@ -24,7 +24,12 @@ pub(super) fn resolve_typecheck_imports(
         for item in items {
             match item {
                 Node::Import { path, .. } => {
-                    if let Some(target) = scope.resolve_import_path(owner, path) {
+                    // `use a.S` names an item and `import main;` the root file: the path stays, for
+                    // the check resolves it by the same scope.
+                    let whole =
+                        |target: &str| target.rsplit('.').next() == path.last().map(String::as_str);
+                    let target = scope.resolve_import_path(owner, path);
+                    if let Some(target) = target.filter(|target| whole(target)) {
                         let written = path.join(".");
                         let written = written.strip_prefix("crate.").unwrap_or(&written);
                         paths.insert((target.to_string(), written.to_string()));

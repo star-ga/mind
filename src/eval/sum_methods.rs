@@ -43,6 +43,20 @@ pub(crate) fn is_sum_method(method: &str) -> bool {
     method_families(method).is_some()
 }
 
+/// Is `ty` a prelude sum that has the table method `method`?
+#[cfg(feature = "std-surface")]
+pub(crate) fn has_method(ty: &crate::ast::TypeAnn, method: &str) -> bool {
+    use crate::ast::TypeAnn;
+    let (TypeAnn::Named(name) | TypeAnn::Generic { name, .. }) = ty else {
+        return false;
+    };
+    let families = method_families(method).unwrap_or_default();
+    families.iter().any(|family| match family {
+        Family::Result => name == "Result",
+        Family::Option => name == "Option",
+    })
+}
+
 /// The name of a table method, for a diagnostic with a static name.
 #[cfg(feature = "std-surface")]
 pub(super) fn table_name(method: &str) -> Option<&'static str> {
