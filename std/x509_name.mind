@@ -77,54 +77,27 @@ pub fn x509_rdn_ok(cert: i64, off: i64, lim: i64) -> i64 {
 // ---------------------------------------------------------------------------
 
 pub fn x509_dns_match(pat: i64, pat_len: i64, host: i64, host_len: i64) -> i64 {
-    if pat_len < 1 || host_len < 1 {
+    // both hold only the bytes of a DNS name, so an IP literal with a colon is none
+    if x509_dns_id_ok(pat, pat_len) == 0 || x509_dns_base_ok(host, host_len) == 0 {
         return 0;
     }
-    // a DNS-ID is non-empty labels, with no dot at either end (RFC 5280 §4.2.1.6)
-    if x509_dns_labels(pat, pat_len) == 0 {
-        return 0;
-    }
-    // find '*' in pattern
-    let mut i: i64 = 0;
-    let mut star: i64 = -1;
-    while i < pat_len {
-        if xb(pat, i) == 42 {
-            if star >= 0 {
-                // at most one wildcard allowed
-                return 0;
-            }
-            star = i;
-        }
-        i = i + 1;
-    }
-    if star < 0 {
+    if xb(pat, 0) != 42 {
         // no wildcard: exact case-insensitive match
         return xb_ci_eq(pat, pat_len, host, host_len);
     }
-    // wildcard only as complete left-most label "*."
-    if star != 0 {
-        return 0;
-    }
-    if pat_len < 2 {
-        return 0;
-    }
-    if xb(pat, 1) != 46 {
-        return 0;
-    }
-    // two or more non-empty labels behind "*.": "*.test" is not a DNS-ID
+    // two or more labels behind "*.": "*.test" is not a DNS-ID
     if x509_dns_labels(pat + 2, pat_len - 2) < 2 {
         return 0;
     }
-    // host must be <label> + pat[1..], label nonempty and without '.'
+    // host must be <label> + pat[1..], the label not empty and without '.'
     let suffix_len: i64 = pat_len - 1;
-    if host_len <= suffix_len {
+    let label_len: i64 = host_len - suffix_len;
+    if label_len < 1 {
         return 0;
     }
-    let label_len: i64 = host_len - suffix_len;
     let mut j: i64 = 0;
     while j < label_len {
         if xb(host, j) == 46 {
-            // left-most label may not contain a dot
             return 0;
         }
         j = j + 1;

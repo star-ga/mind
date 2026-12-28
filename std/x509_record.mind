@@ -122,12 +122,13 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     let sa_hlen: i64 = __mind_load_i64(t + 8);
     let sa_total: i64 = sa_hlen + __mind_load_i64(t + 16);
     let sa_content: i64 = sapos + sa_hlen;
-    if x509_open(cert, sa_content, n, 6, t) != 0 {
+    let sa_end: i64 = sapos + sa_total;
+    if x509_open(cert, sa_content, sa_end, 6, t) != 0 {
         return -1;
     }
     let sigoid_off: i64 = sa_content + __mind_load_i64(t + 8);
     let sigoid_len: i64 = __mind_load_i64(t + 16);
-    let sigoid_total: i64 = __mind_load_i64(t + 8) + sigoid_len;
+    let sigpar: i64 = sigoid_off + sigoid_len;
     let mut alg: i64 = 0;
     if oid_is_rsa_fam(cert, sigoid_off, sigoid_len, 11) == 1 {
         alg = 1;
@@ -142,15 +143,20 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
         alg = 4;
     }
     __mind_store_i64(rec + 64, alg);
+    // Behind the OID: NULL or nothing with RSA (RFC 8017), nothing with ECDSA (RFC 5758 3.2).
+    let is_null: i64 = sa_end - sigpar == 2 && xb(cert, sigpar) == 5 && xb(cert, sigpar + 1) == 0;
+    if sigpar != sa_end && (alg > 2 || (alg == 1 && is_null == 0)) {
+        return -1;
+    }
     if alg == 2 {
-        let salt: i64 = x509_pss_params(cert, sa_content, sapos + sa_total, sigoid_total, rec);
+        let salt: i64 = x509_pss_params(cert, sa_content, sa_end, sigpar - sa_content, rec);
         if salt < 0 {
             return salt;
         }
         __mind_store_i64(rec + 72, salt)
     }
 
-    let sigpos: i64 = sapos + sa_total;
+    let sigpos: i64 = sa_end;
     if x509_open(cert, sigpos, n, 3, t) != 0 {
         return -1;
     }
@@ -251,10 +257,7 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     __mind_store_i64(rec + 56, __mind_load_i64(t + 8) + __mind_load_i64(t + 16));
     p = p + __mind_load_i64(t + 8) + __mind_load_i64(t + 16);
 
-    if x509_time_unix(cert, t1_off, t1_len, t1tag, rec + 80) != 0 {
-        return -1;
-    }
-    if x509_time_unix(cert, t2_off, t2_len, t2tag, rec + 88) != 0 {
+    if x509_time_unix(cert, t1_off, t1_len, t1tag, rec + 80) != 0 || x509_time_unix(cert, t2_off, t2_len, t2tag, rec + 88) != 0 {
         return -1;
     }
 
@@ -266,7 +269,7 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     let mut ps: i64 = p + __mind_load_i64(t + 8);
     let spki_end: i64 = ps + __mind_load_i64(t + 16);
     // algorithm AlgorithmIdentifier
-    if der_tlv(cert, ps, spki_end, t) != 0 {
+    if x509_open(cert, ps, spki_end, 48, t) != 0 {
         return -1;
     }
     let alg_content: i64 = ps + __mind_load_i64(t + 8);

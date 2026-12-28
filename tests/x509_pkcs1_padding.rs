@@ -220,7 +220,8 @@ fn an_rsa_exponent_above_31_bits_is_a_key_refusal() {
 }
 
 /// The search has one bound for the work of its RSA checks: the multiplications of 64 checks with
-/// the exponent 65537 (17 each). An exponent of 31 one bits costs 60, so 18 checks spend it.
+/// the exponent 65537 (17 each). An exponent of 31 one bits costs 60, so 18 checks spend it. The
+/// bound is no word of the caller: his path has 8 positions, and the word behind them stays.
 #[test]
 fn the_rsa_work_of_one_path_search_has_a_bound() {
     let Some(so) = build_x509_so() else { return };
@@ -233,12 +234,44 @@ fn the_rsa_work_of_one_path_search_has_a_bound() {
         let base = rsa_bytes(exponent);
         let leaf = rsa_record(&base, exponent);
         let anchors = [leaf; 20];
-        let mut path = [0i64; 9];
-        (path[0], path[8]) = (leaf.as_ptr() as i64, 64 * 17);
-        let mut left = 64i64;
-        let (recs, anchors) = (leaf.as_ptr() as i64, anchors.as_ptr() as i64);
-        let (path, budget) = (path.as_mut_ptr() as i64, &mut left as *mut i64 as i64);
-        let got = unsafe { search(recs, 1, anchors, 20, path, 1, 1, 0, budget) };
-        assert_eq!((got, 64 - left), want, "exponent {exponent:02x?}");
+        for behind in [0, 1 << 40] {
+            let mut path = [0i64; 9];
+            (path[0], path[8]) = (leaf.as_ptr() as i64, behind);
+            let mut left = 64i64;
+            let (recs, anchors) = (leaf.as_ptr() as i64, anchors.as_ptr() as i64);
+            let (at, budget) = (path.as_mut_ptr() as i64, &mut left as *mut i64 as i64);
+            let got = unsafe { search(recs, 1, anchors, 20, at, 1, 1, 0, budget) };
+            assert_eq!((got, 64 - left), want, "exponent {exponent:02x?}");
+            assert_eq!(path[8], behind, "the word behind the path");
+            for depth in [0, 9] {
+                let got = unsafe { search(recs, 1, anchors, 20, at, depth, 1, 0, budget) };
+                assert_eq!(got, -13, "a path of {depth} certificates");
+            }
+        }
     }
+}
+
+/// The path of the caller holds the certificates that the search tried last: an intermediate that
+/// does not lead to an anchor is at its second position.
+#[test]
+fn the_path_of_the_caller_holds_what_was_tried() {
+    let Some(so) = build_x509_so() else { return };
+    let lib = unsafe { Library::new(so).expect("dlopen x509 .so") };
+    let search: Symbol<SearchFn> = unsafe { lib.get(b"x509_path_search\0").unwrap() };
+    let mut em = valid_em(256, &[0]);
+    let n = modulus_for(&em);
+    em[..256].copy_from_slice(&n);
+    // One byte is signed, the exponent is 3 and the signature is 3 * 2^681: the check is good.
+    let mut base = [&em[..], &[3], &[0; 271]].concat();
+    base[272 + 170] = 0x06;
+    base[260] = 0;
+    let mut rec = rsa_record(&base, &[3]);
+    rec[2] = 260;
+    let recs = [rec, rec];
+    let mut path = [recs[0].as_ptr() as i64, 0, 0, 0, 0, 0, 0, 0];
+    let mut left = 64i64;
+    let (at, budget) = (path.as_mut_ptr() as i64, &mut left as *mut i64 as i64);
+    let got = unsafe { search(recs.as_ptr() as i64, 2, at, 0, at, 1, 1, 0, budget) };
+    assert_eq!((got, 64 - left), (-7, 1));
+    assert_eq!(path[1], recs[1].as_ptr() as i64);
 }
