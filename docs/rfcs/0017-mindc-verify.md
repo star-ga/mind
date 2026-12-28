@@ -343,9 +343,10 @@ Rules:
 A mic@3 body holds the name of each parameter and the value ids of a function. The
 declared types of the parameters and of the result are in a type record directly after the
 function: a declaration with the name `fn ` + the name of the function. Each type is in
-the form that the compiler writes it (`[T]` as `&[T]`, `usize` as `u64`), an alias as its
-target and an imported type with its module; the element type of a tensor that is an alias
-of no name keeps the alias name. A missing result is not written: the bytes of
+the form that the compiler writes it (`[T]` as `&[T]`, `usize` as `u64`, the list `Vec<T>`
+as `array<T>`), an alias as its target and an imported type with its module; the element
+type of a tensor that is an alias of no name keeps the alias name. A missing result is not
+written: the bytes of
 `fn f(a: i64) { a }` and of `fn f(a: i64) -> i64 { a }` are equal.
 
 - A compiler writes the record for each function whose signature has a type other than

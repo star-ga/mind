@@ -79,12 +79,14 @@ pub fn slg_span_is2(src: i64, lo: i64, hi: i64, w1: i64, w2: i64, n2: i64) -> i6
     slg_span_is(src, lo + 8, hi, w2, n2)
 }
 
-// 1 when src[lo..hi) holds a backslash (decoded bytes differ from the span).
+// 1 when src[lo..hi) holds a backslash (decoded bytes differ from the span) or a carriage return,
+// which the host refuses in a string.
 pub fn slg_has_escape(src: i64, lo: i64, hi: i64) -> i64 {
     let mut hit: i64 = 0;
     let mut i: i64 = lo;
     while i < hi {
-        if load_byte(src, i) == 92 {
+        let b: i64 = load_byte(src, i);
+        if (b - 92) * (b - 13) == 0 {
             hit = 1;
         }
         i = i + 1;
