@@ -15,6 +15,7 @@ pub(super) mod two_kinds;
 
 use super::borders::{address_sum, is_text, plain};
 use super::facts::{Decls, Env, Fact};
+use super::parts::is_unit;
 use super::slots::is_record;
 use crate::ast::{BinOp, BitOp, Node};
 use crate::type_checker::binop_display;
@@ -279,6 +280,13 @@ impl Fact {
             }
             fact => fact,
         }
+    }
+
+    /// Can this fact of a name after a store differ from `before` in an [`Aside`] that counts? A name
+    /// that starts as 0 or 1 is a truth value only while each store gives it one.
+    pub(super) fn tells_more_than(&self, before: &Fact) -> bool {
+        let truth = before.num() == Num::Literal(0, 1);
+        is_record(self) || self.by() != By::Itself || is_unit(before) || truth
     }
 
     /// Is `other` this fact, in each [`Aside`] too?

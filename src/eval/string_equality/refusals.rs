@@ -64,17 +64,6 @@ pub(super) fn with_way(refused: Refused, facts: &[Option<Fact>; 2]) -> Refused {
     }
 }
 
-impl RefusedKind {
-    /// Whether this refuses a `print` operand. Only a runnable artifact
-    /// refuses one (see `print_blockers`): the interpreter prints every value.
-    pub(crate) fn is_print(self) -> bool {
-        matches!(
-            self,
-            Self::PrintAggregate(_) | Self::PrintUntyped | Self::PrintNumber(_)
-        )
-    }
-}
-
 impl Refused {
     /// Whether this is a warning: the program is built as it would be without it.
     pub(crate) fn warns(&self) -> bool {

@@ -104,6 +104,17 @@ pub(crate) enum Soon {
     Index,
 }
 
+impl RefusedKind {
+    /// Whether this refuses a `print` operand. Only a runnable artifact
+    /// refuses one (see `print_blockers`): the interpreter prints every value.
+    pub(crate) fn is_print(self) -> bool {
+        matches!(
+            self,
+            Self::PrintAggregate(_) | Self::PrintUntyped | Self::PrintNumber(_)
+        )
+    }
+}
+
 /// A comparison that would compare string handles instead of bytes.
 pub(crate) struct Refused {
     pub(crate) op: BinOp,
