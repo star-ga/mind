@@ -47,6 +47,13 @@ pub(super) struct Case<'c> {
     pub(super) both: &'c BTreeSet<&'c String>,
 }
 
+/// A name that a file takes from the import.
+pub(super) struct Read {
+    pub(super) name: String,
+    /// The method whose call can mean the function `name`, which no file reads as a name.
+    pub(super) method: Option<String>,
+}
+
 /// What stands behind an import: the import with two answers, and another file with the name.
 #[derive(Default)]
 struct Behind {
@@ -231,18 +238,23 @@ impl<'a> Readers<'a> {
     }
 
     /// The name that `reader` takes from the import: it reads the name or calls it as a method.
-    fn read_by(&self, case: &Case<'_>, at: usize) -> Option<String> {
+    fn read_by(&self, case: &Case<'_>, at: usize) -> Option<Read> {
         let module = self.list[at].module.as_ref()?;
         let mut here = BTreeSet::new();
         declared(&module.items, &mut here);
         let mut reads = free_names(module);
+        // The names that only the call of a method can mean, with the method.
+        let mut called = BTreeMap::new();
         for item in &module.items {
             nerve_walk::walk(item, &mut |node| {
                 if let Node::MethodCall { method, .. } = node {
                     // `p.rank()` calls the function `pair_rank`.
                     let end = format!("_{method}");
-                    let called = case.both.iter().filter(|name| name.ends_with(&end));
-                    reads.extend(called.map(|name| (None, name.as_str())));
+                    for name in case.both.iter().filter(|name| name.ends_with(&end)) {
+                        if reads.insert((None, name.as_str())) {
+                            called.insert(name.as_str(), method);
+                        }
+                    }
                 }
             });
         }
@@ -252,12 +264,19 @@ impl<'a> Readers<'a> {
                 case.bare.contains(name) && !here.contains(name) && self.takes_bare(case, at, name)
             }
         });
-        taken.map(|(_, name)| name.to_string())
+        taken.map(|(module, name)| Read {
+            name: name.to_string(),
+            method: called
+                .get(name)
+                .filter(|_| module.is_none())
+                .cloned()
+                .cloned(),
+        })
     }
 
     /// The first name that a file takes from the import: a file of the root package, and any file
     /// when a dependency has the import. The file that has the import comes first.
-    pub(super) fn read(&self, case: &Case<'_>) -> Option<String> {
+    pub(super) fn read(&self, case: &Case<'_>) -> Option<Read> {
         let all = !self.list[case.at].of_root;
         let ours = |at: &usize| *at != case.at && (all || self.list[*at].of_root);
         let mut order = std::iter::once(case.at).chain((0..self.list.len()).filter(ours));

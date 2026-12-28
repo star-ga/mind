@@ -228,3 +228,25 @@ fn a_name_of_one_file_of_the_build_says_its_file() {
     let ran = std::process::Command::new(td.path().join("app/t")).status();
     assert_eq!(ran.expect("run").code(), Some(1));
 }
+
+#[test]
+fn the_text_says_what_a_method_can_mean() {
+    let rank =
+        |x: &str| format!("pub fn other_rank(p: i64) -> i64 {{\n    return {x};\n}}\n{EXTRA}");
+    let (near, far) = (rank("1"), rank("2"));
+    let go = "\npub struct Pair {\n    a: i64,\n}\n\npub fn pair_rank(p: &Pair) -> i64 {\n    return \
+              p.a + 6;\n}\n\nfn go() -> i64 {\n    let p: Pair = Pair { a: 1 };\n    return p.rank();\n}\n";
+    let main = main_of(&["codec"], "go()") + go;
+    let mut files = [
+        (MAIN, main.as_str()),
+        ("app/src/net/codec.mind", near.as_str()),
+        ("lib/src/codec.mind", far.as_str()),
+    ];
+    let means = "The program calls a method `rank`, which may mean the function `other_rank` of one \
+                 of the two files, and nothing says which file gives it";
+    refused(&files, &[files[1].0, files[2].0, means]);
+    let main = main_of(&["codec"], "other_rank(1)");
+    files[0].1 = main.as_str();
+    let reads = "The program reads `other_rank`, and nothing says which file gives it";
+    refused(&files, &[reads]);
+}

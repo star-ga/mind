@@ -19,7 +19,7 @@ use anyhow::Result;
 use super::candidates::{Doubt, Owner, Pool};
 use super::dep_copy::{closed_items, functions_of, same_code, same_module};
 use super::dep_imports::{Package, given_by, packages_of};
-use super::readers::{Case, Readers};
+use super::readers::{Case, Read, Readers};
 use super::std_modules::pub_names;
 use super::{declared_imports, module_path_of, segments};
 use crate::project::path_deps::DepRoot;
@@ -124,7 +124,7 @@ impl Pool<'_> {
         })
     }
 
-    fn refusal(&self, case: &Found<'_>, other: usize, name: &str) -> anyhow::Error {
+    fn refusal(&self, case: &Found<'_>, other: usize, read: &Read) -> anyhow::Error {
         let (doubt, owner) = (&case.doubt, case.owner);
         let import = doubt.import.join(".");
         let shown = |at: usize| self.walked[at].display();
@@ -164,8 +164,15 @@ impl Pool<'_> {
         });
         let ways: String = ways.collect();
         let write = if ways.is_empty() { "" } else { "write " };
+        let name = &read.name;
+        let does = match &read.method {
+            Some(method) => format!(
+                "calls a method `{method}`, which may mean the function `{name}` of one of the two files"
+            ),
+            None => format!("reads `{name}`"),
+        };
         TwoFiles::error(format!(
-            "{}{} imports `{import}`: {which}. The program reads `{name}`, and nothing says which \
+            "{}{} imports `{import}`: {which}. The program {does}, and nothing says which \
              file gives it: {write}{ways}rename one of the two files",
             case.file.display(),
             owner.map_or(String::new(), |owner| format!(
@@ -267,8 +274,8 @@ fn check_of(pool: &Pool<'_>, root: &Path, imports: &Written, owners: &[Owner<'_>
                 names: &names,
                 bare: &bare,
             };
-            if let Some(name) = readers.read(&case) {
-                return Err(pool.refusal(&found, other, &name));
+            if let Some(read) = readers.read(&case) {
+                return Err(pool.refusal(&found, other, &read));
             }
         }
     }
