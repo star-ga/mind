@@ -38,43 +38,54 @@ enum Edit {
 /// tools/fmt/fmt_diff.mind has the same bound, so both formatters print one text.
 const MOST_CELLS: usize = 1 << 28;
 
-/// Compute the diff between `old` and `new` via LCS (O(n*m) DP).
-///
-/// Builds the longest-common-subsequence table, then backtracks to produce
-/// a flat `Edit` sequence aligned with `old` (deletes and keeps) and `new`
-/// (inserts and keeps). The equal lines at the end need no cells. Above [`MOST_CELLS`] the equal
-/// lines at the start need none either, and when that is not enough, all other lines are one change.
-fn compute_lcs_diff(old: &[&str], new: &[&str]) -> Vec<Edit> {
+/// The equal lines at the start and at the end that get no cells, and the cells for the lines
+/// between them: 0 when they are one change. The equal lines at the start stay in the table while it
+/// is not above [`MOST_CELLS`].
+fn table_of(old: &[&str], new: &[&str]) -> (usize, usize, usize) {
     let equal = |(a, b): &(&&str, &&str)| a == b;
     let pairs_back = old.iter().rev().zip(new.iter().rev());
     let tail = pairs_back.take_while(equal).count();
     let (n, m) = (old.len() - tail, new.len() - tail);
-    let is_large = |n: usize, m: usize| n.saturating_mul(m) > MOST_CELLS;
     let mut head = 0;
-    if is_large(n, m) {
+    let mut cells = n.saturating_mul(m);
+    if cells > MOST_CELLS {
         head = old[..n].iter().zip(&new[..m]).take_while(equal).count();
+        cells = (n - head).saturating_mul(m - head);
     }
-    let (old, new) = (&old[head..n], &new[head..m]);
+    if cells > MOST_CELLS {
+        cells = 0;
+    }
+    (head, tail, cells)
+}
+
+/// Compute the diff between `old` and `new` via LCS (O(n*m) DP).
+///
+/// Builds the longest-common-subsequence table, then backtracks to produce
+/// a flat `Edit` sequence aligned with `old` (deletes and keeps) and `new`
+/// (inserts and keeps). [`table_of`] says which lines need cells.
+fn compute_lcs_diff(old: &[&str], new: &[&str]) -> Vec<Edit> {
+    let (head, tail, cells) = table_of(old, new);
+    let (old, new) = (&old[head..old.len() - tail], &new[head..new.len() - tail]);
     // The edits from the last to the first.
     let mut edits = vec![Edit::Keep; tail];
-    if is_large(old.len(), new.len()) {
+    if cells == 0 {
         edits.resize(edits.len() + new.len(), Edit::Insert);
         edits.resize(edits.len() + old.len(), Edit::Delete);
     } else {
-        push_edits_back(old, new, &mut edits);
+        push_edits_back(old, new, cells, &mut edits);
     }
     edits.resize(edits.len() + head, Edit::Keep);
     edits.reverse();
     edits
 }
 
-/// Add the edits from `old` to `new`, from the last to the first.
-fn push_edits_back(old: &[&str], new: &[&str], edits: &mut Vec<Edit>) {
+/// Add the edits from `old` to `new`, from the last to the first, by a table of `cells` bits.
+fn push_edits_back(old: &[&str], new: &[&str], cells: usize, edits: &mut Vec<Edit>) {
     let m = new.len();
     // `row[j]` is the length of the LCS of the old lines up to here and `new[..j]`. A bit says that
     // an insert at its pair is as good as a delete, or better.
     let (mut above, mut row) = (vec![0u32; m + 1], vec![0u32; m + 1]);
-    let mut inserts = vec![0u64; (old.len() * m).div_ceil(64)];
+    let mut inserts = vec![0u64; cells.div_ceil(64)];
     for (i, line) in old.iter().enumerate() {
         for (j, other) in new.iter().enumerate() {
             row[j + 1] = if line == other {
