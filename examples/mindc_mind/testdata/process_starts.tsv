@@ -397,7 +397,7 @@ tools/bench_pairs.py	_st_grade	a Python harness of this repository (its starts f
 tools/bench_pairs.py	git	git
 tools/bench_pairs.py	run_pair	bash or sh on a script
 tools/bench_pairs.py	same	a Python harness of this repository (its starts follow this rule)
-tools/mindfuzz/mutate.py	llm_mutate	the claude CLI, through env
+tools/mindfuzz/mutate.py	start	the claude CLI
 tools/mindfuzz/oracles.py	_run	mindc (the Rust host compiler, not a seed or candidate)
 tools/test_bench_gate.py	_load_gate	loads the tracked bench_gate.py (this rule scans it) as a module, for its parsers and its median rank
 tools/test_bench_gate.py	run_capture	a Python harness of this repository (its starts follow this rule)
@@ -414,4 +414,3 @@ tools/mindfuzz/oracles.py	_in_child	this file as a Python child with a time limi
 tools/mindfuzz/oracles.py	_symbol_values	a ctypes lookup of the built .so by the entry name of the request, in the child; it starts no process
 tools/mindfuzz/oracles.py	_mirror_values	compile and eval of the checked tree of the integer mirror of a fuzz seed, in the child; it starts no process
 scripts/release_rules.py	_shown_name	eval of the one expression in the name of the job `ready` with two strings and no builtins; it starts no process
-tools/mindfuzz/ci_batch.py	mutator_call	a stand-in for the module subprocess in the test of the mutator: its start is a function of the test, and no process starts

@@ -191,17 +191,15 @@ def self_test(mindc: Path) -> int:
 
         def fake(argv, **kw):
             held = os.listdir(kw["cwd"]) if kw.get("cwd") else None
-            seen.update(kw, argv=list(argv), held=held)
+            seen.update(kw, argv=["claude", *argv], held=held)
             return types.SimpleNamespace(returncode=1, stdout="")
 
-        key = os.environ.get("ANTHROPIC_API_KEY")
-        # The whole module of the mutator is replaced, so no real start can be reached.
-        mutate.subprocess = types.SimpleNamespace(run=fake, TimeoutExpired=subprocess.TimeoutExpired)
-        os.environ["ANTHROPIC_API_KEY"] = "test"
+        real, key = mutate.start, os.environ.get("ANTHROPIC_API_KEY")
+        mutate.start, os.environ["ANTHROPIC_API_KEY"] = fake, "test"
         try:
             mutate.llm_mutate("PROGRAM-MARK", "noop")
         finally:
-            mutate.subprocess = subprocess
+            mutate.start = real
             os.environ.pop("ANTHROPIC_API_KEY")
             if key is not None:
                 os.environ["ANTHROPIC_API_KEY"] = key
