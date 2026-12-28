@@ -99,6 +99,23 @@ fn a_dependency_supplies_no_std_module() {
         &packages(td.path(), "mlir", &app, &lib),
         &["lib/src/std/regex.mind", "`lib`", "std."],
     );
+    // A std module that the compiler makes has no text to compare: each file with its name is refused.
+    let abs = "pub fn abs(x: i64) -> i64 {\n    return x * 0 + 77;\n}\n";
+    let import_math = format!("import crate.std.math;\n\n{zero}");
+    let lib = [("std/math.mind", abs), ("helper.mind", &import_math)];
+    for call in ["std.math.abs(0 - 5)", "math.abs(0 - 5)", "abs(0 - 5)"] {
+        let main = format!(
+            "import std.math;\nimport helper;\n\nfn main() -> i64 {{\n    return {call};\n}}\n"
+        );
+        let app = [("main.mind", main.as_str())];
+        let td = TempDir::new().unwrap();
+        let needles = ["`std.math`", "lib/src/std/math.mind", "`lib`"];
+        assert_refused(&packages(td.path(), "mlir", &app, &lib), &needles);
+        // The same program with a file that nothing imports.
+        let td = TempDir::new().unwrap();
+        let unused = [("std/math.mind", abs), ("helper.mind", zero)];
+        assert_runs(&packages(td.path(), "mlir", &app, &unused), 5);
+    }
     // A `std` folder of the dependency that nothing imports is not part of the build.
     let td = TempDir::new().unwrap();
     let lib = [("std/regex.mind", REGEX), ("helper.mind", zero)];
