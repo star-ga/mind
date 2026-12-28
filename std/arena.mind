@@ -28,6 +28,10 @@
 // (std_bounds_stop, std_bounds_index, std_bounds_count, at the end) and the
 // release of a secret buffer (std_wipe_free): it imports nothing, both back
 // ends link it, and every module can import it.
+//
+// Each function here has ONE return, also behind an `if`: the module holds a
+// table (std_bounds_stop), and LLVM 18 takes no table beside a function with
+// two returns.
 
 // Round a byte count up to the next multiple of 8 so every returned pointer is
 // i64-aligned (all std record code stores i64s through these pointers). The
@@ -48,25 +52,24 @@ fn arena_max_cap() -> i64 {
 // 0 if `cap` is not positive, exceeds the per-region bound, or the backing
 // allocation fails.
 pub fn arena_new(cap: i64) -> i64 {
-    if cap <= 0 {
-        return 0;
+    let mut base: i64 = 0;
+    if cap > 0 {
+        if cap <= arena_max_cap() {
+            base = __mind_alloc(cap);
+        }
     }
-    if cap > arena_max_cap() {
-        return 0;
+    let mut h: i64 = 0;
+    if base != 0 {
+        h = __mind_alloc(32);
+        if h == 0 {
+            let _ = __mind_free(base);
+        } else {
+            __mind_store_i64(h + 0, base);
+            __mind_store_i64(h + 8, cap);
+            __mind_store_i64(h + 16, 0);
+            __mind_store_i64(h + 24, 0)
+        }
     }
-    let base: i64 = __mind_alloc(cap);
-    if base == 0 {
-        return 0;
-    }
-    let h: i64 = __mind_alloc(32);
-    if h == 0 {
-        let _ = __mind_free(base);
-        return 0;
-    }
-    __mind_store_i64(h + 0, base);
-    __mind_store_i64(h + 8, cap);
-    __mind_store_i64(h + 16, 0);
-    __mind_store_i64(h + 24, 0);
     h
 }
 
@@ -75,31 +78,27 @@ pub fn arena_new(cap: i64) -> i64 {
 // insufficient remaining capacity. Never grows the backing block.
 pub fn arena_alloc(a: i64, size: i64) -> i64 {
     let cap: i64 = __mind_load_i64(a + 8);
-    // Reject non-positive sizes and any single request larger than the whole
+    let mut ptr: i64 = 0;
+    // Take only a positive size, and no single request larger than the whole
     // region (it can never fit a fixed extent). The `size <= cap` bound also
     // keeps `arena_align8`'s `size + 7` well inside i64.
-    if size <= 0 {
-        return 0;
-    }
-    if size > cap {
-        return 0;
-    }
-    let asize: i64 = arena_align8(size);
-    let off: i64 = __mind_load_i64(a + 16);
-    // Overflow-safe bound: the invariant `off <= cap` holds, so `cap - off`
-    // is a non-negative remaining-byte count and cannot wrap. Testing
-    // `asize > cap - off` (subtract, never add) avoids the `off + asize`
-    // overflow that a naive sum would admit for adversarial sizes.
-    if asize > cap - off {
-        return 0;
-    }
-    let base: i64 = __mind_load_i64(a + 0);
-    let ptr: i64 = base + off;
-    let new_off: i64 = off + asize;
-    __mind_store_i64(a + 16, new_off);
-    let hw: i64 = __mind_load_i64(a + 24);
-    if new_off > hw {
-        __mind_store_i64(a + 24, new_off)
+    if size > 0 {
+        if size <= cap {
+            let asize: i64 = arena_align8(size);
+            let off: i64 = __mind_load_i64(a + 16);
+            // Overflow-safe bound: the invariant `off <= cap` holds, so `cap - off`
+            // is a non-negative remaining-byte count and cannot wrap. Testing
+            // `asize <= cap - off` (subtract, never add) avoids the `off + asize`
+            // overflow that a naive sum would admit for adversarial sizes.
+            if asize <= cap - off {
+                let new_off: i64 = off + asize;
+                __mind_store_i64(a + 16, new_off);
+                if new_off > __mind_load_i64(a + 24) {
+                    __mind_store_i64(a + 24, new_off)
+                }
+                ptr = __mind_load_i64(a + 0) + off;
+            }
+        }
     }
     ptr
 }
@@ -156,14 +155,19 @@ pub fn arena_free(a: i64) -> i64 {
 // three files compiles alone.
 // ---------------------------------------------------------------------------
 
-// std_bounds_stop — end the program with the exit status 77 and no output. It
-// does not return: no list of arguments has a slot below 0, and both back ends
-// ask the index before they read. An index outside a fixed array is the same
-// stop, but LLVM 18 takes no module with an array and a function with two
-// returns.
+// The slot `past` of a table of one. The language ends the program for an index
+// outside a table: exit status 77 on both back ends, no output.
+fn std_bounds_past(past: i64) -> i64 {
+    let slots: [i64; 1] = [0];
+    slots[past]
+}
+
+// std_bounds_stop — end the program with the exit status 77. It does not return.
+// It does not ask for a program argument below 0, which is the same stop: a
+// native image that can reach such a call keeps words for the arguments in front
+// of its first allocation, and the compiler has its layout cell there.
 pub fn std_bounds_stop() -> i64 {
-    let _ = __mind_argv(-1);
-    0
+    std_bounds_past(1)
 }
 
 // std_bounds_index — `i` when 0 <= i < len. Every other pair ends the program
@@ -171,12 +175,14 @@ pub fn std_bounds_stop() -> i64 {
 #[protection]
 pub fn std_bounds_index(i: i64, len: i64) -> i64 {
     if i < 0 {
-        return std_bounds_stop();
+        std_bounds_stop()
+    } else {
+        if i >= len {
+            std_bounds_stop()
+        } else {
+            i
+        }
     }
-    if i >= len {
-        return std_bounds_stop();
-    }
-    i
 }
 
 // std_bounds_count — `n` when 0 <= n <= max. Every other pair ends the program
@@ -184,12 +190,14 @@ pub fn std_bounds_index(i: i64, len: i64) -> i64 {
 #[protection]
 pub fn std_bounds_count(n: i64, max: i64) -> i64 {
     if n < 0 {
-        return std_bounds_stop();
+        std_bounds_stop()
+    } else {
+        if n > max {
+            std_bounds_stop()
+        } else {
+            n
+        }
     }
-    if n > max {
-        return std_bounds_stop();
-    }
-    n
 }
 
 // std_wipe_free — zero the n bytes at p, then release p. The crypto and TLS

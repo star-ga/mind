@@ -2,10 +2,11 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The stop of the range checks of std (`std_bounds_stop`): exit status 77, no output and no
-//! tensor in the MLIR text: LLVM 18 takes no module with a tensor and a function with two
-//! returns. The evidence label of a program that can reach the stop stays
-//! `deterministic`.
+//! The stop of the range checks of std (`std_bounds_stop`): exit status 77 and no output. It
+//! reads behind a table of one slot. LLVM 18 bufferizes no module with a function of two returns,
+//! so each function beside a table has one. The stop asks for no program argument: a native image
+//! that reaches such a call keeps words in front of its first allocation. The evidence label of a
+//! program that can reach the stop stays `deterministic`.
 
 #![cfg(all(unix, feature = "std-surface", feature = "cross-module-imports"))]
 
@@ -15,12 +16,32 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
-/// The modules with the stop that an MLIR build compiles from their text.
+/// The modules with a fixed array. An MLIR build links those of `FROM_THE_RUNTIME` from the C
+/// runtime and compiles the others from their text.
+const WITH_AN_ARRAY: [&str; 7] = [
+    "aes_gcm",
+    "arena",
+    "map",
+    "sha512",
+    "string",
+    "vec",
+    "x509_bignum",
+];
 #[cfg(any(feature = "mlir-lowering", feature = "mlir-build"))]
-const WITH_THE_STOP: [&str; 2] = ["arena", "keccak"];
-/// aes_gcm, sha512 and x509_bignum have a fixed array beside functions with one return, which
-/// LLVM 18 takes. An MLIR build links map, string and vec from the C runtime.
-const WITH_AN_ARRAY: [&str; 6] = ["aes_gcm", "map", "sha512", "string", "vec", "x509_bignum"];
+const FROM_THE_RUNTIME: [&str; 3] = ["map", "string", "vec"];
+/// The functions of std.sha512 with more returns give one constant at each, and LLVM 18 joins
+/// such returns into one before it bufferizes.
+#[cfg(any(feature = "mlir-lowering", feature = "mlir-build"))]
+const JOINED_BY_LLVM: [&str; 2] = ["sha512_k", "sha512_hinit"];
+/// The modules that ask for a program argument: std.cli for the arguments, the others for a slot
+/// below 0, which ends the program. No image of the native compiler holds one of the four others.
+const WITH_THE_ARGUMENTS: [&str; 5] = [
+    "cli",
+    "keccak",
+    "string_edit",
+    "string_f64_core",
+    "string_text",
+];
 
 fn scratch(name: &str) -> PathBuf {
     let dir = common::scratch_dir("std_bounds_stop").join(name);
@@ -42,23 +63,17 @@ fn mindc(dir: &Path, args: &[&str]) -> (bool, String) {
     )
 }
 
-/// The modules of std with a fixed array in their text.
-fn with_an_array() -> Vec<String> {
-    let has_array = |text: &str| {
-        text.lines()
-            .map(|line| line.split("//").next().unwrap_or_default())
-            .any(|code| {
-                code.split(": [")
-                    .skip(1)
-                    .any(|ty| ty.split(']').next().is_some_and(|ty| ty.contains(';')))
-            })
-    };
+/// The modules of std with a line of code, without its comment, that `holds` takes.
+fn modules_with(holds: impl Fn(&str) -> bool) -> Vec<String> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(Path::new(ROOT).join("std")).expect("std") {
         let path = entry.expect("an entry").path();
-        if path.extension().is_some_and(|end| end == "mind")
-            && has_array(&std::fs::read_to_string(&path).expect("a module"))
-        {
+        if path.extension().is_none_or(|end| end != "mind") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).expect("a module");
+        let mut lines = text.lines();
+        if lines.any(|l| holds(l.split("//").next().unwrap_or_default())) {
             let stem = path.file_stem().expect("a name").to_string_lossy();
             found.push(stem.into_owned());
         }
@@ -69,22 +84,67 @@ fn with_an_array() -> Vec<String> {
 
 #[test]
 fn no_other_module_has_a_fixed_array() {
-    assert_eq!(with_an_array(), WITH_AN_ARRAY);
+    let found = modules_with(|code| {
+        code.split(": [")
+            .skip(1)
+            .any(|ty| ty.split(']').next().is_some_and(|ty| ty.contains(';')))
+    });
+    assert_eq!(found, WITH_AN_ARRAY);
+}
+
+/// The compiler reaches std.io and std.arena, and its first allocation has a fixed place.
+#[test]
+fn no_other_module_asks_for_a_program_argument() {
+    let found = modules_with(|code| code.contains("__mind_argc(") || code.contains("__mind_argv("));
+    assert_eq!(found, WITH_THE_ARGUMENTS);
+}
+
+#[cfg(any(feature = "mlir-lowering", feature = "mlir-build"))]
+fn mlir_text(module: &str) -> String {
+    let std = Path::new(ROOT).join("std");
+    let (ok, text) = mindc(&std, &[&format!("{module}.mind"), "--emit-mlir"]);
+    assert!(
+        ok && text.contains("func.func @"),
+        "{module}: no text\n{text}"
+    );
+    text
+}
+
+/// The functions of an MLIR text that do not have exactly one return.
+#[cfg(any(feature = "mlir-lowering", feature = "mlir-build"))]
+fn without_one_return(text: &str) -> Vec<&str> {
+    let bodies = text.split("func.func @").skip(1);
+    bodies
+        .filter(|body| body.matches("\n    return").count() != 1)
+        .map(|body| body.split('(').next().unwrap_or_default())
+        .collect()
 }
 
 #[test]
 #[cfg(any(feature = "mlir-lowering", feature = "mlir-build"))]
-fn the_mlir_text_of_a_range_check_has_no_tensor() {
-    let std = Path::new(ROOT).join("std");
-    for module in WITH_THE_STOP {
-        let (ok, text) = mindc(&std, &[&format!("{module}.mind"), "--emit-mlir"]);
-        assert!(
-            ok && text.contains("func.func @"),
-            "{module}: no text\n{text}"
-        );
-        assert!(!text.contains("tensor<"), "{module} has a tensor:\n{text}");
-        assert!(text.contains("@__mind_argv("), "{module}: no stop");
+fn each_function_beside_a_table_has_one_return() {
+    for module in WITH_AN_ARRAY {
+        let text = mlir_text(module);
+        assert!(text.contains("tensor<"), "{module}: no table");
+        let more = without_one_return(&text);
+        match module {
+            // The control: the count sees a function with two returns.
+            _ if FROM_THE_RUNTIME.contains(&module) => assert!(!more.is_empty(), "{module}"),
+            "sha512" => assert_eq!(more, JOINED_BY_LLVM),
+            _ => assert!(more.is_empty(), "{module}: two returns in {more:?}"),
+        }
     }
+}
+
+#[test]
+#[cfg(any(feature = "mlir-lowering", feature = "mlir-build"))]
+fn the_mlir_text_of_each_stop() {
+    let arena = mlir_text("arena");
+    assert!(arena.contains("@__mind_oob_check("), "arena: no stop");
+    assert!(!arena.contains("@__mind_argv("), "arena reads an argument");
+    let keccak = mlir_text("keccak");
+    assert!(keccak.contains("@__mind_argv("), "keccak: no stop");
+    assert!(!keccak.contains("tensor<"), "keccak has a tensor");
 }
 
 /// The label that `mindc verify` reads in the evidence of `source`.
@@ -155,6 +215,9 @@ fn a_value_outside_ends_with_77_and_no_output() {
         ("index_at_end", "arena", "std_bounds_index(5, 5)", true),
         ("count_below", "arena", "std_bounds_count(0 - 1, 5)", true),
         ("count_above", "arena", "std_bounds_count(6, 5)", true),
+        ("the_stop", "arena", "std_bounds_stop()", true),
+        ("wipe_below", "arena", "std_wipe_free(p, 0 - 1)", true),
+        ("eprint_below", "io", "eprint_bytes(p, 0 - 1)", true),
         (
             "sha3_length",
             "keccak",
