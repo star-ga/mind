@@ -10,9 +10,7 @@
 //!
 //! Section B (gate: `std-surface cross-module-imports`):
 //!   Verifies `std.http` auto-exports its public symbols and that a program
-//!   pulling in `std.http` (whose response bodies are handed straight to
-//!   `std.json`) resolves both `std.http` and `std.json` symbols cleanly
-//!   through a cross-module table alongside the `std.net` primitives it wraps.
+//!   with `std.http`, `std.json` and `std.net` resolves the symbols of each.
 //!
 //! Section C (gate: `mlir-build cross-module-imports`, unix only):
 //!   Real functional round-trips compiled via `mindc --emit-shared` and
@@ -155,8 +153,6 @@ mod mlir_functional {
     use std::path::PathBuf;
     use std::process::Command;
 
-    // mindc_bin() provided by tests/common (CARGO_BIN_EXE_mindc — staleness-free)
-
     fn out_dir() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("target")
@@ -225,49 +221,37 @@ mod mlir_functional {
         ))
     }
 
-    // ── Test 1: GET round-trip ───────────────────────────────────────────────
+    /// Load both libraries. net.so gives the server its tcp_* calls; it is loaded RTLD_GLOBAL so
+    /// that the tcp_* references of http.so resolve to it.
+    const SERVER: &str = r#"
+import ctypes, threading
+from ctypes import c_int64, addressof, c_uint8
+net  = ctypes.CDLL(NET_SO,  mode=ctypes.RTLD_GLOBAL)
+http = ctypes.CDLL(HTTP_SO, mode=ctypes.RTLD_GLOBAL)
+for lib, name, answer, count in [(net, "tcp_listen", c_int64, 2), (net, "tcp_listen_port", c_int64, 1),
+        (net, "tcp_accept", c_int64, 1), (net, "tcp_read", c_int64, 3), (net, "tcp_write", c_int64, 3),
+        (net, "tcp_close", None, 1), (net, "tcp_listener_close", None, 1), (http, "http_get", c_int64, 7),
+        (http, "http_post", c_int64, 11), (http, "http_status", c_int64, 1), (http, "http_body_addr", c_int64, 1),
+        (http, "http_body_len", c_int64, 1)]:
+    fn = getattr(lib, name); fn.restype = answer; fn.argtypes = [c_int64] * count
+host = b"127.0.0.1\x00"
+hbuf = (c_uint8 * len(host))(*host)
+listener = net.tcp_listen(addressof(hbuf), 0)
+assert listener != 0, "tcp_listen failed"
+port = net.tcp_listen_port(listener)
+assert port > 0, f"tcp_listen_port={port}"
+"#;
 
     #[test]
     fn http_get_round_trip() {
         let Some((net_so, http_so)) = compile_pair("http_get_round_trip") else {
             return;
         };
-        // Canned response: known status + JSON body. http.mind's client must
-        // read past the header terminator, parse the 3-digit code, honour
-        // Content-Length, and expose the exact body bytes.
+        // The client must parse the 3-digit code and expose the exact body bytes.
         let script = format!(
             r#"
-import ctypes, threading
-from ctypes import c_int64, addressof, c_uint8
-
-# net.so provides the server primitives (tcp_listen/tcp_accept/tcp_write);
-# it is loaded RTLD_GLOBAL so http.so's extern tcp_* references resolve to it.
-net  = ctypes.CDLL('{net_so}',  mode=ctypes.RTLD_GLOBAL)
-http = ctypes.CDLL('{http_so}', mode=ctypes.RTLD_GLOBAL)
-
-for f, rt, at in [
-    ("tcp_listen",         c_int64, [c_int64, c_int64]),
-    ("tcp_listen_port",    c_int64, [c_int64]),
-    ("tcp_accept",         c_int64, [c_int64]),
-    ("tcp_read",           c_int64, [c_int64, c_int64, c_int64]),
-    ("tcp_write",          c_int64, [c_int64, c_int64, c_int64]),
-    ("tcp_close",          None,    [c_int64]),
-    ("tcp_listener_close", None,    [c_int64]),
-]:
-    fn = getattr(net, f); fn.restype = rt; fn.argtypes = at
-
-http.http_get.restype       = c_int64; http.http_get.argtypes       = [c_int64]*7
-http.http_status.restype    = c_int64; http.http_status.argtypes    = [c_int64]
-http.http_body_addr.restype = c_int64; http.http_body_addr.argtypes = [c_int64]
-http.http_body_len.restype  = c_int64; http.http_body_len.argtypes  = [c_int64]
-
-host = b"127.0.0.1\x00"
-hbuf = (c_uint8 * len(host))(*host)
-listener = net.tcp_listen(addressof(hbuf), 0)
-assert listener != 0, "tcp_listen failed"
-port = net.tcp_listen_port(listener)
-assert port > 0, f"tcp_listen_port={{port}}"
-
+NET_SO, HTTP_SO = {net_so:?}, {http_so:?}
+{SERVER}
 body = b'{{"ok":true,"n":42}}'
 response = (b"HTTP/1.1 200 OK\r\n"
             b"Content-Type: application/json\r\n"
@@ -304,15 +288,11 @@ assert bl == len(body), f"body len mismatch: {{bl}} vs {{len(body)}}"
 assert got == body, f"body mismatch: {{got!r}}"
 net.tcp_listener_close(listener)
 print("ok")
-"#,
-            net_so = net_so,
-            http_so = http_so,
+"#
         );
         let result = py(&script);
         assert_eq!(result, "ok", "http_get_round_trip: {result}");
     }
-
-    // ── Test 2: POST round-trip ──────────────────────────────────────────────
 
     #[test]
     fn http_post_round_trip() {
@@ -324,35 +304,8 @@ print("ok")
         // back a canned 201 with its own JSON body.
         let script = format!(
             r#"
-import ctypes, threading
-from ctypes import c_int64, addressof, c_uint8
-
-net  = ctypes.CDLL('{net_so}',  mode=ctypes.RTLD_GLOBAL)
-http = ctypes.CDLL('{http_so}', mode=ctypes.RTLD_GLOBAL)
-
-for f, rt, at in [
-    ("tcp_listen",         c_int64, [c_int64, c_int64]),
-    ("tcp_listen_port",    c_int64, [c_int64]),
-    ("tcp_accept",         c_int64, [c_int64]),
-    ("tcp_read",           c_int64, [c_int64, c_int64, c_int64]),
-    ("tcp_write",          c_int64, [c_int64, c_int64, c_int64]),
-    ("tcp_close",          None,    [c_int64]),
-    ("tcp_listener_close", None,    [c_int64]),
-]:
-    fn = getattr(net, f); fn.restype = rt; fn.argtypes = at
-
-http.http_post.restype      = c_int64; http.http_post.argtypes      = [c_int64]*11
-http.http_status.restype    = c_int64; http.http_status.argtypes    = [c_int64]
-http.http_body_addr.restype = c_int64; http.http_body_addr.argtypes = [c_int64]
-http.http_body_len.restype  = c_int64; http.http_body_len.argtypes  = [c_int64]
-
-host = b"127.0.0.1\x00"
-hbuf = (c_uint8 * len(host))(*host)
-listener = net.tcp_listen(addressof(hbuf), 0)
-assert listener != 0, "tcp_listen failed"
-port = net.tcp_listen_port(listener)
-assert port > 0, f"tcp_listen_port={{port}}"
-
+NET_SO, HTTP_SO = {net_so:?}, {http_so:?}
+{SERVER}
 resp_body = b'{{"echo":"pong"}}'
 response = (b"HTTP/1.1 201 Created\r\n"
             b"Content-Length: %d\r\n\r\n" % len(resp_body)) + resp_body
@@ -403,16 +356,15 @@ assert sent.endswith(req_body), f"request body not appended: {{sent!r}}"
 assert b"Content-Type: application/json" in sent, f"missing Content-Type: {{sent!r}}"
 net.tcp_listener_close(listener)
 print("ok")
-"#,
-            net_so = net_so,
-            http_so = http_so,
+"#
         );
         let result = py(&script);
         assert_eq!(result, "ok", "http_post_round_trip: {result}");
     }
 
-    /// Load both libraries, and give `get(path, reply)`: the answer of `http_get` for a server that
-    /// sends `reply`, and the request that the server read (`None`: no connection came).
+    /// Load both libraries, and give `call(path, reply)`: the answer of the client for a server that
+    /// sends `reply`, and the request that the server read (`None`: no connection came). No step has
+    /// a time limit of its own: a second connection ends a server that nobody called.
     const BOUND_HARNESS: &str = r#"
 import ctypes, socket, threading
 from ctypes import c_int64, addressof, create_string_buffer
@@ -422,23 +374,21 @@ http.http_get.restype = c_int64; http.http_get.argtypes = [c_int64]*7
 http.http_post.restype = c_int64; http.http_post.argtypes = [c_int64]*11
 http.http_body_len.restype = c_int64; http.http_body_len.argtypes = [c_int64]
 OK = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi"
-def call(path, reply=OK, ctype=None, host=b"127.0.0.1"):
-    srv = socket.create_server(("127.0.0.1", 0)); srv.settimeout(20 if reply else 0.3)
-    seen = [None]
+def call(path, reply=OK, ctype=None, host=b"127.0.0.1", extra=b""):
+    srv = socket.create_server(("127.0.0.1", 0)); at = srv.getsockname(); seen = [None]
     def serve():
-        try: conn, _ = srv.accept()
-        except OSError: return
-        conn.settimeout(5); seen[0] = conn.recv(65536)
+        conn, _ = srv.accept(); seen[0] = conn.recv(65536) or None
         try: conn.sendall(reply)
         except OSError: pass
         conn.close()
     t = threading.Thread(target=serve); t.start()
-    p, h, c = create_string_buffer(path), create_string_buffer(host), create_string_buffer(ctype or b"")
-    port = srv.getsockname()[1]
-    if ctype is None: r = http.http_get(addressof(h), len(host), port, addressof(p), len(path), 0, 0)
-    else: r = http.http_post(addressof(h), len(host), port, addressof(p), len(path), 0, 0, addressof(c), len(ctype), addressof(p), 0)
-    t.join(); srv.close()
+    p, h, c, x = [create_string_buffer(b) for b in (path, host, ctype or b"", extra)]
+    fixed = [addressof(h), len(host), at[1], addressof(p), len(path), addressof(x), len(extra)]
+    if ctype is None: r = http.http_get(*fixed)
+    else: r = http.http_post(*fixed, addressof(c), len(ctype), addressof(p), 0)
+    socket.create_connection(at).close(); t.join(); srv.close()
     return r, seen[0]
+def reply(head, body=b"hi"): return b"HTTP/1.1 200 OK\r\n" + head + b"\r\n" + body
 "#;
 
     fn run_bounds(tag: &str, cases: &str) {
@@ -462,10 +412,57 @@ assert r != 0 and seen.startswith(b"GET /a?b=%20~! HTTP/1.1\r\nHost: "), (r, see
 r, seen = call(b"/a", ctype=b"text/plain; charset=utf-8")
 assert r != 0 and b"\r\nContent-Type: text/plain; charset=utf-8\r\n" in seen, (r, seen)
 for path in [b"", b"a", b"/a b", b"/a\r\nX: y", b"/a\n", b"/\x00", b"/\x7f", b"/\xc3\xa9"]:
-    assert call(path, reply=b"") == (0, None), path
+    assert call(path) == (0, None), path
 for ctype in [b"text/plain\r\nX: y", b"a\x00", b"a\tb"]:
-    assert call(b"/a", reply=b"", ctype=ctype) == (0, None), ctype
-assert call(b"/a", reply=b"", host=b"127.0.0.1\x00\r\nX: y") == (0, None)
+    assert call(b"/a", ctype=ctype) == (0, None), ctype
+assert call(b"/a", host=b"127.0.0.1\x00\r\nX: y") == (0, None)
+print("ok")
+"#,
+        );
+    }
+
+    /// The framing of a response is read one way or not at all: a length is digits only, a transfer
+    /// coding is refused, and a field line has a name, a colon and no line end inside.
+    #[test]
+    fn a_response_with_two_readings_of_its_length_is_refused() {
+        run_bounds(
+            "http_response_framing",
+            r#"
+two = b"Content-Length: 2\r\n"
+right = [b"Content-Length: 2 \t\r\n", b"Content-Length:2\r\n", b"Content-Length:\t2\r\n", b"X: a:b\r\nY:\r\nZ: \xe9\r\n" + two]
+right += [b"content-LENGTH: 2\r\n", b"X: Content-Length: 5\r\n" + two, b"X-Transfer-Encoding: gzip\r\n" + two]
+for head in right:
+    r, _ = call(b"/", reply(head, b"hello"))
+    assert r != 0 and http.http_body_len(r) == 2, head
+wrong = [b"Content-Length: " + value + b"\r\n" for value in [b"2, 5", b"2x", b"2 5", b"2,2", b"+2", b"-2", b"0x2", b"", b" "]]
+wrong += [coding + two for coding in [b"Transfer-Encoding: gzip\r\n", b"Transfer-Encoding:chunked\r\n", b"transfer-encoding: identity\r\n"]]
+wrong += [line + two for line in [b"Content-Length:5\r\n", b"Content-Length : 5\r\n", b"X: a\r\n Content-Length: 5\r\n",
+          b"no colon\r\n", b"NoColon\r\n", b": 5\r\n", b"X: a\nContent-Length: 5\r\n", b"X: a\rContent-Length: 5\r\n", b"X: \x00\r\n"]]
+for head in wrong:
+    assert call(b"/", reply(head, b"hello"))[0] == 0, head
+print("ok")
+"#,
+        );
+    }
+
+    /// The header block of the caller is whole `Name: value` lines that keep the framing of the
+    /// client: another block is refused before a connection is opened.
+    #[test]
+    fn a_header_block_that_changes_the_request_opens_no_connection() {
+        run_bounds(
+            "http_header_block",
+            r#"
+fields = b"X-API-Key: k\r\nAccept: */*\r\nUser-Agent: a b\r\nCookie: a=b; c=\xe9\r\nX-Empty:\r\nX-Tab:\ta\r\n"
+for ctype, block in [(None, fields + b"Content-Type: text/plain\r\n"), (b"text/plain", fields), (b"text/plain", b"")]:
+    r, seen = call(b"/a", ctype=ctype, extra=block)
+    assert r != 0 and b"\r\n" + block in seen and seen.endswith(b"\r\nConnection: close\r\n\r\n"), (r, seen)
+wrong = [b"X-A: 1", b"X-A: 1\r", b"X-A: 1\n", b"X-A: 1\r\n\r\nX-B: 2\r\n", b"\r\n", b"X-A: 1\nX-B: 2\r\n", b"X-A: 1\rX-B: 2\r\n"]
+wrong += [b"X-A\r\n", b": 1\r\n", b"X A: 1\r\n", b"X-A : 1\r\n", b" X-A: 1\r\n", b"X-A: 1\r\n folded\r\n", b"X-A: \x00\r\n", b"X-A: \x7f\r\n"]
+wrong += [b"X-A: 1\r\n" + name + b": 1\r\n" for name in b"Host Connection content-length Transfer-Encoding TE Trailer Upgrade Expect".split()]
+for block in wrong:
+    assert call(b"/a", extra=block) == (0, None), block
+    assert call(b"/a", ctype=b"text/plain", extra=block) == (0, None), block
+assert call(b"/a", ctype=b"text/plain", extra=b"Content-Type: text/plain\r\n") == (0, None)
 print("ok")
 "#,
         );
@@ -478,7 +475,6 @@ print("ok")
         run_bounds(
             "http_response_bounds",
             r#"
-def reply(head, body=b"hi"): return b"HTTP/1.1 200 OK\r\n" + head + b"\r\n" + body
 length = b"Content-Length: 2\r\n"
 r, _ = call(b"/", reply(b"X: " + b"a" * 30000 + b"\r\n" + length))
 assert r != 0 and http.http_body_len(r) == 2, r
@@ -489,24 +485,23 @@ for head in [b"X: " + b"a" * 40000 + b"\r\n" + length, length + length,
     assert call(b"/", reply(head))[0] == 0, head[:40]
 import resource, sys
 def named(length):
-    """The answer for a response that names `length` and sends no body, and what the server reads next."""
-    srv = socket.create_server(("127.0.0.1", 0)); srv.settimeout(20); seen = [None]
+    """The answer for a response that names `length`, and True when the client takes 8 MiB of its body."""
+    srv = socket.create_server(("127.0.0.1", 0)); at = srv.getsockname(); took = [None]
     def serve():
-        conn, _ = srv.accept(); conn.settimeout(10); conn.recv(65536)
-        conn.sendall(reply(b"Content-Length: %d\r\n" % length, b""))
-        try: seen[0] = conn.recv(1)
-        except TimeoutError: seen[0] = "the client waits"
+        conn, _ = srv.accept(); conn.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 65536); conn.recv(65536)
+        try: conn.sendall(reply(b"Content-Length: %d\r\n" % length, bytes(8 << 20))); took[0] = True
+        except OSError: took[0] = False
         conn.close()
     t = threading.Thread(target=serve); t.start()
     h, p = create_string_buffer(b"127.0.0.1"), create_string_buffer(b"/")
-    r = http.http_get(addressof(h), 9, srv.getsockname()[1], addressof(p), 1, 0, 0)
+    r = http.http_get(addressof(h), 9, at[1], addressof(p), 1, 0, 0)
     t.join(); srv.close()
-    return r, seen[0]
+    return r, took[0]
 peak = lambda: resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
 bound = 256 * 1024 * 1024
 before = peak()
-assert named(bound + 1) == (0, b""), "the client ends the connection itself"
-assert named(bound) == (0, "the client waits"), "the control: the bound itself is no refusal"
+assert named(bound + 1) == (0, False), "the client ends the connection itself"
+assert named(bound) == (0, True), "the control: the bound itself is no refusal"
 assert peak() - before < 64 * 1024 * 1024, "the named length takes no memory"
 http.http_body_addr.restype = c_int64; http.http_body_addr.argtypes = [c_int64]
 body = bytes(range(256)) * (9 * 4096)
