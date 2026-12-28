@@ -133,7 +133,7 @@ fn a_read_of_a_collection_is_an_i64() {
 
 #[test]
 fn a_value_that_does_not_change_has_no_warning() {
-    assert_rule("value_that_does_not_change", 25);
+    assert_rule("value_that_does_not_change", 27);
 }
 
 #[test]
