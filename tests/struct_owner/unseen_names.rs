@@ -5,7 +5,9 @@
 //! The names that std or a type parameter has too, and the places whose record nobody writes: the
 //! record of a value is known, or the program is refused with the way to write it.
 
-use crate::common::project_parity::{Modules, Outcome, build_outcome, can_build};
+use crate::common::project_parity::{
+    Modules, Outcome, assert_both, build_outcome, can_build, eval_passes,
+};
 
 /// The program builds and gives `want`, or for `None` it is refused with E2001 and each of `says`.
 fn row(stem: &str, main: &str, modules: Modules, want: Option<i32>, says: &[&str]) {
@@ -102,7 +104,7 @@ fn a_type_parameter_hides_a_record_in_its_own_function_only() {
     if !can_build() {
         return;
     }
-    let own = "fn id<P>(x: P) -> P { let q: P = x; return q; }\n\
+    let own = "pub fn id<P>(x: P) -> P { let q: P = x; return q; }\n\
         pub fn same(n: i64) -> i64 { return id(n); }\n";
     let kt: Modules = &[("kt", "pub fn id<P>(x: P) -> P { return x; }\n")];
     let says = ["`P (not seen in ka)`", "`import kc;` and `kc.P`"];
@@ -120,22 +122,27 @@ fn a_type_parameter_hides_a_record_in_its_own_function_only() {
             reads(&stem, "P", (&seen, more), Some(10), &[]);
         }
     }
+    let numbers = "fn add<P>(x: P, y: P) -> P { let q: P = x + y; return q; }\n\
+        pub fn wrapped() -> i64 { let a: u8 = 200; let b: u8 = 100; return add(a, b) as i64; }\n\
+        pub fn half() -> i64 { let a: u64 = 18446744073709551615; \
+        if (id(a) / 2) as i64 == 9223372036854775807 { return 1; } return 0; }\n";
     // The function itself takes what it took, also beside a record of that name in its module.
     for (stem, head) in [
         ("none", ""),
         ("import", "import kc;\n"),
         ("local", "struct P { y: i64, x: i64 }\n"),
     ] {
-        let main =
-            "import ka;\nstruct P { x: i64, y: i64 }\nfn score() -> i64 { return ka.same(7); }\n";
-        let (ka, kc) = (format!("{head}{own}"), kc("P"));
-        row(
-            &format!("param_{stem}"),
-            main,
-            &[("ka", &ka), ("kc", &kc)],
-            Some(7),
-            &[],
-        );
+        let (ka, kc) = (format!("{head}{own}{numbers}"), kc("P"));
+        let modules: Modules = &[("ka", &ka), ("kc", &kc)];
+        let main = "import ka;\nstruct P { x: i64, y: i64 }\n\
+            fn score() -> i64 { return ka.same(7) + ka.half() + ka.wrapped(); }\n";
+        assert_both(&format!("param_{stem}"), main, modules, 52);
+        // Only `mindc test` runs a generic function of another module.
+        let main = "import ka;\nstruct P { x: i64, y: i64 }\n\
+            fn score() -> i64 { let a: u8 = 200; let q = ka.id(P { x: 1, y: 2 }); \
+            return (ka.id(a) + a) as i64 + q.x; }\n";
+        let (passes, log) = eval_passes(&format!("param_far_{stem}"), main, modules, 145);
+        assert!(passes, "{stem}: {log}");
     }
 }
 
