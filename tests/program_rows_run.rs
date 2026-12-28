@@ -42,4 +42,13 @@ tables!(
     wider_sources,
     wider_programs,
     block_values,
+    print_arms,
+    print_order,
+    statement_exits,
+    arm_names,
+    record_order,
+    run_order,
+    number_steps,
+    reaped_functions,
+    same_returns,
 );

@@ -9,6 +9,38 @@ use super::{LoweringContext, MlirLowerError, ValueKind};
 use crate::ir::ValueId;
 
 impl LoweringContext {
+    /// The name of `v` converted for a `return`: another one for each `return` of this function,
+    /// because a name stands for one value in the whole text of a function.
+    pub(super) fn return_name(&self, base: &str, v: ValueId) -> String {
+        let mut returned = self.narrow_arrays.returned.borrow_mut();
+        let times = returned.entry(v).or_insert(0);
+        *times += 1;
+        match *times {
+            1 => format!("{base}{}", v.0),
+            n => format!("{base}{}_{n}", v.0),
+        }
+    }
+
+    /// `return` of `v`, converted by `op` to the type of the result.
+    pub(super) fn converted_return(
+        &self,
+        base: &str,
+        v: ValueId,
+        op: &str,
+        (from, to): (&str, &str),
+    ) -> String {
+        let name = self.return_name(base, v);
+        let value = v.0;
+        format!("    %{name} = arith.{op} %{value} : {from} to {to}\n    return %{name} : {to}\n")
+    }
+
+    /// `return` of the 32-bit number `v`, widened by its sign to the slot of an `i64`.
+    pub(super) fn widened_return(&self, v: ValueId) -> String {
+        let unsigned = matches!(self.values.get(&v), Some(ValueKind::ScalarU32));
+        let op = if unsigned { "extui" } else { "extsi" };
+        self.converted_return("nret", v, op, ("i32", "i64"))
+    }
+
     /// `return %v`: close every region frame of the fn first, then return the
     /// value at its ABI width.
     pub(super) fn emit_return(&mut self, value: &Option<ValueId>) -> Result<(), MlirLowerError> {
@@ -16,8 +48,8 @@ impl LoweringContext {
         match value {
             // A bare comparison result is `i1`; widen to the i64 ABI slot.
             Some(v) if self.i1_values.contains(v) => {
-                self.emit_line(&format!("    %bext{0} = arith.extui %{0} : i1 to i64", v.0));
-                self.emit_line(&format!("    return %bext{} : i64", v.0));
+                let text = self.converted_return("bext", *v, "extui", ("i1", "i64"));
+                self.body.push_str(&text);
             }
             // Tensor return: emit the value's real tensor type (the scalar
             // narrow-int reconciliation below does not apply). The build
@@ -45,22 +77,11 @@ impl LoweringContext {
                 let ret = &*self.fn_ret_abi.clone().unwrap_or(val_ty.into());
                 if (ret, val_ty) == ("i32", "i64") || (ret, val_ty) == ("f32", "f64") {
                     let op = if ret == "f32" { "truncf" } else { "trunci" };
-                    self.emit_line(&format!(
-                        "    %nret{0} = arith.{op} %{0} : {val_ty} to {ret}",
-                        v.0
-                    ));
-                    self.emit_line(&format!("    return %nret{} : {ret}", v.0));
+                    let text = self.converted_return("nret", *v, op, (val_ty, ret));
+                    self.body.push_str(&text);
                 } else if ret == "i64" && val_ty == "i32" {
-                    let ext = if matches!(self.values.get(v), Some(ValueKind::ScalarU32)) {
-                        "extui"
-                    } else {
-                        "extsi"
-                    };
-                    self.emit_line(&format!(
-                        "    %nret{0} = arith.{1} %{0} : i32 to i64",
-                        v.0, ext
-                    ));
-                    self.emit_line(&format!("    return %nret{} : i64", v.0));
+                    let text = self.widened_return(*v);
+                    self.body.push_str(&text);
                 } else {
                     self.emit_line(&format!("    return %{} : {}", v.0, val_ty));
                 }

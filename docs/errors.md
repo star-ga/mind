@@ -391,6 +391,11 @@ effect. It gets the warning `unknown_attribute`, which names the known one.
 beside a function `print` of an import. With arguments that fit that function it is
 refused (`E2001`). With others it gets the warning `statement_word`.
 
+A `print` writes the same bytes wherever it stands, also as the arm of a `match`: a
+number ends its line, a text does not. All its arguments are evaluated, from left to
+right, before it writes the first byte: `print("b=", f())` writes what `f` prints and
+then `b=`, and a stop in a later argument leaves nothing of this `print`.
+
 A record of the file and one of an import with the same name, that both have a function
 for the same method (`List` with `list_add`, twice), get the warning `two_records`:
 `value.add(..)` can call the wrong one. Rename one of the two records.

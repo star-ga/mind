@@ -42,6 +42,11 @@ candidate for pruning.  The compiler applies the conservative baseline:
   has no `Call` instruction referencing it and no other function definitions
   that could dispatch to it) is considered dead and its body is eliminated.
 
+- **A call anywhere counts.** A call in a loop, in a branch or in a region is
+  a call site. `main` and an exported function have a caller outside of the
+  module and are never pruned. A module without `main` is one file of a program:
+  another file can call each of its functions, so none is pruned.
+
 - **Any potential callers → preserved.** If the module contains any non-REAP
   function definitions alongside the expert, the compiler conservatively
   assumes they could dispatch to the expert and does not prune.

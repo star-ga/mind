@@ -1,0 +1,83 @@
+# A `print` writes the same bytes wherever it stands: a number ends its line, a text does not.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: what the program
+# writes, its lines joined by one blank.
+
+=== arm_literal | prints 1 |
+fn main() -> i64 { let x: i64 = 15; match x { 15 => print(1), 16 => print(2), _ => print(3), } print("|"); return 0; }
+
+=== arm_wildcard | prints 3 |
+fn main() -> i64 { let x: i64 = 4; match x { 15 => print(1), _ => print(3) } print("|"); return 0; }
+
+=== arm_guard | prints 5 |
+fn main() -> i64 { let x: i64 = 5; match x { n if n > 4 => print(n), _ => print(0) } print("|"); return 0; }
+
+=== arm_variant | prints 8 6 |
+enum E { A(i64), B }
+fn f(e: E) { match e { E::A(n) => print(n), E::B => print(6), } }
+fn main() -> i64 { f(E::A(8)); f(E::B); print("|"); return 0; }
+
+=== arm_option | prints 4 9 |
+fn f(o: Option<i64>) { match o { Some(n) => print(n), None => print(9) } }
+fn main() -> i64 { f(Some(4)); f(None); print("|"); return 0; }
+
+=== arm_tuple | stops lower::match_pattern_unsupported | tuple-destructure pattern
+fn main() -> i64 { let t = (1, 2); match t { (a, b) => print(a + b), } print("|"); return 0; }
+
+=== arm_nested | prints 12 |
+fn main() -> i64 { let a: i64 = 1; let b: i64 = 2; match a { 1 => match b { 2 => print(12), _ => print(10) }, _ => print(0) } print("|"); return 0; }
+
+=== arm_last_expression | prints 7 8 |
+fn show(x: i64) { match x { 1 => print(7), _ => print(8) } }
+fn main() -> i64 { show(1); show(2); print("|"); return 0; }
+
+=== arm_in_a_loop | prints 10 20 20 |
+fn main() -> i64 { for i in 0..3 { match i { 0 => print(10), _ => print(20) } } print("|"); return 0; }
+
+=== arm_in_an_if | prints 10 |
+fn main() -> i64 { let x: i64 = 1; if x == 1 { match x { 1 => print(10), _ => print(20) } } else { print(5); } print("|"); return 0; }
+
+=== arm_in_a_region | prints 3 |
+fn main() -> i64 { let x: i64 = 1; region { match x { 1 => print(3), _ => print(4) } } print("|"); return 0; }
+
+=== arm_text | prints a|
+fn main() -> i64 { let x: i64 = 1; match x { 1 => print("a"), _ => print("b") } print("|"); return 0; }
+
+=== arm_two_values | prints a 1 |
+fn main() -> i64 { let x: i64 = 1; match x { 1 => print("a ", x), _ => print("b ", x, 2) } print("|"); return 0; }
+
+=== arm_three_values | prints b 5 2 |
+fn main() -> i64 { let x: i64 = 5; match x { 1 => print("a ", x), _ => print("b ", x, 2) } print("|"); return 0; }
+
+=== arm_bool | prints 1 0 |
+fn main() -> i64 { let x: i64 = 5; match x { 5 => print(x > 4), _ => print(x < 4) } match x { 4 => print(x > 4), _ => print(x < 4) } print("|"); return 0; }
+
+=== arm_u64 | prints 18446744073709551615 |
+fn main() -> i64 { let k: u64 = 0xFFFFFFFFFFFFFFFF; let x: i64 = 1; match x { 1 => print(k), _ => print(0) } print("|"); return 0; }
+
+=== arm_narrow | prints 44 |
+fn main() -> i64 { let a: u8 = 200; let b: u8 = 100; let x: i64 = 1; match x { 1 => print(a + b), _ => print(0) } print("|"); return 0; }
+
+=== arm_println | prints 1 a |
+fn main() -> i64 { let x: i64 = 1; match x { 1 => println(1), _ => println(2) } match x { 2 => println("b"), _ => println("a") } print("|"); return 0; }
+
+=== arm_block | prints 2 |
+fn main() -> i64 { let x: i64 = 1; match x { 1 => { print(2) } _ => { print(3); } } print("|"); return 0; }
+
+=== arm_of_an_own_print | prints 42 |
+fn print(n: i64) -> i64 { return n * 2; }
+fn main() -> i64 { let x: i64 = 1; let y: i64 = match x { 1 => print(21), _ => print(3) }; println(y); println("|"); return 0; }
+
+=== arm_beside_a_later_line | prints 1 2 |
+fn main() -> i64 { let x: i64 = 1; match x { 1 => print(1), _ => {} } print(2); print("|"); return 0; }
+
+=== if_values | prints 7 8 |
+fn main() -> i64 { let c: bool = true; if c { print(7) } else { print(8) } if !c { print(7) } else { print(8) } print("|"); return 0; }
+
+=== unit_name | prints 1 |
+fn main() -> i64 { let u = print(1); print("|"); return 0; }
+
+=== closure_body | prints 6 |
+fn main() -> i64 { let k: i64 = 0; let f = |k; x: i64| -> i64 { print(x); k }; let r: i64 = f(6); print("|"); return r; }
+
+=== closure_arm | prints 6 7 |
+fn main() -> i64 { let k: i64 = 0; let f = |k; x: i64| -> i64 { match x { 6 => print(6), _ => print(7) } k }; let r: i64 = f(6) + f(1); print("|"); return r; }

@@ -41,6 +41,15 @@ impl Typer<'_> {
         let (value, other) = match (half(left.1), half(right.1)) {
             (true, false) => (left, right),
             (false, true) => (right, left),
+            // A constant of 32 bits with the other sign: 64 bits hold both numbers.
+            (true, true) if left.1.int() != right.1.int() => {
+                if self.held_constant(right.0) && self.may_be_half(left.0) {
+                    self.cast(left.0, &TypeAnn::ScalarI64);
+                } else if self.held_constant(left.0) && self.may_be_half(right.0) {
+                    self.cast(right.0, &TypeAnn::ScalarI64);
+                }
+                return;
+            }
             _ => return,
         };
         let wide = other.1.int() == Some(Int::Wide) && self.held_constant(other.0);

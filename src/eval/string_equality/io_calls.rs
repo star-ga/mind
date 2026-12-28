@@ -6,7 +6,8 @@
 //!
 //! [`mark`] turns each call (as the name pass of the check resolves it) into the `print` node,
 //! so the pass around this file proves its operand a string or refuses it like any `print`
-//! operand. [`Marked::expand`] then writes each one with its own stream and line end. What is
+//! operand. A `print` is that statement from there on, also as the arm of a `match`.
+//! [`Marked::expand`] writes each of the other three with its own stream and line end. What is
 //! no string and no `i64` stays the call: it has no definition, so nothing wrong is written,
 //! and [`Marked::refused`] names it for a runnable artifact.
 
@@ -28,8 +29,7 @@ struct Call {
     newline: bool,
 }
 
-const CALLS: [Call; 4] = [
-    call("print", false, false),
+const CALLS: [Call; 3] = [
     call("println", false, true),
     call("eprint", true, false),
     call("eprintln", true, true),
@@ -69,7 +69,7 @@ pub(crate) fn mark(module: &Module) -> Option<Marked> {
     let shown = |name: &String| symbol_display_name(name).to_string();
     let declared: BTreeSet<String> = declared.iter().map(shown).collect();
     let mut marked = module.clone();
-    let mut calls = Vec::new();
+    let (mut calls, mut any) = (Vec::new(), false);
     let none = Rc::new(HashSet::new());
     let mut pending: Vec<(&mut Node, Rc<HashSet<Span>>)> = Vec::new();
     pending.extend(marked.items.iter_mut().rev().map(|n| (n, none.clone())));
@@ -82,9 +82,11 @@ pub(crate) fn mark(module: &Module) -> Option<Marked> {
         };
         match node {
             Node::Print { .. } => calls.push(None),
-            Node::Call { callee, args, span } if args.len() == 1 && found.contains(span) => {
-                if let Some(call) = CALLS.iter().copied().find(|c| c.name == *callee) {
-                    calls.push(Some(call));
+            Node::Call { callee, args, span } if found.contains(span) => {
+                let call = CALLS.iter().copied().find(|c| c.name == *callee);
+                if call.is_none() || args.len() == 1 {
+                    any = true;
+                    calls.push(call);
                     let (args, span) = (std::mem::take(args), *span);
                     *node = Node::Print { args, span };
                 }
@@ -94,7 +96,6 @@ pub(crate) fn mark(module: &Module) -> Option<Marked> {
         let children = children_mut(node).into_iter().rev();
         pending.extend(children.map(|child| (child, found.clone())));
     }
-    let any = calls.iter().any(Option::is_some);
     any.then_some(Marked {
         module: marked,
         calls,
@@ -214,8 +215,7 @@ fn written(call: Call, form: Form, mut args: Vec<Node>, span: Span) -> Node {
     match form {
         Form::Refused => callee(call.name, args),
         // The `print` node ends a number with a newline.
-        Form::Number if call.newline => Node::Print { args, span },
-        Form::Number => unit(vec![callee("printI64", args)]),
+        Form::Number => Node::Print { args, span },
         Form::Text if call.stderr => {
             let text = args
                 .pop()

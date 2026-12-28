@@ -42,6 +42,9 @@ pub(crate) use collection_result::{method_of_record, unread_ends};
 #[path = "for_hygiene.rs"]
 mod for_hygiene;
 #[cfg(feature = "std-surface")]
+#[path = "print_call.rs"]
+pub(super) mod print_call;
+#[cfg(feature = "std-surface")]
 #[path = "record_order.rs"]
 mod record_order;
 #[cfg(feature = "std-surface")]
@@ -3466,6 +3469,8 @@ fn resolve_let_struct_binding(
         Some((s.to_string(), None))
     } else if let Some(word) = ann.as_ref().and_then(field_access::word_for) {
         Some((word, None))
+    } else if let Some(buffer) = byte_index::made(ann, value) {
+        Some((buffer, None))
     } else if let Some(TypeAnn::Named(n)) = ann {
         ir.struct_defs
             .contains_key(struct_key_for(ir, n))
@@ -5514,6 +5519,8 @@ pub(super) fn lower_expr_inner(
                         }
                     }
                     other => {
+                        #[cfg(feature = "std-surface")]
+                        let start = fn_ir.instrs.len();
                         // An implicit tail expression is the function's return
                         // value even though it has no `Node::Return` wrapper.
                         // Give array literals the same declared-return context
@@ -5556,51 +5563,12 @@ pub(super) fn lower_expr_inner(
                             context,
                         );
                         ret_id = Some(id);
-                        // Gap C: an `if` or a region gives its outer assignments to
-                        // `fn_env`, so subsequent statements see those writes.
+                        // The exits of THIS statement: a loop, an `if` or a region gives its
+                        // outer assignments to `fn_env`; a statement that emits nothing has
+                        // none, and the instruction before it belongs to an older one.
                         #[cfg(feature = "std-surface")]
-                        if let Some(last @ (Instr::If { .. } | Instr::Region { .. })) =
-                            fn_ir.instrs.last()
-                        {
-                            for (bname, bid) in region_exit_rebindings(last) {
-                                fn_env.insert(bname, bid);
-                            }
-                        }
-                        // RFC 0005 Gap 1: if the emitted statement was an
-                        // `Instr::While`, thread live_vars back into `fn_env`
-                        // so code after the loop uses the post-loop SSA ids.
-                        // The While emitter appends a trailing ConstI64(unit,0)
-                        // after the While instr itself, so we check the
-                        // second-to-last instruction for the While node.
-                        #[cfg(feature = "std-surface")]
-                        {
-                            let n = fn_ir.instrs.len();
-                            if n >= 2 {
-                                if let Instr::While {
-                                    live_vars,
-                                    exit_ids,
-                                    ..
-                                } = &fn_ir.instrs[n - 2]
-                                {
-                                    // F2: rebind to the loop EXIT id (dominating
-                                    // ^while_after block arg), not the
-                                    // body-internal post_id.
-                                    for (k, (vname, _post)) in live_vars.iter().enumerate() {
-                                        // #5(ii): a genuine loop-carried var must
-                                        // pre-exist in `fn_env` (you cannot
-                                        // `Assign` an undeclared name); the only
-                                        // names that do NOT are the synthesized
-                                        // `for`/`foreach` hidden counters, which
-                                        // must not leak into the enclosing scope.
-                                        if !fn_env.contains_key(vname) {
-                                            continue;
-                                        }
-                                        let exit =
-                                            exit_ids.get(k).copied().unwrap_or(live_vars[k].1);
-                                        fn_env.insert(vname.clone(), exit);
-                                    }
-                                }
-                            }
+                        for (nm, eid) in stmt_exit_rebindings(&fn_ir.instrs[start..], &fn_env) {
+                            fn_env.insert(nm, eid);
                         }
                     }
                 }
@@ -8690,65 +8658,9 @@ pub(super) fn lower_expr_inner(
         // using the existing String-literal lowering, so they prefix the value
         // on the same line without breaking numeric parseability.
         #[cfg(feature = "std-surface")]
-        ast::Node::Print { args, .. } => {
-            for arg in args {
-                match super::string_equality::print_text(arg) {
-                    // A string literal or a proven string value (see
-                    // `string_equality`): its `{addr,len,cap}` record's bytes go
-                    // out via `print_bytes(addr, len)` — no newline, so the next
-                    // numeric arg stays parseable on its own line. No pointer
-                    // bits reach stdout: only string BYTES and decimal i64s.
-                    Some(text) => {
-                        let rec = lower_expr(text, ir, env, struct_env, receiver_types, context);
-                        // addr = __mind_load_i64(rec + 0)
-                        let addr = ir.fresh();
-                        ir.instrs.push(Instr::legacy_call(
-                            addr,
-                            "__mind_load_i64".to_string(),
-                            vec![rec],
-                        ));
-                        // len = __mind_load_i64(rec + 8)
-                        let off8 = ir.fresh();
-                        ir.instrs.push(Instr::ConstI64(off8, 8));
-                        let len_addr = ir.fresh();
-                        ir.instrs.push(Instr::BinOp {
-                            dst: len_addr,
-                            op: BinOp::Add,
-                            lhs: rec,
-                            rhs: off8,
-                        });
-                        let len = ir.fresh();
-                        ir.instrs.push(Instr::legacy_call(
-                            len,
-                            "__mind_load_i64".to_string(),
-                            vec![len_addr],
-                        ));
-                        // print_bytes(addr, len) — result discarded.
-                        let sink = ir.fresh();
-                        ir.instrs.push(Instr::legacy_call(
-                            sink,
-                            "print_bytes".to_string(),
-                            vec![addr, len],
-                        ));
-                    }
-                    // A number: printI64(v) or printU64(v), then printNewline() — one value per line.
-                    None => {
-                        let v = lower_expr(arg, ir, env, struct_env, receiver_types, context);
-                        let sink = ir.fresh();
-                        let print = super::unsigned::print_function(arg);
-                        ir.instrs.push(Instr::legacy_call(sink, print, vec![v]));
-                        let nl = ir.fresh();
-                        ir.instrs
-                            .push(Instr::legacy_call(nl, "printNewline".to_string(), vec![]));
-                    }
-                }
-            }
-            // `print(...)` is a statement; its value is discarded. Return the
-            // explicit unit placeholder.
-            let id = ir.fresh();
-            ir.instrs.push(Instr::ConstI64(id, 0));
-            id
-        }
+        ast::Node::Print { args, .. } => print_call::lower(args, ir, |arg, ir| {
+            lower_expr(arg, ir, env, struct_env, receiver_types, context)
+        }),
         // Without std-surface the runtime print helpers / extern-call
         // declaration machinery are absent, so keep the historical drop:
         // emit the unit placeholder explicitly (byte-identical to the old

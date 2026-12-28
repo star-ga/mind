@@ -71,7 +71,7 @@ fn each_call_writes_its_stream_and_line_end() {
             "numbers",
             "fn twice(n: i64) -> i64 {\n    return n * 2;\n}\nfn main() -> i64 {\n    let mut i = 0;\n    while i < 2 {\n        println(i);\n        i = i + 1;\n    }\n    println(-7);\n    println(-9223372036854775808);\n    println(9223372036854775807);\n    println(twice(4) + i);\n    match i {\n        2 => print(i),\n        _ => print(\"no\"),\n    }\n    print(\"|\");\n    return 3;\n}\n",
             3,
-            "0\n1\n-7\n-9223372036854775808\n9223372036854775807\n10\n2|",
+            "0\n1\n-7\n-9223372036854775808\n9223372036854775807\n10\n2\n|",
             "",
         ),
         (
@@ -128,11 +128,6 @@ fn a_value_that_no_backend_writes_is_refused_by_name() {
             "let mut n = 0; n = 18446744073709551615 as u64; match 1 { 1 => println(n), _ => println(0), }",
             76,
         ),
-        (
-            "retyped_by_a_float",
-            "let mut v = 0; v = area(2.0); println(v);",
-            43,
-        ),
         ("stderr", "eprint(5);", 12),
         ("array", "let a: [i64; 2] = [1, 2]; println(a);", 39),
     ] {
@@ -148,6 +143,22 @@ fn a_value_that_no_backend_writes_is_refused_by_name() {
             text.lines().any(|l| l.trim_end().ends_with(&place)),
             "{tag}: {text}"
         );
+    }
+}
+
+/// A float in a variable that began as an integer is refused where it is stored, before the
+/// `println` that reads it.
+#[test]
+fn a_float_in_a_variable_of_integers_is_refused_at_its_store() {
+    let line = "let mut v = 0; v = area(2.0); println(v);";
+    let src = format!(
+        "fn main() -> i64 {{\n    {line}\n    return 3;\n}}\nfn area(r: f64) -> f64 {{ return r; }}\n"
+    );
+    let (out, app) = build("retyped_by_a_float", "mlir", &src);
+    let text = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success() && !app.exists(), "{text}");
+    for part in ["E2001", "main.mind:2:24"] {
+        assert!(text.contains(part), "{part}: {text}");
     }
 }
 

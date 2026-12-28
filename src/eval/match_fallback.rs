@@ -49,7 +49,10 @@ pub(super) fn lower_arms_in_order(
     // the fail-closed undefined-identifier panic (audit #9).
     if let (true, Some(block)) = (
         always,
-        arms.first().and_then(|arm| own_name(scrutinee, arm)),
+        arms.first().and_then(|arm| {
+            let of = |name: &str| type_of(name, scrutinee, ir, struct_env, receiver_types);
+            own_name(scrutinee, arm, of)
+        }),
     ) {
         return lower_expr(&block, ir, env, struct_env, receiver_types, context);
     }
@@ -86,19 +89,30 @@ pub(super) fn lower_arms_in_order(
 }
 
 /// The sole arm whose body assigns the name of its pattern, as a block that starts with a `let` of
-/// that name: the assignment is one of the new name, and an older one keeps its value.
-fn own_name(scrutinee: &ast::Node, arm: &ast::MatchArm) -> Option<ast::Node> {
+/// that name: the assignment is one of the new name, and an older one keeps its value. A store in
+/// an element of a buffer changes the memory and no name: `of` tells it from the store in an array.
+fn own_name(
+    scrutinee: &ast::Node,
+    arm: &ast::MatchArm,
+    of: impl Fn(&str) -> LetTypes,
+) -> Option<ast::Node> {
     let ast::Pattern::Ident(name) = &arm.pattern else {
         return None;
     };
-    let assigned = assigned::in_node(&arm.body, Of::VariableOrElement);
+    let mark = of(name).owner;
+    let buffer = mark.and_then(|(mark, _)| byte_index::written_type(&mark));
+    let stores = match buffer {
+        Some(_) => Of::Variable,
+        None => Of::VariableOrElement,
+    };
+    let assigned = assigned::in_node(&arm.body, stores);
     if !assigned.contains(name) {
         return None;
     }
     let mut stmts = vec![ast::Node::Let {
         name: name.clone(),
         mutable: true,
-        ann: None,
+        ann: buffer,
         value: Box::new(scrutinee.clone()),
         span: arm.span,
     }];

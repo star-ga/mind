@@ -1,0 +1,108 @@
+# A `print` evaluates all its arguments, from left to right, before it writes the first byte.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: what the program
+# writes, its lines joined by one blank. `ends`: the exit status, and what it writes before.
+
+=== call_behind_a_text | prints s9 b=9 |
+fn say(x: i64) -> i64 { print("s", x); return x; }
+fn main() -> i64 { print("b=", say(9)); print("|"); return 0; }
+
+=== call_behind_a_number | prints 2 1 2 |
+fn say(x: i64) -> i64 { print(x); return x; }
+fn main() -> i64 { print(1, say(2)); print("|"); return 0; }
+
+=== calls_in_order | prints 1 2 3 1 2 3 |
+fn say(x: i64) -> i64 { print(x); return x; }
+fn main() -> i64 { print(say(1), say(2), say(3)); print("|"); return 0; }
+
+=== call_in_the_middle | prints 5 a 5 b|
+fn say(x: i64) -> i64 { print(x); return x; }
+fn main() -> i64 { print("a ", say(5), "b"); print("|"); return 0; }
+
+=== call_in_front | prints 5 5 b|
+fn say(x: i64) -> i64 { print(x); return x; }
+fn main() -> i64 { print(say(5), "b"); print("|"); return 0; }
+
+=== block_argument | prints p 2 n 9 |
+fn main() -> i64 { print("n ", { print("p ", 2); 9 }); print("|"); return 0; }
+
+=== nested_calls | prints 3 b 4 a 5 |
+fn say(x: i64) -> i64 { print(x); return x; }
+fn deep(x: i64) -> i64 { print("b ", say(x) + 1); return x + 2; }
+fn main() -> i64 { print("a ", deep(3)); print("|"); return 0; }
+
+=== sum_with_a_call | prints 4 t 5 |
+fn say(x: i64) -> i64 { print(x); return x; }
+fn main() -> i64 { print("t ", 1 + say(4)); print("|"); return 0; }
+
+=== text_from_a_call | prints 1 a z |
+fn word(n: i64) -> String { print(n); return "z "; }
+fn main() -> i64 { print("a ", word(1)); print("|"); return 0; }
+
+=== method_argument | prints 1 v 1 |
+struct P { a: i64 }
+fn p_show(p: P) -> i64 { print(p.a); return p.a; }
+fn main() -> i64 { let p = P { a: 1 }; print("v ", p.show()); print("|"); return 0; }
+
+=== bool_from_a_call | prints 3 c 1 |
+fn big(x: i64) -> bool { print(x); return x > 2; }
+fn main() -> i64 { print("c ", big(3)); print("|"); return 0; }
+
+=== u64_from_a_call | prints 3 c 18446744073709551615 |
+fn big(x: i64) -> u64 { print(x); return 0xFFFFFFFFFFFFFFFF; }
+fn main() -> i64 { print("c ", big(3)); print("|"); return 0; }
+
+=== number_beside_f64 | prints 3 c 2 |
+fn half(x: f64) -> f64 { print(3); return x / 2.0; }
+fn main() -> i64 { print("c ", half(5.0) as i64); print("|"); return 0; }
+
+=== assigned_by_a_later_one | prints 1 9 5 |
+fn main() -> i64 { let mut x: i64 = 1; print(x, { x = 5; 9 }); print(x); print("|"); return 0; }
+
+=== element_changed_by_a_later_one | prints 1 8 7 |
+fn poke(v: array<i64>) -> i64 { v[0] = 7; return 8; }
+fn main() -> i64 { let v: array<i64> = [1, 2]; print(v[0], poke(v)); print(v[0]); print("|"); return 0; }
+
+=== text_bound_again_by_a_later_one | prints a 4 b |
+fn main() -> i64 { let mut s: String = "a "; print(s, { s = "b "; 4 }); print(s); print("|"); return 0; }
+
+=== u64_before_an_assignment | prints 18446744073709551615 4 |
+fn main() -> i64 { let k: u64 = 0xFFFFFFFFFFFFFFFF; let mut x: i64 = 1; print(k, { x = 5; x - 1 }); print("|"); return 0; }
+
+=== text_beside_an_assignment | prints a z 5 |
+fn main() -> i64 { let mut x: i64 = 1; print("a ", { x = 5; "z " }, x); print("|"); return 0; }
+
+=== if_argument | prints 1 k 2 |
+fn say(x: i64) -> i64 { print(x); return x; }
+fn main() -> i64 { let c: bool = true; print("k ", if c { say(1) + 1 } else { 0 }); print("|"); return 0; }
+
+=== match_argument | prints 1 k 4 |
+fn say(x: i64) -> i64 { print(x); return x; }
+fn main() -> i64 { let c: i64 = 1; print("k ", match c { 1 => say(1) + 3, _ => 0 }); print("|"); return 0; }
+
+=== arm_with_a_call | prints s9 b=9 |
+fn say(x: i64) -> i64 { print("s", x); return x; }
+fn main() -> i64 { let x: i64 = 1; match x { 1 => print("b=", say(9)), _ => print(0) } print("|"); return 0; }
+
+=== in_a_loop | prints 0 i 0 1 i 1 |
+fn say(x: i64) -> i64 { print(x); return x; }
+fn main() -> i64 { for i in 0..2 { print("i ", say(i)); } print("|"); return 0; }
+
+=== names_and_sums | prints a 3 b 2 |
+fn main() -> i64 { let a: i64 = 1; let b: i64 = 2; print("a ", a + b, "b ", b); print("|"); return 0; }
+
+=== division_stops | ends 79 | 1
+fn main() -> i64 { let z: i64 = 0; print(1); print("q ", 10 / z); return 0; }
+
+=== remainder_stops | ends 79 | 1
+fn main() -> i64 { let z: i64 = 0; print(1); print(2, 10 % z); return 0; }
+
+=== call_stops | ends 79 | 1
+fn div(z: i64) -> i64 { return 10 / z; }
+fn main() -> i64 { print(1); print("q ", div(0)); return 0; }
+
+=== assert_stops | ends 77 | 1
+fn sure(z: i64) -> i64 { assert z > 0; return z; }
+fn main() -> i64 { print(1); print("q ", sure(0)); return 0; }
+
+=== first_one_stops | ends 79 | 1
+fn main() -> i64 { let z: i64 = 0; print(1); print(10 / z, "q"); return 0; }

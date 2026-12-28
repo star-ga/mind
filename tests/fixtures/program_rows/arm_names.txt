@@ -1,0 +1,58 @@
+# The name of the only arm of a `match` is a new name: it reads its own value, not as an older one.
+# One section is one program, read by tests/program_rows_run.rs. `prints`: what the program
+# writes, its lines joined by one blank. `ends`: the exit status, and what it writes before.
+
+=== list_behind_a_buffer | prints 108 109
+fn g(b: bytes[4], m: map<i64, array<i64>>) -> i64 { match m.get(1) { b => { print(b[8]); print(b[9]); } } return 0; }
+fn main() -> i64 { let inner: array<i64> = [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111]; let mut m: map<i64, array<i64>> = map_new(); m.insert(1, inner); return g(bytes[4].zero(), m); }
+
+=== list_in_a_block_behind_a_buffer | prints 108
+fn g(b: bytes[4], m: map<i64, array<i64>>) -> i64 { match { let q = m.get(1); q } { b => { print(b[8]); } } return 0; }
+fn main() -> i64 { let inner: array<i64> = [100, 101, 102, 103, 104, 105, 106, 107, 108]; let mut m: map<i64, array<i64>> = map_new(); m.insert(1, inner); return g(bytes[4].zero(), m); }
+
+=== list_of_a_call | prints 7
+fn list() -> array<i64> { return [5, 6, 7]; }
+fn g(b: bytes[4]) -> i64 { match list() { b => { print(b[2]); } } return 0; }
+fn main() -> i64 { return g(bytes[4].zero()); }
+
+=== list_of_a_field | prints 7
+struct P { v: array<i64> }
+fn g(b: bytes[4], p: P) -> i64 { match p.v { b => { print(b[2]); } } return 0; }
+fn main() -> i64 { return g(bytes[4].zero(), P { v: [5, 6, 7] }); }
+
+=== list_of_a_list | prints 7
+fn g(b: bytes[4], v: array<array<i64>>) -> i64 { match v[0] { b => { print(b[2]); } } return 0; }
+fn main() -> i64 { return g(bytes[4].zero(), [[5, 6, 7]]); }
+
+=== list_by_name | prints 7
+fn g(b: bytes[4], v: array<i64>) -> i64 { match v { b => { print(b[2]); } } return 0; }
+fn main() -> i64 { return g(bytes[4].zero(), [5, 6, 7]); }
+
+=== buffer_behind_a_buffer | prints 9
+fn g(b: bytes[4], c: bytes[8]) -> i64 { c[6] = 9; match c { b => { print(b[6] as i64); } } return 0; }
+fn main() -> i64 { return g(bytes[4].zero(), bytes[8].zero()); }
+
+=== buffer_in_a_block | prints 9
+fn g(b: bytes[4], c: bytes[8]) -> i64 { c[6] = 9; match { let q = c; q } { b => { print(b[6] as i64); } } return 0; }
+fn main() -> i64 { return g(bytes[4].zero(), bytes[8].zero()); }
+
+=== new_buffer_in_a_block | prints 9
+fn g(b: bytes[4]) -> i64 { match { let q = bytes[8].zero(); __mind_store_i8(q + 6, 9); q } { b => { print(b[6] as i64); } } return 0; }
+fn main() -> i64 { return g(bytes[4].zero()); }
+
+=== buffer_behind_a_list | prints 9
+fn g(b: array<i64>, c: bytes[8]) -> i64 { c[6] = 9; match c { b => { print(b[6] as i64); } } return 0; }
+fn main() -> i64 { return g([1, 2], bytes[8].zero()); }
+
+=== store_in_a_buffer_of_a_call | ends 87 | 1
+fn same(x: bytes[250]) -> bytes[250] { return x; }
+fn g(b: bytes[4], c: bytes[250], i: i64) -> i64 { match same(c) { b => { let r = b[i]; b[i] = 7; return r; } } }
+fn main() -> i64 { print(1); let c = bytes[250].zero(); __mind_store_i8(c + 200, 40); let r: i64 = g(bytes[4].zero(), c, 200); return r * 2 + __mind_load_i8(c + 200); }
+
+=== another_buffer_in_the_name | ends 127 | 1
+fn same(x: bytes[250]) -> bytes[250] { return x; }
+fn g(b: bytes[4], c: bytes[250], i: i64) -> i64 { match same(c) { b => { let r = b[i]; b = bytes[250].zero(); b[i] = 7; return r * 2 + b[i]; } } }
+fn main() -> i64 { print(1); let c = bytes[250].zero(); __mind_store_i8(c + 200, 40); let r: i64 = g(bytes[4].zero(), c, 200); return r + __mind_load_i8(c + 200); }
+
+=== written_type_of_a_buffer | ends 93 | 1
+fn main() -> i64 { print(1); let h: bytes[8] = bytes[8].zero(); h[6] = 9; h[5] = 3; return h[6] * 10 + h[5]; }

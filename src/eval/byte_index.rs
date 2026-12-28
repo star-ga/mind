@@ -26,6 +26,18 @@ pub(super) fn is_param_sentinel(track: &str) -> bool {
     extent(track, FIXED_BYTES_SENTINEL).is_some()
 }
 
+/// The mark of `let b: bytes[N] = value` where a call gives the buffer. A written list is an array.
+pub(super) fn made(ann: &Option<TypeAnn>, value: &ast::Node) -> Option<String> {
+    let called = matches!(value, ast::Node::Call { .. } | ast::Node::MethodCall { .. });
+    ann.as_ref().filter(|_| called).and_then(param_sentinel)
+}
+
+/// The type `bytes[N]` that a mark stands for.
+pub(super) fn written_type(track: &str) -> Option<TypeAnn> {
+    let extent = track.strip_prefix(FIXED_BYTES_SENTINEL)?;
+    is_param_sentinel(track).then(|| TypeAnn::Named(format!("bytes{extent}")))
+}
+
 /// The type name that a method of a receiver with this mark is named after: N is
 /// no part of it.
 pub(super) fn type_name(track: &str) -> &str {
