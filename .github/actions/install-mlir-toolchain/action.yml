@@ -57,9 +57,14 @@ runs:
             apt_get install -y gnupg
           fi
           sudo install -d -m 0755 /etc/apt/keyrings
-          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key \
-            | gpg --batch --yes --dearmor \
-            | sudo tee /etc/apt/keyrings/apt.llvm.org.gpg >/dev/null
+          local key; key="$(mktemp)"
+          curl -fsSL -o "$key" https://apt.llvm.org/llvm-snapshot.gpg.key || return 1
+          # The file holds the one signing key of apt.llvm.org, by its fingerprint.
+          if [ "$(gpg --batch --with-colons --show-keys "$key" | awk -F: '$1 == "pub" {p = 1} $1 == "fpr" && p {print $10; p = 0}')" != 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421 ]; then
+            echo "FAIL: the signing key of apt.llvm.org is not the known one"
+            exit 1
+          fi
+          gpg --batch --yes --dearmor < "$key" | sudo tee /etc/apt/keyrings/apt.llvm.org.gpg >/dev/null
           sudo chmod 0644 /etc/apt/keyrings/apt.llvm.org.gpg
           echo "deb [signed-by=/etc/apt/keyrings/apt.llvm.org.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" \
             | sudo tee /etc/apt/sources.list.d/llvm-toolchain-noble-23.list >/dev/null
@@ -130,9 +135,14 @@ runs:
             apt_get install -y gnupg
           fi
           sudo install -d -m 0755 /etc/apt/keyrings
-          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key \
-            | gpg --batch --yes --dearmor \
-            | sudo tee /etc/apt/keyrings/apt.llvm.org.gpg >/dev/null
+          local key; key="$(mktemp)"
+          curl -fsSL -o "$key" https://apt.llvm.org/llvm-snapshot.gpg.key || return 1
+          # The file holds the one signing key of apt.llvm.org, by its fingerprint.
+          if [ "$(gpg --batch --with-colons --show-keys "$key" | awk -F: '$1 == "pub" {p = 1} $1 == "fpr" && p {print $10; p = 0}')" != 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421 ]; then
+            echo "FAIL: the signing key of apt.llvm.org is not the known one"
+            exit 1
+          fi
+          gpg --batch --yes --dearmor < "$key" | sudo tee /etc/apt/keyrings/apt.llvm.org.gpg >/dev/null
           sudo chmod 0644 /etc/apt/keyrings/apt.llvm.org.gpg
           echo "deb [signed-by=/etc/apt/keyrings/apt.llvm.org.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" \
             | sudo tee /etc/apt/sources.list.d/llvm-toolchain-noble-23.list >/dev/null

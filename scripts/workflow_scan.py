@@ -2,24 +2,12 @@
 """workflow_scan.py — dependency-free structural reader for the GitHub Actions
 workflow YAML in this repo.
 
-WHY NOT PyYAML
---------------
-The lints that consume this run in two places with different Pythons: the
-`actions/setup-python` interpreter used by `.github/workflows/docs-claims.yml`
-(a clean 3.12 with no third-party packages) and whatever `python3` a maintainer
-has locally.  A lint that is the gate for a supply-chain property must not be
-able to fail *open* because an import was missing, so this module parses the
-subset of YAML our workflows actually use with the stdlib only:
-
-  * block mappings with consistent 2-space indentation
-  * block sequences (`- item`)
-  * inline flow sequences (`[a, b]`)
-  * block scalars (`|`, `>`) kept verbatim as opaque text
-
-That is deliberately not a YAML parser.  It answers structural questions
-("which jobs exist", "what does this job declare in `needs:`", "what raw text
-sits inside this job") and nothing else; anything subtler belongs in a real
-parser and a real dependency.
+The lints that use it run with the `actions/setup-python` interpreter of docs-claims.yml
+(no third-party package) and with the `python3` of a maintainer. A gate must not pass because
+an import was missing, so this module reads, with the stdlib only, the subset of YAML that our
+workflows use: block mappings with 2-space indentation, block sequences, inline flow sequences
+and block scalars (kept as opaque text). It is not a YAML parser: it answers which jobs exist,
+what a job declares and which raw text stands inside it, and it refuses another form.
 """
 
 from __future__ import annotations
@@ -46,24 +34,25 @@ def _significant(line: str) -> bool:
 
 
 def blocks(text: str, indent: int) -> dict[str, str]:
-    """Map every `key:` at exactly `indent` spaces to the raw text beneath it.
+    """Map every `key:` at exactly `indent` spaces to the raw text beneath it, in source order.
 
-    The value excludes the `key:` header line itself but includes any inline
-    remainder on that line as the first entry, so `needs: build` and
-
-        needs:
-          - build
-
-    both come back as text containing "build".  Order is source order.
+    The value starts with what stands behind the colon, so `needs: build` and a list below
+    `needs:` both hold "build". YAML has more spellings of a mapping (a key in quotes, a blank
+    before the colon, `? key`, `{key: x}`, another indentation). This reader does not know them,
+    so it refuses them (ValueError).
     """
+    if re.search("[\x0b\x0c\x1c-\x1e\x85\u2028\u2029]", text):
+        raise ValueError("a line end that YAML does not know")
     lines = text.splitlines()
     starts: list[tuple[int, str, str]] = []
     for i, line in enumerate(lines):
-        if not _significant(line):
+        if not _significant(line) or line.startswith(" " * (indent + 1)) and starts:
             continue
         m = _KEY_RE.match(line)
-        if m and len(m.group("indent")) == indent:
+        if m and len(m.group("indent")) == indent and m.group("key") not in {k for _, k, _ in starts}:
             starts.append((i, m.group("key"), m.group("rest").strip()))
+        elif not (starts and re.match(rf" {{{indent}}}- ", line)):
+            raise ValueError(f"line {line.strip()!r} is not one new `key:` at {indent} blanks")
 
     out: dict[str, str] = {}
     for n, (i, key, rest) in enumerate(starts):
@@ -653,15 +642,15 @@ def matrix_rows(job_body: str) -> list[dict[str, str]]:
 # --- The files of a release: rule R12 and `--files` of check_release_gating.py ---
 RELEASE_FILES = ".github/release-files.tsv"
 ARCHIVE_RE = re.compile(r"mindc-[a-z0-9-]+\.(?:tar\.gz|zip)(?![a-z])")
-FILES_GATE = "run: python3 scripts/run_gate.py scripts/check_release_gating.py --files artifacts"
+FILES_GATE = "run: python3 scripts/run_gate.py scripts/check_release_gating.py --files artifacts --hashes hashes/release-sha256.tsv"
 # The lines that a job of release.yml must hold, and the whole `permissions:` block of the job that attests.
 RELEASE_JOB_LINES = {
     "macos_universal": ("lipo -create thin/x64/mindc thin/arm64/mindc -output universal/mindc", "archs=$(lipo -archs universal/mindc)"),
-    "attest": ("needs: [gate, build, macos_universal]", FILES_GATE, "subject-path: ${{ steps.files.outputs.files }}"),
-    "release": ("needs: [gate, build, macos_universal, attest]", FILES_GATE,
+    "attest": ("needs: gate", FILES_GATE, "subject-path: ${{ steps.files.outputs.files }}"),
+    "release": ("needs: [gate, attest]", FILES_GATE,
                 "fail_on_unmatched_files: true", 'gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" </dev/null'),
 }
-ATTEST_PERMISSIONS = {"contents: read", "id-token: write", "attestations: write"}
+ATTEST_PERMISSIONS = {"contents: read", "id-token: write", "attestations: write", "actions: read"}
 ATTEST_RE = re.compile(r"^\s+uses: actions/attest@[0-9a-f]{40} # v", re.M)
 # The texts that name release files: the first one names all of them, the others no file that is not in the list.
 RELEASE_TEXTS = ("docs/install.md", "README.md", "scripts/install.sh", "scripts/install.ps1")
@@ -749,11 +738,11 @@ def _one_layout_controls(archives: list[str], legs: bool) -> list[str]:
 
 
 def _release_job_faults(archives: list[str], jobs: dict[str, str]) -> list[str]:
-    """release.yml packs exactly the listed archives, and attests and publishes what the files gate passed."""
+    """The release build packs exactly the listed archives, and release.yml attests and publishes what the files gate passed."""
     other = "\n".join(body for jid, body in jobs.items() if jid != "build")
     built = [f"{r.get('artifact')}.{r.get('ext')}" for r in matrix_rows(jobs.get("build", ""))]
     built += sorted(set(re.findall(r"^\s+archive: (mindc-\S+)$", other, re.M)))
-    faults = [] if sorted(built) == sorted(archives) else [f"release.yml packs {sorted(built)}, {RELEASE_FILES} has {sorted(archives)}"]
+    faults = [] if sorted(built) == sorted(archives) else [f"release-build.yml packs {sorted(built)}, {RELEASE_FILES} has {sorted(archives)}"]
     for jid, wanted in RELEASE_JOB_LINES.items():
         lines = [ln.strip() for ln in jobs.get(jid, "").splitlines()]
         faults += [f"job `{jid}` of release.yml has no line `{want}`" for want in wanted if want not in lines]

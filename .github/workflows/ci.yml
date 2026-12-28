@@ -68,22 +68,12 @@ name: CI
 # removes it the moment these steps stop being invoked directly.
 # run_gate-exempt: cargo-test - deferred: a cargo step cannot publish asserted=N; upgrade path is the fuzzer program-count floor described above
 
+# Every landing is one full run: the commit goes to land/next, `Ready` passes there and only there, main is fast-forwarded to it.
+# No paths filter: a commit with no run could never carry the required check.
 on:
   push:
-    branches: [ main ]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'assets/**'
-      - 'LICENSE*'
-      - '.gitignore'
+    branches: [ land/next ]
   pull_request:
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'assets/**'
-      - 'LICENSE*'
-      - '.gitignore'
   workflow_dispatch:
 
 permissions:
@@ -132,7 +122,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        uses: ./.github/actions/rust-stable
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -141,7 +131,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: pqc-hybrid-${{ runner.os }}-${{ hashFiles('Cargo.toml') }}
+          key: pqc-hybrid-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             pqc-hybrid-${{ runner.os }}-
 
@@ -184,7 +174,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        uses: ./.github/actions/rust-stable
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -193,7 +183,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: pqc-cli-${{ runner.os }}-${{ hashFiles('Cargo.toml') }}
+          key: pqc-cli-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             pqc-cli-${{ runner.os }}-
 
@@ -238,144 +228,13 @@ jobs:
         shell: bash
         run: MIND_TEST_REQUIRE_PQC=1 cargo test --release --locked --features std-surface,evidence-mldsa,evidence-slhdsa --test verify_byte_sweep --test verify_strict_map --test verify_json_provenance -- --test-threads=1
 
-  release_profile:
-    # PRE-TAG dry run of release.yml's Linux legs. release.yml builds the shipped binaries with a feature set no other job compiles (mlir-lowering +
-    # autodiff + both signing features), and linux-arm64 used to be cross-compiled and published unexecuted: the first compile of that combination and
-    # the first run of an aarch64 mindc were both the tag push. This job runs the EXACT release.yml build command (plus --locked, which release.yml also
-    # passes) on the native runners the release uses, packages the archive with release.yml's action (binary, std/, std manifest, SHA256SUMS), runs the
-    # same post-build smoke action, and drives the PACKAGED binary through the signing smoke in tests/evidence_release_smoke.rs. check_release_gating.py
-    # R8 and R9 fail on drift from release.yml in the build, the signing-smoke selection, the runner/target pairs, the packing or the smoke. Seeds are public TEST values; no key.
-    name: Release profile pre-tag smoke (${{ matrix.name }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # image / glibc_floor / floor_image are release.yml's values for the same target (check_release_gating.py R8): the build image the shipped binary
-          # compiles in, and the floor it is checked against (`none` for the static musl file, which runs on Alpine).
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            name: Linux x86_64
-            artifact: mindc-linux-x64
-            image: quay.io/pypa/manylinux_2_28_x86_64@sha256:9555ba6c479fa69a2aa80ad1dc57154a60d562b19df159361d9379a02beb1e36
-            glibc_floor: "2.28"
-            floor_image: docker.io/library/almalinux:8.10-minimal@sha256:3f9b9fdb5957745afcc9269e82c8c43e3140ab8802172967927070c5bc8be907
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-musl
-            name: Linux x86_64 musl
-            artifact: mindc-linux-x64-musl
-            image: quay.io/pypa/manylinux_2_28_x86_64@sha256:9555ba6c479fa69a2aa80ad1dc57154a60d562b19df159361d9379a02beb1e36
-            glibc_floor: none
-            floor_image: docker.io/library/alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
-          - runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            name: Linux ARM64
-            artifact: mindc-linux-arm64
-            image: quay.io/pypa/manylinux_2_28_aarch64@sha256:cb37f0d66c8a75abb93cf6085cad1f1427cd7208f0c0fc48359bb1eea9924f21
-            glibc_floor: "2.28"
-            floor_image: docker.io/library/almalinux:8.10-minimal@sha256:3f9b9fdb5957745afcc9269e82c8c43e3140ab8802172967927070c5bc8be907
-    runs-on: ${{ matrix.runner }}
-    # Two release builds (the binary, then the test harness against it) plus a
-    # SLH-DSA-256s signature per signing run; healthy runs are well under this.
-    timeout-minutes: 60
+  release_files:
+    # The one build of the release files (release-build.yml): every leg is built, smoked and hashed here, and a
+    # tag publishes the files of this run (check_release_gating.py, rules R8 and R14).
+    name: Release files
     permissions:
       contents: read
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Cache cargo
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: release-profile-${{ matrix.target }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            release-profile-${{ matrix.target }}-
-
-      # release.yml's Linux build step, verbatim: the same pinned build image.
-      - name: Build (the release.yml command, inside the pinned glibc-floor build image)
-        env:
-          IMAGE: ${{ matrix.image }}
-        run: |
-          set -euo pipefail
-          docker run --rm --user "$(id -u):$(id -g)" \
-            -e HOME=/tmp/home -e CARGO_HOME=/tmp/home/.cargo -e RUSTUP_HOME=/tmp/home/.rustup \
-            -e CARGO_TERM_COLOR -e CARGO_REGISTRIES_CRATES_IO_PROTOCOL -e CARGO_NET_OFFLINE \
-            -v "$PWD:/src" -w /src "$IMAGE" bash -euo pipefail -c "$(cat <<'IN_IMAGE'
-          if [ ! -x "$CARGO_HOME/bin/rustc" ]; then
-            base="https://static.rust-lang.org/rustup/dist/$(uname -m)-unknown-linux-gnu"
-            curl --proto '=https' --tlsv1.2 -sSf -o /tmp/rustup-init "$base/rustup-init"
-            want=$(curl --proto '=https' --tlsv1.2 -sSf "$base/rustup-init.sha256" | cut -d' ' -f1)
-            echo "$want  /tmp/rustup-init" | sha256sum -c -
-            chmod +x /tmp/rustup-init
-            /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain stable --target ${{ matrix.target }}
-          fi
-          export PATH="$CARGO_HOME/bin:$PATH"
-          echo "build image glibc: $(getconf GNU_LIBC_VERSION)"
-          rustc -V
-          cargo build --release --locked --target ${{ matrix.target }} --bin mindc --features "mlir-lowering mlir-build cross-module-imports autodiff evidence-mldsa evidence-slhdsa"
-          IN_IMAGE
-          )"
-
-      - name: Package (release.yml's action)
-        uses: ./.github/actions/package-release
-        with:
-          binary: target/${{ matrix.target }}/release/mindc
-          archive: ${{ runner.temp }}/release-profile/${{ matrix.artifact }}.tar.gz
-
-      - name: Checksum file and version (as release.yml does)
-        id: package
-        shell: bash
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/release-profile"
-          (cd "$out" && sha256sum "${{ matrix.artifact }}.tar.gz" > "${{ matrix.artifact }}.tar.gz.sha256")
-          version=$(cargo metadata --locked --no-deps --format-version 1 \
-            | python3 -c 'import json, sys; print(json.load(sys.stdin)["packages"][0]["version"])')
-          echo "archive=$out/${{ matrix.artifact }}.tar.gz" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Post-build smoke (checksum, unpack, --version == Cargo.toml)
-        id: smoke
-        uses: ./.github/actions/release-artifact-smoke
-        with:
-          archive: ${{ steps.package.outputs.archive }}
-          version: ${{ steps.package.outputs.version }}
-
-      - name: Glibc-floor smoke (max GLIBC symbol <= floor, runs on the floor)
-        uses: ./.github/actions/glibc-floor-smoke
-        with:
-          binary: ${{ steps.smoke.outputs.binary }}
-          glibc-floor: ${{ matrix.glibc_floor }}
-          floor-image: ${{ matrix.floor_image }}
-
-      - name: Signing smoke on the packaged binary (TEST seeds, pinned keys, stripped legs)
-        # The PQC test is cfg-gated, so a build that lost a signing feature
-        # would compile it out and still report `ok`. The exact name and the
-        # exact pass count are required, not merely a green exit.
-        shell: bash
-        env:
-          MIND_RELEASE_SMOKE_MINDC: ${{ steps.smoke.outputs.binary }}
-        run: |
-          set -euo pipefail
-          log="$RUNNER_TEMP/release-signing-smoke.log"
-          cargo test --release --locked --target ${{ matrix.target }} \
-            --features "mlir-lowering mlir-build cross-module-imports autodiff evidence-mldsa evidence-slhdsa" \
-            --test evidence_release_smoke -- --show-output 2>&1 | tee "$log"
-          grep -qx 'test signing::test_seeds_sign_pinned_keys_verify_and_a_stripped_leg_is_refused ... ok' "$log" \
-            || { echo "FAIL: the signing smoke did not run and pass"; exit 1; }
-          grep -q '^test result: ok\. 8 passed; 0 failed;' "$log" \
-            || { echo "FAIL: expected exactly 8 passing evidence_release_smoke tests"; exit 1; }
-          grep -qF "binary=${MIND_RELEASE_SMOKE_MINDC} pqc_compiled_in=true " "$log" \
-            || { echo "FAIL: the smoke did not drive the packaged binary"; exit 1; }
+    uses: ./.github/workflows/release-build.yml
 
   build_test:
     needs: prior_run
@@ -418,7 +277,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        uses: ./.github/actions/rust-nightly
         with:
           targets: ${{ matrix.target }}
           components: clippy,rustfmt
@@ -431,7 +290,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-cargo-
 
@@ -443,7 +302,7 @@ jobs:
             ~\.cargo\registry
             ~\.cargo\git
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-cargo-
 
@@ -663,7 +522,7 @@ jobs:
           fetch-depth: 0  # the route step reads the history of the approval baseline
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        uses: ./.github/actions/rust-nightly
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -672,7 +531,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ matrix.runner }}-xsi-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ matrix.runner }}-xsi-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: |
             ${{ matrix.runner }}-xsi-
 
@@ -906,7 +765,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (stable)
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        uses: ./.github/actions/rust-stable
         with:
           components: rustfmt
 
@@ -922,7 +781,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        uses: ./.github/actions/rust-nightly
 
       - name: Build docs
         env:
@@ -976,7 +835,7 @@ jobs:
           python-version: "3.14"
 
       - name: Install numerical smoke dependencies
-        run: python3 -m pip install numpy
+        run: python3 -m pip install --require-hashes -r .github/requirements/numeric-oracles.txt
 
       - name: Smoke-corpus wiring contract (smoke_wiring_lint.py)
         if: matrix.part == 8
@@ -1103,7 +962,7 @@ jobs:
 
       - name: Install Rust (nightly)
         if: ${{ !cancelled() }}
-        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        uses: ./.github/actions/rust-nightly
 
       - name: Cache cargo registry
         if: ${{ !cancelled() }}
@@ -1113,7 +972,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-mindcraft-self-host-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ runner.os }}-mindcraft-self-host-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-mindcraft-self-host-
 
@@ -2041,7 +1900,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        uses: ./.github/actions/rust-nightly
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -2050,7 +1909,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-exec-gate-${{ hashFiles('**/Cargo.toml', 'src/**/*.rs') }}
+          key: ${{ runner.os }}-exec-gate-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'src/**/*.rs') }}
           restore-keys: |
             ${{ runner.os }}-exec-gate-
 
@@ -2111,7 +1970,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        uses: ./.github/actions/rust-nightly
 
       # Same build command and features as executable_miscompile_gate, so the
       # two jobs share one cache key.
@@ -2122,7 +1981,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-exec-gate-${{ hashFiles('**/Cargo.toml', 'src/**/*.rs') }}
+          key: ${{ runner.os }}-exec-gate-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'src/**/*.rs') }}
           restore-keys: |
             ${{ runner.os }}-exec-gate-
 
@@ -2235,7 +2094,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        uses: ./.github/actions/rust-nightly
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -2244,7 +2103,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-exec-sem-opt1-${{ hashFiles('**/Cargo.toml', 'src/**/*.rs') }}
+          key: ${{ runner.os }}-exec-sem-opt1-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'src/**/*.rs') }}
           restore-keys: |
             ${{ runner.os }}-exec-sem-opt1-
 
@@ -2326,7 +2185,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        uses: ./.github/actions/rust-nightly
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -2335,7 +2194,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target/mlir-free
-          key: ${{ runner.os }}-ri-d1-mlir-free-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ runner.os }}-ri-d1-mlir-free-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-ri-d1-mlir-free-
 
@@ -2493,7 +2352,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        uses: ./.github/actions/rust-nightly
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -2502,7 +2361,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-conformance-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ runner.os }}-conformance-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-conformance-
 
@@ -2559,7 +2418,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust (nightly)
-        uses: dtolnay/rust-toolchain@433b34784f5b975f1a98afdfcd8723899f9db394 # nightly
+        uses: ./.github/actions/rust-nightly
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -2568,7 +2427,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-mindcraft-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ runner.os }}-mindcraft-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-mindcraft-
 
@@ -2644,5 +2503,26 @@ jobs:
         # run_gate-exempt: scripts/arch_gate.sh - enforces its own rules>=1 non-vacuity floor against pinned arch-mind c12d08b3 and publishes asserted=<N> directly
         env:
           ARCH_MIND: ${{ runner.temp }}/arch-mind-scanner/bin/arch-mind
-          ARCH_BASE_REF: ${{ github.event_name == 'push' && (github.event.before || '0000000000000000000000000000000000000000') || 'HEAD^1' }}  # base by event: header of scripts/arch_gate.sh
+          ARCH_BASE_REF: ${{ github.event_name == 'push' && 'origin/main' || 'HEAD^1' }}  # base by event: header of scripts/arch_gate.sh
         run: bash scripts/arch_gate.sh && bash scripts/arch_gate.sh --self-test
+
+  ready:
+    # The required check of main, shown under that name by a push to land/next only; what is red: scripts/landing_rules.py.
+    name: Ready${{ (github.event_name != 'push' || github.ref != 'refs/heads/land/next') && ' (not a landing)' || '' }}
+    needs: [prior_run, pqc_hybrid_signing, pqc_hybrid_cli, release_files, build_test, cross_substrate_identity, mindfuzz_cross_runner_identity, format, docs, mindcraft_self_host, executable_miscompile_gate, std_mind_programs, executable_semantics_tier, ri_d1_mlir_free, sdlc_integrity, conformance, mindcraft_check, arch_mind]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0  # origin/main..HEAD is the landing
+      - name: Every job and every required workflow of this commit passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/run_gate.py scripts/landing_rules.py ready

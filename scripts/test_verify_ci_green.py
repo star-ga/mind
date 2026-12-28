@@ -14,7 +14,8 @@ What the cases hold:
   * the newest push or dispatch run of a required workflow decides: an older green run does
     not stand against a newer red or in-flight run of the same commit;
   * a run list that cannot be read in full blocks (fail closed), and a red push sibling
-    still blocks.
+    still blocks;
+  * the tag names the commit of the checkout that the other steps of the gate job judge.
 
 Run: ``python3 scripts/test_verify_ci_green.py`` (no third-party deps).
 """
@@ -83,17 +84,32 @@ def stub(runs: list[dict], drop_page: int | None = None):
     return gh_api
 
 
-def verdict(runs: list[dict], **kw) -> tuple[str, str]:
+def verdict(runs: list[dict], head: str = SHA, flags: tuple[str, ...] = (), **kw) -> tuple[str, str]:
     v.gh_api = stub(runs, **kw)
+    v.judged_commit = lambda: head
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        rc = v.main(["--repo", REPO, "--ref", "v9.9.9"])
+        rc = v.main(["--repo", REPO, "--ref", "v9.9.9", *flags])
     text = out.getvalue() + err.getvalue()
     return ("ALLOWED" if rc == 0 else "BLOCKED"), text.strip().splitlines()[-1][:160]
 
 
+def named_run(runs: list[dict]) -> str:
+    """The `run=` line of an allowed release: release.yml publishes the files of that run."""
+    v.gh_api = stub(runs)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        v.main(["--repo", REPO, "--ref", "v9.9.9"])
+    return next((ln for ln in out.getvalue().splitlines() if ln.startswith("run=")), "")
+
+
 CASES = [
     ("control: every gate green", [], {}, "ALLOWED"),
+    ("the tag names another commit than the checkout", [], {"head": "b" * 40}, "BLOCKED"),
+    ("a local replay with no checkout to compare", [], {"head": ""}, "ALLOWED"),
+    ("the second read of a tag that did not move", [], {"flags": ("--tag-only",)}, "ALLOWED"),
+    ("the second read of a tag that moved", [], {"flags": ("--tag-only",), "head": "b" * 40}, "BLOCKED"),
+    ("a second read with no checkout to compare", [], {"flags": ("--tag-only",), "head": ""}, "BLOCKED"),
     ("control: red push sibling", [run(60, "bench-gate.yml", concl="failure")], {}, "BLOCKED"),
     ("control: red dispatch sibling", [run(61, "bench-gate.yml", "workflow_dispatch", "failure")], {}, "BLOCKED"),
     ("cancelled pull_request run of a sibling", [pr(99, "pr-review.yml", "cancelled")], {}, "ALLOWED"),
@@ -119,6 +135,12 @@ def main() -> int:
         ok = got == want
         results.append((name, ok))
         print(f"{'ok  ' if ok else 'FAIL'} {name}: got {got}, want {want} :: {last}")
+    ci = base_runs()[GATED.index("ci.yml")]["id"]
+    for name, runs, want in (("the tested run is the ci.yml run", base_runs(), ci),
+                             ("a newer green dispatch run of ci.yml is the tested run", base_runs() + [run(80, "ci.yml", "workflow_dispatch")], 80)):
+        got = named_run(runs)
+        results.append((name, got == f"run={want}"))
+        print(f"{'ok  ' if got == f'run={want}' else 'FAIL'} {name}: got {got!r}, want run={want}")
     for name, ok in results:
         assert ok, f"release gate verdict wrong for case: {name}"
     print(f"test_verify_ci_green: {len(results)} cases, all verdicts as expected")

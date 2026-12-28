@@ -2,7 +2,7 @@ name: Link Check
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "land/next"]
   pull_request:
 
 permissions:

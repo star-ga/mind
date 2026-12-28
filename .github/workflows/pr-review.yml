@@ -4,8 +4,6 @@ on:
     types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
-  pull-requests: write
-  id-token: write
 concurrency:
   group: pr-review-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -17,6 +15,10 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
     # No secret at job level: each one is in the env of the single step that uses it, so the
     # install step (code from two package registries) runs without any of them.
     env:
@@ -47,7 +49,7 @@ jobs:
           unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
           cd "$RUNNER_TEMP"
           if [ "$HAVE_SUBSCRIPTION_TOKEN" = true ]; then npm install -g --silent @anthropic-ai/claude-code@2.1.311
-          else python3 -m pip install --quiet --upgrade anthropic; fi
+          else python3 -m pip install --quiet --require-hashes -r "$GITHUB_WORKSPACE/.github/requirements/review-client.txt"; fi
       - name: Mint the identity token
         if: env.HAVE_SUBSCRIPTION_TOKEN != 'true'
         run: |

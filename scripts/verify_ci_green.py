@@ -20,8 +20,8 @@ when there is no such run at all.
 
 FAIL-CLOSED, INCLUDING ON ABSENCE
 ---------------------------------
-`ci.yml` carries `paths-ignore`, so some commits on `main` legitimately have no
-CI run.  "No run" is therefore a real and reachable state, and it is treated as
+`ci.yml` runs on `land/next`, not on a push to `main`, so a commit that went to
+`main` another way has no CI run.  "No run" is therefore a real and reachable state, and it is treated as
 a BLOCK, never as a pass: a commit CI never examined is exactly the commit a
 release must not be cut from.  The escape hatch is to run CI on that ref
 (workflow_dispatch) and wait for green — not to skip the check.
@@ -68,6 +68,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -159,6 +160,19 @@ def resolve_ref(repo: str, ref: str) -> tuple[str, str]:
     return node["sha"], tag
 
 
+def judged_commit() -> str:
+    """The commit of this checkout in a workflow run, or '' outside of one (a local replay).
+
+    The other steps of the gate job judge this checkout, so the tag must name the same commit.
+    """
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return ""
+    head = (ROOT / ".git" / "HEAD").read_text(encoding="utf-8").strip()  # a checkout of a tag is detached
+    if not SHA_RE.match(head):
+        raise Blocked(f"this checkout is not at one commit: HEAD is {head!r}.")
+    return head
+
+
 def _read_event(query: str, event: str, what: str) -> list[dict]:
     """Every run of one event that `query` matches; a list not read in full blocks."""
     got: dict[int, dict] = {}
@@ -209,7 +223,7 @@ def pick_qualifying_run(runs: list[dict], repo: str, workflow: str, sha: str) ->
     if not runs:
         raise Blocked(
             f"no {workflow} run exists for commit {sha}. CI has never examined this "
-            "tree (ci.yml has paths-ignore, and no tags: trigger, so a tag push starts "
+            "tree (ci.yml runs on land/next and has no tags: trigger, so a tag push starts "
             "no CI run at all). Dispatch CI on this ref, wait for green, then release."
         )
     rejected: list[str] = []
@@ -326,11 +340,21 @@ def main(argv: list[str]) -> int:
         default=str(MANIFEST),
         help="alternate manifest path (local replay only; forbidden in release.yml)",
     )
+    ap.add_argument("--tag-only", action="store_true",
+                    help="only compare the commit of the tag with this checkout (the step before a publication)")
     args = ap.parse_args(argv)
 
     try:
         rows = required_jobs(Path(args.required_jobs), args.workflow)
         sha, tag = resolve_ref(args.repo, args.ref)
+        here = judged_commit()
+        if tag and here and here != sha:
+            raise Blocked(f"tag {tag!r} names commit {sha}, and this run judged {here}. Push the tag again for a new run.")
+        if args.tag_only:
+            if not (tag and here):
+                raise Blocked("--tag-only needs a tag and the checkout of a workflow run.")
+            print(f"tag {tag} names the commit of this checkout, {sha}")
+            return 0
         label = f"{tag} -> {sha}" if tag else sha
         print(f"release candidate: {label}")
         # Every workflow the manifest names must have its own qualifying green
@@ -342,6 +366,7 @@ def main(argv: list[str]) -> int:
         order = ([args.workflow] if args.workflow in by_workflow else []) + [
             w for w in by_workflow if w != args.workflow
         ]
+        tested: dict[str, int] = {}
         for workflow in order:
             run = pick_qualifying_run(
                 ci_runs(args.repo, workflow, sha), args.repo, workflow, sha
@@ -352,6 +377,7 @@ def main(argv: list[str]) -> int:
                 f"{run.get('html_url', '')}"
             )
             check_required_jobs(args.repo, run, by_workflow[workflow])
+            tested[workflow] = run["id"]
         check_no_red_sibling_workflows(args.repo, sha, set(by_workflow))
     except Blocked as exc:
         # Flush first: the progress lines above and this verdict must interleave
@@ -365,6 +391,7 @@ def main(argv: list[str]) -> int:
     if tag:
         print(f"sha={sha}")
         print(f"tag={tag}")
+        print(f"run={tested.get(args.workflow, '')}")  # the run that built the release files
     return 0
 
 

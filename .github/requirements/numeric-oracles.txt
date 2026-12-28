@@ -1,0 +1,5 @@
+# The oracle of the numerical smoke tests (ci.yml, Python 3.14, x86-64 Linux).
+# Installed with `pip install --require-hashes`: another version or another file is refused.
+# A new version takes its hashes from https://pypi.org/pypi/<name>/json.
+numpy==2.5.5 \
+    --hash=sha256:c48960d420e90cf305cb1fde0d4e6082cc90512cda87a9acf0b6e04e91cf4abe

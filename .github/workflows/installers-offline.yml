@@ -12,7 +12,7 @@ name: Installers (offline)
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, land/next ]
     paths:
       - 'scripts/install.sh'
       - '.github/workflows/installers-offline.yml'

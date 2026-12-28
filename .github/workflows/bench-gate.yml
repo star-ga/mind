@@ -22,7 +22,7 @@ name: Bench gate
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, land/next ]
     paths:
       - 'src/parser/**'
       - 'src/type_checker/**'
@@ -53,6 +53,7 @@ on:
       - 'tools/bench_gate.py'
       - '.bench-baseline-*.txt'
       - '.github/workflows/bench-gate.yml'
+      - '.github/actions/rust-stable/**'
       # The e2e-gate job times the whole toolchain path, so everything a T2 or
       # T2-native compile executes is an input: the build driver and MLIR emitter,
       # the C runtime linked into every .so, the std sources the native bridge
@@ -96,6 +97,7 @@ on:
       - 'tools/bench_gate.py'
       - '.bench-baseline-*.txt'
       - '.github/workflows/bench-gate.yml'
+      - '.github/actions/rust-stable/**'
       # The e2e-gate job times the whole toolchain path, so everything a T2 or
       # T2-native compile executes is an input: the build driver and MLIR emitter,
       # the C runtime linked into every .so, the std sources the native bridge
@@ -131,7 +133,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        uses: ./.github/actions/rust-stable
 
       - name: Cache cargo
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -247,7 +249,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        uses: ./.github/actions/rust-stable
 
       - name: Cache cargo
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -284,16 +286,15 @@ jobs:
           done
 
       - name: Resolve the base commit
-        # pull_request / workflow_dispatch: merge-base with origin/main (or the
-        # dispatch input). push to main: the pushed range's start, HEAD^1 when
-        # `before` is the zero sha. A base that is the candidate would time the
-        # tip against itself: with no input given the base is HEAD^1 (as on a
-        # push), and an explicit input that names the candidate is refused.
+        # pull_request / workflow_dispatch: merge-base with origin/main (or the dispatch input). push: the pushed
+        # range's start (HEAD^1 for a zero `before`), on land/next the main tip that the landing goes on. A base that
+        # is the candidate would time the tip against itself: HEAD^1, or refused when an input names it.
         # An unresolvable base is a wiring defect: exit 4.
         id: base
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
+          REF: ${{ github.ref }}
           INPUT_BASE: ${{ inputs.base }}
         run: |
           set -o pipefail
@@ -301,12 +302,13 @@ jobs:
           case "$EVENT" in
             push)
               base="$BEFORE"
+              if [ "${REF:-}" = refs/heads/land/next ]; then base="$(git merge-base HEAD origin/main)" || exit 4; fi
               if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ]; then
                 base=HEAD^1
               fi
               ;;
             *)
-              base="$INPUT_BASE"
+              if [ "${REF:-}" = refs/heads/land/next ]; then base=""; else base="$INPUT_BASE"; fi  # a landing is judged against main, not an input
               if [ -z "$base" ]; then
                 base="$(git merge-base HEAD origin/main)" || { echo "::error::no merge-base with origin/main: no paired verdict is possible"; exit 4; }
                 # On main the merge-base is the tip itself: pair the tip with its parent.
