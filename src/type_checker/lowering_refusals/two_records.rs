@@ -20,21 +20,24 @@ pub(super) fn refusals(module: &Module) -> Vec<Refusal> {
         Node::StructDef { name, .. } => Some(name.as_str()),
         _ => None,
     });
-    let records: Vec<&str> = records.collect();
     let imports = current_module_path().and_then(|path| {
         let file = canonical_module(&path);
         crate::ir::with_global_enums(|g| g.qualified.module_imports.get(&file).cloned())
     });
+    if imports.is_none() {
+        return found;
+    }
+    let records: Vec<(String, &str)> = records.map(|name| (name.to_lowercase(), name)).collect();
     let gives = |of: &str, name: &str| exports(of, name) == Some(true) || withheld(of, name);
     for item in &module.items {
         let Node::FnDef(function, span) = item else {
             continue;
         };
-        let method_of = |record: &&&str| {
-            let rest = function.name.strip_prefix(&record.to_lowercase());
+        let method_of = |(prefix, _): &&(String, &str)| {
+            let rest = function.name.strip_prefix(prefix.as_str());
             rest.is_some_and(|rest| rest.starts_with('_'))
         };
-        let Some(record) = records.iter().find(method_of) else {
+        let Some((_, record)) = records.iter().find(method_of) else {
             continue;
         };
         let other = imports

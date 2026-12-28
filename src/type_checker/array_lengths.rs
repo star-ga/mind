@@ -55,11 +55,11 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
         file,
         errors,
     };
-    let mut env = BTreeMap::new();
-    fields.visit_sequence(&module.items, &mut env);
+    fields.visit_sequence(&module.items, &mut Env::default());
     bytes_length::check(module, src, file, errors);
 }
 
+type Env = crate::scope_map::ScopeMap<TypeAnn>;
 type StructSchema = BTreeMap<String, TypeAnn>;
 type SchemaScope = BTreeMap<String, Option<StructSchema>>;
 type ReturnScope = BTreeMap<String, Option<TypeAnn>>;
@@ -124,7 +124,7 @@ struct StructFieldChecker<'a> {
 }
 
 impl StructFieldChecker<'_> {
-    fn visit_stmt(&mut self, node: &Node, env: &mut BTreeMap<String, TypeAnn>) {
+    fn visit_stmt(&mut self, node: &Node, env: &mut Env) {
         match node {
             Node::FnDef(fd, _) => {
                 // Functions see module bindings and nested functions capture
@@ -246,7 +246,7 @@ impl StructFieldChecker<'_> {
         }
     }
 
-    fn visit_sequence(&mut self, nodes: &[Node], env: &mut BTreeMap<String, TypeAnn>) {
+    fn visit_sequence(&mut self, nodes: &[Node], env: &mut Env) {
         self.schema_scopes
             .push(direct_struct_schemas(nodes, self.aliases));
         self.return_scopes
@@ -258,7 +258,7 @@ impl StructFieldChecker<'_> {
         self.schema_scopes.pop();
     }
 
-    fn visit_expr(&mut self, node: &Node, env: &mut BTreeMap<String, TypeAnn>) {
+    fn visit_expr(&mut self, node: &Node, env: &mut Env) {
         match node {
             Node::StructLit { name, fields, .. } => {
                 self.check_struct_literal(name, fields, env, node.span());
@@ -289,7 +289,7 @@ impl StructFieldChecker<'_> {
         &mut self,
         name: &str,
         fields: &[crate::ast::StructLitField],
-        env: &BTreeMap<String, TypeAnn>,
+        env: &Env,
         span: crate::ast::Span,
     ) {
         let Some(schema) = self.lookup_schema(name) else {
@@ -326,7 +326,7 @@ impl StructFieldChecker<'_> {
         field_name: &str,
         value: &Node,
         length: u32,
-        env: &BTreeMap<String, TypeAnn>,
+        env: &Env,
         span: crate::ast::Span,
     ) {
         let value = unwrap_parens(value);
@@ -360,7 +360,7 @@ impl StructFieldChecker<'_> {
         }
     }
 
-    fn expr_type(&self, node: &Node, env: &BTreeMap<String, TypeAnn>) -> Option<TypeAnn> {
+    fn expr_type(&self, node: &Node, env: &Env) -> Option<TypeAnn> {
         let ty = match node {
             // The parser intentionally encodes bare booleans as i64 literals
             // for the existing ABI. Preserve their source spelling here so a

@@ -78,7 +78,7 @@ fn other_modules(rel: &str) -> Option<Others> {
         .iter()
         .for_each(|(_, m)| add_types(&m.items, &mut types));
     let table = build_module_table(&parsed);
-    Some((table, types.fn_signatures))
+    Some((table, (*types.fn_signatures).clone()))
 }
 
 /// The types of the functions that `module` calls and does not define itself.

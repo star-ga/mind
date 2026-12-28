@@ -66,16 +66,23 @@ fn rewrite(
     }
 }
 
-/// Write each variant of an enum of `module` in `value` with the key of `owner`.
+/// The enums of a module, for each of its constants.
+pub(super) type Own<'a> = BTreeMap<&'a str, Vec<&'a str>>;
+
+pub(super) fn enums_of(module: &Module) -> Own<'_> {
+    let mut own = Own::new();
+    enums(&module.items, &mut own);
+    own
+}
+
+/// Write each variant of an enum of `own` in `value` with the key of `owner`.
 pub(super) fn qualify(
     value: &mut Node,
     owner: &str,
-    module: &Module,
+    own: &Own<'_>,
     project: &LazyCell<GlobalEnums, impl FnOnce() -> GlobalEnums>,
 ) {
-    let mut own = BTreeMap::new();
-    enums(&module.items, &mut own);
     if !own.is_empty() {
-        rewrite(value, owner, &own, project);
+        rewrite(value, owner, own, project);
     }
 }

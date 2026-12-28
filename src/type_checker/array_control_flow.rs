@@ -3,9 +3,8 @@
 
 //! Branch-tail checks for the narrow fixed-array consistency pass.
 
-use super::{Pretty, StructFieldChecker};
+use super::{Env, Pretty, StructFieldChecker};
 use crate::ast::{Literal, Node, Pattern, TypeAnn};
-use std::collections::BTreeMap;
 
 pub(super) fn unwrap_parens(mut node: &Node) -> &Node {
     while let Node::Paren(inner, _) = node {
@@ -20,7 +19,7 @@ pub(super) fn is_exact_i64(ty: &TypeAnn) -> bool {
 
 /// The names that `pattern` binds are new ones: no type of an outer name of the same spelling
 /// belongs to them.
-pub(super) fn unbind(pattern: &Pattern, env: &mut BTreeMap<String, TypeAnn>) {
+pub(super) fn unbind(pattern: &Pattern, env: &mut Env) {
     match pattern {
         Pattern::Ident(name) => {
             env.remove(name);
@@ -49,7 +48,7 @@ pub(in crate::type_checker) fn is_integer(ty: &TypeAnn) -> bool {
 impl StructFieldChecker<'_> {
     /// The type of `name` after `name = value`. An `i64` name stays one when the value is a
     /// narrower integer: the store widens the value. Else the name takes the type of the value.
-    pub(super) fn assigned(&self, name: &str, value: &Node, env: &mut BTreeMap<String, TypeAnn>) {
+    pub(super) fn assigned(&self, name: &str, value: &Node, env: &mut Env) {
         let new = self.expr_type(value, env);
         if env.get(name).is_some_and(is_exact_i64) && new.as_ref().is_some_and(is_integer) {
             return;
@@ -66,7 +65,7 @@ impl StructFieldChecker<'_> {
     pub(super) fn check_i64_element(
         &mut self,
         node: &Node,
-        env: &BTreeMap<String, TypeAnn>,
+        env: &Env,
         struct_name: &str,
         field_name: &str,
     ) {
@@ -112,7 +111,7 @@ impl StructFieldChecker<'_> {
     fn check_i64_branch_tail(
         &mut self,
         stmts: &[Node],
-        env: &BTreeMap<String, TypeAnn>,
+        env: &Env,
         struct_name: &str,
         field_name: &str,
     ) {

@@ -1,0 +1,216 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! The work of the front end grows with the program and not with its square.
+//!
+//! A program of four times the size may take about four times the allocations. A table of the
+//! whole module that is copied for each function, or a table of all locals that is copied for
+//! each branch, gives about sixteen times. The count of the allocations does not depend on the
+//! load of the machine, so the limit is a number and no time.
+
+#![cfg(feature = "std-surface")]
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+use std::fmt::Write;
+
+struct Counting;
+
+thread_local! {
+    static COUNT: Cell<usize> = const { Cell::new(0) };
+}
+
+fn one_more() {
+    // A thread that ends has no counter any more.
+    let _ = COUNT.try_with(|count| count.set(count.get() + 1));
+}
+
+// SAFETY: every call goes to `System` with the same arguments; only a counter is added.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        one_more();
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(ptr, layout) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
+
+fn counted<T>(work: impl FnOnce() -> T) -> (T, usize) {
+    let before = COUNT.get();
+    let value = work();
+    (value, COUNT.get() - before)
+}
+
+/// The allocations of the check and of the lowering of `source`.
+fn cost(source: &str) -> [usize; 2] {
+    let module = libmind::parser::parse(source).expect("the program parses");
+    let (found, check) =
+        counted(|| libmind::type_checker::check_module_types(&module, source, &Default::default()));
+    assert!(found.is_empty(), "{found:?}");
+    let (ir, lower) = counted(|| libmind::eval::lower_to_ir(&module));
+    ir.expect("the program lowers");
+    [check, lower]
+}
+
+/// How many times the work of `n` parts the work of `4 * n` parts is, for the check and for the
+/// lowering, in hundredths.
+fn growth(name: &str, program: impl Fn(usize) -> String, n: usize) -> [usize; 2] {
+    // The tables of std are made once for the process.
+    cost(&program(2));
+    let (small, large) = (cost(&program(n)), cost(&program(4 * n)));
+    let times = [0, 1].map(|phase| large[phase] * 100 / small[phase].max(1));
+    println!(
+        "{name}: {n} parts {small:?}, {} parts {large:?}, times {times:?} / 100",
+        4 * n
+    );
+    times
+}
+
+fn repeated(n: usize, one: impl Fn(&mut String, usize)) -> String {
+    let mut text = String::new();
+    (0..n).for_each(|i| one(&mut text, i));
+    text
+}
+
+fn functions(n: usize) -> String {
+    repeated(n, |out, i| {
+        let call = if i == 0 {
+            "c".to_string()
+        } else {
+            format!("go{}(c, b)", i - 1)
+        };
+        writeln!(
+            out,
+            "fn go{i}(a: i64, b: i64) -> i64 {{\n    let c: i64 = a + b * {i};\n    \
+             if c > 10 {{\n        return c - 1;\n    }}\n    return {call};\n}}"
+        )
+        .unwrap();
+    })
+}
+
+fn records(n: usize) -> String {
+    repeated(n, |out, i| {
+        writeln!(
+            out,
+            "struct P{i} {{\n    x: i64,\n    y: i64,\n}}\nfn go{i}(p: P{i}) -> i64 {{\n    \
+             return p.x + p.y;\n}}"
+        )
+        .unwrap();
+    })
+}
+
+fn enums(n: usize) -> String {
+    repeated(n, |out, i| {
+        writeln!(
+            out,
+            "enum E{i} {{\n    A{i},\n    B{i}(i64),\n}}\nfn go{i}(e: E{i}) -> i64 {{\n    \
+             return match e {{\n        E{i}::A{i} => 0,\n        E{i}::B{i}(x) => x,\n    }};\n}}"
+        )
+        .unwrap();
+    })
+}
+
+fn constants(n: usize) -> String {
+    repeated(n, |out, i| {
+        writeln!(
+            out,
+            "const C{i}: i64 = {i};\nfn go{i}(a: i64) -> i64 {{\n    return a + C{i};\n}}"
+        )
+        .unwrap();
+    })
+}
+
+fn branches(n: usize) -> String {
+    let locals = repeated(n, |out, i| {
+        writeln!(out, "    let v{i}: i64 = {i};").unwrap()
+    });
+    let ifs = repeated(n, |out, i| {
+        writeln!(out, "    if v{i} > 3 {{\n        s = s + v{i};\n    }}").unwrap();
+    });
+    format!("fn main() -> i64 {{\n    let mut s: i64 = 0;\n{locals}{ifs}    return s;\n}}\n")
+}
+
+/// The allocations of one compile of `source` when the tables of std are made.
+fn compiled(source: &str) -> usize {
+    let compile = || libmind::compile_source(source, &Default::default());
+    compile().expect("the program compiles");
+    let (products, cost) = counted(compile);
+    products.expect("the program compiles again");
+    cost
+}
+
+fn within(name: &str, program: impl Fn(usize) -> String, n: usize, limit: [usize; 2]) {
+    let times = growth(name, program, n);
+    let ok = times
+        .iter()
+        .zip(limit)
+        .all(|(times, limit)| *times <= limit);
+    assert!(
+        ok,
+        "{name}: four times the program takes {times:?} hundredths, at most {limit:?}"
+    );
+}
+
+#[test]
+fn four_times_the_functions_take_about_four_times_the_work() {
+    within("functions", functions, 200, [500, 500]);
+}
+
+#[test]
+fn four_times_the_records_with_a_function_take_about_four_times_the_work() {
+    within("records", records, 200, [500, 500]);
+}
+
+#[test]
+fn four_times_the_enums_with_a_function_take_about_four_times_the_work() {
+    // The look-up of a variant without its enum still walks all variants in the lowering.
+    within("enums", enums, 100, [500, 800]);
+}
+
+#[test]
+fn four_times_the_constants_with_a_function_take_about_four_times_the_work() {
+    within("constants", constants, 200, [500, 500]);
+}
+
+#[test]
+fn four_times_the_locals_and_the_branches_take_about_four_times_the_work() {
+    within("branches", branches, 100, [500, 500]);
+}
+
+/// The work for a program of a few lines, in the build that a user has: the std surface is on.
+/// The mark is a fixed number and not the last release, so a step that a release brought is seen
+/// again in the next one. Whoever raises a mark says why at its line.
+#[test]
+fn a_small_program_stays_below_its_fixed_mark() {
+    let marks = [
+        ("scalar", "1 + 2 * 3 - 4 / 2\n", 100),
+        (
+            "function",
+            "pub fn add(a: i64, b: i64) -> i64 { a + b }\n",
+            480,
+        ),
+        (
+            "matmul",
+            "let a: Tensor[f32,(10,20)] = 1;\nlet b: Tensor[f32,(20,30)] = 1;\n\
+             tensor.matmul(a, b)\n",
+            540,
+        ),
+        (
+            "mlp",
+            "let input: Tensor[f32,(128,256)] = 0;\nlet weight: Tensor[f32,(256,128)] = 1;\n\
+             let bias: Tensor[f32,(128)] = 0;\nlet m = tensor.matmul(input, weight);\n\
+             let biased = m + bias;\ntensor.relu(biased)\n",
+            1330,
+        ),
+    ];
+    let costs = marks.map(|(name, source, mark)| (name, compiled(source), mark));
+    println!("allocations and marks: {costs:?}");
+    let above = costs.iter().filter(|(_, cost, mark)| cost > mark);
+    assert_eq!(above.count(), 0, "above the mark: {costs:?}");
+}

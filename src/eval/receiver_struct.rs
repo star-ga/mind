@@ -5,7 +5,7 @@
 //! The struct type of a receiver from what the names of the scope hold: a name, a field of a
 //! struct value that is a struct, and an element of a list whose elements are structs.
 
-use super::super::{HashMap, struct_key_for};
+use super::super::{ScopeMap, struct_key_for};
 use crate::ast::{Literal, Node, TypeAnn};
 use crate::ir::IRModule;
 
@@ -13,7 +13,7 @@ use crate::ir::IRModule;
 pub(in crate::eval::lower) fn receiver_struct_type(
     receiver: &Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
 ) -> Option<String> {
     let known = |name: &str| {
         let key = struct_key_for(ir, name);
@@ -56,7 +56,7 @@ pub(in crate::eval::lower) fn receiver_struct_type(
 pub(in crate::eval::lower) fn is_unbound(
     receiver: &Node,
     ir: &IRModule,
-    env: &HashMap<String, crate::ir::ValueId>,
+    env: &ScopeMap<crate::ir::ValueId>,
 ) -> bool {
     let Node::Lit(Literal::Ident(name), _) = receiver else {
         return false;

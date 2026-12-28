@@ -36,6 +36,8 @@ pub mod native_closure;
 pub mod native_lane_profile;
 mod print;
 pub mod project_consts;
+#[cfg(feature = "std-surface")]
+pub(crate) mod shared;
 mod verify;
 mod verify_calls;
 mod wire_version;
@@ -49,6 +51,8 @@ pub use evidence::{
 pub use fp_mode::{FpMode, fp_contract_mode};
 pub use mic_load::{LoadError, load, save};
 pub use print::{format_ir_module, format_ir_module_full};
+#[cfg(feature = "std-surface")]
+pub use shared::{Shared, Table};
 pub use verify::{IrVerifyError, SsaRule, SsaViolation, check_ssa_well_formed};
 pub use verify_calls::verify_module;
 
@@ -863,7 +867,7 @@ pub(crate) fn dense_shape_len(shape: &[crate::types::ShapeDim]) -> Option<u64> {
 /// scope, returning its `(dtype, shape)`. The search is RECURSIVE through nested
 /// control-flow bodies (`If.cond_instrs`/`then_instrs`/`else_instrs`,
 /// `While.cond_instrs`/`body`, `Region.body`) because those share the enclosing
-/// function/module SSA namespace (`sub_ir_from` chains `next_id`) — a const-dense
+/// function/module SSA namespace (`branch_of` chains `next_id`) — a const-dense
 /// can legally be defined inside an `if` arm. It STOPS at every `FnDef`: a
 /// function body is a SEPARATE namespace (`src/eval/lower.rs` resets the value
 /// counter per `FnDef`), so descending into it would let a callee's `%N` alias
@@ -1027,30 +1031,21 @@ pub struct IRModule {
     /// to its canonical field-name order (as declared in `Node::StructDef`).
     /// Populated by the lowering pass when it visits a `StructDef` and
     /// read by the `StructLit` arm to reorder literal fields into canonical
-    /// order before emitting the heap-record stores. `BTreeMap` keeps
-    /// iteration deterministic so the mic@1 round-trip + the model_hash
-    /// stay stable. Gated; the default build never populates this.
+    /// order before emitting the heap-record stores. Gated.
     #[cfg(feature = "std-surface")]
-    pub struct_defs: std::collections::BTreeMap<String, Vec<String>>,
+    pub struct_defs: Table<Vec<String>>,
     /// RFC 0005 Phase 6.2b Gap 2 — const-array data registry.
     /// Maps a const-array name to its element values so that fn bodies can
     /// re-emit a `ConstArray` node when they reference the name.  This is
-    /// required because fn bodies lower into a fresh `IRModule` with an
-    /// independent SSA counter, so outer module ValueIds cannot be reused.
-    /// `BTreeMap` for deterministic iteration. Gated.
+    /// required because fn bodies lower into a fresh `IRModule` with ids of its own. Gated.
     #[cfg(feature = "std-surface")]
-    pub const_array_defs: std::collections::BTreeMap<String, Vec<i64>>,
+    pub const_array_defs: Table<Vec<i64>>,
     /// Phase 17.9 — named `const NAME: [f32/f64; N]` typed dense-blob registry
     /// (f64-aggregate Tier B). Parallel to `const_array_defs`, but carries the
-    /// element `DType` + shape + per-element raw IEEE-754 bits so a fn body
-    /// (fresh SSA namespace) can re-emit a *typed* `ConstDenseTensor` on demand.
-    /// A float aggregate cannot use the i64-only `const_array_defs` (which would
-    /// silently zero every element). `BTreeMap` for deterministic iteration.
+    /// element `DType` + shape + per-element raw IEEE-754 bits, so a fn body can re-emit a *typed*
+    /// `ConstDenseTensor` on demand (the i64-only `const_array_defs` would zero each element).
     #[cfg(feature = "std-surface")]
-    pub const_dense_defs: std::collections::BTreeMap<
-        String,
-        (Vec<u64>, crate::types::DType, Vec<crate::types::ShapeDim>),
-    >,
+    pub const_dense_defs: Table<(Vec<u64>, DType, Vec<ShapeDim>)>,
     /// Step D — the CANONICAL aggregate-type registry (AGGREGATE_TYPE_INVARIANT).
     /// Maps an aggregate ValueId to its [`ArrayType`] (element dtype + fixed/
     /// dynamic size). Single source of aggregate-type truth: established at
@@ -1087,7 +1082,7 @@ pub struct IRModule {
     /// from the keystone source and all of std, so the default + keystone
     /// artifacts are unaffected.
     #[cfg(feature = "std-surface")]
-    pub enum_variant_tags: std::collections::BTreeMap<String, i64>,
+    pub enum_variant_tags: Table<i64>,
     /// Names of enums that carry a payload on at least one variant ("boxed"
     /// enums, e.g. `Option`/`Result`). For a boxed enum EVERY constructor —
     /// including its FIELDLESS variants — lowers to the uniform 2-field heap
@@ -1102,7 +1097,7 @@ pub struct IRModule {
     /// `enum_variant_tags`: never serialised into mic@3, so the wire format and
     /// byte-identity oracle are unaffected (the keystone has no enums).
     #[cfg(feature = "std-surface")]
-    pub boxed_enums: std::collections::BTreeSet<String>,
+    pub boxed_enums: Shared<std::collections::BTreeSet<String>>,
     /// Per-boxed-enum heap-record slot count = `1 + max payload arity` across the
     /// enum's variants (tag slot + one i64 slot per payload field of the widest
     /// variant). EVERY variant of the enum allocates this SAME size, so a `match`
@@ -1111,7 +1106,7 @@ pub struct IRModule {
     /// holds. Keyed by enum name; built in the `EnumDef` lowering alongside
     /// `boxed_enums`. Lowering-only side-table (never serialised into mic@3).
     #[cfg(feature = "std-surface")]
-    pub enum_payload_slots: std::collections::BTreeMap<String, usize>,
+    pub enum_payload_slots: Table<usize>,
     /// Per-variant declared payload field types, keyed by the bare
     /// `"Enum::Variant"` path. Lets the constructor and the `match` desugar
     /// coerce a non-i64 field (e.g. `f64`) across the i64 record slot: an `f64`
@@ -1120,14 +1115,14 @@ pub struct IRModule {
     /// value round-trips bit-exactly (deterministic). An i64 field needs no
     /// coercion. Lowering-only side-table (never serialised into mic@3).
     #[cfg(feature = "std-surface")]
-    pub enum_payload_types: std::collections::BTreeMap<String, Vec<crate::ast::TypeAnn>>,
+    pub enum_payload_types: Table<Vec<crate::ast::TypeAnn>>,
     /// Struct-variant field NAMES keyed by `"Enum::Variant"` path, parallel to
     /// `enum_payload_types`. Present only for a struct variant `V { f: T, g: U }`;
     /// absent for unit/tuple variants. Lets a named construction `E.V { g: y,
     /// f: x }` and a named match `E.V { f, g }` resolve each field to its declared
     /// positional record slot (enum_match #9 struct variants). Lowering-only.
     #[cfg(feature = "std-surface")]
-    pub enum_struct_field_names: std::collections::BTreeMap<String, Vec<String>>,
+    pub enum_struct_field_names: Table<Vec<String>>,
     /// RFC 0012 §5.1 — function-ABI signature side-table for deterministic
     /// scalar float codegen.
     ///
@@ -1143,8 +1138,11 @@ pub struct IRModule {
     /// (`ir::compact::v3::signature_record`). A signature of `i64` alone writes
     /// nothing. `BTreeMap` keeps iteration deterministic. Gated.
     #[cfg(feature = "std-surface")]
-    pub fn_signatures:
-        std::collections::BTreeMap<String, (Vec<crate::ast::TypeAnn>, Option<crate::ast::TypeAnn>)>,
+    pub fn_signatures: Table<(Vec<crate::ast::TypeAnn>, Option<crate::ast::TypeAnn>)>,
+    /// Reads this module the callees of other files too (`eval::callees::signature_in`)?
+    #[cfg(feature = "std-surface")]
+    #[doc(hidden)]
+    pub reads_callees: bool,
     /// Per-struct declared field types, in declaration order, for EVERY struct
     /// (not only `#[repr(C)]`). The width-aware struct ABI lowering reads this to
     /// compute the canonical per-field offset table (8/4/2/1-byte widths) and to
@@ -1155,7 +1153,7 @@ pub struct IRModule {
     /// unaffected — an all-i64 struct lowers exactly as before. `BTreeMap` keeps
     /// iteration deterministic.
     #[cfg(feature = "std-surface")]
-    pub struct_field_types: std::collections::BTreeMap<String, Vec<crate::ast::TypeAnn>>,
+    pub struct_field_types: Table<Vec<crate::ast::TypeAnn>>,
     /// Imported extern names (not serialised; `None` after a mic@3 decode). C
     /// export must not treat these as this module's own foreign symbols.
     #[cfg(feature = "std-surface")]
@@ -1173,29 +1171,31 @@ impl IRModule {
             exports: std::collections::HashSet::new(),
             canonical_types: None,
             #[cfg(feature = "std-surface")]
-            struct_defs: std::collections::BTreeMap::new(),
+            struct_defs: Shared::default(),
             #[cfg(feature = "std-surface")]
-            const_array_defs: std::collections::BTreeMap::new(),
+            const_array_defs: Shared::default(),
             #[cfg(feature = "std-surface")]
-            const_dense_defs: std::collections::BTreeMap::new(),
+            const_dense_defs: Shared::default(),
             #[cfg(feature = "std-surface")]
             value_types: std::collections::BTreeMap::new(),
             #[cfg(feature = "std-surface")]
             repr_c_structs: std::collections::BTreeMap::new(),
             #[cfg(feature = "std-surface")]
-            enum_variant_tags: std::collections::BTreeMap::new(),
+            enum_variant_tags: Shared::default(),
             #[cfg(feature = "std-surface")]
-            boxed_enums: std::collections::BTreeSet::new(),
+            boxed_enums: Shared::default(),
             #[cfg(feature = "std-surface")]
-            enum_payload_slots: std::collections::BTreeMap::new(),
+            enum_payload_slots: Shared::default(),
             #[cfg(feature = "std-surface")]
-            enum_payload_types: std::collections::BTreeMap::new(),
+            enum_payload_types: Shared::default(),
             #[cfg(feature = "std-surface")]
-            enum_struct_field_names: std::collections::BTreeMap::new(),
+            enum_struct_field_names: Shared::default(),
             #[cfg(feature = "std-surface")]
-            fn_signatures: std::collections::BTreeMap::new(),
+            fn_signatures: Shared::default(),
             #[cfg(feature = "std-surface")]
-            struct_field_types: std::collections::BTreeMap::new(),
+            reads_callees: false,
+            #[cfg(feature = "std-surface")]
+            struct_field_types: Shared::default(),
             #[cfg(feature = "std-surface")]
             imported_extern_names: Some(std::collections::BTreeSet::new()),
             #[cfg(feature = "std-surface")]

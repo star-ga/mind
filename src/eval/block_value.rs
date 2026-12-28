@@ -10,7 +10,7 @@
 //! own level is lowered as the then-branch of an always-taken `if`: that lowering owns the
 //! exit-environment threading of the outer assignment.
 
-use super::HashMap;
+use super::ScopeMap;
 use super::ast;
 use crate::ast::Literal;
 #[cfg(feature = "std-surface")]
@@ -27,7 +27,7 @@ use std::collections::HashSet;
 /// straight-line arm, so its bytes do not move. A store in an array of the block is such an
 /// assignment when a variable outside (`env`) has the name of the array.
 #[cfg(feature = "std-surface")]
-pub(super) fn needs_branch_form(stmts: &[ast::Node], env: &HashMap<String, ValueId>) -> bool {
+pub(super) fn needs_branch_form(stmts: &[ast::Node], env: &ScopeMap<ValueId>) -> bool {
     let reaches = |at: &assigned::Store| env.contains_key(at.name);
     !assigned::in_list(stmts, Of::VariableOrLocal).is_empty()
         || assigned::stores(stmts).iter().any(reaches)
@@ -39,7 +39,7 @@ pub(super) fn needs_branch_form(stmts: &[ast::Node], env: &HashMap<String, Value
 pub(super) fn exits(
     node: &ast::Node,
     instrs: &[Instr],
-    env: &HashMap<String, ValueId>,
+    env: &ScopeMap<ValueId>,
 ) -> Vec<(String, ValueId)> {
     let mut found = super::last_region_exit_rebindings(instrs);
     if matches!(node, ast::Node::Block { .. }) {
@@ -99,14 +99,14 @@ fn gives_zero(instrs: &[Instr], value: ValueId) -> bool {
 
 /// The low-level profile has no block in value position.
 #[cfg(not(feature = "std-surface"))]
-pub(super) fn needs_branch_form(_stmts: &[ast::Node], _env: &HashMap<String, ValueId>) -> bool {
+pub(super) fn needs_branch_form(_stmts: &[ast::Node], _env: &ScopeMap<ValueId>) -> bool {
     false
 }
 
 /// Give `env` the variables that the value of a statement of a region assigned; `instrs` are
 /// those of the value.
 #[cfg(feature = "std-surface")]
-pub(super) fn thread_value(instrs: &[Instr], env: &mut HashMap<String, ValueId>) {
+pub(super) fn thread_value(instrs: &[Instr], env: &mut ScopeMap<ValueId>) {
     for (name, id) in value_region_outer_rebindings(instrs, 0, env) {
         env.insert(name, id);
     }
@@ -114,7 +114,7 @@ pub(super) fn thread_value(instrs: &[Instr], env: &mut HashMap<String, ValueId>)
 
 /// Bind `name` to the value `id` of a statement of a script: `instrs` are those of the value, and
 /// what the value assigned is there before the name is.
-pub(super) fn bind(name: &str, id: ValueId, instrs: &[Instr], env: &mut HashMap<String, ValueId>) {
+pub(super) fn bind(name: &str, id: ValueId, instrs: &[Instr], env: &mut ScopeMap<ValueId>) {
     #[cfg(feature = "std-surface")]
     thread_value(instrs, env);
     #[cfg(not(feature = "std-surface"))]
@@ -154,7 +154,7 @@ pub(super) fn taken_if(stmts: &[ast::Node], span: crate::ast::Span) -> ast::Node
 pub(super) fn value_region_outer_rebindings(
     instrs: &[Instr],
     start: usize,
-    env: &HashMap<String, ValueId>,
+    env: &ScopeMap<ValueId>,
 ) -> Vec<(String, ValueId)> {
     let mut out: Vec<(String, ValueId)> = Vec::new();
     for instr in &instrs[start..] {
@@ -196,9 +196,9 @@ pub(super) fn record_loop_mut(
 #[cfg(feature = "std-surface")]
 pub(super) fn carry_value_region(
     instrs: &[Instr],
-    outer: &HashMap<String, ValueId>,
+    outer: &ScopeMap<ValueId>,
     locals: &[String],
-    body_env: &mut HashMap<String, ValueId>,
+    body_env: &mut ScopeMap<ValueId>,
     (mutated, init_ids): (&mut Vec<(String, ValueId)>, &mut Vec<ValueId>),
 ) {
     for (name, id) in value_region_outer_rebindings(instrs, 0, body_env) {
@@ -232,10 +232,8 @@ fn f64_values(instrs: &[Instr], module: &IRModule) -> HashSet<ValueId> {
         match instr {
             Instr::ConstF64(dst, _) => found.extend([*dst]),
             Instr::Call { dst, name, .. } => {
-                let result = module
-                    .fn_signatures
-                    .get(name)
-                    .and_then(|(_, ty)| ty.as_ref());
+                let result =
+                    crate::eval::callees::signature_in(module, name).and_then(|(_, ty)| ty);
                 let float = matches!(
                     result,
                     Some(ast::TypeAnn::ScalarF64 | ast::TypeAnn::ScalarF32)

@@ -7,8 +7,8 @@
 //! not write the result of `trim`. The lowering knows the value and asks the same question.
 
 use super::super::{
-    HashMap, MAP_SENTINEL, MAP_STR_SENTINEL, SET_SENTINEL, SET_STR_SENTINEL, array_element_track,
-    element_type_sentinel, field_access, receiver_collection_sentinel,
+    HashMap, MAP_SENTINEL, MAP_STR_SENTINEL, SET_SENTINEL, SET_STR_SENTINEL, ScopeMap,
+    array_element_track, element_type_sentinel, field_access, receiver_collection_sentinel,
 };
 use super::Call;
 use crate::ast::{Literal, Node, Span, TypeAnn};
@@ -21,7 +21,7 @@ use crate::ir::IRModule;
 fn owner(
     (receiver, method, _, span): Call,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
 ) -> Option<&'static str> {
     match receiver_collection_sentinel(receiver, ir, struct_env, receiver_types) {
@@ -85,7 +85,7 @@ fn is_copy(ir: &IRModule) -> bool {
 pub(super) fn meant(
     call: Call,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
 ) -> Option<String> {
     // Most programs have no such `impl`: then no receiver is looked at.
@@ -102,7 +102,7 @@ pub(super) fn meant(
 pub(in crate::eval::lower) fn gives_text(
     call: &Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
 ) -> bool {
     let Node::MethodCall {
@@ -129,7 +129,7 @@ pub(in crate::eval::lower) fn gives_text(
 pub(super) fn other_number(
     call: Call,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
 ) -> bool {
     let (_, method, args, _) = call;
@@ -169,7 +169,7 @@ pub(super) fn text_or_own(method: &str, ir: &IRModule) -> bool {
 /// the list or the map of std makes a difference.
 pub(super) fn list_or_own(
     (receiver, method, _, span): Call,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
 ) -> bool {
     let of_its_name = match receiver {

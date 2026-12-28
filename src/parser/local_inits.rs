@@ -10,7 +10,10 @@ use crate::ast::{Literal, Node, TypeAnn};
 
 /// The types of the values in the variant `path` of an enum in `items`.
 pub(super) fn payload<'m>(items: &'m [Node], path: &str) -> &'m [TypeAnn] {
-    let whole = |e: &str, v: &str| path == format!("{e}::{v}") || path == format!("{e}.{v}");
+    let whole = |e: &str, v: &str| {
+        let rest = path.strip_prefix(e);
+        rest.is_some_and(|r| r.strip_prefix("::").or(r.strip_prefix('.')) == Some(v))
+    };
     let found = items.iter().find_map(|item| match item {
         Node::EnumDef { name, variants, .. } => variants.iter().find(|v| whole(name, &v.name)),
         _ => None,

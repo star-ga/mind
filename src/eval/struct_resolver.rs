@@ -32,6 +32,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::ast::{Module, Node, Span};
+use crate::scope_map::ScopeMap;
 
 mod binders;
 mod inference;
@@ -120,8 +121,7 @@ pub(crate) fn receiver_types(module: &Module, more: Option<Vec<String>>) -> Fiel
             // field whose declared type names a struct (peeling
             // `&T` / `&mut T` / `[T]` / `&[T]`). The "is this a real
             // struct?" filter runs in the second pass below, after
-            // all struct names are known, since a field's struct may
-            // be declared textually later.
+            // all struct names are known, since a field's struct may be declared textually later.
             for (f, ty) in fields.iter().map(|f| (f, aliases.resolve(&f.ty))) {
                 if let Some(t) = unwrap_to_named(&ty) {
                     field_types.insert((name.clone(), f.name.clone()), t.to_string());
@@ -175,7 +175,7 @@ pub(crate) fn receiver_types(module: &Module, more: Option<Vec<String>>) -> Fiel
     field_types.retain(|_, t| binders::leads_to_struct(t, &struct_defs));
 
     // Second pass — walk every expression, tracking var→struct bindings.
-    let mut var_to_struct: HashMap<String, String> = HashMap::new();
+    let mut var_to_struct: ScopeMap<String> = ScopeMap::default();
     for item in &module.items {
         match item {
             Node::Let {
@@ -268,7 +268,7 @@ pub(crate) fn receiver_types(module: &Module, more: Option<Vec<String>>) -> Fiel
 fn record_binder(
     span: Span,
     name: &str,
-    vars: &HashMap<String, String>,
+    vars: &ScopeMap<String>,
     struct_defs: &[String],
     types: &mut FieldAccessTypes,
 ) {
@@ -282,7 +282,7 @@ fn record_binder(
 /// Walk a function-body statement, mutating `fn_vars` for inner Let/Assign.
 fn walk_stmt(
     stmt: &Node,
-    fn_vars: &mut HashMap<String, String>,
+    fn_vars: &mut ScopeMap<String>,
     returns: &Callees,
     struct_defs: &[String],
     field_types: &FieldTypes,
@@ -332,7 +332,7 @@ fn walk_stmt(
 /// resolves to a known struct type.
 fn walk_expr(
     expr: &Node,
-    vars: &HashMap<String, String>,
+    vars: &ScopeMap<String>,
     returns: &Callees,
     struct_defs: &[String],
     field_types: &FieldTypes,

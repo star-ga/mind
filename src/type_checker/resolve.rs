@@ -60,8 +60,10 @@ pub use codes::{
     FN_VALUE_CALL_CODE, SELF_HOST_ONLY_CALL_CODE, UNDECLARED_ASSIGN_CODE, UNKNOWN_CALL_CODE,
     UNKNOWN_IDENT_CODE, UNKNOWN_VARIANT_CODE,
 };
-use module_syms::{ModuleSyms, collect_module_syms};
-use module_syms::{collect_enum_variants, collect_non_fn_decl_names};
+pub(crate) use module_syms::Bodies;
+#[cfg(feature = "std-surface")]
+pub(crate) use module_syms::around;
+use module_syms::{ModuleSyms, collect_enum_variants, collect_non_fn_decl_names};
 pub use shape_vars::collect_shape_vars;
 use shape_vars::is_dtype_literal_builtin;
 
@@ -82,7 +84,7 @@ use name_rules::Fault;
 use scopes::{Binding, Scopes};
 
 /// Deterministic FxHash-backed tables for the lookup-only symbol sets built
-/// per `resolve_fn_body` call (the type checker's `FxBuild` — the same
+/// per module (the type checker's `FxBuild` — the same
 /// deterministic hasher swap that sped the per-compile side tables). BTree
 /// membership tests are O(log n) pointer-chases over per-node allocations;
 /// these sets are queried once per identifier/call in the body walk, so the
@@ -109,7 +111,7 @@ type FxMap<V> = HashMap<String, V, super::FxBuild>;
 /// builtin (and FIXING the genuine bug — `vec_free` → `__mind_vec_free`).
 ///
 /// MUST stay sorted ascending — looked up with `binary_search`. A `debug_assert`
-/// in `resolve_fn_body` enforces the ordering so a careless insert fails tests.
+/// in `ModuleNames::of` enforces the ordering so a careless insert fails tests.
 pub(crate) const BARE_BUILTINS: &[&str] = &[
     "abs",
     "argmax",
@@ -842,41 +844,4 @@ impl<'a> Resolver<'a> {
             | Node::CallTensorRand { .. } => {}
         }
     }
-}
-
-/// Resolve undefined references inside one fn body. `params` are pre-bound into
-/// the base frame; `injected` is the set of cross-module symbol names already
-/// merged into the type env (empty in the single-file check path). Returns the
-/// genuinely-unresolved references alongside advisory self-host-only-intrinsic
-/// call sites (see `SelfHostOnlyCall`) — the latter never blocks `mindc check` — and the
-/// positions of the calls of the io functions (see `io_calls`).
-pub fn resolve_fn_body(
-    body: &[Node],
-    param_names: &[String],
-    module: &Module,
-    injected: &BTreeSet<String>,
-) -> (Vec<Unresolved>, Vec<SelfHostOnlyCall>, HashSet<Span>) {
-    debug_assert!(
-        BARE_BUILTINS.windows(2).all(|w| w[0] < w[1]),
-        "BARE_BUILTINS must be sorted ascending and unique for binary_search"
-    );
-    let syms = collect_module_syms(module, injected);
-    let mut scopes = Scopes::new();
-    for p in param_names {
-        scopes.bind(p);
-    }
-    for name in closure_names::refused_captures(module, param_names) {
-        scopes.bind_as(name, Binding::Refused);
-    }
-    let mut resolver = Resolver {
-        module,
-        syms: &syms,
-        scopes,
-        out: Vec::new(),
-        self_host_only: Vec::new(),
-        io_calls: HashSet::new(),
-        qualified: &module.spelling.call_qualifiers,
-    };
-    resolver.walk_block(body);
-    (resolver.out, resolver.self_host_only, resolver.io_calls)
 }

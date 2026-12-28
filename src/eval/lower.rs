@@ -20,6 +20,7 @@ use std::collections::HashMap as StdHashMap;
 /// Emission must remain independent of map iteration order. Maps shared with
 /// ABI and struct resolution retain their explicit standard-library types.
 type HashMap<K, V, S = crate::type_checker::FxBuild> = StdHashMap<K, V, S>;
+use crate::scope_map::ScopeMap;
 
 #[cfg(feature = "std-surface")]
 #[path = "assert_trap.rs"]
@@ -79,7 +80,7 @@ mod canonical_lowering;
 mod canonical_producers;
 #[path = "function_scope.rs"]
 mod function_scope;
-#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+#[cfg(feature = "std-surface")]
 #[path = "imported_extern_decls.rs"]
 mod imported_extern_decls;
 #[cfg(feature = "cross-module-imports")]
@@ -1496,7 +1497,7 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     #[cfg(feature = "std-surface")]
     MODULE_HAS_NARROW_SURFACE
         .with(|f| f.set(narrow_types || crate::eval::narrow_scan::module_mentions_narrow(module)));
-    let mut env: HashMap<String, ValueId> = crate::type_checker::name_map(module.items.len());
+    let mut env: ScopeMap<ValueId> = ScopeMap::default();
     // RFC 0005 P0f Step 1 — track `let x = Foo { ... }` so a later
     // `x.field` can resolve `Foo`'s canonical field-name order from
     // `ir.struct_defs` and emit the correct heap-record load offset.
@@ -1506,7 +1507,7 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     // feature, so silence the unused-mut lint instead of duplicating
     // the binding under a second cfg.
     #[allow(unused_mut)]
-    let mut struct_env: HashMap<String, String> = HashMap::default();
+    let mut struct_env: ScopeMap<String> = ScopeMap::default();
     // RFC 0005 P0f Step 2 — side-table from each `FieldAccess` span to the struct type of its
     // receiver, for a receiver that `struct_env` does not name (see src/eval/struct_resolver.rs).
     //
@@ -1931,8 +1932,8 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
 
     #[cfg(feature = "ffi-c-user")]
     callable_exports::retain_c_abi_exports(&module.items, &mut ir);
-    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
-    imported_extern_decls::prepend_imported_extern_decls(&mut ir);
+    #[cfg(feature = "std-surface")]
+    imported_extern_decls::declare_called(&mut ir);
 
     ir
 }
@@ -1943,8 +1944,8 @@ fn lower_tensor_binding(
     value: &ast::Node,
     dtype: &str,
     dims: &[String],
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
     context: &mut LoweringContext,
 ) -> ValueId {
@@ -2450,7 +2451,7 @@ fn mask_narrow_assign(ir: &mut IRModule, name: &str, val: ValueId) -> ValueId {
 /// Byte-neutral: an all-i64 module emits no `__mind_conv_u64`, so this is always
 /// `false` there.
 #[cfg(feature = "std-surface")]
-fn ident_value_is_u64_tagged(nm: &str, ir: &IRModule, env: &HashMap<String, ValueId>) -> bool {
+fn ident_value_is_u64_tagged(nm: &str, ir: &IRModule, env: &ScopeMap<ValueId>) -> bool {
     let Some(&vid) = env.get(nm) else {
         return false;
     };
@@ -2473,7 +2474,7 @@ fn ident_value_is_u64_tagged(nm: &str, ir: &IRModule, env: &HashMap<String, Valu
 fn infer_tuple_elem_scalar_ty(
     node: &ast::Node,
     ir: &IRModule,
-    env: &HashMap<String, ValueId>,
+    env: &ScopeMap<ValueId>,
 ) -> Option<TypeAnn> {
     match node {
         ast::Node::Paren(inner, _) => infer_tuple_elem_scalar_ty(inner, ir, env),
@@ -2505,7 +2506,7 @@ fn infer_tuple_elem_scalar_ty(
 fn synthesize_tuple_ann(
     value: &ast::Node,
     ir: &IRModule,
-    env: &HashMap<String, ValueId>,
+    env: &ScopeMap<ValueId>,
 ) -> Option<TypeAnn> {
     let elems = match value {
         ast::Node::Tuple { elements, .. } => elements,
@@ -2536,12 +2537,7 @@ fn synthesize_tuple_ann(
 /// narrow/`u64` element (see `synthesize_tuple_ann`), keeping the all-i64 hot
 /// path byte-identical.
 #[cfg(feature = "std-surface")]
-fn record_synth_tuple_let(
-    name: &str,
-    value: &ast::Node,
-    ir: &IRModule,
-    env: &HashMap<String, ValueId>,
-) {
+fn record_synth_tuple_let(name: &str, value: &ast::Node, ir: &IRModule, env: &ScopeMap<ValueId>) {
     if let Some(ty) = synthesize_tuple_ann(value, ir, env) {
         NARROW_LOCALS.with(|n| n.borrow_mut().insert(name.to_string(), ty));
     }
@@ -2563,7 +2559,7 @@ fn record_synth_tuple_let(
 fn lettuple_elem_tys(
     value: &ast::Node,
     ir: &IRModule,
-    env: &HashMap<String, ValueId>,
+    env: &ScopeMap<ValueId>,
 ) -> Vec<Option<TypeAnn>> {
     if let Some(TypeAnn::Tuple { elements }) = resolve_numeric_field_receiver_ty(value) {
         return elements.into_iter().map(Some).collect();
@@ -2659,7 +2655,7 @@ fn join_narrow_lat(l: NarrowLat, r: NarrowLat) -> NarrowLat {
 fn infer_narrow_arith_ty(
     node: &ast::Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
 ) -> NarrowLat {
     // Perf early-skip: a narrow-free module can never yield `Narrow`; return
@@ -2735,7 +2731,7 @@ fn infer_narrow_arith_ty(
 fn field_access_scalar_ty(
     node: &ast::Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
 ) -> Option<TypeAnn> {
     let ast::Node::FieldAccess {
@@ -2774,7 +2770,7 @@ fn mask_narrow_binop_result(
     left: &ast::Node,
     right: &ast::Node,
     dst: ValueId,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
 ) -> ValueId {
     let lat = match op {
@@ -2804,7 +2800,7 @@ fn mask_narrow_binop_result(
     _left: &ast::Node,
     _right: &ast::Node,
     dst: ValueId,
-    _struct_env: &HashMap<String, String>,
+    _struct_env: &ScopeMap<String>,
     _receiver_types: &HashMap<crate::ast::Span, String>,
 ) -> ValueId {
     dst
@@ -2849,8 +2845,8 @@ fn struct_key_for<'a>(ir: &IRModule, name: &'a str) -> &'a str {
 fn static_type_receiver_key<'a>(
     receiver: &'a ast::Node,
     ir: &IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
 ) -> Option<&'a str> {
     let (base, terminal): (&str, &str) = match receiver {
         ast::Node::Lit(Literal::Ident(tn), _) => (tn.as_str(), tn.as_str()),
@@ -2955,8 +2951,8 @@ fn is_array_surface_ty(ty: &TypeAnn) -> bool {
 fn lower_array_surface_lit(
     elements: &[ast::Node],
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
     context: &mut LoweringContext,
 ) -> ValueId {
@@ -2992,8 +2988,8 @@ fn lower_array_surface_lit(
 fn lower_return_array_lit(
     value: &ast::Node,
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
     context: &mut LoweringContext,
 ) -> Option<ValueId> {
@@ -3098,8 +3094,8 @@ fn map_insert_fn(text: bool) -> &'static str {
 fn lower_map_surface_lit(
     entries: &[(ast::Node, ast::Node)],
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
     context: &mut LoweringContext,
 ) -> ValueId {
@@ -3168,8 +3164,8 @@ fn set_sentinel_for_opt(ann: &Option<TypeAnn>) -> Option<&'static str> {
 fn lower_set_surface_lit(
     elements: &[ast::Node],
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
     context: &mut LoweringContext,
 ) -> ValueId {
@@ -3236,7 +3232,7 @@ pub(super) fn collection_sentinel_for_ty(ty: &TypeAnn) -> Option<&'static str> {
 fn index_element_narrow_ty(
     receiver: &ast::Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
 ) -> Option<TypeAnn> {
     let ty: TypeAnn = match receiver {
@@ -3287,8 +3283,7 @@ fn collection_mark<'a>(held: &'a str, ir: &IRModule) -> &'a str {
 /// Whether the program declares an enum `name`.
 #[cfg(feature = "std-surface")]
 fn declares_enum(ir: &IRModule, name: &str) -> bool {
-    let prefix = format!("{name}::");
-    ir.enum_variant_tags.keys().any(|k| k.starts_with(&prefix))
+    enum_type_is_known(name, &ir.enum_variant_tags)
         || crate::ir::with_global_enums(|g| g.names.iter().any(|n| n == name))
 }
 
@@ -3325,7 +3320,7 @@ fn let_rhs_collection_track(
     ann: &Option<TypeAnn>,
     value: &ast::Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
 ) -> Option<(String, Option<String>)> {
     if let Some(word) = ann.as_ref().and_then(field_access::word_for) {
@@ -3454,7 +3449,7 @@ fn resolve_let_struct_binding(
     ann: &Option<TypeAnn>,
     value: &ast::Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
 ) -> LetTypes {
     let elem_key = format!("__elem__{name}");
@@ -3523,11 +3518,7 @@ struct LetTypes {
 }
 
 #[cfg(feature = "std-surface")]
-fn install_let_struct_binding(
-    name: &str,
-    types: LetTypes,
-    struct_env: &mut HashMap<String, String>,
-) {
+fn install_let_struct_binding(name: &str, types: LetTypes, struct_env: &mut ScopeMap<String>) {
     let elem_key = format!("__elem__{name}");
     let enum_key = format!("__enum__{name}");
     struct_env.remove(name);
@@ -3556,7 +3547,7 @@ fn update_let_struct_binding(
     ann: &Option<TypeAnn>,
     value: &ast::Node,
     ir: &IRModule,
-    struct_env: &mut HashMap<String, String>,
+    struct_env: &mut ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
 ) {
     let types = resolve_let_struct_binding(name, ann, value, ir, struct_env, receiver_types);
@@ -3568,7 +3559,7 @@ fn update_lettuple_struct_bindings(
     names: &[String],
     value: &ast::Node,
     ir: &IRModule,
-    struct_env: &mut HashMap<String, String>,
+    struct_env: &mut ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
 ) {
     let tuple = match value {
@@ -3663,10 +3654,10 @@ pub(crate) fn let_declares_collection(ann: &Option<TypeAnn>, value: &ast::Node) 
 #[cfg(feature = "std-surface")]
 fn rewrite_collection_mutations(
     stmts: &mut [ast::Node],
-    collections: &std::collections::HashSet<String>,
+    collections: &ScopeMap<()>,
     struct_collection_fields: &std::collections::HashSet<(String, String)>,
     struct_collection_element_fields: &std::collections::HashSet<(String, String)>,
-    var_types: &std::collections::HashMap<String, String>,
+    var_types: &ScopeMap<String>,
     resolved: &crate::eval::struct_resolver::FieldAccessTypes,
 ) {
     let mut scope = collections.clone();
@@ -3816,7 +3807,7 @@ fn rewrite_collection_mutations(
         {
             if settled && refusals::COLLECTION_MUTATORS.contains(&method.as_str()) {
                 match receiver.as_ref() {
-                    ast::Node::Lit(Literal::Ident(v), _) if scope.contains(v) => {
+                    ast::Node::Lit(Literal::Ident(v), _) if scope.contains_key(v) => {
                         Some(Rebind::Var(v.clone()))
                     }
                     ast::Node::FieldAccess {
@@ -4141,16 +4132,15 @@ fn preprocess_collection_mutations_only(module: &ast::Module) -> Option<ast::Mod
     let own = collection_result::own_mutators(module, true);
     for item in m.items.iter_mut() {
         if let ast::Node::FnDef(fd, _) = item {
-            let mut collections = std::collections::HashSet::new();
+            let mut collections = ScopeMap::default();
             // var -> struct-type name, so `obj.field` can resolve `obj`'s struct.
-            let mut var_types: std::collections::HashMap<String, String> =
-                std::collections::HashMap::new();
+            let mut var_types: ScopeMap<String> = ScopeMap::default();
             for p in fd.params.iter() {
                 if is_array_surface_ty(&p.ty)
                     || is_map_surface_ty(&p.ty)
                     || is_set_surface_ty(&p.ty)
                 {
-                    collections.insert(p.name.clone());
+                    collections.insert(p.name.clone(), ());
                 }
                 if let ast::TypeAnn::Named(sname) = &p.ty {
                     var_types.insert(p.name.clone(), sname.clone());
@@ -4189,8 +4179,8 @@ fn lower_logical_expr(
     right: &ast::Node,
     span: crate::ast::Span,
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
     context: &mut LoweringContext,
 ) -> ValueId {
@@ -4252,13 +4242,13 @@ fn lower_out_of_line<T>(f: impl FnOnce() -> T) -> T {
 pub(super) fn lower_expr_inner(
     node: &ast::Node,
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
+    env: &ScopeMap<ValueId>,
     // RFC 0005 P0f Step 1 — per-fn binding from variable name to its
     // struct-type name. Populated at Let sites whose RHS is a
     // `StructLit`; consumed by the FieldAccess read-path arm below
     // to look up the canonical field-name list from `ir.struct_defs`
     // and emit `__mind_load_i64` at the correct 8-byte offset.
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     // RFC 0005 P0f Step 2 — module-wide side-table keyed on each
     // FieldAccess span, mapping to the receiver's struct-type name.
     // Built once per `lower_to_ir` call by `struct_resolver`. Lets
@@ -4440,7 +4430,7 @@ pub(super) fn lower_expr_inner(
                          const reference) — refusing to inline (that would loop)."
                     );
                 }
-                let (env, struct_env) = (&HashMap::default(), &HashMap::default());
+                let (env, struct_env) = (&ScopeMap::default(), &ScopeMap::default());
                 let _scope = FunctionScope::of_constant(&cval);
                 let id = match crate::ir::module_const_type(name) {
                     Some(TypeAnn::Array { element, length }) => {
@@ -4539,7 +4529,7 @@ pub(super) fn lower_expr_inner(
             // panic below stays unreachable for every name the type checker
             // accepted — never `const 0` (the lookup is in lower_import_consts).
             if let Some(id) = lower_import_consts::lower_imported_const(name, |cval| {
-                let (env, struct_env) = (&HashMap::default(), &HashMap::default());
+                let (env, struct_env) = (&ScopeMap::default(), &ScopeMap::default());
                 let _scope = FunctionScope::of_constant(cval);
                 lower_expr(cval, ir, env, struct_env, receiver_types, context)
             }) {
@@ -5001,53 +4991,19 @@ pub(super) fn lower_expr_inner(
             #[cfg(not(feature = "std-surface"))]
             let _ = ret_type;
             // Lower function definition
+            #[cfg(feature = "std-surface")]
+            let mut fn_ir = IRModule::body_of(ir);
+            #[cfg(not(feature = "std-surface"))]
             let mut fn_ir = IRModule::new();
             #[cfg(feature = "std-surface")]
             let outer_byte_index = std::mem::take(&mut context.byte_index);
-            // RFC 0005 P0f Step 1 — the FieldAccess read-path resolves
-            // a field offset via `fn_ir.struct_defs[T]`; without
-            // inheriting the parent module's schema registry, every
-            // struct used inside a fn body would silently fall through
-            // to the placeholder. Schema is metadata only — cloning
-            // does not duplicate any IR instructions and is gated to
-            // std-surface so non-feature builds incur zero cost.
-            #[cfg(feature = "std-surface")]
-            {
-                fn_ir.struct_defs = ir.struct_defs.clone();
-                // Phase 6.2b Gap 2: inherit const-array data so that
-                // fn bodies can re-emit ConstArray nodes on demand.
-                fn_ir.const_array_defs = ir.const_array_defs.clone();
-                fn_ir.const_dense_defs = ir.const_dense_defs.clone();
-                // "finish MIND" Step 2: inherit the enum-discriminant table so
-                // a variant referenced inside a fn body (as a value or a match
-                // arm) resolves to its tag rather than the placeholder 0.
-                fn_ir.enum_variant_tags = ir.enum_variant_tags.clone();
-                // Inherit the boxed-enum set so a fieldless variant of a
-                // payload-carrying enum constructed inside a fn body lowers to
-                // the uniform heap record (not a bare ordinal the match would
-                // dereference as a pointer).
-                fn_ir.boxed_enums = ir.boxed_enums.clone();
-                fn_ir.enum_payload_slots = ir.enum_payload_slots.clone();
-                fn_ir.enum_payload_types = ir.enum_payload_types.clone();
-                fn_ir.enum_struct_field_names = ir.enum_struct_field_names.clone();
-                // Width-aware struct ABI: inherit the per-struct field-type table
-                // so StructLit/FieldAccess/FieldAssign inside a fn body compute
-                // the canonical offset/width (sub-i64 fields), not the legacy
-                // 8-byte stride. Metadata only; an all-i64 struct still takes the
-                // byte-identical fast path.
-                fn_ir.struct_field_types = ir.struct_field_types.clone();
-                // Finding 2: inherit the module-wide fn signature table so a CALL
-                // operand inside this body (`(gu8() + 10) / 2`) can resolve the
-                // callee's narrow declared return type for intermediate re-masking.
-                fn_ir.fn_signatures = ir.fn_signatures.clone();
-            }
             // A function has value ids of its own, so it takes no id of the module:
             // a module `let` is refused (E2002), and a const array is read again from
             // `const_array_defs` or `const_dense_defs` in the Ident arm below.
-            let mut fn_env: HashMap<String, ValueId> = HashMap::default();
+            let mut fn_env: ScopeMap<ValueId> = ScopeMap::default();
             // What each name of this function is a value of: nothing of the place around.
             #[allow(unused_mut)]
-            let mut fn_struct_env: HashMap<String, String> = HashMap::default();
+            let mut fn_struct_env: ScopeMap<String> = ScopeMap::default();
 
             // Create parameters
             let mut param_pairs = Vec::new();
@@ -5116,9 +5072,7 @@ pub(super) fn lower_expr_inner(
                 }
                 #[cfg(feature = "std-surface")]
                 if let Some(n) = field_access::param_owner(&param.ty) {
-                    fn_struct_env
-                        .entry(param.name.clone())
-                        .or_insert_with(|| n.to_string());
+                    fn_struct_env.insert_new(&param.name, n.to_string());
                 }
             }
 
@@ -5432,7 +5386,7 @@ pub(super) fn lower_expr_inner(
                     // fixed `[T; N]` / const-literal-tensor store emits an
                     // `Instr::ArrayStore` (a FRESH aggregate id) and rebinds the
                     // receiver root name HERE at statement dispatch, so later reads
-                    // in this fn-body scope observe the write (env is `&HashMap`
+                    // in this fn-body scope observe the write (env is `&ScopeMap`
                     // inside `lower_expr` — the rebind cannot happen there). We emit
                     // it DIRECTLY (not via `lower_expr`, which fails closed for this
                     // receiver) precisely so a loop/branch-body `a[i]=v` — which is
@@ -5891,7 +5845,7 @@ pub(super) fn lower_expr_inner(
             // ensures all ValueIds across all three sub-modules are globally
             // unique and disjoint from the parent scope's ids (especially fn
             // parameters which occupy the lowest ids).
-            let mut cond_ir = sub_ir_from(ir);
+            let mut cond_ir = IRModule::branch_of(ir);
             let cond_id = lower_expr(cond, &mut cond_ir, env, struct_env, receiver_types, context);
 
             // ── 2. Lower the then-branch into a scratch sub-module ────────────
@@ -7356,7 +7310,7 @@ pub(super) fn lower_expr_inner(
             });
 
             #[cfg(feature = "std-surface")]
-            let mut cond_ir = sub_ir_from(ir);
+            let mut cond_ir = IRModule::branch_of(ir);
             #[cfg(not(feature = "std-surface"))]
             let mut cond_ir = IRModule::new();
             // Seed the condition sub-module's env with the current bindings
@@ -7675,7 +7629,7 @@ pub(super) fn lower_expr_inner(
             context.loop_carried = around;
 
             // Note: we cannot update the parent `env` here because `lower_expr`
-            // takes `env: &HashMap` (immutable).  The FnDef body loop detects
+            // takes `env: &ScopeMap` (immutable).  The FnDef body loop detects
             // the emitted `Instr::While` and propagates `live_vars` back to its
             // own mutable `fn_env`, mirroring the `branch_bindings` pattern used
             // for `Instr::If`.  See the `other =>` arm in the FnDef lowering.
@@ -8240,7 +8194,7 @@ pub(super) fn lower_expr_inner(
         // Gated to `std-surface`.
         #[cfg(feature = "std-surface")]
         ast::Node::Region { body, span } => {
-            let mut body_ir = sub_ir_from(ir);
+            let mut body_ir = IRModule::branch_of(ir);
             let mut body_env = env.clone();
             let mut body_struct_env = struct_env.clone();
             let mut alloc_ids: Vec<crate::ir::ValueId> = Vec::new();
@@ -9470,14 +9424,12 @@ fn resolve_bare_variant(tags: &std::collections::BTreeMap<String, i64>, name: &s
             return BareVariant::Unique(key.to_string());
         }
     }
-    let owners: Vec<String> = tags
+    let mut owners = tags
         .keys()
-        .filter(|k| k.rsplit_once("::").map(|(_, v)| v == name).unwrap_or(false))
-        .cloned()
-        .collect();
-    match owners.len() {
-        0 => BareVariant::Unknown,
-        1 => BareVariant::Unique(owners.into_iter().next().unwrap()),
+        .filter(|k| k.rsplit_once("::").map(|(_, v)| v == name).unwrap_or(false));
+    match (owners.next(), owners.next()) {
+        (None, _) => BareVariant::Unknown,
+        (Some(owner), None) => BareVariant::Unique(owner.clone()),
         _ => BareVariant::Ambiguous,
     }
 }
@@ -9492,7 +9444,8 @@ const AMBIGUOUS_VARIANT: &str = "bare name of a variant that several enums have"
 #[cfg(feature = "std-surface")]
 fn enum_type_is_known(name: &str, tags: &std::collections::BTreeMap<String, i64>) -> bool {
     let prefix = format!("{name}::");
-    tags.keys().any(|k| k.starts_with(&prefix))
+    let mut from = tags.range::<String, _>(&prefix..);
+    from.next().is_some_and(|(k, _)| k.starts_with(&prefix))
 }
 
 /// Recover the enum a node's VALUE belongs to, when the node is a QUALIFIED
@@ -9547,7 +9500,7 @@ fn let_binding_enum(
 #[cfg(feature = "std-surface")]
 fn scrutinee_enum_hint(
     scrutinee: &ast::Node,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     tags: &std::collections::BTreeMap<String, i64>,
 ) -> Option<String> {
     if let ast::Node::Lit(Literal::Ident(name), _) = scrutinee {
@@ -10349,8 +10302,8 @@ pub(crate) fn desugar_match_to_if(
 fn lower_stmt_seq(
     stmts: &[ast::Node],
     ir: &mut IRModule,
-    env: &mut HashMap<String, ValueId>,
-    struct_env: &mut HashMap<String, String>,
+    env: &mut ScopeMap<ValueId>,
+    struct_env: &mut ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
     mut alloc_ids: Option<&mut Vec<ValueId>>,
     context: &mut LoweringContext,
@@ -10462,8 +10415,8 @@ fn lower_lettuple_stmt(
     names: &[String],
     value: &ast::Node,
     ir: &mut IRModule,
-    env: &mut HashMap<String, ValueId>,
-    struct_env: &mut HashMap<String, String>,
+    env: &mut ScopeMap<ValueId>,
+    struct_env: &mut ScopeMap<String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
     context: &mut LoweringContext,
 ) -> ValueId {
@@ -10512,49 +10465,13 @@ pub(super) fn extract_const_i64(node: &ast::Node) -> Option<i64> {
     crate::opt::fold::const_int(node)
 }
 
-/// Create a sub-IRModule for branch/body lowering that inherits the metadata
-/// tables from `parent` (struct schemas, const-array data) and starts its SSA
-/// counter at `parent.next_id`.
-///
-/// Starting at the parent's current `next_id` ensures that every ValueId
-/// allocated inside the sub-module is disjoint from all ValueIds already
-/// visible in the enclosing function scope (parameters, outer lets, etc.).
-/// Without this, a constant emitted in a condition sub-IR (e.g.
-/// `ConstI64(ValueId(0), 32)`) would collide with the function's first
-/// parameter (`%0: i64`) when both are serialised into the same MLIR block.
-///
-/// Used by `Instr::If` lowering and any future control-flow arms that lower
-/// branches into separate scratch IRModules.
-#[cfg(feature = "std-surface")]
-fn sub_ir_from(parent: &IRModule) -> IRModule {
-    let mut m = IRModule::new();
-    m.next_id = parent.next_id;
-    m.struct_defs = parent.struct_defs.clone();
-    m.const_array_defs = parent.const_array_defs.clone();
-    m.const_dense_defs = parent.const_dense_defs.clone();
-    m.enum_variant_tags = parent.enum_variant_tags.clone();
-    // Boxed-enum metadata MUST be inherited too: a variant constructed inside a
-    // control-flow body (`if cond { e = E.V { .. } }`) needs `boxed_enums` +
-    // `enum_payload_slots` to size the uniform heap record, `enum_payload_types`
-    // for f64-slot coercion, and `enum_struct_field_names` to even RECOGNISE a
-    // struct-variant `StructLit` (without it the ctor falls through to a plain
-    // struct with no tag, and the enclosing match never matches). Found by
-    // adversarial review — happy-path tests only constructed at fn-body top level.
-    m.boxed_enums = parent.boxed_enums.clone();
-    m.enum_payload_slots = parent.enum_payload_slots.clone();
-    m.enum_payload_types = parent.enum_payload_types.clone();
-    m.enum_struct_field_names = parent.enum_struct_field_names.clone();
-    m.struct_field_types = parent.struct_field_types.clone();
-    m
-}
-
-/// Like `sub_ir_from`, but chains the SSA counter from `prev` (the previously
+/// Like [`IRModule::branch_of`], but chains the SSA counter from `prev` (the previously
 /// built sub-module) so that each successive sub-module's ids are disjoint from
 /// all predecessors.  Metadata is still copied from `meta_src` (the original
 /// parent scope).
 #[cfg(feature = "std-surface")]
 fn sub_ir_from_after(prev: &IRModule, meta_src: &IRModule) -> IRModule {
-    let mut m = sub_ir_from(meta_src);
+    let mut m = IRModule::branch_of(meta_src);
     m.next_id = prev.next_id;
     m
 }
@@ -10642,10 +10559,7 @@ fn last_region_exit_rebindings(instrs: &[Instr]) -> Vec<(String, ValueId)> {
 /// instructions, so code without a nested-mutation-then-read shape lowers
 /// byte-identically.
 #[cfg(feature = "std-surface")]
-fn stmt_exit_rebindings(
-    instrs: &[Instr],
-    env: &HashMap<String, ValueId>,
-) -> Vec<(String, ValueId)> {
+fn stmt_exit_rebindings(instrs: &[Instr], env: &ScopeMap<ValueId>) -> Vec<(String, ValueId)> {
     let take = |instr: &Instr| -> Vec<(String, ValueId)> {
         match instr {
             Instr::While { .. } => region_exit_rebindings(instr)

@@ -1041,46 +1041,11 @@ pub fn parse_mic3_prefix(data: &[u8]) -> Result<ParsedMic3Prefix, Mic3Error> {
         instrs,
         next_id,
         exports,
-        #[cfg(feature = "std-surface")]
-        struct_defs: std::collections::BTreeMap::new(),
-        #[cfg(feature = "std-surface")]
-        const_array_defs: std::collections::BTreeMap::new(),
-        // const_dense_defs is a lowering-time registry, not serialized in mic@3
-        // (the ConstDenseTensor node itself carries the dtype + bits on the
-        // wire), so a parsed module reconstructs it empty. Gated on std-surface
-        // exactly like the field's declaration in src/ir/mod.rs — without the cfg
-        // the `--no-default-features` build fails E0560 (the field is absent).
-        #[cfg(feature = "std-surface")]
-        const_dense_defs: std::collections::BTreeMap::new(),
-        // Step D — value_types is reconstructed empty on parse in S1 (no wire
-        // section yet); the S2 slice adds the version-gated `value_types` mic@3
-        // section and its reconstruction here. ConstDenseTensor dsts stay typed
-        // via the node itself (canonical_array_type), so Tier-B needs no entry.
-        #[cfg(feature = "std-surface")]
-        value_types: std::collections::BTreeMap::new(),
-        #[cfg(feature = "std-surface")]
-        repr_c_structs: std::collections::BTreeMap::new(),
-        // The enum-discriminant table is a lowering-only side-table; it is
-        // never serialised into mic@3, so the parse path leaves it empty (no
-        // wire-format change, no version bump).
-        #[cfg(feature = "std-surface")]
-        enum_variant_tags: std::collections::BTreeMap::new(),
-        // The boxed-enum set is a lowering-only side-table; like
-        // `enum_variant_tags` it is never serialised into mic@3, so the parse
-        // path leaves it empty (no wire-format change, no version bump).
-        #[cfg(feature = "std-surface")]
-        boxed_enums: std::collections::BTreeSet::new(),
-        #[cfg(feature = "std-surface")]
-        enum_payload_slots: std::collections::BTreeMap::new(),
-        #[cfg(feature = "std-surface")]
-        enum_payload_types: std::collections::BTreeMap::new(),
-        // Struct-variant field-name table — lowering-only, never serialised.
-        #[cfg(feature = "std-surface")]
-        enum_struct_field_names: std::collections::BTreeMap::new(),
         // Imported-extern names are lowering-only. mic@3 does not carry them: unknown, not empty.
         #[cfg(feature = "std-surface")]
         imported_extern_names: None,
-        // Other side-tables are not serialised. The records fill the signatures, below.
+        // The tables that the wire holds are read below, and the type records fill the signatures.
+        // The others are only of the lowering: they stay empty.
         ..IRModule::new()
     };
 

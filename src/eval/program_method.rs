@@ -6,7 +6,7 @@
 //! name: a method `byte` or `split` of a struct, and the element type of a for-each.
 
 use super::{
-    HashMap, LoweringContext, array_element_track, element_type_sentinel, field_access,
+    HashMap, LoweringContext, ScopeMap, array_element_track, element_type_sentinel, field_access,
     field_access_scalar_ty, generic_instance, lower_entry, receiver_struct_type, struct_key_for,
 };
 use crate::ast::{self, Literal, TypeAnn};
@@ -28,7 +28,7 @@ type Call<'a> = (&'a ast::Node, &'a str, &'a [ast::Node], ast::Span);
 fn owner<'a>(
     (receiver, _, _, span): Call,
     ir: &'a IRModule,
-    struct_env: &'a HashMap<String, String>,
+    struct_env: &'a ScopeMap<String>,
     receiver_types: &'a HashMap<ast::Span, String>,
 ) -> Option<(&'a String, &'a Vec<String>)> {
     let owner = match receiver {
@@ -49,7 +49,7 @@ fn type_of_the_store(
     receiver: &ast::Node,
     noted: &String,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<ast::Span, String>,
 ) -> bool {
     let ast::Node::FieldAccess {
@@ -73,7 +73,7 @@ fn type_of_the_store(
 pub(super) fn reads_field(
     call: Call,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<ast::Span, String>,
 ) -> bool {
     let (_, method, args, _) = call;
@@ -88,7 +88,7 @@ pub(super) fn reads_field(
 fn declared(
     call: Call,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<ast::Span, String>,
 ) -> Option<String> {
     let (_, method, args, _) = call;
@@ -124,7 +124,7 @@ fn declared(
 pub(super) fn text_or_own(
     call: Call,
     ir: &mut IRModule,
-    (struct_env, receiver_types): (&HashMap<String, String>, &HashMap<ast::Span, String>),
+    (struct_env, receiver_types): (&ScopeMap<String>, &HashMap<ast::Span, String>),
     context: &mut LoweringContext,
 ) -> Option<ValueId> {
     if !own_impl::text_or_own(call.1, ir)
@@ -143,7 +143,7 @@ pub(super) fn text_or_own(
 pub(super) fn lower_call(
     call: Call,
     ir: &mut IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<ast::Span, String>,
     context: &mut LoweringContext,
     lower: impl Fn(&ast::Node, &mut IRModule, &mut LoweringContext) -> ValueId,
@@ -212,7 +212,7 @@ fn returned_element(ty: TypeAnn, ir: &IRModule) -> Option<String> {
 pub(super) fn foreach_element_sentinel(
     collection: &ast::Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<ast::Span, String>,
 ) -> Option<String> {
     if let ast::Node::MethodCall {

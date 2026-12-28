@@ -8,25 +8,26 @@
 
 use std::borrow::Cow;
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use crate::ast::{Module, TypeAnn};
 use crate::project::stdlib::imported_std_extras;
-use crate::type_checker::{FnSignature, std_fn_signatures};
+use crate::type_checker::{FnSignature, StdFns, std_fns};
 
 use super::{Decls, Fact, Ret};
 
 #[cfg(feature = "cross-module-imports")]
 mod visible;
 
-/// See the module. A declaration of the module itself is looked up before it. Both tables are made
-/// at the first look-up: most files call few functions of another one, or none.
+/// See the module. A declaration of the module itself is looked up before it. Both tables are asked
+/// for at the first look-up: most files call few functions of another one, or none.
 pub(super) struct Imported {
     #[cfg(feature = "cross-module-imports")]
     visible: visible::Visible,
     /// The std modules that the module imports.
     extras: BTreeSet<&'static str>,
-    bundled: OnceCell<BTreeMap<&'static str, &'static FnSignature>>,
+    bundled: OnceCell<Rc<StdFns>>,
 }
 
 /// The module of the one constant of another module that the bare `name` can mean.
@@ -68,14 +69,8 @@ impl Imported {
     /// resolves `string_len` or `vec_push` with no `use`, and `mindc check` of the same file reads
     /// the bundled declarations, so both must see the same ones.
     fn bundled(&self, name: &str) -> Option<&'static FnSignature> {
-        let all = self.bundled.get_or_init(|| {
-            let mut all = BTreeMap::new();
-            for found in std_fn_signatures(self.extras.clone()) {
-                all.entry(found.0.as_str()).or_insert(found);
-            }
-            all
-        });
-        all.get(name).copied()
+        let all = self.bundled.get_or_init(|| std_fns(self.extras.clone()));
+        Some(all.get(name)?.first)
     }
 
     fn has(&self, name: &str) -> bool {

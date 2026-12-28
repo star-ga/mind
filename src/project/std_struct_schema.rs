@@ -17,7 +17,9 @@ use std::sync::OnceLock;
 
 use crate::ast::{Field, Node, TypeAnn};
 use crate::eval::type_aliases::LocalTypeAliases;
-use crate::project::stdlib::{declared_std_module, std_is_bundled, std_sources};
+use crate::project::stdlib::{
+    STDLIB_MIND_SOURCES, declared_std_module, std_is_bundled, std_sources,
+};
 #[cfg(feature = "cross-module-imports")]
 use crate::qualified_enums::{canonical_module, qualifier_matches};
 
@@ -300,39 +302,63 @@ pub(crate) fn meant(g: &crate::ir::GlobalEnums, module: &str, name: &str) -> Str
     own
 }
 
-static SCHEMAS: OnceLock<BTreeMap<String, StructSchema>> = OnceLock::new();
+type Schemas = BTreeMap<String, StructSchema>;
 
-/// The schema of the bundled std struct `name`, as the whole-project registry
-/// records it: every std module, `module { … }` blocks transparent, the last
-/// declaration of a name wins. Built once per process, like
-/// `bundled_std_fn_signatures`.
+/// The schema of the bundled std struct `name`, as the whole-project registry records it: every
+/// std module, `module { … }` blocks transparent, the last declaration of a name wins. A module is
+/// read at the first question for a record that it declares, once for the process: the records of
+/// a program are asked for too, and std declares none of them.
 pub(crate) fn bundled_struct_schema(name: &str) -> Option<&'static StructSchema> {
-    static HOMES: [OnceLock<Option<StructSchema>>; 3] = [const { OnceLock::new() }; 3];
-    // A program with a text, a list or a map asks for these three only, and each has one home.
-    let home = ["Map", "String", "Vec"].iter().position(|of| *of == name);
-    let home = home.filter(|_| std_is_bundled());
-    if let Some(at) = home {
-        let read = || {
-            let module = declared_std_module(["std.map", "std.string", "std.vec"][at])?;
-            let mut schemas = BTreeMap::new();
-            let aliases = LocalTypeAliases::new(&module.items);
-            collect(&module.items, &aliases, &mut schemas);
-            schemas.remove(name)
-        };
-        return HOMES[at].get_or_init(read).as_ref();
+    const COUNT: usize = STDLIB_MIND_SOURCES.len();
+    static READ: [OnceLock<Schemas>; COUNT] = [const { OnceLock::new() }; COUNT];
+    static OVERRIDE: OnceLock<Schemas> = OnceLock::new();
+    if !std_is_bundled() {
+        // Nothing is known about the layout of the text of a user, so each module is read.
+        let modules = std_sources().iter();
+        let modules = modules.filter(|(_, text)| text.contains("struct "));
+        let read = || schemas_of(modules.map(|(path, _)| *path));
+        return OVERRIDE.get_or_init(read).get(name);
     }
-    SCHEMAS
-        .get_or_init(|| {
-            let mut schemas = BTreeMap::new();
-            let declares = |text: &str| text.contains("struct ");
-            let with_struct = std_sources().iter().filter(|(_, text)| declares(text));
-            for module in with_struct.filter_map(|(path, _)| declared_std_module(path)) {
-                let aliases = LocalTypeAliases::new(&module.items);
-                collect(&module.items, &aliases, &mut schemas);
+    let mut homes = declaring_modules().get(name)?.iter().rev();
+    homes.find_map(|at| {
+        let read = || schemas_of([STDLIB_MIND_SOURCES[*at].0]);
+        READ[*at].get_or_init(read).get(name)
+    })
+}
+
+fn schemas_of<'a>(modules: impl IntoIterator<Item = &'a str>) -> Schemas {
+    let mut schemas = BTreeMap::new();
+    for module in modules.into_iter().filter_map(declared_std_module) {
+        #[cfg(all(test, feature = "cross-module-imports"))]
+        tests::READ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let aliases = LocalTypeAliases::new(&module.items);
+        collect(&module.items, &aliases, &mut schemas);
+    }
+    schemas
+}
+
+/// The bundled modules that declare each record of std, by their places in the table. No module is
+/// parsed for it: they are formatted, so the declaration of a record starts its line.
+fn declaring_modules() -> &'static BTreeMap<&'static str, Vec<usize>> {
+    static HOMES: OnceLock<BTreeMap<&'static str, Vec<usize>>> = OnceLock::new();
+    HOMES.get_or_init(|| {
+        let mut homes: BTreeMap<&'static str, Vec<usize>> = BTreeMap::new();
+        for (at, (_, text)) in STDLIB_MIND_SOURCES.iter().enumerate() {
+            for (start, word) in text.match_indices("struct ") {
+                let line = text[..start].rfind('\n').map_or(0, |end| end + 1);
+                if !matches!(text[line..start].trim(), "" | "pub") {
+                    continue;
+                }
+                let rest = &text[start + word.len()..];
+                let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_');
+                homes
+                    .entry(&rest[..end.unwrap_or(rest.len())])
+                    .or_default()
+                    .push(at);
             }
-            schemas
-        })
-        .get(name)
+        }
+        homes
+    })
 }
 
 fn collect(items: &[Node], aliases: &LocalTypeAliases, out: &mut BTreeMap<String, StructSchema>) {
@@ -348,53 +374,4 @@ fn collect(items: &[Node], aliases: &LocalTypeAliases, out: &mut BTreeMap<String
 }
 
 #[cfg(all(test, feature = "cross-module-imports"))]
-mod tests {
-    use super::*;
-
-    /// Every bundled std struct has the same schema on both paths.
-    #[test]
-    fn bundled_struct_schemas_equal_the_project_registry() {
-        let parsed = super::super::stdlib::parsed_stdlib_modules();
-        let registry = super::super::build_global_enums(&parsed);
-        assert!(
-            registry.structs.contains_key("String"),
-            "the bundled std must declare String"
-        );
-        for (name, schema) in &registry.structs {
-            assert_eq!(
-                bundled_struct_schema(name),
-                Some(schema),
-                "bundled schema of std struct {name} differs from the project registry"
-            );
-        }
-        let names = bundled_struct_schema("String").map(|(names, _)| names.as_slice());
-        assert_eq!(
-            names,
-            Some(["addr", "len", "cap"].map(String::from).as_slice())
-        );
-    }
-
-    /// A program without a struct pays for no module of std: the table is built by a parse of
-    /// each of them. It is one for the process, so a process of its own compiles the program.
-    // Mutant: `std_method::declared_elsewhere` asks for the record before it looks for a struct.
-    #[test]
-    fn a_program_without_a_struct_reads_no_record_of_std() {
-        const ALONE: &str = "MIND_TEST_SCHEMAS_ALONE";
-        if std::env::var_os(ALONE).is_some() {
-            let source = "pub fn add(a: i64, b: i64) -> i64 { a + b }\n";
-            crate::compile_source(source, &Default::default()).expect("the program compiles");
-            assert!(SCHEMAS.get().is_none(), "the records of std were read");
-            return;
-        }
-        let name =
-            "project::std_struct_schema::tests::a_program_without_a_struct_reads_no_record_of_std";
-        let test_program = std::env::current_exe().expect("this test program");
-        let out = crate::project::child_env::command(test_program)
-            .args(["--exact", name])
-            .env(ALONE, "1")
-            .output()
-            .expect("run the test in a process of its own");
-        let said = String::from_utf8_lossy(&out.stdout);
-        assert!(out.status.success() && said.contains("1 passed"), "{said}");
-    }
-}
+mod tests;

@@ -11,7 +11,8 @@
 
 use super::fixed_array_struct::refuse_unrepresentable_field;
 use super::{
-    HashMap, LoweringContext, NARROW_LOCALS, lower_expr, mask_narrow_let, scalar_float_cast_width,
+    HashMap, LoweringContext, NARROW_LOCALS, ScopeMap, lower_expr, mask_narrow_let,
+    scalar_float_cast_width,
 };
 use crate::ast::{self, Literal, TypeAnn};
 use crate::eval::narrow_scan::is_tuple_ann_ty;
@@ -22,8 +23,8 @@ use crate::ir::{BinOp, IRModule, Instr, ValueId};
 pub(super) fn lower_tuple_index(
     (receiver, field, span): (&ast::Node, &str, &ast::Span),
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<ast::Span, String>,
     context: &mut LoweringContext,
 ) -> ValueId {

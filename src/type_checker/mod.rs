@@ -95,7 +95,7 @@ mod std_imports;
 #[cfg(feature = "std-surface")]
 mod stdlib_signatures;
 #[cfg(feature = "std-surface")]
-pub(crate) use stdlib_signatures::{bundled_std_fn_signatures, std_fn_signatures, std_owner};
+pub(crate) use stdlib_signatures::{StdFns, std_fns, std_owner};
 
 use std::collections::BTreeSet;
 use std::collections::HashMap;
@@ -143,12 +143,6 @@ impl std::hash::Hasher for FxHasher {
 /// `BuildHasher` for the type checker's hot maps (see `FxHasher`).
 pub type FxBuild = std::hash::BuildHasherDefault<FxHasher>;
 
-/// An empty name map sized for `n` entries: a pass that binds about one name per
-/// top-level item fills it without rehashing (each rehash reallocates the table).
-pub(crate) fn name_map<V>(n: usize) -> HashMap<String, V, FxBuild> {
-    HashMap::with_capacity_and_hasher(n, FxBuild::default())
-}
-
 use crate::ast::BinOp;
 
 use crate::ast::Literal;
@@ -165,6 +159,7 @@ use crate::diagnostics::{Diagnostic as Pretty, Severity, Span};
 
 use crate::linalg;
 use crate::parser::forms::Forms;
+use crate::scope_map::ScopeMap;
 use crate::shapes::engine;
 use crate::types::DType;
 use crate::types::ShapeDim;
@@ -177,7 +172,7 @@ pub struct TypeErrSpan {
     pub span: AstSpan,
 }
 
-pub type TypeEnv = HashMap<String, ValueType, FxBuild>;
+pub type TypeEnv = ScopeMap<ValueType>;
 
 /// A tensor parameter signature: `(arg_position, param_name, dims, dtype)`.
 /// `arg_position` is the 0-based index in the full param list so call arguments
@@ -2540,16 +2535,16 @@ fn is_bool_ann(ty: &TypeAnn) -> bool {
 /// always a fact. (Point-lookup only; nothing iterates it into output.)
 #[derive(Debug, Clone, Default)]
 struct ClassCtx {
-    classes: HashMap<String, ScalarClass>,
+    classes: ScopeMap<ScalarClass>,
     /// Known struct bindings retain aggregate identity independently of the
     /// loose handle ValueType. Lexical clones/shadows follow `classes`.
-    structs: HashMap<String, String>,
+    structs: ScopeMap<String>,
     /// PROVABLE aggregate shapes (tuple arity / array length) in scope, for the
     /// E2620/E2621 ident checks that `ValueType` (scalar-or-tensor only) cannot
     /// express. Same lifecycle as `classes`: seeded ONLY from a literal
     /// aggregate RHS (never a param/call), cloned per nested block, dropped on
     /// any rebind/shadow/consume — so a lookup hit is always a fact.
-    aggs: HashMap<String, AggShape>,
+    aggs: ScopeMap<AggShape>,
 }
 
 /// Confidence-gated scalar class of an expression: `Some` ONLY when provable
@@ -3728,7 +3723,7 @@ fn cm_inject_imported_symbols(tenv: &mut TypeEnv, path: &[String]) {
                     // ambiguous name look resolved to the body resolver even
                     // after the owner-aware lookup correctly refused it.
                     if visible.contains(sym) {
-                        tenv.entry(sym.clone()).or_insert(ValueType::ScalarI32);
+                        tenv.insert_new(sym, ValueType::ScalarI32);
                     }
                 }
             }
@@ -3802,7 +3797,7 @@ pub fn cm_imported_fn_param_types(name: &str) -> Option<Vec<crate::ast::TypeAnn>
 #[cfg(feature = "cross-module-imports")]
 pub fn cm_all_imported_fn_signatures(program: &crate::ast::Module) -> Vec<FnSignature> {
     if !crate::project::active_module_table::with(|active| active.is_some()) {
-        return bundled_std_fn_signatures(program).cloned().collect();
+        return stdlib_signatures::bundled(program).cloned().collect();
     }
     let seen = cross_module_types::seen::fns();
     let signature = |f: &crate::project::module_table::ExportedFn| {
@@ -4056,7 +4051,6 @@ fn check_module_types_in_file_impl(
     let mut errs = Vec::new();
     let _lets = resolve::module_lets::enter(module);
     let mut tenv = env.clone();
-    tenv.reserve(module.items.len());
 
     // E2023 — the `__mind_` prefix is reserved for compiler intrinsics (RFC 0005
     // i64-ABI surface: `__mind_alloc` / `__mind_load_i8` / …). A user `fn` with
@@ -4140,9 +4134,10 @@ fn check_module_types_in_file_impl(
     #[cfg(feature = "std-surface")]
     let mut captured = slice_abi::Captured::of(module);
     #[cfg(feature = "std-surface")]
-    let struct_fields_have_owner = struct_field_types
-        .values()
-        .any(slice_abi::type_contains_collection_owner);
+    let struct_fields_have_owner = std::cell::LazyCell::new(|| {
+        let mut types = struct_field_types.values();
+        types.any(slice_abi::type_contains_collection_owner)
+    });
 
     for item in &module.items {
         match item {
@@ -4170,7 +4165,7 @@ fn check_module_types_in_file_impl(
                 let FnDefData { name, params, .. } = &**fd;
                 has_fn = true;
                 // Pre-register name for intra-module call resolution.
-                tenv.entry(name.clone()).or_insert(ValueType::ScalarI64);
+                tenv.insert_new(name, ValueType::ScalarI64);
                 // Collect tensor-param signatures for RFC 0012 Phase A call-site checks.
                 let tensor_params: Vec<TensorParamSig> = params
                     .iter()
@@ -4226,7 +4221,7 @@ fn check_module_types_in_file_impl(
     let _struct_names_guard =
         (!struct_names.is_empty()).then(|| StructNamesGuard::install(struct_names));
 
-    let mut injected = BTreeSet::new();
+    let bodies = resolve::Bodies::of(module);
     for item in &module.items {
         match item {
             Node::Let {
@@ -4587,9 +4582,7 @@ fn check_module_types_in_file_impl(
                     resolve::collect_decl_names(&block_module, &mut sibling_decls);
                     let mut inner_env = env.clone();
                     for name in &sibling_decls {
-                        inner_env
-                            .entry(name.clone())
-                            .or_insert(ValueType::ScalarI64);
+                        inner_env.insert_new(name, ValueType::ScalarI64);
                     }
                     // Sibling fns share this module scope, exported or not:
                     // their signatures resolve calls exactly as top-level ones do.
@@ -4647,7 +4640,7 @@ fn check_module_types_in_file_impl(
                 slice_abi::check_fn(
                     fd,
                     &struct_field_types,
-                    struct_fields_have_owner,
+                    *struct_fields_have_owner,
                     src,
                     file,
                     &mut errs,
@@ -4799,9 +4792,6 @@ fn check_module_types_in_file_impl(
                 // only for genuinely-unresolvable references. The injected set
                 // is the module env's keys (module fns/consts + any cross-module symbols
                 // merged by the import resolver). A module `let` stays unresolved.
-                if injected.len() != tenv.len() {
-                    injected = tenv.keys().cloned().collect();
-                }
                 let mut added = BTreeSet::new();
                 // Symbolic tensor shape-dimension identifiers declared in the
                 // parameter and return types (`fn f(x: tensor<f32[batch, 32]>)
@@ -4823,11 +4813,13 @@ fn check_module_types_in_file_impl(
                 // on its own type params. Like shape vars, this only ADDS names —
                 // it can never turn a genuine undefined ident into a pass.
                 added.extend(type_params.iter().cloned());
-                added.retain(|name| injected.insert(name.clone()));
+                let mut injected = tenv.clone();
+                for name in &added {
+                    injected.insert_new(name, ValueType::ScalarI64);
+                }
                 let param_names: Vec<String> = params.iter().map(|p| p.name.clone()).collect();
                 let (unresolved, self_host_only_calls, _io_calls) =
-                    resolve::resolve_fn_body(body, &param_names, module, &injected);
-                added.iter().for_each(|name| _ = injected.remove(name));
+                    bodies.resolve(body, &param_names, &injected);
                 for u in unresolved {
                     let (msg, code) = if let Some(enum_name) = &u.variant_of {
                         // Unknown variant of a locally-declared enum. `u.name` is

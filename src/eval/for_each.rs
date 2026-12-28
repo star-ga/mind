@@ -6,7 +6,7 @@
 //! string. The integer pass writes the type on the collection (`Typer::name_collection`).
 
 use super::{
-    ARRAY_VEC_SENTINEL, HashMap, LoweringContext,
+    ARRAY_VEC_SENTINEL, HashMap, LoweringContext, ScopeMap,
     field_access::{is_text, receiver_is_string, string_type_name, text_word},
     foreach_element_sentinel, receiver_collection_sentinel,
 };
@@ -29,7 +29,7 @@ const LOAD_BYTE: &str = "__mind_load_i8";
 pub(super) fn rounds(
     collection: &Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
     context: &LoweringContext,
 ) -> (&'static str, &'static str, Option<String>) {
@@ -59,7 +59,7 @@ pub(super) fn rounds(
 pub(super) fn count(
     len: &str,
     collection: &Node,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     dst: ValueId,
     record: ValueId,
 ) -> Instr {
@@ -116,7 +116,7 @@ pub(super) fn base(owner: &str, ir: &mut IRModule, record: ValueId) -> ValueId {
 pub(super) fn element_read(
     receiver: &Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
 ) -> Option<&'static str> {
     if let Node::Lit(Literal::Ident(name), _) = receiver {
@@ -154,7 +154,7 @@ pub(super) fn read_args(
 fn text_keys(
     collection: &Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
 ) -> Option<bool> {
     // A key that the string analysis marked is a string.

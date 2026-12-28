@@ -67,7 +67,7 @@ impl<'a> Flow<'a> {
         let Some(name) = name_of(node) else {
             return literal(node);
         };
-        match self.slot(name) {
+        match self.names.get(name) {
             Some(slot) => slot.written,
             None => self.widths.get(name).copied(),
         }

@@ -17,15 +17,16 @@ use std::rc::Rc;
 mod alias;
 use super::{int_types::Declared, slice_abi::lists, type_aliases::LocalTypeAliases};
 use crate::ast::{FnDefData, Literal, Module, Node, Span, TypeAnn};
-use crate::ir::IRModule;
 #[cfg(feature = "cross-module-imports")]
 mod far_impls;
 mod functions;
 mod generic;
+mod signatures;
 use alias::declared_of as of;
 use functions::Functions;
 pub(crate) use generic::impls_for_std;
 pub(in crate::eval) use generic::{impl_meant, std_beside_own, std_result};
+pub(super) use signatures::{register, register_called, signature_in};
 
 #[derive(Clone, Default)]
 struct Callee {
@@ -74,16 +75,6 @@ thread_local! {
 pub(super) fn install(module: &Module, aliases: &LocalTypeAliases) {
     let table = Callees::of_module(module, aliases);
     ACTIVE.with(|active| active.replace(Rc::new(table)));
-}
-
-/// Register the installed signatures in `ir` (RFC 0012 §5.1) for the `func.call` of each.
-pub(super) fn register(ir: &mut IRModule) {
-    let table = ACTIVE.with(|active| active.borrow().clone());
-    let concrete = |(_, callee): &(&str, Callee)| callee.type_params.is_empty();
-    for (name, callee) in table.functions.all().filter(concrete) {
-        ir.fn_signatures
-            .insert(name.to_string(), (callee.params, callee.ret));
-    }
 }
 
 fn declared(callee: Callee) -> Declared {
@@ -232,9 +223,7 @@ pub(super) fn std_params(name: &str, span: Span) -> Option<Vec<TypeAnn>> {
 
 /// Can the module call a function of another file of the program, one that is not of std?
 pub(super) fn has_foreign() -> bool {
-    let std = |owner: &String| owner.starts_with("std.");
-    let far = |callee: &Callee| !callee.local && !callee.owner.as_ref().is_none_or(std);
-    ACTIVE.with(|active| active.borrow().functions.all().any(|(_, f)| far(&f)))
+    ACTIVE.with(|active| active.borrow().functions.has_far())
 }
 
 /// The declared return type of the callee of the call at `span`.

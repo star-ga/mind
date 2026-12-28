@@ -4,11 +4,14 @@
 
 //! Cached return metadata for the bundled pure-MIND standard library.
 
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use std::sync::OnceLock;
 
-use crate::project::stdlib::{
-    STDLIB_MIND_SOURCES, declared_std_module, imported_std_extras, is_loaded,
-};
+#[cfg(feature = "cross-module-imports")]
+use crate::project::stdlib::imported_std_extras;
+use crate::project::stdlib::{STDLIB_MIND_SOURCES, declared_std_module, is_loaded};
 
 /// One bundled fn's `(name, param types, return type)`.
 pub(crate) type StdSignature = (
@@ -31,21 +34,59 @@ const STDLIB_COUNT: usize = STDLIB_MIND_SOURCES.len();
 /// what it imports), in table order. Each module's signatures are parsed once
 /// per process, so an import-free compile never parses a module it cannot
 /// call.
-pub(crate) fn bundled_std_fn_signatures(
-    program: &crate::ast::Module,
-) -> impl Iterator<Item = &'static StdSignature> {
+#[cfg(feature = "cross-module-imports")]
+pub(super) fn bundled(program: &crate::ast::Module) -> impl Iterator<Item = &'static StdSignature> {
     std_fn_signatures(imported_std_extras(program))
 }
 
-/// The same for a program that imports the std modules `extras`.
-pub(crate) fn std_fn_signatures(
-    extras: std::collections::BTreeSet<&'static str>,
+fn std_fn_signatures(
+    extras: BTreeSet<&'static str>,
 ) -> impl Iterator<Item = &'static StdSignature> {
     STDLIB_MIND_SOURCES
         .iter()
         .enumerate()
         .filter(move |(_, (path, _))| is_loaded(path, &extras))
         .flat_map(|(index, (path, _))| module_signatures(index, path).iter())
+}
+
+/// Where a name of std is declared. A name of the bundled std has one place, so both are the
+/// same; a directory of the user (`MIND_STDLIB_PATH`) can declare a name in two modules.
+#[derive(Clone, Copy)]
+pub(crate) struct StdFn {
+    /// In the first module of the table that declares it.
+    pub(crate) first: &'static StdSignature,
+    /// In the last one.
+    pub(crate) last: &'static StdSignature,
+}
+
+/// The functions of the std modules that a program loads.
+pub(crate) type StdFns = BTreeMap<&'static str, StdFn>;
+
+thread_local! {
+    /// The table of each set of std modules that a program imports. The set is the whole key: the
+    /// text of std and the features are fixed for the process, and so is [`module_signatures`].
+    static TABLES: RefCell<BTreeMap<BTreeSet<&'static str>, Rc<StdFns>>> = RefCell::default();
+}
+
+/// The std functions of a program that imports the std modules `extras`. Each pass of the front
+/// end asks for them, so the table is made once for a set and shared.
+pub(crate) fn std_fns(extras: BTreeSet<&'static str>) -> Rc<StdFns> {
+    let known = TABLES.with(|tables| tables.borrow().get(&extras).cloned());
+    known.unwrap_or_else(|| {
+        #[cfg(test)]
+        tests::MADE.with(|made| made.set(made.get() + 1));
+        let mut table = StdFns::new();
+        for found in std_fn_signatures(extras.clone()) {
+            let one = StdFn {
+                first: found,
+                last: found,
+            };
+            table.entry(&found.0).or_insert(one).last = found;
+        }
+        let table = Rc::new(table);
+        TABLES.with(|tables| tables.borrow_mut().insert(extras, table.clone()));
+        table
+    })
 }
 
 /// The bundled `std.vec` or `std.map`, when it declares a function `name` with these parameters
@@ -101,25 +142,5 @@ fn collect_std_fn_signatures(items: &[crate::ast::Node], out: &mut Vec<StdSignat
     }
 }
 
-#[cfg(all(test, feature = "cross-module-imports"))]
-mod tests {
-    use super::*;
-
-    /// The signatures read without the bodies are those of the parsed module.
-    #[test]
-    fn the_signatures_of_std_without_bodies_are_those_of_the_parse() {
-        let mut compared = 0;
-        for (index, (path, source)) in STDLIB_MIND_SOURCES.iter().enumerate() {
-            let module = crate::parser::parse(source).expect("a module of std parses");
-            let exports = crate::project::module_table::collect_module_exports(path, &module);
-            let parsed: Vec<StdSignature> = exports
-                .exported_fns
-                .into_iter()
-                .map(|f| (f.name, f.param_types, f.ret_type))
-                .collect();
-            assert_eq!(module_signatures(index, path), parsed, "{path}");
-            compared += parsed.len();
-        }
-        assert!(compared > 1000, "{compared} signatures compared");
-    }
-}
+#[cfg(test)]
+mod tests;

@@ -79,6 +79,7 @@ pub mod phf;
 pub mod pipeline;
 pub mod runtime;
 pub mod runtime_interface;
+pub(crate) mod scope_map;
 pub mod shapes;
 pub mod stdlib;
 pub mod target;

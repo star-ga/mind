@@ -233,7 +233,7 @@ pub(super) fn refuse_symbolic_dims_read_as_values(
     text: &str,
     path: &str,
 ) -> Result<(), String> {
-    let mut found: Vec<Diagnostic> = Vec::new();
+    let (mut found, bodies) = (Vec::<Diagnostic>::new(), resolve::Bodies::of(ast));
     for item in &ast.items {
         crate::type_checker::nerve_walk::walk(item, &mut |node| {
             let Node::FnDef(f, _) = node else { return };
@@ -250,9 +250,9 @@ pub(super) fn refuse_symbolic_dims_read_as_values(
             // Resolve WITHOUT the dimension names the type checker pre-binds:
             // what is then unresolved and IS a dimension name is a dimension
             // read as a value. Everything else keeps the type checker's verdict.
-            let injected: BTreeSet<String> = f.type_params.iter().cloned().collect();
+            let injected = resolve::around(f.type_params.iter().cloned());
             let params: Vec<String> = f.params.iter().map(|p| p.name.clone()).collect();
-            let (unresolved, ..) = resolve::resolve_fn_body(&f.body, &params, ast, &injected);
+            let (unresolved, ..) = bodies.resolve(&f.body, &params, &injected);
             for u in unresolved {
                 if u.is_call || u.variant_of.is_some() || u.undeclared_assign {
                     continue;

@@ -7,8 +7,8 @@
 //! (`src/ir/byte_index.rs`).
 
 use super::{
-    BinOp, FIXED_BYTES_SENTINEL, HashMap, IRModule, Instr, Literal, LoweringContext, TypeAnn,
-    ValueId, ast, lower_expr, receiver_collection_sentinel, sum_types,
+    BinOp, FIXED_BYTES_SENTINEL, HashMap, IRModule, Instr, Literal, LoweringContext, ScopeMap,
+    TypeAnn, ValueId, ast, lower_expr, receiver_collection_sentinel, sum_types,
 };
 use crate::ast::Span;
 
@@ -60,7 +60,7 @@ fn extent(name: &str, prefix: &str) -> Option<i64> {
 pub(super) fn with_receiver_type<R>(
     receiver: &ast::Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
     read: impl Fn(&TypeAnn) -> Option<R>,
 ) -> Option<R> {
@@ -89,7 +89,7 @@ pub(super) fn with_receiver_type<R>(
 fn length(
     receiver: &ast::Node,
     ir: &IRModule,
-    struct_env: &HashMap<String, String>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
 ) -> Option<i64> {
     let of_type = |ty: &TypeAnn| match ty {
@@ -126,8 +126,8 @@ pub(super) fn forget_length(mark: &mut String) {
 pub(super) fn lower_access(
     (receiver, index, value): (&ast::Node, &ast::Node, Option<&ast::Node>),
     ir: &mut IRModule,
-    env: &HashMap<String, ValueId>,
-    struct_env: &HashMap<String, String>,
+    env: &ScopeMap<ValueId>,
+    struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
     context: &mut LoweringContext,
 ) -> Option<ValueId> {

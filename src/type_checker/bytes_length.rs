@@ -29,7 +29,7 @@ use numbers::is_buffer;
 
 const FOR_OVER_BUFFER_CODE: &str = "E2005";
 
-type Env = BTreeMap<String, TypeAnn>;
+type Env = crate::scope_map::ScopeMap<TypeAnn>;
 type Type = Option<TypeAnn>;
 
 pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut Vec<Pretty>) {
@@ -49,7 +49,7 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
         errors,
     };
     walk.declarations(&module.items);
-    walk.sequence(&module.items, &mut Env::new(), None);
+    walk.sequence(&module.items, &mut Env::default(), None);
 }
 
 struct Walk<'a> {

@@ -68,10 +68,12 @@ fn second_structs(module: &Module, src: &str) -> Vec<(String, Span)> {
         around.all(|(_, function)| written_beside(src, *function, *span, name))
     };
     let second = |(at, (name, fields, span)): (usize, &(&String, _, Span))| {
-        let other = types.iter().enumerate().any(|(i, (own, all, place))| {
-            own == name && all != fields && (i < at || !is_inner(place))
-        });
-        (is_inner(span) && other && used(name, span)).then(|| ((*name).clone(), *span))
+        let other = || {
+            types.iter().enumerate().any(|(i, (own, all, place))| {
+                own == name && all != fields && (i < at || !is_inner(place))
+            })
+        };
+        (is_inner(span) && other() && used(name, span)).then(|| ((*name).clone(), *span))
     };
     types.iter().enumerate().filter_map(second).collect()
 }
