@@ -15,11 +15,13 @@ use anyhow::{Result, anyhow};
 use crate::project::artifact::{bare_name, below_target};
 use crate::project::path_deps::{DepRoot, dep_roots_locked};
 
+use super::module_names::{TwoFiles, one_file_each};
 use super::{collect_sources, module_path_of, resolve_project_entry, resolve_sources};
 
 mod dep_copy;
 mod dep_given;
 mod dep_imports;
+mod root_imports;
 #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
 mod runtime_std;
 mod std_modules;
@@ -39,7 +41,10 @@ pub fn resolve_build_sources(
         return resolve_sources(project_root, entry, declared, single_file);
     }
     let deps = dep_roots_locked(project_root)?;
-    Ok((import_closure(project_root, entry, &[], &deps)?, false))
+    Ok((
+        import_closure(project_root, entry, &[], Some(&deps))?,
+        false,
+    ))
 }
 
 /// A file's import paths as the parser records them, split into segments. A
@@ -92,13 +97,15 @@ fn walked_targets<'a>(
 /// prefix, so a nested file that item names is linked. A subdirectory file
 /// nothing imports stays out. Order is the walk's byte order, then each path
 /// dependency (by name) in its own byte order. A dependency module is a member
-/// only when something imports it.
+/// only when something imports it. `None` for `deps` says that nobody asked for the dependencies:
+/// then an import that names no file, or two, is no error here.
 pub(super) fn import_closure(
     project_root: &Path,
     entry: &str,
     roots: &[(&Path, &[String])],
-    deps: &[DepRoot],
+    known_deps: Option<&[DepRoot]>,
 ) -> Result<Vec<PathBuf>> {
+    let deps = known_deps.unwrap_or_default();
     let mut walked = collect_sources(project_root, entry)?;
     let entry_path = resolve_project_entry(project_root, entry)?;
     let source_root = entry_path.parent().unwrap_or(project_root);
@@ -106,10 +113,14 @@ pub(super) fn import_closure(
     let entry_source = fs::read_to_string(&entry_path)
         .map_err(|e| anyhow!("cannot read entry {}: {e}", entry_path.display()))?;
     let mut pending = declared_imports(&entry_source);
+    // The imports of each file of the root package that is read.
+    let mut written = vec![(entry_path.clone(), pending.clone())];
     let mut members = BTreeSet::from([entry_path.clone()]);
     for (root, imports) in roots {
         members.insert(canonical(root));
-        pending.extend(imports.iter().map(String::as_str).map(segments));
+        let imports: Vec<_> = imports.iter().map(|path| segments(path)).collect();
+        written.push((root.to_path_buf(), imports.clone()));
+        pending.extend(imports);
     }
     let mut included = BTreeSet::new();
     let mut top_level = Vec::new();
@@ -145,19 +156,20 @@ pub(super) fn import_closure(
             }
             let clash = by_key.get(&key).map(|found| &walked[found[0]]);
             let nested = below_target(file, &dep.root);
-            // Below a nested `target`, the module of this project keeps the name, as before.
-            if nested && clash.is_some() {
+            // Below a nested `target`, the module of this project keeps the name, as before. Two
+            // dependencies on one folder have one file.
+            if clash.is_some_and(|other| nested || other == file) {
                 continue;
             }
             if let Some(other) = clash.or_else(|| walked[..primary_len].iter().find(|p| *p == file))
             {
-                return Err(anyhow!(
+                return Err(TwoFiles::error(format!(
                     "module `{key}` of path dependency `{}` ({}) is also in {}: a module name may \
                      live in one source root only",
                     dep.name,
                     file.display(),
                     other.display()
-                ));
+                )));
             }
             by_key.entry(key).or_default().push(walked.len());
             let named = file.file_stem().filter(|_| !nested);
@@ -170,15 +182,19 @@ pub(super) fn import_closure(
             walked.push(file.clone());
         }
     }
-    let read_imports = |path: &Path| -> Result<Vec<Vec<String>>> {
+    let mut read_imports = |path: &PathBuf, at: usize| -> Result<Vec<Vec<String>>> {
         let source = fs::read_to_string(path)
             .map_err(|e| anyhow!("cannot read project source {}: {e}", path.display()))?;
-        Ok(declared_imports(&source))
+        let imports = declared_imports(&source);
+        if at < primary_len {
+            written.push((path.clone(), imports.clone()));
+        }
+        Ok(imports)
     };
     // The entry directory's modules are members; their imports are followed.
     for index in top_level {
         included.insert(index);
-        pending.extend(read_imports(&walked[index])?);
+        pending.extend(read_imports(&walked[index], index)?);
     }
     // The project files that an import of `std.<m>` names, by walk index.
     let mut std_files = BTreeMap::<usize, String>::new();
@@ -195,7 +211,7 @@ pub(super) fn import_closure(
                         std_files.insert(index, module.clone());
                     }
                 } else if included.insert(index) {
-                    pending.extend(read_imports(&walked[index])?);
+                    pending.extend(read_imports(&walked[index], index)?);
                 }
             }
         }
@@ -206,8 +222,23 @@ pub(super) fn import_closure(
         let program: Vec<&PathBuf> = included.iter().map(|&at| &walked[at]).collect();
         if std_modules::takes_the_place(&module, &walked[index], &program)? {
             included.insert(index);
-            pending.extend(read_imports(&walked[index])?);
+            pending.extend(read_imports(&walked[index], index)?);
         }
+    }
+    let ours = included.range(..primary_len).map(|&at| &walked[at]);
+    one_file_each(ours, source_root)?;
+    if known_deps.is_some() {
+        written.sort();
+        let pool = root_imports::Pool {
+            walked: &walked,
+            primary_len,
+            included: &included,
+            by_key: &by_key,
+            by_stem: &by_stem,
+            source_root,
+            deps,
+        };
+        root_imports::check(&pool, project_root, &written)?;
     }
     dep_imports::check(
         project_root,
@@ -256,7 +287,7 @@ pub(in crate::project) fn imports_from(
     let source_root = entry_path.parent().unwrap_or(project_root);
     let own = modules(&collect_sources(project_root, entry)?, source_root);
     let theirs = modules(&dep.files, &dep.root);
-    for file in import_closure(project_root, entry, &[], &[])? {
+    for file in import_closure(project_root, entry, &[], None)? {
         let text = fs::read_to_string(&file)
             .map_err(|e| anyhow!("cannot read project source {}: {e}", file.display()))?;
         for path in declared_imports(&text) {

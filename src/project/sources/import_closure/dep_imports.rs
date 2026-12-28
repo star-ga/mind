@@ -20,6 +20,7 @@ use crate::project::artifact::{below_target, resolve_import_module};
 use crate::project::path_deps::{DepRoot, manifest_of, resolve_dep};
 use crate::project::sources::canonical_project_root;
 use crate::project::sources::free_names::free_names;
+use crate::project::sources::module_names::TwoFiles;
 use crate::type_checker::nerve_walk;
 
 /// The modules of one package, and the resolution of an import inside it.
@@ -29,7 +30,7 @@ pub(super) struct Package<'a> {
 }
 
 impl<'a> Package<'a> {
-    fn new(dep: &'a DepRoot) -> Self {
+    pub(super) fn new(dep: &'a DepRoot) -> Self {
         let mut keys = BTreeMap::new();
         let mut stems = BTreeMap::<String, Vec<String>>::new();
         for file in &dep.files {
@@ -155,7 +156,7 @@ pub(super) fn names_in<'f>(files: impl Iterator<Item = &'f PathBuf>) -> BTreeSet
 
 /// The names that `file` can give an import: what it declares and its external names; and whether
 /// it passes names of other modules on.
-fn given_by(file: &Path) -> (BTreeSet<String>, bool) {
+pub(super) fn given_by(file: &Path) -> (BTreeSet<String>, bool) {
     let text = fs::read_to_string(file).unwrap_or_default();
     let mut names = names_of(&text);
     let mut passes_on = false;
@@ -276,13 +277,13 @@ pub(super) fn check<'w>(
                     // With one code, or with no name read, no value can be another one.
                     let reads_it = passes_on || reads.iter().any(read);
                     if reads_it && !same_module(&walked[other], mine, own) {
-                        return Err(anyhow!(
+                        return Err(TwoFiles::error(format!(
                             "{} imports `{import}`: in its own package that is {}, but this \
                              build would take {}: rename one of the two modules",
                             at(),
                             mine.display(),
                             walked[other].display()
-                        ));
+                        )));
                     }
                     continue;
                 }

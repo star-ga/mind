@@ -40,7 +40,6 @@ pub(crate) mod foreign_aliases;
 mod index;
 #[path = "members.rs"]
 pub(crate) mod members;
-pub(crate) mod same_path;
 #[path = "module_table_units.rs"]
 mod units;
 pub use exported_extern::ExportedExtern;

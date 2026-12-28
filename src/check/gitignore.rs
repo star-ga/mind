@@ -30,7 +30,7 @@
 //! The directory walk of `mindc check` that applies the filter is here too.
 
 mod project_set;
-pub(super) use project_set::project_set;
+pub(super) use project_set::{program_refused, project_set};
 
 use std::fs;
 use std::io;

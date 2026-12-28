@@ -33,11 +33,14 @@ use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Result, anyhow};
 
+mod check_set;
 pub(super) mod free_names;
 mod import_closure;
 mod link_modules;
+pub(crate) mod module_names;
 mod test_modules;
 use crate::project::{artifact::below_target, path_deps::dep_roots_locked};
+pub use check_set::default_source_set;
 use import_closure::import_closure;
 pub(super) use import_closure::imports_from;
 pub use import_closure::resolve_build_sources;
@@ -358,6 +361,7 @@ fn resolve_declared_sources(
     if !entry_listed {
         sources.push(entry_canonical);
     }
+    module_names::one_file_each(&sources, &root)?;
     Ok(sources)
 }
 
@@ -394,26 +398,8 @@ pub fn resolve_sources(
     }
     match declared {
         Some(list) => Ok((resolve_declared_sources(project_root, list, entry)?, true)),
-        None => Ok((import_closure(project_root, entry, &[], &[])?, false)),
+        None => Ok((import_closure(project_root, entry, &[], None)?, false)),
     }
-}
-
-/// The source set `mindc build` compiles for the project at `project_root`
-/// when it is given no path and no `--target`; `mindc check` with no path
-/// analyses exactly these files. `None` when the manifest is the temporary
-/// one of a standalone build (never a project), or when it resolves no source
-/// set (the build reports that manifest): the caller then keeps every file.
-pub fn default_source_set(
-    project_root: &Path,
-    manifest: &super::ProjectManifest,
-) -> Option<Vec<PathBuf>> {
-    if super::build_lock::is_temporary_manifest(&project_root.join("Mind.toml")) {
-        return None;
-    }
-    let block = manifest.targets.get(manifest.build.target.as_str());
-    let declared = block.and_then(|target| target.sources.as_deref());
-    let set = resolve_sources(project_root, &manifest.build.entry, declared, false);
-    set.ok().map(|(files, _declared)| files)
 }
 
 /// [`resolve_sources`] for a file that `check` or `test` analyses inside the

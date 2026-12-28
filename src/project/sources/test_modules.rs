@@ -27,7 +27,7 @@ pub(super) fn closure(
         .iter()
         .map(|(module, uses)| (module.as_path(), uses.as_slice()));
     let roots: Vec<_> = [(file, imports)].into_iter().chain(more).collect();
-    let mut files = import_closure(project_root, entry, &roots, deps)?;
+    let mut files = import_closure(project_root, entry, &roots, Some(deps))?;
     files.extend(helpers.iter().map(|(module, _)| module.clone()));
     Ok(files)
 }

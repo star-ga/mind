@@ -99,10 +99,12 @@ pub(crate) fn reserved_root_name<'a>(
         (at_root && !is_entry).then(|| {
             format!(
                 "module file `{}` uses the reserved crate-root name `{stem}`: it collapses to the \
-                 crate root and cannot be imported as a module (`use {stem};` will not resolve). \
+                 crate root, which is `{}`, and cannot be imported as a module (`use {stem};` will \
+                 not resolve). \
                  To import it, rename it to a descriptive module name (e.g. `{stem}_impl.mind`), \
                  or make it the crate entry in Mind.toml.",
-                source.display()
+                source.display(),
+                entry.display()
             )
         })
     })

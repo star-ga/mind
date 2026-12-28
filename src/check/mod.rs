@@ -306,10 +306,7 @@ fn run_check_fix(opts: &CheckOptions) -> i32 {
 
     let files = match resolve_paths(&opts.paths, &config, project) {
         Ok(f) => f,
-        Err(e) => {
-            eprintln!("error[check]: {e}");
-            return 1;
-        }
+        Err(e) => return early_failure::human(&format!("error[check]: {e}")),
     };
 
     if files.is_empty() {
@@ -329,10 +326,7 @@ fn run_check_fix(opts: &CheckOptions) -> i32 {
     #[cfg(feature = "cross-module-imports")]
     let shared = match crate::project::single_file_scope::install_for_check(&captured) {
         Ok(guard) => guard,
-        Err(err) => {
-            eprintln!("{err}");
-            return 1;
-        }
+        Err(err) => return early_failure::human(&err.to_string()),
     };
 
     let (mut total_fixed_files, mut failed, mut converged) = (0usize, false, true);
@@ -540,6 +534,7 @@ fn resolve_paths(
         None
     };
 
+    let project = project.as_ref();
     if let Some(project) = project.filter(|_| paths.is_empty()) {
         if let Some(set) = project_set(project, filter.as_ref(), repo_root.as_deref())? {
             return Ok(set);
@@ -559,6 +554,9 @@ fn resolve_paths(
         }
     }
 
+    if let Some(project) = project.filter(|_| paths.iter().any(|path| Path::new(path).is_dir())) {
+        gitignore::program_refused(project, &out)?;
+    }
     out.sort(); // deterministic ordering
     Ok(out)
 }

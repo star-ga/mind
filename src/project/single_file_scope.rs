@@ -627,15 +627,18 @@ fn capture_scope(
             continue;
         }
         let module_path = source_root.key(path);
-        if module_path == entry_module_path || by_path.contains_key(&module_path) {
-            anyhow::bail!("multiple project sources resolve to module path {module_path}");
+        let first = by_path.get(&module_path).map(|first| first.path.as_path());
+        if let Some(first) = first.or((module_path == entry_module_path).then_some(entry)) {
+            return Err(super::sources::module_names::same_key(
+                &module_path,
+                first,
+                path,
+            ));
         }
         let named = super::artifact::bare_name(&module_path).and(path.file_stem());
         if let Some(stem) = named.and_then(|value| value.to_str()) {
-            stems
-                .entry(stem.to_string())
-                .or_default()
-                .push(module_path.clone());
+            let key = module_path.clone();
+            stems.entry(stem.to_string()).or_default().push(key);
         }
         by_path.insert(module_path, candidate);
     }

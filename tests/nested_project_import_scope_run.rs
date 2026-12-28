@@ -182,10 +182,9 @@ fn nested_project_import_scope_controls() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(!out.status.success(), "ambiguous stem compiled: {rendered}");
-    assert!(
-        rendered.contains("E2002"),
-        "ambiguous stem lost E2002: {rendered}"
-    );
+    for needle in ["E2046", "src/a/types_a.mind", "src/b/types_a.mind"] {
+        assert!(rendered.contains(needle), "{needle} is absent: {rendered}");
+    }
     assert!(
         !rendered.contains("panicked at"),
         "ambiguous stem panicked: {rendered}"

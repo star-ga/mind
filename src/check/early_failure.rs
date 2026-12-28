@@ -52,6 +52,7 @@ pub(super) fn load_project(run_fmt: bool) -> Result<Option<(PathBuf, ProjectMani
 /// The human reporter keeps printing it to stderr. The JSON and LSP reporters emit it as a
 /// single error diagnostic on stdout, attributed to `file` (or `.` when there is none).
 pub(super) fn report(reporter: ReporterKind, file: Option<&Path>, message: &str) -> i32 {
+    let message = &with_code(message);
     let diag = diagnostic(file, message);
     let rendered = match reporter {
         ReporterKind::Human => {
@@ -69,6 +70,20 @@ pub(super) fn report(reporter: ReporterKind, file: Option<&Path>, message: &str)
         }
     }
     1
+}
+
+/// [`report`] to a person.
+pub(super) fn human(message: &str) -> i32 {
+    report(ReporterKind::Human, None, message)
+}
+
+/// `[E2046] text`, a refusal of the project that has a code, in the form of a type check error.
+fn with_code(message: &str) -> String {
+    let text = message.strip_prefix("error[check]: ").unwrap_or(message);
+    if text.starts_with("[E") {
+        return format!("error[type-check]{}", text.replacen("] ", "]: ", 1));
+    }
+    message.to_string()
 }
 
 /// The diagnostic for [`report`]. The rule id carries the error's own code when the message
@@ -116,6 +131,14 @@ mod tests {
         assert_eq!(d.message, "local import(s) `sibling` require a project");
         assert_eq!(d.file, PathBuf::from("main.mind"));
         assert_eq!(d.severity, CheckSeverity::Error);
+    }
+
+    #[test]
+    fn a_refusal_of_the_project_has_the_form_of_a_type_check_error() {
+        let wanted = "error[type-check][E2046]: two files";
+        assert_eq!(with_code("[E2046] two files"), wanted);
+        assert_eq!(with_code("error[check]: [E2046] two files"), wanted);
+        assert_eq!(with_code("error[check]: a.mind"), "error[check]: a.mind");
     }
 
     #[test]

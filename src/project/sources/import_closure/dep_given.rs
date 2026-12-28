@@ -17,7 +17,8 @@ use crate::type_checker::nerve_walk;
 /// The imports of one file that give names in this build.
 #[derive(Default)]
 pub(super) struct Given {
-    /// `(the words that a use may write before a name of the module, its names)`.
+    /// `(the words that a use may write before a name of the module, its names)`. The second
+    /// word is the whole path of the import.
     imports: Vec<(Vec<String>, BTreeSet<String>)>,
 }
 
@@ -66,6 +67,18 @@ impl Given {
             .filter(|(words, _)| words.iter().any(|word| word == module))
             .peekable();
         named.peek().is_some() && named.all(|(_, names)| names.contains(name))
+    }
+
+    /// Does an import other than the one of `path` give `name`, or have the word `module` that
+    /// stands before it?
+    pub(super) fn beside(&self, path: Option<&str>, module: Option<&str>, name: &str) -> bool {
+        let mut others = self.imports.iter().filter(|(words, _)| {
+            path.is_none_or(|path| words.get(1).is_none_or(|whole| whole != path))
+        });
+        others.any(|(words, names)| match module {
+            Some(module) => words.iter().any(|word| word == module),
+            None => names.contains(name),
+        })
     }
 }
 

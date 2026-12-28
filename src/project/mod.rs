@@ -100,6 +100,7 @@ pub use artifact::{
 };
 #[cfg(not(feature = "cross-module-imports"))]
 pub use sources::default_source_set;
+pub(crate) use sources::module_names::{TWO_FILES, TwoFiles};
 pub(crate) use sources::resolve_project_entry;
 pub use sources::{collect_sources, resolve_build_sources, resolve_sources};
 #[cfg(feature = "cross-module-imports")]
@@ -1503,7 +1504,7 @@ fn compile_sources(
         let sources = snapshot.iter().map(|(source, _)| source);
         let root = beside.unwrap_or(project_root);
         if let Some(why) = build_refusals::reserved_root_name(sources, &entry_canonical, root) {
-            return Err(anyhow!(why));
+            return Err(TwoFiles::error(why));
         }
     }
 
@@ -1529,8 +1530,6 @@ fn compile_sources(
         .flatten();
     #[cfg(feature = "cross-module-imports")]
     let snapshot = kept.as_ref().unwrap_or(snapshot);
-    #[cfg(feature = "cross-module-imports")]
-    module_table::same_path::refuse(snapshot.iter())?;
     // Cross-module imports D3: build the whole-project module table
     // once, before the per-file compile loop, and set it at project
     // scope so each file's existing single-file pipeline resolves

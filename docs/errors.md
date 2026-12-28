@@ -686,6 +686,18 @@ Mind.toml. The message is:
 
 Remove the flag or change the manifest.
 
+`E2046` refuses a project in which one module name means two files. `mindc check`, `mindc test`,
+`mindc run` and every build give it, and the text names both files. Two files have one module
+path, as `a.mind` and `a/mod.mind`, or `x.y.mind` and `x/y.mind`: rename one of the two. A module
+of the project has the path of a module of a path dependency, or two dependencies have it: rename
+one of the two. An import of one word, `import codec;`, fits `net/codec.mind` and
+`web/codec.mind`, or `net/codec.mind` of the project and `codec.mind` of a dependency: write the
+whole path, `import net.codec;` for the file of the project and `import crate.codec;` for the one
+of the dependency. The same holds for `import net.codec.f;` with a function `f` in
+`net/codec.mind` and a file `net/codec/f.mind` in a dependency. An import that can mean two files
+is accepted when the program takes no name from it that would tell them apart. Two names of one
+file, as a link and its target, are one file.
+
 In a manifest-captured project, a bare cross-module name is resolved against
 the current module's exact imports. If multiple imported modules export the
 same bare function or type name, the checker refuses it with `E2003` for a
