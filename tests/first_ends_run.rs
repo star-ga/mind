@@ -166,6 +166,11 @@ fn a_call_without_a_value_gives_the_zero_of_its_warning() {
             "let u = h(n); let (a, b) = (u, 3); if n > 3 { return b; } a".into(),
         ),
         (
+            "second_part",
+            "i64",
+            "let (a, b) = (3, h(n)); if n > 3 { return a; } b".into(),
+        ),
+        (
             "name_of_a_part",
             "i64",
             "let (a, b) = (h(n), 3); let c = a; if n > 3 { return b; } c".into(),
@@ -216,6 +221,61 @@ fn a_call_without_a_value_gives_the_zero_of_its_warning() {
         );
         assert_both_true(&stem, &main, &[]);
         assert_native_equal_or_refused(&stem, &main, &[]);
+    }
+}
+
+/// The same in a program of two files, in the file that is run and in the one that it imports.
+#[test]
+fn a_call_without_a_value_gives_zero_in_each_file_of_a_program() {
+    const H: &str = "fn h(n: i64) { if n > 0 { let z: i64 = 6; } }\n";
+    let score = "fn score() -> i64 { if f(1) == WANT { return 1; } return 0; }\n";
+    for (name, body, want) in [
+        (
+            "first_part",
+            "let (a, b) = (h(n), 3); if n > 3 { return b; } a",
+            0,
+        ),
+        (
+            "second_part",
+            "let (a, b) = (3, h(n)); if n > 3 { return a; } b",
+            0,
+        ),
+        (
+            "part_in_a_branch",
+            "let (a, b) = (h(n), 3); if n > 3 { return b; } else { a }",
+            0,
+        ),
+        ("call_of_nothing", "if n > 3 { return 9; } h(n)", 0),
+        ("in_parentheses", "if n > 3 { return 9; } (h(n))", 0),
+        (
+            "name_of_nothing",
+            "let u = h(n); if n > 3 { return 9; } u",
+            0,
+        ),
+        ("arm", "match n { 1 => h(n), _ => 9 }", 0),
+        // The twins: a value stays.
+        (
+            "part_of_a_value",
+            "let (a, b) = (9, n + 60); if n > 3 { return a; } b",
+            61,
+        ),
+        ("arm_of_a_value", "match n { 1 => n + 60, _ => 9 }", 61),
+    ] {
+        let score = score.replace("WANT", &want.to_string());
+        let f = format!("{H}pub fn f(n: i64) -> i64 {{ {body} }}\n");
+        let of_main = format!("import util;\n{f}{score}");
+        let of_module = format!("import util;\n{score}");
+        for (place, main, util) in [
+            ("main", &of_main, "pub fn k() -> i64 { return 1; }\n"),
+            ("module", &of_module, f.as_str()),
+        ] {
+            let stem = format!("first_end_two_files_{name}_{place}");
+            let modules = &[("util", util)];
+            let (status, said) = check(&stem, main, modules);
+            assert_eq!(status, 0, "{stem}:\n{said}");
+            assert_eq!(said.contains(ZERO), want == 0, "{stem}:\n{said}");
+            assert_both_true(&stem, main, modules);
+        }
     }
 }
 

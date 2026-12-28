@@ -127,3 +127,30 @@ fn a_dependency_supplies_no_std_module() {
         7,
     );
 }
+
+/// A bare call means one function in the build and in `mindc test`: a function of the dependency
+/// without `pub` keeps its name beside a late one of the runtime, and an end without a value is 0.
+#[test]
+fn a_call_over_a_dependency_has_one_value_in_the_build_and_in_mindc_test() {
+    let freed =
+        "fn vec_free(v: i64) -> i64 { return 77; }\npub fn k() -> i64 { return vec_free(1); }\n";
+    let free = "let a: Vec = vec_push(vec_new(), 4); return vec_free(a) + 5;";
+    let ends = "fn h(n: i64) { if n > 0 { let z: i64 = 6; } }\n\
+                pub fn f(n: i64) -> i64 { let (a, b) = (3, h(n)); if n > 3 { return a; } b }\n";
+    for (helper, body, want) in [(freed, free, 82), (ends, "return f(1);", 0)] {
+        let main = format!(
+            "import helper;\nimport std.vec;\nfn score() -> i64 {{ {body} }}\n\
+             fn main() -> i64 {{ return score(); }}\n\
+             #[test]\nfn right() {{ assert score() == {want}, \"score\"; }}\n\
+             #[test]\nfn wrong() {{ assert score() == {want} + 1, \"control\"; }}\n"
+        );
+        let td = TempDir::new().unwrap();
+        let (app, lib) = ([("main.mind", &*main)], [("helper.mind", helper)]);
+        let app = packages(td.path(), "mlir", &app, &lib);
+        assert_runs(&app, want);
+        let out = mindc(&app, &["test", "src/main.mind"]);
+        let said = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(said.contains("1 passed; 1 failed"), "{out:?}");
+        assert!(said.contains("---- main::wrong ----"), "{out:?}");
+    }
+}
