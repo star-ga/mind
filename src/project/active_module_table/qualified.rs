@@ -64,7 +64,7 @@ fn gives(owner: &str, name: &str) -> bool {
 /// have or pass on only a function without `pub`?
 fn declares(path: &str, name: &str) -> (bool, bool) {
     let Some(owner) = module_of(path) else {
-        return (false, false);
+        return (crate::number_fns::of_std::gives(path, name), false);
     };
     let unshown = |module: &str| super::with(|t| t.is_some_and(|t| t.is_unshown(module, name)));
     let own = gives(&owner, name);
@@ -84,6 +84,14 @@ fn choice((word, member, words): &Written) -> Meant<'_> {
 fn chosen(written: &Written) -> Option<String> {
     match choice(written) {
         Meant::One(path) => module_of(path),
+        Meant::Two | Meant::Taken | Meant::Unknown => None,
+    }
+}
+
+/// The import path that the word of the reference at `span` means, as the file writes it.
+pub(crate) fn written_path(span: crate::ast::Span) -> Option<String> {
+    match choice(&written_at(span)?) {
+        Meant::One(path) => Some(path.to_string()),
         Meant::Two | Meant::Taken | Meant::Unknown => None,
     }
 }

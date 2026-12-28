@@ -19,6 +19,16 @@
 
 use crate::ast::Node;
 
+/// [`node_children_mut`], and the body of a function, a closure and an `impl`.
+pub(crate) fn parts_mut(node: &mut Node) -> Vec<&mut Node> {
+    match node {
+        Node::FnDef(function, _) => function.body.iter_mut().collect(),
+        Node::Closure(closure, _) => closure.body.iter_mut().collect(),
+        Node::ImplBlock { methods, .. } => methods.iter_mut().collect(),
+        _ => node_children_mut(node),
+    }
+}
+
 /// Mutable iterator over the direct child `Node`s of `node` reachable in
 /// expression / statement positions, used by the closure desugar's `rewrite_captures`
 /// and `rewrite_closure_calls`.

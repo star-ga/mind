@@ -144,3 +144,93 @@ fn a_dependency_supplies_no_std_module() {
         7,
     );
 }
+
+/// `std.math` and its like have no source. A call that is written with the module is the function
+/// of std, whatever file of the program has a function of that name; the bare name is the
+/// program's.
+#[test]
+fn a_call_with_the_word_of_std_math_is_the_function_of_std() {
+    let abs = "pub fn abs(x: i64) -> i64 {\n    return x * 0 + 77;\n}\n";
+    let zero = "pub fn zero() -> i64 {\n    return 5;\n}\n";
+    let program = |head: &str, call: &str| {
+        format!("import std.math;\n{head}\nfn main() -> i64 {{\n    return {call};\n}}\n")
+    };
+    let runs = |app: Files, lib: Files, code: i32| {
+        let td = TempDir::new().unwrap();
+        assert_runs(&packages(td.path(), "mlir", app, lib), code);
+    };
+    let written = ["std.math.abs(0 - 5)", "math.abs(0 - 5)"];
+    for (file, import) in [
+        ("other.mind", "import crate.other;\n\n"),
+        ("math.mind", "import crate.math;\n\n"),
+        ("vendor/std/math.mind", "import crate.vendor.std.math;\n\n"),
+        ("helper.mind", ""),
+    ] {
+        let helper = match import {
+            "" => format!("{abs}\n{zero}"),
+            _ => format!("{import}{zero}"),
+        };
+        let lib = [(file, abs), ("helper.mind", helper.as_str())];
+        for (call, code) in written
+            .iter()
+            .map(|call| (*call, 5))
+            .chain([("abs(0 - 5)", 77)])
+        {
+            let main = program("import helper;\n", call);
+            runs(&[("main.mind", &main)], &lib, code);
+        }
+    }
+    // One file, with other functions, other names of the module and other places of the call.
+    let own = abs.replace("pub ", "");
+    let max = "fn max(a: i64, b: i64) -> i64 {\n    return a * 0 + b * 0 + 77;\n}\n";
+    let float = "fn abs(x: f64) -> f64 {\n    return x * 0.0 + 77.0;\n}\n";
+    let constant = format!("{own}\nconst K: i64 = math.abs(0 - 5);\n");
+    let absx = own.replace("abs", "absx");
+    for (head, call, code) in [
+        (own.as_str(), "std.math.abs(0 - 5)", 5),
+        (&own, "math.abs(math.abs(0 - 5) - 10) + abs(1)", 82),
+        (&own, "std::math::abs(0 - 5)", 5),
+        (&constant, "K", 5),
+        (float, "std.math.abs(0.0 - 5.0) as i64", 5),
+        (float, "std.math.abs(0 - 5)", 5),
+        (max, "std.math.max(3, 5)", 5),
+        (max, "std.math.min(3, 5) + std.math.pow(2, 3)", 11),
+        (&absx, "std.math.abs(0 - 5) + absx(1)", 82),
+        // The name of an import of std is not one of the program.
+        ("import std.detmath;\n", "math.pow(2.0, 3.0) as i64", 8),
+    ] {
+        runs(&[("main.mind", &program(head, call))], &[], code);
+    }
+    // The other functions of such a module have no name of their own: one of the program is refused.
+    let mean = "fn mean(x: i64) -> i64 {\n    return x * 0 + 77;\n}\n";
+    let refused = [
+        ("std.math.mean(1)", "`std.math.mean`"),
+        ("std.math.abs(1, 2)", "expects 1"),
+    ];
+    for (call, needle) in refused {
+        let td = TempDir::new().unwrap();
+        let main = program(mean, call);
+        assert_refused(
+            &packages(td.path(), "mlir", &[("main.mind", &main)], &[]),
+            &[needle],
+        );
+    }
+    runs(&[("main.mind", &program(mean, "mean(1)"))], &[], 77);
+    // A module `math` of the program keeps its word, and a file of the root replaces the module.
+    let main = program("import math;\n", "math.abs(0 - 5)");
+    runs(&[("main.mind", &main), ("math.mind", abs)], &[], 77);
+    let main = program("import geo.math;\n", "math.abs(0 - 5)");
+    let td = TempDir::new().unwrap();
+    let app = [("main.mind", main.as_str()), ("geo/math.mind", abs)];
+    assert_refused(
+        &packages(td.path(), "mlir", &app, &[]),
+        &["`math` names two modules"],
+    );
+    let main = program(
+        "import geo.math;\n",
+        "std.math.abs(0 - 5) + geo.math.abs(1)",
+    );
+    runs(&[("main.mind", &main), ("geo/math.mind", abs)], &[], 82);
+    let main = program("", "std.math.abs(0 - 5)");
+    runs(&[("main.mind", &main), ("std/math.mind", abs)], &[], 77);
+}

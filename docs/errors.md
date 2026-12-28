@@ -699,6 +699,9 @@ A word before a member, as `codec` in `codec.f()`, means one imported module. It
 declare the member and no rule singles one out. It is `E2002` "`codec` is a name of this file,
 write the name that `as` gave the import" when only an import that `as` renamed declares the
 member and a type, a constant, a module-level `let` or a `module` block of the file has the word.
+A std module without a source (`std.core`, `std.diff`, `std.math`, `std.tensor`) has the functions
+of the compiler. `std.math.mean(x)` is `E2002` when a function `mean` of the program would answer
+it: give that function another name.
 
 A function does not see a `let` outside of it, which belongs to the statements of a
 script. A function that assigns such a name on every path before it reads it has a local

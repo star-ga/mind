@@ -58,7 +58,7 @@ mod node_children;
 use node_children::extend_children_ref;
 mod calls;
 use calls::{Captured, Written, capture_name_span, rewrite_closure_calls, written_names};
-pub(crate) use node_children::{node_children_mut, node_children_ref};
+pub(crate) use node_children::{node_children_mut, node_children_ref, parts_mut};
 
 mod capture_types;
 use capture_types::Declared;

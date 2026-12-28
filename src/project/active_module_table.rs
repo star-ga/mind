@@ -23,7 +23,7 @@ use super::module_table::ModuleTable;
 mod bare_scope;
 mod bare_select;
 pub(crate) mod owned_consts;
-mod qualified;
+pub(crate) mod qualified;
 #[cfg(feature = "std-surface")]
 pub(crate) use qualified::withheld;
 pub(crate) use qualified::{
