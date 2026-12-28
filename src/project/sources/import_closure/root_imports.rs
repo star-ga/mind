@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 
 use super::candidates::{Doubt, Owner, Pool};
-use super::dep_copy::{functions_of, same_module};
+use super::dep_copy::{closed_items, functions_of, same_code, same_module};
 use super::dep_imports::{Package, given_by, packages_of};
 use super::readers::{Case, Readers};
 use super::std_modules::pub_names;
@@ -82,6 +82,29 @@ impl Pool<'_> {
         let mut names = functions_of(&self.walked[other]);
         names.retain(|name| taken.contains(name));
         names
+    }
+
+    /// Which names tell the answers of `doubt` apart? One that a single file has says its file when
+    /// the build has it, and one with the same code in each file that has it says none.
+    fn apart(&self, doubt: &Doubt<'_>) -> impl Fn(&String) -> bool + use<> {
+        let answers = doubt.taken.iter().chain(&doubt.others);
+        let answers: Vec<_> = answers
+            .map(|&at| {
+                let names = self.gives(at, &BTreeSet::new());
+                let items = closed_items(&self.walked[at]);
+                (self.included.contains(&at), names, items)
+            })
+            .collect();
+        move |name| {
+            let having = answers.iter().filter(|(_, names, _)| names.contains(name));
+            let having: Vec<_> = having.collect();
+            let code = |at: usize| having[at].2.get(name);
+            let one = |at: usize| match (code(0), code(at)) {
+                (Some(first), Some(other)) => same_code(first, other),
+                _ => false,
+            };
+            !(having.iter().any(|(in_build, ..)| *in_build) && (1..having.len()).all(one))
+        }
     }
 
     /// The import that means the file at `at` and no other one.
@@ -216,6 +239,7 @@ fn check_of(pool: &Pool<'_>, root: &Path, imports: &Written, owners: &[Owner<'_>
         let from = pool.walked.iter().position(|one| one == *file).unwrap_or(0);
         let beside = pool.behind(start.flat_map(|path| pool.next(from, path)));
         let own = owner.map_or(&packages[0], |owner| &owner.packages[0]);
+        let apart = pool.apart(doubt);
         for &other in &doubt.others {
             // With one code no value can be another one.
             if taken.is_some_and(|taken| same_module(taken, &pool.walked[other], own)) {
@@ -232,8 +256,9 @@ fn check_of(pool: &Pool<'_>, root: &Path, imports: &Written, owners: &[Owner<'_>
             let mut bare = pool.gives(other, &behind_taken.union(&beside).copied().collect());
             if doubt.linked.contains(&other) {
                 names = pool.functions_beside(other, &behind_taken);
-                bare.retain(|name| names.contains(name));
             }
+            names.retain(&apart);
+            bare.retain(|name| names.contains(name));
             let case = Case {
                 at,
                 import: doubt.import,

@@ -60,6 +60,11 @@ fn a_file_with_the_name_of_a_folder_module_is_an_answer_for_its_functions() {
     let main = main_of(&["util", "h"], "util.K + h()");
     (files[0].1, files[2].1, files[3].1) = (main.as_str(), one.as_str(), two.as_str());
     gives(&files, &[], 1);
+    // Both sides have one code, and it reads no other name.
+    let near = [ONE, "pub const K: i64 = 1;\n"].concat();
+    let main = main_of(&["util", "h"], "util.wrap_one() + h()");
+    (files[0].1, files[2].1, files[3].1) = (main.as_str(), near.as_str(), ONE);
+    gives(&files, &[], 1);
     // The folder module passes the other file on: that is one function.
     let main = main_of(&["util"], "util.wrap_one()");
     let on = module(&["pub import net.util"], "own", "0");
@@ -134,4 +139,92 @@ fn a_name_that_a_folder_module_gives_is_not_taken_from_the_other_import() {
     .concat();
     files[3].1 = far.as_str();
     refused(&files, &both);
+}
+
+#[test]
+fn a_name_with_one_code_tells_no_two_files_apart() {
+    let port = "pub const PORT: i64 = 8080;\n";
+    let (near, far) = (
+        [port, EXTRA].concat(),
+        [port, "pub const HOST: i64 = 2;\n"].concat(),
+    );
+    let main = main_of(&["config"], "config.PORT - 8000");
+    let mut files = [
+        (MAIN, main.as_str()),
+        ("app/src/old/config.mind", near.as_str()),
+        ("lib/src/config.mind", far.as_str()),
+    ];
+    gives(&files, &[], 80);
+    let both = [files[1].0, files[2].0];
+    let other = far.replace("8080", "8081");
+    files[2].1 = other.as_str();
+    refused(&files, &both);
+    // The code is one, and it reads a name that is another one behind each file.
+    let read = main_of(&["config"], "shown(300) - 299");
+    files[0].1 = read.as_str();
+    let head = "pub fn shown(x: i64) -> i64 {\n    ";
+    for (body, one, two) in [
+        (
+            "return x + K;\n}\n",
+            "pub const K: i64 = 0;\n",
+            "pub const K: i64 = 1;\n",
+        ),
+        (
+            "let t: T = x as T;\n    return t as i64;\n}\n",
+            "pub type T = i64;\n",
+            "pub type T = u8;\n",
+        ),
+        (
+            "return x.rank();\n}\n",
+            "pub fn i64_rank(x: i64) -> i64 {\n    return x;\n}\n",
+            "pub fn i64_rank(x: i64) -> i64 {\n    return 2;\n}\n",
+        ),
+    ] {
+        let texts = [one, two].map(|other| [head, body, other].concat());
+        let near = (files[1].0, texts[0].as_str());
+        refused(&[files[0], near, (files[2].0, &texts[1])], &both);
+    }
+    let texts = [EXTRA, ONE].map(|other| [head, "return x;\n}\n", other].concat());
+    (files[1].1, files[2].1) = (texts[0].as_str(), texts[1].as_str());
+    gives(&files, &[], 1);
+}
+
+#[test]
+fn a_name_of_one_file_of_the_build_says_its_file() {
+    // A type of one name with another order of its fields.
+    let go = "\nfn go() -> i64 {\n    let p: N = N { a: 3, b: 4 };\n    return p.b;\n}\n";
+    let main = main_of(&["types", "b"], "go() + b.own()") + go;
+    let both = module(
+        &["import net.types as n", "import web.types as o"],
+        "own",
+        "0",
+    );
+    let near = "pub struct N { a: i64, b: i64 }\n";
+    let mut files = [
+        (MAIN, main.as_str()),
+        ("app/src/b.mind", both.as_str()),
+        ("app/src/net/types.mind", near),
+        ("app/src/web/types.mind", near),
+    ];
+    for file in ["app/src/web/types.mind", "app/src/web/types/mod.mind"] {
+        files[3] = (file, "pub struct W { b: i64, a: i64 }\n");
+        gives(&files, &[], 4);
+        files[3].1 = "pub struct N { b: i64, a: i64 }\n";
+        refused(&files, &[files[2].0, file, "reads `N`"]);
+    }
+    // A function, which a check of the file alone does not find.
+    let main = main_of(&["types", "b"], "types.wrap_one() + b.own()");
+    let files = [
+        (MAIN, main.as_str()),
+        files[1],
+        ("app/src/net/types/mod.mind", ONE),
+        ("app/src/web/types/mod.mind", EXTRA),
+    ];
+    let td = made(&files, &[]);
+    for (dir, args, _) in [COMMANDS[0], COMMANDS[4]] {
+        let out = mindc(td.path(), dir, args);
+        assert!(out.status.success(), "{args:?}\n{}", log(&out));
+    }
+    let ran = std::process::Command::new(td.path().join("app/t")).status();
+    assert_eq!(ran.expect("run").code(), Some(1));
 }
