@@ -202,7 +202,31 @@ const ACCEPTED: &[(&str, &str, &str, &str)] = &[
         "let a: i64 = 9223372036854775807;\nprint(a);",
         "9223372036854775807",
     ),
-    // A mask keeps the bits that are written, with a warning.
+    // A sum, a product and a mask keep the 64 bits of the number that is written, with a warning.
+    (
+        "operand_add",
+        "",
+        "let a: i64 = 1;\nprint(a + @);",
+        "-9223372036854775807",
+    ),
+    (
+        "operand_add_left",
+        "",
+        "let a: i64 = 1;\nprint(@ + a);",
+        "-9223372036854775807",
+    ),
+    (
+        "operand_mul",
+        "",
+        "let a: i64 = 3;\nprint(a * @);",
+        "-9223372036854775808",
+    ),
+    (
+        "operand_mul_left",
+        "",
+        "let a: i64 = 3;\nprint(@ * a);",
+        "-9223372036854775808",
+    ),
     (
         "operand_sub",
         "",

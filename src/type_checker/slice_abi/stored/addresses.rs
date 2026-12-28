@@ -242,9 +242,13 @@ impl Stores<'_> {
             return None;
         }
         let (to, from) = (render_type(want.ty), render_type(ty));
+        // The type of an empty list has a hole, and no program can write that.
+        let write = match from.contains('?') {
+            true => String::new(),
+            false => format!(", or give the place the type `{from}`"),
+        };
         let message = format!(
-            "{} of type `{to}` gets the address of {} here, which differs from run to run; {}, or \
-             give the place the type `{from}`",
+            "{} of type `{to}` gets the address of {} here, which differs from run to run; {}{write}",
             want.place,
             kind.name(),
             kind.number()

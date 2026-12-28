@@ -63,10 +63,11 @@ fn below_zero(node: &Node) -> Option<(i128, bool)> {
 }
 
 /// Does the rule of one number judge `node`? `0 - 1` in a type without a sign is all of its bits
-/// and says so. `-1` there gets the warning of a calculation, when half of the range holds it.
+/// and says so. `-1` there gets the warning of a calculation, when half of the range holds it, and
+/// each number in 64 bits, for those wrap by definition.
 fn is_one(node: &Node, int: &Integer) -> bool {
-    let one = below_zero(node);
-    one.is_some_and(|(n, zero)| zero || int.signed || n < -(1i128 << (int.bits - 1)))
+    let cut = |n: i128| int.bits < 64 && n < -(1i128 << (int.bits - 1));
+    below_zero(node).is_some_and(|(n, zero)| zero || int.signed || cut(n))
 }
 
 fn number(node: &Node, int: &Integer) -> Result<i128, Stop> {
@@ -269,6 +270,8 @@ impl Stores<'_> {
                 return true;
             }
             let written = match result.filter(|&result| !int.signed && result < 0) {
+                // No literal is below the smallest `i64`.
+                Some(below) if below < i64::MIN.into() => format!("`{}`", low_bits(below, &int)),
                 Some(below) => format!("`{below} as {ty}`"),
                 None => format!(
                     "another type at a number, as in `{}u64`, and cast the result",

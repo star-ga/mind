@@ -55,10 +55,6 @@ pub const TYPED: &[(&str, &str, &str)] = &[
         "",
         "let c: i64 = 1;\nlet a: i64 = match c { 1 => @, _ => 0 };\nprint(a);",
     ),
-    ("operand_add", "", "let a: i64 = 1;\nprint(a + @);"),
-    ("operand_add_left", "", "let a: i64 = 1;\nprint(@ + a);"),
-    ("operand_mul", "", "let a: i64 = 3;\nprint(a * @);"),
-    ("operand_mul_left", "", "let a: i64 = 3;\nprint(@ * a);"),
     (
         "operand_eq",
         "",

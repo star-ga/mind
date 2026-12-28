@@ -51,10 +51,17 @@ fn a_literal_outside_of_a_c_parameter_is_refused_one_time() {
         // A function of the program has the same rule.
         "take(4294967296);",
         "close(-2147483649);",
-        "abs(-1);",
-        "toupper(-128);",
+        "toupper(-129);",
     ] {
         assert_eq!(codes(&program(body)), ["E2408"], "{body}");
+    }
+}
+
+/// `-1` for a parameter without a sign is a C idiom: all of its bits, with a warning.
+#[test]
+fn a_number_below_zero_for_a_c_parameter_without_a_sign_is_a_warning() {
+    for body in ["abs(-1);", "toupper(-128);"] {
+        assert_eq!(codes(&program(body)), ["value_change"], "{body}");
     }
 }
 

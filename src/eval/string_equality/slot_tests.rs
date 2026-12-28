@@ -391,13 +391,15 @@ fn another_literal_or_place_does_not_keep_the_type() {
         "let v: array<i64> = if 1 == 1 { [] } else { [1] }\nprint(v[0])",
         "let v: array<array<i64>> = [[], [1]]\nlet w = v[1]\nprint(w[0])",
         "let m: map<i64, i64> = []\nprint(m.get(1))",
-        "let n: i64 = []\nprint(n)",
         "let b: bytes = []\nprint(b[0])",
         "let v = []\nprint(v[0])",
     ] {
         let src = format!("fn p() -> i64 {{\n{body}\nreturn 0 }}");
         assert_eq!(refusals(&src), vec![PRINT], "{src}");
     }
+    // An integer holds the address of the list, and a print would show it.
+    let number = "fn p() -> i64 { let n: i64 = []\nprint(n)\nreturn 0 }";
+    assert_eq!(refusals(number), vec![PRINT, RefusedKind::ReadAs(false)]);
     let text = "fn p() -> i64 { let s: string = []\nprint(s)\nreturn 0 }";
     assert_eq!(refusals(text), vec![PRINT, RefusedKind::Type]);
 }
