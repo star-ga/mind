@@ -339,7 +339,7 @@ x45_trait_lit	refuse	TWIN-STRLIT-ITEM	trait T { fn f(self) -> i64; }\nfn main() 
 x46_enum_lit	refuse	TWIN-STRLIT-ITEM	enum E { A, B }\nfn main() -> i64 { let s = "a"; return 0; }\n
 x47_struct_param_eq	reject	TWIN-STRLIT-TY	struct W { v: i64 }\nfn f(a: W, b: W) -> i64 { if a == b { return 1; } return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 x48_for_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { for i in 0..3 { let s = "a"; } return 0; }\n
-x49_string_new_call	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = String::new(); let t = "a"; return 0; }\n
+x49_string_new_call	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = String::new(); let t = "a"; return 0; }\n
 x50_ret_alias_i64	refuse	TWIN-STR-ALIAS	type I = i64;\nfn main() -> i64 { let s = "a"; return 0; }\n
 y01_rawmem_alias_eq	refuse	TWIN-STRLIT-ATTR	#[raw_memory] type S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
 y02_attr_alias_print	refuse	TWIN-STRLIT-ATTR	#[allow(x)]\ntype S = String;\nfn f(x: S) -> i64 { print(x); return 0; }\nfn main() -> i64 { return f("hi"); }\n

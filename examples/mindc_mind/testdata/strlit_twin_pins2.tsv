@@ -71,7 +71,8 @@ w01_const_str_len	byte	BYTE	const K: String = "a";\nfn main() -> i64 { return st
 w02_const_ident_value	byte	BYTE	const K: i64 = f;\nfn f() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 w03_const_hex	byte	BYTE	const K: i64 = 0x10;\nfn main() -> i64 { let s = "a"; return K; }\n
 w04_const_bool_val	refuse	TWIN-STRLIT-TY	const K: i64 = true;\nfn main() -> i64 { let s = "a"; return K; }\n
-w05_const_str_int	byte	BYTE	const K: String = 5;\nfn main() -> i64 { let s = "a"; return 0; }\n
+w05_const_str_int	emitrej	TWIN-TC-REJECT	const K: String = 5;\nfn main() -> i64 { let s = "a"; return 0; }\n
+w05_const_str_zero	byte	BYTE	const K: String = 0;\nfn main() -> i64 { let s = "a"; return 0; }\n
 w06_const_float_val	reject	TWIN-TC-REJECT	const K: i64 = 1.5;\nfn main() -> i64 { let s = "a"; return 0; }\n
 w07_const_name_is_fn	byte	BYTE	const f: i64 = 1;\nfn f() -> i64 { return 2; }\nfn main() -> i64 { let s = "a"; return f(); }\n
 w08_dup_fn	emitrej	TWIN-TC-REJECT	fn f() -> i64 { return 1; }\nfn f() -> i64 { return 2; }\nfn main() -> i64 { let s = "a"; return f(); }\n
@@ -240,7 +241,8 @@ n05_ret_mut_i64	reject	TWIN-STRLIT-FORM	fn h() -> mut i64 { return 1; }\nfn main
 n06_ret_tuple_unit	refuse	TWIN-STRLIT-FORM	fn h() -> () { return; }\nfn main() -> i64 { let s = "a"; h(); return 0; }\n
 n07_ret_paren_string	refuse	TWIN-STRLIT-FORM	fn h() -> (String) { return "b"; }\nfn main() -> i64 { let s: String = h(); return 0; }\n
 n08_ret_comma_i64	reject	TWIN-STRLIT-FORM	fn h() -> i64, i64 { return 1; }\nfn main() -> i64 { let s = "a"; return h(); }\n
-n09_ret_string_ret_int	byte	BYTE	fn h() -> String { return 1; }\nfn main() -> i64 { let s: String = h(); return 0; }\n
+n09_ret_string_ret_int	emitrej	TWIN-TC-REJECT	fn h() -> String { return 1; }\nfn main() -> i64 { let s: String = h(); return 0; }\n
+n09_ret_string_ret_zero	byte	BYTE	fn h() -> String { return 0; }\nfn main() -> i64 { let s: String = h(); return 0; }\n
 n100_user_string_len	refuse	TWIN-STRLIT-FORM	fn string_len(s: String) -> i64 { return 7; }\nfn main() -> i64 { return string_len("ab"); }\n
 n101_user_print	refuse	TWIN-STRLIT-FORM	fn print(x: i64) -> i64 { return x; }\nfn main() -> i64 { let s = "a"; return print(3); }\n
 n102_user_print_lit	refuse	TWIN-STRLIT-FORM	fn print(x: String) -> i64 { return 5; }\nfn main() -> i64 { return print("a"); }\n
@@ -327,7 +329,8 @@ n23_param_tab_type	byte	BYTE	fn f(x:\x09i64\x09) -> i64 { return x; }\nfn main()
 n24_param_string_lc	refuse	TWIN-STRLIT-TY	fn f(x: string) -> i64 { return 0; }\nfn main() -> i64 { return f("a"); }\n
 n25_param_ref_str	refuse	TWIN-STRLIT-TY	fn f(x: &str) -> i64 { return 0; }\nfn main() -> i64 { return f("a"); }\n
 n26_param_str	refuse	TWIN-STRLIT-TY	fn f(x: str) -> i64 { return 0; }\nfn main() -> i64 { return f("a"); }\n
-n28_let_string_int	byte	BYTE	fn main() -> i64 { let s: String = 5; return 0; }\nfn g() -> i64 { let t = "a"; return 0; }\n
+n28_let_string_int	emitrej	TWIN-TC-REJECT	fn main() -> i64 { let s: String = 5; return 0; }\nfn g() -> i64 { let t = "a"; return 0; }\n
+n28_let_string_zero	byte	BYTE	fn main() -> i64 { let s: String = 0; return 0; }\nfn g() -> i64 { let t = "a"; return 0; }\n
 n29_let_i64_lit	emitrej	TWIN-TC-REJECT	fn main() -> i64 { let s: i64 = "a"; return s; }\n
 n30_arg_lit_to_i64	byte	BYTE	fn g(x: i64) -> i64 { return x; }\nfn main() -> i64 { return g("a"); }\n
 n31_arg_int_to_string	byte	BYTE	fn g(x: String) -> i64 { return 0; }\nfn main() -> i64 { let s = "a"; return g(5); }\n
@@ -337,7 +340,8 @@ n34_return_string_from_i64	emitrej	TWIN-TC-REJECT	fn main() -> i64 { let s: Stri
 n35_lit_plus_int	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 1 + 2; }\nfn g() -> i64 { return "a" + 1; }\n
 n36_shadow_lit_int	byte	BYTE	fn main() -> i64 { let s = "a"; let s = 1; return s; }\n
 n37_assign_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let mut s: String = "a"; s = "b"; return 0; }\n
-n38_assign_int_to_string	byte	BYTE	fn main() -> i64 { let mut s: String = "a"; s = 3; return 0; }\n
+n38_assign_int_to_string	emitrej	TWIN-TC-REJECT	fn main() -> i64 { let mut s: String = "a"; s = 3; return 0; }\n
+n38_assign_zero_to_string	byte	BYTE	fn main() -> i64 { let mut s: String = "a"; s = 0; return 0; }\n
 n39_mut_untyped	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let mut s = "a"; s = "bb"; return 0; }\n
 n40_struct_ref_field	refuse	TWIN-STRLIT-TY	struct P { x: &i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
 n41_struct_u8_field	byte	BYTE	struct P { x: u8 }\nfn main() -> i64 { let s = "a"; return 0; }\n
@@ -373,7 +377,8 @@ n74_const_self	reject	TWIN-TC-REJECT	const K: i64 = K;\nfn main() -> i64 { let s
 n75_const_fnname	byte	BYTE	const K: i64 = main;\nfn main() -> i64 { let s = "a"; return 0; }\n
 n76_const_dup	reject	TWIN-STRLIT-TY	const K: i64 = 1;\nconst K: i64 = 2;\nfn main() -> i64 { let s = "a"; return K; }\n
 n77_const_name_lit	reject	TWIN-STRLIT-TY	const "k": i64 = 1;\nfn main() -> i64 { let s = "a"; return 0; }\n
-n79_const_char	byte	BYTE	const K: String = 'c';\nfn main() -> i64 { let s = "a"; return 0; }\n
+n79_const_char	emitrej	TWIN-TC-REJECT	const K: String = 'c';\nfn main() -> i64 { let s = "a"; return 0; }\n
+n79_const_char_int	byte	BYTE	const K: i64 = 'c';\nfn main() -> i64 { let s = "a"; return 0; }\n
 n80_const_name_i64	byte	BYTE	const i64: i64 = 1;\nfn main() -> i64 { let s = "a"; return 0; }\n
 n81_const_unused_string	byte	BYTE	const K: String = "k";\nfn main() -> i64 { return 0; }\n
 n82_const_string_print	byte	BYTE	const K: String = "k";\nfn main() -> i64 { print(K); return 0; }\n
