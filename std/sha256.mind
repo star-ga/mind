@@ -24,7 +24,7 @@
 //     Returns -1 for invalid lengths/address arithmetic, -2 on allocation
 //     failure, 0 on success. On failure output is unchanged. Empty input may
 //     be null. Callers of this entry MUST check the result before using output.
-//     Uses 704 bytes of temporary heap storage, released before return.
+//     Uses 704 bytes of temporary heap storage, zeroed and released before return.
 //     The caller owns readable input and writable output; they may overlap.
 //
 // Determinism: integer arithmetic, no floats or hidden input sources.
@@ -441,8 +441,32 @@ pub fn sha256_checked(in_addr: i64, in_len: i64, out_addr: i64) -> i64 {
     // allocation depends on message length or the number of blocks.
     let work: i64 = __mind_alloc(704);
     if work == 0 {
-        return -2;
+        -2
+    } else {
+        sha256_digest(work, in_addr, in_len, out_addr);
+        sha256_wipe_free(work, 704)
     }
+}
+
+// sha256_wipe_free — zero the n bytes at p, then release p. The schedule, the
+// state and the last blocks hold words of the message and of the digest, and
+// both can be a key (std.hkdf), so no block is released before it is zeroed.
+fn sha256_wipe_free(p: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i + 8 <= n {
+        __mind_store_i64(p + i, 0);
+        i = i + 8;
+    }
+    while i < n {
+        __mind_store_i8(p + i, 0);
+        i = i + 1;
+    }
+    __mind_free(p);
+    0
+}
+
+// The digest of the message, with the 704 bytes at `work` as its only memory.
+fn sha256_digest(work: i64, in_addr: i64, in_len: i64, out_addr: i64) -> i64 {
     let w_addr: i64 = work;
     let h_addr: i64 = work + 512;
     let buf: i64 = work + 576;
@@ -514,7 +538,6 @@ pub fn sha256_checked(in_addr: i64, in_len: i64, out_addr: i64) -> i64 {
         di = di + 1;
     }
 
-    __mind_free(work);
     0
 }
 
@@ -560,24 +583,19 @@ pub fn hash(input: bytes) -> bytes[32] {
         1
     };
     let scratch: i64 = __mind_alloc(scratch_len);
-    if scratch == 0 {
-        return 0;
+    let mut out: i64 = 0;
+    if scratch != 0 {
+        let mut ci: i64 = 0;
+        while ci < len {
+            __mind_store_i8(scratch + ci, __mind_load_i64(data + ci * 8) & 255);
+            ci = ci + 1;
+        }
+        out = __mind_alloc(32);
+        if out != 0 && sha256_checked(scratch, len, out) != 0 {
+            sha256_wipe_free(out, 32);
+            out = 0;
+        }
+        sha256_wipe_free(scratch, scratch_len)
     }
-    let mut ci: i64 = 0;
-    while ci < len {
-        __mind_store_i8(scratch + ci, __mind_load_i64(data + ci * 8) & 255);
-        ci = ci + 1;
-    }
-    let out: i64 = __mind_alloc(32);
-    if out == 0 {
-        __mind_free(scratch);
-        return 0;
-    }
-    let status: i64 = sha256_checked(scratch, len, out);
-    __mind_free(scratch);
-    if status != 0 {
-        __mind_free(out);
-        return 0;
-    }
-    return out;
+    out
 }

@@ -178,14 +178,24 @@ fn block(n: i64) -> i64 {
 fn the_shared_release_zeroes_each_byte_and_no_other_one() {
     let Some(mindc) = mindc() else { return };
     let text = std_text("arena");
-    let from = text.find("pub fn std_wipe_free(").expect("the helper");
-    let len = text[from..].find("\n}\n").expect("its end") + 3;
-    let helper = text[from..from + len].replace("std_wipe_free", "wipe_only");
+    let function = |name: &str| {
+        let head = format!("pub fn {name}(");
+        let from = text.find(&head).expect("the function");
+        let len = text[from..].find("\n}\n").expect("its end") + 3;
+        &text[from..from + len]
+    };
+    // The helper asks the range check of the module for its length. A program has names of its own.
+    let own = |text: &str| {
+        text.replace("pub fn std_", "fn own_")
+            .replace("std_b", "own_b")
+    };
+    let checks = own(&[function("std_bounds_stop"), function("std_bounds_count")].concat());
+    let helper = own(function("std_wipe_free")).replace("own_wipe_free", "wipe_only");
     assert_eq!(helper.matches("    __mind_free(p);\n").count(), 1);
     let helper = helper.replace("    __mind_free(p);\n", "");
     let program = |body: &str| {
         format!(
-            "{LOOK}{body}\nfn main() -> i64 {{\n    let mut n: i64 = 0;\n    while n < 42 {{\n        \
+            "{LOOK}{checks}{body}\nfn main() -> i64 {{\n    let mut n: i64 = 0;\n    while n < 42 {{\n        \
              let p: i64 = block(n + 8);\n        wipe_only(p, n);\n        \
              if dirty(p, 0, n, 0) != 0 {{ return 1; }}\n        \
              if dirty(p, n, n + 8, 165) != 0 {{ return 2; }}\n        n = n + 1;\n    }}\n    42\n}}\n"
@@ -201,6 +211,36 @@ fn the_shared_release_zeroes_each_byte_and_no_other_one() {
         assert_eq!(run("wipe_short", &short), 1, "native={native}");
         assert_eq!(run("wipe_long", &long), 2, "native={native}");
     }
+}
+
+/// A record that no peer may receive ends the program of its writer. An empty
+/// record of application data and one with content have their length.
+#[test]
+fn the_record_writer_stops_for_a_record_that_no_peer_may_receive() {
+    let Some(mindc) = mindc() else { return };
+    let rows = [
+        (0, 23, 22),
+        (3, 22, 25),
+        (3, 21, 25),
+        (3, 24, OUT_OF_RANGE),
+        (3, 20, OUT_OF_RANGE),
+        (0, 22, OUT_OF_RANGE),
+        (0, 21, OUT_OF_RANGE),
+        (16_385, 23, OUT_OF_RANGE),
+    ];
+    let picks: String = (rows.iter().enumerate())
+        .map(|(i, (len, kind, _))| {
+            let call = format!("tls13_record_seal(p, p, 0, p, {len}, {kind}, q)");
+            format!("    if argc == {} {{ return {call}; }}\n", i + 1)
+        })
+        .collect();
+    let src = format!(
+        "import std.tls13_record;\n\nfn main(argc: i64, argv: i64) -> i64 {{\n    \
+         let p: i64 = __mind_alloc(20000);\n    let q: i64 = __mind_alloc(20000);\n    \
+         if argv == 0 {{ return 99; }}\n{picks}    98\n}}\n"
+    );
+    let want: Vec<i32> = rows.iter().map(|row| row.2).collect();
+    assert_eq!(exits(&mindc, "record", &src, false, rows.len()), want);
 }
 
 /// The zeroes are in the memory after the release, so no optimiser took them

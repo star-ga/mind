@@ -26,6 +26,7 @@ const MODULES: &[(&str, &str)] = &[
     ("chacha20_poly1305", SHARED.1),
     ("hkdf", SHARED.1),
     ("keccak", "keccak_wipe_free"),
+    ("sha256", "sha256_wipe_free"),
     ("sha512", "sha512_wipe_free"),
     ("rsa_pss", SHARED.1),
     ("ecdsa_p256", SHARED.1),
@@ -233,7 +234,43 @@ const BLOCKS: &[(&str, &str, &str, usize)] = &[
         3,
     ),
     ("https", "tls13c_consume_hs_messages", "(fin, 36)", 2),
+    ("https", "https_session", "(app, 16384)", 1),
+    ("https", "https_over_socket", "(ent, need)", 2),
+    (
+        "https",
+        "https_over_socket",
+        "(state, tls13c_state_size())",
+        1,
+    ),
+    (
+        "https",
+        "https_request",
+        "(__mind_load_i64(req), __mind_load_i64(req + 8))",
+        1,
+    ),
+    (
+        "https_record",
+        "tls13rl_pend_release",
+        "(plain, tls13ci_max_record())",
+        1,
+    ),
+    (
+        "https_http1",
+        "https_free",
+        "(raw, __mind_load_i64(r + 40))",
+        1,
+    ),
 ];
+
+/// No way out between the place that makes the request of the caller and the one that zeroes it.
+#[test]
+fn the_request_of_the_caller_has_one_way_out() {
+    let fns = functions(&strip_comments(&source("https")));
+    let body = &fns.iter().find(|(n, _)| n == "https_request").unwrap().1;
+    let made = body.find("hx_build_request(").expect("the request is made");
+    let zeroed = body.find("std_wipe_free(").expect("the request is zeroed");
+    assert!(made < zeroed && !has_word(&body[made..zeroed], "return"));
+}
 
 #[test]
 fn each_secret_block_is_wiped_over_its_length() {
