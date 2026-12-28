@@ -4,7 +4,7 @@
 
 //! The fact of a method call, a field and a `?`.
 
-use crate::ast::{Literal, Node};
+use crate::ast::{Literal, Node, Param, TypeAnn};
 use crate::eval::lower::map_methods::{self, Gives};
 use crate::type_checker::lowering_refusals::COLLECTION_MUTATORS;
 
@@ -156,12 +156,98 @@ impl Decls {
             }
             // No function has this name: a copy has the type of the value.
             _ if method == "clone" => receiver_fact,
-            None if matches!(receiver_fact, Fact::NotStr(_) | Fact::MaybeStr | Fact::Any) => {
-                receiver_fact
+            None if receiver_fact.is_number() => {
+                self.result_of_number(receiver, receiver_fact, method, env)
             }
+            None if matches!(receiver_fact, Fact::MaybeStr | Fact::Any) => receiver_fact,
             // The runtime library supplies `trim`; the build refuses any other name.
             Some(_) if receiver_fact == Fact::STR && method == "trim" => Fact::STR,
             _ => Fact::Unknown,
+        }
+    }
+
+    /// The fact for an immutable `let` (see [`Self::binding_fact`]).
+    pub(super) fn let_fact(&self, ann: Option<&TypeAnn>, value: &Node, env: &Env) -> Fact {
+        self.binding_fact(ann, value, env, 0).settled()
+    }
+
+    /// Note the type of `param`, a number of the fact `declared`, where the source writes it with
+    /// another name: `usize` or an alias. Lowering finds a method on it by that name.
+    pub(super) fn note_written(&self, param: &Param, declared: &Fact) {
+        if let (TypeAnn::Named(ty), Num::Is(number)) = (&param.ty, declared.num()) {
+            if ty != number {
+                let at = super::facts::site(&param.name);
+                self.written.borrow_mut().insert(at, owner_name(ty));
+            }
+        }
+    }
+
+    /// The functions that `method` of the number `receiver` with the fact `of` can mean. Of a value
+    /// that is no parameter the name of the type is not known here, so each type with a method of
+    /// that name counts.
+    fn methods_of_number(
+        &self,
+        (receiver, of): (&Node, &Fact),
+        method: &str,
+        env: &Env,
+    ) -> Vec<String> {
+        let Num::Is(number) = of.num() else {
+            return Vec::new();
+        };
+        let bound = match receiver {
+            Node::Lit(Literal::Ident(name), _) => env.get(name).and_then(|bound| bound.site),
+            _ => None,
+        };
+        let end = format!("_{method}");
+        let mut found = Vec::new();
+        if let Some((at, true)) = bound {
+            let written = self.written.borrow().get(&at).cloned();
+            found.push(written.unwrap_or_else(|| number.to_string()) + &end);
+        } else {
+            let one = format!("{number}{end}");
+            found.extend(self.params.iter().filter_map(|(name, types)| {
+                let TypeAnn::Named(ty) = types.as_ref()?.first()? else {
+                    return None;
+                };
+                let own = name.strip_suffix(&end)? == owner_name(ty) && *name != one;
+                own.then(|| name.clone())
+            }));
+            found.push(one);
+        }
+        found.retain(|name| {
+            let own = || self.params.get(name).cloned().flatten();
+            let types = own().or_else(|| self.opaque(name)).unwrap_or_default();
+            let first = types.first().map(|ty| self.typed_fact(ty));
+            first.is_some_and(|first| first.num() == of.num())
+        });
+        found
+    }
+
+    /// The one function that `method` of a number can mean (see [`Self::methods_of_number`]).
+    pub(super) fn method_of_number(
+        &self,
+        number: (&Node, &Fact),
+        method: &str,
+        env: &Env,
+    ) -> Option<String> {
+        let mut found = self.methods_of_number(number, method, env);
+        found.pop().filter(|_| found.is_empty())
+    }
+
+    /// The fact of `method` of the number `receiver` with the fact `of`, where no one function is
+    /// meant: what all of them give, and the number itself where there is none.
+    fn result_of_number(&self, receiver: &Node, of: Fact, method: &str, env: &Env) -> Fact {
+        let given = || vec![of.clone()];
+        let functions = self.methods_of_number((receiver, &of), method, env);
+        let mut results = functions
+            .iter()
+            .map(|name| self.call_fact(name, &given, env));
+        let Some(first) = results.next() else {
+            return of;
+        };
+        match results.all(|other| other == first) {
+            true => first,
+            false => Fact::Unknown,
         }
     }
 
@@ -251,6 +337,11 @@ impl Decls {
             false => payload,
         }
     }
+}
+
+/// The name of the type `ty` in the name of a function that is a method of it.
+fn owner_name(ty: &str) -> String {
+    ty.rsplit('.').next().unwrap_or(ty).to_lowercase()
 }
 
 /// The number that the method or the field `name` of a value of the language gives.

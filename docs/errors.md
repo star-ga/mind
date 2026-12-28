@@ -320,8 +320,9 @@ At the same places `E2001` refuses a list (`array<T>`, `[T; N]`, `Vec<T>`, a lit
 stored in different ways, so one of them read as the other gives wrong lengths and
 entries. Write `{}` and `insert` (for a set `add`) each entry, or `[]` and `push` each
 one: `for k in m { v.push(k); }`. An empty `{}` and `map<K, V>.new()` stand for an
-empty list, and a set and a map stand for each other. An assignment to a field or an
-element is `E2034`.
+empty list, and a set and a map stand for each other where they have the same key type
+and the values of the map are numbers: a set is stored as a map that holds 1 for each
+element. An assignment to a field or an element is `E2034`.
 
 A value of the same width and the other sign is not refused in this release: a `u64` into an `i64`,
 an `i64` into a `u64` or a `usize`, an `i32` into a `u32`, and so on for 16 and 8 bits. It gets the

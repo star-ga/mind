@@ -1,0 +1,99 @@
+# The result of a method of a number has the type that its function declares, not the one of the
+# number. One section is one program, read by tests/program_rows_run.rs.
+
+=== option_of_self | prints 5
+trait T { fn o(self) -> Option<Self>; fn n(self) -> i64; }
+impl T for u8 { fn o(self) -> Option<Self> { Some(self) } fn n(self) -> i64 { match self.o() { Some(q) => q as i64, None => 0 } } }
+fn show(a: u8) -> i64 { return a.n(); }
+fn main() -> i64 { print(show(5)); return 0; }
+
+=== none_of_self | prints 5 0
+trait T { fn o(self) -> Option<Self>; fn n(self) -> i64; }
+impl T for u16 { fn o(self) -> Option<Self> { if self > 9 { return None; } return Some(self); } fn n(self) -> i64 { match self.o() { Some(q) => q as i64, None => 0 } } }
+fn show(a: u16) -> i64 { return a.n(); }
+fn main() -> i64 { print(show(5)); print(show(10)); return 0; }
+
+=== option_of_the_written_type | prints 5
+trait T { fn o(self) -> Option<i16>; fn n(self) -> i64; }
+impl T for i16 { fn o(self) -> Option<i16> { Some(self) } fn n(self) -> i64 { match self.o() { Some(q) => q as i64, None => 0 } } }
+fn show(a: i16) -> i64 { return a.n(); }
+fn main() -> i64 { print(show(5)); return 0; }
+
+=== option_in_a_name | prints 5
+trait T { fn o(self) -> Option<Self>; fn n(self) -> i64; }
+impl T for u64 { fn o(self) -> Option<Self> { Some(self) } fn n(self) -> i64 { let v = self.o(); match v { Some(q) => q as i64, None => 0 } } }
+fn show(a: u64) -> i64 { return a.n(); }
+fn main() -> i64 { print(show(5)); return 0; }
+
+=== option_outside_of_the_impl | prints 5
+trait T { fn o(self) -> Option<Self>; }
+impl T for i8 { fn o(self) -> Option<Self> { Some(self) } }
+fn show(a: i8) -> i64 { match a.o() { Some(q) => { return q as i64; } None => { return 0; } } }
+fn main() -> i64 { print(show(5)); return 0; }
+
+=== result_of_self | prints 5
+trait T { fn o(self) -> Result<Self, i64>; fn n(self) -> i64; }
+impl T for u8 { fn o(self) -> Result<Self, i64> { Ok(self) } fn n(self) -> i64 { match self.o() { Ok(q) => q as i64, Err(e) => e } } }
+fn show(a: u8) -> i64 { return a.n(); }
+fn main() -> i64 { print(show(5)); return 0; }
+
+=== a_number_stays_a_number | prints 6
+trait T { fn o(self) -> Self; fn n(self) -> i64; }
+impl T for u8 { fn o(self) -> Self { self } fn n(self) -> i64 { let q = self.o(); (q as i64) + 1 } }
+fn show(a: u8) -> i64 { return a.n(); }
+fn main() -> i64 { print(show(5)); return 0; }
+
+=== a_number_is_no_option | refused E2001 | expected a pattern for a number, and `Some` is one of an `Option`
+trait T { fn o(self) -> Self; fn n(self) -> i64; }
+impl T for u8 { fn o(self) -> Self { self } fn n(self) -> i64 { match self.o() { Some(q) => q as i64, None => 0 } } }
+fn show(a: u8) -> i64 { return a.n(); }
+fn main() -> i64 { print(show(5)); return 0; }
+
+=== an_option_is_no_result | refused E2001 | expected a pattern for an `Option`, and `Ok` is one of a `Result`
+trait T { fn o(self) -> Option<Self>; fn n(self) -> i64; }
+impl T for u8 { fn o(self) -> Option<Self> { Some(self) } fn n(self) -> i64 { match self.o() { Ok(q) => q as i64, Err(e) => 0 } } }
+fn show(a: u8) -> i64 { return a.n(); }
+fn main() -> i64 { print(show(5)); return 0; }
+
+=== an_impl_for_usize | prints 5
+trait T { fn o(self) -> Option<Self>; fn n(self) -> i64; }
+impl T for usize { fn o(self) -> Option<Self> { Some(self) } fn n(self) -> i64 { match self.o() { Some(q) => q as i64, None => 0 } } }
+fn show(a: usize) -> i64 { return a.n(); }
+fn main() -> i64 { print(show(5)); return 0; }
+
+=== an_impl_for_an_alias | prints 5 5
+type B = u8;
+trait T { fn o(self) -> Option<Self>; fn n(self) -> i64; }
+impl T for B { fn o(self) -> Option<Self> { Some(self) } fn n(self) -> i64 { match self.o() { Some(q) => q as i64, None => 0 } } }
+fn show(a: B) -> i64 { return a.n(); }
+fn main() -> i64 { print(show(5)); let v: array<B> = [5]; for b in v { match b.o() { Some(q) => { print(q as i64); } None => { print(0); } } } return 0; }
+
+=== two_names_of_one_number | prints 5 7
+trait T { fn o(self) -> Option<Self>; fn n(self) -> i64; }
+trait U { fn o(self) -> i64; }
+impl T for usize { fn o(self) -> Option<Self> { Some(self) } fn n(self) -> i64 { match self.o() { Some(q) => q as i64, None => 0 } } }
+impl U for u64 { fn o(self) -> i64 { 7 } }
+fn show(a: usize) -> i64 { return a.n(); }
+fn other(a: u64) -> i64 { return a.o(); }
+fn main() -> i64 { print(show(5)); print(other(3)); return 0; }
+
+=== an_alias_of_another_file | prints 5
+import kb;
+fn show(a: kb.B) -> i64 { match a.o() { Some(q) => { return q as i64; } None => { return 0; } } }
+fn main() -> i64 { print(show(5)); return 0; }
+--- kb
+pub type B = u8;
+pub trait T { fn o(self) -> Option<Self>; }
+impl T for B { fn o(self) -> Option<Self> { Some(self) } }
+
+=== a_text_is_a_text | prints ab1
+trait T { fn r(self) -> string; }
+impl T for u8 { fn r(self) -> string { return "ab"; } }
+fn show(a: u8) -> i64 { print(a.r()); if a.r() == "ab" { return 1; } return 0; }
+fn main() -> i64 { print(show(5)); return 0; }
+
+=== a_text_is_no_number | refused E2005 | the operator `+`
+trait T { fn r(self) -> string; }
+impl T for u8 { fn r(self) -> string { return "ab"; } }
+fn show(a: u8) -> i64 { print(a.r() + "c"); return 0; }
+fn main() -> i64 { return show(5); }

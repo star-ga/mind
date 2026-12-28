@@ -144,7 +144,7 @@ pub fn x509_parse_full(cert: i64, n: i64, rec: i64) -> i64 {
     }
     __mind_store_i64(rec + 64, alg);
     // Behind the OID: NULL or nothing with RSA (RFC 8017), nothing with ECDSA (RFC 5758 3.2).
-    let is_null: i64 = sa_end - sigpar == 2 && xb(cert, sigpar) == 5 && xb(cert, sigpar + 1) == 0;
+    let is_null: i64 = (sa_end - sigpar == 2 && xb(cert, sigpar) == 5 && xb(cert, sigpar + 1) == 0) as i64;
     if sigpar != sa_end && (alg > 2 || (alg == 1 && is_null == 0)) {
         return -1;
     }

@@ -176,7 +176,7 @@ pub fn tls13c_is_hrr(rand_addr: i64) -> i64 {
     let mut i: i64 = 0;
     let mut eq: i64 = 1;
     while i < 32 {
-        let expect: i64 = 0;
+        let mut expect: i64 = 0;
         if i == 0 {
             expect = 207;
         }
@@ -357,7 +357,7 @@ fn tls13c_derive_hs_keys_in(state: i64, dhe_addr: i64) -> i64 {
             }
         }
     }
-    let dhe_len: i64 = 32;
+    let mut dhe_len: i64 = 32;
     if grp == tls13ci_group_x25519mlkem768() {
         dhe_len = 64;
     }

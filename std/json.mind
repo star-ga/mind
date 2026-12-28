@@ -1488,7 +1488,7 @@ fn jv_merge_pairs_into(obj: i64, src_h: i64) -> i64 {
 
 // string — wrap a native string as a JSON string value (bytes copied).
 pub fn string(s: string) -> Value {
-    Value { h: jv_string_value_from_native(s) }
+    Value { h: jv_string_value_from_native(s as i64) }
 }
 
 // boolean — wrap a native bool as a JSON true/false value. (Named `boolean`,

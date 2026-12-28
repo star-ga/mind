@@ -192,13 +192,13 @@ pub fn tls13rl_handle_record(state: i64, rec_addr: i64, rec_len: i64, pend: i64)
 // `pend` for the caller. Returns 0 or the latched error.
 fn tls13rl_open_protected(state: i64, rec_addr: i64, rec_len: i64, st: i64, plain: i64, pend: i64) -> i64 {
     let suite: i64 = tls13c_load_i64(state + 40);
-    let use_app: i64 = 0;
+    let mut use_app: i64 = 0;
     if st == tls13ci_st_connected() {
         use_app = 1;
     }
-    let key: i64 = state + 4192;
-    let iv: i64 = state + 81940;
-    let seq: i64 = tls13c_load_i64(state + 144);
+    let mut key: i64 = state + 4192;
+    let mut iv: i64 = state + 81940;
+    let mut seq: i64 = tls13c_load_i64(state + 144);
     if use_app == 1 {
         key = state + 4352;
         iv = state + 81964;

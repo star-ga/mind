@@ -401,7 +401,7 @@ impl Decls {
                 Some(format!("{}_{method}", bare.to_lowercase()))
             }
             Fact::Vec(_) => Some(format!("vec_{method}")),
-            _ => None,
+            of => self.method_of_number((receiver, of), method, env),
         }
     }
 
