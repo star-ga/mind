@@ -27,7 +27,7 @@ const MODULES: &[(&str, &str)] = &[
     ("chacha20_poly1305", SHARED.1),
     ("hkdf", SHARED.1),
     ("keccak", "keccak_wipe_free"),
-    ("sha256", "sha256_wipe_free"),
+    ("sha256", "sha_wipe_free"),
     ("sha512", "sha512_wipe_free"),
     ("rsa_pss", SHARED.1),
     ("ecdsa_p256", SHARED.1),

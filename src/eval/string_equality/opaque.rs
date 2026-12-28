@@ -17,7 +17,7 @@ use super::facts::{Decls, Env, Fact, Ret};
 use super::kinds::SCALAR_NAMES;
 use super::slots::{Contradicted, holds_local, holds_str};
 use super::truths::is_bool;
-use super::written_numbers::only_reads;
+use super::written_numbers::{only_reads, tail};
 
 /// The prefix of compiler intrinsics.
 pub(super) const INTRINSIC_PREFIX: &str = "__mind_";
@@ -77,8 +77,7 @@ impl Decls {
 
     /// The declared parameter types of opaque `callee`, when declared.
     pub(super) fn opaque_types(&self, callee: &str) -> Option<Vec<TypeAnn>> {
-        let tail = callee.rsplit_once('.').map_or(callee, |(_, tail)| tail);
-        self.opaque(callee).or_else(|| self.opaque(tail))
+        self.opaque(callee).or_else(|| self.opaque(tail(callee)))
     }
 
     /// The record types opaque `callee`'s declaration names (parameters and

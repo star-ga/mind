@@ -46,9 +46,12 @@ const UNSEEN: &str = "";
 /// The key of what goes into the lists and maps whose type names no element.
 const OPEN: &str = "[]";
 
-/// The name of `callee` without its module.
+/// The name of `callee` without its module. A number function of std that is written with its module
+/// (`std.math.abs`) keeps it: no function of the program answers that call.
 pub(super) fn tail(callee: &str) -> &str {
-    callee.rsplit_once('.').map_or(callee, |(_, tail)| tail)
+    let tail = callee.rsplit_once('.').map(|(_, tail)| tail);
+    let of_std = crate::number_fns::find(callee).is_some();
+    tail.filter(|_| !of_std).unwrap_or(callee)
 }
 
 /// Does the function of std `callee` give an element of its first argument?

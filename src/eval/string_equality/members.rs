@@ -48,6 +48,11 @@ const COUNT_METHODS: &[&str] = &[
 /// Fields of the std `String` record, all `i64`.
 const STRING_RECORD_FIELDS: &[&str] = &["addr", "len", "cap", "length"];
 
+/// Does `method` store in a collection and give it?
+pub(super) fn is_store(method: &str) -> bool {
+    COLLECTION_MUTATORS.contains(&method)
+}
+
 impl Decls {
     pub(super) fn method_fact(
         &self,
@@ -100,7 +105,7 @@ impl Decls {
             }
             Fact::Elems(element, _) | Fact::Map(element, _) if method != "clone" => {
                 // The store of `v.push(1)` gives the collection itself.
-                if COLLECTION_MUTATORS.contains(&method) {
+                if is_store(method) {
                     return receiver_fact.clone();
                 }
                 return if ELEMENT_METHODS.contains(&method) {

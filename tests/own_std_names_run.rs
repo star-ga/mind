@@ -217,7 +217,12 @@ fn a_type_called_string_stays_refused() {
         assert_eq!((built.status.code(), ran), (Some(3), None), "{own}\n{said}");
         assert!(said.contains("(lane.source.top_level)"), "{own}\n{said}");
         let (built, ran) = run(&source, "mlir");
-        assert_eq!(ran, Some(7), "{own}\n{}", String::from_utf8_lossy(&built.stderr));
+        assert_eq!(
+            ran,
+            Some(7),
+            "{own}\n{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
     }
 }
 

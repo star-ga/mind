@@ -443,15 +443,15 @@ pub fn sha256_checked(in_addr: i64, in_len: i64, out_addr: i64) -> i64 {
     if work == 0 {
         -2
     } else {
-        sha256_digest(work, in_addr, in_len, out_addr);
-        sha256_wipe_free(work, 704)
+        sha_digest(work, in_addr, in_len, out_addr);
+        sha_wipe_free(work, 704)
     }
 }
 
-// sha256_wipe_free — zero the n bytes at p, then release p. The schedule, the
+// sha_wipe_free — zero the n bytes at p, then release p. The schedule, the
 // state and the last blocks hold words of the message and of the digest, and
 // both can be a key (std.hkdf), so no block is released before it is zeroed.
-fn sha256_wipe_free(p: i64, n: i64) -> i64 {
+fn sha_wipe_free(p: i64, n: i64) -> i64 {
     let mut i: i64 = 0;
     while i + 8 <= n {
         __mind_store_i64(p + i, 0);
@@ -466,7 +466,7 @@ fn sha256_wipe_free(p: i64, n: i64) -> i64 {
 }
 
 // The digest of the message, with the 704 bytes at `work` as its only memory.
-fn sha256_digest(work: i64, in_addr: i64, in_len: i64, out_addr: i64) -> i64 {
+fn sha_digest(work: i64, in_addr: i64, in_len: i64, out_addr: i64) -> i64 {
     let w_addr: i64 = work;
     let h_addr: i64 = work + 512;
     let buf: i64 = work + 576;
@@ -592,10 +592,10 @@ pub fn hash(input: bytes) -> bytes[32] {
         }
         out = __mind_alloc(32);
         if out != 0 && sha256_checked(scratch, len, out) != 0 {
-            sha256_wipe_free(out, 32);
+            sha_wipe_free(out, 32);
             out = 0;
         }
-        sha256_wipe_free(scratch, scratch_len)
+        sha_wipe_free(scratch, scratch_len)
     }
     out
 }

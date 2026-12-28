@@ -178,7 +178,7 @@ fn block(n: i64) -> i64 {
 /// imports: that check ends in a table, and LLVM 18 takes no table beside a function with two returns.
 const RELEASES: &[(&str, &[&str])] = &[
     ("arena", &["std_wipe_free"]),
-    ("sha256", &["sha256_wipe_free"]),
+    ("sha256", &["sha_wipe_free"]),
     ("sha512", &["sha512_wipe_free"]),
     ("keccak", &["keccak_wipe_free"]),
     ("aes_gcm", &["gcm_wipe_free"]),
