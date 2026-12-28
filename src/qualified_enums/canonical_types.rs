@@ -195,9 +195,9 @@ impl Registry {
             .map(|(source, _)| source.clone())
     }
 
-    /// What the bare `name` is in module `scope`: the source key of a type, `Some(None)` for a type
-    /// parameter, and `None` for a name that the module does not see. `use lib.Name` gives it too.
-    pub(crate) fn meaning_of(&self, name: &str, scope: &str) -> Option<Option<String>> {
+    /// The source key of the type that the bare `name` is in module `scope`, outside of the
+    /// functions that have a type parameter of that name. `use lib.Name` gives it too.
+    pub(crate) fn meaning_of(&self, name: &str, scope: &str) -> Option<String> {
         let imports = self.imports_of(scope);
         let item = |import: &String| {
             let source = super::canonical_module(import);
@@ -205,9 +205,8 @@ impl Registry {
                 .then_some(source)
         };
         let source = self.declared_source(name, Some(scope), imports);
-        let source = source.or_else(|| imports.iter().find_map(item));
-        let known = source.is_some() || self.is_type_param(name, Some(scope), imports);
-        known.then_some(source)
+        let source = source.or_else(|| self.imported_source(name, imports));
+        source.or_else(|| imports.iter().find_map(item))
     }
 
     /// The numbers of the enum that `name` is in module `scope`.
@@ -348,7 +347,15 @@ impl Registry {
                 return Some(local);
             }
         }
-        if !self.exported_types.may_give(name) || self.is_type_param(name, scope, imports) {
+        if self.is_type_param(name, scope, imports) {
+            return None;
+        }
+        self.imported_source(name, imports)
+    }
+
+    /// The type `name` that exactly one of `imports` exports.
+    fn imported_source(&self, name: &str, imports: &[String]) -> Option<String> {
+        if !self.exported_types.may_give(name) {
             return None;
         }
         let given = |import: &String| self.exported_types.given_by(import, name);

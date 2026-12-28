@@ -122,32 +122,73 @@ pub(crate) fn marked(layouts: &BTreeSet<String>, module: &str, name: &str) -> Op
     next.strip_prefix(&mark).map(str::to_string)
 }
 
+/// The structs of std that a file names without an import: a text, a list and a map have them.
+const EVERYWHERE: [&str; 3] = ["Map", "String", "Vec"];
+
+/// The structs of `layouts` with the bare `name` whose values the program can hold: its own ones,
+/// and one of std when a file imports what gives it.
+#[cfg(feature = "cross-module-imports")]
+fn held<'a>(
+    layouts: &'a BTreeSet<String>,
+    registry: &'a crate::qualified_enums::Registry,
+    name: &'a str,
+) -> impl Iterator<Item = &'a String> {
+    let named = move |key: &&String| {
+        !key.contains(['!', '>']) && key.rsplit_once('.').is_some_and(|(_, tail)| tail == name)
+    };
+    let all = layouts.iter().filter(named);
+    all.filter(|key| !key.starts_with("std.") || registry.reaches_std(key))
+}
+
+/// The struct that a program writes for the bare `name` that a module does not see: the ones of
+/// other modules, else those of std.
+#[cfg(feature = "cross-module-imports")]
+pub(crate) fn choices(enums: &crate::ir::GlobalEnums, name: &str) -> Vec<String> {
+    let all = held(&enums.owned_layouts, &enums.qualified, name);
+    // No other file can name a struct of the main one.
+    let all = all.filter(|key| {
+        key.rsplit_once('.')
+            .is_some_and(|(owner, _)| owner != "crate")
+    });
+    let (std, own): (Vec<String>, Vec<String>) = all.cloned().partition(|k| k.starts_with("std."));
+    if own.is_empty() { std } else { own }
+}
+
 /// A mark `module>Name>owner` for each name of a struct of `layouts`: the struct that `module` means
 /// by it. A name that the module does not see has no owner: a value of it comes from another module,
-/// and neither the imports nor the reader say from which one.
+/// and neither the imports nor the reader say from which one. Where the program can hold one such
+/// struct only, it is that one, and no mark is written.
 #[cfg(feature = "cross-module-imports")]
 fn unseen_owners(
     layouts: &BTreeSet<String>,
     registry: &crate::qualified_enums::Registry,
 ) -> Vec<String> {
-    let of_std: BTreeSet<&str> = (layouts.iter().filter(|key| key.starts_with("std.")))
-        .filter_map(|key| Some(key.rsplit_once('.')?.1))
-        .collect();
     let names = layouts
         .iter()
         .filter_map(|key| Some(key.rsplit_once('.')?.1));
-    let names: BTreeSet<&str> = names.filter(|name| !of_std.contains(name)).collect();
+    let names: BTreeSet<&str> = names.collect();
+    let names: Vec<(&str, Option<String>)> = (names.into_iter())
+        .filter(|name| held(layouts, registry, name).nth(1).is_some())
+        .map(|name| {
+            let of_std =
+                |key: &&String| key.starts_with("std.") && key.ends_with(&format!(".{name}"));
+            let known = EVERYWHERE
+                .contains(&name)
+                .then(|| layouts.iter().find(of_std));
+            (name, known.flatten().cloned())
+        })
+        .collect();
     let modules = registry.module_imports.keys();
     let mut marks = Vec::new();
     for module in modules.filter(|module| !module.starts_with("std.")) {
         let imports = &registry.module_imports[module];
-        for name in &names {
+        for (name, known) in &names {
             let named = TypeAnn::Named(name.to_string());
             let owner = match own_type(layouts, module, imports, &named) {
                 TypeAnn::Named(key) if key != **name => Some(key),
                 _ => match registry.meaning_of(name, module) {
-                    Some(source) => source.filter(|key| layouts.contains(key)),
-                    None => Some(unseen(name, module)),
+                    Some(source) => Some(source).filter(|key| layouts.contains(key)),
+                    None => known.clone().or_else(|| Some(unseen(name, module))),
                 },
             };
             marks.extend(owner.map(|owner| format!("{module}>{name}>{owner}")));
@@ -268,7 +309,7 @@ static SCHEMAS: OnceLock<BTreeMap<String, StructSchema>> = OnceLock::new();
 pub(crate) fn bundled_struct_schema(name: &str) -> Option<&'static StructSchema> {
     static HOMES: [OnceLock<Option<StructSchema>>; 3] = [const { OnceLock::new() }; 3];
     // A program with a text, a list or a map asks for these three only, and each has one home.
-    let home = ["Map", "String", "Vec"].iter().position(|of| *of == name);
+    let home = EVERYWHERE.iter().position(|of| *of == name);
     let home = home.filter(|_| std_is_bundled());
     if let Some(at) = home {
         let read = || {

@@ -150,7 +150,8 @@ impl Decls {
     }
 
     /// Judge `value`, and for a map the key, stored into the collection `receiver` with the fact
-    /// `of`. A collection whose element type nobody writes takes what it took.
+    /// `of`. A collection whose element type nobody writes takes what it took, but for a record of
+    /// another layout than the one that each read takes.
     pub(super) fn refuses_store(
         &self,
         receiver: &Node,
@@ -165,7 +166,7 @@ impl Decls {
             _ => return false,
         };
         let Some(sure) = self.written_type(receiver, env) else {
-            return false;
+            return self.refuses_other_record(element, value, env);
         };
         let judge = || {
             let key = keyed.zip(key);

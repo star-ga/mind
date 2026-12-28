@@ -428,13 +428,13 @@ impl Decls {
                 let kept = self.value_fact(&field.value, env);
                 out.learn(format!("{name}.{}", field.name), kept);
             }
-        } else if self.knows_struct(name) {
+        } else if let Some(name) = self.literal_struct(name) {
             for field in fields {
-                let Some(declared) = self.written_field_fact(name, &field.name) else {
+                let Some(declared) = self.written_field_fact(&name, &field.name) else {
                     continue;
                 };
                 if self.slot_contradiction(&declared, &field.value, env) {
-                    let at = out.fields.entry(struct_key(name).to_string()).or_default();
+                    let at = out.fields.entry(struct_key(&name).to_string()).or_default();
                     at.insert(field.name.clone());
                 }
             }

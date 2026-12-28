@@ -8,6 +8,8 @@
 #![cfg(all(unix, feature = "mlir-build", feature = "cross-module-imports"))]
 
 mod common;
+#[path = "struct_owner/unseen_names.rs"]
+mod unseen_names;
 
 use common::project_parity::{
     Modules, Outcome, assert_both, assert_build, build_outcome, can_build,

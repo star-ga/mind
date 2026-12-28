@@ -155,7 +155,11 @@ fn declared(found: UserFn) -> Declared {
         (Some(owner), Some(ty)) => Some(crate::ir::with_global_enums(|g| {
             let imports = g.qualified.module_imports.get(owner);
             let imports = imports.map_or(&[][..], Vec::as_slice);
-            crate::project::std_struct_schema::own_type(&g.owned_layouts, owner, imports, &ty)
+            let own = |ty: &TypeAnn| {
+                crate::project::std_struct_schema::own_type(&g.owned_layouts, owner, imports, ty)
+            };
+            let open = |name: &str| found.type_params.iter().any(|param| param == name);
+            crate::eval::type_aliases::beside_params(&ty, &open, &own)
         })),
         (_, ret) => ret,
     };

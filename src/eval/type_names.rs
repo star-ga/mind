@@ -14,7 +14,7 @@ use std::{cell::RefCell, collections::BTreeSet};
 use crate::ast::{Module, Node, TypeAnn};
 use crate::eval::closures::node_children_mut;
 #[cfg(feature = "cross-module-imports")]
-use crate::eval::type_aliases::each_name;
+use crate::eval::type_aliases::{beside_params, each_name};
 
 /// Replace each type written in `node` by `f` of it, and so the name of each struct literal.
 pub(crate) fn each_type(node: &mut Node, f: &dyn Fn(&TypeAnn) -> TypeAnn) {
@@ -107,8 +107,11 @@ pub(crate) fn own_structs(module: &Module) -> Option<Module> {
             return None;
         }
         let imports = g.qualified.module_imports.get(&path)?;
+        // `T` of the function is no record `T` of the program.
         let own = |ty: &TypeAnn| {
-            crate::project::std_struct_schema::own_type(&g.owned_layouts, &path, imports, ty)
+            beside_params(ty, &super::open_params::is_open, &|ty| {
+                crate::project::std_struct_schema::own_type(&g.owned_layouts, &path, imports, ty)
+            })
         };
         let mut out = module.clone();
         for item in &mut out.items {

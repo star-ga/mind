@@ -8,6 +8,8 @@
 //! known record. The value itself may be stored and handed on.
 
 use crate::ast::Node;
+#[cfg(feature = "cross-module-imports")]
+use crate::project::std_struct_schema::choices;
 use crate::project::std_struct_schema::unseen_parts;
 
 use super::super::borders::{refused, shown};
@@ -34,15 +36,14 @@ fn first(fact: &Fact) -> Option<&str> {
 /// What to write so that the record in one of `facts` is known.
 pub(super) fn way(facts: [&Fact; 2]) -> Option<String> {
     let (name, module) = unseen_parts(facts.into_iter().find_map(first)?)?;
-    let tail = format!(".{name}");
-    // No other file can name a record of the main one.
-    let all = crate::ir::with_global_enums(|g| {
-        let all = g.qualified_structs.keys();
-        let all = all.filter(|key| key.ends_with(&tail) && **key != format!("crate{tail}"));
-        all.map(|key| shown(key)).collect::<Vec<_>>()
-    });
-    let one = all.first()?;
-    let lib = one.strip_suffix(&tail)?;
+    #[cfg(feature = "cross-module-imports")]
+    let all = crate::ir::with_global_enums(|g| choices(g, name));
+    #[cfg(not(feature = "cross-module-imports"))]
+    let all: Vec<String> = Vec::new();
+    let one = shown(all.first()?);
+    let lib = all[0].rsplit_once('.')?.0;
+    let lib = lib.strip_prefix("crate.").unwrap_or(lib);
+    let all: Vec<String> = all.iter().map(|key| shown(key)).collect();
     let all = all.join("`, `");
     Some(format!(
         "`{module}` writes `{name}`, neither declares nor imports a record of that name, and the \

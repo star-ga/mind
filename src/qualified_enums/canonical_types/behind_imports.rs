@@ -45,6 +45,26 @@ fn std_gives(path: &str, name: &str) -> bool {
 }
 
 impl Registry {
+    /// Can the program hold a value of the struct `key` of std: does a file of it import the module
+    /// of the struct, or one that gives such a value?
+    pub(crate) fn reaches_std(&self, key: &str) -> bool {
+        let Some((owner, name)) = key.rsplit_once('.') else {
+            return false;
+        };
+        let files = self.module_imports.iter();
+        let own = files.filter(|(file, _)| std_path(file).is_none());
+        let mut imports = own
+            .flat_map(|(_, imports)| imports)
+            .map(|i| canonical_module(i));
+        imports.any(|import| {
+            std_path(&import).is_some_and(|path| {
+                let below = path.strip_prefix(owner);
+                below.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+                    || std_gives(path, name)
+            })
+        })
+    }
+
     fn declared_behind(&self, file: &str, name: &str) -> bool {
         let types = self.declared_types.iter();
         let owners: BTreeSet<&str> = types
