@@ -200,3 +200,35 @@ fn a_function_on_the_name_of_a_list_or_a_map_is_the_one_of_std() {
         }
     }
 }
+
+/// `S` is the `pub` struct of `b` here, so a value of the private `S` of `a`, whose fields stand in
+/// another order, has no place of that type.
+#[test]
+fn a_value_of_a_private_struct_is_no_value_of_the_pub_one() {
+    let files: Files = &[
+        (
+            "a",
+            "struct S { n: i64, w: i64 }\npub fn mka() -> S { return S { n: 1, w: 2 }; }\n",
+        ),
+        (
+            "b",
+            "pub struct S { w: i64, n: i64 }\npub fn mkb() -> S { return S { n: 3, w: 4 }; }\n",
+        ),
+    ];
+    let head = "import a;\nimport b;\nfn f(s: S) -> i64 { return s.n * 10 + s.w; }\n";
+    let said = "expected the type `b.S` here, and this is the type `a.S`";
+    for (row, body) in [
+        ("let", "let z: S = a.mka(); print(z.n * 10 + z.w);"),
+        ("argument", "print(f(a.mka()));"),
+    ] {
+        let row = format!("private_struct_{row}");
+        refused(&row, &main_of(head, body), files, "E2001", said);
+    }
+    let right = "let z: S = b.mkb(); let p = a.mka(); print(f(z)); print(p.n * 10 + p.w);";
+    gives(
+        "private_struct_right",
+        &main_of(head, right),
+        files,
+        "34 12",
+    );
+}
