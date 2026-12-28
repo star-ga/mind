@@ -239,22 +239,21 @@ mod tests {
             STDLIB_MIND_SOURCES.len()
         );
         let names: Vec<&str> = mods.iter().map(|(p, _)| p.as_str()).collect();
-        assert!(names.contains(&"std.async"));
-        assert!(names.contains(&"std.vec"));
-        assert!(names.contains(&"std.string"));
-        assert!(names.contains(&"std.map"));
-        assert!(names.contains(&"std.io"));
-        assert!(names.contains(&"std.toml"));
-        assert!(names.contains(&"std.json"));
-        assert!(names.contains(&"std.regex"));
-        assert!(names.contains(&"std.fs"));
-        assert!(names.contains(&"std.fs_checked"));
-        assert!(names.contains(&"std.http"));
-        assert!(names.contains(&"std.net"));
-        assert!(names.contains(&"std.process"));
-        assert!(names.contains(&"std.sha256"));
-        assert!(names.contains(&"std.sha512"));
-        assert!(names.contains(&"std.tui"));
+        let some = "async vec string map io toml json regex fs fs_checked http net process sha256 \
+                    sha512 tui";
+        for name in some.split_whitespace() {
+            assert!(names.contains(&format!("std.{name}").as_str()), "{name}");
+        }
+    }
+
+    /// The module system written in MIND has a list of its own, and it names each module here.
+    #[test]
+    fn the_module_tool_names_every_bundled_module() {
+        let source = include_str!("../../tools/modules/mo_std.mind");
+        let listed: Vec<&str> = source.split(['"', ',']).collect();
+        for (name, _) in STDLIB_MIND_SOURCES {
+            assert!(listed.contains(name), "{name}");
+        }
     }
 
     #[test]
