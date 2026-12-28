@@ -143,7 +143,7 @@ fn judge(rule: &str, refused: usize, runs: usize) {
 
 #[test]
 fn a_function_without_a_declared_result_gives_what_an_i64_holds() {
-    judge("undeclared", 19, 12);
+    judge("undeclared", 31, 24);
 }
 
 #[test]
@@ -233,7 +233,8 @@ fn write_project(dir: &Path, files: &[(&str, &str)]) {
     }
 }
 
-/// `(name, util.mind, main, wanted)` as in the table: the call reaches a function of another file.
+/// `(name, util.mind, body of main, wanted)` as in the table: the call reaches a function of another
+/// file. What stands behind a `~` in the body are declarations beside main.
 const OTHER_FILE: &[(&str, &str, &str, &str)] = &[
     (
         "seen",
@@ -249,7 +250,7 @@ const OTHER_FILE: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "unseen",
-        "pub fn g(n: i64) { if n > 9 { let t: u64 = 4; print(t); } let t = n; t }\n",
+        "pub fn g(n: i64) { let m = {1: n}; m.get(1) }\n",
         "print(util.g(4));",
         "warns 4",
     ),
@@ -265,13 +266,35 @@ const OTHER_FILE: &[(&str, &str, &str, &str)] = &[
         "let b: bool = is_dir(1); if b { print(1); }",
         "warns 1",
     ),
+    (
+        "an_i64_beside_a_u8",
+        "pub fn g(a: i64, b: u8) { a + b }\n",
+        "let b: u8 = 200; print(util.g(100, b));",
+        "runs 300",
+    ),
+    (
+        "field_of_a_record",
+        "pub struct Q { w: i64 }\npub fn make() -> Q { return Q { w: 700 }; }\n",
+        "print(g()); print(h()); ~ struct P { w: u8 } fn g() { let q = util.make(); q.w } \
+         fn h() { util.make().w }",
+        "warns 700 700",
+    ),
+    (
+        "method_of_a_record",
+        "pub struct Q { w: i64 }\npub fn make() -> Q { return Q { w: 700 }; }\n\
+         pub fn q_get(q: Q) -> i64 { return q.w; }\n",
+        "print(g()); ~ struct P { w: u8 } fn p_get(p: P) -> u8 { return p.w; } \
+         fn g() { let q = util.make(); q.get() }",
+        "warns 700",
+    ),
 ];
 
 #[test]
 fn a_function_of_another_file_is_judged_by_its_own_file() {
     for (name, util, body, wanted) in OTHER_FILE {
         let dir = scratch_dir("value_rules").join(format!("far_{name}"));
-        let main = format!("import util;\nfn main() -> i64 {{ {body} return 0; }}\n");
+        let (body, beside) = body.split_once('~').unwrap_or((body, ""));
+        let main = format!("import util;\n{beside}\nfn main() -> i64 {{ {body} return 0; }}\n");
         write_project(&dir, &[("util.mind", util), ("main.mind", &main)]);
         let (_, log) = mindc(&dir, &["check", "--no-fmt", "."]);
         let (kind, rest) = wanted.split_once(' ').expect("two words");
@@ -332,6 +355,7 @@ fn the_message_names_the_form_to_write() {
         ("let a: i8 = 200; return a as i64;", "200 as i8"),
         ("let v: array<i64> = [4]; return v[1.5];", "a[i as i64]"),
         ("return g(n) as i64;", "fn g(..) -> u8"),
+        ("return k(1.5) as i64;", "fn k(..) -> f32"),
     ];
     let warned = [
         ("let b: bool = n; if b { return 1; }", "n != 0"),
@@ -348,8 +372,8 @@ fn the_message_names_the_form_to_write() {
         std::fs::create_dir_all(&dir).expect("a folder");
         let source = format!(
             "const A: [i64; 2] = [1, 2]; enum E {{ A, B }} enum F {{ X, Y }} \
-             fn g(x: i64) {{ x as u8 }} \
-             fn h(n: i64) {{ if n > 9 {{ let t: u64 = 4; print(t); }} let t = n; t }}\n\
+             fn g(x: i64) {{ x as u8 }} fn k(x: f32) {{ 2.0 * x }} \
+             fn h(n: i64) {{ let m = {{1: n}}; m.get(1) }}\n\
              fn f(n: i64) -> i64 {{ {body} return 0; }}\n"
         );
         std::fs::write(dir.join("main.mind"), source).expect("write the program");
