@@ -68,7 +68,8 @@ fn mo_include(f: i64, todo: i64) -> i64 {
     0
 }
 
-// Include what the imports of a file name: each file with that key, or the one file with that name.
+// Include what the imports of a file name: each file with that key, or with the key of the one file with
+// that name.
 fn mo_follow(mo: i64, f: i64, todo: i64) -> i64 {
     let l: i64 = mo_f_imports(f);
     let mut i: i64 = 0;
@@ -76,13 +77,12 @@ fn mo_follow(mo: i64, f: i64, todo: i64) -> i64 {
         let path: i64 = mo_get(grow_get(l, i), 0);
         if mo_is_std(mo, path) == 0 {
             let mut t: i64 = mo_file_of_path(mo, path, 0);
+            if t != 0 && mo_by_stem(mo, path) == 1 {
+                t = mo_get(mo_map(mo, mo_f_key(t)), 8);
+            }
             while t != 0 {
                 mo_include(t, todo);
-                if mo_by_stem(mo, path) == 1 {
-                    t = 0;
-                } else {
-                    t = mo_get(t, 144);
-                }
+                t = mo_get(t, 144);
             }
         }
         i = i + 1;

@@ -75,6 +75,8 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
 - `use a::b;` is an import. Its path is `a.b`. `mo_im_at` is the word `import` or `use`, also after
   `pub`.
 - A path of two or more words begins with a key, never with a stem.
+- A stem finds the module of its file, with each file that has the key: `import a;` with `src/n/a.mind`
+  and `src/n/a/mod.mind` is two files with one key.
 - A path that begins with `std` names the standard library, and a module of it only as a whole:
   `import std.vec.vec_new;` is E2002. It never names a file of the project, with and without a declared
   list, so `std/vec.mind` can itself `import std.vec;`. That file is `crate.std.vec`, and `std.mind` is
