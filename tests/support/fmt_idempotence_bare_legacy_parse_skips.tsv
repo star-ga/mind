@@ -384,6 +384,7 @@ examples/mindc_mind/nb_name_reach.mind
 examples/mindc_mind/nb_names.mind
 examples/mindc_mind/nb_note_class.mind
 examples/mindc_mind/nb_note_words.mind
+examples/mindc_mind/nb_own_names.mind
 examples/mindc_mind/nb_paren.mind
 examples/mindc_mind/nb_route.mind
 examples/mindc_mind/nb_struct_order.mind
