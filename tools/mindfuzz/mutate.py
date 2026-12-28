@@ -111,7 +111,7 @@ def llm_mutate(code: str, instruction: str, timeout_s: int = 120) -> str | None:
     try:
         with tempfile.TemporaryDirectory(prefix="mindfuzz_llm_") as empty:
             proc = subprocess.run(
-                list(LLM_ARGV),
+                ["claude", *LLM_ARGV[1:]],
                 input=prompt,
                 cwd=empty,
                 env=env,

@@ -194,12 +194,14 @@ def self_test(mindc: Path) -> int:
             seen.update(kw, argv=list(argv), held=held)
             return types.SimpleNamespace(returncode=1, stdout="")
 
-        real, key = mutate.subprocess.run, os.environ.get("ANTHROPIC_API_KEY")
-        mutate.subprocess.run, os.environ["ANTHROPIC_API_KEY"] = fake, "test"
+        key = os.environ.get("ANTHROPIC_API_KEY")
+        # The whole module of the mutator is replaced, so no real start can be reached.
+        mutate.subprocess = types.SimpleNamespace(run=fake, TimeoutExpired=subprocess.TimeoutExpired)
+        os.environ["ANTHROPIC_API_KEY"] = "test"
         try:
             mutate.llm_mutate("PROGRAM-MARK", "noop")
         finally:
-            mutate.subprocess.run = real
+            mutate.subprocess = subprocess
             os.environ.pop("ANTHROPIC_API_KEY")
             if key is not None:
                 os.environ["ANTHROPIC_API_KEY"] = key
