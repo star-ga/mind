@@ -43,7 +43,7 @@ use super::facts::typed::{result_key, tail_value};
 use super::facts::{Bound, CLOSURE_RECORD, Decls, Env, Fact, Ret, join};
 use super::kinds::{By, Num};
 use super::parts::is_unit;
-use super::slots::{Contradicted, holds_local, holds_str, is_record, struct_key};
+use super::slots::{Contradicted, holds_local, holds_str, struct_key};
 
 mod result_arms;
 
@@ -163,13 +163,7 @@ impl Decls {
             }
             let after = join(bound.fact.clone(), assigned.clone());
             // `a = Ok(2)` on `Some(1)` and `a = &x` on a number change only what `==` does not see.
-            // A name that starts as 0 or 1 is a truth value only while each store gives it one.
-            let truth = bound.fact.num() == Num::Literal(0, 1);
-            let told = is_record(&after)
-                || after.by() != By::Itself
-                || is_unit(&bound.fact)
-                || address
-                || truth;
+            let told = address || after.tells_more_than(&bound.fact);
             if after != bound.fact || told && !after.is_exactly(&bound.fact) {
                 out.add_local(site, assigned);
             }
