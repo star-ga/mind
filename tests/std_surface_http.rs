@@ -40,6 +40,10 @@ use libmind::parser;
 
 const HTTP_MIND_SRC: &str = include_str!("../std/http.mind");
 
+/// The public functions of std.http.
+const PUBLIC: &str = "http_get http_post http_status http_body_addr http_body_len http_header_get \
+                      http_header_count http_header_name http_header_value";
+
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 fn has_fn(ir: &libmind::ir::IRModule, name: &str) -> bool {
@@ -54,17 +58,7 @@ fn has_fn(ir: &libmind::ir::IRModule, name: &str) -> bool {
 fn http_mind_parses_and_lowers() {
     let module = parser::parse(HTTP_MIND_SRC).expect("std/http.mind must parse");
     let ir = lower_to_ir(&module).expect("lowering");
-    for want in [
-        "http_get",
-        "http_post",
-        "http_status",
-        "http_body_addr",
-        "http_body_len",
-        "http_header_get",
-        "http_header_count",
-        "http_header_name",
-        "http_header_value",
-    ] {
+    for want in PUBLIC.split_whitespace() {
         assert!(has_fn(&ir, want), "std/http.mind: missing FnDef `{want}`");
     }
 }
@@ -84,17 +78,7 @@ mod cross_module {
     fn http_mind_auto_exports_public_symbols() {
         let module = parser::parse(HTTP_MIND_SRC).expect("std/http.mind must parse");
         let ex = collect_module_exports("std.http", &module);
-        for want in [
-            "http_get",
-            "http_post",
-            "http_status",
-            "http_body_addr",
-            "http_body_len",
-            "http_header_get",
-            "http_header_count",
-            "http_header_name",
-            "http_header_value",
-        ] {
+        for want in PUBLIC.split_whitespace() {
             assert!(
                 ex.exported.iter().any(|s| s == want),
                 "std.http must auto-export `{want}`; got {:?}",
@@ -422,7 +406,8 @@ print("ok")
     }
 
     /// The framing of a response is read one way or not at all: a length is digits only, a transfer
-    /// coding is refused, and a field line has a name, a colon and no line end inside.
+    /// coding is refused, a field line has a name, a colon and no line end inside, and the first
+    /// line is the version, three digits and a text without a control byte.
     #[test]
     fn a_response_with_two_readings_of_its_length_is_refused() {
         run_bounds(
@@ -437,9 +422,18 @@ for head in right:
 wrong = [b"Content-Length: " + value + b"\r\n" for value in [b"2, 5", b"2x", b"2 5", b"2,2", b"+2", b"-2", b"0x2", b"", b" "]]
 wrong += [coding + two for coding in [b"Transfer-Encoding: gzip\r\n", b"Transfer-Encoding:chunked\r\n", b"transfer-encoding: identity\r\n"]]
 wrong += [line + two for line in [b"Content-Length:5\r\n", b"Content-Length : 5\r\n", b"X: a\r\n Content-Length: 5\r\n",
-          b"no colon\r\n", b"NoColon\r\n", b": 5\r\n", b"X: a\nContent-Length: 5\r\n", b"X: a\rContent-Length: 5\r\n", b"X: \x00\r\n"]]
+          b"no colon\r\n", b"NoColon\r\n", b"X\xe9: 1\r\n", b": 5\r\n", b"X: a\nContent-Length: 5\r\n", b"X: a\rContent-Length: 5\r\n", b"X: \x00\r\n"]]
 for head in wrong:
     assert call(b"/", reply(head, b"hello"))[0] == 0, head
+def first(line): return line + b"\r\n" + two + b"\r\nhello"
+for line in [b"HTTP/1.1 200", b"HTTP/1.0 200 OK", b"HTTP/1.1 200 ", b"HTTP/1.1 404 Not\tFound \xe9"]:
+    r, _ = call(b"/", first(line))
+    assert r != 0 and http.http_body_len(r) == 2, line
+hidden = [b"HTTP/1.1 200 OK" + end + field for end in [b"\n", b"\r"] for field in [b"Content-Length: 5", b"Transfer-Encoding: chunked"]]
+hidden += [b"HTTP/1.1 200 \x00", b"HTTP/1.1 200 \x7f", b"HTTP/1.1\n200 OK", b"HTTP/1.1 200\nX: a"]
+hidden += [b"junk 200", b"XTTP/1.1 200 OK", b"HTTP/1.1 2000", b"HTTP/1.1 20", b"HTTP/1.1 2x0 OK", b"HTTP/1.1 099 OK", b"HTTP/1.2 200 OK", b"HTTP/2 200 OK", b"HTTP/1.1  200 OK", b" HTTP/1.1 200 OK"]
+for line in hidden:
+    assert call(b"/", first(line))[0] == 0, line
 print("ok")
 "#,
         );
@@ -463,6 +457,8 @@ for block in wrong:
     assert call(b"/a", extra=block) == (0, None), block
     assert call(b"/a", ctype=b"text/plain", extra=block) == (0, None), block
 assert call(b"/a", ctype=b"text/plain", extra=b"Content-Type: text/plain\r\n") == (0, None)
+host, path = create_string_buffer(b"127.0.0.1"), create_string_buffer(b"/a")
+assert http.http_get(addressof(host), 9, 1, addressof(path), 2, 0, 5) == 0  # a length without a block
 print("ok")
 "#,
         );

@@ -371,43 +371,30 @@ fn http_is_blank(b: i64) -> i64 {
     0
 }
 
-// http_parse_status — parse the 3-digit code out of the status line.
-// Returns the code (>= 0) or -1 if the status line is malformed.
-fn http_parse_status(addr: i64, hdr_end: i64) -> i64 {
-    let mut i: i64 = 0;
-    let mut sp: i64 = -1;
-    let mut go: i64 = 1;
-    while go == 1 {
-        if i >= hdr_end {
-            go = 0;
-        } else {
-            if http_lb(addr, i) == 32 {
-                sp = i;
-                go = 0;
-            } else {
-                i = i + 1;
-            }
+// http_parse_status — the code of the status line [addr, addr+len): `HTTP/1.0` or
+// `HTTP/1.1`, a blank, three digits, then the end or a blank and a text without a
+// control byte. Else -1: a CR or LF inside would hide a field line from this client.
+// std.https has the same rule (hx_parse_status).
+fn http_parse_status(addr: i64, len: i64) -> i64 {
+    if len < 12 || http_name_is(addr, 7, "HTTP/1.") == 0 || http_bytes_in(addr + 7, 1, 48, 49) == 0 {
+        return -1;
+    }
+    if http_lb(addr, 8) != 32 || (len > 12 && http_lb(addr, 12) != 32) {
+        return -1;
+    }
+    let mut i: i64 = 12;
+    while i < len {
+        let b: i64 = http_lb(addr, i) & 255;
+        if (b < 32 && b != 9) || b == 127 {
+            return -1;
         }
+        i = i + 1;
     }
-    if sp < 0 {
+    let code: i64 = http_parse_len(addr + 9, 3);
+    if code < 100 {
         return -1;
     }
-    if sp + 4 > hdr_end {
-        return -1;
-    }
-    let d0: i64 = http_lb(addr, sp + 1);
-    let d1: i64 = http_lb(addr, sp + 2);
-    let d2: i64 = http_lb(addr, sp + 3);
-    if http_is_digit(d0) == 0 {
-        return -1;
-    }
-    if http_is_digit(d1) == 0 {
-        return -1;
-    }
-    if http_is_digit(d2) == 0 {
-        return -1;
-    }
-    (d0 - 48) * 100 + (d1 - 48) * 10 + (d2 - 48)
+    code
 }
 
 // http_parse_headers — split every field line in [line_start, hdr_end) at its first
@@ -628,12 +615,12 @@ fn http_do(is_post: i64, host_addr: i64, host_len: i64, port: i64, path_addr: i6
     let body_start: i64 = hdr_end + 4;
 
     // --- Parse status line + headers ---
-    let status: i64 = http_parse_status(string_addr(buf), hdr_end);
+    let sl_crlf: i64 = http_find_crlf(string_addr(buf), 0, hdr_end);
+    let status: i64 = http_parse_status(string_addr(buf), sl_crlf);
     if status < 0 {
         tcp_close(conn);
         return 0;
     }
-    let sl_crlf: i64 = http_find_crlf(string_addr(buf), 0, hdr_end);
     let hdr_line_start: i64 = sl_crlf + 2;
     let keys: i64 = http_ivec_new();
     let vals: i64 = http_ivec_new();
