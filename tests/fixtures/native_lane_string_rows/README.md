@@ -216,7 +216,7 @@ python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows-self
   The `host` rows are not fed to STAGE1: with `--string-rows-mindc MINDC` each runs through
   `MINDC build PROGRAM --backend native --native-profile P` with `MINDC_NATIVE_ELF=STAGE1` (the host's own
   check runs first) and is judged like a refuse row (a failure gives exit status 1); without the option the
-  runner prints `host path, not run: 39` with the ids, a count of its own. Such a row is never a pass and is
+  runner prints `host path, not run: 38` with the ids, a count of its own. Such a row is never a pass and is
   not in `skipped`. `--string-rows-mutant` runs only `run` rows: an arm whose rows are all `host`
   (`m_r2_exact_name`) cannot be checked there, like an arm with no `run` row (exit status 2).
 - `--string-rows-baseline`: records one line per row and profile (`id profile rc key image`) and
