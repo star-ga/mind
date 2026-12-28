@@ -13,7 +13,7 @@ use crate::parser::{EvalImportRef, EvalImportRefKind};
 use crate::project::module_table::members::{behind, constant_given, functions_given, of_import};
 use crate::project::program_names;
 use crate::project::single_file_scope::ProjectScope;
-use crate::test::{std_import_fns::std_link_set::runtime_support_exports, top_level};
+use crate::test::{std_import_fns::std_link_set::runtime_stands_first, top_level};
 use crate::type_checker::qualified_imports::Member;
 
 /// The module that declares the name of `import.symbol` in `owner`: the written one. For a call
@@ -189,8 +189,7 @@ pub(super) fn bind_bare_imported_calls(
         else {
             continue;
         };
-        let runtime = |name: &str| runtime_support_exports().contains(name);
-        let yielding = program_names::yielding(source.module(), runtime, imports);
+        let yielding = program_names::yielding(source.module(), runtime_stands_first, imports);
         // `use side.name` names the item: the build takes it, with or without `pub`.
         let item = import.last().map(String::as_str);
         let item = item.filter(|last| target.rsplit('.').next() != Some(*last));

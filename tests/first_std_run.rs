@@ -17,8 +17,8 @@
 
 mod common;
 use common::project_parity::{
-    Modules, assert_both_true, assert_build, assert_native_equal_or_refused, assert_refused, check,
-    eval_passes,
+    Modules, assert_both, assert_both_true, assert_build, assert_native_equal_or_refused,
+    assert_refused, check, eval_passes,
 };
 
 /// The words of the refusal of the one function of std that no back end has.
@@ -282,23 +282,87 @@ fn the_clock_that_a_build_has_and_an_own_function_go_on() {
     }
 }
 
-/// A project whose own file gives a function with a name that the runtime has now: a bare call in
-/// another file means that function, as before, also beside an import of `std.vec`.
+/// A project whose own file has a function with a name that the runtime has now: a bare call in
+/// another file means that function, as before, also beside an import of `std.vec` and when the
+/// function has no `pub`. A name that the runtime had before is the one of std then.
 #[test]
 fn a_function_of_the_project_keeps_its_name_beside_the_one_of_std() {
-    let util = "pub fn vec_free(v: i64) -> i64 { return v - 6; }\n\
-                pub fn vec_zeroed(n: i64) -> i64 { return n + 1; }\n";
-    let score = "fn score() -> i64 { return vec_free(vec_zeroed(6)); }\n";
-    for (name, imports) in [
-        ("alone", "import util;\n"),
-        ("beside_std", "import util;\nimport std.vec;\n"),
+    const OWN: &str = "PUB fn vec_free(v: i64) -> i64 { return v - 6; }\n\
+                       PUB fn vec_zeroed(n: i64) -> i64 { return n + 1; }\n\
+                       pub fn k() -> i64 { return vec_free(vec_zeroed(6)); }\n";
+    const KEEPS: &str = "fn vec_free(v: i64) -> i64 { return 0; }\n\
+                         fn vec_len(v: i64) -> i64 { return 77; }\n\
+                         pub fn k() -> i64 { return vec_free(1) + vec_len(1); }\n";
+    let (shown, kept) = (OWN.replace("PUB ", "pub "), OWN.replace("PUB ", ""));
+    let both = "return vec_free(vec_zeroed(6));";
+    let list = "let a: Vec = vec_push(vec_new(), 4); vec_free(a); return vec_len(a);";
+    let vec = "import std.vec;\n";
+    for (name, imports, body, util) in [
+        ("alone", "", both, &*shown),
+        ("beside_std", vec, both, &shown),
+        ("private", "", both, &kept),
+        ("private_beside_std", vec, both, &kept),
+        // The list keeps its value, and `vec_len` is the one of std.
+        ("private_keeps_the_list", vec, list, KEEPS),
     ] {
-        let main = format!("{imports}{score}");
-        assert_build(
-            &format!("first_project_{name}"),
-            &main,
-            &[("util", util)],
-            1,
+        let main = format!("import util;\n{imports}fn score() -> i64 {{ {body} }}\n");
+        let stem = format!("first_project_{name}");
+        assert_both(&stem, &main, &[("util", util)], 1);
+    }
+}
+
+/// A method of a list means the function of the project with such a name too, whatever number of
+/// values it takes, and `check` does not say that it means the one of std.
+#[test]
+fn a_method_with_a_late_name_means_the_function_of_the_project() {
+    let k = "pub fn k() -> i64 { return 1; }\n";
+    let private = format!("fn vec_free(v: i64) -> i64 {{ return 77; }}\n{k}");
+    let more = "import std.vec;\npub fn vec_free(v: Vec, n: i64) -> i64 { return 74 + n; }\n";
+    let zeroed = "import std.vec;\npub fn vec_zeroed(v: Vec) -> i64 { return 77; }\n";
+    let own = "fn vec_free(v: Vec) -> i64 { return 77; }\n";
+    for (name, own, call, util, want) in [
+        (
+            "shown",
+            "",
+            "free()",
+            "pub fn vec_free(v: i64) -> i64 { return 77; }\n",
+            82,
+        ),
+        ("private", "", "free()", &*private, 82),
+        ("of_the_file", own, "free()", k, 82),
+        ("more_values", "", "free(3)", more, 82),
+        ("zeroed", "", "zeroed()", zeroed, 82),
+        // The twin: a project without such a function has the one of std.
+        ("of_std", "", "free()", k, 5),
+    ] {
+        let main = format!(
+            "import util;\nimport std.vec;\n{own}fn score() -> i64 {{ \
+             let a: Vec = vec_push(vec_new(), 4); return a.{call} + 5; }}\n"
         );
+        let stem = format!("first_method_{name}");
+        let (status, said) = check(&stem, &main, &[("util", util)]);
+        assert_eq!(status, 0, "{stem}:\n{said}");
+        assert!(!said.contains("means the method of std"), "{stem}:\n{said}");
+        assert_both(&stem, &main, &[("util", util)], want);
+    }
+}
+
+/// A constant of a file that means the function of std is refused by its name where the build
+/// would give the call to a function of another file.
+#[test]
+fn a_constant_does_not_take_the_function_of_a_file_that_it_does_not_import() {
+    let m = "import std.vec;\npub const Z: i64 = vec_zeroed(0);\n";
+    let main = "import m;\nimport util;\nfn score() -> i64 { return m.Z + k(); }\n";
+    for own in ["pub fn vec_zeroed", "fn vec_zeroed", "fn zeros"] {
+        let util =
+            format!("{own}(n: i64) -> i64 {{ return 77; }}\npub fn k() -> i64 {{ return 1; }}\n");
+        let modules = &[("m", m), ("util", util.as_str())];
+        let stem = format!("first_constant_{}", own.replace(' ', "_"));
+        if own.ends_with("zeros") {
+            assert_both(&stem, main, modules, 1);
+        } else {
+            let words = ["the constant `Z`", "`vec_zeroed`", "util"];
+            assert_refused(&stem, main, modules, &words);
+        }
     }
 }

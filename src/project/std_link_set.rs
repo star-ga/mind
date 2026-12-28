@@ -77,6 +77,16 @@ pub(crate) fn in_no_build(module: &str, name: &str) -> bool {
 )]
 pub(crate) const LATE_RUNTIME_FNS: [&str; 2] = ["vec_free", "vec_zeroed"];
 
+/// Does the runtime support give `name` before a function of the program that has it? One of
+/// [`LATE_RUNTIME_FNS`] stands behind that function. Who asks what a name means asks here.
+#[cfg_attr(
+    not(any(feature = "cross-module-imports", feature = "std-surface")),
+    allow(dead_code)
+)]
+pub(crate) fn runtime_stands_first(name: &str) -> bool {
+    runtime_support_exports().contains(name) && !LATE_RUNTIME_FNS.contains(&name)
+}
+
 /// Give the `items` of the std `module` the functions that a build links in the place of its own:
 /// [`LATE_RUNTIME_FNS`] of `std.vec`. Each way on which `mindc test` reads std asks here, so a
 /// call has one meaning in both engines.
