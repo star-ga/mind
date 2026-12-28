@@ -115,15 +115,19 @@ fn a_name_in_a_folder_that_is_no_regular_file_is_refused_at_once() {
     pipe(&dir.join("x.mind"));
     std::fs::write(dir.join("y.mind"), "fn f() {\n}\n").expect("write");
     let fmt_words = "x.mind: cannot read: it is no regular file";
-    for (args, mode, words) in [
+    let mut rows = vec![
         (["fmt", "--check", "."], None, fmt_words),
-        (["fmt", "--check", "."], Some("compare"), fmt_words),
         (
             ["check", "--no-lint", "."],
             None,
             "x.mind: it is no regular file",
         ),
-    ] {
+    ];
+    // A build without the tools written in MIND does not know the word `compare`.
+    if cfg!(feature = "std-surface") {
+        rows.push((["fmt", "--check", "."], Some("compare"), fmt_words));
+    }
+    for (args, mode, words) in rows {
         let (code, text) = mindc(&dir, &args, mode);
         assert_eq!(code, Some(1), "{args:?}: {text}");
         assert!(text.contains(words), "{args:?}: {text}");
