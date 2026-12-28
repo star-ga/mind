@@ -220,6 +220,14 @@ fn a_name_that_both_files_take_from_one_module_tells_nothing() {
         ("app/src/web/codec/mod.mind", uses.as_str()),
     ];
     gives(&files, &[], 10);
+    // It comes through a module that passes it on.
+    let on = module(&["pub import util"], "mid", "0");
+    let main = main_of(&["codec", "a", "b"], "codec.wrap_one() + extra() + b.own()");
+    let (main, on) = (
+        ("app/src/main.mind", main.as_str()),
+        ("app/src/a.mind", on.as_str()),
+    );
+    gives(&[&[main, on], &files[1..]].concat(), &[], 10);
     // One file under two module paths is one file.
     let text = module(&["import util"], "wrap_one", "extra()");
     files.truncate(3);
