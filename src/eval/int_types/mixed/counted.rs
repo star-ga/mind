@@ -7,6 +7,7 @@
 //! payload of a sum that starts with `None`: a later value gives its type.
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
+use super::ways::payload_of;
 use crate::ast::{BinOp, Literal, Node};
 use crate::eval::int_types::{Bound, Typer};
 
@@ -73,7 +74,7 @@ impl Typer<'_> {
         let last = |stmts: &[Node]| stmts.last().is_some_and(of);
         match node {
             Node::Lit(Literal::Ident(name), _) => self.bound(name).is_some_and(asks),
-            Node::Paren(inner, _) | Node::Try { inner, .. } => of(inner),
+            Node::Paren(inner, _) | Node::Try { inner, .. } | Node::Ref { inner, .. } => of(inner),
             Node::Neg { operand, .. } | Node::BitNot { operand, .. } => of(operand),
             Node::Binary {
                 op, left, right, ..
@@ -104,7 +105,7 @@ impl Typer<'_> {
                 hands_on && of(receiver)
             }
             Node::Call { callee, args, span } => {
-                let sum = matches!(callee.as_str(), "Some" | "Ok" | "Err");
+                let sum = payload_of(callee).is_some();
                 let generic = || {
                     let found = self.decls.callee(callee, *span);
                     found.is_some_and(|found| !found.type_params.is_empty())

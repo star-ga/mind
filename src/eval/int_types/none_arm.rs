@@ -85,7 +85,7 @@ pub(super) fn bound(name: &str, of: Ty) -> Ty {
 
 /// The sum `of` when a value of type `ty` goes into its name too. A payload, or a part of one, of an
 /// integer type has the one that holds both. A `u64` beside a signed one has none: the check refuses it.
-fn join_payloads(of: &Ty, ty: &Ty) -> Ty {
+pub(super) fn join_payloads(of: &Ty, ty: &Ty) -> Ty {
     if let (Some(a), Some(b)) = (of.int(), ty.int()) {
         return match a.join(b) {
             Some(int) if int == b => ty.clone(),
@@ -115,6 +115,7 @@ fn join_payloads(of: &Ty, ty: &Ty) -> Ty {
             let elements = parts(elements, news);
             Ty::Is(TypeAnn::Tuple { elements })
         }
+        (Ty::No | Ty::Never, Ty::Lit) => Ty::Lit,
         (_, Ty::No | Ty::Lit | Ty::Never) => of.clone(),
         (Ty::No | Ty::Lit | Ty::Never, _) => ty.clone(),
         _ => merge(of.clone(), ty.clone()),
@@ -144,9 +145,9 @@ impl Typer<'_> {
         let Some(first) = target.later.as_ref().or(target.option.as_ref()) else {
             return;
         };
-        self.unheld_payload(value, ty, &target.ty);
+        let own = self.unheld_payload(value, ty, &target.ty);
         let before = self.widened.get(&at).map_or(first.clone(), Ty::of);
-        let joined = join_payloads(&before, ty);
+        let joined = join_payloads(&before, &own);
         if joined != before {
             self.widened.insert(at, joined.ann());
             self.again = true;

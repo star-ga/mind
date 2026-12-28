@@ -11,7 +11,7 @@ use crate::ast::Node;
 
 impl Typer<'_> {
     pub(super) fn cast_expr(&mut self, node: &mut Node) -> Ty {
-        let Node::As { expr, ty, .. } = node else {
+        let Node::As { expr, ty, span } = node else {
             return Ty::No;
         };
         let from = through_ref(self.whole(expr));
@@ -26,6 +26,10 @@ impl Typer<'_> {
         }
         if from.int() == Some(Int::U64) && is_float(&to) {
             self.show_unsigned(expr);
+        }
+        // A cast that the pass wrote stands at the place of its value.
+        if let Some(int) = int_of(&to).filter(|_| *span != expr.span()) {
+            self.unheld_cut(expr, int);
         }
         let all = self.numbers(&from);
         let written = self.engine != Engine::Updates && !gives_number(expr);

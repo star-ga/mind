@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 use super::asked::is_length;
 use super::counted::{Made, Origin, is_arithmetic};
 use super::held::{How, ends, exact, range};
+use super::ways::Ways;
 use crate::ast::{BinOp, Node, Span, TypeAnn};
 use crate::eval::int_types::ty::{Int, Ty, arith, element, int_of, payload};
 use crate::eval::int_types::{Bound, Typer};
@@ -30,6 +31,8 @@ pub(crate) enum What {
     Compared(i128),
     /// A value of this type.
     Type(String),
+    /// A payload whose type nothing says.
+    Unknown,
     /// The minus in front of the place.
     Minus,
     /// A difference that can be below 0. It wraps by the rule of its type: a warning.
@@ -77,6 +80,8 @@ pub(crate) struct Places {
     grown: BTreeMap<(usize, usize), (Int, How)>,
     /// The `let` of each variable that gets a value made of a counter or of a later payload.
     made: HashMap<Span, Origin>,
+    /// The ends of the values that go into a sum.
+    pub(super) ways: Ways,
 }
 
 impl Places {
@@ -88,11 +93,28 @@ impl Places {
     pub(crate) fn pass(&mut self) {
         self.pass.clear();
         self.grown.clear();
+        self.ways.clear();
     }
 
-    /// The last pass over the body is done.
+    /// The last pass over the body is done. A calculation that no place of the same type takes shows the
+    /// value that is cut.
     pub(crate) fn keep(&mut self) {
+        for (at, (int, how)) in std::mem::take(&mut self.grown) {
+            self.note((Span::new(at.0, at.1), What::Cut), int, &how);
+        }
         self.kept.append(&mut self.pass);
+    }
+
+    fn note(&mut self, (span, what): (Span, What), int: Int, how: &How) {
+        let place = Unheld {
+            span,
+            what,
+            ty: name_of(int),
+            form: how.form.clone(),
+            origin: how.origin,
+        };
+        let at = (span.start(), span.end());
+        self.pass.entry(at).or_insert(place);
     }
 
     fn forget_sum(&mut self, value: &Node) {
@@ -133,17 +155,8 @@ pub(super) fn name_of(int: Int) -> String {
 }
 
 impl Typer<'_> {
-    pub(super) fn refuse_unheld(&mut self, (span, what): (Span, What), int: Int, how: &How) {
-        let ty = name_of(int);
-        let at = (span.start(), span.end());
-        let place = Unheld {
-            span,
-            what,
-            ty,
-            form: how.form.clone(),
-            origin: how.origin,
-        };
-        self.mixed.unheld.pass.entry(at).or_insert(place);
+    pub(super) fn refuse_unheld(&mut self, found: (Span, What), int: Int, how: &How) {
+        self.mixed.unheld.note(found, int, how);
     }
 
     /// `sides` stand beside each other under `op`, and `made` says which of them is made of a counter.
@@ -215,7 +228,9 @@ impl Typer<'_> {
                 && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul)
             {
                 let whole = (sides[0].0.span().start(), sides[1].0.span().end());
-                self.mixed.unheld.grown.insert(whole, (int, how));
+                let grown = &mut self.mixed.unheld.grown;
+                grown.retain(|at, _| at.0 < whole.0 || whole.1 < at.1);
+                grown.insert(whole, (int, how));
             }
         }
         for ((node, own), made) in sides.into_iter().zip(made) {
@@ -236,7 +251,14 @@ impl Typer<'_> {
         if int_of(place) == Some(Int::Wide) && !self.mixed.unheld.pass.is_empty() {
             self.mixed.unheld.forget_sum(value);
         }
-        if self.mixed.unheld.grown.is_empty() || int_of(place).is_none_or(|int| int.bits() < 64) {
+        if let Some(int) = int_of(place) {
+            self.unheld_cut(value, int);
+        }
+    }
+
+    /// `value` goes into a place of the type `place`: one with no more bits than the calculation cuts nothing.
+    pub(in crate::eval::int_types) fn unheld_cut(&mut self, value: &Node, place: Int) {
+        if self.mixed.unheld.grown.is_empty() {
             return;
         }
         for end in ends(value) {
@@ -249,7 +271,8 @@ impl Typer<'_> {
                 continue;
             };
             let at = (left.span().start(), right.span().end());
-            if let Some((int, how)) = self.mixed.unheld.grown.get(&at).cloned() {
+            let grown = self.mixed.unheld.grown.remove(&at);
+            if let Some((int, how)) = grown.filter(|(int, _)| place.bits() > int.bits()) {
                 self.refuse_unheld((end.span(), What::Cut), int, &how);
             }
         }
@@ -326,9 +349,17 @@ impl Typer<'_> {
     }
 
     /// The payloads in `value` of the type `ty`, which goes into a name of the type `place`.
-    pub(in crate::eval::int_types) fn unheld_payload(&mut self, value: &Node, ty: &Ty, place: &Ty) {
+    /// The result is `ty` with the integer types that hold the number of each end of `value`.
+    pub(in crate::eval::int_types) fn unheld_payload(
+        &mut self,
+        value: &Node,
+        ty: &Ty,
+        place: &Ty,
+    ) -> Ty {
+        let own = self.each_way(value, ty);
         let how = How::new(Form::Payload, Origin::Payload).with_wide();
         self.unheld_into(value, ty, place, &how);
+        own
     }
 
     /// `value` of the type `ty` starts a name without a written type: a number on one way has the type

@@ -18,6 +18,7 @@ pub(super) mod low_numbers;
 mod one_type;
 mod searches;
 pub(super) mod unheld;
+mod ways;
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};

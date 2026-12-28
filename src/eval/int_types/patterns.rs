@@ -166,11 +166,13 @@ impl Typer<'_> {
         self.float.branch += 1;
         let then = self.stmts(then_branch, kept, want);
         self.side(&mut sides, &then);
+        self.note_way(*span, then_branch.last(), &then);
         let mut list = grown_value(&then);
         let value = match else_branch.as_mut() {
             Some(branch) => {
                 let other = self.stmts(branch, kept, want);
                 self.side(&mut sides, &other);
+                self.note_way(*span, branch.last(), &other);
                 list = list.or_else(|| grown_value(&other));
                 let new = |stmts: &[Node]| stmts.last().is_some_and(|last| self.empty(last));
                 match (new(then_branch), new(branch)) {
@@ -251,6 +253,7 @@ impl Typer<'_> {
                 }
             };
             self.side(&mut sides, &ty);
+            self.note_way(*span, Some(&arm.body), &ty);
             list = list.or_else(|| grown_value(&ty));
             match self.empty(&arm.body) {
                 true => empty = Some(ty),

@@ -10,6 +10,7 @@
 use super::asked::is_length;
 use super::counted::Origin;
 use super::unheld::{Form, What, name_of};
+use super::ways::payload_of;
 use crate::ast::{BinOp, BitOp, Literal, Node, Span, TypeAnn};
 use crate::eval::int_types::ty::{Int, Ty, element, payload};
 use crate::eval::int_types::{Engine, Typer};
@@ -239,6 +240,26 @@ impl Typer<'_> {
         if !self.mixed.unheld.asked() || self.engine != Engine::Lowering {
             return false;
         }
+        // The payload of one end has a type of its own (`ways`).
+        let own = self.mixed.unheld.ways.payload(value).cloned();
+        if let Some(own) =
+            own.filter(|own| how.origin == Origin::Payload && (own != ty || *own == Ty::No))
+        {
+            let int = place.int().filter(|int| *int != Int::Wide);
+            if let (Ty::No, Some(int)) = (&own, int) {
+                self.refuse_unheld((value.span(), What::Unknown), int, how);
+                return true;
+            }
+            let alone = How {
+                one_way: false,
+                ..how.clone()
+            };
+            return self.unheld_end(value, &own, place, &alone);
+        }
+        self.unheld_end(value, ty, place, how)
+    }
+
+    fn unheld_end(&mut self, value: &Node, ty: &Ty, place: &Ty, how: &How) -> bool {
         let one_way = How {
             one_way: true,
             ..how.clone()
@@ -254,12 +275,7 @@ impl Typer<'_> {
                 return found;
             }
             Node::Call { callee, args, .. } if place.is_sum() && args.len() == 1 => {
-                let at = match callee.rsplit("::").next() {
-                    Some("Some" | "Ok") => Some(0),
-                    Some("Err") => Some(1),
-                    _ => None,
-                };
-                if let Some(at) = at {
+                if let Some(at) = payload_of(callee) {
                     let how = How {
                         form: Form::Payload,
                         ..how.clone()

@@ -42,7 +42,7 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
         What::Number(n) if n < 0 && ty == "u64" && origin == Origin::First => VALUE_CHANGE_CODE,
         What::Number(_) => "E2408",
         What::Compared(_) => NARROWING_CODE,
-        What::Type(_) => "E2001",
+        What::Type(_) | What::Unknown => "E2001",
         What::Minus => "E2005",
         What::Below | What::Cut => VALUE_CHANGE_CODE,
     };
@@ -66,10 +66,9 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
         What::Number(n) => format!("which does not hold {n}"),
         What::Compared(n) => format!("which never comes to {n}"),
         What::Type(other) => format!("and this value has the type `{other}`"),
+        What::Unknown => "and nothing says the type of this one".to_string(),
         What::Minus => "which holds no number below 0".to_string(),
-        What::Cut => {
-            "and a result that needs more bits is cut before it goes into 64 bits".to_string()
-        }
+        What::Cut => "and a result that needs more bits is cut".to_string(),
         What::Below => "and a difference below 0 wraps to a large number".to_string(),
     };
     let write = match form {

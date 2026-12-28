@@ -131,12 +131,13 @@ has the warning `value_change`: the variable takes its low bits, so `b = (b + w)
 `value_change`. A variable that starts at a number and gets a `u64` later is a `u64`.
 
 `let mut o = None;`, `Err(0)` and `Ok(0)` do not say each payload: a later `Some`, `Ok` or `Err` gives
-it. Of two integer types the payload has the one that holds both. A number that it does not hold is
-`E2408`, and an `i64` beside a `u64` is `E2001`: write the cast in the payload, as `Some(x as i64)`.
-Each part of a tuple and each inner `Some` counts alone. No program wrote the type
-of what a `match`, `unwrap` or `unwrap_or` reads out of such a sum: with a later `Some(u)` of a `u8`,
-`v + 300` is `E2408`, `v < 300` has the warning `narrowing`, and `v * v` that goes into 64 bits the warning
-`value_change`. Write `(v as i64) + 300`.
+it. Of several integer types the payload has the one that holds them all, also where one `if` or `match`
+gives them: `o = if c { Some(a) } else { Some(b) };`. A number that it does not hold is `E2408`, and an
+`i64` beside a `u64` is `E2001`, as is a value whose type nothing says beside one of fewer bits: write the
+cast in the payload, as `Some(x as i64)`. Each part of a tuple and each inner `Some` counts alone. No
+program wrote the type of what a `match`, `unwrap` or `unwrap_or` reads out of such a sum: with a later
+`Some(u)` of a `u8`, `v + 300` is `E2408`, `v < 300` has the warning `narrowing`, and `v * v` the warning
+`value_change`, for its result can need more bits. Write `(v as i64) + 300`.
 
 A calculation of numbers alone runs in the type of its place (without a place in an `i64`) and wraps
 two's-complement: no step of it is refused. Where the mathematical result of the whole does not fit
