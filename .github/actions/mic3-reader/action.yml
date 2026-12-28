@@ -3,7 +3,8 @@
 name: mic3-reader
 description: "Build tools/mic3_reader on both back ends, run its vectors, and compare it with mindc over real artifacts."
 # The tool is its own project (tools/mic3_reader/Mind.toml), built in a copy outside the repository so the root Mind.toml
-# cannot govern it. The three routes run the same vectors; VECTORS is their exact count, so a lost or skipped vector is red.
+# cannot govern it. The three routes run the same vectors. Each vector is one line of the m3r_vec files, and two checks have
+# no line there: VECTORS is that count, so a skipped vector is red, and LEAST is its floor, so a lost one is red.
 # The comparison emits a mic@3 artifact of each program of tests/lang_conformance and takes three forms of it: the
 # artifact, one byte changed, and the last byte cut. The answer of the tool must be that of `mindc verify`: valid for
 # valid, and for a refusal the same reason text. FLOOR and REFUSED are floors on what was compared, so an empty run is red.
@@ -14,7 +15,9 @@ runs:
       working-directory: ${{ github.workspace }}
       run: |
         set -euo pipefail
-        VECTORS=623; FLOOR=600; REFUSED=300
+        LEAST=833; FLOOR=600; REFUSED=300
+        VECTORS=$(( $(cat tools/mic3_reader/m3r_vec*.mind | grep -c '^    m3r_vector(t, ') + 2 ))
+        [ "$VECTORS" -ge "$LEAST" ] || { echo "::error::the source holds $VECTORS vectors, want at least $LEAST"; exit 1; }
         M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mic3-reader"
         rm -rf "$W"; mkdir -p "$W"; cp -r tools/mic3_reader "$W/src"
         for b in native mlir; do

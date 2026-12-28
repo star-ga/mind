@@ -1,0 +1,29 @@
+# Copyright 2026 STARGA Inc.
+# Licensed under the Apache License, Version 2.0.
+name: tool-self-tests
+description: "Run the self-tests of the public-text gate, of the fuzzer and of the Python bridge."
+# Each of the three holds rules that no other job runs. The counts are floors, so a self-test that ran less is red.
+runs:
+  using: composite
+  steps:
+    - shell: bash -e {0}
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        FUZZ=7; BRIDGE=16
+        M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/tool-self-tests"
+        fail() { cat "$W/out"; echo "::error::tool-self-tests: $1"; exit 1; }
+        # The gate is a project of its own, built in a copy outside the repository so the root Mind.toml cannot govern it.
+        rm -rf "$W"; mkdir -p "$W"; cp -r tools/pubtext_gate "$W/src"
+        for b in native mlir; do
+          ( cd "$W/src" && "$M" build --backend "$b" --release --emit=binary --out="$W/gate.$b" ) > "$W/out" 2>&1 || fail "the public-text gate does not build with --backend $b"
+          timeout 120 "$W/gate.$b" --selftest --data tools/pubtext_gate > "$W/out" 2>&1 || fail "the self-test of the public-text gate failed on $b"
+          grep -qx 'pubtext_gate selftest PASS' "$W/out" || fail "the self-test of the public-text gate has no verdict on $b"
+        done
+        timeout 900 python3 -B tools/mindfuzz/ci_batch.py --self-test --mindc "$M" > "$W/out" 2>&1 || fail "the self-test of the fuzzer failed"
+        n="$(sed -n 's/^\[ci_batch\] self-test: ran=\([0-9]*\) failed=0$/\1/p' "$W/out")"
+        [ "${n:-0}" -ge "$FUZZ" ] || fail "the self-test of the fuzzer ran ${n:-0} guards, want at least $FUZZ"
+        timeout 300 python3 -B -m unittest discover -s tools/pytorch_bridge/tests -t tools > "$W/out" 2>&1 || fail "the tests of the Python bridge failed"
+        n="$(sed -n 's/^Ran \([0-9]*\) tests\{0,1\} in .*/\1/p' "$W/out")"
+        [ "${n:-0}" -ge "$BRIDGE" ] && ! grep -q skipped "$W/out" || fail "the Python bridge ran ${n:-0} tests, want at least $BRIDGE and none skipped"
+        echo "tool-self-tests: public-text gate on native and MLIR, fuzzer guards, $n tests of the Python bridge"
