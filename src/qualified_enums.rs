@@ -245,7 +245,7 @@ impl Registry {
         imports: &[String],
         current: Option<&str>,
     ) -> bool {
-        !current.is_some_and(|module| self.type_keys.contains_key(&format!("{module}.{name}")))
+        !current.is_some_and(|module| self.declared_types.contains(&format!("{module}.{name}")))
             && self.bare_denotations(name, imports).len() > 1
     }
 

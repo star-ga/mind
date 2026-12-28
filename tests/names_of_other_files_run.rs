@@ -232,3 +232,76 @@ fn a_value_of_a_private_struct_is_no_value_of_the_pub_one() {
         "34 12",
     );
 }
+
+/// The struct or the alias of the file itself is meant, whatever two imports hold.
+#[test]
+fn a_type_of_the_file_goes_before_the_types_of_two_imports() {
+    let of = |word: &str, fields: &str, end: &str| {
+        format!("{word}struct S {{ {fields} }}\npub fn {end}() -> i64 {{ return 1; }}\n")
+    };
+    let both = "import a;\nimport b;\n";
+    let own = "struct S { k: i64, n: i64 }\n";
+    let made = "let s = S { n: 6, k: 5 };";
+    let shown = "print(s.k * 10 + s.n);";
+    let typed = made.replace("let s", "let s: S");
+    for word in ["", "pub "] {
+        let (a, b) = (
+            of(word, "n: i64, w: i64", "z"),
+            of(word, "w: i64, n: i64", "y"),
+        );
+        let files: Files = &[("a", &a), ("b", &b)];
+        let way = word.trim();
+        let row = |name: &str| format!("own_{name}_{way}");
+        let literal = main_of(&format!("{both}{own}"), &format!("{made} {shown}"));
+        gives(&row("literal"), &literal, files, "56");
+        let open = literal.replace("struct S", "pub struct S");
+        gives(&row("literal_pub"), &open, files, "56");
+        let written = main_of(&format!("{both}{own}"), &format!("{typed} {shown}"));
+        gives(&row("type"), &written, files, "56");
+        let taken = format!("{both}{own}fn g(s: S) -> i64 {{ return s.k * 10 + s.n; }}\n");
+        gives(
+            &row("parameter"),
+            &main_of(&taken, "print(g(S { n: 6, k: 5 }));"),
+            files,
+            "56",
+        );
+        let matched = format!("{made} print(match s {{ S {{ n, k }} => k * 10 + n }});");
+        gives(
+            &row("pattern"),
+            &main_of(&format!("{both}{own}"), &matched),
+            files,
+            "56",
+        );
+        let mid = format!("{both}{own}pub fn m() -> i64 {{ {made} return s.k * 10 + s.n; }}\n");
+        let deep: Files = &[("a", &a), ("b", &b), ("mid", &mid)];
+        gives(
+            &row("imported_file"),
+            &main_of("import mid;\n", "print(mid.m());"),
+            deep,
+            "56",
+        );
+        let alias = main_of(
+            &format!("{both}type S = i64;\n"),
+            "let s: S = 56; print(s);",
+        );
+        gives(&row("alias"), &alias, files, "56");
+
+        // With no `S` of its own the file must say which one it means.
+        let none = main_of(both, "let s = S { n: 5, w: 6 }; print(s.n);");
+        refused(
+            &row("none"),
+            &none,
+            files,
+            "E2002",
+            "ambiguous bare type `S`",
+        );
+        let none = main_of(&format!("{both}fn g(s: S) -> i64 {{ return s.n; }}\n"), "");
+        refused(
+            &row("none_type"),
+            &none,
+            files,
+            "E2002",
+            "ambiguous bare type `S`",
+        );
+    }
+}
