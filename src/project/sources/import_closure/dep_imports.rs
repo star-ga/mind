@@ -16,7 +16,7 @@ use super::dep_given::Given;
 use super::{declared_imports, module_path_of};
 use crate::ast::Node;
 use crate::project::DependencySpec;
-use crate::project::artifact::{below_target, resolve_import_module};
+use crate::project::artifact::{bare_name, below_target, resolve_import_module};
 use crate::project::path_deps::{DepRoot, manifest_of, resolve_dep};
 use crate::project::sources::canonical_project_root;
 use crate::project::sources::free_names::free_names;
@@ -58,6 +58,32 @@ impl<'a> Package<'a> {
         )?;
         self.keys.get(&key).copied()
     }
+
+    /// The files that `path` names: the one of [`Self::resolve`], or each module whose path ends
+    /// with its one word.
+    pub(super) fn named(&self, path: &[String]) -> Vec<&'a PathBuf> {
+        if let Some(file) = self.resolve(path) {
+            return vec![file];
+        }
+        let [name] = path else {
+            return Vec::new();
+        };
+        let ends = |key: &str| bare_name(key) == Some(name.as_str());
+        let named = self.keys.iter().filter(|(key, _)| ends(key));
+        named.map(|(_, file)| *file).collect()
+    }
+}
+
+/// The package `dep`, then each one that it and the root package both declare.
+pub(super) fn packages_of<'a>(
+    root: &Path,
+    dep: &'a DepRoot,
+    deps: &'a [DepRoot],
+) -> Vec<Package<'a>> {
+    let by_path = declared_by_path(root, dep);
+    let both = |next: &&DepRoot| by_path.iter().any(|one| one.dir == next.dir);
+    let seen = std::iter::once(dep).chain(deps.iter().filter(both));
+    seen.map(Package::new).collect()
 }
 
 /// The packages that `dep` declares by path, without the root package, by name.
@@ -236,11 +262,7 @@ pub(super) fn check<'w>(
     let root = canonical_project_root(project_root)?;
     let members: BTreeSet<&PathBuf> = included.iter().map(|&at| &walked[at]).collect();
     for dep in deps {
-        // Its own package, then each one that it and the root package both declare.
-        let by_path = declared_by_path(&root, dep);
-        let both = |next: &&DepRoot| by_path.iter().any(|one| one.dir == next.dir);
-        let seen = std::iter::once(dep).chain(deps.iter().filter(both));
-        let packages: Vec<Package<'_>> = seen.map(Package::new).collect();
+        let packages = packages_of(&root, dep, deps);
         let own = &packages[0];
         let nested = undeclared(&root, dep, deps);
         let of_root = crate_root_names(dep);
@@ -261,7 +283,7 @@ pub(super) fn check<'w>(
             let reads = free_names(&module);
             let words = root_words(&module.items, own);
             let imports = declared_imports(&text);
-            let imported = Given::of(&module.items, &packages, walked, &global);
+            let imported = Given::of(&module.items, packages.iter(), walked, &global);
             for path in &imports {
                 let import = path.join(".");
                 if let Some(mine) = own.resolve(path) {

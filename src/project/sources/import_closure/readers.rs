@@ -8,9 +8,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use super::candidates::Pool;
 use super::dep_given::{Given, names_given};
 use super::dep_imports::{Package, declared, names_in};
-use super::root_imports::Pool;
 use super::segments;
 use super::std_modules::pub_names;
 use crate::ast::{Module, Node};
@@ -41,6 +41,8 @@ pub(super) struct Case<'c> {
     pub(super) taken: Option<usize>,
     /// The names that the other file gives.
     pub(super) names: &'c BTreeSet<String>,
+    /// Those of them that no other import of the file with the import leads to.
+    pub(super) bare: &'c BTreeSet<String>,
     /// Those of them that the file which the build takes has too.
     pub(super) both: &'c BTreeSet<&'c String>,
 }
@@ -113,6 +115,10 @@ impl<'a> Readers<'a> {
                 }
             };
             let of_root = index.is_none_or(|index| index < pool.primary_len);
+            let mut deps = pool.deps.iter();
+            let dep = deps.position(|dep| !of_root && own.starts_with(&dep.root));
+            // Its own package decides first what a file of a dependency means.
+            let packages = dep.map(|at| &packages[at + 1]).into_iter().chain(packages);
             readers.list.push(Reader::new(pool, own, packages, of_root));
         }
         readers
@@ -196,7 +202,7 @@ impl<'a> Readers<'a> {
         self.behind(case, start, name, true).case
             && match case.taken {
                 Some(_) => self.taken_gives(case, name),
-                None => !known,
+                None => !known || !self.list[case.at].of_root,
             }
     }
 
@@ -240,27 +246,32 @@ impl<'a> Readers<'a> {
                 }
             });
         }
-        let taken = reads.into_iter().find(|&(module, name)| {
-            case.names.contains(name)
-                && match module {
-                    Some(module) => self.takes_of(case, at, module, name),
-                    None => !here.contains(name) && self.takes_bare(case, at, name),
-                }
+        let taken = reads.into_iter().find(|&(module, name)| match module {
+            Some(module) => case.names.contains(name) && self.takes_of(case, at, module, name),
+            None => {
+                case.bare.contains(name) && !here.contains(name) && self.takes_bare(case, at, name)
+            }
         });
         taken.map(|(_, name)| name.to_string())
     }
 
-    /// The first name that a file of the root package takes from the import. The file that has the
-    /// import comes first.
+    /// The first name that a file takes from the import: a file of the root package, and any file
+    /// when a dependency has the import. The file that has the import comes first.
     pub(super) fn read(&self, case: &Case<'_>) -> Option<String> {
-        let ours = |at: &usize| *at != case.at && self.list[*at].of_root;
+        let all = !self.list[case.at].of_root;
+        let ours = |at: &usize| *at != case.at && (all || self.list[*at].of_root);
         let mut order = std::iter::once(case.at).chain((0..self.list.len()).filter(ours));
         order.find_map(|at| self.read_by(case, at))
     }
 }
 
 impl Reader {
-    fn new(pool: &Pool<'_>, file: PathBuf, packages: &[Package<'_>], of_root: bool) -> Self {
+    fn new<'p, 'f: 'p>(
+        pool: &Pool<'_>,
+        file: PathBuf,
+        packages: impl Iterator<Item = &'p Package<'f>> + Clone,
+        of_root: bool,
+    ) -> Self {
         let text = std::fs::read_to_string(&file).unwrap_or_default();
         let module = crate::parser::parse(&text).ok();
         let items = module.as_ref().map_or(&[][..], |module| &module.items);

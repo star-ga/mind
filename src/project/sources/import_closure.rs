@@ -18,6 +18,7 @@ use crate::project::path_deps::{DepRoot, dep_roots_locked};
 use super::module_names::{TwoFiles, one_file_each};
 use super::{collect_sources, module_path_of, resolve_project_entry, resolve_sources};
 
+mod candidates;
 mod dep_copy;
 mod dep_given;
 mod dep_imports;
@@ -183,13 +184,17 @@ pub(super) fn import_closure(
             walked.push(file.clone());
         }
     }
+    let mut of_deps = Vec::new();
     let mut read_imports = |path: &PathBuf, at: usize| -> Result<Vec<Vec<String>>> {
         let source = fs::read_to_string(path)
             .map_err(|e| anyhow!("cannot read project source {}: {e}", path.display()))?;
         let imports = declared_imports(&source);
-        if at < primary_len {
-            written.push((path.clone(), imports.clone()));
-        }
+        let written = if at < primary_len {
+            &mut written
+        } else {
+            &mut of_deps
+        };
+        written.push((path.clone(), imports.clone()));
         Ok(imports)
     };
     // The entry directory's modules are members; their imports are followed.
@@ -228,18 +233,12 @@ pub(super) fn import_closure(
     }
     let ours = included.range(..primary_len).map(|&at| &walked[at]);
     one_file_each(ours, source_root)?;
-    if known_deps.is_some() {
+    let names = (&by_key, &by_stem);
+    let pool = known_deps
+        .map(|_| candidates::Pool::new(&walked, primary_len, &included, names, source_root, deps));
+    if let Some(pool) = &pool {
         written.sort();
-        let pool = root_imports::Pool {
-            walked: &walked,
-            primary_len,
-            included: &included,
-            by_key: &by_key,
-            by_stem: &by_stem,
-            source_root,
-            deps,
-        };
-        root_imports::check(&pool, project_root, &written)?;
+        root_imports::check(pool, project_root, &written)?;
     }
     dep_imports::check(
         project_root,
@@ -249,6 +248,10 @@ pub(super) fn import_closure(
         primary_len,
         |path| walked_targets(path, &by_key, &by_stem),
     )?;
+    if let Some(pool) = &pool {
+        of_deps.sort();
+        root_imports::check_deps(pool, project_root, &of_deps)?;
+    }
     std_of_dep::check(deps, &walked, &included, primary_len)?;
     // One object file per stem: a dependency file that shares its stem with
     // another member would overwrite that member's object.
@@ -312,15 +315,9 @@ pub(super) fn check_declared(
         let imports = imports.iter().map(|path| segments(path)).collect();
         written.push((file.to_path_buf(), imports));
     }
-    let pool = root_imports::Pool {
-        walked: &walked,
-        primary_len: walked.len(),
-        included: &(0..walked.len()).collect(),
-        by_key: &by_key,
-        by_stem: &by_stem,
-        source_root: project_root,
-        deps: &[],
-    };
+    let included = (0..walked.len()).collect();
+    let names = (&by_key, &by_stem);
+    let pool = candidates::Pool::new(&walked, walked.len(), &included, names, project_root, &[]);
     root_imports::check(&pool, project_root, &written)
 }
 

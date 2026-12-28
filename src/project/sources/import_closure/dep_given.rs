@@ -33,9 +33,9 @@ impl Given {
     /// Each import in `items`, with the names that it gives: those of a std module, or of a
     /// module of one of the `packages` that this build takes for it. Another import gives
     /// none. `walked` and `global` say which file the build takes.
-    pub(super) fn of<'w>(
+    pub(super) fn of<'w, 'p, 'f: 'p>(
         items: &[Node],
-        packages: &[Package<'_>],
+        packages: impl Iterator<Item = &'p Package<'f>> + Clone,
         walked: &[PathBuf],
         global: &impl Fn(&[String]) -> &'w [usize],
     ) -> Self {
@@ -54,7 +54,7 @@ impl Given {
                         words.push(format!("std.{module}"));
                         pub_names(module)
                     }
-                    _ => of_packages(path, packages, walked, global(path)),
+                    _ => of_packages(path, packages.clone(), walked, global(path)),
                 };
                 given.imports.push(Import {
                     path: path.join("."),
@@ -101,15 +101,14 @@ impl Given {
 /// The names that an import of `path` gives from a module of one of the `packages`, when
 /// that module, or a copy of it, is the file that the build takes: `taken`. The first package
 /// that has the module decides: that is the file's own one, when it has it.
-fn of_packages(
+fn of_packages<'p, 'f: 'p>(
     path: &[String],
-    packages: &[Package<'_>],
+    packages: impl Iterator<Item = &'p Package<'f>>,
     walked: &[PathBuf],
     taken: &[usize],
 ) -> BTreeSet<String> {
-    let mut found = packages
-        .iter()
-        .filter_map(|package| package.resolve(path).map(|mine| (package, mine)));
+    let mut found =
+        packages.filter_map(|package| package.resolve(path).map(|mine| (package, mine)));
     let Some((package, mine)) = found.next() else {
         return BTreeSet::new();
     };

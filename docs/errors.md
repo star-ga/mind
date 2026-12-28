@@ -693,7 +693,9 @@ of the project has the path of a module of a path dependency, or two dependencie
 one of the two. An import of one word, `import codec;`, fits `net/codec.mind` and
 `web/codec.mind`, or `net/codec.mind` of the project and `codec.mind` of a dependency: write the
 whole path, `import net.codec;` for the file of the project and `import crate.codec;` for the one
-of the dependency. The same holds for `import net.codec.f;` with `net/codec.mind` in the project
+of the dependency. A module of the build whose path ends with the word is an answer too, as
+`web/codec/mod.mind`, in the project and in each path dependency, and an import of a dependency has
+the same rule. The same holds for `import net.codec.f;` with `net/codec.mind` in the project
 and `net/codec/f.mind` in a dependency: rename one of the two. An import that can mean two files
 is accepted when the program takes no name from it that would tell them apart. A name counts when
 the file with the import reads it, also behind a word that another import has too, and when a file

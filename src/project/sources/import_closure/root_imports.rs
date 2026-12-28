@@ -2,138 +2,73 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! An import of the root package that two files can answer.
+//! An import that two files can answer, in the root package and in a path dependency.
 //!
 //! A module of the root package may be imported by its file name or with an item behind it. A
 //! file of a dependency whose whole module path is that word goes first in the table of names, so
 //! the build would take it without a word. Two files of one name in different folders are the
-//! other case: the import names neither. The project is refused when a name that it reads tells
-//! the two files apart.
+//! other case: the import names neither. So do two modules whose paths end with that word. The
+//! project is refused when a name that it reads tells the two files apart.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
+use super::candidates::{Doubt, Owner, Pool};
 use super::dep_copy::same_module;
-use super::dep_imports::{Package, given_by};
+use super::dep_imports::{Package, given_by, packages_of};
 use super::readers::{Case, Readers};
 use super::std_modules::pub_names;
-use super::{declared_imports, module_path_of, segments, walked_targets};
-use crate::project::artifact::bare_name;
+use super::{declared_imports, module_path_of, segments};
 use crate::project::path_deps::DepRoot;
+use crate::project::sources::canonical_project_root;
 use crate::project::sources::module_names::TwoFiles;
 
-/// The files of a build and the names that they have.
-pub(super) struct Pool<'a> {
-    pub(super) walked: &'a [PathBuf],
-    /// The files of the root package come first in `walked`.
-    pub(super) primary_len: usize,
-    pub(super) included: &'a BTreeSet<usize>,
-    pub(super) by_key: &'a BTreeMap<String, Vec<usize>>,
-    pub(super) by_stem: &'a BTreeMap<String, Vec<String>>,
-    pub(super) source_root: &'a Path,
-    pub(super) deps: &'a [DepRoot],
-}
-
-/// An import with more than one answer.
-struct Doubt<'i> {
-    import: &'i [String],
-    /// The files that the build does not take for it.
-    others: Vec<usize>,
-    /// The file that the build takes.
-    taken: Option<usize>,
-}
-
 impl Pool<'_> {
-    pub(super) fn global(&self, path: &[String]) -> &[usize] {
-        walked_targets(path, self.by_key, self.by_stem)
-    }
-
-    /// The files of the root package that `path` names there. `crate` alone is no module.
-    fn own(&self, path: &[String]) -> Vec<usize> {
-        let ours = |found: &Vec<usize>| {
-            let ours = found.iter().copied().filter(|&at| at < self.primary_len);
-            ours.collect::<Vec<_>>()
-        };
-        let files = |key: &str| self.by_key.get(key).map(ours).unwrap_or_default();
-        let has = |key: &str| key != "crate" && !files(key).is_empty();
-        match crate::project::artifact::resolve_import_module(path, has, |_| None) {
-            Some(key) => files(&key),
-            None if path.len() == 1 => ours(&self.of_stem(&path[0])),
-            None => Vec::new(),
-        }
-    }
-
-    /// The files of each module with the file name `stem`.
-    fn of_stem(&self, stem: &str) -> Vec<usize> {
-        let keys = self.by_stem.get(stem).into_iter().flatten();
-        let files = keys.filter_map(|key| self.by_key.get(key));
-        files.flatten().copied().collect()
-    }
-
-    /// The other files of the build whose module path ends with the one word of `import`, when the
-    /// build finds `taken` by its file name.
-    fn same_end(&self, import: &[String], taken: usize) -> Vec<usize> {
-        let [name] = import else {
-            return Vec::new();
-        };
-        let key = |at: usize| module_path_of(&self.walked[at], self.source_root);
-        if key(taken) == format!("crate.{name}") {
-            return Vec::new();
-        }
-        let ours = self.included.range(..self.primary_len).copied();
-        ours.filter(|&at| at != taken && bare_name(&key(at)) == Some(name.as_str()))
-            .collect()
-    }
-
-    fn doubt<'i>(&self, import: &'i [String]) -> Option<Doubt<'i>> {
-        if import.first().is_none_or(|first| first == "std") {
-            return None;
-        }
-        let taken = self.global(import).first().copied();
-        let others = match taken {
-            Some(at) if at < self.primary_len => self.same_end(import, at),
-            Some(_) => self.own(import),
-            None if import.len() == 1 => {
-                // Two names of one file are one file.
-                let mut files = BTreeSet::new();
-                let mut found = self.of_stem(&import[0]);
-                found.retain(|&at| files.insert(self.walked[at].canonicalize().ok()));
-                found
-            }
-            None => return None,
-        };
-        let enough = others.len() + usize::from(taken.is_some()) > 1;
-        enough.then_some(Doubt {
-            import,
-            others,
-            taken,
-        })
-    }
-
-    /// The names that the file at `start` gives an import. Of the root package also those of each
-    /// file outside the build that it imports: the program would read them behind it.
-    fn gives(&self, start: usize) -> BTreeSet<String> {
-        let mut names = BTreeSet::new();
-        let mut seen = BTreeSet::from([start]);
-        let mut pending = vec![start];
+    /// The file at `start` and each file that its imports lead to: the build reads a name behind
+    /// all of them.
+    fn behind(&self, start: impl IntoIterator<Item = usize>) -> BTreeSet<usize> {
+        let mut pending: Vec<usize> = start.into_iter().collect();
+        let mut seen = BTreeSet::new();
         while let Some(at) = pending.pop() {
+            if seen.insert(at) {
+                let text = fs::read_to_string(&self.walked[at]).unwrap_or_default();
+                for path in declared_imports(&text) {
+                    pending.extend(self.next(at, &path));
+                }
+            }
+        }
+        seen
+    }
+
+    /// The files that the import `path` of the file at `at` names.
+    fn next(&self, at: usize, path: &[String]) -> Vec<usize> {
+        if at < self.primary_len && path[0] != "std" {
+            let own = self.own(path);
+            if !own.is_empty() {
+                return own;
+            }
+        }
+        self.global(path).to_vec()
+    }
+
+    /// The names of the file at `start`, and those of the files behind it that `known` does not
+    /// have.
+    fn gives(&self, start: usize, known: &BTreeSet<usize>) -> BTreeSet<String> {
+        let mut names = BTreeSet::new();
+        let mut files = self.behind([start]);
+        files.retain(|at| *at == start || !known.contains(at));
+        for at in files {
             let (own, passes_on) = given_by(&self.walked[at]);
             names.extend(own);
-            if at >= self.primary_len {
-                continue;
-            }
-            let text = fs::read_to_string(&self.walked[at]).unwrap_or_default();
-            for path in declared_imports(&text) {
-                if path[0] == "std" {
-                    let module = path.get(1).filter(|_| passes_on);
+            if passes_on {
+                let text = fs::read_to_string(&self.walked[at]).unwrap_or_default();
+                for path in declared_imports(&text) {
+                    let module = path.get(1).filter(|_| path[0] == "std");
                     names.extend(module.map(|name| pub_names(name)).unwrap_or_default());
-                    continue;
                 }
-                let next = self.own(&path).into_iter();
-                pending.extend(next.filter(|at| !self.included.contains(at) && seen.insert(*at)));
             }
         }
         names
@@ -156,54 +91,90 @@ impl Pool<'_> {
         })
     }
 
-    fn refusal(&self, file: &Path, doubt: &Doubt<'_>, other: usize, name: &str) -> anyhow::Error {
+    fn refusal(&self, case: &Found<'_>, other: usize, name: &str) -> anyhow::Error {
+        let (doubt, owner) = (&case.doubt, case.owner);
         let import = doubt.import.join(".");
         let shown = |at: usize| self.walked[at].display();
+        let of_dep = |at: usize| {
+            let mut deps = self.deps.iter().filter(|_| at >= self.primary_len);
+            let dep = deps.find(|dep| self.walked[at].starts_with(&dep.root));
+            dep.map(|dep| dep.name.as_str())
+        };
         let mut second = doubt.taken.iter().chain(&doubt.others);
         let second = second.find(|&&at| at != other).copied().unwrap_or(other);
         let two = [other.min(second), other.max(second)];
+        let mine = |at: usize| of_dep(at) == owner.map(|owner| owner.dep.name.as_str());
         let which = match doubt.taken {
-            Some(taken) if taken >= self.primary_len => {
-                let mut deps = self.deps.iter();
-                let dep = deps.find(|dep| self.walked[taken].starts_with(&dep.root));
-                format!(
-                    "in its own package that is {}, but this build would take {} of path \
-                     dependency `{}`",
-                    shown(other),
-                    shown(taken),
-                    dep.map_or("", |dep| dep.name.as_str())
-                )
-            }
+            Some(taken) if mine(other) && !mine(taken) => format!(
+                "in its own package that is {}, but this build would take {}{}",
+                shown(other),
+                shown(taken),
+                of_dep(taken).map_or(String::new(), |name| format!(
+                    " of path dependency `{name}`"
+                ))
+            ),
             _ => format!(
                 "two files have that name, {} and {}",
                 shown(two[0]),
                 shown(two[1])
             ),
         };
-        let ways = two.iter().filter_map(|&at| {
+        // A dependency names its own file, and two files of one name cannot both be in the build.
+        let stem = |at: usize| self.walked[at].file_stem();
+        let says = |at: usize| owner.is_none() || (mine(at) && stem(two[0]) != stem(two[1]));
+        let ways = two.iter().filter(|&&at| says(at)).filter_map(|&at| {
             let path = self.whole_path(at)?;
-            Some(format!("`import {path};` for {}", shown(at)))
+            Some(format!("`import {path};` for {}, or ", shown(at)))
         });
-        let ways: Vec<String> = ways.collect();
+        let ways: String = ways.collect();
+        let write = if ways.is_empty() { "" } else { "write " };
         TwoFiles::error(format!(
-            "{} imports `{import}`: {which}. The program reads `{name}`, and nothing says which \
-             file gives it: write {}, or rename one of the two files",
-            file.display(),
-            ways.join(" or ")
+            "{}{} imports `{import}`: {which}. The program reads `{name}`, and nothing says which \
+             file gives it: {write}{ways}rename one of the two files",
+            case.file.display(),
+            owner.map_or(String::new(), |owner| format!(
+                " of path dependency `{}`",
+                owner.dep.name
+            )),
         ))
     }
 }
 
+/// An import with two answers in `file`, of the root package or of `owner`.
+struct Found<'f> {
+    file: &'f PathBuf,
+    owner: Option<&'f Owner<'f>>,
+    doubt: Doubt<'f>,
+}
+
+/// Files with the imports that each of them has.
+pub(super) type Written = Vec<(PathBuf, Vec<Vec<String>>)>;
+
 /// Refuse an import of the root package that two files can answer. `imports` holds the imports of
 /// each file of the package that the build reads, in the order of the files.
-pub(super) fn check(
-    pool: &Pool<'_>,
-    root: &Path,
-    imports: &[(PathBuf, Vec<Vec<String>>)],
-) -> Result<()> {
+pub(super) fn check(pool: &Pool<'_>, root: &Path, imports: &Written) -> Result<()> {
+    check_of(pool, root, imports, &[])
+}
+
+/// The same for the files of the path dependencies.
+pub(super) fn check_deps(pool: &Pool<'_>, root: &Path, imports: &Written) -> Result<()> {
+    if imports.is_empty() {
+        return Ok(());
+    }
+    let real = canonical_project_root(root)?;
+    let owners = pool.deps.iter().map(|dep| Owner {
+        dep,
+        packages: packages_of(&real, dep, pool.deps),
+    });
+    check_of(pool, root, imports, &owners.collect::<Vec<_>>())
+}
+
+fn check_of(pool: &Pool<'_>, root: &Path, imports: &Written, owners: &[Owner<'_>]) -> Result<()> {
     let doubts = imports.iter().flat_map(|(file, paths)| {
-        let found = paths.iter().filter_map(|path| pool.doubt(path));
-        found.map(move |doubt| (file, doubt))
+        let mut owners = owners.iter();
+        let owner = owners.find(|owner| file.starts_with(&owner.dep.root));
+        let found = paths.iter().filter_map(move |path| pool.doubt(owner, path));
+        found.map(move |doubt| Found { file, owner, doubt })
     });
     let doubts: Vec<_> = doubts.collect();
     if doubts.is_empty() {
@@ -221,29 +192,47 @@ pub(super) fn check(
         .map(Package::new)
         .collect();
     let readers = Readers::new(pool, imports.iter().map(|(file, _)| file), &packages);
-    for (file, doubt) in doubts {
+    for found in doubts {
+        let Found { file, owner, doubt } = &found;
         let Some(at) = readers.of(file) else {
             continue;
         };
         let taken = doubt.taken.map(|at| &pool.walked[at]);
         let foreign = taken.map(|file| given_by(file).0).unwrap_or_default();
+        let behind_taken = pool.behind(doubt.taken);
+        let start = imports_beside(imports, file, doubt.import);
+        let from = pool.walked.iter().position(|one| one == *file).unwrap_or(0);
+        let beside = pool.behind(start.flat_map(|path| pool.next(from, path)));
+        let own = owner.map_or(&packages[0], |owner| &owner.packages[0]);
         for &other in &doubt.others {
             // With one code no value can be another one.
-            if taken.is_some_and(|taken| same_module(taken, &pool.walked[other], &packages[0])) {
+            if taken.is_some_and(|taken| same_module(taken, &pool.walked[other], own)) {
                 continue;
             }
-            let names = pool.gives(other);
+            let names = pool.gives(other, &behind_taken);
             let case = Case {
                 at,
                 import: doubt.import,
                 taken: doubt.taken,
                 both: &names.intersection(&foreign).collect(),
                 names: &names,
+                bare: &pool.gives(other, &behind_taken.union(&beside).copied().collect()),
             };
             if let Some(name) = readers.read(&case) {
-                return Err(pool.refusal(file, &doubt, other, &name));
+                return Err(pool.refusal(&found, other, &name));
             }
         }
     }
     Ok(())
+}
+
+/// The other imports of `file`.
+fn imports_beside<'i>(
+    imports: &'i Written,
+    file: &PathBuf,
+    import: &'i [String],
+) -> impl Iterator<Item = &'i Vec<String>> {
+    let of_file = imports.iter().find(|(one, _)| one == file);
+    let paths = of_file.into_iter().flat_map(|(_, paths)| paths);
+    paths.filter(move |path| path.as_slice() != import)
 }
