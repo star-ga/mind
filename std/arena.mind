@@ -157,7 +157,7 @@ pub fn arena_free(a: i64) -> i64 {
 
 // The slot `past` of a table of one. The language ends the program for an index
 // outside a table: exit status 77 on both back ends, no output.
-fn std_bounds_past(past: i64) -> i64 {
+fn arena_bounds_past(past: i64) -> i64 {
     let slots: [i64; 1] = [0];
     slots[past]
 }
@@ -167,7 +167,7 @@ fn std_bounds_past(past: i64) -> i64 {
 // native image that can reach such a call keeps words for the arguments in front
 // of its first allocation, and the compiler has its layout cell there.
 pub fn std_bounds_stop() -> i64 {
-    std_bounds_past(1)
+    arena_bounds_past(1)
 }
 
 // std_bounds_index — `i` when 0 <= i < len. Every other pair ends the program
