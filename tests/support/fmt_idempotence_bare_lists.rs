@@ -129,6 +129,13 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/mindc_mind/testdata/native_lane_values/licm_shl_u8.mind",
     "examples/mindc_mind/testdata/native_lane_values/licm_shr_i8.mind",
     "examples/mindc_mind/testdata/native_trap/sha256_fips.mind",
+    // Parts for constants, lists and signature records: a mask or a shift is their first refused form.
+    "examples/mindc_mind/check_rules.mind",
+    "examples/mindc_mind/nb_arr_fold.mind",
+    "examples/mindc_mind/nb_const_fold.mind",
+    "examples/mindc_mind/nb_list_pass.mind",
+    "examples/mindc_mind/nb_list_tok.mind",
+    "examples/mindc_mind/nb_sig_record.mind",
 ];
 
 /// The bare legacy-parse skips: one path per line of

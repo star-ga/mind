@@ -161,6 +161,9 @@ fn cdylib_has_no_undefined_mind_symbols() {
         // into a no-op; a substitutable `_Exit` only grants what the platform
         // already grants any dynamically linked C program.
         "_Exit",
+        // `pause` is where a thread waits that reaches a trap while another one writes the
+        // line of the first: that one ends the process. Same class as `_Exit`.
+        "pause",
         // `open` is pulled in by `__mind_open` (runtime-support/mind_intrinsics.c),
         // the intrinsic that gives std.fs path-based file I/O on the Rust/MLIR
         // backend. Same capability class as `read`/`write`/`pread`/`pwrite` already

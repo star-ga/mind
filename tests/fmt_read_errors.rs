@@ -117,6 +117,8 @@ fn a_name_in_a_folder_that_is_no_regular_file_is_refused_at_once() {
     let fmt_words = "x.mind: cannot read: it is no regular file";
     for (args, mode, words) in [
         (["fmt", "--check", "."], None, fmt_words),
+        // The tools in MIND are in a build with `std-surface` only.
+        #[cfg(feature = "std-surface")]
         (["fmt", "--check", "."], Some("compare"), fmt_words),
         (
             ["check", "--no-lint", "."],

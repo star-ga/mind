@@ -257,6 +257,8 @@ struct Program {
     comments: Vec<(usize, String)>,
     strings: Vec<std::ops::Range<usize>>,
     has_block: bool,
+    /// The functions of all blocks: one name is declared one time.
+    functions: usize,
 }
 
 impl Program {
@@ -345,7 +347,8 @@ impl Program {
                     self.src += "} }";
                 }
                 _ => {
-                    self.src += " p(a: i64): i64 { ";
+                    self.functions += 1;
+                    self.src += &format!(" p{}(a: i64): i64 {{ ", self.functions);
                     self.literal(rng);
                     self.line_end(rng);
                     self.src += "}";

@@ -77,6 +77,12 @@ const EMITTERS: &[(&str, &str, usize, &str)] = &[
     (LOWER, "linalg.conv_2d_nhwc_hwcf", 1, TENSOR),
     ("src/mlir/mod.rs", "linalg.fill", 1, "the constant 0"),
     (
+        "src/mlir/negative_zeros.rs",
+        "tensor.generate",
+        2,
+        "each element is the constant -0.0; the other one is the text of its unit test",
+    ),
+    (
         "src/mlir/narrow_array.rs",
         "linalg.generic",
         1,
