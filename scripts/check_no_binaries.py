@@ -6,9 +6,9 @@ bytes. The bytes are those of the index, not of the working file: they are what 
 records, and in a clean checkout both are the same. The list is read from the index too.
 
 A hit passes only as a row of ``scripts/native_allowed.tsv``: exact path, SHA-256 of the whole
-file and a reason in ASCII words, tab separated. A row of a ``.gitattributes`` with ``filter=`` is
-refused: a checkout would hold other bytes than the index. A symbolic link is judged by its own name and its target
-text and can not be listed. A submodule entry and an unmerged path are refused, because their
+file and a reason in ASCII words, tab separated. A row of a ``.gitattributes`` that sets ``filter``,
+``ident``, ``working-tree-encoding`` or ``eol=crlf`` is refused: a checkout would hold other bytes than
+the index. A symbolic link is judged by its own name and its target text and can not be listed. A submodule entry and an unmerged path are refused, because their
 bytes can not be judged.
 
     check_no_binaries.py [--tree] [--root DIR]     scan the repository
@@ -34,7 +34,7 @@ from native_code import HEAD, is_native  # noqa: E402
 LIST_PATH = b"scripts/native_allowed.tsv"
 _SHA = re.compile(r"[0-9a-f]{64}")
 _REASON = re.compile(rb"[ -~]*[A-Za-z][ -~]*")  # a blank that no reader sees is no reason
-_FILTER = re.compile(rb"^[ \t]*[^\s#].*[ \t]filter=", re.MULTILINE)  # a row of .gitattributes, no comment line
+_BLANK = re.compile(rb'[ \t\r"]+')  # git ends a word of a row at these three; a quoted pattern needs no blank behind it
 
 
 class Unreadable(Exception):
@@ -125,6 +125,19 @@ def _show(path: bytes) -> str:
     return repr(path.decode("utf-8", "backslashreplace"))
 
 
+def changing_attributes(text: bytes) -> list[str]:
+    """The words of a .gitattributes, in a row for paths or for a macro, that let a checkout hold other bytes."""
+    found = []
+    for line in text.removeprefix(b"\xef\xbb\xbf").split(b"\n"):
+        words = _BLANK.split(line.lstrip(b" \t\r"))
+        if words[0].startswith(b"#"):
+            continue
+        for word in words[1:]:
+            if word.split(b"=")[0] in (b"filter", b"ident", b"working-tree-encoding") or word == b"eol=crlf":
+                found.append(_show(word))
+    return found
+
+
 def scan(root: Path) -> tuple[list[str], int, list[bytes]]:
     """(failures, number of files judged, listed paths that are as their row says)."""
     failures: list[str] = []
@@ -155,8 +168,9 @@ def scan(root: Path) -> tuple[list[str], int, list[bytes]]:
                     failures.append(f"{_show(path)}: {error}")
                     break  # the answer stream may be out of step now
                 judged += 1
-                if path.rsplit(b"/", 1)[-1] == b".gitattributes" and _FILTER.search(data):
-                    failures.append(f"{_show(path)}: a filter attribute, a checkout would hold other bytes than the index")
+                if path.rsplit(b"/", 1)[-1].lower() == b".gitattributes":  # some systems ignore the case of a name
+                    for word in changing_attributes(data):
+                        failures.append(f"{_show(path)}: the attribute {word}, a checkout would hold other bytes than the index")
                 native = is_native(path.decode("utf-8", "surrogateescape"), data[:HEAD])
                 if path not in rows:
                     if native:
@@ -261,9 +275,15 @@ def _plants():
     yield "hash of 65 digits", keep.replace(b"\ta planted", b"0\ta planted"), lambda p: None, "64 lower case hex"
     for wide in (b"ok/*.elf", b"ok/", b"ok"):
         yield f"row {wide!r} is one path", keep + _row(wide, _ELF), add(b"ok/b.elf", _ELF), unnamed
-    yield "attribute row", keep, add(b".gitattributes", b"# *.dat filter=x\n*.txt text\n"), None
-    for row in (b"*.dat filter=lfs diff=lfs\n", b"# note\n*.bin\t-text filter=x\n"):
-        yield f"filter attribute {row!r}", keep, add(b"sub/.gitattributes", row), "filter attribute"
+    plain = b"\xef\xbb\xbf# *.dat filter=x\n \r# ident\n*.txt text eol=lf -ident !filter diff=ident\nident text\n"
+    yield "attribute rows that change no byte", keep, add(b".gitattributes", plain), None
+    changing = (b"filter=x", b"ident", b"working-tree-encoding=UTF-16", b"eol=crlf")
+    rows = [b"*.dat " + word + b" diff=x\n" for word in changing] + [b"# note\n*.bin\t-text\t" + word for word in changing]
+    rows += [b"*.dat\r" + word + b"\r\n" for word in changing] + [b"\r*.dat text " + word for word in changing]
+    rows += [b"[attr]own " + word + b"\n*.dat own\n" for word in changing] + [b'"a b"' + word for word in changing]
+    for row in rows:
+        yield f"attribute row {row!r}", keep, add(b"sub/.gitattributes", row), "other bytes than the index"
+    yield "attribute file in another case", keep, add(b".GitAttributes", rows[0]), "other bytes than the index"
     yield "comment and blank", b"# note\n\n" + keep, lambda p: None, None
     for name in odd:
         yield f"odd name text {name!r}", keep, add(name, b"text\n"), None
