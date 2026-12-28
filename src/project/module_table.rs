@@ -147,12 +147,6 @@ impl ModuleTable {
         self.modules.get(module).is_some_and(has)
     }
 
-    /// Has a module of the program such a name?
-    pub(crate) fn has_unshown(&self) -> bool {
-        let has = |m: &ModuleExports| !m.unshown.is_empty() && !m.module_path.starts_with("std.");
-        self.modules.values().any(has)
-    }
-
     pub fn len(&self) -> usize {
         self.modules.len()
     }

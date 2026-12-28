@@ -127,8 +127,7 @@ pub(crate) fn reset_line_index_cache() {
 /// Diagnostics-only: this feeds error/warning `line:col`, never emitted bytes, so
 /// it is outside the byte-identity wedge. The result is bit-for-bit the same
 /// (line, col) the old scan produced (char-based columns), which the type-error
-/// span tests pin. See `reset_line_index_cache` for the address-reuse caveat this
-/// cache's callers must respect.
+/// span tests pin. Its callers respect the caveat of `reset_line_index_cache`.
 fn offset_to_line_col(src: &str, offset: usize) -> (usize, usize) {
     LINE_INDEX.with(|cell| {
         let mut cell = cell.borrow_mut();

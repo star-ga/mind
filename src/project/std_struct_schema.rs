@@ -242,8 +242,7 @@ pub(crate) fn own_type(
                 None => own
                     .or_else(|| {
                         let item = |path: &&String| path.rsplit('.').next() == Some(name);
-                        let mut items = imports.iter().filter(item);
-                        items.find_map(|path| {
+                        imports.iter().filter(item).find_map(|path| {
                             let key = layouts.get(&canonical_module(path));
                             key.or_else(|| layouts.get(path)).cloned()
                         })
@@ -255,12 +254,8 @@ pub(crate) fn own_type(
                     })
                     .or_else(|| {
                         let mark = format!("{module}>{name}>");
-                        let marks = layouts.range(mark.clone()..);
-                        marks
-                            .into_iter()
-                            .next()?
-                            .strip_prefix(&mark)
-                            .map(str::to_string)
+                        let first = layouts.range(mark.clone()..).next()?;
+                        first.strip_prefix(&mark).map(str::to_string)
                     }),
             };
             TypeAnn::Named(key.unwrap_or_else(|| name.clone()))

@@ -75,6 +75,12 @@ impl PartialEq for ExportedFn {
 impl Eq for ExportedFn {}
 
 impl super::ModuleTable {
+    /// Has a module of the program a function or a constant without `pub`?
+    pub(crate) fn has_unshown(&self) -> bool {
+        let has = |m: &ModuleExports| !m.unshown.is_empty() && !m.module_path.starts_with("std.");
+        self.modules.map.values().any(has)
+    }
+
     /// The parameters of each function of the program whose name `is` takes: the module, the
     /// function, the names, and whether it is a method of an `impl`.
     pub(crate) fn parameters<'a>(
