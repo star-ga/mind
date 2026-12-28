@@ -13,7 +13,8 @@ use crate::parser::{EvalImportRef, EvalImportRefKind};
 use crate::project::module_table::members::{behind, constant_given, functions_given, of_import};
 use crate::project::program_names;
 use crate::project::single_file_scope::ProjectScope;
-use crate::test::{std_import_fns::std_link_set::runtime_support_exports, top_level};
+use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, runtime_stands_first};
+use crate::test::top_level;
 use crate::type_checker::qualified_imports::Member;
 
 /// The module that declares the name of `import.symbol` in `owner`: the written one. For a call
@@ -109,8 +110,12 @@ fn unshown(of: &str, name: &str) -> bool {
     crate::project::active_module_table::with(|t| t.is_some_and(|t| t.is_unshown(of, name)))
 }
 
-/// Gives the module `of` a function `name` of its own out?
+/// Gives the module `of` a function `name` of its own out, one that stands before a function of the
+/// program without `pub`? A late one of the runtime stands behind it.
 fn shows(of: &str, name: &str) -> bool {
+    if AMBIENT_STD.contains(&of) {
+        return runtime_stands_first(name);
+    }
     let has = crate::project::active_module_table::with(|t| {
         let module = t?.get(of)?;
         Some(module.exported_fns.iter().any(|f| f.name == name))
@@ -203,8 +208,7 @@ pub(super) fn bind_bare_imported_calls(
         else {
             continue;
         };
-        let runtime = |name: &str| runtime_support_exports().contains(name);
-        let yielding = program_names::yielding(source.module(), runtime, imports);
+        let yielding = program_names::yielding(source.module(), runtime_stands_first, imports);
         // `use side.name` names the item: the build takes it, with or without `pub`.
         let item = import.last().map(String::as_str);
         let item = item.filter(|last| target.rsplit('.').next() != Some(*last));

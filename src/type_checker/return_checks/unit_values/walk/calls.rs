@@ -19,8 +19,8 @@ impl<'a, 'f> Walk<'a, 'f> {
     pub(super) fn typed<'t>(&self, ann: &'t TypeAnn) -> Need<'t> {
         Need {
             judged: self.facts.has_value(ann),
-            tail: false,
             ty: Some(ann),
+            ..NOTHING
         }
     }
 

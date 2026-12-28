@@ -16,7 +16,7 @@
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use super::super::call_signature;
-use super::calls::{of_std, std_length};
+use super::calls::{bare, of_std, std_length};
 use super::generic::function;
 use super::kinds::{Kind, kind_of};
 use super::types::{Ty, integer, is_float, is_raw};
@@ -60,6 +60,18 @@ impl Slip {
             message,
             code,
         }
+    }
+}
+
+/// Does the source write a number here: `5`, `-5`, `2 + 3`, `true`? No address of a value is
+/// written, so such a number is surely wrong where one is followed. A program can compare a -1
+/// that it wrote as a mark, so that one has a warning.
+fn is_literal(node: &Node) -> bool {
+    match node {
+        Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => is_literal(inner),
+        Node::Binary { left, right, .. } => is_literal(left) && is_literal(right),
+        Node::Lit(Literal::Ident(name), _) => matches!(name.as_str(), "true" | "false"),
+        node => matches!(node, Node::Lit(Literal::Int(_), _)),
     }
 }
 
@@ -108,7 +120,7 @@ impl Stores<'_> {
     }
 
     /// Can the number `node` be the address of a value: what a function of std gives, memory that
-    /// the program has filled, or a name of one of these?
+    /// the program has filled, a value under a cast to 64 bits, or a name of one of these?
     pub(super) fn carries(&mut self, node: &Node) -> bool {
         match node {
             Node::Paren(inner, _) => self.carries(inner),
@@ -131,8 +143,36 @@ impl Stores<'_> {
                 let of = self.quiet(receiver);
                 function(&of, method).is_some_and(|name| of_std(&name, *span))
             }
+            Node::As { expr, ty, .. } if is_word(ty) => {
+                let of = self.quiet(expr);
+                known(&of).is_some_and(|ty| kind_of(ty, self.fields).is_some())
+            }
             _ => false,
         }
+    }
+
+    /// Refuse `node` of the type `found` behind the `in` of a `for` when it is a number: the loop
+    /// would read it as the address of a list. A number that can be one is let through.
+    pub(super) fn walks_a_number(&mut self, node: &Node, found: &Ty) {
+        let ty = match found {
+            Ty::Int | Ty::High => "i64".to_string(),
+            Ty::Float => "f64".to_string(),
+            found => match known(found).filter(|ty| is_number(ty)) {
+                Some(ty) => render_type(ty),
+                None => return,
+            },
+        };
+        if self.carries(node) {
+            return;
+        }
+        let written = self.src.get(node.span().start()..node.span().end());
+        let name = |text: &&str| text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        let end = written.map(str::trim).filter(name).unwrap_or("n");
+        let message = format!(
+            "a `for` takes a list, a map, a set, a text or a range behind its `in`, and this is a \
+             number of type `{ty}`: write `0..{end}` for the numbers from 0 up to it"
+        );
+        self.report(message, node.span(), TYPE_ERR_CODE);
     }
 
     /// The type of `node`, without its reports.
@@ -277,8 +317,10 @@ impl Stores<'_> {
         let fixed = self.constant(node, 0).map(|constant| constant.number());
         // The null stands for "no value"; a list has -1 for a cleared one too.
         let written = fixed.is_some_and(|n| n != 0);
-        // The flow of the addresses judges a written argument (`call_arity::address_flow`).
-        let written_here = written && want.place != ARGUMENT;
+        // The flow of the addresses judges a written argument of a function of the module
+        // (`call_arity::address_flow`).
+        let to_std = self.held.last() == Some(&bare(node).span());
+        let written_here = written && (want.place != ARGUMENT || to_std);
         let narrow = fixed.is_none()
             && (*found == Ty::Float
                 || known(found).is_some_and(|ty| is_number(ty) && !is_word(ty)));
@@ -287,7 +329,8 @@ impl Stores<'_> {
             Kind::Sum | Kind::Tuple | Kind::Variant => fixed != Some(0),
             // A list has rules of its own for a written number and for new memory in a `let`.
             Kind::List => {
-                raw && !(is_raw(node) && self.captured.uses.lets.contains(&place(node.span())))
+                let of_let = is_raw(node) && self.captured.uses.lets.contains(&place(node.span()));
+                raw && !of_let || written_here && matches!(want.ty, TypeAnn::Array { .. })
             }
             Kind::Map | Kind::Set => raw,
             // The fixed form is the memory itself.
@@ -314,7 +357,9 @@ impl Stores<'_> {
         let follows = self.captured.uses.follows.contains(&place(node.span()));
         Some(Slip {
             // No build has a fixed array out of a number.
-            sure: narrow || written && follows || matches!(want.ty, TypeAnn::Array { .. }),
+            sure: narrow
+                || written && (follows || fixed != Some(-1) && is_literal(node))
+                || matches!(want.ty, TypeAnn::Array { .. }),
             message,
             code,
         })

@@ -192,6 +192,8 @@ impl Decls {
             (Fact::Record(_), _) => match found.num() {
                 Num::NoValue(_) => Read::Right,
                 num if num.is_float() => Read::Wrong,
+                // A written number is the address of no record; 0 and -1 are marks for none.
+                Num::Literal(low, high) if low == high && !matches!(low, -1 | 0) => Read::Wrong,
                 _ if is_whole_value(found) => Read::Wrong,
                 _ => Read::Warned,
             },

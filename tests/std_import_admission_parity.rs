@@ -14,12 +14,9 @@
 //!
 //! * An import of a std module that itself imports `std.vec` / `std.map`
 //!   (`std.toml`, `std.cli`, `std.http`, `std.tui`) does not admit the
-//!   ambient module in full: `vec_free` and `map_str_key_eq` are not in the
-//!   runtime support the build links, so `mindc test` refuses them as the
-//!   linker does (`undefined reference`). (`vec_zeroed` is unlinkable too, but
-//!   the evaluator answers a bare `vec_zeroed` through its extern-C runtime
-//!   intrinsic whatever std admits, with or without an import; that path is
-//!   not std admission and is not covered here.)
+//!   ambient module in full: the private `vec_bounds_stop` and `map_str_key_eq`
+//!   are not in the runtime support the build links, so `mindc check`, the build
+//!   (E2003) and `mindc test` refuse them. Each `pub fn` is in it.
 //! * The refusal holds in every import order and next to an import whose
 //!   graph is several levels deep: admission is a membership test on the
 //!   build's link set, not the order of a walk.
@@ -46,11 +43,19 @@ use std::process::Command;
 use std::sync::Mutex;
 
 /// `import std.toml` (which imports std.vec, std.map and std.string) plus a
-/// call to an ambient std.vec fn the runtime support does not link.
+/// call to a private fn of the ambient std.vec: no build has it.
+const TOML_VEC_PRIVATE: &str = r#"import std.toml;
+
+fn score() -> i64 {
+    return vec_bounds_stop(0) + 5;
+}
+"#;
+
+/// A `pub fn` of std.vec whose body the runtime support has in MIND.
 const TOML_VEC_FREE: &str = r#"import std.toml;
 
 fn score() -> i64 {
-    let v: Vec = vec_new();
+    let v: Vec = vec_push(vec_new(), 4);
     return vec_free(v) + 5;
 }
 "#;
@@ -183,8 +188,8 @@ fn assert_interpreter_refuses(stem: &str, program: &str) {
     );
     assert!(
         out.contains(&format!("test {stem}::parity ... FAILED"))
-            && out.contains("unsupported operation"),
-        "expected the refusal an unlinked call gives:\n{out}"
+            && out.contains("names nothing here"),
+        "expected the refusal by name:\n{out}"
     );
 }
 
@@ -227,14 +232,14 @@ fn assert_native(stem: &str, program: &str, expected: i64) {
     );
 }
 
-/// The native leg of a refused call: the build must fail to link `symbol`.
-/// An executable names a MIND function `mind.<name>` at the object level.
-fn assert_native_link_refuses(stem: &str, program: &str, symbol: &str) {
+/// The native leg of a refused call: the build names `symbol` and what to write, and no linker
+/// says it.
+fn assert_native_refuses(stem: &str, program: &str, symbol: &str) {
     let dir = native_project(stem, program);
     let built = common::run_build_captured(&common::require_mindc(), &dir, &[]);
     let log = text(&built);
     if built.status.success() {
-        panic!("the compiled build must not link {symbol}:\n{log}");
+        panic!("the compiled build must not take {symbol}:\n{log}");
     }
     if common::gate::is_capability_gap(&String::from_utf8_lossy(&built.stderr)) {
         assert!(
@@ -244,8 +249,10 @@ fn assert_native_link_refuses(stem: &str, program: &str, symbol: &str) {
         return;
     }
     assert!(
-        log.contains(&format!("undefined reference to `mind.{symbol}'")),
-        "expected the linker's missing-symbol refusal for {symbol}:\n{log}"
+        log.contains(&format!("`{symbol}` names nothing here"))
+            && log.contains("E2003")
+            && !log.contains("undefined reference"),
+        "expected the refusal by name of {symbol}:\n{log}"
     );
 }
 
@@ -255,16 +262,15 @@ fn assert_parity(stem: &str, program: &str, expected: i64) {
 }
 
 /// pr365 explicit-import-readmits-unlinkable-ambient-std and pr346
-/// std-import-transitive-admits-unlinkable-ambient: `import std.toml` plus
-/// `vec_free` passed `mindc test` while `mindc build` failed with
-/// "undefined reference to `vec_free'" (`mind.vec_free` since the MIND
-/// object symbol namespace).
+/// std-import-transitive-admits-unlinkable-ambient: `import std.toml` plus a
+/// function that no build has passed `mindc test` while `mindc build` failed.
 #[test]
 fn an_import_reaching_std_vec_does_not_admit_its_unlinkable_fns() {
-    assert_interpreter_refuses("toml_vec_free", TOML_VEC_FREE);
-    assert_native_link_refuses("toml_vec_free", TOML_VEC_FREE, "vec_free");
-    // The linkable control keeps passing on both legs.
+    assert_interpreter_refuses("toml_vec_private", TOML_VEC_PRIVATE);
+    assert_native_refuses("toml_vec_private", TOML_VEC_PRIVATE, "vec_bounds_stop");
+    // The linkable controls pass on both legs.
     assert_parity("toml_vec_len", TOML_VEC_LEN, 5);
+    assert_parity("toml_vec_free", TOML_VEC_FREE, 5);
 }
 
 /// The unlinkable ambient names the audit named, through every shipped std
@@ -272,15 +278,12 @@ fn an_import_reaching_std_vec_does_not_admit_its_unlinkable_fns() {
 #[test]
 fn every_import_reaching_an_ambient_module_refuses_its_unlinkable_fns() {
     let calls = [
-        (
-            "vec_free",
-            "let v: Vec = vec_new();\n    return vec_free(v) + 5;",
-        ),
+        ("vec_bounds_stop", "return vec_bounds_stop(0) + 5;"),
         ("map_str_key_eq", "return map_str_key_eq(0, 0) * 0 + 5;"),
     ];
     for module in ["toml", "cli", "http", "tui"] {
         for (name, body) in calls {
-            // `ambient_` keeps toml/vec_free off the stem the test above owns.
+            // `ambient_` keeps the stem off the one that the test above owns.
             let stem = format!("ambient_{module}_{name}");
             let program = format!("import std.{module};\n\nfn score() -> i64 {{\n    {body}\n}}\n");
             assert_interpreter_refuses(&stem, &program);
@@ -288,7 +291,7 @@ fn every_import_reaching_an_ambient_module_refuses_its_unlinkable_fns() {
     }
     let program =
         "import std.toml;\n\nfn score() -> i64 {\n    return map_str_key_eq(0, 0) * 0 + 5;\n}\n";
-    assert_native_link_refuses("toml_map_str_key_eq", program, "map_str_key_eq");
+    assert_native_refuses("toml_map_str_key_eq", program, "map_str_key_eq");
 }
 
 /// The review case on #365: ambient admission depended on the order of a
@@ -298,8 +301,7 @@ fn every_import_reaching_an_ambient_module_refuses_its_unlinkable_fns() {
 /// std.tls13_keyschedule and std.hkdf).
 #[test]
 fn ambient_admission_does_not_depend_on_import_order_or_depth() {
-    let body =
-        "\nfn score() -> i64 {\n    let v: Vec = vec_new();\n    return vec_free(v) + 5;\n}\n";
+    let body = "\nfn score() -> i64 {\n    return vec_bounds_stop(0) + 5;\n}\n";
     let orders = [
         (
             "order_deep_first",
@@ -313,10 +315,10 @@ fn ambient_admission_does_not_depend_on_import_order_or_depth() {
     for (stem, imports) in orders {
         assert_interpreter_refuses(stem, &format!("{imports}{body}"));
     }
-    assert_native_link_refuses(
+    assert_native_refuses(
         "order_deep_first",
         &format!("{}{body}", orders[0].1),
-        "vec_free",
+        "vec_bounds_stop",
     );
 }
 

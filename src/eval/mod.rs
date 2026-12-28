@@ -504,7 +504,7 @@ pub fn eval_module_value_with_env_mode(
         }
     }
 
-    let read = crate::type_checker::local_qualifier::unfold(m);
+    let read = crate::type_checker::local_qualifier::for_eval(m);
     let m = read.as_ref().unwrap_or(m);
     let normalized = string_record::normalize_module(m)?;
     let m = normalized.as_ref().unwrap_or(m);

@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{FnDefData, Module, Node, Span};
 use crate::project::active_module_table::owned_consts::given::gives_out;
-use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, runtime_support_exports};
+use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, runtime_stands_first};
 use crate::type_checker::nerve_walk;
 
 /// The top-level declarations of one module.
@@ -263,7 +263,7 @@ impl<'a> World<'a> {
         }
         // The call in a constant is in no line of the reader: a name that the runtime gives
         // means the runtime there, whatever function of that name the program has.
-        if AMBIENT_STD.contains(&meant) && runtime_support_exports().contains(name) {
+        if AMBIENT_STD.contains(&meant) && runtime_stands_first(name) {
             return Vec::new();
         }
         // A std function yields its link name to any function of the program.

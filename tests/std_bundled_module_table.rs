@@ -310,6 +310,9 @@ fn first_call(items: &[libmind::ast::Node], externs: bool) -> Option<String> {
     None
 }
 
+/// The one module whose function no back end has, and the text that refuses its call.
+const REFUSED_CALL: (&str, &str) = ("std.time", "`now_ns` of `std.time` is in no build");
+
 /// Every shipped module imports, and one of its public functions is callable
 /// at `mindc check`. Before the fix the 19 modules without a table row were
 /// accepted at the import and refused at the call (E2003).
@@ -331,7 +334,9 @@ fn every_shipped_std_module_imports_and_a_public_function_checks() {
             "import {module};\n\nfn probe() -> i64 {{\n    {call};\n    return 0;\n}}{MAIN_ONLY}"
         );
         let out = mindc("check", &write_program(&case, &program));
-        if !out.status.success() {
+        let refused = !out.status.success() && text(&out).contains(REFUSED_CALL.1);
+        let refuses = module == REFUSED_CALL.0;
+        if refused != refuses || (!refuses && !out.status.success()) {
             failures.push(format!("{module}: `{call}`:\n{}", text(&out)));
         }
     }
@@ -530,25 +535,20 @@ fn build_project(dir: &Path, main: &str) -> Output {
         .expect("run mindc build")
 }
 
-/// Bundled modules a call into which `mindc build` cannot link yet: the
-/// module, the call, and the text the failure names. Each was bundled, and
-/// failed the same way, before the table became exhaustive; a module that
-/// starts linking turns this test red until its row is removed.
+/// Bundled modules a call into which `mindc build` cannot link yet: the module, the call, and the
+/// text the failure names. Each was bundled, and failed the same way, before the table became
+/// exhaustive; a module that starts linking turns this test red until its row is removed.
 #[cfg(all(unix, feature = "mlir-build", feature = "cross-module-imports"))]
 const KNOWN_UNLINKED: &[(&str, &str, &str)] = &[
-    // std.time is a member that cannot compile yet. std.cli and std.io link
-    // now (the shim defines `__mind_argc` / `__mind_argv`, and its
-    // `print_bytes` is weak).
-    ("std.time", "", "__mind_now_ns"),
+    // The clock has no symbol in a back end. std.cli and std.io link now.
+    (REFUSED_CALL.0, "now_ns()", REFUSED_CALL.1),
 ];
 
-/// Every shipped module that `mindc check` admits also links: a program that
-/// imports it and calls one of its public functions builds. Before the fix 18
-/// newly bundled modules checked clean and then failed in the linker with an
-/// untyped `undefined reference` (`x25519`, `aes128_encrypt_block`, ...).
-/// A module that declares only `extern "C"` bindings (`std.llvm`, `std.mlir`)
-/// is built with the import alone: its functions are C symbols that the
-/// program links like any other extern.
+/// Every shipped module that `mindc check` admits also links: a program that imports it and calls
+/// one of its public functions builds. Before the fix 18 newly bundled modules checked clean and
+/// then failed in the linker with an untyped `undefined reference` (`x25519`, ...). A module that
+/// declares only `extern "C"` bindings (`std.llvm`, `std.mlir`) is built with the import alone: its
+/// functions are C symbols that the program links like any other extern.
 #[cfg(all(unix, feature = "mlir-build", feature = "cross-module-imports"))]
 #[test]
 fn every_shipped_std_module_imports_and_a_public_function_builds() {

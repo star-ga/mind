@@ -19,6 +19,8 @@
 //! `let u = { print(1); };` with no written type binds unit: valid while no place that needs a
 //! value reads `u`.
 
+#[cfg(feature = "std-surface")]
+pub(crate) mod closed_ends;
 mod open_ends;
 mod undeclared;
 mod walk;
@@ -84,6 +86,17 @@ struct Facts<'a> {
 }
 
 impl<'a> Facts<'a> {
+    /// The facts of a file. No `;` counts while they are made, and at the end of a function.
+    fn of(module: &'a Module) -> Self {
+        let mut facts = Facts::default();
+        facts.read(&module.items, "");
+        let qualified = module.spelling.call_qualifiers.iter();
+        facts.foreign.extend(qualified.map(|(span, _)| at(*span)));
+        facts.read_never();
+        facts.read_unit();
+        facts
+    }
+
     fn read(&mut self, items: &'a [Node], owner: &'a str) {
         for item in items {
             match item {
@@ -194,6 +207,11 @@ impl<'a> Facts<'a> {
     }
 }
 
+/// The place of a form, as the sets of places hold it.
+fn at(span: Span) -> (usize, usize) {
+    (span.start(), span.end())
+}
+
 /// Is `def` a closure that ends in the `return` of the lowering? A binding there has no value,
 /// so it stays a returned one: the lowering has nothing to return for it.
 fn is_lifted(def: &FnDefData, span: Span) -> bool {
@@ -204,7 +222,7 @@ fn is_lifted(def: &FnDefData, span: Span) -> bool {
     else {
         return false;
     };
-    (at.start(), at.end()) == (span.start(), span.end()) && !binds(value)
+    self::at(*at) == self::at(span) && !binds(value)
 }
 
 /// Is `node` a binding? It leaves the lowering nothing to return at the end of a closure.
@@ -262,19 +280,12 @@ pub(in crate::type_checker) fn check(
     file: Option<&str>,
     errs: &mut Vec<Pretty>,
 ) -> Vec<Span> {
-    let mut facts = Facts::default();
-    facts.read(&module.items, "");
-    let qualified = module.spelling.call_qualifiers.iter();
-    let qualified = qualified.map(|(span, _)| (span.start(), span.end()));
-    facts.foreign.extend(qualified);
-    // No `;` counts while `facts.unit` is made, and at the end of a function.
-    facts.read_never();
-    facts.read_unit();
+    let mut facts = Facts::of(module);
     let judged = open_ends::judged(&facts, module);
     undeclared::check(&facts, module, src, file, errs);
     facts.braces.clone_from(&module.spelling.semicolon_braces);
     facts.braces.sort_unstable_by_key(|b| b.end());
-    open_ends::open_ends(&facts, module, src, file, errs);
+    open_ends::open_ends(&mut facts, module, src, file, errs);
     open_ends::reads(module, &judged, src, file, errs);
     open_ends::brace_ends(module, src, file, errs);
     let found = Walk::find(&facts, &module.items);

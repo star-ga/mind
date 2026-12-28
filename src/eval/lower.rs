@@ -1302,6 +1302,10 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     let preprocessed = preprocess_collection_mutations(module);
     #[cfg(feature = "std-surface")]
     let module = preprocessed.as_ref().unwrap_or(module);
+    #[cfg(feature = "std-surface")]
+    let closed = crate::type_checker::local_qualifier::close_open_ends(module, true);
+    #[cfg(feature = "std-surface")]
+    let module = closed.as_ref().unwrap_or(module);
     // It finds a qualifier by its span, so it runs before a pass that gives a call a name.
     #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
     let qualified = match qualified_consts::normalize(module) {
@@ -1588,40 +1592,17 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
                         receiver_types,
                         context,
                     ),
-                    // RH f64-aggregate: top-level `let a: [f64/f32; N] = [lit..]`
-                    // → typed ConstDenseTensor.
                     #[cfg(feature = "std-surface")]
-                    Some(TypeAnn::Array { element, length }) => fixed_array::lower_binding(
-                        element,
-                        *length,
+                    _ => array_surface::let_value(
+                        ann,
                         value,
                         &mut ir,
-                        |node, inner_ir, context| {
-                            lower_expr(node, inner_ir, &env, &struct_env, receiver_types, context)
-                        },
+                        &env,
+                        &struct_env,
+                        receiver_types,
                         context,
                     ),
-                    // `array<T>` binding whose RHS is an array literal `[..]`:
-                    // lower onto the std.vec heap runtime (vec_new + vec_push
-                    // chain) instead of the const-array/tensor path.
-                    #[cfg(feature = "std-surface")]
-                    _ if (is_array_surface_type(ann)
-                        && matches!(value.as_ref(), ast::Node::ArrayLit { .. }))
-                        || is_growable_bytes_init(ann, value) =>
-                    {
-                        let elements = match value.as_ref() {
-                            ast::Node::ArrayLit { elements, .. } => elements.as_slice(),
-                            _ => &[],
-                        };
-                        lower_array_surface_lit(
-                            elements,
-                            &mut ir,
-                            &env,
-                            &struct_env,
-                            receiver_types,
-                            context,
-                        )
-                    }
+                    #[cfg(not(feature = "std-surface"))]
                     _ => lower_expr(value, &mut ir, &env, &struct_env, receiver_types, context),
                 };
                 // Narrow-typed binding (`let c: u8 = a * b`, i8/u8/i16/u16/u32):
@@ -5183,54 +5164,17 @@ pub(super) fn lower_expr_inner(
                                 receiver_types,
                                 context,
                             ),
-                            // RH f64-aggregate surface: a local `let a: [f64; N] =
-                            // [lit, ...]` (or `[f32; N]`) fixed-array literal routes
-                            // to a TYPED `ConstDenseTensor` so the following `a[i]`
-                            // load / `a[i] = v` store finds a well-typed base. A
-                            // non-float element type (i64/i32) or a non-literal RHS
-                            // returns `None`, so the arm falls back to the
-                            // byte-identical default path (keystone gate). `[T; N]`
-                            // (`TypeAnn::Array`) never matches the `array<T>` surface
-                            // / growable-bytes arms below, so intercepting it here is
-                            // behaviour-preserving.
                             #[cfg(feature = "std-surface")]
-                            Some(TypeAnn::Array { element, length }) => fixed_array::lower_binding(
-                                element,
-                                *length,
+                            _ => array_surface::let_value(
+                                ann,
                                 value,
                                 &mut fn_ir,
-                                |node, inner_ir, context| {
-                                    lower_expr(
-                                        node,
-                                        inner_ir,
-                                        &fn_env,
-                                        &fn_struct_env,
-                                        receiver_types,
-                                        context,
-                                    )
-                                },
+                                &fn_env,
+                                &fn_struct_env,
+                                receiver_types,
                                 context,
                             ),
-                            // `array<T>` binding with an array-literal RHS:
-                            // lower onto the std.vec heap runtime.
-                            #[cfg(feature = "std-surface")]
-                            _ if (is_array_surface_type(ann)
-                                && matches!(value.as_ref(), ast::Node::ArrayLit { .. }))
-                                || is_growable_bytes_init(ann, value) =>
-                            {
-                                let elements = match value.as_ref() {
-                                    ast::Node::ArrayLit { elements, .. } => elements.as_slice(),
-                                    _ => &[],
-                                };
-                                lower_array_surface_lit(
-                                    elements,
-                                    &mut fn_ir,
-                                    &fn_env,
-                                    &fn_struct_env,
-                                    receiver_types,
-                                    context,
-                                )
-                            }
+                            #[cfg(not(feature = "std-surface"))]
                             _ => lower_expr(
                                 value,
                                 &mut fn_ir,
@@ -5654,47 +5598,17 @@ pub(super) fn lower_expr_inner(
                             receiver_types,
                             context,
                         ),
-                        // RH f64-aggregate: `let a: [f64/f32; N] = [lit..]` declared
-                        // inside a loop body → typed ConstDenseTensor (mirrors the
-                        // fn-body arm). None for i64/i32/non-literal → byte-identical
-                        // default path.
                         #[cfg(feature = "std-surface")]
-                        Some(TypeAnn::Array { element, length }) => fixed_array::lower_binding(
-                            element,
-                            *length,
+                        _ => array_surface::let_value(
+                            ann,
                             value,
                             ir,
-                            |node, inner_ir, context| {
-                                lower_expr(
-                                    node,
-                                    inner_ir,
-                                    &local_env,
-                                    &local_struct_env,
-                                    receiver_types,
-                                    context,
-                                )
-                            },
+                            &local_env,
+                            &local_struct_env,
+                            receiver_types,
                             context,
                         ),
-                        // `array<T>` binding with an array-literal RHS: lower
-                        // onto the std.vec heap runtime.
-                        #[cfg(feature = "std-surface")]
-                        _ if is_array_surface_type(ann)
-                            && matches!(value.as_ref(), ast::Node::ArrayLit { .. }) =>
-                        {
-                            let elements = match value.as_ref() {
-                                ast::Node::ArrayLit { elements, .. } => elements.as_slice(),
-                                _ => &[],
-                            };
-                            lower_array_surface_lit(
-                                elements,
-                                ir,
-                                &local_env,
-                                &local_struct_env,
-                                receiver_types,
-                                context,
-                            )
-                        }
+                        #[cfg(not(feature = "std-surface"))]
                         _ => lower_expr(
                             value,
                             ir,
@@ -5970,52 +5884,17 @@ pub(super) fn lower_expr_inner(
                                 receiver_types,
                                 context,
                             ),
-                            // RH f64-aggregate: `let a: [f64/f32; N] = [lit..]` in a
-                            // then/if-arm body → typed ConstDenseTensor.
                             #[cfg(feature = "std-surface")]
-                            Some(TypeAnn::Array { element, length }) => fixed_array::lower_binding(
-                                element,
-                                *length,
+                            _ => array_surface::let_value(
+                                ann,
                                 value,
                                 &mut then_ir,
-                                |node, inner_ir, context| {
-                                    lower_expr(
-                                        node,
-                                        inner_ir,
-                                        &then_env,
-                                        &then_struct_env,
-                                        receiver_types,
-                                        context,
-                                    )
-                                },
+                                &then_env,
+                                &then_struct_env,
+                                receiver_types,
                                 context,
                             ),
-                            // `array<T>` binding with an array-literal RHS: lower
-                            // onto the std.vec heap runtime (vec_new + vec_push)
-                            // exactly like the top-level and while-body Let arms.
-                            // Without this arm an `array<T> = [..]` declared inside
-                            // an if/match-arm body silently fell to `_ => lower_expr`,
-                            // which lowers an ArrayLit via the const-array/tensor
-                            // path — yielding a `tensor<Nxi64>` value where an i64 vec
-                            // handle is required, so its first use as a vec handle
-                            // (e.g. `vec_push`) failed the i64 call ABI.
-                            #[cfg(feature = "std-surface")]
-                            _ if is_array_surface_type(ann)
-                                && matches!(value.as_ref(), ast::Node::ArrayLit { .. }) =>
-                            {
-                                let elements = match value.as_ref() {
-                                    ast::Node::ArrayLit { elements, .. } => elements.as_slice(),
-                                    _ => &[],
-                                };
-                                lower_array_surface_lit(
-                                    elements,
-                                    &mut then_ir,
-                                    &then_env,
-                                    &then_struct_env,
-                                    receiver_types,
-                                    context,
-                                )
-                            }
+                            #[cfg(not(feature = "std-surface"))]
                             _ => lower_expr(
                                 value,
                                 &mut then_ir,
@@ -6371,51 +6250,17 @@ pub(super) fn lower_expr_inner(
                                         context,
                                     )
                                 }
-                                // RH f64-aggregate: `let a: [f64/f32; N] = [lit..]` in
-                                // an else/match-arm body → typed ConstDenseTensor.
                                 #[cfg(feature = "std-surface")]
-                                Some(TypeAnn::Array { element, length }) => {
-                                    fixed_array::lower_binding(
-                                        element,
-                                        *length,
-                                        value,
-                                        &mut else_ir,
-                                        |node, inner_ir, context| {
-                                            lower_expr(
-                                                node,
-                                                inner_ir,
-                                                &else_env,
-                                                &else_struct_env,
-                                                receiver_types,
-                                                context,
-                                            )
-                                        },
-                                        context,
-                                    )
-                                }
-                                // `array<T> = [..]` inside an else/match-arm body:
-                                // lower onto the std.vec heap runtime, mirroring the
-                                // then-branch and top-level arms. See the then-branch
-                                // comment — without this the ArrayLit fell to the
-                                // const-array/tensor path and failed as a non-i64 vec
-                                // handle at its first use.
-                                #[cfg(feature = "std-surface")]
-                                _ if is_array_surface_type(ann)
-                                    && matches!(value.as_ref(), ast::Node::ArrayLit { .. }) =>
-                                {
-                                    let elements = match value.as_ref() {
-                                        ast::Node::ArrayLit { elements, .. } => elements.as_slice(),
-                                        _ => &[],
-                                    };
-                                    lower_array_surface_lit(
-                                        elements,
-                                        &mut else_ir,
-                                        &else_env,
-                                        &else_struct_env,
-                                        receiver_types,
-                                        context,
-                                    )
-                                }
+                                _ => array_surface::let_value(
+                                    ann,
+                                    value,
+                                    &mut else_ir,
+                                    &else_env,
+                                    &else_struct_env,
+                                    receiver_types,
+                                    context,
+                                ),
+                                #[cfg(not(feature = "std-surface"))]
                                 _ => lower_expr(
                                     value,
                                     &mut else_ir,
@@ -7374,7 +7219,8 @@ pub(super) fn lower_expr_inner(
                         // Bug #209: statement-start marker for value-position-if
                         // outer-mutation threading (below).
                         let value_start = body_ir.instrs.len();
-                        let new_id = lower_expr(
+                        let new_id = array_surface::let_value(
+                            ann,
                             value,
                             &mut body_ir,
                             &body_env,
@@ -8905,8 +8751,9 @@ pub(super) fn lower_expr_inner(
             let idx_var = hidden("fe_i", *span);
             let len_var = hidden("fe_len", *span);
 
-            // Pre-lower the collection (i64 vec handle) and its length once.
-            let coll_id = lower_expr(collection, ir, env, struct_env, receiver_types, context);
+            // Pre-lower the collection (i64 vec handle) and its length once. A literal is a list.
+            let coll_id =
+                array_surface::element(collection, ir, env, struct_env, receiver_types, context);
             let (len, owner, element) =
                 for_each::rounds(collection, ir, struct_env, receiver_types, context);
             let len_id = ir.fresh();
@@ -10330,20 +10177,8 @@ fn lower_stmt_seq(
                         receiver_types,
                         context,
                     ),
-                    // RH f64-aggregate: region-local `let a: [f64/f32; N] = [lit..]`
-                    // → typed ConstDenseTensor.
-                    Some(TypeAnn::Array { element, length }) => fixed_array::lower_binding(
-                        element,
-                        *length,
-                        value,
-                        ir,
-                        |node, inner_ir, context| {
-                            lower_expr(node, inner_ir, env, struct_env, receiver_types, context)
-                        },
-                        context,
-                    ),
                     #[cfg(feature = "std-surface")]
-                    _ => array_surface::surface_let(
+                    _ => array_surface::let_value(
                         ann,
                         value,
                         ir,
@@ -10351,10 +10186,7 @@ fn lower_stmt_seq(
                         struct_env,
                         receiver_types,
                         context,
-                    )
-                    .unwrap_or_else(|| {
-                        lower_expr(value, ir, env, struct_env, receiver_types, context)
-                    }),
+                    ),
                     #[cfg(not(feature = "std-surface"))]
                     _ => lower_expr(value, ir, env, struct_env, receiver_types, context),
                 };

@@ -10,8 +10,8 @@ use super::{
     ARRAY_VEC_SENTINEL, FIXED_BYTES_SENTINEL, HashMap, LoweringContext, MAP_SENTINEL,
     MAP_STR_SENTINEL, MUT_SLICE_VEC_SENTINEL, SET_SENTINEL, SET_STR_SENTINEL, SLICE_VEC_SENTINEL,
     ScopeMap, byte_index, collection_mark, collection_sentinel_for_ty, element_type_sentinel,
-    extract_const_i64, is_array_surface_type, is_growable_bytes_init, lower_array_surface_lit,
-    lower_expr,
+    extract_const_i64, fixed_array, is_array_surface_type, is_growable_bytes_init,
+    lower_array_surface_lit, lower_expr,
 };
 use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::eval::closures::node_children_ref;
@@ -146,8 +146,10 @@ pub(super) fn element(
     }
 }
 
-/// `let x: array<T> = [..]` (and a `bytes` of the same form): the record it builds.
-pub(super) fn surface_let(
+/// The value of `let x: T = value` in every kind of block: a fixed array `[T; N]` and a list
+/// `array<T>` (or `bytes`) from a literal take the form of their type, and each other value is an
+/// expression. One place for all blocks, so a list in a loop is the list of a function body.
+pub(super) fn let_value(
     ann: &Option<TypeAnn>,
     value: &Node,
     ir: &mut IRModule,
@@ -155,20 +157,21 @@ pub(super) fn surface_let(
     struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
     context: &mut LoweringContext,
-) -> Option<ValueId> {
-    let elements = match value {
-        Node::ArrayLit { elements, .. } if is_array_surface_type(ann) => elements,
-        Node::ArrayLit { elements, .. } if is_growable_bytes_init(ann, value) => elements,
-        _ => return None,
+) -> ValueId {
+    let other = |node: &Node, ir: &mut IRModule, context: &mut LoweringContext| {
+        lower_expr(node, ir, env, struct_env, receiver_types, context)
     };
-    Some(lower_array_surface_lit(
-        elements,
-        ir,
-        env,
-        struct_env,
-        receiver_types,
-        context,
-    ))
+    match (ann, value) {
+        (Some(TypeAnn::Array { element, length }), _) => {
+            fixed_array::lower_binding(element, *length, value, ir, other, context)
+        }
+        (_, Node::ArrayLit { elements, .. })
+            if is_array_surface_type(ann) || is_growable_bytes_init(ann, value) =>
+        {
+            lower_array_surface_lit(elements, ir, env, struct_env, receiver_types, context)
+        }
+        _ => other(value, ir, context),
+    }
 }
 
 /// Element tracking value for an `array<T>` annotation (the `T` sentinel), or

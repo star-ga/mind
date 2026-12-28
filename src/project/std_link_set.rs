@@ -33,6 +33,9 @@
 
 use std::collections::{BTreeSet, HashSet};
 
+use crate::ast::{Module, Node};
+use crate::parser::ParseError;
+
 /// The std modules a program calls WITHOUT an import: the compiled build
 /// resolves their `string_*` / `vec_*` / `map_*` functions through the
 /// runtime-support library it links into every artifact, and the std modules
@@ -58,6 +61,48 @@ mod runtime_src;
 pub(crate) fn runtime_support_exports() -> &'static HashSet<&'static str> {
     static EXPORTS: std::sync::OnceLock<HashSet<&'static str>> = std::sync::OnceLock::new();
     EXPORTS.get_or_init(|| runtime_src::exported_names().collect())
+}
+
+/// Is `name`, a function of the std `module`, in no build? No object of a program has the MIND body
+/// of an ambient module: what the runtime support does not give is a private part of that source.
+pub(crate) fn in_no_build(module: &str, name: &str) -> bool {
+    AMBIENT_STD.contains(&module) && !runtime_support_exports().contains(name)
+}
+
+/// The functions of `std.vec` that the runtime support has since release 0.10.9. A function of the
+/// program with such a name was the one that a bare call means, in each file, and it stays that.
+#[cfg_attr(
+    not(all(feature = "cross-module-imports", feature = "mlir-build")),
+    allow(dead_code)
+)]
+pub(crate) const LATE_RUNTIME_FNS: [&str; 2] = ["vec_free", "vec_zeroed"];
+
+/// Does the runtime support give `name` before a function of the program that has it? One of
+/// [`LATE_RUNTIME_FNS`] stands behind that function. Who asks what a name means asks here.
+#[cfg_attr(
+    not(any(feature = "cross-module-imports", feature = "std-surface")),
+    allow(dead_code)
+)]
+pub(crate) fn runtime_stands_first(name: &str) -> bool {
+    runtime_support_exports().contains(name) && !LATE_RUNTIME_FNS.contains(&name)
+}
+
+/// The `parsed` std `module` with the functions that a build links in the place of its own:
+/// [`LATE_RUNTIME_FNS`] of `std.vec`. Each way on which `mindc test` reads std asks here, so a
+/// call has one meaning in both engines.
+pub(crate) fn as_built(module: &str, mut parsed: Module) -> Result<Module, Vec<ParseError>> {
+    if module != "std.vec" {
+        return Ok(parsed);
+    }
+    let items = &mut parsed.items;
+    for built in crate::parser::parse(runtime_src::MIND_VEC)?.items {
+        let Node::FnDef(def, _) = &built else {
+            continue;
+        };
+        items.retain(|item| !matches!(item, Node::FnDef(own, _) if own.name == def.name));
+        items.push(built);
+    }
+    Ok(parsed)
 }
 
 /// What a native build of one program links from std.
@@ -166,9 +211,25 @@ mod tests {
         ] {
             assert!(exports.contains(name), "{name} must be a shim export");
         }
-        for name in ["vec_free", "vec_zeroed", "map_str_key_eq"] {
+        for name in ["map_str_key_eq", "vec_bounds_stop", "string_utf8_span"] {
             assert!(!exports.contains(name), "{name} is not a shim export");
         }
+    }
+
+    /// What an ambient module gives to a program (`pub`) is in each build of it.
+    #[test]
+    fn the_runtime_support_has_each_public_function_of_the_ambient_modules() {
+        let mut public = 0;
+        for module in AMBIENT_STD {
+            let ast = crate::project::stdlib::bundled_module_ast(module).expect("bundled");
+            for item in &ast.items {
+                if let Node::FnDef(def, _) = item {
+                    assert_eq!(in_no_build(module, &def.name), !def.is_pub, "{}", def.name);
+                    public += usize::from(def.is_pub);
+                }
+            }
+        }
+        assert!(public > 30, "{public} functions were read");
     }
 
     /// The quoted includes of the runtime stub define exports of their own: the
@@ -219,7 +280,7 @@ mod tests {
         for module in ["std.toml", "std.tls13_handshake", "std.hkdf", "std.sha256"] {
             assert!(set.links_module(module), "{module} must be linked");
         }
-        assert!(set.links("std.vec", "vec_len") && !set.links("std.vec", "vec_free"));
+        assert!(set.links("std.vec", "vec_free") && !set.links("std.vec", "vec_bounds_stop"));
         let own: BTreeSet<String> = ["std.sha256".to_string()].into_iter().collect();
         let set = StdLinkSet::of_program("import std.hkdf;\n", Some(&own));
         assert!(set.links_module("std.hkdf") && !set.links_module("std.sha256"));

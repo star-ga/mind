@@ -5249,7 +5249,7 @@ fn check_fn_param_shape_conflicts(
     // Full const-generic annotation arithmetic is Phase A-extended (§10.1).
 }
 
-fn diag_from_span(
+pub(crate) fn diag_from_span(
     src: &str,
     file: Option<&str>,
     msg: String,

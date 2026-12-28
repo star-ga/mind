@@ -32,9 +32,10 @@ use crate::fmt::replace::{read_source, replace_source};
 use crate::lint::rules::register_defaults;
 use crate::lint::{check_source as lint_source, mind_twin::agree, rule::RuleRegistry};
 use crate::project::{MindcraftConfig, ProjectManifest, RuleSeverity};
-use crate::type_checker::check_module_types_in_file;
+use crate::std_qualified::unbuilt;
 #[cfg(feature = "std-surface")]
 use crate::type_checker::const_values::cycles;
+use crate::type_checker::{TypeEnv, check_module_types_in_file};
 
 use gitignore::{
     build_gitignore_filter_from, collect_mind_files, find_git_root, find_git_root_from, project_set,
@@ -681,11 +682,10 @@ fn check_types(path: &Path, source: &str, out: &mut Vec<CheckDiagnostic>) {
         module = read;
     }
 
-    // Salov loop-collapse S1: run the `#[collapse]` rewrite on the check path
-    // too, so an annotated-but-unprovable affine loop surfaces its `E2201`
-    // during `mindc check` (not only at build time).
-    // `mindc check` only surfaces reject diagnostics; the collapse receipts (S4)
-    // are consumed by the `--emit-evidence` build path, not the check path.
+    // Salov loop-collapse S1: run the `#[collapse]` rewrite on the check path too, so an
+    // annotated-but-unprovable affine loop surfaces its `E2201` during `mindc check` (not only at
+    // build time). `mindc check` only surfaces reject diagnostics; the collapse receipts (S4) are
+    // consumed by the `--emit-evidence` build path, not the check path.
     let (collapse_diags, _collapse_receipts) =
         crate::opt::collapse::collapse_module(&mut module, source, file_name);
     push_compiler_diags(path, collapse_diags, out);
@@ -702,12 +702,12 @@ fn check_types(path: &Path, source: &str, out: &mut Vec<CheckDiagnostic>) {
     let closures = crate::eval::desugar_closures(&mut module, source, file_name);
     push_compiler_diags(path, traits, out);
 
-    let env = crate::type_checker::TypeEnv::default();
-    let types = check_module_types_in_file(&module, source, file_name, &env);
+    let types = check_module_types_in_file(&module, source, file_name, &TypeEnv::default());
     #[cfg(feature = "std-surface")]
     let types = cycles::with_unread(types, &module, source, file_name);
     let types = crate::eval::closures::one_report(closures, types);
     push_compiler_diags(path, types, out);
+    push_compiler_diags(path, unbuilt::calls(&module, source, file_name), out);
 }
 
 /// Re-emit compiler `Diagnostic`s as `check`-schema diagnostics.

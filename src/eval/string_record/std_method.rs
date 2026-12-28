@@ -95,8 +95,6 @@ pub(in crate::eval) fn meant(
 /// `array`, `map`, `set`): a type `map` of the program does not change what a `map<K, V>` is.
 #[cfg(feature = "std-surface")]
 pub(in crate::eval) fn of_collection(name: &str, method: &str) -> Option<String> {
-    use crate::test::std_import_fns::std_link_set::runtime_support_exports;
-
     let bare = name.rsplit('.').next().unwrap_or(name).to_lowercase();
     let prefix = match bare.as_str() {
         "array" => "vec",
@@ -107,9 +105,8 @@ pub(in crate::eval) fn of_collection(name: &str, method: &str) -> Option<String>
     if crate::eval::lower::map_methods::is_added(&function) {
         return None;
     }
-    runtime_support_exports()
-        .contains(function.as_str())
-        .then_some(function)
+    let of_std = crate::test::std_import_fns::std_link_set::runtime_stands_first(&function);
+    of_std.then_some(function)
 }
 
 /// The functions of std that a method of a text, a list or a map can have the name of.
@@ -373,10 +370,12 @@ pub(in crate::eval) fn merged_records(items: &[Node]) -> BTreeSet<String> {
 /// outside leaves the call to the lookup by name, as for every other call.
 #[cfg(feature = "std-surface")]
 pub(in crate::eval) fn resolve(callee: &str, span: Span) -> Option<Option<UserFn>> {
-    use crate::test::std_import_fns::std_link_set::runtime_support_exports;
+    use crate::test::std_import_fns::std_link_set as std;
 
-    // A name that no runtime function has is a method of the program.
-    if span.start() != span.end() || !runtime_support_exports().contains(callee) {
+    // A name that the runtime does not have, or has behind the program, is the program's method.
+    let of_std = std::runtime_stands_first(callee)
+        || std::runtime_support_exports().contains(callee) && !program_defines(callee);
+    if span.start() != span.end() || !of_std {
         return None;
     }
     let names = names(callee)?;
