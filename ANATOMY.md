@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4249 | **Est. tokens:** ~6,929,205
-**Generated:** 2026-12-23 15:47 UTC
+**Files:** 4258 | **Est. tokens:** ~6,931,325
+**Generated:** 2026-12-28 18:26 UTC
 
 ## Token Budget Guide
 
@@ -55,7 +55,8 @@
 | `docs/rfcs/` | 35 | ~179,087 |
 | `docs/roadmap/` | 1 | ~5,187 |
 | `docs/specs/` | 2 | ~2,205 |
-| `examples/` | 28 | ~50,561 |
+| `examples/` | 28 | ~50,602 |
+| `examples/actuator_delay/` | 4 | ~1,865 |
 | `examples/arithmetic_circuits/` | 2 | ~1,837 |
 | `examples/bimap_currency/` | 3 | ~780 |
 | `examples/bimap_pairs/` | 3 | ~853 |
@@ -278,7 +279,7 @@
 | `tests/cross_substrate_identity/u64-ops/` | 2 | ~1,054 |
 | `tests/diagnostics_parse/` | 2 | ~5,035 |
 | `tests/div_trap_engine_parity/` | 1 | ~694 |
-| `tests/fixtures/` | 14 | ~29,863 |
+| `tests/fixtures/` | 14 | ~30,077 |
 | `tests/fixtures/evidence/` | 2 | ~181 |
 | `tests/fixtures/f64_abi_negative/` | 3 | ~192 |
 | `tests/fixtures/mic3_literal_corpus_0105/` | 22 | ~1,071 |
@@ -739,6 +740,12 @@
 - `versioning.md` (~1034 tok, large) — MIND Core Stability & Versioning
 - `version-matrix.md` (~783 tok, large) — MIND Ecosystem — Version Matrix
 - `whitepaper.md` (~2834 tok, huge) — MIND: The Native Language for Intelligent Systems
+### `examples/actuator_delay/`
+
+- `expected_stdout.txt` (~179 tok, small) — 1. The stamps differ by 104 ms, with an error up to 3 ms
+- `main.mind` (~1037 tok, large) — Does a measured actuator delay fit the delay model?
+- `Mind.toml` (~64 tok, small) — [package]
+- `README.md` (~585 tok, large) — Does a measured actuator delay fit the model?
 ### `examples/`
 
 - `anthropobrot.mind` (~3299 tok, huge) — Anthropobrot: depth-selected orbit-density multisets of the Fatou-Julia iteral.
@@ -2355,7 +2362,7 @@
 - `README.md` (~3343 tok, huge) — examples/quant — deterministic derivative pricing
 ### `examples/`
 
-- `README.md` (~2410 tok, huge) — MIND Examples
+- `README.md` (~2451 tok, huge) — MIND Examples
 - `remizov_benchmark.mind` (~6400 tok, huge) — ASPIRATIONAL DEMO — not yet buildable with the open mindc.
 - `remizov_feynman.mind` (~2894 tok, huge) — ASPIRATIONAL DEMO — not yet buildable with the open mindc.
 - `remizov_gpu.mind` (~2662 tok, huge) — ASPIRATIONAL DEMO — not yet buildable with the open mindc.
@@ -3722,7 +3729,7 @@
 - `fixed_array_struct_field_run.rs` (~6790 tok, huge) — Copyright 2026 STARGA Inc.
 ### `tests/fixtures/`
 
-- `alloc_checked_rows_0106.tsv` (~3545 tok, huge) — # ALLOC-CHECKED rows (0.10.6, choice ii): path, mic@3 sha256 at the base (bdf1be
+- `alloc_checked_rows_0106.tsv` (~3759 tok, huge) — # ALLOC-CHECKED rows (0.10.6, choice ii): path, mic@3 sha256 at the base (bdf1be
 - `autodiff.mind` (~55 tok, small) — Minimal differentiable program for the --emit-grad-ir CLI test.
 ### `tests/fixtures/evidence/`
 

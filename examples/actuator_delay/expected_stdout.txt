@@ -1,0 +1,19 @@
+1. The stamps differ by 104 ms, with an error up to 3 ms
+  model              98 to 102 ms
+  sensor             101 to 107 ms
+  answer             101 to 102 ms
+2. The stamps differ by 112 ms, with an error up to 3 ms
+  model              98 to 102 ms
+  sensor             109 to 115 ms
+  answer             contradiction
+3. Like 2, and a second sensor says 101 ms
+  model              98 to 102 ms
+  sensor 1           109 to 115 ms
+  sensor 2           98 to 104 ms
+  answer             contradiction
+  without the model  contradiction
+  without sensor 1   98 to 102 ms
+  without sensor 2   contradiction
+  check first        sensor 1
+4. No model, and nobody can bound the clock error
+  answer             unknown
