@@ -35,7 +35,7 @@ use alias_closure::resolve_qualified_alias_target;
 pub(crate) use alias_closure::writes_type;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use canonical_types::{
-    CastOf, canonical_type_from, canonical_type_here, const_type_entries, declared_behind,
+    CastOf, Kinds, canonical_type_from, canonical_type_here, const_type_entries, declared_behind,
     declaring_module, each_const_type, enum_here, hidden_number_in, import_named,
     imported_const_declared_types, module_imports, type_of_owner,
 };

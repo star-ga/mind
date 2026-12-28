@@ -19,7 +19,7 @@ mod behind_imports;
 mod meanings;
 mod owner_types;
 pub(crate) use behind_imports::declared_behind;
-pub(crate) use meanings::{CastOf, module_imports, passed_on};
+pub(crate) use meanings::{CastOf, Kinds, module_imports, passed_on};
 pub(crate) use owner_types::{hidden_number_in, resolve_owner_types};
 
 use super::{Registry, current_module_path};

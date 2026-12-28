@@ -50,6 +50,36 @@ pub(crate) enum CastOf {
     Several,
 }
 
+/// What the types of one name are that the program can hold a value of.
+pub(crate) struct Kinds {
+    /// One is a record, whose value is an address that a program may calculate with.
+    record: bool,
+    /// One is an enum without values.
+    plain: bool,
+    /// Each enum without values runs as its written numbers: no tag of a variant is another number.
+    placed: bool,
+    /// One is an enum with values.
+    boxed: bool,
+    /// One is a whole number or a `bool`.
+    integer: bool,
+    /// No tag stands for two numbers.
+    one: bool,
+}
+
+impl Kinds {
+    /// Can a value be an enum value that runs as another number than the written one, or an address
+    /// of an enum with values, and no address of a record?
+    pub(crate) fn is_no_number(&self) -> bool {
+        !self.record && (self.boxed || !self.placed)
+    }
+
+    /// Has no value an operator? A plain enum has none, unless the name can be a number too: each
+    /// value is that number then.
+    pub(crate) fn has_no_operator(&self) -> bool {
+        self.is_no_number() || (!self.record && self.plain && !self.integer)
+    }
+}
+
 impl Registry {
     /// The source key of the type that the bare `name` is in module `scope`, outside of the
     /// functions that have a type parameter of that name. `use lib.Name` gives it too.
@@ -153,14 +183,14 @@ impl Registry {
         found
     }
 
-    /// What a cast gives of a value whose type is called `name`. A text, a list and a float are
-    /// refused where such a value is stored.
-    pub(crate) fn cast_of(&self, name: &str) -> CastOf {
+    /// What the types called `name` are. A text, a list and a float are refused where a value of one
+    /// is stored, so they do not count.
+    pub(crate) fn kinds_of(&self, name: &str) -> Kinds {
         let (mut numbers, mut one) = (BTreeMap::new(), true);
-        let (mut address, mut integer) = (false, false);
+        let (mut record, mut boxed, mut integer) = (false, false, false);
         for end in self.called(name) {
             match (self.type_keys.get(&end), self.alias_targets.get(&end)) {
-                (Some(key), _) if self.boxed.contains(key) => address = true,
+                (Some(key), _) if self.boxed.contains(key) => boxed = true,
                 (Some(key), _) => {
                     let head = format!("{key}::");
                     let tags = self.variant_tags.range(head.clone()..);
@@ -170,13 +200,27 @@ impl Registry {
                     }
                 }
                 (None, Some(target)) => integer |= is_integer(target),
-                (None, None) => address = true,
+                (None, None) => record = true,
             }
         }
+        let plain = !numbers.is_empty();
         let placed = numbers.iter().all(|(tag, number)| tag == number);
-        match one && (placed || !integer) {
+        Kinds {
+            record,
+            plain,
+            placed,
+            boxed,
+            integer,
+            one,
+        }
+    }
+
+    /// What a cast gives of a value whose type is called `name`.
+    pub(crate) fn cast_of(&self, name: &str) -> CastOf {
+        let kinds = self.kinds_of(name);
+        match kinds.one && (kinds.placed || !kinds.integer) {
             false => CastOf::Several,
-            true if address => CastOf::Address,
+            true if kinds.record || kinds.boxed => CastOf::Address,
             true => CastOf::Number,
         }
     }

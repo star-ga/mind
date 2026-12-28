@@ -14,6 +14,8 @@ mod common;
 mod unseen_casts;
 #[path = "struct_owner/unseen_names.rs"]
 mod unseen_names;
+#[path = "struct_owner/unseen_operators.rs"]
+mod unseen_operators;
 
 use common::project_parity::{
     Modules, Outcome, assert_both, assert_build, build_outcome, can_build,

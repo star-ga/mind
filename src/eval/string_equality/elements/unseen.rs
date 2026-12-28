@@ -13,7 +13,7 @@ use crate::ast::Node;
 use crate::project::std_struct_schema::choices;
 use crate::project::std_struct_schema::unseen_parts;
 
-use super::super::borders::{refused, shown};
+use super::super::borders::{is_struct, plain, refused, shown};
 use super::super::facts::{Decls, Env, Fact, Units};
 use super::super::kinds::{Aside, By};
 use super::super::{Refused, RefusedKind};
@@ -34,16 +34,23 @@ pub(in super::super) fn of_two(a: Fact, b: Fact) -> Fact {
     let Some((written, _)) = first_own(&one).and_then(unseen_parts) else {
         return Fact::Mixed;
     };
-    match (&other, &one) {
+    match &other {
         // It is one of the types that the name may mean.
-        (Fact::Record(name) | Fact::Boxed(name) | Fact::Enum(Units { name, .. }, _), _)
+        Fact::Record(name) | Fact::Boxed(name) | Fact::Enum(Units { name, .. }, _)
             if called(name) == written =>
         {
             one
         }
-        // No cast knows the number of such a value: it stands as an enum with values, which has none.
-        (_, Fact::Record(name)) => Fact::Boxed(name.clone()),
-        _ => one,
+        _ => without_number(one),
+    }
+}
+
+/// Such a record as a value without a number: it stands as an enum with values, which has no cast
+/// and no operator.
+fn without_number(fact: Fact) -> Fact {
+    match fact {
+        Fact::Record(name) => Fact::Boxed(name),
+        fact => fact,
     }
 }
 
@@ -114,7 +121,69 @@ pub(in super::super) fn with_way(text: String) -> String {
     }
 }
 
+/// What the types are that such a record in `fact` can be; `None` for any other value.
+#[cfg(feature = "cross-module-imports")]
+fn kinds(fact: &Fact) -> Option<crate::qualified_enums::Kinds> {
+    let Fact::Record(name) = fact else {
+        return None;
+    };
+    let (written, _) = unseen_parts(name)?;
+    Some(crate::ir::with_global_enums(|g| {
+        g.qualified.kinds_of(written)
+    }))
+}
+
+impl Fact {
+    /// The fact of an operand: a value whose type is not seen has no operator, as an enum has none,
+    /// unless it can be a record, whose address calculates, or is a number in any case.
+    pub(in super::super) fn operand(self) -> Fact {
+        #[cfg(feature = "cross-module-imports")]
+        if kinds(&self).is_some_and(|kinds| kinds.has_no_operator()) {
+            return without_number(self);
+        }
+        self
+    }
+
+    /// Is it an enum value that no operator takes, also not in an address?
+    pub(in super::super) fn is_no_operand(&self) -> bool {
+        match self {
+            Fact::Enum(..) => plain(self).is_none(),
+            Fact::Boxed(name) => is_unseen(name),
+            _ => false,
+        }
+    }
+
+    /// Does a place of 64 bits take the value as it runs: the address of a struct, but no tag of an
+    /// enum that is another number?
+    pub(in super::super) fn runs_wide(&self) -> bool {
+        #[cfg(feature = "cross-module-imports")]
+        if kinds(self).is_some_and(|kinds| kinds.is_no_number()) {
+            return false;
+        }
+        is_struct(self)
+    }
+}
+
 impl Decls {
+    /// The facts of the operands of `symbol`, each as [`Fact::operand`]. A comparison is no
+    /// calculation: a variant beside the value says what it is, and a tag that is its number meets
+    /// a number as before.
+    pub(in super::super) fn operand_facts(
+        &self,
+        symbol: &str,
+        operands: [Option<&Node>; 2],
+        env: &Env,
+    ) -> [Option<Fact>; 2] {
+        let [a, b] = operands.map(|of| of.map(|node| self.value_fact(node, env)));
+        let variant = |fact: &Option<Fact>| matches!(fact, Some(Fact::Enum(..)));
+        let equality = matches!(symbol, "==" | "!=");
+        let kept = equality && (variant(&a) || variant(&b));
+        [a, b].map(|fact| match fact {
+            Some(fact) if kept || (equality && fact.runs_wide()) => Some(fact),
+            fact => fact.map(Fact::operand),
+        })
+    }
+
     /// `fact` of a value that a cast reads: where the unseen name can only be an enum without values
     /// or a number, the value is an enum value and no address.
     pub(in super::super) fn of_cast(&self, fact: Fact) -> Fact {

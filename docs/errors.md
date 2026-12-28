@@ -339,6 +339,10 @@ A cast of such a value to an integer type gives the number of its variant, as fo
 the module sees. It is `E2016` where no number is right for each type of that name: two enums
 with other numbers, a number beside an enum with written numbers (`Red = 5`), a value of another
 type on one path, and a cast to fewer than 64 bits where one of the types is a record.
+A calculation takes the number of the cast, `(r.v as i64) + 1`: with an enum value itself each
+operator is `E2005`, unless the value can be a record, whose address calculates. A comparison
+with a number is `E2005` and a place of a number is `E2001` where the number of a variant is not
+its place in the enum, or two enums have that name.
 
 A bare `String`, `Vec` or `Map` that the module does not import is the one of the language. A
 type parameter `P` hides a record `P` in its own function only. A list without a written type

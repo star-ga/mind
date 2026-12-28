@@ -10,19 +10,20 @@ use crate::common::project_parity::{
 };
 
 const CASTS: [&str; 5] = ["i64", "u64", "usize", "i32", "u8"];
-const OWN: &str = "enum P { X, Y }\n";
-const KA: &str = "pub struct R { n: i64, v: P, l: array<P> }\npub enum E { V(P), N }\n";
-const KZ: &str = "import ka;\nimport kc;\n\
+pub(super) const OWN: &str = "enum P { X, Y }\n";
+pub(super) const KA: &str = "pub struct R { n: i64, v: P, l: array<P> }\npub enum E { V(P), N }\n";
+pub(super) const KZ: &str = "import ka;\nimport kc;\n\
     pub fn r() -> ka.R { return ka.R { n: 1, v: kc.p(), l: [kc.p()] }; }\n\
     pub fn e() -> ka.E { return ka.E::V(kc.p()); }\n";
-const PLAIN: &str = "pub enum P { Red, Green }\npub fn p() -> P { return P::Green; }\n";
-const NUMBERED: &str = "pub enum P { Red = 5, Green = 9 }\npub fn p() -> P { return P::Green; }\n";
-const ADDRESS: &str = "an address leaves here as a number";
+pub(super) const PLAIN: &str = "pub enum P { Red, Green }\npub fn p() -> P { return P::Green; }\n";
+pub(super) const NUMBERED: &str =
+    "pub enum P { Red = 5, Green = 9 }\npub fn p() -> P { return P::Green; }\n";
+pub(super) const ADDRESS: &str = "an address leaves here as a number";
 const UNSEEN: &[&str] = &["E2016", "`P (not seen in ka)`", "`import kc;` and `kc.P`"];
 
 /// A module that has `own` and reads the values of `kz`: `score()` is 1 when `body` gives `want`. An
 /// exit status has 8 bits, so the program compares the whole number.
-fn main_with(own: &str, body: &str, want: i64) -> String {
+pub(super) fn main_with(own: &str, body: &str, want: i64) -> String {
     format!(
         "import ka;\nimport kz;\n{own}fn f(a: i64) -> i64 {{ return a; }}\n\
          fn value() -> i64 {{ let r = kz.r(); {body} }}\n\
@@ -31,7 +32,7 @@ fn main_with(own: &str, body: &str, want: i64) -> String {
 }
 
 /// What is wrong with the program: `score()` must be 1 in the build and under `mindc test`.
-fn wrong(stem: &str, main: &str, modules: Modules) -> Option<String> {
+pub(super) fn wrong(stem: &str, main: &str, modules: Modules) -> Option<String> {
     let build = match build_outcome(stem, main, modules) {
         Outcome::Score(1) => None,
         Outcome::Score(_) => Some("the build gives another number".to_string()),
@@ -46,7 +47,7 @@ fn wrong(stem: &str, main: &str, modules: Modules) -> Option<String> {
     (!all.is_empty()).then(|| format!("{stem}: {}", all.join(", ")))
 }
 
-fn none_wrong(all: Vec<String>) {
+pub(super) fn none_wrong(all: Vec<String>) {
     assert!(all.is_empty(), "{} rows:\n{}", all.len(), all.join("\n"));
 }
 

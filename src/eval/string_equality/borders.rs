@@ -265,7 +265,7 @@ pub(super) fn misfit(
         (Fact::NotStr(_), Fact::Tuple(parts, _)) if parts.is_empty() => None,
         (_, fact) if fact.is_elsewhere() => None,
         (to, _) if to.is_number() && plain(fact).is_some_and(|count| count - 1 <= most) => None,
-        (Fact::NotStr(_), fact) if declared.num().is_wide() && is_struct(fact) => None,
+        (Fact::NotStr(_), fact) if declared.num().is_wide() && fact.runs_wide() => None,
         (
             Fact::NotStr(_),
             Fact::Enum(..)
@@ -457,7 +457,7 @@ impl Decls {
         if let Some(answer) = self.of_arrays(node, (symbol, span), env) {
             return answer;
         }
-        let facts = operands.map(|operand| operand.map(|node| self.value_fact(node, env)));
+        let facts = self.operand_facts(symbol, operands, env);
         let facts = self.meeting(operands, facts, env);
         if has_float_arrays(symbol, facts.iter().flatten()) {
             return None;
@@ -484,7 +484,7 @@ impl Decls {
         let asks = |is: &dyn Fn(&Fact) -> bool| facts.iter().flatten().any(is);
         let orders = matches!(symbol, "<" | "<=" | ">" | ">=");
         let asks_number = asks(&record) && ((equality && asks(&number)) || (orders && null));
-        let unit = |fact: &Fact| matches!(fact, Fact::Enum(..)) && plain(fact).is_none();
+        let unit = |fact: &Fact| fact.is_no_operand();
         if asks_number
             || (asks_null && facts.iter().flatten().any(handle))
             || (self.is_address(node) && !facts.iter().flatten().any(unit))
