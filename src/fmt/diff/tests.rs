@@ -316,6 +316,27 @@ fn diff_applies_back_to_the_new_text_for_scattered_edits() {
     }
 }
 
+/// A table has at most 2^28 cells, one bit for each.
+#[test]
+fn a_table_has_a_bound_of_cells() {
+    let table = |old: &str, new: &str| {
+        let (old, new): (Vec<_>, Vec<_>) = (old.lines().collect(), new.lines().collect());
+        table_of(&old, &new)
+    };
+    let changed = |n: usize| (1..=n).collect::<Vec<_>>();
+    let full = 16_384;
+    let old = numbered(full, &[]);
+    let all = numbered(full, &changed(full));
+    assert_eq!(table(&old, &all), (0, 0, 1 << 28));
+    let one_more = numbered(full + 1, &changed(full + 1));
+    assert_eq!(table(&old, &one_more), (0, 0, 0));
+    // The equal lines at the start leave the table only above the bound.
+    let (few, one) = (numbered(40, &[]), numbered(40, &[20]));
+    assert_eq!(table(&few, &one), (0, 20, 400));
+    let (many, one) = (numbered(40_000, &[]), numbered(40_000, &[20_000]));
+    assert_eq!(table(&many, &one), (19_999, 20_000, 1));
+}
+
 /// One bit for each pair of these lines would be 200 MB, and the file has one change.
 #[test]
 fn one_changed_line_of_many_needs_no_large_table() {

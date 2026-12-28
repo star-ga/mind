@@ -83,3 +83,4 @@ runs:
     # What std does at the edge of its ranges, also a stop with exit status 77.
     - uses: ./.github/actions/std-edges
     - uses: ./.github/actions/mind-fmt
+    - uses: ./.github/actions/tool-self-tests

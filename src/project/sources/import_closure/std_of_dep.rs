@@ -14,16 +14,22 @@ use super::declared_imports;
 use crate::project::path_deps::DepRoot;
 use crate::project::sources::module_path_of;
 
-/// The bundled text of `std.<module>`. A mindc without the std bundle has none.
-fn bundled(module: &str) -> Option<&'static str> {
-    #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
-    return crate::project::stdlib::std_source(&format!("std.{module}"));
-    #[cfg(not(any(feature = "cross-module-imports", feature = "std-surface")))]
-    return Some(module).and(None);
+/// True when a file with this text is another module than the `std.<module>` of this mindc. A builtin
+/// module has no text, so each file is another one. A mindc without the std bundle has no modules.
+#[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
+fn replaces(module: &str, text: &str) -> bool {
+    use crate::project::stdlib::{is_shipped_std_module, std_source};
+    let name = format!("std.{module}");
+    is_shipped_std_module(&name) && std_source(&name) != Some(text)
 }
 
-/// Refuse a file of a dependency that is part of the build as `crate.std.<m>` with another text
-/// than the bundled `std.<m>`, when a file of the build imports `std.<m>`.
+#[cfg(not(any(feature = "cross-module-imports", feature = "std-surface")))]
+fn replaces(_module: &str, _text: &str) -> bool {
+    false
+}
+
+/// Refuse a file of a dependency that is part of the build as `crate.std.<m>` and is not the
+/// `std.<m>` of this mindc, when a file of the build imports `std.<m>`.
 pub(super) fn check(
     deps: &[DepRoot],
     walked: &[PathBuf],
@@ -40,7 +46,7 @@ pub(super) fn check(
         let Some(module) = key.strip_prefix("crate.std.") else {
             continue;
         };
-        if bundled(module).is_none_or(|bundled| bundled == text(index)) {
+        if !replaces(module, &text(index)) {
             continue;
         }
         let asks =
@@ -51,7 +57,7 @@ pub(super) fn check(
         if let Some(&user) = user {
             return Err(anyhow!(
                 "{} imports `std.{module}`, and {} of path dependency `{}` has the name of that \
-                 module and another text: only the root package may replace a `std.` module, so \
+                 module: only the root package may replace a `std.` module, so \
                  rename the file of the dependency",
                 walked[user].display(),
                 file.display(),

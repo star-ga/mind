@@ -6,8 +6,8 @@
 
 use std::collections::BTreeSet;
 
-use super::active_module_table::owned_consts;
-use super::module_table::collect_module_exports;
+use super::active_module_table::{ResolvedImportMap, owned_consts};
+use super::module_table::{ModuleTable, collect_module_exports};
 use super::single_file_scope::link_import_map;
 use crate::ast::{Module, Node};
 
@@ -69,8 +69,11 @@ fn hidden(parsed: &[(String, Module)]) -> BTreeSet<(String, String)> {
 /// cross-module reference to an ambiguous const fails closed with a clean
 /// diagnostic instead of resolving to a value-less name.
 ///
-/// A declaration that no reader can mean by the bare name stands aside: see [`hidden`].
+/// A declaration that no reader can mean by the bare name stands aside: see [`hidden`]. A call
+/// that is written with the word of a std module keeps it: see `of_std::all_named`.
 pub(super) fn build_project_consts(
+    table: &ModuleTable,
+    imports: Option<&ResolvedImportMap>,
     parsed: &[(String, crate::ast::Module)],
 ) -> (
     std::collections::BTreeMap<String, crate::ast::Node>,
@@ -144,6 +147,7 @@ pub(super) fn build_project_consts(
             }
         }
     }
+    let parsed = &*crate::number_fns::of_std::all_named(table, imports, parsed);
     let (mut out, mut poisoned) = Default::default();
     let hidden = hidden(parsed);
     for (path, module) in parsed {

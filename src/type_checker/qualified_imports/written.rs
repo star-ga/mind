@@ -190,6 +190,17 @@ impl Written {
         Some((owner, only && !self.own.contains(&name)))
     }
 
+    /// Is `qualifier.name` a function that the compiler makes (`number_fns::of_std`), and is the
+    /// bare name, which lowering has, one of this file or of another module of the program?
+    fn answered_by_program(&self, qualifier: &str, name: &str) -> bool {
+        let made = |path: &String| crate::number_fns::of_std::gives(path, name);
+        let paths = self.paths(qualifier);
+        !paths.is_empty()
+            && paths.iter().all(made)
+            && (self.own.contains(&(name.to_string(), Member::Function))
+                || crate::number_fns::of_std::seen(name) == Some(false))
+    }
+
     /// Does `at` lie in the value of a constant of the file?
     fn in_a_value(&self, at: Span) -> bool {
         (self.values.iter()).any(|v| v.start() <= at.start() && at.end() <= v.end())
@@ -241,8 +252,11 @@ pub(in crate::type_checker) fn check(
         bare_constants::check(&file, item, src, path, errors);
         walk(item, &mut |node| {
             let found = match node {
-                // `tensor.zeros` is the whole name of a builtin.
-                Node::Call { callee, span, .. } if !callee.starts_with("tensor.") => {
+                // `tensor.zeros` is the whole name of a builtin, `std.math.abs` that of a function.
+                Node::Call { callee, span, .. }
+                    if !callee.starts_with("tensor.")
+                        && (!callee.contains('.') || crate::number_fns::find(callee).is_none()) =>
+                {
                     file.fault(callee, *span, Member::Function, false)
                 }
                 Node::Lit(Literal::Ident(name), span) => {
@@ -313,6 +327,11 @@ impl Written {
         };
         let has = |kind| self.has(&module, &name, kind);
         let own = self.constants.contains(&name);
+        if kind == Member::Function && self.answered_by_program(&module, &name) {
+            let why = "a function of the program with that name would answer; give it another name";
+            let text = format!("`{module}.{name}` is a function of std, and {why}");
+            return Some((text, span, UNKNOWN_IDENT_CODE));
+        }
         if has(kind) || (receiver && has(Member::Type) && !own) {
             return None;
         }

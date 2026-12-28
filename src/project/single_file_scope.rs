@@ -723,7 +723,7 @@ fn capture_scope(
     // different values is left out of the table (`build_project_consts`), so
     // lowering never inlines the wrong owner's value; owner-qualified
     // references (`left.VALUE`) still check and evaluate.
-    let (consts, _ambiguous) = super::build_project_consts(&parsed);
+    let (consts, _) = super::build_project_consts(&table, Some(&resolved_imports), &parsed);
     // Build qualified type visibility with the same owner bindings used by
     // native linking; raw basenames are insufficient for a root-level entry.
     let _resolved_guard =

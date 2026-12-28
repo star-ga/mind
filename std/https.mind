@@ -606,64 +606,25 @@ fn https_session(state: i64, conn: i64, ent: i64, ent_len: i64, req: i64, resp: 
         }
     }
     __mind_free(buf);
-    __mind_free(app);
+    // The decrypted response does not stay in the freed block.
+    std_wipe_free(app, 16384);
     result
 }
 
-// One request: GET (is_post 0) or POST (is_post 1) with the caller header
-// block [hdr, hdr+hdr_len) against the bundle at the NUL-terminated
-// `ca_path` (0: https_default_ca_path()). Always returns a response record.
-fn https_request(is_post: i64, url: i64, url_len: i64, hdr: i64, hdr_len: i64, body: i64, body_len: i64, ct: i64, ct_len: i64, ca_path: i64) -> i64 {
-    let resp: i64 = hx_resp_new();
-    let u: i64 = hx_url_new();
-    if hx_url_parse(url, url_len, u) != 0 {
-        __mind_free(u);
-        return hx_fail(resp, https_err_url());
-    }
-    let req: i64 = hx_build_request(is_post, url, u, hdr, hdr_len, body, body_len, ct, ct_len);
-    if req < 0 {
-        __mind_free(u);
-        return hx_fail(resp, req);
-    }
-    let blob: i64 = hio_load_anchors(ca_path);
-    if blob < 0 {
-        __mind_free(u);
-        __mind_free(__mind_load_i64(req));
-        __mind_free(req);
-        return hx_fail(resp, https_err_ca_bundle());
-    }
-    let wire: i64 = https_anchor_wire(blob);
-    __mind_free(blob);
-    let unix_s: i64 = hio_now_unix();
-    if unix_s < 0 {
-        return hx_fail(resp, https_err_io());
-    }
-    let host: i64 = url + hx_url_host_off(u);
-    let hlen: i64 = hx_url_host_len(u);
-    let port: i64 = hx_url_port(u);
-    __mind_free(u);
-    let started: i64 = hio_now_mono_ms();
-    if started < 0 {
-        return hx_fail(resp, https_err_io());
-    }
-    let deadline: i64 = started + hio_deadline_s() * 1000;
-    let conn: i64 = tcp_connect_host(host, hlen, port);
-    if conn == 0 {
-        return hx_fail(resp, https_err_connect());
-    }
+// One request over the open socket `conn`. Returns 1 or a negative code.
+fn https_over_socket(url: i64, u: i64, req: i64, wire: i64, unix_s: i64, conn: i64, resp: i64, deadline: i64) -> i64 {
     if tcp_set_io_timeout(conn, hio_io_timeout_s() * 1000) != 0 {
-        tcp_close(conn);
-        return hx_fail(resp, https_err_io());
+        return https_err_io();
     }
     let need: i64 = tls13c_entropy_need(21);
     let ent: i64 = __mind_alloc(need);
     if entropy_fill(ent, need) != 0 {
-        tcp_close(conn);
-        return hx_fail(resp, https_err_entropy());
+        std_wipe_free(ent, need);
+        return https_err_entropy();
     }
     let state: i64 = __mind_alloc(tls13c_state_size());
     let mut result: i64 = 0;
-    if tls13c_init(state, ent, need, __mind_load_i64(wire), __mind_load_i64(wire + 8), host, hlen, unix_s, 0, 21) != 0 {
+    if tls13c_init(state, ent, need, __mind_load_i64(wire), __mind_load_i64(wire + 8), url + hx_url_host_off(u), hx_url_host_len(u), unix_s, 0, 21) != 0 {
         result = https_err_tls();
     } else {
         let ch: i64 = __mind_alloc(8192);
@@ -682,15 +643,54 @@ fn https_request(is_post: i64, url: i64, url_len: i64, hdr: i64, hdr_len: i64, b
     }
     hx_set_verdict(resp, tls13c_verdict(state));
     tls13c_close(state);
+    std_wipe_free(ent, need);
+    std_wipe_free(state, tls13c_state_size());
+    result
+}
+
+// Clocks and socket of one request. Returns 1 or a negative code.
+fn https_exchange(url: i64, u: i64, req: i64, wire: i64, resp: i64) -> i64 {
+    let unix_s: i64 = hio_now_unix();
+    let started: i64 = hio_now_mono_ms();
+    if unix_s < 0 || started < 0 {
+        return https_err_io();
+    }
+    let deadline: i64 = started + hio_deadline_s() * 1000;
+    let conn: i64 = tcp_connect_host(url + hx_url_host_off(u), hx_url_host_len(u), hx_url_port(u));
+    if conn == 0 {
+        return https_err_connect();
+    }
+    let result: i64 = https_over_socket(url, u, req, wire, unix_s, conn, resp, deadline);
     tcp_close(conn);
-    tls13c_zero(ent, need);
-    __mind_free(ent);
-    tls13c_zero(state, tls13c_state_size());
-    __mind_free(state);
-    __mind_free(__mind_load_i64(wire));
-    __mind_free(wire);
-    __mind_free(__mind_load_i64(req));
-    __mind_free(req);
+    result
+}
+
+// One request: GET (is_post 0) or POST (is_post 1) with the caller header
+// block [hdr, hdr+hdr_len) against the bundle at the NUL-terminated
+// `ca_path` (0: https_default_ca_path()). Always returns a response record.
+fn https_request(is_post: i64, url: i64, url_len: i64, hdr: i64, hdr_len: i64, body: i64, body_len: i64, ct: i64, ct_len: i64, ca_path: i64) -> i64 {
+    let resp: i64 = hx_resp_new();
+    let u: i64 = hx_url_new();
+    let mut result: i64 = https_err_url();
+    if hx_url_parse(url, url_len, u) == 0 {
+        let req: i64 = hx_build_request(is_post, url, u, hdr, hdr_len, body, body_len, ct, ct_len);
+        result = req;
+        if req > 0 {
+            result = https_err_ca_bundle();
+            let blob: i64 = hio_load_anchors(ca_path);
+            if blob >= 0 {
+                let wire: i64 = https_anchor_wire(blob);
+                __mind_free(blob);
+                result = https_exchange(url, u, req, wire, resp);
+                __mind_free(__mind_load_i64(wire));
+                __mind_free(wire)
+            }
+            // It holds the header lines of the caller (a key, a cookie): zeroed on each way out.
+            std_wipe_free(__mind_load_i64(req), __mind_load_i64(req + 8));
+            __mind_free(req)
+        }
+    }
+    __mind_free(u);
     if result == 1 {
         return resp;
     }

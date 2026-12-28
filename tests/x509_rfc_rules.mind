@@ -213,6 +213,13 @@ fn check_dots() -> i64 {
     let mut f: i64 = 0;
     f = expect(f, 151, "151\n", name_match("www.example.com.", "www.example.com."), 0);
     f = expect(f, 152, "152\n", name_match("a..example.com", "a..example.com"), 0);
+    f = expect(f, 155, "155\n", name_match("::ffff:10.0.0.1", "::ffff:10.0.0.1"), 0);
+    f = expect(f, 156, "156\n", name_match("a b.example.com", "a b.example.com"), 0);
+    f = expect(f, 157, "157\n", name_match("*.example.com", "a b.example.com"), 0);
+    f = expect(f, 158, "158\n", name_match("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com"), 1);
+    f = expect(f, 159, "159\n", name_match("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com"), 0);
+    f = expect(f, 160, "160\n", name_match("a_b.xn--bcher-kva.test", "a_b.xn--bcher-kva.test"), 1);
+    f = expect(f, 216, "216\n", name_match("*example.com", "wwwexample.com"), 0);
     f = expect(f, 153, "153\n", constrained("3011a10f300d820b6578616d706c652e636f6d", "82107777772e6578616d706c652e636f6d2e"), 0 - 17);
     f = expect(f, 154, "154\n", constrained("3011a00f300d820b6578616d706c652e636f6d", "820c2e6578616d706c652e636f6d"), 0 - 17);
     f
@@ -289,6 +296,7 @@ fn check_base_bytes() -> i64 {
 fn check_lists() -> i64 {
     let mut f: i64 = 0;
     f = expect(f, 211, "211\n", exts("300b0603551d25040430020500"), 0 - 1);
+    f = expect(f, 214, "214\n", exts("30160603551d25040f300d06082b06010505070301020105"), 0 - 1);
     f = expect(f, 212, "212\n", exts("30090603551d2504023000"), 0 - 1);
     f = expect(f, 213, "213\n", exts("30090603551d1104023000"), 0 - 1);
     f
@@ -326,7 +334,11 @@ fn check_constraints() -> i64 {
     f = expect(f, 106, "106\n", constrained("3011a10f300d820b6578616d706c652e636f6d", "820d612e6578616d706c652e636f6d"), 0 - 17);
     f = expect(f, 107, "107\n", constrained("3011a10f300d820b6578616d706c652e636f6d", "820b6578616d706c652e6f7267"), 0);
     f = expect(f, 108, "108\n", constrained("3013a111300f820d612e6578616d706c652e636f6d", "820d2a2e6578616d706c652e636f6d"), 0 - 17);
-    f = expect(f, 109, "109\n", constrained("3000", "820b6578616d706c652e6f7267"), 0 - 1);
+    f = expect(f, 109, "109\n", constrained("3011a10f300d820b6578616d706c652e636f6d", "82107777772e6578616d706c652e636f6d20"), 0 - 17);
+    f = expect(f, 110, "110\n", constrained("3011a10f300d820b6578616d706c652e636f6d", "82107777772e6578616d706c652e6f72672f"), 0 - 17);
+    f = expect(f, 111, "111\n", constrained("3011a10f300d820b6578616d706c652e636f6d", "820d2a2e6578616d706c652e6f7267"), 0);
+    f = expect(f, 112, "112\n", constrained("3011a10f300d820b6578616d706c652e636f6d", "820e772a2e6578616d706c652e6f7267"), 0 - 17);
+    f = expect(f, 113, "113\n", constrained("3000", "820b6578616d706c652e6f7267"), 0 - 1);
     f
 }
 

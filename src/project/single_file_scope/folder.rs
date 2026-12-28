@@ -19,7 +19,7 @@ pub(super) fn install(
     if let Some(files) = &enums.string_project {
         files.are_programs_of_their_own();
     }
-    let (consts, _ambiguous) = crate::project::build_project_consts(parsed);
+    let (consts, _ambiguous) = crate::project::build_project_consts(&table, None, parsed);
     let mut guard = ProjectTableGuard::install_with_enums(table, enums);
     guard._consts = Some(ConstsGuard::install(&consts));
     guard

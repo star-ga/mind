@@ -23,7 +23,7 @@ use super::module_table::ModuleTable;
 mod bare_scope;
 mod bare_select;
 pub(crate) mod owned_consts;
-mod qualified;
+pub(crate) mod qualified;
 #[cfg(feature = "std-surface")]
 pub(crate) use qualified::withheld;
 pub(crate) use qualified::{
@@ -31,7 +31,7 @@ pub(crate) use qualified::{
     two_modules,
 };
 
-pub(super) type ResolvedImportMap = BTreeMap<(String, Vec<String>), String>;
+pub(crate) type ResolvedImportMap = BTreeMap<(String, Vec<String>), String>;
 type QualifiedImportMap = BTreeMap<(String, usize, usize, String, bool), String>;
 
 thread_local! {

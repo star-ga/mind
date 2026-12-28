@@ -3,6 +3,7 @@
 // of this file). The certificate record is std.x509_record.
 
 import std.arena;
+import std.x509_bignum;
 import std.x509_der;
 import std.x509_ext;
 import std.x509_name;
@@ -76,15 +77,14 @@ pub fn x509_issuer_matches(child: i64, parent: i64) -> i64 {
 // 1 iff the anchor record's subject is the issuer of one of the `count`
 // supplied certificate records.
 fn x509_anchor_issues_any(recs: i64, count: i64, anchor: i64) -> i64 {
-    let mut found: i64 = 0;
     let mut ci: i64 = 0;
-    while found == 0 && ci < count {
+    while ci < count {
         if x509_issuer_matches(recs + ci * 288, anchor) == 1 {
-            found = 1;
+            return 1;
         }
         ci = ci + 1;
     }
-    found
+    0
 }
 
 // Signature verifications one chain validation may spend over its whole path
@@ -112,10 +112,8 @@ fn x509_repeat_mask(recs: i64, count: i64) -> i64 {
         let mut j: i64 = 0;
         while j < ci {
             let o: i64 = recs + j * 288;
-            if __mind_load_i64(c + 8) == __mind_load_i64(o + 8) {
-                if xb_eq(__mind_load_i64(c), __mind_load_i64(o), __mind_load_i64(c + 8)) == 1 {
-                    mask = mask | (1 << ci);
-                }
+            if __mind_load_i64(c + 8) == __mind_load_i64(o + 8) && xb_eq(__mind_load_i64(c), __mind_load_i64(o), __mind_load_i64(c + 8)) == 1 {
+                mask = mask | (1 << ci);
             }
             j = j + 1;
         }
@@ -143,7 +141,7 @@ fn x509_path_verify(child: i64, parent: i64, path: i64, budget: i64) -> i64 {
 // Every signature verification is charged to the `budget` cell and its work to
 // `path + 64`, and a spent budget (-13) ends the whole search.
 #[protection]
-pub fn x509_path_search(recs: i64, count: i64, anchors: i64, acount: i64, path: i64, depth: i64, used: i64, now: i64, budget: i64) -> i64 {
+fn x509_path_walk(recs: i64, count: i64, anchors: i64, acount: i64, path: i64, depth: i64, used: i64, now: i64, budget: i64) -> i64 {
     let child: i64 = __mind_load_i64(path + (depth - 1) * 8);
     let mut error: i64 = -7;
     let mut ai: i64 = 0;
@@ -161,10 +159,7 @@ pub fn x509_path_search(recs: i64, count: i64, anchors: i64, acount: i64, path: 
             if arc == 0 {
                 arc = x509_path_verify(child, anchor, path, budget);
             }
-            if arc == 0 {
-                return 0;
-            }
-            if arc == -13 {
+            if arc == 0 || arc == -13 {
                 return arc;
             }
             if error == -7 {
@@ -187,12 +182,9 @@ pub fn x509_path_search(recs: i64, count: i64, anchors: i64, acount: i64, path: 
             }
             if rc == 0 {
                 __mind_store_i64(path + depth * 8, parent);
-                rc = x509_path_search(recs, count, anchors, acount, path, depth + 1, used | bit, now, budget);
+                rc = x509_path_walk(recs, count, anchors, acount, path, depth + 1, used | bit, now, budget);
             }
-            if rc == 0 {
-                return 0;
-            }
-            if rc == -13 {
+            if rc == 0 || rc == -13 {
                 return rc;
             }
             if error == -7 {
@@ -202,6 +194,23 @@ pub fn x509_path_search(recs: i64, count: i64, anchors: i64, acount: i64, path: 
         ci = ci + 1;
     }
     error
+}
+
+// x509_path_search — the search from the first `depth` certificate records of
+// `path`, 8 positions of the caller (a depth outside 1..=8 is -13). They hold the
+// path that was tried last. The work of the RSA checks has its bound here.
+#[protection]
+pub fn x509_path_search(recs: i64, count: i64, anchors: i64, acount: i64, path: i64, depth: i64, used: i64, now: i64, budget: i64) -> i64 {
+    if depth < 1 || depth > 8 {
+        return -13;
+    }
+    let own: i64 = __mind_alloc(72);
+    bn_copy(own, path, 8);
+    __mind_store_i64(own + 64, x509_path_mul_budget());
+    let verdict: i64 = x509_path_walk(recs, count, anchors, acount, own, depth, used, now, budget);
+    bn_copy(path, own, 8);
+    __mind_free(own);
+    verdict
 }
 
 // No good path is left. The refusal of the first bag certificate that broke a
@@ -377,9 +386,8 @@ pub fn x509_verify_server_chain_budget(chain: i64, anchors: i64, expected_dns: i
         }
         j = j + 1;
     }
-    let path: i64 = __mind_alloc(72);
+    let path: i64 = __mind_alloc(64);
     __mind_store_i64(path, leaf);
-    __mind_store_i64(path + 64, x509_path_mul_budget());
     let used: i64 = 1 | bad | x509_repeat_mask(recs, count);
     let found: i64 = x509_path_search(recs, count, arecs, valid_anchors, path, 1, used, now_unix, budget);
     if found == -7 {

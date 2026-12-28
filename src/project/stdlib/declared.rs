@@ -126,7 +126,8 @@ mod tests {
             let refs: Vec<_> = all.iter().map(|(path, m)| (path.clone(), m)).collect();
             let table = build_module_table(&refs);
             let exports: Vec<_> = refs.iter().map(|(path, _)| table.get(path)).collect();
-            let (enums, consts) = (build_global_enums(all), build_project_consts(all));
+            let consts = build_project_consts(&table, None, all);
+            let enums = build_global_enums(all);
             format!("{exports:?} {enums:?} {consts:?}")
         };
         assert!(tables(&whole) == tables(&declared), "the tables differ");

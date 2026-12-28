@@ -10,6 +10,9 @@ use std::collections::BTreeSet;
 
 use crate::ast::{Module, Node};
 
+#[cfg(feature = "cross-module-imports")]
+pub(crate) mod of_std;
+
 pub(crate) const MODULE: &str = "std.num";
 
 /// Name, argument count, `i64` function and `f64` function.
@@ -29,7 +32,13 @@ pub(crate) const NUMBER_FNS: [NumberFn; 6] = [
     ("pow", 2, "__mind_num_pow_i64", None),
 ];
 
+/// The number function `name`, also with the std module that it is written with (`of_std`).
 pub(crate) fn find(name: &str) -> Option<&'static NumberFn> {
+    #[cfg(feature = "cross-module-imports")]
+    let name = match name.rsplit_once('.') {
+        Some((module, name)) if of_std::no_source(module) => name,
+        _ => name,
+    };
     NUMBER_FNS.iter().find(|f| f.0 == name)
 }
 
@@ -66,8 +75,12 @@ pub(crate) fn declared(items: &[Node], out: &mut BTreeSet<String>) {
     }
 }
 
-/// Does `module` call one of the names that it does not declare itself?
+/// Does `module` call one of the names that it does not declare itself, or one of std?
 pub(crate) fn calls_one(module: &Module) -> bool {
+    #[cfg(feature = "cross-module-imports")]
+    if of_std::calls_one(module) {
+        return true;
+    }
     let mut own = BTreeSet::new();
     declared(&module.items, &mut own);
     let found = |node: &Node| {

@@ -1574,7 +1574,7 @@ fn compile_sources(
         // here and reaching the value-less fail-closed panic in lowering. A
         // module's OWN use of the const is unaffected — it resolves against local
         // scope / MODULE_CONSTS, not this surface.
-        let (project_consts, poisoned_consts) = build_project_consts(&parsed);
+        let (project_consts, poisoned_consts) = build_project_consts(&table, None, &parsed);
         table.prune_exported(&poisoned_consts);
         let table_guard = single_file_scope::ProjectTableGuard::install_executable(table, &parsed);
         // Every enum declared in any source, set at project scope so that a sibling's enum

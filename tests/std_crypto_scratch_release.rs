@@ -13,8 +13,9 @@
 //! 3. no `return` follows the first allocation (a single exit releases all).
 //!
 //! std/aes_gcm.mind and std/mlkem768.mind have their own rule files
-//! (tests/std_aes_gcm_source_rules.rs, tests/std_mlkem768_ct.rs). The runtime
-//! half is tests/std_crypto_scratch_runtime.rs.
+//! (tests/std_aes_gcm_source_rules.rs, tests/std_mlkem768_ct.rs); the lengths of
+//! the first and the order of each helper are held here. The runtime half is
+//! tests/std_crypto_scratch_runtime.rs.
 
 use std::path::PathBuf;
 
@@ -26,6 +27,7 @@ const MODULES: &[(&str, &str)] = &[
     ("chacha20_poly1305", SHARED.1),
     ("hkdf", SHARED.1),
     ("keccak", "keccak_wipe_free"),
+    ("sha256", "sha256_wipe_free"),
     ("sha512", "sha512_wipe_free"),
     ("rsa_pss", SHARED.1),
     ("ecdsa_p256", SHARED.1),
@@ -91,8 +93,11 @@ fn check_fn(name: &str, body: &str, helper: &str) -> Vec<String> {
     let wipes = body.matches(&format!("{helper}(")).count();
     let frees = body.matches("__mind_free(").count();
     if name == helper {
-        let zeroes = body.contains("__mind_store_i8(") || body.contains("__mind_store_i64(");
-        if frees != 1 || !zeroes || allocs != 0 {
+        // No store stands behind the free: that memory can be another buffer by then.
+        let stores = ["__mind_store_i8(", "__mind_store_i64("];
+        let last = stores.iter().filter_map(|store| body.rfind(store)).max();
+        let zeroes_first = last.is_some_and(|last| body.find("__mind_free(") > Some(last));
+        if frees != 1 || !zeroes_first || allocs != 0 {
             bad.push(format!("{name}: must zero, then free exactly once"));
         }
         return bad;
@@ -178,6 +183,12 @@ fn rule_positive_controls() {
     assert_eq!(check_fn("f", short, "x_wipe_free").len(), 1);
     let no_zero = "    __mind_free(p);\n    0\n";
     assert_eq!(check_fn("x_wipe_free", no_zero, "x_wipe_free").len(), 1);
+    // The free must stand behind the last zero.
+    let zero = "    while i < n {\n        __mind_store_i8(p + i, 0);\n        i = i + 1;\n    }\n";
+    let first = format!("    __mind_free(p);\n{zero}    0\n");
+    assert_eq!(check_fn("x_wipe_free", &first, "x_wipe_free").len(), 1);
+    let last = format!("{zero}    __mind_free(p);\n    0\n");
+    assert!(check_fn("x_wipe_free", &last, "x_wipe_free").is_empty());
     // The parser sees the functions of a real module.
     let fns = functions(&strip_comments(&source("hkdf")));
     assert!(
@@ -215,6 +226,22 @@ fn every_scratch_buffer_is_wiped_and_freed() {
     );
 }
 
+/// std/aes_gcm.mind: the round keys, the S-box and each other buffer are zeroed over the length
+/// that was allocated, and the helpers of the modules with a rule file of their own free last.
+#[test]
+fn the_buffers_of_aes_gcm_are_wiped_over_their_length() {
+    let (allocs, bad) = check_module("aes_gcm", "gcm_wipe_free");
+    assert!(allocs > 0 && bad.is_empty(), "{allocs} buffers: {bad:?}");
+    let code = strip_comments(&source("aes_gcm"));
+    // The round keys of AES-128: 11 of 16 bytes, for the block function, seal and open.
+    assert_eq!(code.matches("gcm_wipe_free(rk, 176)").count(), 3);
+    let fns = functions(&strip_comments(&source("mlkem768")));
+    let (name, body) = fns.iter().find(|(n, _)| n == "mlkem_wipe").unwrap();
+    // It zeroes with a function of its own.
+    let zero = body.replace("mlkem_mem_zero(", "__mind_store_i8(");
+    assert!(check_fn(name, &zero, "mlkem_wipe").is_empty(), "{body}");
+}
+
 /// The functions of larger modules that hold a secret block: each call that
 /// releases it, with the number of places.
 const BLOCKS: &[(&str, &str, &str, usize)] = &[
@@ -233,7 +260,43 @@ const BLOCKS: &[(&str, &str, &str, usize)] = &[
         3,
     ),
     ("https", "tls13c_consume_hs_messages", "(fin, 36)", 2),
+    ("https", "https_session", "(app, 16384)", 1),
+    ("https", "https_over_socket", "(ent, need)", 2),
+    (
+        "https",
+        "https_over_socket",
+        "(state, tls13c_state_size())",
+        1,
+    ),
+    (
+        "https",
+        "https_request",
+        "(__mind_load_i64(req), __mind_load_i64(req + 8))",
+        1,
+    ),
+    (
+        "https_record",
+        "tls13rl_pend_release",
+        "(plain, tls13ci_max_record())",
+        1,
+    ),
+    (
+        "https_http1",
+        "https_free",
+        "(raw, __mind_load_i64(r + 40))",
+        1,
+    ),
 ];
+
+/// No way out between the place that makes the request of the caller and the one that zeroes it.
+#[test]
+fn the_request_of_the_caller_has_one_way_out() {
+    let fns = functions(&strip_comments(&source("https")));
+    let body = &fns.iter().find(|(n, _)| n == "https_request").unwrap().1;
+    let made = body.find("hx_build_request(").expect("the request is made");
+    let zeroed = body.find("std_wipe_free(").expect("the request is zeroed");
+    assert!(made < zeroed && !has_word(&body[made..zeroed], "return"));
+}
 
 #[test]
 fn each_secret_block_is_wiped_over_its_length() {

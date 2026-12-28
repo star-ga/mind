@@ -15,7 +15,7 @@
 use super::diag_from_span;
 use crate::ast::{Literal, Module, Node, Span};
 use crate::diagnostics::Diagnostic;
-use crate::eval::closures::node_children_mut;
+use crate::eval::closures::parts_mut;
 use std::collections::{BTreeMap, BTreeSet};
 
 const BINDING_HIDES_IMPORT: &str = "E2730";
@@ -89,7 +89,8 @@ fn module_lacks(_path: Span, _member: &str) -> bool {
     false
 }
 
-/// `module` with each path that a local wins read from the local. `None` without such a path.
+/// `module` with each path that a local wins read from the local, and with the whole name in a call
+/// of a number function that is written with its std module. `None` without both.
 pub(crate) fn unfold(module: &Module) -> Option<Module> {
     apply(module, &local_reads(module))
 }
@@ -143,6 +144,14 @@ fn declares_none(owner: &str, member: &str) -> bool {
 /// `module` with the paths of `reads` as the parser reads them for a name that is no import.
 /// A path that this pass cannot write stays, so the check refuses its binding.
 pub(crate) fn apply(module: &Module, reads: &BTreeSet<At>) -> Option<Module> {
+    let read = read_locals(module, reads);
+    #[cfg(feature = "cross-module-imports")]
+    return crate::number_fns::of_std::named(read.as_ref().unwrap_or(module)).or(read);
+    #[cfg(not(feature = "cross-module-imports"))]
+    read
+}
+
+fn read_locals(module: &Module, reads: &BTreeSet<At>) -> Option<Module> {
     let mut heads = Heads::new();
     for (_, path, member, _) in &module.spelling.local_heads {
         let at = (path.start(), path.end());
@@ -188,23 +197,12 @@ fn receiver(from: usize, path: &str) -> Box<Node> {
 }
 
 fn read_local(node: &mut Node, heads: &Heads, done: &mut BTreeSet<At>) {
-    match node {
-        Node::FnDef(function, _) => each(&mut function.body, heads, done),
-        Node::Closure(closure, _) => each(&mut closure.body, heads, done),
-        Node::ImplBlock { methods, .. } => each(methods, heads, done),
-        _ => node_children_mut(node)
-            .into_iter()
-            .for_each(|child| read_local(child, heads, done)),
+    for part in parts_mut(node) {
+        read_local(part, heads, done);
     }
     if let Some((at, read)) = local_form(node, heads) {
         done.insert(at);
         *node = read;
-    }
-}
-
-fn each(nodes: &mut [Node], heads: &Heads, done: &mut BTreeSet<At>) {
-    for node in nodes {
-        read_local(node, heads, done);
     }
 }
 

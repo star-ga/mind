@@ -8,11 +8,12 @@
 //   - Request line + Host + caller-supplied extra headers + body
 //   - Response status-line + headers + Content-Length-bounded body
 //   - Bounds: a header block of 32,768 bytes, a body of 256 MiB, 120 seconds for
-//     each read or write; a response past one of them is an error (0)
+//     each read or write; a response past one of them is an error (0), and so is
+//     one whose length or field lines have two readings
 //   - Interop: hand http_body_addr/http_body_len straight to jv_parse
 //
 // Phase 1 explicitly OUT OF SCOPE (fail loudly, never silently mis-parse):
-//   - chunked Transfer-Encoding responses
+//   - responses with a Transfer-Encoding (chunked, gzip, ...)
 //   - responses with neither Content-Length nor Transfer-Encoding
 //   - HTTPS/TLS (net.mind has none; RFC 0011 scope)
 //   - hostname/DNS resolution (net.mind's tcp_connect only does inet_pton;
@@ -123,53 +124,17 @@ fn http_ci_eq(a_addr: i64, a_len: i64, t_addr: i64, t_len: i64) -> i64 {
     ok
 }
 
-// http_ci_contains — is target `t` a case-insensitive substring of `h`?
-fn http_ci_contains(h_addr: i64, h_len: i64, t_addr: i64, t_len: i64) -> i64 {
-    if t_len == 0 {
-        return 1;
-    }
-    if t_len > h_len {
-        return 0;
-    }
-    let mut i: i64 = 0;
-    let mut found: i64 = 0;
-    while i + t_len <= h_len {
-        let mut j: i64 = 0;
-        let mut ok: i64 = 1;
-        while j < t_len {
-            if http_lower(http_lb(h_addr, i + j)) == http_lower(http_lb(t_addr, j)) {
-                j = j + 1;
-            } else {
-                ok = 0;
-                j = t_len;
-            }
-        }
-        if ok == 1 {
-            found = 1;
-            i = h_len + t_len;
-        } else {
-            i = i + 1;
-        }
-    }
-    found
-}
-
-// http_parse_uint — parse a leading run of decimal digits (skipping any
-// leading spaces) into an i64.  Returns -1 if no digit is present, or more
-// than 18, which an i64 may not hold.
-fn http_parse_uint(addr: i64, len: i64) -> i64 {
-    let mut start: i64 = 0;
-    while start < len && http_lb(addr, start) == 32 {
-        start = start + 1;
-    }
-    let mut p: i64 = start;
-    let mut v: i64 = 0;
-    while p < len && p - start < 19 && http_is_digit(http_lb(addr, p)) == 1 {
-        v = v * 10 + (http_lb(addr, p) - 48);
-        p = p + 1;
-    }
-    if p == start || p - start > 18 {
+// http_parse_len — the value of [addr, addr+len) when all of it is 1 to 18 digits,
+// else -1: a list, a sign or a blank inside names no length.
+fn http_parse_len(addr: i64, len: i64) -> i64 {
+    if len < 1 || len > 18 || http_bytes_in(addr, len, 48, 57) == 0 {
         return -1;
+    }
+    let mut v: i64 = 0;
+    let mut i: i64 = 0;
+    while i < len {
+        v = v * 10 + http_lb(addr, i) - 48;
+        i = i + 1;
     }
     v
 }
@@ -329,63 +294,9 @@ fn http_push_connection_close(s: String) -> String {
     o
 }
 
-// ---------------------------------------------------------------------------
-// Header-name/value lowercase literals for Content-Length / Transfer-Encoding
-// scanning.  Built as Strings so the case-insensitive comparison reuses the
-// same addr/len contract as the parsed header records.
-// ---------------------------------------------------------------------------
-
-// "content-length"
-fn http_lit_content_length() -> String {
-    let mut o: String = string_push_byte(string_new(), 99);
-    o = string_push_byte(o, 111);
-    o = string_push_byte(o, 110);
-    o = string_push_byte(o, 116);
-    o = string_push_byte(o, 101);
-    o = string_push_byte(o, 110);
-    o = string_push_byte(o, 116);
-    o = string_push_byte(o, 45);
-    o = string_push_byte(o, 108);
-    o = string_push_byte(o, 101);
-    o = string_push_byte(o, 110);
-    o = string_push_byte(o, 103);
-    o = string_push_byte(o, 116);
-    o = string_push_byte(o, 104);
-    o
-}
-
-// "transfer-encoding"
-fn http_lit_transfer_encoding() -> String {
-    let mut o: String = string_push_byte(string_new(), 116);
-    o = string_push_byte(o, 114);
-    o = string_push_byte(o, 97);
-    o = string_push_byte(o, 110);
-    o = string_push_byte(o, 115);
-    o = string_push_byte(o, 102);
-    o = string_push_byte(o, 101);
-    o = string_push_byte(o, 114);
-    o = string_push_byte(o, 45);
-    o = string_push_byte(o, 101);
-    o = string_push_byte(o, 110);
-    o = string_push_byte(o, 99);
-    o = string_push_byte(o, 111);
-    o = string_push_byte(o, 100);
-    o = string_push_byte(o, 105);
-    o = string_push_byte(o, 110);
-    o = string_push_byte(o, 103);
-    o
-}
-
-// "chunked"
-fn http_lit_chunked() -> String {
-    let mut o: String = string_push_byte(string_new(), 99);
-    o = string_push_byte(o, 104);
-    o = string_push_byte(o, 117);
-    o = string_push_byte(o, 110);
-    o = string_push_byte(o, 107);
-    o = string_push_byte(o, 101);
-    o = string_push_byte(o, 100);
-    o
+// 1 iff the bytes [a, a+n) are `name` in any case.
+fn http_name_is(a: i64, n: i64, name: String) -> i64 {
+    http_ci_eq(a, n, string_addr(name), string_len(name))
 }
 
 // ---------------------------------------------------------------------------
@@ -444,99 +355,80 @@ fn http_find_crlf(addr: i64, start: i64, limit: i64) -> i64 {
     r
 }
 
-// http_find_colon_sp — index of the ':' of the first ": " in [start, end),
-// or -1.  (RFC 7230 field-line split on the first colon; a single space
-// after the colon is the near-universal OWS the gateway emits.)
-fn http_find_colon_sp(addr: i64, start: i64, end: i64) -> i64 {
+// http_find_byte — index of the first byte `b` in [start, end), or `end`.
+fn http_find_byte(addr: i64, start: i64, end: i64, b: i64) -> i64 {
     let mut j: i64 = start;
-    let mut r: i64 = -1;
-    let mut go: i64 = 1;
-    while go == 1 {
-        if j + 1 >= end {
-            go = 0;
-        } else {
-            if http_lb(addr, j) == 58 {
-                if http_lb(addr, j + 1) == 32 {
-                    r = j;
-                    go = 0;
-                }
-            }
-            if go == 1 {
-                j = j + 1;
-            }
-        }
+    while j < end && http_lb(addr, j) != b {
+        j = j + 1;
     }
-    r
+    j
 }
 
-// http_parse_status — parse the 3-digit code out of the status line.
-// Returns the code (>= 0) or -1 if the status line is malformed.
-fn http_parse_status(addr: i64, hdr_end: i64) -> i64 {
-    let mut i: i64 = 0;
-    let mut sp: i64 = -1;
-    let mut go: i64 = 1;
-    while go == 1 {
-        if i >= hdr_end {
-            go = 0;
-        } else {
-            if http_lb(addr, i) == 32 {
-                sp = i;
-                go = 0;
-            } else {
-                i = i + 1;
-            }
-        }
+fn http_is_blank(b: i64) -> i64 {
+    if b == 32 || b == 9 {
+        return 1;
     }
-    if sp < 0 {
-        return -1;
-    }
-    if sp + 4 > hdr_end {
-        return -1;
-    }
-    let d0: i64 = http_lb(addr, sp + 1);
-    let d1: i64 = http_lb(addr, sp + 2);
-    let d2: i64 = http_lb(addr, sp + 3);
-    if http_is_digit(d0) == 0 {
-        return -1;
-    }
-    if http_is_digit(d1) == 0 {
-        return -1;
-    }
-    if http_is_digit(d2) == 0 {
-        return -1;
-    }
-    (d0 - 48) * 100 + (d1 - 48) * 10 + (d2 - 48)
+    0
 }
 
-// http_parse_headers — split every field line in [line_start, hdr_end) on
-// its first ": " and append the (name, value) String records to keys/vals.
-// Returns the header count.
+// http_parse_status — the code of the status line [addr, addr+len): `HTTP/1.0` or
+// `HTTP/1.1`, a blank, three digits, then the end or a blank and a text without a
+// control byte. Else -1: a CR or LF inside would hide a field line from this client.
+// std.https has the same rule (hx_parse_status).
+fn http_parse_status(addr: i64, len: i64) -> i64 {
+    if len < 12 || http_name_is(addr, 7, "HTTP/1.") == 0 || http_bytes_in(addr + 7, 1, 48, 49) == 0 {
+        return -1;
+    }
+    if http_lb(addr, 8) != 32 || (len > 12 && http_lb(addr, 12) != 32) {
+        return -1;
+    }
+    let mut i: i64 = 12;
+    while i < len {
+        let b: i64 = http_lb(addr, i) & 255;
+        if (b < 32 && b != 9) || b == 127 {
+            return -1;
+        }
+        i = i + 1;
+    }
+    let code: i64 = http_parse_len(addr + 9, 3);
+    if code < 100 {
+        return -1;
+    }
+    code
+}
+
+// http_parse_headers — split every field line in [line_start, hdr_end) at its first
+// colon and append the (name, value) String records to keys/vals, the value without
+// the blanks around it. Returns the header count, or -1 for a line that two readers
+// can take in two ways: a name that is empty or holds a blank or a control byte (a
+// folded line and a line without a colon too), or a CR, LF or NUL inside the line.
 fn http_parse_headers(addr: i64, line_start: i64, hdr_end: i64, keys: i64, vals: i64) -> i64 {
     let mut pos: i64 = line_start;
     let mut count: i64 = 0;
-    let mut go: i64 = 1;
-    while go == 1 {
-        if pos >= hdr_end {
-            go = 0;
-        } else {
-            let mut le: i64 = http_find_crlf(addr, pos, hdr_end);
-            if le < 0 {
-                le = hdr_end;
-            }
-            let colon: i64 = http_find_colon_sp(addr, pos, le);
-            if colon >= 0 {
-                let name_addr: i64 = addr + pos;
-                let name_len: i64 = colon - pos;
-                let val_addr: i64 = addr + colon + 2;
-                let val_len: i64 = le - (colon + 2);
-                let nrec: i64 = http_str_alloc(name_addr, name_len);
-                let vrec: i64 = http_str_alloc(val_addr, val_len);
-                let _ = http_ivec_push(keys, nrec);
-                let _ = http_ivec_push(vals, vrec);
-                count = count + 1;
-            }
-            pos = le + 2;
+    while pos < hdr_end {
+        let mut le: i64 = http_find_crlf(addr, pos, hdr_end);
+        if le < 0 {
+            le = hdr_end;
         }
+        let colon: i64 = http_find_byte(addr, pos, le, 58);
+        if colon == pos || colon == le || http_bytes_in(addr + pos, colon - pos, 33, 126) == 0 {
+            return -1;
+        }
+        if http_find_byte(addr, pos, le, 13) < le || http_find_byte(addr, pos, le, 10) < le || http_find_byte(addr, pos, le, 0) < le {
+            return -1;
+        }
+        let mut from: i64 = colon + 1;
+        let mut to: i64 = le;
+        while from < to && http_is_blank(http_lb(addr, from)) == 1 {
+            from = from + 1;
+        }
+        while to > from && http_is_blank(http_lb(addr, to - 1)) == 1 {
+            to = to - 1;
+        }
+        let _ = http_ivec_push(keys, http_str_alloc(addr + pos, colon - pos));
+        let _ = http_ivec_push(vals, http_str_alloc(addr + from, to - from));
+        count = count + 1;
+        pos = le + 2;
     }
     count
 }
@@ -588,12 +480,65 @@ fn http_request_ok(host: i64, host_len: i64, path: i64, path_len: i64, ct: i64, 
     http_bytes_in(path, path_len, 33, 126) & http_bytes_in(host, host_len, 33, 126) & http_bytes_in(ct, ct_len, 32, 126)
 }
 
+// http_is_token — 1 iff `b` can stand in the name of a field (RFC 9110 5.6.2).
+fn http_is_token(b: i64) -> i64 {
+    let letter: i64 = http_lower(b);
+    if http_is_digit(b) == 1 || (letter >= 97 && letter <= 122) {
+        return 1;
+    }
+    let marks: String = "!#$%&'*+-.^_`|~";
+    if http_find_byte(string_addr(marks), 0, string_len(marks), b) < string_len(marks) {
+        return 1;
+    }
+    0
+}
+
+// http_is_own_name — 1 iff the field changes the framing of the request, or is one that
+// http_do writes itself: Host, Connection, Content-Length, and Content-Type in a POST.
+fn http_is_own_name(a: i64, n: i64, is_post: i64) -> i64 {
+    let own: i64 = http_name_is(a, n, "host") | http_name_is(a, n, "connection") | http_name_is(a, n, "content-length") | (http_name_is(a, n, "content-type") & is_post);
+    let framing: i64 = http_name_is(a, n, "transfer-encoding") | http_name_is(a, n, "te") | http_name_is(a, n, "trailer");
+    own | framing | http_name_is(a, n, "upgrade") | http_name_is(a, n, "expect")
+}
+
+// http_block_ok — 1 iff [h, h+n) is zero or more whole lines `Name: value` CRLF of the
+// caller, each name a token that http_is_own_name does not refuse. A value holds blanks,
+// tabs and bytes that are no control byte, so it can not end its line or the head.
+// std.https has the same rule (hx_headers_ok), with less room.
+fn http_block_ok(h: i64, n: i64, is_post: i64) -> i64 {
+    if n > 0 && h <= 0 {
+        return 0;
+    }
+    let mut pos: i64 = 0;
+    while pos < n {
+        let mut i: i64 = pos;
+        while i < n && http_is_token(http_lb(h, i)) == 1 {
+            i = i + 1;
+        }
+        if i == pos || i == n || http_lb(h, i) != 58 || http_is_own_name(h + pos, i - pos, is_post) == 1 {
+            return 0;
+        }
+        i = i + 1;
+        while i < n && (http_lb(h, i) == 9 || ((http_lb(h, i) & 255) >= 32 && http_lb(h, i) != 127)) {
+            i = i + 1;
+        }
+        if i + 1 >= n || http_lb(h, i) != 13 || http_lb(h, i + 1) != 10 {
+            return 0;
+        }
+        pos = i + 2;
+    }
+    1
+}
+
 // http_do — build the request, open one connection, write it, read and parse
 // the response, and return a 56-byte response record (or 0 on a request part that
 // http_request_ok refuses, before a connection is opened, on any transport/parse
 // failure, past a bound, or on a Phase-1-unsupported response shape).
 fn http_do(is_post: i64, host_addr: i64, host_len: i64, port: i64, path_addr: i64, path_len: i64, extra_headers_addr: i64, extra_headers_len: i64, content_type_addr: i64, content_type_len: i64, body_addr: i64, body_len: i64) -> i64 {
     if http_request_ok(host_addr, host_len, path_addr, path_len, content_type_addr, content_type_len) == 0 {
+        return 0;
+    }
+    if http_block_ok(extra_headers_addr, extra_headers_len, is_post) == 0 {
         return 0;
     }
     // --- Build request bytes ---
@@ -670,26 +615,27 @@ fn http_do(is_post: i64, host_addr: i64, host_len: i64, port: i64, path_addr: i6
     let body_start: i64 = hdr_end + 4;
 
     // --- Parse status line + headers ---
-    let status: i64 = http_parse_status(string_addr(buf), hdr_end);
+    let sl_crlf: i64 = http_find_crlf(string_addr(buf), 0, hdr_end);
+    let status: i64 = http_parse_status(string_addr(buf), sl_crlf);
     if status < 0 {
         tcp_close(conn);
         return 0;
     }
-    let sl_crlf: i64 = http_find_crlf(string_addr(buf), 0, hdr_end);
     let hdr_line_start: i64 = sl_crlf + 2;
     let keys: i64 = http_ivec_new();
     let vals: i64 = http_ivec_new();
     let hdr_count: i64 = http_parse_headers(string_addr(buf), hdr_line_start, hdr_end, keys, vals);
+    if hdr_count < 0 {
+        tcp_close(conn);
+        return 0;
+    }
 
     // --- Scan for Content-Length / Transfer-Encoding (case-insensitive) ---
-    let cl_lit: String = http_lit_content_length();
-    let te_lit: String = http_lit_transfer_encoding();
-    let chunk_lit: String = http_lit_chunked();
     let keys_addr: i64 = __mind_load_i64(keys + 0);
     let vals_addr: i64 = __mind_load_i64(vals + 0);
     let mut content_length: i64 = -1;
     let mut lengths: i64 = 0;
-    let mut te_chunked: i64 = 0;
+    let mut codings: i64 = 0;
     let mut hi: i64 = 0;
     while hi < hdr_count {
         let nrec: i64 = __mind_load_i64(keys_addr + hi * 8);
@@ -698,24 +644,16 @@ fn http_do(is_post: i64, host_addr: i64, host_len: i64, port: i64, path_addr: i6
         let nl: i64 = __mind_load_i64(nrec + 8);
         let va: i64 = __mind_load_i64(vrec + 0);
         let vl: i64 = __mind_load_i64(vrec + 8);
-        if http_ci_eq(na, nl, string_addr(cl_lit), string_len(cl_lit)) == 1 {
-            content_length = http_parse_uint(va, vl);
+        if http_name_is(na, nl, "content-length") == 1 {
+            content_length = http_parse_len(va, vl);
             lengths = lengths + 1;
         }
-        if http_ci_eq(na, nl, string_addr(te_lit), string_len(te_lit)) == 1 {
-            if http_ci_contains(va, vl, string_addr(chunk_lit), string_len(chunk_lit)) == 1 {
-                te_chunked = 1;
-            }
-        }
+        codings = codings + http_name_is(na, nl, "transfer-encoding");
         hi = hi + 1;
     }
-    // Phase 1: chunked bodies, length-less bodies and two lengths are unsupported
-    // -> fail loudly (return 0) rather than guess a body length.
-    if te_chunked == 1 {
-        tcp_close(conn);
-        return 0;
-    }
-    if content_length < 0 || content_length > http_max_body() || lengths > 1 {
+    // Phase 1: a transfer coding, a body without a length and two lengths are
+    // unsupported -> fail loudly (return 0) rather than guess a body length.
+    if content_length < 0 || content_length > http_max_body() || lengths > 1 || codings > 0 {
         tcp_close(conn);
         return 0;
     }
@@ -759,7 +697,9 @@ fn http_do(is_post: i64, host_addr: i64, host_len: i64, port: i64, path_addr: i6
 // (same contract as tcp_connect); `host_len` is the byte count written into
 // the Host header.  `extra_headers_addr/len` is a raw, caller-pre-formatted
 // blob of "Name: value\r\n" lines (e.g. X-API-Key, Accept, or a Cookie header
-// echoed back from a prior response's Set-Cookie — see the module header).
+// echoed back from a prior response's Set-Cookie — see http_header_get). A blob
+// that is not whole lines, or that names a field of the framing or one that the
+// client writes itself (Host, Connection, and Content-Type in a POST), is refused.
 // Returns a response record handle, or 0 on failure.
 pub fn http_get(host_addr: i64, host_len: i64, port: i64, path_addr: i64, path_len: i64, extra_headers_addr: i64, extra_headers_len: i64) -> i64 {
     if http_lens_ok(host_len, path_len, extra_headers_len) == 0 {

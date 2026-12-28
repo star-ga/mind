@@ -232,14 +232,18 @@ pub fn tls13ct_run_rx(f: i64, size: i64) -> i64 {
     if tls13ct_rx_inner(4865, 16385, 0, 23, 1) != 23 || tls13ct_rx_inner(4865, 1, 0, 22, 1) != 0 - 1 {
         return 271;
     }
-    // The scratch of a decrypted record is zeroed before it is released.
+    // The scratch of a decrypted record is zeroed over its whole length before it is
+    // released. The allocator writes its own words into the first 16 bytes.
     let pend: i64 = __mind_alloc(32);
     let plain: i64 = __mind_alloc(tls13ci_max_record());
     tls13c_zero(pend, 32);
+    let last: i64 = tls13ci_max_record() - 1;
+    __mind_store_i8(plain + 16, 90);
     __mind_store_i8(plain + 8000, 90);
+    __mind_store_i8(plain + last, 90);
     __mind_store_i64(pend + 16, plain);
     tls13rl_pend_release(pend);
-    if tls13c_u8(plain + 8000) != 0 {
+    if tls13c_u8(plain + 16) != 0 || tls13c_u8(plain + 8000) != 0 || tls13c_u8(plain + last) != 0 {
         return 273;
     }
     // An empty plaintext handshake record ends the connection.

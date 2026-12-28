@@ -5,8 +5,7 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// Pure byte work: std.https feeds it the decrypted application bytes of one
-// TLS connection.
+// Pure byte work on the decrypted application bytes of one TLS connection.
 //
 // Response framing (RFC 9112 §6): Content-Length, `Transfer-Encoding: chunked`
 // (decoded in place), or a body that ends with the connection, which std.https
@@ -16,6 +15,7 @@
 // Header block at most https_max_header_bytes(), body at most
 // https_max_body(): a larger response is refused, never truncated.
 
+import std.arena;
 import std.https_url;
 
 // ---------------------------------------------------------------------------
@@ -257,7 +257,7 @@ pub fn https_free(r: i64) -> i64 {
     }
     let raw: i64 = __mind_load_i64(r + 32);
     if raw != 0 {
-        __mind_free(raw)
+        std_wipe_free(raw, __mind_load_i64(r + 40))
     }
     __mind_free(r);
     0
@@ -649,17 +649,19 @@ fn hx_step_chunked(r: i64) -> i64 {
             }
         }
     }
-    // Compact: the unread bytes move down behind the decoded body.
+    // Compact: the unread bytes move down behind the decoded body, zeros behind them.
     let unread: i64 = rlen - cpos;
     let mut m: i64 = 0;
-    while m < unread {
-        __mind_store_i8(raw + wpos + m, __mind_load_i8(raw + cpos + m));
+    while wpos + m < rlen {
+        let mut b: i64 = 0;
+        if m < unread {
+            b = __mind_load_i8(raw + cpos + m);
+        }
+        __mind_store_i8(raw + wpos + m, b);
         m = m + 1;
     }
-    rlen = wpos + unread;
-    cpos = wpos;
-    __mind_store_i64(r + 40, rlen);
-    __mind_store_i64(r + 80, cpos);
+    __mind_store_i64(r + 40, wpos + unread);
+    __mind_store_i64(r + 80, wpos);
     __mind_store_i64(r + 88, wpos);
     __mind_store_i64(r + 96, cst);
     __mind_store_i64(r + 104, rem);
@@ -711,8 +713,7 @@ fn hx_step(r: i64) -> i64 {
 
 // hx_feed — append [data, data+n) (decrypted application bytes) and advance
 // the parser. Returns 1 when the response is complete, 0 when more is needed,
-// or a negative code (also recorded in the response).
-// An `n` below 0 is https_err_io().
+// or a negative code (also recorded in the response): https_err_io() for an `n` below 0.
 pub fn hx_feed(r: i64, data: i64, n: i64) -> i64 {
     if __mind_load_i64(r) != 0 {
         return __mind_load_i64(r);
@@ -721,8 +722,7 @@ pub fn hx_feed(r: i64, data: i64, n: i64) -> i64 {
         return 1;
     }
     if n < 0 {
-        hx_fail(r, https_err_io());
-        return __mind_load_i64(r);
+        return __mind_load_i64(hx_fail(r, https_err_io()));
     }
     if __mind_load_i64(r + 32) == 0 {
         // Header block + body + room for one decrypted record of slack.
