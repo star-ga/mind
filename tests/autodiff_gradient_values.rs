@@ -288,7 +288,7 @@ fn a_program_without_a_result_to_differentiate_is_refused() {
             "constant 0",
         ),
         (
-            "fn main(a: i64) -> i64 {\n    return a * a;\n}\n".to_string(),
+            "fn main(argc: i64, argv: i64) -> i64 {\n    return argc * argc + argv * 0;\n}\n".to_string(),
             "a parameter of the function",
         ),
         (

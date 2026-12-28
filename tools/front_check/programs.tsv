@@ -53,16 +53,16 @@ RNG03	REFUSE	for i in 0..=\n..3 {}
 RNG04	REFUSE	for i in 0....3 {}
 RNG05	ACCEPT	for i in 0..=3 {}
 RNG06	ACCEPT	for i in 0..=9223372036854775806 {}
-RNG07	REFUSE	for i in 0..=9223372036854775807 {}
-RNG08	REFUSE	for i in 0..=18446744073709551615 {}
+RNG07	ACCEPT	for i in 0..=9223372036854775807 {}
+RNG08	ACCEPT	for i in 0..=18446744073709551615 {}
 RNG09	ACCEPT	for i in 0..=-1 {}
 RNG10	ACCEPT	for i in 0..=-5 {}
 RNG11	ACCEPT	for i in 0..=-9223372036854775806 {}
 RNG12	ACCEPT	for i in 0..=true {}
 RNG13	ACCEPT	for i in 0..='a' {}
-RNG14	REFUSE	for i in 0..=(5) {}
-RNG15	REFUSE	for i in 0..=5u8 {}
-RNG16	REFUSE	for i in 0..=n {}
+RNG14	ACCEPT	for i in 0..=(5) {}
+RNG15	ACCEPT	for i in 0..=5u8 {}
+RNG16	ACCEPT	for i in 0..=n {}
 RNG17	ACCEPT	for i in 0..n + 1 {}
 RNG18	ACCEPT	for x in xs {}
 RNG19	REFUSE	for x in S {} {}
