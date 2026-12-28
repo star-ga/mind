@@ -12,6 +12,8 @@
 #                 another contract and is not pinned here)
 #   refused=TEXT  the native build exits 3, writes nothing and names TEXT
 # All 13 former silent mismatches are pinned named refusals.
+# A literal that its type does not hold is E2408, and the check says so before the lane looks at the
+# width of the type: nw_u32_param_lit, nw_u8_let_lit and nw_u8_to_std_i64_param.
 # red=3: a pre-lane compiler refuses the program with exit 3 (the RED leg).
 # The corpus is plain text, not `.mind` files, so the front-end differential
 # corpus under tests/fixtures (G2) does not pick up these deliberately
@@ -360,14 +362,14 @@ fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p, 65537); ret
 fn get(p: i64) -> u64 { return __mind_load_i64(p); }
 fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p, 0 - 1); if get(p) > 5 { return 1; } return 2; }
 
-=== nw_u32_param_lit | refused=native-lane-v1 (lane.type.int_width) | red=- | default | native-wave2 checkpoint (38cc419b) tests/native_intrinsic_std_linkage.rs::a_value_reaching_a_non_i64_integer_slot_is_refused
+=== nw_u32_param_lit | refused=E2408 | red=- | default | native-wave2 checkpoint (38cc419b) tests/native_intrinsic_std_linkage.rs::a_value_reaching_a_non_i64_integer_slot_is_refused
 fn f(v: u32) -> i64 { if v > 200 { return 2; } return 3; }
 fn main() -> i64 { return f(4294967396); }
 
-=== nw_u8_let_lit | refused=native-lane-v1 (lane.type.int_width) | red=- | default | native-wave2 checkpoint (38cc419b) tests/native_intrinsic_std_linkage.rs::a_value_reaching_a_non_i64_integer_slot_is_refused
+=== nw_u8_let_lit | refused=E2408 | red=- | default | native-wave2 checkpoint (38cc419b) tests/native_intrinsic_std_linkage.rs::a_value_reaching_a_non_i64_integer_slot_is_refused
 fn main() -> i64 { let v: u8 = 300; if v > 100 { return 1; } return 2; }
 
-=== nw_u8_to_std_i64_param | refused=native-lane-v1 (lane.type.int_width) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_intrinsic_std_linkage.rs::a_value_reaching_a_non_i64_integer_slot_is_refused
+=== nw_u8_to_std_i64_param | refused=E2408 | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_intrinsic_std_linkage.rs::a_value_reaching_a_non_i64_integer_slot_is_refused
 fn main() -> i64 { let v: u8 = 300; return sha_mask32(v); }
 
 === nw_i64_intr_param_cmp | exit=2 | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_intrinsic_std_linkage.rs::a_value_reaching_an_i64_slot_still_builds

@@ -230,14 +230,16 @@ fn the_value_of_another_constant_does_not_read_it() {
     refused("root_constant_in_a_value", MAIN, &[("b", b)], "E2002");
 }
 
-/// `mindc test` does not know the root file by the name `main`, as in 0.10.6: it says so.
+/// `mindc test` knows the root file by the name `main`, as the check and the build do
+/// (tests/module_root_member_run.rs), and a name that the root file does not have stays refused.
 #[test]
-fn the_test_run_says_that_it_does_not_know_main() {
-    let (passed, log) = eval_passes(
-        "root_constant_test",
-        MAIN,
-        &[("b", &reads("return main.K;"))],
-        5,
-    );
+fn the_test_run_reads_a_constant_of_main() {
+    let read = |body: &str| {
+        let modules = [("b", &reads(body)[..])];
+        eval_passes("root_constant_test", MAIN, &modules, 5)
+    };
+    let (passed, log) = read("return main.K;");
+    assert!(passed && log.contains("1 passed"), "{log}");
+    let (passed, log) = read("return main.J;");
     assert!(!passed && log.contains("E2002"), "{log}");
 }
