@@ -6,7 +6,8 @@
 //! that both give the same right value for (or that the native one refuses by name).
 //!
 //! `fixtures/value_rules/programs.tsv` holds them, one program on a line: the rule, a name, what
-//! is wanted (`refused CODE`, `runs OUTPUT`, or `warns OUTPUT` for a form that release 0.11 refuses) and the source, with `\n` for a line end.
+//! is wanted (`refused CODE`, `runs OUTPUT`, or `warns OUTPUT` for a form that a later release
+//! refuses) and the source, with `\n` for a line end.
 //!
 //! Gate: `cargo test --no-default-features --features
 //!        "mlir-build std-surface cross-module-imports" --test value_rules_run`
@@ -122,12 +123,15 @@ fn judge(rule: &str, refused: usize, runs: usize) {
                 seen_runs += 1;
                 let (status, log) = mindc(&dir, &["check", "--no-fmt", "."]);
                 assert_eq!(status, Some(0), "{name}: check refuses it\n{log}");
-                let words = "release 0.11 refuses it";
-                assert!(log.contains(words), "{name}: no warning\n{log}");
+                let words = ["release 0.11 refuses it", "a later release refuses it"];
+                let told = words.iter().any(|words| log.contains(words));
+                assert!(told, "{name}: no warning\n{log}");
                 assert_runs(name, &dir, printed);
             }
             Some(("runs", printed)) => {
                 seen_runs += 1;
+                let (_, log) = mindc(&dir, &["check", "--no-fmt", "."]);
+                assert!(!log.contains("release 0.11"), "{name}: a warning\n{log}");
                 assert_runs(name, &dir, printed);
             }
             _ => panic!("{name}: `{wanted}` is no wanted result"),
@@ -138,48 +142,48 @@ fn judge(rule: &str, refused: usize, runs: usize) {
 }
 
 #[test]
-fn a_function_without_a_declared_result_gives_no_value() {
-    judge("undeclared", 11, 4);
+fn a_function_without_a_declared_result_gives_what_an_i64_holds() {
+    judge("undeclared", 19, 11);
 }
 
 #[test]
 fn a_number_is_rounded_once_for_an_f32() {
-    judge("one_rounding", 1, 8);
+    judge("one_rounding", 1, 10);
 }
 
 #[test]
-fn a_place_of_an_enum_takes_no_other_enum() {
-    judge("other_enum", 20, 2);
+fn a_place_of_an_enum_takes_another_enum_only_by_its_number() {
+    judge("other_enum", 16, 8);
 }
 
 #[test]
 fn a_tuple_has_the_parts_that_its_place_declares() {
-    judge("tuple_size", 11, 1);
+    judge("tuple_size", 11, 3);
 }
 
 #[test]
-fn a_place_of_the_type_bool_takes_no_number() {
-    judge("truth", 16, 22);
+fn a_place_of_the_type_bool_takes_no_number_but_a_bit() {
+    judge("truth", 12, 34);
 }
 
 #[test]
 fn a_record_is_no_number_and_an_enum_only_with_a_warning() {
-    judge("enum_number", 6, 6);
+    judge("enum_number", 5, 7);
 }
 
 #[test]
 fn a_written_number_is_in_the_range_of_its_place() {
-    judge("range", 30, 6);
+    judge("range", 29, 14);
 }
 
 #[test]
 fn a_call_on_the_name_of_a_type_judges_its_arguments() {
-    judge("type_call", 6, 1);
+    judge("type_call", 5, 2);
 }
 
 #[test]
 fn only_a_let_mut_name_is_the_root_of_an_assignment() {
-    judge("place_root", 5, 6);
+    judge("place_root", 6, 7);
 }
 
 #[test]
@@ -201,45 +205,151 @@ fn an_index_is_an_integer() {
 #[test]
 fn the_end_of_a_function_of_another_file_gives_no_value() {
     let dir = scratch_dir("value_rules").join("other_file");
-    std::fs::create_dir_all(&dir).expect("a folder");
-    let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).expect("write");
-    let manifest =
-        "[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"main.mind\"\n";
-    write("Mind.toml", manifest);
-    write("h.mind", "pub fn helper() { let z: i64 = 1; }\n");
+    let helper = "pub fn helper() { let z: i64 = 1; }\n";
     let main = |end: &str| {
         format!(
             "import h;\nfn f(x: i64) -> i64 {{ {end} }}\n\
              fn main() -> i64 {{ print(f(1) + 50); return 0; }}\n"
         )
     };
-    write("main.mind", &main("h.helper();"));
+    write_project(
+        &dir,
+        &[("h.mind", helper), ("main.mind", &main("h.helper();"))],
+    );
     assert_refused("other_file", &dir, "E2001");
-    write("main.mind", &main("h.helper(); return x;"));
+    let main = main("h.helper(); return x;");
+    write_project(&dir, &[("h.mind", helper), ("main.mind", &main)]);
     let (status, log) = mindc(&dir, &["check", "--no-fmt", "."]);
     assert_eq!(status, Some(0), "a function with a value\n{log}");
 }
 
-/// A text alone says how to repair the program: the form to write stands in the message.
+fn write_project(dir: &Path, files: &[(&str, &str)]) {
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::create_dir_all(dir).expect("a folder");
+    let manifest =
+        "[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"main.mind\"\n";
+    for (name, text) in [("Mind.toml", manifest)].iter().chain(files) {
+        std::fs::write(dir.join(name), text).expect("write");
+    }
+}
+
+/// `(name, util.mind, main, wanted)` as in the table: the call reaches a function of another file.
+const OTHER_FILE: &[(&str, &str, &str, &str)] = &[
+    (
+        "seen",
+        "pub fn size(v: array<i64>) { v.len() }\n",
+        "let v: array<i64> = [1, 2, 3]; print(util.size(v));",
+        "runs 3",
+    ),
+    (
+        "changed",
+        "pub fn raw(x: u64) { x }\n",
+        "print(util.raw(18446744073709551615) / 2);",
+        "refused E2001",
+    ),
+    (
+        "unseen",
+        "pub fn g(n: i64) { if n > 9 { let t: u64 = 4; print(t); } let t = n; t }\n",
+        "print(util.g(4));",
+        "warns 4",
+    ),
+    (
+        "name_of_a_predicate",
+        "pub fn is_dir(n: i64) -> i64 { return n; }\n",
+        "let b: bool = util.is_dir(1); if b { print(1); }",
+        "warns 1",
+    ),
+    (
+        "bare_name_of_a_predicate",
+        "pub fn is_dir(n: i64) -> i64 { return n; }\n",
+        "let b: bool = is_dir(1); if b { print(1); }",
+        "warns 1",
+    ),
+];
+
+#[test]
+fn a_function_of_another_file_is_judged_by_its_own_file() {
+    for (name, util, body, wanted) in OTHER_FILE {
+        let dir = scratch_dir("value_rules").join(format!("far_{name}"));
+        let main = format!("import util;\nfn main() -> i64 {{ {body} return 0; }}\n");
+        write_project(&dir, &[("util.mind", util), ("main.mind", &main)]);
+        let (_, log) = mindc(&dir, &["check", "--no-fmt", "."]);
+        let (kind, rest) = wanted.split_once(' ').expect("two words");
+        assert_eq!(
+            log.contains("release 0.11"),
+            kind == "warns",
+            "{name}\n{log}"
+        );
+        match kind {
+            "refused" => assert_refused(name, &dir, rest),
+            _ => assert_runs(name, &dir, rest),
+        }
+    }
+}
+
+/// The user of a module of std can not repair it.
+#[test]
+fn a_module_of_std_gives_its_importer_no_warning() {
+    let dir = scratch_dir("value_rules").join("std_import");
+    let main = "import std.https_record;\nimport std.tls13_client_hello;\n\
+                fn main() -> i64 { let a = 1; a = 2; print(a); return 0; }\n";
+    write_project(&dir, &[("main.mind", main)]);
+    let (status, log, artifact) = build(&dir, "mlir");
+    assert!(artifact.is_some(), "{status:?}\n{log}");
+    assert_eq!(
+        log.matches("[not_mutable]").count(),
+        1,
+        "only the own one\n{log}"
+    );
+    assert!(log.contains("main.mind:3:"), "the place\n{log}");
+}
+
+/// A closure that takes a variable from outside stores in the variable, not in a constant with its
+/// name.
+#[test]
+fn the_name_that_a_closure_takes_hides_a_constant() {
+    let dir = scratch_dir("value_rules").join("closure_name");
+    let main = "struct P { x: i64 }\nconst p: i64 = 1;\n\
+                fn main() -> i64 { let mut p = P { x: 1 }; \
+                let f = |p; k: i64| -> i64 { p.x = k; p.x }; print(f(7)); return 0; }\n";
+    write_project(&dir, &[("main.mind", main)]);
+    let (_, log) = mindc(&dir, &["check", "--no-fmt", "."]);
+    assert!(!log.contains("E2402"), "{log}");
+}
+
+/// The text of a report alone says how to repair the program: the form to write stands in it.
 #[test]
 fn the_message_names_the_form_to_write() {
-    let rows = [
-        ("let b: bool = n; if b { return 1; }", "n != 0"),
-        ("return (-(n > 2)) as i64;", "as i64"),
+    let refused = [
+        ("let b: bool = 2; if b { return 1; }", "n != 0"),
+        ("return (-true) as i64;", "as i64"),
         ("A[0] = 5; return n;", "let mut a = A;"),
         ("let a: i8 = 200; return a as i64;", "200 as i8"),
         ("let v: array<i64> = [4]; return v[1.5];", "a[i as i64]"),
-        ("return g(n) as i64;", "fn g(..) -> "),
+        ("return g(n) as i64;", "fn g(..) -> u8"),
     ];
-    for (at, (body, form)) in rows.iter().enumerate() {
+    let warned = [
+        ("let b: bool = n; if b { return 1; }", "n != 0"),
+        ("let b = n > 2; return -b;", "(b as i64)"),
+        ("let t: (i64, i64) = (n, n > 2); return t.0;", "b as i64"),
+        ("return h(n);", "fn h(..) -> i64"),
+        ("let e: E = F::Y; return e as i64;", "match"),
+        ("let k = n; k += 1; return k;", "let mut k"),
+    ];
+    let rows = refused.iter().map(|row| (1, row));
+    let rows = rows.chain(warned.iter().map(|row| (0, row)));
+    for (at, (wanted, (body, form))) in rows.enumerate() {
         let dir = scratch_dir("value_rules").join(format!("text_{at}"));
         std::fs::create_dir_all(&dir).expect("a folder");
         let source = format!(
-            "const A: [i64; 2] = [1, 2]; fn g(x: i64) {{ x as u8 }}\nfn f(n: i64) -> i64 {{ {body} return 0; }}\n"
+            "const A: [i64; 2] = [1, 2]; enum E {{ A, B }} enum F {{ X, Y }} \
+             fn g(x: i64) {{ x as u8 }} \
+             fn h(n: i64) {{ if n > 9 {{ let t: u64 = 4; print(t); }} let t = n; t }}\n\
+             fn f(n: i64) -> i64 {{ {body} return 0; }}\n"
         );
         std::fs::write(dir.join("main.mind"), source).expect("write the program");
         let (status, log) = mindc(&dir, &["check", "--no-fmt", "main.mind"]);
-        assert_eq!(status, Some(1), "{body}: {log}");
+        assert_eq!(status, Some(wanted), "{body}: {log}");
         assert!(log.contains(form), "{body}: `{form}` is absent\n{log}");
         assert!(log.contains("main.mind:2:"), "{body}: the place\n{log}");
     }

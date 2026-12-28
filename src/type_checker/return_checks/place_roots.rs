@@ -163,7 +163,9 @@ impl<'a> Roots<'a> {
             Node::Assign { name, value, span } => {
                 self.visit(value);
                 // A call that changes its receiver is written as an assignment with its own place.
-                if name != "_" && value.span() != *span {
+                // So is `a += 2`, whose value is the operator.
+                let compound = matches!(**value, Node::Binary { .. } | Node::Bitwise { .. });
+                if name != "_" && (value.span() != *span || compound) {
                     self.store(name, true, *span);
                 }
             }
@@ -209,7 +211,9 @@ impl<'a> Roots<'a> {
                 }
             }
             Node::Closure(data, _) => {
-                let outer = std::mem::take(&mut self.names);
+                // A name that the closure takes from outside has a rule of its own.
+                let taken = data.captures.iter().map(|name| (&**name, By::Free));
+                let outer = std::mem::replace(&mut self.names, taken.collect());
                 let params = data.params.iter();
                 self.names.extend(params.map(|p| (&*p.name, By::Param)));
                 self.list(&data.body);

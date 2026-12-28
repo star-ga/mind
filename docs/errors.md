@@ -336,9 +336,10 @@ a written type that is more than the literal itself (`let a = 922337203685477580
 9223372036854775808` stays. An array element without a written type keeps the 64 bits of its
 literal, and a list or a map of `u64`, `usize` or no declared type takes it.
 
-A number below zero beside a `u64` is `E2408` under `/`, `%`, `<`, `<=`, `>` and `>=`. A constant without a written
-type that a narrower place cannot hold is `E2001`, and so is the counter of a `for` with two written
-bounds that leave the type of the place.
+A number below zero beside a `u64` is `E2408` under `/` and `%`, which read it as a large number. Under
+`<`, `<=`, `>` and `>=` the answer is right and is the same for each value: it gets the warning
+`value_change`, and release 0.11 refuses it. A constant without a written type that a narrower place
+cannot hold is `E2001`. The counter of a `for` in a narrower place gets the warning of its type.
 
 A value that comes out of a variant with named fields, or of an enum of another
 module, is not checked yet: it goes into the place as by a cast.
@@ -372,25 +373,34 @@ write `s as i64`.
 functions. The compiler uses `E2005` for a call with a wrong number of arguments too.
 
 A `bool` is a truth value and no number. A place of the type `bool` (a binding, an argument, a
-result, a field, an element, a payload) takes no number: it is `E2001`, for `b == true` and `b as
-i64` read another value than `if b`, and the message names the comparison, `n != 0`. A prefix `-` or
-`~` on a `bool` is `E2005`. A written 0 and 1 stand for `false` and `true`, and what a predicate of
-std gives (`string_eq(a, b)`, `m.contains(k)`) is right as a truth value and as a number.
+result, a field, an element, a payload) takes no written number beside 0 and 1 and no float: it is
+`E2001`, and the message names the comparison, `n != 0`. A prefix `-` or `~` on a written `true` or
+`false` is `E2005`. A written 0 and 1 stand for `false` and `true`. The lowest bit `n & 1` and what a
+predicate of std gives (`string_eq(a, b)`, `m.contains(k)`) are 0 or 1, so they are right as a truth
+value and as a number.
 
-These forms have the right value and get the warning `value_change`; release 0.11 refuses them: a
-number or a record as a condition or as an operand of `!`, `&&` and `||` (it is the test `n != 0`),
-a `bool` in a place of a number type, under an operator or as an index (it is 1 or 0: write
-`b as i64`), a plain enum under an operator that calculates or orders (it is its number: write
-`e as i64`), and a prefix `-` on a value of an unsigned type (it wraps: write `0 - x`).
+These forms get the warning `value_change`, and release 0.11 refuses them:
+
+- another number in a place of the type `bool`: `if b` asks `n != 0`, and `b == true` and `b as i64`
+  read the number itself. Write `n != 0`;
+- a number or a record as a condition or as an operand of `!`, `&&` and `||`: it is the test `n != 0`;
+- a `bool` in a place of a number type, as a part of a tuple too, under an operator (also a prefix
+  `-` or `~`) or as an index: it is 1 or 0. Write `b as i64`;
+- a value of another plain enum where a plain enum is expected, and `==` and `!=` between them: its
+  number counts. Write a `match` that gives the variant, or compare the numbers, `a as i64 == b as
+  i64`;
+- a plain enum under an operator that calculates or orders: it is its number. Write `e as i64`;
+- a prefix `-` on a value of an unsigned type: it wraps. Write `0 - x`.
 
 An index that is a float is `E2005`, and so is a method of a list or a map with another number of
 arguments, as `v.pop(0)`. The arguments of `S.k(x)`, a call on the name of a type, are judged as
 those of `s_k(x)`.
 
 A function that declares no result tells its caller no type, and the call reads an `i64`. A call
-whose value is read is `E2001` where that changes the value or the type is not seen, as in `fn
-raw(x: u64) { x }`: write `fn raw(x: u64) -> u64`. An `i64`, a `bool`, a text and an enum are read
-rightly and stay.
+whose value is read is `E2001` where the type of the value is seen and such a read changes it, as in
+`fn raw(x: u64) { x }`: write `fn raw(x: u64) -> u64`. Where no line shows the type, the call gets
+the warning `value_change`: write the type, release 0.11 refuses the call. An `i64`, a `bool`, a
+text, a record and an enum are read rightly and stay.
 
 `E2402` refuses a store into a part of a constant: `A[0] = 5` with `const A: [i64; 2] = [1, 2]`. Each
 use of a constant gives a new value: bind one, `let mut a = A;`. An assignment to a name that a `let`
@@ -457,19 +467,21 @@ number made from it:
   condition, a pattern). For an enum without values write the number: `E::B as i64`. A plain enum
   stands where a number is expected, but for a `bool` or an integer type that is too narrow for the
   number of its last variant: for a `bool` write `e == E::X` or a `match`. A value of another enum
-  stands for one only where each variant that it can be has the same name, number and payload in
-  both; a `Result` never stands for an `Option`, nor a tuple of two parts for one of three. In a `match` on an
+  stands for one where each variant that it can be has the same name, number and payload in both, and
+  between two plain enums by its number, with a warning; a `Result` never stands for an `Option`, nor
+  a tuple of two parts for one of three. In a `match` on an
   integer the pattern `E::B` is the written number of `B`, where the type of the integer holds it.
   A list or a map of std keeps a value of the enum as an integer, and what `vec_get` and `map_get`
   give is that value again: `vec_get(v, 0) == E::B`, `let e: E = vec_get(v, 0);` and a pattern take
   it. A program with such a list matches on the enum: a pattern on another integer is `E2001`
   there, and so is one on `vec_get(v, 0)` where the program also casts a value of `E` to a number,
-  for a list can hold both. Then read the element as `v[0]`. A number, and such a value of another enum, stands where a plain enum is expected, but for a constant that is the number of no
+  for a list can hold both. Then read the element as `v[0]`. A number, and a plain enum with no
+  more variants, stands where a plain enum is expected, but for a constant that is the number of no
   variant (`let e: E = 7;`), and a variant in a pattern stands for its number. The address of a
   struct stands where an integer of 64 bits is expected. Where `main` surely prints it or gives it
   back, it is refused (`E2001`); any other way out is a warning (`value_change`). It is not stored in
   the name of the struct itself (`p = p + 8`).
-- `E2004`: `==` and `!=` of an enum and a value of another type (a plain enum takes a number and an enum with the same variants), and of two tuples,
+- `E2004`: `==` and `!=` of an enum and a value of another type (a plain enum takes a number and another plain enum), and of two tuples,
   `Option` or `Result` values whose types differ in a part or in the number of parts.
 - `E2003`: `==` and `!=` of two `Option` or `Result` values of which none gives the type of a
   payload, as in `None == None`: declare the type of one value.

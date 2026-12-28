@@ -4,12 +4,12 @@
 
 //! Which value does not fit the type of its place (see [`super::borders`]).
 
-use super::borders::{is_struct, named, plain};
+use super::borders::{is_struct, named, plain, refused};
 use super::facts::{Class, Decls, Fact, fact_class};
 use super::kinds::Num;
 use super::parts::text;
 use super::refusals::is_exact;
-use super::truths;
+use super::{RefusedKind, Soon, truths};
 use crate::ast::{Literal, Node};
 
 /// The name of an enum or a struct as a program writes it: `a.P`, and `P` in its own module.
@@ -54,6 +54,15 @@ fn part_of(value: &Node) -> Option<&Node> {
         }
         Node::ArrayLit { elements, .. } if elements.len() == 1 => elements.first(),
         _ => None,
+    }
+}
+
+/// The part `at` of the tuple `value`; the value itself where the source does not show the part.
+fn tuple_part(value: Option<&Node>, at: usize) -> Option<&Node> {
+    match value {
+        Some(Node::Paren(inner, _)) => tuple_part(Some(inner), at),
+        Some(Node::Tuple { elements, .. }) => elements.get(at),
+        value => value,
     }
 }
 
@@ -111,14 +120,14 @@ impl Decls {
     ) -> Option<(String, bool)> {
         let inner = value.and_then(part_of);
         let names = |of: &Fact, fact: &Fact| format!("{}, and this is {}", text(of), text(fact));
-        let part = |of: &Fact, fact: &Fact| {
-            let other = truths::is_bool(of) && truths::is_count(fact);
-            self.misfit(of, fact, None, inner)
-                .or_else(|| other.then(|| (names(of, fact), false)))
+        let place = |of: &Fact, fact: &Fact, value: Option<&Node>| {
+            let other = || self.truth_part(of, fact, value).map(|text| (text, false));
+            self.misfit(of, fact, None, value).or_else(other)
         };
-        let place = |of: &Fact, fact: &Fact| {
-            let other = truths::is_other_part(of, fact);
-            part(of, fact).or_else(|| other.then(|| (names(of, fact), false)))
+        // An element and a payload keep the rule of their number: only a `bool` is judged there.
+        let part = |of: &Fact, fact: &Fact| match truths::is_bool(of) {
+            true => place(of, fact, inner.or(value)),
+            false => self.misfit(of, fact, None, inner),
         };
         let (number, most) = match declared.num().most() {
             1 => match fact {
@@ -133,15 +142,30 @@ impl Decls {
             most => (format!("a number of at most {most}"), most),
         };
         match (declared, fact) {
-            // Another enum has other variants, whatever its numbers are.
-            (declared, fact) if self.other_enum(declared, fact, value) => Some((
-                format!(
-                    "a value of {}, and this is one of {}",
-                    named(declared)?,
-                    named(fact)?
-                ),
-                false,
-            )),
+            // Another enum has other variants, whatever its numbers are. Between two plain ones the
+            // number passes in 0.10.
+            (declared, fact) if self.other_enum(declared, fact, value) => {
+                let by_number =
+                    plain(declared).is_some() && takes(declared, fact, None) == Ok(true);
+                if let Some(value) = value.filter(|_| by_number) {
+                    let text = format!(
+                        "a value of {}, and this is one of {}",
+                        named(declared)?,
+                        named(fact)?
+                    );
+                    let kind = RefusedKind::Soon(Soon::OtherEnum(""));
+                    self.report(refused(kind, value.span(), text));
+                    return None;
+                }
+                Some((
+                    format!(
+                        "a value of {}, and this is one of {}",
+                        named(declared)?,
+                        named(fact)?
+                    ),
+                    false,
+                ))
+            }
             // The result of a function declared `-> ()` is read as what it gives, as before.
             (Fact::NotStr(_), Fact::Tuple(parts, _)) if parts.is_empty() => None,
             (_, fact) if fact.is_elsewhere() => None,
@@ -173,6 +197,13 @@ impl Decls {
                     false,
                 ))
             }
+            // One of the elements that make this range is no truth value.
+            (Fact::Elems(d, _), Fact::Elems(f, _))
+                if truths::is_bool(d) && truths::holds_count(f) =>
+            {
+                let text = format!("{}; write `true` or `false`", names(d, f));
+                Some((text, false))
+            }
             (Fact::Elems(d, _), Fact::Elems(f, _)) if **d != Fact::Never => part(d, f),
             (Fact::Map(d, _), Fact::Map(f, _)) | (Fact::Vec(d), Fact::Vec(f)) => part(d, f),
             (Fact::Sum(_, _, d), Fact::Sum(_, _, f)) if d.0.0.is_other(f.0.0) => {
@@ -188,7 +219,8 @@ impl Decls {
                 Some((text, false))
             }
             (Fact::Tuple(d, _), Fact::Tuple(f, _)) => {
-                d.iter().zip(f).find_map(|(d, f)| place(d, f))
+                let mut parts = d.iter().zip(f).enumerate();
+                parts.find_map(|(at, (d, f))| place(d, f, tuple_part(value, at)))
             }
             _ => None,
         }

@@ -30,8 +30,13 @@ use crate::ast::{EnumVariant, FnDefData, Module, Node, Span, TypeAnn};
 use walk::Walk;
 
 /// The part of [`units`] that says of a function: it declares no result and gives a value.
+#[cfg(feature = "cross-module-imports")]
 const UNDECLARED: &str = "=";
+/// The part that says it where no line shows the type of that value.
+#[cfg(feature = "cross-module-imports")]
+const UNSEEN: &str = "~";
 /// The part that says: it gives no value, and each run of it comes back.
+#[cfg(feature = "cross-module-imports")]
 const COMES_BACK: &str = ".";
 
 /// The type of a parameter `x: T` of a generic function: it takes a value and unit.

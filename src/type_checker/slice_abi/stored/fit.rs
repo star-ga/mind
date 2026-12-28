@@ -50,7 +50,6 @@ fn consts(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnost
                     open_reads: Vec::new(),
                     small_reads: Vec::new(),
                     counters: Vec::new(),
-                    runs: Vec::new(),
                     mixed: None,
                     src,
                     file,

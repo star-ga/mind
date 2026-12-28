@@ -118,6 +118,20 @@ pub(crate) fn settle(found: &mut Vec<Diagnostic>) {
     found.retain(|d| !only_warns(d.code) || place(d).is_none_or(|at| taken.insert(at)));
 }
 
+/// Is `source` a module of std that this compiler carries? A program that imports it can not repair
+/// it, so it gets no warning of it: `mindc check` of the file itself gives them.
+#[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
+fn is_carried(found: &[Diagnostic], source: &str) -> bool {
+    let file = found.iter().find_map(|d| d.span.as_ref()?.file.as_deref());
+    let module = file.filter(|name| name.starts_with("std."));
+    module.and_then(crate::project::stdlib::std_source) == Some(source)
+}
+
+#[cfg(not(any(feature = "cross-module-imports", feature = "std-surface")))]
+fn is_carried(_: &[Diagnostic], _: &str) -> bool {
+    false
+}
+
 /// The list of the type check without these warnings, which are printed: a program that has only
 /// them is built and run. Each value of a source is named one time in a process, however many
 /// passes and modules read it.
@@ -129,6 +143,9 @@ pub(crate) fn report_sign_changes(found: Vec<Diagnostic>, source: &str) -> Vec<D
     }
     let (mut warnings, rest): (Vec<_>, Vec<_>) =
         found.into_iter().partition(|d| only_warns(d.code));
+    if is_carried(&warnings, source) {
+        return rest;
+    }
     if !warnings.is_empty() {
         super::build_warnings::note(); // before the drop: an earlier build of this run may have said it
     }

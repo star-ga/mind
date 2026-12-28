@@ -30,6 +30,7 @@ fn read_field_types(global: &crate::ir::GlobalEnums) -> StructFieldTypes {
         }
     }
     // The named parts of a variant are the fields of `E::F`.
+    #[cfg(feature = "cross-module-imports")]
     for (variant, names) in &global.qualified.struct_field_names {
         let types = global.qualified.payload_types.get(variant);
         for (name, ty) in names.iter().zip(types.into_iter().flatten()) {

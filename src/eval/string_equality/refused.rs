@@ -58,7 +58,7 @@ pub(crate) enum RefusedKind {
     /// A cast of a value that is no number, and a cast to an enum.
     CastFrom,
     CastTo,
-    /// A prefix `-` or `~` on a `bool`.
+    /// A prefix `-` or `~` on a written `true` or `false`.
     OnTruth(&'static str),
     /// A form that reads a number as a truth value, or a `bool` or a plain enum as its number: a
     /// warning. It has the right value for each input, and release 0.11 refuses it.
@@ -67,7 +67,7 @@ pub(crate) enum RefusedKind {
     Arity,
     /// An index that is a float.
     IndexKind,
-    /// A number in a place of the type `bool`.
+    /// A number that is surely no truth value in a place of the type `bool`.
     Truth,
     /// The value of an io call (`println(x)`) that is no text and not known to be an `i64`,
     /// or a number for stderr: no backend writes it (see `io_calls`).
@@ -81,6 +81,11 @@ pub(crate) enum Soon {
     Condition,
     /// A `bool` in a place of a number type.
     Number,
+    /// A number that is not written in a place of the type `bool`: `if b` asks `n != 0`, and `b ==
+    /// true` and `b as i64` read the number itself.
+    Truth,
+    /// A value of another plain enum in a place of an enum, or beside it under this operator.
+    OtherEnum(&'static str),
     /// This operator on a `bool` that stands for 1 or 0.
     OnTruth(&'static str),
     /// This operator on a plain enum that stands for its number.

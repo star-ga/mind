@@ -65,9 +65,6 @@ struct Stores<'a> {
     small_reads: Vec<(Span, TypeAnn)>,
     /// The counters of the loops around the statement that are an `i64`, by their place in `names`.
     counters: Vec<usize>,
-    /// The counters of the loops around the statement whose bounds are written numbers: the place
-    /// in `names`, the first value and the last one.
-    runs: Vec<(usize, i128, i128)>,
     /// The last list without a written type that holds a `u64` and a signed element.
     mixed: Option<Span>,
     src: &'a str,
@@ -95,7 +92,6 @@ pub(crate) fn check_stored(
         open_reads: Vec::new(),
         small_reads: Vec::new(),
         counters: Vec::new(),
-        runs: Vec::new(),
         mixed: None,
         src,
         file,
@@ -259,9 +255,7 @@ impl Stores<'_> {
                 let ty = from.arith(to, true);
                 let high = ty == Ty::High && [start, end].iter().any(|at| types::above_i64(at));
                 let ty = if high { Ty::u64() } else { ty.counted() };
-                self.runs_over(var, (start, end), body);
                 self.count(var, start, ty, body);
-                self.runs.retain(|run| run.0 < self.names.len());
             }
             Node::ForEach {
                 var,

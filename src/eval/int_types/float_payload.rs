@@ -276,6 +276,7 @@ impl Typer<'_> {
         self.cast(&mut value, &width(narrow));
         let mut other = args.remove(0);
         if narrow {
+            self.round_once(&mut other);
             self.cast(&mut other, &width(true));
         }
         let arm = |family: Family, success: bool, args: Vec<Pattern>, body: Node| {

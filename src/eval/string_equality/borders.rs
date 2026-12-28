@@ -451,9 +451,9 @@ impl Decls {
                 (Fact::Enum(a, _), [Some(Fact::Enum(..)), Some(Fact::Enum(..))]) if orders => {
                     a.run.is_some() || self.rises(&a.name)
                 }
-                (Fact::Enum(..), _) => self.right_by_place(symbol, &facts, node, env),
+                (Fact::Enum(..), _) => self.right_by_place(symbol, facts, node, env),
                 // Two units, or two tuples of one element, which run as their elements.
-                _ => equality && (is_compound(fact) || self.are_fieldless(&facts)),
+                _ => equality && (is_compound(fact) || self.are_fieldless(facts)),
             };
             if let (Some(name), false) = (named(fact), takes) {
                 let later = equality && matches!(fact, Fact::Elems(_, _));
@@ -474,7 +474,7 @@ impl Decls {
         if self.is_place(a, b) || self.is_place(b, a) {
             return None;
         }
-        if self.right_by_place(symbol, &facts, node, env) {
+        if self.right_by_place(symbol, facts, node, env) {
             return None;
         }
         let other = |fact: &Fact| match fact {

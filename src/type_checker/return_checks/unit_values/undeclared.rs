@@ -4,198 +4,134 @@
 
 //! The result of a function that declares none. `fn raw(x: u64) { x }` is built, but no type of its
 //! last value reaches the call, which reads it as an `i64`: a large `u64` was below 0, and a `u8` had
-//! 64 bits. A call whose value is read is refused (E2001) where a value of the function can have a
-//! type that such a read changes, and where its type is not seen. An `i64`, a `bool`, a text, an enum
-//! and a record of them are read rightly and stay. A call that is a statement stays, and so does
-//! one in a place whose type is unit.
+//! 64 bits. A call whose value is read is refused (E2001) where the type of the value is seen and
+//! such a read changes it. Where no line shows the type, the call gets a warning and release 0.11
+//! refuses it. An `i64`, a `bool`, a text, an enum and a record of them are read rightly and stay. A
+//! call that is a statement stays, and so does one in a place whose type is unit.
+//
+// Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
-use std::collections::BTreeSet;
+mod names;
+mod read;
+mod values;
+
+use std::collections::BTreeMap;
 
 use super::walk::Walk;
 use super::{Facts, TYPE_ERR_CODE, nerve_walk};
-use crate::ast::{BinOp, FnDefData, Literal, Module, Node, Span, TypeAnn};
+use crate::ast::{FnDefData, Module, Node, Span};
+use crate::diagnostics::{Severity, VALUE_CHANGE_CODE};
 use crate::eval::lower::collection_result::{functions, plain_reads};
 use crate::type_checker::{Pretty, diag_from_span};
-
-const READ: &str = "type mismatch: this call gives no value";
+use read::Read;
+use values::Values;
 
 /// Does `def` declare no result and give a value on one of its ways?
 fn is_undeclared(facts: &Facts<'_>, def: &FnDefData) -> bool {
     def.ret_type.is_none() && !def.is_test && Walk::gives_value(facts, def)
 }
 
-/// Is a value of the type `ty` another one when it is read as an `i64`?
-fn changes(facts: &Facts<'_>, ty: &TypeAnn) -> bool {
-    match facts.resolve(ty) {
-        TypeAnn::ScalarI64 | TypeAnn::ScalarBool => false,
-        TypeAnn::ScalarI32 | TypeAnn::ScalarU32 | TypeAnn::ScalarF32 | TypeAnn::ScalarF64 => true,
-        TypeAnn::Named(name) => matches!(
-            name.as_str(),
-            "i8" | "i16" | "i32" | "u8" | "u16" | "u32" | "u64" | "usize" | "f32" | "f64"
-        ),
-        TypeAnn::Generic { args, .. } => args.iter().any(|arg| changes(facts, arg)),
-        TypeAnn::Tuple { elements } => elements.iter().any(|part| changes(facts, part)),
-        TypeAnn::Array { element, .. } | TypeAnn::Slice { element, .. } => changes(facts, element),
-        TypeAnn::Ref { target, .. } => changes(facts, target),
-        _ => true,
-    }
+/// The functions of the file that declare no result and give a value that a read as an `i64` changes
+/// or may change, under the names of their calls.
+struct Found<'f> {
+    reads: BTreeMap<String, Read>,
+    consts: BTreeMap<&'f str, &'f Node>,
+    defs: Vec<(String, &'f FnDefData)>,
 }
 
-/// The same for the result of `callee`, which is no function of this file.
-fn far_changes(facts: &Facts<'_>, callee: &str) -> bool {
-    #[cfg(feature = "cross-module-imports")]
-    if let Some(found) = crate::type_checker::cm_lookup_fn(callee) {
-        return found.ret_type.is_some_and(|ty| changes(facts, &ty));
-    }
-    let _ = facts;
-    true
-}
-
-/// The values of one function: what its names hold, and the functions that `known` counts already.
-struct Values<'f, 'a> {
-    facts: &'f Facts<'a>,
-    /// The parameters and the names that a `let` binds, with their types or values.
-    typed: Vec<(&'f str, &'f TypeAnn)>,
-    bound: Vec<(&'f str, &'f Node)>,
-    known: &'f BTreeSet<String>,
-}
-
-impl<'f> Values<'f, '_> {
-    fn any(&self, nodes: &[Node], depth: usize) -> bool {
-        nodes.iter().any(|node| self.changes(node, depth))
-    }
-
-    /// The same for the end of a list of statements, which is no value where it is a statement.
-    fn end(&self, stmts: &[Node], depth: usize) -> bool {
-        stmts.last().is_some_and(|last| match last {
-            Node::Let { .. } | Node::LetTuple { .. } | Node::Assign { .. } => false,
-            Node::While { .. } | Node::For { .. } | Node::ForEach { .. } => false,
-            Node::Return { .. } | Node::Assert { .. } | Node::Print { .. } => false,
-            last => self.changes(last, depth),
-        })
-    }
-
-    /// Can `node` have a type that a read as an `i64` changes? A form that is not known can.
-    fn changes(&self, node: &Node, depth: usize) -> bool {
-        if depth > 32 {
-            return true;
-        }
-        let d = depth + 1;
-        match node {
-            Node::Lit(Literal::Int(_), _) => crate::eval::int_types::above_i64(node),
-            Node::Lit(Literal::Str(_), _) => false,
-            Node::Lit(Literal::Ident(name), _) if name.contains("::") => false,
-            Node::Lit(Literal::Ident(name), _) => {
-                let mut typed = self.typed.iter().filter(|(of, _)| of == name).peekable();
-                let mut bound = self.bound.iter().filter(|(of, _)| of == name).peekable();
-                typed.peek().is_none() && bound.peek().is_none() && name != "None"
-                    || typed.any(|(_, ty)| changes(self.facts, ty))
-                    || bound.any(|(_, value)| self.changes(value, d))
+fn constants<'f>(items: &'f [Node], out: &mut BTreeMap<&'f str, &'f Node>) {
+    for item in items {
+        match item {
+            Node::Const { name, .. } => {
+                out.insert(name, item);
             }
-            Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => self.changes(inner, d),
-            Node::BitNot { operand: inner, .. } | Node::Ref { inner, .. } => self.changes(inner, d),
-            Node::As { ty, .. } => changes(self.facts, ty),
-            Node::Logical { .. } | Node::Not { .. } | Node::StructLit { .. } => false,
-            Node::Binary { op, .. }
-                if !matches!(
-                    op,
-                    BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod
-                ) =>
-            {
-                false
-            }
-            Node::Binary { left, right, .. } | Node::Bitwise { left, right, .. } => {
-                self.changes(left, d) || self.changes(right, d)
-            }
-            Node::Tuple { elements, .. } | Node::ArrayLit { elements, .. } => self.any(elements, d),
-            Node::Block { stmts, .. } | Node::Region { body: stmts, .. } => self.end(stmts, d),
-            Node::If {
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                let other = else_branch.as_deref().unwrap_or_default();
-                self.end(then_branch, d) || self.end(other, d)
-            }
-            // The type of a field is known when each struct that has the field gives it one that stays.
-            Node::FieldAccess { field, .. } | Node::FieldAssign { field, .. } => {
-                let fields = self.facts.fields.iter();
-                let mut of = fields.filter(|((_, name), _)| name == field).peekable();
-                of.peek().is_none() || of.any(|(_, ty)| changes(self.facts, ty))
-            }
-            Node::IndexAccess { receiver, .. } | Node::IndexAssign { receiver, .. } => {
-                self.changes(receiver, d)
-            }
-            // The collection that it changed: `m.insert(k, v)` at the end.
-            Node::MethodCall {
-                receiver, method, ..
-            } if matches!(method.as_str(), "insert" | "push" | "add") => self.changes(receiver, d),
-            Node::Match { arms, .. } => arms.iter().any(|arm| self.changes(&arm.body, d)),
-            Node::Call { callee, args, .. } => {
-                if callee.contains("::") || matches!(callee.as_str(), "Some" | "Ok" | "Err") {
-                    return self.any(args, d);
-                }
-                let Some(defs) = self.facts.fns.get(&("", callee.as_str())) else {
-                    return far_changes(self.facts, callee);
-                };
-                defs.iter().any(|def| match &def.ret_type {
-                    Some(ty) => changes(self.facts, ty),
-                    None => self.known.contains(callee.as_str()),
-                })
-            }
-            _ => true,
-        }
-    }
-}
-
-/// Can a value of `def` be another one when a caller reads it as an `i64`?
-fn is_misread(facts: &Facts<'_>, def: &FnDefData, known: &BTreeSet<String>) -> bool {
-    let (mut typed, mut bound, mut returned) = (Vec::new(), Vec::new(), Vec::new());
-    typed.extend(def.params.iter().map(|param| (&*param.name, &param.ty)));
-    for stmt in &def.body {
-        nerve_walk::walk(stmt, &mut |node| match node {
-            Node::Let {
-                name, ann, value, ..
-            } => match ann {
-                Some(ann) => typed.push((name.as_str(), ann)),
-                None => bound.push((name.as_str(), &**value)),
-            },
-            Node::Return { value, .. } => returned.extend(value.as_deref()),
+            Node::Block { stmts, .. } => constants(stmts, out),
             _ => {}
+        }
+    }
+}
+
+/// What a caller that reads an `i64` does to the value of `def`.
+fn read_of<'f, 'a: 'f>(facts: &'f Facts<'a>, def: &'f FnDefData, values: &Values<'f, 'a>) -> Read {
+    let mut read = match Walk::ends_in_value(facts, def) {
+        true => values.end(&def.body),
+        false => Read::Right,
+    };
+    for stmt in &def.body {
+        nerve_walk::walk(stmt, &mut |node| {
+            if let Node::Return {
+                value: Some(value), ..
+            } = node
+            {
+                read = read.clone().join(values.read(value));
+            }
         });
     }
-    let values = Values {
-        facts,
-        typed,
-        bound,
-        known,
-    };
-    Walk::ends_in_value(facts, def) && values.end(&def.body, 0)
-        || returned.iter().any(|value| values.changes(value, 0))
+    read
 }
 
-/// The functions of the file whose value is misread, under the names of their calls.
-fn names(facts: &Facts<'_>, items: &[Node]) -> BTreeSet<String> {
-    let mut defs = Vec::new();
+fn find<'f, 'a: 'f>(facts: &'f Facts<'a>, items: &'f [Node]) -> Found<'f> {
+    let (mut defs, mut consts) = (Vec::new(), BTreeMap::new());
     functions(items, &mut defs);
+    constants(items, &mut consts);
     // The end of a closure has no `;` rule of its own: the lowering writes its `return`.
     let lifted = |def: &FnDefData| def.name.starts_with("__cl");
-    defs.retain(|(_, def)| !lifted(def) && is_undeclared(facts, def));
+    let open: Vec<_> = defs
+        .iter()
+        .filter(|(_, def)| !lifted(def) && is_undeclared(facts, def))
+        .collect();
     // One that ends in a call of another one gives the value of that one.
-    let mut found = BTreeSet::new();
-    loop {
-        let more = defs
-            .iter()
-            .filter(|(_, def)| is_misread(facts, def, &found));
-        let more: BTreeSet<String> = more.map(|(name, _)| name.clone()).collect();
-        if more.len() == found.len() {
-            return found;
+    let mut reads = BTreeMap::new();
+    for _ in 0..=open.len() {
+        let mut more = BTreeMap::new();
+        for (name, def) in &open {
+            let read = read_of(facts, def, &Values::of(facts, def, &consts, &reads));
+            if read != Read::Right {
+                more.insert(name.clone(), read);
+            }
         }
-        found = more;
+        if more == reads {
+            break;
+        }
+        reads = more;
+    }
+    Found {
+        reads,
+        consts,
+        defs,
     }
 }
 
-/// Refuse each read of a function that declares no result and gives a value.
+impl<'f> Found<'f> {
+    /// What each call of a function whose argument decides gives, by the place of the call.
+    fn by_argument<'a: 'f>(&'f self, facts: &'f Facts<'a>) -> BTreeMap<(usize, usize), Read> {
+        let mut calls = BTreeMap::new();
+        let decided = |read: &Read| matches!(read, Read::Generic(..));
+        if !self.reads.values().any(decided) {
+            return calls;
+        }
+        for (_, caller) in &self.defs {
+            let values = Values::of(facts, caller, &self.consts, &self.reads);
+            for stmt in &caller.body {
+                nerve_walk::walk(stmt, &mut |node| {
+                    let Node::Call { callee, args, span } = node else {
+                        return;
+                    };
+                    let read = self.reads.get(callee).filter(|read| decided(read));
+                    let def = self.defs.iter().find(|(name, _)| name == callee);
+                    if let Some((read, (_, def))) = read.zip(def) {
+                        let given = values.argument(read, def, args);
+                        calls.insert((span.start(), span.end()), given);
+                    }
+                });
+            }
+        }
+        calls
+    }
+}
+
+/// Refuse each read of a function that declares no result and gives a value of another type than an
+/// `i64`, and warn where the type is not seen.
 pub(super) fn check(
     facts: &Facts<'_>,
     module: &Module,
@@ -203,37 +139,93 @@ pub(super) fn check(
     file: Option<&str>,
     errs: &mut Vec<Pretty>,
 ) {
+    let found = find(facts, &module.items);
+    let names = found.reads.keys().cloned().collect();
+    let reads = plain_reads(module, names, &|name, of, _| far(name, of) != Read::Right);
+    if reads.is_empty() {
+        return;
+    }
     let dropped = Walk::dropped(facts, &module.items);
-    for (name, span) in plain_reads(module, names(facts, &module.items), &far) {
-        if dropped.contains(&(span.start(), span.end())) {
+    let by_argument = found.by_argument(facts);
+    for (name, span) in reads {
+        let at = (span.start(), span.end());
+        if dropped.contains(&at) {
             continue;
         }
-        let text = format!(
-            "{READ}: the function `{name}` declares no result; write the type of its result, \
-             such as `fn {name}(..) -> u64`, or drop the value that ends it"
-        );
-        errs.push(diag_from_span(src, file, text, span, TYPE_ERR_CODE));
+        let of = qualifier(module, span);
+        let read = match found.reads.get(&name).filter(|_| of.is_none()) {
+            Some(Read::Generic(..)) => by_argument.get(&at).cloned().unwrap_or(Read::Unseen),
+            Some(read) => read.clone(),
+            None => far(&name, of),
+        };
+        errs.extend(report(&name, &read, src, file, span));
     }
 }
 
-/// Is `name`, written with the module `of`, such a function of another file?
+/// The report of a call of `name` at `span` that gives a value with `read`.
+fn report(name: &str, read: &Read, src: &str, file: Option<&str>, span: Span) -> Option<Pretty> {
+    let gives = "type mismatch: this call reads an `i64`, and the function";
+    Some(match read {
+        Read::Right => return None,
+        Read::Changed(ty) => {
+            let (of, ty) = match ty {
+                Some(ty) => (format!("the type `{ty}`"), &**ty),
+                None => ("another type".to_string(), "TYPE"),
+            };
+            let text = format!(
+                "{gives} `{name}`, which declares no result, gives a value of {of}; write the type \
+                 of its result, `fn {name}(..) -> {ty}`, or drop the value that ends it"
+            );
+            diag_from_span(src, file, text, span, TYPE_ERR_CODE)
+        }
+        Read::Unseen | Read::Generic(..) => {
+            let text = format!(
+                "this call reads an `i64`, and the function `{name}` declares no result: no line \
+                 shows the type of its value; write it, as in `fn {name}(..) -> i64`; release 0.11 \
+                 refuses it ({TYPE_ERR_CODE})"
+            );
+            let mut warning = diag_from_span(src, file, text, span, VALUE_CHANGE_CODE);
+            warning.severity = Severity::Warning;
+            warning
+        }
+    })
+}
+
+/// The module that is written before the name of the call at `span`.
+fn qualifier(module: &Module, span: Span) -> Option<&str> {
+    let mut written = module.spelling.call_qualifiers.iter();
+    let written = written.find(|(at, _)| *at == span);
+    written.map(|(_, of)| of.as_str())
+}
+
+/// What a read does to the value of the function `name` of another file, written with the module `of`.
 #[cfg(feature = "cross-module-imports")]
-fn far(name: &str, of: Option<&str>, _: bool) -> bool {
-    crate::project::active_module_table::function_says(name, of, super::UNDECLARED)
+fn far(name: &str, of: Option<&str>) -> Read {
+    let says = |mark| crate::project::active_module_table::function_says(name, of, mark);
+    match () {
+        () if says(super::UNDECLARED) => Read::Changed(None),
+        () if says(super::UNSEEN) => Read::Unseen,
+        () => Read::Right,
+    }
 }
 
 #[cfg(not(feature = "cross-module-imports"))]
-fn far(_: &str, _: Option<&str>, _: bool) -> bool {
-    false
+fn far(_: &str, _: Option<&str>) -> Read {
+    Read::Right
 }
 
 /// What the importers have to know of the functions of `items`: `(f, "=")` for one that declares no
-/// result and gives a value that is misread, `(f, ".")` for one that gives none and surely comes back.
+/// result and gives a value that is misread, `(f, "~")` for one whose value has a type that is not
+/// seen, `(f, ".")` for one that gives none and surely comes back.
 #[cfg(feature = "cross-module-imports")]
 pub(super) fn marks(facts: &Facts<'_>, items: &[Node]) -> Vec<(String, String)> {
-    let undeclared = names(facts, items).into_iter();
+    let mark = |read: &Read| match read {
+        Read::Changed(_) => super::UNDECLARED,
+        _ => super::UNSEEN,
+    };
+    let undeclared = find(facts, items).reads.into_iter();
     let mut marks: Vec<_> = undeclared
-        .map(|name| (name, super::UNDECLARED.to_string()))
+        .map(|(name, read)| (name, mark(&read).to_string()))
         .collect();
     for ((owner, name), defs) in &facts.fns {
         let unit = facts.unit.contains(&(*owner, *name));
@@ -259,9 +251,7 @@ fn comes_back(def: &FnDefData) -> bool {
 /// Is `name`, called at `span`, a function of another file that gives no value and comes back?
 #[cfg(feature = "cross-module-imports")]
 pub(super) fn ends_far(module: &Module, name: &str, span: Span) -> bool {
-    let mut written = module.spelling.call_qualifiers.iter();
-    let written = written.find(|(at, _)| *at == span);
-    let of = written.map(|(_, of)| of.as_str());
+    let of = qualifier(module, span);
     crate::project::active_module_table::function_says(name, of, super::COMES_BACK)
 }
 

@@ -2,8 +2,8 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A record of the same layout under another name stays accepted at a place with a declared type. A
-//! value of another plain enum does not.
+//! Values that stay accepted at a place with a declared type: a value of another plain enum, which
+//! is its number, and a record of the same layout under another name.
 
 #![cfg(all(
     unix,
@@ -14,12 +14,12 @@
 
 mod common;
 
-use common::project_parity::{assert_build, assert_refused};
+use common::project_parity::assert_build;
 
 /// Two plain enums with other variant names.
 const TWO_ENUMS: &str = "enum A { P, Q }\nenum B { R, S }\n";
 
-/// `(name, program)` after [`TWO_ENUMS`]: `B::S` is no value of `A`, whatever its number is.
+/// `(name, program)` after [`TWO_ENUMS`]: `B::S` is the number 1, which `A` reads as `A::Q`.
 const OTHER_ENUM: &[(&str, &str)] = &[
     (
         "binding",
@@ -155,15 +155,20 @@ fn score() -> i64 { let a: A = B { x: base.C::G }; return match a.x { E::X => 1,
 ];
 
 #[test]
-fn a_value_of_another_plain_enum_is_refused() {
+fn a_value_of_another_plain_enum_is_its_number() {
     for (name, program) in OTHER_ENUM {
         let program = format!("{TWO_ENUMS}{program}");
-        let words = [
-            "E2001",
-            "a value of the type `A`, and this is one of the type `B`",
-        ];
-        assert_refused(&format!("other_enum_{name}"), &program, &[], &words);
+        assert_build(&format!("other_enum_{name}"), &program, &[], 2);
     }
+    // Other order of the same names: `B::Q` is the number 0, which `A` reads as `A::P`.
+    assert_build(
+        "other_enum_other_order",
+        r#"enum A { P, Q }
+enum B { Q, P }
+fn score() -> i64 { let a: A = B::Q; return match a { A::P => 1, A::Q => 2, }; }"#,
+        &[],
+        1,
+    );
 }
 
 #[test]
