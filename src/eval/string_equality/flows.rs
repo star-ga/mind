@@ -43,7 +43,7 @@ use super::facts::typed::{result_key, tail_value};
 use super::facts::{Bound, CLOSURE_RECORD, Decls, Env, Fact, Ret, join};
 use super::kinds::{By, Num};
 use super::parts::is_unit;
-use super::slots::{Contradicted, holds_local, holds_str, is_record, struct_key};
+use super::slots::{Contradicted, holds_local, holds_str, struct_key};
 
 mod result_arms;
 
