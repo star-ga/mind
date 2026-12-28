@@ -23,6 +23,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+#[path = "native_lane_refusal_keys/unreachable.rs"]
+mod unreachable;
+use unreachable::{EARLIER, UNREACHABLE};
+
 struct Row {
     key: &'static str,
     /// Exact text, present once in the fixture, that makes it refuse.
@@ -120,7 +124,6 @@ const ROWS: &[Row] = &[
     row("lane.source.index", "x[0]", "x"),
     row("lane.source.index_store", "a[0] = 5; ", ""),
     row("lane.source.loop_attributes", "#[collapse] ", ""),
-    row("lane.source.loop_exit_scope", "break; ", ""),
     row("lane.source.map", "let m = {1: 2}; ", ""),
     row("lane.source.match", "match x { 1 => 2, _ => 3 }", "x"),
     row("lane.source.method_call", "x.abs()", "x"),
@@ -143,7 +146,6 @@ const ROWS: &[Row] = &[
     row("lane.source.type_alias", "type T = i64; ", ""),
     row("lane.source.unbound", "h = 2; ", ""),
     row("lane.type.array", "[i64; 2]", "i64"),
-    row("lane.type.branch_mismatch", "else { 2.0 }", "else { 2 }"),
     row("lane.type.fn_pointer", "extern \"C\" fn(i64) -> i64", "i64"),
     row("lane.type.generic", "Vec<i64>", "i64"),
     row("lane.type.int_width", "let x: i32", "let x: i64"),
@@ -155,126 +157,6 @@ const ROWS: &[Row] = &[
     row("lane.type.slice", "[i64]", "i64"),
     row("lane.type.tensor", "Tensor<f32, [4]>", "i64"),
     row("lane.type.tuple", "(i64, i64)", "i64"),
-];
-
-/// Keys no source program reaches through `mindc build --backend native`: an
-/// earlier refusal or a lowering invariant comes first, or the bridge's
-/// lowering never produces the data the check reads. Each stays in
-/// the source as defence in depth; the unit tests in the profile reach the IR
-/// ones by editing lowered IR. A key moves to `ROWS` once a program reaches it.
-const UNREACHABLE: &[(&str, &str)] = &[
-    (
-        "lane.source.print_argument",
-        "only a compiler with the nbprint1 mark reaches it, the committed seeds predate the mark and refuse lane.source.print first; profile unit test print_needs_the_print_mark_and_its_argument_contract",
-    ),
-    (
-        "lane.source.print_collision",
-        "only a compiler with the nbprint1 mark reaches it, the committed seeds predate the mark and refuse lane.source.print first; profile unit test print_needs_the_print_mark_and_its_argument_contract",
-    ),
-    (
-        "lane.source.print_order",
-        "only a compiler with the nbprint1 mark reaches it, the committed seeds predate the mark and refuse lane.source.print first; profile unit test print_needs_the_print_mark_and_its_argument_contract",
-    ),
-    (
-        "lane.source.duplicate_parameter",
-        "the parser refuses the second name first (E2720)",
-    ),
-    (
-        "lane.source.duplicate_function",
-        "the bridge's ambiguity guard refuses a duplicate definition first (closure.duplicate_definition)",
-    ),
-    (
-        "lane.ir.aggregate_metadata",
-        "module value types come only from aggregates, which the source walker refuses",
-    ),
-    (
-        "lane.ir.function_binding",
-        "lowering emits one function per admitted top-level fn, with its declared parameters",
-    ),
-    (
-        "lane.ir.loop_arity",
-        "lowering builds a loop's live, init and exit lists from one list",
-    ),
-    (
-        "lane.ir.loop_binding",
-        "lowering carries each loop variable once and passes all of them at every exit",
-    ),
-    (
-        "lane.ir.loop_exit_scope",
-        "lane.source.loop_exit_scope refuses a break or continue outside a loop first",
-    ),
-    (
-        "lane.ir.nested_function",
-        "lane.source.nested_function refuses a nested fn first",
-    ),
-    (
-        "lane.ir.parameter_binding",
-        "lowering binds parameters in declared order; duplicates refuse as lane.source.duplicate_parameter",
-    ),
-    (
-        "lane.ir.semantic_type",
-        "the bridge lowers without a canonical plan, so no function carries semantic-type metadata",
-    ),
-    (
-        "lane.ir.ssa",
-        "lowering of an admitted program is well-formed SSA; only a lowering defect reaches it",
-    ),
-    (
-        "lane.ir.unsupported",
-        "every construct lowering to these instructions refuses at the source first",
-    ),
-    (
-        "lane.ir.untyped_value",
-        "every value an admitted program's lowering reads is defined before use",
-    ),
-    (
-        "lane.ir.array",
-        "the IR walker admits ConstArray and ArrayLoad before its catch-all, so it never asks names.rs to name them",
-    ),
-    (
-        "lane.ir.array_base",
-        "the source walker admits a read only from a let-bound array literal, which lowers to the ConstArray the load reads",
-    ),
-    (
-        "lane.ir.array_store",
-        "an element store refuses at the source first (lane.source.index_store)",
-    ),
-    (
-        "lane.ir.region",
-        "a region block refuses at the source first (lane.source.region)",
-    ),
-    (
-        "lane.ir.simd",
-        "source lowering emits no vector instruction; only IR parsed from text carries one",
-    ),
-    (
-        "lane.ir.sparse_attr",
-        "source lowering emits no sparse attribute; only IR parsed from text carries one",
-    ),
-    (
-        "lane.ir.tensor",
-        "every tensor construct refuses at the source first (lane.type.tensor, lane.source.tensor)",
-    ),
-    (
-        "lane.source.try",
-        "`?` parses only in a function returning Result or Option, and that signature refuses first (lane.type.generic)",
-    ),
-    (
-        "lane.source.unsupported",
-        "names.rs names every construct the source walker's catch-all passes it; its fallback is defence in depth",
-    ),
-    (
-        "lane.type.unsupported",
-        "names.rs renames every annotation the scalar check refuses; its fallback names only types that check admits",
-    ),
-    (
-        "lane.seed.unparsed",
-        "every std seed module the bridge reads parses; the seed unit tests reach it with a module that does not",
-    ),
-    (
-        "lane.seed.lowering",
-        "a reached seed function is lowered only after the source walk admits it; only a lowering defect reaches it",
-    ),
 ];
 
 /// Keys the native compiler names and the Rust host does not: the host types an
@@ -419,6 +301,14 @@ fn every_lane_key_has_a_fixture_row_or_an_unreachable_entry() {
             ));
         }
     }
+    for (key, _) in EARLIER {
+        fixtures.insert(fixture_path(key));
+        if !UNREACHABLE.iter().any(|(of, _)| of == key) {
+            errors.push(format!(
+                "`{key}` is refused earlier and has no UNREACHABLE entry"
+            ));
+        }
+    }
     for entry in std::fs::read_dir(fixture_dir()).unwrap() {
         let path = entry.unwrap().path();
         if !fixtures.contains(&path) {
@@ -452,7 +342,7 @@ fn every_lane_key_has_a_fixture_row_or_an_unreachable_entry() {
 /// `lane.extern.compiler_unmarked` row keeps the lane marker alone.
 #[cfg(all(feature = "std-surface", target_os = "linux", target_arch = "x86_64"))]
 mod build {
-    use super::{ROWS, fixture_path, repo};
+    use super::{EARLIER, ROWS, fixture_path, repo};
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
 
@@ -498,6 +388,23 @@ mod build {
             code: out.status.code(),
             stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
             artifact: std::fs::read(&artifact).ok(),
+        }
+    }
+
+    /// The program of a key that the check of the source stops first is refused by that code.
+    #[test]
+    fn an_earlier_check_names_its_code_and_writes_nothing() {
+        for (key, code) in EARLIER {
+            let source = std::fs::read_to_string(fixture_path(key)).expect(key);
+            let refused = build(&source, false);
+            let named = format!("error[type-check][{code}]");
+            assert!(refused.stderr.contains(&named), "{key}: {}", refused.stderr);
+            assert!(refused.artifact.is_none(), "{key}: an image");
+            assert!(
+                matches!(refused.code, Some(1 | 3)),
+                "{key}: {:?}",
+                refused.code
+            );
         }
     }
 

@@ -142,14 +142,14 @@ enum/variant_builtin	8	enum E { __mind_alloc(i64), A } fn main() -> i64 { let p 
 enum/param_call_int	lane.type.named	enum E { A, B } fn f(e: E) -> i64 { return 3; } fn main() -> i64 { return f(1); }
 enum/let_ann	lane.type.named	enum E { A, B } fn main() -> i64 { let e: E = 1; return 3; }
 enum/dup	E2720	enum E { A } enum E { B } fn main() -> i64 { return 3; }
-enum/same_as_struct	lane.source.top_level	enum E { A } struct E { x: i64 } fn main() -> i64 { return 3; }
+enum/same_as_struct	E2720	enum E { A } struct E { x: i64 } fn main() -> i64 { return 3; }
 enum/pub	lane.source.top_level	pub enum E { A, B } fn main() -> i64 { return 3; }
 enum/named_string_unused	lane.source.top_level	enum String { A, B } fn main() -> i64 { return 3; }
 unit/enum_unit	lane.source.top_level	enum unit { A, B } fn f() -> unit { return unit::B; } fn main() -> i64 { return 1; }
 trait/method	lane.source.top_level	trait T { fn f(self) -> i64 } fn main() -> i64 { return 3; }
-trait/same_as_struct	lane.source.top_level	struct T { x: i64 } trait T { } fn main() -> i64 { return 3; }
+trait/same_as_struct	E2720	struct T { x: i64 } trait T { } fn main() -> i64 { return 3; }
 trait/type_param	lane.type.named	trait T { } fn f(x: T) -> i64 { return 3; } fn main() -> i64 { return 3; }
-trait/dup	lane.source.top_level	trait T { } trait T { } fn main() -> i64 { return 3; }
+trait/dup	E2720	trait T { } trait T { } fn main() -> i64 { return 3; }
 trait/named_string	lane.source.top_level	trait String { } fn f(s: String) -> i64 { return s.len; } fn main() -> i64 { return f("abcd"); }
 trait/impl_empty	lane.source.top_level	trait T { } struct S { x: i64 } impl T for S { } fn main() -> i64 { return 3; }
 module/header	lane.source.top_level	module m fn main() -> i64 { return 3; }
@@ -178,7 +178,7 @@ unit/param_float	lane.type.mismatch	fn f(x: unit) -> i64 { return 5; } fn main()
 unit/param_read	E2001	fn g() -> unit { } fn f(x: unit) -> i64 { return x; } fn main() -> i64 { return f(g()); }
 unit/ret_value	lane.type.mismatch	fn f() -> unit { return 5; } fn main() -> i64 { f(); return 1; }
 unit/tail_value	lane.type.mismatch	fn f() -> unit { 5 } fn main() -> i64 { f(); return 1; }
-unit/mixed_if	E2001	fn u() -> unit { } fn f(c: i64) -> i64 { if c { u() } else { 5 } } fn main() -> i64 { return f(1); }
+unit/mixed_if	lane.type.mismatch	fn u() -> unit { } fn f(c: i64) -> i64 { if c { u() } else { 5 } } fn main() -> i64 { return f(1); }
 unit/const_decl	lane.type.mismatch	const U: unit = 0; fn main() -> i64 { return 1; }
 unit/struct_unit	lane.source.top_level	struct unit { x: i64 } fn f(p: unit) -> i64 { return p.x; } fn main() -> i64 { return 1; }
 unit/alias_unit	lane.source.top_level	type unit = i64; fn f() -> unit { return 5; } fn main() -> i64 { return f(); }

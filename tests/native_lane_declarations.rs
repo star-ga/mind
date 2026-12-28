@@ -97,9 +97,12 @@ fn a_near_shape_is_refused_by_its_key() {
     for (name, key, source) in rows(true) {
         let (code, stderr, exit) = build(&source);
         let exact = named(key);
-        if code != Some(3) || exit.is_some() || !stderr.contains(&exact) {
+        // A name that is declared two times stops the reader of the source, before a back end.
+        let status = if key == "E2720" { 1 } else { 3 };
+        if code != Some(status) || exit.is_some() || !stderr.contains(&exact) {
             errors.push(format!(
-                "`{name}`: want exit 3 with `{exact}`, got build {code:?}, image {exit:?}: {stderr}"
+                "`{name}`: want exit {status} with `{exact}`, got build {code:?}, image {exit:?}: \
+                 {stderr}"
             ));
         }
     }

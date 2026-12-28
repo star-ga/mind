@@ -37,7 +37,7 @@ use crate::project::toolchain_pin::{MLIR_OR, MLIR_RERUN_SENTENCE};
 use crate::type_checker::resolve;
 
 mod check_refusals;
-pub(super) use check_refusals::{refuse_checked, refuse_types};
+pub(super) use check_refusals::{declared_twice, refuse_checked, refuse_types};
 
 mod lists;
 pub(super) use lists::refuse_lists;

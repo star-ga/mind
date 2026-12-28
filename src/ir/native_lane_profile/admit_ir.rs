@@ -298,9 +298,10 @@ pub(super) fn check_ir(ir: &IRModule, functions: &Functions, callees: Callees) -
                     return reject("lane.ir.function_binding");
                 }
                 // Nobody reads the value of a function with no result, so the word that its last
-                // statement leaves is right. The entry gives its value to the process.
+                // statement leaves is right. For an entry the lowering writes the 0 of its end
+                // (`block_value::result`), and the source walk refuses a value there.
                 let result = match sig.result {
-                    Ty::Unit if name != "main" => Ty::Never,
+                    Ty::Unit => Ty::Never,
                     ty => word(ty),
                 };
                 let mut env = Values::new();

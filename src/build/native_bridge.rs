@@ -641,13 +641,13 @@ fn admit_merged_program(
     let ast = match crate::parser::parse(text) {
         Ok(ast) => ast,
         Err(_) => {
-            // Keep the native refusal fail-closed, but preserve the parser's
-            // structured source diagnostic.  A generic merged-image message
-            // loses the E1001 code, source line, and caret that the shipping
-            // check path already provides for the same input.
+            // The diagnostic of the parser has the code, the line and the caret of the source.
             let diagnostics = crate::parser::parse_with_diagnostics_in_file(text, Some(path))
                 .err()
                 .unwrap_or_default();
+            if let Some(twice) = admission::declared_twice(&diagnostics, path) {
+                return Err(twice);
+            }
             refuse_parse(&diagnostics, text);
         }
     };

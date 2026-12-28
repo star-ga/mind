@@ -7,6 +7,7 @@
 use super::render;
 use crate::ast::Module;
 use crate::diagnostics::{Diagnostic, Severity};
+use crate::project::toolchain_pin::MLIR_OR;
 use crate::type_checker::resolve;
 
 /// The type-check codes whose construct lowering cannot materialise.
@@ -21,6 +22,21 @@ const LITERAL_RANGE_CODE: &str = "E2408";
 
 /// A value of another type than the declared one.
 const TYPE_CODE: &str = "E2001";
+
+/// The refusal of a name that two modules declare, when `found` has it: each file has its own names,
+/// and a native image has one list of them.
+pub(in crate::build::native_bridge) fn declared_twice(
+    found: &[Diagnostic],
+    path: &str,
+) -> Option<String> {
+    let twice = found.iter().find(|d| d.code == "E2720")?;
+    let name = twice.message.split('`').nth(1)?;
+    Some(format!(
+        "`{path}`: `{name}` is defined two times in the linked closure, and a native image has one \
+         list of names: give one of them another name{MLIR_OR}. No artifact written. \
+         (closure.duplicate_definition)"
+    ))
+}
 
 /// Refuse unresolved names and literals out of range, using the type checker's own diagnostics.
 /// The type errors are given back: [`refuse_types`] reads them behind the rules of the lane.
