@@ -2,8 +2,8 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The warnings for a number that its type does not hold, and the refusal of a number below 0 beside
-//! an unsigned value.
+//! The warnings for a number that its type does not hold, and for one that has another type in
+//! release 0.11, and the refusal of a number below 0 beside an unsigned value.
 
 use super::Refusal;
 use crate::ast::{Module, Node};
@@ -12,6 +12,8 @@ use crate::eval::int_types;
 use crate::parser::blank_comments;
 use crate::type_checker::nerve_walk::for_each_child;
 
+mod next_values;
+
 /// Each report of this file.
 pub(super) fn all(module: &Module, src: &str) -> Vec<Refusal> {
     let mut found = below_zero(module);
@@ -19,6 +21,7 @@ pub(super) fn all(module: &Module, src: &str) -> Vec<Refusal> {
     found.extend(cut_numbers(module));
     found.extend(kept_signs(module));
     found.extend(one_value(module, src));
+    found.extend(next_values::all(module, src));
     found
 }
 

@@ -5,8 +5,9 @@
 //! The type of what a `Vec`, a map or a set gives back through `std.vec` and `std.map`.
 //!
 //! `vec_get`, `map_get` and the other reads are declared to give an `i64`, `vec_push` a `Vec` and
-//! `map_insert` a `Map` without type arguments. An element, a key or a value of another integer
-//! type keeps that type: `u8 + u8` of two elements wraps, as for two names. A name without
+//! `map_insert` a `Map` without type arguments. A `u64` or `usize` element, key or value is stored
+//! as a `u64` word, so that is its type. Every other one keeps the declared result until release
+//! 0.11: an `i64` holds it, and `u8 + u8` of two elements does not start to wrap. A name without
 //! written type arguments that gets a collection of each kind has none.
 
 use super::ty::{Int, Ty, int_of, is_float, merge, through_ref};
@@ -89,12 +90,13 @@ fn language_arguments(prefix: &str, method: &str) -> Option<usize> {
 }
 
 impl Typer<'_> {
-    /// The integer type `of`, when an `i64` calculates in another way.
+    /// The integer type `of`, when an `i64` does not hold it, and from release 0.11 on when an
+    /// `i64` calculates in another way.
     fn own_part(&self, of: &TypeAnn) -> Option<TypeAnn> {
         let of = self.decls.resolve(of);
         match int_of(&of)? {
             Int::U64 => Some(TypeAnn::Named("u64".to_string())),
-            Int::Narrow(_) | Int::Half(_) => Some(of),
+            Int::Narrow(_) | Int::Half(_) => self.mixed.types.by_release(None, Some(of)),
             Int::Wide => None,
         }
     }

@@ -269,7 +269,7 @@ impl Stores<'_> {
             }
         }
         self.bytes_operand(bit_symbol(op), left.span(), &[(left, &a), (right, &b)]);
-        own.0.bitwise(op, own.1)
+        self.open_bits(op, own.0.bitwise(op, own.1))
     }
 
     /// The bounds of a `for` loop. Without a typed bound and with a literal over the limit that

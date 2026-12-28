@@ -15,6 +15,7 @@ pub(super) mod counted;
 pub(super) mod first_sign;
 mod held;
 pub(super) mod low_numbers;
+pub(super) mod next_types;
 mod one_type;
 mod searches;
 pub(super) mod unheld;
@@ -50,6 +51,8 @@ pub(super) struct State {
     pub(super) half_methods: HashSet<Span>,
     /// The numbers that a type which no program wrote does not hold.
     pub(super) unheld: unheld::Places,
+    /// The types of the nodes, for the rules of release 0.11.
+    pub(super) types: next_types::Types,
 }
 
 impl State {

@@ -53,6 +53,22 @@ fn is_wide(node: &Node, ty: &TypeAnn) -> bool {
     }
 }
 
+/// The operands that give the calculation `node` its bits.
+fn parts(node: &Node) -> Vec<&Node> {
+    match node {
+        Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => parts(inner),
+        Node::Bitwise {
+            op: BitOp::Shl | BitOp::Shr,
+            left,
+            ..
+        } => vec![&**left],
+        Node::Binary { left, right, .. } | Node::Bitwise { left, right, .. } => {
+            vec![&**left, &**right]
+        }
+        _ => Vec::new(),
+    }
+}
+
 impl Stores<'_> {
     /// Whether `node` reads the counter of a loop, which has 64 bits with small bounds too, or a
     /// name that a closure captures and its record holds in 64 bits.
@@ -190,7 +206,17 @@ impl Stores<'_> {
         if !small || !wide || !can_grow(node) || self.counts(node) || self.of_constants(node) {
             return;
         }
-        if is_wide(node, ty) || self.kept(node, ty).is_some() || self.whole(node, found).is_some() {
+        if is_wide(node, ty) || self.kept(node, ty).is_some() {
+            return;
+        }
+        if self.whole(node, found).is_some() {
+            // The result has 64 bits, and a part of it can be cut: `(a + b) & c`.
+            for part in parts(node) {
+                let reported = self.errs.len();
+                let found = self.node(part, None);
+                self.errs.truncate(reported);
+                self.warn_small(part, &found, want);
+            }
             return;
         }
         let (ty, to) = (render_type(ty), render_type(want));

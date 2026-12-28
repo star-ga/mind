@@ -455,11 +455,16 @@ one, their signs differ:
 - Every other result is an `i64`: `&`, `|` and `^` of a `u8` and an `i8`, and an `i32` beside a
   `u32`.
 
-So `a & b` of two `u8` is a `u8`, and `(a & b) + 100` wraps at 8 bits. What `vec_get`, `map_get`
-and the other reads of std.vec and std.map give has the element, key or value type that the
-collection declares: with `v: Vec<u8>`, `vec_get(v, 0) + 100` wraps at 8 bits too. An element of
-`bytes` is read as an `i64` from 0 to 255, as `string_get_byte` gives a byte, so
-`(b[0] << 8) | b[1]` is a number of two bytes.
+Where one of two types of 8 or 16 bits holds the other one, `&`, `|` and `^` give a value of no
+width, like a literal: with `a: u8 = 250` and `b: u8 = 201`, `(a & b) + 127` is 327,
+`(a & b) << 1` is 400, and `(a & b) + a` wraps by `a`. Of 32 bits the result has the type of its
+operands. What `vec_get`, `map_get` and the other functions of std.vec and std.map read is an `i64`,
+and a `u64` or a `usize` where the collection declares it: with 200 in a `v: Vec<u8>`,
+`vec_get(v, 0) + 100` is 300. From release 0.11 on both have the type of the operands and of the
+element, key or value, and wrap by it: a calculation whose value can change then has the warning
+`value_change`, which names a form with one value in both releases, as `((a & b) as i64) + 127` or
+`let d: u8 = a & b; d + 127`. An element of `bytes` is read as an `i64` from 0 to 255, as
+`string_get_byte` gives a byte, so `(b[0] << 8) | b[1]` is a number of two bytes.
 
 The two values of an `if`, the arms of a `match` and the elements of an array without a
 written type have one type by the same rule, also inside an `Option`, a `Result` or a
@@ -929,9 +934,9 @@ Unsigned operands divide as unsigned values and trap only on a zero divisor:
   used. The result is typed by the same narrow rules the MLIR backend uses: a
   call to a function returning an 8- or 16-bit type has that type, a shift has
   the type of its left operand and takes its count modulo that width
-  (`a << 9` on `u8` shifts by 1). `&`, `|` and `^` of two values of one type
-  have that type, so `(a & b) + 100` of two `u8` wraps at 8 bits; the native
-  backend does not truncate arithmetic over such a result yet. A `/` or `%` therefore sees the wrapped values (with
+  (`a << 9` on `u8` shifts by 1), and `&`, `|` and `^` give a width-neutral
+  result, so arithmetic over two such results, or over one and a literal, is
+  not truncated. A `/` or `%` therefore sees the wrapped values (with
   `a: u8 = 200` and `b: u8 = 100`, both `let d: u8 = a + b; d / 3` and
   `(a + b) / 3` are `14`, and `((a << 1) + 200) % 11` is `0`) and gives the
   unsigned result; a zero divisor, including one produced by wrapping, traps

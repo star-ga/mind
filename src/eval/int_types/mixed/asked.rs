@@ -57,7 +57,7 @@ fn may_be_typed(value: &Node) -> bool {
 }
 
 /// Can `src` have an integer that is no `i64`? A type that it writes, or one of an import.
-fn has_other_integers(src: &str) -> bool {
+pub(super) fn has_other_integers(src: &str) -> bool {
     let words = [
         "u64", "u32", "u16", "u8", "i32", "i16", "i8", "usize", "import", "use ",
     ];
