@@ -143,7 +143,7 @@ fn judge(rule: &str, refused: usize, runs: usize) {
 
 #[test]
 fn a_function_without_a_declared_result_gives_what_an_i64_holds() {
-    judge("undeclared", 31, 24);
+    judge("undeclared", 32, 26);
 }
 
 #[test]

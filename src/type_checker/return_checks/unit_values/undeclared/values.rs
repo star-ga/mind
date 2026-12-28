@@ -148,13 +148,14 @@ impl<'f, 'a: 'f> Values<'f, 'a> {
         }
     }
 
-    /// The counter of a loop is an `i64`, but where the range starts at a `u64`.
+    /// The counter of a loop holds each value of the range, and an `i64` holds them too, but where
+    /// the range starts at a `u64`. Its type for a calculation is the one of the bounds.
     fn count(&self, start: &'f Node, end: &'f Node) -> Read {
         match self.beside(start, end) {
             read @ Read::Changed(_) => match read.int().and_then(|ty| ty.int()) {
-                Some(Int::U64) if starts_low(start) => Read::Right,
-                Some(Int::U64) | None => read,
-                Some(_) => Read::Right,
+                Some(Int::U64) if !starts_low(start) => read,
+                Some(_) => Read::Unseen,
+                None => read,
             },
             read => read,
         }
@@ -185,9 +186,9 @@ impl<'f, 'a: 'f> Values<'f, 'a> {
                 op, left, right, ..
             } => match op {
                 BitOp::Shl | BitOp::Shr => self.read(left),
-                // Of 8 or 16 bits the result fits an `i64` and asks for no width.
+                // Of 8 or 16 bits the result has no bit that an operand does not have.
                 _ => match self.beside(left, right) {
-                    read if read.int().is_some_and(|ty| is_narrow(&ty)) => Read::Open,
+                    read if read.int().is_some_and(|ty| is_narrow(&ty)) => Read::Unseen,
                     read => read,
                 },
             },

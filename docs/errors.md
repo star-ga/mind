@@ -402,8 +402,8 @@ whose value is read is `E2001` where the type of the value is seen and such a re
 the warning `value_change`: write the type, release 0.11 refuses the call. An `i64`, a `bool`, a
 text, a record and an enum are read rightly and stay. An operation of an `i64` and a narrower integer
 is an `i64` and stays: `fn g(a: i64, b: u8) { a + b }`. A function that gives an `i64` on one way and
-a narrower integer on another one gets the warning, and so does a field or a method of a record whose
-type is not seen.
+a narrower integer on another one gets the warning. The counter of a range with a narrower bound, the
+value of `b & 15` with a `u8`, and a field or a method of a record whose type is not seen get it too.
 
 `E2402` refuses a store into a part of a constant: `A[0] = 5` with `const A: [i64; 2] = [1, 2]`. Each
 use of a constant gives a new value: bind one, `let mut a = A;`. An assignment to a name that a `let`

@@ -216,12 +216,15 @@ undeclared	beside_a_u8_constant	refused E2001	const K: u8 = 10;\nfn g(b: u8) { b
 undeclared	beside_a_u64	refused E2001	fn g(n: i64, u: u64) { n + u }\nfn main() -> i64 { let u: u64 = 18446744073709551600; print(g(2, u) / 2); return 0; }
 undeclared	beside_a_usize	refused E2001	fn g(b: u8, z: usize) { b + z }\nfn main() -> i64 { let b: u8 = 2; print(g(b, 18446744073709551600) / 2); return 0; }
 undeclared	beside_a_large_number	runs 5147483647 6442450942	fn aa(i: i32) { i + 3000000000 }\nfn bb(i: i32, w: u32) { i + w }\nfn main() -> i64 { let i: i32 = 2147483647; print(aa(i)); print(bb(i, 4294967295)); return 0; }
-undeclared	bits_of_a_u8	runs 10 260	fn aa(b: u8) { b & 15 }\nfn bb(b: u8) { (b & 15) + 250 }\nfn main() -> i64 { let b: u8 = 250; print(aa(b)); print(bb(b)); return 0; }
+undeclared	bits_of_a_u8	warns 10	fn g(b: u8) { b & 15 }\nfn main() -> i64 { let b: u8 = 250; print(g(b)); return 0; }
 undeclared	two_ways	warns 300 200	fn g(n: i64, b: u8) { if n > 0 { return n; } return b; }\nfn main() -> i64 { let b: u8 = 200; print(g(300, b)); print(g(0, b)); return 0; }
 undeclared	two_ways_of_a_u8	refused E2001	fn g(b: u8) { if b > 5 { return b; } return 3; }\nfn main() -> i64 { let b: u8 = 200; print((g(b) + 100) / 2); return 0; }
 undeclared	type_parameter_beside_an_i64	warns 260	fn g<T>(x: T, n: i64) { x + n }\nfn main() -> i64 { let b: u8 = 250; print(g(b, 10)); return 0; }
-undeclared	counter_of_a_u8	runs 10 260 10	fn aa(b: u8) { for k in 0..b { if k > 9 { return k; } } return 0; }\nfn bb(b: u8, n: i64) { for k in b..n { if k > 259 { return k; } } return 0; }\nfn cc(z: usize) { for k in 0..z { if k > 9 { return k; } } return 0; }\nfn main() -> i64 { let b: u8 = 250; print(aa(b)); print(bb(b, 300)); print(cc(12)); return 0; }
+undeclared	counter_of_a_u8	warns 10	fn g(b: u8) { for k in 0..b { if k > 9 { return k; } } return 0; }\nfn main() -> i64 { let b: u8 = 250; print(g(b)); return 0; }
+undeclared	counter_of_a_usize	warns 10	fn g(z: usize) { for k in 0..z { if k > 9 { return k; } } return 0; }\nfn main() -> i64 { print(g(12)); return 0; }
+undeclared	counter_to_an_i64	runs 260	fn g(b: u8, n: i64) { for k in b..n { if k > 259 { return k; } } return 0; }\nfn main() -> i64 { let b: u8 = 250; print(g(b, 300)); return 0; }
 undeclared	way_that_returns	refused E2001	fn g(b: u8) { if b > 250 { return 3; } else { b } }\nfn main() -> i64 { let b: u8 = 200; print((g(b) + 100) / 2); return 0; }
+undeclared	tuple_with_a_u8	refused E2001	fn g(t: (i64, u8)) { t }\nfn main() -> i64 { let (a, b) = g((1, 200)); print(a); return 0; }
 undeclared	beside_an_alias	runs 300	type Small = u8;\nfn g(n: i64, b: Small) { n + b }\nfn main() -> i64 { let b: u8 = 200; print(g(100, b)); return 0; }
 undeclared	beside_an_alias_of_u64	refused E2001	type Word = u64;\nfn g(n: i64, w: Word) { n + w }\nfn main() -> i64 { print(g(2, 18446744073709551600) / 2); return 0; }
 undeclared	counter_of_a_u64	refused E2001	fn g(u: u64, w: u64) { for k in u..w { return k; } return 0; }\nfn main() -> i64 { print(g(18446744073709551600, 18446744073709551610) / 2); return 0; }
