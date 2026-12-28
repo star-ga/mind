@@ -30,9 +30,9 @@ pub(crate) use directives::{inactive_directives, warn_inactive_directives};
 use serde::Serialize;
 #[cfg(feature = "std-surface")]
 pub(crate) use sign_change::{
-    BELOW_ZERO_CODE, LOST_CHANGE_CODE, NARROWING_CODE, NO_VALUE_CODE, NOT_MUTABLE_CODE,
-    ONE_VALUE_CODE, PUSH_ALIAS_CODE, READ_AS_ADDRESS, SIGN_CHANGE_CODE, STATEMENT_WORD_CODE,
-    VALUE_CHANGE_CODE, judged, only_warns, settle,
+    BELOW_ZERO_CODE, LOST_CHANGE_CODE, LOST_STATUS, NARROWING_CODE, NO_VALUE_CODE,
+    NOT_MUTABLE_CODE, ONE_VALUE_CODE, PUSH_ALIAS_CODE, READ_AS_ADDRESS, SIGN_CHANGE_CODE,
+    STATEMENT_WORD_CODE, VALUE_CHANGE_CODE, judged, only_warns, settle,
 };
 pub(crate) use sign_change::{HIDDEN_CALL_CODE, INFINITE_FLOAT_CODE, UNKNOWN_ATTRIBUTE_CODE};
 #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]

@@ -120,6 +120,7 @@ impl Stores<'_> {
         // The `i64` of a length is the word of std, not of the program: a narrower place warns.
         let length = self.lengths.last().is_some_and(|at| *at == node.span());
         let found = if length { found.free() } else { found };
+        self.lost_status(node, &found);
         let Some(want) = want else {
             return found;
         };

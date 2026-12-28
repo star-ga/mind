@@ -37,6 +37,7 @@ mod range;
 mod shared;
 mod small_sum;
 mod static_call;
+mod status;
 mod steps;
 mod two_signs;
 mod types;

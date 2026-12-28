@@ -323,6 +323,11 @@ one: `for k in m { v.push(k); }`. An empty `{}` and `map<K, V>.new()` stand for 
 empty list, and a set and a map stand for each other. An assignment to a field or an
 element is `E2034`.
 
+A key of a map or a set is a whole number, a `bool`, a text or a value of an enum whose
+variants hold no value. `E2001` refuses each other type of key: two equal records, lists,
+tuples or variants with a value are two addresses, so an equal key would not be found, and
+two floats that print alike can differ.
+
 A value of the same width and the other sign is not refused in this release: a `u64` into an `i64`,
 an `i64` into a `u64` or a `usize`, an `i32` into a `u32`, and so on for 16 and 8 bits. It gets the
 warning `sign_change`, which names the cast, and the place reads its bits with its own sign. Release
@@ -1150,6 +1155,10 @@ The result of `fn main` is the exit status of the program, a number: write
 `fn main() -> i64`, or `fn main()` for the status 0. Another number type is taken
 too, and a float gives the status 0. `E2001` refuses each other result, such as a
 text, a record, a list, an `Option` or a `Result`: its address would be the status.
+A number or a `bool` that ends the body of a `main` without a result type, or a way
+of an `if`, a `match` or a block at its end, is lost: it has the warning
+`value_change`. Write `fn main() -> i64` for this status, or `;` behind the value.
+A written `0` there is the status itself and has no warning.
 `main` has no parameter, or the two that the system fills (below). `E2001` refuses
 each other list of parameters where the body reads one of them. Where nobody reads
 them it is a warning, and release 0.11 refuses it.

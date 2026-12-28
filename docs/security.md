@@ -82,6 +82,15 @@ fixed advisory for their dependency (`benchmarks/*/requirements.txt`).
 
 ### Files that a build trusts
 
+The `Mind.toml` that governs a build and the `.git` that ends the search for it belong to the user, and no other
+account can write them or their folder. A `.git` that fails this rule ends no search: the build prints a note with
+its path and searches on above it. A `Mind.toml` that fails it is refused. `MINDC_TRUST_DIR=<folder>` trusts exactly
+that folder.
+
+A build writes only into plain folders below the project root: a link in the path of a build folder is refused, also
+one that stays inside the project. The root itself may be reached through a link, and each path that the build
+reports is the real one.
+
 The build cache takes an entry only with a key in the user's cache folder, and a build holds a lock file
 while it runs. On Linux and macOS the key must be a file of the user that no group and no other account can
 read, the lock file is made with the mode 0600, and neither is opened through a link. On Windows the access
