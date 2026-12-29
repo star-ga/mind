@@ -155,19 +155,33 @@ pub fn nbfa_beside(buf: i64, e: i64) -> i64 {
     0
 }
 
+// 1 iff e is `base + 0`, `base - 0` or has a literal beside its base.
+pub fn nbfa_has_beside(buf: i64, e: i64) -> i64 {
+    if ast_kind(e) != ast_binop() {
+        return 0;
+    }
+    if ast_aux(e) > op_sub() {
+        return 0;
+    }
+    let r: i64 = nbfn_strip(ast_child1(e));
+    if ast_kind(r) != ast_int_lit() {
+        return 0;
+    }
+    nbfm_number(nbfn_lit(buf, r))
+}
+
 pub fn nbfa_base(buf: i64, e: i64) -> i64 {
-    if nbfa_beside(buf, e) == 0 {
+    if nbfa_has_beside(buf, e) == 0 {
         return e;
     }
     nbfa_base(buf, ast_child0(e))
 }
 
 pub fn nbfa_offset(buf: i64, e: i64) -> i64 {
-    let d: i64 = nbfa_beside(buf, e);
-    if d == 0 {
+    if nbfa_has_beside(buf, e) == 0 {
         return 0;
     }
-    d + nbfa_offset(buf, ast_child0(e))
+    nbfa_beside(buf, e) + nbfa_offset(buf, ast_child0(e))
 }
 
 pub fn nbfa_min(a: i64, b: i64) -> i64 {

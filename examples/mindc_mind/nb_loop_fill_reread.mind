@@ -157,7 +157,7 @@ pub fn nbfz_stmt(tx: i64, s: i64, bytes: i64) -> i64 {
     1 - nbfw_hidden(buf, s)
 }
 
-// rw when it keeps the meaning of the function, else the refusal.
+// rw when it keeps the meaning of the function, else what nbfc_answer gives for a violation.
 pub fn nbfz_verdict(buf: i64, body: i64, rw: i64) -> i64 {
     let tx: i64 = __mind_alloc(16);
     __mind_store_i64(tx, nbfn_text());

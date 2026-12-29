@@ -148,9 +148,11 @@ pub fn nbfv_row_ok(vx: i64, i: i64) -> i64 {
     up * down * nbfv_inside(vx, a)
 }
 
-// The numbers that a store or a load has against a row: [row, low, high] or 0.
-pub fn nbfv_fit(row: i64, lo: i64, hi: i64) -> i64 {
-    let f: i64 = __mind_alloc(24);
+// The numbers that a store or a load has against a row: [row, low, high, the same for the
+// next row that fits, or 0]. Rows can differ by a number only, so one access can fit several.
+pub fn nbfv_fit(row: i64, lo: i64, hi: i64, next: i64) -> i64 {
+    let f: i64 = __mind_alloc(32);
+    __mind_store_i64(f + 24, next);
     __mind_store_i64(f, row);
     __mind_store_i64(f + 8, lo);
     __mind_store_i64(f + 16, hi);
@@ -172,16 +174,17 @@ pub fn nbfv_store_row(vx: i64, p: i64, bytes: i64, i: i64) -> i64 {
         return nbfv_store_row(vx, p, bytes, i + 1);
     }
     let g: i64 = nbfp_sum(buf, nbfp_gain(buf, p, nbfv_at(vx, 6)), nbfp_read(buf, nbfv_at(vx, 3), vs), 0 - 1);
+    let more: i64 = nbfv_store_row(vx, p, bytes, i + 1);
     if nbfp_is_number(g, 0) == 0 {
-        return 0;
+        return more;
     }
     if nbfp_number(g) != 0 {
-        return 0;
+        return more;
     }
     if nbfv_row_ok(vx, i) == 0 {
-        return 0;
+        return more;
     }
-    nbfv_fit(i, nbfp_number(d), nbfp_number(d) + bytes)
+    nbfv_fit(i, nbfp_number(d), nbfp_number(d) + bytes, more)
 }
 
 pub fn nbfv_load_row(vx: i64, r: i64, c: i64, bytes: i64, j: i64) -> i64 {
@@ -197,8 +200,9 @@ pub fn nbfv_load_row(vx: i64, r: i64, c: i64, bytes: i64, j: i64) -> i64 {
     if nbfp_is_number(d, 0) == 0 {
         return nbfv_load_row(vx, r, c, bytes, j + 1);
     }
+    let more: i64 = nbfv_load_row(vx, r, c, bytes, j + 1);
     if nbfv_inside(vx, 56 + j) == 0 {
-        return 0;
+        return more;
     }
     let far: i64 = c * nbfv_at(vx, 5);
     let lo: i64 = nbfp_number(d) + if far < 0 {
@@ -211,7 +215,7 @@ pub fn nbfv_load_row(vx: i64, r: i64, c: i64, bytes: i64, j: i64) -> i64 {
     } else {
         0
     };
-    nbfv_fit(j, lo, hi)
+    nbfv_fit(j, lo, hi, more)
 }
 
 // ---- the walk ----
@@ -325,13 +329,34 @@ pub fn nbfv_walk(vx: i64, node: i64, under: i64, fits: i64) -> i64 {
     below * nbfv_store(vx, nbfn_arg(node, 0), c - 16, fits)
 }
 
-// 1 iff the test keeps store row s apart from each load row of the list.
+// 1 iff the test keeps one row of the store s apart from one row of the load l: each row that
+// fits is the whole range of the access, so one such pair is enough.
+pub fn nbfv_pair(vx: i64, s: i64, l: i64) -> i64 {
+    if l == 0 {
+        return 0;
+    }
+    if nbfv_apart(nbfv_at(vx, 1), nbfv_at(vx, 4), nblc_f(s, 0), nblc_f(s, 1), nblc_f(s, 2), nblc_f(l, 0), nblc_f(l, 1), nblc_f(l, 2)) == 1 {
+        return 1;
+    }
+    nbfv_pair(vx, s, nblc_f(l, 3))
+}
+
+pub fn nbfv_some_pair(vx: i64, s: i64, l: i64) -> i64 {
+    if s == 0 {
+        return 0;
+    }
+    if nbfv_pair(vx, s, l) == 1 {
+        return 1;
+    }
+    nbfv_some_pair(vx, nblc_f(s, 3), l)
+}
+
+// 1 iff the test keeps the store s apart from each load of the list.
 pub fn nbfv_loads_apart(vx: i64, s: i64, loads: i64, j: i64) -> i64 {
     if j >= nbfn_len(loads) {
         return 1;
     }
-    let l: i64 = nbfn_at(loads, j);
-    if nbfv_apart(nbfv_at(vx, 1), nbfv_at(vx, 4), nblc_f(s, 0), nblc_f(s, 1), nblc_f(s, 2), nblc_f(l, 0), nblc_f(l, 1), nblc_f(l, 2)) == 0 {
+    if nbfv_some_pair(vx, s, nbfn_at(loads, j)) == 0 {
         return 0;
     }
     nbfv_loads_apart(vx, s, loads, j + 1)

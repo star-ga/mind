@@ -354,7 +354,12 @@ pub fn nbfp_eq(buf: i64, x: i64, y: i64) -> i64 {
         return first;
     }
     if k == 25 {
-        return first * nbfp_same_word(nblc_f(a, 4), nblc_f(b, 4)) * nbfp_same_word(nblc_f(a, 5), nblc_f(b, 5));
+        // The words 4 and 5 are the place of the type in the source: its text counts.
+        let n: i64 = nblc_f(a, 5) - nblc_f(a, 4);
+        if n != nblc_f(b, 5) - nblc_f(b, 4) {
+            return 0;
+        }
+        return first * nblc_same(buf, nblc_f(a, 4), nblc_f(b, 4), n);
     }
     if k == 3 {
         return first * nbfp_eq(buf, nblc_f(a, 4), nblc_f(b, 4));

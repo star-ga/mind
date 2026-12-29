@@ -18,8 +18,11 @@
 //   6. each store of the body and each load of S has its row in the test, and the test keeps
 //      them apart (nb_loop_fill_proof.mind);
 //   7. a load of S that runs in each round shows the key by a step of 64 bytes or more.
-// A violation writes `opt.fill.illegal` to fd 2 and gives a body of one unsupported
-// statement, which both lowering ways refuse. PART RULE: intrinsics and other parts only.
+// After a violation the function is lowered as written: no part of the rewrite is kept, so a
+// reading that is too strict costs time and no program. A compiler that a test builds with
+// nbfc_test_mode() = 1 writes `opt.fill.illegal` to fd 2 there and gives a body of one
+// unsupported statement, which both lowering ways refuse, so that a test sees each violation.
+// PART RULE: intrinsics and other parts only.
 
 import nb_frame_array_block;
 import nb_loop_fill_node;
@@ -212,10 +215,18 @@ pub fn nbfw_rest(st: i64, i: i64, a: i64, b: i64) -> i64 {
 }
 
 // ---- the answer ----
-// rw when the reading `ok` is 1, else the refusal (see the head).
+// Test-only switch: the shipped source gives 0. No source line reaches it.
+pub fn nbfc_test_mode() -> i64 {
+    0
+}
+
+// rw when the reading `ok` is 1, else the body as written (see the head).
 pub fn nbfc_answer(body: i64, rw: i64, ok: i64) -> i64 {
     if ok == 1 {
         return rw;
+    }
+    if nbfc_test_mode() == 0 {
+        return body;
     }
     // "opt.fill.illegal\n"
     let m: i64 = __mind_alloc(24);
