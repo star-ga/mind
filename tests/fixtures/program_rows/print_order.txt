@@ -123,3 +123,41 @@ fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p, 1); print(_
 
 === f64_as_a_later_one | stops lower.print_operand | write an integer to stdout with a cast
 fn main() -> i64 { let x: f64 = 1.5; print("x ", x * 2.0); return 0; }
+
+=== text | prints Tabc1 |
+import std.string;
+fn np(s: String) -> i64 { print("T"); string_push_byte(s, 33); return 1; }
+fn main() -> i64 { let mut s: String = ""; s = string_push_str(s, "abc"); print(s, np(s)); print("|"); return 0; }
+
+=== text_that_moves | prints Tabc1 |
+import std.string;
+fn long(s: String) -> i64 { print("T"); for i in 0..40 { string_push_byte(s, 46); } return 1; }
+fn main() -> i64 { let mut s: String = ""; s = string_push_str(s, "abc"); print(s, long(s)); print("|"); return 0; }
+
+=== text_of_a_field | prints Tabc1 2 |
+import std.string;
+fn np(s: String) -> i64 { print("T"); string_push_byte(s, 33); return 1; }
+struct R { s: String, n: i64 }
+fn main() -> i64 { let mut s: String = ""; s = string_push_str(s, "abc"); let r = R { s: s, n: 2 }; print(r.s, np(r.s), r.n); print("|"); return 0; }
+
+=== text_of_a_list | prints Tabc1 |
+import std.string;
+fn np(s: String) -> i64 { print("T"); string_push_byte(s, 33); return 1; }
+fn main() -> i64 { let mut s: String = ""; s = string_push_str(s, "abc"); let v: array<string> = [s]; print(v[0], np(v[0])); print("|"); return 0; }
+
+=== text_given_back | prints TTabc!abc!!|
+import std.string;
+fn more(s: String) -> String { print("T"); string_push_byte(s, 33); return s; }
+fn main() -> i64 { let mut s: String = ""; s = string_push_str(s, "abc"); print(more(s), more(s)); print("|"); return 0; }
+
+=== text_in_the_middle | prints TT1 abc!1 |
+import std.string;
+fn np(s: String) -> i64 { print("T"); string_push_byte(s, 33); return 1; }
+fn main() -> i64 { let mut s: String = ""; s = string_push_str(s, "abc"); print(np(s), s, np(s)); print("|"); return 0; }
+
+=== text_name_bound_again | prints Ta 4 |
+fn main() -> i64 { let mut s: String = "a "; print(s, { print("T"); s = "b "; 4 }); print("|"); return 0; }
+
+=== text_beside_a_length | prints abc 3 abc!|
+import std.string;
+fn main() -> i64 { let mut s: String = ""; s = string_push_str(s, "abc"); print(s, " ", string_len(s), string_push_byte(s, 33)); print("|"); return 0; }

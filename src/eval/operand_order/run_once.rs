@@ -77,6 +77,11 @@ pub(in crate::eval) fn acts(node: &Node) -> bool {
     nerve_walk::any(node, &act)
 }
 
+/// Can `node` change memory that is read behind it? Each call counts.
+pub(in crate::eval) fn changes(node: &Node) -> bool {
+    nerve_walk::any(node, &store)
+}
+
 /// Can the evaluation of `node` stop the program by itself: at a division, at an element that a
 /// list does not have, or in a loop without an end?
 pub(in crate::eval) fn stops(node: &Node) -> bool {
