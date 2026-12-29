@@ -34,6 +34,8 @@ mod bound;
 #[cfg(feature = "mlir-build")]
 #[path = "link_c_names.rs"]
 pub(super) mod c_names;
+#[path = "link_twice.rs"]
+pub(super) mod twice;
 
 /// The base set of the ELF (x86_64-linux-gnu) target, resolved by an extern block with no `bind`
 /// clause, each with its link flag (`None`: the C driver links it). `bind` refuses a name in it
@@ -414,14 +416,10 @@ impl LinkDriver {
         let text = String::from_utf8_lossy(&out.stderr);
         if !out.status.success() {
             let _ = std::fs::remove_file(ctx.output);
-            return Err(match e6012(&text) {
-                Some(msg) => anyhow!(msg),
-                None => anyhow!(
-                    "linking failed with exit code: {:?}\n{}",
-                    out.status.code(),
-                    text.trim_end()
-                ),
-            });
+            let (code, said) = (out.status.code(), text.trim_end());
+            let plain = || format!("linking failed with exit code: {code:?}\n{said}");
+            let known = twice::text(&text).or_else(|| e6012(&text));
+            return Err(anyhow!(known.unwrap_or_else(plain)));
         }
         eprint!("{text}");
         Ok(())
