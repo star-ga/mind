@@ -129,4 +129,19 @@
      "fixture": "testdata/native_lsra/nopt_licm_neg_full.mind"},
     {"id": "licm_neg_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 155,
      "fixture": "testdata/native_lsra/nopt_licm_neg_off.mind"},
+    # The hoist (nb_opt_hoist*.mind). args: a product, a quotient by a literal and two conversions stand in front of
+    # the loop (Full) or behind its test (Off). keeps: values that a round changes, hides, or that can stop. edges: a NaN,
+    # both infinities, both zeros, the ends of the range, wraps, small types and shifts as fixed values.
+    {"id": "hoist_args_full", "family": "hoist", "pending_seed": True, "direct_feed": True, "expect_exit": 222,
+     "fixture": "testdata/native_lsra/hoist_args_full.mind", "objdump_order": ["cvttsd2si", "setl   %al"]},
+    {"id": "hoist_args_off", "family": "hoist", "direct_feed": True, "expect_exit": 222,
+     "fixture": "testdata/native_lsra/hoist_args_off.mind", "objdump_order": ["setl   %al", "cvttsd2si"]},
+    {"id": "hoist_keeps_full", "family": "hoist", "direct_feed": True, "expect_exit": 165,
+     "fixture": "testdata/native_lsra/hoist_keeps_full.mind"},
+    {"id": "hoist_keeps_off", "family": "hoist", "direct_feed": True, "expect_exit": 165,
+     "fixture": "testdata/native_lsra/hoist_keeps_off.mind"},
+    {"id": "hoist_edges_full", "family": "hoist", "direct_feed": True, "expect_exit": 211,
+     "fixture": "testdata/native_lsra/hoist_edges_full.mind"},
+    {"id": "hoist_edges_off", "family": "hoist", "direct_feed": True, "expect_exit": 211,
+     "fixture": "testdata/native_lsra/hoist_edges_off.mind"},
 ]

@@ -495,3 +495,13 @@ does not see the comment line), so a reader rebuilds the Full note from it. Test
 (`nbo_test_mode`, `nbo_pass_mask`) are swapped in a measuring compiler with
 `native_lane_value_shapes_smoke.py --mint-stage2 OUT --mint-switch FN=DIGIT`; the
 compiler of record keeps 0 and 7. The rows are in `testdata/native_lsra/ROWS.txt`.
+
+## The hoist of the native optimiser
+
+`nb_opt_licm.mind` moves a whole `let` of a loop. After it `nb_opt_hoist_loops.mind`
+walks the loops of a function, the inner ones first, and `nb_opt_hoist.mind` moves the
+largest total and fixed part of every expression in front of the loop
+(`nb_opt_hoist_facts.mind` holds what total means). `nb_opt_hoist_check.mind` and
+`nb_opt_hoist_same.mind` share no rule with them: they prove that the names in front of
+a loop are fixed in it, and that the new tree, with each hidden name read as its value,
+is the tree before the pass. A tree that fails is refused (`opt.hoist.unproven`).
