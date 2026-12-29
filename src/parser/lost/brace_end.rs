@@ -67,11 +67,10 @@ fn behind<'s>(src: &'s str, statement: &Node) -> Option<(&'s str, Span, Span)> {
     if form.start() != statement.span().start() || !begins_with_a_form(src, form) {
         return None;
     }
-    // The `if` of an `else if` ends where the one around it ends.
-    if src
-        .get(..form.start())
-        .is_some_and(|before| before.trim_end().ends_with("else"))
-    {
+    // The `if` of an `else if` ends where the one around it ends. A comment can end in that word too.
+    let before = src.get(..form.start()).unwrap_or_default().trim_end();
+    let line = before.rsplit('\n').next().unwrap_or_default();
+    if line.ends_with("else") && crate::parser::blank_comments(line).ends_with("else") {
         return None;
     }
     let behind = src.get(form.end()..).unwrap_or_default();

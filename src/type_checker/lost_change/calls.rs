@@ -210,7 +210,8 @@ impl Later<'_> {
             let message = format!(
                 "`{callee}` gives its parameter `{param}` a new value, and `{name}` keeps the old \
                  one, which is read later; let `{callee}` give the new value back, `return {param};`, \
-                 and take it at the call, `{name} = {callee}(&mut {name});`"
+                 and take it at the call, `{name} = {callee}(&mut {name});`, with the type of a \
+                 number at its `let`, as in `let mut n: i64 = 5;`"
             );
             self.found.push((span, sure, message));
         }
