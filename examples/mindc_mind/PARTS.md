@@ -470,7 +470,8 @@ other, writes its row in words of 8 bytes. The rule is a rewrite of the tree und
 
 - `nb_opt_rows_env.mind`, `_form`, `_walk`: what one round does, through the functions that
   it calls; the address as `fixed part + step * counter`.
-- `nb_opt_rows_base.mind`: the base is an allocation of this program, asked at each call.
+- `nb_opt_rows_seek.mind`, `_base`: the base is an allocation of this program, asked at each
+  call and at each write of a field.
 - `nb_opt_rows_test.mind`, `_cond`: the checks of the program as one test before the row.
 - `nb_opt_rows.mind`, `_make`: the decision and the new tree.
 - `nb_opt_rows_run.mind`, `_own`, `_check`, `_verdict`: the second reading. It shares no

@@ -118,7 +118,7 @@ EXIT_CASES += [(n, (FIXTURES / f"{n}.mind").read_text(), 42) for n in ("loop_cop
 # runner_prefix (e.g. qemu-x86_64 -cpu Westmere), env, fake_driver (build the fake libcuda and export
 # LD_LIBRARY_PATH), timeout_s, stderr_required, stderr_forbidden (a direct refusal must not print it), show_stderr and show_stdout (the log gets what the image wrote there), refusal (named construct the compiler prints: rc 3, no
 # ELF), direct_feed, front_door (True: native front door; "mlir": `--backend mlir`), front_rc (the exit status a refused front door must give), compiler_driver
-# (fixture is a driver for the composed compiler unit), mlir_expect, mark (a capability mark: a compiler
+# (fixture is a driver for the composed compiler unit; parts = more part files for it), mlir_expect, mark (a capability mark: a compiler
 # without it must refuse the fixture), pending_seed (no seed carries the mark yet: left out of the default
 # run), encoder_table + parts (the emitter's byte table, checked through the compiled parts; see below).
 from _value_shape_data import BANK_ACC8, BANK_CANARY, BANK_FORMS, BANK_FORMS_ASM, EPI_FORMS, EPI_FORMS_ASM  # noqa: E402
@@ -211,9 +211,11 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
     # declaration absent and present. No seed holds the rule yet, so the default run leaves them out.
     {"id": "row_rule_decisions", "family": "rows", "compiler_driver": True, "expect_exit": 0, "parts": ROW_RULE_PARTS, "show_stdout": True,
      "fixture": "testdata/native_rows/decisions_driver.mind", "args": [str(HERE / "testdata/native_rows/ROWS.tsv")]},
+    {"id": "row_rule_kernels", "family": "rows", "fixture": "testdata/native_rows/kernels_driver.mind",
+     "encoder_table": "testdata/native_rows/KERNELS.tsv", "parts": ["nb_emit_core.mind", "nb_opt_rows_emit.mind"]},
     *[{"id": f"row_{t[0]}_{tag}", "family": "rows", "direct_feed": True, "pending_seed": True, "expect_exit": int(t[3]), "fixture": pre + t[4]}
       for t in (ln.split("\t") for ln in (HERE / "testdata/native_rows/ROWS.tsv").read_text().splitlines() if ln[0] != "#")
-      for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))],
+      if t[3] != "-" for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))],
     {"id": "narrow_wrap_edges", "family": "values", "direct_feed": True, "expect_exit": 63,
      "fixture": "testdata/native_lane_values/narrow_wrap_edges.mind"},  # one bit per W0 descriptor width
     {"id": "i32_param_range", "family": "values", "direct_feed": True, "expect_exit": 63,

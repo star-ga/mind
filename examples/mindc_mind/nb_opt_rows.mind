@@ -32,6 +32,7 @@ import nb_opt_rows_base;
 import nb_opt_rows_cond;
 import nb_opt_rows_env;
 import nb_opt_rows_form;
+import nb_opt_rows_seek;
 import nb_opt_rows_walk;
 
 pub fn nbr_new(buf: i64, f: i64, fnf: i64, w: i64, fns: i64, n_fns: i64) -> i64 {

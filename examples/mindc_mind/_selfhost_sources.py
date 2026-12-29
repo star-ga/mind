@@ -52,7 +52,7 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
 # The row rule (nb_opt_rows.mind): parts that main.mind does not import yet, so no seed holds them. A driver row that
 # names them in `parts` gets them behind the parts above.
 ROW_RULE_PARTS: tuple[str, ...] = tuple("examples/mindc_mind/nb_opt_rows%s.mind" % name for name in (
-    "_env", "_form", "_walk", "_base", "_test", "_cond", "", "_run", "_own", "_check", "_verdict", "_make", "_emit"))
+    "_env", "_form", "_walk", "_seek", "_base", "_test", "_cond", "", "_run", "_own", "_check", "_verdict", "_make", "_emit"))
 FROZEN_SEED = "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
 # Input magics of the stage driver (nb_lane_keys.mind): the 8 bytes before the v1 or v2 header. The host
