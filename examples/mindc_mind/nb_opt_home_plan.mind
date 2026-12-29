@@ -306,17 +306,16 @@ pub fn nbh_changed(hp: i64, sc: i64, r: i64, k: i64) -> i64 {
 }
 // The registers whose homes meet [s, e]: a mask.
 pub fn nbh_taken(hp: i64, s: i64, e: i64) -> i64 {
-    let n: i64 = __mind_load_i64(hp + 128);
+    let end: i64 = nbh_unit(hp, __mind_load_i64(hp + 128));
     let mut m: i64 = 0;
-    let mut i: i64 = 0;
-    while i < n {
-        let u: i64 = nbh_unit(hp, i);
+    let mut u: i64 = nbh_unit(hp, 0);
+    while u < end {
         if __mind_load_i64(u + 8) <= e {
             if __mind_load_i64(u + 16) >= s {
                 m = m | (1 << __mind_load_i64(u + 24));
             }
         }
-        i = i + 1;
+        u = u + 48;
     }
     m
 }
