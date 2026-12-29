@@ -36,7 +36,9 @@ import std.io;
 import nb_emit_core;
 import nb_imm;
 import nb_imm_div;
+import nb_mixed_sign;
 import nb_name_read;
+import nb_opt_call_sum;
 import nb_value_gap;
 import nb_open_end;
 import nb_cond_jump;
@@ -33427,18 +33429,6 @@ pub fn nb_block_tail_store_zero_if(obs: i64, st: NbState, buf: i64, stmts_addr: 
     nb_block_tail_store_zero(st, buf, stmts_addr, stmts_len)
 }
 
-// Mark an if node's VALUE as observed (+48 = 1, see ast_new_if). Non-if nodes
-// are left alone (their +48 word is a count or an operation).
-pub fn nb_if_mark_obs(node: i64) -> i64 {
-    if node == 0 {
-        return 0;
-    }
-    if ast_kind(node) == ast_if() {
-        __mind_store_i64(node + 48, 1)
-    }
-    0
-}
-
 // Something reads the value of the `if` at node. One that has no value on some way is refused:
 // lane.type.mismatch at the place without a value (nb_value_gap.mind).
 pub fn nb_if_read(lcell: i64, node: i64) -> i64 {
@@ -33447,25 +33437,6 @@ pub fn nb_if_read(lcell: i64, node: i64) -> i64 {
         let _g: i64 = nb_mismatch(lcell, gap, 1);
     }
     nb_if_mark_obs(node)
-}
-
-pub fn nb_if_is_obs(node: i64) -> i64 {
-    if __mind_load_i64(node + 48) == 1 {
-        return 1;
-    }
-    0
-}
-
-// When `obs` == 1, mark the block's trailing statement observed if it is an if
-// (its value is the block's value).
-pub fn nb_mark_tail_if_when(obs: i64, stmts_addr: i64, stmts_len: i64) -> i64 {
-    if obs != 1 {
-        return 0;
-    }
-    if stmts_len <= 0 {
-        return 0;
-    }
-    nb_if_mark_obs(__mind_load_i64(stmts_addr + (stmts_len - 1) * 8))
 }
 
 // ===== Which fns' RESULTS are read (nb_obs_build) =====
@@ -34291,6 +34262,10 @@ pub fn nb_if_value(st: NbState, buf: i64, node: i64, params_addr: i64, n_params:
     let then_sa: i64 = ast_child0(then_blk);
     let then_sl: i64 = ast_aux(then_blk);
     let else_blk: i64 = ast_child2(node);
+    if else_blk == 0 {
+        // nb_if_read has refused the function: no `else`, no value.
+        return nb_emit_const0(st);
+    }
     let else_sa: i64 = ast_child0(else_blk);
     let else_sl: i64 = ast_aux(else_blk);
 

@@ -23,6 +23,8 @@ import nb_const_fold;
 import nb_const_names;
 import nb_emit_core;
 import nb_float_lit2;
+import nb_float_lit;
+import nb_lane_rules;
 import nb_lex_kinds;
 import nb_lex_words;
 import nb_line_end;
@@ -34,6 +36,7 @@ import nb_parse_primary;
 import nb_parse_result;
 import nb_parse_words;
 import nb_type_tag;
+import nb_value_type;
 
 // The node of the constant list that the name buf[lo..hi) at token `pos` reads, or 0.
 pub fn ncl_use(toks: Vec, buf: i64, pos: i64, lo: i64, hi: i64) -> i64 {

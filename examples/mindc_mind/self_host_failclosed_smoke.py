@@ -11,7 +11,7 @@ fixed i64 AND f64 arrays: `[e0, e1, ...]` literals, index read/write `a[i]`
 (an f64-element array read routes the SSE2 arm so `a[i]+a[j]` sums via addsd),
 the zero-arg `.len()` method (compile-time-constant element count), composing in
 arithmetic / call args / returns / loops, with proven-constant-OOB indexes,
-`[]`, trailing commas refused — the f64 tier is ARRAY-ONLY (a float element in a
+`[]` refused — the f64 tier is ARRAY-ONLY (a float element in a
 TUPLE still refuses; tuples stay i64-only) and NON-f64 float/mixed element types
 (f32, mixed `[1.0, 2]`) plus narrow-int-annotated element arrays (i32/i8) and
 TYPE-annotated `[bool; N]` arrays refuse (0B) — an UNTYPED `[true, false]`
@@ -171,19 +171,15 @@ REFUSED = [
     # compound-assign `NAME OP= RHS` is SUPPORTED for arithmetic ops on a plain
     # ident LHS (parse-time desugar `lhs OP= rhs` -> `lhs = lhs OP rhs`, see the
     # SUPPORTED cases below). The BITWISE/SHIFT compound forms (`&= |= ^= <<= >>=`)
-    # stay out of subset -> fail-closed; an array/field compound target is out of
-    # the ident-only scope -> fail-closed (never a double-evaluated miscompile);
-    # a MALFORMED RHS poisons.
+    # stay out of subset -> fail-closed; a MALFORMED RHS poisons. An element and a
+    # field as the target are SUPPORTED (below).
     ("compound bitand-assign &=", M("let mut c:i64=3; c &= 1; return c;"), "0B"),
     ("compound bitor-assign |=", M("let mut c:i64=1; c |= 2; return c;"), "0B"),
     ("compound shl-assign <<=", M("let mut c:i64=1; c <<= 2; return c;"), "0B"),
-    ("compound array-elem += (out of scope)", M("let mut a=[1,2,3]; a[0] += 4; return a[0];"), "0B"),
-    ("compound field += (out of scope)",
-     "struct P { x: i64, y: i64 }\nfn main()->i64{ let mut p: P = P { x: 1, y: 2 }; p.x += 4; return p.x; }", "0B"),
     ("compound malformed empty RHS", M("let mut c:i64=0; c += ; return c;"), "0B"),
     # arrays are SUPPORTED (i64 AND f64 subset, below — incl. zero-arg `.len()`) —
     # but the array boundary itself stays fail-closed: NON-f64 float element types
-    # and MIXED-dtype arrays, empty literal, trailing comma, proven-constant OOB
+    # and MIXED-dtype arrays, empty literal, proven-constant OOB
     # indexes, field access over an array binding.
     # The f64 element tier is ARRAY-ONLY: a homogeneous-float TUPLE shares the
     # ast_array_lit node (child0==1 marker) but tuples are i64-only, so a float
@@ -218,7 +214,6 @@ REFUSED = [
     ("nested-float write float rhs", M("let mut a=[[1.0,2.0],[3.0,4.0]]; a[1][0]=9.0; return a[1][0] as i64;"), "0B"),
     ("nested-float write int rhs", M("let mut a=[[1.0,2.0],[3.0,4.0]]; a[1][0]=9; return a[1][0] as i64;"), "0B"),
     ("array empty []", M("let a=[]; return 0;"), "0B"),
-    ("array trailing comma", M("let a=[1,2,]; return a[0];"), "0B"),
     ("array const OOB read", M("let a=[1,2,3]; return a[3];"), "0B"),
     ("array const OOB write", M("let mut a=[1,2,3]; a[5]=1; return 0;"), "0B"),
     ("array negative index", M("let a=[1,2,3]; return a[-1];"), "0B"),
@@ -305,8 +300,6 @@ REFUSED = [
     ("f32 let", M("let f:f32=2.0; return 5;"), "0B"),
     ("float range bound", M("let mut c:i64=0; for i in 0..1.5 { c=c+1; } return c;"), "0B"),
     ("mixed float+int binop", M("let f:f64=2.0; return f + 5;"), "0B"),
-    ("float % float", M("let f:f64=5.0; let g:f64=f % 2.0; return 0;"), "0B"),
-    ("narrowing cast of float", M("let f:f64=2.5; return f as i8;"), "0B"),
     ("float condition", M("let f:f64=1.5; if f { return 1; } return 2;"), "0B"),
     # sticky poison: unsupported nested in supported -> whole unit refuses
     # (an unknown method `.foo()` is still out-of-subset; zero-arg `.len()` on an
@@ -463,6 +456,10 @@ SUPPORTED = [
     # GP element store copies them byte-exact). An index READ tags its result FLOAT
     # so a[i]+a[j] routes the SSE2 addsd arm; `.len()` is the compile-time count.
     # Correctness is execution-gated (native-ELF float has no byte-identity oracle).
+    ("array trailing comma", M("let a=[1,2,]; return a[0] + a[1] * 2;"), 5),
+    ("float % float", M("let f:f64=5.5; let g:f64=f % 2.0; return (g * 2.0) as i64;"), 3),
+    ("narrowing cast of float", M("let f:f64=2.5; return f as i8;"), 2),
+    ("narrowing cast of a negative float", M("let f:f64=0.0-2.5; return ((f as i8) as i64) + 102;"), 100),
     ("f64 array index read", M("let a=[10.0, 20.0, 30.0]; return a[2] as i64;"), 30),
     ("f64 array sum via addsd", M("let a=[1.0, 2.0, 4.0]; let s=a[0]+a[1]+a[2]; return s as i64;"), 7),
     ("f64 array .len()", M("let a=[1.0, 2.0, 3.0, 4.0, 5.0]; return a.len();"), 5),
@@ -503,6 +500,10 @@ SUPPORTED = [
     ("compound += rhs-expr", M("let mut c:i64=1; c += 2*3; return c;"), 7),
     ("compound += in for-loop", M("let mut s:i64=0; for i in 0..3 { s += i; } return s;"), 3),
     ("compound += in while-loop", M("let mut s:i64=0; let mut i:i64=0; while i<4 { s += i; i += 1; } return s;"), 6),
+    ("compound += on an element", M("let mut a=[1,2,3]; a[0] += 4; return a[0];"), 5),
+    ("compound *= on an element, variable index", M("let mut a=[1,2,3]; let i:i64=2; a[i] *= 3; return a[2];"), 9),
+    ("compound += on a field",
+     "struct P { x: i64, y: i64 }\nfn main()->i64{ let mut p: P = P { x: 1, y: 2 }; p.x += 4; return p.x; }", 5),
     ("compound *= in loop (factorial)", M("let mut p:i64=1; for i in 1..5 { p *= i; } return p;"), 24),
     ("untyped let", M("let mut i=0; let mut c:i64=0; while i<4 { c=c+1; i=i+1; } return c;"), 4),
     ("else-if chain", M("let x:i64=2; if x==1 {return 1;} else if x==2 {return 2;} else {return 3;}"), 2),

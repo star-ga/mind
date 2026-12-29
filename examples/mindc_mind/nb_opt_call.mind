@@ -30,6 +30,7 @@
 // The answer reads only the tree and the source bytes. PART RULE: intrinsics and
 // other parts only.
 
+import nb_opt_call_body;
 import nb_opt_licm_facts;
 import nb_opt_inline;
 import nb_opt_inline_sub;
@@ -368,7 +369,7 @@ pub fn nbj_size_code(cx: i64, f: i64) -> i64 {
         return 1;
     }
     let quiet: i64 = nbi_no_result(buf, f);
-    if nbj_ret(buf, nbl_f(body, 1)) + quiet == 0 {
+    if nbj_ret(buf, f) + quiet == 0 {
         return 1;
     }
     let st: i64 = __mind_alloc(56);

@@ -13,6 +13,7 @@
 
 import nb_ast;
 import nb_opt_licm_facts;
+import nb_opt_side_base2;
 import nb_opt_side_form;
 import nb_opt_side_form2;
 import nb_opt_side_node;

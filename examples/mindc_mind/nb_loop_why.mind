@@ -5,6 +5,8 @@
 // The loop table of one function, part 12: the reasons against a rule, as numbers, and the
 // numbers of the rules. nb_loop_say.mind has their words.
 
+import nb_loop_rows;
+
 pub fn nlg_fires() -> i64 {
     0
 }

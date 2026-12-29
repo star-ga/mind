@@ -1,0 +1,1462 @@
+# A type in angle brackets with a line break or a comment inside: the type is the same as without one. The
+# comments hold the signs that a walk over the text counts: `<`, `>`, a comma, another type and an arrow.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== list_none | both 9
+fn give() -> array<i64> {
+    let r: array<i64> = [4, 5, 6];
+    return r;
+}
+fn take(v: array<i64>) -> i64 {
+    return v[1] + v[0];
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_line_break_first | both 9
+fn give() -> array<
+i64> {
+    let r: array<
+i64> = [4, 5, 6];
+    return r;
+}
+fn take(v: array<
+i64>) -> i64 {
+    return v[1] + v[0];
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_line_break_second | both 9
+fn give() -> array<i64
+> {
+    let r: array<i64
+> = [4, 5, 6];
+    return r;
+}
+fn take(v: array<i64
+>) -> i64 {
+    return v[1] + v[0];
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_greater_first | both 9
+fn give() -> array< // a > b
+i64> {
+    let r: array< // a > b
+i64> = [4, 5, 6];
+    return r;
+}
+fn take(v: array< // a > b
+i64>) -> i64 {
+    return v[1] + v[0];
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_greater_second | both 9
+fn give() -> array<i64 // a > b
+> {
+    let r: array<i64 // a > b
+> = [4, 5, 6];
+    return r;
+}
+fn take(v: array<i64 // a > b
+>) -> i64 {
+    return v[1] + v[0];
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_less_first | both 9
+fn give() -> array< // a < b
+i64> {
+    let r: array< // a < b
+i64> = [4, 5, 6];
+    return r;
+}
+fn take(v: array< // a < b
+i64>) -> i64 {
+    return v[1] + v[0];
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_less_second | both 9
+fn give() -> array<i64 // a < b
+> {
+    let r: array<i64 // a < b
+> = [4, 5, 6];
+    return r;
+}
+fn take(v: array<i64 // a < b
+>) -> i64 {
+    return v[1] + v[0];
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_comma_first | both 9
+fn give() -> array< // one, two
+i64> {
+    let r: array< // one, two
+i64> = [4, 5, 6];
+    return r;
+}
+fn take(v: array< // one, two
+i64>) -> i64 {
+    return v[1] + v[0];
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_comma_second | both 9
+fn give() -> array<i64 // one, two
+> {
+    let r: array<i64 // one, two
+> = [4, 5, 6];
+    return r;
+}
+fn take(v: array<i64 // one, two
+>) -> i64 {
+    return v[1] + v[0];
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_float_first | both 9
+fn give() -> array< // f64
+i64> {
+    let r: array< // f64
+i64> = [4, 5, 6];
+    return r;
+}
+fn take(v: array< // f64
+i64>) -> i64 {
+    return v[1] + v[0];
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_float_second | both 9
+fn give() -> array<i64 // f64
+> {
+    let r: array<i64 // f64
+> = [4, 5, 6];
+    return r;
+}
+fn take(v: array<i64 // f64
+>) -> i64 {
+    return v[1] + v[0];
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_arrow_first | both 9
+fn give() -> array< // -> i64
+i64> {
+    let r: array< // -> i64
+i64> = [4, 5, 6];
+    return r;
+}
+fn take(v: array< // -> i64
+i64>) -> i64 {
+    return v[1] + v[0];
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_arrow_second | both 9
+fn give() -> array<i64 // -> i64
+> {
+    let r: array<i64 // -> i64
+> = [4, 5, 6];
+    return r;
+}
+fn take(v: array<i64 // -> i64
+>) -> i64 {
+    return v[1] + v[0];
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_of_records_none | both 4
+struct E {
+    x: i64,
+}
+fn give() -> array<E> {
+    let r: array<E> = [E { x: 3 }, E { x: 4 }];
+    return r;
+}
+fn take(v: array<E>) -> i64 {
+    return v[1].x;
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_of_records_line_break_first | both 4
+struct E {
+    x: i64,
+}
+fn give() -> array<
+E> {
+    let r: array<
+E> = [E { x: 3 }, E { x: 4 }];
+    return r;
+}
+fn take(v: array<
+E>) -> i64 {
+    return v[1].x;
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_of_records_line_break_second | both 4
+struct E {
+    x: i64,
+}
+fn give() -> array<E
+> {
+    let r: array<E
+> = [E { x: 3 }, E { x: 4 }];
+    return r;
+}
+fn take(v: array<E
+>) -> i64 {
+    return v[1].x;
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_of_records_greater_first | both 4
+struct E {
+    x: i64,
+}
+fn give() -> array< // a > b
+E> {
+    let r: array< // a > b
+E> = [E { x: 3 }, E { x: 4 }];
+    return r;
+}
+fn take(v: array< // a > b
+E>) -> i64 {
+    return v[1].x;
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_of_records_greater_second | both 4
+struct E {
+    x: i64,
+}
+fn give() -> array<E // a > b
+> {
+    let r: array<E // a > b
+> = [E { x: 3 }, E { x: 4 }];
+    return r;
+}
+fn take(v: array<E // a > b
+>) -> i64 {
+    return v[1].x;
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_of_records_less_first | both 4
+struct E {
+    x: i64,
+}
+fn give() -> array< // a < b
+E> {
+    let r: array< // a < b
+E> = [E { x: 3 }, E { x: 4 }];
+    return r;
+}
+fn take(v: array< // a < b
+E>) -> i64 {
+    return v[1].x;
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_of_records_less_second | both 4
+struct E {
+    x: i64,
+}
+fn give() -> array<E // a < b
+> {
+    let r: array<E // a < b
+> = [E { x: 3 }, E { x: 4 }];
+    return r;
+}
+fn take(v: array<E // a < b
+>) -> i64 {
+    return v[1].x;
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_of_records_comma_first | both 4
+struct E {
+    x: i64,
+}
+fn give() -> array< // one, two
+E> {
+    let r: array< // one, two
+E> = [E { x: 3 }, E { x: 4 }];
+    return r;
+}
+fn take(v: array< // one, two
+E>) -> i64 {
+    return v[1].x;
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_of_records_comma_second | both 4
+struct E {
+    x: i64,
+}
+fn give() -> array<E // one, two
+> {
+    let r: array<E // one, two
+> = [E { x: 3 }, E { x: 4 }];
+    return r;
+}
+fn take(v: array<E // one, two
+>) -> i64 {
+    return v[1].x;
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_of_records_float_first | both 4
+struct E {
+    x: i64,
+}
+fn give() -> array< // f64
+E> {
+    let r: array< // f64
+E> = [E { x: 3 }, E { x: 4 }];
+    return r;
+}
+fn take(v: array< // f64
+E>) -> i64 {
+    return v[1].x;
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_of_records_float_second | both 4
+struct E {
+    x: i64,
+}
+fn give() -> array<E // f64
+> {
+    let r: array<E // f64
+> = [E { x: 3 }, E { x: 4 }];
+    return r;
+}
+fn take(v: array<E // f64
+>) -> i64 {
+    return v[1].x;
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_of_records_arrow_first | both 4
+struct E {
+    x: i64,
+}
+fn give() -> array< // -> i64
+E> {
+    let r: array< // -> i64
+E> = [E { x: 3 }, E { x: 4 }];
+    return r;
+}
+fn take(v: array< // -> i64
+E>) -> i64 {
+    return v[1].x;
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== list_of_records_arrow_second | both 4
+struct E {
+    x: i64,
+}
+fn give() -> array<E // -> i64
+> {
+    let r: array<E // -> i64
+> = [E { x: 3 }, E { x: 4 }];
+    return r;
+}
+fn take(v: array<E // -> i64
+>) -> i64 {
+    return v[1].x;
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_none | both 7
+fn give() -> Option<i64> {
+    let r: Option<i64> = Some(7);
+    return r;
+}
+fn take(v: Option<i64>) -> i64 {
+    return match v {
+        Some(x) => x,
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_line_break_first | both 7
+fn give() -> Option<
+i64> {
+    let r: Option<
+i64> = Some(7);
+    return r;
+}
+fn take(v: Option<
+i64>) -> i64 {
+    return match v {
+        Some(x) => x,
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_line_break_second | both 7
+fn give() -> Option<i64
+> {
+    let r: Option<i64
+> = Some(7);
+    return r;
+}
+fn take(v: Option<i64
+>) -> i64 {
+    return match v {
+        Some(x) => x,
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_greater_first | both 7
+fn give() -> Option< // a > b
+i64> {
+    let r: Option< // a > b
+i64> = Some(7);
+    return r;
+}
+fn take(v: Option< // a > b
+i64>) -> i64 {
+    return match v {
+        Some(x) => x,
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_greater_second | both 7
+fn give() -> Option<i64 // a > b
+> {
+    let r: Option<i64 // a > b
+> = Some(7);
+    return r;
+}
+fn take(v: Option<i64 // a > b
+>) -> i64 {
+    return match v {
+        Some(x) => x,
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_less_first | both 7
+fn give() -> Option< // a < b
+i64> {
+    let r: Option< // a < b
+i64> = Some(7);
+    return r;
+}
+fn take(v: Option< // a < b
+i64>) -> i64 {
+    return match v {
+        Some(x) => x,
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_less_second | both 7
+fn give() -> Option<i64 // a < b
+> {
+    let r: Option<i64 // a < b
+> = Some(7);
+    return r;
+}
+fn take(v: Option<i64 // a < b
+>) -> i64 {
+    return match v {
+        Some(x) => x,
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_comma_first | both 7
+fn give() -> Option< // one, two
+i64> {
+    let r: Option< // one, two
+i64> = Some(7);
+    return r;
+}
+fn take(v: Option< // one, two
+i64>) -> i64 {
+    return match v {
+        Some(x) => x,
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_comma_second | both 7
+fn give() -> Option<i64 // one, two
+> {
+    let r: Option<i64 // one, two
+> = Some(7);
+    return r;
+}
+fn take(v: Option<i64 // one, two
+>) -> i64 {
+    return match v {
+        Some(x) => x,
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_float_first | both 7
+fn give() -> Option< // f64
+i64> {
+    let r: Option< // f64
+i64> = Some(7);
+    return r;
+}
+fn take(v: Option< // f64
+i64>) -> i64 {
+    return match v {
+        Some(x) => x,
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_float_second | both 7
+fn give() -> Option<i64 // f64
+> {
+    let r: Option<i64 // f64
+> = Some(7);
+    return r;
+}
+fn take(v: Option<i64 // f64
+>) -> i64 {
+    return match v {
+        Some(x) => x,
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_arrow_first | both 7
+fn give() -> Option< // -> i64
+i64> {
+    let r: Option< // -> i64
+i64> = Some(7);
+    return r;
+}
+fn take(v: Option< // -> i64
+i64>) -> i64 {
+    return match v {
+        Some(x) => x,
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_arrow_second | both 7
+fn give() -> Option<i64 // -> i64
+> {
+    let r: Option<i64 // -> i64
+> = Some(7);
+    return r;
+}
+fn take(v: Option<i64 // -> i64
+>) -> i64 {
+    return match v {
+        Some(x) => x,
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_bool_none | both 6
+fn give() -> Option<bool> {
+    let r: Option<bool> = Some(true);
+    return r;
+}
+fn take(v: Option<bool>) -> i64 {
+    return match v {
+        Some(x) => if x { 6 } else { 5 },
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_bool_line_break_first | both 6
+fn give() -> Option<
+bool> {
+    let r: Option<
+bool> = Some(true);
+    return r;
+}
+fn take(v: Option<
+bool>) -> i64 {
+    return match v {
+        Some(x) => if x { 6 } else { 5 },
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_bool_line_break_second | both 6
+fn give() -> Option<bool
+> {
+    let r: Option<bool
+> = Some(true);
+    return r;
+}
+fn take(v: Option<bool
+>) -> i64 {
+    return match v {
+        Some(x) => if x { 6 } else { 5 },
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_bool_greater_first | both 6
+fn give() -> Option< // a > b
+bool> {
+    let r: Option< // a > b
+bool> = Some(true);
+    return r;
+}
+fn take(v: Option< // a > b
+bool>) -> i64 {
+    return match v {
+        Some(x) => if x { 6 } else { 5 },
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_bool_greater_second | both 6
+fn give() -> Option<bool // a > b
+> {
+    let r: Option<bool // a > b
+> = Some(true);
+    return r;
+}
+fn take(v: Option<bool // a > b
+>) -> i64 {
+    return match v {
+        Some(x) => if x { 6 } else { 5 },
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_bool_less_first | both 6
+fn give() -> Option< // a < b
+bool> {
+    let r: Option< // a < b
+bool> = Some(true);
+    return r;
+}
+fn take(v: Option< // a < b
+bool>) -> i64 {
+    return match v {
+        Some(x) => if x { 6 } else { 5 },
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_bool_less_second | both 6
+fn give() -> Option<bool // a < b
+> {
+    let r: Option<bool // a < b
+> = Some(true);
+    return r;
+}
+fn take(v: Option<bool // a < b
+>) -> i64 {
+    return match v {
+        Some(x) => if x { 6 } else { 5 },
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_bool_comma_first | both 6
+fn give() -> Option< // one, two
+bool> {
+    let r: Option< // one, two
+bool> = Some(true);
+    return r;
+}
+fn take(v: Option< // one, two
+bool>) -> i64 {
+    return match v {
+        Some(x) => if x { 6 } else { 5 },
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_bool_comma_second | both 6
+fn give() -> Option<bool // one, two
+> {
+    let r: Option<bool // one, two
+> = Some(true);
+    return r;
+}
+fn take(v: Option<bool // one, two
+>) -> i64 {
+    return match v {
+        Some(x) => if x { 6 } else { 5 },
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_bool_float_first | both 6
+fn give() -> Option< // f64
+bool> {
+    let r: Option< // f64
+bool> = Some(true);
+    return r;
+}
+fn take(v: Option< // f64
+bool>) -> i64 {
+    return match v {
+        Some(x) => if x { 6 } else { 5 },
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_bool_float_second | both 6
+fn give() -> Option<bool // f64
+> {
+    let r: Option<bool // f64
+> = Some(true);
+    return r;
+}
+fn take(v: Option<bool // f64
+>) -> i64 {
+    return match v {
+        Some(x) => if x { 6 } else { 5 },
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_bool_arrow_first | both 6
+fn give() -> Option< // -> i64
+bool> {
+    let r: Option< // -> i64
+bool> = Some(true);
+    return r;
+}
+fn take(v: Option< // -> i64
+bool>) -> i64 {
+    return match v {
+        Some(x) => if x { 6 } else { 5 },
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== option_bool_arrow_second | both 6
+fn give() -> Option<bool // -> i64
+> {
+    let r: Option<bool // -> i64
+> = Some(true);
+    return r;
+}
+fn take(v: Option<bool // -> i64
+>) -> i64 {
+    return match v {
+        Some(x) => if x { 6 } else { 5 },
+        None => 1,
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_none | both 4
+import std.string;
+
+fn give() -> Result<i64,String> {
+    let r: Result<i64,String> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64,String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_line_break_first | both 4
+import std.string;
+
+fn give() -> Result<
+i64,String> {
+    let r: Result<
+i64,String> = Err("abcd");
+    return r;
+}
+fn take(v: Result<
+i64,String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_line_break_second | both 4
+import std.string;
+
+fn give() -> Result<i64
+,String> {
+    let r: Result<i64
+,String> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64
+,String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_line_break_third | both 4
+import std.string;
+
+fn give() -> Result<i64,
+String> {
+    let r: Result<i64,
+String> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64,
+String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_line_break_fourth | both 4
+import std.string;
+
+fn give() -> Result<i64,String
+> {
+    let r: Result<i64,String
+> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64,String
+>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_greater_first | both 4
+import std.string;
+
+fn give() -> Result< // a > b
+i64,String> {
+    let r: Result< // a > b
+i64,String> = Err("abcd");
+    return r;
+}
+fn take(v: Result< // a > b
+i64,String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_greater_second | both 4
+import std.string;
+
+fn give() -> Result<i64 // a > b
+,String> {
+    let r: Result<i64 // a > b
+,String> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64 // a > b
+,String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_greater_third | both 4
+import std.string;
+
+fn give() -> Result<i64, // a > b
+String> {
+    let r: Result<i64, // a > b
+String> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64, // a > b
+String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_greater_fourth | both 4
+import std.string;
+
+fn give() -> Result<i64,String // a > b
+> {
+    let r: Result<i64,String // a > b
+> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64,String // a > b
+>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_less_first | both 4
+import std.string;
+
+fn give() -> Result< // a < b
+i64,String> {
+    let r: Result< // a < b
+i64,String> = Err("abcd");
+    return r;
+}
+fn take(v: Result< // a < b
+i64,String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_less_second | both 4
+import std.string;
+
+fn give() -> Result<i64 // a < b
+,String> {
+    let r: Result<i64 // a < b
+,String> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64 // a < b
+,String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_less_third | both 4
+import std.string;
+
+fn give() -> Result<i64, // a < b
+String> {
+    let r: Result<i64, // a < b
+String> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64, // a < b
+String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_less_fourth | both 4
+import std.string;
+
+fn give() -> Result<i64,String // a < b
+> {
+    let r: Result<i64,String // a < b
+> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64,String // a < b
+>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_comma_first | both 4
+import std.string;
+
+fn give() -> Result< // one, two
+i64,String> {
+    let r: Result< // one, two
+i64,String> = Err("abcd");
+    return r;
+}
+fn take(v: Result< // one, two
+i64,String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_comma_second | both 4
+import std.string;
+
+fn give() -> Result<i64 // one, two
+,String> {
+    let r: Result<i64 // one, two
+,String> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64 // one, two
+,String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_comma_third | both 4
+import std.string;
+
+fn give() -> Result<i64, // one, two
+String> {
+    let r: Result<i64, // one, two
+String> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64, // one, two
+String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_comma_fourth | both 4
+import std.string;
+
+fn give() -> Result<i64,String // one, two
+> {
+    let r: Result<i64,String // one, two
+> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64,String // one, two
+>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_float_first | both 4
+import std.string;
+
+fn give() -> Result< // f64
+i64,String> {
+    let r: Result< // f64
+i64,String> = Err("abcd");
+    return r;
+}
+fn take(v: Result< // f64
+i64,String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_float_second | both 4
+import std.string;
+
+fn give() -> Result<i64 // f64
+,String> {
+    let r: Result<i64 // f64
+,String> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64 // f64
+,String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_float_third | both 4
+import std.string;
+
+fn give() -> Result<i64, // f64
+String> {
+    let r: Result<i64, // f64
+String> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64, // f64
+String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_float_fourth | both 4
+import std.string;
+
+fn give() -> Result<i64,String // f64
+> {
+    let r: Result<i64,String // f64
+> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64,String // f64
+>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_arrow_first | both 4
+import std.string;
+
+fn give() -> Result< // -> i64
+i64,String> {
+    let r: Result< // -> i64
+i64,String> = Err("abcd");
+    return r;
+}
+fn take(v: Result< // -> i64
+i64,String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_arrow_second | both 4
+import std.string;
+
+fn give() -> Result<i64 // -> i64
+,String> {
+    let r: Result<i64 // -> i64
+,String> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64 // -> i64
+,String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_arrow_third | both 4
+import std.string;
+
+fn give() -> Result<i64, // -> i64
+String> {
+    let r: Result<i64, // -> i64
+String> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64, // -> i64
+String>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}
+
+=== result_text_arrow_fourth | both 4
+import std.string;
+
+fn give() -> Result<i64,String // -> i64
+> {
+    let r: Result<i64,String // -> i64
+> = Err("abcd");
+    return r;
+}
+fn take(v: Result<i64,String // -> i64
+>) -> i64 {
+    return match v {
+        Ok(x) => x,
+        Err(y) => string_len(y),
+    };
+}
+fn main() -> i64 {
+    print(take(give()));
+    return 0;
+}

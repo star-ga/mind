@@ -20,6 +20,7 @@
 // +128 for each slot the ones that are live where it is written, +136 its uses, +144 the run at each place + 1.
 // PART RULE: intrinsics and other parts only.
 
+import nb_opt_frame_blocks;
 import nb_opt_moves;
 import nb_opt_pack;
 import nb_opt_pack_read;

@@ -1,0 +1,37 @@
+// mind: native_opt = full
+// A comment or a line end inside of a type in angle brackets. The formatter moves such a comment, so this
+// file has no fixed form.
+fn half(v: Option< // a > b
+f64>) -> i64 {
+    return match v { Some(x) => (x * 4.0) as i64, None => 1 };
+}
+fn either(v: Result<i64, // one, two
+f64 // a < b
+>) -> i64 {
+    return match v { Ok(x) => x, Err(y) => (y * 4.0) as i64 };
+}
+fn first(v: Result< // -> i64, f64
+f64,
+i64>) -> i64 {
+    return match v { Ok(x) => (x * 4.0) as i64, Err(y) => y };
+}
+fn deep(v: array<
+array< // a, b
+i64 // >
+>
+>) -> i64 {
+    return v[1][1];
+}
+fn listed(v: Result<array<i64 // >
+>, // Err: i64
+i64>) -> i64 {
+    return match v { Ok(x) => x[1], Err(y) => y };
+}
+fn main() -> i64 {
+    let a: Option<f64> = Some(2.5);
+    let b: Result<i64, f64> = Err(1.5);
+    let c: Result<f64, i64> = Ok(1.25);
+    let d: array<array<i64>> = [[1, 2], [3, 9]];
+    let e: Result<array<i64>, i64> = Ok([4, 8]);
+    return half(a) + either(b) * 2 + first(c) * 3 + deep(d) * 4 + listed(e) * 5;
+}

@@ -151,3 +151,36 @@ pub fn nbvg_leaves(node: i64) -> i64 {
     }
     nbvg_leaves_list(ast_child0(ast_child2(node)), ast_aux(ast_child2(node)))
 }
+
+// ===== The mark of an `if` whose value is read =====
+
+// Mark an if node's VALUE as observed (+48 = 1, see ast_new_if). Non-if nodes
+// are left alone (their +48 word is a count or an operation).
+pub fn nb_if_mark_obs(node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    if ast_kind(node) == ast_if() {
+        __mind_store_i64(node + 48, 1)
+    }
+    0
+}
+
+pub fn nb_if_is_obs(node: i64) -> i64 {
+    if __mind_load_i64(node + 48) == 1 {
+        return 1;
+    }
+    0
+}
+
+// When `obs` == 1, mark the block's trailing statement observed if it is an if
+// (its value is the block's value).
+pub fn nb_mark_tail_if_when(obs: i64, stmts_addr: i64, stmts_len: i64) -> i64 {
+    if obs != 1 {
+        return 0;
+    }
+    if stmts_len <= 0 {
+        return 0;
+    }
+    nb_if_mark_obs(__mind_load_i64(stmts_addr + (stmts_len - 1) * 8))
+}

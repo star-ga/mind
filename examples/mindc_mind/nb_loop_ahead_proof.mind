@@ -12,6 +12,7 @@ import nb_loop_fill_proof;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_loop_fill_twin;
+import nb_opt_licm_check;
 import nb_opt_licm_scan;
 
 pub fn nbaz_f64(vx: i64, bits: i64) -> i64 {

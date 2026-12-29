@@ -49,10 +49,13 @@
 import nb_ast;
 import nb_loop_ahead_tree;
 import nb_loop_ahead_types_check;
+import nb_loop_fill_check;
 import nb_loop_fill_find;
 import nb_loop_fill_node;
+import nb_loop_fill_ranges;
 import nb_loop_fill_reread;
 import nb_loop_fill_tree;
+import nb_loop_fill_weight;
 import nb_loop_name;
 import nb_loop_rows;
 import nb_loop_scan;

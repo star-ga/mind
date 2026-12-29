@@ -71,26 +71,9 @@ pub fn nbsm_angle(ta: i64, j: i64) -> i64 {
     9
 }
 
-// 1 iff src[lo..hi) has a line end or a comment: the walks over a type text skip blanks only.
-pub fn nbsm_torn(src: i64, lo: i64, hi: i64) -> i64 {
-    let mut p: i64 = lo;
-    let mut torn: i64 = 0;
-    while p < hi {
-        let c: i64 = load_byte(src, p);
-        if c < 32 {
-            torn = 1;
-        }
-        if c == 47 {
-            torn = 1;
-        }
-        p = p + 1;
-    }
-    torn
-}
-
 // The token behind the type that opens at token i, or -1 for another text: its tokens stay as they
 // are, and the parser refuses them. The stream ends with a token of kind 0, so the walk stops.
-pub fn nbsm_type_end(src: i64, ta: i64, i: i64) -> i64 {
+pub fn nbsm_type_end(ta: i64, i: i64) -> i64 {
     let mut depth: i64 = 1;
     let mut j: i64 = i + 2;
     while depth > 0 {
@@ -102,9 +85,6 @@ pub fn nbsm_type_end(src: i64, ta: i64, i: i64) -> i64 {
         j = j + 1;
     }
     if depth != 0 {
-        return 0 - 1;
-    }
-    if nbsm_torn(src, __mind_load_i64(ta + i * 24 + 8), __mind_load_i64(ta + (j - 1) * 24 + 16)) == 1 {
         return 0 - 1;
     }
     j
@@ -133,7 +113,7 @@ pub fn nbsm_put(st: i64, i: i64) -> i64 {
     if nbsm_opens(src, ta, i) == 0 {
         return 0;
     }
-    let e: i64 = nbsm_type_end(src, ta, i);
+    let e: i64 = nbsm_type_end(ta, i);
     if e < 0 {
         return 0;
     }
@@ -207,6 +187,7 @@ pub fn nbsm_comma(src: i64, t: i64) -> i64 {
     let mut p: i64 = nbgl_solid(src, t + 6) + 1;
     let mut depth: i64 = 1;
     while depth > 0 {
+        p = nbgl_solid(src, p);
         let c: i64 = load_byte(src, p);
         if c == 60 {
             depth = depth + 1;

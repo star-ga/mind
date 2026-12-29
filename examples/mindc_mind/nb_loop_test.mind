@@ -42,6 +42,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_loop_fill_node;
 import nb_loop_find;
 import nb_loop_form;
 import nb_loop_name;

@@ -11,6 +11,7 @@ import nb_loop_fill_node;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_opt_call_val;
+import nb_opt_cols_check_field;
 import nb_opt_cols_check_tree;
 import nb_opt_licm_scan;
 import nb_table;
@@ -111,7 +112,7 @@ pub fn nbcv_ty_result(cv: i64, leaf: i64) -> i64 {
     if f == 0 {
         return 0;
     }
-    let t: i64 = nbj_ret(nbcv_g(cv, 1), nblc_f(nblc_f(f, 5), 1));
+    let t: i64 = nbj_ret(nbcv_g(cv, 1), f);
     if t == 0 { 3 } else { t }
 }
 

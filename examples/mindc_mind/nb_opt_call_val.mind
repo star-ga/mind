@@ -33,23 +33,9 @@ pub fn nbj_ty_word(w: i64) -> i64 {
     0
 }
 
-// The declared result before the body brace at `lo`: 1 `-> i64`, 2 `-> f64`, else 0.
-pub fn nbj_ret(buf: i64, lo: i64) -> i64 {
-    let p: i64 = nbi_back_ws(buf, lo - 1);
-    if p < 4 {
-        return 0;
-    }
-    let q: i64 = nbi_back_ws(buf, p - 3);
-    if q < 1 {
-        return 0;
-    }
-    if nbi_b(buf, q) != 62 {
-        return 0;
-    }
-    if nbi_b(buf, q - 1) != 45 {
-        return 0;
-    }
-    nbj_ty_word(__mind_load_i64(buf + p - 2) & 16777215)
+// The declared result of function f: 1 `-> i64`, 2 `-> f64`, else 0.
+pub fn nbj_ret(buf: i64, f: i64) -> i64 {
+    nbj_ty_word(nbi_ret_word(buf, f))
 }
 
 // The arity of a raw memory word: 1 for __mind_load_i8 and __mind_load_i64, 2 for
@@ -219,7 +205,7 @@ pub fn nbj_holds_call(cx: i64, callee: i64) -> i64 {
     if f == 0 {
         return 0;
     }
-    nbj_ret(nbi_cx(cx, 0), nbl_f(nbl_f(f, 5), 1)) > 0
+    nbj_ret(nbi_cx(cx, 0), f) > 0
 }
 
 // The function with a body that `callee` names, or 0.
