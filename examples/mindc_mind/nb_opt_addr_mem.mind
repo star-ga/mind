@@ -37,7 +37,7 @@ pub fn nbha_fetch(hp: i64, code: String, v: i64, work: i64) -> String {
     if nbh_reg(hp, v) >= 0 {
         return code;
     }
-    nbh_rs(code, 0, 1, 139, work, nbh_root(hp, v))
+    nbh_rz(code, 0, 1, 139, work, nbh_root(hp, v))
 }
 // [prefix] op reg,[the address of record r].
 pub fn nbha_at(hp: i64, code: String, pfx: i64, w: i64, op: i64, reg: i64, r: i64) -> String {
@@ -80,7 +80,7 @@ pub fn nbha_mem(plan: i64, code: String, kind: i64, ids: i64, dst: i64, r: i64) 
     let v: i64 = __mind_load_i64(ids + 8);
     let rv: i64 = nbh_reg(hp, v);
     if rv < 0 {
-        return nbh_end(plan, nbha_store(hp, nbh_rs(c1, 0, 1, 139, 1, nbh_root(hp, v)), kind, 1, r));
+        return nbh_end(plan, nbha_store(hp, nbh_rz(c1, 0, 1, 139, 1, nbh_root(hp, v)), kind, 1, r));
     }
     if rv < 9 {
         return nbh_end(plan, nbha_store(hp, c1, kind, nbr_hw(rv), r));

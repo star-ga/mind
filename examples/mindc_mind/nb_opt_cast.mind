@@ -162,10 +162,10 @@ pub fn nbcm_code(hp: i64, code: String, r: i64, v: i64, d: i64) -> String {
     let c1: String = if rx >= 9 {
         nbh_rr(code, 242, 1, 3884, to, nbr_hw(rx))
     } else {
-        nbh_rs(code, 242, 1, 3884, to, nbh_root(hp, x))
+        nbh_rz(code, 242, 1, 3884, to, nbh_root(hp, x))
     };
     let mask: i64 = v - 1;
-    let far: i64 = nbh_x0_len(rx);
+    let far: i64 = nbh_x0_len(hp, x);
     let many: i64 = 4 + 3 * (1 - nbim_byte(mask));
     // test r,r ; jns plus ; cmp r,1 ; jno minus
     let c2: String = nb_push(nb_push(nbh_rr(c1, 0, 1, 133, to, to), 121), 35 + far + many);
