@@ -74,10 +74,10 @@ pub fn nbn_store(code: String, addr: i64, from: i64) -> String {
     nb_le(nb_load_rax(c1, addr), 559432, 3)
 }
 
-// `-x` of the f64 in slot `from`: the sign bit flips (48 0F BA F8 3F btc rax,63), so
+// `-x` of the f64 whose bits are in rax: the sign bit flips (48 0F BA F8 3F btc rax,63), so
 // -(0.0) is -0.0. `0.0 - x` gives +0.0 there.
-pub fn nbn_neg(code: String, from: i64, to: i64) -> String {
-    nb_store_rax(nb_le(nb_load_rax(code, from), 274755882824, 5), to)
+pub fn nbn_neg(code: String) -> String {
+    nb_le(code, 274755882824, 5)
 }
 
 // 1 iff the value of `node` is no NaN or already the canonical one, for a reason that the
