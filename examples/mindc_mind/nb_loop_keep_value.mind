@@ -1,0 +1,328 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The values of the counter table rule (nb_loop_keep.mind). A MEMBER is a `let` of the inner
+// body itself that each round reaches (no `continue` stands in front of it) and whose value
+// needs the counter, names that both loops leave alone and members in front of it. It holds
+// no load and no call. It may stop the program: nothing is made ahead, so the stop comes in
+// the row and the round where it comes as written.
+//
+// The weight of a value counts its own operations and those of each member that it reads, one
+// time each: + - bits, shifts, comparisons and a choice 1, a cast 1 and from an f64 4, * 3,
+// an f64 / 13, a whole-number / or % 20, by a number 5.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_fill_body;
+import nb_loop_fill_find;
+import nb_loop_fill_forms;
+import nb_loop_fill_node;
+import nb_loop_fill_ranges;
+import nb_loop_fill_value;
+import nb_loop_keep_find;
+import nb_opt_licm_facts;
+
+// The least weight of a kept value: a read of the table costs less.
+pub fn nbkv_least() -> i64 {
+    12
+}
+
+// ---- the cost of one expression ----
+// Large and negative: e is not a value of the counter.
+pub fn nbkv_never() -> i64 {
+    0 - 1048576
+}
+
+pub fn nbkv_op(e: i64) -> i64 {
+    let op: i64 = ast_aux(e);
+    if op == op_mul() {
+        return 3;
+    }
+    if (op - op_div()) * (op - op_mod()) != 0 {
+        return 1;
+    }
+    if ast_kind(nbfn_strip(ast_child1(e))) == ast_int_lit() {
+        return 5;
+    }
+    if nbfq_is_f64(e) == 1 {
+        return 13;
+    }
+    20
+}
+
+// The cost of the operations of e, read in statement `at`; members that it reads cost nothing.
+pub fn nbkv_cost(r: i64, e: i64, at: i64) -> i64 {
+    if e == 0 {
+        return nbkv_never();
+    }
+    let k: i64 = ast_kind(e);
+    if nbfq_leaf(k) == 1 {
+        return 0;
+    }
+    if k == ast_ident() {
+        return nbkv_name(r, e, at);
+    }
+    if k == ast_cast() {
+        let from: i64 = nbkv_cost(r, ast_child0(e), at);
+        if nbfq_is_f64(ast_child0(e)) == 1 {
+            return from + 4;
+        }
+        return from + 1;
+    }
+    if k == ast_paren() {
+        return nbkv_cost(r, ast_child0(e), at);
+    }
+    if nbfq_unary(k) == 1 {
+        return 1 + nbkv_cost(r, ast_child0(e), at);
+    }
+    if k == ast_binop() {
+        return nbkv_op(e) + nbkv_cost(r, ast_child0(e), at) + nbkv_cost(r, ast_child1(e), at);
+    }
+    if k == ast_if() {
+        let arms: i64 = nbkv_cost(r, nbfq_only(ast_child1(e)), at) + nbkv_cost(r, nbfq_only(ast_child2(e)), at);
+        return 1 + nbkv_cost(r, ast_child0(e), at) + arms;
+    }
+    nbkv_never()
+}
+
+// 0 for the counter, a member, or an untouched name whose type the text shows (a whole
+// number, an f64, yes or no: an operation on any other type may read memory).
+pub fn nbkv_name(r: i64, e: i64, at: i64) -> i64 {
+    let lx: i64 = nbff_w(r, 2);
+    if nbfm_is_counter(lx, e) == 1 {
+        return 0;
+    }
+    let b: i64 = nbfm_bind(lx, e, at);
+    if b >= 0 {
+        if nbfn_at(nbff_w(r, 8), b) > 0 {
+            return 0;
+        }
+        return nbkv_never();
+    }
+    if b != 0 - 1 {
+        return nbkv_never();
+    }
+    if nbkf_untouched(r, e) == 0 {
+        return nbkv_never();
+    }
+    let _q: i64 = nbfm_ask(lx);
+    if nbft_name(lx, e, at) == 0 {
+        return nbkv_never();
+    }
+    0
+}
+
+// ---- the members ----
+// The mark of statement i: 0, or 1 + its cost.
+pub fn nbkv_mark(r: i64, i: i64) -> i64 {
+    let lx: i64 = nbff_w(r, 2);
+    let s: i64 = nbfm_stmt(lx, i);
+    if ast_kind(s) != ast_let() {
+        return 0;
+    }
+    if nbfn_type(nbfm_buf(lx), ast_child1(s)) > 3 {
+        return 0;
+    }
+    if nbfm_bind(lx, ast_child0(s), nbfm_n(lx)) != i {
+        return 0;
+    }
+    let c: i64 = nbkv_cost(r, ast_child2(s), i);
+    if c < 0 {
+        return 0;
+    }
+    c + 1
+}
+
+// Fill the marks from statement i on, up to the first one that holds a `continue`.
+pub fn nbkv_marks(r: i64, i: i64, live: i64) -> i64 {
+    let lx: i64 = nbff_w(r, 2);
+    if i >= nbfm_n(lx) {
+        return 0;
+    }
+    if live == 0 {
+        let _z: i64 = nbfn_add(nbff_w(r, 8), 0);
+        return nbkv_marks(r, i + 1, 0);
+    }
+    if nbkf_has(nbfm_stmt(lx, i), ast_continue()) == 1 {
+        let _y: i64 = nbfn_add(nbff_w(r, 8), 0);
+        return nbkv_marks(r, i + 1, 0);
+    }
+    let _m: i64 = nbfn_add(nbff_w(r, 8), nbkv_mark(r, i));
+    nbkv_marks(r, i + 1, 1)
+}
+
+// The weight of member i with the members that it reads and that `seen` does not hold yet.
+pub fn nbkv_weight(r: i64, i: i64, seen: i64) -> i64 {
+    if __mind_load_i64(seen + i * 8) != 0 {
+        return 0;
+    }
+    __mind_store_i64(seen + i * 8, 1);
+    nbfn_at(nbff_w(r, 8), i) - 1 + nbkv_weight_in(r, i, i - 1, seen)
+}
+
+pub fn nbkv_weight_in(r: i64, i: i64, j: i64, seen: i64) -> i64 {
+    if j < 0 {
+        return 0;
+    }
+    let lx: i64 = nbff_w(r, 2);
+    let rest: i64 = nbkv_weight_in(r, i, j - 1, seen);
+    if nbfn_at(nbff_w(r, 8), j) == 0 {
+        return rest;
+    }
+    if nbfm_reads(lx, ast_child2(nbfm_stmt(lx, i)), ast_child0(nbfm_stmt(lx, j))) == 0 {
+        return rest;
+    }
+    rest + nbkv_weight(r, j, seen)
+}
+
+pub fn nbkv_zeros(n: i64) -> i64 {
+    let a: i64 = __mind_alloc(n * 8 + 8);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(a + i * 8, 0);
+        i = i + 1;
+    }
+    a
+}
+
+// ---- the choice ----
+pub fn nbkv_type(r: i64, i: i64) -> i64 {
+    let lx: i64 = nbff_w(r, 2);
+    let _q: i64 = nbfm_ask(lx);
+    nbft_let(lx, nbfm_stmt(lx, i), i)
+}
+
+// The weight of statement i when it can be kept, else 0. A statement that is no member must
+// read it, and it must be an i64 or an f64.
+pub fn nbkv_gain(r: i64, i: i64) -> i64 {
+    let lx: i64 = nbff_w(r, 2);
+    let marks: i64 = nbff_w(r, 8);
+    if nbfn_at(marks, i) == 0 {
+        return 0;
+    }
+    if nbkv_kept(r, i, 0) >= 0 {
+        return 0;
+    }
+    if nbff_read_outside(lx, marks, i, 0) == 0 {
+        return 0;
+    }
+    let g: i64 = nbkv_weight(r, i, nbkv_zeros(nbfm_n(lx)));
+    if g < nbkv_least() {
+        return 0;
+    }
+    let dt: i64 = nbkv_type(r, i);
+    if (dt - 1) * (dt - 2) != 0 {
+        return 0;
+    }
+    g
+}
+
+// The number of statement i among the kept values, or -1.
+pub fn nbkv_kept(r: i64, i: i64, j: i64) -> i64 {
+    if j * 2 >= nbfn_len(nbff_w(r, 9)) {
+        return 0 - 1;
+    }
+    if nbfn_at(nbff_w(r, 9), j * 2) == i {
+        return j;
+    }
+    nbkv_kept(r, i, j + 1)
+}
+
+// The statement from i on with the largest gain above `best`, the first of equal ones, or `at`.
+pub fn nbkv_best(r: i64, i: i64, best: i64, at: i64) -> i64 {
+    if i >= nbfm_n(nbff_w(r, 2)) {
+        return at;
+    }
+    let g: i64 = nbkv_gain(r, i);
+    if g > best {
+        return nbkv_best(r, i + 1, g, i);
+    }
+    nbkv_best(r, i + 1, best, at)
+}
+
+// Keep up to `most` values.
+pub fn nbkv_choose(r: i64, most: i64) -> i64 {
+    if most <= 0 {
+        return 0;
+    }
+    let i: i64 = nbkv_best(r, 0, 0, 0 - 1);
+    if i < 0 {
+        return 0;
+    }
+    let _i: i64 = nbfn_add(nbff_w(r, 9), i);
+    let _d: i64 = nbfn_add(nbff_w(r, 9), nbkv_type(r, i));
+    nbkv_choose(r, most - 1)
+}
+
+// ---- what the later rounds leave out ----
+// 1 iff a statement that the later rounds make reads the name of member i.
+pub fn nbkv_needed(r: i64, i: i64, j: i64) -> i64 {
+    let lx: i64 = nbff_w(r, 2);
+    if j >= nbfm_n(lx) {
+        return 0;
+    }
+    if __mind_load_i64(nbff_w(r, 10) + j * 8) + nbfp_same_word(i, j) == 0 {
+        if nbkv_kept(r, j, 0) < 0 {
+            if nbfm_reads(lx, nbfm_stmt(lx, j), ast_child0(nbfm_stmt(lx, i))) != 0 {
+                return 1;
+            }
+        }
+    }
+    nbkv_needed(r, i, j + 1)
+}
+
+pub fn nbkv_is_member(r: i64, i: i64) -> i64 {
+    if nbfn_at(nbff_w(r, 8), i) == 0 {
+        return 0;
+    }
+    1
+}
+
+// Mark each member that is neither kept nor needed, from the last one on.
+pub fn nbkv_leave(r: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0;
+    }
+    if nbkv_is_member(r, i) == 1 {
+        if nbkv_kept(r, i, 0) < 0 {
+            if nbkv_needed(r, i, 0) == 0 {
+                __mind_store_i64(nbff_w(r, 10) + i * 8, 1)
+            }
+        }
+    }
+    nbkv_leave(r, i - 1)
+}
+
+// Fill the words 8, 9 and 10 with at most `most` values. 0, or the reason 4.
+pub fn nbkv_values(r: i64, most: i64) -> i64 {
+    let n: i64 = nbfm_n(nbff_w(r, 2));
+    let _m: i64 = nbff_put(r, 8, nbfn_list(n));
+    let _k: i64 = nbff_put(r, 9, nbfn_list(4));
+    let _l: i64 = nbff_put(r, 10, nbkv_zeros(n));
+    let _f: i64 = nbkv_marks(r, 0, 1);
+    let _c: i64 = nbkv_choose(r, most);
+    if nbfn_len(nbff_w(r, 9)) == 0 {
+        return 4;
+    }
+    let _o: i64 = nbkv_order(nbff_w(r, 9));
+    let _d: i64 = nbkv_leave(r, n - 1);
+    0
+}
+
+// The kept values stand in the order of the body.
+pub fn nbkv_order(l: i64) -> i64 {
+    if nbfn_len(l) < 4 {
+        return 0;
+    }
+    if nbfn_at(l, 0) < nbfn_at(l, 2) {
+        return 0;
+    }
+    let i: i64 = nbfn_at(l, 0);
+    let dt: i64 = nbfn_at(l, 1);
+    __mind_store_i64(l + 16, nbfn_at(l, 2));
+    __mind_store_i64(l + 24, nbfn_at(l, 3));
+    __mind_store_i64(l + 32, i);
+    __mind_store_i64(l + 40, dt);
+    0
+}
