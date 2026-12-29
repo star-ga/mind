@@ -37,7 +37,9 @@ fn bind(node: &Node, callees: Callees, globals: &mut Globals) -> Check<()> {
     if let Some(ty) = ty {
         equal(actual, names::scalar_named(ty, callees.records)?)?;
     }
-    if !matches!(actual, Ty::I64 | Ty::F64 | Ty::Record(TEXT)) || globals.insert(name.clone(), actual).is_some() {
+    if !matches!(actual, Ty::I64 | Ty::F64 | Ty::Record(TEXT))
+        || globals.insert(name.clone(), actual).is_some()
+    {
         return reject("lane.source.const_type");
     }
     Ok(())
