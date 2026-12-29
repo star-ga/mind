@@ -236,6 +236,13 @@ pub fn nbcv_fn_number(cv: i64, leaf: i64) -> i64 {
     nblc_f(r, 4)
 }
 
+// The same question for a rule that has no record cv of its own: 1 iff nobody else can look at the memory of the module.
+pub fn nbcv_module_alone(buf: i64, node: i64, fns: i64, n_fns: i64, user_lo: i64) -> i64 {
+    let cv: i64 = nbcv_new(buf, node, fns, n_fns, user_lo, 0, 0);
+    let _t: i64 = nbcv_names(cv);
+    nbcv_nobody_looks(cv)
+}
+
 pub fn nbcv_nobody_looks(cv: i64) -> i64 {
     let n: i64 = nbcv_g(cv, 30);
     let seen: i64 = __mind_alloc(n * 8 + 8);
