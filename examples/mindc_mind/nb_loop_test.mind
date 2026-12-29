@@ -34,7 +34,8 @@
 //
 // T has only + - * and comparisons, so it cannot stop and has no effect. A loop with a `break`
 // stays as written, because the loop behind it would go on. So does a function that can call
-// itself, because its frame would grow, a function of the standard library (by position: that
+// itself, because its frame would grow, a loop whose body is large for the checks that leave
+// it (nbrt_worth), a function of the standard library (by position: that
 // text stands in front of user_lo) and one with an attribute.
 //
 // nb_loop_test_check.mind reads the new body again, with no function of this rule.
@@ -54,6 +55,13 @@ import nb_opt_inline_rw;
 import nb_opt_level;
 import nb_opt_licm_facts;
 import nb_table;
+
+// ---- what a check is worth ----
+// The new loop writes the body a second time, and a check that leaves saves two or three
+// instructions in a round. So the body may have this many nodes for each of them.
+pub fn nbrt_worth() -> i64 {
+    128
+}
 
 // ---- one loop ----
 // The row of loop w in the table, or -1.
@@ -144,6 +152,9 @@ pub fn nbrt_ready(lx: i64) -> i64 {
         return 0;
     }
     if nbtb_count(nbrt_x(lx, 11)) > 4 {
+        return 0;
+    }
+    if nbrt_nodes(ast_child1(nbrt_x(lx, 1)), nbrt_worth() * nbtb_count(nbrt_x(lx, 9))) < 0 {
         return 0;
     }
     let b: i64 = nbrt_put(lx, 14, nbrt_bits(lx, 52));

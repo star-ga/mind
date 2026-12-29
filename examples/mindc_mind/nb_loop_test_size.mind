@@ -12,6 +12,42 @@ import nb_loop_rows;
 import nb_loop_test_find;
 import nb_opt_licm_facts;
 import nb_table;
+import nb_walk;
+
+// ---- the size of a body ----
+// `left` less the nodes below e; it stops below 0. A kind that nb_walk.mind does not know is too large.
+pub fn nbrt_nodes(e: i64, left: i64) -> i64 {
+    if left < 0 || e == 0 {
+        return left;
+    }
+    let row: i64 = nw_row(ast_kind(e));
+    if row < 0 {
+        return 0 - 1;
+    }
+    let mut n: i64 = left - 1;
+    n = nbrt_nodes(ast_child0(e) * (row & 1), n);
+    n = nbrt_nodes(ast_child1(e) * ((row >> 1) & 1), n);
+    n = nbrt_nodes(ast_child2(e) * ((row >> 2) & 1), n);
+    if (row & 8) != 0 {
+        n = nbrt_nodes_list(ast_child0(e), ast_aux(e), 8, 0, n);
+    }
+    if (row & 16) != 0 {
+        n = nbrt_nodes_list(ast_child1(e), ast_aux(e), 8, 0, n);
+    }
+    if (row & 32) != 0 {
+        n = nbrt_nodes_list(ast_child1(e), ast_aux(e), 24, 16, n);
+    }
+    n
+}
+pub fn nbrt_nodes_list(a: i64, n: i64, step: i64, off: i64, left: i64) -> i64 {
+    let mut rest: i64 = left;
+    let mut i: i64 = 0;
+    while i < n && rest >= 0 {
+        rest = nbrt_nodes(__mind_load_i64(a + i * step + off), rest);
+        i = i + 1;
+    }
+    rest
+}
 
 // ---- the names and the indexes of a check, read in its source ----
 // An index row: the node, its scope, its largest value, the least value or 0, the number of
