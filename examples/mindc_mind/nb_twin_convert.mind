@@ -9,8 +9,8 @@
 //   [a + b, ..]                  with an i32 or a u32: a call behind the sum
 //   -x                           of a float that is no literal, or of an integer of another size
 //   let v: [T; N] = u;  f(u)     of a computed list `u`: a test of the length and a copy
-//   a + b                        of 32 bits when one is a `let` or a cast, of two sizes when one is a
-//                                call, and with a variant of an enum behind at most 32 bits
+//   a + b                        of 32 and of fewer bits, of two sizes when one is a call, and with a
+//                                variant of an enum behind at most 32 bits
 //
 // Each form gets the poison leaf (nb_twin_refuse.mind): the image has the hash of its source.
 // PART RULE: intrinsics and other parts only.
@@ -122,12 +122,11 @@ pub fn twk_binop(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i64 {
 }
 
 // 1 iff the reference converts `a` of the kind l beside `b` of the kind r.
+// deferred: would refuse the trace of two operands of 32 bits too when one is a `let` or a cast (the
+// reference puts a call behind the operation), stubbed because the other path of the native emitter
+// refuses such a quotient - upgrade path: write that call in the twin. The class of the notes has no i32.
 pub fn twk_beside(src: i64, frt: i64, a: i64, l: i64, b: i64, r: i64) -> i64 {
-    let digits: i64 = (ast_kind(b) == ast_int_lit()) as i64 * (1 - ast_lit_named(b));
-    if l == twk_half() {
-        return (digits + twk_variant(b) + twk_narrow(r) != 0) as i64;
-    }
-    if l == twk_loose() {
+    if (l - twk_half()) * (l - twk_loose()) == 0 {
         if r == twk_small() {
             return 1;
         }
@@ -141,10 +140,10 @@ pub fn twk_beside(src: i64, frt: i64, a: i64, l: i64, b: i64, r: i64) -> i64 {
     if l != twk_loose() {
         return (l != r) as i64 * (r == twk_small()) as i64;
     }
-    if r == twk_loose() {
-        return (ast_kind(b) == ast_int_lit()) as i64;
+    if twk_is_half(r) == 1 {
+        return (r == twk_const()) as i64;
     }
-    1 - digits
+    1 - (ast_kind(b) == ast_int_lit()) as i64 * (1 - ast_lit_named(b))
 }
 
 // 1 iff the literal is a variant of an enum: a constant has the text of its type.
