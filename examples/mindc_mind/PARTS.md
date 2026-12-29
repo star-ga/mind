@@ -475,6 +475,11 @@ a value, as its Rust twin does.
 `nb_leave_if_false` in `main.mind` emits it. Every other condition keeps its 0 or 1 in a slot.
 With a NaN `<`, `<=`, `>`, `>=` and `==` are false and `!=` is true, as before.
 
+`nb_opt_cond.mind` makes the plan of a whole condition of the HOME lowering at level full:
+`&&`, `||`, `!` and a compare of such a value with 0 or 1 are jumps between its tests, in
+the order of the source, and no test writes a 0 or 1 that the next instruction compares.
+An `if` with an empty first branch, as in each `assert`, tests the opposite.
+
 ## The conversion of an f64 to an i64
 
 `nb_fp_to_int.mind` holds `x as i64`: one `cvttsd2si`, and a repair that runs only for the
