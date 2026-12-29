@@ -17,7 +17,8 @@ import nb_opt_home_facts;
 import nb_opt_home_share;
 
 // Candidates: 6 words each, +0 root, +8 start, +16 end, +24 loop (-1 whole, -2 from the
-// parameters on), +32 weight, +40 1 when done.
+// parameters on), +32 weight. The cell pc: +0 their count, +8 the table, +16 a heap of
+// the open ones (nbh_before), +24 its count.
 pub fn nbh_max_cands() -> i64 {
     8192
 }
@@ -86,16 +87,17 @@ pub fn nbh_cand(pc: i64, root: i64, s: i64, e: i64, loop_k: i64, w: i64) -> i64 
     __mind_store_i64(c + 16, e);
     __mind_store_i64(c + 24, loop_k);
     __mind_store_i64(c + 32, w);
-    __mind_store_i64(c + 40, 0);
     __mind_store_i64(pc, n + 1);
-    0
+    nbh_heap_in(pc, c)
 }
 
 // Fill hp's units. sc = the table of nbh_share.
 pub fn nbh_give(hp: i64, sc: i64) -> i64 {
     let ns: i64 = __mind_load_i64(hp + 16);
-    let pc: i64 = __mind_alloc(16);
+    let pc: i64 = __mind_alloc(32);
     __mind_store_i64(pc, 0);
+    __mind_store_i64(pc + 16, __mind_alloc(nbh_max_cands() * 8));
+    __mind_store_i64(pc + 24, 0);
     __mind_store_i64(pc + 8, __mind_alloc(nbh_max_cands() * 48));
     __mind_store_i64(hp + 120, __mind_alloc(nbh_max_cands() * 48));
     __mind_store_i64(hp + 128, 0);
@@ -107,7 +109,6 @@ pub fn nbh_give(hp: i64, sc: i64) -> i64 {
     }
     let mut c: i64 = nbh_best(pc);
     while c != 0 {
-        __mind_store_i64(c + 40, 1);
         if nbh_try(hp, sc, c) == 0 {
             let _s: i64 = nbh_cut(hp, sc, pc, c);
         }
@@ -179,25 +180,68 @@ pub fn nbh_widen(hp: i64, k: i64, cell: i64) -> i64 {
     }
     0
 }
-// The open candidate with the most weight, or 0. The table is in value order, and a cut
-// adds stretches in code order: the first of equal ones wins.
-pub fn nbh_best(pc: i64) -> i64 {
-    let n: i64 = __mind_load_i64(pc);
-    let t: i64 = __mind_load_i64(pc + 8);
-    let mut b: i64 = 0;
-    let mut bw: i64 = 0;
-    let mut i: i64 = 0;
-    while i < n {
-        let c: i64 = t + i * 48;
-        if __mind_load_i64(c + 40) == 0 {
-            if __mind_load_i64(c + 32) > bw {
-                b = c;
-                bw = __mind_load_i64(c + 32);
-            }
-        }
-        i = i + 1;
+// 1 iff candidate a comes before b: more weight, or as much and an earlier row. The table is
+// in value order, and a cut adds stretches in code order.
+pub fn nbh_before(a: i64, b: i64) -> i64 {
+    let wa: i64 = __mind_load_i64(a + 32);
+    let wb: i64 = __mind_load_i64(b + 32);
+    if wa == wb {
+        return a < b;
     }
-    b
+    wa > wb
+}
+pub fn nbh_heap_in(pc: i64, c: i64) -> i64 {
+    let t: i64 = __mind_load_i64(pc + 16);
+    let mut i: i64 = __mind_load_i64(pc + 24);
+    __mind_store_i64(pc + 24, i + 1);
+    while i > 0 {
+        let up: i64 = __mind_load_i64(t + (i - 1) / 2 * 8);
+        if nbh_before(c, up) == 0 {
+            __mind_store_i64(t + i * 8, c);
+            return 0;
+        }
+        __mind_store_i64(t + i * 8, up);
+        i = (i - 1) / 2;
+    }
+    __mind_store_i64(t, c);
+    0
+}
+// Take the first open candidate out of the heap: 0 when there is none.
+pub fn nbh_best(pc: i64) -> i64 {
+    let t: i64 = __mind_load_i64(pc + 16);
+    let n: i64 = __mind_load_i64(pc + 24) - 1;
+    if n < 0 {
+        return 0;
+    }
+    __mind_store_i64(pc + 24, n);
+    let c: i64 = __mind_load_i64(t + n * 8);
+    let first: i64 = __mind_load_i64(t);
+    let mut i: i64 = 0;
+    let mut k: i64 = nbh_heap_kid(t, n, 0, c);
+    while k > 0 {
+        __mind_store_i64(t + i * 8, __mind_load_i64(t + k * 8));
+        i = k;
+        k = nbh_heap_kid(t, n, i, c);
+    }
+    __mind_store_i64(t + i * 8, c);
+    first
+}
+// The child of place i that comes before c and its brother, or 0.
+pub fn nbh_heap_kid(t: i64, n: i64, i: i64, c: i64) -> i64 {
+    let l: i64 = i * 2 + 1;
+    if l >= n {
+        return 0;
+    }
+    let mut k: i64 = l;
+    if l + 1 < n {
+        if nbh_before(__mind_load_i64(t + l * 8 + 8), __mind_load_i64(t + l * 8)) == 1 {
+            k = l + 1;
+        }
+    }
+    if nbh_before(__mind_load_i64(t + k * 8), c) == 1 {
+        return k;
+    }
+    0
 }
 
 // Give candidate c a register: 1, or 0 when none is free over its stretch.
