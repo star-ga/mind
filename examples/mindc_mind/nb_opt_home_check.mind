@@ -29,7 +29,7 @@ pub fn nbhc_shared() -> i64 {
 // +104 the number of changes, +112 that number at the start of this round (the log starts
 // there), +120 for each root its first value, +128 the next value of the same root, +136 rows of
 // nbhc_join (mark, set where the ways meet, set at one way), +144 the values of those rows,
-// +152 the last mark.
+// +152 the last mark, +160 1 for each loop whose top the walk met.
 pub fn nbhc_bad(w: i64) -> i64 {
     __mind_store_i64(w + 40, 1);
     0

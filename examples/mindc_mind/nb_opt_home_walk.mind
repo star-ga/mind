@@ -18,7 +18,8 @@ import nb_opt_turn;
 pub fn nbhc_verify(hp: i64) -> i64 {
     let ns: i64 = __mind_load_i64(hp + 16);
     let n: i64 = __mind_load_i64(hp + 152);
-    let w: i64 = __mind_alloc(160);
+    let w: i64 = __mind_alloc(168);
+    __mind_store_i64(w + 160, nbh_fill(__mind_alloc(nbh_max_loops() * 8), nbh_max_loops(), 0));
     __mind_store_i64(w + 80, __mind_alloc(23 * 8));
     __mind_store_i64(w + 88, __mind_alloc(256 * 16));
     __mind_store_i64(w + 96, 256);
@@ -91,11 +92,11 @@ pub fn nbhc_entries(hp: i64, w: i64, p: i64, i: i64, nl: i64) -> i64 {
     if k == nbh_k_open() {
         let _f: i64 = nbhc_units(hp, w, v);
         if nbct_plain(hp, v) == 1 {
-            let _a: i64 = nbhc_arrive(w, __mind_load_i64(w + 24) + v * 8);
+            let _a: i64 = nbhc_top(w, v);
         }
     }
     if k == nbh_k_again() {
-        let _t: i64 = nbhc_arrive(w, __mind_load_i64(w + 24) + v * 8);
+        let _t: i64 = nbhc_top(w, v);
     }
     if k == nbh_k_close() {
         let _c: i64 = nbhc_leave(hp, w, v);
@@ -247,6 +248,11 @@ pub fn nbhc_raw_slot(hp: i64, w: i64, id: i64, only_write: i64) -> i64 {
     }
     nbhc_set(w, id, nbhc_get(w, id) | nbhc_own())
 }
+// The place that the jump back of loop k comes to: word +160 of the walk cell notes it.
+pub fn nbhc_top(w: i64, k: i64) -> i64 {
+    __mind_store_i64(__mind_load_i64(w + 160) + k * 8, 1);
+    nbhc_arrive(w, __mind_load_i64(w + 24) + k * 8)
+}
 // A jump from p to t.
 pub fn nbhc_way(hp: i64, w: i64, p: i64, t: i64, i: i64) -> i64 {
     if t < 0 {
@@ -261,6 +267,10 @@ pub fn nbhc_way(hp: i64, w: i64, p: i64, t: i64, i: i64) -> i64 {
     }
     let k: i64 = nbhc_loop_at(hp, t, p);
     if k >= 0 {
+        // The sets of a round come in at the top. A loop whose top this walk never met holds nothing.
+        if __mind_load_i64(__mind_load_i64(w + 160) + k * 8) == 0 {
+            return nbhc_bad(w);
+        }
         return nbhc_meet(w, __mind_load_i64(w + 24) + k * 8);
     }
     // A short loop inside of one emitter: no operation stands in it, and what its
