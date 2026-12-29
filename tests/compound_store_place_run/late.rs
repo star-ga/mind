@@ -101,7 +101,7 @@ fn late_read_sees_the_store_of_its_index() {
             ),
             at(
                 "arm",
-                format!("return a[match n {{ 1 => {{ a[1] = 9; 1 }}, _ => 0 }}];"),
+                "return a[match n { 1 => { a[1] = 9; 1 }, _ => 0 }];".to_string(),
                 9,
             ),
             at(
