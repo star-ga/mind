@@ -41,7 +41,7 @@ const CALLEE: &str = "__mind_alloc";
 const _: () = assert!(GUARD.len() == CALLEE.len());
 /// The guard, appended after the last user source. The leading newline ends a
 /// final line comment that has no newline of its own.
-const DEFINITION: &str = "\nfn __lane_alloc(n: i64) -> i64 {\n    if n <= 0 {\n        return 0;\n    }\n    return __mind_alloc(n);\n}\n";
+pub(super) const DEFINITION: &str = "\nfn __lane_alloc(n: i64) -> i64 {\n    if n <= 0 {\n        return 0;\n    }\n    return __mind_alloc(n);\n}\n";
 
 /// The realloc guard's name: exactly as long as `__mind_realloc`.
 pub(super) const REALLOC_GUARD: &str = "__lane_realloc";
@@ -50,7 +50,7 @@ const _: () = assert!(REALLOC_GUARD.len() == REALLOC_CALLEE.len());
 /// Appended with [`DEFINITION`] when a realloc size is routed. `24` is the
 /// bounded allocator's minimum block, and the size `__mind_realloc(0, 0)`
 /// allocates in the evaluator.
-const REALLOC_DEFINITION: &str = "\nfn __lane_realloc(p: i64, n: i64) -> i64 {\n    if n <= 0 {\n        if p == 0 {\n            if n == 0 {\n                return __mind_alloc(24);\n            }\n        }\n        return 0;\n    }\n    return __mind_realloc(p, n);\n}\n";
+pub(super) const REALLOC_DEFINITION: &str = "\nfn __lane_realloc(p: i64, n: i64) -> i64 {\n    if n <= 0 {\n        if p == 0 {\n            if n == 0 {\n                return __mind_alloc(24);\n            }\n        }\n        return 0;\n    }\n    return __mind_realloc(p, n);\n}\n";
 
 #[derive(Clone, Copy)]
 struct Route {

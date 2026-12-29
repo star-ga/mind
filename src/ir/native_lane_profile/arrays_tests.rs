@@ -167,7 +167,7 @@ fn catch_all_refusals_name_the_construct() {
             "fn sink(x: Tensor<f32, [4]>) -> i64 { return 0; } fn main() -> i64 { return 0; }",
             "lane.type.tensor",
         ),
-        ("fn f(x: i32) -> i64 { return 0; }", "lane.type.int_width"),
+        ("fn f(x: u32) -> i64 { return 0; }", "lane.type.int_width"),
         (
             "fn main() -> i64 { let x: u8 = 2; return 0; }",
             "lane.type.int_width",

@@ -91,6 +91,7 @@ _WALK_SEL = (
     "nbas_if", "nbas_expr", "nbas_stmt", "nbas_fn", "nbas_step_a", "nbas_step_b",
     "nbas_phase_a", "nbas_qlen", "nbas_phase_b", "nbas_zero", "nbas_walk", "nbas_phase_b_if",
 )
+_WALK_DEPTH = ("nbad_deeper", "nbad_is_realloc", "nbad_hit", "nbad_entry", "nbad_entry_fn", "nbad_entry_depth")
 # The driver's own image is BUMP: the free sits in the walked tree, not in a loop of this source.
 # Names in the buffer: main / step1 / __mind_free. Dirt of word 1 covers the mark nbas_walk allocates;
 # exit 33 means the walk zeroed that mark and found the free, 4 means the mark stayed queued, 1 means
@@ -128,7 +129,8 @@ _WALK_DRIVER = (
 def _walk_mark_source(src_dir: pathlib.Path) -> bytes:
     ast = (src_dir / "nb_ast.mind").read_text()
     sel = (src_dir / "nb_alloc_select.mind").read_text()
-    return (_extract_fns(ast, _WALK_AST) + _extract_fns(sel, _WALK_SEL) + _WALK_DRIVER).encode()
+    depth = (src_dir / "nb_alloc_depth.mind").read_text()
+    return (_extract_fns(ast, _WALK_AST) + _extract_fns(depth, _WALK_DEPTH) + _extract_fns(sel, _WALK_SEL) + _WALK_DRIVER).encode()
 
 
 _CELL_ZERO_DRIVER = """

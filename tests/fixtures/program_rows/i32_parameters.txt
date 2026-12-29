@@ -1,0 +1,42 @@
+# A parameter of type i32 has the low 32 bits of its argument. A cast, a binding and another i32
+# parameter take it. The verbs are those of tests/common/name_rows.rs: `both` means that our own back
+# end has to build the program.
+
+=== edges | both 5 -7 2147483647 -2147483648 0
+fn f(k: i32) -> i64 { return k as i64; }
+fn main() -> i64 { print(f(5), f(-7), f(2147483647), f(-2147483648), f(0)); return 0; }
+
+=== of_a_wider_number | both -1294967296 -1294967296 30
+fn f(k: i32) -> i64 { return k as i64; }
+fn main() -> i64 { let x = 3000000000; let y = 30; print(f(x as i32), f(x), f(y)); return 0; }
+
+=== of_a_decimal_number | both 7 -7 2147483647
+fn f(k: i32) -> i64 { return k as i64; }
+fn main() -> i64 { let x = 7.9; let y = 1.0e30; print(f(x as i32), f((0.0 - x) as i32), f(y as i32)); return 0; }
+
+=== handed_on | both 10 -4
+fn g(j: i32) -> i64 { return j as i64 * 2; }
+fn f(k: i32) -> i64 { let m = k; return g(m); }
+fn main() -> i64 { print(f(5), f(-2)); return 0; }
+
+=== beside_eight_others | both 87654321
+fn f(a: i32, b: f64, c: i32, d: i64, e: i32, g: i32, h: i32, i: i32) -> i64 { return (a as i64) + (b as i64) * 10 + (c as i64) * 100 + d * 1000 + (e as i64) * 10000 + (g as i64) * 100000 + (h as i64) * 1000000 + (i as i64) * 10000000; }
+fn main() -> i64 { print(f(1, 2.5, 3, 4, 5, 6, 7, 8)); return 0; }
+
+=== kept_over_a_loop_and_a_call | both 18 8
+fn f(k: i32) -> i64 { let mut s = 0; for i in 0..3 { s = s + k as i64 + i; } return s; }
+fn r(k: i32, n: i64) -> i64 { if n == 0 { return k as i64; } return r(k, n - 1) + 1; }
+fn main() -> i64 { print(f(5), r(5, 3)); return 0; }
+
+=== a_sum_is_one_on_mlir | prints -2147483648
+fn f(k: i32) -> i64 { return (k + 1) as i64; }
+fn main() -> i64 { print(f(2147483647)); return 0; }
+
+=== a_literal_that_does_not_fit | refused E2408 | 3000000000
+fn f(k: i32) -> i64 { return k as i64; }
+fn main() -> i64 { return f(3000000000); }
+
+=== an_i64_of_a_call | refused E2001 | i32
+fn f(k: i32) -> i64 { return k as i64; }
+fn g() -> i64 { return 3000000000; }
+fn main() -> i64 { return f(g()); }

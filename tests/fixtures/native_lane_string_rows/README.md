@@ -57,7 +57,7 @@ lines, the program is the concatenation of each string repeated `count` times.
 - S4: a literal's bytes are read-only, exactly `len` bytes are defined, there is no hidden
   terminator. The handle of a literal is built once per program.
 - S5: refused by name: String as result, a `let` of type String or with a String value, a const
-  of type String, assignment to a String name or field, `==` and `!=`, `.cap`, any other operator,
+  of type String whose value is no string literal alone, assignment to a String name or field, `==` and `!=`, `.cap`, any other operator,
   unary minus, a cast, a condition or logical use, a mix with i64, print of a String value, any
   other field or a field read on another receiver, String as extern argument or return value. A
   literal anywhere but a String slot or a print argument keeps `lane.source.string`.
@@ -92,15 +92,15 @@ lines, the program is the concatenation of each string repeated `count` times.
 | | rows |
 |---|---|
 | all | 628 |
-| `admit` | 398 (387 `run`, 9 `outside`, 2 `carrier`) |
-| `refuse` | 211 (173 `run`, 38 `host`) |
+| `admit` | 399 (388 `run`, 9 `outside`, 2 `carrier`) |
+| `refuse` | 210 (172 `run`, 38 `host`) |
 | `by_run` | 14 |
 | `pending` (`capacity`) | 5 |
 | asserted directly (`run`) | 560 |
 | host path, not run without a mindc binary (`host`) | 38 |
 | skipped | 30: `by_run` 14, `outside` 9, `capacity` 5, `carrier` 2 |
 
-`refuse` rows by key: lane.source.struct 21, lane.type.mismatch 20, lane.string.cap 19, lane.string.use 18, lane.string.equality 17, lower.materialization_refused 13, lane.call.unknown 12, lane.source.string 12, lane.string.argument 12, lane.string.result 10, lane.string.assign 9, lane.binop.non_scalar 8, lane.source.cast 7, lane.source.print_argument 4, lane.string.escape 4, lane.string.raw_newline 4, lane.source.index 3, lane.source.module_call 3, lane.type.named 3, lane.source.method_call 2, lane.source.neg_type 2, lane.string.binding 2, lane.string.const 2, scope.bounded_extern 2, lane.extern.unknown_symbol 1, lane.source.binding_type 1.
+`refuse` rows by key: lane.source.struct 21, lane.type.mismatch 20, lane.string.cap 19, lane.string.use 18, lane.string.equality 17, lower.materialization_refused 13, lane.call.unknown 12, lane.source.string 12, lane.string.argument 12, lane.string.result 10, lane.string.assign 9, lane.binop.non_scalar 8, lane.source.cast 7, lane.source.print_argument 4, lane.string.escape 4, lane.string.raw_newline 4, lane.source.index 3, lane.source.module_call 3, lane.type.named 3, lane.source.method_call 2, lane.source.neg_type 2, lane.string.binding 2, lane.string.const 1, scope.bounded_extern 2, lane.extern.unknown_symbol 1, lane.source.binding_type 1.
 
 The nine `outside` rows hold a construct that is not a string construct, and the frozen seed refuses
 each program (the baseline table shows exit status 3 and no key): four hold a unary `~`

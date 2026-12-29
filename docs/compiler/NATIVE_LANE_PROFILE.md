@@ -19,11 +19,15 @@ results, scalar literals and constants, typed direct calls, scalar arithmetic,
 bit operations on i64, comparisons, structured if/while/range-for, return and
 scoped loop exits. Conditions use the existing i64 truth-value representation.
 Unary and binary operations check operand types. Only f64 floating-point
-operations are admitted. Runtime unary f64 negation currently refuses because
-its legacy lowering emits integer zero minus the floating operand; explicit
-`0.0 - x` and negated float literals have a uniformly typed representation.
-Source annotations are essential because legacy IR
+operations are admitted. A minus before an f64 changes its sign bit, also of a
+zero. Source annotations are essential because legacy IR
 can erase signedness and widths.
+
+A use of a constant `const A: f64 = <value>;` is the expression of its declaration, so
+each operation gives the bits that it gives in a function. The value has float literals, a
+minus, parentheses, `+ - * / %` and names of f64 constants that are declared before it and
+have no name in their own value. The compiler refuses a use of an f64 constant with
+another value.
 
 A `let` may have the name of a parameter or of another `let` and another type. The
 name has the type of the new `let` to the end of its block.
@@ -60,7 +64,17 @@ compiler, or has more than one file, the bridge writes the places as the last li
 is admitted as an operand of a comparison of two such values, which has no sign, and of a further
 cast. A name, an operator, an argument and a result do not take it.
 
-Other unsigned integers, narrow integer expressions and casts, f32 and
+A cast of an f64 to an integer of 8, 16 or 32 bits is admitted: it gives the nearest number of the
+type, and NaN gives 0. A binding keeps the type of such a number. A parameter of type `i32` has the
+low 32 bits of its argument, an i64 or an i32. A cast, a binding and another `i32` parameter take a
+narrow number; an operator, a result, a field, an index and a `print` do not.
+
+`let (a, b) = (x, y);` is admitted for a tuple with as many values as names. It is one `let` for
+each name, and all values are there, from left to right, before the first name binds. Every other
+tuple refuses (`lane.source.tuple`). A constant list of i64, f64 or texts is admitted where an
+element of it is read (`A[i]`); a store, a copy and an argument of the list refuse.
+
+Other unsigned integers, narrow integer expressions and other narrow casts, f32 and
 float-to-float casts, pointers, other aggregates, tensors, methods,
 implicit standard-library objects, closures and unrecognized syntax refuse.
 A typable `extern "C"` block is admitted when the selected compiler carries
@@ -89,6 +103,12 @@ value is the address of its fields, so its type is the i64 word here, and a fiel
 type. A name that two records give to fields of two types fits each place, and the compiler
 judges it. A field of a narrow integer, of f32 or of a fixed array keeps its refusal. A compiler
 without the mark keeps `lane.type.named` and `lane.source.struct` for each use.
+
+A push of std (`vec_push`, `args_push`, `map_insert`, `string_push_*`, `tui_*`) changes the record of its
+first argument on the MLIR route and gives a new record back in a native image. When the program can
+read the old value behind the push, the two would give two answers, so the call is refused with
+`lane.call.changed_argument`. The result goes back into the same place (`a = vec_push(a, x)`, also a
+field or an element), or nobody reads the old value any more: both are taken.
 
 `Option<T>` and `Result<T, E>` are admitted for a compiler that carries the mark `nbsums01`, with a
 payload of i64, bool, f64, `String`, a record or a growing list: as a parameter, a result (not of

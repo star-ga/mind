@@ -3,7 +3,7 @@
 # folder, a folder, an address outside of the program, a length below 0. folder_*, stat_*: mkdir_p, fs_mkdir and the
 # questions about a path. a_program_has_no_row: only a declaration of std finds these rows. errno_beside_a_row: nothing
 # writes `errno`, so a program that can read it is refused; import_beside_a_row builds, with the C library for `getuid`.
-# clock_of_std_time: now_ns, the nanoseconds since 1970 (nb_measure.mind, kind 94).
+# clock_of_std_time: now_ns, the nanoseconds since 1970 (nb_measure.mind, kind 100).
 write_null	6	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 108); return 5 + write_string(p, p, 4); }
 write_full_disk	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815265082407216175); __mind_store_i64(p + 8, 108); return 5 + write_string(p, p, 4); }
 write_no_folder	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 7876460); return 5 + write_string(p, p, 4); }
@@ -18,7 +18,7 @@ folder_root	6	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __
 folder_below_file	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 421701693292); return 5 + mkdir_p(p, 493); }
 folder_empty_path	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 0); return 5 + mkdir_p(p, 493); }
 folder_one_exists	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 1986356271); return 5 + fs_mkdir(p, 493); }
-stat_folder	64	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 1986356271); return filestat_mode(fs_stat(p)) / 256; }
+stat_folder	64	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 1986356271); return (filestat_mode(fs_stat(p)) & s_ifmt()) / 256; }
 stat_none	7	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 7876460); let s: i64 = fs_stat(p); return 7 + filestat_size(s) + filestat_mode(s) + filestat_mtime(s); }
 stat_kinds	42	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 1986356271); return exists(p) * 32 + is_dir(p) * 8 + is_file(p) * 4 + 2; }
 stat_device	34	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 108); return exists(p) * 32 + is_dir(p) * 8 + is_file(p) * 4 + 2; }

@@ -21,6 +21,10 @@ f64.under	77	const A: [f64; 2] = [1.5, 2.5]; fn g(i: i64) -> f64 { return A[i]; 
 text.read	100	import std.string; const A: [String; 2] = ["ab", "cd"]; fn main() -> i64 { let i = 1; let s: String = A[i]; return string_get_byte(s, 1); }
 text.argument	205	import std.string; const A: [String; 3] = ["ab", "", "a\txyz"]; fn n(s: String) -> i64 { return s.len; } fn main() -> i64 { let mut t = 0; for i in 0..3 { t = t * 10 + n(A[i]); } return t; }
 text.result	99	import std.string; const A: [String; 2] = ["ab", "cd"]; fn pick(i: i64) -> String { return A[i]; } fn main() -> i64 { let s: String = pick(1); return string_get_byte(s, 0); }
+f64.last_comma	34	const A: [f64; 3] = [1.5, 2.5, 3.5,]; fn main() -> i64 { let mut s = 0; for i in 0..3 { s = s * 3 + (A[i] as i64); } return s + 16; }
+text.last_comma	12	import std.string; const A: [String; 2] = ["a", "bc",]; fn n(s: String) -> i64 { return s.len; } fn main() -> i64 { let mut t = 0; for i in 0..2 { t = t * 10 + n(A[i]); } return t; }
+comma_twice	REFUSED	const A: [i64; 2] = [1, 2,,]; fn main() -> i64 { let i = 0; return A[i]; }
+comma_over	REFUSED	const A: [i64; 3] = [1, 2,]; fn main() -> i64 { let i = 0; return A[i]; }
 text.no_let_type	2	import std.string; const A: [String; 2] = ["ab", "cd"]; fn n(s: String) -> i64 { return s.len; } fn main() -> i64 { let i = 0; let s = A[i]; return n(s); }
 text.beside_literals	105	import std.string; const A: [String; 2] = ["a", "bcd"]; fn n(s: String) -> i64 { return s.len; } fn main() -> i64 { let x = n("0123456789"); let mut t = 0; for i in 0..2 { t = t + n(A[i]); } return x * 10 + t + n("z"); }
 text.over	77	import std.string; const A: [String; 2] = ["ab", "cd"]; fn n(s: String) -> i64 { return s.len; } fn g(i: i64) -> i64 { return n(A[i]); } fn main() -> i64 { return g(2); }

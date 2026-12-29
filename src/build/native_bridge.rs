@@ -55,6 +55,8 @@ mod seed;
 #[cfg(feature = "std-surface")]
 mod shadow;
 #[cfg(feature = "std-surface")]
+mod std_other;
+#[cfg(feature = "std-surface")]
 mod std_parts;
 #[cfg(feature = "std-surface")]
 mod texts;
@@ -327,11 +329,19 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     });
     // A module outside of the seed joins only the build that imports it (`std_parts`).
     let in_seed = std_modules.len();
-    let parts = std_parts::of(&source_set.ordered(), &std_modules);
+    let parts = std_parts::of(&source_set, &std_modules);
     let parts = parts.unwrap_or_else(|e| refuse_native(&e));
-    std_modules.extend(parts.iter().map(|part| part.module));
-    std_sources.extend(parts.iter().map(|part| part.source.clone()));
-    std_parts::shared_name(&std_modules, &std_sources, in_seed)
+    for part in parts.iter().filter(|part| !part.own) {
+        std_modules.push(part.module);
+        std_sources.push(part.source.clone());
+    }
+    let own = parts.iter().filter(|part| part.own);
+    let supplied: Vec<&str> = own.map(|part| part.module).collect();
+    // A std text that is not the shipped one is read as the text of a program.
+    let compiler_scopes = || seed::compiler_scopes_nested_bindings(layout.is_some());
+    let others = std_other::route(&std_modules, &mut std_sources, &compiler_scopes);
+    let others = others.unwrap_or_else(|e| refuse_native(&e));
+    std_parts::shared_name(&std_modules, &std_sources, in_seed, &others)
         .unwrap_or_else(|e| refuse_native(&e));
     let std_blob = crate::build::native_image::compose_std_blob(&std_sources);
     // Layout and feature admission are independent: a memory limit is not a
@@ -426,7 +436,8 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
         .with_print(print)
         .with_own_names(seed::compiler_keeps_own_names(layout.is_some()))
         .with_records(seed::compiler_lowers_records(layout.is_some()))
-        .with_sums(seed::compiler_lowers_sums(layout.is_some()));
+        .with_sums(seed::compiler_lowers_sums(layout.is_some()))
+        .with_others(&others, &supplied);
     let (merged_ast, omit_seed) = match admit_merged_program(
         &paths[0],
         &fence_source,
@@ -466,8 +477,6 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     let origins = shadow::origins(&source_set, &paths[0], &user_sources);
     // A compiler carrying the scoped-nested-bindings mark gives each nested
     // `let` its own storage; the proven shadow shapes are then admitted.
-    let bounded = layout.is_some();
-    let compiler_scopes = || seed::compiler_scopes_nested_bindings(bounded);
     if let Err(msg) =
         admission::refuse_shadowing(&merged_ast, &fence_text, &origins, &compiler_scopes)
     {
@@ -567,7 +576,7 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     }
     if !parts.is_empty() && !omit_seed {
         let text = std_parts::evidence(&parts, &source_set.ordered().join(&b'\n'));
-        eprint!("native: std modules behind the seed, by the hash of their source:\n{text}");
+        eprint!("native: std modules of this build, by the hash of their source:\n{text}");
         elf_bytes = std_parts::with_note(elf_bytes, &text)
             .unwrap_or_else(|| refuse_native("the image has no note (native.trace_note_absent)"));
     }
@@ -638,12 +647,13 @@ fn admit_merged_program(
     let new: Vec<_> = class.into_iter().filter(|d| !types.contains(d)).collect();
     types.extend(new);
     admission::refuse_symbolic_dims_read_as_values(&ast, text, path)?;
-    // A struct pattern is read as field reads, as in the MLIR route: the lowering then knows
-    // each name, and the lane fence names what it does not take, with its place.
+    // A struct pattern is read as field reads, as in the MLIR route, and a tuple `let` as one `let` for
+    // each name: the lowering then knows each name, and the lane fence names what it does not take.
     #[cfg(feature = "std-surface")]
     let ast = {
         let mut ast = ast;
         crate::eval::struct_patterns::desugar(&mut ast);
+        admission::tuple_lets::write_out(&mut ast);
         ast
     };
     let lane_error = |r: crate::ir::native_lane_profile::LaneProfileRejection| {
@@ -658,8 +668,11 @@ fn admit_merged_program(
     // Specific guards own their pinned kinds: a whole-array binop, for one. The lane fence follows.
     let lowering =
         admission::lane_guards_before_fence(path, &ast, text, merged, std_sources, &refused)?;
-    crate::build::native_scope::refuse_non_seed_std_imports(&ast, text, path, std_modules)?;
+    let known = [std_modules, seed.supplied()].concat();
+    crate::build::native_scope::refuse_non_seed_std_imports(&ast, text, path, &known)?;
     admission::refuse_lists(&ast, seed::compiler_lowers_lists(bounded)).map_err(lane_error)?;
+    admission::refuse_second_names(&ast, text, seed::compiler_lowers_records(bounded))
+        .map_err(lane_error)?;
     // enforced-by: RI-D1-PROFILE
     crate::ir::native_lane_profile::profile_lane_admits_source_seeded(&ast, seed, extern_fixed)
         .map_err(lane_error)?;

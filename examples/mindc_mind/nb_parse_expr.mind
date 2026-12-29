@@ -81,6 +81,20 @@ pub fn parse_args_rest(toks: Vec, pos: i64, buf: i64, acc: Vec) -> ParseResult {
     pr_new(after_one, sentinel)
 }
 
+// The elements of `[..]` from `pos` on, up to its `]`. The last one may have a comma behind it.
+pub fn parse_elems(toks: Vec, pos: i64, buf: i64, acc: Vec) -> ParseResult {
+    let one: ParseResult = parse_expr(toks, pos, buf);
+    let all: Vec = vec_push(acc, pr_node(one));
+    let p: i64 = pr_pos(one);
+    if tok_kind(toks, p) != tk_comma() {
+        return pr_new(p, ast_new_block(0, 0, vec_addr(all), vec_len(all)));
+    }
+    if tok_kind(toks, p + 1) == tk_rbracket() {
+        return pr_new(p + 1, ast_new_block(0, 0, vec_addr(all), vec_len(all)));
+    }
+    parse_elems(toks, p + 1, buf, all)
+}
+
 // ===== Pratt expression parser =====
 
 pub fn parse_expr(toks: Vec, pos: i64, buf: i64) -> ParseResult {

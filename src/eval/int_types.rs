@@ -60,6 +60,7 @@ mod rebind;
 mod shown;
 mod signed_places;
 mod std_statements;
+pub(crate) use std_statements::changes_first;
 mod two_arrays;
 mod ty;
 pub(crate) mod unread_args;

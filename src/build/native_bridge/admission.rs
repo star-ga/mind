@@ -44,8 +44,13 @@ pub(super) use check_refusals::{
 mod lists;
 pub(super) use lists::refuse_lists;
 
+mod second_names;
+pub(super) use second_names::refuse_second_names;
+
 mod site;
 pub(super) use site::lane_rejection_site;
+
+pub(super) mod tuple_lets;
 
 mod lower_guard;
 pub(super) use lower_guard::empty_trait;
