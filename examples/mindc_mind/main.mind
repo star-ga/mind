@@ -159,6 +159,7 @@ import nb_region_tables;
 import nb_code_window;
 import nb_image_front;
 import nb_image_head;
+import nb_own_head;
 import nb_frame;
 import nb_frame_array_block;
 import nb_frame_array;
@@ -24163,13 +24164,13 @@ pub fn nb_arena_refused() -> i64 {
     0
 }
 // End of the RUNNING compiler's own arena: the memsz of its own arena PT_LOAD
-// (vaddr nb_arena_addr()), read from the program headers its code segment maps
-// at nb_load_addr(), as nb_own_stack_bytes does for the stack. The published
+// (vaddr nb_arena_addr()), read from its own program headers (nb_own_head.mind),
+// as nb_own_stack_bytes does for the stack. The published
 // layout is the one requested for the image being EMITTED (a bounded compiler
 // fed a default-layout image would budget 1 GiB of a 768 MiB arena). Without
 // readable headers: the smallest compiler arena (the bounded profile's 768 MiB).
 pub fn nb_own_arena_end() -> i64 {
-    let base: i64 = nb_load_addr();
+    let base: i64 = nboh_at(nb_load_addr(), nb_rodata_addr());
     if (__mind_load_i64(base) & 4294967295) != 1179403647 {
         return nb_arena_addr() + 805306368;
     }
@@ -24216,9 +24217,8 @@ pub fn nb_refuse_arena() -> EmitState {
     es_new()
 }
 // Stack of the RUNNING native compiler itself: the memsz of its own stack
-// PT_LOAD (the PT_LOAD with the highest vaddr), read from the program headers
-// that its code segment maps at nb_load_addr() (every native image maps its
-// ELF header there: the code PT_LOAD starts at file offset 0). The published
+// PT_LOAD (the PT_LOAD with the highest vaddr), read from its own program
+// headers (nb_own_head.mind). The published
 // layout (nb_stack_bytes) is the layout requested for the image being EMITTED,
 // not the compiler's own: a bounded compiler (384 MiB stack) fed a default-
 // layout image request budgeted for a 4 GiB stack and could overflow its own
@@ -24235,7 +24235,7 @@ pub fn nb_own_stack_bytes() -> i64 {
     if nb_native_arena_run() == 0 {
         return floor;
     }
-    let base: i64 = nb_load_addr();
+    let base: i64 = nboh_at(nb_load_addr(), nb_rodata_addr());
     if (__mind_load_i64(base) & 4294967295) != 1179403647 {
         return floor;
     }
@@ -40345,11 +40345,10 @@ pub fn nb_running_free_list() -> i64 {
 }
 
 // Arena memsz of the RUNNING native image, read from its own program headers
-// (the code PT_LOAD maps file offset 0, so the ELF header sits at
-// nb_load_addr()). Callers reach this only after nb_running_free_list() == 1,
+// (nb_own_head.mind). Callers reach this only after nb_running_free_list() == 1,
 // so the malloc-backed .so never reads these addresses. 0 if not found.
 pub fn nb_running_arena_bytes() -> i64 {
-    let base: i64 = nb_load_addr();
+    let base: i64 = nboh_at(nb_load_addr(), nb_rodata_addr());
     let phoff: i64 = __mind_load_i64(base + 32);
     let phnum: i64 = __mind_load_i64(base + 56) & 65535;
     nb_running_arena_scan(base + phoff, phnum, 0)
