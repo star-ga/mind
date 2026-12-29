@@ -1,0 +1,63 @@
+import std.string;
+import std.string_f64;
+
+// The bits, the count of places and the text of 100,000 values, one on each line: 18 counts of
+// places over a list of limits, then over drawn numbers, exact halves and their neighbours.
+
+fn limit(k: i64) -> i64 {
+    let limits: [i64; 28] = [0, 1, 4503599627370495, 4503599627370496, 9218868437227405311, 9218868437227405312, 9218868437227405313, 9221120237041090560, 9223372036854775807, 4602678819172646912, 4612811918334230528, 4593671619917905920, 4609434218613702656, 4607182418800017408, 4591870180066957722, 4607204936798154260, 4621816302839204413, 4607182409792818153, 4681608360877302900, 4845873199050653695, 4845873199050653696, 4891288408196988160, 4572414629676717179, 4557750909289998844, 4502148214488346440, 4602678819172646911, 4602678819172646913, 4621819117588971520];
+    return limits[k];
+}
+
+fn draw(x: i64) -> i64 {
+    let a: i64 = x ^ (x << 13);
+    let b: i64 = a ^ ((a >> 7) & 144115188075855871);
+    return b ^ (b << 17);
+}
+
+// 2 to the power of e, for a normal number.
+fn two(e: i64) -> f64 {
+    return __mind_bits_to_f64((e + 1023) << 52);
+}
+
+fn bits_of(i: i64, places: i64, r: i64) -> i64 {
+    let kind: i64 = (i / 18) % 6;
+    let sign: i64 = r & (1 << 63);
+    if kind == 0 {
+        return r;
+    }
+    if kind == 1 {
+        let exp: i64 = ((r >> 52) & 127) + 960;
+        return sign | (exp << 52) | (r & 4503599627370495);
+    }
+    if kind < 5 {
+        // An odd whole number of 1 to 53 bits by 2^(places + 1): exactly between two texts.
+        let less: i64 = ((r >> 54) & 31) + ((r >> 59) & 7) * 3;
+        let odd: i64 = ((r & 9007199254740991) >> less) | 1;
+        let half: i64 = __mind_f64_to_bits((odd as f64) * two(0 - places - 1));
+        return sign | (half + kind - 3);
+    }
+    let whole: i64 = r & 1099511627775;
+    return sign | __mind_f64_to_bits((whole as f64) / 1000000.0);
+}
+
+fn main() -> i64 {
+    let mut r: i64 = 88172645463325252;
+    let mut i: i64 = 0;
+    while i < 100000 {
+        let places: i64 = i % 18;
+        r = draw(r);
+        let mut bits: i64 = bits_of(i, places, r);
+        if i < 1008 {
+            bits = limit((i / 18) % 28);
+        }
+        if i < 504 {
+            bits = bits | (1 << 63);
+        }
+        let text: String = string_from_f64_places(__mind_bits_to_f64(bits), places);
+        let line: String = string_push_byte(string_push_i64(string_new(), bits), 32);
+        print(string_push_byte(string_push_i64(line, places), 32), text, "\n");
+        i = i + 1;
+    }
+    return 0;
+}

@@ -2,7 +2,7 @@
 
 `std.string` is a byte buffer (`addr`, `len`, `cap`). `string_push_byte` keeps any byte. `string_validate_utf8` reads those bytes and returns `0` when they are well-formed UTF-8 (RFC 3629), and `-(index + 1)` of the first byte that does not belong to a well-formed sequence otherwise. Overlong encodings, UTF-16 surrogates, code points above U+10FFFF, a truncated sequence, and a bad continuation are refused. The noncharacters U+FFFE and U+FFFF are well-formed. `string_push_i64` appends decimal ASCII. Zero is `0`, a negative value is `-` and then its magnitude, and the least `i64` is the twenty bytes of `-9223372036854775808`.
 
-`std.string_f64` writes an `f64` as text. `string_from_f64(x)` is the shortest text that reads back to the same bits.
+`std.string_f64` writes an `f64` as text. `string_from_f64(x)` is the shortest text that reads back to the same bits. `string_from_f64_places(x, places)` has exactly `places` digits behind the point, 0 to 17; the program stops with a text at every other count. The digits come from the exact value of `x`, and a value exactly between two texts takes the one with the even last digit: `0.125` with 2 places is `0.12`, `2.5` with 0 places is `2`. Every NaN is `nan`, an infinity is `inf` or `-inf`, and a negative value keeps its sign when all digits are 0: `-0.001` with 2 places is `-0.00`.
 
 `std.fs_text` takes a path as a `String`, where `std.fs` takes the address of a path that ends with a zero byte. Both functions give `false` for a path with a zero byte in it or of more than 4,095 bytes, and touch nothing then.
 
