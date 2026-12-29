@@ -16,7 +16,10 @@
 // address in front of the arena is a large number.
 //
 // `%filN(p, e)`, kind 210 + N: the record of N bytes at p goes to the whole row [p, e), of 8
-// bytes or more. The words of 8 bytes of the pattern repeat after 8, 24, 40 or 56 bytes; each
+// bytes or more. The round in front of it has just stored that record, so it is read as it was
+// stored: with its whole width when one store can write it, else byte for byte. A read that goes
+// over the edge of a store waits until the store is in the memory, about 12 cycles for each row.
+// The words of 8 bytes of the pattern repeat after 8, 24, 40 or 56 bytes; each
 // pass of the loop writes one period (four equal words when the period is one word). The rest
 // is written word for word, and the last word ends at e, on top of bytes that are there
 // already: it begins 8 bytes before the end of a record, so it is the last word of the period.
@@ -196,8 +199,8 @@ pub fn nbrw_emit_fil(code: String, ids: i64, size: i64) -> String {
     } else {
         period
     };
-    // mov rdx,[p] ; mov rax,[rdx]
-    let c1: String = nbrw_b3(nbrw_arg(code, 149, ids, 0), 72, 139, 2);
+    // mov rdx,[p] ; rax = the N bytes of the record alone
+    let c1: String = nbrw_read(nbrw_arg(code, 149, ids, 0), size);
     let c2: String = nbrw_words_of(nbrw_first_word(c1, size), size, 1);
     // mov rcx,[e] ; sub rcx,8*n: the last place where a pass fits ; cmp rdx,rcx ; ja rest
     let c3: String = nbrw_b4(nbrw_arg(c2, 141, ids, 1), 72, 131, 233, 8 * n);
@@ -212,19 +215,51 @@ pub fn nbrw_emit_fil(code: String, ids: i64, size: i64) -> String {
     nbrw_b4(nbrw_rest(c7, period, 0, n), nbrw_rex(l, 4), 137, 4 + (l % 8) * 8, 10)
 }
 
-// rax = the N bytes of the record alone, then the first word of the pattern.
+// rax = the N bytes at rdx, the others 0.
+pub fn nbrw_read(code: String, size: i64) -> String {
+    if size == 8 {
+        // mov rax,[rdx]
+        return nbrw_b3(code, 72, 139, 2);
+    }
+    if size == 4 {
+        // mov eax,[rdx]
+        return nb_le(code, 651, 2);
+    }
+    if size == 2 {
+        // movzx eax,word [rdx]
+        return nbrw_b3(code, 15, 183, 2);
+    }
+    if size == 1 {
+        // movzx eax,byte [rdx]
+        return nbrw_b3(code, 15, 182, 2);
+    }
+    if size == 7 {
+        // mov rax,[rdx] ; shl rax,8 ; shr rax,8: seven reads would make the longest kernel longer
+        return nbrw_b4(nbrw_b4(nbrw_b3(code, 72, 139, 2), 72, 193, 224, 8), 72, 193, 232, 8);
+    }
+    // movzx eax,byte [rdx+N-1]
+    nbrw_read_down(nbrw_b4(code, 15, 182, 66, size - 1), size - 2)
+}
+
+// The bytes i, i-1 .. 0 under those that rax holds: shl rax,8 ; mov al,[rdx+i]
+pub fn nbrw_read_down(code: String, i: i64) -> String {
+    if i < 0 {
+        return code;
+    }
+    nbrw_read_down(nbrw_b3(nbrw_b4(code, 72, 193, 224, 8), 138, 66, i), i - 1)
+}
+
+// The first word of the pattern, from the record in rax.
 pub fn nbrw_first_word(code: String, size: i64) -> String {
     if size == 8 {
         return code;
     }
-    // shl rax,64-8*N ; shr rax,64-8*N
-    let c1: String = nbrw_b4(nbrw_b4(code, 72, 193, 224, 64 - 8 * size), 72, 193, 232, 64 - 8 * size);
     if size >= 4 {
         // two records in 8 bytes: mov r10,rax ; shl r10,8*N ; or rax,r10
-        let c3: String = nbrw_b4(nbrw_b3(c1, 73, 137, 194), 73, 193, 226, 8 * size);
+        let c3: String = nbrw_b4(nbrw_b3(code, 73, 137, 194), 73, 193, 226, 8 * size);
         return nbrw_b3(c3, 76, 9, 208);
     }
     // movabs r10,times ; imul rax,r10
-    let c2: String = nb_le(nb_le(c1, 47689, 2), nbrw_times_word(size, 0, 0), 8);
+    let c2: String = nb_le(nb_le(code, 47689, 2), nbrw_times_word(size, 0, 0), 8);
     nbrw_b4(c2, 73, 15, 175, 194)
 }

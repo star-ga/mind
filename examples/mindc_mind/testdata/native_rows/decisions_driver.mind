@@ -82,6 +82,10 @@ pub fn rd_decide(src: i64, n: i64) -> i64 {
     if f0 == 0 {
         return 0 - 1;
     }
+    // the question of nbrw_fn for the whole program
+    if nbop_alone(src, fns, n_fns, 0) == 0 {
+        return 1400;
+    }
     // a copy of the node, as a pass in front of the rule makes it
     let f: i64 = nbl_with(f0, 5, ast_child2(f0));
     let say: i64 = __mind_alloc(64 * 24);

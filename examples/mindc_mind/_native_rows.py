@@ -308,8 +308,10 @@ def check_frame_block(wd) -> int:
 # The rules for loops: testdata/<folder>/*.mind -> the least count of programs. A program yes_* has another image without the
 # rule of its folder, each other one the same, and refused_* has none. A first line `// args: ..` names the runs. The programs of
 # LOOP_OTHER only have to give equal output: numbers in an address, an assert in a callee, and a table that pays in a test build only.
-LOOP_FOLDERS = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_masked_copy": 99}
-_COLUMN = bytes.fromhex("56574983bb20010000007421660fefc0")  # the start of the block of nb_masked_copy_bytes.mind: in yes_* of native_masked_copy and nowhere else
+LOOP_FOLDERS = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63, "native_masked_copy": 99}
+# The blocks of constant bytes that a rule leaves (their first bytes), and the programs that have one: no other program has it.
+LOOP_BLOCKS = {"f20f2cc0f20f58c1418b0483": ("native_loop_ahead/yes_blocks_", "native_masked_copy/yes_beside_fill"),  # nb_table_bytes.mind, reads the table
+               "56574983bb20010000007421660fefc0": ("native_masked_copy/yes_",)}  # nb_masked_copy_bytes.mind
 LOOP_OTHER = ("yes_offset_", "yes_one_base", "call_assert", "no_light")
 
 
@@ -332,8 +334,8 @@ def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
             return False
         seen.append([(e.returncode, e.stdout) for e in runs])
         p.unlink()
-    fires = f.name.startswith("yes_") and f.parent.name == "native_masked_copy"
-    return seen[0] == seen[1] and (_COLUMN in images[1]) == fires and (f.name.startswith(LOOP_OTHER) or (images[1] != images[2]) == f.name.startswith("yes_"))
+    blocks = all((bytes.fromhex(b) in images[1]) == f"{f.parent.name}/{f.name}".startswith(names) for b, names in LOOP_BLOCKS.items())
+    return seen[0] == seen[1] and blocks and (f.name.startswith(LOOP_OTHER) or (images[1] != images[2]) == f.name.startswith("yes_"))
 
 
 def check_loops(wd) -> int:

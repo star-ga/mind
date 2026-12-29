@@ -20,7 +20,6 @@ import nb_opt_rows_env;
 import nb_opt_rows_test;
 import nb_opt_rows_verdict;
 import nb_parse_node;
-import nb_parse_result;
 
 pub fn nbrw_fn_cap() -> i64 {
     8
@@ -97,10 +96,11 @@ pub fn nbrw_first(buf: i64, rx: i64, w: i64, p: i64, e: i64) -> i64 {
     __mind_store_i64(args + 8, nbrw_again(e));
     let at: i64 = nbl_f(w, 1);
     __mind_store_i64(sa + (n - 1) * 8, ast_new_call(at, at, nbrw_kernel(buf, 108, nbrw_w(rx, 14)), args, 2));
-    let end: i64 = ast_new_assign(at, at, nbrw_again(nbrw_w(rx, 4)), nbrw_w(rx, 11));
-    __mind_store_i64(end + 56, 0);
+    let end: i64 = ast_new_leaf(ast_assign(), at, at);
+    __mind_store_i64(end + 24, nbrw_again(nbrw_w(rx, 4)));
+    __mind_store_i64(end + 40, nbrw_w(rx, 11));
     __mind_store_i64(sa + n * 8, end);
-    nbrw_if(at, nbrw_op(op_ne(), nbrw_again(e), mk_syn_intlit(0)), sa, n + 1)
+    nbrw_if(at, nbrw_op(op_ne(), nbrw_again(e), nbrw_int(0)), sa, n + 1)
 }
 
 // The conditions from the last one back, each around the statement s.
@@ -128,7 +128,7 @@ pub fn nbrw_row(buf: i64, rx: i64, w: i64, k: i64) -> i64 {
     if nbrw_both_numbers(rx) == 1 {
         return nbrw_asked(rx, at, n - 1, row);
     }
-    let far: i64 = nbrw_op(op_ge(), nbrw_op(op_sub(), nbrw_w(rx, 11), nbrw_w(rx, 13)), mk_syn_intlit(nbrw_least(nbrw_w(rx, 14))));
+    let far: i64 = nbrw_op(op_ge(), nbrw_op(op_sub(), nbrw_w(rx, 11), nbrw_w(rx, 13)), nbrw_int(nbrw_least(nbrw_w(rx, 14))));
     nbrw_under(at, far, nbrw_asked(rx, at, n - 1, row))
 }
 

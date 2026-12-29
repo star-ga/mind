@@ -1,0 +1,336 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the types of a loop whose table is filled in front of it (nb_loop_ahead_types.mind): it finds the
+// declaration of each name of the loop as written and reads its type, with no loop table and no function of the finder.
+//   - each `let` and each parameter with the text of the name counts, and all of them must have one type;
+//   - a `let` with no written type has the type of its value: a number, a cast by its text, a load, the result that a
+//     function of the program declares, or an operation whose two sides have one type;
+//   - a name whose value cannot be read is an f64 when the loop holds `x as f64 * name` or `name * x as f64`: the language
+//     refuses a product of an f64 and another type;
+//   - all else is not known, and then the loop stays as written.
+// cx, in words: 0 source, 1 the fn node, 2 the functions of the program, 3 their count, 4 the body as written, 5 the names
+// that have an answer: a list of pairs (leaf, type), 6 the loop as written.
+// PART RULE: intrinsics and other parts only.
+
+import nb_emit_core;
+import nb_loop_fill_check;
+import nb_loop_fill_node;
+import nb_loop_fill_proof;
+import nb_opt_licm_scan;
+
+pub fn nbax_new(buf: i64, fnn: i64, fns: i64, n: i64, body: i64) -> i64 {
+    let cx: i64 = __mind_alloc(56);
+    __mind_store_i64(cx, buf);
+    __mind_store_i64(cx + 8, fnn);
+    __mind_store_i64(cx + 16, fns);
+    __mind_store_i64(cx + 24, n);
+    __mind_store_i64(cx + 32, body);
+    __mind_store_i64(cx + 40, nbfn_list(256));
+    __mind_store_i64(cx + 48, 0);
+    cx
+}
+
+// 0 no declaration, 1 i64, 2 f64, 3 another type or two types, 4 a value that this part cannot read.
+pub fn nbax_join(a: i64, b: i64) -> i64 {
+    if a == 0 {
+        return b;
+    }
+    if b == 0 {
+        return a;
+    }
+    if a == b {
+        return a;
+    }
+    3
+}
+// The type that a written type word has: nbfn_type gives 3 and 4 for others.
+pub fn nbax_known(ty: i64) -> i64 {
+    if (ty - 1) * (ty - 2) == 0 {
+        return ty;
+    }
+    3
+}
+
+// ---- declarations ----
+pub fn nbax_params(cx: i64, leaf: i64) -> i64 {
+    let buf: i64 = nblc_f(cx, 0);
+    let f: i64 = nblc_f(cx, 1);
+    let mut ty: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nblc_f(f, 6) / 2 {
+        let p: i64 = __mind_load_i64(nblc_f(f, 4) + i * 8);
+        if nblc_hits(buf, nblc_f(p, 3), nblc_f(leaf, 1), nblc_f(leaf, 2)) == 1 {
+            ty = nbax_join(ty, nbax_known(nbfn_type(buf, nblc_f(p, 4))));
+        }
+        i = i + 1;
+    }
+    ty
+}
+// The type of all `let`s of the name among the statements below node.
+pub fn nbax_lets(cx: i64, node: i64, leaf: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if k == 6 {
+        if nblc_hits(nblc_f(cx, 0), nblc_f(node, 3), nblc_f(leaf, 1), nblc_f(leaf, 2)) == 0 {
+            return 0;
+        }
+        let ty: i64 = nbfn_type(nblc_f(cx, 0), nblc_f(node, 4));
+        if ty != 0 {
+            return nbax_known(ty);
+        }
+        return nbax_of(cx, nblc_f(node, 5));
+    }
+    if k == 20 {
+        return nbax_lets(cx, nblc_f(node, 4), leaf);
+    }
+    if k == 16 {
+        return nbax_join(nbax_lets(cx, nblc_f(node, 4), leaf), nbax_lets(cx, nblc_f(node, 5), leaf));
+    }
+    if k != 10 {
+        return 0;
+    }
+    let mut ty: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nblc_f(node, 6) {
+        ty = nbax_join(ty, nbax_lets(cx, nbfc_stmt(node, i), leaf));
+        i = i + 1;
+    }
+    ty
+}
+pub fn nbax_name(cx: i64, leaf: i64) -> i64 {
+    let l: i64 = nblc_f(cx, 5);
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        if nblc_hits(nblc_f(cx, 0), nbfn_at(l, i), nblc_f(leaf, 1), nblc_f(leaf, 2)) == 1 {
+            return nbfn_at(l, i + 1);
+        }
+        i = i + 2;
+    }
+    if nbfn_len(l) >= 254 {
+        return 3;
+    }
+    // Not known while its own declaration is read.
+    let _a: i64 = nbfn_add(l, leaf) + nbfn_add(l, 4);
+    let ty: i64 = nbax_join(nbax_params(cx, leaf), nbax_lets(cx, nblc_f(cx, 4), leaf));
+    __mind_store_i64(l + 16 + (i + 1) * 8, ty);
+    ty
+}
+
+// ---- values ----
+pub fn nbax_both(a: i64, b: i64) -> i64 {
+    if a == b {
+        return a;
+    }
+    // One side that is not known says nothing; two known sides that differ are no i64 and no f64.
+    if (a - 4) * (b - 4) == 0 {
+        return 4;
+    }
+    3
+}
+pub fn nbax_some(ty: i64) -> i64 {
+    if ty == 0 {
+        return 4;
+    }
+    ty
+}
+pub fn nbax_of(cx: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 4;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == 1 {
+        return 1;
+    }
+    if k == 24 {
+        return 2;
+    }
+    if k == 2 {
+        return nbax_some(nbax_name(cx, e));
+    }
+    if (k - 12) * (k - 14) == 0 {
+        return nbax_of(cx, nblc_f(e, 3));
+    }
+    if k == 25 {
+        return nbax_word(nblc_f(cx, 0) + nblc_f(e, 4), nblc_f(e, 5) - nblc_f(e, 4));
+    }
+    if k == 16 {
+        return nbax_both(nbax_of(cx, nblc_f(e, 4)), nbax_of(cx, nblc_f(e, 5)));
+    }
+    if k == 10 {
+        if nblc_f(e, 6) < 1 {
+            return 4;
+        }
+        return nbax_of(cx, nbfc_stmt(e, nblc_f(e, 6) - 1));
+    }
+    if k == 4 {
+        return nbax_call(cx, e);
+    }
+    if k != 3 {
+        return 4;
+    }
+    // 5 to 10 are the comparisons.
+    if (nblc_f(e, 6) - 5) * (10 - nblc_f(e, 6)) >= 0 {
+        return 3;
+    }
+    nbax_both(nbax_of(cx, nblc_f(e, 3)), nbax_of(cx, nblc_f(e, 4)))
+}
+// The type of n letters at address p.
+pub fn nbax_word(p: i64, n: i64) -> i64 {
+    if n != 3 {
+        return 3;
+    }
+    if (__mind_load_i64(p) & 16777215) == 3421801 {
+        return 1;
+    }
+    if (__mind_load_i64(p) & 16777215) == 3421798 {
+        return 2;
+    }
+    3
+}
+pub fn nbax_call(cx: i64, e: i64) -> i64 {
+    let buf: i64 = nblc_f(cx, 0);
+    let leaf: i64 = nblc_f(e, 3);
+    if nbfc_is(leaf, 2) == 0 {
+        return 4;
+    }
+    let mut i: i64 = 0;
+    while i < nblc_f(cx, 3) {
+        let f: i64 = __mind_load_i64(nblc_f(cx, 2) + i * 8);
+        if nblc_hits(buf, nblc_f(f, 3), nblc_f(leaf, 1), nblc_f(leaf, 2)) == 1 {
+            return nbax_result(buf, nblc_f(f, 5));
+        }
+        i = i + 1;
+    }
+    let c: i64 = nbfn_call_class(buf, e);
+    if c == 33 {
+        return 2;
+    }
+    if (c - 1) * (c - 2) * (c - 4) * (c - 8) * (c - 34) == 0 {
+        return 1;
+    }
+    if tc_shoc_span_eq(buf + nblc_f(leaf, 1), nblc_f(leaf, 2) - nblc_f(leaf, 1), 7016437169844477791, 1668246636, 0, 0, 12, 0, 0) == 1 {
+        return 1;
+    }
+    4
+}
+// The type that stands as ` i64` or ` f64` in front of the body of a function.
+pub fn nbax_result(buf: i64, body: i64) -> i64 {
+    if body == 0 {
+        return 3;
+    }
+    let mut p: i64 = nblc_f(body, 1);
+    while nblc_byte(buf, p - 1) == 32 {
+        p = p - 1;
+    }
+    if nblc_byte(buf, p - 4) != 32 {
+        return 3;
+    }
+    nbax_word(buf + p - 3, 3)
+}
+
+// ---- the loop ----
+// 2 when a product below node has `x as f64` as its one side and the name as the other, else 4.
+pub fn nbax_factor(buf: i64, node: i64, leaf: i64) -> i64 {
+    if node == 0 {
+        return 4;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if k == 20 {
+        return nbax_factor(buf, nblc_f(node, 4), leaf);
+    }
+    if k == 10 {
+        let mut ty: i64 = 4;
+        let mut i: i64 = 0;
+        while i < nblc_f(node, 6) {
+            if nbax_factor(buf, nbfc_stmt(node, i), leaf) == 2 {
+                ty = 2;
+            }
+            i = i + 1;
+        }
+        return ty;
+    }
+    if (k - 6) * (k - 21) == 0 {
+        return nbax_factor(buf, nblc_f(node, 5), leaf);
+    }
+    if (k - 12) * (k - 14) * (k - 25) == 0 {
+        return nbax_factor(buf, nblc_f(node, 3), leaf);
+    }
+    if k != 3 {
+        return 4;
+    }
+    let l: i64 = nbfp_skip(nblc_f(node, 3));
+    let r: i64 = nbfp_skip(nblc_f(node, 4));
+    if nblc_f(node, 6) == 3 {
+        if nbax_pair(buf, l, r, leaf) + nbax_pair(buf, r, l, leaf) > 0 {
+            return 2;
+        }
+    }
+    if nbax_factor(buf, l, leaf) == 2 {
+        return 2;
+    }
+    nbax_factor(buf, r, leaf)
+}
+// 1 iff a is a cast to f64 and b the name.
+pub fn nbax_pair(buf: i64, a: i64, b: i64, leaf: i64) -> i64 {
+    if nbfc_is(a, 25) * nbfc_is(b, 2) == 0 {
+        return 0;
+    }
+    if nbax_word(buf + nblc_f(a, 4), nblc_f(a, 5) - nblc_f(a, 4)) != 2 {
+        return 0;
+    }
+    nblc_hits(buf, b, nblc_f(leaf, 1), nblc_f(leaf, 2))
+}
+pub fn nbax_loop(cx: i64, w: i64) -> i64 {
+    __mind_store_i64(cx + 48, w);
+    nbax_all(cx, w)
+}
+
+// 1 iff each name below node is an i64 or an f64 and has no other width by its mark.
+pub fn nbax_all(cx: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 1;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if (k - 1) * (k - 24) == 0 {
+        return 1;
+    }
+    if k == 2 {
+        let own: i64 = nbax_name(cx, node);
+        let ty: i64 = if own == 4 { nbax_factor(nblc_f(cx, 0), nblc_f(cx, 6), node) } else { own };
+        if (ty - 1) * (ty - 2) + nblc_f(node, 7) * (nblc_f(node, 7) - 64) != 0 {
+            return 0;
+        }
+        return 1;
+    }
+    if (k - 12) * (k - 14) * (k - 15) * (k - 25) == 0 {
+        return nbax_all(cx, nblc_f(node, 3));
+    }
+    if k == 3 {
+        return nbax_all(cx, nblc_f(node, 3)) * nbax_all(cx, nblc_f(node, 4));
+    }
+    if (k - 16) * (k - 20) == 0 {
+        return nbax_all(cx, nblc_f(node, 3)) * nbax_all(cx, nblc_f(node, 4)) * nbax_all(cx, nblc_f(node, 5) * nbfc_is(node, 16));
+    }
+    if (k - 6) * (k - 21) == 0 {
+        return nbax_all(cx, nblc_f(node, 3)) * nbax_all(cx, nblc_f(node, 5));
+    }
+    if (k - 4) * (k - 10) != 0 {
+        return 0;
+    }
+    let at: i64 = if k == 4 {
+        nblc_f(node, 4)
+    } else {
+        nblc_f(node, 3)
+    };
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < nblc_f(node, 6) {
+        ok = ok * nbax_all(cx, __mind_load_i64(at + i * 8));
+        i = i + 1;
+    }
+    ok
+}

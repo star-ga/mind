@@ -33400,14 +33400,14 @@ pub fn nb_block_tail_store_zero_if(obs: i64, st: NbState, buf: i64, stmts_addr: 
     nb_block_tail_store_zero(st, buf, stmts_addr, stmts_len)
 }
 
-// Mark an if node's VALUE as observed (+56 = 1, see ast_new_if). Non-if nodes
-// are left alone (their +56 slot belongs to other annotations).
+// Mark an if node's VALUE as observed (+48 = 1, see ast_new_if). Non-if nodes
+// are left alone (their +48 word is a count or an operation).
 pub fn nb_if_mark_obs(node: i64) -> i64 {
     if node == 0 {
         return 0;
     }
     if ast_kind(node) == ast_if() {
-        __mind_store_i64(node + 56, 1)
+        __mind_store_i64(node + 48, 1)
     }
     0
 }
@@ -33423,7 +33423,7 @@ pub fn nb_if_read(lcell: i64, node: i64) -> i64 {
 }
 
 pub fn nb_if_is_obs(node: i64) -> i64 {
-    if __mind_load_i64(node + 56) == 1 {
+    if __mind_load_i64(node + 48) == 1 {
         return 1;
     }
     0

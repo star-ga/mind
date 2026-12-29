@@ -1,0 +1,24 @@
+// mind: native_opt = full
+// A value of the pair of loops is an `if`. The table of the counter takes it: the type of an `if` is that
+// of its arms, and the mark that something reads the value (WORDS.md, `if` 6) is no type.
+fn run(at: i64, src: i64, n: i64, w: i64, p: f64, g: f64, f: f64) -> i64 {
+    let mut pos = p;
+    for y in 0..n {
+        let i = (pos as i64) % 64 * 192;
+        pos = pos + g;
+        let b = __mind_load_i8(src + i) & 255;
+        let v0 = if b > 90 { ((__mind_load_i8(src + i + 1) as f64) * f) as i64 } else { b * 3 };
+        let v1 = ((__mind_load_i8(src + i + 1) as f64) * f) as i64;
+        __mind_store_i8(at + (y * w + 2) * 3, v0);
+        __mind_store_i8(at + (y * w + 2) * 3 + 1, v1);
+    }
+    return pos as i64;
+}
+fn main() -> i64 {
+    let t: i64 = __mind_alloc(70000);
+    for i in 0..70000 { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 256); }
+    let mut s: i64 = run(t + 40000, t + 13000, 200, 9, 0.0, 0.3, 0.8);
+    s = s + run(t + 50000, t + 13000, 40, 64, 3.25, 0.4, 0.999);
+    for i in 0..70000 { s = (s * 31 + (__mind_load_i8(t + i) & 255)) % 251; }
+    return s;
+}

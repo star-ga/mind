@@ -19,7 +19,6 @@ import nb_loop_fill_proof;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_loop_keep_proof;
-import nb_opt_cols_check_module;
 import nb_opt_licm_check;
 import nb_opt_licm_scan;
 import nb_masked_copy_field_check;
@@ -276,25 +275,9 @@ pub fn nbsz_right(tx: i64, rw: i64) -> i64 {
     }
     nbsz_list(tx, old, 0, rw, 1)
 }
-// 1 iff nobody but this program can write what the fill loads: the reading of nb_opt_cols_check_module.mind, with its own list and walk
-// (words of its record: 1 buffer, 29 the functions, 30 how many, 31 where the text of the program starts).
-pub fn nbsz_alone(buf: i64, fns: i64, n: i64, user_lo: i64) -> i64 {
-    let cv: i64 = __mind_alloc(384);
-    let mut i: i64 = 0;
-    while i < 48 {
-        __mind_store_i64(cv + i * 8, 0);
-        i = i + 1;
-    }
-    __mind_store_i64(cv + 8, buf);
-    __mind_store_i64(cv + 232, fns);
-    __mind_store_i64(cv + 240, n);
-    __mind_store_i64(cv + 248, user_lo);
-    nbcv_nobody_looks(cv)
-}
-
 // The fn node `new` when its body keeps the meaning of the body of `node`, else `node` (or a refused body in a test build). `plain` is the
 // node with the fields of its inner loops as loads (nb_masked_copy_field.mind), from which `new` was made.
-// `alone` is the answer of nbsz_alone for the module.
+// `alone` is the answer of nb_opt_cols_check_module.mind for the module: nobody but this program can write what the fill loads.
 pub fn nbsz_verdict(buf: i64, node: i64, plain: i64, new: i64, srt: i64, alone: i64) -> i64 {
     let tx: i64 = __mind_alloc(48);
     __mind_store_i64(tx + 40, 1);

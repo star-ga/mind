@@ -15,6 +15,7 @@ import nb_loop_fill_node;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_opt_cols_check_tree;
+import nb_opt_cols_check_type;
 import nb_opt_licm_scan;
 
 // The four bytes w begin the name of an intrinsic of this process alone: load, stor, num_, bits, f64_, allo, free, real, read, writ, open, clos, argv, argc, vec_, asse, now_, memc.
@@ -228,18 +229,18 @@ pub fn nbcv_list_method(cv: i64, e: i64) -> i64 {
 
 // The number of the function that the leaf names, or -1.
 pub fn nbcv_fn_number(cv: i64, leaf: i64) -> i64 {
-    let mut hit: i64 = 0 - 1;
-    let mut i: i64 = 0;
-    let mut q1: i64 = i < nbcv_g(cv, 30) && hit < 0;
-    while q1 == 1 {
-        let f: i64 = __mind_load_i64(nbcv_g(cv, 29) + i * 8);
-        if nbfc_is(f, 5) == 1 {
-            hit = if nbcv_name_is(cv, leaf, nblc_f(f, 3)) == 1 { i } else { hit };
-        }
-        i = i + 1;
-        q1 = i < nbcv_g(cv, 30) && hit < 0;
+    let r: i64 = nbcv_first(cv, 42, leaf);
+    if r == 0 {
+        return 0 - 1;
     }
-    hit
+    nblc_f(r, 4)
+}
+
+// The same question for a rule that has no record cv of its own: 1 iff nobody else can look at the memory of the module.
+pub fn nbcv_module_alone(buf: i64, node: i64, fns: i64, n_fns: i64, user_lo: i64) -> i64 {
+    let cv: i64 = nbcv_new(buf, node, fns, n_fns, user_lo, 0, 0);
+    let _t: i64 = nbcv_names(cv);
+    nbcv_nobody_looks(cv)
 }
 
 pub fn nbcv_nobody_looks(cv: i64) -> i64 {

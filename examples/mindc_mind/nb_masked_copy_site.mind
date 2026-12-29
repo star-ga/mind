@@ -19,6 +19,7 @@ import nb_loop_keep_scope;
 import nb_loop_keep_tree;
 import nb_loop_name;
 import nb_loop_rows;
+import nb_opt_cols_check_module;
 import nb_opt_level;
 import nb_opt_licm_facts;
 import nb_opt_private;
@@ -290,5 +291,5 @@ pub fn nbss_fn_node(buf: i64, written: i64, before: i64, flags: i64, srt: i64, o
     let l: i64 = nbfn_list(ast_aux(nb) + 1);
     let _q: i64 = nbfn_add(l, nbfn_let(fx, 80, nbfb_node(buf, ast_span_lo(node), nbsr_bytes())));
     let _c: i64 = nbkt_copy(l, ast_child0(nb), 0, ast_aux(nb));
-    nbsz_verdict(buf, written, node, nbl_with(node, 5, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l))), srt, nbsz_alone(buf, ordered, n_fns, nbo_user_lo(flags)))
+    nbsz_verdict(buf, written, node, nbl_with(node, 5, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l))), srt, nbcv_module_alone(buf, node, ordered, n_fns, nbo_user_lo(flags)))
 }

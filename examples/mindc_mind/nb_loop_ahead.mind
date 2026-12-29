@@ -24,6 +24,7 @@
 //     of the exact one, and E within 2^-51 of it, so the last P lies between E * (1 - d) and
 //     E * (1 + d), and both have the same whole part;
 //   - each key is below m + 1, so `% (m + 1)` and `& m` change nothing.
+// Each name of the loop is an i64 or an f64 (nb_loop_ahead_types.mind).
 // A NaN makes one of the comparisons false. Each round runs: the body holds only `let`s,
 // assignments and stores, and none of their values can stop the program: with a `100 / z` in row 5
 // the program ends there and loads no key of a later row. The test in front (nb_loop_apart.mind) shows that no store of the loop
@@ -37,6 +38,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_loop_ahead_types;
 import nb_loop_apart;
 import nb_loop_fill_body;
 import nb_loop_fill_find;
@@ -182,7 +184,7 @@ pub fn nbah_is_f64(lx: i64, e: i64, at: i64) -> i64 {
 
 // The record [the leaf P, the node S, the cast `P as i64`, 1 when each value is a byte] of the
 // loop of r, or 0 when it has another form or the table does not pay.
-pub fn nbah_find(r: i64) -> i64 {
+pub fn nbah_find(fx: i64, r: i64) -> i64 {
     let lx: i64 = nbff_w(r, 11);
     let key: i64 = nbfn_strip(nbff_w(r, 1));
     let x: i64 = nbfn_strip(ast_child0(key));
@@ -208,6 +210,9 @@ pub fn nbah_find(r: i64) -> i64 {
         return 0;
     }
     if nbah_pays(r) == 0 {
+        return 0;
+    }
+    if nbaw_loop(fx, lx) == 0 {
         return 0;
     }
     let ah: i64 = __mind_alloc(32);

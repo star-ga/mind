@@ -48,6 +48,7 @@
 
 import nb_ast;
 import nb_loop_ahead_tree;
+import nb_loop_ahead_types_check;
 import nb_loop_fill_find;
 import nb_loop_fill_node;
 import nb_loop_fill_reread;
@@ -56,7 +57,6 @@ import nb_loop_name;
 import nb_loop_rows;
 import nb_loop_scan;
 import nb_opt_cols_check_module;
-import nb_opt_cols_check_tree;
 import nb_opt_inline_rw;
 import nb_opt_level;
 import nb_opt_licm_facts;
@@ -65,17 +65,22 @@ import nb_opt_private;
 
 // The function record fx: 0 text block, 1 buffer, 2 fn node, 3 fn facts, 4 the literal node
 // with the bytes of the table, 5 loops that fired, 6 a list of pairs (loop, reason) that a
-// check driver reads, or 0, 7 the first byte of the program behind the library.
-pub fn nbfl_new(buf: i64, fnn: i64, body: i64, user_lo: i64, say: i64) -> i64 {
-    let fx: i64 = __mind_alloc(64);
+// check driver reads, or 0, 7 the first byte of the program behind the library, 8 to 11 what nb_loop_ahead_types.mind
+// asks: the functions of the program, their count, the body and its loop table.
+pub fn nbfl_new(buf: i64, fnn: i64, body: i64, user_lo: i64, ordered: i64, n_fns: i64) -> i64 {
+    let fx: i64 = __mind_alloc(96);
     __mind_store_i64(fx, nbfn_text());
     __mind_store_i64(fx + 8, buf);
     __mind_store_i64(fx + 16, fnn);
     __mind_store_i64(fx + 24, nbl_facts(body));
     __mind_store_i64(fx + 32, nbfn_int(0));
     __mind_store_i64(fx + 40, 0);
-    __mind_store_i64(fx + 48, say);
+    __mind_store_i64(fx + 48, 0);
     __mind_store_i64(fx + 56, user_lo);
+    __mind_store_i64(fx + 64, ordered);
+    __mind_store_i64(fx + 72, n_fns);
+    __mind_store_i64(fx + 80, body);
+    __mind_store_i64(fx + 88, 0);
     fx
 }
 
@@ -261,14 +266,14 @@ pub fn nbfl_item_end(buf: i64, user_lo: i64, p: i64, c: i64) -> i64 {
 }
 
 // The body of function fnn with the rule in it, or `body` itself when the rule fires nowhere.
-pub fn nbfl_fn_body(buf: i64, fnn: i64, body: i64, flags: i64) -> i64 {
+pub fn nbfl_fn_body(buf: i64, fnn: i64, body: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
     if (flags & nbo_flag_full()) == 0 {
         return body;
     }
-    nbfl_body_say(buf, fnn, body, nbo_user_lo(flags), 0)
+    nbfl_body_say(buf, fnn, body, nbo_user_lo(flags), ordered, n_fns)
 }
 
-pub fn nbfl_body_say(buf: i64, fnn: i64, body: i64, user_lo: i64, say: i64) -> i64 {
+pub fn nbfl_body_say(buf: i64, fnn: i64, body: i64, user_lo: i64, ordered: i64, n_fns: i64) -> i64 {
     if body == 0 {
         return body;
     }
@@ -284,7 +289,7 @@ pub fn nbfl_body_say(buf: i64, fnn: i64, body: i64, user_lo: i64, say: i64) -> i
     if nbfl_marked(buf, user_lo, ast_span_lo(fnn)) == 1 {
         return body;
     }
-    let fx: i64 = nbfl_new(buf, fnn, body, user_lo, say);
+    let fx: i64 = nbfl_new(buf, fnn, body, user_lo, ordered, n_fns);
     // A name whose address is taken can change through memory.
     if nbfl_any_fact(__mind_load_i64(fx + 24), 8) == 1 {
         return body;
@@ -297,7 +302,8 @@ pub fn nbfl_body_say(buf: i64, fnn: i64, body: i64, user_lo: i64, say: i64) -> i
     let l: i64 = nbfn_list(ast_aux(nb) + 1);
     let _t: i64 = nbfn_add(l, nbfn_let(fx, 0, nbfl_table(fx)));
     let _c: i64 = nbfl_copy(l, ast_child0(nb), ast_aux(nb), 0);
-    nbfz_verdict(buf, body, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l)), __mind_load_i64(fx + 40))
+    let who: i64 = nbax_new(buf, fnn, ordered, n_fns, body);
+    nbfz_verdict(buf, body, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l)), __mind_load_i64(fx + 40), who)
 }
 
 pub fn nbfl_copy(l: i64, sa: i64, n: i64, i: i64) -> i64 {
@@ -346,7 +352,7 @@ pub fn nbfl_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -
         return node;
     }
     let body: i64 = nbi_inlined(buf, node, ordered, n_fns);
-    let nb: i64 = nbfl_fn_body(buf, node, body, flags);
+    let nb: i64 = nbfl_fn_body(buf, node, body, flags, ordered, n_fns);
     if nb == body {
         return node;
     }
@@ -358,7 +364,7 @@ pub fn nbfl_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -
     if nbop_alone(buf, ordered, n_fns, nbo_user_lo(flags)) == 0 {
         return node;
     }
-    if nbcv_nobody_looks(nbcv_new(buf, node, ordered, n_fns, nbo_user_lo(flags), 0, 0)) == 0 {
+    if nbcv_module_alone(buf, node, ordered, n_fns, nbo_user_lo(flags)) == 0 {
         return node;
     }
     nbl_with(node, 5, nb)

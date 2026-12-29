@@ -612,11 +612,19 @@ line every program builds to the same bytes as before the parts existed.
   the rule. After a violation the function is lowered as written; a compiler of a test, `nbrv_test_mode` = 1, says
   `opt.rowtest.illegal N` (N = the point of its head comment) and refuses. It runs behind the leaf inliner and in front of
   each other rule for loops and of the hoist. Word 6 of a While is 0 from the parser, 1 for its new loop and 2 for the
-  loop as written behind it.
+  loop as written behind it (all values: WORDS.md).
+- `nb_loop_ahead.mind` (the rule and its proof), `nb_loop_ahead_tree.mind` (its trees, and the front of the loop fill rule):
+  a second form of the loop fill rule, whose table is filled in front of the loop when the key is a position that moves by
+  a fixed step. `nb_loop_ahead_types.mind`: each name of the loop is an i64 or an f64.
+  `nb_loop_ahead_check.mind`, `nb_loop_ahead_proof.mind`, `nb_loop_ahead_types_check.mind`: its second reading. `nb_table_find.mind`: the
+  loops that become two blocks of constant bytes, `nb_table_check.mind`: the second reading of these. `nb_table_code.mind`:
+  the two nodes and the way of their arguments into registers. `nb_table_bytes.mind`: the bytes, and `nbtc_known`, by which
+  the reader of the register homes and the short forms (`nb_opt_pack.mind`) let a block stand as it is.
 - `nb_opt_cols_fill.mind`: the block of `nb_table_code.mind` fills the colour table of a waiting column when its colours have
   the form of `nb_table_find.mind` and the factor passes a test; else the loop fills it. `nb_opt_cols_check_fill.mind`: the
   second reading of both ways.
-- The programs of the rules for loops stand in `testdata/native_row_test`, `native_loop_fill` and `native_loop_keep`.
+- The programs of the rules for loops stand in `testdata/native_row_test`, `native_loop_fill`,
+  `native_loop_keep` and `native_loop_ahead`.
   `check_loops` of `_native_rows.py` runs them, called by `self_host_native_shadow_scope_smoke.py`: equal output with and
   without the directive, and the image shows if the rule fired (`yes_*`, `no_*`). `testdata/LOOPS.tsv` has two planted
   faults for each folder. A new folder needs its least count in `LOOP_FOLDERS` and its rows in that file.

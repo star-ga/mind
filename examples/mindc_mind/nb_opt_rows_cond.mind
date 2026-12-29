@@ -16,7 +16,6 @@ import nb_opt_licm_facts;
 import nb_opt_rows_env;
 import nb_opt_rows_form;
 import nb_opt_rows_test;
-import nb_parse_result;
 
 pub fn nbrw_inner(e: i64) -> i64 {
     if nbl_f(e, 0) == ast_paren() {
@@ -116,7 +115,7 @@ pub fn nbrw_compare_u64(rx: i64, a: i64, b: i64, op: i64, env: i64) -> i64 {
     if r == 0 {
         return 0;
     }
-    nbrw_ask_row(rx, op_ge(), l, mk_syn_intlit(0)) * nbrw_ask_row(rx, op, l, r)
+    nbrw_ask_row(rx, op_ge(), l, nbrw_int(0)) * nbrw_ask_row(rx, op, l, r)
 }
 
 // 1 iff the value of e is 0 or 1 by its form.

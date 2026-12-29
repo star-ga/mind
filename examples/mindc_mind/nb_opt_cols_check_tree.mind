@@ -22,7 +22,7 @@ import nb_walk;
 //   28 steps that a search may still make   29 functions   30 their count   31 first byte of the
 //   program   32 to 34 the values of the bytes 0, 1, 2 of a cell   35 the checks of the rows
 //   36 facts   37 pairs that were read   38 atoms   39 the statement behind the `if` of a column
-//   40 the records of the module
+//   40 the records of the module   41 all that binds a name, by name   42 the functions by name (nbcv_names)
 pub fn nbcv_new(buf: i64, node: i64, fns: i64, n_fns: i64, user_lo: i64, first: i64, end: i64) -> i64 {
     let cv: i64 = __mind_alloc(48 * 8);
     let mut i: i64 = 0;

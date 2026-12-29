@@ -17,7 +17,7 @@ use crate::ast::{Module, Node};
 use crate::build::native_scope::NativeSourceSet;
 use crate::ir::native_lane_profile::imported_std_modules;
 use crate::project::stdlib::{
-    STDLIB_MIND_SOURCES, given_on, own_std_name, std_import_roots, std_source,
+    STDLIB_MIND_SOURCES, declarations_of, given_on, own_std_name, std_import_roots, std_source,
 };
 use crate::project::toolchain_pin::MLIR_OR;
 
@@ -204,8 +204,14 @@ pub(super) fn shared_name(
     let mut names: BTreeMap<String, (usize, bool)> = BTreeMap::new();
     for (at, source) in sources.iter().enumerate() {
         let text = std::str::from_utf8(source).unwrap_or_default();
-        let Ok(ast) = crate::parser::parse(text) else {
-            return Err(format!("std/{}.mind does not parse", modules[at]));
+        let whole;
+        let ast = match declarations_of(modules[at], text) {
+            Some(shipped) => shipped,
+            None => {
+                whole = crate::parser::parse(text)
+                    .map_err(|_| format!("std/{}.mind does not parse", modules[at]))?;
+                &whole
+            }
         };
         for (name, foreign) in declared(&ast.items) {
             let refuse = |other: &str| {

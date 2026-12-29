@@ -74,8 +74,12 @@ pub fn const_assign_guard(toks: Vec, buf: i64, pos: i64, value: i64) -> i64 {
 
 // Find the NAME token index of a `const <ident==buf[nlo..nhi)> :` decl, scanning
 // from `pos`. Returns the NAME index or -1. `const` lexes as a plain ident
-// (is_const_kw), exactly like `enum` in ent_find_from.
+// (is_const_kw), exactly like `enum` in ent_find_from. The table of the parse has each
+// such place by its name; only a fragment of a program, which has no table, is walked.
 pub fn const_find_from(toks: Vec, buf: i64, pos: i64, nlo: i64, nhi: i64) -> i64 {
+    if cn_table(toks) != 0 {
+        return cn_decl_from(toks, buf, pos, nlo, nhi);
+    }
     let mut p: i64 = pos;
     let end: i64 = tok_end(toks);
     let mut found: i64 = 0 - 1;
@@ -307,7 +311,7 @@ pub fn const_init_ends(toks: Vec, buf: i64, pos: i64) -> i64 {
 }
 
 // 1 when buf[nlo..nhi) may be the name of a const, else 0. const_find_from scans the WHOLE
-// token stream, so a name is asked here first: the table of the constants of the parse
+// token stream of a fragment, so a name is asked here first: the table of the constants of the parse
 // answers in O(1) (cn_is_const), and it has each name that a scan can find. A fragment of a
 // program has no table; there a name that starts with [A-Z] is scanned.
 pub fn const_name_may(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
