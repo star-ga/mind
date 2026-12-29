@@ -78,7 +78,7 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_opt_cols_rows3.mind", "nb_opt_cols_rows4.mind", "nb_opt_cols_make.mind", "nb_opt_cols_make2.mind", "nb_opt_cols.mind", "nb_opt_cols_check_tree.mind", "nb_opt_cols_check_type.mind", "nb_opt_cols_check_key.mind", "nb_opt_cols_check_table.mind",
     "nb_opt_cols_check_facts.mind", "nb_opt_cols_check_prove.mind", "nb_opt_cols_check_guard.mind", "nb_opt_cols_check_rows.mind", "nb_opt_cols_check_head.mind", "nb_opt_cols_check_field.mind", "nb_opt_cols_check_module.mind", "nb_opt_cols_check_state.mind", "nb_opt_cols_check_round.mind",
     "nb_opt_cols_check.mind", "nb_opt_addr.mind", "nb_opt_addr_mem.mind", "nb_opt_addr_check.mind", "nb_opt_cast.mind", "nb_opt_cast_check.mind", "nb_opt_home_term.mind", "nb_opt_home_read.mind", "nb_opt_home_held.mind",
-    "nb_opt_home_step.mind", "nb_opt_home_cvt.mind", "nb_opt_home_exec.mind", "nb_opt_home_same.mind", "nb_opt_home_flow.mind"))
+    "nb_opt_home_step.mind", "nb_opt_home_cvt.mind", "nb_opt_home_exec.mind", "nb_opt_home_same.mind", "nb_opt_home_flow.mind", "nb_opt_pack_same.mind", "nb_opt_moves_regs.mind", "nb_opt_moves.mind", "nb_opt_slots_live.mind"))
 # The row rule (nb_opt_rows.mind): its parts, for a driver row that names them in `parts`.
 ROW_RULE_PARTS: tuple[str, ...] = tuple("examples/mindc_mind/nb_opt_rows%s.mind" % name for name in (
     "_env", "_form", "_walk", "_seek", "_test", "_cond", "", "_run", "_trial", "_check", "_verdict", "_make", "_emit"))

@@ -1,0 +1,265 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Other instructions with the same work and fewer bytes, for the short forms of a finished function
+// (nb_opt_pack.mind). Each row gives the registers and the memory of the long form, and its flags:
+//   mov rsp,rbp ; pop rbp    48 89 EC 5D       leave           C9
+//   cmp r,0                  48 83 F8 00       test r,r        48 85 C0      AF alone differs: no emitter reads it
+//   xor r,r                  48 31 C0          xor r32,r32     31 C0         a write of 32 bits clears the high half
+//   movabs r8..r15,v         49 B8 iq          mov r32,v       41 B8 id      0 <= v < 2^32, the high half is clear
+//   mov r32,0                B8 id             xor r32,r32     31 C0         only where nobody reads the flags:
+// `xor` writes them and `mov` does not. So the instructions behind it are read, in order, up to one that writes
+// all flags. A jump, a call, the end, or anything that reads the flags or is not in the list below keeps `mov`.
+// In the first 48 bytes only the exit changes: the host reads the start of an entry.
+//
+// nbps_form says which row holds (0: none), nbps_size how long the new instruction is, nbps_write writes it.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_pack;
+import nb_opt_pack_read;
+
+// The row for the instruction at p, of `len` bytes, at the place `at` of its function, `left` bytes before the end.
+pub fn nbps_form(p: i64, len: i64, at: i64, left: i64) -> i64 {
+    if nbpr_leaves(p) == 1 {
+        return 1;
+    }
+    if at < 48 {
+        return 0;
+    }
+    let rex: i64 = nbps_rex(p);
+    let q: i64 = p + nbpr_is(rex / 16, 4);
+    let op: i64 = nbpr_byte(q);
+    if op == 131 {
+        return 2 * nbps_is_zero_cmp(q, len - (q - p), 3);
+    }
+    if op == 129 {
+        return 2 * nbps_is_zero_cmp(q, len - (q - p), 6);
+    }
+    if op == 49 {
+        return 3 * nbps_is_clear(rex, nbpr_byte(q + 1));
+    }
+    if op / 8 != 23 {
+        return 0;
+    }
+    if nbps_value(q, len - (q - p)) == 0 {
+        if nbps_flags_free(p + len, left - len) == 1 {
+            return 5;
+        }
+    }
+    if rex == 73 {
+        if __mind_load_i32(p + 6) == 0 {
+            return 4;
+        }
+    }
+    0
+}
+
+// The first byte when it is a REX byte, or 0. A prefix 66, F2 or F3 stands in front of no row.
+pub fn nbps_rex(p: i64) -> i64 {
+    let b: i64 = nbpr_byte(p);
+    if b / 16 == 4 {
+        return b;
+    }
+    0
+}
+
+// 1 for `cmp` of a register with the constant 0: 83 F8+r 00 or 81 F8+r 00000000, `size` bytes from the opcode on.
+pub fn nbps_is_zero_cmp(q: i64, len: i64, size: i64) -> i64 {
+    if len != size {
+        return 0;
+    }
+    if nbpr_byte(q + 1) / 8 != 31 {
+        return 0;
+    }
+    if size == 3 {
+        return nbpr_is(nbpr_byte(q + 2), 0);
+    }
+    nbpr_is(nbpr_i32(q + 2), 0)
+}
+
+// 1 for 48 31 /r with two times the same register.
+pub fn nbps_is_clear(rex: i64, modrm: i64) -> i64 {
+    if rex != 72 {
+        return 0;
+    }
+    if modrm / 64 != 3 {
+        return 0;
+    }
+    nbpr_is(modrm % 8, (modrm / 8) % 8)
+}
+
+// The constant of B8+r, of 32 or 64 bits.
+pub fn nbps_value(q: i64, len: i64) -> i64 {
+    if len == 9 {
+        return __mind_load_i64(q + 1);
+    }
+    nbpr_i32(q + 1)
+}
+
+pub fn nbps_size(p: i64, len: i64, at: i64, left: i64) -> i64 {
+    let form: i64 = nbps_form(p, len, at, left);
+    if form == 0 {
+        return 0;
+    }
+    let high: i64 = nbps_rex(p) % 2;
+    if form == 2 {
+        return 2 + nbpr_is(nbps_rex(p) / 16, 4);
+    }
+    if form == 3 {
+        return 2;
+    }
+    if form == 4 {
+        return 6;
+    }
+    if form == 5 {
+        return 2 + high;
+    }
+    1
+}
+
+pub fn nbps_write(p: i64, dst: i64, len: i64, at: i64, left: i64) -> i64 {
+    let form: i64 = nbps_form(p, len, at, left);
+    let rex: i64 = nbps_rex(p);
+    let q: i64 = p + nbpr_is(rex / 16, 4);
+    if form == 1 {
+        __mind_store_i8(dst, 201);
+        return 0;
+    }
+    if form == 2 {
+        // test r,r: the register stands in both fields, its high bit in REX.B and REX.R
+        let to: i64 = dst + q - p;
+        __mind_store_i8(dst, rex + 4 * (rex % 2));
+        __mind_store_i8(to, 133);
+        __mind_store_i8(to + 1, 192 + 9 * (nbpr_byte(q + 1) % 8));
+        return 0;
+    }
+    if form == 3 {
+        __mind_store_i8(dst, 49);
+        __mind_store_i8(dst + 1, nbpr_byte(p + 2));
+        return 0;
+    }
+    if form == 4 {
+        __mind_store_i8(dst, 65);
+        return 0;
+    }
+    let to: i64 = dst + rex % 2;
+    let r: i64 = nbpr_byte(q) % 8;
+    __mind_store_i8(dst, 69);
+    __mind_store_i8(to, 49);
+    __mind_store_i8(to + 1, 192 + 9 * r);
+    0
+}
+
+// 1 when the flags at p are written again before anybody can read them, `left` bytes before the end.
+pub fn nbps_flags_free(p: i64, left: i64) -> i64 {
+    let mut at: i64 = 0;
+    let mut use_of: i64 = 0;
+    while use_of == 0 {
+        let len: i64 = if at < left {
+            nbpr_read(p + at) % 32
+        } else {
+            0
+        };
+        use_of = 2;
+        if len > 0 {
+            use_of = nbps_flags(p + at);
+        }
+        at = at + len;
+    }
+    nbpr_is(use_of, 1)
+}
+
+// What the instruction at p does with the flags: 0 it reads none, and may write some; 1 it writes all of them and
+// reads none; 2 each other one.
+pub fn nbps_flags(p: i64) -> i64 {
+    let at: i64 = nbpk_op_place(p);
+    let op: i64 = nbpr_byte(p + at);
+    let field: i64 = (nbpr_byte(p + at + 1) / 8) % 8;
+    if op == 15 {
+        return nbps_flags_two(nbpr_byte(p + at + 1));
+    }
+    // add, or, and, sub, xor, cmp; adc (2) and sbb (3) read the carry
+    if op < 64 {
+        return 2 - nbps_no_carry(op / 8);
+    }
+    if op == 129 {
+        return 2 - nbps_no_carry(field);
+    }
+    if op == 131 {
+        return 2 - nbps_no_carry(field);
+    }
+    // test
+    if op / 2 == 66 {
+        return 1;
+    }
+    // mov and lea, mov with a constant, imul with a constant, cqo
+    if op > 135 {
+        if op < 142 {
+            return 0;
+        }
+    }
+    if op / 16 == 11 {
+        return 0;
+    }
+    if op / 2 == 99 {
+        return 0;
+    }
+    if op == 105 {
+        return 0;
+    }
+    if op == 107 {
+        return 0;
+    }
+    if op == 153 {
+        return 0;
+    }
+    // shl, shr and sar with a constant
+    if op == 193 {
+        if field > 3 {
+            return 0;
+        }
+    }
+    2
+}
+
+pub fn nbps_no_carry(group: i64) -> i64 {
+    if group / 2 == 1 {
+        return 0;
+    }
+    1
+}
+
+// 0F `op`: ucomisd writes all flags. The moves and the arithmetic of xmm, movzx, movsx, imul and nop read none.
+pub fn nbps_flags_two(op: i64) -> i64 {
+    if op == 46 {
+        return 1;
+    }
+    if op / 8 == 2 {
+        return 0;
+    }
+    if op == 31 {
+        return 0;
+    }
+    if op / 8 == 5 {
+        return 0;
+    }
+    if op > 79 {
+        if op < 112 {
+            return 0;
+        }
+    }
+    if op == 126 {
+        return 0;
+    }
+    if op == 175 {
+        return 0;
+    }
+    if op / 2 == 91 {
+        return 0;
+    }
+    if op / 2 == 95 {
+        return 0;
+    }
+    2
+}

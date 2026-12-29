@@ -330,7 +330,7 @@ NATIVE_ONLY_CASES += [
     # — upgrade path: run_native_only reads row["mark"]; until then such a compiler fails them.
     {"id": "a5_mmap_probe", "family": "shm", "fixture": "testdata/native_shm/shm_mmap_probe.mind",
      "direct_feed": True, "front_door": True, "mark": "nbshm001",
-     "objdump_required": ["4c 8b 95", "4c 8b 85", "4c 8b 8d", "b8 09 00 00 00", "b8 0b 00 00 00",
+     "objdump_required": ["4c 8b 55", "4c 8b 45", "4c 8b 4d", "b8 09 00 00 00", "b8 0b 00 00 00",
                           "b8 cb 00 00 00", "f3 90", "pause"]},
     {"id": "a5_fork_rounds", "family": "shm", "fixture": "testdata/native_shm/shm_fork_rounds.mind",
      "direct_feed": True, "front_door": True, "timeout_s": 1200, "mark": "nbshm001",
@@ -407,13 +407,13 @@ NATIVE_ONLY_CASES += [
      "direct_feed": True, "mark": "nbmeas01", "objdump_required": ["0f ae e8", "lfence"],
      "objdump_forbidden": ["cpuid", "rdtscp"]},
     {"id": "ma3_lfence_front_door", "family": "measure", "direct_feed": True, "front_door": True,
-     "mark": "nbmeas01", "expect_exit": 5, "objdump_required": ["0f ae e8", "48 31 c0"],
+     "mark": "nbmeas01", "expect_exit": 5, "objdump_required": ["0f ae e8", "31 c0"],
      "objdump_forbidden": ["cpuid", "rdtscp"],
      "fixture": "fn main() -> i64 {\n    // __mind_rdtscp_v1() named in a comment is not a call.\n"
                 "    __mind_lfence_v1() + 5\n}"},
     {"id": "ma3_perf_event_open", "family": "measure", "fixture": MEASURE + "measure_perf_event_open.mind",
      "direct_feed": True, "front_door": True, "mark": "nbmeas01", "show_stderr": True, "objdump_forbidden": ["cpuid", "rdtscp"],
-     "objdump_required": ["b8 2a 01 00 00", "48 8b bd", "48 8b b5", "48 8b 95", "4c 8b 95", "4c 8b 85", "%r10", "%r8"]},
+     "objdump_required": ["b8 2a 01 00 00", "48 8b 7d", "48 8b 75", "48 8b 55", "4c 8b 55", "4c 8b 45", "%r10", "%r8"]},
     {"id": "ma3_misspelled_refused", "family": "measure", "direct_feed": True,
      "fixture": "fn main() -> i64 { __mind_rdtscp_v2() }", "refusal": GENERIC_REFUSAL},
     # MC-6 driver rows (nbcuda02): all 33 against the fake driver, the 10-argument cooperative

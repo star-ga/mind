@@ -22,6 +22,14 @@ pub fn nbdr_keep() -> i64 {
 pub fn nbdr_test() -> i64 {
     1953719668
 }
+// The register homes of a function: `home` when the proof refuses the final code (`proof` 0), `slot` when
+// it does not know an instruction of it (2). The function keeps its slots.
+pub fn nbdr_home(proof: i64) -> i64 {
+    if proof == 2 {
+        return 1953459315;
+    }
+    1701670760
+}
 
 // The digits of n at `at`; the place behind them.
 pub fn nbdr_digits(at: i64, n: i64) -> i64 {
