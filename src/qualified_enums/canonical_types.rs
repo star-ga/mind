@@ -318,7 +318,7 @@ impl Registry {
 
     /// The source key of the project type `name` names inside `scope`: an
     /// existing source key, a qualified spelling, a type `scope` declares, or
-    /// a type exactly one of `imports` gives (`meant_sources`).
+    /// a type exactly one of `imports` gives (`meant_sources`), or an alias that one passes on.
     pub(super) fn declared_source(
         &self,
         name: &str,
@@ -342,7 +342,8 @@ impl Registry {
         if self.is_type_param(name, scope, imports) {
             return None;
         }
-        self.imported_source(name, imports)
+        let source = self.imported_source(name, imports);
+        source.or_else(|| self.passed_alias(name, imports))
     }
 
     /// The type `name` that exactly one of `imports` exports.

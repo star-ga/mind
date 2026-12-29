@@ -75,6 +75,7 @@ tables!(
     enum_in_a_number_place,
     main_return,
     list_methods,
+    passed_on_aliases,
 );
 
 /// A pause of the test and its image together, longer than the limit, takes one short look from it.
