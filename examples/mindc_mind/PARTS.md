@@ -485,6 +485,13 @@ and again behind it, so a round has one jump. Only a small condition without a c
 The log has an entry for the place of the jump back (`nbh_k_again`), and the two checks of the
 register homes read it from word +256 of the cell.
 
+`nb_opt_addr.mind` puts the sums of an address into the load or the store: base + index * 1, 2,
+4 or 8 + a number. It works on the log and the bytes of the record run. `nb_opt_addr_mem.mind`
+writes the instruction, `nb_opt_addr_check.mind` calculates each address again from the bytes.
+
+`nb_opt_cast.mind` makes `(x as i64) % 2^k` of an f64 one operation: one test finds a number below
+0, a NaN and a number past the range. `nb_opt_cast_check.mind` reads it again.
+
 ## The conversion of an f64 to an i64
 
 `nb_fp_to_int.mind` holds `x as i64`: one `cvttsd2si`, and a repair that runs only for the
@@ -699,3 +706,26 @@ begin with, `p + i`, `p + i + 1`, `p + i + 2`. It runs behind the hoist, in a fu
 ends in front of the first statement that writes or binds a name of the sum. `nb_opt_base_check.mind` derives each
 group again from the new tree. After a violation the function keeps its tree; a compiler with
 `nboc_test_mode` = 1 refuses it (`opt.base.unproven`). Programs: `testdata/native_row_test`.
+
+## The proof of the register homes
+
+A function with register homes is written two times (`nb_opt_home.mind`): the record form keeps every value in
+its slot, the final form follows the plan. `nb_opt_home_check.mind` proves the plan on the record form.
+`nb_opt_home_image.mind` walks both forms side by side, and these parts prove the final form:
+
+- `nb_opt_home_read.mind`: a second reader of the machine code. It shares nothing with the emitters, the plan
+  or the reader of the plan. For each instruction it says which registers and flags are read and which are written.
+- `nb_opt_home_term.mind`, `nb_opt_home_step.mind`, `nb_opt_home_exec.mind`: a machine that runs instructions on
+  terms. Equal terms have equal numbers; the width and the order of the operands stand in the term.
+- `nb_opt_home_held.mind`: a value that stands in the instruction of its one reader (an address in parts, a
+  conversion with its remainder) is held as a formula, made from the record code. `nb_opt_home_cvt.mind`: f64 to i64.
+- `nb_opt_home_same.mind`: one operation. Each value that it makes is in its place, or nobody reads it. The
+  accesses to memory and the divisions are the same, in the same order. It writes nothing else.
+- `nb_opt_home_flow.mind`: every move of a loop, of the entry and of a return is there. The code between the
+  operations reads no register that differs in the two forms.
+
+A form that is not the same is refused (`opt.home.image`). An instruction that the proof does not know is no
+pass: the function keeps its slots, and with `nbhp_test_mode` = 1 it is refused (`opt.home.unknown`). A new form in a
+writer needs an arm in `nb_opt_home_read.mind` and in `nb_opt_home_exec.mind`. `native_home_forms_driver.mind`
+(in place of `selfhost_driver.mind`) runs every writer over the places of its values, and each form has to be proven.
+Programs: `home_*.mind` in `testdata/native_row_test`.

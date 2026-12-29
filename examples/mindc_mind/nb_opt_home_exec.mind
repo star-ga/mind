@@ -1,0 +1,338 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 16: what each instruction does to the machine of
+// nb_opt_home_step.mind. The answer of nbhx_step is the position behind the instruction, or 0
+// for a form that has no arm here: the check then does not know the operation.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home_cvt;
+import nb_opt_home_read;
+import nb_opt_home_step;
+import nb_opt_home_term;
+
+// The codes of nbhq_pair: 0 a product, 1 or, 4 and, 6 xor, 14 a byte in a register, 15 the 0 or 1
+// of a condition, 20..22 the one NaN, 23 f64 to i64, 25 a comparison of 64 bits, 26 of 32, 27 of
+// two f64, 28 and 29 a shift to the right by a number, 34 the sign for a division, 35 and 36 its
+// two answers, 40..43 a shift by cl, 50..57 the arithmetic of f64, 58 i64 to f64.
+pub fn nbhx_step(m: i64, code: i64, p: i64) -> i64 {
+    let nan: i64 = nbhx_one_nan(m, code, p);
+    if nan > 0 {
+        return p + nan;
+    }
+    let x: i64 = __mind_load_i64(m + 1016);
+    let n: i64 = nbhr_next(x, code, p);
+    if n == 0 {
+        return 0;
+    }
+    let op: i64 = __mind_load_i64(x);
+    if op < 3840 {
+        return n * nbhx_one(m, x, code, op);
+    }
+    if op == 3884 {
+        // cvttsd2si, and the repair behind it.
+        if (__mind_load_i64(x + 8) != 242) as i64 + (nbhx_wide(x) != 64) as i64 != 0 {
+            return 0;
+        }
+        return nbhx_to_int(m, x, code, nbhx_read(m, x, 64, 16));
+    }
+    n * nbhx_two(m, x, op - 3840, __mind_load_i64(x + 8))
+}
+pub fn nbhx_wide(x: i64) -> i64 {
+    if ((__mind_load_i64(x + 16) >> 3) & 1) == 1 {
+        return 64;
+    }
+    if __mind_load_i64(x + 8) == 102 {
+        return 16;
+    }
+    32
+}
+// The flags are not the same thing in both forms.
+pub fn nbhx_no_flags(m: i64) -> i64 {
+    nbhx_to_reg(m, 32, nbhq_other(__mind_load_i64(m + 1000), __mind_load_i64(m + 784)))
+}
+// Operator `sel` of the first group (add or adc sbb and sub xor cmp) on a and b: the result, or 0
+// when there is none (a comparison, or not known).
+pub fn nbhx_alu(m: i64, sel: i64, width: i64, a: i64, b: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    if sel == 7 {
+        let _c: i64 = nbhx_to_reg(m, 32, nbhq_pair(t, 26 - width / 64, 0, a, b));
+        return 0;
+    }
+    let _f: i64 = nbhx_no_flags(m);
+    if sel == 0 {
+        return nbhq_cut(t, width, nbhq_add(t, a, b, 1));
+    }
+    if sel == 5 {
+        return nbhq_cut(t, width, nbhq_add(t, a, b, 0 - 1));
+    }
+    if sel == 6 {
+        if a == b {
+            return nbhq_num(t, 0);
+        }
+    }
+    if (sel == 2) as i64 + (sel == 3) as i64 == 1 {
+        return nbhq_stop(t);
+    }
+    nbhq_cut(t, width, nbhq_pair(t, sel, 1, a, b))
+}
+// 1 = the result went to register or operand; a comparison has none.
+pub fn nbhx_alu_to(m: i64, x: i64, sel: i64, width: i64, a: i64, b: i64, into: i64) -> i64 {
+    let v: i64 = nbhx_alu(m, sel, width, a, b);
+    if sel == 7 {
+        return 1;
+    }
+    if v == 0 {
+        return 0;
+    }
+    if into >= 0 {
+        let _r: i64 = nbhx_to_reg(m, into, v);
+        return 1;
+    }
+    nbhx_put(m, x, width, v)
+}
+// The result of an operation goes to its first operand: a register, never memory.
+pub fn nbhx_put(m: i64, x: i64, width: i64, v: i64) -> i64 {
+    if __mind_load_i64(x + 32) < 0 {
+        return 0;
+    }
+    let _w: i64 = nbhx_write(m, x, width, 0, v);
+    1
+}
+// One-byte opcodes. 1 = known.
+pub fn nbhx_one(m: i64, x: i64, code: i64, op: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    let w: i64 = nbhx_wide(x);
+    let reg: i64 = __mind_load_i64(x + 24);
+    if op == 136 {
+        // A byte of ah, ch, dh or bh has no arm.
+        if (reg >= 4) as i64 * (__mind_load_i64(x + 16) == 0) as i64 == 1 {
+            return 0;
+        }
+        let _b: i64 = nbhx_write(m, x, 8, 0, nbhx_reg(m, reg));
+        return 1;
+    }
+    if op == 137 {
+        let _w: i64 = nbhx_write(m, x, w, 0, nbhx_reg(m, reg));
+        return 1;
+    }
+    if w == 16 {
+        return 0;
+    }
+    if op == 139 {
+        let _r: i64 = nbhx_to_reg(m, reg, nbhx_read(m, x, w, 0));
+        return 1;
+    }
+    if op < 64 {
+        let sel: i64 = op >> 3;
+        let form: i64 = op & 7;
+        if form == 5 {
+            return nbhx_alu_to(m, x, sel, w, nbhq_cut(t, w, nbhx_reg(m, 0)), nbhq_cut(t, w, nbhq_num(t, nbhr_int(code, __mind_load_i64(x + 80), 4))), 0);
+        }
+        let r: i64 = nbhq_cut(t, w, nbhx_reg(m, reg));
+        let o: i64 = nbhx_read(m, x, w, 0);
+        if form == 1 {
+            return nbhx_alu_to(m, x, sel, w, o, r, 0 - 1);
+        }
+        if form == 3 {
+            return nbhx_alu_to(m, x, sel, w, r, o, reg);
+        }
+        return 0;
+    }
+    if (op & 248) == 184 {
+        let low: i64 = (op & 7) + (__mind_load_i64(x + 16) & 1) * 8;
+        let at: i64 = __mind_load_i64(x + 80);
+        let v: i64 = if w == 64 {
+            __mind_load_i64(code + at)
+        } else {
+            nbhr_int(code, at, 4) & 4294967295
+        };
+        let _i: i64 = nbhx_to_reg(m, low, nbhq_num(t, v));
+        return 1;
+    }
+    if (op == 129) as i64 + (op == 131) as i64 == 1 {
+        let k: i64 = 1 + (op == 129) as i64 * 3;
+        return nbhx_alu_to(m, x, reg & 7, w, nbhx_read(m, x, w, 0), nbhq_cut(t, w, nbhq_num(t, nbhr_int(code, __mind_load_i64(x + 72), k))), 0 - 1);
+    }
+    if op == 133 {
+        let v: i64 = nbhx_read(m, x, w, 0);
+        if v != nbhq_cut(t, w, nbhx_reg(m, reg)) {
+            return 0;
+        }
+        let _c: i64 = nbhx_alu(m, 7, w, v, nbhq_num(t, 0));
+        return 1;
+    }
+    if op == 144 {
+        return 1;
+    }
+    if w != 64 {
+        return 0;
+    }
+    nbhx_one_wide(m, x, code, op, reg)
+}
+// Those that have an arm for 64 bits only.
+pub fn nbhx_one_wide(m: i64, x: i64, code: i64, op: i64, reg: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    let at: i64 = __mind_load_i64(x + 72);
+    if op == 141 {
+        if (__mind_load_i64(x + 32) >= 0) as i64 + (__mind_load_i64(x + 40) == 5) as i64 != 0 {
+            return 0;
+        }
+        let _a: i64 = nbhx_to_reg(m, reg, nbhx_address(m, x));
+        return 1;
+    }
+    if op == 199 {
+        let _i: i64 = nbhx_write(m, x, 64, 0, nbhq_num(t, nbhr_int(code, at, 4)));
+        return 1;
+    }
+    if op == 153 {
+        let _s: i64 = nbhx_to_reg(m, 2, nbhq_pair(t, 34, 0, nbhx_reg(m, 0), 0));
+        return 1;
+    }
+    let v: i64 = nbhx_read(m, x, 64, 0);
+    if (op == 105) as i64 + (op == 107) as i64 == 1 {
+        let k: i64 = 1 + (op == 105) as i64 * 3;
+        let _p: i64 = nbhx_to_reg(m, reg, nbhq_scale(t, v, nbhr_int(code, at, k), 0)) + nbhx_no_flags(m);
+        return 1;
+    }
+    let sel: i64 = reg & 7;
+    if op == 193 {
+        let k: i64 = nbhr_byte(code, at) & 63;
+        let _f: i64 = nbhx_no_flags(m);
+        if sel == 4 {
+            return nbhx_put(m, x, 64, nbhq_scale(t, v, 1 << k, 0));
+        }
+        if (sel != 5) as i64 * (sel != 7) as i64 != 0 {
+            return 0;
+        }
+        if k == 0 {
+            return nbhx_put(m, x, 64, v);
+        }
+        return nbhx_put(m, x, 64, nbhq_pair(t, 28 + sel / 7, 0, v, k));
+    }
+    if op == 211 {
+        let c: i64 = nbhx_reg(m, 1);
+        let _f: i64 = nbhx_no_flags(m);
+        return nbhx_put(m, x, 64, nbhq_pair(t, 36 + sel, 0, v, c)) * (sel >= 4) as i64;
+    }
+    if op == 255 {
+        let _f: i64 = nbhx_no_flags(m);
+        return nbhx_put(m, x, 64, nbhq_scale(t, v, 1, 1 - 2 * sel)) * (sel < 2) as i64;
+    }
+    if op == 247 {
+        return nbhx_group(m, x, sel, v);
+    }
+    0
+}
+pub fn nbhx_group(m: i64, x: i64, sel: i64, v: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    if sel == 2 {
+        return nbhx_put(m, x, 64, nbhq_scale(t, v, 0 - 1, 0 - 1));
+    }
+    if sel == 3 {
+        let _f: i64 = nbhx_no_flags(m);
+        return nbhx_put(m, x, 64, nbhq_scale(t, v, 0 - 1, 0));
+    }
+    if sel != 7 {
+        return 0;
+    }
+    // idiv: rdx holds the sign of rax. It can stop the program, so it stands with the accesses.
+    let a: i64 = nbhx_reg(m, 0);
+    if nbhx_reg(m, 2) != nbhq_pair(t, 34, 0, a, 0) {
+        return 0;
+    }
+    let q: i64 = nbhq_pair(t, 35, 0, a, v);
+    let _n: i64 = nbhx_note(m, q);
+    let _q: i64 = nbhx_to_reg(m, 0, q) + nbhx_to_reg(m, 2, nbhq_pair(t, 36, 0, a, v)) + nbhx_no_flags(m);
+    1
+}
+// Opcodes 0F xx. 1 = known.
+pub fn nbhx_two(m: i64, x: i64, op: i64, pfx: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    let w: i64 = nbhx_wide(x);
+    let reg: i64 = __mind_load_i64(x + 24);
+    let other: i64 = __mind_load_i64(x + 32);
+    if (op & 240) == 144 {
+        if (other < 0) as i64 + (other >= 4) as i64 * (__mind_load_i64(x + 16) == 0) as i64 != 0 {
+            return 0;
+        }
+        let bit: i64 = nbhq_pair(t, 15, 0, op & 15, nbhx_reg(m, 32));
+        let _s: i64 = nbhx_to_reg(m, other, nbhq_pair(t, 14, 0, bit, nbhx_reg(m, other)));
+        return 1;
+    }
+    if (op == 182) as i64 + (op == 183) as i64 == 1 {
+        let _z: i64 = nbhx_to_reg(m, reg, nbhx_read(m, x, 8 + (op & 1) * 8, 0));
+        return (pfx == 0) as i64;
+    }
+    if (op == 190) as i64 + (op == 191) as i64 == 1 {
+        let n: i64 = 8 + (op & 1) * 8;
+        let _z: i64 = nbhx_to_reg(m, reg, nbhq_cut(t, w, nbhq_two(t, nbhq_sign(), n, nbhx_read(m, x, n, 0))));
+        return (pfx == 0) as i64;
+    }
+    if op == 175 {
+        let _p: i64 = nbhx_to_reg(m, reg, nbhq_mul(t, nbhx_reg(m, reg), nbhx_read(m, x, 64, 0))) + nbhx_no_flags(m);
+        return (w == 64) as i64;
+    }
+    if (op == 87) as i64 + (op == 239) as i64 == 1 {
+        if other != reg {
+            return 0;
+        }
+        let _z: i64 = nbhx_to_reg(m, reg + 16, nbhq_num(t, 0));
+        return 1;
+    }
+    if op == 40 {
+        if other < 0 {
+            return 0;
+        }
+        let _c: i64 = nbhx_to_reg(m, reg + 16, nbhx_reg(m, other + 16));
+        return (pfx == 0) as i64;
+    }
+    if pfx == 102 {
+        if op == 46 {
+            let a: i64 = nbhx_reg(m, reg + 16);
+            let _c: i64 = nbhx_to_reg(m, 32, nbhq_pair(t, 27, 0, a, nbhx_read(m, x, 64, 16)));
+            return 1;
+        }
+        if op == 110 {
+            let _g: i64 = nbhx_to_reg(m, reg + 16, nbhx_read(m, x, 64, 0));
+            return (w == 64) as i64;
+        }
+        if op == 126 {
+            let _g: i64 = nbhx_write(m, x, 64, 0, nbhx_reg(m, reg + 16));
+            return (w == 64) as i64;
+        }
+        return 0;
+    }
+    if pfx != 242 {
+        return 0;
+    }
+    nbhx_f64(m, x, op, reg + 16, w)
+}
+// The scalar f64 instructions (prefix F2). The left operand of the arithmetic is the register: which
+// NaN comes out depends on the order, so the two never change places.
+pub fn nbhx_f64(m: i64, x: i64, op: i64, reg: i64, w: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    if op == 16 {
+        let _l: i64 = nbhx_to_reg(m, reg, nbhx_read(m, x, 64, 16));
+        return 1;
+    }
+    if op == 17 {
+        let _s: i64 = nbhx_write(m, x, 64, 16, nbhx_reg(m, reg));
+        return 1;
+    }
+    if op == 42 {
+        let _i: i64 = nbhx_to_reg(m, reg, nbhq_pair(t, 58, 0, nbhx_read(m, x, 64, 0), 0));
+        return (w == 64) as i64;
+    }
+    if op == 81 {
+        let _q: i64 = nbhx_to_reg(m, reg, nbhq_pair(t, 57, 0, nbhx_read(m, x, 64, 16), 0));
+        return 1;
+    }
+    if (op == 88) as i64 + (op == 89) as i64 + (op == 92) as i64 + (op == 94) as i64 == 1 {
+        let a: i64 = nbhx_reg(m, reg);
+        let _a: i64 = nbhx_to_reg(m, reg, nbhq_pair(t, op - 38, 0, a, nbhx_read(m, x, 64, 16)));
+        return 1;
+    }
+    0
+}

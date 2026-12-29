@@ -195,6 +195,13 @@ pub fn nbhd_one_last(code: i64, q: i64, op: i64, ic: i64) -> i64 {
         return e;
     }
     if op == 255 {
+        // 41 FF 13, call [r11]: the routine of the allocator (alloc, free, realloc). It keeps
+        // every register but rax; the reader takes from it what every call takes.
+        if __mind_load_i64(ic + 56) * 256 + (__mind_load_i8(code + q) & 255) == 16659 {
+            let _c: i64 = nbhd_flow(ic, nbhd_call(), 0);
+            let _l: i64 = nbhd_touch(ic, nbhd_lost());
+            return q + 1;
+        }
         // /0 inc, /1 dec; an indirect call or jump and push of memory are refused.
         if ((__mind_load_i8(code + q) >> 3) & 7) < 2 {
             return nbhd_modrm(code, q, 0, 1, 0, ic);
