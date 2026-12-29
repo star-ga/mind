@@ -144,6 +144,9 @@ pub fn nbh_copy(plan: i64, code: String, s: i64, d: i64) -> String {
     let _o: i64 = nbh_begin(hp, code);
     let rs: i64 = nbh_reg(hp, s);
     let rd: i64 = nbh_reg(hp, d);
+    if nbh3_dead(hp, d) == 1 {
+        return nbh_end(plan, code);
+    }
     if rd >= 0 {
         return nbh_end(plan, nbh_get(hp, code, s, rd));
     }
