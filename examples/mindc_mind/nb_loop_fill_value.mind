@@ -348,7 +348,7 @@ pub fn nbfq_key_in(lx: i64, e: i64, cell: i64) -> i64 {
         if left == 0 {
             return e;
         }
-        __mind_store_i64(cell, left - 1);
+        __mind_store_i64(cell, left - 1)
     }
     if nbfq_unary(k) == 1 {
         return nbfq_key_in(lx, ast_child0(e), cell);

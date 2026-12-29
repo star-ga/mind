@@ -10,10 +10,7 @@
 //     n >= (m + 1) * (1 + o / (S - h)).
 // The front of the loop asks for that many rows; a group with S <= h does not fire.
 //
-// The numbers are counted instructions of the home-slot lowering, where each name goes
-// through memory (33 loops with 1 to 3 values, 16 to 240 rows, 0 to 12 operations more):
-//     h = 50 + 22 for each value      o = 87 + 26 for each value
-// They change when that lowering changes: count again then.
+// Each number of the count stands in nbfg_number, and nowhere else.
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
@@ -23,12 +20,48 @@ import nb_loop_fill_forms;
 import nb_loop_fill_node;
 import nb_loop_fill_value;
 
+// The counted instructions. MEASURED ON: the tree of the merge of the leaf inliner and the
+// register homes (native_opt = full), home-slot lowering, where each name goes through
+// memory, 38 loops with 1 to 3 values, 16 to 240 rows, 0 to 12 operations more. They change
+// when that lowering changes: count again and write them here.
+//   0 a hit                  1 a hit, for each value       2 what a miss adds
+//   3 the same, each value   4 a name or a literal         5 an operation or a load
+//   6 a comparison           7 `/` or `%`                  9 an `if` that is a value
+//   8 f64 to a whole number (it tests for a NaN and for both ends)
+pub fn nbfg_number(i: i64) -> i64 {
+    if i == 0 {
+        return 50;
+    }
+    if i == 1 {
+        return 22;
+    }
+    if i == 2 {
+        return 87;
+    }
+    if i == 3 {
+        return 26;
+    }
+    if i == 4 {
+        return 2;
+    }
+    if i == 5 {
+        return 3;
+    }
+    if i == 7 {
+        return 12;
+    }
+    if i == 8 {
+        return 14;
+    }
+    6
+}
+
 pub fn nbfg_hit(values: i64) -> i64 {
-    50 + 22 * values
+    nbfg_number(0) + nbfg_number(1) * values
 }
 
 pub fn nbfg_miss(values: i64) -> i64 {
-    87 + 26 * values
+    nbfg_number(2) + nbfg_number(3) * values
 }
 
 // The fewest and the most rows that the front may ask for.
@@ -41,14 +74,14 @@ pub fn nbfg_ceiling() -> i64 {
 
 pub fn nbfg_op(op: i64) -> i64 {
     if (op - op_div()) * (op - op_mod()) == 0 {
-        return 12;
+        return nbfg_number(7);
     }
     if op >= op_lt() {
         if op <= op_ne() {
-            return 6;
+            return nbfg_number(6);
         }
     }
-    3
+    nbfg_number(5)
 }
 
 // The instructions of e, the key as a name.
@@ -57,7 +90,7 @@ pub fn nbfg_cost(lx: i64, e: i64) -> i64 {
         return 0;
     }
     if nbfm_is_key(lx, e) == 1 {
-        return 2;
+        return nbfg_number(4);
     }
     let k: i64 = ast_kind(e);
     if k == ast_paren() {
@@ -67,29 +100,28 @@ pub fn nbfg_cost(lx: i64, e: i64) -> i64 {
         return nbfg_op(ast_aux(e)) + nbfg_cost(lx, ast_child0(e)) + nbfg_cost(lx, ast_child1(e));
     }
     if k == ast_cast() {
-        // The way from an f64 to a whole number tests for a NaN and for the ends.
         if ast_aux(e) == 64 {
-            return 14 + nbfg_cost(lx, ast_child0(e));
+            return nbfg_number(8) + nbfg_cost(lx, ast_child0(e));
         }
-        return 3 + nbfg_cost(lx, ast_child0(e));
+        return nbfg_number(5) + nbfg_cost(lx, ast_child0(e));
     }
     if (k - ast_neg()) * (k - ast_not()) == 0 {
-        return 3 + nbfg_cost(lx, ast_child0(e));
+        return nbfg_number(5) + nbfg_cost(lx, ast_child0(e));
     }
     if k == ast_if() {
         // One arm runs: the cheaper one counts.
         let a: i64 = nbfg_cost(lx, nbfq_only(ast_child1(e)));
         let b: i64 = nbfg_cost(lx, nbfq_only(ast_child2(e)));
-        let c: i64 = 6 + nbfg_cost(lx, ast_child0(e));
+        let c: i64 = nbfg_number(9) + nbfg_cost(lx, ast_child0(e));
         if a < b {
             return c + a;
         }
         return c + b;
     }
     if k == ast_call() {
-        return 3 + nbfg_cost(lx, nbfn_arg(e, 0));
+        return nbfg_number(5) + nbfg_cost(lx, nbfn_arg(e, 0));
     }
-    2
+    nbfg_number(4)
 }
 
 pub fn nbfg_group(lx: i64, marks: i64, i: i64) -> i64 {
@@ -102,9 +134,9 @@ pub fn nbfg_group(lx: i64, marks: i64, i: i64) -> i64 {
         return rest;
     }
     if ast_kind(s) == ast_let() {
-        return rest + 2 + nbfg_cost(lx, ast_child2(s));
+        return rest + nbfg_number(4) + nbfg_cost(lx, ast_child2(s));
     }
-    rest + 4 + nbfg_cost(lx, ast_child0(s))
+    rest + nbfg_number(4) * 2 + nbfg_cost(lx, ast_child0(s))
 }
 
 // The rows that the front of the loop of r asks for, or 0 when the table does not pay. A
