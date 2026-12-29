@@ -120,8 +120,7 @@ impl Source<'_> {
                     return reject("lane.bool.width");
                 }
                 let ty = value(source_ty);
-                // Runtime f64 negation currently lowers through an integer
-                // zero (eval/lower.rs), losing a uniformly typed subtraction.
+                // Runtime f64 negation lowers through an integer zero (eval/lower.rs).
                 // Literal negation folds directly to ConstF64 and is safe here.
                 if ty == Ty::F64 && !matches!(operand.as_ref(), Node::Lit(Literal::Float(_), _)) {
                     return reject("lane.source.float_neg_lowering");

@@ -260,9 +260,9 @@ pub fn nbat_row(buf: i64, at: i64, start: i64, span: i64) -> i64 {
     let a: i64 = nbat_number(buf, at, span + 16);
     let b: i64 = nbat_number(buf, a, span + 24);
     let c: i64 = nbat_number(buf, b, span + 32);
-    if __mind_load_i64(span + 16) == start + 1 {
+    if __mind_load_i64(span + 16) == start {
         __mind_store_i64(span, __mind_load_i64(span + 24));
-        __mind_store_i64(span + 8, __mind_load_i64(span + 32));
+        __mind_store_i64(span + 8, __mind_load_i64(span + 32))
     }
     c
 }

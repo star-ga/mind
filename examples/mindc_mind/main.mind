@@ -29940,6 +29940,9 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // is INT (table default). `as u64` of a FLOAT has other limits: refused.
         if cw == 64 {
             if cop_dt == nb_dtype_float() {
+                if is_ident_i64(buf, ast_child1(node), ast_child2(node)) == 0 {
+                    __mind_store_i64(lcell + 80, 1)
+                }
                 let cf: String = nb_store_rax(nbfi_trunc_sat(cs1.code, nb_slot_disp(cop)), nb_slot_disp(cid + 4));
                 return NbState { code: cf, next_id: cid + 5, last_id: cid + 4, ncalls: cs1.ncalls };
             }
