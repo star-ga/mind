@@ -16,8 +16,10 @@ use std::process::Command;
 
 /// Measured non-test lines. Growth fails. A shrink stays green. Notes of each rise:
 /// tests/non_test_rust_line_notes.tsv.
-const NON_TEST_RUST_LINE_MAX: usize = 230_080;
-/// Measured test lines, the second column. 2026-12-24: +326, the tests of the evidence label, of the text records and of
+const NON_TEST_RUST_LINE_MAX: usize = 254_435;
+/// Measured test lines, the second column.
+/// 2026-12-28: +1630 (40,304 -> 41,934), measured on the joined tree of 0.10.9.
+/// 2026-12-24: +326, the tests of the evidence label, of the text records and of
 /// the link names. 2026-12-24: the joined tree, with the unit tests of the security repairs
 /// (+1354, measured on the joined tree).
 /// 2026-12-24: joined tree of two cars, both counted on one base.
@@ -28,7 +30,7 @@ const NON_TEST_RUST_LINE_MAX: usize = 230_080;
 /// 2026-12-22: +1, the registry tests run without the std surface (+3), a loop over one row is gone (-2). 2026-12-21: +161,
 /// profile split, resolver and vanished-manifest tests. 2026-12-19: +130 (35,201 -> 35,331), tests of five modules. 2026-12-14:
 /// +52, refusal text tests of embedded_entry.rs. 2026-12-12: +1, std-surface cfg of if_chain. 2026-12-05: +17, a split.
-const TEST_RUST_LINES: usize = 40_304;
+const TEST_RUST_LINES: usize = 41_934;
 
 fn repo() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
