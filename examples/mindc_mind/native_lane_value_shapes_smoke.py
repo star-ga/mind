@@ -38,7 +38,7 @@ program to a compiler ELF; `--identity-vs REF_ELF --compiler CAND_ELF [--self-mo
 program of the request corpus, of testdata/native_*/*.mind and of the exit rows here to both ELFs
 and requires the same image (or the same refusal) from each (`--self-mode`: MINDSLF to CAND only).
 `--string-rows ELF` (also `--string-rows-baseline`, `-mutant`, `-selftest`) runs the string-rule rows of
-tests/fixtures/native_lane_string_rows (README there); CI and preflight --full run it. `--only FAMILY` runs one row family; `--shard K/N` runs the K-th of N disjoint parts of the rows and cases. A `compiler_driver` row composes its fixture after main.mind + the parts (the minted
+tests/fixtures/native_lane_string_rows (README there); CI and preflight --full run it. `--no-signal` builds every program of examples/ and tests/ at --release: red on any signal of the compiler. `--only FAMILY` runs one row family; `--shard K/N` runs the K-th of N disjoint parts of the rows and cases. A `compiler_driver` row composes its fixture after main.mind + the parts (the minted
 unit) so it can call compiler fns; it compiles the whole compiler, so it runs only
 when `--only` names its family.
 
@@ -63,7 +63,7 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 from _selfhost_sources import ROW_RULE_PARTS, capture_bundle, core_limit_argv, core_limit_check, direct_compile, driver_compile, mutant_selftest  # noqa: E402
 from _selfhost_identity import SEAM_PARTS, add_selfhost_args, order_problems, run_image, selfhost_modes_main, without_hash  # noqa: E402
-from _w8_native import cast_edges_oracle, cast_exprs_oracle, cast_words, extern_key_rows, group_accrows_rows, group_probe_skip_rows, mint_stage1  # noqa: E402
+from _w8_native import cast_edges_oracle, cast_exprs_oracle, cast_words, extern_key_rows, group_accrows_rows, group_probe_skip_rows, mint_stage1, no_signal  # noqa: E402
 FIXTURES = HERE / "testdata" / "native_lane_values"
 MARK = b"\x48\xb8nblane02"
 # The part of the generic native refusal that the seed text (with "; use --backend=mlir") and the tree text hold.
@@ -643,6 +643,7 @@ def main() -> int:
     ap.add_argument("--compiler", default=os.environ.get("MINDC_NATIVE_LANE_ELF"))
     ap.add_argument("--mint-stage1", nargs="+", metavar="OUT [MUTANT]")  # MUTANT: an id of testdata/native_lsra/MUTANTS.txt
     ap.add_argument("--only", metavar="FAMILY")
+    ap.add_argument("--no-signal", action="store_true", help="every program of examples/ and tests/ at --release: red when a signal ends the compiler")
     ap.add_argument("--shard", metavar="K/N", help="the K-th of N disjoint parts of the rows and cases of this run")
     add_selfhost_args(ap)
     args = ap.parse_args()
@@ -667,6 +668,8 @@ def main() -> int:
         print(f"BLOCKED: {args.compiler} does not carry the native-lane-v1 mark, so the bridge "
               "would apply the historical profile instead of the one under test")
         return 2
+    if args.no_signal:
+        return no_signal(mindc, args.compiler)
     tools = {k: v for k, v in TOOLS.items() if not os.environ.get(k) and os.path.isfile(v) and os.access(v, os.X_OK)}
     env = dict(os.environ, **tools,
                MINDC_NATIVE_ELF=args.compiler, MINDC_STD_DIR=str(REPO / "std"), LC_ALL="C")
