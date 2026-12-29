@@ -7,8 +7,7 @@
 //   - N is 0 in front of the loops. It goes up by 1 only where the state of the column was put into
 //     place N, and the statement behind that draws all when N is 16 or this is the last column. So N
 //     is at most 16, no column waits when the loops end, and place N is free.
-//   - Each other way of a column draws the N columns in front of it first, and then runs its rows as
-//     written. So the columns that wait are always the N last ones, x - N .. x - 1.
+//   - The same statement draws when this column does not wait, in front of its rows as written. So the columns that wait are always the N last ones, x - N .. x - 1.
 //   - A draw is the call of the kernel with the block, the cell of the first waiting column in row
 //     0, the bytes of a row, and N; N = 0 follows at once. So no column is drawn two times.
 // The places of the state are those that nb_opt_cols_kernel.mind reads: 16 words each for position,
@@ -19,7 +18,9 @@ import nb_frame_array_block;
 import nb_loop_fill_node;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
+import nb_opt_cols_check_facts;
 import nb_opt_cols_check_key;
+import nb_opt_cols_check_prove;
 import nb_opt_cols_check_table;
 import nb_opt_cols_check_tree;
 import nb_opt_cols_check_type;
@@ -133,6 +134,8 @@ pub fn nbcv_as_written(cv: i64, w: i64) -> i64 {
 }
 
 // ---- in front of the loops: seven statements from number j of the block b on ----
+// The block of the frame, its start, N = 0, the scale 2^40, the first cell, the bytes of a row, and the
+// tests of the pair as one number, below 0 when one of them says no.
 pub fn nbcv_front(cv: i64, b: i64, j: i64) -> i64 {
     let buf: i64 = nbcv_g(cv, 1);
     let block: i64 = nblc_f(nbfc_stmt(b, j), 5);
@@ -147,7 +150,8 @@ pub fn nbcv_front(cv: i64, b: i64, j: i64) -> i64 {
     if nbcv_eq(cv, nbfc_stmt(b, j + 1), nbfn_let(cv, 1, start)) == 0 {
         return nbcv_no(cv, 311);
     }
-    if nbcv_eq(cv, nbfc_stmt(b, j + 2), nbfn_let(cv, 2, nbfn_int(0))) * nbcv_eq(cv, nbfc_stmt(b, j + 3), nbfn_let(cv, 3, nbfn_int(0))) == 0 {
+    let scale: i64 = nbfn_let(cv, 15, nbcv_cast(cv, nbfn_int(1099511627776), 1064));
+    if nbcv_eq(cv, nbfc_stmt(b, j + 2), nbfn_let(cv, 2, nbfn_int(0))) * nbcv_eq(cv, nbfc_stmt(b, j + 3), scale) == 0 {
         return nbcv_no(cv, 312);
     }
     let at: i64 = nbcv_s(cv, 24, nblc_f(nbfc_stmt(b, j + 4), 5));
@@ -158,36 +162,38 @@ pub fn nbcv_front(cv: i64, b: i64, j: i64) -> i64 {
     if nbcv_all_fixed(cv, at) * nbcv_all_fixed(cv, line) == 0 {
         return nbcv_no(cv, 313);
     }
-    let yes: i64 = nbcv_then(nbfc_stmt(b, j + 6), 1);
-    if yes == 0 || nbcv_eq(cv, nbfc_stmt(yes, 0), nbfn_set(cv, 3, nbfn_int(1))) == 0 {
+    let sign: i64 = nblc_f(nbfc_stmt(b, j + 6), 5);
+    if nbcv_eq(cv, nbfc_stmt(b, j + 6), nbfn_let(cv, 3, sign)) * nbcv_terms(cv, sign, 1, 0 - 1) == 0 {
         return nbcv_no(cv, 314);
     }
-    let l: i64 = nbcv_s(cv, 16, nbfn_list(400));
-    if nbcv_parts(cv, nblc_f(nbfc_stmt(b, j + 6), 3), l) == 0 {
-        return nbcv_no(cv, 315);
-    }
-    let names: i64 = nbfn_list(2000);
-    let mut ok: i64 = nbcv_each(nblc_f(nbfc_stmt(b, j + 6), 3), 2, names);
+    let names: i64 = nbfn_list(4000);
+    let mut ok: i64 = nbcv_each(sign, 2, names);
     let mut i: i64 = 0;
     while i < nbfn_len(names) && ok == 1 {
         let e: i64 = nbfn_at(names, i);
-        ok = nbcv_name_is(cv, e, nbcv_g(cv, 4)) | nbcv_fixed(cv, e);
+        ok = (nbcv_name_is(cv, e, nbcv_g(cv, 4)) | nbcv_fixed(cv, e)) * nbfp_same_word(nbcv_hidden(buf, e), 0 - 1);
         i = i + 1;
     }
     if ok == 0 {
         return nbcv_no(cv, 315);
     }
+    // Two columns next to each other in a group of 16 store 48 bytes in one row: the next row begins behind.
+    let far: i64 = nbcv_sum_of(cv, line, 0);
+    if nbcv_true(cv, far, 1) * nbcv_proves(cv, nbcv_less(cv, far, nbcv_number(cv, 3 * nbcv_lanes())), 1) == 0 {
+        return nbcv_no(cv, 316);
+    }
     1
 }
 
 // ---- a draw ----
-// Statements i and i + 1 of b: `%cols(START, CELL + (next - N) * 3, BYTES, N); N = 0`.
+// Statements i and i + 1 of b: `%cols(START, CELL + (next - N) * 3, BYTES, N); N = 0`. `%cola` draws the
+// same columns, one after the other.
 pub fn nbcv_draw(cv: i64, b: i64, i: i64, next: i64) -> i64 {
     let c: i64 = nbfc_stmt(b, i);
     if nbfc_is(c, 4) == 0 {
         return 0;
     }
-    if nblc_f(c, 6) != 4 || nbcv_name_is(cv, nblc_f(c, 3), nbfn_leaf(cv, 888, 5)) == 0 {
+    if nblc_f(c, 6) != 4 || nbcv_name_is(cv, nblc_f(c, 3), nbfn_leaf(cv, 888, 5)) + nbcv_name_is(cv, nblc_f(c, 3), nbfn_leaf(cv, 912, 5)) == 0 {
         return 0;
     }
     let n: i64 = nbcv_h(cv, 2);

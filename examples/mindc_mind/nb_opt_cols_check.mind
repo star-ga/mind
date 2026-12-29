@@ -5,10 +5,13 @@
 // Neighbour columns on their colour tables, the second reading of nb_opt_cols.mind. It reads the function
 // as written and the finished one, and derives each fact again, with no function of the finder, of
 // the maker or of the head part, and nothing of their record:
-//   1. the guard of the keys (nb_opt_cols_check_key.mind);
-//   2. the table has the colours that the rows calculate (_table);
+//   1. the guard of the keys (nb_opt_cols_check_guard.mind);
+//   2. the table has the colours that the rows calculate, and each name means one thing (_table);
 //   3. the state of a column that waits, and that each one is drawn one time (_state, _round);
-//   7. the call of the kernel. Its inside is constant bytes: testdata has its text.
+//   4. the bytes that the rows store are apart from all others, in the arena (_prove, _head);
+//   5. no row of a column that waits can stop (_rows); the numbers behind 1, 4 and 5 (_facts);
+//   6. what the pair binds is bound in it and read nowhere else (_state);
+//   7. the call of the kernel. Its inside is constant bytes.
 // Shared with other rules: the sums of products and the comparison of two trees
 // (nb_loop_fill_ranges.mind), the node builders and the classes of callees (nb_loop_fill_node.mind),
 // and the search for a name (nb_opt_licm_scan.mind).

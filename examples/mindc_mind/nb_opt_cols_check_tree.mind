@@ -16,12 +16,12 @@ import nb_walk;
 //   2 outer while as written   3 the new one   4 its counter x   5 its end   6 its body as written
 //   7 the number of the inner while in 6   8 that while   9 its counter y   10 its end   11 its body
 //   12 the position p   13 the step s   14 the number of `p = p + s` in 11   15 entries of a table
-//   16 parts of the test of the pair   17 parts of the test of a column   18 body of the table loop
-//   19 the `let`s of the function   20 the function   21 the first no   22 the `let`s of the rows
-//   23 whole `let`s of the head and the rows, for sums   24 address of the first cell   25 bytes
-//   of a row   26 first byte of the arena   27 its end   28 steps that a search may still make
-//   29 functions   30 their count   31 first byte of the program   32 to 34 the values of the
-//   bytes 0, 1, 2 of a cell   35 parts of the test of the step   36 the checks of the rows
+//   16 regions   17 parts of the test of a column   19 the `let`s of the function   20 the function
+//   21 the first no   22 the `let`s of the rows   23 whole `let`s of the head and the rows, for sums
+//   24 address of the first cell   25 bytes of a row   26 first byte of the arena   27 its end
+//   28 steps that a search may still make   29 functions   30 their count   31 first byte of the
+//   program   32 to 34 the values of the bytes 0, 1, 2 of a cell   35 the checks of the rows
+//   36 facts   37 pairs that were read   38 atoms   39 the statement behind the `if` of a column
 pub fn nbcv_new(buf: i64, node: i64, fns: i64, n_fns: i64, user_lo: i64, first: i64, end: i64) -> i64 {
     let cv: i64 = __mind_alloc(40 * 8);
     let mut i: i64 = 0;
@@ -32,6 +32,9 @@ pub fn nbcv_new(buf: i64, node: i64, fns: i64, n_fns: i64, user_lo: i64, first: 
     __mind_store_i64(cv, nbcv_text());
     __mind_store_i64(cv + 8, buf);
     __mind_store_i64(cv + 19 * 8, nbfn_list(2000));
+    __mind_store_i64(cv + 16 * 8, nbfn_list(200));
+    __mind_store_i64(cv + 36 * 8, nbfn_list(400));
+    __mind_store_i64(cv + 38 * 8, nbfn_list(60));
     __mind_store_i64(cv + 20 * 8, node);
     __mind_store_i64(cv + 26 * 8, first);
     __mind_store_i64(cv + 27 * 8, end);
@@ -42,10 +45,10 @@ pub fn nbcv_new(buf: i64, node: i64, fns: i64, n_fns: i64, user_lo: i64, first: 
 }
 
 // The texts that the tree of the new loops is held against: 96 names of 8 bytes, each the byte 2
-// and one more byte, six callees of 24 bytes and the two type words.
+// and one more byte, seven callees of 24 bytes and the two type words.
 pub fn nbcv_text() -> i64 {
     let from: i64 = nbfn_text();
-    let t: i64 = __mind_alloc(96 * 8 + 6 * 24 + 16);
+    let t: i64 = __mind_alloc(96 * 8 + 7 * 24 + 16);
     let mut i: i64 = 0;
     while i < 96 {
         __mind_store_i64(t + i * 8, 2 + (33 + i) * 256);
@@ -56,11 +59,12 @@ pub fn nbcv_text() -> i64 {
         __mind_store_i64(t + 768 + i * 8, __mind_load_i64(from + nbfn_names() * 8 + i * 8));
         i = i + 1;
     }
-    // __mind_store_i32, %cols, i64, f64
+    // __mind_store_i32, %cols, %cola, i64, f64
     let _a: i64 = nbfn_word3(t + 864, 8313473862527180639, 3617350784153448308, 0);
     let _b: i64 = nbfn_word3(t + 888, 495740478245, 0, 0);
-    __mind_store_i64(t + 912, 3421801);
-    __mind_store_i64(t + 920, 3421798);
+    let _c: i64 = nbfn_word3(t + 912, 418431066917, 0, 0);
+    __mind_store_i64(t + 936, 3421801);
+    __mind_store_i64(t + 944, 3421798);
     t
 }
 
@@ -88,7 +92,7 @@ pub fn nbcv_h(cv: i64, i: i64) -> i64 {
 
 // `e as i64` (w = 64) or `e as f64` (w = 1064).
 pub fn nbcv_cast(cv: i64, e: i64, w: i64) -> i64 {
-    let at: i64 = nbcv_g(cv, 0) - nbcv_g(cv, 1) + if w == 64 { 912 } else { 920 };
+    let at: i64 = nbcv_g(cv, 0) - nbcv_g(cv, 1) + if w == 64 { 936 } else { 944 };
     nbfn_new(25, e, at, at + 3, w)
 }
 
