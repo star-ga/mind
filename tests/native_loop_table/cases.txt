@@ -1099,3 +1099,39 @@ run	6	C	fires	-	rounds
 run	7	R	never	no_check	-
 run	7	B	never	no_outer_loop	-
 run	7	C	fires	-	rounds index_sign
+=== a check for == or !=: the ends of the range say nothing about the rounds between them
+fn run(at: i64, n: i64, m: i64) {
+    for i in 0..n { if i == m { assert(false); } }
+    for i in 0..n { if i != m { assert(false); } }
+    for i in 0..n { if i < 0 || i == m { assert(false); } }
+    for i in 0..n { if i >= m { assert(false); } }
+}
+---
+loop run 1 in 0 range i from 0 to n
+  moves i
+  check `i == m`
+  value of the counter, weight 1 each too_cheap `i == m`
+loop run 2 in 0 range i from 0 to n
+  moves i
+  check `i != m`
+  value of the counter, weight 1 each too_cheap `i != m`
+loop run 3 in 0 range i from 0 to n
+  moves i
+  check `i < 0 || i == m`
+  value of the counter, weight 4 each too_cheap `i < 0 || i == m`
+loop run 4 in 0 range i from 0 to n
+  moves i
+  check `i >= m` form
+  value of the counter, weight 1 each too_cheap `i >= m`
+run	1	R	never	no_known_range	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	never	no_known_range	-
+run	2	B	never	no_outer_loop	-
+run	2	C	never	no_value	-
+run	3	R	never	no_known_range	-
+run	3	B	never	no_outer_loop	-
+run	3	C	never	no_value	-
+run	4	R	fires	-	range
+run	4	B	never	no_outer_loop	-
+run	4	C	never	no_value	-
