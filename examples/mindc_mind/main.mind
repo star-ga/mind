@@ -38,6 +38,8 @@ import nb_imm;
 import nb_imm_div;
 import nb_name_read;
 import nb_cond_jump;
+import nb_opt_cond;
+import nb_opt_turn;
 import nb_fp_to_int;
 import nb_part_dispatch;
 import tc_std_surface_table;
@@ -28384,16 +28386,6 @@ pub fn nb_emit_cmp_je_zero(code: String, cond_disp: i64, jmps: i64, jcell: i64) 
 pub fn nb_cmp_slot_zero(code: String, disp: i64) -> String {
     nb_push(nb_i32le_signed(nb_push(nb_push(nb_push(code, 72), 131), 189), disp), 0)
 }
-// The `je rel32` of a branch test whose `cmp` is already emitted.
-pub fn nb_emit_je_zero(code: String, jmps: i64, jcell: i64) -> String {
-    let c6: String = nb_push(code, 15);
-    let c7: String = nb_push(c6, 132);
-    // The rel32 field begins at the current length; record the site, emit 0.
-    let site: i64 = string_len(c7);
-    let _j: i64 = nb_jmps_push(jmps, jcell, site, 0 - 1);
-    nb_u32(c7, 0)
-}
-
 // The jump that leaves an `if` or a `while` whose condition is false: straight from the comparison
 // (nb_cond_jump.mind), or from the 0 or 1 in the slot of the condition.
 pub fn nb_leave_if_false(code: String, lcell: i64, cond_id: i64, jmps: i64, jcell: i64) -> String {
@@ -37306,7 +37298,6 @@ pub fn hm_new_ctx(bcap: i64, jcap: i64, lcap: i64) -> i64 {
     __mind_store_i64(hc + 32, 0);
     __mind_store_i64(hc + 40, bcap);
     __mind_store_i64(hc + 48, 0);
-    __mind_store_i64(hc + 56, 0);
     __mind_store_i64(hc + 64, 0);
     __mind_store_i64(hc + 72, jcap);
     __mind_store_i64(hc + 80, lcap);
@@ -37328,6 +37319,18 @@ pub fn hm_je(code: String, cond_id: i64, jmps: i64, jcell: i64, hc: i64, lcell: 
         return code;
     }
     nb_leave_if_false(code, lcell, cond_id, jmps, jcell)
+}
+// Test i of the condition with the plan t (nb_opt_cond.mind), its jump, and the tests behind it.
+pub fn hm_cond(st: NbState, buf: i64, t: i64, i: i64, params_addr: i64, n_params: i64, calls: i64, jmps: i64, jcell: i64, lets: i64, lcell: i64, hc: i64) -> NbState {
+    let cond: i64 = nbco_begin(t, i, st.code, jmps, lcell);
+    let sc: NbState = nb_use(st, buf, cond, params_addr, n_params, calls, lets, lcell, 0);
+    let turn: i64 = nbco_turn(t, i, lcell) + nb_cond_check(cond, sc.last_id, lcell);
+    let c: String = nbco_turned(turn, hm_je(sc.code, sc.last_id, jmps, jcell, hc, lcell));
+    let s: NbState = NbState { code: c, next_id: sc.next_id, last_id: sc.last_id, ncalls: sc.ncalls };
+    if nbco_written(t, i, c, jmps, jcell) == 0 {
+        return s;
+    }
+    hm_cond(s, buf, t, i + 1, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc)
 }
 pub fn hm_jmp(code: String, jmps: i64, jcell: i64, hc: i64, lcell: i64) -> String {
     if __mind_load_i64(jcell) >= __mind_load_i64(hc + 72) {
@@ -37578,22 +37581,19 @@ pub fn hm_assign(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i
 
 // if / else and value-if. The result slot R is reserved first; each branch is a
 // scoped block whose tail value (if any) is copied into R before the join.
-pub fn hm_if(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, is_entry: i64, jmps: i64, jcell: i64, lets: i64, lcell: i64, srt: i64, hc: i64) -> NbState {
-    let cond: i64 = ast_child0(node);
+pub fn hm_if(st: NbState, buf: i64, written: i64, params_addr: i64, n_params: i64, calls: i64, is_entry: i64, jmps: i64, jcell: i64, lets: i64, lcell: i64, srt: i64, hc: i64) -> NbState {
+    let node: i64 = nbco_if(written, nbh_of(hc));
     let then_blk: i64 = ast_child1(node);
     let else_blk: i64 = ast_child2(node);
     let r: i64 = st.next_id;
     let s0: NbState = NbState { code: st.code, next_id: r + 1, last_id: st.last_id, ncalls: st.ncalls };
-    let _ask: i64 = nbcj_ask(lcell, cond);
-    let sc: NbState = nb_use(s0, buf, cond, params_addr, n_params, calls, lets, lcell, 0);
-    let _cc: i64 = nb_cond_check(cond, sc.last_id, lcell);
     let nj0: i64 = __mind_load_i64(jcell);
-    let c_je: String = hm_je(sc.code, sc.last_id, jmps, jcell, hc, lcell);
+    let sc: NbState = hm_cond(s0, buf, nbco_plan(buf, ast_child0(node), nbh_of(hc)), 0, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc);
     let je_which: i64 = hm_last_jmp(jcell, nj0);
     let mark: i64 = __mind_load_i64(lcell);
     let then_sa: i64 = ast_child0(then_blk);
     let then_sl: i64 = ast_aux(then_blk);
-    let s_t: NbState = hm_stmts(NbState { code: c_je, next_id: sc.next_id, last_id: sc.last_id, ncalls: sc.ncalls }, buf, then_sa, then_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
+    let s_t: NbState = hm_stmts(sc, buf, then_sa, then_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
     let then_live: i64 = hm_block_has_tail(then_sa, then_sl);
     __mind_store_i64(lcell, mark);
     if ast_aux(node) == nbrw_row_if() {
@@ -37636,34 +37636,39 @@ pub fn hm_if(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, 
 // no fixed loop stack; at loop end every break recorded since the mark belongs
 // to THIS loop (inner loops consumed their own) and is patched to the exit.
 pub fn hm_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, is_entry: i64, jmps: i64, jcell: i64, lets: i64, lcell: i64, srt: i64, hc: i64) -> NbState {
-    let cond: i64 = ast_child0(node);
     let body: i64 = ast_child1(node);
     let c_in: String = nbh_loop_open(hc, st.code);
     let header: i64 = string_len(c_in);
-    let _ask: i64 = nbcj_ask(lcell, cond);
-    let sc: NbState = nb_use(NbState { code: c_in, next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }, buf, cond, params_addr, n_params, calls, lets, lcell, 0);
-    let _cc: i64 = nb_cond_check(cond, sc.last_id, lcell);
     let nj0: i64 = __mind_load_i64(jcell);
-    let c_je: String = hm_je(sc.code, sc.last_id, jmps, jcell, hc, lcell);
+    let s_in: NbState = NbState { code: c_in, next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls };
+    let sc: NbState = hm_cond(s_in, buf, nbco_plan(buf, ast_child0(node), nbh_of(hc)), 0, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc);
     let je_which: i64 = hm_last_jmp(jcell, nj0);
     let save_depth: i64 = __mind_load_i64(hc + 48);
-    let save_header: i64 = __mind_load_i64(hc + 56);
     let brk_mark: i64 = __mind_load_i64(hc + 32);
     __mind_store_i64(hc + 48, save_depth + 1);
-    __mind_store_i64(hc + 56, header);
-    let s_b: NbState = hm_block(NbState { code: c_je, next_id: sc.next_id, last_id: sc.last_id, ncalls: sc.ncalls }, buf, ast_child0(body), ast_aux(body), params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
+    let turns: i64 = nbct_turns(hc, buf, node);
+    let top: i64 = nbct_top(hc, turns, header, sc.code);
+    let s_b: NbState = hm_block(sc, buf, ast_child0(body), ast_aux(body), params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
+    let _nx: i64 = nbct_next(__mind_load_i64(hc + 24), brk_mark, __mind_load_i64(hc + 32), jmps, nbct_pick(turns, string_len(s_b.code), header));
     let nj1: i64 = __mind_load_i64(jcell);
-    let c_back: String = hm_jmp(s_b.code, jmps, jcell, hc, lcell);
+    let s_k: NbState = hm_back(s_b, turns, buf, node, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc);
     let back_which: i64 = hm_last_jmp(jcell, nj1);
-    let _pb: i64 = hm_set(jmps, back_which, header);
+    let _pb: i64 = hm_set(jmps, back_which, top);
+    let c_back: String = s_k.code;
     let exit_at: i64 = string_len(c_back);
     let _px: i64 = hm_set(jmps, je_which, exit_at);
     let _pk: i64 = hm_patch_breaks(hc, jmps, brk_mark, __mind_load_i64(hc + 32), exit_at);
     __mind_store_i64(hc + 32, brk_mark);
     __mind_store_i64(hc + 48, save_depth);
-    __mind_store_i64(hc + 56, save_header);
     // The value of a loop is 0, as on the numbered path: the slot of the condition can be empty.
-    nb_emit_const0(NbState { code: nbh_loop_close(hc, c_back), next_id: s_b.next_id, last_id: sc.last_id, ncalls: s_b.ncalls })
+    nb_emit_const0(NbState { code: nbh_loop_close(hc, c_back), next_id: s_k.next_id, last_id: sc.last_id, ncalls: s_k.ncalls })
+}
+// The jump back of loop `node`: behind its condition when it is turned (nb_opt_turn.mind).
+pub fn hm_back(st: NbState, turns: i64, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, jmps: i64, jcell: i64, lets: i64, lcell: i64, hc: i64) -> NbState {
+    if turns == 1 {
+        return hm_cond(st, buf, nbco_plan(buf, nbct_opposite(node), 1), 0, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc);
+    }
+    NbState { code: hm_jmp(st.code, jmps, jcell, hc, lcell), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
 }
 
 pub fn hm_patch_breaks(hc: i64, jmps: i64, i: i64, n: i64, target: i64) -> i64 {
@@ -37704,14 +37709,9 @@ pub fn hm_break(st: NbState, jmps: i64, jcell: i64, lcell: i64, hc: i64) -> NbSt
 
 // continue: jmp back to the innermost loop's header.
 pub fn hm_continue(st: NbState, jmps: i64, jcell: i64, lcell: i64, hc: i64) -> NbState {
-    if __mind_load_i64(hc + 48) <= 0 {
-        return st;
-    }
-    let nj0: i64 = __mind_load_i64(jcell);
-    let c1: String = hm_jmp(st.code, jmps, jcell, hc, lcell);
-    let which: i64 = hm_last_jmp(jcell, nj0);
-    let _s: i64 = hm_set(jmps, which, __mind_load_i64(hc + 56));
-    NbState { code: c1, next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
+    let s: NbState = hm_break(st, jmps, jcell, lcell, hc);
+    let _w: i64 = nbct_wait(__mind_load_i64(hc + 24), __mind_load_i64(hc + 32));
+    s
 }
 
 // return VALUE at any depth: load it into rax (xmm0 for a float), wrap it to the
