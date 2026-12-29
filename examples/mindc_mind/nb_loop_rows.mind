@@ -10,7 +10,7 @@
 //
 // Order of the parts: rows, name (names, types, calls), form (addresses), near (ranges that
 // meet), value and expr (what an expression depends on, its weight), scan (what a tree does),
-// chain (chains, checks), range, find (the walk), rule (decisions), say (text).
+// chain (chains, checks), range, find (the walk), why, rule (decisions), say (text).
 // In doubt each part says "moves", "no form" or "unknown", and then no rule fires.
 // PART RULE: intrinsics and other parts only.
 

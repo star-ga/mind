@@ -93,6 +93,10 @@ fn bundle(dir: &Path) -> PathBuf {
         }
     }
     all += &format!("=== decisions\n{}", text("tests/loop_rules/decisions.tsv"));
+    all += &format!(
+        "=== changed\n{}",
+        text("tests/native_loop_table/changed.tsv")
+    );
     all += &format!("=== fires\n{}", text("tests/native_loop_table/fires.tsv"));
     let path = dir.join("bundle");
     fs::write(&path, all).expect("write the bundle");

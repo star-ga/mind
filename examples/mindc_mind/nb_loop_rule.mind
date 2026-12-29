@@ -10,87 +10,18 @@
 // B: a value of the counter of the inner loop is kept for the later rounds of the outer loop.
 //   First step: no load, no `break`, both ends fixed.
 // C: a value of a masked index is kept from the first round that needs it. Nothing is calculated
-//   or loaded ahead, so a stop inside of it comes in its own round.
+//   or loaded ahead, so a stop inside of it comes in its own round. Each round tests that the
+//   index is in the table, so its sign needs no proof. The loop must show its index already
+//   (nlg_shown).
 // "Fires" can hold tests that the program makes in front of the loop (nlg_tests): when one of
 // them fails, the loop of today runs.
 // PART RULE: intrinsics and other parts only.
 
+import nb_loop_form;
 import nb_loop_near;
 import nb_loop_rows;
 import nb_loop_scan;
-import nb_loop_value;
-
-pub fn nlg_fires() -> i64 {
-    0
-}
-pub fn nlg_unknown_kind() -> i64 {
-    1
-}
-pub fn nlg_marked() -> i64 {
-    2
-}
-pub fn nlg_calls_itself() -> i64 {
-    3
-}
-pub fn nlg_no_range() -> i64 {
-    4
-}
-pub fn nlg_no_outer_loop() -> i64 {
-    5
-}
-pub fn nlg_early_exit() -> i64 {
-    6
-}
-pub fn nlg_start_moves() -> i64 {
-    7
-}
-pub fn nlg_end_moves() -> i64 {
-    8
-}
-pub fn nlg_effect() -> i64 {
-    9
-}
-pub fn nlg_type() -> i64 {
-    10
-}
-pub fn nlg_reads() -> i64 {
-    11
-}
-pub fn nlg_outer_changes() -> i64 {
-    12
-}
-pub fn nlg_not_each() -> i64 {
-    13
-}
-pub fn nlg_cheap() -> i64 {
-    14
-}
-pub fn nlg_no_value() -> i64 {
-    15
-}
-pub fn nlg_changes() -> i64 {
-    16
-}
-pub fn nlg_no_mask() -> i64 {
-    17
-}
-pub fn nlg_negative() -> i64 {
-    18
-}
-pub fn nlg_no_known_range() -> i64 {
-    19
-}
-pub fn nlg_blocks_meet() -> i64 {
-    20
-}
-pub fn nlg_no_check() -> i64 {
-    21
-}
-
-// The least weight of a value that a table keeps.
-pub fn nlg_least() -> i64 {
-    12
-}
+import nb_loop_why;
 
 // What stands against each rule in this loop.
 pub fn nlg_loop(t: i64, lp: i64) -> i64 {
@@ -211,19 +142,46 @@ pub fn nlg_key_value(t: i64, row: i64) -> i64 {
     if nlt_w(row, 5) < nlg_least() {
         return nlg_cheap();
     }
-    if nlt_w(row, 7) != 0 {
-        return nlg_negative();
+    if nlt_any(bits, nlt_b_load()) == 1 {
+        let against: i64 = nlg_loads(t, nlt_w(row, 0));
+        if against != nlg_fires() {
+            return against;
+        }
     }
-    if nlt_any(bits, nlt_b_load()) == 0 {
-        return nlg_fires();
+    if nlg_shown(t, nlt_w(row, 0), nlt_w(row, 4), nlt_count(t, nlt_accesses()) - 1) == 0 {
+        return nlg_not_shown();
     }
-    nlg_loads(t, nlt_w(row, 0))
+    nlg_fires()
 }
-pub fn nlg_wild(bits: i64) -> i64 {
-    if nlt_any(bits, nlt_b_wild()) == 1 {
-        return nlg_no_known_range();
+// The time of a loop with a table shows which of its indexes are equal. So the rule wants a loop
+// that shows its index already: a load in each round, with no condition around it, at
+// c0 + c * index with the same index node and a number c of 64 bytes or more. Each index has a
+// cache line of its own there.
+pub fn nlg_shown(t: i64, lp: i64, key: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0;
     }
-    nlg_type()
+    if nlg_shows(t, nlt_row(t, nlt_accesses(), i), lp, key) == 1 {
+        return 1;
+    }
+    nlg_shown(t, lp, key, i - 1)
+}
+pub fn nlg_shows(t: i64, a: i64, lp: i64, key: i64) -> i64 {
+    if nlt_w(a, 0) != lp || nlt_w(a, 1) != 0 || nlt_w(a, 4) == 0 {
+        return 0;
+    }
+    if nlt_w(nlt_w(a, 5), 7) == 0 || nlf_mover(nlt_w(a, 4)) != 0 - key {
+        return 0;
+    }
+    let step: i64 = nlf_part(nlt_t(t, 0), nlt_w(a, 4), 1);
+    if nlf_is_number(step) == 0 {
+        return 0;
+    }
+    let c: i64 = nlf_value(step);
+    if c >= nlg_line() || c <= 0 - nlg_line() {
+        return 1;
+    }
+    0
 }
 // The loads that a kept value can hold against each store of the loop.
 pub fn nlg_loads(t: i64, lp: i64) -> i64 {

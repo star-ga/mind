@@ -6,7 +6,7 @@
 // of them against the list of this folder.
 //
 // Sections: `=== right/NAME` and `=== in_place/NAME` hold a program, `=== decisions` the table,
-// `=== fires` the list. A program that calls its own small functions in the loop has a second
+// `=== changed` its rows that a later ruling changed, `=== fires` the list. A program that calls its own small functions in the loop has a second
 // form with their bodies in place. That form answers for the table.
 
 import std.string;
@@ -142,9 +142,10 @@ pub fn check_table(o: i64, a: i64, n: i64) -> i64 {
                 p = section(a, n, "right/", a + __mind_load_i64(name), len);
             }
             rows = rows + 1;
+            let row: i64 = changed_row(a, n, a + __mind_load_i64(name), len, at);
             let mut good: i64 = 0;
             if p < n {
-                good = agrees(a, at, end, decisions_of(a, p, n), rule);
+                good = agrees(a, row, line_end(a, row, n), decisions_of(a, p, n), rule);
             }
             if good == 0 {
                 failed = failed + 1;
@@ -157,6 +158,24 @@ pub fn check_table(o: i64, a: i64, n: i64) -> i64 {
     __mind_store_i64(out, rows);
     __mind_store_i64(out + 8, failed);
     out
+}
+// The row of the section `changed` for the program, or `at`: a later ruling changed that row.
+fn changed_row(a: i64, n: i64, name: i64, len: i64, at: i64) -> i64 {
+    let from: i64 = section(a, n, "changed", a, 0);
+    let last: i64 = section_end(a, from, n);
+    let mut i: i64 = line_end(a, from, last) + 1;
+    while i < last {
+        let end: i64 = line_end(a, i, last);
+        if cell_length(a, i, end) == len && same_bytes(a + i, name, len) == 1 {
+            return i;
+        }
+        i = end + 1;
+    }
+    at
+}
+fn cell_length(a: i64, at: i64, end: i64) -> i64 {
+    let c: i64 = cell(a, at, end, 0);
+    __mind_load_i64(c + 8) - __mind_load_i64(c)
 }
 fn decisions_of(a: i64, p: i64, n: i64) -> i64 {
     let from: i64 = line_end(a, p, n) + 1;

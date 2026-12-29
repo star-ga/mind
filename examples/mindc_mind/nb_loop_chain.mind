@@ -10,7 +10,6 @@ import nb_loop_form;
 import nb_loop_name;
 import nb_loop_near;
 import nb_loop_rows;
-import nb_loop_value;
 import nb_opt_licm_facts;
 
 // ---- chains: `x = x + s` with s that no statement of the loop changes ----

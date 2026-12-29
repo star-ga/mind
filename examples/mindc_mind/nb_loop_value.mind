@@ -20,7 +20,6 @@ import nb_loop_name;
 import nb_loop_near;
 import nb_loop_rows;
 import nb_opt_licm_facts;
-import nb_table;
 
 pub fn nlu_new(t: i64, bits: i64, weight: i64, ty: i64) -> i64 {
     let r: i64 = __mind_alloc(80);

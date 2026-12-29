@@ -36,18 +36,24 @@ number 5 and by a name 20, `/` of floats 13, a call 20.
 |---|---|
 | R, the row test | a check stands in the loop and its sides have forms, so the first and the last round tell the rest |
 | B, a value of the counter | the value reads no memory, only fixed names and the counter of a range inside a range, weight 12 or more |
-| C, a value of a masked index | the index cannot be negative, the rest is fixed, no store of the loop meets a load of the value, weight 12 or more |
+| C, a value of a masked index | the rest is fixed, no store of the loop meets a load of the value, weight 12 or more, and the loop shows the index already |
 
 The line of a rule names the tests that the program makes in front of the loop: `range` (the check holds
 for both ends, each made with an overflow test; an index of `%` goes to both sides of 0), `rounds` (enough
-rounds for a table) and `blocks_meet` (the ranges of the loads and the stores do not meet). When a test
-fails, the loop stays as it is.
+rounds for a table) and `blocks_meet` (the ranges of the loads and the stores do not meet). `index_sign`
+says that the index can be negative: each round tests that its index is in the table. When a test fails,
+the loop stays as it is.
+
+The time of a loop with a table shows which of its indexes are equal. So rule C wants a load that runs in
+each round, with no condition around it, at `c0 + c * index` with the same index node and a number c of 64
+bytes or more: each index has a cache line of its own there, and the loop as written shows it. A value that
+is only calculated from the index stays as it is.
 
 ## Reasons
 
 The words of `tests/loop_rules/decisions.tsv`: `marked_function`, `early_exit`, `start_moves`,
 `effect_of_call`, `reads_memory`, `changes_in_outer_loop`, `not_in_each_round`, `too_cheap`,
-`changes_in_loop`, `no_mask`, `key_may_be_negative`, `blocks_meet`. And those of this table:
+`changes_in_loop`, `no_mask`, `blocks_meet`. And those of this table:
 
 | word | meaning |
 |---|---|
@@ -58,6 +64,7 @@ The words of `tests/loop_rules/decisions.tsv`: `marked_function`, `early_exit`, 
 | `end_moves` | the end of the range is not shown to be fixed |
 | `type_not_known` | an operand has a type that the table cannot tell |
 | `no_known_range` | an address, or a side of a check, has no form |
+| `key_not_shown` | no load of the loop shows the index of the value |
 | `no_check`, `no_value` | the loop has none |
 
 In doubt a rule does not fire. A name whose address is taken, a name that the function does not bind and
@@ -69,4 +76,4 @@ conversion has an effect that is not known, also when a function of the program 
 `cases.txt` has small programs with their whole table, `fires.tsv` each rule that fires in the programs of
 `tests/loop_rules`, and `mutants.tsv` planted faults that the cases must show. Some of those programs call
 their own small functions in the loop. `in_place` has them with the bodies written in place, and that form
-answers for the row of `decisions.tsv`.
+answers for the row of `decisions.tsv`. `changed.tsv` has the rows that a later rule about the index changed.

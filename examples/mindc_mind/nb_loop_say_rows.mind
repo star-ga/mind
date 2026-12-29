@@ -9,6 +9,7 @@ import std.string;
 import nb_loop_rows;
 import nb_loop_rule;
 import nb_loop_say;
+import nb_loop_why;
 import nb_opt_licm_facts;
 
 pub fn nly_flag(o: i64, bits: i64, want: i64, s: String) -> i64 {

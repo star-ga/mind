@@ -4,7 +4,6 @@
 //
 // The cases: `=== NAME`, a program, a line `---`, and the text that its table must give.
 
-import std.string;
 import nb_loop_say;
 import table_program;
 import table_text;
