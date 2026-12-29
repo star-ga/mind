@@ -51,7 +51,8 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_std_trim_scan.mind", "nb_std_trim.mind", "nb_own_names.mind", "nb_line_end.mind", "nb_number.mind", "nb_name_reach.mind", "nb_note_words.mind", "nb_note_class.mind", "nb_exit_scope.mind", "nb_branch_walk.mind", "tc_module_lets.mind", "tc_let_own.mind", "nb_own_lets.mind", "tc_match_arms.mind", "tc_tok_steps.mind", "tc_expr_end.mind", "nb_parse_arm.mind", "nb_cut_file.mind", "nb_text_fault.mind", "nb_fn_order.mind", "nb_list_text.mind", "nb_list_tok.mind", "nb_list_type.mind", "nb_list_walk.mind", "nb_list_pass.mind",
     "nb_opt_regs.mind", "nb_opt_lsra_scan.mind", "nb_opt_lsra_check.mind", "nb_opt_lsra.mind", "nb_opt_inline.mind", "nb_opt_inline_check.mind", "nb_opt_inline_sub.mind", "nb_opt_inline_rw.mind", "nb_opt_note.mind",
     "nb_loop_rows.mind", "nb_loop_name.mind", "nb_loop_form.mind", "nb_loop_near.mind", "nb_loop_value.mind", "nb_loop_expr.mind", "nb_loop_scan.mind", "nb_loop_chain.mind", "nb_loop_range.mind", "nb_loop_find.mind",
-    "nb_loop_test_find.mind", "nb_loop_test_size.mind", "nb_loop_test_tree.mind", "nb_loop_test.mind", "nb_loop_test_gate.mind"))
+    "nb_loop_test_find.mind", "nb_loop_test_size.mind", "nb_loop_test_tree.mind", "nb_loop_test.mind",
+    "nb_loop_test_value.mind", "nb_loop_test_sides.mind", "nb_loop_test_loop.mind", "nb_loop_test_start.mind", "nb_loop_test_check.mind", "nb_loop_test_gate.mind"))
 FROZEN_SEED = "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
 # Input magics of the stage driver (nb_lane_keys.mind): the 8 bytes before the v1 or v2 header. The host

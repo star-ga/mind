@@ -215,7 +215,8 @@ pub fn nbrt_corners(lx: i64, c: i64, d: i64, movers: i64, corner: i64) -> i64 {
     nbrt_corners(lx, nbrt_and(c, part), d, movers, corner + 1)
 }
 
-// The loop without the checks. Its counter stays bound behind it (word 5 is 0).
+// The loop without the checks. Its counter stays bound behind it (word 5 is 0). Word 6, which the
+// parser leaves 0, is 1: the loop comes from a range, so a rule that reads ranges takes it.
 pub fn nbrt_new_loop(lx: i64) -> i64 {
     let w: i64 = nbrt_x(lx, 1);
     let l: i64 = nbtb_new(1, nbrt_x(lx, 3) + 1, 0);
@@ -225,7 +226,7 @@ pub fn nbrt_new_loop(lx: i64) -> i64 {
         i = i + 1;
     }
     let body: i64 = nbl_with(nbl_with(ast_child1(w), 3, __mind_load_i64(l + 24)), 6, nbtb_count(l));
-    nbl_with(nbl_with(w, 4, body), 5, 0)
+    nbl_with(nbl_with(nbl_with(w, 4, body), 5, 0), 6, 1)
 }
 pub fn nbrt_keep(lx: i64, l: i64, i: i64) -> i64 {
     if nbrt_number_of(nbrt_x(lx, 9), i, 0) >= 0 {
