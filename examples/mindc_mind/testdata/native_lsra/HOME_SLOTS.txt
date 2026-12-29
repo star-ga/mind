@@ -1,0 +1,2 @@
+# Functions of the compiler source that keep their slots at level full (nbhp_test_mode, nb_opt_home_told.mind).
+nbrv_loop

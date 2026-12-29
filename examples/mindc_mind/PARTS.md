@@ -740,6 +740,8 @@ its slot, the final form follows the plan. `nb_opt_home_check.mind` proves the p
   terms. Equal terms have equal numbers; the width and the order of the operands stand in the term.
 - `nb_opt_home_held.mind`: a value that stands in the instruction of its one reader (an address in parts, a
   conversion with its remainder) is held as a formula, made from the record code. `nb_opt_home_cvt.mind`: f64 to i64.
+- `nb_opt_home_told.mind`: what the proof does not take from the plan or its reader: control, slots, written and
+  saved registers.
 - `nb_opt_home_same.mind`: one operation. Each value that it makes is in its place, or nobody reads it. The
   accesses to memory and the divisions are the same, in the same order. It writes nothing else.
 - `nb_opt_home_flow.mind`: every move of a loop, of the entry and of a return is there. The code between the
@@ -747,7 +749,7 @@ its slot, the final form follows the plan. `nb_opt_home_check.mind` proves the p
 
 A form that is not the same is refused, and an instruction that the proof does not know is no pass: the function
 keeps its slots, the program is built, and `mindc build --verbose` counts it (`home`, `slot`). With
-`nbhp_test_mode` = 1 the compile ends with `opt.home.image` or `opt.home.unknown`. A new form in a
+`nbhp_test_mode` = 1 a refused one ends the compile (`opt.home.image`), the other is named (`opt.home.unknown`). A new form in a
 writer needs an arm in `nb_opt_home_read.mind` and in `nb_opt_home_exec.mind`. `native_home_forms_driver.mind`
 (in place of `selfhost_driver.mind`) runs every writer over the places of its values, and each form has to be proven.
 Programs: `home_*.mind` in `testdata/native_row_test`.

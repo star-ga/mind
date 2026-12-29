@@ -1,0 +1,133 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 18a: what the proof does not take from others. The check
+// of the plan (nb_opt_home_walk.mind) walks the record code with the reader that also made the plan,
+// and the plan says which registers of the caller it saves. When one of them is wrong, the plan and its
+// check are wrong together. The proof reads the same instruction with nb_opt_home_read.mind, and here
+// both readers have to say the same: where control goes, which slot is used and whether it is only
+// written, and which home registers are written. And a register of the caller that the final code
+// writes has to be a saved one.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home;
+import nb_opt_home_code;
+import nb_opt_home_read;
+import nb_opt_home_step;
+import nb_opt_home_term;
+
+// `told` is a mask of home codes; `w` the registers that an instruction writes. 1 = each home
+// register of w is told: else a value could live in one over an instruction that writes it.
+pub fn nbhp_told(told: i64, w: i64) -> i64 {
+    let mut c: i64 = 0;
+    while c < nbhr_homes() {
+        if ((w >> nbhr_home(c)) & 1) > ((told >> c) & 1) {
+            return 0;
+        }
+        c = c + 1;
+    }
+    1
+}
+// rbx and r12 to r15 belong to the caller. 1 = the final code writes (w) only those that the plan
+// saves (word +168 of the cell).
+pub fn nbhp_kept_ok(hp: i64, w: i64) -> i64 {
+    // Homes 0 to 4 are these five.
+    let mine: i64 = w & 61448;
+    if mine == 0 {
+        return 1;
+    }
+    nbhp_told(__mind_load_i64(hp + 168) & 31, mine)
+}
+// Where control goes behind the instruction, in the kinds of nbhd_flow. `x` holds its operands.
+pub fn nbhp_flow_of(x: i64, code: i64) -> i64 {
+    let op: i64 = __mind_load_i64(x);
+    if ((op & 4080) == 112) as i64 + ((op & 4080) == 3968) as i64 == 1 {
+        return nbhd_jcc();
+    }
+    if (op == 233) as i64 + (op == 235) as i64 == 1 {
+        return nbhd_jmp();
+    }
+    if (op == 232) as i64 + nbhr_by_r11(x, code) == 1 {
+        return nbhd_call();
+    }
+    if op == 3845 {
+        return nbhd_sys();
+    }
+    if (op == 195) as i64 + (op == 3851) as i64 == 1 {
+        return nbhd_stop();
+    }
+    nbhd_next()
+}
+// 1 when the answer cell `ic` of the reader of the plan says the same about the instruction in x,
+// whose end is n, as this reader.
+pub fn nbhp_agree(x: i64, code: i64, n: i64, ic: i64) -> i64 {
+    let f: i64 = nbhp_flow_of(x, code);
+    if __mind_load_i64(ic + 32) != f {
+        return 0;
+    }
+    let at: i64 = __mind_load_i64(x + 80);
+    if (f == nbhd_jcc()) as i64 + (f == nbhd_jmp()) as i64 == 1 {
+        return (__mind_load_i64(ic + 40) == n + nbhr_int(code, at, n - at)) as i64;
+    }
+    let d: i64 = __mind_load_i64(ic + 16);
+    if nbhr_plain(__mind_load_i64(x), __mind_load_i64(x + 16)) + nbhr_by_r11(x, code) >= 0 {
+        return (d == 0) as i64;
+    }
+    let slot: i64 = if __mind_load_i64(x + 32) >= 0 {
+        0 - 1
+    } else {
+        nbhx_frame(x)
+    };
+    if slot < 0 {
+        return (d == 0) as i64;
+    }
+    if d != __mind_load_i64(x + 64) {
+        return 0;
+    }
+    // Only written there: only written here.
+    (__mind_load_i64(ic + 24) == 0) as i64 | (nbhr_roles(x, code) % 10 == 2) as i64
+}
+// 1 when nothing runs behind the code at p: ret, ud2, `mov edi,.. ; mov eax,231 ; syscall`, or the
+// stop of an `assert`, whose last instructions are mov eax,231 ; syscall ; ud2 (38 bytes, then its text).
+pub fn nbhp_stops(code: i64, p: i64, len: i64) -> i64 {
+    let b: i64 = nbhr_byte(code, p);
+    if len == 1 {
+        return (b == 195) as i64;
+    }
+    if len == 2 {
+        return (b * 256 + nbhr_byte(code, p + 1) == 3851) as i64;
+    }
+    let at: i64 = if len == 12 {
+        p + 5
+    } else {
+        p + 29
+    };
+    if (len != 12) as i64 * (len < 39) as i64 + (len == 12) as i64 * (b != 191) as i64 != 0 {
+        return 0;
+    }
+    (nbhr_byte(code, at) == 184) as i64 * (nbhr_int(code, at + 1, 4) == 231) as i64 * (nbhr_byte(code, at + 5) * 256 + nbhr_byte(code, at + 6) == 3845) as i64
+}
+
+// Test only: 1 = a function that keeps its slots, because the proof does not know an instruction of
+// it, is named on fd 2: `opt.home.unknown: ` and the first 40 bytes of its text. Shipped: silence.
+pub fn nbhp_test_mode() -> i64 {
+    0
+}
+// The function whose text begins at address `text` keeps its slots.
+pub fn nbhp_say_unknown(text: i64) -> i64 {
+    if nbhp_test_mode() == 0 {
+        return 0;
+    }
+    let m: i64 = __mind_alloc(72);
+    __mind_store_i64(m, 7308620263538847855);
+    __mind_store_i64(m + 8, 7959953386440127790);
+    __mind_store_i64(m + 16, 8250);
+    let mut i: i64 = 0;
+    while i < 40 {
+        __mind_store_i8(m + 18 + i, __mind_load_i8(text + i));
+        i = i + 1;
+    }
+    __mind_store_i8(m + 58, 10);
+    __mind_write(2, m, 59, 0 - 1)
+}

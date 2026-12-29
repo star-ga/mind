@@ -14,7 +14,7 @@ import tempfile
 import time
 
 from _selfhost_alloc_rows import SEAM_PARTS, SPEED_LOOPS, order_problems, speed_cycles, speed_ratio, without_hash  # the native_opt speed gates and row helpers
-from _selfhost_sources import _REPO, COMPILER_UNIT_DRIVERS, SELF_MAGIC, capture_bundle, note_desc, core_limit_check, core_limit_argv, direct_compile_cli, mint_stage2, self_mode_image, start_child  # COMPILER_UNIT_DRIVERS call compiler fns: compiler source, in self mode
+from _selfhost_sources import COMPILER_COMPONENTS, _REPO, COMPILER_UNIT_DRIVERS, SELF_MAGIC, capture_bundle, note_desc, core_limit_check, core_limit_argv, direct_compile_cli, mint_stage2, self_mode_image, start_child  # COMPILER_UNIT_DRIVERS call compiler fns: compiler source, in self mode
 from _selfhost_alloc_rows import full_note_facts, full_note_selftest, is_full_source  # the native_opt Full note rule
 from _selfhost_string_rows import _tsv_rows, add_string_rows_args, load_string_rows, string_rows_main
 from _w8_native import _libc_admitted, group_accrows_admitted, group_kernel_change, group_kernel_reason  # admission rows; kinds 87-89
@@ -753,6 +753,7 @@ def speed_programs(nfuzz: int) -> list[tuple[str, str]]:
 def add_selfhost_args(ap) -> None:
     """The compiler-only modes of native_lane_value_shapes_smoke.py (no mindc binary needed)."""
     ap.add_argument("--mint-stage2", metavar="OUT")
+    ap.add_argument("--home-slots", metavar="COMPILER", help="a compiler of --mint-switch nbhp_test_mode=1: the functions of the compiler source that keep their slots at level full are those of HOME_SLOTS.txt")
     ap.add_argument("--assert-fixed-point", action="store_true")
     ap.add_argument("--mint-switch", action="append", default=[], metavar="FN=DIGIT",
                     help="test only: mint a measuring compiler (nbo_test_mode=1 poison, nbo_pass_mask=1|2|4 one pass)")
@@ -768,8 +769,26 @@ def add_selfhost_args(ap) -> None:
     add_string_rows_args(ap)
 
 
+def home_slots(compiler: pathlib.Path) -> int:
+    """The functions of the compiler's own source that have a register plan and keep their slots at level full, because the
+    proof of the final code does not know an instruction of theirs: the names of testdata/native_lsra/HOME_SLOTS.txt, no other."""
+    here = pathlib.Path(__file__).parent
+    bundle = capture_bundle(_REPO, COMPILER_COMPONENTS)
+    lo, _ = struct.unpack("<qq", bundle.stdin_image[:16])
+    text = bundle.stdin_image[16:]
+    text = text[:lo] + b"// mind: native_opt = full\n" + text[lo:]
+    ran = start_child([str(compiler)], self_mode_image(struct.pack("<qq", lo, len(text)) + text, compiler), capture_output=True, timeout=900)
+    found = sorted(re.findall(r"opt\.home\.unknown: (?:pub )?fn (\w+)", ran.stderr.decode(errors="replace")))
+    pinned = [r for r in (here / "testdata/native_lsra/HOME_SLOTS.txt").read_text().split("\n") if r and not r.startswith("#")]
+    made = ran.returncode == 0 and ran.stdout[:4] == b"\x7fELF"
+    print(f"home slots: image {made}, {len(found)} functions keep their slots {found}, pinned {pinned}")
+    return 0 if made and found == pinned else 1
+
+
 def selfhost_modes_main(args, extra: list[tuple[str, str]]) -> int | None:
     """Run the compiler-only mode asked for; None when none was (`extra`: more identity programs)."""
+    if args.home_slots:
+        return home_slots(pathlib.Path(args.home_slots))
     if args.mint_stage2:
         digest = mint_stage2(pathlib.Path(args.mint_stage2), assert_fixed_point=args.assert_fixed_point,
                              switches=tuple(tuple(s.split("=", 1)) for s in args.mint_switch))

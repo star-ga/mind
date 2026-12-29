@@ -201,7 +201,7 @@ pub fn nbhm_same(hp: i64, c: i64, n: i64, p: i64, q: i64) -> i64 {
         return len;
     }
     let f: i64 = __mind_load_i64(ic + 32);
-    if nbhp_raw(hp, __mind_load_i64(c + 104), p, len, (f == nbhd_stop()) as i64, fin + q, __mind_load_i64(ic + 8)) == 0 {
+    if nbhp_raw(hp, __mind_load_i64(c + 104), p, len, (f == nbhd_stop()) as i64, fin + q, ic) == 0 {
         return len + nbhm_bad(c);
     }
     let mut k: i64 = len;
@@ -368,11 +368,7 @@ pub fn nbh_proof(hp: i64, code: String, values: i64) -> i64 {
     if __mind_load_i64(hp + 64) != 0 {
         return 0;
     }
-    let says: i64 = nbhm_verify(hp, string_addr(code), string_len(code));
-    if says == 2 {
-        return nbhp_not_known();
-    }
-    says
+    nbhm_verify(hp, string_addr(code), string_len(code))
 }
 
 // The literals of a function are written by each run: the final one starts where the

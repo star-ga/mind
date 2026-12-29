@@ -25,6 +25,8 @@ fn hf_cell() -> i64 {
     let tags: i64 = __mind_alloc(200);
     __mind_store_i64(tags, n);
     __mind_store_i64(hp + 16, n);
+    // The plan saves every register of the caller that is a home.
+    __mind_store_i64(hp + 168, 31);
     __mind_store_i64(hp + 104, roots);
     __mind_store_i64(hp + 112, nbh_fill(__mind_alloc(n * 8), n, 0 - 1));
     __mind_store_i64(hp + 136, nbh_fill(tags + 16, n, 0));
