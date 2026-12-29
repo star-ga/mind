@@ -106,6 +106,7 @@ number with two rows, a use without a row and a row without a use are red. A new
 | plan | 272 | nb_opt_home.mind | the blocks of the frame of the last run |
 | plan | 280 | nb_opt_addr.mind | the address of each value that is one, in parts |
 | plan | 288 | nb_opt_cast.mind | the conversion whose remainder is one operation with it |
+| plan | 296 | nb_opt_home_plan.mind | the operations that can take rdx for an index |
 | flag | 0 | main.mind | argv is read |
 | flag | 1-2 | nb_part_dispatch.mind | start guards: ymm, rdtscp |
 | flag | 3 | nb_opt_level.mind | the level full |

@@ -5,8 +5,8 @@
 // Register homes of the HOME lowering, part 9: the independent check of a plan. It knows
 // nothing of lives, weights or the sharing rules. It walks the code of the record run along
 // its jumps and holds for each value the SET OF PLACES that hold its present content: the
-// registers (bits 0..22), its own slot (bit 23), the slot of the value whose place it shares
-// (bit 24). An operation that reads a value must find the place that the plan names in that
+// registers (bits 0..26), its own slot (bit 27), the slot of the value whose place it shares
+// (bit 28). An operation that reads a value must find the place that the plan names in that
 // set; a write empties the place for every other value; a register event empties the
 // register; where two ways meet, only what both hold is left. A loop is walked until
 // nothing changes. 1 = every read of the plan finds its content.
@@ -15,10 +15,10 @@
 import nb_opt_home;
 
 pub fn nbhc_own() -> i64 {
-    8388608
+    134217728
 }
 pub fn nbhc_shared() -> i64 {
-    16777216
+    268435456
 }
 
 // The walk cell: +0 the sets now, +8 1 when this place is reachable, +16 for each code

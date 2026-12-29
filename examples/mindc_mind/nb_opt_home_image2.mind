@@ -338,7 +338,7 @@ pub fn nbh_plan(hp: i64, code: String, values: i64) -> i64 {
     if nbhv_ok(hp) * nbcv_ok(hp) == 0 {
         return 0 - 1;
     }
-    let _g: i64 = nbh3_reads(hp) + nbh_give(hp, nbh_share(hp));
+    let _g: i64 = nbh3_reads(hp) + nbh_index_takes(hp) + nbh_give(hp, nbh_share(hp));
     if __mind_load_i64(hp + 128) == 0 {
         return 0;
     }

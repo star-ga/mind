@@ -99,19 +99,19 @@ pub fn nbh_get(hp: i64, code: String, s: i64, c: i64) -> String {
     }
     let to: i64 = nbr_hw(c);
     if r < 0 {
-        if c >= 9 {
+        if c >= 13 {
             return nbh_rs(code, 242, 0, 3856, to, nbh_root(hp, s));
         }
         return nbh_rs(code, 0, 1, 139, to, nbh_root(hp, s));
     }
     let from: i64 = nbr_hw(r);
-    if c >= 9 {
-        if r >= 9 {
+    if c >= 13 {
+        if r >= 13 {
             return nbh_rr(code, 0, 0, 3880, to, from);
         }
         return nbh_rr(code, 102, 1, 3950, to, from);
     }
-    if r >= 9 {
+    if r >= 13 {
         return nbh_rr(code, 102, 1, 3966, from, to);
     }
     nbh_rr(code, 0, 1, 139, to, from)
@@ -124,19 +124,19 @@ pub fn nbh_put(hp: i64, code: String, d: i64, c: i64) -> String {
     }
     let from: i64 = nbr_hw(c);
     if r < 0 {
-        if c >= 9 {
+        if c >= 13 {
             return nbh_rs(code, 242, 0, 3857, from, nbh_root(hp, d));
         }
         return nbh_rs(code, 0, 1, 137, from, nbh_root(hp, d));
     }
     let to: i64 = nbr_hw(r);
-    if c >= 9 {
-        if r >= 9 {
+    if c >= 13 {
+        if r >= 13 {
             return nbh_rr(code, 0, 0, 3880, to, from);
         }
         return nbh_rr(code, 102, 1, 3966, from, to);
     }
-    if r >= 9 {
+    if r >= 13 {
         return nbh_rr(code, 102, 1, 3950, to, from);
     }
     nbh_rr(code, 0, 1, 139, to, from)
@@ -154,7 +154,7 @@ pub fn nbh_get_x0(hp: i64, code: String, s: i64) -> String {
     if r < 0 {
         return nbh_rs(code, 242, 0, 3856, 0, nbh_root(hp, s));
     }
-    if r >= 9 {
+    if r >= 13 {
         return nbh_rr(code, 0, 0, 3880, 0, nbr_hw(r));
     }
     nbh_rr(code, 102, 1, 3950, 0, nbr_hw(r))
@@ -164,7 +164,7 @@ pub fn nbh_put_x0(hp: i64, code: String, d: i64) -> String {
     if r < 0 {
         return nbh_rs(code, 242, 0, 3857, 0, nbh_root(hp, d));
     }
-    if r >= 9 {
+    if r >= 13 {
         return nbh_rr(code, 0, 0, 3880, nbr_hw(r), 0);
     }
     nbh_rr(code, 102, 1, 3966, 0, nbr_hw(r))
@@ -244,7 +244,7 @@ pub fn nbh_fbin(plan: i64, code: String, sel: i64, a: i64, b: i64, d: i64) -> St
         return nbh_end(plan, code);
     }
     let rd: i64 = nbh_reg(hp, d);
-    if rd >= 9 {
+    if rd >= 13 {
         // The right operand must outlive the copy of the left one.
         if rd == nbh_reg(hp, a) {
             return nbh_end(plan, nbh_fop(hp, code, sel, nbr_hw(rd), b));
@@ -262,18 +262,18 @@ pub fn nbh_fcmp(plan: i64, code: String, a: i64, b: i64) -> String {
         let _b: i64 = nbh_begin(hp, code) + nbh_markf(hp, a, nbh_k_use()) + nbh_markf(hp, b, nbh_k_use());
     }
     let ra: i64 = nbh_reg(hp, a);
-    let c1: String = if ra >= 9 {
+    let c1: String = if ra >= 13 {
         code
     } else {
         nbh_rv(hp, code, 242, 0, 3856, 0, a)
     };
-    let x: i64 = if ra >= 9 {
+    let x: i64 = if ra >= 13 {
         nbr_hw(ra)
     } else {
         0
     };
     let rb: i64 = nbh_reg(hp, b);
-    if rb >= 9 {
+    if rb >= 13 {
         return nbh_end(plan, nbh_rr(c1, 102, 0, 3886, x, nbr_hw(rb)));
     }
     nbh_end(plan, nbh_rv(hp, c1, 102, 0, 3886, x, b))
@@ -293,13 +293,13 @@ pub fn nbh_fconst(plan: i64, code: String, bits: i64, d: i64) -> String {
             return nbh_end(plan, nbh_put_rax(hp, nbim_load_rax(code, bits), d));
         }
     }
-    if rd >= 9 {
+    if rd >= 13 {
         if bits == 0 {
             return nbh_end(plan, nbh_rr(code, 0, 0, 3927, nbr_hw(rd), nbr_hw(rd)));
         }
     }
     let c1: String = nb_le(nb_push(nb_push(code, 72), 184), bits, 8);
-    if rd >= 9 {
+    if rd >= 13 {
         return nbh_end(plan, nbh_rr(c1, 102, 1, 3950, nbr_hw(rd), 0));
     }
     nbh_end(plan, nbh_rs(nbh_rr(c1, 102, 1, 3950, 0, 0), 242, 0, 3857, 0, d))
@@ -319,7 +319,7 @@ pub fn nbh_from_int(plan: i64, code: String, a: i64, d: i64) -> String {
         return nbh_end(plan, code);
     }
     let rd: i64 = nbh_reg(hp, d);
-    let x: i64 = if rd >= 9 {
+    let x: i64 = if rd >= 13 {
         nbr_hw(rd)
     } else {
         0
@@ -331,7 +331,7 @@ pub fn nbh_from_int(plan: i64, code: String, a: i64, d: i64) -> String {
     } else {
         nbh_rs(c1, 242, 1, 3882, x, nbh_root(hp, a))
     };
-    if rd >= 9 {
+    if rd >= 13 {
         return nbh_end(plan, c2);
     }
     nbh_end(plan, nbh_put_x0(hp, c2, d))

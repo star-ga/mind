@@ -67,9 +67,9 @@ pub fn nbhp_unknown(s: i64) -> i64 {
     __mind_store_i64(s + 96, 1);
     0
 }
-// rax, rcx, rdx, r10, r11, xmm0, xmm1 and the flags hold no value of the plan.
+// rax, xmm0, xmm1 and the flags hold no value of the plan.
 pub fn nbhp_work() -> i64 {
-    4295166983
+    4295163905
 }
 // The place of value v in the final form: a register, or 64 + the slot of its root. regs = the
 // register of each root now.
@@ -256,7 +256,9 @@ pub fn nbhp_results(hp: i64, s: i64, regs: i64, i: i64, e: i64) -> i64 {
 pub fn nbhp_only(hp: i64, s: i64, regs: i64, i: i64, e: i64, made: i64) -> i64 {
     let a: i64 = __mind_load_i64(s + 16);
     let b: i64 = __mind_load_i64(s + 24);
-    let free: i64 = (made >> 1) | nbhp_work() | __mind_load_i64(a + 992);
+    // The plan was proven with rdx lost at an operation that takes its index there.
+    let index: i64 = __mind_load_i64(__mind_load_i64(hp + 296) + (i - 1) * 8) * 4;
+    let free: i64 = (made >> 1) | nbhp_work() | __mind_load_i64(a + 992) | index;
     let w: i64 = __mind_load_i64(b + 992);
     if (w & free) != w {
         return 0;

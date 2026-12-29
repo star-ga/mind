@@ -11,9 +11,10 @@
 // PART RULE: intrinsics only.
 //
 // Home registers, the bits of every mask: 0 rbx, 1 r12, 2 r13, 3 r14, 4 r15 (a call keeps
-// them), 5 rsi, 6 rdi, 7 r8, 8 r9, 9..22 xmm2..xmm15 (a call destroys them). rax, rcx, rdx,
-// r10, r11, xmm0 and xmm1 are work registers of the emitters and never a home: a shift takes
-// its count in rcx, a guarded division writes r10, the store of an f64 writes r10 and r11.
+// them), 5 rsi, 6 rdi, 7 r8, 8 r9, 9 rcx, 10 rdx, 11 r10, 12 r11, 13..26 xmm2..xmm15 (a call
+// destroys them). rax, xmm0 and xmm1 are work registers of the emitters and never a home. So are
+// rcx, rdx, r10 and r11 in some operations (a store, a division, a shift by a name, the store of an
+// f64): there no value lives in them (nbh_scratch).
 
 // The answer cell: +0 length, +8 mask, +16 slot displacement (0: none), +24 1 when the slot
 // is written only, 0 when it is read (also), +32 flow, +40 target, +48 prefix 66/F2/F3
@@ -40,9 +41,9 @@ pub fn nbhd_stop() -> i64 {
 pub fn nbhd_sys() -> i64 {
     5
 }
-// The registers that a call or a system call destroys: codes 5..22.
+// The registers that a call or a system call destroys: codes 5..26.
 pub fn nbhd_lost() -> i64 {
-    8388576
+    134217696
 }
 
 pub fn nbhd_gp(r: i64) -> i64 {
@@ -64,13 +65,19 @@ pub fn nbhd_gp(r: i64) -> i64 {
     if r >= 12 {
         return 1 << (r - 11);
     }
+    if r >= 10 {
+        return 1 << (r + 1);
+    }
+    if (r == 1) as i64 + (r == 2) as i64 == 1 {
+        return 1 << (r + 8);
+    }
     0
 }
 pub fn nbhd_xmm(x: i64) -> i64 {
     if x < 2 {
         return 0;
     }
-    1 << (x + 7)
+    1 << (x + 11)
 }
 // A byte register: codes 4..7 are ah, ch, dh, bh without a REX byte.
 pub fn nbhd_byte(r: i64, rex: i64) -> i64 {

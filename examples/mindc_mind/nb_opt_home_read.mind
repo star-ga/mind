@@ -18,10 +18,16 @@ pub fn nbhr_flags() -> i64 {
 pub fn nbhr_all() -> i64 {
     8589934591
 }
-// The bit number of home code c (0..22).
+// The bit number of home code c (0..26).
 pub fn nbhr_home(c: i64) -> i64 {
+    if c >= 13 {
+        return c + 5;
+    }
+    if c >= 11 {
+        return c - 1;
+    }
     if c >= 9 {
-        return c + 9;
+        return c - 8;
     }
     if c >= 5 {
         return c + 1;
@@ -34,7 +40,7 @@ pub fn nbhr_home(c: i64) -> i64 {
 
 // The number of home codes.
 pub fn nbhr_homes() -> i64 {
-    23
+    27
 }
 
 // The operand cell: +0 opcode (0F xx is 3840 + xx), +8 prefix 66/F2/F3 or 0, +16 REX byte or 0,

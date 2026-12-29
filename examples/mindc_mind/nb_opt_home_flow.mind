@@ -227,7 +227,7 @@ pub fn nbhp_raw(hp: i64, s: i64, p: i64, len: i64, stops: i64, fin: i64, told: i
     }
     if op == 3845 {
         // rax, rdi, rsi, rdx, r10, r8, r9 go in; rax comes back, rcx and r11 are lost.
-        if (j & 1) + (j & loaded & 1988) != 0 {
+        if (j & 1) + (j & loaded & 1988) + (1 - nbhp_told(told, 2050)) != 0 {
             return 0;
         }
         __mind_store_i64(s + 32, j | 4294969346);

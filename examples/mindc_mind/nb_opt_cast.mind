@@ -159,7 +159,7 @@ pub fn nbcm_code(hp: i64, code: String, r: i64, v: i64, d: i64) -> String {
         0
     };
     let rx: i64 = nbh_reg(hp, x);
-    let c1: String = if rx >= 9 {
+    let c1: String = if rx >= 13 {
         nbh_rr(code, 242, 1, 3884, to, nbr_hw(rx))
     } else {
         nbh_rs(code, 242, 1, 3884, to, nbh_root(hp, x))
