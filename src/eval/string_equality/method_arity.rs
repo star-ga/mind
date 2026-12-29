@@ -14,6 +14,9 @@ use crate::ast::{Node, Span};
 fn takes(fact: &Fact, method: &str) -> Option<usize> {
     let list = match fact {
         Fact::Elems(element, _) if **element != Fact::Never => true,
+        Fact::Vec(_) => true,
+        // `Vec` without its element, as `vec_new()` gives it.
+        Fact::Record(name) if name == "std.vec.Vec" => true,
         Fact::Map(..) => false,
         _ => return None,
     };
