@@ -10,6 +10,7 @@
 // check then says that it does not know, never that it is well.
 // PART RULE: intrinsics and other parts only.
 
+import nb_opt_home_held;
 import nb_opt_home_read;
 import nb_opt_home_term;
 
@@ -39,7 +40,9 @@ pub fn nbhx_clear(m: i64) -> i64 {
 }
 // What stands at the begin. The cell: +0 count, +8 (slot of the record form, place in the final
 // form) for each value that the operation reads (up to 24), +392 the registers that are not the
-// same in both forms, +400 1 = every slot and register holds a value of its own (nbhp_moves).
+// same in both forms, +400 1 = every slot and register holds a value of its own (nbhp_moves), 2 =
+// a slot holds the value of its name (nbhp_out), +408 the values that the final code does not make
+// (nb_opt_home_held.mind).
 pub fn nbhx_entry(m: i64, place: i64) -> i64 {
     let t: i64 = __mind_load_i64(m + 1000);
     let e: i64 = __mind_load_i64(m + 1008);
@@ -47,6 +50,11 @@ pub fn nbhx_entry(m: i64, place: i64) -> i64 {
         return nbhq_two(t, nbhq_value(), place, 0);
     }
     let f: i64 = __mind_load_i64(m + 784);
+    if __mind_load_i64(e + 400) == 2 {
+        if place >= 64 {
+            return nbhx_held(m, e, place - 64);
+        }
+    }
     let n: i64 = __mind_load_i64(e);
     let mut i: i64 = 0;
     while i < n {
@@ -64,6 +72,9 @@ pub fn nbhx_entry(m: i64, place: i64) -> i64 {
     if place >= 64 {
         // A slot that the operation does not name as read.
         if f == 0 {
+            if nbhh_find(__mind_load_i64(e + 408), place - 64) != 0 {
+                return nbhx_held(m, e, place - 64);
+            }
             return nbhq_stop(t);
         }
         return nbhq_other(t, f);
@@ -72,6 +83,37 @@ pub fn nbhx_entry(m: i64, place: i64) -> i64 {
         return nbhq_two(t, nbhq_first(), place, 0);
     }
     nbhq_other(t, f)
+}
+// The term of value v, that no place holds: its formula.
+pub fn nbhx_held(m: i64, e: i64, v: i64) -> i64 {
+    let r: i64 = nbhh_find(__mind_load_i64(e + 408), v);
+    let t: i64 = __mind_load_i64(m + 1000);
+    if r == 0 {
+        return nbhh_name(t, v);
+    }
+    let a: i64 = nbhx_part(m, e, __mind_load_i64(r + 32));
+    let b: i64 = if __mind_load_i64(r + 48) >= 0 {
+        nbhx_part(m, e, __mind_load_i64(r + 48))
+    } else {
+        a
+    };
+    nbhh_term(t, r, a, b)
+}
+// The content of value v, that a formula names: the operation has to read it.
+pub fn nbhx_part(m: i64, e: i64, v: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    if __mind_load_i64(e + 400) == 2 {
+        return nbhh_name(t, v);
+    }
+    let n: i64 = __mind_load_i64(e);
+    let mut i: i64 = 0;
+    while i < n {
+        if __mind_load_i64(e + 8 + i * 16) == v {
+            return nbhq_two(t, nbhq_value(), __mind_load_i64(e + 16 + i * 16), 0);
+        }
+        i = i + 1;
+    }
+    nbhq_stop(t)
 }
 // Register r: 0..15 general, 16..31 xmm, 32 the flags.
 pub fn nbhx_reg(m: i64, r: i64) -> i64 {
@@ -241,25 +283,4 @@ pub fn nbhx_one_nan(m: i64, code: i64, p: i64) -> i64 {
     let _c: i64 = nbhx_to_reg(m, 11, nbhq_num(t, 9218868437227405312));
     let _d: i64 = nbhx_to_reg(m, 32, nbhq_pair(t, 22, 0, v, 0));
     33
-}
-// movsd xmm1,x ; xor eax,eax ; ucomisd xmm1,xmm1 ; jp end ; movabs rax,MAX ; movmskpd ecx,xmm1 ;
-// and ecx,1 ; add rax,rcx
-pub fn nbhx_repair(m: i64, x: i64, code: i64, q: i64, r: i64, v: i64) -> i64 {
-    if r != 0 {
-        return 0;
-    }
-    if __mind_load_i64(x + 40) != 5 {
-        return 0;
-    }
-    if nbhx_is(code, q + 6, 2366640114, 4) * ((nbhr_int(code, q + 10, 4) == __mind_load_i64(x + 64)) as i64) == 0 {
-        return 0;
-    }
-    if nbhx_is(code, q + 14, 1475713027581329457, 8) + nbhx_is(code, q + 22, 47176, 2) + nbhx_is(code, q + 24, 9223372036854775807, 8) != 3 {
-        return 0;
-    }
-    if nbhx_is(code, q + 32, 529431111143270, 7) + nbhx_is(code, q + 39, 13107528, 3) != 2 {
-        return 0;
-    }
-    let _c: i64 = nbhx_to_reg(m, 1, nbhq_other(__mind_load_i64(m + 1000), 0));
-    q + 42
 }

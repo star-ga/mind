@@ -17,6 +17,7 @@
 import nb_opt_home;
 import nb_opt_home_check;
 import nb_opt_home_exec;
+import nb_opt_home_held;
 import nb_opt_home_read;
 import nb_opt_home_step;
 import nb_opt_home_term;
@@ -28,15 +29,19 @@ import nb_opt_home_term;
 // often each value is read, +72 for each value 1 = an instruction outside uses its slot, 2 = an
 // operation that makes it is not there, +80 reads and writes of an instruction, +88 operand
 // cell, +96 1 = not known, +104 the state in front of each instruction, +112 registers of which
-// only the low byte is the same (+2^40: ah too).
+// only the low byte is the same (+2^40: ah too), +120 the values that the final code does not make
+// (nb_opt_home_held.mind), +128 for each position the first place of a jump that comes in there.
 pub fn nbhp_new(hp: i64) -> i64 {
     let n: i64 = __mind_load_i64(hp + 152);
     let ns: i64 = __mind_load_i64(hp + 16);
-    let s: i64 = nbh_fill(__mind_alloc(120), 15, 0);
+    let s: i64 = nbh_fill(__mind_alloc(136), 17, 0);
     let t: i64 = nbhq_new();
-    let e: i64 = nbh_fill(__mind_alloc(408), 51, 0);
+    let e: i64 = nbh_fill(__mind_alloc(416), 52, 0);
     __mind_store_i64(s, t);
     __mind_store_i64(s + 8, e);
+    __mind_store_i64(s + 120, nbhh_new());
+    __mind_store_i64(e + 408, __mind_load_i64(s + 120));
+    __mind_store_i64(s + 128, nbh_fill(__mind_alloc(n * 8 + 8), n + 1, n));
     __mind_store_i64(s + 16, nbhx_new(t, e, 0));
     __mind_store_i64(s + 24, nbhx_new(t, e, 1));
     __mind_store_i64(s + 56, nbh_fill(__mind_alloc(n * 8 + 8), n + 1, 0));
@@ -101,6 +106,9 @@ pub fn nbhp_op(hp: i64, s: i64, regs: i64, fin: i64, q: i64, end: i64, i: i64, e
     __mind_store_i64(s + 32, __mind_load_i64(s + 32) | (__mind_load_i64(s + 112) & nbhr_all()));
     let a: i64 = __mind_load_i64(s + 16);
     let b: i64 = __mind_load_i64(s + 24);
+    if nbhp_log(hp, i + 1, 2) >= nbhp_left_out() {
+        return nbhp_out(hp, s, i, e) * (q == end) as i64;
+    }
     if nbhp_reads(hp, s, regs, i + 1, e - 1) == 0 {
         return 1 + nbhp_unknown(s);
     }
@@ -140,6 +148,42 @@ pub fn nbhp_op(hp: i64, s: i64, regs: i64, fin: i64, q: i64, end: i64, i: i64, e
     }
     1
 }
+// What nb_opt_addr.mind and nb_opt_cast.mind add to the kinds of an operation that stands in the
+// instruction of its one reader.
+pub fn nbhp_left_out() -> i64 {
+    32
+}
+// Operation [i, e) of the log has no final code: what its record code makes is held as a formula of
+// what it reads. 0 = somebody reads the value from its place.
+pub fn nbhp_out(hp: i64, s: i64, i: i64, e: i64) -> i64 {
+    let t: i64 = __mind_load_i64(s);
+    let cell: i64 = __mind_load_i64(s + 8);
+    let a: i64 = __mind_load_i64(s + 16);
+    __mind_store_i64(cell, 0);
+    __mind_store_i64(cell + 392, nbhr_all());
+    __mind_store_i64(cell + 400, 2);
+    let from: i64 = nbhp_log(hp, i, 0);
+    let known: i64 = nbhp_run(a, __mind_load_i64(hp + 144), from, nbhp_log(hp, e - 1, 0));
+    if (known == 0) as i64 + __mind_load_i64(a + 792) + (__mind_load_i64(a + 264) != 1) as i64 != 0 {
+        return 1 + nbhp_unknown(s);
+    }
+    let v: i64 = __mind_load_i64(a + 272);
+    let x: i64 = __mind_load_i64(a + 280);
+    let at: i64 = __mind_load_i64(s + 72) + v * 8;
+    __mind_store_i64(at, __mind_load_i64(at) | 2);
+    if __mind_load_i64(__mind_load_i64(s + 64) + v * 8) + (__mind_load_i64(at) & 1) != 0 {
+        return 0;
+    }
+    let h: i64 = __mind_load_i64(s + 120);
+    let _m: i64 = nbhh_made(h, v);
+    if nbhh_hold(h, t, v, from, x) + __mind_load_i64(t + 16) != 1 {
+        let _u: i64 = nbhp_unknown(s);
+    }
+    __mind_store_i64(s + 32, __mind_load_i64(s + 32) | __mind_load_i64(a + 992));
+    __mind_store_i64(s + 40, 0);
+    __mind_store_i64(s + 48, 0);
+    1
+}
 // The values that the entries [i, e) read, with their places. 0 = too many.
 pub fn nbhp_reads(hp: i64, s: i64, regs: i64, i: i64, e: i64) -> i64 {
     let cell: i64 = __mind_load_i64(s + 8);
@@ -174,11 +218,15 @@ pub fn nbhp_results(hp: i64, s: i64, regs: i64, i: i64, e: i64) -> i64 {
     let mut some: i64 = 0;
     let mut x: i64 = i;
     while x < e {
+        if nbhp_log(hp, x, 2) == nbh_k_own() {
+            let _o: i64 = nbhh_made(__mind_load_i64(s + 120), nbhp_log(hp, x, 1));
+        }
         if nbhp_makes(nbhp_log(hp, x, 2)) == 1 {
             some = 1;
             let v: i64 = nbhp_log(hp, x, 1);
             let p: i64 = nbhp_place(hp, regs, v);
             let want: i64 = nbhx_slot(a, v);
+            let _h: i64 = nbhh_made(__mind_load_i64(s + 120), v);
             let have: i64 = if p < 64 {
                 nbhx_reg(b, p)
             } else {

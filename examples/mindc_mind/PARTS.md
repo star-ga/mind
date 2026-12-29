@@ -697,6 +697,8 @@ its slot, the final form follows the plan. `nb_opt_home_check.mind` proves the p
   or the reader of the plan. For each instruction it says which registers and flags are read and which are written.
 - `nb_opt_home_term.mind`, `nb_opt_home_step.mind`, `nb_opt_home_exec.mind`: a machine that runs instructions on
   terms. Equal terms have equal numbers; the width and the order of the operands stand in the term.
+- `nb_opt_home_held.mind`: a value that stands in the instruction of its one reader (an address in parts, a
+  conversion with its remainder) is held as a formula, made from the record code. `nb_opt_home_cvt.mind`: f64 to i64.
 - `nb_opt_home_same.mind`: one operation. Each value that it makes is in its place, or nobody reads it. The
   accesses to memory and the divisions are the same, in the same order. It writes nothing else.
 - `nb_opt_home_flow.mind`: every move of a loop, of the entry and of a return is there. The code between the

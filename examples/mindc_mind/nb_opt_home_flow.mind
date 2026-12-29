@@ -15,6 +15,7 @@
 import nb_opt_home;
 import nb_opt_home_check;
 import nb_opt_home_exec;
+import nb_opt_home_held;
 import nb_opt_home_read;
 import nb_opt_home_same;
 import nb_opt_home_step;
@@ -128,11 +129,13 @@ pub fn nbhp_at(s: i64, p: i64) -> i64 {
         __mind_store_i64(s + 32, __mind_load_i64(s + 32) | (j & nbhr_all()));
         __mind_store_i64(s + 40, 0);
         __mind_store_i64(s + 48, 0);
+        let _h: i64 = nbhh_met(__mind_load_i64(s + 120), __mind_load_i64(__mind_load_i64(s + 128) + p * 8));
     }
     0
 }
 // The jump back of a loop comes in here: every register can differ.
 pub fn nbhp_top(s: i64) -> i64 {
+    __mind_store_i64(__mind_load_i64(s + 120), 0);
     __mind_store_i64(s + 32, nbhp_every());
     __mind_store_i64(s + 40, 0);
     __mind_store_i64(s + 48, 0);
@@ -152,6 +155,10 @@ pub fn nbhp_jump(hp: i64, s: i64, p: i64, t: i64, differ: i64) -> i64 {
     if t > p {
         let at: i64 = __mind_load_i64(s + 56) + t * 8;
         __mind_store_i64(at, __mind_load_i64(at) | differ | 1099511627776);
+        let first: i64 = __mind_load_i64(s + 128) + t * 8;
+        if __mind_load_i64(first) > p {
+            __mind_store_i64(first, p);
+        }
         return 1;
     }
     if nbhc_loop_at(hp, t, p) >= 0 {
@@ -190,9 +197,10 @@ pub fn nbhp_raw(hp: i64, s: i64, p: i64, len: i64, stops: i64, fin: i64) -> i64 
         return 1 + nbhp_unknown(s);
     }
     let op: i64 = __mind_load_i64(x);
-    if op == 232 {
-        // Arguments: rdi, rsi, rdx, rcx, r8, r9 and xmm0..xmm7. Results: rax and xmm0.
-        if (j & loaded & 16712646) != 0 {
+    if (op == 232) as i64 + nbhr_by_r11(x, code) == 1 {
+        // Arguments: rdi, rsi, rdx, rcx, r8, r9 and xmm0..xmm7, and the r11 of `call [r11]`.
+        // Results: rax and xmm0.
+        if (j & loaded & 16714694) != 0 {
             return 0;
         }
         __mind_store_i64(s + 32, (j | 8589873095) - 65537);
@@ -293,6 +301,7 @@ pub fn nbhp_raw_slot(s: i64, x: i64) -> i64 {
     }
     let at: i64 = __mind_load_i64(s + 72) + id * 8;
     __mind_store_i64(at, __mind_load_i64(at) | 1);
+    let _h: i64 = nbhh_made(__mind_load_i64(s + 120), id);
     ((__mind_load_i64(at) & 2) == 0) as i64
 }
 // `sub rsp,frame` of the prologue: the final frame has room for the values and the saves.

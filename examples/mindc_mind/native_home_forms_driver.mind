@@ -8,7 +8,8 @@
 // check has to know every form (nb_opt_home_read.mind, nb_opt_home_exec.mind) and to prove it.
 // Two lines go out: `forms N`, `bad N` (the first bad ones by number). Status 0 = all proven.
 
-// The values of the plan: 0 = a, 1 = b, 2 = d, 3.. = slots of an operation.
+// The values of the plan: 0 = a, 1 = b, 2 = d, 3.. = slots of an operation; 3 is also the value that
+// stands in the instruction of its reader (an address in parts, a conversion with its remainder).
 fn hf_values() -> i64 {
     10
 }
@@ -31,6 +32,8 @@ fn hf_cell() -> i64 {
     __mind_store_i64(hp + 248, nbh_fill(__mind_alloc(n * 8), n, 1));
     __mind_store_i64(hp + 144, __mind_alloc(8));
     __mind_store_i64(hp + 152, 512);
+    __mind_store_i64(hp + 280, nbh_fill(__mind_alloc(n * 8), n, 0));
+    __mind_store_i64(hp + 288, nbh_fill(__mind_alloc(n * 8), n, 0));
     hp
 }
 // The forms by number. `v` a literal of the case, `far` an offset. 0-length = no such form.
@@ -115,10 +118,64 @@ fn hf_write(hc: i64, w: i64, v: i64) -> String {
     if w == 77 {
         return nb_val_load_rax(hc, 0, c);
     }
+    if w == 78 {
+        return nbh3_zero_test(hc, c, 0);
+    }
+    if w < 95 {
+        // The address v3 = a + b * 2^k + n, or a + n.
+        __mind_store_i64(ids, 3);
+        __mind_store_i64(ids + 8, 2);
+        return hf_mem(hc, c, hf_kind((w - 79) & 7), ids, v & 7);
+    }
+    if w == 95 {
+        return nbh3_lit(hc, c, op_mod(), 0 - 1, 1 << hf_power(v), 0, 3, 2);
+    }
     string_new()
 }
 fn hf_last() -> i64 {
-    78
+    96
+}
+// k of a remainder by 2^k: 1 to 31.
+fn hf_power(v: i64) -> i64 {
+    1 + (((v >> 40) ^ (v >> 7) ^ v) & 31) % 31
+}
+// The parts of value 3 for form w, in the table of the plan (final run), in the log (the operation
+// reads a and b in place of it) and in the list of the check. 0 = an ordinary form.
+fn hf_parts(hp: i64, s: i64, w: i64, v: i64) -> i64 {
+    let h: i64 = __mind_load_i64(s + 120);
+    __mind_store_i64(h, 0);
+    __mind_store_i64(__mind_load_i64(hp + 280) + 24, 0);
+    __mind_store_i64(__mind_load_i64(hp + 288) + 24, 0);
+    if w < 79 {
+        return 0;
+    }
+    let r: i64 = nbh_fill(__mind_alloc(48), 6, 0);
+    let row: i64 = nbh_fill(nbhh_row(h, 0), 8, 0);
+    __mind_store_i64(h, 1);
+    __mind_store_i64(row, 3);
+    __mind_store_i64(row + 48, 0 - 1);
+    if w == 95 {
+        __mind_store_i64(row + 16, 2);
+        __mind_store_i64(__mind_load_i64(hp + 288) + 24, r);
+        return nbha_set(hp, 1, 0, nbh_k_use()) + nbha_set(hp, 2, 0, nbh_k_f64());
+    }
+    let n: i64 = if nbim_fits(v) * nbim_fits(v + 7) == 0 { 77 } else { v };
+    __mind_store_i64(row + 16, 1);
+    __mind_store_i64(row + 24, 1);
+    __mind_store_i64(row + 56, n);
+    __mind_store_i64(r + 24, n);
+    __mind_store_i64(r + 40, v & 7);
+    __mind_store_i64(__mind_load_i64(hp + 280) + 24, r);
+    let _b: i64 = nbha_set(hp, 1, 0, nbh_k_use());
+    if w >= 87 {
+        __mind_store_i64(r + 8, 0 - 1);
+        return nbha_set(hp, 2, 3, nbh_k_int() + nbha_out());
+    }
+    __mind_store_i64(r + 8, 1);
+    __mind_store_i64(r + 16, (v ^ (v >> 3)) & 3);
+    __mind_store_i64(row + 40, 1 << ((v ^ (v >> 3)) & 3));
+    __mind_store_i64(row + 48, 1);
+    nbha_set(hp, 2, 1, nbh_k_use())
 }
 fn hf_op(i: i64) -> i64 {
     if i < 3 {
@@ -153,6 +210,9 @@ fn hf_mem(hc: i64, c: String, kind: i64, ids: i64, far: i64) -> String {
 }
 // The class of the values of form w: 1 = an f64 (a, b, d as bits 0, 1, 2).
 fn hf_f64(w: i64) -> i64 {
+    if w == 95 {
+        return 1;
+    }
     if w >= 35 {
         if w < 40 {
             return 7;
@@ -227,6 +287,9 @@ fn hf_literals(w: i64) -> i64 {
             return 14;
         }
     }
+    if w >= 79 {
+        return 14;
+    }
     1
 }
 fn hf_set(hp: i64, id: i64, c: i64) -> i64 {
@@ -243,6 +306,7 @@ fn hf_one(hc: i64, hp: i64, s: i64, w: i64, v: i64) -> i64 {
     let e: i64 = __mind_load_i64(hp + 32);
     __mind_store_i64(hp + 144, string_addr(rec));
     __mind_store_i64(hp + 152, string_len(rec));
+    let _p: i64 = hf_parts(hp, s, w, v);
     __mind_store_i64(hp, 2);
     __mind_store_i64(hp + 56, 0);
     let fin: String = hf_write(hc, w, v);

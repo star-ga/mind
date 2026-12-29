@@ -178,7 +178,7 @@ pub fn nbhr_roles(x: i64, code: i64) -> i64 {
         return 20001;
     }
     if op == 255 {
-        return 20003;
+        return 20003 * (ext < 2) as i64;
     }
     0
 }
@@ -367,16 +367,31 @@ pub fn nbhr_plain(op: i64, rex: i64) -> i64 {
     }
     0 - 1
 }
+// 1 for call [r11] = 41 FF 13: an entry of the allocator.
+pub fn nbhr_by_r11(x: i64, code: i64) -> i64 {
+    if __mind_load_i64(x) != 255 {
+        return 0;
+    }
+    (__mind_load_i64(x + 16) + 256 * nbhr_byte(code, __mind_load_i64(x + 80)) == 4929) as i64
+}
+// 1 for an address without a base register: [rip + number], [number], [index * 2^k + number].
+pub fn nbhr_no_base(x: i64, code: i64) -> i64 {
+    let m: i64 = nbhr_byte(code, __mind_load_i64(x + 80));
+    ((m >> 6) == 0) as i64 * ((__mind_load_i64(x + 40) & 7) == 5) as i64 * (__mind_load_i64(x + 32) < 0) as i64
+}
 // The position behind the instruction at p, with its operands in x; 0 = not known.
 pub fn nbhr_next(x: i64, code: i64, p: i64) -> i64 {
     let _o: i64 = nbhr_open(x, code, p);
     let op: i64 = __mind_load_i64(x);
+    if nbhr_by_r11(x, code) == 1 {
+        return __mind_load_i64(x + 80) + 1;
+    }
     let k: i64 = nbhr_plain(op, __mind_load_i64(x + 16));
     if k >= 0 {
         return __mind_load_i64(x + 80) + k;
     }
     let _m: i64 = nbhr_operand(x, code);
-    if nbhr_roles(x, code) == 0 {
+    if (nbhr_roles(x, code) == 0) as i64 + nbhr_no_base(x, code) != 0 {
         return 0;
     }
     __mind_load_i64(x + 72) + nbhr_tail(x, code, op)

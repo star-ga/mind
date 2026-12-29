@@ -7,6 +7,7 @@
 // for a form that has no arm here: the check then does not know the operation.
 // PART RULE: intrinsics and other parts only.
 
+import nb_opt_home_cvt;
 import nb_opt_home_read;
 import nb_opt_home_step;
 import nb_opt_home_term;
@@ -334,51 +335,4 @@ pub fn nbhx_f64(m: i64, x: i64, op: i64, reg: i64, w: i64) -> i64 {
         return 1;
     }
     0
-}
-
-// f64 to i64, what lies outside goes to the nearest i64 and a NaN to 0. `cvttsd2si r,x` stands in
-// `x` and `v` is the f64. The record form (nbfi_repair) and the final form (nbh_to_int) repair the
-// one answer of the processor that can be wrong, each in its way. The position behind, or 0.
-pub fn nbhx_to_int(m: i64, x: i64, code: i64, v: i64) -> i64 {
-    let r: i64 = __mind_load_i64(x + 24);
-    let q: i64 = __mind_load_i64(x + 72);
-    let rex: i64 = 72 + r / 8;
-    // cmp r,1 ; jno ..
-    if nbhx_is(code, q, rex + 256 * 131 + 65536 * (248 + (r & 7)) + 16777216, 4) * nbhx_is(code, q + 4, 113, 1) == 0 {
-        return 0;
-    }
-    let t: i64 = __mind_load_i64(m + 1000);
-    let end: i64 = q + 6 + nbhr_byte(code, q + 5);
-    let known: i64 = if __mind_load_i64(m + 784) == 0 {
-        nbhx_repair(m, x, code, q, r, v)
-    } else {
-        nbhx_repair_reg(m, code, q, r, v)
-    };
-    if known != end {
-        return 0;
-    }
-    let _a: i64 = nbhx_to_reg(m, r, nbhq_pair(t, 23, 0, v, 0));
-    let _b: i64 = nbhx_to_reg(m, 32, nbhq_other(t, __mind_load_i64(m + 784)));
-    let _c: i64 = nbhx_to_reg(m, 17, nbhq_other(t, __mind_load_i64(m + 784)));
-    end
-}
-// xmm0 = x ; xorps xmm1,xmm1 ; ucomisd xmm0,xmm1 ; jp zero ; jb end ; dec r ; jmp end ; zero: xor r,r
-pub fn nbhx_repair_reg(m: i64, code: i64, q: i64, r: i64, v: i64) -> i64 {
-    let n: i64 = nbhx_step(m, code, q + 6);
-    if n == 0 {
-        return 0;
-    }
-    if (nbhx_reg(m, 16) != v) as i64 + (r < 2) as i64 * (r != 0) as i64 != 0 {
-        return 0;
-    }
-    if nbhx_is(code, n, 13195023, 3) + nbhx_is(code, n + 3, 3241021286, 4) + nbhx_is(code, n + 7, 141690746, 4) != 3 {
-        return 0;
-    }
-    if nbhx_is(code, n + 11, 72 + r / 8 + 256 * 255 + 65536 * (200 + (r & 7)), 3) + nbhx_is(code, n + 14, 1003, 2) != 2 {
-        return 0;
-    }
-    if nbhx_is(code, n + 16, 72 + (r / 8) * 5 + 256 * 51 + 65536 * (192 + (r & 7) * 9), 3) == 0 {
-        return 0;
-    }
-    n + 19
 }
