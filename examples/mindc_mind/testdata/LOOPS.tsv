@@ -6,6 +6,7 @@
 # A fault with a name of its own (native_masked_copy) stands in the final code of a block of constant bytes, or in the mask of the registers that all blocks
 # write. program:function. The proof of the final code alone sees it: it says `opt.dropped home FUNCTION` and nothing else, the image, with that function in
 # its slots, is right, and with the same fault in a compiler whose proof always says yes (the change of `blind`) the output is another one.
+# nbh_proof answers 0 (refused), 1 (proven) or 2 (an instruction that it does not know), nothing else: `proof >= 0` in `blind` takes each of them for yes.
 native_row_test	off	(flags & nbo_flag_full()) * (nbo_pass_mask() & 16) == 0	(flags & nbo_flag_full()) * 0 == 0	
 native_row_test	1	nbrt_bin(op_sub(), nbrt_x(lx, 6), nbrt_int(1))	nbrt_bin(op_sub(), nbrt_x(lx, 6), nbrt_int(2))	yes_stop_row
 native_row_test	1	let read: i64 = nbrv_verdict(buf, node, body, nb, ordered, n_fns, __mind_load_i64(fx + 16));	let read: i64 = nb;	

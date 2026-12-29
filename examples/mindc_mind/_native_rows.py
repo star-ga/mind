@@ -299,10 +299,9 @@ def check_frame_block(wd) -> int:
 
 # The rules for loops: testdata/<folder>/*.mind -> the least count of programs. A program yes_* has another image without the rule of its folder, each other one the same, and refused_* has none. A first line `// args: ..` names the runs. The programs of LOOP_OTHER only have to give equal output: numbers in an address, an assert in
 # a callee, and a table that pays in a test build only.
-LOOP_FOLDERS = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63, "native_masked_copy": 101}
+LOOP_FOLDERS, LOOP_OTHER = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63, "native_masked_copy": 101}, ("yes_offset_", "yes_one_base", "call_assert", "no_light")
 # The first bytes of a block that reads a table (nb_table_bytes.mind, nb_masked_copy_bytes.mind), and the programs that have it: no other one has.
 LOOP_BLOCKS = {"f20f2cc0f20f58c1418b0483": ("native_loop_ahead/yes_blocks_", "native_masked_copy/yes_beside_fill"), "56574983bb20010000007421660fefc0": ("native_masked_copy/yes_",)}
-LOOP_OTHER = ("yes_offset_", "yes_one_base", "call_assert", "no_light")
 
 
 def loop_run(who, mark: bytes, wd: pathlib.Path, f: pathlib.Path):  # -> the image of program f, what the compiler says about functions that a check refused, and status and output of each run, or "no image", or "time-out"
@@ -312,7 +311,7 @@ def loop_run(who, mark: bytes, wd: pathlib.Path, f: pathlib.Path):  # -> the ima
     image = r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" else b""
     p = wd / f"{pathlib.Path(who).stem}_{f.stem}_{len(mark)}.nat"
     p.write_bytes(image)
-    p.chmod(0o755)
+    p.chmod(0o755)  # wd is a temporary folder of the caller
     try:
         return image, said, not image and "no image" or [(e.returncode, e.stdout) for e in (exec_run([str(p), a], capture_output=True, timeout=60) for a in (first[9:].split() if first.startswith("// args: ") else "0"))]
     except subprocess.TimeoutExpired:
@@ -328,10 +327,11 @@ def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
     return all_three[0][2] == all_three[1][2] != "time-out" and all((bytes.fromhex(b) in images[1]) == f"{f.parent.name}/{f.name}".startswith(names) for b, names in LOOP_BLOCKS.items()) and (f.name.startswith(LOOP_OTHER) or (images[1] != images[2]) == f.name.startswith("yes_"))
 
 
-def proof_right(st, blind, wd: pathlib.Path, f: pathlib.Path, fn: str) -> bool:
-    """A fault in the final code: the proof alone gives fn back, that image is right, and with the fault and no proof (blind) the output is another one or there is no image."""
-    (_, _, want), (_, said, back), (_, _, free) = loop_run(st, b"//\n", wd, f), loop_run(st, _FULL, wd, f), loop_run(blind, _FULL, wd, f)
-    return said == [f"opt.dropped home {fn}".encode()] and isinstance(want, list) and back == want and free not in (want, "time-out")
+def proof_right(clean, st, blind, wd: pathlib.Path, f: pathlib.Path, fn: str) -> str:
+    """A fault in the final code: the proof alone gives fn back and that image is right. The answer is the other status or output that the fault gives without the proof (blind), or ""."""
+    want, (_, said, back), free = loop_run(clean, b"//\n", wd, f)[2], loop_run(st, _FULL, wd, f), loop_run(blind, _FULL, wd, f)[2]
+    alone = said == [f"opt.dropped home {fn}".encode()] and type(want) is type(free) is list and back == want
+    return "; ".join(f"status {b[0]} for {a[0]}" if a[0] != b[0] else "other output" for a, b in zip(want, free) if alone and a != b)
 
 
 def check_loops(wd) -> int:
@@ -348,11 +348,11 @@ def check_loops(wd) -> int:
             for who in ["on", *dict.fromkeys(r[1] for r in plants if r[0] == folder and r[1] in faults)]:
                 red = [n for r in plants if r[:2] == [folder, who] for n in r[4].split()]
                 if who in proofs:
-                    got = {n for n in red if proof_right(made[who].result(), made[f"{who} blind"].result(), wd, _DATA / folder / f"{n.split(':')[0]}.mind", n.split(":")[1])}
+                    got = {n: proof_right(made["on"].result(), made[who].result(), made[f"{who} blind"].result(), wd, _DATA / folder / f"{n.split(':')[0]}.mind", n.split(":")[1]) for n in red}
                 else:
                     got = {f.stem for f, right in zip(files, pool.map(loop_right, *zip(*((made[who].result(), off, wd, f) for f in files)))) if not right}
-                ok = not got and len(files) >= least if who == "on" else bool(red) and set(red) <= got
-                print(f"  {'PASS' if ok else 'FAIL'}  {folder}: {f'{len(files)} programs, {least} or more' if who == 'on' else f'planted fault {who}'}, {'red by the proof alone' if who in proofs else 'red'} {sorted(got)}")
+                ok = not got and len(files) >= least if who == "on" else bool(red) and set(red) <= {n for n in got if who not in proofs or got[n]}
+                print(f"  {'PASS' if ok else 'FAIL'}  {folder}: {f'{len(files)} programs, {least} or more' if who == 'on' else f'planted fault {who}'}, {f'red by the proof alone, without it: {got}' if who in proofs else f'red {sorted(got)}'}")
                 fails += not ok
     return fails
 
