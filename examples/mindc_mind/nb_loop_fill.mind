@@ -37,6 +37,9 @@
 // that hides a key by its form keeps that. It never fires in a function of the standard
 // library (by position: such text stands in front of user_lo) or with an attribute.
 //
+// FRAME. The table stands in the frame of the function. A function that can reach itself keeps
+// its loops as written, because each open call of it would hold a table.
+//
 // Everything else is left as written. nb_loop_fill_reread.mind reads the new body
 // again (its points: nb_loop_fill_check.mind).
 // PART RULE: intrinsics and other parts only.
@@ -46,6 +49,9 @@ import nb_loop_fill_find;
 import nb_loop_fill_node;
 import nb_loop_fill_reread;
 import nb_loop_fill_tree;
+import nb_loop_name;
+import nb_loop_rows;
+import nb_loop_scan;
 import nb_opt_inline_rw;
 import nb_opt_level;
 import nb_opt_licm_facts;
@@ -300,6 +306,15 @@ pub fn nbfl_any_fact(acc: i64, bits: i64) -> i64 {
 }
 
 // ---- the call in the lowering (nb_lower_fn_routed_ctx) ----
+// 1 iff function fnn can be on the stack two times, or is none of the program.
+pub fn nbfl_reaches_itself(buf: i64, fnn: i64, ordered: i64, n_fns: i64) -> i64 {
+    let t: i64 = nlt_new(buf, fnn, nlt_functions(buf, ordered, n_fns), 0);
+    if nlt_t_put(t, 1, nlt_own_fn(t, ast_child0(fnn))) == 0 {
+        return 1;
+    }
+    nls_reaches_itself(t)
+}
+
 // The fn node with the rule in its body, or the node itself. The rule comes behind the leaf
 // inliner and in front of the hoist: the lowering runs both over the new body, where the
 // inliner finds no leaf call any more. A body that the inliner refused is refused there too.
@@ -313,6 +328,9 @@ pub fn nbfl_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -
     let body: i64 = nbi_inlined(buf, node, ordered, n_fns);
     let nb: i64 = nbfl_fn_body(buf, node, body, flags);
     if nb == body {
+        return node;
+    }
+    if nbfl_reaches_itself(buf, node, ordered, n_fns) == 1 {
         return node;
     }
     nbl_with(node, 5, nb)
