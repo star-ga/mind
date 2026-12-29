@@ -26,6 +26,28 @@ pub(crate) fn imported_std_modules(source: &ast::Module) -> BTreeSet<&str> {
     imported
 }
 
+/// The modules that `imported` give on with `pub import`, and those that these give on. `parsed`
+/// are the texts of `modules`.
+pub(super) fn given_on<'s>(
+    imported: &BTreeSet<&str>,
+    modules: &[&str],
+    parsed: &'s [ast::Module],
+) -> BTreeSet<&'s str> {
+    let mut given = BTreeSet::new();
+    let mut open: Vec<&str> = imported.iter().copied().collect();
+    while let Some(module) = open.pop() {
+        let place = modules.iter().position(|m| *m == module);
+        for item in place.and_then(|at| parsed.get(at)).iter().flat_map(|m| &m.items) {
+            if let Node::Import { path, public: true, .. } = item {
+                if path.len() == 2 && path[0] == "std" && given.insert(path[1].as_str()) {
+                    open.push(&path[1]);
+                }
+            }
+        }
+    }
+    given
+}
+
 /// The part of the user image a seed body's calls collide with.
 pub(super) struct Shadow {
     user: Functions,

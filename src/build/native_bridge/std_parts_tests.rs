@@ -10,7 +10,7 @@ const SEED: [&str; 2] = ["string", "vec"];
 
 fn names(programs: &[&str]) -> Vec<&'static str> {
     let programs: Vec<&[u8]> = programs.iter().map(|p| p.as_bytes()).collect();
-    let parts = of(&programs, &SEED).expect("std texts");
+    let parts = of(&programs, &SEED, &[]).expect("std texts");
     parts.iter().map(|part| part.module).collect()
 }
 

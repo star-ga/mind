@@ -27,8 +27,8 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use super::STDLIB_MIND_SOURCES;
 use super::declared::declared_std_module;
+use super::{STDLIB_MIND_SOURCES, given_on};
 use crate::ast::{Module, Node, Span};
 
 /// The standard-library modules whose names resolve with no import: the
@@ -254,9 +254,8 @@ pub fn misplaced_std_import(path: &[String]) -> String {
 }
 
 /// The declarations ([`declared_std_module`]) of [`IMPLICIT_STD_MODULES`] plus `roots` and every
-/// bundled module they import, transitively, as `(module path, AST)` pairs in table order (the
-/// module table's deterministic-insertion contract). One that does not parse contributes nothing,
-/// so its import stays unresolved at the use site rather than crashing the loader.
+/// bundled module they import, transitively, in table order. One that does not parse contributes
+/// nothing, so its import stays unresolved at the use site.
 pub fn parsed_std_modules(roots: impl IntoIterator<Item = String>) -> Vec<(String, Module)> {
     let sources = std_sources();
     let mut queue: VecDeque<String> = IMPLICIT_STD_MODULES
@@ -274,7 +273,7 @@ pub fn parsed_std_modules(roots: impl IntoIterator<Item = String>) -> Vec<(Strin
             continue;
         }
         if let Some(ast) = declared_std_module(&module) {
-            queue.extend(std_import_roots(ast));
+            queue.extend(given_on::plain(ast));
             loaded.insert(index, (module, ast.clone()));
         }
     }
@@ -286,7 +285,10 @@ pub fn parsed_std_modules(roots: impl IntoIterator<Item = String>) -> Vec<(Strin
 pub fn parsed_stdlib_modules_for<'a>(
     programs: impl IntoIterator<Item = &'a Module>,
 ) -> Vec<(String, Module)> {
-    parsed_std_modules(programs.into_iter().flat_map(std_import_roots))
+    let programs: Vec<&Module> = programs.into_iter().collect();
+    let given = given_on::joined(&programs, declared_std_module);
+    let roots = programs.into_iter().flat_map(std_import_roots);
+    parsed_std_modules(roots.chain(given))
 }
 
 /// The AST of bundled module `module`, parsed once per process on first use.
@@ -303,10 +305,8 @@ pub fn bundled_module_ast(module: &str) -> Option<&'static Module> {
         .as_ref()
 }
 
-/// The bundled modules `module` loads beyond [`IMPLICIT_STD_MODULES`]: the
-/// non-implicit modules it imports and, transitively, the non-implicit
-/// modules those import. Empty (and nothing parsed) for a program that
-/// imports no such module.
+/// The bundled modules `module` loads beyond [`IMPLICIT_STD_MODULES`]: the non-implicit modules
+/// it imports and those that they import. Empty, and nothing parsed, where it imports none.
 pub fn imported_std_extras(module: &Module) -> BTreeSet<&'static str> {
     let mut queue: VecDeque<String> = std_import_roots(module)
         .into_iter()
@@ -321,7 +321,7 @@ pub fn imported_std_extras(module: &Module) -> BTreeSet<&'static str> {
             continue;
         }
         if let Some(ast) = bundled_module_ast(name) {
-            queue.extend(std_import_roots(ast));
+            queue.extend(given_on::plain(ast));
         }
     }
     out
@@ -353,7 +353,7 @@ mod tests {
         for module in IMPLICIT_STD_MODULES {
             let ast = bundled_module_ast(module)
                 .unwrap_or_else(|| panic!("{module} is implicit but not a parsing bundled module"));
-            for import in std_import_roots(ast) {
+            for import in given_on::plain(ast) {
                 assert!(
                     IMPLICIT_STD_MODULES.contains(&import.as_str()),
                     "{module} imports {import}, which is not implicit: an import-free \

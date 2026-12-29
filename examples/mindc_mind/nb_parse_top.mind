@@ -63,6 +63,10 @@ pub fn parse_item(toks: Vec, pos0: i64, buf: i64) -> ParseResult {
         return own_let_parse(toks, pos, buf);
     }
     if k == tk_kw_pub() {
+        // `pub import a.b;` has the node of `import a.b;`: the host reads what a module gives on.
+        if tok_kind(toks, pos + 1) == tk_kw_use() {
+            return parse_use(toks, pos + 1, buf);
+        }
         // `pub struct T { .. }` is a struct def (skip `pub`, parse from `struct`);
         // anything else after `pub` is a pub fn. (main.mind's own structs are bare
         // `struct`, so this never perturbs the canary fixed point.)

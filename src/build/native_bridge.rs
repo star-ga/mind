@@ -327,7 +327,7 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     });
     // A module outside of the seed joins only the build that imports it (`std_parts`).
     let in_seed = std_modules.len();
-    let parts = std_parts::of(&source_set.ordered(), &std_modules);
+    let parts = std_parts::of(&source_set.ordered(), &std_modules, &std_sources);
     let parts = parts.unwrap_or_else(|e| refuse_native(&e));
     std_modules.extend(parts.iter().map(|part| part.module));
     std_sources.extend(parts.iter().map(|part| part.source.clone()));

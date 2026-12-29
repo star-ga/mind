@@ -228,25 +228,8 @@ pub(crate) fn compile_object_source(
     Ok(prod)
 }
 
-/// Substrate modules directly imported by `src`.
-///
-/// Keyed on the RESOLVED import path (`path.join(".")`), never on a bare
-/// leading segment: only an import naming a member of [`SUBSTRATE_MODULES`]
-/// admits that module's object. The imports are the module-scope ones the
-/// type checker and the module table load (`std_import_roots`, `module`
-/// blocks included), so a call the check admits also links. An unparseable
-/// source contributes nothing.
-pub fn scan_substrate_imports(src: &str) -> Vec<&'static str> {
-    let Ok(ast) = crate::parser::parse(src) else {
-        return Vec::new();
-    };
-    crate::project::stdlib::std_import_roots(&ast)
-        .iter()
-        .filter_map(|key| SUBSTRATE_MODULES.iter().copied().find(|name| name == key))
-        .collect()
-}
-
-/// Transitive closure of the substrate imports reachable from `seed_texts`.
+/// Transitive closure of the substrate modules that the programs `seed_texts` import, and of those
+/// that a std module gives on to them (`stdlib::given_on`).
 ///
 /// BFS over the import graph: a substrate module imported by a seed pulls in
 /// the substrate modules IT imports (e.g. `std.io_canon` imports
@@ -256,26 +239,30 @@ pub fn scan_substrate_imports(src: &str) -> Vec<&'static str> {
 ///
 /// The seeds are source TEXTS, so a caller may seed from one entry file (the
 /// flat `--emit-shared` path) or from every project source (the manifest
-/// cdylib path) without this function knowing the difference.
+/// cdylib path) without this function knowing the difference. The imports are
+/// the module-scope ones that the type checker and the module table load, so
+/// a call the check admits also links. A text that does not parse contributes
+/// nothing.
 pub fn substrate_closure<'a, I>(seed_texts: I) -> BTreeSet<&'static str>
 where
     I: IntoIterator<Item = &'a str>,
 {
+    use crate::project::stdlib::{self, given_on};
+    let parse = |text: &str| crate::parser::parse(text).ok();
+    let programs: Vec<crate::ast::Module> = seed_texts.into_iter().filter_map(parse).collect();
+    let programs: Vec<&crate::ast::Module> = programs.iter().collect();
+    let mut open: Vec<String> = given_on::joined(&programs, stdlib::declared_std_module)
+        .into_iter()
+        .collect();
+    open.extend(programs.iter().flat_map(|p| stdlib::std_import_roots(p)));
     let mut imported: BTreeSet<&'static str> = BTreeSet::new();
-    let mut worklist: Vec<&'static str> = Vec::new();
-    for text in seed_texts {
-        worklist.extend(scan_substrate_imports(text));
-    }
-    while let Some(modname) = worklist.pop() {
-        if imported.insert(modname) {
-            if let Some(src) = crate::project::stdlib::std_source(modname) {
-                for dep in scan_substrate_imports(src) {
-                    if !imported.contains(dep) {
-                        worklist.push(dep);
-                    }
-                }
-            }
-        }
+    while let Some(path) = open.pop() {
+        let member = SUBSTRATE_MODULES.iter().copied().find(|m| *m == path);
+        let Some(module) = member.filter(|m| imported.insert(m)) else {
+            continue;
+        };
+        let source = stdlib::std_source(module).and_then(parse);
+        open.extend(source.iter().flat_map(given_on::plain));
     }
     imported
 }

@@ -15,12 +15,10 @@
 //! project — which defeats the point of having a shared standard
 //! library.
 //!
-//! This module bundles every `std/*.mind` file into the mindc binary at
-//! compile time via `include_str!`. The project loader consumes
-//! [`parsed_stdlib_modules_for`] and prepends the std modules a compile
-//! loads (the `load` submodule) to the `(module_path, AST)` pairs it feeds into
-//! `build_module_table`, so the cross-module resolver sees each imported
-//! `std.<m>` before walking the project's own src tree.
+//! This module bundles every `std/*.mind` file into the mindc binary with `include_str!`. The
+//! project loader puts the std modules that a compile loads ([`parsed_stdlib_modules_for`]) in
+//! front of the `(module_path, AST)` pairs of `build_module_table`, so the cross-module resolver
+//! sees each imported `std.<m>` before it walks the project's own src tree.
 //!
 //! The table is exhaustive over `std/*.mind`: a shipped module without a
 //! row was accepted at its import and refused at every call, so
@@ -36,6 +34,7 @@
 use crate::ast::Module;
 
 mod declared;
+pub(crate) mod given_on;
 mod load;
 pub(crate) use declared::{declared_std_module, std_is_bundled};
 pub use load::{
