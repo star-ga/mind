@@ -63,6 +63,7 @@ import nb_opt_call_index;
 import nb_opt_inline_check;
 import nb_opt_level;
 import nb_opt_licm;
+import nb_opt_private;
 import nb_opt_licm_facts;
 import nb_opt_side_form;
 import nb_opt_side_form2;
@@ -287,6 +288,9 @@ pub fn nbcg_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64, s
     __mind_store_i64(st + 56, 0);
     let b: i64 = nbcg_blk(st, body);
     if b == body {
+        return node;
+    }
+    if nbop_alone(buf, ordered, n_fns) == 0 {
         return node;
     }
     let fns: i64 = nlt_functions(buf, ordered, n_fns);
