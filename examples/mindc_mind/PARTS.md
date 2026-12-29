@@ -474,6 +474,11 @@ a value, as its Rust twin does.
 `nb_leave_if_false` in `main.mind` emits it. Every other condition keeps its 0 or 1 in a slot.
 With a NaN `<`, `<=`, `>`, `>=` and `==` are false and `!=` is true, as before.
 
+## The conversion of an f64 to an i64
+
+`nb_fp_to_int.mind` holds `x as i64`: one `cvttsd2si`, and a repair that runs only for the
+one result that the processor gives for a NaN, a value outside the range and -2^63.
+
 ## The lexer and the parser
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in

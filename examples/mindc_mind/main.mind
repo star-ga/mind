@@ -36,6 +36,7 @@ import std.io;
 import nb_emit_core;
 import nb_imm;
 import nb_cond_jump;
+import nb_fp_to_int;
 import nb_part_dispatch;
 import tc_std_surface_table;
 import nb_ast;
@@ -29933,8 +29934,8 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // WIDTH-64 cast `EXPR as i64` (B0 lift; the parser now builds a real node).
         // Fixed 5-id layout matching nb_count_expr's cw==64 arm: raw=cid mpos=cid+1
         // mnan=cid+2 max=cid+3 dst=cid+4. A FLOAT source lowers through the
-        // SATURATING f64->i64 sequence (nb_sat_cast_i64 — the dynamic-slot twin of
-        // nb_sat_f64_to_i64, same Rust-`as`/trunc_sat semantics the MLIR path pins
+        // SATURATING f64->i64 sequence (nbfi_trunc_sat in nb_fp_to_int.mind, the
+        // same Rust-`as`/trunc_sat semantics the MLIR path pins
         // via emit_saturating_fp_to_i64: in-range->trunc, +ovf->INT64_MAX,
         // -ovf->INT64_MIN, NaN->0). An INT source keeps the historical no-op
         // semantics as an identity copy into dst (the 4 scratch ids stay unused so
@@ -29943,7 +29944,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // arm never fires during self-compile — byte-identical.
         if cw == 64 {
             if cop_dt == nb_dtype_float() {
-                let cf: String = nb_sat_cast_i64(cs1.code, nb_slot_disp(cop), nb_slot_disp(cid), nb_slot_disp(cid + 1), nb_slot_disp(cid + 2), nb_slot_disp(cid + 3), nb_slot_disp(cid + 4));
+                let cf: String = nb_store_rax(nbfi_trunc_sat(cs1.code, nb_slot_disp(cop)), nb_slot_disp(cid + 4));
                 return NbState { code: cf, next_id: cid + 5, last_id: cid + 4, ncalls: cs1.ncalls };
             }
             let ci1: String = nb_load_rax(cs1.code, nb_slot_disp(cop));
