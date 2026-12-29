@@ -135,23 +135,11 @@ fn refuses(name: &str, labels: &[&str]) {
     }
 }
 
-/// The source-set resolver refuses the import first, naming the module
-/// (`scope.std_module_not_in_native_seed`, std_bundled_module_table.rs);
-/// `lane.import.not_seed` stays the lane's own backstop behind it.
+/// A module outside of the seed joins the build that imports it (native_std_parts_run.rs).
 #[test]
-fn a_non_seed_std_import_refuses_used_or_not() {
-    for name in ["import_not_seed_unused", "import_not_seed_used"] {
-        refuses(
-            name,
-            &[
-                "(scope.std_module_not_in_native_seed)",
-                "imports `std.hkdf`, which ships with mindc but is not in the std seed",
-            ],
-        );
-    }
-    // Positive controls: MLIR ignores the unused import, and an unused SEED
-    // import is admitted natively.
-    assert_eq!(run("import_not_seed_unused", false), (7, vec![]));
+fn a_non_seed_std_import_builds_used_or_not() {
+    parity("import_not_seed_used", 0, b"");
+    parity("import_not_seed_unused", 7, b"");
     parity("import_seed_unused", 7, b"");
 }
 

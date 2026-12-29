@@ -105,10 +105,30 @@ std/cli.mind`. A seed body sees its parameters only: a seed module constant is
 not bound (`lane.source.unbound`). A private seed helper is not callable from
 user code natively (`lane.call.unknown`), although MLIR links it.
 
-Every `import std.<m>` naming a module outside the manifest's `seed` rows
-refuses `lane.import.not_seed` at its line, whether or not anything calls it:
-the native image carries no such module. Register the module as a `seed` row
-(a reseed event) or build with `--backend mlir`.
+## Std modules outside of the seed
+
+The seed is the same in each native build, so a module more in it changes each image. An
+`import std.<m>` of another shipped module puts that module, and those that it imports, into this
+build only (`src/build/native_bridge/std_parts.rs`). The modules stand behind the seed and in front
+of the program, below `user_lo`, each one time and in the order of the names, whatever the order
+of the imports is. So they are std by their place: the rules above hold for them, a function that
+nothing calls is not in the code, and the names of the program and of std stay apart. A program
+without such an import keeps its image.
+
+- The text is the bundled one, as in the MLIR build, or the file in `MINDC_STD_DIR`. The pin
+  `SEED_BLOB_SHA256` covers the seed alone.
+- The compiler has one table of names for std. A module that declares a name of the seed, of
+  another such module or of the compiler is refused with both
+  (`scope.std_name_declared_twice`). `std.posix` is the one shipped module with such names: its
+  `open`, `close` and others are C functions in the seed.
+- The artifact has one more note, `MIND.std` of type 1, in its `PT_NOTE` segment. Its text has a
+  line `program <sha256>` for the program's own source, and a line `std.<m> <sha256>` for each
+  module, with ` bundled <sha256>` behind it when the build took another text than the bundled one.
+  `mindc inspect` prints these lines.
+- A refusal inside of a module names the file, the function and the line of that module.
+
+`import std.math` and the other built-in modules without a source refuse as
+`lane.import.not_seed`: they have nothing that a native image could hold.
 
 ## Private standard-library helpers
 

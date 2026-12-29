@@ -292,7 +292,8 @@ for a file with `mo_parsed` not 0, at the first error of the front.
 | `import::self` | 0, then 1 | a module imports itself: a note up to the version of `mo_old_until` and when `mo_set_version` was not called, an error after it | |
 | `import::cycle` | 0 | a cycle of two or more modules, once, at the first import that closes it | |
 | `import::not_an_item` | 0 | a local import in a body | |
-| `scope.std_module_not_in_native_seed` | 1 | route 3: shipped, but a native build cannot call it. A built-in module without a source: 0 | |
+| `scope.std_module_not_in_native_seed` | 0 | route 3: a built-in module without a source: a native build has nothing of it to call | |
+| `scope.std_name_declared_twice` | 1 | route 3: `std.posix`, which declares names that another module of std declares too | host |
 | `scope.missing_project` | 1 | route 3: as E2042 | host |
 | `scope.entry_module_has_no_main` | 1 | route 3: the entry parses and has no `main` between its items. One in a `module` block does not count | |
 | `scope::duplicate_module_path` | 1, route 0: 0 | two files with one key. The text names both paths | host + |

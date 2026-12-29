@@ -327,6 +327,10 @@ unchanged (21).
 **Update (2026-12-23):** the tree bundles 81 of 81 `std/*.mind`: `std.bignum`, `std.bignum_text` and `std.rational` are new. They are
 `substrate_link::SUBSTRATE_MODULES` members, no seed row and no implicit module, so the native seed blob rows are unchanged (21).
 
+**Update (2026-12-29):** a shipped module outside of the seed joins the native build of a program that imports it, behind the
+seed and in front of the program ([native-closure-lane.md](native-closure-lane.md#std-modules-outside-of-the-seed)). The seed rows are
+unchanged (29), and an image without such an import keeps its bytes.
+
 **Structural fact this shares with row 12:** the defect was the same one the
 2026-08-21 audit found in `admit_binop` and the tensor-builtin fix found in
 `admit_call` — a fact asserted by its *duplicate spelling* rather than derived from
@@ -345,10 +349,9 @@ build — cannot land as a quiet one-line edit.
 
 **Still open for row 14 → PASS (general std resolution):**
 
-1. **There is no std *resolver* on the native path at all.** The bridge does not
-   resolve `use std.<m>`; it unconditionally concatenates all 29 seed modules into
-   every compile, whether the program imports them or not. General resolution means
-   import-driven selection, which changes the compiled bytes → gated behind a reseed.
+1. **The 29 seed modules stand in every native image**, whether the program imports them or not; only the
+   modules outside of the seed are chosen by the imports. To choose the seed modules by the imports too
+   changes the compiled bytes → gated behind a reseed.
 2. **The 19 formerly unreachable modules** now resolve through the bundled table
    (2026-11-02) and are members of `substrate_link::SUBSTRATE_MODULES`, so the MLIR
    build path links them. `std.cli` and `std.io` (bundled before) are still not

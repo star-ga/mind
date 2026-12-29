@@ -70,7 +70,7 @@ fn limits_match_on_mlir() {
     assert_eq!(err, fixture("string_text_limits.stderr"));
 }
 
-/// The new modules are not in the native seed. The back end names that and writes nothing.
+/// A list of texts is outside of the native lane. The back end names the module and writes nothing.
 #[test]
 fn limits_are_refused_on_native() {
     let src = String::from_utf8(fixture("string_text_limits.mind")).expect("utf-8");
@@ -78,10 +78,7 @@ fn limits_are_refused_on_native() {
     assert!(!out.status.success(), "{}", stderr(&out));
     assert!(!app.exists(), "native wrote an artifact");
     let text = stderr(&out);
-    assert!(
-        text.contains("scope.std_module_not_in_native_seed"),
-        "{text}"
-    );
+    assert!(text.contains("in std/string_edit.mind fn `"), "{text}");
     assert_eq!(out.status.code(), Some(3), "{text}");
 }
 
