@@ -557,6 +557,12 @@ frame goes below the single slots as one piece (`nb_opt_frame_blocks.mind`); the
 it has (`nbfb_note`), and a block that it does not name keeps all slots. The check is
 `testdata/compiler_parts/slots_check_driver.mind` (family `parts`).
 
+## The value of an `if` that something reads
+
+`nb_value_gap.mind` finds the place where an `if` gives no value: no `else`, or a branch that ends
+in a statement without a value. `nb_if_read` in `main.mind` asks it at each read (a `let`, an
+assignment, a `return`, an expression) and refuses with `lane.type.mismatch` at that place.
+
 ## The lexer and the parser
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in
@@ -590,10 +596,13 @@ line every program builds to the same bytes as before the parts existed.
   check and `opt.level.off NAME` on stderr. `mindc build` prints the number and the names,
   and with `--verbose` also the number 0. A row of the tests with such a line is red, so the
   number is 0 for all programs that we hold. Two refusals have no way back:
-  `opt.home.image` (the final code is not the code of the proven plan) and `opt.inline.source`
+  `opt.home.image` (the final code is not proven; in a test compiler alone, else `opt.dropped home`) and `opt.inline.source`
   (a rewrite changed the declared body, so the form of the level Off is lost too).
 - `nb_opt_drop.mind`: the line `opt.dropped RULE PLACE` for a rule for loops (`rows`, `fill`, `keep`, `test`)
-  whose second reading says no. The function keeps the text as written. `mindc build --verbose`
+  whose second reading says no: the function keeps the text as written. And for the register homes: `home` when
+  the proof refuses the final code, `slot` when it does not know an instruction of it: the function keeps its
+  slots. PLACE is a byte offset in the source; behind `home` and `slot`
+  stands the name of the function, as in `opt.level.off NAME`. `mindc build --verbose`
   prints the number of places for each rule; the columns count by `opt.side.bad_rewrite`.
 - `nb_loop_rows.mind`, `_name`, `_form`, `_near`, `_value`, `_expr`, `_scan`, `_field`, `_chain`, `_stop`, `_range`, `_find`: the
   loop table (docs/native-loop-table.md), facts about the loops of one function.
@@ -744,6 +753,8 @@ its slot, the final form follows the plan. `nb_opt_home_check.mind` proves the p
   terms. Equal terms have equal numbers; the width and the order of the operands stand in the term.
 - `nb_opt_home_held.mind`: a value that stands in the instruction of its one reader (an address in parts, a
   conversion with its remainder) is held as a formula, made from the record code. `nb_opt_home_cvt.mind`: f64 to i64.
+- `nb_opt_home_told.mind`: what the proof does not take from the plan or its reader: control, slots, written and
+  saved registers.
 - `nb_opt_home_same.mind`: one operation. Each value that it makes is in its place, or nobody reads it. The
   accesses to memory and the divisions are the same, in the same order. It writes nothing else.
 - `nb_opt_home_flow.mind`: every move of a loop, of the entry and of a return is there. The code between the
@@ -751,7 +762,7 @@ its slot, the final form follows the plan. `nb_opt_home_check.mind` proves the p
 
 A form that is not the same is refused, and an instruction that the proof does not know is no pass: the function
 keeps its slots, the program is built, and `mindc build --verbose` counts it (`home`, `slot`). With
-`nbhp_test_mode` = 1 the compile ends with `opt.home.image` or `opt.home.unknown`. A new form in a
+`nbhp_test_mode` = 1 a refused one ends the compile (`opt.home.image`), the other is named (`opt.home.unknown`). A new form in a
 writer needs an arm in `nb_opt_home_read.mind` and in `nb_opt_home_exec.mind`. `native_home_forms_driver.mind`
 (in place of `selfhost_driver.mind`) runs every writer over the places of its values, and each form has to be proven.
 Programs: `home_*.mind` in `testdata/native_row_test`.

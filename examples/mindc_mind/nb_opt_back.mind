@@ -11,9 +11,10 @@
 // is told on fd 2: the key of the check, and then `opt.level.off NAME`. The front end counts
 // these lines, and a row of the tests with such a line is red.
 //
-// Two refusals have no way back and stop the compile: `opt.home.image`, when the final code is
-// not the code of the proven plan (nbr_tag_stop()), and `opt.inline.source`, when a rewrite
-// changed the declared body (nb_opt_call_sum.mind).
+// One refusal has no way back and stops the compile: `opt.inline.source`, when a rewrite changed the
+// declared body (nb_opt_call_sum.mind). A final code that the proof refuses goes back to the slots
+// too (`opt.dropped home`, nb_lower_fn_home_ctx); only a test compiler (nbhp_test_mode) stops there,
+// with `opt.home.image` (nbr_tag_stop()).
 
 import nb_ast;
 import nb_opt_regs;

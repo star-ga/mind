@@ -265,3 +265,29 @@ pub fn nbhq_mul(t: i64, x: i64, y: i64) -> i64 {
     }
     nbhq_pair(t, 0, 1, x, y)
 }
+
+// ---- the registers of a home in the masks of nb_opt_home_read.mind ----
+// The bit number of home code c (0..26).
+pub fn nbhr_home(c: i64) -> i64 {
+    if c >= 13 {
+        return c + 5;
+    }
+    if c >= 11 {
+        return c - 1;
+    }
+    if c >= 9 {
+        return c - 8;
+    }
+    if c >= 5 {
+        return c + 1;
+    }
+    if c == 0 {
+        return 3;
+    }
+    11 + c
+}
+
+// The number of home codes.
+pub fn nbhr_homes() -> i64 {
+    27
+}
