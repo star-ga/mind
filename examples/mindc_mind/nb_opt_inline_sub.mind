@@ -77,6 +77,19 @@ pub fn nbi_find(cx: i64, leaf: i64, i: i64) -> i64 {
     nbi_find(cx, leaf, i + 1)
 }
 
+// The held body: two words behind the name table of the emission set (nb_lastdef.mind),
+// the fn node and the body that its lowering compiles. The table outlives the function
+// and the body does not, so nbi_forget runs at the start of each function, and when the
+// widths of the declared tree have changed.
+pub fn nbi_held(ordered: i64, n_fns: i64) -> i64 {
+    let tab: i64 = __mind_load_i64(ordered + n_fns * 8);
+    tab + 32 + __mind_load_i64(tab + 24) * 8
+}
+pub fn nbi_forget(ordered: i64, n_fns: i64) -> i64 {
+    __mind_store_i64(nbi_held(ordered, n_fns), 0);
+    0
+}
+
 // A copy of the 8-byte slots [0, n) of arr.
 pub fn nbi_copy_arr(arr: i64, n: i64) -> i64 {
     let a: i64 = __mind_alloc(n * 8 + 8);

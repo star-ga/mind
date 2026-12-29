@@ -292,12 +292,23 @@ pub fn nbi_blk(cx: i64, b: i64) -> i64 {
 // The body the native lowering compiles for fn node: the declared body, or
 // under OptLevel::Full the one with its calls put in place (nb_opt_call_rw.mind), then
 // leaf-inlined, then LICM-rewritten.
-// ordered/n_fns are the module's emission set, where a callee is looked up.
+// ordered/n_fns are the module's emission set, where a callee is looked up. The lowering
+// asks for it at each step: it is made, and proven, one time and then held.
 pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
-    let body: i64 = nbl_f(node, 5);
     if (flags & nbo_flag_full()) == 0 {
-        return body;
+        return nbl_f(node, 5);
     }
+    let at: i64 = nbi_held(ordered, n_fns);
+    if __mind_load_i64(at) == node {
+        return __mind_load_i64(at + 8);
+    }
+    let made: i64 = nbi_fn_made(buf, node, flags, ordered, n_fns);
+    __mind_store_i64(at, node);
+    __mind_store_i64(at + 8, made);
+    made
+}
+pub fn nbi_fn_made(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+    let body: i64 = nbl_f(node, 5);
     if body == 0 {
         return body;
     }
@@ -349,10 +360,12 @@ pub fn nbj_room(body: i64, flags: i64) -> i64 {
 }
 
 // 1 iff the level is Full and the body that will be lowered is not the declared one.
+// The first question of a function: a body held from the function before it goes.
 pub fn nbi_opens(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
     if (flags & nbo_flag_full()) == 0 {
         return 0;
     }
+    let _f: i64 = nbi_forget(ordered, n_fns);
     nbi_fn_body(buf, node, flags, ordered, n_fns) != nbl_f(node, 5)
 }
 // The bytes in the literal table `rod` (0 = there is none), and the table cut back to them.

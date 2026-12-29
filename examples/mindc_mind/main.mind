@@ -38316,7 +38316,7 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
     if off.next_id < 0 {
         return off;
     }
-    let _lt: i64 = nbi_literals_back(rod, held);
+    let _lt: i64 = nbi_literals_back(rod, held) + nbi_forget(ordered, n_fns);
     let _fc: i64 = nb_fc_rollback(ctx);
     nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx)
 }
