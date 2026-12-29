@@ -85,13 +85,13 @@ pub fn rd_decide(src: i64, n: i64) -> i64 {
     // a copy of the node, as a pass in front of the rule makes it
     let f: i64 = nbl_with(f0, 5, ast_child2(f0));
     let say: i64 = __mind_alloc(64 * 24);
-    let cell: i64 = __mind_alloc(64);
+    let cell: i64 = __mind_alloc(nbrw_cell_words() * 8);
     let body: i64 = nbrw_body(src, f, fns, n_fns, say, cell);
     if __mind_load_i64(cell + 56) < 1 {
         return 0 - 2;
     }
     if body != ast_child2(f) {
-        if nbrv_ok(src, f, body, fns, n_fns) == 0 {
+        if nbrz_ok(src, f, body, fns, n_fns) == 0 {
             return 0 - 3;
         }
     }

@@ -10,9 +10,9 @@ import nb_opt_licm_scan;
 import nb_opt_rows_check;
 import nb_opt_rows_run;
 
-// 1 iff the new tree b is the declared tree a with groups in the places of loops. A node
-// that both share is declared text, where no name begins with `%`.
-pub fn nbrv_pair(m: i64, f: i64, a: i64, b: i64) -> i64 {
+// 1 iff the new tree b is the declared tree a with rows in front of loops. A node that both
+// share is declared text, where no name begins with `%`.
+pub fn nbrz_pair(m: i64, a: i64, b: i64) -> i64 {
     if a == b {
         return 1;
     }
@@ -27,7 +27,7 @@ pub fn nbrv_pair(m: i64, f: i64, a: i64, b: i64) -> i64 {
         return 0;
     }
     if k == ast_block() {
-        return nbrv_lists(m, f, a, b, 0, 0);
+        return nbrz_lists(m, a, b, 0, 0);
     }
     if nblc_f(a, 3) != nblc_f(b, 3) {
         return 0;
@@ -36,56 +36,56 @@ pub fn nbrv_pair(m: i64, f: i64, a: i64, b: i64) -> i64 {
         if nblc_f(a, 5) != nblc_f(b, 5) {
             return 0;
         }
-        return nbrv_pair(m, f, nblc_f(a, 4), nblc_f(b, 4));
+        return nbrz_pair(m, nblc_f(a, 4), nblc_f(b, 4));
     }
     if k == ast_if() {
-        return nbrv_pair(m, f, nblc_f(a, 4), nblc_f(b, 4)) * nbrv_pair(m, f, nblc_f(a, 5), nblc_f(b, 5));
+        return nbrz_pair(m, nblc_f(a, 4), nblc_f(b, 4)) * nbrz_pair(m, nblc_f(a, 5), nblc_f(b, 5));
     }
     0
 }
 
 // The statements i.. of the declared block a against the statements j.. of the new one.
-pub fn nbrv_lists(m: i64, f: i64, a: i64, b: i64, i: i64, j: i64) -> i64 {
+pub fn nbrz_lists(m: i64, a: i64, b: i64, i: i64, j: i64) -> i64 {
     if i >= nblc_f(a, 6) {
-        return nbrv_same(j, nblc_f(b, 6));
+        return nbrz_same(j, nblc_f(b, 6));
     }
     if j >= nblc_f(b, 6) {
         return 0;
     }
-    let s: i64 = nbrv_stmt(a, i);
-    let t: i64 = nbrv_stmt(b, j);
-    if nbrv_starts(nblc_f(m, 0), t) == 1 {
-        if nbrv_group(m, f, b, j, s) == 0 {
+    let s: i64 = nbrz_stmt(a, i);
+    let t: i64 = nbrz_stmt(b, j);
+    if nbrz_has_row(b, j, s, t) == 1 {
+        let prev: i64 = if i > 0 {
+            nbrz_stmt(a, i - 1)
+        } else {
+            0
+        };
+        if nbrz_group(m, prev, t, s) == 0 {
             return 0;
         }
-        return nbrv_lists(m, f, a, b, i + 1, j + 5);
+        return nbrz_lists(m, a, b, i + 1, j + 2);
     }
-    if nbrv_pair(m, f, s, t) == 0 {
+    if nbrz_pair(m, s, t) == 0 {
         return 0;
     }
-    nbrv_lists(m, f, a, b, i + 1, j + 1)
+    nbrz_lists(m, a, b, i + 1, j + 1)
 }
 
-// 1 iff t is `let %p = ..`, the first statement of a group.
-pub fn nbrv_starts(buf: i64, t: i64) -> i64 {
-    if nblc_f(t, 0) != ast_let() {
+// 1 iff the new statement t = b[j] stands in front of the declared loop s, which follows it.
+pub fn nbrz_has_row(b: i64, j: i64, s: i64, t: i64) -> i64 {
+    if nblc_f(s, 0) != ast_while() {
         return 0;
     }
-    nbrv_marked(buf, nblc_f(t, 3), 112)
+    if s == t {
+        return 0;
+    }
+    if j + 1 >= nblc_f(b, 6) {
+        return 0;
+    }
+    nbrz_same(nbrz_stmt(b, j + 1), s)
 }
 
-// 1 iff the new body of fn f is right. Else 0: a wrong one with a line on fd 2, one for
-// which no trial could show it (word 10 of the machine) in silence.
-pub fn nbrv_ok(buf: i64, f: i64, body: i64, fns: i64, n_fns: i64) -> i64 {
-    let m: i64 = nbrv_new(buf, fns, n_fns);
-    if nbrv_pair(m, f, nblc_f(f, 5), body) == 1 {
-        return 1 - nblc_f(m, 10);
-    }
-    // "opt.rows.bad_rewrite\n"
-    let t: i64 = __mind_alloc(24);
-    __mind_store_i64(t, 8320241372786618479);
-    __mind_store_i64(t + 8, 8603408417192763950);
-    __mind_store_i64(t + 16, 44651800946);
-    let _w: i64 = __mind_write(2, t, 21, 0 - 1);
-    0
+// 1 iff the new body of fn f is right, and shown to be so. A rule that says no is silent.
+pub fn nbrz_ok(buf: i64, f: i64, body: i64, fns: i64, n_fns: i64) -> i64 {
+    nbrz_pair(nbrz_new(buf, fns, n_fns), nblc_f(f, 5), body)
 }

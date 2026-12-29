@@ -2,11 +2,17 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// The row rule, part 5: numbers that do not wrap. The test before the row compares the
-// first and the last round (nb_opt_rows_cond.mind), and that says something about the
-// rounds between them only when no number on the way wraps. So the test asks too that each
-// name in it is between -2^29 and 2^29, and this part shows, when the program is compiled,
-// that with such names no part of a comparison reaches 2^62.
+// The row rule, part 5: the conditions of the test in front of a row, each one a comparison of
+// two sums in the names around the loop. All of them hold: no check of the program fires in
+// any round of the row.
+//
+// Both sides of a comparison grow by a fixed step with the counter. As long as no side wraps,
+// the difference of the two grows by a fixed step too, so `l < r` holds in all rounds when it
+// holds in the round where it is nearest to failing: the last one when l grows faster than r,
+// else the first. A side does not wrap when its value in the last round lies on the right side
+// of its value in the first one: the way between them is a step of at most 2^16 times the
+// rounds, and %fit (nb_opt_rows_emit.mind) says that a row has less than 2^31 of them.
+// The test never stops and reads no memory.
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
@@ -15,10 +21,6 @@ import nb_opt_rows_env;
 import nb_opt_rows_form;
 import nb_parse_node;
 import nb_parse_result;
-
-pub fn nbrw_name_max() -> i64 {
-    536870912
-}
 
 // A binop of 64-bit numbers with no place in the source.
 pub fn nbrw_op(op: i64, l: i64, r: i64) -> i64 {
@@ -33,118 +35,144 @@ pub fn nbrw_op(op: i64, l: i64, r: i64) -> i64 {
     n
 }
 
-// a | b, where 0 stands for "nothing yet".
-pub fn nbrw_or(a: i64, b: i64) -> i64 {
-    if a == 0 {
-        return b;
-    }
-    nbrw_op(op_bitor(), a, b)
+// The most conditions of one test.
+pub fn nbrw_ask_cap() -> i64 {
+    16
 }
 
-// ---- the largest size of a side ----
-// The bound of |e| when each name is at most nbrw_name_max(), or nbrw_bad2() when e is no sum,
-// difference or product of 64-bit names and numbers, or when the bound reaches 2^62.
-pub fn nbrw_bad2() -> i64 {
-    4611686018427387904
+// One more condition, `l OP r`. A condition that stands there already is not asked again.
+// 0 = there are too many.
+pub fn nbrw_ask(rx: i64, op: i64, l: i64, r: i64) -> i64 {
+    nbrw_ask_at(rx, nbrw_op(op, l, r), 0)
 }
 
-pub fn nbrw_max_of(rx: i64, e: i64) -> i64 {
-    let k: i64 = nbl_f(e, 0);
-    if nbrw_wide_node(e) == 0 {
-        return nbrw_bad2();
-    }
-    if k == ast_int_lit() {
-        let v: i64 = nbrw_lit(nbrw_w(rx, 0), e);
-        return nbrw_max_lit(v);
-    }
-    if k == ast_ident() {
-        return nbrw_name_max();
-    }
-    if k == ast_paren() {
-        return nbrw_max_of(rx, nbl_f(e, 3));
-    }
-    if k != ast_binop() {
-        return nbrw_bad2();
-    }
-    let l: i64 = nbrw_max_of(rx, nbl_f(e, 3));
-    let r: i64 = nbrw_max_of(rx, nbl_f(e, 4));
-    if l == nbrw_bad2() {
-        return l;
-    }
-    if r == nbrw_bad2() {
-        return r;
-    }
-    nbrw_max_op(nbl_f(e, 6), l, r)
-}
-
-pub fn nbrw_max_lit(v: i64) -> i64 {
-    if v >= nbrw_bad2() {
-        return nbrw_bad2();
-    }
-    if v <= 0 - nbrw_bad2() {
-        return nbrw_bad2();
-    }
-    if v < 0 {
-        return 0 - v;
-    }
-    v
-}
-
-pub fn nbrw_max_op(op: i64, l: i64, r: i64) -> i64 {
-    if op == op_mul() {
-        if l == 0 {
-            return 0;
-        }
-        if r >= nbrw_bad2() / l {
-            return nbrw_bad2();
-        }
-        return l * r;
-    }
-    if op > op_mul() {
-        return nbrw_bad2();
-    }
-    if l + r >= nbrw_bad2() {
-        return nbrw_bad2();
-    }
-    l + r
-}
-
-// ---- the names of the test ----
-// Word 17 of the record: the leaves of the names, each one time. Word 18: their count.
-pub fn nbrw_note_names(rx: i64, e: i64) -> i64 {
-    let k: i64 = nbl_f(e, 0);
-    if k == ast_int_lit() {
-        return 1;
-    }
-    if k == ast_ident() {
-        return nbrw_note_name(rx, e, 0);
-    }
-    if k == ast_paren() {
-        return nbrw_note_names(rx, nbl_f(e, 3));
-    }
-    nbrw_note_names(rx, nbl_f(e, 3)) * nbrw_note_names(rx, nbl_f(e, 4))
-}
-
-pub fn nbrw_note_name(rx: i64, leaf: i64, i: i64) -> i64 {
+pub fn nbrw_ask_at(rx: i64, c: i64, i: i64) -> i64 {
     let n: i64 = nbrw_w(rx, 18);
     if i >= n {
-        if n >= 12 {
+        if n >= nbrw_ask_cap() {
             return 0;
         }
-        __mind_store_i64(nbrw_w(rx, 17) + n * 8, leaf);
-        return nbrw_set(rx, 18, n + 1) - n;
-    }
-    if nbl_named(nbrw_w(rx, 0), __mind_load_i64(nbrw_w(rx, 17) + i * 8), nbl_f(leaf, 1), nbl_f(leaf, 2)) == 1 {
+        __mind_store_i64(nbrw_w(rx, 17) + n * 8, c);
+        let _n: i64 = nbrw_set(rx, 18, n + 1);
         return 1;
     }
-    nbrw_note_name(rx, leaf, i + 1)
+    if nbrw_same(nbrw_w(rx, 0), __mind_load_i64(nbrw_w(rx, 17) + i * 8), c) == 1 {
+        return 1;
+    }
+    nbrw_ask_at(rx, c, i + 1)
 }
 
-// (n1 + 2^29) | (n2 + 2^29) | ..: below 2^30 and not negative when each name is in reach.
-pub fn nbrw_names_or(rx: i64, i: i64, acc: i64) -> i64 {
-    if i >= nbrw_w(rx, 18) {
-        return acc;
+// e with the bound - 1 in the place of the counter: its value in the last round.
+pub fn nbrw_at_last(rx: i64, e: i64) -> i64 {
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_int_lit() {
+        return e;
     }
-    let leaf: i64 = __mind_load_i64(nbrw_w(rx, 17) + i * 8);
-    nbrw_names_or(rx, i + 1, nbrw_or(acc, nbrw_op(op_add(), leaf, mk_syn_intlit(nbrw_name_max()))))
+    if k == ast_ident() {
+        if nbl_named(nbrw_w(rx, 0), nbrw_w(rx, 4), nbl_f(e, 1), nbl_f(e, 2)) == 1 {
+            return nbrw_op(op_sub(), nbrw_w(rx, 11), mk_syn_intlit(1));
+        }
+        return e;
+    }
+    if k == ast_paren() {
+        return nbl_with(e, 3, nbrw_at_last(rx, nbl_f(e, 3)));
+    }
+    nbl_with(nbl_with(e, 3, nbrw_at_last(rx, nbl_f(e, 3))), 4, nbrw_at_last(rx, nbl_f(e, 4)))
+}
+
+// 1 iff e is made of numbers, 64-bit names and operations on them that give 64 bits.
+pub fn nbrw_plain(e: i64) -> i64 {
+    let k: i64 = nbl_f(e, 0);
+    if nbrw_wide_node(e) == 0 {
+        return 0;
+    }
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_ident() {
+        return 1;
+    }
+    if k == ast_paren() {
+        return nbrw_plain(nbl_f(e, 3));
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    if nbl_f(e, 6) >= op_lt() {
+        if nbl_f(e, 6) <= op_ne() {
+            return 0;
+        }
+    }
+    nbrw_plain(nbl_f(e, 3)) * nbrw_plain(nbl_f(e, 4))
+}
+
+// One side of a comparison with the names around the loop, or 0.
+pub fn nbrw_side(rx: i64, e: i64, env: i64) -> i64 {
+    let o: i64 = nbrw_outer(rx, e, env);
+    if o == 0 {
+        return 0;
+    }
+    if nbrw_plain(o) == 0 {
+        return 0;
+    }
+    if nbrw_step_of(rx, o) == nbrw_bad() {
+        return 0;
+    }
+    o
+}
+
+// Side e, which grows by `step`, does not wrap in the row. The counter alone: it is below the
+// bound in each round.
+pub fn nbrw_ask_even(rx: i64, e: i64, step: i64) -> i64 {
+    if step == 0 {
+        return 1;
+    }
+    if nbl_f(e, 0) == ast_ident() {
+        return 1;
+    }
+    if step > 0 {
+        return nbrw_ask(rx, op_ge(), nbrw_at_last(rx, e), e);
+    }
+    nbrw_ask(rx, op_le(), nbrw_at_last(rx, e), e)
+}
+
+// `l OP r` holds in each round of the row. 0 = the test cannot ask that: `==` and `!=` are
+// taken only with sides that stay the same.
+pub fn nbrw_ask_row(rx: i64, op: i64, l: i64, r: i64) -> i64 {
+    let a: i64 = nbrw_step_of(rx, l);
+    let b: i64 = nbrw_step_of(rx, r);
+    if a == b {
+        if a == 0 {
+            return nbrw_ask(rx, op, l, r);
+        }
+    }
+    if op == op_eq() {
+        return 0;
+    }
+    if op == op_ne() {
+        return 0;
+    }
+    if nbrw_ask_even(rx, l, a) * nbrw_ask_even(rx, r, b) == 0 {
+        return 0;
+    }
+    let near: i64 = if op == nbrw_turn_op(op) {
+        a - b
+    } else {
+        b - a
+    };
+    if near > 0 {
+        return nbrw_ask(rx, op, nbrw_at_last(rx, l), nbrw_at_last(rx, r));
+    }
+    nbrw_ask(rx, op, l, r)
+}
+
+// The comparison b OP a that says the same as a OP b: `<`, `<=`, `==` and `!=` stay.
+pub fn nbrw_turn_op(op: i64) -> i64 {
+    if op == op_gt() {
+        return op_lt();
+    }
+    if op == op_ge() {
+        return op_le();
+    }
+    op
 }

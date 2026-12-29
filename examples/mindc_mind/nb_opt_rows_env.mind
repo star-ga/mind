@@ -19,12 +19,17 @@ import nb_opt_licm_facts;
 // The record of one loop, 24 words: 0 buf, 1 fn node, 2 facts of the fn body, 3 facts of
 // the While, 4 counter leaf, 5 the emitted fns, 6 their count, 7 the stores (5 words each:
 // address, its env, value, its env, bytes), 8 their count, 9 the reason, 10 steps left,
-// 11 the bound leaf, 12 the first byte (tree), 13 the base leaf, 14 the record size,
-// 15 the checks (3 words each: condition, its env, its harmless value), 16 their count,
-// 17 the names of the test, 18 their count, 19 the test (tree), 20 questions left about
-// allocations.
+// 11 the bound leaf, 12 the first byte (tree), 13 the leaf with the value of the counter in
+// front of the loop, 14 the record size, 15 the checks (3 words each: condition, its env, its
+// harmless value), 16 their count, 17 the conditions of the test (trees), 18 their count.
 pub fn nbrw_words() -> i64 {
     24
+}
+
+// Word 6 of an `if` that the row rule made: nobody reads its value (hm_if of main.mind), and what
+// stands in it stays there, since a short row never gets to it (nb_opt_hoist.mind).
+pub fn nbrw_row_if() -> i64 {
+    82
 }
 
 pub fn nbrw_w(rx: i64, k: i64) -> i64 {

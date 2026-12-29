@@ -126,6 +126,18 @@ pub fn nbrw_quiet(rx: i64, e: i64, env: i64) -> i64 {
     nbrw_fixed(rx, e, env)
 }
 
+// The value of an `if` that is no quiet one: a check with a value, as a function put in place
+// leaves it. The value is that of the harmless arm.
+pub fn nbrw_value_if(rx: i64, e: i64, env: i64) -> i64 {
+    if nbrw_note_check(rx, e, env) == 0 {
+        return 0;
+    }
+    if nbrw_harmless(rx, e, env) == 1 {
+        return nbrw_value(rx, nbl_f(e, 4), env);
+    }
+    nbrw_value(rx, nbl_f(e, 5), env)
+}
+
 // The value of an expression as a frame (nb_opt_rows_env.mind), 0 = refused.
 pub fn nbrw_value(rx: i64, e: i64, env: i64) -> i64 {
     if e == 0 {
@@ -139,6 +151,9 @@ pub fn nbrw_value(rx: i64, e: i64, env: i64) -> i64 {
     }
     if nbl_f(e, 0) == ast_block() {
         return nbrw_walk(rx, nbl_f(e, 3), nbl_f(e, 6), 0, env, 2);
+    }
+    if nbl_f(e, 0) == ast_if() {
+        return nbrw_value_if(rx, e, env);
     }
     nbrw_no(rx, 4)
 }
@@ -229,6 +244,11 @@ pub fn nbrw_walk(rx: i64, sa: i64, n: i64, i: i64, env: i64, inside: i64) -> i64
         return nbrw_value(rx, nbl_f(s, 3), env);
     }
     if k == ast_if() {
+        if inside != 0 {
+            if i == n - 1 {
+                return nbrw_value(rx, s, env);
+            }
+        }
         if nbrw_quiet(rx, s, env) == 0 {
             if nbrw_note_check(rx, s, env) == 0 {
                 return 0;

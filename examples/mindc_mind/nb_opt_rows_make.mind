@@ -3,9 +3,10 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // The row rule, part 6: the new tree. nbrw_fn gives the fn node that the native lowering
-// compiles: the declared one, or a copy whose body has the five statements of
-// nb_opt_rows.mind in the place of each loop that the rule takes. At most eight loops of a
-// function, so its tables stay large enough. Never a function of std: there and with the
+// compiles: the declared one, or a copy whose body has the test and the row of
+// nb_opt_rows.mind in front of each loop that the rule takes. Of two loops, one in the other,
+// at most one is taken, the outer one first: so no statement stands there more than two times.
+// At most eight loops of a function, so its tables stay large enough. Never a function of std: there and with the
 // level Off the node comes back as it is. nb_opt_rows_verdict.mind reads the new tree again.
 // PART RULE: intrinsics and other parts only.
 
@@ -13,6 +14,7 @@ import nb_ast;
 import nb_opt_level;
 import nb_opt_licm_facts;
 import nb_opt_rows;
+import nb_opt_rows_cond;
 import nb_opt_rows_env;
 import nb_opt_rows_test;
 import nb_opt_rows_verdict;
@@ -31,7 +33,7 @@ pub fn nbrw_leaf(buf: i64, at: i64, n: i64) -> i64 {
     l
 }
 
-// "%pK" or "%mK", K = the place of the loop in the function (0 to 7).
+// "%pK" or "%eK", K = the place of the loop in the function (0 to 7).
 pub fn nbrw_hidden(buf: i64, letter: i64, k: i64) -> i64 {
     let t: i64 = __mind_alloc(16);
     __mind_store_i64(t, 37 + letter * 256 + (48 + k) * 65536);
@@ -58,8 +60,29 @@ pub fn nbrw_let(at: i64, name: i64, e: i64) -> i64 {
     l
 }
 
-// The first round and the copies: the statements of the body without its step.
-pub fn nbrw_first(buf: i64, rx: i64, w: i64, p: i64, m: i64) -> i64 {
+// A block of the n statements of sa, with no place in the source.
+pub fn nbrw_block(at: i64, sa: i64, n: i64) -> i64 {
+    let b: i64 = ast_new_block(at, at, sa, n);
+    __mind_store_i64(b + 56, 0);
+    b
+}
+
+// `if COND { the n statements of sa }`.
+pub fn nbrw_if(at: i64, cond: i64, sa: i64, n: i64) -> i64 {
+    let s: i64 = ast_new_if(at, at, cond, nbrw_block(at, sa, n), 0);
+    __mind_store_i64(s + 48, nbrw_row_if());
+    s
+}
+
+// `if COND { .. }` around one statement.
+pub fn nbrw_under(at: i64, cond: i64, s: i64) -> i64 {
+    let sa: i64 = __mind_alloc(8);
+    __mind_store_i64(sa, s);
+    nbrw_if(at, cond, sa, 1)
+}
+
+// `if %e != 0 { S; %filN(%p, %e); C = HI; }`: S = the body of the loop without its step.
+pub fn nbrw_first(buf: i64, rx: i64, w: i64, p: i64, e: i64) -> i64 {
     let body: i64 = nbl_f(w, 4);
     let n: i64 = nbl_f(body, 6);
     let sa: i64 = __mind_alloc(n * 8 + 8);
@@ -70,53 +93,79 @@ pub fn nbrw_first(buf: i64, rx: i64, w: i64, p: i64, m: i64) -> i64 {
     }
     let args: i64 = __mind_alloc(16);
     __mind_store_i64(args, nbrw_again(p));
-    __mind_store_i64(args + 8, nbrw_again(m));
+    __mind_store_i64(args + 8, nbrw_again(e));
     let at: i64 = nbl_f(w, 1);
     __mind_store_i64(sa + (n - 1) * 8, ast_new_call(at, at, nbrw_kernel(buf, 108, nbrw_w(rx, 14)), args, 2));
-    let blk: i64 = ast_new_block(at, at, sa, n);
-    __mind_store_i64(blk + 56, 0);
-    ast_new_if(at, at, nbrw_op(op_ne(), nbrw_again(m), mk_syn_intlit(0)), blk, 0)
+    let end: i64 = ast_new_assign(at, at, nbrw_again(nbrw_w(rx, 4)), nbrw_w(rx, 11));
+    __mind_store_i64(end + 56, 0);
+    __mind_store_i64(sa + n * 8, end);
+    nbrw_if(at, nbrw_op(op_ne(), nbrw_again(e), mk_syn_intlit(0)), sa, n + 1)
+}
+
+// The conditions from the last one back, each around the statement s.
+pub fn nbrw_asked(rx: i64, at: i64, i: i64, s: i64) -> i64 {
+    if i < 0 {
+        return s;
+    }
+    nbrw_asked(rx, at, i - 1, nbrw_under(at, __mind_load_i64(nbrw_w(rx, 17) + i * 8), s))
+}
+
+// The row and its test, for While w.
+pub fn nbrw_row(buf: i64, rx: i64, w: i64, k: i64) -> i64 {
+    let at: i64 = nbl_f(w, 1);
+    let p: i64 = nbrw_hidden(buf, 112, k);
+    let e: i64 = nbrw_hidden(buf, 101, k);
+    let args: i64 = __mind_alloc(16);
+    __mind_store_i64(args, nbrw_again(p));
+    __mind_store_i64(args + 8, nbrw_op(op_sub(), nbrw_w(rx, 11), nbrw_w(rx, 4)));
+    let sa: i64 = __mind_alloc(24);
+    __mind_store_i64(sa, nbrw_let(at, p, nbrw_w(rx, 12)));
+    __mind_store_i64(sa + 8, nbrw_let(at, e, ast_new_call(at, at, nbrw_kernel(buf, 116, nbrw_w(rx, 14)), args, 2)));
+    __mind_store_i64(sa + 16, nbrw_first(buf, rx, w, p, e));
+    let row: i64 = nbrw_if(at, nbl_f(w, 3), sa, 3);
+    let n: i64 = nbrw_w(rx, 18);
+    if nbrw_both_numbers(rx) == 1 {
+        return nbrw_asked(rx, at, n - 1, row);
+    }
+    let far: i64 = nbrw_op(op_ge(), nbrw_op(op_sub(), nbrw_w(rx, 11), nbrw_w(rx, 13)), mk_syn_intlit(nbrw_least(nbrw_w(rx, 14))));
+    nbrw_under(at, far, nbrw_asked(rx, at, n - 1, row))
 }
 
 // The group in the place of While w (kind -20 with its statements, as nbl_group makes it).
 pub fn nbrw_group(buf: i64, rx: i64, w: i64, k: i64) -> i64 {
-    let at: i64 = nbl_f(w, 1);
-    let c: i64 = nbrw_w(rx, 4);
-    let p: i64 = nbrw_hidden(buf, 112, k);
-    let m: i64 = nbrw_hidden(buf, 109, k);
-    let args: i64 = __mind_alloc(40);
-    __mind_store_i64(args, nbrw_again(p));
-    __mind_store_i64(args + 8, nbrw_w(rx, 13));
-    __mind_store_i64(args + 16, c);
-    __mind_store_i64(args + 24, nbrw_w(rx, 11));
-    __mind_store_i64(args + 32, nbrw_w(rx, 19));
-    let sa: i64 = __mind_alloc(40);
-    __mind_store_i64(sa, nbrw_let(at, p, nbrw_w(rx, 12)));
-    __mind_store_i64(sa + 8, nbrw_let(at, m, ast_new_call(at, at, nbrw_kernel(buf, 116, nbrw_w(rx, 14)), args, 5)));
-    __mind_store_i64(sa + 16, nbrw_first(buf, rx, w, p, m));
-    __mind_store_i64(sa + 24, ast_new_assign(at, at, nbrw_again(c), nbrw_op(op_add(), c, nbrw_again(m))));
-    __mind_store_i64(sa + 32, w);
+    let sa: i64 = __mind_alloc(16);
+    __mind_store_i64(sa, nbrw_row(buf, rx, w, k));
+    __mind_store_i64(sa + 8, w);
     let g: i64 = nbl_with(w, 0, 0 - 20);
     __mind_store_i64(g + 24, sa);
-    __mind_store_i64(g + 48, 5);
+    __mind_store_i64(g + 48, 2);
     g
 }
 
-// ---- the statements of a function, inner loops first ----
+// ---- the statements of a function ----
 // The walk: 0 buf, 1 fn node, 2 facts of its body, 3 the emitted fns, 4 their count, 5 the
-// loops that the rule took, 6 the place where the decisions go (0 = nowhere), 7 their count.
-pub fn nbrw_go_loop(g: i64, w: i64) -> i64 {
-    let rx: i64 = nbrw_loop(nbl_f(g, 0), nbl_f(g, 1), nbl_f(g, 2), w, nbl_f(g, 3), nbl_f(g, 4));
+// loops that the rule took, 6 the place where the decisions go (0 = nowhere), 7 their count,
+// 8 the statement in front of the one that the walk stands on.
+pub fn nbrw_cell_words() -> i64 {
+    9
+}
+
+// A loop that the rule takes stays as it is, with all that stands in it. Else the loops in it.
+pub fn nbrw_go_loop(g: i64, w: i64, d: i64) -> i64 {
+    let rx: i64 = nbrw_loop(nbl_f(g, 0), nbl_f(g, 1), nbl_f(g, 2), w, nbl_f(g, 3), nbl_f(g, 4), nbl_f(g, 8));
     let k: i64 = nbl_f(g, 5);
     if k >= nbrw_fn_cap() {
         let _c: i64 = nbrw_no(rx, 12);
     }
-    let _s: i64 = nbrw_say(g, w, rx);
-    if nbrw_w(rx, 9) != 0 {
-        return w;
+    if nbrw_w(rx, 9) == 0 {
+        __mind_store_i64(g + 40, k + 1);
+        let _s: i64 = nbrw_say(g, w, rx);
+        return nbrw_group(nbl_f(g, 0), rx, w, k);
     }
-    __mind_store_i64(g + 40, k + 1);
-    nbrw_group(nbl_f(g, 0), rx, w, k)
+    let body: i64 = nbl_f(w, 4);
+    let nb: i64 = nbrw_go(g, body, d);
+    let _t: i64 = nbrw_say(g, w, rx);
+    nbl_rebody(w, body, nb)
 }
 
 // The decision of one loop for a test: its place in the source, the reason, the record size.
@@ -145,9 +194,7 @@ pub fn nbrw_go(g: i64, s: i64, d: i64) -> i64 {
         return nbrw_go_block(g, s, d + 1);
     }
     if k == ast_while() {
-        let body: i64 = nbl_f(s, 4);
-        let nb: i64 = nbrw_go(g, body, d + 1);
-        return nbrw_go_loop(g, nbl_rebody(s, body, nb));
+        return nbrw_go_loop(g, s, d + 1);
     }
     if k != ast_if() {
         return s;
@@ -171,6 +218,7 @@ pub fn nbrw_go_block(g: i64, blk: i64, d: i64) -> i64 {
     let mut i: i64 = 0;
     while i < n {
         let s: i64 = __mind_load_i64(sa + i * 8);
+        __mind_store_i64(g + 64, nbrw_before(sa, i));
         let r: i64 = nbrw_go(g, s, d);
         __mind_store_i64(outs + i * 8, r);
         same = same * nbrw_eq(r, s);
@@ -190,6 +238,14 @@ pub fn nbrw_go_block(g: i64, blk: i64, d: i64) -> i64 {
     nbl_with(nbl_with(blk, 3, arr), 6, total)
 }
 
+// The statement in front of statement i of sa, or 0.
+pub fn nbrw_before(sa: i64, i: i64) -> i64 {
+    if i < 1 {
+        return 0;
+    }
+    __mind_load_i64(sa + i * 8 - 8)
+}
+
 pub fn nbrw_eq(a: i64, b: i64) -> i64 {
     if a == b {
         return 1;
@@ -197,7 +253,7 @@ pub fn nbrw_eq(a: i64, b: i64) -> i64 {
     0
 }
 
-// The statements that r stands for: a group has five, each other statement is one.
+// The statements that r stands for: a group has two, each other statement is one.
 pub fn nbrw_count(r: i64) -> i64 {
     if nbl_f(r, 0) == 0 - 20 {
         return nbl_f(r, 6);
@@ -234,6 +290,7 @@ pub fn nbrw_body(buf: i64, f: i64, fns: i64, n_fns: i64, say: i64, cell: i64) ->
     __mind_store_i64(cell + 40, 0);
     __mind_store_i64(cell + 48, say);
     __mind_store_i64(cell + 56, 0);
+    __mind_store_i64(cell + 64, 0);
     nbrw_go_block(cell, body, 0)
 }
 
@@ -250,12 +307,12 @@ pub fn nbrw_fn(buf: i64, f: i64, flags: i64, fns: i64, n_fns: i64, ctx: i64, use
     if nbl_f(nbl_f(f, 3), 1) < user_lo {
         return f;
     }
-    let cell: i64 = __mind_alloc(64);
+    let cell: i64 = __mind_alloc(nbrw_cell_words() * 8);
     let body: i64 = nbrw_body(buf, f, fns, n_fns, 0, cell);
     if body == nbl_f(f, 5) {
         return f;
     }
-    if nbrv_ok(buf, f, body, fns, n_fns) == 0 {
+    if nbrz_ok(buf, f, body, fns, n_fns) == 0 {
         return f;
     }
     nbl_with(f, 5, body)

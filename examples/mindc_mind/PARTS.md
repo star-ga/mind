@@ -549,14 +549,15 @@ other, writes its row in words of 8 bytes. The rule is a rewrite of the tree und
 
 - `nb_opt_rows_env.mind`, `_form`, `_walk`: what one round does, through the functions that
   it calls; the address as `fixed part + step * counter`.
-- `nb_opt_rows_seek.mind`, `_base`: the base is an allocation of this program, asked at each
-  call and at each write of a field.
-- `nb_opt_rows_test.mind`, `_cond`: the checks of the program as one test before the row.
+- `nb_opt_rows_seek.mind`: a `break` or a `continue` in the loop.
+- `nb_opt_rows_test.mind`, `_cond`: the checks of the program as questions before the row.
 - `nb_opt_rows.mind`, `_make`: the decision and the new tree.
-- `nb_opt_rows_run.mind`, `_own`, `_check`, `_verdict`: the second reading. It shares no
-  form with the rule: it runs the rounds on numbers and compares the stores. It refuses a
-  wrong tree with the line `opt.rows.bad_rewrite`, and the declared loop is compiled.
-- `nb_opt_rows_emit.mind`: the two kernels, with the registers that they write.
+- `nb_opt_rows_run.mind`, `_trial`, `_check`, `_verdict`: the second reading. It shares no
+  form with the rule: it runs the rounds on numbers and compares the stores. A tree that it
+  cannot show is dropped in silence, and the declared loop is compiled.
+- `nb_opt_rows_emit.mind`: the two kernels, with the registers that they write. The first
+  one asks if the whole row lies in the arena of the image; no header of a block is read,
+  and the base can come from anywhere.
 
 `main.mind` asks the rule between the inliner and the hoist (`nbi_rows` in `nb_opt_inline_rw.mind`).
 Tests: `testdata/native_rows/` and family `rows` of `native_lane_value_shapes_smoke.py`.
