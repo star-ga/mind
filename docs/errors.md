@@ -1005,6 +1005,9 @@ These forms build in 0.10. Each one gives one line on stderr, once in a run, and
 | `build.folder_access_list` | A project or build folder that an access list lets another account write. | Remove the entry (`setfacl -b`), or name the project folder in `MINDC_TRUST_DIR`. |
 | `build.folder_group_name` | A project or build folder that a group can write whose name is not the name of the account. | `chmod g-w`, or name the project folder in `MINDC_TRUST_DIR`. |
 
+A build of a project whose dependencies are all of another kind than `path` gives `warning[manifest]` when `Mind.lock`
+is absent, not readable or stale, and release 0.11 refuses it: run `mindc lock` in the folder that the warning names.
+
 A link to a folder in a path dependency is followed when it stays inside the dependency, and refused when it leads
 outside.
 
