@@ -1,0 +1,269 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Neighbour columns on their colour tables, part 3: the head of the outer loop. The heads keep
+// their order, but each one runs before the rows of the waiting columns in front of it. So the
+// head may touch only memory whose bytes are known before the loops, as base + first byte ..
+// base + end over all rounds, and it may print nothing. A stop is allowed: the rows that are
+// missing then are memory of a process that is gone.
+//
+// A call is looked at when it is a load, a store or a change between f64 and its bits; the trap
+// of an assert; `string_get_byte` of std on a constant text (the text and its record stand in
+// the read-only part of the image, outside of the arena); or a function of the program with
+// one expression as its body, read with the arguments in the place of its parameters.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_assert;
+import nb_ast;
+import nb_loop_fill_node;
+import nb_opt_cols_node;
+import nb_opt_licm_facts;
+import nb_opt_side_base;
+import nb_opt_side_form;
+import nb_opt_side_need;
+import nb_opt_side_node;
+import nb_opt_side_read;
+
+// ---- the bytes of an address over all rounds of the outer loop ----
+// The smallest (up = 0) or largest (up = 1) value of e, made of numbers, of names that the
+// pair does not change and of the counter, by + - *; 0 = not known.
+pub fn nbch_rng(cx: i64, e0: i64, up: i64, d: i64) -> i64 {
+    let e: i64 = nbsd_inner(e0);
+    let buf: i64 = nbsd_g(cx, 0);
+    if e == 0 || d > 20 {
+        return 0;
+    }
+    if nbsd_is(e, ast_int_lit()) == 1 {
+        return nbsd_lit(nbsd_val(buf, e));
+    }
+    if nbsd_is(e, ast_ident()) == 1 {
+        if nbsd_eq(buf, e, nbsd_g(cx, 6)) == 1 {
+            return if up == 0 { nbsd_use(e) } else { nbsd_math(buf, op_sub(), nbsd_copy(buf, 0, nbsd_g(cx, 7)), nbsd_lit(1)) };
+        }
+        return if nbsd_fixed(cx, e) == 1 && nbsd_ty(cx, e, 0) == 1 { nbsd_use(e) } else { 0 };
+    }
+    if nbsd_is(e, ast_binop()) == 0 {
+        return 0;
+    }
+    let op: i64 = nbl_f(e, 6);
+    if op == op_add() {
+        return nbsd_math(buf, op, nbch_rng(cx, nbl_f(e, 3), up, d + 1), nbch_rng(cx, nbl_f(e, 4), up, d + 1));
+    }
+    if op == op_sub() {
+        return nbsd_math(buf, op, nbch_rng(cx, nbl_f(e, 3), up, d + 1), nbch_rng(cx, nbl_f(e, 4), 1 - up, d + 1));
+    }
+    if op != op_mul() {
+        return 0;
+    }
+    // One side is a number of 0 or more.
+    let a: i64 = nbsd_inner(nbl_f(e, 3));
+    let b: i64 = nbsd_inner(nbl_f(e, 4));
+    let n: i64 = if nbsd_is(b, ast_int_lit()) == 1 { b } else { a };
+    if nbsd_is(n, ast_int_lit()) == 0 || nbsd_val(buf, n) < 0 {
+        return 0;
+    }
+    nbsd_math(buf, op, nbch_rng(cx, if n == b { a } else { b }, up, d + 1), nbsd_lit(nbsd_val(buf, n)))
+}
+
+// An address of the head: the first name of its sum is the base.
+pub fn nbch_access(g: i64, a0: i64, width: i64, stored: i64) -> i64 {
+    let cx: i64 = nbl_f(g, 0);
+    let buf: i64 = nbl_f(g, 2);
+    let mut a: i64 = nbsd_inner(a0);
+    let mut off: i64 = nbsd_lit(0);
+    while nbsd_is(a, ast_binop()) == 1 && nbl_f(a, 6) == op_add() {
+        off = nbsd_math(buf, op_add(), nbl_f(a, 4), off);
+        a = nbsd_inner(nbl_f(a, 3));
+    }
+    if nbsd_is(a, ast_ident()) == 0 || nbsd_fixed(cx, a) == 0 {
+        return nbcn_no(g, nbsd_why_base());
+    }
+    let lo: i64 = nbch_rng(cx, off, 0, 0);
+    let hi: i64 = nbch_rng(cx, off, 1, 0);
+    if lo == 0 || hi == 0 {
+        return nbcn_no(g, nbsd_why_range());
+    }
+    nbcn_region(g, a, lo, nbsd_math(buf, op_add(), hi, nbsd_lit(width)), stored)
+}
+
+// ---- calls of functions ----
+// e with each parameter of f replaced by its argument; 0 for a kind or a name that is not known.
+pub fn nbch_put_in(g: i64, f: i64, args: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_int_lit() || k == ast_float_lit() || k == ast_str_lit() {
+        return e;
+    }
+    if k == ast_ident() {
+        let i: i64 = nbsd_param_of(nbl_f(g, 2), f, e);
+        return if i < 0 { 0 } else { __mind_load_i64(args + i * 8) };
+    }
+    if k == ast_paren() || k == ast_neg() || k == ast_not() || k == ast_cast() {
+        let v: i64 = nbch_put_in(g, f, args, nbl_f(e, 3));
+        return if v == 0 { 0 } else { nbl_with(e, 3, v) };
+    }
+    if k == ast_binop() {
+        let a: i64 = nbch_put_in(g, f, args, nbl_f(e, 3));
+        let b: i64 = nbch_put_in(g, f, args, nbl_f(e, 4));
+        return if a == 0 || b == 0 { 0 } else { nbl_with(nbl_with(e, 3, a), 4, b) };
+    }
+    if k != ast_call() {
+        return 0;
+    }
+    let to: i64 = __mind_alloc(nbl_f(e, 6) * 8 + 8);
+    let mut i: i64 = 0;
+    while i < nbl_f(e, 6) {
+        let v: i64 = nbch_put_in(g, f, args, __mind_load_i64(nbl_f(e, 4) + i * 8));
+        if v == 0 {
+            return 0;
+        }
+        __mind_store_i64(to + i * 8, v);
+        i = i + 1;
+    }
+    nbl_with(e, 4, to)
+}
+
+// The one expression that is the body of function f, or 0.
+pub fn nbch_body(f: i64) -> i64 {
+    let b: i64 = nbl_f(f, 5);
+    if nbsd_is(b, ast_block()) == 0 || nbl_f(b, 6) != 1 {
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(nbl_f(b, 3));
+    if nbsd_is(s, ast_return()) == 1 {
+        return nbl_f(s, 3);
+    }
+    s
+}
+
+// 1 iff e is a text of the source, or a call of a function that only gives one.
+pub fn nbch_const_text(g: i64, e0: i64) -> i64 {
+    let e: i64 = nbsd_inner(e0);
+    if nbsd_is(e, ast_str_lit()) == 1 {
+        return 1;
+    }
+    if nbsd_is(e, ast_call()) == 0 || nbl_f(e, 6) != 0 {
+        return 0;
+    }
+    let f: i64 = nbsd_fn_named(nbl_f(g, 0), nbl_f(e, 3));
+    if f == 0 || nbsd_params(f) != 0 {
+        return 0;
+    }
+    nbsd_is(nbsd_inner(nbch_body(f)), ast_str_lit())
+}
+
+// `string_get_byte` of std: its name, and its place in front of the program.
+pub fn nbch_text_byte(g: i64, f: i64) -> i64 {
+    let at: i64 = nbl_f(g, 2) + nbl_f(nbl_f(f, 3), 1);
+    if nbl_f(f, 1) >= nbl_f(g, 14) || nbl_f(nbl_f(f, 3), 2) - nbl_f(nbl_f(f, 3), 1) != 15 {
+        return 0;
+    }
+    if __mind_load_i64(at) == 7448786032607261811 && (__mind_load_i64(at + 8) & 72057594037927935) == 28557037338063973 {
+        return 1;
+    }
+    0
+}
+
+pub fn nbch_fn_call(g: i64, e: i64, deep: i64, d: i64) -> i64 {
+    let cx: i64 = nbl_f(g, 0);
+    let f: i64 = nbsd_fn_named(cx, nbl_f(e, 3));
+    let args: i64 = nbl_f(e, 4);
+    if f == 0 || nbsd_params(f) != nbl_f(e, 6) || d > 6 {
+        return nbcn_no(g, nbsd_why_call());
+    }
+    if nbch_text_byte(g, f) == 1 && nbch_const_text(g, __mind_load_i64(args)) == 1 {
+        return nbch_walk(g, __mind_load_i64(args + 8), deep, d + 1);
+    }
+    let mut i: i64 = 0;
+    while i < nbsd_params(f) {
+        if nbsd_type_text(nbl_f(g, 2), nbl_f(__mind_load_i64(nbl_f(f, 4) + i * 8), 4)) == 0 {
+            return nbcn_no(g, nbsd_why_call());
+        }
+        i = i + 1;
+    }
+    let t: i64 = nbch_put_in(g, f, args, nbch_body(f));
+    if t == 0 {
+        return nbcn_no(g, nbsd_why_call());
+    }
+    // An argument is calculated also when the body does not read it.
+    let _a: i64 = nbch_walk_all(g, args, nbl_f(e, 6), deep, d + 1);
+    nbch_walk(g, t, deep, d + 1)
+}
+
+pub fn nbch_call(g: i64, e: i64, deep: i64, d: i64) -> i64 {
+    let buf: i64 = nbl_f(g, 2);
+    let leaf: i64 = nbl_f(e, 3);
+    let m: i64 = nbsd_mem(buf, leaf);
+    let n: i64 = nbl_f(e, 6);
+    if nbat_kind(buf, nbl_f(leaf, 1), nbl_f(leaf, 2)) == 121 {
+        return 0;
+    }
+    if m != 0 && m < 100 {
+        if m > 0 && n != 1 || m < 0 && n != 2 {
+            return nbcn_no(g, nbsd_why_call());
+        }
+        let _a: i64 = nbch_access(g, __mind_load_i64(nbl_f(e, 4)), if m < 0 { 0 - m } else { m }, if m < 0 { 1 } else { 0 });
+        return nbch_walk_all(g, nbl_f(e, 4), n, deep, d);
+    }
+    let c: i64 = nbfn_call_class(buf, e);
+    if c == 33 || c == 34 {
+        return nbch_walk_all(g, nbl_f(e, 4), n, deep, d);
+    }
+    if m != 0 || c != 0 {
+        return nbcn_no(g, nbsd_why_call());
+    }
+    nbch_fn_call(g, e, deep, d)
+}
+
+// ---- the walk; `deep` loops of the head stand around e, `d` calls were opened ----
+pub fn nbch_walk_all(g: i64, a: i64, n: i64, deep: i64, d: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n && nbsd_g(nbl_f(g, 0), 4) == 0 {
+        let _w: i64 = nbch_walk(g, __mind_load_i64(a + i * 8), deep, d);
+        i = i + 1;
+    }
+    0
+}
+
+pub fn nbch_walk(g: i64, e: i64, deep: i64, d: i64) -> i64 {
+    if e == 0 || nbsd_g(nbl_f(g, 0), 4) != 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_int_lit() || k == ast_float_lit() || k == ast_ident() {
+        return 0;
+    }
+    if k == ast_break() || k == ast_continue() {
+        return if deep > 0 { 0 } else { nbcn_no(g, nbsd_why_exit()) };
+    }
+    if k == ast_call() {
+        return nbch_call(g, e, deep, d);
+    }
+    if k == ast_block() {
+        return nbch_walk_all(g, nbl_f(e, 3), nbl_f(e, 6), deep, d);
+    }
+    if k == ast_paren() || k == ast_neg() || k == ast_not() || k == ast_binop() || k == ast_cast() || k == ast_if() || k == ast_while() {
+        if k == ast_cast() && nbl_f(e, 5) > nbl_f(e, 4) && nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
+            return nbcn_no(g, nbsd_why_kind());
+        }
+        let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
+        if k == ast_while() {
+            __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
+            return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
+        }
+        if k == ast_binop() || k == ast_if() {
+            let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+        }
+        return if k == ast_if() { nbch_walk(g, nbl_f(e, 5), deep, d) } else { 0 };
+    }
+    if k == ast_let() || k == ast_assign() {
+        if nbsd_is(nbl_f(e, 3), ast_ident()) == 0 || nbl_f(e, 5) == 0 {
+            return nbcn_no(g, nbsd_why_kind());
+        }
+        return nbch_walk(g, nbl_f(e, 5), deep, d);
+    }
+    nbcn_no(g, if k == ast_return() { nbsd_why_exit() } else { nbsd_why_kind() })
+}
