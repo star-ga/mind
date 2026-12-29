@@ -60,7 +60,17 @@ compiler, or has more than one file, the bridge writes the places as the last li
 is admitted as an operand of a comparison of two such values, which has no sign, and of a further
 cast. A name, an operator, an argument and a result do not take it.
 
-Other unsigned integers, narrow integer expressions and casts, f32 and
+A cast of an f64 to an integer of 8, 16 or 32 bits is admitted: it gives the nearest number of the
+type, and NaN gives 0. A binding keeps the type of such a number. A parameter of type `i32` has the
+low 32 bits of its argument, an i64 or an i32. A cast, a binding and another `i32` parameter take a
+narrow number; an operator, a result, a field, an index and a `print` do not.
+
+`let (a, b) = (x, y);` is admitted for a tuple with as many values as names. It is one `let` for
+each name, and all values are there, from left to right, before the first name binds. Every other
+tuple refuses (`lane.source.tuple`). A constant list of i64, f64 or texts is admitted where an
+element of it is read (`A[i]`); a store, a copy and an argument of the list refuse.
+
+Other unsigned integers, narrow integer expressions and other narrow casts, f32 and
 float-to-float casts, pointers, other aggregates, tensors, methods,
 implicit standard-library objects, closures and unrecognized syntax refuse.
 A typable `extern "C"` block is admitted when the selected compiler carries

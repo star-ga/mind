@@ -176,7 +176,7 @@ const GROUPS: [(&str, &[(&str, &str)]); 5] = [
                 "fn main() -> i64 { let x: u8 = 200; return (x + 100) as i64; }",
             ),
             (
-                "lane.type.int_width",
+                "lane.binop.non_scalar",
                 "fn f(x: i32) -> i64 { return (x * x) as i64; } fn main() -> i64 { return f(100000 as i32); }",
             ),
         ],
