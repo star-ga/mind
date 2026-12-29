@@ -1,10 +1,10 @@
 // Copyright 2026 STARGA Inc.
 // The decisions of the row rule: composed after main.mind and the compiler parts, so it calls
-// the parser, the pass over the types and the rule directly. argv[1] = ROWS.tsv. For each row
+// the parser, the pass over the types and the rule directly. argv[1] = ROWS.tsv or ROWS_CHECKS.tsv. For each row
 // it takes the program apart as the lowering does and asks the rule about fn `row`: the
 // reason and the record size of its loop must be those of the table, and a loop that is
 // taken must pass the second reading. Exit 0: all rows; else the count of red rows (at most
-// 99), each with a line on fd 1. 100: no table, or fewer than 50 rows.
+// 99), each with a line on fd 1. 100: no table, or fewer than 10 rows.
 
 pub fn rd_fill(fd: i64, buf: i64, cap: i64, got: i64) -> i64 {
     let n: i64 = __mind_read(fd, buf + got, cap - got, 0 - 1);
@@ -58,7 +58,8 @@ pub fn rd_fn(src: i64, fns: i64, n: i64, k: i64) -> i64 {
 }
 
 // reason * 100 + size for the loop of fn `row` of the program src[0..n), or a negative
-// number: -1 no such fn, -2 not one loop, -3 the second reading says no.
+// number: -1 no such fn, -2 no loop, -3 the second reading says no. Of two loops, one in the
+// other, the inner one answers.
 pub fn rd_decide(src: i64, n: i64) -> i64 {
     let tokens: Vec = lex_capped(src, n, nb_lex_cap(n, 0));
     let root: i64 = parse_native(tokens, src);
@@ -86,7 +87,7 @@ pub fn rd_decide(src: i64, n: i64) -> i64 {
     let say: i64 = __mind_alloc(64 * 24);
     let cell: i64 = __mind_alloc(64);
     let body: i64 = nbrw_body(src, f, fns, n_fns, say, cell);
-    if __mind_load_i64(cell + 56) != 1 {
+    if __mind_load_i64(cell + 56) < 1 {
         return 0 - 2;
     }
     if body != ast_child2(f) {
@@ -172,7 +173,7 @@ pub fn main() -> i64 {
     let buf: i64 = __mind_alloc(262144 + 64);
     let n: i64 = rd_fill(fd, buf, 262144, 0);
     let got: i64 = rd_rows(buf, 0, n, 0);
-    if got / 1000 < 50 {
+    if got / 1000 < 10 {
         return 100;
     }
     if got % 1000 > 99 {

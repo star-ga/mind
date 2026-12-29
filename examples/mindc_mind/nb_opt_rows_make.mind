@@ -238,26 +238,16 @@ pub fn nbrw_body(buf: i64, f: i64, fns: i64, n_fns: i64, say: i64, cell: i64) ->
 }
 
 // ---- the call of the lowering ----
-// Bits 6 and up of the flags word hold the start of the user text. Under Full they always
-// do: this adds them where the return-0 form of the allocator did not (nb_alloc_select.mind).
-pub fn nbrw_flags(flags: i64, user_lo: i64) -> i64 {
-    if (flags & nbo_flag_full()) == 0 {
-        return flags;
-    }
-    if flags / 64 != 0 {
-        return flags;
-    }
-    flags + user_lo * 64
-}
-
-pub fn nbrw_fn(buf: i64, f: i64, flags: i64, fns: i64, n_fns: i64, ctx: i64) -> i64 {
+// The fn node that the lowering compiles for f. user_lo = the first byte of the user text: a
+// fn before it is one of std. ctx != 0 is an image whose memory another part lays out.
+pub fn nbrw_fn(buf: i64, f: i64, flags: i64, fns: i64, n_fns: i64, ctx: i64, user_lo: i64) -> i64 {
     if (flags & nbo_flag_full()) == 0 {
         return f;
     }
     if ctx != 0 {
         return f;
     }
-    if nbl_f(nbl_f(f, 3), 1) < flags / 64 {
+    if nbl_f(nbl_f(f, 3), 1) < user_lo {
         return f;
     }
     let cell: i64 = __mind_alloc(64);
