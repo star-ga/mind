@@ -40,6 +40,21 @@ fn written(fact: &Fact) -> String {
 }
 
 impl Decls {
+    /// The fields of the record `found` as a tuple of `count` parts: ``write each part, `(p.x, p.y)` ``.
+    fn fields_as_parts(&self, found: &Fact, count: usize) -> String {
+        let fields = match found {
+            Fact::Record(of) => self.layout(of).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        let mut parts: Vec<_> = (fields.iter().take(count))
+            .map(|(field, _)| format!("p.{field}"))
+            .collect();
+        if parts.len() < count {
+            parts.push("..".to_string());
+        }
+        format!("write each part, `({})`", parts.join(", "))
+    }
+
     /// The two types, and the form to write.
     pub(super) fn other_text(&self, want: &Fact, found: &Fact) -> String {
         let (name, given) = (written(want), written(found));
@@ -71,6 +86,9 @@ impl Decls {
                 "a collection has one element type: declare this one as `{name}`, or write each \
                  element into a new `{name}` in a loop"
             ),
+            Fact::Tuple(parts, _) if matches!(found, Fact::Record(_)) => {
+                self.fields_as_parts(found, parts.len())
+            }
             Fact::Str(_) if found.is_number() && found.num().is_wide() => {
                 "write a text, or the cast `x as String` \
                  where the number is the handle of a text"

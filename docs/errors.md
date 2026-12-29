@@ -368,6 +368,10 @@ another one, a tuple or a record for an `Option`, a `Result` or such an enum, an
 an `Option` or such an enum for a tuple. `E2001` refuses a value of another kind,
 such as a number for a tuple or a list for a text.
 
+A record in the place of a tuple is `E2001` in each place, also as an element, a
+payload and in a list of tuples: a tuple has 8 bytes for each part, and a record keeps
+each field in its own width. Write the fields as the parts, `(p.x, p.y)`.
+
 A place of a record type takes only a value of that record: an argument, a field, a
 result, an element, a payload, a `let` with a written type and an assignment. The
 name of the type decides, also in a list, a map, an `Option` and a list of lists.
