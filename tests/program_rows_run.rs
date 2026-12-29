@@ -82,6 +82,7 @@ tables!(
     open_ends,
     result_notes,
     type_gaps,
+    own_variants,
     list_methods,
     passed_on_aliases,
     exits_in_a_test,
